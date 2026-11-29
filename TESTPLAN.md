@@ -35,6 +35,8 @@ and those that need you, the scope and some signals (section "Your tests").
 | 2026-11-29 | Probe output on CH1 captured from the scope, saved and read back (temporary test), Average 1 and 16 and an overloaded range: 5000 samples; frequency, Vpp, mean, rise time and overload agree with the live readings | Pass |
 | 2026-11-29 | `--autoset` on the scope after run B: locks at 1.000 kHz, 5.04 Vpp, triggered | Pass |
 | 2026-11-29 | `--open` on a CSV file without a settings line: whole signal on screen, readings and delay as in the file (screenshot) | Pass |
+| 2026-11-29 | `cargo test`: 95 tests, including thresholds set by hand, every word length with both stop-bit counts and bit orders, the list as CSV, and two-channel decoding in the window | Pass |
+| 2026-11-29 | Demo signal decoded on both channels, CH1 threshold by hand: logic traces, character boxes, controls and list look right (screenshots) | Pass |
 
 **Averaging and rise time.** An edge faster than the sample spacing always gave a
 trigger point halfway between two samples. Averaging then moved each capture by that
@@ -46,7 +48,7 @@ the alignment can still widen an edge that is about as long as the sample spacin
 
 Measurement table with statistics, math division, averaging, low-pass, zoom, spectrum
 and XY. **Not yet looked at:** the zoom
-after an area was dragged (the screen was blanked), the serial decode boxes, the delay histogram, the File,
+after an area was dragged (the screen was blanked), the delay histogram, the File,
 Views and Measurements menus (the screen was blanked).
 
 ## Done on the real scope
@@ -193,6 +195,26 @@ not wait for it.
       text, bit rate detection and the boxes under the trace are right.
 - [ ] RS-232 levels with "Idle level: Low"; 7 data bits and parity.
 - [ ] Wrong baud rate or parity shows red boxes, not plausible nonsense.
+- [ ] 5, 6 and 9 data bits and two stop bits from a sender that offers them (a
+      USB-serial adapter does 5 to 8; 9 bits needs a microcontroller).
+- [ ] "Both" with send on CH1 and receive on CH2: both lanes are readable, also in a
+      900 x 560 window; a channel switched off says so.
+- [ ] The probe output (1 kHz, 5 V) on CH1 at 2 ms/div reads as 55 "U" at 2000 baud.
+      (Not yet tried: the scope was in use when this was built.)
+
+### Decoding thresholds
+- [ ] "Manual" starts at the automatic values; changing Level and Hysteresis (drag or
+      type a number) moves the dashed lines and the logic trace follows.
+- [ ] A noisy or slow-edged signal: too little hysteresis shows extra changes in the
+      logic trace, more hysteresis removes them.
+- [ ] A signal with an offset or overshoot that fools "Auto" decodes with "Manual".
+- [ ] Probe ratio or Volts/Amps changed: thresholds keep their place on the signal.
+- [ ] Restart the app: thresholds and "Show logic trace" are remembered.
+
+### Decoded list
+- [ ] "List" shows every character in time order; running, it follows the signal.
+- [ ] "Save CSV…" opens in a spreadsheet with commas, quotes and spaces intact;
+      "Copy" pastes into columns.
 
 ### Other platforms
 - [ ] macOS (M4): download the build from the Actions run or build locally; the scope
