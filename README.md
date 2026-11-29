@@ -10,7 +10,8 @@ No Java, no Mono, no libusb: one Rust program for macOS (Apple silicon), Linux a
 - Time/div 5 ns … 200 ms, trigger point anywhere on screen (at 5 and 10 ns the screen
   holds only 5 and 10 samples; the trace between them is reconstructed)
 - Edge trigger on CH1 or CH2, rising or falling, level up to five divisions from the
-  centre, Auto / Normal / Single, and a Force button to capture without waiting for the trigger
+  centre, Auto / Normal / Single, and a Force button to capture without waiting for
+  the trigger; holdoff from 100 ns to 10 s, done by the scope (not by the demo signal)
 - Invert per channel (screen, trigger, readings, math and export all follow)
 - Current display per channel for shunt resistors and current probes: set the
   sensitivity in mV/A (1 Ω shunt = 1000 mV/A) and the scales, trigger, cursors,
