@@ -13,7 +13,10 @@
 //!   blocks prefixed with their index;
 //! * `GET_DATA` answers one 5211-byte block per enabled channel:
 //!   `ch u8 | time_sum u32 | period_num u32 | cursor u16 | 100 trigger bytes |
-//!   5100 samples (50 pre + 5000 + 50 post)`, or 5 bytes when nothing is ready.
+//!   5100 samples (50 pre + 5000 + 50 post)`, or 5 bytes when nothing is ready;
+//! * in roll mode `GET_DATA` always answers, with the newest 5100 samples, the
+//!   latest at the end (measured on a VDS1022, board V5.0.1; they move on by single
+//!   samples, while the cursor in the header counts in eights, so it is not used).
 //!
 //! Uses `nusb` (pure Rust): nothing extra to install on macOS. Linux needs a
 //! udev rule, Windows needs the WinUSB driver (see README).
@@ -35,6 +38,13 @@ pub const TRIGGER_BUF: usize = 100;
 /// ADC samples per block: 50 pre + 5000 + 50 post.
 pub const ADC_SIZE: usize = 5100;
 pub const SAMPLES: usize = 5000;
+/// Samples at the start of a block that are no good in roll mode.
+const ROLL_JUNK: usize = 3;
+/// Samples of a block that can be used in roll mode.
+pub const ROLL_SAMPLES: usize = ADC_SIZE - ROLL_JUNK;
+/// Samples by which a new trace begins late: after the settings are sent, this many
+/// of the ones counted since are still older. Four were seen, doubled for safety.
+pub const ROLL_LAG: u64 = 8;
 /// Samples before the 5000-sample window inside the ADC buffer.
 pub const ADC_LEAD: usize = 50;
 /// Horizontal trigger position correction.
@@ -383,8 +393,10 @@ impl Vds1022 {
 
         self.cmd(SET_PHASEFINE, self.dev.phasefine as u32)?;
         self.cmd(SET_PEAKMODE, 0)?;
-        self.cmd(SET_ROLLMODE, 0)?;
-        self.cmd(SET_DEEPMEMORY, ADC_SIZE as u32)?;
+        let roll = s.roll();
+        self.cmd(SET_ROLLMODE, roll as u32)?;
+        // In roll mode the scope is asked for the junk samples on top.
+        self.cmd(SET_DEEPMEMORY, (ADC_SIZE + if roll { ROLL_JUNK } else { 0 }) as u32)?;
         self.cmd(SET_TIMEBASE, prescaler)?;
         self.cmd(SET_MULTI, 0)?; // MULTI port = trigger out
 
@@ -448,6 +460,8 @@ impl Vds1022 {
         }
 
         let sweep = match t.mode {
+            // In roll mode the program triggers by itself.
+            _ if roll => 0,
             TrigMode::Auto => 0u32,
             TrigMode::Normal => 1,
             // Averaging a single shot needs the scope to keep capturing.

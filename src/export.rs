@@ -143,6 +143,7 @@ pub fn from_csv(text: &str, fallback: Settings) -> Result<Capture, String> {
         view.sanitize();
     }
     let frame = Frame {
+        rolling: false,
         dt,
         t0,
         ch,

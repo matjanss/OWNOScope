@@ -45,6 +45,7 @@ and those that need you, the scope and some signals (section "Your tests").
 | 2026-11-30 | `cargo test`: 141 tests, including every symbol used having a glyph in both fonts, light and dark followed while running and chosen by hand, and each view closed by a click on its X | Pass |
 | 2026-11-30 | Window in dark and in light with zoom, spectrum, statistics, math, cursors and decoding (demo screenshots): readable, nothing left dark in light | Pass |
 | 2026-11-30 | `pio test -e native` and `pio run` in `tools/siggen` after the rename (comments only, nothing uploaded) | Pass |
+| 2026-11-30 | `cargo test`: 151 tests, including the rolling trace, what starts it again, roll mode in the window, and Normal, Single, Force and pulse triggers on a rolling trace | Pass |
 
 **Averaging and rise time.** An edge faster than the sample spacing always gave a
 trigger point halfway between two samples. Averaging then moved each capture by that
@@ -55,7 +56,8 @@ the alignment can still widen an edge that is about as long as the sample spacin
 ## Looked at in screenshots (demo signal)
 
 Measurement table with statistics, math division, averaging, low-pass, zoom, spectrum
-and XY. **Not yet looked at:** the zoom
+and XY. Roll mode at 500 ms/div, live in Auto and demo in Normal. **Not yet looked
+at:** the zoom
 after an area was dragged (the screen was blanked), the delay histogram, the File,
 Views and Measurements menus (the screen was blanked), the Settings window, and the XY
 plot, histogram, persistence, references and decoded list in light.
@@ -113,6 +115,14 @@ plot, histogram, persistence, references and decoded list in light.
 | 2026-11-29 | Full `--bench` again | 66 of 66 pass |
 | 2026-11-29 | After run F: `--probe`, `--autoset` (1.000 kHz, triggered) and `--trigger-check` (40 of 40 at all 18 timebases) | Pass |
 | 2026-11-30 | `--probe` and a live screenshot in light after run I (CH1 and CH2 idle): scope connects, both traces and the spectrum draw | Pass |
+| 2026-11-30 | Roll mode probed on the scope at 1000, 25 and 5 samples per second: every read returns the newest 5100 samples, moved on by single samples; the header's cursor counts in eights and restarts when settings are sent; the first 3 samples are junk | Basis of run G |
+| 2026-11-30 | Live roll mode (screenshot): the first 4 samples of a trace were older ones and spoiled minimum and frequency. After leaving out 8: 1.000 Hz on both channels | Fixed |
+| 2026-11-30 | `--bench roll`: 1 and 2 Hz squares at 500 ms/div (frequency within 0.02 %, duty), 1000 samples after about 1 s, a step shows after 0.05 s; 2 s/div; trace kept at a new trigger level and begun again at a new range; first samples at 100 s/div after 3.7 s; back to 500 µs/div | Pass |
+| 2026-11-30 | `--bench "roll triggers"`: Normal at 500 ms/div captures a pulse every 7 s (6.96 to 7.01 s apart) with the edge at the trigger point and nothing rolling in between; Single stops on a pulse from after it was chosen; with the level out of reach the trace rolls and Force takes it | Pass |
+| 2026-11-30 | The CH1 and CH2 probes were found swapped on the generator (corrected before the full run) | Noted |
+| 2026-11-30 | After run G: full `--bench` | 68 of 69: "square 10000000 Hz" fails each time, CH2 swinging −1.6 to 5.7 V (CH1 −0.4 to 3.7 V) for a 3.3 V square and so overloaded. Passed before the probes were moved: check the CH2 probe and its ground clip, then run it again |
+| 2026-11-30 | One of four back-to-back `--bench` runs of a single case ended in "USB read failed: device disconnected"; the next run connected | Noted |
+| 2026-11-30 | After run G: `--probe`, `--autoset` (1.000 kHz, triggered) and `--trigger-check` (40 of 40 at all 18 timebases) | Pass |
 
 **The generator as a reference.** Frequencies, duty cycles, delays and serial data are
 reliable. Levels are not: the DAC read 0.08 V for 0 and 2.40 V for 2.5. Its sine runs
@@ -257,6 +267,20 @@ not wait for it.
 - [ ] Trigger holdoff longer than the timebase's screen; type "20 us" into the field.
 - [ ] Drag the trigger marker beyond the top and bottom: it shows an arrow and the scope
       still triggers.
+
+### Roll mode
+- [ ] A slow real signal (a sensor, a charging capacitor) at 1 to 100 s/div: the trace
+      rolls evenly and levels match a meter.
+- [ ] Left running at 100 s/div for the whole screen (17 minutes) and longer: no gaps
+      or jumps; frequency and cursor times agree with a clock.
+- [ ] Normal and Single at 5 s/div and slower; falling edge, slope trigger, holdoff
+      longer than the screen; CH2 and an inverted channel as source.
+- [ ] Stop, zoom, cursors, spectrum, decoding and "Save CSV" on a rolling trace, also
+      one that does not yet fill the screen; open the file again.
+- [ ] Drag a channel position, change volts/div and coupling while rolling: the trace
+      starts again and reads right.
+- [ ] Change between 200 and 500 ms/div back and forth, unplug and replug while rolling.
+- [ ] Auto set started in roll mode ends at a faster timebase, or restores the controls.
 
 ### Probe ratios and histogram
 - [ ] ×10 probe with the matching ratio selected shows the right voltages; check one

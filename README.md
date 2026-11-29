@@ -9,8 +9,9 @@ No Java, no Mono, no libusb: one Rust program for macOS (Apple silicon), Linux a
 
 - Live two-channel display (10 × 8 divisions), Run / Stop / Single
 - Volts/div 5 mV … 5 V (×1 … ×1000 probe), DC / AC / GND coupling, position
-- Time/div 5 ns … 200 ms, trigger point anywhere on screen (at 5 and 10 ns the screen
-  holds only 5 and 10 samples; the trace between them is reconstructed)
+- Time/div 5 ns … 100 s, trigger point anywhere on screen (at 5 and 10 ns the screen
+  holds only 5 and 10 samples; the trace between them is reconstructed). From 500 ms/div
+  on the trace [rolls in](#roll-mode) as it is sampled
 - Edge, pulse-width and slope triggers on CH1 or CH2: rising or falling edge; positive
   or negative pulses longer than, about, or shorter than a width (30 ns to 10 s); edges
   that take longer, about, or shorter than a time between two levels. Level up to five
@@ -92,9 +93,30 @@ Keyboard (F1 or the "Keys" button shows this list):
 
 Keys are ignored while a control has the keyboard focus (for example while typing a number).
 
+## Roll mode
+
+From 500 ms/div (1000 samples per second) down to 100 s/div (5 per second) the screen
+fills while the signal is sampled: the newest sample is at the right edge, and the
+trace moves left.
+
+- A change of time/div, volts/div, position or coupling, or switching a channel on or
+  off, starts the trace again, as do Stop and Run. Other controls leave it as it is.
+- Readings, cursors, zoom, spectrum and decoding work on what is on screen.
+- Averaging is off, and the moving trace is left out of statistics and persistence.
+- In **Auto** mode the trace keeps rolling and is not triggered.
+- In **Normal** and **Single** mode it rolls until the signal triggers and the screen
+  to the right of the trigger point has filled; then that capture is shown. Normal mode
+  keeps it until the next one is complete, Single stops. **Force** takes the screen as
+  it is. A change of the trigger controls or the trigger point brings the moving trace
+  back and looks only at what happens from then on.
+- The program does this triggering itself, on the samples: all edge, pulse-width and
+  slope settings and the holdoff apply, but what happens between two samples (a pulse
+  shorter than 1 ms at 500 ms/div, 200 ms at 100 s/div) is not seen.
+
 ## Pulse and slope triggers
 
-The scope decides when to trigger; the program then finds the same place in the samples.
+Below 500 ms/div the scope decides when to trigger; the program then finds the same place
+in the samples. (For roll mode see above.)
 
 - A pulse trigger fires at the end of the pulse, a slope trigger when the signal reaches
   the second level.
@@ -218,7 +240,7 @@ against known signals:
 It covers levels, square waves and their readings, delay and phase, sine, spectrum,
 serial, I2C and SPI decoding in many formats, pulses, pulse-width, slope and far-level
 triggers, holdoff, auto
-set, Single and Force. Captures of failed tests are saved in `shots/bench/`. Close the
+set, Single, Force and roll mode. Captures of failed tests are saved in `shots/bench/`. Close the
 OWNO Scope window first, as only one program can use the scope. On macOS and Windows
 name the generator's serial port with `--port`.
 

@@ -12,8 +12,8 @@ use crate::demo::Demo;
 use crate::firmware;
 use crate::measure;
 use crate::processing::{self, Averager};
-use crate::settings::{HDIVS, Settings, Slope, SourcePref, TrigKind, TrigMode, WidthIs};
-use crate::vds1022::{self, ADC_LEAD, SAMPLES, Vds1022};
+use crate::settings::{Coupling, HDIVS, Settings, Slope, SourcePref, TrigKind, TrigMode, TriggerSettings, WidthIs};
+use crate::vds1022::{self, ADC_LEAD, ROLL_LAG, ROLL_SAMPLES, SAMPLES, Vds1022};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum SourceKind {
@@ -34,6 +34,8 @@ pub struct Frame {
     /// Frequency from the scope's hardware counter, when it has one.
     pub hw_freq: [Option<f64>; 2],
     pub triggered: bool,
+    /// Roll mode's moving trace: the newest samples, not one finished capture.
+    pub rolling: bool,
     pub source: SourceKind,
     pub seq: u64,
     /// The settings this capture was made with.
@@ -214,11 +216,22 @@ pub fn soft_trigger(data: &[f32], level: f64, hyst: f64, slope: Slope, expected:
 /// Where in the record the trigger belongs: the place nearest `expected` where the
 /// signal does what the trigger waits for. In samples.
 fn find_trigger(data: &[f32], s: &Settings, dt: f64, expected: f64) -> Option<f64> {
+    if s.trigger.kind == TrigKind::Edge {
+        return soft_trigger(data, s.trigger.level, s.trigger_hysteresis(), s.trigger.slope, expected);
+    }
+    let nearer = |a: &f64, b: &f64| (a - expected).abs().total_cmp(&(b - expected).abs());
+    trigger_places(data, s, dt).into_iter().min_by(nearer)
+}
+
+/// Every place in the record where the signal does what the trigger waits for, in
+/// samples and in order.
+fn trigger_places(data: &[f32], s: &Settings, dt: f64) -> Vec<f64> {
     let t = &s.trigger;
     let hyst = s.trigger_hysteresis();
+    let crossings = |(level, slope): (f64, Slope)| measure::edges(data, 0.0, 1.0, level, hyst, slope);
     // Where a stretch of time begins and where it ends.
     let (begin, end) = match t.kind {
-        TrigKind::Edge => return soft_trigger(data, t.level, hyst, t.slope, expected),
+        TrigKind::Edge => return crossings((t.level, t.slope)),
         TrigKind::Pulse => ((t.level, t.slope), (t.level, t.slope.other())),
         TrigKind::Slope => {
             let (low, high) = t.slope_levels();
@@ -226,23 +239,18 @@ fn find_trigger(data: &[f32], s: &Settings, dt: f64, expected: f64) -> Option<f6
             ((first, t.slope), (second, t.slope))
         }
     };
-    let crossings = |(level, slope): (f64, Slope)| measure::edges(data, 0.0, 1.0, level, hyst, slope);
-    let (begins, ends) = (crossings(begin), crossings(end));
+    let (begins, mut ends) = (crossings(begin), crossings(end));
     let mut previous = f64::NEG_INFINITY;
-    let mut best: Option<f64> = None;
-    for &x in &ends {
+    ends.retain(|&x| {
         // The last beginning since the end before.
         let before = begins.partition_point(|&b| b <= x);
-        if let Some(&b) = begins[..before].last()
-            && b >= previous
-            && width_fits((x - b) * dt, dt, t.width_is, t.width)
-            && best.is_none_or(|bx| (x - expected).abs() < (bx - expected).abs())
-        {
-            best = Some(x);
-        }
+        let fits = begins[..before]
+            .last()
+            .is_some_and(|&b| b >= previous && width_fits((x - b) * dt, dt, t.width_is, t.width));
         previous = x;
-    }
-    best
+        fits
+    });
+    ends
 }
 
 /// Whether a time measured on samples `dt` apart can be what the scope triggered on.
@@ -256,6 +264,24 @@ fn width_fits(measured: f64, dt: f64, is: WidthIs, wanted: f64) -> bool {
     }
 }
 
+/// A channel's converter readings as values at the probe tip.
+fn to_values(s: &Settings, c: usize, counts: &[i8]) -> Vec<f32> {
+    counts.iter().map(|&x| s.ch[c].volts(x as f64) as f32).collect()
+}
+
+/// Filter the channels that ask for it, keeping their samples as captured.
+fn low_pass(s: &Settings, dt: f64, ch: &mut [Option<Vec<f32>>; 2], unprocessed: &mut [Option<Vec<f32>>; 2]) {
+    for c in 0..2 {
+        let cutoff = s.ch[c].low_pass;
+        if let Some(d) = &mut ch[c]
+            && cutoff > 0.0
+        {
+            unprocessed[c] = Some(d.clone());
+            processing::low_pass(d, dt, cutoff);
+        }
+    }
+}
+
 pub fn spawn(shared: Arc<Shared>, ctx: egui::Context) -> thread::JoinHandle<()> {
     thread::Builder::new().name("acquisition".into()).spawn(move || run(shared, ctx)).expect("spawn acquisition thread")
 }
@@ -263,6 +289,51 @@ pub fn spawn(shared: Arc<Shared>, ctx: egui::Context) -> thread::JoinHandle<()> 
 enum Opened {
     Ready(Box<Vds1022>),
     NeedFirmware(u32),
+}
+
+/// What decides the samples roll mode collects: the timebase, and for each channel
+/// whether it is on, its range, coupling and position. A change begins a new trace;
+/// anything else leaves the collected samples as they are.
+#[derive(Clone, Copy, PartialEq, Debug)]
+struct RollKey {
+    tdiv_idx: usize,
+    ch: [(bool, usize, Coupling, f64); 2],
+}
+
+impl RollKey {
+    fn of(s: &Settings) -> Self {
+        let ch = s.ch.map(|c| (c.on, c.vdiv_idx, c.coupling, c.hardware_offset_div()));
+        RollKey { tdiv_idx: s.tdiv_idx, ch }
+    }
+}
+
+/// A trace being collected in roll mode.
+struct Roll {
+    key: RollKey,
+    started: Instant,
+    /// What the triggering below was set up for.
+    watching: Option<(TriggerSettings, f64)>,
+    /// Earliest time, in seconds since the start, a trigger may happen at.
+    armed: f64,
+    /// A capture is being shown in Normal mode: the moving trace stays away.
+    holding: bool,
+}
+
+impl Roll {
+    fn new(s: &Settings) -> Self {
+        Roll { key: RollKey::of(s), started: Instant::now(), watching: None, armed: 0.0, holding: false }
+    }
+
+    /// Samples taken since the trace began, and for how long that has been.
+    fn progress(&self, s: &Settings) -> (u64, f64) {
+        let seconds = self.started.elapsed().as_secs_f64();
+        ((seconds * s.sample_rate()) as u64, seconds)
+    }
+}
+
+/// How long to wait between two looks at a rolling trace.
+fn roll_pause(s: &Settings) -> Duration {
+    Duration::from_secs_f64((1.0 / s.sample_rate()).clamp(0.04, 0.2))
 }
 
 struct Runner {
@@ -281,6 +352,8 @@ struct Runner {
     forcing: bool,
     /// The scope still has to be told about it.
     send_force: bool,
+    /// The rolling trace, at timebases that have one.
+    roll: Option<Roll>,
 }
 
 fn run(shared: Arc<Shared>, ctx: egui::Context) {
@@ -306,6 +379,7 @@ impl Runner {
             averaged: 0,
             forcing: false,
             send_force: false,
+            roll: None,
         }
     }
 
@@ -338,6 +412,11 @@ impl Runner {
             self.need_firmware = None;
         } else if self.scope.is_none() {
             self.try_connect();
+        }
+
+        // A trace that was stopped or left cannot be taken up again.
+        if !s.running || !s.roll() {
+            self.roll = None;
         }
 
         if !s.running {
@@ -399,6 +478,7 @@ impl Runner {
                 self.shared.set_status(Status::Connected(info));
                 self.scope = Some(*d);
                 self.scope_gen = 0;
+                self.roll = None;
                 self.need_firmware = None;
             }
             Ok(Opened::NeedFirmware(g)) => {
@@ -431,10 +511,13 @@ impl Runner {
     }
 
     fn publish(&mut self, frame: Frame) {
-        // A single shot with averaging stops once the average is complete.
+        // A single shot with averaging stops once the average is complete. Roll mode
+        // does not average.
         let triggered = frame.triggered;
         let mode = frame.settings.trigger.mode;
-        let complete = frame.settings.average <= 1 || self.averager.len() >= frame.settings.average as usize;
+        let complete = frame.settings.average <= 1
+            || frame.settings.roll()
+            || self.averager.len() >= frame.settings.average as usize;
         *self.shared.latest.lock().unwrap() = Some(Arc::new(frame));
         self.shared.frames.fetch_add(1, Ordering::Relaxed);
         let s = self.shared.settings.lock().unwrap();
@@ -461,15 +544,7 @@ impl Runner {
     ) -> Option<Frame> {
         let dt = 1.0 / s.sample_rate();
         let mut unprocessed: [Option<Vec<f32>>; 2] = [None, None];
-        for c in 0..2 {
-            let cutoff = s.ch[c].low_pass;
-            if let Some(d) = &mut ch[c]
-                && cutoff > 0.0
-            {
-                unprocessed[c] = Some(d.clone());
-                processing::low_pass(d, dt, cutoff);
-            }
-        }
+        low_pass(s, dt, &mut ch, &mut unprocessed);
         let t = &s.trigger;
         let cross = ch[t.source].as_ref().and_then(|d| find_trigger(d, s, dt, expected));
         // Only accept a crossing close to where the trigger should be. A forced
@@ -520,6 +595,7 @@ impl Runner {
             ch,
             hw_freq: [None, None],
             triggered,
+            rolling: false,
             source,
             seq: self.seq,
             settings: *s,
@@ -528,7 +604,95 @@ impl Runner {
         })
     }
 
+    /// What there is to show of a rolling trace, `now` seconds after it began: the
+    /// newest samples, the last of them at the right edge of the screen. In Normal and
+    /// Single mode the program looks for the trigger itself, and a capture is made
+    /// once the screen to the right of it has filled. `None`: nothing new to show.
+    fn roll_frame(
+        &mut self,
+        s: &Settings,
+        mut ch: [Option<Vec<f32>>; 2],
+        now: f64,
+        source: SourceKind,
+    ) -> Option<Frame> {
+        let dt = 1.0 / s.sample_rate();
+        let len = ch.iter().flatten().map(Vec::len).max()?;
+        if len < 2 {
+            return None;
+        }
+        let mut unprocessed: [Option<Vec<f32>>; 2] = [None, None];
+        low_pass(s, dt, &mut ch, &mut unprocessed);
+        // Samples before and after the trigger point on screen.
+        let before = s.hpos * s.screen_samples() as f64;
+        let after = s.screen_samples() as f64 - before;
+        let roll = self.roll.as_mut()?;
+        if roll.watching != Some((s.trigger, s.hpos)) {
+            // Only what happens from now on counts, and the screen left of the
+            // trigger point has to be full.
+            let from = if roll.watching.is_some() { now } else { 0.0 };
+            roll.armed = from.max(before * dt);
+            roll.watching = Some((s.trigger, s.hpos));
+            roll.holding = false;
+        }
+        let waiting = s.trigger.mode != TrigMode::Auto;
+        let mut found = None;
+        if waiting && !self.forcing {
+            let places = ch[s.trigger.source].as_ref().map(|d| trigger_places(d, s, dt)).unwrap_or_default();
+            // When each sample was taken.
+            let at = |x: f64| now - (len as f64 - 1.0 - x) * dt;
+            found = places.into_iter().find(|&x| x + after <= (len - 1) as f64 && at(x) >= roll.armed);
+            if let Some(x) = found {
+                // The next one after this capture is complete. The margin covers the
+                // jitter of the times, which are the computer's.
+                let pause = (after * dt).max(s.trigger.holdoff).max(3.0 * dt + 0.05);
+                roll.armed = at(x) + pause;
+            }
+        }
+        self.shared.waiting.store(waiting && found.is_none() && !self.forcing, Ordering::Relaxed);
+        let capture = found.is_some() || self.forcing;
+        if capture {
+            roll.holding = s.trigger.mode == TrigMode::Normal;
+        } else if roll.holding && waiting {
+            return None;
+        }
+        self.seq += 1;
+        Some(Frame {
+            dt,
+            t0: match found {
+                Some(x) => -x * dt,
+                None => s.t_right() - (len - 1) as f64 * dt,
+            },
+            ch,
+            hw_freq: [None, None],
+            triggered: found.is_some(),
+            rolling: !capture,
+            source,
+            seq: self.seq,
+            settings: *s,
+            unprocessed,
+            overload: [false; 2],
+        })
+    }
+
+    fn demo_roll_step(&mut self, s: &Settings) {
+        let key = RollKey::of(s);
+        if self.roll.as_ref().is_none_or(|r| r.key != key) {
+            self.roll = Some(Roll::new(s));
+        }
+        let (taken, now) = self.roll.as_ref().unwrap().progress(s);
+        let len = taken.min(ROLL_SAMPLES as u64);
+        let [a, b] = self.demo.roll(s, taken - len, len as usize);
+        let ch = [s.ch[0].on.then_some(a), s.ch[1].on.then_some(b)];
+        if let Some(f) = self.roll_frame(s, ch, now, SourceKind::Demo) {
+            self.publish(f);
+        }
+        thread::sleep(roll_pause(s));
+    }
+
     fn demo_step(&mut self, s: &Settings) {
+        if s.roll() {
+            return self.demo_roll_step(s);
+        }
         let start = Instant::now();
         let n = s.screen_samples();
         let raw = self.demo.capture(s, n * 2 + 64);
@@ -550,7 +714,41 @@ impl Runner {
         }
     }
 
+    fn scope_roll_step(&mut self, s: &Settings, generation: u64) -> Result<(), String> {
+        let d = self.scope.as_mut().unwrap();
+        // Setting the scope up again would disturb the trace: only when it has to be.
+        let key = RollKey::of(s);
+        if self.scope_gen == 0 || self.roll.as_ref().is_none_or(|r| r.key != key) {
+            d.verbose = true;
+            d.configure(s)?;
+            self.roll = Some(Roll::new(s));
+        }
+        self.scope_gen = generation;
+        d.verbose = self.shared.frames.load(Ordering::Relaxed) < 3;
+        // Counted before the samples are fetched, so none older than the trace get in.
+        let (taken, _) = self.roll.as_ref().unwrap().progress(s);
+        let len = taken.saturating_sub(ROLL_LAG).min(ROLL_SAMPLES as u64) as usize;
+        let Some(raw) = d.get_data([s.ch[0].on, s.ch[1].on])? else {
+            thread::sleep(Duration::from_millis(10));
+            return Ok(());
+        };
+        let ch = std::array::from_fn(|c| {
+            let samples = &raw[c].as_ref()?.samples;
+            Some(to_values(s, c, &samples[samples.len() - len..]))
+        });
+        // The last sample is the one just taken.
+        let (_, now) = self.roll.as_ref().unwrap().progress(s);
+        if let Some(f) = self.roll_frame(s, ch, now, SourceKind::Scope) {
+            self.publish(f);
+        }
+        thread::sleep(roll_pause(s));
+        Ok(())
+    }
+
     fn scope_step(&mut self, s: &Settings, generation: u64) -> Result<(), String> {
+        if s.roll() {
+            return self.scope_roll_step(s, generation);
+        }
         let d = self.scope.as_mut().unwrap();
         if self.scope_gen != generation {
             d.verbose = true;
@@ -586,8 +784,7 @@ impl Runner {
         let mut hw_freq = [None, None];
         for c in 0..2 {
             if let Some(b) = &raw[c] {
-                let cs = &s.ch[c];
-                ch[c] = Some(b.samples.iter().map(|&x| cs.volts(x as f64) as f32).collect());
+                ch[c] = Some(to_values(s, c, &b.samples));
                 hw_freq[c] = b.freq;
             }
         }
@@ -609,7 +806,7 @@ impl Runner {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::settings::MathOp;
+    use crate::settings::{MathOp, nearest_tdiv};
 
     fn pulses() -> Vec<f32> {
         // Rising crossings of 0.5 at 9.5, 29.5, 49.5.
@@ -740,6 +937,163 @@ mod tests {
             assert!(shared.single_done.swap(false, Ordering::Relaxed), "{before:?}");
             assert_eq!(shared.latest.lock().unwrap().as_ref().unwrap().settings.trigger.mode, TrigMode::Single);
         }
+    }
+
+    fn slow(mode: TrigMode) -> Settings {
+        let mut s = Settings { tdiv_idx: nearest_tdiv(0.5), source: SourcePref::Demo, ..Settings::default() };
+        s.trigger.mode = mode;
+        s
+    }
+
+    #[test]
+    fn roll_mode_starts_below_the_slowest_ordinary_timebase() {
+        assert!(!Settings { tdiv_idx: nearest_tdiv(0.2), ..Settings::default() }.roll());
+        assert!(slow(TrigMode::Auto).roll());
+    }
+
+    #[test]
+    fn a_rolling_trace_ends_at_the_right_edge_of_the_screen() {
+        let s = slow(TrigMode::Auto);
+        let mut r = Runner::new(Shared::new(s, None), egui::Context::default());
+        r.roll = Some(Roll::new(&s));
+        assert!(r.roll_frame(&s, [Some(vec![0.0]), None], 0.0, SourceKind::Demo).is_none());
+        let f = r.roll_frame(&s, [Some(vec![0.0; 100]), Some(vec![0.0; 100])], 0.1, SourceKind::Demo).unwrap();
+        assert!(f.rolling && !f.triggered);
+        assert!((f.t0 + 99.0 * f.dt - s.t_right()).abs() < 1e-9);
+    }
+
+    #[test]
+    fn only_changes_to_the_samples_start_a_rolling_trace_again() {
+        let s = slow(TrigMode::Auto);
+        let mut other = s;
+        (other.hpos, other.trigger.level, other.trigger.mode) = (0.7, 2.0, TrigMode::Normal);
+        (other.ch[0].probe, other.ch[0].low_pass) = (10, 100.0);
+        assert_eq!(RollKey::of(&s), RollKey::of(&other));
+        for change in [
+            |s: &mut Settings| s.tdiv_idx += 1,
+            |s: &mut Settings| s.ch[0].vdiv_idx += 1,
+            |s: &mut Settings| s.ch[1].offset_div += 0.5,
+            |s: &mut Settings| s.ch[1].coupling = Coupling::AC,
+            |s: &mut Settings| s.ch[1].on = false,
+        ] {
+            let mut other = s;
+            change(&mut other);
+            assert_ne!(RollKey::of(&s), RollKey::of(&other));
+        }
+    }
+
+    /// A rolling trace at 1000 samples per second with the signal low except for
+    /// 100 ms from each of the times in `edges`, seen `now` seconds after its start.
+    fn look(r: &mut Runner, s: &Settings, edges: &[f64], now: f64) -> Option<Frame> {
+        let taken = (now * 1000.0).round() as usize;
+        let len = taken.min(ROLL_SAMPLES);
+        let d = (taken - len..taken)
+            .map(|i| if edges.iter().any(|&e| (0.0..0.1).contains(&(i as f64 / 1000.0 - e))) { 3.0 } else { 0.0 })
+            .collect();
+        r.roll_frame(s, [Some(d), None], now, SourceKind::Demo)
+    }
+
+    /// 5 s across the screen, the trigger point 1 s from its left edge.
+    fn rolling(mode: TrigMode) -> (Runner, Settings) {
+        let mut s = slow(mode);
+        (s.hpos, s.trigger.level) = (0.2, 1.5);
+        let mut r = Runner::new(Shared::new(s, None), egui::Context::default());
+        r.roll = Some(Roll::new(&s));
+        (r, s)
+    }
+
+    /// Where the trigger edge of a capture was, in seconds after the trace began.
+    fn edge_of(f: &Frame, now: f64) -> f64 {
+        let len = f.ch[0].as_ref().unwrap().len();
+        now - (f.t0 + (len - 1) as f64 * f.dt) - 0.001
+    }
+
+    #[test]
+    fn normal_mode_in_roll_mode_captures_once_the_screen_has_filled() {
+        let (mut r, s) = rolling(TrigMode::Normal);
+        // The first edge comes before the left of the screen could be full.
+        let edges = [0.5, 2.0, 3.0, 9.0];
+        let f = look(&mut r, &s, &edges, 1.5).unwrap();
+        assert!(f.rolling && !f.triggered);
+        // The edge at 2 s is complete 4 s later.
+        assert!(look(&mut r, &s, &edges, 5.9).unwrap().rolling);
+        let f = look(&mut r, &s, &edges, 6.02).unwrap();
+        assert!(f.triggered && !f.rolling);
+        assert!((edge_of(&f, 6.02) - 2.0).abs() < 0.002, "{}", edge_of(&f, 6.02));
+        // It stays, and neither it nor the edge inside it triggers again.
+        for now in [6.05, 7.5, 12.9] {
+            assert!(look(&mut r, &s, &edges, now).is_none(), "{now}");
+        }
+        assert!(r.shared.waiting.load(Ordering::Relaxed));
+        let f = look(&mut r, &s, &edges, 13.05).unwrap();
+        assert!(f.triggered && (edge_of(&f, 13.05) - 9.0).abs() < 0.002);
+    }
+
+    #[test]
+    fn a_new_trigger_setting_in_roll_mode_looks_only_at_what_comes_after() {
+        let (mut r, mut s) = rolling(TrigMode::Auto);
+        assert!(look(&mut r, &s, &[2.0], 7.0).unwrap().rolling);
+        // Single, chosen after the edge: it must not stop on it.
+        s.trigger.mode = TrigMode::Single;
+        for now in [7.05, 7.2] {
+            assert!(look(&mut r, &s, &[2.0], now).unwrap().rolling, "{now}");
+        }
+        let f = look(&mut r, &s, &[2.0, 8.0], 12.05).unwrap();
+        assert!(f.triggered && (edge_of(&f, 12.05) - 8.0).abs() < 0.002);
+    }
+
+    #[test]
+    fn pulse_triggers_work_on_a_rolling_trace() {
+        let (mut r, mut s) = rolling(TrigMode::Normal);
+        (s.trigger.kind, s.trigger.width_is, s.trigger.width) = (TrigKind::Pulse, WidthIs::Longer, 0.2);
+        look(&mut r, &s, &[2.0], 1.5);
+        // 100 ms is too short; two joined pulses of 100 ms make 200 and more.
+        assert!(look(&mut r, &s, &[2.0], 7.0).unwrap().rolling);
+        let f = look(&mut r, &s, &[2.0, 8.0, 8.099, 8.198], 13.0).unwrap();
+        assert!(f.triggered && (edge_of(&f, 13.0) - 8.298).abs() < 0.003, "{}", edge_of(&f, 13.0));
+    }
+
+    #[test]
+    fn single_stops_on_a_roll_mode_capture_even_with_averaging_chosen() {
+        let (mut r, mut s) = rolling(TrigMode::Single);
+        s.average = 16;
+        *r.shared.settings.lock().unwrap() = s;
+        look(&mut r, &s, &[2.0], 1.5);
+        let f = look(&mut r, &s, &[2.0], 6.02).unwrap();
+        assert!(f.triggered);
+        r.publish(f);
+        assert!(r.shared.single_done.load(Ordering::Relaxed));
+    }
+
+    #[test]
+    fn forcing_in_roll_mode_keeps_the_screen_and_ends_a_single_shot() {
+        let (mut r, s) = rolling(TrigMode::Single);
+        *r.shared.settings.lock().unwrap() = s;
+        assert!(look(&mut r, &s, &[], 1.0).unwrap().rolling);
+        r.forcing = true;
+        let f = look(&mut r, &s, &[], 1.1).unwrap();
+        assert!(!f.triggered && !f.rolling);
+        r.publish(f);
+        assert!(r.shared.single_done.load(Ordering::Relaxed) && !r.forcing);
+    }
+
+    #[test]
+    fn the_demo_signal_rolls_in() {
+        let s = slow(TrigMode::Auto);
+        let shared = Shared::new(s, None);
+        let mut r = Runner::new(shared.clone(), egui::Context::default());
+        r.step();
+        r.step();
+        r.step();
+        let f = shared.latest.lock().unwrap().clone().unwrap();
+        let first = f.ch[0].as_ref().unwrap().len();
+        r.step();
+        let g = shared.latest.lock().unwrap().clone().unwrap();
+        assert!(g.rolling && g.ch[0].as_ref().unwrap().len() > first && g.seq > f.seq);
+        // Stopping ends the trace.
+        shared.settings.lock().unwrap().running = false;
+        r.step();
+        assert!(r.roll.is_none());
     }
 
     #[test]

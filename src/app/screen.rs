@@ -231,6 +231,7 @@ impl OscApp {
         }
         info.push((format!("{}/div  {}", fmt_knob(st.tdiv(), "s"), fmt_si(self.sample_rate(), "S/s")), pal.text));
         let tstate = match &self.frame {
+            Some(f) if f.rolling => "Roll",
             Some(f) if f.triggered => "Trig'd",
             Some(f) if f.settings.trigger.mode != TrigMode::Auto => "Forced",
             Some(_) => "Auto (no trigger)",

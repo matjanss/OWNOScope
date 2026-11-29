@@ -5,12 +5,15 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 /// Volts per division the front end supports (with a x1 probe).
 pub const VDIV: [f64; 10] = [0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1.0, 2.0, 5.0];
 
-/// Seconds per division offered on the horizontal knob.
-/// Slowest is 200 ms/div: below 2.5 kS/s the scope needs roll mode (not done yet).
-pub const TDIV: [f64; 24] = [
+/// Seconds per division offered on the horizontal knob. From 500 ms/div on the
+/// scope runs in roll mode (`Settings::roll`).
+pub const TDIV: [f64; 32] = [
     5e-9, 10e-9, 20e-9, 50e-9, 100e-9, 200e-9, 500e-9, 1e-6, 2e-6, 5e-6, 10e-6, 20e-6, 50e-6, 100e-6, 200e-6, 500e-6,
-    1e-3, 2e-3, 5e-3, 10e-3, 20e-3, 50e-3, 100e-3, 200e-3,
+    1e-3, 2e-3, 5e-3, 10e-3, 20e-3, 50e-3, 100e-3, 200e-3, 500e-3, 1.0, 2.0, 5.0, 10.0, 20.0, 50.0, 100.0,
 ];
+/// Below this sample rate a capture takes so long that the scope runs in roll mode:
+/// it hands out the newest samples all the time.
+pub const ROLL_BELOW: f64 = 2500.0;
 
 pub const HDIVS: f64 = 10.0;
 pub const VDIVS: f64 = 8.0;
@@ -332,6 +335,11 @@ impl Settings {
     /// Sample rate used for the current timebase.
     pub fn sample_rate(&self) -> f64 {
         (SCREEN_SAMPLES as f64 / (HDIVS * self.tdiv())).min(MAX_RATE)
+    }
+
+    /// Whether the timebase is so slow that the trace scrolls in as it is sampled.
+    pub fn roll(&self) -> bool {
+        self.sample_rate() < ROLL_BELOW
     }
 
     /// Number of samples that span the screen.

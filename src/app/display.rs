@@ -139,6 +139,10 @@ impl OscApp {
     /// Whether the screen shows the persistence picture; the plain afterglow of the
     /// last captures is drawn without one.
     pub(super) fn uses_raster(&self) -> bool {
+        // Roll mode's moving trace would only smear: it is drawn plain.
+        if self.frame.as_ref().is_some_and(|f| f.rolling) {
+            return false;
+        }
         match self.s.persist {
             Persist::Off => false,
             Persist::Recent => self.s.graded,
