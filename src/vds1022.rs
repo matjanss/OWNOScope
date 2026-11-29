@@ -14,6 +14,9 @@
 //! * `GET_DATA` answers one 5211-byte block per enabled channel:
 //!   `ch u8 | time_sum u32 | period_num u32 | cursor u16 | 100 trigger bytes |
 //!   5100 samples (50 pre + 5000 + 50 post)`, or 5 bytes when nothing is ready;
+//! * with peak detect each pair of samples is the highest and the lowest reading of
+//!   the time they span, at 50 MS/s and slower, in roll mode too; which of the two
+//!   comes first differs from capture to capture;
 //! * in roll mode `GET_DATA` always answers, with the newest 5100 samples, the
 //!   latest at the end (measured on a VDS1022, board V5.0.1; they move on by single
 //!   samples, while the cursor in the header counts in eights, so it is not used).
@@ -392,7 +395,7 @@ impl Vds1022 {
         let prescaler = (100e6 / rate).round().max(1.0) as u32;
 
         self.cmd(SET_PHASEFINE, self.dev.phasefine as u32)?;
-        self.cmd(SET_PEAKMODE, 0)?;
+        self.cmd(SET_PEAKMODE, s.peak() as u32)?;
         let roll = s.roll();
         self.cmd(SET_ROLLMODE, roll as u32)?;
         // In roll mode the scope is asked for the junk samples on top.
@@ -465,7 +468,7 @@ impl Vds1022 {
             TrigMode::Auto => 0u32,
             TrigMode::Normal => 1,
             // Averaging a single shot needs the scope to keep capturing.
-            TrigMode::Single if s.average > 1 => 1,
+            TrigMode::Single if s.averaged() > 1 => 1,
             TrigMode::Single => 2,
         };
         self.cmd(SET_TRIGGER, trigger_word(t.source, t.kind, falling, t.width_is, sweep))?;

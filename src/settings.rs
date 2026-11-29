@@ -124,6 +124,28 @@ pub enum SourcePref {
     Demo,
 }
 
+/// How the samples of a capture are made.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub enum Acquire {
+    /// One converter reading for each sample.
+    #[default]
+    Sample,
+    /// The scope keeps the highest and the lowest reading of each pair of samples, so
+    /// that pulses between them show.
+    Peak,
+}
+
+impl Acquire {
+    pub const ALL: [Acquire; 2] = [Acquire::Sample, Acquire::Peak];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Acquire::Sample => "Sample",
+            Acquire::Peak => "Peak detect",
+        }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum CursorMode {
     Off,
@@ -264,6 +286,7 @@ pub struct Settings {
     pub trigger: TriggerSettings,
     pub running: bool,
     pub source: SourcePref,
+    pub acquire: Acquire,
     /// Number of triggered captures to average; 1 is off.
     pub average: u16,
 }
@@ -281,6 +304,7 @@ impl Default for Settings {
             trigger: TriggerSettings::default(),
             running: true,
             source: SourcePref::Auto,
+            acquire: Acquire::Sample,
             average: 1,
         }
     }
@@ -340,6 +364,18 @@ impl Settings {
     /// Whether the timebase is so slow that the trace scrolls in as it is sampled.
     pub fn roll(&self) -> bool {
         self.sample_rate() < ROLL_BELOW
+    }
+
+    /// Whether the scope detects peaks. At the full sample rate no reading is left
+    /// out between two samples.
+    pub fn peak(&self) -> bool {
+        self.acquire == Acquire::Peak && self.sample_rate() < MAX_RATE
+    }
+
+    /// Number of captures that are averaged, 1 for none. Roll mode has no captures,
+    /// and an average would take the peaks out again.
+    pub fn averaged(&self) -> u16 {
+        if self.roll() || self.peak() { 1 } else { self.average }
     }
 
     /// Number of samples that span the screen.
@@ -615,6 +651,25 @@ mod tests {
         let screen = |tdiv: f64| Settings { tdiv_idx: nearest_tdiv(tdiv), ..Settings::default() }.screen_samples();
         assert_eq!((screen(5e-9), screen(10e-9), screen(20e-9)), (5, 10, 20));
         assert_eq!(screen(200e-6), SCREEN_SAMPLES);
+    }
+
+    #[test]
+    fn peak_detect_needs_samples_to_spare_and_does_not_average() {
+        let mut s = Settings { acquire: Acquire::Peak, average: 16, ..Settings::default() };
+        assert!(s.peak());
+        assert_eq!(s.averaged(), 1);
+        // At 5 µs/div the converter's every reading is a sample.
+        s.tdiv_idx = nearest_tdiv(5e-6);
+        assert!(!s.peak());
+        assert_eq!(s.averaged(), 16);
+        s.tdiv_idx = nearest_tdiv(10e-6);
+        assert!(s.peak());
+        s.acquire = Acquire::Sample;
+        s.tdiv_idx = nearest_tdiv(1.0);
+        assert_eq!(s.averaged(), 1);
+        // Settings saved before there was a choice.
+        let old: Settings = serde_json::from_str("{}").unwrap();
+        assert_eq!(old.acquire, Acquire::Sample);
     }
 
     #[test]

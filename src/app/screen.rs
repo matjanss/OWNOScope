@@ -229,7 +229,13 @@ impl OscApp {
                 ));
             }
         }
-        info.push((format!("{}/div  {}", fmt_knob(st.tdiv(), "s"), fmt_si(self.sample_rate(), "S/s")), pal.text));
+        // How the capture on screen was made.
+        let how = match &self.frame {
+            Some(f) if f.settings.peak() => "  Peak",
+            _ => "",
+        };
+        let rate = fmt_si(self.sample_rate(), "S/s");
+        info.push((format!("{}/div  {rate}{how}", fmt_knob(st.tdiv(), "s")), pal.text));
         let tstate = match &self.frame {
             Some(f) if f.rolling => "Roll",
             Some(f) if f.triggered => "Trig'd",

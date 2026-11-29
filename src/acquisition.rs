@@ -297,13 +297,14 @@ enum Opened {
 #[derive(Clone, Copy, PartialEq, Debug)]
 struct RollKey {
     tdiv_idx: usize,
+    peak: bool,
     ch: [(bool, usize, Coupling, f64); 2],
 }
 
 impl RollKey {
     fn of(s: &Settings) -> Self {
         let ch = s.ch.map(|c| (c.on, c.vdiv_idx, c.coupling, c.hardware_offset_div()));
-        RollKey { tdiv_idx: s.tdiv_idx, ch }
+        RollKey { tdiv_idx: s.tdiv_idx, peak: s.peak(), ch }
     }
 }
 
@@ -515,9 +516,8 @@ impl Runner {
         // does not average.
         let triggered = frame.triggered;
         let mode = frame.settings.trigger.mode;
-        let complete = frame.settings.average <= 1
-            || frame.settings.roll()
-            || self.averager.len() >= frame.settings.average as usize;
+        let average = frame.settings.averaged() as usize;
+        let complete = average <= 1 || self.averager.len() >= average;
         *self.shared.latest.lock().unwrap() = Some(Arc::new(frame));
         self.shared.frames.fetch_add(1, Ordering::Relaxed);
         let s = self.shared.settings.lock().unwrap();
@@ -562,7 +562,7 @@ impl Runner {
             return None;
         }
         let mut c = cross.unwrap_or(expected);
-        if s.average > 1 && cross.is_some() {
+        if s.averaged() > 1 && cross.is_some() {
             // Put every capture's trigger between the same two samples before adding
             // it up. Whole samples only: resampling would widen fast edges.
             let by = c.ceil() as isize - expected.ceil() as isize;
@@ -576,7 +576,7 @@ impl Runner {
                 }
             }
             c -= by as f64;
-            ch = self.averager.add(ch, s.average as usize);
+            ch = self.averager.add(ch, s.averaged() as usize);
             // The averaged trace says best where the trigger is within that sample.
             let (level, slope) = t.point();
             c = ch[t.source]

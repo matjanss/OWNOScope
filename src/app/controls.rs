@@ -235,12 +235,32 @@ impl OscApp {
                 }
                 ui.end_row();
 
+                ui.label("Acquire");
+                egui::ComboBox::from_id_salt("acquire").width(110.0).selected_text(st.acquire.label()).show_ui(
+                    ui,
+                    |ui| {
+                        for a in Acquire::ALL {
+                            let hint = match a {
+                                Acquire::Sample => "One reading for each sample",
+                                Acquire::Peak => {
+                                    "The highest and lowest reading of every pair of samples, so that \
+                                     short pulses show at slow timebases. Nothing changes at 5 µs/div \
+                                     and faster, where no reading is left out."
+                                }
+                            };
+                            ui.selectable_value(&mut st.acquire, a, a.label()).on_hover_text(hint);
+                        }
+                    },
+                );
+                ui.end_row();
+
                 ui.label("Average");
                 let name = |n: u16| if n > 1 { format!("{n} captures") } else { "Off".into() };
-                ui.add_enabled_ui(!roll, |ui| {
+                let peak = st.peak();
+                ui.add_enabled_ui(!roll && !peak, |ui| {
                     egui::ComboBox::from_id_salt("average")
                         .width(110.0)
-                        .selected_text(if roll { name(1) } else { name(st.average) })
+                        .selected_text(if roll || peak { name(1) } else { name(st.average) })
                         .show_ui(ui, |ui| {
                             for n in AVERAGES {
                                 ui.selectable_value(&mut st.average, n, name(n));
@@ -248,7 +268,7 @@ impl OscApp {
                         })
                         .response
                         .on_hover_text("Mean of the last triggered captures: less noise on a repeating signal")
-                        .on_disabled_hover_text("Not in roll mode (500 ms/div and slower)");
+                        .on_disabled_hover_text("Not in roll mode (500 ms/div and slower) or with peak detect");
                 });
                 ui.end_row();
 

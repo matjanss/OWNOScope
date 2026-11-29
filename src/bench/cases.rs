@@ -10,7 +10,8 @@ use crate::decode::{self, BOTH, FrameError, Parity, UartSettings, i2c, spi, spi:
 use crate::export;
 use crate::measure::{self, ChanMeas, DelaySettings};
 use crate::settings::{
-    Coupling, MathOp, Settings, Slope, SourcePref, TDIV, TrigKind, TrigMode, WidthIs, fmt_knob, fmt_si, nearest_tdiv,
+    Acquire, Coupling, MathOp, Settings, Slope, SourcePref, TDIV, TrigKind, TrigMode, WidthIs, fmt_knob, fmt_si,
+    nearest_tdiv,
 };
 use crate::spectrum::{self, Window};
 
@@ -1039,6 +1040,62 @@ fn roll_triggers(rig: &mut Rig) -> Check {
     ))
 }
 
+/// Pulses far shorter than the time between two samples: peak detect must show every
+/// one of them, plain sampling hardly any.
+fn peak_detect(rig: &mut Rig) -> Check {
+    // 150 ns every 20 ms or so, at 20 µs and 2 ms between samples (roll mode).
+    rig.signal(&["pulse 1 150ns 20ms", "run period=21ms"])?;
+    let mut text = Vec::new();
+    for tdiv in [10e-3, 1.0] {
+        let mut seen = [0, 0];
+        for (k, acquire) in [Acquire::Sample, Acquire::Peak].into_iter().enumerate() {
+            let mut s = base(tdiv);
+            s.acquire = acquire;
+            s.average = 16;
+            let frames = if s.roll() {
+                // Five seconds of trace.
+                vec![roll_until(rig, s, 12.0, |f| samples(f) >= 2500)?.0]
+            } else {
+                rig.capture(s, CAPTURES)?
+            };
+            for f in &frames {
+                let d = f.ch[0].as_ref().ok_or("no CH1")?;
+                // Pulses are far apart: every rise is one.
+                let rises: Vec<usize> =
+                    d.windows(2).enumerate().filter(|(_, w)| w[0] < 1.6 && w[1] >= 1.6).map(|(i, _)| i).collect();
+                if acquire == Acquire::Peak {
+                    // They come at even intervals, so a missing one leaves a double gap.
+                    let mut gaps: Vec<usize> = rises.windows(2).map(|w| w[1] - w[0]).collect();
+                    gaps.sort_unstable();
+                    let (Some(&usual), Some(&longest)) = (gaps.get(gaps.len() / 2), gaps.last()) else {
+                        return Err(format!("{}/div: peak detect shows {} pulses", fmt_knob(tdiv, "s"), rises.len()));
+                    };
+                    if longest as f64 > 1.5 * usual as f64 {
+                        return Err(format!(
+                            "{}/div: pulses {usual} samples apart, but one gap is {longest}",
+                            fmt_knob(tdiv, "s")
+                        ));
+                    }
+                }
+                seen[k] += rises.len();
+            }
+            if acquire == Acquire::Peak {
+                // The idle channel must stay idle, noise peaks and all.
+                for a in analyses(&frames) {
+                    if a.meas[1].is_some_and(|m| m.freq.is_some()) {
+                        return Err("noise on CH2 is read as a signal".into());
+                    }
+                }
+            }
+        }
+        if seen[0] * 4 > seen[1] {
+            return Err(format!("plain sampling shows {} pulses, peak detect {}", seen[0], seen[1]));
+        }
+        text.push(format!("{}/div: {} pulses with peak detect, {} without", fmt_knob(tdiv, "s"), seen[1], seen[0]));
+    }
+    Ok(text.join("; "))
+}
+
 pub(super) fn all() -> Vec<Case> {
     let mut cases = vec![case("dc levels", dc_levels)];
     for (hz, duty) in [(50.0, 50.0), (1e3, 20.0), (100e3, 50.0), (1e6, 50.0), (10e6, 50.0)] {
@@ -1077,6 +1134,7 @@ pub(super) fn all() -> Vec<Case> {
     cases.push(case("roll", roll));
     cases.push(case("roll changes", roll_changes));
     cases.push(case("roll triggers", roll_triggers));
+    cases.push(case("peak detect", peak_detect));
     cases
 }
 

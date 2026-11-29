@@ -102,7 +102,7 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 ### Run H: acquisition (USB, needs you at the bench)
 - [ ] Self-calibration of zero offset and amplitude, kept in the user folder (probes
       disconnected)
-- [ ] Peak detect (command exists, always set to off; data layout unchecked; needs
+- [x] Peak detect (command exists, always set to off; data layout unchecked; needs
       short pulses to test)
 - [ ] High-resolution mode by oversampling
 
@@ -305,7 +305,7 @@ is for the VDS1022; other makes as live scopes are under Other scopes).
 ## Open hardware questions
 - [ ] Higher sample rate with one channel on
 - [ ] True ADC bit depth
-- [ ] Peak detect: real glitch capture or decimation
+- [x] Peak detect: real glitch capture (150 ns pulses are always seen)
 - [ ] Record length beyond 5K
 - [ ] Multi port as a scripted digital output
 - [ ] Hidden trigger types and holdoff range

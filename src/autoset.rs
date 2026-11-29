@@ -11,7 +11,7 @@ use std::time::Duration;
 use crate::acquisition::Frame;
 use crate::analysis::min_swing;
 use crate::measure::{self, ChanMeas};
-use crate::settings::{HDIVS, HOLDOFF_RANGE, Settings, Slope, TDIV, TrigKind, TrigMode, VDIV, VDIVS};
+use crate::settings::{Acquire, HDIVS, HOLDOFF_RANGE, Settings, Slope, TDIV, TrigKind, TrigMode, VDIV, VDIVS};
 
 /// Timebase used to find the voltage ranges: 100 ms of signal.
 const RANGE_TDIV: f64 = 10e-3;
@@ -74,6 +74,8 @@ impl AutoSet {
         s.trigger.holdoff = *HOLDOFF_RANGE.start();
         s.tdiv_idx = tdiv_at_least(RANGE_TDIV);
         s.hpos = 0.5;
+        // Peaks would make the noise of an idle input look larger.
+        s.acquire = Acquire::Sample;
         for ch in &mut s.ch {
             if ch.coupling == crate::settings::Coupling::GND {
                 ch.coupling = crate::settings::Coupling::DC;
@@ -243,6 +245,7 @@ impl AutoSet {
         let mut s = self.wanted;
         s.hpos = self.original.hpos;
         s.source = self.original.source;
+        s.acquire = self.original.acquire;
         for c in 0..2 {
             s.ch[c].on = self.original.ch[c].on || (!self.original.ch[0].on && !self.original.ch[1].on);
         }
@@ -363,6 +366,15 @@ mod tests {
         let (s, text, _) = run([None, Some(w)], Settings::default());
         assert_eq!(s.trigger.source, 1, "{text}");
         check(&s, 1, w);
+    }
+
+    #[test]
+    fn looks_with_plain_samples_and_gives_the_choice_back() {
+        let start = Settings { acquire: Acquire::Peak, ..Settings::default() };
+        assert_eq!(AutoSet::start(start, Duration::ZERO).wanted.acquire, Acquire::Sample);
+        let w = Wave { freq: 1_000.0, low: 0.0, high: 3.3 };
+        let (s, _, _) = run([Some(w), None], start);
+        assert_eq!(s.acquire, Acquire::Peak);
     }
 
     #[test]

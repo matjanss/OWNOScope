@@ -68,6 +68,10 @@ saved data or needs a generator upload.
   The first 4 samples counted after settings are sent are still older ones (`ROLL_LAG`
   leaves out 8).
 
+- Peak detect: pairs of samples are minimum and maximum, from 50 MS/s down and in
+  roll mode (150 ns pulses always seen). Which comes first changes between captures:
+  do not rely on it. At 100 MS/s it changes nothing, so the program leaves it off.
+
 - macOS (Apple silicon): the user confirmed the 0.1.0 release package working
   (2026-11-29).
 
