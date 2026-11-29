@@ -279,6 +279,13 @@ impl OscApp {
             );
         }
 
+        if let Some(p) = resp.hover_pos().filter(|p| plot.contains(*p)) {
+            let t = x_to_t(p.x);
+            // How far down from the centre, in divisions.
+            let div = ((cy - p.y) / div_h) as f64;
+            pointer_readout(&clip, plot, p, &self.pointer_lines(t, div));
+        }
+
         // ---- Interaction
         let ptr = resp.interact_pointer_pos().or(resp.hover_pos());
         if resp.drag_started()
@@ -331,6 +338,47 @@ impl OscApp {
                 self.scroll_acc = 0.0;
             }
         }
+    }
+
+    /// What the pointer reads at time `t`, `div` divisions above the centre: its
+    /// distance from the cursors, and per trace the level at its height and the
+    /// signal at that time.
+    pub(super) fn pointer_lines(&self, t: f64, div: f64) -> Vec<(String, Color32)> {
+        let st = self.st();
+        let mut lines = vec![(format!("t {}", fmt_si(t, "s")), Color32::from_gray(230))];
+        let signed = |text: String| if text.starts_with('-') { text } else { format!("+{text}") };
+        if self.s.cursor_mode == CursorMode::Time {
+            let [a, b] = self.s.cursor_t.map(|c| signed(fmt_si(t - c, "s")));
+            lines.push((format!("from T1 {a}  T2 {b}"), CURSOR_COLOR));
+        }
+        let mut trace = |name: &str, level: f64, signal: Option<f64>, unit: &str, color| {
+            let mut text = format!("{name} here {}", fmt_unit(level, unit));
+            if let Some(v) = signal {
+                text.push_str(&format!("  signal {}", fmt_unit(v, unit)));
+            }
+            lines.push((text, color));
+        };
+        for c in 0..2 {
+            let cs = &st.ch[c];
+            if cs.on {
+                let signal = self.frame.as_ref().and_then(|f| f.value_at(f.ch[c].as_ref()?, t));
+                let name = format!("CH{}", c + 1);
+                trace(&name, (div - cs.offset_div) * cs.vdiv(), signal, cs.unit(), CH_COLOR[c]);
+            }
+        }
+        if let Some(f) = &self.frame
+            && let Some(m) = analysis::math_trace(self.s.math, f)
+        {
+            trace("Math", div * m.per_div, f.value_at(&m.data, t), m.unit, MATH_COLOR);
+        }
+        if self.s.cursor_mode == CursorMode::Volts {
+            let c = self.cursor_channel();
+            let (per_div, offset, unit) = self.cursor_scale(c);
+            let level = (div - offset) * per_div;
+            let [a, b] = self.s.cursor_v.map(|v| signed(fmt_unit(level - v, unit)));
+            lines.push((format!("from V1 {a}  V2 {b}"), CURSOR_COLOR));
+        }
+        lines
     }
 
     pub(super) fn pick_drag(
@@ -405,6 +453,32 @@ impl OscApp {
         }
         let cs = &self.st().ch[c];
         (cs.vdiv(), cs.offset_div, cs.unit())
+    }
+}
+
+/// Thin lines through the pointer, and a box of readings beside it that stays
+/// inside the plot.
+fn pointer_readout(painter: &egui::Painter, plot: Rect, at: Pos2, lines: &[(String, Color32)]) {
+    let faint = Stroke::new(1.0, Color32::from_white_alpha(45));
+    painter.line_segment([pos2(at.x, plot.top()), pos2(at.x, plot.bottom())], faint);
+    painter.line_segment([pos2(plot.left(), at.y), pos2(plot.right(), at.y)], faint);
+    let galleys: Vec<_> = lines
+        .iter()
+        .map(|(text, color)| (painter.layout_no_wrap(text.clone(), FontId::monospace(12.0), *color), *color))
+        .collect();
+    let width = galleys.iter().map(|(g, _)| g.size().x).fold(0.0, f32::max) + 10.0;
+    let height = galleys.iter().map(|(g, _)| g.size().y).sum::<f32>() + 6.0;
+    // Below and right of the pointer, or on the other side where there is no room.
+    let gap = 14.0;
+    let x = if at.x + gap + width <= plot.right() { at.x + gap } else { at.x - gap - width };
+    let y = if at.y + gap + height <= plot.bottom() { at.y + gap } else { at.y - gap - height };
+    let r = Rect::from_min_size(pos2(x.max(plot.left()), y.max(plot.top())), vec2(width, height));
+    painter.rect_filled(r, CornerRadius::same(3), Color32::from_black_alpha(200));
+    let mut line = r.min + vec2(5.0, 3.0);
+    for (galley, color) in galleys {
+        let below = galley.size().y;
+        painter.galley(line, galley, color);
+        line.y += below;
     }
 }
 

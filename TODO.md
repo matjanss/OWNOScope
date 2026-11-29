@@ -29,7 +29,7 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
       cursors, readings, FFT and decoding work on it, Run goes back to the live signal
       (OWA, SW). The file keeps the settings it was made with, the timebase in seconds
       (run F shifts the `TDIV` indices); old CSV files must still load
-- [ ] Pointer readout on the main screen: time and value under the mouse, and the
+- [x] Pointer readout on the main screen: time and value under the mouse, and the
       distance from a cursor (OWA, SW)
 - [ ] Drag over an area to zoom into it, double click to go back (OWA, SW; builds on
       the zoom window, whose factors are a fixed list now; dragging the markers and

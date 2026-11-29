@@ -39,7 +39,9 @@ No Java, no Mono, no libusb: one Rust program for macOS (Apple silicon), Linux a
   signal and the settings it had
 - Built-in demo signal when no scope is connected
 
-Mouse: drag the coloured markers on the left (channel position), the orange marker
+Mouse: the pointer over the screen reads the time and, per trace, the level where it
+is and the signal at that time; with cursors on, also its distance from both. Drag the
+coloured markers on the left (channel position), the orange marker
 on the right (trigger level) and the triangle on top (trigger point). The mouse wheel
 over the screen changes time/div.
 
