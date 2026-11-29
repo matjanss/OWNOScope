@@ -10,88 +10,135 @@ use crate::autoset::{AutoSet, Step};
 use crate::measure::{DelaySettings, Metric};
 use crate::settings::{MathOp, Settings, SourcePref, fmt_knob, fmt_si};
 
-/// Run auto set on the scope (or the demo signal) and print what it settles on.
-pub fn autoset(demo: bool) -> Result<(), String> {
-    let source = if demo { SourcePref::Demo } else { SourcePref::Scope };
-    let start = Instant::now();
-    let mut auto = AutoSet::start(Settings { source, ..Settings::default() }, Duration::ZERO);
-    let shared = Shared::new(auto.wanted, None);
-    let thread = acquisition::spawn(shared.clone(), egui::Context::default());
-    let mut seen = 0;
-    let mut next = || -> Result<Arc<Frame>, String> {
+/// The capture thread without a window.
+pub struct Session {
+    pub shared: Arc<Shared>,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+
+impl Session {
+    pub fn start(settings: Settings) -> Session {
+        let shared = Shared::new(settings, None);
+        let thread = acquisition::spawn(shared.clone(), egui::Context::default());
+        Session { shared, thread: Some(thread) }
+    }
+
+    pub fn push(&self, s: Settings) {
+        self.shared.single_done.store(false, Ordering::Relaxed);
+        *self.shared.settings.lock().unwrap() = s;
+        self.shared.generation.fetch_add(1, Ordering::Release);
+    }
+
+    pub fn latest(&self) -> Option<Arc<Frame>> {
+        self.shared.latest.lock().unwrap().clone()
+    }
+
+    /// Number of the newest capture, to ask for later ones.
+    pub fn seq(&self) -> u64 {
+        self.latest().map_or(0, |f| f.seq)
+    }
+
+    /// The first capture newer than `after` that was made with these settings.
+    /// `Ok(None)` if none came in time.
+    pub fn next(&self, s: &Settings, after: u64, timeout: Duration) -> Result<Option<Arc<Frame>>, String> {
         let waiting = Instant::now();
+        let source = if s.source == SourcePref::Demo { SourceKind::Demo } else { SourceKind::Scope };
         loop {
-            if let Status::Error(e) = &*shared.status.lock().unwrap() {
-                return Err(e.clone());
+            match &*self.shared.status.lock().unwrap() {
+                Status::Error(e) => return Err(e.clone()),
+                Status::NeedFirmware(_) => {
+                    return Err("the scope needs its FPGA firmware: run --probe --download-firmware".into());
+                }
+                _ => {}
             }
-            if let Some(f) = shared.latest.lock().unwrap().clone()
-                && f.seq != seen
-                && (f.source == SourceKind::Demo) == demo
+            if let Some(f) = self.latest()
+                && f.seq > after
+                && f.source == source
+                && f.settings == *s
             {
-                seen = f.seq;
-                return Ok(f);
+                return Ok(Some(f));
             }
-            if waiting.elapsed() > Duration::from_secs(15) {
-                return Err("no captures arrived".into());
+            if waiting.elapsed() > timeout {
+                return Ok(None);
             }
-            std::thread::sleep(Duration::from_millis(5));
+            std::thread::sleep(Duration::from_millis(3));
         }
-    };
-    let push = |s: Settings| {
-        *shared.settings.lock().unwrap() = s;
-        shared.generation.fetch_add(1, Ordering::Release);
-    };
-    let result = (|| {
-        let (settings, text) = loop {
-            let f = next()?;
+    }
+
+    /// Run auto set from some settings, as the button in the window does. Returns the
+    /// settings it ends with and what it reports; they are in use afterwards.
+    pub fn auto_set(&self, from: Settings, progress: &dyn Fn(Settings)) -> Result<(Settings, String), String> {
+        let start = Instant::now();
+        let mut auto = AutoSet::start(from, Duration::ZERO);
+        let mut wanted = auto.wanted;
+        // Only captures made from now on say anything.
+        let mut seen = self.seq();
+        self.push(wanted);
+        loop {
+            let f = self.next(&wanted, seen, Duration::from_secs(15))?.ok_or("no captures arrived")?;
+            seen = f.seq;
             if start.elapsed() > auto.deadline() {
                 return Err("auto set gave up".into());
             }
             match auto.frame(&f, start.elapsed()) {
                 Step::Wait => {}
                 Step::Apply(s) => {
-                    println!("  looking at {}/div", fmt_knob(s.tdiv(), "s"));
-                    push(s);
+                    progress(s);
+                    wanted = s;
+                    self.push(s);
                 }
-                Step::Done(s, text) => break (s, text),
+                Step::Done(s, text) => {
+                    self.push(s);
+                    return Ok((s, text));
+                }
             }
-        };
-        println!("{text} ({:.1} s)", start.elapsed().as_secs_f64());
-        push(settings);
-        // Let a capture with the final settings come in, then show its readings.
-        std::thread::sleep(Duration::from_secs_f64(0.5 + 20.0 * settings.tdiv()));
-        let f = loop {
-            let f = next()?;
-            if f.settings == settings {
-                break f;
-            }
-        };
-        for (c, ch) in settings.ch.iter().enumerate().filter(|(_, ch)| ch.on) {
-            println!("CH{}: {}/div, position {:+.2} div", c + 1, fmt_knob(ch.vdiv(), ch.unit()), ch.offset_div);
         }
-        let t = settings.trigger;
-        println!(
-            "time {}/div, trigger CH{} at {}",
-            fmt_knob(settings.tdiv(), "s"),
-            t.source + 1,
-            fmt_si(t.level, settings.ch[t.source].unit())
-        );
-        let a = analysis::analyze(&f, settings.t_left(), settings.t_right(), &DelaySettings::default(), MathOp::Off);
-        println!("triggered: {}", f.triggered);
-        for (c, m) in a.meas.iter().enumerate() {
-            let Some(m) = m else { continue };
-            let readings: Vec<String> = [Metric::Frequency, Metric::Vpp, Metric::Max, Metric::Min, Metric::Duty]
-                .iter()
-                .filter_map(|r| r.value(m).map(|v| format!("{} {}", r.label(), r.format_in(v, settings.ch[c].unit()))))
-                .collect();
-            let over = if a.clipped[c] { "  OVERLOAD" } else { "" };
-            println!("CH{}: {}{over}", c + 1, readings.join(", "));
+    }
+}
+
+impl Drop for Session {
+    /// Wait for the capture thread, so it can stop the scope.
+    fn drop(&mut self) {
+        self.shared.quit.store(true, Ordering::Relaxed);
+        if let Some(t) = self.thread.take() {
+            let _ = t.join();
         }
-        Ok(())
-    })();
-    shared.quit.store(true, Ordering::Relaxed);
-    let _ = thread.join();
-    result
+    }
+}
+
+/// Run auto set on the scope (or the demo signal) and print what it settles on.
+pub fn autoset(demo: bool) -> Result<(), String> {
+    let source = if demo { SourcePref::Demo } else { SourcePref::Scope };
+    let from = Settings { source, ..Settings::default() };
+    let session = Session::start(from);
+    let start = Instant::now();
+    let (settings, text) = session.auto_set(from, &|s| println!("  looking at {}/div", fmt_knob(s.tdiv(), "s")))?;
+    println!("{text} ({:.1} s)", start.elapsed().as_secs_f64());
+    // Let a capture with the final settings come in, then show its readings.
+    std::thread::sleep(Duration::from_secs_f64(0.5 + 20.0 * settings.tdiv()));
+    let f = session.next(&settings, session.seq(), Duration::from_secs(15))?.ok_or("no captures arrived")?;
+    for (c, ch) in settings.ch.iter().enumerate().filter(|(_, ch)| ch.on) {
+        println!("CH{}: {}/div, position {:+.2} div", c + 1, fmt_knob(ch.vdiv(), ch.unit()), ch.offset_div);
+    }
+    let t = settings.trigger;
+    println!(
+        "time {}/div, trigger CH{} at {}",
+        fmt_knob(settings.tdiv(), "s"),
+        t.source + 1,
+        fmt_si(t.level, settings.ch[t.source].unit())
+    );
+    let a = analysis::analyze(&f, settings.t_left(), settings.t_right(), &DelaySettings::default(), MathOp::Off);
+    println!("triggered: {}", f.triggered);
+    for (c, m) in a.meas.iter().enumerate() {
+        let Some(m) = m else { continue };
+        let readings: Vec<String> = [Metric::Frequency, Metric::Vpp, Metric::Max, Metric::Min, Metric::Duty]
+            .iter()
+            .filter_map(|r| r.value(m).map(|v| format!("{} {}", r.label(), r.format_in(v, settings.ch[c].unit()))))
+            .collect();
+        let over = if a.clipped[c] { "  OVERLOAD" } else { "" };
+        println!("CH{}: {}{over}", c + 1, readings.join(", "));
+    }
+    Ok(())
 }
 
 /// Trigger on the signal on CH1 at every timebase and report how often the software

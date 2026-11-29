@@ -10,6 +10,7 @@ and those that need you, the scope and some signals (section "Your tests").
     cargo test
     cargo test -- --ignored          # firmware downloads, needs internet
     ./target/release/owonscope --probe
+    (cd tools/siggen && pio test -e native && pio run)   # signal generator
     OWNOSCOPE_LIVE=1 ./target/release/owonscope --screenshot shots/live.png
 
 ## Automated checks
@@ -77,6 +78,23 @@ Views and Measurements menus (the screen was blanked).
 | 2026-11-29 | Probe output, 50, 100 and 200 ms/div: no capture repeats the one before; Average 16 lowers the noise on the high level from 40 mV to 12–14 mV | Pass |
 | 2026-11-29 | Probe output, 200 µs/div, low-pass 10 kHz: noise 33 → 3.9 mV, 50 % point of an edge moves 0.06 µs at most against the unfiltered samples (30 captures) | Pass |
 | 2026-11-29 | Probe output with AC coupling: crest factor 1.06 (ideal square wave 1.0; the peak includes noise) | Pass |
+| 2026-11-29 | Signal generator (`tools/siggen`): 11 PC tests of waveforms and commands, firmware builds (not yet uploaded) | Pass |
+| 2026-11-29 | `cargo test`: 103 tests, including Single waiting for a capture made in that mode, the generator protocol and the bench test helpers. `--bench` not yet run | Pass |
+| 2026-11-29 | Signal generator uploaded and wired to CH1 and CH2 (probes found swapped by a steady level on GPIO25, then corrected) | Pass |
+| 2026-11-29 | `--bench`, first run: 30 of 41. All failures were test errors (UART repetitions on one screen; sine limit too tight) | Fixed |
+| 2026-11-29 | `--bench`: levels, square waves 50 Hz to 10 MHz (frequency within 0.03 %), delay and phase at 1 kHz, 100 kHz and 1 MHz, sine, spectrum harmonics, UART at 1200 to 1M baud in all formats with faults and on both channels, I2C and SPI clock counts, 0.2 and 2 µs pulses | Pass |
+| 2026-11-29 | `--bench`: phase 0.00° in phase, +duty plus −duty 100 %, crest 1.47 (sine) and 1.08 (square), power factor 1.000 and −1.000 with sines, linear spectrum peak 1.092 V for 1.088 V RMS | Pass |
+| 2026-11-29 | `--bench`: Average 16 lowers noise from 16 to 5 mV, rise time 310 → 313 ns, 100 kHz sine at about 10 samples per period keeps 97 % of its size; wrong parity and half the bit rate are marked; saved capture reads as live | Pass |
+| 2026-11-29 | `--bench`: auto set locks at 2 Hz, 50 Hz, 1 kHz, 100 kHz, 1 MHz and 10 MHz with 4 to 5 periods; Single while running 30 of 30; Force | Pass |
+| 2026-11-29 | **Auto set with the signal on CH2 and CH1 idle**, 20 runs: 12 right, 4 CH1 overloaded, 4 triggered on CH1 | **Fail** (see TODO.md) |
+| 2026-11-29 | `--bench` complete, two runs: 49 of 49, then 48 of 49 (auto set on CH2) | See above |
+| 2026-11-29 | `--trigger-check` with the generator's 1 kHz square: 40 of 40 at all 16 timebases | Pass |
+| 2026-11-29 | Live window, two serial lines from the generator at 9600 baud: boxes, logic traces and status lines right (screenshot) | Pass |
+
+**The generator as a reference.** Frequencies, duty cycles, delays and serial data are
+reliable. Levels are not: the DAC read 0.08 V for 0 and 2.40 V for 2.5. Its sine runs
+from an internal oscillator (891 Hz for 1000 Hz). Pulses read 25 to 50 ns wide of what
+was sent. Above a few MHz the ×1 probes limit what amplitudes say.
 
 **Force trigger on the hardware.** `SET_FORCETRG` with value 3 makes
 `GET_DATAFINISHED` report a capture after the post-trigger time (about 10 ms at
@@ -111,8 +129,8 @@ not wait for it.
 - [ ] Zoom and FFT with cursors in a 900 x 560 window stay usable.
 
 ### Crest and power factor
-- [ ] "Crest factor" reads about 1.41 on a sine from a generator, 1.0 on a square wave
-      around 0 V.
+- [x] "Crest factor" reads about 1.41 on a sine from a generator, 1.0 on a square wave
+      around 0 V. (Bench: 1.47 and 1.08, with distortion, noise and overshoot.)
 - [ ] "Power factor" with voltage on one channel and current (shunt, probe) on the other:
       near 1 for a resistor; for a capacitor or inductor it matches the cosine of the
       phase. Negative means the current probe or shunt is the other way round.
@@ -143,7 +161,7 @@ not wait for it.
 ### Measurements
 - [ ] Compare frequency, Vpp, top/base, widths, rise and fall time against a signal
       with known values (a function generator, or the probe output: 1 kHz, 5 V).
-- [ ] Phase CH1→CH2 with the same signal on both channels reads about 0°.
+- [x] Phase CH1→CH2 with the same signal on both channels reads about 0°. (Bench.)
 - [ ] Menu "Measurements": tick and untick readings; "Statistics" rows; "Reset".
 - [ ] Restart the app: chosen readings and statistics checkbox are remembered.
 
@@ -160,7 +178,7 @@ not wait for it.
       off puts them back on CH1.
 - [ ] 900 × 560 window with math and statistics on: the screen is still usable.
 - [ ] Each key in the F1 list works; typing a trigger level does not trigger shortcuts.
-- [ ] "+Duty" and "−Duty" add up to about 100 %.
+- [x] "+Duty" and "−Duty" add up to about 100 %. (Bench.)
 
 ### File menu
 - [ ] Save CSV, then Load reference with that file: the grey trace overlaps the signal.
@@ -168,15 +186,16 @@ not wait for it.
 - [ ] Save setup, change several controls, Load setup: everything returns.
 
 ### Averaging and low-pass
-- [ ] Average 16 on the probe signal: noise shrinks, edges stay sharp and in place.
+- [x] Average 16 on the probe signal: noise shrinks, edges stay sharp and in place.
+      (Bench.)
 - [ ] Average 16 on a sine with only 4 to 10 samples per period: amplitude stays close
       to the unaveraged one and the trace holds still at the trigger point.
 - [ ] Average with Normal and Single trigger modes behaves sensibly.
 - [x] Low-pass 10 kHz on a noisy input removes the noise without shifting edges.
 
 ### Auto set
-- [ ] Signals of about 2 Hz, 50 Hz, 1 kHz, 100 kHz, 1 MHz and 10 MHz: ends triggered
-      with 2 to 8 periods on screen.
+- [x] Signals of about 2 Hz, 50 Hz, 1 kHz, 100 kHz, 1 MHz and 10 MHz: ends triggered
+      with 2 to 8 periods on screen. (Bench.)
 - [ ] 100 mV, 1 V and 20 V signals, and one with a large DC offset.
 - [ ] ×10 probe setting.
 - [ ] Signal on CH2 only (probe on CH1 left open): which channel does it pick? An open
@@ -203,15 +222,16 @@ not wait for it.
 - [ ] "Histogram" next to the delay statistics fills up and follows jitter.
 
 ### Serial decode
-- [ ] A UART sender (microcontroller, USB-serial adapter) on CH1 at 9600 and 115200:
-      text, bit rate detection and the boxes under the trace are right.
-- [ ] RS-232 levels with "Idle level: Low"; 7 data bits and parity.
-- [ ] Wrong baud rate or parity shows red boxes, not plausible nonsense. (Wrong parity
-      does; the wrong rate needs real data, a square wave can pass.)
-- [ ] 5, 6 and 9 data bits and two stop bits from a sender that offers them (a
-      USB-serial adapter does 5 to 8; 9 bits needs a microcontroller).
+- [x] A UART sender (microcontroller, USB-serial adapter) on CH1 at 9600 and 115200:
+      text, bit rate detection and the boxes under the trace are right. (Bench and
+      screenshot.)
+- [x] RS-232 levels with "Idle level: Low"; 7 data bits and parity. (Bench, at 3.3 V.)
+- [x] Wrong baud rate or parity shows red boxes, not plausible nonsense. (Bench: errors
+      are marked; a bare square wave can still pass at the wrong rate.)
+- [x] 5, 6 and 9 data bits and two stop bits from a sender that offers them. (Bench.)
 - [ ] "Both" with send on CH1 and receive on CH2: both lanes are readable, also in a
-      900 x 560 window; a channel switched off says so.
+      900 x 560 window; a channel switched off says so. (Bench and screenshot at
+      full size; the small window is still to be looked at.)
 - [x] The probe output (1 kHz, 5 V) on CH1 at 2 ms/div reads as 55 "U" at 2000 baud.
 
 ### Decoding thresholds

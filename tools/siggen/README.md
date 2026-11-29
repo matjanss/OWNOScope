@@ -1,0 +1,93 @@
+# Test signal generator
+
+A signal generator for testing [OWNOScope](../../README.md), on an ESP32-WROVER development
+board (38 pins, CP2102 USB-serial). The computer sends text commands over USB; known
+signals come out, and the scope software is checked against them.
+
+`owonscope --bench` (in the main program) runs the tests, and
+`owonscope --siggen "square 1 1k"` sends commands without a serial monitor.
+
+## Wiring
+
+| ESP32 | Scope |
+| --- | --- |
+| GPIO25 | CH1 probe tip (×1) |
+| GPIO26 | CH2 probe tip (×1) |
+| GND | both ground clips |
+
+Signals are 0 to 3.3 V.
+
+## Build, test, upload
+
+In this folder (it needs pioarduino / PlatformIO):
+
+    pio test -e native      # waveforms and commands, on the PC
+    pio run                 # build the firmware
+    pio run -t upload       # put it on the board
+    pio device monitor      # type commands by hand
+
+## Commands
+
+115200 baud, one command per line. Every command gets one answer line starting with
+`OK` or `ERR` (`help` prints the list before its `OK`). After a reset the board says
+`READY owonscope-siggen 1` (the boot ROM prints a few lines before that) and both
+outputs are low.
+
+### Steady and periodic signals
+
+These act at once. Each ends a running pattern.
+
+| Command | Output |
+| --- | --- |
+| `id` | name and version |
+| `off` | both outputs low |
+| `level <ch> <0\|1>` | steady low or high |
+| `dc <ch> <volts>` | 0 to 3.3 V from the 8-bit DAC (not a voltage reference) |
+| `square <ch> <hz> [duty=50]` | square wave, 1 Hz to 20 MHz; each channel its own |
+| `pair <hz> [duty=50] [delay=0ns]` | both channels, CH2 later than CH1 by `delay` |
+| `sine <ch> <hz> [atten=0] [phase=0]` | DAC cosine, 130 Hz to 100 kHz, `atten` 0/6/12/18 dB, `phase` 0/180; one frequency for both |
+
+The answer gives the frequency, duty and delay actually set. Measured on the scope,
+those are good to 0.03 % or better. The sine generator is coarse and runs from an
+internal oscillator (891 Hz for 1000), and DAC levels are off by up to 0.1 V.
+
+### Patterns
+
+Build a pattern, then play it over and over. Channel 1 is 0 s at the start of each
+repetition.
+
+| Command | Adds |
+| --- | --- |
+| `clear` | empties the pattern |
+| `uart <ch> <baud> <format> <hex>...` | serial words; format such as `8N1`, `7E2`, `9O1`. Options `order=msb`, `idle=low`, `gap=<bits>`, `fault=parity\|stop`, `word=<n>` |
+| `i2c <address> <w\|r> <hex>...` | one transfer, SCL on CH1, SDA on CH2. Options `rate=100k`, `stop=0` (next one is a repeated start), `nack=<byte>` (0 is the address) |
+| `spi <hex>...` | clock on CH1, data on CH2. Options `rate=100k`, `mode=0..3`, `bits=4..16`, `order=lsb`, `pause=<time>` after each word |
+| `pulse <ch> <width> <gap> [count=1]` | high pulses |
+| `run [period=<time>]` | play; the rest between repetitions is at least 1 ms |
+| `stop` | stop, outputs low |
+
+All waveform commands take `at=<time>` as the earliest start; otherwise each follows
+what its channel already holds. Times carry units: `150ns`, `20us`, `5ms`, `1s`.
+
+Example, two serial lines at once:
+
+    clear
+    uart 1 9600 8N1 48 65 6c 6c 6f
+    uart 2 9600 8N1 4f 4b at=2ms
+    run period=20ms
+
+Limits: changes at least 150 ns apart, 4000 changes, 4 s. Baud 50 to 2M, I2C up to
+1 MHz, SPI up to 2 MHz (the checks refuse what cannot be played).
+
+### Timing
+
+Patterns are timed by the CPU cycle counter on the second core. Up to 50 ms long
+they play with interrupts off; longer ones can jitter by a few microseconds. The
+rest between repetitions is only good to about a millisecond. Pulses measured 25 to
+50 ns longer than asked for.
+
+## Layout
+
+- `lib/siggen/` waveform encoders and command parsing (portable, tested on the PC)
+- `src/player.cpp` plays patterns; `src/outputs.cpp` timers, DAC, levels;
+  `src/main.cpp` serial commands

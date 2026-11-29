@@ -1,0 +1,6 @@
+.pio/
+.cache/
+compile_commands.json
+# Written by PlatformIO, with machine-specific paths
+.vscode/
+logs/

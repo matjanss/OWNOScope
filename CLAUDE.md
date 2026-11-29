@@ -11,6 +11,7 @@ Targets macOS (Apple silicon), Linux, Windows. No libusb, no Java/Mono.
 - Before committing: `cargo fmt`, `cargo clippy --all-targets`, `cargo test`
   (includes headless drawing of the whole window)
 - On the scope without the window: `--autoset`, `--trigger-check`
+- With the signal generator wired up: `--bench [name]`, `--siggen "<commands>"`
 - Screenshots need an unblanked screen; they give up after 60 s
 - Cross-platform build: `gh workflow run build` (manual: uses paid-rate CI minutes)
 
@@ -25,8 +26,22 @@ Targets macOS (Apple silicon), Linux, Windows. No libusb, no Java/Mono.
 - `src/measure.rs` measurements and delay between edges (with statistics)
 - `src/app/` window: `screen.rs` plot, `controls.rs` side panel, `readouts.rs`, `decoding.rs`, `toolbar.rs`;
   `src/settings.rs` settings; `src/demo.rs` demo signal
+- `src/bench/` bench tests: generator over serial (`generator.rs`), cases (`cases.rs`)
 - `src/firmware.rs` fetches OWON's FPGA images (V1..V5) after asking the user, checks
   and caches them. Never commit the images to this repository.
+
+## Test signal generator (`tools/siggen`)
+ESP32 firmware (pioarduino, platform version pinned) that makes known signals from text
+commands over USB serial; commands in its README. In that folder: `pio test -e native`,
+`pio run`; run both before committing changes there.
+- **Ask before uploading to the board.**
+- The board is an ESP32-WROVER (38 pins, CP2102) taken from the user's opensights
+  project. Its program may be overwritten without a backup. Uploads at 115200 only.
+- Wiring: GPIO25 → scope CH1, GPIO26 → CH2, grounds joined, probes ×1. GPIO16/17
+  belong to the PSRAM.
+- Uploaded and checked 2026-11-29: `--bench` (49 tests, about 2 min) passes except
+  for the auto set bug in TODO.md. Run it after changes to capture, trigger, readings,
+  decoding or auto set, and add a case for new features the generator can feed.
 
 ## Facts verified on real hardware (Linux, 2026-11)
 - Scope enumerates as 5345:1234, board V5.0.1; commands, flash read, FPGA check and

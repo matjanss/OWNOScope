@@ -1,3 +1,6 @@
 {
-  "folders": [{ "path": "." }]
+  "folders": [
+    { "name": "OWNOScope", "path": "." },
+    { "name": "siggen", "path": "tools/siggen" }
+  ]
 }

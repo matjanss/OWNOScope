@@ -44,7 +44,22 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 
 ### Fix first: found on the bench 2026-11-29
 - [x] Bug: Single pressed while running could stop on a capture taken before the press
-      (fixed; confirm on the scope, counts in TESTPLAN.md)
+      (fixed; confirmed on the scope)
+- [ ] Bug: auto set can take noise on an idle channel for a signal. With 3.3 V, 1 kHz
+      on CH2 and CH1 idle (0.4 Vpp crosstalk), 20 runs: 12 right, 4 left CH1 overloaded
+      at 20 mV/div, 4 triggered on CH1 (once "locked" to 16.67 MHz). `is_signal` in
+      `src/autoset.rs` accepts anything from 30 mVpp; consider the size relative to the
+      other channel. Bench case "auto set on CH2" fails now and then because of it
+
+### Signal generator (ESP32 on USB, wired to CH1 and CH2)
+- [x] Firmware in `tools/siggen`: square, pair, sine, DC, UART, I2C, SPI, pulses;
+      waveforms and commands tested on the PC
+- [x] Bench tests that set the generator and compare what OWNOScope reads
+      (`--bench`, `src/bench/`; never run against the hardware)
+- [x] Uploaded; signals checked on the scope with `--bench`
+- [x] Open tests in TESTPLAN.md that its signals cover, as bench cases
+- [ ] More cases: sensitivities and small signals (needs a resistor divider), I2C and
+      SPI decoding (with run D), pulse-width triggers and roll mode (runs F and G)
 
 ### Run D: I2C and SPI (SW, no scope needed; after run C)
 - [ ] I2C decoding: SCL and SDA on the two channels
