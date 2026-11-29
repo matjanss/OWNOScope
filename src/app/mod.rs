@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use crate::acquisition::{self, Frame, Shared, SourceKind, Status};
 use crate::analysis::{self, Analysis};
 use crate::autoset::{self, AutoSet};
-use crate::decode::{self, Parity, Threshold, UartSettings};
+use crate::decode::{self, Parity, Protocol, Threshold, UartSettings, i2c::I2cSettings, spi::SpiSettings};
 use crate::export;
 use crate::firmware;
 use crate::measure::{self, DelaySettings, Metric, Stats};
@@ -86,7 +86,12 @@ pub struct Saved {
     fft_cursors: bool,
     /// Frequency cursors in hertz.
     fft_cursor: [f64; 2],
+    /// Whether the chosen decoder runs.
+    decode_on: bool,
+    protocol: Protocol,
     uart: UartSettings,
+    i2c: I2cSettings,
+    spi: SpiSettings,
     /// Logic thresholds of the two channels, used by the decoders.
     logic: [Threshold; 2],
     /// Draw the logic levels and thresholds the decoder works from.
@@ -122,7 +127,11 @@ impl Default for Saved {
             fft_linear: false,
             fft_cursors: false,
             fft_cursor: [0.0; 2],
+            decode_on: false,
+            protocol: Protocol::default(),
             uart: UartSettings::default(),
+            i2c: I2cSettings::default(),
+            spi: SpiSettings::default(),
             logic: Default::default(),
             logic_trace: true,
         }
@@ -147,6 +156,13 @@ impl Saved {
         s.uart.channel = s.uart.channel.min(decode::BOTH);
         s.uart.data_bits = s.uart.data_bits.clamp(5, 9);
         s.uart.stop_bits = s.uart.stop_bits.clamp(1, 2);
+        s.decode_on |= std::mem::take(&mut s.uart.on);
+        s.i2c.scl = s.i2c.scl.min(1);
+        s.spi.clock = s.spi.clock.min(1);
+        s.spi.bits = s.spi.bits.clamp(*decode::spi::BITS.start(), *decode::spi::BITS.end());
+        if !(s.spi.pause.is_finite() && s.spi.pause >= 0.0) {
+            s.spi.pause = 0.0;
+        }
         for th in &mut s.logic {
             if !th.level.is_finite() {
                 th.level = Threshold::default().level;
@@ -564,14 +580,14 @@ mod tests {
             cursor_mode: CursorMode::Time,
             ..Saved::default()
         };
-        s.uart = UartSettings { on: true, ..s.uart };
+        s.decode_on = true;
         // 2 ms/div shows enough of the demo square wave to decode it as serial data.
         s.settings.tdiv_idx = 15;
         s.settings.average = 4;
         s.settings.ch[1].low_pass = 10e3;
         for size in [[1360.0, 820.0], [900.0, 560.0]] {
             let app = draw(s.clone(), size);
-            assert!(!app.decoded()[0].1.as_ref().unwrap().characters.is_empty());
+            assert!(!app.decoded_uart()[0].1.as_ref().unwrap().characters.is_empty());
         }
         // Voltage cursors on the math trace, and with the math trace switched off.
         for math in [MathOp::Mul, MathOp::Off] {
@@ -588,19 +604,19 @@ mod tests {
             s.logic[0] = Threshold { manual: true, level: 1.6, hysteresis: 0.6 };
             let app = draw(s, [1360.0, 820.0]);
             assert_eq!(app.logic(0).unwrap().level, 1.6);
-            assert!(!app.decoded()[0].1.as_ref().unwrap().characters.is_empty());
+            assert!(!app.decoded_uart()[0].1.as_ref().unwrap().characters.is_empty());
         }
         // Both channels at once, in a small window and with one of them off.
         let mut both = Saved { uart: UartSettings { channel: decode::BOTH, ..s.uart }, ..s.clone() };
         for size in [[1360.0, 820.0], [900.0, 560.0]] {
             let app = draw(both.clone(), size);
-            let decoded = app.decoded();
+            let decoded = app.decoded_uart();
             assert_eq!(decoded.iter().map(|d| d.0).collect::<Vec<_>>(), [0, 1]);
             assert!(decoded.iter().all(|d| !d.1.as_ref().unwrap().characters.is_empty()));
         }
         both.settings.ch[0].on = false;
         let mut app = draw(both, [1360.0, 820.0]);
-        assert!(app.decoded()[0].1.is_err() && app.decoded()[1].1.is_ok());
+        assert!(app.decoded_uart()[0].1.is_err() && app.decoded_uart()[1].1.is_ok());
         // The list of results, next to the reason CH1 gives nothing.
         app.show_decoded = true;
         let ctx = egui::Context::default();
@@ -611,6 +627,60 @@ mod tests {
         app.on_exit();
         let xy = Saved { xy: true, persistence: true, cursor_mode: CursorMode::Volts, ..Saved::default() };
         draw(xy, [1360.0, 820.0]);
+    }
+
+    #[test]
+    fn clocked_buses_decode_and_draw_in_the_window() {
+        let ctx = egui::Context::default();
+        let mut s = Saved { decode_on: true, protocol: Protocol::I2c, ..Saved::default() };
+        s.settings.source = SourcePref::Demo;
+        s.settings.running = false;
+        let mut app = OscApp::build(&ctx, s, None);
+        app.s.settings.running = false;
+        // One transfer on a 1 µs grid, starting at the trigger point.
+        let mut bus = crate::decode::i2c::tests::Bus::new();
+        bus.start().byte(0xA0, true).byte(0x5A, false).stop();
+        let volts = |l: &[bool]| l.iter().map(|&h| if h { 3.3f32 } else { 0.0 }).collect::<Vec<f32>>();
+        let settings = Settings { tdiv_idx: nearest_tdiv(50e-6), hpos: 0.0, ..*app.st() };
+        app.s.settings = settings;
+        let frame = crate::testutil::frame(settings, [Some(volts(&bus.scl)), Some(volts(&bus.sda))]);
+        app.show_capture(export::Capture { frame, view: settings }, std::path::Path::new("bus.csv"));
+        app.show_decoded = true;
+        for protocol in [Protocol::I2c, Protocol::Spi] {
+            app.s.protocol = protocol;
+            // On I2C's clock and data, SPI reads the same bits and acknowledgements.
+            app.s.spi.bits = 9;
+            for size in [[1360.0, 820.0], [900.0, 560.0]] {
+                let input = egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size.into())),
+                    ..Default::default()
+                };
+                let mut output = ctx.run_ui(input, |ui| app.draw(ui));
+                output.textures_delta.clear();
+            }
+        }
+        app.s.protocol = Protocol::I2c;
+        assert_eq!(app.decoded_text(), ["S 50W+ 5A- P"]);
+        app.s.protocol = Protocol::Spi;
+        // The stop adds one more rising edge, in step with the bytes' nine.
+        assert!(app.decoded_text()[0].starts_with("140 0B5"), "{:?}", app.decoded_text());
+        // With a channel off there is nothing to read.
+        app.s.settings.ch[1].on = false;
+        app.s.protocol = Protocol::I2c;
+        app.frame = None;
+        assert!(app.decoded_text().is_empty());
+        app.on_exit();
+    }
+
+    #[test]
+    fn an_old_decoder_switch_is_carried_over() {
+        let mut s: Saved = serde_json::from_str(r#"{"uart": {"on": true, "channel": 1}}"#).unwrap();
+        s.tidy();
+        assert!(s.decode_on && s.protocol == Protocol::Uart && s.uart.channel == 1);
+        let text = serde_json::to_string(&s).unwrap();
+        assert!(!text.contains("\"on\":true,\"channel\":1"), "{text}");
+        let back: Saved = serde_json::from_str(&text).unwrap();
+        assert!(back.decode_on);
     }
 
     #[test]
@@ -694,7 +764,7 @@ mod tests {
         // Everything that works on a capture works on it, and live frames stay out.
         app.s.fft = true;
         app.s.zoom = true;
-        app.s.uart.on = true;
+        app.s.decode_on = true;
         let ctx = egui::Context::default();
         for _ in 0..3 {
             let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
@@ -703,7 +773,7 @@ mod tests {
         }
         let f = app.frame.clone().unwrap();
         assert!(f.source == SourceKind::File && f.ch[0].as_ref().unwrap().len() == samples);
-        assert!(app.spectrum().is_some() && !app.decoded().is_empty());
+        assert!(app.spectrum().is_some() && !app.decoded_uart().is_empty());
         assert!((app.sample_rate() - 1.0 / f.dt).abs() < 1.0);
 
         // Opening another file keeps the way back to the live settings.

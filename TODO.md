@@ -55,8 +55,8 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 - [x] Open tests in TESTPLAN.md that its signals cover, as bench cases
 
 ### Run D: I2C and SPI (SW, no scope needed; after run C)
-- [ ] I2C decoding: SCL and SDA on the two channels
-- [ ] SPI decoding: clock and one data line on the two channels; clock edge, bit
+- [x] I2C decoding: SCL and SDA on the two channels
+- [x] SPI decoding: clock and one data line on the two channels; clock edge, bit
       order, word length; no channel is left for chip select, so split words at pauses
       in the clock (OWA, SW)
 
@@ -96,8 +96,7 @@ Left for later; not part of a run until picked up.
       consider the size relative to the other channel. Bench case "auto set on CH2"
       fails now and then because of it
 - [ ] More bench cases: sensitivities and small signals (needs a resistor divider),
-      I2C and SPI decoding (with run D), pulse-width triggers and roll mode (runs F
-      and G)
+      roll mode (run G)
 
 ## Done
 - [x] Live two-channel view; edge trigger with Auto / Normal / Single

@@ -6,10 +6,10 @@ use std::time::{Duration, Instant};
 
 use crate::acquisition::Frame;
 use crate::analysis::{self, Analysis};
-use crate::decode::{self, BOTH, FrameError, Parity, UartSettings};
+use crate::decode::{self, BOTH, FrameError, Parity, UartSettings, i2c, spi, spi::SpiSettings};
 use crate::export;
-use crate::measure::{self, ChanMeas, DelaySettings};
-use crate::settings::{Coupling, MathOp, Settings, Slope, SourcePref, TDIV, TrigMode, fmt_knob, nearest_tdiv};
+use crate::measure::{ChanMeas, DelaySettings};
+use crate::settings::{Coupling, MathOp, Settings, SourcePref, TDIV, TrigMode, fmt_knob, fmt_si, nearest_tdiv};
 use crate::spectrum::{self, Window};
 
 use super::Rig;
@@ -197,7 +197,7 @@ struct Serial {
 
 impl Serial {
     fn new(baud: u32, format: UartSettings, words: Vec<u16>) -> Serial {
-        Serial { cfg: UartSettings { on: true, baud, ..format }, words, fault: None }
+        Serial { cfg: UartSettings { baud, ..format }, words, fault: None }
     }
 
     /// The generator command that sends this on a channel, starting at `at` seconds.
@@ -315,7 +315,7 @@ fn serial_both(rig: &mut Rig) -> Check {
     // Long enough for a whole message wherever the capture begins.
     let mut s = base(5e-3);
     s.trigger.mode = TrigMode::Auto;
-    let cfg = UartSettings { on: true, channel: BOTH, baud: 9600, ..Default::default() };
+    let cfg = UartSettings { channel: BOTH, baud: 9600, ..Default::default() };
     let frames = rig.capture(s, CAPTURES)?;
     for f in &frames {
         for c in 0..2 {
@@ -372,45 +372,97 @@ fn serial_cases() -> Vec<Case> {
     cases
 }
 
-/// Rising edges of each burst on a trace; a burst ends where none follows for `gap`.
-fn bursts(d: &[f32], dt: f64, gap: f64) -> Vec<usize> {
-    let rising = measure::edges(d, 0.0, dt, HIGH / 2.0, 0.5, Slope::Rising);
-    let mut counts: Vec<usize> = Vec::new();
-    for (i, t) in rising.iter().enumerate() {
-        match counts.last_mut() {
-            Some(n) if t - rising[i - 1] <= gap => *n += 1,
-            _ => counts.push(1),
-        }
+/// Send transfers on a clocked bus and capture them, triggered on any clock pulse:
+/// with half a screen longer than the transfers, they are on screen whole.
+fn capture_bus(rig: &mut Rig, commands: &[String]) -> Result<Vec<Arc<Frame>>, String> {
+    let mut length = 0.0;
+    for c in commands {
+        // Each answer gives the length of the pattern so far.
+        length = field(&rig.signal(&[c])?, "length")? * 1e-9;
     }
-    counts
+    let idx = timebase_holding(2.4 * length)?;
+    // The next repetition must stay off the screen where it can.
+    let rest = (10.0 * TDIV[idx]).max(5e-3);
+    rig.signal(&[&format!("run period={:.0}ns", (length + rest) * 1e9)])?;
+    let mut s = base(TDIV[idx]);
+    s.hpos = 0.5;
+    s.trigger.mode = TrigMode::Normal;
+    rig.capture(s, CAPTURES)
 }
 
-/// Until the program decodes I2C and SPI: every transfer wholly on screen must show
-/// the right number of clock pulses.
-fn clocked(rig: &mut Rig, command: &str, rate: f64, clocks: usize) -> Check {
-    let answer = rig.signal(&[command])?;
-    let length = field(&answer, "length")? * 1e-9;
-    let rest = length.max(1.5e-3);
-    rig.signal(&[&format!("run period={:.0}ns", (length + rest) * 1e9)])?;
-    // Two and a half periods always hold one whole transfer.
-    let idx = timebase_holding(2.5 * (length + rest))?;
-    let mut s = base(TDIV[idx]);
-    s.trigger.mode = TrigMode::Auto;
-    let frames = rig.capture(s, CAPTURES)?;
+/// Both channels of a capture as logic levels, as the window makes them.
+fn bus_logic(f: &Frame) -> Result<([decode::Logic; 2], f64), String> {
+    let r = f.range(f.settings.t_left(), f.settings.t_right(), f.ch[0].as_ref().ok_or("CH1 off")?.len());
+    let channel = |c: usize| {
+        let d = f.ch[c].as_ref().ok_or("channel off")?;
+        decode::digitize(&d[r.clone()], &Default::default(), analysis::min_swing(&f.settings, c))
+            .ok_or_else(|| format!("CH{}: no signal", c + 1))
+    };
+    Ok(([channel(0)?, channel(1)?], f.t0 + r.start as f64 * f.dt))
+}
+
+/// Every capture must show exactly these I2C events in a row, and nothing broken.
+fn i2c_case(rig: &mut Rig, commands: &[&str], want: &str) -> Check {
+    let frames = capture_bus(rig, &commands.iter().map(|c| c.to_string()).collect::<Vec<_>>())?;
     for f in &frames {
-        let burst = |c: usize| -> Result<Vec<usize>, String> {
-            Ok(bursts(f.ch[c].as_ref().ok_or("channel off")?, f.dt, 4.0 / rate))
-        };
-        let counts = burst(0)?;
-        // Transfers cut off by an end of the record show fewer.
-        if !counts.contains(&clocks) || counts.iter().any(|&n| n > clocks) {
-            return Err(format!("clock pulses per transfer {counts:?}, expected {clocks}"));
-        }
-        if burst(1)?.is_empty() {
-            return Err("nothing on the data line".into());
+        let ([scl, sda], t0) = bus_logic(f)?;
+        let read = i2c::as_text(&i2c::decode(&scl, &sda, t0, f.dt)?);
+        if !read.contains(want) || read.contains('?') {
+            return Err(format!("read [{read}], sent [{want}]"));
         }
     }
-    Ok(format!("{clocks} clock pulses per transfer in {CAPTURES} captures"))
+    Ok(format!("{want} in {CAPTURES} captures"))
+}
+
+/// Every capture must show these SPI words in a row, and no short one.
+fn spi_case(rig: &mut Rig, command: &str, cfg: SpiSettings, want: &str) -> Check {
+    let frames = capture_bus(rig, &[command.to_string()])?;
+    let mut rate = 0.0;
+    for f in &frames {
+        let ([clock, data], t0) = bus_logic(f)?;
+        let read = spi::decode(&clock, &data, t0, f.dt, &cfg)?;
+        let text = spi::as_text(&read.words, cfg.bits);
+        if !text.contains(want) || text.contains('?') {
+            return Err(format!("read [{text}], sent [{want}]"));
+        }
+        rate = read.rate;
+    }
+    Ok(format!("{want} in {CAPTURES} captures, clock {}", fmt_si(rate, "Hz")))
+}
+
+fn bus_cases() -> Vec<Case> {
+    let mut cases = Vec::new();
+    for (name, commands, want) in [
+        ("i2c write", &["i2c 50 w 00 a5 ff"][..], "S 50W+ 00+ A5+ FF+ P"),
+        ("i2c read 400k", &["i2c 68 r 12 34 56 rate=400k"], "S 68R+ 12+ 34+ 56- P"),
+        ("i2c repeated start", &["i2c 50 w 10 stop=0", "i2c 50 r de ad"], "S 50W+ 10+ Sr 50R+ DE+ AD- P"),
+        ("i2c no answer", &["i2c 3c w 01 02 nack=0 rate=10k"], "S 3CW- 01+ 02+ P"),
+    ] {
+        cases.push(case(name, move |rig| i2c_case(rig, commands, want)));
+    }
+    let plain = SpiSettings::default();
+    let falling = SpiSettings { falling: true, ..plain };
+    let bytes = "a5 01 80 ff 3c";
+    let want = "A5 01 80 FF 3C";
+    for (mode, cfg) in [(0, plain), (1, falling), (2, falling), (3, plain)] {
+        let command = format!("spi {bytes} mode={mode}");
+        cases.push(case(format!("spi mode {mode}"), move |rig| spi_case(rig, &command, cfg, want)));
+    }
+    for (name, command, cfg, want) in [
+        ("spi 1 MHz", "spi a5 01 80 ff 3c rate=1000000", plain, want),
+        ("spi 12 bits", "spi abc 123 fff 000 801 bits=12", SpiSettings { bits: 12, ..plain }, "ABC 123 FFF 000 801"),
+        ("spi 16 bits", "spi beef 0001 8000 bits=16", SpiSettings { bits: 16, ..plain }, "BEEF 0001 8000"),
+        (
+            "spi 4 bits lsb",
+            "spi 1 8 f 3 order=lsb bits=4",
+            SpiSettings { bits: 4, msb_first: false, ..plain },
+            "01 08 0F 03",
+        ),
+        ("spi long pauses", "spi 55 aa 0f pause=100us", plain, "55 AA 0F"),
+    ] {
+        cases.push(case(name, move |rig| spi_case(rig, command, cfg, want)));
+    }
+    cases
 }
 
 fn pulses(rig: &mut Rig, width: f64) -> Check {
@@ -665,8 +717,7 @@ pub(super) fn all() -> Vec<Case> {
     cases.push(case("sine", sine));
     cases.push(case("spectrum", spectrum_of_a_square));
     cases.extend(serial_cases());
-    cases.push(case("i2c clock", |rig| clocked(rig, "i2c 50 w 00 a5 ff", 100e3, 37)));
-    cases.push(case("spi clock", |rig| clocked(rig, "spi a5 01 80 ff", 100e3, 32)));
+    cases.extend(bus_cases());
     for width in [200e-9, 2e-6] {
         cases.push(case(format!("pulse {:.0} ns", width * 1e9), move |rig| pulses(rig, width)));
     }
@@ -725,20 +776,6 @@ mod tests {
         let other = Serial::new(9600, UartSettings::default(), vec![b'B' as u16]);
         assert_eq!(other.matches(&read.characters).unwrap_err(), "read [41], sent [42]");
         assert!(decode_channel(&f, 1, &cfg).is_err());
-    }
-
-    #[test]
-    fn clock_bursts_are_counted() {
-        // 3 pulses, a pause, 2 pulses.
-        let mut d = vec![0.0f32; 10];
-        for count in [3, 2] {
-            for _ in 0..count {
-                d.extend([3.3, 3.3, 0.0, 0.0]);
-            }
-            d.extend([0.0; 40]);
-        }
-        assert_eq!(bursts(&d, 1e-6, 10e-6), [3, 2]);
-        assert!(bursts(&[0.0; 20], 1e-6, 1e-5).is_empty());
     }
 
     #[test]
