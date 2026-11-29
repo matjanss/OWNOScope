@@ -96,6 +96,11 @@ Left for later; not part of a run until picked up.
       to 16.67 MHz). `is_signal` in `src/autoset.rs` accepts anything from 30 mVpp;
       consider the size relative to the other channel. Bench case "auto set on CH2"
       fails now and then because of it
+- [ ] Bug: auto set sometimes leaves a fast signal overloaded (100 kHz from the
+      generator, about 1 run in 8, the same before runs D to F). At 10 ms/div the
+      signal is sampled at 50 kS/s and aliases to a few hertz, so a capture can show
+      only part of its swing. Look at the fitted ranges again when the channel clips.
+      Bench case "auto set 100000 Hz" fails now and then because of it
 - [ ] More bench cases: sensitivities and small signals (needs a resistor divider),
       roll mode (run G); pulse and slope triggers on CH2 and on an inverted channel
 

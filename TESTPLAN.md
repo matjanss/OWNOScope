@@ -104,6 +104,10 @@ Views and Measurements menus (the screen was blanked).
 | 2026-11-29 | Probing the trigger encoding with 5, 20 and 80 µs pulses and a sine: positive pulse conditions 0 to 2 work as documented; negative need 4 to 6, not 3 to 5; the slope trigger needs mode bit 8, not 14 (with 14 it never fired on a sine) | Fixed in `trigger_word` |
 | 2026-11-29 | `--bench "trigger "`: positive and negative pulses longer, shorter and about 5, 20 and 80 µs; nothing below 2 µs; rising and falling slope of about 200 µs, longer, shorter and equal, quiet when out of range | Pass |
 | 2026-11-29 | Live window, "+pulse ≈ 20 µs" on three pulse widths: triggers on the 20 µs pulse (screenshot) | Pass |
+| 2026-11-29 | After run F, full `--bench`: 64 of 66. The sine phase read 134° because readings of +179° and −179° were averaged with their signs (test fixed); auto set at 100 kHz left CH1 overloaded | See next lines |
+| 2026-11-29 | "auto set 100000 Hz" 30 times each: 4 failures with the program from before run D, 3 with the new one | Older weakness, see TODO.md |
+| 2026-11-29 | Full `--bench` again | 66 of 66 pass |
+| 2026-11-29 | After run F: `--probe`, `--autoset` (1.000 kHz, triggered) and `--trigger-check` (40 of 40 at all 18 timebases) | Pass |
 
 **The generator as a reference.** Frequencies, duty cycles, delays and serial data are
 reliable. Levels are not: the DAC read 0.08 V for 0 and 2.40 V for 2.5. Its sine runs

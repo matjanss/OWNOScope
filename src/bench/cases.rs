@@ -158,8 +158,9 @@ fn sine(rig: &mut Rig) -> Check {
     near("frequency", f, 1000.0, 150.0)?;
     let crest = reading(&all, 0, "crest factor", |m| m.crest)?;
     near("crest factor", crest, std::f64::consts::SQRT_2, 0.1)?;
-    let phase = reading(&all, 1, "phase", |m| m.phase)?;
-    near("phase", phase.abs(), 180.0, 5.0)?;
+    // Readings just either side of 180° have opposite signs.
+    let phase = reading(&all, 1, "phase", |m| m.phase.map(f64::abs))?;
+    near("phase", phase, 180.0, 5.0)?;
     let full = reading(&all, 0, "Vpp", |m| Some(m.vpp))?;
     rig.signal(&["sine 1 1000 atten=6", "sine 2 1000 phase=180"])?;
     let half = reading(&analyses(&rig.capture(s, CAPTURES)?), 0, "Vpp", |m| Some(m.vpp))?;
