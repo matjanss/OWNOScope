@@ -47,6 +47,13 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
       (`Runner::publish` in `src/acquisition.rs` looks at the mode set now, not the one
       the capture was made with; counts in TESTPLAN.md)
 
+### Signal generator (ESP32 on USB, wired to CH1 and CH2)
+- [x] Firmware in `tools/siggen`: square, pair, sine, DC, UART, I2C, SPI, pulses;
+      waveforms and commands tested on the PC
+- [ ] Upload (ask first) and check every signal type on the scope
+- [ ] Bench tests that set the generator and compare what OWNOScope reads
+- [ ] Run the open tests in TESTPLAN.md that its signals cover
+
 ### Run D: I2C and SPI (SW, no scope needed; after run C)
 - [ ] I2C decoding: SCL and SDA on the two channels
 - [ ] SPI decoding: clock and one data line on the two channels; clock edge, bit

@@ -28,6 +28,17 @@ Targets macOS (Apple silicon), Linux, Windows. No libusb, no Java/Mono.
 - `src/firmware.rs` fetches OWON's FPGA images (V1..V5) after asking the user, checks
   and caches them. Never commit the images to this repository.
 
+## Test signal generator (`tools/siggen`)
+ESP32 firmware (pioarduino, platform version pinned) that makes known signals from text
+commands over USB serial; commands in its README. In that folder: `pio test -e native`,
+`pio run`; run both before committing changes there.
+- **Ask before uploading to the board.**
+- The board is an ESP32-WROVER (38 pins, CP2102) taken from the user's opensights
+  project. Its program may be overwritten without a backup. Uploads at 115200 only.
+- Wiring: GPIO25 → scope CH1, GPIO26 → CH2, grounds joined, probes ×1. GPIO16/17
+  belong to the PSRAM.
+- Not yet uploaded: nothing has run on the board or been checked on the scope.
+
 ## Facts verified on real hardware (Linux, 2026-11)
 - Scope enumerates as 5345:1234, board V5.0.1; commands, flash read, FPGA check and
   two-channel data capture work; 1 kHz probe-comp signal measures correctly.

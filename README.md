@@ -169,6 +169,7 @@ recommended extensions (rust-analyzer, CodeLLDB, Even Better TOML).
 | `src/settings.rs` | scope settings |
 | `src/demo.rs` | demo signal |
 | `src/firmware.rs` | download, check and storage of the FPGA images |
+| `tools/siggen/` | test signal generator, ESP32 firmware ([its README](tools/siggen/README.md)) |
 
 `gh workflow run build` builds and tests on Linux, macOS and Windows and keeps the
 programs as downloads of that run.

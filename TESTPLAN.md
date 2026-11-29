@@ -10,6 +10,7 @@ and those that need you, the scope and some signals (section "Your tests").
     cargo test
     cargo test -- --ignored          # firmware downloads, needs internet
     ./target/release/owonscope --probe
+    (cd tools/siggen && pio test -e native && pio run)   # signal generator
     OWNOSCOPE_LIVE=1 ./target/release/owonscope --screenshot shots/live.png
 
 ## Automated checks
@@ -77,6 +78,7 @@ Views and Measurements menus (the screen was blanked).
 | 2026-11-29 | Probe output, 50, 100 and 200 ms/div: no capture repeats the one before; Average 16 lowers the noise on the high level from 40 mV to 12–14 mV | Pass |
 | 2026-11-29 | Probe output, 200 µs/div, low-pass 10 kHz: noise 33 → 3.9 mV, 50 % point of an edge moves 0.06 µs at most against the unfiltered samples (30 captures) | Pass |
 | 2026-11-29 | Probe output with AC coupling: crest factor 1.06 (ideal square wave 1.0; the peak includes noise) | Pass |
+| 2026-11-29 | Signal generator (`tools/siggen`): 11 PC tests of waveforms and commands, firmware builds (not yet uploaded) | Pass |
 
 **Force trigger on the hardware.** `SET_FORCETRG` with value 3 makes
 `GET_DATAFINISHED` report a capture after the post-trigger time (about 10 ms at

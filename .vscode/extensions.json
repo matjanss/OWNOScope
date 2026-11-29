@@ -1,1 +1,1 @@
-{ "recommendations": ["rust-lang.rust-analyzer", "vadimcn.vscode-lldb", "tamasfe.even-better-toml"] }
+{ "recommendations": ["rust-lang.rust-analyzer", "vadimcn.vscode-lldb", "tamasfe.even-better-toml", "pioarduino.pioarduino-ide"] }

@@ -1,0 +1,218 @@
+// The waveforms and commands, tested on the PC.
+#include <unity.h>
+
+#include <string>
+#include <vector>
+
+#include "command.h"
+#include "pattern.h"
+
+using namespace siggen;
+
+void setUp() {}
+void tearDown() {}
+
+// The level of a channel at a time.
+static bool at(const Pattern& p, int ch, uint64_t ns) {
+    uint8_t levels = p.idleLevels();
+    for (const Step& s : p.compile()) {
+        if (s.ns > ns) break;
+        levels = s.levels;
+    }
+    return (levels >> ch) & 1;
+}
+
+static std::string apply(Pattern& p, const char* line) { return applyPattern(p, parseCommand(line)); }
+
+static void uart_bits_lie_where_the_baud_rate_puts_them() {
+    Pattern p;
+    TEST_ASSERT_EQUAL_STRING("", apply(p, "uart 1 10000 8N1 53").c_str());
+    // 100 us per bit; two idle bits, start, 0x53 least significant first, stop, two idle.
+    const char* expected = "11" "0" "11001010" "1" "11";
+    for (int i = 0; expected[i]; i++) TEST_ASSERT_EQUAL(expected[i] == '1', at(p, 0, i * 100000 + 50000));
+    TEST_ASSERT_EQUAL_UINT64(1400000, p.length());
+    TEST_ASSERT_NULL(p.check());
+}
+
+static void uart_formats_parity_order_and_idle_low() {
+    Pattern p;
+    TEST_ASSERT_EQUAL_STRING("", apply(p, "uart 2 10000 9E2 101 order=msb idle=low").c_str());
+    // Mark is low here. Data 1 0000 0001 from the top, even parity of two ones is 0.
+    const char* logic = "11" "0" "100000001" "0" "11" "11";
+    for (int i = 0; logic[i]; i++) TEST_ASSERT_EQUAL(logic[i] != '1', at(p, 1, i * 100000 + 50000));
+}
+
+static void uart_faults_spoil_one_word() {
+    Pattern p;
+    TEST_ASSERT_EQUAL_STRING("", apply(p, "uart 1 10000 8O1 00 00 fault=parity word=1").c_str());
+    TEST_ASSERT_TRUE(at(p, 0, (2 + 9) * 100000 + 50000));
+    TEST_ASSERT_FALSE(at(p, 0, (2 + 11 + 9) * 100000 + 50000));
+    p.clear();
+    TEST_ASSERT_EQUAL_STRING("", apply(p, "uart 1 10000 8N1 ff fault=stop").c_str());
+    TEST_ASSERT_FALSE(at(p, 0, (2 + 9) * 100000 + 50000));
+    TEST_ASSERT_TRUE(at(p, 0, p.length() - 50000));
+}
+
+static void a_second_command_follows_on_the_same_channel() {
+    Pattern p;
+    apply(p, "uart 1 10000 8N1 00");
+    const uint64_t first = p.length();
+    apply(p, "uart 1 10000 8N1 00");
+    TEST_ASSERT_EQUAL_UINT64(2 * first, p.length());
+    // The other channel starts at the beginning.
+    apply(p, "uart 2 10000 8N1 00");
+    TEST_ASSERT_EQUAL_UINT64(first, p.end(1));
+    TEST_ASSERT_EQUAL_STRING("the channel idles at the other level", apply(p, "uart 1 9600 8N1 00 idle=low").c_str());
+}
+
+// What an I2C listener reads: bits at rising clock edges, S and P for start and stop.
+static std::string listen_i2c(const Pattern& p) {
+    std::string heard;
+    uint8_t before = p.idleLevels();
+    for (const Step& s : p.compile()) {
+        const bool scl = s.levels & 1, sda = s.levels & 2;
+        const bool scl0 = before & 1, sda0 = before & 2;
+        // Both lines never change at once.
+        TEST_ASSERT_TRUE(scl == scl0 || sda == sda0);
+        if (scl && scl0 && sda != sda0) heard += sda ? 'P' : 'S';
+        if (scl && !scl0) heard += sda ? '1' : '0';
+        before = s.levels;
+    }
+    return heard;
+}
+
+static void i2c_write_with_acknowledges() {
+    Pattern p;
+    TEST_ASSERT_EQUAL_STRING("", apply(p, "i2c 50 w a5").c_str());
+    // The clock rises once more before a stop.
+    TEST_ASSERT_EQUAL_STRING("S101000000101001010" "0P", listen_i2c(p).c_str());
+    TEST_ASSERT_NULL(p.check());
+}
+
+static void i2c_repeated_start_read_and_nack() {
+    Pattern p;
+    apply(p, "i2c 3c w 00 stop=0 nack=0");
+    apply(p, "i2c 3c r 12 34");
+    TEST_ASSERT_EQUAL_STRING(
+        "S011110001000000000" "1S" "011110010" "000100100" "001101001" "0P", listen_i2c(p).c_str());
+}
+
+// Words an SPI listener reads on the sampling edge of a mode.
+static std::vector<uint16_t> listen_spi(const Pattern& p, int mode, int bits) {
+    const bool rising = mode == 0 || mode == 3;
+    std::vector<uint16_t> words;
+    uint8_t before = p.idleLevels();
+    int n = 0;
+    uint16_t word = 0;
+    for (const Step& s : p.compile()) {
+        const bool clock = s.levels & 1, clock0 = before & 1;
+        if (clock != clock0 && clock == rising) {
+            // Data holds still across the sampling edge.
+            TEST_ASSERT_EQUAL(before & 2, s.levels & 2);
+            word = word << 1 | ((s.levels >> 1) & 1);
+            if (++n == bits) {
+                words.push_back(word);
+                n = 0;
+                word = 0;
+            }
+        }
+        before = s.levels;
+    }
+    return words;
+}
+
+static void spi_all_modes() {
+    for (int mode = 0; mode < 4; mode++) {
+        Pattern p;
+        const std::string line = "spi a5 01 80 ff mode=" + std::to_string(mode) + " pause=50us";
+        TEST_ASSERT_EQUAL_STRING("", apply(p, line.c_str()).c_str());
+        TEST_ASSERT_EQUAL((mode & 2) != 0, p.idle(0));
+        const std::vector<uint16_t> words = listen_spi(p, mode, 8);
+        const std::vector<uint16_t> sent = {0xa5, 0x01, 0x80, 0xff};
+        TEST_ASSERT_TRUE(words == sent);
+        TEST_ASSERT_NULL(p.check());
+    }
+    Pattern p;
+    apply(p, "spi 123 bits=12 order=lsb");
+    TEST_ASSERT_EQUAL_HEX16(0xc48, listen_spi(p, 0, 12).at(0));
+}
+
+static void pulses_and_limits() {
+    Pattern p;
+    TEST_ASSERT_EQUAL_STRING("", apply(p, "pulse 2 200ns 10us count=3").c_str());
+    TEST_ASSERT_EQUAL(6, p.compile().size());
+    TEST_ASSERT_FALSE(at(p, 1, 9999));
+    TEST_ASSERT_TRUE(at(p, 1, 10100));
+    TEST_ASSERT_NULL(p.check());
+    // Changes on the two channels that nearly coincide cannot be played.
+    apply(p, "pulse 1 200ns 10050ns");
+    TEST_ASSERT_NOT_NULL(p.check());
+    p.clear();
+    TEST_ASSERT_EQUAL_STRING("the pattern is empty", p.check());
+    TEST_ASSERT_NOT_EQUAL(0, apply(p, "pulse 1 100ns 1us").size());
+    apply(p, "pulse 1 1s 1s count=3");
+    TEST_ASSERT_EQUAL_STRING("the pattern is longer than 4 s", p.check());
+}
+
+static void mistakes_in_commands_are_refused() {
+    const char* bad[] = {
+        "uart 3 9600 8N1 00",   "uart 1 9600 8X1 00",    "uart 1 9600 8N1",        "uart 1 9600 7N1 80",
+        "uart 1 9600 8N1 zz",   "uart 1 9600 8N1 00 oder=msb", "uart 1 9600 8N1 00 order=up",
+        "uart 1 9600 8N1 00 fault=parity", "uart 1 3M 8N1 00", "i2c 80 w 00",       "i2c 50 x 00",
+        "i2c 50 w 100",         "spi",                   "spi 00 mode=4",          "spi 100",
+        "pulse 1 1 1",          "clear now",
+    };
+    for (const char* line : bad) {
+        Pattern p;
+        TEST_ASSERT_TRUE_MESSAGE(!apply(p, line).empty(), line);
+        TEST_ASSERT_TRUE_MESSAGE(p.empty(), line);
+    }
+}
+
+static void numbers_with_units() {
+    uint64_t ns;
+    TEST_ASSERT_TRUE(parseTime("2.5ms", ns));
+    TEST_ASSERT_EQUAL_UINT64(2500000, ns);
+    TEST_ASSERT_FALSE(parseTime("5", ns));
+    TEST_ASSERT_FALSE(parseTime("-1us", ns));
+    double hz;
+    TEST_ASSERT_TRUE(parseFrequency("1.5M", hz));
+    TEST_ASSERT_EQUAL_DOUBLE(1.5e6, hz);
+    TEST_ASSERT_FALSE(parseFrequency("1x", hz));
+}
+
+static void ledc_hits_the_test_frequencies() {
+    const uint32_t exact[] = {1, 2, 50, 1000, 10000, 100000, 1000000, 10000000, 20000000};
+    for (uint32_t hz : exact) {
+        LedcPlan plan;
+        TEST_ASSERT_TRUE(planLedc(hz, plan));
+        TEST_ASSERT_FLOAT_WITHIN(hz * 50e-6, hz, plan.hz);
+    }
+    LedcPlan plan;
+    planLedc(1000, plan);
+    TEST_ASSERT_EQUAL_DOUBLE(1000.0, plan.hz);
+    // Fine duty and delay steps.
+    TEST_ASSERT_TRUE(plan.bits >= 14);
+    // At 1 MHz equal periods matter more.
+    planLedc(1000000, plan);
+    TEST_ASSERT_EQUAL(4, plan.bits);
+    TEST_ASSERT_EQUAL(0, plan.divider % 256);
+    TEST_ASSERT_FALSE(planLedc(0, plan));
+    TEST_ASSERT_FALSE(planLedc(30000000, plan));
+}
+
+int main() {
+    UNITY_BEGIN();
+    RUN_TEST(uart_bits_lie_where_the_baud_rate_puts_them);
+    RUN_TEST(uart_formats_parity_order_and_idle_low);
+    RUN_TEST(uart_faults_spoil_one_word);
+    RUN_TEST(a_second_command_follows_on_the_same_channel);
+    RUN_TEST(i2c_write_with_acknowledges);
+    RUN_TEST(i2c_repeated_start_read_and_nack);
+    RUN_TEST(spi_all_modes);
+    RUN_TEST(pulses_and_limits);
+    RUN_TEST(mistakes_in_commands_are_refused);
+    RUN_TEST(numbers_with_units);
+    RUN_TEST(ledc_hits_the_test_frequencies);
+    return UNITY_END();
+}
