@@ -1,4 +1,4 @@
-//! The scope's FPGA images. They are OWON's, so they are not part of OWNOScope:
+//! The scope's FPGA images. They are OWON's, so they are not part of OWNO Scope:
 //! when the user agrees, one is downloaded from FlorentBR's repository, checked
 //! against a known SHA-256 and kept in the user's data folder.
 
@@ -127,7 +127,7 @@ mod tests {
         let img = image(1).unwrap();
         assert!(img.verify(&[]).is_err());
         assert!(img.verify(&vec![0; img.size]).is_err());
-        let dir = std::env::temp_dir().join(format!("owonscope-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("ownoscope-test-{}", std::process::id()));
         store(img, &dir, &vec![0; img.size]).unwrap();
         assert!(cached(img, &dir).is_none());
         std::fs::remove_dir_all(dir).unwrap();

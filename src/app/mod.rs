@@ -32,20 +32,17 @@ mod keys;
 mod readouts;
 mod references;
 mod screen;
+mod theme;
 mod toolbar;
 mod views;
 
 pub use actions::read_capture;
 
-const BG: Color32 = Color32::from_rgb(10, 13, 18);
-const GRID: Color32 = Color32::from_rgb(40, 48, 60);
-const GRID_AXIS: Color32 = Color32::from_rgb(70, 82, 100);
-const TRIG_COLOR: Color32 = Color32::from_rgb(255, 140, 58);
-const CURSOR_COLOR: Color32 = Color32::from_rgb(140, 230, 140);
-const DELAY_COLOR: Color32 = Color32::from_rgb(255, 255, 255);
-const OVERLOAD_COLOR: Color32 = Color32::from_rgb(255, 90, 80);
 /// `cursor_ch` value for voltage cursors on the math trace.
 const MATH_CURSOR: usize = 2;
+/// Where the settings are kept between runs. The program's earlier spelling, which
+/// stays so that they are found.
+const SETTINGS_KEY: &str = "owonscope";
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default)]
@@ -68,7 +65,12 @@ pub struct Saved {
     dots: bool,
     /// Brightness of the grid, 1 as designed.
     grid: f32,
+    /// Trace colours on a dark screen, and on a light one.
     colours: display::Colours,
+    light_colours: display::Colours,
+    appearance: theme::Appearance,
+    /// Keep the scope screen dark when the window is light.
+    dark_screen: bool,
     /// Readings shown in the table.
     metrics: Vec<Metric>,
     statistics: bool,
@@ -125,6 +127,9 @@ impl Default for Saved {
             dots: false,
             grid: 1.0,
             colours: Default::default(),
+            light_colours: display::Colours::light(),
+            appearance: Default::default(),
+            dark_screen: false,
             metrics: Metric::defaults(),
             statistics: false,
             xy: false,
@@ -268,6 +273,7 @@ pub struct OscApp {
     /// The list of decoded characters.
     show_decoded: bool,
     show_keys: bool,
+    show_settings: bool,
     /// The user closed the firmware question without answering it.
     firmware_dismissed: bool,
     download: Option<mpsc::Receiver<Result<PathBuf, String>>>,
@@ -287,6 +293,22 @@ pub struct OscApp {
     zoom_back: Vec<views::Zoomed>,
     history: std::collections::VecDeque<Arc<Frame>>,
     screen: display::Screen,
+    /// Whether the window is dark, as last drawn.
+    dark: bool,
+}
+
+/// IBM Plex Sans, compiled in so that the window looks the same everywhere. egui's own
+/// fonts stay behind it for the symbols it lacks, and Hack for the fixed-width text.
+fn install_font(ctx: &egui::Context) {
+    const NAME: &str = "IBMPlexSans-Regular";
+    let mut fonts = egui::FontDefinitions::default();
+    let data = egui::FontData::from_static(include_bytes!("../../assets/fonts/IBMPlexSans-Regular.ttf"));
+    fonts.font_data.insert(NAME.into(), Arc::new(data));
+    let proportional = fonts.families.entry(egui::FontFamily::Proportional).or_default();
+    proportional.insert(0, NAME.into());
+    // The last resort, for shapes such as the square on the Stop button.
+    proportional.push("Hack".into());
+    ctx.set_fonts(fonts);
 }
 
 impl OscApp {
@@ -299,7 +321,7 @@ impl OscApp {
         let mut s: Saved = if let Some(setup) = setup {
             setup
         } else if screenshot.is_none() {
-            cc.storage.and_then(|st| eframe::get_value(st, "owonscope")).unwrap_or_default()
+            cc.storage.and_then(|st| eframe::get_value(st, SETTINGS_KEY)).unwrap_or_default()
         } else {
             Saved::default()
         };
@@ -316,13 +338,10 @@ impl OscApp {
     fn build(egui_ctx: &egui::Context, mut s: Saved, screenshot: Option<PathBuf>) -> Self {
         s.settings.running = true;
         s.tidy();
+        install_font(egui_ctx);
 
-        let mut style = (*egui_ctx.global_style()).clone();
-        style.visuals = egui::Visuals::dark();
-        style.visuals.panel_fill = Color32::from_rgb(22, 26, 32);
-        style.visuals.window_fill = Color32::from_rgb(26, 30, 37);
-        style.spacing.item_spacing = vec2(6.0, 5.0);
-        egui_ctx.set_global_style(style);
+        theme::install_style(egui_ctx);
+        egui_ctx.set_theme(s.appearance.preference());
 
         let shared = Shared::new(s.settings, s.firmware_override.clone());
         let acquisition = acquisition::spawn(shared.clone(), egui_ctx.clone());
@@ -339,6 +358,7 @@ impl OscApp {
             meas_stats: Default::default(),
             math_stats: Default::default(),
             show_keys: false,
+            show_settings: false,
             drag: None,
             scroll_acc: 0.0,
             show_log: false,
@@ -359,6 +379,7 @@ impl OscApp {
             zoom_back: Vec::new(),
             history: Default::default(),
             screen: Default::default(),
+            dark: true,
             image_request: None,
             screenshot: screenshot.map(|path| ScreenshotJob {
                 path,
@@ -484,7 +505,7 @@ impl eframe::App for OscApp {
             if let Some(o) = &self.opened {
                 s.settings = o.live;
             }
-            eframe::set_value(storage, "owonscope", &s);
+            eframe::set_value(storage, SETTINGS_KEY, &s);
         }
     }
 
@@ -501,6 +522,9 @@ impl OscApp {
     /// One frame of the whole window.
     fn draw(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
+        // A change of appearance shows from the next frame on.
+        ctx.set_theme(self.s.appearance.preference());
+        self.dark = ui.visuals().dark_mode;
         self.handle_screenshot(&ctx);
         self.handle_image_request(&ctx);
         self.handle_keys(&ctx);
@@ -533,7 +557,9 @@ impl OscApp {
             self.bottom_panel(ui);
             ui.add_space(4.0);
         });
-        egui::CentralPanel::no_frame().show(ui, |ui| {
+        // Filled, so that the gaps between stacked views look like the views.
+        let behind = egui::Frame::NONE.fill(self.screen_pal().surround);
+        egui::CentralPanel::default().frame(behind).show(ui, |ui| {
             self.central(ui);
         });
         self.log_window(&ctx);
@@ -541,6 +567,7 @@ impl OscApp {
         self.components_window(&ctx);
         self.decoded_window(&ctx);
         self.keys_window(&ctx);
+        self.settings_window(&ctx);
         self.firmware_dialog(&ctx);
         self.push_settings();
     }
@@ -585,6 +612,23 @@ mod tests {
         }
         app.on_exit();
         app
+    }
+
+    #[test]
+    fn the_symbols_used_in_the_window_can_be_drawn() {
+        let ctx = egui::Context::default();
+        install_font(&ctx);
+        let mut output = ctx.run_ui(Default::default(), |_| {});
+        output.textures_delta.clear();
+        ctx.fonts_mut(|f| {
+            let definitions = f.definitions();
+            assert_eq!(definitions.families[&egui::FontFamily::Proportional][0], "IBMPlexSans-Regular");
+            for font in [FontId::proportional(13.0), FontId::monospace(13.0)] {
+                let missing: String =
+                    "ΩµσΔ→←↑↓↗↘×÷−±≥≤≈·…—–°²■▶●".chars().filter(|&c| !f.has_glyph(&font, c)).collect();
+                assert!(missing.is_empty(), "missing in {:?}: {missing}", font.family);
+            }
+        });
     }
 
     #[test]
@@ -701,6 +745,72 @@ mod tests {
     }
 
     #[test]
+    fn the_window_and_screen_follow_the_system_between_light_and_dark() {
+        let ctx = egui::Context::default();
+        let mut s = Saved {
+            zoom: true,
+            fft: true,
+            fft_cursors: true,
+            cursor_mode: CursorMode::Volts,
+            decode_on: true,
+            persist: Persist::Infinite,
+            graded: true,
+            ..Saved::default()
+        };
+        s.settings.source = SourcePref::Demo;
+        let mut app = OscApp::build(&ctx, s, None);
+        // Starting dark, then switched by the system while running.
+        for theme in [egui::Theme::Dark, egui::Theme::Light, egui::Theme::Dark] {
+            for _ in 0..3 {
+                let input = egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1360.0, 820.0))),
+                    system_theme: Some(theme),
+                    ..Default::default()
+                };
+                let mut output = ctx.run_ui(input, |ui| app.draw(ui));
+                output.textures_delta.clear();
+                std::thread::sleep(std::time::Duration::from_millis(40));
+            }
+            let dark = theme == egui::Theme::Dark;
+            assert_eq!(ctx.global_style().visuals.dark_mode, dark);
+            assert_eq!(app.ui_pal().dark, dark);
+            assert_eq!(app.screen_pal().dark, dark);
+            // Our own style, not egui's, and a screen that goes with it.
+            let panel = ctx.global_style().visuals.panel_fill;
+            assert_eq!(panel.r() < 128, dark);
+            assert_eq!(app.screen_pal().background.r() < 128, dark);
+            assert_eq!(ctx.global_style().spacing.item_spacing, vec2(6.0, 5.0));
+        }
+        app.on_exit();
+    }
+
+    #[test]
+    fn the_chosen_appearance_overrides_the_system() {
+        use theme::Appearance;
+        let ctx = egui::Context::default();
+        let mut s = Saved { appearance: Appearance::Light, ..Saved::default() };
+        s.settings.source = SourcePref::Demo;
+        let mut app = OscApp::build(&ctx, s, None);
+        app.show_settings = true;
+        for (appearance, dark_screen, window, screen) in [
+            (Appearance::Light, false, false, false),
+            (Appearance::Light, true, false, true),
+            (Appearance::Dark, false, true, true),
+            (Appearance::System, false, false, false),
+        ] {
+            (app.s.appearance, app.s.dark_screen) = (appearance, dark_screen);
+            for _ in 0..3 {
+                // A light system throughout.
+                let input = egui::RawInput { system_theme: Some(egui::Theme::Light), ..Default::default() };
+                let mut output = ctx.run_ui(input, |ui| app.draw(ui));
+                output.textures_delta.clear();
+            }
+            assert_eq!((app.ui_pal().dark, app.screen_pal().dark), (window, screen), "{appearance:?}");
+        }
+        app.on_exit();
+    }
+
+    #[test]
     fn persistence_and_dots_draw_and_collect_captures() {
         let size = [1360.0, 820.0];
         for (persist, graded, dots) in [
@@ -778,7 +888,7 @@ mod tests {
         let frame = app.frame.clone().unwrap();
         // One from a file, then from the screen until no place is left.
         let text = export::to_csv(&frame, &frame.settings);
-        let file = std::env::temp_dir().join(format!("owonscope-ref-{}.csv", std::process::id()));
+        let file = std::env::temp_dir().join(format!("ownoscope-ref-{}.csv", std::process::id()));
         std::fs::write(&file, text).unwrap();
         app.add_reference_files(&[file.clone(), file.with_extension("missing")]);
         assert_eq!(app.references.len(), 1);
@@ -828,7 +938,7 @@ mod tests {
         s.settings.source = SourcePref::Demo;
         (s.settings.trigger.kind, s.settings.trigger.level, s.settings.trigger.level2) = (TrigKind::Slope, 2.5, 0.5);
         let mut app = OscApp::build(&ctx, s, None);
-        let mut mouse = Mouse { ctx, time: 0.0, at: Pos2::ZERO };
+        let mut mouse = Mouse { ctx, time: 0.0, at: Pos2::ZERO, views: false };
         mouse.pass(&mut app, Vec::new());
         // CH1's zero is half a division up from the middle: 50 points a volt.
         let y = |volts: f32| 22.0 + 200.0 - (volts + 0.5) * 50.0;
@@ -991,6 +1101,8 @@ mod tests {
         ctx: egui::Context,
         time: f64,
         at: Pos2,
+        /// With the views below the screen.
+        views: bool,
     }
 
     impl Mouse {
@@ -1004,7 +1116,8 @@ mod tests {
                 events,
                 ..Default::default()
             };
-            let mut output = self.ctx.run_ui(input, |ui| app.scope(ui));
+            let views = self.views;
+            let mut output = self.ctx.run_ui(input, |ui| if views { app.central(ui) } else { app.scope(ui) });
             output.textures_delta.clear();
         }
 
@@ -1028,6 +1141,13 @@ mod tests {
             self.button(app, false);
         }
 
+        fn click(&mut self, app: &mut OscApp, at: Pos2) {
+            self.time += 1.0;
+            self.move_to(app, at);
+            self.button(app, true);
+            self.button(app, false);
+        }
+
         fn double_click(&mut self, app: &mut OscApp, at: Pos2) {
             self.time += 1.0;
             self.move_to(app, at);
@@ -1043,7 +1163,7 @@ mod tests {
         let mut s = Saved { cursor_mode: CursorMode::Time, cursor_t: [0.0, 1e-3], ..Saved::default() };
         s.settings.source = SourcePref::Demo;
         let mut app = OscApp::build(&ctx, s, None);
-        let mut mouse = Mouse { ctx, time: 0.0, at: Pos2::ZERO };
+        let mut mouse = Mouse { ctx, time: 0.0, at: Pos2::ZERO, views: false };
         mouse.pass(&mut app, Vec::new());
         // The plot is 1000 by 400 points: 100 per time division, 50 per volts division.
         let at = |x: f32, y: f32| pos2(30.0 + x, 22.0 + y);
@@ -1096,6 +1216,28 @@ mod tests {
         // Nothing left to go back from.
         mouse.double_click(&mut app, at(500.0, 200.0));
         assert!(!app.s.zoom && app.zoom_back.is_empty());
+        app.on_exit();
+    }
+
+    #[test]
+    fn every_view_closes_with_its_own_button() {
+        let ctx = egui::Context::default();
+        let mut s = Saved { zoom: true, fft: true, ..Saved::default() };
+        s.settings.source = SourcePref::Demo;
+        let mut app = OscApp::build(&ctx, s, None);
+        let mut mouse = Mouse { ctx, time: 0.0, at: Pos2::ZERO, views: true };
+        mouse.pass(&mut app, Vec::new());
+        // In a window 432 points high the screen takes 198 and each view 112, with 5
+        // between them. With one view left the screen takes 250.
+        let corner = |top: f32| pos2(Mouse::SIZE.x - 12.0, top + 12.0);
+        mouse.click(&mut app, corner(203.0));
+        assert!(!app.s.zoom && app.s.fft);
+        mouse.click(&mut app, corner(255.0));
+        assert!(!app.s.fft);
+        app.s.xy = true;
+        mouse.pass(&mut app, Vec::new());
+        mouse.click(&mut app, corner(0.0));
+        assert!(!app.s.xy);
         app.on_exit();
     }
 

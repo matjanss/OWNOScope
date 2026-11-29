@@ -6,23 +6,11 @@ use super::*;
 
 pub(super) const MAX: usize = 8;
 
-/// One colour for each place, pale so that none passes for a live trace.
-const COLOURS: [Color32; MAX] = [
-    Color32::from_rgb(215, 215, 215),
-    Color32::from_rgb(190, 160, 235),
-    Color32::from_rgb(150, 215, 160),
-    Color32::from_rgb(235, 165, 165),
-    Color32::from_rgb(160, 185, 240),
-    Color32::from_rgb(220, 195, 135),
-    Color32::from_rgb(135, 210, 205),
-    Color32::from_rgb(225, 160, 205),
-];
-
 pub(super) struct Reference {
     pub name: String,
     pub frame: Arc<Frame>,
     pub shown: bool,
-    /// Place in `COLOURS`.
+    /// Place in the palette's references.
     colour: usize,
 }
 
@@ -48,7 +36,7 @@ impl OscApp {
         let st = self.st();
         let (tl, tr) = (st.t_left(), st.t_right());
         for r in self.references.iter().filter(|r| r.shown) {
-            let colour = COLOURS[r.colour].gamma_multiply(0.65);
+            let colour = self.screen_pal().references[r.colour].gamma_multiply(0.65);
             for c in 0..2 {
                 // A reference in volts says nothing on a scale in amps.
                 let same_unit = r.frame.settings.ch[c].current == st.ch[c].current;
@@ -88,15 +76,16 @@ impl OscApp {
                     }
                 });
                 let (mut remove, mut save) = (None, None);
+                let colours = self.ui_pal().references;
                 for (i, r) in self.references.iter_mut().enumerate() {
                     ui.horizontal(|ui| {
                         ui.checkbox(&mut r.shown, "").on_hover_text("Show");
                         let edit = egui::TextEdit::singleline(&mut r.name).desired_width(130.0).char_limit(40);
-                        ui.add(edit.text_color(COLOURS[r.colour]));
+                        ui.add(edit.text_color(colours[r.colour]));
                         if ui.small_button("Save…").clicked() {
                             save = Some(i);
                         }
-                        if ui.small_button("✖").on_hover_text("Remove").clicked() {
+                        if ui.small_button("×").on_hover_text("Remove").clicked() {
                             remove = Some(i);
                         }
                     });

@@ -2568,7 +2568,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "owonscope"
+name = "ownoscope"
 version = "0.1.0"
 dependencies = [
  "eframe",

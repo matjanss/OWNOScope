@@ -97,7 +97,7 @@ fn main() -> eframe::Result {
             }
             "--help" | "-h" => {
                 println!(
-                    "OWNOScope — live viewer for the OWON VDS1022 / VDS1022i
+                    "OWNO Scope — live viewer for the OWON VDS1022 / VDS1022i
 
   --setup <file.json>       start with a setup saved from the File menu
   --open <capture.csv>      start by showing a saved capture
@@ -130,7 +130,7 @@ fn main() -> eframe::Result {
     });
 
     let mut viewport = egui::ViewportBuilder::default()
-        .with_title("OWNOScope")
+        .with_title("OWNO Scope")
         .with_inner_size([1360.0, 820.0])
         .with_min_inner_size([900.0, 560.0]);
     if screenshot.is_some() {
@@ -164,6 +164,7 @@ fn main() -> eframe::Result {
     }
 
     eframe::run_native(
+        // Not shown: it names the folder the settings are kept in.
         "OWNOScope",
         options,
         Box::new(move |cc| Ok(Box::new(app::OscApp::new(cc, screenshot, setup, open)))),

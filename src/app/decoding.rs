@@ -1,7 +1,7 @@
 //! Decoding: the logic levels, the decoder controls and what is drawn on the screen.
 
 use super::display::Colours;
-use super::screen::{draw_trace, overlay_box};
+use super::screen::draw_trace;
 use super::*;
 use crate::decode::{i2c, spi};
 
@@ -323,7 +323,8 @@ impl OscApp {
         t_to_x: &dyn Fn(f64) -> f32,
         v_to_y: &dyn Fn(usize, f64) -> f32,
     ) {
-        let colours = self.s.colours;
+        let colours = self.screen_colours();
+        let pal = self.screen_pal();
         if self.frame.is_none() {
             return;
         }
@@ -344,7 +345,7 @@ impl OscApp {
         // From the bottom up: the status lines, then the lanes, with CH1 above CH2.
         let mut bottom = plot.bottom() - 12.0 - STATUS_HEIGHT * lanes.len() as f32;
         for lane in lanes.iter().rev() {
-            boxes(painter, &lane.boxes, bottom, colours.ch(lane.channel), t_to_x);
+            boxes(painter, pal, &lane.boxes, bottom, colours.ch(lane.channel), t_to_x);
             bottom -= BOX_HEIGHT + 4.0;
             if !self.s.logic_trace {
                 continue;
@@ -353,19 +354,19 @@ impl OscApp {
             for &c in lane.traces.iter().rev() {
                 if let (Some(logic), Some((_, t0, f))) = (self.logic(c), self.visible(c)) {
                     let x = |i: f64| t_to_x(t0 + i * f.dt);
-                    logic_trace(painter, plot, &logic.levels, bottom, colours.ch(c), &x);
+                    logic_trace(painter, pal, plot, &logic.levels, bottom, colours.ch(c), &x);
                     bottom -= LOGIC_HEIGHT + 8.0;
                 }
             }
         }
         for (k, lane) in lanes.iter().rev().enumerate() {
             let at = pos2(plot.left() + 8.0, plot.bottom() - 8.0 - STATUS_HEIGHT * k as f32);
-            overlay_box(painter, at, Align2::LEFT_BOTTOM, &lane.status, colours.ch(lane.channel));
+            pal.overlay_box(painter, at, Align2::LEFT_BOTTOM, &lane.status, colours.ch(lane.channel));
         }
     }
 
     pub(super) fn decoded_window(&mut self, ctx: &egui::Context) {
-        let colours = self.s.colours;
+        let colours = self.ui_colours();
         if !self.s.decode_on {
             return;
         }
@@ -402,7 +403,7 @@ impl OscApp {
                     }
                     ui.end_row();
                     for row in &rows {
-                        let colour = if row.error { OVERLOAD_COLOR } else { colours.ch(row.channel) };
+                        let colour = if row.error { self.ui_pal().overload } else { colours.ch(row.channel) };
                         for cell in &row.cells {
                             ui.label(RichText::new(cell).monospace().color(colour));
                         }
@@ -416,7 +417,7 @@ impl OscApp {
 
     /// Controls for the logic threshold of a channel.
     fn threshold_rows(&mut self, ui: &mut Ui, c: usize) {
-        let colours = self.s.colours;
+        let colours = self.ui_colours();
         let unit = self.st().ch[c].unit();
         let step = self.st().ch[c].vdiv() / 50.0;
         let now = self.logic(c);
@@ -452,7 +453,7 @@ impl OscApp {
     }
 
     pub(super) fn decode_box(&mut self, ui: &mut Ui) {
-        let colours = self.s.colours;
+        let colours = self.ui_colours();
         egui::CollapsingHeader::new(RichText::new("Serial decode").strong()).default_open(cfg!(test)).show(ui, |ui| {
             ui.checkbox(&mut self.s.decode_on, "Decode");
             if !self.s.decode_on {
@@ -496,7 +497,7 @@ impl OscApp {
     }
 
     fn uart_rows(&mut self, ui: &mut Ui) {
-        let colours = self.s.colours;
+        let colours = self.ui_colours();
         let u = &mut self.s.uart;
         egui::Grid::new("ugrid").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
             ui.label("Channel");
@@ -551,7 +552,7 @@ impl OscApp {
     }
 
     fn spi_rows(&mut self, ui: &mut Ui) {
-        let colours = self.s.colours;
+        let colours = self.ui_colours();
         let step = self.st().tdiv() / 100.0;
         let s = &mut self.s.spi;
         egui::Grid::new("spigrid").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
@@ -603,6 +604,7 @@ fn channel_choice(ui: &mut Ui, colours: Colours, label: &str, channel: &mut usiz
 /// The logic levels as a square trace standing on `low`. `x` places a sample.
 fn logic_trace(
     painter: &egui::Painter,
+    pal: &theme::Palette,
     plot: Rect,
     levels: &[bool],
     low: f32,
@@ -610,7 +612,7 @@ fn logic_trace(
     x: &dyn Fn(f64) -> f32,
 ) {
     let strip = Rect::from_x_y_ranges(plot.x_range(), low - LOGIC_HEIGHT - 2.0..=low + 2.0);
-    painter.rect_filled(strip, 0.0, Color32::from_black_alpha(170));
+    painter.rect_filled(strip, 0.0, pal.backdrop(170));
     let y = |high: bool| if high { low - LOGIC_HEIGHT } else { low };
     let Some(&first) = levels.first() else { return };
     // Only the changes are points, however long the capture is.
@@ -628,7 +630,14 @@ fn logic_trace(
 }
 
 /// The boxes of a lane, standing on `bottom`.
-fn boxes(painter: &egui::Painter, packets: &[Packet], bottom: f32, colour: Color32, t_to_x: &dyn Fn(f64) -> f32) {
+fn boxes(
+    painter: &egui::Painter,
+    pal: &theme::Palette,
+    packets: &[Packet],
+    bottom: f32,
+    colour: Color32,
+    t_to_x: &dyn Fn(f64) -> f32,
+) {
     let font = FontId::monospace(11.0);
     for p in packets {
         let (mut left, mut right) = (t_to_x(p.t_start) + 1.0, t_to_x(p.t_end) - 1.0);
@@ -637,8 +646,8 @@ fn boxes(painter: &egui::Painter, packets: &[Packet], bottom: f32, colour: Color
             (left, right) = (left - 10.0, right + 10.0);
         }
         let r = Rect::from_x_y_ranges(left..=right, bottom - BOX_HEIGHT..=bottom);
-        let edge = if p.error { OVERLOAD_COLOR } else { colour };
-        painter.rect_filled(r, 3.0, Color32::from_black_alpha(200));
+        let edge = if p.error { pal.overload } else { colour };
+        painter.rect_filled(r, 3.0, pal.backdrop(200));
         painter.rect_stroke(r, 3.0, Stroke::new(1.0, edge), StrokeKind::Inside);
         // Only write what fits.
         let fits = |text: &str| r.width() >= 6.5 * text.len() as f32 + 3.0;

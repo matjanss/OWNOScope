@@ -1,4 +1,4 @@
-// OWNOScope test signal generator: text commands over USB serial, signals on GPIO25
+// OWNO Scope test signal generator: text commands over USB serial, signals on GPIO25
 // (scope CH1) and GPIO26 (CH2). See README.md for the commands.
 #include <Arduino.h>
 #include <cmath>

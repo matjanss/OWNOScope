@@ -166,6 +166,8 @@ impl OscApp {
         match Saved::read(&path) {
             Ok(mut setup) => {
                 setup.firmware_override = self.s.firmware_override.clone();
+                // How the program looks is this computer's choice, not the setup's.
+                (setup.appearance, setup.dark_screen) = (self.s.appearance, self.s.dark_screen);
                 setup.settings.running = true;
                 self.close_capture();
                 self.s = setup;

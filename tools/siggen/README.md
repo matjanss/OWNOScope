@@ -1,11 +1,11 @@
 # Test signal generator
 
-A signal generator for testing [OWNOScope](../../README.md), on an ESP32-WROVER development
+A signal generator for testing [OWNO Scope](../../README.md), on an ESP32-WROVER development
 board (38 pins, CP2102 USB-serial). The computer sends text commands over USB; known
 signals come out, and the scope software is checked against them.
 
-`owonscope --bench` (in the main program) runs the tests, and
-`owonscope --siggen "square 1 1k"` sends commands without a serial monitor.
+`ownoscope --bench` (in the main program) runs the tests, and
+`ownoscope --siggen "square 1 1k"` sends commands without a serial monitor.
 
 ## Wiring
 

@@ -28,7 +28,7 @@ impl OscApp {
     }
 
     fn measurement_table(&self, ui: &mut Ui) {
-        let colours = self.s.colours;
+        let colours = self.ui_colours();
         let columns = self.s.metrics.len() + 1;
         egui::Grid::new("meas").num_columns(columns).striped(true).spacing([18.0, 3.0]).show(ui, |ui| {
             ui.label("");
@@ -78,7 +78,7 @@ impl OscApp {
                     // Clipped readings are shown in red with a warning.
                     let t = RichText::new(metric.format_in(v, unit)).monospace();
                     let wrong = clipped || metric.uses_both_channels() && self.analysis.clipped.contains(&true);
-                    ui.label(if wrong { t.color(OVERLOAD_COLOR) } else { t });
+                    ui.label(if wrong { t.color(self.ui_pal().overload) } else { t });
                 }
                 None => {
                     ui.label(RichText::new("--").weak());
@@ -103,6 +103,7 @@ impl OscApp {
 
     pub(super) fn histogram_window(&mut self, ctx: &egui::Context) {
         let mut open = self.show_histogram;
+        let pal = self.screen_pal();
         egui::Window::new("Delay histogram").open(&mut open).default_size([520.0, 300.0]).show(ctx, |ui| {
             let stats = &self.stats;
             let Some((lo, hi, count)) = measure::histogram(stats.history.iter().copied(), 60) else {
@@ -122,7 +123,7 @@ impl OscApp {
             let size = vec2(ui.available_width(), (ui.available_height() - 20.0).max(80.0));
             let (rect, resp) = ui.allocate_exact_size(size, Sense::hover());
             let p = ui.painter_at(rect);
-            p.rect_filled(rect, 3.0, BG);
+            p.rect_filled(rect, 3.0, pal.background);
             let most = count.iter().copied().max().unwrap_or(1).max(1) as f32;
             let width = rect.width() / count.len() as f32;
             for (i, &n) in count.iter().enumerate() {
@@ -130,7 +131,7 @@ impl OscApp {
                 let x = rect.left() + i as f32 * width;
                 let bar =
                     Rect::from_min_max(pos2(x + 0.5, rect.bottom() - height), pos2(x + width - 0.5, rect.bottom()));
-                p.rect_filled(bar, 0.0, DELAY_COLOR.gamma_multiply(0.75));
+                p.rect_filled(bar, 0.0, pal.delay.gamma_multiply(0.75));
             }
             if let Some(at) = resp.hover_pos() {
                 let i = (((at.x - rect.left()) / width) as usize).min(count.len() - 1);
@@ -182,7 +183,7 @@ impl OscApp {
             );
             let now = self.analysis.delay.map_or("--".into(), |h| fmt_si(h.delay(), "s"));
             let trusted = self.analysis.delay.is_none() || self.analysis.delay_is_valid(&d);
-            let color = if trusted { Color32::WHITE } else { OVERLOAD_COLOR };
+            let color = if trusted { ui.visuals().strong_text_color() } else { self.ui_pal().overload };
             ui.label(RichText::new(now).monospace().size(18.0).color(color)).on_hover_text(if trusted {
                 ""
             } else {
@@ -210,7 +211,7 @@ impl OscApp {
             }
             ui.toggle_value(&mut self.show_histogram, "Histogram")
                 .on_hover_text("How the recent delays are spread (jitter)");
-            sparkline(ui, &self.stats);
+            sparkline(ui, self.screen_pal(), &self.stats);
         });
         if let Some(m) = &self.message {
             ui.label(RichText::new(m).weak().small());
@@ -218,10 +219,10 @@ impl OscApp {
     }
 }
 
-pub(super) fn sparkline(ui: &mut Ui, stats: &Stats) {
+fn sparkline(ui: &mut Ui, pal: &theme::Palette, stats: &Stats) {
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width().clamp(60.0, 260.0), 30.0), Sense::hover());
     let p = ui.painter_at(rect);
-    p.rect_filled(rect, 3.0, BG);
+    p.rect_filled(rect, 3.0, pal.background);
     let recent = stats.history.range(stats.history.len().saturating_sub(300)..);
     if stats.history.len() < 2 {
         return;
@@ -238,5 +239,5 @@ pub(super) fn sparkline(ui: &mut Ui, stats: &Stats) {
             )
         })
         .collect();
-    p.line(pts, Stroke::new(1.0, DELAY_COLOR.gamma_multiply(0.8)));
+    p.line(pts, Stroke::new(1.0, pal.delay.gamma_multiply(0.8)));
 }

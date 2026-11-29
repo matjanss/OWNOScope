@@ -60,7 +60,7 @@ impl OscApp {
             ui.add_space(6.0);
             ui.label(
                 "The scope needs an FPGA firmware image each time it is powered on. The image is \
-                 OWON's and is not included in OWNOScope. It can be downloaded once from \
+                 OWON's and is not included in OWNO Scope. It can be downloaded once from \
                  FlorentBR's OWON-VDS1022 repository on GitHub and is then kept on this computer.",
             );
             ui.add_space(6.0);
@@ -79,7 +79,7 @@ impl OscApp {
             });
             if let Some(e) = &self.download_error {
                 ui.add_space(6.0);
-                ui.colored_label(Color32::from_rgb(240, 90, 90), e);
+                ui.colored_label(self.ui_pal().error, e);
             }
             ui.add_space(10.0);
             ui.horizontal(|ui| {

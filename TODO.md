@@ -1,4 +1,4 @@
-# OWNOScope — to-do list
+# OWNO Scope — to-do list
 
 Source: "Oscilloscope Software Functional Spec — VDS1022i Feasibility"
 (https://claude.ai/code/artifact/c0d39995-e6da-4361-b8c3-d87b15cb757a, rev 25)
@@ -77,28 +77,24 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
       from FlorentBR's description: see `trigger_word` in `src/vds1022.rs`)
 
 ### Run I: interface fixes from testing on the Mac (SW, no scope needed; before run G)
-- [ ] **High priority:** use the font of OpenSights, IBM Plex Sans, compiled into the
-      program (the present one looks bad on the Mac). Take
-      `app/assets/fonts/IBMPlexSans-Regular.ttf` and its `OFL.txt` from
-      `../opensights`; see `install_fonts` in its `app/src/main.rs`. Check that symbols
-      used here (Ω, µ, σ, →, ×, −) still draw
-- [ ] Bug: with the Mac set to light, the plot is dark and the rest of the window light.
-      `build` in `src/app/mod.rs` styles only the theme active at start
-      (`set_global_style`), and egui switches themes with the system; the plot colours
-      are fixed
-- [ ] Settings page, reached from the menu, first with the appearance: follow the
-      system, dark or light, each complete (decide whether the plot stays dark in light)
-- [ ] An X in the top right corner of every view that opens below the main screen (zoom,
-      spectrum and the others), to close it without the menu
-- [ ] Name: "OWNO Scope" wherever people read it (window title, toolbar, help text,
-      README, app bundle, release and repository descriptions) and `ownoscope` instead
-      of `owonscope` for the binary, package and release files (`release.yml`,
-      `.vscode/launch.json`, docs). Saved settings and the downloaded FPGA images must
-      survive (storage names "OWNOScope" and the settings key "owonscope"), and old
-      captures must still open (`# OWNOScope` first line). The generator's name
-      `owonscope-siggen` is checked by `--bench`: renaming it needs an upload (ask first)
-- [ ] Explain the name in the README and the GitHub description: a play on "Oh no!"
-      (OWON → OW NO → "Oh no!")
+- [x] **High priority:** use the font of OpenSights, IBM Plex Sans, compiled into the
+      program (the present one looked bad on the Mac); fixed-width text stays Hack
+- [x] Bug: with the Mac set to light, the plot was dark and the rest of the window
+      light: both of egui's themes are styled now, and the plots have a light palette
+      (`src/app/theme.rs`)
+- [x] Settings page (File → Settings…), first with the appearance: follow the system,
+      dark or light; the plots follow, or stay dark if chosen
+- [x] An X in the top right corner of the zoom window, the spectrum and the XY plot, to
+      close them without the menu
+- [x] Name: "OWNO Scope" wherever people read it, `ownoscope` for the binary, package
+      and release files. Kept on purpose: storage names "OWNOScope", the settings key
+      "owonscope", the `# OWNOScope` first line of captures, the repository's name, and
+      the generator's `owonscope-siggen` (checked by `--bench`; renaming it needs an
+      upload). The GitHub repository and release descriptions are not changed yet
+- [x] Explain the name in the README: a play on "Oh no!" (OWON → OW NO → "Oh no!")
+- [ ] The same in the GitHub description, with the new name (ask first). Proposed:
+      `OWNO Scope ("Oh no!"): native viewer for the OWON VDS1022 / VDS1022i USB
+      oscilloscope (Rust, egui)`. The title of release 0.1.0 can stay
 
 ### Run G: roll mode (USB, scope plugged in; on its own, it is large)
 - [ ] Roll mode, then timebases from 500 ms to 100 s/div
@@ -130,6 +126,8 @@ Left for later; not part of a run until picked up.
 
 ## Done
 - [x] Live two-channel view; edge trigger with Auto / Normal / Single
+- [x] Run I: IBM Plex Sans, light and dark appearance with a settings window, close
+      buttons on the views, the name OWNO Scope
 - [x] Run D: I2C and SPI decoding. Run E: display options, graded persistence, eight
       references. Run F: 5 and 10 ns/div, trigger level to ±5 divisions, holdoff,
       pulse-width and slope triggers

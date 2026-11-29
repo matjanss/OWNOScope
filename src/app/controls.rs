@@ -52,7 +52,7 @@ impl OscApp {
     }
 
     pub(super) fn channel_box(&mut self, ui: &mut Ui, c: usize) {
-        let colours = self.s.colours;
+        let colours = self.ui_colours();
         let color = colours.ch(c);
         egui::CollapsingHeader::new(RichText::new(format!("Channel {}", c + 1)).color(color).strong())
             .id_salt(("chbox", c))
@@ -256,10 +256,10 @@ impl OscApp {
     }
 
     pub(super) fn trigger_box(&mut self, ui: &mut Ui) {
-        let colours = self.s.colours;
-        egui::CollapsingHeader::new(RichText::new("Trigger").color(TRIG_COLOR).strong()).default_open(true).show(
-            ui,
-            |ui| {
+        let colours = self.ui_colours();
+        egui::CollapsingHeader::new(RichText::new("Trigger").color(self.ui_pal().trigger).strong())
+            .default_open(true)
+            .show(ui, |ui| {
                 let meas = self.analysis.meas;
                 let st = &mut self.s.settings;
                 egui::Grid::new("tgrid").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
@@ -348,12 +348,11 @@ impl OscApp {
                     ui.end_row();
                 });
                 ui.label(RichText::new("Tip: drag the orange marker on the right edge of the screen.").weak().small());
-            },
-        );
+            });
     }
 
     pub(super) fn delay_box(&mut self, ui: &mut Ui) {
-        let colours = self.s.colours;
+        let colours = self.ui_colours();
         egui::CollapsingHeader::new(RichText::new("Delay measurement").strong()).default_open(true).show(ui, |ui| {
             let before = self.s.delay;
             let d = &mut self.s.delay;
@@ -387,7 +386,7 @@ impl OscApp {
     }
 
     pub(super) fn math_cursor_box(&mut self, ui: &mut Ui) {
-        let colours = self.s.colours;
+        let colours = self.ui_colours();
         egui::CollapsingHeader::new(RichText::new("Math & cursors").strong()).default_open(cfg!(test)).show(ui, |ui| {
             egui::Grid::new("mgrid").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
                 ui.label("Math trace");
@@ -449,7 +448,7 @@ impl OscApp {
     }
 
     pub(super) fn views_box(&mut self, ui: &mut Ui) {
-        let colours = self.s.colours;
+        let colours = self.ui_colours();
         let rate = self.sample_rate();
         egui::CollapsingHeader::new(RichText::new("Views").strong()).default_open(cfg!(test)).show(ui, |ui| {
             let s = &mut self.s;
