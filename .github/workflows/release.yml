@@ -1,0 +1,130 @@
+# Release packages for macOS (Apple silicon), Linux and Windows (x86-64).
+# Runs when a version tag is pushed. For a tag that already exists:
+# `gh workflow run release -f tag=v0.1.0`. Nothing else starts it, because macOS
+# minutes are expensive in a private repository.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing version tag to build, for example v0.1.0
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            platform: macos-arm64
+          # The oldest runner, so the program also starts on older distributions.
+          - os: ubuntu-22.04
+            platform: linux-x86_64
+          - os: windows-latest
+            platform: windows-x86_64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ env.TAG }}
+      - name: Check that the tag matches the version in Cargo.toml
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
+          if [ "v$version" != "$TAG" ]; then
+            echo "tag $TAG, but Cargo.toml says $version"
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt && rustup default stable
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo test --locked
+      - run: cargo build --release --locked
+
+      - name: Package for macOS
+        if: runner.os == 'macOS'
+        run: |
+          name="owonscope-$VERSION-${{ matrix.platform }}"
+          app="dist/$name/OWNOScope.app"
+          mkdir -p "$app/Contents/MacOS"
+          cp target/release/owonscope "$app/Contents/MacOS/"
+          cat > "$app/Contents/Info.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleName</key><string>OWNOScope</string>
+            <key>CFBundleIdentifier</key><string>io.github.matjanss.ownoscope</string>
+            <key>CFBundleExecutable</key><string>owonscope</string>
+            <key>CFBundlePackageType</key><string>APPL</string>
+            <key>CFBundleShortVersionString</key><string>$VERSION</string>
+            <key>CFBundleVersion</key><string>$VERSION</string>
+            <key>NSHighResolutionCapable</key><true/>
+          </dict>
+          </plist>
+          PLIST
+          plutil -lint "$app/Contents/Info.plist"
+          # Ad-hoc signature only: macOS asks before the first start.
+          codesign --force --sign - "$app"
+          codesign --verify --strict "$app"
+          cp README.md LICENSE "dist/$name/"
+          (cd dist && ditto -c -k --keepParent "$name" "$name.zip")
+
+      - name: Package for Linux
+        if: runner.os == 'Linux'
+        run: |
+          name="owonscope-$VERSION-${{ matrix.platform }}"
+          mkdir -p "dist/$name"
+          cp target/release/owonscope README.md LICENSE "dist/$name/"
+          tar -C dist -czf "dist/$name.tar.gz" "$name"
+
+      - name: Package for Windows
+        if: runner.os == 'Windows'
+        run: |
+          name="owonscope-$VERSION-${{ matrix.platform }}"
+          mkdir -p "dist/$name"
+          cp target/release/owonscope.exe README.md LICENSE "dist/$name/"
+          (cd dist && 7z a "$name.zip" "$name")
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.platform }}
+          path: |
+            dist/*.zip
+            dist/*.tar.gz
+          if-no-files-found: error
+
+  # Only when all three built, so a release never has just some of the packages.
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Attach the packages to the release
+        run: |
+          (cd dist && sha256sum owonscope-* > SHA256SUMS)
+          gh release view "$TAG" > /dev/null 2>&1 ||
+            gh release create "$TAG" --verify-tag --title "OWNOScope ${TAG#v}" --generate-notes
+          gh release upload "$TAG" dist/* --clobber

@@ -221,9 +221,10 @@ Only on request.
 
 ## Platforms and project
 - [x] Initial git commit; ignore `shots/`
-- [x] macOS and Windows build and pass the tests (GitHub Actions, started by hand)
+- [x] macOS and Windows build and pass the tests (GitHub Actions)
 - [ ] Verify USB access on macOS, and on Windows with WinUSB
-- [ ] Releases with ready-made programs; signing for macOS
+- [x] Releases with ready-made programs (built for version tags)
+- [ ] Signing and notarizing for macOS
 - [x] `--probe` in `--help`
 - [x] Console output of `--probe` from Windows release builds (check on Windows)
 - [x] README: describe the new display and math features

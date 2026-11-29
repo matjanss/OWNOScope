@@ -134,6 +134,21 @@ Both need the two channels, so neither has a chip select or a second data line.
   burst on screen. "Read on" rising suits SPI modes 0 and 3, falling modes 1 and 2.
   A word with too few clock pulses is marked in red.
 
+## Install
+
+Each [release](https://github.com/matjanss/OWNOScope/releases) has a package for macOS
+(Apple silicon), Linux (x86-64) and Windows (x86-64). Unpack it and start `OWNOScope.app`,
+`owonscope` or `owonscope.exe`.
+
+The programs are not signed by a registered developer. On macOS, open the app once, then
+allow it under System Settings → Privacy & Security → "Open Anyway"; or remove the
+download mark first:
+
+    xattr -dr com.apple.quarantine OWNOScope.app
+
+Command line options go to the program inside the app:
+`OWNOScope.app/Contents/MacOS/owonscope --probe`.
+
 ## Build
 
 Install Rust (https://rustup.rs), then in this folder:
@@ -238,7 +253,9 @@ recommended extensions (rust-analyzer, CodeLLDB, Even Better TOML).
 | `src/firmware.rs` | download, check and storage of the FPGA images |
 | `tools/siggen/` | test signal generator, ESP32 firmware ([its README](tools/siggen/README.md)) |
 
-`gh workflow run build` builds and tests on Linux, macOS and Windows and keeps the
-programs as downloads of that run.
+Pushing a version tag (`v0.2.0`, matching the version in `Cargo.toml`) tests and builds
+on macOS, Linux and Windows and attaches the packages to that release on GitHub.
+`gh workflow run release -f tag=v0.1.0` does the same for a tag that already exists.
+Nothing else starts a cross-platform build.
 
 Planned work is in [TODO.md](TODO.md), tests in [TESTPLAN.md](TESTPLAN.md).
