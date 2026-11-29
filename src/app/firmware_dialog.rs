@@ -79,7 +79,7 @@ impl OscApp {
             });
             if let Some(e) = &self.download_error {
                 ui.add_space(6.0);
-                ui.colored_label(Color32::from_rgb(240, 90, 90), e);
+                ui.colored_label(self.ui_pal().error, e);
             }
             ui.add_space(10.0);
             ui.horizontal(|ui| {

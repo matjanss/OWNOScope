@@ -89,31 +89,32 @@ impl OscApp {
                 let status = self.shared.status.lock().unwrap().clone();
                 let waiting = self.shared.waiting.load(Ordering::Relaxed);
                 let source = self.frame.as_ref().map(|f| f.source);
+                let pal = self.ui_pal();
                 let (text, color) = match &status {
                     _ if let Some(o) = &self.opened => {
-                        (format!("● File {} — Run goes back to the live signal", o.name), Color32::from_gray(220))
+                        (format!("● File {} — Run goes back to the live signal", o.name), pal.text)
                     }
                     Status::Connected(info) => {
                         if waiting && self.st().running {
-                            (format!("● Waiting for trigger · {info}"), TRIG_COLOR)
+                            (format!("● Waiting for trigger · {info}"), pal.trigger)
                         } else {
-                            (format!("● Scope connected · {info}"), Color32::from_rgb(90, 210, 110))
+                            (format!("● Scope connected · {info}"), pal.connected)
                         }
                     }
-                    Status::Error(e) => (format!("● {e}"), Color32::from_rgb(240, 90, 90)),
-                    Status::Connecting => ("● Connecting to the scope…".into(), TRIG_COLOR),
+                    Status::Error(e) => (format!("● {e}"), pal.error),
+                    Status::Connecting => ("● Connecting to the scope…".into(), pal.trigger),
                     Status::NeedFirmware(_) => {
                         let hint = if self.firmware_dismissed { " (Scope connection → Reconnect)" } else { "" };
-                        (format!("● Scope found — it needs its firmware{hint}"), TRIG_COLOR)
+                        (format!("● Scope found — it needs its firmware{hint}"), pal.trigger)
                     }
                     Status::Searching | Status::Starting if self.st().source == SourcePref::Scope => {
-                        ("● Looking for the scope… plug it in".into(), TRIG_COLOR)
+                        ("● Looking for the scope… plug it in".into(), pal.trigger)
                     }
                     _ => {
                         if source == Some(SourceKind::Demo) || self.st().source != SourcePref::Scope {
-                            ("● DEMO SIGNAL — no scope connected".into(), Color32::from_rgb(240, 180, 60))
+                            ("● DEMO SIGNAL — no scope connected".into(), pal.demo)
                         } else {
-                            ("● Looking for the scope…".into(), TRIG_COLOR)
+                            ("● Looking for the scope…".into(), pal.trigger)
                         }
                     }
                 };

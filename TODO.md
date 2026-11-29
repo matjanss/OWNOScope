@@ -79,10 +79,9 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 ### Run I: interface fixes from testing on the Mac (SW, no scope needed; before run G)
 - [x] **High priority:** use the font of OpenSights, IBM Plex Sans, compiled into the
       program (the present one looked bad on the Mac); fixed-width text stays Hack
-- [ ] Bug: with the Mac set to light, the plot is dark and the rest of the window light.
-      `build` in `src/app/mod.rs` styles only the theme active at start
-      (`set_global_style`), and egui switches themes with the system; the plot colours
-      are fixed
+- [x] Bug: with the Mac set to light, the plot was dark and the rest of the window
+      light: both of egui's themes are styled now, and the plots have a light palette
+      (`src/app/theme.rs`)
 - [ ] Settings page, reached from the menu, first with the appearance: follow the
       system, dark or light, each complete (decide whether the plot stays dark in light)
 - [ ] An X in the top right corner of every view that opens below the main screen (zoom,

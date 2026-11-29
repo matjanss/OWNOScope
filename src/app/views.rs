@@ -1,7 +1,7 @@
 //! The extra views: XY plot, zoom window and spectrum.
 
 use super::display::draw_dots;
-use super::screen::{draw_trace, grid, overlay_box};
+use super::screen::draw_trace;
 use super::*;
 
 /// Zoom factors on offer; an area dragged on the screen can have any in between.
@@ -52,15 +52,15 @@ fn nice_step(v: f64) -> f64 {
 }
 
 /// A plot area with a margin for labels.
-fn plot_area(ui: &mut Ui, margin: egui::Vec2) -> Option<(egui::Painter, Rect, egui::Response)> {
+fn plot_area(ui: &mut Ui, pal: &theme::Palette, margin: egui::Vec2) -> Option<(egui::Painter, Rect, egui::Response)> {
     let (rect, resp) = ui.allocate_exact_size(ui.available_size(), Sense::click_and_drag());
     let painter = ui.painter_at(rect);
-    painter.rect_filled(rect, 0.0, Color32::from_rgb(16, 19, 25));
+    painter.rect_filled(rect, 0.0, pal.surround);
     let plot = Rect::from_min_max(rect.min + margin, rect.max - vec2(margin.x, 6.0));
     if plot.width() < 50.0 || plot.height() < 30.0 {
         return None;
     }
-    painter.rect_filled(plot, 2.0, BG);
+    painter.rect_filled(plot, 2.0, pal.background);
     Some((painter, plot, resp))
 }
 
@@ -142,11 +142,12 @@ impl OscApp {
     }
 
     pub(super) fn zoom_view(&mut self, ui: &mut Ui) {
-        let Some((painter, plot, resp)) = plot_area(ui, vec2(30.0, 6.0)) else { return };
+        let pal = self.screen_pal();
+        let Some((painter, plot, resp)) = plot_area(ui, pal, vec2(30.0, 6.0)) else { return };
         let st = *self.st();
         let (tl, tr) = self.zoom_range();
-        grid(&painter, plot, HDIVS as usize, VDIVS as usize, self.s.grid);
-        let colours = self.s.colours;
+        pal.grid(&painter, plot, HDIVS as usize, VDIVS as usize, self.s.grid);
+        let colours = self.screen_colours();
         let clip = ui.painter_at(plot);
         let t_to_x = |t: f64| plot.left() + ((t - tl) / (tr - tl)) as f32 * plot.width();
         let div_h = plot.height() / VDIVS as f32;
@@ -174,7 +175,7 @@ impl OscApp {
                 label.push_str(&format!("   CH{} {}/div", c + 1, fmt_si(cs.vdiv() / height, cs.unit())));
             }
         }
-        overlay_box(&clip, plot.left_top() + vec2(6.0, 6.0), Align2::LEFT_TOP, &label, Color32::from_gray(220));
+        pal.overlay_box(&clip, plot.left_top() + vec2(6.0, 6.0), Align2::LEFT_TOP, &label, pal.text);
 
         // Drag to pan, wheel to change the factor, double click to go back.
         if resp.dragged() {
@@ -204,12 +205,13 @@ impl OscApp {
     pub(super) fn xy_view(&mut self, ui: &mut Ui) {
         let (rect, _) = ui.allocate_exact_size(ui.available_size(), Sense::hover());
         let painter = ui.painter_at(rect);
-        painter.rect_filled(rect, 0.0, Color32::from_rgb(16, 19, 25));
+        let pal = self.screen_pal();
+        painter.rect_filled(rect, 0.0, pal.surround);
         let side = (rect.width().min(rect.height()) - 20.0).max(50.0);
         let plot = Rect::from_center_size(rect.center(), vec2(side, side));
-        painter.rect_filled(plot, 2.0, BG);
-        grid(&painter, plot, VDIVS as usize, VDIVS as usize, self.s.grid);
-        let colours = self.s.colours;
+        painter.rect_filled(plot, 2.0, pal.background);
+        pal.grid(&painter, plot, VDIVS as usize, VDIVS as usize, self.s.grid);
+        let colours = self.screen_colours();
         let clip = ui.painter_at(plot);
         let st = *self.st();
         let div = side / VDIVS as f32;
@@ -244,7 +246,7 @@ impl OscApp {
             }
             None => "XY needs both channels switched on".into(),
         };
-        overlay_box(&clip, plot.left_top() + vec2(6.0, 6.0), Align2::LEFT_TOP, &label, Color32::from_gray(220));
+        pal.overlay_box(&clip, plot.left_top() + vec2(6.0, 6.0), Align2::LEFT_TOP, &label, pal.text);
     }
 
     /// The spectrum of the chosen channel, and the unit of that channel.
@@ -259,14 +261,15 @@ impl OscApp {
         let linear = self.s.fft_linear;
         // Linear labels such as "500 mV" need more room.
         let margin = if linear { 54.0 } else { 42.0 };
-        let Some((painter, plot, resp)) = plot_area(ui, vec2(margin, 6.0)) else { return };
+        let pal = self.screen_pal();
+        let Some((painter, plot, resp)) = plot_area(ui, pal, vec2(margin, 6.0)) else { return };
         let plot = Rect::from_min_max(plot.min, plot.max - vec2(0.0, 14.0));
-        grid(&painter, plot, HDIVS as usize, DB_DIVS, self.s.grid);
-        let colours = self.s.colours;
+        pal.grid(&painter, plot, HDIVS as usize, DB_DIVS, self.s.grid);
+        let colours = self.screen_colours();
         let source = self.s.fft_source;
         let colour = colours.ch(source.min(1));
         let Some((spec, unit)) = self.spectrum() else {
-            overlay_box(&painter, plot.center(), Align2::CENTER_CENTER, "No signal for the spectrum", colour);
+            pal.overlay_box(&painter, plot.center(), Align2::CENTER_CENTER, "No signal for the spectrum", colour);
             return;
         };
         let span = spec.max_hz() * SPANS[self.s.fft_span.min(SPANS.len() - 1)];
@@ -310,18 +313,18 @@ impl OscApp {
                 format!("{:.0}", top - i as f64 * DB_PER_DIV)
             };
             let align = if i == 0 { Align2::RIGHT_TOP } else { Align2::RIGHT_CENTER };
-            painter.text(pos2(plot.left() - 4.0, y), align, text, FontId::monospace(10.0), GRID_AXIS);
+            painter.text(pos2(plot.left() - 4.0, y), align, text, FontId::monospace(10.0), pal.grid_axis);
         }
         let below = |x: f32, align: Align2, hz: f64| {
             let pos = pos2(x, plot.bottom() + 3.0);
-            painter.text(pos, align, fmt_si(hz, "Hz"), FontId::monospace(11.0), Color32::from_gray(160));
+            painter.text(pos, align, fmt_si(hz, "Hz"), FontId::monospace(11.0), pal.label);
         };
         painter.text(
             pos2(plot.left(), plot.bottom() + 3.0),
             Align2::LEFT_TOP,
             "0 Hz",
             FontId::monospace(11.0),
-            Color32::from_gray(160),
+            pal.label,
         );
         below(plot.center().x, Align2::CENTER_TOP, span / 2.0);
         below(plot.right(), Align2::RIGHT_TOP, span);
@@ -331,24 +334,18 @@ impl OscApp {
         if let Some((hz, level)) = peak {
             title.push_str(&format!("   peak {} {}", fmt_si(hz, "Hz"), level_text(level, linear, unit)));
             if hz <= span {
-                clip.circle_stroke(pos2(x_of(hz), y_of(level as f64)), 4.0, Stroke::new(1.2, Color32::WHITE));
+                clip.circle_stroke(pos2(x_of(hz), y_of(level as f64)), 4.0, Stroke::new(1.2, pal.delay));
             }
         }
-        overlay_box(&clip, plot.right_top() + vec2(-6.0, 6.0), Align2::RIGHT_TOP, &title, colour);
+        pal.overlay_box(&clip, plot.right_top() + vec2(-6.0, 6.0), Align2::RIGHT_TOP, &title, colour);
 
         if self.s.fft_cursors {
             let hz = self.s.fft_cursor;
             for (i, &f) in hz.iter().enumerate().filter(|(_, f)| **f <= span) {
                 let x = x_of(f);
-                clip.line_segment([pos2(x, plot.top()), pos2(x, plot.bottom())], Stroke::new(1.2, CURSOR_COLOR));
+                clip.line_segment([pos2(x, plot.top()), pos2(x, plot.bottom())], Stroke::new(1.2, pal.cursor));
                 let font = FontId::monospace(11.0);
-                clip.text(
-                    pos2(x + 3.0, plot.top() + 28.0),
-                    Align2::LEFT_TOP,
-                    format!("F{}", i + 1),
-                    font,
-                    CURSOR_COLOR,
-                );
+                clip.text(pos2(x + 3.0, plot.top() + 28.0), Align2::LEFT_TOP, format!("F{}", i + 1), font, pal.cursor);
             }
             let db = hz.map(|f| spec.level_at(f));
             let difference = if linear {
@@ -364,7 +361,7 @@ impl OscApp {
                 level_text(db[1], linear, unit),
                 fmt_si(hz[1] - hz[0], "Hz"),
             );
-            overlay_box(&clip, plot.left_bottom() + vec2(6.0, -6.0), Align2::LEFT_BOTTOM, &text, CURSOR_COLOR);
+            pal.overlay_box(&clip, plot.left_bottom() + vec2(6.0, -6.0), Align2::LEFT_BOTTOM, &text, pal.cursor);
         }
 
         // Grab a cursor where the button went down: the pointer has moved on since.
@@ -395,10 +392,10 @@ impl OscApp {
         if let Some(p) = resp.hover_pos().filter(|p| plot.contains(*p)) {
             let hz = ((p.x - plot.left()) / plot.width()) as f64 * span;
             let bin = ((hz / spec.bin_hz).round() as usize).min(spec.db.len() - 1);
-            clip.line_segment([pos2(p.x, plot.top()), pos2(p.x, plot.bottom())], Stroke::new(1.0, CURSOR_COLOR));
+            clip.line_segment([pos2(p.x, plot.top()), pos2(p.x, plot.bottom())], Stroke::new(1.0, pal.cursor));
             let level = level_text(spec.db[bin], linear, unit);
             let text = format!("{}  {level}", fmt_si(bin as f64 * spec.bin_hz, "Hz"));
-            overlay_box(&clip, plot.right_bottom() - vec2(6.0, 6.0), Align2::RIGHT_BOTTOM, &text, CURSOR_COLOR);
+            pal.overlay_box(&clip, plot.right_bottom() - vec2(6.0, 6.0), Align2::RIGHT_BOTTOM, &text, pal.cursor);
         }
     }
 

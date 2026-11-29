@@ -6,14 +6,15 @@ impl OscApp {
     pub(super) fn scope(&mut self, ui: &mut Ui) {
         let (rect, resp) = ui.allocate_exact_size(ui.available_size(), Sense::click_and_drag());
         let painter = ui.painter_at(rect);
-        painter.rect_filled(rect, 0.0, Color32::from_rgb(16, 19, 25));
+        let pal = self.screen_pal();
+        painter.rect_filled(rect, 0.0, pal.surround);
         let plot = Rect::from_min_max(rect.min + vec2(30.0, 22.0), rect.max - vec2(30.0, 10.0));
         if plot.width() < 50.0 || plot.height() < 50.0 {
             return;
         }
-        painter.rect_filled(plot, 2.0, BG);
+        painter.rect_filled(plot, 2.0, pal.background);
         let st = *self.st();
-        let colours = self.s.colours;
+        let colours = self.screen_colours();
         let (tl, tr) = (st.t_left(), st.t_right());
         let t_to_x = |t: f64| plot.left() + ((t - tl) / (tr - tl)) as f32 * plot.width();
         let x_to_t = |x: f32| tl + ((x - plot.left()) / plot.width()) as f64 * (tr - tl);
@@ -34,7 +35,7 @@ impl OscApp {
         let cursor_to_y = |v: f64| plot.center().y - ((v / cursor_per_div + cursor_offset) as f32) * div_h;
         let y_to_cursor = |y: f32| (((plot.center().y - y) / div_h) as f64 - cursor_offset) * cursor_per_div;
 
-        grid(&painter, plot, HDIVS as usize, VDIVS as usize, self.s.grid);
+        pal.grid(&painter, plot, HDIVS as usize, VDIVS as usize, self.s.grid);
         let cy = plot.center().y;
 
         let clip = ui.painter_at(plot);
@@ -78,8 +79,8 @@ impl OscApp {
         // The part shown in the zoom window
         if self.s.zoom {
             let area = self.zoom_rect(plot, &t_to_x);
-            clip.rect_filled(area, 0.0, Color32::from_white_alpha(14));
-            clip.rect_stroke(area, 0.0, Stroke::new(1.0, GRID_AXIS), StrokeKind::Inside);
+            clip.rect_filled(area, 0.0, pal.veil(14));
+            clip.rect_stroke(area, 0.0, Stroke::new(1.0, pal.grid_axis), StrokeKind::Inside);
         }
 
         if self.s.decode_on {
@@ -91,11 +92,11 @@ impl OscApp {
             let xa = t_to_x(h.t_from);
             let xb = t_to_x(h.t_to);
             let y = plot.top() + 104.0;
-            let dash = Stroke::new(1.0, DELAY_COLOR.gamma_multiply(0.6));
+            let dash = Stroke::new(1.0, pal.delay.gamma_multiply(0.6));
             for x in [xa, xb] {
                 clip.add(egui::Shape::dashed_line(&[pos2(x, plot.top()), pos2(x, plot.bottom())], dash, 4.0, 4.0));
             }
-            let st_arrow = Stroke::new(1.3, DELAY_COLOR);
+            let st_arrow = Stroke::new(1.3, pal.delay);
             clip.line_segment([pos2(xa, y), pos2(xb, y)], st_arrow);
             let dir = if xb >= xa { 1.0 } else { -1.0 };
             clip.line_segment([pos2(xb, y), pos2(xb - 7.0 * dir, y - 4.0)], st_arrow);
@@ -105,7 +106,7 @@ impl OscApp {
                 Align2::CENTER_BOTTOM,
                 format!("Δ {}", fmt_si(h.delay(), "s")),
                 FontId::monospace(13.0),
-                DELAY_COLOR,
+                pal.delay,
             );
         }
 
@@ -114,46 +115,46 @@ impl OscApp {
             CursorMode::Time => {
                 for (i, t) in self.s.cursor_t.iter().enumerate() {
                     let x = t_to_x(*t);
-                    clip.line_segment([pos2(x, plot.top()), pos2(x, plot.bottom())], Stroke::new(1.2, CURSOR_COLOR));
+                    clip.line_segment([pos2(x, plot.top()), pos2(x, plot.bottom())], Stroke::new(1.2, pal.cursor));
                     clip.text(
                         pos2(x + 3.0, plot.bottom() - 4.0),
                         Align2::LEFT_BOTTOM,
                         format!("T{}", i + 1),
                         FontId::monospace(12.0),
-                        CURSOR_COLOR,
+                        pal.cursor,
                     );
                 }
                 let dt = self.s.cursor_t[1] - self.s.cursor_t[0];
                 let txt = format!("ΔT {}   1/ΔT {}", fmt_si(dt, "s"), fmt_si(1.0 / dt.abs().max(1e-15), "Hz"));
-                overlay_box(
+                pal.overlay_box(
                     &clip,
                     pos2(plot.right() - 8.0, plot.bottom() - 8.0),
                     Align2::RIGHT_BOTTOM,
                     &txt,
-                    CURSOR_COLOR,
+                    pal.cursor,
                 );
             }
             CursorMode::Volts => {
                 for (i, v) in self.s.cursor_v.iter().enumerate() {
                     let y = cursor_to_y(*v);
-                    clip.line_segment([pos2(plot.left(), y), pos2(plot.right(), y)], Stroke::new(1.2, CURSOR_COLOR));
+                    clip.line_segment([pos2(plot.left(), y), pos2(plot.right(), y)], Stroke::new(1.2, pal.cursor));
                     clip.text(
                         pos2(plot.left() + 4.0, y - 2.0),
                         Align2::LEFT_BOTTOM,
                         format!("V{} {}", i + 1, fmt_unit(*v, cursor_unit)),
                         FontId::monospace(12.0),
-                        CURSOR_COLOR,
+                        pal.cursor,
                     );
                 }
                 let dv = self.s.cursor_v[1] - self.s.cursor_v[0];
                 let name = if cursor_ch == MATH_CURSOR { "Math".into() } else { format!("CH{}", cursor_ch + 1) };
                 let txt = format!("{name} Δ {}", fmt_unit(dv, cursor_unit));
-                overlay_box(
+                pal.overlay_box(
                     &clip,
                     pos2(plot.right() - 8.0, plot.bottom() - 8.0),
                     Align2::RIGHT_BOTTOM,
                     &txt,
-                    CURSOR_COLOR,
+                    pal.cursor,
                 );
             }
             CursorMode::Off => {}
@@ -165,7 +166,7 @@ impl OscApp {
                 continue;
             }
             let y = v_to_y(c, 0.0).clamp(plot.top(), plot.bottom());
-            marker_right(&painter, pos2(plot.left() - 2.0, y), colours.ch(c), &format!("{}", c + 1));
+            pal.marker_right(&painter, pos2(plot.left() - 2.0, y), colours.ch(c), &format!("{}", c + 1));
         }
         // Trigger level on the right edge
         let ts = st.trigger.source;
@@ -179,11 +180,11 @@ impl OscApp {
         } else {
             "T"
         };
-        marker_left(&painter, pos2(plot.right() + 2.0, ty), TRIG_COLOR, mark);
+        pal.marker_left(&painter, pos2(plot.right() + 2.0, ty), pal.trigger, mark);
         let level_line = |y: f32| {
             clip.add(egui::Shape::dashed_line(
                 &[pos2(plot.left(), y), pos2(plot.right(), y)],
-                Stroke::new(1.0, TRIG_COLOR),
+                Stroke::new(1.0, pal.trigger),
                 6.0,
                 4.0,
             ));
@@ -193,7 +194,7 @@ impl OscApp {
         }
         if st.trigger.kind == TrigKind::Slope {
             let y = v_to_y(ts, st.trigger.level2).clamp(plot.top(), plot.bottom());
-            marker_left(&painter, pos2(plot.right() + 2.0, y), TRIG_COLOR.gamma_multiply(0.75), "t");
+            pal.marker_left(&painter, pos2(plot.right() + 2.0, y), pal.trigger.gamma_multiply(0.75), "t");
             if self.drag == Some(Drag::TrigLevel2) {
                 level_line(y);
             }
@@ -202,7 +203,7 @@ impl OscApp {
         let tx = t_to_x(0.0);
         let tri =
             vec![pos2(tx - 7.0, plot.top() - 14.0), pos2(tx + 7.0, plot.top() - 14.0), pos2(tx, plot.top() - 2.0)];
-        painter.add(egui::Shape::convex_polygon(tri, TRIG_COLOR, Stroke::NONE));
+        painter.add(egui::Shape::convex_polygon(tri, pal.trigger, Stroke::NONE));
 
         // Readout in the top-left corner
         let mut info = Vec::new();
@@ -228,10 +229,7 @@ impl OscApp {
                 ));
             }
         }
-        info.push((
-            format!("{}/div  {}", fmt_knob(st.tdiv(), "s"), fmt_si(self.sample_rate(), "S/s")),
-            Color32::from_gray(220),
-        ));
+        info.push((format!("{}/div  {}", fmt_knob(st.tdiv(), "s"), fmt_si(self.sample_rate(), "S/s")), pal.text));
         let tstate = match &self.frame {
             Some(f) if f.triggered => "Trig'd",
             Some(f) if f.settings.trigger.mode != TrigMode::Auto => "Forced",
@@ -255,7 +253,7 @@ impl OscApp {
                     (None, false) => "STOPPED",
                 }
             ),
-            TRIG_COLOR,
+            pal.trigger,
         ));
         if let Some(m) = self.frame.as_ref().and_then(|f| analysis::math_trace(self.s.math, f)) {
             let scale = if has_prefix(m.unit) { fmt_knob(m.per_div, m.unit) } else { fmt_unit(m.per_div, m.unit) };
@@ -265,7 +263,7 @@ impl OscApp {
         for (txt, col) in info {
             let galley = clip.layout_no_wrap(txt, FontId::monospace(12.5), col);
             let r = Rect::from_min_size(pos2(plot.left() + 6.0, y), galley.size() + vec2(8.0, 2.0));
-            clip.rect_filled(r, CornerRadius::same(3), Color32::from_black_alpha(170));
+            clip.rect_filled(r, CornerRadius::same(3), pal.backdrop(170));
             clip.galley(r.min + vec2(4.0, 1.0), galley, col);
             y += r.height() + 2.0;
         }
@@ -276,7 +274,7 @@ impl OscApp {
                     Align2::RIGHT_TOP,
                     format!("CH{} OVERLOAD – signal exceeds the screen range", c + 1),
                     FontId::proportional(13.0),
-                    OVERLOAD_COLOR,
+                    pal.overload,
                 );
             }
         }
@@ -286,7 +284,7 @@ impl OscApp {
                 Align2::RIGHT_TOP,
                 "DEMO SIGNAL",
                 FontId::proportional(14.0),
-                Color32::from_rgb(240, 180, 60).gamma_multiply(0.8),
+                pal.demo.gamma_multiply(0.8),
             );
         }
 
@@ -295,7 +293,7 @@ impl OscApp {
             let t = x_to_t(p.x);
             // How far down from the centre, in divisions.
             let div = ((cy - p.y) / div_h) as f64;
-            pointer_readout(&clip, plot, p, &self.pointer_lines(t, div));
+            pointer_readout(&clip, pal, plot, p, &self.pointer_lines(t, div));
         }
 
         // ---- Interaction
@@ -328,8 +326,8 @@ impl OscApp {
                 }
                 Drag::Area(from) => {
                     let area = Rect::from_two_pos(from, p).intersect(plot);
-                    clip.rect_filled(area, 0.0, Color32::from_white_alpha(22));
-                    clip.rect_stroke(area, 0.0, Stroke::new(1.0, Color32::WHITE), StrokeKind::Inside);
+                    clip.rect_filled(area, 0.0, pal.veil(22));
+                    clip.rect_stroke(area, 0.0, Stroke::new(1.0, pal.delay), StrokeKind::Inside);
                 }
                 Drag::CursorT(i) => self.s.cursor_t[i] = x_to_t(p.x.clamp(plot.left(), plot.right())),
                 Drag::CursorV(i) => self.s.cursor_v[i] = y_to_cursor(p.y.clamp(plot.top(), plot.bottom())),
@@ -380,12 +378,13 @@ impl OscApp {
     /// signal at that time.
     pub(super) fn pointer_lines(&self, t: f64, div: f64) -> Vec<(String, Color32)> {
         let st = self.st();
-        let colours = self.s.colours;
-        let mut lines = vec![(format!("t {}", fmt_si(t, "s")), Color32::from_gray(230))];
+        let colours = self.screen_colours();
+        let pal = self.screen_pal();
+        let mut lines = vec![(format!("t {}", fmt_si(t, "s")), pal.text)];
         let signed = |text: String| if text.starts_with('-') { text } else { format!("+{text}") };
         if self.s.cursor_mode == CursorMode::Time {
             let [a, b] = self.s.cursor_t.map(|c| signed(fmt_si(t - c, "s")));
-            lines.push((format!("from T1 {a}  T2 {b}"), CURSOR_COLOR));
+            lines.push((format!("from T1 {a}  T2 {b}"), pal.cursor));
         }
         let mut trace = |name: &str, level: f64, signal: Option<f64>, unit: &str, color| {
             let mut text = format!("{name} here {}", fmt_unit(level, unit));
@@ -412,7 +411,7 @@ impl OscApp {
             let (per_div, offset, unit) = self.cursor_scale(c);
             let level = (div - offset) * per_div;
             let [a, b] = self.s.cursor_v.map(|v| signed(fmt_unit(level - v, unit)));
-            lines.push((format!("from V1 {a}  V2 {b}"), CURSOR_COLOR));
+            lines.push((format!("from V1 {a}  V2 {b}"), pal.cursor));
         }
         lines
     }
@@ -504,8 +503,8 @@ impl OscApp {
 
 /// Thin lines through the pointer, and a box of readings beside it that stays
 /// inside the plot.
-fn pointer_readout(painter: &egui::Painter, plot: Rect, at: Pos2, lines: &[(String, Color32)]) {
-    let faint = Stroke::new(1.0, Color32::from_white_alpha(45));
+fn pointer_readout(painter: &egui::Painter, pal: &theme::Palette, plot: Rect, at: Pos2, lines: &[(String, Color32)]) {
+    let faint = Stroke::new(1.0, pal.veil(45));
     painter.line_segment([pos2(at.x, plot.top()), pos2(at.x, plot.bottom())], faint);
     painter.line_segment([pos2(plot.left(), at.y), pos2(plot.right(), at.y)], faint);
     let galleys: Vec<_> = lines
@@ -519,7 +518,7 @@ fn pointer_readout(painter: &egui::Painter, plot: Rect, at: Pos2, lines: &[(Stri
     let x = if at.x + gap + width <= plot.right() { at.x + gap } else { at.x - gap - width };
     let y = if at.y + gap + height <= plot.bottom() { at.y + gap } else { at.y - gap - height };
     let r = Rect::from_min_size(pos2(x.max(plot.left()), y.max(plot.top())), vec2(width, height));
-    painter.rect_filled(r, CornerRadius::same(3), Color32::from_black_alpha(200));
+    painter.rect_filled(r, CornerRadius::same(3), pal.backdrop(200));
     let mut line = r.min + vec2(5.0, 3.0);
     for (galley, color) in galleys {
         let below = galley.size().y;
@@ -648,37 +647,6 @@ pub(super) fn trace_points(
     pts
 }
 
-/// Division lines, the centre axes with their fine ticks and the frame.
-/// `brightness` is 1 for the grid as designed, 0 for hardly any.
-pub(super) fn grid(painter: &egui::Painter, plot: Rect, columns: usize, rows: usize, brightness: f32) {
-    // Towards or away from the background.
-    let shade = |c: Color32| {
-        let part = |c: u8, bg: u8| (bg as f32 + (c as f32 - bg as f32) * brightness).clamp(0.0, 255.0) as u8;
-        Color32::from_rgb(part(c.r(), BG.r()), part(c.g(), BG.g()), part(c.b(), BG.b()))
-    };
-    let (minor, axis) = (shade(GRID), shade(GRID_AXIS));
-    for i in 0..=columns {
-        let x = plot.left() + plot.width() * i as f32 / columns as f32;
-        let col = if i * 2 == columns { axis } else { minor };
-        painter.line_segment([pos2(x, plot.top()), pos2(x, plot.bottom())], Stroke::new(1.0, col));
-    }
-    for i in 0..=rows {
-        let y = plot.top() + plot.height() * i as f32 / rows as f32;
-        let col = if i * 2 == rows { axis } else { minor };
-        painter.line_segment([pos2(plot.left(), y), pos2(plot.right(), y)], Stroke::new(1.0, col));
-    }
-    let centre = plot.center();
-    for i in 0..columns * 5 {
-        let x = plot.left() + plot.width() * i as f32 / (columns * 5) as f32;
-        painter.line_segment([pos2(x, centre.y - 3.0), pos2(x, centre.y + 3.0)], Stroke::new(1.0, axis));
-    }
-    for i in 0..rows * 5 {
-        let y = plot.top() + plot.height() * i as f32 / (rows * 5) as f32;
-        painter.line_segment([pos2(centre.x - 3.0, y), pos2(centre.x + 3.0, y)], Stroke::new(1.0, axis));
-    }
-    painter.rect_stroke(plot, 2.0, Stroke::new(1.0, axis), StrokeKind::Inside);
-}
-
 /// Draw a trace, broken where there is no value.
 pub(super) fn draw_trace(painter: &egui::Painter, pts: Vec<Pos2>, stroke: Stroke) {
     for part in pts.split(|p| !p.y.is_finite()) {
@@ -688,34 +656,68 @@ pub(super) fn draw_trace(painter: &egui::Painter, pts: Vec<Pos2>, stroke: Stroke
     }
 }
 
-pub(super) fn marker_right(p: &egui::Painter, tip: Pos2, color: Color32, label: &str) {
-    let pts = vec![
-        pos2(tip.x - 22.0, tip.y - 8.0),
-        pos2(tip.x - 8.0, tip.y - 8.0),
-        tip,
-        pos2(tip.x - 8.0, tip.y + 8.0),
-        pos2(tip.x - 22.0, tip.y + 8.0),
-    ];
-    p.add(egui::Shape::convex_polygon(pts, color, Stroke::NONE));
-    p.text(pos2(tip.x - 15.0, tip.y), Align2::CENTER_CENTER, label, FontId::monospace(12.0), Color32::BLACK);
-}
+impl theme::Palette {
+    /// Division lines, the centre axes with their fine ticks and the frame.
+    /// `brightness` is 1 for the grid as designed, 0 for hardly any.
+    pub fn grid(&self, painter: &egui::Painter, plot: Rect, columns: usize, rows: usize, brightness: f32) {
+        // Towards or away from the background.
+        let bg = self.background;
+        let shade = |c: Color32| {
+            let part = |c: u8, bg: u8| (bg as f32 + (c as f32 - bg as f32) * brightness).clamp(0.0, 255.0) as u8;
+            Color32::from_rgb(part(c.r(), bg.r()), part(c.g(), bg.g()), part(c.b(), bg.b()))
+        };
+        let (minor, axis) = (shade(self.grid), shade(self.grid_axis));
+        for i in 0..=columns {
+            let x = plot.left() + plot.width() * i as f32 / columns as f32;
+            let col = if i * 2 == columns { axis } else { minor };
+            painter.line_segment([pos2(x, plot.top()), pos2(x, plot.bottom())], Stroke::new(1.0, col));
+        }
+        for i in 0..=rows {
+            let y = plot.top() + plot.height() * i as f32 / rows as f32;
+            let col = if i * 2 == rows { axis } else { minor };
+            painter.line_segment([pos2(plot.left(), y), pos2(plot.right(), y)], Stroke::new(1.0, col));
+        }
+        let centre = plot.center();
+        for i in 0..columns * 5 {
+            let x = plot.left() + plot.width() * i as f32 / (columns * 5) as f32;
+            painter.line_segment([pos2(x, centre.y - 3.0), pos2(x, centre.y + 3.0)], Stroke::new(1.0, axis));
+        }
+        for i in 0..rows * 5 {
+            let y = plot.top() + plot.height() * i as f32 / (rows * 5) as f32;
+            painter.line_segment([pos2(centre.x - 3.0, y), pos2(centre.x + 3.0, y)], Stroke::new(1.0, axis));
+        }
+        painter.rect_stroke(plot, 2.0, Stroke::new(1.0, axis), StrokeKind::Inside);
+    }
 
-pub(super) fn marker_left(p: &egui::Painter, tip: Pos2, color: Color32, label: &str) {
-    let pts = vec![
-        tip,
-        pos2(tip.x + 8.0, tip.y - 8.0),
-        pos2(tip.x + 22.0, tip.y - 8.0),
-        pos2(tip.x + 22.0, tip.y + 8.0),
-        pos2(tip.x + 8.0, tip.y + 8.0),
-    ];
-    p.add(egui::Shape::convex_polygon(pts, color, Stroke::NONE));
-    p.text(pos2(tip.x + 15.0, tip.y), Align2::CENTER_CENTER, label, FontId::monospace(12.0), Color32::BLACK);
-}
+    pub fn marker_right(&self, p: &egui::Painter, tip: Pos2, color: Color32, label: &str) {
+        let pts = vec![
+            pos2(tip.x - 22.0, tip.y - 8.0),
+            pos2(tip.x - 8.0, tip.y - 8.0),
+            tip,
+            pos2(tip.x - 8.0, tip.y + 8.0),
+            pos2(tip.x - 22.0, tip.y + 8.0),
+        ];
+        p.add(egui::Shape::convex_polygon(pts, color, Stroke::NONE));
+        p.text(pos2(tip.x - 15.0, tip.y), Align2::CENTER_CENTER, label, FontId::monospace(12.0), self.marker_text);
+    }
 
-pub(super) fn overlay_box(p: &egui::Painter, at: Pos2, align: Align2, text: &str, color: Color32) {
-    let galley = p.layout_no_wrap(text.to_string(), FontId::monospace(13.0), color);
-    let size = galley.size() + vec2(10.0, 4.0);
-    let r = align.anchor_size(at, size);
-    p.rect_filled(r, CornerRadius::same(3), Color32::from_black_alpha(190));
-    p.galley(r.min + vec2(5.0, 2.0), galley, color);
+    pub fn marker_left(&self, p: &egui::Painter, tip: Pos2, color: Color32, label: &str) {
+        let pts = vec![
+            tip,
+            pos2(tip.x + 8.0, tip.y - 8.0),
+            pos2(tip.x + 22.0, tip.y - 8.0),
+            pos2(tip.x + 22.0, tip.y + 8.0),
+            pos2(tip.x + 8.0, tip.y + 8.0),
+        ];
+        p.add(egui::Shape::convex_polygon(pts, color, Stroke::NONE));
+        p.text(pos2(tip.x + 15.0, tip.y), Align2::CENTER_CENTER, label, FontId::monospace(12.0), self.marker_text);
+    }
+
+    pub fn overlay_box(&self, p: &egui::Painter, at: Pos2, align: Align2, text: &str, color: Color32) {
+        let galley = p.layout_no_wrap(text.to_string(), FontId::monospace(13.0), color);
+        let size = galley.size() + vec2(10.0, 4.0);
+        let r = align.anchor_size(at, size);
+        p.rect_filled(r, CornerRadius::same(3), self.backdrop(190));
+        p.galley(r.min + vec2(5.0, 2.0), galley, color);
+    }
 }

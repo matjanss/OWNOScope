@@ -24,6 +24,11 @@ impl Default for Colours {
 }
 
 impl Colours {
+    /// Dark enough to read on a light background.
+    pub fn light() -> Self {
+        Colours { channels: [[168, 118, 0], [0, 112, 176]], math: [172, 30, 156] }
+    }
+
     pub fn ch(&self, c: usize) -> Color32 {
         let [r, g, b] = self.channels[c.min(1)];
         Color32::from_rgb(r, g, b)
@@ -57,7 +62,7 @@ pub(super) struct Screen {
     ticked: Instant,
     texture: Option<egui::TextureHandle>,
     /// What the texture was made with, to know when to make it again.
-    painted: Option<(bool, Colours, [bool; 2])>,
+    painted: Option<(bool, Colours, bool, [bool; 2])>,
 }
 
 impl Default for Screen {
@@ -221,7 +226,7 @@ impl OscApp {
     /// Draw the persistence picture over the plot.
     pub(super) fn draw_persistence(&mut self, painter: &egui::Painter, plot: Rect) {
         let on = [self.st().ch[0].on, self.st().ch[1].on];
-        let look = (self.s.graded, self.s.colours, on);
+        let look = (self.s.graded, self.screen_colours(), self.screen_pal().dark, on);
         if self.screen.painted != Some(look) {
             let image = self.persistence_image();
             let options = egui::TextureOptions::LINEAR;
@@ -247,12 +252,14 @@ impl OscApp {
             for (i, p) in pixels.iter_mut().enumerate() {
                 let hits = counts.iter().filter_map(|c| c.get(i)).copied().max().unwrap_or(0);
                 if hits > 0 {
-                    *p = graded(hits, captures);
+                    let colour = graded(hits, captures);
+                    // The same colours, deeper on a light screen.
+                    *p = if self.screen_pal().dark { colour } else { colour.lerp_to_gamma(Color32::BLACK, 0.2) };
                 }
             }
         } else {
             for c in (0..2).filter(|&c| self.st().ch[c].on) {
-                let colour = self.s.colours.ch(c).gamma_multiply(0.4);
+                let colour = self.screen_colours().ch(c).gamma_multiply(0.4);
                 for (p, &hits) in pixels.iter_mut().zip(raster.channel(c)) {
                     if hits > 0 {
                         *p = p.blend(colour);
@@ -299,13 +306,18 @@ impl OscApp {
                 ui.end_row();
                 ui.label("Colours");
                 ui.horizontal(|ui| {
+                    // Those of the screen as it is now: dark and light each have a set.
+                    let (colours, standard) = if self.screen_pal().dark {
+                        (&mut self.s.colours, Colours::default())
+                    } else {
+                        (&mut self.s.light_colours, Colours::light())
+                    };
                     for c in 0..2 {
-                        ui.color_edit_button_srgb(&mut self.s.colours.channels[c])
-                            .on_hover_text(format!("CH{}", c + 1));
+                        ui.color_edit_button_srgb(&mut colours.channels[c]).on_hover_text(format!("CH{}", c + 1));
                     }
-                    ui.color_edit_button_srgb(&mut self.s.colours.math).on_hover_text("Math");
+                    ui.color_edit_button_srgb(&mut colours.math).on_hover_text("Math");
                     if ui.small_button("Standard").clicked() {
-                        self.s.colours = Colours::default();
+                        *colours = standard;
                     }
                 });
                 ui.end_row();

@@ -32,18 +32,12 @@ mod keys;
 mod readouts;
 mod references;
 mod screen;
+mod theme;
 mod toolbar;
 mod views;
 
 pub use actions::read_capture;
 
-const BG: Color32 = Color32::from_rgb(10, 13, 18);
-const GRID: Color32 = Color32::from_rgb(40, 48, 60);
-const GRID_AXIS: Color32 = Color32::from_rgb(70, 82, 100);
-const TRIG_COLOR: Color32 = Color32::from_rgb(255, 140, 58);
-const CURSOR_COLOR: Color32 = Color32::from_rgb(140, 230, 140);
-const DELAY_COLOR: Color32 = Color32::from_rgb(255, 255, 255);
-const OVERLOAD_COLOR: Color32 = Color32::from_rgb(255, 90, 80);
 /// `cursor_ch` value for voltage cursors on the math trace.
 const MATH_CURSOR: usize = 2;
 
@@ -68,7 +62,11 @@ pub struct Saved {
     dots: bool,
     /// Brightness of the grid, 1 as designed.
     grid: f32,
+    /// Trace colours on a dark screen, and on a light one.
     colours: display::Colours,
+    light_colours: display::Colours,
+    /// Keep the scope screen dark when the window is light.
+    dark_screen: bool,
     /// Readings shown in the table.
     metrics: Vec<Metric>,
     statistics: bool,
@@ -125,6 +123,8 @@ impl Default for Saved {
             dots: false,
             grid: 1.0,
             colours: Default::default(),
+            light_colours: display::Colours::light(),
+            dark_screen: false,
             metrics: Metric::defaults(),
             statistics: false,
             xy: false,
@@ -287,6 +287,8 @@ pub struct OscApp {
     zoom_back: Vec<views::Zoomed>,
     history: std::collections::VecDeque<Arc<Frame>>,
     screen: display::Screen,
+    /// Whether the window is dark, as last drawn.
+    dark: bool,
 }
 
 /// IBM Plex Sans, compiled in so that the window looks the same everywhere. egui's own
@@ -332,12 +334,7 @@ impl OscApp {
         s.tidy();
         install_font(egui_ctx);
 
-        let mut style = (*egui_ctx.global_style()).clone();
-        style.visuals = egui::Visuals::dark();
-        style.visuals.panel_fill = Color32::from_rgb(22, 26, 32);
-        style.visuals.window_fill = Color32::from_rgb(26, 30, 37);
-        style.spacing.item_spacing = vec2(6.0, 5.0);
-        egui_ctx.set_global_style(style);
+        theme::install_style(egui_ctx);
 
         let shared = Shared::new(s.settings, s.firmware_override.clone());
         let acquisition = acquisition::spawn(shared.clone(), egui_ctx.clone());
@@ -374,6 +371,7 @@ impl OscApp {
             zoom_back: Vec::new(),
             history: Default::default(),
             screen: Default::default(),
+            dark: true,
             image_request: None,
             screenshot: screenshot.map(|path| ScreenshotJob {
                 path,
@@ -516,6 +514,7 @@ impl OscApp {
     /// One frame of the whole window.
     fn draw(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
+        self.dark = ui.visuals().dark_mode;
         self.handle_screenshot(&ctx);
         self.handle_image_request(&ctx);
         self.handle_keys(&ctx);
@@ -729,6 +728,46 @@ mod tests {
         app.s.protocol = Protocol::I2c;
         app.frame = None;
         assert!(app.decoded_text().is_empty());
+        app.on_exit();
+    }
+
+    #[test]
+    fn the_window_and_screen_follow_the_system_between_light_and_dark() {
+        let ctx = egui::Context::default();
+        let mut s = Saved {
+            zoom: true,
+            fft: true,
+            fft_cursors: true,
+            cursor_mode: CursorMode::Volts,
+            decode_on: true,
+            persist: Persist::Infinite,
+            graded: true,
+            ..Saved::default()
+        };
+        s.settings.source = SourcePref::Demo;
+        let mut app = OscApp::build(&ctx, s, None);
+        // Starting dark, then switched by the system while running.
+        for theme in [egui::Theme::Dark, egui::Theme::Light, egui::Theme::Dark] {
+            for _ in 0..3 {
+                let input = egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1360.0, 820.0))),
+                    system_theme: Some(theme),
+                    ..Default::default()
+                };
+                let mut output = ctx.run_ui(input, |ui| app.draw(ui));
+                output.textures_delta.clear();
+                std::thread::sleep(std::time::Duration::from_millis(40));
+            }
+            let dark = theme == egui::Theme::Dark;
+            assert_eq!(ctx.global_style().visuals.dark_mode, dark);
+            assert_eq!(app.ui_pal().dark, dark);
+            assert_eq!(app.screen_pal().dark, dark);
+            // Our own style, not egui's, and a screen that goes with it.
+            let panel = ctx.global_style().visuals.panel_fill;
+            assert_eq!(panel.r() < 128, dark);
+            assert_eq!(app.screen_pal().background.r() < 128, dark);
+            assert_eq!(ctx.global_style().spacing.item_spacing, vec2(6.0, 5.0));
+        }
         app.on_exit();
     }
 
