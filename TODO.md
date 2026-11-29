@@ -40,7 +40,7 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
       shown; automatic stays the default (OWA, SW; the later decoders use it too)
 - [x] UART: 5 to 9 data bits, one or two stop bits, most significant bit first, both
       channels at once (OWA, SW)
-- [ ] Decoder results as a list that can be saved to a file (OWA, SW)
+- [x] Decoder results as a list that can be saved to a file (OWA, SW)
 
 ### Run D: I2C and SPI (SW, no scope needed; after run C)
 - [ ] I2C decoding: SCL and SDA on the two channels

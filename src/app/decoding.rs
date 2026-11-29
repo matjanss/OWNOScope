@@ -107,6 +107,67 @@ impl OscApp {
         }
     }
 
+    pub(super) fn decoded_window(&mut self, ctx: &egui::Context) {
+        if !self.s.uart.on {
+            return;
+        }
+        let mut open = self.show_decoded;
+        egui::Window::new("Decoded list").open(&mut open).default_size([380.0, 360.0]).show(ctx, |ui| {
+            let decoded = self.decoded();
+            let rows = decode::in_order(
+                decoded.iter().filter_map(|(c, r)| Some((*c, r.as_ref().ok()?.characters.as_slice()))),
+            );
+            let bits = self.s.uart.data_bits;
+            let cells = |(c, ch): &(usize, decode::Character)| {
+                [
+                    fmt_si(ch.t_start, "s"),
+                    format!("CH{}", c + 1),
+                    decode::hex(ch.value, bits),
+                    decode::as_text(std::slice::from_ref(ch)),
+                    ch.error.map_or("", decode::FrameError::label).to_string(),
+                ]
+            };
+            let mut save = false;
+            ui.horizontal(|ui| {
+                let any = !rows.is_empty();
+                if ui.add_enabled(any, egui::Button::new("Copy")).on_hover_text("As tab-separated text").clicked() {
+                    let lines: Vec<String> = std::iter::once(decode::LIST_HEADS.join("\t"))
+                        .chain(rows.iter().map(|r| cells(r).join("\t")))
+                        .collect();
+                    ui.ctx().copy_text(lines.join("\n"));
+                }
+                save = ui.add_enabled(any, egui::Button::new("Save CSV…")).clicked();
+                ui.label(RichText::new(format!("{} characters", rows.len())).weak());
+            });
+            if save {
+                // Made before the dialog opens: what was on screen when asked.
+                self.save_text(decode::to_csv(&rows, bits), "decoded.csv");
+            }
+            for (c, result) in &decoded {
+                if let Err(why) = result {
+                    ui.label(RichText::new(format!("CH{}: {why}", c + 1)).color(CH_COLOR[*c]));
+                }
+            }
+            ui.separator();
+            egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                egui::Grid::new("decoded").num_columns(5).striped(true).spacing([14.0, 3.0]).show(ui, |ui| {
+                    for head in decode::LIST_HEADS {
+                        ui.label(RichText::new(head).weak());
+                    }
+                    ui.end_row();
+                    for row in &rows {
+                        let colour = if row.1.error.is_some() { OVERLOAD_COLOR } else { CH_COLOR[row.0] };
+                        for cell in cells(row) {
+                            ui.label(RichText::new(cell).monospace().color(colour));
+                        }
+                        ui.end_row();
+                    }
+                });
+            });
+        });
+        self.show_decoded = open;
+    }
+
     /// Controls for the logic threshold of a channel.
     fn threshold_rows(&mut self, ui: &mut Ui, c: usize) {
         let unit = self.st().ch[c].unit();
@@ -207,6 +268,8 @@ impl OscApp {
                 }
                 ui.checkbox(&mut self.s.logic_trace, "Show logic trace")
                     .on_hover_text("The levels the decoder reads, with its thresholds as dashed lines");
+                ui.toggle_value(&mut self.show_decoded, "List")
+                    .on_hover_text("Every character with its time; can be copied or saved to a file");
                 let decoded = self.decoded();
                 let both = decoded.len() > 1;
                 for (c, result) in decoded {
@@ -260,7 +323,6 @@ fn character_boxes(
     data_bits: u8,
     t_to_x: &dyn Fn(f64) -> f32,
 ) {
-    let digits = if data_bits > 8 { 3 } else { 2 };
     for ch in characters {
         let x = t_to_x(ch.t_start) + 1.0..=t_to_x(ch.t_end) - 1.0;
         let r = Rect::from_x_y_ranges(x, bottom - BOX_HEIGHT..=bottom);
@@ -268,8 +330,8 @@ fn character_boxes(
         painter.rect_filled(r, 3.0, Color32::from_black_alpha(200));
         painter.rect_stroke(r, 3.0, Stroke::new(1.0, edge), StrokeKind::Inside);
         // Only write what fits.
-        if r.width() >= 7.0 * digits as f32 + 6.0 {
-            let hex = format!("{:0digits$X}", ch.value);
+        let hex = decode::hex(ch.value, data_bits);
+        if r.width() >= 7.0 * hex.len() as f32 + 6.0 {
             let ascii = decode::as_text(std::slice::from_ref(ch));
             let font = FontId::monospace(11.0);
             painter.text(r.center_top() + vec2(0.0, 2.0), Align2::CENTER_TOP, hex, font.clone(), edge);

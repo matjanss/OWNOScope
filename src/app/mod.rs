@@ -224,6 +224,8 @@ pub struct OscApp {
     show_histogram: bool,
     /// The list of frequencies found by the spectrum.
     show_components: bool,
+    /// The list of decoded characters.
+    show_decoded: bool,
     show_keys: bool,
     /// The user closed the firmware question without answering it.
     firmware_dismissed: bool,
@@ -300,6 +302,7 @@ impl OscApp {
             show_log: false,
             show_histogram: false,
             show_components: false,
+            show_decoded: false,
             firmware_dismissed: false,
             download: None,
             download_error: None,
@@ -492,6 +495,7 @@ impl OscApp {
         self.log_window(&ctx);
         self.histogram_window(&ctx);
         self.components_window(&ctx);
+        self.decoded_window(&ctx);
         self.keys_window(&ctx);
         self.firmware_dialog(&ctx);
         self.push_settings();
@@ -595,8 +599,16 @@ mod tests {
             assert!(decoded.iter().all(|d| !d.1.as_ref().unwrap().characters.is_empty()));
         }
         both.settings.ch[0].on = false;
-        let app = draw(both, [1360.0, 820.0]);
+        let mut app = draw(both, [1360.0, 820.0]);
         assert!(app.decoded()[0].1.is_err() && app.decoded()[1].1.is_ok());
+        // The list of results, next to the reason CH1 gives nothing.
+        app.show_decoded = true;
+        let ctx = egui::Context::default();
+        for _ in 0..2 {
+            let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
+            output.textures_delta.clear();
+        }
+        app.on_exit();
         let xy = Saved { xy: true, persistence: true, cursor_mode: CursorMode::Volts, ..Saved::default() };
         draw(xy, [1360.0, 820.0]);
     }

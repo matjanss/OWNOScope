@@ -247,6 +247,51 @@ pub fn as_text(characters: &[Character]) -> String {
         .collect()
 }
 
+/// Column names of the list of results.
+pub const LIST_HEADS: [&str; 5] = ["Time", "Channel", "Hex", "Text", "Error"];
+
+/// The characters of one or more channels in the order they started.
+pub fn in_order<'a>(channels: impl IntoIterator<Item = (usize, &'a [Character])>) -> Vec<(usize, Character)> {
+    let mut all: Vec<(usize, Character)> =
+        channels.into_iter().flat_map(|(c, list)| list.iter().map(move |&ch| (c, ch))).collect();
+    all.sort_by(|a, b| a.1.t_start.total_cmp(&b.1.t_start).then(a.0.cmp(&b.0)));
+    all
+}
+
+/// A value in hexadecimal, as wide as the data bits need.
+pub fn hex(value: u16, data_bits: u8) -> String {
+    let digits = if data_bits > 8 { 3 } else { 2 };
+    format!("{value:0digits$X}")
+}
+
+impl FrameError {
+    pub fn label(self) -> &'static str {
+        match self {
+            FrameError::Framing => "framing",
+            FrameError::Parity => "parity",
+        }
+    }
+}
+
+/// The results as a CSV file. Times are in seconds from the trigger point.
+pub fn to_csv(rows: &[(usize, Character)], data_bits: u8) -> String {
+    let mut out = String::from("start_s,end_s,channel,hex,decimal,text,error\n");
+    for (c, ch) in rows {
+        // Quoted, as the text can be a comma, a quote or a space.
+        let text = as_text(std::slice::from_ref(ch)).replace('"', "\"\"");
+        out.push_str(&format!(
+            "{:.9},{:.9},CH{},{},{},\"{text}\",{}\n",
+            ch.t_start,
+            ch.t_end,
+            c + 1,
+            hex(ch.value, data_bits),
+            ch.value,
+            ch.error.map_or("", FrameError::label),
+        ));
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -374,6 +419,23 @@ mod tests {
         let s: UartSettings = serde_json::from_str(r#"{"on": true, "channel": 1, "data_bits": 7}"#).unwrap();
         assert_eq!((s.channels(), s.data_bits, s.stop_bits, s.msb_first), (&[1usize][..], 7, 1, false));
         assert_eq!(UartSettings { channel: BOTH, ..s }.channels(), [0, 1]);
+    }
+
+    #[test]
+    fn the_list_is_in_time_order_over_both_channels() {
+        let ch = |t: f64, value: u16| Character { t_start: t, t_end: t + 1e-3, value, error: None };
+        let a = [ch(-2e-3, b',' as u16), ch(2e-3, b'"' as u16)];
+        let b = [Character { error: Some(FrameError::Parity), ..ch(0.0, 0x1F5) }];
+        let rows = in_order([(0, &a[..]), (1, &b[..])]);
+        assert_eq!(rows.iter().map(|r| (r.0, r.1.value)).collect::<Vec<_>>(), [(0, 44), (1, 0x1F5), (0, 34)]);
+        assert_eq!(
+            to_csv(&rows, 9),
+            "start_s,end_s,channel,hex,decimal,text,error\n\
+             -0.002000000,-0.001000000,CH1,02C,44,\",\",\n\
+             0.000000000,0.001000000,CH2,1F5,501,\"\\x1F5\",parity\n\
+             0.002000000,0.003000000,CH1,022,34,\"\"\"\",\n"
+        );
+        assert_eq!((hex(5, 5), hex(5, 9)), ("05".into(), "005".into()));
     }
 
     #[test]
