@@ -123,6 +123,7 @@ plot, histogram, persistence, references and decoded list in light.
 | 2026-11-30 | After run G: full `--bench` | 68 of 69: "square 10000000 Hz" fails each time, CH2 swinging −1.6 to 5.7 V (CH1 −0.4 to 3.7 V) for a 3.3 V square and so overloaded. Passed before the probes were moved: check the CH2 probe and its ground clip, then run it again |
 | 2026-11-30 | One of four back-to-back `--bench` runs of a single case ended in "USB read failed: device disconnected"; the next run connected | Noted |
 | 2026-11-30 | After run G: `--probe`, `--autoset` (1.000 kHz, triggered) and `--trigger-check` (40 of 40 at all 18 timebases) | Pass |
+| 2026-11-30 | The CH2 ground clip was the cause of the "square 10000000 Hz" failure; after fixing it the case passes (run by you) | Pass |
 
 **The generator as a reference.** Frequencies, duty cycles, delays and serial data are
 reliable. Levels are not: the DAC read 0.08 V for 0 and 2.40 V for 2.5. Its sine runs
