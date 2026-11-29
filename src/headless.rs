@@ -67,17 +67,22 @@ pub fn autoset(demo: bool) -> Result<(), String> {
             }
         };
         for (c, ch) in settings.ch.iter().enumerate().filter(|(_, ch)| ch.on) {
-            println!("CH{}: {}/div, position {:+.2} div", c + 1, fmt_knob(ch.vdiv(), "V"), ch.offset_div);
+            println!("CH{}: {}/div, position {:+.2} div", c + 1, fmt_knob(ch.vdiv(), ch.unit()), ch.offset_div);
         }
         let t = settings.trigger;
-        println!("time {}/div, trigger CH{} at {}", fmt_knob(settings.tdiv(), "s"), t.source + 1, fmt_si(t.level, "V"));
+        println!(
+            "time {}/div, trigger CH{} at {}",
+            fmt_knob(settings.tdiv(), "s"),
+            t.source + 1,
+            fmt_si(t.level, settings.ch[t.source].unit())
+        );
         let a = analysis::analyze(&f, settings.t_left(), settings.t_right(), &DelaySettings::default(), MathOp::Off);
         println!("triggered: {}", f.triggered);
         for (c, m) in a.meas.iter().enumerate() {
             let Some(m) = m else { continue };
             let readings: Vec<String> = [Metric::Frequency, Metric::Vpp, Metric::Max, Metric::Min, Metric::Duty]
                 .iter()
-                .filter_map(|r| r.value(m).map(|v| format!("{} {}", r.label(), r.format(v))))
+                .filter_map(|r| r.value(m).map(|v| format!("{} {}", r.label(), r.format_in(v, settings.ch[c].unit()))))
                 .collect();
             let over = if a.clipped[c] { "  OVERLOAD" } else { "" };
             println!("CH{}: {}{over}", c + 1, readings.join(", "));

@@ -160,8 +160,8 @@ impl OscApp {
                 draw_trace(&clip, pts, Stroke::new(1.2, MATH_COLOR));
                 format!(
                     "XY   → CH1 {}/div   ↑ CH2 {}/div",
-                    fmt_knob(st.ch[0].vdiv(), "V"),
-                    fmt_knob(st.ch[1].vdiv(), "V")
+                    fmt_knob(st.ch[0].vdiv(), st.ch[0].unit()),
+                    fmt_knob(st.ch[1].vdiv(), st.ch[1].unit())
                 )
             }
             None => "XY needs both channels switched on".into(),
@@ -227,9 +227,13 @@ impl OscApp {
         below(plot.center().x, Align2::CENTER_TOP, span / 2.0);
         below(plot.right(), Align2::RIGHT_TOP, span);
 
-        let mut title = format!("FFT CH{} · {} · dBV", source + 1, self.s.fft_window.label());
+        let db = match &self.frame {
+            Some(f) if f.settings.ch[source.min(1)].current => "dBA",
+            _ => "dBV",
+        };
+        let mut title = format!("FFT CH{} · {} · {db}", source + 1, self.s.fft_window.label());
         if let Some((hz, level)) = peak {
-            title.push_str(&format!("   peak {} {level:.1} dBV", fmt_si(hz, "Hz")));
+            title.push_str(&format!("   peak {} {level:.1} {db}", fmt_si(hz, "Hz")));
             if hz <= span {
                 clip.circle_stroke(pos2(x_of(hz), y_of(level as f64)), 4.0, Stroke::new(1.2, Color32::WHITE));
             }
@@ -240,7 +244,7 @@ impl OscApp {
             let hz = ((p.x - plot.left()) / plot.width()) as f64 * span;
             let bin = ((hz / spec.bin_hz).round() as usize).min(spec.db.len() - 1);
             clip.line_segment([pos2(p.x, plot.top()), pos2(p.x, plot.bottom())], Stroke::new(1.0, CURSOR_COLOR));
-            let text = format!("{}  {:.1} dBV", fmt_si(bin as f64 * spec.bin_hz, "Hz"), spec.db[bin]);
+            let text = format!("{}  {:.1} {db}", fmt_si(bin as f64 * spec.bin_hz, "Hz"), spec.db[bin]);
             overlay_box(&clip, plot.right_bottom() - vec2(6.0, 6.0), Align2::RIGHT_BOTTOM, &text, CURSOR_COLOR);
         }
     }

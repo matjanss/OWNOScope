@@ -26,24 +26,25 @@ impl OscApp {
             .id_salt(("chbox", c))
             .default_open(true)
             .show(ui, |ui| {
+                let before = self.s.settings.ch[c];
                 let ch = &mut self.s.settings.ch[c];
                 egui::Grid::new(("chgrid", c)).num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
                     ui.label("Show");
                     ui.checkbox(&mut ch.on, "");
                     ui.end_row();
 
-                    ui.label("Volts/div");
+                    ui.label(if ch.current { "Amps/div" } else { "Volts/div" });
                     ui.horizontal(|ui| {
                         if ui.small_button("−").clicked() && ch.vdiv_idx > 0 {
                             ch.vdiv_idx -= 1;
                         }
-                        let probe = ch.probe as f64;
+                        let (scale, unit) = (ch.scale(), ch.unit());
                         egui::ComboBox::from_id_salt(("vdiv", c))
                             .width(86.0)
-                            .selected_text(fmt_knob(VDIV[ch.vdiv_idx] * probe, "V"))
+                            .selected_text(fmt_knob(VDIV[ch.vdiv_idx] * scale, unit))
                             .show_ui(ui, |ui| {
                                 for (i, v) in VDIV.iter().enumerate() {
-                                    ui.selectable_value(&mut ch.vdiv_idx, i, fmt_knob(v * probe, "V"));
+                                    ui.selectable_value(&mut ch.vdiv_idx, i, fmt_knob(v * scale, unit));
                                 }
                             });
                         if ui.small_button("+").clicked() && ch.vdiv_idx + 1 < VDIV.len() {
@@ -80,6 +81,45 @@ impl OscApp {
                     });
                     ui.end_row();
 
+                    ui.label("Shows");
+                    ui.horizontal(|ui| {
+                        ui.selectable_value(&mut ch.current, false, "Volts");
+                        ui.selectable_value(&mut ch.current, true, "Amps")
+                            .on_hover_text("The input measures a shunt resistor or a current probe");
+                    });
+                    ui.end_row();
+
+                    if ch.current {
+                        ui.label("Sensitivity");
+                        ui.horizontal(|ui| {
+                            let name = |v: f64| format!("{}/A", fmt_knob(v, "V"));
+                            let speed = ch.volts_per_amp * 0.01;
+                            ui.add(
+                                egui::DragValue::new(&mut ch.volts_per_amp)
+                                    .speed(speed)
+                                    .range(SENSITIVITY_RANGE)
+                                    .custom_formatter(move |v, _| format!("{} mV/A", (v * 1e9).round() / 1e6))
+                                    .custom_parser(|text| {
+                                        let number = text.trim().trim_end_matches("mV/A").trim();
+                                        number.parse::<f64>().ok().map(|mv| mv / 1000.0)
+                                    }),
+                            )
+                            .on_hover_text(
+                                "Current probe: the figure printed on it. Shunt: its resistance, 1 Ω = 1000 mV/A",
+                            );
+                            egui::ComboBox::from_id_salt(("sensitivity", c)).width(40.0).selected_text("").show_ui(
+                                ui,
+                                |ui| {
+                                    for v in SENSITIVITIES {
+                                        let text = format!("{}  ({} shunt)", name(v), fmt_knob(v, "Ω"));
+                                        ui.selectable_value(&mut ch.volts_per_amp, v, text);
+                                    }
+                                },
+                            );
+                        });
+                        ui.end_row();
+                    }
+
                     ui.label("Low-pass");
                     let name = |hz: f64| if hz > 0.0 { fmt_knob(hz, "Hz") } else { "Off".into() };
                     egui::ComboBox::from_id_salt(("lowpass", c))
@@ -109,7 +149,23 @@ impl OscApp {
                     });
                     ui.end_row();
                 });
+                self.follow_scale(c, before);
             });
+    }
+
+    /// Keep the trigger level and cursors on the same place of the signal when the
+    /// probe ratio or the current display of a channel changes.
+    pub(super) fn follow_scale(&mut self, c: usize, before: ChannelSettings) {
+        let factor = self.st().ch[c].scale() / before.scale();
+        if factor == 1.0 {
+            return;
+        }
+        if self.s.settings.trigger.source == c {
+            self.s.settings.trigger.level *= factor;
+        }
+        if self.s.cursor_ch == c {
+            self.s.cursor_v = self.s.cursor_v.map(|v| v * factor);
+        }
     }
 
     pub(super) fn horizontal_box(&mut self, ui: &mut Ui) {
@@ -197,11 +253,12 @@ impl OscApp {
 
                     ui.label("Level");
                     ui.horizontal(|ui| {
-                        let vd = st.ch[st.trigger.source].vdiv();
+                        let source = st.ch[st.trigger.source];
+                        let (vd, unit) = (source.vdiv(), source.unit());
                         ui.add(
                             egui::DragValue::new(&mut st.trigger.level)
                                 .speed(vd * 0.02)
-                                .custom_formatter(|v, _| fmt_si(v, "V")),
+                                .custom_formatter(move |v, _| fmt_si(v, unit)),
                         );
                         if ui.small_button("50 %").on_hover_text("Middle of the signal").clicked()
                             && let Some(m) = meas[st.trigger.source]
@@ -275,7 +332,8 @@ impl OscApp {
                 ui.horizontal(|ui| {
                     ui.selectable_value(&mut self.s.cursor_mode, CursorMode::Off, "Off");
                     ui.selectable_value(&mut self.s.cursor_mode, CursorMode::Time, "Time");
-                    ui.selectable_value(&mut self.s.cursor_mode, CursorMode::Volts, "Volts");
+                    ui.selectable_value(&mut self.s.cursor_mode, CursorMode::Volts, "Level")
+                        .on_hover_text("Two horizontal lines: volts, amps or the math unit");
                 });
                 ui.end_row();
 

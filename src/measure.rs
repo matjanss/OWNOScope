@@ -130,7 +130,7 @@ impl Metric {
         }
     }
 
-    /// `unit` is that of the trace: volts, except for some math traces.
+    /// `unit` is that of the trace: volts, amps or that of a math trace.
     pub fn format_in(self, v: f64, unit: &str) -> String {
         match self {
             Metric::Frequency => fmt_si(v, "Hz"),
@@ -139,10 +139,6 @@ impl Metric {
             Metric::Phase => format!("{v:.1}°"),
             _ => fmt_unit(v, unit),
         }
-    }
-
-    pub fn format(self, v: f64) -> String {
-        self.format_in(v, "V")
     }
 }
 

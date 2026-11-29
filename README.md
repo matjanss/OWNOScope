@@ -11,6 +11,11 @@ No Java, no Mono, no libusb: one Rust program for macOS (Apple silicon), Linux a
 - Edge trigger on CH1 or CH2, rising or falling, Auto / Normal / Single, and a
   Force button to capture without waiting for the trigger
 - Invert per channel (screen, trigger, readings, math and export all follow)
+- Current display per channel for shunt resistors and current probes: set the
+  sensitivity in mV/A (1 Ω shunt = 1000 mV/A) and the scales, trigger, cursors,
+  readings, spectrum and CSV are in amps. Math gives W (V × A), Ω (V ÷ A) or S.
+  A probe ratio, if any, still applies first. A saved reference trace is hidden
+  while its channel shows the other unit
 - Measurements: frequency, period, Vpp, max, min, mean, RMS, top, base, amplitude,
   positive and negative duty cycle, pulse widths, rise and fall time, overshoot, preshoot, phase; pick which are
   shown, with optional statistics
@@ -19,7 +24,7 @@ No Java, no Mono, no libusb: one Rust program for macOS (Apple silicon), Linux a
   and a histogram
 - Math trace: CH1 + − × ÷ CH2, or inverted CH1 / CH2, with its own readings,
   statistics and voltage cursors
-- Time and voltage cursors, reference trace, persistence (afterglow), overload warning
+- Time and level cursors, reference trace, persistence (afterglow), overload warning
 - XY plot, zoom window, and FFT spectrum (four window shapes, peak and pointer readout)
 - Serial (UART) decoding with automatic bit rate
 - Auto set that locks on to the signal (ranges, timebase, trigger)
@@ -45,7 +50,7 @@ Keyboard (F1 or the "Keys" button shows this list):
 | 1 2 | Show or hide CH1 / CH2 |
 | E | Trigger edge: rising / falling |
 | H | Trigger level to half of the signal |
-| C | Cursors: off / time / volts |
+| C | Cursors: off / time / level |
 
 Keys are ignored while a control has the keyboard focus (for example while typing a number).
 

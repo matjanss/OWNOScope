@@ -20,7 +20,7 @@ pub enum SourceKind {
     Scope,
 }
 
-/// One acquisition: samples in volts at the probe tip.
+/// One acquisition: samples at the probe tip, in volts or amps (`ChannelSettings::unit`).
 #[derive(Clone, Debug)]
 pub struct Frame {
     /// Seconds per sample.
@@ -40,6 +40,32 @@ pub struct Frame {
 }
 
 impl Frame {
+    /// The same capture with other probe or current-display settings, so that a
+    /// stopped trace follows them. `None` when they are what the capture already has.
+    pub fn rescaled(&self, now: &Settings) -> Option<Frame> {
+        let changed = |c: usize| {
+            let (a, b) = (&self.settings.ch[c], &now.ch[c]);
+            a.current != b.current || a.scale() != b.scale()
+        };
+        if !changed(0) && !changed(1) {
+            return None;
+        }
+        let mut f = self.clone();
+        for c in 0..2 {
+            let (old, new) = (self.settings.ch[c], now.ch[c]);
+            let factor = new.scale() / old.scale();
+            let to = &mut f.settings.ch[c];
+            (to.probe, to.current, to.volts_per_amp) = (new.probe, new.current, new.volts_per_amp);
+            for d in [&mut f.ch[c], &mut f.unprocessed[c]].into_iter().flatten() {
+                d.iter_mut().for_each(|v| *v = (*v as f64 * factor) as f32);
+            }
+            if f.settings.trigger.source == c {
+                f.settings.trigger.level *= factor;
+            }
+        }
+        Some(f)
+    }
+
     /// Index range of samples that fall between t_a and t_b.
     pub fn range(&self, t_a: f64, t_b: f64, len: usize) -> std::ops::Range<usize> {
         let a = ((t_a - self.t0) / self.dt).ceil().max(0.0) as usize;

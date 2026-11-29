@@ -284,6 +284,15 @@ impl OscApp {
         }
     }
 
+    /// A changed probe ratio or current display also applies to the capture on screen.
+    fn rescale_frame(&mut self) {
+        let Some(f) = self.frame.as_ref().and_then(|f| f.rescaled(&self.s.settings)) else { return };
+        self.frame = Some(Arc::new(f));
+        self.analyzed = None;
+        self.history.clear();
+        self.reset_statistics();
+    }
+
     fn collect_statistics(&mut self) {
         if self.analysis.delay_is_valid(&self.s.delay) {
             self.stats.add(self.analysis.delay.unwrap().delay());
@@ -348,6 +357,7 @@ impl OscApp {
         self.handle_keys(&ctx);
         self.check_auto_set();
         self.take_frame();
+        self.rescale_frame();
         self.analyze();
 
         // fps of acquired frames
@@ -399,6 +409,10 @@ fn sanitize(s: &mut Settings) {
             c.probe = 1;
         }
         c.offset_div = c.offset_div.clamp(-4.0, 4.0);
+        if !c.volts_per_amp.is_finite() {
+            c.volts_per_amp = ChannelSettings::default().volts_per_amp;
+        }
+        c.volts_per_amp = c.volts_per_amp.clamp(*SENSITIVITY_RANGE.start(), *SENSITIVITY_RANGE.end());
     }
     s.tdiv_idx = s.tdiv_idx.min(TDIV.len() - 1);
     s.hpos = s.hpos.clamp(0.0, 1.0);
@@ -497,6 +511,40 @@ mod tests {
     }
 
     #[test]
+    fn current_display_draws_and_measures_in_amps() {
+        let mut s = Saved {
+            math: MathOp::Mul,
+            cursor_mode: CursorMode::Volts,
+            cursor_ch: 1,
+            fft: true,
+            fft_source: 1,
+            statistics: true,
+            ..Saved::default()
+        };
+        s.settings.ch[1].current = true;
+        s.settings.ch[1].volts_per_amp = 10.0;
+        // 100 mA/div on screen, and a trigger level in volts on CH1.
+        let app = draw(s.clone(), [1360.0, 820.0]);
+        // The demo's 2.5 V across 10 ohms.
+        assert!((app.analysis.meas[1].unwrap().vmax - 0.25).abs() < 0.02);
+        assert_eq!(app.cursor_scale(1).2, "A");
+        assert_eq!(app.cursor_scale(MATH_CURSOR).2, "W");
+        s.xy = true;
+        let mut app = draw(s, [900.0, 560.0]);
+        // A new sensitivity takes the trigger level, cursors and capture with it.
+        app.s.settings.trigger.source = 1;
+        app.s.settings.trigger.level = 0.1;
+        app.s.cursor_v = [0.05, 0.2];
+        let before = app.st().ch[1];
+        app.s.settings.ch[1].volts_per_amp = 1.0;
+        app.follow_scale(1, before);
+        app.rescale_frame();
+        assert!((app.st().trigger.level - 1.0).abs() < 1e-9 && (app.s.cursor_v[1] - 2.0).abs() < 1e-9);
+        app.analyze();
+        assert!((app.analysis.meas[1].unwrap().vmax - 2.5).abs() < 0.2);
+    }
+
+    #[test]
     fn partial_setup_files_get_defaults() {
         let s: Saved = serde_json::from_str(r#"{"settings": {"tdiv_idx": 3, "ch": [{"vdiv_idx": 2}, {}]}}"#).unwrap();
         assert_eq!(s.settings.tdiv_idx, 3);
@@ -515,9 +563,11 @@ mod tests {
     fn out_of_range_values_are_pulled_back() {
         let mut s = Settings { tdiv_idx: 999, hpos: 7.0, ..Settings::default() };
         s.ch[0].probe = 3;
+        s.ch[0].volts_per_amp = 0.0;
         s.ch[0].on = false;
         sanitize(&mut s);
         assert_eq!((s.tdiv_idx, s.hpos, s.ch[0].probe), (TDIV.len() - 1, 1.0, 1));
         assert_eq!(s.trigger.source, 1);
+        assert!(s.ch[0].volts_per_amp > 0.0);
     }
 }

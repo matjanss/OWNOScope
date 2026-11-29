@@ -23,6 +23,8 @@ and those that need you, the scope and some signals (section "Your tests").
 | 2026-11-29 | `cargo test`: 56 tests, including rise time and trigger position with averaging | Pass |
 
 | 2026-11-29 | `cargo test`: 65 tests, including force trigger, inverted channel range, math readings and noise, negative duty, keyboard shortcuts | Pass |
+| 2026-11-29 | `cargo test`: 70 tests, including conversion to amps, math units, a capture following a new sensitivity, amps in CSV, window with a current channel | Pass |
+| 2026-11-29 | Probe output (5 V) on CH1 shown as current at 100 V/A: top 50.4 mA, Vpp 51.2 mA, triggered at 25 mA, 1.000 kHz (screenshot) | Pass |
 
 **Averaging and rise time.** An edge faster than the sample spacing always gave a
 trigger point halfway between two samples. Averaging then moved each capture by that
@@ -60,6 +62,13 @@ not wait for it.
 ## Your tests
 
 <!-- added per feature below -->
+
+### Current display
+- [ ] A shunt or current probe with a known current: the reading matches a meter.
+- [ ] Switch a channel between Volts and Amps, running and stopped: the trace stays in
+      place, trigger level, level cursors and readings change by the same factor.
+- [ ] Type a sensitivity, pick one from the list, drag it; restart the app: remembered.
+- [ ] Math V × A reads W, V ÷ A reads Ω; the FFT of a current channel is in dBA.
 
 ### Readings and control
 - [ ] Unplug the scope while running: status changes to demo, the error text disappears,

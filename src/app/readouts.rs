@@ -43,7 +43,8 @@ impl OscApp {
                     self.analysis.meas[c].filter(|_| on),
                     self.analysis.clipped[c],
                     on.then_some(&self.meas_stats[c]),
-                    "V",
+                    // The unit the readings were calculated in.
+                    self.frame.as_ref().map_or("V", |f| f.settings.ch[c].unit()),
                 );
             }
             if let Some(m) = self.frame.as_ref().and_then(|f| analysis::math_trace(self.s.math, f)) {

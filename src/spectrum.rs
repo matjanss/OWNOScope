@@ -40,7 +40,7 @@ impl Window {
 pub struct Spectrum {
     /// Width of one bin in hertz.
     pub bin_hz: f64,
-    /// Level of each bin from 0 Hz to half the sample rate, in dBV (RMS).
+    /// Level of each bin from 0 Hz to half the sample rate, in dB over 1 V (or 1 A) RMS.
     pub db: Vec<f32>,
 }
 

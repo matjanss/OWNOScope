@@ -133,7 +133,7 @@ impl AutoSet {
             }
             Phase::Fine => {
                 self.swing = std::array::from_fn(|c| {
-                    read[c].filter(|m| m.vpp >= min_swing(&s, c) && is_signal(m, s.ch[c].probe as f64))
+                    read[c].filter(|m| m.vpp >= min_swing(&s, c) && is_signal(m, s.ch[c].scale()))
                 });
                 self.fit(&read, true);
                 if self.swing.iter().all(Option::is_none) {
@@ -192,17 +192,17 @@ impl AutoSet {
         for (k, &c) in lanes.iter().enumerate() {
             let mut centre = VDIVS / 2.0 - (k as f64 + 0.5) * VDIVS / n;
             let ch = &mut self.wanted.ch[c];
-            let probe = ch.probe as f64;
+            let scale = ch.scale();
             let Some(m) = read[c] else { continue };
             let middle = (m.vmax + m.vmin) / 2.0;
             let band = VDIVS / n * 0.75;
-            let fitting = VDIV.iter().position(|&v| m.vpp / (v * probe) <= band).unwrap_or(VDIV.len() - 1);
+            let fitting = VDIV.iter().position(|&v| m.vpp / (v * scale) <= band).unwrap_or(VDIV.len() - 1);
             let at_least = |v_min: f64| VDIV.iter().position(|&v| v >= v_min).unwrap_or(VDIV.len() - 1);
             let idx = if !final_fit {
                 // The widest range is too coarse to see small signals: don't zoom in
                 // further than needed to find them, or noise looks like a signal.
                 fitting.max(at_least(SMALLEST_SEARCH_RANGE))
-            } else if is_signal(&m, probe) {
+            } else if is_signal(&m, scale) {
                 fitting
             } else {
                 // A flat input is shown at a normal range.
@@ -211,8 +211,8 @@ impl AutoSet {
             // Where the signal's middle may go: anywhere that keeps it on screen (a tall
             // signal may use more than its band) and that the position knob reaches.
             let places = |v: f64| {
-                let room = (VDIVS / 2.0 - 0.1 - m.vpp / (v * probe) / 2.0).max(0.0);
-                let level = middle / (v * probe);
+                let room = (VDIVS / 2.0 - 0.1 - m.vpp / (v * scale) / 2.0).max(0.0);
+                let level = middle / (v * scale);
                 let (lo, hi) = ((level - 4.0).max(-room), (level + 4.0).min(room));
                 (lo <= hi).then_some((lo, hi))
             };
@@ -246,14 +246,14 @@ impl AutoSet {
     }
 }
 
-/// Volts per division (x1 probe) of the closest look taken before it is known
+/// Volts per division at the input of the closest look taken before it is known
 /// whether there is a signal at all.
 const SMALLEST_SEARCH_RANGE: f64 = 0.05;
-/// Smallest swing in volts (x1 probe) that auto set treats as a signal.
+/// Smallest swing in volts at the input that auto set treats as a signal.
 const SMALLEST_SIGNAL: f64 = 0.03;
 
-fn is_signal(m: &ChanMeas, probe: f64) -> bool {
-    m.vpp >= SMALLEST_SIGNAL * probe
+fn is_signal(m: &ChanMeas, scale: f64) -> bool {
+    m.vpp >= SMALLEST_SIGNAL * scale
 }
 
 #[cfg(test)]
@@ -281,7 +281,7 @@ mod tests {
                 (0..n)
                     .map(|i| {
                         let t = i as f64 * dt + shot as f64 * 0.000_137;
-                        let noise = ((i * 7919 + shot as usize) % 3) as f64 * 0.002 * cs.probe as f64;
+                        let noise = ((i * 7919 + shot as usize) % 3) as f64 * 0.002 * cs.scale();
                         let v = waves[c]
                             .map_or(0.0, |w| if (t * w.freq).rem_euclid(1.0) < 0.5 { w.high } else { w.low })
                             + noise;
