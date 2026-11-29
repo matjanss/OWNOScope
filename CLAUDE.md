@@ -40,12 +40,15 @@ Targets macOS (Apple silicon), Linux, Windows. No libusb, no Java/Mono.
 See TODO.md for open features and TESTPLAN.md for bench tests still to be done.
 
 ## Working through the list
-The user is on a Pro plan and clears the session between features to save usage.
-"Do the next item" means the first unticked item under **Next up** in TODO.md:
-- build only that item, with tests; no subagents unless asked
+The user is on a Pro plan and clears the session between runs to save usage.
+"Do the next run" (or "the next items") means every unticked item of the first
+unfinished run under **Next up** in TODO.md:
+- build only that run's items, one after the other, with tests; no subagents unless asked
 - run the checks above; try it on the scope if it is plugged in
-- commit on a feature branch and merge into `main`; push only when asked
-- tick it off in TODO.md, add results and bench tests to TESTPLAN.md, update README.md
+- commit each item on the run's feature branch as soon as it works, and tick it off in
+  TODO.md in that commit, so a session that is cut short loses little
+- when the run is done, merge into `main`; push only when asked
+- add results and bench tests to TESTPLAN.md, update README.md
 - anything a later session needs goes into these files, not only into the chat
 - finish by saying it is a good moment to type `/clear`
 - do not start the cross-platform build unless asked
