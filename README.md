@@ -9,12 +9,16 @@ No Java, no Mono, no libusb: one Rust program for macOS (Apple silicon), Linux a
 - Volts/div 5 mV … 5 V (×1 or ×10 probe), DC / AC / GND coupling, position
 - Time/div 20 ns … 200 ms, trigger point anywhere on screen
 - Edge trigger on CH1 or CH2, rising or falling, Auto / Normal / Single
-- Measurements: frequency, period, Vpp, max, min, mean, RMS, duty, rise time
+- Measurements: frequency, period, Vpp, max, min, mean, RMS, top, base, amplitude,
+  duty, pulse widths, rise and fall time, overshoot, preshoot, phase; pick which are
+  shown, with optional statistics
 - **Delay measurement** from an edge on one channel to the next edge on the other
   (or the same) channel, with running mean / min / max / σ statistics and a trend line
 - Math trace: CH1 + − × ÷ CH2, or inverted CH1 / CH2
 - Time and voltage cursors, reference trace, persistence (afterglow), overload warning
-- Auto set, CSV export, device log
+- Auto set that locks on to the signal (ranges, timebase, trigger)
+- Averaging (2 … 64 captures) and a software low-pass filter per channel
+- CSV and PNG export, CSV reference trace, saved setups, device log
 - Built-in demo signal when no scope is connected
 
 Mouse: drag the coloured markers on the left (channel position), the orange marker
@@ -78,6 +82,8 @@ recommended extensions (rust-analyzer, CodeLLDB, Even Better TOML).
   "Check scope over USB"; F5 starts the debugger.
 - Before committing: `cargo fmt`, `cargo clippy --all-targets`, `cargo test`.
   `cargo test -- --ignored` also checks the firmware downloads (needs internet).
+- `--autoset` runs auto set on the scope without the window (`--demo` for the demo
+  signal); `--setup file.json` starts with a saved setup.
 - `--probe` opens the scope, loads its FPGA and grabs one capture, printing the USB
   conversation.
 - `--screenshot file.png` saves a picture of the window and exits (use the `shots/`
@@ -89,6 +95,9 @@ recommended extensions (rust-analyzer, CodeLLDB, Even Better TOML).
 | `src/vds1022.rs` | USB protocol, calibration, FPGA upload, data frames |
 | `src/acquisition.rs` | capture thread, software trigger, demo/scope switching |
 | `src/analysis.rs` | readings, overload and math trace derived from one capture |
+| `src/autoset.rs` | auto set |
+| `src/processing.rs` | low-pass filter and averaging |
+| `src/export.rs` | CSV files |
 | `src/measure.rs` | measurements, including delay statistics |
 | `src/app/` | window: screen, controls, readouts, dialogs |
 | `src/settings.rs` | scope settings |

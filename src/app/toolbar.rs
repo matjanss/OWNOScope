@@ -33,12 +33,17 @@ impl OscApp {
                 self.s.settings.running = true;
                 self.shared.single_done.store(false, Ordering::Relaxed);
             }
+            let busy = self.auto.is_some();
             if ui
-                .add(egui::Button::new("Auto set").min_size(vec2(70.0, 26.0)))
-                .on_hover_text("Pick V/div, time/div and trigger level from the current signal")
+                .add(egui::Button::new(if busy { "Cancel auto set" } else { "Auto set" }).min_size(vec2(70.0, 26.0)))
+                .on_hover_text("Find V/div, time/div and trigger level for the signals on the inputs")
                 .clicked()
             {
-                self.auto_set();
+                if busy {
+                    self.cancel_auto_set();
+                } else {
+                    self.auto_set();
+                }
             }
             ui.separator();
             ui.menu_button("File", |ui| {

@@ -40,7 +40,9 @@ pub fn analyze(f: &Frame, t_left: f64, t_right: f64, ds: &DelaySettings) -> Anal
         let t0 = f.t0 + r.start as f64 * f.dt;
         let d = &d[r];
         a.meas[c] = measure::measure(d, t0, f.dt, min_swing(s, c));
-        a.clipped[c] = s.ch[c].coupling != Coupling::GND && is_clipped(d, s, c);
+        // Filtering and averaging hide clipping: look at the samples as captured.
+        let raw = f.unprocessed[c].as_ref().map_or(d, |u| &u[f.range(t_left, t_right, u.len())]);
+        a.clipped[c] = s.ch[c].coupling != Coupling::GND && is_clipped(raw, s, c);
     }
     if let [Some(x), Some(y)] = &f.ch
         && let [Some(mx), Some(my)] = a.meas
@@ -105,7 +107,8 @@ pub fn math_trace(op: MathOp, f: &Frame) -> Option<MathTrace> {
 pub struct Comparable {
     source: crate::acquisition::SourceKind,
     tdiv_idx: usize,
-    channels: [(bool, usize, u8, Coupling); 2],
+    channels: [(bool, usize, u8, Coupling, u64); 2],
+    average: u16,
 }
 
 pub fn comparable(f: &Frame) -> Comparable {
@@ -113,7 +116,8 @@ pub fn comparable(f: &Frame) -> Comparable {
     Comparable {
         source: f.source,
         tdiv_idx: s.tdiv_idx,
-        channels: s.ch.map(|c| (c.on, c.vdiv_idx, c.probe, c.coupling)),
+        channels: s.ch.map(|c| (c.on, c.vdiv_idx, c.probe, c.coupling, c.low_pass.to_bits())),
+        average: s.average,
     }
 }
 

@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 
 use crate::demo::Demo;
 use crate::firmware;
+use crate::processing::{self, Averager};
 use crate::settings::{COUNTS_PER_DIV, HDIVS, Settings, Slope, SourcePref, TrigMode};
 use crate::vds1022::{self, ADC_LEAD, SAMPLES, Vds1022};
 
@@ -34,6 +35,8 @@ pub struct Frame {
     pub seq: u64,
     /// The settings this capture was made with.
     pub settings: Settings,
+    /// The samples as captured, where filtering or averaging changed them.
+    pub unprocessed: [Option<Vec<f32>>; 2],
 }
 
 impl Frame {
@@ -170,6 +173,9 @@ struct Runner {
     need_firmware: Option<u32>,
     last_search: Option<Instant>,
     seq: u64,
+    averager: Averager,
+    /// Settings generation the average was collected with.
+    averaged: u64,
 }
 
 fn run(shared: Arc<Shared>, ctx: egui::Context) {
@@ -182,6 +188,8 @@ fn run(shared: Arc<Shared>, ctx: egui::Context) {
         need_firmware: None,
         last_search: None,
         seq: 0,
+        averager: Averager::default(),
+        averaged: 0,
     };
     shared.log("acquisition started");
     while !shared.quit.load(Ordering::Relaxed) {
@@ -194,6 +202,10 @@ impl Runner {
         // Counter first: if the settings change in between, they are applied again next round.
         let generation = self.shared.generation.load(Ordering::Acquire);
         let s = *self.shared.settings.lock().unwrap();
+        if self.averaged != generation {
+            self.averager.reset();
+            self.averaged = generation;
+        }
 
         if self.shared.reconnect.swap(false, Ordering::Relaxed) {
             self.scope = None;
@@ -309,15 +321,25 @@ impl Runner {
         self.ctx.request_repaint();
     }
 
-    /// Build a frame from raw volts, aligning on the software trigger.
+    /// Build a frame from raw volts: filter, align on the software trigger, average.
     fn make_frame(
         &mut self,
         s: &Settings,
-        ch: [Option<Vec<f32>>; 2],
+        mut ch: [Option<Vec<f32>>; 2],
         expected: f64,
         source: SourceKind,
     ) -> Option<Frame> {
         let dt = 1.0 / s.sample_rate();
+        let mut unprocessed: [Option<Vec<f32>>; 2] = [None, None];
+        for c in 0..2 {
+            let cutoff = s.ch[c].low_pass;
+            if let Some(d) = &mut ch[c]
+                && cutoff > 0.0
+            {
+                unprocessed[c] = Some(d.clone());
+                processing::low_pass(d, dt, cutoff);
+            }
+        }
         let t = &s.trigger;
         let cross =
             ch[t.source].as_ref().and_then(|d| soft_trigger(d, t.level, s.trigger_hysteresis(), t.slope, expected));
@@ -328,9 +350,36 @@ impl Runner {
         if !triggered && t.mode != TrigMode::Auto {
             return None;
         }
-        let c = cross.unwrap_or(expected);
+        let mut c = cross.unwrap_or(expected);
+        if s.average > 1 && triggered {
+            // Put every capture's trigger on the same spot before adding it up.
+            for i in 0..2 {
+                if let Some(d) = &mut ch[i] {
+                    unprocessed[i].get_or_insert_with(|| d.clone());
+                    *d = processing::align(d, c, expected);
+                    if let Some(u) = &mut unprocessed[i] {
+                        *u = processing::align(u, c, expected);
+                    }
+                }
+            }
+            c = expected;
+            ch = self.averager.add(ch, s.average as usize);
+        } else {
+            // An untriggered capture has no place in the average.
+            self.averager.reset();
+        }
         self.seq += 1;
-        Some(Frame { dt, t0: -c * dt, ch, hw_freq: [None, None], triggered, source, seq: self.seq, settings: *s })
+        Some(Frame {
+            dt,
+            t0: -c * dt,
+            ch,
+            hw_freq: [None, None],
+            triggered,
+            source,
+            seq: self.seq,
+            settings: *s,
+            unprocessed,
+        })
     }
 
     fn demo_step(&mut self, s: &Settings) {

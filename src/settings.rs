@@ -88,11 +88,13 @@ pub struct ChannelSettings {
     pub probe: u8,
     /// Position of the 0 V line in divisions from the centre (+ is up).
     pub offset_div: f64,
+    /// Software low-pass cut-off in hertz; 0 is off.
+    pub low_pass: f64,
 }
 
 impl Default for ChannelSettings {
     fn default() -> Self {
-        ChannelSettings { on: true, vdiv_idx: 7, coupling: Coupling::DC, probe: 1, offset_div: 0.0 }
+        ChannelSettings { on: true, vdiv_idx: 7, coupling: Coupling::DC, probe: 1, offset_div: 0.0, low_pass: 0.0 }
     }
 }
 
@@ -136,20 +138,37 @@ pub struct Settings {
     pub trigger: TriggerSettings,
     pub running: bool,
     pub source: SourcePref,
+    /// Number of triggered captures to average; 1 is off.
+    pub average: u16,
 }
 
 impl Default for Settings {
     fn default() -> Self {
         Settings {
             ch: [
-                ChannelSettings { on: true, vdiv_idx: 7, coupling: Coupling::DC, probe: 1, offset_div: 0.5 },
-                ChannelSettings { on: true, vdiv_idx: 7, coupling: Coupling::DC, probe: 1, offset_div: -3.5 },
+                ChannelSettings {
+                    on: true,
+                    vdiv_idx: 7,
+                    coupling: Coupling::DC,
+                    probe: 1,
+                    offset_div: 0.5,
+                    low_pass: 0.0,
+                },
+                ChannelSettings {
+                    on: true,
+                    vdiv_idx: 7,
+                    coupling: Coupling::DC,
+                    probe: 1,
+                    offset_div: -3.5,
+                    low_pass: 0.0,
+                },
             ],
             tdiv_idx: 12, // 200 us/div
             hpos: 0.15,
             trigger: TriggerSettings::default(),
             running: true,
             source: SourcePref::Auto,
+            average: 1,
         }
     }
 }
@@ -183,6 +202,10 @@ impl Settings {
         0.15 * self.ch[self.trigger.source].vdiv()
     }
 }
+
+/// Choices for averaging and the low-pass filter.
+pub const AVERAGES: [u16; 7] = [1, 2, 4, 8, 16, 32, 64];
+pub const LOW_PASS: [f64; 7] = [0.0, 1e6, 100e3, 10e3, 1e3, 100.0, 20.0];
 
 /// Format a value with an SI prefix, e.g. 0.0012 s -> "1.20 ms".
 pub fn fmt_si(v: f64, unit: &str) -> String {
