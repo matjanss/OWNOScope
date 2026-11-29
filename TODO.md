@@ -45,9 +45,9 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 - [x] Averaging acquisition, 2/4/8/16/64 (Yes)
 - [ ] Peak detect (Yes, USB: command exists, always set to off; data layout unchecked)
 - [x] Save/recall to file: settings, waveforms, reference trace (Yes)
-- [ ] Zoom window on the captured record (Yes)
-- [ ] XY / Lissajous mode (Yes)
-- [ ] FFT, then three-view layout: waveform, math, FFT (Yes)
+- [x] Zoom window on the captured record (Yes)
+- [x] XY / Lissajous mode (Yes)
+- [x] FFT, then three-view layout: waveform, math, FFT (Yes)
 
 ## 4. Medium
 - [ ] Trigger holdoff in hardware (USB: command exists, fixed at 100 ns)
