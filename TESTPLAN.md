@@ -42,6 +42,9 @@ and those that need you, the scope and some signals (section "Your tests").
 | 2026-11-29 | `cargo test`: 124 tests, including persistence times and counts, restart on a new view, holding while stopped, dots, old settings carried over | Pass |
 | 2026-11-29 | `cargo test`: 125 tests, including eight references from files and the screen, a full list and a missing file | Pass |
 | 2026-11-29 | `cargo test`: 137 tests, including the old timebase list converted, trigger words and widths, holdoff encoding, software pulse and slope triggers, the two slope markers | Pass |
+| 2026-11-30 | `cargo test`: 141 tests, including every symbol used having a glyph in both fonts, light and dark followed while running and chosen by hand, and each view closed by a click on its X | Pass |
+| 2026-11-30 | Window in dark and in light with zoom, spectrum, statistics, math, cursors and decoding (demo screenshots): readable, nothing left dark in light | Pass |
+| 2026-11-30 | `pio test -e native` and `pio run` in `tools/siggen` after the rename (comments only, nothing uploaded) | Pass |
 
 **Averaging and rise time.** An edge faster than the sample spacing always gave a
 trigger point halfway between two samples. Averaging then moved each capture by that
@@ -54,7 +57,8 @@ the alignment can still widen an edge that is about as long as the sample spacin
 Measurement table with statistics, math division, averaging, low-pass, zoom, spectrum
 and XY. **Not yet looked at:** the zoom
 after an area was dragged (the screen was blanked), the delay histogram, the File,
-Views and Measurements menus (the screen was blanked).
+Views and Measurements menus (the screen was blanked), the Settings window, and the XY
+plot, histogram, persistence, references and decoded list in light.
 
 ## Done on the real scope
 
@@ -108,6 +112,7 @@ Views and Measurements menus (the screen was blanked).
 | 2026-11-29 | "auto set 100000 Hz" 30 times each: 4 failures with the program from before run D, 3 with the new one | Older weakness, see TODO.md |
 | 2026-11-29 | Full `--bench` again | 66 of 66 pass |
 | 2026-11-29 | After run F: `--probe`, `--autoset` (1.000 kHz, triggered) and `--trigger-check` (40 of 40 at all 18 timebases) | Pass |
+| 2026-11-30 | `--probe` and a live screenshot in light after run I (CH1 and CH2 idle): scope connects, both traces and the spectrum draw | Pass |
 
 **The generator as a reference.** Frequencies, duty cycles, delays and serial data are
 reliable. Levels are not: the DAC read 0.08 V for 0 and 2.40 V for 2.5. Its sine runs
@@ -297,9 +302,13 @@ not wait for it.
       "Copy" pastes into columns.
 
 ### Interface (run I)
-- [ ] macOS: the font reads well; light, dark and "follow system" each style the whole
-      window, also when the system setting changes while the program runs
-- [ ] Each view below the screen closes with its X and opens again from the menu
+- [ ] macOS: the font reads well; light, dark and "follow system" (File → Settings)
+      each style the whole window and its title bar, also when the system setting
+      changes while the program runs
+- [ ] Light: XY plot, histogram, persistence with and without colour by rate, eight
+      references, decoded list and trace colour pickers are readable; "Keep the scope
+      screen dark when light" works and survives a restart
+- [ ] Zoom window, spectrum and XY close with their X and open again under Views
 - [ ] After the rename, saved settings, setups, captures and the FPGA image are still found
 
 ### Other platforms

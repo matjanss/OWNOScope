@@ -126,6 +126,8 @@ Left for later; not part of a run until picked up.
 
 ## Done
 - [x] Live two-channel view; edge trigger with Auto / Normal / Single
+- [x] Run I: IBM Plex Sans, light and dark appearance with a settings window, close
+      buttons on the views, the name OWNO Scope
 - [x] Run D: I2C and SPI decoding. Run E: display options, graded persistence, eight
       references. Run F: 5 and 10 ns/div, trigger level to ±5 divisions, holdoff,
       pulse-width and slope triggers

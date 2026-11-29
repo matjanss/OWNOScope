@@ -26,7 +26,8 @@ Targets macOS (Apple silicon), Linux, Windows. No libusb, no Java/Mono.
   `src/spectrum.rs` FFT; `src/decode.rs` logic thresholds and UART, `src/decode/` I2C and
   SPI; `src/persistence.rs` counts behind persistence
 - `src/measure.rs` measurements and delay between edges (with statistics)
-- `src/app/` window: `screen.rs` plot, `controls.rs` side panel, `readouts.rs`, `decoding.rs`, `toolbar.rs`, `display.rs`, `references.rs`;
+- `src/app/` window: `screen.rs` plot, `controls.rs` side panel, `readouts.rs`, `decoding.rs`, `toolbar.rs`, `display.rs`, `references.rs`,
+  `theme.rs` (dark and light palettes, settings window; draw colours come from here);
   `src/settings.rs` settings; `src/demo.rs` demo signal
 - `src/bench/` bench tests: generator over serial (`generator.rs`), cases (`cases.rs`)
 - `src/firmware.rs` fetches OWON's FPGA images (V1..V5) after asking the user, checks
@@ -44,6 +45,12 @@ commands over USB serial; commands in its README. In that folder: `pio test -e n
 - Uploaded and checked 2026-11-29: `--bench` (66 tests, about 3 min) passes; the two
   auto set bugs listed in TODO.md make single cases fail now and then. Run it after changes to capture, trigger, readings,
   decoding or auto set, and add a case for new features the generator can feed.
+
+## Names
+"OWNO Scope" where people read it, `ownoscope` for binary, package and release files.
+The spellings `OWNOScope` (storage folder, captures' first line, repository) and
+`owonscope` (settings key, `owonscope-siggen`) stay on purpose: changing them loses
+saved data or needs a generator upload.
 
 ## Facts verified on real hardware (Linux unless noted, 2026-11)
 - Scope enumerates as 5345:1234, board V5.0.1; commands, flash read, FPGA check and
