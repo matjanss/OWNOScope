@@ -31,6 +31,8 @@ mod screen;
 mod toolbar;
 mod views;
 
+pub use actions::read_capture;
+
 const BG: Color32 = Color32::from_rgb(10, 13, 18);
 const GRID: Color32 = Color32::from_rgb(40, 48, 60);
 const GRID_AXIS: Color32 = Color32::from_rgb(70, 82, 100);
@@ -114,7 +116,7 @@ impl Saved {
     pub fn read(path: &std::path::Path) -> Result<Saved, String> {
         let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
         let mut s: Saved = serde_json::from_str(&text).map_err(|e| e.to_string())?;
-        sanitize(&mut s.settings);
+        s.settings.sanitize();
         s.cursor_ch = s.cursor_ch.min(MATH_CURSOR);
         s.fft_source = s.fft_source.min(1);
         s.uart.channel = s.uart.channel.min(1);
@@ -139,6 +141,14 @@ enum Drag {
     CursorV(usize),
     CursorF(usize),
     Zoom,
+}
+
+/// A saved capture shown in place of the live signal.
+struct Opened {
+    /// File name, for the status line.
+    name: String,
+    /// The settings to return to.
+    live: Settings,
 }
 
 pub struct ScreenshotJob {
@@ -184,11 +194,17 @@ pub struct OscApp {
     /// "Save image" was chosen: take the picture on the next frame.
     image_request: Option<PathBuf>,
     reference: Option<Arc<Frame>>,
+    opened: Option<Opened>,
     history: std::collections::VecDeque<Arc<Frame>>,
 }
 
 impl OscApp {
-    pub fn new(cc: &eframe::CreationContext<'_>, screenshot: Option<PathBuf>, setup: Option<Saved>) -> Self {
+    pub fn new(
+        cc: &eframe::CreationContext<'_>,
+        screenshot: Option<PathBuf>,
+        setup: Option<Saved>,
+        open: Option<(export::Capture, PathBuf)>,
+    ) -> Self {
         let mut s: Saved = if let Some(setup) = setup {
             setup
         } else if screenshot.is_none() {
@@ -199,12 +215,16 @@ impl OscApp {
         if screenshot.is_some() && std::env::var_os("OWNOSCOPE_LIVE").is_none() {
             s.settings.source = SourcePref::Demo;
         }
-        Self::build(&cc.egui_ctx, s, screenshot)
+        let mut app = Self::build(&cc.egui_ctx, s, screenshot);
+        if let Some((capture, path)) = open {
+            app.show_capture(capture, &path);
+        }
+        app
     }
 
     fn build(egui_ctx: &egui::Context, mut s: Saved, screenshot: Option<PathBuf>) -> Self {
         s.settings.running = true;
-        sanitize(&mut s.settings);
+        s.settings.sanitize();
 
         let mut style = (*egui_ctx.global_style()).clone();
         style.visuals = egui::Visuals::dark();
@@ -243,6 +263,7 @@ impl OscApp {
             pushed: None,
             message: None,
             reference: None,
+            opened: None,
             history: Default::default(),
             image_request: None,
             screenshot: screenshot.map(|path| ScreenshotJob {
@@ -258,9 +279,17 @@ impl OscApp {
         &self.s.settings
     }
 
+    /// Samples per second of the signal on screen.
+    fn sample_rate(&self) -> f64 {
+        match &self.frame {
+            Some(f) if self.opened.is_some() => 1.0 / f.dt,
+            _ => self.st().sample_rate(),
+        }
+    }
+
     /// Send changed settings to the acquisition thread.
     fn push_settings(&mut self) {
-        sanitize(&mut self.s.settings);
+        self.s.settings.sanitize();
         if self.pushed != Some(self.s.settings) {
             *self.shared.settings.lock().unwrap() = self.s.settings;
             self.shared.generation.fetch_add(1, Ordering::Release);
@@ -269,6 +298,10 @@ impl OscApp {
     }
 
     fn take_frame(&mut self) {
+        // An opened capture stays until Run.
+        if self.opened.is_some() {
+            return;
+        }
         if self.shared.single_done.swap(false, Ordering::Relaxed) {
             self.s.settings.running = false;
         }
@@ -352,7 +385,12 @@ impl eframe::App for OscApp {
 
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
         if self.screenshot.is_none() {
-            eframe::set_value(storage, "owonscope", &self.s);
+            let mut s = self.s.clone();
+            // Remember the live settings, not those of an opened capture.
+            if let Some(o) = &self.opened {
+                s.settings = o.live;
+            }
+            eframe::set_value(storage, "owonscope", &s);
         }
     }
 
@@ -417,37 +455,6 @@ fn add_readings(stats: &mut [Stats; Metric::ALL.len()], m: &measure::ChanMeas) {
         if let Some(v) = metric.value(m) {
             stats.add(v);
         }
-    }
-}
-
-fn sanitize(s: &mut Settings) {
-    for c in &mut s.ch {
-        c.vdiv_idx = c.vdiv_idx.min(VDIV.len() - 1);
-        if !PROBES.contains(&c.probe) {
-            c.probe = 1;
-        }
-        c.offset_div = c.offset_div.clamp(-4.0, 4.0);
-        if !c.volts_per_amp.is_finite() {
-            c.volts_per_amp = ChannelSettings::default().volts_per_amp;
-        }
-        c.volts_per_amp = c.volts_per_amp.clamp(*SENSITIVITY_RANGE.start(), *SENSITIVITY_RANGE.end());
-    }
-    s.tdiv_idx = s.tdiv_idx.min(TDIV.len() - 1);
-    s.hpos = s.hpos.clamp(0.0, 1.0);
-    s.trigger.source = s.trigger.source.min(1);
-    // A channel that is switched off cannot trigger: move to the other one.
-    let source = s.trigger.source;
-    if !s.ch[source].on && s.ch[1 - source].on {
-        s.trigger.source = 1 - source;
-    }
-    for c in &mut s.ch {
-        if !(c.low_pass.is_finite() && c.low_pass >= 0.0) {
-            c.low_pass = 0.0;
-        }
-    }
-    s.average = s.average.clamp(1, 64);
-    if !s.trigger.level.is_finite() {
-        s.trigger.level = 0.0;
     }
 }
 
@@ -588,6 +595,52 @@ mod tests {
     }
 
     #[test]
+    fn an_opened_capture_replaces_the_signal_until_run() {
+        let live = Settings { tdiv_idx: 15, ..Settings::default() };
+        let mut app = draw(Saved { settings: live, ..Saved::default() }, [1360.0, 820.0]);
+        // Save what is on screen, as if the scope had been on a slower timebase.
+        let text = export::to_csv(app.frame.as_ref().unwrap(), app.st());
+        app.s.settings.tdiv_idx = 3;
+        app.s.settings.ch[1].on = false;
+        let capture = export::from_csv(&text, *app.st()).unwrap();
+        let samples = capture.frame.ch[0].as_ref().unwrap().len();
+        app.show_capture(capture, std::path::Path::new("/somewhere/saved.csv"));
+        assert_eq!(app.opened.as_ref().unwrap().name, "saved.csv");
+        assert!(!app.st().running && app.st().tdiv_idx == 15 && app.st().ch[1].on);
+        assert!((app.analysis.meas[0].unwrap().freq.unwrap() - 1000.0).abs() < 5.0);
+        assert!(app.stats.n == 1);
+
+        // Everything that works on a capture works on it, and live frames stay out.
+        app.s.fft = true;
+        app.s.zoom = true;
+        app.s.uart.on = true;
+        let ctx = egui::Context::default();
+        for _ in 0..3 {
+            let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
+            output.textures_delta.clear();
+            std::thread::sleep(std::time::Duration::from_millis(40));
+        }
+        let f = app.frame.clone().unwrap();
+        assert!(f.source == SourceKind::File && f.ch[0].as_ref().unwrap().len() == samples);
+        assert!(app.spectrum().is_some() && app.decoded().is_some());
+        assert!((app.sample_rate() - 1.0 / f.dt).abs() < 1.0);
+
+        // Opening another file keeps the way back to the live settings.
+        let again = export::from_csv(&text, *app.st()).unwrap();
+        app.show_capture(again, std::path::Path::new("again.csv"));
+        app.toggle_run();
+        assert!(app.opened.is_none() && app.frame.is_none() && app.st().running);
+        assert!(app.st().tdiv_idx == 3 && !app.st().ch[1].on);
+
+        // Single also leaves the file.
+        let capture = export::from_csv(&text, *app.st()).unwrap();
+        app.show_capture(capture, std::path::Path::new("saved.csv"));
+        app.single();
+        assert!(app.opened.is_none() && app.st().running && app.st().trigger.mode == TrigMode::Single);
+        app.on_exit();
+    }
+
+    #[test]
     fn partial_setup_files_get_defaults() {
         let s: Saved = serde_json::from_str(r#"{"settings": {"tdiv_idx": 3, "ch": [{"vdiv_idx": 2}, {}]}}"#).unwrap();
         assert_eq!(s.settings.tdiv_idx, 3);
@@ -608,7 +661,7 @@ mod tests {
         s.ch[0].probe = 3;
         s.ch[0].volts_per_amp = 0.0;
         s.ch[0].on = false;
-        sanitize(&mut s);
+        s.sanitize();
         assert_eq!((s.tdiv_idx, s.hpos, s.ch[0].probe), (TDIV.len() - 1, 1.0, 1));
         assert_eq!(s.trigger.source, 1);
         assert!(s.ch[0].volts_per_amp > 0.0);

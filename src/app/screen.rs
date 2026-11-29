@@ -217,7 +217,7 @@ impl OscApp {
             }
         }
         info.push((
-            format!("{}/div  {}", fmt_knob(st.tdiv(), "s"), fmt_si(st.sample_rate(), "S/s")),
+            format!("{}/div  {}", fmt_knob(st.tdiv(), "s"), fmt_si(self.sample_rate(), "S/s")),
             Color32::from_gray(220),
         ));
         let tstate = match &self.frame {
@@ -238,7 +238,11 @@ impl OscApp {
                 st.trigger.slope.symbol(),
                 fmt_si(st.trigger.level, st.ch[ts].unit()),
                 mode,
-                if st.running { tstate } else { "STOPPED" }
+                match (&self.opened, st.running) {
+                    (Some(_), _) => "FILE",
+                    (None, true) => tstate,
+                    (None, false) => "STOPPED",
+                }
             ),
             TRIG_COLOR,
         ));

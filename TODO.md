@@ -25,7 +25,7 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 - [x] FFT: Hamming window, linear Vrms scale, cursors, list of frequency components
 
 ### Run B: saved captures and the mouse (SW, no scope needed)
-- [ ] Open a saved capture as the signal itself, not only as a grey reference: zoom,
+- [x] Open a saved capture as the signal itself, not only as a grey reference: zoom,
       cursors, readings, FFT and decoding work on it, Run goes back to the live signal
       (OWA, SW). The file keeps the settings it was made with, the timebase in seconds
       (run F shifts the `TDIV` indices); old CSV files must still load

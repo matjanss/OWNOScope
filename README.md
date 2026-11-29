@@ -34,6 +34,9 @@ No Java, no Mono, no libusb: one Rust program for macOS (Apple silicon), Linux a
 - Auto set that locks on to the signal (ranges, timebase, trigger)
 - Averaging (2 … 64 captures) and a software low-pass filter per channel
 - CSV and PNG export, CSV reference trace, saved setups, device log
+- Open a saved capture (File → Open capture) in place of the live signal: zoom,
+  cursors, readings, spectrum and decoding work on it; Run goes back to the live
+  signal and the settings it had
 - Built-in demo signal when no scope is connected
 
 Mouse: drag the coloured markers on the left (channel position), the orange marker
@@ -57,6 +60,15 @@ Keyboard (F1 or the "Keys" button shows this list):
 | C | Cursors: off / time / level |
 
 Keys are ignored while a control has the keyboard focus (for example while typing a number).
+
+## Capture files
+
+"Save CSV" writes the part of the capture on screen. The first line,
+`# OWNOScope {…}`, holds the settings the capture was made with (the timebase in
+seconds per division) and what the screen showed; skip it in other programs. Below it
+is plain CSV: `time_s` from the trigger point, then `ch1_V` / `ch2_V` (`_A` for a
+current channel). Files without the first line, as older versions wrote them, open
+too, with timebase and scales chosen to show the whole signal.
 
 ## Build
 
@@ -116,6 +128,7 @@ recommended extensions (rust-analyzer, CodeLLDB, Even Better TOML).
 - Before committing: `cargo fmt`, `cargo clippy --all-targets`, `cargo test`.
   `cargo test -- --ignored` also checks the firmware downloads (needs internet).
 - `--trigger-check` tests the trigger at every timebase with a signal on CH1.
+- `--open capture.csv` starts by showing a saved capture.
 - `--autoset` runs auto set on the scope without the window (`--demo` for the demo
   signal); `--setup file.json` starts with a saved setup.
 - `--probe` opens the scope, loads its FPGA and grabs one capture, printing the USB
@@ -134,7 +147,7 @@ recommended extensions (rust-analyzer, CodeLLDB, Even Better TOML).
 | `src/decode.rs` | serial decoding |
 | `src/headless.rs` | checks without the window |
 | `src/processing.rs` | low-pass filter and averaging |
-| `src/export.rs` | CSV files |
+| `src/export.rs` | saving and opening captures (CSV) |
 | `src/measure.rs` | measurements, including delay statistics |
 | `src/app/` | window: screen, controls, readouts, dialogs |
 | `src/settings.rs` | scope settings |

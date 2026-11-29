@@ -302,6 +302,7 @@ mod tests {
             seq: shot as u64,
             settings: *s,
             unprocessed: [None, None],
+            overload: [false; 2],
         }
     }
 

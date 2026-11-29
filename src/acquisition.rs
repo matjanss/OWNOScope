@@ -18,6 +18,8 @@ use crate::vds1022::{self, ADC_LEAD, SAMPLES, Vds1022};
 pub enum SourceKind {
     Demo,
     Scope,
+    /// Opened from a saved capture.
+    File,
 }
 
 /// One acquisition: samples at the probe tip, in volts or amps (`ChannelSettings::unit`).
@@ -37,6 +39,9 @@ pub struct Frame {
     pub settings: Settings,
     /// The samples as captured, where filtering or averaging changed them.
     pub unprocessed: [Option<Vec<f32>>; 2],
+    /// Channels known to be overloaded, whatever the samples show: a saved capture
+    /// remembers it.
+    pub overload: [bool; 2],
 }
 
 impl Frame {
@@ -448,6 +453,7 @@ impl Runner {
             seq: self.seq,
             settings: *s,
             unprocessed,
+            overload: [false; 2],
         })
     }
 

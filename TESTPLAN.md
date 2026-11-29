@@ -28,6 +28,8 @@ and those that need you, the scope and some signals (section "Your tests").
 | 2026-11-29 | `cargo test`: 78 tests, including crest and power factor, frequency list on tones and square waves, linear spectrum with cursors in the window | Pass |
 | 2026-11-29 | Probe output (5 V, 1 kHz) on CH1, 2 ms/div: crest factor 1.457 (peak 5.04 V / RMS 3.46 V) | Pass |
 | 2026-11-29 | Same, Hamming window: peak 999.9 Hz, 6.6 dBV (an ideal 5 V square wave: 7.0 dBV); the frequency list holds the odd harmonics 1, 3, 5 ... 17 kHz with falling levels (screenshot) | Pass |
+| 2026-11-29 | `cargo test`: 82 tests, including settings and overload kept in capture files, old files fitted to the screen, an opened capture replacing the live signal until Run | Pass |
+| 2026-11-29 | `--open` on a CSV file without a settings line: whole signal on screen, readings and delay as in the file (screenshot) | Pass |
 
 **Averaging and rise time.** An edge faster than the sample spacing always gave a
 trigger point halfway between two samples. Averaging then moved each capture by that
@@ -65,6 +67,14 @@ not wait for it.
 ## Your tests
 
 <!-- added per feature below -->
+
+### Saved captures
+- [ ] Save CSV on the scope, change timebase and ranges, "Open capture…": the trace,
+      scales and readings come back; zoom, cursors, FFT and decoding work on it.
+- [ ] Run, Single and Auto set leave the file; the live settings are as before.
+- [ ] A file saved with an older version, and a file with only CH2, open readably.
+- [ ] A capture saved while a channel was overloaded shows the warning when opened.
+- [ ] Quit with a file open and restart: the live settings are back, not the file's.
 
 ### Spectrum
 - [ ] Linear scale on a sine from a generator: the peak reads its RMS voltage (use the

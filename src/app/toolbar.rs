@@ -49,6 +49,13 @@ impl OscApp {
             }
             ui.separator();
             ui.menu_button("File", |ui| {
+                if ui
+                    .button("Open capture…")
+                    .on_hover_text("Look at a saved CSV capture: zoom, cursors, readings, spectrum, decoding")
+                    .clicked()
+                {
+                    self.open_capture();
+                }
                 if ui.button("Save CSV…").on_hover_text("Save the frame on screen as a spreadsheet file").clicked() {
                     self.save_csv();
                 }
@@ -80,6 +87,9 @@ impl OscApp {
                 let waiting = self.shared.waiting.load(Ordering::Relaxed);
                 let source = self.frame.as_ref().map(|f| f.source);
                 let (text, color) = match &status {
+                    _ if let Some(o) = &self.opened => {
+                        (format!("● File {} — Run goes back to the live signal", o.name), Color32::from_gray(220))
+                    }
                     Status::Connected(info) => {
                         if waiting && self.st().running {
                             (format!("● Waiting for trigger · {info}"), TRIG_COLOR)
@@ -110,6 +120,7 @@ impl OscApp {
     }
 
     pub(super) fn single(&mut self) {
+        self.close_capture();
         self.s.settings.trigger.mode = TrigMode::Single;
         self.s.settings.running = true;
         self.shared.single_done.store(false, Ordering::Relaxed);
@@ -136,7 +147,9 @@ impl OscApp {
     }
 
     pub(super) fn toggle_run(&mut self) {
-        let r = !self.s.settings.running;
+        // On an opened capture the button always means Run.
+        let r = self.opened.is_some() || !self.s.settings.running;
+        self.close_capture();
         self.s.settings.running = r;
         if r && self.s.settings.trigger.mode == TrigMode::Single {
             self.shared.single_done.store(false, Ordering::Relaxed);
