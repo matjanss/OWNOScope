@@ -87,7 +87,7 @@ impl OscApp {
         }
 
         if self.s.uart.on {
-            self.uart_annotations(&clip, plot, &t_to_x);
+            self.decode_annotations(&clip, plot, &t_to_x, &v_to_y);
         }
 
         // Delay markers

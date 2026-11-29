@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use crate::acquisition::{self, Frame, Shared, SourceKind, Status};
 use crate::analysis::{self, Analysis};
 use crate::autoset::{self, AutoSet};
-use crate::decode::{self, Parity, UartSettings};
+use crate::decode::{self, Parity, Threshold, UartSettings};
 use crate::export;
 use crate::firmware;
 use crate::measure::{self, DelaySettings, Metric, Stats};
@@ -24,6 +24,7 @@ use crate::spectrum::{self, Window};
 
 mod actions;
 mod controls;
+mod decoding;
 mod firmware_dialog;
 mod keys;
 mod readouts;
@@ -86,6 +87,10 @@ pub struct Saved {
     /// Frequency cursors in hertz.
     fft_cursor: [f64; 2],
     uart: UartSettings,
+    /// Logic thresholds of the two channels, used by the decoders.
+    logic: [Threshold; 2],
+    /// Draw the logic levels and thresholds the decoder works from.
+    logic_trace: bool,
 }
 
 impl Default for Saved {
@@ -118,6 +123,8 @@ impl Default for Saved {
             fft_cursors: false,
             fft_cursor: [0.0; 2],
             uart: UartSettings::default(),
+            logic: Default::default(),
+            logic_trace: true,
         }
     }
 }
@@ -137,7 +144,17 @@ impl Saved {
         s.settings.sanitize();
         s.cursor_ch = s.cursor_ch.min(MATH_CURSOR);
         s.fft_source = s.fft_source.min(1);
-        s.uart.channel = s.uart.channel.min(1);
+        s.uart.channel = s.uart.channel.min(decode::BOTH);
+        s.uart.data_bits = s.uart.data_bits.clamp(5, 9);
+        s.uart.stop_bits = s.uart.stop_bits.clamp(1, 2);
+        for th in &mut s.logic {
+            if !th.level.is_finite() {
+                th.level = Threshold::default().level;
+            }
+            if !(th.hysteresis.is_finite() && th.hysteresis >= 0.0) {
+                th.hysteresis = 0.0;
+            }
+        }
         if let Some(i) = s.old_zoom_idx.take() {
             s.zoom_factor = views::ZOOMS[i.min(views::ZOOMS.len() - 1)];
         }
@@ -207,6 +224,8 @@ pub struct OscApp {
     show_histogram: bool,
     /// The list of frequencies found by the spectrum.
     show_components: bool,
+    /// The list of decoded characters.
+    show_decoded: bool,
     show_keys: bool,
     /// The user closed the firmware question without answering it.
     firmware_dismissed: bool,
@@ -283,6 +302,7 @@ impl OscApp {
             show_log: false,
             show_histogram: false,
             show_components: false,
+            show_decoded: false,
             firmware_dismissed: false,
             download: None,
             download_error: None,
@@ -475,6 +495,7 @@ impl OscApp {
         self.log_window(&ctx);
         self.histogram_window(&ctx);
         self.components_window(&ctx);
+        self.decoded_window(&ctx);
         self.keys_window(&ctx);
         self.firmware_dialog(&ctx);
         self.push_settings();
@@ -550,8 +571,7 @@ mod tests {
         s.settings.ch[1].low_pass = 10e3;
         for size in [[1360.0, 820.0], [900.0, 560.0]] {
             let app = draw(s.clone(), size);
-            let decoded = app.decoded().unwrap().unwrap();
-            assert!(!decoded.characters.is_empty());
+            assert!(!app.decoded()[0].1.as_ref().unwrap().characters.is_empty());
         }
         // Voltage cursors on the math trace, and with the math trace switched off.
         for math in [MathOp::Mul, MathOp::Off] {
@@ -562,6 +582,33 @@ mod tests {
             assert_eq!(app.math_stats[Metric::Vpp as usize].n > 0, math != MathOp::Off);
             assert_eq!(app.cursor_channel(), if math == MathOp::Off { 0 } else { MATH_CURSOR });
         }
+        // Decoding with a threshold set by hand, and without the logic trace.
+        for logic_trace in [true, false] {
+            let mut s = Saved { logic_trace, ..s.clone() };
+            s.logic[0] = Threshold { manual: true, level: 1.6, hysteresis: 0.6 };
+            let app = draw(s, [1360.0, 820.0]);
+            assert_eq!(app.logic(0).unwrap().level, 1.6);
+            assert!(!app.decoded()[0].1.as_ref().unwrap().characters.is_empty());
+        }
+        // Both channels at once, in a small window and with one of them off.
+        let mut both = Saved { uart: UartSettings { channel: decode::BOTH, ..s.uart }, ..s.clone() };
+        for size in [[1360.0, 820.0], [900.0, 560.0]] {
+            let app = draw(both.clone(), size);
+            let decoded = app.decoded();
+            assert_eq!(decoded.iter().map(|d| d.0).collect::<Vec<_>>(), [0, 1]);
+            assert!(decoded.iter().all(|d| !d.1.as_ref().unwrap().characters.is_empty()));
+        }
+        both.settings.ch[0].on = false;
+        let mut app = draw(both, [1360.0, 820.0]);
+        assert!(app.decoded()[0].1.is_err() && app.decoded()[1].1.is_ok());
+        // The list of results, next to the reason CH1 gives nothing.
+        app.show_decoded = true;
+        let ctx = egui::Context::default();
+        for _ in 0..2 {
+            let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
+            output.textures_delta.clear();
+        }
+        app.on_exit();
         let xy = Saved { xy: true, persistence: true, cursor_mode: CursorMode::Volts, ..Saved::default() };
         draw(xy, [1360.0, 820.0]);
     }
@@ -591,11 +638,14 @@ mod tests {
         app.s.settings.trigger.source = 1;
         app.s.settings.trigger.level = 0.1;
         app.s.cursor_v = [0.05, 0.2];
+        app.s.logic[1] = Threshold { manual: true, level: 0.1, hysteresis: 0.02 };
         let before = app.st().ch[1];
         app.s.settings.ch[1].volts_per_amp = 1.0;
         app.follow_scale(1, before);
         app.rescale_frame();
         assert!((app.st().trigger.level - 1.0).abs() < 1e-9 && (app.s.cursor_v[1] - 2.0).abs() < 1e-9);
+        let th = app.s.logic[1];
+        assert!((th.level - 1.0).abs() < 1e-9 && (th.hysteresis - 0.2).abs() < 1e-9);
         app.analyze();
         assert!((app.analysis.meas[1].unwrap().vmax - 2.5).abs() < 0.2);
     }
@@ -653,7 +703,7 @@ mod tests {
         }
         let f = app.frame.clone().unwrap();
         assert!(f.source == SourceKind::File && f.ch[0].as_ref().unwrap().len() == samples);
-        assert!(app.spectrum().is_some() && app.decoded().is_some());
+        assert!(app.spectrum().is_some() && !app.decoded().is_empty());
         assert!((app.sample_rate() - 1.0 / f.dt).abs() < 1.0);
 
         // Opening another file keeps the way back to the live settings.

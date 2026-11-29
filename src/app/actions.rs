@@ -63,6 +63,13 @@ impl OscApp {
         self.report_saved(&path, std::fs::write(&path, csv));
     }
 
+    /// Ask where to save a table, and write it there.
+    pub(super) fn save_text(&mut self, text: String, name: &str) {
+        if let Some(path) = rfd::FileDialog::new().add_filter("CSV", &["csv"]).set_file_name(name).save_file() {
+            self.report_saved(&path, std::fs::write(&path, text));
+        }
+    }
+
     pub(super) fn load_reference(&mut self) {
         let Some(path) = rfd::FileDialog::new().add_filter("CSV", &["csv"]).pick_file() else {
             return;

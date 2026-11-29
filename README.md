@@ -32,7 +32,12 @@ No Java, no Mono, no libusb: one Rust program for macOS (Apple silicon), Linux a
 - XY plot, and FFT spectrum: five window shapes, dB or linear RMS
   scale, peak and pointer readout, two frequency cursors (drag them on the
   spectrum), and a list of the frequencies found, which can be copied
-- Serial (UART) decoding with automatic bit rate
+- Serial (UART) decoding of one or both channels: automatic or fixed bit rate, 5 to 9
+  data bits, one or two stop bits, either bit order, parity, high or low idle level.
+  Characters are boxed on the screen and listed with their times; the list can be
+  copied or saved as CSV
+- Logic thresholds for decoding, automatic or set by hand with hysteresis, shown as
+  dashed lines with the resulting logic trace
 - Auto set that locks on to the signal (ranges, timebase, trigger)
 - Averaging (2 … 64 captures) and a software low-pass filter per channel
 - CSV and PNG export, CSV reference trace, saved setups, device log
@@ -74,6 +79,12 @@ seconds per division) and what the screen showed; skip it in other programs. Bel
 is plain CSV: `time_s` from the trigger point, then `ch1_V` / `ch2_V` (`_A` for a
 current channel). Files without the first line, as older versions wrote them, open
 too, with timebase and scales chosen to show the whole signal.
+
+## Decoder files
+
+"Serial decode" → "List" → "Save CSV…" writes one line per character, in time order:
+`start_s,end_s,channel,hex,decimal,text,error`. Times are in seconds from the trigger
+point; `error` is empty, `framing` or `parity`. Only what is on screen is decoded.
 
 ## Build
 
@@ -149,12 +160,12 @@ recommended extensions (rust-analyzer, CodeLLDB, Even Better TOML).
 | `src/analysis.rs` | readings, overload and math trace derived from one capture |
 | `src/autoset.rs` | auto set |
 | `src/spectrum.rs` | FFT |
-| `src/decode.rs` | serial decoding |
+| `src/decode.rs` | logic levels, serial decoding, list of results |
 | `src/headless.rs` | checks without the window |
 | `src/processing.rs` | low-pass filter and averaging |
 | `src/export.rs` | saving and opening captures (CSV) |
 | `src/measure.rs` | measurements, including delay statistics |
-| `src/app/` | window: screen, controls, readouts, dialogs |
+| `src/app/` | window: screen, controls, readouts, decoding, dialogs |
 | `src/settings.rs` | scope settings |
 | `src/demo.rs` | demo signal |
 | `src/firmware.rs` | download, check and storage of the FPGA images |

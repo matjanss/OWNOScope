@@ -21,9 +21,9 @@ Targets macOS (Apple silicon), Linux, Windows. No libusb, no Java/Mono.
 - `src/autoset.rs` auto set state machine; `src/headless.rs` runs it without a window
   (`--autoset [--demo]`); `src/processing.rs` filter/averaging; `src/export.rs` capture files
   (CSV with a settings line; `from_csv` also reads files without one);
-  `src/spectrum.rs` FFT; `src/decode.rs` UART
+  `src/spectrum.rs` FFT; `src/decode.rs` logic thresholds and UART
 - `src/measure.rs` measurements and delay between edges (with statistics)
-- `src/app/` window: `screen.rs` plot, `controls.rs` side panel, `readouts.rs`, `toolbar.rs`;
+- `src/app/` window: `screen.rs` plot, `controls.rs` side panel, `readouts.rs`, `decoding.rs`, `toolbar.rs`;
   `src/settings.rs` settings; `src/demo.rs` demo signal
 - `src/firmware.rs` fetches OWON's FPGA images (V1..V5) after asking the user, checks
   and caches them. Never commit the images to this repository.
