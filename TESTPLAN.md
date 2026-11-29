@@ -19,6 +19,14 @@ and those that need you, the scope and some signals (section "Your tests").
 | 2026-11-29 | `cargo test`: 54 tests (measurements, trigger, auto set on simulated signals, filter, FFT, UART, CSV, setups, drawing every view without a display) | Pass |
 | 2026-11-29 | `cargo test -- --ignored`: all five firmware images download and match their SHA-256 | Pass |
 | 2026-11-29 | `cargo clippy --all-targets`, `cargo fmt --check` | Clean |
+| 2026-11-29 | Demo CH1 rise time, 400 ns sample spacing, Average 16 | Bug confirmed: 649 ns against 320 ns without. After the fix: 336 ns |
+| 2026-11-29 | `cargo test`: 56 tests, including rise time and trigger position with averaging | Pass |
+
+**Averaging and rise time.** An edge faster than the sample spacing always gave a
+trigger point halfway between two samples. Averaging then moved each capture by that
+half sample with linear interpolation, which turned a one-sample step into two. It now
+moves captures by whole samples only. The remaining uncertainty of up to one sample in
+the alignment can still widen an edge that is about as long as the sample spacing.
 
 ## Looked at in screenshots (demo signal)
 
@@ -36,6 +44,8 @@ Views and Measurements menus (the screen was blanked).
 | 2026-11-29 | Live view: signal above the screen range marks CH1 readings in red | Pass |
 | 2026-11-29 | `--autoset` with CH1 on the probe output: locks at 1.000 kHz, 5 Vpp, triggered, 3 of 3 runs | Pass (about 3 s) |
 | 2026-11-29 | `--trigger-check`, probe output on CH1, 20 ns … 2 ms/div | First run: 22 of 40 triggered at 20 ns/div. After the fix: 40 of 40 at all 16 timebases |
+| 2026-11-29 | Probe output on CH1, mean of 20 CH1 rise times, 400 ns sample spacing: Average 1 / Average 16, two runs each | Old: 720, 682 / 825, 819 ns. Fixed: 698, 688 / 762, 734 ns |
+| 2026-11-29 | Same at 40 ns and 10 ns sample spacing (edge about 535 ns) | Average 16 within 1 % of Average 1, before and after the fix |
 | 2026-11-29 | `--autoset`, open CH2: picks 50 mV/div because the input picks up about 60 mV of slow noise | Expected, see below |
 
 ## Your tests
@@ -70,6 +80,8 @@ Views and Measurements menus (the screen was blanked).
 
 ### Averaging and low-pass
 - [ ] Average 16 on the probe signal: noise shrinks, edges stay sharp and in place.
+- [ ] Average 16 on a sine with only 4 to 10 samples per period: amplitude stays close
+      to the unaveraged one and the trace holds still at the trigger point.
 - [ ] Average with Normal and Single trigger modes behaves sensibly.
 - [ ] Low-pass 10 kHz on a noisy input removes the noise without shifting edges.
 

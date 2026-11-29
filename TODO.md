@@ -10,10 +10,8 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 **Bug** = found in review · **FB** = found in FlorentBR's or the vendor's software.
 
 ## Next up (in this order, one item per session)
-- [ ] **1. Check a possible bug:** with averaging on, the demo CH1 rise time read about
-      640 ns against about 330 ns without (400 ns sample spacing). Seen once, cause not
-      investigated; alignment jitter or interpolation is a guess. Record the result in
-      TESTPLAN.md.
+- [x] **1. Check a possible bug:** averaging doubled the rise time of fast edges
+      (640 ns against 320 ns on the demo signal). Confirmed and fixed; see TESTPLAN.md.
 - [ ] **2. Small additions** (FB): force trigger button (`SET_FORCETRG` is defined, never
       sent); invert per channel; readings and cursors on the math trace; keyboard
       shortcuts (only Space so far); negative duty cycle
