@@ -43,9 +43,8 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 - [x] Decoder results as a list that can be saved to a file (OWA, SW)
 
 ### Fix first: found on the bench 2026-11-29
-- [ ] Bug: Single pressed while running can stop on a capture taken before the press
-      (`Runner::publish` in `src/acquisition.rs` looks at the mode set now, not the one
-      the capture was made with; counts in TESTPLAN.md)
+- [x] Bug: Single pressed while running could stop on a capture taken before the press
+      (fixed; confirm on the scope, counts in TESTPLAN.md)
 
 ### Run D: I2C and SPI (SW, no scope needed; after run C)
 - [ ] I2C decoding: SCL and SDA on the two channels
