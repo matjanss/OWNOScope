@@ -42,8 +42,10 @@ commands over USB serial; commands in its README. In that folder: `pio test -e n
   project. Its program may be overwritten without a backup. Uploads at 115200 only.
 - Wiring: GPIO25 → scope CH1, GPIO26 → CH2, grounds joined, probes ×1. GPIO16/17
   belong to the PSRAM.
-- Uploaded and checked 2026-11-29: `--bench` (66 tests, about 3 min) passes; the two
-  auto set bugs listed in TODO.md make single cases fail now and then. Run it after changes to capture, trigger, readings,
+- Uploaded and checked 2026-11-29. `--bench` has 69 tests (about 3.5 min); the two
+  auto set bugs listed in TODO.md make single cases fail now and then. On 2026-11-30
+  "square 10000000 Hz" failed on CH2 after the probes were moved (see TESTPLAN.md).
+  If many cases read the other channel, the probes are swapped. Run it after changes to capture, trigger, readings,
   decoding or auto set, and add a case for new features the generator can feed.
 
 ## Names

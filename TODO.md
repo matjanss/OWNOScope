@@ -120,11 +120,12 @@ Left for later; not part of a run until picked up.
       signal is sampled at 50 kS/s and aliases to a few hertz, so a capture can show
       only part of its swing. Look at the fitted ranges again when the channel clips.
       Bench case "auto set 100000 Hz" fails now and then because of it
-- [ ] More bench cases: sensitivities and small signals (needs a resistor divider),
-      roll mode (run G); pulse and slope triggers on CH2 and on an inverted channel
+- [ ] More bench cases: sensitivities and small signals (needs a resistor divider);
+      pulse and slope triggers on CH2 and on an inverted channel
 
 ## Done
 - [x] Live two-channel view; edge trigger with Auto / Normal / Single
+- [x] Run G: roll mode, 500 ms to 100 s/div, with Normal and Single triggering
 - [x] Run I: IBM Plex Sans, light and dark appearance with a settings window, close
       buttons on the views, the name OWNO Scope
 - [x] Run D: I2C and SPI decoding. Run E: display options, graded persistence, eight
