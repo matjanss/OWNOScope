@@ -51,7 +51,8 @@ pub fn edges(d: &[f32], t0: f64, dt: f64, level: f64, hyst: f64, slope: Slope) -
     out
 }
 
-pub fn measure(d: &[f32], t0: f64, dt: f64) -> Option<ChanMeas> {
+/// Voltage readings always; timing readings only when the swing reaches `min_swing`.
+pub fn measure(d: &[f32], t0: f64, dt: f64, min_swing: f64) -> Option<ChanMeas> {
     if d.len() < 2 {
         return None;
     }
@@ -69,7 +70,7 @@ pub fn measure(d: &[f32], t0: f64, dt: f64) -> Option<ChanMeas> {
     m.vpp = m.vmax - m.vmin;
     m.mean = sum / n;
     m.rms = (sq / n).sqrt();
-    if m.vpp > 1e-9 {
+    if m.vpp >= min_swing.max(1e-9) {
         let mid = (m.vmax + m.vmin) / 2.0;
         let hyst = m.vpp * 0.1;
         let up = edges(d, t0, dt, mid, hyst, Slope::Rising);
@@ -90,12 +91,11 @@ pub fn measure(d: &[f32], t0: f64, dt: f64) -> Option<ChanMeas> {
         let hi = m.vmin + 0.9 * m.vpp;
         let r_lo = edges(d, t0, dt, lo, hyst * 0.5, Slope::Rising);
         let r_hi = edges(d, t0, dt, hi, hyst * 0.5, Slope::Rising);
-        if let Some(&a) = r_lo.first() {
-            if let Some(&b) = r_hi.iter().find(|&&t| t >= a) {
-                if m.period.is_none_or(|p| b - a < p / 2.0) {
-                    m.rise = Some(b - a);
-                }
-            }
+        if let Some(&a) = r_lo.first()
+            && let Some(&b) = r_hi.iter().find(|&&t| t >= a)
+            && m.period.is_none_or(|p| b - a < p / 2.0)
+        {
+            m.rise = Some(b - a);
         }
     }
     Some(m)
@@ -130,22 +130,22 @@ impl DelayHit {
 
 /// Time from an edge on one channel to the next edge on the other (50 % levels).
 /// The reference edge is the one closest to the trigger point.
-pub fn delay(frame: &Frame, ds: &DelaySettings, t_left: f64, t_right: f64) -> Option<DelayHit> {
-    let get = |c: usize| -> Option<(Vec<f32>, f64)> {
+pub fn delay(frame: &Frame, ds: &DelaySettings, t_left: f64, t_right: f64, min_swing: [f64; 2]) -> Option<DelayHit> {
+    let get = |c: usize| -> Option<(&[f32], f64)> {
         let d = frame.ch[c].as_ref()?;
         let r = frame.range(t_left, t_right, d.len());
         let t0 = frame.t0 + r.start as f64 * frame.dt;
-        Some((d[r].to_vec(), t0))
+        Some((&d[r], t0))
     };
     let (a, ta0) = get(ds.from_ch)?;
     let (b, tb0) = get(ds.to_ch)?;
-    let ma = measure(&a, ta0, frame.dt)?;
-    let mb = measure(&b, tb0, frame.dt)?;
-    if ma.vpp < 1e-6 || mb.vpp < 1e-6 {
+    let ma = measure(a, ta0, frame.dt, min_swing[ds.from_ch])?;
+    let mb = measure(b, tb0, frame.dt, min_swing[ds.to_ch])?;
+    if ma.vpp < min_swing[ds.from_ch] || mb.vpp < min_swing[ds.to_ch] {
         return None;
     }
-    let ea = edges(&a, ta0, frame.dt, (ma.vmax + ma.vmin) / 2.0, ma.vpp * 0.1, ds.from_slope);
-    let eb = edges(&b, tb0, frame.dt, (mb.vmax + mb.vmin) / 2.0, mb.vpp * 0.1, ds.to_slope);
+    let ea = edges(a, ta0, frame.dt, (ma.vmax + ma.vmin) / 2.0, ma.vpp * 0.1, ds.from_slope);
+    let eb = edges(b, tb0, frame.dt, (mb.vmax + mb.vmin) / 2.0, mb.vpp * 0.1, ds.to_slope);
     let t_from = *ea.iter().min_by(|x, y| x.abs().partial_cmp(&y.abs()).unwrap())?;
     // Next edge strictly after the reference (skip the very same edge when both are one channel).
     let min_gap = frame.dt * 0.5;
@@ -191,5 +191,73 @@ impl Stats {
         }
         let m = self.mean();
         ((self.sq / self.n as f64 - m * m).max(0.0)).sqrt()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::settings::Settings;
+    use crate::testutil::{DT, frame, square};
+
+    #[test]
+    fn square_wave_readings() {
+        let m = measure(&square(5000, 1000, 100, 0.0, 3.0), 0.0, DT, 0.1).unwrap();
+        assert_eq!((m.vmin, m.vmax, m.vpp), (0.0, 3.0, 3.0));
+        assert!((m.mean - 1.5).abs() < 1e-6);
+        assert!((m.rms - (4.5f64).sqrt()).abs() < 1e-6);
+        assert!((m.freq.unwrap() - 1000.0).abs() < 1e-6);
+        assert!((m.duty.unwrap() - 0.5).abs() < 1e-6);
+    }
+
+    #[test]
+    fn rise_time_of_a_ramp() {
+        // 0 to 1 V in 100 samples: 10 % to 90 % takes 80 samples.
+        let d: Vec<f32> = (0..400).map(|i| ((i as f32 - 100.0) / 100.0).clamp(0.0, 1.0)).collect();
+        let m = measure(&d, 0.0, DT, 0.1).unwrap();
+        assert!((m.rise.unwrap() - 80.0 * DT).abs() < DT * 0.01);
+        assert!(m.freq.is_none());
+    }
+
+    #[test]
+    fn too_short_or_flat() {
+        assert!(measure(&[1.0], 0.0, DT, 0.1).is_none());
+        let m = measure(&[1.0; 10], 0.0, DT, 0.1).unwrap();
+        assert!(m.freq.is_none() && m.rise.is_none());
+    }
+
+    #[test]
+    fn edges_ignore_wiggle_inside_the_hysteresis() {
+        let d = [0.0, 0.6, 0.45, 0.55, 1.0, 0.0, 1.0];
+        let up = edges(&d, 0.0, 1.0, 0.5, 0.2, Slope::Rising);
+        assert_eq!(up.len(), 2);
+        assert_eq!(edges(&d, 0.0, 1.0, 0.5, 0.2, Slope::Falling).len(), 1);
+    }
+
+    #[test]
+    fn delay_between_channels_and_within_one() {
+        let f = frame(
+            Settings::default(),
+            [Some(square(5000, 1000, 100, 0.0, 3.0)), Some(square(5000, 1000, 330, 0.0, 2.0))],
+        );
+        let ds = DelaySettings::default();
+        let h = delay(&f, &ds, 0.0, 1.0, [0.1; 2]).unwrap();
+        assert!((h.delay() - 230.0 * DT).abs() < 1e-12);
+        // Rising to the next rising edge of the same channel is the period.
+        let same = DelaySettings { to_ch: 0, ..ds };
+        assert!((delay(&f, &same, 0.0, 1.0, [0.1; 2]).unwrap().delay() - 1000.0 * DT).abs() < 1e-12);
+        // Rising to falling is the high time.
+        let width = DelaySettings { to_ch: 0, to_slope: Slope::Falling, ..ds };
+        assert!((delay(&f, &width, 0.0, 1.0, [0.1; 2]).unwrap().delay() - 500.0 * DT).abs() < 1e-12);
+    }
+
+    #[test]
+    fn statistics() {
+        let mut s = Stats::default();
+        for v in [1.0, 2.0, 3.0] {
+            s.add(v);
+        }
+        assert_eq!((s.n, s.min, s.max, s.mean()), (3, 1.0, 3.0, 2.0));
+        assert!((s.std() - (2.0f64 / 3.0).sqrt()).abs() < 1e-12);
     }
 }

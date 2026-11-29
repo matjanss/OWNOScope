@@ -88,10 +88,11 @@ recommended extensions (rust-analyzer, CodeLLDB, Even Better TOML).
 | --- | --- |
 | `src/vds1022.rs` | USB protocol, calibration, FPGA upload, data frames |
 | `src/acquisition.rs` | capture thread, software trigger, demo/scope switching |
+| `src/analysis.rs` | readings, overload and math trace derived from one capture |
 | `src/measure.rs` | measurements, including delay statistics |
 | `src/app/` | window: screen, controls, readouts, dialogs |
 | `src/settings.rs` | scope settings |
 | `src/demo.rs` | demo signal |
 | `src/firmware.rs` | download, check and storage of the FPGA images |
 
-Planned work is in [TODO.md](TODO.md).
+Planned work is in [TODO.md](TODO.md), tests in [TESTPLAN.md](TESTPLAN.md).

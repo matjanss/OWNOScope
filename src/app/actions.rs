@@ -4,7 +4,7 @@ use super::*;
 
 impl OscApp {
     pub(super) fn auto_set(&mut self) {
-        let meas = self.meas;
+        let meas = self.analysis.meas;
         let st = &mut self.s.settings;
         let mut lanes = Vec::new();
         for c in 0..2 {

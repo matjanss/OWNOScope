@@ -13,8 +13,9 @@ use egui::{
 use serde::{Deserialize, Serialize};
 
 use crate::acquisition::{self, Frame, Shared, SourceKind, Status};
+use crate::analysis::{self, Analysis};
 use crate::firmware;
-use crate::measure::{self, ChanMeas, DelayHit, DelaySettings, Stats};
+use crate::measure::{DelaySettings, Stats};
 use crate::settings::*;
 
 mod actions;
@@ -32,6 +33,7 @@ const MATH_COLOR: Color32 = Color32::from_rgb(232, 106, 216);
 const TRIG_COLOR: Color32 = Color32::from_rgb(255, 140, 58);
 const CURSOR_COLOR: Color32 = Color32::from_rgb(140, 230, 140);
 const DELAY_COLOR: Color32 = Color32::from_rgb(255, 255, 255);
+const OVERLOAD_COLOR: Color32 = Color32::from_rgb(255, 90, 80);
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default)]
@@ -85,8 +87,10 @@ pub struct OscApp {
     s: Saved,
     shared: Arc<Shared>,
     frame: Option<Arc<Frame>>,
-    meas: [Option<ChanMeas>; 2],
-    delay_hit: Option<DelayHit>,
+    analysis: Analysis,
+    /// What `analysis` was calculated for: visible window and delay setup.
+    analyzed: Option<(f64, f64, DelaySettings)>,
+    acquisition: Option<std::thread::JoinHandle<()>>,
     stats: Stats,
     drag: Option<Drag>,
     scroll_acc: f32,
@@ -102,7 +106,6 @@ pub struct OscApp {
     pushed: Option<Settings>,
     message: Option<String>,
     screenshot: Option<ScreenshotJob>,
-    clipped: [bool; 2],
     reference: Option<Arc<Frame>>,
     history: std::collections::VecDeque<Arc<Frame>>,
 }
@@ -128,13 +131,14 @@ impl OscApp {
         cc.egui_ctx.set_global_style(style);
 
         let shared = Shared::new(s.settings, s.firmware_override.clone());
-        acquisition::spawn(shared.clone(), cc.egui_ctx.clone());
+        let acquisition = acquisition::spawn(shared.clone(), cc.egui_ctx.clone());
         OscApp {
             s,
             shared,
             frame: None,
-            meas: [None, None],
-            delay_hit: None,
+            analysis: Analysis::default(),
+            analyzed: None,
+            acquisition: Some(acquisition),
             stats: Stats::default(),
             drag: None,
             scroll_acc: 0.0,
@@ -148,7 +152,6 @@ impl OscApp {
             last_frames: 0,
             pushed: None,
             message: None,
-            clipped: [false; 2],
             reference: None,
             history: Default::default(),
             screenshot: screenshot.map(|path| ScreenshotJob {
@@ -169,9 +172,7 @@ impl OscApp {
         sanitize(&mut self.s.settings);
         if self.pushed != Some(self.s.settings) {
             *self.shared.settings.lock().unwrap() = self.s.settings;
-            self.shared.generation.fetch_add(1, Ordering::Relaxed);
-            // Timebase / channel changes invalidate the delay statistics only if the delay
-            // setup changes; keep them across simple redraws.
+            self.shared.generation.fetch_add(1, Ordering::Release);
             self.pushed = Some(self.s.settings);
         }
     }
@@ -181,40 +182,35 @@ impl OscApp {
             self.s.settings.running = false;
         }
         let latest = self.shared.latest.lock().unwrap().clone();
-        let Some(f) = latest else { return };
-        if self.frame.as_ref().is_some_and(|old| old.seq == f.seq && old.source == f.source) {
-            return;
-        }
-        let st = *self.st();
-        let (tl, tr) = (st.t_left(), st.t_right());
-        for c in 0..2 {
-            self.meas[c] = f.ch[c].as_ref().and_then(|d| {
-                let r = f.range(tl, tr, d.len());
-                let t0 = f.t0 + r.start as f64 * f.dt;
-                measure::measure(&d[r], t0, f.dt)
-            });
-        }
-        for c in 0..2 {
-            let (lo, hi) = st.ch[c].adc_range();
-            let step = st.ch[c].vdiv() / COUNTS_PER_DIV;
-            self.clipped[c] = st.ch[c].on
-                && st.ch[c].coupling != Coupling::GND
-                && f.ch[c].as_ref().is_some_and(|d| {
-                    let r = f.range(tl, tr, d.len());
-                    d[r].iter().any(|&v| v as f64 >= hi - 1.5 * step || v as f64 <= lo + 1.5 * step)
-                });
-        }
-        self.history.push_back(f.clone());
-        while self.history.len() > 10 {
-            self.history.pop_front();
-        }
-        self.delay_hit = measure::delay(&f, &self.s.delay, tl, tr);
-        if let Some(h) = self.delay_hit {
-            if f.triggered {
-                self.stats.add(h.delay());
+        let new = latest.filter(|f| self.frame.as_ref().is_none_or(|old| old.seq != f.seq || old.source != f.source));
+        if let Some(f) = new {
+            // Statistics and afterglow of different ranges or sources don't mix.
+            if self.frame.as_ref().is_some_and(|old| analysis::comparable(old) != analysis::comparable(&f)) {
+                self.stats = Stats::default();
+                self.history.clear();
+            }
+            self.history.push_back(f.clone());
+            while self.history.len() > 10 {
+                self.history.pop_front();
+            }
+            self.frame = Some(f);
+            self.analyzed = None;
+            self.analyze();
+            if self.frame.as_ref().is_some_and(|f| f.triggered) && self.analysis.delay_is_valid(&self.s.delay) {
+                self.stats.add(self.analysis.delay.unwrap().delay());
             }
         }
-        self.frame = Some(f);
+    }
+
+    /// Recalculate when the capture, the visible window or the delay setup changed
+    /// (also while stopped).
+    fn analyze(&mut self) {
+        let Some(f) = &self.frame else { return };
+        let view = (self.s.settings.t_left(), self.s.settings.t_right(), self.s.delay);
+        if self.analyzed != Some(view) {
+            self.analysis = analysis::analyze(f, view.0, view.1, &view.2);
+            self.analyzed = Some(view);
+        }
     }
 }
 
@@ -226,6 +222,7 @@ impl eframe::App for OscApp {
             self.toggle_run();
         }
         self.take_frame();
+        self.analyze();
 
         // fps of acquired frames
         self.fps_count += 1;
@@ -266,6 +263,10 @@ impl eframe::App for OscApp {
 
     fn on_exit(&mut self) {
         self.shared.quit.store(true, Ordering::Relaxed);
+        // Wait for the capture thread, so it can stop the scope before we leave.
+        if let Some(t) = self.acquisition.take() {
+            let _ = t.join();
+        }
     }
 }
 
@@ -280,6 +281,11 @@ fn sanitize(s: &mut Settings) {
     s.tdiv_idx = s.tdiv_idx.min(TDIV.len() - 1);
     s.hpos = s.hpos.clamp(0.0, 1.0);
     s.trigger.source = s.trigger.source.min(1);
+    // A channel that is switched off cannot trigger: move to the other one.
+    let source = s.trigger.source;
+    if !s.ch[source].on && s.ch[1 - source].on {
+        s.trigger.source = 1 - source;
+    }
     if !s.trigger.level.is_finite() {
         s.trigger.level = 0.0;
     }

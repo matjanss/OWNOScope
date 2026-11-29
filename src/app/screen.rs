@@ -54,15 +54,13 @@ impl OscApp {
         let clip = ui.painter_at(plot);
 
         // Reference trace (saved earlier) and afterglow of recent captures
-        if self.s.show_reference {
-            if let Some(r) = self.reference.clone() {
-                for c in 0..2 {
-                    if let (true, Some(d)) = (st.ch[c].on, &r.ch[c]) {
-                        let pts = trace_points(&r, d, tl, tr, plot, &t_to_x, |v| v_to_y(c, v));
-                        if pts.len() >= 2 {
-                            clip.line(pts, Stroke::new(1.2, Color32::from_gray(200).gamma_multiply(0.55)));
-                        }
-                    }
+        if self.s.show_reference
+            && let Some(r) = self.reference.clone()
+        {
+            for c in 0..2 {
+                if let (true, Some(d)) = (st.ch[c].on, &r.ch[c]) {
+                    let pts = trace_points(&r, d, tl, tr, plot, &t_to_x, |v| v_to_y(c, v));
+                    draw_trace(&clip, pts, Stroke::new(1.2, Color32::from_gray(200).gamma_multiply(0.55)));
                 }
             }
         }
@@ -73,9 +71,7 @@ impl OscApp {
                 for c in 0..2 {
                     if let (true, Some(d)) = (st.ch[c].on, &old.ch[c]) {
                         let pts = trace_points(old, d, tl, tr, plot, &t_to_x, |v| v_to_y(c, v));
-                        if pts.len() >= 2 {
-                            clip.line(pts, Stroke::new(1.0, CH_COLOR[c].gamma_multiply(0.05 + 0.35 * fade)));
-                        }
+                        draw_trace(&clip, pts, Stroke::new(1.0, CH_COLOR[c].gamma_multiply(0.05 + 0.35 * fade)));
                     }
                 }
             }
@@ -89,51 +85,18 @@ impl OscApp {
                 }
                 if let Some(d) = &f.ch[c] {
                     let pts = trace_points(&f, d, tl, tr, plot, &t_to_x, |v| v_to_y(c, v));
-                    if pts.len() >= 2 {
-                        clip.line(pts, Stroke::new(1.4, CH_COLOR[c]));
-                    }
+                    draw_trace(&clip, pts, Stroke::new(1.4, CH_COLOR[c]));
                 }
             }
-            if self.s.math != MathOp::Off {
-                let op = self.s.math;
-                let m: Option<(Vec<f32>, usize)> = match (op, &f.ch[0], &f.ch[1]) {
-                    (MathOp::Inv1, Some(a), _) => Some((a.iter().map(|x| -x).collect(), 0)),
-                    (MathOp::Inv2, _, Some(b)) => Some((b.iter().map(|x| -x).collect(), 1)),
-                    (MathOp::Off | MathOp::Inv1 | MathOp::Inv2, _, _) => None,
-                    (_, Some(a), Some(b)) => Some((
-                        a.iter()
-                            .zip(b.iter())
-                            .map(|(x, y)| match op {
-                                MathOp::Add => x + y,
-                                MathOp::Sub => x - y,
-                                MathOp::Mul => x * y,
-                                MathOp::Div => {
-                                    if y.abs() < 1e-6 {
-                                        0.0
-                                    } else {
-                                        x / y
-                                    }
-                                }
-                                _ => 0.0,
-                            })
-                            .collect(),
-                        0,
-                    )),
-                    _ => None,
-                };
-                if let Some((m, scale_ch)) = m {
-                    // Math uses the scale of its source channel with the 0 line at the centre.
-                    let vd = if op == MathOp::Div { 1.0 } else { st.ch[scale_ch].vdiv() };
-                    let pts = trace_points(&f, &m, tl, tr, plot, &t_to_x, |v| cy - (v / vd) as f32 * div_h);
-                    if pts.len() >= 2 {
-                        clip.line(pts, Stroke::new(1.2, MATH_COLOR));
-                    }
-                }
+            if let Some(m) = analysis::math_trace(self.s.math, &f) {
+                // The math trace has its own scale, with zero at the centre.
+                let pts = trace_points(&f, &m.data, tl, tr, plot, &t_to_x, |v| cy - (v / m.per_div) as f32 * div_h);
+                draw_trace(&clip, pts, Stroke::new(1.2, MATH_COLOR));
             }
         }
 
         // Delay markers
-        if let Some(h) = self.delay_hit {
+        if let Some(h) = self.analysis.delay {
             let xa = t_to_x(h.t_from);
             let xb = t_to_x(h.t_to);
             let y = plot.top() + 104.0;
@@ -278,6 +241,10 @@ impl OscApp {
             ),
             TRIG_COLOR,
         ));
+        if let Some(m) = self.frame.as_ref().and_then(|f| analysis::math_trace(self.s.math, f)) {
+            let scale = if m.unit.is_empty() { fmt_knob(m.per_div, "") } else { fmt_knob(m.per_div, m.unit) };
+            info.push((format!("{} {}/div", math_label(self.s.math), scale.trim_end()), MATH_COLOR));
+        }
         let mut y = plot.top() + 6.0;
         for (txt, col) in info {
             let galley = clip.layout_no_wrap(txt, FontId::monospace(12.5), col);
@@ -287,13 +254,13 @@ impl OscApp {
             y += r.height() + 2.0;
         }
         for c in 0..2 {
-            if self.clipped[c] {
+            if self.analysis.clipped[c] {
                 clip.text(
                     pos2(plot.right() - 8.0, plot.top() + 28.0 + 16.0 * c as f32),
                     Align2::RIGHT_TOP,
                     format!("CH{} OVERLOAD – signal exceeds the screen range", c + 1),
                     FontId::proportional(13.0),
-                    Color32::from_rgb(255, 90, 80),
+                    OVERLOAD_COLOR,
                 );
             }
         }
@@ -309,29 +276,27 @@ impl OscApp {
 
         // ---- Interaction
         let ptr = resp.interact_pointer_pos().or(resp.hover_pos());
-        if resp.drag_started() {
-            if let Some(p) = ptr {
-                self.drag = self.pick_drag(p, plot, &t_to_x, &v_to_y);
-            }
+        if resp.drag_started()
+            && let Some(p) = ptr
+        {
+            self.drag = self.pick_drag(p, plot, &t_to_x, &v_to_y);
         }
-        if resp.dragged() {
-            if let (Some(d), Some(p)) = (self.drag, ptr) {
-                let st = &mut self.s.settings;
-                match d {
-                    Drag::Offset(c) => {
-                        st.ch[c].offset_div = (((cy - p.y) / div_h) as f64).clamp(-4.0, 4.0);
-                    }
-                    Drag::TrigLevel => {
-                        st.trigger.level = y_to_v(ts, p.y.clamp(plot.top(), plot.bottom()));
-                    }
-                    Drag::TrigPos => {
-                        st.hpos = (((p.x - plot.left()) / plot.width()) as f64).clamp(0.0, 1.0);
-                    }
-                    Drag::CursorT(i) => self.s.cursor_t[i] = x_to_t(p.x.clamp(plot.left(), plot.right())),
-                    Drag::CursorV(i) => {
-                        self.s.cursor_v[i] = y_to_v(self.s.cursor_ch, p.y.clamp(plot.top(), plot.bottom()))
-                    }
+        if resp.dragged()
+            && let (Some(d), Some(p)) = (self.drag, ptr)
+        {
+            let st = &mut self.s.settings;
+            match d {
+                Drag::Offset(c) => {
+                    st.ch[c].offset_div = (((cy - p.y) / div_h) as f64).clamp(-4.0, 4.0);
                 }
+                Drag::TrigLevel => {
+                    st.trigger.level = y_to_v(ts, p.y.clamp(plot.top(), plot.bottom()));
+                }
+                Drag::TrigPos => {
+                    st.hpos = (((p.x - plot.left()) / plot.width()) as f64).clamp(0.0, 1.0);
+                }
+                Drag::CursorT(i) => self.s.cursor_t[i] = x_to_t(p.x.clamp(plot.left(), plot.right())),
+                Drag::CursorV(i) => self.s.cursor_v[i] = y_to_v(self.s.cursor_ch, p.y.clamp(plot.top(), plot.bottom())),
             }
         }
         if resp.drag_stopped() {
@@ -460,13 +425,17 @@ pub(super) fn trace_points(
                 }
             }
             let x = t_to_x(f.t0 + (i0 as f64 + i1 as f64) * 0.5 * f.dt);
+            if lo > hi {
+                pts.push(pos2(x, f32::NAN));
+                continue;
+            }
             let (first, second) = if ilo <= ihi { (lo, hi) } else { (hi, lo) };
             pts.push(pos2(x, v_to_y(first as f64)));
             if hi != lo {
                 pts.push(pos2(x, v_to_y(second as f64)));
             }
         }
-    } else if n * 4 < w {
+    } else if n * 4 < w && d[a..b].iter().all(|v| v.is_finite()) {
         // sin(x)/x reconstruction for very few samples on screen
         let steps = (w / n.max(1)).clamp(4, 32);
         let half = 12i64;
@@ -504,6 +473,15 @@ pub(super) fn trace_points(
         }
     }
     pts
+}
+
+/// Draw a trace, broken where there is no value.
+pub(super) fn draw_trace(painter: &egui::Painter, pts: Vec<Pos2>, stroke: Stroke) {
+    for part in pts.split(|p| !p.y.is_finite()) {
+        if part.len() >= 2 {
+            painter.line(part.to_vec(), stroke);
+        }
+    }
 }
 
 pub(super) fn marker_right(p: &egui::Painter, tip: Pos2, color: Color32, label: &str) {
