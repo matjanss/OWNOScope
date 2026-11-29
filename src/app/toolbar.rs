@@ -62,9 +62,12 @@ impl OscApp {
                 if ui.button("Save image…").on_hover_text("Save a picture of the window").clicked() {
                     self.save_image();
                 }
-                if ui.button("Load reference…").on_hover_text("Show a saved CSV capture behind the traces").clicked()
+                if ui
+                    .button("Load references…")
+                    .on_hover_text("Show saved CSV captures behind the traces, up to eight")
+                    .clicked()
                 {
-                    self.load_reference();
+                    self.load_references();
                 }
                 ui.separator();
                 if ui.button("Save setup…").clicked() {

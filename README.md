@@ -14,7 +14,7 @@ No Java, no Mono, no libusb: one Rust program for macOS (Apple silicon), Linux a
 - Current display per channel for shunt resistors and current probes: set the
   sensitivity in mV/A (1 Ω shunt = 1000 mV/A) and the scales, trigger, cursors,
   readings, spectrum and CSV are in amps. Math gives W (V × A), Ω (V ÷ A) or S.
-  A probe ratio, if any, still applies first. A saved reference trace is hidden
+  A probe ratio, if any, still applies first. A reference trace is hidden
   while its channel shows the other unit
 - Measurements: frequency, period, Vpp, max, min, mean, RMS, top, base, amplitude,
   positive and negative duty cycle, pulse widths, rise and fall time, overshoot, preshoot, phase,
@@ -26,7 +26,10 @@ No Java, no Mono, no libusb: one Rust program for macOS (Apple silicon), Linux a
   and a histogram
 - Math trace: CH1 + − × ÷ CH2, or inverted CH1 / CH2, with its own readings,
   statistics and voltage cursors
-- Time and level cursors, reference trace, overload warning
+- Time and level cursors, overload warning
+- Up to eight named reference traces, kept from the screen or loaded from saved
+  captures, each shown or hidden by itself and drawn with its name (they are gone when
+  the program closes; "Save…" writes one to a file)
 - Display options: lines or dots, trace colours, grid brightness, and persistence: the
   last 10 captures, 0.5 to 30 s, or infinite, optionally colour-graded by how often
   the signal passes (blue rarely, red every time). Timed and graded persistence start
@@ -49,7 +52,7 @@ No Java, no Mono, no libusb: one Rust program for macOS (Apple silicon), Linux a
   dashed lines with the resulting logic trace
 - Auto set that locks on to the signal (ranges, timebase, trigger)
 - Averaging (2 … 64 captures) and a software low-pass filter per channel
-- CSV and PNG export, CSV reference trace, saved setups, device log
+- CSV and PNG export, saved setups, device log
 - Open a saved capture (File → Open capture) in place of the live signal: zoom,
   cursors, readings, spectrum and decoding work on it; Run goes back to the live
   signal and the settings it had

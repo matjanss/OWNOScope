@@ -40,6 +40,7 @@ and those that need you, the scope and some signals (section "Your tests").
 | 2026-11-29 | Demo signal decoded on both channels, CH1 threshold by hand: logic traces, character boxes, controls and list look right (screenshots) | Pass |
 | 2026-11-29 | `cargo test`: 116 tests, including I2C (repeated start, broken bytes, a record begun mid-transfer), SPI (four modes, 4 to 32 bits, both orders, cut records) and both in the window | Pass |
 | 2026-11-29 | `cargo test`: 124 tests, including persistence times and counts, restart on a new view, holding while stopped, dots, old settings carried over | Pass |
+| 2026-11-29 | `cargo test`: 125 tests, including eight references from files and the screen, a full list and a missing file | Pass |
 
 **Averaging and rise time.** An edge faster than the sample spacing always gave a
 trigger point halfway between two samples. Averaging then moved each capture by that
@@ -95,6 +96,7 @@ Views and Measurements menus (the screen was blanked).
 | 2026-11-29 | Run D, `--bench i2c` and `--bench spi`: write, read at 400 kHz, repeated start, unanswered address at 10 kHz; SPI modes 0 to 3, 1 MHz, 4, 12 and 16 bits, LSB first, long pauses; 8 captures each | 13 of 13 pass |
 | 2026-11-29 | Live window, I2C write and read from the generator at 100 µs/div: boxes, logic traces and status line right (screenshot) | Pass |
 | 2026-11-29 | Run E: infinite colour-graded persistence of a 1 kHz square and an unsynchronised 3 kHz sine, and dots with changed colours (screenshots) | Pass |
+| 2026-11-29 | Two reference files loaded over the demo signal: colours and names right (screenshot) | Pass |
 
 **The generator as a reference.** Frequencies, duty cycles, delays and serial data are
 reliable. Levels are not: the DAC read 0.08 V for 0 and 2.40 V for 2.5. Its sine runs
@@ -186,7 +188,9 @@ not wait for it.
 - [x] "+Duty" and "−Duty" add up to about 100 %. (Bench.)
 
 ### File menu
-- [ ] Save CSV, then Load reference with that file: the grey trace overlaps the signal.
+- [ ] Save CSV, then "Load references…" with that file: the pale trace overlaps the signal.
+- [ ] "Reference traces": keep several from the screen, rename, hide, remove and
+      "Save…" one; choose several files at once in "Load…".
 - [ ] Save image: the PNG shows the whole window.
 - [ ] Save setup, change several controls, Load setup: everything returns.
 

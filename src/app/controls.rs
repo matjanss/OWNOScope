@@ -16,6 +16,7 @@ impl OscApp {
             self.math_cursor_box(ui);
             self.views_box(ui);
             self.display_box(ui);
+            self.references_box(ui);
             self.decode_box(ui);
             self.connection_box(ui);
         });
@@ -362,18 +363,6 @@ impl OscApp {
                 }
             });
             ui.separator();
-            ui.horizontal(|ui| {
-                if ui.button("Save reference").clicked() {
-                    self.reference = self.frame.clone();
-                    self.s.show_reference = true;
-                }
-                ui.add_enabled_ui(self.reference.is_some(), |ui| {
-                    ui.checkbox(&mut self.s.show_reference, "Show");
-                    if ui.button("Clear").clicked() {
-                        self.reference = None;
-                    }
-                });
-            });
             if self.s.cursor_mode != CursorMode::Off {
                 if ui.button("Put cursors on screen").clicked() {
                     let st = *self.st();

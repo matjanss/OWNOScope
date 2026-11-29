@@ -30,6 +30,7 @@ mod display;
 mod firmware_dialog;
 mod keys;
 mod readouts;
+mod references;
 mod screen;
 mod toolbar;
 mod views;
@@ -68,7 +69,6 @@ pub struct Saved {
     /// Brightness of the grid, 1 as designed.
     grid: f32,
     colours: display::Colours,
-    show_reference: bool,
     /// Readings shown in the table.
     metrics: Vec<Metric>,
     statistics: bool,
@@ -125,7 +125,6 @@ impl Default for Saved {
             dots: false,
             grid: 1.0,
             colours: Default::default(),
-            show_reference: true,
             metrics: Metric::defaults(),
             statistics: false,
             xy: false,
@@ -280,7 +279,7 @@ pub struct OscApp {
     screenshot: Option<ScreenshotJob>,
     /// "Save image" was chosen: take the picture on the next frame.
     image_request: Option<PathBuf>,
-    reference: Option<Arc<Frame>>,
+    references: Vec<references::Reference>,
     opened: Option<Opened>,
     /// What to return to from each area zoomed into.
     zoom_back: Vec<views::Zoomed>,
@@ -353,7 +352,7 @@ impl OscApp {
             last_frames: 0,
             pushed: None,
             message: None,
-            reference: None,
+            references: Vec::new(),
             opened: None,
             zoom_back: Vec::new(),
             history: Default::default(),
@@ -769,6 +768,42 @@ mod tests {
         s.colours = Default::default();
         let back: Saved = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
         assert_eq!(back.persist, Persist::Seconds(2.0));
+    }
+
+    #[test]
+    fn eight_named_references_draw_and_save() {
+        let mut app = draw(Saved::default(), [1360.0, 820.0]);
+        let frame = app.frame.clone().unwrap();
+        // One from a file, then from the screen until no place is left.
+        let text = export::to_csv(&frame, &frame.settings);
+        let file = std::env::temp_dir().join(format!("owonscope-ref-{}.csv", std::process::id()));
+        std::fs::write(&file, text).unwrap();
+        app.add_reference_files(&[file.clone(), file.with_extension("missing")]);
+        assert_eq!(app.references.len(), 1);
+        assert_eq!(app.references[0].name, file.file_stem().unwrap().to_string_lossy());
+        assert!(app.message.as_ref().unwrap().contains("missing"), "{:?}", app.message);
+        for _ in 1..references::MAX {
+            assert!(app.add_reference(None, frame.clone()));
+        }
+        assert!(!app.add_reference(None, frame.clone()));
+        app.add_reference_files(std::slice::from_ref(&file));
+        assert!(app.message.as_ref().unwrap().contains("all 8"), "{:?}", app.message);
+        let _ = std::fs::remove_file(&file);
+        // A removed place is used again, with its number.
+        app.references.remove(2);
+        app.add_reference(None, frame);
+        assert_eq!(app.references.last().unwrap().name, "Ref 3");
+        app.references[1].shown = false;
+        let ctx = egui::Context::default();
+        for size in [[1360.0, 820.0], [900.0, 560.0]] {
+            let input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size.into())),
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| app.draw(ui));
+            output.textures_delta.clear();
+        }
+        app.on_exit();
     }
 
     #[test]

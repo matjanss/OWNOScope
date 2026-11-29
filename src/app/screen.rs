@@ -37,18 +37,8 @@ impl OscApp {
 
         let clip = ui.painter_at(plot);
 
-        // Reference trace (saved earlier) and afterglow of recent captures
-        if self.s.show_reference
-            && let Some(r) = self.reference.clone()
-        {
-            for c in 0..2 {
-                // A reference in volts says nothing on a scale in amps.
-                if let (true, Some(d)) = (st.ch[c].on && r.settings.ch[c].current == st.ch[c].current, &r.ch[c]) {
-                    let pts = trace_points(&r, d, tl, tr, plot, &t_to_x, |v| v_to_y(c, v));
-                    draw_trace(&clip, pts, Stroke::new(1.2, Color32::from_gray(200).gamma_multiply(0.55)));
-                }
-            }
-        }
+        // Reference traces (kept earlier) and afterglow of recent captures
+        self.draw_references(&clip, plot, &t_to_x, &v_to_y);
         if self.uses_raster() {
             self.draw_persistence(&clip, plot);
         } else if self.s.persist == Persist::Recent && self.history.len() > 1 {
