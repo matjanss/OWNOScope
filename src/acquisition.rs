@@ -12,8 +12,8 @@ use crate::demo::Demo;
 use crate::firmware;
 use crate::measure;
 use crate::processing::{self, Averager};
-use crate::settings::{HDIVS, Settings, Slope, SourcePref, TrigKind, TrigMode, WidthIs};
-use crate::vds1022::{self, ADC_LEAD, SAMPLES, Vds1022};
+use crate::settings::{Coupling, HDIVS, Settings, Slope, SourcePref, TrigKind, TrigMode, WidthIs};
+use crate::vds1022::{self, ADC_LEAD, ROLL_SAMPLES, SAMPLES, Vds1022};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum SourceKind {
@@ -34,6 +34,8 @@ pub struct Frame {
     /// Frequency from the scope's hardware counter, when it has one.
     pub hw_freq: [Option<f64>; 2],
     pub triggered: bool,
+    /// Roll mode's moving trace: the newest samples, not one finished capture.
+    pub rolling: bool,
     pub source: SourceKind,
     pub seq: u64,
     /// The settings this capture was made with.
@@ -256,6 +258,24 @@ fn width_fits(measured: f64, dt: f64, is: WidthIs, wanted: f64) -> bool {
     }
 }
 
+/// A channel's converter readings as values at the probe tip.
+fn to_values(s: &Settings, c: usize, counts: &[i8]) -> Vec<f32> {
+    counts.iter().map(|&x| s.ch[c].volts(x as f64) as f32).collect()
+}
+
+/// Filter the channels that ask for it, keeping their samples as captured.
+fn low_pass(s: &Settings, dt: f64, ch: &mut [Option<Vec<f32>>; 2], unprocessed: &mut [Option<Vec<f32>>; 2]) {
+    for c in 0..2 {
+        let cutoff = s.ch[c].low_pass;
+        if let Some(d) = &mut ch[c]
+            && cutoff > 0.0
+        {
+            unprocessed[c] = Some(d.clone());
+            processing::low_pass(d, dt, cutoff);
+        }
+    }
+}
+
 pub fn spawn(shared: Arc<Shared>, ctx: egui::Context) -> thread::JoinHandle<()> {
     thread::Builder::new().name("acquisition".into()).spawn(move || run(shared, ctx)).expect("spawn acquisition thread")
 }
@@ -263,6 +283,45 @@ pub fn spawn(shared: Arc<Shared>, ctx: egui::Context) -> thread::JoinHandle<()> 
 enum Opened {
     Ready(Box<Vds1022>),
     NeedFirmware(u32),
+}
+
+/// What decides the samples roll mode collects: the timebase, and for each channel
+/// whether it is on, its range, coupling and position. A change begins a new trace;
+/// anything else leaves the collected samples as they are.
+#[derive(Clone, Copy, PartialEq, Debug)]
+struct RollKey {
+    tdiv_idx: usize,
+    ch: [(bool, usize, Coupling, f64); 2],
+}
+
+impl RollKey {
+    fn of(s: &Settings) -> Self {
+        let ch = s.ch.map(|c| (c.on, c.vdiv_idx, c.coupling, c.hardware_offset_div()));
+        RollKey { tdiv_idx: s.tdiv_idx, ch }
+    }
+}
+
+/// A trace being collected in roll mode.
+struct Roll {
+    key: RollKey,
+    started: Instant,
+}
+
+impl Roll {
+    fn new(s: &Settings) -> Self {
+        Roll { key: RollKey::of(s), started: Instant::now() }
+    }
+
+    /// Samples taken since the trace began, and for how long that has been.
+    fn progress(&self, s: &Settings) -> (u64, f64) {
+        let seconds = self.started.elapsed().as_secs_f64();
+        ((seconds * s.sample_rate()) as u64, seconds)
+    }
+}
+
+/// How long to wait between two looks at a rolling trace.
+fn roll_pause(s: &Settings) -> Duration {
+    Duration::from_secs_f64((1.0 / s.sample_rate()).clamp(0.04, 0.2))
 }
 
 struct Runner {
@@ -281,6 +340,8 @@ struct Runner {
     forcing: bool,
     /// The scope still has to be told about it.
     send_force: bool,
+    /// The rolling trace, at timebases that have one.
+    roll: Option<Roll>,
 }
 
 fn run(shared: Arc<Shared>, ctx: egui::Context) {
@@ -306,6 +367,7 @@ impl Runner {
             averaged: 0,
             forcing: false,
             send_force: false,
+            roll: None,
         }
     }
 
@@ -338,6 +400,11 @@ impl Runner {
             self.need_firmware = None;
         } else if self.scope.is_none() {
             self.try_connect();
+        }
+
+        // A trace that was stopped or left cannot be taken up again.
+        if !s.running || !s.roll() {
+            self.roll = None;
         }
 
         if !s.running {
@@ -399,6 +466,7 @@ impl Runner {
                 self.shared.set_status(Status::Connected(info));
                 self.scope = Some(*d);
                 self.scope_gen = 0;
+                self.roll = None;
                 self.need_firmware = None;
             }
             Ok(Opened::NeedFirmware(g)) => {
@@ -461,15 +529,7 @@ impl Runner {
     ) -> Option<Frame> {
         let dt = 1.0 / s.sample_rate();
         let mut unprocessed: [Option<Vec<f32>>; 2] = [None, None];
-        for c in 0..2 {
-            let cutoff = s.ch[c].low_pass;
-            if let Some(d) = &mut ch[c]
-                && cutoff > 0.0
-            {
-                unprocessed[c] = Some(d.clone());
-                processing::low_pass(d, dt, cutoff);
-            }
-        }
+        low_pass(s, dt, &mut ch, &mut unprocessed);
         let t = &s.trigger;
         let cross = ch[t.source].as_ref().and_then(|d| find_trigger(d, s, dt, expected));
         // Only accept a crossing close to where the trigger should be. A forced
@@ -520,6 +580,7 @@ impl Runner {
             ch,
             hw_freq: [None, None],
             triggered,
+            rolling: false,
             source,
             seq: self.seq,
             settings: *s,
@@ -528,7 +589,52 @@ impl Runner {
         })
     }
 
+    /// The moving trace of roll mode, made of the newest samples: the last of them
+    /// sits at the right edge of the screen.
+    fn roll_frame(&mut self, s: &Settings, mut ch: [Option<Vec<f32>>; 2], source: SourceKind) -> Option<Frame> {
+        let dt = 1.0 / s.sample_rate();
+        let len = ch.iter().flatten().map(Vec::len).max()?;
+        if len < 2 {
+            return None;
+        }
+        let mut unprocessed: [Option<Vec<f32>>; 2] = [None, None];
+        low_pass(s, dt, &mut ch, &mut unprocessed);
+        self.seq += 1;
+        Some(Frame {
+            dt,
+            t0: s.t_right() - (len - 1) as f64 * dt,
+            ch,
+            hw_freq: [None, None],
+            triggered: false,
+            rolling: true,
+            source,
+            seq: self.seq,
+            settings: *s,
+            unprocessed,
+            overload: [false; 2],
+        })
+    }
+
+    fn demo_roll_step(&mut self, s: &Settings) {
+        let key = RollKey::of(s);
+        if self.roll.as_ref().is_none_or(|r| r.key != key) {
+            self.roll = Some(Roll::new(s));
+        }
+        let (taken, _) = self.roll.as_ref().unwrap().progress(s);
+        let len = taken.min(ROLL_SAMPLES as u64);
+        let [a, b] = self.demo.roll(s, taken - len, len as usize);
+        let ch = [s.ch[0].on.then_some(a), s.ch[1].on.then_some(b)];
+        if let Some(f) = self.roll_frame(s, ch, SourceKind::Demo) {
+            self.publish(f);
+        }
+        thread::sleep(roll_pause(s));
+    }
+
     fn demo_step(&mut self, s: &Settings) {
+        if s.roll() {
+            self.shared.waiting.store(false, Ordering::Relaxed);
+            return self.demo_roll_step(s);
+        }
         let start = Instant::now();
         let n = s.screen_samples();
         let raw = self.demo.capture(s, n * 2 + 64);
@@ -550,7 +656,40 @@ impl Runner {
         }
     }
 
+    fn scope_roll_step(&mut self, s: &Settings, generation: u64) -> Result<(), String> {
+        let d = self.scope.as_mut().unwrap();
+        // Setting the scope up again would disturb the trace: only when it has to be.
+        let key = RollKey::of(s);
+        if self.scope_gen == 0 || self.roll.as_ref().is_none_or(|r| r.key != key) {
+            d.verbose = true;
+            d.configure(s)?;
+            self.roll = Some(Roll::new(s));
+        }
+        self.scope_gen = generation;
+        d.verbose = self.shared.frames.load(Ordering::Relaxed) < 3;
+        // Counted before the samples are fetched, so none older than the trace get in.
+        let (taken, _) = self.roll.as_ref().unwrap().progress(s);
+        let len = taken.min(ROLL_SAMPLES as u64) as usize;
+        let Some(raw) = d.get_data([s.ch[0].on, s.ch[1].on])? else {
+            thread::sleep(Duration::from_millis(10));
+            return Ok(());
+        };
+        let ch = std::array::from_fn(|c| {
+            let samples = &raw[c].as_ref()?.samples;
+            Some(to_values(s, c, &samples[samples.len() - len..]))
+        });
+        if let Some(f) = self.roll_frame(s, ch, SourceKind::Scope) {
+            self.publish(f);
+        }
+        thread::sleep(roll_pause(s));
+        Ok(())
+    }
+
     fn scope_step(&mut self, s: &Settings, generation: u64) -> Result<(), String> {
+        if s.roll() {
+            self.shared.waiting.store(false, Ordering::Relaxed);
+            return self.scope_roll_step(s, generation);
+        }
         let d = self.scope.as_mut().unwrap();
         if self.scope_gen != generation {
             d.verbose = true;
@@ -586,8 +725,7 @@ impl Runner {
         let mut hw_freq = [None, None];
         for c in 0..2 {
             if let Some(b) = &raw[c] {
-                let cs = &s.ch[c];
-                ch[c] = Some(b.samples.iter().map(|&x| cs.volts(x as f64) as f32).collect());
+                ch[c] = Some(to_values(s, c, &b.samples));
                 hw_freq[c] = b.freq;
             }
         }
@@ -609,7 +747,7 @@ impl Runner {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::settings::MathOp;
+    use crate::settings::{MathOp, nearest_tdiv};
 
     fn pulses() -> Vec<f32> {
         // Rising crossings of 0.5 at 9.5, 29.5, 49.5.
@@ -740,6 +878,67 @@ mod tests {
             assert!(shared.single_done.swap(false, Ordering::Relaxed), "{before:?}");
             assert_eq!(shared.latest.lock().unwrap().as_ref().unwrap().settings.trigger.mode, TrigMode::Single);
         }
+    }
+
+    fn slow(mode: TrigMode) -> Settings {
+        let mut s = Settings { tdiv_idx: nearest_tdiv(0.5), source: SourcePref::Demo, ..Settings::default() };
+        s.trigger.mode = mode;
+        s
+    }
+
+    #[test]
+    fn roll_mode_starts_below_the_slowest_ordinary_timebase() {
+        assert!(!Settings { tdiv_idx: nearest_tdiv(0.2), ..Settings::default() }.roll());
+        assert!(slow(TrigMode::Auto).roll());
+    }
+
+    #[test]
+    fn a_rolling_trace_ends_at_the_right_edge_of_the_screen() {
+        let s = slow(TrigMode::Auto);
+        let mut r = Runner::new(Shared::new(s, None), egui::Context::default());
+        assert!(r.roll_frame(&s, [Some(vec![0.0]), None], SourceKind::Demo).is_none());
+        let f = r.roll_frame(&s, [Some(vec![0.0; 100]), Some(vec![0.0; 100])], SourceKind::Demo).unwrap();
+        assert!(f.rolling && !f.triggered);
+        assert!((f.t0 + 99.0 * f.dt - s.t_right()).abs() < 1e-9);
+    }
+
+    #[test]
+    fn only_changes_to_the_samples_start_a_rolling_trace_again() {
+        let s = slow(TrigMode::Auto);
+        let mut other = s;
+        (other.hpos, other.trigger.level, other.trigger.mode) = (0.7, 2.0, TrigMode::Normal);
+        (other.ch[0].probe, other.ch[0].low_pass) = (10, 100.0);
+        assert_eq!(RollKey::of(&s), RollKey::of(&other));
+        for change in [
+            |s: &mut Settings| s.tdiv_idx += 1,
+            |s: &mut Settings| s.ch[0].vdiv_idx += 1,
+            |s: &mut Settings| s.ch[1].offset_div += 0.5,
+            |s: &mut Settings| s.ch[1].coupling = Coupling::AC,
+            |s: &mut Settings| s.ch[1].on = false,
+        ] {
+            let mut other = s;
+            change(&mut other);
+            assert_ne!(RollKey::of(&s), RollKey::of(&other));
+        }
+    }
+
+    #[test]
+    fn the_demo_signal_rolls_in() {
+        let s = slow(TrigMode::Auto);
+        let shared = Shared::new(s, None);
+        let mut r = Runner::new(shared.clone(), egui::Context::default());
+        r.step();
+        r.step();
+        r.step();
+        let f = shared.latest.lock().unwrap().clone().unwrap();
+        let first = f.ch[0].as_ref().unwrap().len();
+        r.step();
+        let g = shared.latest.lock().unwrap().clone().unwrap();
+        assert!(g.rolling && g.ch[0].as_ref().unwrap().len() > first && g.seq > f.seq);
+        // Stopping ends the trace.
+        shared.settings.lock().unwrap().running = false;
+        r.step();
+        assert!(r.roll.is_none());
     }
 
     #[test]

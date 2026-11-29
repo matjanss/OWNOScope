@@ -60,13 +60,15 @@ saved data or needs a generator upload.
   mode bit and the negative-pulse condition codes differ from FlorentBR's description
   (`trigger_word` in `src/vds1022.rs`): verify protocol facts from there on the scope.
   An arming level of -128 never arms; the driver keeps it within ±126.
+- Roll mode (500 ms/div and slower): `GET_DATA` always answers with the newest samples,
+  the latest at the end, moving on by single samples; the first three are junk. The
+  cursor in the header counts in eights and restarts when settings are sent: not used.
 
 - macOS (Apple silicon): the user confirmed the 0.1.0 release package working
   (2026-11-29).
 
 ## Not yet verified
 - USB access on Windows (WinUSB via Zadig). It builds in CI.
-- Slowest timebase is 200 ms (no roll mode).
 
 ## Next steps
 See TODO.md for open features and TESTPLAN.md for bench tests still to be done.

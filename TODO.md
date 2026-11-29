@@ -96,7 +96,7 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
       0.1.0 keeps the old one)
 
 ### Run G: roll mode (USB, scope plugged in; on its own, it is large)
-- [ ] Roll mode, then timebases from 500 ms to 100 s/div
+- [x] Roll mode, then timebases from 500 ms to 100 s/div
 - [ ] Single and Normal triggering in roll mode
 
 ### Run H: acquisition (USB, needs you at the bench)

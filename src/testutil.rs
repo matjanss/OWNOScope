@@ -13,6 +13,7 @@ pub fn frame(settings: Settings, ch: [Option<Vec<f32>>; 2]) -> Frame {
         ch,
         hw_freq: [None, None],
         triggered: true,
+        rolling: false,
         source: SourceKind::Demo,
         seq: 1,
         settings,

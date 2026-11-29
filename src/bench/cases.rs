@@ -886,6 +886,92 @@ fn saved_capture(rig: &mut Rig) -> Check {
     Ok(format!("{} lines; frequency, Vpp and delay agree", text.lines().count()))
 }
 
+/// Rolling captures with these settings until one passes `done`, which it returns,
+/// with the time that took.
+fn roll_until(
+    rig: &mut Rig,
+    s: Settings,
+    seconds: f64,
+    done: impl Fn(&Frame) -> bool,
+) -> Result<(Arc<Frame>, f64), String> {
+    rig.scope.push(s);
+    let (started, mut seen) = (Instant::now(), rig.scope.seq());
+    while started.elapsed().as_secs_f64() < seconds {
+        let f = rig.scope.next(&s, seen, Duration::from_secs(5))?.ok_or("the trace stopped moving")?;
+        seen = f.seq;
+        rig.last = Some(f.clone());
+        if done(&f) {
+            return Ok((f, started.elapsed().as_secs_f64()));
+        }
+    }
+    Err(format!("not there after {seconds} s"))
+}
+
+fn samples(f: &Frame) -> usize {
+    f.ch[0].as_ref().map_or(0, Vec::len)
+}
+
+/// Slow squares at 500 ms/div: the trace grows at the sample rate until it fills the
+/// screen, reads right, and its newest end follows the signal at once.
+fn roll(rig: &mut Rig) -> Check {
+    rig.signal(&["square 1 1", "square 2 2 duty=25"])?;
+    let s = base(0.5);
+    let (first, after) = roll_until(rig, s, 3.0, |f| samples(f) >= 1000)?;
+    near("seconds for the first 1000 samples", after, 1.0, 0.4)?;
+    if !first.rolling || first.triggered {
+        return Err("not a rolling trace".into());
+    }
+    let (full, _) = roll_until(rig, s, 8.0, |f| samples(f) >= 5090)?;
+    let all = analyses(std::slice::from_ref(&full));
+    not_clipped(&all)?;
+    let mut text = Vec::new();
+    for (c, hz, duty) in [(0, 1.0, 0.5), (1, 2.0, 0.25)] {
+        let f = reading(&all, c, "frequency", |m| m.freq)?;
+        near(&format!("CH{} frequency", c + 1), f, hz, hz * 0.005)?;
+        near(&format!("CH{} duty", c + 1), reading(&all, c, "duty", |m| m.duty)?, duty, 0.01)?;
+        near(&format!("CH{} amplitude", c + 1), reading(&all, c, "amplitude", |m| Some(m.top - m.base))?, HIGH, 0.5)?;
+        text.push(format!("CH{} {f:.4} Hz", c + 1));
+    }
+    // A steady level, then a step: how soon it shows at the right edge.
+    rig.signal(&["level 1 0"])?;
+    let newest =
+        |f: &Frame, high: bool| f.ch[0].as_ref().is_some_and(|d| d.iter().rev().take(20).all(|&v| (v > 1.6) == high));
+    roll_until(rig, s, 3.0, |f| newest(f, false))?;
+    rig.signal(&["level 1 1"])?;
+    let (_, late) = roll_until(rig, s, 3.0, |f| newest(f, true))?;
+    near("seconds until a step shows", late, 0.0, 0.4)?;
+    Ok(format!("{}, a step shows after {late:.2} s", text.join(", ")))
+}
+
+/// A slower timebase, a change that starts the trace again, and the way back to an
+/// ordinary timebase.
+fn roll_changes(rig: &mut Rig) -> Check {
+    rig.signal(&["square 1 2"])?;
+    let mut s = base(2.0);
+    let (f, _) = roll_until(rig, s, 8.0, |f| samples(f) >= 1250)?;
+    let all = analyses(std::slice::from_ref(&f));
+    let hz = reading(&all, 0, "frequency", |m| m.freq)?;
+    near("frequency at 2 s/div", hz, 2.0, 0.02)?;
+    // Another trigger level leaves the trace alone, another range does not.
+    s.trigger.level = 1.0;
+    let (kept, _) = roll_until(rig, s, 2.0, |_| true)?;
+    if samples(&kept) < 1250 {
+        return Err(format!("the trigger level cut the trace to {} samples", samples(&kept)));
+    }
+    s.ch[0].vdiv_idx += 1;
+    roll_until(rig, s, 3.0, |f| samples(f) < 500)?;
+    let (f, _) = roll_until(rig, s, 8.0, |f| samples(f) >= 1000)?;
+    let swing = reading(&analyses(std::slice::from_ref(&f)), 0, "amplitude", |m| Some(m.top - m.base))?;
+    near("amplitude after a change of range", swing, HIGH, 0.5)?;
+    // The slowest timebase gives its first samples within a second or two.
+    let (slow, after) = roll_until(rig, base(100.0), 5.0, |f| samples(f) >= 10)?;
+    rig.signal(&["square 1 1000"])?;
+    let frames = rig.capture(base(500e-6), CAPTURES)?;
+    let back = reading(&analyses(&frames), 0, "frequency", |m| m.freq)?;
+    near("frequency back at 500 µs/div", back, 1000.0, 5.0)?;
+    Ok(format!("{hz:.3} Hz at 2 s/div, {} samples after {after:.1} s at 100 s/div, then {back:.1} Hz", samples(&slow)))
+}
+
 pub(super) fn all() -> Vec<Case> {
     let mut cases = vec![case("dc levels", dc_levels)];
     for (hz, duty) in [(50.0, 50.0), (1e3, 20.0), (100e3, 50.0), (1e6, 50.0), (10e6, 50.0)] {
@@ -921,6 +1007,8 @@ pub(super) fn all() -> Vec<Case> {
     cases.push(case("auto set on CH2", |rig| auto_set(rig, 1, 1e3)));
     cases.push(case("single while running", single));
     cases.push(case("force trigger", force));
+    cases.push(case("roll", roll));
+    cases.push(case("roll changes", roll_changes));
     cases
 }
 
@@ -973,6 +1061,6 @@ mod tests {
         unique.dedup();
         assert_eq!(unique.len(), names.len());
         assert_eq!(timebase_holding(21e-3).unwrap(), nearest_tdiv(5e-3));
-        assert!(timebase_holding(3.0).is_err());
+        assert!(timebase_holding(3000.0).is_err());
     }
 }

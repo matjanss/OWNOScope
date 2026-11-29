@@ -205,6 +205,7 @@ impl OscApp {
 
     pub(super) fn horizontal_box(&mut self, ui: &mut Ui) {
         let rate = self.sample_rate();
+        let roll = self.opened.is_none() && self.st().roll();
         egui::CollapsingHeader::new(RichText::new("Horizontal").strong()).default_open(true).show(ui, |ui| {
             let st = &mut self.s.settings;
             egui::Grid::new("hgrid").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
@@ -236,16 +237,19 @@ impl OscApp {
 
                 ui.label("Average");
                 let name = |n: u16| if n > 1 { format!("{n} captures") } else { "Off".into() };
-                egui::ComboBox::from_id_salt("average")
-                    .width(110.0)
-                    .selected_text(name(st.average))
-                    .show_ui(ui, |ui| {
-                        for n in AVERAGES {
-                            ui.selectable_value(&mut st.average, n, name(n));
-                        }
-                    })
-                    .response
-                    .on_hover_text("Mean of the last triggered captures: less noise on a repeating signal");
+                ui.add_enabled_ui(!roll, |ui| {
+                    egui::ComboBox::from_id_salt("average")
+                        .width(110.0)
+                        .selected_text(if roll { name(1) } else { name(st.average) })
+                        .show_ui(ui, |ui| {
+                            for n in AVERAGES {
+                                ui.selectable_value(&mut st.average, n, name(n));
+                            }
+                        })
+                        .response
+                        .on_hover_text("Mean of the last triggered captures: less noise on a repeating signal")
+                        .on_disabled_hover_text("Not in roll mode (500 ms/div and slower)");
+                });
                 ui.end_row();
 
                 ui.label("Sample rate");

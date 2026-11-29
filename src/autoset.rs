@@ -19,6 +19,8 @@ const RANGE_TDIV: f64 = 10e-3;
 const SLOW_RANGE_TDIV: f64 = 100e-3;
 /// First timebase of the frequency search.
 const FIRST_TDIV: f64 = 100e-9;
+/// Slowest timebase auto set goes to: roll mode would take far too long.
+const LAST_TDIV: f64 = 200e-3;
 /// Extra seconds to wait after switching input ranges.
 const RELAY_SETTLE: f64 = 0.3;
 /// Frames to skip after a change: the scope may still hand out an older capture.
@@ -165,14 +167,14 @@ impl AutoSet {
                 let period = read[src].filter(|m| m.vpp >= full.vpp * 0.5).and_then(|m| m.period);
                 if let Some(p) = period {
                     // About three periods across the screen.
-                    self.wanted.tdiv_idx = tdiv_at_least(3.0 * p / HDIVS);
+                    self.wanted.tdiv_idx = tdiv_at_least((3.0 * p / HDIVS).min(LAST_TDIV));
                     return self.next(Phase::Confirm, now);
                 }
-                if s.tdiv_idx + 1 >= TDIV.len() {
+                if s.tdiv_idx >= tdiv_at_least(LAST_TDIV) {
                     self.wanted.tdiv_idx = tdiv_at_least(RANGE_TDIV);
                     return self.finish("The signal does not repeat often enough to lock the timebase.".into());
                 }
-                self.wanted.tdiv_idx = tdiv_at_least(s.tdiv() * 4.0);
+                self.wanted.tdiv_idx = tdiv_at_least((s.tdiv() * 4.0).min(LAST_TDIV));
                 self.next(Phase::Search, now)
             }
             Phase::Confirm => {
@@ -300,6 +302,7 @@ mod tests {
             ch,
             hw_freq: [None, None],
             triggered: true,
+            rolling: false,
             source: SourceKind::Demo,
             seq: shot as u64,
             settings: *s,

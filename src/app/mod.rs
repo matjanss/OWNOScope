@@ -428,7 +428,12 @@ impl OscApp {
                 self.reset_statistics();
                 self.history.clear();
             }
-            self.history.push_back(f.clone());
+            // A moving trace would only smear.
+            if f.rolling {
+                self.history.clear();
+            } else {
+                self.history.push_back(f.clone());
+            }
             while self.history.len() > 10 {
                 self.history.pop_front();
             }
@@ -833,6 +838,25 @@ mod tests {
             let rows = (0..crate::persistence::ROWS).filter(|&r| raster.hits(0, 200, r) > 0).count();
             assert!(rows > 0, "{persist:?}");
         }
+    }
+
+    #[test]
+    fn roll_mode_draws_a_plain_moving_trace_without_statistics() {
+        let ctx = egui::Context::default();
+        let mut s = Saved { persist: Persist::Infinite, graded: true, statistics: true, ..Saved::default() };
+        (s.settings.source, s.settings.tdiv_idx) = (SourcePref::Demo, nearest_tdiv(0.5));
+        let mut app = OscApp::build(&ctx, s, None);
+        let started = Instant::now();
+        // Long enough for several looks at the trace.
+        while started.elapsed().as_secs_f64() < 0.6 {
+            let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
+            output.textures_delta.clear();
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        app.on_exit();
+        assert!(app.frame.as_ref().is_some_and(|f| f.rolling));
+        assert!(!app.uses_raster() && app.history.is_empty());
+        assert_eq!((app.screen.raster.captures(), app.meas_stats[0][0].n), (0, 0));
     }
 
     #[test]
