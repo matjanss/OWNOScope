@@ -70,8 +70,8 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 - [ ] Histograms of other readings (SW)
 - [ ] Runt / window / timeout / two-channel pattern triggers by re-arm + filter (SW;
       timeout needs roll mode)
-- [ ] Serial decode UART / I2C / SPI, then CAN / LIN; protocol trigger after decode
-      (SW, limited by the 5K record)
+- [x] Serial decode UART (SW, limited to the visible record)
+- [ ] Serial decode I2C / SPI, then CAN / LIN; protocol trigger after decode (SW)
 - [ ] User math expressions, custom digital filters, differentiate / integrate (SW)
 - [ ] Slow-signal eye diagram (SW, builds on colour-graded persistence)
 - [ ] Read the vendor's CAP waveform files (SW)
@@ -82,7 +82,9 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 
 ## Platforms and project
 - [x] Initial git commit; ignore `shots/`
-- [ ] Verify macOS build and USB access; verify Windows with WinUSB
+- [x] macOS and Windows build and pass the tests (GitHub Actions, started by hand)
+- [ ] Verify USB access on macOS, and on Windows with WinUSB
+- [ ] Releases with ready-made programs; signing for macOS
 - [x] `--probe` in `--help`
 - [x] Console output of `--probe` from Windows release builds (check on Windows)
 - [x] README: describe the new display and math features

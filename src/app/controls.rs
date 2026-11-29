@@ -246,7 +246,7 @@ impl OscApp {
     }
 
     pub(super) fn math_cursor_box(&mut self, ui: &mut Ui) {
-        egui::CollapsingHeader::new(RichText::new("Math & cursors").strong()).default_open(false).show(ui, |ui| {
+        egui::CollapsingHeader::new(RichText::new("Math & cursors").strong()).default_open(cfg!(test)).show(ui, |ui| {
             egui::Grid::new("mgrid").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
                 ui.label("Math trace");
                 egui::ComboBox::from_id_salt("math").width(110.0).selected_text(math_label(self.s.math)).show_ui(
@@ -313,7 +313,7 @@ impl OscApp {
     }
 
     pub(super) fn views_box(&mut self, ui: &mut Ui) {
-        egui::CollapsingHeader::new(RichText::new("Views").strong()).default_open(false).show(ui, |ui| {
+        egui::CollapsingHeader::new(RichText::new("Views").strong()).default_open(cfg!(test)).show(ui, |ui| {
             let s = &mut self.s;
             ui.checkbox(&mut s.xy, "XY: CH1 against CH2");
             ui.add_enabled_ui(!s.xy, |ui| {
@@ -377,7 +377,7 @@ impl OscApp {
     }
 
     pub(super) fn decode_box(&mut self, ui: &mut Ui) {
-        egui::CollapsingHeader::new(RichText::new("Serial decode (UART)").strong()).default_open(false).show(
+        egui::CollapsingHeader::new(RichText::new("Serial decode (UART)").strong()).default_open(cfg!(test)).show(
             ui,
             |ui| {
                 ui.checkbox(&mut self.s.uart.on, "Decode");
@@ -433,39 +433,42 @@ impl OscApp {
     }
 
     pub(super) fn connection_box(&mut self, ui: &mut Ui) {
-        egui::CollapsingHeader::new(RichText::new("Scope connection").strong()).default_open(false).show(ui, |ui| {
-            ui.horizontal(|ui| {
-                let st = &mut self.s.settings;
-                ui.selectable_value(&mut st.source, SourcePref::Auto, "Auto")
-                    .on_hover_text("Use the scope when plugged in, otherwise the demo signal");
-                ui.selectable_value(&mut st.source, SourcePref::Scope, "Scope only");
-                ui.selectable_value(&mut st.source, SourcePref::Demo, "Demo");
-            });
-            if ui.button("Reconnect").on_hover_text("Close and reopen the USB connection").clicked() {
-                self.shared.reconnect.store(true, Ordering::Relaxed);
-                self.firmware_dismissed = false;
-            }
-            ui.add_space(4.0);
-            ui.label("FPGA firmware");
-            match &self.s.firmware_override {
-                None => {
-                    ui.label(
-                        RichText::new("OWON's image for your board, downloaded when first needed.").weak().small(),
-                    );
+        egui::CollapsingHeader::new(RichText::new("Scope connection").strong()).default_open(cfg!(test)).show(
+            ui,
+            |ui| {
+                ui.horizontal(|ui| {
+                    let st = &mut self.s.settings;
+                    ui.selectable_value(&mut st.source, SourcePref::Auto, "Auto")
+                        .on_hover_text("Use the scope when plugged in, otherwise the demo signal");
+                    ui.selectable_value(&mut st.source, SourcePref::Scope, "Scope only");
+                    ui.selectable_value(&mut st.source, SourcePref::Demo, "Demo");
+                });
+                if ui.button("Reconnect").on_hover_text("Close and reopen the USB connection").clicked() {
+                    self.shared.reconnect.store(true, Ordering::Relaxed);
+                    self.firmware_dismissed = false;
                 }
-                Some(p) => {
-                    ui.label(RichText::new(p.display().to_string()).monospace().small());
+                ui.add_space(4.0);
+                ui.label("FPGA firmware");
+                match &self.s.firmware_override {
+                    None => {
+                        ui.label(
+                            RichText::new("OWON's image for your board, downloaded when first needed.").weak().small(),
+                        );
+                    }
+                    Some(p) => {
+                        ui.label(RichText::new(p.display().to_string()).monospace().small());
+                    }
                 }
-            }
-            ui.horizontal(|ui| {
-                if ui.button("Use other file…").clicked() {
-                    self.pick_firmware();
-                }
-                if self.s.firmware_override.is_some() && ui.button("Use the standard one").clicked() {
-                    self.s.firmware_override = None;
-                    *self.shared.firmware.lock().unwrap() = None;
-                }
-            });
-        });
+                ui.horizontal(|ui| {
+                    if ui.button("Use other file…").clicked() {
+                        self.pick_firmware();
+                    }
+                    if self.s.firmware_override.is_some() && ui.button("Use the standard one").clicked() {
+                        self.s.firmware_override = None;
+                        *self.shared.firmware.lock().unwrap() = None;
+                    }
+                });
+            },
+        );
     }
 }

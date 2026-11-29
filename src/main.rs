@@ -112,6 +112,15 @@ fn main() -> eframe::Result {
         }
     }
 
+    if screenshot.is_some() {
+        // A blanked or locked screen delivers no frames: give up instead of hanging.
+        std::thread::spawn(|| {
+            std::thread::sleep(std::time::Duration::from_secs(60));
+            eprintln!("no screenshot after 60 s; is the screen blanked or locked?");
+            std::process::exit(1);
+        });
+    }
+
     eframe::run_native("OWNOScope", options, Box::new(move |cc| Ok(Box::new(app::OscApp::new(cc, screenshot, setup)))))
 }
 
