@@ -56,6 +56,7 @@ No Java, no Mono, no libusb: one Rust program for macOS (Apple silicon), Linux a
   dashed lines with the resulting logic trace
 - Auto set that locks on to the signal (ranges, timebase, trigger)
 - Averaging (2 … 64 captures) and a software low-pass filter per channel
+- The zoom window, spectrum and XY plot close with the × in their top right corner
 - Dark or light appearance, following the system or chosen under File → Settings; in
   light, the scope screen can stay dark. Each has its own trace colours
 - CSV and PNG export, saved setups, device log

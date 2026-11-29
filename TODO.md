@@ -84,8 +84,8 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
       (`src/app/theme.rs`)
 - [x] Settings page (File → Settings…), first with the appearance: follow the system,
       dark or light; the plots follow, or stay dark if chosen
-- [ ] An X in the top right corner of every view that opens below the main screen (zoom,
-      spectrum and the others), to close it without the menu
+- [x] An X in the top right corner of the zoom window, the spectrum and the XY plot, to
+      close them without the menu
 - [ ] Name: "OWNO Scope" wherever people read it (window title, toolbar, help text,
       README, app bundle, release and repository descriptions) and `ownoscope` instead
       of `owonscope` for the binary, package and release files (`release.yml`,

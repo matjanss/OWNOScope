@@ -935,7 +935,7 @@ mod tests {
         s.settings.source = SourcePref::Demo;
         (s.settings.trigger.kind, s.settings.trigger.level, s.settings.trigger.level2) = (TrigKind::Slope, 2.5, 0.5);
         let mut app = OscApp::build(&ctx, s, None);
-        let mut mouse = Mouse { ctx, time: 0.0, at: Pos2::ZERO };
+        let mut mouse = Mouse { ctx, time: 0.0, at: Pos2::ZERO, views: false };
         mouse.pass(&mut app, Vec::new());
         // CH1's zero is half a division up from the middle: 50 points a volt.
         let y = |volts: f32| 22.0 + 200.0 - (volts + 0.5) * 50.0;
@@ -1098,6 +1098,8 @@ mod tests {
         ctx: egui::Context,
         time: f64,
         at: Pos2,
+        /// With the views below the screen.
+        views: bool,
     }
 
     impl Mouse {
@@ -1111,7 +1113,8 @@ mod tests {
                 events,
                 ..Default::default()
             };
-            let mut output = self.ctx.run_ui(input, |ui| app.scope(ui));
+            let views = self.views;
+            let mut output = self.ctx.run_ui(input, |ui| if views { app.central(ui) } else { app.scope(ui) });
             output.textures_delta.clear();
         }
 
@@ -1135,6 +1138,13 @@ mod tests {
             self.button(app, false);
         }
 
+        fn click(&mut self, app: &mut OscApp, at: Pos2) {
+            self.time += 1.0;
+            self.move_to(app, at);
+            self.button(app, true);
+            self.button(app, false);
+        }
+
         fn double_click(&mut self, app: &mut OscApp, at: Pos2) {
             self.time += 1.0;
             self.move_to(app, at);
@@ -1150,7 +1160,7 @@ mod tests {
         let mut s = Saved { cursor_mode: CursorMode::Time, cursor_t: [0.0, 1e-3], ..Saved::default() };
         s.settings.source = SourcePref::Demo;
         let mut app = OscApp::build(&ctx, s, None);
-        let mut mouse = Mouse { ctx, time: 0.0, at: Pos2::ZERO };
+        let mut mouse = Mouse { ctx, time: 0.0, at: Pos2::ZERO, views: false };
         mouse.pass(&mut app, Vec::new());
         // The plot is 1000 by 400 points: 100 per time division, 50 per volts division.
         let at = |x: f32, y: f32| pos2(30.0 + x, 22.0 + y);
@@ -1203,6 +1213,28 @@ mod tests {
         // Nothing left to go back from.
         mouse.double_click(&mut app, at(500.0, 200.0));
         assert!(!app.s.zoom && app.zoom_back.is_empty());
+        app.on_exit();
+    }
+
+    #[test]
+    fn every_view_closes_with_its_own_button() {
+        let ctx = egui::Context::default();
+        let mut s = Saved { zoom: true, fft: true, ..Saved::default() };
+        s.settings.source = SourcePref::Demo;
+        let mut app = OscApp::build(&ctx, s, None);
+        let mut mouse = Mouse { ctx, time: 0.0, at: Pos2::ZERO, views: true };
+        mouse.pass(&mut app, Vec::new());
+        // In a window 432 points high the screen takes 198 and each view 112, with 5
+        // between them. With one view left the screen takes 250.
+        let corner = |top: f32| pos2(Mouse::SIZE.x - 12.0, top + 12.0);
+        mouse.click(&mut app, corner(203.0));
+        assert!(!app.s.zoom && app.s.fft);
+        mouse.click(&mut app, corner(255.0));
+        assert!(!app.s.fft);
+        app.s.xy = true;
+        mouse.pass(&mut app, Vec::new());
+        mouse.click(&mut app, corner(0.0));
+        assert!(!app.s.xy);
         app.on_exit();
     }
 

@@ -51,6 +51,24 @@ fn nice_step(v: f64) -> f64 {
     [1.0, 2.0, 5.0, 10.0].into_iter().map(|m| m * ten).find(|&s| s >= v * 0.999).unwrap_or(ten * 10.0)
 }
 
+/// Side of the button that closes a view.
+const CLOSE: f32 = 18.0;
+
+/// A × in the top right corner of the view in `rect`; true when clicked.
+fn close_button(ui: &Ui, pal: &theme::Palette, rect: Rect, name: &str) -> bool {
+    let at = Rect::from_min_size(pos2(rect.right() - CLOSE - 3.0, rect.top() + 3.0), vec2(CLOSE, CLOSE));
+    // Made after the view, so that it is on top of it.
+    let resp = ui.interact(at, ui.id().with(("close", name)), Sense::click());
+    let resp = resp.on_hover_text(format!("Close the {name}"));
+    let painter = ui.painter();
+    painter.rect_filled(at, 3.0, if resp.hovered() { pal.veil(40) } else { pal.backdrop(190) });
+    let arm = at.shrink(5.0);
+    let stroke = Stroke::new(1.5, if resp.hovered() { pal.text } else { pal.label });
+    painter.line_segment([arm.left_top(), arm.right_bottom()], stroke);
+    painter.line_segment([arm.left_bottom(), arm.right_top()], stroke);
+    resp.clicked()
+}
+
 /// A plot area with a margin for labels.
 fn plot_area(ui: &mut Ui, pal: &theme::Palette, margin: egui::Vec2) -> Option<(egui::Painter, Rect, egui::Response)> {
     let (rect, resp) = ui.allocate_exact_size(ui.available_size(), Sense::click_and_drag());
@@ -448,8 +466,13 @@ impl OscApp {
 
     /// Waveform (or XY) on top, with the zoom window and spectrum below when chosen.
     pub(super) fn central(&mut self, ui: &mut Ui) {
+        let pal = self.screen_pal();
         if self.s.xy {
+            let rect = ui.available_rect_before_wrap();
             self.xy_view(ui);
+            if close_button(ui, pal, rect, "XY plot") {
+                self.s.xy = false;
+            }
             return;
         }
         let extra = self.s.zoom as usize + self.s.fft as usize;
@@ -463,10 +486,17 @@ impl OscApp {
         let each = ((size.y - main) / extra as f32 - gap).floor().max(40.0);
         ui.allocate_ui(vec2(size.x, main), |ui| self.scope(ui));
         if self.s.zoom {
-            ui.allocate_ui(vec2(size.x, each), |ui| self.zoom_view(ui));
+            let rect = ui.allocate_ui(vec2(size.x, each), |ui| self.zoom_view(ui)).response.rect;
+            if close_button(ui, pal, rect, "zoom window") {
+                self.s.zoom = false;
+                self.zoom_back.clear();
+            }
         }
         if self.s.fft {
-            ui.allocate_ui(vec2(size.x, each), |ui| self.spectrum_view(ui));
+            let rect = ui.allocate_ui(vec2(size.x, each), |ui| self.spectrum_view(ui)).response.rect;
+            if close_button(ui, pal, rect, "spectrum") {
+                self.s.fft = false;
+            }
         }
     }
 }
