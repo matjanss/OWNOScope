@@ -195,7 +195,8 @@ the real scope, open "Device log", press "Copy all" and send the text along.
 ## License
 
 OWNOScope is under the [MIT license](LICENSE). That license does not cover OWON's FPGA
-images, which are downloaded separately.
+images, which are downloaded separately, or the IBM Plex Sans font built into the program,
+which is under the [SIL Open Font License](assets/fonts/OFL.txt).
 
 ## Bench tests with the signal generator
 

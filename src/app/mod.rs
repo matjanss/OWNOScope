@@ -289,6 +289,20 @@ pub struct OscApp {
     screen: display::Screen,
 }
 
+/// IBM Plex Sans, compiled in so that the window looks the same everywhere. egui's own
+/// fonts stay behind it for the symbols it lacks, and Hack for the fixed-width text.
+fn install_font(ctx: &egui::Context) {
+    const NAME: &str = "IBMPlexSans-Regular";
+    let mut fonts = egui::FontDefinitions::default();
+    let data = egui::FontData::from_static(include_bytes!("../../assets/fonts/IBMPlexSans-Regular.ttf"));
+    fonts.font_data.insert(NAME.into(), Arc::new(data));
+    let proportional = fonts.families.entry(egui::FontFamily::Proportional).or_default();
+    proportional.insert(0, NAME.into());
+    // The last resort, for shapes such as the square on the Stop button.
+    proportional.push("Hack".into());
+    ctx.set_fonts(fonts);
+}
+
 impl OscApp {
     pub fn new(
         cc: &eframe::CreationContext<'_>,
@@ -316,6 +330,7 @@ impl OscApp {
     fn build(egui_ctx: &egui::Context, mut s: Saved, screenshot: Option<PathBuf>) -> Self {
         s.settings.running = true;
         s.tidy();
+        install_font(egui_ctx);
 
         let mut style = (*egui_ctx.global_style()).clone();
         style.visuals = egui::Visuals::dark();
@@ -585,6 +600,23 @@ mod tests {
         }
         app.on_exit();
         app
+    }
+
+    #[test]
+    fn the_symbols_used_in_the_window_can_be_drawn() {
+        let ctx = egui::Context::default();
+        install_font(&ctx);
+        let mut output = ctx.run_ui(Default::default(), |_| {});
+        output.textures_delta.clear();
+        ctx.fonts_mut(|f| {
+            let definitions = f.definitions();
+            assert_eq!(definitions.families[&egui::FontFamily::Proportional][0], "IBMPlexSans-Regular");
+            for font in [FontId::proportional(13.0), FontId::monospace(13.0)] {
+                let missing: String =
+                    "ΩµσΔ→←↑↓↗↘×÷−±≥≤≈·…—–°²■▶●".chars().filter(|&c| !f.has_glyph(&font, c)).collect();
+                assert!(missing.is_empty(), "missing in {:?}: {missing}", font.family);
+            }
+        });
     }
 
     #[test]

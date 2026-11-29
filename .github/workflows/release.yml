@@ -82,6 +82,7 @@ jobs:
           codesign --force --sign - "$app"
           codesign --verify --strict "$app"
           cp README.md LICENSE "dist/$name/"
+          cp assets/fonts/OFL.txt "dist/$name/FONT-LICENSE.txt"
           (cd dist && ditto -c -k --keepParent "$name" "$name.zip")
 
       - name: Package for Linux
@@ -90,6 +91,7 @@ jobs:
           name="owonscope-$VERSION-${{ matrix.platform }}"
           mkdir -p "dist/$name"
           cp target/release/owonscope README.md LICENSE "dist/$name/"
+          cp assets/fonts/OFL.txt "dist/$name/FONT-LICENSE.txt"
           tar -C dist -czf "dist/$name.tar.gz" "$name"
 
       - name: Package for Windows
@@ -98,6 +100,7 @@ jobs:
           name="owonscope-$VERSION-${{ matrix.platform }}"
           mkdir -p "dist/$name"
           cp target/release/owonscope.exe README.md LICENSE "dist/$name/"
+          cp assets/fonts/OFL.txt "dist/$name/FONT-LICENSE.txt"
           (cd dist && 7z a "$name.zip" "$name")
 
       - uses: actions/upload-artifact@v7

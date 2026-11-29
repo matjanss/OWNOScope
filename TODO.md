@@ -77,11 +77,8 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
       from FlorentBR's description: see `trigger_word` in `src/vds1022.rs`)
 
 ### Run I: interface fixes from testing on the Mac (SW, no scope needed; before run G)
-- [ ] **High priority:** use the font of OpenSights, IBM Plex Sans, compiled into the
-      program (the present one looks bad on the Mac). Take
-      `app/assets/fonts/IBMPlexSans-Regular.ttf` and its `OFL.txt` from
-      `../opensights`; see `install_fonts` in its `app/src/main.rs`. Check that symbols
-      used here (Ω, µ, σ, →, ×, −) still draw
+- [x] **High priority:** use the font of OpenSights, IBM Plex Sans, compiled into the
+      program (the present one looked bad on the Mac); fixed-width text stays Hack
 - [ ] Bug: with the Mac set to light, the plot is dark and the rest of the window light.
       `build` in `src/app/mod.rs` styles only the theme active at start
       (`set_global_style`), and egui switches themes with the system; the plot colours

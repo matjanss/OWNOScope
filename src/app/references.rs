@@ -96,7 +96,7 @@ impl OscApp {
                         if ui.small_button("Save…").clicked() {
                             save = Some(i);
                         }
-                        if ui.small_button("✖").on_hover_text("Remove").clicked() {
+                        if ui.small_button("×").on_hover_text("Remove").clicked() {
                             remove = Some(i);
                         }
                     });
