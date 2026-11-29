@@ -4,6 +4,26 @@ use super::screen::math_label;
 use super::views::{SPANS, ZOOMS, factor_text};
 use super::*;
 
+/// A time that can be dragged or typed with its unit.
+fn time_value(seconds: &mut f64, range: std::ops::RangeInclusive<f64>) -> egui::DragValue<'_> {
+    let (speed, now) = (*seconds * 0.01, *seconds);
+    // A number typed without a unit means the unit now shown.
+    let unit = if now < 1e-6 {
+        1e-9
+    } else if now < 1e-3 {
+        1e-6
+    } else if now < 1.0 {
+        1e-3
+    } else {
+        1.0
+    };
+    egui::DragValue::new(seconds)
+        .speed(speed)
+        .range(range)
+        .custom_formatter(|v, _| fmt_si(v, "s"))
+        .custom_parser(move |text| parse_time(text, unit))
+}
+
 impl OscApp {
     pub(super) fn side_panel(&mut self, ui: &mut Ui) {
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
@@ -273,6 +293,13 @@ impl OscApp {
                             st.trigger.level = (m.vmax + m.vmin) / 2.0;
                         }
                     });
+                    ui.end_row();
+
+                    ui.label("Holdoff");
+                    ui.add(time_value(&mut st.trigger.holdoff, HOLDOFF_RANGE)).on_hover_text(
+                        "After a trigger the scope ignores the next for this long: set it longer than a \
+                         burst to trigger on its first edge. Drag, or type such as 200 us",
+                    );
                     ui.end_row();
                 });
                 ui.label(RichText::new("Tip: drag the orange marker on the right edge of the screen.").weak().small());

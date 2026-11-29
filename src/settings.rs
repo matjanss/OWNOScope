@@ -129,7 +129,13 @@ impl Default for ChannelSettings {
 
 impl Default for TriggerSettings {
     fn default() -> Self {
-        TriggerSettings { source: 0, slope: Slope::Rising, mode: TrigMode::Auto, level: 1.6 }
+        TriggerSettings {
+            source: 0,
+            slope: Slope::Rising,
+            mode: TrigMode::Auto,
+            level: 1.6,
+            holdoff: *HOLDOFF_RANGE.start(),
+        }
     }
 }
 
@@ -186,6 +192,8 @@ pub struct TriggerSettings {
     pub mode: TrigMode,
     /// Trigger level at the probe tip, in the unit of the source channel.
     pub level: f64,
+    /// Time after a trigger during which the scope ignores the next, in seconds.
+    pub holdoff: f64,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
@@ -261,6 +269,7 @@ impl Settings {
         if !self.trigger.level.is_finite() {
             self.trigger.level = 0.0;
         }
+        self.trigger.holdoff = within(self.trigger.holdoff, HOLDOFF_RANGE);
     }
 
     pub fn tdiv(&self) -> f64 {
@@ -299,6 +308,31 @@ impl Settings {
         };
         (0.15 * ch.vdiv()).min((room - 1.5 * ch.vdiv() / COUNTS_PER_DIV).max(0.0))
     }
+}
+
+/// Holdoff times the program sets, in seconds; the shortest is the usual one.
+pub const HOLDOFF_RANGE: std::ops::RangeInclusive<f64> = 100e-9..=10.0;
+
+/// `v` kept inside a range; the start of the range if it is no number.
+fn within(v: f64, range: std::ops::RangeInclusive<f64>) -> f64 {
+    if v.is_nan() { *range.start() } else { v.clamp(*range.start(), *range.end()) }
+}
+
+/// A time typed by hand: a number with `ns`, `us`, `µs`, `ms` or `s`; without a unit
+/// the one given.
+pub fn parse_time(text: &str, unit: f64) -> Option<f64> {
+    let text = text.trim();
+    let split = text.find(|c: char| c.is_alphabetic() && c != 'e').unwrap_or(text.len());
+    let number: f64 = text[..split].trim().parse().ok()?;
+    let unit = match text[split..].trim() {
+        "" => unit,
+        "ns" | "n" => 1e-9,
+        "us" | "µs" | "u" | "µ" => 1e-6,
+        "ms" | "m" => 1e-3,
+        "s" => 1.0,
+        _ => return None,
+    };
+    Some(number * unit)
 }
 
 /// `Settings::old_tdiv_idx` of settings that did not come from an old version.
@@ -460,6 +494,18 @@ mod tests {
         assert!((s.trigger_hysteresis() - 0.15).abs() < 1e-9);
         s.trigger.level = 5.0;
         assert!(s.trigger_hysteresis() < 0.04);
+    }
+
+    #[test]
+    fn typed_times() {
+        let near = |text: &str, want: f64| (parse_time(text, 1e-6).unwrap() - want).abs() < want * 1e-9;
+        assert!(near("150ns", 150e-9) && near(" 20 µs ", 20e-6) && near("20us", 20e-6));
+        assert!(near("2.5 ms", 2.5e-3) && near("1 s", 1.0) && near("7", 7e-6) && near("1e3 ns", 1e-6));
+        assert_eq!((parse_time("fast", 1.0), parse_time("3 Hz", 1.0)), (None, None));
+        let mut s = Settings::default();
+        s.trigger.holdoff = f64::NAN;
+        s.sanitize();
+        assert_eq!(s.trigger.holdoff, 100e-9);
     }
 
     #[test]

@@ -24,7 +24,7 @@ use std::time::Duration;
 use nusb::MaybeFuture;
 use nusb::transfer::{Buffer, Bulk, In, Out};
 
-use crate::settings::{COUNTS_PER_DIV, Coupling, Settings, Slope, TrigMode, VDIV};
+use crate::settings::{COUNTS_PER_DIV, Coupling, HOLDOFF_RANGE, Settings, Slope, TrigMode, VDIV};
 
 pub const VID: u16 = 0x5345;
 pub const PID: u16 = 0x1234;
@@ -402,7 +402,8 @@ impl Vds1022 {
             };
             let attenuate = (vb >= ATTENUATION_THRESHOLD) as u32;
             self.cmd(SET_CHANNEL[ch], (attenuate << 1) | (coupling << 5) | ((cs.on as u32) << 7))?;
-            self.cmd(SET_TRG_HOLDOFF[ch], 0x8002)?; // 100 ns
+            let holdoff = if ch == s.trigger.source { s.trigger.holdoff } else { *HOLDOFF_RANGE.start() };
+            self.cmd(SET_TRG_HOLDOFF[ch], holdoff_word(holdoff))?;
             if ch != s.trigger.source {
                 self.cmd(SET_EDGE_LEVEL[ch], u16le(127, -128))?; // off
                 self.cmd(SET_FREQREF[ch], 20)?;
@@ -506,6 +507,23 @@ fn edge_levels(level: i32, falling: bool) -> (i32, i32) {
     if falling { ((level + LEVEL_BAND).min(ARM_LIMIT), level) } else { (level, (level - LEVEL_BAND).max(-ARM_LIMIT)) }
 }
 
+/// A time as the scope takes it: in units of 10 ns, as a mantissa of up to ten bits
+/// and the power of ten to multiply it by.
+fn mantissa_exponent(seconds: f64) -> (u32, u32) {
+    let (mut m, mut e) = (seconds * 1e8, 0);
+    while m > 1023.0 && e < 7 {
+        m /= 10.0;
+        e += 1;
+    }
+    (m.round().clamp(0.0, 1023.0) as u32, e)
+}
+
+/// The argument of `SET_TRG_HOLDOFF`: mantissa and exponent, high byte first.
+fn holdoff_word(seconds: f64) -> u32 {
+    let (m, e) = mantissa_exponent(seconds);
+    ((m << 6 | e) as u16).swap_bytes() as u32
+}
+
 /// Two signed bytes packed little-endian into a u16 argument.
 fn u16le(lsb: i32, msb: i32) -> u32 {
     (lsb as u32 & 0xff) | ((msb as u32 & 0xff) << 8)
@@ -557,6 +575,16 @@ mod tests {
         assert_eq!(edge_levels(-125, false), (-125, -126));
         assert_eq!(edge_levels(125, true), (126, 125));
         assert_eq!(edge_levels(400, false), (125, 115));
+    }
+
+    #[test]
+    fn holdoff_words() {
+        // The value that was always sent for 100 ns.
+        assert_eq!(holdoff_word(100e-9), 0x8002);
+        assert_eq!(mantissa_exponent(10.23e-6), (1023, 0));
+        assert_eq!(mantissa_exponent(1e-3), (1000, 2));
+        assert_eq!(holdoff_word(1e-3), ((1000u16 << 6 | 2).swap_bytes()) as u32);
+        assert_eq!(mantissa_exponent(10.0), (1000, 6));
     }
 
     #[test]

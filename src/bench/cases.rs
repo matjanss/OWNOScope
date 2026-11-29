@@ -8,7 +8,7 @@ use crate::acquisition::Frame;
 use crate::analysis::{self, Analysis};
 use crate::decode::{self, BOTH, FrameError, Parity, UartSettings, i2c, spi, spi::SpiSettings};
 use crate::export;
-use crate::measure::{ChanMeas, DelaySettings};
+use crate::measure::{self, ChanMeas, DelaySettings};
 use crate::settings::{Coupling, MathOp, Settings, Slope, SourcePref, TDIV, TrigMode, fmt_knob, fmt_si, nearest_tdiv};
 use crate::spectrum::{self, Window};
 
@@ -587,6 +587,39 @@ fn far_levels(rig: &mut Rig) -> Check {
     Ok(text.join(", "))
 }
 
+/// With a holdoff longer than a burst of pulses, every capture triggers on its first
+/// pulse; the number of pulses after the trigger point tells which one it was.
+fn holdoff(rig: &mut Rig) -> Check {
+    // Five pulses 100 µs apart, every 3 ms or so.
+    rig.signal(&["pulse 1 50us 50us count=5", "run period=3ms"])?;
+    let mut s = base(100e-6);
+    s.hpos = 0.5;
+    s.trigger.mode = TrigMode::Normal;
+    let after = |frames: &[Arc<Frame>]| -> Result<Vec<usize>, String> {
+        frames
+            .iter()
+            .map(|f| {
+                let d = f.ch[0].as_ref().ok_or("no CH1")?;
+                let rising = measure::edges(d, f.t0, f.dt, HIGH / 2.0, 0.5, Slope::Rising);
+                Ok(rising.iter().filter(|&&t| t > -20e-6 && t < 480e-6).count())
+            })
+            .collect()
+    };
+    let short = after(&rig.capture(s, 30)?)?;
+    if short.iter().all(|&n| n == 5) {
+        return Err("every capture began at the first pulse without a holdoff too: the test proves nothing".into());
+    }
+    s.trigger.holdoff = 1e-3;
+    let long = after(&rig.capture(s, 30)?)?;
+    let first = long.iter().filter(|&&n| n == 5).count();
+    // The generator's pauses are only good to a millisecond: allow one stray.
+    if first + 1 < long.len() {
+        return Err(format!("pulses after the trigger point with 1 ms holdoff: {long:?}"));
+    }
+    let before = short.iter().filter(|&&n| n == 5).count();
+    Ok(format!("first pulse in {before} of 30 captures without holdoff, {first} of 30 with 1 ms"))
+}
+
 /// Both channels on one signal read no phase between them.
 fn in_phase(rig: &mut Rig) -> Check {
     rig.signal(&["pair 1000"])?;
@@ -753,6 +786,7 @@ pub(super) fn all() -> Vec<Case> {
         cases.push(case(format!("pulse {:.0} ns", width * 1e9), move |rig| pulses(rig, width)));
     }
     cases.push(case("far trigger levels", far_levels));
+    cases.push(case("holdoff", holdoff));
     cases.push(case("in phase", in_phase));
     cases.push(case("crest of a square", crest_of_a_square));
     cases.push(case("power factor", power_factor));
