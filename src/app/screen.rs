@@ -1,0 +1,539 @@
+//! The scope screen: grid, traces, markers and mouse handling.
+
+use super::*;
+
+impl OscApp {
+    pub(super) fn scope(&mut self, ui: &mut Ui) {
+        let (rect, resp) = ui.allocate_exact_size(ui.available_size(), Sense::click_and_drag());
+        let painter = ui.painter_at(rect);
+        painter.rect_filled(rect, 0.0, Color32::from_rgb(16, 19, 25));
+        let plot = Rect::from_min_max(rect.min + vec2(30.0, 22.0), rect.max - vec2(30.0, 10.0));
+        if plot.width() < 50.0 || plot.height() < 50.0 {
+            return;
+        }
+        painter.rect_filled(plot, 2.0, BG);
+        let st = *self.st();
+        let (tl, tr) = (st.t_left(), st.t_right());
+        let t_to_x = |t: f64| plot.left() + ((t - tl) / (tr - tl)) as f32 * plot.width();
+        let x_to_t = |x: f32| tl + ((x - plot.left()) / plot.width()) as f64 * (tr - tl);
+        let div_h = plot.height() / VDIVS as f32;
+        let v_to_y = |c: usize, v: f64| {
+            let cs = &st.ch[c];
+            plot.center().y - ((v / cs.vdiv() + cs.offset_div) as f32) * div_h
+        };
+        let y_to_v = |c: usize, y: f32| {
+            let cs = &st.ch[c];
+            (((plot.center().y - y) / div_h) as f64 - cs.offset_div) * cs.vdiv()
+        };
+
+        // Grid
+        for i in 0..=HDIVS as usize {
+            let x = plot.left() + plot.width() * i as f32 / HDIVS as f32;
+            let col = if i == HDIVS as usize / 2 { GRID_AXIS } else { GRID };
+            painter.line_segment([pos2(x, plot.top()), pos2(x, plot.bottom())], Stroke::new(1.0, col));
+        }
+        for i in 0..=VDIVS as usize {
+            let y = plot.top() + plot.height() * i as f32 / VDIVS as f32;
+            let col = if i == VDIVS as usize / 2 { GRID_AXIS } else { GRID };
+            painter.line_segment([pos2(plot.left(), y), pos2(plot.right(), y)], Stroke::new(1.0, col));
+        }
+        // Minor ticks on the centre axes
+        let cx = plot.center().x;
+        let cy = plot.center().y;
+        let div_w = plot.width() / HDIVS as f32;
+        for i in 0..(HDIVS as usize * 5) {
+            let x = plot.left() + div_w * i as f32 / 5.0;
+            painter.line_segment([pos2(x, cy - 3.0), pos2(x, cy + 3.0)], Stroke::new(1.0, GRID_AXIS));
+        }
+        for i in 0..(VDIVS as usize * 5) {
+            let y = plot.top() + div_h * i as f32 / 5.0;
+            painter.line_segment([pos2(cx - 3.0, y), pos2(cx + 3.0, y)], Stroke::new(1.0, GRID_AXIS));
+        }
+        painter.rect_stroke(plot, 2.0, Stroke::new(1.0, GRID_AXIS), StrokeKind::Inside);
+
+        let clip = ui.painter_at(plot);
+
+        // Reference trace (saved earlier) and afterglow of recent captures
+        if self.s.show_reference {
+            if let Some(r) = self.reference.clone() {
+                for c in 0..2 {
+                    if let (true, Some(d)) = (st.ch[c].on, &r.ch[c]) {
+                        let pts = trace_points(&r, d, tl, tr, plot, &t_to_x, |v| v_to_y(c, v));
+                        if pts.len() >= 2 {
+                            clip.line(pts, Stroke::new(1.2, Color32::from_gray(200).gamma_multiply(0.55)));
+                        }
+                    }
+                }
+            }
+        }
+        if self.s.persistence && self.history.len() > 1 {
+            let n = self.history.len();
+            for (k, old) in self.history.iter().take(n - 1).enumerate() {
+                let fade = (k as f32 + 1.0) / n as f32;
+                for c in 0..2 {
+                    if let (true, Some(d)) = (st.ch[c].on, &old.ch[c]) {
+                        let pts = trace_points(old, d, tl, tr, plot, &t_to_x, |v| v_to_y(c, v));
+                        if pts.len() >= 2 {
+                            clip.line(pts, Stroke::new(1.0, CH_COLOR[c].gamma_multiply(0.05 + 0.35 * fade)));
+                        }
+                    }
+                }
+            }
+        }
+
+        // Traces
+        if let Some(f) = self.frame.clone() {
+            for c in 0..2 {
+                if !st.ch[c].on {
+                    continue;
+                }
+                if let Some(d) = &f.ch[c] {
+                    let pts = trace_points(&f, d, tl, tr, plot, &t_to_x, |v| v_to_y(c, v));
+                    if pts.len() >= 2 {
+                        clip.line(pts, Stroke::new(1.4, CH_COLOR[c]));
+                    }
+                }
+            }
+            if self.s.math != MathOp::Off {
+                let op = self.s.math;
+                let m: Option<(Vec<f32>, usize)> = match (op, &f.ch[0], &f.ch[1]) {
+                    (MathOp::Inv1, Some(a), _) => Some((a.iter().map(|x| -x).collect(), 0)),
+                    (MathOp::Inv2, _, Some(b)) => Some((b.iter().map(|x| -x).collect(), 1)),
+                    (MathOp::Off | MathOp::Inv1 | MathOp::Inv2, _, _) => None,
+                    (_, Some(a), Some(b)) => Some((
+                        a.iter()
+                            .zip(b.iter())
+                            .map(|(x, y)| match op {
+                                MathOp::Add => x + y,
+                                MathOp::Sub => x - y,
+                                MathOp::Mul => x * y,
+                                MathOp::Div => {
+                                    if y.abs() < 1e-6 {
+                                        0.0
+                                    } else {
+                                        x / y
+                                    }
+                                }
+                                _ => 0.0,
+                            })
+                            .collect(),
+                        0,
+                    )),
+                    _ => None,
+                };
+                if let Some((m, scale_ch)) = m {
+                    // Math uses the scale of its source channel with the 0 line at the centre.
+                    let vd = if op == MathOp::Div { 1.0 } else { st.ch[scale_ch].vdiv() };
+                    let pts = trace_points(&f, &m, tl, tr, plot, &t_to_x, |v| cy - (v / vd) as f32 * div_h);
+                    if pts.len() >= 2 {
+                        clip.line(pts, Stroke::new(1.2, MATH_COLOR));
+                    }
+                }
+            }
+        }
+
+        // Delay markers
+        if let Some(h) = self.delay_hit {
+            let xa = t_to_x(h.t_from);
+            let xb = t_to_x(h.t_to);
+            let y = plot.top() + 104.0;
+            let dash = Stroke::new(1.0, DELAY_COLOR.gamma_multiply(0.6));
+            for x in [xa, xb] {
+                clip.add(egui::Shape::dashed_line(&[pos2(x, plot.top()), pos2(x, plot.bottom())], dash, 4.0, 4.0));
+            }
+            let st_arrow = Stroke::new(1.3, DELAY_COLOR);
+            clip.line_segment([pos2(xa, y), pos2(xb, y)], st_arrow);
+            let dir = if xb >= xa { 1.0 } else { -1.0 };
+            clip.line_segment([pos2(xb, y), pos2(xb - 7.0 * dir, y - 4.0)], st_arrow);
+            clip.line_segment([pos2(xb, y), pos2(xb - 7.0 * dir, y + 4.0)], st_arrow);
+            clip.text(
+                pos2((xa + xb) / 2.0, y - 4.0),
+                Align2::CENTER_BOTTOM,
+                format!("Δ {}", fmt_si(h.delay(), "s")),
+                FontId::monospace(13.0),
+                DELAY_COLOR,
+            );
+        }
+
+        // Cursors
+        match self.s.cursor_mode {
+            CursorMode::Time => {
+                for (i, t) in self.s.cursor_t.iter().enumerate() {
+                    let x = t_to_x(*t);
+                    clip.line_segment([pos2(x, plot.top()), pos2(x, plot.bottom())], Stroke::new(1.2, CURSOR_COLOR));
+                    clip.text(
+                        pos2(x + 3.0, plot.bottom() - 4.0),
+                        Align2::LEFT_BOTTOM,
+                        format!("T{}", i + 1),
+                        FontId::monospace(12.0),
+                        CURSOR_COLOR,
+                    );
+                }
+                let dt = self.s.cursor_t[1] - self.s.cursor_t[0];
+                let txt = format!("ΔT {}   1/ΔT {}", fmt_si(dt, "s"), fmt_si(1.0 / dt.abs().max(1e-15), "Hz"));
+                overlay_box(
+                    &clip,
+                    pos2(plot.right() - 8.0, plot.bottom() - 8.0),
+                    Align2::RIGHT_BOTTOM,
+                    &txt,
+                    CURSOR_COLOR,
+                );
+            }
+            CursorMode::Volts => {
+                let c = self.s.cursor_ch;
+                for (i, v) in self.s.cursor_v.iter().enumerate() {
+                    let y = v_to_y(c, *v);
+                    clip.line_segment([pos2(plot.left(), y), pos2(plot.right(), y)], Stroke::new(1.2, CURSOR_COLOR));
+                    clip.text(
+                        pos2(plot.left() + 4.0, y - 2.0),
+                        Align2::LEFT_BOTTOM,
+                        format!("V{} {}", i + 1, fmt_si(*v, "V")),
+                        FontId::monospace(12.0),
+                        CURSOR_COLOR,
+                    );
+                }
+                let dv = self.s.cursor_v[1] - self.s.cursor_v[0];
+                let txt = format!("CH{} ΔV {}", c + 1, fmt_si(dv, "V"));
+                overlay_box(
+                    &clip,
+                    pos2(plot.right() - 8.0, plot.bottom() - 8.0),
+                    Align2::RIGHT_BOTTOM,
+                    &txt,
+                    CURSOR_COLOR,
+                );
+            }
+            CursorMode::Off => {}
+        }
+
+        // Channel 0 V markers on the left edge
+        for c in 0..2 {
+            if !st.ch[c].on {
+                continue;
+            }
+            let y = v_to_y(c, 0.0).clamp(plot.top(), plot.bottom());
+            marker_right(&painter, pos2(plot.left() - 2.0, y), CH_COLOR[c], &format!("{}", c + 1));
+        }
+        // Trigger level on the right edge
+        let ts = st.trigger.source;
+        let ty = v_to_y(ts, st.trigger.level).clamp(plot.top(), plot.bottom());
+        marker_left(&painter, pos2(plot.right() + 2.0, ty), TRIG_COLOR, "T");
+        if self.drag == Some(Drag::TrigLevel) {
+            clip.add(egui::Shape::dashed_line(
+                &[pos2(plot.left(), ty), pos2(plot.right(), ty)],
+                Stroke::new(1.0, TRIG_COLOR),
+                6.0,
+                4.0,
+            ));
+        }
+        // Trigger position on the top edge
+        let tx = t_to_x(0.0);
+        let tri =
+            vec![pos2(tx - 7.0, plot.top() - 14.0), pos2(tx + 7.0, plot.top() - 14.0), pos2(tx, plot.top() - 2.0)];
+        painter.add(egui::Shape::convex_polygon(tri, TRIG_COLOR, Stroke::NONE));
+
+        // Readout in the top-left corner
+        let mut info = Vec::new();
+        for c in 0..2 {
+            if st.ch[c].on {
+                let cs = &st.ch[c];
+                let cpl = match cs.coupling {
+                    Coupling::DC => "DC",
+                    Coupling::AC => "AC",
+                    Coupling::GND => "GND",
+                };
+                info.push((
+                    format!(
+                        "CH{} {}/div {}{}",
+                        c + 1,
+                        fmt_knob(cs.vdiv(), "V"),
+                        cpl,
+                        if cs.probe == 10 { " ×10" } else { "" }
+                    ),
+                    CH_COLOR[c],
+                ));
+            }
+        }
+        info.push((
+            format!("{}/div  {}", fmt_knob(st.tdiv(), "s"), fmt_si(st.sample_rate(), "S/s")),
+            Color32::from_gray(220),
+        ));
+        let tstate = match &self.frame {
+            Some(f) if f.triggered => "Trig'd",
+            Some(_) => "Auto (no trigger)",
+            None => "…",
+        };
+        let mode = match st.trigger.mode {
+            TrigMode::Auto => "Auto",
+            TrigMode::Normal => "Normal",
+            TrigMode::Single => "Single",
+        };
+        info.push((
+            format!(
+                "Trig CH{} {} {}  {}  {}",
+                ts + 1,
+                st.trigger.slope.symbol(),
+                fmt_si(st.trigger.level, "V"),
+                mode,
+                if st.running { tstate } else { "STOPPED" }
+            ),
+            TRIG_COLOR,
+        ));
+        let mut y = plot.top() + 6.0;
+        for (txt, col) in info {
+            let galley = clip.layout_no_wrap(txt, FontId::monospace(12.5), col);
+            let r = Rect::from_min_size(pos2(plot.left() + 6.0, y), galley.size() + vec2(8.0, 2.0));
+            clip.rect_filled(r, CornerRadius::same(3), Color32::from_black_alpha(170));
+            clip.galley(r.min + vec2(4.0, 1.0), galley, col);
+            y += r.height() + 2.0;
+        }
+        for c in 0..2 {
+            if self.clipped[c] {
+                clip.text(
+                    pos2(plot.right() - 8.0, plot.top() + 28.0 + 16.0 * c as f32),
+                    Align2::RIGHT_TOP,
+                    format!("CH{} OVERLOAD – signal exceeds the screen range", c + 1),
+                    FontId::proportional(13.0),
+                    Color32::from_rgb(255, 90, 80),
+                );
+            }
+        }
+        if self.frame.as_ref().is_some_and(|f| f.source == SourceKind::Demo) {
+            clip.text(
+                pos2(plot.right() - 8.0, plot.top() + 8.0),
+                Align2::RIGHT_TOP,
+                "DEMO SIGNAL",
+                FontId::proportional(14.0),
+                Color32::from_rgb(240, 180, 60).gamma_multiply(0.8),
+            );
+        }
+
+        // ---- Interaction
+        let ptr = resp.interact_pointer_pos().or(resp.hover_pos());
+        if resp.drag_started() {
+            if let Some(p) = ptr {
+                self.drag = self.pick_drag(p, plot, &t_to_x, &v_to_y);
+            }
+        }
+        if resp.dragged() {
+            if let (Some(d), Some(p)) = (self.drag, ptr) {
+                let st = &mut self.s.settings;
+                match d {
+                    Drag::Offset(c) => {
+                        st.ch[c].offset_div = (((cy - p.y) / div_h) as f64).clamp(-4.0, 4.0);
+                    }
+                    Drag::TrigLevel => {
+                        st.trigger.level = y_to_v(ts, p.y.clamp(plot.top(), plot.bottom()));
+                    }
+                    Drag::TrigPos => {
+                        st.hpos = (((p.x - plot.left()) / plot.width()) as f64).clamp(0.0, 1.0);
+                    }
+                    Drag::CursorT(i) => self.s.cursor_t[i] = x_to_t(p.x.clamp(plot.left(), plot.right())),
+                    Drag::CursorV(i) => {
+                        self.s.cursor_v[i] = y_to_v(self.s.cursor_ch, p.y.clamp(plot.top(), plot.bottom()))
+                    }
+                }
+            }
+        }
+        if resp.drag_stopped() {
+            self.drag = None;
+        }
+        if let Some(p) = resp.hover_pos() {
+            let hovered = self.pick_drag(p, plot, &t_to_x, &v_to_y);
+            if hovered.is_some() || self.drag.is_some() {
+                ui.ctx().set_cursor_icon(match self.drag.or(hovered) {
+                    Some(Drag::TrigPos) | Some(Drag::CursorT(_)) => egui::CursorIcon::ResizeHorizontal,
+                    _ => egui::CursorIcon::ResizeVertical,
+                });
+            }
+            // Mouse wheel over the screen changes time/div.
+            let dy = ui.input(|i| i.smooth_scroll_delta().y);
+            self.scroll_acc += dy;
+            if self.scroll_acc.abs() > 40.0 {
+                let st = &mut self.s.settings;
+                if self.scroll_acc > 0.0 && st.tdiv_idx > 0 {
+                    st.tdiv_idx -= 1;
+                } else if self.scroll_acc < 0.0 && st.tdiv_idx + 1 < TDIV.len() {
+                    st.tdiv_idx += 1;
+                }
+                self.scroll_acc = 0.0;
+            }
+        }
+    }
+
+    pub(super) fn pick_drag(
+        &self,
+        p: Pos2,
+        plot: Rect,
+        t_to_x: &dyn Fn(f64) -> f32,
+        v_to_y: &dyn Fn(usize, f64) -> f32,
+    ) -> Option<Drag> {
+        let st = self.st();
+        if p.x > plot.right() - 4.0 {
+            return Some(Drag::TrigLevel);
+        }
+        if p.y < plot.top() + 2.0 {
+            return Some(Drag::TrigPos);
+        }
+        if p.x < plot.left() + 4.0 {
+            // Nearest visible channel marker
+            let mut best: Option<(usize, f32)> = None;
+            for c in 0..2 {
+                if st.ch[c].on {
+                    let y = v_to_y(c, 0.0).clamp(plot.top(), plot.bottom());
+                    let d = (y - p.y).abs();
+                    if best.is_none_or(|(_, bd)| d < bd) {
+                        best = Some((c, d));
+                    }
+                }
+            }
+            return best.map(|(c, _)| Drag::Offset(c));
+        }
+        match self.s.cursor_mode {
+            CursorMode::Time => {
+                for i in 0..2 {
+                    if (t_to_x(self.s.cursor_t[i]) - p.x).abs() < 6.0 {
+                        return Some(Drag::CursorT(i));
+                    }
+                }
+            }
+            CursorMode::Volts => {
+                for i in 0..2 {
+                    if (v_to_y(self.s.cursor_ch, self.s.cursor_v[i]) - p.y).abs() < 6.0 {
+                        return Some(Drag::CursorV(i));
+                    }
+                }
+            }
+            CursorMode::Off => {}
+        }
+        None
+    }
+}
+
+pub(super) fn math_label(m: MathOp) -> &'static str {
+    match m {
+        MathOp::Off => "Off",
+        MathOp::Add => "CH1 + CH2",
+        MathOp::Sub => "CH1 − CH2",
+        MathOp::Mul => "CH1 × CH2",
+        MathOp::Div => "CH1 ÷ CH2",
+        MathOp::Inv1 => "Invert CH1",
+        MathOp::Inv2 => "Invert CH2",
+    }
+}
+
+/// Screen points for one trace: decimated (min/max per pixel) when dense,
+/// sin(x)/x interpolated when sparse.
+pub(super) fn trace_points(
+    f: &Frame,
+    d: &[f32],
+    tl: f64,
+    tr: f64,
+    plot: Rect,
+    t_to_x: &dyn Fn(f64) -> f32,
+    v_to_y: impl Fn(f64) -> f32,
+) -> Vec<Pos2> {
+    let r = f.range(tl, tr, d.len());
+    let a = r.start.saturating_sub(1);
+    let b = (r.end + 1).min(d.len());
+    if b <= a + 1 {
+        return Vec::new();
+    }
+    let n = b - a;
+    let w = plot.width().max(1.0) as usize;
+    let mut pts = Vec::with_capacity(w * 2);
+    if n > w * 3 {
+        // min/max per pixel column
+        let per = n as f64 / w as f64;
+        for col in 0..w {
+            let i0 = a + (col as f64 * per) as usize;
+            let i1 = (a + ((col + 1) as f64 * per) as usize).min(b).max(i0 + 1);
+            let (mut lo, mut hi) = (f32::MAX, f32::MIN);
+            let (mut ilo, mut ihi) = (i0, i0);
+            for (i, &v) in d[i0..i1].iter().enumerate() {
+                if v < lo {
+                    lo = v;
+                    ilo = i0 + i;
+                }
+                if v > hi {
+                    hi = v;
+                    ihi = i0 + i;
+                }
+            }
+            let x = t_to_x(f.t0 + (i0 as f64 + i1 as f64) * 0.5 * f.dt);
+            let (first, second) = if ilo <= ihi { (lo, hi) } else { (hi, lo) };
+            pts.push(pos2(x, v_to_y(first as f64)));
+            if hi != lo {
+                pts.push(pos2(x, v_to_y(second as f64)));
+            }
+        }
+    } else if n * 4 < w {
+        // sin(x)/x reconstruction for very few samples on screen
+        let steps = (w / n.max(1)).clamp(4, 32);
+        let half = 12i64;
+        for i in a..b - 1 {
+            for s in 0..steps {
+                let x = i as f64 + s as f64 / steps as f64;
+                let mut acc = 0.0f64;
+                let k0 = (x.floor() as i64 - half).max(0);
+                let k1 = (x.floor() as i64 + half).min(d.len() as i64 - 1);
+                for k in k0..=k1 {
+                    let u = x - k as f64;
+                    let sinc = if u.abs() < 1e-9 {
+                        1.0
+                    } else {
+                        (std::f64::consts::PI * u).sin() / (std::f64::consts::PI * u)
+                    };
+                    // Lanczos window keeps ringing down
+                    let lu = u / half as f64;
+                    let win = if lu.abs() < 1e-9 {
+                        1.0
+                    } else if lu.abs() >= 1.0 {
+                        0.0
+                    } else {
+                        (std::f64::consts::PI * lu).sin() / (std::f64::consts::PI * lu)
+                    };
+                    acc += d[k as usize] as f64 * sinc * win;
+                }
+                pts.push(pos2(t_to_x(f.t0 + x * f.dt), v_to_y(acc)));
+            }
+        }
+        pts.push(pos2(t_to_x(f.t0 + (b - 1) as f64 * f.dt), v_to_y(d[b - 1] as f64)));
+    } else {
+        for i in a..b {
+            pts.push(pos2(t_to_x(f.t0 + i as f64 * f.dt), v_to_y(d[i] as f64)));
+        }
+    }
+    pts
+}
+
+pub(super) fn marker_right(p: &egui::Painter, tip: Pos2, color: Color32, label: &str) {
+    let pts = vec![
+        pos2(tip.x - 22.0, tip.y - 8.0),
+        pos2(tip.x - 8.0, tip.y - 8.0),
+        tip,
+        pos2(tip.x - 8.0, tip.y + 8.0),
+        pos2(tip.x - 22.0, tip.y + 8.0),
+    ];
+    p.add(egui::Shape::convex_polygon(pts, color, Stroke::NONE));
+    p.text(pos2(tip.x - 15.0, tip.y), Align2::CENTER_CENTER, label, FontId::monospace(12.0), Color32::BLACK);
+}
+
+pub(super) fn marker_left(p: &egui::Painter, tip: Pos2, color: Color32, label: &str) {
+    let pts = vec![
+        tip,
+        pos2(tip.x + 8.0, tip.y - 8.0),
+        pos2(tip.x + 22.0, tip.y - 8.0),
+        pos2(tip.x + 22.0, tip.y + 8.0),
+        pos2(tip.x + 8.0, tip.y + 8.0),
+    ];
+    p.add(egui::Shape::convex_polygon(pts, color, Stroke::NONE));
+    p.text(pos2(tip.x + 15.0, tip.y), Align2::CENTER_CENTER, label, FontId::monospace(12.0), Color32::BLACK);
+}
+
+pub(super) fn overlay_box(p: &egui::Painter, at: Pos2, align: Align2, text: &str, color: Color32) {
+    let galley = p.layout_no_wrap(text.to_string(), FontId::monospace(13.0), color);
+    let size = galley.size() + vec2(10.0, 4.0);
+    let r = align.anchor_size(at, size);
+    p.rect_filled(r, CornerRadius::same(3), Color32::from_black_alpha(190));
+    p.galley(r.min + vec2(5.0, 2.0), galley, color);
+}

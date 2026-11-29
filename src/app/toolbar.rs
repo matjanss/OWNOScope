@@ -1,0 +1,93 @@
+//! Top bar: run controls and connection status.
+
+use super::*;
+
+impl OscApp {
+    pub(super) fn top_bar(&mut self, ui: &mut Ui) {
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("OWNOScope").strong().size(16.0));
+            ui.separator();
+            let running = self.st().running;
+            let (txt, col) = if running {
+                ("■ Stop", Color32::from_rgb(170, 50, 50))
+            } else {
+                ("▶ Run", Color32::from_rgb(40, 140, 70))
+            };
+            if ui
+                .add(
+                    egui::Button::new(RichText::new(txt).strong().color(Color32::WHITE))
+                        .fill(col)
+                        .min_size(vec2(78.0, 26.0)),
+                )
+                .on_hover_text("Start or stop live capture (space bar)")
+                .clicked()
+            {
+                self.toggle_run();
+            }
+            if ui
+                .add(egui::Button::new("Single").min_size(vec2(60.0, 26.0)))
+                .on_hover_text("Capture one triggered frame, then stop")
+                .clicked()
+            {
+                self.s.settings.trigger.mode = TrigMode::Single;
+                self.s.settings.running = true;
+                self.shared.single_done.store(false, Ordering::Relaxed);
+            }
+            if ui
+                .add(egui::Button::new("Auto set").min_size(vec2(70.0, 26.0)))
+                .on_hover_text("Pick V/div, time/div and trigger level from the current signal")
+                .clicked()
+            {
+                self.auto_set();
+            }
+            ui.separator();
+            if ui.button("Save CSV…").on_hover_text("Save the frame on screen as a spreadsheet file").clicked() {
+                self.save_csv();
+            }
+            if ui.button("Device log").clicked() {
+                self.show_log = !self.show_log;
+            }
+
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                ui.label(RichText::new(format!("{:.0} fps", self.fps)).weak().monospace());
+                let status = self.shared.status.lock().unwrap().clone();
+                let waiting = self.shared.waiting.load(Ordering::Relaxed);
+                let source = self.frame.as_ref().map(|f| f.source);
+                let (text, color) = match &status {
+                    Status::Connected(info) => {
+                        if waiting && self.st().running {
+                            (format!("● Waiting for trigger · {info}"), TRIG_COLOR)
+                        } else {
+                            (format!("● Scope connected · {info}"), Color32::from_rgb(90, 210, 110))
+                        }
+                    }
+                    Status::Error(e) => (format!("● {e}"), Color32::from_rgb(240, 90, 90)),
+                    Status::Connecting => ("● Connecting to the scope…".into(), TRIG_COLOR),
+                    Status::NeedFirmware(_) => {
+                        let hint = if self.firmware_dismissed { " (Scope connection → Reconnect)" } else { "" };
+                        (format!("● Scope found — it needs its firmware{hint}"), TRIG_COLOR)
+                    }
+                    Status::Searching | Status::Starting if self.st().source == SourcePref::Scope => {
+                        ("● Looking for the scope… plug it in".into(), TRIG_COLOR)
+                    }
+                    _ => {
+                        if source == Some(SourceKind::Demo) || self.st().source != SourcePref::Scope {
+                            ("● DEMO SIGNAL — no scope connected".into(), Color32::from_rgb(240, 180, 60))
+                        } else {
+                            ("● Looking for the scope…".into(), TRIG_COLOR)
+                        }
+                    }
+                };
+                ui.add(egui::Label::new(RichText::new(text).color(color).strong()).truncate());
+            });
+        });
+    }
+
+    pub(super) fn toggle_run(&mut self) {
+        let r = !self.s.settings.running;
+        self.s.settings.running = r;
+        if r && self.s.settings.trigger.mode == TrigMode::Single {
+            self.shared.single_done.store(false, Ordering::Relaxed);
+        }
+    }
+}
