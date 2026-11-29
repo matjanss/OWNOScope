@@ -57,26 +57,60 @@ pub struct Decoded {
     pub characters: Vec<Character>,
 }
 
-/// Logic levels (true = high) with hysteresis around the middle of the swing.
-fn digitize(d: &[f32], min_swing: f64) -> Option<Vec<bool>> {
-    let (lo, hi) = d.iter().fold((f32::MAX, f32::MIN), |(a, b), &v| (a.min(v), b.max(v)));
-    if ((hi - lo) as f64) < min_swing {
-        return None;
+/// How a channel is turned into logic levels.
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Threshold {
+    /// Use `level` and `hysteresis`; otherwise both follow the signal.
+    pub manual: bool,
+    /// In the unit of the channel.
+    pub level: f64,
+    /// Full width of the band around the level in which nothing changes.
+    pub hysteresis: f64,
+}
+
+impl Default for Threshold {
+    fn default() -> Self {
+        Threshold { manual: false, level: 1.5, hysteresis: 0.5 }
     }
-    let (mid, band) = ((hi + lo) / 2.0, (hi - lo) * 0.1);
-    let mut level = d[0] > mid;
-    Some(
-        d.iter()
-            .map(|&v| {
-                if v > mid + band {
-                    level = true;
-                } else if v < mid - band {
-                    level = false;
-                }
-                level
-            })
-            .collect(),
-    )
+}
+
+/// A channel as logic levels (true = high), and the threshold that made them.
+#[derive(Debug)]
+pub struct Logic {
+    pub levels: Vec<bool>,
+    pub level: f64,
+    pub hysteresis: f64,
+}
+
+/// Logic levels with hysteresis. Automatic thresholds lie around the middle of the
+/// swing and need at least `min_swing` of signal.
+pub fn digitize(d: &[f32], th: &Threshold, min_swing: f64) -> Option<Logic> {
+    let first = *d.first()? as f64;
+    let (level, hysteresis) = if th.manual {
+        (th.level, th.hysteresis)
+    } else {
+        let (lo, hi) = d.iter().fold((f32::MAX, f32::MIN), |(a, b), &v| (a.min(v), b.max(v)));
+        let swing = (hi - lo) as f64;
+        if swing < min_swing {
+            return None;
+        }
+        ((hi as f64 + lo as f64) / 2.0, swing * 0.2)
+    };
+    let (lower, upper) = (level - hysteresis / 2.0, level + hysteresis / 2.0);
+    let mut high = first > level;
+    let levels = d
+        .iter()
+        .map(|&v| {
+            if v as f64 > upper {
+                high = true;
+            } else if (v as f64) < lower {
+                high = false;
+            }
+            high
+        })
+        .collect();
+    Some(Logic { levels, level, hysteresis })
 }
 
 /// Bit rate from the shortest pulse between two changes.
@@ -98,11 +132,11 @@ fn detect_baud(levels: &[bool], dt: f64) -> Option<f64> {
     Some(standard.unwrap_or(raw))
 }
 
-pub fn decode_uart(d: &[f32], t0: f64, dt: f64, cfg: &UartSettings, min_swing: f64) -> Result<Decoded, &'static str> {
-    if d.len() < 2 {
+pub fn decode_uart(logic: &Logic, t0: f64, dt: f64, cfg: &UartSettings) -> Result<Decoded, &'static str> {
+    let mut levels = logic.levels.clone();
+    if levels.len() < 2 {
         return Err("no signal");
     }
-    let mut levels = digitize(d, min_swing).ok_or("no signal")?;
     if cfg.inverted {
         levels.iter_mut().for_each(|l| *l = !*l);
     }
@@ -208,8 +242,13 @@ mod tests {
             .collect()
     }
 
+    fn try_decode(d: &[f32], cfg: UartSettings) -> Result<Decoded, &'static str> {
+        let logic = digitize(d, &Threshold::default(), 0.3).ok_or("no signal")?;
+        decode_uart(&logic, 0.0, DT, &cfg)
+    }
+
     fn decode(d: &[f32], cfg: UartSettings) -> Decoded {
-        decode_uart(d, 0.0, DT, &cfg, 0.3).unwrap()
+        try_decode(d, cfg).unwrap()
     }
 
     #[test]
@@ -262,7 +301,43 @@ mod tests {
     fn says_why_it_cannot_decode() {
         let cfg = UartSettings { baud: 1_000_000, ..Default::default() };
         let d = signal(b"a", 9600.0, 8, Parity::None, 0);
-        assert!(decode_uart(&d, 0.0, DT, &cfg, 0.3).unwrap_err().contains("faster timebase"));
-        assert_eq!(decode_uart(&[0.0; 100], 0.0, DT, &cfg, 0.3).unwrap_err(), "no signal");
+        assert!(try_decode(&d, cfg).unwrap_err().contains("faster timebase"));
+        assert_eq!(try_decode(&[0.0; 100], cfg).unwrap_err(), "no signal");
+    }
+
+    #[test]
+    fn automatic_thresholds_sit_in_the_middle_of_the_swing() {
+        let logic = digitize(&[1.0, 5.0, 3.1, 2.9, 1.0], &Threshold::default(), 0.3).unwrap();
+        assert_eq!(logic.level, 3.0);
+        assert!((logic.hysteresis - 0.8).abs() < 1e-9);
+        // 3.1 and 2.9 are inside the band: the level stays high.
+        assert_eq!(logic.levels, [false, true, true, true, false]);
+        assert!(digitize(&[1.0, 1.1], &Threshold::default(), 0.3).is_none());
+    }
+
+    #[test]
+    fn thresholds_set_by_hand() {
+        let d = [0.0, 1.0, 1.3, 1.0, 0.8, 0.6, 1.1];
+        let th = Threshold { manual: true, level: 1.0, hysteresis: 0.5 };
+        let logic = digitize(&d, &th, 0.3).unwrap();
+        assert_eq!((logic.level, logic.hysteresis), (1.0, 0.5));
+        // Rises only above 1.25, falls only below 0.75.
+        assert_eq!(logic.levels, [false, false, true, true, true, false, false]);
+        let none = Threshold { hysteresis: 0.0, ..th };
+        assert_eq!(digitize(&d, &none, 0.3).unwrap().levels, [false, false, true, true, false, false, true]);
+        // A small swing, which automatic thresholds ignore, counts when set by hand.
+        assert!(digitize(&[0.95, 1.05], &Threshold { hysteresis: 0.02, ..th }, 0.3).is_some());
+    }
+
+    #[test]
+    fn a_hand_set_threshold_reads_a_line_with_a_high_spike() {
+        // One tall spike moves the automatic threshold above the whole signal.
+        let mut d = signal(b"ok", 9600.0, 8, Parity::None, 1);
+        d[3] = 12.0;
+        let cfg = UartSettings { baud: 9600, ..Default::default() };
+        assert_ne!(try_decode(&d, cfg).map(|r| as_text(&r.characters)), Ok("ok".into()));
+        let th = Threshold { manual: true, level: 1.6, hysteresis: 0.6 };
+        let logic = digitize(&d, &th, 0.3).unwrap();
+        assert_eq!(as_text(&decode_uart(&logic, 0.0, DT, &cfg).unwrap().characters), "ok");
     }
 }

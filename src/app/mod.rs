@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use crate::acquisition::{self, Frame, Shared, SourceKind, Status};
 use crate::analysis::{self, Analysis};
 use crate::autoset::{self, AutoSet};
-use crate::decode::{self, Parity, UartSettings};
+use crate::decode::{self, Parity, Threshold, UartSettings};
 use crate::export;
 use crate::firmware;
 use crate::measure::{self, DelaySettings, Metric, Stats};
@@ -24,6 +24,7 @@ use crate::spectrum::{self, Window};
 
 mod actions;
 mod controls;
+mod decoding;
 mod firmware_dialog;
 mod keys;
 mod readouts;
@@ -86,6 +87,10 @@ pub struct Saved {
     /// Frequency cursors in hertz.
     fft_cursor: [f64; 2],
     uart: UartSettings,
+    /// Logic thresholds of the two channels, used by the decoders.
+    logic: [Threshold; 2],
+    /// Draw the logic levels and thresholds the decoder works from.
+    logic_trace: bool,
 }
 
 impl Default for Saved {
@@ -118,6 +123,8 @@ impl Default for Saved {
             fft_cursors: false,
             fft_cursor: [0.0; 2],
             uart: UartSettings::default(),
+            logic: Default::default(),
+            logic_trace: true,
         }
     }
 }
@@ -138,6 +145,14 @@ impl Saved {
         s.cursor_ch = s.cursor_ch.min(MATH_CURSOR);
         s.fft_source = s.fft_source.min(1);
         s.uart.channel = s.uart.channel.min(1);
+        for th in &mut s.logic {
+            if !th.level.is_finite() {
+                th.level = Threshold::default().level;
+            }
+            if !(th.hysteresis.is_finite() && th.hysteresis >= 0.0) {
+                th.hysteresis = 0.0;
+            }
+        }
         if let Some(i) = s.old_zoom_idx.take() {
             s.zoom_factor = views::ZOOMS[i.min(views::ZOOMS.len() - 1)];
         }
@@ -562,6 +577,14 @@ mod tests {
             assert_eq!(app.math_stats[Metric::Vpp as usize].n > 0, math != MathOp::Off);
             assert_eq!(app.cursor_channel(), if math == MathOp::Off { 0 } else { MATH_CURSOR });
         }
+        // Decoding with a threshold set by hand, and without the logic trace.
+        for logic_trace in [true, false] {
+            let mut s = Saved { logic_trace, ..s.clone() };
+            s.logic[0] = Threshold { manual: true, level: 1.6, hysteresis: 0.6 };
+            let app = draw(s, [1360.0, 820.0]);
+            assert_eq!(app.logic(0).unwrap().level, 1.6);
+            assert!(!app.decoded().unwrap().unwrap().characters.is_empty());
+        }
         let xy = Saved { xy: true, persistence: true, cursor_mode: CursorMode::Volts, ..Saved::default() };
         draw(xy, [1360.0, 820.0]);
     }
@@ -591,11 +614,14 @@ mod tests {
         app.s.settings.trigger.source = 1;
         app.s.settings.trigger.level = 0.1;
         app.s.cursor_v = [0.05, 0.2];
+        app.s.logic[1] = Threshold { manual: true, level: 0.1, hysteresis: 0.02 };
         let before = app.st().ch[1];
         app.s.settings.ch[1].volts_per_amp = 1.0;
         app.follow_scale(1, before);
         app.rescale_frame();
         assert!((app.st().trigger.level - 1.0).abs() < 1e-9 && (app.s.cursor_v[1] - 2.0).abs() < 1e-9);
+        let th = app.s.logic[1];
+        assert!((th.level - 1.0).abs() < 1e-9 && (th.hysteresis - 0.2).abs() < 1e-9);
         app.analyze();
         assert!((app.analysis.meas[1].unwrap().vmax - 2.5).abs() < 0.2);
     }

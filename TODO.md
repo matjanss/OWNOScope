@@ -36,7 +36,7 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
       cursors must keep working)
 
 ### Run C: decoding basics and UART (SW, no scope needed)
-- [ ] Decoding thresholds set by hand, with hysteresis, and the resulting logic trace
+- [x] Decoding thresholds set by hand, with hysteresis, and the resulting logic trace
       shown; automatic stays the default (OWA, SW; the later decoders use it too)
 - [ ] UART: 5 to 9 data bits, one or two stop bits, most significant bit first, both
       channels at once (OWA, SW)

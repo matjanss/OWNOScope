@@ -198,57 +198,6 @@ impl OscApp {
         }
     }
 
-    /// The visible part of the capture, decoded as serial data.
-    pub(super) fn decoded(&self) -> Option<Result<decode::Decoded, &'static str>> {
-        let f = self.frame.as_ref()?;
-        let c = self.s.uart.channel.min(1);
-        let d = f.ch[c].as_ref()?;
-        let r = f.range(self.st().t_left(), self.st().t_right(), d.len());
-        let t0 = f.t0 + r.start as f64 * f.dt;
-        let swing = crate::analysis::min_swing(&f.settings, c);
-        Some(decode::decode_uart(&d[r], t0, f.dt, &self.s.uart, swing))
-    }
-
-    /// A box for every character along the bottom of the screen.
-    pub(super) fn uart_annotations(&self, painter: &egui::Painter, plot: Rect, t_to_x: &dyn Fn(f64) -> f32) {
-        let colour = CH_COLOR[self.s.uart.channel.min(1)];
-        let bottom = plot.bottom() - 34.0;
-        let text = match self.decoded() {
-            Some(Ok(d)) => {
-                for ch in &d.characters {
-                    let r = Rect::from_x_y_ranges(
-                        t_to_x(ch.t_start) + 1.0..=t_to_x(ch.t_end) - 1.0,
-                        bottom - 30.0..=bottom,
-                    );
-                    let edge = if ch.error.is_some() { OVERLOAD_COLOR } else { colour };
-                    painter.rect_filled(r, 3.0, Color32::from_black_alpha(200));
-                    painter.rect_stroke(r, 3.0, Stroke::new(1.0, edge), StrokeKind::Inside);
-                    // Only write what fits.
-                    if r.width() >= 20.0 {
-                        let hex = format!("{:02X}", ch.value);
-                        let ascii = decode::as_text(std::slice::from_ref(ch));
-                        let font = FontId::monospace(11.0);
-                        painter.text(r.center_top() + vec2(0.0, 2.0), Align2::CENTER_TOP, hex, font.clone(), edge);
-                        if ascii.len() == 1 {
-                            painter.text(r.center_bottom() - vec2(0.0, 2.0), Align2::CENTER_BOTTOM, ascii, font, edge);
-                        }
-                    }
-                }
-                let errors = d.characters.iter().filter(|c| c.error.is_some()).count();
-                let errors = if errors > 0 { format!(", {errors} with errors") } else { String::new() };
-                format!(
-                    "UART CH{}  {:.0} baud  {} characters{errors}",
-                    self.s.uart.channel + 1,
-                    d.baud,
-                    d.characters.len()
-                )
-            }
-            Some(Err(why)) => format!("UART CH{}: {why}", self.s.uart.channel + 1),
-            None => return,
-        };
-        overlay_box(painter, pos2(plot.left() + 8.0, plot.bottom() - 8.0), Align2::LEFT_BOTTOM, &text, colour);
-    }
-
     /// CH1 horizontally against CH2 vertically.
     pub(super) fn xy_view(&mut self, ui: &mut Ui) {
         let (rect, _) = ui.allocate_exact_size(ui.available_size(), Sense::hover());
