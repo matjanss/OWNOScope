@@ -36,39 +36,66 @@ impl OscApp {
             }
             ui.end_row();
             for c in 0..2 {
-                ui.label(RichText::new(format!("CH{}", c + 1)).color(CH_COLOR[c]).strong());
-                let meas = self.analysis.meas[c].filter(|_| self.st().ch[c].on);
-                // Clipped readings are shown in red with a warning.
-                let clipped = self.analysis.clipped[c];
-                for &metric in &self.s.metrics {
-                    match meas.and_then(|m| metric.value(&m)) {
-                        Some(v) => {
-                            let t = RichText::new(metric.format(v)).monospace();
-                            ui.label(if clipped { t.color(OVERLOAD_COLOR) } else { t });
-                        }
-                        None => {
-                            ui.label(RichText::new("--").weak());
-                        }
-                    }
-                }
-                ui.end_row();
-                if !self.s.statistics || !self.st().ch[c].on {
-                    continue;
-                }
-                type Pick = fn(&Stats) -> f64;
-                let rows: [(&str, Pick); 4] =
-                    [("mean", Stats::mean), ("min", |s| s.min), ("max", |s| s.max), ("σ", Stats::std)];
-                for (name, pick) in rows {
-                    ui.label(RichText::new(name).weak().small());
-                    for &metric in &self.s.metrics {
-                        let stats = &self.meas_stats[c][metric as usize];
-                        let text = if stats.n == 0 { "--".into() } else { metric.format(pick(stats)) };
-                        ui.label(RichText::new(text).monospace().weak());
-                    }
-                    ui.end_row();
-                }
+                let on = self.st().ch[c].on;
+                self.reading_rows(
+                    ui,
+                    RichText::new(format!("CH{}", c + 1)).color(CH_COLOR[c]),
+                    self.analysis.meas[c].filter(|_| on),
+                    self.analysis.clipped[c],
+                    on.then_some(&self.meas_stats[c]),
+                    "V",
+                );
+            }
+            if let Some(m) = self.frame.as_ref().and_then(|f| analysis::math_trace(self.s.math, f)) {
+                self.reading_rows(
+                    ui,
+                    RichText::new("Math").color(MATH_COLOR),
+                    self.analysis.math,
+                    self.analysis.math_clipped,
+                    Some(&self.math_stats),
+                    m.unit,
+                );
             }
         });
+    }
+
+    /// The table rows of one trace: its readings and, if wanted, their statistics.
+    fn reading_rows(
+        &self,
+        ui: &mut Ui,
+        name: RichText,
+        meas: Option<measure::ChanMeas>,
+        clipped: bool,
+        stats: Option<&[Stats; Metric::ALL.len()]>,
+        unit: &str,
+    ) {
+        ui.label(name.strong());
+        for &metric in &self.s.metrics {
+            match meas.and_then(|m| metric.value(&m)) {
+                Some(v) => {
+                    // Clipped readings are shown in red with a warning.
+                    let t = RichText::new(metric.format_in(v, unit)).monospace();
+                    ui.label(if clipped { t.color(OVERLOAD_COLOR) } else { t });
+                }
+                None => {
+                    ui.label(RichText::new("--").weak());
+                }
+            }
+        }
+        ui.end_row();
+        let Some(stats) = stats.filter(|_| self.s.statistics) else { return };
+        type Pick = fn(&Stats) -> f64;
+        let rows: [(&str, Pick); 4] =
+            [("mean", Stats::mean), ("min", |s| s.min), ("max", |s| s.max), ("σ", Stats::std)];
+        for (name, pick) in rows {
+            ui.label(RichText::new(name).weak().small());
+            for &metric in &self.s.metrics {
+                let stats = &stats[metric as usize];
+                let text = if stats.n == 0 { "--".into() } else { metric.format_in(pick(stats), unit) };
+                ui.label(RichText::new(text).monospace().weak());
+            }
+            ui.end_row();
+        }
     }
 
     pub(super) fn histogram_window(&mut self, ctx: &egui::Context) {

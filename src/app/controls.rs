@@ -60,6 +60,10 @@ impl OscApp {
                     });
                     ui.end_row();
 
+                    ui.label("Invert");
+                    ui.checkbox(&mut ch.invert, "").on_hover_text("Turn the signal upside down");
+                    ui.end_row();
+
                     ui.label("Probe");
                     ui.horizontal(|ui| {
                         ui.selectable_value(&mut ch.probe, 1, "×1");
@@ -280,6 +284,13 @@ impl OscApp {
                     ui.horizontal(|ui| {
                         ui.selectable_value(&mut self.s.cursor_ch, 0, RichText::new("CH1").color(CH_COLOR[0]));
                         ui.selectable_value(&mut self.s.cursor_ch, 1, RichText::new("CH2").color(CH_COLOR[1]));
+                        if self.s.math != MathOp::Off {
+                            ui.selectable_value(
+                                &mut self.s.cursor_ch,
+                                MATH_CURSOR,
+                                RichText::new("Math").color(MATH_COLOR),
+                            );
+                        }
                     });
                     ui.end_row();
                 }
@@ -303,8 +314,7 @@ impl OscApp {
                     let st = *self.st();
                     let span = st.t_right() - st.t_left();
                     self.s.cursor_t = [st.t_left() + span * 0.3, st.t_left() + span * 0.7];
-                    let vd = st.ch[self.s.cursor_ch].vdiv();
-                    let off = st.ch[self.s.cursor_ch].offset_div;
+                    let (vd, off, _) = self.cursor_scale(self.cursor_channel());
                     self.s.cursor_v = [(-off - 1.5) * vd, (-off + 1.5) * vd];
                 }
                 ui.label(RichText::new("Drag the green lines on the screen.").weak().small());

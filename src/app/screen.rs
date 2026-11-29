@@ -25,6 +25,11 @@ impl OscApp {
             let cs = &st.ch[c];
             (((plot.center().y - y) / div_h) as f64 - cs.offset_div) * cs.vdiv()
         };
+        // Voltage cursors measure against a channel or the math trace.
+        let cursor_ch = self.cursor_channel();
+        let (cursor_per_div, cursor_offset, cursor_unit) = self.cursor_scale(cursor_ch);
+        let cursor_to_y = |v: f64| plot.center().y - ((v / cursor_per_div + cursor_offset) as f32) * div_h;
+        let y_to_cursor = |y: f32| (((plot.center().y - y) / div_h) as f64 - cursor_offset) * cursor_per_div;
 
         grid(&painter, plot, HDIVS as usize, VDIVS as usize);
         let cy = plot.center().y;
@@ -135,20 +140,20 @@ impl OscApp {
                 );
             }
             CursorMode::Volts => {
-                let c = self.s.cursor_ch;
                 for (i, v) in self.s.cursor_v.iter().enumerate() {
-                    let y = v_to_y(c, *v);
+                    let y = cursor_to_y(*v);
                     clip.line_segment([pos2(plot.left(), y), pos2(plot.right(), y)], Stroke::new(1.2, CURSOR_COLOR));
                     clip.text(
                         pos2(plot.left() + 4.0, y - 2.0),
                         Align2::LEFT_BOTTOM,
-                        format!("V{} {}", i + 1, fmt_si(*v, "V")),
+                        format!("V{} {}", i + 1, fmt_unit(*v, cursor_unit)),
                         FontId::monospace(12.0),
                         CURSOR_COLOR,
                     );
                 }
                 let dv = self.s.cursor_v[1] - self.s.cursor_v[0];
-                let txt = format!("CH{} ΔV {}", c + 1, fmt_si(dv, "V"));
+                let name = if cursor_ch == MATH_CURSOR { "Math".into() } else { format!("CH{}", cursor_ch + 1) };
+                let txt = format!("{name} Δ {}", fmt_unit(dv, cursor_unit));
                 overlay_box(
                     &clip,
                     pos2(plot.right() - 8.0, plot.bottom() - 8.0),
@@ -198,11 +203,12 @@ impl OscApp {
                 };
                 info.push((
                     format!(
-                        "CH{} {}/div {}{}",
+                        "CH{} {}/div {}{}{}",
                         c + 1,
                         fmt_knob(cs.vdiv(), "V"),
                         cpl,
-                        if cs.probe > 1 { format!(" ×{}", cs.probe) } else { String::new() }
+                        if cs.probe > 1 { format!(" ×{}", cs.probe) } else { String::new() },
+                        if cs.invert { " INV" } else { "" }
                     ),
                     CH_COLOR[c],
                 ));
@@ -214,6 +220,7 @@ impl OscApp {
         ));
         let tstate = match &self.frame {
             Some(f) if f.triggered => "Trig'd",
+            Some(f) if f.settings.trigger.mode != TrigMode::Auto => "Forced",
             Some(_) => "Auto (no trigger)",
             None => "…",
         };
@@ -234,8 +241,8 @@ impl OscApp {
             TRIG_COLOR,
         ));
         if let Some(m) = self.frame.as_ref().and_then(|f| analysis::math_trace(self.s.math, f)) {
-            let scale = if m.unit.is_empty() { fmt_knob(m.per_div, "") } else { fmt_knob(m.per_div, m.unit) };
-            info.push((format!("{} {}/div", math_label(self.s.math), scale.trim_end()), MATH_COLOR));
+            let scale = if m.unit == "V" { fmt_knob(m.per_div, m.unit) } else { fmt_unit(m.per_div, m.unit) };
+            info.push((format!("{} {scale}/div", math_label(self.s.math)), MATH_COLOR));
         }
         let mut y = plot.top() + 6.0;
         for (txt, col) in info {
@@ -271,7 +278,7 @@ impl OscApp {
         if resp.drag_started()
             && let Some(p) = ptr
         {
-            self.drag = self.pick_drag(p, plot, &t_to_x, &v_to_y);
+            self.drag = self.pick_drag(p, plot, &t_to_x, &v_to_y, &cursor_to_y);
         }
         if resp.dragged()
             && let (Some(d), Some(p)) = (self.drag, ptr)
@@ -289,14 +296,14 @@ impl OscApp {
                 }
                 Drag::Zoom => self.s.zoom_centre = x_to_t(p.x.clamp(plot.left(), plot.right())),
                 Drag::CursorT(i) => self.s.cursor_t[i] = x_to_t(p.x.clamp(plot.left(), plot.right())),
-                Drag::CursorV(i) => self.s.cursor_v[i] = y_to_v(self.s.cursor_ch, p.y.clamp(plot.top(), plot.bottom())),
+                Drag::CursorV(i) => self.s.cursor_v[i] = y_to_cursor(p.y.clamp(plot.top(), plot.bottom())),
             }
         }
         if resp.drag_stopped() {
             self.drag = None;
         }
         if let Some(p) = resp.hover_pos() {
-            let hovered = self.pick_drag(p, plot, &t_to_x, &v_to_y);
+            let hovered = self.pick_drag(p, plot, &t_to_x, &v_to_y, &cursor_to_y);
             if hovered.is_some() || self.drag.is_some() {
                 ui.ctx().set_cursor_icon(match self.drag.or(hovered) {
                     Some(Drag::TrigPos | Drag::CursorT(_) | Drag::Zoom) => egui::CursorIcon::ResizeHorizontal,
@@ -324,6 +331,7 @@ impl OscApp {
         plot: Rect,
         t_to_x: &dyn Fn(f64) -> f32,
         v_to_y: &dyn Fn(usize, f64) -> f32,
+        cursor_to_y: &dyn Fn(f64) -> f32,
     ) -> Option<Drag> {
         let st = self.st();
         if p.x > plot.right() - 4.0 {
@@ -356,7 +364,7 @@ impl OscApp {
             }
             CursorMode::Volts => {
                 for i in 0..2 {
-                    if (v_to_y(self.s.cursor_ch, self.s.cursor_v[i]) - p.y).abs() < 6.0 {
+                    if (cursor_to_y(self.s.cursor_v[i]) - p.y).abs() < 6.0 {
                         return Some(Drag::CursorV(i));
                     }
                 }
@@ -368,6 +376,27 @@ impl OscApp {
             return Some(Drag::Zoom);
         }
         None
+    }
+}
+
+impl OscApp {
+    /// The channel the voltage cursors belong to; CH1 if the math trace is off.
+    pub(super) fn cursor_channel(&self) -> usize {
+        match self.s.cursor_ch {
+            MATH_CURSOR if self.s.math == MathOp::Off => 0,
+            c => c.min(MATH_CURSOR),
+        }
+    }
+
+    /// Value per division, position of zero in divisions, and unit for the cursors.
+    pub(super) fn cursor_scale(&self, c: usize) -> (f64, f64, &'static str) {
+        if c == MATH_CURSOR {
+            // The math trace has zero at the centre.
+            let math = self.frame.as_ref().and_then(|f| analysis::math_trace(self.s.math, f));
+            return math.map_or((1.0, 0.0, "V"), |m| (m.per_div, 0.0, m.unit));
+        }
+        let cs = &self.st().ch[c];
+        (cs.vdiv(), cs.offset_div, "V")
     }
 }
 

@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use crate::demo::Demo;
 use crate::firmware;
 use crate::processing::{self, Averager};
-use crate::settings::{COUNTS_PER_DIV, HDIVS, Settings, Slope, SourcePref, TrigMode};
+use crate::settings::{HDIVS, Settings, Slope, SourcePref, TrigMode};
 use crate::vds1022::{self, ADC_LEAD, SAMPLES, Vds1022};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -67,6 +67,8 @@ pub struct Shared {
     pub status: Mutex<Status>,
     pub waiting: AtomicBool,
     pub single_done: AtomicBool,
+    /// Request to capture without waiting for the trigger (Normal and Single).
+    pub force: AtomicBool,
     pub log: Mutex<VecDeque<String>>,
     pub firmware: Mutex<Option<PathBuf>>,
     pub reconnect: AtomicBool,
@@ -83,6 +85,7 @@ impl Shared {
             status: Mutex::new(Status::Starting),
             waiting: AtomicBool::new(false),
             single_done: AtomicBool::new(false),
+            force: AtomicBool::new(false),
             log: Mutex::new(VecDeque::new()),
             firmware: Mutex::new(firmware),
             reconnect: AtomicBool::new(false),
@@ -183,6 +186,10 @@ struct Runner {
     averager: Averager,
     /// Settings generation the average was collected with.
     averaged: u64,
+    /// A forced capture has been asked for and not delivered yet.
+    forcing: bool,
+    /// The scope still has to be told about it.
+    send_force: bool,
 }
 
 fn run(shared: Arc<Shared>, ctx: egui::Context) {
@@ -206,16 +213,28 @@ impl Runner {
             seq: 0,
             averager: Averager::default(),
             averaged: 0,
+            forcing: false,
+            send_force: false,
         }
     }
 
     fn step(&mut self) {
+        // A force request first: whoever sends it has stored the settings before.
+        if self.shared.force.swap(false, Ordering::Acquire) {
+            self.forcing = true;
+            self.send_force = true;
+        }
         // Counter first: if the settings change in between, they are applied again next round.
         let generation = self.shared.generation.load(Ordering::Acquire);
         let s = *self.shared.settings.lock().unwrap();
         if self.averaged != generation {
             self.averager.reset();
             self.averaged = generation;
+        }
+
+        // Auto mode captures by itself, and a stopped scope captures nothing.
+        if !s.running || s.trigger.mode == TrigMode::Auto {
+            self.forcing = false;
         }
 
         if self.shared.reconnect.swap(false, Ordering::Relaxed) {
@@ -327,7 +346,10 @@ impl Runner {
         *self.shared.latest.lock().unwrap() = Some(Arc::new(frame));
         self.shared.frames.fetch_add(1, Ordering::Relaxed);
         let s = self.shared.settings.lock().unwrap();
-        if triggered && complete && s.trigger.mode == TrigMode::Single {
+        // A forced capture ends a single shot too, however far the average got.
+        let done = (triggered && complete) || self.forcing;
+        self.forcing = false;
+        if done && s.trigger.mode == TrigMode::Single {
             self.shared.single_done.store(true, Ordering::Relaxed);
         }
         drop(s);
@@ -356,10 +378,11 @@ impl Runner {
         let t = &s.trigger;
         let cross =
             ch[t.source].as_ref().and_then(|d| soft_trigger(d, t.level, s.trigger_hysteresis(), t.slope, expected));
-        // Only accept a crossing close to where the trigger should be.
-        let cross = cross.filter(|x| (x - expected).abs() <= trigger_window(s));
+        // Only accept a crossing close to where the trigger should be. A forced
+        // capture did not wait for one, so it is shown as it came.
+        let cross = cross.filter(|x| !self.forcing && (x - expected).abs() <= trigger_window(s));
         let triggered = cross.is_some();
-        if !triggered && t.mode != TrigMode::Auto {
+        if !triggered && !self.forcing && t.mode != TrigMode::Auto {
             return None;
         }
         let mut c = cross.unwrap_or(expected);
@@ -430,13 +453,23 @@ impl Runner {
             d.verbose = true;
             d.configure(s)?;
             self.scope_gen = generation;
+            // Configuring re-arms the trigger and would drop an earlier force.
+            self.send_force = true;
         }
         // Log the first few polls in full, then stay quiet.
         d.verbose = self.shared.frames.load(Ordering::Relaxed) < 3;
 
         if s.trigger.mode != TrigMode::Auto {
             // Normal / Single: wait for a finished, triggered capture.
-            if !d.capture_ready()? {
+            let ready = if self.forcing {
+                if std::mem::take(&mut self.send_force) {
+                    d.force_trigger()?;
+                }
+                d.capture_finished()?
+            } else {
+                d.capture_ready()?
+            };
+            if !ready {
                 self.shared.waiting.store(true, Ordering::Relaxed);
                 thread::sleep(Duration::from_millis(10));
                 return Ok(());
@@ -451,9 +484,7 @@ impl Runner {
         for c in 0..2 {
             if let Some(b) = &raw[c] {
                 let cs = &s.ch[c];
-                let pos = cs.offset_div * COUNTS_PER_DIV;
-                let k = cs.vdiv() / COUNTS_PER_DIV;
-                ch[c] = Some(b.samples.iter().map(|&x| ((x as f64 - pos) * k) as f32).collect());
+                ch[c] = Some(b.samples.iter().map(|&x| cs.volts(x as f64) as f32).collect());
                 hw_freq[c] = b.freq;
             }
         }
@@ -475,6 +506,7 @@ impl Runner {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::settings::MathOp;
 
     fn pulses() -> Vec<f32> {
         // Rising crossings of 0.5 at 9.5, 29.5, 49.5.
@@ -505,6 +537,36 @@ mod tests {
         assert_eq!(soft_trigger(&[0.45, 0.6, 0.45, 0.6], 0.5, 0.1, Slope::Rising, 1.0), None);
     }
 
+    #[test]
+    fn forcing_delivers_a_capture_without_a_trigger_and_ends_a_single_shot() {
+        let mut s = Settings { average: 4, source: SourcePref::Demo, ..Settings::default() };
+        s.trigger.mode = TrigMode::Single;
+        s.trigger.level = 100.0;
+        let shared = Shared::new(s, None);
+        let mut r = Runner::new(shared.clone(), egui::Context::default());
+        r.step();
+        assert!(shared.latest.lock().unwrap().is_none() && shared.waiting.load(Ordering::Relaxed));
+        shared.force.store(true, Ordering::Relaxed);
+        r.step();
+        let f = shared.latest.lock().unwrap().clone().unwrap();
+        assert!(!f.triggered);
+        assert!(shared.single_done.swap(false, Ordering::Relaxed));
+        // One request gives one capture.
+        r.step();
+        assert_eq!(shared.latest.lock().unwrap().as_ref().unwrap().seq, f.seq);
+    }
+
+    #[test]
+    fn force_is_not_remembered_while_stopped() {
+        let mut s = Settings { running: false, source: SourcePref::Demo, ..Settings::default() };
+        s.trigger.mode = TrigMode::Normal;
+        let shared = Shared::new(s, None);
+        let mut r = Runner::new(shared.clone(), egui::Context::default());
+        shared.force.store(true, Ordering::Relaxed);
+        r.step();
+        assert!(!r.forcing);
+    }
+
     /// Average demo captures and return the CH1 rise time of the last frame.
     fn demo_rise(average: u16) -> (f64, f64) {
         let mut s = Settings { average, ..Settings::default() };
@@ -517,7 +579,8 @@ mod tests {
             last = r.make_frame(&s, [Some(a), Some(b)], n as f64 * 0.5, SourceKind::Demo).or(last);
         }
         let f = last.unwrap();
-        let rise = crate::analysis::analyze(&f, f.t0, f.t0 + n as f64 * 2.0 * f.dt, &Default::default()).meas[0]
+        let end = f.t0 + n as f64 * 2.0 * f.dt;
+        let rise = crate::analysis::analyze(&f, f.t0, end, &Default::default(), MathOp::Off).meas[0]
             .and_then(|m| m.rise)
             .unwrap();
         (rise, f.dt)

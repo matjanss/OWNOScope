@@ -15,6 +15,10 @@ pub struct Analysis {
     /// The signal ran into the edge of the converter range: readings are wrong.
     pub clipped: [bool; 2],
     pub delay: Option<DelayHit>,
+    /// Readings of the math trace, when it is on.
+    pub math: Option<ChanMeas>,
+    /// A channel the math trace is made from is overloaded.
+    pub math_clipped: bool,
 }
 
 impl Analysis {
@@ -31,7 +35,7 @@ pub fn min_swing(s: &Settings, ch: usize) -> f64 {
 
 /// Analyse the part of a capture between `t_left` and `t_right`. Ranges and noise
 /// thresholds come from the settings the capture was made with.
-pub fn analyze(f: &Frame, t_left: f64, t_right: f64, ds: &DelaySettings) -> Analysis {
+pub fn analyze(f: &Frame, t_left: f64, t_right: f64, ds: &DelaySettings, math: MathOp) -> Analysis {
     let s = &f.settings;
     let mut a = Analysis::default();
     for c in 0..2 {
@@ -63,6 +67,19 @@ pub fn analyze(f: &Frame, t_left: f64, t_right: f64, ds: &DelaySettings) -> Anal
         }
     }
     a.delay = measure::delay(f, ds, t_left, t_right, [min_swing(s, 0), min_swing(s, 1)]);
+    if let Some(m) = math_trace(math, f) {
+        let r = f.range(t_left, t_right, m.data.len());
+        let t0 = f.t0 + r.start as f64 * f.dt;
+        let d = &m.data[r];
+        a.math = if d.iter().all(|v| v.is_finite()) {
+            measure::measure(d, t0, f.dt, m.min_swing)
+        } else {
+            // Gaps in the trace: levels still mean something, timing does not.
+            let finite: Vec<f32> = d.iter().copied().filter(|v| v.is_finite()).collect();
+            measure::measure(&finite, t0, f.dt, f64::INFINITY)
+        };
+        a.math_clipped = math.sources().iter().zip(a.clipped).any(|(&used, clipped)| used && clipped);
+    }
     a
 }
 
@@ -78,6 +95,8 @@ pub struct MathTrace {
     pub data: Vec<f32>,
     pub per_div: f64,
     pub unit: &'static str,
+    /// Smaller swings than this are the noise of the channels it is made from.
+    pub min_swing: f64,
 }
 
 pub fn math_trace(op: MathOp, f: &Frame) -> Option<MathTrace> {
@@ -86,6 +105,9 @@ pub fn math_trace(op: MathOp, f: &Frame) -> Option<MathTrace> {
     let both = |g: &dyn Fn(f32, f32) -> f32| -> Option<Vec<f32>> {
         Some(a.as_ref()?.iter().zip(b.as_ref()?).map(|(&x, &y)| g(x, y)).collect())
     };
+    let [na, nb] = [min_swing(s, 0), min_swing(s, 1)];
+    let largest =
+        |d: &Option<Vec<f32>>| d.iter().flatten().filter(|v| v.is_finite()).fold(0.0f32, |m, v| m.max(v.abs())) as f64;
     let (data, per_div, unit) = match op {
         MathOp::Off => return None,
         MathOp::Add => (both(&|x, y| x + y)?, s.ch[0].vdiv(), "V"),
@@ -99,7 +121,18 @@ pub fn math_trace(op: MathOp, f: &Frame) -> Option<MathTrace> {
         MathOp::Inv1 => (a.as_ref()?.iter().map(|x| -x).collect(), s.ch[0].vdiv(), "V"),
         MathOp::Inv2 => (b.as_ref()?.iter().map(|x| -x).collect(), s.ch[1].vdiv(), "V"),
     };
-    Some(MathTrace { data, per_div, unit })
+    // How much the noise of the sources can move the result.
+    let min_swing = match op {
+        MathOp::Add | MathOp::Sub => na.max(nb),
+        MathOp::Mul => na * largest(b) + nb * largest(a),
+        MathOp::Div => {
+            let quotient = data.iter().filter(|v| v.is_finite()).fold(0.0f32, |m, v| m.max(v.abs())) as f64;
+            (na + nb * quotient.min(largest(a) / nb)) / largest(b).max(nb)
+        }
+        MathOp::Inv2 => nb,
+        MathOp::Inv1 | MathOp::Off => na,
+    };
+    Some(MathTrace { data, per_div, unit, min_swing })
 }
 
 /// Statistics and afterglow only make sense while this stays the same.
@@ -109,6 +142,7 @@ pub struct Comparable {
     tdiv_idx: usize,
     channels: [(bool, usize, u16, Coupling, u64); 2],
     average: u16,
+    inverted: [bool; 2],
 }
 
 pub fn comparable(f: &Frame) -> Comparable {
@@ -118,6 +152,7 @@ pub fn comparable(f: &Frame) -> Comparable {
         tdiv_idx: s.tdiv_idx,
         channels: s.ch.map(|c| (c.on, c.vdiv_idx, c.probe, c.coupling, c.low_pass.to_bits())),
         average: s.average,
+        inverted: s.ch.map(|c| c.invert),
     }
 }
 
@@ -132,7 +167,7 @@ mod tests {
         // 3 counts of jitter at 1 V/div, as an idle input shows.
         let noise: Vec<f32> = (0..5000).map(|i| ((i * 7919) % 4) as f32 * 0.04).collect();
         let f = frame(s, [Some(square(5000, 500, 0, 0.0, 3.0)), Some(noise)]);
-        let a = analyze(&f, 0.0, 1.0, &DelaySettings::default());
+        let a = analyze(&f, 0.0, 1.0, &DelaySettings::default(), MathOp::Off);
         assert!(a.meas[0].unwrap().freq.is_some());
         let idle = a.meas[1].unwrap();
         assert!(idle.freq.is_none() && idle.duty.is_none() && idle.rise.is_none());
@@ -146,14 +181,15 @@ mod tests {
         s.ch[1].offset_div = 0.0;
         let ds = DelaySettings::default();
         let ok = frame(s, [Some(square(5000, 500, 0, 0.0, 3.0)), Some(square(5000, 500, 100, 0.0, 3.0))]);
-        let a = analyze(&ok, 0.0, 1.0, &ds);
+        let a = analyze(&ok, 0.0, 1.0, &ds, MathOp::Off);
         assert_eq!(a.clipped, [false, false]);
         assert!(a.delay_is_valid(&ds));
         // 1 V/div around the centre only reaches +5.08 V.
         let over = frame(s, [Some(square(5000, 500, 0, 0.0, 5.08)), Some(square(5000, 500, 100, 0.0, 3.0))]);
-        let a = analyze(&over, 0.0, 1.0, &ds);
+        let a = analyze(&over, 0.0, 1.0, &ds, MathOp::Add);
         assert_eq!(a.clipped, [true, false]);
         assert!(a.delay.is_some() && !a.delay_is_valid(&ds));
+        assert!(a.math_clipped);
     }
 
     #[test]
@@ -162,6 +198,33 @@ mod tests {
         let m = math_trace(MathOp::Div, &f).unwrap();
         assert!(m.data[0].is_nan());
         assert_eq!(m.data[1], 0.5);
+    }
+
+    #[test]
+    fn the_math_trace_is_measured() {
+        let s = Settings::default();
+        let f = frame(s, [Some(square(5000, 500, 0, 0.0, 3.0)), Some(square(5000, 500, 0, 0.0, 1.0))]);
+        let read = |op| analyze(&f, 0.0, 1.0, &DelaySettings::default(), op).math;
+        assert!(read(MathOp::Off).is_none());
+        let m = read(MathOp::Sub).unwrap();
+        assert_eq!((m.vmax, m.vmin), (2.0, 0.0));
+        assert!((m.freq.unwrap() - 2000.0).abs() < 1.0);
+        assert_eq!(read(MathOp::Mul).unwrap().vmax, 3.0);
+        // Division has gaps where CH2 is zero: levels only.
+        let q = read(MathOp::Div).unwrap();
+        assert_eq!((q.vmax, q.mean), (3.0, 3.0));
+        assert!(q.freq.is_none());
+    }
+
+    #[test]
+    fn noise_in_the_math_trace_is_not_a_signal() {
+        let s = Settings::default();
+        let noise = |k: usize| (0..5000).map(|i| 2.0 + ((i * k) % 4) as f32 * 0.04).collect::<Vec<f32>>();
+        let f = frame(s, [Some(noise(7919)), Some(noise(104729))]);
+        for op in [MathOp::Add, MathOp::Sub, MathOp::Mul, MathOp::Div, MathOp::Inv1] {
+            let m = analyze(&f, 0.0, 1.0, &DelaySettings::default(), op).math.unwrap();
+            assert!(m.freq.is_none() && m.rise.is_none(), "{op:?}: {m:?}");
+        }
     }
 
     #[test]

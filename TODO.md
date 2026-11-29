@@ -12,9 +12,8 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 ## Next up (in this order, one item per session)
 - [x] **1. Check a possible bug:** averaging doubled the rise time of fast edges
       (640 ns against 320 ns on the demo signal). Confirmed and fixed; see TESTPLAN.md.
-- [ ] **2. Small additions** (FB): force trigger button (`SET_FORCETRG` is defined, never
-      sent); invert per channel; readings and cursors on the math trace; keyboard
-      shortcuts (only Space so far); negative duty cycle
+- [x] **2. Small additions** (FB): force trigger button; invert per channel; readings
+      and cursors on the math trace; keyboard shortcuts; negative duty cycle
 - [ ] **3. I2C decoding** (SW): SCL and SDA on the two channels
 - [ ] **4. Triggers** (USB, scope plugged in): level to ±5 divisions, holdoff, then
       pulse-width and slope triggers

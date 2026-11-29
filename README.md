@@ -8,14 +8,17 @@ No Java, no Mono, no libusb: one Rust program for macOS (Apple silicon), Linux a
 - Live two-channel display (10 × 8 divisions), Run / Stop / Single
 - Volts/div 5 mV … 5 V (×1 … ×1000 probe), DC / AC / GND coupling, position
 - Time/div 20 ns … 200 ms, trigger point anywhere on screen
-- Edge trigger on CH1 or CH2, rising or falling, Auto / Normal / Single
+- Edge trigger on CH1 or CH2, rising or falling, Auto / Normal / Single, and a
+  Force button to capture without waiting for the trigger
+- Invert per channel (screen, trigger, readings, math and export all follow)
 - Measurements: frequency, period, Vpp, max, min, mean, RMS, top, base, amplitude,
-  duty, pulse widths, rise and fall time, overshoot, preshoot, phase; pick which are
+  positive and negative duty cycle, pulse widths, rise and fall time, overshoot, preshoot, phase; pick which are
   shown, with optional statistics
 - **Delay measurement** from an edge on one channel to the next edge on the other
   (or the same) channel, with running mean / min / max / σ statistics, a trend line
   and a histogram
-- Math trace: CH1 + − × ÷ CH2, or inverted CH1 / CH2
+- Math trace: CH1 + − × ÷ CH2, or inverted CH1 / CH2, with its own readings,
+  statistics and voltage cursors
 - Time and voltage cursors, reference trace, persistence (afterglow), overload warning
 - XY plot, zoom window, and FFT spectrum (four window shapes, peak and pointer readout)
 - Serial (UART) decoding with automatic bit rate
@@ -26,7 +29,25 @@ No Java, no Mono, no libusb: one Rust program for macOS (Apple silicon), Linux a
 
 Mouse: drag the coloured markers on the left (channel position), the orange marker
 on the right (trigger level) and the triangle on top (trigger point). The mouse wheel
-over the screen changes time/div. Space bar = Run / Stop.
+over the screen changes time/div.
+
+Keyboard (F1 or the "Keys" button shows this list):
+
+| Key | Action |
+| --- | --- |
+| Space | Run / Stop |
+| S | Single capture |
+| F | Force trigger (Normal and Single) |
+| A | Auto set / cancel |
+| ← → | Time/div: faster / slower |
+| ↑ ↓ | CH1 trace larger / smaller (volts/div) |
+| Shift ↑ ↓ | CH2 trace larger / smaller |
+| 1 2 | Show or hide CH1 / CH2 |
+| E | Trigger edge: rising / falling |
+| H | Trigger level to half of the signal |
+| C | Cursors: off / time / volts |
+
+Keys are ignored while a control has the keyboard focus (for example while typing a number).
 
 ## Build
 

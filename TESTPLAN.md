@@ -22,6 +22,8 @@ and those that need you, the scope and some signals (section "Your tests").
 | 2026-11-29 | Demo CH1 rise time, 400 ns sample spacing, Average 16 | Bug confirmed: 649 ns against 320 ns without. After the fix: 336 ns |
 | 2026-11-29 | `cargo test`: 56 tests, including rise time and trigger position with averaging | Pass |
 
+| 2026-11-29 | `cargo test`: 65 tests, including force trigger, inverted channel range, math readings and noise, negative duty, keyboard shortcuts | Pass |
+
 **Averaging and rise time.** An edge faster than the sample spacing always gave a
 trigger point halfway between two samples. Averaging then moved each capture by that
 half sample with linear interpolation, which turned a one-sample step into two. It now
@@ -46,7 +48,14 @@ Views and Measurements menus (the screen was blanked).
 | 2026-11-29 | `--trigger-check`, probe output on CH1, 20 ns … 2 ms/div | First run: 22 of 40 triggered at 20 ns/div. After the fix: 40 of 40 at all 16 timebases |
 | 2026-11-29 | Probe output on CH1, mean of 20 CH1 rise times, 400 ns sample spacing: Average 1 / Average 16, two runs each | Old: 720, 682 / 825, 819 ns. Fixed: 698, 688 / 762, 734 ns |
 | 2026-11-29 | Same at 40 ns and 10 ns sample spacing (edge about 535 ns) | Average 16 within 1 % of Average 1, before and after the fix |
+| 2026-11-29 | Probe output on CH1, trigger level out of reach, Normal and Single at 200 µs and 200 ms/div: nothing arrives; after a force, exactly one capture, and Single stops (temporary test through the capture thread) | Pass |
+| 2026-11-29 | Probe output on CH1, Normal mode, plain and inverted, rising and falling: triggered every time, edge in the right direction at the trigger point, inverted readings −5.04 … 0 V, no overload | Pass |
 | 2026-11-29 | `--autoset`, open CH2: picks 50 mV/div because the input picks up about 60 mV of slow noise | Expected, see below |
+
+**Force trigger on the hardware.** `SET_FORCETRG` with value 3 makes
+`GET_DATAFINISHED` report a capture after the post-trigger time (about 10 ms at
+200 µs/div, 1.7 s at 200 ms/div). `GET_TRIGGERED` stays 0, so a forced capture must
+not wait for it.
 
 ## Your tests
 
@@ -72,6 +81,21 @@ Views and Measurements menus (the screen was blanked).
 - [ ] Phase CH1→CH2 with the same signal on both channels reads about 0°.
 - [ ] Menu "Measurements": tick and untick readings; "Statistics" rows; "Reset".
 - [ ] Restart the app: chosen readings and statistics checkbox are remembered.
+
+### Force, invert, math readings, keys (not yet looked at on screen)
+- [ ] "Force" is greyed out in Auto mode and while stopped; in Normal with the level out
+      of reach each click gives one new capture and the status reads "Forced".
+- [ ] Invert a channel: the trace mirrors about its 0 V marker, "INV" shows in the corner,
+      the position marker and trigger level still drag the right way.
+- [ ] Invert with a signal near the top or bottom of the screen: overload warnings
+      appear only when it leaves the range.
+- [ ] Math on: a "Math" row appears with sensible readings and statistics; with × the
+      unit is V², with ÷ there is none. Changing the operation restarts its statistics.
+- [ ] Voltage cursors on "Math" can be dragged and read in the math unit; switching math
+      off puts them back on CH1.
+- [ ] 900 × 560 window with math and statistics on: the screen is still usable.
+- [ ] Each key in the F1 list works; typing a trigger level does not trigger shortcuts.
+- [ ] "+Duty" and "−Duty" add up to about 100 %.
 
 ### File menu
 - [ ] Save CSV, then Load reference with that file: the grey trace overlaps the signal.

@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::acquisition::Frame;
-use crate::settings::{Slope, fmt_si};
+use crate::settings::{Slope, fmt_si, fmt_unit};
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct ChanMeas {
@@ -43,6 +43,7 @@ pub enum Metric {
     Base,
     Amplitude,
     Duty,
+    NegDuty,
     PosWidth,
     NegWidth,
     Rise,
@@ -53,7 +54,7 @@ pub enum Metric {
 }
 
 impl Metric {
-    pub const ALL: [Metric; 18] = [
+    pub const ALL: [Metric; 19] = [
         Metric::Frequency,
         Metric::Period,
         Metric::Vpp,
@@ -65,6 +66,7 @@ impl Metric {
         Metric::Base,
         Metric::Amplitude,
         Metric::Duty,
+        Metric::NegDuty,
         Metric::PosWidth,
         Metric::NegWidth,
         Metric::Rise,
@@ -92,7 +94,8 @@ impl Metric {
             Metric::Top => "Top",
             Metric::Base => "Base",
             Metric::Amplitude => "Amplitude",
-            Metric::Duty => "Duty",
+            Metric::Duty => "+Duty",
+            Metric::NegDuty => "−Duty",
             Metric::PosWidth => "+Width",
             Metric::NegWidth => "−Width",
             Metric::Rise => "Rise",
@@ -116,6 +119,7 @@ impl Metric {
             Metric::Base => Some(m.base),
             Metric::Amplitude => Some(m.top - m.base),
             Metric::Duty => m.duty,
+            Metric::NegDuty => m.neg_width.zip(m.period).map(|(w, p)| (w / p).clamp(0.0, 1.0)),
             Metric::PosWidth => m.pos_width,
             Metric::NegWidth => m.neg_width,
             Metric::Rise => m.rise,
@@ -126,14 +130,19 @@ impl Metric {
         }
     }
 
-    pub fn format(self, v: f64) -> String {
+    /// `unit` is that of the trace: volts, except for some math traces.
+    pub fn format_in(self, v: f64, unit: &str) -> String {
         match self {
             Metric::Frequency => fmt_si(v, "Hz"),
             Metric::Period | Metric::PosWidth | Metric::NegWidth | Metric::Rise | Metric::Fall => fmt_si(v, "s"),
-            Metric::Duty | Metric::Overshoot | Metric::Preshoot => format!("{:.1} %", v * 100.0),
+            Metric::Duty | Metric::NegDuty | Metric::Overshoot | Metric::Preshoot => format!("{:.1} %", v * 100.0),
             Metric::Phase => format!("{v:.1}°"),
-            _ => fmt_si(v, "V"),
+            _ => fmt_unit(v, unit),
         }
+    }
+
+    pub fn format(self, v: f64) -> String {
+        self.format_in(v, "V")
     }
 }
 
@@ -414,6 +423,17 @@ mod tests {
         assert!((m.rms - (4.5f64).sqrt()).abs() < 1e-6);
         assert!((m.freq.unwrap() - 1000.0).abs() < 1e-6);
         assert!((m.duty.unwrap() - 0.5).abs() < 1e-6);
+    }
+
+    #[test]
+    fn negative_duty_cycle() {
+        // High for 300 of every 1000 samples.
+        let d: Vec<f32> = (0..5000).map(|i| if i % 1000 < 300 { 1.0 } else { 0.0 }).collect();
+        let m = measure(&d, 0.0, DT, 0.1).unwrap();
+        assert!((Metric::Duty.value(&m).unwrap() - 0.3).abs() < 1e-6);
+        assert!((Metric::NegDuty.value(&m).unwrap() - 0.7).abs() < 1e-6);
+        // The statistics are indexed by position in the list.
+        assert!(Metric::ALL.iter().enumerate().all(|(i, &m)| m as usize == i));
     }
 
     #[test]

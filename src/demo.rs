@@ -64,6 +64,7 @@ impl Demo {
                         Coupling::AC => v - mean,
                         Coupling::GND => 0.0,
                     };
+                    let v = v * cs.sign();
                     // Quantise like an 8-bit ADC with the position offset applied in front of it.
                     let counts =
                         (v / vdiv * COUNTS_PER_DIV + cs.offset_div * COUNTS_PER_DIV).round().clamp(-127.0, 127.0);
