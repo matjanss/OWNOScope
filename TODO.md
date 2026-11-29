@@ -2,13 +2,15 @@
 
 Source: "Oscilloscope Software Functional Spec — VDS1022i Feasibility"
 (https://claude.ai/code/artifact/c0d39995-e6da-4361-b8c3-d87b15cb757a, rev 25)
-plus a code review and a comparison with FlorentBR's software (2026-11-29).
+plus a code review and comparisons with FlorentBR's software and Oszi Waveform Analyzer
+(both 2026-11-29; see the Reference sections at the end).
 Work through **Next up** first, then make new runs from the numbered sections, from the
 top down.
 
 Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 **USB** = needs protocol work first (FlorentBR's documentation or a USB capture) ·
-**Bug** = found in review · **FB** = found in FlorentBR's or the vendor's software.
+**Bug** = found in review · **FB** = found in FlorentBR's or the vendor's software ·
+**OWA** = found in Oszi Waveform Analyzer.
 
 ## Next up (in this order, one run per session; a run holds several items)
 
@@ -22,17 +24,37 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
       so after current display)
 - [x] FFT: Hamming window, linear Vrms scale, cursors, list of frequency components
 
-### Run B: screen and references (SW, no scope needed)
+### Run B: saved captures and the mouse (SW, no scope needed)
+- [ ] Open a saved capture as the signal itself, not only as a grey reference: zoom,
+      cursors, readings, FFT and decoding work on it, Run goes back to the live signal
+      (OWA, SW). The file keeps the settings it was made with, the timebase in seconds
+      (run F shifts the `TDIV` indices); old CSV files must still load
+- [ ] Pointer readout on the main screen: time and value under the mouse, and the
+      distance from a cursor (OWA, SW)
+- [ ] Drag over an area to zoom into it, double click to go back (OWA, SW; builds on
+      the zoom window, whose factors are a fixed list now; dragging the markers and
+      cursors must keep working)
+
+### Run C: decoding basics and UART (SW, no scope needed)
+- [ ] Decoding thresholds set by hand, with hysteresis, and the resulting logic trace
+      shown; automatic stays the default (OWA, SW; the later decoders use it too)
+- [ ] UART: 5 to 9 data bits, one or two stop bits, most significant bit first, both
+      channels at once (OWA, SW)
+- [ ] Decoder results as a list that can be saved to a file (OWA, SW)
+
+### Run D: I2C and SPI (SW, no scope needed; after run C)
+- [ ] I2C decoding: SCL and SDA on the two channels
+- [ ] SPI decoding: clock and one data line on the two channels; clock edge, bit
+      order, word length; no channel is left for chip select, so split words at pauses
+      in the clock (OWA, SW)
+
+### Run E: screen and references (SW, no scope needed; after run B)
 - [ ] Display options: dots, timed or infinite persistence, trace colours, grid
       brightness
 - [ ] Intensity (colour-graded) persistence (builds on the persistence options)
-- [ ] Eight named reference traces instead of one
+- [ ] Eight named reference traces instead of one (loaded from the files of run B)
 
-### Run C: decoding (SW, no scope needed)
-- [ ] I2C decoding: SCL and SDA on the two channels
-- [ ] UART: most-significant-bit-first option
-
-### Run D: triggers and fastest timebases (USB, scope plugged in, signal on CH1)
+### Run F: triggers and fastest timebases (USB, scope plugged in, signal on CH1)
 - [ ] Faster timebases, 10 and 5 ns/div: only 10 and 5 samples per screen at 100 MS/s;
       `--trigger-check` must pass at them; setups store the timebase as an index into
       `TDIV`, so convert saved settings and setup files, or they shift by two steps
@@ -40,11 +62,11 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 - [ ] Trigger holdoff in hardware (command exists, fixed at 100 ns)
 - [ ] Pulse-width and slope triggers (if this grows too large, leave it for its own run)
 
-### Run E: roll mode (USB, scope plugged in; on its own, it is large)
+### Run G: roll mode (USB, scope plugged in; on its own, it is large)
 - [ ] Roll mode, then timebases from 500 ms to 100 s/div
 - [ ] Single and Normal triggering in roll mode
 
-### Run F: acquisition (USB, needs you at the bench)
+### Run H: acquisition (USB, needs you at the bench)
 - [ ] Self-calibration of zero offset and amplitude, kept in the user folder (probes
       disconnected)
 - [ ] Peak detect (command exists, always set to off; data layout unchecked; needs
@@ -80,7 +102,7 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
       narrow at 20 ns/div; fixed)
 
 ## 3. Next features
-Peak detect and self-calibration are in run F.
+Peak detect and self-calibration are in run H.
 
 - [x] Auto-lock to signal: automatic trigger level and timebase (low frequencies down
       to a few hertz are tested in simulation; check on the bench, see TESTPLAN.md)
@@ -96,7 +118,17 @@ Peak detect and self-calibration are in run F.
 
 ## 4. Medium
 Not yet in a run; items planned in a run are listed only under Next up.
+Most useful first.
 
+- [ ] Measure and transform only a selected stretch, e.g. between the time cursors
+      (OWA, SW)
+- [ ] Slow logger: readings over hours or days as a chart and CSV, with the computer
+      kept awake (OWA, SW; gaps between captures are fine here, unlike gapless logging)
+- [ ] Raster lines repeating at the cursor spacing, to count bit times; nudge cursors
+      from the keyboard (OWA, SW)
+- [ ] FFT: harmonic number in the frequency list, a line where 8-bit data stops being
+      reliable (about 45 dB below the peak), and a span that need not start at 0 Hz
+      (OWA, SW)
 - [ ] External trigger in / pass-fail out on the multi port (Yes, USB)
 - [x] Probe ratios ×1 … ×1000 (SW; free entry of a ratio still open)
 - [x] Per-channel low-pass filter (SW)
@@ -114,20 +146,44 @@ Not yet in a run; items planned in a run are listed only under Next up.
 - [ ] Runt / window / timeout / two-channel pattern triggers by re-arm + filter (SW;
       timeout needs roll mode)
 - [x] Serial decode UART (SW, limited to the visible record)
-- [ ] Serial decode SPI, then CAN / LIN; protocol trigger after decode (SW)
+- [ ] CAN decoding: classic, then FD with its two bit rates and sample point; check
+      stuffing and CRC (OWA, SW)
+- [ ] LIN decoding; protocol trigger after decode (SW)
 - [ ] 1-Wire decoding (FB, SW)
 - [ ] Trigger coupling (FB, USB; the vendor software mentions it, support on this model
       unconfirmed)
 - [ ] Export to text, Excel or binary; printing (FB, SW)
 - [ ] Keep the screen awake while connected (FB)
 - [ ] Interface in other languages (FB)
-- [ ] User math expressions, custom digital filters, differentiate / integrate (SW)
+- [ ] User math expressions, custom digital filters, differentiate / integrate (SW);
+      include factor and offset on a channel, and AND / OR / XOR of logic levels (OWA)
+- [ ] Names for the channels, shown on screen and saved in files (OWA, SW)
+- [ ] Phase reading in the XY view (OWA, SW)
+- [ ] Image of the whole capture, not only the window (OWA, SW)
+- [ ] K-line (ISO 14230, vehicle diagnostics) packets on top of UART (OWA, SW)
+- [ ] Split a one-wire half-duplex link into both directions, using two channels with
+      diodes and a resistor (OWA, SW)
 - [ ] Slow-signal eye diagram (SW, builds on colour-graded persistence)
-- [ ] Read the vendor's CAP waveform files (SW)
+- [ ] Read the vendor's CAP, BIN and CSV waveform files, marking where one captured
+      frame ends and the next begins (OWA, FB, SW; after run B)
 - [ ] Test report export (SW)
 - [ ] Self-test: zero level and noise floor with open inputs (SW)
 - [ ] SCPI translator and MCP/agent interface (SW)
 - [ ] Equivalent-time sampling (SW; first confirm a per-trigger sub-sample time exists)
+
+## 6. Exotic
+Only on request.
+
+- [ ] Smartcard (ISO 7816) decoding with its change of bit rate (OWA, SW)
+- [ ] USB full-speed decoding (OWA, SW; 100 MS/s gives about 8 samples per bit and the
+      record only 50 µs, so check first that it can work on this scope)
+- [ ] Infrared remote control decoding, with names for known buttons (OWA, SW)
+- [ ] Chip-specific meaning of decoded bytes, e.g. the PN532 RFID chip (OWA, SW)
+- [ ] Magnetic stripe card decoding (OWA, SW)
+- [ ] XY replay like a phosphor screen, for oscilloscope music (OWA, SW)
+- [ ] Sound card input and audio files as signal sources (OWA, SW)
+- [ ] Cut, paste and delete stretches of a capture (OWA, SW)
+- [ ] Read and write .oszi files, Oszi Waveform Analyzer's open format (OWA, SW)
 
 ## Platforms and project
 - [x] Initial git commit; ignore `shots/`
@@ -149,6 +205,23 @@ use it to learn how the scope behaves and write our own code; do not copy.
 peak detect), `force_trigger`, `read_iter` (continuous reading), `calibrate`,
 `set_multi`. `decoder.py` in the same folder has I2C, UART and 1-Wire. The vendor
 manual is `doc/manual_en.pdf`. The app's Java code has not been read.
+
+## Reference: Oszi Waveform Analyzer
+github.com/Elmue/Oszi-Waveform-Analyzer, described at
+netcult.ch/elmue/Oszi-Waveform-Analyzer (checked 2026-11-29: version 3.0, commit
+2ce3e93). C# for Windows, actively developed. It analyses captures after the fact and
+has no live view of the VDS1022. License **GPL-3.0**, ours is MIT: use it to learn and
+write our own code; do not copy code, and do not commit its sample files.
+
+Where to look:
+- `Compiled/Manual.htm`: manual with every feature
+- `SourceCode/ExImport/Owon.cs`: OWON's BIN, CAP and CSV formats, worked out from the
+  vendor's Java software; `Compiled/Samples/` has VDS1022 files in all three formats
+- `SourceCode/Operations/`: decoders (`Decode*.cs`), A/D conversion, math, filter
+- `SourceCode/PostDecoder/`: ISO 7816, ISO 14230, PN532
+
+Left out on purpose: transfer from other makes of scope, and the VDS2052 (this program
+is for the VDS1022).
 
 ## Open hardware questions
 - [ ] Higher sample rate with one channel on
