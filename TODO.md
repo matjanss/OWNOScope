@@ -76,6 +76,30 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 - [x] Pulse-width and slope triggers (condition codes and the slope mode bit differ
       from FlorentBR's description: see `trigger_word` in `src/vds1022.rs`)
 
+### Run I: interface fixes from testing on the Mac (SW, no scope needed; before run G)
+- [ ] **High priority:** use the font of OpenSights, IBM Plex Sans, compiled into the
+      program (the present one looks bad on the Mac). Take
+      `app/assets/fonts/IBMPlexSans-Regular.ttf` and its `OFL.txt` from
+      `../opensights`; see `install_fonts` in its `app/src/main.rs`. Check that symbols
+      used here (Ω, µ, σ, →, ×, −) still draw
+- [ ] Bug: with the Mac set to light, the plot is dark and the rest of the window light.
+      `build` in `src/app/mod.rs` styles only the theme active at start
+      (`set_global_style`), and egui switches themes with the system; the plot colours
+      are fixed
+- [ ] Settings page, reached from the menu, first with the appearance: follow the
+      system, dark or light, each complete (decide whether the plot stays dark in light)
+- [ ] An X in the top right corner of every view that opens below the main screen (zoom,
+      spectrum and the others), to close it without the menu
+- [ ] Name: "OWNO Scope" wherever people read it (window title, toolbar, help text,
+      README, app bundle, release and repository descriptions) and `ownoscope` instead
+      of `owonscope` for the binary, package and release files (`release.yml`,
+      `.vscode/launch.json`, docs). Saved settings and the downloaded FPGA images must
+      survive (storage names "OWNOScope" and the settings key "owonscope"), and old
+      captures must still open (`# OWNOScope` first line). The generator's name
+      `owonscope-siggen` is checked by `--bench`: renaming it needs an upload (ask first)
+- [ ] Explain the name in the README and the GitHub description: a play on "Oh no!"
+      (OWON → OW NO → "Oh no!")
+
 ### Run G: roll mode (USB, scope plugged in; on its own, it is large)
 - [ ] Roll mode, then timebases from 500 ms to 100 s/div
 - [ ] Single and Normal triggering in roll mode
@@ -154,6 +178,11 @@ Peak detect and self-calibration are in run H.
 Not yet in a run; items planned in a run are listed only under Next up.
 Most useful first.
 
+- [ ] Switch a channel off altogether (asked 2026-11-29). "Show" already switches it off
+      in the scope (`SET_CHL_ON`, the channel's on bit), but the label does not say so:
+      rename it and make the side panel show that the channel is off. Then find out on
+      the scope whether one channel alone allows a higher sample rate (now capped at
+      100 MS/s) or at least more captures per second
 - [ ] Measure and transform only a selected stretch, e.g. between the time cursors
       (OWA, SW)
 - [ ] Slow logger: readings over hours or days as a chart and CSV, with the computer
@@ -226,6 +255,22 @@ Only on request.
 - [ ] Verify USB access on Windows with WinUSB
 - [x] Releases with ready-made programs (built for version tags)
 - [ ] Signing and notarizing for macOS
+- [ ] Linux ARM build (Raspberry Pi, 64-bit): add to `release.yml` (check which ARM
+      runners a private repository may use), then try on a Pi
+- [ ] FreeBSD build: the USB library, nusb 0.2, has backends for Linux, macOS and
+      Windows only, so first find another way to the scope (likely libusb, which is part
+      of FreeBSD, for this platform only; USB is all in `src/vds1022.rs`, plus
+      `nusb::DeviceInfo` in `src/acquisition.rs`); GitHub has no FreeBSD
+      runners (a virtual machine inside a Linux job could do)
+
+## Other scopes
+- [ ] Research, then decide: support the Siglent SDS1204X-E (asked as "SDS1204X"; check
+      the exact model). Look at its remote interfaces (SCPI over USB or LAN), how fast
+      waveforms can be fetched, and what a second kind of scope needs here: four
+      channels, other ranges, triggers and memory depth, where the code assumes two
+      channels and the VDS1022. Report before building. A friend of the user has one and
+      can test, with a delay between rounds: make test builds report enough by
+      themselves (a probe command and a log to send back)
 - [x] `--probe` in `--help`
 - [x] Console output of `--probe` from Windows release builds (check on Windows)
 - [x] README: describe the new display and math features
@@ -257,7 +302,7 @@ Where to look:
 - `SourceCode/PostDecoder/`: ISO 7816, ISO 14230, PN532
 
 Left out on purpose: transfer from other makes of scope, and the VDS2052 (this program
-is for the VDS1022).
+is for the VDS1022; other makes as live scopes are under Other scopes).
 
 ## Open hardware questions
 - [ ] Higher sample rate with one channel on

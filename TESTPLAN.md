@@ -296,6 +296,12 @@ not wait for it.
 - [ ] "Save CSV…" opens in a spreadsheet with commas, quotes and spaces intact;
       "Copy" pastes into columns.
 
+### Interface (run I)
+- [ ] macOS: the font reads well; light, dark and "follow system" each style the whole
+      window, also when the system setting changes while the program runs
+- [ ] Each view below the screen closes with its X and opens again from the menu
+- [ ] After the rename, saved settings, setups, captures and the FPGA image are still found
+
 ### Other platforms
 - [x] macOS (M4): download the release package; the scope connects, firmware downloads,
       live traces appear. (0.1.0, confirmed by the user 2026-11-29.)
