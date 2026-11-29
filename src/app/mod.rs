@@ -70,6 +70,11 @@ pub struct Saved {
     fft_window: Window,
     /// Index into the list of frequency spans.
     fft_span: usize,
+    /// Spectrum in RMS volts or amps instead of dB.
+    fft_linear: bool,
+    fft_cursors: bool,
+    /// Frequency cursors in hertz.
+    fft_cursor: [f64; 2],
     uart: UartSettings,
 }
 
@@ -96,6 +101,9 @@ impl Default for Saved {
             fft_source: 0,
             fft_window: Window::Hann,
             fft_span: 0,
+            fft_linear: false,
+            fft_cursors: false,
+            fft_cursor: [0.0; 2],
             uart: UartSettings::default(),
         }
     }
@@ -115,6 +123,7 @@ impl Saved {
         if !s.zoom_centre.is_finite() {
             s.zoom_centre = 0.0;
         }
+        s.fft_cursor = s.fft_cursor.map(|hz| if hz.is_finite() { hz.max(0.0) } else { 0.0 });
         s.delay.from_ch = s.delay.from_ch.min(1);
         s.delay.to_ch = s.delay.to_ch.min(1);
         Ok(s)
@@ -128,6 +137,7 @@ enum Drag {
     TrigPos,
     CursorT(usize),
     CursorV(usize),
+    CursorF(usize),
     Zoom,
 }
 
@@ -157,6 +167,8 @@ pub struct OscApp {
     scroll_acc: f32,
     show_log: bool,
     show_histogram: bool,
+    /// The list of frequencies found by the spectrum.
+    show_components: bool,
     show_keys: bool,
     /// The user closed the firmware question without answering it.
     firmware_dismissed: bool,
@@ -220,6 +232,7 @@ impl OscApp {
             scroll_acc: 0.0,
             show_log: false,
             show_histogram: false,
+            show_components: false,
             firmware_dismissed: false,
             download: None,
             download_error: None,
@@ -392,6 +405,7 @@ impl OscApp {
         });
         self.log_window(&ctx);
         self.histogram_window(&ctx);
+        self.components_window(&ctx);
         self.keys_window(&ctx);
         self.firmware_dialog(&ctx);
         self.push_settings();
@@ -546,6 +560,31 @@ mod tests {
         assert!((app.st().trigger.level - 1.0).abs() < 1e-9 && (app.s.cursor_v[1] - 2.0).abs() < 1e-9);
         app.analyze();
         assert!((app.analysis.meas[1].unwrap().vmax - 2.5).abs() < 0.2);
+    }
+
+    #[test]
+    fn linear_spectrum_with_cursors_and_list_draws() {
+        let s = Saved {
+            fft: true,
+            fft_linear: true,
+            fft_cursors: true,
+            fft_cursor: [1000.0, 3000.0],
+            fft_window: Window::Hamming,
+            // Enough periods on screen to separate the harmonics.
+            settings: Settings { tdiv_idx: 15, ..Settings::default() },
+            ..Saved::default()
+        };
+        for size in [[1360.0, 820.0], [900.0, 560.0]] {
+            let mut app = draw(s.clone(), size);
+            let (spec, unit) = app.spectrum().unwrap();
+            assert_eq!(unit, "V");
+            // The demo's 1 kHz square wave.
+            assert!((spec.components(5)[0].hz - 1000.0).abs() < 20.0);
+            app.show_components = true;
+            let ctx = egui::Context::default();
+            let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
+            output.textures_delta.clear();
+        }
     }
 
     #[test]

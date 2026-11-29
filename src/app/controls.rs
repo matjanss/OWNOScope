@@ -426,6 +426,12 @@ impl OscApp {
                             .response
                             .on_hover_text("Hann for general use, flat top for accurate levels");
                         ui.end_row();
+                        ui.label("Scale");
+                        ui.horizontal(|ui| {
+                            ui.selectable_value(&mut s.fft_linear, false, "dB");
+                            ui.selectable_value(&mut s.fft_linear, true, "Linear").on_hover_text("RMS volts or amps");
+                        });
+                        ui.end_row();
                         ui.label("Span");
                         let full = s.settings.sample_rate() / 2.0;
                         egui::ComboBox::from_id_salt("ffts")
@@ -438,6 +444,18 @@ impl OscApp {
                             });
                         ui.end_row();
                     });
+                    ui.horizontal(|ui| {
+                        let toggled = ui.checkbox(&mut s.fft_cursors, "Cursors").changed();
+                        let span = s.settings.sample_rate() / 2.0 * SPANS[s.fft_span.min(SPANS.len() - 1)];
+                        let [a, b] = s.fft_cursor;
+                        // Place them where they can be seen.
+                        let hidden = a == b || a.max(b) > span;
+                        if s.fft_cursors && (toggled && hidden || ui.button("Put on screen").clicked()) {
+                            s.fft_cursor = [span * 0.25, span * 0.5];
+                        }
+                    });
+                    ui.toggle_value(&mut self.show_components, "Frequency list")
+                        .on_hover_text("The separate frequencies in the signal and their levels");
                     ui.label(RichText::new("A slower timebase gives finer frequency steps.").weak().small());
                 }
             });

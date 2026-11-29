@@ -27,7 +27,9 @@ No Java, no Mono, no libusb: one Rust program for macOS (Apple silicon), Linux a
 - Math trace: CH1 + − × ÷ CH2, or inverted CH1 / CH2, with its own readings,
   statistics and voltage cursors
 - Time and level cursors, reference trace, persistence (afterglow), overload warning
-- XY plot, zoom window, and FFT spectrum (four window shapes, peak and pointer readout)
+- XY plot, zoom window, and FFT spectrum: five window shapes, dB or linear RMS
+  scale, peak and pointer readout, two frequency cursors (drag them on the
+  spectrum), and a list of the frequencies found, which can be copied
 - Serial (UART) decoding with automatic bit rate
 - Auto set that locks on to the signal (ranges, timebase, trigger)
 - Averaging (2 … 64 captures) and a software low-pass filter per channel

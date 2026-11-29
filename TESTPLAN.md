@@ -25,6 +25,9 @@ and those that need you, the scope and some signals (section "Your tests").
 | 2026-11-29 | `cargo test`: 65 tests, including force trigger, inverted channel range, math readings and noise, negative duty, keyboard shortcuts | Pass |
 | 2026-11-29 | `cargo test`: 70 tests, including conversion to amps, math units, a capture following a new sensitivity, amps in CSV, window with a current channel | Pass |
 | 2026-11-29 | Probe output (5 V) on CH1 shown as current at 100 V/A: top 50.4 mA, Vpp 51.2 mA, triggered at 25 mA, 1.000 kHz (screenshot) | Pass |
+| 2026-11-29 | `cargo test`: 78 tests, including crest and power factor, frequency list on tones and square waves, linear spectrum with cursors in the window | Pass |
+| 2026-11-29 | Probe output (5 V, 1 kHz) on CH1, 2 ms/div: crest factor 1.457 (peak 5.04 V / RMS 3.46 V) | Pass |
+| 2026-11-29 | Same, Hamming window: peak 999.9 Hz, 6.6 dBV (an ideal 5 V square wave: 7.0 dBV); the frequency list holds the odd harmonics 1, 3, 5 ... 17 kHz with falling levels (screenshot) | Pass |
 
 **Averaging and rise time.** An edge faster than the sample spacing always gave a
 trigger point halfway between two samples. Averaging then moved each capture by that
@@ -62,6 +65,15 @@ not wait for it.
 ## Your tests
 
 <!-- added per feature below -->
+
+### Spectrum
+- [ ] Linear scale on a sine from a generator: the peak reads its RMS voltage (use the
+      flat top window); axis labels are readable.
+- [ ] Cursors: drag F1 and F2 with the mouse; the readings and differences follow; "Put
+      on screen" brings them back after changing the span or timebase.
+- [ ] "Frequency list" on the probe signal at 2 ms/div or slower: 1, 3, 5 ... kHz with
+      falling levels and no side lobes of the window; "Copy" pastes into a spreadsheet.
+- [ ] Zoom and FFT with cursors in a 900 x 560 window stay usable.
 
 ### Crest and power factor
 - [ ] "Crest factor" reads about 1.41 on a sine from a generator, 1.0 on a square wave

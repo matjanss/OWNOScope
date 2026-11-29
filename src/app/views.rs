@@ -11,6 +11,20 @@ pub(super) const SPANS: [f64; 7] = [1.0, 0.5, 0.2, 0.1, 0.05, 0.02, 0.01];
 const DB_PER_DIV: f64 = 10.0;
 const DB_DIVS: usize = 8;
 
+/// Longest list of frequencies shown.
+const COMPONENTS: usize = 20;
+
+/// A level of the spectrum as text, in dB or as an RMS value in `unit`.
+fn level_text(db: f32, linear: bool, unit: &str) -> String {
+    if linear { fmt_si(spectrum::linear(db as f64), unit) } else { format!("{db:.1} dB{unit}") }
+}
+
+/// The next 1, 2 or 5 times a power of ten at or above `v`.
+fn nice_step(v: f64) -> f64 {
+    let ten = 10f64.powf(v.log10().floor());
+    [1.0, 2.0, 5.0, 10.0].into_iter().map(|m| m * ten).find(|&s| s >= v * 0.999).unwrap_or(ten * 10.0)
+}
+
 /// A plot area with a margin for labels.
 fn plot_area(ui: &mut Ui, margin: egui::Vec2) -> Option<(egui::Painter, Rect, egui::Response)> {
     let (rect, resp) = ui.allocate_exact_size(ui.available_size(), Sense::click_and_drag());
@@ -169,27 +183,43 @@ impl OscApp {
         overlay_box(&clip, plot.left_top() + vec2(6.0, 6.0), Align2::LEFT_TOP, &label, Color32::from_gray(220));
     }
 
+    /// The spectrum of the chosen channel, and the unit of that channel.
+    pub(super) fn spectrum(&self) -> Option<(spectrum::Spectrum, &'static str)> {
+        let f = self.frame.as_ref()?;
+        let c = self.s.fft_source.min(1);
+        let d = f.ch[c].as_ref()?;
+        Some((spectrum::spectrum(d, f.dt, self.s.fft_window)?, f.settings.ch[c].unit()))
+    }
+
     pub(super) fn spectrum_view(&mut self, ui: &mut Ui) {
-        let Some((painter, plot, resp)) = plot_area(ui, vec2(42.0, 6.0)) else { return };
+        let linear = self.s.fft_linear;
+        // Linear labels such as "500 mV" need more room.
+        let margin = if linear { 54.0 } else { 42.0 };
+        let Some((painter, plot, resp)) = plot_area(ui, vec2(margin, 6.0)) else { return };
         let plot = Rect::from_min_max(plot.min, plot.max - vec2(0.0, 14.0));
         grid(&painter, plot, HDIVS as usize, DB_DIVS);
         let source = self.s.fft_source;
         let colour = CH_COLOR[source.min(1)];
-        let spec = self.frame.as_ref().and_then(|f| {
-            let d = f.ch[source.min(1)].as_ref()?;
-            spectrum::spectrum(d, f.dt, self.s.fft_window)
-        });
-        let Some(spec) = spec else {
+        let Some((spec, unit)) = self.spectrum() else {
             overlay_box(&painter, plot.center(), Align2::CENTER_CENTER, "No signal for the spectrum", colour);
             return;
         };
         let span = spec.max_hz() * SPANS[self.s.fft_span.min(SPANS.len() - 1)];
         let peak = spec.peak();
-        // Top of the scale: the next 10 dB above the strongest bin.
         let strongest = spec.db.iter().copied().fold(f32::MIN, f32::max) as f64;
+        // Top of the scale in dB: the next 10 dB above the strongest bin.
         let top = ((strongest / DB_PER_DIV).floor() + 1.0).max(-8.0) * DB_PER_DIV;
+        // Per division on the linear scale, which starts at zero.
+        let per_div = nice_step((spectrum::linear(strongest) / DB_DIVS as f64).max(1e-6));
         let x_of = |hz: f64| plot.left() + (hz / span) as f32 * plot.width();
-        let y_of = |db: f64| plot.top() + ((top - db) / (DB_PER_DIV * DB_DIVS as f64)) as f32 * plot.height();
+        let y_of = |db: f64| {
+            let down = if linear {
+                1.0 - spectrum::linear(db) / (per_div * DB_DIVS as f64)
+            } else {
+                (top - db) / (DB_PER_DIV * DB_DIVS as f64)
+            };
+            plot.top() + down as f32 * plot.height()
+        };
         let clip = ui.painter_at(plot);
 
         // One point per pixel column, keeping the highest bin so narrow peaks survive.
@@ -208,10 +238,14 @@ impl OscApp {
         draw_trace(&clip, pts, Stroke::new(1.2, colour));
 
         for i in 0..=DB_DIVS {
-            let db = top - i as f64 * DB_PER_DIV;
-            let y = y_of(db);
+            let y = plot.top() + plot.height() * i as f32 / DB_DIVS as f32;
+            let text = if linear {
+                fmt_knob(per_div * (DB_DIVS - i) as f64, unit)
+            } else {
+                format!("{:.0}", top - i as f64 * DB_PER_DIV)
+            };
             let align = if i == 0 { Align2::RIGHT_TOP } else { Align2::RIGHT_CENTER };
-            painter.text(pos2(plot.left() - 4.0, y), align, format!("{db:.0}"), FontId::monospace(10.0), GRID_AXIS);
+            painter.text(pos2(plot.left() - 4.0, y), align, text, FontId::monospace(10.0), GRID_AXIS);
         }
         let below = |x: f32, align: Align2, hz: f64| {
             let pos = pos2(x, plot.bottom() + 3.0);
@@ -227,26 +261,127 @@ impl OscApp {
         below(plot.center().x, Align2::CENTER_TOP, span / 2.0);
         below(plot.right(), Align2::RIGHT_TOP, span);
 
-        let db = match &self.frame {
-            Some(f) if f.settings.ch[source.min(1)].current => "dBA",
-            _ => "dBV",
-        };
-        let mut title = format!("FFT CH{} · {} · {db}", source + 1, self.s.fft_window.label());
+        let scale = if linear { format!("{unit} RMS") } else { format!("dB{unit}") };
+        let mut title = format!("FFT CH{} · {} · {scale}", source + 1, self.s.fft_window.label());
         if let Some((hz, level)) = peak {
-            title.push_str(&format!("   peak {} {level:.1} {db}", fmt_si(hz, "Hz")));
+            title.push_str(&format!("   peak {} {}", fmt_si(hz, "Hz"), level_text(level, linear, unit)));
             if hz <= span {
                 clip.circle_stroke(pos2(x_of(hz), y_of(level as f64)), 4.0, Stroke::new(1.2, Color32::WHITE));
             }
         }
         overlay_box(&clip, plot.right_top() + vec2(-6.0, 6.0), Align2::RIGHT_TOP, &title, colour);
+
+        if self.s.fft_cursors {
+            let hz = self.s.fft_cursor;
+            for (i, &f) in hz.iter().enumerate().filter(|(_, f)| **f <= span) {
+                let x = x_of(f);
+                clip.line_segment([pos2(x, plot.top()), pos2(x, plot.bottom())], Stroke::new(1.2, CURSOR_COLOR));
+                let font = FontId::monospace(11.0);
+                clip.text(
+                    pos2(x + 3.0, plot.top() + 28.0),
+                    Align2::LEFT_TOP,
+                    format!("F{}", i + 1),
+                    font,
+                    CURSOR_COLOR,
+                );
+            }
+            let db = hz.map(|f| spec.level_at(f));
+            let difference = if linear {
+                fmt_si(spectrum::linear(db[1] as f64) - spectrum::linear(db[0] as f64), unit)
+            } else {
+                format!("{:.1} dB", db[1] - db[0])
+            };
+            let text = format!(
+                "F1 {}  {}\nF2 {}  {}\nΔF {}  Δ {difference}",
+                fmt_si(hz[0], "Hz"),
+                level_text(db[0], linear, unit),
+                fmt_si(hz[1], "Hz"),
+                level_text(db[1], linear, unit),
+                fmt_si(hz[1] - hz[0], "Hz"),
+            );
+            overlay_box(&clip, plot.left_bottom() + vec2(6.0, -6.0), Align2::LEFT_BOTTOM, &text, CURSOR_COLOR);
+        }
+
+        // Grab a cursor where the button went down: the pointer has moved on since.
+        if resp.drag_started() {
+            let pressed = ui.input(|i| i.pointer.press_origin());
+            self.drag = pressed.filter(|_| self.s.fft_cursors).and_then(|p| {
+                let distance = |i: usize| (x_of(self.s.fft_cursor[i]) - p.x).abs();
+                let i = if distance(0) <= distance(1) { 0 } else { 1 };
+                (distance(i) < 8.0).then_some(Drag::CursorF(i))
+            });
+        }
+        if resp.dragged()
+            && let (Some(Drag::CursorF(i)), Some(p)) = (self.drag, resp.interact_pointer_pos())
+        {
+            let part = ((p.x - plot.left()) / plot.width()).clamp(0.0, 1.0);
+            self.s.fft_cursor[i] = part as f64 * span;
+        }
+        if resp.drag_stopped() {
+            self.drag = None;
+        }
+        let near_cursor =
+            |p: Pos2| self.s.fft_cursors && self.s.fft_cursor.iter().any(|&f| f <= span && (x_of(f) - p.x).abs() < 8.0);
+        if matches!(self.drag, Some(Drag::CursorF(_))) || resp.hover_pos().is_some_and(near_cursor) {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
+        }
+
         // Reading under the mouse pointer.
         if let Some(p) = resp.hover_pos().filter(|p| plot.contains(*p)) {
             let hz = ((p.x - plot.left()) / plot.width()) as f64 * span;
             let bin = ((hz / spec.bin_hz).round() as usize).min(spec.db.len() - 1);
             clip.line_segment([pos2(p.x, plot.top()), pos2(p.x, plot.bottom())], Stroke::new(1.0, CURSOR_COLOR));
-            let text = format!("{}  {:.1} {db}", fmt_si(bin as f64 * spec.bin_hz, "Hz"), spec.db[bin]);
+            let level = level_text(spec.db[bin], linear, unit);
+            let text = format!("{}  {level}", fmt_si(bin as f64 * spec.bin_hz, "Hz"));
             overlay_box(&clip, plot.right_bottom() - vec2(6.0, 6.0), Align2::RIGHT_BOTTOM, &text, CURSOR_COLOR);
         }
+    }
+
+    pub(super) fn components_window(&mut self, ctx: &egui::Context) {
+        if !self.s.fft || self.s.xy {
+            return;
+        }
+        let mut open = self.show_components;
+        egui::Window::new("Frequency list").open(&mut open).default_size([360.0, 320.0]).show(ctx, |ui| {
+            let Some((spec, unit)) = self.spectrum() else {
+                ui.label("No signal for the spectrum.");
+                return;
+            };
+            let linear = self.s.fft_linear;
+            let found = spec.components(COMPONENTS);
+            let Some(strongest) = found.first().map(|c| c.db) else {
+                ui.label("No frequency stands out of the noise.");
+                return;
+            };
+            // Frequency, level, and level against the strongest.
+            let mut rows = vec![["DC".to_string(), level_text(spec.db[0], linear, unit), String::new()]];
+            rows.extend(
+                found.iter().map(|c| {
+                    [fmt_si(c.hz, "Hz"), level_text(c.db, linear, unit), format!("{:.1} dB", c.db - strongest)]
+                }),
+            );
+            let heads = ["Frequency", "Level (RMS)", "To strongest"];
+            if ui.button("Copy").on_hover_text("As tab-separated text").clicked() {
+                let lines: Vec<String> =
+                    std::iter::once(heads.join("\t")).chain(rows.iter().map(|r| r.join("\t"))).collect();
+                ui.ctx().copy_text(lines.join("\n"));
+            }
+            egui::ScrollArea::vertical().show(ui, |ui| {
+                egui::Grid::new("components").num_columns(3).striped(true).spacing([18.0, 3.0]).show(ui, |ui| {
+                    for head in heads {
+                        ui.label(RichText::new(head).weak());
+                    }
+                    ui.end_row();
+                    for row in &rows {
+                        for cell in row {
+                            ui.label(RichText::new(cell).monospace());
+                        }
+                        ui.end_row();
+                    }
+                });
+            });
+        });
+        self.show_components = open;
     }
 
     /// Waveform (or XY) on top, with the zoom window and spectrum below when chosen.
