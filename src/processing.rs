@@ -23,19 +23,11 @@ pub fn low_pass(d: &mut [f32], dt: f64, cutoff_hz: f64) {
     }
 }
 
-/// Move a record so that the sample at fractional index `from` ends up at `to`.
-/// Beyond either end the nearest sample is held.
-pub fn align(d: &[f32], from: f64, to: f64) -> Vec<f32> {
-    let last = d.len().saturating_sub(1) as f64;
-    (0..d.len())
-        .map(|k| {
-            let x = (k as f64 + from - to).clamp(0.0, last);
-            let i = x as usize;
-            let f = (x - i as f64) as f32;
-            let next = d[(i + 1).min(d.len() - 1)];
-            d[i] + (next - d[i]) * f
-        })
-        .collect()
+/// Move a record `by` samples earlier (later if negative). Beyond either end the
+/// nearest sample is held.
+pub fn shift(d: &[f32], by: isize) -> Vec<f32> {
+    let last = d.len() as isize - 1;
+    (0..d.len() as isize).map(|k| d[(k + by).clamp(0, last) as usize]).collect()
 }
 
 /// Mean of the last captures, which must already be aligned on the trigger.
@@ -113,10 +105,11 @@ mod tests {
     }
 
     #[test]
-    fn align_shifts_by_fractions() {
+    fn shift_moves_whole_samples_and_holds_the_ends() {
         let d = [0.0, 1.0, 2.0, 3.0];
-        assert_eq!(align(&d, 1.5, 1.0), vec![0.5, 1.5, 2.5, 3.0]);
-        assert_eq!(align(&d, 1.0, 2.0), vec![0.0, 0.0, 1.0, 2.0]);
+        assert_eq!(shift(&d, 1), vec![1.0, 2.0, 3.0, 3.0]);
+        assert_eq!(shift(&d, -2), vec![0.0, 0.0, 0.0, 1.0]);
+        assert!(shift(&[], 1).is_empty());
     }
 
     #[test]

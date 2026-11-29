@@ -186,18 +186,7 @@ struct Runner {
 }
 
 fn run(shared: Arc<Shared>, ctx: egui::Context) {
-    let mut r = Runner {
-        shared: shared.clone(),
-        ctx,
-        demo: Demo::new(),
-        scope: None,
-        scope_gen: 0,
-        need_firmware: None,
-        last_search: None,
-        seq: 0,
-        averager: Averager::default(),
-        averaged: 0,
-    };
+    let mut r = Runner::new(shared.clone(), ctx);
     shared.log("acquisition started");
     while !shared.quit.load(Ordering::Relaxed) {
         r.step();
@@ -205,6 +194,21 @@ fn run(shared: Arc<Shared>, ctx: egui::Context) {
 }
 
 impl Runner {
+    fn new(shared: Arc<Shared>, ctx: egui::Context) -> Self {
+        Runner {
+            shared,
+            ctx,
+            demo: Demo::new(),
+            scope: None,
+            scope_gen: 0,
+            need_firmware: None,
+            last_search: None,
+            seq: 0,
+            averager: Averager::default(),
+            averaged: 0,
+        }
+    }
+
     fn step(&mut self) {
         // Counter first: if the settings change in between, they are applied again next round.
         let generation = self.shared.generation.load(Ordering::Acquire);
@@ -360,18 +364,26 @@ impl Runner {
         }
         let mut c = cross.unwrap_or(expected);
         if s.average > 1 && triggered {
-            // Put every capture's trigger on the same spot before adding it up.
+            // Put every capture's trigger between the same two samples before adding
+            // it up. Whole samples only: resampling would widen fast edges.
+            let by = c.ceil() as isize - expected.ceil() as isize;
             for i in 0..2 {
                 if let Some(d) = &mut ch[i] {
                     unprocessed[i].get_or_insert_with(|| d.clone());
-                    *d = processing::align(d, c, expected);
+                    *d = processing::shift(d, by);
                     if let Some(u) = &mut unprocessed[i] {
-                        *u = processing::align(u, c, expected);
+                        *u = processing::shift(u, by);
                     }
                 }
             }
-            c = expected;
+            c -= by as f64;
             ch = self.averager.add(ch, s.average as usize);
+            // The averaged trace says best where the trigger is within that sample.
+            c = ch[t.source]
+                .as_ref()
+                .and_then(|d| soft_trigger(d, t.level, s.trigger_hysteresis(), t.slope, c))
+                .filter(|x| (x - c).abs() <= 1.0)
+                .unwrap_or(c);
         } else {
             // An untriggered capture has no place in the average.
             self.averager.reset();
@@ -491,5 +503,52 @@ mod tests {
         assert_eq!(soft_trigger(&d, 2.0, 0.1, Slope::Rising, 30.0), None);
         // Starting below the level but never below the hysteresis does not arm it.
         assert_eq!(soft_trigger(&[0.45, 0.6, 0.45, 0.6], 0.5, 0.1, Slope::Rising, 1.0), None);
+    }
+
+    /// Average demo captures and return the CH1 rise time of the last frame.
+    fn demo_rise(average: u16) -> (f64, f64) {
+        let mut s = Settings { average, ..Settings::default() };
+        s.trigger.level = 1.65;
+        let mut r = Runner::new(Shared::new(s, None), egui::Context::default());
+        let n = s.screen_samples();
+        let mut last = None;
+        for _ in 0..64 {
+            let [a, b] = r.demo.capture(&s, n * 2 + 64);
+            last = r.make_frame(&s, [Some(a), Some(b)], n as f64 * 0.5, SourceKind::Demo).or(last);
+        }
+        let f = last.unwrap();
+        let rise = crate::analysis::analyze(&f, f.t0, f.t0 + n as f64 * 2.0 * f.dt, &Default::default()).meas[0]
+            .and_then(|m| m.rise)
+            .unwrap();
+        (rise, f.dt)
+    }
+
+    #[test]
+    fn averaging_does_not_widen_a_fast_edge() {
+        let (plain, dt) = demo_rise(1);
+        let (averaged, _) = demo_rise(16);
+        println!("dt {dt:e}, rise {plain:e}, averaged {averaged:e}");
+        assert!(averaged < plain + 0.15 * dt, "{averaged} against {plain}");
+    }
+
+    /// A resolved edge sampled at random phases stays put, with its trigger at t = 0.
+    #[test]
+    fn averaging_keeps_the_trigger_on_a_slow_edge() {
+        let mut s = Settings { average: 16, ..Settings::default() };
+        s.trigger.level = 0.5;
+        let mut r = Runner::new(Shared::new(s, None), egui::Context::default());
+        for k in 0..40 {
+            // A 20 sample ramp that crosses 0.5 at sample 500 + a fraction.
+            let at = 500.0 + (k as f64 * 0.37).fract();
+            let d = (0..1000).map(|i| ((i as f64 - at) / 20.0 + 0.5).clamp(0.0, 1.0) as f32).collect();
+            let f = r.make_frame(&s, [Some(d), None], 500.0, SourceKind::Demo).unwrap();
+            let d = f.ch[0].as_ref().unwrap();
+            let x = -f.t0 / f.dt;
+            let (i, frac) = (x as usize, x.fract() as f32);
+            let at_trigger = d[i] + (d[i + 1] - d[i]) * frac;
+            assert!((at_trigger - 0.5).abs() < 1e-3, "{at_trigger}");
+            // The slope survives: still 1/20 per sample.
+            assert!((d[505] - d[495] - 0.5).abs() < 0.01, "{}", d[505] - d[495]);
+        }
     }
 }
