@@ -123,7 +123,7 @@ impl OscApp {
         egui::CollapsingHeader::new(RichText::new("Trigger").color(TRIG_COLOR).strong()).default_open(true).show(
             ui,
             |ui| {
-                let meas = self.meas;
+                let meas = self.analysis.meas;
                 let st = &mut self.s.settings;
                 egui::Grid::new("tgrid").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
                     ui.label("Source");
@@ -159,10 +159,10 @@ impl OscApp {
                                 .speed(vd * 0.02)
                                 .custom_formatter(|v, _| fmt_si(v, "V")),
                         );
-                        if ui.small_button("50 %").on_hover_text("Middle of the signal").clicked() {
-                            if let Some(m) = meas[st.trigger.source] {
-                                st.trigger.level = (m.vmax + m.vmin) / 2.0;
-                            }
+                        if ui.small_button("50 %").on_hover_text("Middle of the signal").clicked()
+                            && let Some(m) = meas[st.trigger.source]
+                        {
+                            st.trigger.level = (m.vmax + m.vmin) / 2.0;
                         }
                     });
                     ui.end_row();

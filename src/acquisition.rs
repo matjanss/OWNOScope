@@ -32,6 +32,8 @@ pub struct Frame {
     pub triggered: bool,
     pub source: SourceKind,
     pub seq: u64,
+    /// The settings this capture was made with.
+    pub settings: Settings,
 }
 
 impl Frame {
@@ -140,20 +142,18 @@ pub fn soft_trigger(data: &[f32], level: f64, hyst: f64, slope: Slope, expected:
                 }
             }
         }
-        if let Some(bx) = best {
-            if (i as f64) > expected && (i as f64 - expected) > (bx - expected).abs() {
-                break;
-            }
+        if let Some(bx) = best
+            && (i as f64) > expected
+            && (i as f64 - expected) > (bx - expected).abs()
+        {
+            break;
         }
     }
     best
 }
 
-pub fn spawn(shared: Arc<Shared>, ctx: egui::Context) {
-    thread::Builder::new()
-        .name("acquisition".into())
-        .spawn(move || run(shared, ctx))
-        .expect("spawn acquisition thread");
+pub fn spawn(shared: Arc<Shared>, ctx: egui::Context) -> thread::JoinHandle<()> {
+    thread::Builder::new().name("acquisition".into()).spawn(move || run(shared, ctx)).expect("spawn acquisition thread")
 }
 
 enum Opened {
@@ -191,8 +191,9 @@ fn run(shared: Arc<Shared>, ctx: egui::Context) {
 
 impl Runner {
     fn step(&mut self) {
+        // Counter first: if the settings change in between, they are applied again next round.
+        let generation = self.shared.generation.load(Ordering::Acquire);
         let s = *self.shared.settings.lock().unwrap();
-        let generation = self.shared.generation.load(Ordering::Relaxed);
 
         if self.shared.reconnect.swap(false, Ordering::Relaxed) {
             self.scope = None;
@@ -243,7 +244,8 @@ impl Runner {
         let Some(info) = vds1022::find() else {
             self.need_firmware = None;
             let st = self.shared.status.lock().unwrap().clone();
-            if matches!(st, Status::Connected(_) | Status::Starting | Status::Connecting | Status::NeedFirmware(_)) {
+            // Includes errors: once the scope is gone, its last error no longer applies.
+            if !matches!(st, Status::Demo | Status::Searching) {
                 self.shared.set_status(Status::Searching);
             }
             return;
@@ -328,7 +330,7 @@ impl Runner {
         }
         let c = cross.unwrap_or(expected);
         self.seq += 1;
-        Some(Frame { dt, t0: -c * dt, ch, hw_freq: [None, None], triggered, source, seq: self.seq })
+        Some(Frame { dt, t0: -c * dt, ch, hw_freq: [None, None], triggered, source, seq: self.seq, settings: *s })
     }
 
     fn demo_step(&mut self, s: &Settings) {
@@ -398,5 +400,31 @@ impl Runner {
         // ~40 frames per second at most.
         thread::sleep(Duration::from_millis(15));
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pulses() -> Vec<f32> {
+        // Rising crossings of 0.5 at 9.5, 29.5, 49.5.
+        (0..60).map(|i| if i % 20 >= 10 { 1.0 } else { 0.0 }).collect()
+    }
+
+    #[test]
+    fn soft_trigger_picks_the_crossing_nearest_the_expected_place() {
+        let d = pulses();
+        assert_eq!(soft_trigger(&d, 0.5, 0.1, Slope::Rising, 31.0), Some(29.5));
+        assert_eq!(soft_trigger(&d, 0.5, 0.1, Slope::Rising, 0.0), Some(9.5));
+        assert_eq!(soft_trigger(&d, 0.5, 0.1, Slope::Falling, 31.0), Some(39.5));
+    }
+
+    #[test]
+    fn soft_trigger_needs_the_level_to_be_crossed() {
+        let d = pulses();
+        assert_eq!(soft_trigger(&d, 2.0, 0.1, Slope::Rising, 30.0), None);
+        // Starting below the level but never below the hysteresis does not arm it.
+        assert_eq!(soft_trigger(&[0.45, 0.6, 0.45, 0.6], 0.5, 0.1, Slope::Rising, 1.0), None);
     }
 }

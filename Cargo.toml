@@ -17,6 +17,12 @@ ureq = { version = "3", default-features = false, features = ["rustls"] }
 [target.'cfg(target_os = "macos")'.dependencies]
 winit = "0.30"
 
+[lints.clippy]
+# Looping over channel numbers to index several per-channel arrays is intended.
+needless_range_loop = "allow"
+# DC, AC and GND are what the front panel says.
+upper_case_acronyms = "allow"
+
 [profile.release]
 opt-level = 3
 lto = "thin"

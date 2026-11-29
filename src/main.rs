@@ -1,11 +1,14 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod acquisition;
+mod analysis;
 mod app;
 mod demo;
 mod firmware;
 mod measure;
 mod settings;
+#[cfg(test)]
+mod testutil;
 mod vds1022;
 
 use std::path::PathBuf;

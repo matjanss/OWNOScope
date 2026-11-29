@@ -13,9 +13,14 @@ impl OscApp {
             for c in 0..2 {
                 ui.label(RichText::new(format!("CH{}", c + 1)).color(CH_COLOR[c]).strong());
                 let hw = self.frame.as_ref().and_then(|f| f.hw_freq[c]);
-                match (self.st().ch[c].on, self.meas[c]) {
+                match (self.st().ch[c].on, self.analysis.meas[c]) {
                     (true, Some(m)) => {
-                        let mono = |s: String| RichText::new(s).monospace();
+                        // Clipped readings are shown in red with a warning.
+                        let clipped = self.analysis.clipped[c];
+                        let mono = |s: String| {
+                            let t = RichText::new(s).monospace();
+                            if clipped { t.color(OVERLOAD_COLOR) } else { t }
+                        };
                         let freq = m.freq.or(hw);
                         ui.label(mono(freq.map_or("--".into(), |f| fmt_si(f, "Hz"))));
                         ui.label(mono(m.period.or(freq.map(|f| 1.0 / f)).map_or("--".into(), |p| fmt_si(p, "s"))));
@@ -49,8 +54,14 @@ impl OscApp {
                 ))
                 .strong(),
             );
-            let now = self.delay_hit.map_or("--".into(), |h| fmt_si(h.delay(), "s"));
-            ui.label(RichText::new(now).monospace().size(18.0).color(Color32::WHITE));
+            let now = self.analysis.delay.map_or("--".into(), |h| fmt_si(h.delay(), "s"));
+            let trusted = self.analysis.delay.is_none() || self.analysis.delay_is_valid(&d);
+            let color = if trusted { Color32::WHITE } else { OVERLOAD_COLOR };
+            ui.label(RichText::new(now).monospace().size(18.0).color(color)).on_hover_text(if trusted {
+                ""
+            } else {
+                "Overload: not counted in the statistics"
+            });
             ui.separator();
             let s = &self.stats;
             if s.n > 0 {

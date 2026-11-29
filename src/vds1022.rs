@@ -83,6 +83,7 @@ pub const SET_FREQREF: [Cmd; 2] = [c("SET_FREQREF_CH1", 0x4a, 1), c("SET_FREQREF
 
 const CMD_TIMEOUT: Duration = Duration::from_millis(500);
 const DATA_TIMEOUT: Duration = Duration::from_millis(1000);
+const DRAIN_TIMEOUT: Duration = Duration::from_millis(20);
 
 #[derive(Clone, Debug)]
 pub struct Calibration {
@@ -139,6 +140,12 @@ pub fn fpga_gen(version: &str) -> Option<u32> {
     } else {
         None
     }
+}
+
+/// A command reply is a status byte followed by a 32-bit value.
+fn parse_reply(r: &[u8]) -> Option<(u8, u32)> {
+    let [status, a, b, c, d, ..] = *r else { return None };
+    Some((status, u32::from_le_bytes([a, b, c, d])))
 }
 
 fn read_cstr(buf: &[u8], pos: &mut usize) -> String {
@@ -269,31 +276,45 @@ impl Vds1022 {
         pkt
     }
 
-    /// Send a command and return the (status, value) reply. Retries twice on USB errors.
+    /// Send a command and return the (status, value) reply. Retries twice on USB errors
+    /// and short replies; a refused setting is an error.
     pub fn cmd(&mut self, cmd: Cmd, value: u32) -> Result<(u8, u32), String> {
         let pkt = Self::packet(cmd, value);
         let mut tries = 0;
-        let r = loop {
-            match self.write(&pkt).and_then(|_| self.read(64, CMD_TIMEOUT)) {
-                Ok(r) => break r,
+        let (r, status, value_back) = loop {
+            let reply = self.write(&pkt).and_then(|_| self.read(64, CMD_TIMEOUT)).and_then(|r| {
+                let (status, v) = parse_reply(&r).ok_or_else(|| format!("short reply [{}]", hex(&r)))?;
+                Ok((r, status, v))
+            });
+            match reply {
+                Ok(x) => break x,
                 Err(e) => {
                     tries += 1;
                     if tries > 2 {
                         return Err(format!("{}: {e}", cmd.name));
                     }
                     std::thread::sleep(Duration::from_millis(10 * tries));
+                    self.drain();
                 }
             }
         };
         if self.verbose {
             self.log(format!("> {:<20} {:<8} < {}", cmd.name, format!("{value:#x}"), hex(&r)));
         }
-        let status = r.first().copied().unwrap_or(0);
-        let mut v = [0u8; 4];
-        for (i, b) in r.iter().skip(1).take(4).enumerate() {
-            v[i] = *b;
+        if cmd.name.starts_with("SET_") && status == b'E' {
+            return Err(format!("{}: the scope refused the value {value:#x}", cmd.name));
         }
-        Ok((status, u32::from_le_bytes(v)))
+        Ok((status, value_back))
+    }
+
+    /// Throw away replies that arrive late, so they are not taken for the next one.
+    fn drain(&mut self) {
+        for _ in 0..8 {
+            match self.read(FRAME_BYTES, DRAIN_TIMEOUT) {
+                Ok(r) => self.log(format!("discarded a late reply of {} bytes", r.len())),
+                Err(_) => break,
+            }
+        }
     }
 
     /// Read flash: calibration and board version.
@@ -488,6 +509,12 @@ mod tests {
         assert_eq!(info.version, "V2.7.0");
         assert_eq!(info.serial, "VDS1022I1809215");
         assert_eq!(info.fpga_gen, 3);
+    }
+
+    #[test]
+    fn replies() {
+        assert_eq!(parse_reply(&[b'S', 1, 0, 0, 0]), Some((b'S', 1)));
+        assert_eq!(parse_reply(&[b'S', 1]), None);
     }
 
     #[test]

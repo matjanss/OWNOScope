@@ -19,20 +19,20 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 - [x] Persistence / afterglow (last 10 captures)
 
 ## 1. Make the readings trustworthy
-- [ ] Bug: noise is measured as a signal (idle CH2 shows a frequency and a delay);
+- [x] Bug: noise is measured as a signal (idle CH2 shows a frequency and a delay);
       require a minimum swing of several ADC counts
-- [ ] Bug: on overload, mark the affected measurements and keep them out of statistics
-- [ ] Bug: unplugging switches to demo data without resetting statistics; error text sticks
-- [ ] Bug: measurements, delay and overload are not recalculated while stopped
-- [ ] Bug: statistics and afterglow carry over after timebase, scale or source changes
-- [ ] Bug: ÷ draws 0 when the divisor is 0 (should leave a gap); math trace has no scale readout
-- [ ] Tests for `measure`, `delay`, `soft_trigger` and overload detection
+- [x] Bug: on overload, mark the affected measurements and keep them out of statistics
+- [x] Bug: unplugging switches to demo data without resetting statistics; error text sticks
+- [x] Bug: measurements, delay and overload are not recalculated while stopped
+- [x] Bug: statistics and afterglow carry over after timebase, scale or source changes
+- [x] Bug: ÷ draws 0 when the divisor is 0 (should leave a gap); math trace has no scale readout
+- [x] Tests for `measure`, `delay`, `soft_trigger` and overload detection
 
 ## 2. Make capture and control reliable
-- [ ] Bug: a settings change can be lost (read the generation counter before the settings)
-- [ ] Bug: scope is probably not stopped on exit (capture thread is never joined)
-- [ ] Bug: command reply status is ignored; a late reply can desync after a retry
-- [ ] Bug: switching off the trigger source channel silently stops triggering
+- [x] Bug: a settings change can be lost (read the generation counter before the settings)
+- [x] Bug: scope is probably not stopped on exit (capture thread is never joined)
+- [x] Bug: command reply status is ignored; a late reply can desync after a retry
+- [x] Bug: switching off the trigger source channel silently stops triggering
 - [ ] Check on hardware: software trigger window at the fastest timebases
 
 ## 3. Next features
