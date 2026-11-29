@@ -58,7 +58,7 @@ const CLOSE: f32 = 18.0;
 fn close_button(ui: &Ui, pal: &theme::Palette, rect: Rect, name: &str) -> bool {
     let at = Rect::from_min_size(pos2(rect.right() - CLOSE - 3.0, rect.top() + 3.0), vec2(CLOSE, CLOSE));
     // Made after the view, so that it is on top of it.
-    let resp = ui.interact(at, ui.id().with(("close", name)), Sense::click());
+    let resp = ui.interact(at, ui.scope_id().with(("close", name)), Sense::click());
     let resp = resp.on_hover_text(format!("Close the {name}"));
     let painter = ui.painter();
     painter.rect_filled(at, 3.0, if resp.hovered() { pal.veil(40) } else { pal.backdrop(190) });
