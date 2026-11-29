@@ -915,11 +915,17 @@ fn samples(f: &Frame) -> usize {
 /// screen, reads right, and its newest end follows the signal at once.
 fn roll(rig: &mut Rig) -> Check {
     rig.signal(&["square 1 1", "square 2 2 duty=25"])?;
-    let s = base(0.5);
+    let mut s = base(0.5);
+    // Samples the scope never wrote would then read below the signal.
+    s.ch[0].offset_div = 0.5;
     let (first, after) = roll_until(rig, s, 3.0, |f| samples(f) >= 1000)?;
     near("seconds for the first 1000 samples", after, 1.0, 0.4)?;
     if !first.rolling || first.triggered {
         return Err("not a rolling trace".into());
+    }
+    let lowest = first.ch[0].iter().flatten().fold(f32::MAX, |a, &v| a.min(v));
+    if lowest < -0.3 {
+        return Err(format!("the trace begins with samples from before it: {lowest:.2} V"));
     }
     let (full, _) = roll_until(rig, s, 8.0, |f| samples(f) >= 5090)?;
     let all = analyses(std::slice::from_ref(&full));

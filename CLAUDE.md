@@ -63,6 +63,8 @@ saved data or needs a generator upload.
 - Roll mode (500 ms/div and slower): `GET_DATA` always answers with the newest samples,
   the latest at the end, moving on by single samples; the first three are junk. The
   cursor in the header counts in eights and restarts when settings are sent: not used.
+  The first 4 samples counted after settings are sent are still older ones (`ROLL_LAG`
+  leaves out 8).
 
 - macOS (Apple silicon): the user confirmed the 0.1.0 release package working
   (2026-11-29).

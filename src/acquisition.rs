@@ -13,7 +13,7 @@ use crate::firmware;
 use crate::measure;
 use crate::processing::{self, Averager};
 use crate::settings::{Coupling, HDIVS, Settings, Slope, SourcePref, TrigKind, TrigMode, TriggerSettings, WidthIs};
-use crate::vds1022::{self, ADC_LEAD, ROLL_SAMPLES, SAMPLES, Vds1022};
+use crate::vds1022::{self, ADC_LEAD, ROLL_LAG, ROLL_SAMPLES, SAMPLES, Vds1022};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum SourceKind {
@@ -727,7 +727,7 @@ impl Runner {
         d.verbose = self.shared.frames.load(Ordering::Relaxed) < 3;
         // Counted before the samples are fetched, so none older than the trace get in.
         let (taken, _) = self.roll.as_ref().unwrap().progress(s);
-        let len = taken.min(ROLL_SAMPLES as u64) as usize;
+        let len = taken.saturating_sub(ROLL_LAG).min(ROLL_SAMPLES as u64) as usize;
         let Some(raw) = d.get_data([s.ch[0].on, s.ch[1].on])? else {
             thread::sleep(Duration::from_millis(10));
             return Ok(());

@@ -42,6 +42,9 @@ pub const SAMPLES: usize = 5000;
 const ROLL_JUNK: usize = 3;
 /// Samples of a block that can be used in roll mode.
 pub const ROLL_SAMPLES: usize = ADC_SIZE - ROLL_JUNK;
+/// Samples by which a new trace begins late: after the settings are sent, this many
+/// of the ones counted since are still older. Four were seen, doubled for safety.
+pub const ROLL_LAG: u64 = 8;
 /// Samples before the 5000-sample window inside the ADC buffer.
 pub const ADC_LEAD: usize = 50;
 /// Horizontal trigger position correction.
