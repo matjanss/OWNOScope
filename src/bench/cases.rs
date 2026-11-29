@@ -1,0 +1,581 @@
+//! The bench tests: what the generator sends and what the scope must then read.
+
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
+use std::time::{Duration, Instant};
+
+use crate::acquisition::Frame;
+use crate::analysis::{self, Analysis};
+use crate::decode::{self, BOTH, FrameError, Parity, UartSettings};
+use crate::measure::{self, ChanMeas, DelaySettings};
+use crate::settings::{Coupling, MathOp, SCREEN_SAMPLES, Settings, Slope, SourcePref, TDIV, TrigMode, nearest_tdiv};
+use crate::spectrum::{self, Window};
+
+use super::Rig;
+use super::generator::field;
+
+/// High level of the generator.
+const HIGH: f64 = 3.3;
+/// Captures a reading is averaged over.
+const CAPTURES: usize = 8;
+
+type Check = Result<String, String>;
+
+pub(super) struct Case {
+    pub name: String,
+    pub run: Box<dyn Fn(&mut Rig) -> Check>,
+}
+
+fn case(name: impl Into<String>, run: impl Fn(&mut Rig) -> Check + 'static) -> Case {
+    Case { name: name.into(), run: Box::new(run) }
+}
+
+/// Both channels at 1 V/div, 0 V placed so that 0 to 3.3 V fits, triggered on CH1.
+pub(super) fn base(tdiv: f64) -> Settings {
+    let mut s = Settings { source: SourcePref::Scope, tdiv_idx: nearest_tdiv(tdiv), ..Settings::default() };
+    s.ch[0].offset_div = 0.0;
+    s.ch[1].offset_div = -3.5;
+    s.trigger.level = HIGH / 2.0;
+    s
+}
+
+/// Fail unless `got` is within `tolerance` of `want`.
+fn near(what: &str, got: f64, want: f64, tolerance: f64) -> Result<(), String> {
+    if (got - want).abs() <= tolerance {
+        Ok(())
+    } else {
+        Err(format!("{what} is {got:.6e}, expected {want:.6e} ± {tolerance:.2e}"))
+    }
+}
+
+fn analyses(frames: &[Arc<Frame>]) -> Vec<Analysis> {
+    let delay = DelaySettings::default();
+    frames
+        .iter()
+        .map(|f| analysis::analyze(f, f.settings.t_left(), f.settings.t_right(), &delay, MathOp::Off))
+        .collect()
+}
+
+/// A reading averaged over the captures; every capture must have it.
+fn mean(all: &[Analysis], what: &str, get: impl Fn(&Analysis) -> Option<f64>) -> Result<f64, String> {
+    let values: Vec<f64> = all.iter().filter_map(&get).collect();
+    if values.len() < all.len() {
+        return Err(format!("{what} missing in {} of {} captures", all.len() - values.len(), all.len()));
+    }
+    Ok(values.iter().sum::<f64>() / values.len() as f64)
+}
+
+fn reading(all: &[Analysis], c: usize, what: &str, get: impl Fn(&ChanMeas) -> Option<f64>) -> Result<f64, String> {
+    mean(all, &format!("CH{} {what}", c + 1), |a| a.meas[c].and_then(|m| get(&m)))
+}
+
+fn not_clipped(all: &[Analysis]) -> Result<(), String> {
+    match all.iter().any(|a| a.clipped.contains(&true)) {
+        true => Err("a channel is overloaded".into()),
+        false => Ok(()),
+    }
+}
+
+fn dc_levels(rig: &mut Rig) -> Check {
+    let mut seen = Vec::new();
+    for (one, two) in [(0.0, 0.0), (0.8, 2.5), (2.5, 0.8)] {
+        rig.signal(&[&format!("dc 1 {one}"), &format!("dc 2 {two}")])?;
+        let mut s = base(1e-3);
+        s.trigger.mode = TrigMode::Auto;
+        let all = analyses(&rig.capture(s, CAPTURES)?);
+        for (c, want) in [(0, one), (1, two)] {
+            let got = reading(&all, c, "mean", |m| Some(m.mean))?;
+            // The DAC is no voltage reference.
+            near(&format!("CH{} level", c + 1), got, want, 0.25)?;
+            seen.push(format!("{got:.2}"));
+        }
+    }
+    Ok(format!("read {} V", seen.join(", ")))
+}
+
+/// Square waves on both channels, each with its own frequency and duty cycle.
+fn square(rig: &mut Rig, hz: [f64; 2], duty: [f64; 2]) -> Check {
+    let mut set = [(0.0, 0.0); 2];
+    for c in 0..2 {
+        let answer = rig.signal(&[&format!("square {} {} duty={}", c + 1, hz[c], duty[c])])?;
+        set[c] = (field(&answer, "hz")?, field(&answer, "duty")? / 100.0);
+    }
+    // About five periods of the slower channel.
+    let s = base(0.5 / hz[0].min(hz[1]));
+    let frames = rig.capture(s, CAPTURES)?;
+    let all = analyses(&frames);
+    not_clipped(&all)?;
+    let mut text = Vec::new();
+    for c in 0..2 {
+        let f = reading(&all, c, "frequency", |m| m.freq)?;
+        near(&format!("CH{} frequency", c + 1), f, set[c].0, set[c].0 * 0.005)?;
+        let swing = reading(&all, c, "amplitude", |m| Some(m.top - m.base))?;
+        // A x1 probe passes only a few MHz: higher up, the amplitude says nothing.
+        if set[c].0 <= 200e3 {
+            near(&format!("CH{} amplitude", c + 1), swing, HIGH, 0.5)?;
+        }
+        text.push(format!("CH{} {f:.4e} Hz {swing:.2} V", c + 1));
+        // Edges take too large a part of shorter periods.
+        if set[c].0 <= 1.5e6 {
+            let d = reading(&all, c, "duty", |m| m.duty)?;
+            near(&format!("CH{} duty", c + 1), d, set[c].1, 0.02)?;
+            text.push(format!("{:.1} %", d * 100.0));
+        }
+    }
+    Ok(text.join(", "))
+}
+
+fn pair(rig: &mut Rig, hz: f64, delay: f64) -> Check {
+    let answer = rig.signal(&[&format!("pair {hz} delay={:.0}ns", delay * 1e9)])?;
+    let (hz, delay) = (field(&answer, "hz")?, field(&answer, "delay")? * 1e-9);
+    let s = base(0.3 / hz);
+    let frames = rig.capture(s, CAPTURES)?;
+    let all = analyses(&frames);
+    let got = mean(&all, "delay", |a| a.delay.map(|d| d.delay()))?;
+    near("delay", got, delay, (delay * 0.01).max(2.0 * frames[0].dt))?;
+    let phase = reading(&all, 1, "phase", |m| m.phase)?;
+    let want = 360.0 * delay * hz;
+    near("phase", phase, want, (720.0 * frames[0].dt * hz).max(3.0))?;
+    Ok(format!("delay {got:.4e} s (set {delay:.4e}), phase {phase:.1}°"))
+}
+
+/// The DAC's sine waves in opposite phase, AC coupled.
+fn sine(rig: &mut Rig) -> Check {
+    rig.signal(&["sine 1 1000", "sine 2 1000 phase=180"])?;
+    let mut s = base(1e-3);
+    for c in &mut s.ch {
+        (c.coupling, c.offset_div) = (Coupling::AC, 0.0);
+    }
+    s.trigger.level = 0.0;
+    let frames = rig.capture(s, CAPTURES)?;
+    let all = analyses(&frames);
+    not_clipped(&all)?;
+    let f = reading(&all, 0, "frequency", |m| m.freq)?;
+    near("frequency", f, 1000.0, 60.0)?;
+    let crest = reading(&all, 0, "crest factor", |m| m.crest)?;
+    near("crest factor", crest, std::f64::consts::SQRT_2, 0.1)?;
+    let phase = reading(&all, 1, "phase", |m| m.phase)?;
+    near("phase", phase.abs(), 180.0, 5.0)?;
+    let full = reading(&all, 0, "Vpp", |m| Some(m.vpp))?;
+    rig.signal(&["sine 1 1000 atten=6", "sine 2 1000 phase=180"])?;
+    let half = reading(&analyses(&rig.capture(s, CAPTURES)?), 0, "Vpp", |m| Some(m.vpp))?;
+    near("Vpp at -6 dB over Vpp", half / full, 0.5, 0.08)?;
+    Ok(format!("{f:.1} Hz, crest {crest:.3}, phase {phase:.1}°, {full:.2} V and {half:.2} V"))
+}
+
+fn spectrum_of_a_square(rig: &mut Rig) -> Check {
+    rig.signal(&["square 1 1000"])?;
+    let frames = rig.capture(base(2e-3), 1)?;
+    let f = &frames[0];
+    let d = f.ch[0].as_ref().ok_or("no CH1")?;
+    let spec = spectrum::spectrum(d, f.dt, Window::FlatTop).ok_or("no spectrum")?;
+    let found = spec.components(3);
+    if found.len() < 3 {
+        return Err(format!("only {} components", found.len()));
+    }
+    let mut text = Vec::new();
+    for (k, c) in found.iter().enumerate() {
+        let n = (2 * k + 1) as f64;
+        near(&format!("harmonic {n}"), c.hz, 1000.0 * n, 25.0)?;
+        let below = (c.db - found[0].db) as f64;
+        near(&format!("harmonic {n} level"), below, -20.0 * n.log10(), 1.5)?;
+        text.push(format!("{:.0} Hz {below:.1} dB", c.hz));
+    }
+    Ok(text.join(", "))
+}
+
+/// A serial test: the words sent and the format.
+#[derive(Clone)]
+struct Serial {
+    cfg: UartSettings,
+    words: Vec<u16>,
+    /// Which word is spoiled, and how.
+    fault: Option<(usize, FrameError)>,
+}
+
+impl Serial {
+    fn new(baud: u32, format: UartSettings, words: Vec<u16>) -> Serial {
+        Serial { cfg: UartSettings { on: true, baud, ..format }, words, fault: None }
+    }
+
+    /// The generator command that sends this on a channel, starting at `at` seconds.
+    fn command(&self, ch: usize, at: f64) -> String {
+        let c = &self.cfg;
+        let parity = match c.parity {
+            Parity::None => 'N',
+            Parity::Even => 'E',
+            Parity::Odd => 'O',
+        };
+        let words: Vec<String> = self.words.iter().map(|w| format!("{w:x}")).collect();
+        let mut line = format!(
+            "uart {} {} {}{parity}{} {} at={:.0}ns",
+            ch + 1,
+            c.baud,
+            c.data_bits,
+            c.stop_bits,
+            words.join(" "),
+            at * 1e9
+        );
+        if c.msb_first {
+            line.push_str(" order=msb");
+        }
+        if c.inverted {
+            line.push_str(" idle=low");
+        }
+        if let Some((word, fault)) = self.fault {
+            let kind = if fault == FrameError::Parity { "parity" } else { "stop" };
+            line.push_str(&format!(" fault={kind} word={word}"));
+        }
+        line
+    }
+
+    /// Whether the characters read are exactly what was sent.
+    fn matches(&self, read: &[decode::Character]) -> Result<(), String> {
+        let got: Vec<(u16, Option<FrameError>)> = read.iter().map(|c| (c.value, c.error)).collect();
+        let want: Vec<(u16, Option<FrameError>)> =
+            self.words.iter().enumerate().map(|(i, &w)| (w, self.fault.filter(|f| f.0 == i).map(|f| f.1))).collect();
+        if got == want {
+            return Ok(());
+        }
+        let show = |list: &[(u16, Option<FrameError>)]| {
+            let words: Vec<String> =
+                list.iter().map(|(v, e)| format!("{v:X}{}", e.map_or("", |e| e.label()))).collect();
+            words.join(" ")
+        };
+        Err(format!("read [{}], sent [{}]", show(&got), show(&want)))
+    }
+}
+
+/// The shortest timebase whose screen holds `seconds`.
+fn timebase_holding(seconds: f64) -> Result<usize, String> {
+    TDIV.iter().position(|&t| 10.0 * t >= seconds).ok_or_else(|| "too long for the slowest timebase".into())
+}
+
+/// Decode the visible part of a channel as the window does.
+fn decode_channel(f: &Frame, c: usize, cfg: &UartSettings) -> Result<decode::Decoded, String> {
+    let d = f.ch[c].as_ref().ok_or("channel off")?;
+    let r = f.range(f.settings.t_left(), f.settings.t_right(), d.len());
+    let t0 = f.t0 + r.start as f64 * f.dt;
+    let logic = decode::digitize(&d[r], &Default::default(), analysis::min_swing(&f.settings, c))
+        .ok_or_else(|| format!("CH{}: no signal", c + 1))?;
+    decode::decode_uart(&logic, t0, f.dt, cfg).map_err(|e| format!("CH{}: {e}", c + 1))
+}
+
+/// Words on one channel, with a trigger pulse on the other just before them, so that
+/// every capture holds the whole message.
+fn serial_one(rig: &mut Rig, serial: &Serial, ch: usize, automatic_rate: bool) -> Check {
+    let marker = 1 - ch;
+    let bit = 1.0 / serial.cfg.baud as f64;
+    // Stop, parity and start bits included, and two idle bits at each end.
+    let length = (serial.words.len() as f64 * 13.0 + 8.0) * bit;
+    let pulse = (length / 100.0).max(1e-6);
+    rig.signal(&[
+        &format!("pulse {} {:.0}ns {:.0}ns", marker + 1, pulse * 1e9, pulse * 1e9),
+        &serial.command(ch, 4.0 * pulse),
+    ])?;
+    let screen = (length + 4.0 * pulse) * 1.15;
+    let idx = timebase_holding(screen)?;
+    let rest = (length / 2.0).max(5e-3);
+    rig.signal(&[&format!("run period={:.0}ns", (screen + rest) * 1e9)])?;
+    let mut s = base(TDIV[idx]);
+    s.hpos = 0.05;
+    s.trigger.source = marker;
+    s.trigger.mode = TrigMode::Normal;
+    let samples_per_bit = SCREEN_SAMPLES as f64 / (10.0 * s.tdiv()) * bit;
+    let cfg = UartSettings { channel: ch, baud: if automatic_rate { 0 } else { serial.cfg.baud }, ..serial.cfg };
+    let frames = rig.capture(s, CAPTURES)?;
+    let mut rate = 0.0;
+    for f in &frames {
+        let read = decode_channel(f, ch, &cfg)?;
+        serial.matches(&read.characters)?;
+        near("bit rate", read.baud, serial.cfg.baud as f64, serial.cfg.baud as f64 * 0.02)?;
+        rate = read.baud;
+    }
+    Ok(format!(
+        "{} words in {CAPTURES} captures, {rate:.0} baud, {samples_per_bit:.0} samples per bit",
+        serial.words.len()
+    ))
+}
+
+/// Different words on both channels at once.
+fn serial_both(rig: &mut Rig) -> Check {
+    let send = [b"Hello".as_slice(), b"OWON!"]
+        .map(|t| Serial::new(9600, UartSettings::default(), t.iter().map(|&b| b as u16).collect()));
+    rig.signal(&[&send[0].command(0, 1e-3), &send[1].command(1, 2e-3)])?;
+    let length = 9e-3;
+    rig.signal(&[&format!("run period={:.0}ns", (length + 6e-3) * 1e9)])?;
+    // Long enough for a whole message wherever the capture begins.
+    let mut s = base(5e-3);
+    s.trigger.mode = TrigMode::Auto;
+    let cfg = UartSettings { on: true, channel: BOTH, baud: 9600, ..Default::default() };
+    let frames = rig.capture(s, CAPTURES)?;
+    for f in &frames {
+        for c in 0..2 {
+            let read = decode_channel(f, c, &cfg)?.characters;
+            let n = send[c].words.len();
+            let whole = read.windows(n).any(|w| send[c].matches(w).is_ok());
+            if !whole {
+                return Err(format!("CH{}: {} is not in {}", c + 1, "the message", decode::as_text(&read)));
+            }
+        }
+    }
+    Ok(format!("both messages in {CAPTURES} captures"))
+}
+
+fn serial_cases() -> Vec<Case> {
+    let plain = UartSettings::default();
+    let text = |t: &[u8]| t.iter().map(|&b| b as u16).collect::<Vec<u16>>();
+    let hello = text(b"Hello, OWON!");
+    let format = |data_bits, parity, stop_bits| UartSettings { data_bits, parity, stop_bits, ..plain };
+    let mut list: Vec<(String, Serial, usize, bool)> = Vec::new();
+    for baud in [1200, 9600, 115_200, 460_800, 1_000_000] {
+        list.push((format!("uart {baud} 8N1"), Serial::new(baud, plain, hello.clone()), 0, true));
+    }
+    list.push(("uart on CH2".into(), Serial::new(19_200, plain, hello.clone()), 1, false));
+    let words = vec![0x00, 0x01, 0x15, 0x0a, 0x1f, 0x10, 0x05];
+    for (name, f) in [
+        ("5N1", format(5, Parity::None, 1)),
+        ("6E2", format(6, Parity::Even, 2)),
+        ("7E1", format(7, Parity::Even, 1)),
+        ("8O2", format(8, Parity::Odd, 2)),
+        ("9N1", format(9, Parity::None, 1)),
+        ("9E1 msb", UartSettings { msb_first: true, ..format(9, Parity::Even, 1) }),
+        ("8N1 msb", UartSettings { msb_first: true, ..plain }),
+        ("8N1 idle low", UartSettings { inverted: true, ..plain }),
+    ] {
+        let mut sent = words.clone();
+        if f.data_bits == 9 {
+            sent.extend([0x1ff, 0x155, 0x100]);
+        }
+        list.push((format!("uart {name}"), Serial::new(9600, f, sent), 0, false));
+    }
+    for (name, f, fault) in
+        [("parity fault", format(8, Parity::Even, 1), FrameError::Parity), ("stop fault", plain, FrameError::Framing)]
+    {
+        let mut serial = Serial::new(9600, f, hello.clone());
+        serial.fault = Some((3, fault));
+        list.push((format!("uart {name}"), serial, 0, false));
+    }
+    let mut cases: Vec<Case> = list
+        .into_iter()
+        .map(|(name, serial, ch, auto)| case(name, move |rig| serial_one(rig, &serial, ch, auto)))
+        .collect();
+    cases.push(case("uart both channels", serial_both));
+    cases
+}
+
+/// Rising edges of each burst on a trace; a burst ends where none follows for `gap`.
+fn bursts(d: &[f32], dt: f64, gap: f64) -> Vec<usize> {
+    let rising = measure::edges(d, 0.0, dt, HIGH / 2.0, 0.5, Slope::Rising);
+    let mut counts: Vec<usize> = Vec::new();
+    for (i, t) in rising.iter().enumerate() {
+        match counts.last_mut() {
+            Some(n) if t - rising[i - 1] <= gap => *n += 1,
+            _ => counts.push(1),
+        }
+    }
+    counts
+}
+
+/// Until the program decodes I2C and SPI: every transfer wholly on screen must show
+/// the right number of clock pulses.
+fn clocked(rig: &mut Rig, command: &str, rate: f64, clocks: usize) -> Check {
+    let answer = rig.signal(&[command])?;
+    let length = field(&answer, "length")? * 1e-9;
+    let rest = length.max(1.5e-3);
+    rig.signal(&[&format!("run period={:.0}ns", (length + rest) * 1e9)])?;
+    // Two and a half periods always hold one whole transfer.
+    let idx = timebase_holding(2.5 * (length + rest))?;
+    let mut s = base(TDIV[idx]);
+    s.trigger.mode = TrigMode::Auto;
+    let frames = rig.capture(s, CAPTURES)?;
+    for f in &frames {
+        let burst = |c: usize| -> Result<Vec<usize>, String> {
+            Ok(bursts(f.ch[c].as_ref().ok_or("channel off")?, f.dt, 4.0 / rate))
+        };
+        let counts = burst(0)?;
+        // Transfers cut off by an end of the record show fewer.
+        if !counts.contains(&clocks) || counts.iter().any(|&n| n > clocks) {
+            return Err(format!("clock pulses per transfer {counts:?}, expected {clocks}"));
+        }
+        if burst(1)?.is_empty() {
+            return Err("nothing on the data line".into());
+        }
+    }
+    Ok(format!("{clocks} clock pulses per transfer in {CAPTURES} captures"))
+}
+
+fn pulses(rig: &mut Rig, width: f64) -> Check {
+    rig.signal(&[&format!("pulse 1 {:.0}ns 5us count=3", width * 1e9), "run period=5ms"])?;
+    let mut s = base(2e-6);
+    s.hpos = 0.2;
+    s.trigger.mode = TrigMode::Normal;
+    let frames = rig.capture(s, CAPTURES)?;
+    let all = analyses(&frames);
+    let got = reading(&all, 0, "+width", |m| m.pos_width)?;
+    // The player's own steps and the probe's edges.
+    near("width", got, width, 60e-9 + width * 0.02)?;
+    Ok(format!("{got:.3e} s (sent {width:.3e})"))
+}
+
+/// Auto set from the default settings on a square wave.
+fn auto_set(rig: &mut Rig, ch: usize, hz: f64) -> Check {
+    let answer = rig.signal(&[&format!("square {} {hz}", ch + 1)])?;
+    let hz = field(&answer, "hz")?;
+    let from = Settings { source: SourcePref::Scope, ..Settings::default() };
+    let (s, report) = rig.scope.auto_set(from, &|_| {})?;
+    let frames = rig.capture(s, 3)?;
+    let all = analyses(&frames);
+    if s.trigger.source != ch {
+        return Err(format!("triggers on CH{}: {report}", s.trigger.source + 1));
+    }
+    if !frames.iter().all(|f| f.triggered) {
+        return Err(format!("not triggered: {report}"));
+    }
+    let periods = 10.0 * s.tdiv() * hz;
+    if !(1.99..=8.01).contains(&periods) {
+        return Err(format!("{periods:.1} periods on screen: {report}"));
+    }
+    not_clipped(&all)?;
+    let got = reading(&all, ch, "frequency", |m| m.freq)?;
+    near("frequency", got, hz, hz * 0.01)?;
+    Ok(format!("{report} {periods:.1} periods on screen"))
+}
+
+/// Single chosen while the scope runs must give a capture made in Single mode.
+fn single(rig: &mut Rig) -> Check {
+    rig.signal(&["square 1 1000"])?;
+    const TRIES: usize = 30;
+    for k in 0..TRIES {
+        let mut s = base(2e-3);
+        s.trigger.mode = if k % 2 == 0 { TrigMode::Auto } else { TrigMode::Normal };
+        rig.capture(s, 1)?;
+        s.trigger.mode = TrigMode::Single;
+        rig.scope.push(s);
+        let start = Instant::now();
+        while !rig.scope.shared.single_done.load(Ordering::Relaxed) {
+            if start.elapsed() > Duration::from_secs(5) {
+                return Err("Single never finished".into());
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        let f = rig.scope.latest().ok_or("no capture")?;
+        if f.settings.trigger.mode != TrigMode::Single {
+            return Err(format!("try {}: stopped on a capture from before", k + 1));
+        }
+    }
+    Ok(format!("{TRIES} of {TRIES} stopped on a new capture"))
+}
+
+/// Normal mode gets nothing without a trigger; a force gets exactly one capture.
+fn force(rig: &mut Rig) -> Check {
+    rig.signal(&["dc 1 1.0"])?;
+    let mut s = base(200e-6);
+    s.trigger.mode = TrigMode::Normal;
+    s.trigger.level = 2.5;
+    rig.scope.push(s);
+    std::thread::sleep(Duration::from_millis(300));
+    let before = rig.scope.seq();
+    if rig.scope.next(&s, before, Duration::from_secs(1))?.is_some() {
+        return Err("a capture arrived without a trigger".into());
+    }
+    rig.scope.shared.force.store(true, Ordering::Release);
+    let f = rig.scope.next(&s, before, Duration::from_secs(3))?.ok_or("force gave no capture")?;
+    if rig.scope.next(&s, f.seq, Duration::from_secs(1))?.is_some() {
+        return Err("force gave more than one capture".into());
+    }
+    Ok("nothing without a trigger, one capture when forced".into())
+}
+
+pub(super) fn all() -> Vec<Case> {
+    let mut cases = vec![case("dc levels", dc_levels)];
+    for (hz, duty) in [(50.0, 50.0), (1e3, 20.0), (100e3, 50.0), (1e6, 50.0), (10e6, 50.0)] {
+        cases.push(case(format!("square {hz} Hz"), move |rig| square(rig, [hz; 2], [duty, 100.0 - duty])));
+    }
+    cases.push(case("square independent", |rig| square(rig, [1e3, 3e3], [50.0, 25.0])));
+    for (hz, delay) in [(1e3, 100e-6), (100e3, 2e-6), (1e6, 250e-9)] {
+        cases.push(case(format!("delay at {hz} Hz"), move |rig| pair(rig, hz, delay)));
+    }
+    cases.push(case("sine", sine));
+    cases.push(case("spectrum", spectrum_of_a_square));
+    cases.extend(serial_cases());
+    cases.push(case("i2c clock", |rig| clocked(rig, "i2c 50 w 00 a5 ff", 100e3, 37)));
+    cases.push(case("spi clock", |rig| clocked(rig, "spi a5 01 80 ff", 100e3, 32)));
+    for width in [200e-9, 2e-6] {
+        cases.push(case(format!("pulse {:.0} ns", width * 1e9), move |rig| pulses(rig, width)));
+    }
+    for hz in [50.0, 1e3, 100e3, 1e6, 10e6] {
+        cases.push(case(format!("auto set {hz} Hz"), move |rig| auto_set(rig, 0, hz)));
+    }
+    cases.push(case("auto set on CH2", |rig| auto_set(rig, 1, 1e3)));
+    cases.push(case("single while running", single));
+    cases.push(case("force trigger", force));
+    cases
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testutil::frame;
+
+    #[test]
+    fn serial_commands_say_the_whole_format() {
+        let cfg = UartSettings {
+            data_bits: 9,
+            parity: Parity::Even,
+            stop_bits: 2,
+            msb_first: true,
+            inverted: true,
+            ..Default::default()
+        };
+        let mut s = Serial::new(9600, cfg, vec![0x1ff, 5]);
+        s.fault = Some((1, FrameError::Parity));
+        assert_eq!(s.command(1, 2e-6), "uart 2 9600 9E2 1ff 5 at=2000ns order=msb idle=low fault=parity word=1");
+    }
+
+    #[test]
+    fn a_decoded_message_must_equal_what_was_sent() {
+        // 8N1 at 9600 on a 1 µs grid: idle, "A", idle.
+        let bits = [true, true, false, true, false, false, false, false, false, true, false, true, true, true];
+        let per = 1e6 / 9600.0;
+        let d: Vec<f32> = (0..(bits.len() as f64 * per) as usize)
+            .map(|i| if bits[(i as f64 / per) as usize] { 3.3 } else { 0.0 })
+            .collect();
+        let mut settings = base(200e-6);
+        settings.hpos = 0.0;
+        let mut f = frame(settings, [Some(d), None]);
+        (f.t0, f.dt) = (0.0, 1e-6);
+        let cfg = UartSettings { baud: 9600, ..Default::default() };
+        let read = decode_channel(&f, 0, &cfg).unwrap();
+        let sent = Serial::new(9600, UartSettings::default(), vec![b'A' as u16]);
+        sent.matches(&read.characters).unwrap();
+        let other = Serial::new(9600, UartSettings::default(), vec![b'B' as u16]);
+        assert_eq!(other.matches(&read.characters).unwrap_err(), "read [41], sent [42]");
+        assert!(decode_channel(&f, 1, &cfg).is_err());
+    }
+
+    #[test]
+    fn clock_bursts_are_counted() {
+        // 3 pulses, a pause, 2 pulses.
+        let mut d = vec![0.0f32; 10];
+        for count in [3, 2] {
+            for _ in 0..count {
+                d.extend([3.3, 3.3, 0.0, 0.0]);
+            }
+            d.extend([0.0; 40]);
+        }
+        assert_eq!(bursts(&d, 1e-6, 10e-6), [3, 2]);
+        assert!(bursts(&[0.0; 20], 1e-6, 1e-5).is_empty());
+    }
+
+    #[test]
+    fn every_test_has_its_own_name_and_a_screen_long_enough() {
+        let names: Vec<String> = all().into_iter().map(|c| c.name).collect();
+        let mut unique = names.clone();
+        unique.sort();
+        unique.dedup();
+        assert_eq!(unique.len(), names.len());
+        assert_eq!(timebase_holding(21e-3).unwrap(), nearest_tdiv(5e-3));
+        assert!(timebase_holding(3.0).is_err());
+    }
+}

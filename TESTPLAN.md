@@ -79,6 +79,7 @@ Views and Measurements menus (the screen was blanked).
 | 2026-11-29 | Probe output, 200 µs/div, low-pass 10 kHz: noise 33 → 3.9 mV, 50 % point of an edge moves 0.06 µs at most against the unfiltered samples (30 captures) | Pass |
 | 2026-11-29 | Probe output with AC coupling: crest factor 1.06 (ideal square wave 1.0; the peak includes noise) | Pass |
 | 2026-11-29 | Signal generator (`tools/siggen`): 11 PC tests of waveforms and commands, firmware builds (not yet uploaded) | Pass |
+| 2026-11-29 | `cargo test`: 103 tests, including Single waiting for a capture made in that mode, the generator protocol and the bench test helpers. `--bench` not yet run | Pass |
 
 **Force trigger on the hardware.** `SET_FORCETRG` with value 3 makes
 `GET_DATAFINISHED` report a capture after the post-trigger time (about 10 ms at

@@ -4,6 +4,7 @@ mod acquisition;
 mod analysis;
 mod app;
 mod autoset;
+mod bench;
 mod decode;
 mod demo;
 mod export;
@@ -40,6 +41,21 @@ fn main() -> eframe::Result {
     }
     if args.iter().any(|a| a == "--trigger-check") {
         if let Err(e) = headless::trigger_check() {
+            eprintln!("FAILED: {e}");
+            std::process::exit(1);
+        }
+        return Ok(());
+    }
+    if let Some(at) = args.iter().position(|a| a == "--bench" || a == "--siggen") {
+        // The word after it, unless that is another option.
+        let value = args.get(at + 1).filter(|v| !v.starts_with("--")).map(String::as_str);
+        let port = args.iter().position(|a| a == "--port").and_then(|i| args.get(i + 1)).map(String::as_str);
+        let result = match (args[at].as_str(), value) {
+            ("--bench", only) => bench::run(port, only),
+            (_, Some(commands)) => bench::send(port, commands),
+            (_, None) => Err("--siggen needs a command, such as \"square 1 1000\"".into()),
+        };
+        if let Err(e) = result {
             eprintln!("FAILED: {e}");
             std::process::exit(1);
         }
@@ -88,7 +104,10 @@ fn main() -> eframe::Result {
   --probe                   check the scope over USB without opening the window
   --download-firmware       with --probe: fetch the scope's FPGA image if missing
   --autoset [--demo]        run auto set without the window and print the result
-  --trigger-check           with a signal on CH1: test the trigger at every timebase"
+  --trigger-check           with a signal on CH1: test the trigger at every timebase
+  --bench [name]            with the signal generator on CH1 and CH2: run the bench tests
+  --siggen <commands>       send commands to the signal generator, separated by ;
+  --port <serial port>      the signal generator, for --bench and --siggen"
                 );
                 return Ok(());
             }

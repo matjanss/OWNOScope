@@ -134,6 +134,22 @@ the real scope, open "Device log", press "Copy all" and send the text along.
 OWNOScope is under the [MIT license](LICENSE). That license does not cover OWON's FPGA
 images, which are downloaded separately.
 
+## Bench tests with the signal generator
+
+With an ESP32 running [tools/siggen](tools/siggen/README.md) on USB, its GPIO25 and
+GPIO26 on the CH1 and CH2 probes (×1) and the grounds joined, the program tests itself
+against known signals:
+
+    owonscope --bench                 # all tests, some minutes
+    owonscope --bench uart            # those with "uart" in their name
+    owonscope --siggen "square 1 1k"  # set a signal by hand
+
+It covers levels, square waves and their readings, delay and phase, sine, spectrum,
+serial decoding in many formats, I2C and SPI clocks (not decoded yet), pulses, auto
+set, Single and Force. Captures of failed tests are saved in `shots/bench/`. Close the
+OWNOScope window first, as only one program can use the scope. On macOS and Windows
+name the generator's serial port with `--port`.
+
 ## Development
 
 Open the folder (or `OWNOScope.code-workspace`) in VS Code / VS Codium and install the
@@ -162,6 +178,7 @@ recommended extensions (rust-analyzer, CodeLLDB, Even Better TOML).
 | `src/spectrum.rs` | FFT |
 | `src/decode.rs` | logic levels, serial decoding, list of results |
 | `src/headless.rs` | checks without the window |
+| `src/bench/` | bench tests with the signal generator |
 | `src/processing.rs` | low-pass filter and averaging |
 | `src/export.rs` | saving and opening captures (CSV) |
 | `src/measure.rs` | measurements, including delay statistics |

@@ -11,6 +11,7 @@ Targets macOS (Apple silicon), Linux, Windows. No libusb, no Java/Mono.
 - Before committing: `cargo fmt`, `cargo clippy --all-targets`, `cargo test`
   (includes headless drawing of the whole window)
 - On the scope without the window: `--autoset`, `--trigger-check`
+- With the signal generator wired up: `--bench [name]`, `--siggen "<commands>"`
 - Screenshots need an unblanked screen; they give up after 60 s
 - Cross-platform build: `gh workflow run build` (manual: uses paid-rate CI minutes)
 
@@ -25,6 +26,7 @@ Targets macOS (Apple silicon), Linux, Windows. No libusb, no Java/Mono.
 - `src/measure.rs` measurements and delay between edges (with statistics)
 - `src/app/` window: `screen.rs` plot, `controls.rs` side panel, `readouts.rs`, `decoding.rs`, `toolbar.rs`;
   `src/settings.rs` settings; `src/demo.rs` demo signal
+- `src/bench/` bench tests: generator over serial (`generator.rs`), cases (`cases.rs`)
 - `src/firmware.rs` fetches OWON's FPGA images (V1..V5) after asking the user, checks
   and caches them. Never commit the images to this repository.
 
