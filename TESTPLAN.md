@@ -38,6 +38,7 @@ and those that need you, the scope and some signals (section "Your tests").
 | 2026-11-29 | `--open` on a CSV file without a settings line: whole signal on screen, readings and delay as in the file (screenshot) | Pass |
 | 2026-11-29 | `cargo test`: 95 tests, including thresholds set by hand, every word length with both stop-bit counts and bit orders, the list as CSV, and two-channel decoding in the window | Pass |
 | 2026-11-29 | Demo signal decoded on both channels, CH1 threshold by hand: logic traces, character boxes, controls and list look right (screenshots) | Pass |
+| 2026-11-29 | `cargo test`: 116 tests, including I2C (repeated start, broken bytes, a record begun mid-transfer), SPI (four modes, 4 to 32 bits, both orders, cut records) and both in the window | Pass |
 
 **Averaging and rise time.** An edge faster than the sample spacing always gave a
 trigger point halfway between two samples. Averaging then moved each capture by that
@@ -90,6 +91,8 @@ Views and Measurements menus (the screen was blanked).
 | 2026-11-29 | `--bench` complete, two runs: 49 of 49, then 48 of 49 (auto set on CH2) | See above |
 | 2026-11-29 | `--trigger-check` with the generator's 1 kHz square: 40 of 40 at all 16 timebases | Pass |
 | 2026-11-29 | Live window, two serial lines from the generator at 9600 baud: boxes, logic traces and status lines right (screenshot) | Pass |
+| 2026-11-29 | Run D, `--bench i2c` and `--bench spi`: write, read at 400 kHz, repeated start, unanswered address at 10 kHz; SPI modes 0 to 3, 1 MHz, 4, 12 and 16 bits, LSB first, long pauses; 8 captures each | 13 of 13 pass |
+| 2026-11-29 | Live window, I2C write and read from the generator at 100 µs/div: boxes, logic traces and status line right (screenshot) | Pass |
 
 **The generator as a reference.** Frequencies, duty cycles, delays and serial data are
 reliable. Levels are not: the DAC read 0.08 V for 0 and 2.40 V for 2.5. Its sine runs
@@ -242,6 +245,17 @@ not wait for it.
 - [ ] A signal with an offset or overshoot that fools "Auto" decodes with "Manual".
 - [ ] Probe ratio or Volts/Amps changed: thresholds keep their place on the signal.
 - [ ] Restart the app: thresholds and "Show logic trace" are remembered.
+
+### I2C and SPI
+- [x] I2C writes, reads, repeated start and a missing acknowledge from a known sender.
+      (Bench.)
+- [x] SPI in all four modes, other word lengths and bit orders. (Bench.)
+- [ ] A real I2C device with pull-ups and slow rising edges: decodes with "Auto"
+      thresholds, or after setting them by hand.
+- [ ] A real SPI bus without pauses between words: the bit count stays in step when the
+      start of the burst is on screen.
+- [ ] SPI "Pause" set by hand; "List", "Copy text" and "Save CSV…" for both.
+- [ ] 900 × 560 window with I2C: the two logic traces and boxes leave the signal visible.
 
 ### Decoded list
 - [ ] "List" shows every character in time order; running, it follows the signal.

@@ -2,6 +2,7 @@
 
 use super::screen::{draw_trace, overlay_box};
 use super::*;
+use crate::decode::{i2c, spi};
 
 /// Height of a logic trace, in points.
 const LOGIC_HEIGHT: f32 = 12.0;
@@ -13,6 +14,234 @@ const STATUS_HEIGHT: f32 = 22.0;
 
 /// A decoded channel: which one, and what was read or why nothing was.
 type Channel = (usize, Result<decode::Decoded, &'static str>);
+
+/// What the chosen decoder read on screen.
+enum Reading {
+    Uart(Vec<Channel>),
+    I2c(Result<Vec<i2c::Item>, &'static str>),
+    Spi(Result<spi::Decoded, &'static str>),
+}
+
+/// A box drawn over a stretch of the signal.
+struct Packet {
+    t_start: f64,
+    t_end: f64,
+    top: String,
+    /// A second line, shown when it is short enough.
+    bottom: String,
+    error: bool,
+}
+
+/// One band at the bottom of the screen: boxes, the logic traces they were read
+/// from, and a line about them.
+struct Lane {
+    /// The channel whose colour it has.
+    channel: usize,
+    traces: Vec<usize>,
+    boxes: Vec<Packet>,
+    status: String,
+}
+
+/// Column names of the list for a protocol.
+fn list_heads(protocol: Protocol) -> [&'static str; 5] {
+    match protocol {
+        Protocol::Uart => decode::LIST_HEADS,
+        Protocol::I2c => ["Time", "Event", "Hex", "Text", "Answer"],
+        Protocol::Spi => ["Time", "Channel", "Hex", "Text", "Error"],
+    }
+}
+
+/// A line of the list of results.
+struct Row {
+    channel: usize,
+    cells: [String; 5],
+    error: bool,
+}
+
+fn count(n: usize, what: &str) -> String {
+    format!("{n} {what}{}", if n == 1 { "" } else { "s" })
+}
+
+impl Reading {
+    fn lanes(&self, s: &Saved) -> Vec<Lane> {
+        match self {
+            Reading::Uart(channels) => channels
+                .iter()
+                .map(|(c, result)| {
+                    let (boxes, status) = match result {
+                        Ok(d) => {
+                            let boxes = d.characters.iter().map(|ch| {
+                                let text = decode::as_text(std::slice::from_ref(ch));
+                                Packet {
+                                    t_start: ch.t_start,
+                                    t_end: ch.t_end,
+                                    top: decode::hex(ch.value as u32, s.uart.data_bits),
+                                    bottom: if text.len() == 1 { text } else { String::new() },
+                                    error: ch.error.is_some(),
+                                }
+                            });
+                            let errors = d.characters.iter().filter(|c| c.error.is_some()).count();
+                            let errors = if errors > 0 { format!(", {errors} with errors") } else { String::new() };
+                            let found = count(d.characters.len(), "character");
+                            let status = format!("UART CH{}  {:.0} baud  {found}{errors}", c + 1, d.baud);
+                            (boxes.collect(), status)
+                        }
+                        Err(why) => (Vec::new(), format!("UART CH{}: {why}", c + 1)),
+                    };
+                    Lane { channel: *c, traces: vec![*c], boxes, status }
+                })
+                .collect(),
+            Reading::I2c(result) => {
+                let (boxes, status) = match result {
+                    Ok(items) => {
+                        let boxes = items.iter().map(i2c_box).collect();
+                        let starts = items.iter().filter(|i| i.kind == i2c::Kind::Start).count();
+                        let bytes = items.iter().filter(|i| i.ack().is_some()).count();
+                        let transfers = count(starts, "start");
+                        (boxes, format!("I2C  SCL CH{}  {transfers}  {}", s.i2c.scl + 1, count(bytes, "byte")))
+                    }
+                    Err(why) => (Vec::new(), format!("I2C: {why}")),
+                };
+                vec![Lane { channel: s.i2c.sda(), traces: vec![s.i2c.scl, s.i2c.sda()], boxes, status }]
+            }
+            Reading::Spi(result) => {
+                let (boxes, status) = match result {
+                    Ok(d) => {
+                        let boxes = d.words.iter().map(|w| {
+                            let text = decode::char_text(w.value);
+                            Packet {
+                                t_start: w.t_start,
+                                t_end: w.t_end,
+                                top: decode::hex(w.value, s.spi.bits),
+                                bottom: if w.short {
+                                    format!("{} bit", w.bits)
+                                } else if text.len() == 1 {
+                                    text
+                                } else {
+                                    String::new()
+                                },
+                                error: w.short,
+                            }
+                        });
+                        let short = d.words.iter().filter(|w| w.short).count();
+                        let short = if short > 0 { format!(", {short} short") } else { String::new() };
+                        let found = count(d.words.len(), "word");
+                        let rate = fmt_si(d.rate, "Hz");
+                        (boxes.collect(), format!("SPI  clock CH{} {rate}  {found}{short}", s.spi.clock + 1))
+                    }
+                    Err(why) => (Vec::new(), format!("SPI: {why}")),
+                };
+                vec![Lane { channel: s.spi.data(), traces: vec![s.spi.clock, s.spi.data()], boxes, status }]
+            }
+        }
+    }
+
+    /// The results in time order, for the list.
+    fn rows(&self, s: &Saved) -> Vec<Row> {
+        match self {
+            Reading::Uart(_) => decode::in_order(self.characters())
+                .iter()
+                .map(|(c, ch)| Row {
+                    channel: *c,
+                    cells: [
+                        fmt_si(ch.t_start, "s"),
+                        format!("CH{}", c + 1),
+                        decode::hex(ch.value as u32, s.uart.data_bits),
+                        decode::as_text(std::slice::from_ref(ch)),
+                        ch.error.map_or("", decode::FrameError::label).to_string(),
+                    ],
+                    error: ch.error.is_some(),
+                })
+                .collect(),
+            Reading::I2c(result) => result
+                .iter()
+                .flatten()
+                .map(|i| {
+                    let value = |text: String| if i.has_value() { text } else { String::new() };
+                    Row {
+                        channel: s.i2c.sda(),
+                        cells: [
+                            fmt_si(i.t_start, "s"),
+                            i.name().to_string(),
+                            value(decode::hex(i.value as u32, 8)),
+                            value(decode::char_text(i.value as u32)),
+                            i.ack().map_or("", |a| if a { "ack" } else { "nak" }).to_string(),
+                        ],
+                        error: i.kind == i2c::Kind::Broken,
+                    }
+                })
+                .collect(),
+            Reading::Spi(result) => result
+                .iter()
+                .flat_map(|d| &d.words)
+                .map(|w| Row {
+                    channel: s.spi.data(),
+                    cells: [
+                        fmt_si(w.t_start, "s"),
+                        format!("CH{}", s.spi.data() + 1),
+                        decode::hex(w.value, s.spi.bits),
+                        decode::char_text(w.value),
+                        if w.short { format!("{} bits only", w.bits) } else { String::new() },
+                    ],
+                    error: w.short,
+                })
+                .collect(),
+        }
+    }
+
+    fn characters(&self) -> Vec<(usize, &[decode::Character])> {
+        match self {
+            Reading::Uart(channels) => {
+                channels.iter().filter_map(|(c, r)| Some((*c, r.as_ref().ok()?.characters.as_slice()))).collect()
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    fn csv(&self, s: &Saved) -> String {
+        match self {
+            Reading::Uart(_) => decode::to_csv(&decode::in_order(self.characters()), s.uart.data_bits),
+            Reading::I2c(result) => i2c::to_csv(result.as_deref().unwrap_or_default()),
+            Reading::Spi(result) => spi::to_csv(result.as_ref().map_or(&[], |d| &d.words), &s.spi),
+        }
+    }
+
+    /// Each result as a line of text to copy: a button name, a colour's channel and
+    /// the text.
+    fn texts(&self, s: &Saved) -> Vec<(String, usize, String)> {
+        match self {
+            Reading::Uart(channels) => {
+                let both = channels.len() > 1;
+                channels
+                    .iter()
+                    .filter_map(|(c, r)| {
+                        let text = decode::as_text(&r.as_ref().ok()?.characters);
+                        let label = if both { format!("Copy CH{} text", c + 1) } else { "Copy text".into() };
+                        Some((label, *c, text))
+                    })
+                    .collect()
+            }
+            Reading::I2c(Ok(items)) => vec![("Copy text".into(), s.i2c.sda(), i2c::as_text(items))],
+            Reading::Spi(Ok(d)) => vec![("Copy text".into(), s.spi.data(), spi::as_text(&d.words, s.spi.bits))],
+            _ => Vec::new(),
+        }
+    }
+}
+
+fn i2c_box(i: &i2c::Item) -> Packet {
+    use i2c::Kind;
+    let (top, bottom) = match i.kind {
+        Kind::Start => ("S".into(), String::new()),
+        Kind::Restart => ("Sr".into(), String::new()),
+        Kind::Stop => ("P".into(), String::new()),
+        Kind::Broken => ("?".into(), String::new()),
+        Kind::Address { read, ack } => {
+            (format!("{} {:02X}", if read { "R" } else { "W" }, i.value), if ack { "ack" } else { "nak" }.into())
+        }
+        Kind::Data { ack } => (format!("{:02X}", i.value), if ack { "ack" } else { "nak" }.into()),
+    };
+    Packet { t_start: i.t_start, t_end: i.t_end, top, bottom, error: i.kind == Kind::Broken }
+}
 
 /// A threshold value, shown in the unit of its channel.
 fn value<'a>(v: &'a mut f64, step: f64, unit: &'static str) -> egui::DragValue<'a> {
@@ -37,25 +266,55 @@ impl OscApp {
 
     /// The visible part of the chosen channels, decoded as serial data. Empty while
     /// nothing has been captured.
-    pub(super) fn decoded(&self) -> Vec<Channel> {
+    pub(super) fn decoded_uart(&self) -> Vec<Channel> {
         if self.frame.is_none() {
             return Vec::new();
         }
         let channels = self.s.uart.channels().iter();
         channels
             .map(|&c| {
-                let result = match (self.visible(c), self.logic(c)) {
-                    (Some((_, t0, f)), Some(logic)) => decode::decode_uart(&logic, t0, f.dt, &self.s.uart),
-                    (Some(_), None) => Err("no signal"),
-                    (None, _) => Err("channel is off"),
-                };
+                let result =
+                    self.channel_logic(c).and_then(|(logic, t0, dt)| decode::decode_uart(&logic, t0, dt, &self.s.uart));
                 (c, result)
             })
             .collect()
     }
 
-    /// The logic traces and thresholds, and for each decoded channel a box for every
-    /// character along the bottom of the screen.
+    /// A channel as logic levels, with the time of the first and between two.
+    fn channel_logic(&self, c: usize) -> Result<(decode::Logic, f64, f64), &'static str> {
+        let (_, t0, f) = self.visible(c).ok_or("channel is off")?;
+        Ok((self.logic(c).ok_or("no signal")?, t0, f.dt))
+    }
+
+    /// Both channels of a clocked bus: the clock first, then the data.
+    fn bus_logic(&self, channels: [usize; 2]) -> Result<([decode::Logic; 2], f64, f64), &'static str> {
+        let (clock, t0, dt) = self.channel_logic(channels[0])?;
+        let (data, _, _) = self.channel_logic(channels[1])?;
+        Ok(([clock, data], t0, dt))
+    }
+
+    fn reading(&self) -> Reading {
+        match self.s.protocol {
+            Protocol::Uart => Reading::Uart(self.decoded_uart()),
+            Protocol::I2c => Reading::I2c(
+                self.bus_logic([self.s.i2c.scl, self.s.i2c.sda()])
+                    .and_then(|([scl, sda], t0, dt)| i2c::decode(&scl, &sda, t0, dt)),
+            ),
+            Protocol::Spi => Reading::Spi(
+                self.bus_logic([self.s.spi.clock, self.s.spi.data()])
+                    .and_then(|([clock, data], t0, dt)| spi::decode(&clock, &data, t0, dt, &self.s.spi)),
+            ),
+        }
+    }
+
+    /// The decoded results as the lines offered for copying.
+    #[cfg(test)]
+    pub(super) fn decoded_text(&self) -> Vec<String> {
+        self.reading().texts(&self.s).into_iter().map(|t| t.2).collect()
+    }
+
+    /// The logic traces and thresholds, and a box for everything decoded along the
+    /// bottom of the screen.
     pub(super) fn decode_annotations(
         &self,
         painter: &egui::Painter,
@@ -63,9 +322,12 @@ impl OscApp {
         t_to_x: &dyn Fn(f64) -> f32,
         v_to_y: &dyn Fn(usize, f64) -> f32,
     ) {
-        let decoded = self.decoded();
+        if self.frame.is_none() {
+            return;
+        }
+        let lanes = self.reading().lanes(&self.s);
         if self.s.logic_trace {
-            for &(c, _) in &decoded {
+            for &c in lanes.iter().flat_map(|l| &l.traces) {
                 if let (true, Some(logic)) = (self.st().ch[c].on, self.logic(c)) {
                     let half = logic.hysteresis / 2.0;
                     for v in [logic.level - half, logic.level + half] {
@@ -77,87 +339,68 @@ impl OscApp {
                 }
             }
         }
-        // From the bottom up: the status lines, then a lane for each channel, with CH1
-        // above CH2 in both.
-        let mut bottom = plot.bottom() - 12.0 - STATUS_HEIGHT * decoded.len() as f32;
-        for (c, result) in decoded.iter().rev() {
-            let colour = CH_COLOR[*c];
-            if let Ok(d) = result {
-                character_boxes(painter, &d.characters, bottom, colour, self.s.uart.data_bits, t_to_x);
-            }
+        // From the bottom up: the status lines, then the lanes, with CH1 above CH2.
+        let mut bottom = plot.bottom() - 12.0 - STATUS_HEIGHT * lanes.len() as f32;
+        for lane in lanes.iter().rev() {
+            boxes(painter, &lane.boxes, bottom, CH_COLOR[lane.channel], t_to_x);
             bottom -= BOX_HEIGHT + 4.0;
-            if self.s.logic_trace
-                && let (Some(logic), Some((_, t0, f))) = (self.logic(*c), self.visible(*c))
-            {
-                logic_trace(painter, plot, &logic.levels, bottom, colour, &|i| t_to_x(t0 + i * f.dt));
-                bottom -= LOGIC_HEIGHT + 8.0;
+            if !self.s.logic_trace {
+                continue;
+            }
+            // The clock above the data.
+            for &c in lane.traces.iter().rev() {
+                if let (Some(logic), Some((_, t0, f))) = (self.logic(c), self.visible(c)) {
+                    let x = |i: f64| t_to_x(t0 + i * f.dt);
+                    logic_trace(painter, plot, &logic.levels, bottom, CH_COLOR[c], &x);
+                    bottom -= LOGIC_HEIGHT + 8.0;
+                }
             }
         }
-        for (k, (c, result)) in decoded.iter().rev().enumerate() {
-            let text = match result {
-                Ok(d) => {
-                    let errors = d.characters.iter().filter(|c| c.error.is_some()).count();
-                    let errors = if errors > 0 { format!(", {errors} with errors") } else { String::new() };
-                    format!("UART CH{}  {:.0} baud  {} characters{errors}", c + 1, d.baud, d.characters.len())
-                }
-                Err(why) => format!("UART CH{}: {why}", c + 1),
-            };
+        for (k, lane) in lanes.iter().rev().enumerate() {
             let at = pos2(plot.left() + 8.0, plot.bottom() - 8.0 - STATUS_HEIGHT * k as f32);
-            overlay_box(painter, at, Align2::LEFT_BOTTOM, &text, CH_COLOR[*c]);
+            overlay_box(painter, at, Align2::LEFT_BOTTOM, &lane.status, CH_COLOR[lane.channel]);
         }
     }
 
     pub(super) fn decoded_window(&mut self, ctx: &egui::Context) {
-        if !self.s.uart.on {
+        if !self.s.decode_on {
             return;
         }
         let mut open = self.show_decoded;
         egui::Window::new("Decoded list").open(&mut open).default_size([380.0, 360.0]).show(ctx, |ui| {
-            let decoded = self.decoded();
-            let rows = decode::in_order(
-                decoded.iter().filter_map(|(c, r)| Some((*c, r.as_ref().ok()?.characters.as_slice()))),
-            );
-            let bits = self.s.uart.data_bits;
-            let cells = |(c, ch): &(usize, decode::Character)| {
-                [
-                    fmt_si(ch.t_start, "s"),
-                    format!("CH{}", c + 1),
-                    decode::hex(ch.value, bits),
-                    decode::as_text(std::slice::from_ref(ch)),
-                    ch.error.map_or("", decode::FrameError::label).to_string(),
-                ]
-            };
+            let reading = self.reading();
+            let heads = list_heads(self.s.protocol);
+            let rows = reading.rows(&self.s);
             let mut save = false;
             ui.horizontal(|ui| {
                 let any = !rows.is_empty();
                 if ui.add_enabled(any, egui::Button::new("Copy")).on_hover_text("As tab-separated text").clicked() {
-                    let lines: Vec<String> = std::iter::once(decode::LIST_HEADS.join("\t"))
-                        .chain(rows.iter().map(|r| cells(r).join("\t")))
-                        .collect();
+                    let lines: Vec<String> =
+                        std::iter::once(heads.join("\t")).chain(rows.iter().map(|r| r.cells.join("\t"))).collect();
                     ui.ctx().copy_text(lines.join("\n"));
                 }
                 save = ui.add_enabled(any, egui::Button::new("Save CSV…")).clicked();
-                ui.label(RichText::new(format!("{} characters", rows.len())).weak());
+                ui.label(RichText::new(count(rows.len(), "line")).weak());
             });
             if save {
                 // Made before the dialog opens: what was on screen when asked.
-                self.save_text(decode::to_csv(&rows, bits), "decoded.csv");
+                self.save_text(reading.csv(&self.s), "decoded.csv");
             }
-            for (c, result) in &decoded {
-                if let Err(why) = result {
-                    ui.label(RichText::new(format!("CH{}: {why}", c + 1)).color(CH_COLOR[*c]));
+            for lane in reading.lanes(&self.s) {
+                if rows.iter().all(|r| r.channel != lane.channel) {
+                    ui.label(RichText::new(lane.status).color(CH_COLOR[lane.channel]));
                 }
             }
             ui.separator();
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 egui::Grid::new("decoded").num_columns(5).striped(true).spacing([14.0, 3.0]).show(ui, |ui| {
-                    for head in decode::LIST_HEADS {
+                    for head in heads {
                         ui.label(RichText::new(head).weak());
                     }
                     ui.end_row();
                     for row in &rows {
-                        let colour = if row.1.error.is_some() { OVERLOAD_COLOR } else { CH_COLOR[row.0] };
-                        for cell in cells(row) {
+                        let colour = if row.error { OVERLOAD_COLOR } else { CH_COLOR[row.channel] };
+                        for cell in &row.cells {
                             ui.label(RichText::new(cell).monospace().color(colour));
                         }
                         ui.end_row();
@@ -205,86 +448,149 @@ impl OscApp {
     }
 
     pub(super) fn decode_box(&mut self, ui: &mut Ui) {
-        egui::CollapsingHeader::new(RichText::new("Serial decode (UART)").strong()).default_open(cfg!(test)).show(
-            ui,
-            |ui| {
-                ui.checkbox(&mut self.s.uart.on, "Decode");
-                if !self.s.uart.on {
-                    return;
+        egui::CollapsingHeader::new(RichText::new("Serial decode").strong()).default_open(cfg!(test)).show(ui, |ui| {
+            ui.checkbox(&mut self.s.decode_on, "Decode");
+            if !self.s.decode_on {
+                return;
+            }
+            ui.horizontal(|ui| {
+                for p in Protocol::ALL {
+                    ui.selectable_value(&mut self.s.protocol, p, p.label());
                 }
-                let u = &mut self.s.uart;
-                egui::Grid::new("ugrid").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
-                    ui.label("Channel");
-                    ui.horizontal(|ui| {
-                        ui.selectable_value(&mut u.channel, 0, RichText::new("CH1").color(CH_COLOR[0]));
-                        ui.selectable_value(&mut u.channel, 1, RichText::new("CH2").color(CH_COLOR[1]));
-                        ui.selectable_value(&mut u.channel, decode::BOTH, "Both")
-                            .on_hover_text("Two lines in the same format, such as send and receive");
-                    });
-                    ui.end_row();
-                    ui.label("Baud rate");
-                    let name = |b: u32| if b == 0 { "Automatic".into() } else { b.to_string() };
-                    egui::ComboBox::from_id_salt("baud").width(110.0).selected_text(name(u.baud)).show_ui(ui, |ui| {
-                        for b in std::iter::once(0).chain(decode::BAUD_RATES) {
-                            ui.selectable_value(&mut u.baud, b, name(b));
-                        }
-                    });
-                    ui.end_row();
-                    ui.label("Data bits");
-                    ui.horizontal(|ui| {
-                        for bits in 5..=9 {
-                            ui.selectable_value(&mut u.data_bits, bits, bits.to_string());
-                        }
-                    });
-                    ui.end_row();
-                    ui.label("Parity");
-                    ui.horizontal(|ui| {
-                        ui.selectable_value(&mut u.parity, Parity::None, "None");
-                        ui.selectable_value(&mut u.parity, Parity::Even, "Even");
-                        ui.selectable_value(&mut u.parity, Parity::Odd, "Odd");
-                    });
-                    ui.end_row();
-                    ui.label("Stop bits");
-                    ui.horizontal(|ui| {
-                        ui.selectable_value(&mut u.stop_bits, 1, "1");
-                        ui.selectable_value(&mut u.stop_bits, 2, "2");
-                    });
-                    ui.end_row();
-                    ui.label("Bit order");
-                    ui.horizontal(|ui| {
-                        ui.selectable_value(&mut u.msb_first, false, "LSB first").on_hover_text("The usual order");
-                        ui.selectable_value(&mut u.msb_first, true, "MSB first");
-                    });
-                    ui.end_row();
-                    ui.label("Idle level");
-                    ui.horizontal(|ui| {
-                        ui.selectable_value(&mut u.inverted, false, "High").on_hover_text("Logic-level serial");
-                        ui.selectable_value(&mut u.inverted, true, "Low").on_hover_text("RS-232 levels");
-                    });
-                    ui.end_row();
-                });
-                for &c in self.s.uart.channels() {
-                    self.threshold_rows(ui, c);
+            });
+            let channels: Vec<usize> = match self.s.protocol {
+                Protocol::Uart => {
+                    self.uart_rows(ui);
+                    self.s.uart.channels().to_vec()
                 }
-                ui.checkbox(&mut self.s.logic_trace, "Show logic trace")
-                    .on_hover_text("The levels the decoder reads, with its thresholds as dashed lines");
-                ui.toggle_value(&mut self.show_decoded, "List")
-                    .on_hover_text("Every character with its time; can be copied or saved to a file");
-                let decoded = self.decoded();
-                let both = decoded.len() > 1;
-                for (c, result) in decoded {
-                    let Ok(d) = result else { continue };
-                    let text = decode::as_text(&d.characters);
-                    let label = if both { format!("Copy CH{} text", c + 1) } else { "Copy text".into() };
-                    if ui.add_enabled(!text.is_empty(), egui::Button::new(label)).clicked() {
-                        ui.ctx().copy_text(text.clone());
-                    }
-                    ui.add(egui::Label::new(RichText::new(text).monospace().small().color(CH_COLOR[c])).wrap());
+                Protocol::I2c => {
+                    ui.horizontal(|ui| channel_choice(ui, "Clock (SCL)", &mut self.s.i2c.scl));
+                    ui.label(RichText::new(format!("Data (SDA) on CH{}", self.s.i2c.sda() + 1)).weak().small());
+                    vec![0, 1]
                 }
-                ui.label(RichText::new("Decodes what is on screen. Stop to read it at leisure.").weak().small());
-            },
-        );
+                Protocol::Spi => {
+                    self.spi_rows(ui);
+                    vec![0, 1]
+                }
+            };
+            for c in channels {
+                self.threshold_rows(ui, c);
+            }
+            ui.checkbox(&mut self.s.logic_trace, "Show logic trace")
+                .on_hover_text("The levels the decoder reads, with its thresholds as dashed lines");
+            ui.toggle_value(&mut self.show_decoded, "List")
+                .on_hover_text("Everything decoded, with its time; can be copied or saved to a file");
+            for (label, c, text) in self.reading().texts(&self.s) {
+                if ui.add_enabled(!text.is_empty(), egui::Button::new(label)).clicked() {
+                    ui.ctx().copy_text(text.clone());
+                }
+                ui.add(egui::Label::new(RichText::new(text).monospace().small().color(CH_COLOR[c])).wrap());
+            }
+            ui.label(RichText::new("Decodes what is on screen. Stop to read it at leisure.").weak().small());
+        });
     }
+
+    fn uart_rows(&mut self, ui: &mut Ui) {
+        let u = &mut self.s.uart;
+        egui::Grid::new("ugrid").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
+            ui.label("Channel");
+            ui.horizontal(|ui| {
+                ui.selectable_value(&mut u.channel, 0, RichText::new("CH1").color(CH_COLOR[0]));
+                ui.selectable_value(&mut u.channel, 1, RichText::new("CH2").color(CH_COLOR[1]));
+                ui.selectable_value(&mut u.channel, decode::BOTH, "Both")
+                    .on_hover_text("Two lines in the same format, such as send and receive");
+            });
+            ui.end_row();
+            ui.label("Baud rate");
+            let name = |b: u32| if b == 0 { "Automatic".into() } else { b.to_string() };
+            egui::ComboBox::from_id_salt("baud").width(110.0).selected_text(name(u.baud)).show_ui(ui, |ui| {
+                for b in std::iter::once(0).chain(decode::BAUD_RATES) {
+                    ui.selectable_value(&mut u.baud, b, name(b));
+                }
+            });
+            ui.end_row();
+            ui.label("Data bits");
+            ui.horizontal(|ui| {
+                for bits in 5..=9 {
+                    ui.selectable_value(&mut u.data_bits, bits, bits.to_string());
+                }
+            });
+            ui.end_row();
+            ui.label("Parity");
+            ui.horizontal(|ui| {
+                ui.selectable_value(&mut u.parity, Parity::None, "None");
+                ui.selectable_value(&mut u.parity, Parity::Even, "Even");
+                ui.selectable_value(&mut u.parity, Parity::Odd, "Odd");
+            });
+            ui.end_row();
+            ui.label("Stop bits");
+            ui.horizontal(|ui| {
+                ui.selectable_value(&mut u.stop_bits, 1, "1");
+                ui.selectable_value(&mut u.stop_bits, 2, "2");
+            });
+            ui.end_row();
+            ui.label("Bit order");
+            ui.horizontal(|ui| {
+                ui.selectable_value(&mut u.msb_first, false, "LSB first").on_hover_text("The usual order");
+                ui.selectable_value(&mut u.msb_first, true, "MSB first");
+            });
+            ui.end_row();
+            ui.label("Idle level");
+            ui.horizontal(|ui| {
+                ui.selectable_value(&mut u.inverted, false, "High").on_hover_text("Logic-level serial");
+                ui.selectable_value(&mut u.inverted, true, "Low").on_hover_text("RS-232 levels");
+            });
+            ui.end_row();
+        });
+    }
+
+    fn spi_rows(&mut self, ui: &mut Ui) {
+        let step = self.st().tdiv() / 100.0;
+        let s = &mut self.s.spi;
+        egui::Grid::new("spigrid").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
+            channel_choice(ui, "Clock", &mut s.clock);
+            ui.end_row();
+            ui.label("Read on");
+            ui.horizontal(|ui| {
+                ui.selectable_value(&mut s.falling, false, "↑ Rising").on_hover_text("SPI modes 0 and 3");
+                ui.selectable_value(&mut s.falling, true, "↓ Falling").on_hover_text("SPI modes 1 and 2");
+            });
+            ui.end_row();
+            ui.label("Bit order");
+            ui.horizontal(|ui| {
+                ui.selectable_value(&mut s.msb_first, true, "MSB first").on_hover_text("The usual order");
+                ui.selectable_value(&mut s.msb_first, false, "LSB first");
+            });
+            ui.end_row();
+            ui.label("Word length");
+            ui.add(egui::DragValue::new(&mut s.bits).speed(0.1).range(spi::BITS).suffix(" bits"));
+            ui.end_row();
+            ui.label("Pause");
+            ui.horizontal(|ui| {
+                if ui.selectable_label(s.pause == 0.0, "Auto").on_hover_text("From the clock period").clicked() {
+                    s.pause = 0.0;
+                }
+                ui.add(
+                    egui::DragValue::new(&mut s.pause)
+                        .speed(step)
+                        .range(0.0..=10.0)
+                        .custom_formatter(|v, _| if v > 0.0 { fmt_si(v, "s") } else { "--".into() }),
+                )
+                .on_hover_text("A word ends where the clock rests longer than this");
+            });
+            ui.end_row();
+        });
+        ui.label(RichText::new(format!("Data on CH{}", s.data() + 1)).weak().small());
+    }
+}
+
+/// Which channel carries a line of a bus.
+fn channel_choice(ui: &mut Ui, label: &str, channel: &mut usize) {
+    ui.label(label);
+    ui.horizontal(|ui| {
+        ui.selectable_value(channel, 0, RichText::new("CH1").color(CH_COLOR[0]));
+        ui.selectable_value(channel, 1, RichText::new("CH2").color(CH_COLOR[1]));
+    });
 }
 
 /// The logic levels as a square trace standing on `low`. `x` places a sample.
@@ -314,29 +620,26 @@ fn logic_trace(
     draw_trace(painter, pts, Stroke::new(1.2, colour));
 }
 
-/// A box for every character, standing on `bottom`.
-fn character_boxes(
-    painter: &egui::Painter,
-    characters: &[decode::Character],
-    bottom: f32,
-    colour: Color32,
-    data_bits: u8,
-    t_to_x: &dyn Fn(f64) -> f32,
-) {
-    for ch in characters {
-        let x = t_to_x(ch.t_start) + 1.0..=t_to_x(ch.t_end) - 1.0;
-        let r = Rect::from_x_y_ranges(x, bottom - BOX_HEIGHT..=bottom);
-        let edge = if ch.error.is_some() { OVERLOAD_COLOR } else { colour };
+/// The boxes of a lane, standing on `bottom`.
+fn boxes(painter: &egui::Painter, packets: &[Packet], bottom: f32, colour: Color32, t_to_x: &dyn Fn(f64) -> f32) {
+    let font = FontId::monospace(11.0);
+    for p in packets {
+        let (mut left, mut right) = (t_to_x(p.t_start) + 1.0, t_to_x(p.t_end) - 1.0);
+        // A start or stop takes no time: give it room for its letter.
+        if p.t_end <= p.t_start {
+            (left, right) = (left - 10.0, right + 10.0);
+        }
+        let r = Rect::from_x_y_ranges(left..=right, bottom - BOX_HEIGHT..=bottom);
+        let edge = if p.error { OVERLOAD_COLOR } else { colour };
         painter.rect_filled(r, 3.0, Color32::from_black_alpha(200));
         painter.rect_stroke(r, 3.0, Stroke::new(1.0, edge), StrokeKind::Inside);
         // Only write what fits.
-        let hex = decode::hex(ch.value, data_bits);
-        if r.width() >= 7.0 * hex.len() as f32 + 6.0 {
-            let ascii = decode::as_text(std::slice::from_ref(ch));
-            let font = FontId::monospace(11.0);
-            painter.text(r.center_top() + vec2(0.0, 2.0), Align2::CENTER_TOP, hex, font.clone(), edge);
-            if ascii.len() == 1 {
-                painter.text(r.center_bottom() - vec2(0.0, 2.0), Align2::CENTER_BOTTOM, ascii, font, edge);
+        let fits = |text: &str| r.width() >= 6.5 * text.len() as f32 + 3.0;
+        if fits(&p.top) {
+            painter.text(r.center_top() + vec2(0.0, 2.0), Align2::CENTER_TOP, &p.top, font.clone(), edge);
+            if !p.bottom.is_empty() && fits(&p.bottom) {
+                let at = r.center_bottom() - vec2(0.0, 2.0);
+                painter.text(at, Align2::CENTER_BOTTOM, &p.bottom, font.clone(), edge);
             }
         }
     }

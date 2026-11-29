@@ -36,6 +36,10 @@ No Java, no Mono, no libusb: one Rust program for macOS (Apple silicon), Linux a
   data bits, one or two stop bits, either bit order, parity, high or low idle level.
   Characters are boxed on the screen and listed with their times; the list can be
   copied or saved as CSV
+- I2C decoding with the clock on one channel and the data on the other: start, repeated
+  start and stop, 7-bit address with read or write, data bytes, acknowledge or not
+- SPI decoding of a clock and one data line: rising or falling edge, either bit order,
+  words of 4 to 32 bits, split at pauses in the clock
 - Logic thresholds for decoding, automatic or set by hand with hysteresis, shown as
   dashed lines with the resulting logic trace
 - Auto set that locks on to the signal (ranges, timebase, trigger)
@@ -82,9 +86,29 @@ too, with timebase and scales chosen to show the whole signal.
 
 ## Decoder files
 
-"Serial decode" → "List" → "Save CSV…" writes one line per character, in time order:
-`start_s,end_s,channel,hex,decimal,text,error`. Times are in seconds from the trigger
-point; `error` is empty, `framing` or `parity`. Only what is on screen is decoded.
+"Serial decode" → "List" → "Save CSV…" writes one line per result, in time order.
+Times are in seconds from the trigger point, and only what is on screen is decoded.
+
+| Protocol | Columns | Last column |
+| --- | --- | --- |
+| UART | `start_s,end_s,channel,hex,decimal,text,error` | empty, `framing` or `parity` |
+| I2C | `start_s,end_s,event,hex,decimal,text,ack` | `ack`, `nak`, or empty |
+| SPI | `start_s,end_s,channel,bits,hex,decimal,text,error` | empty or `short` |
+
+I2C events are `start`, `restart`, `write to` and `read from` (with the 7-bit address),
+`data`, `broken` (a byte cut short) and `stop`. A 10-bit address shows as an address
+0x78 to 0x7B followed by a data byte.
+
+## Decoding I2C and SPI
+
+Both need the two channels, so neither has a chip select or a second data line.
+
+- **I2C** is read from the first start condition on screen; bytes before it cannot be
+  told apart.
+- **SPI** words end where the clock rests longer than 1.5 clock periods (or a "Pause"
+  set by hand). Without such pauses the bits are counted off, so put the start of a
+  burst on screen. "Read on" rising suits SPI modes 0 and 3, falling modes 1 and 2.
+  A word with too few clock pulses is marked in red.
 
 ## Build
 
@@ -145,7 +169,7 @@ against known signals:
     owonscope --siggen "square 1 1k"  # set a signal by hand
 
 It covers levels, square waves and their readings, delay and phase, sine, spectrum,
-serial decoding in many formats, I2C and SPI clocks (not decoded yet), pulses, auto
+serial, I2C and SPI decoding in many formats, pulses, auto
 set, Single and Force. Captures of failed tests are saved in `shots/bench/`. Close the
 OWNOScope window first, as only one program can use the scope. On macOS and Windows
 name the generator's serial port with `--port`.
@@ -176,7 +200,7 @@ recommended extensions (rust-analyzer, CodeLLDB, Even Better TOML).
 | `src/analysis.rs` | readings, overload and math trace derived from one capture |
 | `src/autoset.rs` | auto set |
 | `src/spectrum.rs` | FFT |
-| `src/decode.rs` | logic levels, serial decoding, list of results |
+| `src/decode.rs`, `src/decode/` | logic levels; UART, I2C and SPI decoding |
 | `src/headless.rs` | checks without the window |
 | `src/bench/` | bench tests with the signal generator |
 | `src/processing.rs` | low-pass filter and averaging |

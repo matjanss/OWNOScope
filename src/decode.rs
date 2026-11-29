@@ -1,6 +1,30 @@
-//! Serial decoding of a captured channel: asynchronous serial (UART).
+//! Decoding captured channels: asynchronous serial (UART) here, and the clocked
+//! buses I2C and SPI in their own files.
 
 use serde::{Deserialize, Serialize};
+
+pub mod i2c;
+pub mod spi;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub enum Protocol {
+    #[default]
+    Uart,
+    I2c,
+    Spi,
+}
+
+impl Protocol {
+    pub const ALL: [Protocol; 3] = [Protocol::Uart, Protocol::I2c, Protocol::Spi];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Protocol::Uart => "UART",
+            Protocol::I2c => "I2C",
+            Protocol::Spi => "SPI",
+        }
+    }
+}
 
 /// Common bit rates; automatic detection snaps to these.
 pub const BAUD_RATES: [u32; 14] =
@@ -22,6 +46,8 @@ pub const BOTH: usize = 2;
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct UartSettings {
+    /// Versions before I2C and SPI kept the decoder's switch here.
+    #[serde(skip_serializing)]
     pub on: bool,
     /// 0 or 1 for one channel, `BOTH` for two lines of the same format.
     pub channel: usize,
@@ -236,15 +262,22 @@ pub fn decode_uart(logic: &Logic, t0: f64, dt: f64, cfg: &UartSettings) -> Resul
 
 /// The characters as text, with unprintable ones as `\xNN`.
 pub fn as_text(characters: &[Character]) -> String {
-    characters
-        .iter()
-        .map(|c| match c.value {
-            0x0d => "\\r".to_string(),
-            0x0a => "\\n".to_string(),
-            v @ 0x20..=0x7e => (v as u8 as char).to_string(),
-            v => format!("\\x{v:02X}"),
-        })
-        .collect()
+    characters.iter().map(|c| char_text(c.value as u32)).collect()
+}
+
+/// One value as text.
+pub fn char_text(value: u32) -> String {
+    match value {
+        0x0d => "\\r".to_string(),
+        0x0a => "\\n".to_string(),
+        v @ 0x20..=0x7e => (v as u8 as char).to_string(),
+        v => format!("\\x{v:02X}"),
+    }
+}
+
+/// A value as a CSV cell: quoted, as the text can be a comma, a quote or a space.
+fn quoted(value: u32) -> String {
+    format!("\"{}\"", char_text(value).replace('"', "\"\""))
 }
 
 /// Column names of the list of results.
@@ -259,8 +292,8 @@ pub fn in_order<'a>(channels: impl IntoIterator<Item = (usize, &'a [Character])>
 }
 
 /// A value in hexadecimal, as wide as the data bits need.
-pub fn hex(value: u16, data_bits: u8) -> String {
-    let digits = if data_bits > 8 { 3 } else { 2 };
+pub fn hex(value: u32, bits: u8) -> String {
+    let digits = (bits as usize).div_ceil(4).max(2);
     format!("{value:0digits$X}")
 }
 
@@ -277,15 +310,14 @@ impl FrameError {
 pub fn to_csv(rows: &[(usize, Character)], data_bits: u8) -> String {
     let mut out = String::from("start_s,end_s,channel,hex,decimal,text,error\n");
     for (c, ch) in rows {
-        // Quoted, as the text can be a comma, a quote or a space.
-        let text = as_text(std::slice::from_ref(ch)).replace('"', "\"\"");
         out.push_str(&format!(
-            "{:.9},{:.9},CH{},{},{},\"{text}\",{}\n",
+            "{:.9},{:.9},CH{},{},{},{},{}\n",
             ch.t_start,
             ch.t_end,
             c + 1,
-            hex(ch.value, data_bits),
+            hex(ch.value as u32, data_bits),
             ch.value,
+            quoted(ch.value as u32),
             ch.error.map_or("", FrameError::label),
         ));
     }

@@ -86,7 +86,7 @@ impl OscApp {
             clip.rect_stroke(area, 0.0, Stroke::new(1.0, GRID_AXIS), StrokeKind::Inside);
         }
 
-        if self.s.uart.on {
+        if self.s.decode_on {
             self.decode_annotations(&clip, plot, &t_to_x, &v_to_y);
         }
 
