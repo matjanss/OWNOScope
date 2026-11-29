@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::acquisition::Frame;
-use crate::settings::Slope;
+use crate::settings::{Slope, fmt_si};
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct ChanMeas {
@@ -12,10 +12,129 @@ pub struct ChanMeas {
     pub vpp: f64,
     pub mean: f64,
     pub rms: f64,
+    /// Flat high and low levels of a pulse; the extremes for other shapes.
+    pub top: f64,
+    pub base: f64,
     pub freq: Option<f64>,
     pub period: Option<f64>,
     pub duty: Option<f64>,
+    pub pos_width: Option<f64>,
+    pub neg_width: Option<f64>,
     pub rise: Option<f64>,
+    pub fall: Option<f64>,
+    /// Beyond top / base, as a fraction of the amplitude.
+    pub overshoot: Option<f64>,
+    pub preshoot: Option<f64>,
+    /// How far this channel lags CH1, in degrees (-180 .. 180]. Only set for CH2.
+    pub phase: Option<f64>,
+}
+
+/// One of the readings, as chosen for the table.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum Metric {
+    Frequency,
+    Period,
+    Vpp,
+    Max,
+    Min,
+    Mean,
+    Rms,
+    Top,
+    Base,
+    Amplitude,
+    Duty,
+    PosWidth,
+    NegWidth,
+    Rise,
+    Fall,
+    Overshoot,
+    Preshoot,
+    Phase,
+}
+
+impl Metric {
+    pub const ALL: [Metric; 18] = [
+        Metric::Frequency,
+        Metric::Period,
+        Metric::Vpp,
+        Metric::Max,
+        Metric::Min,
+        Metric::Mean,
+        Metric::Rms,
+        Metric::Top,
+        Metric::Base,
+        Metric::Amplitude,
+        Metric::Duty,
+        Metric::PosWidth,
+        Metric::NegWidth,
+        Metric::Rise,
+        Metric::Fall,
+        Metric::Overshoot,
+        Metric::Preshoot,
+        Metric::Phase,
+    ];
+
+    /// The readings shown until the user picks others.
+    pub fn defaults() -> Vec<Metric> {
+        use Metric::*;
+        vec![Frequency, Period, Vpp, Max, Min, Mean, Rms, Duty, Rise]
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Metric::Frequency => "Frequency",
+            Metric::Period => "Period",
+            Metric::Vpp => "Vpp",
+            Metric::Max => "Max",
+            Metric::Min => "Min",
+            Metric::Mean => "Mean",
+            Metric::Rms => "RMS",
+            Metric::Top => "Top",
+            Metric::Base => "Base",
+            Metric::Amplitude => "Amplitude",
+            Metric::Duty => "Duty",
+            Metric::PosWidth => "+Width",
+            Metric::NegWidth => "−Width",
+            Metric::Rise => "Rise",
+            Metric::Fall => "Fall",
+            Metric::Overshoot => "Overshoot",
+            Metric::Preshoot => "Preshoot",
+            Metric::Phase => "Phase 1→2",
+        }
+    }
+
+    pub fn value(self, m: &ChanMeas) -> Option<f64> {
+        match self {
+            Metric::Frequency => m.freq,
+            Metric::Period => m.period,
+            Metric::Vpp => Some(m.vpp),
+            Metric::Max => Some(m.vmax),
+            Metric::Min => Some(m.vmin),
+            Metric::Mean => Some(m.mean),
+            Metric::Rms => Some(m.rms),
+            Metric::Top => Some(m.top),
+            Metric::Base => Some(m.base),
+            Metric::Amplitude => Some(m.top - m.base),
+            Metric::Duty => m.duty,
+            Metric::PosWidth => m.pos_width,
+            Metric::NegWidth => m.neg_width,
+            Metric::Rise => m.rise,
+            Metric::Fall => m.fall,
+            Metric::Overshoot => m.overshoot,
+            Metric::Preshoot => m.preshoot,
+            Metric::Phase => m.phase,
+        }
+    }
+
+    pub fn format(self, v: f64) -> String {
+        match self {
+            Metric::Frequency => fmt_si(v, "Hz"),
+            Metric::Period | Metric::PosWidth | Metric::NegWidth | Metric::Rise | Metric::Fall => fmt_si(v, "s"),
+            Metric::Duty | Metric::Overshoot | Metric::Preshoot => format!("{:.1} %", v * 100.0),
+            Metric::Phase => format!("{v:.1}°"),
+            _ => fmt_si(v, "V"),
+        }
+    }
 }
 
 /// Times (relative to the trigger) of crossings of `level` with hysteresis.
@@ -70,6 +189,7 @@ pub fn measure(d: &[f32], t0: f64, dt: f64, min_swing: f64) -> Option<ChanMeas> 
     m.vpp = m.vmax - m.vmin;
     m.mean = sum / n;
     m.rms = (sq / n).sqrt();
+    (m.base, m.top) = levels(d, m.vmin, m.vmax);
     if m.vpp >= min_swing.max(1e-9) {
         let mid = (m.vmax + m.vmin) / 2.0;
         let hyst = m.vpp * 0.1;
@@ -80,25 +200,91 @@ pub fn measure(d: &[f32], t0: f64, dt: f64, min_swing: f64) -> Option<ChanMeas> 
             if p > 0.0 {
                 m.period = Some(p);
                 m.freq = Some(1.0 / p);
-                // Duty: high time after the first rising edge.
-                if let Some(f) = down.iter().find(|&&t| t > up[0]) {
-                    m.duty = Some(((f - up[0]) / p).clamp(0.0, 1.0));
-                }
             }
         }
-        // 10 %..90 % rise time of the first rising edge.
-        let lo = m.vmin + 0.1 * m.vpp;
-        let hi = m.vmin + 0.9 * m.vpp;
-        let r_lo = edges(d, t0, dt, lo, hyst * 0.5, Slope::Rising);
-        let r_hi = edges(d, t0, dt, hi, hyst * 0.5, Slope::Rising);
-        if let Some(&a) = r_lo.first()
-            && let Some(&b) = r_hi.iter().find(|&&t| t >= a)
-            && m.period.is_none_or(|p| b - a < p / 2.0)
-        {
-            m.rise = Some(b - a);
+        m.pos_width = mean_width(&up, &down);
+        m.neg_width = mean_width(&down, &up);
+        m.duty = m.pos_width.zip(m.period).map(|(w, p)| (w / p).clamp(0.0, 1.0));
+        let amp = m.top - m.base;
+        if amp >= min_swing.max(1e-9) {
+            let lo = m.base + 0.1 * amp;
+            let hi = m.base + 0.9 * amp;
+            // 10 % .. 90 % of the first complete edge in each direction.
+            let limit = m.period.map(|p| p / 2.0);
+            m.rise = transition(d, t0, dt, [lo, hi], hyst * 0.5, Slope::Rising, limit);
+            m.fall = transition(d, t0, dt, [hi, lo], hyst * 0.5, Slope::Falling, limit);
+            m.overshoot = Some(((m.vmax - m.top) / amp).max(0.0));
+            m.preshoot = Some(((m.base - m.vmin) / amp).max(0.0));
         }
     }
     Some(m)
+}
+
+/// Time from crossing `levels[0]` to the following crossing of `levels[1]`.
+fn transition(
+    d: &[f32],
+    t0: f64,
+    dt: f64,
+    levels: [f64; 2],
+    hyst: f64,
+    slope: Slope,
+    limit: Option<f64>,
+) -> Option<f64> {
+    let start = edges(d, t0, dt, levels[0], hyst, slope);
+    let end = edges(d, t0, dt, levels[1], hyst, slope);
+    let a = *start.first()?;
+    let b = *end.iter().find(|&&t| t >= a)?;
+    limit.is_none_or(|l| b - a < l).then_some(b - a)
+}
+
+/// Average time from each edge in `from` to the next one in `to`.
+fn mean_width(from: &[f64], to: &[f64]) -> Option<f64> {
+    let widths: Vec<f64> = from.iter().filter_map(|&a| to.iter().find(|&&b| b > a).map(|&b| b - a)).collect();
+    (!widths.is_empty()).then(|| widths.iter().sum::<f64>() / widths.len() as f64)
+}
+
+/// Base and top: the most common level in the lower and upper half. A shape without
+/// flat parts (sine, triangle) has no such level and gets its extremes.
+fn levels(d: &[f32], min: f64, max: f64) -> (f64, f64) {
+    const BINS: usize = 256;
+    let span = max - min;
+    if span <= 0.0 {
+        return (min, max);
+    }
+    let mut count = [0u32; BINS];
+    let mut sum = [0.0f64; BINS];
+    for &x in d {
+        let b = (((x as f64 - min) / span * (BINS - 1) as f64).round() as usize).min(BINS - 1);
+        count[b] += 1;
+        sum[b] += x as f64;
+    }
+    // A flat part holds at least this share of the samples in one level.
+    let enough = (d.len() as f64 * 0.05).max(2.0) as u32;
+    let mode = |range: std::ops::Range<usize>, fallback: f64| {
+        range.max_by_key(|&i| count[i]).filter(|&i| count[i] >= enough).map_or(fallback, |i| sum[i] / count[i] as f64)
+    };
+    (mode(0..BINS / 2, min), mode(BINS / 2..BINS, max))
+}
+
+/// Phase of `b` relative to `a` in degrees, positive when `b` lags, using the rising
+/// edges at the middle level. `period` is that of `a`.
+pub fn phase(a: &[f32], b: &[f32], t0: f64, dt: f64, ma: &ChanMeas, mb: &ChanMeas) -> Option<f64> {
+    let period = ma.period?;
+    // Different frequencies have no fixed phase.
+    if (mb.period? / period - 1.0).abs() > 0.02 {
+        return None;
+    }
+    let rising = |d: &[f32], m: &ChanMeas| edges(d, t0, dt, (m.vmax + m.vmin) / 2.0, m.vpp * 0.1, Slope::Rising);
+    let (ea, eb) = (rising(a, ma), rising(b, mb));
+    // Average on the circle, so that values around ±180° don't cancel.
+    let (mut x, mut y) = (0.0, 0.0);
+    for &t in &eb {
+        let nearest = ea.iter().min_by(|p, q| (t - **p).abs().total_cmp(&(t - **q).abs()))?;
+        let angle = (t - nearest) / period * std::f64::consts::TAU;
+        x += angle.cos();
+        y += angle.sin();
+    }
+    (!eb.is_empty()).then(|| f64::atan2(y, x).to_degrees())
 }
 
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
@@ -146,7 +332,7 @@ pub fn delay(frame: &Frame, ds: &DelaySettings, t_left: f64, t_right: f64, min_s
     }
     let ea = edges(a, ta0, frame.dt, (ma.vmax + ma.vmin) / 2.0, ma.vpp * 0.1, ds.from_slope);
     let eb = edges(b, tb0, frame.dt, (mb.vmax + mb.vmin) / 2.0, mb.vpp * 0.1, ds.to_slope);
-    let t_from = *ea.iter().min_by(|x, y| x.abs().partial_cmp(&y.abs()).unwrap())?;
+    let t_from = *ea.iter().min_by(|x, y| x.abs().total_cmp(&y.abs()))?;
     // Next edge strictly after the reference (skip the very same edge when both are one channel).
     let min_gap = frame.dt * 0.5;
     let t_to = *eb.iter().find(|&&t| t > t_from + min_gap)?;
@@ -249,6 +435,43 @@ mod tests {
         // Rising to falling is the high time.
         let width = DelaySettings { to_ch: 0, to_slope: Slope::Falling, ..ds };
         assert!((delay(&f, &width, 0.0, 1.0, [0.1; 2]).unwrap().delay() - 500.0 * DT).abs() < 1e-12);
+    }
+
+    #[test]
+    fn pulse_levels_widths_and_overshoot() {
+        let mut d = square(5000, 1000, 100, 0.0, 2.0);
+        // A spike after one rising edge and a dip before another.
+        d[1100] = 2.4;
+        d[2099] = -0.2;
+        let m = measure(&d, 0.0, DT, 0.1).unwrap();
+        assert!((m.top - 2.0).abs() < 1e-3 && m.base.abs() < 1e-3);
+        assert!((m.overshoot.unwrap() - 0.2).abs() < 0.01);
+        assert!((m.preshoot.unwrap() - 0.1).abs() < 0.01);
+        assert!((m.pos_width.unwrap() - 500.0 * DT).abs() < DT);
+        assert!((m.neg_width.unwrap() - 500.0 * DT).abs() < DT);
+        assert!(m.fall.unwrap() < DT);
+    }
+
+    #[test]
+    fn a_sine_has_no_overshoot() {
+        let d: Vec<f32> = (0..5000).map(|i| (i as f32 * std::f32::consts::TAU / 1000.0).sin()).collect();
+        let m = measure(&d, 0.0, DT, 0.1).unwrap();
+        assert!(m.overshoot.unwrap() < 0.05, "{m:?}");
+        assert!((m.rise.unwrap() / m.period.unwrap() - 0.295).abs() < 0.03, "{m:?}");
+    }
+
+    #[test]
+    fn phase_between_channels() {
+        let a = square(5000, 1000, 0, 0.0, 1.0);
+        for (delay, want) in [(250, 90.0), (750, -90.0), (0, 0.0)] {
+            let b = square(5000, 1000, delay, 0.0, 1.0);
+            let (ma, mb) = (measure(&a, 0.0, DT, 0.1).unwrap(), measure(&b, 0.0, DT, 0.1).unwrap());
+            let p = phase(&a, &b, 0.0, DT, &ma, &mb).unwrap();
+            assert!((p - want).abs() < 0.01, "{delay}: {p}");
+        }
+        let other = square(5000, 700, 0, 0.0, 1.0);
+        let (ma, mb) = (measure(&a, 0.0, DT, 0.1).unwrap(), measure(&other, 0.0, DT, 0.1).unwrap());
+        assert!(phase(&a, &other, 0.0, DT, &ma, &mb).is_none());
     }
 
     #[test]

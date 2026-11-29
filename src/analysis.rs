@@ -42,6 +42,24 @@ pub fn analyze(f: &Frame, t_left: f64, t_right: f64, ds: &DelaySettings) -> Anal
         a.meas[c] = measure::measure(d, t0, f.dt, min_swing(s, c));
         a.clipped[c] = s.ch[c].coupling != Coupling::GND && is_clipped(d, s, c);
     }
+    if let [Some(x), Some(y)] = &f.ch
+        && let [Some(mx), Some(my)] = a.meas
+    {
+        let len = x.len().min(y.len());
+        let r = f.range(t_left, t_right, len);
+        let t0 = f.t0 + r.start as f64 * f.dt;
+        a.meas[1] = Some(ChanMeas { phase: measure::phase(&x[r.clone()], &y[r], t0, f.dt, &mx, &my), ..my });
+    }
+    // The hardware frequency counter helps when the screen holds less than a period.
+    for c in 0..2 {
+        if let (Some(m), Some(hz)) = (&mut a.meas[c], f.hw_freq[c])
+            && m.freq.is_none()
+            && m.vpp >= min_swing(s, c)
+        {
+            m.freq = Some(hz);
+            m.period = Some(1.0 / hz);
+        }
+    }
     a.delay = measure::delay(f, ds, t_left, t_right, [min_swing(s, 0), min_swing(s, 1)]);
     a
 }
