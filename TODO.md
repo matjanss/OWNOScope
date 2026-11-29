@@ -32,7 +32,10 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 - [ ] I2C decoding: SCL and SDA on the two channels
 - [ ] UART: most-significant-bit-first option
 
-### Run D: triggers (USB, scope plugged in, signal on CH1)
+### Run D: triggers and fastest timebases (USB, scope plugged in, signal on CH1)
+- [ ] Faster timebases, 10 and 5 ns/div: only 10 and 5 samples per screen at 100 MS/s;
+      `--trigger-check` must pass at them; setups store the timebase as an index into
+      `TDIV`, so convert saved settings and setup files, or they shift by two steps
 - [ ] Trigger level to ±5 divisions (now limited by the driver's clamp)
 - [ ] Trigger holdoff in hardware (command exists, fixed at 100 ns)
 - [ ] Pulse-width and slope triggers (if this grows too large, leave it for its own run)
@@ -94,7 +97,6 @@ Peak detect and self-calibration are in run F.
 ## 4. Medium
 Not yet in a run; items planned in a run are listed only under Next up.
 
-- [ ] Faster timebases, 10 and 5 ns/div (Yes)
 - [ ] External trigger in / pass-fail out on the multi port (Yes, USB)
 - [x] Probe ratios ×1 … ×1000 (SW; free entry of a ratio still open)
 - [x] Per-channel low-pass filter (SW)
