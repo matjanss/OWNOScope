@@ -111,6 +111,13 @@ fn chrono_like_now() -> String {
     format!("{:02}:{:02}:{:02}.{:03}", (s / 3600) % 24, (s / 60) % 60, s % 60, d.subsec_millis())
 }
 
+/// How far, in samples, the software trigger may be from where the hardware should
+/// have put it. Measured on a VDS1022, the hardware is up to about 12 samples off,
+/// which is more than half a screen at the fastest timebases.
+fn trigger_window(s: &Settings) -> f64 {
+    (s.screen_samples() as f64 * 0.5).max(50.0)
+}
+
 /// Find the trigger crossing nearest `expected` (fractional sample index).
 pub fn soft_trigger(data: &[f32], level: f64, hyst: f64, slope: Slope, expected: f64) -> Option<f64> {
     let level = level as f32;
@@ -310,11 +317,13 @@ impl Runner {
     }
 
     fn publish(&mut self, frame: Frame) {
-        let single = frame.triggered;
+        // A single shot with averaging stops once the average is complete.
+        let triggered = frame.triggered;
+        let complete = frame.settings.average <= 1 || self.averager.len() >= frame.settings.average as usize;
         *self.shared.latest.lock().unwrap() = Some(Arc::new(frame));
         self.shared.frames.fetch_add(1, Ordering::Relaxed);
         let s = self.shared.settings.lock().unwrap();
-        if single && s.trigger.mode == TrigMode::Single {
+        if triggered && complete && s.trigger.mode == TrigMode::Single {
             self.shared.single_done.store(true, Ordering::Relaxed);
         }
         drop(s);
@@ -344,8 +353,7 @@ impl Runner {
         let cross =
             ch[t.source].as_ref().and_then(|d| soft_trigger(d, t.level, s.trigger_hysteresis(), t.slope, expected));
         // Only accept a crossing close to where the trigger should be.
-        let win = s.screen_samples() as f64 * 0.5;
-        let cross = cross.filter(|x| (x - expected).abs() <= win);
+        let cross = cross.filter(|x| (x - expected).abs() <= trigger_window(s));
         let triggered = cross.is_some();
         if !triggered && t.mode != TrigMode::Auto {
             return None;
@@ -467,6 +475,14 @@ mod tests {
         assert_eq!(soft_trigger(&d, 0.5, 0.1, Slope::Rising, 31.0), Some(29.5));
         assert_eq!(soft_trigger(&d, 0.5, 0.1, Slope::Rising, 0.0), Some(9.5));
         assert_eq!(soft_trigger(&d, 0.5, 0.1, Slope::Falling, 31.0), Some(39.5));
+    }
+
+    #[test]
+    fn fast_timebases_allow_for_the_hardware_offset() {
+        let s = Settings { tdiv_idx: 0, ..Settings::default() };
+        assert_eq!(s.screen_samples(), 20);
+        assert!(trigger_window(&s) >= 20.0);
+        assert_eq!(trigger_window(&Settings::default()), 2500.0);
     }
 
     #[test]

@@ -21,6 +21,7 @@ and those that need you, the scope and some signals (section "Your tests").
 | 2026-11-29 | Live view: open CH2 input (about 4 counts of noise) shows no frequency or delay | Pass |
 | 2026-11-29 | Live view: signal above the screen range marks CH1 readings in red | Pass |
 | 2026-11-29 | `--autoset` with CH1 on the probe output: locks at 1.000 kHz, 5 Vpp, triggered, 3 of 3 runs | Pass (about 3 s) |
+| 2026-11-29 | `--trigger-check`, probe output on CH1, 20 ns … 2 ms/div | First run: 22 of 40 triggered at 20 ns/div. After the fix: 40 of 40 at all 16 timebases |
 | 2026-11-29 | `--autoset`, open CH2: picks 50 mV/div because the input picks up about 60 mV of slow noise | Expected, see below |
 
 ## Your tests
@@ -35,7 +36,11 @@ and those that need you, the scope and some signals (section "Your tests").
 - [ ] Quit the app while it runs: the scope stops (trigger output / activity stops).
 - [ ] Math ÷ with CH2 crossing zero: the trace has gaps, not spikes to zero.
 - [ ] Fastest timebases (20–200 ns/div) with a fast edge: is the trace steady at the
-      trigger point?
+      trigger point? (The trigger is found there; steadiness still needs your eyes.)
+- [ ] Normal and Single mode at fast and slow timebases.
+- [ ] Single with Average 16: stops after the average is complete.
+- [ ] Slow timebases (50–200 ms/div) with Average on: does averaging reduce noise, or
+      does the scope hand out the same capture repeatedly?
 
 ### Measurements
 - [ ] Compare frequency, Vpp, top/base, widths, rise and fall time against a signal
