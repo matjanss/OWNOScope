@@ -386,6 +386,7 @@ impl Runner {
     fn publish(&mut self, frame: Frame) {
         // A single shot with averaging stops once the average is complete.
         let triggered = frame.triggered;
+        let mode = frame.settings.trigger.mode;
         let complete = frame.settings.average <= 1 || self.averager.len() >= frame.settings.average as usize;
         *self.shared.latest.lock().unwrap() = Some(Arc::new(frame));
         self.shared.frames.fetch_add(1, Ordering::Relaxed);
@@ -393,7 +394,10 @@ impl Runner {
         // A forced capture ends a single shot too, however far the average got.
         let done = (triggered && complete) || self.forcing;
         self.forcing = false;
-        if done && s.trigger.mode == TrigMode::Single {
+        // Single may have been chosen while this capture was on its way: only one made
+        // in that mode ends it.
+        let single = [s.trigger.mode, mode] == [TrigMode::Single; 2];
+        if done && single {
             self.shared.single_done.store(true, Ordering::Relaxed);
         }
         drop(s);
@@ -611,6 +615,27 @@ mod tests {
         // One request gives one capture.
         r.step();
         assert_eq!(shared.latest.lock().unwrap().as_ref().unwrap().seq, f.seq);
+    }
+
+    #[test]
+    fn single_waits_for_a_capture_made_after_it_was_chosen() {
+        for before in [TrigMode::Auto, TrigMode::Normal] {
+            let mut s = Settings { source: SourcePref::Demo, ..Settings::default() };
+            s.trigger.level = 1.65;
+            s.trigger.mode = before;
+            let shared = Shared::new(s, None);
+            let mut r = Runner::new(shared.clone(), egui::Context::default());
+            let n = s.screen_samples();
+            let [a, b] = r.demo.capture(&s, n * 2 + 64);
+            let old = r.make_frame(&s, [Some(a), Some(b)], n as f64 * 0.5, SourceKind::Demo).unwrap();
+            // Single is pressed while that capture is on its way.
+            shared.settings.lock().unwrap().trigger.mode = TrigMode::Single;
+            r.publish(old);
+            assert!(!shared.single_done.load(Ordering::Relaxed), "{before:?}");
+            r.step();
+            assert!(shared.single_done.swap(false, Ordering::Relaxed), "{before:?}");
+            assert_eq!(shared.latest.lock().unwrap().as_ref().unwrap().settings.trigger.mode, TrigMode::Single);
+        }
     }
 
     #[test]
