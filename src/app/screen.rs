@@ -83,6 +83,10 @@ impl OscApp {
             }
         }
 
+        if self.s.uart.on {
+            self.uart_annotations(&clip, plot, &t_to_x);
+        }
+
         // Delay markers
         if let Some(h) = self.analysis.delay {
             let xa = t_to_x(h.t_from);

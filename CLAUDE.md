@@ -9,6 +9,10 @@ Targets macOS (Apple silicon), Linux, Windows. No libusb, no Java/Mono.
 - Picture of the window: `--screenshot shots/now.png` (uses the demo signal;
   set `OWNOSCOPE_LIVE=1` to use the real scope).
 - Before committing: `cargo fmt`, `cargo clippy --all-targets`, `cargo test`
+  (includes headless drawing of the whole window)
+- On the scope without the window: `--autoset`, `--trigger-check`
+- Screenshots need an unblanked screen; they give up after 60 s
+- Cross-platform build: `gh workflow run build` (manual: uses paid-rate CI minutes)
 
 ## Layout
 - `src/vds1022.rs` USB protocol, flash/calibration parsing, FPGA upload, data frames
@@ -16,7 +20,7 @@ Targets macOS (Apple silicon), Linux, Windows. No libusb, no Java/Mono.
 - `src/analysis.rs` everything derived from one capture (pure, tested)
 - `src/autoset.rs` auto set state machine; `src/headless.rs` runs it without a window
   (`--autoset [--demo]`); `src/processing.rs` filter/averaging; `src/export.rs` CSV;
-  `src/spectrum.rs` FFT
+  `src/spectrum.rs` FFT; `src/decode.rs` UART
 - `src/measure.rs` measurements and delay between edges (with statistics)
 - `src/app/` window: `screen.rs` plot, `controls.rs` side panel, `readouts.rs`, `toolbar.rs`;
   `src/settings.rs` settings; `src/demo.rs` demo signal
@@ -29,7 +33,7 @@ Targets macOS (Apple silicon), Linux, Windows. No libusb, no Java/Mono.
 - Linux needs a udev rule (see README); the app detaches the kernel serial driver.
 
 ## Not yet verified
-- macOS build and USB access; Windows (needs WinUSB via Zadig).
+- USB access on macOS and Windows (WinUSB via Zadig). Both build in CI.
 - Slowest timebase is 200 ms (no roll mode).
 
 ## Next steps

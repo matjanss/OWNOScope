@@ -12,6 +12,20 @@ and those that need you, the scope and some signals (section "Your tests").
     ./target/release/owonscope --probe
     OWNOSCOPE_LIVE=1 ./target/release/owonscope --screenshot shots/live.png
 
+## Automated checks
+
+| Date | Check | Result |
+| --- | --- | --- |
+| 2026-11-29 | `cargo test`: 54 tests (measurements, trigger, auto set on simulated signals, filter, FFT, UART, CSV, setups, drawing every view without a display) | Pass |
+| 2026-11-29 | `cargo test -- --ignored`: all five firmware images download and match their SHA-256 | Pass |
+| 2026-11-29 | `cargo clippy --all-targets`, `cargo fmt --check` | Clean |
+
+## Looked at in screenshots (demo signal)
+
+Measurement table with statistics, math division, averaging, low-pass, zoom, spectrum
+and XY. **Not yet looked at:** the serial decode boxes, the delay histogram, the File,
+Views and Measurements menus (the screen was blanked).
+
 ## Done on the real scope
 
 | Date | Test | Result |
@@ -81,3 +95,16 @@ and those that need you, the scope and some signals (section "Your tests").
 - [ ] ×10 probe with the matching ratio selected shows the right voltages; check one
       higher ratio for plausibility.
 - [ ] "Histogram" next to the delay statistics fills up and follows jitter.
+
+### Serial decode
+- [ ] A UART sender (microcontroller, USB-serial adapter) on CH1 at 9600 and 115200:
+      text, bit rate detection and the boxes under the trace are right.
+- [ ] RS-232 levels with "Idle level: Low"; 7 data bits and parity.
+- [ ] Wrong baud rate or parity shows red boxes, not plausible nonsense.
+
+### Other platforms
+- [ ] macOS (M4): download the build from the Actions run or build locally; the scope
+      connects, firmware downloads, live traces appear. An unsigned download needs
+      right click → Open.
+- [ ] Windows: switch the driver to WinUSB with Zadig; same checks; `--probe` prints
+      in the terminal.

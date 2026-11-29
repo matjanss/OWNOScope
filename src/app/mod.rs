@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 use crate::acquisition::{self, Frame, Shared, SourceKind, Status};
 use crate::analysis::{self, Analysis};
 use crate::autoset::{self, AutoSet};
+use crate::decode::{self, Parity, UartSettings};
 use crate::export;
 use crate::firmware;
 use crate::measure::{self, DelaySettings, Metric, Stats};
@@ -66,6 +67,7 @@ pub struct Saved {
     fft_window: Window,
     /// Index into the list of frequency spans.
     fft_span: usize,
+    uart: UartSettings,
 }
 
 impl Default for Saved {
@@ -91,6 +93,7 @@ impl Default for Saved {
             fft_source: 0,
             fft_window: Window::Hann,
             fft_span: 0,
+            uart: UartSettings::default(),
         }
     }
 }
@@ -103,6 +106,7 @@ impl Saved {
         sanitize(&mut s.settings);
         s.cursor_ch = s.cursor_ch.min(1);
         s.fft_source = s.fft_source.min(1);
+        s.uart.channel = s.uart.channel.min(1);
         s.zoom_idx = s.zoom_idx.min(views::ZOOMS.len() - 1);
         s.fft_span = s.fft_span.min(views::SPANS.len() - 1);
         if !s.zoom_centre.is_finite() {
@@ -178,18 +182,22 @@ impl OscApp {
         if screenshot.is_some() && std::env::var_os("OWNOSCOPE_LIVE").is_none() {
             s.settings.source = SourcePref::Demo;
         }
+        Self::build(&cc.egui_ctx, s, screenshot)
+    }
+
+    fn build(egui_ctx: &egui::Context, mut s: Saved, screenshot: Option<PathBuf>) -> Self {
         s.settings.running = true;
         sanitize(&mut s.settings);
 
-        let mut style = (*cc.egui_ctx.global_style()).clone();
+        let mut style = (*egui_ctx.global_style()).clone();
         style.visuals = egui::Visuals::dark();
         style.visuals.panel_fill = Color32::from_rgb(22, 26, 32);
         style.visuals.window_fill = Color32::from_rgb(26, 30, 37);
         style.spacing.item_spacing = vec2(6.0, 5.0);
-        cc.egui_ctx.set_global_style(style);
+        egui_ctx.set_global_style(style);
 
         let shared = Shared::new(s.settings, s.firmware_override.clone());
-        let acquisition = acquisition::spawn(shared.clone(), cc.egui_ctx.clone());
+        let acquisition = acquisition::spawn(shared.clone(), egui_ctx.clone());
         OscApp {
             s,
             shared,
@@ -299,6 +307,27 @@ impl OscApp {
 
 impl eframe::App for OscApp {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+        self.draw(ui);
+    }
+
+    fn save(&mut self, storage: &mut dyn eframe::Storage) {
+        if self.screenshot.is_none() {
+            eframe::set_value(storage, "owonscope", &self.s);
+        }
+    }
+
+    fn on_exit(&mut self) {
+        self.shared.quit.store(true, Ordering::Relaxed);
+        // Wait for the capture thread, so it can stop the scope before we leave.
+        if let Some(t) = self.acquisition.take() {
+            let _ = t.join();
+        }
+    }
+}
+
+impl OscApp {
+    /// One frame of the whole window.
+    fn draw(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
         self.handle_screenshot(&ctx);
         self.handle_image_request(&ctx);
@@ -340,20 +369,6 @@ impl eframe::App for OscApp {
         self.firmware_dialog(&ctx);
         self.push_settings();
     }
-
-    fn save(&mut self, storage: &mut dyn eframe::Storage) {
-        if self.screenshot.is_none() {
-            eframe::set_value(storage, "owonscope", &self.s);
-        }
-    }
-
-    fn on_exit(&mut self) {
-        self.shared.quit.store(true, Ordering::Relaxed);
-        // Wait for the capture thread, so it can stop the scope before we leave.
-        if let Some(t) = self.acquisition.take() {
-            let _ = t.join();
-        }
-    }
 }
 
 fn sanitize(s: &mut Settings) {
@@ -386,6 +401,70 @@ fn sanitize(s: &mut Settings) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use eframe::App as _;
+
+    /// Draw the window without a display until captures have been processed.
+    fn draw(setup: Saved, size: [f32; 2]) -> OscApp {
+        let ctx = egui::Context::default();
+        let mut setup = setup;
+        setup.settings.source = SourcePref::Demo;
+        let mut app = OscApp::build(&ctx, setup, None);
+        let started = Instant::now();
+        let mut passes = 0;
+        while passes < 30 || app.history.len() < 3 {
+            assert!(started.elapsed().as_secs() < 20, "no captures arrived");
+            let screen = Rect::from_min_size(Pos2::ZERO, size.into());
+            // Keep the pointer over the middle of the screen for the hover readouts.
+            let input = egui::RawInput {
+                screen_rect: Some(screen),
+                events: vec![egui::Event::PointerMoved(pos2(size[0] * 0.35, size[1] * 0.6))],
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| app.draw(ui));
+            assert!(!output.shapes.is_empty());
+            // There is no renderer to hand the font texture to.
+            output.textures_delta.clear();
+            passes += 1;
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        app.on_exit();
+        app
+    }
+
+    #[test]
+    fn the_standard_window_draws_and_measures() {
+        for size in [[1360.0, 820.0], [900.0, 560.0]] {
+            let app = draw(Saved::default(), size);
+            assert!((app.analysis.meas[0].unwrap().freq.unwrap() - 1000.0).abs() < 5.0);
+            assert!(app.stats.n > 0);
+        }
+    }
+
+    #[test]
+    fn every_view_and_panel_draws() {
+        let mut s = Saved {
+            zoom: true,
+            fft: true,
+            statistics: true,
+            persistence: true,
+            metrics: Metric::ALL.to_vec(),
+            math: MathOp::Div,
+            cursor_mode: CursorMode::Time,
+            ..Saved::default()
+        };
+        s.uart = UartSettings { on: true, ..s.uart };
+        // 2 ms/div shows enough of the demo square wave to decode it as serial data.
+        s.settings.tdiv_idx = 15;
+        s.settings.average = 4;
+        s.settings.ch[1].low_pass = 10e3;
+        for size in [[1360.0, 820.0], [900.0, 560.0]] {
+            let app = draw(s.clone(), size);
+            let decoded = app.decoded().unwrap().unwrap();
+            assert!(!decoded.characters.is_empty());
+        }
+        let xy = Saved { xy: true, persistence: true, cursor_mode: CursorMode::Volts, ..Saved::default() };
+        draw(xy, [1360.0, 820.0]);
+    }
 
     #[test]
     fn partial_setup_files_get_defaults() {

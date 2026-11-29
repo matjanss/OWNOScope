@@ -18,6 +18,7 @@ No Java, no Mono, no libusb: one Rust program for macOS (Apple silicon), Linux a
 - Math trace: CH1 + − × ÷ CH2, or inverted CH1 / CH2
 - Time and voltage cursors, reference trace, persistence (afterglow), overload warning
 - XY plot, zoom window, and FFT spectrum (four window shapes, peak and pointer readout)
+- Serial (UART) decoding with automatic bit rate
 - Auto set that locks on to the signal (ranges, timebase, trigger)
 - Averaging (2 … 64 captures) and a software low-pass filter per channel
 - CSV and PNG export, CSV reference trace, saved setups, device log
@@ -100,6 +101,8 @@ recommended extensions (rust-analyzer, CodeLLDB, Even Better TOML).
 | `src/analysis.rs` | readings, overload and math trace derived from one capture |
 | `src/autoset.rs` | auto set |
 | `src/spectrum.rs` | FFT |
+| `src/decode.rs` | serial decoding |
+| `src/headless.rs` | checks without the window |
 | `src/processing.rs` | low-pass filter and averaging |
 | `src/export.rs` | CSV files |
 | `src/measure.rs` | measurements, including delay statistics |
@@ -107,5 +110,8 @@ recommended extensions (rust-analyzer, CodeLLDB, Even Better TOML).
 | `src/settings.rs` | scope settings |
 | `src/demo.rs` | demo signal |
 | `src/firmware.rs` | download, check and storage of the FPGA images |
+
+`gh workflow run build` builds and tests on Linux, macOS and Windows and keeps the
+programs as downloads of that run.
 
 Planned work is in [TODO.md](TODO.md), tests in [TESTPLAN.md](TESTPLAN.md).

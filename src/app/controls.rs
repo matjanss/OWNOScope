@@ -15,6 +15,7 @@ impl OscApp {
             self.delay_box(ui);
             self.math_cursor_box(ui);
             self.views_box(ui);
+            self.decode_box(ui);
             self.connection_box(ui);
         });
     }
@@ -245,7 +246,7 @@ impl OscApp {
     }
 
     pub(super) fn math_cursor_box(&mut self, ui: &mut Ui) {
-        egui::CollapsingHeader::new(RichText::new("Math & cursors").strong()).default_open(false).show(ui, |ui| {
+        egui::CollapsingHeader::new(RichText::new("Math & cursors").strong()).default_open(cfg!(test)).show(ui, |ui| {
             egui::Grid::new("mgrid").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
                 ui.label("Math trace");
                 egui::ComboBox::from_id_salt("math").width(110.0).selected_text(math_label(self.s.math)).show_ui(
@@ -312,7 +313,7 @@ impl OscApp {
     }
 
     pub(super) fn views_box(&mut self, ui: &mut Ui) {
-        egui::CollapsingHeader::new(RichText::new("Views").strong()).default_open(false).show(ui, |ui| {
+        egui::CollapsingHeader::new(RichText::new("Views").strong()).default_open(cfg!(test)).show(ui, |ui| {
             let s = &mut self.s;
             ui.checkbox(&mut s.xy, "XY: CH1 against CH2");
             ui.add_enabled_ui(!s.xy, |ui| {
@@ -375,40 +376,99 @@ impl OscApp {
         });
     }
 
+    pub(super) fn decode_box(&mut self, ui: &mut Ui) {
+        egui::CollapsingHeader::new(RichText::new("Serial decode (UART)").strong()).default_open(cfg!(test)).show(
+            ui,
+            |ui| {
+                ui.checkbox(&mut self.s.uart.on, "Decode");
+                if !self.s.uart.on {
+                    return;
+                }
+                let u = &mut self.s.uart;
+                egui::Grid::new("ugrid").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
+                    ui.label("Channel");
+                    ui.horizontal(|ui| {
+                        ui.selectable_value(&mut u.channel, 0, RichText::new("CH1").color(CH_COLOR[0]));
+                        ui.selectable_value(&mut u.channel, 1, RichText::new("CH2").color(CH_COLOR[1]));
+                    });
+                    ui.end_row();
+                    ui.label("Baud rate");
+                    let name = |b: u32| if b == 0 { "Automatic".into() } else { b.to_string() };
+                    egui::ComboBox::from_id_salt("baud").width(110.0).selected_text(name(u.baud)).show_ui(ui, |ui| {
+                        for b in std::iter::once(0).chain(decode::BAUD_RATES) {
+                            ui.selectable_value(&mut u.baud, b, name(b));
+                        }
+                    });
+                    ui.end_row();
+                    ui.label("Data bits");
+                    ui.horizontal(|ui| {
+                        ui.selectable_value(&mut u.data_bits, 7, "7");
+                        ui.selectable_value(&mut u.data_bits, 8, "8");
+                    });
+                    ui.end_row();
+                    ui.label("Parity");
+                    ui.horizontal(|ui| {
+                        ui.selectable_value(&mut u.parity, Parity::None, "None");
+                        ui.selectable_value(&mut u.parity, Parity::Even, "Even");
+                        ui.selectable_value(&mut u.parity, Parity::Odd, "Odd");
+                    });
+                    ui.end_row();
+                    ui.label("Idle level");
+                    ui.horizontal(|ui| {
+                        ui.selectable_value(&mut u.inverted, false, "High").on_hover_text("Logic-level serial");
+                        ui.selectable_value(&mut u.inverted, true, "Low").on_hover_text("RS-232 levels");
+                    });
+                    ui.end_row();
+                });
+                if let Some(Ok(d)) = self.decoded() {
+                    let text = decode::as_text(&d.characters);
+                    if ui.add_enabled(!text.is_empty(), egui::Button::new("Copy text")).clicked() {
+                        ui.ctx().copy_text(text.clone());
+                    }
+                    ui.add(egui::Label::new(RichText::new(text).monospace().small()).wrap());
+                }
+                ui.label(RichText::new("Decodes what is on screen. Stop to read it at leisure.").weak().small());
+            },
+        );
+    }
+
     pub(super) fn connection_box(&mut self, ui: &mut Ui) {
-        egui::CollapsingHeader::new(RichText::new("Scope connection").strong()).default_open(false).show(ui, |ui| {
-            ui.horizontal(|ui| {
-                let st = &mut self.s.settings;
-                ui.selectable_value(&mut st.source, SourcePref::Auto, "Auto")
-                    .on_hover_text("Use the scope when plugged in, otherwise the demo signal");
-                ui.selectable_value(&mut st.source, SourcePref::Scope, "Scope only");
-                ui.selectable_value(&mut st.source, SourcePref::Demo, "Demo");
-            });
-            if ui.button("Reconnect").on_hover_text("Close and reopen the USB connection").clicked() {
-                self.shared.reconnect.store(true, Ordering::Relaxed);
-                self.firmware_dismissed = false;
-            }
-            ui.add_space(4.0);
-            ui.label("FPGA firmware");
-            match &self.s.firmware_override {
-                None => {
-                    ui.label(
-                        RichText::new("OWON's image for your board, downloaded when first needed.").weak().small(),
-                    );
+        egui::CollapsingHeader::new(RichText::new("Scope connection").strong()).default_open(cfg!(test)).show(
+            ui,
+            |ui| {
+                ui.horizontal(|ui| {
+                    let st = &mut self.s.settings;
+                    ui.selectable_value(&mut st.source, SourcePref::Auto, "Auto")
+                        .on_hover_text("Use the scope when plugged in, otherwise the demo signal");
+                    ui.selectable_value(&mut st.source, SourcePref::Scope, "Scope only");
+                    ui.selectable_value(&mut st.source, SourcePref::Demo, "Demo");
+                });
+                if ui.button("Reconnect").on_hover_text("Close and reopen the USB connection").clicked() {
+                    self.shared.reconnect.store(true, Ordering::Relaxed);
+                    self.firmware_dismissed = false;
                 }
-                Some(p) => {
-                    ui.label(RichText::new(p.display().to_string()).monospace().small());
+                ui.add_space(4.0);
+                ui.label("FPGA firmware");
+                match &self.s.firmware_override {
+                    None => {
+                        ui.label(
+                            RichText::new("OWON's image for your board, downloaded when first needed.").weak().small(),
+                        );
+                    }
+                    Some(p) => {
+                        ui.label(RichText::new(p.display().to_string()).monospace().small());
+                    }
                 }
-            }
-            ui.horizontal(|ui| {
-                if ui.button("Use other file…").clicked() {
-                    self.pick_firmware();
-                }
-                if self.s.firmware_override.is_some() && ui.button("Use the standard one").clicked() {
-                    self.s.firmware_override = None;
-                    *self.shared.firmware.lock().unwrap() = None;
-                }
-            });
-        });
+                ui.horizontal(|ui| {
+                    if ui.button("Use other file…").clicked() {
+                        self.pick_firmware();
+                    }
+                    if self.s.firmware_override.is_some() && ui.button("Use the standard one").clicked() {
+                        self.s.firmware_override = None;
+                        *self.shared.firmware.lock().unwrap() = None;
+                    }
+                });
+            },
+        );
     }
 }
