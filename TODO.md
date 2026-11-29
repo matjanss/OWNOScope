@@ -3,22 +3,50 @@
 Source: "Oscilloscope Software Functional Spec — VDS1022i Feasibility"
 (https://claude.ai/code/artifact/c0d39995-e6da-4361-b8c3-d87b15cb757a, rev 25)
 plus a code review and a comparison with FlorentBR's software (2026-11-29).
-Work through **Next up** first, then the numbered sections from the top down.
+Work through **Next up** first, then make new runs from the numbered sections, from the
+top down.
 
 Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 **USB** = needs protocol work first (FlorentBR's documentation or a USB capture) ·
 **Bug** = found in review · **FB** = found in FlorentBR's or the vendor's software.
 
-## Next up (in this order, one item per session)
-- [x] **1. Check a possible bug:** averaging doubled the rise time of fast edges
-      (640 ns against 320 ns on the demo signal). Confirmed and fixed; see TESTPLAN.md.
-- [x] **2. Small additions** (FB): force trigger button; invert per channel; readings
-      and cursors on the math trace; keyboard shortcuts; negative duty cycle
-- [ ] **3. I2C decoding** (SW): SCL and SDA on the two channels
-- [ ] **4. Triggers** (USB, scope plugged in): level to ±5 divisions, holdoff, then
-      pulse-width and slope triggers
-- [ ] **5. Roll mode** (USB, scope plugged in), including Single and Normal triggering
-      in it
+## Next up (in this order, one run per session; a run holds several items)
+
+- [x] Averaging doubled the rise time of fast edges: confirmed and fixed
+- [x] Small additions (FB): force trigger, invert per channel, math readings and
+      cursors, keyboard shortcuts, negative duty cycle
+
+### Run A: readings and spectrum (SW, no scope needed)
+- [ ] Current display: volts converted to amps for shunts and current probes
+- [ ] More readings: crest factor; power factor (needs a voltage and a current channel,
+      so after current display)
+- [ ] FFT: Hamming window, linear Vrms scale, cursors, list of frequency components
+
+### Run B: screen and references (SW, no scope needed)
+- [ ] Display options: dots, timed or infinite persistence, trace colours, grid
+      brightness
+- [ ] Intensity (colour-graded) persistence (builds on the persistence options)
+- [ ] Eight named reference traces instead of one
+
+### Run C: decoding (SW, no scope needed)
+- [ ] I2C decoding: SCL and SDA on the two channels
+- [ ] UART: most-significant-bit-first option
+
+### Run D: triggers (USB, scope plugged in, signal on CH1)
+- [ ] Trigger level to ±5 divisions (now limited by the driver's clamp)
+- [ ] Trigger holdoff in hardware (command exists, fixed at 100 ns)
+- [ ] Pulse-width and slope triggers (if this grows too large, leave it for its own run)
+
+### Run E: roll mode (USB, scope plugged in; on its own, it is large)
+- [ ] Roll mode, then timebases from 500 ms to 100 s/div
+- [ ] Single and Normal triggering in roll mode
+
+### Run F: acquisition (USB, needs you at the bench)
+- [ ] Self-calibration of zero offset and amplitude, kept in the user folder (probes
+      disconnected)
+- [ ] Peak detect (command exists, always set to off; data layout unchecked; needs
+      short pulses to test)
+- [ ] High-resolution mode by oversampling
 
 ## Done
 - [x] Live two-channel view; edge trigger with Auto / Normal / Single
@@ -49,6 +77,8 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
       narrow at 20 ns/div; fixed)
 
 ## 3. Next features
+Peak detect and self-calibration are in run F.
+
 - [x] Auto-lock to signal: automatic trigger level and timebase (low frequencies down
       to a few hertz are tested in simulation; check on the bench, see TESTPLAN.md)
 - [x] More measurements: fall time, +width / −width, overshoot, preshoot,
@@ -56,38 +86,24 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 - [x] Choose which measurements are shown (Yes)
 - [x] Statistics (min / max / mean / σ) for every measurement (SW)
 - [x] Averaging acquisition, 2/4/8/16/64 (Yes)
-- [ ] Peak detect (Yes, USB: command exists, always set to off; data layout unchecked)
-- [ ] Self-calibration of zero offset and amplitude, kept in the user folder (FB, USB;
-      probes must be disconnected, so needs the user)
 - [x] Save/recall to file: settings, waveforms, reference trace (Yes)
 - [x] Zoom window on the captured record (Yes)
 - [x] XY / Lissajous mode (Yes)
 - [x] FFT, then three-view layout: waveform, math, FFT (Yes)
 
 ## 4. Medium
-- [ ] Trigger holdoff in hardware (USB: command exists, fixed at 100 ns)
-- [ ] Pulse-width and slope triggers (Yes, USB)
+Not yet in a run; items planned in a run are listed only under Next up.
+
 - [ ] Faster timebases, 10 and 5 ns/div (Yes)
-- [ ] Roll mode, then timebases from 500 ms to 100 s/div (SW, USB); Single and Normal
-      triggering in roll mode (FB)
-- [ ] Trigger level to ±5 divisions (Yes; now limited by the driver's clamp)
 - [ ] External trigger in / pass-fail out on the multi port (Yes, USB)
 - [x] Probe ratios ×1 … ×1000 (SW; free entry of a ratio still open)
 - [x] Per-channel low-pass filter (SW)
 - [x] Screenshot export button (Yes)
-- [ ] High-resolution mode by oversampling (SW)
-- [ ] Intensity (colour-graded) persistence (SW)
 - [ ] Mask test and zone trigger (SW); tolerances, pass/fail counts, stop on a match,
       beep, multi port output (FB)
 - [ ] Continuous gapless data logging (FB, USB; FlorentBR notes about 100 kS/s at most)
 - [ ] Record and replay a series of captures (FB, SW)
 - [ ] Continuous auto-ranging and trigger level while running (FB, SW)
-- [ ] Current display: volts converted to amps for shunts and current probes (FB, SW)
-- [ ] Display options: dots, timed or infinite persistence, trace colours, grid
-      brightness (FB, SW)
-- [ ] FFT: Hamming window, linear Vrms scale, cursors (FB, SW)
-- [ ] More readings: crest factor, power factor, list of frequency components (FB, SW)
-- [ ] Eight named reference traces instead of one (FB, SW)
 
 ## 5. Later
 - [ ] Alternate and video triggers (Yes, USB)
@@ -96,9 +112,8 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 - [ ] Runt / window / timeout / two-channel pattern triggers by re-arm + filter (SW;
       timeout needs roll mode)
 - [x] Serial decode UART (SW, limited to the visible record)
-- [ ] Serial decode I2C / SPI, then CAN / LIN; protocol trigger after decode (SW)
+- [ ] Serial decode SPI, then CAN / LIN; protocol trigger after decode (SW)
 - [ ] 1-Wire decoding (FB, SW)
-- [ ] UART: most-significant-bit-first option (FB, SW)
 - [ ] Trigger coupling (FB, USB; the vendor software mentions it, support on this model
       unconfirmed)
 - [ ] Export to text, Excel or binary; printing (FB, SW)
