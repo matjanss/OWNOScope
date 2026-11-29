@@ -43,9 +43,8 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 - [x] Decoder results as a list that can be saved to a file (OWA, SW)
 
 ### Fix first: found on the bench 2026-11-29
-- [ ] Bug: Single pressed while running can stop on a capture taken before the press
-      (`Runner::publish` in `src/acquisition.rs` looks at the mode set now, not the one
-      the capture was made with; counts in TESTPLAN.md)
+- [x] Bug: Single pressed while running could stop on a capture taken before the press
+      (fixed; confirm on the scope, counts in TESTPLAN.md)
 
 ### Signal generator (ESP32 on USB, wired to CH1 and CH2)
 - [x] Firmware in `tools/siggen`: square, pair, sine, DC, UART, I2C, SPI, pulses;
