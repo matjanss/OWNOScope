@@ -220,6 +220,38 @@ impl Default for Settings {
 }
 
 impl Settings {
+    /// Pull values from a file or an old version into the ranges the program supports.
+    pub fn sanitize(&mut self) {
+        for c in &mut self.ch {
+            c.vdiv_idx = c.vdiv_idx.min(VDIV.len() - 1);
+            if !PROBES.contains(&c.probe) {
+                c.probe = 1;
+            }
+            c.offset_div = c.offset_div.clamp(-4.0, 4.0);
+            if !c.volts_per_amp.is_finite() {
+                c.volts_per_amp = ChannelSettings::default().volts_per_amp;
+            }
+            c.volts_per_amp = c.volts_per_amp.clamp(*SENSITIVITY_RANGE.start(), *SENSITIVITY_RANGE.end());
+        }
+        self.tdiv_idx = self.tdiv_idx.min(TDIV.len() - 1);
+        self.hpos = self.hpos.clamp(0.0, 1.0);
+        self.trigger.source = self.trigger.source.min(1);
+        // A channel that is switched off cannot trigger: move to the other one.
+        let source = self.trigger.source;
+        if !self.ch[source].on && self.ch[1 - source].on {
+            self.trigger.source = 1 - source;
+        }
+        for c in &mut self.ch {
+            if !(c.low_pass.is_finite() && c.low_pass >= 0.0) {
+                c.low_pass = 0.0;
+            }
+        }
+        self.average = self.average.clamp(1, 64);
+        if !self.trigger.level.is_finite() {
+            self.trigger.level = 0.0;
+        }
+    }
+
     pub fn tdiv(&self) -> f64 {
         TDIV[self.tdiv_idx]
     }
@@ -247,6 +279,12 @@ impl Settings {
     pub fn trigger_hysteresis(&self) -> f64 {
         0.15 * self.ch[self.trigger.source].vdiv()
     }
+}
+
+/// The place in `TDIV` of the timebase closest to `seconds` per division.
+pub fn nearest_tdiv(seconds: f64) -> usize {
+    let far = |i: &usize| (TDIV[*i] / seconds).ln().abs();
+    (0..TDIV.len()).min_by(|a, b| far(a).total_cmp(&far(b))).unwrap_or(0)
 }
 
 /// Sensitivities on offer for the current display, in volts per amp.

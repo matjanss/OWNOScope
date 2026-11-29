@@ -17,6 +17,7 @@ pub fn frame(settings: Settings, ch: [Option<Vec<f32>>; 2]) -> Frame {
         seq: 1,
         settings,
         unprocessed: [None, None],
+        overload: [false; 2],
     }
 }
 

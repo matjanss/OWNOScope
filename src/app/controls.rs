@@ -1,7 +1,7 @@
 //! Side panel with the instrument controls.
 
 use super::screen::math_label;
-use super::views::{SPANS, ZOOMS};
+use super::views::{SPANS, ZOOMS, factor_text};
 use super::*;
 
 impl OscApp {
@@ -169,6 +169,7 @@ impl OscApp {
     }
 
     pub(super) fn horizontal_box(&mut self, ui: &mut Ui) {
+        let rate = self.sample_rate();
         egui::CollapsingHeader::new(RichText::new("Horizontal").strong()).default_open(true).show(ui, |ui| {
             let st = &mut self.s.settings;
             egui::Grid::new("hgrid").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
@@ -213,7 +214,7 @@ impl OscApp {
                 ui.end_row();
 
                 ui.label("Sample rate");
-                ui.label(RichText::new(fmt_si(st.sample_rate(), "S/s")).monospace());
+                ui.label(RichText::new(fmt_si(rate, "S/s")).monospace());
                 ui.end_row();
             });
         });
@@ -381,6 +382,7 @@ impl OscApp {
     }
 
     pub(super) fn views_box(&mut self, ui: &mut Ui) {
+        let rate = self.sample_rate();
         egui::CollapsingHeader::new(RichText::new("Views").strong()).default_open(cfg!(test)).show(ui, |ui| {
             let s = &mut self.s;
             ui.checkbox(&mut s.xy, "XY: CH1 against CH2");
@@ -391,20 +393,37 @@ impl OscApp {
                         ui.label("Factor");
                         egui::ComboBox::from_id_salt("zoomf")
                             .width(80.0)
-                            .selected_text(format!("×{}", ZOOMS[s.zoom_idx]))
+                            .selected_text(factor_text(s.zoom_factor))
                             .show_ui(ui, |ui| {
-                                for (i, z) in ZOOMS.iter().enumerate() {
-                                    ui.selectable_value(&mut s.zoom_idx, i, format!("×{z}"));
+                                for z in ZOOMS {
+                                    ui.selectable_value(&mut s.zoom_factor, z, factor_text(z));
                                 }
                             });
                         ui.end_row();
+                        if s.zoom_height > 1.0 {
+                            ui.label("Height");
+                            ui.horizontal(|ui| {
+                                ui.label(factor_text(s.zoom_height));
+                                if ui.button("Whole height").clicked() {
+                                    (s.zoom_height, s.zoom_middle) = (1.0, 0.0);
+                                }
+                            });
+                            ui.end_row();
+                        }
                     });
                     ui.label(
-                        RichText::new("Drag on either screen to move; wheel on the zoom changes the factor.")
-                            .weak()
-                            .small(),
+                        RichText::new(
+                            "Move it by dragging the shaded part or the zoom screen; the wheel there changes the factor.",
+                        )
+                        .weak()
+                        .small(),
                     );
                 }
+                ui.label(
+                    RichText::new("Drag over an area of the screen to zoom into it, double click to go back.")
+                        .weak()
+                        .small(),
+                );
                 ui.checkbox(&mut s.fft, "Spectrum (FFT)");
                 if s.fft {
                     egui::Grid::new("fgrid").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
@@ -433,7 +452,7 @@ impl OscApp {
                         });
                         ui.end_row();
                         ui.label("Span");
-                        let full = s.settings.sample_rate() / 2.0;
+                        let full = rate / 2.0;
                         egui::ComboBox::from_id_salt("ffts")
                             .width(130.0)
                             .selected_text(fmt_si(full * SPANS[s.fft_span], "Hz"))
@@ -446,7 +465,7 @@ impl OscApp {
                     });
                     ui.horizontal(|ui| {
                         let toggled = ui.checkbox(&mut s.fft_cursors, "Cursors").changed();
-                        let span = s.settings.sample_rate() / 2.0 * SPANS[s.fft_span.min(SPANS.len() - 1)];
+                        let span = rate / 2.0 * SPANS[s.fft_span.min(SPANS.len() - 1)];
                         let [a, b] = s.fft_cursor;
                         // Place them where they can be seen.
                         let hidden = a == b || a.max(b) > span;

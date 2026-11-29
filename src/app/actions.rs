@@ -1,9 +1,14 @@
-//! Auto set, file export, device log and screenshot mode.
+//! Auto set, files, device log and screenshot mode.
 
 use super::*;
 
 impl OscApp {
     pub(super) fn auto_set(&mut self) {
+        // Auto set works on the live signal.
+        if self.opened.is_some() {
+            self.close_capture();
+            self.s.settings.running = true;
+        }
         let auto = AutoSet::start(self.s.settings, self.started.elapsed());
         self.s.settings = auto.wanted;
         self.auto = Some(auto);
@@ -54,7 +59,7 @@ impl OscApp {
         else {
             return;
         };
-        let csv = export::to_csv(&f, self.st().t_left(), self.st().t_right());
+        let csv = export::to_csv(&f, self.st());
         self.report_saved(&path, std::fs::write(&path, csv));
     }
 
@@ -66,13 +71,59 @@ impl OscApp {
             .map_err(|e| e.to_string())
             .and_then(|text| export::from_csv(&text, *self.st()));
         match loaded {
-            Ok(f) => {
-                self.reference = Some(Arc::new(f));
+            Ok(capture) => {
+                self.reference = Some(Arc::new(capture.frame));
                 self.s.show_reference = true;
                 self.message = Some(format!("Reference loaded from {}", path.display()));
             }
             Err(e) => self.message = Some(format!("Could not load {}: {e}", path.display())),
         }
+    }
+
+    pub(super) fn open_capture(&mut self) {
+        let Some(path) = rfd::FileDialog::new().add_filter("CSV", &["csv"]).pick_file() else {
+            return;
+        };
+        match read_capture(&path, *self.st()) {
+            Ok(capture) => self.show_capture(capture, &path),
+            Err(e) => self.message = Some(format!("Could not open {}: {e}", path.display())),
+        }
+    }
+
+    /// Put a saved capture in place of the live signal, stopped.
+    pub(super) fn show_capture(&mut self, capture: export::Capture, path: &std::path::Path) {
+        self.cancel_auto_set();
+        let live = self.opened.take().map_or(*self.st(), |o| o.live);
+        let name = path.file_name().unwrap_or(path.as_os_str()).to_string_lossy().into_owned();
+        self.opened = Some(Opened { name: name.clone(), live });
+        self.s.settings = Settings { running: false, source: live.source, ..capture.view };
+        self.shared.single_done.store(false, Ordering::Relaxed);
+        let triggered = capture.frame.triggered;
+        self.frame = Some(Arc::new(capture.frame));
+        self.history.clear();
+        self.reset_statistics();
+        self.analyzed = None;
+        self.analyze();
+        if triggered {
+            self.collect_statistics();
+        }
+        self.message = Some(format!("Opened {name}. Run goes back to the live signal."));
+    }
+
+    /// Back from an opened capture to the live signal and the settings it had.
+    pub(super) fn close_capture(&mut self) {
+        let Some(opened) = self.opened.take() else { return };
+        // The source can be changed while a file is open.
+        self.s.settings = Settings { source: self.s.settings.source, ..opened.live };
+        self.frame = None;
+        // What was captured before the file was opened is old news.
+        *self.shared.latest.lock().unwrap() = None;
+        self.shared.single_done.store(false, Ordering::Relaxed);
+        self.analysis = Analysis::default();
+        self.analyzed = None;
+        self.history.clear();
+        self.reset_statistics();
+        self.message = None;
     }
 
     pub(super) fn save_setup(&mut self) {
@@ -95,7 +146,9 @@ impl OscApp {
             Ok(mut setup) => {
                 setup.firmware_override = self.s.firmware_override.clone();
                 setup.settings.running = true;
+                self.close_capture();
                 self.s = setup;
+                self.zoom_back.clear();
                 self.reset_statistics();
                 self.message = Some(format!("Setup loaded from {}", path.display()));
             }
@@ -164,6 +217,12 @@ impl OscApp {
             request_image(ctx, job.path.clone(), Some(job.done.clone()));
         }
     }
+}
+
+/// Read a saved capture; `fallback` fills in what an old file does not say.
+pub fn read_capture(path: &std::path::Path, fallback: Settings) -> Result<export::Capture, String> {
+    let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+    export::from_csv(&text, fallback)
 }
 
 /// Write the next frame of the window to a PNG file.

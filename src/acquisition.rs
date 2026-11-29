@@ -18,6 +18,8 @@ use crate::vds1022::{self, ADC_LEAD, SAMPLES, Vds1022};
 pub enum SourceKind {
     Demo,
     Scope,
+    /// Opened from a saved capture.
+    File,
 }
 
 /// One acquisition: samples at the probe tip, in volts or amps (`ChannelSettings::unit`).
@@ -37,6 +39,9 @@ pub struct Frame {
     pub settings: Settings,
     /// The samples as captured, where filtering or averaging changed them.
     pub unprocessed: [Option<Vec<f32>>; 2],
+    /// Channels known to be overloaded, whatever the samples show: a saved capture
+    /// remembers it.
+    pub overload: [bool; 2],
 }
 
 impl Frame {
@@ -64,6 +69,19 @@ impl Frame {
             }
         }
         Some(f)
+    }
+
+    /// The value of a trace `d` of this capture at a time, between two samples by a
+    /// straight line. `None` outside the record and in gaps.
+    pub fn value_at(&self, d: &[f32], t: f64) -> Option<f64> {
+        let x = (t - self.t0) / self.dt;
+        if d.is_empty() || !(0.0..=(d.len() - 1) as f64).contains(&x) {
+            return None;
+        }
+        let i = x.floor() as usize;
+        let (a, b) = (d[i] as f64, d[(i + 1).min(d.len() - 1)] as f64);
+        let v = if x == i as f64 { a } else { a + (b - a) * (x - i as f64) };
+        v.is_finite().then_some(v)
     }
 
     /// Index range of samples that fall between t_a and t_b.
@@ -448,6 +466,7 @@ impl Runner {
             seq: self.seq,
             settings: *s,
             unprocessed,
+            overload: [false; 2],
         })
     }
 
@@ -537,6 +556,18 @@ mod tests {
     fn pulses() -> Vec<f32> {
         // Rising crossings of 0.5 at 9.5, 29.5, 49.5.
         (0..60).map(|i| if i % 20 >= 10 { 1.0 } else { 0.0 }).collect()
+    }
+
+    #[test]
+    fn a_trace_is_read_between_its_samples() {
+        let mut f = crate::testutil::frame(Settings::default(), [None, None]);
+        (f.t0, f.dt) = (-1.0, 0.5);
+        let d = [0.0, 2.0, f32::NAN, 6.0];
+        assert_eq!(f.value_at(&d, -1.0), Some(0.0));
+        assert_eq!(f.value_at(&d, -0.75), Some(1.0));
+        assert_eq!(f.value_at(&d, 0.5), Some(6.0));
+        assert_eq!(f.value_at(&d, -0.25), None);
+        assert_eq!((f.value_at(&d, -1.1), f.value_at(&d, 0.6), f.value_at(&[], 0.0)), (None, None, None));
     }
 
     #[test]

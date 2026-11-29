@@ -28,6 +28,13 @@ and those that need you, the scope and some signals (section "Your tests").
 | 2026-11-29 | `cargo test`: 78 tests, including crest and power factor, frequency list on tones and square waves, linear spectrum with cursors in the window | Pass |
 | 2026-11-29 | Probe output (5 V, 1 kHz) on CH1, 2 ms/div: crest factor 1.457 (peak 5.04 V / RMS 3.46 V) | Pass |
 | 2026-11-29 | Same, Hamming window: peak 999.9 Hz, 6.6 dBV (an ideal 5 V square wave: 7.0 dBV); the frequency list holds the odd harmonics 1, 3, 5 ... 17 kHz with falling levels (screenshot) | Pass |
+| 2026-11-29 | `cargo test`: 82 tests, including settings and overload kept in capture files, old files fitted to the screen, an opened capture replacing the live signal until Run | Pass |
+| 2026-11-29 | `cargo test`: 84 tests, including reading a trace between samples and the pointer's levels and cursor distances | Pass |
+| 2026-11-29 | Pointer readout on an opened file, pointer position fixed for the picture: time, levels and signal values agree with the traces (screenshot) | Pass |
+| 2026-11-29 | `cargo test`: 86 tests, including area zoom, moving and going back with simulated mouse input, cursors and trigger level still dragging, old zoom factors | Pass |
+| 2026-11-29 | Probe output on CH1 captured from the scope, saved and read back (temporary test), Average 1 and 16 and an overloaded range: 5000 samples; frequency, Vpp, mean, rise time and overload agree with the live readings | Pass |
+| 2026-11-29 | `--autoset` on the scope after run B: locks at 1.000 kHz, 5.04 Vpp, triggered | Pass |
+| 2026-11-29 | `--open` on a CSV file without a settings line: whole signal on screen, readings and delay as in the file (screenshot) | Pass |
 
 **Averaging and rise time.** An edge faster than the sample spacing always gave a
 trigger point halfway between two samples. Averaging then moved each capture by that
@@ -38,7 +45,8 @@ the alignment can still widen an edge that is about as long as the sample spacin
 ## Looked at in screenshots (demo signal)
 
 Measurement table with statistics, math division, averaging, low-pass, zoom, spectrum
-and XY. **Not yet looked at:** the serial decode boxes, the delay histogram, the File,
+and XY. **Not yet looked at:** the zoom
+after an area was dragged (the screen was blanked), the serial decode boxes, the delay histogram, the File,
 Views and Measurements menus (the screen was blanked).
 
 ## Done on the real scope
@@ -65,6 +73,20 @@ not wait for it.
 ## Your tests
 
 <!-- added per feature below -->
+
+### Saved captures
+- [ ] Save CSV on the scope, change timebase and ranges, "Open capture…": the trace,
+      scales and readings come back; zoom, cursors, FFT and decoding work on it.
+- [ ] Run, Single and Auto set leave the file; the live settings are as before.
+- [ ] A file saved with an older version, and a file with only CH2, open readably.
+- [ ] A capture saved while a channel was overloaded shows the warning when opened.
+- [ ] Quit with a file open and restart: the live settings are back, not the file's.
+
+### Pointer readout
+- [ ] Move the mouse over the screen: time and values follow, the box stays readable at
+      every edge and corner and does not get in the way of dragging markers and cursors.
+- [ ] With time and level cursors the distances match ΔT and Δ when the pointer is on a
+      cursor.
 
 ### Spectrum
 - [ ] Linear scale on a sine from a generator: the peak reads its RMS voltage (use the
@@ -149,8 +171,13 @@ not wait for it.
 - [ ] "Cancel auto set", and turning a knob while it runs, both stop it.
 
 ### Views
-- [ ] Zoom: drag on the main screen and on the zoom screen; wheel on the zoom changes
-      the factor; wheel on the main screen still changes time/div.
+- [ ] Drag over an edge: the zoom window shows that area, in time and height; the label
+      gives time/div and, when zoomed in height, each channel's volts/div.
+- [ ] A flat drag zooms in time only; a double click goes back one step, and with none
+      left closes the zoom (try slow and fast double clicks, on both screens).
+- [ ] Drag inside the shaded part and on the zoom screen to move; wheel on the zoom
+      changes the factor; wheel on the main screen still changes time/div.
+- [ ] With the zoom open, markers, trigger level and cursors still drag.
 - [ ] FFT of a sine from a generator: peak frequency and level match (use flat top for
       level). Change span, window and source.
 - [ ] XY with two sines: line, circle and Lissajous figures look right.

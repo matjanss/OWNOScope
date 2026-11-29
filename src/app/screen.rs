@@ -81,12 +81,9 @@ impl OscApp {
 
         // The part shown in the zoom window
         if self.s.zoom {
-            let (a, b) = self.zoom_range();
-            let shade = Color32::from_white_alpha(14);
-            clip.rect_filled(Rect::from_x_y_ranges(t_to_x(a)..=t_to_x(b), plot.y_range()), 0.0, shade);
-            for x in [t_to_x(a), t_to_x(b)] {
-                clip.line_segment([pos2(x, plot.top()), pos2(x, plot.bottom())], Stroke::new(1.0, GRID_AXIS));
-            }
+            let area = self.zoom_rect(plot, &t_to_x);
+            clip.rect_filled(area, 0.0, Color32::from_white_alpha(14));
+            clip.rect_stroke(area, 0.0, Stroke::new(1.0, GRID_AXIS), StrokeKind::Inside);
         }
 
         if self.s.uart.on {
@@ -217,7 +214,7 @@ impl OscApp {
             }
         }
         info.push((
-            format!("{}/div  {}", fmt_knob(st.tdiv(), "s"), fmt_si(st.sample_rate(), "S/s")),
+            format!("{}/div  {}", fmt_knob(st.tdiv(), "s"), fmt_si(self.sample_rate(), "S/s")),
             Color32::from_gray(220),
         ));
         let tstate = match &self.frame {
@@ -238,7 +235,11 @@ impl OscApp {
                 st.trigger.slope.symbol(),
                 fmt_si(st.trigger.level, st.ch[ts].unit()),
                 mode,
-                if st.running { tstate } else { "STOPPED" }
+                match (&self.opened, st.running) {
+                    (Some(_), _) => "FILE",
+                    (None, true) => tstate,
+                    (None, false) => "STOPPED",
+                }
             ),
             TRIG_COLOR,
         ));
@@ -275,10 +276,20 @@ impl OscApp {
             );
         }
 
+        let moving = matches!(self.drag, Some(Drag::Zoom(_) | Drag::Area(_)));
+        if let Some(p) = resp.hover_pos().filter(|p| !moving && plot.contains(*p)) {
+            let t = x_to_t(p.x);
+            // How far down from the centre, in divisions.
+            let div = ((cy - p.y) / div_h) as f64;
+            pointer_readout(&clip, plot, p, &self.pointer_lines(t, div));
+        }
+
         // ---- Interaction
         let ptr = resp.interact_pointer_pos().or(resp.hover_pos());
+        // Take hold of what was under the pointer when the button went down: it has
+        // moved on since.
         if resp.drag_started()
-            && let Some(p) = ptr
+            && let Some(p) = ui.input(|i| i.pointer.press_origin()).or(ptr)
         {
             self.drag = self.pick_drag(p, plot, &t_to_x, &v_to_y, &cursor_to_y);
         }
@@ -296,7 +307,17 @@ impl OscApp {
                 Drag::TrigPos => {
                     st.hpos = (((p.x - plot.left()) / plot.width()) as f64).clamp(0.0, 1.0);
                 }
-                Drag::Zoom => self.s.zoom_centre = x_to_t(p.x.clamp(plot.left(), plot.right())),
+                Drag::Zoom(held) => {
+                    let middle = p - held;
+                    self.s.zoom_centre = x_to_t(middle.x.clamp(plot.left(), plot.right()));
+                    self.s.zoom_middle = ((cy - middle.y) / div_h) as f64;
+                    self.s.zoom_middle = self.zoom_middle();
+                }
+                Drag::Area(from) => {
+                    let area = Rect::from_two_pos(from, p).intersect(plot);
+                    clip.rect_filled(area, 0.0, Color32::from_white_alpha(22));
+                    clip.rect_stroke(area, 0.0, Stroke::new(1.0, Color32::WHITE), StrokeKind::Inside);
+                }
                 Drag::CursorT(i) => self.s.cursor_t[i] = x_to_t(p.x.clamp(plot.left(), plot.right())),
                 Drag::CursorV(i) => self.s.cursor_v[i] = y_to_cursor(p.y.clamp(plot.top(), plot.bottom())),
                 // Dragged on the spectrum, never on this screen.
@@ -304,15 +325,27 @@ impl OscApp {
             }
         }
         if resp.drag_stopped() {
+            if let (Some(Drag::Area(from)), Some(to)) = (self.drag, ptr) {
+                self.zoom_to_area(plot, from, to);
+            }
             self.drag = None;
+        }
+        if resp.double_clicked() && ptr.is_some_and(|p| plot.contains(p)) {
+            self.zoom_out();
         }
         if let Some(p) = resp.hover_pos() {
             let hovered = self.pick_drag(p, plot, &t_to_x, &v_to_y, &cursor_to_y);
-            if hovered.is_some() || self.drag.is_some() {
-                ui.ctx().set_cursor_icon(match self.drag.or(hovered) {
-                    Some(Drag::TrigPos | Drag::CursorT(_) | Drag::Zoom) => egui::CursorIcon::ResizeHorizontal,
-                    _ => egui::CursorIcon::ResizeVertical,
-                });
+            let icon = match self.drag.or(hovered) {
+                // Hovering where an area would start: the ordinary pointer.
+                Some(Drag::Area(_)) if self.drag.is_none() => None,
+                Some(Drag::Area(_)) => Some(egui::CursorIcon::Crosshair),
+                Some(Drag::Zoom(_)) => Some(egui::CursorIcon::Move),
+                Some(Drag::TrigPos | Drag::CursorT(_)) => Some(egui::CursorIcon::ResizeHorizontal),
+                Some(_) => Some(egui::CursorIcon::ResizeVertical),
+                None => None,
+            };
+            if let Some(icon) = icon {
+                ui.ctx().set_cursor_icon(icon);
             }
             // Mouse wheel over the screen changes time/div.
             let dy = ui.input(|i| i.smooth_scroll_delta().y);
@@ -327,6 +360,47 @@ impl OscApp {
                 self.scroll_acc = 0.0;
             }
         }
+    }
+
+    /// What the pointer reads at time `t`, `div` divisions above the centre: its
+    /// distance from the cursors, and per trace the level at its height and the
+    /// signal at that time.
+    pub(super) fn pointer_lines(&self, t: f64, div: f64) -> Vec<(String, Color32)> {
+        let st = self.st();
+        let mut lines = vec![(format!("t {}", fmt_si(t, "s")), Color32::from_gray(230))];
+        let signed = |text: String| if text.starts_with('-') { text } else { format!("+{text}") };
+        if self.s.cursor_mode == CursorMode::Time {
+            let [a, b] = self.s.cursor_t.map(|c| signed(fmt_si(t - c, "s")));
+            lines.push((format!("from T1 {a}  T2 {b}"), CURSOR_COLOR));
+        }
+        let mut trace = |name: &str, level: f64, signal: Option<f64>, unit: &str, color| {
+            let mut text = format!("{name} here {}", fmt_unit(level, unit));
+            if let Some(v) = signal {
+                text.push_str(&format!("  signal {}", fmt_unit(v, unit)));
+            }
+            lines.push((text, color));
+        };
+        for c in 0..2 {
+            let cs = &st.ch[c];
+            if cs.on {
+                let signal = self.frame.as_ref().and_then(|f| f.value_at(f.ch[c].as_ref()?, t));
+                let name = format!("CH{}", c + 1);
+                trace(&name, (div - cs.offset_div) * cs.vdiv(), signal, cs.unit(), CH_COLOR[c]);
+            }
+        }
+        if let Some(f) = &self.frame
+            && let Some(m) = analysis::math_trace(self.s.math, f)
+        {
+            trace("Math", div * m.per_div, f.value_at(&m.data, t), m.unit, MATH_COLOR);
+        }
+        if self.s.cursor_mode == CursorMode::Volts {
+            let c = self.cursor_channel();
+            let (per_div, offset, unit) = self.cursor_scale(c);
+            let level = (div - offset) * per_div;
+            let [a, b] = self.s.cursor_v.map(|v| signed(fmt_unit(level - v, unit)));
+            lines.push((format!("from V1 {a}  V2 {b}"), CURSOR_COLOR));
+        }
+        lines
     }
 
     pub(super) fn pick_drag(
@@ -375,11 +449,18 @@ impl OscApp {
             }
             CursorMode::Off => {}
         }
-        // Anywhere else moves the zoom window there.
-        if self.s.zoom && plot.contains(p) {
-            return Some(Drag::Zoom);
+        if !plot.contains(p) {
+            return None;
         }
-        None
+        // The shaded part moves the zoom window; it can be only a few points wide.
+        if self.s.zoom {
+            let area = self.zoom_rect(plot, t_to_x);
+            if area.expand(5.0).contains(p) {
+                return Some(Drag::Zoom(p - area.center()));
+            }
+        }
+        // Anywhere else selects an area to zoom into.
+        Some(Drag::Area(p))
     }
 }
 
@@ -401,6 +482,32 @@ impl OscApp {
         }
         let cs = &self.st().ch[c];
         (cs.vdiv(), cs.offset_div, cs.unit())
+    }
+}
+
+/// Thin lines through the pointer, and a box of readings beside it that stays
+/// inside the plot.
+fn pointer_readout(painter: &egui::Painter, plot: Rect, at: Pos2, lines: &[(String, Color32)]) {
+    let faint = Stroke::new(1.0, Color32::from_white_alpha(45));
+    painter.line_segment([pos2(at.x, plot.top()), pos2(at.x, plot.bottom())], faint);
+    painter.line_segment([pos2(plot.left(), at.y), pos2(plot.right(), at.y)], faint);
+    let galleys: Vec<_> = lines
+        .iter()
+        .map(|(text, color)| (painter.layout_no_wrap(text.clone(), FontId::monospace(12.0), *color), *color))
+        .collect();
+    let width = galleys.iter().map(|(g, _)| g.size().x).fold(0.0, f32::max) + 10.0;
+    let height = galleys.iter().map(|(g, _)| g.size().y).sum::<f32>() + 6.0;
+    // Below and right of the pointer, or on the other side where there is no room.
+    let gap = 14.0;
+    let x = if at.x + gap + width <= plot.right() { at.x + gap } else { at.x - gap - width };
+    let y = if at.y + gap + height <= plot.bottom() { at.y + gap } else { at.y - gap - height };
+    let r = Rect::from_min_size(pos2(x.max(plot.left()), y.max(plot.top())), vec2(width, height));
+    painter.rect_filled(r, CornerRadius::same(3), Color32::from_black_alpha(200));
+    let mut line = r.min + vec2(5.0, 3.0);
+    for (galley, color) in galleys {
+        let below = galley.size().y;
+        painter.galley(line, galley, color);
+        line.y += below;
     }
 }
 

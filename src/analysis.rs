@@ -44,9 +44,7 @@ pub fn analyze(f: &Frame, t_left: f64, t_right: f64, ds: &DelaySettings, math: M
         let t0 = f.t0 + r.start as f64 * f.dt;
         let d = &d[r];
         a.meas[c] = measure::measure(d, t0, f.dt, min_swing(s, c));
-        // Filtering and averaging hide clipping: look at the samples as captured.
-        let raw = f.unprocessed[c].as_ref().map_or(d, |u| &u[f.range(t_left, t_right, u.len())]);
-        a.clipped[c] = s.ch[c].coupling != Coupling::GND && is_clipped(raw, s, c);
+        a.clipped[c] = overloaded(f, c, t_left, t_right);
     }
     if let [Some(x), Some(y)] = &f.ch
         && let [Some(mx), Some(my)] = a.meas
@@ -89,6 +87,14 @@ pub fn analyze(f: &Frame, t_left: f64, t_right: f64, ds: &DelaySettings, math: M
         a.math_clipped = math.sources().iter().zip(a.clipped).any(|(&used, clipped)| used && clipped);
     }
     a
+}
+
+/// Whether a channel ran into the edge of the converter range between two times.
+pub fn overloaded(f: &Frame, c: usize, t_left: f64, t_right: f64) -> bool {
+    // Filtering and averaging hide clipping: look at the samples as captured.
+    let Some(d) = f.unprocessed[c].as_ref().or(f.ch[c].as_ref()) else { return false };
+    let d = &d[f.range(t_left, t_right, d.len())];
+    f.settings.ch[c].coupling != Coupling::GND && (f.overload[c] || is_clipped(d, &f.settings, c))
 }
 
 fn is_clipped(d: &[f32], s: &Settings, c: usize) -> bool {

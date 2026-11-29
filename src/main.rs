@@ -26,6 +26,7 @@ fn main() -> eframe::Result {
     }
     let mut screenshot: Option<PathBuf> = None;
     let mut setup = None;
+    let mut open = None;
     if args.iter().any(|a| a == "--probe") {
         probe(args.iter().any(|a| a == "--download-firmware"));
         return Ok(());
@@ -69,11 +70,20 @@ fn main() -> eframe::Result {
                     }
                 }
             }
+            "--open" => {
+                i += 1;
+                let Some(path) = args.get(i) else {
+                    eprintln!("--open needs a file name");
+                    std::process::exit(2);
+                };
+                open = Some(PathBuf::from(path));
+            }
             "--help" | "-h" => {
                 println!(
                     "OWNOScope — live viewer for the OWON VDS1022 / VDS1022i
 
   --setup <file.json>       start with a setup saved from the File menu
+  --open <capture.csv>      start by showing a saved capture
   --screenshot <file.png>   draw ~120 frames, save the window as PNG and exit
   --probe                   check the scope over USB without opening the window
   --download-firmware       with --probe: fetch the scope's FPGA image if missing
@@ -86,6 +96,18 @@ fn main() -> eframe::Result {
         }
         i += 1;
     }
+
+    // Read it now, so that errors show before the window opens.
+    let open = open.map(|path| {
+        let fallback = settings::Settings::default();
+        match app::read_capture(&path, fallback) {
+            Ok(capture) => (capture, path),
+            Err(e) => {
+                eprintln!("could not open {}: {e}", path.display());
+                std::process::exit(2);
+            }
+        }
+    });
 
     let mut viewport = egui::ViewportBuilder::default()
         .with_title("OWNOScope")
@@ -121,7 +143,11 @@ fn main() -> eframe::Result {
         });
     }
 
-    eframe::run_native("OWNOScope", options, Box::new(move |cc| Ok(Box::new(app::OscApp::new(cc, screenshot, setup)))))
+    eframe::run_native(
+        "OWNOScope",
+        options,
+        Box::new(move |cc| Ok(Box::new(app::OscApp::new(cc, screenshot, setup, open)))),
+    )
 }
 
 /// Release builds on Windows have no console of their own: borrow the one the

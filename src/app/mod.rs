@@ -31,6 +31,8 @@ mod screen;
 mod toolbar;
 mod views;
 
+pub use actions::read_capture;
+
 const BG: Color32 = Color32::from_rgb(10, 13, 18);
 const GRID: Color32 = Color32::from_rgb(40, 48, 60);
 const GRID_AXIS: Color32 = Color32::from_rgb(70, 82, 100);
@@ -62,9 +64,17 @@ pub struct Saved {
     /// Plot CH1 against CH2 instead of against time.
     xy: bool,
     zoom: bool,
-    zoom_idx: usize,
+    /// How many times narrower than the screen the zoom window is.
+    zoom_factor: f64,
     /// Middle of the zoom window, seconds from the trigger.
     zoom_centre: f64,
+    /// How many times lower than the screen the zoom window is; 1 shows all of it.
+    zoom_height: f64,
+    /// Its middle, in divisions above the centre of the screen.
+    zoom_middle: f64,
+    /// The place in `ZOOMS`, as older versions saved the factor.
+    #[serde(rename = "zoom_idx", skip_serializing)]
+    old_zoom_idx: Option<usize>,
     fft: bool,
     fft_source: usize,
     fft_window: Window,
@@ -95,8 +105,11 @@ impl Default for Saved {
             statistics: false,
             xy: false,
             zoom: false,
-            zoom_idx: 2,
+            zoom_factor: 10.0,
             zoom_centre: 0.0,
+            zoom_height: 1.0,
+            zoom_middle: 0.0,
+            old_zoom_idx: None,
             fft: false,
             fft_source: 0,
             fft_window: Window::Hann,
@@ -114,11 +127,26 @@ impl Saved {
     pub fn read(path: &std::path::Path) -> Result<Saved, String> {
         let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
         let mut s: Saved = serde_json::from_str(&text).map_err(|e| e.to_string())?;
-        sanitize(&mut s.settings);
+        s.tidy();
+        Ok(s)
+    }
+
+    /// Pull saved values into the ranges the program supports.
+    fn tidy(&mut self) {
+        let s = self;
+        s.settings.sanitize();
         s.cursor_ch = s.cursor_ch.min(MATH_CURSOR);
         s.fft_source = s.fft_source.min(1);
         s.uart.channel = s.uart.channel.min(1);
-        s.zoom_idx = s.zoom_idx.min(views::ZOOMS.len() - 1);
+        if let Some(i) = s.old_zoom_idx.take() {
+            s.zoom_factor = views::ZOOMS[i.min(views::ZOOMS.len() - 1)];
+        }
+        let within = |v: f64, lo: f64, hi: f64| if v.is_finite() { v.clamp(lo, hi) } else { lo };
+        s.zoom_factor = within(s.zoom_factor, 1.0, views::MAX_ZOOM);
+        s.zoom_height = within(s.zoom_height, 1.0, views::MAX_HEIGHT);
+        if !s.zoom_middle.is_finite() {
+            s.zoom_middle = 0.0;
+        }
         s.fft_span = s.fft_span.min(views::SPANS.len() - 1);
         if !s.zoom_centre.is_finite() {
             s.zoom_centre = 0.0;
@@ -126,7 +154,6 @@ impl Saved {
         s.fft_cursor = s.fft_cursor.map(|hz| if hz.is_finite() { hz.max(0.0) } else { 0.0 });
         s.delay.from_ch = s.delay.from_ch.min(1);
         s.delay.to_ch = s.delay.to_ch.min(1);
-        Ok(s)
     }
 }
 
@@ -138,7 +165,18 @@ enum Drag {
     CursorT(usize),
     CursorV(usize),
     CursorF(usize),
-    Zoom,
+    /// Moving the zoom window; where it was taken hold of, from its middle.
+    Zoom(egui::Vec2),
+    /// Selecting an area to zoom into, from this corner.
+    Area(Pos2),
+}
+
+/// A saved capture shown in place of the live signal.
+struct Opened {
+    /// File name, for the status line.
+    name: String,
+    /// The settings to return to.
+    live: Settings,
 }
 
 pub struct ScreenshotJob {
@@ -184,11 +222,19 @@ pub struct OscApp {
     /// "Save image" was chosen: take the picture on the next frame.
     image_request: Option<PathBuf>,
     reference: Option<Arc<Frame>>,
+    opened: Option<Opened>,
+    /// What to return to from each area zoomed into.
+    zoom_back: Vec<views::Zoomed>,
     history: std::collections::VecDeque<Arc<Frame>>,
 }
 
 impl OscApp {
-    pub fn new(cc: &eframe::CreationContext<'_>, screenshot: Option<PathBuf>, setup: Option<Saved>) -> Self {
+    pub fn new(
+        cc: &eframe::CreationContext<'_>,
+        screenshot: Option<PathBuf>,
+        setup: Option<Saved>,
+        open: Option<(export::Capture, PathBuf)>,
+    ) -> Self {
         let mut s: Saved = if let Some(setup) = setup {
             setup
         } else if screenshot.is_none() {
@@ -199,12 +245,16 @@ impl OscApp {
         if screenshot.is_some() && std::env::var_os("OWNOSCOPE_LIVE").is_none() {
             s.settings.source = SourcePref::Demo;
         }
-        Self::build(&cc.egui_ctx, s, screenshot)
+        let mut app = Self::build(&cc.egui_ctx, s, screenshot);
+        if let Some((capture, path)) = open {
+            app.show_capture(capture, &path);
+        }
+        app
     }
 
     fn build(egui_ctx: &egui::Context, mut s: Saved, screenshot: Option<PathBuf>) -> Self {
         s.settings.running = true;
-        sanitize(&mut s.settings);
+        s.tidy();
 
         let mut style = (*egui_ctx.global_style()).clone();
         style.visuals = egui::Visuals::dark();
@@ -243,6 +293,8 @@ impl OscApp {
             pushed: None,
             message: None,
             reference: None,
+            opened: None,
+            zoom_back: Vec::new(),
             history: Default::default(),
             image_request: None,
             screenshot: screenshot.map(|path| ScreenshotJob {
@@ -258,9 +310,17 @@ impl OscApp {
         &self.s.settings
     }
 
+    /// Samples per second of the signal on screen.
+    fn sample_rate(&self) -> f64 {
+        match &self.frame {
+            Some(f) if self.opened.is_some() => 1.0 / f.dt,
+            _ => self.st().sample_rate(),
+        }
+    }
+
     /// Send changed settings to the acquisition thread.
     fn push_settings(&mut self) {
-        sanitize(&mut self.s.settings);
+        self.s.settings.sanitize();
         if self.pushed != Some(self.s.settings) {
             *self.shared.settings.lock().unwrap() = self.s.settings;
             self.shared.generation.fetch_add(1, Ordering::Release);
@@ -269,6 +329,10 @@ impl OscApp {
     }
 
     fn take_frame(&mut self) {
+        // An opened capture stays until Run.
+        if self.opened.is_some() {
+            return;
+        }
         if self.shared.single_done.swap(false, Ordering::Relaxed) {
             self.s.settings.running = false;
         }
@@ -352,7 +416,12 @@ impl eframe::App for OscApp {
 
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
         if self.screenshot.is_none() {
-            eframe::set_value(storage, "owonscope", &self.s);
+            let mut s = self.s.clone();
+            // Remember the live settings, not those of an opened capture.
+            if let Some(o) = &self.opened {
+                s.settings = o.live;
+            }
+            eframe::set_value(storage, "owonscope", &s);
         }
     }
 
@@ -417,37 +486,6 @@ fn add_readings(stats: &mut [Stats; Metric::ALL.len()], m: &measure::ChanMeas) {
         if let Some(v) = metric.value(m) {
             stats.add(v);
         }
-    }
-}
-
-fn sanitize(s: &mut Settings) {
-    for c in &mut s.ch {
-        c.vdiv_idx = c.vdiv_idx.min(VDIV.len() - 1);
-        if !PROBES.contains(&c.probe) {
-            c.probe = 1;
-        }
-        c.offset_div = c.offset_div.clamp(-4.0, 4.0);
-        if !c.volts_per_amp.is_finite() {
-            c.volts_per_amp = ChannelSettings::default().volts_per_amp;
-        }
-        c.volts_per_amp = c.volts_per_amp.clamp(*SENSITIVITY_RANGE.start(), *SENSITIVITY_RANGE.end());
-    }
-    s.tdiv_idx = s.tdiv_idx.min(TDIV.len() - 1);
-    s.hpos = s.hpos.clamp(0.0, 1.0);
-    s.trigger.source = s.trigger.source.min(1);
-    // A channel that is switched off cannot trigger: move to the other one.
-    let source = s.trigger.source;
-    if !s.ch[source].on && s.ch[1 - source].on {
-        s.trigger.source = 1 - source;
-    }
-    for c in &mut s.ch {
-        if !(c.low_pass.is_finite() && c.low_pass >= 0.0) {
-            c.low_pass = 0.0;
-        }
-    }
-    s.average = s.average.clamp(1, 64);
-    if !s.trigger.level.is_finite() {
-        s.trigger.level = 0.0;
     }
 }
 
@@ -588,6 +626,192 @@ mod tests {
     }
 
     #[test]
+    fn an_opened_capture_replaces_the_signal_until_run() {
+        let live = Settings { tdiv_idx: 15, ..Settings::default() };
+        let mut app = draw(Saved { settings: live, ..Saved::default() }, [1360.0, 820.0]);
+        // Save what is on screen, as if the scope had been on a slower timebase.
+        let text = export::to_csv(app.frame.as_ref().unwrap(), app.st());
+        app.s.settings.tdiv_idx = 3;
+        app.s.settings.ch[1].on = false;
+        let capture = export::from_csv(&text, *app.st()).unwrap();
+        let samples = capture.frame.ch[0].as_ref().unwrap().len();
+        app.show_capture(capture, std::path::Path::new("/somewhere/saved.csv"));
+        assert_eq!(app.opened.as_ref().unwrap().name, "saved.csv");
+        assert!(!app.st().running && app.st().tdiv_idx == 15 && app.st().ch[1].on);
+        assert!((app.analysis.meas[0].unwrap().freq.unwrap() - 1000.0).abs() < 5.0);
+        assert!(app.stats.n == 1);
+
+        // Everything that works on a capture works on it, and live frames stay out.
+        app.s.fft = true;
+        app.s.zoom = true;
+        app.s.uart.on = true;
+        let ctx = egui::Context::default();
+        for _ in 0..3 {
+            let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
+            output.textures_delta.clear();
+            std::thread::sleep(std::time::Duration::from_millis(40));
+        }
+        let f = app.frame.clone().unwrap();
+        assert!(f.source == SourceKind::File && f.ch[0].as_ref().unwrap().len() == samples);
+        assert!(app.spectrum().is_some() && app.decoded().is_some());
+        assert!((app.sample_rate() - 1.0 / f.dt).abs() < 1.0);
+
+        // Opening another file keeps the way back to the live settings.
+        let again = export::from_csv(&text, *app.st()).unwrap();
+        app.show_capture(again, std::path::Path::new("again.csv"));
+        app.toggle_run();
+        assert!(app.opened.is_none() && app.frame.is_none() && app.st().running);
+        assert!(app.st().tdiv_idx == 3 && !app.st().ch[1].on);
+
+        // Single also leaves the file.
+        let capture = export::from_csv(&text, *app.st()).unwrap();
+        app.show_capture(capture, std::path::Path::new("saved.csv"));
+        app.single();
+        assert!(app.opened.is_none() && app.st().running && app.st().trigger.mode == TrigMode::Single);
+        app.on_exit();
+    }
+
+    #[test]
+    fn the_pointer_reads_levels_and_distances() {
+        let s = Saved { math: MathOp::Add, cursor_mode: CursorMode::Time, cursor_t: [1e-4, 5e-4], ..Saved::default() };
+        let mut app = draw(s, [1360.0, 820.0]);
+        let text = |app: &OscApp| app.pointer_lines(3e-4, 1.5).into_iter().map(|l| l.0).collect::<Vec<_>>();
+        let lines = text(&app);
+        assert_eq!(lines[0], "t 300.0 µs");
+        assert_eq!(lines[1], "from T1 +200.0 µs  T2 -200.0 µs");
+        // CH1 has its zero half a division up, at 1 V/div; the demo is at 5 V here or at 0 V.
+        assert!(lines[2].starts_with("CH1 here 1.000 V  signal "), "{}", lines[2]);
+        assert!(lines[3].starts_with("CH2 here 5.000 V  signal "), "{}", lines[3]);
+        assert!(lines[4].starts_with("Math here 1.500 V  signal "), "{}", lines[4]);
+        app.s.cursor_mode = CursorMode::Volts;
+        app.s.cursor_v = [0.0, 3.0];
+        app.s.settings.ch[1].on = false;
+        let lines = text(&app);
+        assert_eq!(lines.last().unwrap(), "from V1 +1.000 V  V2 -2.000 V");
+        assert!(!lines.iter().any(|l| l.starts_with("CH2")));
+    }
+
+    /// Pointer input on the main screen alone.
+    struct Mouse {
+        ctx: egui::Context,
+        time: f64,
+        at: Pos2,
+    }
+
+    impl Mouse {
+        const SIZE: egui::Vec2 = vec2(1060.0, 432.0);
+
+        fn pass(&mut self, app: &mut OscApp, events: Vec<egui::Event>) {
+            self.time += 0.05;
+            let input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Self::SIZE)),
+                time: Some(self.time),
+                events,
+                ..Default::default()
+            };
+            let mut output = self.ctx.run_ui(input, |ui| app.scope(ui));
+            output.textures_delta.clear();
+        }
+
+        fn move_to(&mut self, app: &mut OscApp, at: Pos2) {
+            self.at = at;
+            self.pass(app, vec![egui::Event::PointerMoved(at)]);
+        }
+
+        fn button(&mut self, app: &mut OscApp, pressed: bool) {
+            let (pos, button, modifiers) = (self.at, egui::PointerButton::Primary, egui::Modifiers::NONE);
+            self.pass(app, vec![egui::Event::PointerButton { pos, button, pressed, modifiers }]);
+        }
+
+        fn drag(&mut self, app: &mut OscApp, from: Pos2, to: Pos2) {
+            // Long enough since the last release not to count as a double click.
+            self.time += 1.0;
+            self.move_to(app, from);
+            self.button(app, true);
+            self.move_to(app, from + (to - from) * 0.5);
+            self.move_to(app, to);
+            self.button(app, false);
+        }
+
+        fn double_click(&mut self, app: &mut OscApp, at: Pos2) {
+            self.time += 1.0;
+            self.move_to(app, at);
+            for pressed in [true, false, true, false] {
+                self.button(app, pressed);
+            }
+        }
+    }
+
+    #[test]
+    fn dragging_over_an_area_zooms_into_it_and_a_double_click_goes_back() {
+        let ctx = egui::Context::default();
+        let mut s = Saved { cursor_mode: CursorMode::Time, cursor_t: [0.0, 1e-3], ..Saved::default() };
+        s.settings.source = SourcePref::Demo;
+        let mut app = OscApp::build(&ctx, s, None);
+        let mut mouse = Mouse { ctx, time: 0.0, at: Pos2::ZERO };
+        mouse.pass(&mut app, Vec::new());
+        // The plot is 1000 by 400 points: 100 per time division, 50 per volts division.
+        let at = |x: f32, y: f32| pos2(30.0 + x, 22.0 + y);
+        // 200 us/div with the trigger 15 % in.
+        let t = |x: f64| -3e-4 + x * 2e-6;
+        let near = |a: f64, b: f64| (a - b).abs() < 1e-6;
+
+        // Too small to mean anything.
+        mouse.drag(&mut app, at(600.0, 100.0), at(607.0, 200.0));
+        assert!(!app.s.zoom);
+
+        mouse.drag(&mut app, at(600.0, 100.0), at(800.0, 200.0));
+        assert!(app.s.zoom);
+        let (a, b) = app.zoom_range();
+        assert!(near(a, t(600.0)) && near(b, t(800.0)), "{a} {b}");
+        // Two of the eight divisions, from 2 above the centre to the centre.
+        assert!((app.s.zoom_height - 4.0).abs() < 0.05 && (app.s.zoom_middle - 1.0).abs() < 0.05);
+        let first = app.zoomed();
+
+        // Inside the shaded part the zoom window moves; its size stays.
+        mouse.drag(&mut app, at(700.0, 150.0), at(650.0, 200.0));
+        let (a, b) = app.zoom_range();
+        assert!(near(a, t(550.0)) && near(b, t(750.0)), "{a} {b}");
+        assert!(app.s.zoom_height == first.height && app.s.zoom_middle.abs() < 0.05);
+        assert_eq!(app.zoom_back.len(), 1);
+
+        // A flat drag elsewhere zooms in time only.
+        mouse.drag(&mut app, at(300.0, 300.0), at(200.0, 310.0));
+        let (a, b) = app.zoom_range();
+        assert!(near(a, t(200.0)) && near(b, t(300.0)), "{a} {b}");
+        assert_eq!((app.s.zoom_height, app.s.zoom_middle), (1.0, 0.0));
+
+        // Cursors and markers drag as before. T2 is at 1 ms.
+        let before = app.zoomed();
+        mouse.drag(&mut app, at(650.0, 350.0), at(900.0, 250.0));
+        assert!((app.s.cursor_t[1] - t(900.0)).abs() < 3e-6, "{:?}", app.s.cursor_t);
+        let level = app.st().trigger.level;
+        mouse.drag(&mut app, at(999.0, 100.0), at(999.0, 60.0));
+        assert!(app.st().trigger.level != level);
+        assert_eq!(app.zoomed(), before);
+
+        mouse.double_click(&mut app, at(500.0, 200.0));
+        assert!(app.s.zoom && app.s.zoom_height == first.height);
+        mouse.double_click(&mut app, at(500.0, 200.0));
+        assert!(!app.s.zoom);
+        // Nothing left to go back from.
+        mouse.double_click(&mut app, at(500.0, 200.0));
+        assert!(!app.s.zoom && app.zoom_back.is_empty());
+        app.on_exit();
+    }
+
+    #[test]
+    fn an_old_zoom_factor_is_carried_over() {
+        let mut s: Saved = serde_json::from_str(r#"{"zoom": true, "zoom_idx": 4}"#).unwrap();
+        s.tidy();
+        assert_eq!(s.zoom_factor, 50.0);
+        assert!(!serde_json::to_string(&s).unwrap().contains("zoom_idx"));
+        let mut s: Saved = serde_json::from_str(r#"{"zoom_factor": 0.0, "zoom_height": 1e9}"#).unwrap();
+        s.tidy();
+        assert_eq!((s.zoom_factor, s.zoom_height), (1.0, views::MAX_HEIGHT));
+    }
+
+    #[test]
     fn partial_setup_files_get_defaults() {
         let s: Saved = serde_json::from_str(r#"{"settings": {"tdiv_idx": 3, "ch": [{"vdiv_idx": 2}, {}]}}"#).unwrap();
         assert_eq!(s.settings.tdiv_idx, 3);
@@ -608,7 +832,7 @@ mod tests {
         s.ch[0].probe = 3;
         s.ch[0].volts_per_amp = 0.0;
         s.ch[0].on = false;
-        sanitize(&mut s);
+        s.sanitize();
         assert_eq!((s.tdiv_idx, s.hpos, s.ch[0].probe), (TDIV.len() - 1, 1.0, 1));
         assert_eq!(s.trigger.source, 1);
         assert!(s.ch[0].volts_per_amp > 0.0);

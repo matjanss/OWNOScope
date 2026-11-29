@@ -3,8 +3,33 @@
 use super::screen::{draw_trace, grid, overlay_box, trace_points};
 use super::*;
 
-/// Zoom factors on offer.
+/// Zoom factors on offer; an area dragged on the screen can have any in between.
 pub(super) const ZOOMS: [f64; 7] = [2.0, 5.0, 10.0, 20.0, 50.0, 100.0, 200.0];
+/// Largest zoom factors in time and in height.
+pub(super) const MAX_ZOOM: f64 = 1000.0;
+pub(super) const MAX_HEIGHT: f64 = 20.0;
+/// Areas that can be gone back through.
+const ZOOM_STEPS: usize = 32;
+/// A dragged area narrower than this many points is a slip of the hand; one lower
+/// than `MIN_AREA_HEIGHT` selects a stretch of time and keeps the whole height.
+const MIN_AREA_WIDTH: f32 = 8.0;
+const MIN_AREA_HEIGHT: f32 = 25.0;
+
+/// Whether the zoom window is shown, and which part of the screen it shows.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(super) struct Zoomed {
+    pub on: bool,
+    pub factor: f64,
+    pub centre: f64,
+    pub height: f64,
+    pub middle: f64,
+}
+
+/// A zoom factor as text, with a decimal only where it says something.
+pub(super) fn factor_text(f: f64) -> String {
+    let text = if f < 100.0 { format!("{f:.1}") } else { format!("{f:.0}") };
+    format!("×{}", text.strip_suffix(".0").unwrap_or(&text))
+}
 /// Parts of the full frequency range the spectrum can show, starting at 0 Hz.
 pub(super) const SPANS: [f64; 7] = [1.0, 0.5, 0.2, 0.1, 0.05, 0.02, 0.01];
 /// Vertical scale of the spectrum.
@@ -43,9 +68,76 @@ impl OscApp {
     pub(super) fn zoom_range(&self) -> (f64, f64) {
         let st = self.st();
         let (tl, tr) = (st.t_left(), st.t_right());
-        let half = (tr - tl) / ZOOMS[self.s.zoom_idx.min(ZOOMS.len() - 1)] / 2.0;
-        let centre = self.s.zoom_centre.clamp(tl + half, tr - half);
+        let half = (tr - tl) / self.s.zoom_factor / 2.0;
+        // Not `clamp`: at factor 1 rounding can leave no room between the limits.
+        let centre = self.s.zoom_centre.max(tl + half).min(tr - half);
         (centre - half, centre + half)
+    }
+
+    /// Middle of the zoom window in divisions above the centre, kept on the screen.
+    pub(super) fn zoom_middle(&self) -> f64 {
+        let limit = VDIVS / 2.0 * (1.0 - 1.0 / self.s.zoom_height);
+        self.s.zoom_middle.clamp(-limit, limit)
+    }
+
+    /// The part of the main screen that the zoom window shows.
+    pub(super) fn zoom_rect(&self, plot: Rect, t_to_x: &dyn Fn(f64) -> f32) -> Rect {
+        let (a, b) = self.zoom_range();
+        let div_h = plot.height() / VDIVS as f32;
+        let middle = plot.center().y - self.zoom_middle() as f32 * div_h;
+        let half = plot.height() / 2.0 / self.s.zoom_height as f32;
+        Rect::from_x_y_ranges(t_to_x(a)..=t_to_x(b), middle - half..=middle + half)
+    }
+
+    pub(super) fn zoomed(&self) -> Zoomed {
+        let s = &self.s;
+        Zoomed {
+            on: s.zoom,
+            factor: s.zoom_factor,
+            centre: s.zoom_centre,
+            height: s.zoom_height,
+            middle: s.zoom_middle,
+        }
+    }
+
+    /// Show the area between two corners of the main screen in the zoom window.
+    pub(super) fn zoom_to_area(&mut self, plot: Rect, a: Pos2, b: Pos2) {
+        let area = Rect::from_two_pos(a, b).intersect(plot);
+        if area.width() < MIN_AREA_WIDTH {
+            return;
+        }
+        if !self.s.zoom {
+            self.zoom_back.clear();
+        }
+        self.zoom_back.push(self.zoomed());
+        if self.zoom_back.len() > ZOOM_STEPS {
+            self.zoom_back.remove(0);
+        }
+        let st = *self.st();
+        let part = ((area.center().x - plot.left()) / plot.width()) as f64;
+        self.s.zoom = true;
+        self.s.zoom_factor = ((plot.width() / area.width()) as f64).min(MAX_ZOOM);
+        self.s.zoom_centre = st.t_left() + part * (st.t_right() - st.t_left());
+        (self.s.zoom_height, self.s.zoom_middle) = if area.height() < MIN_AREA_HEIGHT {
+            (1.0, 0.0)
+        } else {
+            let div_h = plot.height() / VDIVS as f32;
+            let height = ((plot.height() / area.height()) as f64).min(MAX_HEIGHT);
+            (height, ((plot.center().y - area.center().y) / div_h) as f64)
+        };
+    }
+
+    /// Back to what was shown before the last area was zoomed into; with none left,
+    /// the zoom window closes.
+    pub(super) fn zoom_out(&mut self) {
+        if !self.s.zoom {
+            self.zoom_back.clear();
+            return;
+        }
+        let z = self.zoom_back.pop().unwrap_or(Zoomed { on: false, height: 1.0, middle: 0.0, ..self.zoomed() });
+        let s = &mut self.s;
+        (s.zoom, s.zoom_factor, s.zoom_centre) = (z.on, z.factor, z.centre);
+        (s.zoom_height, s.zoom_middle) = (z.height, z.middle);
     }
 
     pub(super) fn zoom_view(&mut self, ui: &mut Ui) {
@@ -56,35 +148,51 @@ impl OscApp {
         let clip = ui.painter_at(plot);
         let t_to_x = |t: f64| plot.left() + ((t - tl) / (tr - tl)) as f32 * plot.width();
         let div_h = plot.height() / VDIVS as f32;
+        let (height, middle) = (self.s.zoom_height, self.zoom_middle());
         if let Some(f) = &self.frame {
             for c in 0..2 {
                 let cs = st.ch[c];
                 if let (true, Some(d)) = (cs.on, &f.ch[c]) {
-                    let v_to_y = |v: f64| plot.center().y - (v / cs.vdiv() + cs.offset_div) as f32 * div_h;
+                    let v_to_y =
+                        |v: f64| plot.center().y - ((v / cs.vdiv() + cs.offset_div - middle) * height) as f32 * div_h;
                     let pts = trace_points(f, d, tl, tr, plot, &t_to_x, v_to_y);
                     draw_trace(&clip, pts, Stroke::new(1.4, CH_COLOR[c]));
                 }
             }
         }
-        let label = format!(
-            "ZOOM ×{}   {}/div   centre {}",
-            ZOOMS[self.s.zoom_idx.min(ZOOMS.len() - 1)],
+        let mut label = format!(
+            "ZOOM {}   {}/div   centre {}",
+            factor_text(self.s.zoom_factor),
             fmt_si((tr - tl) / HDIVS, "s"),
             fmt_si((tl + tr) / 2.0, "s")
         );
+        if height > 1.0 {
+            label.push_str(&format!("\nheight {}", factor_text(height)));
+            for (c, cs) in st.ch.iter().enumerate().filter(|(_, cs)| cs.on) {
+                label.push_str(&format!("   CH{} {}/div", c + 1, fmt_si(cs.vdiv() / height, cs.unit())));
+            }
+        }
         overlay_box(&clip, plot.left_top() + vec2(6.0, 6.0), Align2::LEFT_TOP, &label, Color32::from_gray(220));
 
-        // Drag to pan, wheel to change the factor.
+        // Drag to pan, wheel to change the factor, double click to go back.
         if resp.dragged() {
-            let dt = resp.drag_delta().x as f64 / plot.width() as f64 * (tr - tl);
-            self.s.zoom_centre = (tl + tr) / 2.0 - dt;
+            let delta = resp.drag_delta();
+            self.s.zoom_centre = (tl + tr) / 2.0 - delta.x as f64 / plot.width() as f64 * (tr - tl);
+            self.s.zoom_middle = middle + (delta.y / div_h) as f64 / height;
+        }
+        if resp.double_clicked() {
+            self.zoom_out();
         }
         if resp.hovered() {
             self.scroll_acc += ui.input(|i| i.smooth_scroll_delta().y);
             if self.scroll_acc.abs() > 40.0 {
-                let i = self.s.zoom_idx;
-                self.s.zoom_idx =
-                    if self.scroll_acc > 0.0 { (i + 1).min(ZOOMS.len() - 1) } else { i.saturating_sub(1) };
+                let now = self.s.zoom_factor;
+                let next = if self.scroll_acc > 0.0 {
+                    ZOOMS.into_iter().find(|&z| z > now * 1.001)
+                } else {
+                    ZOOMS.into_iter().rev().find(|&z| z < now / 1.001)
+                };
+                self.s.zoom_factor = next.unwrap_or(now);
                 self.scroll_acc = 0.0;
             }
         }
