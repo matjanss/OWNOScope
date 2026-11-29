@@ -4,6 +4,7 @@ mod acquisition;
 mod analysis;
 mod app;
 mod autoset;
+mod decode;
 mod demo;
 mod export;
 mod firmware;

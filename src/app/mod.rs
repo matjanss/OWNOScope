@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 use crate::acquisition::{self, Frame, Shared, SourceKind, Status};
 use crate::analysis::{self, Analysis};
 use crate::autoset::{self, AutoSet};
+use crate::decode::{self, Parity, UartSettings};
 use crate::export;
 use crate::firmware;
 use crate::measure::{self, DelaySettings, Metric, Stats};
@@ -66,6 +67,7 @@ pub struct Saved {
     fft_window: Window,
     /// Index into the list of frequency spans.
     fft_span: usize,
+    uart: UartSettings,
 }
 
 impl Default for Saved {
@@ -91,6 +93,7 @@ impl Default for Saved {
             fft_source: 0,
             fft_window: Window::Hann,
             fft_span: 0,
+            uart: UartSettings::default(),
         }
     }
 }
@@ -103,6 +106,7 @@ impl Saved {
         sanitize(&mut s.settings);
         s.cursor_ch = s.cursor_ch.min(1);
         s.fft_source = s.fft_source.min(1);
+        s.uart.channel = s.uart.channel.min(1);
         s.zoom_idx = s.zoom_idx.min(views::ZOOMS.len() - 1);
         s.fft_span = s.fft_span.min(views::SPANS.len() - 1);
         if !s.zoom_centre.is_finite() {
