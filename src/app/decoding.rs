@@ -1,5 +1,6 @@
 //! Decoding: the logic levels, the decoder controls and what is drawn on the screen.
 
+use super::display::Colours;
 use super::screen::{draw_trace, overlay_box};
 use super::*;
 use crate::decode::{i2c, spi};
@@ -322,6 +323,7 @@ impl OscApp {
         t_to_x: &dyn Fn(f64) -> f32,
         v_to_y: &dyn Fn(usize, f64) -> f32,
     ) {
+        let colours = self.s.colours;
         if self.frame.is_none() {
             return;
         }
@@ -333,7 +335,7 @@ impl OscApp {
                     for v in [logic.level - half, logic.level + half] {
                         let y = v_to_y(c, v);
                         let ends = [pos2(plot.left(), y), pos2(plot.right(), y)];
-                        let stroke = Stroke::new(1.0, CH_COLOR[c].gamma_multiply(0.6));
+                        let stroke = Stroke::new(1.0, colours.ch(c).gamma_multiply(0.6));
                         painter.add(egui::Shape::dashed_line(&ends, stroke, 3.0, 5.0));
                     }
                 }
@@ -342,7 +344,7 @@ impl OscApp {
         // From the bottom up: the status lines, then the lanes, with CH1 above CH2.
         let mut bottom = plot.bottom() - 12.0 - STATUS_HEIGHT * lanes.len() as f32;
         for lane in lanes.iter().rev() {
-            boxes(painter, &lane.boxes, bottom, CH_COLOR[lane.channel], t_to_x);
+            boxes(painter, &lane.boxes, bottom, colours.ch(lane.channel), t_to_x);
             bottom -= BOX_HEIGHT + 4.0;
             if !self.s.logic_trace {
                 continue;
@@ -351,18 +353,19 @@ impl OscApp {
             for &c in lane.traces.iter().rev() {
                 if let (Some(logic), Some((_, t0, f))) = (self.logic(c), self.visible(c)) {
                     let x = |i: f64| t_to_x(t0 + i * f.dt);
-                    logic_trace(painter, plot, &logic.levels, bottom, CH_COLOR[c], &x);
+                    logic_trace(painter, plot, &logic.levels, bottom, colours.ch(c), &x);
                     bottom -= LOGIC_HEIGHT + 8.0;
                 }
             }
         }
         for (k, lane) in lanes.iter().rev().enumerate() {
             let at = pos2(plot.left() + 8.0, plot.bottom() - 8.0 - STATUS_HEIGHT * k as f32);
-            overlay_box(painter, at, Align2::LEFT_BOTTOM, &lane.status, CH_COLOR[lane.channel]);
+            overlay_box(painter, at, Align2::LEFT_BOTTOM, &lane.status, colours.ch(lane.channel));
         }
     }
 
     pub(super) fn decoded_window(&mut self, ctx: &egui::Context) {
+        let colours = self.s.colours;
         if !self.s.decode_on {
             return;
         }
@@ -388,7 +391,7 @@ impl OscApp {
             }
             for lane in reading.lanes(&self.s) {
                 if rows.iter().all(|r| r.channel != lane.channel) {
-                    ui.label(RichText::new(lane.status).color(CH_COLOR[lane.channel]));
+                    ui.label(RichText::new(lane.status).color(colours.ch(lane.channel)));
                 }
             }
             ui.separator();
@@ -399,7 +402,7 @@ impl OscApp {
                     }
                     ui.end_row();
                     for row in &rows {
-                        let colour = if row.error { OVERLOAD_COLOR } else { CH_COLOR[row.channel] };
+                        let colour = if row.error { OVERLOAD_COLOR } else { colours.ch(row.channel) };
                         for cell in &row.cells {
                             ui.label(RichText::new(cell).monospace().color(colour));
                         }
@@ -413,12 +416,13 @@ impl OscApp {
 
     /// Controls for the logic threshold of a channel.
     fn threshold_rows(&mut self, ui: &mut Ui, c: usize) {
+        let colours = self.s.colours;
         let unit = self.st().ch[c].unit();
         let step = self.st().ch[c].vdiv() / 50.0;
         let now = self.logic(c);
         let swing = self.frame.as_ref().map_or(0.0, |f| crate::analysis::min_swing(&f.settings, c));
         ui.horizontal(|ui| {
-            ui.label(RichText::new(format!("CH{} threshold", c + 1)).color(CH_COLOR[c]));
+            ui.label(RichText::new(format!("CH{} threshold", c + 1)).color(colours.ch(c)));
             let th = &mut self.s.logic[c];
             ui.selectable_value(&mut th.manual, false, "Auto").on_hover_text("In the middle of the signal");
             if ui.selectable_label(th.manual, "Manual").clicked() && !th.manual {
@@ -448,6 +452,7 @@ impl OscApp {
     }
 
     pub(super) fn decode_box(&mut self, ui: &mut Ui) {
+        let colours = self.s.colours;
         egui::CollapsingHeader::new(RichText::new("Serial decode").strong()).default_open(cfg!(test)).show(ui, |ui| {
             ui.checkbox(&mut self.s.decode_on, "Decode");
             if !self.s.decode_on {
@@ -464,7 +469,7 @@ impl OscApp {
                     self.s.uart.channels().to_vec()
                 }
                 Protocol::I2c => {
-                    ui.horizontal(|ui| channel_choice(ui, "Clock (SCL)", &mut self.s.i2c.scl));
+                    ui.horizontal(|ui| channel_choice(ui, colours, "Clock (SCL)", &mut self.s.i2c.scl));
                     ui.label(RichText::new(format!("Data (SDA) on CH{}", self.s.i2c.sda() + 1)).weak().small());
                     vec![0, 1]
                 }
@@ -484,19 +489,20 @@ impl OscApp {
                 if ui.add_enabled(!text.is_empty(), egui::Button::new(label)).clicked() {
                     ui.ctx().copy_text(text.clone());
                 }
-                ui.add(egui::Label::new(RichText::new(text).monospace().small().color(CH_COLOR[c])).wrap());
+                ui.add(egui::Label::new(RichText::new(text).monospace().small().color(colours.ch(c))).wrap());
             }
             ui.label(RichText::new("Decodes what is on screen. Stop to read it at leisure.").weak().small());
         });
     }
 
     fn uart_rows(&mut self, ui: &mut Ui) {
+        let colours = self.s.colours;
         let u = &mut self.s.uart;
         egui::Grid::new("ugrid").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
             ui.label("Channel");
             ui.horizontal(|ui| {
-                ui.selectable_value(&mut u.channel, 0, RichText::new("CH1").color(CH_COLOR[0]));
-                ui.selectable_value(&mut u.channel, 1, RichText::new("CH2").color(CH_COLOR[1]));
+                ui.selectable_value(&mut u.channel, 0, RichText::new("CH1").color(colours.ch(0)));
+                ui.selectable_value(&mut u.channel, 1, RichText::new("CH2").color(colours.ch(1)));
                 ui.selectable_value(&mut u.channel, decode::BOTH, "Both")
                     .on_hover_text("Two lines in the same format, such as send and receive");
             });
@@ -545,10 +551,11 @@ impl OscApp {
     }
 
     fn spi_rows(&mut self, ui: &mut Ui) {
+        let colours = self.s.colours;
         let step = self.st().tdiv() / 100.0;
         let s = &mut self.s.spi;
         egui::Grid::new("spigrid").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
-            channel_choice(ui, "Clock", &mut s.clock);
+            channel_choice(ui, colours, "Clock", &mut s.clock);
             ui.end_row();
             ui.label("Read on");
             ui.horizontal(|ui| {
@@ -585,11 +592,11 @@ impl OscApp {
 }
 
 /// Which channel carries a line of a bus.
-fn channel_choice(ui: &mut Ui, label: &str, channel: &mut usize) {
+fn channel_choice(ui: &mut Ui, colours: Colours, label: &str, channel: &mut usize) {
     ui.label(label);
     ui.horizontal(|ui| {
-        ui.selectable_value(channel, 0, RichText::new("CH1").color(CH_COLOR[0]));
-        ui.selectable_value(channel, 1, RichText::new("CH2").color(CH_COLOR[1]));
+        ui.selectable_value(channel, 0, RichText::new("CH1").color(colours.ch(0)));
+        ui.selectable_value(channel, 1, RichText::new("CH2").color(colours.ch(1)));
     });
 }
 

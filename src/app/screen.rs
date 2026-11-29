@@ -13,6 +13,7 @@ impl OscApp {
         }
         painter.rect_filled(plot, 2.0, BG);
         let st = *self.st();
+        let colours = self.s.colours;
         let (tl, tr) = (st.t_left(), st.t_right());
         let t_to_x = |t: f64| plot.left() + ((t - tl) / (tr - tl)) as f32 * plot.width();
         let x_to_t = |x: f32| tl + ((x - plot.left()) / plot.width()) as f64 * (tr - tl);
@@ -31,7 +32,7 @@ impl OscApp {
         let cursor_to_y = |v: f64| plot.center().y - ((v / cursor_per_div + cursor_offset) as f32) * div_h;
         let y_to_cursor = |y: f32| (((plot.center().y - y) / div_h) as f64 - cursor_offset) * cursor_per_div;
 
-        grid(&painter, plot, HDIVS as usize, VDIVS as usize);
+        grid(&painter, plot, HDIVS as usize, VDIVS as usize, self.s.grid);
         let cy = plot.center().y;
 
         let clip = ui.painter_at(plot);
@@ -48,14 +49,16 @@ impl OscApp {
                 }
             }
         }
-        if self.s.persistence && self.history.len() > 1 {
+        if self.uses_raster() {
+            self.draw_persistence(&clip, plot);
+        } else if self.s.persist == Persist::Recent && self.history.len() > 1 {
             let n = self.history.len();
             for (k, old) in self.history.iter().take(n - 1).enumerate() {
                 let fade = (k as f32 + 1.0) / n as f32;
                 for c in 0..2 {
                     if let (true, Some(d)) = (st.ch[c].on, &old.ch[c]) {
-                        let pts = trace_points(old, d, tl, tr, plot, &t_to_x, |v| v_to_y(c, v));
-                        draw_trace(&clip, pts, Stroke::new(1.0, CH_COLOR[c].gamma_multiply(0.05 + 0.35 * fade)));
+                        let stroke = Stroke::new(1.0, colours.ch(c).gamma_multiply(0.05 + 0.35 * fade));
+                        self.trace(&clip, old, d, (tl, tr), plot, &t_to_x, |v| v_to_y(c, v), stroke);
                     }
                 }
             }
@@ -64,18 +67,19 @@ impl OscApp {
         // Traces
         if let Some(f) = self.frame.clone() {
             for c in 0..2 {
-                if !st.ch[c].on {
+                // Colour-graded persistence already holds the newest capture.
+                if !st.ch[c].on || self.graded_screen() {
                     continue;
                 }
                 if let Some(d) = &f.ch[c] {
-                    let pts = trace_points(&f, d, tl, tr, plot, &t_to_x, |v| v_to_y(c, v));
-                    draw_trace(&clip, pts, Stroke::new(1.4, CH_COLOR[c]));
+                    let stroke = Stroke::new(1.4, colours.ch(c));
+                    self.trace(&clip, &f, d, (tl, tr), plot, &t_to_x, |v| v_to_y(c, v), stroke);
                 }
             }
             if let Some(m) = analysis::math_trace(self.s.math, &f) {
                 // The math trace has its own scale, with zero at the centre.
-                let pts = trace_points(&f, &m.data, tl, tr, plot, &t_to_x, |v| cy - (v / m.per_div) as f32 * div_h);
-                draw_trace(&clip, pts, Stroke::new(1.2, MATH_COLOR));
+                let to_y = |v| cy - (v / m.per_div) as f32 * div_h;
+                self.trace(&clip, &f, &m.data, (tl, tr), plot, &t_to_x, to_y, Stroke::new(1.2, colours.math()));
             }
         }
 
@@ -169,7 +173,7 @@ impl OscApp {
                 continue;
             }
             let y = v_to_y(c, 0.0).clamp(plot.top(), plot.bottom());
-            marker_right(&painter, pos2(plot.left() - 2.0, y), CH_COLOR[c], &format!("{}", c + 1));
+            marker_right(&painter, pos2(plot.left() - 2.0, y), colours.ch(c), &format!("{}", c + 1));
         }
         // Trigger level on the right edge
         let ts = st.trigger.source;
@@ -209,7 +213,7 @@ impl OscApp {
                         if cs.invert { " INV" } else { "" },
                         if cs.current { format!(" {}/A", fmt_knob(cs.volts_per_amp, "V")) } else { String::new() }
                     ),
-                    CH_COLOR[c],
+                    colours.ch(c),
                 ));
             }
         }
@@ -245,7 +249,7 @@ impl OscApp {
         ));
         if let Some(m) = self.frame.as_ref().and_then(|f| analysis::math_trace(self.s.math, f)) {
             let scale = if has_prefix(m.unit) { fmt_knob(m.per_div, m.unit) } else { fmt_unit(m.per_div, m.unit) };
-            info.push((format!("{} {scale}/div", math_label(self.s.math)), MATH_COLOR));
+            info.push((format!("{} {scale}/div", math_label(self.s.math)), colours.math()));
         }
         let mut y = plot.top() + 6.0;
         for (txt, col) in info {
@@ -367,6 +371,7 @@ impl OscApp {
     /// signal at that time.
     pub(super) fn pointer_lines(&self, t: f64, div: f64) -> Vec<(String, Color32)> {
         let st = self.st();
+        let colours = self.s.colours;
         let mut lines = vec![(format!("t {}", fmt_si(t, "s")), Color32::from_gray(230))];
         let signed = |text: String| if text.starts_with('-') { text } else { format!("+{text}") };
         if self.s.cursor_mode == CursorMode::Time {
@@ -385,13 +390,13 @@ impl OscApp {
             if cs.on {
                 let signal = self.frame.as_ref().and_then(|f| f.value_at(f.ch[c].as_ref()?, t));
                 let name = format!("CH{}", c + 1);
-                trace(&name, (div - cs.offset_div) * cs.vdiv(), signal, cs.unit(), CH_COLOR[c]);
+                trace(&name, (div - cs.offset_div) * cs.vdiv(), signal, cs.unit(), colours.ch(c));
             }
         }
         if let Some(f) = &self.frame
             && let Some(m) = analysis::math_trace(self.s.math, f)
         {
-            trace("Math", div * m.per_div, f.value_at(&m.data, t), m.unit, MATH_COLOR);
+            trace("Math", div * m.per_div, f.value_at(&m.data, t), m.unit, colours.math());
         }
         if self.s.cursor_mode == CursorMode::Volts {
             let c = self.cursor_channel();
@@ -613,27 +618,34 @@ pub(super) fn trace_points(
 }
 
 /// Division lines, the centre axes with their fine ticks and the frame.
-pub(super) fn grid(painter: &egui::Painter, plot: Rect, columns: usize, rows: usize) {
+/// `brightness` is 1 for the grid as designed, 0 for hardly any.
+pub(super) fn grid(painter: &egui::Painter, plot: Rect, columns: usize, rows: usize, brightness: f32) {
+    // Towards or away from the background.
+    let shade = |c: Color32| {
+        let part = |c: u8, bg: u8| (bg as f32 + (c as f32 - bg as f32) * brightness).clamp(0.0, 255.0) as u8;
+        Color32::from_rgb(part(c.r(), BG.r()), part(c.g(), BG.g()), part(c.b(), BG.b()))
+    };
+    let (minor, axis) = (shade(GRID), shade(GRID_AXIS));
     for i in 0..=columns {
         let x = plot.left() + plot.width() * i as f32 / columns as f32;
-        let col = if i * 2 == columns { GRID_AXIS } else { GRID };
+        let col = if i * 2 == columns { axis } else { minor };
         painter.line_segment([pos2(x, plot.top()), pos2(x, plot.bottom())], Stroke::new(1.0, col));
     }
     for i in 0..=rows {
         let y = plot.top() + plot.height() * i as f32 / rows as f32;
-        let col = if i * 2 == rows { GRID_AXIS } else { GRID };
+        let col = if i * 2 == rows { axis } else { minor };
         painter.line_segment([pos2(plot.left(), y), pos2(plot.right(), y)], Stroke::new(1.0, col));
     }
     let centre = plot.center();
     for i in 0..columns * 5 {
         let x = plot.left() + plot.width() * i as f32 / (columns * 5) as f32;
-        painter.line_segment([pos2(x, centre.y - 3.0), pos2(x, centre.y + 3.0)], Stroke::new(1.0, GRID_AXIS));
+        painter.line_segment([pos2(x, centre.y - 3.0), pos2(x, centre.y + 3.0)], Stroke::new(1.0, axis));
     }
     for i in 0..rows * 5 {
         let y = plot.top() + plot.height() * i as f32 / (rows * 5) as f32;
-        painter.line_segment([pos2(centre.x - 3.0, y), pos2(centre.x + 3.0, y)], Stroke::new(1.0, GRID_AXIS));
+        painter.line_segment([pos2(centre.x - 3.0, y), pos2(centre.x + 3.0, y)], Stroke::new(1.0, axis));
     }
-    painter.rect_stroke(plot, 2.0, Stroke::new(1.0, GRID_AXIS), StrokeKind::Inside);
+    painter.rect_stroke(plot, 2.0, Stroke::new(1.0, axis), StrokeKind::Inside);
 }
 
 /// Draw a trace, broken where there is no value.

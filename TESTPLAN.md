@@ -39,6 +39,7 @@ and those that need you, the scope and some signals (section "Your tests").
 | 2026-11-29 | `cargo test`: 95 tests, including thresholds set by hand, every word length with both stop-bit counts and bit orders, the list as CSV, and two-channel decoding in the window | Pass |
 | 2026-11-29 | Demo signal decoded on both channels, CH1 threshold by hand: logic traces, character boxes, controls and list look right (screenshots) | Pass |
 | 2026-11-29 | `cargo test`: 116 tests, including I2C (repeated start, broken bytes, a record begun mid-transfer), SPI (four modes, 4 to 32 bits, both orders, cut records) and both in the window | Pass |
+| 2026-11-29 | `cargo test`: 124 tests, including persistence times and counts, restart on a new view, holding while stopped, dots, old settings carried over | Pass |
 
 **Averaging and rise time.** An edge faster than the sample spacing always gave a
 trigger point halfway between two samples. Averaging then moved each capture by that
@@ -93,6 +94,7 @@ Views and Measurements menus (the screen was blanked).
 | 2026-11-29 | Live window, two serial lines from the generator at 9600 baud: boxes, logic traces and status lines right (screenshot) | Pass |
 | 2026-11-29 | Run D, `--bench i2c` and `--bench spi`: write, read at 400 kHz, repeated start, unanswered address at 10 kHz; SPI modes 0 to 3, 1 MHz, 4, 12 and 16 bits, LSB first, long pauses; 8 captures each | 13 of 13 pass |
 | 2026-11-29 | Live window, I2C write and read from the generator at 100 µs/div: boxes, logic traces and status line right (screenshot) | Pass |
+| 2026-11-29 | Run E: infinite colour-graded persistence of a 1 kHz square and an unsynchronised 3 kHz sine, and dots with changed colours (screenshots) | Pass |
 
 **The generator as a reference.** Frequencies, duty cycles, delays and serial data are
 reliable. Levels are not: the DAC read 0.08 V for 0 and 2.40 V for 2.5. Its sine runs
@@ -218,6 +220,13 @@ not wait for it.
       level). Change span, window and source.
 - [ ] XY with two sines: line, circle and Lissajous figures look right.
 - [ ] Zoom and FFT together in a small window (900 × 560) stay usable.
+
+### Display
+- [ ] Persistence 0.5 to 30 s on a signal that changes: old traces leave after the time;
+      Stop holds the picture; "Clear" empties it.
+- [ ] Colour by rate with a rare glitch among a regular signal: it shows in blue.
+- [ ] Persistence stays smooth over minutes (frame rate in the top right).
+- [ ] Dots at 20 ns/div and slower; colour and grid choices remembered after a restart.
 
 ### Probe ratios and histogram
 - [ ] ×10 probe with the matching ratio selected shows the right voltages; check one

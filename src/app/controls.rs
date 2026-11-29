@@ -15,13 +15,15 @@ impl OscApp {
             self.delay_box(ui);
             self.math_cursor_box(ui);
             self.views_box(ui);
+            self.display_box(ui);
             self.decode_box(ui);
             self.connection_box(ui);
         });
     }
 
     pub(super) fn channel_box(&mut self, ui: &mut Ui, c: usize) {
-        let color = CH_COLOR[c];
+        let colours = self.s.colours;
+        let color = colours.ch(c);
         egui::CollapsingHeader::new(RichText::new(format!("Channel {}", c + 1)).color(color).strong())
             .id_salt(("chbox", c))
             .default_open(true)
@@ -223,6 +225,7 @@ impl OscApp {
     }
 
     pub(super) fn trigger_box(&mut self, ui: &mut Ui) {
+        let colours = self.s.colours;
         egui::CollapsingHeader::new(RichText::new("Trigger").color(TRIG_COLOR).strong()).default_open(true).show(
             ui,
             |ui| {
@@ -231,8 +234,8 @@ impl OscApp {
                 egui::Grid::new("tgrid").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
                     ui.label("Source");
                     ui.horizontal(|ui| {
-                        ui.selectable_value(&mut st.trigger.source, 0, RichText::new("CH1").color(CH_COLOR[0]));
-                        ui.selectable_value(&mut st.trigger.source, 1, RichText::new("CH2").color(CH_COLOR[1]));
+                        ui.selectable_value(&mut st.trigger.source, 0, RichText::new("CH1").color(colours.ch(0)));
+                        ui.selectable_value(&mut st.trigger.source, 1, RichText::new("CH2").color(colours.ch(1)));
                     });
                     ui.end_row();
 
@@ -277,22 +280,23 @@ impl OscApp {
     }
 
     pub(super) fn delay_box(&mut self, ui: &mut Ui) {
+        let colours = self.s.colours;
         egui::CollapsingHeader::new(RichText::new("Delay measurement").strong()).default_open(true).show(ui, |ui| {
             let before = self.s.delay;
             let d = &mut self.s.delay;
             egui::Grid::new("dgrid").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
                 ui.label("From");
                 ui.horizontal(|ui| {
-                    ui.selectable_value(&mut d.from_ch, 0, RichText::new("CH1").color(CH_COLOR[0]));
-                    ui.selectable_value(&mut d.from_ch, 1, RichText::new("CH2").color(CH_COLOR[1]));
+                    ui.selectable_value(&mut d.from_ch, 0, RichText::new("CH1").color(colours.ch(0)));
+                    ui.selectable_value(&mut d.from_ch, 1, RichText::new("CH2").color(colours.ch(1)));
                     ui.selectable_value(&mut d.from_slope, Slope::Rising, "↑");
                     ui.selectable_value(&mut d.from_slope, Slope::Falling, "↓");
                 });
                 ui.end_row();
                 ui.label("To next");
                 ui.horizontal(|ui| {
-                    ui.selectable_value(&mut d.to_ch, 0, RichText::new("CH1").color(CH_COLOR[0]));
-                    ui.selectable_value(&mut d.to_ch, 1, RichText::new("CH2").color(CH_COLOR[1]));
+                    ui.selectable_value(&mut d.to_ch, 0, RichText::new("CH1").color(colours.ch(0)));
+                    ui.selectable_value(&mut d.to_ch, 1, RichText::new("CH2").color(colours.ch(1)));
                     ui.selectable_value(&mut d.to_slope, Slope::Rising, "↑");
                     ui.selectable_value(&mut d.to_slope, Slope::Falling, "↓");
                 });
@@ -310,6 +314,7 @@ impl OscApp {
     }
 
     pub(super) fn math_cursor_box(&mut self, ui: &mut Ui) {
+        let colours = self.s.colours;
         egui::CollapsingHeader::new(RichText::new("Math & cursors").strong()).default_open(cfg!(test)).show(ui, |ui| {
             egui::Grid::new("mgrid").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
                 ui.label("Math trace");
@@ -343,13 +348,13 @@ impl OscApp {
                 if self.s.cursor_mode == CursorMode::Volts {
                     ui.label("Cursor channel");
                     ui.horizontal(|ui| {
-                        ui.selectable_value(&mut self.s.cursor_ch, 0, RichText::new("CH1").color(CH_COLOR[0]));
-                        ui.selectable_value(&mut self.s.cursor_ch, 1, RichText::new("CH2").color(CH_COLOR[1]));
+                        ui.selectable_value(&mut self.s.cursor_ch, 0, RichText::new("CH1").color(colours.ch(0)));
+                        ui.selectable_value(&mut self.s.cursor_ch, 1, RichText::new("CH2").color(colours.ch(1)));
                         if self.s.math != MathOp::Off {
                             ui.selectable_value(
                                 &mut self.s.cursor_ch,
                                 MATH_CURSOR,
-                                RichText::new("Math").color(MATH_COLOR),
+                                RichText::new("Math").color(colours.math()),
                             );
                         }
                     });
@@ -357,7 +362,6 @@ impl OscApp {
                 }
             });
             ui.separator();
-            ui.checkbox(&mut self.s.persistence, "Persistence (afterglow of recent captures)");
             ui.horizontal(|ui| {
                 if ui.button("Save reference").clicked() {
                     self.reference = self.frame.clone();
@@ -384,6 +388,7 @@ impl OscApp {
     }
 
     pub(super) fn views_box(&mut self, ui: &mut Ui) {
+        let colours = self.s.colours;
         let rate = self.sample_rate();
         egui::CollapsingHeader::new(RichText::new("Views").strong()).default_open(cfg!(test)).show(ui, |ui| {
             let s = &mut self.s;
@@ -431,8 +436,8 @@ impl OscApp {
                     egui::Grid::new("fgrid").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
                         ui.label("Source");
                         ui.horizontal(|ui| {
-                            ui.selectable_value(&mut s.fft_source, 0, RichText::new("CH1").color(CH_COLOR[0]));
-                            ui.selectable_value(&mut s.fft_source, 1, RichText::new("CH2").color(CH_COLOR[1]));
+                            ui.selectable_value(&mut s.fft_source, 0, RichText::new("CH1").color(colours.ch(0)));
+                            ui.selectable_value(&mut s.fft_source, 1, RichText::new("CH2").color(colours.ch(1)));
                         });
                         ui.end_row();
                         ui.label("Window");

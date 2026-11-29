@@ -26,7 +26,12 @@ No Java, no Mono, no libusb: one Rust program for macOS (Apple silicon), Linux a
   and a histogram
 - Math trace: CH1 + − × ÷ CH2, or inverted CH1 / CH2, with its own readings,
   statistics and voltage cursors
-- Time and level cursors, reference trace, persistence (afterglow), overload warning
+- Time and level cursors, reference trace, overload warning
+- Display options: lines or dots, trace colours, grid brightness, and persistence: the
+  last 10 captures, 0.5 to 30 s, or infinite, optionally colour-graded by how often
+  the signal passes (blue rarely, red every time). Timed and graded persistence start
+  again when ranges, timebase or trigger point change, hold still while stopped, and
+  are not shown in the XY view, which keeps the last 10
 - Zoom window: drag over an area of the screen to look at it enlarged, in time and
   height (a flat drag zooms in time only); double click goes back a step
 - XY plot, and FFT spectrum: five window shapes, dB or linear RMS
@@ -200,6 +205,7 @@ recommended extensions (rust-analyzer, CodeLLDB, Even Better TOML).
 | `src/analysis.rs` | readings, overload and math trace derived from one capture |
 | `src/autoset.rs` | auto set |
 | `src/spectrum.rs` | FFT |
+| `src/persistence.rs` | counts behind timed and colour-graded persistence |
 | `src/decode.rs`, `src/decode/` | logic levels; UART, I2C and SPI decoding |
 | `src/headless.rs` | checks without the window |
 | `src/bench/` | bench tests with the signal generator |
