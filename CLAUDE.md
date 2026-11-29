@@ -40,7 +40,7 @@ commands over USB serial; commands in its README. In that folder: `pio test -e n
 - Wiring: GPIO25 → scope CH1, GPIO26 → CH2, grounds joined, probes ×1. GPIO16/17
   belong to the PSRAM.
 - Uploaded and checked 2026-11-29: `--bench` (49 tests, about 2 min) passes except
-  for the auto set bug in TODO.md. Run it after changes to capture, trigger, readings,
+  for the auto set bug listed under TBD in TODO.md. Run it after changes to capture, trigger, readings,
   decoding or auto set, and add a case for new features the generator can feed.
 
 ## Facts verified on real hardware (Linux, 2026-11)
