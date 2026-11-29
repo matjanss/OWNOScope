@@ -64,6 +64,20 @@ impl OscApp {
                     });
                     ui.end_row();
 
+                    ui.label("Low-pass");
+                    let name = |hz: f64| if hz > 0.0 { fmt_knob(hz, "Hz") } else { "Off".into() };
+                    egui::ComboBox::from_id_salt(("lowpass", c))
+                        .width(86.0)
+                        .selected_text(name(ch.low_pass))
+                        .show_ui(ui, |ui| {
+                            for hz in LOW_PASS {
+                                ui.selectable_value(&mut ch.low_pass, hz, name(hz));
+                            }
+                        })
+                        .response
+                        .on_hover_text("Software filter that removes noise above this frequency");
+                    ui.end_row();
+
                     ui.label("Position");
                     ui.horizontal(|ui| {
                         ui.add(
@@ -110,6 +124,20 @@ impl OscApp {
                 if ui.add(egui::Slider::new(&mut pct, 0.0..=100.0).suffix(" %").fixed_decimals(0)).changed() {
                     st.hpos = pct / 100.0;
                 }
+                ui.end_row();
+
+                ui.label("Average");
+                let name = |n: u16| if n > 1 { format!("{n} captures") } else { "Off".into() };
+                egui::ComboBox::from_id_salt("average")
+                    .width(110.0)
+                    .selected_text(name(st.average))
+                    .show_ui(ui, |ui| {
+                        for n in AVERAGES {
+                            ui.selectable_value(&mut st.average, n, name(n));
+                        }
+                    })
+                    .response
+                    .on_hover_text("Mean of the last triggered captures: less noise on a repeating signal");
                 ui.end_row();
 
                 ui.label("Sample rate");

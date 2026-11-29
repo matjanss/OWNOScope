@@ -7,7 +7,17 @@ use crate::settings::Settings;
 pub const DT: f64 = 1e-6;
 
 pub fn frame(settings: Settings, ch: [Option<Vec<f32>>; 2]) -> Frame {
-    Frame { dt: DT, t0: 0.0, ch, hw_freq: [None, None], triggered: true, source: SourceKind::Demo, seq: 1, settings }
+    Frame {
+        dt: DT,
+        t0: 0.0,
+        ch,
+        hw_freq: [None, None],
+        triggered: true,
+        source: SourceKind::Demo,
+        seq: 1,
+        settings,
+        unprocessed: [None, None],
+    }
 }
 
 /// Square wave of `period` samples, high for the first half, shifted by `delay` samples.

@@ -36,13 +36,13 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 - [ ] Check on hardware: software trigger window at the fastest timebases
 
 ## 3. Next features
-- [ ] Auto-lock to signal: automatic trigger level and timebase; test low-frequency
-      signals (the spec reports the stock autoset can misfire there). Needs section 1
+- [x] Auto-lock to signal: automatic trigger level and timebase (low frequencies down
+      to a few hertz are tested in simulation; check on the bench, see TESTPLAN.md)
 - [x] More measurements: fall time, +width / −width, overshoot, preshoot,
       Vtop, Vbase, Vamp, phase CH1→CH2 (Yes)
 - [x] Choose which measurements are shown (Yes)
 - [x] Statistics (min / max / mean / σ) for every measurement (SW)
-- [ ] Averaging acquisition, 2/4/8/16/64 (Yes)
+- [x] Averaging acquisition, 2/4/8/16/64 (Yes)
 - [ ] Peak detect (Yes, USB: command exists, always set to off; data layout unchecked)
 - [x] Save/recall to file: settings, waveforms, reference trace (Yes)
 - [ ] Zoom window on the captured record (Yes)
@@ -56,7 +56,8 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 - [ ] Roll mode, then timebases from 500 ms to 100 s/div (SW, USB)
 - [ ] Trigger level to ±5 divisions (Yes; now limited by the driver's clamp)
 - [ ] External trigger in / pass-fail out on the multi port (Yes, USB)
-- [ ] Custom probe ratio; per-channel low-pass filter (SW)
+- [ ] Custom probe ratio (SW)
+- [x] Per-channel low-pass filter (SW)
 - [x] Screenshot export button (Yes)
 - [ ] High-resolution mode by oversampling (SW)
 - [ ] Intensity (colour-graded) persistence (SW)

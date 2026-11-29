@@ -69,6 +69,7 @@ pub fn from_csv(text: &str, settings: Settings) -> Result<Frame, String> {
         source: SourceKind::Demo,
         seq: 0,
         settings,
+        unprocessed: [None, None],
     })
 }
 

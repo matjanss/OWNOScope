@@ -3,10 +3,13 @@
 mod acquisition;
 mod analysis;
 mod app;
+mod autoset;
 mod demo;
 mod export;
 mod firmware;
+mod headless;
 mod measure;
+mod processing;
 mod settings;
 #[cfg(test)]
 mod testutil;
@@ -20,6 +23,13 @@ fn main() -> eframe::Result {
     let mut setup = None;
     if args.iter().any(|a| a == "--probe") {
         probe(args.iter().any(|a| a == "--download-firmware"));
+        return Ok(());
+    }
+    if args.iter().any(|a| a == "--autoset") {
+        if let Err(e) = headless::autoset(args.iter().any(|a| a == "--demo")) {
+            eprintln!("FAILED: {e}");
+            std::process::exit(1);
+        }
         return Ok(());
     }
     let mut i = 1;
@@ -54,7 +64,8 @@ fn main() -> eframe::Result {
   --setup <file.json>       start with a setup saved from the File menu
   --screenshot <file.png>   draw ~120 frames, save the window as PNG and exit
   --probe                   check the scope over USB without opening the window
-  --download-firmware       with --probe: fetch the scope's FPGA image if missing"
+  --download-firmware       with --probe: fetch the scope's FPGA image if missing
+  --autoset [--demo]        run auto set without the window and print the result"
                 );
                 return Ok(());
             }

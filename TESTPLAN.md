@@ -20,6 +20,8 @@ and those that need you, the scope and some signals (section "Your tests").
 | 2026-11-29 | `--probe` with checked command replies: all settings accepted | Pass |
 | 2026-11-29 | Live view: open CH2 input (about 4 counts of noise) shows no frequency or delay | Pass |
 | 2026-11-29 | Live view: signal above the screen range marks CH1 readings in red | Pass |
+| 2026-11-29 | `--autoset` with CH1 on the probe output: locks at 1.000 kHz, 5 Vpp, triggered, 3 of 3 runs | Pass (about 3 s) |
+| 2026-11-29 | `--autoset`, open CH2: picks 50 mV/div because the input picks up about 60 mV of slow noise | Expected, see below |
 
 ## Your tests
 
@@ -34,3 +36,30 @@ and those that need you, the scope and some signals (section "Your tests").
 - [ ] Math ÷ with CH2 crossing zero: the trace has gaps, not spikes to zero.
 - [ ] Fastest timebases (20–200 ns/div) with a fast edge: is the trace steady at the
       trigger point?
+
+### Measurements
+- [ ] Compare frequency, Vpp, top/base, widths, rise and fall time against a signal
+      with known values (a function generator, or the probe output: 1 kHz, 5 V).
+- [ ] Phase CH1→CH2 with the same signal on both channels reads about 0°.
+- [ ] Menu "Measurements": tick and untick readings; "Statistics" rows; "Reset".
+- [ ] Restart the app: chosen readings and statistics checkbox are remembered.
+
+### File menu
+- [ ] Save CSV, then Load reference with that file: the grey trace overlaps the signal.
+- [ ] Save image: the PNG shows the whole window.
+- [ ] Save setup, change several controls, Load setup: everything returns.
+
+### Averaging and low-pass
+- [ ] Average 16 on the probe signal: noise shrinks, edges stay sharp and in place.
+- [ ] Average with Normal and Single trigger modes behaves sensibly.
+- [ ] Low-pass 10 kHz on a noisy input removes the noise without shifting edges.
+
+### Auto set
+- [ ] Signals of about 2 Hz, 50 Hz, 1 kHz, 100 kHz, 1 MHz and 10 MHz: ends triggered
+      with 2 to 8 periods on screen.
+- [ ] 100 mV, 1 V and 20 V signals, and one with a large DC offset.
+- [ ] ×10 probe setting.
+- [ ] Signal on CH2 only (probe on CH1 left open): which channel does it pick? An open
+      input with noise above 30 mV counts as a signal and may need a higher threshold.
+- [ ] Nothing connected: controls are left as they were, or noise is shown clearly.
+- [ ] "Cancel auto set", and turning a knob while it runs, both stop it.

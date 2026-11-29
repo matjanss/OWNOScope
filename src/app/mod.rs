@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::acquisition::{self, Frame, Shared, SourceKind, Status};
 use crate::analysis::{self, Analysis};
+use crate::autoset::{self, AutoSet};
 use crate::export;
 use crate::firmware;
 use crate::measure::{DelaySettings, Metric, Stats};
@@ -110,6 +111,9 @@ pub struct OscApp {
     /// What `analysis` was calculated for: visible window and delay setup.
     analyzed: Option<(f64, f64, DelaySettings)>,
     acquisition: Option<std::thread::JoinHandle<()>>,
+    auto: Option<AutoSet>,
+    /// Clock for `auto`.
+    started: Instant,
     stats: Stats,
     /// Statistics per channel and reading, in the order of `Metric::ALL`.
     meas_stats: [[Stats; Metric::ALL.len()]; 2],
@@ -164,6 +168,8 @@ impl OscApp {
             analysis: Analysis::default(),
             analyzed: None,
             acquisition: Some(acquisition),
+            auto: None,
+            started: Instant::now(),
             stats: Stats::default(),
             meas_stats: Default::default(),
             drag: None,
@@ -223,6 +229,7 @@ impl OscApp {
             self.frame = Some(f);
             self.analyzed = None;
             self.analyze();
+            self.auto_set_frame();
             if self.frame.as_ref().is_some_and(|f| f.triggered) {
                 self.collect_statistics();
             }
@@ -268,6 +275,7 @@ impl eframe::App for OscApp {
         if ctx.input(|i| i.key_pressed(egui::Key::Space)) && ctx.memory(|m| m.focused().is_none()) {
             self.toggle_run();
         }
+        self.check_auto_set();
         self.take_frame();
         self.analyze();
 
@@ -333,6 +341,12 @@ fn sanitize(s: &mut Settings) {
     if !s.ch[source].on && s.ch[1 - source].on {
         s.trigger.source = 1 - source;
     }
+    for c in &mut s.ch {
+        if !(c.low_pass.is_finite() && c.low_pass >= 0.0) {
+            c.low_pass = 0.0;
+        }
+    }
+    s.average = s.average.clamp(1, 64);
     if !s.trigger.level.is_finite() {
         s.trigger.level = 0.0;
     }

@@ -4,51 +4,45 @@ use super::*;
 
 impl OscApp {
     pub(super) fn auto_set(&mut self) {
-        let meas = self.analysis.meas;
-        let st = &mut self.s.settings;
-        let mut lanes = Vec::new();
-        for c in 0..2 {
-            if st.ch[c].on {
-                lanes.push(c);
-            }
-        }
-        let n = lanes.len().max(1) as f64;
-        for (k, &c) in lanes.iter().enumerate() {
-            let Some(m) = meas[c] else { continue };
-            let probe = st.ch[c].probe as f64;
-            // Each visible channel gets its own band of the screen.
-            let band = VDIVS / n * 0.75;
-            let mut idx = VDIV.len() - 1;
-            for (i, v) in VDIV.iter().enumerate() {
-                if m.vpp / (v * probe) <= band {
-                    idx = i;
-                    break;
-                }
-            }
-            st.ch[c].vdiv_idx = idx;
-            let vd = VDIV[idx] * probe;
-            let centre = VDIVS / 2.0 - (k as f64 + 0.5) * VDIVS / n;
-            st.ch[c].offset_div = (centre - (m.vmax + m.vmin) / 2.0 / vd).clamp(-4.0, 4.0);
-        }
-        let src = st.trigger.source;
-        if let Some(m) = meas[src].or(meas[0]).or(meas[1]) {
-            st.trigger.level = (m.vmax + m.vmin) / 2.0;
-            if let Some(p) = m.period {
-                // About three periods across the screen.
-                let want = 3.0 * p / HDIVS;
-                let mut idx = TDIV.len() - 1;
-                for (i, t) in TDIV.iter().enumerate() {
-                    if *t >= want {
-                        idx = i;
-                        break;
-                    }
-                }
-                st.tdiv_idx = idx;
-            }
-        }
-        st.trigger.mode = TrigMode::Auto;
-        st.running = true;
+        let auto = AutoSet::start(self.s.settings, self.started.elapsed());
+        self.s.settings = auto.wanted;
+        self.auto = Some(auto);
+        self.message = Some("Auto set: looking for the signal…".into());
         self.reset_statistics();
+    }
+
+    pub(super) fn cancel_auto_set(&mut self) {
+        if let Some(auto) = self.auto.take() {
+            self.s.settings = auto.original;
+            self.message = Some("Auto set cancelled.".into());
+        }
+    }
+
+    /// Touching a control, or stopping, takes over from auto set.
+    pub(super) fn check_auto_set(&mut self) {
+        let Some(auto) = &self.auto else { return };
+        if self.s.settings != auto.wanted {
+            self.auto = None;
+            self.message = Some("Auto set stopped: the settings were changed.".into());
+        } else if self.started.elapsed() > auto.deadline() {
+            self.cancel_auto_set();
+            self.message = Some("Auto set gave up: no captures arrived.".into());
+        }
+    }
+
+    pub(super) fn auto_set_frame(&mut self) {
+        let now = self.started.elapsed();
+        let (Some(auto), Some(f)) = (&mut self.auto, &self.frame) else { return };
+        match auto.frame(f, now) {
+            autoset::Step::Wait => {}
+            autoset::Step::Apply(s) => self.s.settings = s,
+            autoset::Step::Done(s, text) => {
+                self.s.settings = s;
+                self.message = Some(text);
+                self.auto = None;
+                self.reset_statistics();
+            }
+        }
     }
 
     pub(super) fn save_csv(&mut self) {

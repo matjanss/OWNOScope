@@ -14,6 +14,8 @@ Targets macOS (Apple silicon), Linux, Windows. No libusb, no Java/Mono.
 - `src/vds1022.rs` USB protocol, flash/calibration parsing, FPGA upload, data frames
 - `src/acquisition.rs` capture thread, software trigger, demo/scope switching
 - `src/analysis.rs` everything derived from one capture (pure, tested)
+- `src/autoset.rs` auto set state machine; `src/headless.rs` runs it without a window
+  (`--autoset [--demo]`); `src/processing.rs` filter/averaging; `src/export.rs` CSV
 - `src/measure.rs` measurements and delay between edges (with statistics)
 - `src/app/` window: `screen.rs` plot, `controls.rs` side panel, `readouts.rs`, `toolbar.rs`;
   `src/settings.rs` settings; `src/demo.rs` demo signal
@@ -29,5 +31,5 @@ Targets macOS (Apple silicon), Linux, Windows. No libusb, no Java/Mono.
 - macOS build and USB access; Windows (needs WinUSB via Zadig).
 - Slowest timebase is 200 ms (no roll mode).
 
-## Next planned feature (full list: TODO.md; tests: TESTPLAN.md)
-Auto-lock to signal (automatic trigger level and timebase).
+## Next steps
+See TODO.md for open features and TESTPLAN.md for bench tests still to be done.
