@@ -1,7 +1,7 @@
 //! Side panel with the instrument controls.
 
 use super::screen::math_label;
-use super::views::{SPANS, ZOOMS};
+use super::views::{SPANS, ZOOMS, factor_text};
 use super::*;
 
 impl OscApp {
@@ -393,20 +393,37 @@ impl OscApp {
                         ui.label("Factor");
                         egui::ComboBox::from_id_salt("zoomf")
                             .width(80.0)
-                            .selected_text(format!("×{}", ZOOMS[s.zoom_idx]))
+                            .selected_text(factor_text(s.zoom_factor))
                             .show_ui(ui, |ui| {
-                                for (i, z) in ZOOMS.iter().enumerate() {
-                                    ui.selectable_value(&mut s.zoom_idx, i, format!("×{z}"));
+                                for z in ZOOMS {
+                                    ui.selectable_value(&mut s.zoom_factor, z, factor_text(z));
                                 }
                             });
                         ui.end_row();
+                        if s.zoom_height > 1.0 {
+                            ui.label("Height");
+                            ui.horizontal(|ui| {
+                                ui.label(factor_text(s.zoom_height));
+                                if ui.button("Whole height").clicked() {
+                                    (s.zoom_height, s.zoom_middle) = (1.0, 0.0);
+                                }
+                            });
+                            ui.end_row();
+                        }
                     });
                     ui.label(
-                        RichText::new("Drag on either screen to move; wheel on the zoom changes the factor.")
-                            .weak()
-                            .small(),
+                        RichText::new(
+                            "Move it by dragging the shaded part or the zoom screen; the wheel there changes the factor.",
+                        )
+                        .weak()
+                        .small(),
                     );
                 }
+                ui.label(
+                    RichText::new("Drag over an area of the screen to zoom into it, double click to go back.")
+                        .weak()
+                        .small(),
+                );
                 ui.checkbox(&mut s.fft, "Spectrum (FFT)");
                 if s.fft {
                     egui::Grid::new("fgrid").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {

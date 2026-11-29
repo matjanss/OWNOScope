@@ -27,7 +27,9 @@ No Java, no Mono, no libusb: one Rust program for macOS (Apple silicon), Linux a
 - Math trace: CH1 + − × ÷ CH2, or inverted CH1 / CH2, with its own readings,
   statistics and voltage cursors
 - Time and level cursors, reference trace, persistence (afterglow), overload warning
-- XY plot, zoom window, and FFT spectrum: five window shapes, dB or linear RMS
+- Zoom window: drag over an area of the screen to look at it enlarged, in time and
+  height (a flat drag zooms in time only); double click goes back a step
+- XY plot, and FFT spectrum: five window shapes, dB or linear RMS
   scale, peak and pointer readout, two frequency cursors (drag them on the
   spectrum), and a list of the frequencies found, which can be copied
 - Serial (UART) decoding with automatic bit rate
@@ -43,7 +45,8 @@ Mouse: the pointer over the screen reads the time and, per trace, the level wher
 is and the signal at that time; with cursors on, also its distance from both. Drag the
 coloured markers on the left (channel position), the orange marker
 on the right (trigger level) and the triangle on top (trigger point). The mouse wheel
-over the screen changes time/div.
+over the screen changes time/div. Dragging anywhere else on the screen selects an
+area to zoom into; with the zoom open, dragging its shaded part moves it.
 
 Keyboard (F1 or the "Keys" button shows this list):
 

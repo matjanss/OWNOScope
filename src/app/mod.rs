@@ -64,9 +64,17 @@ pub struct Saved {
     /// Plot CH1 against CH2 instead of against time.
     xy: bool,
     zoom: bool,
-    zoom_idx: usize,
+    /// How many times narrower than the screen the zoom window is.
+    zoom_factor: f64,
     /// Middle of the zoom window, seconds from the trigger.
     zoom_centre: f64,
+    /// How many times lower than the screen the zoom window is; 1 shows all of it.
+    zoom_height: f64,
+    /// Its middle, in divisions above the centre of the screen.
+    zoom_middle: f64,
+    /// The place in `ZOOMS`, as older versions saved the factor.
+    #[serde(rename = "zoom_idx", skip_serializing)]
+    old_zoom_idx: Option<usize>,
     fft: bool,
     fft_source: usize,
     fft_window: Window,
@@ -97,8 +105,11 @@ impl Default for Saved {
             statistics: false,
             xy: false,
             zoom: false,
-            zoom_idx: 2,
+            zoom_factor: 10.0,
             zoom_centre: 0.0,
+            zoom_height: 1.0,
+            zoom_middle: 0.0,
+            old_zoom_idx: None,
             fft: false,
             fft_source: 0,
             fft_window: Window::Hann,
@@ -116,11 +127,26 @@ impl Saved {
     pub fn read(path: &std::path::Path) -> Result<Saved, String> {
         let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
         let mut s: Saved = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+        s.tidy();
+        Ok(s)
+    }
+
+    /// Pull saved values into the ranges the program supports.
+    fn tidy(&mut self) {
+        let s = self;
         s.settings.sanitize();
         s.cursor_ch = s.cursor_ch.min(MATH_CURSOR);
         s.fft_source = s.fft_source.min(1);
         s.uart.channel = s.uart.channel.min(1);
-        s.zoom_idx = s.zoom_idx.min(views::ZOOMS.len() - 1);
+        if let Some(i) = s.old_zoom_idx.take() {
+            s.zoom_factor = views::ZOOMS[i.min(views::ZOOMS.len() - 1)];
+        }
+        let within = |v: f64, lo: f64, hi: f64| if v.is_finite() { v.clamp(lo, hi) } else { lo };
+        s.zoom_factor = within(s.zoom_factor, 1.0, views::MAX_ZOOM);
+        s.zoom_height = within(s.zoom_height, 1.0, views::MAX_HEIGHT);
+        if !s.zoom_middle.is_finite() {
+            s.zoom_middle = 0.0;
+        }
         s.fft_span = s.fft_span.min(views::SPANS.len() - 1);
         if !s.zoom_centre.is_finite() {
             s.zoom_centre = 0.0;
@@ -128,7 +154,6 @@ impl Saved {
         s.fft_cursor = s.fft_cursor.map(|hz| if hz.is_finite() { hz.max(0.0) } else { 0.0 });
         s.delay.from_ch = s.delay.from_ch.min(1);
         s.delay.to_ch = s.delay.to_ch.min(1);
-        Ok(s)
     }
 }
 
@@ -140,7 +165,10 @@ enum Drag {
     CursorT(usize),
     CursorV(usize),
     CursorF(usize),
-    Zoom,
+    /// Moving the zoom window; where it was taken hold of, from its middle.
+    Zoom(egui::Vec2),
+    /// Selecting an area to zoom into, from this corner.
+    Area(Pos2),
 }
 
 /// A saved capture shown in place of the live signal.
@@ -195,6 +223,8 @@ pub struct OscApp {
     image_request: Option<PathBuf>,
     reference: Option<Arc<Frame>>,
     opened: Option<Opened>,
+    /// What to return to from each area zoomed into.
+    zoom_back: Vec<views::Zoomed>,
     history: std::collections::VecDeque<Arc<Frame>>,
 }
 
@@ -224,7 +254,7 @@ impl OscApp {
 
     fn build(egui_ctx: &egui::Context, mut s: Saved, screenshot: Option<PathBuf>) -> Self {
         s.settings.running = true;
-        s.settings.sanitize();
+        s.tidy();
 
         let mut style = (*egui_ctx.global_style()).clone();
         style.visuals = egui::Visuals::dark();
@@ -264,6 +294,7 @@ impl OscApp {
             message: None,
             reference: None,
             opened: None,
+            zoom_back: Vec::new(),
             history: Default::default(),
             image_request: None,
             screenshot: screenshot.map(|path| ScreenshotJob {
@@ -658,6 +689,126 @@ mod tests {
         let lines = text(&app);
         assert_eq!(lines.last().unwrap(), "from V1 +1.000 V  V2 -2.000 V");
         assert!(!lines.iter().any(|l| l.starts_with("CH2")));
+    }
+
+    /// Pointer input on the main screen alone.
+    struct Mouse {
+        ctx: egui::Context,
+        time: f64,
+        at: Pos2,
+    }
+
+    impl Mouse {
+        const SIZE: egui::Vec2 = vec2(1060.0, 432.0);
+
+        fn pass(&mut self, app: &mut OscApp, events: Vec<egui::Event>) {
+            self.time += 0.05;
+            let input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Self::SIZE)),
+                time: Some(self.time),
+                events,
+                ..Default::default()
+            };
+            let mut output = self.ctx.run_ui(input, |ui| app.scope(ui));
+            output.textures_delta.clear();
+        }
+
+        fn move_to(&mut self, app: &mut OscApp, at: Pos2) {
+            self.at = at;
+            self.pass(app, vec![egui::Event::PointerMoved(at)]);
+        }
+
+        fn button(&mut self, app: &mut OscApp, pressed: bool) {
+            let (pos, button, modifiers) = (self.at, egui::PointerButton::Primary, egui::Modifiers::NONE);
+            self.pass(app, vec![egui::Event::PointerButton { pos, button, pressed, modifiers }]);
+        }
+
+        fn drag(&mut self, app: &mut OscApp, from: Pos2, to: Pos2) {
+            // Long enough since the last release not to count as a double click.
+            self.time += 1.0;
+            self.move_to(app, from);
+            self.button(app, true);
+            self.move_to(app, from + (to - from) * 0.5);
+            self.move_to(app, to);
+            self.button(app, false);
+        }
+
+        fn double_click(&mut self, app: &mut OscApp, at: Pos2) {
+            self.time += 1.0;
+            self.move_to(app, at);
+            for pressed in [true, false, true, false] {
+                self.button(app, pressed);
+            }
+        }
+    }
+
+    #[test]
+    fn dragging_over_an_area_zooms_into_it_and_a_double_click_goes_back() {
+        let ctx = egui::Context::default();
+        let mut s = Saved { cursor_mode: CursorMode::Time, cursor_t: [0.0, 1e-3], ..Saved::default() };
+        s.settings.source = SourcePref::Demo;
+        let mut app = OscApp::build(&ctx, s, None);
+        let mut mouse = Mouse { ctx, time: 0.0, at: Pos2::ZERO };
+        mouse.pass(&mut app, Vec::new());
+        // The plot is 1000 by 400 points: 100 per time division, 50 per volts division.
+        let at = |x: f32, y: f32| pos2(30.0 + x, 22.0 + y);
+        // 200 us/div with the trigger 15 % in.
+        let t = |x: f64| -3e-4 + x * 2e-6;
+        let near = |a: f64, b: f64| (a - b).abs() < 1e-6;
+
+        // Too small to mean anything.
+        mouse.drag(&mut app, at(600.0, 100.0), at(607.0, 200.0));
+        assert!(!app.s.zoom);
+
+        mouse.drag(&mut app, at(600.0, 100.0), at(800.0, 200.0));
+        assert!(app.s.zoom);
+        let (a, b) = app.zoom_range();
+        assert!(near(a, t(600.0)) && near(b, t(800.0)), "{a} {b}");
+        // Two of the eight divisions, from 2 above the centre to the centre.
+        assert!((app.s.zoom_height - 4.0).abs() < 0.05 && (app.s.zoom_middle - 1.0).abs() < 0.05);
+        let first = app.zoomed();
+
+        // Inside the shaded part the zoom window moves; its size stays.
+        mouse.drag(&mut app, at(700.0, 150.0), at(650.0, 200.0));
+        let (a, b) = app.zoom_range();
+        assert!(near(a, t(550.0)) && near(b, t(750.0)), "{a} {b}");
+        assert!(app.s.zoom_height == first.height && app.s.zoom_middle.abs() < 0.05);
+        assert_eq!(app.zoom_back.len(), 1);
+
+        // A flat drag elsewhere zooms in time only.
+        mouse.drag(&mut app, at(300.0, 300.0), at(200.0, 310.0));
+        let (a, b) = app.zoom_range();
+        assert!(near(a, t(200.0)) && near(b, t(300.0)), "{a} {b}");
+        assert_eq!((app.s.zoom_height, app.s.zoom_middle), (1.0, 0.0));
+
+        // Cursors and markers drag as before. T2 is at 1 ms.
+        let before = app.zoomed();
+        mouse.drag(&mut app, at(650.0, 350.0), at(900.0, 250.0));
+        assert!((app.s.cursor_t[1] - t(900.0)).abs() < 3e-6, "{:?}", app.s.cursor_t);
+        let level = app.st().trigger.level;
+        mouse.drag(&mut app, at(999.0, 100.0), at(999.0, 60.0));
+        assert!(app.st().trigger.level != level);
+        assert_eq!(app.zoomed(), before);
+
+        mouse.double_click(&mut app, at(500.0, 200.0));
+        assert!(app.s.zoom && app.s.zoom_height == first.height);
+        mouse.double_click(&mut app, at(500.0, 200.0));
+        assert!(!app.s.zoom);
+        // Nothing left to go back from.
+        mouse.double_click(&mut app, at(500.0, 200.0));
+        assert!(!app.s.zoom && app.zoom_back.is_empty());
+        app.on_exit();
+    }
+
+    #[test]
+    fn an_old_zoom_factor_is_carried_over() {
+        let mut s: Saved = serde_json::from_str(r#"{"zoom": true, "zoom_idx": 4}"#).unwrap();
+        s.tidy();
+        assert_eq!(s.zoom_factor, 50.0);
+        assert!(!serde_json::to_string(&s).unwrap().contains("zoom_idx"));
+        let mut s: Saved = serde_json::from_str(r#"{"zoom_factor": 0.0, "zoom_height": 1e9}"#).unwrap();
+        s.tidy();
+        assert_eq!((s.zoom_factor, s.zoom_height), (1.0, views::MAX_HEIGHT));
     }
 
     #[test]

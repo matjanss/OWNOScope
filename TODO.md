@@ -31,7 +31,7 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
       (run F shifts the `TDIV` indices); old CSV files must still load
 - [x] Pointer readout on the main screen: time and value under the mouse, and the
       distance from a cursor (OWA, SW)
-- [ ] Drag over an area to zoom into it, double click to go back (OWA, SW; builds on
+- [x] Drag over an area to zoom into it, double click to go back (OWA, SW; builds on
       the zoom window, whose factors are a fixed list now; dragging the markers and
       cursors must keep working)
 
@@ -58,6 +58,7 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 - [ ] Faster timebases, 10 and 5 ns/div: only 10 and 5 samples per screen at 100 MS/s;
       `--trigger-check` must pass at them; setups store the timebase as an index into
       `TDIV`, so convert saved settings and setup files, or they shift by two steps
+      (capture files store seconds already: `settings::nearest_tdiv`)
 - [ ] Trigger level to ±5 divisions (now limited by the driver's clamp)
 - [ ] Trigger holdoff in hardware (command exists, fixed at 100 ns)
 - [ ] Pulse-width and slope triggers (if this grows too large, leave it for its own run)

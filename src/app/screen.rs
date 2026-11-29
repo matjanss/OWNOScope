@@ -81,12 +81,9 @@ impl OscApp {
 
         // The part shown in the zoom window
         if self.s.zoom {
-            let (a, b) = self.zoom_range();
-            let shade = Color32::from_white_alpha(14);
-            clip.rect_filled(Rect::from_x_y_ranges(t_to_x(a)..=t_to_x(b), plot.y_range()), 0.0, shade);
-            for x in [t_to_x(a), t_to_x(b)] {
-                clip.line_segment([pos2(x, plot.top()), pos2(x, plot.bottom())], Stroke::new(1.0, GRID_AXIS));
-            }
+            let area = self.zoom_rect(plot, &t_to_x);
+            clip.rect_filled(area, 0.0, Color32::from_white_alpha(14));
+            clip.rect_stroke(area, 0.0, Stroke::new(1.0, GRID_AXIS), StrokeKind::Inside);
         }
 
         if self.s.uart.on {
@@ -279,7 +276,8 @@ impl OscApp {
             );
         }
 
-        if let Some(p) = resp.hover_pos().filter(|p| plot.contains(*p)) {
+        let moving = matches!(self.drag, Some(Drag::Zoom(_) | Drag::Area(_)));
+        if let Some(p) = resp.hover_pos().filter(|p| !moving && plot.contains(*p)) {
             let t = x_to_t(p.x);
             // How far down from the centre, in divisions.
             let div = ((cy - p.y) / div_h) as f64;
@@ -288,8 +286,10 @@ impl OscApp {
 
         // ---- Interaction
         let ptr = resp.interact_pointer_pos().or(resp.hover_pos());
+        // Take hold of what was under the pointer when the button went down: it has
+        // moved on since.
         if resp.drag_started()
-            && let Some(p) = ptr
+            && let Some(p) = ui.input(|i| i.pointer.press_origin()).or(ptr)
         {
             self.drag = self.pick_drag(p, plot, &t_to_x, &v_to_y, &cursor_to_y);
         }
@@ -307,7 +307,17 @@ impl OscApp {
                 Drag::TrigPos => {
                     st.hpos = (((p.x - plot.left()) / plot.width()) as f64).clamp(0.0, 1.0);
                 }
-                Drag::Zoom => self.s.zoom_centre = x_to_t(p.x.clamp(plot.left(), plot.right())),
+                Drag::Zoom(held) => {
+                    let middle = p - held;
+                    self.s.zoom_centre = x_to_t(middle.x.clamp(plot.left(), plot.right()));
+                    self.s.zoom_middle = ((cy - middle.y) / div_h) as f64;
+                    self.s.zoom_middle = self.zoom_middle();
+                }
+                Drag::Area(from) => {
+                    let area = Rect::from_two_pos(from, p).intersect(plot);
+                    clip.rect_filled(area, 0.0, Color32::from_white_alpha(22));
+                    clip.rect_stroke(area, 0.0, Stroke::new(1.0, Color32::WHITE), StrokeKind::Inside);
+                }
                 Drag::CursorT(i) => self.s.cursor_t[i] = x_to_t(p.x.clamp(plot.left(), plot.right())),
                 Drag::CursorV(i) => self.s.cursor_v[i] = y_to_cursor(p.y.clamp(plot.top(), plot.bottom())),
                 // Dragged on the spectrum, never on this screen.
@@ -315,15 +325,27 @@ impl OscApp {
             }
         }
         if resp.drag_stopped() {
+            if let (Some(Drag::Area(from)), Some(to)) = (self.drag, ptr) {
+                self.zoom_to_area(plot, from, to);
+            }
             self.drag = None;
+        }
+        if resp.double_clicked() && ptr.is_some_and(|p| plot.contains(p)) {
+            self.zoom_out();
         }
         if let Some(p) = resp.hover_pos() {
             let hovered = self.pick_drag(p, plot, &t_to_x, &v_to_y, &cursor_to_y);
-            if hovered.is_some() || self.drag.is_some() {
-                ui.ctx().set_cursor_icon(match self.drag.or(hovered) {
-                    Some(Drag::TrigPos | Drag::CursorT(_) | Drag::Zoom) => egui::CursorIcon::ResizeHorizontal,
-                    _ => egui::CursorIcon::ResizeVertical,
-                });
+            let icon = match self.drag.or(hovered) {
+                // Hovering where an area would start: the ordinary pointer.
+                Some(Drag::Area(_)) if self.drag.is_none() => None,
+                Some(Drag::Area(_)) => Some(egui::CursorIcon::Crosshair),
+                Some(Drag::Zoom(_)) => Some(egui::CursorIcon::Move),
+                Some(Drag::TrigPos | Drag::CursorT(_)) => Some(egui::CursorIcon::ResizeHorizontal),
+                Some(_) => Some(egui::CursorIcon::ResizeVertical),
+                None => None,
+            };
+            if let Some(icon) = icon {
+                ui.ctx().set_cursor_icon(icon);
             }
             // Mouse wheel over the screen changes time/div.
             let dy = ui.input(|i| i.smooth_scroll_delta().y);
@@ -427,11 +449,18 @@ impl OscApp {
             }
             CursorMode::Off => {}
         }
-        // Anywhere else moves the zoom window there.
-        if self.s.zoom && plot.contains(p) {
-            return Some(Drag::Zoom);
+        if !plot.contains(p) {
+            return None;
         }
-        None
+        // The shaded part moves the zoom window; it can be only a few points wide.
+        if self.s.zoom {
+            let area = self.zoom_rect(plot, t_to_x);
+            if area.expand(5.0).contains(p) {
+                return Some(Drag::Zoom(p - area.center()));
+            }
+        }
+        // Anywhere else selects an area to zoom into.
+        Some(Drag::Area(p))
     }
 }
 

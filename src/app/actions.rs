@@ -148,6 +148,7 @@ impl OscApp {
                 setup.settings.running = true;
                 self.close_capture();
                 self.s = setup;
+                self.zoom_back.clear();
                 self.reset_statistics();
                 self.message = Some(format!("Setup loaded from {}", path.display()));
             }
