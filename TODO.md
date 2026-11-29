@@ -82,8 +82,8 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 - [x] Bug: with the Mac set to light, the plot was dark and the rest of the window
       light: both of egui's themes are styled now, and the plots have a light palette
       (`src/app/theme.rs`)
-- [ ] Settings page, reached from the menu, first with the appearance: follow the
-      system, dark or light, each complete (decide whether the plot stays dark in light)
+- [x] Settings page (File → Settings…), first with the appearance: follow the system,
+      dark or light; the plots follow, or stay dark if chosen
 - [ ] An X in the top right corner of every view that opens below the main screen (zoom,
       spectrum and the others), to close it without the menu
 - [ ] Name: "OWNO Scope" wherever people read it (window title, toolbar, help text,

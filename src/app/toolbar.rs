@@ -76,6 +76,10 @@ impl OscApp {
                 if ui.button("Load setup…").clicked() {
                     self.load_setup();
                 }
+                ui.separator();
+                if ui.button("Settings…").on_hover_text("Dark or light appearance").clicked() {
+                    self.show_settings = true;
+                }
             });
             if ui.button("Device log").clicked() {
                 self.show_log = !self.show_log;

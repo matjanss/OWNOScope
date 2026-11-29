@@ -65,6 +65,7 @@ pub struct Saved {
     /// Trace colours on a dark screen, and on a light one.
     colours: display::Colours,
     light_colours: display::Colours,
+    appearance: theme::Appearance,
     /// Keep the scope screen dark when the window is light.
     dark_screen: bool,
     /// Readings shown in the table.
@@ -124,6 +125,7 @@ impl Default for Saved {
             grid: 1.0,
             colours: Default::default(),
             light_colours: display::Colours::light(),
+            appearance: Default::default(),
             dark_screen: false,
             metrics: Metric::defaults(),
             statistics: false,
@@ -268,6 +270,7 @@ pub struct OscApp {
     /// The list of decoded characters.
     show_decoded: bool,
     show_keys: bool,
+    show_settings: bool,
     /// The user closed the firmware question without answering it.
     firmware_dismissed: bool,
     download: Option<mpsc::Receiver<Result<PathBuf, String>>>,
@@ -335,6 +338,7 @@ impl OscApp {
         install_font(egui_ctx);
 
         theme::install_style(egui_ctx);
+        egui_ctx.set_theme(s.appearance.preference());
 
         let shared = Shared::new(s.settings, s.firmware_override.clone());
         let acquisition = acquisition::spawn(shared.clone(), egui_ctx.clone());
@@ -351,6 +355,7 @@ impl OscApp {
             meas_stats: Default::default(),
             math_stats: Default::default(),
             show_keys: false,
+            show_settings: false,
             drag: None,
             scroll_acc: 0.0,
             show_log: false,
@@ -514,6 +519,8 @@ impl OscApp {
     /// One frame of the whole window.
     fn draw(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
+        // A change of appearance shows from the next frame on.
+        ctx.set_theme(self.s.appearance.preference());
         self.dark = ui.visuals().dark_mode;
         self.handle_screenshot(&ctx);
         self.handle_image_request(&ctx);
@@ -555,6 +562,7 @@ impl OscApp {
         self.components_window(&ctx);
         self.decoded_window(&ctx);
         self.keys_window(&ctx);
+        self.settings_window(&ctx);
         self.firmware_dialog(&ctx);
         self.push_settings();
     }
@@ -767,6 +775,32 @@ mod tests {
             assert_eq!(panel.r() < 128, dark);
             assert_eq!(app.screen_pal().background.r() < 128, dark);
             assert_eq!(ctx.global_style().spacing.item_spacing, vec2(6.0, 5.0));
+        }
+        app.on_exit();
+    }
+
+    #[test]
+    fn the_chosen_appearance_overrides_the_system() {
+        use theme::Appearance;
+        let ctx = egui::Context::default();
+        let mut s = Saved { appearance: Appearance::Light, ..Saved::default() };
+        s.settings.source = SourcePref::Demo;
+        let mut app = OscApp::build(&ctx, s, None);
+        app.show_settings = true;
+        for (appearance, dark_screen, window, screen) in [
+            (Appearance::Light, false, false, false),
+            (Appearance::Light, true, false, true),
+            (Appearance::Dark, false, true, true),
+            (Appearance::System, false, false, false),
+        ] {
+            (app.s.appearance, app.s.dark_screen) = (appearance, dark_screen);
+            for _ in 0..3 {
+                // A light system throughout.
+                let input = egui::RawInput { system_theme: Some(egui::Theme::Light), ..Default::default() };
+                let mut output = ctx.run_ui(input, |ui| app.draw(ui));
+                output.textures_delta.clear();
+            }
+            assert_eq!((app.ui_pal().dark, app.screen_pal().dark), (window, screen), "{appearance:?}");
         }
         app.on_exit();
     }

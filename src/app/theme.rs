@@ -5,6 +5,35 @@ use egui::Theme;
 
 use super::*;
 
+/// Whether the window is dark or light.
+#[derive(Clone, Copy, PartialEq, Debug, Default, Serialize, Deserialize)]
+pub enum Appearance {
+    #[default]
+    System,
+    Dark,
+    Light,
+}
+
+impl Appearance {
+    const ALL: [Appearance; 3] = [Appearance::System, Appearance::Dark, Appearance::Light];
+
+    fn label(self) -> &'static str {
+        match self {
+            Appearance::System => "Follow the system",
+            Appearance::Dark => "Dark",
+            Appearance::Light => "Light",
+        }
+    }
+
+    pub(super) fn preference(self) -> egui::ThemePreference {
+        match self {
+            Appearance::System => egui::ThemePreference::System,
+            Appearance::Dark => egui::ThemePreference::Dark,
+            Appearance::Light => egui::ThemePreference::Light,
+        }
+    }
+}
+
 /// The colours that egui's own style does not give.
 pub(super) struct Palette {
     pub dark: bool,
@@ -133,5 +162,23 @@ impl OscApp {
     /// Trace colours on the screen.
     pub(super) fn screen_colours(&self) -> display::Colours {
         if self.screen_pal().dark { self.s.colours } else { self.s.light_colours }
+    }
+
+    /// Choices about the program rather than the measurement.
+    pub(super) fn settings_window(&mut self, ctx: &egui::Context) {
+        let mut open = self.show_settings;
+        egui::Window::new("Settings").open(&mut open).resizable(false).show(ctx, |ui| {
+            ui.label(RichText::new("Appearance").strong());
+            for a in Appearance::ALL {
+                ui.radio_value(&mut self.s.appearance, a, a.label());
+            }
+            ui.add_space(6.0);
+            ui.add_enabled(
+                self.s.appearance != Appearance::Dark,
+                egui::Checkbox::new(&mut self.s.dark_screen, "Keep the scope screen dark when light"),
+            )
+            .on_disabled_hover_text("The screen is dark already");
+        });
+        self.show_settings = open;
     }
 }
