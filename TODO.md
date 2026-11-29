@@ -67,7 +67,7 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 - [x] Eight named reference traces instead of one (loaded from the files of run B)
 
 ### Run F: triggers and fastest timebases (USB, scope plugged in, signal on CH1)
-- [ ] Faster timebases, 10 and 5 ns/div: only 10 and 5 samples per screen at 100 MS/s;
+- [x] Faster timebases, 10 and 5 ns/div: only 10 and 5 samples per screen at 100 MS/s;
       `--trigger-check` must pass at them; setups store the timebase as an index into
       `TDIV`, so convert saved settings and setup files, or they shift by two steps
       (capture files store seconds already: `settings::nearest_tdiv`)

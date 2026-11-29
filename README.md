@@ -7,7 +7,8 @@ No Java, no Mono, no libusb: one Rust program for macOS (Apple silicon), Linux a
 
 - Live two-channel display (10 × 8 divisions), Run / Stop / Single
 - Volts/div 5 mV … 5 V (×1 … ×1000 probe), DC / AC / GND coupling, position
-- Time/div 20 ns … 200 ms, trigger point anywhere on screen
+- Time/div 5 ns … 200 ms, trigger point anywhere on screen (at 5 and 10 ns the screen
+  holds only 5 and 10 samples; the trace between them is reconstructed)
 - Edge trigger on CH1 or CH2, rising or falling, Auto / Normal / Single, and a
   Force button to capture without waiting for the trigger
 - Invert per channel (screen, trigger, readings, math and export all follow)

@@ -608,7 +608,7 @@ mod tests {
         };
         s.decode_on = true;
         // 2 ms/div shows enough of the demo square wave to decode it as serial data.
-        s.settings.tdiv_idx = 15;
+        s.settings.tdiv_idx = 17;
         s.settings.average = 4;
         s.settings.ch[1].low_pass = 10e3;
         for size in [[1360.0, 820.0], [900.0, 560.0]] {
@@ -870,7 +870,7 @@ mod tests {
             fft_cursor: [1000.0, 3000.0],
             fft_window: Window::Hamming,
             // Enough periods on screen to separate the harmonics.
-            settings: Settings { tdiv_idx: 15, ..Settings::default() },
+            settings: Settings { tdiv_idx: 17, ..Settings::default() },
             ..Saved::default()
         };
         for size in [[1360.0, 820.0], [900.0, 560.0]] {
@@ -888,7 +888,7 @@ mod tests {
 
     #[test]
     fn an_opened_capture_replaces_the_signal_until_run() {
-        let live = Settings { tdiv_idx: 15, ..Settings::default() };
+        let live = Settings { tdiv_idx: 17, ..Settings::default() };
         let mut app = draw(Saved { settings: live, ..Saved::default() }, [1360.0, 820.0]);
         // Save what is on screen, as if the scope had been on a slower timebase.
         let text = export::to_csv(app.frame.as_ref().unwrap(), app.st());
@@ -898,7 +898,7 @@ mod tests {
         let samples = capture.frame.ch[0].as_ref().unwrap().len();
         app.show_capture(capture, std::path::Path::new("/somewhere/saved.csv"));
         assert_eq!(app.opened.as_ref().unwrap().name, "saved.csv");
-        assert!(!app.st().running && app.st().tdiv_idx == 15 && app.st().ch[1].on);
+        assert!(!app.st().running && app.st().tdiv_idx == 17 && app.st().ch[1].on);
         assert!((app.analysis.meas[0].unwrap().freq.unwrap() - 1000.0).abs() < 5.0);
         assert!(app.stats.n == 1);
 
@@ -1075,9 +1075,49 @@ mod tests {
     #[test]
     fn partial_setup_files_get_defaults() {
         let s: Saved = serde_json::from_str(r#"{"settings": {"tdiv_idx": 3, "ch": [{"vdiv_idx": 2}, {}]}}"#).unwrap();
-        assert_eq!(s.settings.tdiv_idx, 3);
+        // An old file's place in the shorter list, converted.
+        let mut s = s;
+        s.tidy();
+        assert_eq!(s.settings.tdiv(), 200e-9);
         assert_eq!(s.settings.ch[0].vdiv_idx, 2);
         assert_eq!(s.metrics, Metric::defaults());
+    }
+
+    /// The settings kept between runs are stored in another format than setup files.
+    #[test]
+    fn kept_settings_come_back() {
+        #[derive(Default)]
+        struct Store(std::collections::HashMap<String, String>);
+        impl eframe::Storage for Store {
+            fn get_string(&self, key: &str) -> Option<String> {
+                self.0.get(key).cloned()
+            }
+            fn set_string(&mut self, key: &str, value: String) {
+                self.0.insert(key.into(), value);
+            }
+            fn remove_string(&mut self, key: &str) {
+                self.0.remove(key);
+            }
+            fn flush(&mut self) {}
+        }
+        let mut store = Store::default();
+        let s = Saved {
+            persist: Persist::Seconds(2.0),
+            decode_on: true,
+            settings: Settings { tdiv_idx: 1, ..Settings::default() },
+            ..Saved::default()
+        };
+        eframe::set_value(&mut store, "k", &s);
+        let mut back: Saved = eframe::get_value(&store, "k").unwrap();
+        back.tidy();
+        assert!(back.settings == s.settings && back.persist == s.persist && back.decode_on);
+        // As the version before stored them.
+        let old = store.0["k"].replace("tdiv:1e-8,", "tdiv_idx:12,");
+        assert!(old.contains("tdiv_idx:12"), "{old}");
+        store.0.insert("k".into(), old);
+        let mut back: Saved = eframe::get_value(&store, "k").unwrap();
+        back.tidy();
+        assert_eq!(back.settings.tdiv(), 200e-6);
     }
 
     #[test]

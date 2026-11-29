@@ -153,7 +153,7 @@ pub fn trigger_check() -> Result<(), String> {
     let thread = acquisition::spawn(shared.clone(), egui::Context::default());
     println!("time/div  triggered   edge position in samples: mean  (min .. max)");
     let result = (|| {
-        for tdiv_idx in 0..=15 {
+        for tdiv_idx in 0..=crate::settings::nearest_tdiv(2e-3) {
             s.tdiv_idx = tdiv_idx;
             *shared.settings.lock().unwrap() = s;
             shared.generation.fetch_add(1, Ordering::Release);

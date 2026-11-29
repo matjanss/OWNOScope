@@ -569,7 +569,7 @@ pub(super) fn trace_points(
         }
     } else if n * 4 < w && d[a..b].iter().all(|v| v.is_finite()) {
         // sin(x)/x reconstruction for very few samples on screen
-        let steps = (w / n.max(1)).clamp(4, 32);
+        let steps = (w / n.max(1)).clamp(4, 128);
         let half = 12i64;
         for i in a..b - 1 {
             for s in 0..steps {

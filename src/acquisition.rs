@@ -585,7 +585,7 @@ mod tests {
     #[test]
     fn fast_timebases_allow_for_the_hardware_offset() {
         let s = Settings { tdiv_idx: 0, ..Settings::default() };
-        assert_eq!(s.screen_samples(), 20);
+        assert_eq!(s.screen_samples(), 5);
         assert!(trigger_window(&s) >= 20.0);
         assert_eq!(trigger_window(&Settings::default()), 2500.0);
     }
