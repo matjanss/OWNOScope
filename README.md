@@ -6,14 +6,15 @@ No Java, no Mono, no libusb: one Rust program for macOS (Apple silicon), Linux a
 ## What it does
 
 - Live two-channel display (10 × 8 divisions), Run / Stop / Single
-- Volts/div 5 mV … 5 V (×1 or ×10 probe), DC / AC / GND coupling, position
+- Volts/div 5 mV … 5 V (×1 … ×1000 probe), DC / AC / GND coupling, position
 - Time/div 20 ns … 200 ms, trigger point anywhere on screen
 - Edge trigger on CH1 or CH2, rising or falling, Auto / Normal / Single
 - Measurements: frequency, period, Vpp, max, min, mean, RMS, top, base, amplitude,
   duty, pulse widths, rise and fall time, overshoot, preshoot, phase; pick which are
   shown, with optional statistics
 - **Delay measurement** from an edge on one channel to the next edge on the other
-  (or the same) channel, with running mean / min / max / σ statistics and a trend line
+  (or the same) channel, with running mean / min / max / σ statistics, a trend line
+  and a histogram
 - Math trace: CH1 + − × ÷ CH2, or inverted CH1 / CH2
 - Time and voltage cursors, reference trace, persistence (afterglow), overload warning
 - XY plot, zoom window, and FFT spectrum (four window shapes, peak and pointer readout)

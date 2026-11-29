@@ -17,7 +17,7 @@ use crate::analysis::{self, Analysis};
 use crate::autoset::{self, AutoSet};
 use crate::export;
 use crate::firmware;
-use crate::measure::{DelaySettings, Metric, Stats};
+use crate::measure::{self, DelaySettings, Metric, Stats};
 use crate::settings::*;
 use crate::spectrum::{self, Window};
 
@@ -148,6 +148,7 @@ pub struct OscApp {
     drag: Option<Drag>,
     scroll_acc: f32,
     show_log: bool,
+    show_histogram: bool,
     /// The user closed the firmware question without answering it.
     firmware_dismissed: bool,
     download: Option<mpsc::Receiver<Result<PathBuf, String>>>,
@@ -203,6 +204,7 @@ impl OscApp {
             drag: None,
             scroll_acc: 0.0,
             show_log: false,
+            show_histogram: false,
             firmware_dismissed: false,
             download: None,
             download_error: None,
@@ -334,6 +336,7 @@ impl eframe::App for OscApp {
             self.central(ui);
         });
         self.log_window(&ctx);
+        self.histogram_window(&ctx);
         self.firmware_dialog(&ctx);
         self.push_settings();
     }
@@ -356,7 +359,7 @@ impl eframe::App for OscApp {
 fn sanitize(s: &mut Settings) {
     for c in &mut s.ch {
         c.vdiv_idx = c.vdiv_idx.min(VDIV.len() - 1);
-        if c.probe != 1 && c.probe != 10 {
+        if !PROBES.contains(&c.probe) {
             c.probe = 1;
         }
         c.offset_div = c.offset_div.clamp(-4.0, 4.0);
