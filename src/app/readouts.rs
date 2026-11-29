@@ -3,43 +3,84 @@
 use super::*;
 
 impl OscApp {
-    pub(super) fn bottom_panel(&mut self, ui: &mut Ui) {
-        ui.add_space(4.0);
-        egui::Grid::new("meas").num_columns(10).striped(true).spacing([18.0, 3.0]).show(ui, |ui| {
-            for h in ["", "Frequency", "Period", "Vpp", "Max", "Min", "Mean", "RMS", "Duty", "Rise"] {
-                ui.label(RichText::new(h).weak());
+    fn metric_menu(&mut self, ui: &mut Ui) {
+        // Stay open while ticking several boxes.
+        egui::containers::menu::MenuButton::new("Measurements")
+            .config(
+                egui::containers::menu::MenuConfig::new().close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside),
+            )
+            .ui(ui, |ui| {
+                for m in Metric::ALL {
+                    let mut on = self.s.metrics.contains(&m);
+                    if ui.checkbox(&mut on, m.label()).changed() {
+                        // Keep the table in the fixed order.
+                        self.s.metrics = Metric::ALL
+                            .into_iter()
+                            .filter(|&x| if x == m { on } else { self.s.metrics.contains(&x) })
+                            .collect();
+                    }
+                }
+                ui.separator();
+                if ui.button("Standard set").clicked() {
+                    self.s.metrics = Metric::defaults();
+                }
+            });
+    }
+
+    fn measurement_table(&self, ui: &mut Ui) {
+        let columns = self.s.metrics.len() + 1;
+        egui::Grid::new("meas").num_columns(columns).striped(true).spacing([18.0, 3.0]).show(ui, |ui| {
+            ui.label("");
+            for m in &self.s.metrics {
+                ui.label(RichText::new(m.label()).weak());
             }
             ui.end_row();
             for c in 0..2 {
                 ui.label(RichText::new(format!("CH{}", c + 1)).color(CH_COLOR[c]).strong());
-                let hw = self.frame.as_ref().and_then(|f| f.hw_freq[c]);
-                match (self.st().ch[c].on, self.analysis.meas[c]) {
-                    (true, Some(m)) => {
-                        // Clipped readings are shown in red with a warning.
-                        let clipped = self.analysis.clipped[c];
-                        let mono = |s: String| {
-                            let t = RichText::new(s).monospace();
-                            if clipped { t.color(OVERLOAD_COLOR) } else { t }
-                        };
-                        let freq = m.freq.or(hw);
-                        ui.label(mono(freq.map_or("--".into(), |f| fmt_si(f, "Hz"))));
-                        ui.label(mono(m.period.or(freq.map(|f| 1.0 / f)).map_or("--".into(), |p| fmt_si(p, "s"))));
-                        ui.label(mono(fmt_si(m.vpp, "V")));
-                        ui.label(mono(fmt_si(m.vmax, "V")));
-                        ui.label(mono(fmt_si(m.vmin, "V")));
-                        ui.label(mono(fmt_si(m.mean, "V")));
-                        ui.label(mono(fmt_si(m.rms, "V")));
-                        ui.label(mono(m.duty.map_or("--".into(), |d| format!("{:.1} %", d * 100.0))));
-                        ui.label(mono(m.rise.map_or("--".into(), |r| fmt_si(r, "s"))));
-                    }
-                    _ => {
-                        for _ in 0..9 {
+                let meas = self.analysis.meas[c].filter(|_| self.st().ch[c].on);
+                // Clipped readings are shown in red with a warning.
+                let clipped = self.analysis.clipped[c];
+                for &metric in &self.s.metrics {
+                    match meas.and_then(|m| metric.value(&m)) {
+                        Some(v) => {
+                            let t = RichText::new(metric.format(v)).monospace();
+                            ui.label(if clipped { t.color(OVERLOAD_COLOR) } else { t });
+                        }
+                        None => {
                             ui.label(RichText::new("--").weak());
                         }
                     }
                 }
                 ui.end_row();
+                if !self.s.statistics || !self.st().ch[c].on {
+                    continue;
+                }
+                type Pick = fn(&Stats) -> f64;
+                let rows: [(&str, Pick); 4] =
+                    [("mean", Stats::mean), ("min", |s| s.min), ("max", |s| s.max), ("σ", Stats::std)];
+                for (name, pick) in rows {
+                    ui.label(RichText::new(name).weak().small());
+                    for &metric in &self.s.metrics {
+                        let stats = &self.meas_stats[c][metric as usize];
+                        let text = if stats.n == 0 { "--".into() } else { metric.format(pick(stats)) };
+                        ui.label(RichText::new(text).monospace().weak());
+                    }
+                    ui.end_row();
+                }
             }
+        });
+    }
+
+    pub(super) fn bottom_panel(&mut self, ui: &mut Ui) {
+        ui.add_space(4.0);
+        ui.horizontal_top(|ui| {
+            ui.vertical(|ui| {
+                self.metric_menu(ui);
+                ui.checkbox(&mut self.s.statistics, "Statistics")
+                    .on_hover_text("Mean, extremes and spread of every reading over the triggered captures");
+            });
+            ui.separator();
+            egui::ScrollArea::horizontal().id_salt("meas_scroll").show(ui, |ui| self.measurement_table(ui));
         });
         ui.separator();
         ui.horizontal(|ui| {
@@ -79,8 +120,8 @@ impl OscApp {
             } else {
                 ui.label(RichText::new("no edges found yet").weak());
             }
-            if ui.small_button("Reset").on_hover_text("Clear the delay statistics").clicked() {
-                self.stats = Stats::default();
+            if ui.small_button("Reset").on_hover_text("Clear all statistics").clicked() {
+                self.reset_statistics();
             }
             sparkline(ui, &self.stats);
         });

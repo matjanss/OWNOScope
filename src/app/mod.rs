@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use crate::acquisition::{self, Frame, Shared, SourceKind, Status};
 use crate::analysis::{self, Analysis};
 use crate::firmware;
-use crate::measure::{DelaySettings, Stats};
+use crate::measure::{DelaySettings, Metric, Stats};
 use crate::settings::*;
 
 mod actions;
@@ -48,6 +48,9 @@ struct Saved {
     firmware_override: Option<PathBuf>,
     persistence: bool,
     show_reference: bool,
+    /// Readings shown in the table.
+    metrics: Vec<Metric>,
+    statistics: bool,
 }
 
 impl Default for Saved {
@@ -63,6 +66,8 @@ impl Default for Saved {
             firmware_override: None,
             persistence: false,
             show_reference: true,
+            metrics: Metric::defaults(),
+            statistics: false,
         }
     }
 }
@@ -92,6 +97,8 @@ pub struct OscApp {
     analyzed: Option<(f64, f64, DelaySettings)>,
     acquisition: Option<std::thread::JoinHandle<()>>,
     stats: Stats,
+    /// Statistics per channel and reading, in the order of `Metric::ALL`.
+    meas_stats: [[Stats; Metric::ALL.len()]; 2],
     drag: Option<Drag>,
     scroll_acc: f32,
     show_log: bool,
@@ -140,6 +147,7 @@ impl OscApp {
             analyzed: None,
             acquisition: Some(acquisition),
             stats: Stats::default(),
+            meas_stats: Default::default(),
             drag: None,
             scroll_acc: 0.0,
             show_log: false,
@@ -186,7 +194,7 @@ impl OscApp {
         if let Some(f) = new {
             // Statistics and afterglow of different ranges or sources don't mix.
             if self.frame.as_ref().is_some_and(|old| analysis::comparable(old) != analysis::comparable(&f)) {
-                self.stats = Stats::default();
+                self.reset_statistics();
                 self.history.clear();
             }
             self.history.push_back(f.clone());
@@ -196,10 +204,29 @@ impl OscApp {
             self.frame = Some(f);
             self.analyzed = None;
             self.analyze();
-            if self.frame.as_ref().is_some_and(|f| f.triggered) && self.analysis.delay_is_valid(&self.s.delay) {
-                self.stats.add(self.analysis.delay.unwrap().delay());
+            if self.frame.as_ref().is_some_and(|f| f.triggered) {
+                self.collect_statistics();
             }
         }
+    }
+
+    fn collect_statistics(&mut self) {
+        if self.analysis.delay_is_valid(&self.s.delay) {
+            self.stats.add(self.analysis.delay.unwrap().delay());
+        }
+        for c in 0..2 {
+            let Some(m) = self.analysis.meas[c].filter(|_| !self.analysis.clipped[c]) else { continue };
+            for (metric, stats) in Metric::ALL.iter().zip(&mut self.meas_stats[c]) {
+                if let Some(v) = metric.value(&m) {
+                    stats.add(v);
+                }
+            }
+        }
+    }
+
+    fn reset_statistics(&mut self) {
+        self.stats = Stats::default();
+        self.meas_stats = Default::default();
     }
 
     /// Recalculate when the capture, the visible window or the delay setup changed

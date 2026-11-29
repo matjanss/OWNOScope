@@ -200,7 +200,7 @@ impl OscApp {
                     .small(),
             );
             if *d != before {
-                self.stats = Stats::default();
+                self.reset_statistics();
             }
         });
     }

@@ -48,7 +48,7 @@ impl OscApp {
         }
         st.trigger.mode = TrigMode::Auto;
         st.running = true;
-        self.stats = Stats::default();
+        self.reset_statistics();
     }
 
     pub(super) fn save_csv(&mut self) {
