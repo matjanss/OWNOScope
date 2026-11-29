@@ -297,8 +297,7 @@ not wait for it.
       "Copy" pastes into columns.
 
 ### Other platforms
-- [ ] macOS (M4): download the build from the Actions run or build locally; the scope
-      connects, firmware downloads, live traces appear. An unsigned download needs
-      right click → Open.
+- [x] macOS (M4): download the release package; the scope connects, firmware downloads,
+      live traces appear. (0.1.0, confirmed by the user 2026-11-29.)
 - [ ] Windows: switch the driver to WinUSB with Zadig; same checks; `--probe` prints
       in the terminal.

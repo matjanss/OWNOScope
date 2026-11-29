@@ -222,7 +222,8 @@ Only on request.
 ## Platforms and project
 - [x] Initial git commit; ignore `shots/`
 - [x] macOS and Windows build and pass the tests (GitHub Actions)
-- [ ] Verify USB access on macOS, and on Windows with WinUSB
+- [x] Verify USB access on macOS (0.1.0 release package)
+- [ ] Verify USB access on Windows with WinUSB
 - [x] Releases with ready-made programs (built for version tags)
 - [ ] Signing and notarizing for macOS
 - [x] `--probe` in `--help`

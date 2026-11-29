@@ -45,7 +45,7 @@ commands over USB serial; commands in its README. In that folder: `pio test -e n
   auto set bugs listed in TODO.md make single cases fail now and then. Run it after changes to capture, trigger, readings,
   decoding or auto set, and add a case for new features the generator can feed.
 
-## Facts verified on real hardware (Linux, 2026-11)
+## Facts verified on real hardware (Linux unless noted, 2026-11)
 - Scope enumerates as 5345:1234, board V5.0.1; commands, flash read, FPGA check and
   two-channel data capture work; 1 kHz probe-comp signal measures correctly.
 - Linux needs a udev rule (see README); the app detaches the kernel serial driver.
@@ -54,8 +54,11 @@ commands over USB serial; commands in its README. In that folder: `pio test -e n
   (`trigger_word` in `src/vds1022.rs`): verify protocol facts from there on the scope.
   An arming level of -128 never arms; the driver keeps it within ±126.
 
+- macOS (Apple silicon): the user confirmed the 0.1.0 release package working
+  (2026-11-29).
+
 ## Not yet verified
-- USB access on macOS and Windows (WinUSB via Zadig). Both build in CI.
+- USB access on Windows (WinUSB via Zadig). It builds in CI.
 - Slowest timebase is 200 ms (no roll mode).
 
 ## Next steps
