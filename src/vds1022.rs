@@ -39,6 +39,14 @@ pub const SAMPLES: usize = 5000;
 pub const ADC_LEAD: usize = 50;
 /// Horizontal trigger position correction.
 const HTP_ERR: i64 = 11;
+/// Furthest a trigger level can be from the centre of the screen: five divisions,
+/// in converter counts.
+const LEVEL_LIMIT: i32 = 125;
+/// Counts between the two levels the trigger switches at.
+const LEVEL_BAND: i32 = 10;
+/// Furthest the arming level may be. A signal that runs off the converter's range
+/// stays at its end and must still get beyond this: with -128 the scope never armed.
+const ARM_LIMIT: i32 = 126;
 /// V/div index from which the input attenuation relay is used (500 mV/div).
 const ATTENUATION_THRESHOLD: usize = 6;
 const FLASH_SIZE: usize = 2002;
@@ -414,9 +422,9 @@ impl Vds1022 {
         // On an inverted channel the hardware sees the level and the edge mirrored.
         let lvl = (tc.sign() * (t.level / tc.vdiv() + tc.offset_div) * COUNTS_PER_DIV).round() as i32;
         let falling = (t.slope == Slope::Falling) != tc.invert;
-        let v = (lvl + if falling { 10 } else { 0 }).clamp(-115, 125);
-        self.cmd(SET_EDGE_LEVEL[t.source], u16le(v, v - 10))?;
-        self.cmd(SET_FREQREF[t.source], ((v - 5) & 0xff) as u32)?;
+        let (high, low) = edge_levels(lvl, falling);
+        self.cmd(SET_EDGE_LEVEL[t.source], u16le(high, low))?;
+        self.cmd(SET_FREQREF[t.source], (((high + low) / 2) & 0xff) as u32)?;
 
         // Trigger word: b13 channel, b12 falling, b10-11 sweep (0 auto, 1 normal, 2 once).
         let sweep = match t.mode {
@@ -490,6 +498,14 @@ impl Drop for Vds1022 {
     }
 }
 
+/// The upper and lower level of the edge trigger for a level in converter counts.
+/// The edge fires at the level; the other of the two arms it, as far away as the
+/// converter's range allows.
+fn edge_levels(level: i32, falling: bool) -> (i32, i32) {
+    let level = level.clamp(-LEVEL_LIMIT, LEVEL_LIMIT);
+    if falling { ((level + LEVEL_BAND).min(ARM_LIMIT), level) } else { (level, (level - LEVEL_BAND).max(-ARM_LIMIT)) }
+}
+
 /// Two signed bytes packed little-endian into a u16 argument.
 fn u16le(lsb: i32, msb: i32) -> u32 {
     (lsb as u32 & 0xff) | ((msb as u32 & 0xff) << 8)
@@ -529,6 +545,18 @@ mod tests {
     fn replies() {
         assert_eq!(parse_reply(&[b'S', 1, 0, 0, 0]), Some((b'S', 1)));
         assert_eq!(parse_reply(&[b'S', 1]), None);
+    }
+
+    #[test]
+    fn trigger_levels_reach_five_divisions() {
+        assert_eq!(edge_levels(40, false), (40, 30));
+        assert_eq!(edge_levels(40, true), (50, 40));
+        assert_eq!(edge_levels(125, false), (125, 115));
+        assert_eq!(edge_levels(-125, true), (-115, -125));
+        // At the ends the arming level stops at the converter's range.
+        assert_eq!(edge_levels(-125, false), (-125, -126));
+        assert_eq!(edge_levels(125, true), (126, 125));
+        assert_eq!(edge_levels(400, false), (125, 115));
     }
 
     #[test]

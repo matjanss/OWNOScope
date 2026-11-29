@@ -29,6 +29,8 @@ impl OscApp {
         // Voltage cursors measure against a channel or the math trace.
         let cursor_ch = self.cursor_channel();
         let (cursor_per_div, cursor_offset, cursor_unit) = self.cursor_scale(cursor_ch);
+        // The trigger level reaches a division beyond the top and bottom of the screen.
+        let trigger_reach = |y: f32| y.clamp(plot.top() - div_h, plot.bottom() + div_h);
         let cursor_to_y = |v: f64| plot.center().y - ((v / cursor_per_div + cursor_offset) as f32) * div_h;
         let y_to_cursor = |y: f32| (((plot.center().y - y) / div_h) as f64 - cursor_offset) * cursor_per_div;
 
@@ -167,8 +169,17 @@ impl OscApp {
         }
         // Trigger level on the right edge
         let ts = st.trigger.source;
-        let ty = v_to_y(ts, st.trigger.level).clamp(plot.top(), plot.bottom());
-        marker_left(&painter, pos2(plot.right() + 2.0, ty), TRIG_COLOR, "T");
+        let at = v_to_y(ts, st.trigger.level);
+        let ty = at.clamp(plot.top(), plot.bottom());
+        // The arrow says that the level is off the screen.
+        let mark = if at < plot.top() - 0.5 {
+            "↑"
+        } else if at > plot.bottom() + 0.5 {
+            "↓"
+        } else {
+            "T"
+        };
+        marker_left(&painter, pos2(plot.right() + 2.0, ty), TRIG_COLOR, mark);
         if self.drag == Some(Drag::TrigLevel) {
             clip.add(egui::Shape::dashed_line(
                 &[pos2(plot.left(), ty), pos2(plot.right(), ty)],
@@ -295,9 +306,7 @@ impl OscApp {
                 Drag::Offset(c) => {
                     st.ch[c].offset_div = (((cy - p.y) / div_h) as f64).clamp(-4.0, 4.0);
                 }
-                Drag::TrigLevel => {
-                    st.trigger.level = y_to_v(ts, p.y.clamp(plot.top(), plot.bottom()));
-                }
+                Drag::TrigLevel => st.trigger.level = y_to_v(ts, trigger_reach(p.y)),
                 Drag::TrigPos => {
                     st.hpos = (((p.x - plot.left()) / plot.width()) as f64).clamp(0.0, 1.0);
                 }

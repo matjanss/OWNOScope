@@ -9,7 +9,7 @@ use crate::analysis::{self, Analysis};
 use crate::decode::{self, BOTH, FrameError, Parity, UartSettings, i2c, spi, spi::SpiSettings};
 use crate::export;
 use crate::measure::{ChanMeas, DelaySettings};
-use crate::settings::{Coupling, MathOp, Settings, SourcePref, TDIV, TrigMode, fmt_knob, fmt_si, nearest_tdiv};
+use crate::settings::{Coupling, MathOp, Settings, Slope, SourcePref, TDIV, TrigMode, fmt_knob, fmt_si, nearest_tdiv};
 use crate::spectrum::{self, Window};
 
 use super::Rig;
@@ -556,6 +556,37 @@ fn force(rig: &mut Rig) -> Check {
     Ok("nothing without a trigger, one capture when forced".into())
 }
 
+/// The trigger level near the ends of its reach, five divisions from the centre. An
+/// AC coupled square wave around 0 V and the zero line four divisions off centre put
+/// such a level inside the signal.
+fn far_levels(rig: &mut Rig) -> Check {
+    rig.signal(&["square 1 1000"])?;
+    let mut text = Vec::new();
+    for divisions in [4.9, 5.0, -4.9, -5.0] {
+        for slope in [Slope::Rising, Slope::Falling] {
+            let mut s = around_zero(200e-6);
+            let side = f64::signum(divisions);
+            s.ch[0].offset_div = 4.0 * side;
+            s.trigger.level = (divisions - 4.0 * side) * s.ch[0].vdiv();
+            (s.trigger.slope, s.trigger.mode) = (slope, TrigMode::Normal);
+            let name = format!("{divisions:+} div {}", slope.symbol());
+            let frames = rig.capture(s, CAPTURES).map_err(|e| format!("{name}: {e}"))?;
+            for f in &frames {
+                let d = f.ch[0].as_ref().ok_or("no CH1")?;
+                // Two samples either side of the trigger point.
+                let at = |t: f64| f.value_at(d, t).ok_or("trigger point outside the record");
+                let (before, after) = (at(-3.0 * f.dt)?, at(3.0 * f.dt)?);
+                let rises = after > before;
+                if !f.triggered || rises != (slope == Slope::Rising) || (after - before).abs() < 1.0 {
+                    return Err(format!("{name}: no edge at the trigger point ({before:.2} to {after:.2} V)"));
+                }
+            }
+            text.push(name);
+        }
+    }
+    Ok(text.join(", "))
+}
+
 /// Both channels on one signal read no phase between them.
 fn in_phase(rig: &mut Rig) -> Check {
     rig.signal(&["pair 1000"])?;
@@ -721,6 +752,7 @@ pub(super) fn all() -> Vec<Case> {
     for width in [200e-9, 2e-6] {
         cases.push(case(format!("pulse {:.0} ns", width * 1e9), move |rig| pulses(rig, width)));
     }
+    cases.push(case("far trigger levels", far_levels));
     cases.push(case("in phase", in_phase));
     cases.push(case("crest of a square", crest_of_a_square));
     cases.push(case("power factor", power_factor));

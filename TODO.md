@@ -71,7 +71,7 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
       `--trigger-check` must pass at them; setups store the timebase as an index into
       `TDIV`, so convert saved settings and setup files, or they shift by two steps
       (capture files store seconds already: `settings::nearest_tdiv`)
-- [ ] Trigger level to ±5 divisions (now limited by the driver's clamp)
+- [x] Trigger level to ±5 divisions (now limited by the driver's clamp)
 - [ ] Trigger holdoff in hardware (command exists, fixed at 100 ns)
 - [ ] Pulse-width and slope triggers (if this grows too large, leave it for its own run)
 

@@ -1050,6 +1050,10 @@ mod tests {
         mouse.drag(&mut app, at(999.0, 100.0), at(999.0, 60.0));
         assert!(app.st().trigger.level != level);
         assert_eq!(app.zoomed(), before);
+        // Dragged past the bottom it stops five divisions below the centre. CH1's
+        // zero is half a division up, at 1 V/div.
+        mouse.drag(&mut app, at(999.0, 60.0), at(999.0, 700.0));
+        assert!((app.st().trigger.level - -5.5).abs() < 0.03, "{}", app.st().trigger.level);
 
         mouse.double_click(&mut app, at(500.0, 200.0));
         assert!(app.s.zoom && app.s.zoom_height == first.height);

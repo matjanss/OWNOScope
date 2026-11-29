@@ -98,6 +98,7 @@ Views and Measurements menus (the screen was blanked).
 | 2026-11-29 | Run E: infinite colour-graded persistence of a 1 kHz square and an unsynchronised 3 kHz sine, and dots with changed colours (screenshots) | Pass |
 | 2026-11-29 | Two reference files loaded over the demo signal: colours and names right (screenshot) | Pass |
 | 2026-11-29 | `--trigger-check`, generator 1 kHz square on CH1, 5 ns … 2 ms/div | 40 of 40 triggered at all 18 timebases |
+| 2026-11-29 | `--bench far`: Normal mode at +4.9, +5, −4.9 and −5 divisions, both edges, edge at the trigger point. With the arming level at −128 the scope never triggered; ±126 works | Pass |
 
 **The generator as a reference.** Frequencies, duty cycles, delays and serial data are
 reliable. Levels are not: the DAC read 0.08 V for 0 and 2.40 V for 2.5. Its sine runs

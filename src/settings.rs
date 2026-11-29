@@ -288,7 +288,16 @@ impl Settings {
 
     /// Trigger hysteresis in volts (keeps noise from re-triggering).
     pub fn trigger_hysteresis(&self) -> f64 {
-        0.15 * self.ch[self.trigger.source].vdiv()
+        let ch = &self.ch[self.trigger.source];
+        // Near an end of the converter's range the signal cannot go far beyond the
+        // level to arm the trigger: leave it one count to do so.
+        let (bottom, top) = ch.adc_range();
+        let level = self.trigger.level;
+        let room = match self.trigger.slope {
+            Slope::Rising => level - bottom,
+            Slope::Falling => top - level,
+        };
+        (0.15 * ch.vdiv()).min((room - 1.5 * ch.vdiv() / COUNTS_PER_DIV).max(0.0))
     }
 }
 
@@ -437,6 +446,20 @@ mod tests {
         assert_eq!(fmt_unit(12.5, "V²"), "12.5 V²");
         assert_eq!(fmt_unit(0.5, ""), "0.5");
         assert_eq!(fmt_unit(f64::NAN, ""), "--");
+    }
+
+    #[test]
+    fn the_hysteresis_shrinks_at_the_ends_of_the_range() {
+        let mut s = Settings::default();
+        s.ch[0].offset_div = 0.0;
+        assert!((s.trigger_hysteresis() - 0.15).abs() < 1e-9);
+        // Five divisions down, rising: the signal can go only 3 counts lower.
+        s.trigger.level = -5.0;
+        assert!(s.trigger_hysteresis() > 0.0 && s.trigger_hysteresis() < 0.12 - 0.039);
+        s.trigger.slope = Slope::Falling;
+        assert!((s.trigger_hysteresis() - 0.15).abs() < 1e-9);
+        s.trigger.level = 5.0;
+        assert!(s.trigger_hysteresis() < 0.04);
     }
 
     #[test]
