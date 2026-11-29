@@ -1,0 +1,100 @@
+# OWNOScope — to-do list
+
+Source: "Oscilloscope Software Functional Spec — VDS1022i Feasibility"
+(https://claude.ai/code/artifact/c0d39995-e6da-4361-b8c3-d87b15cb757a, rev 25)
+plus a code review. Work from the top down.
+
+Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
+**USB** = needs protocol work first (FlorentBR's documentation or a USB capture) ·
+**Bug** = found in review.
+
+## Done
+- [x] Live two-channel view; edge trigger with Auto / Normal / Single
+- [x] Time and voltage cursors; Auto set; CSV export
+- [x] Frequency, period, Vpp, max, min, mean, RMS, duty, rise time
+- [x] Delay A→B with statistics and trend line
+- [x] Math: + − × ÷, invert CH1 / CH2
+- [x] Overload warning per channel
+- [x] Reference trace: save, show/hide, clear (kept in memory only)
+- [x] Persistence / afterglow (last 10 captures)
+
+## 1. Make the readings trustworthy
+- [ ] Bug: noise is measured as a signal (idle CH2 shows a frequency and a delay);
+      require a minimum swing of several ADC counts
+- [ ] Bug: on overload, mark the affected measurements and keep them out of statistics
+- [ ] Bug: unplugging switches to demo data without resetting statistics; error text sticks
+- [ ] Bug: measurements, delay and overload are not recalculated while stopped
+- [ ] Bug: statistics and afterglow carry over after timebase, scale or source changes
+- [ ] Bug: ÷ draws 0 when the divisor is 0 (should leave a gap); math trace has no scale readout
+- [ ] Tests for `measure`, `delay`, `soft_trigger` and overload detection
+
+## 2. Make capture and control reliable
+- [ ] Bug: a settings change can be lost (read the generation counter before the settings)
+- [ ] Bug: scope is probably not stopped on exit (capture thread is never joined)
+- [ ] Bug: command reply status is ignored; a late reply can desync after a retry
+- [ ] Bug: switching off the trigger source channel silently stops triggering
+- [ ] Check on hardware: software trigger window at the fastest timebases
+
+## 3. Next features
+- [ ] Auto-lock to signal: automatic trigger level and timebase; test low-frequency
+      signals (the spec reports the stock autoset can misfire there). Needs section 1
+- [ ] More measurements: fall time, +width / −width, overshoot, preshoot,
+      Vtop, Vbase, Vamp, phase CH1→CH2 (Yes)
+- [ ] Choose which measurements are shown (Yes)
+- [ ] Statistics (min / max / mean / σ) for every measurement (SW)
+- [ ] Averaging acquisition, 2/4/8/16/64 (Yes)
+- [ ] Peak detect (Yes, USB: command exists, always set to off; data layout unchecked)
+- [ ] Save/recall to file: settings, waveforms, reference trace (Yes)
+- [ ] Zoom window on the captured record (Yes)
+- [ ] XY / Lissajous mode (Yes)
+- [ ] FFT, then three-view layout: waveform, math, FFT (Yes)
+
+## 4. Medium
+- [ ] Trigger holdoff in hardware (USB: command exists, fixed at 100 ns)
+- [ ] Pulse-width and slope triggers (Yes, USB)
+- [ ] Faster timebases, 10 and 5 ns/div (Yes)
+- [ ] Roll mode, then timebases from 500 ms to 100 s/div (SW, USB)
+- [ ] Trigger level to ±5 divisions (Yes; now limited by the driver's clamp)
+- [ ] External trigger in / pass-fail out on the multi port (Yes, USB)
+- [ ] Custom probe ratio; per-channel low-pass filter (SW)
+- [ ] Screenshot export button (Yes)
+- [ ] High-resolution mode by oversampling (SW)
+- [ ] Intensity (colour-graded) persistence (SW)
+- [ ] Mask test and zone trigger (SW)
+
+## 5. Later
+- [ ] Alternate and video triggers (Yes, USB)
+- [ ] Histograms, including jitter from repeated delay measurements (SW)
+- [ ] Runt / window / timeout / two-channel pattern triggers by re-arm + filter (SW;
+      timeout needs roll mode)
+- [ ] Serial decode UART / I2C / SPI, then CAN / LIN; protocol trigger after decode
+      (SW, limited by the 5K record)
+- [ ] User math expressions, custom digital filters, differentiate / integrate (SW)
+- [ ] Slow-signal eye diagram (SW, builds on colour-graded persistence)
+- [ ] Read the vendor's CAP waveform files (SW)
+- [ ] Test report export (SW)
+- [ ] Self-test: zero level and noise floor with open inputs (SW)
+- [ ] SCPI translator and MCP/agent interface (SW)
+- [ ] Equivalent-time sampling (SW; first confirm a per-trigger sub-sample time exists)
+
+## Platforms and project
+- [x] Initial git commit; ignore `shots/`
+- [ ] Verify macOS build and USB access; verify Windows with WinUSB
+- [x] `--probe` in `--help`
+- [ ] Visible `--probe` output from Windows release builds
+- [x] README: describe the new display and math features
+- [x] License for the source code (MIT)
+- [x] Don't redistribute the FPGA images: download them on request
+
+## Open hardware questions
+- [ ] Higher sample rate with one channel on
+- [ ] True ADC bit depth
+- [ ] Peak detect: real glitch capture or decimation
+- [ ] Record length beyond 5K
+- [ ] Multi port as a scripted digital output
+- [ ] Hidden trigger types and holdoff range
+- [ ] Writing calibration data (reading it from flash already works)
+
+## Not planned (the hardware cannot)
+Segmented memory, delayed/dual timebase, LAN/web control on the device itself,
+true power analysis without a current probe.

@@ -1,0 +1,229 @@
+//! Scope settings shared between the UI and the acquisition thread.
+
+use serde::{Deserialize, Serialize};
+
+/// Volts per division the front end supports (with a x1 probe).
+pub const VDIV: [f64; 10] = [0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1.0, 2.0, 5.0];
+
+/// Seconds per division offered on the horizontal knob.
+/// Slowest is 200 ms/div: below 2.5 kS/s the scope needs roll mode (not done yet).
+pub const TDIV: [f64; 22] = [
+    20e-9, 50e-9, 100e-9, 200e-9, 500e-9, 1e-6, 2e-6, 5e-6, 10e-6, 20e-6, 50e-6, 100e-6, 200e-6, 500e-6, 1e-3, 2e-3,
+    5e-3, 10e-3, 20e-3, 50e-3, 100e-3, 200e-3,
+];
+
+pub const HDIVS: f64 = 10.0;
+pub const VDIVS: f64 = 8.0;
+/// ADC counts per vertical division (8-bit ADC, +-4 divisions on screen).
+pub const COUNTS_PER_DIV: f64 = 25.0;
+/// Samples per channel shown across the screen at slow timebases.
+pub const SCREEN_SAMPLES: usize = 5000;
+/// Fastest real-time sample rate of the scope.
+pub const MAX_RATE: f64 = 100e6;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum Coupling {
+    DC,
+    AC,
+    GND,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum Slope {
+    Rising,
+    Falling,
+}
+
+impl Slope {
+    pub fn symbol(self) -> &'static str {
+        match self {
+            Slope::Rising => "↑",
+            Slope::Falling => "↓",
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum TrigMode {
+    Auto,
+    Normal,
+    Single,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum MathOp {
+    Off,
+    Add,
+    Sub,
+    Mul,
+    Div,
+    Inv1,
+    Inv2,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum SourcePref {
+    /// Use the scope when it is plugged in, otherwise show the demo signal.
+    Auto,
+    /// Only the real scope.
+    Scope,
+    /// Only the built-in demo signal.
+    Demo,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum CursorMode {
+    Off,
+    Time,
+    Volts,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+pub struct ChannelSettings {
+    pub on: bool,
+    pub vdiv_idx: usize,
+    pub coupling: Coupling,
+    /// Probe attenuation: 1 or 10.
+    pub probe: u8,
+    /// Position of the 0 V line in divisions from the centre (+ is up).
+    pub offset_div: f64,
+}
+
+impl ChannelSettings {
+    /// Voltage range the 8-bit converter can show right now: (lowest, highest).
+    pub fn adc_range(&self) -> (f64, f64) {
+        let pos = self.offset_div * COUNTS_PER_DIV;
+        let k = self.vdiv() / COUNTS_PER_DIV;
+        ((-128.0 - pos) * k, (127.0 - pos) * k)
+    }
+
+    /// Effective volts per division at the probe tip.
+    pub fn vdiv(&self) -> f64 {
+        VDIV[self.vdiv_idx] * self.probe as f64
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+pub struct TriggerSettings {
+    pub source: usize,
+    pub slope: Slope,
+    pub mode: TrigMode,
+    /// Trigger level at the probe tip, in volts.
+    pub level: f64,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+pub struct Settings {
+    pub ch: [ChannelSettings; 2],
+    pub tdiv_idx: usize,
+    /// Where the trigger point sits on screen, 0 = left edge, 1 = right edge.
+    pub hpos: f64,
+    pub trigger: TriggerSettings,
+    pub running: bool,
+    pub source: SourcePref,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings {
+            ch: [
+                ChannelSettings { on: true, vdiv_idx: 7, coupling: Coupling::DC, probe: 1, offset_div: 0.5 },
+                ChannelSettings { on: true, vdiv_idx: 7, coupling: Coupling::DC, probe: 1, offset_div: -3.5 },
+            ],
+            tdiv_idx: 12, // 200 us/div
+            hpos: 0.15,
+            trigger: TriggerSettings { source: 0, slope: Slope::Rising, mode: TrigMode::Auto, level: 1.6 },
+            running: true,
+            source: SourcePref::Auto,
+        }
+    }
+}
+
+impl Settings {
+    pub fn tdiv(&self) -> f64 {
+        TDIV[self.tdiv_idx]
+    }
+
+    /// Sample rate used for the current timebase.
+    pub fn sample_rate(&self) -> f64 {
+        (SCREEN_SAMPLES as f64 / (HDIVS * self.tdiv())).min(MAX_RATE)
+    }
+
+    /// Number of samples that span the screen.
+    pub fn screen_samples(&self) -> usize {
+        ((self.sample_rate() * HDIVS * self.tdiv()).round() as usize).clamp(2, SCREEN_SAMPLES)
+    }
+
+    /// Time of the left screen edge relative to the trigger point.
+    pub fn t_left(&self) -> f64 {
+        -self.hpos * HDIVS * self.tdiv()
+    }
+
+    pub fn t_right(&self) -> f64 {
+        (1.0 - self.hpos) * HDIVS * self.tdiv()
+    }
+
+    /// Trigger hysteresis in volts (keeps noise from re-triggering).
+    pub fn trigger_hysteresis(&self) -> f64 {
+        0.15 * self.ch[self.trigger.source].vdiv()
+    }
+}
+
+/// Format a value with an SI prefix, e.g. 0.0012 s -> "1.20 ms".
+pub fn fmt_si(v: f64, unit: &str) -> String {
+    if !v.is_finite() {
+        return format!("-- {unit}");
+    }
+    // Nudge so 999.97e-6 reads as "1.000 m" rather than "1000.0 µ".
+    let a = v.abs() * 1.00005;
+    let (scale, prefix) = if a == 0.0 {
+        (1.0, "")
+    } else if a < 1e-9 {
+        (1e12, "p")
+    } else if a < 1e-6 {
+        (1e9, "n")
+    } else if a < 1e-3 {
+        (1e6, "µ")
+    } else if a < 1.0 {
+        (1e3, "m")
+    } else if a < 1e3 {
+        (1.0, "")
+    } else if a < 1e6 {
+        (1e-3, "k")
+    } else {
+        (1e-6, "M")
+    };
+    let x = v * scale;
+    let digits = if x.abs() >= 100.0 {
+        1
+    } else if x.abs() >= 10.0 {
+        2
+    } else {
+        3
+    };
+    format!("{:.*} {prefix}{unit}", digits, x)
+}
+
+/// Short label for a knob setting, e.g. 0.5 -> "500 mV", 1e-4 -> "100 µs".
+pub fn fmt_knob(v: f64, unit: &str) -> String {
+    let s = fmt_si(v, unit);
+    // Strip trailing zeros of knob values ("100.0 µs" -> "100 µs").
+    if let Some((num, rest)) = s.split_once(' ') {
+        let num = if num.contains('.') { num.trim_end_matches('0').trim_end_matches('.') } else { num };
+        format!("{num} {rest}")
+    } else {
+        s
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn si_format() {
+        assert_eq!(fmt_si(999.97e-6, "s"), "1.000 ms");
+        assert_eq!(fmt_si(242.9e-6, "s"), "242.9 µs");
+        assert_eq!(fmt_knob(0.5, "V"), "500 mV");
+        assert_eq!(fmt_knob(1e-4, "s"), "100 µs");
+    }
+}

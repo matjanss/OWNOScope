@@ -1,0 +1,498 @@
+//! USB driver for the OWON VDS1022 / VDS1022i.
+//!
+//! Protocol facts follow FlorentBR's open documentation of the scope
+//! (github.com/florentbr/OWON-VDS1022, `api/python/vds1022/vds1022.py`):
+//!
+//! * every command is `addr (u32 LE) | size (u8) | value (size bytes LE)` on the
+//!   bulk OUT endpoint, answered by 5 bytes `status (u8) | value (u32 LE)`;
+//! * `READ_FLASH` answers 2002 bytes: header 0x55AA/0xAA55, version 2, then the
+//!   calibration tables gain/amplitude/compensation `[2][10] u16`, and from offset
+//!   206 the OEM byte, the device version and serial strings, 100 locale bytes and
+//!   the phase-fine word;
+//! * the FPGA bitstream is chosen by the board version string and uploaded in
+//!   blocks prefixed with their index;
+//! * `GET_DATA` answers one 5211-byte block per enabled channel:
+//!   `ch u8 | time_sum u32 | period_num u32 | cursor u16 | 100 trigger bytes |
+//!   5100 samples (50 pre + 5000 + 50 post)`, or 5 bytes when nothing is ready.
+//!
+//! Uses `nusb` (pure Rust): nothing extra to install on macOS. Linux needs a
+//! udev rule, Windows needs the WinUSB driver (see README).
+
+use crate::firmware::Bitstream;
+use std::time::Duration;
+
+use nusb::MaybeFuture;
+use nusb::transfer::{Buffer, Bulk, In, Out};
+
+use crate::settings::{COUNTS_PER_DIV, Coupling, Settings, Slope, TrigMode, VDIV};
+
+pub const VID: u16 = 0x5345;
+pub const PID: u16 = 0x1234;
+
+pub const FRAME_BYTES: usize = 5211;
+pub const FRAME_HEADER: usize = 11;
+pub const TRIGGER_BUF: usize = 100;
+/// ADC samples per block: 50 pre + 5000 + 50 post.
+pub const ADC_SIZE: usize = 5100;
+pub const SAMPLES: usize = 5000;
+/// Samples before the 5000-sample window inside the ADC buffer.
+pub const ADC_LEAD: usize = 50;
+/// Horizontal trigger position correction.
+const HTP_ERR: i64 = 11;
+/// V/div index from which the input attenuation relay is used (500 mV/div).
+const ATTENUATION_THRESHOLD: usize = 6;
+const FLASH_SIZE: usize = 2002;
+
+#[derive(Clone, Copy, Debug)]
+pub struct Cmd {
+    pub name: &'static str,
+    pub addr: u32,
+    pub size: u8,
+}
+
+const fn c(name: &'static str, addr: u32, size: u8) -> Cmd {
+    Cmd { name, addr, size }
+}
+
+pub const READ_FLASH: Cmd = c("READ_FLASH", 0x01b0, 1);
+pub const QUERY_FPGA: Cmd = c("QUERY_FPGA", 0x0223, 1);
+pub const LOAD_FPGA: Cmd = c("LOAD_FPGA", 0x4000, 4);
+pub const GET_MACHINE: Cmd = c("GET_MACHINE", 0x4001, 1);
+pub const GET_DATA: Cmd = c("GET_DATA", 0x1000, 2);
+pub const GET_TRIGGERED: Cmd = c("GET_TRIGGERED", 0x01, 1);
+pub const SET_MULTI: Cmd = c("SET_MULTI", 0x06, 2);
+pub const SET_PEAKMODE: Cmd = c("SET_PEAKMODE", 0x09, 1);
+pub const SET_ROLLMODE: Cmd = c("SET_ROLLMODE", 0x0a, 1);
+pub const SET_CHL_ON: Cmd = c("SET_CHL_ON", 0x0b, 1);
+#[allow(dead_code)]
+pub const SET_FORCETRG: Cmd = c("SET_FORCETRG", 0x0c, 1);
+pub const SET_PHASEFINE: Cmd = c("SET_PHASEFINE", 0x18, 2);
+pub const SET_TRIGGER: Cmd = c("SET_TRIGGER", 0x24, 2);
+pub const SET_TIMEBASE: Cmd = c("SET_TIMEBASE", 0x52, 4);
+pub const SET_SUF_TRG: Cmd = c("SET_SUF_TRG", 0x56, 4);
+pub const SET_PRE_TRG: Cmd = c("SET_PRE_TRG", 0x5a, 2);
+pub const SET_DEEPMEMORY: Cmd = c("SET_DEEPMEMORY", 0x5c, 2);
+pub const SET_RUNSTOP: Cmd = c("SET_RUNSTOP", 0x61, 1);
+pub const GET_DATAFINISHED: Cmd = c("GET_DATAFINISHED", 0x7a, 1);
+pub const SET_CHANNEL: [Cmd; 2] = [c("SET_CHANNEL_CH1", 0x0111, 1), c("SET_CHANNEL_CH2", 0x0110, 1)];
+pub const SET_ZERO_OFF: [Cmd; 2] = [c("SET_ZERO_OFF_CH1", 0x010a, 2), c("SET_ZERO_OFF_CH2", 0x0108, 2)];
+pub const SET_VOLT_GAIN: [Cmd; 2] = [c("SET_VOLT_GAIN_CH1", 0x0116, 2), c("SET_VOLT_GAIN_CH2", 0x0114, 2)];
+pub const SET_EDGE_LEVEL: [Cmd; 2] = [c("SET_EDGE_LEVEL_CH1", 0x2e, 2), c("SET_EDGE_LEVEL_CH2", 0x30, 2)];
+pub const SET_TRG_HOLDOFF: [Cmd; 2] = [c("SET_TRG_HOLDOFF_CH1", 0x26, 2), c("SET_TRG_HOLDOFF_CH2", 0x2a, 2)];
+pub const SET_FREQREF: [Cmd; 2] = [c("SET_FREQREF_CH1", 0x4a, 1), c("SET_FREQREF_CH2", 0x4b, 1)];
+
+const CMD_TIMEOUT: Duration = Duration::from_millis(500);
+const DATA_TIMEOUT: Duration = Duration::from_millis(1000);
+
+#[derive(Clone, Debug)]
+pub struct Calibration {
+    pub gain: [[u16; 10]; 2],
+    pub ampl: [[u16; 10]; 2],
+    pub comp: [[u16; 10]; 2],
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct DeviceInfo {
+    pub version: String,
+    pub serial: String,
+    pub fpga_gen: u32,
+    pub phasefine: u16,
+}
+
+/// One data block for one channel.
+pub struct Block {
+    pub samples: Vec<i8>,
+    /// Hardware frequency counter result, if any.
+    pub freq: Option<f64>,
+}
+
+pub struct Vds1022 {
+    out_ep: nusb::Endpoint<Bulk, Out>,
+    in_ep: nusb::Endpoint<Bulk, In>,
+    in_mps: usize,
+    pub cal: Calibration,
+    pub dev: DeviceInfo,
+    log: Box<dyn FnMut(String) + Send>,
+    /// Log every command (setup) or stay quiet (streaming).
+    pub verbose: bool,
+}
+
+pub fn hex(b: &[u8]) -> String {
+    b.iter().map(|x| format!("{x:02x}")).collect::<Vec<_>>().join(" ")
+}
+
+pub fn find() -> Option<nusb::DeviceInfo> {
+    nusb::list_devices().wait().ok()?.find(|d| d.vendor_id() == VID && d.product_id() == PID)
+}
+
+/// FPGA generation from the board version string (e.g. "V2.7.0" -> 3, "V5.1" -> 5).
+pub fn fpga_gen(version: &str) -> Option<u32> {
+    let v = version.trim().to_ascii_uppercase();
+    if v.starts_with("V2.7.0") {
+        Some(3)
+    } else if v.starts_with("V2.4.623") || v.starts_with("V2.6.0") {
+        Some(2)
+    } else if v.starts_with("V2.") || v.starts_with("V1.") {
+        Some(1)
+    } else if let Some(rest) = v.strip_prefix('V') {
+        rest.split('.').next()?.parse().ok()
+    } else {
+        None
+    }
+}
+
+fn read_cstr(buf: &[u8], pos: &mut usize) -> String {
+    let start = (*pos).min(buf.len());
+    let end = buf[start..].iter().position(|&b| b == 0).map(|e| start + e).unwrap_or(buf.len());
+    *pos = end + 1;
+    String::from_utf8_lossy(&buf[start..end]).into_owned()
+}
+
+pub fn parse_flash(flash: &[u8]) -> Result<(Calibration, DeviceInfo), String> {
+    if flash.len() < 320 {
+        return Err(format!("flash answer too short ({} bytes)", flash.len()));
+    }
+    let header = u16::from_le_bytes([flash[0], flash[1]]);
+    if header != 0x55aa && header != 0xaa55 {
+        return Err(format!("unexpected flash header {header:#06x}"));
+    }
+    let version = u32::from_le_bytes([flash[2], flash[3], flash[4], flash[5]]);
+    if version != 2 {
+        return Err(format!("unexpected flash version {version}"));
+    }
+    let rd = |off: usize| u16::from_le_bytes([flash[off], flash[off + 1]]);
+    let mut cal = Calibration { gain: [[0; 10]; 2], ampl: [[0; 10]; 2], comp: [[0; 10]; 2] };
+    let mut off = 6;
+    for table in 0..3 {
+        for ch in 0..2 {
+            for i in 0..10 {
+                let v = rd(off);
+                off += 2;
+                match table {
+                    0 => cal.gain[ch][i] = v,
+                    1 => cal.ampl[ch][i] = v,
+                    _ => cal.comp[ch][i] = v,
+                }
+            }
+        }
+    }
+    // Device block: OEM byte, version, serial, 100 locale bytes, phase fine.
+    // FlorentBR reads it at 206; another write-up places it at 1006. Try both.
+    let mut found = None;
+    for base in [206usize, 1006] {
+        if base + 2 >= flash.len() {
+            continue;
+        }
+        let mut pos = base + 1;
+        let version = read_cstr(flash, &mut pos);
+        if !version.to_ascii_uppercase().starts_with('V') {
+            continue;
+        }
+        let serial = read_cstr(flash, &mut pos);
+        pos += 100;
+        let phasefine = if pos + 2 <= flash.len() { rd(pos) } else { 0 };
+        found = Some((version, serial, phasefine));
+        break;
+    }
+    let (version, serial, phasefine) = found.ok_or("board version not found in flash")?;
+    let fpga_gen = fpga_gen(&version).ok_or_else(|| format!("unknown board version {version:?}"))?;
+    Ok((cal, DeviceInfo { version, serial, fpga_gen, phasefine }))
+}
+
+impl Vds1022 {
+    pub fn open(info: nusb::DeviceInfo, log: Box<dyn FnMut(String) + Send>) -> Result<Self, String> {
+        let dev = info.open().wait().map_err(|e| format!("could not open the scope: {e}"))?;
+        // Newer Linux kernels bind a serial driver to it: detach that first.
+        let intf = dev
+            .detach_and_claim_interface(0)
+            .wait()
+            .or_else(|_| dev.claim_interface(0).wait())
+            .map_err(|e| format!("could not claim the scope's USB interface: {e}"))?;
+
+        let mut ep_out = None;
+        let mut ep_in = None;
+        if let Some(desc) = intf.descriptor() {
+            for ep in desc.endpoints() {
+                if ep.address() & 0x80 != 0 {
+                    ep_in.get_or_insert(ep.address());
+                } else {
+                    ep_out.get_or_insert(ep.address());
+                }
+            }
+        }
+        let ep_out = ep_out.ok_or("the scope has no OUT endpoint")?;
+        let ep_in = ep_in.ok_or("the scope has no IN endpoint")?;
+        let out_ep = intf.endpoint::<Bulk, Out>(ep_out).map_err(|e| format!("bulk OUT endpoint {ep_out:#04x}: {e}"))?;
+        let in_ep = intf.endpoint::<Bulk, In>(ep_in).map_err(|e| format!("bulk IN endpoint {ep_in:#04x}: {e}"))?;
+        let in_mps = in_ep.max_packet_size().max(1);
+        let mut me = Vds1022 {
+            out_ep,
+            in_ep,
+            in_mps,
+            cal: Calibration { gain: [[0; 10]; 2], ampl: [[0; 10]; 2], comp: [[0; 10]; 2] },
+            dev: DeviceInfo::default(),
+            log,
+            verbose: true,
+        };
+        (me.log)(format!("opened USB device, endpoints out {ep_out:#04x} in {ep_in:#04x}, {in_mps}-byte packets"));
+        let machine = me.cmd(GET_MACHINE, b'V' as u32)?.1;
+        if machine != 1 {
+            return Err(format!("this USB device does not answer like a VDS1022 (machine type {machine})"));
+        }
+        Ok(me)
+    }
+
+    fn log(&mut self, s: String) {
+        (self.log)(s)
+    }
+
+    fn write(&mut self, data: &[u8]) -> Result<(), String> {
+        let mut buf = Buffer::new(data.len());
+        buf.extend_from_slice(data);
+        self.out_ep.transfer_blocking(buf, CMD_TIMEOUT).status.map_err(|e| format!("USB write failed: {e}"))
+    }
+
+    fn read(&mut self, max: usize, timeout: Duration) -> Result<Vec<u8>, String> {
+        let len = max.div_ceil(self.in_mps) * self.in_mps;
+        let c = self.in_ep.transfer_blocking(Buffer::new(len), timeout);
+        c.status.map_err(|e| format!("USB read failed: {e}"))?;
+        let mut v = c.buffer.into_vec();
+        v.truncate(c.actual_len);
+        Ok(v)
+    }
+
+    fn packet(cmd: Cmd, value: u32) -> Vec<u8> {
+        let mut pkt = Vec::with_capacity(5 + cmd.size as usize);
+        pkt.extend_from_slice(&cmd.addr.to_le_bytes());
+        pkt.push(cmd.size);
+        pkt.extend_from_slice(&value.to_le_bytes()[..cmd.size as usize]);
+        pkt
+    }
+
+    /// Send a command and return the (status, value) reply. Retries twice on USB errors.
+    pub fn cmd(&mut self, cmd: Cmd, value: u32) -> Result<(u8, u32), String> {
+        let pkt = Self::packet(cmd, value);
+        let mut tries = 0;
+        let r = loop {
+            match self.write(&pkt).and_then(|_| self.read(64, CMD_TIMEOUT)) {
+                Ok(r) => break r,
+                Err(e) => {
+                    tries += 1;
+                    if tries > 2 {
+                        return Err(format!("{}: {e}", cmd.name));
+                    }
+                    std::thread::sleep(Duration::from_millis(10 * tries));
+                }
+            }
+        };
+        if self.verbose {
+            self.log(format!("> {:<20} {:<8} < {}", cmd.name, format!("{value:#x}"), hex(&r)));
+        }
+        let status = r.first().copied().unwrap_or(0);
+        let mut v = [0u8; 4];
+        for (i, b) in r.iter().skip(1).take(4).enumerate() {
+            v[i] = *b;
+        }
+        Ok((status, u32::from_le_bytes(v)))
+    }
+
+    /// Read flash: calibration and board version.
+    pub fn read_flash(&mut self) -> Result<(), String> {
+        self.write(&Self::packet(READ_FLASH, 1))?;
+        let flash = self.read(FLASH_SIZE, DATA_TIMEOUT)?;
+        let (cal, dev) = parse_flash(&flash)?;
+        self.log(format!(
+            "board {} serial {} → FPGA generation {} (phase fine {})",
+            dev.version, dev.serial, dev.fpga_gen, dev.phasefine
+        ));
+        self.log(format!("calibration gain CH1 {:?} CH2 {:?}", cal.gain[0], cal.gain[1]));
+        self.log(format!("calibration ampl CH1 {:?} CH2 {:?}", cal.ampl[0], cal.ampl[1]));
+        self.log(format!("calibration comp CH1 {:?} CH2 {:?}", cal.comp[0], cal.comp[1]));
+        self.cal = cal;
+        self.dev = dev;
+        Ok(())
+    }
+
+    /// The FPGA loses its image at every power-off.
+    pub fn fpga_loaded(&mut self) -> Result<bool, String> {
+        Ok(self.cmd(QUERY_FPGA, 0)?.1 == 1)
+    }
+
+    pub fn upload_fpga(&mut self, bitstream: &Bitstream) -> Result<(), String> {
+        let (name, fw) = (&bitstream.name, &bitstream.data);
+        self.log(format!("uploading FPGA firmware {name} ({} bytes)", fw.len()));
+        let frame = self.cmd(LOAD_FPGA, fw.len() as u32)?.1 as usize;
+        if frame <= 4 || frame > 1 << 20 {
+            return Err(format!("scope refused the firmware upload (block size {frame})"));
+        }
+        let payload = frame - 4;
+        for (i, part) in fw.chunks(payload).enumerate() {
+            let mut pkt = Vec::with_capacity(frame);
+            pkt.extend_from_slice(&(i as u32).to_le_bytes());
+            pkt.extend_from_slice(part);
+            self.write(&pkt)?;
+            let r = self.read(64, CMD_TIMEOUT)?;
+            let idx = r.get(1..5).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]));
+            if r.first() != Some(&b'S') || idx != Some(i as u32) {
+                return Err(format!("firmware block {i} rejected: {}", hex(&r)));
+            }
+        }
+        self.log("FPGA firmware uploaded".into());
+        Ok(())
+    }
+
+    /// Push all settings to the scope.
+    pub fn configure(&mut self, s: &Settings) -> Result<(), String> {
+        let rate = s.sample_rate();
+        let prescaler = (100e6 / rate).round().max(1.0) as u32;
+
+        self.cmd(SET_PHASEFINE, self.dev.phasefine as u32)?;
+        self.cmd(SET_PEAKMODE, 0)?;
+        self.cmd(SET_ROLLMODE, 0)?;
+        self.cmd(SET_DEEPMEMORY, ADC_SIZE as u32)?;
+        self.cmd(SET_TIMEBASE, prescaler)?;
+        self.cmd(SET_MULTI, 0)?; // MULTI port = trigger out
+
+        let mut on_mask = 0u32;
+        for ch in 0..2 {
+            let cs = &s.ch[ch];
+            if cs.on {
+                on_mask |= 1 << ch;
+            }
+            let vb = cs.vdiv_idx.min(VDIV.len() - 1);
+            let pos0 = cs.offset_div * COUNTS_PER_DIV;
+            let comp = self.cal.comp[ch][vb] as f64;
+            let ampl = self.cal.ampl[ch][vb] as f64;
+            let zero = (comp - pos0 * ampl / 100.0).round().clamp(0.0, 4095.0) as u32;
+            self.cmd(SET_ZERO_OFF[ch], zero)?;
+            self.cmd(SET_VOLT_GAIN[ch], (self.cal.gain[ch][vb] as u32).min(4095))?;
+            // b1 attenuation relay, b5-6 coupling (AC 0, DC 1, GND 2), b7 on.
+            let coupling = match cs.coupling {
+                Coupling::AC => 0,
+                Coupling::DC => 1,
+                Coupling::GND => 2,
+            };
+            let attenuate = (vb >= ATTENUATION_THRESHOLD) as u32;
+            self.cmd(SET_CHANNEL[ch], (attenuate << 1) | (coupling << 5) | ((cs.on as u32) << 7))?;
+            self.cmd(SET_TRG_HOLDOFF[ch], 0x8002)?; // 100 ns
+            if ch != s.trigger.source {
+                self.cmd(SET_EDGE_LEVEL[ch], u16le(127, -128))?; // off
+                self.cmd(SET_FREQREF[ch], 20)?;
+            }
+        }
+        self.cmd(SET_CHL_ON, on_mask)?;
+
+        // Samples before / after the trigger.
+        let htp = (SAMPLES as f64 * (0.5 - s.hpos).clamp(-0.5, 0.5)).round() as i64;
+        let half = (ADC_SIZE / 2) as i64;
+        self.cmd(SET_PRE_TRG, (half - htp - HTP_ERR).max(0) as u32)?;
+        self.cmd(SET_SUF_TRG, (half + htp + HTP_ERR).max(0) as u32)?;
+
+        // Edge trigger level (counts, +10 for falling) with 10 counts of hysteresis.
+        let t = &s.trigger;
+        let tc = &s.ch[t.source];
+        let lvl = (t.level / tc.vdiv() * COUNTS_PER_DIV + tc.offset_div * COUNTS_PER_DIV).round() as i32;
+        let falling = t.slope == Slope::Falling;
+        let v = (lvl + if falling { 10 } else { 0 }).clamp(-115, 125);
+        self.cmd(SET_EDGE_LEVEL[t.source], u16le(v, v - 10))?;
+        self.cmd(SET_FREQREF[t.source], ((v - 5) & 0xff) as u32)?;
+
+        // Trigger word: b13 channel, b12 falling, b10-11 sweep (0 auto, 1 normal, 2 once).
+        let sweep = match t.mode {
+            TrigMode::Auto => 0u32,
+            TrigMode::Normal => 1,
+            TrigMode::Single => 2,
+        };
+        let trg = ((t.source as u32 & 1) << 13) | ((falling as u32) << 12) | (sweep << 10);
+        self.cmd(SET_TRIGGER, trg)?;
+        self.cmd(SET_RUNSTOP, 0)?; // run
+        Ok(())
+    }
+
+    /// Normal/Single: has a triggered capture finished?
+    pub fn capture_ready(&mut self) -> Result<bool, String> {
+        Ok(self.cmd(GET_DATAFINISHED, 0)?.1 != 0 && self.cmd(GET_TRIGGERED, 0)?.1 != 0)
+    }
+
+    /// Fetch one block per enabled channel. `Ok(None)` when the scope is busy.
+    pub fn get_data(&mut self, on: [bool; 2]) -> Result<Option<[Option<Block>; 2]>, String> {
+        if !on[0] && !on[1] {
+            return Ok(Some([None, None]));
+        }
+        // b0-7 CH1, b8-15 CH2: 0x04 off, 0x05 on.
+        let arg = (if on[0] { 0x05 } else { 0x04 }) | (if on[1] { 0x05 } else { 0x04 }) << 8;
+        self.write(&Self::packet(GET_DATA, arg))?;
+        let n = on.iter().filter(|&&x| x).count();
+        let mut out: [Option<Block>; 2] = [None, None];
+        for i in 0..n {
+            let r = self.read(FRAME_BYTES, DATA_TIMEOUT)?;
+            if self.verbose {
+                self.log(format!("data block: {} bytes, header {}", r.len(), hex(&r[..r.len().min(FRAME_HEADER)])));
+            }
+            if r.len() != FRAME_BYTES {
+                if i == 0 && r.len() <= 64 {
+                    return Ok(None); // 'E': not ready yet
+                }
+                return Err(format!("unexpected data block of {} bytes", r.len()));
+            }
+            let ch = (r[0] as usize).min(1);
+            let time_sum = u32::from_le_bytes([r[1], r[2], r[3], r[4]]);
+            let periods = u32::from_le_bytes([r[5], r[6], r[7], r[8]]);
+            let freq = (time_sum > 0 && periods > 0).then(|| periods as f64 / time_sum as f64 * 100e6);
+            let start = FRAME_HEADER + TRIGGER_BUF;
+            let samples = r[start..start + ADC_SIZE].iter().map(|&x| x as i8).collect();
+            out[ch] = Some(Block { samples, freq });
+        }
+        Ok(Some(out))
+    }
+}
+
+impl Drop for Vds1022 {
+    fn drop(&mut self) {
+        // Leave the scope stopped, like the vendor software does on exit.
+        self.verbose = false;
+        let _ = self.cmd(SET_RUNSTOP, 1);
+    }
+}
+
+/// Two signed bytes packed little-endian into a u16 argument.
+fn u16le(lsb: i32, msb: i32) -> u32 {
+    (lsb as u32 & 0xff) | ((msb as u32 & 0xff) << 8)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fpga_generation_from_version() {
+        assert_eq!(fpga_gen("V2.7.0"), Some(3));
+        assert_eq!(fpga_gen("V2.6.0"), Some(2));
+        assert_eq!(fpga_gen("V2.5"), Some(1));
+        assert_eq!(fpga_gen("V5.0.0"), Some(5));
+        assert_eq!(fpga_gen("V4.1"), Some(4));
+    }
+
+    #[test]
+    fn flash_parsing() {
+        let mut f = vec![0u8; FLASH_SIZE];
+        f[0] = 0xaa;
+        f[1] = 0x55;
+        f[2] = 2;
+        f[6] = 0x34;
+        f[7] = 0x12; // gain CH1 5 mV
+        let dev = b"V2.7.0\0VDS1022I1809215\0";
+        f[207..207 + dev.len()].copy_from_slice(dev);
+        let (cal, info) = parse_flash(&f).unwrap();
+        assert_eq!(cal.gain[0][0], 0x1234);
+        assert_eq!(info.version, "V2.7.0");
+        assert_eq!(info.serial, "VDS1022I1809215");
+        assert_eq!(info.fpga_gen, 3);
+    }
+
+    #[test]
+    fn packets() {
+        assert_eq!(Vds1022::packet(GET_DATA, 0x0505), vec![0x00, 0x10, 0, 0, 2, 5, 5]);
+        assert_eq!(u16le(127, -128), 0x807f);
+    }
+}

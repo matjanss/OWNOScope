@@ -1,0 +1,31 @@
+# OWNOScope — notes for Claude Code
+
+Native viewer for the OWON VDS1022 / VDS1022i USB oscilloscope (Rust, eframe/egui, nusb).
+Targets macOS (Apple silicon), Linux, Windows. No libusb, no Java/Mono.
+
+## Commands
+- Build: `cargo build --release` (binary: `target/release/owonscope`)
+- USB check without the window: `./target/release/owonscope --probe`
+- Picture of the window: `--screenshot shots/now.png` (uses the demo signal;
+  set `OWNOSCOPE_LIVE=1` to use the real scope).
+- Before committing: `cargo fmt`, `cargo clippy --all-targets`, `cargo test`
+
+## Layout
+- `src/vds1022.rs` USB protocol, flash/calibration parsing, FPGA upload, data frames
+- `src/acquisition.rs` capture thread, software trigger, demo/scope switching
+- `src/measure.rs` measurements and delay between edges (with statistics)
+- `src/app.rs` window, plot, controls; `src/settings.rs` settings; `src/demo.rs` demo signal
+- `src/firmware.rs` fetches OWON's FPGA images (V1..V5) after asking the user, checks
+  and caches them. Never commit the images to this repository.
+
+## Facts verified on real hardware (Linux, 2026-11)
+- Scope enumerates as 5345:1234, board V5.0.1; commands, flash read, FPGA check and
+  two-channel data capture work; 1 kHz probe-comp signal measures correctly.
+- Linux needs a udev rule (see README); the app detaches the kernel serial driver.
+
+## Not yet verified
+- macOS build and USB access; Windows (needs WinUSB via Zadig).
+- Slowest timebase is 200 ms (no roll mode).
+
+## Next planned feature (full list: TODO.md)
+Auto-lock to signal (automatic trigger level and timebase).

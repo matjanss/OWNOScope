@@ -1,0 +1,138 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod acquisition;
+mod app;
+mod demo;
+mod firmware;
+mod measure;
+mod settings;
+mod vds1022;
+
+use std::path::PathBuf;
+
+fn main() -> eframe::Result {
+    let args: Vec<String> = std::env::args().collect();
+    let mut screenshot: Option<PathBuf> = None;
+    if args.iter().any(|a| a == "--probe") {
+        probe(args.iter().any(|a| a == "--download-firmware"));
+        return Ok(());
+    }
+    let mut i = 1;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--screenshot" => {
+                i += 1;
+                screenshot = args.get(i).map(PathBuf::from);
+                if screenshot.is_none() {
+                    eprintln!("--screenshot needs a file name");
+                    std::process::exit(2);
+                }
+            }
+            "--help" | "-h" => {
+                println!(
+                    "OWNOScope — live viewer for the OWON VDS1022 / VDS1022i
+
+  --screenshot <file.png>   draw ~120 frames, save the window as PNG and exit
+  --probe                   check the scope over USB without opening the window
+  --download-firmware       with --probe: fetch the scope's FPGA image if missing"
+                );
+                return Ok(());
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+
+    let mut viewport = egui::ViewportBuilder::default()
+        .with_title("OWNOScope")
+        .with_inner_size([1360.0, 820.0])
+        .with_min_inner_size([900.0, 560.0]);
+    if screenshot.is_some() {
+        viewport = viewport.with_active(false);
+        #[cfg(target_os = "windows")]
+        {
+            viewport = viewport.with_window_level(egui::WindowLevel::AlwaysOnBottom);
+        }
+    }
+
+    let mut options = eframe::NativeOptions { viewport, ..Default::default() };
+    if screenshot.is_some() {
+        // Keep drawing in the background so the picture always arrives.
+        options.run_and_return = true;
+        #[cfg(target_os = "macos")]
+        {
+            options.event_loop_builder = Some(Box::new(|b| {
+                use winit::platform::macos::EventLoopBuilderExtMacOS;
+                b.with_activate_ignoring_other_apps(false);
+            }));
+        }
+    }
+
+    eframe::run_native("OWNOScope", options, Box::new(move |cc| Ok(Box::new(app::OscApp::new(cc, screenshot)))))
+}
+
+/// Headless USB check: open the scope, read its flash, load the FPGA, print the log.
+fn probe(download: bool) {
+    let Some(info) = vds1022::find() else {
+        println!("no VDS1022 found on USB (5345:1234)");
+        return;
+    };
+    println!("found: {:?}", info);
+    let res = vds1022::Vds1022::open(info, Box::new(|l| println!("{l}"))).and_then(|mut d| {
+        d.read_flash()?;
+        if d.fpga_loaded()? {
+            println!("FPGA firmware already loaded");
+        } else {
+            let generation = d.dev.fpga_gen;
+            let mut bitstream = firmware::load(generation, None)?;
+            if bitstream.is_none() && download {
+                let path = firmware::download(generation)?;
+                println!("firmware saved to {}", path.display());
+                bitstream = firmware::load(generation, None)?;
+            }
+            let bitstream = bitstream.ok_or(
+                "the FPGA firmware has not been downloaded yet; add --download-firmware \
+                 to fetch OWON's image from github.com/florentbr/OWON-VDS1022",
+            )?;
+            d.upload_fpga(&bitstream)?;
+        }
+        Ok(d)
+    });
+    match res {
+        Ok(mut d) => {
+            println!("OK: board {} serial {}", d.dev.version, d.dev.serial);
+            let st = settings::Settings::default();
+            if let Err(e) = d.configure(&st) {
+                println!("configure failed: {e}");
+                return;
+            }
+            d.verbose = false;
+            for n in 0..40 {
+                std::thread::sleep(std::time::Duration::from_millis(60));
+                match d.get_data([true, true]) {
+                    Ok(Some(b)) => {
+                        for (c, blk) in b.iter().enumerate() {
+                            if let Some(blk) = blk {
+                                let mn = blk.samples.iter().min().unwrap();
+                                let mx = blk.samples.iter().max().unwrap();
+                                println!(
+                                    "try {n}: CH{} {} samples min {mn} max {mx} hwfreq {:?}",
+                                    c + 1,
+                                    blk.samples.len(),
+                                    blk.freq
+                                );
+                            }
+                        }
+                        break;
+                    }
+                    Ok(None) => {}
+                    Err(e) => {
+                        println!("get_data error: {e}");
+                        break;
+                    }
+                }
+            }
+        }
+        Err(e) => println!("FAILED: {e}"),
+    }
+}

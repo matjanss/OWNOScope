@@ -1,0 +1,4 @@
+/target
+/shots
+# OWON firmware is downloaded, never committed
+*.bin

@@ -1,0 +1,5 @@
+{
+  "editor.formatOnSave": true,
+  "rust-analyzer.check.command": "clippy",
+  "files.exclude": { "target": true }
+}

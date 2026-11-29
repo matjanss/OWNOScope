@@ -1,0 +1,97 @@
+# OWNOScope
+
+A small, native viewer for the OWON VDS1022 / VDS1022i USB oscilloscope.
+No Java, no Mono, no libusb: one Rust program for macOS (Apple silicon), Linux and Windows.
+
+## What it does
+
+- Live two-channel display (10 × 8 divisions), Run / Stop / Single
+- Volts/div 5 mV … 5 V (×1 or ×10 probe), DC / AC / GND coupling, position
+- Time/div 20 ns … 200 ms, trigger point anywhere on screen
+- Edge trigger on CH1 or CH2, rising or falling, Auto / Normal / Single
+- Measurements: frequency, period, Vpp, max, min, mean, RMS, duty, rise time
+- **Delay measurement** from an edge on one channel to the next edge on the other
+  (or the same) channel, with running mean / min / max / σ statistics and a trend line
+- Math trace: CH1 + − × ÷ CH2, or inverted CH1 / CH2
+- Time and voltage cursors, reference trace, persistence (afterglow), overload warning
+- Auto set, CSV export, device log
+- Built-in demo signal when no scope is connected
+
+Mouse: drag the coloured markers on the left (channel position), the orange marker
+on the right (trigger level) and the triangle on top (trigger point). The mouse wheel
+over the screen changes time/div. Space bar = Run / Stop.
+
+## Build
+
+Install Rust (https://rustup.rs), then in this folder:
+
+    cargo build --release
+    ./target/release/owonscope
+
+## Per-platform USB setup
+
+- **macOS**: nothing to install.
+- **Linux**: allow your user to open the scope, then re-plug it:
+
+      echo 'SUBSYSTEM=="usb", ATTRS{idVendor}=="5345", ATTRS{idProduct}=="1234", MODE="0666"' | \
+        sudo tee /etc/udev/rules.d/70-owon-vds1022.rules
+      sudo udevadm control --reload-rules
+
+  Newer kernels bind a serial driver to the scope; the app detaches it automatically.
+- **Windows**: the app talks through WinUSB. If the scope has the vendor driver
+  installed, switch it to WinUSB once with Zadig (https://zadig.akeo.ie).
+
+## FPGA firmware
+
+The scope forgets its FPGA image at every power-on, so the program uploads one when it
+connects. The images are OWON's and are **not part of this repository**.
+
+- The first time one is needed, the app asks before downloading it from
+  [FlorentBR's OWON-VDS1022 repository](https://github.com/florentbr/OWON-VDS1022)
+  (a fixed commit). Only the image for your board version (V1 … V5) is fetched.
+- The download is checked against a known SHA-256 and kept in your user data folder
+  (Linux `~/.local/share/ownoscope/firmware`, macOS
+  `~/Library/Application Support/OWNOScope/firmware`, Windows
+  `%APPDATA%\OWNOScope\data\firmware`). After that no internet connection is needed.
+- If you already have the file, choose it in the same question or under
+  "Scope connection".
+- Without the window: `owonscope --probe --download-firmware`.
+
+## Protocol sources
+
+USB commands, calibration and data layout follow FlorentBR's documentation of the
+scope (github.com/florentbr/OWON-VDS1022, Python API) and were cross-checked with
+the protocol notes in github.com/ismi9/owon-vds-c2. If something misbehaves with
+the real scope, open "Device log", press "Copy all" and send the text along.
+
+## License
+
+OWNOScope is under the [MIT license](LICENSE). That license does not cover OWON's FPGA
+images, which are downloaded separately.
+
+## Development
+
+Open the folder (or `OWNOScope.code-workspace`) in VS Code / VS Codium and install the
+recommended extensions (rust-analyzer, CodeLLDB, Even Better TOML).
+
+- Ctrl/Cmd+Shift+B builds; Terminal → Run Task offers Run, Test, Lint and
+  "Check scope over USB"; F5 starts the debugger.
+- Before committing: `cargo fmt`, `cargo clippy --all-targets`, `cargo test`.
+  `cargo test -- --ignored` also checks the firmware downloads (needs internet).
+- `--probe` opens the scope, loads its FPGA and grabs one capture, printing the USB
+  conversation.
+- `--screenshot file.png` saves a picture of the window and exits (use the `shots/`
+  folder, which git ignores); `OWNOSCOPE_LIVE=1` makes it use the real scope instead
+  of the demo signal.
+
+| Path | Contents |
+| --- | --- |
+| `src/vds1022.rs` | USB protocol, calibration, FPGA upload, data frames |
+| `src/acquisition.rs` | capture thread, software trigger, demo/scope switching |
+| `src/measure.rs` | measurements, including delay statistics |
+| `src/app.rs` | window, plot and controls |
+| `src/settings.rs` | scope settings |
+| `src/demo.rs` | demo signal |
+| `src/firmware.rs` | download, check and storage of the FPGA images |
+
+Planned work is in [TODO.md](TODO.md).

@@ -1,0 +1,22 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Debug OWNOScope",
+      "type": "lldb",
+      "request": "launch",
+      "program": "${workspaceFolder}/target/debug/owonscope",
+      "cwd": "${workspaceFolder}",
+      "preLaunchTask": "Build (debug)"
+    },
+    {
+      "name": "Debug USB check (--probe)",
+      "type": "lldb",
+      "request": "launch",
+      "program": "${workspaceFolder}/target/debug/owonscope",
+      "args": ["--probe"],
+      "cwd": "${workspaceFolder}",
+      "preLaunchTask": "Build (debug)"
+    }
+  ]
+}

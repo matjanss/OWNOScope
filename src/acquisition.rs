@@ -1,0 +1,402 @@
+//! Background acquisition: talks to the scope (or the demo signal), applies the
+//! software trigger, and hands finished frames to the UI.
+
+use std::collections::VecDeque;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use crate::demo::Demo;
+use crate::firmware;
+use crate::settings::{COUNTS_PER_DIV, HDIVS, Settings, Slope, SourcePref, TrigMode};
+use crate::vds1022::{self, ADC_LEAD, SAMPLES, Vds1022};
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum SourceKind {
+    Demo,
+    Scope,
+}
+
+/// One acquisition: samples in volts at the probe tip.
+#[derive(Clone, Debug)]
+pub struct Frame {
+    /// Seconds per sample.
+    pub dt: f64,
+    /// Time of sample 0 relative to the trigger point.
+    pub t0: f64,
+    pub ch: [Option<Vec<f32>>; 2],
+    /// Frequency from the scope's hardware counter, when it has one.
+    pub hw_freq: [Option<f64>; 2],
+    pub triggered: bool,
+    pub source: SourceKind,
+    pub seq: u64,
+}
+
+impl Frame {
+    /// Index range of samples that fall between t_a and t_b.
+    pub fn range(&self, t_a: f64, t_b: f64, len: usize) -> std::ops::Range<usize> {
+        let a = ((t_a - self.t0) / self.dt).ceil().max(0.0) as usize;
+        let b = (((t_b - self.t0) / self.dt).floor() + 1.0).max(0.0) as usize;
+        a.min(len)..b.min(len)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Status {
+    Starting,
+    Demo,
+    Searching,
+    Connecting,
+    Connected(String),
+    /// The scope is waiting for the FPGA image of this board generation.
+    NeedFirmware(u32),
+    Error(String),
+}
+
+pub struct Shared {
+    pub settings: Mutex<Settings>,
+    pub generation: AtomicU64,
+    pub latest: Mutex<Option<Arc<Frame>>>,
+    pub status: Mutex<Status>,
+    pub waiting: AtomicBool,
+    pub single_done: AtomicBool,
+    pub log: Mutex<VecDeque<String>>,
+    pub firmware: Mutex<Option<PathBuf>>,
+    pub reconnect: AtomicBool,
+    pub quit: AtomicBool,
+    pub frames: AtomicU64,
+}
+
+impl Shared {
+    pub fn new(settings: Settings, firmware: Option<PathBuf>) -> Arc<Self> {
+        Arc::new(Shared {
+            settings: Mutex::new(settings),
+            generation: AtomicU64::new(1),
+            latest: Mutex::new(None),
+            status: Mutex::new(Status::Starting),
+            waiting: AtomicBool::new(false),
+            single_done: AtomicBool::new(false),
+            log: Mutex::new(VecDeque::new()),
+            firmware: Mutex::new(firmware),
+            reconnect: AtomicBool::new(false),
+            quit: AtomicBool::new(false),
+            frames: AtomicU64::new(0),
+        })
+    }
+
+    pub fn log(&self, line: impl Into<String>) {
+        let mut l = self.log.lock().unwrap();
+        let t = chrono_like_now();
+        l.push_back(format!("[{t}] {}", line.into()));
+        while l.len() > 2000 {
+            l.pop_front();
+        }
+    }
+
+    fn set_status(&self, s: Status) {
+        *self.status.lock().unwrap() = s;
+    }
+}
+
+fn chrono_like_now() -> String {
+    let d = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
+    let s = d.as_secs();
+    format!("{:02}:{:02}:{:02}.{:03}", (s / 3600) % 24, (s / 60) % 60, s % 60, d.subsec_millis())
+}
+
+/// Find the trigger crossing nearest `expected` (fractional sample index).
+pub fn soft_trigger(data: &[f32], level: f64, hyst: f64, slope: Slope, expected: f64) -> Option<f64> {
+    let level = level as f32;
+    let hyst = hyst as f32;
+    let mut armed = false;
+    let mut best: Option<f64> = None;
+    for i in 1..data.len() {
+        let (a, b) = (data[i - 1], data[i]);
+        match slope {
+            Slope::Rising => {
+                if a < level - hyst {
+                    armed = true;
+                }
+                if armed && a < level && b >= level {
+                    let x = (i - 1) as f64 + ((level - a) / (b - a)).clamp(0.0, 1.0) as f64;
+                    if best.is_none_or(|bx| (x - expected).abs() < (bx - expected).abs()) {
+                        best = Some(x);
+                    }
+                    armed = false;
+                }
+            }
+            Slope::Falling => {
+                if a > level + hyst {
+                    armed = true;
+                }
+                if armed && a > level && b <= level {
+                    let x = (i - 1) as f64 + ((a - level) / (a - b)).clamp(0.0, 1.0) as f64;
+                    if best.is_none_or(|bx| (x - expected).abs() < (bx - expected).abs()) {
+                        best = Some(x);
+                    }
+                    armed = false;
+                }
+            }
+        }
+        if let Some(bx) = best {
+            if (i as f64) > expected && (i as f64 - expected) > (bx - expected).abs() {
+                break;
+            }
+        }
+    }
+    best
+}
+
+pub fn spawn(shared: Arc<Shared>, ctx: egui::Context) {
+    thread::Builder::new()
+        .name("acquisition".into())
+        .spawn(move || run(shared, ctx))
+        .expect("spawn acquisition thread");
+}
+
+enum Opened {
+    Ready(Box<Vds1022>),
+    NeedFirmware(u32),
+}
+
+struct Runner {
+    shared: Arc<Shared>,
+    ctx: egui::Context,
+    demo: Demo,
+    scope: Option<Vds1022>,
+    scope_gen: u64,
+    need_firmware: Option<u32>,
+    last_search: Option<Instant>,
+    seq: u64,
+}
+
+fn run(shared: Arc<Shared>, ctx: egui::Context) {
+    let mut r = Runner {
+        shared: shared.clone(),
+        ctx,
+        demo: Demo::new(),
+        scope: None,
+        scope_gen: 0,
+        need_firmware: None,
+        last_search: None,
+        seq: 0,
+    };
+    shared.log("acquisition started");
+    while !shared.quit.load(Ordering::Relaxed) {
+        r.step();
+    }
+}
+
+impl Runner {
+    fn step(&mut self) {
+        let s = *self.shared.settings.lock().unwrap();
+        let generation = self.shared.generation.load(Ordering::Relaxed);
+
+        if self.shared.reconnect.swap(false, Ordering::Relaxed) {
+            self.scope = None;
+            self.need_firmware = None;
+            self.last_search = None;
+        }
+        if s.source == SourcePref::Demo {
+            self.scope = None;
+            self.need_firmware = None;
+        } else if self.scope.is_none() {
+            self.try_connect();
+        }
+
+        if !s.running {
+            self.shared.waiting.store(false, Ordering::Relaxed);
+            if self.scope.is_none() && self.need_firmware.is_none() && s.source != SourcePref::Scope {
+                self.shared.set_status(Status::Demo);
+            }
+            thread::sleep(Duration::from_millis(30));
+            return;
+        }
+
+        if self.scope.is_some() {
+            if let Err(e) = self.scope_step(&s, generation) {
+                self.shared.log(format!("error: {e}"));
+                self.shared.set_status(Status::Error(e));
+                self.scope = None;
+                self.last_search = Some(Instant::now());
+            }
+            return;
+        }
+
+        if s.source == SourcePref::Scope {
+            thread::sleep(Duration::from_millis(100));
+            return;
+        }
+        if !matches!(*self.shared.status.lock().unwrap(), Status::Error(_) | Status::NeedFirmware(_)) {
+            self.shared.set_status(Status::Demo);
+        }
+        self.demo_step(&s);
+    }
+
+    fn try_connect(&mut self) {
+        if self.last_search.is_some_and(|t| t.elapsed() < Duration::from_millis(1500)) {
+            return;
+        }
+        self.last_search = Some(Instant::now());
+        let Some(info) = vds1022::find() else {
+            self.need_firmware = None;
+            let st = self.shared.status.lock().unwrap().clone();
+            if matches!(st, Status::Connected(_) | Status::Starting | Status::Connecting | Status::NeedFirmware(_)) {
+                self.shared.set_status(Status::Searching);
+            }
+            return;
+        };
+        // Don't keep reopening the scope while its firmware is still missing.
+        let override_file = self.shared.firmware.lock().unwrap().clone();
+        if let Some(g) = self.need_firmware
+            && matches!(firmware::load(g, override_file.as_deref()), Ok(None))
+        {
+            return;
+        }
+        self.shared.set_status(Status::Connecting);
+        self.shared.log("found a VDS1022 on USB");
+        match self.open_scope(info, override_file.as_deref()) {
+            Ok(Opened::Ready(d)) => {
+                let info = format!("VDS1022 · {} · board {}", d.dev.serial, d.dev.version);
+                self.shared.log(format!("ready: {info}"));
+                self.shared.set_status(Status::Connected(info));
+                self.scope = Some(*d);
+                self.scope_gen = 0;
+                self.need_firmware = None;
+            }
+            Ok(Opened::NeedFirmware(g)) => {
+                self.shared.log(format!("the FPGA firmware for board generation {g} has not been downloaded yet"));
+                self.shared.set_status(Status::NeedFirmware(g));
+                self.need_firmware = Some(g);
+            }
+            Err(e) => {
+                self.shared.log(format!("connect failed: {e}"));
+                self.shared.set_status(Status::Error(e));
+                self.need_firmware = None;
+            }
+        }
+        self.ctx.request_repaint();
+    }
+
+    fn open_scope(&self, info: nusb::DeviceInfo, override_file: Option<&Path>) -> Result<Opened, String> {
+        let sh = self.shared.clone();
+        let mut d = Vds1022::open(info, Box::new(move |l| sh.log(l)))?;
+        d.read_flash()?;
+        if d.fpga_loaded()? {
+            self.shared.log("FPGA firmware already loaded");
+        } else {
+            let Some(bitstream) = firmware::load(d.dev.fpga_gen, override_file)? else {
+                return Ok(Opened::NeedFirmware(d.dev.fpga_gen));
+            };
+            d.upload_fpga(&bitstream)?;
+        }
+        Ok(Opened::Ready(Box::new(d)))
+    }
+
+    fn publish(&mut self, frame: Frame) {
+        let single = frame.triggered;
+        *self.shared.latest.lock().unwrap() = Some(Arc::new(frame));
+        self.shared.frames.fetch_add(1, Ordering::Relaxed);
+        let s = self.shared.settings.lock().unwrap();
+        if single && s.trigger.mode == TrigMode::Single {
+            self.shared.single_done.store(true, Ordering::Relaxed);
+        }
+        drop(s);
+        self.ctx.request_repaint();
+    }
+
+    /// Build a frame from raw volts, aligning on the software trigger.
+    fn make_frame(
+        &mut self,
+        s: &Settings,
+        ch: [Option<Vec<f32>>; 2],
+        expected: f64,
+        source: SourceKind,
+    ) -> Option<Frame> {
+        let dt = 1.0 / s.sample_rate();
+        let t = &s.trigger;
+        let cross =
+            ch[t.source].as_ref().and_then(|d| soft_trigger(d, t.level, s.trigger_hysteresis(), t.slope, expected));
+        // Only accept a crossing close to where the trigger should be.
+        let win = s.screen_samples() as f64 * 0.5;
+        let cross = cross.filter(|x| (x - expected).abs() <= win);
+        let triggered = cross.is_some();
+        if !triggered && t.mode != TrigMode::Auto {
+            return None;
+        }
+        let c = cross.unwrap_or(expected);
+        self.seq += 1;
+        Some(Frame { dt, t0: -c * dt, ch, hw_freq: [None, None], triggered, source, seq: self.seq })
+    }
+
+    fn demo_step(&mut self, s: &Settings) {
+        let start = Instant::now();
+        let n = s.screen_samples();
+        let raw = self.demo.capture(s, n * 2 + 64);
+        let [a, b] = raw;
+        let ch = [s.ch[0].on.then_some(a), s.ch[1].on.then_some(b)];
+        let expected = n as f64 * 0.5 + s.hpos * n as f64;
+        match self.make_frame(s, ch, expected, SourceKind::Demo) {
+            Some(f) => {
+                self.shared.waiting.store(false, Ordering::Relaxed);
+                self.publish(f);
+            }
+            None => self.shared.waiting.store(true, Ordering::Relaxed),
+        }
+        // Pace like a real capture: at least the acquisition time, ~40 fps max.
+        let capture_time = Duration::from_secs_f64((HDIVS * s.tdiv()).min(2.0));
+        let wait = capture_time.max(Duration::from_millis(25));
+        if let Some(rest) = wait.checked_sub(start.elapsed()) {
+            thread::sleep(rest);
+        }
+    }
+
+    fn scope_step(&mut self, s: &Settings, generation: u64) -> Result<(), String> {
+        let d = self.scope.as_mut().unwrap();
+        if self.scope_gen != generation {
+            d.verbose = true;
+            d.configure(s)?;
+            self.scope_gen = generation;
+        }
+        // Log the first few polls in full, then stay quiet.
+        d.verbose = self.shared.frames.load(Ordering::Relaxed) < 3;
+
+        if s.trigger.mode != TrigMode::Auto {
+            // Normal / Single: wait for a finished, triggered capture.
+            if !d.capture_ready()? {
+                self.shared.waiting.store(true, Ordering::Relaxed);
+                thread::sleep(Duration::from_millis(10));
+                return Ok(());
+            }
+        }
+        let Some(raw) = d.get_data([s.ch[0].on, s.ch[1].on])? else {
+            thread::sleep(Duration::from_millis(10));
+            return Ok(());
+        };
+        let mut ch: [Option<Vec<f32>>; 2] = [None, None];
+        let mut hw_freq = [None, None];
+        for c in 0..2 {
+            if let Some(b) = &raw[c] {
+                let cs = &s.ch[c];
+                let pos = cs.offset_div * COUNTS_PER_DIV;
+                let k = cs.vdiv() / COUNTS_PER_DIV;
+                ch[c] = Some(b.samples.iter().map(|&x| ((x as f64 - pos) * k) as f32).collect());
+                hw_freq[c] = b.freq;
+            }
+        }
+        let expected = ADC_LEAD as f64 + s.hpos * SAMPLES as f64;
+        match self.make_frame(s, ch, expected, SourceKind::Scope) {
+            Some(mut f) => {
+                f.hw_freq = hw_freq;
+                self.shared.waiting.store(false, Ordering::Relaxed);
+                self.publish(f);
+            }
+            None => self.shared.waiting.store(true, Ordering::Relaxed),
+        }
+        // ~40 frames per second at most.
+        thread::sleep(Duration::from_millis(15));
+        Ok(())
+    }
+}
