@@ -217,6 +217,8 @@ impl Saved {
 enum Drag {
     Offset(usize),
     TrigLevel,
+    /// The other level of the slope trigger.
+    TrigLevel2,
     TrigPos,
     CursorT(usize),
     CursorV(usize),
@@ -803,6 +805,38 @@ mod tests {
             let mut output = ctx.run_ui(input, |ui| app.draw(ui));
             output.textures_delta.clear();
         }
+        app.on_exit();
+    }
+
+    #[test]
+    fn pulse_and_slope_triggers_draw_and_find_the_demo_signal() {
+        for kind in [TrigKind::Pulse, TrigKind::Slope] {
+            let mut s = Saved::default();
+            let t = &mut s.settings.trigger;
+            (t.kind, t.level, t.level2) = (kind, 1.6, 0.5);
+            // The demo's pulses are 500 µs wide and its edges take 40 ns.
+            (t.width_is, t.width) = match kind {
+                TrigKind::Pulse => (WidthIs::Equal, 500e-6),
+                _ => (WidthIs::Shorter, 10e-6),
+            };
+            let app = draw(s, [1360.0, 820.0]);
+            assert!(app.frame.as_ref().unwrap().triggered, "{kind:?}");
+        }
+        // Each of the two slope levels is dragged by its own marker.
+        let ctx = egui::Context::default();
+        let mut s = Saved::default();
+        s.settings.source = SourcePref::Demo;
+        (s.settings.trigger.kind, s.settings.trigger.level, s.settings.trigger.level2) = (TrigKind::Slope, 2.5, 0.5);
+        let mut app = OscApp::build(&ctx, s, None);
+        let mut mouse = Mouse { ctx, time: 0.0, at: Pos2::ZERO };
+        mouse.pass(&mut app, Vec::new());
+        // CH1's zero is half a division up from the middle: 50 points a volt.
+        let y = |volts: f32| 22.0 + 200.0 - (volts + 0.5) * 50.0;
+        mouse.drag(&mut app, pos2(30.0 + 999.0, y(0.5)), pos2(30.0 + 999.0, y(1.0)));
+        let t = app.st().trigger;
+        assert!((t.level2 - 1.0).abs() < 0.03 && t.level == 2.5, "{t:?}");
+        mouse.drag(&mut app, pos2(30.0 + 999.0, y(2.5)), pos2(30.0 + 999.0, y(2.0)));
+        assert!((app.st().trigger.level - 2.0).abs() < 0.03);
         app.on_exit();
     }
 

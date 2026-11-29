@@ -24,7 +24,7 @@ use std::time::Duration;
 use nusb::MaybeFuture;
 use nusb::transfer::{Buffer, Bulk, In, Out};
 
-use crate::settings::{COUNTS_PER_DIV, Coupling, HOLDOFF_RANGE, Settings, Slope, TrigMode, VDIV};
+use crate::settings::{COUNTS_PER_DIV, Coupling, HOLDOFF_RANGE, Settings, Slope, TrigKind, TrigMode, VDIV, WidthIs};
 
 pub const VID: u16 = 0x5345;
 pub const PID: u16 = 0x1234;
@@ -86,6 +86,13 @@ pub const SET_ZERO_OFF: [Cmd; 2] = [c("SET_ZERO_OFF_CH1", 0x010a, 2), c("SET_ZER
 pub const SET_VOLT_GAIN: [Cmd; 2] = [c("SET_VOLT_GAIN_CH1", 0x0116, 2), c("SET_VOLT_GAIN_CH2", 0x0114, 2)];
 pub const SET_EDGE_LEVEL: [Cmd; 2] = [c("SET_EDGE_LEVEL_CH1", 0x2e, 2), c("SET_EDGE_LEVEL_CH2", 0x30, 2)];
 pub const SET_TRG_HOLDOFF: [Cmd; 2] = [c("SET_TRG_HOLDOFF_CH1", 0x26, 2), c("SET_TRG_HOLDOFF_CH2", 0x2a, 2)];
+pub const SET_SLOPE_THRED: [Cmd; 2] = [c("SET_SLOPE_THRED_CH1", 0x10, 2), c("SET_SLOPE_THRED_CH2", 0x12, 2)];
+/// Width of the pulse and slope triggers, up to FPGA generation 2 …
+pub const SET_TRG_CDT_EQU_H: [Cmd; 2] = [c("SET_TRG_CDT_EQU_H_CH1", 0x32, 2), c("SET_TRG_CDT_EQU_H_CH2", 0x3a, 2)];
+pub const SET_TRG_CDT_EQU_L: [Cmd; 2] = [c("SET_TRG_CDT_EQU_L_CH1", 0x36, 2), c("SET_TRG_CDT_EQU_L_CH2", 0x3e, 2)];
+pub const SET_TRG_CDT_GL: [Cmd; 2] = [c("SET_TRG_CDT_GL_CH1", 0x42, 2), c("SET_TRG_CDT_GL_CH2", 0x46, 2)];
+/// … and from generation 3, which takes it as one 32-bit number in two halves.
+pub const SET_TRG_CDT_HL: [Cmd; 2] = [c("SET_TRG_CDT_HL_CH1", 0x44, 2), c("SET_TRG_CDT_HL_CH2", 0x48, 2)];
 pub const SET_FREQREF: [Cmd; 2] = [c("SET_FREQREF_CH1", 0x4a, 1), c("SET_FREQREF_CH2", 0x4b, 1)];
 
 const CMD_TIMEOUT: Duration = Duration::from_millis(500);
@@ -417,17 +424,29 @@ impl Vds1022 {
         self.cmd(SET_PRE_TRG, (half - htp - HTP_ERR).max(0) as u32)?;
         self.cmd(SET_SUF_TRG, (half + htp + HTP_ERR).max(0) as u32)?;
 
-        // Edge trigger level (counts, +10 for falling) with 10 counts of hysteresis.
         let t = &s.trigger;
         let tc = &s.ch[t.source];
-        // On an inverted channel the hardware sees the level and the edge mirrored.
-        let lvl = (tc.sign() * (t.level / tc.vdiv() + tc.offset_div) * COUNTS_PER_DIV).round() as i32;
+        // On an inverted channel the hardware sees the levels and the edge mirrored.
+        let counts = |level: f64| (tc.sign() * (level / tc.vdiv() + tc.offset_div) * COUNTS_PER_DIV).round() as i32;
         let falling = (t.slope == Slope::Falling) != tc.invert;
-        let (high, low) = edge_levels(lvl, falling);
-        self.cmd(SET_EDGE_LEVEL[t.source], u16le(high, low))?;
-        self.cmd(SET_FREQREF[t.source], (((high + low) / 2) & 0xff) as u32)?;
+        if t.kind == TrigKind::Slope {
+            let (a, b) = (counts(t.level), counts(t.level2));
+            let clamp = |v: i32| v.clamp(-LEVEL_LIMIT, LEVEL_LIMIT);
+            let (high, low) = (clamp(a.max(b)), clamp(a.min(b)));
+            self.cmd(SET_EDGE_LEVEL[t.source], u16le(127, -128))?; // off
+            self.cmd(SET_SLOPE_THRED[t.source], u16le(high, low))?;
+            self.cmd(SET_FREQREF[t.source], (((high + low) / 2) & 0xff) as u32)?;
+        } else {
+            let (high, low) = edge_levels(counts(t.level), falling);
+            self.cmd(SET_EDGE_LEVEL[t.source], u16le(high, low))?;
+            self.cmd(SET_FREQREF[t.source], (((high + low) / 2) & 0xff) as u32)?;
+        }
+        if t.kind != TrigKind::Edge {
+            for (cmd, value) in width_commands(self.dev.fpga_gen, t.source, t.width_is, t.width) {
+                self.cmd(cmd, value)?;
+            }
+        }
 
-        // Trigger word: b13 channel, b12 falling, b10-11 sweep (0 auto, 1 normal, 2 once).
         let sweep = match t.mode {
             TrigMode::Auto => 0u32,
             TrigMode::Normal => 1,
@@ -435,8 +454,7 @@ impl Vds1022 {
             TrigMode::Single if s.average > 1 => 1,
             TrigMode::Single => 2,
         };
-        let trg = ((t.source as u32 & 1) << 13) | ((falling as u32) << 12) | (sweep << 10);
-        self.cmd(SET_TRIGGER, trg)?;
+        self.cmd(SET_TRIGGER, trigger_word(t.source, t.kind, falling, t.width_is, sweep))?;
         self.cmd(SET_RUNSTOP, 0)?; // run
         Ok(())
     }
@@ -524,6 +542,46 @@ fn holdoff_word(seconds: f64) -> u32 {
     ((m << 6 | e) as u16).swap_bytes() as u32
 }
 
+/// The argument of `SET_TRIGGER`: b13 channel, b10-11 sweep (0 auto, 1 normal,
+/// 2 once). An edge trigger has b12 for falling. A slope (b8) or pulse trigger (b8
+/// and b14) has its condition in b5-6, longer, equal or shorter, and b7 for falling
+/// edges and negative pulses.
+///
+/// Measured on a VDS1022 (board V5.0.1). FlorentBR's description differs: it has
+/// b14 for the slope trigger, which then never fires, and 3 to 5 for the falling
+/// conditions, which then do not time negative pulses.
+fn trigger_word(source: usize, kind: TrigKind, falling: bool, is: WidthIs, sweep: u32) -> u32 {
+    let common = ((source as u32 & 1) << 13) | (sweep << 10);
+    let condition = match is {
+        WidthIs::Longer => 0,
+        WidthIs::Equal => 1,
+        WidthIs::Shorter => 2,
+    } + 4 * falling as u32;
+    common
+        | match kind {
+            TrigKind::Edge => (falling as u32) << 12,
+            TrigKind::Slope => 0x0100 | condition << 5,
+            TrigKind::Pulse => 0x4100 | condition << 5,
+        }
+}
+
+/// The commands that set the width of a pulse or slope trigger.
+fn width_commands(fpga_gen: u32, ch: usize, is: WidthIs, seconds: f64) -> Vec<(Cmd, u32)> {
+    if fpga_gen >= 3 {
+        let ticks = (seconds * 1e8).round() as u32;
+        return vec![(SET_TRG_CDT_GL[ch], ticks & 0xffff), (SET_TRG_CDT_HL[ch], ticks >> 16)];
+    }
+    if is == WidthIs::Equal {
+        // A band of 5 % either side, both limits with the exponent of the upper.
+        let (high, e) = mantissa_exponent(seconds * 1.05);
+        let low = (seconds * 0.95 * 1e8 / 10f64.powi(e as i32)).round() as u32;
+        vec![(SET_TRG_CDT_EQU_H[ch], high << 6 | e), (SET_TRG_CDT_EQU_L[ch], low)]
+    } else {
+        let (m, e) = mantissa_exponent(seconds);
+        vec![(SET_TRG_CDT_GL[ch], m), (SET_TRG_CDT_EQU_H[ch], e)]
+    }
+}
+
 /// Two signed bytes packed little-endian into a u16 argument.
 fn u16le(lsb: i32, msb: i32) -> u32 {
     (lsb as u32 & 0xff) | ((msb as u32 & 0xff) << 8)
@@ -585,6 +643,29 @@ mod tests {
         assert_eq!(mantissa_exponent(1e-3), (1000, 2));
         assert_eq!(holdoff_word(1e-3), ((1000u16 << 6 | 2).swap_bytes()) as u32);
         assert_eq!(mantissa_exponent(10.0), (1000, 6));
+    }
+
+    #[test]
+    fn trigger_words() {
+        use TrigKind::*;
+        use WidthIs::*;
+        assert_eq!(trigger_word(0, Edge, false, Longer, 0), 0);
+        assert_eq!(trigger_word(1, Edge, true, Longer, 2), 0x3800);
+        assert_eq!(trigger_word(0, Slope, false, Longer, 1), 0x0500);
+        assert_eq!(trigger_word(0, Slope, true, Shorter, 0), 0x01c0);
+        assert_eq!(trigger_word(0, Pulse, false, Shorter, 0), 0x4140);
+        assert_eq!(trigger_word(1, Pulse, true, Equal, 1), 0x65a0);
+    }
+
+    #[test]
+    fn trigger_widths() {
+        // 1 ms is 100 000 units of 10 ns.
+        let new = width_commands(5, 0, WidthIs::Longer, 1e-3);
+        assert_eq!(new.iter().map(|c| (c.0.addr, c.1)).collect::<Vec<_>>(), [(0x42, 34464), (0x44, 1)]);
+        let old = width_commands(2, 1, WidthIs::Shorter, 1e-3);
+        assert_eq!(old.iter().map(|c| (c.0.addr, c.1)).collect::<Vec<_>>(), [(0x46, 1000), (0x3a, 2)]);
+        let equal = width_commands(1, 0, WidthIs::Equal, 1e-5);
+        assert_eq!(equal.iter().map(|c| (c.0.addr, c.1)).collect::<Vec<_>>(), [(0x32, 105 << 6 | 1), (0x36, 95)]);
     }
 
     #[test]

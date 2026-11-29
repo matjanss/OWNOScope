@@ -41,6 +41,44 @@ impl Slope {
             Slope::Falling => "↓",
         }
     }
+
+    pub fn other(self) -> Slope {
+        match self {
+            Slope::Rising => Slope::Falling,
+            Slope::Falling => Slope::Rising,
+        }
+    }
+}
+
+/// What the trigger waits for.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub enum TrigKind {
+    /// The signal crossing a level.
+    #[default]
+    Edge,
+    /// A pulse of a certain width, at its end.
+    Pulse,
+    /// An edge that takes a certain time from one level to another, at the second.
+    Slope,
+}
+
+/// How the time measured by a pulse or slope trigger compares with the one set.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub enum WidthIs {
+    #[default]
+    Longer,
+    Equal,
+    Shorter,
+}
+
+impl WidthIs {
+    pub fn symbol(self) -> &'static str {
+        match self {
+            WidthIs::Longer => ">",
+            WidthIs::Equal => "≈",
+            WidthIs::Shorter => "<",
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
@@ -130,6 +168,10 @@ impl Default for ChannelSettings {
 impl Default for TriggerSettings {
     fn default() -> Self {
         TriggerSettings {
+            kind: TrigKind::Edge,
+            level2: 0.8,
+            width_is: WidthIs::Longer,
+            width: 1e-6,
             source: 0,
             slope: Slope::Rising,
             mode: TrigMode::Auto,
@@ -187,11 +229,18 @@ impl ChannelSettings {
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct TriggerSettings {
+    pub kind: TrigKind,
     pub source: usize,
+    /// The edge: rising or falling. For a pulse trigger, a positive or negative pulse.
     pub slope: Slope,
     pub mode: TrigMode,
     /// Trigger level at the probe tip, in the unit of the source channel.
     pub level: f64,
+    /// The other level of the slope trigger.
+    pub level2: f64,
+    /// The pulse width or edge time compared with, in seconds.
+    pub width_is: WidthIs,
+    pub width: f64,
     /// Time after a trigger during which the scope ignores the next, in seconds.
     pub holdoff: f64,
 }
@@ -269,7 +318,11 @@ impl Settings {
         if !self.trigger.level.is_finite() {
             self.trigger.level = 0.0;
         }
+        if !self.trigger.level2.is_finite() {
+            self.trigger.level2 = 0.0;
+        }
         self.trigger.holdoff = within(self.trigger.holdoff, HOLDOFF_RANGE);
+        self.trigger.width = within(self.trigger.width, WIDTH_RANGE);
     }
 
     pub fn tdiv(&self) -> f64 {
@@ -301,8 +354,8 @@ impl Settings {
         // Near an end of the converter's range the signal cannot go far beyond the
         // level to arm the trigger: leave it one count to do so.
         let (bottom, top) = ch.adc_range();
-        let level = self.trigger.level;
-        let room = match self.trigger.slope {
+        let (level, slope) = self.trigger.point();
+        let room = match slope {
             Slope::Rising => level - bottom,
             Slope::Falling => top - level,
         };
@@ -312,6 +365,29 @@ impl Settings {
 
 /// Holdoff times the program sets, in seconds; the shortest is the usual one.
 pub const HOLDOFF_RANGE: std::ops::RangeInclusive<f64> = 100e-9..=10.0;
+
+/// Pulse widths and edge times the trigger takes, in seconds.
+pub const WIDTH_RANGE: std::ops::RangeInclusive<f64> = 30e-9..=10.0;
+
+impl TriggerSettings {
+    /// The lower and upper level of the slope trigger.
+    pub fn slope_levels(&self) -> (f64, f64) {
+        (self.level.min(self.level2), self.level.max(self.level2))
+    }
+
+    /// The level the signal crosses at the trigger point, and in which direction.
+    pub fn point(&self) -> (f64, Slope) {
+        match self.kind {
+            TrigKind::Edge => (self.level, self.slope),
+            // The end of the pulse.
+            TrigKind::Pulse => (self.level, self.slope.other()),
+            TrigKind::Slope => {
+                let (low, high) = self.slope_levels();
+                (if self.slope == Slope::Rising { high } else { low }, self.slope)
+            }
+        }
+    }
+}
 
 /// `v` kept inside a range; the start of the range if it is no number.
 fn within(v: f64, range: std::ops::RangeInclusive<f64>) -> f64 {

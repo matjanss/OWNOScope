@@ -11,7 +11,7 @@ use std::time::Duration;
 use crate::acquisition::Frame;
 use crate::analysis::min_swing;
 use crate::measure::{self, ChanMeas};
-use crate::settings::{HDIVS, Settings, Slope, TDIV, TrigMode, VDIV, VDIVS};
+use crate::settings::{HDIVS, HOLDOFF_RANGE, Settings, Slope, TDIV, TrigKind, TrigMode, VDIV, VDIVS};
 
 /// Timebase used to find the voltage ranges: 100 ms of signal.
 const RANGE_TDIV: f64 = 10e-3;
@@ -68,6 +68,8 @@ impl AutoSet {
         s.running = true;
         s.trigger.mode = TrigMode::Auto;
         s.trigger.slope = Slope::Rising;
+        s.trigger.kind = TrigKind::Edge;
+        s.trigger.holdoff = *HOLDOFF_RANGE.start();
         s.tdiv_idx = tdiv_at_least(RANGE_TDIV);
         s.hpos = 0.5;
         for ch in &mut s.ch {

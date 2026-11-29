@@ -9,8 +9,10 @@ No Java, no Mono, no libusb: one Rust program for macOS (Apple silicon), Linux a
 - Volts/div 5 mV … 5 V (×1 … ×1000 probe), DC / AC / GND coupling, position
 - Time/div 5 ns … 200 ms, trigger point anywhere on screen (at 5 and 10 ns the screen
   holds only 5 and 10 samples; the trace between them is reconstructed)
-- Edge trigger on CH1 or CH2, rising or falling, level up to five divisions from the
-  centre, Auto / Normal / Single, and a Force button to capture without waiting for
+- Edge, pulse-width and slope triggers on CH1 or CH2: rising or falling edge; positive
+  or negative pulses longer than, about, or shorter than a width (30 ns to 10 s); edges
+  that take longer, about, or shorter than a time between two levels. Level up to five
+  divisions from the centre, Auto / Normal / Single, and a Force button to capture without waiting for
   the trigger; holdoff from 100 ns to 10 s, done by the scope (not by the demo signal)
 - Invert per channel (screen, trigger, readings, math and export all follow)
 - Current display per channel for shunt resistors and current probes: set the
@@ -84,6 +86,18 @@ Keyboard (F1 or the "Keys" button shows this list):
 | C | Cursors: off / time / level |
 
 Keys are ignored while a control has the keyboard focus (for example while typing a number).
+
+## Pulse and slope triggers
+
+The scope decides when to trigger; the program then finds the same place in the samples.
+
+- A pulse trigger fires at the end of the pulse, a slope trigger when the signal reaches
+  the second level.
+- "≈" is loose: on a VDS1022 it accepted widths within about 5 to 10 % of the one set.
+- Widths shorter than a few sample intervals cannot be seen in the samples. In Normal
+  and Single mode the scope is then taken at its word; in Auto mode such captures read
+  "no trigger".
+- The demo signal has the same triggers, done in software.
 
 ## Capture files
 
@@ -179,7 +193,8 @@ against known signals:
     owonscope --siggen "square 1 1k"  # set a signal by hand
 
 It covers levels, square waves and their readings, delay and phase, sine, spectrum,
-serial, I2C and SPI decoding in many formats, pulses, auto
+serial, I2C and SPI decoding in many formats, pulses, pulse-width, slope and far-level
+triggers, holdoff, auto
 set, Single and Force. Captures of failed tests are saved in `shots/bench/`. Close the
 OWNOScope window first, as only one program can use the scope. On macOS and Windows
 name the generator's serial port with `--port`.

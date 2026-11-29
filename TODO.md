@@ -73,7 +73,8 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
       (capture files store seconds already: `settings::nearest_tdiv`)
 - [x] Trigger level to ±5 divisions (now limited by the driver's clamp)
 - [x] Trigger holdoff in hardware (command exists, fixed at 100 ns)
-- [ ] Pulse-width and slope triggers (if this grows too large, leave it for its own run)
+- [x] Pulse-width and slope triggers (condition codes and the slope mode bit differ
+      from FlorentBR's description: see `trigger_word` in `src/vds1022.rs`)
 
 ### Run G: roll mode (USB, scope plugged in; on its own, it is large)
 - [ ] Roll mode, then timebases from 500 ms to 100 s/div
@@ -96,10 +97,13 @@ Left for later; not part of a run until picked up.
       consider the size relative to the other channel. Bench case "auto set on CH2"
       fails now and then because of it
 - [ ] More bench cases: sensitivities and small signals (needs a resistor divider),
-      roll mode (run G)
+      roll mode (run G); pulse and slope triggers on CH2 and on an inverted channel
 
 ## Done
 - [x] Live two-channel view; edge trigger with Auto / Normal / Single
+- [x] Run D: I2C and SPI decoding. Run E: display options, graded persistence, eight
+      references. Run F: 5 and 10 ns/div, trigger level to ±5 divisions, holdoff,
+      pulse-width and slope triggers
 - [x] Time and voltage cursors; Auto set; CSV export
 - [x] Frequency, period, Vpp, max, min, mean, RMS, duty, rise time
 - [x] Delay A→B with statistics and trend line

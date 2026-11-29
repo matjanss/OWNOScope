@@ -2,6 +2,7 @@
 
 use egui::{Key, Modifiers};
 
+use super::controls::level_to_signal;
 use super::*;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -100,7 +101,7 @@ impl OscApp {
             }
             Action::HalfLevel => {
                 if let Some(m) = meas[st.trigger.source] {
-                    st.trigger.level = (m.vmax + m.vmin) / 2.0;
+                    level_to_signal(&mut st.trigger, m.vmin, m.vmax);
                 }
             }
             Action::Cursors => {
