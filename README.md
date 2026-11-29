@@ -1,5 +1,7 @@
 # OWNO Scope
 
+The name is a play on "Oh no!": OWON → OW NO → "Oh no!".
+
 A small, native viewer for the OWON VDS1022 / VDS1022i USB oscilloscope.
 No Java, no Mono, no libusb: one Rust program for macOS (Apple silicon), Linux and Windows.
 

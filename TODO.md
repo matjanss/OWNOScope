@@ -91,8 +91,10 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
       "owonscope", the `# OWNOScope` first line of captures, the repository's name, and
       the generator's `owonscope-siggen` (checked by `--bench`; renaming it needs an
       upload). The GitHub repository and release descriptions are not changed yet
-- [ ] Explain the name in the README and the GitHub description: a play on "Oh no!"
-      (OWON → OW NO → "Oh no!")
+- [x] Explain the name in the README: a play on "Oh no!" (OWON → OW NO → "Oh no!")
+- [ ] The same in the GitHub description, with the new name (ask first). Proposed:
+      `OWNO Scope ("Oh no!"): native viewer for the OWON VDS1022 / VDS1022i USB
+      oscilloscope (Rust, egui)`. The title of release 0.1.0 can stay
 
 ### Run G: roll mode (USB, scope plugged in; on its own, it is large)
 - [ ] Roll mode, then timebases from 500 ms to 100 s/div
