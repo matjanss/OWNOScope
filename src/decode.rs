@@ -16,22 +16,48 @@ pub enum Parity {
     Odd,
 }
 
+/// `UartSettings::channel` value for decoding both channels.
+pub const BOTH: usize = 2;
+
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct UartSettings {
     pub on: bool,
+    /// 0 or 1 for one channel, `BOTH` for two lines of the same format.
     pub channel: usize,
     /// Bits per second; 0 finds the rate from the shortest pulse.
     pub baud: u32,
     pub data_bits: u8,
     pub parity: Parity,
+    pub stop_bits: u8,
+    pub msb_first: bool,
     /// The line idles low (RS-232 levels), not high (logic levels).
     pub inverted: bool,
 }
 
 impl Default for UartSettings {
     fn default() -> Self {
-        UartSettings { on: false, channel: 0, baud: 0, data_bits: 8, parity: Parity::None, inverted: false }
+        UartSettings {
+            on: false,
+            channel: 0,
+            baud: 0,
+            data_bits: 8,
+            parity: Parity::None,
+            stop_bits: 1,
+            msb_first: false,
+            inverted: false,
+        }
+    }
+}
+
+impl UartSettings {
+    /// The channels to decode.
+    pub fn channels(&self) -> &'static [usize] {
+        match self.channel {
+            0 => &[0],
+            1 => &[1],
+            _ => &[0, 1],
+        }
     }
 }
 
@@ -47,7 +73,8 @@ pub enum FrameError {
 pub struct Character {
     pub t_start: f64,
     pub t_end: f64,
-    pub value: u8,
+    /// The data bits, 5 to 9 of them.
+    pub value: u16,
     pub error: Option<FrameError>,
 }
 
@@ -122,7 +149,8 @@ fn detect_baud(levels: &[bool], dt: f64) -> Option<f64> {
     for w in changes.windows(2) {
         let n = (w[1] - w[0]) as f64;
         let count = (n / shortest as f64).round();
-        if (1.0..=10.0).contains(&count) && (n / shortest as f64 - count).abs() < 0.2 {
+        // Start, nine data bits and parity can all be at one level.
+        if (1.0..=12.0).contains(&count) && (n / shortest as f64 - count).abs() < 0.2 {
             samples += n;
             bits += count;
         }
@@ -148,8 +176,9 @@ pub fn decode_uart(logic: &Logic, t0: f64, dt: f64, cfg: &UartSettings) -> Resul
     if bit < MIN_SAMPLES_PER_BIT {
         return Err("too few samples per bit: choose a faster timebase");
     }
-    let data_bits = cfg.data_bits.clamp(5, 8) as usize;
+    let data_bits = cfg.data_bits.clamp(5, 9) as usize;
     let parity_bits = (cfg.parity != Parity::None) as usize;
+    let stop_bits = cfg.stop_bits.clamp(1, 2) as usize;
     let mut characters = Vec::new();
     // A start bit counts only after the line has been idle for a while.
     let idle = (bit * 0.8) as usize;
@@ -168,8 +197,10 @@ pub fn decode_uart(logic: &Logic, t0: f64, dt: f64, cfg: &UartSettings) -> Resul
         }
         let start = i as f64 - 0.5;
         let at = |n: usize| levels.get((start + (n as f64 + 0.5) * bit).round() as usize).copied();
-        let stop = 1 + data_bits + parity_bits;
-        let Some(stop_level) = at(stop) else { break };
+        // Places of the stop bits, counted from the start bit.
+        let first_stop = 1 + data_bits + parity_bits;
+        let last_stop = first_stop + stop_bits - 1;
+        let Some(stop_level) = at(last_stop) else { break };
         if at(0) != Some(false) {
             // A spike, not a start bit.
             high = 0;
@@ -177,7 +208,8 @@ pub fn decode_uart(logic: &Logic, t0: f64, dt: f64, cfg: &UartSettings) -> Resul
             continue;
         }
         let ones = (0..data_bits).filter(|&k| at(k + 1) == Some(true));
-        let value = ones.clone().fold(0u8, |v, k| v | 1 << k);
+        let place = |k: usize| if cfg.msb_first { data_bits - 1 - k } else { k };
+        let value = ones.clone().fold(0u16, |v, k| v | 1 << place(k));
         let mut error = None;
         if parity_bits == 1 {
             let total = ones.count() + (at(1 + data_bits) == Some(true)) as usize;
@@ -185,17 +217,17 @@ pub fn decode_uart(logic: &Logic, t0: f64, dt: f64, cfg: &UartSettings) -> Resul
                 error = Some(FrameError::Parity);
             }
         }
-        if !stop_level {
+        if (first_stop..=last_stop).any(|n| at(n) != Some(true)) {
             error = Some(FrameError::Framing);
         }
         characters.push(Character {
             t_start: t0 + start * dt,
-            t_end: t0 + (start + (stop + 1) as f64 * bit) * dt,
+            t_end: t0 + (start + (last_stop + 1) as f64 * bit) * dt,
             value,
             error,
         });
-        // Carry on from the middle of the stop bit.
-        let next = (start + (stop as f64 + 0.5) * bit) as usize;
+        // Carry on from the middle of the last stop bit.
+        let next = (start + (last_stop as f64 + 0.5) * bit) as usize;
         high = if stop_level { idle.max(1) } else { 0 };
         i = next.max(i + 1);
     }
@@ -207,9 +239,9 @@ pub fn as_text(characters: &[Character]) -> String {
     characters
         .iter()
         .map(|c| match c.value {
-            b'\r' => "\\r".to_string(),
-            b'\n' => "\\n".to_string(),
-            0x20..=0x7e => (c.value as char).to_string(),
+            0x0d => "\\r".to_string(),
+            0x0a => "\\n".to_string(),
+            v @ 0x20..=0x7e => (v as u8 as char).to_string(),
             v => format!("\\x{v:02X}"),
         })
         .collect()
@@ -221,25 +253,33 @@ mod tests {
 
     const DT: f64 = 1e-6;
 
-    /// A 3.3 V serial line sending `text`, with some idle time around and between.
-    fn signal(text: &[u8], baud: f64, data_bits: u8, parity: Parity, gap_bits: usize) -> Vec<f32> {
+    /// A 3.3 V serial line sending `words` in a format, with some idle time around
+    /// and between.
+    fn line(words: &[u16], baud: f64, cfg: &UartSettings, gap_bits: usize) -> Vec<f32> {
         let mut bits = vec![true; 5];
-        for &byte in text {
+        for &word in words {
             bits.push(false);
-            let data: Vec<bool> = (0..data_bits).map(|k| byte >> k & 1 == 1).collect();
-            bits.extend(&data);
-            if parity != Parity::None {
-                let odd_ones = data.iter().filter(|&&b| b).count() % 2 == 1;
-                bits.push(odd_ones == (parity == Parity::Even));
+            let mut data: Vec<bool> = (0..cfg.data_bits).map(|k| word >> k & 1 == 1).collect();
+            if cfg.msb_first {
+                data.reverse();
             }
-            bits.push(true);
-            bits.extend(std::iter::repeat_n(true, gap_bits));
+            bits.extend(&data);
+            if cfg.parity != Parity::None {
+                let odd_ones = data.iter().filter(|&&b| b).count() % 2 == 1;
+                bits.push(odd_ones == (cfg.parity == Parity::Even));
+            }
+            bits.extend(std::iter::repeat_n(true, cfg.stop_bits as usize + gap_bits));
         }
         bits.extend([true; 5]);
         let per = 1.0 / (baud * DT);
         (0..(bits.len() as f64 * per) as usize)
             .map(|i| if bits[((i as f64 / per) as usize).min(bits.len() - 1)] { 3.3 } else { 0.0 })
             .collect()
+    }
+
+    fn signal(text: &[u8], baud: f64, data_bits: u8, parity: Parity, gap_bits: usize) -> Vec<f32> {
+        let words: Vec<u16> = text.iter().map(|&b| b as u16).collect();
+        line(&words, baud, &UartSettings { data_bits, parity, ..Default::default() }, gap_bits)
     }
 
     fn try_decode(d: &[f32], cfg: UartSettings) -> Result<Decoded, &'static str> {
@@ -278,6 +318,62 @@ mod tests {
         assert!(decode(&d, cfg).characters.iter().all(|c| c.error.is_none()));
         let wrong = decode(&d, UartSettings { parity: Parity::Odd, ..cfg });
         assert!(wrong.characters.iter().all(|c| c.error == Some(FrameError::Parity)));
+    }
+
+    #[test]
+    fn every_word_length_stop_bits_and_bit_order() {
+        for data_bits in 5..=9 {
+            let top = (1u16 << data_bits) - 1;
+            let words = [0, 1, top, 0b10110 & top, top - 1, 1 << (data_bits - 1)];
+            for stop_bits in [1, 2] {
+                for msb_first in [false, true] {
+                    for parity in [Parity::None, Parity::Odd] {
+                        let cfg =
+                            UartSettings { baud: 9600, data_bits, stop_bits, msb_first, parity, ..Default::default() };
+                        let r = decode(&line(&words, 9600.0, &cfg, 0), cfg);
+                        let read: Vec<u16> = r.characters.iter().map(|c| c.value).collect();
+                        assert_eq!(read, words, "{cfg:?}");
+                        assert!(r.characters.iter().all(|c| c.error.is_none()), "{cfg:?}");
+                        // Start, data, parity and stop bits.
+                        let bits = 1 + data_bits + (parity != Parity::None) as u8 + stop_bits;
+                        let long = r.characters[0].t_end - r.characters[0].t_start;
+                        assert!((long - bits as f64 / 9600.0).abs() < 2.0 * DT, "{cfg:?}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_wrong_bit_order_mirrors_the_bits() {
+        let cfg = UartSettings { baud: 9600, msb_first: true, ..Default::default() };
+        let d = line(&[0x01, 0x35], 9600.0, &cfg, 1);
+        let r = decode(&d, UartSettings { msb_first: false, ..cfg });
+        assert_eq!(r.characters.iter().map(|c| c.value).collect::<Vec<_>>(), [0x80, 0xAC]);
+    }
+
+    #[test]
+    fn a_missing_second_stop_bit_is_a_framing_error() {
+        // Sent with one stop bit and no pause: the next start bit follows at once.
+        let cfg = UartSettings { baud: 9600, ..Default::default() };
+        let d = line(&[0x41, 0x42], 9600.0, &cfg, 0);
+        let r = decode(&d, UartSettings { stop_bits: 2, ..cfg });
+        assert_eq!(r.characters[0].error, Some(FrameError::Framing));
+    }
+
+    #[test]
+    fn finds_the_bit_rate_with_nine_data_bits() {
+        let cfg = UartSettings { data_bits: 9, parity: Parity::Even, ..Default::default() };
+        let r = decode(&line(&[0x155, 0, 0x1FF, 0x0AA], 19_200.0, &cfg, 2), cfg);
+        assert_eq!(r.baud, 19_200.0);
+        assert_eq!(as_text(&r.characters), "\\x155\\x00\\x1FF\\xAA");
+    }
+
+    #[test]
+    fn an_old_setup_keeps_its_format() {
+        let s: UartSettings = serde_json::from_str(r#"{"on": true, "channel": 1, "data_bits": 7}"#).unwrap();
+        assert_eq!((s.channels(), s.data_bits, s.stop_bits, s.msb_first), (&[1usize][..], 7, 1, false));
+        assert_eq!(UartSettings { channel: BOTH, ..s }.channels(), [0, 1]);
     }
 
     #[test]

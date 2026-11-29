@@ -6,6 +6,14 @@ use super::*;
 /// Height of a logic trace, in points.
 const LOGIC_HEIGHT: f32 = 12.0;
 
+/// Height of a character box.
+const BOX_HEIGHT: f32 = 30.0;
+/// Height of a line of status text at the bottom of the screen.
+const STATUS_HEIGHT: f32 = 22.0;
+
+/// A decoded channel: which one, and what was read or why nothing was.
+type Channel = (usize, Result<decode::Decoded, &'static str>);
+
 /// A threshold value, shown in the unit of its channel.
 fn value<'a>(v: &'a mut f64, step: f64, unit: &'static str) -> egui::DragValue<'a> {
     egui::DragValue::new(v).speed(step).custom_formatter(move |v, _| fmt_si(v, unit))
@@ -27,18 +35,27 @@ impl OscApp {
         decode::digitize(d, &self.s.logic[c], crate::analysis::min_swing(&f.settings, c))
     }
 
-    /// The visible part of the capture, decoded as serial data.
-    pub(super) fn decoded(&self) -> Option<Result<decode::Decoded, &'static str>> {
-        let c = self.s.uart.channel.min(1);
-        let (_, t0, f) = self.visible(c)?;
-        Some(match self.logic(c) {
-            Some(logic) => decode::decode_uart(&logic, t0, f.dt, &self.s.uart),
-            None => Err("no signal"),
-        })
+    /// The visible part of the chosen channels, decoded as serial data. Empty while
+    /// nothing has been captured.
+    pub(super) fn decoded(&self) -> Vec<Channel> {
+        if self.frame.is_none() {
+            return Vec::new();
+        }
+        let channels = self.s.uart.channels().iter();
+        channels
+            .map(|&c| {
+                let result = match (self.visible(c), self.logic(c)) {
+                    (Some((_, t0, f)), Some(logic)) => decode::decode_uart(&logic, t0, f.dt, &self.s.uart),
+                    (Some(_), None) => Err("no signal"),
+                    (None, _) => Err("channel is off"),
+                };
+                (c, result)
+            })
+            .collect()
     }
 
-    /// The logic trace and thresholds, and a box for every character along the bottom
-    /// of the screen.
+    /// The logic traces and thresholds, and for each decoded channel a box for every
+    /// character along the bottom of the screen.
     pub(super) fn decode_annotations(
         &self,
         painter: &egui::Painter,
@@ -46,73 +63,48 @@ impl OscApp {
         t_to_x: &dyn Fn(f64) -> f32,
         v_to_y: &dyn Fn(usize, f64) -> f32,
     ) {
-        let c = self.s.uart.channel.min(1);
-        let colour = CH_COLOR[c];
-        let bottom = plot.bottom() - 34.0;
-        let Some(decoded) = self.decoded() else { return };
-        if self.s.logic_trace
-            && let (Some(logic), Some((_, t0, f))) = (self.logic(c), self.visible(c))
-        {
-            if self.st().ch[c].on {
-                let half = logic.hysteresis / 2.0;
-                for v in [logic.level - half, logic.level + half] {
-                    let y = v_to_y(c, v);
-                    let ends = [pos2(plot.left(), y), pos2(plot.right(), y)];
-                    let stroke = Stroke::new(1.0, colour.gamma_multiply(0.6));
-                    painter.add(egui::Shape::dashed_line(&ends, stroke, 3.0, 5.0));
-                }
-            }
-            let low = bottom - 34.0;
-            let strip = Rect::from_x_y_ranges(plot.x_range(), low - LOGIC_HEIGHT - 2.0..=low + 2.0);
-            painter.rect_filled(strip, 0.0, Color32::from_black_alpha(170));
-            let y = |high: bool| if high { low - LOGIC_HEIGHT } else { low };
-            // Only the changes are points, however long the capture is.
-            let x = |i: f64| t_to_x(t0 + i * f.dt);
-            let mut level = logic.levels[0];
-            let mut pts = vec![pos2(x(0.0), y(level))];
-            for (i, &next) in logic.levels.iter().enumerate() {
-                if next != level {
-                    let at = x(i as f64 - 0.5);
-                    pts.extend([pos2(at, y(level)), pos2(at, y(next))]);
-                    level = next;
-                }
-            }
-            pts.push(pos2(x((logic.levels.len() - 1) as f64), y(level)));
-            draw_trace(painter, pts, Stroke::new(1.2, colour));
-        }
-        let text = match decoded {
-            Ok(d) => {
-                for ch in &d.characters {
-                    let r = Rect::from_x_y_ranges(
-                        t_to_x(ch.t_start) + 1.0..=t_to_x(ch.t_end) - 1.0,
-                        bottom - 30.0..=bottom,
-                    );
-                    let edge = if ch.error.is_some() { OVERLOAD_COLOR } else { colour };
-                    painter.rect_filled(r, 3.0, Color32::from_black_alpha(200));
-                    painter.rect_stroke(r, 3.0, Stroke::new(1.0, edge), StrokeKind::Inside);
-                    // Only write what fits.
-                    if r.width() >= 20.0 {
-                        let hex = format!("{:02X}", ch.value);
-                        let ascii = decode::as_text(std::slice::from_ref(ch));
-                        let font = FontId::monospace(11.0);
-                        painter.text(r.center_top() + vec2(0.0, 2.0), Align2::CENTER_TOP, hex, font.clone(), edge);
-                        if ascii.len() == 1 {
-                            painter.text(r.center_bottom() - vec2(0.0, 2.0), Align2::CENTER_BOTTOM, ascii, font, edge);
-                        }
+        let decoded = self.decoded();
+        if self.s.logic_trace {
+            for &(c, _) in &decoded {
+                if let (true, Some(logic)) = (self.st().ch[c].on, self.logic(c)) {
+                    let half = logic.hysteresis / 2.0;
+                    for v in [logic.level - half, logic.level + half] {
+                        let y = v_to_y(c, v);
+                        let ends = [pos2(plot.left(), y), pos2(plot.right(), y)];
+                        let stroke = Stroke::new(1.0, CH_COLOR[c].gamma_multiply(0.6));
+                        painter.add(egui::Shape::dashed_line(&ends, stroke, 3.0, 5.0));
                     }
                 }
-                let errors = d.characters.iter().filter(|c| c.error.is_some()).count();
-                let errors = if errors > 0 { format!(", {errors} with errors") } else { String::new() };
-                format!(
-                    "UART CH{}  {:.0} baud  {} characters{errors}",
-                    self.s.uart.channel + 1,
-                    d.baud,
-                    d.characters.len()
-                )
             }
-            Err(why) => format!("UART CH{}: {why}", self.s.uart.channel + 1),
-        };
-        overlay_box(painter, pos2(plot.left() + 8.0, plot.bottom() - 8.0), Align2::LEFT_BOTTOM, &text, colour);
+        }
+        // From the bottom up: the status lines, then a lane for each channel, with CH1
+        // above CH2 in both.
+        let mut bottom = plot.bottom() - 12.0 - STATUS_HEIGHT * decoded.len() as f32;
+        for (c, result) in decoded.iter().rev() {
+            let colour = CH_COLOR[*c];
+            if let Ok(d) = result {
+                character_boxes(painter, &d.characters, bottom, colour, self.s.uart.data_bits, t_to_x);
+            }
+            bottom -= BOX_HEIGHT + 4.0;
+            if self.s.logic_trace
+                && let (Some(logic), Some((_, t0, f))) = (self.logic(*c), self.visible(*c))
+            {
+                logic_trace(painter, plot, &logic.levels, bottom, colour, &|i| t_to_x(t0 + i * f.dt));
+                bottom -= LOGIC_HEIGHT + 8.0;
+            }
+        }
+        for (k, (c, result)) in decoded.iter().rev().enumerate() {
+            let text = match result {
+                Ok(d) => {
+                    let errors = d.characters.iter().filter(|c| c.error.is_some()).count();
+                    let errors = if errors > 0 { format!(", {errors} with errors") } else { String::new() };
+                    format!("UART CH{}  {:.0} baud  {} characters{errors}", c + 1, d.baud, d.characters.len())
+                }
+                Err(why) => format!("UART CH{}: {why}", c + 1),
+            };
+            let at = pos2(plot.left() + 8.0, plot.bottom() - 8.0 - STATUS_HEIGHT * k as f32);
+            overlay_box(painter, at, Align2::LEFT_BOTTOM, &text, CH_COLOR[*c]);
+        }
     }
 
     /// Controls for the logic threshold of a channel.
@@ -165,6 +157,8 @@ impl OscApp {
                     ui.horizontal(|ui| {
                         ui.selectable_value(&mut u.channel, 0, RichText::new("CH1").color(CH_COLOR[0]));
                         ui.selectable_value(&mut u.channel, 1, RichText::new("CH2").color(CH_COLOR[1]));
+                        ui.selectable_value(&mut u.channel, decode::BOTH, "Both")
+                            .on_hover_text("Two lines in the same format, such as send and receive");
                     });
                     ui.end_row();
                     ui.label("Baud rate");
@@ -177,8 +171,9 @@ impl OscApp {
                     ui.end_row();
                     ui.label("Data bits");
                     ui.horizontal(|ui| {
-                        ui.selectable_value(&mut u.data_bits, 7, "7");
-                        ui.selectable_value(&mut u.data_bits, 8, "8");
+                        for bits in 5..=9 {
+                            ui.selectable_value(&mut u.data_bits, bits, bits.to_string());
+                        }
                     });
                     ui.end_row();
                     ui.label("Parity");
@@ -188,6 +183,18 @@ impl OscApp {
                         ui.selectable_value(&mut u.parity, Parity::Odd, "Odd");
                     });
                     ui.end_row();
+                    ui.label("Stop bits");
+                    ui.horizontal(|ui| {
+                        ui.selectable_value(&mut u.stop_bits, 1, "1");
+                        ui.selectable_value(&mut u.stop_bits, 2, "2");
+                    });
+                    ui.end_row();
+                    ui.label("Bit order");
+                    ui.horizontal(|ui| {
+                        ui.selectable_value(&mut u.msb_first, false, "LSB first").on_hover_text("The usual order");
+                        ui.selectable_value(&mut u.msb_first, true, "MSB first");
+                    });
+                    ui.end_row();
                     ui.label("Idle level");
                     ui.horizontal(|ui| {
                         ui.selectable_value(&mut u.inverted, false, "High").on_hover_text("Logic-level serial");
@@ -195,19 +202,80 @@ impl OscApp {
                     });
                     ui.end_row();
                 });
-                let channel = self.s.uart.channel.min(1);
-                self.threshold_rows(ui, channel);
+                for &c in self.s.uart.channels() {
+                    self.threshold_rows(ui, c);
+                }
                 ui.checkbox(&mut self.s.logic_trace, "Show logic trace")
                     .on_hover_text("The levels the decoder reads, with its thresholds as dashed lines");
-                if let Some(Ok(d)) = self.decoded() {
+                let decoded = self.decoded();
+                let both = decoded.len() > 1;
+                for (c, result) in decoded {
+                    let Ok(d) = result else { continue };
                     let text = decode::as_text(&d.characters);
-                    if ui.add_enabled(!text.is_empty(), egui::Button::new("Copy text")).clicked() {
+                    let label = if both { format!("Copy CH{} text", c + 1) } else { "Copy text".into() };
+                    if ui.add_enabled(!text.is_empty(), egui::Button::new(label)).clicked() {
                         ui.ctx().copy_text(text.clone());
                     }
-                    ui.add(egui::Label::new(RichText::new(text).monospace().small()).wrap());
+                    ui.add(egui::Label::new(RichText::new(text).monospace().small().color(CH_COLOR[c])).wrap());
                 }
                 ui.label(RichText::new("Decodes what is on screen. Stop to read it at leisure.").weak().small());
             },
         );
+    }
+}
+
+/// The logic levels as a square trace standing on `low`. `x` places a sample.
+fn logic_trace(
+    painter: &egui::Painter,
+    plot: Rect,
+    levels: &[bool],
+    low: f32,
+    colour: Color32,
+    x: &dyn Fn(f64) -> f32,
+) {
+    let strip = Rect::from_x_y_ranges(plot.x_range(), low - LOGIC_HEIGHT - 2.0..=low + 2.0);
+    painter.rect_filled(strip, 0.0, Color32::from_black_alpha(170));
+    let y = |high: bool| if high { low - LOGIC_HEIGHT } else { low };
+    let Some(&first) = levels.first() else { return };
+    // Only the changes are points, however long the capture is.
+    let mut level = first;
+    let mut pts = vec![pos2(x(0.0), y(level))];
+    for (i, &next) in levels.iter().enumerate() {
+        if next != level {
+            let at = x(i as f64 - 0.5);
+            pts.extend([pos2(at, y(level)), pos2(at, y(next))]);
+            level = next;
+        }
+    }
+    pts.push(pos2(x((levels.len() - 1) as f64), y(level)));
+    draw_trace(painter, pts, Stroke::new(1.2, colour));
+}
+
+/// A box for every character, standing on `bottom`.
+fn character_boxes(
+    painter: &egui::Painter,
+    characters: &[decode::Character],
+    bottom: f32,
+    colour: Color32,
+    data_bits: u8,
+    t_to_x: &dyn Fn(f64) -> f32,
+) {
+    let digits = if data_bits > 8 { 3 } else { 2 };
+    for ch in characters {
+        let x = t_to_x(ch.t_start) + 1.0..=t_to_x(ch.t_end) - 1.0;
+        let r = Rect::from_x_y_ranges(x, bottom - BOX_HEIGHT..=bottom);
+        let edge = if ch.error.is_some() { OVERLOAD_COLOR } else { colour };
+        painter.rect_filled(r, 3.0, Color32::from_black_alpha(200));
+        painter.rect_stroke(r, 3.0, Stroke::new(1.0, edge), StrokeKind::Inside);
+        // Only write what fits.
+        if r.width() >= 7.0 * digits as f32 + 6.0 {
+            let hex = format!("{:0digits$X}", ch.value);
+            let ascii = decode::as_text(std::slice::from_ref(ch));
+            let font = FontId::monospace(11.0);
+            painter.text(r.center_top() + vec2(0.0, 2.0), Align2::CENTER_TOP, hex, font.clone(), edge);
+            if ascii.len() == 1 {
+                painter.text(r.center_bottom() - vec2(0.0, 2.0), Align2::CENTER_BOTTOM, ascii, font, edge);
+            }
+        }
     }
 }
