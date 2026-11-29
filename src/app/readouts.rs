@@ -76,7 +76,8 @@ impl OscApp {
                 Some(v) => {
                     // Clipped readings are shown in red with a warning.
                     let t = RichText::new(metric.format_in(v, unit)).monospace();
-                    ui.label(if clipped { t.color(OVERLOAD_COLOR) } else { t });
+                    let wrong = clipped || metric.uses_both_channels() && self.analysis.clipped.contains(&true);
+                    ui.label(if wrong { t.color(OVERLOAD_COLOR) } else { t });
                 }
                 None => {
                     ui.label(RichText::new("--").weak());

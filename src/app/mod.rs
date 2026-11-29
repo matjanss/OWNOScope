@@ -298,7 +298,11 @@ impl OscApp {
             self.stats.add(self.analysis.delay.unwrap().delay());
         }
         for c in 0..2 {
-            let Some(m) = self.analysis.meas[c].filter(|_| !self.analysis.clipped[c]) else { continue };
+            let Some(mut m) = self.analysis.meas[c].filter(|_| !self.analysis.clipped[c]) else { continue };
+            // Readings made from both channels are wrong if either one is overloaded.
+            if self.analysis.clipped.contains(&true) {
+                (m.phase, m.power_factor) = (None, None);
+            }
             add_readings(&mut self.meas_stats[c], &m);
         }
         if let Some(m) = self.analysis.math.filter(|_| !self.analysis.math_clipped) {

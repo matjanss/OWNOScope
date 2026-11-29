@@ -19,7 +19,7 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 ### Run A: readings and spectrum (SW, no scope needed)
 Branch `feature/run-a-readings` (merge into `main` when the run is done).
 - [x] Current display: volts converted to amps for shunts and current probes
-- [ ] More readings: crest factor; power factor (needs a voltage and a current channel,
+- [x] More readings: crest factor; power factor (needs a voltage and a current channel,
       so after current display)
 - [ ] FFT: Hamming window, linear Vrms scale, cursors, list of frequency components
 

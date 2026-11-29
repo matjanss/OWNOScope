@@ -17,8 +17,10 @@ No Java, no Mono, no libusb: one Rust program for macOS (Apple silicon), Linux a
   A probe ratio, if any, still applies first. A saved reference trace is hidden
   while its channel shows the other unit
 - Measurements: frequency, period, Vpp, max, min, mean, RMS, top, base, amplitude,
-  positive and negative duty cycle, pulse widths, rise and fall time, overshoot, preshoot, phase; pick which are
-  shown, with optional statistics
+  positive and negative duty cycle, pulse widths, rise and fall time, overshoot, preshoot, phase,
+  crest factor, and power factor (one channel in volts, the other in amps; shown on
+  the CH2 row, over whole periods of the voltage); pick which are shown, with
+  optional statistics
 - **Delay measurement** from an edge on one channel to the next edge on the other
   (or the same) channel, with running mean / min / max / σ statistics, a trend line
   and a histogram

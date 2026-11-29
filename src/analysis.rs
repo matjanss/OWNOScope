@@ -54,7 +54,15 @@ pub fn analyze(f: &Frame, t_left: f64, t_right: f64, ds: &DelaySettings, math: M
         let len = x.len().min(y.len());
         let r = f.range(t_left, t_right, len);
         let t0 = f.t0 + r.start as f64 * f.dt;
-        a.meas[1] = Some(ChanMeas { phase: measure::phase(&x[r.clone()], &y[r], t0, f.dt, &mx, &my), ..my });
+        let (x, y) = (&x[r.clone()], &y[r]);
+        // Power needs one channel in volts and the other in amps.
+        let power_factor = match (s.ch[0].current, s.ch[1].current) {
+            (false, true) => measure::power_factor(x, y, &mx, min_swing(s, 1)),
+            (true, false) => measure::power_factor(y, x, &my, min_swing(s, 0)),
+            _ => None,
+        };
+        let phase = measure::phase(x, y, t0, f.dt, &mx, &my);
+        a.meas[1] = Some(ChanMeas { phase, power_factor, ..my });
     }
     // The hardware frequency counter helps when the screen holds less than a period.
     for c in 0..2 {
@@ -251,6 +259,22 @@ mod tests {
         let f = frame(Settings::default(), [Some(vec![1.0]), None]);
         assert!(math_trace(MathOp::Add, &f).is_none());
         assert_eq!(math_trace(MathOp::Inv1, &f).unwrap().data, vec![-1.0]);
+    }
+
+    #[test]
+    fn power_factor_needs_volts_and_amps() {
+        let mut s = Settings::default();
+        let waves = [Some(square(5000, 500, 0, -2.0, 2.0)), Some(square(5000, 500, 0, -1.0, 1.0))];
+        let read = |s| analyze(&frame(s, waves.clone()), 0.0, 1.0, &DelaySettings::default(), MathOp::Off).meas;
+        assert!(read(s)[1].unwrap().power_factor.is_none());
+        for current in [[false, true], [true, false]] {
+            (s.ch[0].current, s.ch[1].current) = (current[0], current[1]);
+            s.ch[0].volts_per_amp = 1.0;
+            s.ch[1].volts_per_amp = 1.0;
+            let m = read(s);
+            assert!((m[1].unwrap().power_factor.unwrap() - 1.0).abs() < 1e-6);
+            assert!(m[0].unwrap().power_factor.is_none());
+        }
     }
 
     #[test]

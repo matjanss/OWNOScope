@@ -27,6 +27,11 @@ pub struct ChanMeas {
     pub preshoot: Option<f64>,
     /// How far this channel lags CH1, in degrees (-180 .. 180]. Only set for CH2.
     pub phase: Option<f64>,
+    /// Highest excursion from zero divided by the RMS value.
+    pub crest: Option<f64>,
+    /// Real over apparent power (-1 ..= 1) of a voltage and a current channel. Only
+    /// set for CH2.
+    pub power_factor: Option<f64>,
 }
 
 /// One of the readings, as chosen for the table.
@@ -51,10 +56,12 @@ pub enum Metric {
     Overshoot,
     Preshoot,
     Phase,
+    Crest,
+    PowerFactor,
 }
 
 impl Metric {
-    pub const ALL: [Metric; 19] = [
+    pub const ALL: [Metric; 21] = [
         Metric::Frequency,
         Metric::Period,
         Metric::Vpp,
@@ -74,6 +81,8 @@ impl Metric {
         Metric::Overshoot,
         Metric::Preshoot,
         Metric::Phase,
+        Metric::Crest,
+        Metric::PowerFactor,
     ];
 
     /// The readings shown until the user picks others.
@@ -103,7 +112,14 @@ impl Metric {
             Metric::Overshoot => "Overshoot",
             Metric::Preshoot => "Preshoot",
             Metric::Phase => "Phase 1→2",
+            Metric::Crest => "Crest factor",
+            Metric::PowerFactor => "Power factor",
         }
+    }
+
+    /// Made from both channels, so only as good as the worse of the two.
+    pub fn uses_both_channels(self) -> bool {
+        matches!(self, Metric::Phase | Metric::PowerFactor)
     }
 
     pub fn value(self, m: &ChanMeas) -> Option<f64> {
@@ -127,6 +143,8 @@ impl Metric {
             Metric::Overshoot => m.overshoot,
             Metric::Preshoot => m.preshoot,
             Metric::Phase => m.phase,
+            Metric::Crest => m.crest,
+            Metric::PowerFactor => m.power_factor,
         }
     }
 
@@ -137,6 +155,7 @@ impl Metric {
             Metric::Period | Metric::PosWidth | Metric::NegWidth | Metric::Rise | Metric::Fall => fmt_si(v, "s"),
             Metric::Duty | Metric::NegDuty | Metric::Overshoot | Metric::Preshoot => format!("{:.1} %", v * 100.0),
             Metric::Phase => format!("{v:.1}°"),
+            Metric::Crest | Metric::PowerFactor => format!("{v:.3}"),
             _ => fmt_unit(v, unit),
         }
     }
@@ -194,6 +213,9 @@ pub fn measure(d: &[f32], t0: f64, dt: f64, min_swing: f64) -> Option<ChanMeas> 
     m.vpp = m.vmax - m.vmin;
     m.mean = sum / n;
     m.rms = (sq / n).sqrt();
+    let peak = m.vmax.abs().max(m.vmin.abs());
+    // Of noise around zero it would say nothing.
+    m.crest = (m.rms > 0.0 && peak >= min_swing).then(|| peak / m.rms);
     (m.base, m.top) = levels(d, m.vmin, m.vmax);
     if m.vpp >= min_swing.max(1e-9) {
         let mid = (m.vmax + m.vmin) / 2.0;
@@ -290,6 +312,29 @@ pub fn phase(a: &[f32], b: &[f32], t0: f64, dt: f64, ma: &ChanMeas, mb: &ChanMea
         y += angle.sin();
     }
     (!eb.is_empty()).then(|| f64::atan2(y, x).to_degrees())
+}
+
+/// Power factor of a voltage and a current sampled together: mean power over the
+/// product of the RMS values, across the whole periods of the voltage. `m` are the
+/// readings of the voltage; a current whose RMS is below `min_current` is noise.
+pub fn power_factor(v: &[f32], i: &[f32], m: &ChanMeas, min_current: f64) -> Option<f64> {
+    m.period?;
+    let len = v.len().min(i.len());
+    // In samples. A partial period would shift the result.
+    let up = edges(&v[..len], 0.0, 1.0, (m.vmax + m.vmin) / 2.0, m.vpp * 0.1, Slope::Rising);
+    if up.len() < 2 {
+        return None;
+    }
+    let r = up[0].round() as usize..(up[up.len() - 1].round() as usize).min(len);
+    let (mut p, mut vv, mut ii) = (0.0, 0.0, 0.0);
+    for (&v, &i) in v[r.clone()].iter().zip(&i[r.clone()]) {
+        let (v, i) = (v as f64, i as f64);
+        p += v * i;
+        vv += v * v;
+        ii += i * i;
+    }
+    let irms = (ii / r.len().max(1) as f64).sqrt();
+    (vv > 0.0 && irms > 0.0 && irms >= min_current).then(|| (p / (vv * ii).sqrt()).clamp(-1.0, 1.0))
 }
 
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
@@ -494,6 +539,34 @@ mod tests {
         let m = measure(&d, 0.0, DT, 0.1).unwrap();
         assert!(m.overshoot.unwrap() < 0.05, "{m:?}");
         assert!((m.rise.unwrap() / m.period.unwrap() - 0.295).abs() < 0.03, "{m:?}");
+    }
+
+    #[test]
+    fn crest_factor_of_known_shapes() {
+        let crest = |d: &[f32]| measure(d, 0.0, DT, 0.1).unwrap().crest.unwrap();
+        let sine: Vec<f32> = (0..5000).map(|i| (std::f64::consts::TAU * i as f64 / 500.0).sin() as f32).collect();
+        assert!((crest(&sine) - std::f64::consts::SQRT_2).abs() < 1e-3);
+        assert!((crest(&square(5000, 500, 0, -2.0, 2.0)) - 1.0).abs() < 1e-6);
+        // The negative peak counts too.
+        assert!((crest(&square(5000, 500, 0, -3.0, 0.0)) - std::f64::consts::SQRT_2).abs() < 1e-3);
+        assert!(measure(&[0.001; 100], 0.0, DT, 0.1).unwrap().crest.is_none());
+    }
+
+    #[test]
+    fn power_factor_is_the_cosine_of_the_phase_for_sines() {
+        // 5.3 periods: the partial one must not count.
+        let wave = |shift: f64, a: f64| -> Vec<f32> {
+            (0..5300).map(|i| (a * (std::f64::consts::TAU * i as f64 / 1000.0 - shift).sin()) as f32).collect()
+        };
+        let v = wave(0.0, 3.0);
+        let m = measure(&v, 0.0, DT, 0.1).unwrap();
+        for degrees in [0.0f64, 30.0, 60.0, 90.0, 180.0] {
+            let pf = power_factor(&v, &wave(degrees.to_radians(), 0.2), &m, 0.01).unwrap();
+            assert!((pf - degrees.to_radians().cos()).abs() < 2e-3, "{degrees}: {pf}");
+        }
+        assert!(power_factor(&v, &wave(0.0, 0.001), &m, 0.01).is_none());
+        let flat = measure(&[1.0; 5300], 0.0, DT, 0.1).unwrap();
+        assert!(power_factor(&[1.0; 5300], &v, &flat, 0.01).is_none());
     }
 
     #[test]

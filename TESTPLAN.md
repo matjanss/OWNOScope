@@ -63,6 +63,14 @@ not wait for it.
 
 <!-- added per feature below -->
 
+### Crest and power factor
+- [ ] "Crest factor" reads about 1.41 on a sine from a generator, 1.0 on a square wave
+      around 0 V.
+- [ ] "Power factor" with voltage on one channel and current (shunt, probe) on the other:
+      near 1 for a resistor; for a capacitor or inductor it matches the cosine of the
+      phase. Negative means the current probe or shunt is the other way round.
+- [ ] It reads "--" with both channels in volts, or with less than one period on screen.
+
 ### Current display
 - [ ] A shunt or current probe with a known current: the reading matches a meter.
 - [ ] Switch a channel between Volts and Amps, running and stopped: the trace stays in
