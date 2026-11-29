@@ -66,6 +66,17 @@ Views and Measurements menus (the screen was blanked).
 | 2026-11-29 | Probe output on CH1, trigger level out of reach, Normal and Single at 200 µs and 200 ms/div: nothing arrives; after a force, exactly one capture, and Single stops (temporary test through the capture thread) | Pass |
 | 2026-11-29 | Probe output on CH1, Normal mode, plain and inverted, rising and falling: triggered every time, edge in the right direction at the trigger point, inverted readings −5.04 … 0 V, no overload | Pass |
 | 2026-11-29 | `--autoset`, open CH2: picks 50 mV/div because the input picks up about 60 mV of slow noise | Expected, see below |
+| 2026-11-29 | After run C: `--probe`, `--autoset` (1.000 kHz, 5.04 Vpp, triggered) and `--trigger-check` (40 of 40 at all 16 timebases), probe output on CH1 | Pass |
+| 2026-11-29 | Live decoding, 2 ms/div (screenshots): CH1 reads 55 "U" at 2000 baud, automatic and hand-set threshold; "Both" with CH2 open says "no signal" for CH2 | Pass |
+| 2026-11-29 | Probe output, 60 captures per format (temporary test): 5 to 9 data bits, parity, two stop bits, both bit orders, idle low give the values and framing / parity errors a 1010… line should give; list as CSV correct | Pass |
+| 2026-11-29 | Same, wrong bit rate: 1200 baud reads nothing; 4800 baud reads CE without any error, which a plain square wave allows | Noted |
+| 2026-11-29 | Same, thresholds by hand: 0.3 to 4.7 V and 0 to 4 V hysteresis read 55; level 6 V or hysteresis 6 V give "too few changes" | Pass |
+| 2026-11-29 | Same, automatic rate: right from 200 µs to 50 ms/div (0 characters at 200 and 500 µs/div, where no whole one fits after idle); 100 ms/div says too few samples per bit | Pass |
+| 2026-11-29 | Probe output, Normal and Single at 20 ns, 1 µs, 200 µs, 20 ms and 200 ms/div: triggered captures; Single with Average 16 stops after 16 captures | Pass |
+| 2026-11-29 | **Single pressed while the scope runs** (Auto or Normal before): stops on a capture from before the press in 16 of 60 tries at 200 µs/div, 37 of 60 at 2 ms/div (from Auto), 4 of 60 at 20 ms/div, none at 200 ms/div | **Fail** (see TODO.md) |
+| 2026-11-29 | Probe output, 50, 100 and 200 ms/div: no capture repeats the one before; Average 16 lowers the noise on the high level from 40 mV to 12–14 mV | Pass |
+| 2026-11-29 | Probe output, 200 µs/div, low-pass 10 kHz: noise 33 → 3.9 mV, 50 % point of an edge moves 0.06 µs at most against the unfiltered samples (30 captures) | Pass |
+| 2026-11-29 | Probe output with AC coupling: crest factor 1.06 (ideal square wave 1.0; the peak includes noise) | Pass |
 
 **Force trigger on the hardware.** `SET_FORCETRG` with value 3 makes
 `GET_DATAFINISHED` report a capture after the post-trigger time (about 10 ms at
@@ -123,10 +134,11 @@ not wait for it.
 - [ ] Math ÷ with CH2 crossing zero: the trace has gaps, not spikes to zero.
 - [ ] Fastest timebases (20–200 ns/div) with a fast edge: is the trace steady at the
       trigger point? (The trigger is found there; steadiness still needs your eyes.)
-- [ ] Normal and Single mode at fast and slow timebases.
-- [ ] Single with Average 16: stops after the average is complete.
-- [ ] Slow timebases (50–200 ms/div) with Average on: does averaging reduce noise, or
-      does the scope hand out the same capture repeatedly?
+- [x] Normal and Single mode at fast and slow timebases. (Done with the probe signal;
+      Single can stop on an earlier capture, see TODO.md.)
+- [x] Single with Average 16: stops after the average is complete.
+- [x] Slow timebases (50–200 ms/div) with Average on: averaging reduces noise; the
+      scope does not repeat captures.
 
 ### Measurements
 - [ ] Compare frequency, Vpp, top/base, widths, rise and fall time against a signal
@@ -160,7 +172,7 @@ not wait for it.
 - [ ] Average 16 on a sine with only 4 to 10 samples per period: amplitude stays close
       to the unaveraged one and the trace holds still at the trigger point.
 - [ ] Average with Normal and Single trigger modes behaves sensibly.
-- [ ] Low-pass 10 kHz on a noisy input removes the noise without shifting edges.
+- [x] Low-pass 10 kHz on a noisy input removes the noise without shifting edges.
 
 ### Auto set
 - [ ] Signals of about 2 Hz, 50 Hz, 1 kHz, 100 kHz, 1 MHz and 10 MHz: ends triggered
@@ -194,13 +206,13 @@ not wait for it.
 - [ ] A UART sender (microcontroller, USB-serial adapter) on CH1 at 9600 and 115200:
       text, bit rate detection and the boxes under the trace are right.
 - [ ] RS-232 levels with "Idle level: Low"; 7 data bits and parity.
-- [ ] Wrong baud rate or parity shows red boxes, not plausible nonsense.
+- [ ] Wrong baud rate or parity shows red boxes, not plausible nonsense. (Wrong parity
+      does; the wrong rate needs real data, a square wave can pass.)
 - [ ] 5, 6 and 9 data bits and two stop bits from a sender that offers them (a
       USB-serial adapter does 5 to 8; 9 bits needs a microcontroller).
 - [ ] "Both" with send on CH1 and receive on CH2: both lanes are readable, also in a
       900 x 560 window; a channel switched off says so.
-- [ ] The probe output (1 kHz, 5 V) on CH1 at 2 ms/div reads as 55 "U" at 2000 baud.
-      (Not yet tried: the scope was in use when this was built.)
+- [x] The probe output (1 kHz, 5 V) on CH1 at 2 ms/div reads as 55 "U" at 2000 baud.
 
 ### Decoding thresholds
 - [ ] "Manual" starts at the automatic values; changing Level and Hysteresis (drag or
