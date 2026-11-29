@@ -269,14 +269,17 @@ fn to_values(s: &Settings, c: usize, counts: &[i8]) -> Vec<f32> {
     counts.iter().map(|&x| s.ch[c].volts(x as f64) as f32).collect()
 }
 
-/// Filter the channels that ask for it, keeping their samples as captured.
-fn low_pass(s: &Settings, dt: f64, ch: &mut [Option<Vec<f32>>; 2], unprocessed: &mut [Option<Vec<f32>>; 2]) {
+/// High resolution, and the low-pass filter of the channels that ask for it. The
+/// samples as captured are kept where either changes them.
+fn filter(s: &Settings, dt: f64, ch: &mut [Option<Vec<f32>>; 2], unprocessed: &mut [Option<Vec<f32>>; 2]) {
+    let width = s.smoothing();
     for c in 0..2 {
         let cutoff = s.ch[c].low_pass;
         if let Some(d) = &mut ch[c]
-            && cutoff > 0.0
+            && (width > 1 || cutoff > 0.0)
         {
             unprocessed[c] = Some(d.clone());
+            processing::smooth(d, width);
             processing::low_pass(d, dt, cutoff);
         }
     }
@@ -544,7 +547,7 @@ impl Runner {
     ) -> Option<Frame> {
         let dt = 1.0 / s.sample_rate();
         let mut unprocessed: [Option<Vec<f32>>; 2] = [None, None];
-        low_pass(s, dt, &mut ch, &mut unprocessed);
+        filter(s, dt, &mut ch, &mut unprocessed);
         let t = &s.trigger;
         let cross = ch[t.source].as_ref().and_then(|d| find_trigger(d, s, dt, expected));
         // Only accept a crossing close to where the trigger should be. A forced
@@ -621,7 +624,7 @@ impl Runner {
             return None;
         }
         let mut unprocessed: [Option<Vec<f32>>; 2] = [None, None];
-        low_pass(s, dt, &mut ch, &mut unprocessed);
+        filter(s, dt, &mut ch, &mut unprocessed);
         // Samples before and after the trigger point on screen.
         let before = s.hpos * s.screen_samples() as f64;
         let after = s.screen_samples() as f64 - before;

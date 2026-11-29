@@ -232,6 +232,7 @@ impl OscApp {
         // How the capture on screen was made.
         let how = match &self.frame {
             Some(f) if f.settings.peak() => "  Peak",
+            Some(f) if f.settings.smoothing() > 1 => "  Hi-res",
             _ => "",
         };
         let rate = fmt_si(self.sample_rate(), "S/s");

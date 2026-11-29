@@ -133,15 +133,19 @@ pub enum Acquire {
     /// The scope keeps the highest and the lowest reading of each pair of samples, so
     /// that pulses between them show.
     Peak,
+    /// Each sample is the mean of its neighbours: less noise and finer steps, less
+    /// bandwidth.
+    HighRes,
 }
 
 impl Acquire {
-    pub const ALL: [Acquire; 2] = [Acquire::Sample, Acquire::Peak];
+    pub const ALL: [Acquire; 3] = [Acquire::Sample, Acquire::Peak, Acquire::HighRes];
 
     pub fn label(self) -> &'static str {
         match self {
             Acquire::Sample => "Sample",
             Acquire::Peak => "Peak detect",
+            Acquire::HighRes => "High resolution",
         }
     }
 }
@@ -372,6 +376,15 @@ impl Settings {
         self.acquire == Acquire::Peak && self.sample_rate() < MAX_RATE
     }
 
+    /// Samples that high resolution takes the mean of, 1 for none: up to 16, as long
+    /// as the screen keeps 300 stretches of that length.
+    pub fn smoothing(&self) -> usize {
+        match self.acquire {
+            Acquire::HighRes => (self.screen_samples() / MIN_SMOOTH_STRETCHES).clamp(1, MAX_SMOOTHING),
+            _ => 1,
+        }
+    }
+
     /// Number of captures that are averaged, 1 for none. Roll mode has no captures,
     /// and an average would take the peaks out again.
     pub fn averaged(&self) -> u16 {
@@ -432,6 +445,11 @@ impl TriggerSettings {
         }
     }
 }
+
+/// Most samples high resolution takes the mean of: two more bits.
+const MAX_SMOOTHING: usize = 16;
+/// Stretches of that many samples a screen has at least.
+const MIN_SMOOTH_STRETCHES: usize = 300;
 
 /// `v` kept inside a range; the start of the range if it is no number.
 fn within(v: f64, range: std::ops::RangeInclusive<f64>) -> f64 {
@@ -670,6 +688,19 @@ mod tests {
         // Settings saved before there was a choice.
         let old: Settings = serde_json::from_str("{}").unwrap();
         assert_eq!(old.acquire, Acquire::Sample);
+    }
+
+    #[test]
+    fn high_resolution_smooths_less_when_the_screen_holds_few_samples() {
+        let width = |tdiv: f64| {
+            Settings { acquire: Acquire::HighRes, tdiv_idx: nearest_tdiv(tdiv), ..Settings::default() }.smoothing()
+        };
+        assert_eq!(
+            (width(1e-3), width(5e-6), width(2e-6), width(1e-6), width(500e-9), width(5e-9)),
+            (16, 16, 6, 3, 1, 1)
+        );
+        assert_eq!(width(10.0), 16);
+        assert_eq!(Settings::default().smoothing(), 1);
     }
 
     #[test]

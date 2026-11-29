@@ -23,6 +23,26 @@ pub fn low_pass(d: &mut [f32], dt: f64, cutoff_hz: f64) {
     }
 }
 
+/// The mean of `width` neighbouring samples, centred on each, so edges stay where
+/// they are. An even width counts the two outermost samples half. Beyond either end
+/// the nearest sample is held.
+pub fn smooth(d: &mut [f32], width: usize) {
+    if d.is_empty() || width < 2 {
+        return;
+    }
+    let half = (width / 2) as isize;
+    let raw = d.to_vec();
+    let last = raw.len() as isize - 1;
+    let at = |i: isize| raw[i.clamp(0, last) as usize] as f64;
+    // The sum of the samples from half before to half after.
+    let mut sum: f64 = (-half..=half).map(at).sum();
+    for (i, out) in (0..).zip(d.iter_mut()) {
+        let ends = if width.is_multiple_of(2) { 0.5 * (at(i - half) + at(i + half)) } else { 0.0 };
+        *out = ((sum - ends) / width as f64) as f32;
+        sum += at(i + half + 1) - at(i - half);
+    }
+}
+
 /// Move a record `by` samples earlier (later if negative). Beyond either end the
 /// nearest sample is held.
 pub fn shift(d: &[f32], by: isize) -> Vec<f32> {
@@ -102,6 +122,33 @@ mod tests {
         let mut d: Vec<f32> = (0..1000).map(|i| if i < 500 { 0.0 } else { 1.0 }).collect();
         low_pass(&mut d, 1e-6, 10_000.0);
         assert!((d[499] + d[500] - 1.0).abs() < 0.01, "{} {}", d[499], d[500]);
+    }
+
+    #[test]
+    fn smoothing_is_a_centred_mean() {
+        let mut d = [0.0, 0.0, 6.0, 0.0, 0.0];
+        smooth(&mut d, 3);
+        assert_eq!(d, [0.0, 2.0, 2.0, 2.0, 0.0]);
+        let mut d = [0.0, 0.0, 8.0, 0.0, 0.0];
+        smooth(&mut d, 4);
+        assert_eq!(d, [1.0, 2.0, 2.0, 2.0, 1.0]);
+        // An edge keeps its place, and the ends their level.
+        let mut d: Vec<f32> = (0..100).map(|i| if i < 50 { 0.0 } else { 1.0 }).collect();
+        smooth(&mut d, 16);
+        assert_eq!((d[0], d[99]), (0.0, 1.0));
+        assert!((d[49] + d[50] - 1.0).abs() < 1e-6, "{} {}", d[49], d[50]);
+        smooth(&mut [], 16);
+    }
+
+    #[test]
+    fn smoothing_lowers_noise_by_the_root_of_the_width() {
+        // Noise that looks random: the bits of a multiplied counter.
+        let noise = |i: u64| (i.wrapping_mul(0x9E3779B97F4A7C15) >> 40) as f32 / (1 << 24) as f32 - 0.5;
+        let rms = |d: &[f32]| (d.iter().map(|x| x * x).sum::<f32>() / d.len() as f32).sqrt();
+        let raw: Vec<f32> = (0..10_000).map(noise).collect();
+        let mut d = raw.clone();
+        smooth(&mut d, 16);
+        assert!(rms(&d) < 0.3 * rms(&raw), "{} {}", rms(&d), rms(&raw));
     }
 
     #[test]

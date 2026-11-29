@@ -247,12 +247,31 @@ impl OscApp {
                                      short pulses show at slow timebases. Nothing changes at 5 µs/div \
                                      and faster, where no reading is left out."
                                 }
+                                Acquire::HighRes => {
+                                    "Each sample is the mean of up to 16 neighbours: less noise and finer \
+                                     steps, but fast changes are rounded off. Done by this program."
+                                }
                             };
                             ui.selectable_value(&mut st.acquire, a, a.label()).on_hover_text(hint);
                         }
                     },
                 );
                 ui.end_row();
+
+                if st.acquire == Acquire::HighRes && self.opened.is_none() {
+                    ui.label("Mean of");
+                    let width = st.smoothing();
+                    // Where a mean of this many samples is 3 dB down.
+                    let text = match width {
+                        1 => "1 (off here)".to_string(),
+                        _ => format!("{width}, to {}", fmt_si(0.443 * rate / width as f64, "Hz")),
+                    };
+                    ui.label(RichText::new(text).monospace()).on_hover_text(
+                        "Samples per mean and the bandwidth left. A screen with few samples, at the fast \
+                         timebases, allows less.",
+                    );
+                    ui.end_row();
+                }
 
                 ui.label("Average");
                 let name = |n: u16| if n > 1 { format!("{n} captures") } else { "Off".into() };

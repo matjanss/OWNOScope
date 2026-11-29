@@ -104,7 +104,8 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
       disconnected)
 - [x] Peak detect (command exists, always set to off; data layout unchecked; needs
       short pulses to test)
-- [ ] High-resolution mode by oversampling
+- [x] High-resolution mode by oversampling (the record holds one screen, so it is the
+      mean of up to 16 neighbouring samples, done by the program)
 
 ## TBD
 Left for later; not part of a run until picked up.

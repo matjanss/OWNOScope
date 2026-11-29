@@ -589,6 +589,7 @@ fn add_readings(stats: &mut [Stats; Metric::ALL.len()], m: &measure::ChanMeas) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::settings::Acquire;
     use eframe::App as _;
 
     /// Draw the window without a display until captures have been processed.
@@ -661,6 +662,7 @@ mod tests {
         // 2 ms/div shows enough of the demo square wave to decode it as serial data.
         s.settings.tdiv_idx = 17;
         s.settings.average = 4;
+        s.settings.acquire = Acquire::HighRes;
         s.settings.ch[1].low_pass = 10e3;
         for size in [[1360.0, 820.0], [900.0, 560.0]] {
             let app = draw(s.clone(), size);

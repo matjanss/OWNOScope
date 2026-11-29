@@ -10,8 +10,8 @@ use crate::decode::{self, BOTH, FrameError, Parity, UartSettings, i2c, spi, spi:
 use crate::export;
 use crate::measure::{self, ChanMeas, DelaySettings};
 use crate::settings::{
-    Acquire, Coupling, MathOp, Settings, Slope, SourcePref, TDIV, TrigKind, TrigMode, WidthIs, fmt_knob, fmt_si,
-    nearest_tdiv,
+    Acquire, COUNTS_PER_DIV, Coupling, MathOp, Settings, Slope, SourcePref, TDIV, TrigKind, TrigMode, WidthIs,
+    fmt_knob, fmt_si, nearest_tdiv,
 };
 use crate::spectrum::{self, Window};
 
@@ -1040,6 +1040,45 @@ fn roll_triggers(rig: &mut Rig) -> Check {
     ))
 }
 
+/// High resolution on a steady level: the same mean, much less noise and finer steps.
+fn high_resolution(rig: &mut Rig) -> Check {
+    rig.signal(&["dc 1 1.5", "square 2 1k"])?;
+    let mut got = Vec::new();
+    for acquire in [Acquire::Sample, Acquire::HighRes] {
+        let mut s = base(1e-3);
+        (s.acquire, s.trigger.mode) = (acquire, TrigMode::Auto);
+        // Triggered by nothing on the steady channel: the square gives the other reading.
+        s.trigger.source = 1;
+        s.trigger.level = HIGH / 2.0;
+        let frames = rig.capture(s, CAPTURES)?;
+        let all = analyses(&frames);
+        let mean = reading(&all, 0, "mean", |m| Some(m.mean))?;
+        let noise = frames
+            .iter()
+            .filter_map(|f| f.ch[0].as_ref())
+            .map(|d| {
+                let m = d.iter().map(|&x| x as f64).sum::<f64>() / d.len() as f64;
+                (d.iter().map(|&x| (x as f64 - m).powi(2)).sum::<f64>() / d.len() as f64).sqrt()
+            })
+            .sum::<f64>()
+            / frames.len() as f64;
+        let hz = reading(&all, 1, "frequency", |m| m.freq)?;
+        near("CH2 frequency", hz, 1000.0, 5.0)?;
+        got.push((mean, noise));
+    }
+    let [(mean, noise), (smooth_mean, smooth_noise)] = [got[0], got[1]];
+    near("mean with high resolution", smooth_mean, mean, 0.02)?;
+    if smooth_noise > 0.6 * noise {
+        return Err(format!("noise is {smooth_noise:.4} V rms with high resolution, {noise:.4} V without"));
+    }
+    let step = base(1e-3).ch[0].vdiv() / COUNTS_PER_DIV;
+    Ok(format!(
+        "noise {:.2} counts rms, {:.2} with high resolution; mean {mean:.3} and {smooth_mean:.3} V",
+        noise / step,
+        smooth_noise / step
+    ))
+}
+
 /// Pulses far shorter than the time between two samples: peak detect must show every
 /// one of them, plain sampling hardly any.
 fn peak_detect(rig: &mut Rig) -> Check {
@@ -1135,6 +1174,7 @@ pub(super) fn all() -> Vec<Case> {
     cases.push(case("roll changes", roll_changes));
     cases.push(case("roll triggers", roll_triggers));
     cases.push(case("peak detect", peak_detect));
+    cases.push(case("high resolution", high_resolution));
     cases
 }
 
