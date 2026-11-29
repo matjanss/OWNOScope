@@ -103,10 +103,20 @@ trace moves left.
   off, starts the trace again, as do Stop and Run. Other controls leave it as it is.
 - Readings, cursors, zoom, spectrum and decoding work on what is on screen.
 - Averaging is off, and the moving trace is left out of statistics and persistence.
+- In **Auto** mode the trace keeps rolling and is not triggered.
+- In **Normal** and **Single** mode it rolls until the signal triggers and the screen
+  to the right of the trigger point has filled; then that capture is shown. Normal mode
+  keeps it until the next one is complete, Single stops. **Force** takes the screen as
+  it is. A change of the trigger controls or the trigger point brings the moving trace
+  back and looks only at what happens from then on.
+- The program does this triggering itself, on the samples: all edge, pulse-width and
+  slope settings and the holdoff apply, but what happens between two samples (a pulse
+  shorter than 1 ms at 500 ms/div, 200 ms at 100 s/div) is not seen.
 
 ## Pulse and slope triggers
 
-The scope decides when to trigger; the program then finds the same place in the samples.
+Below 500 ms/div the scope decides when to trigger; the program then finds the same place
+in the samples. (For roll mode see above.)
 
 - A pulse trigger fires at the end of the pulse, a slope trigger when the signal reaches
   the second level.

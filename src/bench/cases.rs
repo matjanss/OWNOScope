@@ -972,6 +972,67 @@ fn roll_changes(rig: &mut Rig) -> Check {
     Ok(format!("{hz:.3} Hz at 2 s/div, {} samples after {after:.1} s at 100 s/div, then {back:.1} Hz", samples(&slow)))
 }
 
+/// Normal and Single at 500 ms/div, on one pulse every 7 s.
+fn roll_triggers(rig: &mut Rig) -> Check {
+    rig.signal(&["pulse 1 100ms 100ms", "run period=7s"])?;
+    let mut s = base(0.5);
+    s.hpos = 0.2;
+    s.trigger.mode = TrigMode::Normal;
+    let right = s.t_right();
+    // The pulse must be at the trigger point and the screen filled to its right.
+    let check = |f: &Frame| -> Result<(), String> {
+        let d = f.ch[0].as_ref().ok_or("no CH1")?;
+        let at = |t: f64| f.value_at(d, t).ok_or("the trace does not reach across the screen");
+        let (before, after) = (at(-0.02)?, at(0.02)?);
+        if before > 1.0 || after < 2.3 {
+            return Err(format!("{before:.2} V before the trigger point, {after:.2} V after it"));
+        }
+        at(right - 0.01)?;
+        Ok(())
+    };
+    let (first, _) = roll_until(rig, s, 25.0, |f| f.triggered)?;
+    check(&first)?;
+    // The next one, a period later: the moving trace must not come in between.
+    let (started, mut seen) = (Instant::now(), first.seq);
+    let second = loop {
+        match rig.scope.next(&s, seen, Duration::from_secs(10))? {
+            Some(f) if f.rolling => return Err("the trace rolled on after a capture in Normal mode".into()),
+            Some(f) => break f,
+            None if started.elapsed().as_secs() < 10 => seen = rig.scope.seq(),
+            None => return Err("no second capture".into()),
+        }
+    };
+    let between = started.elapsed().as_secs_f64();
+    check(&second)?;
+    near("seconds between captures", between, 7.0, 0.5)?;
+
+    s.trigger.mode = TrigMode::Single;
+    rig.scope.shared.single_done.store(false, Ordering::Relaxed);
+    let chosen = Instant::now();
+    let (single, took) = roll_until(rig, s, 15.0, |f| f.triggered)?;
+    check(&single)?;
+    // The screen right of the trigger point takes 4 s.
+    if chosen.elapsed().as_secs_f64() < 3.9 {
+        return Err(format!("Single stopped after {took:.1} s, on a pulse from before"));
+    }
+    if !rig.scope.shared.single_done.load(Ordering::Relaxed) {
+        return Err("Single did not stop".into());
+    }
+    // Out of reach: nothing but the moving trace, until a force.
+    s.trigger.mode = TrigMode::Normal;
+    s.trigger.level = 5.0;
+    roll_until(rig, s, 3.0, |f| f.rolling)?;
+    rig.scope.shared.force.store(true, Ordering::Release);
+    let (forced, took) = roll_until(rig, s, 2.0, |f| !f.rolling)?;
+    if forced.triggered {
+        return Err("a forced capture reads as triggered".into());
+    }
+    Ok(format!(
+        "captures {between:.2} s apart, Single after {:.1} s, forced after {took:.2} s",
+        chosen.elapsed().as_secs_f64()
+    ))
+}
+
 pub(super) fn all() -> Vec<Case> {
     let mut cases = vec![case("dc levels", dc_levels)];
     for (hz, duty) in [(50.0, 50.0), (1e3, 20.0), (100e3, 50.0), (1e6, 50.0), (10e6, 50.0)] {
@@ -1009,6 +1070,7 @@ pub(super) fn all() -> Vec<Case> {
     cases.push(case("force trigger", force));
     cases.push(case("roll", roll));
     cases.push(case("roll changes", roll_changes));
+    cases.push(case("roll triggers", roll_triggers));
     cases
 }
 
