@@ -47,8 +47,9 @@ These act at once. Each ends a running pattern.
 | `pair <hz> [duty=50] [delay=0ns]` | both channels, CH2 later than CH1 by `delay` |
 | `sine <ch> <hz> [atten=0] [phase=0]` | DAC cosine, 130 Hz to 100 kHz, `atten` 0/6/12/18 dB, `phase` 0/180; one frequency for both |
 
-The answer gives the frequency, duty and delay actually set. The sine generator steps
-coarsely; the scope is the measure there.
+The answer gives the frequency, duty and delay actually set. Measured on the scope,
+those are good to 0.03 % or better. The sine generator is coarse and runs from an
+internal oscillator (891 Hz for 1000), and DAC levels are off by up to 0.1 V.
 
 ### Patterns
 
@@ -82,7 +83,8 @@ Limits: changes at least 150 ns apart, 4000 changes, 4 s. Baud 50 to 2M, I2C up 
 
 Patterns are timed by the CPU cycle counter on the second core. Up to 50 ms long
 they play with interrupts off; longer ones can jitter by a few microseconds. The
-rest between repetitions is only good to about a millisecond.
+rest between repetitions is only good to about a millisecond. Pulses measured 25 to
+50 ns longer than asked for.
 
 ## Layout
 

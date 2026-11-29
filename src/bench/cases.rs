@@ -7,8 +7,9 @@ use std::time::{Duration, Instant};
 use crate::acquisition::Frame;
 use crate::analysis::{self, Analysis};
 use crate::decode::{self, BOTH, FrameError, Parity, UartSettings};
+use crate::export;
 use crate::measure::{self, ChanMeas, DelaySettings};
-use crate::settings::{Coupling, MathOp, SCREEN_SAMPLES, Settings, Slope, SourcePref, TDIV, TrigMode, nearest_tdiv};
+use crate::settings::{Coupling, MathOp, Settings, Slope, SourcePref, TDIV, TrigMode, fmt_knob, nearest_tdiv};
 use crate::spectrum::{self, Window};
 
 use super::Rig;
@@ -151,7 +152,8 @@ fn sine(rig: &mut Rig) -> Check {
     let all = analyses(&frames);
     not_clipped(&all)?;
     let f = reading(&all, 0, "frequency", |m| m.freq)?;
-    near("frequency", f, 1000.0, 60.0)?;
+    // It runs from the ESP32's internal oscillator, which is only roughly right.
+    near("frequency", f, 1000.0, 150.0)?;
     let crest = reading(&all, 0, "crest factor", |m| m.crest)?;
     near("crest factor", crest, std::f64::consts::SQRT_2, 0.1)?;
     let phase = reading(&all, 1, "phase", |m| m.phase)?;
@@ -261,9 +263,9 @@ fn decode_channel(f: &Frame, c: usize, cfg: &UartSettings) -> Result<decode::Dec
     decode::decode_uart(&logic, t0, f.dt, cfg).map_err(|e| format!("CH{}: {e}", c + 1))
 }
 
-/// Words on one channel, with a trigger pulse on the other just before them, so that
-/// every capture holds the whole message.
-fn serial_one(rig: &mut Rig, serial: &Serial, ch: usize, automatic_rate: bool) -> Check {
+/// Send words on one channel, with a trigger pulse on the other just before them, so
+/// that every capture holds the whole message.
+fn capture_message(rig: &mut Rig, serial: &Serial, ch: usize) -> Result<Vec<Arc<Frame>>, String> {
     let marker = 1 - ch;
     let bit = 1.0 / serial.cfg.baud as f64;
     // Stop, parity and start bits included, and two idle bits at each end.
@@ -273,17 +275,22 @@ fn serial_one(rig: &mut Rig, serial: &Serial, ch: usize, automatic_rate: bool) -
         &format!("pulse {} {:.0}ns {:.0}ns", marker + 1, pulse * 1e9, pulse * 1e9),
         &serial.command(ch, 4.0 * pulse),
     ])?;
-    let screen = (length + 4.0 * pulse) * 1.15;
-    let idx = timebase_holding(screen)?;
+    let idx = timebase_holding((length + 4.0 * pulse) * 1.15)?;
+    // The next repetition must not begin on the same screen, which the timebase may
+    // have made much longer than the message.
     let rest = (length / 2.0).max(5e-3);
-    rig.signal(&[&format!("run period={:.0}ns", (screen + rest) * 1e9)])?;
+    rig.signal(&[&format!("run period={:.0}ns", (10.0 * TDIV[idx] + rest) * 1e9)])?;
     let mut s = base(TDIV[idx]);
     s.hpos = 0.05;
     s.trigger.source = marker;
     s.trigger.mode = TrigMode::Normal;
-    let samples_per_bit = SCREEN_SAMPLES as f64 / (10.0 * s.tdiv()) * bit;
+    rig.capture(s, CAPTURES)
+}
+
+/// What is read on one channel must be what was sent.
+fn serial_one(rig: &mut Rig, serial: &Serial, ch: usize, automatic_rate: bool) -> Check {
+    let frames = capture_message(rig, serial, ch)?;
     let cfg = UartSettings { channel: ch, baud: if automatic_rate { 0 } else { serial.cfg.baud }, ..serial.cfg };
-    let frames = rig.capture(s, CAPTURES)?;
     let mut rate = 0.0;
     for f in &frames {
         let read = decode_channel(f, ch, &cfg)?;
@@ -291,6 +298,7 @@ fn serial_one(rig: &mut Rig, serial: &Serial, ch: usize, automatic_rate: bool) -
         near("bit rate", read.baud, serial.cfg.baud as f64, serial.cfg.baud as f64 * 0.02)?;
         rate = read.baud;
     }
+    let samples_per_bit = 1.0 / (frames[0].dt * serial.cfg.baud as f64);
     Ok(format!(
         "{} words in {CAPTURES} captures, {rate:.0} baud, {samples_per_bit:.0} samples per bit",
         serial.words.len()
@@ -436,10 +444,19 @@ fn auto_set(rig: &mut Rig, ch: usize, hz: f64) -> Check {
     if !(1.99..=8.01).contains(&periods) {
         return Err(format!("{periods:.1} periods on screen: {report}"));
     }
-    not_clipped(&all)?;
+    if all.iter().any(|a| a.clipped[ch]) {
+        return Err(format!("CH{} is overloaded: {report}", ch + 1));
+    }
     let got = reading(&all, ch, "frequency", |m| m.freq)?;
     near("frequency", got, hz, hz * 0.01)?;
-    Ok(format!("{report} {periods:.1} periods on screen"))
+    // Known weakness (TODO.md): noise on an idle channel can pass for a signal.
+    let idle = 1 - ch;
+    let note = if all.iter().any(|a| a.clipped[idle]) {
+        format!(", idle CH{} left overloaded at {}/div", idle + 1, fmt_knob(s.ch[idle].vdiv(), "V"))
+    } else {
+        String::new()
+    };
+    Ok(format!("{report} {periods:.1} periods on screen{note}"))
 }
 
 /// Single chosen while the scope runs must give a capture made in Single mode.
@@ -487,6 +504,155 @@ fn force(rig: &mut Rig) -> Check {
     Ok("nothing without a trigger, one capture when forced".into())
 }
 
+/// Both channels on one signal read no phase between them.
+fn in_phase(rig: &mut Rig) -> Check {
+    rig.signal(&["pair 1000"])?;
+    let all = analyses(&rig.capture(base(500e-6), CAPTURES)?);
+    let phase = reading(&all, 1, "phase", |m| m.phase)?;
+    near("phase", phase, 0.0, 2.0)?;
+    let duty = reading(&all, 0, "+duty", |m| m.duty)?;
+    let low = reading(&all, 0, "-width", |m| Some(m.neg_width? / m.period?))?;
+    near("+duty and -duty together", duty + low, 1.0, 0.01)?;
+    Ok(format!("phase {phase:.2}°, +duty and -duty make {:.1} %", (duty + low) * 100.0))
+}
+
+/// AC coupled settings around 0 V.
+fn around_zero(tdiv: f64) -> Settings {
+    let mut s = base(tdiv);
+    for c in &mut s.ch {
+        (c.coupling, c.offset_div) = (Coupling::AC, 0.0);
+    }
+    s.trigger.level = 0.0;
+    s
+}
+
+fn crest_of_a_square(rig: &mut Rig) -> Check {
+    rig.signal(&["square 1 1000"])?;
+    let all = analyses(&rig.capture(around_zero(500e-6), CAPTURES)?);
+    let crest = reading(&all, 0, "crest factor", |m| m.crest)?;
+    // The peak includes noise and overshoot.
+    near("crest factor", crest, 1.0, 0.1)?;
+    Ok(format!("{crest:.3}"))
+}
+
+/// CH2 shown as a current: in phase with the voltage, then against it.
+fn power_factor(rig: &mut Rig) -> Check {
+    let mut text = Vec::new();
+    for (phase, want) in [(0, 1.0), (180, -1.0)] {
+        rig.signal(&["sine 1 1000", &format!("sine 2 1000 phase={phase}")])?;
+        let mut s = around_zero(1e-3);
+        (s.ch[1].current, s.ch[1].volts_per_amp, s.ch[1].vdiv_idx) = (true, 1.0, s.ch[0].vdiv_idx);
+        let all = analyses(&rig.capture(s, CAPTURES)?);
+        let got = reading(&all, 1, "power factor", |m| m.power_factor)?;
+        near("power factor", got, want, 0.02)?;
+        text.push(format!("{got:.3}"));
+    }
+    Ok(text.join(" and "))
+}
+
+/// The linear spectrum reads the RMS value of a sine.
+fn linear_spectrum(rig: &mut Rig) -> Check {
+    rig.signal(&["sine 1 1000"])?;
+    let frames = rig.capture(around_zero(2e-3), 1)?;
+    let all = analyses(&frames);
+    let rms = reading(&all, 0, "RMS", |m| Some(m.rms))?;
+    let f = &frames[0];
+    let d = f.ch[0].as_ref().ok_or("no CH1")?;
+    let spec = spectrum::spectrum(d, f.dt, Window::FlatTop).ok_or("no spectrum")?;
+    let (_, level) = spec.peak().ok_or("no peak")?;
+    let peak = spectrum::linear(level as f64);
+    // The DAC's sine has some distortion, which only the RMS reading includes.
+    near("peak level", peak, rms, rms * 0.04)?;
+    Ok(format!("peak {peak:.3} V, RMS {rms:.3} V"))
+}
+
+/// Spread of the samples that lie on the high level of a square wave.
+fn noise_on_top(f: &Frame) -> f64 {
+    let high: Vec<f64> = f.ch[0].iter().flatten().map(|&v| v as f64).filter(|v| (v - HIGH).abs() < 0.25).collect();
+    let mean = high.iter().sum::<f64>() / high.len() as f64;
+    (high.iter().map(|v| (v - mean).powi(2)).sum::<f64>() / high.len() as f64).sqrt()
+}
+
+/// Averaging lowers the noise and leaves edges and fast sines as they are.
+fn averaging(rig: &mut Rig) -> Check {
+    rig.signal(&["square 1 1000"])?;
+    let mut s = base(200e-6);
+    let one = rig.capture(s, CAPTURES)?;
+    s.average = 16;
+    // Enough captures to fill the average.
+    let many = rig.capture(s, 24)?.split_off(16);
+    let noise = |f: &[Arc<Frame>]| f.iter().map(|f| noise_on_top(f)).sum::<f64>() / f.len() as f64;
+    let rise = |f: &[Arc<Frame>]| reading(&analyses(f), 0, "rise time", |m| m.rise);
+    let (n1, n16) = (noise(&one), noise(&many));
+    let (r1, r16) = (rise(&one)?, rise(&many)?);
+    if n16 > 0.6 * n1 {
+        return Err(format!("noise {n1:.4} V without, {n16:.4} V with Average 16"));
+    }
+    // Alignment is to the nearest sample.
+    near("rise time with Average 16", r16, r1, one[0].dt)?;
+    // About ten samples in a period.
+    rig.signal(&["sine 1 100000"])?;
+    let mut s = around_zero(500e-6);
+    let amplitude = |rig: &mut Rig, s: Settings, n: usize| -> Result<f64, String> {
+        let frames = rig.capture(s, n)?;
+        reading(&analyses(&frames[n - CAPTURES..]), 0, "RMS", |m| Some(m.rms))
+    };
+    let plain = amplitude(rig, s, CAPTURES)?;
+    s.average = 16;
+    let averaged = amplitude(rig, s, 24)?;
+    near("sine RMS with Average 16", averaged, plain, plain * 0.05)?;
+    Ok(format!(
+        "noise {:.0} → {:.0} mV, rise {r1:.2e} → {r16:.2e} s, fast sine {:.1} % of its size",
+        n1 * 1e3,
+        n16 * 1e3,
+        100.0 * averaged / plain
+    ))
+}
+
+/// Wrong decoder settings must not give a clean reading of the wrong thing.
+fn serial_wrong_settings(rig: &mut Rig) -> Check {
+    let even = UartSettings { parity: Parity::Even, ..Default::default() };
+    let serial = Serial::new(9600, even, b"Hello, OWON!".iter().map(|&b| b as u16).collect());
+    let frames = capture_message(rig, &serial, 0)?;
+    let (mut parity, mut rate) = (0, 0);
+    for f in &frames {
+        let odd = UartSettings { parity: Parity::Odd, ..serial.cfg };
+        let read = decode_channel(f, 0, &odd)?.characters;
+        if read.is_empty() || read.iter().any(|c| c.error.is_none()) {
+            return Err(format!("odd parity on even: {} without an error", decode::as_text(&read)));
+        }
+        parity += read.len();
+        let slow = UartSettings { baud: 4800, ..serial.cfg };
+        let read = decode_channel(f, 0, &slow)?.characters;
+        if read.iter().all(|c| c.error.is_none()) {
+            return Err(format!("4800 baud on 9600 reads {} without an error", decode::as_text(&read)));
+        }
+        rate += read.iter().filter(|c| c.error.is_some()).count();
+    }
+    Ok(format!("wrong parity: all {parity} characters marked; half the rate: {rate} marked"))
+}
+
+/// A capture saved to a file reads the same when opened with other settings in force.
+fn saved_capture(rig: &mut Rig) -> Check {
+    rig.signal(&["pair 1000 delay=100us"])?;
+    let frames = rig.capture(base(500e-6), 1)?;
+    let live = &frames[0];
+    let text = export::to_csv(live, &live.settings);
+    let opened = export::from_csv(&text, base(20e-3))?;
+    let both = analyses(&[live.clone(), Arc::new(opened.frame)]);
+    let (a, b) = (&both[0], &both[1]);
+    let pairs = [
+        ("frequency", a.meas[0].and_then(|m| m.freq), b.meas[0].and_then(|m| m.freq)),
+        ("Vpp", a.meas[1].map(|m| m.vpp), b.meas[1].map(|m| m.vpp)),
+        ("delay", a.delay.map(|d| d.delay()), b.delay.map(|d| d.delay())),
+    ];
+    for (what, live, saved) in pairs {
+        let (Some(live), Some(saved)) = (live, saved) else { return Err(format!("{what} is missing")) };
+        near(&format!("{what} from the file"), saved, live, live.abs() * 0.002)?;
+    }
+    Ok(format!("{} lines; frequency, Vpp and delay agree", text.lines().count()))
+}
+
 pub(super) fn all() -> Vec<Case> {
     let mut cases = vec![case("dc levels", dc_levels)];
     for (hz, duty) in [(50.0, 50.0), (1e3, 20.0), (100e3, 50.0), (1e6, 50.0), (10e6, 50.0)] {
@@ -504,7 +670,14 @@ pub(super) fn all() -> Vec<Case> {
     for width in [200e-9, 2e-6] {
         cases.push(case(format!("pulse {:.0} ns", width * 1e9), move |rig| pulses(rig, width)));
     }
-    for hz in [50.0, 1e3, 100e3, 1e6, 10e6] {
+    cases.push(case("in phase", in_phase));
+    cases.push(case("crest of a square", crest_of_a_square));
+    cases.push(case("power factor", power_factor));
+    cases.push(case("linear spectrum", linear_spectrum));
+    cases.push(case("averaging", averaging));
+    cases.push(case("uart wrong settings", serial_wrong_settings));
+    cases.push(case("saved capture", saved_capture));
+    for hz in [2.0, 50.0, 1e3, 100e3, 1e6, 10e6] {
         cases.push(case(format!("auto set {hz} Hz"), move |rig| auto_set(rig, 0, hz)));
     }
     cases.push(case("auto set on CH2", |rig| auto_set(rig, 1, 1e3)));

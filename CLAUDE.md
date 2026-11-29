@@ -39,7 +39,9 @@ commands over USB serial; commands in its README. In that folder: `pio test -e n
   project. Its program may be overwritten without a backup. Uploads at 115200 only.
 - Wiring: GPIO25 → scope CH1, GPIO26 → CH2, grounds joined, probes ×1. GPIO16/17
   belong to the PSRAM.
-- Not yet uploaded: nothing has run on the board or been checked on the scope.
+- Uploaded and checked 2026-11-29: `--bench` (49 tests, about 2 min) passes except
+  for the auto set bug in TODO.md. Run it after changes to capture, trigger, readings,
+  decoding or auto set, and add a case for new features the generator can feed.
 
 ## Facts verified on real hardware (Linux, 2026-11)
 - Scope enumerates as 5345:1234, board V5.0.1; commands, flash read, FPGA check and
