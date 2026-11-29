@@ -1,4 +1,4 @@
-# OWNOScope
+# OWNO Scope
 
 A small, native viewer for the OWON VDS1022 / VDS1022i USB oscilloscope.
 No Java, no Mono, no libusb: one Rust program for macOS (Apple silicon), Linux and Windows.
@@ -105,7 +105,8 @@ The scope decides when to trigger; the program then finds the same place in the 
 ## Capture files
 
 "Save CSV" writes the part of the capture on screen. The first line,
-`# OWNOScope {…}`, holds the settings the capture was made with (the timebase in
+`# OWNOScope {…}` (the earlier spelling, kept so that all versions read each other's
+files), holds the settings the capture was made with (the timebase in
 seconds per division) and what the screen showed; skip it in other programs. Below it
 is plain CSV: `time_s` from the trigger point, then `ch1_V` / `ch2_V` (`_A` for a
 current channel). Files without the first line, as older versions wrote them, open
@@ -140,24 +141,25 @@ Both need the two channels, so neither has a chip select or a second data line.
 ## Install
 
 Each [release](https://github.com/matjanss/OWNOScope/releases) has a package for macOS
-(Apple silicon), Linux (x86-64) and Windows (x86-64). Unpack it and start `OWNOScope.app`,
-`owonscope` or `owonscope.exe`.
+(Apple silicon), Linux (x86-64) and Windows (x86-64). Unpack it and start `OWNO Scope.app`,
+`ownoscope` or `ownoscope.exe`. (Release 0.1.0 still has the earlier names,
+`OWNOScope.app` and `owonscope`.)
 
 The programs are not signed by a registered developer. On macOS, open the app once, then
 allow it under System Settings → Privacy & Security → "Open Anyway"; or remove the
 download mark first:
 
-    xattr -dr com.apple.quarantine OWNOScope.app
+    xattr -dr com.apple.quarantine "OWNO Scope.app"
 
 Command line options go to the program inside the app:
-`OWNOScope.app/Contents/MacOS/owonscope --probe`.
+`"OWNO Scope.app/Contents/MacOS/ownoscope" --probe`.
 
 ## Build
 
 Install Rust (https://rustup.rs), then in this folder:
 
     cargo build --release
-    ./target/release/owonscope
+    ./target/release/ownoscope
 
 ## Per-platform USB setup
 
@@ -186,7 +188,7 @@ connects. The images are OWON's and are **not part of this repository**.
   `%APPDATA%\OWNOScope\data\firmware`). After that no internet connection is needed.
 - If you already have the file, choose it in the same question or under
   "Scope connection".
-- Without the window: `owonscope --probe --download-firmware`.
+- Without the window: `ownoscope --probe --download-firmware`.
 
 ## Protocol sources
 
@@ -197,7 +199,7 @@ the real scope, open "Device log", press "Copy all" and send the text along.
 
 ## License
 
-OWNOScope is under the [MIT license](LICENSE). That license does not cover OWON's FPGA
+OWNO Scope is under the [MIT license](LICENSE). That license does not cover OWON's FPGA
 images, which are downloaded separately, or the IBM Plex Sans font built into the program,
 which is under the [SIL Open Font License](assets/fonts/OFL.txt).
 
@@ -207,15 +209,15 @@ With an ESP32 running [tools/siggen](tools/siggen/README.md) on USB, its GPIO25 
 GPIO26 on the CH1 and CH2 probes (×1) and the grounds joined, the program tests itself
 against known signals:
 
-    owonscope --bench                 # all tests, some minutes
-    owonscope --bench uart            # those with "uart" in their name
-    owonscope --siggen "square 1 1k"  # set a signal by hand
+    ownoscope --bench                 # all tests, some minutes
+    ownoscope --bench uart            # those with "uart" in their name
+    ownoscope --siggen "square 1 1k"  # set a signal by hand
 
 It covers levels, square waves and their readings, delay and phase, sine, spectrum,
 serial, I2C and SPI decoding in many formats, pulses, pulse-width, slope and far-level
 triggers, holdoff, auto
 set, Single and Force. Captures of failed tests are saved in `shots/bench/`. Close the
-OWNOScope window first, as only one program can use the scope. On macOS and Windows
+OWNO Scope window first, as only one program can use the scope. On macOS and Windows
 name the generator's serial port with `--port`.
 
 ## Development

@@ -1,6 +1,6 @@
 {
   "folders": [
-    { "name": "OWNOScope", "path": "." },
+    { "name": "OWNO Scope", "path": "." },
     { "name": "siggen", "path": "tools/siggen" }
   ]
 }

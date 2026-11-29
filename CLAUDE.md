@@ -1,11 +1,11 @@
-# OWNOScope — notes for Claude Code
+# OWNO Scope — notes for Claude Code
 
 Native viewer for the OWON VDS1022 / VDS1022i USB oscilloscope (Rust, eframe/egui, nusb).
 Targets macOS (Apple silicon), Linux, Windows. No libusb, no Java/Mono.
 
 ## Commands
-- Build: `cargo build --release` (binary: `target/release/owonscope`)
-- USB check without the window: `./target/release/owonscope --probe`
+- Build: `cargo build --release` (binary: `target/release/ownoscope`)
+- USB check without the window: `./target/release/ownoscope --probe`
 - Picture of the window: `--screenshot shots/now.png` (uses the demo signal;
   set `OWNOSCOPE_LIVE=1` to use the real scope).
 - Before committing: `cargo fmt`, `cargo clippy --all-targets`, `cargo test`

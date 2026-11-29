@@ -1,4 +1,4 @@
-# OWNOScope — to-do list
+# OWNO Scope — to-do list
 
 Source: "Oscilloscope Software Functional Spec — VDS1022i Feasibility"
 (https://claude.ai/code/artifact/c0d39995-e6da-4361-b8c3-d87b15cb757a, rev 25)
@@ -86,13 +86,11 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
       dark or light; the plots follow, or stay dark if chosen
 - [x] An X in the top right corner of the zoom window, the spectrum and the XY plot, to
       close them without the menu
-- [ ] Name: "OWNO Scope" wherever people read it (window title, toolbar, help text,
-      README, app bundle, release and repository descriptions) and `ownoscope` instead
-      of `owonscope` for the binary, package and release files (`release.yml`,
-      `.vscode/launch.json`, docs). Saved settings and the downloaded FPGA images must
-      survive (storage names "OWNOScope" and the settings key "owonscope"), and old
-      captures must still open (`# OWNOScope` first line). The generator's name
-      `owonscope-siggen` is checked by `--bench`: renaming it needs an upload (ask first)
+- [x] Name: "OWNO Scope" wherever people read it, `ownoscope` for the binary, package
+      and release files. Kept on purpose: storage names "OWNOScope", the settings key
+      "owonscope", the `# OWNOScope` first line of captures, the repository's name, and
+      the generator's `owonscope-siggen` (checked by `--bench`; renaming it needs an
+      upload). The GitHub repository and release descriptions are not changed yet
 - [ ] Explain the name in the README and the GitHub description: a play on "Oh no!"
       (OWON → OW NO → "Oh no!")
 

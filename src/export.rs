@@ -89,7 +89,7 @@ pub fn from_csv(text: &str, fallback: Settings) -> Result<Capture, String> {
         text.lines().enumerate().filter(|(_, l)| !l.trim().is_empty() && !l.starts_with('#') && !l.starts_with("\"#"));
     let header: Vec<&str> = lines.next().ok_or("the file is empty")?.1.split(',').map(str::trim).collect();
     if header.first() != Some(&"time_s") {
-        return Err("not an OWNOScope capture: the first column must be time_s".into());
+        return Err("not an OWNO Scope capture: the first column must be time_s".into());
     }
     let mut settings = info.as_ref().map_or(fallback, |(_, s)| *s);
     let channels = header[1..]

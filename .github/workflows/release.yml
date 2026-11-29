@@ -58,18 +58,18 @@ jobs:
       - name: Package for macOS
         if: runner.os == 'macOS'
         run: |
-          name="owonscope-$VERSION-${{ matrix.platform }}"
-          app="dist/$name/OWNOScope.app"
+          name="ownoscope-$VERSION-${{ matrix.platform }}"
+          app="dist/$name/OWNO Scope.app"
           mkdir -p "$app/Contents/MacOS"
-          cp target/release/owonscope "$app/Contents/MacOS/"
+          cp target/release/ownoscope "$app/Contents/MacOS/"
           cat > "$app/Contents/Info.plist" <<PLIST
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
           <plist version="1.0">
           <dict>
-            <key>CFBundleName</key><string>OWNOScope</string>
+            <key>CFBundleName</key><string>OWNO Scope</string>
             <key>CFBundleIdentifier</key><string>io.github.matjanss.ownoscope</string>
-            <key>CFBundleExecutable</key><string>owonscope</string>
+            <key>CFBundleExecutable</key><string>ownoscope</string>
             <key>CFBundlePackageType</key><string>APPL</string>
             <key>CFBundleShortVersionString</key><string>$VERSION</string>
             <key>CFBundleVersion</key><string>$VERSION</string>
@@ -88,18 +88,18 @@ jobs:
       - name: Package for Linux
         if: runner.os == 'Linux'
         run: |
-          name="owonscope-$VERSION-${{ matrix.platform }}"
+          name="ownoscope-$VERSION-${{ matrix.platform }}"
           mkdir -p "dist/$name"
-          cp target/release/owonscope README.md LICENSE "dist/$name/"
+          cp target/release/ownoscope README.md LICENSE "dist/$name/"
           cp assets/fonts/OFL.txt "dist/$name/FONT-LICENSE.txt"
           tar -C dist -czf "dist/$name.tar.gz" "$name"
 
       - name: Package for Windows
         if: runner.os == 'Windows'
         run: |
-          name="owonscope-$VERSION-${{ matrix.platform }}"
+          name="ownoscope-$VERSION-${{ matrix.platform }}"
           mkdir -p "dist/$name"
-          cp target/release/owonscope.exe README.md LICENSE "dist/$name/"
+          cp target/release/ownoscope.exe README.md LICENSE "dist/$name/"
           cp assets/fonts/OFL.txt "dist/$name/FONT-LICENSE.txt"
           (cd dist && 7z a "$name.zip" "$name")
 
@@ -127,7 +127,7 @@ jobs:
           merge-multiple: true
       - name: Attach the packages to the release
         run: |
-          (cd dist && sha256sum owonscope-* > SHA256SUMS)
+          (cd dist && sha256sum ownoscope-* > SHA256SUMS)
           gh release view "$TAG" > /dev/null 2>&1 ||
-            gh release create "$TAG" --verify-tag --title "OWNOScope ${TAG#v}" --generate-notes
+            gh release create "$TAG" --verify-tag --title "OWNO Scope ${TAG#v}" --generate-notes
           gh release upload "$TAG" dist/* --clobber

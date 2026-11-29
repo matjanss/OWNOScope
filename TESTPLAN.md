@@ -1,4 +1,4 @@
-# OWNOScope test plan
+# OWNO Scope test plan
 
 Two kinds of tests: those run without anyone at the bench (results recorded here),
 and those that need you, the scope and some signals (section "Your tests").
@@ -9,9 +9,9 @@ and those that need you, the scope and some signals (section "Your tests").
     cargo clippy --all-targets
     cargo test
     cargo test -- --ignored          # firmware downloads, needs internet
-    ./target/release/owonscope --probe
+    ./target/release/ownoscope --probe
     (cd tools/siggen && pio test -e native && pio run)   # signal generator
-    OWNOSCOPE_LIVE=1 ./target/release/owonscope --screenshot shots/live.png
+    OWNOSCOPE_LIVE=1 ./target/release/ownoscope --screenshot shots/live.png
 
 ## Automated checks
 

@@ -40,6 +40,9 @@ pub use actions::read_capture;
 
 /// `cursor_ch` value for voltage cursors on the math trace.
 const MATH_CURSOR: usize = 2;
+/// Where the settings are kept between runs. The program's earlier spelling, which
+/// stays so that they are found.
+const SETTINGS_KEY: &str = "owonscope";
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default)]
@@ -318,7 +321,7 @@ impl OscApp {
         let mut s: Saved = if let Some(setup) = setup {
             setup
         } else if screenshot.is_none() {
-            cc.storage.and_then(|st| eframe::get_value(st, "owonscope")).unwrap_or_default()
+            cc.storage.and_then(|st| eframe::get_value(st, SETTINGS_KEY)).unwrap_or_default()
         } else {
             Saved::default()
         };
@@ -502,7 +505,7 @@ impl eframe::App for OscApp {
             if let Some(o) = &self.opened {
                 s.settings = o.live;
             }
-            eframe::set_value(storage, "owonscope", &s);
+            eframe::set_value(storage, SETTINGS_KEY, &s);
         }
     }
 
@@ -885,7 +888,7 @@ mod tests {
         let frame = app.frame.clone().unwrap();
         // One from a file, then from the screen until no place is left.
         let text = export::to_csv(&frame, &frame.settings);
-        let file = std::env::temp_dir().join(format!("owonscope-ref-{}.csv", std::process::id()));
+        let file = std::env::temp_dir().join(format!("ownoscope-ref-{}.csv", std::process::id()));
         std::fs::write(&file, text).unwrap();
         app.add_reference_files(&[file.clone(), file.with_extension("missing")]);
         assert_eq!(app.references.len(), 1);
