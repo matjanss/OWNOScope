@@ -14,7 +14,8 @@ Targets macOS (Apple silicon), Linux, Windows. No libusb, no Java/Mono.
 - `src/vds1022.rs` USB protocol, flash/calibration parsing, FPGA upload, data frames
 - `src/acquisition.rs` capture thread, software trigger, demo/scope switching
 - `src/measure.rs` measurements and delay between edges (with statistics)
-- `src/app.rs` window, plot, controls; `src/settings.rs` settings; `src/demo.rs` demo signal
+- `src/app/` window: `screen.rs` plot, `controls.rs` side panel, `readouts.rs`, `toolbar.rs`;
+  `src/settings.rs` settings; `src/demo.rs` demo signal
 - `src/firmware.rs` fetches OWON's FPGA images (V1..V5) after asking the user, checks
   and caches them. Never commit the images to this repository.
 

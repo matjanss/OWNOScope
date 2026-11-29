@@ -1,0 +1,311 @@
+//! Side panel with the instrument controls.
+
+use super::screen::math_label;
+use super::*;
+
+impl OscApp {
+    pub(super) fn side_panel(&mut self, ui: &mut Ui) {
+        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+            for c in 0..2 {
+                self.channel_box(ui, c);
+            }
+            self.horizontal_box(ui);
+            self.trigger_box(ui);
+            self.delay_box(ui);
+            self.math_cursor_box(ui);
+            self.connection_box(ui);
+        });
+    }
+
+    pub(super) fn channel_box(&mut self, ui: &mut Ui, c: usize) {
+        let color = CH_COLOR[c];
+        egui::CollapsingHeader::new(RichText::new(format!("Channel {}", c + 1)).color(color).strong())
+            .id_salt(("chbox", c))
+            .default_open(true)
+            .show(ui, |ui| {
+                let ch = &mut self.s.settings.ch[c];
+                egui::Grid::new(("chgrid", c)).num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
+                    ui.label("Show");
+                    ui.checkbox(&mut ch.on, "");
+                    ui.end_row();
+
+                    ui.label("Volts/div");
+                    ui.horizontal(|ui| {
+                        if ui.small_button("−").clicked() && ch.vdiv_idx > 0 {
+                            ch.vdiv_idx -= 1;
+                        }
+                        let probe = ch.probe as f64;
+                        egui::ComboBox::from_id_salt(("vdiv", c))
+                            .width(86.0)
+                            .selected_text(fmt_knob(VDIV[ch.vdiv_idx] * probe, "V"))
+                            .show_ui(ui, |ui| {
+                                for (i, v) in VDIV.iter().enumerate() {
+                                    ui.selectable_value(&mut ch.vdiv_idx, i, fmt_knob(v * probe, "V"));
+                                }
+                            });
+                        if ui.small_button("+").clicked() && ch.vdiv_idx + 1 < VDIV.len() {
+                            ch.vdiv_idx += 1;
+                        }
+                    });
+                    ui.end_row();
+
+                    ui.label("Coupling");
+                    ui.horizontal(|ui| {
+                        ui.selectable_value(&mut ch.coupling, Coupling::DC, "DC");
+                        ui.selectable_value(&mut ch.coupling, Coupling::AC, "AC");
+                        ui.selectable_value(&mut ch.coupling, Coupling::GND, "GND");
+                    });
+                    ui.end_row();
+
+                    ui.label("Probe");
+                    ui.horizontal(|ui| {
+                        ui.selectable_value(&mut ch.probe, 1, "×1");
+                        ui.selectable_value(&mut ch.probe, 10, "×10");
+                    });
+                    ui.end_row();
+
+                    ui.label("Position");
+                    ui.horizontal(|ui| {
+                        ui.add(
+                            egui::DragValue::new(&mut ch.offset_div)
+                                .speed(0.02)
+                                .range(-4.0..=4.0)
+                                .suffix(" div")
+                                .fixed_decimals(2),
+                        );
+                        if ui.small_button("0").on_hover_text("Centre the 0 V line").clicked() {
+                            ch.offset_div = 0.0;
+                        }
+                    });
+                    ui.end_row();
+                });
+            });
+    }
+
+    pub(super) fn horizontal_box(&mut self, ui: &mut Ui) {
+        egui::CollapsingHeader::new(RichText::new("Horizontal").strong()).default_open(true).show(ui, |ui| {
+            let st = &mut self.s.settings;
+            egui::Grid::new("hgrid").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
+                ui.label("Time/div");
+                ui.horizontal(|ui| {
+                    if ui.small_button("−").clicked() && st.tdiv_idx > 0 {
+                        st.tdiv_idx -= 1;
+                    }
+                    egui::ComboBox::from_id_salt("tdiv")
+                        .width(86.0)
+                        .selected_text(fmt_knob(TDIV[st.tdiv_idx], "s"))
+                        .show_ui(ui, |ui| {
+                            for (i, t) in TDIV.iter().enumerate() {
+                                ui.selectable_value(&mut st.tdiv_idx, i, fmt_knob(*t, "s"));
+                            }
+                        });
+                    if ui.small_button("+").clicked() && st.tdiv_idx + 1 < TDIV.len() {
+                        st.tdiv_idx += 1;
+                    }
+                });
+                ui.end_row();
+
+                ui.label("Trigger point");
+                let mut pct = st.hpos * 100.0;
+                if ui.add(egui::Slider::new(&mut pct, 0.0..=100.0).suffix(" %").fixed_decimals(0)).changed() {
+                    st.hpos = pct / 100.0;
+                }
+                ui.end_row();
+
+                ui.label("Sample rate");
+                ui.label(RichText::new(fmt_si(st.sample_rate(), "S/s")).monospace());
+                ui.end_row();
+            });
+        });
+    }
+
+    pub(super) fn trigger_box(&mut self, ui: &mut Ui) {
+        egui::CollapsingHeader::new(RichText::new("Trigger").color(TRIG_COLOR).strong()).default_open(true).show(
+            ui,
+            |ui| {
+                let meas = self.meas;
+                let st = &mut self.s.settings;
+                egui::Grid::new("tgrid").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
+                    ui.label("Source");
+                    ui.horizontal(|ui| {
+                        ui.selectable_value(&mut st.trigger.source, 0, RichText::new("CH1").color(CH_COLOR[0]));
+                        ui.selectable_value(&mut st.trigger.source, 1, RichText::new("CH2").color(CH_COLOR[1]));
+                    });
+                    ui.end_row();
+
+                    ui.label("Edge");
+                    ui.horizontal(|ui| {
+                        ui.selectable_value(&mut st.trigger.slope, Slope::Rising, "↑ Rising");
+                        ui.selectable_value(&mut st.trigger.slope, Slope::Falling, "↓ Falling");
+                    });
+                    ui.end_row();
+
+                    ui.label("Mode");
+                    ui.horizontal(|ui| {
+                        ui.selectable_value(&mut st.trigger.mode, TrigMode::Auto, "Auto")
+                            .on_hover_text("Always shows something, triggered when it can");
+                        ui.selectable_value(&mut st.trigger.mode, TrigMode::Normal, "Normal")
+                            .on_hover_text("Only updates when the trigger fires");
+                        ui.selectable_value(&mut st.trigger.mode, TrigMode::Single, "Single")
+                            .on_hover_text("One capture, then stop");
+                    });
+                    ui.end_row();
+
+                    ui.label("Level");
+                    ui.horizontal(|ui| {
+                        let vd = st.ch[st.trigger.source].vdiv();
+                        ui.add(
+                            egui::DragValue::new(&mut st.trigger.level)
+                                .speed(vd * 0.02)
+                                .custom_formatter(|v, _| fmt_si(v, "V")),
+                        );
+                        if ui.small_button("50 %").on_hover_text("Middle of the signal").clicked() {
+                            if let Some(m) = meas[st.trigger.source] {
+                                st.trigger.level = (m.vmax + m.vmin) / 2.0;
+                            }
+                        }
+                    });
+                    ui.end_row();
+                });
+                ui.label(RichText::new("Tip: drag the orange marker on the right edge of the screen.").weak().small());
+            },
+        );
+    }
+
+    pub(super) fn delay_box(&mut self, ui: &mut Ui) {
+        egui::CollapsingHeader::new(RichText::new("Delay measurement").strong()).default_open(true).show(ui, |ui| {
+            let before = self.s.delay;
+            let d = &mut self.s.delay;
+            egui::Grid::new("dgrid").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
+                ui.label("From");
+                ui.horizontal(|ui| {
+                    ui.selectable_value(&mut d.from_ch, 0, RichText::new("CH1").color(CH_COLOR[0]));
+                    ui.selectable_value(&mut d.from_ch, 1, RichText::new("CH2").color(CH_COLOR[1]));
+                    ui.selectable_value(&mut d.from_slope, Slope::Rising, "↑");
+                    ui.selectable_value(&mut d.from_slope, Slope::Falling, "↓");
+                });
+                ui.end_row();
+                ui.label("To next");
+                ui.horizontal(|ui| {
+                    ui.selectable_value(&mut d.to_ch, 0, RichText::new("CH1").color(CH_COLOR[0]));
+                    ui.selectable_value(&mut d.to_ch, 1, RichText::new("CH2").color(CH_COLOR[1]));
+                    ui.selectable_value(&mut d.to_slope, Slope::Rising, "↑");
+                    ui.selectable_value(&mut d.to_slope, Slope::Falling, "↓");
+                });
+                ui.end_row();
+            });
+            ui.label(
+                RichText::new("Edge nearest the trigger point → next edge, both at 50 % of the signal. Statistics collect over every triggered capture.")
+                    .weak()
+                    .small(),
+            );
+            if *d != before {
+                self.stats = Stats::default();
+            }
+        });
+    }
+
+    pub(super) fn math_cursor_box(&mut self, ui: &mut Ui) {
+        egui::CollapsingHeader::new(RichText::new("Math & cursors").strong()).default_open(false).show(ui, |ui| {
+            egui::Grid::new("mgrid").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
+                ui.label("Math trace");
+                egui::ComboBox::from_id_salt("math").width(110.0).selected_text(math_label(self.s.math)).show_ui(
+                    ui,
+                    |ui| {
+                        for m in [
+                            MathOp::Off,
+                            MathOp::Add,
+                            MathOp::Sub,
+                            MathOp::Mul,
+                            MathOp::Div,
+                            MathOp::Inv1,
+                            MathOp::Inv2,
+                        ] {
+                            ui.selectable_value(&mut self.s.math, m, math_label(m));
+                        }
+                    },
+                );
+                ui.end_row();
+
+                ui.label("Cursors");
+                ui.horizontal(|ui| {
+                    ui.selectable_value(&mut self.s.cursor_mode, CursorMode::Off, "Off");
+                    ui.selectable_value(&mut self.s.cursor_mode, CursorMode::Time, "Time");
+                    ui.selectable_value(&mut self.s.cursor_mode, CursorMode::Volts, "Volts");
+                });
+                ui.end_row();
+
+                if self.s.cursor_mode == CursorMode::Volts {
+                    ui.label("Cursor channel");
+                    ui.horizontal(|ui| {
+                        ui.selectable_value(&mut self.s.cursor_ch, 0, RichText::new("CH1").color(CH_COLOR[0]));
+                        ui.selectable_value(&mut self.s.cursor_ch, 1, RichText::new("CH2").color(CH_COLOR[1]));
+                    });
+                    ui.end_row();
+                }
+            });
+            ui.separator();
+            ui.checkbox(&mut self.s.persistence, "Persistence (afterglow of recent captures)");
+            ui.horizontal(|ui| {
+                if ui.button("Save reference").clicked() {
+                    self.reference = self.frame.clone();
+                    self.s.show_reference = true;
+                }
+                ui.add_enabled_ui(self.reference.is_some(), |ui| {
+                    ui.checkbox(&mut self.s.show_reference, "Show");
+                    if ui.button("Clear").clicked() {
+                        self.reference = None;
+                    }
+                });
+            });
+            if self.s.cursor_mode != CursorMode::Off {
+                if ui.button("Put cursors on screen").clicked() {
+                    let st = *self.st();
+                    let span = st.t_right() - st.t_left();
+                    self.s.cursor_t = [st.t_left() + span * 0.3, st.t_left() + span * 0.7];
+                    let vd = st.ch[self.s.cursor_ch].vdiv();
+                    let off = st.ch[self.s.cursor_ch].offset_div;
+                    self.s.cursor_v = [(-off - 1.5) * vd, (-off + 1.5) * vd];
+                }
+                ui.label(RichText::new("Drag the green lines on the screen.").weak().small());
+            }
+        });
+    }
+
+    pub(super) fn connection_box(&mut self, ui: &mut Ui) {
+        egui::CollapsingHeader::new(RichText::new("Scope connection").strong()).default_open(false).show(ui, |ui| {
+            ui.horizontal(|ui| {
+                let st = &mut self.s.settings;
+                ui.selectable_value(&mut st.source, SourcePref::Auto, "Auto")
+                    .on_hover_text("Use the scope when plugged in, otherwise the demo signal");
+                ui.selectable_value(&mut st.source, SourcePref::Scope, "Scope only");
+                ui.selectable_value(&mut st.source, SourcePref::Demo, "Demo");
+            });
+            if ui.button("Reconnect").on_hover_text("Close and reopen the USB connection").clicked() {
+                self.shared.reconnect.store(true, Ordering::Relaxed);
+                self.firmware_dismissed = false;
+            }
+            ui.add_space(4.0);
+            ui.label("FPGA firmware");
+            match &self.s.firmware_override {
+                None => {
+                    ui.label(
+                        RichText::new("OWON's image for your board, downloaded when first needed.").weak().small(),
+                    );
+                }
+                Some(p) => {
+                    ui.label(RichText::new(p.display().to_string()).monospace().small());
+                }
+            }
+            ui.horizontal(|ui| {
+                if ui.button("Use other file…").clicked() {
+                    self.pick_firmware();
+                }
+                if self.s.firmware_override.is_some() && ui.button("Use the standard one").clicked() {
+                    self.s.firmware_override = None;
+                    *self.shared.firmware.lock().unwrap() = None;
+                }
+            });
+        });
+    }
+}

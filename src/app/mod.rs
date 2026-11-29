@@ -1,0 +1,286 @@
+//! The window: scope screen, controls and measurements.
+
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
+use std::sync::mpsc;
+use std::time::Instant;
+
+use egui::{
+    Align, Align2, Color32, CornerRadius, FontId, Layout, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, Ui, pos2,
+    vec2,
+};
+use serde::{Deserialize, Serialize};
+
+use crate::acquisition::{self, Frame, Shared, SourceKind, Status};
+use crate::firmware;
+use crate::measure::{self, ChanMeas, DelayHit, DelaySettings, Stats};
+use crate::settings::*;
+
+mod actions;
+mod controls;
+mod firmware_dialog;
+mod readouts;
+mod screen;
+mod toolbar;
+
+const BG: Color32 = Color32::from_rgb(10, 13, 18);
+const GRID: Color32 = Color32::from_rgb(40, 48, 60);
+const GRID_AXIS: Color32 = Color32::from_rgb(70, 82, 100);
+pub const CH_COLOR: [Color32; 2] = [Color32::from_rgb(245, 212, 66), Color32::from_rgb(62, 199, 240)];
+const MATH_COLOR: Color32 = Color32::from_rgb(232, 106, 216);
+const TRIG_COLOR: Color32 = Color32::from_rgb(255, 140, 58);
+const CURSOR_COLOR: Color32 = Color32::from_rgb(140, 230, 140);
+const DELAY_COLOR: Color32 = Color32::from_rgb(255, 255, 255);
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(default)]
+struct Saved {
+    settings: Settings,
+    delay: DelaySettings,
+    math: MathOp,
+    cursor_mode: CursorMode,
+    cursor_t: [f64; 2],
+    cursor_v: [f64; 2],
+    cursor_ch: usize,
+    firmware_override: Option<PathBuf>,
+    persistence: bool,
+    show_reference: bool,
+}
+
+impl Default for Saved {
+    fn default() -> Self {
+        Saved {
+            settings: Settings::default(),
+            delay: DelaySettings::default(),
+            math: MathOp::Off,
+            cursor_mode: CursorMode::Off,
+            cursor_t: [0.0, 2e-4],
+            cursor_v: [0.0, 3.3],
+            cursor_ch: 0,
+            firmware_override: None,
+            persistence: false,
+            show_reference: true,
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Drag {
+    Offset(usize),
+    TrigLevel,
+    TrigPos,
+    CursorT(usize),
+    CursorV(usize),
+}
+
+pub struct ScreenshotJob {
+    pub path: PathBuf,
+    pub frames: u32,
+    pub requested: bool,
+    pub done: Arc<std::sync::atomic::AtomicBool>,
+}
+
+pub struct OscApp {
+    s: Saved,
+    shared: Arc<Shared>,
+    frame: Option<Arc<Frame>>,
+    meas: [Option<ChanMeas>; 2],
+    delay_hit: Option<DelayHit>,
+    stats: Stats,
+    drag: Option<Drag>,
+    scroll_acc: f32,
+    show_log: bool,
+    /// The user closed the firmware question without answering it.
+    firmware_dismissed: bool,
+    download: Option<mpsc::Receiver<Result<PathBuf, String>>>,
+    download_error: Option<String>,
+    fps: f64,
+    fps_count: u32,
+    fps_t: Instant,
+    last_frames: u64,
+    pushed: Option<Settings>,
+    message: Option<String>,
+    screenshot: Option<ScreenshotJob>,
+    clipped: [bool; 2],
+    reference: Option<Arc<Frame>>,
+    history: std::collections::VecDeque<Arc<Frame>>,
+}
+
+impl OscApp {
+    pub fn new(cc: &eframe::CreationContext<'_>, screenshot: Option<PathBuf>) -> Self {
+        let mut s: Saved = if screenshot.is_none() {
+            cc.storage.and_then(|st| eframe::get_value(st, "owonscope")).unwrap_or_default()
+        } else {
+            Saved::default()
+        };
+        if screenshot.is_some() && std::env::var_os("OWNOSCOPE_LIVE").is_none() {
+            s.settings.source = SourcePref::Demo;
+        }
+        s.settings.running = true;
+        sanitize(&mut s.settings);
+
+        let mut style = (*cc.egui_ctx.global_style()).clone();
+        style.visuals = egui::Visuals::dark();
+        style.visuals.panel_fill = Color32::from_rgb(22, 26, 32);
+        style.visuals.window_fill = Color32::from_rgb(26, 30, 37);
+        style.spacing.item_spacing = vec2(6.0, 5.0);
+        cc.egui_ctx.set_global_style(style);
+
+        let shared = Shared::new(s.settings, s.firmware_override.clone());
+        acquisition::spawn(shared.clone(), cc.egui_ctx.clone());
+        OscApp {
+            s,
+            shared,
+            frame: None,
+            meas: [None, None],
+            delay_hit: None,
+            stats: Stats::default(),
+            drag: None,
+            scroll_acc: 0.0,
+            show_log: false,
+            firmware_dismissed: false,
+            download: None,
+            download_error: None,
+            fps: 0.0,
+            fps_count: 0,
+            fps_t: Instant::now(),
+            last_frames: 0,
+            pushed: None,
+            message: None,
+            clipped: [false; 2],
+            reference: None,
+            history: Default::default(),
+            screenshot: screenshot.map(|path| ScreenshotJob {
+                path,
+                frames: 0,
+                requested: false,
+                done: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            }),
+        }
+    }
+
+    fn st(&self) -> &Settings {
+        &self.s.settings
+    }
+
+    /// Send changed settings to the acquisition thread.
+    fn push_settings(&mut self) {
+        sanitize(&mut self.s.settings);
+        if self.pushed != Some(self.s.settings) {
+            *self.shared.settings.lock().unwrap() = self.s.settings;
+            self.shared.generation.fetch_add(1, Ordering::Relaxed);
+            // Timebase / channel changes invalidate the delay statistics only if the delay
+            // setup changes; keep them across simple redraws.
+            self.pushed = Some(self.s.settings);
+        }
+    }
+
+    fn take_frame(&mut self) {
+        if self.shared.single_done.swap(false, Ordering::Relaxed) {
+            self.s.settings.running = false;
+        }
+        let latest = self.shared.latest.lock().unwrap().clone();
+        let Some(f) = latest else { return };
+        if self.frame.as_ref().is_some_and(|old| old.seq == f.seq && old.source == f.source) {
+            return;
+        }
+        let st = *self.st();
+        let (tl, tr) = (st.t_left(), st.t_right());
+        for c in 0..2 {
+            self.meas[c] = f.ch[c].as_ref().and_then(|d| {
+                let r = f.range(tl, tr, d.len());
+                let t0 = f.t0 + r.start as f64 * f.dt;
+                measure::measure(&d[r], t0, f.dt)
+            });
+        }
+        for c in 0..2 {
+            let (lo, hi) = st.ch[c].adc_range();
+            let step = st.ch[c].vdiv() / COUNTS_PER_DIV;
+            self.clipped[c] = st.ch[c].on
+                && st.ch[c].coupling != Coupling::GND
+                && f.ch[c].as_ref().is_some_and(|d| {
+                    let r = f.range(tl, tr, d.len());
+                    d[r].iter().any(|&v| v as f64 >= hi - 1.5 * step || v as f64 <= lo + 1.5 * step)
+                });
+        }
+        self.history.push_back(f.clone());
+        while self.history.len() > 10 {
+            self.history.pop_front();
+        }
+        self.delay_hit = measure::delay(&f, &self.s.delay, tl, tr);
+        if let Some(h) = self.delay_hit {
+            if f.triggered {
+                self.stats.add(h.delay());
+            }
+        }
+        self.frame = Some(f);
+    }
+}
+
+impl eframe::App for OscApp {
+    fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+        let ctx = ui.ctx().clone();
+        self.handle_screenshot(&ctx);
+        if ctx.input(|i| i.key_pressed(egui::Key::Space)) && ctx.memory(|m| m.focused().is_none()) {
+            self.toggle_run();
+        }
+        self.take_frame();
+
+        // fps of acquired frames
+        self.fps_count += 1;
+        if self.fps_t.elapsed().as_secs_f64() > 0.5 {
+            let frames = self.shared.frames.load(Ordering::Relaxed);
+            self.fps = (frames - self.last_frames) as f64 / self.fps_t.elapsed().as_secs_f64();
+            self.last_frames = frames;
+            self.fps_t = Instant::now();
+            self.fps_count = 0;
+        }
+
+        egui::Panel::top("top").show(ui, |ui| {
+            ui.add_space(4.0);
+            self.top_bar(ui);
+            ui.add_space(2.0);
+        });
+        egui::Panel::right("side").resizable(true).default_size(300.0).min_size(260.0).show(ui, |ui| {
+            ui.add_space(4.0);
+            self.side_panel(ui);
+        });
+        egui::Panel::bottom("bottom").show(ui, |ui| {
+            self.bottom_panel(ui);
+            ui.add_space(4.0);
+        });
+        egui::CentralPanel::no_frame().show(ui, |ui| {
+            self.scope(ui);
+        });
+        self.log_window(&ctx);
+        self.firmware_dialog(&ctx);
+        self.push_settings();
+    }
+
+    fn save(&mut self, storage: &mut dyn eframe::Storage) {
+        if self.screenshot.is_none() {
+            eframe::set_value(storage, "owonscope", &self.s);
+        }
+    }
+
+    fn on_exit(&mut self) {
+        self.shared.quit.store(true, Ordering::Relaxed);
+    }
+}
+
+fn sanitize(s: &mut Settings) {
+    for c in &mut s.ch {
+        c.vdiv_idx = c.vdiv_idx.min(VDIV.len() - 1);
+        if c.probe != 1 && c.probe != 10 {
+            c.probe = 1;
+        }
+        c.offset_div = c.offset_div.clamp(-4.0, 4.0);
+    }
+    s.tdiv_idx = s.tdiv_idx.min(TDIV.len() - 1);
+    s.hpos = s.hpos.clamp(0.0, 1.0);
+    s.trigger.source = s.trigger.source.min(1);
+    if !s.trigger.level.is_finite() {
+        s.trigger.level = 0.0;
+    }
+}
