@@ -63,3 +63,11 @@ and those that need you, the scope and some signals (section "Your tests").
       input with noise above 30 mV counts as a signal and may need a higher threshold.
 - [ ] Nothing connected: controls are left as they were, or noise is shown clearly.
 - [ ] "Cancel auto set", and turning a knob while it runs, both stop it.
+
+### Views
+- [ ] Zoom: drag on the main screen and on the zoom screen; wheel on the zoom changes
+      the factor; wheel on the main screen still changes time/div.
+- [ ] FFT of a sine from a generator: peak frequency and level match (use flat top for
+      level). Change span, window and source.
+- [ ] XY with two sines: line, circle and Lissajous figures look right.
+- [ ] Zoom and FFT together in a small window (900 × 560) stay usable.

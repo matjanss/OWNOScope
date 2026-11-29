@@ -1,6 +1,7 @@
 //! Side panel with the instrument controls.
 
 use super::screen::math_label;
+use super::views::{SPANS, ZOOMS};
 use super::*;
 
 impl OscApp {
@@ -13,6 +14,7 @@ impl OscApp {
             self.trigger_box(ui);
             self.delay_box(ui);
             self.math_cursor_box(ui);
+            self.views_box(ui);
             self.connection_box(ui);
         });
     }
@@ -297,6 +299,70 @@ impl OscApp {
                 }
                 ui.label(RichText::new("Drag the green lines on the screen.").weak().small());
             }
+        });
+    }
+
+    pub(super) fn views_box(&mut self, ui: &mut Ui) {
+        egui::CollapsingHeader::new(RichText::new("Views").strong()).default_open(false).show(ui, |ui| {
+            let s = &mut self.s;
+            ui.checkbox(&mut s.xy, "XY: CH1 against CH2");
+            ui.add_enabled_ui(!s.xy, |ui| {
+                ui.checkbox(&mut s.zoom, "Zoom window");
+                if s.zoom {
+                    egui::Grid::new("zgrid").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
+                        ui.label("Factor");
+                        egui::ComboBox::from_id_salt("zoomf")
+                            .width(80.0)
+                            .selected_text(format!("×{}", ZOOMS[s.zoom_idx]))
+                            .show_ui(ui, |ui| {
+                                for (i, z) in ZOOMS.iter().enumerate() {
+                                    ui.selectable_value(&mut s.zoom_idx, i, format!("×{z}"));
+                                }
+                            });
+                        ui.end_row();
+                    });
+                    ui.label(
+                        RichText::new("Drag on either screen to move; wheel on the zoom changes the factor.")
+                            .weak()
+                            .small(),
+                    );
+                }
+                ui.checkbox(&mut s.fft, "Spectrum (FFT)");
+                if s.fft {
+                    egui::Grid::new("fgrid").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
+                        ui.label("Source");
+                        ui.horizontal(|ui| {
+                            ui.selectable_value(&mut s.fft_source, 0, RichText::new("CH1").color(CH_COLOR[0]));
+                            ui.selectable_value(&mut s.fft_source, 1, RichText::new("CH2").color(CH_COLOR[1]));
+                        });
+                        ui.end_row();
+                        ui.label("Window");
+                        egui::ComboBox::from_id_salt("fftw")
+                            .width(130.0)
+                            .selected_text(s.fft_window.label())
+                            .show_ui(ui, |ui| {
+                                for w in Window::ALL {
+                                    ui.selectable_value(&mut s.fft_window, w, w.label());
+                                }
+                            })
+                            .response
+                            .on_hover_text("Hann for general use, flat top for accurate levels");
+                        ui.end_row();
+                        ui.label("Span");
+                        let full = s.settings.sample_rate() / 2.0;
+                        egui::ComboBox::from_id_salt("ffts")
+                            .width(130.0)
+                            .selected_text(fmt_si(full * SPANS[s.fft_span], "Hz"))
+                            .show_ui(ui, |ui| {
+                                for (i, part) in SPANS.iter().enumerate() {
+                                    ui.selectable_value(&mut s.fft_span, i, fmt_si(full * part, "Hz"));
+                                }
+                            });
+                        ui.end_row();
+                    });
+                    ui.label(RichText::new("A slower timebase gives finer frequency steps.").weak().small());
+                }
+            });
         });
     }
 

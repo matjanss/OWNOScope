@@ -26,30 +26,8 @@ impl OscApp {
             (((plot.center().y - y) / div_h) as f64 - cs.offset_div) * cs.vdiv()
         };
 
-        // Grid
-        for i in 0..=HDIVS as usize {
-            let x = plot.left() + plot.width() * i as f32 / HDIVS as f32;
-            let col = if i == HDIVS as usize / 2 { GRID_AXIS } else { GRID };
-            painter.line_segment([pos2(x, plot.top()), pos2(x, plot.bottom())], Stroke::new(1.0, col));
-        }
-        for i in 0..=VDIVS as usize {
-            let y = plot.top() + plot.height() * i as f32 / VDIVS as f32;
-            let col = if i == VDIVS as usize / 2 { GRID_AXIS } else { GRID };
-            painter.line_segment([pos2(plot.left(), y), pos2(plot.right(), y)], Stroke::new(1.0, col));
-        }
-        // Minor ticks on the centre axes
-        let cx = plot.center().x;
+        grid(&painter, plot, HDIVS as usize, VDIVS as usize);
         let cy = plot.center().y;
-        let div_w = plot.width() / HDIVS as f32;
-        for i in 0..(HDIVS as usize * 5) {
-            let x = plot.left() + div_w * i as f32 / 5.0;
-            painter.line_segment([pos2(x, cy - 3.0), pos2(x, cy + 3.0)], Stroke::new(1.0, GRID_AXIS));
-        }
-        for i in 0..(VDIVS as usize * 5) {
-            let y = plot.top() + div_h * i as f32 / 5.0;
-            painter.line_segment([pos2(cx - 3.0, y), pos2(cx + 3.0, y)], Stroke::new(1.0, GRID_AXIS));
-        }
-        painter.rect_stroke(plot, 2.0, Stroke::new(1.0, GRID_AXIS), StrokeKind::Inside);
 
         let clip = ui.painter_at(plot);
 
@@ -92,6 +70,16 @@ impl OscApp {
                 // The math trace has its own scale, with zero at the centre.
                 let pts = trace_points(&f, &m.data, tl, tr, plot, &t_to_x, |v| cy - (v / m.per_div) as f32 * div_h);
                 draw_trace(&clip, pts, Stroke::new(1.2, MATH_COLOR));
+            }
+        }
+
+        // The part shown in the zoom window
+        if self.s.zoom {
+            let (a, b) = self.zoom_range();
+            let shade = Color32::from_white_alpha(14);
+            clip.rect_filled(Rect::from_x_y_ranges(t_to_x(a)..=t_to_x(b), plot.y_range()), 0.0, shade);
+            for x in [t_to_x(a), t_to_x(b)] {
+                clip.line_segment([pos2(x, plot.top()), pos2(x, plot.bottom())], Stroke::new(1.0, GRID_AXIS));
             }
         }
 
@@ -295,6 +283,7 @@ impl OscApp {
                 Drag::TrigPos => {
                     st.hpos = (((p.x - plot.left()) / plot.width()) as f64).clamp(0.0, 1.0);
                 }
+                Drag::Zoom => self.s.zoom_centre = x_to_t(p.x.clamp(plot.left(), plot.right())),
                 Drag::CursorT(i) => self.s.cursor_t[i] = x_to_t(p.x.clamp(plot.left(), plot.right())),
                 Drag::CursorV(i) => self.s.cursor_v[i] = y_to_v(self.s.cursor_ch, p.y.clamp(plot.top(), plot.bottom())),
             }
@@ -306,7 +295,7 @@ impl OscApp {
             let hovered = self.pick_drag(p, plot, &t_to_x, &v_to_y);
             if hovered.is_some() || self.drag.is_some() {
                 ui.ctx().set_cursor_icon(match self.drag.or(hovered) {
-                    Some(Drag::TrigPos) | Some(Drag::CursorT(_)) => egui::CursorIcon::ResizeHorizontal,
+                    Some(Drag::TrigPos | Drag::CursorT(_) | Drag::Zoom) => egui::CursorIcon::ResizeHorizontal,
                     _ => egui::CursorIcon::ResizeVertical,
                 });
             }
@@ -369,6 +358,10 @@ impl OscApp {
                 }
             }
             CursorMode::Off => {}
+        }
+        // Anywhere else moves the zoom window there.
+        if self.s.zoom && plot.contains(p) {
+            return Some(Drag::Zoom);
         }
         None
     }
@@ -473,6 +466,30 @@ pub(super) fn trace_points(
         }
     }
     pts
+}
+
+/// Division lines, the centre axes with their fine ticks and the frame.
+pub(super) fn grid(painter: &egui::Painter, plot: Rect, columns: usize, rows: usize) {
+    for i in 0..=columns {
+        let x = plot.left() + plot.width() * i as f32 / columns as f32;
+        let col = if i * 2 == columns { GRID_AXIS } else { GRID };
+        painter.line_segment([pos2(x, plot.top()), pos2(x, plot.bottom())], Stroke::new(1.0, col));
+    }
+    for i in 0..=rows {
+        let y = plot.top() + plot.height() * i as f32 / rows as f32;
+        let col = if i * 2 == rows { GRID_AXIS } else { GRID };
+        painter.line_segment([pos2(plot.left(), y), pos2(plot.right(), y)], Stroke::new(1.0, col));
+    }
+    let centre = plot.center();
+    for i in 0..columns * 5 {
+        let x = plot.left() + plot.width() * i as f32 / (columns * 5) as f32;
+        painter.line_segment([pos2(x, centre.y - 3.0), pos2(x, centre.y + 3.0)], Stroke::new(1.0, GRID_AXIS));
+    }
+    for i in 0..rows * 5 {
+        let y = plot.top() + plot.height() * i as f32 / (rows * 5) as f32;
+        painter.line_segment([pos2(centre.x - 3.0, y), pos2(centre.x + 3.0, y)], Stroke::new(1.0, GRID_AXIS));
+    }
+    painter.rect_stroke(plot, 2.0, Stroke::new(1.0, GRID_AXIS), StrokeKind::Inside);
 }
 
 /// Draw a trace, broken where there is no value.

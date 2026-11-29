@@ -19,6 +19,7 @@ use crate::export;
 use crate::firmware;
 use crate::measure::{DelaySettings, Metric, Stats};
 use crate::settings::*;
+use crate::spectrum::{self, Window};
 
 mod actions;
 mod controls;
@@ -26,6 +27,7 @@ mod firmware_dialog;
 mod readouts;
 mod screen;
 mod toolbar;
+mod views;
 
 const BG: Color32 = Color32::from_rgb(10, 13, 18);
 const GRID: Color32 = Color32::from_rgb(40, 48, 60);
@@ -53,6 +55,17 @@ pub struct Saved {
     /// Readings shown in the table.
     metrics: Vec<Metric>,
     statistics: bool,
+    /// Plot CH1 against CH2 instead of against time.
+    xy: bool,
+    zoom: bool,
+    zoom_idx: usize,
+    /// Middle of the zoom window, seconds from the trigger.
+    zoom_centre: f64,
+    fft: bool,
+    fft_source: usize,
+    fft_window: Window,
+    /// Index into the list of frequency spans.
+    fft_span: usize,
 }
 
 impl Default for Saved {
@@ -70,6 +83,14 @@ impl Default for Saved {
             show_reference: true,
             metrics: Metric::defaults(),
             statistics: false,
+            xy: false,
+            zoom: false,
+            zoom_idx: 2,
+            zoom_centre: 0.0,
+            fft: false,
+            fft_source: 0,
+            fft_window: Window::Hann,
+            fft_span: 0,
         }
     }
 }
@@ -81,6 +102,12 @@ impl Saved {
         let mut s: Saved = serde_json::from_str(&text).map_err(|e| e.to_string())?;
         sanitize(&mut s.settings);
         s.cursor_ch = s.cursor_ch.min(1);
+        s.fft_source = s.fft_source.min(1);
+        s.zoom_idx = s.zoom_idx.min(views::ZOOMS.len() - 1);
+        s.fft_span = s.fft_span.min(views::SPANS.len() - 1);
+        if !s.zoom_centre.is_finite() {
+            s.zoom_centre = 0.0;
+        }
         s.delay.from_ch = s.delay.from_ch.min(1);
         s.delay.to_ch = s.delay.to_ch.min(1);
         Ok(s)
@@ -94,6 +121,7 @@ enum Drag {
     TrigPos,
     CursorT(usize),
     CursorV(usize),
+    Zoom,
 }
 
 pub struct ScreenshotJob {
@@ -303,7 +331,7 @@ impl eframe::App for OscApp {
             ui.add_space(4.0);
         });
         egui::CentralPanel::no_frame().show(ui, |ui| {
-            self.scope(ui);
+            self.central(ui);
         });
         self.log_window(&ctx);
         self.firmware_dialog(&ctx);

@@ -11,6 +11,7 @@ mod headless;
 mod measure;
 mod processing;
 mod settings;
+mod spectrum;
 #[cfg(test)]
 mod testutil;
 mod vds1022;

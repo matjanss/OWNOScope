@@ -16,6 +16,7 @@ No Java, no Mono, no libusb: one Rust program for macOS (Apple silicon), Linux a
   (or the same) channel, with running mean / min / max / σ statistics and a trend line
 - Math trace: CH1 + − × ÷ CH2, or inverted CH1 / CH2
 - Time and voltage cursors, reference trace, persistence (afterglow), overload warning
+- XY plot, zoom window, and FFT spectrum (four window shapes, peak and pointer readout)
 - Auto set that locks on to the signal (ranges, timebase, trigger)
 - Averaging (2 … 64 captures) and a software low-pass filter per channel
 - CSV and PNG export, CSV reference trace, saved setups, device log
@@ -96,6 +97,7 @@ recommended extensions (rust-analyzer, CodeLLDB, Even Better TOML).
 | `src/acquisition.rs` | capture thread, software trigger, demo/scope switching |
 | `src/analysis.rs` | readings, overload and math trace derived from one capture |
 | `src/autoset.rs` | auto set |
+| `src/spectrum.rs` | FFT |
 | `src/processing.rs` | low-pass filter and averaging |
 | `src/export.rs` | CSV files |
 | `src/measure.rs` | measurements, including delay statistics |
