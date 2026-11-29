@@ -29,6 +29,8 @@ impl OscApp {
         // Voltage cursors measure against a channel or the math trace.
         let cursor_ch = self.cursor_channel();
         let (cursor_per_div, cursor_offset, cursor_unit) = self.cursor_scale(cursor_ch);
+        // The trigger level reaches a division beyond the top and bottom of the screen.
+        let trigger_reach = |y: f32| y.clamp(plot.top() - div_h, plot.bottom() + div_h);
         let cursor_to_y = |v: f64| plot.center().y - ((v / cursor_per_div + cursor_offset) as f32) * div_h;
         let y_to_cursor = |y: f32| (((plot.center().y - y) / div_h) as f64 - cursor_offset) * cursor_per_div;
 
@@ -167,15 +169,34 @@ impl OscApp {
         }
         // Trigger level on the right edge
         let ts = st.trigger.source;
-        let ty = v_to_y(ts, st.trigger.level).clamp(plot.top(), plot.bottom());
-        marker_left(&painter, pos2(plot.right() + 2.0, ty), TRIG_COLOR, "T");
-        if self.drag == Some(Drag::TrigLevel) {
+        let at = v_to_y(ts, st.trigger.level);
+        let ty = at.clamp(plot.top(), plot.bottom());
+        // The arrow says that the level is off the screen.
+        let mark = if at < plot.top() - 0.5 {
+            "↑"
+        } else if at > plot.bottom() + 0.5 {
+            "↓"
+        } else {
+            "T"
+        };
+        marker_left(&painter, pos2(plot.right() + 2.0, ty), TRIG_COLOR, mark);
+        let level_line = |y: f32| {
             clip.add(egui::Shape::dashed_line(
-                &[pos2(plot.left(), ty), pos2(plot.right(), ty)],
+                &[pos2(plot.left(), y), pos2(plot.right(), y)],
                 Stroke::new(1.0, TRIG_COLOR),
                 6.0,
                 4.0,
             ));
+        };
+        if self.drag == Some(Drag::TrigLevel) {
+            level_line(ty);
+        }
+        if st.trigger.kind == TrigKind::Slope {
+            let y = v_to_y(ts, st.trigger.level2).clamp(plot.top(), plot.bottom());
+            marker_left(&painter, pos2(plot.right() + 2.0, y), TRIG_COLOR.gamma_multiply(0.75), "t");
+            if self.drag == Some(Drag::TrigLevel2) {
+                level_line(y);
+            }
         }
         // Trigger position on the top edge
         let tx = t_to_x(0.0);
@@ -224,10 +245,9 @@ impl OscApp {
         };
         info.push((
             format!(
-                "Trig CH{} {} {}  {}  {}",
+                "Trig CH{} {}  {}  {}",
                 ts + 1,
-                st.trigger.slope.symbol(),
-                fmt_si(st.trigger.level, st.ch[ts].unit()),
+                trigger_text(&st),
                 mode,
                 match (&self.opened, st.running) {
                     (Some(_), _) => "FILE",
@@ -295,9 +315,8 @@ impl OscApp {
                 Drag::Offset(c) => {
                     st.ch[c].offset_div = (((cy - p.y) / div_h) as f64).clamp(-4.0, 4.0);
                 }
-                Drag::TrigLevel => {
-                    st.trigger.level = y_to_v(ts, p.y.clamp(plot.top(), plot.bottom()));
-                }
+                Drag::TrigLevel => st.trigger.level = y_to_v(ts, trigger_reach(p.y)),
+                Drag::TrigLevel2 => st.trigger.level2 = y_to_v(ts, trigger_reach(p.y)),
                 Drag::TrigPos => {
                     st.hpos = (((p.x - plot.left()) / plot.width()) as f64).clamp(0.0, 1.0);
                 }
@@ -408,7 +427,10 @@ impl OscApp {
     ) -> Option<Drag> {
         let st = self.st();
         if p.x > plot.right() - 4.0 {
-            return Some(Drag::TrigLevel);
+            let t = &st.trigger;
+            let far = |level: f64| (v_to_y(t.source, level).clamp(plot.top(), plot.bottom()) - p.y).abs();
+            let second = t.kind == TrigKind::Slope && far(t.level2) < far(t.level);
+            return Some(if second { Drag::TrigLevel2 } else { Drag::TrigLevel });
         }
         if p.y < plot.top() + 2.0 {
             return Some(Drag::TrigPos);
@@ -506,6 +528,25 @@ fn pointer_readout(painter: &egui::Painter, plot: Rect, at: Pos2, lines: &[(Stri
     }
 }
 
+/// What the trigger waits for, for the corner of the screen.
+fn trigger_text(st: &Settings) -> String {
+    let t = &st.trigger;
+    let unit = st.ch[t.source].unit();
+    let level = fmt_si(t.level, unit);
+    let width = format!("{} {}", t.width_is.symbol(), fmt_si(t.width, "s"));
+    match t.kind {
+        TrigKind::Edge => format!("{} {level}", t.slope.symbol()),
+        TrigKind::Pulse => {
+            let sign = if t.slope == Slope::Rising { "+" } else { "−" };
+            format!("{sign}pulse {width} {level}")
+        }
+        TrigKind::Slope => {
+            let (low, high) = t.slope_levels();
+            format!("slope {} {width} {} … {}", t.slope.symbol(), fmt_si(low, unit), fmt_si(high, unit))
+        }
+    }
+}
+
 pub(super) fn math_label(m: MathOp) -> &'static str {
     match m {
         MathOp::Off => "Off",
@@ -569,7 +610,7 @@ pub(super) fn trace_points(
         }
     } else if n * 4 < w && d[a..b].iter().all(|v| v.is_finite()) {
         // sin(x)/x reconstruction for very few samples on screen
-        let steps = (w / n.max(1)).clamp(4, 32);
+        let steps = (w / n.max(1)).clamp(4, 128);
         let half = 12i64;
         for i in a..b - 1 {
             for s in 0..steps {

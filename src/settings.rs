@@ -1,15 +1,15 @@
 //! Scope settings shared between the UI and the acquisition thread.
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 /// Volts per division the front end supports (with a x1 probe).
 pub const VDIV: [f64; 10] = [0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1.0, 2.0, 5.0];
 
 /// Seconds per division offered on the horizontal knob.
 /// Slowest is 200 ms/div: below 2.5 kS/s the scope needs roll mode (not done yet).
-pub const TDIV: [f64; 22] = [
-    20e-9, 50e-9, 100e-9, 200e-9, 500e-9, 1e-6, 2e-6, 5e-6, 10e-6, 20e-6, 50e-6, 100e-6, 200e-6, 500e-6, 1e-3, 2e-3,
-    5e-3, 10e-3, 20e-3, 50e-3, 100e-3, 200e-3,
+pub const TDIV: [f64; 24] = [
+    5e-9, 10e-9, 20e-9, 50e-9, 100e-9, 200e-9, 500e-9, 1e-6, 2e-6, 5e-6, 10e-6, 20e-6, 50e-6, 100e-6, 200e-6, 500e-6,
+    1e-3, 2e-3, 5e-3, 10e-3, 20e-3, 50e-3, 100e-3, 200e-3,
 ];
 
 pub const HDIVS: f64 = 10.0;
@@ -39,6 +39,44 @@ impl Slope {
         match self {
             Slope::Rising => "↑",
             Slope::Falling => "↓",
+        }
+    }
+
+    pub fn other(self) -> Slope {
+        match self {
+            Slope::Rising => Slope::Falling,
+            Slope::Falling => Slope::Rising,
+        }
+    }
+}
+
+/// What the trigger waits for.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub enum TrigKind {
+    /// The signal crossing a level.
+    #[default]
+    Edge,
+    /// A pulse of a certain width, at its end.
+    Pulse,
+    /// An edge that takes a certain time from one level to another, at the second.
+    Slope,
+}
+
+/// How the time measured by a pulse or slope trigger compares with the one set.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub enum WidthIs {
+    #[default]
+    Longer,
+    Equal,
+    Shorter,
+}
+
+impl WidthIs {
+    pub fn symbol(self) -> &'static str {
+        match self {
+            WidthIs::Longer => ">",
+            WidthIs::Equal => "≈",
+            WidthIs::Shorter => "<",
         }
     }
 }
@@ -129,7 +167,17 @@ impl Default for ChannelSettings {
 
 impl Default for TriggerSettings {
     fn default() -> Self {
-        TriggerSettings { source: 0, slope: Slope::Rising, mode: TrigMode::Auto, level: 1.6 }
+        TriggerSettings {
+            kind: TrigKind::Edge,
+            level2: 0.8,
+            width_is: WidthIs::Longer,
+            width: 1e-6,
+            source: 0,
+            slope: Slope::Rising,
+            mode: TrigMode::Auto,
+            level: 1.6,
+            holdoff: *HOLDOFF_RANGE.start(),
+        }
     }
 }
 
@@ -181,18 +229,33 @@ impl ChannelSettings {
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct TriggerSettings {
+    pub kind: TrigKind,
     pub source: usize,
+    /// The edge: rising or falling. For a pulse trigger, a positive or negative pulse.
     pub slope: Slope,
     pub mode: TrigMode,
     /// Trigger level at the probe tip, in the unit of the source channel.
     pub level: f64,
+    /// The other level of the slope trigger.
+    pub level2: f64,
+    /// The pulse width or edge time compared with, in seconds.
+    pub width_is: WidthIs,
+    pub width: f64,
+    /// Time after a trigger during which the scope ignores the next, in seconds.
+    pub holdoff: f64,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
     pub ch: [ChannelSettings; 2],
+    /// Place in `TDIV`. Saved as seconds per division, so that the list can change.
+    #[serde(rename = "tdiv", with = "as_seconds")]
     pub tdiv_idx: usize,
+    /// How versions up to run E saved the timebase: a place in a list that began at
+    /// 20 ns. `sanitize` converts it.
+    #[serde(rename = "tdiv_idx", skip_serializing)]
+    pub old_tdiv_idx: usize,
     /// Where the trigger point sits on screen, 0 = left edge, 1 = right edge.
     pub hpos: f64,
     pub trigger: TriggerSettings,
@@ -209,7 +272,8 @@ impl Default for Settings {
                 ChannelSettings { offset_div: 0.5, ..ChannelSettings::default() },
                 ChannelSettings { offset_div: -3.5, ..ChannelSettings::default() },
             ],
-            tdiv_idx: 12, // 200 us/div
+            tdiv_idx: 14, // 200 us/div
+            old_tdiv_idx: NOT_SAVED,
             hpos: 0.15,
             trigger: TriggerSettings::default(),
             running: true,
@@ -233,6 +297,10 @@ impl Settings {
             }
             c.volts_per_amp = c.volts_per_amp.clamp(*SENSITIVITY_RANGE.start(), *SENSITIVITY_RANGE.end());
         }
+        let old = std::mem::replace(&mut self.old_tdiv_idx, NOT_SAVED);
+        if old != NOT_SAVED {
+            self.tdiv_idx = old.saturating_add(OLD_TDIV_FIRST);
+        }
         self.tdiv_idx = self.tdiv_idx.min(TDIV.len() - 1);
         self.hpos = self.hpos.clamp(0.0, 1.0);
         self.trigger.source = self.trigger.source.min(1);
@@ -250,6 +318,11 @@ impl Settings {
         if !self.trigger.level.is_finite() {
             self.trigger.level = 0.0;
         }
+        if !self.trigger.level2.is_finite() {
+            self.trigger.level2 = 0.0;
+        }
+        self.trigger.holdoff = within(self.trigger.holdoff, HOLDOFF_RANGE);
+        self.trigger.width = within(self.trigger.width, WIDTH_RANGE);
     }
 
     pub fn tdiv(&self) -> f64 {
@@ -277,12 +350,88 @@ impl Settings {
 
     /// Trigger hysteresis in volts (keeps noise from re-triggering).
     pub fn trigger_hysteresis(&self) -> f64 {
-        0.15 * self.ch[self.trigger.source].vdiv()
+        let ch = &self.ch[self.trigger.source];
+        // Near an end of the converter's range the signal cannot go far beyond the
+        // level to arm the trigger: leave it one count to do so.
+        let (bottom, top) = ch.adc_range();
+        let (level, slope) = self.trigger.point();
+        let room = match slope {
+            Slope::Rising => level - bottom,
+            Slope::Falling => top - level,
+        };
+        (0.15 * ch.vdiv()).min((room - 1.5 * ch.vdiv() / COUNTS_PER_DIV).max(0.0))
+    }
+}
+
+/// Holdoff times the program sets, in seconds; the shortest is the usual one.
+pub const HOLDOFF_RANGE: std::ops::RangeInclusive<f64> = 100e-9..=10.0;
+
+/// Pulse widths and edge times the trigger takes, in seconds.
+pub const WIDTH_RANGE: std::ops::RangeInclusive<f64> = 30e-9..=10.0;
+
+impl TriggerSettings {
+    /// The lower and upper level of the slope trigger.
+    pub fn slope_levels(&self) -> (f64, f64) {
+        (self.level.min(self.level2), self.level.max(self.level2))
+    }
+
+    /// The level the signal crosses at the trigger point, and in which direction.
+    pub fn point(&self) -> (f64, Slope) {
+        match self.kind {
+            TrigKind::Edge => (self.level, self.slope),
+            // The end of the pulse.
+            TrigKind::Pulse => (self.level, self.slope.other()),
+            TrigKind::Slope => {
+                let (low, high) = self.slope_levels();
+                (if self.slope == Slope::Rising { high } else { low }, self.slope)
+            }
+        }
+    }
+}
+
+/// `v` kept inside a range; the start of the range if it is no number.
+fn within(v: f64, range: std::ops::RangeInclusive<f64>) -> f64 {
+    if v.is_nan() { *range.start() } else { v.clamp(*range.start(), *range.end()) }
+}
+
+/// A time typed by hand: a number with `ns`, `us`, `µs`, `ms` or `s`; without a unit
+/// the one given.
+pub fn parse_time(text: &str, unit: f64) -> Option<f64> {
+    let text = text.trim();
+    let split = text.find(|c: char| c.is_alphabetic() && c != 'e').unwrap_or(text.len());
+    let number: f64 = text[..split].trim().parse().ok()?;
+    let unit = match text[split..].trim() {
+        "" => unit,
+        "ns" | "n" => 1e-9,
+        "us" | "µs" | "u" | "µ" => 1e-6,
+        "ms" | "m" => 1e-3,
+        "s" => 1.0,
+        _ => return None,
+    };
+    Some(number * unit)
+}
+
+/// `Settings::old_tdiv_idx` of settings that did not come from an old version.
+const NOT_SAVED: usize = usize::MAX;
+/// Where the old list of timebases begins in `TDIV`.
+const OLD_TDIV_FIRST: usize = 2;
+
+/// A place in `TDIV` stored as its seconds per division.
+mod as_seconds {
+    use super::*;
+
+    pub fn serialize<S: Serializer>(idx: &usize, out: S) -> Result<S::Ok, S::Error> {
+        TDIV[(*idx).min(TDIV.len() - 1)].serialize(out)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(from: D) -> Result<usize, D::Error> {
+        Ok(nearest_tdiv(f64::deserialize(from)?))
     }
 }
 
 /// The place in `TDIV` of the timebase closest to `seconds` per division.
 pub fn nearest_tdiv(seconds: f64) -> usize {
+    let seconds = if seconds > 0.0 { seconds } else { Settings::default().tdiv() };
     let far = |i: &usize| (TDIV[*i] / seconds).ln().abs();
     (0..TDIV.len()).min_by(|a, b| far(a).total_cmp(&far(b))).unwrap_or(0)
 }
@@ -407,6 +556,57 @@ mod tests {
         assert_eq!(fmt_unit(12.5, "V²"), "12.5 V²");
         assert_eq!(fmt_unit(0.5, ""), "0.5");
         assert_eq!(fmt_unit(f64::NAN, ""), "--");
+    }
+
+    #[test]
+    fn the_hysteresis_shrinks_at_the_ends_of_the_range() {
+        let mut s = Settings::default();
+        s.ch[0].offset_div = 0.0;
+        assert!((s.trigger_hysteresis() - 0.15).abs() < 1e-9);
+        // Five divisions down, rising: the signal can go only 3 counts lower.
+        s.trigger.level = -5.0;
+        assert!(s.trigger_hysteresis() > 0.0 && s.trigger_hysteresis() < 0.12 - 0.039);
+        s.trigger.slope = Slope::Falling;
+        assert!((s.trigger_hysteresis() - 0.15).abs() < 1e-9);
+        s.trigger.level = 5.0;
+        assert!(s.trigger_hysteresis() < 0.04);
+    }
+
+    #[test]
+    fn typed_times() {
+        let near = |text: &str, want: f64| (parse_time(text, 1e-6).unwrap() - want).abs() < want * 1e-9;
+        assert!(near("150ns", 150e-9) && near(" 20 µs ", 20e-6) && near("20us", 20e-6));
+        assert!(near("2.5 ms", 2.5e-3) && near("1 s", 1.0) && near("7", 7e-6) && near("1e3 ns", 1e-6));
+        assert_eq!((parse_time("fast", 1.0), parse_time("3 Hz", 1.0)), (None, None));
+        let mut s = Settings::default();
+        s.trigger.holdoff = f64::NAN;
+        s.sanitize();
+        assert_eq!(s.trigger.holdoff, 100e-9);
+    }
+
+    #[test]
+    fn old_settings_keep_their_timebase() {
+        // Index 3 of the list that began at 20 ns was 200 ns.
+        let mut s: Settings = serde_json::from_str(r#"{"tdiv_idx": 3}"#).unwrap();
+        s.sanitize();
+        assert_eq!(s.tdiv(), 200e-9);
+        // Saved again, it is in seconds and stays put.
+        let text = serde_json::to_string(&s).unwrap();
+        assert!(text.contains("\"tdiv\":") && !text.contains("tdiv_idx"), "{text}");
+        let mut back: Settings = serde_json::from_str(&text).unwrap();
+        back.sanitize();
+        assert_eq!(back, s);
+        for t in TDIV {
+            assert_eq!(TDIV[nearest_tdiv(t)], t);
+        }
+        assert_eq!(nearest_tdiv(f64::NAN), Settings::default().tdiv_idx);
+    }
+
+    #[test]
+    fn the_fastest_timebases_show_few_samples() {
+        let screen = |tdiv: f64| Settings { tdiv_idx: nearest_tdiv(tdiv), ..Settings::default() }.screen_samples();
+        assert_eq!((screen(5e-9), screen(10e-9), screen(20e-9)), (5, 10, 20));
+        assert_eq!(screen(200e-6), SCREEN_SAMPLES);
     }
 
     #[test]

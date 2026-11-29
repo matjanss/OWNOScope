@@ -217,6 +217,8 @@ impl Saved {
 enum Drag {
     Offset(usize),
     TrigLevel,
+    /// The other level of the slope trigger.
+    TrigLevel2,
     TrigPos,
     CursorT(usize),
     CursorV(usize),
@@ -608,7 +610,7 @@ mod tests {
         };
         s.decode_on = true;
         // 2 ms/div shows enough of the demo square wave to decode it as serial data.
-        s.settings.tdiv_idx = 15;
+        s.settings.tdiv_idx = 17;
         s.settings.average = 4;
         s.settings.ch[1].low_pass = 10e3;
         for size in [[1360.0, 820.0], [900.0, 560.0]] {
@@ -807,6 +809,38 @@ mod tests {
     }
 
     #[test]
+    fn pulse_and_slope_triggers_draw_and_find_the_demo_signal() {
+        for kind in [TrigKind::Pulse, TrigKind::Slope] {
+            let mut s = Saved::default();
+            let t = &mut s.settings.trigger;
+            (t.kind, t.level, t.level2) = (kind, 1.6, 0.5);
+            // The demo's pulses are 500 µs wide and its edges take 40 ns.
+            (t.width_is, t.width) = match kind {
+                TrigKind::Pulse => (WidthIs::Equal, 500e-6),
+                _ => (WidthIs::Shorter, 10e-6),
+            };
+            let app = draw(s, [1360.0, 820.0]);
+            assert!(app.frame.as_ref().unwrap().triggered, "{kind:?}");
+        }
+        // Each of the two slope levels is dragged by its own marker.
+        let ctx = egui::Context::default();
+        let mut s = Saved::default();
+        s.settings.source = SourcePref::Demo;
+        (s.settings.trigger.kind, s.settings.trigger.level, s.settings.trigger.level2) = (TrigKind::Slope, 2.5, 0.5);
+        let mut app = OscApp::build(&ctx, s, None);
+        let mut mouse = Mouse { ctx, time: 0.0, at: Pos2::ZERO };
+        mouse.pass(&mut app, Vec::new());
+        // CH1's zero is half a division up from the middle: 50 points a volt.
+        let y = |volts: f32| 22.0 + 200.0 - (volts + 0.5) * 50.0;
+        mouse.drag(&mut app, pos2(30.0 + 999.0, y(0.5)), pos2(30.0 + 999.0, y(1.0)));
+        let t = app.st().trigger;
+        assert!((t.level2 - 1.0).abs() < 0.03 && t.level == 2.5, "{t:?}");
+        mouse.drag(&mut app, pos2(30.0 + 999.0, y(2.5)), pos2(30.0 + 999.0, y(2.0)));
+        assert!((app.st().trigger.level - 2.0).abs() < 0.03);
+        app.on_exit();
+    }
+
+    #[test]
     fn graded_colours_run_from_blue_to_red() {
         let (rare, often) = (display::graded(1, 1000), display::graded(1000, 1000));
         assert!(rare.b() > rare.r() && often.r() > often.b());
@@ -870,7 +904,7 @@ mod tests {
             fft_cursor: [1000.0, 3000.0],
             fft_window: Window::Hamming,
             // Enough periods on screen to separate the harmonics.
-            settings: Settings { tdiv_idx: 15, ..Settings::default() },
+            settings: Settings { tdiv_idx: 17, ..Settings::default() },
             ..Saved::default()
         };
         for size in [[1360.0, 820.0], [900.0, 560.0]] {
@@ -888,7 +922,7 @@ mod tests {
 
     #[test]
     fn an_opened_capture_replaces_the_signal_until_run() {
-        let live = Settings { tdiv_idx: 15, ..Settings::default() };
+        let live = Settings { tdiv_idx: 17, ..Settings::default() };
         let mut app = draw(Saved { settings: live, ..Saved::default() }, [1360.0, 820.0]);
         // Save what is on screen, as if the scope had been on a slower timebase.
         let text = export::to_csv(app.frame.as_ref().unwrap(), app.st());
@@ -898,7 +932,7 @@ mod tests {
         let samples = capture.frame.ch[0].as_ref().unwrap().len();
         app.show_capture(capture, std::path::Path::new("/somewhere/saved.csv"));
         assert_eq!(app.opened.as_ref().unwrap().name, "saved.csv");
-        assert!(!app.st().running && app.st().tdiv_idx == 15 && app.st().ch[1].on);
+        assert!(!app.st().running && app.st().tdiv_idx == 17 && app.st().ch[1].on);
         assert!((app.analysis.meas[0].unwrap().freq.unwrap() - 1000.0).abs() < 5.0);
         assert!(app.stats.n == 1);
 
@@ -1050,6 +1084,10 @@ mod tests {
         mouse.drag(&mut app, at(999.0, 100.0), at(999.0, 60.0));
         assert!(app.st().trigger.level != level);
         assert_eq!(app.zoomed(), before);
+        // Dragged past the bottom it stops five divisions below the centre. CH1's
+        // zero is half a division up, at 1 V/div.
+        mouse.drag(&mut app, at(999.0, 60.0), at(999.0, 700.0));
+        assert!((app.st().trigger.level - -5.5).abs() < 0.03, "{}", app.st().trigger.level);
 
         mouse.double_click(&mut app, at(500.0, 200.0));
         assert!(app.s.zoom && app.s.zoom_height == first.height);
@@ -1075,9 +1113,49 @@ mod tests {
     #[test]
     fn partial_setup_files_get_defaults() {
         let s: Saved = serde_json::from_str(r#"{"settings": {"tdiv_idx": 3, "ch": [{"vdiv_idx": 2}, {}]}}"#).unwrap();
-        assert_eq!(s.settings.tdiv_idx, 3);
+        // An old file's place in the shorter list, converted.
+        let mut s = s;
+        s.tidy();
+        assert_eq!(s.settings.tdiv(), 200e-9);
         assert_eq!(s.settings.ch[0].vdiv_idx, 2);
         assert_eq!(s.metrics, Metric::defaults());
+    }
+
+    /// The settings kept between runs are stored in another format than setup files.
+    #[test]
+    fn kept_settings_come_back() {
+        #[derive(Default)]
+        struct Store(std::collections::HashMap<String, String>);
+        impl eframe::Storage for Store {
+            fn get_string(&self, key: &str) -> Option<String> {
+                self.0.get(key).cloned()
+            }
+            fn set_string(&mut self, key: &str, value: String) {
+                self.0.insert(key.into(), value);
+            }
+            fn remove_string(&mut self, key: &str) {
+                self.0.remove(key);
+            }
+            fn flush(&mut self) {}
+        }
+        let mut store = Store::default();
+        let s = Saved {
+            persist: Persist::Seconds(2.0),
+            decode_on: true,
+            settings: Settings { tdiv_idx: 1, ..Settings::default() },
+            ..Saved::default()
+        };
+        eframe::set_value(&mut store, "k", &s);
+        let mut back: Saved = eframe::get_value(&store, "k").unwrap();
+        back.tidy();
+        assert!(back.settings == s.settings && back.persist == s.persist && back.decode_on);
+        // As the version before stored them.
+        let old = store.0["k"].replace("tdiv:1e-8,", "tdiv_idx:12,");
+        assert!(old.contains("tdiv_idx:12"), "{old}");
+        store.0.insert("k".into(), old);
+        let mut back: Saved = eframe::get_value(&store, "k").unwrap();
+        back.tidy();
+        assert_eq!(back.settings.tdiv(), 200e-6);
     }
 
     #[test]

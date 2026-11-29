@@ -8,8 +8,10 @@ use crate::acquisition::Frame;
 use crate::analysis::{self, Analysis};
 use crate::decode::{self, BOTH, FrameError, Parity, UartSettings, i2c, spi, spi::SpiSettings};
 use crate::export;
-use crate::measure::{ChanMeas, DelaySettings};
-use crate::settings::{Coupling, MathOp, Settings, SourcePref, TDIV, TrigMode, fmt_knob, fmt_si, nearest_tdiv};
+use crate::measure::{self, ChanMeas, DelaySettings};
+use crate::settings::{
+    Coupling, MathOp, Settings, Slope, SourcePref, TDIV, TrigKind, TrigMode, WidthIs, fmt_knob, fmt_si, nearest_tdiv,
+};
 use crate::spectrum::{self, Window};
 
 use super::Rig;
@@ -156,8 +158,9 @@ fn sine(rig: &mut Rig) -> Check {
     near("frequency", f, 1000.0, 150.0)?;
     let crest = reading(&all, 0, "crest factor", |m| m.crest)?;
     near("crest factor", crest, std::f64::consts::SQRT_2, 0.1)?;
-    let phase = reading(&all, 1, "phase", |m| m.phase)?;
-    near("phase", phase.abs(), 180.0, 5.0)?;
+    // Readings just either side of 180° have opposite signs.
+    let phase = reading(&all, 1, "phase", |m| m.phase.map(f64::abs))?;
+    near("phase", phase, 180.0, 5.0)?;
     let full = reading(&all, 0, "Vpp", |m| Some(m.vpp))?;
     rig.signal(&["sine 1 1000 atten=6", "sine 2 1000 phase=180"])?;
     let half = reading(&analyses(&rig.capture(s, CAPTURES)?), 0, "Vpp", |m| Some(m.vpp))?;
@@ -556,6 +559,184 @@ fn force(rig: &mut Rig) -> Check {
     Ok("nothing without a trigger, one capture when forced".into())
 }
 
+/// The trigger level near the ends of its reach, five divisions from the centre. An
+/// AC coupled square wave around 0 V and the zero line four divisions off centre put
+/// such a level inside the signal.
+fn far_levels(rig: &mut Rig) -> Check {
+    rig.signal(&["square 1 1000"])?;
+    let mut text = Vec::new();
+    for divisions in [4.9, 5.0, -4.9, -5.0] {
+        for slope in [Slope::Rising, Slope::Falling] {
+            let mut s = around_zero(200e-6);
+            let side = f64::signum(divisions);
+            s.ch[0].offset_div = 4.0 * side;
+            s.trigger.level = (divisions - 4.0 * side) * s.ch[0].vdiv();
+            (s.trigger.slope, s.trigger.mode) = (slope, TrigMode::Normal);
+            let name = format!("{divisions:+} div {}", slope.symbol());
+            let frames = rig.capture(s, CAPTURES).map_err(|e| format!("{name}: {e}"))?;
+            for f in &frames {
+                let d = f.ch[0].as_ref().ok_or("no CH1")?;
+                // Two samples either side of the trigger point.
+                let at = |t: f64| f.value_at(d, t).ok_or("trigger point outside the record");
+                let (before, after) = (at(-3.0 * f.dt)?, at(3.0 * f.dt)?);
+                let rises = after > before;
+                if !f.triggered || rises != (slope == Slope::Rising) || (after - before).abs() < 1.0 {
+                    return Err(format!("{name}: no edge at the trigger point ({before:.2} to {after:.2} V)"));
+                }
+            }
+            text.push(name);
+        }
+    }
+    Ok(text.join(", "))
+}
+
+/// Pulses of three widths, 100 µs apart, and the pauses between them. Positive:
+/// 5, 20 and 80 µs high. Negative: 5, 20 and 80 µs low between 100 µs highs.
+fn pulse_train(rig: &mut Rig, negative: bool) -> Result<(), String> {
+    let pulses: &[&str] = if negative {
+        &["pulse 1 100us 2us", "pulse 1 100us 3us", "pulse 1 100us 17us", "pulse 1 100us 63us"]
+    } else {
+        &["pulse 1 5us 100us", "pulse 1 20us 100us", "pulse 1 80us 100us"]
+    };
+    for c in pulses {
+        rig.signal(&[c])?;
+    }
+    rig.signal(&["run period=5ms"])?;
+    Ok(())
+}
+
+/// The width of the pulse or edge that ends at the trigger point, for each capture:
+/// from the last crossing of `begin` before it to the crossing of `end` there.
+fn widths_at_trigger(frames: &[Arc<Frame>], begin: (f64, Slope), end: (f64, Slope)) -> Result<Vec<f64>, String> {
+    frames
+        .iter()
+        .map(|f| {
+            let d = f.ch[0].as_ref().ok_or("no CH1")?;
+            let crossings = |(level, slope): (f64, Slope)| measure::edges(d, f.t0, f.dt, level, 0.2, slope);
+            let near = (3.0 * f.dt).max(0.02 * f.settings.tdiv());
+            let at = crossings(end).into_iter().find(|t| t.abs() <= near).ok_or("nothing ends at the trigger point")?;
+            let from = crossings(begin).into_iter().rfind(|&t| t < at);
+            // A pause that began before the record counts as very long.
+            Ok(from.map_or(f64::INFINITY, |t| at - t))
+        })
+        .collect()
+}
+
+/// A pulse trigger must fire at the end of pulses of the widths asked for, and not
+/// at all when there is none.
+fn pulse_trigger(rig: &mut Rig, negative: bool) -> Check {
+    pulse_train(rig, negative)?;
+    let slope = if negative { Slope::Falling } else { Slope::Rising };
+    let mut text = Vec::new();
+    for (is, set, low, high) in [
+        (WidthIs::Longer, 40e-6, 40e-6, f64::INFINITY),
+        (WidthIs::Longer, 10e-6, 10e-6, f64::INFINITY),
+        (WidthIs::Shorter, 10e-6, 0.0, 10e-6),
+        (WidthIs::Equal, 5e-6, 4.5e-6, 5.5e-6),
+        (WidthIs::Equal, 20e-6, 18e-6, 22e-6),
+        (WidthIs::Equal, 80e-6, 72e-6, 88e-6),
+    ] {
+        let mut s = base(100e-6);
+        s.hpos = 0.5;
+        let t = &mut s.trigger;
+        (t.kind, t.mode, t.slope, t.width_is, t.width) = (TrigKind::Pulse, TrigMode::Normal, slope, is, set);
+        let name = format!("{} {}", is.symbol(), fmt_si(set, "s"));
+        let frames = rig.capture(s, CAPTURES).map_err(|e| format!("{name}: {e}"))?;
+        let got = widths_at_trigger(&frames, (HIGH / 2.0, slope), (HIGH / 2.0, slope.other()))
+            .map_err(|e| format!("{name}: {e}"))?;
+        // The long rest between repetitions is a negative pulse too.
+        if got.iter().any(|&w| !(low..=high).contains(&w)) {
+            return Err(format!("{name}: triggered on widths {got:?}"));
+        }
+        text.push(name);
+    }
+    // Nothing is shorter than 2 µs.
+    let mut s = base(100e-6);
+    let t = &mut s.trigger;
+    (t.kind, t.mode, t.slope) = (TrigKind::Pulse, TrigMode::Normal, slope);
+    (t.width_is, t.width) = (WidthIs::Shorter, 2e-6);
+    rig.scope.push(s);
+    std::thread::sleep(Duration::from_millis(300));
+    let before = rig.scope.seq();
+    if rig.scope.next(&s, before, Duration::from_secs(1))?.is_some() {
+        return Err("triggered on a pulse shorter than 2 µs where there is none".into());
+    }
+    Ok(format!("{}; nothing at < 2 µs", text.join(", ")))
+}
+
+/// A slope trigger on the sine generator, whose edges take about 200 µs from 0.8 to
+/// 2.5 V.
+fn slope_trigger(rig: &mut Rig, slope: Slope) -> Check {
+    rig.signal(&["sine 1 1000"])?;
+    let mut s = base(100e-6);
+    s.hpos = 0.5;
+    let t = &mut s.trigger;
+    (t.kind, t.mode, t.slope, t.level, t.level2) = (TrigKind::Slope, TrigMode::Normal, slope, 2.5, 0.8);
+    let (first, second) = if slope == Slope::Rising { (0.8, 2.5) } else { (2.5, 0.8) };
+    let mut took = 0.0;
+    for (is, set, fires) in [
+        (WidthIs::Longer, 50e-6, true),
+        (WidthIs::Longer, 400e-6, false),
+        (WidthIs::Shorter, 400e-6, true),
+        (WidthIs::Shorter, 50e-6, false),
+        // Set to what the first of these found.
+        (WidthIs::Equal, 0.0, true),
+        (WidthIs::Equal, 100e-6, false),
+    ] {
+        s.trigger.width_is = is;
+        s.trigger.width = if set > 0.0 { set } else { took };
+        let name = format!("{} {}", is.symbol(), fmt_si(s.trigger.width, "s"));
+        if fires {
+            let frames = rig.capture(s, CAPTURES).map_err(|e| format!("{name}: {e}"))?;
+            let got =
+                widths_at_trigger(&frames, (first, slope), (second, slope)).map_err(|e| format!("{name}: {e}"))?;
+            took = got.iter().sum::<f64>() / got.len() as f64;
+            near(&format!("{name}: edge time"), took, 195e-6, 80e-6)?;
+        } else {
+            rig.scope.push(s);
+            std::thread::sleep(Duration::from_millis(300));
+            let before = rig.scope.seq();
+            if rig.scope.next(&s, before, Duration::from_secs(1))?.is_some() {
+                return Err(format!("{name}: triggered on an edge of about {}", fmt_si(took, "s")));
+            }
+        }
+    }
+    Ok(format!("edges of {} fire and stay quiet as set", fmt_si(took, "s")))
+}
+
+/// With a holdoff longer than a burst of pulses, every capture triggers on its first
+/// pulse; the number of pulses after the trigger point tells which one it was.
+fn holdoff(rig: &mut Rig) -> Check {
+    // Five pulses 100 µs apart, every 3 ms or so.
+    rig.signal(&["pulse 1 50us 50us count=5", "run period=3ms"])?;
+    let mut s = base(100e-6);
+    s.hpos = 0.5;
+    s.trigger.mode = TrigMode::Normal;
+    let after = |frames: &[Arc<Frame>]| -> Result<Vec<usize>, String> {
+        frames
+            .iter()
+            .map(|f| {
+                let d = f.ch[0].as_ref().ok_or("no CH1")?;
+                let rising = measure::edges(d, f.t0, f.dt, HIGH / 2.0, 0.5, Slope::Rising);
+                Ok(rising.iter().filter(|&&t| t > -20e-6 && t < 480e-6).count())
+            })
+            .collect()
+    };
+    let short = after(&rig.capture(s, 30)?)?;
+    if short.iter().all(|&n| n == 5) {
+        return Err("every capture began at the first pulse without a holdoff too: the test proves nothing".into());
+    }
+    s.trigger.holdoff = 1e-3;
+    let long = after(&rig.capture(s, 30)?)?;
+    let first = long.iter().filter(|&&n| n == 5).count();
+    // The generator's pauses are only good to a millisecond: allow one stray.
+    if first + 1 < long.len() {
+        return Err(format!("pulses after the trigger point with 1 ms holdoff: {long:?}"));
+    }
+    let before = short.iter().filter(|&&n| n == 5).count();
+    Ok(format!("first pulse in {before} of 30 captures without holdoff, {first} of 30 with 1 ms"))
+}
+
 /// Both channels on one signal read no phase between them.
 fn in_phase(rig: &mut Rig) -> Check {
     rig.signal(&["pair 1000"])?;
@@ -721,6 +902,12 @@ pub(super) fn all() -> Vec<Case> {
     for width in [200e-9, 2e-6] {
         cases.push(case(format!("pulse {:.0} ns", width * 1e9), move |rig| pulses(rig, width)));
     }
+    cases.push(case("far trigger levels", far_levels));
+    cases.push(case("holdoff", holdoff));
+    cases.push(case("trigger positive pulse", |rig| pulse_trigger(rig, false)));
+    cases.push(case("trigger negative pulse", |rig| pulse_trigger(rig, true)));
+    cases.push(case("trigger rising slope", |rig| slope_trigger(rig, Slope::Rising)));
+    cases.push(case("trigger falling slope", |rig| slope_trigger(rig, Slope::Falling)));
     cases.push(case("in phase", in_phase));
     cases.push(case("crest of a square", crest_of_a_square));
     cases.push(case("power factor", power_factor));

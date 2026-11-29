@@ -10,8 +10,9 @@ use std::time::{Duration, Instant};
 
 use crate::demo::Demo;
 use crate::firmware;
+use crate::measure;
 use crate::processing::{self, Averager};
-use crate::settings::{HDIVS, Settings, Slope, SourcePref, TrigMode};
+use crate::settings::{HDIVS, Settings, Slope, SourcePref, TrigKind, TrigMode, WidthIs};
 use crate::vds1022::{self, ADC_LEAD, SAMPLES, Vds1022};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -66,6 +67,7 @@ impl Frame {
             }
             if f.settings.trigger.source == c {
                 f.settings.trigger.level *= factor;
+                f.settings.trigger.level2 *= factor;
             }
         }
         Some(f)
@@ -207,6 +209,51 @@ pub fn soft_trigger(data: &[f32], level: f64, hyst: f64, slope: Slope, expected:
         }
     }
     best
+}
+
+/// Where in the record the trigger belongs: the place nearest `expected` where the
+/// signal does what the trigger waits for. In samples.
+fn find_trigger(data: &[f32], s: &Settings, dt: f64, expected: f64) -> Option<f64> {
+    let t = &s.trigger;
+    let hyst = s.trigger_hysteresis();
+    // Where a stretch of time begins and where it ends.
+    let (begin, end) = match t.kind {
+        TrigKind::Edge => return soft_trigger(data, t.level, hyst, t.slope, expected),
+        TrigKind::Pulse => ((t.level, t.slope), (t.level, t.slope.other())),
+        TrigKind::Slope => {
+            let (low, high) = t.slope_levels();
+            let (first, second) = if t.slope == Slope::Rising { (low, high) } else { (high, low) };
+            ((first, t.slope), (second, t.slope))
+        }
+    };
+    let crossings = |(level, slope): (f64, Slope)| measure::edges(data, 0.0, 1.0, level, hyst, slope);
+    let (begins, ends) = (crossings(begin), crossings(end));
+    let mut previous = f64::NEG_INFINITY;
+    let mut best: Option<f64> = None;
+    for &x in &ends {
+        // The last beginning since the end before.
+        let before = begins.partition_point(|&b| b <= x);
+        if let Some(&b) = begins[..before].last()
+            && b >= previous
+            && width_fits((x - b) * dt, dt, t.width_is, t.width)
+            && best.is_none_or(|bx| (x - expected).abs() < (bx - expected).abs())
+        {
+            best = Some(x);
+        }
+        previous = x;
+    }
+    best
+}
+
+/// Whether a time measured on samples `dt` apart can be what the scope triggered on.
+/// The margins are generous: the scope has decided, this only finds the same place.
+fn width_fits(measured: f64, dt: f64, is: WidthIs, wanted: f64) -> bool {
+    let slack = 2.0 * dt + 0.05 * wanted;
+    match is {
+        WidthIs::Longer => measured > wanted - slack,
+        WidthIs::Shorter => measured < wanted + slack,
+        WidthIs::Equal => (measured - wanted).abs() <= slack + 0.05 * wanted,
+    }
 }
 
 pub fn spawn(shared: Arc<Shared>, ctx: egui::Context) -> thread::JoinHandle<()> {
@@ -424,17 +471,23 @@ impl Runner {
             }
         }
         let t = &s.trigger;
-        let cross =
-            ch[t.source].as_ref().and_then(|d| soft_trigger(d, t.level, s.trigger_hysteresis(), t.slope, expected));
+        let cross = ch[t.source].as_ref().and_then(|d| find_trigger(d, s, dt, expected));
         // Only accept a crossing close to where the trigger should be. A forced
         // capture did not wait for one, so it is shown as it came.
         let cross = cross.filter(|x| !self.forcing && (x - expected).abs() <= trigger_window(s));
-        let triggered = cross.is_some();
+        // In Normal and Single mode the scope hands out only what it triggered on. A
+        // pulse can be too short for the samples to show: then take its word.
+        let trusted = cross.is_none()
+            && t.kind != TrigKind::Edge
+            && t.mode != TrigMode::Auto
+            && source == SourceKind::Scope
+            && !self.forcing;
+        let triggered = cross.is_some() || trusted;
         if !triggered && !self.forcing && t.mode != TrigMode::Auto {
             return None;
         }
         let mut c = cross.unwrap_or(expected);
-        if s.average > 1 && triggered {
+        if s.average > 1 && cross.is_some() {
             // Put every capture's trigger between the same two samples before adding
             // it up. Whole samples only: resampling would widen fast edges.
             let by = c.ceil() as isize - expected.ceil() as isize;
@@ -450,9 +503,10 @@ impl Runner {
             c -= by as f64;
             ch = self.averager.add(ch, s.average as usize);
             // The averaged trace says best where the trigger is within that sample.
+            let (level, slope) = t.point();
             c = ch[t.source]
                 .as_ref()
-                .and_then(|d| soft_trigger(d, t.level, s.trigger_hysteresis(), t.slope, c))
+                .and_then(|d| soft_trigger(d, level, s.trigger_hysteresis(), slope, c))
                 .filter(|x| (x - c).abs() <= 1.0)
                 .unwrap_or(c);
         } else {
@@ -585,9 +639,59 @@ mod tests {
     #[test]
     fn fast_timebases_allow_for_the_hardware_offset() {
         let s = Settings { tdiv_idx: 0, ..Settings::default() };
-        assert_eq!(s.screen_samples(), 20);
+        assert_eq!(s.screen_samples(), 5);
         assert!(trigger_window(&s) >= 20.0);
         assert_eq!(trigger_window(&Settings::default()), 2500.0);
+    }
+
+    /// Positive pulses of 10, 30 and 60 samples, ending at 30, 90 and 180.
+    fn uneven() -> Vec<f32> {
+        (0..220).map(|i| if [20..30, 60..90, 120..180].iter().any(|r| r.contains(&i)) { 1.0 } else { 0.0 }).collect()
+    }
+
+    #[test]
+    fn pulse_triggers_end_on_the_pulse_of_the_width_asked_for() {
+        let d = uneven();
+        let mut s = Settings::default();
+        (s.trigger.kind, s.trigger.level) = (TrigKind::Pulse, 0.5);
+        let find = |s: &Settings, is, samples: f64| {
+            let mut s = *s;
+            (s.trigger.width_is, s.trigger.width) = (is, samples * 1e-6);
+            find_trigger(&d, &s, 1e-6, 100.0)
+        };
+        assert_eq!(find(&s, WidthIs::Longer, 45.0), Some(179.5));
+        assert_eq!(find(&s, WidthIs::Longer, 20.0), Some(89.5));
+        assert_eq!(find(&s, WidthIs::Shorter, 20.0), Some(29.5));
+        assert_eq!(find(&s, WidthIs::Equal, 30.0), Some(89.5));
+        assert_eq!(find(&s, WidthIs::Equal, 45.0), None);
+        // Negative pulses: the low stretches of 30 samples, ending on a rising edge.
+        s.trigger.slope = Slope::Falling;
+        assert_eq!(find(&s, WidthIs::Equal, 30.0), Some(119.5));
+        assert_eq!(find(&s, WidthIs::Longer, 100.0), None);
+    }
+
+    #[test]
+    fn slope_triggers_time_the_edge_between_two_levels() {
+        // Up in 40 samples, down at once, up in 10 samples.
+        let mut d = vec![0.0f32; 20];
+        d.extend((0..=40).map(|i| i as f32 / 40.0 * 3.0));
+        d.extend([0.0; 40]);
+        d.extend((0..=10).map(|i| i as f32 / 10.0 * 3.0));
+        d.extend([3.0; 20]);
+        let mut s = Settings::default();
+        (s.trigger.kind, s.trigger.level, s.trigger.level2) = (TrigKind::Slope, 2.25, 0.75);
+        let mut find = |is, samples: f64, slope| {
+            (s.trigger.width_is, s.trigger.width, s.trigger.slope) = (is, samples * 1e-6, slope);
+            find_trigger(&d, &s, 1e-6, 60.0)
+        };
+        // Between the levels: 20 samples and 5.
+        let near = |x: Option<f64>, want: f64| (x.unwrap() - want).abs() < 0.01;
+        assert!(near(find(WidthIs::Longer, 12.0, Slope::Rising), 50.0));
+        assert!(near(find(WidthIs::Shorter, 12.0, Slope::Rising), 108.5));
+        assert!(near(find(WidthIs::Equal, 20.0, Slope::Rising), 50.0));
+        // The falls take less than a sample.
+        assert!(near(find(WidthIs::Shorter, 3.0, Slope::Falling), 60.75));
+        assert_eq!(find(WidthIs::Longer, 10.0, Slope::Falling), None);
     }
 
     #[test]

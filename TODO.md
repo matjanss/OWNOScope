@@ -67,13 +67,14 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 - [x] Eight named reference traces instead of one (loaded from the files of run B)
 
 ### Run F: triggers and fastest timebases (USB, scope plugged in, signal on CH1)
-- [ ] Faster timebases, 10 and 5 ns/div: only 10 and 5 samples per screen at 100 MS/s;
+- [x] Faster timebases, 10 and 5 ns/div: only 10 and 5 samples per screen at 100 MS/s;
       `--trigger-check` must pass at them; setups store the timebase as an index into
       `TDIV`, so convert saved settings and setup files, or they shift by two steps
       (capture files store seconds already: `settings::nearest_tdiv`)
-- [ ] Trigger level to ±5 divisions (now limited by the driver's clamp)
-- [ ] Trigger holdoff in hardware (command exists, fixed at 100 ns)
-- [ ] Pulse-width and slope triggers (if this grows too large, leave it for its own run)
+- [x] Trigger level to ±5 divisions (now limited by the driver's clamp)
+- [x] Trigger holdoff in hardware (command exists, fixed at 100 ns)
+- [x] Pulse-width and slope triggers (condition codes and the slope mode bit differ
+      from FlorentBR's description: see `trigger_word` in `src/vds1022.rs`)
 
 ### Run G: roll mode (USB, scope plugged in; on its own, it is large)
 - [ ] Roll mode, then timebases from 500 ms to 100 s/div
@@ -95,11 +96,19 @@ Left for later; not part of a run until picked up.
       to 16.67 MHz). `is_signal` in `src/autoset.rs` accepts anything from 30 mVpp;
       consider the size relative to the other channel. Bench case "auto set on CH2"
       fails now and then because of it
+- [ ] Bug: auto set sometimes leaves a fast signal overloaded (100 kHz from the
+      generator, about 1 run in 8, the same before runs D to F). At 10 ms/div the
+      signal is sampled at 50 kS/s and aliases to a few hertz, so a capture can show
+      only part of its swing. Look at the fitted ranges again when the channel clips.
+      Bench case "auto set 100000 Hz" fails now and then because of it
 - [ ] More bench cases: sensitivities and small signals (needs a resistor divider),
-      roll mode (run G)
+      roll mode (run G); pulse and slope triggers on CH2 and on an inverted channel
 
 ## Done
 - [x] Live two-channel view; edge trigger with Auto / Normal / Single
+- [x] Run D: I2C and SPI decoding. Run E: display options, graded persistence, eight
+      references. Run F: 5 and 10 ns/div, trigger level to ±5 divisions, holdoff,
+      pulse-width and slope triggers
 - [x] Time and voltage cursors; Auto set; CSV export
 - [x] Frequency, period, Vpp, max, min, mean, RMS, duty, rise time
 - [x] Delay A→B with statistics and trend line

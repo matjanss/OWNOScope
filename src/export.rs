@@ -5,7 +5,6 @@
 //! chosen to show the whole signal.
 
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
 use crate::acquisition::{Frame, SourceKind};
 use crate::analysis;
@@ -24,8 +23,8 @@ struct View {
 
 #[derive(Serialize, Deserialize)]
 struct Info {
-    /// `Settings` of the capture, with `tdiv` in seconds instead of `tdiv_idx`.
-    settings: Value,
+    /// `Settings` of the capture; its timebase is stored in seconds.
+    settings: Settings,
     view: View,
     triggered: bool,
     hw_freq: [Option<f64>; 2],
@@ -46,13 +45,8 @@ pub struct Capture {
 pub fn to_csv(f: &Frame, view: &Settings) -> String {
     let (t_left, t_right) = (view.t_left(), view.t_right());
     let len = f.ch.iter().flatten().map(|d| d.len()).max().unwrap_or(0);
-    let mut settings = serde_json::to_value(f.settings).unwrap_or_default();
-    if let Value::Object(map) = &mut settings {
-        map.remove("tdiv_idx");
-        map.insert("tdiv".into(), f.settings.tdiv().into());
-    }
     let info = Info {
-        settings,
+        settings: f.settings,
         view: View { tdiv: view.tdiv(), hpos: view.hpos },
         triggered: f.triggered,
         hw_freq: f.hw_freq,
@@ -81,10 +75,8 @@ pub fn to_csv(f: &Frame, view: &Settings) -> String {
 fn read_info(line: &str) -> Option<(Info, Settings)> {
     // A spreadsheet that saved the file again may have added commas after it.
     let mut values = serde_json::Deserializer::from_str(line.strip_prefix(MARK)?).into_iter::<Info>();
-    let mut info = values.next()?.ok()?;
-    let tdiv = info.settings.get("tdiv")?.as_f64()?;
-    let mut s: Settings = serde_json::from_value(info.settings.take()).ok()?;
-    s.tdiv_idx = settings::nearest_tdiv(tdiv);
+    let info = values.next()?.ok()?;
+    let mut s = info.settings;
     s.sanitize();
     Some((info, s))
 }
@@ -212,7 +204,7 @@ mod tests {
 
     #[test]
     fn the_settings_travel_with_the_file() {
-        let mut s = Settings { tdiv_idx: 9, hpos: 0.4, average: 16, ..Settings::default() };
+        let mut s = Settings { tdiv_idx: 11, hpos: 0.4, average: 16, ..Settings::default() };
         s.ch[0] = crate::settings::ChannelSettings { vdiv_idx: 5, probe: 10, invert: true, ..s.ch[0] };
         s.ch[1].current = true;
         s.ch[1].volts_per_amp = 0.5;
@@ -223,11 +215,11 @@ mod tests {
         f.hw_freq = [Some(50e3), None];
         f.triggered = false;
         // Saved while zoomed in on the stopped trace.
-        let view = Settings { tdiv_idx: 5, hpos: 0.5, ..s };
+        let view = Settings { tdiv_idx: 7, hpos: 0.5, ..s };
         let text = to_csv(&f, &view);
         let g = from_csv(&text, Settings::default()).unwrap();
         assert_eq!(g.frame.settings, s);
-        assert_eq!((g.view.tdiv_idx, g.view.hpos, g.view.ch), (5, 0.5, s.ch));
+        assert_eq!((g.view.tdiv_idx, g.view.hpos, g.view.ch), (7, 0.5, s.ch));
         assert_eq!((g.frame.hw_freq, g.frame.triggered), (f.hw_freq, false));
         assert_eq!(g.frame.source, SourceKind::File);
         // Only the screen is in the file: 5 us either side of the trigger.

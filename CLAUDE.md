@@ -22,9 +22,10 @@ Targets macOS (Apple silicon), Linux, Windows. No libusb, no Java/Mono.
 - `src/autoset.rs` auto set state machine; `src/headless.rs` runs it without a window
   (`--autoset [--demo]`); `src/processing.rs` filter/averaging; `src/export.rs` capture files
   (CSV with a settings line; `from_csv` also reads files without one);
-  `src/spectrum.rs` FFT; `src/decode.rs` logic thresholds and UART
+  `src/spectrum.rs` FFT; `src/decode.rs` logic thresholds and UART, `src/decode/` I2C and
+  SPI; `src/persistence.rs` counts behind persistence
 - `src/measure.rs` measurements and delay between edges (with statistics)
-- `src/app/` window: `screen.rs` plot, `controls.rs` side panel, `readouts.rs`, `decoding.rs`, `toolbar.rs`;
+- `src/app/` window: `screen.rs` plot, `controls.rs` side panel, `readouts.rs`, `decoding.rs`, `toolbar.rs`, `display.rs`, `references.rs`;
   `src/settings.rs` settings; `src/demo.rs` demo signal
 - `src/bench/` bench tests: generator over serial (`generator.rs`), cases (`cases.rs`)
 - `src/firmware.rs` fetches OWON's FPGA images (V1..V5) after asking the user, checks
@@ -39,14 +40,18 @@ commands over USB serial; commands in its README. In that folder: `pio test -e n
   project. Its program may be overwritten without a backup. Uploads at 115200 only.
 - Wiring: GPIO25 → scope CH1, GPIO26 → CH2, grounds joined, probes ×1. GPIO16/17
   belong to the PSRAM.
-- Uploaded and checked 2026-11-29: `--bench` (49 tests, about 2 min) passes except
-  for the auto set bug listed under TBD in TODO.md. Run it after changes to capture, trigger, readings,
+- Uploaded and checked 2026-11-29: `--bench` (66 tests, about 3 min) passes; the two
+  auto set bugs listed in TODO.md make single cases fail now and then. Run it after changes to capture, trigger, readings,
   decoding or auto set, and add a case for new features the generator can feed.
 
 ## Facts verified on real hardware (Linux, 2026-11)
 - Scope enumerates as 5345:1234, board V5.0.1; commands, flash read, FPGA check and
   two-channel data capture work; 1 kHz probe-comp signal measures correctly.
 - Linux needs a udev rule (see README); the app detaches the kernel serial driver.
+- Triggers: edge, pulse width, slope, holdoff and levels to ±5 divisions work. The slope
+  mode bit and the negative-pulse condition codes differ from FlorentBR's description
+  (`trigger_word` in `src/vds1022.rs`): verify protocol facts from there on the scope.
+  An arming level of -128 never arms; the driver keeps it within ±126.
 
 ## Not yet verified
 - USB access on macOS and Windows (WinUSB via Zadig). Both build in CI.

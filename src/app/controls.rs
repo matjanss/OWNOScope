@@ -4,6 +4,35 @@ use super::screen::math_label;
 use super::views::{SPANS, ZOOMS, factor_text};
 use super::*;
 
+/// Put the trigger levels where they usually belong on a signal.
+pub(super) fn level_to_signal(t: &mut TriggerSettings, low: f64, high: f64) {
+    if t.kind == TrigKind::Slope {
+        (t.level, t.level2) = (low + 0.8 * (high - low), low + 0.2 * (high - low));
+    } else {
+        t.level = (high + low) / 2.0;
+    }
+}
+
+/// A time that can be dragged or typed with its unit.
+fn time_value(seconds: &mut f64, range: std::ops::RangeInclusive<f64>) -> egui::DragValue<'_> {
+    let (speed, now) = (*seconds * 0.01, *seconds);
+    // A number typed without a unit means the unit now shown.
+    let unit = if now < 1e-6 {
+        1e-9
+    } else if now < 1e-3 {
+        1e-6
+    } else if now < 1.0 {
+        1e-3
+    } else {
+        1.0
+    };
+    egui::DragValue::new(seconds)
+        .speed(speed)
+        .range(range)
+        .custom_formatter(|v, _| fmt_si(v, "s"))
+        .custom_parser(move |text| parse_time(text, unit))
+}
+
 impl OscApp {
     pub(super) fn side_panel(&mut self, ui: &mut Ui) {
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
@@ -165,6 +194,7 @@ impl OscApp {
         }
         if self.s.settings.trigger.source == c {
             self.s.settings.trigger.level *= factor;
+            self.s.settings.trigger.level2 *= factor;
         }
         if self.s.cursor_ch == c {
             self.s.cursor_v = self.s.cursor_v.map(|v| v * factor);
@@ -240,12 +270,40 @@ impl OscApp {
                     });
                     ui.end_row();
 
-                    ui.label("Edge");
+                    ui.label("Type");
                     ui.horizontal(|ui| {
-                        ui.selectable_value(&mut st.trigger.slope, Slope::Rising, "↑ Rising");
-                        ui.selectable_value(&mut st.trigger.slope, Slope::Falling, "↓ Falling");
+                        ui.selectable_value(&mut st.trigger.kind, TrigKind::Edge, "Edge");
+                        ui.selectable_value(&mut st.trigger.kind, TrigKind::Pulse, "Pulse")
+                            .on_hover_text("A pulse of a certain width; triggers at its end");
+                        ui.selectable_value(&mut st.trigger.kind, TrigKind::Slope, "Slope").on_hover_text(
+                            "An edge that takes a certain time between two levels; triggers at the second",
+                        );
                     });
                     ui.end_row();
+
+                    let pulse = st.trigger.kind == TrigKind::Pulse;
+                    ui.label(if pulse { "Pulse" } else { "Edge" });
+                    ui.horizontal(|ui| {
+                        let [up, down] = if pulse { ["Positive", "Negative"] } else { ["↑ Rising", "↓ Falling"] };
+                        ui.selectable_value(&mut st.trigger.slope, Slope::Rising, up);
+                        ui.selectable_value(&mut st.trigger.slope, Slope::Falling, down);
+                    });
+                    ui.end_row();
+
+                    if st.trigger.kind != TrigKind::Edge {
+                        ui.label(if pulse { "Width" } else { "Edge time" });
+                        ui.horizontal(|ui| {
+                            for (is, hint) in [
+                                (WidthIs::Longer, "Longer than"),
+                                (WidthIs::Equal, "About"),
+                                (WidthIs::Shorter, "Shorter than"),
+                            ] {
+                                ui.selectable_value(&mut st.trigger.width_is, is, is.symbol()).on_hover_text(hint);
+                            }
+                            ui.add(time_value(&mut st.trigger.width, WIDTH_RANGE));
+                        });
+                        ui.end_row();
+                    }
 
                     ui.label("Mode");
                     ui.horizontal(|ui| {
@@ -262,17 +320,31 @@ impl OscApp {
                     ui.horizontal(|ui| {
                         let source = st.ch[st.trigger.source];
                         let (vd, unit) = (source.vdiv(), source.unit());
-                        ui.add(
-                            egui::DragValue::new(&mut st.trigger.level)
-                                .speed(vd * 0.02)
-                                .custom_formatter(move |v, _| fmt_si(v, unit)),
-                        );
-                        if ui.small_button("50 %").on_hover_text("Middle of the signal").clicked()
+                        let level =
+                            |v| egui::DragValue::new(v).speed(vd * 0.02).custom_formatter(move |v, _| fmt_si(v, unit));
+                        ui.add(level(&mut st.trigger.level));
+                        let slope = st.trigger.kind == TrigKind::Slope;
+                        if slope {
+                            ui.add(level(&mut st.trigger.level2)).on_hover_text("The other level");
+                        }
+                        let (name, hint) = if slope {
+                            ("20/80 %", "20 % and 80 % of the signal")
+                        } else {
+                            ("50 %", "Middle of the signal")
+                        };
+                        if ui.small_button(name).on_hover_text(hint).clicked()
                             && let Some(m) = meas[st.trigger.source]
                         {
-                            st.trigger.level = (m.vmax + m.vmin) / 2.0;
+                            level_to_signal(&mut st.trigger, m.vmin, m.vmax);
                         }
                     });
+                    ui.end_row();
+
+                    ui.label("Holdoff");
+                    ui.add(time_value(&mut st.trigger.holdoff, HOLDOFF_RANGE)).on_hover_text(
+                        "After a trigger the scope ignores the next for this long: set it longer than a \
+                         burst to trigger on its first edge. Drag, or type such as 200 us",
+                    );
                     ui.end_row();
                 });
                 ui.label(RichText::new("Tip: drag the orange marker on the right edge of the screen.").weak().small());

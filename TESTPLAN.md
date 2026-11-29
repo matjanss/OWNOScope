@@ -41,6 +41,7 @@ and those that need you, the scope and some signals (section "Your tests").
 | 2026-11-29 | `cargo test`: 116 tests, including I2C (repeated start, broken bytes, a record begun mid-transfer), SPI (four modes, 4 to 32 bits, both orders, cut records) and both in the window | Pass |
 | 2026-11-29 | `cargo test`: 124 tests, including persistence times and counts, restart on a new view, holding while stopped, dots, old settings carried over | Pass |
 | 2026-11-29 | `cargo test`: 125 tests, including eight references from files and the screen, a full list and a missing file | Pass |
+| 2026-11-29 | `cargo test`: 137 tests, including the old timebase list converted, trigger words and widths, holdoff encoding, software pulse and slope triggers, the two slope markers | Pass |
 
 **Averaging and rise time.** An edge faster than the sample spacing always gave a
 trigger point halfway between two samples. Averaging then moved each capture by that
@@ -97,6 +98,16 @@ Views and Measurements menus (the screen was blanked).
 | 2026-11-29 | Live window, I2C write and read from the generator at 100 µs/div: boxes, logic traces and status line right (screenshot) | Pass |
 | 2026-11-29 | Run E: infinite colour-graded persistence of a 1 kHz square and an unsynchronised 3 kHz sine, and dots with changed colours (screenshots) | Pass |
 | 2026-11-29 | Two reference files loaded over the demo signal: colours and names right (screenshot) | Pass |
+| 2026-11-29 | `--trigger-check`, generator 1 kHz square on CH1, 5 ns … 2 ms/div | 40 of 40 triggered at all 18 timebases |
+| 2026-11-29 | `--bench far`: Normal mode at +4.9, +5, −4.9 and −5 divisions, both edges, edge at the trigger point. With the arming level at −128 the scope never triggered; ±126 works | Pass |
+| 2026-11-29 | `--bench holdoff`: bursts of five pulses, Normal mode: first pulse after the trigger point in 20 of 30 captures at 100 ns, 30 of 30 with 1 ms holdoff | Pass |
+| 2026-11-29 | Probing the trigger encoding with 5, 20 and 80 µs pulses and a sine: positive pulse conditions 0 to 2 work as documented; negative need 4 to 6, not 3 to 5; the slope trigger needs mode bit 8, not 14 (with 14 it never fired on a sine) | Fixed in `trigger_word` |
+| 2026-11-29 | `--bench "trigger "`: positive and negative pulses longer, shorter and about 5, 20 and 80 µs; nothing below 2 µs; rising and falling slope of about 200 µs, longer, shorter and equal, quiet when out of range | Pass |
+| 2026-11-29 | Live window, "+pulse ≈ 20 µs" on three pulse widths: triggers on the 20 µs pulse (screenshot) | Pass |
+| 2026-11-29 | After run F, full `--bench`: 64 of 66. The sine phase read 134° because readings of +179° and −179° were averaged with their signs (test fixed); auto set at 100 kHz left CH1 overloaded | See next lines |
+| 2026-11-29 | "auto set 100000 Hz" 30 times each: 4 failures with the program from before run D, 3 with the new one | Older weakness, see TODO.md |
+| 2026-11-29 | Full `--bench` again | 66 of 66 pass |
+| 2026-11-29 | After run F: `--probe`, `--autoset` (1.000 kHz, triggered) and `--trigger-check` (40 of 40 at all 18 timebases) | Pass |
 
 **The generator as a reference.** Frequencies, duty cycles, delays and serial data are
 reliable. Levels are not: the DAC read 0.08 V for 0 and 2.40 V for 2.5. Its sine runs
@@ -231,6 +242,16 @@ not wait for it.
 - [ ] Colour by rate with a rare glitch among a regular signal: it shows in blue.
 - [ ] Persistence stays smooth over minutes (frame rate in the top right).
 - [ ] Dots at 20 ns/div and slower; colour and grid choices remembered after a restart.
+
+### Triggers
+- [x] Pulse-width and slope triggers on CH1 at tens to hundreds of microseconds. (Bench.)
+- [ ] Short pulses (30 ns to 1 µs) at fast and slow timebases, in Normal and Auto.
+- [ ] Widths from milliseconds to seconds.
+- [ ] Pulse and slope triggers on CH2, on an inverted channel, with a ×10 probe.
+- [ ] Single mode with each trigger type; Auto set returns to the edge trigger.
+- [ ] Trigger holdoff longer than the timebase's screen; type "20 us" into the field.
+- [ ] Drag the trigger marker beyond the top and bottom: it shows an arrow and the scope
+      still triggers.
 
 ### Probe ratios and histogram
 - [ ] ×10 probe with the matching ratio selected shows the right voltages; check one
