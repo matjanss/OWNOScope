@@ -19,15 +19,18 @@ use crate::decode::{self, Parity, Protocol, Threshold, UartSettings, i2c::I2cSet
 use crate::export;
 use crate::firmware;
 use crate::measure::{self, DelaySettings, Metric, Stats};
+use crate::persistence::Persist;
 use crate::settings::*;
 use crate::spectrum::{self, Window};
 
 mod actions;
 mod controls;
 mod decoding;
+mod display;
 mod firmware_dialog;
 mod keys;
 mod readouts;
+mod references;
 mod screen;
 mod toolbar;
 mod views;
@@ -37,8 +40,6 @@ pub use actions::read_capture;
 const BG: Color32 = Color32::from_rgb(10, 13, 18);
 const GRID: Color32 = Color32::from_rgb(40, 48, 60);
 const GRID_AXIS: Color32 = Color32::from_rgb(70, 82, 100);
-pub const CH_COLOR: [Color32; 2] = [Color32::from_rgb(245, 212, 66), Color32::from_rgb(62, 199, 240)];
-const MATH_COLOR: Color32 = Color32::from_rgb(232, 106, 216);
 const TRIG_COLOR: Color32 = Color32::from_rgb(255, 140, 58);
 const CURSOR_COLOR: Color32 = Color32::from_rgb(140, 230, 140);
 const DELAY_COLOR: Color32 = Color32::from_rgb(255, 255, 255);
@@ -57,8 +58,17 @@ pub struct Saved {
     cursor_v: [f64; 2],
     cursor_ch: usize,
     firmware_override: Option<PathBuf>,
-    persistence: bool,
-    show_reference: bool,
+    /// Versions with only the afterglow kept it as a switch.
+    #[serde(rename = "persistence", skip_serializing)]
+    old_persistence: bool,
+    persist: Persist,
+    /// Colour the persistence by how often the signal passes.
+    graded: bool,
+    /// Draw samples as dots instead of lines.
+    dots: bool,
+    /// Brightness of the grid, 1 as designed.
+    grid: f32,
+    colours: display::Colours,
     /// Readings shown in the table.
     metrics: Vec<Metric>,
     statistics: bool,
@@ -109,8 +119,12 @@ impl Default for Saved {
             cursor_v: [0.0, 3.3],
             cursor_ch: 0,
             firmware_override: None,
-            persistence: false,
-            show_reference: true,
+            old_persistence: false,
+            persist: Persist::Off,
+            graded: false,
+            dots: false,
+            grid: 1.0,
+            colours: Default::default(),
             metrics: Metric::defaults(),
             statistics: false,
             xy: false,
@@ -152,6 +166,15 @@ impl Saved {
         let s = self;
         s.settings.sanitize();
         s.cursor_ch = s.cursor_ch.min(MATH_CURSOR);
+        if std::mem::take(&mut s.old_persistence) && s.persist == Persist::Off {
+            s.persist = Persist::Recent;
+        }
+        if let Persist::Seconds(t) = s.persist
+            && !(t.is_finite() && t > 0.0)
+        {
+            s.persist = Persist::Off;
+        }
+        s.grid = if s.grid.is_finite() { s.grid.clamp(0.0, 2.0) } else { 1.0 };
         s.fft_source = s.fft_source.min(1);
         s.uart.channel = s.uart.channel.min(decode::BOTH);
         s.uart.data_bits = s.uart.data_bits.clamp(5, 9);
@@ -256,11 +279,12 @@ pub struct OscApp {
     screenshot: Option<ScreenshotJob>,
     /// "Save image" was chosen: take the picture on the next frame.
     image_request: Option<PathBuf>,
-    reference: Option<Arc<Frame>>,
+    references: Vec<references::Reference>,
     opened: Option<Opened>,
     /// What to return to from each area zoomed into.
     zoom_back: Vec<views::Zoomed>,
     history: std::collections::VecDeque<Arc<Frame>>,
+    screen: display::Screen,
 }
 
 impl OscApp {
@@ -328,10 +352,11 @@ impl OscApp {
             last_frames: 0,
             pushed: None,
             message: None,
-            reference: None,
+            references: Vec::new(),
             opened: None,
             zoom_back: Vec::new(),
             history: Default::default(),
+            screen: Default::default(),
             image_request: None,
             screenshot: screenshot.map(|path| ScreenshotJob {
                 path,
@@ -481,6 +506,7 @@ impl OscApp {
         self.take_frame();
         self.rescale_frame();
         self.analyze();
+        self.update_persistence(&ctx);
 
         // fps of acquired frames
         self.fps_count += 1;
@@ -574,7 +600,7 @@ mod tests {
             zoom: true,
             fft: true,
             statistics: true,
-            persistence: true,
+            persist: Persist::Recent,
             metrics: Metric::ALL.to_vec(),
             math: MathOp::Div,
             cursor_mode: CursorMode::Time,
@@ -625,7 +651,7 @@ mod tests {
             output.textures_delta.clear();
         }
         app.on_exit();
-        let xy = Saved { xy: true, persistence: true, cursor_mode: CursorMode::Volts, ..Saved::default() };
+        let xy = Saved { xy: true, persist: Persist::Infinite, cursor_mode: CursorMode::Volts, ..Saved::default() };
         draw(xy, [1360.0, 820.0]);
     }
 
@@ -670,6 +696,121 @@ mod tests {
         app.frame = None;
         assert!(app.decoded_text().is_empty());
         app.on_exit();
+    }
+
+    #[test]
+    fn persistence_and_dots_draw_and_collect_captures() {
+        let size = [1360.0, 820.0];
+        for (persist, graded, dots) in [
+            (Persist::Recent, true, false),
+            (Persist::Seconds(5.0), false, true),
+            (Persist::Seconds(0.5), true, false),
+            (Persist::Infinite, true, true),
+            (Persist::Recent, false, true),
+        ] {
+            let s = Saved { persist, graded, dots, grid: 2.0, zoom: true, ..Saved::default() };
+            let app = draw(s, size);
+            let raster = &app.screen.raster;
+            if persist == Persist::Recent && !graded {
+                assert_eq!(raster.captures(), 0);
+                continue;
+            }
+            assert!(raster.captures() >= 2, "{persist:?}");
+            // The demo's high level is 3.8 divisions above the bottom on CH1 and some
+            // capture went through it in the middle of a high stretch.
+            let rows = (0..crate::persistence::ROWS).filter(|&r| raster.hits(0, 200, r) > 0).count();
+            assert!(rows > 0, "{persist:?}");
+        }
+    }
+
+    #[test]
+    fn persistence_restarts_when_the_view_changes_and_stays_while_stopped() {
+        let ctx = egui::Context::default();
+        let mut s = Saved { persist: Persist::Seconds(0.5), ..Saved::default() };
+        s.settings.source = SourcePref::Demo;
+        let mut app = OscApp::build(&ctx, s, None);
+        let pass = |app: &mut OscApp| {
+            let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
+            output.textures_delta.clear();
+            std::thread::sleep(std::time::Duration::from_millis(40));
+        };
+        let started = Instant::now();
+        while app.screen.raster.captures() < 3 {
+            assert!(started.elapsed().as_secs() < 20);
+            pass(&mut app);
+        }
+        // Stopped: nothing ages away.
+        app.s.settings.running = false;
+        // A capture on its way may still arrive.
+        for _ in 0..3 {
+            pass(&mut app);
+        }
+        let held = app.screen.raster.captures();
+        std::thread::sleep(std::time::Duration::from_millis(700));
+        pass(&mut app);
+        assert_eq!(app.screen.raster.captures(), held);
+        // Another range: only the capture on screen is left.
+        app.s.settings.ch[0].vdiv_idx -= 1;
+        pass(&mut app);
+        assert_eq!(app.screen.raster.captures(), 1);
+        app.s.persist = Persist::Off;
+        pass(&mut app);
+        assert_eq!(app.screen.raster.captures(), 0);
+        app.on_exit();
+    }
+
+    #[test]
+    fn the_old_persistence_switch_is_carried_over() {
+        let mut s: Saved = serde_json::from_str(r#"{"persistence": true}"#).unwrap();
+        s.tidy();
+        assert_eq!(s.persist, Persist::Recent);
+        s.persist = Persist::Seconds(2.0);
+        s.colours = Default::default();
+        let back: Saved = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
+        assert_eq!(back.persist, Persist::Seconds(2.0));
+    }
+
+    #[test]
+    fn eight_named_references_draw_and_save() {
+        let mut app = draw(Saved::default(), [1360.0, 820.0]);
+        let frame = app.frame.clone().unwrap();
+        // One from a file, then from the screen until no place is left.
+        let text = export::to_csv(&frame, &frame.settings);
+        let file = std::env::temp_dir().join(format!("owonscope-ref-{}.csv", std::process::id()));
+        std::fs::write(&file, text).unwrap();
+        app.add_reference_files(&[file.clone(), file.with_extension("missing")]);
+        assert_eq!(app.references.len(), 1);
+        assert_eq!(app.references[0].name, file.file_stem().unwrap().to_string_lossy());
+        assert!(app.message.as_ref().unwrap().contains("missing"), "{:?}", app.message);
+        for _ in 1..references::MAX {
+            assert!(app.add_reference(None, frame.clone()));
+        }
+        assert!(!app.add_reference(None, frame.clone()));
+        app.add_reference_files(std::slice::from_ref(&file));
+        assert!(app.message.as_ref().unwrap().contains("all 8"), "{:?}", app.message);
+        let _ = std::fs::remove_file(&file);
+        // A removed place is used again, with its number.
+        app.references.remove(2);
+        app.add_reference(None, frame);
+        assert_eq!(app.references.last().unwrap().name, "Ref 3");
+        app.references[1].shown = false;
+        let ctx = egui::Context::default();
+        for size in [[1360.0, 820.0], [900.0, 560.0]] {
+            let input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size.into())),
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| app.draw(ui));
+            output.textures_delta.clear();
+        }
+        app.on_exit();
+    }
+
+    #[test]
+    fn graded_colours_run_from_blue_to_red() {
+        let (rare, often) = (display::graded(1, 1000), display::graded(1000, 1000));
+        assert!(rare.b() > rare.r() && often.r() > often.b());
+        assert_eq!(display::graded(1, 1), often);
     }
 
     #[test]

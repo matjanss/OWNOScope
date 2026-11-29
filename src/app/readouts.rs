@@ -28,6 +28,7 @@ impl OscApp {
     }
 
     fn measurement_table(&self, ui: &mut Ui) {
+        let colours = self.s.colours;
         let columns = self.s.metrics.len() + 1;
         egui::Grid::new("meas").num_columns(columns).striped(true).spacing([18.0, 3.0]).show(ui, |ui| {
             ui.label("");
@@ -39,7 +40,7 @@ impl OscApp {
                 let on = self.st().ch[c].on;
                 self.reading_rows(
                     ui,
-                    RichText::new(format!("CH{}", c + 1)).color(CH_COLOR[c]),
+                    RichText::new(format!("CH{}", c + 1)).color(colours.ch(c)),
                     self.analysis.meas[c].filter(|_| on),
                     self.analysis.clipped[c],
                     on.then_some(&self.meas_stats[c]),
@@ -50,7 +51,7 @@ impl OscApp {
             if let Some(m) = self.frame.as_ref().and_then(|f| analysis::math_trace(self.s.math, f)) {
                 self.reading_rows(
                     ui,
-                    RichText::new("Math").color(MATH_COLOR),
+                    RichText::new("Math").color(colours.math()),
                     self.analysis.math,
                     self.analysis.math_clipped,
                     Some(&self.math_stats),

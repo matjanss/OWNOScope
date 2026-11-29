@@ -11,6 +11,7 @@ mod export;
 mod firmware;
 mod headless;
 mod measure;
+mod persistence;
 mod processing;
 mod settings;
 mod spectrum;

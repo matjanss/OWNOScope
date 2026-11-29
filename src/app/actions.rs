@@ -70,21 +70,35 @@ impl OscApp {
         }
     }
 
-    pub(super) fn load_reference(&mut self) {
-        let Some(path) = rfd::FileDialog::new().add_filter("CSV", &["csv"]).pick_file() else {
-            return;
-        };
-        let loaded = std::fs::read_to_string(&path)
-            .map_err(|e| e.to_string())
-            .and_then(|text| export::from_csv(&text, *self.st()));
-        match loaded {
-            Ok(capture) => {
-                self.reference = Some(Arc::new(capture.frame));
-                self.s.show_reference = true;
-                self.message = Some(format!("Reference loaded from {}", path.display()));
-            }
-            Err(e) => self.message = Some(format!("Could not load {}: {e}", path.display())),
+    pub(super) fn load_references(&mut self) {
+        if let Some(paths) = rfd::FileDialog::new().add_filter("CSV", &["csv"]).pick_files() {
+            self.add_reference_files(&paths);
         }
+    }
+
+    /// Load saved captures as references, named after their files.
+    pub(super) fn add_reference_files(&mut self, paths: &[PathBuf]) {
+        let mut loaded = 0;
+        let mut problems = Vec::new();
+        for path in paths {
+            let name = path.file_stem().unwrap_or(path.as_os_str()).to_string_lossy().into_owned();
+            match read_capture(path, *self.st()) {
+                Ok(c) => {
+                    if self.add_reference(Some(name), Arc::new(c.frame)) {
+                        loaded += 1;
+                    } else {
+                        problems.push(format!("all {} reference places are taken", references::MAX));
+                    }
+                }
+                Err(e) => problems.push(format!("could not load {}: {e}", path.display())),
+            }
+        }
+        problems.dedup();
+        let mut text = format!("{loaded} reference{} loaded", if loaded == 1 { "" } else { "s" });
+        for p in problems {
+            text = format!("{text}; {p}");
+        }
+        self.message = Some(text);
     }
 
     pub(super) fn open_capture(&mut self) {

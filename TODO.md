@@ -61,10 +61,10 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
       in the clock (OWA, SW)
 
 ### Run E: screen and references (SW, no scope needed; after run B)
-- [ ] Display options: dots, timed or infinite persistence, trace colours, grid
+- [x] Display options: dots, timed or infinite persistence, trace colours, grid
       brightness
-- [ ] Intensity (colour-graded) persistence (builds on the persistence options)
-- [ ] Eight named reference traces instead of one (loaded from the files of run B)
+- [x] Intensity (colour-graded) persistence (builds on the persistence options)
+- [x] Eight named reference traces instead of one (loaded from the files of run B)
 
 ### Run F: triggers and fastest timebases (USB, scope plugged in, signal on CH1)
 - [ ] Faster timebases, 10 and 5 ns/div: only 10 and 5 samples per screen at 100 MS/s;
@@ -105,8 +105,8 @@ Left for later; not part of a run until picked up.
 - [x] Delay A→B with statistics and trend line
 - [x] Math: + − × ÷, invert CH1 / CH2
 - [x] Overload warning per channel
-- [x] Reference trace: save, show/hide, clear (kept in memory only)
-- [x] Persistence / afterglow (last 10 captures)
+- [x] Reference traces: keep, load, name, show/hide, save (kept in memory only)
+- [x] Persistence / afterglow (timed, infinite and colour-graded came with run E)
 
 ## 1. Make the readings trustworthy
 - [x] Bug: noise is measured as a signal (idle CH2 shows a frequency and a delay);

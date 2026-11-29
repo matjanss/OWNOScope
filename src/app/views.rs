@@ -1,6 +1,7 @@
 //! The extra views: XY plot, zoom window and spectrum.
 
-use super::screen::{draw_trace, grid, overlay_box, trace_points};
+use super::display::draw_dots;
+use super::screen::{draw_trace, grid, overlay_box};
 use super::*;
 
 /// Zoom factors on offer; an area dragged on the screen can have any in between.
@@ -144,7 +145,8 @@ impl OscApp {
         let Some((painter, plot, resp)) = plot_area(ui, vec2(30.0, 6.0)) else { return };
         let st = *self.st();
         let (tl, tr) = self.zoom_range();
-        grid(&painter, plot, HDIVS as usize, VDIVS as usize);
+        grid(&painter, plot, HDIVS as usize, VDIVS as usize, self.s.grid);
+        let colours = self.s.colours;
         let clip = ui.painter_at(plot);
         let t_to_x = |t: f64| plot.left() + ((t - tl) / (tr - tl)) as f32 * plot.width();
         let div_h = plot.height() / VDIVS as f32;
@@ -155,8 +157,8 @@ impl OscApp {
                 if let (true, Some(d)) = (cs.on, &f.ch[c]) {
                     let v_to_y =
                         |v: f64| plot.center().y - ((v / cs.vdiv() + cs.offset_div - middle) * height) as f32 * div_h;
-                    let pts = trace_points(f, d, tl, tr, plot, &t_to_x, v_to_y);
-                    draw_trace(&clip, pts, Stroke::new(1.4, CH_COLOR[c]));
+                    let stroke = Stroke::new(1.4, colours.ch(c));
+                    self.trace(&clip, f, d, (tl, tr), plot, &t_to_x, v_to_y, stroke);
                 }
             }
         }
@@ -206,7 +208,8 @@ impl OscApp {
         let side = (rect.width().min(rect.height()) - 20.0).max(50.0);
         let plot = Rect::from_center_size(rect.center(), vec2(side, side));
         painter.rect_filled(plot, 2.0, BG);
-        grid(&painter, plot, VDIVS as usize, VDIVS as usize);
+        grid(&painter, plot, VDIVS as usize, VDIVS as usize, self.s.grid);
+        let colours = self.s.colours;
         let clip = ui.painter_at(plot);
         let st = *self.st();
         let div = side / VDIVS as f32;
@@ -217,18 +220,22 @@ impl OscApp {
             let to_div = |v: f32, c: usize| (v as f64 / st.ch[c].vdiv() + st.ch[c].offset_div) as f32;
             Some(r.map(|i| plot.center() + vec2(to_div(a[i], 0) * div, -to_div(b[i], 1) * div)).collect())
         };
-        if self.s.persistence {
+        if self.s.persist != Persist::Off {
             let n = self.history.len();
             for (k, old) in self.history.iter().take(n.saturating_sub(1)).enumerate() {
                 let fade = (k as f32 + 1.0) / n as f32;
                 if let Some(pts) = trace(old) {
-                    draw_trace(&clip, pts, Stroke::new(1.0, MATH_COLOR.gamma_multiply(0.05 + 0.3 * fade)));
+                    draw_trace(&clip, pts, Stroke::new(1.0, colours.math().gamma_multiply(0.05 + 0.3 * fade)));
                 }
             }
         }
         let label = match self.frame.as_ref().and_then(|f| trace(f)) {
             Some(pts) => {
-                draw_trace(&clip, pts, Stroke::new(1.2, MATH_COLOR));
+                if self.s.dots {
+                    draw_dots(&clip, &pts, colours.math());
+                } else {
+                    draw_trace(&clip, pts, Stroke::new(1.2, colours.math()));
+                }
                 format!(
                     "XY   → CH1 {}/div   ↑ CH2 {}/div",
                     fmt_knob(st.ch[0].vdiv(), st.ch[0].unit()),
@@ -254,9 +261,10 @@ impl OscApp {
         let margin = if linear { 54.0 } else { 42.0 };
         let Some((painter, plot, resp)) = plot_area(ui, vec2(margin, 6.0)) else { return };
         let plot = Rect::from_min_max(plot.min, plot.max - vec2(0.0, 14.0));
-        grid(&painter, plot, HDIVS as usize, DB_DIVS);
+        grid(&painter, plot, HDIVS as usize, DB_DIVS, self.s.grid);
+        let colours = self.s.colours;
         let source = self.s.fft_source;
-        let colour = CH_COLOR[source.min(1)];
+        let colour = colours.ch(source.min(1));
         let Some((spec, unit)) = self.spectrum() else {
             overlay_box(&painter, plot.center(), Align2::CENTER_CENTER, "No signal for the spectrum", colour);
             return;
