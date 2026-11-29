@@ -84,6 +84,7 @@ recommended extensions (rust-analyzer, CodeLLDB, Even Better TOML).
   "Check scope over USB"; F5 starts the debugger.
 - Before committing: `cargo fmt`, `cargo clippy --all-targets`, `cargo test`.
   `cargo test -- --ignored` also checks the firmware downloads (needs internet).
+- `--trigger-check` tests the trigger at every timebase with a signal on CH1.
 - `--autoset` runs auto set on the scope without the window (`--demo` for the demo
   signal); `--setup file.json` starts with a saved setup.
 - `--probe` opens the scope, loads its FPGA and grabs one capture, printing the USB

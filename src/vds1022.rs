@@ -422,6 +422,8 @@ impl Vds1022 {
         let sweep = match t.mode {
             TrigMode::Auto => 0u32,
             TrigMode::Normal => 1,
+            // Averaging a single shot needs the scope to keep capturing.
+            TrigMode::Single if s.average > 1 => 1,
             TrigMode::Single => 2,
         };
         let trg = ((t.source as u32 & 1) << 13) | ((falling as u32) << 12) | (sweep << 10);

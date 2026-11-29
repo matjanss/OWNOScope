@@ -36,6 +36,13 @@ fn main() -> eframe::Result {
         }
         return Ok(());
     }
+    if args.iter().any(|a| a == "--trigger-check") {
+        if let Err(e) = headless::trigger_check() {
+            eprintln!("FAILED: {e}");
+            std::process::exit(1);
+        }
+        return Ok(());
+    }
     let mut i = 1;
     while i < args.len() {
         match args[i].as_str() {
@@ -69,7 +76,8 @@ fn main() -> eframe::Result {
   --screenshot <file.png>   draw ~120 frames, save the window as PNG and exit
   --probe                   check the scope over USB without opening the window
   --download-firmware       with --probe: fetch the scope's FPGA image if missing
-  --autoset [--demo]        run auto set without the window and print the result"
+  --autoset [--demo]        run auto set without the window and print the result
+  --trigger-check           with a signal on CH1: test the trigger at every timebase"
                 );
                 return Ok(());
             }

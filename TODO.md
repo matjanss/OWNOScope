@@ -33,7 +33,8 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 - [x] Bug: scope is probably not stopped on exit (capture thread is never joined)
 - [x] Bug: command reply status is ignored; a late reply can desync after a retry
 - [x] Bug: switching off the trigger source channel silently stops triggering
-- [ ] Check on hardware: software trigger window at the fastest timebases
+- [x] Check on hardware: software trigger window at the fastest timebases (it was too
+      narrow at 20 ns/div; fixed)
 
 ## 3. Next features
 - [x] Auto-lock to signal: automatic trigger level and timebase (low frequencies down

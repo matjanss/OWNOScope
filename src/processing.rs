@@ -46,6 +46,11 @@ pub struct Averager {
 }
 
 impl Averager {
+    /// Captures in the average.
+    pub fn len(&self) -> usize {
+        self.window.len()
+    }
+
     pub fn reset(&mut self) {
         self.window.clear();
         self.sum = Default::default();
