@@ -13,7 +13,8 @@ Targets macOS (Apple silicon), Linux, Windows. No libusb, no Java/Mono.
 - On the scope without the window: `--autoset`, `--trigger-check`
 - With the signal generator wired up: `--bench [name]`, `--siggen "<commands>"`
 - Screenshots need an unblanked screen; they give up after 60 s
-- Cross-platform build: `gh workflow run build` (manual: uses paid-rate CI minutes)
+- Release packages: built only for version tags (`.github/workflows/release.yml`; uses
+  paid-rate CI minutes). Existing tag: `gh workflow run release -f tag=vX.Y.Z`
 
 ## Layout
 - `src/vds1022.rs` USB protocol, flash/calibration parsing, FPGA upload, data frames
