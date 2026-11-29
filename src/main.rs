@@ -4,6 +4,7 @@ mod acquisition;
 mod analysis;
 mod app;
 mod demo;
+mod export;
 mod firmware;
 mod measure;
 mod settings;
@@ -16,6 +17,7 @@ use std::path::PathBuf;
 fn main() -> eframe::Result {
     let args: Vec<String> = std::env::args().collect();
     let mut screenshot: Option<PathBuf> = None;
+    let mut setup = None;
     if args.iter().any(|a| a == "--probe") {
         probe(args.iter().any(|a| a == "--download-firmware"));
         return Ok(());
@@ -31,10 +33,25 @@ fn main() -> eframe::Result {
                     std::process::exit(2);
                 }
             }
+            "--setup" => {
+                i += 1;
+                let Some(path) = args.get(i) else {
+                    eprintln!("--setup needs a file name");
+                    std::process::exit(2);
+                };
+                match app::Saved::read(path.as_ref()) {
+                    Ok(s) => setup = Some(s),
+                    Err(e) => {
+                        eprintln!("could not load {path}: {e}");
+                        std::process::exit(2);
+                    }
+                }
+            }
             "--help" | "-h" => {
                 println!(
                     "OWNOScope — live viewer for the OWON VDS1022 / VDS1022i
 
+  --setup <file.json>       start with a setup saved from the File menu
   --screenshot <file.png>   draw ~120 frames, save the window as PNG and exit
   --probe                   check the scope over USB without opening the window
   --download-firmware       with --probe: fetch the scope's FPGA image if missing"
@@ -71,7 +88,7 @@ fn main() -> eframe::Result {
         }
     }
 
-    eframe::run_native("OWNOScope", options, Box::new(move |cc| Ok(Box::new(app::OscApp::new(cc, screenshot)))))
+    eframe::run_native("OWNOScope", options, Box::new(move |cc| Ok(Box::new(app::OscApp::new(cc, screenshot, setup)))))
 }
 
 /// Headless USB check: open the scope, read its flash, load the FPGA, print the log.

@@ -41,9 +41,25 @@ impl OscApp {
                 self.auto_set();
             }
             ui.separator();
-            if ui.button("Save CSV…").on_hover_text("Save the frame on screen as a spreadsheet file").clicked() {
-                self.save_csv();
-            }
+            ui.menu_button("File", |ui| {
+                if ui.button("Save CSV…").on_hover_text("Save the frame on screen as a spreadsheet file").clicked() {
+                    self.save_csv();
+                }
+                if ui.button("Save image…").on_hover_text("Save a picture of the window").clicked() {
+                    self.save_image();
+                }
+                if ui.button("Load reference…").on_hover_text("Show a saved CSV capture behind the traces").clicked()
+                {
+                    self.load_reference();
+                }
+                ui.separator();
+                if ui.button("Save setup…").clicked() {
+                    self.save_setup();
+                }
+                if ui.button("Load setup…").clicked() {
+                    self.load_setup();
+                }
+            });
             if ui.button("Device log").clicked() {
                 self.show_log = !self.show_log;
             }

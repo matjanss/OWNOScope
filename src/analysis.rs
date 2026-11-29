@@ -90,8 +90,8 @@ pub fn math_trace(op: MathOp, f: &Frame) -> Option<MathTrace> {
         MathOp::Sub => (both(&|x, y| x - y)?, s.ch[0].vdiv(), "V"),
         MathOp::Mul => (both(&|x, y| x * y)?, s.ch[0].vdiv() * s.ch[1].vdiv(), "V²"),
         MathOp::Div => {
-            // Within one ADC count of zero the quotient means nothing.
-            let zero = (s.ch[1].vdiv() / COUNTS_PER_DIV) as f32;
+            // Within a few ADC counts of zero the quotient is only noise.
+            let zero = (3.0 * s.ch[1].vdiv() / COUNTS_PER_DIV) as f32;
             (both(&|x, y| if y.abs() <= zero { f32::NAN } else { x / y })?, 1.0, "")
         }
         MathOp::Inv1 => (a.as_ref()?.iter().map(|x| -x).collect(), s.ch[0].vdiv(), "V"),
