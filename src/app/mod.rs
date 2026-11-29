@@ -554,7 +554,9 @@ impl OscApp {
             self.bottom_panel(ui);
             ui.add_space(4.0);
         });
-        egui::CentralPanel::no_frame().show(ui, |ui| {
+        // Filled, so that the gaps between stacked views look like the views.
+        let behind = egui::Frame::NONE.fill(self.screen_pal().surround);
+        egui::CentralPanel::default().frame(behind).show(ui, |ui| {
             self.central(ui);
         });
         self.log_window(&ctx);
