@@ -198,7 +198,7 @@ impl OscApp {
                         c + 1,
                         fmt_knob(cs.vdiv(), "V"),
                         cpl,
-                        if cs.probe == 10 { " ×10" } else { "" }
+                        if cs.probe > 1 { format!(" ×{}", cs.probe) } else { String::new() }
                     ),
                     CH_COLOR[c],
                 ));

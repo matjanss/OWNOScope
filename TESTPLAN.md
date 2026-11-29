@@ -71,3 +71,8 @@ and those that need you, the scope and some signals (section "Your tests").
       level). Change span, window and source.
 - [ ] XY with two sines: line, circle and Lissajous figures look right.
 - [ ] Zoom and FFT together in a small window (900 × 560) stay usable.
+
+### Probe ratios and histogram
+- [ ] ×10 probe with the matching ratio selected shows the right voltages; check one
+      higher ratio for plausibility.
+- [ ] "Histogram" next to the delay statistics fills up and follows jitter.

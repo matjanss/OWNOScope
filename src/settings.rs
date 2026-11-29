@@ -84,8 +84,8 @@ pub struct ChannelSettings {
     pub on: bool,
     pub vdiv_idx: usize,
     pub coupling: Coupling,
-    /// Probe attenuation: 1 or 10.
-    pub probe: u8,
+    /// Probe attenuation, one of `PROBES`.
+    pub probe: u16,
     /// Position of the 0 V line in divisions from the centre (+ is up).
     pub offset_div: f64,
     /// Software low-pass cut-off in hertz; 0 is off.
@@ -202,6 +202,9 @@ impl Settings {
         0.15 * self.ch[self.trigger.source].vdiv()
     }
 }
+
+/// Probe attenuations on offer.
+pub const PROBES: [u16; 7] = [1, 10, 20, 50, 100, 500, 1000];
 
 /// Choices for averaging and the low-pass filter.
 pub const AVERAGES: [u16; 7] = [1, 2, 4, 8, 16, 32, 64];

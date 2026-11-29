@@ -56,7 +56,7 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 - [ ] Roll mode, then timebases from 500 ms to 100 s/div (SW, USB)
 - [ ] Trigger level to ±5 divisions (Yes; now limited by the driver's clamp)
 - [ ] External trigger in / pass-fail out on the multi port (Yes, USB)
-- [ ] Custom probe ratio (SW)
+- [x] Probe ratios ×1 … ×1000 (SW; free entry of a ratio still open)
 - [x] Per-channel low-pass filter (SW)
 - [x] Screenshot export button (Yes)
 - [ ] High-resolution mode by oversampling (SW)
@@ -65,7 +65,8 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 
 ## 5. Later
 - [ ] Alternate and video triggers (Yes, USB)
-- [ ] Histograms, including jitter from repeated delay measurements (SW)
+- [x] Histogram of the delay (jitter) (SW)
+- [ ] Histograms of other readings (SW)
 - [ ] Runt / window / timeout / two-channel pattern triggers by re-arm + filter (SW;
       timeout needs roll mode)
 - [ ] Serial decode UART / I2C / SPI, then CAN / LIN; protocol trigger after decode
@@ -82,7 +83,7 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 - [x] Initial git commit; ignore `shots/`
 - [ ] Verify macOS build and USB access; verify Windows with WinUSB
 - [x] `--probe` in `--help`
-- [ ] Visible `--probe` output from Windows release builds
+- [x] Console output of `--probe` from Windows release builds (check on Windows)
 - [x] README: describe the new display and math features
 - [x] License for the source code (MIT)
 - [x] Don't redistribute the FPGA images: download them on request

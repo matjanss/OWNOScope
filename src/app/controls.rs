@@ -63,6 +63,15 @@ impl OscApp {
                     ui.horizontal(|ui| {
                         ui.selectable_value(&mut ch.probe, 1, "×1");
                         ui.selectable_value(&mut ch.probe, 10, "×10");
+                        let other = ch.probe > 10;
+                        egui::ComboBox::from_id_salt(("probe", c))
+                            .width(60.0)
+                            .selected_text(if other { format!("×{}", ch.probe) } else { "more".into() })
+                            .show_ui(ui, |ui| {
+                                for p in PROBES.into_iter().filter(|&p| p > 10) {
+                                    ui.selectable_value(&mut ch.probe, p, format!("×{p}"));
+                                }
+                            });
                     });
                     ui.end_row();
 

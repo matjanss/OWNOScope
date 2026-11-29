@@ -340,6 +340,25 @@ pub fn delay(frame: &Frame, ds: &DelaySettings, t_left: f64, t_right: f64, min_s
     Some(DelayHit { t_from, t_to })
 }
 
+/// Number of recent values kept for the trend line and the histogram.
+pub const HISTORY: usize = 10_000;
+
+/// Count values into `bins` equal steps between the lowest and highest. Returns the
+/// two ends and the counts.
+pub fn histogram(values: impl Iterator<Item = f64> + Clone, bins: usize) -> Option<(f64, f64, Vec<u32>)> {
+    let (lo, hi) = values.clone().fold((f64::MAX, f64::MIN), |(a, b), v| (a.min(v), b.max(v)));
+    if lo > hi || bins == 0 {
+        return None;
+    }
+    let mut count = vec![0; bins];
+    let span = hi - lo;
+    for v in values {
+        let i = if span > 0.0 { ((v - lo) / span * bins as f64) as usize } else { bins / 2 };
+        count[i.min(bins - 1)] += 1;
+    }
+    Some((lo, hi, count))
+}
+
 /// Running statistics over many captures.
 #[derive(Clone, Debug, Default)]
 pub struct Stats {
@@ -365,7 +384,7 @@ impl Stats {
         self.max = self.max.max(v);
         self.last = v;
         self.history.push_back(v);
-        while self.history.len() > 300 {
+        while self.history.len() > HISTORY {
             self.history.pop_front();
         }
     }
@@ -473,6 +492,14 @@ mod tests {
         let other = square(5000, 700, 0, 0.0, 1.0);
         let (ma, mb) = (measure(&a, 0.0, DT, 0.1).unwrap(), measure(&other, 0.0, DT, 0.1).unwrap());
         assert!(phase(&a, &other, 0.0, DT, &ma, &mb).is_none());
+    }
+
+    #[test]
+    fn histogram_counts_every_value() {
+        let v = [1.0, 1.1, 1.9, 2.0, 3.0];
+        assert_eq!(histogram(v.into_iter(), 4), Some((1.0, 3.0, vec![2, 1, 1, 1])));
+        assert_eq!(histogram([5.0, 5.0].into_iter(), 3), Some((5.0, 5.0, vec![0, 2, 0])));
+        assert_eq!(histogram([].into_iter(), 3), None);
     }
 
     #[test]

@@ -18,6 +18,9 @@ ureq = { version = "3", default-features = false, features = ["rustls"] }
 [target.'cfg(target_os = "macos")'.dependencies]
 winit = "0.30"
 
+[target.'cfg(target_os = "windows")'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_System_Console"] }
+
 [lints.clippy]
 # Looping over channel numbers to index several per-channel arrays is intended.
 needless_range_loop = "allow"

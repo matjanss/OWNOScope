@@ -107,7 +107,7 @@ pub fn math_trace(op: MathOp, f: &Frame) -> Option<MathTrace> {
 pub struct Comparable {
     source: crate::acquisition::SourceKind,
     tdiv_idx: usize,
-    channels: [(bool, usize, u8, Coupling, u64); 2],
+    channels: [(bool, usize, u16, Coupling, u64); 2],
     average: u16,
 }
 

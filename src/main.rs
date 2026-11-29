@@ -20,6 +20,9 @@ use std::path::PathBuf;
 
 fn main() -> eframe::Result {
     let args: Vec<String> = std::env::args().collect();
+    if args.len() > 1 {
+        attach_console();
+    }
     let mut screenshot: Option<PathBuf> = None;
     let mut setup = None;
     if args.iter().any(|a| a == "--probe") {
@@ -101,6 +104,17 @@ fn main() -> eframe::Result {
     }
 
     eframe::run_native("OWNOScope", options, Box::new(move |cc| Ok(Box::new(app::OscApp::new(cc, screenshot, setup)))))
+}
+
+/// Release builds on Windows have no console of their own: borrow the one the
+/// program was started from, so that command-line output is visible.
+fn attach_console() {
+    #[cfg(target_os = "windows")]
+    // SAFETY: the call has no preconditions; it fails harmlessly without a parent console.
+    unsafe {
+        use windows_sys::Win32::System::Console::{ATTACH_PARENT_PROCESS, AttachConsole};
+        AttachConsole(ATTACH_PARENT_PROCESS);
+    }
 }
 
 /// Headless USB check: open the scope, read its flash, load the FPGA, print the log.

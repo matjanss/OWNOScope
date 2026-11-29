@@ -71,6 +71,58 @@ impl OscApp {
         });
     }
 
+    pub(super) fn histogram_window(&mut self, ctx: &egui::Context) {
+        let mut open = self.show_histogram;
+        egui::Window::new("Delay histogram").open(&mut open).default_size([520.0, 300.0]).show(ctx, |ui| {
+            let stats = &self.stats;
+            let Some((lo, hi, count)) = measure::histogram(stats.history.iter().copied(), 60) else {
+                ui.label("No delay measured yet.");
+                return;
+            };
+            ui.label(
+                RichText::new(format!(
+                    "{} values   mean {}   σ {}   peak to peak {}",
+                    stats.history.len(),
+                    fmt_si(stats.mean(), "s"),
+                    fmt_si(stats.std(), "s"),
+                    fmt_si(hi - lo, "s")
+                ))
+                .monospace(),
+            );
+            let size = vec2(ui.available_width(), (ui.available_height() - 20.0).max(80.0));
+            let (rect, resp) = ui.allocate_exact_size(size, Sense::hover());
+            let p = ui.painter_at(rect);
+            p.rect_filled(rect, 3.0, BG);
+            let most = count.iter().copied().max().unwrap_or(1).max(1) as f32;
+            let width = rect.width() / count.len() as f32;
+            for (i, &n) in count.iter().enumerate() {
+                let height = (rect.height() - 4.0) * n as f32 / most;
+                let x = rect.left() + i as f32 * width;
+                let bar =
+                    Rect::from_min_max(pos2(x + 0.5, rect.bottom() - height), pos2(x + width - 0.5, rect.bottom()));
+                p.rect_filled(bar, 0.0, DELAY_COLOR.gamma_multiply(0.75));
+            }
+            if let Some(at) = resp.hover_pos() {
+                let i = (((at.x - rect.left()) / width) as usize).min(count.len() - 1);
+                let step = (hi - lo) / count.len() as f64;
+                let text = format!(
+                    "{} … {}: {}",
+                    fmt_si(lo + i as f64 * step, "s"),
+                    fmt_si(lo + (i + 1) as f64 * step, "s"),
+                    count[i]
+                );
+                resp.on_hover_text_at_pointer(text);
+            }
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(fmt_si(lo, "s")).monospace().small());
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    ui.label(RichText::new(fmt_si(hi, "s")).monospace().small());
+                });
+            });
+        });
+        self.show_histogram = open;
+    }
+
     pub(super) fn bottom_panel(&mut self, ui: &mut Ui) {
         ui.add_space(4.0);
         ui.horizontal_top(|ui| {
@@ -126,6 +178,8 @@ impl OscApp {
             if ui.small_button("Reset").on_hover_text("Clear all statistics").clicked() {
                 self.reset_statistics();
             }
+            ui.toggle_value(&mut self.show_histogram, "Histogram")
+                .on_hover_text("How the recent delays are spread (jitter)");
             sparkline(ui, &self.stats);
         });
         if let Some(m) = &self.message {
@@ -138,15 +192,14 @@ pub(super) fn sparkline(ui: &mut Ui, stats: &Stats) {
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width().clamp(60.0, 260.0), 30.0), Sense::hover());
     let p = ui.painter_at(rect);
     p.rect_filled(rect, 3.0, BG);
+    let recent = stats.history.range(stats.history.len().saturating_sub(300)..);
     if stats.history.len() < 2 {
         return;
     }
-    let (lo, hi) = stats.history.iter().fold((f64::MAX, f64::MIN), |(a, b), &v| (a.min(v), b.max(v)));
+    let (lo, hi) = recent.clone().fold((f64::MAX, f64::MIN), |(a, b), &v| (a.min(v), b.max(v)));
     let span = (hi - lo).max(1e-15);
-    let n = stats.history.len();
-    let pts: Vec<Pos2> = stats
-        .history
-        .iter()
+    let n = recent.len();
+    let pts: Vec<Pos2> = recent
         .enumerate()
         .map(|(i, v)| {
             pos2(
