@@ -288,6 +288,7 @@ pub fn phase(a: &[f32], b: &[f32], t0: f64, dt: f64, ma: &ChanMeas, mb: &ChanMea
 }
 
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(default)]
 pub struct DelaySettings {
     pub from_ch: usize,
     pub from_slope: Slope,

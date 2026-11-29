@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::acquisition::{self, Frame, Shared, SourceKind, Status};
 use crate::analysis::{self, Analysis};
+use crate::export;
 use crate::firmware;
 use crate::measure::{DelaySettings, Metric, Stats};
 use crate::settings::*;
@@ -37,7 +38,7 @@ const OVERLOAD_COLOR: Color32 = Color32::from_rgb(255, 90, 80);
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default)]
-struct Saved {
+pub struct Saved {
     settings: Settings,
     delay: DelaySettings,
     math: MathOp,
@@ -69,6 +70,19 @@ impl Default for Saved {
             metrics: Metric::defaults(),
             statistics: false,
         }
+    }
+}
+
+impl Saved {
+    /// Read a setup file written by "Save setup". Missing entries get their defaults.
+    pub fn read(path: &std::path::Path) -> Result<Saved, String> {
+        let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+        let mut s: Saved = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+        sanitize(&mut s.settings);
+        s.cursor_ch = s.cursor_ch.min(1);
+        s.delay.from_ch = s.delay.from_ch.min(1);
+        s.delay.to_ch = s.delay.to_ch.min(1);
+        Ok(s)
     }
 }
 
@@ -113,13 +127,17 @@ pub struct OscApp {
     pushed: Option<Settings>,
     message: Option<String>,
     screenshot: Option<ScreenshotJob>,
+    /// "Save image" was chosen: take the picture on the next frame.
+    image_request: Option<PathBuf>,
     reference: Option<Arc<Frame>>,
     history: std::collections::VecDeque<Arc<Frame>>,
 }
 
 impl OscApp {
-    pub fn new(cc: &eframe::CreationContext<'_>, screenshot: Option<PathBuf>) -> Self {
-        let mut s: Saved = if screenshot.is_none() {
+    pub fn new(cc: &eframe::CreationContext<'_>, screenshot: Option<PathBuf>, setup: Option<Saved>) -> Self {
+        let mut s: Saved = if let Some(setup) = setup {
+            setup
+        } else if screenshot.is_none() {
             cc.storage.and_then(|st| eframe::get_value(st, "owonscope")).unwrap_or_default()
         } else {
             Saved::default()
@@ -162,6 +180,7 @@ impl OscApp {
             message: None,
             reference: None,
             history: Default::default(),
+            image_request: None,
             screenshot: screenshot.map(|path| ScreenshotJob {
                 path,
                 frames: 0,
@@ -245,6 +264,7 @@ impl eframe::App for OscApp {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         self.handle_screenshot(&ctx);
+        self.handle_image_request(&ctx);
         if ctx.input(|i| i.key_pressed(egui::Key::Space)) && ctx.memory(|m| m.focused().is_none()) {
             self.toggle_run();
         }
@@ -315,5 +335,35 @@ fn sanitize(s: &mut Settings) {
     }
     if !s.trigger.level.is_finite() {
         s.trigger.level = 0.0;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn partial_setup_files_get_defaults() {
+        let s: Saved = serde_json::from_str(r#"{"settings": {"tdiv_idx": 3, "ch": [{"vdiv_idx": 2}, {}]}}"#).unwrap();
+        assert_eq!(s.settings.tdiv_idx, 3);
+        assert_eq!(s.settings.ch[0].vdiv_idx, 2);
+        assert_eq!(s.metrics, Metric::defaults());
+    }
+
+    #[test]
+    fn setups_survive_a_round_trip() {
+        let s = Saved { statistics: true, math: MathOp::Sub, ..Saved::default() };
+        let back: Saved = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
+        assert!(back.statistics && back.math == MathOp::Sub && back.settings == s.settings);
+    }
+
+    #[test]
+    fn out_of_range_values_are_pulled_back() {
+        let mut s = Settings { tdiv_idx: 999, hpos: 7.0, ..Settings::default() };
+        s.ch[0].probe = 3;
+        s.ch[0].on = false;
+        sanitize(&mut s);
+        assert_eq!((s.tdiv_idx, s.hpos, s.ch[0].probe), (TDIV.len() - 1, 1.0, 1));
+        assert_eq!(s.trigger.source, 1);
     }
 }

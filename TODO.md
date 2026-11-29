@@ -38,13 +38,13 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 ## 3. Next features
 - [ ] Auto-lock to signal: automatic trigger level and timebase; test low-frequency
       signals (the spec reports the stock autoset can misfire there). Needs section 1
-- [ ] More measurements: fall time, +width / −width, overshoot, preshoot,
+- [x] More measurements: fall time, +width / −width, overshoot, preshoot,
       Vtop, Vbase, Vamp, phase CH1→CH2 (Yes)
-- [ ] Choose which measurements are shown (Yes)
-- [ ] Statistics (min / max / mean / σ) for every measurement (SW)
+- [x] Choose which measurements are shown (Yes)
+- [x] Statistics (min / max / mean / σ) for every measurement (SW)
 - [ ] Averaging acquisition, 2/4/8/16/64 (Yes)
 - [ ] Peak detect (Yes, USB: command exists, always set to off; data layout unchecked)
-- [ ] Save/recall to file: settings, waveforms, reference trace (Yes)
+- [x] Save/recall to file: settings, waveforms, reference trace (Yes)
 - [ ] Zoom window on the captured record (Yes)
 - [ ] XY / Lissajous mode (Yes)
 - [ ] FFT, then three-view layout: waveform, math, FFT (Yes)
@@ -57,7 +57,7 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 - [ ] Trigger level to ±5 divisions (Yes; now limited by the driver's clamp)
 - [ ] External trigger in / pass-fail out on the multi port (Yes, USB)
 - [ ] Custom probe ratio; per-channel low-pass filter (SW)
-- [ ] Screenshot export button (Yes)
+- [x] Screenshot export button (Yes)
 - [ ] High-resolution mode by oversampling (SW)
 - [ ] Intensity (colour-graded) persistence (SW)
 - [ ] Mask test and zone trigger (SW)

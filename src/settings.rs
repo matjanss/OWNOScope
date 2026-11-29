@@ -79,6 +79,7 @@ pub enum CursorMode {
 }
 
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(default)]
 pub struct ChannelSettings {
     pub on: bool,
     pub vdiv_idx: usize,
@@ -87,6 +88,18 @@ pub struct ChannelSettings {
     pub probe: u8,
     /// Position of the 0 V line in divisions from the centre (+ is up).
     pub offset_div: f64,
+}
+
+impl Default for ChannelSettings {
+    fn default() -> Self {
+        ChannelSettings { on: true, vdiv_idx: 7, coupling: Coupling::DC, probe: 1, offset_div: 0.0 }
+    }
+}
+
+impl Default for TriggerSettings {
+    fn default() -> Self {
+        TriggerSettings { source: 0, slope: Slope::Rising, mode: TrigMode::Auto, level: 1.6 }
+    }
 }
 
 impl ChannelSettings {
@@ -104,6 +117,7 @@ impl ChannelSettings {
 }
 
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(default)]
 pub struct TriggerSettings {
     pub source: usize,
     pub slope: Slope,
@@ -113,6 +127,7 @@ pub struct TriggerSettings {
 }
 
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Settings {
     pub ch: [ChannelSettings; 2],
     pub tdiv_idx: usize,
@@ -132,7 +147,7 @@ impl Default for Settings {
             ],
             tdiv_idx: 12, // 200 us/div
             hpos: 0.15,
-            trigger: TriggerSettings { source: 0, slope: Slope::Rising, mode: TrigMode::Auto, level: 1.6 },
+            trigger: TriggerSettings::default(),
             running: true,
             source: SourcePref::Auto,
         }

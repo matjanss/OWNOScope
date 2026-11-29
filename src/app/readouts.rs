@@ -79,8 +79,11 @@ impl OscApp {
                 ui.checkbox(&mut self.s.statistics, "Statistics")
                     .on_hover_text("Mean, extremes and spread of every reading over the triggered captures");
             });
-            ui.separator();
-            egui::ScrollArea::horizontal().id_salt("meas_scroll").show(ui, |ui| self.measurement_table(ui));
+            ui.add_space(8.0);
+            egui::ScrollArea::horizontal()
+                .id_salt("meas_scroll")
+                .auto_shrink([false, true])
+                .show(ui, |ui| self.measurement_table(ui));
         });
         ui.separator();
         ui.horizontal(|ui| {
