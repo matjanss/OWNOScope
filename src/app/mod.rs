@@ -25,6 +25,7 @@ use crate::spectrum::{self, Window};
 mod actions;
 mod controls;
 mod firmware_dialog;
+mod keys;
 mod readouts;
 mod screen;
 mod toolbar;
@@ -39,6 +40,8 @@ const TRIG_COLOR: Color32 = Color32::from_rgb(255, 140, 58);
 const CURSOR_COLOR: Color32 = Color32::from_rgb(140, 230, 140);
 const DELAY_COLOR: Color32 = Color32::from_rgb(255, 255, 255);
 const OVERLOAD_COLOR: Color32 = Color32::from_rgb(255, 90, 80);
+/// `cursor_ch` value for voltage cursors on the math trace.
+const MATH_CURSOR: usize = 2;
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default)]
@@ -104,7 +107,7 @@ impl Saved {
         let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
         let mut s: Saved = serde_json::from_str(&text).map_err(|e| e.to_string())?;
         sanitize(&mut s.settings);
-        s.cursor_ch = s.cursor_ch.min(1);
+        s.cursor_ch = s.cursor_ch.min(MATH_CURSOR);
         s.fft_source = s.fft_source.min(1);
         s.uart.channel = s.uart.channel.min(1);
         s.zoom_idx = s.zoom_idx.min(views::ZOOMS.len() - 1);
@@ -140,8 +143,8 @@ pub struct OscApp {
     shared: Arc<Shared>,
     frame: Option<Arc<Frame>>,
     analysis: Analysis,
-    /// What `analysis` was calculated for: visible window and delay setup.
-    analyzed: Option<(f64, f64, DelaySettings)>,
+    /// What `analysis` was calculated for: visible window, delay setup and math trace.
+    analyzed: Option<(f64, f64, DelaySettings, MathOp)>,
     acquisition: Option<std::thread::JoinHandle<()>>,
     auto: Option<AutoSet>,
     /// Clock for `auto`.
@@ -149,10 +152,12 @@ pub struct OscApp {
     stats: Stats,
     /// Statistics per channel and reading, in the order of `Metric::ALL`.
     meas_stats: [[Stats; Metric::ALL.len()]; 2],
+    math_stats: [Stats; Metric::ALL.len()],
     drag: Option<Drag>,
     scroll_acc: f32,
     show_log: bool,
     show_histogram: bool,
+    show_keys: bool,
     /// The user closed the firmware question without answering it.
     firmware_dismissed: bool,
     download: Option<mpsc::Receiver<Result<PathBuf, String>>>,
@@ -209,6 +214,8 @@ impl OscApp {
             started: Instant::now(),
             stats: Stats::default(),
             meas_stats: Default::default(),
+            math_stats: Default::default(),
+            show_keys: false,
             drag: None,
             scroll_acc: 0.0,
             show_log: false,
@@ -265,7 +272,10 @@ impl OscApp {
                 self.history.pop_front();
             }
             self.frame = Some(f);
-            self.analyzed = None;
+            // Analyse the new capture, but remember what the last one was analysed for.
+            if let Some(old) = &mut self.analyzed {
+                old.0 = f64::NAN;
+            }
             self.analyze();
             self.auto_set_frame();
             if self.frame.as_ref().is_some_and(|f| f.triggered) {
@@ -280,26 +290,30 @@ impl OscApp {
         }
         for c in 0..2 {
             let Some(m) = self.analysis.meas[c].filter(|_| !self.analysis.clipped[c]) else { continue };
-            for (metric, stats) in Metric::ALL.iter().zip(&mut self.meas_stats[c]) {
-                if let Some(v) = metric.value(&m) {
-                    stats.add(v);
-                }
-            }
+            add_readings(&mut self.meas_stats[c], &m);
+        }
+        if let Some(m) = self.analysis.math.filter(|_| !self.analysis.math_clipped) {
+            add_readings(&mut self.math_stats, &m);
         }
     }
 
     fn reset_statistics(&mut self) {
         self.stats = Stats::default();
         self.meas_stats = Default::default();
+        self.math_stats = Default::default();
     }
 
-    /// Recalculate when the capture, the visible window or the delay setup changed
-    /// (also while stopped).
+    /// Recalculate when the capture, the visible window, the delay setup or the math
+    /// trace changed (also while stopped).
     fn analyze(&mut self) {
         let Some(f) = &self.frame else { return };
-        let view = (self.s.settings.t_left(), self.s.settings.t_right(), self.s.delay);
+        let view = (self.s.settings.t_left(), self.s.settings.t_right(), self.s.delay, self.s.math);
         if self.analyzed != Some(view) {
-            self.analysis = analysis::analyze(f, view.0, view.1, &view.2);
+            // Readings of another math trace don't belong in the same statistics.
+            if self.analyzed.is_some_and(|old| old.3 != view.3) {
+                self.math_stats = Default::default();
+            }
+            self.analysis = analysis::analyze(f, view.0, view.1, &view.2, view.3);
             self.analyzed = Some(view);
         }
     }
@@ -331,9 +345,7 @@ impl OscApp {
         let ctx = ui.ctx().clone();
         self.handle_screenshot(&ctx);
         self.handle_image_request(&ctx);
-        if ctx.input(|i| i.key_pressed(egui::Key::Space)) && ctx.memory(|m| m.focused().is_none()) {
-            self.toggle_run();
-        }
+        self.handle_keys(&ctx);
         self.check_auto_set();
         self.take_frame();
         self.analyze();
@@ -366,8 +378,17 @@ impl OscApp {
         });
         self.log_window(&ctx);
         self.histogram_window(&ctx);
+        self.keys_window(&ctx);
         self.firmware_dialog(&ctx);
         self.push_settings();
+    }
+}
+
+fn add_readings(stats: &mut [Stats; Metric::ALL.len()], m: &measure::ChanMeas) {
+    for (metric, stats) in Metric::ALL.iter().zip(stats) {
+        if let Some(v) = metric.value(m) {
+            stats.add(v);
+        }
     }
 }
 
@@ -461,6 +482,15 @@ mod tests {
             let app = draw(s.clone(), size);
             let decoded = app.decoded().unwrap().unwrap();
             assert!(!decoded.characters.is_empty());
+        }
+        // Voltage cursors on the math trace, and with the math trace switched off.
+        for math in [MathOp::Mul, MathOp::Off] {
+            let s =
+                Saved { math, cursor_mode: CursorMode::Volts, cursor_ch: MATH_CURSOR, statistics: true, ..s.clone() };
+            let app = draw(s, [1360.0, 820.0]);
+            assert_eq!(app.analysis.math.is_some(), math != MathOp::Off);
+            assert_eq!(app.math_stats[Metric::Vpp as usize].n > 0, math != MathOp::Off);
+            assert_eq!(app.cursor_channel(), if math == MathOp::Off { 0 } else { MATH_CURSOR });
         }
         let xy = Saved { xy: true, persistence: true, cursor_mode: CursorMode::Volts, ..Saved::default() };
         draw(xy, [1360.0, 820.0]);

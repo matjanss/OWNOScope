@@ -26,24 +26,26 @@ impl OscApp {
             }
             if ui
                 .add(egui::Button::new("Single").min_size(vec2(60.0, 26.0)))
-                .on_hover_text("Capture one triggered frame, then stop")
+                .on_hover_text("Capture one triggered frame, then stop (S)")
                 .clicked()
             {
-                self.s.settings.trigger.mode = TrigMode::Single;
-                self.s.settings.running = true;
-                self.shared.single_done.store(false, Ordering::Relaxed);
+                self.single();
+            }
+            if ui
+                .add_enabled(self.can_force(), egui::Button::new("Force").min_size(vec2(52.0, 26.0)))
+                .on_hover_text("Capture now without waiting for the trigger (F)")
+                .on_disabled_hover_text("For Normal and Single mode while running: Auto captures by itself")
+                .clicked()
+            {
+                self.force_trigger();
             }
             let busy = self.auto.is_some();
             if ui
                 .add(egui::Button::new(if busy { "Cancel auto set" } else { "Auto set" }).min_size(vec2(70.0, 26.0)))
-                .on_hover_text("Find V/div, time/div and trigger level for the signals on the inputs")
+                .on_hover_text("Find V/div, time/div and trigger level for the signals on the inputs (A)")
                 .clicked()
             {
-                if busy {
-                    self.cancel_auto_set();
-                } else {
-                    self.auto_set();
-                }
+                self.toggle_auto_set();
             }
             ui.separator();
             ui.menu_button("File", |ui| {
@@ -67,6 +69,9 @@ impl OscApp {
             });
             if ui.button("Device log").clicked() {
                 self.show_log = !self.show_log;
+            }
+            if ui.button("Keys").on_hover_text("Keyboard shortcuts (F1)").clicked() {
+                self.show_keys = !self.show_keys;
             }
 
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -102,6 +107,32 @@ impl OscApp {
                 ui.add(egui::Label::new(RichText::new(text).color(color).strong()).truncate());
             });
         });
+    }
+
+    pub(super) fn single(&mut self) {
+        self.s.settings.trigger.mode = TrigMode::Single;
+        self.s.settings.running = true;
+        self.shared.single_done.store(false, Ordering::Relaxed);
+    }
+
+    pub(super) fn can_force(&self) -> bool {
+        self.st().running && self.st().trigger.mode != TrigMode::Auto
+    }
+
+    pub(super) fn force_trigger(&mut self) {
+        if self.can_force() {
+            // The capture thread must have the settings that allow it.
+            self.push_settings();
+            self.shared.force.store(true, Ordering::Release);
+        }
+    }
+
+    pub(super) fn toggle_auto_set(&mut self) {
+        if self.auto.is_some() {
+            self.cancel_auto_set();
+        } else {
+            self.auto_set();
+        }
     }
 
     pub(super) fn toggle_run(&mut self) {

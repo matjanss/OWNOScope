@@ -64,7 +64,6 @@ pub const SET_MULTI: Cmd = c("SET_MULTI", 0x06, 2);
 pub const SET_PEAKMODE: Cmd = c("SET_PEAKMODE", 0x09, 1);
 pub const SET_ROLLMODE: Cmd = c("SET_ROLLMODE", 0x0a, 1);
 pub const SET_CHL_ON: Cmd = c("SET_CHL_ON", 0x0b, 1);
-#[allow(dead_code)]
 pub const SET_FORCETRG: Cmd = c("SET_FORCETRG", 0x0c, 1);
 pub const SET_PHASEFINE: Cmd = c("SET_PHASEFINE", 0x18, 2);
 pub const SET_TRIGGER: Cmd = c("SET_TRIGGER", 0x24, 2);
@@ -381,7 +380,7 @@ impl Vds1022 {
                 on_mask |= 1 << ch;
             }
             let vb = cs.vdiv_idx.min(VDIV.len() - 1);
-            let pos0 = cs.offset_div * COUNTS_PER_DIV;
+            let pos0 = cs.hardware_offset_div() * COUNTS_PER_DIV;
             let comp = self.cal.comp[ch][vb] as f64;
             let ampl = self.cal.ampl[ch][vb] as f64;
             let zero = (comp - pos0 * ampl / 100.0).round().clamp(0.0, 4095.0) as u32;
@@ -412,8 +411,9 @@ impl Vds1022 {
         // Edge trigger level (counts, +10 for falling) with 10 counts of hysteresis.
         let t = &s.trigger;
         let tc = &s.ch[t.source];
-        let lvl = (t.level / tc.vdiv() * COUNTS_PER_DIV + tc.offset_div * COUNTS_PER_DIV).round() as i32;
-        let falling = t.slope == Slope::Falling;
+        // On an inverted channel the hardware sees the level and the edge mirrored.
+        let lvl = (tc.sign() * (t.level / tc.vdiv() + tc.offset_div) * COUNTS_PER_DIV).round() as i32;
+        let falling = (t.slope == Slope::Falling) != tc.invert;
         let v = (lvl + if falling { 10 } else { 0 }).clamp(-115, 125);
         self.cmd(SET_EDGE_LEVEL[t.source], u16le(v, v - 10))?;
         self.cmd(SET_FREQREF[t.source], ((v - 5) & 0xff) as u32)?;
@@ -434,7 +434,19 @@ impl Vds1022 {
 
     /// Normal/Single: has a triggered capture finished?
     pub fn capture_ready(&mut self) -> Result<bool, String> {
-        Ok(self.cmd(GET_DATAFINISHED, 0)?.1 != 0 && self.cmd(GET_TRIGGERED, 0)?.1 != 0)
+        Ok(self.capture_finished()? && self.cmd(GET_TRIGGERED, 0)?.1 != 0)
+    }
+
+    /// Take a capture now, without waiting for the trigger. `GET_DATAFINISHED`
+    /// reports it when done; `GET_TRIGGERED` stays 0.
+    pub fn force_trigger(&mut self) -> Result<(), String> {
+        self.cmd(SET_FORCETRG, 3)?;
+        Ok(())
+    }
+
+    /// Has a capture finished, triggered or not?
+    pub fn capture_finished(&mut self) -> Result<bool, String> {
+        Ok(self.cmd(GET_DATAFINISHED, 0)?.1 != 0)
     }
 
     /// Fetch one block per enabled channel. `Ok(None)` when the scope is busy.

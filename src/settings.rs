@@ -61,6 +61,18 @@ pub enum MathOp {
     Inv2,
 }
 
+impl MathOp {
+    /// Which channels the math trace is made from.
+    pub fn sources(self) -> [bool; 2] {
+        match self {
+            MathOp::Off => [false, false],
+            MathOp::Inv1 => [true, false],
+            MathOp::Inv2 => [false, true],
+            _ => [true, true],
+        }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum SourcePref {
     /// Use the scope when it is plugged in, otherwise show the demo signal.
@@ -90,11 +102,21 @@ pub struct ChannelSettings {
     pub offset_div: f64,
     /// Software low-pass cut-off in hertz; 0 is off.
     pub low_pass: f64,
+    /// Show and measure the channel upside down.
+    pub invert: bool,
 }
 
 impl Default for ChannelSettings {
     fn default() -> Self {
-        ChannelSettings { on: true, vdiv_idx: 7, coupling: Coupling::DC, probe: 1, offset_div: 0.0, low_pass: 0.0 }
+        ChannelSettings {
+            on: true,
+            vdiv_idx: 7,
+            coupling: Coupling::DC,
+            probe: 1,
+            offset_div: 0.0,
+            low_pass: 0.0,
+            invert: false,
+        }
     }
 }
 
@@ -107,9 +129,24 @@ impl Default for TriggerSettings {
 impl ChannelSettings {
     /// Voltage range the 8-bit converter can show right now: (lowest, highest).
     pub fn adc_range(&self) -> (f64, f64) {
-        let pos = self.offset_div * COUNTS_PER_DIV;
-        let k = self.vdiv() / COUNTS_PER_DIV;
-        ((-128.0 - pos) * k, (127.0 - pos) * k)
+        let (a, b) = (self.volts(-128.0), self.volts(127.0));
+        (a.min(b), a.max(b))
+    }
+
+    /// -1 for an inverted channel, otherwise 1.
+    pub fn sign(&self) -> f64 {
+        if self.invert { -1.0 } else { 1.0 }
+    }
+
+    /// Position the converter's input stage must use. For an inverted channel it is
+    /// mirrored, so that the part on screen is also the part the converter can see.
+    pub fn hardware_offset_div(&self) -> f64 {
+        self.sign() * self.offset_div
+    }
+
+    /// Volts at the probe tip, with inversion applied, for a converter reading.
+    pub fn volts(&self, counts: f64) -> f64 {
+        (self.sign() * counts - self.offset_div * COUNTS_PER_DIV) * self.vdiv() / COUNTS_PER_DIV
     }
 
     /// Effective volts per division at the probe tip.
@@ -153,6 +190,7 @@ impl Default for Settings {
                     probe: 1,
                     offset_div: 0.5,
                     low_pass: 0.0,
+                    invert: false,
                 },
                 ChannelSettings {
                     on: true,
@@ -161,6 +199,7 @@ impl Default for Settings {
                     probe: 1,
                     offset_div: -3.5,
                     low_pass: 0.0,
+                    invert: false,
                 },
             ],
             tdiv_idx: 12, // 200 us/div
@@ -245,6 +284,24 @@ pub fn fmt_si(v: f64, unit: &str) -> String {
     format!("{:.*} {prefix}{unit}", digits, x)
 }
 
+/// Format a value of the math trace. Squared volts and ratios get no SI prefix: a
+/// "mV²" would be read as a thousandth of a V², which it is not.
+pub fn fmt_unit(v: f64, unit: &str) -> String {
+    if unit != "V²" && !unit.is_empty() {
+        return fmt_si(v, unit);
+    }
+    if !v.is_finite() {
+        return format!("-- {unit}").trim_end().to_string();
+    }
+    // Four significant digits.
+    let digits = if v == 0.0 { 0 } else { (3 - v.abs().log10().floor() as i32).clamp(0, 9) as usize };
+    let mut text = format!("{v:.digits$}");
+    if text.contains('.') {
+        text = text.trim_end_matches('0').trim_end_matches('.').to_string();
+    }
+    format!("{text} {unit}").trim_end().to_string()
+}
+
 /// Short label for a knob setting, e.g. 0.5 -> "500 mV", 1e-4 -> "100 µs".
 pub fn fmt_knob(v: f64, unit: &str) -> String {
     let s = fmt_si(v, unit);
@@ -260,6 +317,30 @@ pub fn fmt_knob(v: f64, unit: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn inverted_channel_range_follows_the_screen() {
+        let mut c = ChannelSettings { offset_div: 2.0, ..ChannelSettings::default() };
+        let (lo, hi) = c.adc_range();
+        c.invert = true;
+        let (ilo, ihi) = c.adc_range();
+        // Same place on screen, apart from the converter's one extra negative count.
+        assert!((ilo - lo).abs() < 0.05 && (ihi - hi).abs() < 0.05, "{ilo} {ihi} / {lo} {hi}");
+        assert_eq!(c.hardware_offset_div(), -2.0);
+        // A reading at the hardware zero is 0 V; above it is now negative.
+        let zero = c.hardware_offset_div() * COUNTS_PER_DIV;
+        assert_eq!(c.volts(zero), 0.0);
+        assert!(c.volts(zero + 25.0) < -0.99);
+    }
+
+    #[test]
+    fn units_without_prefixes() {
+        assert_eq!(fmt_unit(0.002, "V"), "2.000 mV");
+        assert_eq!(fmt_unit(0.002, "V²"), "0.002 V²");
+        assert_eq!(fmt_unit(12.5, "V²"), "12.5 V²");
+        assert_eq!(fmt_unit(0.5, ""), "0.5");
+        assert_eq!(fmt_unit(f64::NAN, ""), "--");
+    }
+
     #[test]
     fn si_format() {
         assert_eq!(fmt_si(999.97e-6, "s"), "1.000 ms");

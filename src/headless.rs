@@ -8,7 +8,7 @@ use crate::acquisition::{self, Frame, Shared, SourceKind, Status};
 use crate::analysis;
 use crate::autoset::{AutoSet, Step};
 use crate::measure::{DelaySettings, Metric};
-use crate::settings::{Settings, SourcePref, fmt_knob, fmt_si};
+use crate::settings::{MathOp, Settings, SourcePref, fmt_knob, fmt_si};
 
 /// Run auto set on the scope (or the demo signal) and print what it settles on.
 pub fn autoset(demo: bool) -> Result<(), String> {
@@ -71,7 +71,7 @@ pub fn autoset(demo: bool) -> Result<(), String> {
         }
         let t = settings.trigger;
         println!("time {}/div, trigger CH{} at {}", fmt_knob(settings.tdiv(), "s"), t.source + 1, fmt_si(t.level, "V"));
-        let a = analysis::analyze(&f, settings.t_left(), settings.t_right(), &DelaySettings::default());
+        let a = analysis::analyze(&f, settings.t_left(), settings.t_right(), &DelaySettings::default(), MathOp::Off);
         println!("triggered: {}", f.triggered);
         for (c, m) in a.meas.iter().enumerate() {
             let Some(m) = m else { continue };
