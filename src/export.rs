@@ -3,20 +3,23 @@
 use crate::acquisition::{Frame, SourceKind};
 use crate::settings::Settings;
 
-/// The part of a capture between two times: `time_s,ch1_V,ch2_V`.
+/// The part of a capture between two times: `time_s,ch1_V,ch2_V`, with `_A` for a
+/// channel that shows current.
 pub fn to_csv(f: &Frame, t_left: f64, t_right: f64) -> String {
     let len = f.ch.iter().flatten().map(|d| d.len()).max().unwrap_or(0);
     let mut out = String::from("time_s");
     for c in 0..2 {
         if f.ch[c].is_some() {
-            out.push_str(&format!(",ch{}_V", c + 1));
+            out.push_str(&format!(",ch{}_{}", c + 1, f.settings.ch[c].unit()));
         }
     }
     out.push('\n');
     for i in f.range(t_left, t_right, len) {
         out.push_str(&format!("{:.9e}", f.t0 + i as f64 * f.dt));
-        for d in f.ch.iter().flatten() {
-            out.push_str(&format!(",{:.5}", d.get(i).copied().unwrap_or(f32::NAN)));
+        for (d, ch) in f.ch.iter().zip(&f.settings.ch).filter_map(|(d, ch)| Some((d.as_ref()?, ch))) {
+            let v = d.get(i).copied().unwrap_or(f32::NAN);
+            // Currents can be far smaller than five decimals show.
+            out.push_str(&if ch.current { format!(",{v:.6e}") } else { format!(",{v:.5}") });
         }
         out.push('\n');
     }
@@ -24,7 +27,7 @@ pub fn to_csv(f: &Frame, t_left: f64, t_right: f64) -> String {
 }
 
 /// Read back a file written by `to_csv`.
-pub fn from_csv(text: &str, settings: Settings) -> Result<Frame, String> {
+pub fn from_csv(text: &str, mut settings: Settings) -> Result<Frame, String> {
     let mut lines = text.lines().filter(|l| !l.trim().is_empty());
     let header: Vec<&str> = lines.next().ok_or("the file is empty")?.split(',').map(str::trim).collect();
     if header.first() != Some(&"time_s") {
@@ -32,10 +35,16 @@ pub fn from_csv(text: &str, settings: Settings) -> Result<Frame, String> {
     }
     let channels = header[1..]
         .iter()
-        .map(|&h| match h {
-            "ch1_V" => Ok(0),
-            "ch2_V" => Ok(1),
-            other => Err(format!("unknown column {other:?}")),
+        .map(|&h| {
+            let (c, current) = match h {
+                "ch1_V" => (0, false),
+                "ch2_V" => (1, false),
+                "ch1_A" => (0, true),
+                "ch2_A" => (1, true),
+                other => return Err(format!("unknown column {other:?}")),
+            };
+            settings.ch[c].current = current;
+            Ok(c)
         })
         .collect::<Result<Vec<usize>, String>>()?;
     let mut times = Vec::new();
@@ -94,6 +103,19 @@ mod tests {
         let g = from_csv(&to_csv(&f, 0.0, 1.0), f.settings).unwrap();
         assert!(g.ch[0].is_none());
         assert_eq!(g.ch[1].as_deref(), Some(&[1.0, 2.0, 3.0][..]));
+    }
+
+    #[test]
+    fn csv_keeps_the_unit() {
+        let mut s = Settings::default();
+        s.ch[1].current = true;
+        let f = frame(s, [Some(vec![1.0, 2.0]), Some(vec![2.5e-6, -1.0e-6])]);
+        let text = to_csv(&f, 0.0, 1.0);
+        assert!(text.starts_with("time_s,ch1_V,ch2_A\n"), "{text}");
+        // Read while both channels show volts.
+        let g = from_csv(&text, Settings::default()).unwrap();
+        assert_eq!(g.settings.ch.map(|c| c.current), [false, true]);
+        assert_eq!(g.ch, f.ch);
     }
 
     #[test]

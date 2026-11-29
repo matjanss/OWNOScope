@@ -28,7 +28,7 @@ impl Analysis {
     }
 }
 
-/// Smallest swing, in volts, that counts as a signal on a channel.
+/// Smallest swing, in the channel's unit, that counts as a signal on a channel.
 pub fn min_swing(s: &Settings, ch: usize) -> f64 {
     MIN_SWING_COUNTS * s.ch[ch].vdiv() / COUNTS_PER_DIV
 }
@@ -54,7 +54,15 @@ pub fn analyze(f: &Frame, t_left: f64, t_right: f64, ds: &DelaySettings, math: M
         let len = x.len().min(y.len());
         let r = f.range(t_left, t_right, len);
         let t0 = f.t0 + r.start as f64 * f.dt;
-        a.meas[1] = Some(ChanMeas { phase: measure::phase(&x[r.clone()], &y[r], t0, f.dt, &mx, &my), ..my });
+        let (x, y) = (&x[r.clone()], &y[r]);
+        // Power needs one channel in volts and the other in amps.
+        let power_factor = match (s.ch[0].current, s.ch[1].current) {
+            (false, true) => measure::power_factor(x, y, &mx, min_swing(s, 1)),
+            (true, false) => measure::power_factor(y, x, &my, min_swing(s, 0)),
+            _ => None,
+        };
+        let phase = measure::phase(x, y, t0, f.dt, &mx, &my);
+        a.meas[1] = Some(ChanMeas { phase, power_factor, ..my });
     }
     // The hardware frequency counter helps when the screen holds less than a period.
     for c in 0..2 {
@@ -108,18 +116,34 @@ pub fn math_trace(op: MathOp, f: &Frame) -> Option<MathTrace> {
     let [na, nb] = [min_swing(s, 0), min_swing(s, 1)];
     let largest =
         |d: &Option<Vec<f32>>| d.iter().flatten().filter(|v| v.is_finite()).fold(0.0f32, |m, v| m.max(v.abs())) as f64;
+    let [ua, ub] = [s.ch[0].unit(), s.ch[1].unit()];
+    // A sum of volts and amps is only a number.
+    let sum = if ua == ub { ua } else { "" };
     let (data, per_div, unit) = match op {
         MathOp::Off => return None,
-        MathOp::Add => (both(&|x, y| x + y)?, s.ch[0].vdiv(), "V"),
-        MathOp::Sub => (both(&|x, y| x - y)?, s.ch[0].vdiv(), "V"),
-        MathOp::Mul => (both(&|x, y| x * y)?, s.ch[0].vdiv() * s.ch[1].vdiv(), "V²"),
+        MathOp::Add => (both(&|x, y| x + y)?, s.ch[0].vdiv(), sum),
+        MathOp::Sub => (both(&|x, y| x - y)?, s.ch[0].vdiv(), sum),
+        MathOp::Mul => {
+            let unit = match (ua, ub) {
+                ("V", "V") => "V²",
+                ("A", "A") => "A²",
+                _ => "W",
+            };
+            (both(&|x, y| x * y)?, s.ch[0].vdiv() * s.ch[1].vdiv(), unit)
+        }
         MathOp::Div => {
             // Within a few ADC counts of zero the quotient is only noise.
             let zero = (3.0 * s.ch[1].vdiv() / COUNTS_PER_DIV) as f32;
-            (both(&|x, y| if y.abs() <= zero { f32::NAN } else { x / y })?, 1.0, "")
+            // Volts by amps is a resistance, with a scale to match the channels.
+            let (per_div, unit) = match (ua, ub) {
+                ("V", "A") => (s.ch[0].vdiv() / s.ch[1].vdiv(), "Ω"),
+                ("A", "V") => (s.ch[0].vdiv() / s.ch[1].vdiv(), "S"),
+                _ => (1.0, ""),
+            };
+            (both(&|x, y| if y.abs() <= zero { f32::NAN } else { x / y })?, per_div, unit)
         }
-        MathOp::Inv1 => (a.as_ref()?.iter().map(|x| -x).collect(), s.ch[0].vdiv(), "V"),
-        MathOp::Inv2 => (b.as_ref()?.iter().map(|x| -x).collect(), s.ch[1].vdiv(), "V"),
+        MathOp::Inv1 => (a.as_ref()?.iter().map(|x| -x).collect(), s.ch[0].vdiv(), ua),
+        MathOp::Inv2 => (b.as_ref()?.iter().map(|x| -x).collect(), s.ch[1].vdiv(), ub),
     };
     // How much the noise of the sources can move the result.
     let min_swing = match op {
@@ -140,7 +164,9 @@ pub fn math_trace(op: MathOp, f: &Frame) -> Option<MathTrace> {
 pub struct Comparable {
     source: crate::acquisition::SourceKind,
     tdiv_idx: usize,
-    channels: [(bool, usize, u16, Coupling, u64); 2],
+    channels: [(bool, usize, Coupling, u64); 2],
+    /// Current display and size of one unit.
+    scales: [(bool, u64); 2],
     average: u16,
     inverted: [bool; 2],
 }
@@ -150,7 +176,8 @@ pub fn comparable(f: &Frame) -> Comparable {
     Comparable {
         source: f.source,
         tdiv_idx: s.tdiv_idx,
-        channels: s.ch.map(|c| (c.on, c.vdiv_idx, c.probe, c.coupling, c.low_pass.to_bits())),
+        channels: s.ch.map(|c| (c.on, c.vdiv_idx, c.coupling, c.low_pass.to_bits())),
+        scales: s.ch.map(|c| (c.current, c.scale().to_bits())),
         average: s.average,
         inverted: s.ch.map(|c| c.invert),
     }
@@ -232,6 +259,55 @@ mod tests {
         let f = frame(Settings::default(), [Some(vec![1.0]), None]);
         assert!(math_trace(MathOp::Add, &f).is_none());
         assert_eq!(math_trace(MathOp::Inv1, &f).unwrap().data, vec![-1.0]);
+    }
+
+    #[test]
+    fn power_factor_needs_volts_and_amps() {
+        let mut s = Settings::default();
+        let waves = [Some(square(5000, 500, 0, -2.0, 2.0)), Some(square(5000, 500, 0, -1.0, 1.0))];
+        let read = |s| analyze(&frame(s, waves.clone()), 0.0, 1.0, &DelaySettings::default(), MathOp::Off).meas;
+        assert!(read(s)[1].unwrap().power_factor.is_none());
+        for current in [[false, true], [true, false]] {
+            (s.ch[0].current, s.ch[1].current) = (current[0], current[1]);
+            s.ch[0].volts_per_amp = 1.0;
+            s.ch[1].volts_per_amp = 1.0;
+            let m = read(s);
+            assert!((m[1].unwrap().power_factor.unwrap() - 1.0).abs() < 1e-6);
+            assert!(m[0].unwrap().power_factor.is_none());
+        }
+    }
+
+    #[test]
+    fn math_units_follow_the_channels() {
+        let unit = |current: [bool; 2], op| {
+            let mut s = Settings::default();
+            (s.ch[0].current, s.ch[1].current) = (current[0], current[1]);
+            math_trace(op, &frame(s, [Some(vec![1.0]), Some(vec![2.0])])).unwrap().unit
+        };
+        assert_eq!(unit([false, true], MathOp::Mul), "W");
+        assert_eq!(unit([true, true], MathOp::Mul), "A²");
+        assert_eq!(unit([false, true], MathOp::Div), "Ω");
+        assert_eq!(unit([true, false], MathOp::Div), "S");
+        assert_eq!(unit([true, true], MathOp::Div), "");
+        assert_eq!(unit([true, true], MathOp::Sub), "A");
+        assert_eq!(unit([false, true], MathOp::Add), "");
+        assert_eq!(unit([false, true], MathOp::Inv2), "A");
+    }
+
+    #[test]
+    fn a_capture_follows_a_changed_sensitivity() {
+        let s = Settings::default();
+        let f = frame(s, [Some(vec![0.5, -0.5]), Some(vec![1.0])]);
+        assert!(f.rescaled(&s).is_none());
+        let mut now = s;
+        now.ch[0].current = true;
+        now.ch[0].volts_per_amp = 0.05;
+        let g = f.rescaled(&now).unwrap();
+        assert_eq!(g.ch, [Some(vec![10.0, -10.0]), Some(vec![1.0])]);
+        assert!((g.settings.trigger.level - s.trigger.level * 20.0).abs() < 1e-9);
+        assert_ne!(comparable(&f), comparable(&g));
+        // And back again.
+        assert_eq!(g.rescaled(&s).unwrap().ch, f.ch);
     }
 
     #[test]

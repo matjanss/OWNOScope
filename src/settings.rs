@@ -104,6 +104,11 @@ pub struct ChannelSettings {
     pub low_pass: f64,
     /// Show and measure the channel upside down.
     pub invert: bool,
+    /// The input carries a current: show amps instead of volts.
+    pub current: bool,
+    /// Volts at the probe tip for one amp: the resistance of a shunt in ohms, or the
+    /// sensitivity of a current probe.
+    pub volts_per_amp: f64,
 }
 
 impl Default for ChannelSettings {
@@ -116,6 +121,8 @@ impl Default for ChannelSettings {
             offset_div: 0.0,
             low_pass: 0.0,
             invert: false,
+            current: false,
+            volts_per_amp: 0.1,
         }
     }
 }
@@ -144,14 +151,30 @@ impl ChannelSettings {
         self.sign() * self.offset_div
     }
 
-    /// Volts at the probe tip, with inversion applied, for a converter reading.
+    /// The value at the probe tip, in `unit`, with inversion applied, for a converter
+    /// reading.
     pub fn volts(&self, counts: f64) -> f64 {
         (self.sign() * counts - self.offset_div * COUNTS_PER_DIV) * self.vdiv() / COUNTS_PER_DIV
     }
 
-    /// Effective volts per division at the probe tip.
+    /// What the channel's values are in: volts, or amps with the current display.
+    pub fn unit(&self) -> &'static str {
+        if self.current { "A" } else { "V" }
+    }
+
+    /// Displayed units for one volt at the probe tip.
+    pub fn units_per_volt(&self) -> f64 {
+        if self.current { 1.0 / self.volts_per_amp } else { 1.0 }
+    }
+
+    /// Displayed units for one volt at the scope's input.
+    pub fn scale(&self) -> f64 {
+        self.probe as f64 * self.units_per_volt()
+    }
+
+    /// Effective volts (or amps) per division.
     pub fn vdiv(&self) -> f64 {
-        VDIV[self.vdiv_idx] * self.probe as f64
+        VDIV[self.vdiv_idx] * self.scale()
     }
 }
 
@@ -161,7 +184,7 @@ pub struct TriggerSettings {
     pub source: usize,
     pub slope: Slope,
     pub mode: TrigMode,
-    /// Trigger level at the probe tip, in volts.
+    /// Trigger level at the probe tip, in the unit of the source channel.
     pub level: f64,
 }
 
@@ -183,24 +206,8 @@ impl Default for Settings {
     fn default() -> Self {
         Settings {
             ch: [
-                ChannelSettings {
-                    on: true,
-                    vdiv_idx: 7,
-                    coupling: Coupling::DC,
-                    probe: 1,
-                    offset_div: 0.5,
-                    low_pass: 0.0,
-                    invert: false,
-                },
-                ChannelSettings {
-                    on: true,
-                    vdiv_idx: 7,
-                    coupling: Coupling::DC,
-                    probe: 1,
-                    offset_div: -3.5,
-                    low_pass: 0.0,
-                    invert: false,
-                },
+                ChannelSettings { offset_div: 0.5, ..ChannelSettings::default() },
+                ChannelSettings { offset_div: -3.5, ..ChannelSettings::default() },
             ],
             tdiv_idx: 12, // 200 us/div
             hpos: 0.15,
@@ -241,6 +248,11 @@ impl Settings {
         0.15 * self.ch[self.trigger.source].vdiv()
     }
 }
+
+/// Sensitivities on offer for the current display, in volts per amp.
+pub const SENSITIVITIES: [f64; 7] = [0.001, 0.01, 0.05, 0.1, 0.5, 1.0, 10.0];
+/// Limits of a freely entered sensitivity.
+pub const SENSITIVITY_RANGE: std::ops::RangeInclusive<f64> = 1e-6..=1e4;
 
 /// Probe attenuations on offer.
 pub const PROBES: [u16; 7] = [1, 10, 20, 50, 100, 500, 1000];
@@ -284,10 +296,10 @@ pub fn fmt_si(v: f64, unit: &str) -> String {
     format!("{:.*} {prefix}{unit}", digits, x)
 }
 
-/// Format a value of the math trace. Squared volts and ratios get no SI prefix: a
+/// Format a value of a trace. Squared units and ratios get no SI prefix: a
 /// "mV²" would be read as a thousandth of a V², which it is not.
 pub fn fmt_unit(v: f64, unit: &str) -> String {
-    if unit != "V²" && !unit.is_empty() {
+    if has_prefix(unit) {
         return fmt_si(v, unit);
     }
     if !v.is_finite() {
@@ -300,6 +312,11 @@ pub fn fmt_unit(v: f64, unit: &str) -> String {
         text = text.trim_end_matches('0').trim_end_matches('.').to_string();
     }
     format!("{text} {unit}").trim_end().to_string()
+}
+
+/// Whether values in this unit are written with an SI prefix.
+pub fn has_prefix(unit: &str) -> bool {
+    !unit.is_empty() && !unit.ends_with('²')
 }
 
 /// Short label for a knob setting, e.g. 0.5 -> "500 mV", 1e-4 -> "100 µs".
@@ -330,6 +347,19 @@ mod tests {
         let zero = c.hardware_offset_div() * COUNTS_PER_DIV;
         assert_eq!(c.volts(zero), 0.0);
         assert!(c.volts(zero + 25.0) < -0.99);
+    }
+
+    #[test]
+    fn current_display_converts_volts_to_amps() {
+        // A 0.1 ohm shunt behind a x10 probe: 1 V/div at the input is 100 A/div.
+        let mut c = ChannelSettings { probe: 10, vdiv_idx: 7, ..ChannelSettings::default() };
+        assert_eq!((c.vdiv(), c.unit()), (10.0, "V"));
+        c.current = true;
+        assert_eq!(c.unit(), "A");
+        assert!((c.vdiv() - 100.0).abs() < 1e-9);
+        assert!((c.volts(25.0) - 100.0).abs() < 1e-9);
+        assert_eq!(fmt_unit(0.002, "A²"), "0.002 A²");
+        assert_eq!(fmt_unit(0.002, "W"), "2.000 mW");
     }
 
     #[test]

@@ -41,7 +41,8 @@ impl OscApp {
             && let Some(r) = self.reference.clone()
         {
             for c in 0..2 {
-                if let (true, Some(d)) = (st.ch[c].on, &r.ch[c]) {
+                // A reference in volts says nothing on a scale in amps.
+                if let (true, Some(d)) = (st.ch[c].on && r.settings.ch[c].current == st.ch[c].current, &r.ch[c]) {
                     let pts = trace_points(&r, d, tl, tr, plot, &t_to_x, |v| v_to_y(c, v));
                     draw_trace(&clip, pts, Stroke::new(1.2, Color32::from_gray(200).gamma_multiply(0.55)));
                 }
@@ -203,12 +204,13 @@ impl OscApp {
                 };
                 info.push((
                     format!(
-                        "CH{} {}/div {}{}{}",
+                        "CH{} {}/div {}{}{}{}",
                         c + 1,
-                        fmt_knob(cs.vdiv(), "V"),
+                        fmt_knob(cs.vdiv(), cs.unit()),
                         cpl,
                         if cs.probe > 1 { format!(" ×{}", cs.probe) } else { String::new() },
-                        if cs.invert { " INV" } else { "" }
+                        if cs.invert { " INV" } else { "" },
+                        if cs.current { format!(" {}/A", fmt_knob(cs.volts_per_amp, "V")) } else { String::new() }
                     ),
                     CH_COLOR[c],
                 ));
@@ -234,14 +236,14 @@ impl OscApp {
                 "Trig CH{} {} {}  {}  {}",
                 ts + 1,
                 st.trigger.slope.symbol(),
-                fmt_si(st.trigger.level, "V"),
+                fmt_si(st.trigger.level, st.ch[ts].unit()),
                 mode,
                 if st.running { tstate } else { "STOPPED" }
             ),
             TRIG_COLOR,
         ));
         if let Some(m) = self.frame.as_ref().and_then(|f| analysis::math_trace(self.s.math, f)) {
-            let scale = if m.unit == "V" { fmt_knob(m.per_div, m.unit) } else { fmt_unit(m.per_div, m.unit) };
+            let scale = if has_prefix(m.unit) { fmt_knob(m.per_div, m.unit) } else { fmt_unit(m.per_div, m.unit) };
             info.push((format!("{} {scale}/div", math_label(self.s.math)), MATH_COLOR));
         }
         let mut y = plot.top() + 6.0;
@@ -297,6 +299,8 @@ impl OscApp {
                 Drag::Zoom => self.s.zoom_centre = x_to_t(p.x.clamp(plot.left(), plot.right())),
                 Drag::CursorT(i) => self.s.cursor_t[i] = x_to_t(p.x.clamp(plot.left(), plot.right())),
                 Drag::CursorV(i) => self.s.cursor_v[i] = y_to_cursor(p.y.clamp(plot.top(), plot.bottom())),
+                // Dragged on the spectrum, never on this screen.
+                Drag::CursorF(_) => {}
             }
         }
         if resp.drag_stopped() {
@@ -396,7 +400,7 @@ impl OscApp {
             return math.map_or((1.0, 0.0, "V"), |m| (m.per_div, 0.0, m.unit));
         }
         let cs = &self.st().ch[c];
-        (cs.vdiv(), cs.offset_div, "V")
+        (cs.vdiv(), cs.offset_div, cs.unit())
     }
 }
 

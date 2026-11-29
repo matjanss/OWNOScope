@@ -53,7 +53,7 @@ const HELP: [(&str, &str); 12] = [
     ("1  2", "Show or hide CH1 / CH2"),
     ("E", "Trigger edge: rising / falling"),
     ("H", "Trigger level to half of the signal"),
-    ("C", "Cursors: off / time / volts"),
+    ("C", "Cursors: off / time / level"),
     ("F1", "This list"),
 ];
 

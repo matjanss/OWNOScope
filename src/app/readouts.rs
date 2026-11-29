@@ -43,7 +43,8 @@ impl OscApp {
                     self.analysis.meas[c].filter(|_| on),
                     self.analysis.clipped[c],
                     on.then_some(&self.meas_stats[c]),
-                    "V",
+                    // The unit the readings were calculated in.
+                    self.frame.as_ref().map_or("V", |f| f.settings.ch[c].unit()),
                 );
             }
             if let Some(m) = self.frame.as_ref().and_then(|f| analysis::math_trace(self.s.math, f)) {
@@ -75,7 +76,8 @@ impl OscApp {
                 Some(v) => {
                     // Clipped readings are shown in red with a warning.
                     let t = RichText::new(metric.format_in(v, unit)).monospace();
-                    ui.label(if clipped { t.color(OVERLOAD_COLOR) } else { t });
+                    let wrong = clipped || metric.uses_both_channels() && self.analysis.clipped.contains(&true);
+                    ui.label(if wrong { t.color(OVERLOAD_COLOR) } else { t });
                 }
                 None => {
                     ui.label(RichText::new("--").weak());

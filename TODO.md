@@ -17,10 +17,10 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
       cursors, keyboard shortcuts, negative duty cycle
 
 ### Run A: readings and spectrum (SW, no scope needed)
-- [ ] Current display: volts converted to amps for shunts and current probes
-- [ ] More readings: crest factor; power factor (needs a voltage and a current channel,
+- [x] Current display: volts converted to amps for shunts and current probes
+- [x] More readings: crest factor; power factor (needs a voltage and a current channel,
       so after current display)
-- [ ] FFT: Hamming window, linear Vrms scale, cursors, list of frequency components
+- [x] FFT: Hamming window, linear Vrms scale, cursors, list of frequency components
 
 ### Run B: screen and references (SW, no scope needed)
 - [ ] Display options: dots, timed or infinite persistence, trace colours, grid

@@ -70,6 +70,11 @@ pub struct Saved {
     fft_window: Window,
     /// Index into the list of frequency spans.
     fft_span: usize,
+    /// Spectrum in RMS volts or amps instead of dB.
+    fft_linear: bool,
+    fft_cursors: bool,
+    /// Frequency cursors in hertz.
+    fft_cursor: [f64; 2],
     uart: UartSettings,
 }
 
@@ -96,6 +101,9 @@ impl Default for Saved {
             fft_source: 0,
             fft_window: Window::Hann,
             fft_span: 0,
+            fft_linear: false,
+            fft_cursors: false,
+            fft_cursor: [0.0; 2],
             uart: UartSettings::default(),
         }
     }
@@ -115,6 +123,7 @@ impl Saved {
         if !s.zoom_centre.is_finite() {
             s.zoom_centre = 0.0;
         }
+        s.fft_cursor = s.fft_cursor.map(|hz| if hz.is_finite() { hz.max(0.0) } else { 0.0 });
         s.delay.from_ch = s.delay.from_ch.min(1);
         s.delay.to_ch = s.delay.to_ch.min(1);
         Ok(s)
@@ -128,6 +137,7 @@ enum Drag {
     TrigPos,
     CursorT(usize),
     CursorV(usize),
+    CursorF(usize),
     Zoom,
 }
 
@@ -157,6 +167,8 @@ pub struct OscApp {
     scroll_acc: f32,
     show_log: bool,
     show_histogram: bool,
+    /// The list of frequencies found by the spectrum.
+    show_components: bool,
     show_keys: bool,
     /// The user closed the firmware question without answering it.
     firmware_dismissed: bool,
@@ -220,6 +232,7 @@ impl OscApp {
             scroll_acc: 0.0,
             show_log: false,
             show_histogram: false,
+            show_components: false,
             firmware_dismissed: false,
             download: None,
             download_error: None,
@@ -284,12 +297,25 @@ impl OscApp {
         }
     }
 
+    /// A changed probe ratio or current display also applies to the capture on screen.
+    fn rescale_frame(&mut self) {
+        let Some(f) = self.frame.as_ref().and_then(|f| f.rescaled(&self.s.settings)) else { return };
+        self.frame = Some(Arc::new(f));
+        self.analyzed = None;
+        self.history.clear();
+        self.reset_statistics();
+    }
+
     fn collect_statistics(&mut self) {
         if self.analysis.delay_is_valid(&self.s.delay) {
             self.stats.add(self.analysis.delay.unwrap().delay());
         }
         for c in 0..2 {
-            let Some(m) = self.analysis.meas[c].filter(|_| !self.analysis.clipped[c]) else { continue };
+            let Some(mut m) = self.analysis.meas[c].filter(|_| !self.analysis.clipped[c]) else { continue };
+            // Readings made from both channels are wrong if either one is overloaded.
+            if self.analysis.clipped.contains(&true) {
+                (m.phase, m.power_factor) = (None, None);
+            }
             add_readings(&mut self.meas_stats[c], &m);
         }
         if let Some(m) = self.analysis.math.filter(|_| !self.analysis.math_clipped) {
@@ -348,6 +374,7 @@ impl OscApp {
         self.handle_keys(&ctx);
         self.check_auto_set();
         self.take_frame();
+        self.rescale_frame();
         self.analyze();
 
         // fps of acquired frames
@@ -378,6 +405,7 @@ impl OscApp {
         });
         self.log_window(&ctx);
         self.histogram_window(&ctx);
+        self.components_window(&ctx);
         self.keys_window(&ctx);
         self.firmware_dialog(&ctx);
         self.push_settings();
@@ -399,6 +427,10 @@ fn sanitize(s: &mut Settings) {
             c.probe = 1;
         }
         c.offset_div = c.offset_div.clamp(-4.0, 4.0);
+        if !c.volts_per_amp.is_finite() {
+            c.volts_per_amp = ChannelSettings::default().volts_per_amp;
+        }
+        c.volts_per_amp = c.volts_per_amp.clamp(*SENSITIVITY_RANGE.start(), *SENSITIVITY_RANGE.end());
     }
     s.tdiv_idx = s.tdiv_idx.min(TDIV.len() - 1);
     s.hpos = s.hpos.clamp(0.0, 1.0);
@@ -497,6 +529,65 @@ mod tests {
     }
 
     #[test]
+    fn current_display_draws_and_measures_in_amps() {
+        let mut s = Saved {
+            math: MathOp::Mul,
+            cursor_mode: CursorMode::Volts,
+            cursor_ch: 1,
+            fft: true,
+            fft_source: 1,
+            statistics: true,
+            ..Saved::default()
+        };
+        s.settings.ch[1].current = true;
+        s.settings.ch[1].volts_per_amp = 10.0;
+        // 100 mA/div on screen, and a trigger level in volts on CH1.
+        let app = draw(s.clone(), [1360.0, 820.0]);
+        // The demo's 2.5 V across 10 ohms.
+        assert!((app.analysis.meas[1].unwrap().vmax - 0.25).abs() < 0.02);
+        assert_eq!(app.cursor_scale(1).2, "A");
+        assert_eq!(app.cursor_scale(MATH_CURSOR).2, "W");
+        s.xy = true;
+        let mut app = draw(s, [900.0, 560.0]);
+        // A new sensitivity takes the trigger level, cursors and capture with it.
+        app.s.settings.trigger.source = 1;
+        app.s.settings.trigger.level = 0.1;
+        app.s.cursor_v = [0.05, 0.2];
+        let before = app.st().ch[1];
+        app.s.settings.ch[1].volts_per_amp = 1.0;
+        app.follow_scale(1, before);
+        app.rescale_frame();
+        assert!((app.st().trigger.level - 1.0).abs() < 1e-9 && (app.s.cursor_v[1] - 2.0).abs() < 1e-9);
+        app.analyze();
+        assert!((app.analysis.meas[1].unwrap().vmax - 2.5).abs() < 0.2);
+    }
+
+    #[test]
+    fn linear_spectrum_with_cursors_and_list_draws() {
+        let s = Saved {
+            fft: true,
+            fft_linear: true,
+            fft_cursors: true,
+            fft_cursor: [1000.0, 3000.0],
+            fft_window: Window::Hamming,
+            // Enough periods on screen to separate the harmonics.
+            settings: Settings { tdiv_idx: 15, ..Settings::default() },
+            ..Saved::default()
+        };
+        for size in [[1360.0, 820.0], [900.0, 560.0]] {
+            let mut app = draw(s.clone(), size);
+            let (spec, unit) = app.spectrum().unwrap();
+            assert_eq!(unit, "V");
+            // The demo's 1 kHz square wave.
+            assert!((spec.components(5)[0].hz - 1000.0).abs() < 20.0);
+            app.show_components = true;
+            let ctx = egui::Context::default();
+            let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
+            output.textures_delta.clear();
+        }
+    }
+
+    #[test]
     fn partial_setup_files_get_defaults() {
         let s: Saved = serde_json::from_str(r#"{"settings": {"tdiv_idx": 3, "ch": [{"vdiv_idx": 2}, {}]}}"#).unwrap();
         assert_eq!(s.settings.tdiv_idx, 3);
@@ -515,9 +606,11 @@ mod tests {
     fn out_of_range_values_are_pulled_back() {
         let mut s = Settings { tdiv_idx: 999, hpos: 7.0, ..Settings::default() };
         s.ch[0].probe = 3;
+        s.ch[0].volts_per_amp = 0.0;
         s.ch[0].on = false;
         sanitize(&mut s);
         assert_eq!((s.tdiv_idx, s.hpos, s.ch[0].probe), (TDIV.len() - 1, 1.0, 1));
         assert_eq!(s.trigger.source, 1);
+        assert!(s.ch[0].volts_per_amp > 0.0);
     }
 }
