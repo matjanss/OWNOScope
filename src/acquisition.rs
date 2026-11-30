@@ -39,6 +39,8 @@ pub struct Frame {
     pub rolling: bool,
     pub source: SourceKind,
     pub seq: u64,
+    /// When the capture was taken, in seconds since 1970; 0 where a file does not say.
+    pub time: f64,
     /// The settings this capture was made with.
     pub settings: Settings,
     /// The samples as captured, where filtering or averaging changed them.
@@ -178,9 +180,19 @@ impl Shared {
 }
 
 fn chrono_like_now() -> String {
-    let d = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
-    let s = d.as_secs();
-    format!("{:02}:{:02}:{:02}.{:03}", (s / 3600) % 24, (s / 60) % 60, s % 60, d.subsec_millis())
+    clock_text(unix_time())
+}
+
+/// Seconds since 1970.
+pub fn unix_time() -> f64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs_f64()
+}
+
+/// The time of day (UTC) of a moment given in seconds since 1970.
+pub fn clock_text(unix: f64) -> String {
+    let ms = (unix.max(0.0) * 1000.0) as u64;
+    let s = ms / 1000;
+    format!("{:02}:{:02}:{:02}.{:03}", (s / 3600) % 24, (s / 60) % 60, s % 60, ms % 1000)
 }
 
 /// How far, in samples, the software trigger may be from where the hardware should
@@ -708,6 +720,7 @@ impl Runner {
             rolling: false,
             source,
             seq: self.seq,
+            time: unix_time(),
             settings: *s,
             unprocessed,
             overload: [false; 2],
@@ -778,6 +791,7 @@ impl Runner {
             rolling: !capture,
             source,
             seq: self.seq,
+            time: unix_time(),
             settings: *s,
             unprocessed,
             overload: [false; 2],

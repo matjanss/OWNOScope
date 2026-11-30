@@ -35,6 +35,8 @@ No Java, no Mono, no libusb: one Rust program for macOS (Apple silicon), Linux a
   and a histogram
 - Math trace: CH1 + − × ÷ CH2, or inverted CH1 / CH2, with its own readings,
   statistics and voltage cursors
+- Trend of any reading (and of the delay) over the triggered captures: a chart of its
+  value against time and a histogram, each saved as CSV
 - Time and level cursors, overload warning
 - "Measure between them" under the time cursors limits readings, statistics, delay and
   spectrum to that stretch of the signal; the rest of the screen is dimmed

@@ -419,10 +419,12 @@ pub struct Stats {
     pub max: f64,
     pub last: f64,
     pub history: std::collections::VecDeque<f64>,
+    /// When each value in `history` was captured, in seconds since 1970.
+    pub times: std::collections::VecDeque<f64>,
 }
 
 impl Stats {
-    pub fn add(&mut self, v: f64) {
+    pub fn add(&mut self, v: f64, time: f64) {
         if self.n == 0 {
             self.min = v;
             self.max = v;
@@ -434,8 +436,10 @@ impl Stats {
         self.max = self.max.max(v);
         self.last = v;
         self.history.push_back(v);
+        self.times.push_back(time);
         while self.history.len() > HISTORY {
             self.history.pop_front();
+            self.times.pop_front();
         }
     }
     pub fn mean(&self) -> f64 {
@@ -595,7 +599,7 @@ mod tests {
     fn statistics() {
         let mut s = Stats::default();
         for v in [1.0, 2.0, 3.0] {
-            s.add(v);
+            s.add(v, 0.0);
         }
         assert_eq!((s.n, s.min, s.max, s.mean()), (3, 1.0, 3.0, 2.0));
         assert!((s.std() - (2.0f64 / 3.0).sqrt()).abs() < 1e-12);

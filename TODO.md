@@ -63,8 +63,11 @@ Items, most useful first:
       Done: "Measure between them" under the time cursors; the math trace, decoding
       and the delay's edges follow where they are readings. Bench case "readings
       between cursors".
-- [ ] Trend of any reading: a chart of its value over captures, with time, next to the
+- [x] Trend of any reading: a chart of its value over captures, with time, next to the
       delay's, and a histogram of any reading; save both as CSV (SW, §17, §9)
+      Done: The Trend window (button under Statistics and beside the delay) replaces
+      the delay histogram; it holds the last 10000 triggered captures, times included.
+      No bench case of its own: capture times are checked by "capture history".
 - [ ] Capture history: keep the last N captures with their times (memory limit shown),
       stop and step back and forth through them, play them, save and open a series.
       With Normal triggering this stands in for segmented memory; show the dead time

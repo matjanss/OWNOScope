@@ -31,6 +31,9 @@ struct Info {
     /// The signal ran off the converter's range. Filtered or averaged samples in the
     /// file may not show that any more.
     overload: [bool; 2],
+    /// When the capture was taken, in seconds since 1970.
+    #[serde(default)]
+    time: f64,
 }
 
 /// A capture read from a file.
@@ -51,6 +54,7 @@ pub fn to_csv(f: &Frame, view: &Settings) -> String {
         triggered: f.triggered,
         hw_freq: f.hw_freq,
         overload: [0, 1].map(|c| analysis::overloaded(f, c, t_left, t_right)),
+        time: f.time,
     };
     let mut out = format!("{MARK}{}\ntime_s", serde_json::to_string(&info).unwrap_or_default());
     for c in 0..2 {
@@ -151,6 +155,7 @@ pub fn from_csv(text: &str, fallback: Settings) -> Result<Capture, String> {
         triggered: info.as_ref().is_none_or(|(i, _)| i.triggered),
         source: SourceKind::File,
         seq: 0,
+        time: info.as_ref().map_or(0.0, |(i, _)| i.time),
         settings,
         unprocessed: [None, None],
         overload: info.as_ref().map_or([false; 2], |(i, _)| i.overload),

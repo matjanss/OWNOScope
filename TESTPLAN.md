@@ -362,6 +362,9 @@ not wait for it.
 - [ ] Time cursors with "Measure between them": the rest dims, readings and spectrum
       follow while dragging a cursor. (Bench "readings between cursors"; screen not yet
       looked at.)
+- [ ] "Trend": pick CH1 frequency, CH2 mean, a math reading and the delay; chart,
+      histogram, pointer readout; "Save values…" and "Save histogram…" open in a
+      spreadsheet. (Screen not yet looked at.)
 
 ### Other platforms
 - [x] macOS (M4): download the release package; the scope connects, firmware downloads,

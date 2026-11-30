@@ -35,6 +35,7 @@ mod references;
 mod screen;
 mod theme;
 mod toolbar;
+mod trend;
 mod views;
 
 pub use actions::read_capture;
@@ -111,6 +112,8 @@ pub struct Saved {
     logic: [Threshold; 2],
     /// Draw the logic levels and thresholds the decoder works from.
     logic_trace: bool,
+    /// What the trend window shows.
+    trend: trend::TrendOf,
 }
 
 impl Default for Saved {
@@ -157,6 +160,7 @@ impl Default for Saved {
             spi: SpiSettings::default(),
             logic: Default::default(),
             logic_trace: true,
+            trend: Default::default(),
         }
     }
 }
@@ -219,6 +223,7 @@ impl Saved {
         s.fft_cursor = s.fft_cursor.map(|hz| if hz.is_finite() { hz.max(0.0) } else { 0.0 });
         s.delay.from_ch = s.delay.from_ch.min(1);
         s.delay.to_ch = s.delay.to_ch.min(1);
+        s.trend.trace = s.trend.trace.min(trend::DELAY);
     }
 }
 
@@ -273,7 +278,7 @@ pub struct OscApp {
     drag: Option<Drag>,
     scroll_acc: f32,
     show_log: bool,
-    show_histogram: bool,
+    show_trend: bool,
     /// The list of frequencies found by the spectrum.
     show_components: bool,
     /// The list of decoded characters.
@@ -370,7 +375,7 @@ impl OscApp {
             drag: None,
             scroll_acc: 0.0,
             show_log: false,
-            show_histogram: false,
+            show_trend: false,
             show_components: false,
             show_decoded: false,
             firmware_dismissed: false,
@@ -469,8 +474,9 @@ impl OscApp {
     }
 
     fn collect_statistics(&mut self) {
+        let time = self.frame.as_ref().map_or(0.0, |f| f.time);
         if self.analysis.delay_is_valid(&self.s.delay) {
-            self.stats.add(self.analysis.delay.unwrap().delay());
+            self.stats.add(self.analysis.delay.unwrap().delay(), time);
         }
         for c in 0..2 {
             let Some(mut m) = self.analysis.meas[c].filter(|_| !self.analysis.clipped[c]) else { continue };
@@ -478,10 +484,10 @@ impl OscApp {
             if self.analysis.clipped.contains(&true) {
                 (m.phase, m.power_factor) = (None, None);
             }
-            add_readings(&mut self.meas_stats[c], &m);
+            add_readings(&mut self.meas_stats[c], &m, time);
         }
         if let Some(m) = self.analysis.math.filter(|_| !self.analysis.math_clipped) {
-            add_readings(&mut self.math_stats, &m);
+            add_readings(&mut self.math_stats, &m, time);
         }
     }
 
@@ -606,7 +612,7 @@ impl OscApp {
             self.central(ui);
         });
         self.log_window(&ctx);
-        self.histogram_window(&ctx);
+        self.trend_window(&ctx);
         self.components_window(&ctx);
         self.decoded_window(&ctx);
         self.keys_window(&ctx);
@@ -617,10 +623,10 @@ impl OscApp {
     }
 }
 
-fn add_readings(stats: &mut [Stats; Metric::ALL.len()], m: &measure::ChanMeas) {
+fn add_readings(stats: &mut [Stats; Metric::ALL.len()], m: &measure::ChanMeas, time: f64) {
     for (metric, stats) in Metric::ALL.iter().zip(stats) {
         if let Some(v) = metric.value(m) {
-            stats.add(v);
+            stats.add(v, time);
         }
     }
 }
@@ -1184,6 +1190,32 @@ mod tests {
         app.analyze();
         assert!(app.analysis.meas[0].unwrap().freq.is_some());
         assert!(app.spectrum().unwrap().0.db.len() > bins);
+    }
+
+    #[test]
+    fn the_trend_of_any_reading_collects_with_its_times_and_draws() {
+        let s = Saved { math: MathOp::Add, ..Saved::default() };
+        let mut app = draw(s, [1360.0, 820.0]);
+        let freq = &app.meas_stats[0][Metric::Frequency as usize];
+        assert!(freq.history.len() > 1 && freq.history.len() == freq.times.len());
+        assert!(freq.times.iter().zip(freq.times.iter().skip(1)).all(|(a, b)| b >= a && *a > 1e9));
+        app.show_trend = true;
+        let ctx = egui::Context::default();
+        for trace in [0, 1, MATH_CURSOR, trend::DELAY] {
+            app.s.trend = trend::TrendOf { trace, metric: Metric::Vpp };
+            for _ in 0..2 {
+                let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
+                output.textures_delta.clear();
+            }
+        }
+        // Nothing collected, and a value that never changes.
+        app.reset_statistics();
+        let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
+        output.textures_delta.clear();
+        app.stats.add(1e-6, 5.0);
+        let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
+        output.textures_delta.clear();
+        app.on_exit();
     }
 
     #[test]

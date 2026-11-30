@@ -308,6 +308,7 @@ mod tests {
             rolling: false,
             source: SourceKind::Demo,
             seq: shot as u64,
+            time: 0.0,
             settings: *s,
             unprocessed: [None, None],
             overload: [false; 2],

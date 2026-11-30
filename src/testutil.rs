@@ -16,6 +16,7 @@ pub fn frame(settings: Settings, ch: [Option<Vec<f32>>; 2]) -> Frame {
         rolling: false,
         source: SourceKind::Demo,
         seq: 1,
+        time: 0.0,
         settings,
         unprocessed: [None, None],
         overload: [false; 2],
