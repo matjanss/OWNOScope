@@ -118,7 +118,12 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 ### Run 4: triggers made in software (SW; re-arm and keep the captures that match)
 Fewer triggers per second than hardware would give: say so in the window. Builds on the
 search of run 0.
-- [ ] Runt and window triggers (SW, §4)
+- [x] Runt and window triggers (SW, §4)
+      Done: "Software trigger…" in the trigger box (`src/softtrig.rs`). The capture
+      thread keeps only matching captures (history, statistics, mask test and logger
+      see no others), marks the match on screen and says how many a second it looks
+      at. Single runs the scope in Normal underneath; no averaging meanwhile; off at
+      each start. Bench cases "software runt trigger" and "software window trigger".
 - [ ] Timeout trigger (needs roll mode) and two-channel pattern trigger (SW, §4)
 - [ ] Zone trigger: the trace must pass, or stay clear of, a drawn area (SW, §4)
 - [ ] Protocol trigger after decoding: a byte, address or identifier (SW, §4)

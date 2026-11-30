@@ -29,6 +29,7 @@ mod processing;
 mod report;
 mod search;
 mod settings;
+mod softtrig;
 mod spectrum;
 mod sweep;
 #[cfg(test)]

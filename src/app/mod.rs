@@ -44,6 +44,7 @@ mod references;
 mod report_gather;
 mod screen;
 mod search_window;
+mod softtrig_window;
 mod theme;
 mod toolbar;
 mod trend;
@@ -157,6 +158,8 @@ pub struct Saved {
     log: crate::logger::Setup,
     mask: mask_window::MaskSetup,
     bode: bode_window::BodeSetup,
+    /// What the software trigger looks for. Whether it is on is not kept.
+    soft: crate::softtrig::Condition,
 }
 
 impl Default for Saved {
@@ -225,6 +228,7 @@ impl Default for Saved {
             log: Default::default(),
             mask: Default::default(),
             bode: Default::default(),
+            soft: Default::default(),
         }
     }
 }
@@ -305,6 +309,7 @@ impl Saved {
         s.search.channel = s.search.channel.min(1);
         s.mask.sanitize();
         s.bode.sanitize();
+        s.soft.sanitize();
         if !(s.log.interval.is_finite() && s.log.interval >= 0.0) {
             s.log.interval = 1.0;
         }
@@ -406,6 +411,9 @@ pub struct OscApp {
     /// Captures played per second.
     play_rate: f64,
     show_search: bool,
+    show_soft: bool,
+    /// Keep only the captures the software trigger matches.
+    soft_on: bool,
     found: search_window::Found,
     show_logger: bool,
     logging: bool,
@@ -518,6 +526,8 @@ impl OscApp {
             playing: None,
             play_rate: 10.0,
             show_search: false,
+            show_soft: false,
+            soft_on: false,
             found: Default::default(),
             show_logger: false,
             logging: false,
@@ -828,6 +838,7 @@ impl OscApp {
         self.log_window(&ctx);
         self.trend_window(&ctx);
         self.search_window(&ctx);
+        self.soft_window(&ctx);
         self.logger_window(&ctx);
         self.mask_window(&ctx);
         self.bode_window(&ctx);
@@ -838,6 +849,7 @@ impl OscApp {
         self.settings_window(&ctx);
         self.firmware_dialog(&ctx);
         self.calibration_dialog(&ctx);
+        self.sync_soft();
         self.push_settings();
     }
 }
@@ -1751,6 +1763,46 @@ mod tests {
         app.show_failures();
         pass(&mut app);
         assert_eq!(app.history_place(), Some((0, 1)));
+        app.on_exit();
+    }
+
+    /// Draw until something holds.
+    fn draw_until(app: &mut OscApp, ctx: &egui::Context, what: &str, holds: impl Fn(&OscApp) -> bool) {
+        let started = Instant::now();
+        while !holds(app) {
+            assert!(started.elapsed().as_secs() < 20, "{what}");
+            let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
+            output.textures_delta.clear();
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    }
+
+    #[test]
+    fn the_software_trigger_keeps_only_what_matches() {
+        use crate::softtrig::Kind;
+        let ctx = egui::Context::default();
+        let mut s = Saved::default();
+        s.settings.source = SourcePref::Demo;
+        let mut app = OscApp::build(&ctx, s, None);
+        draw_until(&mut app, &ctx, "a capture", |a| a.frame.is_some());
+        app.show_soft = true;
+        // The demo signal has no runt between these: nothing is kept.
+        (app.s.soft.kind, app.s.soft.low, app.s.soft.high) = (Kind::Runt, 50.0, 60.0);
+        app.soft_on = true;
+        draw_until(&mut app, &ctx, "captures looked at", |a| a.shared.soft.lock().unwrap().looked > 5);
+        assert_eq!(app.shared.soft.lock().unwrap().kept, 0);
+        let shown = app.frame.as_ref().unwrap().seq;
+        // Its edges pass through a band around 1.5 V: every capture is kept.
+        (app.s.soft.kind, app.s.soft.low, app.s.soft.high) = (Kind::Window, 1.0, 2.0);
+        draw_until(&mut app, &ctx, "captures kept", |a| a.frame.as_ref().is_some_and(|f| f.seq > shown + 20));
+        assert!(!app.soft_spans().is_empty());
+        // Single stops on a match.
+        app.single();
+        draw_until(&mut app, &ctx, "the single shot", |a| !a.st().running);
+        assert!(!app.soft_spans().is_empty());
+        app.soft_on = false;
+        app.toggle_run();
+        draw_until(&mut app, &ctx, "the trigger off", |a| a.shared.soft.lock().unwrap().condition.is_none());
         app.on_exit();
     }
 

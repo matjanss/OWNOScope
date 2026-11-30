@@ -134,7 +134,8 @@ impl OscApp {
                     }
                     Status::Connected(info) => {
                         if waiting && self.st().running {
-                            (format!("● Waiting for trigger · {info}"), pal.trigger)
+                            let what = if self.soft_on { "software trigger" } else { "trigger" };
+                            (format!("● Waiting for {what} · {info}"), pal.trigger)
                         } else {
                             (format!("● Scope connected · {info}"), pal.connected)
                         }

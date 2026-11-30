@@ -88,6 +88,13 @@ impl OscApp {
         self.draw_mask(&clip, &t_to_x, &v_to_y);
         self.draw_differences(&clip, plot, &t_to_x);
 
+        // What the software trigger kept the capture for
+        for (from, to) in self.soft_spans() {
+            let (a, b) = (t_to_x(from), t_to_x(to));
+            let band = Rect::from_x_y_ranges((a - 1.0)..=(b + 1.0).max(a + 1.0), plot.y_range());
+            clip.rect_filled(band, 0.0, pal.trigger.gamma_multiply(0.18));
+        }
+
         // What a search found
         for ((from, to), looked_at) in self.matches_on_screen() {
             let (a, b) = (t_to_x(from), t_to_x(to));

@@ -22,6 +22,7 @@ use crate::settings::{
     Acquire, COUNTS_PER_DIV, Coupling, Filter, MathOp, Settings, Slope, SourcePref, TDIV, TrigKind, TrigMode, WidthIs,
     fmt_knob, fmt_si, nearest_tdiv,
 };
+use crate::softtrig::{self, Condition, Kind as SoftKind};
 use crate::spectrum::{self, Hold, TraceMode, Window};
 use crate::sweep;
 
@@ -1844,6 +1845,77 @@ fn probe_corners(rig: &mut Rig) -> Check {
     Ok(format!("corners off by {:+.2} % and {:+.2} % at most", worst[0] * 100.0, worst[1] * 100.0))
 }
 
+/// Captures a software trigger keeps.
+fn soft_capture(rig: &mut Rig, s: Settings, c: &Condition, count: usize) -> Result<Vec<Arc<Frame>>, String> {
+    rig.scope.shared.soft.lock().unwrap().set(Some(c.clone()));
+    let frames = rig.capture(s, count);
+    let counts = {
+        let mut soft = rig.scope.shared.soft.lock().unwrap();
+        let counts = (soft.looked, soft.kept);
+        soft.set(None);
+        counts
+    };
+    let frames = frames.map_err(|e| format!("{e} ({} looked at, {} kept)", counts.0, counts.1))?;
+    for f in &frames {
+        let (from, to) = (f.settings.t_left(), f.settings.t_right());
+        if softtrig::find(f, c, from, to).is_none() && !f.settings.roll() {
+            return Err("a capture was kept that does not match".into());
+        }
+    }
+    Ok(frames)
+}
+
+/// A software trigger must keep nothing of this signal.
+fn soft_nothing(rig: &mut Rig, s: Settings, c: &Condition) -> Result<u64, String> {
+    // Let the signal settle before counting.
+    rig.scope.push(s);
+    std::thread::sleep(Duration::from_secs_f64(0.3 + 20.0 * s.tdiv()));
+    rig.scope.shared.soft.lock().unwrap().set(Some(c.clone()));
+    rig.scope.push(s);
+    std::thread::sleep(Duration::from_millis(1500));
+    let mut soft = rig.scope.shared.soft.lock().unwrap();
+    let (looked, kept) = (soft.looked, soft.kept);
+    soft.set(None);
+    drop(soft);
+    if kept > 0 || looked < 5 {
+        return Err(format!("{kept} of {looked} captures kept, expected none of several"));
+    }
+    Ok(looked)
+}
+
+/// A whole pulse of 10 µs and one of 1.5 µs, which a 50 kHz low-pass makes a runt of.
+const WHOLE: &str = "pulse 1 10us 40us";
+const SHORT: &str = "pulse 1 1500ns 40us";
+
+fn soft_pulses() -> Settings {
+    let mut s = base(20e-6);
+    s.ch[0].low_pass = 50e3;
+    s.trigger.level = 0.5;
+    s
+}
+
+fn soft_runt(rig: &mut Rig) -> Check {
+    let c = Condition { kind: SoftKind::Runt, low: 0.5, high: 2.4, ..Condition::default() };
+    rig.signal(&[WHOLE, "run period=1ms"])?;
+    let looked = soft_nothing(rig, soft_pulses(), &c)?;
+    rig.signal(&["stop", "clear", WHOLE, SHORT, "run period=1ms"])?;
+    let frames = soft_capture(rig, soft_pulses(), &c, CAPTURES)?;
+    let f = &frames[0];
+    let spans = softtrig::find(f, &c, f.settings.t_left(), f.settings.t_right()).unwrap_or_default();
+    Ok(format!("nothing of {looked} without one; {} runt at {:.1} µs", spans.len(), spans[0].0 * 1e6))
+}
+
+fn soft_window(rig: &mut Rig) -> Check {
+    // Left only by a pulse that gets above 2.4 V.
+    let c = Condition { kind: SoftKind::Window, low: -1.0, high: 2.4, ..Condition::default() };
+    rig.signal(&[SHORT, "run period=1ms"])?;
+    let looked = soft_nothing(rig, soft_pulses(), &c)?;
+    rig.signal(&["stop", "clear", WHOLE, SHORT, "run period=1ms"])?;
+    soft_capture(rig, soft_pulses(), &c, CAPTURES)?;
+    soft_capture(rig, soft_pulses(), &Condition { enters: true, ..c }, CAPTURES)?;
+    Ok(format!("nothing of {looked} below the top; leaving and entering kept"))
+}
+
 pub(super) fn all() -> Vec<Case> {
     let mut cases = vec![case("dc levels", dc_levels)];
     for (hz, duty) in [(50.0, 50.0), (1e3, 20.0), (100e3, 50.0), (1e6, 50.0), (10e6, 50.0)] {
@@ -1911,6 +1983,8 @@ pub(super) fn all() -> Vec<Case> {
     cases.push(case("filters", filters));
     cases.push(case("xy phase", xy_view_phase));
     cases.push(case("probe corners", probe_corners));
+    cases.push(case("software runt trigger", soft_runt));
+    cases.push(case("software window trigger", soft_window));
     cases
 }
 

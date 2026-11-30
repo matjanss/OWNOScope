@@ -479,6 +479,13 @@ impl OscApp {
                     );
                     ui.end_row();
                 });
+                ui.horizontal(|ui| {
+                    ui.toggle_value(&mut self.show_soft, "Software trigger…")
+                        .on_hover_text("Runts, windows and more: keep only the captures that match");
+                    if self.soft_on {
+                        ui.label(RichText::new("on").color(self.ui_pal().trigger).strong());
+                    }
+                });
                 ui.label(RichText::new("Tip: drag the orange marker on the right edge of the screen.").weak().small());
             });
     }

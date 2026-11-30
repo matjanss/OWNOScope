@@ -19,6 +19,7 @@ use crate::processing::{self, Averager, Band};
 use crate::settings::{
     ChannelSettings, Coupling, Filter, HDIVS, Settings, Slope, SourcePref, TrigKind, TrigMode, TriggerSettings, WidthIs,
 };
+use crate::softtrig::{self, SoftTrigger};
 use crate::vds1022::{self, ADC_LEAD, ROLL_LAG, ROLL_SAMPLES, SAMPLES, Vds1022};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -143,6 +144,7 @@ pub struct Shared {
     /// Captures go into the log.
     pub log_running: AtomicBool,
     pub mask: Mutex<MaskTest>,
+    pub soft: Mutex<SoftTrigger>,
     pub status: Mutex<Status>,
     pub waiting: AtomicBool,
     pub single_done: AtomicBool,
@@ -168,6 +170,7 @@ impl Shared {
             logger: Mutex::new(None),
             log_running: AtomicBool::new(false),
             mask: Default::default(),
+            soft: Default::default(),
             status: Mutex::new(Status::Starting),
             waiting: AtomicBool::new(false),
             single_done: AtomicBool::new(false),
@@ -423,7 +426,7 @@ struct Roll {
     key: RollKey,
     started: Instant,
     /// What the triggering below was set up for.
-    watching: Option<(TriggerSettings, f64)>,
+    watching: Option<(TriggerSettings, f64, Option<softtrig::Condition>)>,
     /// Earliest time, in seconds since the start, a trigger may happen at.
     armed: f64,
     /// A capture is being shown in Normal mode: the moving trace stays away.
@@ -686,6 +689,19 @@ impl Runner {
     }
 
     fn publish(&mut self, frame: Frame) {
+        // A capture the software trigger does not want ends here. Roll mode has looked
+        // already, and a forced capture is wanted as it is.
+        let software = {
+            let mut soft = self.shared.soft.lock().unwrap();
+            if !self.forcing && !frame.settings.roll() && !soft.judge(&frame) {
+                drop(soft);
+                self.shared.waiting.store(true, Ordering::Relaxed);
+                // The window shows how many have been looked at.
+                self.ctx.request_repaint_after(Duration::from_millis(200));
+                return;
+            }
+            soft.condition.is_some()
+        };
         // A single shot with averaging stops once the average is complete. Roll mode
         // does not average.
         let triggered = frame.triggered;
@@ -705,7 +721,8 @@ impl Runner {
         self.shared.frames.fetch_add(1, Ordering::Relaxed);
         let s = self.shared.settings.lock().unwrap();
         // A forced capture ends a single shot too, however far the average got.
-        let done = (triggered && complete) || self.forcing;
+        // The software trigger's captures count as triggered, and are not averaged.
+        let done = (triggered && complete) || software || self.forcing;
         self.forcing = false;
         // Single may have been chosen while this capture was on its way: only one made
         // in that mode ends it.
@@ -755,7 +772,9 @@ impl Runner {
             return None;
         }
         let mut c = cross.unwrap_or(expected);
-        if s.averaged() > 1 && cross.is_some() {
+        // Averaging would mix what the software trigger looks for into the rest.
+        let software = self.shared.soft.lock().unwrap().condition.is_some();
+        if s.averaged() > 1 && cross.is_some() && !software {
             // Put every capture's trigger between the same two samples before adding
             // it up. Whole samples only: resampling would widen fast edges.
             let by = c.ceil() as isize - expected.ceil() as isize;
@@ -820,18 +839,23 @@ impl Runner {
         let before = s.hpos * s.screen_samples() as f64;
         let after = s.screen_samples() as f64 - before;
         let roll = self.roll.as_mut()?;
-        if roll.watching != Some((s.trigger, s.hpos)) {
+        let soft = self.shared.soft.lock().unwrap().condition.clone();
+        let watched = Some((s.trigger, s.hpos, soft.clone()));
+        if roll.watching != watched {
             // Only what happens from now on counts, and the screen left of the
             // trigger point has to be full.
             let from = if roll.watching.is_some() { now } else { 0.0 };
             roll.armed = from.max(before * dt);
-            roll.watching = Some((s.trigger, s.hpos));
+            roll.watching = watched;
             roll.holding = false;
         }
-        let waiting = s.trigger.mode != TrigMode::Auto;
+        let waiting = s.trigger.mode != TrigMode::Auto || soft.is_some();
         let mut found = None;
         if waiting && !self.forcing {
-            let places = ch[s.trigger.source].as_ref().map(|d| trigger_places(d, s, dt)).unwrap_or_default();
+            let places = match &soft {
+                Some(c) => softtrig::places(c, s, dt, &ch),
+                None => ch[s.trigger.source].as_ref().map(|d| trigger_places(d, s, dt)).unwrap_or_default(),
+            };
             // When each sample was taken.
             let at = |x: f64| now - (len as f64 - 1.0 - x) * dt;
             found = places.into_iter().find(|&x| x + after <= (len - 1) as f64 && at(x) >= roll.armed);
@@ -845,7 +869,8 @@ impl Runner {
         self.shared.waiting.store(waiting && found.is_none() && !self.forcing, Ordering::Relaxed);
         let capture = found.is_some() || self.forcing;
         if capture {
-            roll.holding = s.trigger.mode == TrigMode::Normal;
+            // A software trigger's catch stays on screen in Auto mode too.
+            roll.holding = s.trigger.mode == TrigMode::Normal || (soft.is_some() && s.trigger.mode == TrigMode::Auto);
         } else if roll.holding && waiting {
             return None;
         }
@@ -919,7 +944,7 @@ impl Runner {
             self.roll = Some(Roll::new(s));
         }
         self.scope_gen = generation;
-        d.verbose = self.shared.frames.load(Ordering::Relaxed) < 3;
+        d.verbose = self.seq < 3;
         // Counted before the samples are fetched, so none older than the trace get in.
         let (taken, _) = self.roll.as_ref().unwrap().progress(s);
         let len = taken.saturating_sub(ROLL_LAG).min(ROLL_SAMPLES as u64) as usize;
@@ -947,13 +972,19 @@ impl Runner {
         let d = self.scope.as_mut().unwrap();
         if self.scope_gen != generation {
             d.verbose = true;
-            d.configure(s)?;
+            let mut wanted = *s;
+            // One capture and no more would leave the software trigger with one to
+            // look at.
+            if wanted.trigger.mode == TrigMode::Single && self.shared.soft.lock().unwrap().condition.is_some() {
+                wanted.trigger.mode = TrigMode::Normal;
+            }
+            d.configure(&wanted)?;
             self.scope_gen = generation;
             // Configuring re-arms the trigger and would drop an earlier force.
             self.send_force = true;
         }
         // Log the first few polls in full, then stay quiet.
-        d.verbose = self.shared.frames.load(Ordering::Relaxed) < 3;
+        d.verbose = self.seq < 3;
 
         if s.trigger.mode != TrigMode::Auto {
             // Normal / Single: wait for a finished, triggered capture.
