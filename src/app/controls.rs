@@ -170,6 +170,8 @@ impl OscApp {
                     .on_hover_text("Gain and phase of CH2 against CH1 over frequency");
                 ui.toggle_value(&mut self.show_probe, "Probe compensation…")
                     .on_hover_text("Judge a square wave while turning a probe's screw");
+                ui.toggle_value(&mut self.show_spectrogram, "Spectrogram…")
+                    .on_hover_text("Spectra over time, as a waterfall picture");
             });
             self.connection_box(ui);
         });

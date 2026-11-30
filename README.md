@@ -514,6 +514,20 @@ the next one: rounded corners mean under-compensated, peaks over-compensated, wi
 1 % of the step is good. Turn the screw; the helper says whether it is getting better
 or worse. Which way to turn differs between probes.
 
+## Spectrogram
+
+"Spectrogram…" draws spectra over time as colours: frequency across, time downwards.
+
+- **Over captures**: a row for each capture, up to 400, the newest at the bottom. A
+  change of ranges, timebase, channel or window starts again. Time between captures is
+  not to scale.
+- **Within the capture**: stretches of the capture on screen (128 to 2048 samples,
+  overlapping by three quarters), so a change within one record shows. Long stretches
+  give fine frequencies and coarse times.
+
+It uses the frequency span of the spectrum view; pointing at the picture reads
+frequency, level and time, and "Save values…" writes every row as CSV.
+
 ## Decoder files
 
 "Serial decode" → "List" → "Save CSV…" writes one line per result, in time order.

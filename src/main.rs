@@ -35,6 +35,7 @@ mod selftest;
 mod server;
 mod settings;
 mod softtrig;
+mod spectrogram;
 mod spectrum;
 mod sweep;
 #[cfg(test)]

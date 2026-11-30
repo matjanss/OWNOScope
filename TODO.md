@@ -207,7 +207,9 @@ present wiring are marked unverified in the code and in CLAUDE.md.
       Done: It does not (the trigger bytes repeat samples 2490..2589), so not built.
 
 ### Run 7: deeper analysis (SW)
-- [ ] Spectrogram / waterfall of spectra over time (SW, §15)
+- [x] Spectrogram / waterfall of spectra over time (SW, §15)
+      Done: "Spectrogram…" window (`src/spectrogram.rs`), over captures or within one.
+      Bench case "spectrogram".
 - [ ] Zoom FFT (chirp-Z) for a narrow span at finer steps (SW, §15)
 - [ ] Eye diagram for slow signals, with the bit clock recovered (SW, §9)
 - [ ] Jitter of one signal: period and edge timing over captures (SW, §9)

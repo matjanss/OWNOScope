@@ -28,6 +28,7 @@ use crate::settings::{
     WidthIs, fmt_knob, fmt_si, nearest_tdiv,
 };
 use crate::softtrig::{self, Condition, Field, Kind as SoftKind, Lasts, TrigZone, Want};
+use crate::spectrogram::{self, Waterfall};
 use crate::spectrum::{self, Hold, TraceMode, Window};
 use crate::sweep;
 use serde_json::{Value, json};
@@ -1324,6 +1325,34 @@ fn long_holdoff(rig: &mut Rig) -> Check {
     Ok(format!("captures {apart:.3} s apart with 2 s holdoff"))
 }
 
+/// Rows of a spectrogram follow the frequency of the signal.
+fn spectrogram_rows(rig: &mut Rig) -> Check {
+    let mut waterfall = Waterfall::default();
+    let mut text = Vec::new();
+    for hz in [1000.0, 3000.0] {
+        rig.signal(&[&format!("square 1 {hz}")])?;
+        for f in rig.capture(base(2e-3), CAPTURES)? {
+            let d = f.ch[0].as_ref().ok_or("no CH1")?;
+            waterfall.push(f.time, spectrum::spectrum(d, f.dt, Window::Hann).ok_or("no spectrum")?);
+            let (found, _) = waterfall.rows.back().and_then(|r| r.spectrum.peak()).ok_or("no peak")?;
+            near("the row's peak", found, hz, 20.0)?;
+        }
+        text.push(format!("{hz} Hz"));
+    }
+    // And the stretches of one capture, which holds the signal throughout.
+    let f = rig.capture(base(2e-3), 1)?.remove(0);
+    let cut = spectrogram::within(f.ch[0].as_ref().ok_or("no CH1")?, f.t0, f.dt, Window::Hann, 1024);
+    for r in &cut.rows {
+        near("a stretch's peak", r.spectrum.peak().ok_or("no peak")?.0, 3000.0, 100.0)?;
+    }
+    Ok(format!(
+        "{} rows peaked at {}, {} stretches at 3 kHz",
+        waterfall.rows.len(),
+        text.join(" then "),
+        cut.rows.len()
+    ))
+}
+
 /// Both channels on one signal read no phase between them.
 fn in_phase(rig: &mut Rig) -> Check {
     rig.signal(&["pair 1000"])?;
@@ -2385,6 +2414,7 @@ pub(super) fn all() -> Vec<Case> {
     cases.push(case("external trigger unwired", external_trigger));
     cases.push(case("multi port", multi_port));
     cases.push(case("long holdoff", long_holdoff));
+    cases.push(case("spectrogram", spectrogram_rows));
     cases
 }
 

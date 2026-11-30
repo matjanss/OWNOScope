@@ -47,6 +47,7 @@ mod screen;
 mod search_window;
 mod selftest_dialog;
 mod softtrig_window;
+mod spectrogram_window;
 mod theme;
 mod toolbar;
 mod trend;
@@ -452,6 +453,8 @@ pub struct OscApp {
     show_mask: bool,
     show_bode: bool,
     show_probe: bool,
+    show_spectrogram: bool,
+    spectrogram: spectrogram_window::Spectrogram,
     probe_help: probe_window::ProbeHelp,
     bode: bode_window::BodeState,
     /// The spectrum over many captures, and the number of the last one in it.
@@ -571,6 +574,8 @@ impl OscApp {
             show_mask: false,
             show_bode: false,
             show_probe: false,
+            show_spectrogram: false,
+            spectrogram: Default::default(),
             probe_help: Default::default(),
             bode: Default::default(),
             spectrum_hold: Default::default(),
@@ -883,6 +888,7 @@ impl OscApp {
         self.mask_window(&ctx);
         self.bode_window(&ctx);
         self.probe_window(&ctx);
+        self.spectrogram_window(&ctx);
         self.components_window(&ctx);
         self.decoded_window(&ctx);
         self.keys_window(&ctx);
@@ -1423,6 +1429,29 @@ mod tests {
             let mut output = ctx.run_ui(input, |ui| app.draw(ui));
             output.textures_delta.clear();
         }
+        app.on_exit();
+    }
+
+    #[test]
+    fn the_spectrogram_collects_captures_and_cuts_one_up() {
+        let ctx = egui::Context::default();
+        let mut s = Saved::default();
+        s.settings.source = SourcePref::Demo;
+        let mut app = OscApp::build(&ctx, s, None);
+        app.show_spectrogram = true;
+        let pass = |app: &mut OscApp| {
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| app.draw(ui));
+            output.textures_delta.clear();
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        };
+        let started = Instant::now();
+        while app.spectrogram.rows() < 4 {
+            assert!(started.elapsed().as_secs() < 20, "no rows arrived");
+            pass(&mut app);
+        }
+        app.spectrogram.look_within();
+        pass(&mut app);
+        assert!(app.spectrogram.rows() > 20);
         app.on_exit();
     }
 

@@ -1,0 +1,215 @@
+//! The spectrogram window: a waterfall of the spectra of captures as they come, or of
+//! the stretches of the capture on screen.
+
+use super::views::SPANS;
+use super::*;
+use crate::spectrogram::{self, SEGMENTS, Waterfall};
+
+pub(super) struct Spectrogram {
+    /// Of the capture on screen instead of over captures.
+    within: bool,
+    segment: usize,
+    /// How far down from the strongest the colours reach, in dB.
+    range: f64,
+    waterfall: Waterfall,
+    /// Newest capture taken in, and what the rows were made with.
+    seen: u64,
+    made_with: Option<(analysis::Comparable, usize, Window, bool, usize, u64)>,
+    /// The picture, and what it was made from.
+    texture: Option<((u64, u64, u64, u64), egui::TextureHandle)>,
+}
+
+impl Default for Spectrogram {
+    fn default() -> Self {
+        Spectrogram {
+            within: false,
+            segment: 512,
+            range: 60.0,
+            waterfall: Waterfall::default(),
+            seen: 0,
+            made_with: None,
+            texture: None,
+        }
+    }
+}
+
+#[cfg(test)]
+impl Spectrogram {
+    pub(super) fn rows(&self) -> usize {
+        self.waterfall.rows.len()
+    }
+
+    pub(super) fn look_within(&mut self) {
+        self.within = true;
+    }
+}
+
+/// Pixels across the picture.
+const WIDTH: usize = 600;
+
+impl OscApp {
+    /// Take in what is new since the last look.
+    fn collect_spectrogram(&mut self) {
+        let Some(newest) = self.frame.clone() else { return };
+        let c = self.s.fft_source.min(1);
+        let window = self.s.fft_window;
+        let (within, segment) = (self.spectrogram.within, self.spectrogram.segment);
+        // Within one capture the rows are that capture's; over captures they go on.
+        let which = if within { newest.seq } else { 0 };
+        let with = (analysis::comparable(&newest), c, window, within, segment, which);
+        let g = &mut self.spectrogram;
+        if g.made_with.as_ref() != Some(&with) {
+            g.made_with = Some(with);
+            g.seen = 0;
+            let changes = g.waterfall.changes + 1;
+            g.waterfall = Waterfall { changes, ..Default::default() };
+        } else if within {
+            return;
+        }
+        if within {
+            if let Some(d) = &newest.ch[c] {
+                let changes = g.waterfall.changes;
+                g.waterfall = spectrogram::within(d, newest.t0, newest.dt, window, segment);
+                g.waterfall.changes += changes;
+            }
+            return;
+        }
+        let mut frames = self.shared.history.lock().unwrap().newer_than(g.seen);
+        if g.seen == 0 || !frames.iter().any(|f| f.seq == newest.seq) {
+            frames = vec![newest.clone()];
+        }
+        g.seen = newest.seq;
+        for f in frames {
+            if analysis::comparable(&f) == analysis::comparable(&newest)
+                && let Some(d) = &f.ch[c]
+                && let Some(s) = spectrum::spectrum(d, f.dt, window)
+            {
+                self.spectrogram.waterfall.push(f.time, s);
+            }
+        }
+    }
+
+    pub(super) fn spectrogram_window(&mut self, ctx: &egui::Context) {
+        if !self.show_spectrogram {
+            // Nothing is kept for a closed window.
+            self.spectrogram.waterfall.clear();
+            self.spectrogram.made_with = None;
+            return;
+        }
+        self.collect_spectrogram();
+        let mut open = true;
+        let mut save = None;
+        let pal = self.screen_pal();
+        tool_window("Spectrogram").open(&mut open).default_size([660.0, 460.0]).show(ctx, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                for c in 0..2 {
+                    let name = self.s.settings.channel_label(c);
+                    ui.selectable_value(&mut self.s.fft_source, c, name);
+                }
+                ui.separator();
+                ui.selectable_value(&mut self.spectrogram.within, false, "Over captures")
+                    .on_hover_text("A row for each capture, the newest at the bottom");
+                ui.selectable_value(&mut self.spectrogram.within, true, "Within the capture")
+                    .on_hover_text("Rows for stretches of the capture on screen, from its start to its end");
+                if self.spectrogram.within {
+                    egui::ComboBox::from_id_salt("segment")
+                        .selected_text(format!("{} samples", self.spectrogram.segment))
+                        .show_ui(ui, |ui| {
+                            for n in SEGMENTS {
+                                ui.selectable_value(&mut self.spectrogram.segment, n, format!("{n} samples"));
+                            }
+                        })
+                        .response
+                        .on_hover_text("Longer stretches: finer frequencies, coarser times");
+                }
+            });
+            ui.horizontal_wrapped(|ui| {
+                egui::ComboBox::from_id_salt("spectrogram window").selected_text(self.s.fft_window.label()).show_ui(
+                    ui,
+                    |ui| {
+                        for w in Window::ALL {
+                            ui.selectable_value(&mut self.s.fft_window, w, w.label());
+                        }
+                    },
+                );
+                ui.label("Colours over");
+                ui.add(egui::DragValue::new(&mut self.spectrogram.range).speed(0.5).range(20.0..=100.0).suffix(" dB"));
+                if !self.spectrogram.within && ui.button("Clear").clicked() {
+                    self.spectrogram.waterfall.clear();
+                }
+                if ui.button("Save values…").clicked() {
+                    save = Some(spectrogram::to_csv(&self.spectrogram.waterfall));
+                }
+            });
+            let g = &mut self.spectrogram;
+            let Some(first) = g.waterfall.rows.front() else {
+                ui.label("No signal for the spectrum.");
+                return;
+            };
+            // The frequencies of the spectrum view's span.
+            let max_hz = first.spectrum.max_hz();
+            let width = max_hz * SPANS[self.s.fft_span.min(SPANS.len() - 1)];
+            let from = self.s.fft_from.clamp(0.0, (max_hz - width).max(0.0));
+            let until = from + width;
+            let top =
+                g.waterfall.rows.iter().flat_map(|r| r.spectrum.db.iter().copied()).fold(f32::MIN, f32::max) as f64;
+            // In steps, so that the colours do not flicker from capture to capture.
+            let top = (top / 5.0).ceil() * 5.0;
+            let rows = g.waterfall.rows.len();
+            let key = (g.waterfall.changes, from.to_bits(), until.to_bits(), (top - g.range).to_bits() ^ top.to_bits());
+            if g.texture.as_ref().is_none_or(|t| t.0 != key) {
+                let levels = spectrogram::picture(&g.waterfall, from, until, WIDTH, top, g.range);
+                let rgb: Vec<u8> = levels.iter().flat_map(|&v| spectrogram::colour(v)).collect();
+                let image = egui::ColorImage::from_rgb([WIDTH, rows], &rgb);
+                let options = egui::TextureOptions::NEAREST;
+                g.texture = Some((key, ui.ctx().load_texture("spectrogram", image, options)));
+            }
+            let size = vec2(ui.available_width().max(100.0), (ui.available_height() - 20.0).max(100.0));
+            let (rect, resp) = ui.allocate_exact_size(size, Sense::hover());
+            let p = ui.painter_at(rect);
+            p.rect_filled(rect, 0.0, pal.background);
+            // Over captures the picture fills from the top until there are enough rows.
+            let filled = if g.within { 1.0 } else { (rows as f32 / 100.0).min(1.0) };
+            let shown = Rect::from_min_size(rect.min, vec2(rect.width(), rect.height() * filled));
+            if let Some((_, texture)) = &g.texture {
+                let uv = Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0));
+                p.image(texture.id(), shown, uv, Color32::WHITE);
+            }
+            let newest = g.waterfall.rows.back().map_or(0.0, |r| r.time);
+            let when = |time: f64| match g.within {
+                true => fmt_si(time, "s"),
+                false => format!("{:.1} s before the newest", newest - time),
+            };
+            let (first, last) = (g.waterfall.rows[0].time, newest);
+            let font = FontId::monospace(11.0);
+            let label = |at: Pos2, align: Align2, text: String| pal.overlay_box(&p, at, align, &text, pal.text);
+            label(rect.left_top() + vec2(4.0, 4.0), Align2::LEFT_TOP, when(first));
+            label(shown.left_bottom() + vec2(4.0, -4.0), Align2::LEFT_BOTTOM, when(last));
+            ui.horizontal(|ui| {
+                let third = ui.available_width() / 3.0;
+                for (hz, align) in
+                    [(from, egui::Align::Min), ((from + until) / 2.0, egui::Align::Center), (until, egui::Align::Max)]
+                {
+                    let layout = egui::Layout::top_down(align);
+                    ui.allocate_ui_with_layout(vec2(third - 6.0, 14.0), layout, |ui| {
+                        ui.label(RichText::new(fmt_si(hz, "Hz")).font(font.clone()));
+                    });
+                }
+            });
+            if let Some(at) = resp.hover_pos().filter(|p| shown.contains(*p)) {
+                let hz = from + ((at.x - rect.left()) / rect.width()) as f64 * (until - from);
+                let row = (((at.y - shown.top()) / shown.height()) * rows as f32) as usize;
+                if let Some(r) = g.waterfall.rows.get(row.min(rows - 1)) {
+                    let unit = self.s.settings.ch[self.s.fft_source.min(1)].unit();
+                    let (offset, name) = self.s.fft_db_unit.scale(unit);
+                    let level = r.spectrum.level_at(hz) as f64 + offset;
+                    resp.on_hover_text_at_pointer(format!("{}  {level:.1} {name}\n{}", fmt_si(hz, "Hz"), when(r.time)));
+                }
+            }
+        });
+        self.show_spectrogram = open;
+        if let Some(text) = save {
+            self.save_text(text, "spectrogram.csv");
+        }
+    }
+}
