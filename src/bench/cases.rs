@@ -461,6 +461,31 @@ fn compare_reference(rig: &mut Rig) -> Check {
     Ok(format!("same level: RMS {:.3} V; 1.7 V lower: RMS {:.2} V, all outside", same.rms, lower.rms))
 }
 
+/// Five seconds of every sample at 100 kS/s: each period of a 1 kHz square has to
+/// be 100 samples, so none is missing and none is there twice.
+fn gapless_recording(rig: &mut Rig) -> Check {
+    rig.signal(&["square 1 1000"])?;
+    let s = base(5e-3);
+    let file = std::env::temp_dir().join("ownoscope-bench-record.csv");
+    rig.scope.push(s);
+    let text = rig.scope.record(&s, file.clone(), 5.0)?;
+    let csv = std::fs::read_to_string(&file).map_err(|e| e.to_string())?;
+    let _ = std::fs::remove_file(&file);
+    let ch1: Vec<f32> = csv.lines().skip(1).filter_map(|l| l.split(',').nth(1)?.parse().ok()).collect();
+    if !text.contains("no gaps") || ch1.len() != 500_000 {
+        return Err(format!("{} samples: {text}", ch1.len()));
+    }
+    let edges = measure::edges(&ch1, 0.0, 1.0, HIGH / 2.0, 0.5, Slope::Rising);
+    let periods: Vec<f64> = edges.windows(2).map(|w| w[1] - w[0]).collect();
+    // The first may be cut off by the start of the file.
+    let wrong = periods.iter().skip(1).filter(|&&p| (p - 100.0).abs() > 2.0).count();
+    if periods.len() < 4990 || wrong > 0 {
+        return Err(format!("{} periods, {wrong} of them not 100 samples", periods.len()));
+    }
+    let mean = periods.iter().skip(1).sum::<f64>() / (periods.len() - 1) as f64;
+    Ok(format!("500000 samples, {} periods of {mean:.4} samples each, none off by more than 2", periods.len()))
+}
+
 /// `--capture` on the scope that is already open: auto set, then several captures
 /// with their readings.
 fn capture_for_scripts(rig: &mut Rig) -> Check {
@@ -2595,6 +2620,7 @@ pub(super) fn all() -> Vec<Case> {
     cases.push(case("probe correction", probe_correction));
     cases.push(case("compare with reference", compare_reference));
     cases.push(case("capture for scripts", capture_for_scripts));
+    cases.push(case("gapless recording", gapless_recording));
     cases.push(case("peak detect", peak_detect));
     cases.push(case("high resolution", high_resolution));
     cases.push(case("bode sweep delay", bode_sweep_delay));

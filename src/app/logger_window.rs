@@ -2,8 +2,10 @@
 
 use super::trend::{span_text, time_chart};
 use super::*;
+use crate::acquisition::RecordState;
 use crate::awake::{Awake, Keep};
 use crate::logger::{INTERVALS, Logger, MATH};
+use crate::stream;
 
 fn interval_name(seconds: f64) -> String {
     match seconds {
@@ -34,6 +36,30 @@ impl OscApp {
         }
     }
 
+    /// Record every sample to a file until stopped.
+    pub(super) fn record_to(&mut self, path: PathBuf) {
+        // The capture thread must have the settings shown.
+        self.push_settings();
+        *self.shared.record.lock().unwrap() = RecordState::Start(path, None);
+    }
+
+    /// Whether every sample is being recorded.
+    pub(super) fn recording(&self) -> bool {
+        matches!(
+            *self.shared.record.lock().unwrap(),
+            RecordState::Start(..) | RecordState::Running(_) | RecordState::Stop
+        )
+    }
+
+    /// Keep the computer awake while a recording runs.
+    pub(super) fn keep_awake_for_recording(&mut self) {
+        match (self.recording(), self.tape_awake.is_some()) {
+            (true, false) => self.tape_awake = Some(Awake::new(Keep::Computer).ok()),
+            (false, true) => self.tape_awake = None,
+            _ => {}
+        }
+    }
+
     /// End the log; its rows stay to be looked at and saved.
     pub(super) fn stop_log(&mut self) {
         if let Some(log) = self.shared.logger.lock().unwrap().as_mut() {
@@ -60,8 +86,49 @@ impl OscApp {
         let colours = self.screen_colours();
         let pal = self.screen_pal();
         let sleeping = self.logging && self.awake.as_mut().is_none_or(|a| !a.holds());
+        let record = self.shared.record.lock().unwrap().clone();
+        let rate = self.s.settings.sample_rate();
+        let running = self.s.settings.running && self.opened.is_none();
+        let (mut tape, mut end_tape) = (false, false);
         let (mut start, mut stop, mut save) = (None, false, None);
         tool_window("Logger").open(&mut open).default_size([560.0, 460.0]).show(ctx, |ui| {
+            egui::CollapsingHeader::new("Every sample, without gaps")
+                .default_open(record != RecordState::Idle || cfg!(test))
+                .show(ui, |ui| {
+                    ui.horizontal_wrapped(|ui| match &record {
+                        RecordState::Start(..) | RecordState::Running(_) | RecordState::Stop => {
+                            end_tape = ui.button("■ Stop recording").clicked();
+                        }
+                        _ => {
+                            let fits = running && rate <= stream::MOST_RATE;
+                            tape = ui
+                                .add_enabled(fits, egui::Button::new("● Record to a file…"))
+                                .on_hover_text("CSV, or a WAV file of 32-bit numbers if the name ends in .wav")
+                                .clicked();
+                            if fits {
+                                ui.label(format!("at {}", fmt_si(rate, "S/s")));
+                            } else if running {
+                                ui.label("Choose 5 ms/div or slower.");
+                            } else {
+                                ui.label("The scope is stopped.");
+                            }
+                        }
+                    });
+                    match &record {
+                        RecordState::Running(p) => ui.label(p.text()),
+                        RecordState::Done(text) => ui.label(text),
+                        RecordState::Failed(e) => ui.label(RichText::new(e).color(pal.error)),
+                        _ => ui.label(
+                            RichText::new(
+                                "The channels that are on, as sampled (no filter or probe correction). Changing the \
+                                 timebase or a channel ends it.",
+                            )
+                            .weak()
+                            .small(),
+                        ),
+                    };
+                });
+            ui.separator();
             ui.add_enabled_ui(!self.logging, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     ui.label("A row");
@@ -195,6 +262,18 @@ impl OscApp {
         }
         if let Some(text) = save {
             self.save_text(text, "log.csv");
+        }
+        if tape
+            && let Some(path) = rfd::FileDialog::new()
+                .add_filter("CSV", &["csv"])
+                .add_filter("WAV sound", &["wav"])
+                .set_file_name("recording.csv")
+                .save_file()
+        {
+            self.record_to(path);
+        }
+        if end_tape {
+            *self.shared.record.lock().unwrap() = RecordState::Stop;
         }
     }
 }

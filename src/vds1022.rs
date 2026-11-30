@@ -26,14 +26,15 @@
 
 use crate::calibration::{Applied, Gains, Inputs, Reading, Zeros};
 use crate::firmware::Bitstream;
+use crate::stream;
 use std::time::Duration;
 
 use nusb::MaybeFuture;
 use nusb::transfer::{Buffer, Bulk, In, Out};
 
 use crate::settings::{
-    COUNTS_PER_DIV, Coupling, HOLDOFF_RANGE, MultiOut, Settings, Slope, TrigKind, TrigMode, VDIV, VideoStandard,
-    VideoSync, WidthIs, nearest_tdiv,
+    Acquire, COUNTS_PER_DIV, Coupling, HOLDOFF_RANGE, MultiOut, Settings, Slope, TrigKind, TrigMode, VDIV,
+    VideoStandard, VideoSync, WidthIs, nearest_tdiv,
 };
 
 pub const VID: u16 = 0x5345;
@@ -145,6 +146,9 @@ pub struct Block {
     pub samples: Vec<i8>,
     /// Hardware frequency counter result, if any.
     pub freq: Option<f64>,
+    /// How far the scope has written its memory, in eights of samples; counts only
+    /// while streaming.
+    pub cursor: u16,
 }
 
 pub struct Vds1022 {
@@ -530,6 +534,22 @@ impl Vds1022 {
         Ok(())
     }
 
+    /// Set the scope up to hand out the newest samples all the time at the rate of
+    /// the timebase, however fast it is: roll mode, with a memory in which the
+    /// cursor counts (measured on a VDS1022, board V5.0.1, at 5 to 250 kS/s).
+    pub fn configure_stream(&mut self, s: &Settings) -> Result<(), String> {
+        let mut s = *s;
+        (s.acquire, s.trigger.mode) = (Acquire::Sample, TrigMode::Auto);
+        (s.trigger.kind, s.trigger.alternate, s.trigger.external) = (TrigKind::Edge, false, false);
+        self.configure(&s)?;
+        self.cmd(SET_ROLLMODE, 1)?;
+        self.cmd(SET_DEEPMEMORY, stream::MEMORY as u32)?;
+        self.cmd(SET_PRE_TRG, stream::MEMORY as u32)?;
+        self.cmd(SET_SUF_TRG, 0)?;
+        self.cmd(SET_RUNSTOP, 0)?;
+        Ok(())
+    }
+
     /// The levels, and the width of a pulse or slope trigger, of the source channel.
     fn set_condition(&mut self, s: &Settings) -> Result<(), String> {
         let t = &s.trigger;
@@ -619,7 +639,8 @@ impl Vds1022 {
             let freq = (time_sum > 0 && periods > 0).then(|| periods as f64 / time_sum as f64 * 100e6);
             let start = FRAME_HEADER + TRIGGER_BUF;
             let samples = r[start..start + ADC_SIZE].iter().map(|&x| x as i8).collect();
-            out[ch] = Some(Block { samples, freq });
+            let cursor = u16::from_le_bytes([r[9], r[10]]);
+            out[ch] = Some(Block { samples, freq, cursor });
         }
         Ok(Some(out))
     }

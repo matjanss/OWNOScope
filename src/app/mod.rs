@@ -466,6 +466,8 @@ pub struct OscApp {
     found: search_window::Found,
     show_logger: bool,
     logging: bool,
+    /// Holds off sleep while every sample is recorded, where the system can.
+    tape_awake: Option<Option<crate::awake::Awake>>,
     /// Holds off sleep while logging.
     awake: Option<crate::awake::Awake>,
     /// Holds the screen on; `Some(None)` where the system would not.
@@ -599,6 +601,7 @@ impl OscApp {
             show_logger: false,
             logging: false,
             awake: None,
+            tape_awake: None,
             screen_awake: None,
             log_shown: 0,
             show_mask: false,
@@ -896,6 +899,7 @@ impl OscApp {
         self.check_mask();
         self.check_selftest();
         self.keep_screen_on();
+        self.keep_awake_for_recording();
         self.check_sweep();
         self.take_frame();
         self.force_for_level();
@@ -1744,6 +1748,52 @@ mod tests {
         let f = app.frame.as_ref().unwrap();
         assert!(f.unprocessed[0].is_some() && f.unprocessed[1].is_none());
         app.on_exit();
+    }
+
+    #[test]
+    fn every_sample_is_recorded_until_the_timebase_changes() {
+        let ctx = egui::Context::default();
+        let mut s = Saved { settings: Settings { tdiv_idx: 18, ..Settings::default() }, ..Saved::default() };
+        s.settings.source = SourcePref::Demo;
+        let mut app = OscApp::build(&ctx, s, None);
+        app.show_logger = true;
+        let path = std::env::temp_dir().join(format!("ownoscope-record-{}.csv", std::process::id()));
+        let pass = |app: &mut OscApp| {
+            let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
+            output.textures_delta.clear();
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        };
+        pass(&mut app);
+        app.record_to(path.clone());
+        let started = Instant::now();
+        let samples = |app: &OscApp| match &*app.shared.record.lock().unwrap() {
+            crate::acquisition::RecordState::Running(p) => p.samples,
+            _ => 0,
+        };
+        while samples(&app) < 20_000 {
+            assert!(started.elapsed().as_secs() < 20, "nothing recorded");
+            pass(&mut app);
+        }
+        assert!(app.recording() && app.frame.as_ref().is_some_and(|f| f.rolling));
+        app.s.settings.tdiv_idx = 19;
+        while app.recording() {
+            assert!(started.elapsed().as_secs() < 20, "it went on");
+            pass(&mut app);
+        }
+        let crate::acquisition::RecordState::Done(text) = app.shared.record.lock().unwrap().clone() else {
+            panic!("no summary");
+        };
+        assert!(text.contains("timebase") && text.contains("no gaps"), "{text}");
+        let file = std::fs::read_to_string(&path).unwrap();
+        assert!(file.lines().count() > 20_000 && file.starts_with("time_s,ch1_V,ch2_V\n"));
+        // Ordinary captures come again.
+        let seq = app.frame.as_ref().unwrap().seq;
+        while app.frame.as_ref().is_some_and(|f| f.seq <= seq || f.rolling) {
+            assert!(started.elapsed().as_secs() < 20, "no capture after it");
+            pass(&mut app);
+        }
+        app.on_exit();
+        std::fs::remove_file(path).unwrap();
     }
 
     #[test]

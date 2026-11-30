@@ -203,6 +203,9 @@ impl OscApp {
                 if self.logging {
                     ui.label(RichText::new("● logging").color(self.ui_pal().overload));
                 }
+                if self.recording() {
+                    ui.label(RichText::new("● recording").color(self.ui_pal().overload));
+                }
             });
             ui.horizontal_wrapped(|ui| {
                 ui.toggle_value(&mut self.show_bode, "Bode plot…")

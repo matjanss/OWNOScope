@@ -211,6 +211,9 @@ lanes.
 
 | 2026-11-30 | Run 9, new bench cases: channel power (square 2 kHz: fundamental 1.482 V RMS, third harmonic −9.55 dBc), counter (12.345 kHz read −31 ppm, ± 0.025 Hz over 20 captures, ± 0.11 Hz from one), probe correction (a flat −6 dB curve reads 3.28 V as 6.56 V) | Pass |
 
+| 2026-11-30 | Run 10, gapless recording: 20 s at 100 kS/s, both channels, twice: 2 000 000 samples, no gaps, every CH1 period 100 samples but 63 of 19 999 at 101 (31 ppm between the clocks); also no gaps at 50 kS/s, 10 kS/s and 500 S/s. First try without leaving out the start of each block: 714 gaps (CH2's oldest 720 samples are written over while CH1 is fetched) | Pass after a fix |
+| 2026-11-30 | Run 10: **CH2 was found wired to the probe compensation output** (5 V, 1 kHz whatever the generator sends), so cases that need the generator on CH2 fail; CH1 cases pass | Wiring |
+
 **The generator as a reference.** Frequencies, duty cycles, delays and serial data are
 reliable. Levels are not: the DAC read 0.08 V for 0 and 2.40 V for 2.5. Its sine runs
 from an internal oscillator (891 Hz for 1000 Hz). Pulses read 25 to 50 ns wide of what
@@ -619,6 +622,15 @@ not reported one by one.)
       NTSC and PAL set wrong on purpose.
 - [ ] Note what worked in CLAUDE.md under the verified facts, or report that it never
       triggers (the trigger word may then need another capture of OWON's program).
+
+### Gapless recording (run 10)
+- [ ] From the window: record for ten minutes at 100 kS/s with the spectrum and other
+      views open and the computer in use; the summary should say "no gaps". Note the
+      gaps if not. Then an hour at 10 kS/s with the screen blanking.
+- [ ] The WAV file opens in an audio editor; the CSV in your tools.
+- [ ] Stop with the button, by changing the timebase, by closing the window and by
+      pulling the USB cable: the file is complete and readable each time.
+- [ ] The same on macOS and Windows.
 
 ### Other platforms
 - [x] macOS (M4): download the release package; the scope connects, firmware downloads,
