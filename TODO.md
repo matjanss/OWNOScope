@@ -160,7 +160,9 @@ search of run 0.
       itself or driving another instance with `--connect host:port`. Six tools.
       Tried with the tests' own client only, not with an agent. Bench case "mcp
       tools".
-- [ ] Python example that uses these two (SW, §11)
+- [x] Python example that uses these two (SW, §11)
+      Done: `examples/remote.py scpi` and `... mcp`, standard library only; both run
+      against the demo signal.
 - [ ] Self-test: zero level and noise floor with open inputs; try it with the
       generator holding both inputs at 0 V, open inputs are a later test (SW, §12)
 

@@ -394,6 +394,13 @@ control on in the window's settings and use `--connect`. With Claude Code, for e
 Long waveforms are reduced to pairs of lowest and highest values (500 values unless
 more are asked for, up to 5000).
 
+## From Python
+
+[examples/remote.py](examples/remote.py) uses both, with the standard library only:
+
+    python3 examples/remote.py scpi              # auto set, readings, waveforms to CSV
+    python3 examples/remote.py mcp --program target/release/ownoscope --demo
+
 ## Capture files
 
 "Save CSV" writes the part of the capture on screen. The first line,
