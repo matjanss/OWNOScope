@@ -213,6 +213,34 @@ impl<'de> Deserialize<'de> for Name {
     }
 }
 
+/// What the software filter of a channel keeps.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub enum Filter {
+    #[default]
+    LowPass,
+    HighPass,
+    BandPass,
+    BandStop,
+}
+
+impl Filter {
+    pub const ALL: [Filter; 4] = [Filter::LowPass, Filter::HighPass, Filter::BandPass, Filter::BandStop];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Filter::LowPass => "Low-pass",
+            Filter::HighPass => "High-pass",
+            Filter::BandPass => "Band-pass",
+            Filter::BandStop => "Band-stop",
+        }
+    }
+
+    /// Whether it lies between two frequencies.
+    pub fn is_band(self) -> bool {
+        matches!(self, Filter::BandPass | Filter::BandStop)
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ChannelSettings {
@@ -224,8 +252,12 @@ pub struct ChannelSettings {
     pub probe: f64,
     /// Position of the 0 V line in divisions from the centre (+ is up).
     pub offset_div: f64,
-    /// Software low-pass cut-off in hertz; 0 is off.
+    /// Cut-off of the software filter in hertz, the lower edge of a band; 0 is off.
+    /// The name is from when there was only the low-pass.
     pub low_pass: f64,
+    pub filter: Filter,
+    /// The upper edge of a band-pass or band-stop filter.
+    pub upper: f64,
     /// Show and measure the channel upside down.
     pub invert: bool,
     /// The input carries a current: show amps instead of volts.
@@ -245,6 +277,8 @@ impl Default for ChannelSettings {
             probe: 1.0,
             offset_div: 0.0,
             low_pass: 0.0,
+            filter: Filter::LowPass,
+            upper: 10e3,
             invert: false,
             current: false,
             volts_per_amp: 0.1,
@@ -411,6 +445,13 @@ impl Settings {
         for c in &mut self.ch {
             if !(c.low_pass.is_finite() && c.low_pass >= 0.0) {
                 c.low_pass = 0.0;
+            }
+            if !(c.upper.is_finite() && c.upper > 0.0) {
+                c.upper = ChannelSettings::default().upper;
+            }
+            // A band needs room between its edges.
+            if c.filter.is_band() && c.low_pass > 0.0 && c.upper <= c.low_pass {
+                c.upper = c.low_pass * 10.0;
             }
         }
         self.average = self.average.clamp(1, 64);

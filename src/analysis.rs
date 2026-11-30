@@ -5,7 +5,7 @@ use crate::acquisition::Frame;
 use crate::formula::{self, Formula};
 use crate::mask::Envelope;
 use crate::measure::{self, ChanMeas, DelayHit, DelaySettings};
-use crate::settings::{Acquire, COUNTS_PER_DIV, Coupling, MathOp, Settings};
+use crate::settings::{Acquire, COUNTS_PER_DIV, Coupling, Filter, MathOp, Settings};
 
 /// A signal must swing at least this many ADC counts before it has a frequency,
 /// a duty cycle or edges. Less than that is noise.
@@ -267,6 +267,7 @@ pub struct Comparable {
     source: crate::acquisition::SourceKind,
     tdiv_idx: usize,
     channels: [(bool, usize, Coupling, u64); 2],
+    filters: [(Filter, u64); 2],
     /// Current display and size of one unit.
     scales: [(bool, u64); 2],
     average: u16,
@@ -280,6 +281,8 @@ pub fn comparable(f: &Frame) -> Comparable {
         source: f.source,
         tdiv_idx: s.tdiv_idx,
         channels: s.ch.map(|c| (c.on, c.vdiv_idx, c.coupling, c.low_pass.to_bits())),
+        // The upper edge means something only with a band.
+        filters: s.ch.map(|c| (c.filter, if c.filter.is_band() { c.upper.to_bits() } else { 0 })),
         scales: s.ch.map(|c| (c.current, c.scale().to_bits())),
         average: s.average,
         acquire: s.acquire,

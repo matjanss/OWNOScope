@@ -18,7 +18,7 @@ use crate::mask::{Envelope, Mask};
 use crate::measure::{self, ChanMeas, DelaySettings, Metric};
 use crate::search;
 use crate::settings::{
-    Acquire, COUNTS_PER_DIV, Coupling, MathOp, Settings, Slope, SourcePref, TDIV, TrigKind, TrigMode, WidthIs,
+    Acquire, COUNTS_PER_DIV, Coupling, Filter, MathOp, Settings, Slope, SourcePref, TDIV, TrigKind, TrigMode, WidthIs,
     fmt_knob, fmt_si, nearest_tdiv,
 };
 use crate::spectrum::{self, Hold, TraceMode, Window};
@@ -1773,6 +1773,39 @@ fn math_formulas(rig: &mut Rig) -> Check {
     Ok(format!("XOR {hz:.0} Hz, AND {both:.3}, integral {} peak to peak", fmt_si(area, "Vs")))
 }
 
+/// A 1 kHz square through the channel filters: a high-pass takes its mean away, a
+/// band-pass around 3 kHz leaves the third harmonic, a band-stop there removes it.
+fn filters(rig: &mut Rig) -> Check {
+    rig.signal(&["square 1 1000"])?;
+    let with = |rig: &mut Rig, filter: Filter, from: f64, to: f64| -> Result<(Analysis, Vec<f64>), String> {
+        let mut s = base(500e-6);
+        (s.ch[0].filter, s.ch[0].low_pass, s.ch[0].upper) = (filter, from, to);
+        // The trace is centred once the mean is gone: trigger without waiting.
+        let frames = rig.capture(s, CAPTURES)?;
+        let f = frames.last().ok_or("no capture")?;
+        let d = f.ch[0].as_ref().ok_or("CH1 is off")?;
+        let spec = spectrum::spectrum(d, f.dt, Window::FlatTop).ok_or("no spectrum")?;
+        let levels = [1000.0, 3000.0].map(|hz| spectrum::linear(spec.level_at(hz) as f64)).to_vec();
+        Ok((analyses(&frames)[0], levels))
+    };
+    let (_, raw) = with(rig, Filter::LowPass, 0.0, 10e3)?;
+    let (high, _) = with(rig, Filter::HighPass, 100.0, 10e3)?;
+    let mean = high.meas[0].ok_or("no readings")?.mean;
+    near("mean after the high-pass", mean, 0.0, 0.1)?;
+    let (pass, levels) = with(rig, Filter::BandPass, 2400.0, 3800.0)?;
+    let hz = pass.meas[0].and_then(|m| m.freq).ok_or("no frequency after the band-pass")?;
+    near("frequency after the band-pass", hz, 3000.0, 60.0)?;
+    near("third harmonic kept", levels[1] / raw[1], 1.0, 0.15)?;
+    near("fundamental after the band-pass", levels[0] / raw[0], 0.0, 0.2)?;
+    let (_, stopped) = with(rig, Filter::BandStop, 2400.0, 3800.0)?;
+    near("third harmonic after the band-stop", stopped[1] / raw[1], 0.0, 0.1)?;
+    near("fundamental after the band-stop", stopped[0] / raw[0], 1.0, 0.1)?;
+    Ok(format!(
+        "high-pass mean {mean:.3} V, band-pass {hz:.0} Hz, third harmonic stopped to {:.3}",
+        stopped[1] / raw[1]
+    ))
+}
+
 pub(super) fn all() -> Vec<Case> {
     let mut cases = vec![case("dc levels", dc_levels)];
     for (hz, duty) in [(50.0, 50.0), (1e3, 20.0), (100e3, 50.0), (1e6, 50.0), (10e6, 50.0)] {
@@ -1837,6 +1870,7 @@ pub(super) fn all() -> Vec<Case> {
     cases.push(case("bode from captures", bode_from_captures));
     cases.push(case("bode by hand", bode_by_hand));
     cases.push(case("math formulas", math_formulas));
+    cases.push(case("filters", filters));
     cases
 }
 

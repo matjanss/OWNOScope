@@ -46,6 +46,25 @@ const FORMULAS: [(&str, &str); 9] = [
     ("Logic XOR", "ch1 xor ch2"),
 ];
 
+/// A cut-off frequency: typed, dragged or picked from the list.
+fn cutoff_field(ui: &mut Ui, id: (&str, usize), hz: &mut f64) {
+    let name = |hz: f64| if hz > 0.0 { fmt_knob(hz, "Hz") } else { "Off".into() };
+    ui.horizontal(|ui| {
+        let speed = (*hz * 0.01).max(1.0);
+        let drag = egui::DragValue::new(hz)
+            .speed(speed)
+            .range(0.0..=50e6)
+            .custom_formatter(|v, _| name(v))
+            .custom_parser(bode_window::parse_frequency);
+        ui.add(drag);
+        egui::ComboBox::from_id_salt(id).width(18.0).selected_text("").show_ui(ui, |ui| {
+            for preset in LOW_PASS {
+                ui.selectable_value(hz, preset, name(preset));
+            }
+        });
+    });
+}
+
 impl OscApp {
     pub(super) fn side_panel(&mut self, ui: &mut Ui) {
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
@@ -210,19 +229,27 @@ impl OscApp {
                         ui.end_row();
                     }
 
-                    ui.label("Low-pass");
-                    let name = |hz: f64| if hz > 0.0 { fmt_knob(hz, "Hz") } else { "Off".into() };
-                    egui::ComboBox::from_id_salt(("lowpass", c))
+                    ui.label("Filter");
+                    egui::ComboBox::from_id_salt(("filter", c))
                         .width(86.0)
-                        .selected_text(name(ch.low_pass))
+                        .selected_text(ch.filter.label())
                         .show_ui(ui, |ui| {
-                            for hz in LOW_PASS {
-                                ui.selectable_value(&mut ch.low_pass, hz, name(hz));
+                            for f in Filter::ALL {
+                                ui.selectable_value(&mut ch.filter, f, f.label());
                             }
                         })
                         .response
-                        .on_hover_text("Software filter that removes noise above this frequency");
+                        .on_hover_text("Software filter, without phase shift: 3 dB down at its cut-off");
                     ui.end_row();
+                    let band = ch.filter.is_band();
+                    ui.label(if band { "From" } else { "Cut-off" });
+                    cutoff_field(ui, ("cutoff", c), &mut ch.low_pass);
+                    ui.end_row();
+                    if band {
+                        ui.label("To");
+                        cutoff_field(ui, ("upper", c), &mut ch.upper);
+                        ui.end_row();
+                    }
 
                     ui.label("Position");
                     ui.horizontal(|ui| {

@@ -500,7 +500,7 @@ fn frequency_field(hz: &mut f64) -> egui::DragValue<'_> {
 }
 
 /// A frequency typed by hand, with k or M.
-fn parse_frequency(text: &str) -> Option<f64> {
+pub(super) fn parse_frequency(text: &str) -> Option<f64> {
     let t = text.trim().trim_end_matches("Hz").trim_end_matches("hz").trim();
     let (number, factor) = match t.chars().last()? {
         'k' | 'K' => (&t[..t.len() - 1], 1e3),

@@ -15,8 +15,10 @@ use crate::history::History;
 use crate::logger::Logger;
 use crate::mask::MaskTest;
 use crate::measure;
-use crate::processing::{self, Averager};
-use crate::settings::{Coupling, HDIVS, Settings, Slope, SourcePref, TrigKind, TrigMode, TriggerSettings, WidthIs};
+use crate::processing::{self, Averager, Band};
+use crate::settings::{
+    ChannelSettings, Coupling, Filter, HDIVS, Settings, Slope, SourcePref, TrigKind, TrigMode, TriggerSettings, WidthIs,
+};
 use crate::vds1022::{self, ADC_LEAD, ROLL_LAG, ROLL_SAMPLES, SAMPLES, Vds1022};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -317,18 +319,23 @@ fn to_values(s: &Settings, c: usize, counts: &[i8]) -> Vec<f32> {
     counts.iter().map(|&x| s.ch[c].volts(x as f64) as f32).collect()
 }
 
-/// High resolution, and the low-pass filter of the channels that ask for it. The
+/// High resolution, and the filter of the channels that ask for it. The
 /// samples as captured are kept where either changes them.
 fn filter(s: &Settings, dt: f64, ch: &mut [Option<Vec<f32>>; 2], unprocessed: &mut [Option<Vec<f32>>; 2]) {
     let width = s.smoothing();
     for c in 0..2 {
-        let cutoff = s.ch[c].low_pass;
+        let ChannelSettings { low_pass: cutoff, filter, upper, .. } = s.ch[c];
         if let Some(d) = &mut ch[c]
             && (width > 1 || cutoff > 0.0)
         {
             unprocessed[c] = Some(d.clone());
             processing::smooth(d, width);
-            processing::low_pass(d, dt, cutoff);
+            match filter {
+                Filter::LowPass => processing::low_pass(d, dt, cutoff),
+                Filter::HighPass => processing::high_pass(d, dt, cutoff),
+                Filter::BandPass => processing::band(d, dt, cutoff, upper, Band::Pass),
+                Filter::BandStop => processing::band(d, dt, cutoff, upper, Band::Stop),
+            }
         }
     }
 }

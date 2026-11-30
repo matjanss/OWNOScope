@@ -72,7 +72,10 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 - [x] Differentiate and integrate (SW, §7)
       Done: diff(x), int(x) (from the first sample) and smooth(x, samples) in formulas,
       with ready-made ones in the ▼ list.
-- [ ] High-pass, band-pass and band-stop filters next to the low-pass (SW, §7)
+- [x] High-pass, band-pass and band-stop filters next to the low-pass (SW, §7)
+      Done: One per channel, zero phase, 3 dB at the cut-offs, which can be typed.
+      Gentle (first order for high-pass, second for the bands); within a record's
+      length of its ends a narrow filter has not settled. Bench case "filters".
 - [ ] Phase reading in the XY view (OWA, SW)
 - [ ] Image of the whole capture, not only the window (OWA, SW)
 - [ ] Keep the screen awake while connected (FB)

@@ -33,6 +33,7 @@ const EXACT: (f64, f64) = (0.03, 0.0);
 const COARSE: (f64, f64) = (0.2, 130.0);
 
 #[derive(Clone, Debug)]
+#[allow(clippy::large_enum_variant)] // Passed on at once, as auto set's steps are.
 pub enum Step {
     /// Keep feeding captures.
     Wait,
