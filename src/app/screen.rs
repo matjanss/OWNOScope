@@ -137,6 +137,19 @@ impl OscApp {
         // Cursors
         match self.s.cursor_mode {
             CursorMode::Time => {
+                if self.s.raster {
+                    let faint = Stroke::new(1.0, pal.cursor.gamma_multiply(0.4));
+                    for (x, n) in raster_lines(self.s.cursor_t, tl, tr).map(|(t, n)| (t_to_x(t), n)) {
+                        clip.line_segment([pos2(x, plot.top()), pos2(x, plot.bottom())], faint);
+                        // Numbered from T1, while there is room.
+                        let [a, b] = self.s.cursor_t;
+                        if (t_to_x(b) - t_to_x(a)).abs() > 18.0 {
+                            let at = pos2(x + 2.0, plot.bottom() - 18.0);
+                            let font = FontId::monospace(10.0);
+                            clip.text(at, Align2::LEFT_BOTTOM, format!("{n}"), font, pal.cursor.gamma_multiply(0.7));
+                        }
+                    }
+                }
                 for (i, t) in self.s.cursor_t.iter().enumerate() {
                     let x = t_to_x(*t);
                     clip.line_segment([pos2(x, plot.top()), pos2(x, plot.bottom())], Stroke::new(1.2, pal.cursor));
@@ -549,6 +562,26 @@ impl OscApp {
     }
 }
 
+/// Lines closer together than this part of the screen would only fill it.
+const MOST_RASTER_LINES: f64 = 200.0;
+
+/// The times between `from` and `to` that lie a whole number of cursor distances from
+/// the first cursor, each with that number; without the two cursors themselves.
+fn raster_lines([a, b]: [f64; 2], from: f64, to: f64) -> impl Iterator<Item = (f64, i64)> {
+    let step = b - a;
+    let usable = step.is_finite() && step.abs() * MOST_RASTER_LINES >= to - from && step != 0.0;
+    let (mut first, mut last) = (0, -1);
+    if usable {
+        let (x, y) = ((from - a) / step, (to - a) / step);
+        let (lo, hi) = (x.min(y).ceil(), x.max(y).floor());
+        // Cursors far off the screen still say where the lines are.
+        if lo.abs() < 1e9 && hi.abs() < 1e9 {
+            (first, last) = (lo as i64, hi as i64);
+        }
+    }
+    (first..=last).filter(|&n| n != 0 && n != 1).map(move |n| (a + n as f64 * step, n))
+}
+
 /// Thin lines through the pointer, and a box of readings beside it that stays
 /// inside the plot.
 fn pointer_readout(painter: &egui::Painter, pal: &theme::Palette, plot: Rect, at: Pos2, lines: &[(String, Color32)]) {
@@ -767,5 +800,23 @@ impl theme::Palette {
         let r = align.anchor_size(at, size);
         p.rect_filled(r, CornerRadius::same(3), self.backdrop(190));
         p.galley(r.min + vec2(5.0, 2.0), galley, color);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn raster_lines_repeat_at_the_cursor_distance() {
+        let numbers = |c, from, to| raster_lines(c, from, to).map(|l| l.1).collect::<Vec<_>>();
+        assert_eq!(numbers([1.0, 2.0], 0.0, 4.5), [-1, 2, 3]);
+        // Counted from T1 towards T2, also leftwards.
+        assert_eq!(numbers([3.0, 2.0], 0.0, 4.5), [-1, 2, 3]);
+        let times: Vec<f64> = raster_lines([10.0, 10.5], 0.0, 1.0).map(|l| l.0).collect();
+        assert_eq!(times, [0.0, 0.5, 1.0]);
+        assert!(numbers([1.0, 1.0], 0.0, 4.0).is_empty());
+        // Too close to tell apart.
+        assert!(numbers([0.0, 1e-3], 0.0, 4.0).is_empty());
     }
 }

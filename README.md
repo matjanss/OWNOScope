@@ -52,7 +52,8 @@ No Java, no Mono, no libusb: one Rust program for macOS (Apple silicon), Linux a
 - Mask test: limits made from a good capture with the room you choose, and zones drawn
   on the screen that the trace must stay out of; counts of passes and failures, stop on
   a failure, a beep, and the failing captures to look through
-- Time and level cursors, overload warning
+- Time and level cursors, overload warning. The time cursors' distance can repeat
+  across the screen as numbered lines, to count bit times
 - "Measure between them" under the time cursors limits readings, statistics, delay and
   spectrum to that stretch of the signal; the rest of the screen is dimmed
 - Up to eight named reference traces, kept from the screen or loaded from saved
@@ -121,6 +122,8 @@ Keyboard (F1 or the "Keys" button shows this list):
 | E | Trigger edge: rising / falling |
 | H | Trigger level to half of the signal |
 | C | Cursors: off / time / level |
+| Ctrl (⌘) arrows | Move the first cursor; with Shift ten times as far |
+| Alt arrows | Move the second cursor |
 | PgUp PgDn | Capture history: one back / forth |
 | N / Shift N | Search: next / previous match |
 

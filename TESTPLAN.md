@@ -390,6 +390,8 @@ not wait for it.
       screen not yet looked at.)
 - [ ] Channel names: type one (shortcut keys stay quiet while typing); it shows on the
       screen, table, spectrum and in an opened capture.
+- [ ] "Repeat across the screen" on a serial signal with the cursors one bit apart;
+      Ctrl and Alt arrows (⌘ on a Mac) move the cursors, with Shift faster.
 
 ### Other platforms
 - [x] macOS (M4): download the release package; the scope connects, firmware downloads,

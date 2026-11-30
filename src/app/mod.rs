@@ -62,6 +62,8 @@ pub struct Saved {
     cursor_ch: usize,
     /// Measure and transform only what lies between the time cursors.
     gate: bool,
+    /// Lines that repeat at the distance of the time cursors, across the screen.
+    raster: bool,
     firmware_override: Option<PathBuf>,
     /// Versions with only the afterglow kept it as a switch.
     #[serde(rename = "persistence", skip_serializing)]
@@ -150,6 +152,7 @@ impl Default for Saved {
             cursor_v: [0.0, 3.3],
             cursor_ch: 0,
             gate: false,
+            raster: false,
             firmware_override: None,
             old_persistence: false,
             persist: Persist::Off,
@@ -866,6 +869,7 @@ mod tests {
             ..Saved::default()
         };
         s.decode_on = true;
+        s.raster = true;
         // 2 ms/div shows enough of the demo square wave to decode it as serial data.
         s.settings.tdiv_idx = 17;
         s.settings.average = 4;

@@ -125,8 +125,11 @@ Items, most useful first:
 - [x] Names for the channels, shown on screen and saved in files (OWA, SW)
       Done: Up to 24 bytes, typed in the channel box; part of the settings, so setups
       and capture files keep them (the CSV column names stay ch1_V). No bench case.
-- [ ] Raster lines repeating at the cursor spacing, to count bit times; nudge cursors
+- [x] Raster lines repeating at the cursor spacing, to count bit times; nudge cursors
       from the keyboard (OWA, SW)
+      Done: "Repeat across the screen" under the time cursors; Ctrl (Command on a Mac)
+      or Alt with the arrows move the first or second cursor by a thousandth of the
+      screen, with Shift ten times that. No bench case.
 - [ ] Capture without the window for scripts: `--capture file.csv` with `--setup`,
       auto set first if asked, N captures, readings as text or JSON (SW, §11)
 - [ ] Bench cases: pulse and slope triggers on CH2 and on an inverted channel

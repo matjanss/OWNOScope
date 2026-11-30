@@ -528,9 +528,17 @@ impl OscApp {
                     let (vd, off, _) = self.cursor_scale(self.cursor_channel());
                     self.s.cursor_v = [(-off - 1.5) * vd, (-off + 1.5) * vd];
                 }
-                ui.label(RichText::new("Drag the green lines on the screen.").weak().small());
+                ui.label(
+                    RichText::new(
+                        "Drag the green lines, or move them with Ctrl (first) or Alt (second) and the arrows.",
+                    )
+                    .weak()
+                    .small(),
+                );
             }
             if self.s.cursor_mode == CursorMode::Time {
+                ui.checkbox(&mut self.s.raster, "Repeat across the screen")
+                    .on_hover_text("Lines at the cursors' distance, numbered: to count bit times");
                 ui.checkbox(&mut self.s.gate, "Measure between them")
                     .on_hover_text("Readings, statistics, delay and spectrum use only this stretch of the signal");
             }
