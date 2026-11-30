@@ -91,6 +91,16 @@ read as 3.2830 V with the factory values):
 The value's effect: 20 steps up read 10 % more, 60 steps 35 % more (about 125 to 140
 steps double the reading).
 
+### Run 10: video, coupling and roll mode (2026-11-30, board V5.0.1)
+
+Done with a temporary test that sent raw commands.
+
+| Tried | Result |
+| --- | --- |
+| Edge trigger word bit 9 set and clear; 0 to 3.3 V squares of 20 Hz, 1 kHz (DC and AC input), 200 kHz, 2 MHz; seven levels from below to above the signal | No difference: same captures, same trigger place. A level just below a DC-coupled signal never triggers, so the trigger is not AC coupled either way |
+| Video trigger word (bit 14 and 8100-form), PAL and NTSC, five syncs, line register 0x32, on 15625 Hz pulses 4.7 µs wide of both polarities, and on a field with broad pulses (20 ms), DC and AC, many levels and ranges | Never triggered: `GET_TRIGGERED` and register 0x02 stay 0; captures finish untriggered |
+| Roll mode at 5, 25, 100 and 250 kS/s with `SET_DEEPMEMORY` 5103 and 5120, polled every few milliseconds | With 5120 the block's cursor counts samples modulo 5120 to within ±7, and comparing blocks gives the exact count (59 of 59 polls unique; at 250 kS/s polls came too late in a third). With 5103 the cursor stands still from 25 kS/s up |
+
 ## Looked at in screenshots (demo signal)
 
 Measurement table with statistics, math division, averaging, low-pass, zoom, spectrum
@@ -200,6 +210,9 @@ lanes.
 | 2026-11-30 | Screenshots (demo, dark): the software trigger window with zones and with a pattern, both kinds of zone on the screen, the remote control settings with the network warning, the self-test window with a report (made up for the picture) | Looked right |
 
 | 2026-11-30 | Run 9, new bench cases: channel power (square 2 kHz: fundamental 1.482 V RMS, third harmonic −9.55 dBc), counter (12.345 kHz read −31 ppm, ± 0.025 Hz over 20 captures, ± 0.11 Hz from one), probe correction (a flat −6 dB curve reads 3.28 V as 6.56 V) | Pass |
+
+| 2026-11-30 | Run 10, gapless recording: 20 s at 100 kS/s, both channels, twice: 2 000 000 samples, no gaps, every CH1 period 100 samples but 63 of 19 999 at 101 (31 ppm between the clocks); also no gaps at 50 kS/s, 10 kS/s and 500 S/s. First try without leaving out the start of each block: 714 gaps (CH2's oldest 720 samples are written over while CH1 is fetched) | Pass after a fix |
+| 2026-11-30 | Run 10: **CH2 was found wired to the probe compensation output** (5 V, 1 kHz whatever the generator sends), so cases that need the generator on CH2 fail; CH1 cases pass | Wiring |
 
 **The generator as a reference.** Frequencies, duty cycles, delays and serial data are
 reliable. Levels are not: the DAC read 0.08 V for 0 and 2.40 V for 2.5. Its sine runs
@@ -598,6 +611,26 @@ not reported one by one.)
       the offset of the scope's clock. Try gates of 0.1 to 100 s.
 - [ ] Look at the phase strip, the channel bands and their text box in dark, light and
       900 x 560, with quality, marker and cursors on as well.
+
+### Video trigger (run 10; needs a video source)
+- [ ] A composite video signal (PAL or NTSC, from a camera, player or Raspberry Pi) on
+      CH1 with ×1 or ×10, 20 µs/div, trigger type "Video", mode Normal. "Every line"
+      should hold the sync pulse still at the trigger point. If nothing arrives, try
+      DC and AC coupling, the level at the sync tips and around them, 200 mV/div to
+      1 V/div, and the signal inverted.
+- [ ] Then "Every field", "Odd", "Even" (2 ms/div) and "One line" with a few numbers;
+      NTSC and PAL set wrong on purpose.
+- [ ] Note what worked in CLAUDE.md under the verified facts, or report that it never
+      triggers (the trigger word may then need another capture of OWON's program).
+
+### Gapless recording (run 10)
+- [ ] From the window: record for ten minutes at 100 kS/s with the spectrum and other
+      views open and the computer in use; the summary should say "no gaps". Note the
+      gaps if not. Then an hour at 10 kS/s with the screen blanking.
+- [ ] The WAV file opens in an audio editor; the CSV in your tools.
+- [ ] Stop with the button, by changing the timebase, by closing the window and by
+      pulling the USB cable: the file is complete and readable each time.
+- [ ] The same on macOS and Windows.
 
 ### Other platforms
 - [x] macOS (M4): download the release package; the scope connects, firmware downloads,

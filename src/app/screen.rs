@@ -665,6 +665,10 @@ fn condition_text(st: &Settings) -> String {
     let width = format!("{} {}", t.width_is.symbol(), fmt_si(t.width, "s"));
     match t.kind {
         TrigKind::Edge => format!("{} {level}", t.slope.symbol()),
+        TrigKind::Video => match t.sync {
+            VideoSync::LineNumber => format!("{} video line {}", t.standard.label(), t.line),
+            sync => format!("{} video, {}", t.standard.label(), sync.label().to_lowercase()),
+        },
         TrigKind::Pulse => {
             let sign = if t.slope == Slope::Rising { "+" } else { "−" };
             format!("{sign}pulse {width} {level}")

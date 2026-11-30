@@ -259,6 +259,27 @@ part) of the power between the edges of the view, with half the rest on either s
 0 Hz left out. For noise-like signals set the trace to "Average". The rectangular window
 leaks too much for the bandwidth to mean anything.
 
+## Recording every sample
+
+"Logger…" → "Every sample, without gaps" writes each sample of the channels that are on
+to a file until you stop it: CSV (`time_s,ch1_V,ch2_V`), or a WAV file of 32-bit numbers
+if the name ends in `.wav`. The rate is that of the timebase, up to 100 kS/s (5 ms/div
+or slower); the screen shows the signal meanwhile. At 100 kS/s CSV grows by about 2.5 MB
+a second, WAV by 0.8 MB.
+
+Without the window:
+
+    ownoscope --record signal.wav --seconds 60            # 100 kS/s, default settings
+    ownoscope --record signal.csv --seconds 600 --setup setup.json
+
+- The samples are as the scope took them: no filter, average, high resolution or probe
+  correction. Invert, probe ratio and current display apply.
+- Changing the timebase or a channel, or stopping the scope, ends the recording.
+- If the computer is too busy to fetch the samples in time (at 100 kS/s within about
+  30 ms), the summary counts the gaps; in CSV the time jumps there, in a WAV file zeros
+  stand in. The length of a gap comes from the computer's clock.
+- A WAV file holds at most 4 GB.
+
 ## Roll mode
 
 From 500 ms/div (1000 samples per second) down to 100 s/div (5 per second) the screen
@@ -348,6 +369,14 @@ in the samples. (For roll mode see above.)
   and Single mode the scope is then taken at its word; in Auto mode such captures read
   "no trigger".
 - The demo signal has the same triggers, done in software.
+
+## Video trigger
+
+Trigger type "Video", on CH1 only: NTSC, PAL or SECAM, on every line, every field, odd
+or even fields, or one line by its number. The commands to the scope are those OWON's
+program sends. **It has not been tried with a video signal**: pulses imitating sync, from
+the test generator, did not trigger it. The level may or may not matter. If you try it,
+use "Normal" mode and report what happens.
 
 ## External and alternate trigger
 
@@ -474,7 +503,7 @@ on a line with `;` between them. Numbers may carry a unit and a prefix (`2ms`,
 | `:TIMebase:SCALe <s per div>`, `:TIMebase:POSition <0 to 1>` | the position is where the trigger sits on screen |
 | `:TRIGger:ALTernate ON\|OFF` | each channel its own trigger; `SOURce` then says whose the commands below set |
 | `:MULTi:MODE TRIGger\|PFAil\|LEVel`, `:MULTi:LEVel ON\|OFF` | the [multi port](#multi-port) |
-| `:TRIGger:SOURce CH1\|CH2\|EXTernal`, `:MODE AUTO\|NORMal\|SINGle`, `:TYPE EDGE\|PULSe\|SLOPe`, `:SLOPe POSitive\|NEGative`, `:LEVel <v>[,<v2>]`, `:WHEN LONGer\|EQUal\|SHORter`, `:WIDTh <s>`, `:HOLDoff <s>` | |
+| `:TRIGger:SOURce CH1\|CH2\|EXTernal`, `:MODE AUTO\|NORMal\|SINGle`, `:TYPE EDGE\|PULSe\|SLOPe\|VIDeo`, `:VIDeo:STANdard NTSC\|PAL\|SECam`, `:VIDeo:SYNC LINE\|FIELd\|ODD\|EVEN\|LNUMber`, `:VIDeo:LNUMber <n>`, `:SLOPe POSitive\|NEGative`, `:LEVel <v>[,<v2>]`, `:WHEN LONGer\|EQUal\|SHORter`, `:WIDTh <s>`, `:HOLDoff <s>` | |
 | `:TRIGger:STATus?` | `RUN`, `WAIT` or `STOP` |
 | `:CAPTure? [seconds]` | wait for a new capture and hold it: the queries below read that one until a setting changes or `:CAPTure:RELease`. Answers `1` |
 | `:MEASure:<reading>? [CH<n>]` | `FREQuency PERiod VPP VMAX VMIN MEAN RMS TOP BASE AMPLitude DUTY NDUTy PWIDth NWIDth RISE FALL OVERshoot PREShoot PHASe CREst PFACtor`; `9.9E37` where there is none |
@@ -743,7 +772,7 @@ against known signals:
 It covers levels, square waves and their readings, delay and phase, sine, spectrum,
 serial, I2C, SPI, CAN, LIN and 1-Wire decoding, the history, search, logger, mask test,
 cursor gating, reference comparison, spectrum quality, channel power, the frequency
-counter, probe correction, `--capture`, the Bode plot, math
+counter, probe correction, gapless recording, `--capture`, the Bode plot, math
 formulas, filters, the XY phase, probe compensation,
 the spectrogram, zoom FFT, eye diagram, jitter and power readings,
 pulses, pulse-width, slope, far-level, alternate and unwired external triggers, holdoff, auto set, Single, Force,
@@ -781,6 +810,7 @@ recommended extensions (rust-analyzer, CodeLLDB, Even Better TOML).
 | `src/analysis.rs` | readings, overload and math trace derived from one capture |
 | `src/autoset.rs` | auto set |
 | `src/spectrum.rs` | FFT, held spectra, markers' helpers, quality readings, channel power, phase |
+| `src/stream.rs` | recording every sample: joining blocks, the file |
 | `src/counter.rs`, `src/correction.rs` | frequency counter, probe and cable correction |
 | `src/history.rs`, `src/search.rs` | capture history, searching captures |
 | `src/bode.rs`, `src/sweep.rs` | frequency response and the stepped sweep |

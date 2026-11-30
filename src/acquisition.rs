@@ -23,6 +23,7 @@ use crate::settings::{
     TriggerSettings, VDIV, WidthIs, fmt_knob,
 };
 use crate::softtrig::{self, SoftTrigger};
+use crate::stream;
 use crate::vds1022::{self, ADC_LEAD, ROLL_LAG, ROLL_SAMPLES, SAMPLES, Vds1022};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -133,6 +134,21 @@ pub enum Status {
     Error(String),
 }
 
+/// Where recording every sample stands. The window asks with `Start` and ends one by
+/// setting `Stop`; the capture thread answers.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub enum RecordState {
+    #[default]
+    Idle,
+    /// Record to a file, for so many seconds if said.
+    Start(PathBuf, Option<f64>),
+    Running(stream::Progress),
+    Stop,
+    /// It has ended, with what was written, or why it could not be.
+    Done(String),
+    Failed(String),
+}
+
 /// Where self-calibration stands. The window asks with `Start` or `Reset`, and stops a
 /// running one by setting anything else.
 #[derive(Clone, Debug, PartialEq, Default)]
@@ -178,6 +194,7 @@ pub struct Shared {
     pub firmware: Mutex<Option<PathBuf>>,
     pub reconnect: AtomicBool,
     pub calibration: Mutex<CalState>,
+    pub record: Mutex<RecordState>,
     /// The connected scope uses the user's own calibration.
     pub own_calibration: AtomicBool,
     pub quit: AtomicBool,
@@ -205,6 +222,7 @@ impl Shared {
             log: Mutex::new(VecDeque::new()),
             firmware: Mutex::new(firmware),
             reconnect: AtomicBool::new(false),
+            record: Default::default(),
             calibration: Mutex::new(CalState::Idle),
             own_calibration: AtomicBool::new(false),
             quit: AtomicBool::new(false),
@@ -321,14 +339,16 @@ fn find_trigger(data: &[f32], s: &Settings, dt: f64, expected: f64) -> Option<f6
 /// samples and in order.
 fn trigger_places(data: &[f32], s: &Settings, dt: f64) -> Vec<f64> {
     let t = &s.trigger;
-    // No channel shows what happens on the multi port.
-    if t.external {
+    // No channel shows what happens on the multi port, and a video trigger is the
+    // scope's to find.
+    if t.external || t.kind == TrigKind::Video {
         return Vec::new();
     }
     let hyst = s.trigger_hysteresis();
     let crossings = |(level, slope): (f64, Slope)| measure::edges(data, 0.0, 1.0, level, hyst, slope);
     // Where a stretch of time begins and where it ends.
     let (begin, end) = match t.kind {
+        TrigKind::Video => return Vec::new(),
         TrigKind::Edge => return crossings((t.level, t.slope)),
         TrigKind::Pulse => ((t.level, t.slope), (t.level, t.slope.other())),
         TrigKind::Slope => {
@@ -555,6 +575,27 @@ struct Runner {
     roll: Option<Roll>,
     /// When the mask test last made a sound.
     beeped: Option<Instant>,
+    /// The recording being written.
+    taping: Option<Box<Taping>>,
+}
+
+/// A recording of every sample, as the capture thread keeps it.
+struct Taping {
+    recording: stream::Recording,
+    /// A change of this ends the recording.
+    key: RollKey,
+    /// The settings it began with.
+    settings: Settings,
+    /// The scope is the source; otherwise the demo signal.
+    scope: bool,
+    stitcher: stream::Stitcher,
+    started: Instant,
+    /// Samples of the demo signal made so far.
+    made: u64,
+    /// Most samples per channel, when a length was asked for.
+    limit: Option<u64>,
+    /// When the screen was last given a trace.
+    shown: Option<Instant>,
 }
 
 fn run(shared: Arc<Shared>, ctx: egui::Context) {
@@ -563,6 +604,7 @@ fn run(shared: Arc<Shared>, ctx: egui::Context) {
     while !shared.quit.load(Ordering::Relaxed) {
         r.step();
     }
+    r.finish_recording("the program was closed");
 }
 
 impl Runner {
@@ -582,6 +624,7 @@ impl Runner {
             send_force: false,
             roll: None,
             beeped: None,
+            taping: None,
         }
     }
 
@@ -623,6 +666,10 @@ impl Runner {
         }
 
         if self.calibrate() {
+            return;
+        }
+
+        if self.record_step(&s) {
             return;
         }
 
@@ -886,13 +933,16 @@ impl Runner {
             false => std::array::from_fn(|c| if c == t.source { find(s, &ch[c]) } else { None }),
         };
         let cross = places[t.source].or(places[1 - t.source]);
+        // Neither the multi port nor a video signal's sync is found in the samples:
+        // the scope's word and place are all there is.
+        let by_scope = t.external || (t.kind == TrigKind::Video && !s.alternating());
         // In Normal and Single mode the scope hands out only what it triggered on. A
         // pulse can be too short for the samples to show: then take its word. So too
         // for the external trigger, which no channel shows.
         let trusted = cross.is_none()
             && !self.forcing
             && source == SourceKind::Scope
-            && match t.external {
+            && match by_scope {
                 true => seen.is_some_and(|bits| bits != 0),
                 false => t.kind != TrigKind::Edge && t.mode != TrigMode::Auto && !s.alternating(),
             };
@@ -919,7 +969,7 @@ impl Runner {
         let mut c = cross.unwrap_or(expected);
         // Averaging would mix what the software trigger looks for into the rest.
         let software = self.shared.soft.lock().unwrap().condition.is_some();
-        if s.averaged() > 1 && trusted && t.external && !software {
+        if s.averaged() > 1 && trusted && by_scope && !software {
             // The scope has lined these up itself.
             ch = self.averager.add(ch, s.averaged() as usize);
         } else if s.averaged() > 1 && cross.is_some() && !software {
@@ -1063,6 +1113,211 @@ impl Runner {
         })
     }
 
+    /// Carry out what is asked of the recording. True while there is one: it takes
+    /// the place of the ordinary captures.
+    fn record_step(&mut self, s: &Settings) -> bool {
+        let state = self.shared.record.lock().unwrap().clone();
+        match state {
+            RecordState::Start(path, seconds) => match self.start_recording(s, &path, seconds) {
+                Ok(taping) => {
+                    self.taping = Some(Box::new(taping));
+                    self.roll = None;
+                    self.set_record(RecordState::Running(Default::default()));
+                }
+                Err(e) => {
+                    self.shared.log(format!("recording: {e}"));
+                    self.set_record(RecordState::Failed(e));
+                }
+            },
+            RecordState::Stop => self.finish_recording("stopped"),
+            RecordState::Running(_) => {}
+            _ => return false,
+        }
+        let Some(taping) = &self.taping else { return false };
+        let from_scope = self.scope.is_some() && s.source != SourcePref::Demo;
+        let why = if !s.running {
+            Some("the scope was stopped")
+        } else if RollKey::of(s) != taping.key {
+            Some("the timebase or a channel was changed")
+        } else if taping.scope != from_scope {
+            Some("the signal's source changed")
+        } else {
+            None
+        };
+        if let Some(why) = why {
+            self.finish_recording(why);
+            return false;
+        }
+        match self.record_samples() {
+            Ok(false) => {}
+            Ok(true) => self.finish_recording("the time asked for is full"),
+            Err(e) => {
+                self.finish_recording(&e);
+                // The connection may be what failed: open it again.
+                if self.scope.is_some() && e.contains("USB") {
+                    self.scope = None;
+                    self.last_search = Some(Instant::now());
+                }
+            }
+        }
+        true
+    }
+
+    fn set_record(&self, state: RecordState) {
+        let mut record = self.shared.record.lock().unwrap();
+        // A stop asked for meanwhile is not to be lost.
+        if !(*record == RecordState::Stop && matches!(state, RecordState::Running(_))) {
+            *record = state;
+        }
+        drop(record);
+        self.ctx.request_repaint();
+    }
+
+    fn start_recording(&mut self, s: &Settings, path: &Path, seconds: Option<f64>) -> Result<Taping, String> {
+        self.finish_recording("another was started");
+        let rate = s.sample_rate();
+        if !s.running {
+            return Err("the scope is stopped".into());
+        }
+        if rate > stream::MOST_RATE {
+            return Err("too fast to keep up with: choose 5 ms/div or slower".into());
+        }
+        let scope = self.scope.is_some() && s.source != SourcePref::Demo;
+        if !scope && s.source == SourcePref::Scope {
+            return Err("no scope is connected".into());
+        }
+        let columns: Vec<String> =
+            (0..2).filter(|&c| s.ch[c].on).map(|c| format!("ch{}_{}", c + 1, s.ch[c].unit())).collect();
+        let recording = stream::Recording::create(path, rate, &columns)?;
+        if let Some(d) = self.scope.as_mut().filter(|_| scope) {
+            d.verbose = false;
+            d.configure_stream(s)?;
+        }
+        self.shared.log(format!("recording every sample to {}", path.display()));
+        Ok(Taping {
+            recording,
+            key: RollKey::of(s),
+            settings: *s,
+            scope,
+            stitcher: stream::Stitcher::new(rate),
+            started: Instant::now(),
+            made: 0,
+            limit: seconds.map(|t| (t * rate).round().max(1.0) as u64),
+            shown: None,
+        })
+    }
+
+    /// Fetch the samples that are new and write them. True once the length asked for
+    /// is reached.
+    fn record_samples(&mut self) -> Result<bool, String> {
+        let Some(t) = &mut self.taping else { return Ok(false) };
+        let s = t.settings;
+        let rate = s.sample_rate();
+        let seen: [Option<Vec<f32>>; 2];
+        let (new, lost, gap);
+        if t.scope {
+            let d = self.scope.as_mut().ok_or("the scope is gone")?;
+            let at = t.started.elapsed().as_secs_f64();
+            let Some(blocks) = d.get_data([s.ch[0].on, s.ch[1].on])? else {
+                thread::sleep(Duration::from_millis(5));
+                return Ok(false);
+            };
+            let cursor = blocks.iter().flatten().next().map_or(0, |b| b.cursor);
+            let samples = blocks.each_ref().map(|b| b.as_ref().map(|b| &b.samples[..]));
+            let piece = t.stitcher.push(cursor, samples, at);
+            (new, lost, gap) = piece.map_or((0, 0, false), |p| (p.new, p.lost, p.gap));
+            seen = std::array::from_fn(|c| samples[c].map(|x| to_values(&s, c, x)));
+        } else {
+            let taken = (t.started.elapsed().as_secs_f64() * rate) as u64;
+            let due = taken - t.made;
+            // As the scope would: only so much is held.
+            new = due.min(ROLL_SAMPLES as u64) as usize;
+            (lost, gap) = (due - new as u64, due > new as u64);
+            let shown = taken.min(ROLL_SAMPLES as u64);
+            let [a, b] = self.demo.roll(&s, taken - shown, shown as usize);
+            seen = [s.ch[0].on.then_some(a), s.ch[1].on.then_some(b)];
+            t.made = taken;
+        }
+        // Not beyond the length asked for.
+        let left = t.limit.map(|l| l.saturating_sub(t.recording.progress.samples + t.recording.progress.lost));
+        let take = left.map_or(new as u64, |l| l.saturating_sub(lost).min(new as u64)) as usize;
+        if take > 0 || lost > 0 {
+            let channels: Vec<&[f32]> = seen
+                .iter()
+                .flatten()
+                .map(|d| {
+                    let from = d.len().saturating_sub(new);
+                    &d[from..from + take.min(d.len() - from)]
+                })
+                .collect();
+            t.recording.write(&channels, lost, gap)?;
+        }
+        let progress = t.recording.progress;
+        let full = t.limit.is_some_and(|l| progress.samples + progress.lost >= l);
+        // The screen shows the newest samples, some twenty times a second.
+        let show = t.shown.is_none_or(|at| at.elapsed() >= Duration::from_millis(50));
+        if show {
+            t.shown = Some(Instant::now());
+        }
+        let frame = show.then(|| self.recorded_frame(&s, seen)).flatten();
+        self.set_record(RecordState::Running(progress));
+        if let Some(f) = frame {
+            self.publish(f);
+        }
+        // A small part of the time a block holds: the fetching takes its own.
+        thread::sleep(Duration::from_secs_f64((ROLL_SAMPLES as f64 / rate / 16.0).clamp(0.002, 0.05)));
+        Ok(full)
+    }
+
+    /// The newest of the samples as a rolling trace.
+    fn recorded_frame(&mut self, s: &Settings, ch: [Option<Vec<f32>>; 2]) -> Option<Frame> {
+        let keep = s.screen_samples();
+        let ch = ch.map(|d| d.map(|d| d[d.len().saturating_sub(keep)..].to_vec()));
+        let len = ch.iter().flatten().map(Vec::len).max().filter(|&n| n >= 2)?;
+        let dt = 1.0 / s.sample_rate();
+        self.seq += 1;
+        Some(Frame {
+            dt,
+            t0: s.t_right() - (len - 1) as f64 * dt,
+            ch,
+            hw_freq: [None, None],
+            triggered: false,
+            rolling: true,
+            source: match self.taping.as_ref().is_some_and(|t| t.scope) {
+                true => SourceKind::Scope,
+                false => SourceKind::Demo,
+            },
+            seq: self.seq,
+            time: unix_time(),
+            settings: *s,
+            unprocessed: [None, None],
+            overload: [false; 2],
+        })
+    }
+
+    /// Close the file of a recording, if there is one, and put the scope back.
+    fn finish_recording(&mut self, why: &str) {
+        let Some(t) = self.taping.take() else {
+            let mut record = self.shared.record.lock().unwrap();
+            if *record == RecordState::Stop {
+                *record = RecordState::Idle;
+            }
+            return;
+        };
+        // The scope is set up afresh for what comes next.
+        self.scope_gen = 0;
+        self.roll = None;
+        let path = t.recording.path().display().to_string();
+        let state = match t.recording.finish() {
+            Ok(p) => RecordState::Done(format!("{} written to {path} ({why}).", p.text())),
+            Err(e) => RecordState::Failed(e),
+        };
+        if let RecordState::Done(text) | RecordState::Failed(text) = &state {
+            self.shared.log(format!("recording: {text}"));
+        }
+        self.set_record(state);
+    }
+
     fn demo_roll_step(&mut self, s: &Settings) {
         let key = RollKey::of(s);
         if self.roll.as_ref().is_none_or(|r| r.key != key) {
@@ -1172,7 +1427,7 @@ impl Runner {
             }
         }
         // Which channel triggered, or whether the multi port did, only the scope knows.
-        let seen = match s.trigger.external || s.alternating() {
+        let seen = match s.trigger.external || s.alternating() || s.trigger.kind == TrigKind::Video {
             true => Some(d.triggered_channels()?),
             false => None,
         };

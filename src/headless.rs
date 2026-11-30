@@ -1,11 +1,12 @@
 //! Checks that run without the window, through the same capture thread the app uses.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use crate::acquisition::Corrections;
-use crate::acquisition::{self, CalState, Frame, Shared, SourceKind, Status};
+use crate::acquisition::{self, CalState, Frame, RecordState, Shared, SourceKind, Status};
 use crate::analysis;
 use crate::autoset::{AutoSet, Step};
 use crate::measure::{DelaySettings, Metric};
@@ -30,6 +31,25 @@ impl Session {
     pub fn correct(&self, corrections: &Corrections) {
         *self.shared.corrections.lock().unwrap() = corrections.clone();
         self.shared.generation.fetch_add(1, Ordering::Release);
+    }
+
+    /// Record every sample to a file for `seconds`, and say what was written.
+    pub fn record(&self, s: &Settings, path: PathBuf, seconds: f64) -> Result<String, String> {
+        // Once captures arrive, the scope or the demo signal is what it will be.
+        self.next(s, 0, Duration::from_secs(15))?.ok_or("no capture arrived")?;
+        *self.shared.record.lock().unwrap() = RecordState::Start(path, Some(seconds));
+        let began = Instant::now();
+        loop {
+            match &*self.shared.record.lock().unwrap() {
+                RecordState::Done(text) => return Ok(text.clone()),
+                RecordState::Failed(e) => return Err(e.clone()),
+                _ => {}
+            }
+            if began.elapsed() > Duration::from_secs_f64(seconds + 20.0) {
+                return Err("the recording did not end".into());
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
     }
 
     pub fn push(&self, s: Settings) {

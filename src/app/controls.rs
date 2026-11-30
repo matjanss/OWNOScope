@@ -24,7 +24,13 @@ pub(super) fn multi_label(m: MultiOut) -> &'static str {
 }
 
 /// Type, edge, width, level and holdoff of one channel's trigger, as rows of a grid.
-fn condition_rows(ui: &mut Ui, t: &mut TriggerSettings, channel: &ChannelSettings, meas: Option<ChanMeas>) {
+fn condition_rows(
+    ui: &mut Ui,
+    t: &mut TriggerSettings,
+    channel: &ChannelSettings,
+    video: bool,
+    meas: Option<ChanMeas>,
+) {
     ui.label("Type");
     ui.horizontal(|ui| {
         ui.selectable_value(&mut t.kind, TrigKind::Edge, "Edge");
@@ -32,8 +38,17 @@ fn condition_rows(ui: &mut Ui, t: &mut TriggerSettings, channel: &ChannelSetting
             .on_hover_text("A pulse of a certain width; triggers at its end");
         ui.selectable_value(&mut t.kind, TrigKind::Slope, "Slope")
             .on_hover_text("An edge that takes a certain time between two levels; triggers at the second");
+        if video {
+            ui.selectable_value(&mut t.kind, TrigKind::Video, "Video")
+                .on_hover_text("The sync of an analog video signal on CH1. Not yet tried with one");
+        }
     });
     ui.end_row();
+    if t.kind == TrigKind::Video {
+        video_rows(ui, t);
+        holdoff_row(ui, &mut t.holdoff);
+        return;
+    }
 
     let pulse = t.kind == TrigKind::Pulse;
     ui.label(if pulse { "Pulse" } else { "Edge" });
@@ -76,6 +91,29 @@ fn condition_rows(ui: &mut Ui, t: &mut TriggerSettings, channel: &ChannelSetting
     });
     ui.end_row();
     holdoff_row(ui, &mut t.holdoff);
+}
+
+/// What a video trigger waits for.
+fn video_rows(ui: &mut Ui, t: &mut TriggerSettings) {
+    ui.label("Standard");
+    ui.horizontal(|ui| {
+        for standard in VideoStandard::ALL {
+            ui.selectable_value(&mut t.standard, standard, standard.label());
+        }
+    });
+    ui.end_row();
+    ui.label("Sync");
+    ui.horizontal(|ui| {
+        egui::ComboBox::from_id_salt("vsync").selected_text(t.sync.label()).show_ui(ui, |ui| {
+            for sync in VideoSync::ALL {
+                ui.selectable_value(&mut t.sync, sync, sync.label());
+            }
+        });
+        if t.sync == VideoSync::LineNumber {
+            ui.add(egui::DragValue::new(&mut t.line).speed(0.2).range(1..=t.standard.lines()));
+        }
+    });
+    ui.end_row();
 }
 
 fn holdoff_row(ui: &mut Ui, holdoff: &mut f64) {
@@ -164,6 +202,9 @@ impl OscApp {
                     .on_hover_text("Readings over hours or days, as a chart and a file");
                 if self.logging {
                     ui.label(RichText::new("● logging").color(self.ui_pal().overload));
+                }
+                if self.recording() {
+                    ui.label(RichText::new("● recording").color(self.ui_pal().overload));
                 }
             });
             ui.horizontal_wrapped(|ui| {
@@ -603,7 +644,8 @@ impl OscApp {
                         let channel = st.ch[c];
                         st.edit_trigger_of(c, |t| {
                             egui::Grid::new(("tgrid", c)).num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
-                                condition_rows(ui, t, &channel, meas[c]);
+                                // Only CH1 can wait for video.
+                                condition_rows(ui, t, &channel, c == 0, meas[c]);
                             });
                         });
                     }
@@ -616,7 +658,9 @@ impl OscApp {
                     let channel = st.ch[st.trigger.source];
                     egui::Grid::new("tgrid").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
                         let source = st.trigger.source;
-                        condition_rows(ui, &mut st.trigger, &channel, meas[source]);
+                        // Choosing video moves the source to CH1.
+                        let video = st.ch[0].on && !st.trigger.external;
+                        condition_rows(ui, &mut st.trigger, &channel, video, meas[source]);
                         ui.label("");
                         ui.checkbox(auto_level, "Keep on the signal").on_hover_text(
                             "While running, move the level back to the middle of the signal when it has left it",

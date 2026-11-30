@@ -36,6 +36,8 @@ Targets macOS (Apple silicon), Linux, Windows. No libusb, no Java/Mono.
   `src/spectrum.rs` FFT, held spectra, quality; `src/decode.rs` logic thresholds and
   UART, `src/decode/` I2C, SPI, CAN, LIN, 1-Wire (the last three share `events.rs`);
   `src/persistence.rs` counts behind persistence
+- `src/stream.rs` gapless recording (joining roll blocks, the file; the capture thread
+  drives it); `src/counter.rs`, `src/correction.rs` frequency counter, probe correction
 - `src/history.rs`, `src/search.rs`, `src/mask.rs`, `src/logger.rs` pure parts of those
   features; the capture thread feeds history, mask test and logger so none misses a
   capture while the window is idle; `src/capture.rs` `--capture`; `src/awake.rs`,
@@ -149,7 +151,12 @@ saved data or needs a generator upload.
   no trigger time finer than a sample: equivalent-time sampling is not built.
 - Converter: 8 bits, every code appears; code widths vary by about ±0.3 steps (CH1 even
   codes 1.7 times as frequent as odd ones).
-- No trigger types besides edge, video, slope and pulse found.
+- No trigger types besides edge, video, slope and pulse found. Bit 9 of the edge word
+  (FlorentBR: coupling; OWON's program: always 0) changes nothing.
+- Roll mode with `SET_DEEPMEMORY` 5120 (pre-trigger the same, post 0): the header's
+  cursor counts new samples modulo 5120 to within ±7, at 5 to 250 kS/s (at 5103 it
+  stands still from 25 kS/s up). While two blocks are fetched, CH2's oldest 7 ms are
+  written over.
 - OWON's Java program (`javap` on its jar, read for protocol facts only, no code taken)
   agrees with the trigger words above; `TinyTrgSubmitHandler` builds them. It places
   fast traces by interpolating the trigger bytes.
@@ -160,6 +167,7 @@ saved data or needs a generator upload.
 
 ## Not yet verified
 - USB access on Windows (WinUSB via Zadig). It builds in CI.
+- Video trigger (built as OWON's program sends it; sync-like pulses did not trigger).
 - External trigger with a signal on the multi port; the port's output levels
   (`SET_MULTI` b8 is from FlorentBR only).
 

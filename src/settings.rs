@@ -63,6 +63,66 @@ pub enum TrigKind {
     Pulse,
     /// An edge that takes a certain time from one level to another, at the second.
     Slope,
+    /// The synchronisation of an analog video signal, on CH1.
+    Video,
+}
+
+/// The television standard of a video signal.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub enum VideoStandard {
+    #[default]
+    Ntsc,
+    Pal,
+    Secam,
+}
+
+impl VideoStandard {
+    pub const ALL: [VideoStandard; 3] = [VideoStandard::Ntsc, VideoStandard::Pal, VideoStandard::Secam];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            VideoStandard::Ntsc => "NTSC",
+            VideoStandard::Pal => "PAL",
+            VideoStandard::Secam => "SECAM",
+        }
+    }
+
+    /// Lines in a picture.
+    pub fn lines(self) -> u32 {
+        match self {
+            VideoStandard::Ntsc => 525,
+            VideoStandard::Pal | VideoStandard::Secam => 625,
+        }
+    }
+}
+
+/// What of a video signal the trigger waits for.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub enum VideoSync {
+    /// The start of any line.
+    #[default]
+    Line,
+    /// The start of either field.
+    Field,
+    Odd,
+    Even,
+    /// The start of one line, by its number.
+    LineNumber,
+}
+
+impl VideoSync {
+    pub const ALL: [VideoSync; 5] =
+        [VideoSync::Line, VideoSync::Field, VideoSync::Odd, VideoSync::Even, VideoSync::LineNumber];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            VideoSync::Line => "Every line",
+            VideoSync::Field => "Every field",
+            VideoSync::Odd => "Odd fields",
+            VideoSync::Even => "Even fields",
+            VideoSync::LineNumber => "One line",
+        }
+    }
 }
 
 /// How the time measured by a pulse or slope trigger compares with the one set.
@@ -299,6 +359,9 @@ impl Default for TriggerSettings {
             level: 1.6,
             holdoff: *HOLDOFF_RANGE.start(),
             external: false,
+            standard: VideoStandard::default(),
+            sync: VideoSync::default(),
+            line: 1,
             alternate: false,
             // Spelled out: its default is taken from here.
             second: Condition {
@@ -378,6 +441,11 @@ pub struct TriggerSettings {
     pub holdoff: f64,
     /// Trigger on the multi port instead of a channel: an edge only.
     pub external: bool,
+    /// What a video trigger waits for, also when it is the second condition's.
+    pub standard: VideoStandard,
+    pub sync: VideoSync,
+    /// The line of `VideoSync::LineNumber`, from 1.
+    pub line: u32,
     /// Alternate trigger: each channel waits for a trigger of its own. The fields
     /// above are for channel `source`, `second` for the other one.
     pub alternate: bool,
@@ -533,6 +601,17 @@ impl Settings {
         second.width = within(second.width, WIDTH_RANGE);
         // One or the other.
         self.trigger.alternate &= !self.trigger.external;
+        self.trigger.line = self.trigger.line.clamp(1, self.trigger.standard.lines());
+        // Only CH1 can wait for video.
+        if self.trigger.kind == TrigKind::Video && self.trigger.source != 0 {
+            match self.ch[0].on && !self.trigger.alternate {
+                true => self.trigger.source = 0,
+                false => self.trigger.kind = TrigKind::Edge,
+            }
+        }
+        if self.trigger.second.kind == TrigKind::Video && self.trigger.source == 0 {
+            self.trigger.second.kind = TrigKind::Edge;
+        }
     }
 
     /// Whether each channel has its own trigger now: both have to be on, and a rolling
@@ -570,6 +649,8 @@ impl Settings {
         }
         let mut t = self.triggering_on(c).trigger;
         let result = edit(&mut t);
+        // What a video trigger waits for is kept once for both.
+        (self.trigger.standard, self.trigger.sync, self.trigger.line) = (t.standard, t.sync, t.line);
         self.trigger.second = Condition {
             kind: t.kind,
             slope: t.slope,
@@ -676,7 +757,8 @@ impl TriggerSettings {
     /// The level the signal crosses at the trigger point, and in which direction.
     pub fn point(&self) -> (f64, Slope) {
         match self.kind {
-            TrigKind::Edge => (self.level, self.slope),
+            // The samples do not say where a video trigger was: the level is shown.
+            TrigKind::Edge | TrigKind::Video => (self.level, self.slope),
             // The end of the pulse.
             TrigKind::Pulse => (self.level, self.slope.other()),
             TrigKind::Slope => {
@@ -826,6 +908,28 @@ pub fn fmt_knob(v: f64, unit: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn video_triggers_on_ch1_only() {
+        let mut s = Settings::default();
+        (s.trigger.kind, s.trigger.source, s.trigger.line) = (TrigKind::Video, 1, 700);
+        s.sanitize();
+        assert_eq!((s.trigger.source, s.trigger.kind, s.trigger.line), (0, TrigKind::Video, 525));
+        (s.trigger.standard, s.trigger.line) = (VideoStandard::Pal, 0);
+        s.sanitize();
+        assert_eq!(s.trigger.line, 1);
+        s.ch[0].on = false;
+        s.sanitize();
+        assert_eq!((s.trigger.source, s.trigger.kind), (1, TrigKind::Edge));
+        // Alternating, CH1 may wait for video whichever of the two it is.
+        let mut s = Settings::default();
+        (s.trigger.alternate, s.trigger.source, s.trigger.second.kind) = (true, 1, TrigKind::Video);
+        s.sanitize();
+        assert_eq!(s.trigger.second.kind, TrigKind::Video);
+        s.trigger.source = 0;
+        s.sanitize();
+        assert_eq!(s.trigger.second.kind, TrigKind::Edge);
+    }
+
     #[test]
     fn inverted_channel_range_follows_the_screen() {
         let mut c = ChannelSettings { offset_div: 2.0, ..ChannelSettings::default() };

@@ -14,6 +14,7 @@ use crate::export;
 use crate::headless::Session;
 use crate::measure::{DelaySettings, Metric};
 use crate::settings::{MathOp, Settings, SourcePref, TrigMode, fmt_si};
+use crate::stream;
 
 /// How long to wait for the next capture unless told otherwise.
 const TIMEOUT: f64 = 15.0;
@@ -75,6 +76,54 @@ impl Options {
         }
         Ok(o)
     }
+}
+
+/// What `--record` is asked to do.
+#[derive(Debug, PartialEq)]
+pub struct Record {
+    pub file: PathBuf,
+    pub setup: Option<PathBuf>,
+    pub seconds: f64,
+    pub demo: bool,
+}
+
+impl Record {
+    pub fn parse(args: &[String]) -> Result<Record, String> {
+        let mut o = Record { file: PathBuf::new(), setup: None, seconds: 0.0, demo: false };
+        let mut rest = args.iter();
+        while let Some(a) = rest.next() {
+            let mut value = || rest.next().filter(|v| !v.starts_with("--")).ok_or_else(|| format!("{a} needs a value"));
+            match a.as_str() {
+                "--record" => o.file = value()?.into(),
+                "--setup" => o.setup = Some(value()?.into()),
+                "--seconds" => {
+                    o.seconds = value()?
+                        .parse()
+                        .ok()
+                        .filter(|t: &f64| t.is_finite() && *t > 0.0)
+                        .ok_or("--seconds takes a number of seconds")?;
+                }
+                "--demo" => o.demo = true,
+                other => return Err(format!("--record does not take {other:?}")),
+            }
+        }
+        if o.file.as_os_str().is_empty() || o.seconds == 0.0 {
+            return Err("--record needs a file name and --seconds".into());
+        }
+        Ok(o)
+    }
+}
+
+/// Record every sample with the settings given, at their timebase.
+pub fn record(o: &Record, from: Settings) -> Result<String, String> {
+    let mut s = from;
+    s.source = if o.demo { SourcePref::Demo } else { SourcePref::Scope };
+    s.running = true;
+    s.sanitize();
+    if s.sample_rate() > stream::MOST_RATE {
+        return Err("recording needs 5 ms/div or slower: give a setup with such a timebase".into());
+    }
+    Session::start(s).record(&s, o.file.clone(), o.seconds)
 }
 
 /// Take the captures, write the file and return what goes to standard output.

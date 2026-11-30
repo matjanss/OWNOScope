@@ -42,6 +42,7 @@ mod settings;
 mod softtrig;
 mod spectrogram;
 mod spectrum;
+mod stream;
 mod sweep;
 #[cfg(test)]
 mod testutil;
@@ -72,6 +73,14 @@ fn main() -> eframe::Result {
     if args.iter().any(|a| a == "--scpi") {
         if let Err(e) = scpi_command(&args[1..]) {
             eprintln!("FAILED: {e}");
+            std::process::exit(1);
+        }
+        return Ok(());
+    }
+    if args.iter().any(|a| a == "--record") {
+        attach_console();
+        if let Err(e) = record_command(&args[1..]) {
+            eprintln!("recording failed: {e}");
             std::process::exit(1);
         }
         return Ok(());
@@ -186,6 +195,9 @@ fn main() -> eframe::Result {
   --probe                   check the scope over USB without opening the window
   --download-firmware       with --probe: fetch the scope's FPGA image if missing
   --autoset [--demo]        run auto set without the window and print the result
+  --record <file> --seconds <n>
+                            every sample to a CSV or WAV file, without gaps; 5 ms/div
+                            (100 kS/s) or slower; takes --setup <file.json>, --demo
   --capture <file.csv>      capture without the window, print the readings; takes
                             --setup <file.json>, --autoset, --count <n>, --json,
                             --timeout <seconds> and --demo
@@ -317,6 +329,23 @@ fn capture_command(args: &[String]) -> Result<(), String> {
     let out = capture::run(&o, settings, metrics, delay, corrections)?;
     // A reader that stops early, such as `head`, is no fault.
     let _ = std::io::Write::write_all(&mut std::io::stdout(), format!("{}\n", out.trim_end()).as_bytes());
+    Ok(())
+}
+
+/// `--record`: every sample to a file, without the window. Without a setup it takes
+/// both channels at their defaults and 5 ms/div, 100 kS/s.
+fn record_command(args: &[String]) -> Result<(), String> {
+    let o = capture::Record::parse(args)?;
+    let saved = match &o.setup {
+        Some(path) => app::Saved::read(path).map_err(|e| format!("could not load {}: {e}", path.display()))?,
+        None => app::Saved::default(),
+    };
+    let mut settings = saved.for_capture().0;
+    if o.setup.is_none() {
+        settings.tdiv_idx = settings::nearest_tdiv(5e-3);
+    }
+    let out = capture::record(&o, settings)?;
+    let _ = std::io::Write::write_all(&mut std::io::stdout(), format!("{out}\n").as_bytes());
     Ok(())
 }
 
