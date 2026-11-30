@@ -329,17 +329,24 @@ pub fn ideal_snr(fill: f64) -> f64 {
 }
 
 /// Quality of the strongest tone in a record. A Blackman-Harris window is used,
-/// whose leakage lies far below what 8 bits can show.
+/// whose leakage lies far below what 8 bits can show. `None` where no tone stands
+/// clear of 0 Hz: the record has to hold several periods of it.
 pub fn quality(d: &[f32], dt: f64) -> Option<Quality> {
-    let s = spectrum(d, dt, Window::BlackmanHarris)?;
+    // Without its mean, so that what is strong near 0 Hz is slow signal.
+    let mean = d.iter().filter(|v| v.is_finite()).map(|&v| v as f64).sum::<f64>() / d.len().max(1) as f64;
+    let d: Vec<f32> = d.iter().map(|&v| (v as f64 - mean) as f32).collect();
+    let s = spectrum(&d, dt, Window::BlackmanHarris)?;
     let reach = (s.window.lobe() * s.padding).ceil() as usize + 1;
     let n = s.db.len();
     if n <= 4 * reach {
         return None;
     }
     let power: Vec<f64> = s.db.iter().map(|&db| 10f64.powf(db as f64 / 10.0)).collect();
-    // The strongest bin clear of the 0 Hz level.
-    let peak = (reach + 1..n).max_by(|&a, &b| power[a].total_cmp(&power[b]))?;
+    let peak = (1..n).max_by(|&a, &b| power[a].total_cmp(&power[b]))?;
+    // Too near 0 Hz to be told from it.
+    if peak <= 2 * reach {
+        return None;
+    }
     let fundamental = s.refined(peak);
     // What each bin belongs to: 0 Hz first, then the fundamental and its harmonics.
     let mut taken = vec![false; n];
@@ -580,6 +587,18 @@ mod tests {
         let q = quality(&d, DT).unwrap();
         assert!((q.sinad - ideal_snr(0.25)).abs() < 2.5, "{q:?}");
         assert!((enob(q.sinad, 0.25) - 8.0).abs() < 0.4);
+    }
+
+    #[test]
+    fn a_record_of_a_period_or_two_has_no_quality() {
+        for hz in [200.0, 400.0] {
+            // A square wave of one or two periods in 5 ms.
+            let d: Vec<f32> = (0..5000).map(|i| if (i as f64 * DT * hz).fract() < 0.5 { 3.0 } else { 0.0 }).collect();
+            assert!(quality(&d, DT).is_none(), "{hz}");
+        }
+        // A tone on a large offset is found all the same.
+        let d: Vec<f32> = tone(5000, 12_345.0, 0.01, 3.0);
+        assert!((quality(&d, DT).unwrap().fundamental - 12_345.0).abs() < 20.0);
     }
 
     #[test]

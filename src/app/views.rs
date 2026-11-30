@@ -326,14 +326,15 @@ impl OscApp {
         let f = self.frame.as_ref()?;
         let c = self.s.fft_source.min(1);
         let d = self.spectrum_samples(f)?;
-        let q = spectrum::quality(d, f.dt)?;
+        let Some(q) = spectrum::quality(d, f.dt) else {
+            return Some("Quality: no tone with enough periods on screen (choose a slower timebase)".into());
+        };
         let (lo, hi) = d.iter().fold((f32::MAX, f32::MIN), |(a, b), &v| (a.min(v), b.max(v)));
         let (bottom, top) = f.settings.ch[c].adc_range();
         let fill = ((hi - lo) as f64 / (top - bottom)).clamp(1e-3, 1.0);
         Some(format!(
-            "Tone {}\nTHD   {:.3} % ({:.1} dB)\nSNR   {:.1} dB\nSINAD {:.1} dB\nSFDR  {:.1} dB\nENOB  {:.1} bits\n\
-             Signal uses {:.0} % of the range: an ideal\n8-bit converter gives SNR {:.0} dB, so a\n\
-             THD below about {:.2} % is not measurable",
+            "Tone {}   THD {:.3} % ({:.1} dB)   SNR {:.1} dB\nSINAD {:.1} dB   SFDR {:.1} dB   ENOB {:.1} bits\n\
+             {:.0} % of range: ideal 8-bit SNR {:.0} dB, THD below {:.2} % not measurable",
             fmt_si(q.fundamental, "Hz"),
             q.thd * 100.0,
             20.0 * q.thd.max(1e-9).log10(),
