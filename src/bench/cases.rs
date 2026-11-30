@@ -14,7 +14,7 @@ use crate::decode::{
 use crate::export;
 use crate::formula::Formula;
 use crate::logger::{self, Logger};
-use crate::mask::{Envelope, Mask};
+use crate::mask::{Envelope, Mask, Zone};
 use crate::measure::{self, ChanMeas, DelaySettings, Metric};
 use crate::probecomp;
 use crate::search;
@@ -22,7 +22,7 @@ use crate::settings::{
     Acquire, COUNTS_PER_DIV, Coupling, Filter, MathOp, Settings, Slope, SourcePref, TDIV, TrigKind, TrigMode, WidthIs,
     fmt_knob, fmt_si, nearest_tdiv,
 };
-use crate::softtrig::{self, Condition, Kind as SoftKind, Lasts, Want};
+use crate::softtrig::{self, Condition, Kind as SoftKind, Lasts, TrigZone, Want};
 use crate::spectrum::{self, Hold, TraceMode, Window};
 use crate::sweep;
 
@@ -1986,6 +1986,23 @@ fn soft_pattern(rig: &mut Rig) -> Check {
     Ok(format!("kept and refused by how long the pattern held ({:.1} µs)", delay * 1e6))
 }
 
+/// The runt of `soft_runt` again, told apart by areas: the whole pulse is at 10 µs
+/// after the trigger or the runt is.
+fn soft_zone(rig: &mut Rig) -> Check {
+    rig.signal(&[WHOLE, "run period=1ms"])?;
+    let s = soft_pulses();
+    // High up in the middle of the whole pulse, which begins at the trigger point.
+    let area = Zone { channel: 0, time: [3e-6, 8e-6], level: [2.4, 4.0] };
+    let zone = |pass| Condition { kind: SoftKind::Zone, zones: vec![TrigZone { area, pass }], ..Condition::default() };
+    soft_capture(rig, s, &zone(true), CAPTURES)?;
+    let looked = soft_nothing(rig, s, &zone(false))?;
+    // Only short pulses reach no higher.
+    rig.signal(&["stop", "clear", SHORT, "run period=1ms"])?;
+    soft_capture(rig, s, &zone(false), CAPTURES)?;
+    soft_nothing(rig, s, &zone(true))?;
+    Ok(format!("kept and refused by the area ({looked} looked at)"))
+}
+
 pub(super) fn all() -> Vec<Case> {
     let mut cases = vec![case("dc levels", dc_levels)];
     for (hz, duty) in [(50.0, 50.0), (1e3, 20.0), (100e3, 50.0), (1e6, 50.0), (10e6, 50.0)] {
@@ -2058,6 +2075,7 @@ pub(super) fn all() -> Vec<Case> {
     cases.push(case("software timeout trigger", soft_timeout));
     cases.push(case("software timeout rolling", soft_timeout_rolling));
     cases.push(case("software pattern trigger", soft_pattern));
+    cases.push(case("software zone trigger", soft_zone));
     cases
 }
 

@@ -3,7 +3,8 @@
 
 use super::controls::time_value;
 use super::*;
-use crate::softtrig::{self, Condition, Kind, Lasts, Quiet, TIMES, Want};
+use crate::mask::Zone;
+use crate::softtrig::{self, Condition, Kind, Lasts, MAX_ZONES, Quiet, TIMES, TrigZone, Want};
 
 /// What the window says about every software trigger.
 const FEWER: &str = "Made in software: the program looks through the captures the scope hands out and keeps \
@@ -47,6 +48,47 @@ impl OscApp {
         }
     }
 
+    /// An area dragged on the screen for the zone trigger.
+    pub(super) fn add_trigger_zone(&mut self, time: [f64; 2], level: [f64; 2]) {
+        let order = |[a, b]: [f64; 2]| [a.min(b), a.max(b)];
+        let area = Zone { channel: self.s.soft.channel, time: order(time), level: order(level) };
+        if self.s.soft.zones.len() < MAX_ZONES {
+            self.s.soft.zones.push(TrigZone { area, pass: self.zone_pass });
+        }
+        self.drawing_trigger_zone = false;
+    }
+
+    /// The zone trigger's areas on the screen: solid to pass through, crossed to stay
+    /// clear of.
+    pub(super) fn draw_trigger_zones(
+        &self,
+        painter: &egui::Painter,
+        t_to_x: &dyn Fn(f64) -> f32,
+        v_to_y: &dyn Fn(usize, f64) -> f32,
+    ) {
+        if self.s.soft.kind != Kind::Zone || !(self.show_soft || self.soft_on) {
+            return;
+        }
+        let pal = self.screen_pal();
+        for z in self.s.soft.zones.iter().filter(|z| self.st().ch[z.area.channel].on) {
+            let a = z.area;
+            let area = Rect::from_two_pos(
+                pos2(t_to_x(a.time[0]), v_to_y(a.channel, a.level[0])),
+                pos2(t_to_x(a.time[1]), v_to_y(a.channel, a.level[1])),
+            );
+            let line = Stroke::new(1.0, pal.trigger);
+            if z.pass {
+                painter.rect_filled(area, 0.0, pal.trigger.gamma_multiply(0.22));
+            } else {
+                painter.line_segment([area.left_top(), area.right_bottom()], line);
+                painter.line_segment([area.left_bottom(), area.right_top()], line);
+            }
+            painter.rect_stroke(area, 0.0, line, StrokeKind::Inside);
+            let name = format!("CH{}", a.channel + 1);
+            painter.text(area.left_top() + vec2(3.0, 2.0), Align2::LEFT_TOP, name, FontId::monospace(11.0), pal.text);
+        }
+    }
+
     /// What the software trigger finds in the capture on screen.
     pub(super) fn soft_spans(&self) -> Vec<softtrig::Span> {
         let Some(f) = self.frame.as_ref().filter(|f| self.soft_on && !f.rolling) else { return Vec::new() };
@@ -70,6 +112,14 @@ impl OscApp {
         let st = self.s.settings;
         let meas = self.analysis.meas;
         let c = &mut self.s.soft;
+        if c.kind == Kind::Zone {
+            ui.label("Next zone");
+            ui.horizontal(|ui| {
+                ui.selectable_value(&mut self.zone_pass, true, "Pass through");
+                ui.selectable_value(&mut self.zone_pass, false, "Stay clear");
+            });
+            ui.end_row();
+        }
         if c.kind != Kind::Pattern {
             ui.label("Channel");
             ui.horizontal(|ui| {
@@ -81,6 +131,36 @@ impl OscApp {
             ui.end_row();
         }
         match c.kind {
+            Kind::Zone => {
+                ui.label("");
+                let room = c.zones.len() < MAX_ZONES;
+                let button = ui.add_enabled(room, egui::Button::new("Draw a zone").selected(self.drawing_trigger_zone));
+                if button.on_hover_text("Then drag over the screen").clicked() {
+                    self.drawing_trigger_zone = !self.drawing_trigger_zone;
+                    self.drawing_zone = false;
+                }
+                ui.end_row();
+                let mut remove = None;
+                for (i, z) in c.zones.iter().enumerate() {
+                    let a = z.area;
+                    let unit = st.ch[a.channel].unit();
+                    ui.label(RichText::new(format!("CH{}", a.channel + 1)).color(colours.ch(a.channel)));
+                    ui.horizontal(|ui| {
+                        let does = if z.pass { "through" } else { "clear of" };
+                        let [t0, t1] = a.time.map(|t| fmt_si(t, "s"));
+                        let [v0, v1] = a.level.map(|v| fmt_unit(v, unit));
+                        ui.label(RichText::new(format!("{does} {t0} to {t1}, {v0} to {v1}")).small());
+                        if ui.small_button("×").on_hover_text("Remove this zone").clicked() {
+                            remove = Some(i);
+                        }
+                    });
+                    ui.end_row();
+                }
+                if let Some(i) = remove {
+                    c.zones.remove(i);
+                }
+                return;
+            }
             Kind::Runt => {
                 ui.label("Pulse");
                 ui.horizontal(|ui| {
@@ -158,6 +238,7 @@ impl OscApp {
 
     pub(super) fn soft_window(&mut self, ctx: &egui::Context) {
         if !self.show_soft {
+            self.drawing_trigger_zone = false;
             return;
         }
         // The counts move also while nothing is kept.
@@ -202,6 +283,10 @@ impl OscApp {
                 ui.label(RichText::new(self.soft_counts()).monospace());
             }
             ui.label(RichText::new(FEWER).weak().small());
+            if self.s.soft.kind == Kind::Zone && self.s.settings.roll() {
+                let none = "No zones in roll mode: a moving trace has no trigger point to measure them from.";
+                ui.label(RichText::new(none).color(self.ui_pal().overload));
+            }
             if self.s.settings.trigger.mode != TrigMode::Auto && !self.s.settings.roll() {
                 let narrowed = "In Normal and Single mode only captures the scope's own trigger fired on are looked \
                                 at. Choose Auto to look at all.";

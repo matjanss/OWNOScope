@@ -4,6 +4,8 @@
 use std::collections::VecDeque;
 use std::sync::Arc;
 
+use serde::{Deserialize, Serialize};
+
 use crate::acquisition::Frame;
 
 /// Failing captures kept to be looked at.
@@ -61,14 +63,35 @@ impl Envelope {
     }
 }
 
-/// An area the trace of one channel must stay out of.
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// An area of the screen for one channel: the mask keeps the trace out of it, the
+/// zone trigger asks for either.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Zone {
     pub channel: usize,
     /// From and to, in seconds from the trigger.
     pub time: [f64; 2],
     /// Lowest and highest, in the channel's unit.
     pub level: [f64; 2],
+}
+
+impl Zone {
+    /// When the trace first enters the zone. `None`: the capture holds nothing of the
+    /// zone's channel and time; `Some(None)`: the trace stays clear of it.
+    pub fn entered(&self, f: &Frame) -> Option<Option<f64>> {
+        let d = f.ch[self.channel].as_ref()?;
+        let r = f.range(self.time[0], self.time[1], d.len());
+        if r.is_empty() {
+            return None;
+        }
+        let time = |i: usize| f.t0 + i as f64 * f.dt;
+        // From each sample to the next, so that an edge crossing the zone counts.
+        let inside = |&i: &usize| {
+            let next = d[(i + 1).min(d.len() - 1)];
+            let next = if time(i + 1) <= self.time[1] { next } else { d[i] };
+            f64::from(d[i].max(next)) >= self.level[0] && f64::from(d[i].min(next)) <= self.level[1]
+        };
+        Some(r.into_iter().find(inside).map(time))
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -111,17 +134,10 @@ impl Mask {
             }
         }
         for z in &self.zones {
-            let Some(d) = &f.ch[z.channel] else { continue };
-            let r = f.range(z.time[0], z.time[1], d.len());
-            // From each sample to the next, so that an edge crossing the zone counts.
-            for i in r {
-                tested = true;
-                let next = d[(i + 1).min(d.len() - 1)];
-                let next = if time(i + 1) <= z.time[1] { next } else { d[i] };
-                if f64::from(d[i].max(next)) >= z.level[0] && f64::from(d[i].min(next)) <= z.level[1] {
-                    found(z.channel, time(i));
-                    break;
-                }
+            let Some(entered) = z.entered(f) else { continue };
+            tested = true;
+            if let Some(t) = entered {
+                found(z.channel, t);
             }
         }
         tested.then_some(first)

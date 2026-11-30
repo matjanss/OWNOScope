@@ -131,7 +131,11 @@ search of run 0.
       CH2 high, low or any as it becomes true, lasting any time, longer or shorter.
       Bench cases "software timeout trigger", "software timeout rolling" and
       "software pattern trigger".
-- [ ] Zone trigger: the trace must pass, or stay clear of, a drawn area (SW, §4)
+- [x] Zone trigger: the trace must pass, or stay clear of, a drawn area (SW, §4)
+      Done: Up to eight areas, each dragged on the screen for either channel, solid to
+      pass through and crossed to stay clear of; all must hold. Not in roll mode. The
+      areas are in seconds and volts, kept with the settings. Bench case "software
+      zone trigger".
 - [ ] Protocol trigger after decoding: a byte, address or identifier (SW, §4)
 - [ ] Continuous auto-ranging and trigger level while running (FB, SW)
 

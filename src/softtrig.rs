@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::acquisition::{Frame, SourceKind};
 use crate::analysis;
+use crate::mask::Zone;
 use crate::search;
 use crate::settings::{Settings, fmt_si};
 
@@ -19,10 +20,12 @@ pub enum Kind {
     Timeout,
     /// Both channels high or low as asked.
     Pattern,
+    /// The trace passing through areas of the screen, or staying clear of them.
+    Zone,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 4] = [Kind::Runt, Kind::Window, Kind::Timeout, Kind::Pattern];
+    pub const ALL: [Kind; 5] = [Kind::Runt, Kind::Window, Kind::Timeout, Kind::Pattern, Kind::Zone];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -30,6 +33,7 @@ impl Kind {
             Kind::Window => "Window",
             Kind::Timeout => "Timeout",
             Kind::Pattern => "Pattern",
+            Kind::Zone => "Zone",
         }
     }
 
@@ -39,6 +43,7 @@ impl Kind {
             Kind::Window => "The signal leaving or entering the band between two levels",
             Kind::Timeout => "A signal that stops: no edge, or high or low, for longer than a time",
             Kind::Pattern => "Both channels high or low as asked, at the moment that becomes true",
+            Kind::Zone => "A trace that passes through drawn areas, or stays clear of them",
         }
     }
 }
@@ -71,6 +76,17 @@ pub enum Lasts {
     Shorter,
 }
 
+/// An area of the screen, and what the trace has to do with it.
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+pub struct TrigZone {
+    pub area: Zone,
+    /// The trace must pass through it, otherwise stay clear of it.
+    pub pass: bool,
+}
+
+/// Most areas a zone trigger takes.
+pub const MAX_ZONES: usize = 8;
+
 /// What a capture has to hold to be kept.
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(default)]
@@ -91,6 +107,7 @@ pub struct Condition {
     pub lasts: Lasts,
     /// The level between high and low for timeout and pattern, per channel.
     pub levels: [f64; 2],
+    pub zones: Vec<TrigZone>,
 }
 
 impl Default for Condition {
@@ -107,6 +124,7 @@ impl Default for Condition {
             pattern: [Want::High, Want::High],
             lasts: Lasts::Any,
             levels: [1.5; 2],
+            zones: Vec::new(),
         }
     }
 }
@@ -123,6 +141,8 @@ impl Condition {
         finite(&mut self.high, 2.5);
         self.levels.iter_mut().for_each(|v| finite(v, 1.5));
         self.time = if self.time.is_finite() { self.time.clamp(*TIMES.start(), *TIMES.end()) } else { 1e-3 };
+        self.zones.truncate(MAX_ZONES);
+        self.zones.retain(|z| z.area.channel < 2 && z.area.time.iter().chain(&z.area.level).all(|v| v.is_finite()));
     }
 
     /// The condition in words.
@@ -146,6 +166,15 @@ impl Condition {
                     Quiet::Low => format!("below {level}"),
                 };
                 format!("{ch} {what} for {}", fmt_si(self.time, "s"))
+            }
+            Kind::Zone => {
+                let passing = self.zones.iter().filter(|z| z.pass).count();
+                match (passing, self.zones.len() - passing) {
+                    (0, 0) => "Draw a zone on the screen".into(),
+                    (n, 0) => format!("Passing through {}", zones(n)),
+                    (0, n) => format!("Staying clear of {}", zones(n)),
+                    (a, b) => format!("Passing through {}, clear of {}", zones(a), zones(b)),
+                }
             }
             Kind::Pattern => {
                 let parts: Vec<String> = (0..2)
@@ -171,6 +200,10 @@ impl Condition {
             }
         }
     }
+}
+
+fn zones(n: usize) -> String {
+    format!("{n} zone{}", if n == 1 { "" } else { "s" })
 }
 
 /// Times a timeout or a pattern takes, in seconds.
@@ -281,11 +314,29 @@ fn patterns(holds: &[bool], lasts: Lasts, samples: usize) -> Vec<(usize, usize)>
         .collect()
 }
 
+/// Where a capture enters the areas it must pass through; `None` unless it does all
+/// that every area asks.
+fn through_zones(f: &Frame, zones: &[TrigZone]) -> Option<Vec<Span>> {
+    let mut entered = Vec::new();
+    for z in zones {
+        let at = z.area.entered(f)?;
+        match (z.pass, at) {
+            (true, Some(t)) => entered.push((t, t)),
+            (false, None) => {}
+            _ => return None,
+        }
+    }
+    (!zones.is_empty()).then_some(entered)
+}
+
 /// What the condition finds between the times `from` and `to` of a capture; `None`
 /// when the capture is not one to keep.
 pub fn find(f: &Frame, c: &Condition, from: f64, to: f64) -> Option<Vec<Span>> {
     let samples = (c.time / f.dt).round().max(1.0) as usize;
     let spans = match c.kind {
+        // A match even with nothing to mark, when all that is asked is to stay clear.
+        // A rolling trace has no trigger point to measure the areas from.
+        Kind::Zone => return (!f.rolling).then(|| through_zones(f, &c.zones)).flatten(),
         Kind::Runt => {
             let d = f.ch[c.channel].as_ref()?;
             let r = f.range(from, to, d.len());
@@ -498,6 +549,34 @@ mod tests {
         assert!(find(&f, &Condition { pattern: [Want::Any; 2], ..c.clone() }, 0.0, 1.0).is_none());
         // A channel that is off cannot match.
         assert!(find(&capture(signal(3.3, &[])), &c, 0.0, 1.0).is_none());
+    }
+
+    #[test]
+    fn zones_ask_to_be_entered_or_avoided() {
+        let zone = |time: [f64; 2], level: [f64; 2], pass| TrigZone {
+            area: Zone { channel: 0, time: time.map(|t| t * DT), level },
+            pass,
+        };
+        let f = capture(signal(0.0, &[(300, 350, 3.3)]));
+        let found =
+            |zones: Vec<TrigZone>| find(&f, &Condition { kind: Kind::Zone, zones, ..Default::default() }, 0.0, 1.0);
+        let over_pulse = [320.0, 330.0];
+        let beside = [600.0, 700.0];
+        assert!(found(vec![]).is_none());
+        let entered = found(vec![zone(over_pulse, [3.0, 4.0], true)]).unwrap();
+        assert!((entered[0].0 - 320.0 * DT).abs() < 1e-12);
+        assert!(found(vec![zone(beside, [3.0, 4.0], true)]).is_none());
+        assert!(found(vec![zone(beside, [3.0, 4.0], false)]).unwrap().is_empty());
+        assert!(found(vec![zone(over_pulse, [3.0, 4.0], false)]).is_none());
+        assert!(found(vec![zone(over_pulse, [3.0, 4.0], true), zone(beside, [-1.0, 1.0], true)]).is_some());
+        assert!(found(vec![zone(over_pulse, [3.0, 4.0], true), zone(beside, [-1.0, 1.0], false)]).is_none());
+        // An area the capture does not reach says nothing, and a rolling trace has no
+        // places to measure from.
+        assert!(found(vec![zone([2000.0, 3000.0], [3.0, 4.0], false)]).is_none());
+        let mut rolling = f.clone();
+        rolling.rolling = true;
+        let c = Condition { kind: Kind::Zone, zones: vec![zone(beside, [3.0, 4.0], false)], ..Default::default() };
+        assert!(find(&rolling, &c, 0.0, 1.0).is_none());
     }
 
     #[test]

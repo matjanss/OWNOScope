@@ -414,6 +414,10 @@ pub struct OscApp {
     show_soft: bool,
     /// Keep only the captures the software trigger matches.
     soft_on: bool,
+    /// The next drag over the screen makes a zone of the software trigger, and
+    /// what the trace is to do with it.
+    drawing_trigger_zone: bool,
+    zone_pass: bool,
     found: search_window::Found,
     show_logger: bool,
     logging: bool,
@@ -528,6 +532,8 @@ impl OscApp {
             show_search: false,
             show_soft: false,
             soft_on: false,
+            drawing_trigger_zone: false,
+            zone_pass: true,
             found: Default::default(),
             show_logger: false,
             logging: false,
@@ -1802,6 +1808,16 @@ mod tests {
             let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
             output.textures_delta.clear();
         }
+        (app.s.soft.kind, app.s.soft.low, app.s.soft.high) = (Kind::Window, 1.0, 2.0);
+        // A zone drawn above the signal: staying clear of it keeps everything.
+        app.s.soft.kind = Kind::Zone;
+        app.zone_pass = false;
+        app.add_trigger_zone([1e-3, 0.0], [60.0, 50.0]);
+        assert_eq!(app.s.soft.zones[0].area.time, [0.0, 1e-3]);
+        let shown = app.frame.as_ref().unwrap().seq;
+        draw_until(&mut app, &ctx, "captures clear of the zone", |a| {
+            a.frame.as_ref().is_some_and(|f| f.seq > shown + 20)
+        });
         (app.s.soft.kind, app.s.soft.low, app.s.soft.high) = (Kind::Window, 1.0, 2.0);
         // Single stops on a match.
         app.single();
