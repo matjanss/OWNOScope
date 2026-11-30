@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 
 use crate::acquisition::Frame;
 use crate::analysis::{self, Analysis};
+use crate::autorange::{AutoRange, Follow};
 use crate::bode;
 use crate::capture;
 use crate::decode::{
@@ -2042,6 +2043,57 @@ fn soft_protocol_can(rig: &mut Rig) -> Check {
     Ok(format!("identifier 123 kept, {looked} with another refused"))
 }
 
+/// Let ranges and level follow the signal for a while; the settings arrived at, and
+/// how many changes it took.
+fn follow(rig: &mut Rig, mut s: Settings, seconds: f64) -> Result<(Settings, usize), String> {
+    let wanted = Follow { ranges: [true, true], level: true };
+    let mut auto = AutoRange::default();
+    let (began, mut changes) = (Instant::now(), 0);
+    rig.scope.push(s);
+    let mut seen = rig.scope.seq();
+    while began.elapsed().as_secs_f64() < seconds {
+        let f = rig.scope.next(&s, seen, Duration::from_secs(5))?.ok_or("no capture")?;
+        seen = f.seq;
+        rig.last = Some(f.clone());
+        if let Some(next) = auto.frame(&f, &s, wanted, began.elapsed()) {
+            (s, changes) = (next, changes + 1);
+            rig.scope.push(s);
+        }
+    }
+    Ok((s, changes))
+}
+
+fn auto_ranging(rig: &mut Rig) -> Check {
+    rig.signal(&["square 1 1000", "square 2 5000"])?;
+    // Both far too coarse, and the level above the signal.
+    let mut s = base(200e-6);
+    (s.ch[0].vdiv_idx, s.ch[1].vdiv_idx, s.trigger.level) = (9, 9, 8.0);
+    let (found, zoomed) = follow(rig, s, 8.0)?;
+    let fits = |s: &Settings| -> Result<(), String> {
+        for c in 0..2 {
+            let ch = s.ch[c];
+            let (bottom, top) = (ch.offset_div, HIGH / ch.vdiv() + ch.offset_div);
+            if !(bottom >= -4.1 && top <= 4.1 && top - bottom >= 2.0) {
+                return Err(format!("CH{} takes {bottom:.1} to {top:.1} divisions", c + 1));
+            }
+        }
+        near("trigger level", s.trigger.level, HIGH / 2.0, 0.4)
+    };
+    fits(&found)?;
+    // Now far too fine: the signal clips.
+    let mut s = found;
+    (s.ch[0].vdiv_idx, s.ch[1].vdiv_idx) = (4, 4);
+    let (back, widened) = follow(rig, s, 8.0)?;
+    fits(&back)?;
+    // And left alone once it fits.
+    let (_, again) = follow(rig, back, 4.0)?;
+    if again > 0 {
+        return Err(format!("{again} changes to settings that fitted"));
+    }
+    let [a, b] = back.ch.map(|c| c.vdiv());
+    Ok(format!("{zoomed} changes in, {widened} out, then steady at {a} and {b} V/div"))
+}
+
 pub(super) fn all() -> Vec<Case> {
     let mut cases = vec![case("dc levels", dc_levels)];
     for (hz, duty) in [(50.0, 50.0), (1e3, 20.0), (100e3, 50.0), (1e6, 50.0), (10e6, 50.0)] {
@@ -2118,6 +2170,7 @@ pub(super) fn all() -> Vec<Case> {
     cases.push(case("software uart trigger", soft_protocol_uart));
     cases.push(case("software i2c trigger", soft_protocol_i2c));
     cases.push(case("software can trigger", soft_protocol_can));
+    cases.push(case("auto ranging", auto_ranging));
     cases
 }
 

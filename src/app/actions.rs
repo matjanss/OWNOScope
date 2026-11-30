@@ -1,6 +1,7 @@
 //! Auto set, files, device log and screenshot mode.
 
 use super::*;
+use crate::autorange::Follow;
 use crate::convert::{FORMATS, Format};
 
 impl OscApp {
@@ -34,6 +35,44 @@ impl OscApp {
         } else if self.started.elapsed() > auto.deadline() {
             self.cancel_auto_set();
             self.message = Some("Auto set gave up: no captures arrived.".into());
+        }
+    }
+
+    /// What is to follow the signal now: nothing while something else sets the scope
+    /// up or relies on how it is set.
+    fn following(&self) -> Follow {
+        let busy = self.auto.is_some()
+            || self.bode.running.is_some()
+            || !self.st().running
+            || self.st().trigger.mode == TrigMode::Single
+            || self.shared.mask.lock().unwrap().running;
+        match busy {
+            true => Follow::default(),
+            false => Follow { ranges: self.s.auto_range, level: self.s.auto_level },
+        }
+    }
+
+    /// Move ranges and trigger level after the signal on screen.
+    pub(super) fn follow_signal(&mut self) {
+        let follow = self.following();
+        let now = self.started.elapsed();
+        let Some(f) = &self.frame else { return };
+        self.followed = Instant::now();
+        // A level the user is holding stays where it is held.
+        if self.drag.is_some() {
+            return;
+        }
+        if let Some(s) = self.follow.frame(f, &self.s.settings, follow, now) {
+            self.s.settings = s;
+        }
+    }
+
+    /// In Normal mode a level beside the signal brings no captures to see that in:
+    /// force one now and then.
+    pub(super) fn force_for_level(&mut self) {
+        if self.following().level && self.can_force() && self.followed.elapsed().as_secs_f64() > 2.0 {
+            self.followed = Instant::now();
+            self.force_trigger();
         }
     }
 

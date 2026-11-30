@@ -158,6 +158,9 @@ pub struct Saved {
     log: crate::logger::Setup,
     mask: mask_window::MaskSetup,
     bode: bode_window::BodeSetup,
+    /// Ranges that follow the signal, per channel, and a trigger level that does.
+    auto_range: [bool; 2],
+    auto_level: bool,
     /// What the software trigger looks for. Whether it is on is not kept.
     soft: crate::softtrig::Condition,
 }
@@ -229,6 +232,8 @@ impl Default for Saved {
             mask: Default::default(),
             bode: Default::default(),
             soft: Default::default(),
+            auto_range: [false; 2],
+            auto_level: false,
         }
     }
 }
@@ -412,6 +417,9 @@ pub struct OscApp {
     play_rate: f64,
     show_search: bool,
     show_soft: bool,
+    follow: crate::autorange::AutoRange,
+    /// When the last capture came, or one was forced to have one to look at.
+    followed: Instant,
     /// Keep only the captures the software trigger matches.
     soft_on: bool,
     /// The next drag over the screen makes a zone of the software trigger, and
@@ -531,6 +539,8 @@ impl OscApp {
             play_rate: 10.0,
             show_search: false,
             show_soft: false,
+            follow: Default::default(),
+            followed: Instant::now(),
             soft_on: false,
             drawing_trigger_zone: false,
             zone_pass: true,
@@ -627,6 +637,7 @@ impl OscApp {
             }
             self.analyze();
             self.auto_set_frame();
+            self.follow_signal();
             self.bode_frame();
             if self.frame.as_ref().is_some_and(|f| f.triggered) {
                 self.collect_statistics();
@@ -807,6 +818,7 @@ impl OscApp {
         self.keep_screen_on();
         self.check_sweep();
         self.take_frame();
+        self.force_for_level();
         self.rescale_frame();
         self.play_history(&ctx);
         self.analyze();
@@ -1834,6 +1846,23 @@ mod tests {
         app.soft_on = false;
         app.toggle_run();
         draw_until(&mut app, &ctx, "the trigger off", |a| a.shared.soft.lock().unwrap().condition.is_none());
+        app.on_exit();
+    }
+
+    #[test]
+    fn ranges_and_level_follow_the_running_signal() {
+        let ctx = egui::Context::default();
+        let mut s = Saved::default();
+        s.settings.source = SourcePref::Demo;
+        // CH1 far too coarse, and the level above the signal.
+        s.settings.ch[0].vdiv_idx = 9;
+        s.settings.trigger.level = 20.0;
+        (s.auto_range, s.auto_level) = ([true, false], true);
+        let mut app = OscApp::build(&ctx, s, None);
+        draw_until(&mut app, &ctx, "a finer range and a level on the signal", |a| {
+            a.st().ch[0].vdiv_idx < 9 && a.st().trigger.level < 5.0
+        });
+        assert_eq!(app.st().ch[1].vdiv_idx, Settings::default().ch[1].vdiv_idx);
         app.on_exit();
     }
 

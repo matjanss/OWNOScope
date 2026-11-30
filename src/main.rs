@@ -3,6 +3,7 @@
 mod acquisition;
 mod analysis;
 mod app;
+mod autorange;
 mod autoset;
 mod awake;
 mod beep;

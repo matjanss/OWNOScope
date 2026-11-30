@@ -141,7 +141,12 @@ search of run 0.
       protocols); data byte or word, I2C address (read, write or either), CAN or LIN
       identifier. Characters and fields with errors do not count; no sequences of
       bytes. Bench cases "software uart / i2c / can trigger".
-- [ ] Continuous auto-ranging and trigger level while running (FB, SW)
+- [x] Continuous auto-ranging and trigger level while running (FB, SW)
+      Done: "Auto range" per channel (volts/div and position; not the timebase) and
+      "Keep on the signal" for the trigger level (`src/autorange.rs`). Wider at once,
+      finer after 1.2 s small; swings under 30 mV at the input are left alone. Pauses
+      for Single, the mask test, auto set and a sweep; in Normal a capture is forced
+      every 2 s without one. Bench case "auto ranging".
 
 ### Run 5: automation and remote control (SW)
 - [ ] SCPI commands over TCP, local only unless switched on (SW, §11)

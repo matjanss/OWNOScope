@@ -156,6 +156,13 @@ impl OscApp {
                     });
                     ui.end_row();
 
+                    ui.label("");
+                    ui.checkbox(&mut self.s.auto_range[c], "Auto range").on_hover_text(
+                        "While running, change volts/div and position when the signal outgrows the screen, leaves it, \
+                         or stays much smaller",
+                    );
+                    ui.end_row();
+
                     ui.label("Coupling");
                     ui.horizontal(|ui| {
                         ui.selectable_value(&mut ch.coupling, Coupling::DC, "DC");
@@ -470,6 +477,12 @@ impl OscApp {
                             level_to_signal(&mut st.trigger, m.vmin, m.vmax);
                         }
                     });
+                    ui.end_row();
+
+                    ui.label("");
+                    ui.checkbox(&mut self.s.auto_level, "Keep on the signal").on_hover_text(
+                        "While running, move the level back to the middle of the signal when it has left it",
+                    );
                     ui.end_row();
 
                     ui.label("Holdoff");
