@@ -5,6 +5,7 @@ mod analysis;
 mod app;
 mod autoset;
 mod bench;
+mod calibration;
 mod decode;
 mod demo;
 mod export;
@@ -35,6 +36,13 @@ fn main() -> eframe::Result {
     }
     if args.iter().any(|a| a == "--autoset") {
         if let Err(e) = headless::autoset(args.iter().any(|a| a == "--demo")) {
+            eprintln!("FAILED: {e}");
+            std::process::exit(1);
+        }
+        return Ok(());
+    }
+    if args.iter().any(|a| a == "--calibrate") {
+        if let Err(e) = headless::calibrate(args.iter().any(|a| a == "--factory")) {
             eprintln!("FAILED: {e}");
             std::process::exit(1);
         }
@@ -106,6 +114,8 @@ fn main() -> eframe::Result {
   --download-firmware       with --probe: fetch the scope's FPGA image if missing
   --autoset [--demo]        run auto set without the window and print the result
   --trigger-check           with a signal on CH1: test the trigger at every timebase
+  --calibrate               with nothing on the inputs: calibrate the zero line
+  --factory                 with --calibrate: go back to the factory calibration
   --bench [name]            with the signal generator on CH1 and CH2: run the bench tests
   --siggen <commands>       send commands to the signal generator, separated by ;
   --port <serial port>      the signal generator, for --bench and --siggen"

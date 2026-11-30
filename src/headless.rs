@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
-use crate::acquisition::{self, Frame, Shared, SourceKind, Status};
+use crate::acquisition::{self, CalState, Frame, Shared, SourceKind, Status};
 use crate::analysis;
 use crate::autoset::{AutoSet, Step};
 use crate::measure::{DelaySettings, Metric};
@@ -139,6 +139,52 @@ pub fn autoset(demo: bool) -> Result<(), String> {
         println!("CH{}: {}{over}", c + 1, readings.join(", "));
     }
     Ok(())
+}
+
+/// Calibrate the scope's zero line without the window, or go back to the factory
+/// values. Nothing may be connected to the inputs.
+pub fn calibrate(factory: bool) -> Result<(), String> {
+    let session = Session::start(Settings { source: SourcePref::Scope, running: false, ..Settings::default() });
+    let started = Instant::now();
+    loop {
+        match &*session.shared.status.lock().unwrap() {
+            Status::Connected(_) => break,
+            Status::Error(e) => return Err(e.clone()),
+            Status::NeedFirmware(_) => {
+                return Err("the scope needs its FPGA firmware: run --probe --download-firmware".into());
+            }
+            _ => {}
+        }
+        if started.elapsed() > Duration::from_secs(10) {
+            return Err("no scope found".into());
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    *session.shared.calibration.lock().unwrap() = if factory { CalState::Reset } else { CalState::Start };
+    let (mut shown, mut tenth) = (0, -1);
+    loop {
+        // The tables and the like, as they are logged.
+        let state = session.shared.calibration.lock().unwrap().clone();
+        let log = session.shared.log.lock().unwrap();
+        for line in log.iter().skip(shown).filter(|l| l.contains("zero CH") || l.contains("offset CH")) {
+            println!("{line}");
+        }
+        shown = log.len();
+        drop(log);
+        match state {
+            CalState::Done(text) => {
+                println!("{text}");
+                return Ok(());
+            }
+            CalState::Failed(e) => return Err(e),
+            CalState::Running(done) if (done * 10.0) as i32 > tenth => {
+                tenth = (done * 10.0) as i32;
+                println!("{:.0} %", done * 100.0);
+            }
+            _ => {}
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
 }
 
 /// Trigger on the signal on CH1 at every timebase and report how often the software

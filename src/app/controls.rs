@@ -606,6 +606,10 @@ impl OscApp {
                     self.shared.reconnect.store(true, Ordering::Relaxed);
                     self.firmware_dismissed = false;
                 }
+                if ui.button("Self-calibration…").on_hover_text("Set the zero line, with nothing connected").clicked()
+                {
+                    self.open_calibration();
+                }
                 ui.add_space(4.0);
                 ui.label("FPGA firmware");
                 match &self.s.firmware_override {

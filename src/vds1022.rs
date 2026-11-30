@@ -24,13 +24,16 @@
 //! Uses `nusb` (pure Rust): nothing extra to install on macOS. Linux needs a
 //! udev rule, Windows needs the WinUSB driver (see README).
 
+use crate::calibration::{Inputs, Reading, Zeros};
 use crate::firmware::Bitstream;
 use std::time::Duration;
 
 use nusb::MaybeFuture;
 use nusb::transfer::{Buffer, Bulk, In, Out};
 
-use crate::settings::{COUNTS_PER_DIV, Coupling, HOLDOFF_RANGE, Settings, Slope, TrigKind, TrigMode, VDIV, WidthIs};
+use crate::settings::{
+    COUNTS_PER_DIV, Coupling, HOLDOFF_RANGE, Settings, Slope, TrigKind, TrigMode, VDIV, WidthIs, nearest_tdiv,
+};
 
 pub const VID: u16 = 0x5345;
 pub const PID: u16 = 0x1234;
@@ -138,7 +141,12 @@ pub struct Vds1022 {
     out_ep: nusb::Endpoint<Bulk, Out>,
     in_ep: nusb::Endpoint<Bulk, In>,
     in_mps: usize,
+    /// The calibration in use: the flash's, or its zero values replaced by the user's.
     pub cal: Calibration,
+    /// The zero values as the flash has them.
+    factory: Zeros,
+    /// The gain values last sent.
+    gain: [u32; 2],
     pub dev: DeviceInfo,
     log: Box<dyn FnMut(String) + Send>,
     /// Log every command (setup) or stay quiet (streaming).
@@ -264,6 +272,8 @@ impl Vds1022 {
             in_ep,
             in_mps,
             cal: Calibration { gain: [[0; 10]; 2], ampl: [[0; 10]; 2], comp: [[0; 10]; 2] },
+            factory: Zeros { comp: [[0; 10]; 2], ampl: [[0; 10]; 2] },
+            gain: [0; 2],
             dev: DeviceInfo::default(),
             log,
             verbose: true,
@@ -356,9 +366,19 @@ impl Vds1022 {
         self.log(format!("calibration gain CH1 {:?} CH2 {:?}", cal.gain[0], cal.gain[1]));
         self.log(format!("calibration ampl CH1 {:?} CH2 {:?}", cal.ampl[0], cal.ampl[1]));
         self.log(format!("calibration comp CH1 {:?} CH2 {:?}", cal.comp[0], cal.comp[1]));
+        self.factory = Zeros { comp: cal.comp, ampl: cal.ampl };
         self.cal = cal;
         self.dev = dev;
         Ok(())
+    }
+
+    pub fn factory_zeros(&self) -> Zeros {
+        self.factory
+    }
+
+    /// Use these zero values from the next `configure` on.
+    pub fn set_zeros(&mut self, zeros: &Zeros) {
+        (self.cal.comp, self.cal.ampl) = (zeros.comp, zeros.ampl);
     }
 
     /// The FPGA loses its image at every power-off.
@@ -415,7 +435,8 @@ impl Vds1022 {
             let ampl = self.cal.ampl[ch][vb] as f64;
             let zero = (comp - pos0 * ampl / 100.0).round().clamp(0.0, 4095.0) as u32;
             self.cmd(SET_ZERO_OFF[ch], zero)?;
-            self.cmd(SET_VOLT_GAIN[ch], (self.cal.gain[ch][vb] as u32).min(4095))?;
+            self.gain[ch] = (self.cal.gain[ch][vb] as u32).min(4095);
+            self.cmd(SET_VOLT_GAIN[ch], self.gain[ch])?;
             // b1 attenuation relay, b5-6 coupling (AC 0, DC 1, GND 2), b7 on.
             let coupling = match cs.coupling {
                 Coupling::AC => 0,
@@ -524,6 +545,64 @@ impl Vds1022 {
         }
         Ok(Some(out))
     }
+}
+
+/// Timebase for self-calibration: a record of 20 ms takes in a whole period of the
+/// mains.
+const CAL_TDIV: f64 = 2e-3;
+/// Relays need this long after a change of range.
+const CAL_RANGE_SETTLE: Duration = Duration::from_millis(500);
+/// A new offset has been in place for a whole record after this long.
+const CAL_SETTLE: Duration = Duration::from_millis(80);
+/// A capture begun after another was fetched is ready after this long.
+const CAL_NEXT: Duration = Duration::from_millis(50);
+
+/// Self-calibration: both channels AC coupled, free running.
+impl Inputs for Vds1022 {
+    fn range(&mut self, vb: usize) -> Result<(), String> {
+        let mut s = Settings { tdiv_idx: nearest_tdiv(CAL_TDIV), ..Settings::default() };
+        for ch in &mut s.ch {
+            (ch.on, ch.vdiv_idx, ch.coupling, ch.offset_div) = (true, vb, Coupling::AC, 0.0);
+        }
+        s.trigger.mode = TrigMode::Auto;
+        self.verbose = false;
+        self.configure(&s)?;
+        std::thread::sleep(CAL_RANGE_SETTLE);
+        Ok(())
+    }
+
+    fn read(&mut self, dac: [u16; 2]) -> Result<[Reading; 2], String> {
+        // The range is the one last set up: its gain, sent again, discards old samples.
+        for c in 0..2 {
+            self.cmd(SET_ZERO_OFF[c], dac[c] as u32)?;
+            self.cmd(SET_VOLT_GAIN[c], self.gain[c])?;
+        }
+        std::thread::sleep(CAL_SETTLE);
+        // The capture waiting by now may have been made while the offset was moving.
+        self.next_blocks()?;
+        std::thread::sleep(CAL_NEXT);
+        Ok(self.next_blocks()?.map(|block| reading(&block.samples[ADC_LEAD..ADC_LEAD + SAMPLES])))
+    }
+}
+
+impl Vds1022 {
+    /// The next capture of both channels.
+    fn next_blocks(&mut self) -> Result<[Block; 2], String> {
+        for _ in 0..100 {
+            if let Some([Some(a), Some(b)]) = self.get_data([true, true])? {
+                return Ok([a, b]);
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        Err("the scope sent no data".into())
+    }
+}
+
+fn reading(samples: &[i8]) -> Reading {
+    let mean = samples.iter().map(|&x| x as f64).sum::<f64>() / samples.len().max(1) as f64;
+    let low = samples.iter().min().copied().unwrap_or(0) as f64;
+    let high = samples.iter().max().copied().unwrap_or(0) as f64;
+    Reading { mean, swing: high - low }
 }
 
 impl Drop for Vds1022 {
