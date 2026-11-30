@@ -89,9 +89,13 @@ Items, most useful first:
       by the capture thread. Sleep is held off with systemd-inhibit (checked: cargo
       test sleep_is_held -- --ignored), caffeinate, or SetThreadExecutionState
       (Windows part not compiled here). Bench case "slow log".
-- [ ] Mask test: a mask made from a capture with tolerances (also drawn zones),
+- [x] Mask test: a mask made from a capture with tolerances (also drawn zones),
       pass/fail counts, stop on a fail, beep, keep failing captures in the history
       (FB, SW, §9; the multi port output is in run 6)
+      Done: Limits (one set per channel) and rectangular zones; only triggered
+      captures are judged, in the capture thread. The newest 200 failures are kept
+      apart and "Look at the failures" makes them the history. Beep off unless ticked.
+      The mask is not saved with a setup. Bench case "mask test".
 - [ ] Spectrum trace modes: average, peak hold, min hold, with a count and reset
       (SW, §15)
 - [ ] Spectrum markers: peak, next peak left and right, delta marker, excursion

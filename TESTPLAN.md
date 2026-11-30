@@ -376,6 +376,9 @@ not wait for it.
       computer stays awake and sleeps again after "Stop log"; the charts and the file
       agree. (Bench "slow log"; window not yet looked at; keeping awake tried on Linux
       only.)
+- [ ] Mask test: make a mask, draw zones on both channels and remove one, Start, stop
+      on a failure, "Look at the failures", and listen for the beep. (Bench "mask
+      test"; window not yet looked at; the beep not heard.)
 
 ### Other platforms
 - [x] macOS (M4): download the release package; the scope connects, firmware downloads,

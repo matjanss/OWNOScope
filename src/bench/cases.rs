@@ -9,6 +9,7 @@ use crate::analysis::{self, Analysis};
 use crate::decode::{self, BOTH, FrameError, Parity, UartSettings, i2c, spi, spi::SpiSettings};
 use crate::export;
 use crate::logger::{self, Logger};
+use crate::mask::{Envelope, Mask};
 use crate::measure::{self, ChanMeas, DelaySettings, Metric};
 use crate::search;
 use crate::settings::{
@@ -337,6 +338,40 @@ fn slow_log(rig: &mut Rig) -> Check {
     near("level in the last row", last, 2.5, 0.25)?;
     let captures: u32 = log.rows.iter().map(|r| r.captures).sum();
     Ok(format!("{} rows of {captures} captures, {first:.2} V then {last:.2} V", log.rows.len()))
+}
+
+/// A mask from a square wave passes it, and fails it once its duty cycle changes.
+fn mask_test(rig: &mut Rig) -> Check {
+    rig.signal(&["square 1 1000"])?;
+    let s = base(200e-6);
+    let first = rig.capture(s, 1)?;
+    let vdiv = s.ch[0].vdiv();
+    let envelope =
+        Envelope::around(&first[0], 0, s.t_left(), s.t_right(), 0.2 * s.tdiv(), 0.4 * vdiv).ok_or("no mask")?;
+    let run = |rig: &mut Rig| -> Result<(u64, u64), String> {
+        {
+            let mut t = rig.scope.shared.mask.lock().unwrap();
+            t.reset_counts();
+            t.running = true;
+        }
+        std::thread::sleep(Duration::from_millis(1500));
+        let mut t = rig.scope.shared.mask.lock().unwrap();
+        t.running = false;
+        Ok((t.passed, t.failed))
+    };
+    rig.scope.shared.mask.lock().unwrap().mask = Mask { envelopes: vec![envelope], zones: Vec::new() };
+    let good = run(rig)?;
+    rig.signal(&["square 1 1000 duty=30"])?;
+    std::thread::sleep(Duration::from_millis(300));
+    let bad = run(rig)?;
+    rig.scope.shared.mask.lock().unwrap().mask = Mask::default();
+    if good.0 < 20 || good.1 > 0 {
+        return Err(format!("the same signal: {} passed, {} failed", good.0, good.1));
+    }
+    if bad.1 < 20 || bad.0 > 0 {
+        return Err(format!("another duty cycle: {} passed, {} failed", bad.0, bad.1));
+    }
+    Ok(format!("the same signal passed {} times, with 30 % duty it failed {} times", good.0, bad.1))
 }
 
 fn spectrum_of_a_square(rig: &mut Rig) -> Check {
@@ -1348,6 +1383,7 @@ pub(super) fn all() -> Vec<Case> {
     cases.push(case("capture history", capture_history));
     cases.push(case("search", search_events));
     cases.push(case("slow log", slow_log));
+    cases.push(case("mask test", mask_test));
     cases.push(case("peak detect", peak_detect));
     cases.push(case("high resolution", high_resolution));
     cases

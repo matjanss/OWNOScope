@@ -48,6 +48,9 @@ No Java, no Mono, no libusb: one Rust program for macOS (Apple silicon), Linux a
   every hour, charted and written to a CSV file as it goes. It runs also with the window
   minimised and keeps the computer from sleeping (`systemd-inhibit` on Linux,
   `caffeinate` on macOS); the scope does not look between captures
+- Mask test: limits made from a good capture with the room you choose, and zones drawn
+  on the screen that the trace must stay out of; counts of passes and failures, stop on
+  a failure, a beep, and the failing captures to look through
 - Time and level cursors, overload warning
 - "Measure between them" under the time cursors limits readings, statistics, delay and
   spectrum to that stretch of the signal; the rest of the screen is dimmed

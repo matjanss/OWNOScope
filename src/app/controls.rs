@@ -49,6 +49,11 @@ impl OscApp {
             self.decode_box(ui);
             self.history_box(ui);
             ui.horizontal(|ui| {
+                ui.toggle_value(&mut self.show_mask, "Mask test…")
+                    .on_hover_text("Count the captures that leave limits made from a good one");
+                if self.shared.mask.lock().unwrap().running {
+                    ui.label(RichText::new("● testing").color(self.ui_pal().overload));
+                }
                 ui.toggle_value(&mut self.show_logger, "Logger…")
                     .on_hover_text("Readings over hours or days, as a chart and a file");
                 if self.logging {

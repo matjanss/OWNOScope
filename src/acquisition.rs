@@ -13,6 +13,7 @@ use crate::demo::Demo;
 use crate::firmware;
 use crate::history::History;
 use crate::logger::Logger;
+use crate::mask::MaskTest;
 use crate::measure;
 use crate::processing::{self, Averager};
 use crate::settings::{Coupling, HDIVS, Settings, Slope, SourcePref, TrigKind, TrigMode, TriggerSettings, WidthIs};
@@ -138,6 +139,7 @@ pub struct Shared {
     pub logger: Mutex<Option<Logger>>,
     /// Captures go into the log.
     pub log_running: AtomicBool,
+    pub mask: Mutex<MaskTest>,
     pub status: Mutex<Status>,
     pub waiting: AtomicBool,
     pub single_done: AtomicBool,
@@ -162,6 +164,7 @@ impl Shared {
             history: Default::default(),
             logger: Mutex::new(None),
             log_running: AtomicBool::new(false),
+            mask: Default::default(),
             status: Mutex::new(Status::Starting),
             waiting: AtomicBool::new(false),
             single_done: AtomicBool::new(false),
@@ -440,6 +443,8 @@ struct Runner {
     send_force: bool,
     /// The rolling trace, at timebases that have one.
     roll: Option<Roll>,
+    /// When the mask test last made a sound.
+    beeped: Option<Instant>,
 }
 
 fn run(shared: Arc<Shared>, ctx: egui::Context) {
@@ -466,6 +471,7 @@ impl Runner {
             forcing: false,
             send_force: false,
             roll: None,
+            beeped: None,
         }
     }
 
@@ -513,6 +519,13 @@ impl Runner {
         // A trace that was stopped or left cannot be taken up again.
         if !s.running || !s.roll() {
             self.roll = None;
+        }
+
+        // The mask test stopped on a capture: nothing more until the window has seen it.
+        if s.running && self.shared.mask.lock().unwrap().halted.is_some() {
+            self.ctx.request_repaint();
+            thread::sleep(Duration::from_millis(10));
+            return;
         }
 
         if !s.running {
@@ -659,6 +672,7 @@ impl Runner {
         let complete = average <= 1 || self.averager.len() >= average;
         let frame = Arc::new(frame);
         self.shared.history.lock().unwrap().push(frame.clone());
+        self.judge(&frame);
         // Here, not in the window, which draws nothing while it is minimised.
         if self.shared.log_running.load(Ordering::Relaxed)
             && let Some(log) = self.shared.logger.lock().unwrap().as_mut()
@@ -679,6 +693,16 @@ impl Runner {
         }
         drop(s);
         self.ctx.request_repaint();
+    }
+
+    /// Run the mask test on a capture, with its sound.
+    fn judge(&mut self, frame: &Arc<Frame>) {
+        let mut test = self.shared.mask.lock().unwrap();
+        // Not more than one sound a second.
+        if test.add(frame) && test.beep && self.beeped.is_none_or(|t| t.elapsed() >= Duration::from_secs(1)) {
+            self.beeped = Some(Instant::now());
+            crate::beep::beep();
+        }
     }
 
     /// Build a frame from raw volts: filter, align on the software trigger, average.

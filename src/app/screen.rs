@@ -85,6 +85,8 @@ impl OscApp {
             }
         }
 
+        self.draw_mask(&clip, &t_to_x, &v_to_y);
+
         // What a search found
         for ((from, to), looked_at) in self.matches_on_screen() {
             let (a, b) = (t_to_x(from), t_to_x(to));
@@ -336,6 +338,10 @@ impl OscApp {
             && let Some(p) = ui.input(|i| i.pointer.press_origin()).or(ptr)
         {
             self.drag = self.pick_drag(p, plot, &t_to_x, &v_to_y, &cursor_to_y);
+            // Drawing a zone goes before everything else on the plot.
+            if self.drawing_zone && plot.contains(p) {
+                self.drag = Some(Drag::Zone(p));
+            }
         }
         if resp.dragged()
             && let (Some(d), Some(p)) = (self.drag, ptr)
@@ -356,7 +362,7 @@ impl OscApp {
                     self.s.zoom_middle = ((cy - middle.y) / div_h) as f64;
                     self.s.zoom_middle = self.zoom_middle();
                 }
-                Drag::Area(from) => {
+                Drag::Area(from) | Drag::Zone(from) => {
                     let area = Rect::from_two_pos(from, p).intersect(plot);
                     clip.rect_filled(area, 0.0, pal.veil(22));
                     clip.rect_stroke(area, 0.0, Stroke::new(1.0, pal.delay), StrokeKind::Inside);
@@ -371,6 +377,14 @@ impl OscApp {
             if let (Some(Drag::Area(from)), Some(to)) = (self.drag, ptr) {
                 self.zoom_to_area(plot, from, to);
             }
+            if let (Some(Drag::Zone(from)), Some(to)) = (self.drag, ptr) {
+                let to = to.clamp(plot.min, plot.max);
+                // A click is no zone.
+                if (to.x - from.x).abs() > 4.0 && (to.y - from.y).abs() > 4.0 {
+                    let c = self.s.mask.channel;
+                    self.add_zone([x_to_t(from.x), x_to_t(to.x)], [y_to_v(c, from.y), y_to_v(c, to.y)]);
+                }
+            }
             self.drag = None;
         }
         if resp.double_clicked() && ptr.is_some_and(|p| plot.contains(p)) {
@@ -379,6 +393,7 @@ impl OscApp {
         if let Some(p) = resp.hover_pos() {
             let hovered = self.pick_drag(p, plot, &t_to_x, &v_to_y, &cursor_to_y);
             let icon = match self.drag.or(hovered) {
+                _ if self.drawing_zone => Some(egui::CursorIcon::Crosshair),
                 // Hovering where an area would start: the ordinary pointer.
                 Some(Drag::Area(_)) if self.drag.is_none() => None,
                 Some(Drag::Area(_)) => Some(egui::CursorIcon::Crosshair),

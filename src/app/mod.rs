@@ -32,6 +32,7 @@ mod firmware_dialog;
 mod history_bar;
 mod keys;
 mod logger_window;
+mod mask_window;
 mod readouts;
 mod references;
 mod screen;
@@ -123,6 +124,7 @@ pub struct Saved {
     /// Search the capture history, not only the capture on screen.
     search_history: bool,
     log: crate::logger::Setup,
+    mask: mask_window::MaskSetup,
 }
 
 impl Default for Saved {
@@ -174,6 +176,7 @@ impl Default for Saved {
             search: Default::default(),
             search_history: true,
             log: Default::default(),
+            mask: Default::default(),
         }
     }
 }
@@ -237,6 +240,7 @@ impl Saved {
         s.delay.from_ch = s.delay.from_ch.min(1);
         s.delay.to_ch = s.delay.to_ch.min(1);
         s.search.channel = s.search.channel.min(1);
+        s.mask.sanitize();
         if !(s.log.interval.is_finite() && s.log.interval >= 0.0) {
             s.log.interval = 1.0;
         }
@@ -259,6 +263,8 @@ enum Drag {
     Zoom(egui::Vec2),
     /// Selecting an area to zoom into, from this corner.
     Area(Pos2),
+    /// Drawing a zone of the mask test, from this corner.
+    Zone(Pos2),
 }
 
 /// A saved capture shown in place of the live signal.
@@ -336,6 +342,9 @@ pub struct OscApp {
     awake: Option<crate::awake::Awake>,
     /// The column of the log charted.
     log_shown: usize,
+    show_mask: bool,
+    /// The next drag over the screen makes a mask zone.
+    drawing_zone: bool,
     screen: display::Screen,
     /// Whether the window is dark, as last drawn.
     dark: bool,
@@ -433,6 +442,8 @@ impl OscApp {
             logging: false,
             awake: None,
             log_shown: 0,
+            show_mask: false,
+            drawing_zone: false,
             screen: Default::default(),
             dark: true,
             image_request: None,
@@ -628,6 +639,7 @@ impl OscApp {
         self.handle_image_request(&ctx);
         self.handle_keys(&ctx);
         self.check_auto_set();
+        self.check_mask();
         self.take_frame();
         self.rescale_frame();
         self.play_history(&ctx);
@@ -667,6 +679,7 @@ impl OscApp {
         self.trend_window(&ctx);
         self.search_window(&ctx);
         self.logger_window(&ctx);
+        self.mask_window(&ctx);
         self.components_window(&ctx);
         self.decoded_window(&ctx);
         self.keys_window(&ctx);
@@ -1400,6 +1413,57 @@ mod tests {
         let freq = log.columns.iter().position(|c| c.metric == Metric::Frequency).unwrap();
         assert!((log.rows[0].cells[freq].unwrap().mean - 1000.0).abs() < 5.0);
         drop(guard);
+        app.on_exit();
+    }
+
+    #[test]
+    fn a_mask_test_counts_stops_and_shows_its_failures() {
+        let ctx = egui::Context::default();
+        let mut s = Saved::default();
+        s.settings.source = SourcePref::Demo;
+        let mut app = OscApp::build(&ctx, s, None);
+        let pass = |app: &mut OscApp| {
+            let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
+            output.textures_delta.clear();
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        };
+        while app.frame.is_none() {
+            pass(&mut app);
+        }
+        app.show_mask = true;
+        pass(&mut app);
+        app.make_mask();
+        app.shared.mask.lock().unwrap().running = true;
+        let tested = |app: &OscApp| {
+            let t = app.shared.mask.lock().unwrap();
+            (t.passed, t.failed)
+        };
+        let started = Instant::now();
+        while tested(&app).0 < 3 {
+            assert!(started.elapsed().as_secs() < 20, "{:?}", tested(&app));
+            pass(&mut app);
+        }
+        assert_eq!(tested(&app).1, 0);
+        // A zone across the high level of CH1: the next capture fails and stops it all.
+        app.shared.mask.lock().unwrap().stop_on_fail = true;
+        app.s.mask.channel = 0;
+        app.add_zone([1e-3, 0.0], [10.0, 2.0]);
+        assert_eq!(app.shared.mask.lock().unwrap().mask.zones[0].time, [0.0, 1e-3]);
+        let started = Instant::now();
+        while app.st().running {
+            assert!(started.elapsed().as_secs() < 20);
+            pass(&mut app);
+        }
+        for _ in 0..10 {
+            pass(&mut app);
+        }
+        assert_eq!(tested(&app), (0, 1));
+        let failed = app.shared.mask.lock().unwrap().failures[0].seq;
+        assert_eq!(app.frame.as_ref().unwrap().seq, failed);
+        assert!(app.history_place().is_some());
+        app.show_failures();
+        pass(&mut app);
+        assert_eq!(app.history_place(), Some((0, 1)));
         app.on_exit();
     }
 
