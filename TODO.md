@@ -173,11 +173,19 @@ search of run 0.
 ### Run 6: USB protocol and hardware limits (USB)
 Never write the scope's flash. Facts from FlorentBR that cannot be checked with the
 present wiring are marked unverified in the code and in CLAUDE.md.
-- [ ] External trigger in on the multi port; testing it needs a wire to the port, so
+- [x] External trigger in on the multi port; testing it needs a wire to the port, so
       that is a later test (Yes, USB, §4)
-- [ ] Pass/fail and trigger out on the multi port, also as a scripted output;
+      Done: Source "Ext". Tried with nothing wired only (it stops the channels'
+      triggers); the signal test is under "Your tests". Bench case "external trigger
+      unwired".
+- [x] Pass/fail and trigger out on the multi port, also as a scripted output;
       measuring the output is a later test (Yes, USB, §4, §14)
-- [ ] Alternate trigger (Yes, USB, §4)
+      Done: "Multi port" in the trigger box and `:MULTi` commands. The levels are
+      unverified (bit from FlorentBR; OWON's program does not set it). Bench case
+      "multi port" (settings accepted only).
+- [x] Alternate trigger (Yes, USB, §4)
+      Done: Works on the scope. No hardware sweep mode, so Normal and Single are the
+      program's; no timing between the channels. Bench case "alternate trigger".
 - [ ] Gain calibration against a known voltage (self-calibration covers the zero line
       only); test in simulation, the run against a meter and source is a later test
       (USB, §12)

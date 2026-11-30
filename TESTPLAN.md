@@ -57,6 +57,22 @@ half sample with linear interpolation, which turned a one-sample step into two. 
 moves captures by whole samples only. The remaining uncertainty of up to one sample in
 the alignment can still widen an edge that is about as long as the sample spacing.
 
+### Run 6: probing the USB protocol (2026-11-30, board V5.0.1)
+
+Done with a temporary test that sent raw commands, generator 1 kHz and 1370 Hz.
+
+| Tried | Result |
+| --- | --- |
+| External trigger word (bit 0), multi port as input, nothing wired | Normal and Single: no captures; Auto: untriggered captures; Force works |
+| The same with the multi port left as trigger output | One trigger, then none |
+| Alternate words (bit 15), rise/rise and rise/fall | Both channels on their own edge in 16 of 16 captures, `GET_TRIGGERED` 3 |
+| Alternate with one level out of reach, with both | Captures keep coming; `GET_TRIGGERED` names the channels that triggered (1, 0) |
+| Trigger word bits 8 and 14, with and without bit 9 | Edge and pulse trigger; video (bit 14) and slope without levels do not. No further type found |
+| Holdoff 0 to 30 s | Captures exactly the holdoff apart (0.1, 0.5, 1, 3, 10 s); first after 29.9 s with 30 s |
+| `SET_DEEPMEMORY` 2600 to 65535 | Accepted, the block stays 5100 samples: no longer record |
+| Trigger buffer, 5 ns to 2 µs/div | A copy of samples 2490 to 2589 of the record: no finer trigger time |
+| Converter codes with a sine, 200 captures, five ranges | No code missing (8 bits); even codes 1.7 times as often as odd on CH1, 0.75 on CH2 |
+
 ## Looked at in screenshots (demo signal)
 
 Measurement table with statistics, math division, averaging, low-pass, zoom, spectrum
@@ -505,6 +521,20 @@ not wait for it.
 - [ ] `--selftest` and File → "Self-test…" with the probes disconnected: do the limits
       (3 counts zero; 2 counts RMS noise, or 1.5 mV where more) hold on every range, before and after
       self-calibration?
+
+### USB protocol and hardware limits (run 6)
+- [ ] External trigger: a 3.3 V square wave from the generator (GPIO25) into the multi
+      port as well as CH1, source "Ext": it triggers in Normal, both edges, the trace is
+      steady and the edge sits at the trigger point (how far off?). Check the port's
+      voltage limits in OWON's manual first. Then `--bench "external trigger unwired"`
+      should fail.
+- [ ] Multi port, "Trigger out": a pulse per trigger, seen on the other channel.
+- [ ] "Level": the port reads high and low with a meter or on a channel, from the tick
+      box and with `:MULTi:LEVel`; note the voltage. "Pass / fail": high while the mask
+      test fails (unplug the signal), low while it passes and after it is switched off.
+      If the level never changes, `SET_MULTI` bit 8 is wrong.
+- [ ] Alternate trigger on screen: two unrelated signals both stand still; the second
+      level marker drags; the controls fit a 900 x 560 window.
 
 ### Other platforms
 - [x] macOS (M4): download the release package; the scope connects, firmware downloads,

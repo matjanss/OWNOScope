@@ -129,8 +129,26 @@ saved data or needs a generator upload.
 - Without new generator firmware, any single-line waveform can be sent with `pulse`
   commands (`at=` places them) and shown upside down with the channel's invert.
 
+- External trigger: bit 0 of the trigger word with `SET_MULTI` 2 (as OWON's program
+  builds it) stops all triggering on the channels with nothing wired.
+- Alternate trigger: one `SET_TRIGGER` word per channel (bit 15, channel bit 14, slope
+  bit 13, pulse bits 13 and 8), each followed by its values and `SET_EMPTY`. There is no
+  sweep mode: captures come always, and `GET_TRIGGERED` says which channels triggered.
+- Holdoff works as set up to 30 s (the field reaches 102 s).
+- The record cannot be longer: any `SET_DEEPMEMORY` gives the same 5100-sample block.
+- The 100 trigger bytes are a copy of samples 2490..2589 at the same rate, so there is
+  no trigger time finer than a sample: equivalent-time sampling is not built.
+- Converter: 8 bits, every code appears; code widths vary by about ±0.3 steps (CH1 even
+  codes 1.7 times as frequent as odd ones).
+- No trigger types besides edge, video, slope and pulse found.
+- OWON's Java program (`javap` on its jar, read for protocol facts only, no code taken)
+  agrees with the trigger words above; `TinyTrgSubmitHandler` builds them. It places
+  fast traces by interpolating the trigger bytes.
+
 ## Not yet verified
 - USB access on Windows (WinUSB via Zadig). It builds in CI.
+- External trigger with a signal on the multi port; the port's output levels
+  (`SET_MULTI` b8 is from FlorentBR only).
 
 ## Next steps
 See TODO.md for open features and TESTPLAN.md for bench tests still to be done.

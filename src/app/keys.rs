@@ -130,6 +130,12 @@ impl OscApp {
                 if let Some(m) = meas[st.trigger.source] {
                     level_to_signal(&mut st.trigger, m.vmin, m.vmax);
                 }
+                if st.alternating()
+                    && let Some(m) = meas[1 - st.trigger.source]
+                {
+                    let o = 1 - st.trigger.source;
+                    st.edit_trigger_of(o, |t| level_to_signal(t, m.vmin, m.vmax));
+                }
             }
             Action::Cursors => {
                 self.s.cursor_mode = match self.s.cursor_mode {

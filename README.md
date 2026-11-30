@@ -18,7 +18,11 @@ No Java, no Mono, no libusb: one Rust program for macOS (Apple silicon), Linux a
   or negative pulses longer than, about, or shorter than a width (30 ns to 10 s); edges
   that take longer, about, or shorter than a time between two levels. Level up to five
   divisions from the centre, Auto / Normal / Single, and a Force button to capture without waiting for
-  the trigger; holdoff from 100 ns to 10 s, done by the scope (not by the demo signal)
+  the trigger; holdoff from 100 ns to 30 s, done by the scope (not by the demo signal)
+- [External and alternate trigger](#external-and-alternate-trigger): a logic signal at
+  the multi port, or a trigger of its own for each channel
+- [Multi port](#multi-port) as trigger output, mask test pass/fail output, or a level
+  set by hand or by a script
 - [Triggers made in software](#software-triggers): runt, window, timeout, two-channel
   pattern, zones drawn on the screen, and a value read by a decoder
 - Ranges and trigger level that [follow the signal](#following-the-signal) while it runs
@@ -284,6 +288,40 @@ in the samples. (For roll mode see above.)
   "no trigger".
 - The demo signal has the same triggers, done in software.
 
+## External and alternate trigger
+
+Choose them as the trigger's source.
+
+- **Ext** triggers on an edge of a logic signal at the multi port (rising or falling),
+  with Auto, Normal and Single and the holdoff. No channel shows that signal, so the
+  trigger point on screen is where the scope puts it, to a few samples. Roll mode and
+  the demo signal have no external trigger. **Not yet tried with a signal on the port:**
+  it is built as OWON's program builds it, and with nothing wired the scope stops
+  triggering on the channels, as it should.
+- **Alternate** gives each channel its own type, edge, level, width and holdoff, for two
+  signals that have nothing to do with each other: both stand still. The scope has no
+  Auto / Normal in this case and hands out captures whether a channel triggered or not;
+  the program keeps them all in Auto, those with a trigger on either channel in Normal,
+  and the first with both in Single. Each trace is moved so that its own trigger sits at
+  the trigger point, so **there is no timing between the channels**: phase, delay from
+  one channel to the other and power factor are not shown, and math between the traces
+  means little. It needs both channels on, no averaging is done, and roll mode falls
+  back to the one trigger channel.
+
+## Multi port
+
+"Multi port" under the trigger controls says what the port puts out:
+
+- **Trigger out**: a pulse at every trigger (as before).
+- **Pass / fail**: high from a capture that fails the mask test until the next that
+  passes, and low while no test runs. The program sets it, so it follows a capture by
+  some milliseconds.
+- **Level**: high or low by the tick box, or from a script: `:MULTi:MODE LEVel`, then
+  `:MULTi:LEVel ON`.
+
+With the external trigger the port is an input. **The output levels of the last two have
+not been measured**: how to set them is known from FlorentBR's description only.
+
 ## Software triggers
 
 "Software trigger…" in the trigger box. The scope captures as it always does (its own
@@ -373,7 +411,9 @@ on a line with `;` between them. Numbers may carry a unit and a prefix (`2ms`,
 | `:ACQuire:MODE SAMPle\|PEAK\|HRESolution`, `:ACQuire:AVERage <n>` | |
 | `:CHANnel<n>:DISPlay ON\|OFF`, `:SCALe <per div>`, `:POSition <divisions>`, `:COUPling DC\|AC\|GND`, `:PROBe <ratio>`, `:INVert ON\|OFF` | a scale becomes the nearest range |
 | `:TIMebase:SCALe <s per div>`, `:TIMebase:POSition <0 to 1>` | the position is where the trigger sits on screen |
-| `:TRIGger:SOURce CH1\|CH2`, `:MODE AUTO\|NORMal\|SINGle`, `:TYPE EDGE\|PULSe\|SLOPe`, `:SLOPe POSitive\|NEGative`, `:LEVel <v>[,<v2>]`, `:WHEN LONGer\|EQUal\|SHORter`, `:WIDTh <s>`, `:HOLDoff <s>` | |
+| `:TRIGger:ALTernate ON\|OFF` | each channel its own trigger; `SOURce` then says whose the commands below set |
+| `:MULTi:MODE TRIGger\|PFAil\|LEVel`, `:MULTi:LEVel ON\|OFF` | the [multi port](#multi-port) |
+| `:TRIGger:SOURce CH1\|CH2\|EXTernal`, `:MODE AUTO\|NORMal\|SINGle`, `:TYPE EDGE\|PULSe\|SLOPe`, `:SLOPe POSitive\|NEGative`, `:LEVel <v>[,<v2>]`, `:WHEN LONGer\|EQUal\|SHORter`, `:WIDTh <s>`, `:HOLDoff <s>` | |
 | `:TRIGger:STATus?` | `RUN`, `WAIT` or `STOP` |
 | `:CAPTure? [seconds]` | wait for a new capture and hold it: the queries below read that one until a setting changes or `:CAPTure:RELease`. Answers `1` |
 | `:MEASure:<reading>? [CH<n>]` | `FREQuency PERiod VPP VMAX VMIN MEAN RMS TOP BASE AMPLitude DUTY NDUTy PWIDth NWIDth RISE FALL OVERshoot PREShoot PHASe CREst PFACtor`; `9.9E37` where there is none |
@@ -582,7 +622,7 @@ It covers levels, square waves and their readings, delay and phase, sine, spectr
 serial, I2C, SPI, CAN, LIN and 1-Wire decoding, the history, search, logger, mask test,
 cursor gating, reference comparison, spectrum quality, `--capture`, the Bode plot, math
 formulas, filters, the XY phase, probe compensation,
-pulses, pulse-width, slope and far-level triggers, holdoff, auto set, Single, Force,
+pulses, pulse-width, slope, far-level, alternate and unwired external triggers, holdoff, auto set, Single, Force,
 roll mode, the software triggers, auto-ranging, remote control, the MCP tools and the
 self-test. Captures of failed tests are saved in `shots/bench/`. Close the
 OWNO Scope window first, as only one program can use the scope. On macOS and Windows

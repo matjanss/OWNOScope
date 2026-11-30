@@ -225,7 +225,10 @@ impl OscApp {
         } else {
             "T"
         };
-        pal.marker_left(&painter, pos2(plot.right() + 2.0, ty), pal.trigger, mark);
+        // The external trigger has no level.
+        if !st.trigger.external {
+            pal.marker_left(&painter, pos2(plot.right() + 2.0, ty), pal.trigger, mark);
+        }
         let level_line = |y: f32| {
             clip.add(egui::Shape::dashed_line(
                 &[pos2(plot.left(), y), pos2(plot.right(), y)],
@@ -237,10 +240,19 @@ impl OscApp {
         if self.drag == Some(Drag::TrigLevel) {
             level_line(ty);
         }
-        if st.trigger.kind == TrigKind::Slope {
+        if st.trigger.kind == TrigKind::Slope && !st.trigger.external {
             let y = v_to_y(ts, st.trigger.level2).clamp(plot.top(), plot.bottom());
             pal.marker_left(&painter, pos2(plot.right() + 2.0, y), pal.trigger.gamma_multiply(0.75), "t");
             if self.drag == Some(Drag::TrigLevel2) {
+                level_line(y);
+            }
+        }
+        // The other channel's level when the channels alternate.
+        if st.alternating() {
+            let o = 1 - ts;
+            let y = v_to_y(o, st.trigger.second.level).clamp(plot.top(), plot.bottom());
+            pal.marker_left(&painter, pos2(plot.right() + 2.0, y), colours.ch(o), "T");
+            if self.drag == Some(Drag::TrigSecond) {
                 level_line(y);
             }
         }
@@ -299,8 +311,11 @@ impl OscApp {
         };
         info.push((
             format!(
-                "Trig CH{} {}  {}  {}",
-                ts + 1,
+                "Trig {}{}  {}  {}",
+                match st.trigger.external || st.alternating() {
+                    true => String::new(),
+                    false => format!("CH{} ", ts + 1),
+                },
                 trigger_text(&st),
                 mode,
                 match (&self.opened, st.running) {
@@ -379,6 +394,7 @@ impl OscApp {
                 }
                 Drag::TrigLevel => st.trigger.level = y_to_v(ts, trigger_reach(p.y)),
                 Drag::TrigLevel2 => st.trigger.level2 = y_to_v(ts, trigger_reach(p.y)),
+                Drag::TrigSecond => st.trigger.second.level = y_to_v(1 - ts, trigger_reach(p.y)),
                 Drag::TrigPos => {
                     st.hpos = (((p.x - plot.left()) / plot.width()) as f64).clamp(0.0, 1.0);
                 }
@@ -504,11 +520,14 @@ impl OscApp {
         cursor_to_y: &dyn Fn(f64) -> f32,
     ) -> Option<Drag> {
         let st = self.st();
-        if p.x > plot.right() - 4.0 {
+        if p.x > plot.right() - 4.0 && !st.trigger.external {
             let t = &st.trigger;
             let far = |level: f64| (v_to_y(t.source, level).clamp(plot.top(), plot.bottom()) - p.y).abs();
             let second = t.kind == TrigKind::Slope && far(t.level2) < far(t.level);
-            return Some(if second { Drag::TrigLevel2 } else { Drag::TrigLevel });
+            let (near, drag) = if second { (far(t.level2), Drag::TrigLevel2) } else { (far(t.level), Drag::TrigLevel) };
+            let o = 1 - t.source;
+            let other = (v_to_y(o, t.second.level).clamp(plot.top(), plot.bottom()) - p.y).abs();
+            return Some(if st.alternating() && other < near { Drag::TrigSecond } else { drag });
         }
         if p.y < plot.top() + 2.0 {
             return Some(Drag::TrigPos);
@@ -628,6 +647,18 @@ fn pointer_readout(painter: &egui::Painter, pal: &theme::Palette, plot: Rect, at
 
 /// What the trigger waits for, for the corner of the screen.
 pub(super) fn trigger_text(st: &Settings) -> String {
+    if st.trigger.external {
+        return format!("Ext {}", st.trigger.slope.symbol());
+    }
+    if st.alternating() {
+        let [a, b] = [0, 1].map(|c| condition_text(&st.triggering_on(c)));
+        return format!("alternate {a} | {b}");
+    }
+    condition_text(st)
+}
+
+/// What the source channel waits for.
+fn condition_text(st: &Settings) -> String {
     let t = &st.trigger;
     let unit = st.ch[t.source].unit();
     let level = fmt_si(t.level, unit);

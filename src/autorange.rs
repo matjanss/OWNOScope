@@ -164,7 +164,7 @@ impl AutoRange {
         }
         // Not while a range is about to change: the level is measured afterwards.
         let t = current.trigger;
-        if follow.level && wanted.ch == current.ch {
+        if follow.level && !t.external && wanted.ch == current.ch {
             let ch = current.ch[t.source];
             if let Some((low, high, clipped)) = extremes(f, t.source)
                 && !clipped

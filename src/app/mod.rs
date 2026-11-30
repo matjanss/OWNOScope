@@ -335,6 +335,8 @@ enum Drag {
     TrigLevel,
     /// The other level of the slope trigger.
     TrigLevel2,
+    /// The other channel's level when the channels alternate.
+    TrigSecond,
     TrigPos,
     CursorT(usize),
     CursorV(usize),
@@ -1413,6 +1415,22 @@ mod tests {
             output.textures_delta.clear();
         }
         app.on_exit();
+    }
+
+    #[test]
+    fn alternate_and_external_triggers_draw() {
+        let mut s = Saved::default();
+        s.settings.trigger.alternate = true;
+        s.settings.multi = MultiOut::Level;
+        let app = draw(s.clone(), [900.0, 560.0]);
+        let f = app.frame.as_ref().unwrap();
+        // Both demo channels are triggered, and phase between them means nothing.
+        assert!(f.triggered && f.settings.alternating());
+        assert!(app.analysis.meas[1].unwrap().phase.is_none() && app.analysis.delay.is_none());
+        (s.settings.trigger.alternate, s.settings.trigger.external) = (false, true);
+        let app = draw(s, [1360.0, 820.0]);
+        // Nothing is wired to the demo signal's multi port.
+        assert!(!app.frame.as_ref().unwrap().triggered);
     }
 
     #[test]
