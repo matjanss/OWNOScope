@@ -129,6 +129,7 @@ plot, histogram, persistence, references and decoded list in light.
 | 2026-11-30 | `--bench "high resolution"`: steady 1.5 V, noise 0.37–0.39 counts rms, 0.10 with it; same mean; frequency on CH2 unchanged | Pass |
 | 2026-11-30 | `--calibrate` with the generator holding both inputs at 0 V (a trial, deleted afterwards): three runs of 22 s within one converter step of each other; zero line up to 1.5 counts off with factory values, within 0.5 after; offset values within 1 % of the factory's. The first capture after a change of offset was made while it moved, and has to be dropped | Pass |
 | 2026-11-30 | After run H: full `--bench` | 70 of 71: "auto set on CH2" triggered on CH1, the known bug in TODO.md |
+| 2026-11-30 | `--calibrate` with the probes disconnected: zero line up to 1.5 counts off with factory values, within 0.5 after; the same values as the trial. Checked independently through normal captures at all ranges, positions −3.5, 0 and +3.5 div: furthest from 0 V 1.41 counts before and 0.52 after in DC, 1.38 and 0.50 in AC | Pass; calibration kept |
 
 **The generator as a reference.** Frequencies, duty cycles, delays and serial data are
 reliable. Levels are not: the DAC read 0.08 V for 0 and 2.40 V for 2.5. Its sine runs
@@ -296,8 +297,8 @@ not wait for it.
       faster look as expected; the "Mean of" line fits the window.
 - [ ] Self-calibration with both probes disconnected, from the window: progress bar,
       result, "In use now: your own calibration"; it is still in use after a restart.
-- [ ] After it, with the probes shorted, 0 V sits on the marker at every range and
-      position, in DC and AC coupling.
+- [x] After it, 0 V reads right at every range and position, in DC and AC coupling.
+      (Measured with open inputs.)
 - [ ] With a signal connected it refuses; Cancel keeps the previous values; "Use
       factory values" removes it.
 

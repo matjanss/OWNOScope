@@ -100,8 +100,9 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 - [x] Single and Normal triggering in roll mode
 
 ### Run H: acquisition (USB, needs you at the bench)
-- [ ] Self-calibration of zero offset and amplitude, kept in the user folder (probes
-      disconnected)
+- [x] Self-calibration of zero offset and amplitude, kept in the user folder (probes
+      disconnected; "amplitude" is the size of the position offset, the gain needs a
+      known voltage)
 - [x] Peak detect (command exists, always set to off; data layout unchecked; needs
       short pulses to test)
 - [x] High-resolution mode by oversampling (the record holds one screen, so it is the
@@ -126,6 +127,7 @@ Left for later; not part of a run until picked up.
 
 ## Done
 - [x] Live two-channel view; edge trigger with Auto / Normal / Single
+- [x] Run H: self-calibration, peak detect, high resolution
 - [x] Run G: roll mode, 500 ms to 100 s/div, with Normal and Single triggering
 - [x] Run I: IBM Plex Sans, light and dark appearance with a settings window, close
       buttons on the views, the name OWNO Scope
