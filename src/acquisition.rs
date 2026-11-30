@@ -59,7 +59,7 @@ impl Frame {
     pub fn rescaled(&self, now: &Settings) -> Option<Frame> {
         let changed = |c: usize| {
             let (a, b) = (&self.settings.ch[c], &now.ch[c]);
-            a.current != b.current || a.scale() != b.scale()
+            a.current != b.current || a.scale() != b.scale() || a.name != b.name
         };
         if !changed(0) && !changed(1) {
             return None;
@@ -70,6 +70,7 @@ impl Frame {
             let factor = new.scale() / old.scale();
             let to = &mut f.settings.ch[c];
             (to.probe, to.current, to.volts_per_amp) = (new.probe, new.current, new.volts_per_amp);
+            to.name = new.name;
             for d in [&mut f.ch[c], &mut f.unprocessed[c]].into_iter().flatten() {
                 d.iter_mut().for_each(|v| *v = (*v as f64 * factor) as f32);
             }

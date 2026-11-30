@@ -157,9 +157,63 @@ pub enum CursorMode {
     Volts,
 }
 
+/// Longest name of a channel, in bytes.
+pub const NAME_BYTES: usize = 24;
+
+/// What the user calls a channel; empty when it has no name. Kept in place, so that
+/// the settings stay a plain value that is cheap to copy.
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+pub struct Name {
+    bytes: [u8; NAME_BYTES],
+    len: u8,
+}
+
+impl Name {
+    /// As much of a text as fits, without line breaks.
+    pub fn new(text: &str) -> Name {
+        let mut name = Name::default();
+        for c in text.chars().filter(|c| !c.is_control()) {
+            let at = name.len as usize;
+            if at + c.len_utf8() > NAME_BYTES {
+                break;
+            }
+            c.encode_utf8(&mut name.bytes[at..]);
+            name.len += c.len_utf8() as u8;
+        }
+        name
+    }
+
+    pub fn as_str(&self) -> &str {
+        std::str::from_utf8(&self.bytes[..self.len as usize]).unwrap_or_default()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+}
+
+impl std::fmt::Debug for Name {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.as_str().fmt(f)
+    }
+}
+
+impl Serialize for Name {
+    fn serialize<S: Serializer>(&self, out: S) -> Result<S::Ok, S::Error> {
+        out.serialize_str(self.as_str())
+    }
+}
+
+impl<'de> Deserialize<'de> for Name {
+    fn deserialize<D: Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
+        Ok(Name::new(&String::deserialize(from)?))
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ChannelSettings {
+    pub name: Name,
     pub on: bool,
     pub vdiv_idx: usize,
     pub coupling: Coupling,
@@ -181,6 +235,7 @@ pub struct ChannelSettings {
 impl Default for ChannelSettings {
     fn default() -> Self {
         ChannelSettings {
+            name: Name::default(),
             on: true,
             vdiv_idx: 7,
             coupling: Coupling::DC,
@@ -315,6 +370,15 @@ impl Default for Settings {
 }
 
 impl Settings {
+    /// "CH1", followed by the channel's name when it has one.
+    pub fn channel_label(&self, c: usize) -> String {
+        let name = self.ch[c].name;
+        match name.is_empty() {
+            true => format!("CH{}", c + 1),
+            false => format!("CH{} {}", c + 1, name.as_str()),
+        }
+    }
+
     /// Pull values from a file or an old version into the ranges the program supports.
     pub fn sanitize(&mut self) {
         for c in &mut self.ch {
@@ -712,5 +776,23 @@ mod tests {
         assert_eq!(fmt_si(242.9e-6, "s"), "242.9 µs");
         assert_eq!(fmt_knob(0.5, "V"), "500 mV");
         assert_eq!(fmt_knob(1e-4, "s"), "100 µs");
+    }
+
+    #[test]
+    fn channel_names_are_cut_to_fit_and_stored_as_text() {
+        assert!(Name::default().is_empty());
+        assert_eq!(Name::new("Clock\n").as_str(), "Clock");
+        // Never cut inside a character.
+        let long = Name::new(&"µ".repeat(40));
+        assert_eq!(long.as_str(), "µ".repeat(NAME_BYTES / 2));
+        let odd = Name::new(&format!("a{}", "µ".repeat(40)));
+        assert_eq!(odd.as_str().len(), NAME_BYTES - 1);
+        let mut s = Settings::default();
+        s.ch[1].name = Name::new("Data \"in\", 3V3");
+        let text = serde_json::to_string(&s).unwrap();
+        let back: Settings = serde_json::from_str(&text).unwrap();
+        assert!(back.ch[1].name == s.ch[1].name && back.ch[0].name.is_empty());
+        assert_eq!(back.channel_label(0), "CH1");
+        assert_eq!(back.channel_label(1), "CH2 Data \"in\", 3V3");
     }
 }

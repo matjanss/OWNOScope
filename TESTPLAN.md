@@ -388,6 +388,8 @@ not wait for it.
 - [ ] Reference "Δ": the difference trace and figures read well with one and two
       channels; they follow the mask test's room. (Bench "compare with reference";
       screen not yet looked at.)
+- [ ] Channel names: type one (shortcut keys stay quiet while typing); it shows on the
+      screen, table, spectrum and in an opened capture.
 
 ### Other platforms
 - [x] macOS (M4): download the release package; the scope connects, firmware downloads,

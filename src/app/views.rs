@@ -190,7 +190,8 @@ impl OscApp {
         if height > 1.0 {
             label.push_str(&format!("\nheight {}", factor_text(height)));
             for (c, cs) in st.ch.iter().enumerate().filter(|(_, cs)| cs.on) {
-                label.push_str(&format!("   CH{} {}/div", c + 1, fmt_si(cs.vdiv() / height, cs.unit())));
+                let name = self.st().channel_label(c);
+                label.push_str(&format!("   {name} {}/div", fmt_si(cs.vdiv() / height, cs.unit())));
             }
         }
         pal.overlay_box(&clip, plot.left_top() + vec2(6.0, 6.0), Align2::LEFT_TOP, &label, pal.text);
@@ -416,7 +417,8 @@ impl OscApp {
         below(plot.right(), Align2::RIGHT_TOP, until);
 
         let scale = if linear { format!("{unit} RMS") } else { format!("dB{unit}") };
-        let mut title = format!("FFT CH{} · {} · {scale}", source + 1, self.s.fft_window.label());
+        let name = self.st().channel_label(source.min(1));
+        let mut title = format!("FFT {name} · {} · {scale}", self.s.fft_window.label());
         if self.s.fft_mode != spectrum::TraceMode::Live {
             let count = self.spectrum_hold.count;
             title.push_str(&format!(" · {} of {count}", self.s.fft_mode.label().to_lowercase()));

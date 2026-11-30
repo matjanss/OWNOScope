@@ -19,6 +19,7 @@ No Java, no Mono, no libusb: one Rust program for macOS (Apple silicon), Linux a
   that take longer, about, or shorter than a time between two levels. Level up to five
   divisions from the centre, Auto / Normal / Single, and a Force button to capture without waiting for
   the trigger; holdoff from 100 ns to 10 s, done by the scope (not by the demo signal)
+- A name for each channel, shown on screen and saved with captures and setups
 - Invert per channel (screen, trigger, readings, math and export all follow)
 - Current display per channel for shunt resistors and current probes: set the
   sensitivity in mV/A (1 Ω shunt = 1000 mV/A) and the scales, trigger, cursors,

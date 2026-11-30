@@ -171,7 +171,7 @@ impl OscApp {
                     );
                 }
                 let dv = self.s.cursor_v[1] - self.s.cursor_v[0];
-                let name = if cursor_ch == MATH_CURSOR { "Math".into() } else { format!("CH{}", cursor_ch + 1) };
+                let name = if cursor_ch == MATH_CURSOR { "Math".into() } else { st.channel_label(cursor_ch) };
                 let txt = format!("{name} Δ {}", fmt_unit(dv, cursor_unit));
                 pal.overlay_box(
                     &clip,
@@ -241,8 +241,8 @@ impl OscApp {
                 };
                 info.push((
                     format!(
-                        "CH{} {}/div {}{}{}{}",
-                        c + 1,
+                        "{} {}/div {}{}{}{}",
+                        st.channel_label(c),
                         fmt_knob(cs.vdiv(), cs.unit()),
                         cpl,
                         if cs.probe != 1.0 { format!(" ×{}", cs.probe) } else { String::new() },
@@ -307,7 +307,7 @@ impl OscApp {
                 clip.text(
                     pos2(plot.right() - 8.0, plot.top() + 28.0 + 16.0 * c as f32),
                     Align2::RIGHT_TOP,
-                    format!("CH{} OVERLOAD – signal exceeds the screen range", c + 1),
+                    format!("{} OVERLOAD – signal exceeds the screen range", st.channel_label(c)),
                     FontId::proportional(13.0),
                     pal.overload,
                 );
@@ -445,7 +445,7 @@ impl OscApp {
             let cs = &st.ch[c];
             if cs.on {
                 let signal = self.frame.as_ref().and_then(|f| f.value_at(f.ch[c].as_ref()?, t));
-                let name = format!("CH{}", c + 1);
+                let name = st.channel_label(c);
                 trace(&name, (div - cs.offset_div) * cs.vdiv(), signal, cs.unit(), colours.ch(c));
             }
         }

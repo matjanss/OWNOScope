@@ -122,7 +122,9 @@ Items, most useful first:
       Done: The Δ button of a reference. Difference around the middle of the screen on
       the channel's scale; room taken from the mask test's settings. Bench case
       "compare with reference".
-- [ ] Names for the channels, shown on screen and saved in files (OWA, SW)
+- [x] Names for the channels, shown on screen and saved in files (OWA, SW)
+      Done: Up to 24 bytes, typed in the channel box; part of the settings, so setups
+      and capture files keep them (the CSV column names stay ch1_V). No bench case.
 - [ ] Raster lines repeating at the cursor spacing, to count bit times; nudge cursors
       from the keyboard (OWA, SW)
 - [ ] Capture without the window for scripts: `--capture file.csv` with `--setup`,

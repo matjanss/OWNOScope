@@ -175,6 +175,7 @@ impl OscApp {
             }
             c => {
                 let unit = self.frame.as_ref().map_or("V", |f| f.settings.ch[c.min(1)].unit());
+                // Plain: it becomes a column name in files.
                 let name = format!("CH{} {}", c.min(1) + 1, of.metric.label());
                 (&self.meas_stats[c.min(1)][of.metric as usize], name, unit)
             }
@@ -192,8 +193,9 @@ impl OscApp {
         let pal = self.screen_pal();
         egui::Window::new("Trend").open(&mut open).default_size([560.0, 420.0]).show(ctx, |ui| {
             ui.horizontal_wrapped(|ui| {
-                ui.selectable_value(&mut of.trace, 0, "CH1");
-                ui.selectable_value(&mut of.trace, 1, "CH2");
+                for c in 0..2 {
+                    ui.selectable_value(&mut of.trace, c, self.st().channel_label(c));
+                }
                 if self.s.math != MathOp::Off {
                     ui.selectable_value(&mut of.trace, MATH_CURSOR, "Math");
                 }

@@ -40,7 +40,7 @@ impl OscApp {
                 let on = self.st().ch[c].on;
                 self.reading_rows(
                     ui,
-                    RichText::new(format!("CH{}", c + 1)).color(colours.ch(c)),
+                    RichText::new(self.st().channel_label(c)).color(colours.ch(c)),
                     self.analysis.meas[c].filter(|_| on),
                     self.analysis.clipped[c],
                     on.then_some(&self.meas_stats[c]),

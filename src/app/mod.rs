@@ -590,8 +590,14 @@ impl OscApp {
 
     /// A changed probe ratio or current display also applies to the capture on screen.
     fn rescale_frame(&mut self) {
-        let Some(f) = self.frame.as_ref().and_then(|f| f.rescaled(&self.s.settings)) else { return };
+        let Some(old) = self.frame.clone() else { return };
+        let Some(f) = old.rescaled(&self.s.settings) else { return };
+        // A new name changes nothing that was measured.
+        let renamed_only = analysis::comparable(&old) == analysis::comparable(&f);
         self.frame = Some(Arc::new(f));
+        if renamed_only {
+            return;
+        }
         self.analyzed = None;
         self.history.clear();
         self.reset_statistics();
@@ -1577,6 +1583,25 @@ mod tests {
         app.s.fft_marker = None;
         app.s.fft_span = views::SPANS.len() - 1;
         app.move_marker(0);
+        app.on_exit();
+    }
+
+    #[test]
+    fn channel_names_show_and_are_saved_with_captures() {
+        let mut app = draw(Saved { statistics: true, ..Saved::default() }, [1360.0, 820.0]);
+        let before = app.stats.n;
+        app.s.settings.running = false;
+        app.s.settings.ch[0].name = Name::new("Clock");
+        app.rescale_frame();
+        // The capture on screen takes the name, and keeps its statistics.
+        assert_eq!(app.stats.n, before);
+        let f = app.frame.clone().unwrap();
+        assert!(app.pointer_lines(3e-4, 1.5).iter().any(|l| l.0.starts_with("CH1 Clock here")));
+        let text = export::to_csv(&f, app.st());
+        // The column names stay as they are, for other programs.
+        assert!(text.lines().nth(1).unwrap().starts_with("time_s,ch1_V"));
+        let back = export::from_csv(&text, Settings::default()).unwrap();
+        assert_eq!(back.view.ch[0].name.as_str(), "Clock");
         app.on_exit();
     }
 

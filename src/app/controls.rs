@@ -68,7 +68,14 @@ impl OscApp {
         let colours = self.ui_colours();
         let color = colours.ch(c);
         let on = self.st().ch[c].on;
-        let title = format!("Channel {}{}", c + 1, if on { "" } else { " — off" });
+        let name = self.st().ch[c].name;
+        let mut title = format!("Channel {}", c + 1);
+        if !name.is_empty() {
+            title.push_str(&format!(" · {}", name.as_str()));
+        }
+        if !on {
+            title.push_str(" — off");
+        }
         // A channel that is off keeps its place, greyed out.
         let color = if on { color } else { ui.visuals().weak_text_color() };
         egui::CollapsingHeader::new(RichText::new(title).color(color).strong())
@@ -83,6 +90,14 @@ impl OscApp {
                     return;
                 }
                 egui::Grid::new(("chgrid", c)).num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
+                    ui.label("Name");
+                    let mut text = ch.name.as_str().to_string();
+                    let edit = egui::TextEdit::singleline(&mut text).desired_width(150.0).hint_text("for the screen");
+                    if ui.add(edit).changed() {
+                        ch.name = Name::new(&text);
+                    }
+                    ui.end_row();
+
                     ui.label(if ch.current { "Amps/div" } else { "Volts/div" });
                     ui.horizontal(|ui| {
                         if ui.small_button("−").clicked() && ch.vdiv_idx > 0 {
