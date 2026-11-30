@@ -86,9 +86,11 @@ commands over USB serial; commands in its README. In that folder: `pio test -e n
   belong to the PSRAM.
 - Uploaded and checked 2026-11-29; uploaded again 2026-11-30 with the `can`, `lin` and
   `onewire` commands.
-- `--bench` has 136 tests (about 7 min; "averaging" and once "scpi over tcp" are
+- `--bench` has 140 tests (about 7 min; "averaging" and once "scpi over tcp" are
   marginal, 2026-11-30); the two
   auto set bugs listed in TODO.md make single cases fail now and then.
+  On 2026-11-30 CH2 was found on the probe compensation output (5 V, 1 kHz whatever
+  the generator sends): then the CH2 and serial cases fail and the Bode sweeps hang.
   If many cases read the other channel, the probes are swapped; if only fast squares
   fail on one channel, look at its ground clip. Run it after changes to capture, trigger, readings,
   decoding or auto set, and add a case for new features the generator can feed.

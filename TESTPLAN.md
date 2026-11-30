@@ -214,6 +214,9 @@ lanes.
 | 2026-11-30 | Run 10, gapless recording: 20 s at 100 kS/s, both channels, twice: 2 000 000 samples, no gaps, every CH1 period 100 samples but 63 of 19 999 at 101 (31 ppm between the clocks); also no gaps at 50 kS/s, 10 kS/s and 500 S/s. First try without leaving out the start of each block: 714 gaps (CH2's oldest 720 samples are written over while CH1 is fetched) | Pass after a fix |
 | 2026-11-30 | Run 10: **CH2 was found wired to the probe compensation output** (5 V, 1 kHz whatever the generator sends), so cases that need the generator on CH2 fail; CH1 cases pass | Wiring |
 
+| 2026-11-30 | After run 11, all 140 bench cases (in two parts), CH2 still on the probe compensation output: 74 passed, 64 failed and 2 ("bode sweep delay", "bode sweep sine") never ended. Every failure needs the generator on CH2, as a signal or (serial cases) as the trigger marker. Seen twice between runs started at once, one after a stopped run: "unexpected flash header 0xd6d6", "device disconnected" | Rerun with CH2 wired |
+| 2026-11-30 | Run 11: the sweep's new source interface set the test generator (square 2 kHz, sine 1 kHz at 6 dB down, off) | Pass |
+
 **The generator as a reference.** Frequencies, duty cycles, delays and serial data are
 reliable. Levels are not: the DAC read 0.08 V for 0 and 2.40 V for 2.5. Its sine runs
 from an internal oscillator (891 Hz for 1000 Hz). Pulses read 25 to 50 ns wide of what
@@ -647,6 +650,10 @@ not reported one by one.)
       why.
 - [ ] Test generator, with CH2 wired to GPIO26 again: `--bench bode`, and a sine sweep
       with two levels.
+
+### Rewire first
+- [ ] **CH2 back on GPIO26** (it was on the probe compensation output on 2026-11-30),
+      then the whole `--bench`: 140 cases. It covers CH2 after runs 9 to 11.
 
 ### Other platforms
 - [x] macOS (M4): download the release package; the scope connects, firmware downloads,
