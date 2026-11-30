@@ -452,7 +452,7 @@ impl OscApp {
             return;
         }
         let mut open = self.show_decoded;
-        egui::Window::new("Decoded list").open(&mut open).default_size([380.0, 360.0]).show(ctx, |ui| {
+        tool_window("Decoded list").open(&mut open).default_size([380.0, 360.0]).show(ctx, |ui| {
             let reading = self.reading();
             let heads = list_heads(self.s.protocol);
             let rows = reading.rows(&self.s);

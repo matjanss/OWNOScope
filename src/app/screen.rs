@@ -796,12 +796,19 @@ impl theme::Palette {
 
     pub fn overlay_box(&self, p: &egui::Painter, at: Pos2, align: Align2, text: &str, color: Color32) {
         let galley = p.layout_no_wrap(text.to_string(), FontId::monospace(13.0), color);
-        let size = galley.size() + vec2(10.0, 4.0);
-        let r = align.anchor_size(at, size);
+        let r = align.anchor_size(at, galley.size() + OVERLAY_PADDING);
         p.rect_filled(r, CornerRadius::same(3), self.backdrop(190));
-        p.galley(r.min + vec2(5.0, 2.0), galley, color);
+        p.galley(r.min + OVERLAY_PADDING / 2.0, galley, color);
+    }
+
+    /// The room `overlay_box` takes for a text, to keep boxes off each other.
+    pub fn overlay_size(&self, p: &egui::Painter, text: &str) -> egui::Vec2 {
+        p.layout_no_wrap(text.to_string(), FontId::monospace(13.0), self.text).size() + OVERLAY_PADDING
     }
 }
+
+/// Room around the text of an overlay box, both sides together.
+const OVERLAY_PADDING: egui::Vec2 = vec2(10.0, 4.0);
 
 #[cfg(test)]
 mod tests {

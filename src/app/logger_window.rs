@@ -61,7 +61,7 @@ impl OscApp {
         let pal = self.screen_pal();
         let sleeping = self.logging && self.awake.as_mut().is_none_or(|a| !a.holds());
         let (mut start, mut stop, mut save) = (None, false, None);
-        egui::Window::new("Logger").open(&mut open).default_size([560.0, 460.0]).show(ctx, |ui| {
+        tool_window("Logger").open(&mut open).default_size([560.0, 460.0]).show(ctx, |ui| {
             ui.add_enabled_ui(!self.logging, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     ui.label("A row");

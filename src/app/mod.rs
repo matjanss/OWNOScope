@@ -781,6 +781,11 @@ impl OscApp {
     }
 }
 
+/// A window over the screen that opens clear of the toolbar and its buttons.
+fn tool_window(title: &str) -> egui::Window<'_> {
+    egui::Window::new(title).default_pos([40.0, 60.0])
+}
+
 fn add_readings(stats: &mut [Stats; Metric::ALL.len()], m: &measure::ChanMeas, time: f64) {
     for (metric, stats) in Metric::ALL.iter().zip(stats) {
         if let Some(v) = metric.value(m) {

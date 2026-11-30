@@ -237,7 +237,7 @@ impl OscApp {
 
     pub(super) fn log_window(&mut self, ctx: &egui::Context) {
         let mut open = self.show_log;
-        egui::Window::new("Device log").open(&mut open).default_size([640.0, 360.0]).show(ctx, |ui| {
+        tool_window("Device log").open(&mut open).default_size([640.0, 360.0]).show(ctx, |ui| {
             let lines: Vec<String> = self.shared.log.lock().unwrap().iter().cloned().collect();
             ui.horizontal(|ui| {
                 if ui.button("Copy all").clicked() {

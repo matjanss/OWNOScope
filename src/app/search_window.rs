@@ -84,7 +84,7 @@ impl OscApp {
         let mut q = self.s.search;
         let colours = self.ui_colours();
         let (mut go, mut step, mut show) = (false, 0, None);
-        egui::Window::new("Search").open(&mut open).default_size([380.0, 420.0]).show(ctx, |ui| {
+        tool_window("Search").open(&mut open).default_size([380.0, 420.0]).show(ctx, |ui| {
             let unit = self.frame.as_ref().map_or("V", |f| f.settings.ch[q.channel.min(1)].unit());
             egui::Grid::new("search_grid").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
                 ui.label("Look for");

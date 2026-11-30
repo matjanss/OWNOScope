@@ -47,6 +47,18 @@ pub fn checksum(start: u8, data: &[u8]) -> u8 {
     })
 }
 
+/// Which check sum the byte `sum` is for this identifier byte and data.
+fn checksum_note(pid: u8, id: u8, data: &[u8], sum: u8) -> &'static str {
+    // The diagnostic frames always use the classic one.
+    if checksum(pid, data) == sum && id < 0x3c {
+        "enhanced, ok"
+    } else if checksum(0, data) == sum {
+        "classic, ok"
+    } else {
+        "bad"
+    }
+}
+
 /// The sync byte after a break that ends at `from`: where it ends, and its bit time
 /// in samples. Its five falling edges are two bits apart.
 fn sync(levels: &[bool], edges: &[usize], from: usize) -> Option<(usize, f64)> {
@@ -115,14 +127,36 @@ pub fn decode(logic: &Logic, t0: f64, dt: f64, cfg: &LinSettings) -> Result<Deco
         let end = breaks.get(k + 1).map_or(levels.len(), |b| b.0);
         let mut bytes = Vec::new();
         let mut next = synced;
+        // Whether a byte began that the record ends inside.
+        let mut half = false;
         while bytes.len() < MOST_BYTES + 1 {
             // The identifier may take its time; the data follows closely.
             let wait = if bytes.len() == 1 { 3.0 * REST_BITS } else { REST_BITS } * t;
-            let Some(b) = byte(&levels[..end], t, next, wait) else { break };
+            let Some(b) = byte(&levels[..end], t, next, wait) else {
+                let until = (next + wait as usize).min(end);
+                half = end == levels.len() && (next.max(1)..until).any(|i| !levels[i] && levels[i - 1]);
+                break;
+            };
             next = b.2;
             bytes.push(b);
         }
+        // The record may end before the frame is seen to end: another byte could
+        // still have followed the last one.
+        let open =
+            end == levels.len() && bytes.len() <= MOST_BYTES && ((end.saturating_sub(next)) as f64) < REST_BITS * t;
+        let cut = || Event {
+            t_start: at(end),
+            t_end: at(end),
+            name: "cut short",
+            value: None,
+            note: "the record ends inside the frame".into(),
+            error: true,
+        };
         let Some(&(pid, a, b, stop)) = bytes.first() else {
+            if half || open {
+                events.push(cut());
+                continue;
+            }
             push(synced, synced, "cut short", None, "no identifier", true);
             continue;
         };
@@ -141,17 +175,16 @@ pub fn decode(logic: &Logic, t0: f64, dt: f64, cfg: &LinSettings) -> Result<Deco
             error: !note.is_empty(),
             note,
         });
-        let Some((&(sum, sum_a, sum_b, sum_stop), data)) = bytes[1..].split_last() else {
-            events.push(Event {
-                t_start: at(b),
-                t_end: at(b),
-                name: "no answer",
-                value: None,
-                note: String::new(),
-                error: false,
-            });
-            continue;
-        };
+        // The last byte is the check sum, unless the frame may go on and the sum
+        // does not fit: then all of them are data.
+        let rest = &bytes[1..];
+        let fits = rest.split_last().is_some_and(|(last, data)| {
+            let values: Vec<u8> = data.iter().map(|d| d.0).collect();
+            checksum_note(pid, id, &values, last.0) != "bad"
+        });
+        let unfinished = half || (open && !fits);
+        let sum_byte = rest.split_last().filter(|_| !unfinished);
+        let data = sum_byte.map_or(rest, |(_, data)| data);
         for &(v, a, b, stop) in data {
             let note = if stop { "" } else { "no stop bit" };
             events.push(Event {
@@ -163,15 +196,23 @@ pub fn decode(logic: &Logic, t0: f64, dt: f64, cfg: &LinSettings) -> Result<Deco
                 error: !stop,
             });
         }
-        let values: Vec<u8> = data.iter().map(|d| d.0).collect();
-        // The diagnostic frames always use the classic one.
-        let note = if checksum(pid, &values) == sum && id < 0x3c {
-            "enhanced, ok"
-        } else if checksum(0, &values) == sum {
-            "classic, ok"
-        } else {
-            "bad"
+        if unfinished {
+            events.push(cut());
+            continue;
+        }
+        let Some((&(sum, sum_a, sum_b, sum_stop), _)) = sum_byte else {
+            events.push(Event {
+                t_start: at(b),
+                t_end: at(b),
+                name: "no answer",
+                value: None,
+                note: String::new(),
+                error: false,
+            });
+            continue;
         };
+        let values: Vec<u8> = data.iter().map(|d| d.0).collect();
+        let note = checksum_note(pid, id, &values, sum);
         events.push(Event {
             t_start: at(sum_a),
             t_end: at(sum_b),
@@ -249,6 +290,29 @@ mod tests {
         }
         // The wrong rate set by hand finds nothing.
         assert!(read(&logic, 9600).is_err());
+    }
+
+    #[test]
+    fn a_frame_cut_off_by_the_record_has_no_false_check_sum() {
+        let data = [0x12, 0x00, 0xFF];
+        let frame = [vec![protected(0x23)], data.to_vec(), vec![checksum(protected(0x23), &data)]].concat();
+        // Rest, break and delimiter, then so many bytes of 11 bits each.
+        let upto = |bytes: f64| ((8.0 + 14.0 + 11.0 * bytes) * T) as usize;
+        let cut = |samples: usize| {
+            let mut logic = bus(&[(13.0, &frame)]);
+            logic.levels.truncate(samples);
+            read(&logic, 0).unwrap().1
+        };
+        // Inside the second data byte, and right after it.
+        for samples in [upto(3.5), upto(4.0)] {
+            let text = cut(samples);
+            assert!(text.contains("identifier 23 12") && !text.contains("checksum"), "{text}");
+            assert!(text.ends_with("cut short (the record ends inside the frame)"), "{text}");
+        }
+        // Right after the identifier: nobody knows yet whether an answer follows.
+        assert!(cut(upto(2.0)).ends_with("cut short (the record ends inside the frame)"));
+        // Right after a check sum that fits.
+        assert!(cut(upto(6.0)).ends_with("(enhanced, ok)"), "{}", cut(upto(6.0)));
     }
 
     #[test]
