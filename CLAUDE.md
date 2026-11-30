@@ -75,7 +75,7 @@ commands over USB serial; commands in its README. In that folder: `pio test -e n
   belong to the PSRAM.
 - Uploaded and checked 2026-11-29; uploaded again 2026-11-30 with the `can`, `lin` and
   `onewire` commands.
-- `--bench` has 114 tests (about 6 min; all passed 2026-11-30); the two
+- `--bench` has 127 tests (about 7 min; all passed 2026-11-30); the two
   auto set bugs listed in TODO.md make single cases fail now and then.
   If many cases read the other channel, the probes are swapped; if only fast squares
   fail on one channel, look at its ground clip. Run it after changes to capture, trigger, readings,
@@ -122,6 +122,9 @@ saved data or needs a generator upload.
   fiftieths of a division from the middle (positive = left), CAP frames are
   (max, min) pairs, converter ends at ±125 counts. The program is installed in
   `/opt/owon-vds-tiny`.
+
+- Noise with the generator holding both inputs at 0 V (probes ×1): 4 to 5 counts RMS
+  at 5 mV/div (0.9 mV), under 2 counts from 20 mV/div up; zero within 0.8 counts.
 
 - Without new generator firmware, any single-line waveform can be sent with `pulse`
   commands (`at=` places them) and shown upside down with the channel's invert.

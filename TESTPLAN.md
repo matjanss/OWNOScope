@@ -159,6 +159,11 @@ lanes.
 | 2026-11-30 | Runs 1 to 3 together: full `--bench` on the final build | 114 of 114 (325 s) |
 | 2026-11-30 | Bode "From captures" with `--siggen "pair 1000 delay=20us"` in the window (by you): works. A sweep with CH2 not driven gives useless points (see TODO.md); a real filter is still to be tried | Pass |
 | 2026-11-30 | OWON 1.1.5-cf19, files saved by you in `shots/owon/` (500 µs/div, 1 and 3 kHz squares, trigger at the middle and 0.5 div from the left, CH2 ×10): BIN and CSV give identical samples (all 5000, both channels) and times; scales, probe, zero lines and 20-division record agree with the screenshots; trigger position found (fiftieths of a division from the middle). CAP: frames are max/min pairs, first read as samples (spikes, CH1 1222 Hz in one frame), fixed: all 100 frames of both files read 999.4–1000.0 Hz and 2999–3002 Hz. A clipped channel reaches ±125 counts and is now marked | Pass after two fixes |
+| 2026-11-30 | Runs 4 and 5: `cargo test`: 280 tests (software triggers of every kind, also in roll mode; auto-ranging on simulated captures; SCPI, the TCP port, the MCP tools here and over TCP, the self-test, the new windows drawn); `cargo clippy` clean on Linux; `examples/remote.py` `scpi` and `mcp` against the demo signal | Pass |
+| 2026-11-30 | Runs 4 and 5, new bench cases, first try on the scope: 9 of 13 passed. Found and fixed: with a software trigger the rolling trace itself ended a Single shot; a timeout longer than the screen left of the trigger point could never be caught in roll mode; auto-ranging stayed a range too coarse on a square with overshoot; the self-test's noise limit failed 5 and 10 mV/div with the generator holding 0 V (4.7 counts, 0.9 mV RMS) | Pass after fixes |
+| 2026-11-30 | The same session, each seen once and not again: `--bench "scpi over tcp"` read CH2 as 4.32 Vpp for 3.3 V after auto set; "square independent" missed CH2's frequency in 2 of 8 captures; opening the scope straight after another bench run ended in "device disconnected" | Unexplained |
+| 2026-11-30 | Runs 4 and 5, full `--bench` on the final build | 127 of 127 (404 s) |
+| 2026-11-30 | Screenshots (demo, dark): the software trigger window with zones and with a pattern, both kinds of zone on the screen, the remote control settings with the network warning, the self-test window with a report (made up for the picture) | Looked right |
 
 **The generator as a reference.** Frequencies, duty cycles, delays and serial data are
 reliable. Levels are not: the DAC read 0.08 V for 0 and 2.40 V for 2.5. Its sine runs
@@ -475,7 +480,7 @@ not wait for it.
 
 ### Triggers made in software (run 4)
 - [ ] The window "Software trigger…": each kind's rows, the text and counts, marks on
-      the screen, in dark, light and 900 x 560.
+      the screen, in dark, light and 900 x 560. (Zone and Pattern seen in dark.)
 - [ ] Draw zones with the mouse (both kinds), remove them, with the mask test's window
       open too.
 - [ ] A rare event by hand: how often is a runt or glitch missed against the counts

@@ -203,6 +203,9 @@ Not yet in a run. Most useful first.
       without saying so; the bench wiring does this, as the sweep drives only generator
       output 1. Stop with "no signal on CH2" instead, without mistaking a deep stopband
       for it, and offer to drive output 2 as well as a self-test
+- [ ] Seen once: opening the scope straight after another program used it ended in
+      "USB read failed: device disconnected" (probably the kernel's serial driver
+      coming back). Try again before giving up
 - [ ] Video trigger (Yes, USB, §4; needs a video signal to test)
 - [ ] Trigger coupling (FB, USB; the vendor software mentions it, support on this model
       unconfirmed)
