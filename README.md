@@ -1,4 +1,6 @@
-# OWNO Scope
+<p align="center">
+  <img src="assets/images/logo-wordmark.png" alt="OWNO Scope" width="640">
+</p>
 
 The name is a play on "Oh no!": OWON → OW NO → "Oh no!".
 
