@@ -1,6 +1,7 @@
 //! Side panel with the instrument controls.
 
 use super::screen::math_label;
+use super::views::window_choice;
 use super::views::{SPANS, ZOOMS, factor_text};
 use super::*;
 use crate::measure::ChanMeas;
@@ -176,6 +177,8 @@ impl OscApp {
                     .on_hover_text("Lay the bits of a serial signal over each other");
                 ui.toggle_value(&mut self.show_jitter, "Jitter…")
                     .on_hover_text("How steady a signal's periods and edges are");
+                ui.toggle_value(&mut self.show_counter, "Counter…")
+                    .on_hover_text("The frequency to more digits, from the times of many edges");
                 ui.toggle_value(&mut self.show_power, "Power…")
                     .on_hover_text("Ripple, mains harmonics, real and apparent power");
             });
@@ -202,6 +205,7 @@ impl OscApp {
             .default_open(true)
             .show(ui, |ui| {
                 let before = self.s.settings.ch[c];
+                let mut load = false;
                 let ch = &mut self.s.settings.ch[c];
                 ui.checkbox(&mut ch.on, "Channel on")
                     .on_hover_text("Off: the scope stops sampling this channel and nothing of it is shown or measured");
@@ -254,6 +258,22 @@ impl OscApp {
 
                     ui.label("Invert");
                     ui.checkbox(&mut ch.invert, "").on_hover_text("Turn the signal upside down");
+                    ui.end_row();
+
+                    ui.label("Correction").on_hover_text(
+                        "Take a probe's or cable's frequency response out of the signal, from a curve the Bode plot \
+                         saved or measured",
+                    );
+                    ui.horizontal(|ui| match &self.s.correction[c] {
+                        Some(curve) => {
+                            let (from, to) = curve.range();
+                            ui.label(format!("{} to {}", fmt_si(from, "Hz"), fmt_si(to, "Hz")));
+                            if ui.small_button("Off").on_hover_text("Forget the curve").clicked() {
+                                self.s.correction[c] = None;
+                            }
+                        }
+                        None => load = ui.small_button("Load…").clicked(),
+                    });
                     ui.end_row();
 
                     ui.label("Probe");
@@ -359,6 +379,9 @@ impl OscApp {
                     ui.end_row();
                 });
                 self.follow_scale(c, before);
+                if load {
+                    self.load_correction(c);
+                }
             });
     }
 
@@ -786,6 +809,7 @@ impl OscApp {
     pub(super) fn views_box(&mut self, ui: &mut Ui) {
         let colours = self.ui_colours();
         let mut marker = None;
+        let mut centre = false;
         let source = self.s.fft_source;
         let rate = self.sample_rate();
         egui::CollapsingHeader::new(RichText::new("Views").strong()).default_open(cfg!(test)).show(ui, |ui| {
@@ -839,16 +863,7 @@ impl OscApp {
                         });
                         ui.end_row();
                         ui.label("Window");
-                        egui::ComboBox::from_id_salt("fftw")
-                            .width(130.0)
-                            .selected_text(s.fft_window.label())
-                            .show_ui(ui, |ui| {
-                                for w in Window::ALL {
-                                    ui.selectable_value(&mut s.fft_window, w, w.label());
-                                }
-                            })
-                            .response
-                            .on_hover_text("Hann for general use, flat top for accurate levels");
+                        ui.horizontal(|ui| window_choice(ui, "fftw", &mut s.fft_window));
                         ui.end_row();
                         ui.label("Scale");
                         ui.horizontal(|ui| {
@@ -949,6 +964,38 @@ impl OscApp {
                         "Zoom FFT (chirp-Z): the span is computed at every pixel, so a peak and its level \
                          read finely. Two frequencies must still be as far apart as before to show as two",
                     );
+                    ui.checkbox(&mut s.fft_channel.on, "Channel power and bandwidth").on_hover_text(
+                        "Power in a channel and in the one on either side, and the width that holds most of the \
+                         power on screen",
+                    );
+                    if s.fft_channel.on {
+                        let ch = &mut s.fft_channel;
+                        egui::Grid::new("chanp").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
+                            let step = (width / 500.0).max(0.1);
+                            for (name, value) in
+                                [("Centre", &mut ch.centre), ("Width", &mut ch.width), ("Spacing", &mut ch.spacing)]
+                            {
+                                ui.label(name);
+                                let drag = egui::DragValue::new(value).speed(step).range(1e-3..=full);
+                                ui.add(
+                                    drag.custom_formatter(|v, _| fmt_si(v, "Hz"))
+                                        .custom_parser(super::bode_window::parse_frequency),
+                                );
+                                ui.end_row();
+                            }
+                            ui.label("Occupied");
+                            let drag = egui::DragValue::new(&mut ch.percent).speed(0.1).range(50.0..=99.99);
+                            ui.add(drag.suffix(" % of the power"));
+                            ui.end_row();
+                        });
+                        if ui.button("Centre on the marker or peak").clicked() {
+                            centre = true;
+                        }
+                    }
+                    ui.checkbox(&mut s.fft_phase, "Phase of each frequency").on_hover_text(
+                        "Below the spectrum, for the capture on screen: 0° is a cosine at its peak at the trigger, \
+                         a sine rising there reads −90°",
+                    );
                     ui.checkbox(&mut s.fft_limit_line, "8-bit limit line")
                         .on_hover_text("45 dB below the strongest: what lies lower may be the converter's own doing");
                     ui.checkbox(&mut s.fft_quality, "Quality: THD, SNR, SINAD, SFDR, ENOB")
@@ -972,6 +1019,12 @@ impl OscApp {
         });
         if let Some(to) = marker {
             self.move_marker(to);
+        }
+        if centre {
+            let peak = || self.spectrum().and_then(|(s, _)| s.peak()).map(|p| p.0);
+            if let Some(hz) = self.s.fft_marker.or_else(peak) {
+                self.s.fft_channel.centre = hz;
+            }
         }
         // The other channel's captures must not join those of this one.
         if self.s.fft_source != source {

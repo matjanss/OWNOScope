@@ -199,6 +199,8 @@ lanes.
 | 2026-11-30 | Runs 4 and 5, full `--bench` on the final build | 127 of 127 (404 s) |
 | 2026-11-30 | Screenshots (demo, dark): the software trigger window with zones and with a pattern, both kinds of zone on the screen, the remote control settings with the network warning, the self-test window with a report (made up for the picture) | Looked right |
 
+| 2026-11-30 | Run 9, new bench cases: channel power (square 2 kHz: fundamental 1.482 V RMS, third harmonic −9.55 dBc), counter (12.345 kHz read −31 ppm, ± 0.025 Hz over 20 captures, ± 0.11 Hz from one), probe correction (a flat −6 dB curve reads 3.28 V as 6.56 V) | Pass |
+
 **The generator as a reference.** Frequencies, duty cycles, delays and serial data are
 reliable. Levels are not: the DAC read 0.08 V for 0 and 2.40 V for 2.5. Its sine runs
 from an internal oscillator (891 Hz for 1000 Hz). Pulses read 25 to 50 ns wide of what
@@ -575,6 +577,8 @@ not wait for it.
       secondary at 20 ms/div.
 
 ### Views as separate windows
+(2026-11-30, the user on Linux: the windows work and look fine. The points below were
+not reported one by one.)
 - [ ] Open several views: each is its own window, moves to another monitor, resizes and
       closes with its button; its side panel button follows. Settings, Keys and Probe
       compensation fit their size.
@@ -582,6 +586,18 @@ not wait for it.
 - [ ] Draw mask and trigger zones from their windows; save files from a view; minimise
       the main window (do the views keep updating?).
 - [ ] The same on macOS and Windows.
+
+### Spectrum and readings (run 9)
+- [ ] Probe correction on a real probe: CH1 on a square or sine source directly, CH2
+      through a probe set out of compensation (or a long cable), Bode "Sweep" or "From
+      captures", "Correct CH2 by this"; then both on the same square wave: CH2's shape
+      should match CH1's. (Only the arithmetic is tried: unit tests, and a made-up flat
+      curve on the scope.)
+- [ ] "Load…" a saved Bode CSV in a channel box; "Off"; restart: the correction stays.
+- [ ] Counter against a frequency you trust (GPS or a good function generator): note
+      the offset of the scope's clock. Try gates of 0.1 to 100 s.
+- [ ] Look at the phase strip, the channel bands and their text box in dark, light and
+      900 x 560, with quality, marker and cursors on as well.
 
 ### Other platforms
 - [x] macOS (M4): download the release package; the scope connects, firmware downloads,

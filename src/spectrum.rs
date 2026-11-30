@@ -11,11 +11,48 @@ pub enum Window {
     Hamming,
     BlackmanHarris,
     FlatTop,
+    /// With its shape number β in tenths: higher leaks less and widens the peaks.
+    Kaiser(u8),
+}
+
+/// The shape numbers of the Kaiser window on offer, in tenths.
+pub const KAISER: std::ops::RangeInclusive<u8> = 20..=140;
+
+/// The modified Bessel function of the first kind and order zero.
+fn bessel_i0(x: f64) -> f64 {
+    let (mut term, mut sum) = (1.0, 1.0);
+    for k in 1..60 {
+        term *= (x / (2.0 * k as f64)).powi(2);
+        sum += term;
+        if term < 1e-17 * sum {
+            break;
+        }
+    }
+    sum
 }
 
 impl Window {
-    pub const ALL: [Window; 5] =
-        [Window::Rectangular, Window::Hann, Window::Hamming, Window::BlackmanHarris, Window::FlatTop];
+    /// The Kaiser window as it is first chosen, much like Blackman-Harris.
+    pub const KAISER_DEFAULT: Window = Window::Kaiser(86);
+
+    pub const ALL: [Window; 6] = [
+        Window::Rectangular,
+        Window::Hann,
+        Window::Hamming,
+        Window::BlackmanHarris,
+        Window::FlatTop,
+        Window::KAISER_DEFAULT,
+    ];
+
+    /// Whether two are the same window, whatever the shape number.
+    pub fn same_kind(self, other: Window) -> bool {
+        std::mem::discriminant(&self) == std::mem::discriminant(&other)
+    }
+
+    /// β of a Kaiser window.
+    fn beta(tenths: u8) -> f64 {
+        tenths.clamp(*KAISER.start(), *KAISER.end()) as f64 / 10.0
+    }
 
     pub fn label(self) -> &'static str {
         match self {
@@ -24,6 +61,7 @@ impl Window {
             Window::Hamming => "Hamming",
             Window::BlackmanHarris => "Blackman-Harris",
             Window::FlatTop => "Flat top",
+            Window::Kaiser(_) => "Kaiser",
         }
     }
 
@@ -37,6 +75,11 @@ impl Window {
             Window::Hamming => cos(&[0.54, -0.46]),
             Window::BlackmanHarris => cos(&[0.35875, -0.48829, 0.14128, -0.01168]),
             Window::FlatTop => cos(&[0.21557895, -0.41663158, 0.277263158, -0.083578947, 0.006947368]),
+            Window::Kaiser(b) => {
+                let beta = Window::beta(b);
+                let off = 2.0 * i as f64 / n as f64 - 1.0;
+                bessel_i0(beta * (1.0 - off * off).max(0.0).sqrt()) / bessel_i0(beta)
+            }
         }
     }
 
@@ -47,6 +90,8 @@ impl Window {
             Window::Hann | Window::Hamming => 2.0,
             Window::BlackmanHarris => 4.0,
             Window::FlatTop => 5.0,
+            // Where its transform first passes through zero.
+            Window::Kaiser(b) => (1.0 + (Window::beta(b) / PI).powi(2)).sqrt(),
         }
     }
 
@@ -59,6 +104,13 @@ impl Window {
             Window::Hamming => (0.06 / k).min(0.0075),
             Window::BlackmanHarris => 3e-5,
             Window::FlatTop => 5e-5,
+            Window::Kaiser(b) => {
+                // The envelope of its sidelobes: at most 1 over the root, against a
+                // main peak of sinh β over β.
+                let beta = Window::beta(b);
+                let root = ((PI * k).powi(2) - beta * beta).max(0.0).sqrt();
+                (beta / beta.sinh() / root.max(1.0)).max(3e-5)
+            }
         }
     }
 }
@@ -72,6 +124,8 @@ pub struct Spectrum {
     window: Window,
     /// Bins here for one bin of the record before it was padded.
     padding: f64,
+    /// How many bins' worth of noise the window gathers into one.
+    enbw: f64,
 }
 
 /// One frequency in the signal.
@@ -247,6 +301,91 @@ impl Spectrum {
         // A bin or so of the unpadded record, and the error the fundamental brings.
         let slack = self.bin_hz * self.padding + 0.001 * hz;
         (n >= 1.0 && (hz - n * fundamental).abs() <= slack.min(0.25 * fundamental)).then_some(n as u32)
+    }
+}
+
+impl Spectrum {
+    /// The power between two frequencies as a mean square (V² or A²). A bin that lies
+    /// partly inside counts by that part.
+    pub fn power(&self, from: f64, to: f64) -> f64 {
+        let (a, b) = (from / self.bin_hz + 0.5, to / self.bin_hz + 0.5);
+        let first = a.max(0.0).floor() as usize;
+        let last = (b.max(0.0).ceil() as usize).min(self.db.len());
+        let sum: f64 = (first..last)
+            .map(|k| {
+                let inside = (b.min(k as f64 + 1.0) - a.max(k as f64)).max(0.0);
+                inside * 10f64.powf(self.db[k] as f64 / 10.0)
+            })
+            .sum();
+        sum / self.enbw
+    }
+
+    /// The occupied bandwidth: the stretch between two frequencies that holds
+    /// `fraction` of the power between `from` and `to`, with half of the rest on
+    /// either side. What belongs to 0 Hz is left out.
+    pub fn occupied(&self, from: f64, to: f64, fraction: f64) -> Option<(f64, f64)> {
+        let from = from.max((self.window.lobe() * self.padding).ceil() * self.bin_hz);
+        let to = to.min(self.max_hz());
+        let total = self.power(from, to);
+        if !(to > from && total > 0.0) {
+            return None;
+        }
+        // The frequency below which a part of the power lies, found by halving.
+        let at = |part: f64| {
+            let (mut lo, mut hi) = (from, to);
+            for _ in 0..40 {
+                let middle = (lo + hi) / 2.0;
+                if self.power(from, middle) < part * total { lo = middle } else { hi = middle }
+            }
+            (lo + hi) / 2.0
+        };
+        let outside = (1.0 - fraction.clamp(0.0, 1.0)) / 2.0;
+        Some((at(outside), at(1.0 - outside)))
+    }
+}
+
+/// The channel whose power is measured, with the one on either side.
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ChannelSetup {
+    pub on: bool,
+    /// Its middle and width in hertz.
+    pub centre: f64,
+    pub width: f64,
+    /// From its middle to that of an adjacent channel, which is as wide.
+    pub spacing: f64,
+    /// The part of the power the occupied bandwidth holds, in percent.
+    pub percent: f64,
+}
+
+impl Default for ChannelSetup {
+    fn default() -> Self {
+        ChannelSetup { on: false, centre: 1000.0, width: 500.0, spacing: 1000.0, percent: 99.0 }
+    }
+}
+
+impl ChannelSetup {
+    pub fn sanitize(&mut self) {
+        let within = |v: f64, d: f64, lo: f64, hi: f64| if v.is_finite() { v.clamp(lo, hi) } else { d };
+        self.centre = within(self.centre, 1000.0, 0.0, 1e9);
+        self.width = within(self.width, 500.0, 1e-3, 1e9);
+        self.spacing = within(self.spacing, 1000.0, 1e-3, 1e9);
+        self.percent = within(self.percent, 99.0, 50.0, 99.99);
+    }
+
+    /// The edges of the channel `side` places away: -1 below, 0 itself, 1 above.
+    pub fn band(&self, side: i32) -> (f64, f64) {
+        let middle = self.centre + side as f64 * self.spacing;
+        (middle - self.width / 2.0, middle + self.width / 2.0)
+    }
+
+    /// Powers below, in and above the channel; `None` where a channel does not lie
+    /// within the spectrum.
+    pub fn powers(&self, s: &Spectrum) -> [Option<f64>; 3] {
+        [-1, 0, 1].map(|side| {
+            let (a, b) = self.band(side);
+            (a >= 0.0 && b <= s.max_hz()).then(|| s.power(a, b))
+        })
     }
 }
 
@@ -440,10 +579,11 @@ pub fn spectrum(d: &[f32], dt: f64, window: Window) -> Option<Spectrum> {
     let size = d.len().next_power_of_two();
     let mut re = vec![0.0; size];
     let mut im = vec![0.0; size];
-    let mut gain = 0.0;
+    let (mut gain, mut squares) = (0.0, 0.0);
     for (i, &x) in d.iter().enumerate() {
         let w = window.weight(i, d.len());
         gain += w;
+        squares += w * w;
         re[i] = if x.is_finite() { x as f64 * w } else { 0.0 };
     }
     fft(&mut re, &mut im);
@@ -456,7 +596,51 @@ pub fn spectrum(d: &[f32], dt: f64, window: Window) -> Option<Spectrum> {
         })
         .collect();
     let padding = size as f64 / d.len() as f64;
-    Some(Spectrum { bin_hz: 1.0 / (size as f64 * dt), db, window, padding })
+    let enbw = size as f64 * squares / (gain * gain);
+    Some(Spectrum { bin_hz: 1.0 / (size as f64 * dt), db, window, padding, enbw })
+}
+
+/// The phase of the component at or beside `hz`: that of a cosine at time 0, in
+/// degrees from -180 to 180. Sample 0 was taken at `t0`. The frequency is made exact
+/// first, within half a step of the record, as any error in it turns the phase more
+/// the further time 0 lies from the middle of the record.
+pub fn phase_at(d: &[f32], t0: f64, dt: f64, window: Window, hz: f64) -> Option<f64> {
+    let n = d.len();
+    if n < 16 || dt <= 0.0 || !(hz > 0.0 && hz < 0.5 / dt) {
+        return None;
+    }
+    // Without the mean, which would otherwise leak into low frequencies.
+    let mean = d.iter().filter(|v| v.is_finite()).map(|&v| v as f64).sum::<f64>() / n as f64;
+    let weighted: Vec<f64> = d
+        .iter()
+        .enumerate()
+        .map(|(i, &x)| if x.is_finite() { (x as f64 - mean) * window.weight(i, n) } else { 0.0 })
+        .collect();
+    // The Fourier sum, with time counted from the first sample.
+    let sum = |hz: f64| {
+        let (s, c) = (-TAU * hz * dt).sin_cos();
+        let (mut re, mut im, mut cos, mut sin) = (0.0, 0.0, 1.0, 0.0);
+        for &v in &weighted {
+            re += v * cos;
+            im += v * sin;
+            (cos, sin) = (cos * c - sin * s, cos * s + sin * c);
+        }
+        (re, im)
+    };
+    let power = |hz: f64| {
+        let (re, im) = sum(hz);
+        re * re + im * im
+    };
+    let half = 0.5 / (n as f64 * dt);
+    let (mut lo, mut hi) = (hz - half, hz + half);
+    for _ in 0..30 {
+        let (a, b) = (lo + (hi - lo) / 3.0, hi - (hi - lo) / 3.0);
+        if power(a) < power(b) { lo = a } else { hi = b }
+    }
+    let exact = (lo + hi) / 2.0;
+    let (re, im) = sum(exact);
+    let degrees = im.atan2(re).to_degrees() - 360.0 * (exact * t0).fract();
+    Some((degrees + 180.0).rem_euclid(360.0) - 180.0)
 }
 
 /// A narrow span of a spectrum in steps of any size.
@@ -592,6 +776,73 @@ mod tests {
 
     fn tone(n: usize, freq: f64, amplitude: f64, offset: f64) -> Vec<f32> {
         (0..n).map(|i| (offset + amplitude * (TAU * freq * i as f64 * DT).sin()) as f32).collect()
+    }
+
+    #[test]
+    fn kaiser_leaks_less_as_its_shape_number_rises() {
+        // A tone between two bins, the worst case, seen 30 record bins away.
+        let n = 4096;
+        let d = tone(n, 100.5 / (n as f64 * DT), 1.0, 0.0);
+        let far = |b: u8| {
+            let s = spectrum(&d, DT, Window::Kaiser(b)).unwrap();
+            let peak = s.peak().unwrap();
+            assert!((peak.0 - 100.5 / (n as f64 * DT)).abs() < 0.1 * s.bin_hz, "{b}: {}", peak.0);
+            assert_eq!(s.components(5).len(), 1, "{b}");
+            s.level_at(130.5 / (n as f64 * DT)) - peak.1
+        };
+        assert!(far(20) < -40.0 && far(86) < far(50) - 20.0 && far(86) < -85.0, "{} {} {}", far(20), far(50), far(86));
+        // β 0 would be rectangular; the least on offer is still a window.
+        assert!(Window::Kaiser(0).weight(0, 100) < 0.5 && (Window::Kaiser(86).weight(50, 100) - 1.0).abs() < 1e-12);
+        assert!((bessel_i0(1.0) - 1.266_065_877_752).abs() < 1e-10);
+    }
+
+    #[test]
+    fn phase_is_that_of_a_cosine_at_time_zero() {
+        // 12.34 periods in the record, so that the frequency lies between two steps,
+        // and the trigger a third of the way in.
+        let (n, hz) = (4000, 3085.0);
+        let t0 = -1300.0 * DT;
+        for (want, window) in [(0.0, Window::Hann), (-90.0, Window::Rectangular), (135.0, Window::KAISER_DEFAULT)] {
+            let d: Vec<f32> = (0..n)
+                .map(|i| (0.3 + (TAU * hz * (t0 + i as f64 * DT) + f64::to_radians(want)).cos()) as f32)
+                .collect();
+            let near = spectrum(&d, DT, window).unwrap().peak().unwrap().0;
+            let got = phase_at(&d, t0, DT, window, near).unwrap();
+            // The rectangular window lets the mirror frequency in the most.
+            assert!(((got - want + 180.0).rem_euclid(360.0) - 180.0).abs() < 2.0, "{window:?}: {got} for {want}");
+        }
+        assert!(phase_at(&[0.0; 8], 0.0, DT, Window::Hann, 100.0).is_none());
+        assert!(phase_at(&[0.0; 100], 0.0, DT, Window::Hann, 0.0).is_none());
+    }
+
+    #[test]
+    fn channel_power_and_occupied_bandwidth() {
+        // Two tones of 1 V and 0.1 V peak.
+        let n = 5000;
+        let d: Vec<f32> =
+            tone(n, 50_000.0, 1.0, 0.2).iter().zip(tone(n, 80_000.0, 0.1, 0.0)).map(|(&a, b)| a + b).collect();
+        for window in Window::ALL {
+            let s = spectrum(&d, DT, window).unwrap();
+            let ch = ChannelSetup { on: true, centre: 50_000.0, width: 10_000.0, spacing: 30_000.0, percent: 99.0 };
+            let [below, main, above] = ch.powers(&s).map(Option::unwrap);
+            // Half the square of the peak, and the neighbour 20 dB down.
+            let tolerance = if window == Window::Rectangular { 0.02 } else { 0.002 };
+            assert!((main - 0.5).abs() < tolerance, "{window:?}: {main}");
+            assert!((10.0 * (above / main).log10() + 20.0).abs() < 0.5, "{window:?}: {above}");
+            assert!(below < 1e-3, "{window:?}: {below}");
+            // 99 % of 1.01 parts holds the strong tone only to its upper skirt, 99.9 %
+            // reaches the weak one. The level at 0 Hz is left out.
+            // The rectangular window leaks too far to say how wide anything is.
+            if window != Window::Rectangular {
+                let (a, b) = s.occupied(0.0, 200_000.0, 0.999).unwrap();
+                assert!(a > 40_000.0 && a <= 50_100.0 && b > 79_000.0 && b < 90_000.0, "{window:?}: {a} {b}");
+                let (a, b) = s.occupied(0.0, 200_000.0, 0.9).unwrap();
+                assert!(a > 49_000.0 && b < 51_000.0, "{window:?}: {a} {b}");
+            }
+        }
+        let s = spectrum(&d, DT, Window::Hann).unwrap();
+        let ch = ChannelSetup { centre: 1000.0, width: 500.0, spacing: 5000.0, ..Default::default() };
+        assert!(ch.powers(&s)[0].is_none() && ch.powers(&s)[1].is_some());
     }
 
     #[test]

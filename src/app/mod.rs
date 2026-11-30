@@ -12,9 +12,10 @@ use egui::{
 };
 use serde::{Deserialize, Serialize};
 
-use crate::acquisition::{self, CalState, Frame, Shared, SourceKind, Status};
+use crate::acquisition::{self, CalState, Corrections, Frame, Shared, SourceKind, Status};
 use crate::analysis::{self, Analysis};
 use crate::autoset::{self, AutoSet};
+use crate::correction::Correction;
 use crate::decode::{
     self, Parity, Protocol, Threshold, UartSettings, can::CanSettings, i2c::I2cSettings, lin::LinSettings,
     onewire::OneWireSettings, spi::SpiSettings,
@@ -31,6 +32,7 @@ mod actions;
 mod bode_window;
 mod calibration_dialog;
 mod controls;
+mod counter_window;
 mod decoding;
 mod display;
 mod eye_window;
@@ -135,6 +137,9 @@ pub struct Saved {
     fft_limit_line: bool,
     /// Draw a narrow span in finer steps than the record's transform has.
     fft_zoom: bool,
+    fft_channel: spectrum::ChannelSetup,
+    /// The phases of the frequencies found, below the spectrum.
+    fft_phase: bool,
     /// Show THD, SNR and the like on the spectrum.
     fft_quality: bool,
     /// Spectrum in RMS volts or amps instead of dB.
@@ -172,6 +177,8 @@ pub struct Saved {
     auto_range: [bool; 2],
     auto_level: bool,
     remote: remote::RemoteSetup,
+    /// The probe or cable response taken out of each channel.
+    correction: Corrections,
     /// What the software trigger looks for. Whether it is on is not kept.
     soft: crate::softtrig::Condition,
 }
@@ -220,6 +227,8 @@ impl Default for Saved {
             fft_excursion: 6.0,
             fft_limit_line: true,
             fft_zoom: true,
+            fft_channel: Default::default(),
+            fft_phase: false,
             fft_quality: false,
             fft_linear: false,
             fft_db_unit: Default::default(),
@@ -243,6 +252,7 @@ impl Default for Saved {
             log: Default::default(),
             mask: Default::default(),
             bode: Default::default(),
+            correction: Default::default(),
             soft: Default::default(),
             auto_range: [false; 2],
             auto_level: false,
@@ -263,9 +273,9 @@ impl Saved {
     }
 
     /// What a capture without the window takes from a setup: the scope's settings,
-    /// the readings chosen and the delay to measure.
-    pub fn for_capture(&self) -> (Settings, &[Metric], DelaySettings) {
-        (self.settings, &self.metrics, self.delay)
+    /// the readings chosen, the delay to measure and the probe corrections.
+    pub fn for_capture(&self) -> (Settings, &[Metric], DelaySettings, &Corrections) {
+        (self.settings, &self.metrics, self.delay, &self.correction)
     }
 
     /// Pull saved values into the ranges the program supports.
@@ -316,6 +326,10 @@ impl Saved {
         s.fft_span = s.fft_span.min(views::SPANS.len() - 1);
         let frequency = |hz: f64| (hz.is_finite() && hz >= 0.0).then_some(hz);
         s.fft_from = frequency(s.fft_from).unwrap_or(0.0);
+        for c in &mut s.correction {
+            *c = c.take().filter(|c| c.is_sound());
+        }
+        s.fft_channel.sanitize();
         s.fft_marker = s.fft_marker.and_then(frequency);
         s.fft_reference = s.fft_reference.and_then(frequency);
         s.fft_ref = s.fft_ref.filter(|v| v.is_finite()).map(|v| v.clamp(-200.0, 200.0));
@@ -469,6 +483,8 @@ pub struct OscApp {
     power: power_window::PowerView,
     show_spectrogram: bool,
     spectrogram: spectrogram_window::Spectrogram,
+    show_counter: bool,
+    counter: counter_window::CounterView,
     probe_help: probe_window::ProbeHelp,
     bode: bode_window::BodeState,
     /// The spectrum over many captures, and the number of the last one in it.
@@ -596,6 +612,8 @@ impl OscApp {
             power: Default::default(),
             show_spectrogram: false,
             spectrogram: Default::default(),
+            show_counter: false,
+            counter: Default::default(),
             probe_help: Default::default(),
             bode: Default::default(),
             spectrum_hold: Default::default(),
@@ -632,6 +650,21 @@ impl OscApp {
         self.s.settings.sanitize();
         if self.opened.is_none() {
             self.shared.history.lock().unwrap().set_limit(self.s.history_length);
+        }
+        let corrections_changed = {
+            let mut shared = self.shared.corrections.lock().unwrap();
+            let changed = *shared != self.s.correction;
+            if changed {
+                shared.clone_from(&self.s.correction);
+            }
+            changed
+        };
+        if corrections_changed {
+            // Readings with and without it don't belong together.
+            self.reset_statistics();
+            self.clear_spectrum_hold();
+            self.bode.transfer.clear();
+            self.shared.generation.fetch_add(1, Ordering::Release);
         }
         if self.pushed != Some(self.s.settings) {
             *self.shared.settings.lock().unwrap() = self.s.settings;
@@ -909,6 +942,7 @@ impl OscApp {
         self.bode_window(&ctx);
         self.probe_window(&ctx);
         self.spectrogram_window(&ctx);
+        self.counter_window(&ctx);
         self.eye_window(&ctx);
         self.jitter_window(&ctx);
         self.power_window(&ctx);
@@ -1646,6 +1680,9 @@ mod tests {
             fft_linear: true,
             fft_cursors: true,
             fft_cursor: [1000.0, 3000.0],
+            fft_phase: true,
+            fft_channel: spectrum::ChannelSetup { on: true, ..Default::default() },
+            fft_marker: Some(1000.0),
             fft_window: Window::Hamming,
             // Enough periods on screen to separate the harmonics.
             settings: Settings { tdiv_idx: 17, ..Settings::default() },
@@ -1657,11 +1694,56 @@ mod tests {
             assert_eq!(unit, "V");
             // The demo's 1 kHz square wave.
             assert!((spec.components(5)[0].hz - 1000.0).abs() < 20.0);
+            // The wave rises through its middle at the trigger.
+            let deg = app.phase_of(spec.components(5)[0].hz).unwrap();
+            assert!((deg + 90.0).abs() < 15.0, "{deg}");
             app.show_components = true;
             let ctx = egui::Context::default();
             let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
             output.textures_delta.clear();
         }
+    }
+
+    #[test]
+    fn the_counter_counts_the_demo_signal() {
+        let ctx = egui::Context::default();
+        let mut s = Saved { settings: Settings { tdiv_idx: 17, ..Settings::default() }, ..Saved::default() };
+        s.settings.source = SourcePref::Demo;
+        let mut app = OscApp::build(&ctx, s, None);
+        app.show_counter = true;
+        let started = Instant::now();
+        while app.counter.counter.total().is_none_or(|t| t.captures < 3) {
+            assert!(started.elapsed().as_secs() < 20, "no reading");
+            let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
+            output.textures_delta.clear();
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        let t = app.counter.counter.total().unwrap();
+        assert!((t.hz - 1000.0).abs() < 1.0, "{t:?}");
+        app.on_exit();
+    }
+
+    #[test]
+    fn a_probe_correction_reaches_the_captures_and_is_saved() {
+        let ctx = egui::Context::default();
+        let mut s = Saved::default();
+        s.settings.source = SourcePref::Demo;
+        let point = |hz, gain_db| crate::bode::Point { hz, gain_db, phase_deg: 0.0, coherence: None };
+        s.correction[0] = Correction::new(&[point(10.0, 0.0), point(100.0, -6.0206)]).map(Arc::new);
+        let saved: Saved = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
+        assert_eq!(saved.correction, s.correction);
+        let mut app = OscApp::build(&ctx, s, None);
+        let started = Instant::now();
+        // The demo's 1 kHz lies above the curve, where it has half the size: doubled.
+        while app.analysis.meas[0].is_none_or(|m| m.top - m.base < 5.0) {
+            assert!(started.elapsed().as_secs() < 20, "not corrected");
+            let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
+            output.textures_delta.clear();
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        let f = app.frame.as_ref().unwrap();
+        assert!(f.unprocessed[0].is_some() && f.unprocessed[1].is_none());
+        app.on_exit();
     }
 
     #[test]

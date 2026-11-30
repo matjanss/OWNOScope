@@ -79,7 +79,8 @@ No Java, no Mono, no libusb: one Rust program for macOS (Apple silicon), Linux a
   are not shown in the XY view, which keeps the last 10
 - Zoom window: drag over an area of the screen to look at it enlarged, in time and
   height (a flat drag zooms in time only); double click goes back a step
-- XY plot, and FFT spectrum: five window shapes, dB or linear RMS
+- XY plot, and FFT spectrum: six window shapes (Kaiser with an adjustable β), dB or
+  linear RMS
   scale, peak and pointer readout, two frequency cursors (drag them on the
   spectrum), and a list of the frequencies found, which can be copied
 - Spectrum over many captures: average, peak hold or min hold, with a count; a marker
@@ -90,6 +91,10 @@ No Java, no Mono, no libusb: one Rust program for macOS (Apple silicon), Linux a
   8-bit converter would give at that swing
 - Spectrum levels in dBV, dBm (into 50 Ω) or dBu, with the top of the scale (the
   reference level) following the signal or fixed
+- Phase of each frequency below the spectrum; [channel power](#channel-power), adjacent
+  channels and occupied bandwidth
+- [Frequency counter](#frequency-counter) that reads finer than the readings, and
+  [correction](#probe-and-cable-correction) of a probe's or cable's frequency response
 - [Bode plot](#bode-plot): gain and phase of CH2 against CH1 from broadband captures,
   from a sweep of the signal generator, or from any generator set by hand, with phase
   and gain margin and CSV
@@ -218,6 +223,41 @@ the generator) and CH2 to its output, probes alike. Three ways to get the points
 Phase is negative where CH2 lags. The margins are those of an open loop: the phase left
 to −180° where the gain falls through 0 dB, and the gain left to 0 dB where the phase
 passes −180°. Probes ×1 on both channels limit what can be trusted above a few MHz.
+
+### Probe and cable correction
+
+A curve from the Bode plot can be taken out of a channel again. Measure with CH1 on the
+signal itself and CH2 behind the probe or cable, over the frequencies that matter, and
+press "Correct CH1 by this" (or CH2) for the channel it will be used on; or save the CSV
+and "Load…" it later next to "Correction" in the channel box. "Off" forgets it.
+
+- The gain at the lowest frequency measured counts as right: the probe ratio is still
+  yours to set.
+- Below the lowest point the correction fades to nothing at 0 Hz; above the highest it
+  stays as at that point, which says little about frequencies never measured.
+- No frequency is raised or lowered by more than 30 dB; raising raises the noise too.
+- Captures are corrected as they arrive, so readings, spectrum, decoding, saved files
+  and `--capture` with a setup file see the corrected signal. The first and last samples
+  of a record are less exact. Opened files are left as they are.
+- Remove the correction before measuring a new curve.
+
+## Frequency counter
+
+"Counter…" in the side panel. It lays a straight line through the times of all rising
+and falling edges of a capture, and takes the mean over the captures of the gate time
+(0.1 to 100 s). More periods on screen and a longer gate give more digits. "±" is the
+scatter of what was measured; the accuracy is that of the scope's clock (a few tens of
+parts in a million against the test generator's). The edges must be evenly spaced, and
+the signal slower than half the sample rate.
+
+## Channel power
+
+Tick "Channel power and bandwidth" under the spectrum's settings. It shows the power in
+a channel of the centre and width given, the channels one spacing below and above it in
+dB against it (dBc), and the occupied bandwidth: the stretch that holds 99 % (or another
+part) of the power between the edges of the view, with half the rest on either side and
+0 Hz left out. For noise-like signals set the trace to "Average". The rectangular window
+leaks too much for the bandwidth to mean anything.
 
 ## Roll mode
 
@@ -702,7 +742,8 @@ against known signals:
 
 It covers levels, square waves and their readings, delay and phase, sine, spectrum,
 serial, I2C, SPI, CAN, LIN and 1-Wire decoding, the history, search, logger, mask test,
-cursor gating, reference comparison, spectrum quality, `--capture`, the Bode plot, math
+cursor gating, reference comparison, spectrum quality, channel power, the frequency
+counter, probe correction, `--capture`, the Bode plot, math
 formulas, filters, the XY phase, probe compensation,
 the spectrogram, zoom FFT, eye diagram, jitter and power readings,
 pulses, pulse-width, slope, far-level, alternate and unwired external triggers, holdoff, auto set, Single, Force,
@@ -739,7 +780,8 @@ recommended extensions (rust-analyzer, CodeLLDB, Even Better TOML).
 | `src/softtrig.rs`, `src/autorange.rs` | software triggers, ranges and level that follow the signal |
 | `src/analysis.rs` | readings, overload and math trace derived from one capture |
 | `src/autoset.rs` | auto set |
-| `src/spectrum.rs` | FFT, held spectra, markers' helpers, quality readings |
+| `src/spectrum.rs` | FFT, held spectra, markers' helpers, quality readings, channel power, phase |
+| `src/counter.rs`, `src/correction.rs` | frequency counter, probe and cable correction |
 | `src/history.rs`, `src/search.rs` | capture history, searching captures |
 | `src/bode.rs`, `src/sweep.rs` | frequency response and the stepped sweep |
 | `src/generator.rs` | the signal generator on its serial port |

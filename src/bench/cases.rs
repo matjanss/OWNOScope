@@ -10,6 +10,8 @@ use crate::analysis::{self, Analysis};
 use crate::autorange::{AutoRange, Follow};
 use crate::bode;
 use crate::capture;
+use crate::correction::Correction;
+use crate::counter::{self, Counter};
 use crate::decode::{
     self, BOTH, FrameError, Parity, Protocol, UartSettings, can, events, i2c, lin, onewire, spi, spi::SpiSettings,
 };
@@ -32,7 +34,7 @@ use crate::settings::{
 };
 use crate::softtrig::{self, Condition, Field, Kind as SoftKind, Lasts, TrigZone, Want};
 use crate::spectrogram::{self, Waterfall};
-use crate::spectrum::{self, Hold, TraceMode, Window};
+use crate::spectrum::{self, ChannelSetup, Hold, TraceMode, Window};
 use crate::sweep;
 use serde_json::{Value, json};
 
@@ -469,7 +471,8 @@ fn capture_for_scripts(rig: &mut Rig) -> Check {
     let o = capture::Options::parse(&args)?;
     // It opens the scope for itself.
     rig.release_scope();
-    let out = capture::run(&o, Settings::default(), &[Metric::Frequency, Metric::Duty], DelaySettings::default());
+    let metrics = [Metric::Frequency, Metric::Duty];
+    let out = capture::run(&o, Settings::default(), &metrics, DelaySettings::default(), &Default::default());
     rig.take_scope();
     let v: serde_json::Value = serde_json::from_str(&out?).map_err(|e| e.to_string())?;
     let captures = v["captures"].as_array().ok_or("no list of captures")?;
@@ -484,6 +487,80 @@ fn capture_for_scripts(rig: &mut Rig) -> Check {
         return Err(format!("{} captures listed, {kept} in the file", captures.len()));
     }
     Ok("auto set, 5 captures in the file, 2 kHz in each".into())
+}
+
+/// The power of a square wave's fundamental, its third harmonic as the channel
+/// beside it, and the bandwidth that holds 90 % of the power.
+fn channel_power(rig: &mut Rig) -> Check {
+    rig.signal(&["square 1 2000"])?;
+    let frames = rig.capture(base(2e-3), 1)?;
+    let f = &frames[0];
+    let (_, d) = f.on_screen(0).ok_or("no CH1")?;
+    let spec = spectrum::spectrum(d, f.dt, Window::KAISER_DEFAULT).ok_or("no spectrum")?;
+    let setup = ChannelSetup { on: true, centre: 2000.0, width: 1000.0, spacing: 4000.0, percent: 90.0 };
+    // The channel below would reach past 0 Hz.
+    let [None, Some(main), Some(above)] = setup.powers(&spec) else {
+        return Err("not the channels expected".into());
+    };
+    let rms = HIGH * 2.0 / std::f64::consts::PI / std::f64::consts::SQRT_2;
+    near("channel power as RMS", main.sqrt(), rms, 0.1)?;
+    near("third harmonic", 10.0 * (above / main).log10(), -9.54, 1.0)?;
+    let (a, b) = spec.occupied(0.0, 40e3, 0.9).ok_or("no occupied bandwidth")?;
+    if !(a > 1500.0 && a < 2500.0 && b > 5500.0) {
+        return Err(format!("90 % of the power from {a:.0} to {b:.0} Hz"));
+    }
+    let beside = 10.0 * (above / main).log10();
+    Ok(format!("{:.3} V RMS, third harmonic {beside:.2} dBc, 90 % from {a:.0} to {b:.0} Hz", main.sqrt()))
+}
+
+/// The frequency counter against the generator's own clock.
+fn frequency_counter(rig: &mut Rig) -> Check {
+    let answer = rig.signal(&["square 1 12345"])?;
+    let want = field(&answer, "hz")?;
+    let s = base(2e-3);
+    let mut counter = Counter::default();
+    let mut single = 0.0;
+    for f in rig.capture(s, 20)? {
+        let (_, d) = f.on_screen(0).ok_or("no CH1")?;
+        let r = counter::count(d, f.dt, analysis::min_swing(&f.settings, 0))?;
+        single = r.sigma;
+        counter.add(f.time, r, 100.0);
+    }
+    let t = counter.total().ok_or("no reading")?;
+    // The two crystals may differ by this much.
+    near("frequency", t.hz, want, 2e-4 * want)?;
+    if t.captures < 20 || t.sigma > 2e-5 * want {
+        return Err(format!("± {:.3} Hz from {} captures", t.sigma, t.captures));
+    }
+    Ok(format!(
+        "{} ({:+.0} ppm), ± {:.4} Hz; one capture ± {single:.3} Hz",
+        counter::text(t.hz, t.sigma),
+        1e6 * (t.hz / want - 1.0),
+        t.sigma
+    ))
+}
+
+/// A correction that says the signal arrives at half its size: it must come out
+/// doubled, and the samples as captured be kept.
+fn probe_correction(rig: &mut Rig) -> Check {
+    rig.signal(&["square 1 1000"])?;
+    let point = |hz, gain_db| bode::Point { hz, gain_db, phase_deg: 0.0, coherence: None };
+    let curve = Correction::new(&[point(1.0, 0.0), point(10.0, -6.0206)]).ok_or("no curve")?;
+    let s = base(1e-3);
+    let plain = analyses(&rig.capture(s, CAPTURES)?);
+    let before = reading(&plain, 0, "amplitude", |m| Some(m.top - m.base))?;
+    rig.scope.correct(&[Some(Arc::new(curve)), None]);
+    let frames = rig.capture(s, CAPTURES);
+    rig.scope.correct(&Default::default());
+    let frames = frames?;
+    if frames.iter().any(|f| f.unprocessed[0].is_none() || f.unprocessed[1].is_some()) {
+        return Err("the samples as captured were not kept as they should be".into());
+    }
+    let all = analyses(&frames);
+    let after = reading(&all, 0, "amplitude", |m| Some(m.top - m.base))?;
+    near("corrected amplitude", after, 2.0 * before, 0.3)?;
+    near("frequency", reading(&all, 0, "frequency", |m| m.freq)?, 1000.0, 10.0)?;
+    Ok(format!("{before:.2} V read as {after:.2} V"))
 }
 
 fn spectrum_of_a_square(rig: &mut Rig) -> Check {
@@ -2513,6 +2590,9 @@ pub(super) fn all() -> Vec<Case> {
     cases.push(case("slow log", slow_log));
     cases.push(case("mask test", mask_test));
     cases.push(case("spectrum quality", spectrum_quality));
+    cases.push(case("channel power", channel_power));
+    cases.push(case("counter", frequency_counter));
+    cases.push(case("probe correction", probe_correction));
     cases.push(case("compare with reference", compare_reference));
     cases.push(case("capture for scripts", capture_for_scripts));
     cases.push(case("peak detect", peak_detect));

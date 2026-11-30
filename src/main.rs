@@ -12,6 +12,8 @@ mod bode;
 mod calibration;
 mod capture;
 mod convert;
+mod correction;
+mod counter;
 mod decode;
 mod demo;
 mod export;
@@ -311,8 +313,8 @@ fn capture_command(args: &[String]) -> Result<(), String> {
         Some(path) => app::Saved::read(path).map_err(|e| format!("could not load {}: {e}", path.display()))?,
         None => app::Saved::default(),
     };
-    let (settings, metrics, delay) = saved.for_capture();
-    let out = capture::run(&o, settings, metrics, delay)?;
+    let (settings, metrics, delay, corrections) = saved.for_capture();
+    let out = capture::run(&o, settings, metrics, delay, corrections)?;
     // A reader that stops early, such as `head`, is no fault.
     let _ = std::io::Write::write_all(&mut std::io::stdout(), format!("{}\n", out.trim_end()).as_bytes());
     Ok(())

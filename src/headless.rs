@@ -4,6 +4,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
+use crate::acquisition::Corrections;
 use crate::acquisition::{self, CalState, Frame, Shared, SourceKind, Status};
 use crate::analysis;
 use crate::autoset::{AutoSet, Step};
@@ -23,6 +24,12 @@ impl Session {
         let shared = Shared::new(settings, None);
         let thread = acquisition::spawn(shared.clone(), egui::Context::default());
         Session { shared, thread: Some(thread) }
+    }
+
+    /// Take probe corrections out of the captures from now on.
+    pub fn correct(&self, corrections: &Corrections) {
+        *self.shared.corrections.lock().unwrap() = corrections.clone();
+        self.shared.generation.fetch_add(1, Ordering::Release);
     }
 
     pub fn push(&self, s: Settings) {
