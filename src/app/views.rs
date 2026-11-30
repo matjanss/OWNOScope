@@ -33,6 +33,30 @@ pub(super) fn factor_text(f: f64) -> String {
 }
 /// Parts of the full frequency range the spectrum can show, starting at 0 Hz.
 pub(super) const SPANS: [f64; 7] = [1.0, 0.5, 0.2, 0.1, 0.05, 0.02, 0.01];
+/// The window of the transform, with the shape number of a Kaiser window.
+pub(super) fn window_choice(ui: &mut Ui, id: &str, window: &mut Window) {
+    egui::ComboBox::from_id_salt(id)
+        .width(130.0)
+        .selected_text(window.label())
+        .show_ui(ui, |ui| {
+            for w in Window::ALL {
+                if ui.selectable_label(window.same_kind(w), w.label()).clicked() && !window.same_kind(w) {
+                    *window = w;
+                }
+            }
+        })
+        .response
+        .on_hover_text("Hann for general use, flat top for accurate levels, Kaiser to choose between them");
+    if let Window::Kaiser(tenths) = window {
+        let mut beta = *tenths as f64 / 10.0;
+        let range = *spectrum::KAISER.start() as f64 / 10.0..=*spectrum::KAISER.end() as f64 / 10.0;
+        let drag = egui::DragValue::new(&mut beta).speed(0.05).range(range).prefix("β ").fixed_decimals(1);
+        if ui.add(drag).on_hover_text("Higher leaks less and makes the peaks wider").changed() {
+            *tenths = (beta * 10.0).round() as u8;
+        }
+    }
+}
+
 /// Vertical scale of the spectrum.
 const DB_PER_DIV: f64 = 10.0;
 const DB_DIVS: usize = 8;

@@ -126,13 +126,7 @@ impl OscApp {
                     }
                 });
                 ui.horizontal_wrapped(|ui| {
-                    egui::ComboBox::from_id_salt("spectrogram window")
-                        .selected_text(self.s.fft_window.label())
-                        .show_ui(ui, |ui| {
-                            for w in Window::ALL {
-                                ui.selectable_value(&mut self.s.fft_window, w, w.label());
-                            }
-                        });
+                    super::views::window_choice(ui, "spectrogram window", &mut self.s.fft_window);
                     ui.label("Colours over");
                     ui.add(
                         egui::DragValue::new(&mut self.spectrogram.range).speed(0.5).range(20.0..=100.0).suffix(" dB"),

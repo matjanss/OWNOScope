@@ -1,6 +1,7 @@
 //! Side panel with the instrument controls.
 
 use super::screen::math_label;
+use super::views::window_choice;
 use super::views::{SPANS, ZOOMS, factor_text};
 use super::*;
 use crate::measure::ChanMeas;
@@ -839,16 +840,7 @@ impl OscApp {
                         });
                         ui.end_row();
                         ui.label("Window");
-                        egui::ComboBox::from_id_salt("fftw")
-                            .width(130.0)
-                            .selected_text(s.fft_window.label())
-                            .show_ui(ui, |ui| {
-                                for w in Window::ALL {
-                                    ui.selectable_value(&mut s.fft_window, w, w.label());
-                                }
-                            })
-                            .response
-                            .on_hover_text("Hann for general use, flat top for accurate levels");
+                        ui.horizontal(|ui| window_choice(ui, "fftw", &mut s.fft_window));
                         ui.end_row();
                         ui.label("Scale");
                         ui.horizontal(|ui| {

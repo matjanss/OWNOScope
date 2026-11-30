@@ -11,11 +11,48 @@ pub enum Window {
     Hamming,
     BlackmanHarris,
     FlatTop,
+    /// With its shape number β in tenths: higher leaks less and widens the peaks.
+    Kaiser(u8),
+}
+
+/// The shape numbers of the Kaiser window on offer, in tenths.
+pub const KAISER: std::ops::RangeInclusive<u8> = 20..=140;
+
+/// The modified Bessel function of the first kind and order zero.
+fn bessel_i0(x: f64) -> f64 {
+    let (mut term, mut sum) = (1.0, 1.0);
+    for k in 1..60 {
+        term *= (x / (2.0 * k as f64)).powi(2);
+        sum += term;
+        if term < 1e-17 * sum {
+            break;
+        }
+    }
+    sum
 }
 
 impl Window {
-    pub const ALL: [Window; 5] =
-        [Window::Rectangular, Window::Hann, Window::Hamming, Window::BlackmanHarris, Window::FlatTop];
+    /// The Kaiser window as it is first chosen, much like Blackman-Harris.
+    pub const KAISER_DEFAULT: Window = Window::Kaiser(86);
+
+    pub const ALL: [Window; 6] = [
+        Window::Rectangular,
+        Window::Hann,
+        Window::Hamming,
+        Window::BlackmanHarris,
+        Window::FlatTop,
+        Window::KAISER_DEFAULT,
+    ];
+
+    /// Whether two are the same window, whatever the shape number.
+    pub fn same_kind(self, other: Window) -> bool {
+        std::mem::discriminant(&self) == std::mem::discriminant(&other)
+    }
+
+    /// β of a Kaiser window.
+    fn beta(tenths: u8) -> f64 {
+        tenths.clamp(*KAISER.start(), *KAISER.end()) as f64 / 10.0
+    }
 
     pub fn label(self) -> &'static str {
         match self {
@@ -24,6 +61,7 @@ impl Window {
             Window::Hamming => "Hamming",
             Window::BlackmanHarris => "Blackman-Harris",
             Window::FlatTop => "Flat top",
+            Window::Kaiser(_) => "Kaiser",
         }
     }
 
@@ -37,6 +75,11 @@ impl Window {
             Window::Hamming => cos(&[0.54, -0.46]),
             Window::BlackmanHarris => cos(&[0.35875, -0.48829, 0.14128, -0.01168]),
             Window::FlatTop => cos(&[0.21557895, -0.41663158, 0.277263158, -0.083578947, 0.006947368]),
+            Window::Kaiser(b) => {
+                let beta = Window::beta(b);
+                let off = 2.0 * i as f64 / n as f64 - 1.0;
+                bessel_i0(beta * (1.0 - off * off).max(0.0).sqrt()) / bessel_i0(beta)
+            }
         }
     }
 
@@ -47,6 +90,8 @@ impl Window {
             Window::Hann | Window::Hamming => 2.0,
             Window::BlackmanHarris => 4.0,
             Window::FlatTop => 5.0,
+            // Where its transform first passes through zero.
+            Window::Kaiser(b) => (1.0 + (Window::beta(b) / PI).powi(2)).sqrt(),
         }
     }
 
@@ -59,6 +104,13 @@ impl Window {
             Window::Hamming => (0.06 / k).min(0.0075),
             Window::BlackmanHarris => 3e-5,
             Window::FlatTop => 5e-5,
+            Window::Kaiser(b) => {
+                // The envelope of its sidelobes: at most 1 over the root, against a
+                // main peak of sinh β over β.
+                let beta = Window::beta(b);
+                let root = ((PI * k).powi(2) - beta * beta).max(0.0).sqrt();
+                (beta / beta.sinh() / root.max(1.0)).max(3e-5)
+            }
         }
     }
 }
@@ -592,6 +644,24 @@ mod tests {
 
     fn tone(n: usize, freq: f64, amplitude: f64, offset: f64) -> Vec<f32> {
         (0..n).map(|i| (offset + amplitude * (TAU * freq * i as f64 * DT).sin()) as f32).collect()
+    }
+
+    #[test]
+    fn kaiser_leaks_less_as_its_shape_number_rises() {
+        // A tone between two bins, the worst case, seen 30 record bins away.
+        let n = 4096;
+        let d = tone(n, 100.5 / (n as f64 * DT), 1.0, 0.0);
+        let far = |b: u8| {
+            let s = spectrum(&d, DT, Window::Kaiser(b)).unwrap();
+            let peak = s.peak().unwrap();
+            assert!((peak.0 - 100.5 / (n as f64 * DT)).abs() < 0.1 * s.bin_hz, "{b}: {}", peak.0);
+            assert_eq!(s.components(5).len(), 1, "{b}");
+            s.level_at(130.5 / (n as f64 * DT)) - peak.1
+        };
+        assert!(far(20) < -40.0 && far(86) < far(50) - 20.0 && far(86) < -85.0, "{} {} {}", far(20), far(50), far(86));
+        // β 0 would be rectangular; the least on offer is still a window.
+        assert!(Window::Kaiser(0).weight(0, 100) < 0.5 && (Window::Kaiser(86).weight(50, 100) - 1.0).abs() < 1e-12);
+        assert!((bessel_i0(1.0) - 1.266_065_877_752).abs() < 1e-10);
     }
 
     #[test]

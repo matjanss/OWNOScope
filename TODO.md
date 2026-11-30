@@ -47,7 +47,9 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 - [ ] Software frequency counter from edge times, finer than the reading now (SW, §17)
 - [ ] Correct for a probe's or cable's frequency response, using a curve measured with
       the Bode plot (SW, §17; after run 1)
-- [ ] Kaiser window (the other five of the spec are there) (SW, §15)
+- [x] Kaiser window (the other five of the spec are there) (SW, §15)
+      Done: β from 2 to 14 (8.6 unless changed), in the spectrum view and the
+      spectrogram.
 - [ ] Channel power, occupied and adjacent-channel bandwidth (SW, §15)
 
 ### Run 10: video trigger, trigger coupling, gapless logging (USB)
