@@ -135,6 +135,8 @@ pub struct Saved {
     fft_limit_line: bool,
     /// Draw a narrow span in finer steps than the record's transform has.
     fft_zoom: bool,
+    /// The phases of the frequencies found, below the spectrum.
+    fft_phase: bool,
     /// Show THD, SNR and the like on the spectrum.
     fft_quality: bool,
     /// Spectrum in RMS volts or amps instead of dB.
@@ -220,6 +222,7 @@ impl Default for Saved {
             fft_excursion: 6.0,
             fft_limit_line: true,
             fft_zoom: true,
+            fft_phase: false,
             fft_quality: false,
             fft_linear: false,
             fft_db_unit: Default::default(),
@@ -1646,6 +1649,8 @@ mod tests {
             fft_linear: true,
             fft_cursors: true,
             fft_cursor: [1000.0, 3000.0],
+            fft_phase: true,
+            fft_marker: Some(1000.0),
             fft_window: Window::Hamming,
             // Enough periods on screen to separate the harmonics.
             settings: Settings { tdiv_idx: 17, ..Settings::default() },
@@ -1657,6 +1662,9 @@ mod tests {
             assert_eq!(unit, "V");
             // The demo's 1 kHz square wave.
             assert!((spec.components(5)[0].hz - 1000.0).abs() < 20.0);
+            // The wave rises through its middle at the trigger.
+            let deg = app.phase_of(spec.components(5)[0].hz).unwrap();
+            assert!((deg + 90.0).abs() < 15.0, "{deg}");
             app.show_components = true;
             let ctx = egui::Context::default();
             let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));

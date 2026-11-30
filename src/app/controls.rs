@@ -941,6 +941,10 @@ impl OscApp {
                         "Zoom FFT (chirp-Z): the span is computed at every pixel, so a peak and its level \
                          read finely. Two frequencies must still be as far apart as before to show as two",
                     );
+                    ui.checkbox(&mut s.fft_phase, "Phase of each frequency").on_hover_text(
+                        "Below the spectrum, for the capture on screen: 0° is a cosine at its peak at the trigger, \
+                         a sine rising there reads −90°",
+                    );
                     ui.checkbox(&mut s.fft_limit_line, "8-bit limit line")
                         .on_hover_text("45 dB below the strongest: what lies lower may be the converter's own doing");
                     ui.checkbox(&mut s.fft_quality, "Quality: THD, SNR, SINAD, SFDR, ENOB")

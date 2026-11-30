@@ -342,6 +342,16 @@ impl OscApp {
         Some(d)
     }
 
+    /// The phase of a frequency in the capture on screen, against its trigger.
+    pub(super) fn phase_of(&self, hz: f64) -> Option<f64> {
+        let f = self.frame.as_ref()?;
+        let d = self.spectrum_samples(f)?;
+        let whole = f.ch[self.s.fft_source.min(1)].as_ref()?;
+        // The samples may be a stretch out of the record.
+        let first = (d.as_ptr() as usize - whole.as_ptr() as usize) / std::mem::size_of::<f32>();
+        spectrum::phase_at(d, f.t0 + first as f64 * f.dt, f.dt, self.s.fft_window, hz)
+    }
+
     /// The spectrum of one capture, and the unit of the channel.
     pub(super) fn spectrum_of(&self, f: &Frame) -> Option<(spectrum::Spectrum, &'static str)> {
         let s = spectrum::spectrum(self.spectrum_samples(f)?, f.dt, self.s.fft_window)?;
@@ -435,6 +445,15 @@ impl OscApp {
         let pal = self.screen_pal();
         let Some((painter, plot, resp)) = plot_area(ui, pal, vec2(margin, 6.0)) else { return };
         let plot = Rect::from_min_max(plot.min, plot.max - vec2(0.0, 14.0));
+        // The phases get the lower part, over the same frequencies.
+        let (plot, phases) = if self.s.fft_phase && plot.height() > 120.0 {
+            let split = plot.bottom() - (plot.height() * 0.3).floor();
+            let lower = Rect::from_min_max(pos2(plot.left(), split + 6.0), plot.max);
+            (Rect::from_min_max(plot.min, pos2(plot.right(), split)), Some(lower))
+        } else {
+            (plot, None)
+        };
+        let bottom = phases.map_or(plot.bottom(), |p| p.bottom());
         pal.grid(&painter, plot, HDIVS as usize, DB_DIVS, self.s.grid);
         let colours = self.screen_colours();
         let source = self.s.fft_source;
@@ -504,7 +523,7 @@ impl OscApp {
             painter.text(pos2(plot.left() - 4.0, y), align, text, FontId::monospace(10.0), pal.grid_axis);
         }
         let below = |x: f32, align: Align2, hz: f64| {
-            let pos = pos2(x, plot.bottom() + 3.0);
+            let pos = pos2(x, bottom + 3.0);
             painter.text(pos, align, fmt_si(hz, "Hz"), FontId::monospace(11.0), pal.label);
         };
         below(plot.left(), Align2::LEFT_TOP, from);
@@ -562,9 +581,22 @@ impl OscApp {
                 }
             }
         }
+        if let Some(lower) = phases {
+            let in_view: Vec<(f64, f64)> = marked
+                .iter()
+                .filter(|c| c.hz >= from && c.hz <= until)
+                .filter_map(|c| Some((c.hz, self.phase_of(c.hz)?)))
+                .collect();
+            self.phase_strip(ui, lower, &in_view, &x_of, colour);
+        }
         if let Some(hz) = self.s.fft_marker {
             let level = level_at(hz);
             let mut text = format!("M {}  {}", fmt_si(hz, "Hz"), levels.text(level));
+            // Of noise it would say nothing.
+            let strong = marked.first().is_some_and(|c| level > c.db - spectrum::RELIABLE_DB);
+            if let Some(deg) = self.s.fft_phase.then(|| self.phase_of(hz)).flatten().filter(|_| strong) {
+                text.push_str(&format!("  {deg:.1}°"));
+            }
             if let Some(r) = self.s.fft_reference {
                 let other = level_at(r);
                 let difference = if linear {
@@ -676,6 +708,34 @@ impl OscApp {
         }
     }
 
+    /// The phase of each frequency found, as a stem from 0°.
+    fn phase_strip(&self, ui: &Ui, rect: Rect, found: &[(f64, f64)], x_of: &dyn Fn(f64) -> f32, colour: Color32) {
+        let pal = self.screen_pal();
+        let painter = ui.painter_at(rect.expand2(vec2(60.0, 6.0)));
+        painter.rect_filled(rect, 2.0, pal.background);
+        pal.grid(&painter, rect, HDIVS as usize, 4, self.s.grid);
+        let y_of = |deg: f64| rect.center().y - (deg / 360.0) as f32 * rect.height();
+        for (deg, align) in [(180.0, Align2::RIGHT_TOP), (0.0, Align2::RIGHT_CENTER), (-180.0, Align2::RIGHT_BOTTOM)] {
+            let at = pos2(rect.left() - 4.0, y_of(deg));
+            painter.text(at, align, format!("{deg:.0}°"), FontId::monospace(10.0), pal.grid_axis);
+        }
+        let clip = ui.painter_at(rect);
+        // The strongest come first: their numbers are written, as far as they fit.
+        let mut written: Vec<f32> = Vec::new();
+        for &(hz, deg) in found {
+            let (x, y) = (x_of(hz), y_of(deg));
+            clip.line_segment([pos2(x, y_of(0.0)), pos2(x, y)], Stroke::new(1.2, colour));
+            clip.circle_filled(pos2(x, y), 3.0, colour);
+            if written.iter().all(|w| (w - x).abs() > 48.0) {
+                written.push(x);
+                let (align, dy) = if deg > 0.0 { (Align2::LEFT_TOP, 0.0) } else { (Align2::LEFT_BOTTOM, 0.0) };
+                clip.text(pos2(x + 5.0, y + dy), align, format!("{deg:.0}°"), FontId::monospace(10.0), pal.text);
+            }
+        }
+        let text = "PHASE at the trigger (cosine)";
+        clip.text(rect.right_top() + vec2(-6.0, 3.0), Align2::RIGHT_TOP, text, FontId::monospace(10.0), pal.label);
+    }
+
     pub(super) fn components_window(&mut self, ctx: &egui::Context) {
         if !self.s.fft || self.s.xy {
             return;
@@ -697,22 +757,24 @@ impl OscApp {
                 ui.label("No frequency stands out of the noise.");
                 return;
             };
-            // Frequency, level, level against the strongest, and harmonic number.
-            let mut rows = vec![["DC".to_string(), levels.text(spec.db[0]), String::new(), String::new()]];
+            // Frequency, level, level against the strongest, harmonic number and phase.
+            let empty = String::new;
+            let mut rows = vec![["DC".to_string(), levels.text(spec.db[0]), empty(), empty(), empty()]];
             let fundamental = found[0].hz;
             rows.extend(found.iter().map(|c| {
                 let harmonic = spec.harmonic(c.hz, fundamental).map_or(String::new(), |n| n.to_string());
                 let below = format!("{:.1} dB", c.db - strongest);
-                [fmt_si(c.hz, "Hz"), levels.text(c.db), below, harmonic]
+                let phase = self.phase_of(c.hz).map_or(String::new(), |deg| format!("{deg:.1}°"));
+                [fmt_si(c.hz, "Hz"), levels.text(c.db), below, harmonic, phase]
             }));
-            let heads = ["Frequency", "Level (RMS)", "To strongest", "Harmonic"];
+            let heads = ["Frequency", "Level (RMS)", "To strongest", "Harmonic", "Phase"];
             if ui.button("Copy").on_hover_text("As tab-separated text").clicked() {
                 let lines: Vec<String> =
                     std::iter::once(heads.join("\t")).chain(rows.iter().map(|r| r.join("\t"))).collect();
                 ui.ctx().copy_text(lines.join("\n"));
             }
             egui::ScrollArea::vertical().show(ui, |ui| {
-                egui::Grid::new("components").num_columns(4).striped(true).spacing([18.0, 3.0]).show(ui, |ui| {
+                egui::Grid::new("components").num_columns(5).striped(true).spacing([18.0, 3.0]).show(ui, |ui| {
                     for head in heads {
                         ui.label(RichText::new(head).weak());
                     }

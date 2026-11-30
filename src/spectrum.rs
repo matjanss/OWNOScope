@@ -511,6 +511,49 @@ pub fn spectrum(d: &[f32], dt: f64, window: Window) -> Option<Spectrum> {
     Some(Spectrum { bin_hz: 1.0 / (size as f64 * dt), db, window, padding })
 }
 
+/// The phase of the component at or beside `hz`: that of a cosine at time 0, in
+/// degrees from -180 to 180. Sample 0 was taken at `t0`. The frequency is made exact
+/// first, within half a step of the record, as any error in it turns the phase more
+/// the further time 0 lies from the middle of the record.
+pub fn phase_at(d: &[f32], t0: f64, dt: f64, window: Window, hz: f64) -> Option<f64> {
+    let n = d.len();
+    if n < 16 || dt <= 0.0 || !(hz > 0.0 && hz < 0.5 / dt) {
+        return None;
+    }
+    // Without the mean, which would otherwise leak into low frequencies.
+    let mean = d.iter().filter(|v| v.is_finite()).map(|&v| v as f64).sum::<f64>() / n as f64;
+    let weighted: Vec<f64> = d
+        .iter()
+        .enumerate()
+        .map(|(i, &x)| if x.is_finite() { (x as f64 - mean) * window.weight(i, n) } else { 0.0 })
+        .collect();
+    // The Fourier sum, with time counted from the first sample.
+    let sum = |hz: f64| {
+        let (s, c) = (-TAU * hz * dt).sin_cos();
+        let (mut re, mut im, mut cos, mut sin) = (0.0, 0.0, 1.0, 0.0);
+        for &v in &weighted {
+            re += v * cos;
+            im += v * sin;
+            (cos, sin) = (cos * c - sin * s, cos * s + sin * c);
+        }
+        (re, im)
+    };
+    let power = |hz: f64| {
+        let (re, im) = sum(hz);
+        re * re + im * im
+    };
+    let half = 0.5 / (n as f64 * dt);
+    let (mut lo, mut hi) = (hz - half, hz + half);
+    for _ in 0..30 {
+        let (a, b) = (lo + (hi - lo) / 3.0, hi - (hi - lo) / 3.0);
+        if power(a) < power(b) { lo = a } else { hi = b }
+    }
+    let exact = (lo + hi) / 2.0;
+    let (re, im) = sum(exact);
+    let degrees = im.atan2(re).to_degrees() - 360.0 * (exact * t0).fract();
+    Some((degrees + 180.0).rem_euclid(360.0) - 180.0)
+}
+
 /// A narrow span of a spectrum in steps of any size.
 pub struct Zoomed {
     pub from: f64,
@@ -662,6 +705,25 @@ mod tests {
         // β 0 would be rectangular; the least on offer is still a window.
         assert!(Window::Kaiser(0).weight(0, 100) < 0.5 && (Window::Kaiser(86).weight(50, 100) - 1.0).abs() < 1e-12);
         assert!((bessel_i0(1.0) - 1.266_065_877_752).abs() < 1e-10);
+    }
+
+    #[test]
+    fn phase_is_that_of_a_cosine_at_time_zero() {
+        // 12.34 periods in the record, so that the frequency lies between two steps,
+        // and the trigger a third of the way in.
+        let (n, hz) = (4000, 3085.0);
+        let t0 = -1300.0 * DT;
+        for (want, window) in [(0.0, Window::Hann), (-90.0, Window::Rectangular), (135.0, Window::KAISER_DEFAULT)] {
+            let d: Vec<f32> = (0..n)
+                .map(|i| (0.3 + (TAU * hz * (t0 + i as f64 * DT) + f64::to_radians(want)).cos()) as f32)
+                .collect();
+            let near = spectrum(&d, DT, window).unwrap().peak().unwrap().0;
+            let got = phase_at(&d, t0, DT, window, near).unwrap();
+            // The rectangular window lets the mirror frequency in the most.
+            assert!(((got - want + 180.0).rem_euclid(360.0) - 180.0).abs() < 2.0, "{window:?}: {got} for {want}");
+        }
+        assert!(phase_at(&[0.0; 8], 0.0, DT, Window::Hann, 100.0).is_none());
+        assert!(phase_at(&[0.0; 100], 0.0, DT, Window::Hann, 0.0).is_none());
     }
 
     #[test]

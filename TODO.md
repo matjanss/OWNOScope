@@ -43,7 +43,11 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
       spectrum view's, under Views (asked 2026-11-30) (SW, §15)
 
 ### Run 9: spectrum and readings (SW)
-- [ ] Phase spectrum (SW, §15)
+- [x] Phase spectrum (SW, §15)
+      Done: A strip under the spectrum with the phase of each frequency found, as a
+      cosine at the trigger; also in the marker's text and the frequency list. Of the
+      capture on screen, also while a spectrum is held. No bench case: the generator's
+      phase against the scope's trigger says nothing new.
 - [ ] Software frequency counter from edge times, finer than the reading now (SW, §17)
 - [ ] Correct for a probe's or cable's frequency response, using a curve measured with
       the Bode plot (SW, §17; after run 1)
