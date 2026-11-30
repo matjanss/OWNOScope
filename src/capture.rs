@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
+use crate::acquisition::Corrections;
 use crate::acquisition::{Frame, clock_text};
 use crate::analysis::{self, Analysis};
 use crate::export;
@@ -78,7 +79,13 @@ impl Options {
 
 /// Take the captures, write the file and return what goes to standard output.
 /// `from` are the settings of the setup, `metrics` the readings chosen in it.
-pub fn run(o: &Options, from: Settings, metrics: &[Metric], delay: DelaySettings) -> Result<String, String> {
+pub fn run(
+    o: &Options,
+    from: Settings,
+    metrics: &[Metric],
+    delay: DelaySettings,
+    corrections: &Corrections,
+) -> Result<String, String> {
     let mut s = from;
     s.source = if o.demo { SourcePref::Demo } else { SourcePref::Scope };
     s.running = true;
@@ -94,6 +101,7 @@ pub fn run(o: &Options, from: Settings, metrics: &[Metric], delay: DelaySettings
         s = found;
         s.running = true;
     }
+    session.correct(corrections);
     let frames = collect(&session, s, o.count, Duration::from_secs_f64(o.timeout))?;
     // One capture as "Save CSV" writes it; more as a series of whole records.
     let text = match frames.as_slice() {
@@ -225,7 +233,7 @@ mod tests {
         o.file = file.clone();
         let metrics = [Metric::Frequency, Metric::Vpp, Metric::Overshoot];
         let s = Settings { average: 4, ..Settings::default() };
-        let out = run(&o, s, &metrics, DelaySettings::default()).unwrap();
+        let out = run(&o, s, &metrics, DelaySettings::default(), &Default::default()).unwrap();
         let v: Value = serde_json::from_str(&out).unwrap();
         let captures = v["captures"].as_array().unwrap();
         assert_eq!(captures.len(), 3);
@@ -235,7 +243,7 @@ mod tests {
         assert_eq!(back.len(), 3);
         // Text, auto set, and one capture.
         (o.json, o.count, o.auto_set) = (false, 1, true);
-        let out = run(&o, s, &metrics, DelaySettings::default()).unwrap();
+        let out = run(&o, s, &metrics, DelaySettings::default(), &Default::default()).unwrap();
         assert!(out.starts_with("capture 1 at ") && out.contains("CH1: Frequency 1.000 kHz"), "{out}");
         assert_eq!(export::from_series(&std::fs::read_to_string(&file).unwrap(), s).unwrap().len(), 1);
         let _ = std::fs::remove_file(file);

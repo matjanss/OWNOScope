@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 
 use crate::calibration;
 use crate::calibration::Applied as _;
+use crate::correction::Correction;
 use crate::demo::Demo;
 use crate::firmware;
 use crate::history::History;
@@ -151,6 +152,8 @@ pub enum CalState {
 
 pub struct Shared {
     pub settings: Mutex<Settings>,
+    /// The probe or cable response taken out of each channel.
+    pub corrections: Mutex<Corrections>,
     pub generation: AtomicU64,
     pub latest: Mutex<Option<Arc<Frame>>>,
     /// The newest captures, for looking back.
@@ -185,6 +188,7 @@ impl Shared {
     pub fn new(settings: Settings, firmware: Option<PathBuf>) -> Arc<Self> {
         Arc::new(Shared {
             settings: Mutex::new(settings),
+            corrections: Default::default(),
             generation: AtomicU64::new(1),
             latest: Mutex::new(None),
             history: Default::default(),
@@ -363,16 +367,28 @@ fn to_values(s: &Settings, c: usize, counts: &[i8]) -> Vec<f32> {
     counts.iter().map(|&x| s.ch[c].volts(x as f64) as f32).collect()
 }
 
-/// High resolution, and the filter of the channels that ask for it. The
-/// samples as captured are kept where either changes them.
-fn filter(s: &Settings, dt: f64, ch: &mut [Option<Vec<f32>>; 2], unprocessed: &mut [Option<Vec<f32>>; 2]) {
+/// The probe or cable response to take out of each channel.
+pub type Corrections = [Option<Arc<Correction>>; 2];
+
+/// Probe correction, high resolution, and the filter of the channels that ask for
+/// it. The samples as captured are kept where any of them changes them.
+fn filter(
+    s: &Settings,
+    corrections: &Corrections,
+    dt: f64,
+    ch: &mut [Option<Vec<f32>>; 2],
+    unprocessed: &mut [Option<Vec<f32>>; 2],
+) {
     let width = s.smoothing();
     for c in 0..2 {
         let ChannelSettings { low_pass: cutoff, filter, upper, .. } = s.ch[c];
         if let Some(d) = &mut ch[c]
-            && (width > 1 || cutoff > 0.0)
+            && (width > 1 || cutoff > 0.0 || corrections[c].is_some())
         {
             unprocessed[c] = Some(d.clone());
+            if let Some(correction) = &corrections[c] {
+                correction.apply(d, dt);
+            }
             processing::smooth(d, width);
             match filter {
                 Filter::LowPass => processing::low_pass(d, dt, cutoff),
@@ -855,7 +871,8 @@ impl Runner {
     ) -> Option<Frame> {
         let dt = 1.0 / s.sample_rate();
         let mut unprocessed: [Option<Vec<f32>>; 2] = [None, None];
-        filter(s, dt, &mut ch, &mut unprocessed);
+        let corrections = self.shared.corrections.lock().unwrap().clone();
+        filter(s, &corrections, dt, &mut ch, &mut unprocessed);
         let t = &s.trigger;
         // Only accept a crossing close to where the trigger should be. A forced
         // capture did not wait for one, so it is shown as it came.
@@ -965,7 +982,8 @@ impl Runner {
             return None;
         }
         let mut unprocessed: [Option<Vec<f32>>; 2] = [None, None];
-        filter(s, dt, &mut ch, &mut unprocessed);
+        let corrections = self.shared.corrections.lock().unwrap().clone();
+        filter(s, &corrections, dt, &mut ch, &mut unprocessed);
         // Samples before and after the trigger point on screen.
         let before = s.hpos * s.screen_samples() as f64;
         let after = s.screen_samples() as f64 - before;

@@ -180,6 +180,16 @@ impl OscApp {
     }
 
     /// Show the capture, or the series of captures, that a file holds.
+    /// Choose a file of the Bode plot as the probe correction of a channel.
+    pub(super) fn load_correction(&mut self, c: usize) {
+        let Some(path) = rfd::FileDialog::new().add_filter("Bode plot", &["csv"]).pick_file() else { return };
+        let read = std::fs::read_to_string(&path).map_err(|e| e.to_string());
+        match read.and_then(|text| Correction::from_csv(&text)) {
+            Ok(curve) => self.s.correction[c] = Some(Arc::new(curve)),
+            Err(e) => self.message = Some(format!("could not use {}: {e}", path.display())),
+        }
+    }
+
     pub(super) fn open_file(&mut self, path: &std::path::Path) {
         match read_series(path, *self.st()) {
             Ok(mut captures) => {

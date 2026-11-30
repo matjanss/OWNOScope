@@ -27,7 +27,7 @@ pub fn count(d: &[f32], dt: f64, min_swing: f64) -> Result<Reading, &'static str
     const NONE: &str = "No signal.";
     let (lo, hi) = d.iter().fold((f32::MAX, f32::MIN), |(a, b), &v| (a.min(v), b.max(v)));
     let swing = (hi - lo) as f64;
-    if d.len() < 2 || !(swing >= min_swing.max(1e-9)) {
+    if d.len() < 2 || swing.is_nan() || swing < min_swing.max(1e-9) {
         return Err(NONE);
     }
     let middle = (hi + lo) as f64 / 2.0;
@@ -59,7 +59,7 @@ pub fn count(d: &[f32], dt: f64, min_swing: f64) -> Result<Reading, &'static str
         periods = periods.max(g.len() as u64 - 1);
     }
     let period = xy / xx;
-    if !(period > 0.0) {
+    if period.is_nan() || period <= 0.0 {
         return Err(NONE);
     }
     let residue = (yy - period * xy).max(0.0);
@@ -200,7 +200,7 @@ mod tests {
 
     #[test]
     fn written_to_the_digit_that_is_known() {
-        assert_eq!(text(1000.012_34, 0.002), "1.000 012 kHz");
+        assert_eq!(text(1_000.012_34, 0.002), "1.000 012 kHz");
         assert_eq!(text(12_345_678.9, 300.0), "12.345 7 MHz");
         assert_eq!(text(50.0123, 0.5), "50.0 Hz");
         assert_eq!(text(50.0, 20.0), "50 Hz");

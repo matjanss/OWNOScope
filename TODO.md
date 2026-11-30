@@ -24,7 +24,6 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 | Run | Subject | Needs |
 | --- | --- | --- |
 | 8 | Processor load and view controls | scope for the measuring |
-| 9 | Spectrum and readings | nothing; generator for the probe correction |
 | 10 | Video trigger, trigger coupling, gapless logging | scope and generator; a video signal |
 | 11 | Frequency response: other sources | scope; sound output, bench generator |
 | 12 | More on serial links | scope and generator; diodes and a resistor |
@@ -41,26 +40,6 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
       traces still dominates (SW)
 - [ ] Span and start frequency in the spectrogram window itself; it now borrows the
       spectrum view's, under Views (asked 2026-11-30) (SW, §15)
-
-### Run 9: spectrum and readings (SW)
-- [x] Phase spectrum (SW, §15)
-      Done: A strip under the spectrum with the phase of each frequency found, as a
-      cosine at the trigger; also in the marker's text and the frequency list. Of the
-      capture on screen, also while a spectrum is held. No bench case: the generator's
-      phase against the scope's trigger says nothing new.
-- [x] Software frequency counter from edge times, finer than the reading now (SW, §17)
-      Done: The Counter window: a line through all rising and falling edges of each
-      capture, and the mean over a gate of 0.1 to 100 s, with its uncertainty from the
-      scatter. Accuracy is the scope clock's. Bench case "counter".
-- [ ] Correct for a probe's or cable's frequency response, using a curve measured with
-      the Bode plot (SW, §17; after run 1)
-- [x] Kaiser window (the other five of the spec are there) (SW, §15)
-      Done: β from 2 to 14 (8.6 unless changed), in the spectrum view and the
-      spectrogram.
-- [x] Channel power, occupied and adjacent-channel bandwidth (SW, §15)
-      Done: A channel of any centre and width, the one on either side in dBc, and the
-      bandwidth holding 99 % (or another part) of the power in view, without 0 Hz. Of
-      the spectrum shown, so an average one steadies noise. Bench case "channel power".
 
 ### Run 10: video trigger, trigger coupling, gapless logging (USB)
 - [ ] Video trigger (Yes, USB, §4; needs a video signal to test)
@@ -487,6 +466,31 @@ present wiring are marked unverified in the code and in CLAUDE.md.
       Done: "Power…" (`src/power.rs`): ripple, harmonics of the mains or a typed
       frequency, and power with a channel in amps. Bench case "power readings" (square
       waves; no real current sensor yet).
+
+#### Run 9: spectrum and readings (SW) (2026-11-30)
+- [x] Phase spectrum (SW, §15)
+      Done: A strip under the spectrum with the phase of each frequency found, as a
+      cosine at the trigger; also in the marker's text and the frequency list. Of the
+      capture on screen, also while a spectrum is held. No bench case: the generator's
+      phase against the scope's trigger says nothing new.
+- [x] Software frequency counter from edge times, finer than the reading now (SW, §17)
+      Done: The Counter window: a line through all rising and falling edges of each
+      capture, and the mean over a gate of 0.1 to 100 s, with its uncertainty from the
+      scatter. Accuracy is the scope clock's. Bench case "counter".
+- [x] Correct for a probe's or cable's frequency response, using a curve measured with
+      the Bode plot (SW, §17; after run 1)
+      Done: "Correct CHn by this" in the Bode window, or a saved Bode CSV loaded in the
+      channel box. Taken out in the capture thread before the filters, so readings,
+      spectrum, decoding, saved files and `--capture` with a setup see it. Gain counts
+      from the lowest frequency measured, boost at most 30 dB, the last point holds
+      above the range. Not tried on a real probe: TESTPLAN.md, "Your tests".
+- [x] Kaiser window (the other five of the spec are there) (SW, §15)
+      Done: β from 2 to 14 (8.6 unless changed), in the spectrum view and the
+      spectrogram.
+- [x] Channel power, occupied and adjacent-channel bandwidth (SW, §15)
+      Done: A channel of any centre and width, the one on either side in dBc, and the
+      bandwidth holding 99 % (or another part) of the power in view, without 0 Hz. Of
+      the spectrum shown, so an average one steadies noise. Bench case "channel power".
 
 ## Platforms and project
 - [x] Initial git commit; ignore `shots/`

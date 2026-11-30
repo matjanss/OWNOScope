@@ -12,9 +12,10 @@ use egui::{
 };
 use serde::{Deserialize, Serialize};
 
-use crate::acquisition::{self, CalState, Frame, Shared, SourceKind, Status};
+use crate::acquisition::{self, CalState, Corrections, Frame, Shared, SourceKind, Status};
 use crate::analysis::{self, Analysis};
 use crate::autoset::{self, AutoSet};
+use crate::correction::Correction;
 use crate::decode::{
     self, Parity, Protocol, Threshold, UartSettings, can::CanSettings, i2c::I2cSettings, lin::LinSettings,
     onewire::OneWireSettings, spi::SpiSettings,
@@ -176,6 +177,8 @@ pub struct Saved {
     auto_range: [bool; 2],
     auto_level: bool,
     remote: remote::RemoteSetup,
+    /// The probe or cable response taken out of each channel.
+    correction: Corrections,
     /// What the software trigger looks for. Whether it is on is not kept.
     soft: crate::softtrig::Condition,
 }
@@ -249,6 +252,7 @@ impl Default for Saved {
             log: Default::default(),
             mask: Default::default(),
             bode: Default::default(),
+            correction: Default::default(),
             soft: Default::default(),
             auto_range: [false; 2],
             auto_level: false,
@@ -269,9 +273,9 @@ impl Saved {
     }
 
     /// What a capture without the window takes from a setup: the scope's settings,
-    /// the readings chosen and the delay to measure.
-    pub fn for_capture(&self) -> (Settings, &[Metric], DelaySettings) {
-        (self.settings, &self.metrics, self.delay)
+    /// the readings chosen, the delay to measure and the probe corrections.
+    pub fn for_capture(&self) -> (Settings, &[Metric], DelaySettings, &Corrections) {
+        (self.settings, &self.metrics, self.delay, &self.correction)
     }
 
     /// Pull saved values into the ranges the program supports.
@@ -322,6 +326,9 @@ impl Saved {
         s.fft_span = s.fft_span.min(views::SPANS.len() - 1);
         let frequency = |hz: f64| (hz.is_finite() && hz >= 0.0).then_some(hz);
         s.fft_from = frequency(s.fft_from).unwrap_or(0.0);
+        for c in &mut s.correction {
+            *c = c.take().filter(|c| c.is_sound());
+        }
         s.fft_channel.sanitize();
         s.fft_marker = s.fft_marker.and_then(frequency);
         s.fft_reference = s.fft_reference.and_then(frequency);
@@ -643,6 +650,21 @@ impl OscApp {
         self.s.settings.sanitize();
         if self.opened.is_none() {
             self.shared.history.lock().unwrap().set_limit(self.s.history_length);
+        }
+        let corrections_changed = {
+            let mut shared = self.shared.corrections.lock().unwrap();
+            let changed = *shared != self.s.correction;
+            if changed {
+                shared.clone_from(&self.s.correction);
+            }
+            changed
+        };
+        if corrections_changed {
+            // Readings with and without it don't belong together.
+            self.reset_statistics();
+            self.clear_spectrum_hold();
+            self.bode.transfer.clear();
+            self.shared.generation.fetch_add(1, Ordering::Release);
         }
         if self.pushed != Some(self.s.settings) {
             *self.shared.settings.lock().unwrap() = self.s.settings;
@@ -1698,6 +1720,29 @@ mod tests {
         }
         let t = app.counter.counter.total().unwrap();
         assert!((t.hz - 1000.0).abs() < 1.0, "{t:?}");
+        app.on_exit();
+    }
+
+    #[test]
+    fn a_probe_correction_reaches_the_captures_and_is_saved() {
+        let ctx = egui::Context::default();
+        let mut s = Saved::default();
+        s.settings.source = SourcePref::Demo;
+        let point = |hz, gain_db| crate::bode::Point { hz, gain_db, phase_deg: 0.0, coherence: None };
+        s.correction[0] = Correction::new(&[point(10.0, 0.0), point(100.0, -6.0206)]).map(Arc::new);
+        let saved: Saved = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
+        assert_eq!(saved.correction, s.correction);
+        let mut app = OscApp::build(&ctx, s, None);
+        let started = Instant::now();
+        // The demo's 1 kHz lies above the curve, where it has half the size: doubled.
+        while app.analysis.meas[0].is_none_or(|m| m.top - m.base < 5.0) {
+            assert!(started.elapsed().as_secs() < 20, "not corrected");
+            let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
+            output.textures_delta.clear();
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        let f = app.frame.as_ref().unwrap();
+        assert!(f.unprocessed[0].is_some() && f.unprocessed[1].is_none());
         app.on_exit();
     }
 

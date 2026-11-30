@@ -205,6 +205,7 @@ impl OscApp {
             .default_open(true)
             .show(ui, |ui| {
                 let before = self.s.settings.ch[c];
+                let mut load = false;
                 let ch = &mut self.s.settings.ch[c];
                 ui.checkbox(&mut ch.on, "Channel on")
                     .on_hover_text("Off: the scope stops sampling this channel and nothing of it is shown or measured");
@@ -257,6 +258,22 @@ impl OscApp {
 
                     ui.label("Invert");
                     ui.checkbox(&mut ch.invert, "").on_hover_text("Turn the signal upside down");
+                    ui.end_row();
+
+                    ui.label("Correction").on_hover_text(
+                        "Take a probe's or cable's frequency response out of the signal, from a curve the Bode plot \
+                         saved or measured",
+                    );
+                    ui.horizontal(|ui| match &self.s.correction[c] {
+                        Some(curve) => {
+                            let (from, to) = curve.range();
+                            ui.label(format!("{} to {}", fmt_si(from, "Hz"), fmt_si(to, "Hz")));
+                            if ui.small_button("Off").on_hover_text("Forget the curve").clicked() {
+                                self.s.correction[c] = None;
+                            }
+                        }
+                        None => load = ui.small_button("Load…").clicked(),
+                    });
                     ui.end_row();
 
                     ui.label("Probe");
@@ -362,6 +379,9 @@ impl OscApp {
                     ui.end_row();
                 });
                 self.follow_scale(c, before);
+                if load {
+                    self.load_correction(c);
+                }
             });
     }
 

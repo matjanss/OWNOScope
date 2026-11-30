@@ -5,6 +5,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 
 use super::*;
 use crate::bode::{self, Point, Steady, Tone, Transfer};
+use crate::correction::Correction;
 use crate::generator::{self, Generator};
 use crate::sweep::{self, Step, Sweep};
 
@@ -291,6 +292,7 @@ impl OscApp {
         let colours = self.screen_colours();
         let points = self.bode_points();
         let (mut start, mut stop, mut reset, mut save) = (false, false, false, false);
+        let mut correct = None;
         tool_window("Bode plot").open(&mut open).default_size([620.0, 560.0]).show(ctx, |ui| {
             let sweeping = self.bode.running.is_some();
             ui.add_enabled_ui(!sweeping, |ui| {
@@ -387,6 +389,10 @@ impl OscApp {
             if !self.bode.note.is_empty() && setup.source == Source::Sweep {
                 ui.label(&self.bode.note);
             }
+            for c in (0..2).filter(|&c| self.s.correction[c].is_some()) {
+                let text = format!("CH{} is being corrected: this plot shows what that leaves.", c + 1);
+                ui.label(RichText::new(text).color(pal.overload));
+            }
             ui.separator();
             let believed: Vec<Point> =
                 points.iter().copied().filter(|p| p.coherence.is_none_or(|c| c >= setup.min_coherence)).collect();
@@ -445,8 +451,18 @@ impl OscApp {
                 mark: margins.phase.map(|(hz, _)| (hz, pal.cursor)),
             };
             phase.draw(ui, pal, size, &phases, range, colours.ch(1));
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 save = ui.add_enabled(!points.is_empty(), egui::Button::new("Save CSV…")).clicked();
+                for c in 0..2 {
+                    let name = format!("Correct CH{} by this", c + 1);
+                    let button = ui.add_enabled(believed.len() >= 2, egui::Button::new(name)).on_hover_text(
+                        "From now on take this response out of the channel: of a probe or cable that was between \
+                         CH1's signal and CH2. The lowest frequency counts as right",
+                    );
+                    if button.clicked() {
+                        correct = Some((c, Correction::new(&believed)));
+                    }
+                }
                 if ui.add_enabled(!points.is_empty(), egui::Button::new("Copy")).clicked() {
                     ui.ctx().copy_text(bode::csv(&points));
                 }
@@ -459,6 +475,9 @@ impl OscApp {
         setup.sanitize();
         self.s.bode = setup;
         self.show_bode = open;
+        if let Some((c, Some(curve))) = correct {
+            self.s.correction[c] = Some(Arc::new(curve));
+        }
         if reset {
             self.bode_reset();
         }
