@@ -99,11 +99,12 @@ impl<P: Read + Write> Generator<P> {
     }
 }
 
-/// The number after `key=` in an answer, ignoring a unit.
+/// The number after `key=` in an answer (or `key~`, where the generator only knows it
+/// roughly), ignoring a unit.
 pub fn field(answer: &str, key: &str) -> Result<f64, String> {
     answer
         .split_whitespace()
-        .find_map(|word| word.strip_prefix(key)?.strip_prefix('='))
+        .find_map(|word| word.strip_prefix(key)?.strip_prefix(['=', '~']))
         .and_then(|v| v.trim_end_matches(|c: char| c.is_ascii_alphabetic()).parse().ok())
         .ok_or_else(|| format!("no {key} in the generator's answer \"{answer}\""))
 }
@@ -172,5 +173,6 @@ mod tests {
         assert_eq!(field(a, "delay").unwrap(), 100006.1);
         assert_eq!(field("length=5833333ns changes=30", "length").unwrap(), 5833333.0);
         assert!(field(a, "period").is_err());
+        assert_eq!(field("CH1 sine hz~200 atten=0", "hz").unwrap(), 200.0);
     }
 }

@@ -25,6 +25,7 @@ mod processing;
 mod search;
 mod settings;
 mod spectrum;
+mod sweep;
 #[cfg(test)]
 mod testutil;
 mod vds1022;

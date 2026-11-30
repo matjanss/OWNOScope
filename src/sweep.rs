@@ -1,0 +1,337 @@
+//! A stepped frequency sweep: ask the generator for a frequency, set the timebase and
+//! the ranges for it, measure gain and phase between the channels, go on to the next.
+//! A state machine like auto set, so the window and the bench tests drive it the same
+//! way. Pure, tested.
+
+use std::time::Duration;
+
+use crate::acquisition::Frame;
+use crate::analysis;
+use crate::bode::{self, Point, Tone};
+use crate::settings::{Acquire, Coupling, HDIVS, HOLDOFF_RANGE, Settings, Slope, TDIV, TrigKind, TrigMode, VDIV};
+
+/// Captures averaged for each point.
+pub const CAPTURES: usize = 4;
+/// Periods the screen should hold at least.
+const PERIODS: f64 = 5.0;
+/// The slowest timebase: below it the scope runs in roll mode.
+const SLOWEST: f64 = 200e-3;
+/// Frequencies a sweep can ask for.
+pub const LOWEST_HZ: f64 = 5.0;
+pub const HIGHEST_HZ: f64 = 10e6;
+/// Time for the AC coupling to settle after the sweep begins.
+const START_SETTLE: f64 = 1.0;
+/// A signal should span at least this many divisions, if a lower range allows it.
+const SMALL_DIVS: f64 = 2.5;
+/// A range is chosen so that the signal spans at most this many.
+const FIT_DIVS: f64 = 6.0;
+/// Frames that show another frequency before a point is given up.
+const MISSES: u32 = 20;
+/// How far from the frequency asked for a signal may be: for a generator that sets it
+/// exactly, and for the coarse sine generator of the ESP32 (parts of it, plus hertz).
+const EXACT: (f64, f64) = (0.03, 0.0);
+const COARSE: (f64, f64) = (0.2, 130.0);
+
+#[derive(Clone, Debug)]
+pub enum Step {
+    /// Keep feeding captures.
+    Wait,
+    /// Make the generator send this frequency, then call `generated`.
+    Generate(f64),
+    /// Use these settings and keep going.
+    Apply(Settings),
+    /// Over; the text says how it went.
+    Done(String),
+}
+
+pub struct Sweep {
+    /// The settings to restore at the end.
+    pub original: Settings,
+    /// The settings captures must be taken with right now.
+    pub wanted: Settings,
+    frequencies: Vec<f64>,
+    index: usize,
+    /// The frequency the generator says it sends; `None` while it is being asked.
+    sending: Option<f64>,
+    /// The generator only knows roughly what it sends.
+    pub coarse: bool,
+    pub points: Vec<Point>,
+    /// Frequencies given up, with the reason.
+    pub skipped: Vec<(f64, String)>,
+    tones: Vec<Tone>,
+    since: Duration,
+    ready_after: Duration,
+    fresh: bool,
+    misses: u32,
+    first: bool,
+}
+
+/// The fastest timebase whose screen holds `PERIODS` periods.
+fn timebase(hz: f64) -> usize {
+    let want = PERIODS / hz / HDIVS;
+    let slowest = TDIV.iter().position(|&t| t >= SLOWEST * 0.999).unwrap_or(TDIV.len() - 1);
+    TDIV.iter().position(|&t| t >= want * 0.999).unwrap_or(slowest).min(slowest)
+}
+
+/// The settings a sweep starts from: both channels AC coupled around the middle of
+/// the screen, triggered on CH1 at 0 V without waiting for it.
+fn prepared(current: Settings) -> Settings {
+    let mut s = current;
+    s.running = true;
+    s.average = 1;
+    s.acquire = Acquire::Sample;
+    s.hpos = 0.5;
+    for ch in &mut s.ch {
+        ch.on = true;
+        ch.coupling = Coupling::AC;
+        ch.offset_div = 0.0;
+        ch.low_pass = 0.0;
+        // Room for a 5 V square wave with a x1 probe.
+        ch.vdiv_idx = VDIV.iter().position(|&v| v >= 0.999).unwrap_or(VDIV.len() - 1);
+    }
+    s.trigger.kind = TrigKind::Edge;
+    s.trigger.source = 0;
+    s.trigger.slope = Slope::Rising;
+    s.trigger.mode = TrigMode::Auto;
+    s.trigger.level = 0.0;
+    s.trigger.holdoff = *HOLDOFF_RANGE.start();
+    s
+}
+
+impl Sweep {
+    /// Start a sweep; `now` is any steadily increasing clock. The first step is to
+    /// generate the first frequency.
+    pub fn start(current: Settings, frequencies: Vec<f64>, now: Duration) -> (Sweep, Step) {
+        let frequencies: Vec<f64> = frequencies.into_iter().filter(|f| (LOWEST_HZ..=HIGHEST_HZ).contains(f)).collect();
+        let sweep = Sweep {
+            original: current,
+            wanted: prepared(current),
+            index: 0,
+            sending: None,
+            coarse: false,
+            points: Vec::new(),
+            skipped: Vec::new(),
+            tones: Vec::new(),
+            since: now,
+            ready_after: now,
+            fresh: true,
+            misses: 0,
+            first: true,
+            frequencies,
+        };
+        let step = sweep.ask();
+        (sweep, step)
+    }
+
+    fn ask(&self) -> Step {
+        match self.frequencies.get(self.index) {
+            Some(&hz) => Step::Generate(hz),
+            None => Step::Done(self.summary()),
+        }
+    }
+
+    fn summary(&self) -> String {
+        if self.frequencies.is_empty() {
+            return format!("Nothing to sweep: choose frequencies from {LOWEST_HZ} Hz to {} MHz.", HIGHEST_HZ / 1e6);
+        }
+        let mut text = format!("Sweep done: {} of {} points.", self.points.len(), self.frequencies.len());
+        if let Some((hz, why)) = self.skipped.first() {
+            text = format!("{text} {} left out, first at {hz} Hz: {why}.", self.skipped.len());
+        }
+        text
+    }
+
+    /// Done points and points in all.
+    pub fn progress(&self) -> (usize, usize) {
+        (self.index, self.frequencies.len())
+    }
+
+    /// The generator now sends `hz`. Returns the settings to use.
+    pub fn generated(&mut self, hz: f64, now: Duration) -> Step {
+        self.sending = Some(hz);
+        self.wanted.tdiv_idx = timebase(hz);
+        self.changed(now);
+        if std::mem::take(&mut self.first) {
+            self.ready_after += Duration::from_secs_f64(START_SETTLE);
+        }
+        Step::Apply(self.wanted)
+    }
+
+    /// Captures made before now, or too soon after, say nothing about the new state.
+    fn changed(&mut self, now: Duration) {
+        let record = HDIVS * self.wanted.tdiv();
+        self.ready_after = now + Duration::from_secs_f64(1.2 * record + 0.12);
+        self.since = now;
+        self.tones.clear();
+        self.fresh = true;
+        self.misses = 0;
+    }
+
+    /// How long a point may take before it is given up.
+    fn patience(&self) -> Duration {
+        Duration::from_secs_f64(8.0 + 30.0 * HDIVS * self.wanted.tdiv())
+    }
+
+    /// No capture has come for too long: the sweep cannot go on.
+    pub fn stalled(&self, now: Duration) -> bool {
+        self.sending.is_some() && now.saturating_sub(self.since) > 2 * self.patience()
+    }
+
+    fn skip(&mut self, why: &str) -> Step {
+        self.skipped.push((self.frequencies[self.index], why.into()));
+        self.next()
+    }
+
+    fn next(&mut self) -> Step {
+        self.index += 1;
+        self.sending = None;
+        self.ask()
+    }
+
+    /// Look at a new capture.
+    pub fn frame(&mut self, f: &Frame, now: Duration) -> Step {
+        let Some(hz) = self.sending else { return Step::Wait };
+        if now.saturating_sub(self.since) > self.patience() {
+            return self.skip(if self.tones.is_empty() { "no usable capture" } else { "too few captures" });
+        }
+        if f.settings != self.wanted || now < self.ready_after {
+            return Step::Wait;
+        }
+        // The first one may have been on its way since before the change.
+        if std::mem::take(&mut self.fresh) {
+            return Step::Wait;
+        }
+        let [Some(x), Some(y)] = &f.ch else { return Step::Wait };
+        let s = self.wanted;
+        let range = f.range(s.t_left(), s.t_right(), x.len().min(y.len()));
+        let (x, y) = (&x[range.clone()], &y[range]);
+        // Ranges first: an overloaded or tiny signal is measured badly.
+        let mut wanted = s;
+        for (c, d) in [x, y].into_iter().enumerate() {
+            let idx = s.ch[c].vdiv_idx;
+            let (lo, hi) = d.iter().fold((f32::MAX, f32::MIN), |(a, b), &v| (a.min(v), b.max(v)));
+            let divs = (hi - lo) as f64 / s.ch[c].vdiv();
+            if analysis::overloaded(f, c, s.t_left(), s.t_right()) {
+                if idx + 1 >= VDIV.len() {
+                    return self.skip(&format!("CH{} is overloaded even at the widest range", c + 1));
+                }
+                wanted.ch[c].vdiv_idx = (idx + 2).min(VDIV.len() - 1);
+            } else if divs < SMALL_DIVS && idx > 0 {
+                let swing = (hi - lo) as f64 / s.ch[c].scale();
+                let fit = VDIV.iter().position(|&v| swing <= FIT_DIVS * v).unwrap_or(VDIV.len() - 1);
+                wanted.ch[c].vdiv_idx = fit.min(idx);
+            }
+        }
+        if wanted != s {
+            self.wanted = wanted;
+            self.changed(now);
+            return Step::Apply(wanted);
+        }
+        // Only a capture that shows the frequency asked for counts.
+        let (part, apart) = if self.coarse { COARSE } else { EXACT };
+        let tone = bode::tone(x, y, f.dt, (!self.coarse).then_some(hz))
+            .filter(|t| (t.hz - hz).abs() < (part * hz + apart).max(1.0 / (x.len() as f64 * f.dt)))
+            .filter(|t| t.input >= crate::analysis::min_swing(&s, 0) / 2.0);
+        let Some(tone) = tone else {
+            self.misses += 1;
+            return if self.misses >= MISSES { self.skip("CH1 does not show this frequency") } else { Step::Wait };
+        };
+        self.tones.push(tone);
+        if self.tones.len() < CAPTURES {
+            return Step::Wait;
+        }
+        let Some(mean) = bode::mean_tone(&self.tones) else { return self.skip("no reading") };
+        bode::insert(&mut self.points, mean.point());
+        self.next()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testutil::frame;
+    use std::f64::consts::TAU;
+
+    /// The capture a scope would make of a sine of `hz` into a first-order low-pass
+    /// at `corner`, with these settings, clipped at the converter's limits.
+    fn capture(s: Settings, hz: f64, amplitude: f64, corner: f64) -> Frame {
+        let dt = HDIVS * s.tdiv() / 5000.0;
+        let r = hz / corner;
+        let (gain, lag) = (1.0 / (1.0 + r * r).sqrt(), r.atan());
+        let wave = |c: usize, a: f64, lag: f64| -> Vec<f32> {
+            let (lo, hi) = s.ch[c].adc_range();
+            (0..5000).map(|i| (a * (TAU * hz * i as f64 * dt - lag).sin()).clamp(lo, hi) as f32).collect()
+        };
+        let mut f = frame(s, [Some(wave(0, amplitude, 0.0)), Some(wave(1, amplitude * gain, lag))]);
+        f.dt = dt;
+        f.t0 = s.t_left();
+        f
+    }
+
+    /// Run a sweep against that filter.
+    fn run(frequencies: Vec<f64>, amplitude: f64, corner: f64) -> Sweep {
+        let (mut sweep, mut step) = Sweep::start(Settings::default(), frequencies, Duration::ZERO);
+        let (mut now, mut hz) = (Duration::ZERO, 0.0);
+        for _ in 0..2000 {
+            step = match step {
+                Step::Generate(f) => {
+                    hz = f;
+                    sweep.generated(f, now)
+                }
+                Step::Done(_) => return sweep,
+                Step::Apply(_) | Step::Wait => {
+                    now += Duration::from_millis(300);
+                    sweep.frame(&capture(sweep.wanted, hz, amplitude, corner), now)
+                }
+            };
+        }
+        panic!("the sweep did not end: {:?}", sweep.progress());
+    }
+
+    #[test]
+    fn a_filter_is_swept_with_the_ranges_following_the_signal() {
+        let sweep = run(bode::frequencies(100.0, 100e3, 3), 1.5, 1e3);
+        assert_eq!(sweep.points.len(), 10, "{:?}", sweep.skipped);
+        for p in &sweep.points {
+            let r = p.hz / 1e3;
+            assert!((p.gain_db + 10.0 * (1.0 + r * r).log10()).abs() < 0.1, "{p:?}");
+            assert!(bode::wrap(p.phase_deg + r.atan().to_degrees()).abs() < 0.5, "{p:?}");
+        }
+        // The output 40 dB down needed a far lower range than the input.
+        assert!(sweep.wanted.ch[1].vdiv_idx < sweep.wanted.ch[0].vdiv_idx);
+    }
+
+    #[test]
+    fn a_signal_too_large_for_the_first_range_widens_it() {
+        let sweep = run(vec![1000.0], 12.0, 1e6);
+        assert_eq!(sweep.points.len(), 1);
+        assert!(sweep.wanted.ch[0].vdiv_idx > 7);
+    }
+
+    #[test]
+    fn frequencies_that_do_not_show_are_left_out() {
+        // The generator claims 2 kHz while the signal stays at 1 kHz.
+        let (mut sweep, _) = Sweep::start(Settings::default(), vec![2000.0], Duration::ZERO);
+        let mut now = Duration::ZERO;
+        sweep.generated(2000.0, now);
+        for _ in 0..200 {
+            now += Duration::from_millis(100);
+            if let Step::Done(text) = sweep.frame(&capture(sweep.wanted, 700.0, 1.0, 1e6), now) {
+                assert!(text.contains("0 of 1") && text.contains("does not show"), "{text}");
+                return;
+            }
+        }
+        panic!("not given up");
+    }
+
+    #[test]
+    fn timebases_hold_several_periods() {
+        for hz in [5.0, 130.0, 1000.0, 99e3, 5e6] {
+            let screen = HDIVS * TDIV[timebase(hz)];
+            assert!(screen * hz >= PERIODS * 0.99 || TDIV[timebase(hz)] >= SLOWEST * 0.99, "{hz}");
+            assert!(screen * hz < 14.0, "{hz}: {}", screen * hz);
+        }
+        let (_, step) = Sweep::start(Settings::default(), vec![1.0], Duration::ZERO);
+        assert!(matches!(step, Step::Done(t) if t.starts_with("Nothing to sweep")));
+    }
+}

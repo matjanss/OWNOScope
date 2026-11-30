@@ -273,6 +273,10 @@ pub struct Steady {
 }
 
 impl Steady {
+    pub fn clear(&mut self) {
+        *self = Steady::default();
+    }
+
     /// Take a reading. Returns a point once the last few agree and differ from the
     /// point returned before.
     pub fn push(&mut self, t: Tone) -> Option<Point> {
@@ -328,6 +332,9 @@ pub struct Margins {
     pub gain: Option<(f64, f64)>,
 }
 
+/// Crossings of -180° further down than this are the phase of noise.
+const MARGIN_FLOOR_DB: f64 = -60.0;
+
 /// The stability margins of an open-loop response, from the lowest crossing of each
 /// kind, found between points on a logarithmic frequency scale.
 pub fn margins(points: &[Point]) -> Margins {
@@ -343,7 +350,8 @@ pub fn margins(points: &[Point]) -> Margins {
         }
         // Half a turn, whichever way round the phase was counted.
         let turns = |deg: f64| ((deg - 180.0) / 360.0).floor();
-        if m.gain.is_none() && turns(phase[i - 1]) != turns(phase[i]) {
+        let audible = a.gain_db > MARGIN_FLOOR_DB && b.gain_db > MARGIN_FLOOR_DB;
+        if m.gain.is_none() && audible && turns(phase[i - 1]) != turns(phase[i]) {
             let at = 180.0 + 360.0 * turns(phase[i - 1]).max(turns(phase[i]));
             let part = (at - phase[i - 1]) / (phase[i] - phase[i - 1]);
             m.gain = Some((hz(part), -between(a.gain_db, b.gain_db, part)));

@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 
 use crate::acquisition::Frame;
 use crate::analysis::{self, Analysis};
+use crate::bode;
 use crate::capture;
 use crate::decode::{
     self, BOTH, FrameError, Parity, UartSettings, can, events, i2c, lin, onewire, spi, spi::SpiSettings,
@@ -20,6 +21,7 @@ use crate::settings::{
     fmt_knob, fmt_si, nearest_tdiv,
 };
 use crate::spectrum::{self, Hold, TraceMode, Window};
+use crate::sweep;
 
 use super::Rig;
 use crate::generator::field;
@@ -1602,6 +1604,146 @@ fn peak_detect(rig: &mut Rig) -> Check {
     Ok(text.join("; "))
 }
 
+/// Run a Bode sweep as the window does, with `commands` making the generator send a
+/// frequency; the last answer must give it.
+fn run_sweep(
+    rig: &mut Rig,
+    frequencies: Vec<f64>,
+    coarse: bool,
+    mut commands: impl FnMut(f64) -> Vec<String>,
+    mut answered: impl FnMut(&str) -> Result<(), String>,
+) -> Result<Vec<bode::Point>, String> {
+    let began = Instant::now();
+    let (mut sweep, mut step) = sweep::Sweep::start(base(1e-3), frequencies, Duration::ZERO);
+    sweep.coarse = coarse;
+    let mut seen = rig.scope.seq();
+    loop {
+        step = match step {
+            sweep::Step::Generate(hz) => {
+                let commands = commands(hz);
+                let commands: Vec<&str> = commands.iter().map(String::as_str).collect();
+                let answer = rig.signal(&commands)?;
+                answered(&answer)?;
+                sweep.generated(field(&answer, "hz")?, began.elapsed())
+            }
+            sweep::Step::Done(text) => {
+                return if sweep.skipped.is_empty() { Ok(sweep.points) } else { Err(text) };
+            }
+            sweep::Step::Apply(s) => {
+                rig.scope.push(s);
+                sweep::Step::Wait
+            }
+            sweep::Step::Wait => {
+                let f = rig.scope.next(&sweep.wanted, seen, Duration::from_secs(20))?.ok_or("no captures arrived")?;
+                seen = f.seq;
+                rig.last = Some(f.clone());
+                sweep.frame(&f, began.elapsed())
+            }
+        };
+    }
+}
+
+/// CH2 a known time later than CH1: 0 dB, and a phase that grows with frequency.
+fn bode_sweep_delay(rig: &mut Rig) -> Check {
+    const DELAY: f64 = 2e-6;
+    let began = Instant::now();
+    let frequencies = bode::frequencies(20.0, 100e3, 3);
+    // The delay the generator can make differs a little from one frequency to another.
+    let mut delays = Vec::new();
+    let points = run_sweep(
+        rig,
+        frequencies,
+        false,
+        |hz| vec![format!("pair {hz:.0} delay={:.0}ns", DELAY * 1e9)],
+        |answer| {
+            delays.push((field(answer, "hz")?, field(answer, "delay")? * 1e-9));
+            Ok(())
+        },
+    )?;
+    let (mut worst_gain, mut worst_phase) = (0.0f64, 0.0f64);
+    for p in &points {
+        let closest = delays.iter().min_by(|a, b| (a.0 - p.hz).abs().total_cmp(&(b.0 - p.hz).abs()));
+        let delay = closest.map_or(DELAY, |d| d.1);
+        let phase = bode::wrap(p.phase_deg + 360.0 * p.hz * delay);
+        near(&format!("gain at {:.0} Hz", p.hz), p.gain_db, 0.0, 0.3)?;
+        near(&format!("phase error at {:.0} Hz", p.hz), phase, 0.0, 1.5)?;
+        (worst_gain, worst_phase) = (worst_gain.max(p.gain_db.abs()), worst_phase.max(phase.abs()));
+    }
+    Ok(format!(
+        "{} points 20 Hz to 100 kHz in {:.0} s: gain within {worst_gain:.2} dB, phase within {worst_phase:.2}°",
+        points.len(),
+        began.elapsed().as_secs_f64()
+    ))
+}
+
+/// The DAC's sine, half as large and upside down on CH2: -6 dB and 180°.
+fn bode_sweep_sine(rig: &mut Rig) -> Check {
+    let points = run_sweep(
+        rig,
+        vec![200.0, 1e3, 5e3, 20e3, 80e3],
+        true,
+        // One frequency for both outputs: CH1 comes last, for its answer.
+        |hz| vec!["off".into(), format!("sine 2 {hz:.0} atten=6 phase=180"), format!("sine 1 {hz:.0}")],
+        |_| Ok(()),
+    )?;
+    let mut text = Vec::new();
+    for p in &points {
+        near(&format!("gain at {:.0} Hz", p.hz), p.gain_db, -6.0, 0.8)?;
+        near(&format!("phase at {:.0} Hz", p.hz), bode::wrap(p.phase_deg - 180.0), 0.0, 4.0)?;
+        text.push(format!("{:.0} Hz {:.2} dB {:.1}°", p.hz, p.gain_db, p.phase_deg));
+    }
+    Ok(text.join(", "))
+}
+
+/// Both outputs the same square wave but for a delay: its harmonics give the response
+/// at many frequencies at once.
+fn bode_from_captures(rig: &mut Rig) -> Check {
+    const DELAY: f64 = 5e-6;
+    rig.signal(&[&format!("pair 1000 delay={:.0}ns", DELAY * 1e9)])?;
+    let mut transfer = bode::Transfer::default();
+    for f in rig.capture(base(500e-6), 2 * CAPTURES)? {
+        if let [Some(x), Some(y)] = &f.ch {
+            transfer.add(x, y, f.dt);
+        }
+    }
+    let points: Vec<bode::Point> = transfer.points(20).into_iter().filter(|p| p.hz < 30e3).collect();
+    if points.len() < 6 {
+        return Err(format!("only {} points", points.len()));
+    }
+    for p in &points {
+        near(&format!("gain at {:.0} Hz", p.hz), p.gain_db, 0.0, 0.5)?;
+        near(&format!("phase error at {:.0} Hz", p.hz), bode::wrap(p.phase_deg + 360.0 * p.hz * DELAY), 0.0, 4.0)?;
+        near(&format!("coherence at {:.0} Hz", p.hz), p.coherence.unwrap_or(0.0), 1.0, 0.05)?;
+    }
+    let last = points.last().map_or(0.0, |p| p.hz);
+    Ok(format!("{} points up to {} from {} captures", points.len(), fmt_si(last, "Hz"), transfer.count))
+}
+
+/// A generator turned by hand: a point appears for each frequency it rests at.
+fn bode_by_hand(rig: &mut Rig) -> Check {
+    let mut steady = bode::Steady::default();
+    let mut points = Vec::new();
+    for hz in [1000.0, 2500.0, 4000.0] {
+        rig.signal(&[&format!("pair {hz} delay=5000ns")])?;
+        for f in rig.capture(base(500e-6), CAPTURES)? {
+            if let [Some(x), Some(y)] = &f.ch
+                && let Some(p) = bode::tone(x, y, f.dt, None).and_then(|t| steady.push(t))
+            {
+                bode::insert(&mut points, p);
+            }
+        }
+    }
+    if points.len() != 3 {
+        return Err(format!("{} points for 3 frequencies", points.len()));
+    }
+    for (p, hz) in points.iter().zip([1000.0, 2500.0, 4000.0]) {
+        near("frequency", p.hz, hz, 0.005 * hz)?;
+        near("phase", p.phase_deg, -360.0 * hz * 5e-6, 1.5)?;
+        near("gain", p.gain_db, 0.0, 0.3)?;
+    }
+    Ok("3 points at 1, 2.5 and 4 kHz".into())
+}
+
 pub(super) fn all() -> Vec<Case> {
     let mut cases = vec![case("dc levels", dc_levels)];
     for (hz, duty) in [(50.0, 50.0), (1e3, 20.0), (100e3, 50.0), (1e6, 50.0), (10e6, 50.0)] {
@@ -1661,6 +1803,10 @@ pub(super) fn all() -> Vec<Case> {
     cases.push(case("capture for scripts", capture_for_scripts));
     cases.push(case("peak detect", peak_detect));
     cases.push(case("high resolution", high_resolution));
+    cases.push(case("bode sweep delay", bode_sweep_delay));
+    cases.push(case("bode sweep sine", bode_sweep_sine));
+    cases.push(case("bode from captures", bode_from_captures));
+    cases.push(case("bode by hand", bode_by_hand));
     cases
 }
 

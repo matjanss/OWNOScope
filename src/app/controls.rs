@@ -60,6 +60,8 @@ impl OscApp {
                     ui.label(RichText::new("● logging").color(self.ui_pal().overload));
                 }
             });
+            ui.toggle_value(&mut self.show_bode, "Bode plot…")
+                .on_hover_text("Gain and phase of CH2 against CH1 over frequency");
             self.connection_box(ui);
         });
     }
