@@ -110,6 +110,9 @@ impl OscApp {
                 if ui.button("Settings…").on_hover_text("Appearance, and keeping the screen awake").clicked() {
                     self.show_settings = true;
                 }
+                if ui.button("Self-test…").on_hover_text("Zero line and noise of every range").clicked() {
+                    self.selftest.open = true;
+                }
                 if ui.button("Self-calibration…").on_hover_text("Set the zero line, with nothing connected").clicked()
                 {
                     self.open_calibration();

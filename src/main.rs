@@ -22,13 +22,17 @@ mod headless;
 mod history;
 mod logger;
 mod mask;
+mod mcp;
 mod measure;
 mod persistence;
 mod picture;
 mod probecomp;
 mod processing;
 mod report;
+mod scpi;
 mod search;
+mod selftest;
+mod server;
 mod settings;
 mod softtrig;
 mod spectrum;
@@ -52,6 +56,20 @@ fn main() -> eframe::Result {
         probe(args.iter().any(|a| a == "--download-firmware"));
         return Ok(());
     }
+    if args.iter().any(|a| a == "--mcp") {
+        if let Err(e) = mcp_command(&args[1..]) {
+            eprintln!("FAILED: {e}");
+            std::process::exit(1);
+        }
+        return Ok(());
+    }
+    if args.iter().any(|a| a == "--scpi") {
+        if let Err(e) = scpi_command(&args[1..]) {
+            eprintln!("FAILED: {e}");
+            std::process::exit(1);
+        }
+        return Ok(());
+    }
     // Before --autoset, which can be asked for with it.
     if args.iter().any(|a| a == "--capture") {
         if let Err(e) = capture_command(&args[1..]) {
@@ -71,6 +89,17 @@ fn main() -> eframe::Result {
         if let Err(e) = headless::calibrate(args.iter().any(|a| a == "--factory")) {
             eprintln!("FAILED: {e}");
             std::process::exit(1);
+        }
+        return Ok(());
+    }
+    if args.iter().any(|a| a == "--selftest") {
+        match headless::selftest(args.iter().any(|a| a == "--demo")) {
+            Ok(true) => {}
+            Ok(false) => std::process::exit(1),
+            Err(e) => {
+                eprintln!("FAILED: {e}");
+                std::process::exit(1);
+            }
         }
         return Ok(());
     }
@@ -142,6 +171,14 @@ fn main() -> eframe::Result {
   --capture <file.csv>      capture without the window, print the readings; takes
                             --setup <file.json>, --autoset, --count <n>, --json,
                             --timeout <seconds> and --demo
+  --scpi [port]             remote control (SCPI over TCP, port 5025) without the
+                            window; takes --demo, and --allow-network to let other
+                            computers connect
+  --mcp                     tools for an AI agent (Model Context Protocol on standard
+                            input and output); takes --demo, or --connect host:port
+                            to drive a program that listens for remote control
+  --selftest [--demo]       with nothing on the inputs, or both held at 0 V: read
+                            the zero line and noise of every range
   --trigger-check           with a signal on CH1: test the trigger at every timebase
   --calibrate               with nothing on the inputs: calibrate the zero line
   --factory                 with --calibrate: go back to the factory calibration
@@ -208,6 +245,45 @@ fn main() -> eframe::Result {
         options,
         Box::new(move |cc| Ok(Box::new(app::OscApp::new(cc, screenshot, setup, open)))),
     )
+}
+
+/// `--mcp`: tools for an AI agent on standard input and output.
+fn mcp_command(args: &[String]) -> Result<(), String> {
+    let (mut demo, mut connect) = (false, None);
+    let mut rest = args.iter();
+    while let Some(a) = rest.next() {
+        match a.as_str() {
+            "--mcp" => {}
+            "--demo" => demo = true,
+            "--connect" => connect = Some(rest.next().ok_or("--connect needs host:port")?),
+            other => return Err(format!("--mcp does not take {other:?}")),
+        }
+    }
+    let link = match connect {
+        Some(address) => mcp::Link::there(address)?,
+        None => mcp::Link::here(demo),
+    };
+    mcp::serve(link, std::io::stdin().lock(), std::io::stdout().lock())
+}
+
+/// `--scpi`: remote control without the window, until the program is ended.
+fn scpi_command(args: &[String]) -> Result<(), String> {
+    let mut port = server::PORT;
+    let (mut network, mut demo) = (false, false);
+    let mut rest = args.iter().peekable();
+    while let Some(a) = rest.next() {
+        match a.as_str() {
+            "--scpi" => {
+                if let Some(value) = rest.next_if(|v| !v.starts_with("--")) {
+                    port = value.parse().map_err(|_| format!("{value:?} is no port number"))?;
+                }
+            }
+            "--allow-network" => network = true,
+            "--demo" => demo = true,
+            other => return Err(format!("--scpi does not take {other:?}")),
+        }
+    }
+    headless::serve(port, network, demo)
 }
 
 /// `--capture`: captures without the window.

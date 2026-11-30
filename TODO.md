@@ -144,16 +144,31 @@ search of run 0.
 - [x] Continuous auto-ranging and trigger level while running (FB, SW)
       Done: "Auto range" per channel (volts/div and position; not the timebase) and
       "Keep on the signal" for the trigger level (`src/autorange.rs`). Wider at once,
-      finer after 1.2 s small; swings under 30 mV at the input are left alone. Pauses
+      finer after 1.2 s under 2.5 divisions; swings under 30 mV at the input are left alone. Pauses
       for Single, the mask test, auto set and a sweep; in Normal a capture is forced
       every 2 s without one. Bench case "auto ranging".
 
 ### Run 5: automation and remote control (SW)
-- [ ] SCPI commands over TCP, local only unless switched on (SW, §11)
-- [ ] MCP server so an AI agent can set the scope and read captures (SW, §11)
-- [ ] Python example that uses these two (SW, §11)
-- [ ] Self-test: zero level and noise floor with open inputs; try it with the
+- [x] SCPI commands over TCP, local only unless switched on (SW, §11)
+      Done: File → Settings (off unless ticked; a second tick lets other computers
+      in) or `--scpi [port]` without the window (`src/scpi.rs`, `src/server.rs`).
+      Commands in the README. No password; connections that begin like a web request
+      are closed. Bench case "scpi over tcp". Math, decoders, software triggers and
+      files are not reachable.
+- [x] MCP server so an AI agent can set the scope and read captures (SW, §11)
+      Done: `--mcp` on standard input and output (`src/mcp.rs`), opening the scope
+      itself or driving another instance with `--connect host:port`. Six tools.
+      Tried with the tests' own client only, not with an agent. Bench case "mcp
+      tools".
+- [x] Python example that uses these two (SW, §11)
+      Done: `examples/remote.py scpi` and `... mcp`, standard library only; both run
+      against the demo signal.
+- [x] Self-test: zero level and noise floor with open inputs; try it with the
       generator holding both inputs at 0 V, open inputs are a later test (SW, §12)
+      Done: File → "Self-test…", `--selftest`, `:SELFtest?` (`src/selftest.rs`).
+      Every range, DC, ×1, three captures at 200 µs/div; limits 3 counts zero, and
+      noise 2 counts RMS or 1.5 mV where more (the generator holding 0 V gave 4.7
+      counts, 0.9 mV, at 5 mV/div). Open inputs not tried. Bench case "self-test".
 
 ### Run 6: USB protocol and hardware limits (USB)
 Never write the scope's flash. Facts from FlorentBR that cannot be checked with the
@@ -188,6 +203,9 @@ Not yet in a run. Most useful first.
       without saying so; the bench wiring does this, as the sweep drives only generator
       output 1. Stop with "no signal on CH2" instead, without mistaking a deep stopband
       for it, and offer to drive output 2 as well as a self-test
+- [ ] Seen once: opening the scope straight after another program used it ended in
+      "USB read failed: device disconnected" (probably the kernel's serial driver
+      coming back). Try again before giving up
 - [ ] Video trigger (Yes, USB, §4; needs a video signal to test)
 - [ ] Trigger coupling (FB, USB; the vendor software mentions it, support on this model
       unconfirmed)

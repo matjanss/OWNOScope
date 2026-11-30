@@ -1,0 +1,890 @@
+//! Remote control in the style of SCPI: a line of text in, answers out. It works on
+//! the capture thread's shared state, so it drives the window and a scope without one
+//! alike. It sets the scope and reads captures; it never touches files.
+
+use std::collections::VecDeque;
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
+use std::time::{Duration, Instant};
+
+use serde_json::json;
+
+use crate::acquisition::{Frame, Shared, Status};
+use crate::analysis;
+use crate::autoset::{AutoSet, Step};
+use crate::measure::{DelaySettings, Metric};
+use crate::selftest::{self, SelfTest};
+use crate::settings::*;
+
+/// How long a query waits for a capture unless told otherwise.
+const TIMEOUT: f64 = 10.0;
+/// Extra time the relays take after a change of ranges.
+const RELAYS: f64 = 0.3;
+/// Errors kept until they are asked for.
+const MOST_ERRORS: usize = 20;
+/// What a reading that cannot be given reads, as SCPI has it.
+pub const NOT_A_NUMBER: &str = "9.9E37";
+
+/// The words of the commands, with the short form in capitals.
+const WORDS: [&str; 42] = [
+    "RUN", "STOP", "SINGle", "FORCe", "AUToset", "ACQuire", "MODE", "AVERage", "CHANnel", "DISPlay", "SCALe",
+    "POSition", "COUPling", "PROBe", "INVert", "TIMebase", "TRIGger", "SOURce", "SLOPe", "LEVel", "TYPE", "WIDTh",
+    "WHEN", "HOLDoff", "STATus", "MEASure", "ALL", "DELay", "WAVeform", "FORMat", "PREamble", "DATA", "CAPTure",
+    "WAIT", "RELease", "SYSTem", "ERRor", "SETTings", "IDN", "OPC", "SELFtest", "RST",
+];
+
+/// The names of the readings in `:MEASure:<name>?`.
+const READINGS: [(&str, Metric); 21] = [
+    ("FREQuency", Metric::Frequency),
+    ("PERiod", Metric::Period),
+    ("VPP", Metric::Vpp),
+    ("VMAX", Metric::Max),
+    ("VMIN", Metric::Min),
+    ("MEAN", Metric::Mean),
+    ("RMS", Metric::Rms),
+    ("TOP", Metric::Top),
+    ("BASE", Metric::Base),
+    ("AMPLitude", Metric::Amplitude),
+    ("DUTY", Metric::Duty),
+    ("NDUTy", Metric::NegDuty),
+    ("PWIDth", Metric::PosWidth),
+    ("NWIDth", Metric::NegWidth),
+    ("RISE", Metric::Rise),
+    ("FALL", Metric::Fall),
+    ("OVERshoot", Metric::Overshoot),
+    ("PREShoot", Metric::Preshoot),
+    ("PHASe", Metric::Phase),
+    ("CREst", Metric::Crest),
+    ("PFACtor", Metric::PowerFactor),
+];
+
+/// What a reading of `:MEASure:ALL?` is called on screen, by its short name.
+pub fn reading_label(name: &str) -> Option<&'static str> {
+    READINGS.iter().find(|r| short(r.0) == name).map(|r| r.1.label())
+}
+
+#[derive(Debug, PartialEq)]
+pub enum Reply {
+    Text(String),
+    /// Binary data, sent as an IEEE 488.2 definite-length block.
+    Block(Vec<u8>),
+}
+
+impl Reply {
+    /// The bytes on the wire, with the end of line.
+    pub fn bytes(&self) -> Vec<u8> {
+        let mut out = match self {
+            Reply::Text(t) => t.clone().into_bytes(),
+            Reply::Block(data) => {
+                let length = data.len().to_string();
+                let mut out = format!("#{}{length}", length.len()).into_bytes();
+                out.extend_from_slice(data);
+                out
+            }
+        };
+        out.push(b'\n');
+        out
+    }
+}
+
+/// Whether `text` is the word `pattern`, in its short or long form.
+fn is_word(text: &str, pattern: &str) -> bool {
+    let short: String = pattern.chars().filter(|c| !c.is_ascii_lowercase()).collect();
+    text.eq_ignore_ascii_case(&short) || text.eq_ignore_ascii_case(pattern)
+}
+
+/// The short form of a word of a command, and the number after it.
+fn node(text: &str) -> Result<(String, Option<usize>), String> {
+    let letters = text.trim_end_matches(|c: char| c.is_ascii_digit());
+    let number = text[letters.len()..].parse().ok();
+    WORDS
+        .iter()
+        .chain(READINGS.iter().map(|r| &r.0))
+        .find(|w| is_word(letters, w))
+        .map(|w| (w.chars().filter(|c| !c.is_ascii_lowercase()).collect(), number))
+        .ok_or_else(|| format!("unknown command word {text:?}"))
+}
+
+/// A number, with a unit and one of the prefixes p n u µ m k M, as `2ms` or `500mV`.
+pub fn number(text: &str) -> Result<f64, String> {
+    let t = text.trim();
+    let lower = t.to_ascii_lowercase();
+    let unit = ["hz", "v", "a", "s"].iter().find(|u| lower.ends_with(**u)).map_or(0, |u| u.len());
+    let t = t[..t.len() - unit].trim_end();
+    let (t, factor) = match t.chars().last() {
+        Some('p') => (&t[..t.len() - 1], 1e-12),
+        Some('n') => (&t[..t.len() - 1], 1e-9),
+        Some('u') => (&t[..t.len() - 1], 1e-6),
+        Some(c @ 'µ') => (&t[..t.len() - c.len_utf8()], 1e-6),
+        Some('m') => (&t[..t.len() - 1], 1e-3),
+        Some('k' | 'K') => (&t[..t.len() - 1], 1e3),
+        Some('M') => (&t[..t.len() - 1], 1e6),
+        _ => (t, 1.0),
+    };
+    let t = t.trim();
+    // Through the text where possible: "10u" is then the same number as "10e-6".
+    let exact = format!("{t}e{}", f64::log10(factor).round()).parse::<f64>();
+    exact
+        .or_else(|_| t.parse::<f64>().map(|v| v * factor))
+        .ok()
+        .filter(|v| v.is_finite())
+        .ok_or_else(|| format!("{text:?} is no number"))
+}
+
+fn switch(text: &str) -> Result<bool, String> {
+    match text.to_ascii_uppercase().as_str() {
+        "ON" | "1" => Ok(true),
+        "OFF" | "0" => Ok(false),
+        _ => Err(format!("{text:?} is neither ON nor OFF")),
+    }
+}
+
+/// A channel named as `CH1`, `CHAN2`, `1` or `2`.
+fn channel(text: &str) -> Result<usize, String> {
+    let digits = text.trim_start_matches(|c: char| c.is_ascii_alphabetic());
+    let name = &text[..text.len() - digits.len()];
+    let named = name.is_empty() || name.eq_ignore_ascii_case("CH") || is_word(name, "CHANnel");
+    match digits.parse::<usize>() {
+        Ok(n @ 1..=2) if named => Ok(n - 1),
+        _ => Err(format!("{text:?} is no channel: CH1 or CH2")),
+    }
+}
+
+/// One of some words, as their place in the list.
+fn choice(text: &str, words: &[&str]) -> Result<usize, String> {
+    words.iter().position(|w| is_word(text, w)).ok_or_else(|| format!("{text:?} is not one of {}", words.join(", ")))
+}
+
+fn short(word: &str) -> String {
+    word.chars().filter(|c| !c.is_ascii_lowercase()).collect()
+}
+
+fn flag(on: bool) -> Reply {
+    Reply::Text(u8::from(on).to_string())
+}
+
+fn value(v: f64) -> Reply {
+    Reply::Text(format!("{v:e}"))
+}
+
+/// Stop on the capture that ended a single shot. The window does this too, but not
+/// while it is minimised, and without a window nothing else does.
+pub fn mind_single(shared: &Shared, ctx: &egui::Context) {
+    if shared.single_done.swap(false, Ordering::Relaxed) {
+        shared.settings.lock().unwrap().running = false;
+        shared.generation.fetch_add(1, Ordering::Release);
+        shared.remote_changed.store(true, Ordering::Release);
+        ctx.request_repaint();
+    }
+}
+
+/// One client's view of the scope.
+pub struct Instrument {
+    shared: Arc<Shared>,
+    /// Asks the window, if there is one, to look at the changed settings.
+    ctx: egui::Context,
+    errors: VecDeque<String>,
+    /// Binary waveform data instead of text.
+    binary: bool,
+    source: usize,
+    /// The capture the queries read, when one is held.
+    held: Option<Arc<Frame>>,
+    /// Captures from before this moment may show the scope as it was.
+    settled: Option<Instant>,
+    pub timeout: f64,
+}
+
+impl Instrument {
+    pub fn new(shared: Arc<Shared>, ctx: egui::Context) -> Instrument {
+        Instrument {
+            shared,
+            ctx,
+            errors: VecDeque::new(),
+            binary: false,
+            source: 0,
+            held: None,
+            settled: None,
+            timeout: TIMEOUT,
+        }
+    }
+
+    fn settings(&self) -> Settings {
+        *self.shared.settings.lock().unwrap()
+    }
+
+    /// Change the settings as the window would.
+    fn change(&mut self, edit: impl FnOnce(&mut Settings)) {
+        let (before, after) = {
+            let mut s = self.shared.settings.lock().unwrap();
+            let before = *s;
+            edit(&mut s);
+            s.sanitize();
+            (before, *s)
+        };
+        self.shared.single_done.store(false, Ordering::Relaxed);
+        self.shared.generation.fetch_add(1, Ordering::Release);
+        self.shared.remote_changed.store(true, Ordering::Release);
+        self.ctx.request_repaint();
+        self.held = None;
+        if before != after {
+            let relays = if before.ch != after.ch { RELAYS } else { 0.0 };
+            let wait = Duration::from_secs_f64((HDIVS * after.tdiv() + 0.05 + relays).min(30.0));
+            self.settled = Some(Instant::now() + wait);
+        }
+    }
+
+    /// Why no capture can come, if something is wrong.
+    fn trouble(&self) -> Result<(), String> {
+        match &*self.shared.status.lock().unwrap() {
+            Status::Error(e) => Err(e.clone()),
+            Status::NeedFirmware(_) => Err("the scope needs its FPGA firmware".into()),
+            _ => Ok(()),
+        }
+    }
+
+    /// Wait until what was changed last has taken effect.
+    fn settle(&mut self) {
+        if let Some(until) = self.settled.take() {
+            std::thread::sleep(until.saturating_duration_since(Instant::now()));
+        }
+    }
+
+    fn latest(&self) -> Option<Arc<Frame>> {
+        self.shared.latest.lock().unwrap().clone()
+    }
+
+    /// A new capture made with the settings as they are; the last one when stopped.
+    fn fresh(&mut self, timeout: f64) -> Result<Arc<Frame>, String> {
+        self.settle();
+        let seen = self.latest().map_or(0, |f| f.seq);
+        let began = Instant::now();
+        loop {
+            self.trouble()?;
+            let s = self.settings();
+            if let Some(f) = self.latest() {
+                if !s.running {
+                    return Ok(f);
+                }
+                if f.seq > seen && f.settings == s {
+                    return Ok(f);
+                }
+            }
+            if began.elapsed().as_secs_f64() > timeout {
+                let why = if !s.running {
+                    "stopped, and nothing was captured"
+                } else if s.trigger.mode != TrigMode::Auto {
+                    "no capture arrived: does the signal reach the trigger?"
+                } else {
+                    "no capture arrived"
+                };
+                return Err(why.into());
+            }
+            std::thread::sleep(Duration::from_millis(3));
+        }
+    }
+
+    /// The capture a query reads.
+    fn capture(&mut self) -> Result<Arc<Frame>, String> {
+        match &self.held {
+            Some(f) => Ok(f.clone()),
+            None => self.fresh(self.timeout),
+        }
+    }
+
+    fn auto_set(&mut self) -> Result<String, String> {
+        let start = Instant::now();
+        let mut auto = AutoSet::start(self.settings(), Duration::ZERO);
+        let mut seen = self.latest().map_or(0, |f| f.seq);
+        let wanted = auto.wanted;
+        self.change(|s| *s = wanted);
+        let mut wanted = self.settings();
+        loop {
+            self.trouble()?;
+            if start.elapsed() > auto.deadline() {
+                let original = auto.original;
+                self.change(|s| *s = original);
+                return Err("auto set gave up: no captures arrived".into());
+            }
+            if self.settings() != wanted {
+                return Err("auto set stopped: the settings were changed".into());
+            }
+            let Some(f) = self.latest().filter(|f| f.seq > seen) else {
+                std::thread::sleep(Duration::from_millis(3));
+                continue;
+            };
+            seen = f.seq;
+            match auto.frame(&f, start.elapsed()) {
+                Step::Wait => {}
+                Step::Apply(s) => {
+                    self.change(|now| *now = s);
+                    wanted = self.settings();
+                }
+                Step::Done(s, text) => {
+                    self.change(|now| *now = s);
+                    return Ok(text);
+                }
+            }
+        }
+    }
+
+    /// Run the self-test: the verdict, then each range, between semicolons.
+    fn self_test(&mut self) -> Result<String, String> {
+        if self.shared.soft.lock().unwrap().condition.is_some() {
+            return Err("switch the software trigger off first".into());
+        }
+        let start = Instant::now();
+        let from = self.settings();
+        let mut test = SelfTest::start(from, Duration::ZERO);
+        let first = test.wanted;
+        let mut seen = self.latest().map_or(0, |f| f.seq);
+        self.change(|s| *s = first);
+        let mut wanted = self.settings();
+        let result = loop {
+            if let Err(e) = self.trouble() {
+                break Err(e);
+            }
+            if start.elapsed() > test.deadline() {
+                break Err("the self-test gave up: no captures arrived".into());
+            }
+            if self.settings() != wanted {
+                return Err("the self-test stopped: the settings were changed".into());
+            }
+            let Some(f) = self.latest().filter(|f| f.seq > seen) else {
+                std::thread::sleep(Duration::from_millis(3));
+                continue;
+            };
+            seen = f.seq;
+            match test.frame(&f, start.elapsed()) {
+                selftest::Step::Wait => {}
+                selftest::Step::Apply(s) => {
+                    self.change(|now| *now = s);
+                    wanted = self.settings();
+                }
+                selftest::Step::Done(_, report) => break Ok(report),
+            }
+        };
+        self.change(|s| *s = from);
+        let report = result?;
+        let rows: Vec<String> = report.rows.iter().map(|r| r.text()).collect();
+        Ok(format!("{}; {}", report.verdict(), rows.join("; ")))
+    }
+
+    /// Everything about the scope's settings, as JSON.
+    fn settings_json(&self) -> String {
+        let s = self.settings();
+        let status = match &*self.shared.status.lock().unwrap() {
+            Status::Connected(info) => info.clone(),
+            Status::Demo => "demo signal, no scope".into(),
+            Status::Error(e) => format!("error: {e}"),
+            Status::NeedFirmware(_) => "the scope needs its FPGA firmware".into(),
+            Status::Starting | Status::Searching | Status::Connecting => "looking for the scope".into(),
+        };
+        let channels: Vec<_> =
+            s.ch.iter()
+                .enumerate()
+                .map(|(c, ch)| {
+                    json!({
+                        "channel": c + 1,
+                        "name": ch.name,
+                        "on": ch.on,
+                        "per_div": ch.vdiv(),
+                        "unit": ch.unit(),
+                        "position_div": ch.offset_div,
+                        "coupling": format!("{:?}", ch.coupling),
+                        "probe": ch.probe,
+                        "invert": ch.invert,
+                    })
+                })
+                .collect();
+        let t = s.trigger;
+        json!({
+            "status": status,
+            "running": s.running,
+            "channels": channels,
+            "time_per_div_s": s.tdiv(),
+            "sample_rate_hz": s.sample_rate(),
+            "trigger_position": s.hpos,
+            "trigger": {
+                "source": t.source + 1,
+                "type": format!("{:?}", t.kind),
+                "mode": format!("{:?}", t.mode),
+                "slope": format!("{:?}", t.slope),
+                "level": t.level,
+                "level2": t.level2,
+                "width_s": t.width,
+                "width_is": format!("{:?}", t.width_is),
+                "holdoff_s": t.holdoff,
+            },
+            "acquire": s.acquire.label(),
+            "average": s.average,
+            "software_trigger": self.shared.soft.lock().unwrap().condition.is_some(),
+        })
+        .to_string()
+    }
+
+    fn identity(&self) -> String {
+        let serial = match &*self.shared.status.lock().unwrap() {
+            Status::Connected(info) => info.split(" · ").nth(1).unwrap_or("0").to_string(),
+            Status::Demo => "DEMO".into(),
+            _ => "0".into(),
+        };
+        format!("OWNO,Scope VDS1022,{serial},{}", env!("CARGO_PKG_VERSION"))
+    }
+
+    /// The part of a held or new capture of one channel that is on screen: the time of
+    /// the first sample and the samples.
+    fn trace(&mut self, c: usize) -> Result<(Arc<Frame>, f64, Vec<f32>), String> {
+        let f = self.capture()?;
+        let d = f.ch[c].as_ref().ok_or_else(|| format!("CH{} is off", c + 1))?;
+        let r = f.range(f.settings.t_left(), f.settings.t_right(), d.len());
+        let t0 = f.t0 + r.start as f64 * f.dt;
+        let d = d[r].to_vec();
+        Ok((f, t0, d))
+    }
+
+    fn measure(&mut self, name: &str, args: &[&str]) -> Result<Reply, String> {
+        let f = self.capture()?;
+        let s = &f.settings;
+        let a = analysis::analyze(&f, s.t_left(), s.t_right(), &DelaySettings::default(), MathOp::Off);
+        if name == "DEL" {
+            return Ok(match a.delay {
+                Some(d) => value(d.delay()),
+                None => Reply::Text(NOT_A_NUMBER.into()),
+            });
+        }
+        let c = match args.first() {
+            Some(a) => channel(a)?,
+            None => self.source,
+        };
+        let m = a.meas[c].ok_or_else(|| format!("CH{} is off", c + 1))?;
+        if a.clipped[c] {
+            self.error(format!("CH{} is overloaded: its readings are wrong", c + 1));
+        }
+        let read = |metric: Metric| match metric.value(&m) {
+            Some(v) if !a.clipped[c] => format!("{v:e}"),
+            _ => NOT_A_NUMBER.into(),
+        };
+        if name == "ALL" {
+            let all: Vec<String> = READINGS.iter().map(|(n, m)| format!("{}={}", short(n), read(*m))).collect();
+            return Ok(Reply::Text(all.join(",")));
+        }
+        let (_, metric) = READINGS.iter().find(|(n, _)| short(n) == name).ok_or("unknown reading")?;
+        Ok(Reply::Text(read(*metric)))
+    }
+
+    fn error(&mut self, text: String) {
+        if self.errors.len() < MOST_ERRORS {
+            self.errors.push_back(text);
+        }
+    }
+
+    /// Carry out one command; the answer, if it is a query.
+    fn command(&mut self, command: &str) -> Result<Option<Reply>, String> {
+        let (head, rest) = command.split_once(char::is_whitespace).unwrap_or((command, ""));
+        let args: Vec<&str> = rest.split(',').map(str::trim).filter(|a| !a.is_empty()).collect();
+        let query = head.ends_with('?');
+        let head = head.trim_end_matches('?').trim_start_matches([':', '*']);
+        let nodes: Vec<(String, Option<usize>)> = head.split(':').map(node).collect::<Result<_, _>>()?;
+        let path: Vec<&str> = nodes.iter().map(|n| n.0.as_str()).collect();
+        let arg = || args.first().copied().ok_or_else(|| format!("{command:?} needs a value"));
+        let s = self.settings();
+        let text = |t: &str| Some(Reply::Text(t.to_string()));
+        // The channel in the header, as in CHANnel2.
+        let numbered = || match nodes.first().and_then(|n| n.1) {
+            Some(n @ 1..=2) => Ok(n - 1),
+            None => Ok(0),
+            Some(n) => Err(format!("there is no channel {n}")),
+        };
+        let reply = match (path.as_slice(), query) {
+            (["IDN"], true) => text(&self.identity()),
+            (["OPC"], true) => {
+                self.settle();
+                text("1")
+            }
+            (["RST"], false) => {
+                self.change(|s| *s = Settings { source: s.source, ..Settings::default() });
+                None
+            }
+            (["SYST", "ERR"], true) => Some(Reply::Text(match self.errors.pop_front() {
+                Some(e) => format!("-100,\"{}\"", e.replace('"', "'")),
+                None => "0,\"No error\"".into(),
+            })),
+            (["SYST", "SETT"], true) => Some(Reply::Text(self.settings_json())),
+            (["SELF"], true) => Some(Reply::Text(self.self_test()?)),
+            (["RUN"], false) => {
+                self.change(|s| s.running = true);
+                None
+            }
+            (["STOP"], false) => {
+                self.change(|s| s.running = false);
+                None
+            }
+            (["SING"], false) => {
+                self.change(|s| (s.running, s.trigger.mode) = (true, TrigMode::Single));
+                None
+            }
+            (["FORC"], false) => {
+                if !s.running || s.trigger.mode == TrigMode::Auto {
+                    return Err("force is for Normal and Single mode while running".into());
+                }
+                self.shared.force.store(true, Ordering::Release);
+                None
+            }
+            (["AUT"], false) => {
+                self.auto_set()?;
+                None
+            }
+            // With a question mark it also says what it found.
+            (["AUT"], true) => Some(Reply::Text(self.auto_set()?)),
+            (["ACQ", "MODE"], false) => {
+                let mode = Acquire::ALL[choice(arg()?, &["SAMPle", "PEAK", "HRESolution"])?];
+                self.change(|s| s.acquire = mode);
+                None
+            }
+            (["ACQ", "MODE"], true) => text(["SAMP", "PEAK", "HRES"][s.acquire as usize]),
+            (["ACQ", "AVER"], false) => {
+                let n = number(arg()?)?;
+                if !(1.0..=64.0).contains(&n) {
+                    return Err("averaging takes 1 to 64 captures".into());
+                }
+                self.change(|s| s.average = n as u16);
+                None
+            }
+            (["ACQ", "AVER"], true) => text(&s.average.to_string()),
+            (["CHAN", what], _) => {
+                let c = numbered()?;
+                let ch = s.ch[c];
+                match (*what, query) {
+                    ("DISP", true) => Some(flag(ch.on)),
+                    ("DISP", false) => {
+                        let on = switch(arg()?)?;
+                        self.change(|s| s.ch[c].on = on);
+                        None
+                    }
+                    ("SCAL", true) => Some(value(ch.vdiv())),
+                    ("SCAL", false) => {
+                        let v = number(arg()?)?;
+                        if v <= 0.0 {
+                            return Err("a scale is above zero".into());
+                        }
+                        // The nearest range, as ratios go.
+                        let apart = |i: &usize| (VDIV[*i] * ch.scale() / v).ln().abs();
+                        let idx = (0..VDIV.len()).min_by(|a, b| apart(a).total_cmp(&apart(b))).unwrap_or(0);
+                        self.change(|s| s.ch[c].vdiv_idx = idx);
+                        None
+                    }
+                    ("POS", true) => Some(value(ch.offset_div)),
+                    ("POS", false) => {
+                        let v = number(arg()?)?;
+                        self.change(|s| s.ch[c].offset_div = v);
+                        None
+                    }
+                    ("COUP", true) => text(&format!("{:?}", ch.coupling)),
+                    ("COUP", false) => {
+                        let way = [Coupling::DC, Coupling::AC, Coupling::GND][choice(arg()?, &["DC", "AC", "GND"])?];
+                        self.change(|s| s.ch[c].coupling = way);
+                        None
+                    }
+                    ("PROB", true) => Some(value(ch.probe)),
+                    ("PROB", false) => {
+                        let v = number(arg()?)?;
+                        if !PROBE_RANGE.contains(&v) {
+                            return Err("the probe ratio is out of range".into());
+                        }
+                        self.change(|s| s.ch[c].probe = v);
+                        None
+                    }
+                    ("INV", true) => Some(flag(ch.invert)),
+                    ("INV", false) => {
+                        let on = switch(arg()?)?;
+                        self.change(|s| s.ch[c].invert = on);
+                        None
+                    }
+                    _ => return Err(format!("unknown command {command:?}")),
+                }
+            }
+            (["TIM", "SCAL"], true) => Some(value(s.tdiv())),
+            (["TIM", "SCAL"], false) => {
+                let v = number(arg()?)?;
+                if v <= 0.0 {
+                    return Err("a time per division is above zero".into());
+                }
+                self.change(|s| s.tdiv_idx = nearest_tdiv(v));
+                None
+            }
+            (["TIM", "POS"], true) => Some(value(s.hpos)),
+            (["TIM", "POS"], false) => {
+                let v = number(arg()?)?;
+                if !(0.0..=1.0).contains(&v) {
+                    return Err("the trigger position goes from 0 (left) to 1 (right)".into());
+                }
+                self.change(|s| s.hpos = v);
+                None
+            }
+            (["TRIG", "SOUR"], true) => text(&format!("CH{}", s.trigger.source + 1)),
+            (["TRIG", "SOUR"], false) => {
+                let c = channel(arg()?)?;
+                if !s.ch[c].on {
+                    return Err(format!("CH{} is off", c + 1));
+                }
+                self.change(|s| s.trigger.source = c);
+                None
+            }
+            (["TRIG", "MODE"], true) => text(
+                ["AUTO", "NORM", "SING"][match s.trigger.mode {
+                    TrigMode::Auto => 0,
+                    TrigMode::Normal => 1,
+                    TrigMode::Single => 2,
+                }],
+            ),
+            (["TRIG", "MODE"], false) => {
+                let modes = [TrigMode::Auto, TrigMode::Normal, TrigMode::Single];
+                let mode = modes[choice(arg()?, &["AUTO", "NORMal", "SINGle"])?];
+                self.change(|s| s.trigger.mode = mode);
+                None
+            }
+            (["TRIG", "TYPE"], true) => text(["EDGE", "PULS", "SLOP"][s.trigger.kind as usize]),
+            (["TRIG", "TYPE"], false) => {
+                let kinds = [TrigKind::Edge, TrigKind::Pulse, TrigKind::Slope];
+                let kind = kinds[choice(arg()?, &["EDGE", "PULSe", "SLOPe"])?];
+                self.change(|s| s.trigger.kind = kind);
+                None
+            }
+            (["TRIG", "SLOP"], true) => text(if s.trigger.slope == Slope::Rising { "POS" } else { "NEG" }),
+            (["TRIG", "SLOP"], false) => {
+                let way = [Slope::Rising, Slope::Falling][choice(arg()?, &["POSitive", "NEGative"])?];
+                self.change(|s| s.trigger.slope = way);
+                None
+            }
+            (["TRIG", "LEV"], true) => Some(value(s.trigger.level)),
+            (["TRIG", "LEV"], false) => {
+                let v = number(arg()?)?;
+                // A second value is the other level of the slope trigger.
+                let other = args.get(1).map(|a| number(a)).transpose()?;
+                self.change(|s| {
+                    s.trigger.level = v;
+                    s.trigger.level2 = other.unwrap_or(s.trigger.level2);
+                });
+                None
+            }
+            (["TRIG", "WIDT"], true) => Some(value(s.trigger.width)),
+            (["TRIG", "WIDT"], false) => {
+                let v = number(arg()?)?;
+                if !WIDTH_RANGE.contains(&v) {
+                    return Err("the width is out of range".into());
+                }
+                self.change(|s| s.trigger.width = v);
+                None
+            }
+            (["TRIG", "WHEN"], true) => text(["LONG", "EQU", "SHOR"][s.trigger.width_is as usize]),
+            (["TRIG", "WHEN"], false) => {
+                let ways = [WidthIs::Longer, WidthIs::Equal, WidthIs::Shorter];
+                let is = ways[choice(arg()?, &["LONGer", "EQUal", "SHORter"])?];
+                self.change(|s| s.trigger.width_is = is);
+                None
+            }
+            (["TRIG", "HOLD"], true) => Some(value(s.trigger.holdoff)),
+            (["TRIG", "HOLD"], false) => {
+                let v = number(arg()?)?;
+                if !HOLDOFF_RANGE.contains(&v) {
+                    return Err("the holdoff is out of range".into());
+                }
+                self.change(|s| s.trigger.holdoff = v);
+                None
+            }
+            (["TRIG", "STAT"], true) => text(if !s.running || self.shared.single_done.load(Ordering::Relaxed) {
+                "STOP"
+            } else if self.shared.waiting.load(Ordering::Relaxed) {
+                "WAIT"
+            } else {
+                "RUN"
+            }),
+            (["CAPT"], true) => {
+                let timeout = args.first().map(|a| number(a)).transpose()?.unwrap_or(self.timeout);
+                self.held = None;
+                let got = self.fresh(timeout.clamp(0.0, 3600.0));
+                self.held = got.as_ref().ok().cloned();
+                got?;
+                text("1")
+            }
+            (["CAPT", "REL"], false) => {
+                self.held = None;
+                None
+            }
+            (["MEAS", name], true) => Some(self.measure(name, &args)?),
+            (["WAV", "SOUR"], true) => text(&format!("CH{}", self.source + 1)),
+            (["WAV", "SOUR"], false) => {
+                self.source = channel(arg()?)?;
+                None
+            }
+            (["WAV", "FORM"], true) => text(if self.binary { "REAL" } else { "ASC" }),
+            (["WAV", "FORM"], false) => {
+                self.binary = choice(arg()?, &["ASCii", "REAL"])? == 1;
+                None
+            }
+            (["WAV", "PRE"], true) => {
+                let c = args.first().map(|a| channel(a)).transpose()?.unwrap_or(self.source);
+                let (f, t0, d) = self.trace(c)?;
+                let unit = f.settings.ch[c].unit();
+                Some(Reply::Text(format!("{},{:e},{t0:e},{unit},{}", d.len(), f.dt, u8::from(f.triggered))))
+            }
+            (["WAV", "DATA"], true) => {
+                let c = args.first().map(|a| channel(a)).transpose()?.unwrap_or(self.source);
+                let (_, _, d) = self.trace(c)?;
+                Some(if self.binary {
+                    Reply::Block(d.iter().flat_map(|v| v.to_le_bytes()).collect())
+                } else {
+                    Reply::Text(d.iter().map(|v| format!("{v:e}")).collect::<Vec<_>>().join(","))
+                })
+            }
+            _ => return Err(format!("unknown command {command:?}")),
+        };
+        Ok(reply)
+    }
+
+    /// Carry out a line of commands separated by semicolons. A query that fails
+    /// answers with an empty line, so that the one asking is not left waiting; why is
+    /// kept for `SYSTem:ERRor?`.
+    pub fn line(&mut self, line: &str) -> Vec<Reply> {
+        let mut replies = Vec::new();
+        for command in line.split(';').map(str::trim).filter(|c| !c.is_empty()) {
+            match self.command(command) {
+                Ok(reply) => replies.extend(reply),
+                Err(e) => {
+                    let head = command.split_whitespace().next().unwrap_or_default();
+                    if head.ends_with('?') {
+                        replies.push(Reply::Text(String::new()));
+                    }
+                    self.error(e);
+                }
+            }
+        }
+        replies
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::headless::Session;
+
+    fn demo() -> (Session, Instrument) {
+        let session = Session::start(Settings { source: SourcePref::Demo, ..Settings::default() });
+        let instrument = Instrument::new(session.shared.clone(), egui::Context::default());
+        (session, instrument)
+    }
+
+    fn ask(i: &mut Instrument, line: &str) -> String {
+        match i.line(line).as_slice() {
+            [Reply::Text(t)] => t.clone(),
+            other => panic!("{line}: {other:?}"),
+        }
+    }
+
+    fn no_error(i: &mut Instrument) {
+        assert_eq!(ask(i, "SYST:ERR?"), "0,\"No error\"");
+    }
+
+    #[test]
+    fn numbers_take_units_and_prefixes() {
+        for (text, v) in [("2", 2.0), ("2ms", 2e-3), ("500 mV", 0.5), ("1e-6", 1e-6), ("2.5kHz", 2500.0), ("3u", 3e-6)]
+        {
+            assert!((number(text).unwrap() - v).abs() < 1e-12 * v, "{text}: {:?}", number(text));
+        }
+        assert!(number("V").is_err() && number("two").is_err() && number("inf").is_err());
+        assert!(channel("CH2") == Ok(1) && channel("chan1") == Ok(0) && channel("2") == Ok(1));
+        assert!(channel("CH3").is_err() && channel("X1").is_err());
+    }
+
+    #[test]
+    fn settings_are_set_and_asked_in_short_and_long_form() {
+        let (session, mut i) = demo();
+        for (set, query, answer) in [
+            (":CHANnel1:SCALe 0.5", "CHAN1:SCAL?", "5e-1"),
+            ("chan2:disp off", "CHANnel2:DISPlay?", "0"),
+            (":CHAN2:DISP ON;:CHAN2:COUP AC", ":CHAN2:COUP?", "AC"),
+            (":TIM:SCAL 1ms", ":TIMebase:SCALe?", "1e-3"),
+            (":TRIGger:LEVel 800mV", ":TRIG:LEV?", "8e-1"),
+            (":TRIG:SLOP NEG", ":TRIG:SLOP?", "NEG"),
+            (":TRIG:MODE NORMAL", ":TRIG:MODE?", "NORM"),
+            (":TRIG:TYPE PULS;:TRIG:WIDT 10us;:TRIG:WHEN SHOR", ":TRIG:WHEN?", "SHOR"),
+            (":ACQ:MODE HRES", ":ACQ:MODE?", "HRES"),
+            (":ACQ:AVER 4", ":ACQ:AVER?", "4"),
+            (":STOP", ":TRIG:STAT?", "STOP"),
+        ] {
+            assert!(i.line(set).is_empty(), "{set}");
+            assert_eq!(ask(&mut i, query), answer, "{set}");
+        }
+        no_error(&mut i);
+        let s = *session.shared.settings.lock().unwrap();
+        assert_eq!((s.ch[0].vdiv(), s.trigger.width, s.running), (0.5, 1e-5, false));
+        assert!(session.shared.remote_changed.load(Ordering::Relaxed));
+        i.line("*RST");
+        assert_eq!(
+            *session.shared.settings.lock().unwrap(),
+            Settings { source: SourcePref::Demo, ..Default::default() }
+        );
+        assert!(ask(&mut i, "*IDN?").starts_with("OWNO,Scope VDS1022,"));
+        assert!(ask(&mut i, ":SYSTem:SETTings?").contains("\"time_per_div_s\":0.0002"));
+    }
+
+    #[test]
+    fn mistakes_are_kept_and_answered_with_an_empty_line() {
+        let (_session, mut i) = demo();
+        assert!(i.line(":CHAN3:SCAL 1;:NONSense;:TIM:SCAL fast;:TIM:POS 2").is_empty());
+        assert_eq!(ask(&mut i, ":MEAS:BOGus? CH1"), "");
+        for part in ["no channel", "unknown command word", "no number", "trigger position", "unknown command word"] {
+            let error = ask(&mut i, "SYST:ERR?");
+            assert!(error.starts_with("-100,") && error.contains(part), "{error} / {part}");
+        }
+        no_error(&mut i);
+    }
+
+    #[test]
+    fn captures_are_measured_and_read() {
+        let (_session, mut i) = demo();
+        assert_eq!(ask(&mut i, ":CAPT? 10"), "1");
+        let hz: f64 = ask(&mut i, ":MEASure:FREQuency? CH1").parse().unwrap();
+        assert!((hz - 1000.0).abs() < 5.0, "{hz}");
+        let all = ask(&mut i, ":MEAS:ALL? CH1");
+        assert!(all.starts_with("FREQ=") && all.contains(",VPP="), "{all}");
+        let preamble = ask(&mut i, ":WAV:PRE? CH1");
+        let points: usize = preamble.split(',').next().unwrap().parse().unwrap();
+        let data = ask(&mut i, ":WAV:DATA? CH1");
+        assert_eq!(data.split(',').count(), points);
+        // The held capture again, in binary.
+        i.line(":WAV:FORM REAL");
+        let [Reply::Block(block)] = &i.line(":WAV:DATA? CH1")[..] else { panic!("no block") };
+        assert_eq!(block.len(), 4 * points);
+        let first: f32 = data.split(',').next().unwrap().parse().unwrap();
+        assert_eq!(f32::from_le_bytes(block[..4].try_into().unwrap()), first);
+        assert!(Reply::Block(vec![7; 12]).bytes().starts_with(b"#212\x07"));
+        // A change lets go of the held capture: the next is made with it.
+        i.line(":TIM:SCAL 500us");
+        assert!(ask(&mut i, ":WAV:PRE?").contains(",1e-6,"));
+        no_error(&mut i);
+        // Single stops by itself where a window or the server minds it.
+        i.line(":CHAN2:DISP OFF");
+        assert_eq!(ask(&mut i, ":MEAS:VPP? CH2"), "");
+        assert!(ask(&mut i, "SYST:ERR?").contains("CH2 is off"));
+    }
+
+    #[test]
+    fn the_self_test_runs_from_a_command_and_puts_the_settings_back() {
+        let (session, mut i) = demo();
+        let before = *session.shared.settings.lock().unwrap();
+        let answer = ask(&mut i, ":SELFtest?");
+        // The demo signal is no input held at 0 V.
+        assert!(answer.starts_with("FAIL") && answer.split("; ").count() == 21, "{answer}");
+        assert_eq!(*session.shared.settings.lock().unwrap(), before);
+    }
+
+    #[test]
+    fn auto_set_runs_from_a_command() {
+        let (session, mut i) = demo();
+        i.line(":TIM:SCAL 100ms");
+        let found = ask(&mut i, ":AUToset?");
+        assert!(found.contains("1.000 kHz"), "{found}");
+        assert!(session.shared.settings.lock().unwrap().tdiv() < 1e-3);
+    }
+}

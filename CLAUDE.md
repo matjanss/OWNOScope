@@ -6,11 +6,14 @@ Targets macOS (Apple silicon), Linux, Windows. No libusb, no Java/Mono.
 ## Commands
 - Build: `cargo build --release` (binary: `target/release/ownoscope`)
 - USB check without the window: `./target/release/ownoscope --probe`
+- Only one program can use the scope: OWON's own (`com.owon.vds.tiny.Main`) or a window
+  left open makes it "busy". Do not end the user's programs; ask
 - Picture of the window: `--screenshot shots/now.png` (uses the demo signal;
   set `OWNOSCOPE_LIVE=1` to use the real scope).
 - Before committing: `cargo fmt`, `cargo clippy --all-targets`, `cargo test`
   (includes headless drawing of the whole window)
-- On the scope without the window: `--autoset`, `--trigger-check`, `--calibrate`
+- On the scope without the window: `--autoset`, `--selftest`, `--scpi`, `--mcp`,
+  `--trigger-check`, `--calibrate`
   (changes the user's calibration file, and needs the inputs disconnected: ask first)
 - With the signal generator wired up: `--bench [name]`, `--siggen "<commands>"`
 - Screenshots need an unblanked screen; they give up after 60 s
@@ -38,6 +41,11 @@ Targets macOS (Apple silicon), Linux, Windows. No libusb, no Java/Mono.
 - `src/softtrig.rs` triggers made in software (the capture thread drops captures that
   do not match; in roll mode it gives the trigger places), `src/autorange.rs` ranges and
   level that follow the signal
+- `src/scpi.rs` remote commands on the capture thread's shared state (no files touched),
+  `src/server.rs` the TCP port (this computer only unless allowed; web requests cut
+  off), `src/app/remote.rs`; `src/mcp.rs` `--mcp`, tools made of those commands (nothing
+  but protocol messages may go to its standard output)
+- `src/selftest.rs` zero and noise of every range (a state machine like auto set)
 - `src/formula.rs` math expressions (`MathOp::Formula`, kept `Copy` in a fixed buffer),
   `src/picture.rs` SVG of a whole capture
 - `src/convert.rs` export formats, `src/report.rs` the HTML report (filled in by
@@ -67,7 +75,7 @@ commands over USB serial; commands in its README. In that folder: `pio test -e n
   belong to the PSRAM.
 - Uploaded and checked 2026-11-29; uploaded again 2026-11-30 with the `can`, `lin` and
   `onewire` commands.
-- `--bench` has 114 tests (about 6 min; all passed 2026-11-30); the two
+- `--bench` has 127 tests (about 7 min; all passed 2026-11-30); the two
   auto set bugs listed in TODO.md make single cases fail now and then.
   If many cases read the other channel, the probes are swapped; if only fast squares
   fail on one channel, look at its ground clip. Run it after changes to capture, trigger, readings,
@@ -114,6 +122,9 @@ saved data or needs a generator upload.
   fiftieths of a division from the middle (positive = left), CAP frames are
   (max, min) pairs, converter ends at ±125 counts. The program is installed in
   `/opt/owon-vds-tiny`.
+
+- Noise with the generator holding both inputs at 0 V (probes ×1): 4 to 5 counts RMS
+  at 5 mV/div (0.9 mV), under 2 counts from 20 mV/div up; zero within 0.8 counts.
 
 - Without new generator firmware, any single-line waveform can be sent with `pulse`
   commands (`at=` places them) and shown upside down with the channel's invert.

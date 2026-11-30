@@ -187,6 +187,8 @@ impl OscApp {
             {
                 ui.label(RichText::new("The system would not: the screen may blank.").color(self.ui_pal().overload));
             }
+            ui.add_space(10.0);
+            self.remote_rows(ui);
         });
         self.show_settings = open;
     }

@@ -261,6 +261,16 @@ File → Self-calibration… (also under "Scope connection", or `--calibrate`) s
 - The amplification is not calibrated: that needs a known voltage.
 - "Use factory values" (`--calibrate --factory`) deletes it.
 
+## Self-test
+
+File → "Self-test…", `ownoscope --selftest` or `:SELFtest?`: with nothing connected to
+the inputs, or both held at 0 V, it reads for every range of both channels (DC, ×1)
+where 0 V appears and how much noise there is, and fails a range whose zero is more
+than 3 converter counts off (25 counts are a division) or whose noise is above 2 counts
+RMS, or 1.5 mV RMS where that is more (5 and 10 mV/div, where the noise of whatever
+holds the input shows). It changes nothing and puts your settings back. A zero line that is off is mended
+by [self-calibration](#self-calibration).
+
 ## Pulse and slope triggers
 
 Below 500 ms/div the scope decides when to trigger; the program then finds the same place
@@ -300,7 +310,8 @@ The window says how many it looked at and kept.
 - No averaging while a software trigger is on.
 - A timeout is watched without gaps only in [roll mode](#roll-mode) (500 ms/div and
   slower), counted from an edge. At faster timebases a capture has to hold the whole
-  stop, so the time must be shorter than the screen.
+  stop, so the time must be shorter than the screen. In roll mode the catch shows
+  once the screen right of the trigger point has filled.
 - Zones need a trigger point, so there are none in roll mode.
 - The condition is kept between starts and in setups; it always starts switched off.
 
@@ -308,7 +319,7 @@ The window says how many it looked at and kept.
 
 - **Auto range** (in each channel's box) changes volts/div and position while the scope
   runs: wider as soon as the signal clips or outgrows the screen, back on screen when it
-  has left it, and finer once it has been lower than two divisions for over a second.
+  has left it, and finer once it has been lower than two and a half divisions for over a second (and fits the finer range).
   It leaves the timebase alone, and swings under 30 mV at the input (noise).
 - **Keep on the signal** (trigger box) moves the level to the middle of the trigger
   channel's signal once it is well away from it; for the slope trigger, both levels. In
@@ -334,6 +345,73 @@ For scripts:
 - `--demo` uses the demo signal. The exit code is 1 when anything fails.
 - JSON values are in volts, amps, seconds and hertz, ratios such as the duty cycle from
   0 to 1; a reading that a capture lacks is `null`.
+
+## Remote control (SCPI)
+
+Programs can set the scope and read captures over TCP, one line of commands at a time,
+in the style of SCPI. Either with the window (File → Settings → "Listen for SCPI
+commands over TCP", off unless ticked) or without one:
+
+    ownoscope --scpi                # port 5025, this computer only
+    ownoscope --scpi 6000 --demo    # another port, the demo signal
+    ownoscope --scpi --allow-network
+
+**There is no password.** The program listens on this computer only unless you let
+other computers in; then anyone on the network can set the scope and read its captures.
+Commands cannot read or write files. A setup file cannot switch remote control on.
+
+Commands take the short form (capitals below) or the long one, in any case; several go
+on a line with `;` between them. Numbers may carry a unit and a prefix (`2ms`,
+`500mV`). A command with `?` answers with one line; if it fails the line is empty and
+`:SYSTem:ERRor?` says why.
+
+| Command | |
+| --- | --- |
+| `*IDN?` `*RST` `*OPC?` | who it is, default settings, wait until settings are in effect |
+| `:RUN` `:STOP` `:SINGle` `:FORCe` | |
+| `:AUToset` `:AUToset?` | auto set; with `?` it answers with what it found |
+| `:ACQuire:MODE SAMPle\|PEAK\|HRESolution`, `:ACQuire:AVERage <n>` | |
+| `:CHANnel<n>:DISPlay ON\|OFF`, `:SCALe <per div>`, `:POSition <divisions>`, `:COUPling DC\|AC\|GND`, `:PROBe <ratio>`, `:INVert ON\|OFF` | a scale becomes the nearest range |
+| `:TIMebase:SCALe <s per div>`, `:TIMebase:POSition <0 to 1>` | the position is where the trigger sits on screen |
+| `:TRIGger:SOURce CH1\|CH2`, `:MODE AUTO\|NORMal\|SINGle`, `:TYPE EDGE\|PULSe\|SLOPe`, `:SLOPe POSitive\|NEGative`, `:LEVel <v>[,<v2>]`, `:WHEN LONGer\|EQUal\|SHORter`, `:WIDTh <s>`, `:HOLDoff <s>` | |
+| `:TRIGger:STATus?` | `RUN`, `WAIT` or `STOP` |
+| `:CAPTure? [seconds]` | wait for a new capture and hold it: the queries below read that one until a setting changes or `:CAPTure:RELease`. Answers `1` |
+| `:MEASure:<reading>? [CH<n>]` | `FREQuency PERiod VPP VMAX VMIN MEAN RMS TOP BASE AMPLitude DUTY NDUTy PWIDth NWIDth RISE FALL OVERshoot PREShoot PHASe CREst PFACtor`; `9.9E37` where there is none |
+| `:MEASure:ALL? [CH<n>]`, `:MEASure:DELay?` | all readings as `NAME=value`; delay from CH1 rising to CH2 rising |
+| `:WAVeform:SOURce CH<n>`, `:WAVeform:FORMat ASCii\|REAL` | |
+| `:WAVeform:PREamble? [CH<n>]` | samples, seconds between them, time of the first, unit, triggered (0 or 1) |
+| `:WAVeform:DATA? [CH<n>]` | the samples on screen: numbers with commas, or with `REAL` a definite-length block of little-endian 32-bit floats |
+| `:SYSTem:ERRor?`, `:SYSTem:SETTings?` | the oldest error; all settings as JSON |
+| `:SELFtest?` | the [self-test](#self-test): the verdict, then each range, between `;` (about half a minute) |
+
+Without a held capture each query waits for a new one made with the settings as they
+are (the last one when stopped).
+
+## For AI agents (MCP)
+
+`ownoscope --mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server
+on standard input and output. Its tools set the scope, run auto set, measure and fetch
+waveforms: `scope_status`, `scope_configure`, `scope_control`, `scope_measure`,
+`scope_waveform` and `scope_command` (any command of remote control).
+
+    ownoscope --mcp                              # opens the scope itself
+    ownoscope --mcp --demo                       # the demo signal
+    ownoscope --mcp --connect 127.0.0.1:5025     # drives a window or --scpi
+
+Only one program can use the scope, so to watch what the agent does, switch remote
+control on in the window's settings and use `--connect`. With Claude Code, for example:
+
+    claude mcp add ownoscope -- /path/to/ownoscope --mcp --connect 127.0.0.1:5025
+
+Long waveforms are reduced to pairs of lowest and highest values (500 values unless
+more are asked for, up to 5000).
+
+## From Python
+
+[examples/remote.py](examples/remote.py) uses both, with the standard library only:
+
+    python3 examples/remote.py scpi              # auto set, readings, waveforms to CSV
+    python3 examples/remote.py mcp --program target/release/ownoscope --demo
 
 ## Capture files
 
@@ -505,7 +583,8 @@ serial, I2C, SPI, CAN, LIN and 1-Wire decoding, the history, search, logger, mas
 cursor gating, reference comparison, spectrum quality, `--capture`, the Bode plot, math
 formulas, filters, the XY phase, probe compensation,
 pulses, pulse-width, slope and far-level triggers, holdoff, auto set, Single, Force,
-roll mode, the software triggers and auto-ranging. Captures of failed tests are saved in `shots/bench/`. Close the
+roll mode, the software triggers, auto-ranging, remote control, the MCP tools and the
+self-test. Captures of failed tests are saved in `shots/bench/`. Close the
 OWNO Scope window first, as only one program can use the scope. On macOS and Windows
 name the generator's serial port with `--port`.
 

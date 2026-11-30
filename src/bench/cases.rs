@@ -1,5 +1,6 @@
 //! The bench tests: what the generator sends and what the scope must then read.
 
+use std::io::{BufRead, BufReader, Write};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
@@ -16,9 +17,12 @@ use crate::export;
 use crate::formula::Formula;
 use crate::logger::{self, Logger};
 use crate::mask::{Envelope, Mask, Zone};
+use crate::mcp;
 use crate::measure::{self, ChanMeas, DelaySettings, Metric};
 use crate::probecomp;
+use crate::scpi::number;
 use crate::search;
+use crate::server::Server;
 use crate::settings::{
     Acquire, COUNTS_PER_DIV, Coupling, Filter, MathOp, Settings, Slope, SourcePref, TDIV, TrigKind, TrigMode, WidthIs,
     fmt_knob, fmt_si, nearest_tdiv,
@@ -26,6 +30,7 @@ use crate::settings::{
 use crate::softtrig::{self, Condition, Field, Kind as SoftKind, Lasts, TrigZone, Want};
 use crate::spectrum::{self, Hold, TraceMode, Window};
 use crate::sweep;
+use serde_json::{Value, json};
 
 use super::Rig;
 use crate::generator::field;
@@ -1933,7 +1938,8 @@ fn soft_timeout_rolling(rig: &mut Rig) -> Check {
     let c = Condition { kind: SoftKind::Timeout, time: 1.0, levels: [HIGH / 2.0; 2], ..Condition::default() };
     rig.signal(&["square 1 10"])?;
     let mut s = base(500e-3);
-    s.trigger.mode = TrigMode::Single;
+    // Half the screen before the trigger point, so that the edge before it is in sight.
+    (s.trigger.mode, s.hpos) = (TrigMode::Single, 0.5);
     rig.scope.shared.soft.lock().unwrap().set(Some(c));
     let result = (|| {
         rig.scope.push(s);
@@ -2094,6 +2100,99 @@ fn auto_ranging(rig: &mut Rig) -> Check {
     Ok(format!("{zoomed} changes in, {widened} out, then steady at {a} and {b} V/div"))
 }
 
+/// The scope set and read through the TCP port.
+fn scpi_over_tcp(rig: &mut Rig) -> Check {
+    rig.signal(&["square 1 1000", "square 2 5000"])?;
+    let shared = rig.scope.shared.clone();
+    let server = Server::start(shared, egui::Context::default(), 0, false)?;
+    let mut out = std::net::TcpStream::connect(server.address).map_err(|e| e.to_string())?;
+    out.set_read_timeout(Some(Duration::from_secs(40))).map_err(|e| e.to_string())?;
+    let mut lines = BufReader::new(out.try_clone().map_err(|e| e.to_string())?).lines();
+    let mut ask = |line: &str| -> Result<String, String> {
+        out.write_all(format!("{line}\n").as_bytes()).map_err(|e| e.to_string())?;
+        if !line.ends_with('?') && !line.contains("? ") {
+            return Ok(String::new());
+        }
+        lines.next().ok_or("the connection closed")?.map_err(|e| e.to_string())
+    };
+    ask(":TIM:SCAL 10ms;:CHAN1:SCAL 5;:CHAN2:SCAL 5")?;
+    let found = ask(":AUToset?")?;
+    ask(":CAPTure? 10")?;
+    let mut text = Vec::new();
+    for (c, hz) in [(1, 1000.0), (2, 5000.0)] {
+        let read = ask(&format!(":MEASure:FREQuency? CH{c}"))?;
+        near(&format!("CH{c} frequency"), number(&read)?, hz, hz * 0.002)?;
+        let vpp = number(&ask(&format!(":MEASure:VPP? CH{c}"))?)?;
+        near(&format!("CH{c} Vpp"), vpp, HIGH, 0.6)?;
+        text.push(format!("CH{c} {read} Hz {vpp:.2} V"));
+    }
+    let points: usize =
+        ask(":WAVeform:PREamble? CH1")?.split(',').next().and_then(|p| p.parse().ok()).ok_or("no preamble")?;
+    let got = ask(":WAVeform:DATA? CH1")?.split(',').count();
+    if got != points || points < 1000 {
+        return Err(format!("{got} samples of {points}"));
+    }
+    ask(":SINGle")?;
+    std::thread::sleep(Duration::from_secs(1));
+    let state = ask(":TRIGger:STATus?")?;
+    let error = ask(":SYSTem:ERRor?")?;
+    if state != "STOP" || !error.starts_with("0,") {
+        return Err(format!("after a single shot: {state}, {error}"));
+    }
+    Ok(format!("{found} {}; {points} samples", text.join(", ")))
+}
+
+/// An agent's tools, over the TCP port to the scope.
+fn mcp_tools(rig: &mut Rig) -> Check {
+    rig.signal(&["square 1 1000", "square 2 1000"])?;
+    let server = Server::start(rig.scope.shared.clone(), egui::Context::default(), 0, false)?;
+    let link = mcp::Link::there(&server.address.to_string())?;
+    let calls = [
+        ("scope_control", json!({ "action": "auto_set" })),
+        ("scope_measure", json!({})),
+        ("scope_waveform", json!({ "channel": 1, "max_points": 200 })),
+    ];
+    let input: String = calls
+        .iter()
+        .enumerate()
+        .map(|(id, (name, arguments))| {
+            let params = json!({ "name": name, "arguments": arguments });
+            format!("{}\n", json!({ "jsonrpc": "2.0", "id": id, "method": "tools/call", "params": params }))
+        })
+        .collect();
+    let mut output = Vec::new();
+    mcp::serve(link, input.as_bytes(), &mut output)?;
+    let mut texts = Vec::new();
+    for line in String::from_utf8_lossy(&output).lines() {
+        let reply: Value = serde_json::from_str(line).map_err(|e| e.to_string())?;
+        let text = reply["result"]["content"][0]["text"].as_str().ok_or("no text")?.to_string();
+        if reply["result"]["isError"] != false {
+            return Err(text);
+        }
+        texts.push(text);
+    }
+    let measured: Value = serde_json::from_str(&texts[1]).map_err(|e| e.to_string())?;
+    for c in ["CH1", "CH2"] {
+        let hz = measured[c]["Frequency"].as_f64().ok_or_else(|| format!("{c} has no frequency: {measured}"))?;
+        near(&format!("{c} frequency"), hz, 1000.0, 2.0)?;
+    }
+    let wave: Value = serde_json::from_str(&texts[2]).map_err(|e| e.to_string())?;
+    let values: Vec<f64> =
+        wave["CH1"]["values"].as_array().ok_or("no values")?.iter().filter_map(Value::as_f64).collect();
+    let (low, high) = values.iter().fold((f64::MAX, f64::MIN), |(a, b), &v| (a.min(v), b.max(v)));
+    near("swing of the waveform", high - low, HIGH, 0.6)?;
+    Ok(format!("auto set, readings of both channels and {} values", values.len()))
+}
+
+/// The generator holding both inputs at 0 V.
+fn self_test(rig: &mut Rig) -> Check {
+    rig.signal(&["level 1 0", "level 2 0"])?;
+    let from = base(1e-3);
+    let report = rig.scope.self_test(from, &|_| {})?;
+    let failed: Vec<String> = report.rows.iter().filter(|r| !r.passed()).map(|r| r.text()).collect();
+    if report.passed() { Ok(report.verdict()) } else { Err(format!("{}: {}", report.verdict(), failed.join("; "))) }
+}
+
 pub(super) fn all() -> Vec<Case> {
     let mut cases = vec![case("dc levels", dc_levels)];
     for (hz, duty) in [(50.0, 50.0), (1e3, 20.0), (100e3, 50.0), (1e6, 50.0), (10e6, 50.0)] {
@@ -2171,6 +2270,9 @@ pub(super) fn all() -> Vec<Case> {
     cases.push(case("software i2c trigger", soft_protocol_i2c));
     cases.push(case("software can trigger", soft_protocol_can));
     cases.push(case("auto ranging", auto_ranging));
+    cases.push(case("scpi over tcp", scpi_over_tcp));
+    cases.push(case("mcp tools", mcp_tools));
+    cases.push(case("self-test", self_test));
     cases
 }
 
