@@ -124,6 +124,8 @@ pub struct Spectrum {
     window: Window,
     /// Bins here for one bin of the record before it was padded.
     padding: f64,
+    /// How many bins' worth of noise the window gathers into one.
+    enbw: f64,
 }
 
 /// One frequency in the signal.
@@ -299,6 +301,91 @@ impl Spectrum {
         // A bin or so of the unpadded record, and the error the fundamental brings.
         let slack = self.bin_hz * self.padding + 0.001 * hz;
         (n >= 1.0 && (hz - n * fundamental).abs() <= slack.min(0.25 * fundamental)).then_some(n as u32)
+    }
+}
+
+impl Spectrum {
+    /// The power between two frequencies as a mean square (V² or A²). A bin that lies
+    /// partly inside counts by that part.
+    pub fn power(&self, from: f64, to: f64) -> f64 {
+        let (a, b) = (from / self.bin_hz + 0.5, to / self.bin_hz + 0.5);
+        let first = a.max(0.0).floor() as usize;
+        let last = (b.max(0.0).ceil() as usize).min(self.db.len());
+        let sum: f64 = (first..last)
+            .map(|k| {
+                let inside = (b.min(k as f64 + 1.0) - a.max(k as f64)).max(0.0);
+                inside * 10f64.powf(self.db[k] as f64 / 10.0)
+            })
+            .sum();
+        sum / self.enbw
+    }
+
+    /// The occupied bandwidth: the stretch between two frequencies that holds
+    /// `fraction` of the power between `from` and `to`, with half of the rest on
+    /// either side. What belongs to 0 Hz is left out.
+    pub fn occupied(&self, from: f64, to: f64, fraction: f64) -> Option<(f64, f64)> {
+        let from = from.max((self.window.lobe() * self.padding).ceil() * self.bin_hz);
+        let to = to.min(self.max_hz());
+        let total = self.power(from, to);
+        if !(to > from && total > 0.0) {
+            return None;
+        }
+        // The frequency below which a part of the power lies, found by halving.
+        let at = |part: f64| {
+            let (mut lo, mut hi) = (from, to);
+            for _ in 0..40 {
+                let middle = (lo + hi) / 2.0;
+                if self.power(from, middle) < part * total { lo = middle } else { hi = middle }
+            }
+            (lo + hi) / 2.0
+        };
+        let outside = (1.0 - fraction.clamp(0.0, 1.0)) / 2.0;
+        Some((at(outside), at(1.0 - outside)))
+    }
+}
+
+/// The channel whose power is measured, with the one on either side.
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ChannelSetup {
+    pub on: bool,
+    /// Its middle and width in hertz.
+    pub centre: f64,
+    pub width: f64,
+    /// From its middle to that of an adjacent channel, which is as wide.
+    pub spacing: f64,
+    /// The part of the power the occupied bandwidth holds, in percent.
+    pub percent: f64,
+}
+
+impl Default for ChannelSetup {
+    fn default() -> Self {
+        ChannelSetup { on: false, centre: 1000.0, width: 500.0, spacing: 1000.0, percent: 99.0 }
+    }
+}
+
+impl ChannelSetup {
+    pub fn sanitize(&mut self) {
+        let within = |v: f64, d: f64, lo: f64, hi: f64| if v.is_finite() { v.clamp(lo, hi) } else { d };
+        self.centre = within(self.centre, 1000.0, 0.0, 1e9);
+        self.width = within(self.width, 500.0, 1e-3, 1e9);
+        self.spacing = within(self.spacing, 1000.0, 1e-3, 1e9);
+        self.percent = within(self.percent, 99.0, 50.0, 99.99);
+    }
+
+    /// The edges of the channel `side` places away: -1 below, 0 itself, 1 above.
+    pub fn band(&self, side: i32) -> (f64, f64) {
+        let middle = self.centre + side as f64 * self.spacing;
+        (middle - self.width / 2.0, middle + self.width / 2.0)
+    }
+
+    /// Powers below, in and above the channel; `None` where a channel does not lie
+    /// within the spectrum.
+    pub fn powers(&self, s: &Spectrum) -> [Option<f64>; 3] {
+        [-1, 0, 1].map(|side| {
+            let (a, b) = self.band(side);
+            (a >= 0.0 && b <= s.max_hz()).then(|| s.power(a, b))
+        })
     }
 }
 
@@ -492,10 +579,11 @@ pub fn spectrum(d: &[f32], dt: f64, window: Window) -> Option<Spectrum> {
     let size = d.len().next_power_of_two();
     let mut re = vec![0.0; size];
     let mut im = vec![0.0; size];
-    let mut gain = 0.0;
+    let (mut gain, mut squares) = (0.0, 0.0);
     for (i, &x) in d.iter().enumerate() {
         let w = window.weight(i, d.len());
         gain += w;
+        squares += w * w;
         re[i] = if x.is_finite() { x as f64 * w } else { 0.0 };
     }
     fft(&mut re, &mut im);
@@ -508,7 +596,8 @@ pub fn spectrum(d: &[f32], dt: f64, window: Window) -> Option<Spectrum> {
         })
         .collect();
     let padding = size as f64 / d.len() as f64;
-    Some(Spectrum { bin_hz: 1.0 / (size as f64 * dt), db, window, padding })
+    let enbw = size as f64 * squares / (gain * gain);
+    Some(Spectrum { bin_hz: 1.0 / (size as f64 * dt), db, window, padding, enbw })
 }
 
 /// The phase of the component at or beside `hz`: that of a cosine at time 0, in
@@ -724,6 +813,36 @@ mod tests {
         }
         assert!(phase_at(&[0.0; 8], 0.0, DT, Window::Hann, 100.0).is_none());
         assert!(phase_at(&[0.0; 100], 0.0, DT, Window::Hann, 0.0).is_none());
+    }
+
+    #[test]
+    fn channel_power_and_occupied_bandwidth() {
+        // Two tones of 1 V and 0.1 V peak.
+        let n = 5000;
+        let d: Vec<f32> =
+            tone(n, 50_000.0, 1.0, 0.2).iter().zip(tone(n, 80_000.0, 0.1, 0.0)).map(|(&a, b)| a + b).collect();
+        for window in Window::ALL {
+            let s = spectrum(&d, DT, window).unwrap();
+            let ch = ChannelSetup { on: true, centre: 50_000.0, width: 10_000.0, spacing: 30_000.0, percent: 99.0 };
+            let [below, main, above] = ch.powers(&s).map(Option::unwrap);
+            // Half the square of the peak, and the neighbour 20 dB down.
+            let tolerance = if window == Window::Rectangular { 0.02 } else { 0.002 };
+            assert!((main - 0.5).abs() < tolerance, "{window:?}: {main}");
+            assert!((10.0 * (above / main).log10() + 20.0).abs() < 0.5, "{window:?}: {above}");
+            assert!(below < 1e-3, "{window:?}: {below}");
+            // 99 % of 1.01 parts holds the strong tone only to its upper skirt, 99.9 %
+            // reaches the weak one. The level at 0 Hz is left out.
+            // The rectangular window leaks too far to say how wide anything is.
+            if window != Window::Rectangular {
+                let (a, b) = s.occupied(0.0, 200_000.0, 0.999).unwrap();
+                assert!(a > 40_000.0 && a <= 50_100.0 && b > 79_000.0 && b < 90_000.0, "{window:?}: {a} {b}");
+                let (a, b) = s.occupied(0.0, 200_000.0, 0.9).unwrap();
+                assert!(a > 49_000.0 && b < 51_000.0, "{window:?}: {a} {b}");
+            }
+        }
+        let s = spectrum(&d, DT, Window::Hann).unwrap();
+        let ch = ChannelSetup { centre: 1000.0, width: 500.0, spacing: 5000.0, ..Default::default() };
+        assert!(ch.powers(&s)[0].is_none() && ch.powers(&s)[1].is_some());
     }
 
     #[test]

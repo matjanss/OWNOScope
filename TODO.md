@@ -54,7 +54,10 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 - [x] Kaiser window (the other five of the spec are there) (SW, §15)
       Done: β from 2 to 14 (8.6 unless changed), in the spectrum view and the
       spectrogram.
-- [ ] Channel power, occupied and adjacent-channel bandwidth (SW, §15)
+- [x] Channel power, occupied and adjacent-channel bandwidth (SW, §15)
+      Done: A channel of any centre and width, the one on either side in dBc, and the
+      bandwidth holding 99 % (or another part) of the power in view, without 0 Hz. Of
+      the spectrum shown, so an average one steadies noise. Bench case "channel power".
 
 ### Run 10: video trigger, trigger coupling, gapless logging (USB)
 - [ ] Video trigger (Yes, USB, §4; needs a video signal to test)

@@ -135,6 +135,7 @@ pub struct Saved {
     fft_limit_line: bool,
     /// Draw a narrow span in finer steps than the record's transform has.
     fft_zoom: bool,
+    fft_channel: spectrum::ChannelSetup,
     /// The phases of the frequencies found, below the spectrum.
     fft_phase: bool,
     /// Show THD, SNR and the like on the spectrum.
@@ -222,6 +223,7 @@ impl Default for Saved {
             fft_excursion: 6.0,
             fft_limit_line: true,
             fft_zoom: true,
+            fft_channel: Default::default(),
             fft_phase: false,
             fft_quality: false,
             fft_linear: false,
@@ -319,6 +321,7 @@ impl Saved {
         s.fft_span = s.fft_span.min(views::SPANS.len() - 1);
         let frequency = |hz: f64| (hz.is_finite() && hz >= 0.0).then_some(hz);
         s.fft_from = frequency(s.fft_from).unwrap_or(0.0);
+        s.fft_channel.sanitize();
         s.fft_marker = s.fft_marker.and_then(frequency);
         s.fft_reference = s.fft_reference.and_then(frequency);
         s.fft_ref = s.fft_ref.filter(|v| v.is_finite()).map(|v| v.clamp(-200.0, 200.0));
@@ -1650,6 +1653,7 @@ mod tests {
             fft_cursors: true,
             fft_cursor: [1000.0, 3000.0],
             fft_phase: true,
+            fft_channel: spectrum::ChannelSetup { on: true, ..Default::default() },
             fft_marker: Some(1000.0),
             fft_window: Window::Hamming,
             // Enough periods on screen to separate the harmonics.

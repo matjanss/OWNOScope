@@ -102,6 +102,31 @@ impl Levels {
     }
 }
 
+/// The lines about the channel measured: its power, the adjacent ones against it, and
+/// the occupied bandwidth of what lies between the edges of the view.
+fn channel_text(s: &spectrum::Spectrum, ch: &spectrum::ChannelSetup, view: (f64, f64), levels: Levels) -> String {
+    let [below, main, above] = ch.powers(s);
+    let db = |power: f64| 10.0 * power.max(1e-18).log10();
+    let (from, to) = ch.band(0);
+    let power = main.map_or("outside the spectrum".into(), |p| levels.text(db(p) as f32));
+    let beside = |p: Option<f64>| match p.zip(main) {
+        Some((p, main)) => format!("{:.1} dBc", db(p) - db(main)),
+        None => "--".into(),
+    };
+    let occupied = match s.occupied(view.0, view.1, ch.percent / 100.0) {
+        Some((a, b)) => format!("{} ({} to {})", fmt_si(b - a, "Hz"), fmt_si(a, "Hz"), fmt_si(b, "Hz")),
+        None => "--".into(),
+    };
+    format!(
+        "Channel {} to {}: {power}\nAdjacent: below {}, above {}\n{} % of the power in view: {occupied}",
+        fmt_si(from, "Hz"),
+        fmt_si(to, "Hz"),
+        beside(below),
+        beside(above),
+        ch.percent,
+    )
+}
+
 /// The next 1, 2 or 5 times a power of ten at or above `v`.
 fn nice_step(v: f64) -> f64 {
     let ten = 10f64.powf(v.log10().floor());
@@ -491,6 +516,16 @@ impl OscApp {
             plot.top() + down as f32 * plot.height()
         };
         let clip = ui.painter_at(plot);
+        // The channels measured, behind the trace.
+        let channel = self.s.fft_channel;
+        if channel.on {
+            for side in -1..=1 {
+                let (a, b) = channel.band(side);
+                let area = Rect::from_x_y_ranges(x_of(a)..=x_of(b), plot.y_range());
+                let colour = pal.delay.gamma_multiply(if side == 0 { 0.16 } else { 0.07 });
+                clip.rect_filled(area, 0.0, colour);
+            }
+        }
 
         // One point per pixel column, keeping the highest bin so narrow peaks survive.
         let bins = ((until / spec.bin_hz).ceil() as usize + 1).min(spec.db.len());
@@ -694,6 +729,13 @@ impl OscApp {
             ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
         }
 
+        let mut taken_below = 0.0;
+        if channel.on {
+            let text = channel_text(&spec, &channel, (from, until), levels);
+            taken_below = pal.overlay_size(&clip, &text).y + 3.0;
+            pal.overlay_box(&clip, plot.right_bottom() - vec2(6.0, 6.0), Align2::RIGHT_BOTTOM, &text, pal.text);
+        }
+
         // Reading under the mouse pointer.
         if let Some(p) = resp.hover_pos().filter(|p| plot.contains(*p)) {
             let hz = from + ((p.x - plot.left()) / plot.width()) as f64 * span;
@@ -704,7 +746,8 @@ impl OscApp {
             };
             clip.line_segment([pos2(p.x, plot.top()), pos2(p.x, plot.bottom())], Stroke::new(1.0, pal.cursor));
             let text = format!("{}  {}", fmt_si(hz, "Hz"), levels.text(level));
-            pal.overlay_box(&clip, plot.right_bottom() - vec2(6.0, 18.0), Align2::RIGHT_BOTTOM, &text, pal.cursor);
+            let at = plot.right_bottom() - vec2(6.0, 18.0_f32.max(taken_below + 6.0));
+            pal.overlay_box(&clip, at, Align2::RIGHT_BOTTOM, &text, pal.cursor);
         }
     }
 

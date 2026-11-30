@@ -787,6 +787,7 @@ impl OscApp {
     pub(super) fn views_box(&mut self, ui: &mut Ui) {
         let colours = self.ui_colours();
         let mut marker = None;
+        let mut centre = false;
         let source = self.s.fft_source;
         let rate = self.sample_rate();
         egui::CollapsingHeader::new(RichText::new("Views").strong()).default_open(cfg!(test)).show(ui, |ui| {
@@ -941,6 +942,34 @@ impl OscApp {
                         "Zoom FFT (chirp-Z): the span is computed at every pixel, so a peak and its level \
                          read finely. Two frequencies must still be as far apart as before to show as two",
                     );
+                    ui.checkbox(&mut s.fft_channel.on, "Channel power and bandwidth").on_hover_text(
+                        "Power in a channel and in the one on either side, and the width that holds most of the \
+                         power on screen",
+                    );
+                    if s.fft_channel.on {
+                        let ch = &mut s.fft_channel;
+                        egui::Grid::new("chanp").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
+                            let step = (width / 500.0).max(0.1);
+                            for (name, value) in
+                                [("Centre", &mut ch.centre), ("Width", &mut ch.width), ("Spacing", &mut ch.spacing)]
+                            {
+                                ui.label(name);
+                                let drag = egui::DragValue::new(value).speed(step).range(1e-3..=full);
+                                ui.add(
+                                    drag.custom_formatter(|v, _| fmt_si(v, "Hz"))
+                                        .custom_parser(super::bode_window::parse_frequency),
+                                );
+                                ui.end_row();
+                            }
+                            ui.label("Occupied");
+                            let drag = egui::DragValue::new(&mut ch.percent).speed(0.1).range(50.0..=99.99);
+                            ui.add(drag.suffix(" % of the power"));
+                            ui.end_row();
+                        });
+                        if ui.button("Centre on the marker or peak").clicked() {
+                            centre = true;
+                        }
+                    }
                     ui.checkbox(&mut s.fft_phase, "Phase of each frequency").on_hover_text(
                         "Below the spectrum, for the capture on screen: 0° is a cosine at its peak at the trigger, \
                          a sine rising there reads −90°",
@@ -968,6 +997,12 @@ impl OscApp {
         });
         if let Some(to) = marker {
             self.move_marker(to);
+        }
+        if centre {
+            let peak = || self.spectrum().and_then(|(s, _)| s.peak()).map(|p| p.0);
+            if let Some(hz) = self.s.fft_marker.or_else(peak) {
+                self.s.fft_channel.centre = hz;
+            }
         }
         // The other channel's captures must not join those of this one.
         if self.s.fft_source != source {
