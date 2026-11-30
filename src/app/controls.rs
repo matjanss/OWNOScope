@@ -514,6 +514,8 @@ impl OscApp {
 
     pub(super) fn views_box(&mut self, ui: &mut Ui) {
         let colours = self.ui_colours();
+        let mut marker = None;
+        let source = self.s.fft_source;
         let rate = self.sample_rate();
         egui::CollapsingHeader::new(RichText::new("Views").strong()).default_open(cfg!(test)).show(ui, |ui| {
             let s = &mut self.s;
@@ -595,14 +597,70 @@ impl OscApp {
                             });
                         ui.end_row();
                     });
+                    ui.horizontal_wrapped(|ui| {
+                        use crate::spectrum::TraceMode;
+                        ui.label("Trace");
+                        egui::ComboBox::from_id_salt("fftm").width(110.0).selected_text(s.fft_mode.label()).show_ui(
+                            ui,
+                            |ui| {
+                                for m in TraceMode::ALL {
+                                    ui.selectable_value(&mut s.fft_mode, m, m.label());
+                                }
+                            },
+                        );
+                        if s.fft_mode != TraceMode::Live {
+                            ui.label(format!("{} captures", self.spectrum_hold.count));
+                            if ui.small_button("Reset").clicked() {
+                                self.spectrum_hold.clear();
+                                self.held_up_to = 0;
+                            }
+                        }
+                    });
+                    let full = rate / 2.0;
+                    let width = full * SPANS[s.fft_span.min(SPANS.len() - 1)];
+                    if width < full {
+                        ui.horizontal(|ui| {
+                            ui.label("Starts at");
+                            ui.add(
+                                egui::DragValue::new(&mut s.fft_from)
+                                    .speed(width / 200.0)
+                                    .range(0.0..=full - width)
+                                    .custom_formatter(|v, _| fmt_si(v, "Hz")),
+                            )
+                            .on_hover_text("Or drag the spectrum sideways");
+                        });
+                    }
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label("Marker");
+                        for (name, to, hint) in
+                            [("Peak", 0, "The strongest"), ("◀ peak", -1, "Next lower"), ("peak ▶", 1, "Next higher")]
+                        {
+                            if ui.small_button(name).on_hover_text(hint).clicked() {
+                                marker = Some(to);
+                            }
+                        }
+                        if s.fft_marker.is_some() {
+                            if ui.small_button("Δ").on_hover_text("Compare with this place").clicked() {
+                                s.fft_reference = s.fft_marker;
+                            }
+                            if ui.small_button("Off").clicked() {
+                                (s.fft_marker, s.fft_reference) = (None, None);
+                            }
+                        }
+                    });
+                    ui.checkbox(&mut s.fft_limit_line, "8-bit limit line")
+                        .on_hover_text("45 dB below the strongest: what lies lower may be the converter's own doing");
+                    ui.checkbox(&mut s.fft_quality, "Quality: THD, SNR, SINAD, SFDR, ENOB")
+                        .on_hover_text("Of the strongest tone in the capture on screen");
                     ui.horizontal(|ui| {
                         let toggled = ui.checkbox(&mut s.fft_cursors, "Cursors").changed();
-                        let span = rate / 2.0 * SPANS[s.fft_span.min(SPANS.len() - 1)];
+                        let from = s.fft_from.min(full - width);
+                        let span = from + width;
                         let [a, b] = s.fft_cursor;
                         // Place them where they can be seen.
                         let hidden = a == b || a.max(b) > span;
                         if s.fft_cursors && (toggled && hidden || ui.button("Put on screen").clicked()) {
-                            s.fft_cursor = [span * 0.25, span * 0.5];
+                            s.fft_cursor = [from + width * 0.25, from + width * 0.5];
                         }
                     });
                     ui.toggle_value(&mut self.show_components, "Frequency list")
@@ -611,6 +669,13 @@ impl OscApp {
                 }
             });
         });
+        if let Some(to) = marker {
+            self.move_marker(to);
+        }
+        // The other channel's captures must not join those of this one.
+        if self.s.fft_source != source {
+            self.clear_spectrum_hold();
+        }
     }
 
     pub(super) fn connection_box(&mut self, ui: &mut Ui) {

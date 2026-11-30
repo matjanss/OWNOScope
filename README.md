@@ -67,6 +67,12 @@ No Java, no Mono, no libusb: one Rust program for macOS (Apple silicon), Linux a
 - XY plot, and FFT spectrum: five window shapes, dB or linear RMS
   scale, peak and pointer readout, two frequency cursors (drag them on the
   spectrum), and a list of the frequencies found, which can be copied
+- Spectrum over many captures: average, peak hold or min hold, with a count; a marker
+  (peak, next peak left or right, click) and a second to compare with; harmonic numbers
+  in the list and on the plot; a dashed line 45 dB below the strongest, under which
+  8-bit data is not to be trusted; any start frequency (drag the spectrum sideways);
+  THD, SNR, SINAD, SFDR and effective bits of the strongest tone, with what an ideal
+  8-bit converter would give at that swing
 - Serial (UART) decoding of one or both channels: automatic or fixed bit rate, 5 to 9
   data bits, one or two stop bits, either bit order, parity, high or low idle level.
   Characters are boxed on the screen and listed with their times; the list can be

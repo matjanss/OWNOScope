@@ -101,6 +101,18 @@ pub struct Saved {
     fft_window: Window,
     /// Index into the list of frequency spans.
     fft_span: usize,
+    /// Frequency at the left edge of the spectrum.
+    fft_from: f64,
+    fft_mode: spectrum::TraceMode,
+    /// The frequency marker, when set, and the one it is compared with.
+    fft_marker: Option<f64>,
+    fft_reference: Option<f64>,
+    /// How far in dB a peak must rise to be listed and marked.
+    fft_excursion: f32,
+    /// Draw the line below which 8 bits cannot be believed.
+    fft_limit_line: bool,
+    /// Show THD, SNR and the like on the spectrum.
+    fft_quality: bool,
     /// Spectrum in RMS volts or amps instead of dB.
     fft_linear: bool,
     fft_cursors: bool,
@@ -161,6 +173,13 @@ impl Default for Saved {
             fft_source: 0,
             fft_window: Window::Hann,
             fft_span: 0,
+            fft_from: 0.0,
+            fft_mode: Default::default(),
+            fft_marker: None,
+            fft_reference: None,
+            fft_excursion: 6.0,
+            fft_limit_line: true,
+            fft_quality: false,
             fft_linear: false,
             fft_cursors: false,
             fft_cursor: [0.0; 2],
@@ -233,6 +252,11 @@ impl Saved {
             s.zoom_middle = 0.0;
         }
         s.fft_span = s.fft_span.min(views::SPANS.len() - 1);
+        let frequency = |hz: f64| (hz.is_finite() && hz >= 0.0).then_some(hz);
+        s.fft_from = frequency(s.fft_from).unwrap_or(0.0);
+        s.fft_marker = s.fft_marker.and_then(frequency);
+        s.fft_reference = s.fft_reference.and_then(frequency);
+        s.fft_excursion = if s.fft_excursion.is_finite() { s.fft_excursion.clamp(0.0, 60.0) } else { 6.0 };
         if !s.zoom_centre.is_finite() {
             s.zoom_centre = 0.0;
         }
@@ -259,6 +283,8 @@ enum Drag {
     CursorT(usize),
     CursorV(usize),
     CursorF(usize),
+    /// Moving the spectrum sideways; the frequency that was at its left edge.
+    Spectrum(f64),
     /// Moving the zoom window; where it was taken hold of, from its middle.
     Zoom(egui::Vec2),
     /// Selecting an area to zoom into, from this corner.
@@ -343,6 +369,9 @@ pub struct OscApp {
     /// The column of the log charted.
     log_shown: usize,
     show_mask: bool,
+    /// The spectrum over many captures, and the number of the last one in it.
+    spectrum_hold: spectrum::Hold,
+    held_up_to: u64,
     /// The next drag over the screen makes a mask zone.
     drawing_zone: bool,
     screen: display::Screen,
@@ -443,6 +472,8 @@ impl OscApp {
             awake: None,
             log_shown: 0,
             show_mask: false,
+            spectrum_hold: Default::default(),
+            held_up_to: 0,
             drawing_zone: false,
             screen: Default::default(),
             dark: true,
@@ -501,6 +532,7 @@ impl OscApp {
             // Statistics and afterglow of different ranges or sources don't mix.
             if self.frame.as_ref().is_some_and(|old| analysis::comparable(old) != analysis::comparable(&f)) {
                 self.reset_statistics();
+                self.clear_spectrum_hold();
                 self.history.clear();
             }
             // A moving trace would only smear.
@@ -513,6 +545,7 @@ impl OscApp {
                 self.history.pop_front();
             }
             self.frame = Some(f);
+            self.collect_spectrum();
             // Analyse the new capture, but remember what the last one was analysed for.
             if let Some(old) = &mut self.analyzed {
                 old.0 = f64::NAN;
@@ -523,6 +556,33 @@ impl OscApp {
                 self.collect_statistics();
             }
         }
+    }
+
+    /// Add the captures not seen yet to a spectrum that is held over many.
+    fn collect_spectrum(&mut self) {
+        let Some(newest) = self.frame.clone() else { return };
+        if !self.s.fft || self.s.fft_mode == spectrum::TraceMode::Live {
+            return;
+        }
+        // Everything the history has, so that a peak between two pictures counts too.
+        let mut frames = self.shared.history.lock().unwrap().newer_than(self.held_up_to);
+        if self.held_up_to == 0 || !frames.iter().any(|f| f.seq == newest.seq) {
+            frames = vec![newest.clone()];
+        }
+        self.held_up_to = newest.seq;
+        for f in frames {
+            // Captures made with other ranges don't belong together.
+            if analysis::comparable(&f) == analysis::comparable(&newest)
+                && let Some((s, _)) = self.spectrum_of(&f)
+            {
+                self.spectrum_hold.add(self.s.fft_mode, s);
+            }
+        }
+    }
+
+    fn clear_spectrum_hold(&mut self) {
+        self.spectrum_hold.clear();
+        self.held_up_to = 0;
     }
 
     /// A changed probe ratio or current display also applies to the capture on screen.
@@ -588,6 +648,7 @@ impl OscApp {
         if self.stats_gate != gate {
             self.stats_gate = gate;
             self.reset_statistics();
+            self.clear_spectrum_hold();
         }
         let (from, to) = self.span();
         let view = (from, to, self.s.delay, self.s.math);
@@ -1464,6 +1525,52 @@ mod tests {
         app.show_failures();
         pass(&mut app);
         assert_eq!(app.history_place(), Some((0, 1)));
+        app.on_exit();
+    }
+
+    #[test]
+    fn the_spectrum_holds_marks_and_rates_the_signal() {
+        use spectrum::TraceMode;
+        let s = Saved {
+            fft: true,
+            fft_mode: TraceMode::PeakHold,
+            fft_quality: true,
+            fft_span: 3,
+            // 2 ms/div, for several periods in the record.
+            settings: Settings { tdiv_idx: 17, ..Settings::default() },
+            ..Saved::default()
+        };
+        let mut app = draw(s, [1360.0, 820.0]);
+        assert!(app.spectrum_hold.count >= 2, "{}", app.spectrum_hold.count);
+        app.move_marker(0);
+        let first = app.s.fft_marker.unwrap();
+        assert!((first - 1000.0).abs() < 20.0, "{first}");
+        // A square wave: the next peak up is the third harmonic.
+        app.move_marker(1);
+        assert!((app.s.fft_marker.unwrap() - 3000.0).abs() < 30.0);
+        app.move_marker(-1);
+        assert!((app.s.fft_marker.unwrap() - first).abs() < 1.0);
+        app.s.fft_reference = Some(first);
+        app.move_marker(1);
+        let text = app.quality_text().unwrap();
+        assert!(text.contains("THD") && text.contains("8-bit"), "{text}");
+        let ctx = egui::Context::default();
+        for (linear, from, size) in [(false, 2000.0, [1360.0, 820.0]), (true, 1e12, [900.0, 560.0])] {
+            (app.s.fft_linear, app.s.fft_from, app.show_components) = (linear, from, true);
+            for _ in 0..2 {
+                let input = egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size.into())),
+                    ..Default::default()
+                };
+                let mut output = ctx.run_ui(input, |ui| app.draw(ui));
+                output.textures_delta.clear();
+            }
+        }
+        // A marker out of view brings the view with it.
+        app.s.fft_from = 0.0;
+        app.s.fft_marker = None;
+        app.s.fft_span = views::SPANS.len() - 1;
+        app.move_marker(0);
         app.on_exit();
     }
 

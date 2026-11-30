@@ -370,7 +370,7 @@ impl OscApp {
                 Drag::CursorT(i) => self.s.cursor_t[i] = x_to_t(p.x.clamp(plot.left(), plot.right())),
                 Drag::CursorV(i) => self.s.cursor_v[i] = y_to_cursor(p.y.clamp(plot.top(), plot.bottom())),
                 // Dragged on the spectrum, never on this screen.
-                Drag::CursorF(_) => {}
+                Drag::CursorF(_) | Drag::Spectrum(_) => {}
             }
         }
         if resp.drag_stopped() {

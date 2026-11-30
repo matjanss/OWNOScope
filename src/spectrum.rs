@@ -63,6 +63,7 @@ impl Window {
     }
 }
 
+#[derive(Clone)]
 pub struct Spectrum {
     /// Width of one bin in hertz.
     pub bin_hz: f64,
@@ -164,6 +165,228 @@ impl Spectrum {
         }
         found[1..].iter().map(|&i| Component { hz: self.refined(i), db: self.db[i] }).collect()
     }
+}
+
+/// How far below the strongest component a spectrum of an 8-bit converter can be
+/// believed: below that, spurs of the converter itself are as likely as signal.
+pub const RELIABLE_DB: f32 = 45.0;
+
+impl Spectrum {
+    /// Whether the peak nearest `hz` rises at least `excursion` dB above the lowest
+    /// level on the way to anything higher, on both sides.
+    pub fn stands_out(&self, hz: f64, excursion: f32) -> bool {
+        let mut i = ((hz / self.bin_hz).round().max(0.0) as usize).min(self.db.len() - 1);
+        // To the top of the peak.
+        while i + 1 < self.db.len() && self.db[i + 1] > self.db[i] {
+            i += 1;
+        }
+        while i > 0 && self.db[i - 1] > self.db[i] {
+            i -= 1;
+        }
+        let top = self.db[i];
+        let dip = |side: &mut dyn Iterator<Item = &f32>| {
+            let mut low = top;
+            for &v in side {
+                if v > top {
+                    break;
+                }
+                low = low.min(v);
+            }
+            low
+        };
+        let left = dip(&mut self.db[..i].iter().rev());
+        let right = dip(&mut self.db[i + 1..].iter());
+        top - left.max(right) >= excursion
+    }
+
+    /// The components that stand out by `excursion` dB, strongest first.
+    pub fn markable(&self, most: usize, excursion: f32) -> Vec<Component> {
+        let mut found = self.components(most);
+        found.retain(|c| self.stands_out(c.hz, excursion));
+        found
+    }
+
+    /// Which harmonic of `fundamental` a frequency is, 1 for itself.
+    pub fn harmonic(&self, hz: f64, fundamental: f64) -> Option<u32> {
+        let n = (hz / fundamental).round();
+        // A bin or so of the unpadded record, and the error the fundamental brings.
+        let slack = self.bin_hz * self.padding + 0.001 * hz;
+        (n >= 1.0 && (hz - n * fundamental).abs() <= slack.min(0.25 * fundamental)).then_some(n as u32)
+    }
+}
+
+/// What a spectrum shows over many captures.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub enum TraceMode {
+    /// The capture on screen.
+    #[default]
+    Live,
+    /// The mean power of each bin.
+    Average,
+    PeakHold,
+    MinHold,
+}
+
+impl TraceMode {
+    pub const ALL: [TraceMode; 4] = [TraceMode::Live, TraceMode::Average, TraceMode::PeakHold, TraceMode::MinHold];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            TraceMode::Live => "Each capture",
+            TraceMode::Average => "Average",
+            TraceMode::PeakHold => "Peak hold",
+            TraceMode::MinHold => "Min hold",
+        }
+    }
+}
+
+/// Spectra collected into one.
+#[derive(Default)]
+pub struct Hold {
+    pub count: u64,
+    mode: TraceMode,
+    /// Power or level of each bin, as the mode needs.
+    bins: Vec<f64>,
+    /// The latest spectrum, whose frequency scale and window the result has.
+    like: Option<Spectrum>,
+}
+
+impl Hold {
+    pub fn clear(&mut self) {
+        *self = Hold::default();
+    }
+
+    /// Add a spectrum. Another mode, window or frequency scale starts again.
+    pub fn add(&mut self, mode: TraceMode, s: Spectrum) {
+        let same = self.mode == mode
+            && self
+                .like
+                .as_ref()
+                .is_some_and(|l| l.bin_hz == s.bin_hz && l.db.len() == s.db.len() && l.window == s.window);
+        if !same {
+            self.clear();
+            self.mode = mode;
+        }
+        let values = s.db.iter().map(|&db| match mode {
+            TraceMode::Average => 10f64.powf(db as f64 / 10.0),
+            _ => db as f64,
+        });
+        if self.count == 0 {
+            self.bins = values.collect();
+        } else {
+            for (held, v) in self.bins.iter_mut().zip(values) {
+                *held = match mode {
+                    TraceMode::Live => v,
+                    TraceMode::Average => *held + v,
+                    TraceMode::PeakHold => held.max(v),
+                    TraceMode::MinHold => held.min(v),
+                };
+            }
+        }
+        self.count += 1;
+        self.like = Some(s);
+    }
+
+    pub fn result(&self, mode: TraceMode) -> Option<Spectrum> {
+        let mut s = self.like.clone().filter(|_| self.mode == mode)?;
+        for (db, &v) in s.db.iter_mut().zip(&self.bins) {
+            *db = match mode {
+                TraceMode::Average => (10.0 * (v / self.count as f64).max(FLOOR * FLOOR).log10()) as f32,
+                _ => v as f32,
+            };
+        }
+        Some(s)
+    }
+}
+
+/// How clean a single tone is.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Quality {
+    pub fundamental: f64,
+    /// Harmonics 2 to 10 against the fundamental, as a ratio of amplitudes.
+    pub thd: f64,
+    /// Fundamental over everything but it, its harmonics and 0 Hz, in dB.
+    pub snr: f64,
+    /// Fundamental over everything but it and 0 Hz, in dB.
+    pub sinad: f64,
+    /// Fundamental over the strongest other peak, in dB.
+    pub sfdr: f64,
+}
+
+/// Harmonics counted as distortion.
+const HARMONICS: u32 = 10;
+
+/// Effective bits for a signal-to-noise-and-distortion ratio, of a signal that fills
+/// `fill` of the converter's range.
+pub fn enob(sinad: f64, fill: f64) -> f64 {
+    (sinad - 20.0 * fill.clamp(1e-6, 1.0).log10() - 1.76) / 6.02
+}
+
+/// The signal-to-noise ratio an ideal 8-bit converter gives a sine that fills `fill`
+/// of its range.
+pub fn ideal_snr(fill: f64) -> f64 {
+    6.02 * 8.0 + 1.76 + 20.0 * fill.clamp(1e-6, 1.0).log10()
+}
+
+/// Quality of the strongest tone in a record. A Blackman-Harris window is used,
+/// whose leakage lies far below what 8 bits can show.
+pub fn quality(d: &[f32], dt: f64) -> Option<Quality> {
+    let s = spectrum(d, dt, Window::BlackmanHarris)?;
+    let reach = (s.window.lobe() * s.padding).ceil() as usize + 1;
+    let n = s.db.len();
+    if n <= 4 * reach {
+        return None;
+    }
+    let power: Vec<f64> = s.db.iter().map(|&db| 10f64.powf(db as f64 / 10.0)).collect();
+    // The strongest bin clear of the 0 Hz level.
+    let peak = (reach + 1..n).max_by(|&a, &b| power[a].total_cmp(&power[b]))?;
+    let fundamental = s.refined(peak);
+    // What each bin belongs to: 0 Hz first, then the fundamental and its harmonics.
+    let mut taken = vec![false; n];
+    let take = |taken: &mut [bool], centre: usize| -> (f64, f64) {
+        let (mut sum, mut top) = (0.0, 0.0f64);
+        for i in centre.saturating_sub(reach)..(centre + reach + 1).min(n) {
+            if !taken[i] {
+                taken[i] = true;
+                sum += power[i];
+                top = top.max(power[i]);
+            }
+        }
+        (sum, top)
+    };
+    take(&mut taken, 0);
+    let (first, top) = take(&mut taken, peak);
+    // The strongest thing apart from 0 Hz and the fundamental.
+    let spur = (0..n).filter(|&i| !taken[i]).map(|i| power[i]).fold(0.0f64, f64::max);
+    let sample_rate = 1.0 / dt;
+    let mut harmonics = 0.0;
+    for h in 2..=HARMONICS {
+        // Above half the sample rate a harmonic folds back.
+        let at = (fundamental * h as f64) % sample_rate;
+        let at = at.min(sample_rate - at);
+        harmonics += take(&mut taken, (at / s.bin_hz).round() as usize).0;
+    }
+    let (mut noise, mut counted) = (0.0, 0);
+    for i in 0..n {
+        if !taken[i] {
+            noise += power[i];
+            counted += 1;
+        }
+    }
+    if counted == 0 || first <= 0.0 {
+        return None;
+    }
+    // The noise under the peaks that were left out.
+    let below_dc = reach + 1;
+    noise *= (n - below_dc) as f64 / counted as f64;
+    let db = |ratio: f64| 10.0 * ratio.max(1e-30).log10();
+    Some(Quality {
+        fundamental,
+        thd: (harmonics / first).sqrt(),
+        snr: db(first / noise.max(1e-30)),
+        sinad: db(first / (noise + harmonics).max(1e-30)),
+        sfdr: db(top / spur.max(1e-30)),
+    })
 }
 
 /// Spectrum of samples taken `dt` seconds apart. The record is padded with zeros to
@@ -320,5 +543,77 @@ mod tests {
         assert_eq!(s.db.len(), 513);
         assert!((s.max_hz() - 500_000.0).abs() < 1e-6);
         assert!(spectrum(&[0.0; 4], DT, Window::Hann).is_none());
+    }
+
+    /// A tone with harmonics of given parts, in 8-bit steps if `steps` is set.
+    fn distorted(parts: &[(f64, f64)], steps: Option<f64>) -> Vec<f32> {
+        (0..5000)
+            .map(|i| {
+                let t = i as f64 * DT;
+                let v: f64 = parts.iter().map(|&(hz, a)| a * (TAU * hz * t).sin()).sum();
+                steps.map_or(v, |q| (v / q).round() * q) as f32
+            })
+            .collect()
+    }
+
+    #[test]
+    fn quality_of_a_tone_with_known_harmonics() {
+        let d = distorted(&[(12_345.0, 1.0), (24_690.0, 0.01), (37_035.0, 0.003)], None);
+        let q = quality(&d, DT).unwrap();
+        let want = (0.01f64.powi(2) + 0.003f64.powi(2)).sqrt();
+        assert!((q.fundamental - 12_345.0).abs() < 20.0);
+        assert!((q.thd - want).abs() < 0.0003, "{q:?}");
+        assert!((q.sfdr - 40.0).abs() < 0.5, "{q:?}");
+        assert!((q.sinad + 20.0 * want.log10()).abs() < 0.3, "{q:?}");
+        assert!(q.snr > 80.0, "{q:?}");
+    }
+
+    #[test]
+    fn an_ideal_8_bit_sine_reads_about_8_effective_bits() {
+        // Full range: 256 steps from peak to peak.
+        let d = distorted(&[(12_345.7, 1.0)], Some(2.0 / 256.0));
+        let q = quality(&d, DT).unwrap();
+        assert!((q.sinad - ideal_snr(1.0)).abs() < 1.5, "{q:?}");
+        assert!((enob(q.sinad, 1.0) - 8.0).abs() < 0.25);
+        // A quarter of the range loses two bits of ratio but not of the converter.
+        let d = distorted(&[(12_345.7, 0.25)], Some(2.0 / 256.0));
+        let q = quality(&d, DT).unwrap();
+        assert!((q.sinad - ideal_snr(0.25)).abs() < 2.5, "{q:?}");
+        assert!((enob(q.sinad, 0.25) - 8.0).abs() < 0.4);
+    }
+
+    #[test]
+    fn harmonics_are_numbered_and_small_bumps_do_not_stand_out() {
+        let d = distorted(&[(10_000.0, 1.0), (30_000.0, 0.3), (47_300.0, 0.1)], None);
+        let s = spectrum(&d, DT, Window::Hann).unwrap();
+        let found = s.markable(10, 6.0);
+        let numbers: Vec<Option<u32>> = found.iter().map(|c| s.harmonic(c.hz, found[0].hz)).collect();
+        assert_eq!(numbers, [Some(1), Some(3), None], "{found:?}");
+        assert!(s.stands_out(10_000.0, 40.0));
+        // More than any peak rises.
+        assert!(s.markable(10, 500.0).is_empty());
+    }
+
+    #[test]
+    fn held_spectra_average_and_keep_extremes() {
+        let at = |a: f64| spectrum(&tone(1000, 50_000.0, a, 0.0), DT, Window::FlatTop).unwrap();
+        let level = |s: Spectrum| s.level_at(50_000.0);
+        let mut hold = Hold::default();
+        for (mode, want) in [
+            // Mean power of 1 V and 0.5 V: 0.625 times that of 1 V.
+            (TraceMode::Average, -3.01 + 10.0 * 0.625f32.log10()),
+            (TraceMode::PeakHold, -3.01),
+            (TraceMode::MinHold, -9.03),
+        ] {
+            hold.add(mode, at(1.0));
+            hold.add(mode, at(0.5));
+            assert_eq!(hold.count, 2);
+            let got = level(hold.result(mode).unwrap());
+            assert!((got - want).abs() < 0.1, "{mode:?}: {got} for {want}");
+        }
+        // Another record length starts again.
+        hold.add(TraceMode::MinHold, spectrum(&tone(4000, 50_000.0, 1.0, 0.0), DT, Window::FlatTop).unwrap());
+        assert_eq!(hold.count, 1);
+        assert!(hold.result(TraceMode::Average).is_none());
     }
 }

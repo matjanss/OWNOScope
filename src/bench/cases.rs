@@ -16,7 +16,7 @@ use crate::settings::{
     Acquire, COUNTS_PER_DIV, Coupling, MathOp, Settings, Slope, SourcePref, TDIV, TrigKind, TrigMode, WidthIs,
     fmt_knob, fmt_si, nearest_tdiv,
 };
-use crate::spectrum::{self, Window};
+use crate::spectrum::{self, Hold, TraceMode, Window};
 
 use super::Rig;
 use super::generator::field;
@@ -372,6 +372,53 @@ fn mask_test(rig: &mut Rig) -> Check {
         return Err(format!("another duty cycle: {} passed, {} failed", bad.0, bad.1));
     }
     Ok(format!("the same signal passed {} times, with 30 % duty it failed {} times", good.0, bad.1))
+}
+
+/// The DAC's sine as a single tone, and a square wave's spectrum held over many
+/// captures.
+fn spectrum_quality(rig: &mut Rig) -> Check {
+    rig.signal(&["sine 1 10000"])?;
+    let mut s = base(100e-6);
+    (s.ch[0].coupling, s.ch[0].offset_div, s.trigger.level) = (Coupling::AC, 0.0, 0.0);
+    let frames = rig.capture(s, CAPTURES)?;
+    let d = frames[0].ch[0].as_ref().ok_or("no CH1")?;
+    let q = spectrum::quality(d, frames[0].dt).ok_or("no quality")?;
+    near("fundamental", q.fundamental, 10e3, 1500.0)?;
+    // A coarse DAC: some distortion, but a recognisable sine.
+    if !(0.001..0.15).contains(&q.thd) || !(15.0..55.0).contains(&q.sinad) || q.sfdr < q.sinad - 3.0 {
+        return Err(format!("{q:?}"));
+    }
+    rig.signal(&["square 1 1000"])?;
+    let frames = rig.capture(base(2e-3), CAPTURES)?;
+    let mut text = Vec::new();
+    let mut levels = Vec::new();
+    for mode in [TraceMode::PeakHold, TraceMode::Average, TraceMode::MinHold] {
+        let mut hold = Hold::default();
+        for f in &frames {
+            let d = f.ch[0].as_ref().ok_or("no CH1")?;
+            hold.add(mode, spectrum::spectrum(d, f.dt, Window::FlatTop).ok_or("no spectrum")?);
+        }
+        let held = hold.result(mode).ok_or("nothing held")?;
+        let found = held.markable(8, 6.0);
+        let first = found.first().ok_or("no peak")?;
+        near("held fundamental", first.hz, 1000.0, 25.0)?;
+        let third = found.iter().any(|c| held.harmonic(c.hz, first.hz) == Some(3));
+        if !third {
+            return Err(format!("no third harmonic in {}", mode.label()));
+        }
+        levels.push(held.level_at(5000.0));
+        text.push(format!("{} {:.1} dB", mode.label(), first.db));
+    }
+    if !(levels[0] >= levels[1] && levels[1] >= levels[2]) {
+        return Err(format!("peak, average and minimum out of order: {levels:?}"));
+    }
+    Ok(format!(
+        "sine THD {:.2} %, SINAD {:.1} dB, SFDR {:.1} dB; square: {}",
+        q.thd * 100.0,
+        q.sinad,
+        q.sfdr,
+        text.join(", ")
+    ))
 }
 
 fn spectrum_of_a_square(rig: &mut Rig) -> Check {
@@ -1384,6 +1431,7 @@ pub(super) fn all() -> Vec<Case> {
     cases.push(case("search", search_events));
     cases.push(case("slow log", slow_log));
     cases.push(case("mask test", mask_test));
+    cases.push(case("spectrum quality", spectrum_quality));
     cases.push(case("peak detect", peak_detect));
     cases.push(case("high resolution", high_resolution));
     cases

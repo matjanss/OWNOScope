@@ -96,14 +96,22 @@ Items, most useful first:
       captures are judged, in the capture thread. The newest 200 failures are kept
       apart and "Look at the failures" makes them the history. Beep off unless ticked.
       The mask is not saved with a setup. Bench case "mask test".
-- [ ] Spectrum trace modes: average, peak hold, min hold, with a count and reset
+- [x] Spectrum trace modes: average, peak hold, min hold, with a count and reset
       (SW, §15)
-- [ ] Spectrum markers: peak, next peak left and right, delta marker, excursion
+      Done: Held over every capture in the history, restarted by another range,
+      channel or window. Bench case "spectrum quality".
+- [x] Spectrum markers: peak, next peak left and right, delta marker, excursion
       threshold for the list; harmonic numbers in the list and on the plot; a line
       where 8-bit data stops being reliable (about 45 dB below the peak); a span that
       need not start at 0 Hz (OWA, SW, §15)
-- [ ] Spectrum quality readings: THD, SNR, SINAD, SFDR, ENOB, with a note of what the
+      Done: A peak must rise 6 dB (adjustable in the frequency list) above the dips
+      beside it. Harmonics are those of the strongest component. Click for the marker,
+      drag to move the span.
+- [x] Spectrum quality readings: THD, SNR, SINAD, SFDR, ENOB, with a note of what the
       8-bit converter itself limits them to (SW, §15)
+      Done: Of the strongest tone in the capture on screen, from a Blackman-Harris
+      transform whatever window is shown; harmonics 2 to 10, aliases folded. ENOB is
+      scaled to the full range. Bench: the DAC's sine reads THD 0.7 %, SINAD 32 dB.
 - [ ] Any probe ratio typed in, not only the fixed list (SW, §2)
 - [ ] Compare with a reference: difference trace and a number for how far apart they
       are (SW, §17; shares its tolerances

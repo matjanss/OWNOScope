@@ -379,6 +379,10 @@ not wait for it.
 - [ ] Mask test: make a mask, draw zones on both channels and remove one, Start, stop
       on a failure, "Look at the failures", and listen for the beep. (Bench "mask
       test"; window not yet looked at; the beep not heard.)
+- [ ] Spectrum: average, peak and min hold with the count and Reset; marker buttons,
+      click and Δ; harmonic numbers; the 8-bit line; "Starts at" and dragging with a
+      narrow span; the quality box on a sine, and whether the figures are plausible.
+      (Bench "spectrum quality"; screen not yet looked at.)
 
 ### Other platforms
 - [x] macOS (M4): download the release package; the scope connects, firmware downloads,

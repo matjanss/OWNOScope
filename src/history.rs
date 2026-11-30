@@ -68,7 +68,6 @@ impl History {
     }
 
     /// The captures newer than the one numbered `seq`.
-    #[allow(dead_code)]
     pub fn newer_than(&self, seq: u64) -> Vec<Arc<Frame>> {
         let from = self.frames.iter().rposition(|f| f.seq <= seq).map_or(0, |i| i + 1);
         self.frames.range(from..).cloned().collect()
