@@ -69,6 +69,7 @@ impl AutoSet {
         let mut s = current;
         s.running = true;
         s.trigger.mode = TrigMode::Auto;
+        (s.trigger.external, s.trigger.alternate) = (false, false);
         s.trigger.slope = Slope::Rising;
         s.trigger.kind = TrigKind::Edge;
         s.trigger.holdoff = *HOLDOFF_RANGE.start();

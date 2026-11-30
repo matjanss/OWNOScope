@@ -85,8 +85,20 @@ fn main() -> eframe::Result {
         }
         return Ok(());
     }
-    if args.iter().any(|a| a == "--calibrate") {
-        if let Err(e) = headless::calibrate(args.iter().any(|a| a == "--factory")) {
+    let gain = args.iter().position(|a| a == "--calibrate-gain");
+    if args.iter().any(|a| a == "--calibrate") || gain.is_some() {
+        let wanted = match gain {
+            Some(at) => match gain_request(args.get(at + 1), args.get(at + 2)) {
+                Some(w) => w,
+                None => {
+                    eprintln!("usage: --calibrate-gain <1|2> <volts on that input>");
+                    std::process::exit(2);
+                }
+            },
+            None if args.iter().any(|a| a == "--factory") => acquisition::CalState::Reset,
+            None => acquisition::CalState::Start,
+        };
+        if let Err(e) = headless::calibrate(wanted) {
             eprintln!("FAILED: {e}");
             std::process::exit(1);
         }
@@ -182,6 +194,8 @@ fn main() -> eframe::Result {
   --trigger-check           with a signal on CH1: test the trigger at every timebase
   --calibrate               with nothing on the inputs: calibrate the zero line
   --factory                 with --calibrate: go back to the factory calibration
+  --calibrate-gain <ch> <V> with a known steady voltage on channel 1 or 2: set the
+                            amplification of the ranges it fits
   --bench [name]            with the signal generator on CH1 and CH2: run the bench tests
   --siggen <commands>       send commands to the signal generator, separated by ;
   --port <serial port>      the signal generator, for --bench and --siggen"
@@ -312,6 +326,13 @@ fn attach_console() {
 }
 
 /// Headless USB check: open the scope, read its flash, load the FPGA, print the log.
+/// The channel and voltage after `--calibrate-gain`.
+fn gain_request(channel: Option<&String>, volts: Option<&String>) -> Option<acquisition::CalState> {
+    let channel: usize = channel?.parse().ok().filter(|c| (1..=2).contains(c))?;
+    let volts: f64 = volts?.parse().ok().filter(|v: &f64| v.is_finite())?;
+    Some(acquisition::CalState::Gain(channel - 1, volts))
+}
+
 fn probe(download: bool) {
     let Some(info) = vds1022::find() else {
         println!("no VDS1022 found on USB (5345:1234)");

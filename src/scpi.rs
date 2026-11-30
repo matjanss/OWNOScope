@@ -26,11 +26,52 @@ const MOST_ERRORS: usize = 20;
 pub const NOT_A_NUMBER: &str = "9.9E37";
 
 /// The words of the commands, with the short form in capitals.
-const WORDS: [&str; 42] = [
-    "RUN", "STOP", "SINGle", "FORCe", "AUToset", "ACQuire", "MODE", "AVERage", "CHANnel", "DISPlay", "SCALe",
-    "POSition", "COUPling", "PROBe", "INVert", "TIMebase", "TRIGger", "SOURce", "SLOPe", "LEVel", "TYPE", "WIDTh",
-    "WHEN", "HOLDoff", "STATus", "MEASure", "ALL", "DELay", "WAVeform", "FORMat", "PREamble", "DATA", "CAPTure",
-    "WAIT", "RELease", "SYSTem", "ERRor", "SETTings", "IDN", "OPC", "SELFtest", "RST",
+const WORDS: [&str; 45] = [
+    "RUN",
+    "STOP",
+    "SINGle",
+    "FORCe",
+    "AUToset",
+    "ACQuire",
+    "MODE",
+    "AVERage",
+    "CHANnel",
+    "DISPlay",
+    "SCALe",
+    "POSition",
+    "COUPling",
+    "PROBe",
+    "INVert",
+    "TIMebase",
+    "TRIGger",
+    "SOURce",
+    "SLOPe",
+    "LEVel",
+    "TYPE",
+    "WIDTh",
+    "WHEN",
+    "HOLDoff",
+    "STATus",
+    "MEASure",
+    "ALL",
+    "DELay",
+    "WAVeform",
+    "FORMat",
+    "PREamble",
+    "DATA",
+    "CAPTure",
+    "WAIT",
+    "RELease",
+    "SYSTem",
+    "ERRor",
+    "SETTings",
+    "IDN",
+    "OPC",
+    "SELFtest",
+    "RST",
+    "ALTernate",
+    "MULTi",
+    "EXTernal",
 ];
 
 /// The names of the readings in `:MEASure:<name>?`.
@@ -405,7 +446,20 @@ impl Instrument {
             "sample_rate_hz": s.sample_rate(),
             "trigger_position": s.hpos,
             "trigger": {
-                "source": t.source + 1,
+                "source": if t.external { json!("external") } else { json!(t.source + 1) },
+                "alternate": t.alternate.then(|| {
+                    let o = t.second;
+                    json!({
+                        "channel": 2 - t.source,
+                        "type": format!("{:?}", o.kind),
+                        "slope": format!("{:?}", o.slope),
+                        "level": o.level,
+                        "level2": o.level2,
+                        "width_s": o.width,
+                        "width_is": format!("{:?}", o.width_is),
+                        "holdoff_s": o.holdoff,
+                    })
+                }),
                 "type": format!("{:?}", t.kind),
                 "mode": format!("{:?}", t.mode),
                 "slope": format!("{:?}", t.slope),
@@ -621,13 +675,51 @@ impl Instrument {
                 self.change(|s| s.hpos = v);
                 None
             }
-            (["TRIG", "SOUR"], true) => text(&format!("CH{}", s.trigger.source + 1)),
+            (["TRIG", "SOUR"], true) => match s.trigger.external {
+                true => text("EXT"),
+                false => text(&format!("CH{}", s.trigger.source + 1)),
+            },
             (["TRIG", "SOUR"], false) => {
-                let c = channel(arg()?)?;
-                if !s.ch[c].on {
-                    return Err(format!("CH{} is off", c + 1));
+                let name = arg()?;
+                if is_word(name, "EXTernal") {
+                    self.change(|s| (s.trigger.external, s.trigger.alternate) = (true, false));
+                } else {
+                    // Alternating, this chooses whose trigger the other commands set.
+                    let c = channel(name)?;
+                    if !s.ch[c].on {
+                        return Err(format!("CH{} is off", c + 1));
+                    }
+                    self.change(|s| {
+                        s.set_trigger_source(c);
+                        s.trigger.external = false;
+                    });
                 }
-                self.change(|s| s.trigger.source = c);
+                None
+            }
+            (["TRIG", "ALT"], true) => text(if s.trigger.alternate { "1" } else { "0" }),
+            (["TRIG", "ALT"], false) => {
+                let on = switch(arg()?)?;
+                self.change(|s| {
+                    s.trigger.alternate = on;
+                    s.trigger.external &= !on;
+                });
+                None
+            }
+            (["MULT", "MODE"], true) => text(["TRIG", "PFA", "LEV"][s.multi as usize]),
+            (["MULT", "MODE"], false) => {
+                let uses = [MultiOut::Trigger, MultiOut::PassFail, MultiOut::Level];
+                let multi = uses[choice(arg()?, &["TRIGger", "PFAil", "LEVel"])?];
+                self.shared.multi_high.store(false, Ordering::Relaxed);
+                self.change(|s| s.multi = multi);
+                None
+            }
+            (["MULT", "LEV"], true) => text(if self.shared.multi_high.load(Ordering::Relaxed) { "1" } else { "0" }),
+            (["MULT", "LEV"], false) => {
+                let high = switch(arg()?)?;
+                if s.multi != MultiOut::Level || s.trigger.external {
+                    return Err("the multi port puts out a level only with :MULTi:MODE LEVel".into());
+                }
+                self.shared.multi_high.store(high, Ordering::Relaxed);
                 None
             }
             (["TRIG", "MODE"], true) => text(

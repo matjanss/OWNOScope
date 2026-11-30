@@ -1,6 +1,7 @@
 //! The self-calibration window.
 
 use super::*;
+use crate::calibration;
 
 impl OscApp {
     pub(super) fn open_calibration(&mut self) {
@@ -14,16 +15,18 @@ impl OscApp {
         let state = self.shared.calibration.lock().unwrap().clone();
         let connected = matches!(*self.shared.status.lock().unwrap(), Status::Connected(_));
         let own = self.shared.own_calibration.load(Ordering::Relaxed);
-        let busy = matches!(state, CalState::Start | CalState::Reset | CalState::Running(_));
+        let busy = matches!(state, CalState::Start | CalState::Gain(..) | CalState::Reset | CalState::Running(_));
         let (mut ask, mut close) = (None, false);
         let modal = egui::Modal::new(egui::Id::unique("calibration")).show(ctx, |ui| {
             ui.set_width(460.0);
-            ui.heading("Self-calibration");
+            ui.heading("Calibration");
+            ui.add_space(6.0);
+            ui.label(RichText::new("Zero line").strong());
             ui.add_space(6.0);
             ui.label(
                 "Sets where 0 V appears, for every range of both channels and wherever the trace is moved. \
                  It takes under a minute. The result is kept on this computer; nothing is written to the \
-                 scope. The amplification stays as the factory set it.",
+                 scope.",
             );
             ui.add_space(6.0);
             ui.label(
@@ -36,6 +39,35 @@ impl OscApp {
                 (true, true) => "In use now: your own calibration of this scope.",
             };
             ui.label(RichText::new(in_use).weak());
+            ui.add_space(8.0);
+            ui.separator();
+            ui.label(RichText::new("Amplification, from a known voltage").strong());
+            ui.label(
+                "Put a steady voltage you know (measured with a good meter) straight on one input, no ×10 \
+                 probe, and enter it. The ranges it fills between 1.5 and 4.6 divisions are set; repeat \
+                 with other voltages for other ranges.",
+            );
+            ui.horizontal(|ui| {
+                for c in 0..2 {
+                    ui.selectable_value(&mut self.gain_channel, c, format!("CH{}", c + 1));
+                }
+                ui.add(
+                    egui::DragValue::new(&mut self.gain_volts)
+                        .speed(0.001)
+                        .range(-23.0..=23.0)
+                        .max_decimals(4)
+                        .suffix(" V"),
+                );
+                let fits = calibration::gain_ranges(self.gain_volts);
+                ui.add_enabled_ui(connected && !busy && !fits.is_empty(), |ui| {
+                    if ui.button("Set amplification").clicked() {
+                        ask = Some(CalState::Gain(self.gain_channel, self.gain_volts));
+                    }
+                });
+                let names: Vec<String> = fits.iter().map(|&vb| format!("{}/div", fmt_knob(VDIV[vb], "V"))).collect();
+                let text = if names.is_empty() { "fits no range".into() } else { names.join(", ") };
+                ui.label(RichText::new(text).weak());
+            });
             match &state {
                 CalState::Done(text) => {
                     ui.add_space(6.0);
@@ -55,7 +87,7 @@ impl OscApp {
             ui.horizontal(|ui| {
                 if !busy {
                     ui.add_enabled_ui(connected, |ui| {
-                        if ui.button(RichText::new("Start").strong()).clicked() {
+                        if ui.button(RichText::new("Zero line").strong()).clicked() {
                             ask = Some(CalState::Start);
                         }
                         if own && ui.button("Use factory values").on_hover_text("Delete your calibration").clicked() {

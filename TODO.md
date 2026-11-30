@@ -173,19 +173,38 @@ search of run 0.
 ### Run 6: USB protocol and hardware limits (USB)
 Never write the scope's flash. Facts from FlorentBR that cannot be checked with the
 present wiring are marked unverified in the code and in CLAUDE.md.
-- [ ] External trigger in on the multi port; testing it needs a wire to the port, so
+- [x] External trigger in on the multi port; testing it needs a wire to the port, so
       that is a later test (Yes, USB, §4)
-- [ ] Pass/fail and trigger out on the multi port, also as a scripted output;
+      Done: Source "Ext". Tried with nothing wired only (it stops the channels'
+      triggers); the signal test is under "Your tests". Bench case "external trigger
+      unwired".
+- [x] Pass/fail and trigger out on the multi port, also as a scripted output;
       measuring the output is a later test (Yes, USB, §4, §14)
-- [ ] Alternate trigger (Yes, USB, §4)
-- [ ] Gain calibration against a known voltage (self-calibration covers the zero line
+      Done: "Multi port" in the trigger box and `:MULTi` commands. The levels are
+      unverified (bit from FlorentBR; OWON's program does not set it). Bench case
+      "multi port" (settings accepted only).
+- [x] Alternate trigger (Yes, USB, §4)
+      Done: Works on the scope. No hardware sweep mode, so Normal and Single are the
+      program's; no timing between the channels. Bench case "alternate trigger".
+- [x] Gain calibration against a known voltage (self-calibration covers the zero line
       only); test in simulation, the run against a meter and source is a later test
       (USB, §12)
-- [ ] Record length beyond 5K (§14)
-- [ ] True ADC bit depth (§14)
-- [ ] Hidden trigger types and holdoff range (§14)
-- [ ] Equivalent-time sampling: first find out whether a per-trigger time finer than a
+      Done: "Calibration…" and `--calibrate-gain`; sets the scope's own gain value per
+      range from a DC voltage, kept in the user folder. Simulated, and converged on the
+      scope without saving; not against a meter. No bench case (it needs a reference).
+- [x] Record length beyond 5K (§14)
+      Done: Not possible: any `SET_DEEPMEMORY` up to 65535 gives the same 5100-sample
+      block, and OWON's program offers 5K only.
+- [x] True ADC bit depth (§14)
+      Done: 8 bits, every code appears at every range; code widths uneven by about
+      ±0.3 steps (TESTPLAN.md).
+- [x] Hidden trigger types and holdoff range (§14)
+      Done: No types beyond edge, video, slope and pulse. Holdoff works to 30 s on the
+      scope (was limited to 10 s here). Trigger coupling stays in the backlog. Bench
+      case "long holdoff".
+- [x] Equivalent-time sampling: first find out whether a per-trigger time finer than a
       sample exists; build it only if it does (SW, §1)
+      Done: It does not (the trigger bytes repeat samples 2490..2589), so not built.
 
 ### Run 7: deeper analysis (SW)
 - [ ] Spectrogram / waterfall of spectra over time (SW, §15)
@@ -235,6 +254,10 @@ Not yet in a run. Most useful first.
       aliases to a few hertz, so a capture can show only part of its swing. Look at the
       fitted ranges again when the channel clips. Bench case
       "auto set 100000 Hz" fails now and then because of it
+
+- [ ] Bench case "averaging" fails now and then: the 100 kHz sine with Average 16 keeps
+      94 to 97 % of its size, and the limit is 95 % (ten samples a period, aligned to
+      whole samples). Align finer for this, or widen the limit
 
 ### Very low: narrow audience or doubtful
 - [ ] Channel power, occupied and adjacent-channel bandwidth (SW, §15)

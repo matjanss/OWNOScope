@@ -9,6 +9,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::calibration;
+use crate::calibration::Applied as _;
 use crate::demo::Demo;
 use crate::firmware;
 use crate::history::History;
@@ -17,7 +18,8 @@ use crate::mask::MaskTest;
 use crate::measure;
 use crate::processing::{self, Averager, Band};
 use crate::settings::{
-    ChannelSettings, Coupling, Filter, HDIVS, Settings, Slope, SourcePref, TrigKind, TrigMode, TriggerSettings, WidthIs,
+    ChannelSettings, Coupling, Filter, HDIVS, MultiOut, Settings, Slope, SourcePref, TrigKind, TrigMode,
+    TriggerSettings, VDIV, WidthIs, fmt_knob,
 };
 use crate::softtrig::{self, SoftTrigger};
 use crate::vds1022::{self, ADC_LEAD, ROLL_LAG, ROLL_SAMPLES, SAMPLES, Vds1022};
@@ -77,6 +79,10 @@ impl Frame {
             for d in [&mut f.ch[c], &mut f.unprocessed[c]].into_iter().flatten() {
                 d.iter_mut().for_each(|v| *v = (*v as f64 * factor) as f32);
             }
+            if f.settings.trigger.source != c {
+                f.settings.trigger.second.level *= factor;
+                f.settings.trigger.second.level2 *= factor;
+            }
             if f.settings.trigger.source == c {
                 f.settings.trigger.level *= factor;
                 f.settings.trigger.level2 *= factor;
@@ -125,6 +131,8 @@ pub enum CalState {
     #[default]
     Idle,
     Start,
+    /// Set the amplification of a channel (0 or 1) from this voltage on its input.
+    Gain(usize, f64),
     /// Go back to the factory values.
     Reset,
     /// How far it is, 0 to 1.
@@ -152,6 +160,9 @@ pub struct Shared {
     pub remote_changed: AtomicBool,
     /// Request to capture without waiting for the trigger (Normal and Single).
     pub force: AtomicBool,
+    /// The level asked of the multi port, when it puts out the mask test's result or
+    /// a level set by hand.
+    pub multi_high: AtomicBool,
     pub log: Mutex<VecDeque<String>>,
     pub firmware: Mutex<Option<PathBuf>>,
     pub reconnect: AtomicBool,
@@ -178,6 +189,7 @@ impl Shared {
             single_done: AtomicBool::new(false),
             remote_changed: AtomicBool::new(false),
             force: AtomicBool::new(false),
+            multi_high: AtomicBool::new(false),
             log: Mutex::new(VecDeque::new()),
             firmware: Mutex::new(firmware),
             reconnect: AtomicBool::new(false),
@@ -286,7 +298,7 @@ pub fn soft_trigger(data: &[f32], level: f64, hyst: f64, slope: Slope, expected:
 /// Where in the record the trigger belongs: the place nearest `expected` where the
 /// signal does what the trigger waits for. In samples.
 fn find_trigger(data: &[f32], s: &Settings, dt: f64, expected: f64) -> Option<f64> {
-    if s.trigger.kind == TrigKind::Edge {
+    if s.trigger.kind == TrigKind::Edge && !s.trigger.external {
         return soft_trigger(data, s.trigger.level, s.trigger_hysteresis(), s.trigger.slope, expected);
     }
     let nearer = |a: &f64, b: &f64| (a - expected).abs().total_cmp(&(b - expected).abs());
@@ -297,6 +309,10 @@ fn find_trigger(data: &[f32], s: &Settings, dt: f64, expected: f64) -> Option<f6
 /// samples and in order.
 fn trigger_places(data: &[f32], s: &Settings, dt: f64) -> Vec<f64> {
     let t = &s.trigger;
+    // No channel shows what happens on the multi port.
+    if t.external {
+        return Vec::new();
+    }
     let hyst = s.trigger_hysteresis();
     let crossings = |(level, slope): (f64, Slope)| measure::edges(data, 0.0, 1.0, level, hyst, slope);
     // Where a stretch of time begins and where it ends.
@@ -368,15 +384,7 @@ fn run_calibration(shared: &Shared, ctx: &egui::Context, d: &mut Vds1022) -> Res
     let file = calibration::path(&d.dev.serial).ok_or("no folder to keep the calibration in")?;
     shared.log("calibrating");
     let factory = d.factory_zeros();
-    let found = calibration::calibrate(&factory, d, |done| {
-        let mut state = shared.calibration.lock().unwrap();
-        let going = matches!(*state, CalState::Running(_)) && !shared.quit.load(Ordering::Relaxed);
-        if going {
-            *state = CalState::Running(done);
-            ctx.request_repaint();
-        }
-        going
-    })?;
+    let found = calibration::calibrate(&factory, d, |done| keep_calibrating(shared, ctx, done))?;
     let table = |name: &str, new: &[[u16; 10]; 2], old: &[[u16; 10]; 2]| {
         for c in 0..2 {
             shared.log(format!("{name} CH{}: {:?}, factory {:?}", c + 1, new[c], old[c]));
@@ -394,10 +402,54 @@ fn run_calibration(shared: &Shared, ctx: &egui::Context, d: &mut Vds1022) -> Res
     ))
 }
 
+/// Show how far a calibration is. False once it is to stop.
+fn keep_calibrating(shared: &Shared, ctx: &egui::Context, done: f32) -> bool {
+    let mut state = shared.calibration.lock().unwrap();
+    let going = matches!(*state, CalState::Running(_)) && !shared.quit.load(Ordering::Relaxed);
+    if going {
+        *state = CalState::Running(done);
+        ctx.request_repaint();
+    }
+    going
+}
+
+fn run_gain_calibration(
+    shared: &Shared,
+    ctx: &egui::Context,
+    d: &mut Vds1022,
+    c: usize,
+    volts: f64,
+) -> Result<String, String> {
+    let file = calibration::gain_path(&d.dev.serial).ok_or("no folder to keep the calibration in")?;
+    // Ranges set from other voltages before stay.
+    let mut gains = calibration::load_gains(&file)?.unwrap_or_default();
+    shared.log(format!("setting the amplification of CH{} from {volts} V", c + 1));
+    let found = calibration::calibrate_gain(c, volts, d, |done| keep_calibrating(shared, ctx, done))?;
+    let mut ranges = Vec::new();
+    for f in &found {
+        gains[c][f.vb] = Some(f.gain);
+        let range = fmt_knob(VDIV[f.vb], "V");
+        shared.log(format!("gain CH{} {range}/div: {}, factory {}", c + 1, f.gain, d.factory_gain(c, f.vb)));
+        ranges.push(format!("{range}/div was {:.1} % off, now {:.1} %", f.before * 100.0, f.after * 100.0));
+    }
+    calibration::save_gains(&file, &gains)?;
+    d.set_gains(&gains);
+    shared.own_calibration.store(true, Ordering::Relaxed);
+    Ok(format!(
+        "CH{} set from {volts} V: {}. Run the self-calibration again for the zero line of these ranges.",
+        c + 1,
+        ranges.join("; ")
+    ))
+}
+
 fn forget_calibration(shared: &Shared, d: &mut Vds1022) -> Result<String, String> {
     let file = calibration::path(&d.dev.serial).ok_or("no folder with a calibration")?;
     calibration::remove(&file)?;
+    if let Some(gains) = calibration::gain_path(&d.dev.serial) {
+        calibration::remove(&gains)?;
+    }
     d.set_zeros(&d.factory_zeros());
+    d.set_gains(&Default::default());
     shared.own_calibration.store(false, Ordering::Relaxed);
     Ok("The factory values are in use again.".into())
 }
@@ -550,6 +602,17 @@ impl Runner {
             return;
         }
 
+        if s.multi != MultiOut::Trigger
+            && !s.trigger.external
+            && let Some(d) = &mut self.scope
+        {
+            let high = self.shared.multi_high.load(Ordering::Relaxed);
+            if let Err(e) = d.set_multi_level(&s, high) {
+                // The next capture fails too, and says why.
+                self.shared.log(format!("multi port: {e}"));
+            }
+        }
+
         // A trace that was stopped or left cannot be taken up again.
         if !s.running || !s.roll() {
             self.roll = None;
@@ -594,7 +657,7 @@ impl Runner {
     /// Carry out a request for self-calibration. True if there was one.
     fn calibrate(&mut self) -> bool {
         let wanted = self.shared.calibration.lock().unwrap().clone();
-        if !matches!(wanted, CalState::Start | CalState::Reset) {
+        if !matches!(wanted, CalState::Start | CalState::Gain(..) | CalState::Reset) {
             return false;
         }
         let result = match &mut self.scope {
@@ -602,7 +665,10 @@ impl Runner {
             Some(d) if wanted == CalState::Reset => forget_calibration(&self.shared, d),
             Some(d) => {
                 *self.shared.calibration.lock().unwrap() = CalState::Running(0.0);
-                run_calibration(&self.shared, &self.ctx, d)
+                match wanted {
+                    CalState::Gain(c, volts) => run_gain_calibration(&self.shared, &self.ctx, d, c, volts),
+                    _ => run_calibration(&self.shared, &self.ctx, d),
+                }
             }
         };
         // The scope has to be set up again, and nothing collected before still holds.
@@ -611,7 +677,7 @@ impl Runner {
         self.averager.reset();
         let mut state = self.shared.calibration.lock().unwrap();
         // Unless it was cancelled.
-        if matches!(*state, CalState::Start | CalState::Reset | CalState::Running(_)) {
+        if matches!(*state, CalState::Start | CalState::Gain(..) | CalState::Reset | CalState::Running(_)) {
             *state = match result {
                 Ok(text) => CalState::Done(text),
                 Err(e) => CalState::Failed(e),
@@ -685,7 +751,17 @@ impl Runner {
             Some(Err(e)) => self.shared.log(format!("{e}; using the factory calibration")),
             _ => {}
         }
-        self.shared.own_calibration.store(matches!(own, Some(Ok(Some(_)))), Ordering::Relaxed);
+        let gains = calibration::gain_path(&d.dev.serial).map(|file| calibration::load_gains(&file));
+        match &gains {
+            Some(Ok(Some(gains))) => {
+                d.set_gains(gains);
+                self.shared.log("using the amplification set from a known voltage");
+            }
+            Some(Err(e)) => self.shared.log(format!("{e}; using the factory amplification")),
+            _ => {}
+        }
+        let any = matches!(own, Some(Ok(Some(_)))) || matches!(gains, Some(Ok(Some(_))));
+        self.shared.own_calibration.store(any, Ordering::Relaxed);
         if d.fpga_loaded()? {
             self.shared.log("FPGA firmware already loaded");
         } else {
@@ -747,8 +823,14 @@ impl Runner {
     /// Run the mask test on a capture, with its sound.
     fn judge(&mut self, frame: &Arc<Frame>) {
         let mut test = self.shared.mask.lock().unwrap();
+        let passed = test.passed;
+        let failed = test.add(frame);
+        // The multi port is high from a capture that failed to the next that passes.
+        if frame.settings.multi == MultiOut::PassFail && (failed || test.passed > passed || !test.running) {
+            self.shared.multi_high.store(failed, Ordering::Relaxed);
+        }
         // Not more than one sound a second.
-        if test.add(frame) && test.beep && self.beeped.is_none_or(|t| t.elapsed() >= Duration::from_secs(1)) {
+        if failed && test.beep && self.beeped.is_none_or(|t| t.elapsed() >= Duration::from_secs(1)) {
             self.beeped = Some(Instant::now());
             crate::beep::beep();
         }
@@ -761,30 +843,61 @@ impl Runner {
         mut ch: [Option<Vec<f32>>; 2],
         expected: f64,
         source: SourceKind,
+        seen: Option<u32>,
     ) -> Option<Frame> {
         let dt = 1.0 / s.sample_rate();
         let mut unprocessed: [Option<Vec<f32>>; 2] = [None, None];
         filter(s, dt, &mut ch, &mut unprocessed);
         let t = &s.trigger;
-        let cross = ch[t.source].as_ref().and_then(|d| find_trigger(d, s, dt, expected));
         // Only accept a crossing close to where the trigger should be. A forced
         // capture did not wait for one, so it is shown as it came.
-        let cross = cross.filter(|x| !self.forcing && (x - expected).abs() <= trigger_window(s));
+        let find = |own: &Settings, data: &Option<Vec<f32>>| {
+            let cross = data.as_ref().and_then(|d| find_trigger(d, own, dt, expected));
+            cross.filter(|x| !self.forcing && (x - expected).abs() <= trigger_window(s))
+        };
+        // Alternating, each channel has its own trigger, and with it its own place.
+        let places: [Option<f64>; 2] = match s.alternating() {
+            true => std::array::from_fn(|c| find(&s.triggering_on(c), &ch[c])),
+            false => std::array::from_fn(|c| if c == t.source { find(s, &ch[c]) } else { None }),
+        };
+        let cross = places[t.source].or(places[1 - t.source]);
         // In Normal and Single mode the scope hands out only what it triggered on. A
-        // pulse can be too short for the samples to show: then take its word.
+        // pulse can be too short for the samples to show: then take its word. So too
+        // for the external trigger, which no channel shows.
         let trusted = cross.is_none()
-            && t.kind != TrigKind::Edge
-            && t.mode != TrigMode::Auto
+            && !self.forcing
             && source == SourceKind::Scope
-            && !self.forcing;
+            && match t.external {
+                true => seen.is_some_and(|bits| bits != 0),
+                false => t.kind != TrigKind::Edge && t.mode != TrigMode::Auto && !s.alternating(),
+            };
         let triggered = cross.is_some() || trusted;
-        if !triggered && !self.forcing && t.mode != TrigMode::Auto {
+        // A single shot of alternating channels waits for both.
+        let half = s.alternating() && t.mode == TrigMode::Single && places.contains(&None);
+        if (!triggered || half) && !self.forcing && t.mode != TrigMode::Auto {
             return None;
+        }
+        // Put every channel's trigger where the first channel's is.
+        if let Some(c) = cross {
+            for i in 0..2 {
+                if let Some(x) = places[i].filter(|&x| x != c)
+                    && let Some(d) = &mut ch[i]
+                {
+                    unprocessed[i].get_or_insert_with(|| d.clone());
+                    *d = processing::slide(d, x - c);
+                    if let Some(u) = &mut unprocessed[i] {
+                        *u = processing::slide(u, x - c);
+                    }
+                }
+            }
         }
         let mut c = cross.unwrap_or(expected);
         // Averaging would mix what the software trigger looks for into the rest.
         let software = self.shared.soft.lock().unwrap().condition.is_some();
-        if s.averaged() > 1 && cross.is_some() && !software {
+        if s.averaged() > 1 && trusted && t.external && !software {
+            // The scope has lined these up itself.
+            ch = self.averager.add(ch, s.averaged() as usize);
+        } else if s.averaged() > 1 && cross.is_some() && !software {
             // Put every capture's trigger between the same two samples before adding
             // it up. Whole samples only: resampling would widen fast edges.
             let by = c.ceil() as isize - expected.ceil() as isize;
@@ -949,7 +1062,7 @@ impl Runner {
         let [a, b] = raw;
         let ch = [s.ch[0].on.then_some(a), s.ch[1].on.then_some(b)];
         let expected = n as f64 * 0.5 + s.hpos * n as f64;
-        match self.make_frame(s, ch, expected, SourceKind::Demo) {
+        match self.make_frame(s, ch, expected, SourceKind::Demo, None) {
             Some(f) => {
                 self.shared.waiting.store(false, Ordering::Relaxed);
                 self.publish(f);
@@ -1032,6 +1145,11 @@ impl Runner {
                 return Ok(());
             }
         }
+        // Which channel triggered, or whether the multi port did, only the scope knows.
+        let seen = match s.trigger.external || s.alternating() {
+            true => Some(d.triggered_channels()?),
+            false => None,
+        };
         let Some(raw) = d.get_data([s.ch[0].on, s.ch[1].on])? else {
             thread::sleep(Duration::from_millis(10));
             return Ok(());
@@ -1045,7 +1163,7 @@ impl Runner {
             }
         }
         let expected = ADC_LEAD as f64 + s.hpos * SAMPLES as f64;
-        match self.make_frame(s, ch, expected, SourceKind::Scope) {
+        match self.make_frame(s, ch, expected, SourceKind::Scope, seen) {
             Some(mut f) => {
                 f.hw_freq = hw_freq;
                 self.shared.waiting.store(false, Ordering::Relaxed);
@@ -1272,7 +1390,7 @@ mod tests {
             let mut r = Runner::new(shared.clone(), egui::Context::default());
             let n = s.screen_samples();
             let [a, b] = r.demo.capture(&s, n * 2 + 64);
-            let old = r.make_frame(&s, [Some(a), Some(b)], n as f64 * 0.5, SourceKind::Demo).unwrap();
+            let old = r.make_frame(&s, [Some(a), Some(b)], n as f64 * 0.5, SourceKind::Demo, None).unwrap();
             // Single is pressed while that capture is on its way.
             shared.settings.lock().unwrap().trigger.mode = TrigMode::Single;
             r.publish(old);
@@ -1460,7 +1578,7 @@ mod tests {
         let mut last = None;
         for _ in 0..64 {
             let [a, b] = r.demo.capture(&s, n * 2 + 64);
-            last = r.make_frame(&s, [Some(a), Some(b)], n as f64 * 0.5, SourceKind::Demo).or(last);
+            last = r.make_frame(&s, [Some(a), Some(b)], n as f64 * 0.5, SourceKind::Demo, None).or(last);
         }
         let f = last.unwrap();
         let end = f.t0 + n as f64 * 2.0 * f.dt;
@@ -1488,7 +1606,7 @@ mod tests {
             // A 20 sample ramp that crosses 0.5 at sample 500 + a fraction.
             let at = 500.0 + (k as f64 * 0.37).fract();
             let d = (0..1000).map(|i| ((i as f64 - at) / 20.0 + 0.5).clamp(0.0, 1.0) as f32).collect();
-            let f = r.make_frame(&s, [Some(d), None], 500.0, SourceKind::Demo).unwrap();
+            let f = r.make_frame(&s, [Some(d), None], 500.0, SourceKind::Demo, None).unwrap();
             let d = f.ch[0].as_ref().unwrap();
             let x = -f.t0 / f.dt;
             let (i, frac) = (x as usize, x.fract() as f32);
@@ -1497,5 +1615,52 @@ mod tests {
             // The slope survives: still 1/20 per sample.
             assert!((d[505] - d[495] - 0.5).abs() < 0.01, "{}", d[505] - d[495]);
         }
+    }
+
+    /// A square wave that rises at sample `first` and every 200 samples from there.
+    fn square_from(first: usize) -> Vec<f32> {
+        (0..1000).map(|i| if (i + 200 - first % 200) % 200 < 100 { 3.0 } else { 0.0 }).collect()
+    }
+
+    #[test]
+    fn alternating_channels_each_get_their_own_trigger_point() {
+        let shared = Shared::new(Settings::default(), None);
+        let mut r = Runner::new(shared, egui::Context::default());
+        let mut s = Settings::default();
+        s.trigger.alternate = true;
+        (s.trigger.level, s.trigger.second.level) = (1.5, 1.5);
+        s.trigger.second.slope = Slope::Falling;
+        let ch = [Some(square_from(510)), Some(square_from(30))];
+        let f = r.make_frame(&s, ch, 500.0, SourceKind::Scope, Some(3)).unwrap();
+        // CH1 rises at 509.5, CH2 falls 100 samples after each of its rises.
+        assert!(f.triggered && (f.t0 / f.dt + 509.5).abs() < 1e-6, "{}", f.t0 / f.dt);
+        let at = |c: usize, i: usize| f.ch[c].as_ref().unwrap()[i];
+        assert_eq!((at(0, 509), at(0, 510)), (0.0, 3.0));
+        assert_eq!((at(1, 509), at(1, 510)), (3.0, 0.0));
+        // The samples as captured are kept.
+        assert!(f.unprocessed[1].is_some() && f.unprocessed[0].is_none());
+
+        // A single shot waits until both channels show their trigger.
+        s.trigger.mode = TrigMode::Single;
+        let one = [Some(square_from(510)), Some(vec![0.0; 1000])];
+        assert!(r.make_frame(&s, one.clone(), 500.0, SourceKind::Scope, Some(1)).is_none());
+        s.trigger.mode = TrigMode::Normal;
+        assert!(r.make_frame(&s, one, 500.0, SourceKind::Scope, Some(1)).unwrap().triggered);
+    }
+
+    #[test]
+    fn the_external_trigger_is_taken_on_the_scopes_word() {
+        let shared = Shared::new(Settings::default(), None);
+        let mut r = Runner::new(shared, egui::Context::default());
+        let mut s = Settings::default();
+        (s.trigger.external, s.trigger.level) = (true, 1.5);
+        let ch = || [Some(square_from(510)), None];
+        let f = r.make_frame(&s, ch(), 503.0, SourceKind::Scope, Some(1)).unwrap();
+        // No channel moves the trigger point.
+        assert!(f.triggered && (f.t0 / f.dt + 503.0).abs() < 1e-6);
+        assert!(!r.make_frame(&s, ch(), 503.0, SourceKind::Scope, Some(0)).unwrap().triggered);
+        s.trigger.mode = TrigMode::Normal;
+        assert!(r.make_frame(&s, ch(), 503.0, SourceKind::Demo, None).is_none());
+        assert!(trigger_places(&square_from(10), &s, 1e-6).is_empty());
     }
 }

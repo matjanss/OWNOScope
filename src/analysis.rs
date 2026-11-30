@@ -60,12 +60,13 @@ pub fn analyze(f: &Frame, t_left: f64, t_right: f64, ds: &DelaySettings, math: M
         let t0 = f.t0 + r.start as f64 * f.dt;
         let (x, y) = (&x[r.clone()], &y[r]);
         // Power needs one channel in volts and the other in amps.
-        let power_factor = match (s.ch[0].current, s.ch[1].current) {
+        let power_factor = match (s.ch[0].current && !s.alternating(), s.ch[1].current && !s.alternating()) {
             (false, true) => measure::power_factor(x, y, &mx, min_swing(s, 1)),
             (true, false) => measure::power_factor(y, x, &my, min_swing(s, 0)),
             _ => None,
         };
-        let phase = measure::phase(x, y, t0, f.dt, &mx, &my);
+        // Alternating channels have no timing between them.
+        let phase = if s.alternating() { None } else { measure::phase(x, y, t0, f.dt, &mx, &my) };
         a.meas[1] = Some(ChanMeas { phase, power_factor, ..my });
     }
     // The hardware frequency counter helps when the screen holds less than a period.
@@ -78,7 +79,9 @@ pub fn analyze(f: &Frame, t_left: f64, t_right: f64, ds: &DelaySettings, math: M
             m.period = Some(1.0 / hz);
         }
     }
-    a.delay = measure::delay(f, ds, t_left, t_right, [min_swing(s, 0), min_swing(s, 1)]);
+    if !(s.alternating() && ds.from_ch != ds.to_ch) {
+        a.delay = measure::delay(f, ds, t_left, t_right, [min_swing(s, 0), min_swing(s, 1)]);
+    }
     if let Some(m) = math_trace(math, f) {
         let r = f.range(t_left, t_right, m.data.len());
         let t0 = f.t0 + r.start as f64 * f.dt;

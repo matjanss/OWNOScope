@@ -24,7 +24,7 @@
 //! Uses `nusb` (pure Rust): nothing extra to install on macOS. Linux needs a
 //! udev rule, Windows needs the WinUSB driver (see README).
 
-use crate::calibration::{Inputs, Reading, Zeros};
+use crate::calibration::{Applied, Gains, Inputs, Reading, Zeros};
 use crate::firmware::Bitstream;
 use std::time::Duration;
 
@@ -32,7 +32,7 @@ use nusb::MaybeFuture;
 use nusb::transfer::{Buffer, Bulk, In, Out};
 
 use crate::settings::{
-    COUNTS_PER_DIV, Coupling, HOLDOFF_RANGE, Settings, Slope, TrigKind, TrigMode, VDIV, WidthIs, nearest_tdiv,
+    COUNTS_PER_DIV, Coupling, HOLDOFF_RANGE, MultiOut, Settings, Slope, TrigKind, TrigMode, VDIV, WidthIs, nearest_tdiv,
 };
 
 pub const VID: u16 = 0x5345;
@@ -110,6 +110,12 @@ pub const SET_TRG_CDT_GL: [Cmd; 2] = [c("SET_TRG_CDT_GL_CH1", 0x42, 2), c("SET_T
 /// … and from generation 3, which takes it as one 32-bit number in two halves.
 pub const SET_TRG_CDT_HL: [Cmd; 2] = [c("SET_TRG_CDT_HL_CH1", 0x44, 2), c("SET_TRG_CDT_HL_CH2", 0x48, 2)];
 pub const SET_FREQREF: [Cmd; 2] = [c("SET_FREQREF_CH1", 0x4a, 1), c("SET_FREQREF_CH2", 0x4b, 1)];
+/// Closes the trigger setup of one channel when alternating (as OWON's program does).
+pub const SET_EMPTY: Cmd = c("SET_EMPTY", 0x010c, 1);
+/// `SET_MULTI`: b0-1 the port's use, b8 the level of the pass/fail output.
+const MULTI_TRIGGER_OUT: u32 = 0;
+const MULTI_PASS_FAIL: u32 = 1;
+const MULTI_TRIGGER_IN: u32 = 2;
 
 const CMD_TIMEOUT: Duration = Duration::from_millis(500);
 const DATA_TIMEOUT: Duration = Duration::from_millis(1000);
@@ -143,10 +149,13 @@ pub struct Vds1022 {
     in_mps: usize,
     /// The calibration in use: the flash's, or its zero values replaced by the user's.
     pub cal: Calibration,
-    /// The zero values as the flash has them.
+    /// The zero values and amplification values as the flash has them.
     factory: Zeros,
+    factory_gain: [[u16; VDIV.len()]; 2],
     /// The gain values last sent.
     gain: [u32; 2],
+    /// The level of the multi port when it is the program's to set.
+    multi_high: bool,
     pub dev: DeviceInfo,
     log: Box<dyn FnMut(String) + Send>,
     /// Log every command (setup) or stay quiet (streaming).
@@ -273,7 +282,9 @@ impl Vds1022 {
             in_mps,
             cal: Calibration { gain: [[0; 10]; 2], ampl: [[0; 10]; 2], comp: [[0; 10]; 2] },
             factory: Zeros { comp: [[0; 10]; 2], ampl: [[0; 10]; 2] },
+            factory_gain: [[0; 10]; 2],
             gain: [0; 2],
+            multi_high: false,
             dev: DeviceInfo::default(),
             log,
             verbose: true,
@@ -367,6 +378,7 @@ impl Vds1022 {
         self.log(format!("calibration ampl CH1 {:?} CH2 {:?}", cal.ampl[0], cal.ampl[1]));
         self.log(format!("calibration comp CH1 {:?} CH2 {:?}", cal.comp[0], cal.comp[1]));
         self.factory = Zeros { comp: cal.comp, ampl: cal.ampl };
+        self.factory_gain = cal.gain;
         self.cal = cal;
         self.dev = dev;
         Ok(())
@@ -379,6 +391,13 @@ impl Vds1022 {
     /// Use these zero values from the next `configure` on.
     pub fn set_zeros(&mut self, zeros: &Zeros) {
         (self.cal.comp, self.cal.ampl) = (zeros.comp, zeros.ampl);
+    }
+
+    /// Use these amplification values from the next `configure` on, and the flash's
+    /// where there is none.
+    pub fn set_gains(&mut self, gains: &Gains) {
+        let factory = self.factory_gain;
+        self.cal.gain = std::array::from_fn(|c| std::array::from_fn(|vb| gains[c][vb].unwrap_or(factory[c][vb])));
     }
 
     /// The FPGA loses its image at every power-off.
@@ -421,7 +440,7 @@ impl Vds1022 {
         // In roll mode the scope is asked for the junk samples on top.
         self.cmd(SET_DEEPMEMORY, (ADC_SIZE + if roll { ROLL_JUNK } else { 0 }) as u32)?;
         self.cmd(SET_TIMEBASE, prescaler)?;
-        self.cmd(SET_MULTI, 0)?; // MULTI port = trigger out
+        self.cmd(SET_MULTI, multi_word(s, self.multi_high))?;
 
         let mut on_mask = 0u32;
         for ch in 0..2 {
@@ -445,11 +464,16 @@ impl Vds1022 {
             };
             let attenuate = (vb >= ATTENUATION_THRESHOLD) as u32;
             self.cmd(SET_CHANNEL[ch], (attenuate << 1) | (coupling << 5) | ((cs.on as u32) << 7))?;
-            let holdoff = if ch == s.trigger.source { s.trigger.holdoff } else { *HOLDOFF_RANGE.start() };
-            self.cmd(SET_TRG_HOLDOFF[ch], holdoff_word(holdoff))?;
-            if ch != s.trigger.source {
-                self.cmd(SET_EDGE_LEVEL[ch], u16le(127, -128))?; // off
-                self.cmd(SET_FREQREF[ch], 20)?;
+            if !s.alternating() {
+                // The external trigger takes the first channel's holdoff.
+                let t = &s.trigger;
+                let timed = if t.external { 0 } else { t.source };
+                let holdoff = if ch == timed { t.holdoff } else { *HOLDOFF_RANGE.start() };
+                self.cmd(SET_TRG_HOLDOFF[ch], holdoff_word(holdoff))?;
+                if t.external || ch != t.source {
+                    self.cmd(SET_EDGE_LEVEL[ch], u16le(127, -128))?; // off
+                    self.cmd(SET_FREQREF[ch], 20)?;
+                }
             }
         }
         self.cmd(SET_CHL_ON, on_mask)?;
@@ -460,6 +484,41 @@ impl Vds1022 {
         self.cmd(SET_PRE_TRG, (half - htp - HTP_ERR).max(0) as u32)?;
         self.cmd(SET_SUF_TRG, (half + htp + HTP_ERR).max(0) as u32)?;
 
+        let sweep = match s.trigger.mode {
+            // In roll mode the program triggers by itself.
+            _ if roll => 0,
+            TrigMode::Auto => 0u32,
+            TrigMode::Normal => 1,
+            // Averaging a single shot needs the scope to keep capturing.
+            TrigMode::Single if s.averaged() > 1 => 1,
+            TrigMode::Single => 2,
+        };
+        if s.alternating() {
+            // A trigger word and its values for each channel. There is no sweep mode:
+            // the scope hands out captures whether a channel triggered or not.
+            for ch in 0..2 {
+                let own = s.triggering_on(ch);
+                let falling = (own.trigger.slope == Slope::Falling) != own.ch[ch].invert;
+                self.cmd(SET_TRIGGER, alternate_word(ch, own.trigger.kind, falling, own.trigger.width_is))?;
+                self.set_condition(&own)?;
+                self.cmd(SET_TRG_HOLDOFF[ch], holdoff_word(own.trigger.holdoff))?;
+                self.cmd(SET_EMPTY, 0)?;
+            }
+        } else if s.trigger.external {
+            let falling = s.trigger.slope == Slope::Falling;
+            self.cmd(SET_TRIGGER, external_word(falling, sweep))?;
+        } else {
+            self.set_condition(s)?;
+            let t = &s.trigger;
+            let falling = (t.slope == Slope::Falling) != s.ch[t.source].invert;
+            self.cmd(SET_TRIGGER, trigger_word(t.source, t.kind, falling, t.width_is, sweep))?;
+        }
+        self.cmd(SET_RUNSTOP, 0)?; // run
+        Ok(())
+    }
+
+    /// The levels, and the width of a pulse or slope trigger, of the source channel.
+    fn set_condition(&mut self, s: &Settings) -> Result<(), String> {
         let t = &s.trigger;
         let tc = &s.ch[t.source];
         // On an inverted channel the hardware sees the levels and the edge mirrored.
@@ -482,19 +541,22 @@ impl Vds1022 {
                 self.cmd(cmd, value)?;
             }
         }
-
-        let sweep = match t.mode {
-            // In roll mode the program triggers by itself.
-            _ if roll => 0,
-            TrigMode::Auto => 0u32,
-            TrigMode::Normal => 1,
-            // Averaging a single shot needs the scope to keep capturing.
-            TrigMode::Single if s.averaged() > 1 => 1,
-            TrigMode::Single => 2,
-        };
-        self.cmd(SET_TRIGGER, trigger_word(t.source, t.kind, falling, t.width_is, sweep))?;
-        self.cmd(SET_RUNSTOP, 0)?; // run
         Ok(())
+    }
+
+    /// Set the level the multi port puts out when it is the program's to set
+    /// (`SET_MULTI` b8, from FlorentBR's description: not measured on a scope).
+    pub fn set_multi_level(&mut self, s: &Settings, high: bool) -> Result<(), String> {
+        if self.multi_high != high {
+            self.multi_high = high;
+            self.cmd(SET_MULTI, multi_word(s, high))?;
+        }
+        Ok(())
+    }
+
+    /// Which channels the last capture triggered on: b0 CH1, b1 CH2.
+    pub fn triggered_channels(&mut self) -> Result<u32, String> {
+        Ok(self.cmd(GET_TRIGGERED, 0)?.1)
     }
 
     /// Normal/Single: has a triggered capture finished?
@@ -585,6 +647,35 @@ impl Inputs for Vds1022 {
     }
 }
 
+/// Gain calibration: the channel DC coupled or grounded, free running.
+impl Applied for Vds1022 {
+    fn factory_gain(&self, c: usize, vb: usize) -> u16 {
+        self.factory_gain[c][vb]
+    }
+
+    fn read_gain(&mut self, c: usize, vb: usize, gain: u16, grounded: bool) -> Result<Reading, String> {
+        let mut s = Settings { tdiv_idx: nearest_tdiv(CAL_TDIV), ..Settings::default() };
+        for ch in &mut s.ch {
+            (ch.on, ch.vdiv_idx, ch.coupling, ch.offset_div) = (true, vb, Coupling::DC, 0.0);
+        }
+        if grounded {
+            s.ch[c].coupling = Coupling::GND;
+        }
+        s.trigger.mode = TrigMode::Auto;
+        self.verbose = false;
+        let before = std::mem::replace(&mut self.cal.gain[c][vb], gain);
+        let set = self.configure(&s);
+        self.cal.gain[c][vb] = before;
+        set?;
+        std::thread::sleep(CAL_RANGE_SETTLE);
+        // The capture waiting by now may be older than the change.
+        self.next_blocks()?;
+        std::thread::sleep(CAL_NEXT);
+        let blocks = self.next_blocks()?;
+        Ok(reading(&blocks[c].samples[ADC_LEAD..ADC_LEAD + SAMPLES]))
+    }
+}
+
 impl Vds1022 {
     /// The next capture of both channels.
     fn next_blocks(&mut self) -> Result<[Block; 2], String> {
@@ -659,6 +750,36 @@ fn trigger_word(source: usize, kind: TrigKind, falling: bool, is: WidthIs, sweep
             TrigKind::Slope => 0x0100 | condition << 5,
             TrigKind::Pulse => 0x4100 | condition << 5,
         }
+}
+
+/// The trigger word of the multi port as the input: b0 set, b13 clear, b12 for a
+/// falling edge, b10-11 sweep. Built as OWON's program 1.1.5-cf19 builds it; with
+/// nothing wired to the port a VDS1022 stops triggering on the channels. Not tried
+/// with a signal on the port.
+fn external_word(falling: bool, sweep: u32) -> u32 {
+    1 | (falling as u32) << 12 | sweep << 10
+}
+
+/// The trigger word of one channel when alternating: b15 set, b14 channel, the type
+/// in b13 (slope) and b8, the rest as in `trigger_word` but without a sweep mode.
+/// Edge and pulse triggers measured on a VDS1022 (board V5.0.1).
+fn alternate_word(ch: usize, kind: TrigKind, falling: bool, is: WidthIs) -> u32 {
+    let single = trigger_word(0, kind, falling, is, 0);
+    let kind = match kind {
+        TrigKind::Edge => single & 0x1000,
+        TrigKind::Slope => 0x2000 | (single & 0x00e0),
+        TrigKind::Pulse => 0x2100 | (single & 0x00e0),
+    };
+    0x8000 | (ch as u32 & 1) << 14 | kind
+}
+
+/// The argument of `SET_MULTI`.
+fn multi_word(s: &Settings, high: bool) -> u32 {
+    match s.multi {
+        _ if s.trigger.external => MULTI_TRIGGER_IN,
+        MultiOut::Trigger => MULTI_TRIGGER_OUT,
+        MultiOut::PassFail | MultiOut::Level => MULTI_PASS_FAIL | (high as u32) << 8,
+    }
 }
 
 /// The commands that set the width of a pulse or slope trigger.
@@ -751,6 +872,28 @@ mod tests {
         assert_eq!(trigger_word(0, Slope, true, Shorter, 0), 0x01c0);
         assert_eq!(trigger_word(0, Pulse, false, Shorter, 0), 0x4140);
         assert_eq!(trigger_word(1, Pulse, true, Equal, 1), 0x65a0);
+    }
+
+    #[test]
+    fn external_and_alternate_words() {
+        use TrigKind::*;
+        use WidthIs::*;
+        assert_eq!(external_word(false, 1), 0x0401);
+        assert_eq!(external_word(true, 2), 0x1801);
+        assert_eq!(alternate_word(0, Edge, false, Longer), 0x8000);
+        assert_eq!(alternate_word(1, Edge, true, Longer), 0xd000);
+        assert_eq!(alternate_word(0, Slope, false, Equal), 0xa020);
+        assert_eq!(alternate_word(1, Pulse, true, Shorter), 0xe1c0);
+    }
+
+    #[test]
+    fn multi_port_words() {
+        let mut s = Settings::default();
+        assert_eq!(multi_word(&s, true), 0);
+        s.multi = MultiOut::Level;
+        assert_eq!((multi_word(&s, false), multi_word(&s, true)), (1, 0x101));
+        s.trigger.external = true;
+        assert_eq!(multi_word(&s, true), 2);
     }
 
     #[test]

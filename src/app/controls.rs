@@ -3,6 +3,7 @@
 use super::screen::math_label;
 use super::views::{SPANS, ZOOMS, factor_text};
 use super::*;
+use crate::measure::ChanMeas;
 
 /// Put the trigger levels where they usually belong on a signal.
 pub(super) fn level_to_signal(t: &mut TriggerSettings, low: f64, high: f64) {
@@ -11,6 +12,78 @@ pub(super) fn level_to_signal(t: &mut TriggerSettings, low: f64, high: f64) {
     } else {
         t.level = (high + low) / 2.0;
     }
+}
+
+pub(super) fn multi_label(m: MultiOut) -> &'static str {
+    match m {
+        MultiOut::Trigger => "Trigger out",
+        MultiOut::PassFail => "Pass / fail",
+        MultiOut::Level => "Level",
+    }
+}
+
+/// Type, edge, width, level and holdoff of one channel's trigger, as rows of a grid.
+fn condition_rows(ui: &mut Ui, t: &mut TriggerSettings, channel: &ChannelSettings, meas: Option<ChanMeas>) {
+    ui.label("Type");
+    ui.horizontal(|ui| {
+        ui.selectable_value(&mut t.kind, TrigKind::Edge, "Edge");
+        ui.selectable_value(&mut t.kind, TrigKind::Pulse, "Pulse")
+            .on_hover_text("A pulse of a certain width; triggers at its end");
+        ui.selectable_value(&mut t.kind, TrigKind::Slope, "Slope")
+            .on_hover_text("An edge that takes a certain time between two levels; triggers at the second");
+    });
+    ui.end_row();
+
+    let pulse = t.kind == TrigKind::Pulse;
+    ui.label(if pulse { "Pulse" } else { "Edge" });
+    ui.horizontal(|ui| {
+        let [up, down] = if pulse { ["Positive", "Negative"] } else { ["↑ Rising", "↓ Falling"] };
+        ui.selectable_value(&mut t.slope, Slope::Rising, up);
+        ui.selectable_value(&mut t.slope, Slope::Falling, down);
+    });
+    ui.end_row();
+
+    if t.kind != TrigKind::Edge {
+        ui.label(if pulse { "Width" } else { "Edge time" });
+        ui.horizontal(|ui| {
+            for (is, hint) in
+                [(WidthIs::Longer, "Longer than"), (WidthIs::Equal, "About"), (WidthIs::Shorter, "Shorter than")]
+            {
+                ui.selectable_value(&mut t.width_is, is, is.symbol()).on_hover_text(hint);
+            }
+            ui.add(time_value(&mut t.width, WIDTH_RANGE));
+        });
+        ui.end_row();
+    }
+
+    ui.label("Level");
+    ui.horizontal(|ui| {
+        let (vd, unit) = (channel.vdiv(), channel.unit());
+        let level = |v| egui::DragValue::new(v).speed(vd * 0.02).custom_formatter(move |v, _| fmt_si(v, unit));
+        ui.add(level(&mut t.level));
+        let slope = t.kind == TrigKind::Slope;
+        if slope {
+            ui.add(level(&mut t.level2)).on_hover_text("The other level");
+        }
+        let (name, hint) =
+            if slope { ("20/80 %", "20 % and 80 % of the signal") } else { ("50 %", "Middle of the signal") };
+        if ui.small_button(name).on_hover_text(hint).clicked()
+            && let Some(m) = meas
+        {
+            level_to_signal(t, m.vmin, m.vmax);
+        }
+    });
+    ui.end_row();
+    holdoff_row(ui, &mut t.holdoff);
+}
+
+fn holdoff_row(ui: &mut Ui, holdoff: &mut f64) {
+    ui.label("Holdoff");
+    ui.add(time_value(holdoff, HOLDOFF_RANGE)).on_hover_text(
+        "After a trigger the scope ignores the next for this long: set it longer than a \
+         burst to trigger on its first edge. Drag, or type such as 200 us",
+    );
+    ui.end_row();
 }
 
 /// A time that can be dragged or typed with its unit.
@@ -288,6 +361,10 @@ impl OscApp {
         if factor == 1.0 {
             return;
         }
+        if self.s.settings.trigger.source != c {
+            self.s.settings.trigger.second.level *= factor;
+            self.s.settings.trigger.second.level2 *= factor;
+        }
         if self.s.settings.trigger.source == c {
             self.s.settings.trigger.level *= factor;
             self.s.settings.trigger.level2 *= factor;
@@ -394,6 +471,37 @@ impl OscApp {
         });
     }
 
+    /// What the multi port does.
+    fn multi_row(&mut self, ui: &mut Ui) {
+        ui.horizontal(|ui| {
+            ui.label("Multi port");
+            if self.s.settings.trigger.external {
+                ui.label(RichText::new("trigger input").weak());
+                return;
+            }
+            let multi = &mut self.s.settings.multi;
+            let before = *multi;
+            egui::ComboBox::from_id_salt("multi port").selected_text(multi_label(*multi)).show_ui(ui, |ui| {
+                for (m, hint) in [
+                    (MultiOut::Trigger, "A pulse at every trigger"),
+                    (MultiOut::PassFail, "High from a capture that fails the mask test to the next that passes"),
+                    (MultiOut::Level, "High or low, as set here or by a remote command"),
+                ] {
+                    ui.selectable_value(multi, m, multi_label(m)).on_hover_text(hint);
+                }
+            });
+            if *multi != before {
+                self.shared.multi_high.store(false, Ordering::Relaxed);
+            }
+            if *multi == MultiOut::Level {
+                let mut high = self.shared.multi_high.load(Ordering::Relaxed);
+                if ui.checkbox(&mut high, "High").changed() {
+                    self.shared.multi_high.store(high, Ordering::Relaxed);
+                }
+            }
+        });
+    }
+
     pub(super) fn trigger_box(&mut self, ui: &mut Ui) {
         let colours = self.ui_colours();
         egui::CollapsingHeader::new(RichText::new("Trigger").color(self.ui_pal().trigger).strong())
@@ -401,97 +509,91 @@ impl OscApp {
             .show(ui, |ui| {
                 let meas = self.analysis.meas;
                 let st = &mut self.s.settings;
-                egui::Grid::new("tgrid").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
+                ui.horizontal(|ui| {
                     ui.label("Source");
-                    ui.horizontal(|ui| {
-                        ui.selectable_value(&mut st.trigger.source, 0, RichText::new("CH1").color(colours.ch(0)));
-                        ui.selectable_value(&mut st.trigger.source, 1, RichText::new("CH2").color(colours.ch(1)));
-                    });
-                    ui.end_row();
+                    for c in 0..2 {
+                        let name = RichText::new(format!("CH{}", c + 1)).color(colours.ch(c));
+                        let chosen = !st.trigger.external && !st.trigger.alternate && st.trigger.source == c;
+                        if ui.selectable_label(chosen, name).clicked() {
+                            // Out of alternating, a channel keeps what it waited for.
+                            st.set_trigger_source(c);
+                            (st.trigger.external, st.trigger.alternate) = (false, false);
+                        }
+                    }
+                    if ui
+                        .selectable_label(st.trigger.external, "Ext")
+                        .on_hover_text("A logic signal at the multi port: edges only")
+                        .clicked()
+                    {
+                        (st.trigger.external, st.trigger.alternate) = (true, false);
+                    }
+                    if ui
+                        .selectable_label(st.trigger.alternate, "Alternate")
+                        .on_hover_text("Each channel waits for a trigger of its own: for signals that are not related")
+                        .clicked()
+                        && !st.trigger.alternate
+                    {
+                        (st.trigger.external, st.trigger.alternate) = (false, true);
+                    }
+                });
+                ui.horizontal(|ui| {
+                    ui.label("Mode");
+                    ui.selectable_value(&mut st.trigger.mode, TrigMode::Auto, "Auto")
+                        .on_hover_text("Always shows something, triggered when it can");
+                    ui.selectable_value(&mut st.trigger.mode, TrigMode::Normal, "Normal")
+                        .on_hover_text("Only updates when the trigger fires");
+                    ui.selectable_value(&mut st.trigger.mode, TrigMode::Single, "Single")
+                        .on_hover_text("One capture, then stop");
+                });
 
-                    ui.label("Type");
-                    ui.horizontal(|ui| {
-                        ui.selectable_value(&mut st.trigger.kind, TrigKind::Edge, "Edge");
-                        ui.selectable_value(&mut st.trigger.kind, TrigKind::Pulse, "Pulse")
-                            .on_hover_text("A pulse of a certain width; triggers at its end");
-                        ui.selectable_value(&mut st.trigger.kind, TrigKind::Slope, "Slope").on_hover_text(
-                            "An edge that takes a certain time between two levels; triggers at the second",
-                        );
-                    });
-                    ui.end_row();
-
-                    let pulse = st.trigger.kind == TrigKind::Pulse;
-                    ui.label(if pulse { "Pulse" } else { "Edge" });
-                    ui.horizontal(|ui| {
-                        let [up, down] = if pulse { ["Positive", "Negative"] } else { ["↑ Rising", "↓ Falling"] };
-                        ui.selectable_value(&mut st.trigger.slope, Slope::Rising, up);
-                        ui.selectable_value(&mut st.trigger.slope, Slope::Falling, down);
-                    });
-                    ui.end_row();
-
-                    if st.trigger.kind != TrigKind::Edge {
-                        ui.label(if pulse { "Width" } else { "Edge time" });
+                let auto_level = &mut self.s.auto_level;
+                if st.trigger.external {
+                    egui::Grid::new("tgrid ext").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
+                        ui.label("Edge");
                         ui.horizontal(|ui| {
-                            for (is, hint) in [
-                                (WidthIs::Longer, "Longer than"),
-                                (WidthIs::Equal, "About"),
-                                (WidthIs::Shorter, "Shorter than"),
-                            ] {
-                                ui.selectable_value(&mut st.trigger.width_is, is, is.symbol()).on_hover_text(hint);
-                            }
-                            ui.add(time_value(&mut st.trigger.width, WIDTH_RANGE));
+                            ui.selectable_value(&mut st.trigger.slope, Slope::Rising, "↑ Rising");
+                            ui.selectable_value(&mut st.trigger.slope, Slope::Falling, "↓ Falling");
                         });
                         ui.end_row();
+                        holdoff_row(ui, &mut st.trigger.holdoff);
+                    });
+                    ui.label(
+                        RichText::new("The multi port is the trigger input. Not tried with a signal on it.")
+                            .weak()
+                            .small(),
+                    );
+                } else if st.trigger.alternate {
+                    if !st.alternating() {
+                        let why = "Needs both channels on, and a timebase faster than roll mode.";
+                        ui.label(RichText::new(why).weak().small());
                     }
-
-                    ui.label("Mode");
-                    ui.horizontal(|ui| {
-                        ui.selectable_value(&mut st.trigger.mode, TrigMode::Auto, "Auto")
-                            .on_hover_text("Always shows something, triggered when it can");
-                        ui.selectable_value(&mut st.trigger.mode, TrigMode::Normal, "Normal")
-                            .on_hover_text("Only updates when the trigger fires");
-                        ui.selectable_value(&mut st.trigger.mode, TrigMode::Single, "Single")
-                            .on_hover_text("One capture, then stop");
-                    });
-                    ui.end_row();
-
-                    ui.label("Level");
-                    ui.horizontal(|ui| {
-                        let source = st.ch[st.trigger.source];
-                        let (vd, unit) = (source.vdiv(), source.unit());
-                        let level =
-                            |v| egui::DragValue::new(v).speed(vd * 0.02).custom_formatter(move |v, _| fmt_si(v, unit));
-                        ui.add(level(&mut st.trigger.level));
-                        let slope = st.trigger.kind == TrigKind::Slope;
-                        if slope {
-                            ui.add(level(&mut st.trigger.level2)).on_hover_text("The other level");
-                        }
-                        let (name, hint) = if slope {
-                            ("20/80 %", "20 % and 80 % of the signal")
-                        } else {
-                            ("50 %", "Middle of the signal")
-                        };
-                        if ui.small_button(name).on_hover_text(hint).clicked()
-                            && let Some(m) = meas[st.trigger.source]
-                        {
-                            level_to_signal(&mut st.trigger, m.vmin, m.vmax);
-                        }
-                    });
-                    ui.end_row();
-
-                    ui.label("");
-                    ui.checkbox(&mut self.s.auto_level, "Keep on the signal").on_hover_text(
-                        "While running, move the level back to the middle of the signal when it has left it",
+                    for c in 0..2 {
+                        ui.label(RichText::new(format!("CH{}", c + 1)).color(colours.ch(c)).strong());
+                        let channel = st.ch[c];
+                        st.edit_trigger_of(c, |t| {
+                            egui::Grid::new(("tgrid", c)).num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
+                                condition_rows(ui, t, &channel, meas[c]);
+                            });
+                        });
+                    }
+                    ui.label(
+                        RichText::new("Each trace has its own trigger point: there is no timing between them.")
+                            .weak()
+                            .small(),
                     );
-                    ui.end_row();
-
-                    ui.label("Holdoff");
-                    ui.add(time_value(&mut st.trigger.holdoff, HOLDOFF_RANGE)).on_hover_text(
-                        "After a trigger the scope ignores the next for this long: set it longer than a \
-                         burst to trigger on its first edge. Drag, or type such as 200 us",
-                    );
-                    ui.end_row();
-                });
+                } else {
+                    let channel = st.ch[st.trigger.source];
+                    egui::Grid::new("tgrid").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
+                        let source = st.trigger.source;
+                        condition_rows(ui, &mut st.trigger, &channel, meas[source]);
+                        ui.label("");
+                        ui.checkbox(auto_level, "Keep on the signal").on_hover_text(
+                            "While running, move the level back to the middle of the signal when it has left it",
+                        );
+                        ui.end_row();
+                    });
+                }
+                self.multi_row(ui);
                 ui.horizontal(|ui| {
                     ui.toggle_value(&mut self.show_soft, "Software trigger…")
                         .on_hover_text("Runts, windows and more: keep only the captures that match");
@@ -880,7 +982,10 @@ impl OscApp {
                     self.shared.reconnect.store(true, Ordering::Relaxed);
                     self.firmware_dismissed = false;
                 }
-                if ui.button("Self-calibration…").on_hover_text("Set the zero line, with nothing connected").clicked()
+                if ui
+                    .button("Calibration…")
+                    .on_hover_text("The zero line, and the amplification from a known voltage")
+                    .clicked()
                 {
                     self.open_calibration();
                 }

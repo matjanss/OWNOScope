@@ -51,11 +51,42 @@ and those that need you, the scope and some signals (section "Your tests").
 | 2026-11-30 | Run 0: `cargo test sleep_is_held -- --ignored` (Linux: `systemd-inhibit` lists the program while logging, and no longer after) | Pass |
 | 2026-11-30 | Run 0: `pio test -e native` (14 tests) and `pio run` with the CAN, LIN and 1-Wire commands. **Not uploaded** | Pass |
 
+| 2026-11-30 | Run 6: `cargo test`: 289 tests, including the external and alternate trigger words, alignment of alternating channels, multi port words and the gain calibration in simulation | Pass |
+| 2026-11-30 | Run 6: `--bench` on the scope: 131 cases, 130 passed in 416 s; "averaging" read the averaged 100 kHz sine at 94.4 % (limit 95 %), then 95.3 to 97.2 % in four runs alone | Pass but for that |
+
 **Averaging and rise time.** An edge faster than the sample spacing always gave a
 trigger point halfway between two samples. Averaging then moved each capture by that
 half sample with linear interpolation, which turned a one-sample step into two. It now
 moves captures by whole samples only. The remaining uncertainty of up to one sample in
 the alignment can still widen an edge that is about as long as the sample spacing.
+
+### Run 6: probing the USB protocol (2026-11-30, board V5.0.1)
+
+Done with a temporary test that sent raw commands, generator 1 kHz and 1370 Hz.
+
+| Tried | Result |
+| --- | --- |
+| External trigger word (bit 0), multi port as input, nothing wired | Normal and Single: no captures; Auto: untriggered captures; Force works |
+| The same with the multi port left as trigger output | One trigger, then none |
+| Alternate words (bit 15), rise/rise and rise/fall | Both channels on their own edge in 16 of 16 captures, `GET_TRIGGERED` 3 |
+| Alternate with one level out of reach, with both | Captures keep coming; `GET_TRIGGERED` names the channels that triggered (1, 0) |
+| Trigger word bits 8 and 14, with and without bit 9 | Edge and pulse trigger; video (bit 14) and slope without levels do not. No further type found |
+| Holdoff 0 to 30 s | Captures exactly the holdoff apart (0.1, 0.5, 1, 3, 10 s); first after 29.9 s with 30 s |
+| `SET_DEEPMEMORY` 2600 to 65535 | Accepted, the block stays 5100 samples: no longer record |
+| Trigger buffer, 5 ns to 2 µs/div | A copy of samples 2490 to 2589 of the record: no finer trigger time |
+| Converter codes with a sine, 200 captures, five ranges | No code missing (8 bits); even codes 1.7 times as often as odd on CH1, 0.75 on CH2 |
+
+Gain calibration on the scope, dry run without saving (CH1 held high by the generator,
+read as 3.2830 V with the factory values):
+
+| Asked for | 1 V/div (factory 849) | 2 V/div (factory 719) |
+| --- | --- | --- |
+| 3.2830 V | 849, 0.01 % | 719, 0.06 % |
+| 3.4143 V (+4 %) | 857, 0.14 % off after | 728, 0.02 % |
+| 3.1188 V (−5 %) | 838, 0.18 % | 710, 0.30 % |
+
+The value's effect: 20 steps up read 10 % more, 60 steps 35 % more (about 125 to 140
+steps double the reading).
 
 ## Looked at in screenshots (demo signal)
 
@@ -505,6 +536,25 @@ not wait for it.
 - [ ] `--selftest` and File → "Self-test…" with the probes disconnected: do the limits
       (3 counts zero; 2 counts RMS noise, or 1.5 mV where more) hold on every range, before and after
       self-calibration?
+
+### USB protocol and hardware limits (run 6)
+- [ ] External trigger: a 3.3 V square wave from the generator (GPIO25) into the multi
+      port as well as CH1, source "Ext": it triggers in Normal, both edges, the trace is
+      steady and the edge sits at the trigger point (how far off?). Check the port's
+      voltage limits in OWON's manual first. Then `--bench "external trigger unwired"`
+      should fail.
+- [ ] Multi port, "Trigger out": a pulse per trigger, seen on the other channel.
+- [ ] "Level": the port reads high and low with a meter or on a channel, from the tick
+      box and with `:MULTi:LEVel`; note the voltage. "Pass / fail": high while the mask
+      test fails (unplug the signal), low while it passes and after it is switched off.
+      If the level never changes, `SET_MULTI` bit 8 is wrong.
+- [ ] Gain calibration with a meter and a steady source (a battery, a bench supply) on
+      CH1 and CH2, probes ×1 or a direct lead: for example 20 mV, 200 mV, 1.5 V, 3.3 V and
+      12 V, which cover most ranges. Compare readings with the meter before and after,
+      then "Calibration… → Zero line", then check the same voltages again. "Use factory
+      values" brings the old readings back.
+- [ ] Alternate trigger on screen: two unrelated signals both stand still; the second
+      level marker drags; the controls fit a 900 x 560 window.
 
 ### Other platforms
 - [x] macOS (M4): download the release package; the scope connects, firmware downloads,

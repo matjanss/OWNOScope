@@ -1,15 +1,17 @@
-//! Self-calibration of the zero line, with nothing connected to the inputs: for every
-//! range of both channels, the values that put 0 V where the program expects it,
-//! both with the trace in the middle and moved up or down. The result is kept in the
-//! user's folder, per scope; the scope's own flash is only read.
+//! Calibration, kept in the user's folder per scope; the scope's own flash is only read.
 //!
-//! The amplification is left alone: setting it needs a known voltage.
+//! Self-calibration of the zero line needs nothing connected to the inputs: for every
+//! range of both channels, the values that put 0 V where the program expects it, both
+//! with the trace in the middle and moved up or down.
+//!
+//! The amplification needs a known steady voltage on one input: the ranges that voltage
+//! fits are set until it reads right. Other voltages add other ranges.
 
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::settings::VDIV;
+use crate::settings::{COUNTS_PER_DIV, VDIV};
 
 /// The two calibration tables that can be set without a reference, per channel and
 /// range. A trace placed `pos` counts above the middle needs the offset converter at
@@ -169,6 +171,146 @@ fn check_open(c: usize, vb: usize, r: Reading) -> Result<(), String> {
     ))
 }
 
+/// The amplification values set from a known voltage: per channel and range, `None`
+/// where the factory's is in use.
+pub type Gains = [[Option<u16>; VDIV.len()]; 2];
+
+/// An input with a known voltage on it: the scope, or a stand-in for tests.
+pub trait Applied {
+    /// The factory's amplification value of a channel's range.
+    fn factory_gain(&self, c: usize, vb: usize) -> u16;
+    /// Capture one channel on a range with this amplification value, DC coupled, or
+    /// with its input switched to ground, the zero line in the middle.
+    fn read_gain(&mut self, c: usize, vb: usize, gain: u16, grounded: bool) -> Result<Reading, String>;
+}
+
+/// One range set from the known voltage.
+#[derive(Clone, Copy, Debug)]
+pub struct GainFound {
+    pub vb: usize,
+    pub gain: u16,
+    /// How far the reading was from the voltage, as a fraction of it, with the factory's
+    /// value and with the new one.
+    pub before: f64,
+    pub after: f64,
+}
+
+/// Divisions from the middle of the screen the voltage may be for a range to be set
+/// from it: far enough to be read finely, and clear of the converter's end.
+const USABLE: std::ops::RangeInclusive<f64> = 1.5..=4.6;
+/// A reading this far off with the factory's value means a wrong voltage was named.
+const MOST_OFF: f64 = 0.15;
+/// Close enough, as a fraction of the voltage.
+const GAIN_CLOSE: f64 = 0.004;
+/// Worst result that is still kept.
+const GAIN_WORST: f64 = 0.015;
+/// Largest swing of a steady voltage with its noise, in counts.
+const STEADY: f64 = 60.0;
+/// Steps of the amplification value that about double the reading, to begin the search
+/// with (the factory tables of a VDS1022 have 130 to 170 between 5, 10 and 20 mV/div).
+const STEPS_PER_DOUBLING: f64 = 150.0;
+
+/// The ranges a voltage at the input fits.
+pub fn gain_ranges(volts: f64) -> Vec<usize> {
+    (0..VDIV.len()).filter(|&vb| USABLE.contains(&(volts.abs() / VDIV[vb]))).collect()
+}
+
+/// Set the amplification of every range of channel `c` that `volts`, applied to its
+/// input, fits. `progress` is as in `calibrate`.
+pub fn calibrate_gain(
+    c: usize,
+    volts: f64,
+    inputs: &mut impl Applied,
+    mut progress: impl FnMut(f32) -> bool,
+) -> Result<Vec<GainFound>, String> {
+    let ranges = gain_ranges(volts);
+    if ranges.is_empty() {
+        return Err(format!(
+            "{volts} V fits no range: it has to be between {} mV and {} V",
+            VDIV[0] * USABLE.start() * 1e3,
+            VDIV[VDIV.len() - 1] * USABLE.end()
+        ));
+    }
+    let mut found = Vec::new();
+    for (k, &vb) in ranges.iter().enumerate() {
+        let wanted = volts / VDIV[vb] * COUNTS_PER_DIV;
+        let factory = inputs.factory_gain(c, vb);
+        // The value tried before and what it read, and the closest so far.
+        let mut earlier: Option<(f64, f64)> = None;
+        let mut best: Option<(f64, u16)> = None;
+        let mut before = 0.0;
+        let mut gain = factory as f64;
+        for try_ in 0..TRIES {
+            if !progress((k as f32 + try_ as f32 / TRIES as f32) / ranges.len() as f32) {
+                return Err("cancelled".into());
+            }
+            let value = gain.round().clamp(0.0, DAC_MAX) as u16;
+            let zero = inputs.read_gain(c, vb, value, true)?;
+            let read = inputs.read_gain(c, vb, value, false)?;
+            if read.swing > STEADY {
+                return Err(format!(
+                    "CH{} does not show a steady voltage ({:.0} counts from lowest to highest)",
+                    c + 1,
+                    read.swing
+                ));
+            }
+            // As a share of what it should be; 1 is right.
+            let share = (read.mean - zero.mean) / wanted;
+            if try_ == 0 {
+                before = (share - 1.0).abs();
+                if before > MOST_OFF {
+                    return Err(format!(
+                        "CH{} reads {:.4} V at {} V/div, not {volts} V: is that voltage on this input?",
+                        c + 1,
+                        share * volts,
+                        VDIV[vb]
+                    ));
+                }
+            }
+            if best.is_none_or(|(off, _)| (share - 1.0).abs() < off) {
+                best = Some(((share - 1.0).abs(), value));
+            }
+            if (share - 1.0).abs() <= GAIN_CLOSE {
+                break;
+            }
+            // The reading's logarithm is close to a straight line in the value.
+            let now = (value as f64, share.log2());
+            let per_doubling = match earlier {
+                Some((g, l)) if (now.1 - l).abs() > 1e-4 && (now.0 - g).abs() > 0.5 => {
+                    ((now.0 - g) / (now.1 - l)).clamp(STEPS_PER_DOUBLING / 4.0, STEPS_PER_DOUBLING * 4.0)
+                }
+                _ => STEPS_PER_DOUBLING,
+            };
+            earlier = Some(now);
+            gain = now.0 - now.1 * per_doubling;
+            // At least one step, or nothing changes.
+            if gain.round() == now.0 {
+                gain = now.0 - now.1.signum();
+            }
+        }
+        let (after, gain) = best.expect("at least one value was tried");
+        if after > GAIN_WORST {
+            return Err(format!("CH{} at {} V/div would not settle: {:.1} % off", c + 1, VDIV[vb], after * 100.0));
+        }
+        found.push(GainFound { vb, gain, before, after });
+    }
+    Ok(found)
+}
+
+/// The file with the amplification values of the scope with this serial number.
+pub fn gain_path(serial: &str) -> Option<PathBuf> {
+    path(serial).map(|p| p.with_file_name(format!("gain-{}", p.file_name().unwrap_or_default().to_string_lossy())))
+}
+
+/// `Ok(None)` when there is no file: the factory values are in use.
+pub fn load_gains(file: &Path) -> Result<Option<Gains>, String> {
+    read_json(file)
+}
+
+pub fn save_gains(file: &Path, gains: &Gains) -> Result<(), String> {
+    write_json(file, gains)
+}
+
 /// The file that holds the calibration of the scope with this serial number.
 pub fn path(serial: &str) -> Option<PathBuf> {
     eframe::storage_dir("OWNOScope").map(|d| d.join(file_name(serial)))
@@ -181,6 +323,10 @@ fn file_name(serial: &str) -> String {
 
 /// `Ok(None)` when there is no file: the factory values are in use.
 pub fn load(file: &Path) -> Result<Option<Zeros>, String> {
+    read_json(file)
+}
+
+fn read_json<T: serde::de::DeserializeOwned>(file: &Path) -> Result<Option<T>, String> {
     let text = match std::fs::read_to_string(file) {
         Ok(t) => t,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
@@ -190,7 +336,11 @@ pub fn load(file: &Path) -> Result<Option<Zeros>, String> {
 }
 
 pub fn save(file: &Path, zeros: &Zeros) -> Result<(), String> {
-    let text = serde_json::to_string_pretty(zeros).map_err(|e| e.to_string())?;
+    write_json(file, zeros)
+}
+
+fn write_json<T: Serialize>(file: &Path, values: &T) -> Result<(), String> {
+    let text = serde_json::to_string_pretty(values).map_err(|e| e.to_string())?;
     let part = file.with_extension("part");
     file.parent()
         .map_or(Ok(()), std::fs::create_dir_all)
@@ -287,6 +437,70 @@ mod tests {
         assert!(err.contains("CH2"), "{err}");
         let mut model = Model { truth: factory(), vb: 0, swing: 6.0, reads: 0 };
         assert_eq!(calibrate(&factory(), &mut model, |p| p < 0.5).unwrap_err(), "cancelled");
+    }
+
+    /// A channel whose amplification is off by a factor, with an offset that moves a
+    /// little with the amplification.
+    struct Gained {
+        volts: f64,
+        off_by: f64,
+        swing: f64,
+    }
+
+    impl Applied for Gained {
+        fn factory_gain(&self, _: usize, vb: usize) -> u16 {
+            1200 - 100 * vb as u16
+        }
+
+        fn read_gain(&mut self, c: usize, vb: usize, gain: u16, grounded: bool) -> Result<Reading, String> {
+            let steps = gain as f64 - self.factory_gain(c, vb) as f64;
+            let gain = self.off_by * 2f64.powf(steps / 128.0);
+            let zero = 0.8 + steps / 200.0;
+            let signal = if grounded { 0.0 } else { self.volts / VDIV[vb] * COUNTS_PER_DIV * gain };
+            Ok(Reading { mean: (zero + signal).clamp(-128.0, 127.0), swing: self.swing })
+        }
+    }
+
+    #[test]
+    fn sets_the_gain_of_the_ranges_a_voltage_fits() {
+        // 3.3 V is 3.3 divisions at 1 V/div, and 1.65 at 2 V/div.
+        assert_eq!(gain_ranges(3.3), [7, 8]);
+        assert_eq!(gain_ranges(-0.02), [0, 1]);
+        for (volts, off_by) in [(3.3, 1.06), (-0.5, 0.93)] {
+            let mut input = Gained { volts, off_by, swing: 8.0 };
+            let found = calibrate_gain(1, volts, &mut input, |_| true).unwrap();
+            assert_eq!(found.len(), gain_ranges(volts).len());
+            for f in found {
+                let want = input.factory_gain(1, f.vb) as f64 - 128.0 * f64::log2(off_by);
+                assert!((f.gain as f64 - want).abs() <= 1.0, "{} {want}", f.gain);
+                assert!((f.before - (off_by - 1.0).abs()).abs() < 0.005 && f.after < 0.006, "{f:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_wrong_or_unsteady_voltage_changes_nothing() {
+        let mut input = Gained { volts: 2.0, off_by: 1.0, swing: 8.0 };
+        let err = calibrate_gain(0, 3.3, &mut input, |_| true).unwrap_err();
+        assert!(err.contains("is that voltage"), "{err}");
+        let err = calibrate_gain(0, 100.0, &mut input, |_| true).unwrap_err();
+        assert!(err.contains("fits no range"), "{err}");
+        input.swing = 90.0;
+        assert!(calibrate_gain(0, 2.0, &mut input, |_| true).unwrap_err().contains("steady"));
+        assert_eq!(calibrate_gain(0, 2.0, &mut input, |_| false).unwrap_err(), "cancelled");
+    }
+
+    #[test]
+    fn gains_are_kept_beside_the_zero_values() {
+        let file = gain_path("VDS1022I1").unwrap();
+        assert_eq!(file.file_name().unwrap(), "gain-calibration-VDS1022I1.json");
+        let dir = std::env::temp_dir().join(format!("ownoscope-gain-{}", std::process::id()));
+        let file = dir.join("gain.json");
+        let mut gains: Gains = Default::default();
+        gains[1][7] = Some(840);
+        save_gains(&file, &gains).unwrap();
+        assert_eq!(load_gains(&file), Ok(Some(gains)));
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

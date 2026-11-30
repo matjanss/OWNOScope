@@ -24,8 +24,8 @@ use crate::scpi::number;
 use crate::search;
 use crate::server::Server;
 use crate::settings::{
-    Acquire, COUNTS_PER_DIV, Coupling, Filter, MathOp, Settings, Slope, SourcePref, TDIV, TrigKind, TrigMode, WidthIs,
-    fmt_knob, fmt_si, nearest_tdiv,
+    Acquire, COUNTS_PER_DIV, Coupling, Filter, MathOp, MultiOut, Settings, Slope, SourcePref, TDIV, TrigKind, TrigMode,
+    WidthIs, fmt_knob, fmt_si, nearest_tdiv,
 };
 use crate::softtrig::{self, Condition, Field, Kind as SoftKind, Lasts, TrigZone, Want};
 use crate::spectrum::{self, Hold, TraceMode, Window};
@@ -1216,6 +1216,114 @@ fn holdoff(rig: &mut Rig) -> Check {
     Ok(format!("first pulse in {before} of 30 captures without holdoff, {first} of 30 with 1 ms"))
 }
 
+/// Whether any capture with these settings arrives within a second and a half.
+fn arrives(rig: &mut Rig, s: Settings) -> Result<Option<Arc<Frame>>, String> {
+    rig.scope.push(s);
+    std::thread::sleep(Duration::from_millis(500));
+    let before = rig.scope.seq();
+    rig.scope.next(&s, before, Duration::from_millis(1500))
+}
+
+/// Two unrelated square waves, each channel triggered on its own edge.
+fn alternate_trigger(rig: &mut Rig) -> Check {
+    rig.signal(&["square 1 1000", "square 2 1370"])?;
+    let mut s = base(200e-6);
+    (s.hpos, s.trigger.alternate, s.trigger.mode) = (0.5, true, TrigMode::Normal);
+    s.trigger.second.level = HIGH / 2.0;
+    for slope in [Slope::Rising, Slope::Falling] {
+        s.trigger.second.slope = slope;
+        for f in &rig.capture(s, CAPTURES)? {
+            for (c, way) in [(0, Slope::Rising), (1, slope)] {
+                let d = f.ch[c].as_ref().ok_or("a channel is missing")?;
+                let side = |t: f64| f.value_at(d, t).map(|v| v > HIGH / 2.0);
+                let want = (side(-5.0 * f.dt), side(5.0 * f.dt));
+                let rising = way == Slope::Rising;
+                if want != (Some(!rising), Some(rising)) {
+                    return Err(format!("CH{} has no {} edge at the trigger point", c + 1, way.symbol()));
+                }
+            }
+        }
+    }
+    // The scope's own condition, per channel: CH1 out of reach, so that only CH2 can
+    // bring captures. Its high time is 365 µs.
+    s.trigger.level = 10.0;
+    let mut text = Vec::new();
+    for (kind, name) in [(TrigKind::Pulse, "pulse"), (TrigKind::Slope, "slope")] {
+        let o = &mut s.trigger.second;
+        (o.kind, o.slope, o.width_is) = (kind, Slope::Rising, WidthIs::Longer);
+        (o.level, o.level2) = match kind {
+            TrigKind::Slope => (0.8 * HIGH, 0.2 * HIGH),
+            _ => (HIGH / 2.0, o.level2),
+        };
+        o.width = if kind == TrigKind::Pulse { 1e-3 } else { 50e-6 };
+        if arrives(rig, s)?.is_some() {
+            return Err(format!("CH2 triggered on a {name} longer than {}", fmt_si(s.trigger.second.width, "s")));
+        }
+        s.trigger.second.width_is = WidthIs::Shorter;
+        arrives(rig, s)?.ok_or_else(|| format!("no capture for a {name} shorter than the limit on CH2"))?;
+        text.push(name);
+    }
+    Ok(format!("both traces on their edges, {} conditions held on CH2", text.join(" and ")))
+}
+
+/// With nothing wired to the multi port, the external trigger sees nothing.
+fn external_trigger(rig: &mut Rig) -> Check {
+    rig.signal(&["square 1 1000"])?;
+    let mut s = base(200e-6);
+    (s.trigger.external, s.trigger.mode) = (true, TrigMode::Normal);
+    if arrives(rig, s)?.is_some() {
+        return Err("a capture arrived: is something wired to the multi port?".into());
+    }
+    rig.scope.shared.force.store(true, Ordering::Release);
+    let before = rig.scope.seq();
+    rig.scope.next(&s, before, Duration::from_secs(3))?.ok_or("force gave no capture")?;
+    s.trigger.mode = TrigMode::Auto;
+    let free = rig.capture(s, CAPTURES)?;
+    if free.iter().any(|f| f.triggered) {
+        return Err("a free-running capture counts as triggered".into());
+    }
+    // And back to the channel.
+    (s.trigger.external, s.trigger.mode) = (false, TrigMode::Normal);
+    rig.capture(s, CAPTURES)?;
+    Ok("no trigger from the unwired port, force and auto work, CH1 triggers again after it".into())
+}
+
+/// The multi port as an output: the scope takes the settings and keeps capturing. The
+/// level itself is not measured.
+fn multi_port(rig: &mut Rig) -> Check {
+    rig.signal(&["square 1 1000"])?;
+    let mut s = base(200e-6);
+    s.trigger.mode = TrigMode::Normal;
+    for multi in [MultiOut::Level, MultiOut::PassFail, MultiOut::Trigger] {
+        s.multi = multi;
+        for high in [true, false, true] {
+            rig.scope.shared.multi_high.store(high, Ordering::Relaxed);
+            rig.capture(s, 2)?;
+        }
+    }
+    rig.scope.shared.multi_high.store(false, Ordering::Relaxed);
+    Ok("captures go on with each use of the port and both levels (level not measured)".into())
+}
+
+/// Holdoff times beyond a second.
+fn long_holdoff(rig: &mut Rig) -> Check {
+    rig.signal(&["square 1 1000"])?;
+    let mut s = base(200e-6);
+    s.trigger.mode = TrigMode::Normal;
+    s.trigger.holdoff = 2.0;
+    rig.scope.push(s);
+    let mut seen = rig.scope.seq();
+    let mut times = Vec::new();
+    while times.len() < 3 {
+        let f = rig.scope.next(&s, seen, Duration::from_secs(6))?.ok_or("no capture within 6 s")?;
+        seen = f.seq;
+        times.push(f.time);
+    }
+    let apart = (times[2] - times[0]) / 2.0;
+    near("time between captures", apart, 2.0, 0.1)?;
+    Ok(format!("captures {apart:.3} s apart with 2 s holdoff"))
+}
+
 /// Both channels on one signal read no phase between them.
 fn in_phase(rig: &mut Rig) -> Check {
     rig.signal(&["pair 1000"])?;
@@ -2273,6 +2381,10 @@ pub(super) fn all() -> Vec<Case> {
     cases.push(case("scpi over tcp", scpi_over_tcp));
     cases.push(case("mcp tools", mcp_tools));
     cases.push(case("self-test", self_test));
+    cases.push(case("alternate trigger", alternate_trigger));
+    cases.push(case("external trigger unwired", external_trigger));
+    cases.push(case("multi port", multi_port));
+    cases.push(case("long holdoff", long_holdoff));
     cases
 }
 

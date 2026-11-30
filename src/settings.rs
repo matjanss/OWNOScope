@@ -298,6 +298,18 @@ impl Default for TriggerSettings {
             mode: TrigMode::Auto,
             level: 1.6,
             holdoff: *HOLDOFF_RANGE.start(),
+            external: false,
+            alternate: false,
+            // Spelled out: its default is taken from here.
+            second: Condition {
+                kind: TrigKind::Edge,
+                slope: Slope::Rising,
+                level: 1.6,
+                level2: 0.8,
+                width_is: WidthIs::Longer,
+                width: 1e-6,
+                holdoff: *HOLDOFF_RANGE.start(),
+            },
         }
     }
 }
@@ -364,6 +376,52 @@ pub struct TriggerSettings {
     pub width: f64,
     /// Time after a trigger during which the scope ignores the next, in seconds.
     pub holdoff: f64,
+    /// Trigger on the multi port instead of a channel: an edge only.
+    pub external: bool,
+    /// Alternate trigger: each channel waits for a trigger of its own. The fields
+    /// above are for channel `source`, `second` for the other one.
+    pub alternate: bool,
+    pub second: Condition,
+}
+
+/// What one channel waits for: the trigger of the second channel when alternating.
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Condition {
+    pub kind: TrigKind,
+    pub slope: Slope,
+    pub level: f64,
+    pub level2: f64,
+    pub width_is: WidthIs,
+    pub width: f64,
+    pub holdoff: f64,
+}
+
+impl Default for Condition {
+    fn default() -> Self {
+        let t = TriggerSettings::default();
+        Condition {
+            kind: t.kind,
+            slope: t.slope,
+            level: t.level,
+            level2: t.level2,
+            width_is: t.width_is,
+            width: t.width,
+            holdoff: t.holdoff,
+        }
+    }
+}
+
+/// What the multi port puts out. With the external trigger it is an input instead.
+#[derive(Clone, Copy, PartialEq, Eq, Default, Debug, Serialize, Deserialize)]
+pub enum MultiOut {
+    /// A pulse at every trigger.
+    #[default]
+    Trigger,
+    /// The mask test's result: high after a capture that failed.
+    PassFail,
+    /// A level set by hand or by a remote command.
+    Level,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
@@ -385,6 +443,7 @@ pub struct Settings {
     pub acquire: Acquire,
     /// Number of triggered captures to average; 1 is off.
     pub average: u16,
+    pub multi: MultiOut,
 }
 
 impl Default for Settings {
@@ -402,6 +461,7 @@ impl Default for Settings {
             source: SourcePref::Auto,
             acquire: Acquire::Sample,
             average: 1,
+            multi: MultiOut::Trigger,
         }
     }
 }
@@ -463,6 +523,75 @@ impl Settings {
         }
         self.trigger.holdoff = within(self.trigger.holdoff, HOLDOFF_RANGE);
         self.trigger.width = within(self.trigger.width, WIDTH_RANGE);
+        let second = &mut self.trigger.second;
+        for level in [&mut second.level, &mut second.level2] {
+            if !level.is_finite() {
+                *level = 0.0;
+            }
+        }
+        second.holdoff = within(second.holdoff, HOLDOFF_RANGE);
+        second.width = within(second.width, WIDTH_RANGE);
+        // One or the other.
+        self.trigger.alternate &= !self.trigger.external;
+    }
+
+    /// Whether each channel has its own trigger now: both have to be on, and a rolling
+    /// trace has no captures to trigger.
+    pub fn alternating(&self) -> bool {
+        let t = &self.trigger;
+        t.alternate && !t.external && self.ch[0].on && self.ch[1].on && !self.roll()
+    }
+
+    /// Make `c` the trigger channel. Alternating, each channel keeps its own settings.
+    pub fn set_trigger_source(&mut self, c: usize) {
+        if self.trigger.alternate && c != self.trigger.source {
+            let mine = self.triggering_on(self.trigger.source).trigger;
+            let t = self.triggering_on(c).trigger;
+            self.trigger = TriggerSettings {
+                second: Condition {
+                    kind: mine.kind,
+                    slope: mine.slope,
+                    level: mine.level,
+                    level2: mine.level2,
+                    width_is: mine.width_is,
+                    width: mine.width,
+                    holdoff: mine.holdoff,
+                },
+                ..t
+            };
+        }
+        self.trigger.source = c;
+    }
+
+    /// Change what channel `c` waits for, as `triggering_on` shows it.
+    pub fn edit_trigger_of<R>(&mut self, c: usize, edit: impl FnOnce(&mut TriggerSettings) -> R) -> R {
+        if c == self.trigger.source {
+            return edit(&mut self.trigger);
+        }
+        let mut t = self.triggering_on(c).trigger;
+        let result = edit(&mut t);
+        self.trigger.second = Condition {
+            kind: t.kind,
+            slope: t.slope,
+            level: t.level,
+            level2: t.level2,
+            width_is: t.width_is,
+            width: t.width,
+            holdoff: t.holdoff,
+        };
+        result
+    }
+
+    /// These settings as channel `c` triggers: itself the source, with its condition.
+    pub fn triggering_on(&self, c: usize) -> Settings {
+        let mut s = *self;
+        if c != self.trigger.source {
+            let o = self.trigger.second;
+            let t = &mut s.trigger;
+            (t.source, t.kind, t.slope, t.level, t.level2) = (c, o.kind, o.slope, o.level, o.level2);
+            (t.width_is, t.width, t.holdoff) = (o.width_is, o.width, o.holdoff);
+        }
+        s
     }
 
     pub fn tdiv(&self) -> f64 {
@@ -495,9 +624,10 @@ impl Settings {
     }
 
     /// Number of captures that are averaged, 1 for none. Roll mode has no captures,
-    /// and an average would take the peaks out again.
+    /// and an average would take the peaks out again. Alternating channels have no
+    /// common trigger to line captures up with.
     pub fn averaged(&self) -> u16 {
-        if self.roll() || self.peak() { 1 } else { self.average }
+        if self.roll() || self.peak() || self.alternating() { 1 } else { self.average }
     }
 
     /// Number of samples that span the screen.
@@ -529,8 +659,10 @@ impl Settings {
     }
 }
 
-/// Holdoff times the program sets, in seconds; the shortest is the usual one.
-pub const HOLDOFF_RANGE: std::ops::RangeInclusive<f64> = 100e-9..=10.0;
+/// Holdoff times the program sets, in seconds; the shortest is the usual one. On a
+/// VDS1022 the longest gave a first trigger after just that time. The scope takes
+/// numbers up to 102 s.
+pub const HOLDOFF_RANGE: std::ops::RangeInclusive<f64> = 100e-9..=30.0;
 
 /// Pulse widths and edge times the trigger takes, in seconds.
 pub const WIDTH_RANGE: std::ops::RangeInclusive<f64> = 30e-9..=10.0;
@@ -838,5 +970,24 @@ mod tests {
         assert!(back.ch[1].name == s.ch[1].name && back.ch[0].name.is_empty());
         assert_eq!(back.channel_label(0), "CH1");
         assert_eq!(back.channel_label(1), "CH2 Data \"in\", 3V3");
+    }
+
+    #[test]
+    fn each_channel_keeps_its_trigger_when_the_source_changes() {
+        let mut s = Settings::default();
+        s.trigger.alternate = true;
+        (s.trigger.level, s.trigger.second.level) = (1.0, 2.0);
+        s.edit_trigger_of(1, |t| t.kind = TrigKind::Pulse);
+        assert_eq!((s.trigger.kind, s.trigger.second.kind), (TrigKind::Edge, TrigKind::Pulse));
+        s.set_trigger_source(1);
+        assert_eq!((s.trigger.source, s.trigger.level, s.trigger.second.level), (1, 2.0, 1.0));
+        assert_eq!(s.triggering_on(0).trigger.level, 1.0);
+        assert!(s.alternating());
+        s.ch[0].on = false;
+        assert!(!s.alternating());
+        // External and alternate exclude each other.
+        s.trigger.external = true;
+        s.sanitize();
+        assert!(!s.trigger.alternate);
     }
 }

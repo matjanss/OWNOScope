@@ -124,6 +124,19 @@ pub fn shift(d: &[f32], by: isize) -> Vec<f32> {
     (0..d.len() as isize).map(|k| d[(k + by).clamp(0, last) as usize]).collect()
 }
 
+/// `shift` by a fraction of a sample too, between the samples on either side.
+pub fn slide(d: &[f32], by: f64) -> Vec<f32> {
+    let last = d.len().saturating_sub(1) as f64;
+    (0..d.len())
+        .map(|k| {
+            let x = (k as f64 + by).clamp(0.0, last);
+            let i = (x as usize).min(d.len().saturating_sub(2));
+            let next = d[(i + 1).min(d.len() - 1)];
+            d[i] + (next - d[i]) * (x - i as f64) as f32
+        })
+        .collect()
+}
+
 /// Mean of the last captures, which must already be aligned on the trigger.
 #[derive(Default)]
 pub struct Averager {
