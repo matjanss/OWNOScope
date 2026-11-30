@@ -45,6 +45,7 @@ mod remote;
 mod report_gather;
 mod screen;
 mod search_window;
+mod selftest_dialog;
 mod softtrig_window;
 mod theme;
 mod toolbar;
@@ -393,6 +394,7 @@ pub struct OscApp {
     /// The user closed the firmware question without answering it.
     firmware_dismissed: bool,
     calibration_open: bool,
+    selftest: selftest_dialog::SelfTestState,
     download: Option<mpsc::Receiver<Result<PathBuf, String>>>,
     download_error: Option<String>,
     fps: f64,
@@ -528,6 +530,7 @@ impl OscApp {
             show_decoded: false,
             firmware_dismissed: false,
             calibration_open: false,
+            selftest: Default::default(),
             download: None,
             download_error: None,
             fps: 0.0,
@@ -646,6 +649,7 @@ impl OscApp {
             self.analyze();
             self.auto_set_frame();
             self.follow_signal();
+            self.selftest_frame();
             self.bode_frame();
             if self.frame.as_ref().is_some_and(|f| f.triggered) {
                 self.collect_statistics();
@@ -825,6 +829,7 @@ impl OscApp {
         self.handle_keys(&ctx);
         self.check_auto_set();
         self.check_mask();
+        self.check_selftest();
         self.keep_screen_on();
         self.check_sweep();
         self.take_frame();
@@ -877,6 +882,7 @@ impl OscApp {
         self.settings_window(&ctx);
         self.firmware_dialog(&ctx);
         self.calibration_dialog(&ctx);
+        self.selftest_dialog(&ctx);
         self.sync_soft();
         self.sync_remote(&ctx);
         self.push_settings();
@@ -1905,6 +1911,29 @@ mod tests {
         std::fs::write(&path, text).unwrap();
         assert!(!Saved::read(&path).unwrap().remote.on);
         let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn the_self_test_window_runs_reports_and_cancels() {
+        let ctx = egui::Context::default();
+        let mut s = Saved::default();
+        s.settings.source = SourcePref::Demo;
+        let mut app = OscApp::build(&ctx, s, None);
+        draw_until(&mut app, &ctx, "a capture", |a| a.frame.is_some());
+        let before = *app.st();
+        app.selftest.open = true;
+        app.start_selftest();
+        draw_until(&mut app, &ctx, "the second range", |a| a.st().ch[0].vdiv_idx == 1);
+        app.selftest.open = false;
+        draw_until(&mut app, &ctx, "cancelled", |a| a.selftest.running.is_none());
+        assert_eq!(*app.st(), before);
+        app.selftest.open = true;
+        app.start_selftest();
+        draw_until(&mut app, &ctx, "a report", |a| a.selftest.report.is_some());
+        assert_eq!(*app.st(), before);
+        // Drawn with the report.
+        draw_until(&mut app, &ctx, "drawn", |_| true);
+        app.on_exit();
     }
 
     #[test]

@@ -13,6 +13,7 @@ use crate::acquisition::{Frame, Shared, Status};
 use crate::analysis;
 use crate::autoset::{AutoSet, Step};
 use crate::measure::{DelaySettings, Metric};
+use crate::selftest::{self, SelfTest};
 use crate::settings::*;
 
 /// How long a query waits for a capture unless told otherwise.
@@ -25,11 +26,11 @@ const MOST_ERRORS: usize = 20;
 pub const NOT_A_NUMBER: &str = "9.9E37";
 
 /// The words of the commands, with the short form in capitals.
-const WORDS: [&str; 41] = [
+const WORDS: [&str; 42] = [
     "RUN", "STOP", "SINGle", "FORCe", "AUToset", "ACQuire", "MODE", "AVERage", "CHANnel", "DISPlay", "SCALe",
     "POSition", "COUPling", "PROBe", "INVert", "TIMebase", "TRIGger", "SOURce", "SLOPe", "LEVel", "TYPE", "WIDTh",
     "WHEN", "HOLDoff", "STATus", "MEASure", "ALL", "DELay", "WAVeform", "FORMat", "PREamble", "DATA", "CAPTure",
-    "WAIT", "RELease", "SYSTem", "ERRor", "SETTings", "IDN", "OPC", "RST",
+    "WAIT", "RELease", "SYSTem", "ERRor", "SETTings", "IDN", "OPC", "SELFtest", "RST",
 ];
 
 /// The names of the readings in `:MEASure:<name>?`.
@@ -326,6 +327,48 @@ impl Instrument {
         }
     }
 
+    /// Run the self-test: the verdict, then each range, between semicolons.
+    fn self_test(&mut self) -> Result<String, String> {
+        if self.shared.soft.lock().unwrap().condition.is_some() {
+            return Err("switch the software trigger off first".into());
+        }
+        let start = Instant::now();
+        let from = self.settings();
+        let mut test = SelfTest::start(from, Duration::ZERO);
+        let first = test.wanted;
+        let mut seen = self.latest().map_or(0, |f| f.seq);
+        self.change(|s| *s = first);
+        let mut wanted = self.settings();
+        let result = loop {
+            if let Err(e) = self.trouble() {
+                break Err(e);
+            }
+            if start.elapsed() > test.deadline() {
+                break Err("the self-test gave up: no captures arrived".into());
+            }
+            if self.settings() != wanted {
+                return Err("the self-test stopped: the settings were changed".into());
+            }
+            let Some(f) = self.latest().filter(|f| f.seq > seen) else {
+                std::thread::sleep(Duration::from_millis(3));
+                continue;
+            };
+            seen = f.seq;
+            match test.frame(&f, start.elapsed()) {
+                selftest::Step::Wait => {}
+                selftest::Step::Apply(s) => {
+                    self.change(|now| *now = s);
+                    wanted = self.settings();
+                }
+                selftest::Step::Done(_, report) => break Ok(report),
+            }
+        };
+        self.change(|s| *s = from);
+        let report = result?;
+        let rows: Vec<String> = report.rows.iter().map(|r| r.text()).collect();
+        Ok(format!("{}; {}", report.verdict(), rows.join("; ")))
+    }
+
     /// Everything about the scope's settings, as JSON.
     fn settings_json(&self) -> String {
         let s = self.settings();
@@ -467,6 +510,7 @@ impl Instrument {
                 None => "0,\"No error\"".into(),
             })),
             (["SYST", "SETT"], true) => Some(Reply::Text(self.settings_json())),
+            (["SELF"], true) => Some(Reply::Text(self.self_test()?)),
             (["RUN"], false) => {
                 self.change(|s| s.running = true);
                 None
@@ -823,6 +867,16 @@ mod tests {
         i.line(":CHAN2:DISP OFF");
         assert_eq!(ask(&mut i, ":MEAS:VPP? CH2"), "");
         assert!(ask(&mut i, "SYST:ERR?").contains("CH2 is off"));
+    }
+
+    #[test]
+    fn the_self_test_runs_from_a_command_and_puts_the_settings_back() {
+        let (session, mut i) = demo();
+        let before = *session.shared.settings.lock().unwrap();
+        let answer = ask(&mut i, ":SELFtest?");
+        // The demo signal is no input held at 0 V.
+        assert!(answer.starts_with("FAIL") && answer.split("; ").count() == 21, "{answer}");
+        assert_eq!(*session.shared.settings.lock().unwrap(), before);
     }
 
     #[test]

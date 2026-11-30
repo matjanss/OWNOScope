@@ -485,6 +485,22 @@ not wait for it.
 - [ ] "Auto range" and "Keep on the signal" in use: turn the knobs against them, unplug
       and replug the probe, a slow signal (2 Hz), a signal of a few tens of millivolts.
 
+### Automation and remote control (run 5)
+- [ ] Settings → remote control: tick it, change the port, tick "Let other computers
+      connect" (the warning shows), a port in use says so. Connect from another
+      computer.
+- [ ] With the window open, send settings with `examples/remote.py` or a terminal
+      (`nc 127.0.0.1 5025`): the controls follow; also while a saved capture is open
+      and while the window is minimised.
+- [ ] An AI agent over MCP (`claude mcp add …`, see the README): can it find and read
+      a signal on its own? Only the tests' own client and the Python example have
+      talked to it.
+- [ ] `--scpi` and `--mcp` on macOS and Windows.
+- [ ] Ctrl+C on `--scpi` leaves the scope usable by the next program.
+- [ ] `--selftest` and File → "Self-test…" with the probes disconnected: do the limits
+      (3 counts zero, 2 counts RMS) hold on every range, before and after
+      self-calibration?
+
 ### Other platforms
 - [x] macOS (M4): download the release package; the scope connects, firmware downloads,
       live traces appear. (0.1.0, confirmed by the user 2026-11-29.)

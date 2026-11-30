@@ -8,6 +8,7 @@ use crate::acquisition::{self, CalState, Frame, Shared, SourceKind, Status};
 use crate::analysis;
 use crate::autoset::{AutoSet, Step};
 use crate::measure::{DelaySettings, Metric};
+use crate::selftest::{self, SelfTest};
 use crate::server::Server;
 use crate::settings::{MathOp, Settings, SourcePref, fmt_knob, fmt_si};
 
@@ -63,6 +64,32 @@ impl Session {
                 return Ok(None);
             }
             std::thread::sleep(Duration::from_millis(3));
+        }
+    }
+
+    /// Run the self-test; `progress` hears how far it is. The settings from before
+    /// are in use again afterwards.
+    pub fn self_test(&self, from: Settings, progress: &dyn Fn(f32)) -> Result<selftest::Report, String> {
+        let start = Instant::now();
+        let mut test = SelfTest::start(from, Duration::ZERO);
+        let mut wanted = test.wanted;
+        let mut seen = self.seq();
+        self.push(wanted);
+        loop {
+            let f = self.next(&wanted, seen, Duration::from_secs(10))?.ok_or("no captures arrived")?;
+            seen = f.seq;
+            match test.frame(&f, start.elapsed()) {
+                selftest::Step::Wait => {}
+                selftest::Step::Apply(s) => {
+                    progress(test.progress());
+                    wanted = s;
+                    self.push(s);
+                }
+                selftest::Step::Done(s, report) => {
+                    self.push(s);
+                    return Ok(report);
+                }
+            }
         }
     }
 
@@ -162,6 +189,19 @@ pub fn serve(port: u16, network: bool, demo: bool) -> Result<(), String> {
         drop(log);
         std::thread::sleep(Duration::from_millis(200));
     }
+}
+
+/// Run the self-test and print what it reads; whether it passed.
+pub fn selftest(demo: bool) -> Result<bool, String> {
+    let source = if demo { SourcePref::Demo } else { SourcePref::Scope };
+    let from = Settings { source, ..Settings::default() };
+    let session = Session::start(from);
+    let report = session.self_test(from, &|_| {})?;
+    for row in &report.rows {
+        println!("{}", row.text());
+    }
+    println!("{}", report.verdict());
+    Ok(report.passed())
 }
 
 /// Calibrate the scope's zero line without the window, or go back to the factory

@@ -48,9 +48,12 @@ impl OscApp {
         if !self.shared.remote_changed.swap(false, Ordering::Acquire) {
             return;
         }
-        // It is about the live signal, and takes over from auto set.
+        // It is about the live signal, and takes over from auto set and self-test.
         self.close_capture();
         self.auto = None;
+        if self.selftest.running.take().is_some() {
+            self.selftest.message = Some("Stopped: remote control changed the settings.".into());
+        }
         let s = *self.shared.settings.lock().unwrap();
         self.s.settings = s;
         self.pushed = Some(s);

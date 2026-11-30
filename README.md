@@ -261,6 +261,15 @@ File → Self-calibration… (also under "Scope connection", or `--calibrate`) s
 - The amplification is not calibrated: that needs a known voltage.
 - "Use factory values" (`--calibrate --factory`) deletes it.
 
+## Self-test
+
+File → "Self-test…", `ownoscope --selftest` or `:SELFtest?`: with nothing connected to
+the inputs, or both held at 0 V, it reads for every range of both channels (DC, ×1)
+where 0 V appears and how much noise there is, and fails a range whose zero is more
+than 3 converter counts off (25 counts are a division) or whose noise is above 2 counts
+RMS. It changes nothing and puts your settings back. A zero line that is off is mended
+by [self-calibration](#self-calibration).
+
 ## Pulse and slope triggers
 
 Below 500 ms/div the scope decides when to trigger; the program then finds the same place
@@ -371,6 +380,7 @@ on a line with `;` between them. Numbers may carry a unit and a prefix (`2ms`,
 | `:WAVeform:PREamble? [CH<n>]` | samples, seconds between them, time of the first, unit, triggered (0 or 1) |
 | `:WAVeform:DATA? [CH<n>]` | the samples on screen: numbers with commas, or with `REAL` a definite-length block of little-endian 32-bit floats |
 | `:SYSTem:ERRor?`, `:SYSTem:SETTings?` | the oldest error; all settings as JSON |
+| `:SELFtest?` | the [self-test](#self-test): the verdict, then each range, between `;` (about half a minute) |
 
 Without a held capture each query waits for a new one made with the settings as they
 are (the last one when stopped).
@@ -571,7 +581,8 @@ serial, I2C, SPI, CAN, LIN and 1-Wire decoding, the history, search, logger, mas
 cursor gating, reference comparison, spectrum quality, `--capture`, the Bode plot, math
 formulas, filters, the XY phase, probe compensation,
 pulses, pulse-width, slope and far-level triggers, holdoff, auto set, Single, Force,
-roll mode, the software triggers and auto-ranging. Captures of failed tests are saved in `shots/bench/`. Close the
+roll mode, the software triggers, auto-ranging, remote control, the MCP tools and the
+self-test. Captures of failed tests are saved in `shots/bench/`. Close the
 OWNO Scope window first, as only one program can use the scope. On macOS and Windows
 name the generator's serial port with `--port`.
 

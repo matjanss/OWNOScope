@@ -2183,6 +2183,15 @@ fn mcp_tools(rig: &mut Rig) -> Check {
     Ok(format!("auto set, readings of both channels and {} values", values.len()))
 }
 
+/// The generator holding both inputs at 0 V.
+fn self_test(rig: &mut Rig) -> Check {
+    rig.signal(&["level 1 0", "level 2 0"])?;
+    let from = base(1e-3);
+    let report = rig.scope.self_test(from, &|_| {})?;
+    let failed: Vec<String> = report.rows.iter().filter(|r| !r.passed()).map(|r| r.text()).collect();
+    if report.passed() { Ok(report.verdict()) } else { Err(format!("{}: {}", report.verdict(), failed.join("; "))) }
+}
+
 pub(super) fn all() -> Vec<Case> {
     let mut cases = vec![case("dc levels", dc_levels)];
     for (hz, duty) in [(50.0, 50.0), (1e3, 20.0), (100e3, 50.0), (1e6, 50.0), (10e6, 50.0)] {
@@ -2262,6 +2271,7 @@ pub(super) fn all() -> Vec<Case> {
     cases.push(case("auto ranging", auto_ranging));
     cases.push(case("scpi over tcp", scpi_over_tcp));
     cases.push(case("mcp tools", mcp_tools));
+    cases.push(case("self-test", self_test));
     cases
 }
 

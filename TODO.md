@@ -163,8 +163,11 @@ search of run 0.
 - [x] Python example that uses these two (SW, §11)
       Done: `examples/remote.py scpi` and `... mcp`, standard library only; both run
       against the demo signal.
-- [ ] Self-test: zero level and noise floor with open inputs; try it with the
+- [x] Self-test: zero level and noise floor with open inputs; try it with the
       generator holding both inputs at 0 V, open inputs are a later test (SW, §12)
+      Done: File → "Self-test…", `--selftest`, `:SELFtest?` (`src/selftest.rs`).
+      Every range, DC, ×1, three captures at 200 µs/div; limits 3 counts zero and 2
+      counts RMS noise, chosen before any measurement. Bench case "self-test".
 
 ### Run 6: USB protocol and hardware limits (USB)
 Never write the scope's flash. Facts from FlorentBR that cannot be checked with the

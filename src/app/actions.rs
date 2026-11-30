@@ -42,6 +42,7 @@ impl OscApp {
     /// up or relies on how it is set.
     fn following(&self) -> Follow {
         let busy = self.auto.is_some()
+            || self.selftest.running.is_some()
             || self.bode.running.is_some()
             || !self.st().running
             || self.st().trigger.mode == TrigMode::Single

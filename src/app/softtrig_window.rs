@@ -35,7 +35,10 @@ impl OscApp {
     /// Whether the software trigger is choosing the captures: auto set and a sweep
     /// need every one of them.
     fn soft_wanted(&self) -> Option<Condition> {
-        let busy = self.auto.is_some() || self.bode.running.is_some() || self.opened.is_some();
+        let busy = self.auto.is_some()
+            || self.selftest.running.is_some()
+            || self.bode.running.is_some()
+            || self.opened.is_some();
         (self.soft_on && !busy).then(|| self.soft_condition())
     }
 
