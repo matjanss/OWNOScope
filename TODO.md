@@ -1,246 +1,214 @@
 # OWNO Scope — to-do list
 
 Source: "Oscilloscope Software Functional Spec — VDS1022i Feasibility"
-(https://claude.ai/code/artifact/c0d39995-e6da-4361-b8c3-d87b15cb757a, rev 25)
-plus a code review and comparisons with FlorentBR's software and Oszi Waveform Analyzer
-(both 2026-11-29; see the Reference sections at the end).
-Work through **Next up** first, then make new runs from the numbered sections, from the
-top down.
+(https://claude.ai/code/artifact/c0d39995-e6da-4361-b8c3-d87b15cb757a, rev 29, taken
+in full on 2026-11-30) plus a code review and comparisons with FlorentBR's software and
+Oszi Waveform Analyzer (both 2026-11-29; see the Reference sections at the end).
+
+Features are ordered by how useful they are and how likely they are to be used. Work
+through the runs under **Next up** in order; the **Backlog** holds the rest, most
+useful first. Each item is listed once.
 
 Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 **USB** = needs protocol work first (FlorentBR's documentation or a USB capture) ·
 **Bug** = found in review · **FB** = found in FlorentBR's or the vendor's software ·
-**OWA** = found in Oszi Waveform Analyzer.
+**OWA** = found in Oszi Waveform Analyzer · **§n** = section n of the spec.
 
 ## Next up (in this order, one run per session; a run holds several items)
 
-- [x] Averaging doubled the rise time of fast edges: confirmed and fixed
-- [x] Small additions (FB): force trigger, invert per channel, math readings and
-      cursors, keyboard shortcuts, negative duty cycle
+| Run | Subject | Needs |
+| --- | --- | --- |
+| 0 | Daily use: auto set, readings, history, mask test, spectrum, decoders | scope and generator; nobody at the bench |
+| 1 | Bode plot and slow logger | scope and generator |
+| 2 | Math, filters and screen | nothing |
+| 3 | Files, comparison and reports | nothing |
+| 4 | Triggers made in software | scope and generator |
+| 5 | Automation and remote control | scope and generator |
+| 6 | USB protocol: multi port, more triggers, hardware limits | you at the bench |
+| 7 | Deeper analysis | nothing |
 
-### Run A: readings and spectrum (SW, no scope needed)
-- [x] Current display: volts converted to amps for shunts and current probes
-- [x] More readings: crest factor; power factor (needs a voltage and a current channel,
-      so after current display)
-- [x] FFT: Hamming window, linear Vrms scale, cursors, list of frequency components
+### Run 0: daily use (long, unattended)
 
-### Run B: saved captures and the mouse (SW, no scope needed)
-- [x] Open a saved capture as the signal itself, not only as a grey reference: zoom,
-      cursors, readings, FFT and decoding work on it, Run goes back to the live signal
-      (OWA, SW). The file keeps the settings it was made with, the timebase in seconds
-      (run F shifts the `TDIV` indices); old CSV files must still load
-- [x] Pointer readout on the main screen: time and value under the mouse, and the
-      distance from a cursor (OWA, SW)
-- [x] Drag over an area to zoom into it, double click to go back (OWA, SW; builds on
-      the zoom window, whose factors are a fixed list now; dragging the markers and
-      cursors must keep working)
+Rules for this run (set 2026-11-30; the user is asleep):
+- **Ask nothing.** Where a choice comes up, take the sensible default and write it down
+  under the item here.
+- **The generator board may be uploaded to without asking** (the user, 2026-11-30:
+  "The esp is hooked up to usb so you can do whatever you like"). This covers this run
+  only. Run `pio test -e native` and `pio run` first; 115200 baud.
+- Never run `--calibrate`. Leave the user's settings and calibration files as they
+  were. Do not push, tag or start a build on GitHub.
+- An item that gets stuck: keep what works, write down why, leave it unticked and go on
+  with the next. The same for bench tests if the scope or generator stops answering.
+- Nobody can move probes or add parts: GPIO25 to CH1 and GPIO26 to CH2 is all there is.
+- Screenshots fail on a blanked screen: rely on the tests that draw the window without
+  a display, and list the views still to be looked at in TESTPLAN.md.
+- If this file is not committed yet, commit it first on the run's branch.
+- Add a bench case for every item the generator can feed, and finish with a full
+  `--bench`. Merge into `main` only if the checks pass.
 
-### Run C: decoding basics and UART (SW, no scope needed)
-- [x] Decoding thresholds set by hand, with hysteresis, and the resulting logic trace
-      shown; automatic stays the default (OWA, SW; the later decoders use it too)
-- [x] UART: 5 to 9 data bits, one or two stop bits, most significant bit first, both
-      channels at once (OWA, SW)
-- [x] Decoder results as a list that can be saved to a file (OWA, SW)
+Items, most useful first:
 
-### Fix first: found on the bench 2026-11-29
-- [x] Bug: Single pressed while running could stop on a capture taken before the press
-      (fixed; confirmed on the scope)
-
-### Signal generator (ESP32 on USB, wired to CH1 and CH2)
-- [x] Firmware in `tools/siggen`: square, pair, sine, DC, UART, I2C, SPI, pulses;
-      waveforms and commands tested on the PC
-- [x] Bench tests that set the generator and compare what OWNOScope reads
-      (`--bench`, `src/bench/`)
-- [x] Uploaded; signals checked on the scope with `--bench`
-- [x] Open tests in TESTPLAN.md that its signals cover, as bench cases
-
-### Run D: I2C and SPI (SW, no scope needed; after run C)
-- [x] I2C decoding: SCL and SDA on the two channels
-- [x] SPI decoding: clock and one data line on the two channels; clock edge, bit
-      order, word length; no channel is left for chip select, so split words at pauses
-      in the clock (OWA, SW)
-
-### Run E: screen and references (SW, no scope needed; after run B)
-- [x] Display options: dots, timed or infinite persistence, trace colours, grid
-      brightness
-- [x] Intensity (colour-graded) persistence (builds on the persistence options)
-- [x] Eight named reference traces instead of one (loaded from the files of run B)
-
-### Run F: triggers and fastest timebases (USB, scope plugged in, signal on CH1)
-- [x] Faster timebases, 10 and 5 ns/div: only 10 and 5 samples per screen at 100 MS/s;
-      `--trigger-check` must pass at them; setups store the timebase as an index into
-      `TDIV`, so convert saved settings and setup files, or they shift by two steps
-      (capture files store seconds already: `settings::nearest_tdiv`)
-- [x] Trigger level to ±5 divisions (now limited by the driver's clamp)
-- [x] Trigger holdoff in hardware (command exists, fixed at 100 ns)
-- [x] Pulse-width and slope triggers (condition codes and the slope mode bit differ
-      from FlorentBR's description: see `trigger_word` in `src/vds1022.rs`)
-
-### Run I: interface fixes from testing on the Mac (SW, no scope needed; before run G)
-- [x] **High priority:** use the font of OpenSights, IBM Plex Sans, compiled into the
-      program (the present one looked bad on the Mac); fixed-width text stays Hack
-- [x] Bug: with the Mac set to light, the plot was dark and the rest of the window
-      light: both of egui's themes are styled now, and the plots have a light palette
-      (`src/app/theme.rs`)
-- [x] Settings page (File → Settings…), first with the appearance: follow the system,
-      dark or light; the plots follow, or stay dark if chosen
-- [x] An X in the top right corner of the zoom window, the spectrum and the XY plot, to
-      close them without the menu
-- [x] Name: "OWNO Scope" wherever people read it, `ownoscope` for the binary, package
-      and release files. Kept on purpose: storage names "OWNOScope", the settings key
-      "owonscope", the `# OWNOScope` first line of captures, the repository's name, and
-      the generator's `owonscope-siggen` (checked by `--bench`; renaming it needs an
-      upload)
-- [x] Explain the name in the README: a play on "Oh no!" (OWON → OW NO → "Oh no!")
-- [x] The same in the GitHub description, with the new name (the title of release
-      0.1.0 keeps the old one)
-
-### Run G: roll mode (USB, scope plugged in; on its own, it is large)
-- [x] Roll mode, then timebases from 500 ms to 100 s/div
-- [x] Single and Normal triggering in roll mode
-
-### Run H: acquisition (USB, needs you at the bench)
-- [x] Self-calibration of zero offset and amplitude, kept in the user folder (probes
-      disconnected; "amplitude" is the size of the position offset, the gain needs a
-      known voltage)
-- [x] Peak detect (command exists, always set to off; data layout unchecked; needs
-      short pulses to test)
-- [x] High-resolution mode by oversampling (the record holds one screen, so it is the
-      mean of up to 16 neighbouring samples, done by the program)
-
-## TBD
-Left for later; not part of a run until picked up.
-
-- [ ] Bug: auto set can take noise on an idle channel for a signal (left on
-      2026-11-29). With 3.3 V, 1 kHz on CH2 and CH1 idle (0.4 Vpp crosstalk), 20 runs:
-      12 right, 4 left CH1 overloaded at 20 mV/div, 4 triggered on CH1 (once "locked"
-      to 16.67 MHz). `is_signal` in `src/autoset.rs` accepts anything from 30 mVpp;
-      consider the size relative to the other channel. Bench case "auto set on CH2"
-      fails now and then because of it
+- [ ] Bug: auto set can take noise on an idle channel for a signal. With 3.3 V, 1 kHz
+      on CH2 and CH1 idle (0.4 Vpp crosstalk), 20 runs: 12 right, 4 left CH1 overloaded
+      at 20 mV/div, 4 triggered on CH1 (once "locked" to 16.67 MHz). `is_signal` in
+      `src/autoset.rs` accepts anything from 30 mVpp; consider the size relative to the
+      other channel. Done when the bench case "auto set on CH2" passes 30 times in a
+      row and small signals alone are still found (simulation tests)
 - [ ] Bug: auto set sometimes leaves a fast signal overloaded (100 kHz from the
-      generator, about 1 run in 8, the same before runs D to F). At 10 ms/div the
-      signal is sampled at 50 kS/s and aliases to a few hertz, so a capture can show
-      only part of its swing. Look at the fitted ranges again when the channel clips.
-      Bench case "auto set 100000 Hz" fails now and then because of it
-- [ ] More bench cases: sensitivities and small signals (needs a resistor divider);
-      pulse and slope triggers on CH2 and on an inverted channel
+      generator, about 1 run in 8). At 10 ms/div the signal is sampled at 50 kS/s and
+      aliases to a few hertz, so a capture can show only part of its swing. Look at the
+      fitted ranges again when the channel clips. Done when "auto set 100000 Hz" passes
+      30 times in a row
+- [ ] Switch a channel off altogether (asked 2026-11-29). "Show" already switches it
+      off in the scope (`SET_CHL_ON`), but the label does not say so: rename it and
+      make the side panel show that the channel is off. Then measure on the scope
+      whether one channel alone allows a higher sample rate (now capped at 100 MS/s)
+      or at least more captures per second (§14)
+- [ ] Measure and transform only a selected stretch, e.g. between the time cursors:
+      readings, statistics, spectrum (OWA, SW)
+- [ ] Trend of any reading: a chart of its value over captures, with time, next to the
+      delay's, and a histogram of any reading; save both as CSV (SW, §17, §9)
+- [ ] Capture history: keep the last N captures with their times (memory limit shown),
+      stop and step back and forth through them, play them, save and open a series.
+      With Normal triggering this stands in for segmented memory; show the dead time
+      between captures (FB, SW, §17)
+- [ ] Search and mark in the capture and the history: edges, pulse width, runt,
+      frequency or any reading outside limits, the rarest value; step through the
+      matches (SW, §17; after the history)
+- [ ] Mask test: a mask made from a capture with tolerances (also drawn zones),
+      pass/fail counts, stop on a fail, beep, keep failing captures in the history
+      (FB, SW, §9; the multi port output is in run 6)
+- [ ] Spectrum trace modes: average, peak hold, min hold, with a count and reset
+      (SW, §15)
+- [ ] Spectrum markers: peak, next peak left and right, delta marker, excursion
+      threshold for the list; harmonic numbers in the list and on the plot; a line
+      where 8-bit data stops being reliable (about 45 dB below the peak); a span that
+      need not start at 0 Hz (OWA, SW, §15)
+- [ ] Spectrum quality readings: THD, SNR, SINAD, SFDR, ENOB, with a note of what the
+      8-bit converter itself limits them to (SW, §15)
+- [ ] Any probe ratio typed in, not only the fixed list (SW, §2)
+- [ ] Capture without the window for scripts: `--capture file.csv` with `--setup`,
+      auto set first if asked, N captures, readings as text or JSON (SW, §11)
+- [ ] Bench cases: pulse and slope triggers on CH2 and on an inverted channel
+- [ ] CAN decoding, classic: bit rate, identifiers (11 and 29 bit), data, stuffing,
+      CRC, acknowledge; add a CAN pattern to the generator (OWA, SW, §8)
+- [ ] LIN decoding: break, sync, identifier with parity, data, both checksums; add it
+      to the generator (SW, §8)
+- [ ] 1-Wire decoding: reset, presence, bytes, ROM commands; add it to the generator
+      (FB, SW)
 
-## Done
-- [x] Live two-channel view; edge trigger with Auto / Normal / Single
-- [x] Run H: self-calibration, peak detect, high resolution
-- [x] Run G: roll mode, 500 ms to 100 s/div, with Normal and Single triggering
-- [x] Run I: IBM Plex Sans, light and dark appearance with a settings window, close
-      buttons on the views, the name OWNO Scope
-- [x] Run D: I2C and SPI decoding. Run E: display options, graded persistence, eight
-      references. Run F: 5 and 10 ns/div, trigger level to ±5 divisions, holdoff,
-      pulse-width and slope triggers
-- [x] Time and voltage cursors; Auto set; CSV export
-- [x] Frequency, period, Vpp, max, min, mean, RMS, duty, rise time
-- [x] Delay A→B with statistics and trend line
-- [x] Math: + − × ÷, invert CH1 / CH2
-- [x] Overload warning per channel
-- [x] Reference traces: keep, load, name, show/hide, save (kept in memory only)
-- [x] Persistence / afterglow (timed, infinite and colour-graded came with run E)
-
-## 1. Make the readings trustworthy
-- [x] Bug: noise is measured as a signal (idle CH2 shows a frequency and a delay);
-      require a minimum swing of several ADC counts
-- [x] Bug: on overload, mark the affected measurements and keep them out of statistics
-- [x] Bug: unplugging switches to demo data without resetting statistics; error text sticks
-- [x] Bug: measurements, delay and overload are not recalculated while stopped
-- [x] Bug: statistics and afterglow carry over after timebase, scale or source changes
-- [x] Bug: ÷ draws 0 when the divisor is 0 (should leave a gap); math trace has no scale readout
-- [x] Tests for `measure`, `delay`, `soft_trigger` and overload detection
-
-## 2. Make capture and control reliable
-- [x] Bug: a settings change can be lost (read the generation counter before the settings)
-- [x] Bug: scope is probably not stopped on exit (capture thread is never joined)
-- [x] Bug: command reply status is ignored; a late reply can desync after a retry
-- [x] Bug: switching off the trigger source channel silently stops triggering
-- [x] Check on hardware: software trigger window at the fastest timebases (it was too
-      narrow at 20 ns/div; fixed)
-
-## 3. Next features
-Peak detect and self-calibration are in run H.
-
-- [x] Auto-lock to signal: automatic trigger level and timebase (low frequencies down
-      to a few hertz are tested in simulation; check on the bench, see TESTPLAN.md)
-- [x] More measurements: fall time, +width / −width, overshoot, preshoot,
-      Vtop, Vbase, Vamp, phase CH1→CH2 (Yes)
-- [x] Choose which measurements are shown (Yes)
-- [x] Statistics (min / max / mean / σ) for every measurement (SW)
-- [x] Averaging acquisition, 2/4/8/16/64 (Yes)
-- [x] Save/recall to file: settings, waveforms, reference trace (Yes)
-- [x] Zoom window on the captured record (Yes)
-- [x] XY / Lissajous mode (Yes)
-- [x] FFT, then three-view layout: waveform, math, FFT (Yes)
-
-## 4. Medium
-Not yet in a run; items planned in a run are listed only under Next up.
-Most useful first.
-
-- [ ] Switch a channel off altogether (asked 2026-11-29). "Show" already switches it off
-      in the scope (`SET_CHL_ON`, the channel's on bit), but the label does not say so:
-      rename it and make the side panel show that the channel is off. Then find out on
-      the scope whether one channel alone allows a higher sample rate (now capped at
-      100 MS/s) or at least more captures per second
-- [ ] Measure and transform only a selected stretch, e.g. between the time cursors
-      (OWA, SW)
+### Run 1: Bode plot and slow logger
+- [ ] Bode plot from one capture: transfer function CH2 ÷ CH1 (cross-spectrum over
+      input spectrum, averaged over captures, with coherence) for any broadband
+      stimulus: noise, chirp, the harmonics of a square wave (SW, §16)
+- [ ] Gain and phase at one frequency from the FFT bins of both channels, and a stepped
+      sine sweep driven by the signal generator (130 Hz to 100 kHz; add a better sine
+      or a wider range to the firmware if it pays off; ask before uploading) (SW, §16)
+- [ ] Bode display: gain and phase on a log axis, points per decade, 0 dB and −180°
+      markers with gain and phase margin, CSV (SW, §16)
+- [ ] Manual sweep for a generator without remote control: set it by hand, the program
+      logs the point once the reading is steady (SW, §16)
 - [ ] Slow logger: readings over hours or days as a chart and CSV, with the computer
       kept awake (OWA, SW; gaps between captures are fine here, unlike gapless logging)
+- [ ] Spectrum units dBm (50 Ω assumed, said so), dBu, and a reference level (SW, §15)
+
+### Run 2: math, filters and screen (SW)
+- [ ] User math expressions across channels, with factor and offset on a channel, and
+      AND / OR / XOR of logic levels (OWA, SW, §7)
+- [ ] Differentiate and integrate (SW, §7)
+- [ ] High-pass, band-pass and band-stop filters next to the low-pass (SW, §7)
+- [ ] Names for the channels, shown on screen and saved in files (OWA, SW)
 - [ ] Raster lines repeating at the cursor spacing, to count bit times; nudge cursors
       from the keyboard (OWA, SW)
-- [ ] FFT: harmonic number in the frequency list, a line where 8-bit data stops being
-      reliable (about 45 dB below the peak), and a span that need not start at 0 Hz
-      (OWA, SW)
-- [ ] External trigger in / pass-fail out on the multi port (Yes, USB)
-- [x] Probe ratios ×1 … ×1000 (SW; free entry of a ratio still open)
-- [x] Per-channel low-pass filter (SW)
-- [x] Screenshot export button (Yes)
-- [ ] Mask test and zone trigger (SW); tolerances, pass/fail counts, stop on a match,
-      beep, multi port output (FB)
-- [ ] Continuous gapless data logging (FB, USB; FlorentBR notes about 100 kS/s at most)
-- [ ] Record and replay a series of captures (FB, SW)
-- [ ] Continuous auto-ranging and trigger level while running (FB, SW)
-
-## 5. Later
-- [ ] Alternate and video triggers (Yes, USB)
-- [x] Histogram of the delay (jitter) (SW)
-- [ ] Histograms of other readings (SW)
-- [ ] Runt / window / timeout / two-channel pattern triggers by re-arm + filter (SW;
-      timeout needs roll mode)
-- [x] Serial decode UART (SW, limited to the visible record)
-- [ ] CAN decoding: classic, then FD with its two bit rates and sample point; check
-      stuffing and CRC (OWA, SW)
-- [ ] LIN decoding; protocol trigger after decode (SW)
-- [ ] 1-Wire decoding (FB, SW)
-- [ ] Trigger coupling (FB, USB; the vendor software mentions it, support on this model
-      unconfirmed)
-- [ ] Export to text, Excel or binary; printing (FB, SW)
-- [ ] Keep the screen awake while connected (FB)
-- [ ] Interface in other languages (FB)
-- [ ] User math expressions, custom digital filters, differentiate / integrate (SW);
-      include factor and offset on a channel, and AND / OR / XOR of logic levels (OWA)
-- [ ] Names for the channels, shown on screen and saved in files (OWA, SW)
 - [ ] Phase reading in the XY view (OWA, SW)
 - [ ] Image of the whole capture, not only the window (OWA, SW)
+- [ ] Keep the screen awake while connected (FB)
+
+### Run 3: files, comparison and reports (SW)
+- [ ] Compare with a reference: difference trace and a number for how far apart they
+      are (SW, §17)
+- [ ] Read the vendor's CAP, BIN and CSV waveform files, marking where one captured
+      frame ends and the next begins; write CAP if it is simple (OWA, FB, SW, §10)
+- [ ] Export to text, Excel or binary; WAV for audio tools; printing (FB, SW)
+- [ ] Test report: screenshot, settings, readings with statistics and mask results in
+      one file (HTML or PDF) (SW, §10)
+- [ ] Probe compensation helper: judge the square wave and say which way to turn the
+      probe's screw (SW, §12)
+
+### Run 4: triggers made in software (SW; re-arm and keep the captures that match)
+Fewer triggers per second than hardware would give: say so in the window. Builds on the
+search of run 0.
+- [ ] Runt and window triggers (SW, §4)
+- [ ] Timeout trigger (needs roll mode) and two-channel pattern trigger (SW, §4)
+- [ ] Zone trigger: the trace must pass, or stay clear of, a drawn area (SW, §4)
+- [ ] Protocol trigger after decoding: a byte, address or identifier (SW, §4)
+- [ ] Continuous auto-ranging and trigger level while running (FB, SW)
+
+### Run 5: automation and remote control (SW)
+- [ ] SCPI commands over TCP, local only unless switched on (SW, §11)
+- [ ] MCP server so an AI agent can set the scope and read captures (SW, §11)
+- [ ] Python example that uses these two (SW, §11)
+- [ ] Self-test: zero level and noise floor with open inputs (needs the inputs
+      disconnected) (SW, §12)
+
+### Run 6: USB protocol and hardware limits (USB, you at the bench)
+- [ ] External trigger in on the multi port (Yes, USB, §4)
+- [ ] Pass/fail and trigger out on the multi port, also as a scripted output
+      (Yes, USB, §4, §14)
+- [ ] Alternate trigger (Yes, USB, §4)
+- [ ] Gain calibration against a known voltage (needs a good meter and a source;
+      self-calibration covers the zero line only) (USB, §12)
+- [ ] Record length beyond 5K (§14)
+- [ ] True ADC bit depth (§14)
+- [ ] Hidden trigger types and holdoff range (§14)
+- [ ] Equivalent-time sampling: first find out whether a per-trigger time finer than a
+      sample exists; build it only if it does (SW, §1)
+
+### Run 7: deeper analysis (SW)
+- [ ] Spectrogram / waterfall of spectra over time (SW, §15)
+- [ ] Zoom FFT (chirp-Z) for a narrow span at finer steps (SW, §15)
+- [ ] Eye diagram for slow signals, with the bit clock recovered (SW, §9)
+- [ ] Jitter of one signal: period and edge timing over captures (SW, §9)
+- [ ] Power readings: ripple, mains harmonics, real and apparent power (needs a current
+      channel for power) (SW, §9)
+
+## Backlog
+Not yet in a run. Most useful first.
+
+### Low: now and then
+- [ ] Video trigger (Yes, USB, §4; needs a video signal to test)
+- [ ] Trigger coupling (FB, USB; the vendor software mentions it, support on this model
+      unconfirmed)
+- [ ] Continuous gapless data logging (FB, USB; FlorentBR notes about 100 kS/s at most)
+- [ ] Phase spectrum (SW, §15)
+- [ ] Software frequency counter from edge times, finer than the reading now (SW, §17)
+- [ ] Correct for a probe's or cable's frequency response, using a curve measured with
+      the Bode plot (SW, §17; after run 1)
+- [ ] Kaiser window (the other five of the spec are there) (SW, §15)
+- [ ] Bode plot using the computer's sound output as the source, for audio circuits
+      (SW, §16)
+- [ ] Sweeps with common bench generators (Siglent SDG, JDS6600): needs one to test
+      with (SW, §16)
+- [ ] Interface in other languages (FB)
 - [ ] K-line (ISO 14230, vehicle diagnostics) packets on top of UART (OWA, SW)
 - [ ] Split a one-wire half-duplex link into both directions, using two channels with
       diodes and a resistor (OWA, SW)
-- [ ] Slow-signal eye diagram (SW, builds on colour-graded persistence)
-- [ ] Read the vendor's CAP, BIN and CSV waveform files, marking where one captured
-      frame ends and the next begins (OWA, FB, SW; after run B)
-- [ ] Test report export (SW)
-- [ ] Self-test: zero level and noise floor with open inputs (SW)
-- [ ] SCPI translator and MCP/agent interface (SW)
-- [ ] Equivalent-time sampling (SW; first confirm a per-trigger sub-sample time exists)
+- [ ] More bench cases: sensitivities and small signals (needs a resistor divider)
 
-## 6. Exotic
-Only on request.
+### Very low: narrow audience or doubtful
+- [ ] Channel power, occupied and adjacent-channel bandwidth (SW, §15)
+- [ ] Multi port as a generator's sync input, so a sweep step is captured once it has
+      settled (USB, §16; after the multi port work)
+- [ ] Stimulus level stepped per frequency band in a sweep (SW, §16; needs a generator
+      with remote level)
+- [ ] Writing calibration data to the scope (§14; reading it from flash already works;
+      a mistake could spoil the factory values)
 
+### Exotic: only on request
 - [ ] Smartcard (ISO 7816) decoding with its change of bit rate (OWA, SW)
 - [ ] USB full-speed decoding (OWA, SW; 100 MS/s gives about 8 samples per bit and the
       record only 50 µs, so check first that it can work on this scope)
+- [ ] CAN FD with its two bit rates and sample point (OWA, SW; after classic CAN)
 - [ ] Infrared remote control decoding, with names for known buttons (OWA, SW)
 - [ ] Chip-specific meaning of decoded bytes, e.g. the PN532 RFID chip (OWA, SW)
 - [ ] Magnetic stripe card decoding (OWA, SW)
@@ -249,15 +217,49 @@ Only on request.
 - [ ] Cut, paste and delete stretches of a capture (OWA, SW)
 - [ ] Read and write .oszi files, Oszi Waveform Analyzer's open format (OWA, SW)
 
+## Done
+Runs were lettered until 2026-11-30; TESTPLAN.md refers to these letters.
+
+- [x] Live two-channel view; edge trigger with Auto / Normal / Single; Auto set; time
+      and voltage cursors; CSV export
+- [x] Readings: frequency, period, Vpp, max, min, mean, RMS, top, base, amplitude,
+      duty (both), widths, rise and fall, overshoot, preshoot, phase; choice of
+      readings and statistics; delay A→B with statistics, trend line and histogram
+- [x] Readings made trustworthy: noise not measured as a signal, overload marked,
+      statistics reset when the view changes, recalculation while stopped, tests
+- [x] Capture and control made reliable: no lost settings, scope stopped on exit,
+      command replies checked, software trigger window at the fastest timebases
+- [x] Math + − × ÷ and invert; averaging; low-pass; zoom; XY; FFT; three views;
+      probe ratios; screenshot export; setups; reference traces; persistence; UART
+- [x] Averaging no longer doubles the rise time of fast edges; force trigger, invert per
+      channel, math readings and cursors, keyboard shortcuts, negative duty
+- [x] Signal generator (`tools/siggen`) and bench tests (`--bench`)
+- [x] Single pressed while running no longer stops on an earlier capture
+- [x] Run A: current display, crest and power factor, FFT window, scale, cursors, list
+- [x] Run B: saved captures as the signal, pointer readout, area zoom
+- [x] Run C: hand-set thresholds with logic trace, more UART formats, decoded list
+- [x] Run D: I2C and SPI decoding
+- [x] Run E: display options, graded persistence, eight named references
+- [x] Run F: 5 and 10 ns/div, trigger level to ±5 divisions, hardware holdoff,
+      pulse-width and slope triggers
+- [x] Run G: roll mode, 500 ms to 100 s/div, with Normal and Single triggering
+- [x] Run H: self-calibration, peak detect, high resolution
+- [x] Run I: IBM Plex Sans, light and dark with a settings window, close buttons on the
+      views, the name OWNO Scope
+
 ## Platforms and project
 - [x] Initial git commit; ignore `shots/`
 - [x] macOS and Windows build and pass the tests (GitHub Actions)
 - [x] Verify USB access on macOS (0.1.0 release package)
-- [ ] Verify USB access on Windows with WinUSB
 - [x] Releases with ready-made programs (built for version tags)
-- [ ] Signing and notarizing for macOS
+- [x] `--probe` in `--help`, and its output from Windows release builds (check on
+      Windows)
+- [x] README describes the display and math features; MIT license; FPGA images
+      downloaded on request, not redistributed
+- [ ] Verify USB access on Windows with WinUSB
 - [ ] Linux ARM build (Raspberry Pi, 64-bit): add to `release.yml` (check which ARM
       runners a private repository may use), then try on a Pi
+- [ ] Signing and notarizing for macOS
 - [ ] FreeBSD build: the USB library, nusb 0.2, has backends for Linux, macOS and
       Windows only, so first find another way to the scope (likely libusb, which is part
       of FreeBSD, for this platform only; USB is all in `src/vds1022.rs`, plus
@@ -272,11 +274,6 @@ Only on request.
       channels and the VDS1022. Report before building. A friend of the user has one and
       can test, with a delay between rounds: make test builds report enough by
       themselves (a probe command and a log to send back)
-- [x] `--probe` in `--help`
-- [x] Console output of `--probe` from Windows release builds (check on Windows)
-- [x] README: describe the new display and math features
-- [x] License for the source code (MIT)
-- [x] Don't redistribute the FPGA images: download them on request
 
 ## Reference: FlorentBR's software
 github.com/florentbr/OWON-VDS1022 (checked 2026-11-29). GitHub reports **no license**:
@@ -305,15 +302,8 @@ Where to look:
 Left out on purpose: transfer from other makes of scope, and the VDS2052 (this program
 is for the VDS1022; other makes as live scopes are under Other scopes).
 
-## Open hardware questions
-- [ ] Higher sample rate with one channel on
-- [ ] True ADC bit depth
-- [x] Peak detect: real glitch capture (150 ns pulses are always seen)
-- [ ] Record length beyond 5K
-- [ ] Multi port as a scripted digital output
-- [ ] Hidden trigger types and holdoff range
-- [ ] Writing calibration data (reading it from flash already works)
-
 ## Not planned (the hardware cannot)
-Segmented memory, delayed/dual timebase, LAN/web control on the device itself,
-true power analysis without a current probe.
+Segmented memory without dead time (the history in run 0 is the software stand-in),
+delayed/dual timebase, digital (logic analyzer) channels, a frequency counter on the
+trigger comparator, LAN/web control on the device itself, true power analysis without a
+current probe, eye diagrams or analysis beyond the 25 MHz analog bandwidth.
