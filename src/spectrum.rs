@@ -343,8 +343,8 @@ pub fn quality(d: &[f32], dt: f64) -> Option<Quality> {
     }
     let power: Vec<f64> = s.db.iter().map(|&db| 10f64.powf(db as f64 / 10.0)).collect();
     let peak = (1..n).max_by(|&a, &b| power[a].total_cmp(&power[b]))?;
-    // Too near 0 Hz to be told from it.
-    if peak <= 2 * reach {
+    // Too near 0 Hz to be told from it: fewer than about five periods.
+    if peak <= reach {
         return None;
     }
     let fundamental = s.refined(peak);
