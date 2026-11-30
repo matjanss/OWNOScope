@@ -52,9 +52,11 @@ mod selftest_dialog;
 mod softtrig_window;
 mod spectrogram_window;
 mod theme;
+mod tool_window;
 mod toolbar;
 mod trend;
 mod views;
+use tool_window::tool_window;
 
 pub use actions::read_series;
 
@@ -939,11 +941,6 @@ fn new_captures(shared: &Shared, newest: &Arc<Frame>, seen: &mut u64) -> Vec<Arc
     // Not those that came after the one on screen: they follow when it does.
     frames.retain(|f| f.seq <= newest.seq && analysis::comparable(f) == like);
     frames
-}
-
-/// A window over the screen that opens clear of the toolbar and its buttons.
-fn tool_window(title: &str) -> egui::Window<'_> {
-    egui::Window::new(title).default_pos([40.0, 60.0])
 }
 
 fn add_readings(stats: &mut [Stats; Metric::ALL.len()], m: &measure::ChanMeas, time: f64) {

@@ -167,7 +167,7 @@ impl OscApp {
     /// Choices about the program rather than the measurement.
     pub(super) fn settings_window(&mut self, ctx: &egui::Context) {
         let mut open = self.show_settings;
-        egui::Window::new("Settings").open(&mut open).resizable(false).show(ctx, |ui| {
+        tool_window("Settings").open(&mut open).fixed([380.0, 440.0]).show(ctx, |ui| {
             ui.label(RichText::new("Appearance").strong());
             for a in Appearance::ALL {
                 ui.radio_value(&mut self.s.appearance, a, a.label());

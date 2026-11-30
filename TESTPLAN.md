@@ -574,6 +574,15 @@ not wait for it.
       directly): readings against a meter; harmonics of a low-voltage transformer's
       secondary at 20 ms/div.
 
+### Views as separate windows
+- [ ] Open several views: each is its own window, moves to another monitor, resizes and
+      closes with its button; its side panel button follows. Settings, Keys and Probe
+      compensation fit their size.
+- [ ] Frame rate and processor load with none, one and four views open.
+- [ ] Draw mask and trigger zones from their windows; save files from a view; minimise
+      the main window (do the views keep updating?).
+- [ ] The same on macOS and Windows.
+
 ### Other platforms
 - [x] macOS (M4): download the release package; the scope connects, firmware downloads,
       live traces appear. (0.1.0, confirmed by the user 2026-11-29.)
