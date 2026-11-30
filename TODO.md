@@ -135,7 +135,9 @@ Items, most useful first:
       Done: One capture is saved as "Save CSV" does, several as a series; --timeout,
       --demo too. Without --setup the defaults apply, not the remembered settings.
       Bench case "capture for scripts".
-- [ ] Bench cases: pulse and slope triggers on CH2 and on an inverted channel
+- [x] Bench cases: pulse and slope triggers on CH2 and on an inverted channel
+      Done: All eight trigger cases also run on CH2, an inverted CH1 and an inverted
+      CH2; all passed.
 - [ ] CAN decoding, classic: bit rate, identifiers (11 and 29 bit), data, stuffing,
       CRC, acknowledge; add a CAN pattern to the generator (OWA, SW, §8)
 - [ ] LIN decoding: break, sync, identifier with parity, data, both checksums; add it

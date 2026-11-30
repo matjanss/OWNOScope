@@ -269,7 +269,7 @@ not wait for it.
 - [x] Pulse-width and slope triggers on CH1 at tens to hundreds of microseconds. (Bench.)
 - [ ] Short pulses (30 ns to 1 µs) at fast and slow timebases, in Normal and Auto.
 - [ ] Widths from milliseconds to seconds.
-- [ ] Pulse and slope triggers on CH2, on an inverted channel, with a ×10 probe.
+- [ ] Pulse and slope triggers with a ×10 probe. (CH2 and inverted channels: bench.)
 - [ ] Single mode with each trigger type; Auto set returns to the edge trigger.
 - [ ] Trigger holdoff longer than the timebase's screen; type "20 us" into the field.
 - [ ] Drag the trigger marker beyond the top and bottom: it shows an arrow and the scope

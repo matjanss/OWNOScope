@@ -893,14 +893,48 @@ fn far_levels(rig: &mut Rig) -> Check {
 
 /// Pulses of three widths, 100 µs apart, and the pauses between them. Positive:
 /// 5, 20 and 80 µs high. Negative: 5, 20 and 80 µs low between 100 µs highs.
-fn pulse_train(rig: &mut Rig, negative: bool) -> Result<(), String> {
+/// Which channel a trigger test uses, and whether it is shown upside down.
+#[derive(Clone, Copy)]
+struct Input {
+    c: usize,
+    invert: bool,
+}
+
+const CH1: Input = Input { c: 0, invert: false };
+
+impl Input {
+    /// Settings that show this input's signal and trigger on it.
+    fn settings(self, tdiv: f64) -> Settings {
+        let mut s = base(tdiv);
+        s.trigger.source = self.c;
+        if self.invert {
+            s.ch[self.c].invert = true;
+            // The signal is now below 0 V.
+            s.ch[self.c].offset_div = 3.5;
+        }
+        s.trigger.level = self.shown(HIGH / 2.0);
+        s
+    }
+
+    /// A level of the generator as the channel shows it.
+    fn shown(self, volts: f64) -> f64 {
+        if self.invert { -volts } else { volts }
+    }
+
+    /// The direction on screen of an edge that the generator makes.
+    fn slope(self, generator: Slope) -> Slope {
+        if self.invert { generator.other() } else { generator }
+    }
+}
+
+fn pulse_train(rig: &mut Rig, c: usize, negative: bool) -> Result<(), String> {
     let pulses: &[&str] = if negative {
         &["pulse 1 100us 2us", "pulse 1 100us 3us", "pulse 1 100us 17us", "pulse 1 100us 63us"]
     } else {
         &["pulse 1 5us 100us", "pulse 1 20us 100us", "pulse 1 80us 100us"]
     };
-    for c in pulses {
-        rig.signal(&[c])?;
+    for pulse in pulses {
+        rig.signal(&[&pulse.replacen("pulse 1", &format!("pulse {}", c + 1), 1)])?;
     }
     rig.signal(&["run period=5ms"])?;
     Ok(())
@@ -908,11 +942,16 @@ fn pulse_train(rig: &mut Rig, negative: bool) -> Result<(), String> {
 
 /// The width of the pulse or edge that ends at the trigger point, for each capture:
 /// from the last crossing of `begin` before it to the crossing of `end` there.
-fn widths_at_trigger(frames: &[Arc<Frame>], begin: (f64, Slope), end: (f64, Slope)) -> Result<Vec<f64>, String> {
+fn widths_at_trigger(
+    frames: &[Arc<Frame>],
+    c: usize,
+    begin: (f64, Slope),
+    end: (f64, Slope),
+) -> Result<Vec<f64>, String> {
     frames
         .iter()
         .map(|f| {
-            let d = f.ch[0].as_ref().ok_or("no CH1")?;
+            let d = f.ch[c].as_ref().ok_or("the channel is missing")?;
             let crossings = |(level, slope): (f64, Slope)| measure::edges(d, f.t0, f.dt, level, 0.2, slope);
             let near = (3.0 * f.dt).max(0.02 * f.settings.tdiv());
             let at = crossings(end).into_iter().find(|t| t.abs() <= near).ok_or("nothing ends at the trigger point")?;
@@ -925,9 +964,10 @@ fn widths_at_trigger(frames: &[Arc<Frame>], begin: (f64, Slope), end: (f64, Slop
 
 /// A pulse trigger must fire at the end of pulses of the widths asked for, and not
 /// at all when there is none.
-fn pulse_trigger(rig: &mut Rig, negative: bool) -> Check {
-    pulse_train(rig, negative)?;
-    let slope = if negative { Slope::Falling } else { Slope::Rising };
+fn pulse_trigger(rig: &mut Rig, input: Input, negative: bool) -> Check {
+    pulse_train(rig, input.c, negative)?;
+    // As it shows on screen.
+    let slope = input.slope(if negative { Slope::Falling } else { Slope::Rising });
     let mut text = Vec::new();
     for (is, set, low, high) in [
         (WidthIs::Longer, 40e-6, 40e-6, f64::INFINITY),
@@ -937,13 +977,14 @@ fn pulse_trigger(rig: &mut Rig, negative: bool) -> Check {
         (WidthIs::Equal, 20e-6, 18e-6, 22e-6),
         (WidthIs::Equal, 80e-6, 72e-6, 88e-6),
     ] {
-        let mut s = base(100e-6);
+        let mut s = input.settings(100e-6);
         s.hpos = 0.5;
         let t = &mut s.trigger;
         (t.kind, t.mode, t.slope, t.width_is, t.width) = (TrigKind::Pulse, TrigMode::Normal, slope, is, set);
         let name = format!("{} {}", is.symbol(), fmt_si(set, "s"));
         let frames = rig.capture(s, CAPTURES).map_err(|e| format!("{name}: {e}"))?;
-        let got = widths_at_trigger(&frames, (HIGH / 2.0, slope), (HIGH / 2.0, slope.other()))
+        let half = input.shown(HIGH / 2.0);
+        let got = widths_at_trigger(&frames, input.c, (half, slope), (half, slope.other()))
             .map_err(|e| format!("{name}: {e}"))?;
         // The long rest between repetitions is a negative pulse too.
         if got.iter().any(|&w| !(low..=high).contains(&w)) {
@@ -952,7 +993,7 @@ fn pulse_trigger(rig: &mut Rig, negative: bool) -> Check {
         text.push(name);
     }
     // Nothing is shorter than 2 µs.
-    let mut s = base(100e-6);
+    let mut s = input.settings(100e-6);
     let t = &mut s.trigger;
     (t.kind, t.mode, t.slope) = (TrigKind::Pulse, TrigMode::Normal, slope);
     (t.width_is, t.width) = (WidthIs::Shorter, 2e-6);
@@ -967,13 +1008,16 @@ fn pulse_trigger(rig: &mut Rig, negative: bool) -> Check {
 
 /// A slope trigger on the sine generator, whose edges take about 200 µs from 0.8 to
 /// 2.5 V.
-fn slope_trigger(rig: &mut Rig, slope: Slope) -> Check {
-    rig.signal(&["sine 1 1000"])?;
-    let mut s = base(100e-6);
+fn slope_trigger(rig: &mut Rig, input: Input, generator: Slope) -> Check {
+    rig.signal(&[&format!("sine {} 1000", input.c + 1)])?;
+    let mut s = input.settings(100e-6);
     s.hpos = 0.5;
+    let slope = input.slope(generator);
+    let levels = [input.shown(0.8), input.shown(2.5)];
+    let (low, high) = (levels[0].min(levels[1]), levels[0].max(levels[1]));
     let t = &mut s.trigger;
-    (t.kind, t.mode, t.slope, t.level, t.level2) = (TrigKind::Slope, TrigMode::Normal, slope, 2.5, 0.8);
-    let (first, second) = if slope == Slope::Rising { (0.8, 2.5) } else { (2.5, 0.8) };
+    (t.kind, t.mode, t.slope, t.level, t.level2) = (TrigKind::Slope, TrigMode::Normal, slope, high, low);
+    let (first, second) = if slope == Slope::Rising { (low, high) } else { (high, low) };
     let mut took = 0.0;
     for (is, set, fires) in [
         (WidthIs::Longer, 50e-6, true),
@@ -989,8 +1033,8 @@ fn slope_trigger(rig: &mut Rig, slope: Slope) -> Check {
         let name = format!("{} {}", is.symbol(), fmt_si(s.trigger.width, "s"));
         if fires {
             let frames = rig.capture(s, CAPTURES).map_err(|e| format!("{name}: {e}"))?;
-            let got =
-                widths_at_trigger(&frames, (first, slope), (second, slope)).map_err(|e| format!("{name}: {e}"))?;
+            let got = widths_at_trigger(&frames, input.c, (first, slope), (second, slope))
+                .map_err(|e| format!("{name}: {e}"))?;
             took = got.iter().sum::<f64>() / got.len() as f64;
             near(&format!("{name}: edge time"), took, 195e-6, 80e-6)?;
         } else {
@@ -1453,10 +1497,19 @@ pub(super) fn all() -> Vec<Case> {
     }
     cases.push(case("far trigger levels", far_levels));
     cases.push(case("holdoff", holdoff));
-    cases.push(case("trigger positive pulse", |rig| pulse_trigger(rig, false)));
-    cases.push(case("trigger negative pulse", |rig| pulse_trigger(rig, true)));
-    cases.push(case("trigger rising slope", |rig| slope_trigger(rig, Slope::Rising)));
-    cases.push(case("trigger falling slope", |rig| slope_trigger(rig, Slope::Falling)));
+    for (where_, input) in [
+        ("", CH1),
+        (" on CH2", Input { c: 1, invert: false }),
+        (" inverted", Input { c: 0, invert: true }),
+        (" CH2 inverted", Input { c: 1, invert: true }),
+    ] {
+        for (kind, negative) in [("positive", false), ("negative", true)] {
+            cases.push(case(format!("trigger {kind} pulse{where_}"), move |rig| pulse_trigger(rig, input, negative)));
+        }
+        for (kind, slope) in [("rising", Slope::Rising), ("falling", Slope::Falling)] {
+            cases.push(case(format!("trigger {kind} slope{where_}"), move |rig| slope_trigger(rig, input, slope)));
+        }
+    }
     cases.push(case("in phase", in_phase));
     cases.push(case("crest of a square", crest_of_a_square));
     cases.push(case("power factor", power_factor));
