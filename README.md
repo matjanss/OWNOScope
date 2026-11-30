@@ -350,7 +350,8 @@ against known signals:
     ownoscope --siggen "square 1 1k"  # set a signal by hand
 
 It covers levels, square waves and their readings, delay and phase, sine, spectrum,
-serial, I2C and SPI decoding in many formats, pulses, pulse-width, slope and far-level
+serial, I2C, SPI, CAN, LIN and 1-Wire decoding, the history, search, logger, mask test,
+cursor gating, reference comparison, spectrum quality, `--capture`, pulses, pulse-width, slope and far-level
 triggers, holdoff, auto
 set, Single, Force and roll mode. Captures of failed tests are saved in `shots/bench/`. Close the
 OWNO Scope window first, as only one program can use the scope. On macOS and Windows
@@ -383,9 +384,13 @@ recommended extensions (rust-analyzer, CodeLLDB, Even Better TOML).
 | `src/acquisition.rs` | capture thread, software trigger, demo/scope switching |
 | `src/analysis.rs` | readings, overload and math trace derived from one capture |
 | `src/autoset.rs` | auto set |
-| `src/spectrum.rs` | FFT |
+| `src/spectrum.rs` | FFT, held spectra, markers' helpers, quality readings |
+| `src/history.rs`, `src/search.rs` | capture history, searching captures |
+| `src/mask.rs`, `src/logger.rs` | mask test, slow logger |
+| `src/awake.rs`, `src/beep.rs` | holding off sleep, sounds |
+| `src/capture.rs` | `--capture` |
 | `src/persistence.rs` | counts behind timed and colour-graded persistence |
-| `src/decode.rs`, `src/decode/` | logic levels; UART, I2C and SPI decoding |
+| `src/decode.rs`, `src/decode/` | logic levels; UART, I2C, SPI, CAN, LIN and 1-Wire decoding |
 | `src/headless.rs` | checks without the window |
 | `src/bench/` | bench tests with the signal generator |
 | `src/processing.rs` | high resolution, low-pass filter and averaging |
