@@ -156,6 +156,7 @@ lanes.
 | 2026-11-30 | Run 3: exported `.xlsx` converted by LibreOffice, `.wav` read by Python's wave, `.npy` by NumPy | Pass |
 | 2026-11-30 | Run 3: a report saved from the live window (scope connected, generator off): settings and readings right, picture embedded (temporary hook) | Pass |
 | 2026-11-30 | Run 3, `--bench "probe corners"`: square from the generator reads −0.1 % on both channels | Pass |
+| 2026-11-30 | Runs 1 to 3 together: full `--bench` on the final build | 114 of 114 (325 s) |
 
 **The generator as a reference.** Frequencies, duty cycles, delays and serial data are
 reliable. Levels are not: the DAC read 0.08 V for 0 and 2.40 V for 2.5. Its sine runs
