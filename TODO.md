@@ -213,8 +213,13 @@ present wiring are marked unverified in the code and in CLAUDE.md.
 - [x] Zoom FFT (chirp-Z) for a narrow span at finer steps (SW, §15)
       Done: "Finer steps in a narrow span", used for the live spectrum when the span has
       fewer bins than the plot has pixels. Bench case "zoom spectrum".
-- [ ] Eye diagram for slow signals, with the bit clock recovered (SW, §9)
-- [ ] Jitter of one signal: period and edge timing over captures (SW, §9)
+- [x] Eye diagram for slow signals, with the bit clock recovered (SW, §9)
+      Done: "Eye diagram…" (`src/eye.rs`). The clock is fitted per capture (a new phase
+      after 12 bits without an edge), the rate found or typed; one channel, two levels.
+      Bench case "eye diagram" (UART at 9600).
+- [x] Jitter of one signal: period and edge timing over captures (SW, §9)
+      Done: "Jitter…" (`src/jitter.rs`): period, cycle to cycle, time interval error and
+      both widths, histogram and CSV. Bench case "jitter".
 - [ ] Power readings: ripple, mains harmonics, real and apparent power (needs a current
       channel for power) (SW, §9)
 

@@ -33,8 +33,10 @@ mod calibration_dialog;
 mod controls;
 mod decoding;
 mod display;
+mod eye_window;
 mod firmware_dialog;
 mod history_bar;
+mod jitter_window;
 mod keys;
 mod logger_window;
 mod mask_window;
@@ -456,6 +458,10 @@ pub struct OscApp {
     show_mask: bool,
     show_bode: bool,
     show_probe: bool,
+    show_eye: bool,
+    eye: eye_window::EyeView,
+    show_jitter: bool,
+    jitter: jitter_window::JitterView,
     show_spectrogram: bool,
     spectrogram: spectrogram_window::Spectrogram,
     probe_help: probe_window::ProbeHelp,
@@ -577,6 +583,10 @@ impl OscApp {
             show_mask: false,
             show_bode: false,
             show_probe: false,
+            show_eye: false,
+            eye: Default::default(),
+            show_jitter: false,
+            jitter: Default::default(),
             show_spectrogram: false,
             spectrogram: Default::default(),
             probe_help: Default::default(),
@@ -892,6 +902,8 @@ impl OscApp {
         self.bode_window(&ctx);
         self.probe_window(&ctx);
         self.spectrogram_window(&ctx);
+        self.eye_window(&ctx);
+        self.jitter_window(&ctx);
         self.components_window(&ctx);
         self.decoded_window(&ctx);
         self.keys_window(&ctx);
@@ -903,6 +915,24 @@ impl OscApp {
         self.sync_remote(&ctx);
         self.push_settings();
     }
+}
+
+/// The captures like the one on screen that are newer than `seen`, which moves on to
+/// it: for what collects over captures. The capture thread keeps them, so none is
+/// missed while the window is not drawn. At first, only the one on screen.
+fn new_captures(shared: &Shared, newest: &Arc<Frame>, seen: &mut u64) -> Vec<Arc<Frame>> {
+    if *seen == newest.seq {
+        return Vec::new();
+    }
+    let mut frames = shared.history.lock().unwrap().newer_than(*seen);
+    if *seen == 0 || !frames.iter().any(|f| f.seq == newest.seq) {
+        frames = vec![newest.clone()];
+    }
+    *seen = newest.seq;
+    let like = analysis::comparable(newest);
+    // Not those that came after the one on screen: they follow when it does.
+    frames.retain(|f| f.seq <= newest.seq && analysis::comparable(f) == like);
+    frames
 }
 
 /// A window over the screen that opens clear of the toolbar and its buttons.
@@ -1455,6 +1485,25 @@ mod tests {
         app.spectrogram.look_within();
         pass(&mut app);
         assert!(app.spectrogram.rows() > 20);
+        app.on_exit();
+    }
+
+    #[test]
+    fn the_eye_and_jitter_windows_collect_the_demo_signal() {
+        let ctx = egui::Context::default();
+        let mut s = Saved::default();
+        s.settings.source = SourcePref::Demo;
+        // Several periods of the demo's 1 kHz.
+        s.settings.tdiv_idx = nearest_tdiv(500e-6);
+        let mut app = OscApp::build(&ctx, s, None);
+        (app.show_eye, app.show_jitter) = (true, true);
+        let started = Instant::now();
+        while app.eye.captures() < 3 || app.jitter.captures() < 3 {
+            assert!(started.elapsed().as_secs() < 20, "nothing collected");
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| app.draw(ui));
+            output.textures_delta.clear();
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
         app.on_exit();
     }
 

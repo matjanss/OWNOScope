@@ -536,6 +536,28 @@ min hold) are drawn as before.
 It uses the frequency span of the spectrum view; pointing at the picture reads
 frequency, level and time, and "Save values…" writes every row as CSV.
 
+## Eye diagram
+
+"Eye diagram…" lays the bits of a serial signal over each other. The program finds the
+bit clock from the signal's edges: the shortest time between two edges is taken as one
+bit, and whole numbers of bits between the others refine it. Tick "Bit rate" to give it
+instead, which is needed if the shortest pulse on screen is two or more bits. After more
+than 12 bits without an edge the clock takes a new phase, so asynchronous links work.
+Readings: bit rate, eye height and width, jitter of the edges about the clock, the two
+levels and Q. It needs at least 6 samples a bit (so signals up to some megabits per
+second) and some tens of bits on screen; it collects over every capture until the
+ranges, timebase, channel or rate change.
+
+## Jitter
+
+"Jitter…" times the edges of one signal over captures: periods, the change from one
+period to the next, time interval error (each edge against a steady clock fitted to its
+capture), and high and low widths, each with mean, RMS and peak-to-peak jitter, a
+histogram and CSV of all values. Both work on what is on screen. Edges are placed
+between samples, which for an edge faster than the sample spacing is only good to a
+sample, and noise on a slow edge adds jitter too: measure a clean source first to know
+the floor.
+
 ## Decoder files
 
 "Serial decode" → "List" → "Save CSV…" writes one line per result, in time order.

@@ -172,6 +172,10 @@ impl OscApp {
                     .on_hover_text("Judge a square wave while turning a probe's screw");
                 ui.toggle_value(&mut self.show_spectrogram, "Spectrogram…")
                     .on_hover_text("Spectra over time, as a waterfall picture");
+                ui.toggle_value(&mut self.show_eye, "Eye diagram…")
+                    .on_hover_text("Lay the bits of a serial signal over each other");
+                ui.toggle_value(&mut self.show_jitter, "Jitter…")
+                    .on_hover_text("How steady a signal's periods and edges are");
             });
             self.connection_box(ui);
         });

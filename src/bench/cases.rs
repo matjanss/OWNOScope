@@ -14,7 +14,9 @@ use crate::decode::{
     self, BOTH, FrameError, Parity, Protocol, UartSettings, can, events, i2c, lin, onewire, spi, spi::SpiSettings,
 };
 use crate::export;
+use crate::eye::Eye;
 use crate::formula::Formula;
+use crate::jitter::{Jitter, Quantity};
 use crate::logger::{self, Logger};
 use crate::mask::{Envelope, Mask, Zone};
 use crate::mcp;
@@ -1372,6 +1374,76 @@ fn zoom_spectrum(rig: &mut Rig) -> Check {
     Ok(format!("{hz} Hz found within {worst:.2} Hz, bins 25 Hz apart"))
 }
 
+/// The eye of a serial line: its bit rate is recovered and the eye is open.
+fn eye_diagram(rig: &mut Rig) -> Check {
+    let words: Vec<String> = (0..60u32).map(|i| format!("{:x}", (i * 97 + 0x35) % 256)).collect();
+    rig.signal(&[&format!("uart 1 9600 8N1 {}", words.join(" ")), "run period=70ms"])?;
+    let mut text = Vec::new();
+    for rate in [None, Some(9600.0)] {
+        let mut eye = Eye::default();
+        for f in rig.capture(base(1e-3), CAPTURES)? {
+            let (t0, d) = f.on_screen(0).ok_or("no CH1")?;
+            eye.add(d, t0, f.dt, rate, 0.2)?;
+        }
+        near("bit rate", 1.0 / eye.unit.mean(), 9600.0, 20.0)?;
+        let (height, width) = (eye.height().ok_or("no height")?, eye.width().ok_or("no width")?);
+        if height < 2.5 || width < 0.9 / 9600.0 {
+            return Err(format!("eye {height:.2} V high and {} wide", fmt_si(width, "s")));
+        }
+        text.push(format!(
+            "{:.1} bit/s, {height:.2} V, {:.1} % open, jitter {} RMS",
+            1.0 / eye.unit.mean(),
+            100.0 * width * 9600.0,
+            fmt_si(eye.jitter.std(), "s")
+        ));
+    }
+    Ok(text.join("; rate given: "))
+}
+
+/// A steady square wave has next to no jitter; periods that take turns show it.
+fn edge_jitter(rig: &mut Rig) -> Check {
+    rig.signal(&["square 1 10000"])?;
+    let mut steady = Jitter::default();
+    for f in rig.capture(base(100e-6), CAPTURES)? {
+        let (t0, d) = f.on_screen(0).ok_or("no CH1")?;
+        steady.add(d, t0, f.dt, Slope::Rising, 0.2)?;
+    }
+    let s = steady.summary(Quantity::Period).ok_or("no period")?;
+    near("period", s.mean, 100e-6, 0.05e-6)?;
+    if s.std > 0.3e-6 {
+        return Err(format!("a square wave jitters {} RMS", fmt_si(s.std, "s")));
+    }
+    // Periods of 200 and 204 µs in turn.
+    for k in 0..60 {
+        let at = 202 * k - 2 * (k % 2);
+        rig.signal(&[&format!("pulse 1 50us 50us at={at}us")])?;
+    }
+    rig.signal(&["run period=14ms"])?;
+    let mut uneven = Jitter::default();
+    let mut used = 0;
+    for f in rig.capture(base(200e-6), 4 * CAPTURES)? {
+        let mut one = Jitter::default();
+        let (t0, d) = f.on_screen(0).ok_or("no CH1")?;
+        // A capture with the pause between two runs of the pattern in it says nothing.
+        if one.add(d, t0, f.dt, Slope::Rising, 0.2).is_ok()
+            && one.summary(Quantity::Period).is_some_and(|p| p.max < 250e-6)
+        {
+            uneven.add(d, t0, f.dt, Slope::Rising, 0.2)?;
+            used += 1;
+        }
+    }
+    if used < 4 {
+        return Err(format!("only {used} captures within the pattern"));
+    }
+    let p = uneven.summary(Quantity::Period).ok_or("no period")?;
+    near("mean period", p.mean, 202e-6, 0.5e-6)?;
+    near("period jitter", p.std, 2e-6, 0.2e-6)?;
+    let c = uneven.summary(Quantity::CycleToCycle).ok_or("no cycle to cycle")?;
+    // +4 and -4 µs in turn. The extremes also hold the generator's stray ones.
+    near("cycle to cycle jitter", c.std, 4e-6, 0.3e-6)?;
+    Ok(format!("square: period jitter {} RMS; 200 and 204 µs in turn: {} RMS", fmt_si(s.std, "s"), fmt_si(p.std, "s")))
+}
+
 /// Both channels on one signal read no phase between them.
 fn in_phase(rig: &mut Rig) -> Check {
     rig.signal(&["pair 1000"])?;
@@ -2435,6 +2507,8 @@ pub(super) fn all() -> Vec<Case> {
     cases.push(case("long holdoff", long_holdoff));
     cases.push(case("spectrogram", spectrogram_rows));
     cases.push(case("zoom spectrum", zoom_spectrum));
+    cases.push(case("eye diagram", eye_diagram));
+    cases.push(case("jitter", edge_jitter));
     cases
 }
 
