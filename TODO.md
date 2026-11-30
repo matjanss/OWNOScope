@@ -80,7 +80,10 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
       Done: Between the strongest frequencies, said as "CH2 lags / leads CH1" (the same
       sign as the Phase reading); says so when the frequencies differ or under 2.5
       periods are on screen. Bench case "xy phase".
-- [ ] Image of the whole capture, not only the window (OWA, SW)
+- [x] Image of the whole capture, not only the window (OWA, SW)
+      Done: File → "Save whole capture as image…": an SVG with every sample of the
+      record, channels and math at the screen's scales (no cursors, references or
+      decoder boxes). Not looked at in a viewer yet.
 - [ ] Keep the screen awake while connected (FB)
 
 ### Run 3: files and reports (SW)

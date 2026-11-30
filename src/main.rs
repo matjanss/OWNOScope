@@ -22,6 +22,7 @@ mod logger;
 mod mask;
 mod measure;
 mod persistence;
+mod picture;
 mod processing;
 mod search;
 mod settings;

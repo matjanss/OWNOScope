@@ -63,6 +63,13 @@ impl OscApp {
                     self.save_image();
                 }
                 if ui
+                    .button("Save whole capture as image…")
+                    .on_hover_text("Every sample of the record, also beside the screen, as an SVG drawing")
+                    .clicked()
+                {
+                    self.save_picture();
+                }
+                if ui
                     .button("Load references…")
                     .on_hover_text("Show saved CSV captures behind the traces, up to eight")
                     .clicked()
