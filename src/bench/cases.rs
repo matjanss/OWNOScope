@@ -12,6 +12,7 @@ use crate::decode::{
     self, BOTH, FrameError, Parity, UartSettings, can, events, i2c, lin, onewire, spi, spi::SpiSettings,
 };
 use crate::export;
+use crate::formula::Formula;
 use crate::logger::{self, Logger};
 use crate::mask::{Envelope, Mask};
 use crate::measure::{self, ChanMeas, DelaySettings, Metric};
@@ -1744,6 +1745,33 @@ fn bode_by_hand(rig: &mut Rig) -> Check {
     Ok("3 points at 1, 2.5 and 4 kHz".into())
 }
 
+/// Two square waves, one a quarter period late, combined by formulas.
+fn math_formulas(rig: &mut Rig) -> Check {
+    rig.signal(&["pair 1000 delay=250000ns"])?;
+    let s = base(500e-6);
+    let frames = rig.capture(s, CAPTURES)?;
+    let read = |text: &str| -> Vec<Analysis> {
+        let op = MathOp::Formula(Formula::new(text));
+        let delay = DelaySettings::default();
+        frames.iter().map(|f| analysis::analyze(f, s.t_left(), s.t_right(), &delay, op)).collect()
+    };
+    let math = |all: &[Analysis], what: &str, get: fn(&ChanMeas) -> Option<f64>| {
+        mean(all, what, |a| a.math.and_then(|m| get(&m)))
+    };
+    // Different for half of every half period: twice the frequency.
+    let all = read("ch1 xor ch2");
+    let hz = math(&all, "XOR frequency", |m| m.freq)?;
+    near("XOR frequency", hz, 2000.0, 10.0)?;
+    let both = math(&read("ch1 and ch2"), "AND mean", |m| Some(m.mean))?;
+    near("AND mean", both, 0.25, 0.02)?;
+    let sum = math(&read("(ch1 + ch2) / 2"), "half the sum, mean", |m| Some(m.mean))?;
+    near("half the sum, mean", sum, HIGH / 2.0, 0.15)?;
+    // The area under a square wave of ±1.65 V rises and falls by 1.65 V × 500 µs.
+    let area = math(&read("int(ch1 - mean(ch1))"), "integral, Vpp", |m| Some(m.vpp))?;
+    near("integral, peak to peak", area, HIGH / 2.0 * 500e-6, 6e-5)?;
+    Ok(format!("XOR {hz:.0} Hz, AND {both:.3}, integral {} peak to peak", fmt_si(area, "Vs")))
+}
+
 pub(super) fn all() -> Vec<Case> {
     let mut cases = vec![case("dc levels", dc_levels)];
     for (hz, duty) in [(50.0, 50.0), (1e3, 20.0), (100e3, 50.0), (1e6, 50.0), (10e6, 50.0)] {
@@ -1807,6 +1835,7 @@ pub(super) fn all() -> Vec<Case> {
     cases.push(case("bode sweep sine", bode_sweep_sine));
     cases.push(case("bode from captures", bode_from_captures));
     cases.push(case("bode by hand", bode_by_hand));
+    cases.push(case("math formulas", math_formulas));
     cases
 }
 

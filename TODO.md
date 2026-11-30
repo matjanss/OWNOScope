@@ -63,9 +63,15 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
       bench case.
 
 ### Run 2: math, filters and screen (SW)
-- [ ] User math expressions across channels, with factor and offset on a channel, and
+- [x] User math expressions across channels, with factor and offset on a channel, and
       AND / OR / XOR of logic levels (OWA, SW, §7)
-- [ ] Differentiate and integrate (SW, §7)
+      Done: "Formula" in the math list (`src/formula.rs`). Factor and offset are
+      written in the formula ("ch1 * 2 + 0.5"); the channels themselves are unchanged.
+      Logic thresholds in formulas follow the signal or are given as logic(ch1, level),
+      not taken from the decoder's. Bench case "math formulas".
+- [x] Differentiate and integrate (SW, §7)
+      Done: diff(x), int(x) (from the first sample) and smooth(x, samples) in formulas,
+      with ready-made ones in the ▼ list.
 - [ ] High-pass, band-pass and band-stop filters next to the low-pass (SW, §7)
 - [ ] Phase reading in the XY view (OWA, SW)
 - [ ] Image of the whole capture, not only the window (OWA, SW)

@@ -14,6 +14,7 @@ mod decode;
 mod demo;
 mod export;
 mod firmware;
+mod formula;
 mod generator;
 mod headless;
 mod history;

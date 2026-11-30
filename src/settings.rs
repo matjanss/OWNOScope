@@ -91,7 +91,7 @@ pub enum TrigMode {
     Single,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 pub enum MathOp {
     Off,
     Add,
@@ -100,6 +100,8 @@ pub enum MathOp {
     Div,
     Inv1,
     Inv2,
+    /// An expression over the channels.
+    Formula(crate::formula::Formula),
 }
 
 impl MathOp {
@@ -109,6 +111,7 @@ impl MathOp {
             MathOp::Off => [false, false],
             MathOp::Inv1 => [true, false],
             MathOp::Inv2 => [false, true],
+            MathOp::Formula(f) => f.sources(),
             _ => [true, true],
         }
     }
