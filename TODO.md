@@ -48,7 +48,10 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
       cosine at the trigger; also in the marker's text and the frequency list. Of the
       capture on screen, also while a spectrum is held. No bench case: the generator's
       phase against the scope's trigger says nothing new.
-- [ ] Software frequency counter from edge times, finer than the reading now (SW, §17)
+- [x] Software frequency counter from edge times, finer than the reading now (SW, §17)
+      Done: The Counter window: a line through all rising and falling edges of each
+      capture, and the mean over a gate of 0.1 to 100 s, with its uncertainty from the
+      scatter. Accuracy is the scope clock's. Bench case "counter".
 - [ ] Correct for a probe's or cable's frequency response, using a curve measured with
       the Bode plot (SW, §17; after run 1)
 - [x] Kaiser window (the other five of the spec are there) (SW, §15)

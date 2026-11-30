@@ -12,6 +12,7 @@ mod bode;
 mod calibration;
 mod capture;
 mod convert;
+mod counter;
 mod decode;
 mod demo;
 mod export;

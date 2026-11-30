@@ -31,6 +31,7 @@ mod actions;
 mod bode_window;
 mod calibration_dialog;
 mod controls;
+mod counter_window;
 mod decoding;
 mod display;
 mod eye_window;
@@ -475,6 +476,8 @@ pub struct OscApp {
     power: power_window::PowerView,
     show_spectrogram: bool,
     spectrogram: spectrogram_window::Spectrogram,
+    show_counter: bool,
+    counter: counter_window::CounterView,
     probe_help: probe_window::ProbeHelp,
     bode: bode_window::BodeState,
     /// The spectrum over many captures, and the number of the last one in it.
@@ -602,6 +605,8 @@ impl OscApp {
             power: Default::default(),
             show_spectrogram: false,
             spectrogram: Default::default(),
+            show_counter: false,
+            counter: Default::default(),
             probe_help: Default::default(),
             bode: Default::default(),
             spectrum_hold: Default::default(),
@@ -915,6 +920,7 @@ impl OscApp {
         self.bode_window(&ctx);
         self.probe_window(&ctx);
         self.spectrogram_window(&ctx);
+        self.counter_window(&ctx);
         self.eye_window(&ctx);
         self.jitter_window(&ctx);
         self.power_window(&ctx);
@@ -1674,6 +1680,25 @@ mod tests {
             let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
             output.textures_delta.clear();
         }
+    }
+
+    #[test]
+    fn the_counter_counts_the_demo_signal() {
+        let ctx = egui::Context::default();
+        let mut s = Saved { settings: Settings { tdiv_idx: 17, ..Settings::default() }, ..Saved::default() };
+        s.settings.source = SourcePref::Demo;
+        let mut app = OscApp::build(&ctx, s, None);
+        app.show_counter = true;
+        let started = Instant::now();
+        while app.counter.counter.total().is_none_or(|t| t.captures < 3) {
+            assert!(started.elapsed().as_secs() < 20, "no reading");
+            let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
+            output.textures_delta.clear();
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        let t = app.counter.counter.total().unwrap();
+        assert!((t.hz - 1000.0).abs() < 1.0, "{t:?}");
+        app.on_exit();
     }
 
     #[test]
