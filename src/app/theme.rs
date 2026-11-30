@@ -178,6 +178,15 @@ impl OscApp {
                 egui::Checkbox::new(&mut self.s.dark_screen, "Keep the scope screen dark when light"),
             )
             .on_disabled_hover_text("The screen is dark already");
+            ui.add_space(10.0);
+            ui.label(RichText::new("Computer").strong());
+            ui.checkbox(&mut self.s.keep_screen_on, "Keep the screen awake while the scope runs")
+                .on_hover_text("While the scope is connected and not stopped");
+            if let Some(held) = &mut self.screen_awake
+                && !held.as_mut().is_some_and(crate::awake::Awake::holds)
+            {
+                ui.label(RichText::new("The system would not: the screen may blank.").color(self.ui_pal().overload));
+            }
         });
         self.show_settings = open;
     }

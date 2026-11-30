@@ -2,7 +2,7 @@
 
 use super::trend::{span_text, time_chart};
 use super::*;
-use crate::awake::Awake;
+use crate::awake::{Awake, Keep};
 use crate::logger::{INTERVALS, Logger, MATH};
 
 fn interval_name(seconds: f64) -> String {
@@ -22,7 +22,7 @@ impl OscApp {
                 self.log_shown = 0;
                 *self.shared.logger.lock().unwrap() = Some(log);
                 self.logging = true;
-                self.awake = match Awake::new() {
+                self.awake = match Awake::new(Keep::Computer) {
                     Ok(a) => Some(a),
                     Err(e) => {
                         self.message = Some(format!("The computer may go to sleep during the log: {e}"));

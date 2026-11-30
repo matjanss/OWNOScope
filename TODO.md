@@ -84,7 +84,10 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
       Done: File → "Save whole capture as image…": an SVG with every sample of the
       record, channels and math at the screen's scales (no cursors, references or
       decoder boxes). Not looked at in a viewer yet.
-- [ ] Keep the screen awake while connected (FB)
+- [x] Keep the screen awake while connected (FB)
+      Done: On unless switched off in File → Settings; only while the scope is connected
+      and running. gnome-session-inhibit or systemd-inhibit (Linux, GNOME one checked),
+      caffeinate -d, SetThreadExecutionState (macOS and Windows not tried).
 
 ### Run 3: files and reports (SW)
 - [ ] Read the vendor's CAP, BIN and CSV waveform files, marking where one captured

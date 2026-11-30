@@ -84,7 +84,7 @@ impl OscApp {
                     self.load_setup();
                 }
                 ui.separator();
-                if ui.button("Settings…").on_hover_text("Dark or light appearance").clicked() {
+                if ui.button("Settings…").on_hover_text("Appearance, and keeping the screen awake").clicked() {
                     self.show_settings = true;
                 }
                 if ui.button("Self-calibration…").on_hover_text("Set the zero line, with nothing connected").clicked()

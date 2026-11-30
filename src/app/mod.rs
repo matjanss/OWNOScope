@@ -88,6 +88,8 @@ pub struct Saved {
     appearance: theme::Appearance,
     /// Keep the scope screen dark when the window is light.
     dark_screen: bool,
+    /// Keep the computer's screen on while the scope is connected and running.
+    keep_screen_on: bool,
     /// Readings shown in the table.
     metrics: Vec<Metric>,
     statistics: bool,
@@ -178,6 +180,7 @@ impl Default for Saved {
             light_colours: display::Colours::light(),
             appearance: Default::default(),
             dark_screen: false,
+            keep_screen_on: true,
             metrics: Metric::defaults(),
             statistics: false,
             xy: false,
@@ -403,6 +406,8 @@ pub struct OscApp {
     logging: bool,
     /// Holds off sleep while logging.
     awake: Option<crate::awake::Awake>,
+    /// Holds the screen on; `Some(None)` where the system would not.
+    screen_awake: Option<Option<crate::awake::Awake>>,
     /// The column of the log charted.
     log_shown: usize,
     show_mask: bool,
@@ -510,6 +515,7 @@ impl OscApp {
             show_logger: false,
             logging: false,
             awake: None,
+            screen_awake: None,
             log_shown: 0,
             show_mask: false,
             show_bode: false,
@@ -667,6 +673,23 @@ impl OscApp {
         self.math_stats = Default::default();
     }
 
+    /// Hold off screen blanking while the scope is watched.
+    fn keep_screen_on(&mut self) {
+        let connected = matches!(*self.shared.status.lock().unwrap(), Status::Connected(_));
+        let wanted = self.s.keep_screen_on && connected && self.st().running && self.screenshot.is_none();
+        match (wanted, self.screen_awake.is_some()) {
+            (true, false) => {
+                let held = crate::awake::Awake::new(crate::awake::Keep::Screen);
+                if let Err(e) = &held {
+                    self.shared.log(format!("the screen may blank: {e}"));
+                }
+                self.screen_awake = Some(held.ok());
+            }
+            (false, true) => self.screen_awake = None,
+            _ => {}
+        }
+    }
+
     /// The stretch between the time cursors, when only that is to be measured.
     fn gate(&self) -> Option<(f64, f64)> {
         let [a, b] = self.s.cursor_t;
@@ -750,6 +773,7 @@ impl OscApp {
         self.handle_keys(&ctx);
         self.check_auto_set();
         self.check_mask();
+        self.keep_screen_on();
         self.check_sweep();
         self.take_frame();
         self.rescale_frame();
