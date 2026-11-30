@@ -42,6 +42,7 @@ mod settings;
 mod softtrig;
 mod spectrogram;
 mod spectrum;
+mod stimulus;
 mod stream;
 mod sweep;
 #[cfg(test)]

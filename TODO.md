@@ -24,7 +24,6 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 | Run | Subject | Needs |
 | --- | --- | --- |
 | 8 | Processor load and view controls | scope for the measuring |
-| 11 | Frequency response: other sources | scope; sound output, bench generator |
 | 12 | More on serial links | scope and generator; diodes and a resistor |
 | 13 | Interface languages | nothing |
 | 14 | Exotic decoders | nothing; real signals to verify |
@@ -39,16 +38,6 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
       traces still dominates (SW)
 - [ ] Span and start frequency in the spectrogram window itself; it now borrows the
       spectrum view's, under Views (asked 2026-11-30) (SW, §15)
-
-### Run 11: frequency response: other sources (SW, USB)
-- [ ] Bode plot using the computer's sound output as the source, for audio circuits
-      (SW, §16)
-- [ ] Sweeps with common bench generators (Siglent SDG, JDS6600): needs one to test
-      with (SW, §16)
-- [ ] Multi port as a generator's sync input, so a sweep step is captured once it has
-      settled (USB, §16; after the multi port work)
-- [ ] Stimulus level stepped per frequency band in a sweep (SW, §16; needs a generator
-      with remote level)
 
 ### Run 12: more on serial links (SW)
 - [ ] K-line (ISO 14230, vehicle diagnostics) packets on top of UART (OWA, SW)
@@ -116,8 +105,16 @@ spoil the factory values.
       a mistake could spoil the factory values)
 
 ## Backlog
-Not yet in a run. Empty: everything open was placed in runs 8 to 17 on 2026-11-30 (17 is
-blocked).
+Not yet in a run. The rest was placed in runs 8 to 17 on 2026-11-30 (17 is blocked).
+
+- [ ] Bug: a Bode sweep with an unrelated signal on CH2 (found 2026-11-30 with the 5 V
+      probe compensation square) never ends: each change of range starts the point's
+      time limit afresh, and the ranges go back and forth. Give a point a limit that
+      range changes do not move
+- [ ] Seen after a program was stopped while the scope streamed: the next start said
+      "unexpected flash header 0xd6d6". Drain the USB pipe when opening
+- [ ] Try on hardware what runs 10 and 11 built blind: video trigger, sweep sources,
+      sync input (TESTPLAN.md, "Your tests")
 
 ## Done
 Runs were lettered until 2026-11-30; TESTPLAN.md refers to these letters.
@@ -501,6 +498,26 @@ present wiring are marked unverified in the code and in CLAUDE.md.
       every period of the 1 kHz square 100 samples (101 about once in 300, the two
       clocks differing by 31 ppm). Not tried for hours, nor with a busy window. Bench
       case "gapless recording".
+
+#### Run 11: frequency response: other sources (SW, USB) (2026-11-30)
+- [x] Bode plot using the computer's sound output as the source, for audio circuits
+      (SW, §16)
+      Done: "Sound output" among the sweep's generators, through `aplay`, `afplay` or
+      PowerShell. **Unverified**: tried only into ALSA's null device (`cargo test
+      aplay -- --ignored`); no cable to the scope, macOS and Windows not tried.
+- [x] Sweeps with common bench generators (Siglent SDG, JDS6600): needs one to test
+      with (SW, §16)
+      Done: Siglent over TCP or `/dev/usbtmc0`, JDS6600 over serial, channel 1 only.
+      **Unverified**: no such generator here; to be tested elsewhere.
+- [x] Multi port as a generator's sync input, so a sweep step is captured once it has
+      settled (USB, §16; after the multi port work)
+      Done: "Capture on its sync" uses the external trigger in Normal mode; the sweep
+      waits its settling time and takes triggered captures only. **Unverified**: no
+      signal wired to the multi port.
+- [x] Stimulus level stepped per frequency band in a sweep (SW, §16; needs a generator
+      with remote level)
+      Done: Up to eight levels, each from a frequency up. **Unverified** on a circuit;
+      the test generator takes it only for its sine, in steps of 6 dB.
 
 ## Platforms and project
 - [x] Initial git commit; ignore `shots/`

@@ -57,7 +57,8 @@ Targets macOS (Apple silicon), Linux, Windows. No libusb, no Java/Mono.
   from Oszi Waveform Analyzer, GPL: no code or samples from it here),
   `src/probecomp.rs`
 - `src/bode.rs` frequency response (pure), `src/sweep.rs` its stepped sweep (a state
-  machine like auto set), `src/generator.rs` the signal generator over serial (used by
+  machine like auto set), `src/stimulus.rs` the sources a sweep sets
+  (only the test generator tried on hardware); `src/generator.rs` the signal generator over serial (used by
   the sweep and the bench)
 - `src/measure.rs` measurements and delay between edges (with statistics)
 - `src/spectrogram.rs`, `src/eye.rs` (bit clock recovery), `src/jitter.rs`,
@@ -85,9 +86,11 @@ commands over USB serial; commands in its README. In that folder: `pio test -e n
   belong to the PSRAM.
 - Uploaded and checked 2026-11-29; uploaded again 2026-11-30 with the `can`, `lin` and
   `onewire` commands.
-- `--bench` has 136 tests (about 7 min; "averaging" and once "scpi over tcp" are
+- `--bench` has 140 tests (about 7 min; "averaging" and once "scpi over tcp" are
   marginal, 2026-11-30); the two
   auto set bugs listed in TODO.md make single cases fail now and then.
+  On 2026-11-30 CH2 was found on the probe compensation output (5 V, 1 kHz whatever
+  the generator sends): then the CH2 and serial cases fail and the Bode sweeps hang.
   If many cases read the other channel, the probes are swapped; if only fast squares
   fail on one channel, look at its ground clip. Run it after changes to capture, trigger, readings,
   decoding or auto set, and add a case for new features the generator can feed.
