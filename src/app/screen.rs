@@ -86,6 +86,7 @@ impl OscApp {
         }
 
         self.draw_mask(&clip, &t_to_x, &v_to_y);
+        self.draw_differences(&clip, plot, &t_to_x);
 
         // What a search found
         for ((from, to), looked_at) in self.matches_on_screen() {

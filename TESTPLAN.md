@@ -385,6 +385,9 @@ not wait for it.
       (Bench "spectrum quality"; screen not yet looked at.)
 - [ ] Type a probe ratio such as 11 or 4.7 and drag it; scales, trigger level,
       cursors and readings follow.
+- [ ] Reference "Δ": the difference trace and figures read well with one and two
+      channels; they follow the mask test's room. (Bench "compare with reference";
+      screen not yet looked at.)
 
 ### Other platforms
 - [x] macOS (M4): download the release package; the scope connects, firmware downloads,

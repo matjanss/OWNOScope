@@ -116,9 +116,12 @@ Items, most useful first:
       Done: A field next to ×1 and ×10 (list of usual ratios beside it); settings
       saved with whole ratios still load. No bench case: the generator cannot tell one
       ratio from another.
-- [ ] Compare with a reference: difference trace and a number for how far apart they
+- [x] Compare with a reference: difference trace and a number for how far apart they
       are (SW, §17; shares its tolerances
       with the mask test)
+      Done: The Δ button of a reference. Difference around the middle of the screen on
+      the channel's scale; room taken from the mask test's settings. Bench case
+      "compare with reference".
 - [ ] Names for the channels, shown on screen and saved in files (OWA, SW)
 - [ ] Raster lines repeating at the cursor spacing, to count bit times; nudge cursors
       from the keyboard (OWA, SW)

@@ -14,6 +14,13 @@ pub(super) struct Reference {
     colour: usize,
 }
 
+#[cfg(test)]
+impl Reference {
+    pub(super) fn colour_place(&self) -> usize {
+        self.colour
+    }
+}
+
 impl OscApp {
     /// Keep a capture as a reference. `false` when all places are taken.
     pub(super) fn add_reference(&mut self, name: Option<String>, frame: Arc<Frame>) -> bool {
@@ -23,6 +30,60 @@ impl OscApp {
         let name = name.unwrap_or_else(|| format!("Ref {}", colour + 1));
         self.references.push(Reference { name, frame, shown: true, colour });
         true
+    }
+
+    /// The reference compared with, and how far each channel on screen is from it.
+    pub(super) fn differences(&self) -> Option<(&Reference, [Option<analysis::Difference>; 2])> {
+        let r = self.references.iter().find(|r| Some(r.colour) == self.compare)?;
+        let f = self.frame.as_ref()?;
+        let (from, to) = self.span();
+        let d = std::array::from_fn(|c| {
+            let st = self.st();
+            if !st.ch[c].on {
+                return None;
+            }
+            // The same room as the mask test gives.
+            let room = (self.s.mask.time * f.settings.tdiv(), self.s.mask.level * f.settings.ch[c].vdiv());
+            analysis::compare(f, &r.frame, c, from, to, room)
+        });
+        Some((r, d))
+    }
+
+    /// The difference traces, around the middle of the screen on their channel's
+    /// scale, and their figures.
+    pub(super) fn draw_differences(&self, painter: &egui::Painter, plot: Rect, t_to_x: &dyn Fn(f64) -> f32) {
+        let Some((r, differences)) = self.differences() else { return };
+        let Some(f) = &self.frame else { return };
+        let st = self.st();
+        let (tl, tr) = (st.t_left(), st.t_right());
+        let colours = self.screen_colours();
+        let mut y = plot.bottom() - 8.0;
+        let mut any = false;
+        for (c, d) in differences.iter().enumerate().rev() {
+            let Some(d) = d else { continue };
+            any = true;
+            let per_div = st.ch[c].vdiv();
+            let to_y = |v: f64| plot.center().y - (v / per_div) as f32 * plot.height() / VDIVS as f32;
+            let pts = trace_points(f, &d.data, tl, tr, plot, t_to_x, to_y);
+            draw_trace(painter, pts, Stroke::new(1.0, colours.ch(c).gamma_multiply(0.6)));
+            let unit = st.ch[c].unit();
+            let text = format!(
+                "CH{} − {}: max {}  RMS {}  {:.1} % outside",
+                c + 1,
+                r.name,
+                fmt_unit(d.max, unit),
+                fmt_unit(d.rms, unit),
+                d.outside * 100.0
+            );
+            let at = pos2(plot.left() + 8.0, y);
+            self.screen_pal().overlay_box(painter, at, Align2::LEFT_BOTTOM, &text, colours.ch(c));
+            y -= 22.0;
+        }
+        if !any {
+            let text = format!("{}: no channel to compare", r.name);
+            let at = pos2(plot.left() + 8.0, y);
+            self.screen_pal().overlay_box(painter, at, Align2::LEFT_BOTTOM, &text, self.screen_pal().text);
+        }
     }
 
     /// Draw the shown references, each with its name at the right end of its traces.
@@ -82,6 +143,17 @@ impl OscApp {
                         ui.checkbox(&mut r.shown, "").on_hover_text("Show");
                         let edit = egui::TextEdit::singleline(&mut r.name).desired_width(130.0).char_limit(40);
                         ui.add(edit.text_color(colours[r.colour]));
+                        let compared = self.compare == Some(r.colour);
+                        if ui
+                            .selectable_label(compared, "Δ")
+                            .on_hover_text(
+                                "Show the difference from this reference: the trace, its largest and RMS value, \
+                                 and how much leaves the room set in the mask test",
+                            )
+                            .clicked()
+                        {
+                            self.compare = (!compared).then_some(r.colour);
+                        }
                         if ui.small_button("Save…").clicked() {
                             save = Some(i);
                         }
@@ -96,7 +168,8 @@ impl OscApp {
                     self.save_text(export::to_csv(&f, &f.settings), &name);
                 }
                 if let Some(i) = remove {
-                    self.references.remove(i);
+                    let gone = self.references.remove(i).colour;
+                    self.compare = self.compare.filter(|&c| c != gone);
                 }
                 let note = match self.references.len() {
                     0 => "Up to eight, gone when the program closes unless saved.".to_string(),

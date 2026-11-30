@@ -350,6 +350,8 @@ pub struct OscApp {
     /// "Save image" was chosen: take the picture on the next frame.
     image_request: Option<PathBuf>,
     references: Vec<references::Reference>,
+    /// The place of the reference compared with.
+    compare: Option<usize>,
     opened: Option<Opened>,
     /// What to return to from each area zoomed into.
     zoom_back: Vec<views::Zoomed>,
@@ -459,6 +461,7 @@ impl OscApp {
             pushed: None,
             message: None,
             references: Vec::new(),
+            compare: None,
             opened: None,
             zoom_back: Vec::new(),
             history: Default::default(),
@@ -1130,6 +1133,9 @@ mod tests {
         app.add_reference(None, frame);
         assert_eq!(app.references.last().unwrap().name, "Ref 3");
         app.references[1].shown = false;
+        app.compare = Some(app.references[0].colour_place());
+        let (r, differences) = app.differences().unwrap();
+        assert!(!r.name.is_empty() && differences[0].is_some());
         let ctx = egui::Context::default();
         for size in [[1360.0, 820.0], [900.0, 560.0]] {
             let input = egui::RawInput {

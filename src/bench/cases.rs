@@ -421,6 +421,26 @@ fn spectrum_quality(rig: &mut Rig) -> Check {
     ))
 }
 
+/// A capture compared with an earlier one: the same signal differs by noise, a level
+/// lower by the difference.
+fn compare_reference(rig: &mut Rig) -> Check {
+    rig.signal(&["dc 1 2.5"])?;
+    let mut s = base(1e-3);
+    s.trigger.mode = TrigMode::Auto;
+    let reference = rig.capture(s, 1)?[0].clone();
+    let room = (0.2 * s.tdiv(), 0.4 * s.ch[0].vdiv());
+    let against = |f: &Frame| analysis::compare(f, &reference, 0, s.t_left(), s.t_right(), room).ok_or("nothing");
+    let same = against(&rig.capture(s, 2)?[1])?;
+    if same.rms > 0.1 || same.outside > 0.01 {
+        return Err(format!("the same level: RMS {:.3} V, {:.1} % outside", same.rms, same.outside * 100.0));
+    }
+    rig.signal(&["dc 1 0.8"])?;
+    let lower = against(&rig.capture(s, 2)?[1])?;
+    near("RMS difference", lower.rms, 1.7, 0.3)?;
+    near("part outside", lower.outside, 1.0, 0.01)?;
+    Ok(format!("same level: RMS {:.3} V; 1.7 V lower: RMS {:.2} V, all outside", same.rms, lower.rms))
+}
+
 fn spectrum_of_a_square(rig: &mut Rig) -> Check {
     rig.signal(&["square 1 1000"])?;
     let frames = rig.capture(base(2e-3), 1)?;
@@ -1432,6 +1452,7 @@ pub(super) fn all() -> Vec<Case> {
     cases.push(case("slow log", slow_log));
     cases.push(case("mask test", mask_test));
     cases.push(case("spectrum quality", spectrum_quality));
+    cases.push(case("compare with reference", compare_reference));
     cases.push(case("peak detect", peak_detect));
     cases.push(case("high resolution", high_resolution));
     cases

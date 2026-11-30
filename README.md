@@ -57,6 +57,8 @@ No Java, no Mono, no libusb: one Rust program for macOS (Apple silicon), Linux a
 - Up to eight named reference traces, kept from the screen or loaded from saved
   captures, each shown or hidden by itself and drawn with its name (they are gone when
   the program closes; "Save…" writes one to a file)
+- Compare with a reference: the difference as a trace, its largest and RMS value, and
+  how much of it leaves the room set in the mask test
 - Display options: lines or dots, trace colours, grid brightness, and persistence: the
   last 10 captures, 0.5 to 30 s, or infinite, optionally colour-graded by how often
   the signal passes (blue rarely, red every time). Timed and graded persistence start
