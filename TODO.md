@@ -27,8 +27,6 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 | 7 | Deeper analysis | nothing |
 
 ### Run 1: Bode plot
-- [ ] First: upload the generator firmware (ask), so that its `can`, `lin` and `onewire`
-      commands of run 0 run on the board; try them with the decoders
 - [ ] Bode plot from one capture: transfer function CH2 ÷ CH1 (cross-spectrum over
       input spectrum, averaged over captures, with coherence) for any broadband
       stimulus: noise, chirp, the harmonics of a square wave (SW, §16)
@@ -274,13 +272,13 @@ Runs were lettered until 2026-11-30; TESTPLAN.md refers to these letters.
       CH2; all passed.
 - [x] CAN decoding, classic: bit rate, identifiers (11 and 29 bit), data, stuffing,
       CRC, acknowledge; add a CAN pattern to the generator (OWA, SW, §8)
-      Done: One channel, dominant low or high. Generator command `can` written and
-      passing its native tests, but not uploaded (refused by the permission check);
-      bench cases "can ..." draw the frames with `pulse` instead.
+      Done: One channel, dominant low or high. Generator command `can`, uploaded after
+      the run (2026-11-30); bench cases "can ..." use it, with remote, unanswered, bad
+      CRC and error frames.
 - [x] LIN decoding: break, sync, identifier with parity, data, both checksums; add it
       to the generator (SW, §8)
-      Done: Bench cases "lin ..."; the generator's `lin` command awaits upload like
-      `can`.
+      Done: Bench cases "lin ..." use the generator's `lin` command, with both faults
+      and a header without an answer.
 - [x] 1-Wire decoding: reset, presence, bytes, ROM commands; add it to the generator
       (FB, SW)
       Done: Standard speed. Bench cases "1-wire ..."; the generator's `onewire`

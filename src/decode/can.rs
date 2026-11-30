@@ -160,6 +160,7 @@ fn frame(r: &mut Reader, t0: f64, dt: f64, out: &mut Vec<Event>) -> Result<(), S
 
 /// The bits of a frame as they appear on the line, a one being recessive, from the
 /// start bit to the pause after it: what tests send.
+#[cfg(test)]
 pub fn line_bits(id: u32, extended: bool, remote: bool, data: &[u8], ack: bool, spoil_crc: bool) -> Vec<bool> {
     let mut bits = vec![false];
     let push = |bits: &mut Vec<bool>, v: u32, n: u32| bits.extend((0..n).rev().map(|k| v >> k & 1 == 1));

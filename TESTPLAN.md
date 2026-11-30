@@ -140,6 +140,7 @@ lanes.
 | 2026-11-30 | `--calibrate` with the probes disconnected: zero line up to 1.5 counts off with factory values, within 0.5 after; the same values as the trial. Checked independently through normal captures at all ranges, positions −3.5, 0 and +3.5 div: furthest from 0 V 1.41 counts before and 0.52 after in DC, 1.38 and 0.50 in AC | Pass; calibration kept |
 
 | 2026-11-30 | Run 0: full `--bench`, 99 tests, twice | 99 of 99 both times (309 and 308 s), the auto set cases included |
+| 2026-11-30 | Generator firmware with `can`, `lin`, `onewire` uploaded (14 native tests first); bus bench cases moved to those commands and fault frames added; full `--bench`, 106 tests | 106 of 106 (306 s) |
 | 2026-11-30 | One channel on against both (bench "one channel") | 45 captures/s against 34; a 1 MHz square reads right either way. Timebase divider 0 (a try at 200 MS/s) gives no captures |
 
 **The generator as a reference.** Frequencies, duty cycles, delays and serial data are
@@ -406,14 +407,12 @@ not wait for it.
 - [x] `--capture` with auto set, a count and JSON on the scope. (Bench "capture for
       scripts".)
 - [ ] `--capture` from a shell with a setup file saved in the window, and on macOS.
-- [x] CAN at 125k and 500k and an extended frame, LIN with both check sums, 1-Wire with
-      and without a presence pulse. (Bench: the generator draws each frame with its
-      pulse command, on a channel shown upside down.)
+- [x] CAN at 125k and 500k, extended, remote, unanswered, bad CRC and error frames;
+      LIN with both check sums, bad check sum, bad parity and a header alone; 1-Wire
+      with and without a presence pulse. (Bench: the generator's `can`, `lin` and
+      `onewire` commands.)
 - [ ] Real CAN, LIN and 1-Wire devices; CAN_H and CAN_L with hand-set thresholds; the
       boxes, list and CSV on screen. (Screen not yet looked at.)
-- [ ] **Upload the new generator firmware** (`cd tools/siggen && pio run -t upload`),
-      then try its `can`, `lin` and `onewire` commands with `--siggen` and the decoders.
-      They pass `pio test -e native` but have not run on the board.
 - [ ] Looked at only in screenshots with the demo signal at 1360 x 820, dark: channel
       off and names, cursor raster and gating, spectrum quality and marker, trend,
       search, mask, logger, history bar, decoder lanes. Still to be looked at: all of

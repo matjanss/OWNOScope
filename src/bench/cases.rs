@@ -736,42 +736,15 @@ fn spi_case(rig: &mut Rig, command: &str, cfg: SpiSettings, want: &str) -> Check
     Ok(format!("{want} in {CAPTURES} captures, clock {}", fmt_si(rate, "Hz")))
 }
 
-/// Send a one-wire bus as the stretches it is low, each (start, length) in seconds,
-/// with a trigger pulse on CH2 before them. The generator's pulses are high and CH1 is
-/// shown upside down, so that the bus rests high on screen as it does in life; the
-/// generator needs nothing but its pulse command for this.
-fn capture_line(rig: &mut Rig, lows: &[(f64, f64)]) -> Result<Vec<Arc<Frame>>, String> {
-    // The shortest time the generator takes between two changes.
-    const GAP: f64 = 150e-9;
-    let &(last, length) = lows.last().ok_or("nothing to send")?;
-    let length = last + length;
-    let marker = (length / 100.0).max(1e-6);
-    // Room before the first, for the marker and the rest a decoder needs.
-    let lead = 0.1 * length;
-    rig.signal(&[&format!("pulse 2 {:.0}ns {:.0}ns", marker * 1e9, marker * 1e9)])?;
-    for &(start, low) in lows {
-        let at = lead + start - GAP;
-        rig.signal(&[&format!("pulse 1 {:.0}ns {:.0}ns at={:.0}ns", low * 1e9, GAP * 1e9, at * 1e9)])?;
-    }
-    let idx = timebase_holding((length + lead) * 1.25)?;
-    let rest = (length / 2.0).max(5e-3);
-    rig.signal(&[&format!("run period={:.0}ns", (10.0 * TDIV[idx] + rest) * 1e9)])?;
-    let mut s = base(TDIV[idx]);
-    s.hpos = 0.05;
-    (s.ch[0].invert, s.ch[0].offset_div) = (true, 3.5);
-    s.trigger.source = 1;
-    s.trigger.mode = TrigMode::Normal;
-    rig.capture(s, CAPTURES)
-}
-
-/// Every capture, decoded from CH1, must read as `want`.
+/// One frame on CH1, read by the generator's `command`: every capture must decode as
+/// `want`.
 fn line_case(
     rig: &mut Rig,
-    lows: &[(f64, f64)],
+    command: &str,
     want: &str,
     read: impl Fn(&decode::Logic, f64, f64) -> Result<String, &'static str>,
 ) -> Check {
-    let frames = capture_line(rig, lows)?;
+    let frames = capture_bus(rig, &[command.to_string()])?;
     for f in &frames {
         let d = f.ch[0].as_ref().ok_or("CH1 off")?;
         let r = f.range(f.settings.t_left(), f.settings.t_right(), d.len());
@@ -786,47 +759,21 @@ fn line_case(
     Ok(format!("{} in {CAPTURES} captures", want.replace('\n', " / ")))
 }
 
-/// Where a row of serial bits is low.
-fn low_stretches(bits: &[bool], bit: f64) -> Vec<(f64, f64)> {
-    let mut lows: Vec<(f64, f64)> = Vec::new();
-    for (i, &high) in bits.iter().enumerate() {
-        match lows.last_mut() {
-            _ if high => {}
-            Some((start, length)) if i > 0 && !bits[i - 1] => *length = (i + 1) as f64 * bit - *start,
-            _ => lows.push((i as f64 * bit, bit)),
-        }
-    }
-    lows
-}
-
-fn can_case(rig: &mut Rig, rate: u32, id: u32, extended: bool, data: &[u8], want: &str) -> Check {
-    let bits = can::line_bits(id, extended, false, data, true, false);
-    let lows = low_stretches(&bits, 1.0 / rate as f64);
-    line_case(rig, &lows, want, |logic, t0, dt| {
+fn can_case(rig: &mut Rig, command: &str, rate: u32, want: &str) -> Check {
+    line_case(rig, command, want, |logic, t0, dt| {
         let d = can::decode(logic, t0, dt, &Default::default())?;
         if (d.rate / rate as f64 - 1.0).abs() > 0.02 {
             return Err("the bit rate was not found");
         }
-        // The check sum depends only on what is compared already.
+        // A good check sum depends only on what is compared already.
         let mut events = d.events;
         events.iter_mut().filter(|e| e.name == "CRC").for_each(|e| e.value = None);
         Ok(events::as_text(&events, "identifier"))
     })
 }
 
-fn lin_case(rig: &mut Rig, baud: u32, id: u8, data: &[u8], enhanced: bool, want: &str) -> Check {
-    let pid = lin::protected(id);
-    let sum = lin::checksum(if enhanced { pid } else { 0 }, data);
-    // The break and its delimiter, then each byte with its start and stop bit.
-    let mut bits = vec![false; 13];
-    bits.push(true);
-    for &b in [0x55, pid].iter().chain(data).chain([&sum]) {
-        bits.push(false);
-        bits.extend((0..8).map(|k| b >> k & 1 == 1));
-        bits.extend([true, true]);
-    }
-    let lows = low_stretches(&bits, 1.0 / baud as f64);
-    line_case(rig, &lows, want, |logic, t0, dt| {
+fn lin_case(rig: &mut Rig, command: &str, baud: u32, want: &str) -> Check {
+    line_case(rig, command, want, |logic, t0, dt| {
         let d = lin::decode(logic, t0, dt, &Default::default())?;
         if (d.baud / baud as f64 - 1.0).abs() > 0.02 {
             return Err("the bit rate was not found");
@@ -835,48 +782,78 @@ fn lin_case(rig: &mut Rig, baud: u32, id: u8, data: &[u8], enhanced: bool, want:
     })
 }
 
-fn one_wire_case(rig: &mut Rig, presence: bool, data: &[u8], want: &str) -> Check {
-    let mut lows = vec![(0.0, 480e-6)];
-    let mut t = 480e-6;
-    if presence {
-        lows.push((t + 30e-6, 120e-6));
-    }
-    t += 480e-6;
-    for &b in data {
-        for k in 0..8 {
-            lows.push((t, if b >> k & 1 == 1 { 6e-6 } else { 60e-6 }));
-            t += 70e-6;
-        }
-    }
-    line_case(rig, &lows, want, |logic, t0, dt| Ok(events::as_text(&onewire::decode(logic, t0, dt)?, "reset")))
-}
-
 fn line_cases() -> Vec<Case> {
     let mut cases = Vec::new();
-    for rate in [125_000, 500_000] {
-        cases.push(case(format!("can {}k", rate / 1000), move |rig| {
-            let want = "identifier 123 length 4 DE AD 00 00 CRC (ok) acknowledge (yes)";
-            can_case(rig, rate, 0x123, false, &[0xDE, 0xAD, 0, 0], want)
+    for (name, command, rate, want) in [
+        (
+            "can 125k",
+            "can 1 123 de ad 00 00 rate=125k",
+            125_000,
+            "identifier 123 length 4 DE AD 00 00 CRC (ok) acknowledge (yes)",
+        ),
+        (
+            "can 500k",
+            "can 1 123 de ad 00 00",
+            500_000,
+            "identifier 123 length 4 DE AD 00 00 CRC (ok) acknowledge (yes)",
+        ),
+        (
+            "can extended",
+            "can 1 18daf110 02 10 03 00 00 00 00 00 ext=1 rate=250k",
+            250_000,
+            "identifier 18DAF110 (extended) length 8 02 10 03 00 00 00 00 00 CRC (ok) acknowledge (yes)",
+        ),
+        (
+            "can remote",
+            "can 1 321 remote=1 length=2",
+            500_000,
+            "identifier 321 (remote) length 2 CRC (ok) acknowledge (yes)",
+        ),
+        ("can no answer", "can 1 123 55 aa ack=0", 500_000, "identifier 123 length 2 55 AA CRC (ok) acknowledge (no)"),
+        (
+            "can bad crc",
+            "can 1 123 55 aa fault=crc",
+            500_000,
+            "identifier 123 length 2 55 AA CRC (bad, should be 1095) acknowledge (yes)",
+        ),
+        ("can error frame", "can 1 123 55 aa fault=error", 500_000, "identifier 123 stuff error (six equal bits)"),
+    ] {
+        cases.push(case(name, move |rig| can_case(rig, command, rate, want)));
+    }
+    for (name, command, baud, want) in [
+        ("lin 19200", "lin 1 23 12 00 ff", 19_200, "break sync identifier 23 12 00 FF checksum 4A (enhanced, ok)"),
+        (
+            "lin 9600 classic",
+            "lin 1 05 a5 5a baud=9600 checksum=classic",
+            9600,
+            "break sync identifier 05 A5 5A checksum 00 (classic, ok)",
+        ),
+        (
+            "lin bad check sum",
+            "lin 1 23 12 00 ff fault=checksum",
+            19_200,
+            "break sync identifier 23 12 00 FF checksum 4B (bad)",
+        ),
+        (
+            "lin bad parity",
+            "lin 1 23 12 00 ff fault=parity",
+            19_200,
+            "break sync identifier 23 (bad parity, byte 23) 12 00 FF checksum CA (enhanced, ok)",
+        ),
+        ("lin header only", "lin 1 23", 19_200, "break sync identifier 23 no answer"),
+    ] {
+        cases.push(case(name, move |rig| lin_case(rig, command, baud, want)));
+    }
+    for (name, command, want) in [
+        ("1-wire", "onewire 1 cc 44", "reset presence ROM command CC (skip ROM) 44"),
+        ("1-wire no presence", "onewire 1 cc be presence=0", "reset no presence ROM command CC (skip ROM) BE"),
+    ] {
+        cases.push(case(name, move |rig| {
+            line_case(rig, command, want, |logic, t0, dt| {
+                Ok(events::as_text(&onewire::decode(logic, t0, dt)?, "reset"))
+            })
         }));
     }
-    cases.push(case("can extended", |rig| {
-        let want = "identifier 18DAF110 (extended) length 8 02 10 03 00 00 00 00 00 CRC (ok) acknowledge (yes)";
-        can_case(rig, 250_000, 0x18DA_F110, true, &[2, 0x10, 3, 0, 0, 0, 0, 0], want)
-    }));
-    cases.push(case("lin 19200", |rig| {
-        let want = "break sync identifier 23 12 00 FF checksum 4A (enhanced, ok)";
-        lin_case(rig, 19_200, 0x23, &[0x12, 0, 0xFF], true, want)
-    }));
-    cases.push(case("lin 9600 classic", |rig| {
-        let want = "break sync identifier 05 A5 5A checksum 00 (classic, ok)";
-        lin_case(rig, 9600, 0x05, &[0xA5, 0x5A], false, want)
-    }));
-    cases.push(case("1-wire", |rig| {
-        one_wire_case(rig, true, &[0xCC, 0x44], "reset presence ROM command CC (skip ROM) 44")
-    }));
-    cases.push(case("1-wire no presence", |rig| {
-        one_wire_case(rig, false, &[0xCC, 0xBE], "reset no presence ROM command CC (skip ROM) BE")
-    }));
     cases
 }
 

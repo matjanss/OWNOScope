@@ -53,10 +53,9 @@ commands over USB serial; commands in its README. In that folder: `pio test -e n
   project. Its program may be overwritten without a backup. Uploads at 115200 only.
 - Wiring: GPIO25 → scope CH1, GPIO26 → CH2, grounds joined, probes ×1. GPIO16/17
   belong to the PSRAM.
-- Uploaded and checked 2026-11-29. The `can`, `lin` and `onewire` commands added
-  2026-11-30 are **not on the board yet** (the upload was refused by the permission
-  check of the unattended run); the bench draws those buses with `pulse` instead.
-- `--bench` has 99 tests (about 5 min; all passed 2026-11-30); the two
+- Uploaded and checked 2026-11-29; uploaded again 2026-11-30 with the `can`, `lin` and
+  `onewire` commands.
+- `--bench` has 106 tests (about 5 min; all passed 2026-11-30); the two
   auto set bugs listed in TODO.md make single cases fail now and then.
   If many cases read the other channel, the probes are swapped; if only fast squares
   fail on one channel, look at its ground clip. Run it after changes to capture, trigger, readings,
@@ -96,8 +95,7 @@ saved data or needs a generator upload.
   with 0 no capture arrives), but captures come about a third faster (45/s against 34/s).
 
 - Without new generator firmware, any single-line waveform can be sent with `pulse`
-  commands (`at=` places them) and shown upside down with the channel's invert: see
-  `capture_line` in `src/bench/cases.rs`.
+  commands (`at=` places them) and shown upside down with the channel's invert.
 
 ## Not yet verified
 - USB access on Windows (WinUSB via Zadig). It builds in CI.
