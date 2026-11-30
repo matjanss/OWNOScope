@@ -51,13 +51,36 @@ impl OscApp {
             ui.menu_button("File", |ui| {
                 if ui
                     .button("Open capture…")
-                    .on_hover_text("Look at a saved CSV capture: zoom, cursors, readings, spectrum, decoding")
+                    .on_hover_text(
+                        "Look at a saved capture (CSV, or a BIN or CAP file of OWON's software): zoom, cursors, \
+                         readings, spectrum, decoding",
+                    )
                     .clicked()
                 {
                     self.open_capture();
                 }
                 if ui.button("Save CSV…").on_hover_text("Save the frame on screen as a spreadsheet file").clicked() {
                     self.save_csv();
+                }
+                ui.menu_button("Export", |ui| {
+                    for (format, ending, name) in crate::convert::FORMATS {
+                        if ui.button(format!("{name} (.{ending})…")).clicked() {
+                            self.export_as(format);
+                        }
+                    }
+                })
+                .response
+                .on_hover_text("The frame on screen for other programs");
+                if ui
+                    .button("Test report…")
+                    .on_hover_text("A web page with a picture of the window, the settings, readings and mask counts")
+                    .clicked()
+                {
+                    self.test_report(false);
+                }
+                if ui.button("Print report…").on_hover_text("The same report, opened in the browser to print").clicked()
+                {
+                    self.test_report(true);
                 }
                 if ui.button("Save image…").on_hover_text("Save a picture of the window").clicked() {
                     self.save_image();

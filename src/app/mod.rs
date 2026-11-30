@@ -38,8 +38,10 @@ mod history_bar;
 mod keys;
 mod logger_window;
 mod mask_window;
+mod probe_window;
 mod readouts;
 mod references;
+mod report_gather;
 mod screen;
 mod search_window;
 mod theme;
@@ -387,6 +389,9 @@ pub struct OscApp {
     screenshot: Option<ScreenshotJob>,
     /// "Save image" was chosen: take the picture on the next frame.
     image_request: Option<PathBuf>,
+    /// A report asked for, and what went wrong with the last one.
+    report_request: Option<report_gather::ReportRequest>,
+    report_outcome: Arc<std::sync::Mutex<Option<String>>>,
     references: Vec<references::Reference>,
     /// The place of the reference compared with.
     compare: Option<usize>,
@@ -412,6 +417,8 @@ pub struct OscApp {
     log_shown: usize,
     show_mask: bool,
     show_bode: bool,
+    show_probe: bool,
+    probe_help: probe_window::ProbeHelp,
     bode: bode_window::BodeState,
     /// The spectrum over many captures, and the number of the last one in it.
     spectrum_hold: spectrum::Hold,
@@ -519,6 +526,8 @@ impl OscApp {
             log_shown: 0,
             show_mask: false,
             show_bode: false,
+            show_probe: false,
+            probe_help: Default::default(),
             bode: Default::default(),
             spectrum_hold: Default::default(),
             held_up_to: 0,
@@ -526,6 +535,8 @@ impl OscApp {
             screen: Default::default(),
             dark: true,
             image_request: None,
+            report_request: None,
+            report_outcome: Default::default(),
             screenshot: screenshot.map(|path| ScreenshotJob {
                 path,
                 frames: 0,
@@ -770,6 +781,10 @@ impl OscApp {
         self.dark = ui.visuals().dark_mode;
         self.handle_screenshot(&ctx);
         self.handle_image_request(&ctx);
+        self.handle_report_request(&ctx);
+        if let Some(problem) = self.report_outcome.lock().unwrap().take() {
+            self.message = Some(problem);
+        }
         self.handle_keys(&ctx);
         self.check_auto_set();
         self.check_mask();
@@ -816,6 +831,7 @@ impl OscApp {
         self.logger_window(&ctx);
         self.mask_window(&ctx);
         self.bode_window(&ctx);
+        self.probe_window(&ctx);
         self.components_window(&ctx);
         self.decoded_window(&ctx);
         self.keys_window(&ctx);
@@ -1071,6 +1087,46 @@ mod tests {
             let app = draw(s, [900.0, 560.0]);
             assert_eq!(app.analysis.math.is_some(), text != "ch1 +", "{text}");
         }
+    }
+
+    #[test]
+    fn the_report_holds_settings_readings_and_mask_counts() {
+        let s = Saved { statistics: true, math: MathOp::Sub, ..Saved::default() };
+        let app = draw(s, [1360.0, 820.0]);
+        {
+            let mut mask = app.shared.mask.lock().unwrap();
+            (mask.passed, mask.failed) = (99, 1);
+        }
+        let r = app.report();
+        let headings: Vec<&str> = r.sections.iter().map(|s| s.heading.as_str()).collect();
+        assert_eq!(headings, ["Channels", "Settings", "Readings", "Delay", "Mask test"]);
+        let page = crate::report::html(&r, None);
+        for part in ["demo signal", "<td>Math</td>", "1.000 kHz", "<td>FAIL</td>", "1 (1.00 %)"] {
+            assert!(page.contains(part), "{part}\n{page}");
+        }
+    }
+
+    #[test]
+    fn the_probe_helper_judges_the_demo_square_wave() {
+        let ctx = egui::Context::default();
+        let mut s = Saved::default();
+        s.settings.source = SourcePref::Demo;
+        s.settings.tdiv_idx = nearest_tdiv(500e-6);
+        let mut app = OscApp::build(&ctx, s, None);
+        app.show_probe = true;
+        for channel in [0, 1] {
+            app.probe_help.channel = channel;
+            let started = Instant::now();
+            let mut passes = 0;
+            while passes < 20 || app.frame.is_none() {
+                assert!(started.elapsed().as_secs() < 20);
+                let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
+                output.textures_delta.clear();
+                passes += 1;
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+        }
+        app.on_exit();
     }
 
     #[test]

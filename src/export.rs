@@ -195,7 +195,7 @@ pub fn from_series(text: &str, fallback: Settings) -> Result<Vec<Capture>, Strin
 }
 
 /// Choose timebase, trigger point and vertical scales that show a whole record.
-fn fit(s: &mut Settings, ch: &[Option<Vec<f32>>; 2], t0: f64, span: f64) {
+pub(crate) fn fit(s: &mut Settings, ch: &[Option<Vec<f32>>; 2], t0: f64, span: f64) {
     s.tdiv_idx = TDIV.iter().position(|&t| HDIVS * t >= span * 0.999).unwrap_or(TDIV.len() - 1);
     s.hpos = (-t0 / (HDIVS * s.tdiv())).clamp(0.0, 1.0);
     for c in 0..2 {

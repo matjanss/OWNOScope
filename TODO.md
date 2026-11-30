@@ -90,13 +90,29 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
       caffeinate -d, SetThreadExecutionState (macOS and Windows not tried).
 
 ### Run 3: files and reports (SW)
-- [ ] Read the vendor's CAP, BIN and CSV waveform files, marking where one captured
+- [x] Read the vendor's CAP, BIN and CSV waveform files, marking where one captured
       frame ends and the next begins; write CAP if it is simple (OWA, FB, SW, §10)
-- [ ] Export to text, Excel or binary; WAV for audio tools; printing (FB, SW)
-- [ ] Test report: screenshot, settings, readings with statistics and mask results in
+      Done: "Open capture…" and `--open` read them (`src/vendor.rs`); a CAP's frames
+      become the capture history, one step each. The trigger position in BIN and CAP
+      is put at the middle (its storage is not worked out), frame times are unknown.
+      Tried on Oszi Waveform Analyzer's three sample files (not committed). Writing
+      CAP left out: the vendor's program could not be used to check it.
+- [x] Export to text, Excel or binary; WAV for audio tools; printing (FB, SW)
+      Done: File → Export: tab-separated text, .xlsx, NumPy .npy as the binary form,
+      16-bit .wav at the real sample rate. Read back with LibreOffice, Python's wave
+      and NumPy. Printing is "Print report…", which opens the report in the browser
+      (see the next item).
+- [x] Test report: screenshot, settings, readings with statistics and mask results in
       one file (HTML or PDF) (SW, §10)
-- [ ] Probe compensation helper: judge the square wave and say which way to turn the
+      Done: File → "Test report…" writes one HTML file; "Print report…" writes it to
+      a temporary file and opens the browser. No PDF (print to PDF from the browser).
+      Saved once from the live window; not yet looked at in a browser.
+- [x] Probe compensation helper: judge the square wave and say which way to turn the
       probe's screw (SW, §12)
+      Done: "Probe compensation…" in the side panel. Which direction of the screw
+      helps differs between probes, so it says rounded or peaked and then, while the
+      screw is turned, "keep turning" or "turn the other way". Bench case "probe
+      corners" (square corners only); no probe has been adjusted with it.
 
 ### Run 4: triggers made in software (SW; re-arm and keep the captures that match)
 Fewer triggers per second than hardware would give: say so in the window. Builds on the

@@ -613,7 +613,7 @@ fn pointer_readout(painter: &egui::Painter, pal: &theme::Palette, plot: Rect, at
 }
 
 /// What the trigger waits for, for the corner of the screen.
-fn trigger_text(st: &Settings) -> String {
+pub(super) fn trigger_text(st: &Settings) -> String {
     let t = &st.trigger;
     let unit = st.ch[t.source].unit();
     let level = fmt_si(t.level, unit);

@@ -111,6 +111,10 @@ No Java, no Mono, no libusb: one Rust program for macOS (Apple silicon), Linux a
   light, the scope screen can stay dark. Each has its own trace colours
 - CSV and PNG export, a drawing (SVG) of the whole capture, also what lies beside the
   screen, saved setups, device log
+- [Export](#exports-reports-and-other-programs-files) to tab-separated text, Excel,
+  NumPy and WAV; a test report as a web page, which can be printed; reads the waveform
+  files of OWON's own software
+- [Probe compensation helper](#probe-compensation)
 - The screen stays awake while the scope is connected and running (File → Settings)
 - In the XY view, the phase by which CH2 lags or leads CH1
 - Open a saved capture (File → Open capture) in place of the live signal: zoom,
@@ -296,6 +300,41 @@ current channel). A saved series from the capture history holds one such block a
 the other, each with its time in the first line. Files without the first line, as older versions wrote them, open
 too, with timebase and scales chosen to show the whole signal.
 
+## Exports, reports and other programs' files
+
+File → **Export** writes the part of the capture on screen:
+
+| Format | Contents |
+| --- | --- |
+| Text (`.txt`) | tab separated: `time_s`, `ch1_V`, `ch2_V` (`_A` for current) |
+| Excel (`.xlsx`) | the same columns on one sheet |
+| NumPy (`.npy`) | the binary form: a 64-bit array, one row per sample, the same columns (`numpy.load`) |
+| WAV (`.wav`) | 16 bits, one sound channel per scope channel, at the real sample rate; full scale is the furthest the converter reaches from 0 V at that range |
+
+File → **Test report…** writes one web page (HTML) with a picture of the window, the
+channel and trigger settings, the chosen readings with their statistics, the delay and
+the mask test's counts. **Print report…** opens the same page in the browser, from
+which it can be printed or saved as PDF.
+
+File → **Open capture…** (and `--open`) also reads the files of OWON's VDS1022
+software:
+
+- **BIN** (one screen) and **CAP** (a recording): a CAP's frames become the capture
+  history, so each step of the history is one frame. The position of the trigger is not
+  worked out: it is put in the middle. Times of the frames are not known.
+- Its **CSV**, with times and values in the units of its header.
+
+Files of other scope models are refused. Writing OWON's formats is not supported.
+
+## Probe compensation
+
+"Probe compensation…" in the side panel. Set the probe and its channel to ×10, clip the
+probe to the scope's probe output (about 1 kHz) and show a few periods ("Auto set"
+does). The helper reads the level shortly after each edge against the level just before
+the next one: rounded corners mean under-compensated, peaks over-compensated, within
+1 % of the step is good. Turn the screw; the helper says whether it is getting better
+or worse. Which way to turn differs between probes.
+
 ## Decoder files
 
 "Serial decode" → "List" → "Save CSV…" writes one line per result, in time order.
@@ -416,7 +455,7 @@ against known signals:
 It covers levels, square waves and their readings, delay and phase, sine, spectrum,
 serial, I2C, SPI, CAN, LIN and 1-Wire decoding, the history, search, logger, mask test,
 cursor gating, reference comparison, spectrum quality, `--capture`, the Bode plot, math
-formulas, filters, the XY phase,
+formulas, filters, the XY phase, probe compensation,
 pulses, pulse-width, slope and far-level triggers, holdoff, auto set, Single, Force and
 roll mode. Captures of failed tests are saved in `shots/bench/`. Close the
 OWNO Scope window first, as only one program can use the scope. On macOS and Windows
@@ -463,6 +502,9 @@ recommended extensions (rust-analyzer, CodeLLDB, Even Better TOML).
 | `src/processing.rs` | high resolution, filters and averaging |
 | `src/formula.rs` | math expressions |
 | `src/picture.rs` | the drawing of a whole capture |
+| `src/convert.rs`, `src/report.rs` | text, Excel, NumPy and WAV export; the test report |
+| `src/vendor.rs` | reading the files of OWON's software |
+| `src/probecomp.rs` | probe compensation |
 | `src/calibration.rs` | self-calibration and its file |
 | `src/export.rs` | saving and opening captures (CSV) |
 | `src/measure.rs` | measurements, including delay statistics |

@@ -10,6 +10,7 @@ mod bench;
 mod bode;
 mod calibration;
 mod capture;
+mod convert;
 mod decode;
 mod demo;
 mod export;
@@ -23,7 +24,9 @@ mod mask;
 mod measure;
 mod persistence;
 mod picture;
+mod probecomp;
 mod processing;
+mod report;
 mod search;
 mod settings;
 mod spectrum;
@@ -31,6 +34,7 @@ mod sweep;
 #[cfg(test)]
 mod testutil;
 mod vds1022;
+mod vendor;
 
 use std::path::PathBuf;
 
