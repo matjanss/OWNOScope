@@ -47,7 +47,10 @@ commands over USB serial; commands in its README. In that folder: `pio test -e n
   project. Its program may be overwritten without a backup. Uploads at 115200 only.
 - Wiring: GPIO25 → scope CH1, GPIO26 → CH2, grounds joined, probes ×1. GPIO16/17
   belong to the PSRAM.
-- Uploaded and checked 2026-11-29. `--bench` has 71 tests (about 3.5 min); the two
+- Uploaded and checked 2026-11-29. The `can`, `lin` and `onewire` commands added
+  2026-11-30 are **not on the board yet** (the upload was refused by the permission
+  check of the unattended run); the bench draws those buses with `pulse` instead.
+- `--bench` has NN tests (about MM min); the two
   auto set bugs listed in TODO.md make single cases fail now and then.
   If many cases read the other channel, the probes are swapped; if only fast squares
   fail on one channel, look at its ground clip. Run it after changes to capture, trigger, readings,

@@ -15,7 +15,10 @@ use serde::{Deserialize, Serialize};
 use crate::acquisition::{self, CalState, Frame, Shared, SourceKind, Status};
 use crate::analysis::{self, Analysis};
 use crate::autoset::{self, AutoSet};
-use crate::decode::{self, Parity, Protocol, Threshold, UartSettings, i2c::I2cSettings, spi::SpiSettings};
+use crate::decode::{
+    self, Parity, Protocol, Threshold, UartSettings, can::CanSettings, i2c::I2cSettings, lin::LinSettings,
+    onewire::OneWireSettings, spi::SpiSettings,
+};
 use crate::export;
 use crate::firmware;
 use crate::measure::{self, DelaySettings, Metric, Stats};
@@ -126,6 +129,9 @@ pub struct Saved {
     uart: UartSettings,
     i2c: I2cSettings,
     spi: SpiSettings,
+    can: CanSettings,
+    lin: LinSettings,
+    onewire: OneWireSettings,
     /// Logic thresholds of the two channels, used by the decoders.
     logic: [Threshold; 2],
     /// Draw the logic levels and thresholds the decoder works from.
@@ -191,6 +197,9 @@ impl Default for Saved {
             uart: UartSettings::default(),
             i2c: I2cSettings::default(),
             spi: SpiSettings::default(),
+            can: Default::default(),
+            lin: Default::default(),
+            onewire: Default::default(),
             logic: Default::default(),
             logic_trace: true,
             trend: Default::default(),
@@ -239,6 +248,9 @@ impl Saved {
         s.decode_on |= std::mem::take(&mut s.uart.on);
         s.i2c.scl = s.i2c.scl.min(1);
         s.spi.clock = s.spi.clock.min(1);
+        s.can.channel = s.can.channel.min(1);
+        s.lin.channel = s.lin.channel.min(1);
+        s.onewire.channel = s.onewire.channel.min(1);
         s.spi.bits = s.spi.bits.clamp(*decode::spi::BITS.start(), *decode::spi::BITS.end());
         if !(s.spi.pause.is_finite() && s.spi.pause >= 0.0) {
             s.spi.pause = 0.0;
@@ -1613,6 +1625,22 @@ mod tests {
         let back = export::from_csv(&text, Settings::default()).unwrap();
         assert_eq!(back.view.ch[0].name.as_str(), "Clock");
         app.on_exit();
+    }
+
+    #[test]
+    fn packet_protocols_draw_list_and_say_why_nothing_was_read() {
+        let mut s = Saved { decode_on: true, ..Saved::default() };
+        // 2 ms/div: several periods of the demo's square wave.
+        s.settings.tdiv_idx = 17;
+        for protocol in [Protocol::Can, Protocol::Lin, Protocol::OneWire] {
+            s.protocol = protocol;
+            let mut app = draw(s.clone(), [900.0, 560.0]);
+            app.show_decoded = true;
+            let ctx = egui::Context::default();
+            let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
+            output.textures_delta.clear();
+            app.on_exit();
+        }
     }
 
     #[test]

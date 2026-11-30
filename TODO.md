@@ -138,12 +138,19 @@ Items, most useful first:
 - [x] Bench cases: pulse and slope triggers on CH2 and on an inverted channel
       Done: All eight trigger cases also run on CH2, an inverted CH1 and an inverted
       CH2; all passed.
-- [ ] CAN decoding, classic: bit rate, identifiers (11 and 29 bit), data, stuffing,
+- [x] CAN decoding, classic: bit rate, identifiers (11 and 29 bit), data, stuffing,
       CRC, acknowledge; add a CAN pattern to the generator (OWA, SW, §8)
-- [ ] LIN decoding: break, sync, identifier with parity, data, both checksums; add it
+      Done: One channel, dominant low or high. Generator command `can` written and
+      passing its native tests, but not uploaded (refused by the permission check);
+      bench cases "can ..." draw the frames with `pulse` instead.
+- [x] LIN decoding: break, sync, identifier with parity, data, both checksums; add it
       to the generator (SW, §8)
-- [ ] 1-Wire decoding: reset, presence, bytes, ROM commands; add it to the generator
+      Done: Bench cases "lin ..."; the generator's `lin` command awaits upload like
+      `can`.
+- [x] 1-Wire decoding: reset, presence, bytes, ROM commands; add it to the generator
       (FB, SW)
+      Done: Standard speed. Bench cases "1-wire ..."; the generator's `onewire`
+      command awaits upload like `can`.
 
 ### Run 1: Bode plot
 - [ ] Bode plot from one capture: transfer function CH2 ÷ CH1 (cross-spectrum over

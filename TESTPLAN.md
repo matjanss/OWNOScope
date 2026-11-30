@@ -395,6 +395,14 @@ not wait for it.
 - [x] `--capture` with auto set, a count and JSON on the scope. (Bench "capture for
       scripts".)
 - [ ] `--capture` from a shell with a setup file saved in the window, and on macOS.
+- [x] CAN at 125k and 500k and an extended frame, LIN with both check sums, 1-Wire with
+      and without a presence pulse. (Bench: the generator draws each frame with its
+      pulse command, on a channel shown upside down.)
+- [ ] Real CAN, LIN and 1-Wire devices; CAN_H and CAN_L with hand-set thresholds; the
+      boxes, list and CSV on screen. (Screen not yet looked at.)
+- [ ] **Upload the new generator firmware** (`cd tools/siggen && pio run -t upload`),
+      then try its `can`, `lin` and `onewire` commands with `--siggen` and the decoders.
+      They pass `pio test -e native` but have not run on the board.
 
 ### Other platforms
 - [x] macOS (M4): download the release package; the scope connects, firmware downloads,

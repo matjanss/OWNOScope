@@ -204,6 +204,175 @@ const char* addSpi(Pattern& p, const Spi& cfg, const std::vector<uint16_t>& word
     return nullptr;
 }
 
+const char* addCan(Pattern& p, int ch, const Can& cfg, const std::vector<uint16_t>& data, uint64_t at) {
+    if (ch < 0 || ch >= CHANNELS) return "no such channel";
+    if (cfg.rate < 1000 || cfg.rate > 1000000) return "rate must be 1k to 1M";
+    if (cfg.id >> (cfg.extended ? 29 : 11)) return "the identifier does not fit: 11 bits, or 29 with ext=1";
+    if (data.size() > 8) return "up to 8 data bytes";
+    if (cfg.remote && !data.empty()) return "a remote frame has no data";
+    if (cfg.length > 8) return "the length is 0 to 8";
+    for (uint16_t b : data) {
+        if (b > 0xff) return "data are bytes";
+    }
+    // At most 128 bits and their stuff bits.
+    if (tooLong(p, 160)) return "the pattern has too many changes";
+    if (!p.setIdle(ch, true)) return "a CAN receive line idles high";
+
+    std::vector<bool> bits = {false};
+    auto push = [&](uint32_t value, int count) {
+        for (int k = count - 1; k >= 0; k--) bits.push_back((value >> k) & 1);
+    };
+    if (cfg.extended) {
+        push(cfg.id >> 18, 11);
+        push(3, 2);  // SRR and IDE
+        push(cfg.id & 0x3ffff, 18);
+        bits.push_back(cfg.remote);
+        push(0, 2);
+    } else {
+        push(cfg.id, 11);
+        bits.push_back(cfg.remote);
+        push(0, 2);
+    }
+    push(cfg.remote ? cfg.length : static_cast<uint32_t>(data.size()), 4);
+    for (uint16_t b : data) push(b, 8);
+    uint32_t crc = 0;
+    for (bool bit : bits) {
+        const bool top = ((crc >> 14) & 1) != bit;
+        crc = (crc << 1) & 0x7fff;
+        if (top) crc ^= 0x4599;
+    }
+    push(cfg.badCrc ? crc ^ 1 : crc, 15);
+
+    // Stuffing: after five equal bits one of the other kind.
+    std::vector<bool> line;
+    bool last = true;
+    int run = 0;
+    for (size_t i = 0; i < bits.size(); i++) {
+        const bool b = bits[i];
+        line.push_back(b);
+        run = b == last ? run + 1 : 1;
+        last = b;
+        if (run == 5) {
+            line.push_back(!b);
+            last = !b;
+            run = 1;
+        }
+    }
+    if (cfg.errorFrame) {
+        // Cut off after the identifier by an error flag and its delimiter.
+        line.resize(cfg.extended ? 34 : 14);
+        line.insert(line.end(), 6, false);
+        line.insert(line.end(), 8, true);
+    } else {
+        line.push_back(true);  // CRC delimiter
+        line.push_back(!cfg.ack);
+        line.insert(line.end(), 8, true);  // acknowledge delimiter and end of frame
+    }
+    line.insert(line.end(), 3, true);  // pause between frames
+
+    // The line has to rest before the start bit.
+    const uint64_t start = std::max(at, p.end(ch));
+    constexpr uint64_t LEAD = 8;
+    bool level = true;
+    for (size_t i = 0; i < line.size(); i++) {
+        if (line[i] != level) {
+            p.set(ch, start + ticks(LEAD + i, cfg.rate), line[i]);
+            level = line[i];
+        }
+    }
+    p.setEnd(ch, start + ticks(LEAD + line.size(), cfg.rate));
+    return nullptr;
+}
+
+const char* addLin(Pattern& p, int ch, const Lin& cfg, const std::vector<uint16_t>& data, uint64_t at) {
+    if (ch < 0 || ch >= CHANNELS) return "no such channel";
+    if (cfg.baud < 1000 || cfg.baud > 20000) return "baud must be 1000 to 20000";
+    if (cfg.id > 0x3f) return "the identifier has 6 bits";
+    if (cfg.breakBits < 8 || cfg.breakBits > 40) return "a break of 8 to 40 bits";
+    if (data.size() > 8) return "up to 8 data bytes";
+    for (uint16_t b : data) {
+        if (b > 0xff) return "data are bytes";
+    }
+    if (tooLong(p, (data.size() + 4) * 10)) return "the pattern has too many changes";
+    if (!p.setIdle(ch, true)) return "a LIN bus idles high";
+
+    auto bit = [&](int n) { return (cfg.id >> n) & 1; };
+    const int p0 = bit(0) ^ bit(1) ^ bit(2) ^ bit(4);
+    const int p1 = (bit(1) ^ bit(3) ^ bit(4) ^ bit(5)) ^ 1;
+    uint8_t pid = cfg.id | (p0 << 6) | (p1 << 7);
+    if (cfg.badParity) pid ^= 0x80;
+    std::vector<uint8_t> bytes = {0x55, pid};
+    if (!data.empty()) {
+        // Diagnostic frames always use the classic check sum.
+        unsigned sum = cfg.enhanced && cfg.id < 0x3c ? pid : 0;
+        for (uint16_t b : data) {
+            sum += b;
+            if (sum > 0xff) sum -= 0xff;
+            bytes.push_back(static_cast<uint8_t>(b));
+        }
+        uint8_t check = static_cast<uint8_t>(~sum);
+        if (cfg.badChecksum) check ^= 1;
+        bytes.push_back(check);
+    }
+
+    const uint64_t start = std::max(at, p.end(ch));
+    uint64_t n = 4;  // rest
+    bool level = true;
+    auto send = [&](bool one) {
+        if (one != level) {
+            p.set(ch, start + ticks(n, cfg.baud), one);
+            level = one;
+        }
+        n++;
+    };
+    for (int k = 0; k < cfg.breakBits; k++) send(false);
+    send(true);
+    for (uint8_t byte : bytes) {
+        send(false);
+        for (int k = 0; k < 8; k++) send((byte >> k) & 1);
+        send(true);
+        send(true);  // space between bytes
+    }
+    send(true);
+    send(true);
+    p.setEnd(ch, start + ticks(n, cfg.baud));
+    return nullptr;
+}
+
+const char* addOneWire(Pattern& p, int ch, bool presence, const std::vector<uint16_t>& data, uint64_t at) {
+    if (ch < 0 || ch >= CHANNELS) return "no such channel";
+    for (uint16_t b : data) {
+        if (b > 0xff) return "data are bytes";
+    }
+    if (tooLong(p, data.size() * 16 + 4)) return "the pattern has too many changes";
+    if (!p.setIdle(ch, true)) return "a 1-Wire line idles high";
+
+    // Standard speed; times in nanoseconds.
+    uint64_t t = std::max(at, p.end(ch)) + 50000;
+    auto low = [&](uint64_t length, uint64_t then) {
+        p.set(ch, t, false);
+        p.set(ch, t + length, true);
+        t += length + then;
+    };
+    if (presence) {
+        low(480000, 30000);
+        low(120000, 330000);
+    } else {
+        low(480000, 480000);
+    }
+    for (uint16_t byte : data) {
+        for (int k = 0; k < 8; k++) {
+            if ((byte >> k) & 1) {
+                low(6000, 64000);
+            } else {
+                low(60000, 10000);
+            }
+        }
+    }
+    p.setEnd(ch, t + 50000);
+    return nullptr;
+}
+
 const char* addPulses(Pattern& p, int ch, uint64_t widthNs, uint64_t gapNs, uint32_t count, uint64_t at) {
     if (ch < 0 || ch >= CHANNELS) return "no such channel";
     if (widthNs < MIN_STEP_NS || gapNs < MIN_STEP_NS) return "changes closer than 150 ns";

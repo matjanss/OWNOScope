@@ -85,6 +85,13 @@ No Java, no Mono, no libusb: one Rust program for macOS (Apple silicon), Linux a
   start and stop, 7-bit address with read or write, data bytes, acknowledge or not
 - SPI decoding of a clock and one data line: rising or falling edge, either bit order,
   words of 4 to 32 bits, split at pauses in the clock
+- CAN (classic) decoding from a transceiver's receive line or one bus line: bit rate
+  found or set, 11 and 29 bit identifiers, remote frames, length, data, stuff bits, check
+  sum and acknowledge
+- LIN decoding: break, sync (which gives the bit rate), identifier with its parity,
+  data, and whether the check sum is the enhanced or the classic one
+- 1-Wire decoding (standard speed): reset, presence, ROM commands, ROM code with its
+  check sum, data
 - Logic thresholds for decoding, automatic or set by hand with hysteresis, shown as
   dashed lines with the resulting logic trace
 - Auto set that locks on to the signal (ranges, timebase, trigger)
@@ -235,6 +242,7 @@ Times are in seconds from the trigger point, and only what is on screen is decod
 | UART | `start_s,end_s,channel,hex,decimal,text,error` | empty, `framing` or `parity` |
 | I2C | `start_s,end_s,event,hex,decimal,text,ack` | `ack`, `nak`, or empty |
 | SPI | `start_s,end_s,channel,bits,hex,decimal,text,error` | empty or `short` |
+| CAN, LIN, 1-Wire | `start_s,end_s,field,hex,decimal,text,note,error` | empty or `error` |
 
 I2C events are `start`, `restart`, `write to` and `read from` (with the 7-bit address),
 `data`, `broken` (a byte cut short) and `stop`. A 10-bit address shows as an address
@@ -250,6 +258,21 @@ Both need the two channels, so neither has a chip select or a second data line.
   set by hand). Without such pauses the bits are counted off, so put the start of a
   burst on screen. "Read on" rising suits SPI modes 0 and 3, falling modes 1 and 2.
   A word with too few clock pulses is marked in red.
+
+## Decoding CAN, LIN and 1-Wire
+
+Each needs one channel. Only whole frames on screen read well:
+
+- **CAN**: a frame is read when the line has rested for six bit times before it, on
+  screen. "Dominant: Low" suits a transceiver's receive pin (CAN_L, which a dominant bit
+  also pulls low, with a hand-set threshold between its two levels); "High" suits CAN_H.
+  CAN FD is not decoded. A frame nobody acknowledged is marked.
+- **LIN**: frames begin at a break of at least 10.5 bit times followed by the sync byte
+  0x55. The last byte of a response counts as its check sum, so have the whole response
+  on screen.
+- **1-Wire**: read from the first reset on screen; samples at least every 5 µs
+  (1 ms/div or faster). After "search ROM" the slots are only counted. Overdrive speed
+  is not decoded.
 
 ## Install
 

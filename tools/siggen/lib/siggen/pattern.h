@@ -107,6 +107,39 @@ struct Spi {
 // Clock on channel 0, data on channel 1.
 const char* addSpi(Pattern& p, const Spi& cfg, const std::vector<uint16_t>& words, uint64_t at = 0);
 
+struct Can {
+    uint32_t rate = 500000;
+    // 11 bits, or 29 when extended.
+    uint32_t id = 0x123;
+    bool extended = false;
+    // A remote frame asks for data: it has a length but no bytes.
+    bool remote = false;
+    uint8_t length = 0;
+    // Send the acknowledge bit too, as another node on the bus would.
+    bool ack = true;
+    // Deliberate mistakes: a wrong check sum, or an error frame after the identifier.
+    bool badCrc = false;
+    bool errorFrame = false;
+};
+// One frame as a transceiver's receive line shows it: high at rest and for ones.
+const char* addCan(Pattern& p, int ch, const Can& cfg, const std::vector<uint16_t>& data, uint64_t at = 0);
+
+struct Lin {
+    uint32_t baud = 19200;
+    // Identifier, 0 to 0x3F; its parity bits are added.
+    uint8_t id = 0;
+    // The check sum takes in the identifier (LIN 2) or only the data (LIN 1).
+    bool enhanced = true;
+    uint8_t breakBits = 13;
+    bool badChecksum = false;
+    bool badParity = false;
+};
+// A frame header and, when there is data, the response with its check sum.
+const char* addLin(Pattern& p, int ch, const Lin& cfg, const std::vector<uint16_t>& data, uint64_t at = 0);
+
+// A reset, the presence pulse of a device if `presence`, and the bytes.
+const char* addOneWire(Pattern& p, int ch, bool presence, const std::vector<uint16_t>& data, uint64_t at = 0);
+
 // `count` high pulses of `widthNs`, each followed by `gapNs` low.
 const char* addPulses(Pattern& p, int ch, uint64_t widthNs, uint64_t gapNs, uint32_t count, uint64_t at = 0);
 

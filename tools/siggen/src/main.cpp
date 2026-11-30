@@ -28,6 +28,9 @@ const char* HELP =
     "uart <ch> <baud> <format> <hex>... [order=lsb|msb] [idle=high|low] [gap=bits] [fault=parity|stop] [word=n] [at=t]\n"
     "i2c <address> <w|r> <hex>... [rate=100k] [stop=0|1] [nack=n] [at=t]\n"
     "spi <hex>... [rate=100k] [mode=0..3] [bits=8] [order=msb|lsb] [pause=t] [at=t]\n"
+    "can <ch> <hex id> [hex]... [rate=500k] [ext=0|1] [remote=0|1] [length=n] [ack=0|1] [fault=crc|error] [at=t]\n"
+    "lin <ch> <hex id> [hex]... [baud=19200] [checksum=enhanced|classic] [break=bits] [fault=checksum|parity] [at=t]\n"
+    "onewire <ch> [hex]... [presence=0|1] [at=t]\n"
     "pulse <ch> <width> <gap> [count=n] [at=t]\n"
     "run [period=t]";
 
