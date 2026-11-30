@@ -40,6 +40,7 @@ mod jitter_window;
 mod keys;
 mod logger_window;
 mod mask_window;
+mod power_window;
 mod probe_window;
 mod readouts;
 mod references;
@@ -462,6 +463,8 @@ pub struct OscApp {
     eye: eye_window::EyeView,
     show_jitter: bool,
     jitter: jitter_window::JitterView,
+    show_power: bool,
+    power: power_window::PowerView,
     show_spectrogram: bool,
     spectrogram: spectrogram_window::Spectrogram,
     probe_help: probe_window::ProbeHelp,
@@ -587,6 +590,8 @@ impl OscApp {
             eye: Default::default(),
             show_jitter: false,
             jitter: Default::default(),
+            show_power: false,
+            power: Default::default(),
             show_spectrogram: false,
             spectrogram: Default::default(),
             probe_help: Default::default(),
@@ -904,6 +909,7 @@ impl OscApp {
         self.spectrogram_window(&ctx);
         self.eye_window(&ctx);
         self.jitter_window(&ctx);
+        self.power_window(&ctx);
         self.components_window(&ctx);
         self.decoded_window(&ctx);
         self.keys_window(&ctx);
@@ -1505,6 +1511,32 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
         app.on_exit();
+    }
+
+    #[test]
+    fn the_power_window_draws_with_and_without_a_current() {
+        for current in [false, true] {
+            let ctx = egui::Context::default();
+            let mut s = Saved::default();
+            s.settings.source = SourcePref::Demo;
+            s.settings.tdiv_idx = nearest_tdiv(500e-6);
+            s.settings.ch[1].current = current;
+            let mut app = OscApp::build(&ctx, s, None);
+            app.show_power = true;
+            app.power.use_typed(1000.0);
+            let started = Instant::now();
+            let mut passes = 0;
+            while passes < 10 || app.frame.is_none() {
+                assert!(started.elapsed().as_secs() < 20, "no captures arrived");
+                let screen = Rect::from_min_size(Pos2::ZERO, [1360.0, 820.0].into());
+                let input = egui::RawInput { screen_rect: Some(screen), ..Default::default() };
+                let mut output = ctx.run_ui(input, |ui| app.draw(ui));
+                output.textures_delta.clear();
+                passes += 1;
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            app.on_exit();
+        }
     }
 
     #[test]

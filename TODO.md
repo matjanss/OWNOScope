@@ -220,8 +220,11 @@ present wiring are marked unverified in the code and in CLAUDE.md.
 - [x] Jitter of one signal: period and edge timing over captures (SW, §9)
       Done: "Jitter…" (`src/jitter.rs`): period, cycle to cycle, time interval error and
       both widths, histogram and CSV. Bench case "jitter".
-- [ ] Power readings: ripple, mains harmonics, real and apparent power (needs a current
+- [x] Power readings: ripple, mains harmonics, real and apparent power (needs a current
       channel for power) (SW, §9)
+      Done: "Power…" (`src/power.rs`): ripple, harmonics of the mains or a typed
+      frequency, and power with a channel in amps. Bench case "power readings" (square
+      waves; no real current sensor yet).
 
 ## Backlog
 Not yet in a run. Most useful first.

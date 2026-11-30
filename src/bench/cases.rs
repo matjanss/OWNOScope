@@ -21,6 +21,7 @@ use crate::logger::{self, Logger};
 use crate::mask::{Envelope, Mask, Zone};
 use crate::mcp;
 use crate::measure::{self, ChanMeas, DelaySettings, Metric};
+use crate::power;
 use crate::probecomp;
 use crate::scpi::number;
 use crate::search;
@@ -1444,6 +1445,42 @@ fn edge_jitter(rig: &mut Rig) -> Check {
     Ok(format!("square: period jitter {} RMS; 200 and 204 µs in turn: {} RMS", fmt_si(s.std, "s"), fmt_si(p.std, "s")))
 }
 
+/// A 50 Hz square wave as voltage and, on CH2 shown as amps, as a current that comes
+/// later: its harmonics are known, and so is the power.
+fn power_readings(rig: &mut Rig) -> Check {
+    let answer = rig.signal(&["pair 50 delay=2ms"])?;
+    let (hz, delay) = (field(&answer, "hz")?, field(&answer, "delay")? * 1e-9);
+    let mut s = base(20e-3);
+    (s.ch[1].current, s.ch[1].volts_per_amp) = (true, 1.0);
+    let mut text = String::new();
+    for f in rig.capture(s, 4)? {
+        let (_, volts) = f.on_screen(0).ok_or("no CH1")?;
+        let (_, amps) = f.on_screen(1).ok_or("no CH2")?;
+        let found = power::mains_frequency(volts, f.dt).ok_or("no mains frequency")?;
+        near("fundamental", found, hz, 0.1)?;
+        let h = power::harmonics(volts, f.dt, found).ok_or("no harmonics")?;
+        // A square wave from 0 to 3.3 V.
+        near("fundamental RMS", h.list[0].rms, HIGH * std::f64::consts::SQRT_2 / std::f64::consts::PI, 0.08)?;
+        near("third harmonic", h.list[2].rms / h.list[0].rms, 1.0 / 3.0, 0.015)?;
+        near("second harmonic", h.list[1].rms / h.list[0].rms, 0.0, 0.015)?;
+        // The odd harmonics up to the 40th.
+        near("THD", h.thd, 0.47, 0.02)?;
+        let p = power::power(volts, amps, f.dt, Some(found)).ok_or("no power")?;
+        // Both high for the part of a period the delay leaves.
+        let want = HIGH * HIGH * (0.5 - delay * hz);
+        near("real power", p.real, want, 0.25)?;
+        near("apparent power", p.apparent, HIGH * HIGH / 2.0, 0.3)?;
+        text = format!(
+            "{found:.2} Hz, {:.3} V, THD {:.1} %; {:.2} W of {:.2} VA",
+            h.list[0].rms,
+            100.0 * h.thd,
+            p.real,
+            p.apparent
+        );
+    }
+    Ok(text)
+}
+
 /// Both channels on one signal read no phase between them.
 fn in_phase(rig: &mut Rig) -> Check {
     rig.signal(&["pair 1000"])?;
@@ -2509,6 +2546,7 @@ pub(super) fn all() -> Vec<Case> {
     cases.push(case("zoom spectrum", zoom_spectrum));
     cases.push(case("eye diagram", eye_diagram));
     cases.push(case("jitter", edge_jitter));
+    cases.push(case("power readings", power_readings));
     cases
 }
 

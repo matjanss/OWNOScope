@@ -558,6 +558,23 @@ between samples, which for an edge faster than the sample spacing is only good t
 sample, and noise on a slow edge adds jitter too: measure a clean source first to know
 the floor.
 
+## Power
+
+"Power…" reads the capture on screen:
+
+- **Ripple** of each channel: mean, RMS of the rest, and peak to peak (use AC coupling
+  and a finer range for small ripple on a high level; the mean is then about zero).
+- **Harmonics** of the mains (found between 45 and 65 Hz) or of a typed frequency: RMS
+  and percent for up to the 40th, THD, a bar chart and CSV. Show at least one period,
+  better ten (20 ms/div).
+- **Real and apparent power**, reactive power, power factor and the cosine between the
+  fundamentals, with the voltage on one channel and the current on the other (that
+  channel set to show Amps). Over whole periods where there is a fundamental.
+
+No limits of any standard are applied. **Never connect the probes to the mains
+directly**: the scope's grounds are joined to the computer's. Use an isolated current
+probe or transformer and a differential probe or a low-voltage transformer.
+
 ## Decoder files
 
 "Serial decode" → "List" → "Save CSV…" writes one line per result, in time order.

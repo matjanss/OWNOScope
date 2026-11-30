@@ -28,6 +28,7 @@ mod mcp;
 mod measure;
 mod persistence;
 mod picture;
+mod power;
 mod probecomp;
 mod processing;
 mod report;

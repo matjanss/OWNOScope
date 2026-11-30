@@ -176,6 +176,8 @@ impl OscApp {
                     .on_hover_text("Lay the bits of a serial signal over each other");
                 ui.toggle_value(&mut self.show_jitter, "Jitter…")
                     .on_hover_text("How steady a signal's periods and edges are");
+                ui.toggle_value(&mut self.show_power, "Power…")
+                    .on_hover_text("Ripple, mains harmonics, real and apparent power");
             });
             self.connection_box(ui);
         });
