@@ -35,12 +35,15 @@ Targets macOS (Apple silicon), Linux, Windows. No libusb, no Java/Mono.
   features; the capture thread feeds history, mask test and logger so none misses a
   capture while the window is idle; `src/capture.rs` `--capture`; `src/awake.rs`,
   `src/beep.rs`
+- `src/bode.rs` frequency response (pure), `src/sweep.rs` its stepped sweep (a state
+  machine like auto set), `src/generator.rs` the signal generator over serial (used by
+  the sweep and the bench)
 - `src/measure.rs` measurements and delay between edges (with statistics)
 - `src/app/` window: `screen.rs` plot, `controls.rs` side panel, `readouts.rs`, `decoding.rs`, `toolbar.rs`, `display.rs`, `references.rs`,
   `trend.rs`, `history_bar.rs`, `search_window.rs`, `mask_window.rs`, `logger_window.rs`,
   `theme.rs` (dark and light palettes, settings window; draw colours come from here);
   `src/settings.rs` settings; `src/demo.rs` demo signal
-- `src/bench/` bench tests: generator over serial (`generator.rs`), cases (`cases.rs`)
+- `src/bench/` bench tests (`cases.rs`)
 - `src/firmware.rs` fetches OWON's FPGA images (V1..V5) after asking the user, checks
   and caches them. Never commit the images to this repository.
 
@@ -55,7 +58,7 @@ commands over USB serial; commands in its README. In that folder: `pio test -e n
   belong to the PSRAM.
 - Uploaded and checked 2026-11-29; uploaded again 2026-11-30 with the `can`, `lin` and
   `onewire` commands.
-- `--bench` has 106 tests (about 5 min; all passed 2026-11-30); the two
+- `--bench` has 110 tests (about 5 min; all passed 2026-11-30); the two
   auto set bugs listed in TODO.md make single cases fail now and then.
   If many cases read the other channel, the probes are swapped; if only fast squares
   fail on one channel, look at its ground clip. Run it after changes to capture, trigger, readings,
@@ -93,6 +96,10 @@ saved data or needs a generator upload.
 
 - One channel switched off: the highest sample rate stays 100 MS/s (timebase divider 1;
   with 0 no capture arrives), but captures come about a third faster (45/s against 34/s).
+
+- The generator's `pair` delay is only as fine as its timers: at some frequencies a
+  2 µs delay comes out as 0, so use the delay in its answer. Its sine is far from the
+  frequency asked for (127 Hz for 200).
 
 - Without new generator firmware, any single-line waveform can be sent with `pulse`
   commands (`at=` places them) and shown upside down with the channel's invert.

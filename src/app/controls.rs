@@ -620,6 +620,32 @@ impl OscApp {
                             ui.selectable_value(&mut s.fft_linear, true, "Linear").on_hover_text("RMS volts or amps");
                         });
                         ui.end_row();
+                        if !s.fft_linear {
+                            ui.label("Unit");
+                            egui::ComboBox::from_id_salt("fftu")
+                                .width(130.0)
+                                .selected_text(s.fft_db_unit.label())
+                                .show_ui(ui, |ui| {
+                                    for u in crate::spectrum::DbUnit::ALL {
+                                        ui.selectable_value(&mut s.fft_db_unit, u, u.label());
+                                    }
+                                })
+                                .response
+                                .on_hover_text("dBm assumes a 50 Ω load; dBm and dBu are for voltages");
+                            ui.end_row();
+                            ui.label("Top of scale");
+                            ui.horizontal(|ui| {
+                                let mut fixed = s.fft_ref.is_some();
+                                if ui.checkbox(&mut fixed, "Fixed").on_hover_text("The reference level").changed() {
+                                    s.fft_ref = fixed.then_some(10.0);
+                                }
+                                if let Some(level) = &mut s.fft_ref {
+                                    let drag = egui::DragValue::new(level).speed(1.0).range(-200.0..=200.0);
+                                    ui.add(drag.suffix(" dB"));
+                                }
+                            });
+                            ui.end_row();
+                        }
                         ui.label("Span");
                         let full = rate / 2.0;
                         egui::ComboBox::from_id_salt("ffts")

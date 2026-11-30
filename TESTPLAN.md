@@ -144,6 +144,9 @@ lanes.
 | 2026-11-30 | Views not seen before, in screenshots (light, 900 x 560, live CAN and LIN, history box). Found and fixed: a LIN frame cut off by the screen read as a bad check sum; the delay row drew its panel over the side panel; tool windows covered the toolbar; spectrum title and quality box overlapped; quality figures for a flat signal. After the fixes `cargo test` (206) and `--bench` (106 of 106, 313 s) | Pass |
 | 2026-11-30 | `cargo clippy --all-targets` for `x86_64-pc-windows-gnu` and `aarch64-apple-darwin` (type check only, a stand-in for the C compiler; nothing linked or run), before those fixes | Pass |
 | 2026-11-30 | One channel on against both (bench "one channel") | 45 captures/s against 34; a 1 MHz square reads right either way. Timebase divider 0 (a try at 200 MS/s) gives no captures |
+| 2026-11-30 | Run 1: `cargo test`: 222 tests (transfer function on noise and square waves through a simulated filter, sweep with ranging, margins, the Bode window in its three modes, dB units); `cargo clippy` clean | Pass |
+| 2026-11-30 | Run 1, `--bench bode`: sweep with CH2 2 µs late, 20 Hz to 100 kHz: gain within 0.13 dB, phase within 0.41° (13 points in 9 s); sine sweep with CH2 at −6 dB and upside down: −5.9 dB and 180° from 127 Hz to 80 kHz; from captures of a 1 kHz square: 18 points to 28 kHz; by hand: 3 of 3 points | 4 of 4 pass |
+| 2026-11-30 | Run 1, live window: a sweep from the window with CH2 not driven runs and shows its points (screenshot); a margin from noise at −100 dB was shown, since fixed (crossings below −60 dB ignored). Demo "From captures" screenshot | Pass |
 
 **The generator as a reference.** Frequencies, duty cycles, delays and serial data are
 reliable. Levels are not: the DAC read 0.08 V for 0 and 2.40 V for 2.5. Its sine runs
@@ -420,6 +423,17 @@ not wait for it.
       channel off and names, cursor raster and gating, spectrum quality and marker,
       trend, search, mask, logger, history bar and box, probe field, difference trace
       and decoder lanes, in dark and light and several at 900 x 560.
+
+### Bode plot (run 1)
+- [ ] A real filter: RC low-pass (say 1 kΩ and 100 nF, corner 1.6 kHz) with GPIO25 and
+      CH1 on its input and CH2 on its output. Sweep (square and sine), "From captures"
+      with a 100 Hz square, and by hand: −3 dB and −45° at the corner, 20 dB per decade
+      beyond. Only direct connections between generator and scope have been tried.
+- [ ] A deep stopband (two RC stages): where do the points turn into noise?
+- [ ] "From captures" with real noise or a chirp (simulation only so far).
+- [ ] The window: the margins' lines, pointer readout, "Save CSV…", "Copy", a sweep
+      stopped half way, a typed port name, a 900 x 560 window.
+- [ ] Spectrum "Unit" dBm and dBu and a fixed top of scale: readable and plausible.
 
 ### Other platforms
 - [x] macOS (M4): download the release package; the scope connects, firmware downloads,

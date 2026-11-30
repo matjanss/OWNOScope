@@ -77,6 +77,11 @@ No Java, no Mono, no libusb: one Rust program for macOS (Apple silicon), Linux a
   8-bit data is not to be trusted; any start frequency (drag the spectrum sideways);
   THD, SNR, SINAD, SFDR and effective bits of the strongest tone, with what an ideal
   8-bit converter would give at that swing
+- Spectrum levels in dBV, dBm (into 50 Ω) or dBu, with the top of the scale (the
+  reference level) following the signal or fixed
+- [Bode plot](#bode-plot): gain and phase of CH2 against CH1 from broadband captures,
+  from a sweep of the signal generator, or from any generator set by hand, with phase
+  and gain margin and CSV
 - Serial (UART) decoding of one or both channels: automatic or fixed bit rate, 5 to 9
   data bits, one or two stop bits, either bit order, parity, high or low idle level.
   Characters are boxed on the screen and listed with their times; the list can be
@@ -135,6 +140,35 @@ Keyboard (F1 or the "Keys" button shows this list):
 | N / Shift N | Search: next / previous match |
 
 Keys are ignored while a control has the keyboard focus (for example while typing a number).
+
+## Bode plot
+
+"Bode plot…" in the side panel. Connect CH1 to the input of the thing under test (with
+the generator) and CH2 to its output, probes alike. Three ways to get the points:
+
+- **From captures**: any signal on CH1 that holds many frequencies, such as noise, a
+  chirp or a square wave. Set the scope so that CH1 fills a good part of its range.
+  The transfer function is collected over all captures (the stretch between the cursors,
+  if "Measure between them" is on) until the ranges or the timebase change or you press
+  Reset. A square wave gives its odd harmonics only. *Coherence* says how much of CH2
+  follows from CH1 (1: all of it); points below the least coherence are hidden. It needs
+  at least two captures, and noise from one source cannot be seen with one alone.
+  Between points that lie far apart the phase is drawn the shortest way round, so with
+  long delays and few points it can be off by whole turns.
+- **Sweep**: the program drives the [signal generator](tools/siggen/README.md) over USB
+  (GPIO25 to the input) from 5 Hz to 10 MHz. It sets both channels to AC coupling,
+  chooses timebase and ranges for every frequency, averages four captures and puts your
+  settings back at the end. *Square* measures the fundamental of a square wave of 3.3 V,
+  at exactly the frequency asked for; *Sine* uses the generator's own sine, 130 Hz to
+  100 kHz in coarse steps. Touching a control stops the sweep. The port is found by
+  itself on Linux; elsewhere type its name.
+- **By hand**: set any generator yourself. Once five captures in a row agree, the
+  reading becomes a point; a frequency measured again replaces its point. At least 2.5
+  periods must be on screen (about five or more are better).
+
+Phase is negative where CH2 lags. The margins are those of an open loop: the phase left
+to −180° where the gain falls through 0 dB, and the gain left to 0 dB where the phase
+passes −180°. Probes ×1 on both channels limit what can be trusted above a few MHz.
 
 ## Roll mode
 
@@ -351,9 +385,9 @@ against known signals:
 
 It covers levels, square waves and their readings, delay and phase, sine, spectrum,
 serial, I2C, SPI, CAN, LIN and 1-Wire decoding, the history, search, logger, mask test,
-cursor gating, reference comparison, spectrum quality, `--capture`, pulses, pulse-width, slope and far-level
-triggers, holdoff, auto
-set, Single, Force and roll mode. Captures of failed tests are saved in `shots/bench/`. Close the
+cursor gating, reference comparison, spectrum quality, `--capture`, the Bode plot,
+pulses, pulse-width, slope and far-level triggers, holdoff, auto set, Single, Force and
+roll mode. Captures of failed tests are saved in `shots/bench/`. Close the
 OWNO Scope window first, as only one program can use the scope. On macOS and Windows
 name the generator's serial port with `--port`.
 
@@ -386,6 +420,8 @@ recommended extensions (rust-analyzer, CodeLLDB, Even Better TOML).
 | `src/autoset.rs` | auto set |
 | `src/spectrum.rs` | FFT, held spectra, markers' helpers, quality readings |
 | `src/history.rs`, `src/search.rs` | capture history, searching captures |
+| `src/bode.rs`, `src/sweep.rs` | frequency response and the stepped sweep |
+| `src/generator.rs` | the signal generator on its serial port |
 | `src/mask.rs`, `src/logger.rs` | mask test, slow logger |
 | `src/awake.rs`, `src/beep.rs` | holding off sleep, sounds |
 | `src/capture.rs` | `--capture` |

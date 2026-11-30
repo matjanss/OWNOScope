@@ -121,6 +121,9 @@ pub struct Saved {
     fft_quality: bool,
     /// Spectrum in RMS volts or amps instead of dB.
     fft_linear: bool,
+    fft_db_unit: spectrum::DbUnit,
+    /// The level at the top of the dB scale; `None` follows the signal.
+    fft_ref: Option<f64>,
     fft_cursors: bool,
     /// Frequency cursors in hertz.
     fft_cursor: [f64; 2],
@@ -192,6 +195,8 @@ impl Default for Saved {
             fft_limit_line: true,
             fft_quality: false,
             fft_linear: false,
+            fft_db_unit: Default::default(),
+            fft_ref: None,
             fft_cursors: false,
             fft_cursor: [0.0; 2],
             decode_on: false,
@@ -280,6 +285,7 @@ impl Saved {
         s.fft_from = frequency(s.fft_from).unwrap_or(0.0);
         s.fft_marker = s.fft_marker.and_then(frequency);
         s.fft_reference = s.fft_reference.and_then(frequency);
+        s.fft_ref = s.fft_ref.filter(|v| v.is_finite()).map(|v| v.clamp(-200.0, 200.0));
         s.fft_excursion = if s.fft_excursion.is_finite() { s.fft_excursion.clamp(0.0, 60.0) } else { 6.0 };
         if !s.zoom_centre.is_finite() {
             s.zoom_centre = 0.0;
@@ -1006,6 +1012,20 @@ mod tests {
         assert!(app.bode.note.contains("could not open"), "{}", app.bode.note);
         assert_eq!(*app.st(), before);
         app.on_exit();
+    }
+
+    #[test]
+    fn the_spectrum_draws_in_other_db_units() {
+        for (fft_db_unit, fft_ref) in [(spectrum::DbUnit::Dbm, Some(20.0)), (spectrum::DbUnit::Dbu, None)] {
+            let s = Saved { fft: true, fft_db_unit, fft_ref, fft_marker: Some(1000.0), ..Saved::default() };
+            let mut app = draw(s, [1360.0, 820.0]);
+            app.show_components = true;
+            let ctx = egui::Context::default();
+            for _ in 0..2 {
+                let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
+                output.textures_delta.clear();
+            }
+        }
     }
 
     #[test]

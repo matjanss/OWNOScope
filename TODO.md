@@ -57,7 +57,10 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
       logs the point once the reading is steady (SW, §16)
       Done: "By hand": five captures in a row within 0.5 % in frequency, 0.3 dB and 3°.
       It uses the ranges and timebase as set. Bench case "bode by hand".
-- [ ] Spectrum units dBm (50 Ω assumed, said so), dBu, and a reference level (SW, §15)
+- [x] Spectrum units dBm (50 Ω assumed, said so), dBu, and a reference level (SW, §15)
+      Done: "Unit" and "Top of scale" under the spectrum's settings; the reference level
+      is the top line of the plot, following the signal or fixed, in the unit shown. No
+      bench case.
 
 ### Run 2: math, filters and screen (SW)
 - [ ] User math expressions across channels, with factor and offset on a channel, and
