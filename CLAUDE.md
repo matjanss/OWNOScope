@@ -48,7 +48,7 @@ Targets macOS (Apple silicon), Linux, Windows. No libusb, no Java/Mono.
 ESP32 firmware (pioarduino, platform version pinned) that makes known signals from text
 commands over USB serial; commands in its README. In that folder: `pio test -e native`,
 `pio run`; run both before committing changes there.
-- **Ask before uploading to the board.**
+- Uploading firmware to the board needs no asking (permission given 2026-11-30).
 - The board is an ESP32-WROVER (38 pins, CP2102) taken from the user's opensights
   project. Its program may be overwritten without a backup. Uploads at 115200 only.
 - Wiring: GPIO25 → scope CH1, GPIO26 → CH2, grounds joined, probes ×1. GPIO16/17
@@ -109,6 +109,10 @@ The user is on a Pro plan and clears the session between runs to save usage.
 unfinished run under **Next up** in TODO.md:
 - build only that run's items, one after the other, with tests; no subagents unless asked
 - run the checks above; try it on the scope if it is plugged in
+- do not wait for the user: build and try what the present wiring allows, and put what
+  needs rewiring, disconnected inputs, a meter or a look at the screen under "Your
+  tests" in TESTPLAN.md. Do not run `--calibrate`. If screenshots time out, note it
+  and go on
 - commit each item on the run's feature branch as soon as it works, and tick it off in
   TODO.md in that commit, so a session that is cut short loses little
 - when the run is done, merge into `main`; push only when asked

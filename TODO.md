@@ -9,6 +9,11 @@ Features are ordered by how useful they are and how likely they are to be used. 
 through the runs under **Next up** in order; the **Backlog** holds the rest, most
 useful first. Each item is listed once.
 
+No run waits for anyone (decided 2026-11-30). What needs hands or eyes (rewiring,
+disconnected inputs, a meter, looking at a screen) is built and tried as far as it
+goes with the wiring as it is, then written under "Your tests" in TESTPLAN.md, saying
+what is still unverified. Such an item is ticked off, with that note.
+
 Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 **USB** = needs protocol work first (FlorentBR's documentation or a USB capture) ·
 **Bug** = found in review · **FB** = found in FlorentBR's or the vendor's software ·
@@ -23,7 +28,7 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 | 3 | Files and reports | nothing |
 | 4 | Triggers made in software | scope and generator |
 | 5 | Automation and remote control | scope and generator |
-| 6 | USB protocol: multi port, more triggers, hardware limits | you at the bench |
+| 6 | USB protocol: multi port, more triggers, hardware limits | scope and generator |
 | 7 | Deeper analysis | nothing |
 
 ### Run 1: Bode plot
@@ -32,7 +37,7 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
       stimulus: noise, chirp, the harmonics of a square wave (SW, §16)
 - [ ] Gain and phase at one frequency from the FFT bins of both channels, and a stepped
       sine sweep driven by the signal generator (130 Hz to 100 kHz; add a better sine
-      or a wider range to the firmware if it pays off; ask before uploading) (SW, §16)
+      or a wider range to the firmware if it pays off) (SW, §16)
 - [ ] Bode display: gain and phase on a log axis, points per decade, 0 dB and −180°
       markers with gain and phase margin, CSV (SW, §16)
 - [ ] Manual sweep for a generator without remote control: set it by hand, the program
@@ -70,16 +75,20 @@ search of run 0.
 - [ ] SCPI commands over TCP, local only unless switched on (SW, §11)
 - [ ] MCP server so an AI agent can set the scope and read captures (SW, §11)
 - [ ] Python example that uses these two (SW, §11)
-- [ ] Self-test: zero level and noise floor with open inputs (needs the inputs
-      disconnected) (SW, §12)
+- [ ] Self-test: zero level and noise floor with open inputs; try it with the
+      generator holding both inputs at 0 V, open inputs are a later test (SW, §12)
 
-### Run 6: USB protocol and hardware limits (USB, you at the bench)
-- [ ] External trigger in on the multi port (Yes, USB, §4)
-- [ ] Pass/fail and trigger out on the multi port, also as a scripted output
-      (Yes, USB, §4, §14)
+### Run 6: USB protocol and hardware limits (USB)
+Never write the scope's flash. Facts from FlorentBR that cannot be checked with the
+present wiring are marked unverified in the code and in CLAUDE.md.
+- [ ] External trigger in on the multi port; testing it needs a wire to the port, so
+      that is a later test (Yes, USB, §4)
+- [ ] Pass/fail and trigger out on the multi port, also as a scripted output;
+      measuring the output is a later test (Yes, USB, §4, §14)
 - [ ] Alternate trigger (Yes, USB, §4)
-- [ ] Gain calibration against a known voltage (needs a good meter and a source;
-      self-calibration covers the zero line only) (USB, §12)
+- [ ] Gain calibration against a known voltage (self-calibration covers the zero line
+      only); test in simulation, the run against a meter and source is a later test
+      (USB, §12)
 - [ ] Record length beyond 5K (§14)
 - [ ] True ADC bit depth (§14)
 - [ ] Hidden trigger types and holdoff range (§14)
