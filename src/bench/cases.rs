@@ -224,6 +224,28 @@ fn one_channel(rig: &mut Rig) -> Check {
     Ok(text.join("; "))
 }
 
+/// Two pulses of different widths: readings limited to one of them see only that one.
+fn gated_readings(rig: &mut Rig) -> Check {
+    rig.signal(&["clear", "pulse 1 100us 200us", "pulse 1 300us 200us", "run"])?;
+    let mut s = base(100e-6);
+    s.hpos = 0.9;
+    // At the end of the long pulse; the short one ran from -800 to -700 µs.
+    (s.trigger.kind, s.trigger.width_is, s.trigger.width) = (TrigKind::Pulse, WidthIs::Longer, 200e-6);
+    s.trigger.mode = TrigMode::Normal;
+    let frames = rig.capture(s, CAPTURES)?;
+    let mut text = Vec::new();
+    for (from, to, want) in [(-850e-6, -650e-6, 100e-6), (-350e-6, 50e-6, 300e-6)] {
+        let delay = DelaySettings::default();
+        let all: Vec<Analysis> = frames.iter().map(|f| analysis::analyze(f, from, to, &delay, MathOp::Off)).collect();
+        let width = reading(&all, 0, "positive width", |m| m.pos_width)?;
+        near("width between the cursors", width, want, 3e-6)?;
+        let level = reading(&all, 0, "mean", |m| Some(m.mean))?;
+        near("mean between the cursors", level, HIGH * want / (to - from), 0.3)?;
+        text.push(format!("{} to {}: {}", fmt_si(from, "s"), fmt_si(to, "s"), fmt_si(width, "s")));
+    }
+    Ok(text.join(", "))
+}
+
 fn spectrum_of_a_square(rig: &mut Rig) -> Check {
     rig.signal(&["square 1 1000"])?;
     let frames = rig.capture(base(2e-3), 1)?;
@@ -1229,6 +1251,7 @@ pub(super) fn all() -> Vec<Case> {
     cases.push(case("roll changes", roll_changes));
     cases.push(case("roll triggers", roll_triggers));
     cases.push(case("one channel", one_channel));
+    cases.push(case("readings between cursors", gated_readings));
     cases.push(case("peak detect", peak_detect));
     cases.push(case("high resolution", high_resolution));
     cases

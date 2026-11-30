@@ -55,6 +55,8 @@ pub struct Saved {
     cursor_t: [f64; 2],
     cursor_v: [f64; 2],
     cursor_ch: usize,
+    /// Measure and transform only what lies between the time cursors.
+    gate: bool,
     firmware_override: Option<PathBuf>,
     /// Versions with only the afterglow kept it as a switch.
     #[serde(rename = "persistence", skip_serializing)]
@@ -121,6 +123,7 @@ impl Default for Saved {
             cursor_t: [0.0, 2e-4],
             cursor_v: [0.0, 3.3],
             cursor_ch: 0,
+            gate: false,
             firmware_override: None,
             old_persistence: false,
             persist: Persist::Off,
@@ -257,6 +260,8 @@ pub struct OscApp {
     analysis: Analysis,
     /// What `analysis` was calculated for: visible window, delay setup and math trace.
     analyzed: Option<(f64, f64, DelaySettings, MathOp)>,
+    /// The stretch between the cursors the statistics were collected over.
+    stats_gate: Option<(f64, f64)>,
     acquisition: Option<std::thread::JoinHandle<()>>,
     auto: Option<AutoSet>,
     /// Clock for `auto`.
@@ -353,6 +358,7 @@ impl OscApp {
             frame: None,
             analysis: Analysis::default(),
             analyzed: None,
+            stats_gate: None,
             acquisition: Some(acquisition),
             auto: None,
             started: Instant::now(),
@@ -485,11 +491,40 @@ impl OscApp {
         self.math_stats = Default::default();
     }
 
+    /// The stretch between the time cursors, when only that is to be measured.
+    fn gate(&self) -> Option<(f64, f64)> {
+        let [a, b] = self.s.cursor_t;
+        (self.s.gate && self.s.cursor_mode == CursorMode::Time).then(|| (a.min(b), a.max(b)))
+    }
+
+    /// The part of the signal that readings and spectrum are about: what the screen
+    /// shows, or the part of it between the cursors.
+    fn span(&self) -> (f64, f64) {
+        let (left, right) = (self.st().t_left(), self.st().t_right());
+        match self.gate() {
+            Some((a, b)) => {
+                let from = a.clamp(left, right);
+                (from, b.clamp(from, right))
+            }
+            None => (left, right),
+        }
+    }
+
     /// Recalculate when the capture, the visible window, the delay setup or the math
     /// trace changed (also while stopped).
     fn analyze(&mut self) {
+        if self.frame.is_none() {
+            return;
+        }
+        // Statistics of another stretch of the signal don't belong together.
+        let gate = self.gate();
+        if self.stats_gate != gate {
+            self.stats_gate = gate;
+            self.reset_statistics();
+        }
+        let (from, to) = self.span();
+        let view = (from, to, self.s.delay, self.s.math);
         let Some(f) = &self.frame else { return };
-        let view = (self.s.settings.t_left(), self.s.settings.t_right(), self.s.delay, self.s.math);
         if self.analyzed != Some(view) {
             // Readings of another math trace don't belong in the same statistics.
             if self.analyzed.is_some_and(|old| old.3 != view.3) {
@@ -1129,6 +1164,26 @@ mod tests {
         app.single();
         assert!(app.opened.is_none() && app.st().running && app.st().trigger.mode == TrigMode::Single);
         app.on_exit();
+    }
+
+    #[test]
+    fn readings_and_spectrum_can_be_limited_to_the_cursors() {
+        // The demo's CH1 is high for the first half millisecond after the trigger.
+        let s = Saved { cursor_mode: CursorMode::Time, cursor_t: [4e-4, 1e-4], gate: true, ..Saved::default() };
+        let mut app = draw(s, [1360.0, 820.0]);
+        assert_eq!(app.span(), (1e-4, 4e-4));
+        let m = app.analysis.meas[0].unwrap();
+        assert!(m.vmin > 2.0 && m.freq.is_none(), "{m:?}");
+        let bins = app.spectrum().unwrap().0.db.len();
+        // Cursors off screen leave nothing to read, and nothing breaks.
+        app.s.cursor_t = [1.0, 2.0];
+        app.analyze();
+        assert!(app.analysis.meas[0].is_none() && app.spectrum().is_none());
+        // Without the time cursors the gate does nothing.
+        app.s.cursor_mode = CursorMode::Off;
+        app.analyze();
+        assert!(app.analysis.meas[0].unwrap().freq.is_some());
+        assert!(app.spectrum().unwrap().0.db.len() > bins);
     }
 
     #[test]

@@ -58,8 +58,11 @@ Items, most useful first:
       Done: The box has "Channel on" and greys out. On the scope: one channel gives 45
       captures/s against 34; the sample rate stays capped at 100 MS/s (divider 0 gives
       no captures). Bench case "one channel".
-- [ ] Measure and transform only a selected stretch, e.g. between the time cursors:
+- [x] Measure and transform only a selected stretch, e.g. between the time cursors:
       readings, statistics, spectrum (OWA, SW)
+      Done: "Measure between them" under the time cursors; the math trace, decoding
+      and the delay's edges follow where they are readings. Bench case "readings
+      between cursors".
 - [ ] Trend of any reading: a chart of its value over captures, with time, next to the
       delay's, and a histogram of any reading; save both as CSV (SW, §17, §9)
 - [ ] Capture history: keep the last N captures with their times (memory limit shown),

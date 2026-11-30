@@ -161,6 +161,11 @@ impl OscApp {
                 self.metric_menu(ui);
                 ui.checkbox(&mut self.s.statistics, "Statistics")
                     .on_hover_text("Mean, extremes and spread of every reading over the triggered captures");
+                if let Some((a, b)) = self.gate() {
+                    ui.label(RichText::new("Between cursors").color(self.ui_pal().overload).small()).on_hover_text(
+                        format!("Readings use only {} to {} (Math & cursors)", fmt_si(a, "s"), fmt_si(b, "s")),
+                    );
+                }
             });
             ui.add_space(8.0);
             egui::ScrollArea::horizontal()

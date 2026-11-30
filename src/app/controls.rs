@@ -492,6 +492,10 @@ impl OscApp {
                 }
                 ui.label(RichText::new("Drag the green lines on the screen.").weak().small());
             }
+            if self.s.cursor_mode == CursorMode::Time {
+                ui.checkbox(&mut self.s.gate, "Measure between them")
+                    .on_hover_text("Readings, statistics, delay and spectrum use only this stretch of the signal");
+            }
         });
     }
 

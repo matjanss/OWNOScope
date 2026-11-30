@@ -36,6 +36,8 @@ No Java, no Mono, no libusb: one Rust program for macOS (Apple silicon), Linux a
 - Math trace: CH1 + − × ÷ CH2, or inverted CH1 / CH2, with its own readings,
   statistics and voltage cursors
 - Time and level cursors, overload warning
+- "Measure between them" under the time cursors limits readings, statistics, delay and
+  spectrum to that stretch of the signal; the rest of the screen is dimmed
 - Up to eight named reference traces, kept from the screen or loaded from saved
   captures, each shown or hidden by itself and drawn with its name (they are gone when
   the program closes; "Save…" writes one to a file)

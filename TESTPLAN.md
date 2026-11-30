@@ -359,6 +359,9 @@ not wait for it.
 - [ ] Switch each channel off and on in the side panel and with keys 1 and 2: the box
       greys out and says "off". (Bench "one channel": 45 captures/s alone, 34 with both,
       1 MHz reads right either way.)
+- [ ] Time cursors with "Measure between them": the rest dims, readings and spectrum
+      follow while dragging a cursor. (Bench "readings between cursors"; screen not yet
+      looked at.)
 
 ### Other platforms
 - [x] macOS (M4): download the release package; the scope connects, firmware downloads,

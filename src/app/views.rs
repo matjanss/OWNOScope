@@ -271,7 +271,12 @@ impl OscApp {
     pub(super) fn spectrum(&self) -> Option<(spectrum::Spectrum, &'static str)> {
         let f = self.frame.as_ref()?;
         let c = self.s.fft_source.min(1);
-        let d = f.ch[c].as_ref()?;
+        let mut d = &f.ch[c].as_ref()?[..];
+        // Without a gate the whole record, also the part beside the screen.
+        if self.gate().is_some() {
+            let (from, to) = self.span();
+            d = &d[f.range(from, to, d.len())];
+        }
         Some((spectrum::spectrum(d, f.dt, self.s.fft_window)?, f.settings.ch[c].unit()))
     }
 

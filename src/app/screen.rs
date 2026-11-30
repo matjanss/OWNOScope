@@ -76,6 +76,15 @@ impl OscApp {
             }
         }
 
+        // Dim what is left out of the readings.
+        if self.gate().is_some() {
+            let (from, to) = self.span();
+            for (a, b) in [(plot.left(), t_to_x(from)), (t_to_x(to), plot.right())] {
+                let outside = Rect::from_x_y_ranges(a..=b.max(a), plot.y_range());
+                clip.rect_filled(outside, 0.0, pal.backdrop(110));
+            }
+        }
+
         // The part shown in the zoom window
         if self.s.zoom {
             let area = self.zoom_rect(plot, &t_to_x);
