@@ -28,6 +28,11 @@ needless_range_loop = "allow"
 # DC, AC and GND are what the front panel says.
 upper_case_acronyms = "allow"
 
+# `cargo run` has to keep up with the captures: unoptimized, the spectrum and the
+# drawing are several times too slow.
+[profile.dev]
+opt-level = 2
+
 [profile.release]
 opt-level = 3
 lto = "thin"
