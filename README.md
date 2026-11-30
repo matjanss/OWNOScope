@@ -19,6 +19,9 @@ No Java, no Mono, no libusb: one Rust program for macOS (Apple silicon), Linux a
   that take longer, about, or shorter than a time between two levels. Level up to five
   divisions from the centre, Auto / Normal / Single, and a Force button to capture without waiting for
   the trigger; holdoff from 100 ns to 10 s, done by the scope (not by the demo signal)
+- [Triggers made in software](#software-triggers): runt, window, timeout, two-channel
+  pattern, zones drawn on the screen, and a value read by a decoder
+- Ranges and trigger level that [follow the signal](#following-the-signal) while it runs
 - A name for each channel, shown on screen and saved with captures and setups
 - Invert per channel (screen, trigger, readings, math and export all follow)
 - Current display per channel for shunt resistors and current probes: set the
@@ -271,6 +274,49 @@ in the samples. (For roll mode see above.)
   "no trigger".
 - The demo signal has the same triggers, done in software.
 
+## Software triggers
+
+"Software trigger…" in the trigger box. The scope captures as it always does (its own
+trigger still decides where each capture sits), and the program keeps only the captures
+that hold what you ask for. The others are never shown, counted in statistics, logged,
+mask tested or put in the history.
+
+**They catch much less often than a trigger inside the scope would**: what happens
+between two captures is missed, and the program looks at some tens of captures a second.
+The window says how many it looked at and kept.
+
+| Kind | Keeps a capture in which |
+| --- | --- |
+| Runt | a pulse crosses one level and comes back without reaching the other |
+| Window | the signal leaves, or enters, the band between two levels |
+| Timeout | no edge, or no change from high or from low, for longer than a time |
+| Pattern | CH1 and CH2 come to be high or low as asked, for any time, longer or shorter |
+| Zone | the trace passes through the solid areas you drew and stays clear of the crossed ones |
+| Protocol | the [decoder](#decoding-i2c-and-spi) reads a byte, an I2C address or a CAN or LIN identifier of that value |
+
+- Only what is on screen is looked at; what matched is marked there.
+- Use Auto mode to have every capture looked at. In Normal and Single mode the scope
+  hands out only what its own trigger fired on. Single stops at the first match.
+- No averaging while a software trigger is on.
+- A timeout is watched without gaps only in [roll mode](#roll-mode) (500 ms/div and
+  slower), counted from an edge. At faster timebases a capture has to hold the whole
+  stop, so the time must be shorter than the screen.
+- Zones need a trigger point, so there are none in roll mode.
+- The condition is kept between starts and in setups; it always starts switched off.
+
+## Following the signal
+
+- **Auto range** (in each channel's box) changes volts/div and position while the scope
+  runs: wider as soon as the signal clips or outgrows the screen, back on screen when it
+  has left it, and finer once it has been lower than two divisions for over a second.
+  It leaves the timebase alone, and swings under 30 mV at the input (noise).
+- **Keep on the signal** (trigger box) moves the level to the middle of the trigger
+  channel's signal once it is well away from it; for the slope trigger, both levels. In
+  Normal mode a capture is forced every two seconds while none arrives.
+
+Both rest during Single, a mask test, auto set and a Bode sweep. Unlike auto set they
+keep looking.
+
 ## Capture without the window
 
 For scripts:
@@ -458,8 +504,8 @@ It covers levels, square waves and their readings, delay and phase, sine, spectr
 serial, I2C, SPI, CAN, LIN and 1-Wire decoding, the history, search, logger, mask test,
 cursor gating, reference comparison, spectrum quality, `--capture`, the Bode plot, math
 formulas, filters, the XY phase, probe compensation,
-pulses, pulse-width, slope and far-level triggers, holdoff, auto set, Single, Force and
-roll mode. Captures of failed tests are saved in `shots/bench/`. Close the
+pulses, pulse-width, slope and far-level triggers, holdoff, auto set, Single, Force,
+roll mode, the software triggers and auto-ranging. Captures of failed tests are saved in `shots/bench/`. Close the
 OWNO Scope window first, as only one program can use the scope. On macOS and Windows
 name the generator's serial port with `--port`.
 
@@ -487,7 +533,8 @@ recommended extensions (rust-analyzer, CodeLLDB, Even Better TOML).
 | Path | Contents |
 | --- | --- |
 | `src/vds1022.rs` | USB protocol, calibration, FPGA upload, data frames |
-| `src/acquisition.rs` | capture thread, software trigger, demo/scope switching |
+| `src/acquisition.rs` | capture thread, edge alignment, demo/scope switching |
+| `src/softtrig.rs`, `src/autorange.rs` | software triggers, ranges and level that follow the signal |
 | `src/analysis.rs` | readings, overload and math trace derived from one capture |
 | `src/autoset.rs` | auto set |
 | `src/spectrum.rs` | FFT, held spectra, markers' helpers, quality readings |
