@@ -59,6 +59,8 @@ No Java, no Mono, no libusb: one Rust program for macOS (Apple silicon), Linux a
   dashed lines with the resulting logic trace
 - Auto set that locks on to the signal (ranges, timebase, trigger)
 - Averaging (2 … 64 captures) and a software low-pass filter per channel
+- [Peak detect and high resolution](#peak-detect-and-high-resolution), and
+  [self-calibration](#self-calibration) of the zero line
 - The zoom window, spectrum and XY plot close with the × in their top right corner
 - Dark or light appearance, following the system or chosen under File → Settings; in
   light, the scope screen can stay dark. Each has its own trace colours
@@ -112,6 +114,40 @@ trace moves left.
 - The program does this triggering itself, on the samples: all edge, pulse-width and
   slope settings and the holdoff apply, but what happens between two samples (a pulse
   shorter than 1 ms at 500 ms/div, 200 ms at 100 s/div) is not seen.
+
+## Peak detect and high resolution
+
+"Acquire" in the Horizontal box chooses how samples are made.
+
+- **Peak detect**: the scope keeps the highest and the lowest reading of every pair of
+  samples, so a pulse far shorter than a sample interval still shows (150 ns pulses do
+  at every timebase, roll mode included). The trace shows the noise's extremes too:
+  an idle input looks about twice as noisy, and the smallest signal that gets a
+  frequency is twice as large. Averaging is off. At 5 µs/div and faster every reading
+  is a sample anyway. The program's own triggers and the spectrum work on these
+  samples, so the spectrum gains noise at its upper end. The demo signal ignores it.
+- **High resolution**: each sample is the mean of up to 16 neighbours, which the
+  program computes (the record holds exactly one screen, so the scope cannot sample
+  faster for it). Noise on a steady level falls to about a quarter, roughly 2 bits
+  finer steps. The bandwidth falls with it, to about 1/36 of the sample rate; the
+  side panel shows it. At fast timebases a screen holds few samples: the mean covers
+  fewer, none from 500 ns/div on. It needs a little noise to work and does not make
+  levels more accurate.
+
+Auto set looks with plain samples and then returns to your choice.
+
+## Self-calibration
+
+File → Self-calibration… (also under "Scope connection", or `--calibrate`) sets where
+0 V appears, for every range of both channels and wherever the trace is moved.
+
+- Disconnect everything from both inputs first, and let the scope warm up. It takes
+  about half a minute. A signal on an input, or a result far from the factory's, stops
+  it and nothing is changed.
+- The result is kept in your user folder (`calibration-<serial>.json`) and used for
+  that scope from then on, on this computer only. The scope's flash is never written.
+- The amplification is not calibrated: that needs a known voltage.
+- "Use factory values" (`--calibrate --factory`) deletes it.
 
 ## Pulse and slope triggers
 
@@ -253,6 +289,8 @@ recommended extensions (rust-analyzer, CodeLLDB, Even Better TOML).
   "Check scope over USB"; F5 starts the debugger.
 - Before committing: `cargo fmt`, `cargo clippy --all-targets`, `cargo test`.
   `cargo test -- --ignored` also checks the firmware downloads (needs internet).
+- `--calibrate` runs [self-calibration](#self-calibration) without the window, with
+  nothing on the inputs; with `--factory` it goes back to the factory values.
 - `--trigger-check` tests the trigger at every timebase with a signal on CH1.
 - `--open capture.csv` starts by showing a saved capture.
 - `--autoset` runs auto set on the scope without the window (`--demo` for the demo
@@ -274,7 +312,8 @@ recommended extensions (rust-analyzer, CodeLLDB, Even Better TOML).
 | `src/decode.rs`, `src/decode/` | logic levels; UART, I2C and SPI decoding |
 | `src/headless.rs` | checks without the window |
 | `src/bench/` | bench tests with the signal generator |
-| `src/processing.rs` | low-pass filter and averaging |
+| `src/processing.rs` | high resolution, low-pass filter and averaging |
+| `src/calibration.rs` | self-calibration and its file |
 | `src/export.rs` | saving and opening captures (CSV) |
 | `src/measure.rs` | measurements, including delay statistics |
 | `src/app/` | window: screen, controls, readouts, decoding, dialogs |
