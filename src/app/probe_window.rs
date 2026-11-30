@@ -55,7 +55,7 @@ impl OscApp {
         let pal = self.ui_pal();
         let mut channel = self.probe_help.channel.min(1);
         let mut auto = false;
-        tool_window("Probe compensation").open(&mut open).default_width(360.0).resizable(false).show(ctx, |ui| {
+        tool_window("Probe compensation").open(&mut open).fixed([380.0, 320.0]).show(ctx, |ui| {
             ui.label(
                 "Set the probe to ×10, clip it to the scope's probe output (or another square wave of about \
                  1 kHz) and turn the small screw on the probe or its plug.",

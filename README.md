@@ -139,6 +139,11 @@ on the right (trigger level) and the triangle on top (trigger point). The mouse 
 over the screen changes time/div. Dragging anywhere else on the screen selects an
 area to zoom into; with the zoom open, dragging its shaded part moves it.
 
+The views opened from the side panel and toolbar (trend, logger, Bode plot, spectrogram,
+settings and so on) are windows of their own: put them beside the main window or on
+another monitor. Keyboard shortcuts work in the main window. Each open view adds to the
+processor load, as it is drawn again with every capture.
+
 Keyboard (F1 or the "Keys" button shows this list):
 
 | Key | Action |

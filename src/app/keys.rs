@@ -169,7 +169,7 @@ impl OscApp {
 
     pub(super) fn keys_window(&mut self, ctx: &egui::Context) {
         let mut open = self.show_keys;
-        egui::Window::new("Keyboard shortcuts").open(&mut open).resizable(false).show(ctx, |ui| {
+        tool_window("Keyboard shortcuts").open(&mut open).fixed([380.0, 460.0]).show(ctx, |ui| {
             egui::Grid::new("keys").num_columns(2).striped(true).spacing([18.0, 3.0]).show(ui, |ui| {
                 for (key, what) in HELP {
                     ui.label(RichText::new(key).monospace());
