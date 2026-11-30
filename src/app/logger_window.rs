@@ -1,0 +1,200 @@
+//! The slow logger's window: what to log, starting and stopping, and the charts.
+
+use super::trend::{span_text, time_chart};
+use super::*;
+use crate::awake::Awake;
+use crate::logger::{INTERVALS, Logger, MATH};
+
+fn interval_name(seconds: f64) -> String {
+    match seconds {
+        0.0 => "every capture".into(),
+        s if s < 60.0 => format!("{s} s"),
+        s if s < 3600.0 => format!("{} min", s / 60.0),
+        s => format!("{} h", s / 3600.0),
+    }
+}
+
+impl OscApp {
+    /// Start logging, to a file as well if one is given.
+    pub(super) fn start_log(&mut self, file: Option<PathBuf>) {
+        match Logger::start(&self.s.log, self.s.math, file) {
+            Ok(log) => {
+                self.log_shown = 0;
+                *self.shared.logger.lock().unwrap() = Some(log);
+                self.logging = true;
+                self.awake = match Awake::new() {
+                    Ok(a) => Some(a),
+                    Err(e) => {
+                        self.message = Some(format!("The computer may go to sleep during the log: {e}"));
+                        None
+                    }
+                };
+            }
+            Err(e) => self.message = Some(format!("Could not start the log: {e}")),
+        }
+    }
+
+    /// End the log; its rows stay to be looked at and saved.
+    pub(super) fn stop_log(&mut self) {
+        if let Some(log) = self.shared.logger.lock().unwrap().as_mut() {
+            log.close();
+        }
+        self.logging = false;
+        self.shared.log_running.store(false, Ordering::Relaxed);
+        self.awake = None;
+    }
+
+    pub(super) fn logger_window(&mut self, ctx: &egui::Context) {
+        self.shared.log_running.store(self.logging, Ordering::Relaxed);
+        let gate = self.gate().map(|_| self.span());
+        if self.logging
+            && let Some(log) = self.shared.logger.lock().unwrap().as_mut()
+        {
+            log.span = gate;
+        }
+        if !self.show_logger {
+            return;
+        }
+        let mut open = true;
+        let mut setup = self.s.log.clone();
+        let colours = self.screen_colours();
+        let pal = self.screen_pal();
+        let sleeping = self.logging && self.awake.as_mut().is_none_or(|a| !a.holds());
+        let (mut start, mut stop, mut save) = (None, false, None);
+        egui::Window::new("Logger").open(&mut open).default_size([560.0, 460.0]).show(ctx, |ui| {
+            ui.add_enabled_ui(!self.logging, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label("A row");
+                    egui::ComboBox::from_id_salt("log_interval")
+                        .width(110.0)
+                        .selected_text(interval_name(setup.interval))
+                        .show_ui(ui, |ui| {
+                            for i in INTERVALS {
+                                ui.selectable_value(&mut setup.interval, i, interval_name(i));
+                            }
+                        });
+                    ui.label("of");
+                    for (t, name) in ["CH1", "CH2", "Math"].into_iter().enumerate() {
+                        ui.checkbox(&mut setup.traces[t], name);
+                    }
+                    egui::containers::menu::MenuButton::new(format!("{} readings", setup.metrics.len()))
+                        .config(
+                            egui::containers::menu::MenuConfig::new()
+                                .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside),
+                        )
+                        .ui(ui, |ui| {
+                            for m in Metric::ALL {
+                                let mut on = setup.metrics.contains(&m);
+                                if ui.checkbox(&mut on, m.label()).changed() {
+                                    setup.metrics = Metric::ALL
+                                        .into_iter()
+                                        .filter(|&x| if x == m { on } else { setup.metrics.contains(&x) })
+                                        .collect();
+                                }
+                            }
+                        });
+                });
+            });
+            ui.horizontal_wrapped(|ui| {
+                if self.logging {
+                    stop = ui.button("■ Stop log").clicked();
+                } else {
+                    if ui
+                        .button("▶ Log to a file…")
+                        .on_hover_text("Each row is written as soon as it is complete")
+                        .clicked()
+                    {
+                        start = Some(true);
+                    }
+                    if ui.button("▶ Log").on_hover_text("Kept in memory until saved").clicked() {
+                        start = Some(false);
+                    }
+                }
+            });
+            let guard = self.shared.logger.lock().unwrap();
+            let Some(log) = guard.as_ref() else {
+                ui.label(
+                    RichText::new(
+                        "Mean, lowest and highest of each reading over the captures of every row. \
+                         The scope must be running; the computer is kept awake.",
+                    )
+                    .weak()
+                    .small(),
+                );
+                return;
+            };
+            let span = log.rows.first().zip(log.rows.last()).map_or(0.0, |(a, b)| b.time - a.time);
+            let state = if self.logging { "Logging" } else { "Ended" };
+            ui.label(format!("{state}: {} rows over {}", log.rows.len() + log.dropped, span_text(span)));
+            if let Some(path) = log.file() {
+                ui.label(RichText::new(path.display().to_string()).weak().small());
+            }
+            if let Some(p) = &log.problem {
+                ui.label(RichText::new(p).color(pal.error));
+            }
+            if sleeping {
+                ui.label(RichText::new("The computer is not being kept awake.").color(pal.overload));
+            }
+            if self.logging && !self.s.settings.running {
+                ui.label(RichText::new("The scope is stopped: nothing is logged.").color(pal.overload));
+            }
+            if !log.rows.is_empty() && ui.button("Save CSV…").clicked() {
+                save = Some(log.csv());
+            }
+            ui.separator();
+            if log.rows.is_empty() {
+                return;
+            }
+            self.log_shown = self.log_shown.min(log.columns.len() - 1);
+            ui.horizontal_wrapped(|ui| {
+                for (i, c) in log.columns.iter().enumerate() {
+                    ui.selectable_value(&mut self.log_shown, i, c.label());
+                }
+            });
+            let column = log.columns[self.log_shown];
+            let mut times = Vec::new();
+            // Lowest, mean and highest.
+            let mut values: [Vec<f64>; 3] = Default::default();
+            for r in &log.rows {
+                if let Some(c) = r.cells[self.log_shown] {
+                    times.push(r.time);
+                    for (v, x) in values.iter_mut().zip([c.min, c.mean, c.max]) {
+                        v.push(x);
+                    }
+                }
+            }
+            if times.is_empty() {
+                ui.label("No capture has had this reading yet.");
+                return;
+            }
+            let unit = log.units[column.trace].as_str();
+            let text = |v: f64| column.metric.format_in(v, unit);
+            let color = if column.trace == MATH { colours.math() } else { colours.ch(column.trace) };
+            let height = ((ui.available_height() - 90.0) / 2.0).clamp(80.0, 1000.0);
+            let width = ui.available_width();
+            ui.label(RichText::new("Mean of each row").weak().small());
+            time_chart(ui, pal, vec2(width, height), &times, &values[1], color, &text);
+            ui.label(RichText::new("Lowest and highest of each row").weak().small());
+            // Both in one chart: each time twice.
+            let doubled: Vec<f64> = times.iter().flat_map(|&t| [t, t]).collect();
+            let range: Vec<f64> = (0..times.len()).flat_map(|i| [values[0][i], values[2][i]]).collect();
+            time_chart(ui, pal, vec2(width, height), &doubled, &range, color.gamma_multiply(0.7), &text);
+        });
+        self.s.log = setup;
+        self.show_logger = open;
+        if let Some(to_file) = start {
+            let file = to_file
+                .then(|| rfd::FileDialog::new().add_filter("CSV", &["csv"]).set_file_name("log.csv").save_file());
+            // Cancelled in the file dialog: nothing starts.
+            if !matches!(file, Some(None)) {
+                self.start_log(file.flatten());
+            }
+        }
+        if stop {
+            self.stop_log();
+        }
+        if let Some(text) = save {
+            self.save_text(text, "log.csv");
+        }
+    }
+}

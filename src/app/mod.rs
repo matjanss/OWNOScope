@@ -31,6 +31,7 @@ mod display;
 mod firmware_dialog;
 mod history_bar;
 mod keys;
+mod logger_window;
 mod readouts;
 mod references;
 mod screen;
@@ -121,6 +122,7 @@ pub struct Saved {
     search: crate::search::Query,
     /// Search the capture history, not only the capture on screen.
     search_history: bool,
+    log: crate::logger::Setup,
 }
 
 impl Default for Saved {
@@ -171,6 +173,7 @@ impl Default for Saved {
             history_length: crate::history::DEFAULT_LENGTH,
             search: Default::default(),
             search_history: true,
+            log: Default::default(),
         }
     }
 }
@@ -234,6 +237,9 @@ impl Saved {
         s.delay.from_ch = s.delay.from_ch.min(1);
         s.delay.to_ch = s.delay.to_ch.min(1);
         s.search.channel = s.search.channel.min(1);
+        if !(s.log.interval.is_finite() && s.log.interval >= 0.0) {
+            s.log.interval = 1.0;
+        }
         s.trend.trace = s.trend.trace.min(trend::DELAY);
         s.history_length = s.history_length.min(*crate::history::LENGTHS.last().unwrap());
     }
@@ -324,6 +330,12 @@ pub struct OscApp {
     play_rate: f64,
     show_search: bool,
     found: search_window::Found,
+    show_logger: bool,
+    logging: bool,
+    /// Holds off sleep while logging.
+    awake: Option<crate::awake::Awake>,
+    /// The column of the log charted.
+    log_shown: usize,
     screen: display::Screen,
     /// Whether the window is dark, as last drawn.
     dark: bool,
@@ -417,6 +429,10 @@ impl OscApp {
             play_rate: 10.0,
             show_search: false,
             found: Default::default(),
+            show_logger: false,
+            logging: false,
+            awake: None,
+            log_shown: 0,
             screen: Default::default(),
             dark: true,
             image_request: None,
@@ -650,6 +666,7 @@ impl OscApp {
         self.log_window(&ctx);
         self.trend_window(&ctx);
         self.search_window(&ctx);
+        self.logger_window(&ctx);
         self.components_window(&ctx);
         self.decoded_window(&ctx);
         self.keys_window(&ctx);
@@ -1349,6 +1366,40 @@ mod tests {
         pass(&mut app);
         let seq = app.frame.as_ref().unwrap().seq;
         assert!(!app.found.matches.is_empty() && app.found.matches.iter().all(|m| m.seq == seq));
+        app.on_exit();
+    }
+
+    #[test]
+    fn the_logger_collects_rows_and_draws() {
+        let ctx = egui::Context::default();
+        let mut s = Saved::default();
+        s.settings.source = SourcePref::Demo;
+        s.log.interval = 0.0;
+        let mut app = OscApp::build(&ctx, s, None);
+        let pass = |app: &mut OscApp| {
+            let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
+            output.textures_delta.clear();
+        };
+        app.show_logger = true;
+        pass(&mut app);
+        app.start_log(None);
+        let started = Instant::now();
+        while app.shared.logger.lock().unwrap().as_ref().unwrap().rows.len() < 3 {
+            assert!(started.elapsed().as_secs() < 20);
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            pass(&mut app);
+        }
+        app.stop_log();
+        pass(&mut app);
+        let rows = app.shared.logger.lock().unwrap().as_ref().unwrap().rows.len();
+        std::thread::sleep(std::time::Duration::from_millis(150));
+        let guard = app.shared.logger.lock().unwrap();
+        let log = guard.as_ref().unwrap();
+        // Ended: nothing more is added. CH1's frequency is the demo's.
+        assert_eq!(log.rows.len(), rows);
+        let freq = log.columns.iter().position(|c| c.metric == Metric::Frequency).unwrap();
+        assert!((log.rows[0].cells[freq].unwrap().mean - 1000.0).abs() < 5.0);
+        drop(guard);
         app.on_exit();
     }
 

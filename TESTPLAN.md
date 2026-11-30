@@ -372,6 +372,10 @@ not wait for it.
       Shift N; the marks sit on the events. (Bench "search"; the window not yet looked
       at. Runts are tested in simulation only: the generator cannot make one among full
       pulses.)
+- [ ] Logger: log to a file for an hour and overnight, with the window minimised; the
+      computer stays awake and sleeps again after "Stop log"; the charts and the file
+      agree. (Bench "slow log"; window not yet looked at; keeping awake tried on Linux
+      only.)
 
 ### Other platforms
 - [x] macOS (M4): download the release package; the scope connects, firmware downloads,

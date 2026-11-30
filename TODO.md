@@ -83,8 +83,12 @@ Items, most useful first:
       the scope; it looks between the cursors when those limit the readings. "Rarest"
       lists the ten captures furthest from the median. Bench case "search" (runts in
       simulation only).
-- [ ] Slow logger: readings over hours or days as a chart and CSV, with the computer
+- [x] Slow logger: readings over hours or days as a chart and CSV, with the computer
       kept awake (OWA, SW; gaps between captures are fine here, unlike gapless logging)
+      Done: Rows of mean, lowest and highest; a row every capture to every hour. Fed
+      by the capture thread. Sleep is held off with systemd-inhibit (checked: cargo
+      test sleep_is_held -- --ignored), caffeinate, or SetThreadExecutionState
+      (Windows part not compiled here). Bench case "slow log".
 - [ ] Mask test: a mask made from a capture with tolerances (also drawn zones),
       pass/fail counts, stop on a fail, beep, keep failing captures in the history
       (FB, SW, §9; the multi port output is in run 6)

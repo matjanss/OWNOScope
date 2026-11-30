@@ -12,6 +12,7 @@ use crate::calibration;
 use crate::demo::Demo;
 use crate::firmware;
 use crate::history::History;
+use crate::logger::Logger;
 use crate::measure;
 use crate::processing::{self, Averager};
 use crate::settings::{Coupling, HDIVS, Settings, Slope, SourcePref, TrigKind, TrigMode, TriggerSettings, WidthIs};
@@ -133,6 +134,10 @@ pub struct Shared {
     pub latest: Mutex<Option<Arc<Frame>>>,
     /// The newest captures, for looking back.
     pub history: Mutex<History>,
+    /// The slow log, kept after it ends until the next one starts.
+    pub logger: Mutex<Option<Logger>>,
+    /// Captures go into the log.
+    pub log_running: AtomicBool,
     pub status: Mutex<Status>,
     pub waiting: AtomicBool,
     pub single_done: AtomicBool,
@@ -155,6 +160,8 @@ impl Shared {
             generation: AtomicU64::new(1),
             latest: Mutex::new(None),
             history: Default::default(),
+            logger: Mutex::new(None),
+            log_running: AtomicBool::new(false),
             status: Mutex::new(Status::Starting),
             waiting: AtomicBool::new(false),
             single_done: AtomicBool::new(false),
@@ -463,6 +470,12 @@ impl Runner {
     }
 
     fn step(&mut self) {
+        // A row of the log ends in time also when no capture arrives.
+        if self.shared.log_running.load(Ordering::Relaxed)
+            && let Some(log) = self.shared.logger.lock().unwrap().as_mut()
+        {
+            log.tick(unix_time());
+        }
         // A force request first: whoever sends it has stored the settings before.
         if self.shared.force.swap(false, Ordering::Acquire) {
             self.forcing = true;
@@ -646,6 +659,12 @@ impl Runner {
         let complete = average <= 1 || self.averager.len() >= average;
         let frame = Arc::new(frame);
         self.shared.history.lock().unwrap().push(frame.clone());
+        // Here, not in the window, which draws nothing while it is minimised.
+        if self.shared.log_running.load(Ordering::Relaxed)
+            && let Some(log) = self.shared.logger.lock().unwrap().as_mut()
+        {
+            log.add(&frame);
+        }
         *self.shared.latest.lock().unwrap() = Some(frame);
         self.shared.frames.fetch_add(1, Ordering::Relaxed);
         let s = self.shared.settings.lock().unwrap();

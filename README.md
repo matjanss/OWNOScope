@@ -44,6 +44,10 @@ No Java, no Mono, no libusb: one Rust program for macOS (Apple silicon), Linux a
 - Search the capture or the whole history for edges, pulses by width, runts, readings
   outside limits or the rarest values of a reading; matches are listed, marked on the
   screen and stepped through (N / Shift N)
+- Slow logger: mean, lowest and highest of chosen readings, a row every capture to
+  every hour, charted and written to a CSV file as it goes. It runs also with the window
+  minimised and keeps the computer from sleeping (`systemd-inhibit` on Linux,
+  `caffeinate` on macOS); the scope does not look between captures
 - Time and level cursors, overload warning
 - "Measure between them" under the time cursors limits readings, statistics, delay and
   spectrum to that stretch of the signal; the rest of the screen is dimmed

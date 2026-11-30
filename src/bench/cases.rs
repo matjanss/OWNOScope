@@ -8,7 +8,8 @@ use crate::acquisition::Frame;
 use crate::analysis::{self, Analysis};
 use crate::decode::{self, BOTH, FrameError, Parity, UartSettings, i2c, spi, spi::SpiSettings};
 use crate::export;
-use crate::measure::{self, ChanMeas, DelaySettings};
+use crate::logger::{self, Logger};
+use crate::measure::{self, ChanMeas, DelaySettings, Metric};
 use crate::search;
 use crate::settings::{
     Acquire, COUNTS_PER_DIV, Coupling, MathOp, Settings, Slope, SourcePref, TDIV, TrigKind, TrigMode, WidthIs,
@@ -310,6 +311,32 @@ fn search_events(rig: &mut Rig) -> Check {
         return Err(format!("{} runts in full pulses: {}", runts.len(), runts[0].text));
     }
     Ok(format!("{} short, {} long pulses, {} edges", short.len(), long.len(), edges.len()))
+}
+
+/// A log with a row each half second follows a level that changes.
+fn slow_log(rig: &mut Rig) -> Check {
+    rig.signal(&["dc 1 0.8"])?;
+    let mut s = base(1e-3);
+    s.trigger.mode = TrigMode::Auto;
+    rig.capture(s, 1)?;
+    let setup = logger::Setup { interval: 0.5, traces: [true, false, false], metrics: vec![Metric::Mean] };
+    *rig.scope.shared.logger.lock().unwrap() = Some(Logger::start(&setup, MathOp::Off, None)?);
+    rig.scope.shared.log_running.store(true, Ordering::Relaxed);
+    std::thread::sleep(Duration::from_millis(1700));
+    rig.signal(&["dc 1 2.5"])?;
+    std::thread::sleep(Duration::from_millis(1700));
+    rig.scope.shared.log_running.store(false, Ordering::Relaxed);
+    let mut log = rig.scope.shared.logger.lock().unwrap().take().ok_or("the log is gone")?;
+    log.close();
+    if !(6..=8).contains(&log.rows.len()) {
+        return Err(format!("{} rows in 3.4 s", log.rows.len()));
+    }
+    let level = |r: &logger::Row| r.cells[0].map(|c| c.mean).ok_or("a row without a value");
+    let (first, last) = (level(&log.rows[0])?, level(&log.rows[log.rows.len() - 1])?);
+    near("level in the first row", first, 0.8, 0.25)?;
+    near("level in the last row", last, 2.5, 0.25)?;
+    let captures: u32 = log.rows.iter().map(|r| r.captures).sum();
+    Ok(format!("{} rows of {captures} captures, {first:.2} V then {last:.2} V", log.rows.len()))
 }
 
 fn spectrum_of_a_square(rig: &mut Rig) -> Check {
@@ -1320,6 +1347,7 @@ pub(super) fn all() -> Vec<Case> {
     cases.push(case("readings between cursors", gated_readings));
     cases.push(case("capture history", capture_history));
     cases.push(case("search", search_events));
+    cases.push(case("slow log", slow_log));
     cases.push(case("peak detect", peak_detect));
     cases.push(case("high resolution", high_resolution));
     cases

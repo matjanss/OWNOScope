@@ -48,6 +48,13 @@ impl OscApp {
             self.references_box(ui);
             self.decode_box(ui);
             self.history_box(ui);
+            ui.horizontal(|ui| {
+                ui.toggle_value(&mut self.show_logger, "Logger…")
+                    .on_hover_text("Readings over hours or days, as a chart and a file");
+                if self.logging {
+                    ui.label(RichText::new("● logging").color(self.ui_pal().overload));
+                }
+            });
             self.connection_box(ui);
         });
     }
