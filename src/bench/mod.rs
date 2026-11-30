@@ -3,7 +3,7 @@
 //! what was sent. Wiring: generator CH1 and CH2 to scope CH1 and CH2, probes ×1.
 
 mod cases;
-mod generator;
+use crate::generator::{self, Generator};
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -12,8 +12,6 @@ use crate::acquisition::Frame;
 use crate::export;
 use crate::headless::Session;
 use crate::settings::{Settings, SourcePref};
-
-use generator::Generator;
 
 /// Where the captures of failed tests are put.
 const FAILED_DIR: &str = "shots/bench";

@@ -22,7 +22,7 @@ use crate::settings::{
 use crate::spectrum::{self, Hold, TraceMode, Window};
 
 use super::Rig;
-use super::generator::field;
+use crate::generator::field;
 
 /// High level of the generator.
 const HIGH: f64 = 3.3;
