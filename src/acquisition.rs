@@ -321,14 +321,16 @@ fn find_trigger(data: &[f32], s: &Settings, dt: f64, expected: f64) -> Option<f6
 /// samples and in order.
 fn trigger_places(data: &[f32], s: &Settings, dt: f64) -> Vec<f64> {
     let t = &s.trigger;
-    // No channel shows what happens on the multi port.
-    if t.external {
+    // No channel shows what happens on the multi port, and a video trigger is the
+    // scope's to find.
+    if t.external || t.kind == TrigKind::Video {
         return Vec::new();
     }
     let hyst = s.trigger_hysteresis();
     let crossings = |(level, slope): (f64, Slope)| measure::edges(data, 0.0, 1.0, level, hyst, slope);
     // Where a stretch of time begins and where it ends.
     let (begin, end) = match t.kind {
+        TrigKind::Video => return Vec::new(),
         TrigKind::Edge => return crossings((t.level, t.slope)),
         TrigKind::Pulse => ((t.level, t.slope), (t.level, t.slope.other())),
         TrigKind::Slope => {
@@ -886,13 +888,16 @@ impl Runner {
             false => std::array::from_fn(|c| if c == t.source { find(s, &ch[c]) } else { None }),
         };
         let cross = places[t.source].or(places[1 - t.source]);
+        // Neither the multi port nor a video signal's sync is found in the samples:
+        // the scope's word and place are all there is.
+        let by_scope = t.external || (t.kind == TrigKind::Video && !s.alternating());
         // In Normal and Single mode the scope hands out only what it triggered on. A
         // pulse can be too short for the samples to show: then take its word. So too
         // for the external trigger, which no channel shows.
         let trusted = cross.is_none()
             && !self.forcing
             && source == SourceKind::Scope
-            && match t.external {
+            && match by_scope {
                 true => seen.is_some_and(|bits| bits != 0),
                 false => t.kind != TrigKind::Edge && t.mode != TrigMode::Auto && !s.alternating(),
             };
@@ -919,7 +924,7 @@ impl Runner {
         let mut c = cross.unwrap_or(expected);
         // Averaging would mix what the software trigger looks for into the rest.
         let software = self.shared.soft.lock().unwrap().condition.is_some();
-        if s.averaged() > 1 && trusted && t.external && !software {
+        if s.averaged() > 1 && trusted && by_scope && !software {
             // The scope has lined these up itself.
             ch = self.averager.add(ch, s.averaged() as usize);
         } else if s.averaged() > 1 && cross.is_some() && !software {
@@ -1172,7 +1177,7 @@ impl Runner {
             }
         }
         // Which channel triggered, or whether the multi port did, only the scope knows.
-        let seen = match s.trigger.external || s.alternating() {
+        let seen = match s.trigger.external || s.alternating() || s.trigger.kind == TrigKind::Video {
             true => Some(d.triggered_channels()?),
             false => None,
         };

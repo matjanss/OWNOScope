@@ -26,7 +26,7 @@ const MOST_ERRORS: usize = 20;
 pub const NOT_A_NUMBER: &str = "9.9E37";
 
 /// The words of the commands, with the short form in capitals.
-const WORDS: [&str; 45] = [
+const WORDS: [&str; 49] = [
     "RUN",
     "STOP",
     "SINGle",
@@ -72,6 +72,10 @@ const WORDS: [&str; 45] = [
     "ALTernate",
     "MULTi",
     "EXTernal",
+    "VIDeo",
+    "STANdard",
+    "SYNC",
+    "LNUMber",
 ];
 
 /// The names of the readings in `:MEASure:<name>?`.
@@ -735,11 +739,32 @@ impl Instrument {
                 self.change(|s| s.trigger.mode = mode);
                 None
             }
-            (["TRIG", "TYPE"], true) => text(["EDGE", "PULS", "SLOP"][s.trigger.kind as usize]),
+            (["TRIG", "TYPE"], true) => text(["EDGE", "PULS", "SLOP", "VID"][s.trigger.kind as usize]),
             (["TRIG", "TYPE"], false) => {
-                let kinds = [TrigKind::Edge, TrigKind::Pulse, TrigKind::Slope];
-                let kind = kinds[choice(arg()?, &["EDGE", "PULSe", "SLOPe"])?];
+                let kinds = [TrigKind::Edge, TrigKind::Pulse, TrigKind::Slope, TrigKind::Video];
+                let kind = kinds[choice(arg()?, &["EDGE", "PULSe", "SLOPe", "VIDeo"])?];
                 self.change(|s| s.trigger.kind = kind);
+                None
+            }
+            (["TRIG", "VID", "STAN"], true) => text(["NTSC", "PAL", "SEC"][s.trigger.standard as usize]),
+            (["TRIG", "VID", "STAN"], false) => {
+                let standard = VideoStandard::ALL[choice(arg()?, &["NTSC", "PAL", "SECam"])?];
+                self.change(|s| s.trigger.standard = standard);
+                None
+            }
+            (["TRIG", "VID", "SYNC"], true) => text(["LINE", "FIEL", "ODD", "EVEN", "LNUM"][s.trigger.sync as usize]),
+            (["TRIG", "VID", "SYNC"], false) => {
+                let sync = VideoSync::ALL[choice(arg()?, &["LINE", "FIELd", "ODD", "EVEN", "LNUMber"])?];
+                self.change(|s| s.trigger.sync = sync);
+                None
+            }
+            (["TRIG", "VID", "LNUM"], true) => Some(value(s.trigger.line as f64)),
+            (["TRIG", "VID", "LNUM"], false) => {
+                let v = number(arg()?)?;
+                if v.fract() != 0.0 || v < 1.0 || v > s.trigger.standard.lines() as f64 {
+                    return Err("there is no such line in the standard".into());
+                }
+                self.change(|s| s.trigger.line = v as u32);
                 None
             }
             (["TRIG", "SLOP"], true) => text(if s.trigger.slope == Slope::Rising { "POS" } else { "NEG" }),
@@ -901,6 +926,11 @@ mod tests {
             (":TRIG:MODE NORMAL", ":TRIG:MODE?", "NORM"),
             (":TRIG:TYPE PULS;:TRIG:WIDT 10us;:TRIG:WHEN SHOR", ":TRIG:WHEN?", "SHOR"),
             (":ACQ:MODE HRES", ":ACQ:MODE?", "HRES"),
+            (":TRIG:TYPE VIDeo;:TRIG:VID:STAN PAL;:TRIG:VID:SYNC ODD", ":TRIG:TYPE?", "VID"),
+            (":TRIGger:VIDeo:LNUMber 600", ":TRIG:VID:LNUM?", "6e2"),
+            (":TRIG:VID:STANdard SECam", ":TRIG:VID:STAN?", "SEC"),
+            (":TRIG:VID:SYNC LNUM", ":TRIG:VID:SYNC?", "LNUM"),
+            (":TRIG:TYPE PULS", ":TRIG:TYPE?", "PULS"),
             (":ACQ:AVER 4", ":ACQ:AVER?", "4"),
             (":STOP", ":TRIG:STAT?", "STOP"),
         ] {

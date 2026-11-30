@@ -349,6 +349,14 @@ in the samples. (For roll mode see above.)
   "no trigger".
 - The demo signal has the same triggers, done in software.
 
+## Video trigger
+
+Trigger type "Video", on CH1 only: NTSC, PAL or SECAM, on every line, every field, odd
+or even fields, or one line by its number. The commands to the scope are those OWON's
+program sends. **It has not been tried with a video signal**: pulses imitating sync, from
+the test generator, did not trigger it. The level may or may not matter. If you try it,
+use "Normal" mode and report what happens.
+
 ## External and alternate trigger
 
 Choose them as the trigger's source.
@@ -474,7 +482,7 @@ on a line with `;` between them. Numbers may carry a unit and a prefix (`2ms`,
 | `:TIMebase:SCALe <s per div>`, `:TIMebase:POSition <0 to 1>` | the position is where the trigger sits on screen |
 | `:TRIGger:ALTernate ON\|OFF` | each channel its own trigger; `SOURce` then says whose the commands below set |
 | `:MULTi:MODE TRIGger\|PFAil\|LEVel`, `:MULTi:LEVel ON\|OFF` | the [multi port](#multi-port) |
-| `:TRIGger:SOURce CH1\|CH2\|EXTernal`, `:MODE AUTO\|NORMal\|SINGle`, `:TYPE EDGE\|PULSe\|SLOPe`, `:SLOPe POSitive\|NEGative`, `:LEVel <v>[,<v2>]`, `:WHEN LONGer\|EQUal\|SHORter`, `:WIDTh <s>`, `:HOLDoff <s>` | |
+| `:TRIGger:SOURce CH1\|CH2\|EXTernal`, `:MODE AUTO\|NORMal\|SINGle`, `:TYPE EDGE\|PULSe\|SLOPe\|VIDeo`, `:VIDeo:STANdard NTSC\|PAL\|SECam`, `:VIDeo:SYNC LINE\|FIELd\|ODD\|EVEN\|LNUMber`, `:VIDeo:LNUMber <n>`, `:SLOPe POSitive\|NEGative`, `:LEVel <v>[,<v2>]`, `:WHEN LONGer\|EQUal\|SHORter`, `:WIDTh <s>`, `:HOLDoff <s>` | |
 | `:TRIGger:STATus?` | `RUN`, `WAIT` or `STOP` |
 | `:CAPTure? [seconds]` | wait for a new capture and hold it: the queries below read that one until a setting changes or `:CAPTure:RELease`. Answers `1` |
 | `:MEASure:<reading>? [CH<n>]` | `FREQuency PERiod VPP VMAX VMIN MEAN RMS TOP BASE AMPLitude DUTY NDUTy PWIDth NWIDth RISE FALL OVERshoot PREShoot PHASe CREst PFACtor`; `9.9E37` where there is none |

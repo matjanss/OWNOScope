@@ -42,9 +42,15 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
       spectrum view's, under Views (asked 2026-11-30) (SW, §15)
 
 ### Run 10: video trigger, trigger coupling, gapless logging (USB)
-- [ ] Video trigger (Yes, USB, §4; needs a video signal to test)
-- [ ] Trigger coupling (FB, USB; the vendor software mentions it, support on this model
+- [x] Video trigger (Yes, USB, §4; needs a video signal to test)
+      Done as far as the wiring goes: trigger words and line register as OWON's program
+      1.1.5-cf19 sends them, controls, SCPI. **Unverified**: pulses imitating sync from
+      the generator never triggered it (TESTPLAN.md, "Your tests").
+- [x] Trigger coupling (FB, USB; the vendor software mentions it, support on this model
       unconfirmed)
+      Done: None found, so not built. OWON's program has the word only among its
+      texts and always sends 0 in bit 9 of the edge trigger word (FlorentBR calls that
+      bit coupling); on the scope bit 9 changes nothing (TESTPLAN.md).
 - [ ] Continuous gapless data logging (FB, USB; FlorentBR notes about 100 kS/s at most)
 
 ### Run 11: frequency response: other sources (SW, USB)

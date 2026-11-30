@@ -32,7 +32,8 @@ use nusb::MaybeFuture;
 use nusb::transfer::{Buffer, Bulk, In, Out};
 
 use crate::settings::{
-    COUNTS_PER_DIV, Coupling, HOLDOFF_RANGE, MultiOut, Settings, Slope, TrigKind, TrigMode, VDIV, WidthIs, nearest_tdiv,
+    COUNTS_PER_DIV, Coupling, HOLDOFF_RANGE, MultiOut, Settings, Slope, TrigKind, TrigMode, VDIV, VideoStandard,
+    VideoSync, WidthIs, nearest_tdiv,
 };
 
 pub const VID: u16 = 0x5345;
@@ -112,6 +113,9 @@ pub const SET_TRG_CDT_HL: [Cmd; 2] = [c("SET_TRG_CDT_HL_CH1", 0x44, 2), c("SET_T
 pub const SET_FREQREF: [Cmd; 2] = [c("SET_FREQREF_CH1", 0x4a, 1), c("SET_FREQREF_CH2", 0x4b, 1)];
 /// Closes the trigger setup of one channel when alternating (as OWON's program does).
 pub const SET_EMPTY: Cmd = c("SET_EMPTY", 0x010c, 1);
+/// The line of a video trigger, times 64. The address is also that of CH1's
+/// `SET_TRG_CDT_EQU_H`.
+pub const SET_VIDEOLINE: Cmd = c("SET_VIDEOLINE", 0x32, 2);
 /// `SET_MULTI`: b0-1 the port's use, b8 the level of the pass/fail output.
 const MULTI_TRIGGER_OUT: u32 = 0;
 const MULTI_PASS_FAIL: u32 = 1;
@@ -499,7 +503,12 @@ impl Vds1022 {
             for ch in 0..2 {
                 let own = s.triggering_on(ch);
                 let falling = (own.trigger.slope == Slope::Falling) != own.ch[ch].invert;
-                self.cmd(SET_TRIGGER, alternate_word(ch, own.trigger.kind, falling, own.trigger.width_is))?;
+                let t = &own.trigger;
+                let mut word = alternate_word(ch, t.kind, falling, t.width_is);
+                if t.kind == TrigKind::Video {
+                    word |= video_bits(t.standard, t.sync);
+                }
+                self.cmd(SET_TRIGGER, word)?;
                 self.set_condition(&own)?;
                 self.cmd(SET_TRG_HOLDOFF[ch], holdoff_word(own.trigger.holdoff))?;
                 self.cmd(SET_EMPTY, 0)?;
@@ -511,7 +520,11 @@ impl Vds1022 {
             self.set_condition(s)?;
             let t = &s.trigger;
             let falling = (t.slope == Slope::Falling) != s.ch[t.source].invert;
-            self.cmd(SET_TRIGGER, trigger_word(t.source, t.kind, falling, t.width_is, sweep))?;
+            let word = match t.kind {
+                TrigKind::Video => video_word(t.source, t.standard, t.sync),
+                _ => trigger_word(t.source, t.kind, falling, t.width_is, sweep),
+            };
+            self.cmd(SET_TRIGGER, word)?;
         }
         self.cmd(SET_RUNSTOP, 0)?; // run
         Ok(())
@@ -536,7 +549,10 @@ impl Vds1022 {
             self.cmd(SET_EDGE_LEVEL[t.source], u16le(high, low))?;
             self.cmd(SET_FREQREF[t.source], (((high + low) / 2) & 0xff) as u32)?;
         }
-        if t.kind != TrigKind::Edge {
+        if t.kind == TrigKind::Video {
+            self.cmd(SET_VIDEOLINE, t.line << 6)?;
+        }
+        if matches!(t.kind, TrigKind::Pulse | TrigKind::Slope) {
             for (cmd, value) in width_commands(self.dev.fpga_gen, t.source, t.width_is, t.width) {
                 self.cmd(cmd, value)?;
             }
@@ -749,7 +765,23 @@ fn trigger_word(source: usize, kind: TrigKind, falling: bool, is: WidthIs, sweep
             TrigKind::Edge => (falling as u32) << 12,
             TrigKind::Slope => 0x0100 | condition << 5,
             TrigKind::Pulse => 0x4100 | condition << 5,
+            // `video_word` adds the rest, which takes the place of the sweep mode.
+            TrigKind::Video => 0x4000,
         }
+}
+
+/// The standard and sync of a video trigger, in the bits both kinds of trigger word
+/// share: the standard in b7 and b9, the sync in b10-12.
+fn video_bits(standard: VideoStandard, sync: VideoSync) -> u32 {
+    let standard = standard as u32;
+    (standard & 1) << 7 | (standard >> 1) << 9 | (sync as u32) << 10
+}
+
+/// The trigger word of a video trigger on a channel: b14 set, b8 clear, b13 the
+/// channel; no sweep mode. As OWON's program 1.1.5-cf19 builds it, which allows CH1
+/// only. Not tried with a video signal; sync-like pulses did not trigger it.
+fn video_word(source: usize, standard: VideoStandard, sync: VideoSync) -> u32 {
+    0x4000 | (source as u32 & 1) << 13 | video_bits(standard, sync)
 }
 
 /// The trigger word of the multi port as the input: b0 set, b13 clear, b12 for a
@@ -769,6 +801,8 @@ fn alternate_word(ch: usize, kind: TrigKind, falling: bool, is: WidthIs) -> u32 
         TrigKind::Edge => single & 0x1000,
         TrigKind::Slope => 0x2000 | (single & 0x00e0),
         TrigKind::Pulse => 0x2100 | (single & 0x00e0),
+        // `configure` adds the standard and sync.
+        TrigKind::Video => 0x0100,
     };
     0x8000 | (ch as u32 & 1) << 14 | kind
 }
@@ -884,6 +918,16 @@ mod tests {
         assert_eq!(alternate_word(1, Edge, true, Longer), 0xd000);
         assert_eq!(alternate_word(0, Slope, false, Equal), 0xa020);
         assert_eq!(alternate_word(1, Pulse, true, Shorter), 0xe1c0);
+    }
+
+    #[test]
+    fn video_words() {
+        use VideoStandard::*;
+        use VideoSync::*;
+        assert_eq!(video_word(0, Ntsc, Line), 0x4000);
+        assert_eq!(video_word(0, Pal, Field), 0x4480);
+        assert_eq!(video_word(0, Secam, LineNumber), 0x5200);
+        assert_eq!(alternate_word(0, TrigKind::Video, false, WidthIs::Longer) | video_bits(Pal, Odd), 0x8980);
     }
 
     #[test]
