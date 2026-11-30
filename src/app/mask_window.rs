@@ -134,7 +134,7 @@ impl OscApp {
         let pal = self.screen_pal();
         let overload = self.ui_pal().overload;
         let (mut make, mut failures) = (false, false);
-        egui::Window::new("Mask test").open(&mut open).default_size([360.0, 380.0]).show(ctx, |ui| {
+        tool_window("Mask test").open(&mut open).default_size([360.0, 380.0]).show(ctx, |ui| {
             egui::Grid::new("mask_grid").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
                 ui.label("Channel");
                 ui.horizontal(|ui| {

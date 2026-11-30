@@ -196,7 +196,7 @@ impl OscApp {
         let mut save = None;
         let colours = self.screen_colours();
         let pal = self.screen_pal();
-        egui::Window::new("Trend").open(&mut open).default_size([560.0, 420.0]).show(ctx, |ui| {
+        tool_window("Trend").open(&mut open).default_size([560.0, 420.0]).show(ctx, |ui| {
             ui.horizontal_wrapped(|ui| {
                 for c in 0..2 {
                     ui.selectable_value(&mut of.trace, c, self.st().channel_label(c));

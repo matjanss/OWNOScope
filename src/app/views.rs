@@ -82,6 +82,9 @@ fn plot_area(ui: &mut Ui, pal: &theme::Palette, margin: egui::Vec2) -> Option<(e
     Some((painter, plot, resp))
 }
 
+/// The least part of the converter's range a signal spans for quality readings.
+const SMALLEST_FILL: f64 = 0.03;
+
 impl OscApp {
     /// The visible part of the zoom window: (left, right) in seconds.
     pub(super) fn zoom_range(&self) -> (f64, f64) {
@@ -326,12 +329,16 @@ impl OscApp {
         let f = self.frame.as_ref()?;
         let c = self.s.fft_source.min(1);
         let d = self.spectrum_samples(f)?;
-        let Some(q) = spectrum::quality(d, f.dt) else {
-            return Some("Quality: no tone with enough periods on screen (choose a slower timebase)".into());
-        };
         let (lo, hi) = d.iter().fold((f32::MAX, f32::MIN), |(a, b), &v| (a.min(v), b.max(v)));
         let (bottom, top) = f.settings.ch[c].adc_range();
         let fill = ((hi - lo) as f64 / (top - bottom)).clamp(1e-3, 1.0);
+        // A few steps of the converter are noise, whatever tone is strongest in it.
+        if fill < SMALLEST_FILL {
+            return Some("Quality: the signal is too small to judge\n(use a lower volts/div)".into());
+        }
+        let Some(q) = spectrum::quality(d, f.dt) else {
+            return Some("Quality: no tone with enough periods on screen\n(choose a slower timebase)".into());
+        };
         Some(format!(
             "Tone {}   THD {:.3} % ({:.1} dB)   SNR {:.1} dB\nSINAD {:.1} dB   SFDR {:.1} dB   ENOB {:.1} bits\n\
              {:.0} % of range: ideal 8-bit SNR {:.0} dB, THD below {:.2} % not measurable",
@@ -430,6 +437,13 @@ impl OscApp {
                 clip.circle_stroke(pos2(x_of(hz), y_of(level as f64)), 4.0, Stroke::new(1.2, pal.delay));
             }
         }
+        // The title stands top right; the quality box beside it where there is room,
+        // otherwise below, and the marker's box below that if the two would meet.
+        let quality = self.s.fft_quality.then(|| self.quality_text()).flatten();
+        let title_size = pal.overlay_size(&clip, &title);
+        let quality_size = quality.as_ref().map_or(egui::Vec2::ZERO, |t| pal.overlay_size(&clip, t));
+        let below_title = 6.0 + title_size.y + 3.0;
+        let quality_top = if title_size.x + quality_size.x + 18.0 <= plot.width() { 6.0 } else { below_title };
         let marked = spec.markable(COMPONENTS, self.s.fft_excursion);
         if let Some(strongest) = marked.first() {
             if self.s.fft_limit_line {
@@ -475,13 +489,13 @@ impl OscApp {
                     clip.text(tip + vec2(7.0, -4.0), Align2::LEFT_BOTTOM, name, font, pal.delay);
                 }
             }
-            let at = plot.right_top() + vec2(-6.0, 26.0);
+            let beside = pal.overlay_size(&clip, &text).x + quality_size.x + 18.0 <= plot.width();
+            let top = if beside { below_title } else { below_title.max(quality_top + quality_size.y + 3.0) };
+            let at = plot.right_top() + vec2(-6.0, top);
             pal.overlay_box(&clip, at, Align2::RIGHT_TOP, &text, pal.delay);
         }
-        if self.s.fft_quality
-            && let Some(text) = self.quality_text()
-        {
-            pal.overlay_box(&clip, plot.left_top() + vec2(6.0, 6.0), Align2::LEFT_TOP, &text, pal.text);
+        if let Some(text) = &quality {
+            pal.overlay_box(&clip, plot.left_top() + vec2(6.0, quality_top), Align2::LEFT_TOP, text, pal.text);
         }
         pal.overlay_box(&clip, plot.right_top() + vec2(-6.0, 6.0), Align2::RIGHT_TOP, &title, colour);
 
@@ -570,7 +584,7 @@ impl OscApp {
             return;
         }
         let mut open = self.show_components;
-        egui::Window::new("Frequency list").open(&mut open).default_size([360.0, 320.0]).show(ctx, |ui| {
+        tool_window("Frequency list").open(&mut open).default_size([360.0, 320.0]).show(ctx, |ui| {
             let Some((spec, unit)) = self.spectrum() else {
                 ui.label("No signal for the spectrum.");
                 return;

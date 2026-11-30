@@ -123,7 +123,8 @@ impl OscApp {
                 .show(ui, |ui| self.measurement_table(ui));
         });
         ui.separator();
-        ui.horizontal(|ui| {
+        // Wrapped: a wider panel would be drawn across the side panel.
+        ui.horizontal_wrapped(|ui| {
             let d = self.s.delay;
             ui.label(
                 RichText::new(format!(
@@ -177,7 +178,9 @@ impl OscApp {
 }
 
 fn sparkline(ui: &mut Ui, pal: &theme::Palette, stats: &Stats) {
-    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width().clamp(60.0, 260.0), 30.0), Sense::hover());
+    // What is left of the row, or a short chart at the start of the next one.
+    let width = ui.available_size_before_wrap().x.clamp(60.0, 260.0);
+    let (rect, _) = ui.allocate_exact_size(vec2(width, 30.0), Sense::hover());
     let p = ui.painter_at(rect);
     p.rect_filled(rect, 3.0, pal.background);
     let recent = stats.history.range(stats.history.len().saturating_sub(300)..);
