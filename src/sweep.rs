@@ -56,6 +56,10 @@ pub struct Sweep {
     sending: Option<f64>,
     /// The generator only knows roughly what it sends.
     pub coarse: bool,
+    /// Seconds the source takes to put out what it is set to, waited on top.
+    pub settle: f64,
+    /// Captures start on the generator's sync, on the multi port.
+    sync: bool,
     pub points: Vec<Point>,
     /// Frequencies given up, with the reason.
     pub skipped: Vec<(f64, String)>,
@@ -110,6 +114,8 @@ impl Sweep {
             index: 0,
             sending: None,
             coarse: false,
+            settle: 0.0,
+            sync: false,
             points: Vec::new(),
             skipped: Vec::new(),
             tones: Vec::new(),
@@ -122,6 +128,14 @@ impl Sweep {
         };
         let step = sweep.ask();
         (sweep, step)
+    }
+
+    /// Capture on the generator's sync output, wired to the multi port: every
+    /// capture then starts at the same place of the signal. Call before `generated`.
+    pub fn use_sync(&mut self) {
+        self.sync = true;
+        let t = &mut self.wanted.trigger;
+        (t.external, t.alternate, t.mode) = (true, false, TrigMode::Normal);
     }
 
     fn ask(&self) -> Step {
@@ -161,7 +175,7 @@ impl Sweep {
     /// Captures made before now, or too soon after, say nothing about the new state.
     fn changed(&mut self, now: Duration) {
         let record = HDIVS * self.wanted.tdiv();
-        self.ready_after = now + Duration::from_secs_f64(1.2 * record + 0.12);
+        self.ready_after = now + Duration::from_secs_f64(1.2 * record + 0.12 + self.settle);
         self.since = now;
         self.tones.clear();
         self.fresh = true;
@@ -176,6 +190,14 @@ impl Sweep {
     /// No capture has come for too long: the sweep cannot go on.
     pub fn stalled(&self, now: Duration) -> bool {
         self.sending.is_some() && now.saturating_sub(self.since) > 2 * self.patience()
+    }
+
+    /// Why no capture may be arriving.
+    pub fn stalled_text(&self) -> &'static str {
+        match self.sync {
+            true => "Sweep gave up: no captures arrived. Is the generator's sync output on the multi port?",
+            false => "Sweep gave up: no captures arrived.",
+        }
     }
 
     fn skip(&mut self, why: &str) -> Step {
@@ -195,7 +217,7 @@ impl Sweep {
         if now.saturating_sub(self.since) > self.patience() {
             return self.skip(if self.tones.is_empty() { "no usable capture" } else { "too few captures" });
         }
-        if f.settings != self.wanted || now < self.ready_after {
+        if f.settings != self.wanted || now < self.ready_after || (self.sync && !f.triggered) {
             return Step::Wait;
         }
         // The first one may have been on its way since before the change.
@@ -323,6 +345,35 @@ mod tests {
             }
         }
         panic!("not given up");
+    }
+
+    #[test]
+    fn a_synchronised_sweep_takes_only_captures_the_sync_started() {
+        let (mut sweep, _) = Sweep::start(Settings::default(), vec![1000.0], Duration::ZERO);
+        sweep.use_sync();
+        sweep.settle = 0.5;
+        let Step::Apply(s) = sweep.generated(1000.0, Duration::ZERO) else { panic!("no settings") };
+        assert!(s.trigger.external && s.trigger.mode == TrigMode::Normal);
+        // The settings stay as they are when tidied, or the sweep would stop itself.
+        let mut tidied = s;
+        tidied.sanitize();
+        assert_eq!(tidied, s);
+        let mut now = Duration::ZERO;
+        let mut untriggered = capture(sweep.wanted, 1000.0, 1.0, 1e6);
+        untriggered.triggered = false;
+        for _ in 0..30 {
+            now += Duration::from_millis(100);
+            assert!(matches!(sweep.frame(&untriggered, now), Step::Wait));
+        }
+        assert!(sweep.points.is_empty() && sweep.stalled_text().contains("multi port"));
+        let mut done = false;
+        for _ in 0..30 {
+            now += Duration::from_millis(100);
+            let mut f = capture(sweep.wanted, 1000.0, 1.0, 1e6);
+            f.triggered = true;
+            done |= matches!(sweep.frame(&f, now), Step::Done(_));
+        }
+        assert!(done && sweep.points.len() == 1, "{:?}", sweep.skipped);
     }
 
     #[test]

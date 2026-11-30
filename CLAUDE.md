@@ -57,7 +57,8 @@ Targets macOS (Apple silicon), Linux, Windows. No libusb, no Java/Mono.
   from Oszi Waveform Analyzer, GPL: no code or samples from it here),
   `src/probecomp.rs`
 - `src/bode.rs` frequency response (pure), `src/sweep.rs` its stepped sweep (a state
-  machine like auto set), `src/generator.rs` the signal generator over serial (used by
+  machine like auto set), `src/stimulus.rs` the sources a sweep sets
+  (only the test generator tried on hardware); `src/generator.rs` the signal generator over serial (used by
   the sweep and the bench)
 - `src/measure.rs` measurements and delay between edges (with statistics)
 - `src/spectrogram.rs`, `src/eye.rs` (bit clock recovery), `src/jitter.rs`,

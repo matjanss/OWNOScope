@@ -209,8 +209,8 @@ the generator) and CH2 to its output, probes alike. Three ways to get the points
   at least two captures, and noise from one source cannot be seen with one alone.
   Between points that lie far apart the phase is drawn the shortest way round, so with
   long delays and few points it can be off by whole turns.
-- **Sweep**: the program drives the [signal generator](tools/siggen/README.md) over USB
-  (GPIO25 to the input) from 5 Hz to 10 MHz. It sets both channels to AC coupling,
+- **Sweep**: the program sets a [generator](#sweep-generators), by default the
+  [test generator](tools/siggen/README.md), from 5 Hz to 10 MHz. It sets both channels to AC coupling,
   chooses timebase and ranges for every frequency, averages four captures and puts your
   settings back at the end. *Square* measures the fundamental of a square wave of 3.3 V,
   at exactly the frequency asked for; *Sine* uses the generator's own sine, 130 Hz to
@@ -279,6 +279,31 @@ Without the window:
   30 ms), the summary counts the gaps; in CSV the time jumps there, in a WAV file zeros
   stand in. The length of a gap comes from the computer's clock.
 - A WAV file holds at most 4 GB.
+
+## Sweep generators
+
+| Generator | "Where" | Frequencies | Level |
+| --- | --- | --- | --- |
+| Test generator (`tools/siggen`) | serial port; found by itself on Linux | 5 Hz to 10 MHz square, 130 Hz to 100 kHz sine | sine only, about: 3.3 Vpp halved in up to three steps |
+| Siglent SDG | network address (port 5025), or on Linux `/dev/usbtmc0` | 5 Hz to 10 MHz | peak to peak volts |
+| JDS6600 | serial port, 115200 baud | 5 Hz to 10 MHz | peak to peak volts |
+| Sound output | empty for the default; on Linux an ALSA device name | 20 Hz to 20 kHz, sine | percent of full scale |
+
+**Only the test generator has been tried.** The Siglent and JDS6600 commands follow the
+published descriptions of their protocols; the sound output was tried only into a device
+that discards it. Channel 1 of the generator drives the input; the program switches it
+off when the sweep ends.
+
+- **Sound output**: for audio circuits. Connect the headphone or line output, both sides
+  alike, to the input and CH1. The program plays through `aplay` on Linux, `afplay` on
+  macOS and PowerShell on Windows. The system's volume applies on top; check what your
+  circuit and your ears can take before a sweep, with the speakers unplugged.
+- **Levels by frequency**: "Another from…" sets a different level from a frequency up,
+  for a circuit whose gain would overload at some frequencies or bury the output in
+  noise at others. The gain shown does not depend on it.
+- **Capture on its sync**: wire the generator's sync output (3.3 or 5 V logic, nothing
+  higher) to the multi port. The sweep then takes only captures the sync started. Not
+  yet tried with a sync signal; with nothing wired the sweep gives up and says so.
 
 ## Roll mode
 
@@ -815,6 +840,7 @@ recommended extensions (rust-analyzer, CodeLLDB, Even Better TOML).
 | `src/history.rs`, `src/search.rs` | capture history, searching captures |
 | `src/bode.rs`, `src/sweep.rs` | frequency response and the stepped sweep |
 | `src/generator.rs` | the signal generator on its serial port |
+| `src/stimulus.rs` | the sources a sweep can set: test generator, Siglent, JDS6600, sound |
 | `src/mask.rs`, `src/logger.rs` | mask test, slow logger |
 | `src/awake.rs`, `src/beep.rs` | holding off sleep, sounds |
 | `src/capture.rs` | `--capture` |

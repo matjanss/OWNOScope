@@ -41,14 +41,24 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
       spectrum view's, under Views (asked 2026-11-30) (SW, §15)
 
 ### Run 11: frequency response: other sources (SW, USB)
-- [ ] Bode plot using the computer's sound output as the source, for audio circuits
+- [x] Bode plot using the computer's sound output as the source, for audio circuits
       (SW, §16)
-- [ ] Sweeps with common bench generators (Siglent SDG, JDS6600): needs one to test
+      Done: "Sound output" among the sweep's generators, through `aplay`, `afplay` or
+      PowerShell. **Unverified**: tried only into ALSA's null device (`cargo test
+      aplay -- --ignored`); no cable to the scope, macOS and Windows not tried.
+- [x] Sweeps with common bench generators (Siglent SDG, JDS6600): needs one to test
       with (SW, §16)
-- [ ] Multi port as a generator's sync input, so a sweep step is captured once it has
+      Done: Siglent over TCP or `/dev/usbtmc0`, JDS6600 over serial, channel 1 only.
+      **Unverified**: no such generator here; to be tested elsewhere.
+- [x] Multi port as a generator's sync input, so a sweep step is captured once it has
       settled (USB, §16; after the multi port work)
-- [ ] Stimulus level stepped per frequency band in a sweep (SW, §16; needs a generator
+      Done: "Capture on its sync" uses the external trigger in Normal mode; the sweep
+      waits its settling time and takes triggered captures only. **Unverified**: no
+      signal wired to the multi port.
+- [x] Stimulus level stepped per frequency band in a sweep (SW, §16; needs a generator
       with remote level)
+      Done: Up to eight levels, each from a frequency up. **Unverified** on a circuit;
+      the test generator takes it only for its sine, in steps of 6 dB.
 
 ### Run 12: more on serial links (SW)
 - [ ] K-line (ISO 14230, vehicle diagnostics) packets on top of UART (OWA, SW)

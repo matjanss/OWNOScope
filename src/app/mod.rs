@@ -1178,6 +1178,16 @@ mod tests {
         // CH2 follows CH1 through a delay: the odd harmonics of the square wave.
         app.s.bode.source = Source::Captures;
         assert!(app.bode_points().len() > 3);
+        // The controls of every generator, with a second level.
+        app.s.bode.source = Source::Sweep;
+        for kind in crate::stimulus::Kind::ALL {
+            (app.s.bode.generator, app.s.bode.sine) = (kind, true);
+            app.s.bode.bands = vec![crate::stimulus::Band { from: 10e3, level: 1.0 }];
+            app.s.bode.sanitize();
+            let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
+            output.textures_delta.clear();
+        }
+        app.s.bode.generator = Default::default();
         // A sweep without a generator ends by itself and puts the settings back.
         let before = *app.st();
         app.s.bode.source = Source::Sweep;

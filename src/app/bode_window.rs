@@ -6,7 +6,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use super::*;
 use crate::bode::{self, Point, Steady, Tone, Transfer};
 use crate::correction::Correction;
-use crate::generator::{self, Generator};
+use crate::stimulus::{self, Band, Kind};
 use crate::sweep::{self, Step, Sweep};
 
 /// Where the points come from.
@@ -30,9 +30,16 @@ pub(super) struct BodeSetup {
     pub per_decade: u32,
     /// Sweep with the generator's sine instead of its square wave.
     pub sine: bool,
+    /// What the sweep sets.
+    pub generator: Kind,
+    /// Its level, in the unit of its kind, and other levels from some frequencies on.
+    pub level: f64,
+    pub bands: Vec<Band>,
+    /// Capture on the generator's sync output, wired to the multi port.
+    pub sync: bool,
     /// Points with less coherence than this are not drawn.
     pub min_coherence: f64,
-    /// The generator's serial port; empty to look for it.
+    /// The generator's serial port, address or sound device; empty to look for it.
     pub port: String,
 }
 
@@ -44,6 +51,10 @@ impl Default for BodeSetup {
             to: 100e3,
             per_decade: 10,
             sine: false,
+            generator: Kind::default(),
+            level: Kind::default().default_level(),
+            bands: Vec::new(),
+            sync: false,
             min_coherence: 0.9,
             port: String::new(),
         }
@@ -56,28 +67,47 @@ impl BodeSetup {
         self.from = within(self.from, 100.0);
         self.to = within(self.to, 100e3).max(self.from);
         self.per_decade = self.per_decade.clamp(1, 100);
+        let (_, levels) = self.generator.level();
+        let default = self.generator.default_level();
+        let fit = |v: f64| if v.is_finite() { v.clamp(*levels.start(), *levels.end()) } else { default };
+        self.level = fit(self.level);
+        self.bands.truncate(MOST_BANDS);
+        for band in &mut self.bands {
+            band.level = fit(band.level);
+            band.from = within(band.from, 1000.0);
+        }
         self.min_coherence = if self.min_coherence.is_finite() { self.min_coherence.clamp(0.0, 1.0) } else { 0.9 };
     }
 }
 
+/// Most levels besides the first.
+const MOST_BANDS: usize = 8;
+
+/// What the generator is asked to do.
+enum Command {
+    Set { hz: f64, sine: bool, level: f64 },
+    Off,
+}
+
 /// The generator, spoken to from a thread of its own: opening it takes seconds.
 struct Link {
-    commands: Sender<String>,
-    answers: Receiver<Result<String, String>>,
+    commands: Sender<Command>,
+    /// The frequency set.
+    answers: Receiver<Result<f64, String>>,
 }
 
 impl Link {
-    fn open(port: String, ctx: egui::Context) -> Link {
-        let (commands, inbox) = mpsc::channel::<String>();
+    fn open(kind: Kind, port: String, ctx: egui::Context) -> Link {
+        let (commands, inbox) = mpsc::channel::<Command>();
         let (reply, answers) = mpsc::channel();
         std::thread::spawn(move || {
-            let port = if port.trim().is_empty() { generator::find_port() } else { Ok(port.trim().to_string()) };
-            let mut open = port.and_then(|p| Generator::open(&p));
+            let mut open = stimulus::open(kind, &port);
             // Ends when the link is dropped.
             while let Ok(command) = inbox.recv() {
-                let answer = match &mut open {
-                    Ok(g) => g.command(&command),
-                    Err(e) => Err(e.clone()),
+                let answer = match (&mut open, command) {
+                    (Ok(g), Command::Set { hz, sine, level }) => g.set(hz, sine, level),
+                    (Ok(g), Command::Off) => g.off().map(|()| 0.0),
+                    (Err(e), _) => Err(e.clone()),
                 };
                 if reply.send(answer).is_err() {
                     break;
@@ -207,18 +237,20 @@ impl OscApp {
         self.cancel_auto_set();
         self.close_capture();
         let b = &self.s.bode;
-        let (mut from, mut to) = (b.from, b.to);
-        if b.sine {
-            // What the DAC's sine generator can do.
-            (from, to) = (from.max(130.0), to.min(100e3));
-        }
-        let frequencies = bode::frequencies(from, to, b.per_decade);
-        let sine = b.sine;
+        let sine = b.sine || b.generator.sine_only();
+        // What the source can do.
+        let (lowest, highest) = b.generator.range(sine);
+        let frequencies = bode::frequencies(b.from.max(lowest), b.to.min(highest), b.per_decade);
         let (mut sweep, step) = Sweep::start(self.s.settings, frequencies, self.started.elapsed());
-        sweep.coarse = sine;
+        // Only the DAC does not know its frequency well.
+        sweep.coarse = sine && b.generator == Kind::TestGenerator;
+        sweep.settle = b.generator.settle();
+        if b.sync {
+            sweep.use_sync();
+        }
         self.s.settings = sweep.wanted;
         self.bode.running = Some(sweep);
-        self.bode.link = Some(Link::open(self.s.bode.port.clone(), ctx.clone()));
+        self.bode.link = Some(Link::open(b.generator, b.port.clone(), ctx.clone()));
         self.bode.swept.clear();
         self.bode.note = "Sweeping…".into();
         self.take_step(step);
@@ -230,7 +262,7 @@ impl OscApp {
         self.s.settings = sweep.original;
         // The link ends once it has carried this out.
         if let Some(link) = self.bode.link.take() {
-            let _ = link.commands.send("off".into());
+            let _ = link.commands.send(Command::Off);
         }
         self.bode.note = note;
         self.reset_statistics();
@@ -240,9 +272,11 @@ impl OscApp {
         match step {
             Step::Wait => {}
             Step::Generate(hz) => {
-                let wave = if self.s.bode.sine { "sine" } else { "square" };
+                let b = &self.s.bode;
+                let sine = b.sine || b.generator.sine_only();
+                let level = stimulus::level_at(b.level, &b.bands, hz);
                 if let Some(link) = &self.bode.link {
-                    let _ = link.commands.send(format!("{wave} 1 {hz:.0}"));
+                    let _ = link.commands.send(Command::Set { hz, sine, level });
                 }
             }
             Step::Apply(s) => self.s.settings = s,
@@ -263,11 +297,12 @@ impl OscApp {
             return;
         }
         if sweep.stalled(now) {
-            self.stop_sweep("Sweep gave up: no captures arrived.".into());
+            let why = sweep.stalled_text();
+            self.stop_sweep(why.into());
             return;
         }
         let Some(answer) = self.bode.link.as_ref().and_then(|l| l.answers.try_recv().ok()) else { return };
-        match answer.and_then(|a| generator::field(&a, "hz")) {
+        match answer {
             Ok(hz) => {
                 let Some(sweep) = &mut self.bode.running else { return };
                 let step = sweep.generated(hz, now);
@@ -326,22 +361,21 @@ impl OscApp {
                 }
                 Source::Sweep => {
                     ui.add_enabled_ui(!sweeping, |ui| {
+                        generator_rows(ui, &mut setup);
                         ui.horizontal_wrapped(|ui| {
                             ui.label("From");
                             ui.add(frequency_field(&mut setup.from));
                             ui.label("to");
                             ui.add(frequency_field(&mut setup.to));
-                            ui.selectable_value(&mut setup.sine, false, "Square")
-                                .on_hover_text("Its fundamental is measured: any frequency, exactly");
-                            ui.selectable_value(&mut setup.sine, true, "Sine")
-                                .on_hover_text("The generator's own sine, 130 Hz to 100 kHz in coarse steps");
+                            if !setup.generator.sine_only() {
+                                ui.selectable_value(&mut setup.sine, false, "Square")
+                                    .on_hover_text("Its fundamental is measured: any frequency, exactly");
+                                ui.selectable_value(&mut setup.sine, true, "Sine").on_hover_text(
+                                    "On the test generator: its DAC's sine, 130 Hz to 100 kHz in coarse steps",
+                                );
+                            }
                         });
-                        ui.horizontal(|ui| {
-                            ui.label("Generator port");
-                            ui.add(
-                                egui::TextEdit::singleline(&mut setup.port).desired_width(220.0).hint_text("find it"),
-                            );
-                        });
+                        level_rows(ui, &mut setup);
                     });
                     ui.horizontal_wrapped(|ui| {
                         if let Some(sweep) = &self.bode.running {
@@ -353,10 +387,7 @@ impl OscApp {
                                     .text(format!("{done} of {all}")),
                             );
                         } else {
-                            start = ui
-                                .button("▶ Sweep")
-                                .on_hover_text("Needs the signal generator of tools/siggen: GPIO25 to the input")
-                                .clicked();
+                            start = ui.button("▶ Sweep").on_hover_text(setup.generator.port_help().1).clicked();
                             reset = ui.button("Clear").clicked();
                         }
                     });
@@ -490,6 +521,77 @@ impl OscApp {
         if save {
             self.save_text(bode::csv(&points), "bode.csv");
         }
+    }
+}
+
+/// Which generator the sweep sets, and where it is.
+fn generator_rows(ui: &mut Ui, setup: &mut BodeSetup) {
+    ui.horizontal_wrapped(|ui| {
+        ui.label("Generator");
+        for kind in Kind::ALL {
+            let chosen = ui.selectable_label(setup.generator == kind, kind.label()).on_hover_text(kind.port_help().1);
+            if chosen.clicked() && setup.generator != kind {
+                // Another unit, another place.
+                (setup.generator, setup.level) = (kind, kind.default_level());
+                setup.bands.clear();
+                setup.port.clear();
+            }
+        }
+    });
+    ui.horizontal_wrapped(|ui| {
+        let (hint, help) = setup.generator.port_help();
+        ui.label(if setup.generator == Kind::Sound { "Device" } else { "Where" });
+        ui.add(egui::TextEdit::singleline(&mut setup.port).desired_width(180.0).hint_text(hint)).on_hover_text(help);
+        ui.checkbox(&mut setup.sync, "Capture on its sync").on_hover_text(
+            "Wire the generator's sync output (3.3 or 5 V logic) to the scope's multi port: each capture then \
+             starts on it. Not yet tried with a sync signal",
+        );
+    });
+}
+
+/// A field for a level, in the unit of the generator.
+fn level_field(value: &mut f64, kind: Kind) -> egui::DragValue<'_> {
+    let (unit, range) = kind.level();
+    let speed = (range.end() - range.start()) / 400.0;
+    egui::DragValue::new(value).speed(speed).range(range).suffix(format!(" {unit}"))
+}
+
+/// The level of the sweep, and where it changes.
+fn level_rows(ui: &mut Ui, setup: &mut BodeSetup) {
+    let kind = setup.generator;
+    let tested = kind == Kind::TestGenerator;
+    if tested && !setup.sine {
+        // A square wave from it has one level.
+        return;
+    }
+    ui.horizontal_wrapped(|ui| {
+        ui.label("Level");
+        let hint = match kind {
+            Kind::TestGenerator => "About: the DAC's sine can only be halved, in three steps",
+            Kind::Sound => "Of the loudest the program can play; the system's volume comes on top",
+            _ => "Peak to peak, as the generator sets it into its load",
+        };
+        ui.add(level_field(&mut setup.level, kind)).on_hover_text(hint);
+        let more = setup.bands.len() < MOST_BANDS;
+        if ui.add_enabled(more, egui::Button::new("Another from…")).on_hover_text("Another level higher up").clicked()
+        {
+            let from = setup.bands.last().map_or((setup.from * setup.to).sqrt(), |b| (b.from * 10.0).min(setup.to));
+            setup.bands.push(Band { from, level: setup.level });
+        }
+    });
+    let mut gone = None;
+    for (i, band) in setup.bands.iter_mut().enumerate() {
+        ui.horizontal_wrapped(|ui| {
+            ui.label("From");
+            ui.add(frequency_field(&mut band.from));
+            ui.add(level_field(&mut band.level, kind));
+            if ui.small_button("×").on_hover_text("Remove").clicked() {
+                gone = Some(i);
+            }
+        });
+    }
+    if let Some(i) = gone {
+        setup.bands.remove(i);
     }
 }
 

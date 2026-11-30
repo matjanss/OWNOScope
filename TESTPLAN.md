@@ -632,6 +632,22 @@ not reported one by one.)
       pulling the USB cable: the file is complete and readable each time.
 - [ ] The same on macOS and Windows.
 
+### Sweep sources (run 11)
+- [ ] Siglent SDG over the network, and on Linux over USB (`/dev/usbtmc0`, may need a
+      udev rule): sweep a known filter; sine and square; the output goes off at the end
+      and on "Stop sweep". Two levels by frequency: the generator's display follows.
+- [ ] JDS6600: the same. Check on its display that frequency (not 100 times it or a
+      hundredth), amplitude and waveform are as asked; if not, report the answers.
+- [ ] Sound output: speakers unplugged, volume low, headphone output to CH1 and through
+      an RC low-pass to CH2: sweep 20 Hz to 20 kHz. The curve follows the filter, no
+      points are left out at the low end, and nothing plays after the sweep. Then
+      macOS and Windows.
+- [ ] A generator's sync output on the multi port, "Capture on its sync": the sweep runs
+      and the phase is the same as without it. With the wire off it gives up and says
+      why.
+- [ ] Test generator, with CH2 wired to GPIO26 again: `--bench bode`, and a sine sweep
+      with two levels.
+
 ### Other platforms
 - [x] macOS (M4): download the release package; the scope connects, firmware downloads,
       live traces appear. (0.1.0, confirmed by the user 2026-11-29.)
