@@ -1,6 +1,7 @@
 //! Auto set, files, device log and screenshot mode.
 
 use super::*;
+use crate::convert::{FORMATS, Format};
 
 impl OscApp {
     pub(super) fn auto_set(&mut self) {
@@ -62,6 +63,21 @@ impl OscApp {
         };
         let csv = export::to_csv(&f, self.st());
         self.report_saved(&path, std::fs::write(&path, csv));
+    }
+
+    /// Save the frame on screen in another program's format.
+    pub(super) fn export_as(&mut self, format: Format) {
+        let Some(f) = self.frame.clone() else {
+            self.message = Some("Nothing captured yet.".into());
+            return;
+        };
+        let Some(&(_, ending, name)) = FORMATS.iter().find(|x| x.0 == format) else { return };
+        let dialog = rfd::FileDialog::new().add_filter(name, &[ending]).set_file_name(format!("capture.{ending}"));
+        let Some(path) = dialog.save_file() else { return };
+        match crate::convert::convert(&f, self.st(), format) {
+            Ok(bytes) => self.report_saved(&path, std::fs::write(&path, bytes)),
+            Err(e) => self.message = Some(format!("Could not export: {e}")),
+        }
     }
 
     pub(super) fn save_picture(&mut self) {

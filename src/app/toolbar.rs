@@ -62,6 +62,15 @@ impl OscApp {
                 if ui.button("Save CSV…").on_hover_text("Save the frame on screen as a spreadsheet file").clicked() {
                     self.save_csv();
                 }
+                ui.menu_button("Export", |ui| {
+                    for (format, ending, name) in crate::convert::FORMATS {
+                        if ui.button(format!("{name} (.{ending})…")).clicked() {
+                            self.export_as(format);
+                        }
+                    }
+                })
+                .response
+                .on_hover_text("The frame on screen for other programs");
                 if ui.button("Save image…").on_hover_text("Save a picture of the window").clicked() {
                     self.save_image();
                 }

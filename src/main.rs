@@ -10,6 +10,7 @@ mod bench;
 mod bode;
 mod calibration;
 mod capture;
+mod convert;
 mod decode;
 mod demo;
 mod export;

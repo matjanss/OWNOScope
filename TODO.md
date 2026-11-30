@@ -90,9 +90,18 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
       caffeinate -d, SetThreadExecutionState (macOS and Windows not tried).
 
 ### Run 3: files and reports (SW)
-- [ ] Read the vendor's CAP, BIN and CSV waveform files, marking where one captured
+- [x] Read the vendor's CAP, BIN and CSV waveform files, marking where one captured
       frame ends and the next begins; write CAP if it is simple (OWA, FB, SW, §10)
-- [ ] Export to text, Excel or binary; WAV for audio tools; printing (FB, SW)
+      Done: "Open capture…" and `--open` read them (`src/vendor.rs`); a CAP's frames
+      become the capture history, one step each. The trigger position in BIN and CAP
+      is put at the middle (its storage is not worked out), frame times are unknown.
+      Tried on Oszi Waveform Analyzer's three sample files (not committed). Writing
+      CAP left out: the vendor's program could not be used to check it.
+- [x] Export to text, Excel or binary; WAV for audio tools; printing (FB, SW)
+      Done: File → Export: tab-separated text, .xlsx, NumPy .npy as the binary form,
+      16-bit .wav at the real sample rate. Read back with LibreOffice, Python's wave
+      and NumPy. Printing is "Print report…", which opens the report in the browser
+      (see the next item).
 - [ ] Test report: screenshot, settings, readings with statistics and mask results in
       one file (HTML or PDF) (SW, §10)
 - [ ] Probe compensation helper: judge the square wave and say which way to turn the
