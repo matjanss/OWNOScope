@@ -32,17 +32,35 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 | 7 | Deeper analysis | nothing |
 
 ### Run 1: Bode plot
-- [ ] Bode plot from one capture: transfer function CH2 ÷ CH1 (cross-spectrum over
+- [x] Bode plot from one capture: transfer function CH2 ÷ CH1 (cross-spectrum over
       input spectrum, averaged over captures, with coherence) for any broadband
       stimulus: noise, chirp, the harmonics of a square wave (SW, §16)
-- [ ] Gain and phase at one frequency from the FFT bins of both channels, and a stepped
+      Done: "Bode plot…" in the side panel, "From captures". Bins are used where CH1
+      is within 45 dB of its strongest and not on the skirt of a stronger line; points
+      below the least coherence (0.9) are hidden. Bench case "bode from captures"
+      (square wave; noise and chirp in simulation only).
+- [x] Gain and phase at one frequency from the FFT bins of both channels, and a stepped
       sine sweep driven by the signal generator (130 Hz to 100 kHz; add a better sine
       or a wider range to the firmware if it pays off) (SW, §16)
-- [ ] Bode display: gain and phase on a log axis, points per decade, 0 dB and −180°
+      Done: The frequency is refined between bins. The sweep uses the generator's
+      square wave by default and measures its fundamental (5 Hz to 10 MHz, exact), so
+      no firmware change was needed; its sine is a choice. It picks timebase and ranges
+      itself, AC coupled, and puts the settings back. Generator on GPIO25 to the input
+      only. Bench cases "bode sweep delay" (0.13 dB and 0.4° up to 100 kHz) and "bode
+      sweep sine".
+- [x] Bode display: gain and phase on a log axis, points per decade, 0 dB and −180°
       markers with gain and phase margin, CSV (SW, §16)
-- [ ] Manual sweep for a generator without remote control: set it by hand, the program
+      Done: Phase drawn without jumps; margins from the lowest crossing of each kind
+      (a −180° crossing below −60 dB is ignored as noise). CSV holds all points with
+      coherence. No setting is saved with the points.
+- [x] Manual sweep for a generator without remote control: set it by hand, the program
       logs the point once the reading is steady (SW, §16)
-- [ ] Spectrum units dBm (50 Ω assumed, said so), dBu, and a reference level (SW, §15)
+      Done: "By hand": five captures in a row within 0.5 % in frequency, 0.3 dB and 3°.
+      It uses the ranges and timebase as set. Bench case "bode by hand".
+- [x] Spectrum units dBm (50 Ω assumed, said so), dBu, and a reference level (SW, §15)
+      Done: "Unit" and "Top of scale" under the spectrum's settings; the reference level
+      is the top line of the plot, following the signal or fixed, in the unit shown. No
+      bench case.
 
 ### Run 2: math, filters and screen (SW)
 - [ ] User math expressions across channels, with factor and offset on a channel, and

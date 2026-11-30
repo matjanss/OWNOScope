@@ -28,7 +28,7 @@ impl Window {
     }
 
     /// Weight of sample `i` of `n`.
-    fn weight(self, i: usize, n: usize) -> f64 {
+    pub(crate) fn weight(self, i: usize, n: usize) -> f64 {
         let x = TAU * i as f64 / n as f64;
         let cos = |a: &[f64]| a.iter().enumerate().map(|(k, &a)| a * (k as f64 * x).cos()).sum::<f64>();
         match self {
@@ -80,6 +80,41 @@ pub struct Component {
     pub hz: f64,
     /// In dB, like the spectrum it comes from.
     pub db: f32,
+}
+
+/// What the levels of the dB scale are measured against. dBm and dBu are voltages
+/// only.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub enum DbUnit {
+    /// dBV, or dBA for a current.
+    #[default]
+    Rms,
+    /// Power into 50 Ω against 1 mW.
+    Dbm,
+    /// Voltage against 0.7746 V, the voltage of 1 mW into 600 Ω.
+    Dbu,
+}
+
+impl DbUnit {
+    pub const ALL: [DbUnit; 3] = [DbUnit::Rms, DbUnit::Dbm, DbUnit::Dbu];
+
+    /// What to add to a level over 1 V or 1 A RMS, and the name of the result, for a
+    /// channel in `unit`. A current has dBA only.
+    pub fn scale(self, unit: &str) -> (f64, String) {
+        match self {
+            DbUnit::Dbm if unit == "V" => (10.0 * (1000.0f64 / 50.0).log10(), "dBm".into()),
+            DbUnit::Dbu if unit == "V" => (-10.0 * 0.6f64.log10(), "dBu".into()),
+            _ => (0.0, format!("dB{unit}")),
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            DbUnit::Rms => "dBV / dBA",
+            DbUnit::Dbm => "dBm (50 Ω)",
+            DbUnit::Dbu => "dBu",
+        }
+    }
 }
 
 /// A level in dB as an RMS value in volts or amps.
@@ -425,7 +460,7 @@ pub fn spectrum(d: &[f32], dt: f64, window: Window) -> Option<Spectrum> {
 }
 
 /// In-place radix-2 FFT; the length must be a power of two.
-fn fft(re: &mut [f64], im: &mut [f64]) {
+pub(crate) fn fft(re: &mut [f64], im: &mut [f64]) {
     let n = re.len();
     debug_assert!(n.is_power_of_two() && im.len() == n);
     // Bit-reversed order.
@@ -467,6 +502,18 @@ mod tests {
 
     fn tone(n: usize, freq: f64, amplitude: f64, offset: f64) -> Vec<f32> {
         (0..n).map(|i| (offset + amplitude * (TAU * freq * i as f64 * DT).sin()) as f32).collect()
+    }
+
+    #[test]
+    fn db_units_are_offsets_from_dbv() {
+        // 1 V RMS is 20 mW into 50 ohms.
+        let (offset, name) = DbUnit::Dbm.scale("V");
+        assert!((offset - 13.0103).abs() < 1e-3 && name == "dBm");
+        // 0.7746 V RMS is 0 dBu.
+        let (offset, name) = DbUnit::Dbu.scale("V");
+        assert!((20.0 * 0.774597f64.log10() + offset).abs() < 1e-3 && name == "dBu");
+        assert_eq!(DbUnit::Rms.scale("V"), (0.0, "dBV".into()));
+        assert_eq!(DbUnit::Dbm.scale("A"), (0.0, "dBA".into()));
     }
 
     #[test]

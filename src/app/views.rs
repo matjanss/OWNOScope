@@ -40,9 +40,24 @@ const DB_DIVS: usize = 8;
 /// Longest list of frequencies shown.
 const COMPONENTS: usize = 20;
 
-/// A level of the spectrum as text, in dB or as an RMS value in `unit`.
-fn level_text(db: f32, linear: bool, unit: &str) -> String {
-    if linear { fmt_si(spectrum::linear(db as f64), unit) } else { format!("{db:.1} dB{unit}") }
+/// How the levels of the spectrum are written.
+#[derive(Clone, Copy)]
+struct Levels {
+    linear: bool,
+    db: spectrum::DbUnit,
+    unit: &'static str,
+}
+
+impl Levels {
+    /// A level of the spectrum as text, in dB or as an RMS value.
+    fn text(self, db: f32) -> String {
+        if self.linear {
+            fmt_si(spectrum::linear(db as f64), self.unit)
+        } else {
+            let (offset, name) = self.db.scale(self.unit);
+            format!("{:.1} {name}", db as f64 + offset)
+        }
+    }
 }
 
 /// The next 1, 2 or 5 times a power of ten at or above `v`.
@@ -375,8 +390,12 @@ impl OscApp {
         let span = until - from;
         let peak = spec.peak();
         let strongest = spec.db.iter().copied().fold(f32::MIN, f32::max) as f64;
-        // Top of the scale in dB: the next 10 dB above the strongest bin.
-        let top = ((strongest / DB_PER_DIV).floor() + 1.0).max(-8.0) * DB_PER_DIV;
+        let levels = Levels { linear, db: self.s.fft_db_unit, unit };
+        let (offset, db_name) = self.s.fft_db_unit.scale(unit);
+        // Top of the scale, in the unit shown: the reference level, or the next 10 dB
+        // above the strongest bin.
+        let follows = (((strongest + offset) / DB_PER_DIV).floor() + 1.0).max(-8.0) * DB_PER_DIV;
+        let top = self.s.fft_ref.unwrap_or(follows);
         // Per division on the linear scale, which starts at zero.
         let per_div = nice_step((spectrum::linear(strongest) / DB_DIVS as f64).max(1e-6));
         let x_of = |hz: f64| plot.left() + ((hz - from) / span) as f32 * plot.width();
@@ -384,7 +403,7 @@ impl OscApp {
             let down = if linear {
                 1.0 - spectrum::linear(db) / (per_div * DB_DIVS as f64)
             } else {
-                (top - db) / (DB_PER_DIV * DB_DIVS as f64)
+                (top - db - offset) / (DB_PER_DIV * DB_DIVS as f64)
             };
             plot.top() + down as f32 * plot.height()
         };
@@ -424,7 +443,11 @@ impl OscApp {
         below(plot.center().x, Align2::CENTER_TOP, from + span / 2.0);
         below(plot.right(), Align2::RIGHT_TOP, until);
 
-        let scale = if linear { format!("{unit} RMS") } else { format!("dB{unit}") };
+        let scale = match (linear, db_name.as_str()) {
+            (true, _) => format!("{unit} RMS"),
+            (false, "dBm") => "dBm into 50 Ω".into(),
+            (false, name) => name.into(),
+        };
         let name = self.st().channel_label(source.min(1));
         let mut title = format!("FFT {name} · {} · {scale}", self.s.fft_window.label());
         if self.s.fft_mode != spectrum::TraceMode::Live {
@@ -432,7 +455,7 @@ impl OscApp {
             title.push_str(&format!(" · {} of {count}", self.s.fft_mode.label().to_lowercase()));
         }
         if let Some((hz, level)) = peak {
-            title.push_str(&format!("   peak {} {}", fmt_si(hz, "Hz"), level_text(level, linear, unit)));
+            title.push_str(&format!("   peak {} {}", fmt_si(hz, "Hz"), levels.text(level)));
             if hz >= from && hz <= until {
                 clip.circle_stroke(pos2(x_of(hz), y_of(level as f64)), 4.0, Stroke::new(1.2, pal.delay));
             }
@@ -470,7 +493,7 @@ impl OscApp {
         }
         if let Some(hz) = self.s.fft_marker {
             let level = spec.level_at(hz);
-            let mut text = format!("M {}  {}", fmt_si(hz, "Hz"), level_text(level, linear, unit));
+            let mut text = format!("M {}  {}", fmt_si(hz, "Hz"), levels.text(level));
             if let Some(r) = self.s.fft_reference {
                 let other = spec.level_at(r);
                 let difference = if linear {
@@ -516,9 +539,9 @@ impl OscApp {
             let text = format!(
                 "F1 {}  {}\nF2 {}  {}\nΔF {}  Δ {difference}",
                 fmt_si(hz[0], "Hz"),
-                level_text(db[0], linear, unit),
+                levels.text(db[0]),
                 fmt_si(hz[1], "Hz"),
-                level_text(db[1], linear, unit),
+                levels.text(db[1]),
                 fmt_si(hz[1] - hz[0], "Hz"),
             );
             pal.overlay_box(&clip, plot.left_bottom() + vec2(6.0, -6.0), Align2::LEFT_BOTTOM, &text, pal.cursor);
@@ -573,7 +596,7 @@ impl OscApp {
             let hz = from + ((p.x - plot.left()) / plot.width()) as f64 * span;
             let bin = ((hz / spec.bin_hz).round() as usize).min(spec.db.len() - 1);
             clip.line_segment([pos2(p.x, plot.top()), pos2(p.x, plot.bottom())], Stroke::new(1.0, pal.cursor));
-            let level = level_text(spec.db[bin], linear, unit);
+            let level = levels.text(spec.db[bin]);
             let text = format!("{}  {level}", fmt_si(bin as f64 * spec.bin_hz, "Hz"));
             pal.overlay_box(&clip, plot.right_bottom() - vec2(6.0, 18.0), Align2::RIGHT_BOTTOM, &text, pal.cursor);
         }
@@ -589,7 +612,7 @@ impl OscApp {
                 ui.label("No signal for the spectrum.");
                 return;
             };
-            let linear = self.s.fft_linear;
+            let levels = Levels { linear: self.s.fft_linear, db: self.s.fft_db_unit, unit };
             ui.horizontal(|ui| {
                 ui.label("A peak must rise");
                 let drag = egui::DragValue::new(&mut self.s.fft_excursion).speed(0.2).range(0.0..=60.0).suffix(" dB");
@@ -601,12 +624,12 @@ impl OscApp {
                 return;
             };
             // Frequency, level, level against the strongest, and harmonic number.
-            let mut rows = vec![["DC".to_string(), level_text(spec.db[0], linear, unit), String::new(), String::new()]];
+            let mut rows = vec![["DC".to_string(), levels.text(spec.db[0]), String::new(), String::new()]];
             let fundamental = found[0].hz;
             rows.extend(found.iter().map(|c| {
                 let harmonic = spec.harmonic(c.hz, fundamental).map_or(String::new(), |n| n.to_string());
                 let below = format!("{:.1} dB", c.db - strongest);
-                [fmt_si(c.hz, "Hz"), level_text(c.db, linear, unit), below, harmonic]
+                [fmt_si(c.hz, "Hz"), levels.text(c.db), below, harmonic]
             }));
             let heads = ["Frequency", "Level (RMS)", "To strongest", "Harmonic"];
             if ui.button("Copy").on_hover_text("As tab-separated text").clicked() {

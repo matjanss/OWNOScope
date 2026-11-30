@@ -27,6 +27,7 @@ use crate::settings::*;
 use crate::spectrum::{self, Window};
 
 mod actions;
+mod bode_window;
 mod calibration_dialog;
 mod controls;
 mod decoding;
@@ -120,6 +121,9 @@ pub struct Saved {
     fft_quality: bool,
     /// Spectrum in RMS volts or amps instead of dB.
     fft_linear: bool,
+    fft_db_unit: spectrum::DbUnit,
+    /// The level at the top of the dB scale; `None` follows the signal.
+    fft_ref: Option<f64>,
     fft_cursors: bool,
     /// Frequency cursors in hertz.
     fft_cursor: [f64; 2],
@@ -145,6 +149,7 @@ pub struct Saved {
     search_history: bool,
     log: crate::logger::Setup,
     mask: mask_window::MaskSetup,
+    bode: bode_window::BodeSetup,
 }
 
 impl Default for Saved {
@@ -190,6 +195,8 @@ impl Default for Saved {
             fft_limit_line: true,
             fft_quality: false,
             fft_linear: false,
+            fft_db_unit: Default::default(),
+            fft_ref: None,
             fft_cursors: false,
             fft_cursor: [0.0; 2],
             decode_on: false,
@@ -208,6 +215,7 @@ impl Default for Saved {
             search_history: true,
             log: Default::default(),
             mask: Default::default(),
+            bode: Default::default(),
         }
     }
 }
@@ -277,6 +285,7 @@ impl Saved {
         s.fft_from = frequency(s.fft_from).unwrap_or(0.0);
         s.fft_marker = s.fft_marker.and_then(frequency);
         s.fft_reference = s.fft_reference.and_then(frequency);
+        s.fft_ref = s.fft_ref.filter(|v| v.is_finite()).map(|v| v.clamp(-200.0, 200.0));
         s.fft_excursion = if s.fft_excursion.is_finite() { s.fft_excursion.clamp(0.0, 60.0) } else { 6.0 };
         if !s.zoom_centre.is_finite() {
             s.zoom_centre = 0.0;
@@ -286,6 +295,7 @@ impl Saved {
         s.delay.to_ch = s.delay.to_ch.min(1);
         s.search.channel = s.search.channel.min(1);
         s.mask.sanitize();
+        s.bode.sanitize();
         if !(s.log.interval.is_finite() && s.log.interval >= 0.0) {
             s.log.interval = 1.0;
         }
@@ -392,6 +402,8 @@ pub struct OscApp {
     /// The column of the log charted.
     log_shown: usize,
     show_mask: bool,
+    show_bode: bool,
+    bode: bode_window::BodeState,
     /// The spectrum over many captures, and the number of the last one in it.
     spectrum_hold: spectrum::Hold,
     held_up_to: u64,
@@ -496,6 +508,8 @@ impl OscApp {
             awake: None,
             log_shown: 0,
             show_mask: false,
+            show_bode: false,
+            bode: Default::default(),
             spectrum_hold: Default::default(),
             held_up_to: 0,
             drawing_zone: false,
@@ -576,6 +590,7 @@ impl OscApp {
             }
             self.analyze();
             self.auto_set_frame();
+            self.bode_frame();
             if self.frame.as_ref().is_some_and(|f| f.triggered) {
                 self.collect_statistics();
             }
@@ -731,6 +746,7 @@ impl OscApp {
         self.handle_keys(&ctx);
         self.check_auto_set();
         self.check_mask();
+        self.check_sweep();
         self.take_frame();
         self.rescale_frame();
         self.play_history(&ctx);
@@ -771,6 +787,7 @@ impl OscApp {
         self.search_window(&ctx);
         self.logger_window(&ctx);
         self.mask_window(&ctx);
+        self.bode_window(&ctx);
         self.components_window(&ctx);
         self.decoded_window(&ctx);
         self.keys_window(&ctx);
@@ -940,6 +957,75 @@ mod tests {
         app.on_exit();
         let xy = Saved { xy: true, persist: Persist::Infinite, cursor_mode: CursorMode::Volts, ..Saved::default() };
         draw(xy, [1360.0, 820.0]);
+    }
+
+    #[test]
+    fn the_bode_plot_collects_and_draws_in_every_mode() {
+        use bode_window::Source;
+        let ctx = egui::Context::default();
+        let mut s = Saved::default();
+        s.settings.source = SourcePref::Demo;
+        // Several periods of the demo's 1 kHz on screen.
+        s.settings.tdiv_idx = nearest_tdiv(1e-3);
+        let mut app = OscApp::build(&ctx, s, None);
+        app.show_bode = true;
+        for source in [Source::Captures, Source::Manual, Source::Sweep] {
+            app.s.bode.source = source;
+            let started = Instant::now();
+            loop {
+                for size in [[1360.0, 820.0], [900.0, 560.0]] {
+                    let input = egui::RawInput {
+                        screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size.into())),
+                        ..Default::default()
+                    };
+                    let mut output = ctx.run_ui(input, |ui| app.draw(ui));
+                    output.textures_delta.clear();
+                }
+                let enough = match source {
+                    Source::Captures => app.bode.transfer.count >= 3,
+                    Source::Manual => !app.bode.by_hand.is_empty(),
+                    Source::Sweep => true,
+                };
+                if enough {
+                    break;
+                }
+                assert!(started.elapsed().as_secs() < 20, "{source:?}: no points");
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+        }
+        // CH2 follows CH1 through a delay: the odd harmonics of the square wave.
+        app.s.bode.source = Source::Captures;
+        assert!(app.bode_points().len() > 3);
+        // A sweep without a generator ends by itself and puts the settings back.
+        let before = *app.st();
+        app.s.bode.source = Source::Sweep;
+        app.s.bode.port = "/nonexistent/port".into();
+        app.start_sweep(&ctx);
+        assert!(app.bode.running.is_some() && *app.st() != before);
+        let started = Instant::now();
+        while app.bode.running.is_some() {
+            let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
+            output.textures_delta.clear();
+            assert!(started.elapsed().as_secs() < 10, "the sweep did not give up");
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert!(app.bode.note.contains("could not open"), "{}", app.bode.note);
+        assert_eq!(*app.st(), before);
+        app.on_exit();
+    }
+
+    #[test]
+    fn the_spectrum_draws_in_other_db_units() {
+        for (fft_db_unit, fft_ref) in [(spectrum::DbUnit::Dbm, Some(20.0)), (spectrum::DbUnit::Dbu, None)] {
+            let s = Saved { fft: true, fft_db_unit, fft_ref, fft_marker: Some(1000.0), ..Saved::default() };
+            let mut app = draw(s, [1360.0, 820.0]);
+            app.show_components = true;
+            let ctx = egui::Context::default();
+            for _ in 0..2 {
+                let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
+                output.textures_delta.clear();
+            }
+        }
     }
 
     #[test]

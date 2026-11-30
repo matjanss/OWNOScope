@@ -4,6 +4,7 @@ use super::*;
 
 impl OscApp {
     pub(super) fn auto_set(&mut self) {
+        self.stop_sweep("Sweep stopped for auto set.".into());
         // Auto set works on the live signal.
         if self.opened.is_some() {
             self.close_capture();
