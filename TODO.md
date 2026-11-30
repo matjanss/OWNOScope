@@ -93,10 +93,11 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 - [x] Read the vendor's CAP, BIN and CSV waveform files, marking where one captured
       frame ends and the next begins; write CAP if it is simple (OWA, FB, SW, §10)
       Done: "Open capture…" and `--open` read them (`src/vendor.rs`); a CAP's frames
-      become the capture history, one step each. The trigger position in BIN and CAP
-      is put at the middle (its storage is not worked out), frame times are unknown.
-      Tried on Oszi Waveform Analyzer's three sample files (not committed). Writing
-      CAP left out: the vendor's program could not be used to check it.
+      become the capture history, one step each; its maximum / minimum pairs are read
+      as their middle. Frame times are unknown. Checked against files and screens of
+      OWON's program 1.1.5-cf19 and tried on Oszi Waveform Analyzer's three samples
+      (none committed). Writing CAP left out: not yet tried whether OWON's program
+      opens a file we write.
 - [x] Export to text, Excel or binary; WAV for audio tools; printing (FB, SW)
       Done: File → Export: tab-separated text, .xlsx, NumPy .npy as the binary form,
       16-bit .wav at the real sample rate. Read back with LibreOffice, Python's wave
@@ -159,6 +160,10 @@ present wiring are marked unverified in the code and in CLAUDE.md.
 Not yet in a run. Most useful first.
 
 ### Low: now and then
+- [ ] Bug: a Bode sweep with nothing on CH2 plots noise (about -100 dB, random phase)
+      without saying so; the bench wiring does this, as the sweep drives only generator
+      output 1. Stop with "no signal on CH2" instead, without mistaking a deep stopband
+      for it, and offer to drive output 2 as well as a self-test
 - [ ] Video trigger (Yes, USB, §4; needs a video signal to test)
 - [ ] Trigger coupling (FB, USB; the vendor software mentions it, support on this model
       unconfirmed)

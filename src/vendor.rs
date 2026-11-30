@@ -1,7 +1,13 @@
 //! Waveform files of OWON's own software for the VDS1022: BIN (one screen), CAP (a
 //! recording of many) and its CSV. Read only. OWON does not describe them; the layout
 //! here was learnt from Oszi Waveform Analyzer's reader and checked on its sample
-//! files. All numbers are big endian.
+//! files, and the scales, times and trigger position against files and screens of
+//! OWON's program 1.1.5-cf19 (2026-11-30, 500 µs/div). All numbers are big endian.
+//!
+//! A CAP frame holds a highest and a lowest value for each stretch of time, in that
+//! order (seen in 80 000 pairs of each of three files). Each pair is read as its
+//! middle: taken as samples they show spikes at every falling edge, and wrong
+//! frequencies.
 
 use crate::acquisition::{Frame, SourceKind};
 use crate::export::{self, Capture};
@@ -11,6 +17,9 @@ use crate::settings::{COUNTS_PER_DIV, Settings, TDIV, VDIV, VDIVS, nearest_tdiv}
 const MAGIC: &[u8] = b"SPBVDS";
 /// The vendor's screen is this many divisions wide: a record spans all of it.
 const VENDOR_HDIVS: f64 = 20.0;
+/// The trigger position is counted from the middle of the screen in these parts of a
+/// division, 1000 to the screen; positive where the trigger is left of the middle.
+const TRIGGER_PARTS: f64 = 50.0;
 const PROBES_1022: [f64; 7] = [1.0, 10.0, 20.0, 50.0, 100.0, 500.0, 1000.0];
 const VDS1022: i32 = 100;
 const BIN: i32 = 0x0100_0000;
@@ -36,6 +45,22 @@ struct Reader<'a> {
     data: &'a [u8],
     at: usize,
 }
+
+impl Stored<'_> {
+    /// Samples in time order, in converter counts.
+    fn counts(&self) -> Vec<f64> {
+        let count = |&b: &u8| (b as i8) as f64;
+        if self.pairs {
+            self.samples.as_chunks::<2>().0.iter().map(|[a, b]| (count(a) + count(b)) / 2.0).collect()
+        } else {
+            self.samples.iter().map(count).collect()
+        }
+    }
+}
+
+/// The converter's readings end here in the vendor's files (seen on a signal far too
+/// large for its range).
+const FULL_SCALE: u8 = 125;
 
 impl<'a> Reader<'a> {
     fn bytes(&mut self, n: usize) -> Result<&'a [u8], String> {
@@ -80,17 +105,21 @@ impl<'a> Reader<'a> {
 struct Stored<'a> {
     channel: usize,
     samples: &'a [u8],
+    /// The bytes are pairs of a highest and a lowest value.
+    pairs: bool,
     /// Converter counts of the 0 V line.
     zero: i32,
     range: i32,
     probe: i32,
 }
 
-/// A capture made of stored channels, `timebase` the vendor's place in the list.
-fn capture(channels: &[Stored], timebase: i32, fallback: Settings) -> Result<Capture, String> {
+/// A capture made of stored channels, `timebase` the vendor's place in the list and
+/// `trigger` its trigger position.
+fn capture(channels: &[Stored], timebase: i32, trigger: i32, fallback: Settings) -> Result<Capture, String> {
     // The vendor's list of timebases is this program's.
     let tdiv = usize::try_from(timebase).ok().and_then(|i| TDIV.get(i)).ok_or("unknown timebase")?;
-    let samples = channels.iter().map(|c| c.samples.len()).max().unwrap_or(0);
+    let waves: Vec<Vec<f64>> = channels.iter().map(Stored::counts).collect();
+    let samples = waves.iter().map(Vec::len).max().unwrap_or(0);
     if samples < 2 {
         return Err("a frame holds fewer than two samples".into());
     }
@@ -98,12 +127,13 @@ fn capture(channels: &[Stored], timebase: i32, fallback: Settings) -> Result<Cap
     let dt = span / samples as f64;
     let mut s = fallback;
     let mut ch = [None, None];
+    let mut overload = [false; 2];
     for c in &mut s.ch {
         c.on = false;
     }
-    for stored in channels {
+    for (stored, wave) in channels.iter().zip(waves) {
         let c = stored.channel;
-        if c > 1 || stored.samples.len() != samples {
+        if c > 1 || wave.len() != samples {
             return Err("the channels do not fit together".into());
         }
         let cs = &mut s.ch[c];
@@ -114,13 +144,13 @@ fn capture(channels: &[Stored], timebase: i32, fallback: Settings) -> Result<Cap
         cs.probe = *usize::try_from(stored.probe).ok().and_then(|i| PROBES_1022.get(i)).ok_or("unknown probe")?;
         let per_count = cs.vdiv() / COUNTS_PER_DIV;
         let zero = stored.zero as f64;
+        overload[c] = stored.samples.iter().any(|&b| (b as i8).unsigned_abs() >= FULL_SCALE);
         cs.offset_div = (zero / COUNTS_PER_DIV).clamp(-VDIVS / 2.0, VDIVS / 2.0);
-        ch[c] = Some(stored.samples.iter().map(|&b| (((b as i8) as f64 - zero) * per_count) as f32).collect());
+        ch[c] = Some(wave.iter().map(|&v| ((v - zero) * per_count) as f32).collect());
     }
-    // Where the trigger was is stored in a way not worked out: put it in the middle.
-    let t0 = -span / 2.0;
+    let t0 = -span / 2.0 + trigger as f64 * tdiv / TRIGGER_PARTS;
     s.tdiv_idx = nearest_tdiv(span / crate::settings::HDIVS);
-    s.hpos = 0.5;
+    s.hpos = (-t0 / (crate::settings::HDIVS * s.tdiv())).clamp(0.0, 1.0);
     s.sanitize();
     let frame = Frame {
         dt,
@@ -134,7 +164,7 @@ fn capture(channels: &[Stored], timebase: i32, fallback: Settings) -> Result<Cap
         time: 0.0,
         settings: s,
         unprocessed: [None, None],
-        overload: [false; 2],
+        overload,
     };
     Ok(Capture { frame, view: s })
 }
@@ -165,7 +195,7 @@ fn screen(mut r: Reader, fallback: Settings) -> Result<Capture, String> {
     let size = r.length()?;
     let end = r.at + size;
     r.byte()?;
-    let [_thousand, _height, timebase, _trigger] = r.ints()?;
+    let [_thousand, _height, timebase, trigger] = r.ints()?;
     r.skip_to(end)?;
     r.int()?;
     let mut channels = Vec::new();
@@ -184,9 +214,9 @@ fn screen(mut r: Reader, fallback: Settings) -> Result<Capture, String> {
         let length = usize::try_from(length).map_err(|_| "the file holds a negative length")?;
         let mut samples = Reader { data: r.data, at: 0 };
         samples.skip_to(place)?;
-        channels.push(Stored { channel, samples: samples.bytes(length)?, zero, range, probe });
+        channels.push(Stored { channel, samples: samples.bytes(length)?, pairs: false, zero, range, probe });
     }
-    capture(&channels, timebase, fallback)
+    capture(&channels, timebase, trigger, fallback)
 }
 
 /// CAP: frames one after the other.
@@ -198,7 +228,7 @@ fn recording(mut r: Reader, version: i32, fallback: Settings) -> Result<Vec<Capt
         let frame = |r: &mut Reader| -> Result<Capture, String> {
             let size = r.length()?;
             let end = r.at + size;
-            let [timebase, _trigger] = r.ints()?;
+            let [timebase, trigger] = r.ints()?;
             if version >= 3 {
                 r.byte()?;
             }
@@ -216,11 +246,11 @@ fn recording(mut r: Reader, version: i32, fallback: Settings) -> Result<Vec<Capt
                 let [_init, _screen, length, _slow, zero, range, probe] = r.ints()?;
                 r.bytes(8)?;
                 let length = usize::try_from(length).map_err(|_| "the file holds a negative length")?;
-                channels.push(Stored { channel, samples: r.bytes(length)?, zero, range, probe });
+                channels.push(Stored { channel, samples: r.bytes(length)?, pairs: true, zero, range, probe });
                 r.skip_to(next)?;
             }
             r.skip_to(end)?;
-            capture(&channels, timebase, fallback)
+            capture(&channels, timebase, trigger, fallback)
         };
         out.push(frame(&mut r).map_err(|e| format!("frame {}: {e}", n + 1))?);
     }
@@ -347,7 +377,8 @@ mod tests {
         let mut body = Vec::new();
         int(&mut body, &[100, frames]);
         for n in 0..frames {
-            let samples = [n as u8, 25, 50, 75];
+            // Two pairs of a highest and a lowest value.
+            let samples = [n as u8 + 10, n as u8, 75, 25];
             let channel = 1 + 4 + 40 + samples.len();
             int(&mut body, &[(13 + channel) as i32, 19, 0]);
             body.push(0);
@@ -367,11 +398,18 @@ mod tests {
         // 25 counts are a division; the zero line is at -50 counts.
         assert_eq!(c.frame.ch[0].as_deref().unwrap(), [0.0, 1.0, 2.0, 3.0]);
         assert_eq!(c.frame.ch[1].as_deref().unwrap(), [0.0, 5.0, 10.0, 15.0]);
+        assert_eq!(c.frame.overload, [false, false]);
+        // A sample at the end of the converter's range.
+        let mut loud = data.clone();
+        loud[31] = (-125i8) as u8;
+        assert_eq!(read(&loud, Settings::default()).unwrap()[0].frame.overload, [true, false]);
         assert_eq!(c.view.ch[0].offset_div, -2.0);
         assert_eq!((c.view.ch[1].probe, c.view.ch[1].vdiv_idx), (10.0, 6));
-        // 20 divisions of 1 ms, shown on 10 of 2 ms.
-        assert!((c.frame.dt - 5e-3).abs() < 1e-12 && (c.frame.t0 + 10e-3).abs() < 1e-12);
+        // 20 divisions of 1 ms, shown on 10 of 2 ms. The trigger lies 400 fiftieths
+        // of a division left of the middle: 2 ms after the start.
+        assert!((c.frame.dt - 5e-3).abs() < 1e-12 && (c.frame.t0 + 2e-3).abs() < 1e-12);
         assert_eq!(c.view.tdiv(), 2e-3);
+        assert!((c.view.hpos - 0.1).abs() < 1e-9);
     }
 
     #[test]
@@ -379,8 +417,9 @@ mod tests {
         let frames = read(&cap_file(3), Settings::default()).unwrap();
         assert_eq!(frames.len(), 3);
         for (n, c) in frames.iter().enumerate() {
+            // The middle of each pair, 25 counts to a volt.
             let d = c.frame.ch[0].as_ref().unwrap();
-            assert!((d[0] - n as f32 / 25.0).abs() < 1e-6 && d[3] == 3.0);
+            assert!(d.len() == 2 && (d[0] - (n as f32 + 5.0) / 25.0).abs() < 1e-6 && d[1] == 2.0, "{d:?}");
             assert!(c.frame.ch[1].is_none() && !c.view.ch[1].on);
         }
     }
