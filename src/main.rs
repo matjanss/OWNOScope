@@ -31,6 +31,7 @@ mod sweep;
 #[cfg(test)]
 mod testutil;
 mod vds1022;
+mod vendor;
 
 use std::path::PathBuf;
 

@@ -114,7 +114,10 @@ impl OscApp {
     }
 
     pub(super) fn open_capture(&mut self) {
-        let Some(path) = rfd::FileDialog::new().add_filter("CSV", &["csv"]).pick_file() else {
+        let dialog = rfd::FileDialog::new()
+            .add_filter("Captures", &["csv", "CSV", "bin", "BIN", "cap", "CAP"])
+            .add_filter("All files", &["*"]);
+        let Some(path) = dialog.pick_file() else {
             return;
         };
         self.open_file(&path);
@@ -288,16 +291,20 @@ impl OscApp {
     }
 }
 
-/// Read a saved capture; `fallback` fills in what an old file does not say.
-/// All captures a file holds.
+/// All captures a file holds: this program's CSV, or a file of OWON's software.
+/// `fallback` fills in what a file does not say.
 pub fn read_series(path: &std::path::Path, fallback: Settings) -> Result<Vec<export::Capture>, String> {
-    let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+    let data = std::fs::read(path).map_err(|e| e.to_string())?;
+    if crate::vendor::recognises(&data) {
+        return crate::vendor::read(&data, fallback);
+    }
+    let text = String::from_utf8(data).map_err(|_| "not a text file, nor one of OWON's BIN or CAP files")?;
     export::from_series(&text, fallback)
 }
 
+/// The first capture of a file.
 pub fn read_capture(path: &std::path::Path, fallback: Settings) -> Result<export::Capture, String> {
-    let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
-    export::from_csv(&text, fallback)
+    read_series(path, fallback)?.into_iter().next().ok_or_else(|| "the file holds no capture".into())
 }
 
 /// Write the next frame of the window to a PNG file.

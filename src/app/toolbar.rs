@@ -51,7 +51,10 @@ impl OscApp {
             ui.menu_button("File", |ui| {
                 if ui
                     .button("Open capture…")
-                    .on_hover_text("Look at a saved CSV capture: zoom, cursors, readings, spectrum, decoding")
+                    .on_hover_text(
+                        "Look at a saved capture (CSV, or a BIN or CAP file of OWON's software): zoom, cursors, \
+                         readings, spectrum, decoding",
+                    )
                     .clicked()
                 {
                     self.open_capture();
