@@ -83,6 +83,9 @@ saved data or needs a generator upload.
 - macOS (Apple silicon): the user confirmed the 0.1.0 release package working
   (2026-11-29).
 
+- One channel switched off: the highest sample rate stays 100 MS/s (timebase divider 1;
+  with 0 no capture arrives), but captures come about a third faster (45/s against 34/s).
+
 ## Not yet verified
 - USB access on Windows (WinUSB via Zadig). It builds in CI.
 

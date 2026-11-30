@@ -51,7 +51,7 @@ const HELP: [(&str, &str); 12] = [
     ("← →", "Time/div: faster / slower"),
     ("↑ ↓", "CH1 trace larger / smaller (volts/div)"),
     ("Shift ↑ ↓", "CH2 trace larger / smaller"),
-    ("1  2", "Show or hide CH1 / CH2"),
+    ("1  2", "Switch CH1 / CH2 on or off"),
     ("E", "Trigger edge: rising / falling"),
     ("H", "Trigger level to half of the signal"),
     ("C", "Cursors: off / time / level"),

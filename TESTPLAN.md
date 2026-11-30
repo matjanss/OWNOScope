@@ -355,6 +355,11 @@ not wait for it.
 - [ ] Zoom window, spectrum and XY close with their X and open again under Views
 - [ ] After the rename, saved settings, setups, captures and the FPGA image are still found
 
+### Run 0: daily use
+- [ ] Switch each channel off and on in the side panel and with keys 1 and 2: the box
+      greys out and says "off". (Bench "one channel": 45 captures/s alone, 34 with both,
+      1 MHz reads right either way.)
+
 ### Other platforms
 - [x] macOS (M4): download the release package; the scope connects, firmware downloads,
       live traces appear. (0.1.0, confirmed by the user 2026-11-29.)

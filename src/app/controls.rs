@@ -54,17 +54,22 @@ impl OscApp {
     pub(super) fn channel_box(&mut self, ui: &mut Ui, c: usize) {
         let colours = self.ui_colours();
         let color = colours.ch(c);
-        egui::CollapsingHeader::new(RichText::new(format!("Channel {}", c + 1)).color(color).strong())
+        let on = self.st().ch[c].on;
+        let title = format!("Channel {}{}", c + 1, if on { "" } else { " — off" });
+        // A channel that is off keeps its place, greyed out.
+        let color = if on { color } else { ui.visuals().weak_text_color() };
+        egui::CollapsingHeader::new(RichText::new(title).color(color).strong())
             .id_salt(("chbox", c))
             .default_open(true)
             .show(ui, |ui| {
                 let before = self.s.settings.ch[c];
                 let ch = &mut self.s.settings.ch[c];
+                ui.checkbox(&mut ch.on, "Channel on")
+                    .on_hover_text("Off: the scope stops sampling this channel and nothing of it is shown or measured");
+                if !ch.on {
+                    return;
+                }
                 egui::Grid::new(("chgrid", c)).num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
-                    ui.label("Show");
-                    ui.checkbox(&mut ch.on, "");
-                    ui.end_row();
-
                     ui.label(if ch.current { "Amps/div" } else { "Volts/div" });
                     ui.horizontal(|ui| {
                         if ui.small_button("−").clicked() && ch.vdiv_idx > 0 {

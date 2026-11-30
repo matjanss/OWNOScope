@@ -50,11 +50,14 @@ Rules for this run (set 2026-11-30; the user is asleep):
 
 Items, most useful first:
 
-- [ ] Switch a channel off altogether (asked 2026-11-29). "Show" already switches it
+- [x] Switch a channel off altogether (asked 2026-11-29). "Show" already switches it
       off in the scope (`SET_CHL_ON`), but the label does not say so: rename it and
       make the side panel show that the channel is off. Then measure on the scope
       whether one channel alone allows a higher sample rate (now capped at 100 MS/s)
       or at least more captures per second (§14)
+      Done: The box has "Channel on" and greys out. On the scope: one channel gives 45
+      captures/s against 34; the sample rate stays capped at 100 MS/s (divider 0 gives
+      no captures). Bench case "one channel".
 - [ ] Measure and transform only a selected stretch, e.g. between the time cursors:
       readings, statistics, spectrum (OWA, SW)
 - [ ] Trend of any reading: a chart of its value over captures, with time, next to the

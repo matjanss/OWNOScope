@@ -9,6 +9,8 @@ No Java, no Mono, no libusb: one Rust program for macOS (Apple silicon), Linux a
 
 - Live two-channel display (10 × 8 divisions), Run / Stop / Single
 - Volts/div 5 mV … 5 V (×1 … ×1000 probe), DC / AC / GND coupling, position
+- Either channel can be switched off altogether, in the scope too: about a third more
+  captures per second with one (the highest sample rate stays 100 MS/s)
 - Time/div 5 ns … 100 s, trigger point anywhere on screen (at 5 and 10 ns the screen
   holds only 5 and 10 samples; the trace between them is reconstructed). From 500 ms/div
   on the trace [rolls in](#roll-mode) as it is sampled
@@ -88,7 +90,7 @@ Keyboard (F1 or the "Keys" button shows this list):
 | ← → | Time/div: faster / slower |
 | ↑ ↓ | CH1 trace larger / smaller (volts/div) |
 | Shift ↑ ↓ | CH2 trace larger / smaller |
-| 1 2 | Show or hide CH1 / CH2 |
+| 1 2 | Switch CH1 / CH2 on or off |
 | E | Trigger edge: rising / falling |
 | H | Trigger level to half of the signal |
 | C | Cursors: off / time / level |

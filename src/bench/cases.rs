@@ -169,6 +169,61 @@ fn sine(rig: &mut Rig) -> Check {
     Ok(format!("{f:.1} Hz, crest {crest:.3}, phase {phase:.1}°, {full:.2} V and {half:.2} V"))
 }
 
+/// One channel switched off altogether: the other keeps reading correctly, and the
+/// scope hands out at least as many captures as with both.
+fn one_channel(rig: &mut Rig) -> Check {
+    rig.signal(&["square 1 1000000", "square 2 1000000"])?;
+    let mut text = Vec::new();
+    // Where the sample rate is at its limit, and where a capture is slow to fetch.
+    for tdiv in [500e-9, 200e-6] {
+        let mut rates = Vec::new();
+        for on in [[true, true], [true, false], [false, true]] {
+            let mut s = base(tdiv);
+            for c in 0..2 {
+                s.ch[c].on = on[c];
+            }
+            s.sanitize();
+            let mut frames = rig.capture(s, 1)?;
+            let from = Instant::now();
+            let first = frames[0].seq;
+            std::thread::sleep(Duration::from_millis(1500));
+            let last = rig.scope.latest().ok_or("no capture")?;
+            rates.push((last.seq - first) as f64 / from.elapsed().as_secs_f64());
+            frames = rig.capture(s, CAPTURES)?;
+            for c in 0..2 {
+                if frames.iter().any(|f| f.ch[c].is_some() != on[c]) {
+                    return Err(format!(
+                        "CH{} is {} but captures say otherwise",
+                        c + 1,
+                        if on[c] { "on" } else { "off" }
+                    ));
+                }
+            }
+            // At the fastest sample rate, a changed rate would show as a wrong frequency.
+            if tdiv < 1e-6 {
+                let all = analyses(&frames);
+                for c in (0..2).filter(|&c| on[c]) {
+                    let hz = reading(&all, c, "frequency", |m| m.freq)?;
+                    near(&format!("CH{} frequency", c + 1), hz, 1e6, 1e4)?;
+                }
+            }
+        }
+        for alone in [rates[1], rates[2]] {
+            if alone < 0.85 * rates[0] {
+                return Err(format!("{alone:.0} captures/s with one channel, {:.0} with both", rates[0]));
+            }
+        }
+        text.push(format!(
+            "{}/div: {:.0} captures/s with both, {:.0} CH1 alone, {:.0} CH2 alone",
+            fmt_si(tdiv, "s"),
+            rates[0],
+            rates[1],
+            rates[2]
+        ));
+    }
+    Ok(text.join("; "))
+}
+
 fn spectrum_of_a_square(rig: &mut Rig) -> Check {
     rig.signal(&["square 1 1000"])?;
     let frames = rig.capture(base(2e-3), 1)?;
@@ -1173,6 +1228,7 @@ pub(super) fn all() -> Vec<Case> {
     cases.push(case("roll", roll));
     cases.push(case("roll changes", roll_changes));
     cases.push(case("roll triggers", roll_triggers));
+    cases.push(case("one channel", one_channel));
     cases.push(case("peak detect", peak_detect));
     cases.push(case("high resolution", high_resolution));
     cases
