@@ -157,6 +157,8 @@ lanes.
 | 2026-11-30 | Run 3: a report saved from the live window (scope connected, generator off): settings and readings right, picture embedded (temporary hook) | Pass |
 | 2026-11-30 | Run 3, `--bench "probe corners"`: square from the generator reads −0.1 % on both channels | Pass |
 | 2026-11-30 | Runs 1 to 3 together: full `--bench` on the final build | 114 of 114 (325 s) |
+| 2026-11-30 | Bode "From captures" with `--siggen "pair 1000 delay=20us"` in the window (by you): works. A sweep with CH2 not driven gives useless points (see TODO.md); a real filter is still to be tried | Pass |
+| 2026-11-30 | OWON 1.1.5-cf19, files saved by you in `shots/owon/` (500 µs/div, 1 and 3 kHz squares, trigger at the middle and 0.5 div from the left, CH2 ×10): BIN and CSV give identical samples (all 5000, both channels) and times; scales, probe, zero lines and 20-division record agree with the screenshots; trigger position found (fiftieths of a division from the middle). CAP: frames are max/min pairs, first read as samples (spikes, CH1 1222 Hz in one frame), fixed: all 100 frames of both files read 999.4–1000.0 Hz and 2999–3002 Hz. A clipped channel reaches ±125 counts and is now marked | Pass after two fixes |
 
 **The generator as a reference.** Frequencies, duty cycles, delays and serial data are
 reliable. Levels are not: the DAC read 0.08 V for 0 and 2.40 V for 2.5. Its sine runs
@@ -459,9 +461,10 @@ not wait for it.
       on; stop the scope: it blanks again. macOS and Windows not tried at all.
 
 ### Files and reports (run 3)
-- [ ] Open BIN, CAP and CSV files saved by OWON's own software from your scope: levels,
-      scales and times as in that program; step through a CAP's frames. Where is the
-      trigger really? (Only another program's three sample files have been read.)
+- [x] BIN, CAP and CSV files saved by OWON's own software: levels, scales, times and
+      trigger position. (Done at 500 µs/div.)
+- [ ] The same files in the window: open each, step through a CAP's frames. Another
+      timebase, a trigger moved right of the middle, AC coupling, one channel off.
 - [ ] File → Export in each format, opened in the program you would use; a WAV in an
       audio editor.
 - [ ] "Test report…" opened in a browser, also with statistics and a mask test;

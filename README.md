@@ -320,8 +320,10 @@ File → **Open capture…** (and `--open`) also reads the files of OWON's VDS10
 software:
 
 - **BIN** (one screen) and **CAP** (a recording): a CAP's frames become the capture
-  history, so each step of the history is one frame. The position of the trigger is not
-  worked out: it is put in the middle. Times of the frames are not known.
+  history, so each step of the history is one frame. Times of the frames are not known.
+  A CAP holds a highest and a lowest value for each stretch of time (2000 pairs per
+  frame); each pair is shown as its middle, so a pulse shorter than a stretch shows at
+  half its height at most.
 - Its **CSV**, with times and values in the units of its header.
 
 Files of other scope models are refused. Writing OWON's formats is not supported.

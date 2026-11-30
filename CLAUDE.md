@@ -107,6 +107,11 @@ saved data or needs a generator upload.
   2 µs delay comes out as 0, so use the delay in its answer. Its sine is far from the
   frequency asked for (127 Hz for 200).
 
+- OWON's files (program 1.1.5-cf19): 20 divisions per record, trigger position in
+  fiftieths of a division from the middle (positive = left), CAP frames are
+  (max, min) pairs, converter ends at ±125 counts. The program is installed in
+  `/opt/owon-vds-tiny`.
+
 - Without new generator firmware, any single-line waveform can be sent with `pulse`
   commands (`at=` places them) and shown upside down with the channel's invert.
 
