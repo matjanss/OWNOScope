@@ -14,6 +14,9 @@ Targets macOS (Apple silicon), Linux, Windows. No libusb, no Java/Mono.
   (changes the user's calibration file, and needs the inputs disconnected: ask first)
 - With the signal generator wired up: `--bench [name]`, `--siggen "<commands>"`
 - Screenshots need an unblanked screen; they give up after 60 s
+- A terminal inside the VSCodium snap sets `XDG_DATA_HOME` to the snap's folder: set
+  it to `~/.local/share` to use the settings, firmware and calibration of the app as
+  the user starts it
 - Release packages: built only for version tags (`.github/workflows/release.yml`; uses
   paid-rate CI minutes). Existing tag: `gh workflow run release -f tag=vX.Y.Z`
 
