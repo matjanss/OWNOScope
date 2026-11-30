@@ -47,6 +47,7 @@ impl OscApp {
             self.display_box(ui);
             self.references_box(ui);
             self.decode_box(ui);
+            self.history_box(ui);
             self.connection_box(ui);
         });
     }

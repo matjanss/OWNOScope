@@ -11,6 +11,7 @@ mod demo;
 mod export;
 mod firmware;
 mod headless;
+mod history;
 mod measure;
 mod persistence;
 mod processing;
@@ -130,8 +131,8 @@ fn main() -> eframe::Result {
     // Read it now, so that errors show before the window opens.
     let open = open.map(|path| {
         let fallback = settings::Settings::default();
-        match app::read_capture(&path, fallback) {
-            Ok(capture) => (capture, path),
+        match app::read_series(&path, fallback) {
+            Ok(_) => path,
             Err(e) => {
                 eprintln!("could not open {}: {e}", path.display());
                 std::process::exit(2);

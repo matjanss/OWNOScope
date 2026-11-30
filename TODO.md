@@ -68,10 +68,14 @@ Items, most useful first:
       Done: The Trend window (button under Statistics and beside the delay) replaces
       the delay histogram; it holds the last 10000 triggered captures, times included.
       No bench case of its own: capture times are checked by "capture history".
-- [ ] Capture history: keep the last N captures with their times (memory limit shown),
+- [x] Capture history: keep the last N captures with their times (memory limit shown),
       stop and step back and forth through them, play them, save and open a series.
       With Normal triggering this stands in for segmented memory; show the dead time
       between captures (FB, SW, §17)
+      Done: 500 captures unless chosen otherwise (about 20 MB; none to 10000). A
+      change of ranges or timebase starts the list again. Statistics and persistence
+      ignore stepping. A series is one CSV file of whole records. Bench case "capture
+      history".
 - [ ] Search and mark in the capture and the history: edges, pulse width, runt,
       frequency or any reading outside limits, the rarest value; step through the
       matches (SW, §17; after the history)

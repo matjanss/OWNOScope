@@ -44,7 +44,7 @@ impl OscApp {
         self.draw_references(&clip, plot, &t_to_x, &v_to_y);
         if self.uses_raster() {
             self.draw_persistence(&clip, plot);
-        } else if self.s.persist == Persist::Recent && self.history.len() > 1 {
+        } else if self.s.persist == Persist::Recent && self.viewing.is_none() && self.history.len() > 1 {
             let n = self.history.len();
             for (k, old) in self.history.iter().take(n - 1).enumerate() {
                 let fade = (k as f32 + 1.0) / n as f32;
@@ -246,6 +246,9 @@ impl OscApp {
         };
         let rate = fmt_si(self.sample_rate(), "S/s");
         info.push((format!("{}/div  {rate}{how}", fmt_knob(st.tdiv(), "s")), pal.text));
+        if let Some((i, n)) = self.history_place() {
+            info.push((format!("History {} of {n}", i + 1), pal.demo));
+        }
         let tstate = match &self.frame {
             Some(f) if f.rolling => "Roll",
             Some(f) if f.triggered => "Trig'd",

@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 use crate::calibration;
 use crate::demo::Demo;
 use crate::firmware;
+use crate::history::History;
 use crate::measure;
 use crate::processing::{self, Averager};
 use crate::settings::{Coupling, HDIVS, Settings, Slope, SourcePref, TrigKind, TrigMode, TriggerSettings, WidthIs};
@@ -130,6 +131,8 @@ pub struct Shared {
     pub settings: Mutex<Settings>,
     pub generation: AtomicU64,
     pub latest: Mutex<Option<Arc<Frame>>>,
+    /// The newest captures, for looking back.
+    pub history: Mutex<History>,
     pub status: Mutex<Status>,
     pub waiting: AtomicBool,
     pub single_done: AtomicBool,
@@ -151,6 +154,7 @@ impl Shared {
             settings: Mutex::new(settings),
             generation: AtomicU64::new(1),
             latest: Mutex::new(None),
+            history: Default::default(),
             status: Mutex::new(Status::Starting),
             waiting: AtomicBool::new(false),
             single_done: AtomicBool::new(false),
@@ -640,7 +644,9 @@ impl Runner {
         let mode = frame.settings.trigger.mode;
         let average = frame.settings.averaged() as usize;
         let complete = average <= 1 || self.averager.len() >= average;
-        *self.shared.latest.lock().unwrap() = Some(Arc::new(frame));
+        let frame = Arc::new(frame);
+        self.shared.history.lock().unwrap().push(frame.clone());
+        *self.shared.latest.lock().unwrap() = Some(frame);
         self.shared.frames.fetch_add(1, Ordering::Relaxed);
         let s = self.shared.settings.lock().unwrap();
         // A forced capture ends a single shot too, however far the average got.

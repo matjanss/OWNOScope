@@ -365,6 +365,9 @@ not wait for it.
 - [ ] "Trend": pick CH1 frequency, CH2 mean, a math reading and the delay; chart,
       histogram, pointer readout; "Save values…" and "Save histogram…" open in a
       spreadsheet. (Screen not yet looked at.)
+- [ ] Capture history: stop and step with the buttons, slider and PgUp / PgDn; play at
+      each speed; "Save series" and open it; the times and "not seen" make sense; also
+      in a 900 x 560 window. (Bench "capture history"; screen not yet looked at.)
 
 ### Other platforms
 - [x] macOS (M4): download the release package; the scope connects, firmware downloads,

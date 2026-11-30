@@ -20,10 +20,12 @@ enum Action {
     HalfLevel,
     Cursors,
     Help,
+    /// Captures back or forth in the history.
+    History(isize),
 }
 
 /// Key, whether Shift is held, what it does.
-const KEYS: [(Key, bool, Action); 16] = [
+const KEYS: [(Key, bool, Action); 18] = [
     // Shifted keys come first: a pattern without Shift also matches with it.
     (Key::ArrowUp, true, Action::Volts(1, -1)),
     (Key::ArrowDown, true, Action::Volts(1, 1)),
@@ -41,9 +43,11 @@ const KEYS: [(Key, bool, Action); 16] = [
     (Key::H, false, Action::HalfLevel),
     (Key::C, false, Action::Cursors),
     (Key::F1, false, Action::Help),
+    (Key::PageUp, false, Action::History(-1)),
+    (Key::PageDown, false, Action::History(1)),
 ];
 
-const HELP: [(&str, &str); 12] = [
+const HELP: [(&str, &str); 13] = [
     ("Space", "Run / Stop"),
     ("S", "Single capture"),
     ("F", "Force trigger (Normal and Single)"),
@@ -55,6 +59,7 @@ const HELP: [(&str, &str); 12] = [
     ("E", "Trigger edge: rising / falling"),
     ("H", "Trigger level to half of the signal"),
     ("C", "Cursors: off / time / level"),
+    ("PgUp PgDn", "Capture history: one back / forth"),
     ("F1", "This list"),
 ];
 
@@ -112,6 +117,7 @@ impl OscApp {
                 }
             }
             Action::Help => self.show_keys = !self.show_keys,
+            Action::History(by) => self.step_history(by),
         }
     }
 

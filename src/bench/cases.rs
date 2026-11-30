@@ -246,6 +246,37 @@ fn gated_readings(rig: &mut Rig) -> Check {
     Ok(text.join(", "))
 }
 
+/// Every triggered capture goes into the history with its time; saved and read again
+/// they are the same.
+fn capture_history(rig: &mut Rig) -> Check {
+    rig.signal(&["clear", "pulse 1 100us 100us", "run period=200ms"])?;
+    let mut s = base(100e-6);
+    (s.trigger.mode, s.hpos) = (TrigMode::Normal, 0.3);
+    rig.scope.shared.history.lock().unwrap().set_limit(8);
+    rig.capture(s, 10)?;
+    let kept: Vec<Arc<Frame>> = rig.scope.shared.history.lock().unwrap().frames().cloned().collect();
+    rig.scope.shared.history.lock().unwrap().set_limit(0);
+    if kept.len() != 8 || kept.iter().any(|f| !f.triggered || f.settings != s) {
+        return Err(format!("{} captures kept", kept.len()));
+    }
+    // One burst each 200 ms, so one capture for each.
+    let steps: Vec<f64> = kept.windows(2).map(|w| w[1].time - w[0].time).collect();
+    for step in &steps {
+        near("time from one capture to the next", *step, 0.2, 0.06)?;
+    }
+    let text = export::to_series(kept.iter().map(|f| &**f));
+    let back = export::from_series(&text, s)?;
+    let same = |(a, b): (&export::Capture, &Arc<Frame>)| {
+        (a.frame.time - b.time).abs() < 1e-5
+            && a.frame.ch[0].as_ref().zip(b.ch[0].as_ref()).is_some_and(|(x, y)| x.len() == y.len())
+    };
+    if back.len() != 8 || !back.iter().zip(&kept).all(same) {
+        return Err("the saved series reads back differently".into());
+    }
+    let mean = steps.iter().sum::<f64>() / steps.len() as f64;
+    Ok(format!("8 kept, {} apart, {:.0} kB as a file", fmt_si(mean, "s"), text.len() as f64 / 1e3))
+}
+
 fn spectrum_of_a_square(rig: &mut Rig) -> Check {
     rig.signal(&["square 1 1000"])?;
     let frames = rig.capture(base(2e-3), 1)?;
@@ -1252,6 +1283,7 @@ pub(super) fn all() -> Vec<Case> {
     cases.push(case("roll triggers", roll_triggers));
     cases.push(case("one channel", one_channel));
     cases.push(case("readings between cursors", gated_readings));
+    cases.push(case("capture history", capture_history));
     cases.push(case("peak detect", peak_detect));
     cases.push(case("high resolution", high_resolution));
     cases

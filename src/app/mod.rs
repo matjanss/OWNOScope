@@ -29,6 +29,7 @@ mod controls;
 mod decoding;
 mod display;
 mod firmware_dialog;
+mod history_bar;
 mod keys;
 mod readouts;
 mod references;
@@ -38,7 +39,7 @@ mod toolbar;
 mod trend;
 mod views;
 
-pub use actions::read_capture;
+pub use actions::read_series;
 
 /// `cursor_ch` value for voltage cursors on the math trace.
 const MATH_CURSOR: usize = 2;
@@ -114,6 +115,8 @@ pub struct Saved {
     logic_trace: bool,
     /// What the trend window shows.
     trend: trend::TrendOf,
+    /// Captures kept for looking back; 0 for none.
+    history_length: usize,
 }
 
 impl Default for Saved {
@@ -161,6 +164,7 @@ impl Default for Saved {
             logic: Default::default(),
             logic_trace: true,
             trend: Default::default(),
+            history_length: crate::history::DEFAULT_LENGTH,
         }
     }
 }
@@ -224,6 +228,7 @@ impl Saved {
         s.delay.from_ch = s.delay.from_ch.min(1);
         s.delay.to_ch = s.delay.to_ch.min(1);
         s.trend.trace = s.trend.trace.min(trend::DELAY);
+        s.history_length = s.history_length.min(*crate::history::LENGTHS.last().unwrap());
     }
 }
 
@@ -304,6 +309,12 @@ pub struct OscApp {
     /// What to return to from each area zoomed into.
     zoom_back: Vec<views::Zoomed>,
     history: std::collections::VecDeque<Arc<Frame>>,
+    /// The number of the capture from the history on screen, while looking back.
+    viewing: Option<u64>,
+    /// When the last step of playing the history was taken.
+    playing: Option<Instant>,
+    /// Captures played per second.
+    play_rate: f64,
     screen: display::Screen,
     /// Whether the window is dark, as last drawn.
     dark: bool,
@@ -328,7 +339,7 @@ impl OscApp {
         cc: &eframe::CreationContext<'_>,
         screenshot: Option<PathBuf>,
         setup: Option<Saved>,
-        open: Option<(export::Capture, PathBuf)>,
+        open: Option<PathBuf>,
     ) -> Self {
         let mut s: Saved = if let Some(setup) = setup {
             setup
@@ -341,8 +352,8 @@ impl OscApp {
             s.settings.source = SourcePref::Demo;
         }
         let mut app = Self::build(&cc.egui_ctx, s, screenshot);
-        if let Some((capture, path)) = open {
-            app.show_capture(capture, &path);
+        if let Some(path) = open {
+            app.open_file(&path);
         }
         app
     }
@@ -392,6 +403,9 @@ impl OscApp {
             opened: None,
             zoom_back: Vec::new(),
             history: Default::default(),
+            viewing: None,
+            playing: None,
+            play_rate: 10.0,
             screen: Default::default(),
             dark: true,
             image_request: None,
@@ -419,6 +433,9 @@ impl OscApp {
     /// Send changed settings to the acquisition thread.
     fn push_settings(&mut self) {
         self.s.settings.sanitize();
+        if self.opened.is_none() {
+            self.shared.history.lock().unwrap().set_limit(self.s.history_length);
+        }
         if self.pushed != Some(self.s.settings) {
             *self.shared.settings.lock().unwrap() = self.s.settings;
             self.shared.generation.fetch_add(1, Ordering::Release);
@@ -429,6 +446,12 @@ impl OscApp {
     fn take_frame(&mut self) {
         // An opened capture stays until Run.
         if self.opened.is_some() {
+            return;
+        }
+        if self.st().running {
+            (self.viewing, self.playing) = (None, None);
+        } else if self.viewing.is_some() {
+            // Looking back: a capture still on its way does not take the screen.
             return;
         }
         if self.shared.single_done.swap(false, Ordering::Relaxed) {
@@ -580,6 +603,7 @@ impl OscApp {
         self.check_auto_set();
         self.take_frame();
         self.rescale_frame();
+        self.play_history(&ctx);
         self.analyze();
         self.update_persistence(&ctx);
 
@@ -603,6 +627,7 @@ impl OscApp {
             self.side_panel(ui);
         });
         egui::Panel::bottom("bottom").show(ui, |ui| {
+            self.history_bar(ui);
             self.bottom_panel(ui);
             ui.add_space(4.0);
         });
@@ -701,7 +726,7 @@ mod tests {
             assert_eq!(definitions.families[&egui::FontFamily::Proportional][0], "IBMPlexSans-Regular");
             for font in [FontId::proportional(13.0), FontId::monospace(13.0)] {
                 let missing: String =
-                    "ΩµσΔ→←↑↓↗↘×÷−±≥≤≈·…—–°²■▶●".chars().filter(|&c| !f.has_glyph(&font, c)).collect();
+                    "ΩµσΔ→←↑↓↗↘×÷−±≥≤≈·…—–°²■▶◀●".chars().filter(|&c| !f.has_glyph(&font, c)).collect();
                 assert!(missing.is_empty(), "missing in {:?}: {missing}", font.family);
             }
         });
@@ -1215,6 +1240,63 @@ mod tests {
         app.stats.add(1e-6, 5.0);
         let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
         output.textures_delta.clear();
+        app.on_exit();
+    }
+
+    #[test]
+    fn the_history_is_stepped_through_played_saved_and_opened() {
+        let mut app = draw(Saved { statistics: true, ..Saved::default() }, [1360.0, 820.0]);
+        let ctx = egui::Context::default();
+        let pass = |app: &mut OscApp| {
+            let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
+            output.textures_delta.clear();
+        };
+        app.s.settings.running = false;
+        pass(&mut app);
+        let n = app.shared.history.lock().unwrap().len();
+        assert!(n >= 3, "{n}");
+        let counted = app.stats.n;
+        app.step_history(-1);
+        pass(&mut app);
+        assert_eq!(app.history_place(), Some((n - 2, n)));
+        let seq = |app: &OscApp, i: usize| app.shared.history.lock().unwrap().get(i).unwrap().seq;
+        assert_eq!(app.frame.as_ref().unwrap().seq, seq(&app, n - 2));
+        app.step_history(-1000);
+        pass(&mut app);
+        assert_eq!(app.history_place(), Some((0, n)));
+        // Looking back adds nothing to the statistics.
+        assert_eq!(app.stats.n, counted);
+        // Playing goes forth to the end and stops there.
+        app.play_rate = 1000.0;
+        app.playing = Some(Instant::now());
+        let started = Instant::now();
+        while app.playing.is_some() {
+            assert!(started.elapsed().as_secs() < 10);
+            std::thread::sleep(std::time::Duration::from_millis(2));
+            pass(&mut app);
+        }
+        assert_eq!(app.history_place(), Some((n - 1, n)));
+
+        // All of it into a file and back.
+        let text = export::to_series(app.shared.history.lock().unwrap().frames().map(|f| &**f));
+        let file = std::env::temp_dir().join(format!("ownoscope-series-{}.csv", std::process::id()));
+        std::fs::write(&file, text).unwrap();
+        let times: Vec<f64> = app.shared.history.lock().unwrap().frames().map(|f| f.time).collect();
+        app.s.history_length = 0;
+        app.open_file(&file);
+        let _ = std::fs::remove_file(&file);
+        pass(&mut app);
+        assert_eq!(app.history_place(), Some((n - 1, n)));
+        app.step_history(-1);
+        pass(&mut app);
+        let f = app.frame.clone().unwrap();
+        assert!(f.source == SourceKind::File && (f.time - times[n - 2]).abs() < 1e-3);
+        // Run leaves the file and the history behind.
+        app.s.history_length = 100;
+        app.toggle_run();
+        pass(&mut app);
+        assert!(app.viewing.is_none());
+        assert!(app.shared.history.lock().unwrap().frames().all(|f| f.source == SourceKind::Demo));
         app.on_exit();
     }
 

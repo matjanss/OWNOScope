@@ -46,6 +46,11 @@ pub struct Capture {
 /// The part of a capture that `view` shows: `time_s,ch1_V,ch2_V`, with `_A` for a
 /// channel that shows current.
 pub fn to_csv(f: &Frame, view: &Settings) -> String {
+    csv(f, view, false)
+}
+
+/// `whole`: every sample of the record, also those beside the screen.
+fn csv(f: &Frame, view: &Settings, whole: bool) -> String {
     let (t_left, t_right) = (view.t_left(), view.t_right());
     let len = f.ch.iter().flatten().map(|d| d.len()).max().unwrap_or(0);
     let info = Info {
@@ -63,7 +68,7 @@ pub fn to_csv(f: &Frame, view: &Settings) -> String {
         }
     }
     out.push('\n');
-    for i in f.range(t_left, t_right, len) {
+    for i in if whole { 0..len } else { f.range(t_left, t_right, len) } {
         out.push_str(&format!("{:.9e}", f.t0 + i as f64 * f.dt));
         for (d, ch) in f.ch.iter().zip(&f.settings.ch).filter_map(|(d, ch)| Some((d.as_ref()?, ch))) {
             let v = d.get(i).copied().unwrap_or(f32::NAN);
@@ -161,6 +166,32 @@ pub fn from_csv(text: &str, fallback: Settings) -> Result<Capture, String> {
         overload: info.as_ref().map_or([false; 2], |(i, _)| i.overload),
     };
     Ok(Capture { frame, view })
+}
+
+/// Several captures in one file: each as `to_csv` writes it, but with its whole
+/// record, one after the other.
+pub fn to_series<'a>(frames: impl Iterator<Item = &'a Frame>) -> String {
+    frames.map(|f| csv(f, &f.settings, true)).collect()
+}
+
+/// Read a file with one capture or several.
+pub fn from_series(text: &str, fallback: Settings) -> Result<Vec<Capture>, String> {
+    // Where each capture's settings line begins.
+    let mut starts: Vec<usize> = text.match_indices(MARK).map(|(i, _)| i).collect();
+    starts.retain(|&i| i == 0 || matches!(text.as_bytes()[i - 1], b'\n' | b'"'));
+    if starts.len() < 2 {
+        return Ok(vec![from_csv(text, fallback)?]);
+    }
+    let ends = starts.iter().skip(1).copied().chain([text.len()]);
+    starts
+        .iter()
+        .zip(ends)
+        .enumerate()
+        .map(|(n, (&from, to))| {
+            let part = text[from..to].trim_end_matches('"');
+            from_csv(part, fallback).map_err(|e| format!("capture {}: {e}", n + 1))
+        })
+        .collect()
 }
 
 /// Choose timebase, trigger point and vertical scales that show a whole record.

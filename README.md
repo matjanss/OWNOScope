@@ -37,6 +37,10 @@ No Java, no Mono, no libusb: one Rust program for macOS (Apple silicon), Linux a
   statistics and voltage cursors
 - Trend of any reading (and of the delay) over the triggered captures: a chart of its
   value against time and a histogram, each saved as CSV
+- Capture history: the newest 100 to 10000 captures (500 unless chosen otherwise, about
+  20 MB) are kept with their times. Stop, then step or play through them (PgUp /
+  PgDn), see the time between two and how much of it went unseen, and save or open the
+  series. With Normal triggering it stands in for segmented memory, with dead time
 - Time and level cursors, overload warning
 - "Measure between them" under the time cursors limits readings, statistics, delay and
   spectrum to that stretch of the signal; the rest of the screen is dimmed
@@ -98,6 +102,7 @@ Keyboard (F1 or the "Keys" button shows this list):
 | E | Trigger edge: rising / falling |
 | H | Trigger level to half of the signal |
 | C | Cursors: off / time / level |
+| PgUp PgDn | Capture history: one back / forth |
 
 Keys are ignored while a control has the keyboard focus (for example while typing a number).
 
@@ -175,7 +180,8 @@ in the samples. (For roll mode see above.)
 files), holds the settings the capture was made with (the timebase in
 seconds per division) and what the screen showed; skip it in other programs. Below it
 is plain CSV: `time_s` from the trigger point, then `ch1_V` / `ch2_V` (`_A` for a
-current channel). Files without the first line, as older versions wrote them, open
+current channel). A saved series from the capture history holds one such block after
+the other, each with its time in the first line. Files without the first line, as older versions wrote them, open
 too, with timebase and scales chosen to show the whole signal.
 
 ## Decoder files
