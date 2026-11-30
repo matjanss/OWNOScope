@@ -34,8 +34,9 @@ No Java, no Mono, no libusb: one Rust program for macOS (Apple silicon), Linux a
 - **Delay measurement** from an edge on one channel to the next edge on the other
   (or the same) channel, with running mean / min / max / σ statistics, a trend line
   and a histogram
-- Math trace: CH1 + − × ÷ CH2, or inverted CH1 / CH2, with its own readings,
-  statistics and voltage cursors
+- Math trace: CH1 + − × ÷ CH2, inverted CH1 / CH2, or a [formula](#math-formulas)
+  (arithmetic, derivative, integral, logic), with its own readings, statistics and
+  voltage cursors
 - Trend of any reading (and of the delay) over the triggered captures: a chart of its
   value against time and a histogram, each saved as CSV
 - Capture history: the newest 100 to 10000 captures (500 unless chosen otherwise, about
@@ -100,13 +101,18 @@ No Java, no Mono, no libusb: one Rust program for macOS (Apple silicon), Linux a
 - Logic thresholds for decoding, automatic or set by hand with hysteresis, shown as
   dashed lines with the resulting logic trace
 - Auto set that locks on to the signal (ranges, timebase, trigger)
-- Averaging (2 … 64 captures) and a software low-pass filter per channel
+- Averaging (2 … 64 captures) and a software filter per channel: low-pass, high-pass,
+  band-pass or band-stop, without phase shift, 3 dB down at the cut-offs (gentle slopes;
+  at the ends of a record a narrow filter has not settled)
 - [Peak detect and high resolution](#peak-detect-and-high-resolution), and
   [self-calibration](#self-calibration) of the zero line
 - The zoom window, spectrum and XY plot close with the × in their top right corner
 - Dark or light appearance, following the system or chosen under File → Settings; in
   light, the scope screen can stay dark. Each has its own trace colours
-- CSV and PNG export, saved setups, device log
+- CSV and PNG export, a drawing (SVG) of the whole capture, also what lies beside the
+  screen, saved setups, device log
+- The screen stays awake while the scope is connected and running (File → Settings)
+- In the XY view, the phase by which CH2 lags or leads CH1
 - Open a saved capture (File → Open capture) in place of the live signal: zoom,
   cursors, readings, spectrum and decoding work on it; Run goes back to the live
   signal and the settings it had
@@ -140,6 +146,30 @@ Keyboard (F1 or the "Keys" button shows this list):
 | N / Shift N | Search: next / previous match |
 
 Keys are ignored while a control has the keyboard focus (for example while typing a number).
+
+## Math formulas
+
+Choose "Formula" as the math trace and type an expression, or start from one in the ▼
+list.
+
+| | |
+| --- | --- |
+| Values | `ch1`, `ch2` (in volts or amps), `t` (seconds from the trigger), `pi`, numbers such as `2.5`, `1e-3`, `10k`, `4u` |
+| Arithmetic | `+ - * / ^`, brackets; `×` and `÷` work too |
+| Functions | `abs`, `sqrt`, `exp`, `ln`, `log10`, `min(a, b)`, `max(a, b)`, `mean(x)` (of the whole record) |
+| Calculus | `diff(x)` per second, `int(x)` from the first sample of the record, `smooth(x, samples)` |
+| Logic | `x > y`, `x < y`, `and` (`&`), `or` (`\|`), `xor`, `not`; results are 0 and 1 |
+
+- Factor and offset of a channel are written in the formula: `ch1 * 100 - 2.5`. The
+  channel itself stays as it is.
+- `and`, `or`, `xor`, `not` and `logic(x)` turn a signal into levels with a threshold
+  half way up its swing; `logic(x, 1.4)` sets it. A line that hardly changes is compared
+  with 1.5.
+- The unit follows from the operations (`ch1 * ch2` of volts and amps is W, `diff` V/s,
+  `int` Vs) and is left out where there is none to give.
+- The scale fits the values unless fixed. Division by zero leaves a gap.
+- A derivative of 8-bit samples is noisy: `diff(smooth(ch1, 9))` helps.
+- `int(ch1 - mean(ch1))` keeps a slope when the record does not hold whole periods.
 
 ## Bode plot
 
@@ -385,7 +415,8 @@ against known signals:
 
 It covers levels, square waves and their readings, delay and phase, sine, spectrum,
 serial, I2C, SPI, CAN, LIN and 1-Wire decoding, the history, search, logger, mask test,
-cursor gating, reference comparison, spectrum quality, `--capture`, the Bode plot,
+cursor gating, reference comparison, spectrum quality, `--capture`, the Bode plot, math
+formulas, filters, the XY phase,
 pulses, pulse-width, slope and far-level triggers, holdoff, auto set, Single, Force and
 roll mode. Captures of failed tests are saved in `shots/bench/`. Close the
 OWNO Scope window first, as only one program can use the scope. On macOS and Windows
@@ -429,7 +460,9 @@ recommended extensions (rust-analyzer, CodeLLDB, Even Better TOML).
 | `src/decode.rs`, `src/decode/` | logic levels; UART, I2C, SPI, CAN, LIN and 1-Wire decoding |
 | `src/headless.rs` | checks without the window |
 | `src/bench/` | bench tests with the signal generator |
-| `src/processing.rs` | high resolution, low-pass filter and averaging |
+| `src/processing.rs` | high resolution, filters and averaging |
+| `src/formula.rs` | math expressions |
+| `src/picture.rs` | the drawing of a whole capture |
 | `src/calibration.rs` | self-calibration and its file |
 | `src/export.rs` | saving and opening captures (CSV) |
 | `src/measure.rs` | measurements, including delay statistics |

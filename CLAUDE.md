@@ -35,6 +35,8 @@ Targets macOS (Apple silicon), Linux, Windows. No libusb, no Java/Mono.
   features; the capture thread feeds history, mask test and logger so none misses a
   capture while the window is idle; `src/capture.rs` `--capture`; `src/awake.rs`,
   `src/beep.rs`
+- `src/formula.rs` math expressions (`MathOp::Formula`, kept `Copy` in a fixed buffer),
+  `src/picture.rs` SVG of a whole capture
 - `src/bode.rs` frequency response (pure), `src/sweep.rs` its stepped sweep (a state
   machine like auto set), `src/generator.rs` the signal generator over serial (used by
   the sweep and the bench)
@@ -58,7 +60,7 @@ commands over USB serial; commands in its README. In that folder: `pio test -e n
   belong to the PSRAM.
 - Uploaded and checked 2026-11-29; uploaded again 2026-11-30 with the `can`, `lin` and
   `onewire` commands.
-- `--bench` has 110 tests (about 5 min; all passed 2026-11-30); the two
+- `--bench` has 113 tests (about 5 min; all passed 2026-11-30); the two
   auto set bugs listed in TODO.md make single cases fail now and then.
   If many cases read the other channel, the probes are swapped; if only fast squares
   fail on one channel, look at its ground clip. Run it after changes to capture, trigger, readings,

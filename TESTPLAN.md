@@ -147,6 +147,9 @@ lanes.
 | 2026-11-30 | Run 1: `cargo test`: 222 tests (transfer function on noise and square waves through a simulated filter, sweep with ranging, margins, the Bode window in its three modes, dB units); `cargo clippy` clean | Pass |
 | 2026-11-30 | Run 1, `--bench bode`: sweep with CH2 2 µs late, 20 Hz to 100 kHz: gain within 0.13 dB, phase within 0.41° (13 points in 9 s); sine sweep with CH2 at −6 dB and upside down: −5.9 dB and 180° from 127 Hz to 80 kHz; from captures of a 1 kHz square: 18 points to 28 kHz; by hand: 3 of 3 points | 4 of 4 pass |
 | 2026-11-30 | Run 1, live window: a sweep from the window with CH2 not driven runs and shows its points (screenshot); a margin from noise at −100 dB was shown, since fixed (crossings below −60 dB ignored). Demo "From captures" screenshot | Pass |
+| 2026-11-30 | Run 2: `cargo test`: 233 tests (formula parser, evaluation, units and limits, filters' responses and phase, XY phase, the SVG drawing); `cargo test blanking_is_held -- --ignored` and `sleep_is_held`; `cargo clippy` clean | Pass |
+| 2026-11-30 | Run 2 on the scope, `--bench`: formulas on two squares a quarter period apart (XOR 2000 Hz, AND 0.250, integral 966 µVs), 1 kHz square through the filters (high-pass mean −0.03 V, band-pass 3000 Hz, band-stop leaves 0.2 % of the third harmonic), XY phase 45.01° for 45° | Pass |
+| 2026-11-30 | Run 2: the live window holds off screen blanking (listed by `gnome-session-inhibit`) and no longer after it ended; screenshots of the XY phase and of a formula with a high-pass (demo); a drawing of a demo capture rendered with Inkscape | Pass |
 
 **The generator as a reference.** Frequencies, duty cycles, delays and serial data are
 reliable. Levels are not: the DAC read 0.08 V for 0 and 2.40 V for 2.5. Its sine runs
@@ -434,6 +437,19 @@ not wait for it.
 - [ ] The window: the margins' lines, pointer readout, "Save CSV…", "Copy", a sweep
       stopped half way, a typed port name, a 900 x 560 window.
 - [ ] Spectrum "Unit" dBm and dBu and a fixed top of scale: readable and plausible.
+
+### Math, filters and screen (run 2)
+- [ ] "Formula" in the side panel: type, pick from ▼, fix the scale, a mistake shows in
+      red; shortcut keys stay quiet while typing; also in a 900 x 560 window. (The side
+      panel's rows not looked at.)
+- [ ] Filters: type and drag cut-offs, band-pass and band-stop between two; readings and
+      spectrum look sensible, also in roll mode and with Average.
+- [ ] A saved setup with a low-pass from an older version still filters.
+- [ ] "Save whole capture as image…": open the SVG in a browser; also a long opened file
+      and a rolling trace.
+- [ ] XY view with two sines from a bench generator: the phase matches.
+- [ ] Leave the scope running longer than the screen's blanking time: the screen stays
+      on; stop the scope: it blanks again. macOS and Windows not tried at all.
 
 ### Other platforms
 - [x] macOS (M4): download the release package; the scope connects, firmware downloads,
