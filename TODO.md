@@ -155,7 +155,11 @@ search of run 0.
       Commands in the README. No password; connections that begin like a web request
       are closed. Bench case "scpi over tcp". Math, decoders, software triggers and
       files are not reachable.
-- [ ] MCP server so an AI agent can set the scope and read captures (SW, §11)
+- [x] MCP server so an AI agent can set the scope and read captures (SW, §11)
+      Done: `--mcp` on standard input and output (`src/mcp.rs`), opening the scope
+      itself or driving another instance with `--connect host:port`. Six tools.
+      Tried with the tests' own client only, not with an agent. Bench case "mcp
+      tools".
 - [ ] Python example that uses these two (SW, §11)
 - [ ] Self-test: zero level and noise floor with open inputs; try it with the
       generator holding both inputs at 0 V, open inputs are a later test (SW, §12)

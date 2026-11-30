@@ -22,6 +22,7 @@ mod headless;
 mod history;
 mod logger;
 mod mask;
+mod mcp;
 mod measure;
 mod persistence;
 mod picture;
@@ -52,6 +53,13 @@ fn main() -> eframe::Result {
     let mut open = None;
     if args.iter().any(|a| a == "--probe") {
         probe(args.iter().any(|a| a == "--download-firmware"));
+        return Ok(());
+    }
+    if args.iter().any(|a| a == "--mcp") {
+        if let Err(e) = mcp_command(&args[1..]) {
+            eprintln!("FAILED: {e}");
+            std::process::exit(1);
+        }
         return Ok(());
     }
     if args.iter().any(|a| a == "--scpi") {
@@ -154,6 +162,9 @@ fn main() -> eframe::Result {
   --scpi [port]             remote control (SCPI over TCP, port 5025) without the
                             window; takes --demo, and --allow-network to let other
                             computers connect
+  --mcp                     tools for an AI agent (Model Context Protocol on standard
+                            input and output); takes --demo, or --connect host:port
+                            to drive a program that listens for remote control
   --trigger-check           with a signal on CH1: test the trigger at every timebase
   --calibrate               with nothing on the inputs: calibrate the zero line
   --factory                 with --calibrate: go back to the factory calibration
@@ -220,6 +231,25 @@ fn main() -> eframe::Result {
         options,
         Box::new(move |cc| Ok(Box::new(app::OscApp::new(cc, screenshot, setup, open)))),
     )
+}
+
+/// `--mcp`: tools for an AI agent on standard input and output.
+fn mcp_command(args: &[String]) -> Result<(), String> {
+    let (mut demo, mut connect) = (false, None);
+    let mut rest = args.iter();
+    while let Some(a) = rest.next() {
+        match a.as_str() {
+            "--mcp" => {}
+            "--demo" => demo = true,
+            "--connect" => connect = Some(rest.next().ok_or("--connect needs host:port")?),
+            other => return Err(format!("--mcp does not take {other:?}")),
+        }
+    }
+    let link = match connect {
+        Some(address) => mcp::Link::there(address)?,
+        None => mcp::Link::here(demo),
+    };
+    mcp::serve(link, std::io::stdin().lock(), std::io::stdout().lock())
 }
 
 /// `--scpi`: remote control without the window, until the program is ended.

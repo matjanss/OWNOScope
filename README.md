@@ -375,6 +375,25 @@ on a line with `;` between them. Numbers may carry a unit and a prefix (`2ms`,
 Without a held capture each query waits for a new one made with the settings as they
 are (the last one when stopped).
 
+## For AI agents (MCP)
+
+`ownoscope --mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server
+on standard input and output. Its tools set the scope, run auto set, measure and fetch
+waveforms: `scope_status`, `scope_configure`, `scope_control`, `scope_measure`,
+`scope_waveform` and `scope_command` (any command of remote control).
+
+    ownoscope --mcp                              # opens the scope itself
+    ownoscope --mcp --demo                       # the demo signal
+    ownoscope --mcp --connect 127.0.0.1:5025     # drives a window or --scpi
+
+Only one program can use the scope, so to watch what the agent does, switch remote
+control on in the window's settings and use `--connect`. With Claude Code, for example:
+
+    claude mcp add ownoscope -- /path/to/ownoscope --mcp --connect 127.0.0.1:5025
+
+Long waveforms are reduced to pairs of lowest and highest values (500 values unless
+more are asked for, up to 5000).
+
 ## Capture files
 
 "Save CSV" writes the part of the capture on screen. The first line,

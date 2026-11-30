@@ -57,6 +57,11 @@ const READINGS: [(&str, Metric); 21] = [
     ("PFACtor", Metric::PowerFactor),
 ];
 
+/// What a reading of `:MEASure:ALL?` is called on screen, by its short name.
+pub fn reading_label(name: &str) -> Option<&'static str> {
+    READINGS.iter().find(|r| short(r.0) == name).map(|r| r.1.label())
+}
+
 #[derive(Debug, PartialEq)]
 pub enum Reply {
     Text(String),

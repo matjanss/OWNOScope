@@ -17,6 +17,7 @@ use crate::export;
 use crate::formula::Formula;
 use crate::logger::{self, Logger};
 use crate::mask::{Envelope, Mask, Zone};
+use crate::mcp;
 use crate::measure::{self, ChanMeas, DelaySettings, Metric};
 use crate::probecomp;
 use crate::scpi::number;
@@ -29,6 +30,7 @@ use crate::settings::{
 use crate::softtrig::{self, Condition, Field, Kind as SoftKind, Lasts, TrigZone, Want};
 use crate::spectrum::{self, Hold, TraceMode, Window};
 use crate::sweep;
+use serde_json::{Value, json};
 
 use super::Rig;
 use crate::generator::field;
@@ -2139,6 +2141,48 @@ fn scpi_over_tcp(rig: &mut Rig) -> Check {
     Ok(format!("{found} {}; {points} samples", text.join(", ")))
 }
 
+/// An agent's tools, over the TCP port to the scope.
+fn mcp_tools(rig: &mut Rig) -> Check {
+    rig.signal(&["square 1 1000", "square 2 1000"])?;
+    let server = Server::start(rig.scope.shared.clone(), egui::Context::default(), 0, false)?;
+    let link = mcp::Link::there(&server.address.to_string())?;
+    let calls = [
+        ("scope_control", json!({ "action": "auto_set" })),
+        ("scope_measure", json!({})),
+        ("scope_waveform", json!({ "channel": 1, "max_points": 200 })),
+    ];
+    let input: String = calls
+        .iter()
+        .enumerate()
+        .map(|(id, (name, arguments))| {
+            let params = json!({ "name": name, "arguments": arguments });
+            format!("{}\n", json!({ "jsonrpc": "2.0", "id": id, "method": "tools/call", "params": params }))
+        })
+        .collect();
+    let mut output = Vec::new();
+    mcp::serve(link, input.as_bytes(), &mut output)?;
+    let mut texts = Vec::new();
+    for line in String::from_utf8_lossy(&output).lines() {
+        let reply: Value = serde_json::from_str(line).map_err(|e| e.to_string())?;
+        let text = reply["result"]["content"][0]["text"].as_str().ok_or("no text")?.to_string();
+        if reply["result"]["isError"] != false {
+            return Err(text);
+        }
+        texts.push(text);
+    }
+    let measured: Value = serde_json::from_str(&texts[1]).map_err(|e| e.to_string())?;
+    for c in ["CH1", "CH2"] {
+        let hz = measured[c]["Frequency"].as_f64().ok_or_else(|| format!("{c} has no frequency: {measured}"))?;
+        near(&format!("{c} frequency"), hz, 1000.0, 2.0)?;
+    }
+    let wave: Value = serde_json::from_str(&texts[2]).map_err(|e| e.to_string())?;
+    let values: Vec<f64> =
+        wave["CH1"]["values"].as_array().ok_or("no values")?.iter().filter_map(Value::as_f64).collect();
+    let (low, high) = values.iter().fold((f64::MAX, f64::MIN), |(a, b), &v| (a.min(v), b.max(v)));
+    near("swing of the waveform", high - low, HIGH, 0.6)?;
+    Ok(format!("auto set, readings of both channels and {} values", values.len()))
+}
+
 pub(super) fn all() -> Vec<Case> {
     let mut cases = vec![case("dc levels", dc_levels)];
     for (hz, duty) in [(50.0, 50.0), (1e3, 20.0), (100e3, 50.0), (1e6, 50.0), (10e6, 50.0)] {
@@ -2217,6 +2261,7 @@ pub(super) fn all() -> Vec<Case> {
     cases.push(case("software can trigger", soft_protocol_can));
     cases.push(case("auto ranging", auto_ranging));
     cases.push(case("scpi over tcp", scpi_over_tcp));
+    cases.push(case("mcp tools", mcp_tools));
     cases
 }
 

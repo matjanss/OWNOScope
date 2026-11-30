@@ -40,7 +40,8 @@ Targets macOS (Apple silicon), Linux, Windows. No libusb, no Java/Mono.
   level that follow the signal
 - `src/scpi.rs` remote commands on the capture thread's shared state (no files touched),
   `src/server.rs` the TCP port (this computer only unless allowed; web requests cut
-  off), `src/app/remote.rs`
+  off), `src/app/remote.rs`; `src/mcp.rs` `--mcp`, tools made of those commands (nothing
+  but protocol messages may go to its standard output)
 - `src/formula.rs` math expressions (`MathOp::Formula`, kept `Copy` in a fixed buffer),
   `src/picture.rs` SVG of a whole capture
 - `src/convert.rs` export formats, `src/report.rs` the HTML report (filled in by
