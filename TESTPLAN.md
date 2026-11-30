@@ -575,6 +575,8 @@ not wait for it.
       secondary at 20 ms/div.
 
 ### Views as separate windows
+(2026-11-30, the user on Linux: the windows work and look fine. The points below were
+not reported one by one.)
 - [ ] Open several views: each is its own window, moves to another monitor, resizes and
       closes with its button; its side panel button follows. Settings, Keys and Probe
       compensation fit their size.
