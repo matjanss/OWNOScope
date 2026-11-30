@@ -80,6 +80,10 @@ impl OscApp {
                 if ui.button("Settings…").on_hover_text("Dark or light appearance").clicked() {
                     self.show_settings = true;
                 }
+                if ui.button("Self-calibration…").on_hover_text("Set the zero line, with nothing connected").clicked()
+                {
+                    self.open_calibration();
+                }
             });
             if ui.button("Device log").clicked() {
                 self.show_log = !self.show_log;

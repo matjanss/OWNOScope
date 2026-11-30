@@ -10,9 +10,13 @@ Targets macOS (Apple silicon), Linux, Windows. No libusb, no Java/Mono.
   set `OWNOSCOPE_LIVE=1` to use the real scope).
 - Before committing: `cargo fmt`, `cargo clippy --all-targets`, `cargo test`
   (includes headless drawing of the whole window)
-- On the scope without the window: `--autoset`, `--trigger-check`
+- On the scope without the window: `--autoset`, `--trigger-check`, `--calibrate`
+  (changes the user's calibration file, and needs the inputs disconnected: ask first)
 - With the signal generator wired up: `--bench [name]`, `--siggen "<commands>"`
 - Screenshots need an unblanked screen; they give up after 60 s
+- A terminal inside the VSCodium snap sets `XDG_DATA_HOME` to the snap's folder: set
+  it to `~/.local/share` to use the settings, firmware and calibration of the app as
+  the user starts it
 - Release packages: built only for version tags (`.github/workflows/release.yml`; uses
   paid-rate CI minutes). Existing tag: `gh workflow run release -f tag=vX.Y.Z`
 
@@ -21,7 +25,8 @@ Targets macOS (Apple silicon), Linux, Windows. No libusb, no Java/Mono.
 - `src/acquisition.rs` capture thread, software trigger, demo/scope switching
 - `src/analysis.rs` everything derived from one capture (pure, tested)
 - `src/autoset.rs` auto set state machine; `src/headless.rs` runs it without a window
-  (`--autoset [--demo]`); `src/processing.rs` filter/averaging; `src/export.rs` capture files
+  (`--autoset [--demo]`); `src/processing.rs` filter/averaging/high resolution;
+  `src/calibration.rs` self-calibration (zero values per scope, in the user folder); `src/export.rs` capture files
   (CSV with a settings line; `from_csv` also reads files without one);
   `src/spectrum.rs` FFT; `src/decode.rs` logic thresholds and UART, `src/decode/` I2C and
   SPI; `src/persistence.rs` counts behind persistence
@@ -42,7 +47,7 @@ commands over USB serial; commands in its README. In that folder: `pio test -e n
   project. Its program may be overwritten without a backup. Uploads at 115200 only.
 - Wiring: GPIO25 → scope CH1, GPIO26 → CH2, grounds joined, probes ×1. GPIO16/17
   belong to the PSRAM.
-- Uploaded and checked 2026-11-29. `--bench` has 69 tests (about 3.5 min); the two
+- Uploaded and checked 2026-11-29. `--bench` has 71 tests (about 3.5 min); the two
   auto set bugs listed in TODO.md make single cases fail now and then.
   If many cases read the other channel, the probes are swapped; if only fast squares
   fail on one channel, look at its ground clip. Run it after changes to capture, trigger, readings,
@@ -67,6 +72,13 @@ saved data or needs a generator upload.
   cursor in the header counts in eights and restarts when settings are sent: not used.
   The first 4 samples counted after settings are sent are still older ones (`ROLL_LAG`
   leaves out 8).
+
+- Peak detect: pairs of samples are minimum and maximum, from 50 MS/s down and in
+  roll mode (150 ns pulses always seen). Which comes first changes between captures:
+  do not rely on it. At 100 MS/s it changes nothing, so the program leaves it off.
+
+- Self-calibration: offsets settle within 80 ms, but the first capture fetched after a
+  change was made while they moved and is dropped.
 
 - macOS (Apple silicon): the user confirmed the 0.1.0 release package working
   (2026-11-29).

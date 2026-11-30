@@ -124,6 +124,12 @@ plot, histogram, persistence, references and decoded list in light.
 | 2026-11-30 | One of four back-to-back `--bench` runs of a single case ended in "USB read failed: device disconnected"; the next run connected | Noted |
 | 2026-11-30 | After run G: `--probe`, `--autoset` (1.000 kHz, triggered) and `--trigger-check` (40 of 40 at all 18 timebases) | Pass |
 | 2026-11-30 | The CH2 ground clip was the cause of the "square 10000000 Hz" failure; after fixing it the case passes (run by you) | Pass |
+| 2026-11-30 | Peak detect probed on the scope: pairs are the minimum and maximum, which comes first differs between captures; nothing changes at 100 MS/s. 1 µs pulses at 10 ms/div: in every capture with it, in few without. 150 ns pulses at 20 µs to 1 s/div (roll mode included): all shown. An idle input reads up to 0.48 V peak to peak at 1 V/div (0.24 V without) | Basis of run H |
+| 2026-11-30 | `--bench "peak detect"`: 150 ns pulses at 10 ms and 1 s/div, evenly spaced with peak detect, 1 and 0 without; no frequency on the idle channel | Pass |
+| 2026-11-30 | `--bench "high resolution"`: steady 1.5 V, noise 0.37–0.39 counts rms, 0.10 with it; same mean; frequency on CH2 unchanged | Pass |
+| 2026-11-30 | `--calibrate` with the generator holding both inputs at 0 V (a trial, deleted afterwards): three runs of 22 s within one converter step of each other; zero line up to 1.5 counts off with factory values, within 0.5 after; offset values within 1 % of the factory's. The first capture after a change of offset was made while it moved, and has to be dropped | Pass |
+| 2026-11-30 | After run H: full `--bench` | 70 of 71: "auto set on CH2" triggered on CH1, the known bug in TODO.md |
+| 2026-11-30 | `--calibrate` with the probes disconnected: zero line up to 1.5 counts off with factory values, within 0.5 after; the same values as the trial. Checked independently through normal captures at all ranges, positions −3.5, 0 and +3.5 div: furthest from 0 V 1.41 counts before and 0.52 after in DC, 1.38 and 0.50 in AC | Pass; calibration kept |
 
 **The generator as a reference.** Frequencies, duty cycles, delays and serial data are
 reliable. Levels are not: the DAC read 0.08 V for 0 and 2.40 V for 2.5. Its sine runs
@@ -282,6 +288,19 @@ not wait for it.
       starts again and reads right.
 - [ ] Change between 200 and 500 ms/div back and forth, unplug and replug while rolling.
 - [ ] Auto set started in roll mode ends at a faster timebase, or restores the controls.
+
+### Peak detect, high resolution, self-calibration
+- [ ] Real glitches on a slow signal at 10 ms/div and slower: peak detect shows them.
+- [ ] Peak detect with Normal and Single triggering on a narrow pulse; with a pulse
+      trigger; readings, decoding and spectrum look sensible.
+- [ ] High resolution on a small slow signal: visibly smoother; edges at 5 µs/div and
+      faster look as expected; the "Mean of" line fits the window.
+- [ ] Self-calibration with both probes disconnected, from the window: progress bar,
+      result, "In use now: your own calibration"; it is still in use after a restart.
+- [x] After it, 0 V reads right at every range and position, in DC and AC coupling.
+      (Measured with open inputs.)
+- [ ] With a signal connected it refuses; Cancel keeps the previous values; "Use
+      factory values" removes it.
 
 ### Probe ratios and histogram
 - [ ] ×10 probe with the matching ratio selected shows the right voltages; check one

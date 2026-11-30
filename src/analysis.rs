@@ -3,11 +3,14 @@
 
 use crate::acquisition::Frame;
 use crate::measure::{self, ChanMeas, DelayHit, DelaySettings};
-use crate::settings::{COUNTS_PER_DIV, Coupling, MathOp, Settings};
+use crate::settings::{Acquire, COUNTS_PER_DIV, Coupling, MathOp, Settings};
 
 /// A signal must swing at least this many ADC counts before it has a frequency,
 /// a duty cycle or edges. Less than that is noise.
 pub const MIN_SWING_COUNTS: f64 = 8.0;
+/// With peak detect, noise shows its extremes: up to 12 counts on an idle input of a
+/// VDS1022.
+const MIN_SWING_COUNTS_PEAK: f64 = 16.0;
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Analysis {
@@ -30,7 +33,8 @@ impl Analysis {
 
 /// Smallest swing, in the channel's unit, that counts as a signal on a channel.
 pub fn min_swing(s: &Settings, ch: usize) -> f64 {
-    MIN_SWING_COUNTS * s.ch[ch].vdiv() / COUNTS_PER_DIV
+    let counts = if s.peak() { MIN_SWING_COUNTS_PEAK } else { MIN_SWING_COUNTS };
+    counts * s.ch[ch].vdiv() / COUNTS_PER_DIV
 }
 
 /// Analyse the part of a capture between `t_left` and `t_right`. Ranges and noise
@@ -174,6 +178,7 @@ pub struct Comparable {
     /// Current display and size of one unit.
     scales: [(bool, u64); 2],
     average: u16,
+    acquire: Acquire,
     inverted: [bool; 2],
 }
 
@@ -185,6 +190,7 @@ pub fn comparable(f: &Frame) -> Comparable {
         channels: s.ch.map(|c| (c.on, c.vdiv_idx, c.coupling, c.low_pass.to_bits())),
         scales: s.ch.map(|c| (c.current, c.scale().to_bits())),
         average: s.average,
+        acquire: s.acquire,
         inverted: s.ch.map(|c| c.invert),
     }
 }

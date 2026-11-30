@@ -12,7 +12,7 @@ use egui::{
 };
 use serde::{Deserialize, Serialize};
 
-use crate::acquisition::{self, Frame, Shared, SourceKind, Status};
+use crate::acquisition::{self, CalState, Frame, Shared, SourceKind, Status};
 use crate::analysis::{self, Analysis};
 use crate::autoset::{self, AutoSet};
 use crate::decode::{self, Parity, Protocol, Threshold, UartSettings, i2c::I2cSettings, spi::SpiSettings};
@@ -24,6 +24,7 @@ use crate::settings::*;
 use crate::spectrum::{self, Window};
 
 mod actions;
+mod calibration_dialog;
 mod controls;
 mod decoding;
 mod display;
@@ -276,6 +277,7 @@ pub struct OscApp {
     show_settings: bool,
     /// The user closed the firmware question without answering it.
     firmware_dismissed: bool,
+    calibration_open: bool,
     download: Option<mpsc::Receiver<Result<PathBuf, String>>>,
     download_error: Option<String>,
     fps: f64,
@@ -366,6 +368,7 @@ impl OscApp {
             show_components: false,
             show_decoded: false,
             firmware_dismissed: false,
+            calibration_open: false,
             download: None,
             download_error: None,
             fps: 0.0,
@@ -574,6 +577,7 @@ impl OscApp {
         self.keys_window(&ctx);
         self.settings_window(&ctx);
         self.firmware_dialog(&ctx);
+        self.calibration_dialog(&ctx);
         self.push_settings();
     }
 }
@@ -589,6 +593,7 @@ fn add_readings(stats: &mut [Stats; Metric::ALL.len()], m: &measure::ChanMeas) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::settings::Acquire;
     use eframe::App as _;
 
     /// Draw the window without a display until captures have been processed.
@@ -617,6 +622,31 @@ mod tests {
         }
         app.on_exit();
         app
+    }
+
+    #[test]
+    fn the_calibration_window_draws_in_every_state() {
+        let ctx = egui::Context::default();
+        let mut s = Saved::default();
+        s.settings.source = SourcePref::Demo;
+        let mut app = OscApp::build(&ctx, s, None);
+        app.open_calibration();
+        for state in
+            [CalState::Idle, CalState::Running(0.4), CalState::Done("done".into()), CalState::Failed("a signal".into())]
+        {
+            *app.shared.calibration.lock().unwrap() = state;
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| app.draw(ui));
+            assert!(!output.shapes.is_empty());
+            output.textures_delta.clear();
+        }
+        // Without a scope a request is turned down.
+        *app.shared.calibration.lock().unwrap() = CalState::Start;
+        let started = Instant::now();
+        while !matches!(*app.shared.calibration.lock().unwrap(), CalState::Failed(_)) {
+            assert!(started.elapsed().as_secs() < 5, "no answer to the request");
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        app.on_exit();
     }
 
     #[test]
@@ -661,6 +691,7 @@ mod tests {
         // 2 ms/div shows enough of the demo square wave to decode it as serial data.
         s.settings.tdiv_idx = 17;
         s.settings.average = 4;
+        s.settings.acquire = Acquire::HighRes;
         s.settings.ch[1].low_pass = 10e3;
         for size in [[1360.0, 820.0], [900.0, 560.0]] {
             let app = draw(s.clone(), size);

@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use crate::calibration;
 use crate::demo::Demo;
 use crate::firmware;
 use crate::measure;
@@ -108,6 +109,21 @@ pub enum Status {
     Error(String),
 }
 
+/// Where self-calibration stands. The window asks with `Start` or `Reset`, and stops a
+/// running one by setting anything else.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub enum CalState {
+    #[default]
+    Idle,
+    Start,
+    /// Go back to the factory values.
+    Reset,
+    /// How far it is, 0 to 1.
+    Running(f32),
+    Done(String),
+    Failed(String),
+}
+
 pub struct Shared {
     pub settings: Mutex<Settings>,
     pub generation: AtomicU64,
@@ -120,6 +136,9 @@ pub struct Shared {
     pub log: Mutex<VecDeque<String>>,
     pub firmware: Mutex<Option<PathBuf>>,
     pub reconnect: AtomicBool,
+    pub calibration: Mutex<CalState>,
+    /// The connected scope uses the user's own calibration.
+    pub own_calibration: AtomicBool,
     pub quit: AtomicBool,
     pub frames: AtomicU64,
 }
@@ -137,6 +156,8 @@ impl Shared {
             log: Mutex::new(VecDeque::new()),
             firmware: Mutex::new(firmware),
             reconnect: AtomicBool::new(false),
+            calibration: Mutex::new(CalState::Idle),
+            own_calibration: AtomicBool::new(false),
             quit: AtomicBool::new(false),
             frames: AtomicU64::new(0),
         })
@@ -269,14 +290,17 @@ fn to_values(s: &Settings, c: usize, counts: &[i8]) -> Vec<f32> {
     counts.iter().map(|&x| s.ch[c].volts(x as f64) as f32).collect()
 }
 
-/// Filter the channels that ask for it, keeping their samples as captured.
-fn low_pass(s: &Settings, dt: f64, ch: &mut [Option<Vec<f32>>; 2], unprocessed: &mut [Option<Vec<f32>>; 2]) {
+/// High resolution, and the low-pass filter of the channels that ask for it. The
+/// samples as captured are kept where either changes them.
+fn filter(s: &Settings, dt: f64, ch: &mut [Option<Vec<f32>>; 2], unprocessed: &mut [Option<Vec<f32>>; 2]) {
+    let width = s.smoothing();
     for c in 0..2 {
         let cutoff = s.ch[c].low_pass;
         if let Some(d) = &mut ch[c]
-            && cutoff > 0.0
+            && (width > 1 || cutoff > 0.0)
         {
             unprocessed[c] = Some(d.clone());
+            processing::smooth(d, width);
             processing::low_pass(d, dt, cutoff);
         }
     }
@@ -284,6 +308,44 @@ fn low_pass(s: &Settings, dt: f64, ch: &mut [Option<Vec<f32>>; 2], unprocessed: 
 
 pub fn spawn(shared: Arc<Shared>, ctx: egui::Context) -> thread::JoinHandle<()> {
     thread::Builder::new().name("acquisition".into()).spawn(move || run(shared, ctx)).expect("spawn acquisition thread")
+}
+
+fn run_calibration(shared: &Shared, ctx: &egui::Context, d: &mut Vds1022) -> Result<String, String> {
+    let file = calibration::path(&d.dev.serial).ok_or("no folder to keep the calibration in")?;
+    shared.log("calibrating");
+    let factory = d.factory_zeros();
+    let found = calibration::calibrate(&factory, d, |done| {
+        let mut state = shared.calibration.lock().unwrap();
+        let going = matches!(*state, CalState::Running(_)) && !shared.quit.load(Ordering::Relaxed);
+        if going {
+            *state = CalState::Running(done);
+            ctx.request_repaint();
+        }
+        going
+    })?;
+    let table = |name: &str, new: &[[u16; 10]; 2], old: &[[u16; 10]; 2]| {
+        for c in 0..2 {
+            shared.log(format!("{name} CH{}: {:?}, factory {:?}", c + 1, new[c], old[c]));
+        }
+    };
+    table("zero", &found.zeros.comp, &factory.comp);
+    table("offset", &found.zeros.ampl, &factory.ampl);
+    calibration::save(&file, &found.zeros)?;
+    d.set_zeros(&found.zeros);
+    shared.own_calibration.store(true, Ordering::Relaxed);
+    Ok(format!(
+        "Calibrated. The zero line was up to {:.1} counts off with the factory values, and is now within {:.1} \
+         (25 counts are one division).",
+        found.before, found.after
+    ))
+}
+
+fn forget_calibration(shared: &Shared, d: &mut Vds1022) -> Result<String, String> {
+    let file = calibration::path(&d.dev.serial).ok_or("no folder with a calibration")?;
+    calibration::remove(&file)?;
+    d.set_zeros(&d.factory_zeros());
+    shared.own_calibration.store(false, Ordering::Relaxed);
+    Ok("The factory values are in use again.".into())
 }
 
 enum Opened {
@@ -297,13 +359,14 @@ enum Opened {
 #[derive(Clone, Copy, PartialEq, Debug)]
 struct RollKey {
     tdiv_idx: usize,
+    peak: bool,
     ch: [(bool, usize, Coupling, f64); 2],
 }
 
 impl RollKey {
     fn of(s: &Settings) -> Self {
         let ch = s.ch.map(|c| (c.on, c.vdiv_idx, c.coupling, c.hardware_offset_div()));
-        RollKey { tdiv_idx: s.tdiv_idx, ch }
+        RollKey { tdiv_idx: s.tdiv_idx, peak: s.peak(), ch }
     }
 }
 
@@ -414,6 +477,10 @@ impl Runner {
             self.try_connect();
         }
 
+        if self.calibrate() {
+            return;
+        }
+
         // A trace that was stopped or left cannot be taken up again.
         if !s.running || !s.roll() {
             self.roll = None;
@@ -446,6 +513,40 @@ impl Runner {
             self.shared.set_status(Status::Demo);
         }
         self.demo_step(&s);
+    }
+
+    /// Carry out a request for self-calibration. True if there was one.
+    fn calibrate(&mut self) -> bool {
+        let wanted = self.shared.calibration.lock().unwrap().clone();
+        if !matches!(wanted, CalState::Start | CalState::Reset) {
+            return false;
+        }
+        let result = match &mut self.scope {
+            None => Err("no scope is connected".to_string()),
+            Some(d) if wanted == CalState::Reset => forget_calibration(&self.shared, d),
+            Some(d) => {
+                *self.shared.calibration.lock().unwrap() = CalState::Running(0.0);
+                run_calibration(&self.shared, &self.ctx, d)
+            }
+        };
+        // The scope has to be set up again, and nothing collected before still holds.
+        self.scope_gen = 0;
+        self.roll = None;
+        self.averager.reset();
+        let mut state = self.shared.calibration.lock().unwrap();
+        // Unless it was cancelled.
+        if matches!(*state, CalState::Start | CalState::Reset | CalState::Running(_)) {
+            *state = match result {
+                Ok(text) => CalState::Done(text),
+                Err(e) => CalState::Failed(e),
+            };
+            self.shared.log(format!("calibration: {:?}", *state));
+        } else {
+            self.shared.log("calibration cancelled");
+        }
+        drop(state);
+        self.ctx.request_repaint();
+        true
     }
 
     fn try_connect(&mut self) {
@@ -499,6 +600,16 @@ impl Runner {
         let sh = self.shared.clone();
         let mut d = Vds1022::open(info, Box::new(move |l| sh.log(l)))?;
         d.read_flash()?;
+        let own = calibration::path(&d.dev.serial).map(|file| calibration::load(&file));
+        match &own {
+            Some(Ok(Some(zeros))) => {
+                d.set_zeros(zeros);
+                self.shared.log("using the self-calibration kept on this computer");
+            }
+            Some(Err(e)) => self.shared.log(format!("{e}; using the factory calibration")),
+            _ => {}
+        }
+        self.shared.own_calibration.store(matches!(own, Some(Ok(Some(_)))), Ordering::Relaxed);
         if d.fpga_loaded()? {
             self.shared.log("FPGA firmware already loaded");
         } else {
@@ -515,9 +626,8 @@ impl Runner {
         // does not average.
         let triggered = frame.triggered;
         let mode = frame.settings.trigger.mode;
-        let complete = frame.settings.average <= 1
-            || frame.settings.roll()
-            || self.averager.len() >= frame.settings.average as usize;
+        let average = frame.settings.averaged() as usize;
+        let complete = average <= 1 || self.averager.len() >= average;
         *self.shared.latest.lock().unwrap() = Some(Arc::new(frame));
         self.shared.frames.fetch_add(1, Ordering::Relaxed);
         let s = self.shared.settings.lock().unwrap();
@@ -544,7 +654,7 @@ impl Runner {
     ) -> Option<Frame> {
         let dt = 1.0 / s.sample_rate();
         let mut unprocessed: [Option<Vec<f32>>; 2] = [None, None];
-        low_pass(s, dt, &mut ch, &mut unprocessed);
+        filter(s, dt, &mut ch, &mut unprocessed);
         let t = &s.trigger;
         let cross = ch[t.source].as_ref().and_then(|d| find_trigger(d, s, dt, expected));
         // Only accept a crossing close to where the trigger should be. A forced
@@ -562,7 +672,7 @@ impl Runner {
             return None;
         }
         let mut c = cross.unwrap_or(expected);
-        if s.average > 1 && cross.is_some() {
+        if s.averaged() > 1 && cross.is_some() {
             // Put every capture's trigger between the same two samples before adding
             // it up. Whole samples only: resampling would widen fast edges.
             let by = c.ceil() as isize - expected.ceil() as isize;
@@ -576,7 +686,7 @@ impl Runner {
                 }
             }
             c -= by as f64;
-            ch = self.averager.add(ch, s.average as usize);
+            ch = self.averager.add(ch, s.averaged() as usize);
             // The averaged trace says best where the trigger is within that sample.
             let (level, slope) = t.point();
             c = ch[t.source]
@@ -621,7 +731,7 @@ impl Runner {
             return None;
         }
         let mut unprocessed: [Option<Vec<f32>>; 2] = [None, None];
-        low_pass(s, dt, &mut ch, &mut unprocessed);
+        filter(s, dt, &mut ch, &mut unprocessed);
         // Samples before and after the trigger point on screen.
         let before = s.hpos * s.screen_samples() as f64;
         let after = s.screen_samples() as f64 - before;
