@@ -271,6 +271,10 @@ Not yet in a run. Most useful first.
       94 to 97 % of its size, and the limit is 95 % (ten samples a period, aligned to
       whole samples). Align finer for this, or widen the limit
 
+- [ ] Bench case "scpi over tcp" once read CH2's square wave at 4.32 Vpp for 3.3
+      (2026-11-30, in the full run; three runs alone passed). Find out whether auto set
+      left a range or a capture was taken while settling
+
 ### Very low: narrow audience or doubtful
 - [ ] Channel power, occupied and adjacent-channel bandwidth (SW, §15)
 - [ ] Multi port as a generator's sync input, so a sweep step is captured once it has

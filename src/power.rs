@@ -45,23 +45,26 @@ fn component(d: &[f32], dt: f64, hz: f64) -> (f64, f64) {
     (2.0 * re / d.len() as f64, 2.0 * im / d.len() as f64)
 }
 
-/// How much of the signal is a sine at `hz` with a level of its own: the mean square
-/// that fitting both explains.
+/// How much of the signal's variation is a sine at `hz` beside a level, as a part.
+/// The samples count for less towards the ends (Hann): else the other harmonics of a
+/// few periods pull the best frequency aside.
 fn explained(d: &[f32], dt: f64, hz: f64) -> f64 {
-    let (mut m, mut v) = ([[0.0f64; 3]; 3], [0.0f64; 3]);
+    let (mut m, mut v, mut squares) = ([[0.0f64; 3]; 3], [0.0f64; 3], 0.0);
     for (i, &x) in d.iter().enumerate() {
+        let w = 0.5 - 0.5 * (TAU * (i as f64 + 0.5) / d.len() as f64).cos();
         let (s, c) = (TAU * hz * dt * i as f64).sin_cos();
         let basis = [1.0, c, s];
         for r in 0..3 {
             for k in 0..3 {
-                m[r][k] += basis[r] * basis[k];
+                m[r][k] += w * basis[r] * basis[k];
             }
-            v[r] += basis[r] * x as f64;
+            v[r] += w * basis[r] * x as f64;
         }
+        squares += w * (x as f64).powi(2);
     }
-    let first = v[0] / m[0][0];
-    let (solved, right) = (solve(m, v), v);
-    solved.map_or(0.0, |c| (0..3).map(|r| c[r] * right[r]).sum::<f64>() - first * right[0])
+    let level = v[0] * v[0] / m[0][0];
+    let fitted = solve(m, v).map_or(level, |c| (0..3).map(|r| c[r] * v[r]).sum::<f64>());
+    (fitted - level) / (squares - level).max(1e-30)
 }
 
 /// Solve three equations in three unknowns.
@@ -107,9 +110,7 @@ pub fn mains_frequency(d: &[f32], dt: f64) -> Option<f64> {
         best = around.max_by(|&a, &b| fit(a).total_cmp(&fit(b)))?;
         width /= 5.0;
     }
-    let mean = thin.iter().map(|&v| v as f64).sum::<f64>() / thin.len() as f64;
-    let variation: f64 = thin.iter().map(|&v| (v as f64 - mean).powi(2)).sum();
-    (MAINS.contains(&best) && fit(best) > LEAST_PART * variation).then_some(best)
+    (MAINS.contains(&best) && fit(best) > LEAST_PART).then_some(best)
 }
 
 /// The samples that make up whole periods of `hz`, from the first.
@@ -243,6 +244,17 @@ mod tests {
         assert!(mains_frequency(&mains(50.0, 0.0)[..500], DT).is_none());
         let fast: Vec<f32> = (0..5000).map(|i| (TAU * 200.0 * i as f64 * DT).sin() as f32).collect();
         assert!(mains_frequency(&fast, DT).is_none());
+    }
+
+    #[test]
+    fn the_harmonics_of_a_square_wave_do_not_pull_the_frequency_aside() {
+        // Ten periods or so, begun at any phase.
+        for (hz, from) in [(50.0, 0.003), (50.0, 0.0071), (49.8, 0.012), (60.0, 0.0)] {
+            let d: Vec<f32> =
+                (0..5000).map(|i| if (hz * (from + i as f64 * 4e-5)).fract() < 0.5 { 3.3 } else { 0.0 }).collect();
+            let found = mains_frequency(&d, 4e-5).unwrap();
+            assert!((found - hz).abs() < 0.03, "{found} {hz} {from}");
+        }
     }
 
     #[test]
