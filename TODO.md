@@ -107,8 +107,12 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
       Done: File → "Test report…" writes one HTML file; "Print report…" writes it to
       a temporary file and opens the browser. No PDF (print to PDF from the browser).
       Saved once from the live window; not yet looked at in a browser.
-- [ ] Probe compensation helper: judge the square wave and say which way to turn the
+- [x] Probe compensation helper: judge the square wave and say which way to turn the
       probe's screw (SW, §12)
+      Done: "Probe compensation…" in the side panel. Which direction of the screw
+      helps differs between probes, so it says rounded or peaked and then, while the
+      screw is turned, "keep turning" or "turn the other way". Bench case "probe
+      corners" (square corners only); no probe has been adjusted with it.
 
 ### Run 4: triggers made in software (SW; re-arm and keep the captures that match)
 Fewer triggers per second than hardware would give: say so in the window. Builds on the

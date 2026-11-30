@@ -38,6 +38,7 @@ mod history_bar;
 mod keys;
 mod logger_window;
 mod mask_window;
+mod probe_window;
 mod readouts;
 mod references;
 mod report_gather;
@@ -416,6 +417,8 @@ pub struct OscApp {
     log_shown: usize,
     show_mask: bool,
     show_bode: bool,
+    show_probe: bool,
+    probe_help: probe_window::ProbeHelp,
     bode: bode_window::BodeState,
     /// The spectrum over many captures, and the number of the last one in it.
     spectrum_hold: spectrum::Hold,
@@ -523,6 +526,8 @@ impl OscApp {
             log_shown: 0,
             show_mask: false,
             show_bode: false,
+            show_probe: false,
+            probe_help: Default::default(),
             bode: Default::default(),
             spectrum_hold: Default::default(),
             held_up_to: 0,
@@ -826,6 +831,7 @@ impl OscApp {
         self.logger_window(&ctx);
         self.mask_window(&ctx);
         self.bode_window(&ctx);
+        self.probe_window(&ctx);
         self.components_window(&ctx);
         self.decoded_window(&ctx);
         self.keys_window(&ctx);
@@ -1098,6 +1104,29 @@ mod tests {
         for part in ["demo signal", "<td>Math</td>", "1.000 kHz", "<td>FAIL</td>", "1 (1.00 %)"] {
             assert!(page.contains(part), "{part}\n{page}");
         }
+    }
+
+    #[test]
+    fn the_probe_helper_judges_the_demo_square_wave() {
+        let ctx = egui::Context::default();
+        let mut s = Saved::default();
+        s.settings.source = SourcePref::Demo;
+        s.settings.tdiv_idx = nearest_tdiv(500e-6);
+        let mut app = OscApp::build(&ctx, s, None);
+        app.show_probe = true;
+        for channel in [0, 1] {
+            app.probe_help.channel = channel;
+            let started = Instant::now();
+            let mut passes = 0;
+            while passes < 20 || app.frame.is_none() {
+                assert!(started.elapsed().as_secs() < 20);
+                let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
+                output.textures_delta.clear();
+                passes += 1;
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+        }
+        app.on_exit();
     }
 
     #[test]

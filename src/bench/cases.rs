@@ -16,6 +16,7 @@ use crate::formula::Formula;
 use crate::logger::{self, Logger};
 use crate::mask::{Envelope, Mask};
 use crate::measure::{self, ChanMeas, DelaySettings, Metric};
+use crate::probecomp;
 use crate::search;
 use crate::settings::{
     Acquire, COUNTS_PER_DIV, Coupling, Filter, MathOp, Settings, Slope, SourcePref, TDIV, TrigKind, TrigMode, WidthIs,
@@ -1824,6 +1825,25 @@ fn xy_view_phase(rig: &mut Rig) -> Check {
     Ok(format!("{:.2}° for {want:.2}°", seen.iter().sum::<f64>() / seen.len() as f64))
 }
 
+/// A square wave straight from the generator has square corners, on both channels.
+fn probe_corners(rig: &mut Rig) -> Check {
+    rig.signal(&["square 1 1000", "square 2 1000"])?;
+    let mut worst = [0.0f64; 2];
+    for f in rig.capture(base(200e-6), CAPTURES)? {
+        for c in 0..2 {
+            let d = f.ch[c].as_ref().ok_or("a channel is off")?;
+            let error = probecomp::corner_error(d, 0.3)?;
+            if error.abs() > worst[c].abs() {
+                worst[c] = error;
+            }
+        }
+    }
+    for c in 0..2 {
+        near(&format!("CH{} corner error", c + 1), worst[c], 0.0, 0.02)?;
+    }
+    Ok(format!("corners off by {:+.2} % and {:+.2} % at most", worst[0] * 100.0, worst[1] * 100.0))
+}
+
 pub(super) fn all() -> Vec<Case> {
     let mut cases = vec![case("dc levels", dc_levels)];
     for (hz, duty) in [(50.0, 50.0), (1e3, 20.0), (100e3, 50.0), (1e6, 50.0), (10e6, 50.0)] {
@@ -1890,6 +1910,7 @@ pub(super) fn all() -> Vec<Case> {
     cases.push(case("math formulas", math_formulas));
     cases.push(case("filters", filters));
     cases.push(case("xy phase", xy_view_phase));
+    cases.push(case("probe corners", probe_corners));
     cases
 }
 

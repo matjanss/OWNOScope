@@ -24,6 +24,7 @@ mod mask;
 mod measure;
 mod persistence;
 mod picture;
+mod probecomp;
 mod processing;
 mod report;
 mod search;
