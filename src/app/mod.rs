@@ -40,6 +40,7 @@ mod logger_window;
 mod mask_window;
 mod readouts;
 mod references;
+mod report_gather;
 mod screen;
 mod search_window;
 mod theme;
@@ -387,6 +388,9 @@ pub struct OscApp {
     screenshot: Option<ScreenshotJob>,
     /// "Save image" was chosen: take the picture on the next frame.
     image_request: Option<PathBuf>,
+    /// A report asked for, and what went wrong with the last one.
+    report_request: Option<report_gather::ReportRequest>,
+    report_outcome: Arc<std::sync::Mutex<Option<String>>>,
     references: Vec<references::Reference>,
     /// The place of the reference compared with.
     compare: Option<usize>,
@@ -526,6 +530,8 @@ impl OscApp {
             screen: Default::default(),
             dark: true,
             image_request: None,
+            report_request: None,
+            report_outcome: Default::default(),
             screenshot: screenshot.map(|path| ScreenshotJob {
                 path,
                 frames: 0,
@@ -770,6 +776,10 @@ impl OscApp {
         self.dark = ui.visuals().dark_mode;
         self.handle_screenshot(&ctx);
         self.handle_image_request(&ctx);
+        self.handle_report_request(&ctx);
+        if let Some(problem) = self.report_outcome.lock().unwrap().take() {
+            self.message = Some(problem);
+        }
         self.handle_keys(&ctx);
         self.check_auto_set();
         self.check_mask();
@@ -1070,6 +1080,23 @@ mod tests {
             };
             let app = draw(s, [900.0, 560.0]);
             assert_eq!(app.analysis.math.is_some(), text != "ch1 +", "{text}");
+        }
+    }
+
+    #[test]
+    fn the_report_holds_settings_readings_and_mask_counts() {
+        let s = Saved { statistics: true, math: MathOp::Sub, ..Saved::default() };
+        let app = draw(s, [1360.0, 820.0]);
+        {
+            let mut mask = app.shared.mask.lock().unwrap();
+            (mask.passed, mask.failed) = (99, 1);
+        }
+        let r = app.report();
+        let headings: Vec<&str> = r.sections.iter().map(|s| s.heading.as_str()).collect();
+        assert_eq!(headings, ["Channels", "Settings", "Readings", "Delay", "Mask test"]);
+        let page = crate::report::html(&r, None);
+        for part in ["demo signal", "<td>Math</td>", "1.000 kHz", "<td>FAIL</td>", "1 (1.00 %)"] {
+            assert!(page.contains(part), "{part}\n{page}");
         }
     }
 

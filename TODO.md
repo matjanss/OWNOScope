@@ -102,8 +102,11 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
       16-bit .wav at the real sample rate. Read back with LibreOffice, Python's wave
       and NumPy. Printing is "Print report…", which opens the report in the browser
       (see the next item).
-- [ ] Test report: screenshot, settings, readings with statistics and mask results in
+- [x] Test report: screenshot, settings, readings with statistics and mask results in
       one file (HTML or PDF) (SW, §10)
+      Done: File → "Test report…" writes one HTML file; "Print report…" writes it to
+      a temporary file and opens the browser. No PDF (print to PDF from the browser).
+      Saved once from the live window; not yet looked at in a browser.
 - [ ] Probe compensation helper: judge the square wave and say which way to turn the
       probe's screw (SW, §12)
 

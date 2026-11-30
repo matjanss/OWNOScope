@@ -71,6 +71,17 @@ impl OscApp {
                 })
                 .response
                 .on_hover_text("The frame on screen for other programs");
+                if ui
+                    .button("Test report…")
+                    .on_hover_text("A web page with a picture of the window, the settings, readings and mask counts")
+                    .clicked()
+                {
+                    self.test_report(false);
+                }
+                if ui.button("Print report…").on_hover_text("The same report, opened in the browser to print").clicked()
+                {
+                    self.test_report(true);
+                }
                 if ui.button("Save image…").on_hover_text("Save a picture of the window").clicked() {
                     self.save_image();
                 }

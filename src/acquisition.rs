@@ -205,6 +205,20 @@ pub fn unix_time() -> f64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs_f64()
 }
 
+/// The date (UTC) of a moment given in seconds since 1970, as 2026-11-30.
+pub fn date_text(unix: f64) -> String {
+    // Count in cycles of 400 years that begin on 1 March, so that a leap day ends one.
+    let days = (unix.max(0.0) / 86_400.0) as u64 + 719_468;
+    let (era, of_era) = (days / 146_097, days % 146_097);
+    let year = (of_era - of_era / 1460 + of_era / 36_524 - of_era / 146_096) / 365;
+    let of_year = of_era - (365 * year + year / 4 - year / 100);
+    // Months from March: five of them have 153 days.
+    let month = (5 * of_year + 2) / 153;
+    let day = of_year - (153 * month + 2) / 5 + 1;
+    let (month, next) = if month < 10 { (month + 3, 0) } else { (month - 9, 1) };
+    format!("{:04}-{month:02}-{day:02}", era * 400 + year + next)
+}
+
 /// The time of day (UTC) of a moment given in seconds since 1970.
 pub fn clock_text(unix: f64) -> String {
     let ms = (unix.max(0.0) * 1000.0) as u64;
@@ -992,6 +1006,20 @@ mod tests {
     fn pulses() -> Vec<f32> {
         // Rising crossings of 0.5 at 9.5, 29.5, 49.5.
         (0..60).map(|i| if i % 20 >= 10 { 1.0 } else { 0.0 }).collect()
+    }
+
+    #[test]
+    fn dates_come_from_seconds_since_1970() {
+        use super::date_text;
+        for (days, text) in [
+            (0, "1970-01-01"),
+            (59, "1970-03-01"),
+            (11_016, "2000-02-29"),
+            (11_017, "2000-03-01"),
+            (20_787, "2026-11-30"),
+        ] {
+            assert_eq!(date_text(days as f64 * 86_400.0 + 43_200.0), text);
+        }
     }
 
     #[test]

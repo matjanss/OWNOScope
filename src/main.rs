@@ -25,6 +25,7 @@ mod measure;
 mod persistence;
 mod picture;
 mod processing;
+mod report;
 mod search;
 mod settings;
 mod spectrum;
