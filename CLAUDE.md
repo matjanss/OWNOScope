@@ -35,6 +35,9 @@ Targets macOS (Apple silicon), Linux, Windows. No libusb, no Java/Mono.
   features; the capture thread feeds history, mask test and logger so none misses a
   capture while the window is idle; `src/capture.rs` `--capture`; `src/awake.rs`,
   `src/beep.rs`
+- `src/softtrig.rs` triggers made in software (the capture thread drops captures that
+  do not match; in roll mode it gives the trigger places), `src/autorange.rs` ranges and
+  level that follow the signal
 - `src/formula.rs` math expressions (`MathOp::Formula`, kept `Copy` in a fixed buffer),
   `src/picture.rs` SVG of a whole capture
 - `src/convert.rs` export formats, `src/report.rs` the HTML report (filled in by

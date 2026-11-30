@@ -112,7 +112,7 @@ pub fn levels(frames: &[&Frame], q: &Query, from: f64, to: f64) -> Option<(f64, 
 
 /// Excursions from below `low` that come back without reaching `high`. Of a signal
 /// given upside down these are the negative runts.
-fn runts(d: impl Iterator<Item = f32> + Clone, low: f32, high: f32) -> Vec<(usize, usize, f32)> {
+pub(crate) fn runts(d: impl Iterator<Item = f32> + Clone, low: f32, high: f32) -> Vec<(usize, usize, f32)> {
     // An excursion ends a little below the level, so that noise on it ends nothing:
     // but not lower than the signal goes.
     let floor = d.clone().fold(f32::MAX, f32::min);

@@ -6,15 +6,16 @@ use std::time::{Duration, Instant};
 
 use crate::acquisition::Frame;
 use crate::analysis::{self, Analysis};
+use crate::autorange::{AutoRange, Follow};
 use crate::bode;
 use crate::capture;
 use crate::decode::{
-    self, BOTH, FrameError, Parity, UartSettings, can, events, i2c, lin, onewire, spi, spi::SpiSettings,
+    self, BOTH, FrameError, Parity, Protocol, UartSettings, can, events, i2c, lin, onewire, spi, spi::SpiSettings,
 };
 use crate::export;
 use crate::formula::Formula;
 use crate::logger::{self, Logger};
-use crate::mask::{Envelope, Mask};
+use crate::mask::{Envelope, Mask, Zone};
 use crate::measure::{self, ChanMeas, DelaySettings, Metric};
 use crate::probecomp;
 use crate::search;
@@ -22,6 +23,7 @@ use crate::settings::{
     Acquire, COUNTS_PER_DIV, Coupling, Filter, MathOp, Settings, Slope, SourcePref, TDIV, TrigKind, TrigMode, WidthIs,
     fmt_knob, fmt_si, nearest_tdiv,
 };
+use crate::softtrig::{self, Condition, Field, Kind as SoftKind, Lasts, TrigZone, Want};
 use crate::spectrum::{self, Hold, TraceMode, Window};
 use crate::sweep;
 
@@ -1844,6 +1846,254 @@ fn probe_corners(rig: &mut Rig) -> Check {
     Ok(format!("corners off by {:+.2} % and {:+.2} % at most", worst[0] * 100.0, worst[1] * 100.0))
 }
 
+/// Captures a software trigger keeps.
+fn soft_capture(rig: &mut Rig, s: Settings, c: &Condition, count: usize) -> Result<Vec<Arc<Frame>>, String> {
+    rig.scope.shared.soft.lock().unwrap().set(Some(c.clone()));
+    let frames = rig.capture(s, count);
+    let counts = {
+        let mut soft = rig.scope.shared.soft.lock().unwrap();
+        let counts = (soft.looked, soft.kept);
+        soft.set(None);
+        counts
+    };
+    let frames = frames.map_err(|e| format!("{e} ({} looked at, {} kept)", counts.0, counts.1))?;
+    for f in &frames {
+        let (from, to) = (f.settings.t_left(), f.settings.t_right());
+        if softtrig::find(f, c, from, to).is_none() && !f.settings.roll() {
+            return Err("a capture was kept that does not match".into());
+        }
+    }
+    Ok(frames)
+}
+
+/// A software trigger must keep nothing of this signal.
+fn soft_nothing(rig: &mut Rig, s: Settings, c: &Condition) -> Result<u64, String> {
+    // Let the signal settle before counting.
+    rig.scope.push(s);
+    std::thread::sleep(Duration::from_secs_f64(0.3 + 20.0 * s.tdiv()));
+    rig.scope.shared.soft.lock().unwrap().set(Some(c.clone()));
+    rig.scope.push(s);
+    std::thread::sleep(Duration::from_millis(1500));
+    let mut soft = rig.scope.shared.soft.lock().unwrap();
+    let (looked, kept) = (soft.looked, soft.kept);
+    soft.set(None);
+    drop(soft);
+    if kept > 0 || looked < 5 {
+        return Err(format!("{kept} of {looked} captures kept, expected none of several"));
+    }
+    Ok(looked)
+}
+
+/// A whole pulse of 10 µs and one of 1.5 µs, which a 50 kHz low-pass makes a runt of.
+const WHOLE: &str = "pulse 1 10us 40us";
+const SHORT: &str = "pulse 1 1500ns 40us";
+
+fn soft_pulses() -> Settings {
+    let mut s = base(20e-6);
+    s.ch[0].low_pass = 50e3;
+    s.trigger.level = 0.5;
+    s
+}
+
+fn soft_runt(rig: &mut Rig) -> Check {
+    let c = Condition { kind: SoftKind::Runt, low: 0.5, high: 2.4, ..Condition::default() };
+    rig.signal(&[WHOLE, "run period=1ms"])?;
+    let looked = soft_nothing(rig, soft_pulses(), &c)?;
+    rig.signal(&["stop", "clear", WHOLE, SHORT, "run period=1ms"])?;
+    let frames = soft_capture(rig, soft_pulses(), &c, CAPTURES)?;
+    let f = &frames[0];
+    let spans = softtrig::find(f, &c, f.settings.t_left(), f.settings.t_right()).unwrap_or_default();
+    Ok(format!("nothing of {looked} without one; {} runt at {:.1} µs", spans.len(), spans[0].0 * 1e6))
+}
+
+fn soft_window(rig: &mut Rig) -> Check {
+    // Left only by a pulse that gets above 2.4 V.
+    let c = Condition { kind: SoftKind::Window, low: -1.0, high: 2.4, ..Condition::default() };
+    rig.signal(&[SHORT, "run period=1ms"])?;
+    let looked = soft_nothing(rig, soft_pulses(), &c)?;
+    rig.signal(&["stop", "clear", WHOLE, SHORT, "run period=1ms"])?;
+    soft_capture(rig, soft_pulses(), &c, CAPTURES)?;
+    soft_capture(rig, soft_pulses(), &Condition { enters: true, ..c }, CAPTURES)?;
+    Ok(format!("nothing of {looked} below the top; leaving and entering kept"))
+}
+
+fn soft_timeout(rig: &mut Rig) -> Check {
+    // A steady square has an edge every 50 µs; a burst ends in 1.6 ms of silence.
+    let c = Condition { kind: SoftKind::Timeout, time: 200e-6, levels: [HIGH / 2.0; 2], ..Condition::default() };
+    rig.signal(&["square 1 10000"])?;
+    let s = base(100e-6);
+    let looked = soft_nothing(rig, s, &c)?;
+    rig.signal(&["off", "clear", "pulse 1 20us 20us count=10", "run period=2ms"])?;
+    soft_capture(rig, s, &c, CAPTURES)?;
+    Ok(format!("nothing of {looked} while it ran; the stop of a burst kept"))
+}
+
+/// A signal that stops while the trace rolls.
+fn soft_timeout_rolling(rig: &mut Rig) -> Check {
+    let c = Condition { kind: SoftKind::Timeout, time: 1.0, levels: [HIGH / 2.0; 2], ..Condition::default() };
+    rig.signal(&["square 1 10"])?;
+    let mut s = base(500e-3);
+    s.trigger.mode = TrigMode::Single;
+    rig.scope.shared.soft.lock().unwrap().set(Some(c));
+    let result = (|| {
+        rig.scope.push(s);
+        // The trace rolls and nothing is caught while the signal runs.
+        std::thread::sleep(Duration::from_secs(4));
+        if rig.scope.shared.single_done.load(Ordering::Relaxed) {
+            return Err("caught a timeout while the signal ran".to_string());
+        }
+        rig.signal(&["off"])?;
+        let stopped = Instant::now();
+        while !rig.scope.shared.single_done.load(Ordering::Relaxed) {
+            if stopped.elapsed() > Duration::from_secs(12) {
+                return Err("the stop of the signal was not caught".into());
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let f = rig.scope.latest().ok_or("no capture")?;
+        rig.last = Some(f.clone());
+        let d = f.ch[0].as_ref().ok_or("CH1 is off")?;
+        let edges = measure::edges(d, f.t0, f.dt, HIGH / 2.0, 0.2, Slope::Rising);
+        let last = *edges.last().ok_or("no edge in the capture")?;
+        // The trigger point is a second after the last edge of either direction.
+        near("time from the last rising edge", -last, 1.05, 0.1)?;
+        Ok(format!(
+            "caught {:.2} s after the stop, the last edge {:.2} s before",
+            stopped.elapsed().as_secs_f64(),
+            -last
+        ))
+    })();
+    rig.scope.shared.soft.lock().unwrap().set(None);
+    result
+}
+
+fn soft_pattern(rig: &mut Rig) -> Check {
+    // CH1 high and CH2 still low for the 100 µs the second is late.
+    let answer = rig.signal(&["pair 1000 delay=100us"])?;
+    let delay = field(&answer, "delay")? * 1e-9;
+    let s = base(200e-6);
+    let c = Condition {
+        kind: SoftKind::Pattern,
+        pattern: [Want::High, Want::Low],
+        levels: [HIGH / 2.0; 2],
+        lasts: Lasts::Longer,
+        time: delay * 0.5,
+        ..Condition::default()
+    };
+    soft_capture(rig, s, &c, CAPTURES)?;
+    soft_nothing(rig, s, &Condition { time: delay * 1.5, ..c.clone() })?;
+    soft_nothing(rig, s, &Condition { lasts: Lasts::Shorter, time: delay * 0.5, ..c.clone() })?;
+    soft_capture(rig, s, &Condition { lasts: Lasts::Shorter, time: delay * 1.5, ..c }, CAPTURES)?;
+    Ok(format!("kept and refused by how long the pattern held ({:.1} µs)", delay * 1e6))
+}
+
+/// The runt of `soft_runt` again, told apart by areas: the whole pulse is at 10 µs
+/// after the trigger or the runt is.
+fn soft_zone(rig: &mut Rig) -> Check {
+    rig.signal(&[WHOLE, "run period=1ms"])?;
+    let s = soft_pulses();
+    // High up in the middle of the whole pulse, which begins at the trigger point.
+    let area = Zone { channel: 0, time: [3e-6, 8e-6], level: [2.4, 4.0] };
+    let zone = |pass| Condition { kind: SoftKind::Zone, zones: vec![TrigZone { area, pass }], ..Condition::default() };
+    soft_capture(rig, s, &zone(true), CAPTURES)?;
+    let looked = soft_nothing(rig, s, &zone(false))?;
+    // Only short pulses reach no higher.
+    rig.signal(&["stop", "clear", SHORT, "run period=1ms"])?;
+    soft_capture(rig, s, &zone(false), CAPTURES)?;
+    soft_nothing(rig, s, &zone(true))?;
+    Ok(format!("kept and refused by the area ({looked} looked at)"))
+}
+
+/// `commands` make a signal that holds the value of `c`, `other` one that does not.
+fn soft_value(rig: &mut Rig, other: &str, commands: &str, s: Settings, c: &Condition) -> Result<u64, String> {
+    rig.signal(&["clear", other, "run period=20ms"])?;
+    let looked = soft_nothing(rig, s, c)?;
+    rig.signal(&["stop", "clear", commands, "run period=20ms"])?;
+    soft_capture(rig, s, c, CAPTURES)?;
+    Ok(looked)
+}
+
+fn soft_protocol_uart(rig: &mut Rig) -> Check {
+    let mut c = Condition { kind: SoftKind::Protocol, value: 0x5A, ..Condition::default() };
+    c.decoding.uart.baud = 9600;
+    let mut s = base(500e-6);
+    // The start bit of the first word.
+    (s.trigger.slope, s.hpos) = (Slope::Falling, 0.1);
+    let looked = soft_value(rig, "uart 1 9600 8N1 31 32", "uart 1 9600 8N1 31 5a", s, &c)?;
+    Ok(format!("byte 5A kept, {looked} without it refused"))
+}
+
+fn soft_protocol_i2c(rig: &mut Rig) -> Check {
+    let mut c = Condition { kind: SoftKind::Protocol, field: Field::Address, value: 0x42, ..Condition::default() };
+    c.decoding.protocol = Protocol::I2c;
+    let mut s = base(50e-6);
+    (s.trigger.slope, s.trigger.source, s.hpos) = (Slope::Falling, 1, 0.1);
+    let looked = soft_value(rig, "i2c 43 w 10", "i2c 42 w 10", s, &c)?;
+    soft_nothing(rig, s, &Condition { read: Some(true), ..c })?;
+    Ok(format!("address 42 kept, {looked} to another refused, and as a read"))
+}
+
+fn soft_protocol_can(rig: &mut Rig) -> Check {
+    let mut c = Condition { kind: SoftKind::Protocol, field: Field::Identifier, value: 0x123, ..Condition::default() };
+    c.decoding.protocol = Protocol::Can;
+    c.decoding.can.rate = 125_000;
+    let mut s = base(200e-6);
+    (s.trigger.slope, s.hpos) = (Slope::Falling, 0.1);
+    let looked = soft_value(rig, "can 1 124 11 22 rate=125k", "can 1 123 11 22 rate=125k", s, &c)?;
+    Ok(format!("identifier 123 kept, {looked} with another refused"))
+}
+
+/// Let ranges and level follow the signal for a while; the settings arrived at, and
+/// how many changes it took.
+fn follow(rig: &mut Rig, mut s: Settings, seconds: f64) -> Result<(Settings, usize), String> {
+    let wanted = Follow { ranges: [true, true], level: true };
+    let mut auto = AutoRange::default();
+    let (began, mut changes) = (Instant::now(), 0);
+    rig.scope.push(s);
+    let mut seen = rig.scope.seq();
+    while began.elapsed().as_secs_f64() < seconds {
+        let f = rig.scope.next(&s, seen, Duration::from_secs(5))?.ok_or("no capture")?;
+        seen = f.seq;
+        rig.last = Some(f.clone());
+        if let Some(next) = auto.frame(&f, &s, wanted, began.elapsed()) {
+            (s, changes) = (next, changes + 1);
+            rig.scope.push(s);
+        }
+    }
+    Ok((s, changes))
+}
+
+fn auto_ranging(rig: &mut Rig) -> Check {
+    rig.signal(&["square 1 1000", "square 2 5000"])?;
+    // Both far too coarse, and the level above the signal.
+    let mut s = base(200e-6);
+    (s.ch[0].vdiv_idx, s.ch[1].vdiv_idx, s.trigger.level) = (9, 9, 8.0);
+    let (found, zoomed) = follow(rig, s, 8.0)?;
+    let fits = |s: &Settings| -> Result<(), String> {
+        for c in 0..2 {
+            let ch = s.ch[c];
+            let (bottom, top) = (ch.offset_div, HIGH / ch.vdiv() + ch.offset_div);
+            if !(bottom >= -4.1 && top <= 4.1 && top - bottom >= 2.0) {
+                return Err(format!("CH{} takes {bottom:.1} to {top:.1} divisions", c + 1));
+            }
+        }
+        near("trigger level", s.trigger.level, HIGH / 2.0, 0.4)
+    };
+    fits(&found)?;
+    // Now far too fine: the signal clips.
+    let mut s = found;
+    (s.ch[0].vdiv_idx, s.ch[1].vdiv_idx) = (4, 4);
+    let (back, widened) = follow(rig, s, 8.0)?;
+    fits(&back)?;
+    // And left alone once it fits.
+    let (_, again) = follow(rig, back, 4.0)?;
+    if again > 0 {
+        return Err(format!("{again} changes to settings that fitted"));
+    }
+    let [a, b] = back.ch.map(|c| c.vdiv());
+    Ok(format!("{zoomed} changes in, {widened} out, then steady at {a} and {b} V/div"))
+}
+
 pub(super) fn all() -> Vec<Case> {
     let mut cases = vec![case("dc levels", dc_levels)];
     for (hz, duty) in [(50.0, 50.0), (1e3, 20.0), (100e3, 50.0), (1e6, 50.0), (10e6, 50.0)] {
@@ -1911,6 +2161,16 @@ pub(super) fn all() -> Vec<Case> {
     cases.push(case("filters", filters));
     cases.push(case("xy phase", xy_view_phase));
     cases.push(case("probe corners", probe_corners));
+    cases.push(case("software runt trigger", soft_runt));
+    cases.push(case("software window trigger", soft_window));
+    cases.push(case("software timeout trigger", soft_timeout));
+    cases.push(case("software timeout rolling", soft_timeout_rolling));
+    cases.push(case("software pattern trigger", soft_pattern));
+    cases.push(case("software zone trigger", soft_zone));
+    cases.push(case("software uart trigger", soft_protocol_uart));
+    cases.push(case("software i2c trigger", soft_protocol_i2c));
+    cases.push(case("software can trigger", soft_protocol_can));
+    cases.push(case("auto ranging", auto_ranging));
     cases
 }
 

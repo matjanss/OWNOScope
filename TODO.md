@@ -118,11 +118,35 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 ### Run 4: triggers made in software (SW; re-arm and keep the captures that match)
 Fewer triggers per second than hardware would give: say so in the window. Builds on the
 search of run 0.
-- [ ] Runt and window triggers (SW, §4)
-- [ ] Timeout trigger (needs roll mode) and two-channel pattern trigger (SW, §4)
-- [ ] Zone trigger: the trace must pass, or stay clear of, a drawn area (SW, §4)
-- [ ] Protocol trigger after decoding: a byte, address or identifier (SW, §4)
-- [ ] Continuous auto-ranging and trigger level while running (FB, SW)
+- [x] Runt and window triggers (SW, §4)
+      Done: "Software trigger…" in the trigger box (`src/softtrig.rs`). The capture
+      thread keeps only matching captures (history, statistics, mask test and logger
+      see no others), marks the match on screen and says how many a second it looks
+      at. Single runs the scope in Normal underneath; no averaging meanwhile; off at
+      each start. Bench cases "software runt trigger" and "software window trigger".
+- [x] Timeout trigger (needs roll mode) and two-channel pattern trigger (SW, §4)
+      Done: Timeout: no edge, or high or low, for longer than a time; without gaps in
+      roll mode (500 ms/div and slower, where an edge has to date the stretch), and
+      within a capture at faster timebases, which the window says. Pattern: CH1 and
+      CH2 high, low or any as it becomes true, lasting any time, longer or shorter.
+      Bench cases "software timeout trigger", "software timeout rolling" and
+      "software pattern trigger".
+- [x] Zone trigger: the trace must pass, or stay clear of, a drawn area (SW, §4)
+      Done: Up to eight areas, each dragged on the screen for either channel, solid to
+      pass through and crossed to stay clear of; all must hold. Not in roll mode. The
+      areas are in seconds and volts, kept with the settings. Bench case "software
+      zone trigger".
+- [x] Protocol trigger after decoding: a byte, address or identifier (SW, §4)
+      Done: One value, with the decoder as the side panel sets it up (all six
+      protocols); data byte or word, I2C address (read, write or either), CAN or LIN
+      identifier. Characters and fields with errors do not count; no sequences of
+      bytes. Bench cases "software uart / i2c / can trigger".
+- [x] Continuous auto-ranging and trigger level while running (FB, SW)
+      Done: "Auto range" per channel (volts/div and position; not the timebase) and
+      "Keep on the signal" for the trigger level (`src/autorange.rs`). Wider at once,
+      finer after 1.2 s small; swings under 30 mV at the input are left alone. Pauses
+      for Single, the mask test, auto set and a sweep; in Normal a capture is forced
+      every 2 s without one. Bench case "auto ranging".
 
 ### Run 5: automation and remote control (SW)
 - [ ] SCPI commands over TCP, local only unless switched on (SW, §11)

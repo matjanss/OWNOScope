@@ -473,6 +473,18 @@ not wait for it.
       ways; "rounded" and "peaked" the right way round, the direction hint helpful, and
       1 % a sensible limit.
 
+### Triggers made in software (run 4)
+- [ ] The window "Software trigger…": each kind's rows, the text and counts, marks on
+      the screen, in dark, light and 900 x 560.
+- [ ] Draw zones with the mouse (both kinds), remove them, with the mask test's window
+      open too.
+- [ ] A rare event by hand: how often is a runt or glitch missed against the counts
+      shown?
+- [ ] Real signals: a runt from a loaded logic output, a window around a supply rail, a
+      timeout on a sensor that stops.
+- [ ] "Auto range" and "Keep on the signal" in use: turn the knobs against them, unplug
+      and replug the probe, a slow signal (2 Hz), a signal of a few tens of millivolts.
+
 ### Other platforms
 - [x] macOS (M4): download the release package; the scope connects, firmware downloads,
       live traces appear. (0.1.0, confirmed by the user 2026-11-29.)

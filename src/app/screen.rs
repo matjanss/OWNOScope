@@ -86,7 +86,15 @@ impl OscApp {
         }
 
         self.draw_mask(&clip, &t_to_x, &v_to_y);
+        self.draw_trigger_zones(&clip, &t_to_x, &v_to_y);
         self.draw_differences(&clip, plot, &t_to_x);
+
+        // What the software trigger kept the capture for
+        for (from, to) in self.soft_spans() {
+            let (a, b) = (t_to_x(from), t_to_x(to));
+            let band = Rect::from_x_y_ranges((a - 1.0)..=(b + 1.0).max(a + 1.0), plot.y_range());
+            clip.rect_filled(band, 0.0, pal.trigger.gamma_multiply(0.18));
+        }
 
         // What a search found
         for ((from, to), looked_at) in self.matches_on_screen() {
@@ -357,7 +365,7 @@ impl OscApp {
         {
             self.drag = self.pick_drag(p, plot, &t_to_x, &v_to_y, &cursor_to_y);
             // Drawing a zone goes before everything else on the plot.
-            if self.drawing_zone && plot.contains(p) {
+            if (self.drawing_zone || self.drawing_trigger_zone) && plot.contains(p) {
                 self.drag = Some(Drag::Zone(p));
             }
         }
@@ -399,8 +407,14 @@ impl OscApp {
                 let to = to.clamp(plot.min, plot.max);
                 // A click is no zone.
                 if (to.x - from.x).abs() > 4.0 && (to.y - from.y).abs() > 4.0 {
-                    let c = self.s.mask.channel;
-                    self.add_zone([x_to_t(from.x), x_to_t(to.x)], [y_to_v(c, from.y), y_to_v(c, to.y)]);
+                    let trigger = self.drawing_trigger_zone;
+                    let c = if trigger { self.s.soft.channel } else { self.s.mask.channel };
+                    let (time, level) = ([x_to_t(from.x), x_to_t(to.x)], [y_to_v(c, from.y), y_to_v(c, to.y)]);
+                    if trigger {
+                        self.add_trigger_zone(time, level);
+                    } else {
+                        self.add_zone(time, level);
+                    }
                 }
             }
             self.drag = None;
@@ -411,7 +425,7 @@ impl OscApp {
         if let Some(p) = resp.hover_pos() {
             let hovered = self.pick_drag(p, plot, &t_to_x, &v_to_y, &cursor_to_y);
             let icon = match self.drag.or(hovered) {
-                _ if self.drawing_zone => Some(egui::CursorIcon::Crosshair),
+                _ if self.drawing_zone || self.drawing_trigger_zone => Some(egui::CursorIcon::Crosshair),
                 // Hovering where an area would start: the ordinary pointer.
                 Some(Drag::Area(_)) if self.drag.is_none() => None,
                 Some(Drag::Area(_)) => Some(egui::CursorIcon::Crosshair),

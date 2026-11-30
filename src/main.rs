@@ -3,6 +3,7 @@
 mod acquisition;
 mod analysis;
 mod app;
+mod autorange;
 mod autoset;
 mod awake;
 mod beep;
@@ -29,6 +30,7 @@ mod processing;
 mod report;
 mod search;
 mod settings;
+mod softtrig;
 mod spectrum;
 mod sweep;
 #[cfg(test)]

@@ -157,8 +157,13 @@ impl OscApp {
                     .button("Make from this capture")
                     .on_hover_text("Limits around the channel's trace on screen")
                     .clicked();
-                ui.toggle_value(&mut self.drawing_zone, "Draw a zone")
-                    .on_hover_text("Then drag over the screen: the trace must stay out of that area");
+                if ui
+                    .toggle_value(&mut self.drawing_zone, "Draw a zone")
+                    .on_hover_text("Then drag over the screen: the trace must stay out of that area")
+                    .changed()
+                {
+                    self.drawing_trigger_zone = false;
+                }
             });
             let mut test = self.shared.mask.lock().unwrap();
             let mut changed = false;

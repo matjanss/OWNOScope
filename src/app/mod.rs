@@ -44,6 +44,7 @@ mod references;
 mod report_gather;
 mod screen;
 mod search_window;
+mod softtrig_window;
 mod theme;
 mod toolbar;
 mod trend;
@@ -157,6 +158,11 @@ pub struct Saved {
     log: crate::logger::Setup,
     mask: mask_window::MaskSetup,
     bode: bode_window::BodeSetup,
+    /// Ranges that follow the signal, per channel, and a trigger level that does.
+    auto_range: [bool; 2],
+    auto_level: bool,
+    /// What the software trigger looks for. Whether it is on is not kept.
+    soft: crate::softtrig::Condition,
 }
 
 impl Default for Saved {
@@ -225,6 +231,9 @@ impl Default for Saved {
             log: Default::default(),
             mask: Default::default(),
             bode: Default::default(),
+            soft: Default::default(),
+            auto_range: [false; 2],
+            auto_level: false,
         }
     }
 }
@@ -305,6 +314,7 @@ impl Saved {
         s.search.channel = s.search.channel.min(1);
         s.mask.sanitize();
         s.bode.sanitize();
+        s.soft.sanitize();
         if !(s.log.interval.is_finite() && s.log.interval >= 0.0) {
             s.log.interval = 1.0;
         }
@@ -406,6 +416,16 @@ pub struct OscApp {
     /// Captures played per second.
     play_rate: f64,
     show_search: bool,
+    show_soft: bool,
+    follow: crate::autorange::AutoRange,
+    /// When the last capture came, or one was forced to have one to look at.
+    followed: Instant,
+    /// Keep only the captures the software trigger matches.
+    soft_on: bool,
+    /// The next drag over the screen makes a zone of the software trigger, and
+    /// what the trace is to do with it.
+    drawing_trigger_zone: bool,
+    zone_pass: bool,
     found: search_window::Found,
     show_logger: bool,
     logging: bool,
@@ -518,6 +538,12 @@ impl OscApp {
             playing: None,
             play_rate: 10.0,
             show_search: false,
+            show_soft: false,
+            follow: Default::default(),
+            followed: Instant::now(),
+            soft_on: false,
+            drawing_trigger_zone: false,
+            zone_pass: true,
             found: Default::default(),
             show_logger: false,
             logging: false,
@@ -611,6 +637,7 @@ impl OscApp {
             }
             self.analyze();
             self.auto_set_frame();
+            self.follow_signal();
             self.bode_frame();
             if self.frame.as_ref().is_some_and(|f| f.triggered) {
                 self.collect_statistics();
@@ -791,6 +818,7 @@ impl OscApp {
         self.keep_screen_on();
         self.check_sweep();
         self.take_frame();
+        self.force_for_level();
         self.rescale_frame();
         self.play_history(&ctx);
         self.analyze();
@@ -828,6 +856,7 @@ impl OscApp {
         self.log_window(&ctx);
         self.trend_window(&ctx);
         self.search_window(&ctx);
+        self.soft_window(&ctx);
         self.logger_window(&ctx);
         self.mask_window(&ctx);
         self.bode_window(&ctx);
@@ -838,6 +867,7 @@ impl OscApp {
         self.settings_window(&ctx);
         self.firmware_dialog(&ctx);
         self.calibration_dialog(&ctx);
+        self.sync_soft();
         self.push_settings();
     }
 }
@@ -1751,6 +1781,88 @@ mod tests {
         app.show_failures();
         pass(&mut app);
         assert_eq!(app.history_place(), Some((0, 1)));
+        app.on_exit();
+    }
+
+    /// Draw until something holds.
+    fn draw_until(app: &mut OscApp, ctx: &egui::Context, what: &str, holds: impl Fn(&OscApp) -> bool) {
+        let started = Instant::now();
+        while !holds(app) {
+            assert!(started.elapsed().as_secs() < 20, "{what}");
+            let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
+            output.textures_delta.clear();
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    }
+
+    #[test]
+    fn the_software_trigger_keeps_only_what_matches() {
+        use crate::softtrig::Kind;
+        let ctx = egui::Context::default();
+        let mut s = Saved::default();
+        s.settings.source = SourcePref::Demo;
+        let mut app = OscApp::build(&ctx, s, None);
+        draw_until(&mut app, &ctx, "a capture", |a| a.frame.is_some());
+        app.show_soft = true;
+        // The demo signal has no runt between these: nothing is kept.
+        (app.s.soft.kind, app.s.soft.low, app.s.soft.high) = (Kind::Runt, 50.0, 60.0);
+        app.soft_on = true;
+        draw_until(&mut app, &ctx, "captures looked at", |a| a.shared.soft.lock().unwrap().looked > 5);
+        assert_eq!(app.shared.soft.lock().unwrap().kept, 0);
+        let shown = app.frame.as_ref().unwrap().seq;
+        // Its edges pass through a band around 1.5 V: every capture is kept.
+        (app.s.soft.kind, app.s.soft.low, app.s.soft.high) = (Kind::Window, 1.0, 2.0);
+        draw_until(&mut app, &ctx, "captures kept", |a| a.frame.as_ref().is_some_and(|f| f.seq > shown + 20));
+        assert!(!app.soft_spans().is_empty());
+        // Every kind draws.
+        for kind in Kind::ALL {
+            app.s.soft.kind = kind;
+            let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
+            output.textures_delta.clear();
+        }
+        (app.s.soft.kind, app.s.soft.low, app.s.soft.high) = (Kind::Window, 1.0, 2.0);
+        // The demo signal's serial line says "O" now and then.
+        (app.s.soft.kind, app.s.soft.value) = (Kind::Protocol, 0x1FF);
+        for protocol in Protocol::ALL {
+            app.s.protocol = protocol;
+            let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
+            output.textures_delta.clear();
+        }
+        app.s.protocol = Protocol::Uart;
+        // A zone drawn above the signal: staying clear of it keeps everything.
+        app.s.soft.kind = Kind::Zone;
+        app.zone_pass = false;
+        app.add_trigger_zone([1e-3, 0.0], [60.0, 50.0]);
+        assert_eq!(app.s.soft.zones[0].area.time, [0.0, 1e-3]);
+        let shown = app.frame.as_ref().unwrap().seq;
+        draw_until(&mut app, &ctx, "captures clear of the zone", |a| {
+            a.frame.as_ref().is_some_and(|f| f.seq > shown + 20)
+        });
+        (app.s.soft.kind, app.s.soft.low, app.s.soft.high) = (Kind::Window, 1.0, 2.0);
+        // Single stops on a match.
+        app.single();
+        draw_until(&mut app, &ctx, "the single shot", |a| !a.st().running);
+        assert!(!app.soft_spans().is_empty());
+        app.soft_on = false;
+        app.toggle_run();
+        draw_until(&mut app, &ctx, "the trigger off", |a| a.shared.soft.lock().unwrap().condition.is_none());
+        app.on_exit();
+    }
+
+    #[test]
+    fn ranges_and_level_follow_the_running_signal() {
+        let ctx = egui::Context::default();
+        let mut s = Saved::default();
+        s.settings.source = SourcePref::Demo;
+        // CH1 far too coarse, and the level above the signal.
+        s.settings.ch[0].vdiv_idx = 9;
+        s.settings.trigger.level = 20.0;
+        (s.auto_range, s.auto_level) = ([true, false], true);
+        let mut app = OscApp::build(&ctx, s, None);
+        draw_until(&mut app, &ctx, "a finer range and a level on the signal", |a| {
+            a.st().ch[0].vdiv_idx < 9 && a.st().trigger.level < 5.0
+        });
+        assert_eq!(app.st().ch[1].vdiv_idx, Settings::default().ch[1].vdiv_idx);
         app.on_exit();
     }
 

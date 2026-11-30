@@ -156,6 +156,13 @@ impl OscApp {
                     });
                     ui.end_row();
 
+                    ui.label("");
+                    ui.checkbox(&mut self.s.auto_range[c], "Auto range").on_hover_text(
+                        "While running, change volts/div and position when the signal outgrows the screen, leaves it, \
+                         or stays much smaller",
+                    );
+                    ui.end_row();
+
                     ui.label("Coupling");
                     ui.horizontal(|ui| {
                         ui.selectable_value(&mut ch.coupling, Coupling::DC, "DC");
@@ -472,12 +479,25 @@ impl OscApp {
                     });
                     ui.end_row();
 
+                    ui.label("");
+                    ui.checkbox(&mut self.s.auto_level, "Keep on the signal").on_hover_text(
+                        "While running, move the level back to the middle of the signal when it has left it",
+                    );
+                    ui.end_row();
+
                     ui.label("Holdoff");
                     ui.add(time_value(&mut st.trigger.holdoff, HOLDOFF_RANGE)).on_hover_text(
                         "After a trigger the scope ignores the next for this long: set it longer than a \
                          burst to trigger on its first edge. Drag, or type such as 200 us",
                     );
                     ui.end_row();
+                });
+                ui.horizontal(|ui| {
+                    ui.toggle_value(&mut self.show_soft, "Software trigger…")
+                        .on_hover_text("Runts, windows and more: keep only the captures that match");
+                    if self.soft_on {
+                        ui.label(RichText::new("on").color(self.ui_pal().trigger).strong());
+                    }
                 });
                 ui.label(RichText::new("Tip: drag the orange marker on the right edge of the screen.").weak().small());
             });
