@@ -454,8 +454,52 @@ impl Stats {
     }
 }
 
+/// What the XY view says about two channels: how far CH2 is behind CH1.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum XyPhase {
+    /// The frequency, and the degrees by which CH2 lags; negative where it leads.
+    Lag(f64, f64),
+    /// The strongest frequencies of the channels differ.
+    Frequencies(f64, f64),
+}
+
+/// The phase between the strongest frequencies of two channels. `None` where a
+/// channel holds no signal or too few periods of one.
+pub fn xy_phase(a: &[f32], b: &[f32], dt: f64, min_swing: [f64; 2]) -> Option<XyPhase> {
+    let swings = [a, b].map(|d| {
+        let (lo, hi) = d.iter().fold((f32::MAX, f32::MIN), |(a, b), &v| (a.min(v), b.max(v)));
+        (hi - lo) as f64
+    });
+    if swings[0] < min_swing[0] || swings[1] < min_swing[1] {
+        return None;
+    }
+    let first = crate::bode::tone(a, b, dt, None)?;
+    let second = crate::bode::tone(b, a, dt, None)?;
+    if (first.hz - second.hz).abs() > 0.02 * first.hz {
+        return Some(XyPhase::Frequencies(first.hz, second.hz));
+    }
+    Some(XyPhase::Lag(first.hz, -first.phase_deg))
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_phase_of_the_xy_figure() {
+        use super::{XyPhase, xy_phase};
+        let wave = |hz: f64, lag: f64| -> Vec<f32> {
+            (0..5000).map(|i| (std::f64::consts::TAU * hz * i as f64 * 1e-6 - lag.to_radians()).sin() as f32).collect()
+        };
+        for lag in [0.0, 36.0, 90.0, -135.0] {
+            let Some(XyPhase::Lag(hz, got)) = xy_phase(&wave(2000.0, 0.0), &wave(2000.0, lag), 1e-6, [0.1; 2]) else {
+                panic!("no phase at {lag}");
+            };
+            assert!((hz - 2000.0).abs() < 1.0 && (got - lag).abs() < 0.5, "{hz} {got}");
+        }
+        let two = xy_phase(&wave(2000.0, 0.0), &wave(3000.0, 0.0), 1e-6, [0.1; 2]);
+        assert!(matches!(two, Some(XyPhase::Frequencies(..))), "{two:?}");
+        assert!(xy_phase(&wave(2000.0, 0.0), &vec![0.0; 5000], 1e-6, [0.1; 2]).is_none());
+    }
+
     use super::*;
     use crate::settings::Settings;
     use crate::testutil::{DT, frame, square};

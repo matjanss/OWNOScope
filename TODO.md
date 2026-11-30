@@ -63,13 +63,31 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
       bench case.
 
 ### Run 2: math, filters and screen (SW)
-- [ ] User math expressions across channels, with factor and offset on a channel, and
+- [x] User math expressions across channels, with factor and offset on a channel, and
       AND / OR / XOR of logic levels (OWA, SW, §7)
-- [ ] Differentiate and integrate (SW, §7)
-- [ ] High-pass, band-pass and band-stop filters next to the low-pass (SW, §7)
-- [ ] Phase reading in the XY view (OWA, SW)
-- [ ] Image of the whole capture, not only the window (OWA, SW)
-- [ ] Keep the screen awake while connected (FB)
+      Done: "Formula" in the math list (`src/formula.rs`). Factor and offset are
+      written in the formula ("ch1 * 2 + 0.5"); the channels themselves are unchanged.
+      Logic thresholds in formulas follow the signal or are given as logic(ch1, level),
+      not taken from the decoder's. Bench case "math formulas".
+- [x] Differentiate and integrate (SW, §7)
+      Done: diff(x), int(x) (from the first sample) and smooth(x, samples) in formulas,
+      with ready-made ones in the ▼ list.
+- [x] High-pass, band-pass and band-stop filters next to the low-pass (SW, §7)
+      Done: One per channel, zero phase, 3 dB at the cut-offs, which can be typed.
+      Gentle (first order for high-pass, second for the bands); within a record's
+      length of its ends a narrow filter has not settled. Bench case "filters".
+- [x] Phase reading in the XY view (OWA, SW)
+      Done: Between the strongest frequencies, said as "CH2 lags / leads CH1" (the same
+      sign as the Phase reading); says so when the frequencies differ or under 2.5
+      periods are on screen. Bench case "xy phase".
+- [x] Image of the whole capture, not only the window (OWA, SW)
+      Done: File → "Save whole capture as image…": an SVG with every sample of the
+      record, channels and math at the screen's scales (no cursors, references or
+      decoder boxes). Not looked at in a viewer yet.
+- [x] Keep the screen awake while connected (FB)
+      Done: On unless switched off in File → Settings; only while the scope is connected
+      and running. gnome-session-inhibit or systemd-inhibit (Linux, GNOME one checked),
+      caffeinate -d, SetThreadExecutionState (macOS and Windows not tried).
 
 ### Run 3: files and reports (SW)
 - [ ] Read the vendor's CAP, BIN and CSV waveform files, marking where one captured

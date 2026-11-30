@@ -12,12 +12,13 @@ use crate::decode::{
     self, BOTH, FrameError, Parity, UartSettings, can, events, i2c, lin, onewire, spi, spi::SpiSettings,
 };
 use crate::export;
+use crate::formula::Formula;
 use crate::logger::{self, Logger};
 use crate::mask::{Envelope, Mask};
 use crate::measure::{self, ChanMeas, DelaySettings, Metric};
 use crate::search;
 use crate::settings::{
-    Acquire, COUNTS_PER_DIV, Coupling, MathOp, Settings, Slope, SourcePref, TDIV, TrigKind, TrigMode, WidthIs,
+    Acquire, COUNTS_PER_DIV, Coupling, Filter, MathOp, Settings, Slope, SourcePref, TDIV, TrigKind, TrigMode, WidthIs,
     fmt_knob, fmt_si, nearest_tdiv,
 };
 use crate::spectrum::{self, Hold, TraceMode, Window};
@@ -1744,6 +1745,85 @@ fn bode_by_hand(rig: &mut Rig) -> Check {
     Ok("3 points at 1, 2.5 and 4 kHz".into())
 }
 
+/// Two square waves, one a quarter period late, combined by formulas.
+fn math_formulas(rig: &mut Rig) -> Check {
+    rig.signal(&["pair 1000 delay=250000ns"])?;
+    let s = base(500e-6);
+    let frames = rig.capture(s, CAPTURES)?;
+    let read = |text: &str| -> Vec<Analysis> {
+        let op = MathOp::Formula(Formula::new(text));
+        let delay = DelaySettings::default();
+        frames.iter().map(|f| analysis::analyze(f, s.t_left(), s.t_right(), &delay, op)).collect()
+    };
+    let math = |all: &[Analysis], what: &str, get: fn(&ChanMeas) -> Option<f64>| {
+        mean(all, what, |a| a.math.and_then(|m| get(&m)))
+    };
+    // Different for half of every half period: twice the frequency.
+    let all = read("ch1 xor ch2");
+    let hz = math(&all, "XOR frequency", |m| m.freq)?;
+    near("XOR frequency", hz, 2000.0, 10.0)?;
+    let both = math(&read("ch1 and ch2"), "AND mean", |m| Some(m.mean))?;
+    near("AND mean", both, 0.25, 0.02)?;
+    let sum = math(&read("(ch1 + ch2) / 2"), "half the sum, mean", |m| Some(m.mean))?;
+    near("half the sum, mean", sum, HIGH / 2.0, 0.15)?;
+    // The area under a square wave of ±1.65 V rises and falls by 1.65 V × 500 µs.
+    let area = math(&read("int(ch1 - mean(ch1))"), "integral, Vpp", |m| Some(m.vpp))?;
+    // The record is a little longer than five periods, so its mean leaves a slope.
+    near("integral, peak to peak", area, HIGH / 2.0 * 500e-6, 2e-4)?;
+    Ok(format!("XOR {hz:.0} Hz, AND {both:.3}, integral {} peak to peak", fmt_si(area, "Vs")))
+}
+
+/// A 1 kHz square through the channel filters: a high-pass takes its mean away, a
+/// band-pass around 3 kHz leaves the third harmonic, a band-stop there removes it.
+fn filters(rig: &mut Rig) -> Check {
+    rig.signal(&["square 1 1000"])?;
+    let with = |rig: &mut Rig, filter: Filter, from: f64, to: f64| -> Result<(Analysis, Vec<f64>), String> {
+        let mut s = base(500e-6);
+        (s.ch[0].filter, s.ch[0].low_pass, s.ch[0].upper) = (filter, from, to);
+        // The trace is centred once the mean is gone: trigger without waiting.
+        let frames = rig.capture(s, CAPTURES)?;
+        let f = frames.last().ok_or("no capture")?;
+        let d = f.ch[0].as_ref().ok_or("CH1 is off")?;
+        let spec = spectrum::spectrum(d, f.dt, Window::FlatTop).ok_or("no spectrum")?;
+        let levels = [1000.0, 3000.0].map(|hz| spectrum::linear(spec.level_at(hz) as f64)).to_vec();
+        Ok((analyses(&frames)[0], levels))
+    };
+    let (_, raw) = with(rig, Filter::LowPass, 0.0, 10e3)?;
+    let (high, _) = with(rig, Filter::HighPass, 100.0, 10e3)?;
+    let mean = high.meas[0].ok_or("no readings")?.mean;
+    near("mean after the high-pass", mean, 0.0, 0.1)?;
+    let (pass, levels) = with(rig, Filter::BandPass, 2400.0, 3800.0)?;
+    let hz = pass.meas[0].and_then(|m| m.freq).ok_or("no frequency after the band-pass")?;
+    near("frequency after the band-pass", hz, 3000.0, 60.0)?;
+    near("third harmonic kept", levels[1] / raw[1], 1.0, 0.15)?;
+    near("fundamental after the band-pass", levels[0] / raw[0], 0.0, 0.2)?;
+    let (_, stopped) = with(rig, Filter::BandStop, 2400.0, 3800.0)?;
+    near("third harmonic after the band-stop", stopped[1] / raw[1], 0.0, 0.1)?;
+    near("fundamental after the band-stop", stopped[0] / raw[0], 1.0, 0.1)?;
+    Ok(format!(
+        "high-pass mean {mean:.3} V, band-pass {hz:.0} Hz, third harmonic stopped to {:.3}",
+        stopped[1] / raw[1]
+    ))
+}
+
+/// The phase the XY view shows, for a known delay.
+fn xy_view_phase(rig: &mut Rig) -> Check {
+    let answer = rig.signal(&["pair 1000 delay=125000ns"])?;
+    let want = 360.0 * field(&answer, "delay")? * 1e-9 * field(&answer, "hz")?;
+    let mut seen = Vec::new();
+    for f in rig.capture(base(500e-6), CAPTURES)? {
+        let (Some(a), Some(b)) = (&f.ch[0], &f.ch[1]) else { return Err("a channel is off".into()) };
+        match measure::xy_phase(a, b, f.dt, [0.3; 2]) {
+            Some(measure::XyPhase::Lag(_, deg)) => {
+                near("phase", deg, want, 1.5)?;
+                seen.push(deg);
+            }
+            other => return Err(format!("no phase: {other:?}")),
+        }
+    }
+    Ok(format!("{:.2}° for {want:.2}°", seen.iter().sum::<f64>() / seen.len() as f64))
+}
+
 pub(super) fn all() -> Vec<Case> {
     let mut cases = vec![case("dc levels", dc_levels)];
     for (hz, duty) in [(50.0, 50.0), (1e3, 20.0), (100e3, 50.0), (1e6, 50.0), (10e6, 50.0)] {
@@ -1807,6 +1887,9 @@ pub(super) fn all() -> Vec<Case> {
     cases.push(case("bode sweep sine", bode_sweep_sine));
     cases.push(case("bode from captures", bode_from_captures));
     cases.push(case("bode by hand", bode_by_hand));
+    cases.push(case("math formulas", math_formulas));
+    cases.push(case("filters", filters));
+    cases.push(case("xy phase", xy_view_phase));
     cases
 }
 

@@ -33,6 +33,38 @@ pub(super) fn time_value(seconds: &mut f64, range: std::ops::RangeInclusive<f64>
         .custom_parser(move |text| parse_time(text, unit))
 }
 
+/// Formulas to start from.
+const FORMULAS: [(&str, &str); 9] = [
+    ("Scale and offset", "ch1 * 2 + 0.5"),
+    ("Difference", "ch1 - ch2"),
+    ("Power", "ch1 * ch2"),
+    ("Derivative", "diff(smooth(ch1, 9))"),
+    ("Integral", "int(ch1 - mean(ch1))"),
+    ("Energy", "int(ch1 * ch2)"),
+    ("Logic AND", "ch1 and ch2"),
+    ("Logic OR", "ch1 or ch2"),
+    ("Logic XOR", "ch1 xor ch2"),
+];
+
+/// A cut-off frequency: typed, dragged or picked from the list.
+fn cutoff_field(ui: &mut Ui, id: (&str, usize), hz: &mut f64) {
+    let name = |hz: f64| if hz > 0.0 { fmt_knob(hz, "Hz") } else { "Off".into() };
+    ui.horizontal(|ui| {
+        let speed = (*hz * 0.01).max(1.0);
+        let drag = egui::DragValue::new(hz)
+            .speed(speed)
+            .range(0.0..=50e6)
+            .custom_formatter(|v, _| name(v))
+            .custom_parser(bode_window::parse_frequency);
+        ui.add(drag);
+        egui::ComboBox::from_id_salt(id).width(18.0).selected_text("").show_ui(ui, |ui| {
+            for preset in LOW_PASS {
+                ui.selectable_value(hz, preset, name(preset));
+            }
+        });
+    });
+}
+
 impl OscApp {
     pub(super) fn side_panel(&mut self, ui: &mut Ui) {
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
@@ -197,19 +229,27 @@ impl OscApp {
                         ui.end_row();
                     }
 
-                    ui.label("Low-pass");
-                    let name = |hz: f64| if hz > 0.0 { fmt_knob(hz, "Hz") } else { "Off".into() };
-                    egui::ComboBox::from_id_salt(("lowpass", c))
+                    ui.label("Filter");
+                    egui::ComboBox::from_id_salt(("filter", c))
                         .width(86.0)
-                        .selected_text(name(ch.low_pass))
+                        .selected_text(ch.filter.label())
                         .show_ui(ui, |ui| {
-                            for hz in LOW_PASS {
-                                ui.selectable_value(&mut ch.low_pass, hz, name(hz));
+                            for f in Filter::ALL {
+                                ui.selectable_value(&mut ch.filter, f, f.label());
                             }
                         })
                         .response
-                        .on_hover_text("Software filter that removes noise above this frequency");
+                        .on_hover_text("Software filter, without phase shift: 3 dB down at its cut-off");
                     ui.end_row();
+                    let band = ch.filter.is_band();
+                    ui.label(if band { "From" } else { "Cut-off" });
+                    cutoff_field(ui, ("cutoff", c), &mut ch.low_pass);
+                    ui.end_row();
+                    if band {
+                        ui.label("To");
+                        cutoff_field(ui, ("upper", c), &mut ch.upper);
+                        ui.end_row();
+                    }
 
                     ui.label("Position");
                     ui.horizontal(|ui| {
@@ -473,6 +513,60 @@ impl OscApp {
         });
     }
 
+    /// The rows of the math grid that edit the formula.
+    fn formula_rows(&mut self, ui: &mut Ui) {
+        // A setup may bring a formula of its own.
+        if let MathOp::Formula(f) = self.s.math {
+            self.s.formula = f;
+        }
+        let mut formula = self.s.formula;
+        ui.label("Formula");
+        ui.horizontal(|ui| {
+            let mut text = formula.text().to_string();
+            let edit = egui::TextEdit::singleline(&mut text).desired_width(130.0);
+            let help = "ch1, ch2, t, + - * / ^ ( ), < >, and or xor not,\nabs sqrt exp ln log10 min max mean,\n\
+                        diff(x), int(x) from the first sample, smooth(x, samples),\nlogic(x) or logic(x, level)";
+            if ui.add(edit).on_hover_text(help).changed() {
+                let per_div = formula.per_div;
+                formula = Formula::new(&text);
+                formula.per_div = per_div;
+            }
+            ui.menu_button("▼", |ui| {
+                for (name, text) in FORMULAS {
+                    if ui.button(name).on_hover_text(text).clicked() {
+                        formula = Formula::new(text);
+                    }
+                }
+            });
+        });
+        ui.end_row();
+        ui.label("Scale");
+        ui.horizontal(|ui| {
+            let shown = self.frame.as_ref().and_then(|f| analysis::math_trace(MathOp::Formula(formula), f));
+            let mut fixed = formula.per_div > 0.0;
+            if ui.checkbox(&mut fixed, "Fixed").on_hover_text("Otherwise the trace is fitted").changed() {
+                formula.per_div = if fixed { shown.as_ref().map_or(1.0, |m| m.per_div) } else { 0.0 };
+            }
+            if fixed {
+                let speed = formula.per_div * 0.01;
+                ui.add(egui::DragValue::new(&mut formula.per_div).speed(speed).range(1e-12..=1e12).suffix(" /div"));
+            }
+        });
+        ui.end_row();
+        let problem = crate::formula::parse(formula.text()).err().or_else(|| {
+            let used = formula.sources();
+            let off = (0..2).find(|&c| used[c] && !self.st().ch[c].on);
+            off.map(|c| format!("CH{} is off", c + 1))
+        });
+        if let Some(problem) = problem {
+            ui.label("");
+            ui.label(RichText::new(problem).color(self.ui_pal().error));
+            ui.end_row();
+        }
+        self.s.formula = formula;
+        self.s.math = MathOp::Formula(formula);
+    }
+
     pub(super) fn math_cursor_box(&mut self, ui: &mut Ui) {
         let colours = self.ui_colours();
         egui::CollapsingHeader::new(RichText::new("Math & cursors").strong()).default_open(cfg!(test)).show(ui, |ui| {
@@ -492,9 +586,17 @@ impl OscApp {
                         ] {
                             ui.selectable_value(&mut self.s.math, m, math_label(m));
                         }
+                        let formula = MathOp::Formula(self.s.formula);
+                        let chosen = matches!(self.s.math, MathOp::Formula(_));
+                        if ui.selectable_label(chosen, math_label(formula)).clicked() {
+                            self.s.math = formula;
+                        }
                     },
                 );
                 ui.end_row();
+                if matches!(self.s.math, MathOp::Formula(_)) {
+                    self.formula_rows(ui);
+                }
 
                 ui.label("Cursors");
                 ui.horizontal(|ui| {

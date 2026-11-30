@@ -21,6 +21,7 @@ use crate::decode::{
 };
 use crate::export;
 use crate::firmware;
+use crate::formula::Formula;
 use crate::measure::{self, DelaySettings, Metric, Stats};
 use crate::persistence::Persist;
 use crate::settings::*;
@@ -60,6 +61,8 @@ pub struct Saved {
     settings: Settings,
     delay: DelaySettings,
     math: MathOp,
+    /// The expression of the math trace, kept while another operation is chosen.
+    formula: Formula,
     cursor_mode: CursorMode,
     cursor_t: [f64; 2],
     cursor_v: [f64; 2],
@@ -85,6 +88,8 @@ pub struct Saved {
     appearance: theme::Appearance,
     /// Keep the scope screen dark when the window is light.
     dark_screen: bool,
+    /// Keep the computer's screen on while the scope is connected and running.
+    keep_screen_on: bool,
     /// Readings shown in the table.
     metrics: Vec<Metric>,
     statistics: bool,
@@ -158,6 +163,7 @@ impl Default for Saved {
             settings: Settings::default(),
             delay: DelaySettings::default(),
             math: MathOp::Off,
+            formula: Default::default(),
             cursor_mode: CursorMode::Off,
             cursor_t: [0.0, 2e-4],
             cursor_v: [0.0, 3.3],
@@ -174,6 +180,7 @@ impl Default for Saved {
             light_colours: display::Colours::light(),
             appearance: Default::default(),
             dark_screen: false,
+            keep_screen_on: true,
             metrics: Metric::defaults(),
             statistics: false,
             xy: false,
@@ -399,6 +406,8 @@ pub struct OscApp {
     logging: bool,
     /// Holds off sleep while logging.
     awake: Option<crate::awake::Awake>,
+    /// Holds the screen on; `Some(None)` where the system would not.
+    screen_awake: Option<Option<crate::awake::Awake>>,
     /// The column of the log charted.
     log_shown: usize,
     show_mask: bool,
@@ -506,6 +515,7 @@ impl OscApp {
             show_logger: false,
             logging: false,
             awake: None,
+            screen_awake: None,
             log_shown: 0,
             show_mask: false,
             show_bode: false,
@@ -663,6 +673,23 @@ impl OscApp {
         self.math_stats = Default::default();
     }
 
+    /// Hold off screen blanking while the scope is watched.
+    fn keep_screen_on(&mut self) {
+        let connected = matches!(*self.shared.status.lock().unwrap(), Status::Connected(_));
+        let wanted = self.s.keep_screen_on && connected && self.st().running && self.screenshot.is_none();
+        match (wanted, self.screen_awake.is_some()) {
+            (true, false) => {
+                let held = crate::awake::Awake::new(crate::awake::Keep::Screen);
+                if let Err(e) = &held {
+                    self.shared.log(format!("the screen may blank: {e}"));
+                }
+                self.screen_awake = Some(held.ok());
+            }
+            (false, true) => self.screen_awake = None,
+            _ => {}
+        }
+    }
+
     /// The stretch between the time cursors, when only that is to be measured.
     fn gate(&self) -> Option<(f64, f64)> {
         let [a, b] = self.s.cursor_t;
@@ -746,6 +773,7 @@ impl OscApp {
         self.handle_keys(&ctx);
         self.check_auto_set();
         self.check_mask();
+        self.keep_screen_on();
         self.check_sweep();
         self.take_frame();
         self.rescale_frame();
@@ -1025,6 +1053,23 @@ mod tests {
                 let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
                 output.textures_delta.clear();
             }
+        }
+    }
+
+    #[test]
+    fn a_formula_draws_and_is_measured() {
+        for text in ["ch1 xor ch2", "int(ch1 - mean(ch1))", "ch1 +"] {
+            let formula = Formula::new(text);
+            let s = Saved {
+                math: MathOp::Formula(formula),
+                formula,
+                statistics: true,
+                cursor_mode: CursorMode::Volts,
+                cursor_ch: MATH_CURSOR,
+                ..Saved::default()
+            };
+            let app = draw(s, [900.0, 560.0]);
+            assert_eq!(app.analysis.math.is_some(), text != "ch1 +", "{text}");
         }
     }
 

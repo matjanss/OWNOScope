@@ -64,6 +64,17 @@ impl OscApp {
         self.report_saved(&path, std::fs::write(&path, csv));
     }
 
+    pub(super) fn save_picture(&mut self) {
+        let Some(f) = self.frame.clone() else {
+            self.message = Some("Nothing captured yet.".into());
+            return;
+        };
+        let dialog = rfd::FileDialog::new().add_filter("SVG drawing", &["svg"]).set_file_name("capture.svg");
+        let Some(path) = dialog.save_file() else { return };
+        let drawing = crate::picture::svg(&f, self.st(), self.s.math);
+        self.report_saved(&path, std::fs::write(&path, drawing));
+    }
+
     /// Ask where to save a table, and write it there.
     pub(super) fn save_text(&mut self, text: String, name: &str) {
         if let Some(path) = rfd::FileDialog::new().add_filter("CSV", &["csv"]).set_file_name(name).save_file() {

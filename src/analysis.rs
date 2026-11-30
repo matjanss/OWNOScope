@@ -2,9 +2,10 @@
 //! trace. Pure functions, so they can be re-run while stopped and tested.
 
 use crate::acquisition::Frame;
+use crate::formula::{self, Formula};
 use crate::mask::Envelope;
 use crate::measure::{self, ChanMeas, DelayHit, DelaySettings};
-use crate::settings::{Acquire, COUNTS_PER_DIV, Coupling, MathOp, Settings};
+use crate::settings::{Acquire, COUNTS_PER_DIV, Coupling, Filter, MathOp, Settings};
 
 /// A signal must swing at least this many ADC counts before it has a frequency,
 /// a duty cycle or edges. Less than that is noise.
@@ -200,6 +201,7 @@ pub fn math_trace(op: MathOp, f: &Frame) -> Option<MathTrace> {
         }
         MathOp::Inv1 => (a.as_ref()?.iter().map(|x| -x).collect(), s.ch[0].vdiv(), ua),
         MathOp::Inv2 => (b.as_ref()?.iter().map(|x| -x).collect(), s.ch[1].vdiv(), ub),
+        MathOp::Formula(formula) => return formula_trace(&formula, f),
     };
     // How much the noise of the sources can move the result.
     let min_swing = match op {
@@ -210,9 +212,53 @@ pub fn math_trace(op: MathOp, f: &Frame) -> Option<MathTrace> {
             (na + nb * quotient.min(largest(a) / nb)) / largest(b).max(nb)
         }
         MathOp::Inv2 => nb,
-        MathOp::Inv1 | MathOp::Off => na,
+        MathOp::Inv1 | MathOp::Off | MathOp::Formula(_) => na,
     };
     Some(MathTrace { data, per_div, unit, min_swing })
+}
+
+/// Divisions from the middle that a fitted formula trace stays within.
+const FITTED_DIVS: f64 = 3.6;
+
+fn formula_trace(formula: &Formula, f: &Frame) -> Option<MathTrace> {
+    let s = &f.settings;
+    let e = formula::parse(formula.text()).ok()?;
+    let input = formula::Inputs {
+        ch: [f.ch[0].as_deref(), f.ch[1].as_deref()],
+        units: [s.ch[0].unit(), s.ch[1].unit()],
+        min_swing: [min_swing(s, 0), min_swing(s, 1)],
+        t0: f.t0,
+        dt: f.dt,
+    };
+    let wave = formula::evaluate(&e, &input).ok()?;
+    let finite = || wave.data.iter().copied().filter(|v| v.is_finite());
+    let largest = finite().fold(0.0f32, |m, v| m.max(v.abs())) as f64;
+    let per_div = if formula.per_div > 0.0 { formula.per_div } else { round_up(largest / FITTED_DIVS) };
+    // A result only counts as a signal while a channel it comes from carries one.
+    let used = formula.sources();
+    let signal = (0..2).any(|c| {
+        used[c]
+            && f.ch[c].as_ref().is_some_and(|d| {
+                let (lo, hi) = d.iter().fold((f32::MAX, f32::MIN), |(a, b), &v| (a.min(v), b.max(v)));
+                (hi - lo) as f64 >= min_swing(s, c)
+            })
+    });
+    let (low, high) = finite().fold((f32::MAX, f32::MIN), |(a, b), v| (a.min(v), b.max(v)));
+    let min_swing = match (wave.logic, signal || used == [false; 2]) {
+        (_, false) => f64::INFINITY,
+        (true, true) => 0.5,
+        (false, true) => ((high - low) as f64 * 0.05).max(per_div * 1e-3),
+    };
+    Some(MathTrace { data: wave.data, per_div, unit: wave.unit, min_swing })
+}
+
+/// The next 1, 2 or 5 times a power of ten at or above `v`; 1 for nothing.
+pub fn round_up(v: f64) -> f64 {
+    if !(v.is_finite() && v > 0.0) {
+        return 1.0;
+    }
+    let ten = 10f64.powf(v.log10().floor());
+    [1.0, 2.0, 5.0, 10.0].into_iter().map(|m| m * ten).find(|&s| s >= v * 0.999).unwrap_or(ten * 10.0)
 }
 
 /// Statistics and afterglow only make sense while this stays the same.
@@ -221,6 +267,7 @@ pub struct Comparable {
     source: crate::acquisition::SourceKind,
     tdiv_idx: usize,
     channels: [(bool, usize, Coupling, u64); 2],
+    filters: [(Filter, u64); 2],
     /// Current display and size of one unit.
     scales: [(bool, u64); 2],
     average: u16,
@@ -234,6 +281,8 @@ pub fn comparable(f: &Frame) -> Comparable {
         source: f.source,
         tdiv_idx: s.tdiv_idx,
         channels: s.ch.map(|c| (c.on, c.vdiv_idx, c.coupling, c.low_pass.to_bits())),
+        // The upper edge means something only with a band.
+        filters: s.ch.map(|c| (c.filter, if c.filter.is_band() { c.upper.to_bits() } else { 0 })),
         scales: s.ch.map(|c| (c.current, c.scale().to_bits())),
         average: s.average,
         acquire: s.acquire,
@@ -335,6 +384,27 @@ mod tests {
             let m = analyze(&f, 0.0, 1.0, &DelaySettings::default(), op).math.unwrap();
             assert!(m.freq.is_none() && m.rise.is_none(), "{op:?}: {m:?}");
         }
+    }
+
+    #[test]
+    fn a_formula_makes_a_trace_with_a_fitted_scale() {
+        let s = Settings::default();
+        let waves = [Some(square(5000, 500, 0, 0.0, 3.0)), Some(square(5000, 500, 100, 0.0, 3.0))];
+        let f = frame(s, waves);
+        let op = |text| MathOp::Formula(Formula::new(text));
+        let m = math_trace(op("ch1 * 10 + 1"), &f).unwrap();
+        assert_eq!((m.per_div, m.unit, m.data[0]), (10.0, "V", 31.0));
+        let read = |o| analyze(&f, 0.0, 1.0, &DelaySettings::default(), o);
+        assert!((read(op("ch1 xor ch2")).math.unwrap().freq.unwrap() - 4000.0).abs() < 5.0);
+        let mut fixed = Formula::new("ch1");
+        fixed.per_div = 0.25;
+        assert_eq!(math_trace(MathOp::Formula(fixed), &f).unwrap().per_div, 0.25);
+        assert!(math_trace(op("ch1 +"), &f).is_none());
+        // Noise through a formula is still noise.
+        let idle: Vec<f32> = (0..5000).map(|i| ((i * 7919) % 4) as f32 * 0.04).collect();
+        let f = frame(s, [Some(idle), None]);
+        let m = analyze(&f, 0.0, 1.0, &DelaySettings::default(), op("diff(ch1)")).math.unwrap();
+        assert!(m.freq.is_none() && m.rise.is_none());
     }
 
     #[test]

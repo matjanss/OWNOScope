@@ -305,7 +305,11 @@ impl OscApp {
         ));
         if let Some(m) = self.frame.as_ref().and_then(|f| analysis::math_trace(self.s.math, f)) {
             let scale = if has_prefix(m.unit) { fmt_knob(m.per_div, m.unit) } else { fmt_unit(m.per_div, m.unit) };
-            info.push((format!("{} {scale}/div", math_label(self.s.math)), colours.math()));
+            let name = match &self.s.math {
+                MathOp::Formula(formula) => format!("Math {}", formula.text()),
+                m => math_label(*m).into(),
+            };
+            info.push((format!("{name} {scale}/div"), colours.math()));
         }
         let mut y = plot.top() + 6.0;
         for (txt, col) in info {
@@ -636,6 +640,7 @@ pub(super) fn math_label(m: MathOp) -> &'static str {
         MathOp::Div => "CH1 ÷ CH2",
         MathOp::Inv1 => "Invert CH1",
         MathOp::Inv2 => "Invert CH2",
+        MathOp::Formula(_) => "Formula",
     }
 }
 

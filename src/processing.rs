@@ -23,6 +23,80 @@ pub fn low_pass(d: &mut [f32], dt: f64, cutoff_hz: f64) {
     }
 }
 
+/// High-pass filter without phase shift, the counterpart of `low_pass`: 3 dB down at
+/// the cut-off frequency.
+pub fn high_pass(d: &mut [f32], dt: f64, cutoff_hz: f64) {
+    if d.is_empty() || cutoff_hz <= 0.0 {
+        return;
+    }
+    let single = cutoff_hz * (std::f64::consts::SQRT_2 - 1.0).sqrt();
+    let a = 1.0 - (-std::f64::consts::TAU * single * dt).exp();
+    // Each pass takes away what a low-pass would keep. It starts at the record's mean,
+    // the best guess at what came before: a single sample could be anywhere in a swing.
+    let mut low = mean(d);
+    for x in d.iter_mut() {
+        low += a * (*x as f64 - low);
+        *x = (*x as f64 - low) as f32;
+    }
+    let mut low = mean(d);
+    for x in d.iter_mut().rev() {
+        low += a * (*x as f64 - low);
+        *x = (*x as f64 - low) as f32;
+    }
+}
+
+fn mean(d: &[f32]) -> f64 {
+    d.iter().map(|&v| v as f64).sum::<f64>() / d.len().max(1) as f64
+}
+
+/// Which part of a band a filter keeps.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Band {
+    Pass,
+    Stop,
+}
+
+/// Band-pass or band-stop between two frequencies, 3 dB down at both and without
+/// phase shift: a second-order filter run forwards and then backwards.
+pub fn band(d: &mut [f32], dt: f64, from_hz: f64, to_hz: f64, keep: Band) {
+    if d.is_empty() || !(from_hz > 0.0 && to_hz > from_hz) {
+        return;
+    }
+    // The bilinear transform bends the frequency scale: bend the edges to match.
+    let bent = |hz: f64| (std::f64::consts::PI * (hz * dt).min(0.499)).tan();
+    let (low, high) = (bent(from_hz), bent(to_hz));
+    let centre = low * high;
+    // Each pass is 1.5 dB down at the edges.
+    let half: f64 = std::f64::consts::SQRT_2 - 1.0;
+    let width = (high - low)
+        / match keep {
+            Band::Pass => half.sqrt(),
+            Band::Stop => (1.0 + std::f64::consts::SQRT_2).sqrt(),
+        };
+    let a0 = 1.0 + width + centre;
+    let (a1, a2) = (2.0 * (centre - 1.0) / a0, (1.0 - width + centre) / a0);
+    let b = match keep {
+        Band::Pass => [width / a0, 0.0, -width / a0],
+        Band::Stop => [(1.0 + centre) / a0, 2.0 * (centre - 1.0) / a0, (1.0 + centre) / a0],
+    };
+    // What a steady level comes to: each pass starts as if it had always seen the
+    // record's mean.
+    let level = (b[0] + b[1] + b[2]) / (1.0 + a1 + a2);
+    let pass = |samples: &mut dyn Iterator<Item = &mut f32>, before: f64| {
+        let (mut z1, mut z2) = ((level - b[0]) * before, (b[2] - a2 * level) * before);
+        for x in samples {
+            let v = *x as f64;
+            let y = b[0] * v + z1;
+            (z1, z2) = (b[1] * v - a1 * y + z2, b[2] * v - a2 * y);
+            *x = y as f32;
+        }
+    };
+    let before = mean(d);
+    pass(&mut d.iter_mut(), before);
+    let before = mean(d);
+    pass(&mut d.iter_mut().rev(), before);
+}
+
 /// The mean of `width` neighbouring samples, centred on each, so edges stay where
 /// they are. An even width counts the two outermost samples half. Beyond either end
 /// the nearest sample is held.
@@ -105,6 +179,50 @@ mod tests {
 
     fn amplitude(d: &[f32]) -> f32 {
         d[d.len() / 4..d.len() * 3 / 4].iter().fold(0.0, |a, &x| a.max(x.abs()))
+    }
+
+    #[test]
+    fn filters_keep_their_bands_and_do_not_shift_them() {
+        const DT: f64 = 1e-6;
+        let through = |hz: f64, f: &dyn Fn(&mut [f32])| {
+            let x = sine(hz, DT, 100_000);
+            let mut y = x.clone();
+            f(&mut y);
+            // Size, and how far from the input scaled to that size: no phase shift.
+            let a = amplitude(&y);
+            let apart = (40_000..60_000).map(|i| (y[i] - a * x[i]).abs()).fold(0.0, f32::max);
+            (a, apart)
+        };
+        let high = |d: &mut [f32]| high_pass(d, DT, 1000.0);
+        assert!((through(1000.0, &high).0 - 0.707).abs() < 0.01);
+        assert!(through(10_000.0, &high).0 > 0.97 && through(100.0, &high).0 < 0.05);
+        let pass = |d: &mut [f32]| band(d, DT, 2000.0, 8000.0, Band::Pass);
+        for edge in [2000.0, 8000.0] {
+            assert!((through(edge, &pass).0 - 0.707).abs() < 0.01, "{edge}");
+        }
+        let (mid, apart) = through(4000.0, &pass);
+        assert!(mid > 0.98 && apart < 0.03, "{mid} {apart}");
+        assert!(through(200.0, &pass).0 < 0.05 && through(80_000.0, &pass).0 < 0.05);
+        let stop = |d: &mut [f32]| band(d, DT, 2000.0, 8000.0, Band::Stop);
+        for edge in [2000.0, 8000.0] {
+            assert!((through(edge, &stop).0 - 0.707).abs() < 0.01, "{edge}");
+        }
+        assert!(through(4000.0, &stop).0 < 0.01);
+        assert!(through(200.0, &stop).0 > 0.99 && through(80_000.0, &stop).0 > 0.99);
+        // A steady level passes a band-stop unchanged and nothing of it a band-pass,
+        // from the first sample on.
+        for (keep, want) in [(Band::Stop, 2.0), (Band::Pass, 0.0)] {
+            let mut d = vec![2.0f32; 100];
+            band(&mut d, DT, 2000.0, 8000.0, keep);
+            assert!(d.iter().all(|v| (v - want).abs() < 1e-5), "{keep:?}");
+        }
+        let mut d = vec![2.0f32; 100];
+        high_pass(&mut d, DT, 1000.0);
+        assert!(d.iter().all(|v| v.abs() < 1e-5));
+        // Edges above half the sample rate do no harm.
+        let mut d = sine(1000.0, DT, 1000);
+        band(&mut d, DT, 100.0, 1e9, Band::Pass);
+        assert!(d.iter().all(|v| v.is_finite()));
     }
 
     #[test]
