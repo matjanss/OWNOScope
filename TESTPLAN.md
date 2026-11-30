@@ -51,6 +51,9 @@ and those that need you, the scope and some signals (section "Your tests").
 | 2026-11-30 | Run 0: `cargo test sleep_is_held -- --ignored` (Linux: `systemd-inhibit` lists the program while logging, and no longer after) | Pass |
 | 2026-11-30 | Run 0: `pio test -e native` (14 tests) and `pio run` with the CAN, LIN and 1-Wire commands. **Not uploaded** | Pass |
 
+| 2026-11-30 | Run 6: `cargo test`: 289 tests, including the external and alternate trigger words, alignment of alternating channels, multi port words and the gain calibration in simulation | Pass |
+| 2026-11-30 | Run 6: `--bench` on the scope: 131 cases, 130 passed in 416 s; "averaging" read the averaged 100 kHz sine at 94.4 % (limit 95 %), then 95.3 to 97.2 % in four runs alone | Pass but for that |
+
 **Averaging and rise time.** An edge faster than the sample spacing always gave a
 trigger point halfway between two samples. Averaging then moved each capture by that
 half sample with linear interpolation, which turned a one-sample step into two. It now

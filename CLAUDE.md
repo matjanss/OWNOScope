@@ -77,7 +77,7 @@ commands over USB serial; commands in its README. In that folder: `pio test -e n
   belong to the PSRAM.
 - Uploaded and checked 2026-11-29; uploaded again 2026-11-30 with the `can`, `lin` and
   `onewire` commands.
-- `--bench` has 127 tests (about 7 min; all passed 2026-11-30); the two
+- `--bench` has 131 tests (about 7 min; 130 passed 2026-11-30, "averaging" is marginal); the two
   auto set bugs listed in TODO.md make single cases fail now and then.
   If many cases read the other channel, the probes are swapped; if only fast squares
   fail on one channel, look at its ground clip. Run it after changes to capture, trigger, readings,

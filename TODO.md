@@ -255,6 +255,10 @@ Not yet in a run. Most useful first.
       fitted ranges again when the channel clips. Bench case
       "auto set 100000 Hz" fails now and then because of it
 
+- [ ] Bench case "averaging" fails now and then: the 100 kHz sine with Average 16 keeps
+      94 to 97 % of its size, and the limit is 95 % (ten samples a period, aligned to
+      whole samples). Align finer for this, or widen the limit
+
 ### Very low: narrow audience or doubtful
 - [ ] Channel power, occupied and adjacent-channel bandwidth (SW, §15)
 - [ ] Multi port as a generator's sync input, so a sweep step is captured once it has
