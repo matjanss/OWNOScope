@@ -403,6 +403,12 @@ not wait for it.
 - [ ] **Upload the new generator firmware** (`cd tools/siggen && pio run -t upload`),
       then try its `can`, `lin` and `onewire` commands with `--siggen` and the decoders.
       They pass `pio test -e native` but have not run on the board.
+- [ ] Looked at only in screenshots with the demo signal at 1360 x 820, dark: channel
+      off and names, cursor raster and gating, spectrum quality and marker, trend,
+      search, mask, logger, history bar, decoder lanes. Still to be looked at: all of
+      these with the pointer in use, in light appearance and at 900 x 560; the CAN and
+      LIN boxes with a real frame; the difference trace; the side panel's Capture
+      history box; the probe field.
 
 ### Other platforms
 - [x] macOS (M4): download the release package; the scope connects, firmware downloads,

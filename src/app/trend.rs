@@ -118,7 +118,12 @@ pub(super) fn time_chart(
     }
     let font = FontId::monospace(11.0);
     p.text(rect.left_top() + vec2(4.0, 2.0), Align2::LEFT_TOP, text(hi), font.clone(), pal.label);
-    p.text(rect.left_bottom() + vec2(4.0, -2.0), Align2::LEFT_BOTTOM, text(lo), font.clone(), pal.label);
+    // The two ends can read alike: the distance between them says more.
+    let mut low = text(lo);
+    if low == text(hi) && hi > lo {
+        low.push_str(&format!("   spread {}", text(hi - lo)));
+    }
+    p.text(rect.left_bottom() + vec2(4.0, -2.0), Align2::LEFT_BOTTOM, low, font.clone(), pal.label);
     p.text(rect.right_bottom() + vec2(-4.0, -2.0), Align2::RIGHT_BOTTOM, span_text(span), font, pal.label);
     if let Some(at) = resp.hover_pos() {
         let t = first + ((at.x - plot.left()) / plot.width()) as f64 * span;
