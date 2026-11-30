@@ -105,8 +105,35 @@ impl OscApp {
         let Some(path) = rfd::FileDialog::new().add_filter("CSV", &["csv"]).pick_file() else {
             return;
         };
-        match read_capture(&path, *self.st()) {
-            Ok(capture) => self.show_capture(capture, &path),
+        self.open_file(&path);
+    }
+
+    /// Show the capture, or the series of captures, that a file holds.
+    pub(super) fn open_file(&mut self, path: &std::path::Path) {
+        match read_series(path, *self.st()) {
+            Ok(mut captures) => {
+                let count = captures.len();
+                let frames: Vec<Arc<Frame>> = captures
+                    .iter()
+                    .enumerate()
+                    .map(|(n, c)| {
+                        let mut f = c.frame.clone();
+                        // Numbered, so that each can be told from the next.
+                        f.seq = n as u64 + 1;
+                        Arc::new(f)
+                    })
+                    .collect();
+                let Some(mut last) = captures.pop() else { return };
+                last.frame.seq = count as u64;
+                self.show_capture(last, path);
+                if count > 1 {
+                    self.shared.history.lock().unwrap().load(frames);
+                    self.viewing = Some(count as u64);
+                    self.message = Some(format!(
+                        "Opened {count} captures. Step through them below; Run goes back to the live signal."
+                    ));
+                }
+            }
             Err(e) => self.message = Some(format!("Could not open {}: {e}", path.display())),
         }
     }
@@ -122,6 +149,9 @@ impl OscApp {
         let triggered = capture.frame.triggered;
         self.frame = Some(Arc::new(capture.frame));
         self.history.clear();
+        self.shared.history.lock().unwrap().clear();
+        self.viewing = None;
+        self.playing = None;
         self.reset_statistics();
         self.analyzed = None;
         self.analyze();
@@ -139,6 +169,10 @@ impl OscApp {
         self.frame = None;
         // What was captured before the file was opened is old news.
         *self.shared.latest.lock().unwrap() = None;
+        // A file's captures don't belong with the live ones.
+        self.shared.history.lock().unwrap().clear();
+        self.viewing = None;
+        self.playing = None;
         self.shared.single_done.store(false, Ordering::Relaxed);
         self.analysis = Analysis::default();
         self.analyzed = None;
@@ -243,6 +277,12 @@ impl OscApp {
 }
 
 /// Read a saved capture; `fallback` fills in what an old file does not say.
+/// All captures a file holds.
+pub fn read_series(path: &std::path::Path, fallback: Settings) -> Result<Vec<export::Capture>, String> {
+    let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+    export::from_series(&text, fallback)
+}
+
 pub fn read_capture(path: &std::path::Path, fallback: Settings) -> Result<export::Capture, String> {
     let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
     export::from_csv(&text, fallback)

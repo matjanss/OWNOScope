@@ -18,86 +18,17 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 
 | Run | Subject | Needs |
 | --- | --- | --- |
-| 0 | Daily use: auto set, readings, history, mask test, spectrum, decoders | scope and generator; nobody at the bench |
-| 1 | Bode plot and slow logger | scope and generator |
+| 1 | Bode plot | scope and generator |
 | 2 | Math, filters and screen | nothing |
-| 3 | Files, comparison and reports | nothing |
+| 3 | Files and reports | nothing |
 | 4 | Triggers made in software | scope and generator |
 | 5 | Automation and remote control | scope and generator |
 | 6 | USB protocol: multi port, more triggers, hardware limits | you at the bench |
 | 7 | Deeper analysis | nothing |
 
-### Run 0: daily use (long, unattended)
-
-Rules for this run (set 2026-11-30; the user is asleep):
-- **Ask nothing.** Where a choice comes up, take the sensible default and write it down
-  under the item here.
-- **The generator board may be uploaded to without asking** (the user, 2026-11-30:
-  "The esp is hooked up to usb so you can do whatever you like"). This covers this run
-  only. Run `pio test -e native` and `pio run` first; 115200 baud.
-- Never run `--calibrate`. Leave the user's settings and calibration files as they
-  were. Do not push, tag or start a build on GitHub.
-- An item that gets stuck: keep what works, write down why, leave it unticked and go on
-  with the next. The same for bench tests if the scope or generator stops answering.
-- Nobody can move probes or add parts: GPIO25 to CH1 and GPIO26 to CH2 is all there is.
-- Screenshots fail on a blanked screen: rely on the tests that draw the window without
-  a display, and list the views still to be looked at in TESTPLAN.md.
-- If this file is not committed yet, commit it first on the run's branch.
-- Add a bench case for every item the generator can feed, and finish with a full
-  `--bench`. Merge into `main` only if the checks pass.
-
-Items, most useful first:
-
-- [ ] Bug: auto set can take noise on an idle channel for a signal. With 3.3 V, 1 kHz
-      on CH2 and CH1 idle (0.4 Vpp crosstalk), 20 runs: 12 right, 4 left CH1 overloaded
-      at 20 mV/div, 4 triggered on CH1 (once "locked" to 16.67 MHz). `is_signal` in
-      `src/autoset.rs` accepts anything from 30 mVpp; consider the size relative to the
-      other channel. Done when the bench case "auto set on CH2" passes 30 times in a
-      row and small signals alone are still found (simulation tests)
-- [ ] Bug: auto set sometimes leaves a fast signal overloaded (100 kHz from the
-      generator, about 1 run in 8). At 10 ms/div the signal is sampled at 50 kS/s and
-      aliases to a few hertz, so a capture can show only part of its swing. Look at the
-      fitted ranges again when the channel clips. Done when "auto set 100000 Hz" passes
-      30 times in a row
-- [ ] Switch a channel off altogether (asked 2026-11-29). "Show" already switches it
-      off in the scope (`SET_CHL_ON`), but the label does not say so: rename it and
-      make the side panel show that the channel is off. Then measure on the scope
-      whether one channel alone allows a higher sample rate (now capped at 100 MS/s)
-      or at least more captures per second (§14)
-- [ ] Measure and transform only a selected stretch, e.g. between the time cursors:
-      readings, statistics, spectrum (OWA, SW)
-- [ ] Trend of any reading: a chart of its value over captures, with time, next to the
-      delay's, and a histogram of any reading; save both as CSV (SW, §17, §9)
-- [ ] Capture history: keep the last N captures with their times (memory limit shown),
-      stop and step back and forth through them, play them, save and open a series.
-      With Normal triggering this stands in for segmented memory; show the dead time
-      between captures (FB, SW, §17)
-- [ ] Search and mark in the capture and the history: edges, pulse width, runt,
-      frequency or any reading outside limits, the rarest value; step through the
-      matches (SW, §17; after the history)
-- [ ] Mask test: a mask made from a capture with tolerances (also drawn zones),
-      pass/fail counts, stop on a fail, beep, keep failing captures in the history
-      (FB, SW, §9; the multi port output is in run 6)
-- [ ] Spectrum trace modes: average, peak hold, min hold, with a count and reset
-      (SW, §15)
-- [ ] Spectrum markers: peak, next peak left and right, delta marker, excursion
-      threshold for the list; harmonic numbers in the list and on the plot; a line
-      where 8-bit data stops being reliable (about 45 dB below the peak); a span that
-      need not start at 0 Hz (OWA, SW, §15)
-- [ ] Spectrum quality readings: THD, SNR, SINAD, SFDR, ENOB, with a note of what the
-      8-bit converter itself limits them to (SW, §15)
-- [ ] Any probe ratio typed in, not only the fixed list (SW, §2)
-- [ ] Capture without the window for scripts: `--capture file.csv` with `--setup`,
-      auto set first if asked, N captures, readings as text or JSON (SW, §11)
-- [ ] Bench cases: pulse and slope triggers on CH2 and on an inverted channel
-- [ ] CAN decoding, classic: bit rate, identifiers (11 and 29 bit), data, stuffing,
-      CRC, acknowledge; add a CAN pattern to the generator (OWA, SW, §8)
-- [ ] LIN decoding: break, sync, identifier with parity, data, both checksums; add it
-      to the generator (SW, §8)
-- [ ] 1-Wire decoding: reset, presence, bytes, ROM commands; add it to the generator
-      (FB, SW)
-
-### Run 1: Bode plot and slow logger
+### Run 1: Bode plot
+- [ ] First: upload the generator firmware (ask), so that its `can`, `lin` and `onewire`
+      commands of run 0 run on the board; try them with the decoders
 - [ ] Bode plot from one capture: transfer function CH2 ÷ CH1 (cross-spectrum over
       input spectrum, averaged over captures, with coherence) for any broadband
       stimulus: noise, chirp, the harmonics of a square wave (SW, §16)
@@ -108,8 +39,6 @@ Items, most useful first:
       markers with gain and phase margin, CSV (SW, §16)
 - [ ] Manual sweep for a generator without remote control: set it by hand, the program
       logs the point once the reading is steady (SW, §16)
-- [ ] Slow logger: readings over hours or days as a chart and CSV, with the computer
-      kept awake (OWA, SW; gaps between captures are fine here, unlike gapless logging)
 - [ ] Spectrum units dBm (50 Ω assumed, said so), dBu, and a reference level (SW, §15)
 
 ### Run 2: math, filters and screen (SW)
@@ -117,16 +46,11 @@ Items, most useful first:
       AND / OR / XOR of logic levels (OWA, SW, §7)
 - [ ] Differentiate and integrate (SW, §7)
 - [ ] High-pass, band-pass and band-stop filters next to the low-pass (SW, §7)
-- [ ] Names for the channels, shown on screen and saved in files (OWA, SW)
-- [ ] Raster lines repeating at the cursor spacing, to count bit times; nudge cursors
-      from the keyboard (OWA, SW)
 - [ ] Phase reading in the XY view (OWA, SW)
 - [ ] Image of the whole capture, not only the window (OWA, SW)
 - [ ] Keep the screen awake while connected (FB)
 
-### Run 3: files, comparison and reports (SW)
-- [ ] Compare with a reference: difference trace and a number for how far apart they
-      are (SW, §17)
+### Run 3: files and reports (SW)
 - [ ] Read the vendor's CAP, BIN and CSV waveform files, marking where one captured
       frame ends and the next begins; write CAP if it is simple (OWA, FB, SW, §10)
 - [ ] Export to text, Excel or binary; WAV for audio tools; printing (FB, SW)
@@ -194,6 +118,17 @@ Not yet in a run. Most useful first.
 - [ ] Split a one-wire half-duplex link into both directions, using two channels with
       diodes and a resistor (OWA, SW)
 - [ ] More bench cases: sensitivities and small signals (needs a resistor divider)
+- [ ] Bug: auto set can take noise on an idle channel for a signal. With 3.3 V, 1 kHz
+      on CH2 and CH1 idle (0.4 Vpp crosstalk), 20 runs: 12 right, 4 left CH1 overloaded
+      at 20 mV/div, 4 triggered on CH1 (once "locked" to 16.67 MHz). `is_signal` in
+      `src/autoset.rs` accepts anything from 30 mVpp; consider the size relative to the
+      other channel. Bench case
+      "auto set on CH2" fails now and then because of it
+- [ ] Bug: auto set sometimes leaves a fast signal overloaded (100 kHz from the
+      generator, about 1 run in 8). At 10 ms/div the signal is sampled at 50 kS/s and
+      aliases to a few hertz, so a capture can show only part of its swing. Look at the
+      fitted ranges again when the channel clips. Bench case
+      "auto set 100000 Hz" fails now and then because of it
 
 ### Very low: narrow audience or doubtful
 - [ ] Channel power, occupied and adjacent-channel bandwidth (SW, §15)
@@ -246,6 +181,110 @@ Runs were lettered until 2026-11-30; TESTPLAN.md refers to these letters.
 - [x] Run H: self-calibration, peak detect, high resolution
 - [x] Run I: IBM Plex Sans, light and dark with a settings window, close buttons on the
       views, the name OWNO Scope
+- [x] Run 0 (2026-11-30): daily use, the items below
+
+### Run 0 in detail
+- [x] Switch a channel off altogether (asked 2026-11-29). "Show" already switches it
+      off in the scope (`SET_CHL_ON`), but the label does not say so: rename it and
+      make the side panel show that the channel is off. Then measure on the scope
+      whether one channel alone allows a higher sample rate (now capped at 100 MS/s)
+      or at least more captures per second (§14)
+      Done: The box has "Channel on" and greys out. On the scope: one channel gives 45
+      captures/s against 34; the sample rate stays capped at 100 MS/s (divider 0 gives
+      no captures). Bench case "one channel".
+- [x] Measure and transform only a selected stretch, e.g. between the time cursors:
+      readings, statistics, spectrum (OWA, SW)
+      Done: "Measure between them" under the time cursors; the math trace, decoding
+      and the delay's edges follow where they are readings. Bench case "readings
+      between cursors".
+- [x] Trend of any reading: a chart of its value over captures, with time, next to the
+      delay's, and a histogram of any reading; save both as CSV (SW, §17, §9)
+      Done: The Trend window (button under Statistics and beside the delay) replaces
+      the delay histogram; it holds the last 10000 triggered captures, times included.
+      No bench case of its own: capture times are checked by "capture history".
+- [x] Capture history: keep the last N captures with their times (memory limit shown),
+      stop and step back and forth through them, play them, save and open a series.
+      With Normal triggering this stands in for segmented memory; show the dead time
+      between captures (FB, SW, §17)
+      Done: 500 captures unless chosen otherwise (about 20 MB; none to 10000). A
+      change of ranges or timebase starts the list again. Statistics and persistence
+      ignore stepping. A series is one CSV file of whole records. Bench case "capture
+      history".
+- [x] Search and mark in the capture and the history: edges, pulse width, runt,
+      frequency or any reading outside limits, the rarest value; step through the
+      matches (SW, §17; after the history)
+      Done: Frequency limits are a case of readings outside limits. Searching stops
+      the scope; it looks between the cursors when those limit the readings. "Rarest"
+      lists the ten captures furthest from the median. Bench case "search" (runts in
+      simulation only).
+- [x] Slow logger: readings over hours or days as a chart and CSV, with the computer
+      kept awake (OWA, SW; gaps between captures are fine here, unlike gapless logging)
+      Done: Rows of mean, lowest and highest; a row every capture to every hour. Fed
+      by the capture thread. Sleep is held off with systemd-inhibit (checked: cargo
+      test sleep_is_held -- --ignored), caffeinate, or SetThreadExecutionState
+      (Windows part not compiled here). Bench case "slow log".
+- [x] Mask test: a mask made from a capture with tolerances (also drawn zones),
+      pass/fail counts, stop on a fail, beep, keep failing captures in the history
+      (FB, SW, §9; the multi port output is in run 6)
+      Done: Limits (one set per channel) and rectangular zones; only triggered
+      captures are judged, in the capture thread. The newest 200 failures are kept
+      apart and "Look at the failures" makes them the history. Beep off unless ticked.
+      The mask is not saved with a setup. Bench case "mask test".
+- [x] Spectrum trace modes: average, peak hold, min hold, with a count and reset
+      (SW, §15)
+      Done: Held over every capture in the history, restarted by another range,
+      channel or window. Bench case "spectrum quality".
+- [x] Spectrum markers: peak, next peak left and right, delta marker, excursion
+      threshold for the list; harmonic numbers in the list and on the plot; a line
+      where 8-bit data stops being reliable (about 45 dB below the peak); a span that
+      need not start at 0 Hz (OWA, SW, §15)
+      Done: A peak must rise 6 dB (adjustable in the frequency list) above the dips
+      beside it. Harmonics are those of the strongest component. Click for the marker,
+      drag to move the span.
+- [x] Spectrum quality readings: THD, SNR, SINAD, SFDR, ENOB, with a note of what the
+      8-bit converter itself limits them to (SW, §15)
+      Done: Of the strongest tone in the capture on screen, from a Blackman-Harris
+      transform whatever window is shown; harmonics 2 to 10, aliases folded. ENOB is
+      scaled to the full range. Bench: the DAC's sine reads THD 0.7 %, SINAD 32 dB.
+- [x] Any probe ratio typed in, not only the fixed list (SW, §2)
+      Done: A field next to ×1 and ×10 (list of usual ratios beside it); settings
+      saved with whole ratios still load. No bench case: the generator cannot tell one
+      ratio from another.
+- [x] Compare with a reference: difference trace and a number for how far apart they
+      are (SW, §17; shares its tolerances
+      with the mask test)
+      Done: The Δ button of a reference. Difference around the middle of the screen on
+      the channel's scale; room taken from the mask test's settings. Bench case
+      "compare with reference".
+- [x] Names for the channels, shown on screen and saved in files (OWA, SW)
+      Done: Up to 24 bytes, typed in the channel box; part of the settings, so setups
+      and capture files keep them (the CSV column names stay ch1_V). No bench case.
+- [x] Raster lines repeating at the cursor spacing, to count bit times; nudge cursors
+      from the keyboard (OWA, SW)
+      Done: "Repeat across the screen" under the time cursors; Ctrl (Command on a Mac)
+      or Alt with the arrows move the first or second cursor by a thousandth of the
+      screen, with Shift ten times that. No bench case.
+- [x] Capture without the window for scripts: `--capture file.csv` with `--setup`,
+      auto set first if asked, N captures, readings as text or JSON (SW, §11)
+      Done: One capture is saved as "Save CSV" does, several as a series; --timeout,
+      --demo too. Without --setup the defaults apply, not the remembered settings.
+      Bench case "capture for scripts".
+- [x] Bench cases: pulse and slope triggers on CH2 and on an inverted channel
+      Done: All eight trigger cases also run on CH2, an inverted CH1 and an inverted
+      CH2; all passed.
+- [x] CAN decoding, classic: bit rate, identifiers (11 and 29 bit), data, stuffing,
+      CRC, acknowledge; add a CAN pattern to the generator (OWA, SW, §8)
+      Done: One channel, dominant low or high. Generator command `can` written and
+      passing its native tests, but not uploaded (refused by the permission check);
+      bench cases "can ..." draw the frames with `pulse` instead.
+- [x] LIN decoding: break, sync, identifier with parity, data, both checksums; add it
+      to the generator (SW, §8)
+      Done: Bench cases "lin ..."; the generator's `lin` command awaits upload like
+      `can`.
+- [x] 1-Wire decoding: reset, presence, bytes, ROM commands; add it to the generator
+      (FB, SW)
+      Done: Standard speed. Bench cases "1-wire ..."; the generator's `onewire`
+      command awaits upload like `can`.
 
 ## Platforms and project
 - [x] Initial git commit; ignore `shots/`

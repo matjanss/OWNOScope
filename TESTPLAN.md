@@ -47,6 +47,10 @@ and those that need you, the scope and some signals (section "Your tests").
 | 2026-11-30 | `pio test -e native` and `pio run` in `tools/siggen` after the rename (comments only, nothing uploaded) | Pass |
 | 2026-11-30 | `cargo test`: 151 tests, including the rolling trace, what starts it again, roll mode in the window, and Normal, Single, Force and pulse triggers on a rolling trace | Pass |
 
+| 2026-11-30 | Run 0: `cargo test`: 205 tests, including history, series files, search, mask, logger, trend files, held spectra and quality, CAN, LIN and 1-Wire decoders, `--capture`, and the new windows drawn without a display | Pass |
+| 2026-11-30 | Run 0: `cargo test sleep_is_held -- --ignored` (Linux: `systemd-inhibit` lists the program while logging, and no longer after) | Pass |
+| 2026-11-30 | Run 0: `pio test -e native` (14 tests) and `pio run` with the CAN, LIN and 1-Wire commands. **Not uploaded** | Pass |
+
 **Averaging and rise time.** An edge faster than the sample spacing always gave a
 trigger point halfway between two samples. Averaging then moved each capture by that
 half sample with linear interpolation, which turned a one-sample step into two. It now
@@ -61,6 +65,10 @@ at:** the zoom
 after an area was dragged (the screen was blanked), the delay histogram, the File,
 Views and Measurements menus (the screen was blanked), the Settings window, and the XY
 plot, histogram, persistence, references and decoded list in light.
+
+Run 0, 2026-11-30, dark, 1360 x 820: channel off and names, cursor raster and gating,
+spectrum quality and marker, trend, search, mask test, logger, history bar and decoder
+lanes.
 
 ## Done on the real scope
 
@@ -130,6 +138,9 @@ plot, histogram, persistence, references and decoded list in light.
 | 2026-11-30 | `--calibrate` with the generator holding both inputs at 0 V (a trial, deleted afterwards): three runs of 22 s within one converter step of each other; zero line up to 1.5 counts off with factory values, within 0.5 after; offset values within 1 % of the factory's. The first capture after a change of offset was made while it moved, and has to be dropped | Pass |
 | 2026-11-30 | After run H: full `--bench` | 70 of 71: "auto set on CH2" triggered on CH1, the known bug in TODO.md |
 | 2026-11-30 | `--calibrate` with the probes disconnected: zero line up to 1.5 counts off with factory values, within 0.5 after; the same values as the trial. Checked independently through normal captures at all ranges, positions −3.5, 0 and +3.5 div: furthest from 0 V 1.41 counts before and 0.52 after in DC, 1.38 and 0.50 in AC | Pass; calibration kept |
+
+| 2026-11-30 | Run 0: full `--bench`, 99 tests, twice | 99 of 99 both times (309 and 308 s), the auto set cases included |
+| 2026-11-30 | One channel on against both (bench "one channel") | 45 captures/s against 34; a 1 MHz square reads right either way. Timebase divider 0 (a try at 200 MS/s) gives no captures |
 
 **The generator as a reference.** Frequencies, duty cycles, delays and serial data are
 reliable. Levels are not: the DAC read 0.08 V for 0 and 2.40 V for 2.5. Its sine runs
@@ -269,7 +280,7 @@ not wait for it.
 - [x] Pulse-width and slope triggers on CH1 at tens to hundreds of microseconds. (Bench.)
 - [ ] Short pulses (30 ns to 1 µs) at fast and slow timebases, in Normal and Auto.
 - [ ] Widths from milliseconds to seconds.
-- [ ] Pulse and slope triggers on CH2, on an inverted channel, with a ×10 probe.
+- [ ] Pulse and slope triggers with a ×10 probe. (CH2 and inverted channels: bench.)
 - [ ] Single mode with each trigger type; Auto set returns to the edge trigger.
 - [ ] Trigger holdoff longer than the timebase's screen; type "20 us" into the field.
 - [ ] Drag the trigger marker beyond the top and bottom: it shows an arrow and the scope
@@ -354,6 +365,61 @@ not wait for it.
       screen dark when light" works and survives a restart
 - [ ] Zoom window, spectrum and XY close with their X and open again under Views
 - [ ] After the rename, saved settings, setups, captures and the FPGA image are still found
+
+### Run 0: daily use
+- [ ] Switch each channel off and on in the side panel and with keys 1 and 2: the box
+      greys out and says "off". (Bench "one channel": 45 captures/s alone, 34 with both,
+      1 MHz reads right either way.)
+- [ ] Time cursors with "Measure between them": the rest dims, readings and spectrum
+      follow while dragging a cursor. (Bench "readings between cursors"; screen not yet
+      looked at.)
+- [ ] "Trend": pick CH1 frequency, CH2 mean, a math reading and the delay; chart,
+      histogram, pointer readout; "Save values…" and "Save histogram…" open in a
+      spreadsheet. (Screen not yet looked at.)
+- [ ] Capture history: stop and step with the buttons, slider and PgUp / PgDn; play at
+      each speed; "Save series" and open it; the times and "not seen" make sense; also
+      in a 900 x 560 window. (Bench "capture history"; screen not yet looked at.)
+- [ ] Search: each kind, type limits such as "1.01k" and "480 us", click a match, N and
+      Shift N; the marks sit on the events. (Bench "search"; the window not yet looked
+      at. Runts are tested in simulation only: the generator cannot make one among full
+      pulses.)
+- [ ] Logger: log to a file for an hour and overnight, with the window minimised; the
+      computer stays awake and sleeps again after "Stop log"; the charts and the file
+      agree. (Bench "slow log"; window not yet looked at; keeping awake tried on Linux
+      only.)
+- [ ] Mask test: make a mask, draw zones on both channels and remove one, Start, stop
+      on a failure, "Look at the failures", and listen for the beep. (Bench "mask
+      test"; window not yet looked at; the beep not heard.)
+- [ ] Spectrum: average, peak and min hold with the count and Reset; marker buttons,
+      click and Δ; harmonic numbers; the 8-bit line; "Starts at" and dragging with a
+      narrow span; the quality box on a sine, and whether the figures are plausible.
+      (Bench "spectrum quality"; screen not yet looked at.)
+- [ ] Type a probe ratio such as 11 or 4.7 and drag it; scales, trigger level,
+      cursors and readings follow.
+- [ ] Reference "Δ": the difference trace and figures read well with one and two
+      channels; they follow the mask test's room. (Bench "compare with reference";
+      screen not yet looked at.)
+- [ ] Channel names: type one (shortcut keys stay quiet while typing); it shows on the
+      screen, table, spectrum and in an opened capture.
+- [ ] "Repeat across the screen" on a serial signal with the cursors one bit apart;
+      Ctrl and Alt arrows (⌘ on a Mac) move the cursors, with Shift faster.
+- [x] `--capture` with auto set, a count and JSON on the scope. (Bench "capture for
+      scripts".)
+- [ ] `--capture` from a shell with a setup file saved in the window, and on macOS.
+- [x] CAN at 125k and 500k and an extended frame, LIN with both check sums, 1-Wire with
+      and without a presence pulse. (Bench: the generator draws each frame with its
+      pulse command, on a channel shown upside down.)
+- [ ] Real CAN, LIN and 1-Wire devices; CAN_H and CAN_L with hand-set thresholds; the
+      boxes, list and CSV on screen. (Screen not yet looked at.)
+- [ ] **Upload the new generator firmware** (`cd tools/siggen && pio run -t upload`),
+      then try its `can`, `lin` and `onewire` commands with `--siggen` and the decoders.
+      They pass `pio test -e native` but have not run on the board.
+- [ ] Looked at only in screenshots with the demo signal at 1360 x 820, dark: channel
+      off and names, cursor raster and gating, spectrum quality and marker, trend,
+      search, mask, logger, history bar, decoder lanes. Still to be looked at: all of
+      these with the pointer in use, in light appearance and at 900 x 560; the CAN and
+      LIN boxes with a real frame; the difference trace; the side panel's Capture
+      history box; the probe field.
 
 ### Other platforms
 - [x] macOS (M4): download the release package; the scope connects, firmware downloads,

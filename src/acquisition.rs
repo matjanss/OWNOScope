@@ -11,6 +11,9 @@ use std::time::{Duration, Instant};
 use crate::calibration;
 use crate::demo::Demo;
 use crate::firmware;
+use crate::history::History;
+use crate::logger::Logger;
+use crate::mask::MaskTest;
 use crate::measure;
 use crate::processing::{self, Averager};
 use crate::settings::{Coupling, HDIVS, Settings, Slope, SourcePref, TrigKind, TrigMode, TriggerSettings, WidthIs};
@@ -39,6 +42,8 @@ pub struct Frame {
     pub rolling: bool,
     pub source: SourceKind,
     pub seq: u64,
+    /// When the capture was taken, in seconds since 1970; 0 where a file does not say.
+    pub time: f64,
     /// The settings this capture was made with.
     pub settings: Settings,
     /// The samples as captured, where filtering or averaging changed them.
@@ -54,7 +59,7 @@ impl Frame {
     pub fn rescaled(&self, now: &Settings) -> Option<Frame> {
         let changed = |c: usize| {
             let (a, b) = (&self.settings.ch[c], &now.ch[c]);
-            a.current != b.current || a.scale() != b.scale()
+            a.current != b.current || a.scale() != b.scale() || a.name != b.name
         };
         if !changed(0) && !changed(1) {
             return None;
@@ -65,6 +70,7 @@ impl Frame {
             let factor = new.scale() / old.scale();
             let to = &mut f.settings.ch[c];
             (to.probe, to.current, to.volts_per_amp) = (new.probe, new.current, new.volts_per_amp);
+            to.name = new.name;
             for d in [&mut f.ch[c], &mut f.unprocessed[c]].into_iter().flatten() {
                 d.iter_mut().for_each(|v| *v = (*v as f64 * factor) as f32);
             }
@@ -128,6 +134,13 @@ pub struct Shared {
     pub settings: Mutex<Settings>,
     pub generation: AtomicU64,
     pub latest: Mutex<Option<Arc<Frame>>>,
+    /// The newest captures, for looking back.
+    pub history: Mutex<History>,
+    /// The slow log, kept after it ends until the next one starts.
+    pub logger: Mutex<Option<Logger>>,
+    /// Captures go into the log.
+    pub log_running: AtomicBool,
+    pub mask: Mutex<MaskTest>,
     pub status: Mutex<Status>,
     pub waiting: AtomicBool,
     pub single_done: AtomicBool,
@@ -149,6 +162,10 @@ impl Shared {
             settings: Mutex::new(settings),
             generation: AtomicU64::new(1),
             latest: Mutex::new(None),
+            history: Default::default(),
+            logger: Mutex::new(None),
+            log_running: AtomicBool::new(false),
+            mask: Default::default(),
             status: Mutex::new(Status::Starting),
             waiting: AtomicBool::new(false),
             single_done: AtomicBool::new(false),
@@ -178,9 +195,19 @@ impl Shared {
 }
 
 fn chrono_like_now() -> String {
-    let d = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
-    let s = d.as_secs();
-    format!("{:02}:{:02}:{:02}.{:03}", (s / 3600) % 24, (s / 60) % 60, s % 60, d.subsec_millis())
+    clock_text(unix_time())
+}
+
+/// Seconds since 1970.
+pub fn unix_time() -> f64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs_f64()
+}
+
+/// The time of day (UTC) of a moment given in seconds since 1970.
+pub fn clock_text(unix: f64) -> String {
+    let ms = (unix.max(0.0) * 1000.0) as u64;
+    let s = ms / 1000;
+    format!("{:02}:{:02}:{:02}.{:03}", (s / 3600) % 24, (s / 60) % 60, s % 60, ms % 1000)
 }
 
 /// How far, in samples, the software trigger may be from where the hardware should
@@ -417,6 +444,8 @@ struct Runner {
     send_force: bool,
     /// The rolling trace, at timebases that have one.
     roll: Option<Roll>,
+    /// When the mask test last made a sound.
+    beeped: Option<Instant>,
 }
 
 fn run(shared: Arc<Shared>, ctx: egui::Context) {
@@ -443,10 +472,17 @@ impl Runner {
             forcing: false,
             send_force: false,
             roll: None,
+            beeped: None,
         }
     }
 
     fn step(&mut self) {
+        // A row of the log ends in time also when no capture arrives.
+        if self.shared.log_running.load(Ordering::Relaxed)
+            && let Some(log) = self.shared.logger.lock().unwrap().as_mut()
+        {
+            log.tick(unix_time());
+        }
         // A force request first: whoever sends it has stored the settings before.
         if self.shared.force.swap(false, Ordering::Acquire) {
             self.forcing = true;
@@ -484,6 +520,13 @@ impl Runner {
         // A trace that was stopped or left cannot be taken up again.
         if !s.running || !s.roll() {
             self.roll = None;
+        }
+
+        // The mask test stopped on a capture: nothing more until the window has seen it.
+        if s.running && self.shared.mask.lock().unwrap().halted.is_some() {
+            self.ctx.request_repaint();
+            thread::sleep(Duration::from_millis(10));
+            return;
         }
 
         if !s.running {
@@ -628,7 +671,16 @@ impl Runner {
         let mode = frame.settings.trigger.mode;
         let average = frame.settings.averaged() as usize;
         let complete = average <= 1 || self.averager.len() >= average;
-        *self.shared.latest.lock().unwrap() = Some(Arc::new(frame));
+        let frame = Arc::new(frame);
+        self.shared.history.lock().unwrap().push(frame.clone());
+        self.judge(&frame);
+        // Here, not in the window, which draws nothing while it is minimised.
+        if self.shared.log_running.load(Ordering::Relaxed)
+            && let Some(log) = self.shared.logger.lock().unwrap().as_mut()
+        {
+            log.add(&frame);
+        }
+        *self.shared.latest.lock().unwrap() = Some(frame);
         self.shared.frames.fetch_add(1, Ordering::Relaxed);
         let s = self.shared.settings.lock().unwrap();
         // A forced capture ends a single shot too, however far the average got.
@@ -642,6 +694,16 @@ impl Runner {
         }
         drop(s);
         self.ctx.request_repaint();
+    }
+
+    /// Run the mask test on a capture, with its sound.
+    fn judge(&mut self, frame: &Arc<Frame>) {
+        let mut test = self.shared.mask.lock().unwrap();
+        // Not more than one sound a second.
+        if test.add(frame) && test.beep && self.beeped.is_none_or(|t| t.elapsed() >= Duration::from_secs(1)) {
+            self.beeped = Some(Instant::now());
+            crate::beep::beep();
+        }
     }
 
     /// Build a frame from raw volts: filter, align on the software trigger, average.
@@ -708,6 +770,7 @@ impl Runner {
             rolling: false,
             source,
             seq: self.seq,
+            time: unix_time(),
             settings: *s,
             unprocessed,
             overload: [false; 2],
@@ -778,6 +841,7 @@ impl Runner {
             rolling: !capture,
             source,
             seq: self.seq,
+            time: unix_time(),
             settings: *s,
             unprocessed,
             overload: [false; 2],
@@ -1077,7 +1141,7 @@ mod tests {
         let s = slow(TrigMode::Auto);
         let mut other = s;
         (other.hpos, other.trigger.level, other.trigger.mode) = (0.7, 2.0, TrigMode::Normal);
-        (other.ch[0].probe, other.ch[0].low_pass) = (10, 100.0);
+        (other.ch[0].probe, other.ch[0].low_pass) = (10.0, 100.0);
         assert_eq!(RollKey::of(&s), RollKey::of(&other));
         for change in [
             |s: &mut Settings| s.tdiv_idx += 1,

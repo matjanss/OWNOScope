@@ -133,10 +133,21 @@ bool parseFormat(const std::string& text, Uart& cfg) {
 }
 
 bool isPatternCommand(const std::string& name) {
-    return name == "clear" || name == "uart" || name == "i2c" || name == "spi" || name == "pulse";
+    return name == "clear" || name == "uart" || name == "i2c" || name == "spi" || name == "can" || name == "lin" ||
+           name == "onewire" || name == "pulse";
 }
 
 namespace {
+
+// A CAN identifier: up to 29 bits in hexadecimal.
+bool identifier(const std::string& text, uint32_t& out) {
+    if (text.empty() || text.size() > 8) return false;
+    for (char c : text) {
+        if (!std::isxdigit(static_cast<unsigned char>(c))) return false;
+    }
+    out = static_cast<uint32_t>(std::strtoul(text.c_str(), nullptr, 16));
+    return true;
+}
 
 // Reads options, remembering the first one that makes no sense.
 struct Options {
@@ -247,6 +258,65 @@ std::string applyPattern(Pattern& p, const Command& c) {
         const uint64_t at = o.time("at", 0);
         if (!o.error.empty()) return o.error;
         return text(addSpi(p, cfg, data, at));
+    }
+    if (c.name == "can") {
+        // can <ch> <hex id> [hex]...
+        unknown = c.unknownOption({"rate", "ext", "remote", "length", "ack", "fault", "at"});
+        if (!unknown.empty()) return "unknown option " + unknown;
+        Can cfg;
+        int ch;
+        if (c.args.size() < 2 || !parseChannel(c.args[0], ch) || !identifier(c.args[1], cfg.id) ||
+            !words(c.args, 2, data)) {
+            return "use: can <1|2> <hex id> [hex]...";
+        }
+        cfg.rate = o.frequency("rate", cfg.rate);
+        cfg.extended = o.choice("ext", "0", "1", false);
+        cfg.remote = o.choice("remote", "0", "1", false);
+        cfg.length = o.number("length", 0, 8);
+        cfg.ack = o.choice("ack", "0", "1", true);
+        if (o.has("fault")) {
+            cfg.errorFrame = o.choice("fault", "crc", "error", false);
+            cfg.badCrc = !cfg.errorFrame;
+        }
+        const uint64_t at = o.time("at", 0);
+        if (!o.error.empty()) return o.error;
+        return text(addCan(p, ch, cfg, data, at));
+    }
+    if (c.name == "lin") {
+        // lin <ch> <hex id> [hex]...
+        unknown = c.unknownOption({"baud", "checksum", "break", "fault", "at"});
+        if (!unknown.empty()) return "unknown option " + unknown;
+        Lin cfg;
+        int ch;
+        uint16_t id;
+        if (c.args.size() < 2 || !parseChannel(c.args[0], ch) || !parseHex(c.args[1], id) || id > 0x3f ||
+            !words(c.args, 2, data)) {
+            return "use: lin <1|2> <hex id 0-3f> [hex]...";
+        }
+        cfg.id = id;
+        cfg.baud = o.frequency("baud", cfg.baud);
+        cfg.enhanced = !o.choice("checksum", "enhanced", "classic", false);
+        cfg.breakBits = o.number("break", cfg.breakBits, 40);
+        if (o.has("fault")) {
+            cfg.badParity = o.choice("fault", "checksum", "parity", false);
+            cfg.badChecksum = !cfg.badParity;
+        }
+        const uint64_t at = o.time("at", 0);
+        if (!o.error.empty()) return o.error;
+        return text(addLin(p, ch, cfg, data, at));
+    }
+    if (c.name == "onewire") {
+        // onewire <ch> [hex]...
+        unknown = c.unknownOption({"presence", "at"});
+        if (!unknown.empty()) return "unknown option " + unknown;
+        int ch;
+        if (c.args.empty() || !parseChannel(c.args[0], ch) || !words(c.args, 1, data)) {
+            return "use: onewire <1|2> [hex]...";
+        }
+        const bool presence = o.choice("presence", "0", "1", true);
+        const uint64_t at = o.time("at", 0);
+        if (!o.error.empty()) return o.error;
+        return text(addOneWire(p, ch, presence, data, at));
     }
     if (c.name == "pulse") {
         // pulse <ch> <width> <gap> [count=n]

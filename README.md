@@ -8,7 +8,9 @@ No Java, no Mono, no libusb: one Rust program for macOS (Apple silicon), Linux a
 ## What it does
 
 - Live two-channel display (10 × 8 divisions), Run / Stop / Single
-- Volts/div 5 mV … 5 V (×1 … ×1000 probe), DC / AC / GND coupling, position
+- Volts/div 5 mV … 5 V (probe ratio ×1, ×10 or any typed from ×0.001 to ×100000), DC / AC / GND coupling, position
+- Either channel can be switched off altogether, in the scope too: about a third more
+  captures per second with one (the highest sample rate stays 100 MS/s)
 - Time/div 5 ns … 100 s, trigger point anywhere on screen (at 5 and 10 ns the screen
   holds only 5 and 10 samples; the trace between them is reconstructed). From 500 ms/div
   on the trace [rolls in](#roll-mode) as it is sampled
@@ -17,6 +19,7 @@ No Java, no Mono, no libusb: one Rust program for macOS (Apple silicon), Linux a
   that take longer, about, or shorter than a time between two levels. Level up to five
   divisions from the centre, Auto / Normal / Single, and a Force button to capture without waiting for
   the trigger; holdoff from 100 ns to 10 s, done by the scope (not by the demo signal)
+- A name for each channel, shown on screen and saved with captures and setups
 - Invert per channel (screen, trigger, readings, math and export all follow)
 - Current display per channel for shunt resistors and current probes: set the
   sensitivity in mV/A (1 Ω shunt = 1000 mV/A) and the scales, trigger, cursors,
@@ -33,10 +36,31 @@ No Java, no Mono, no libusb: one Rust program for macOS (Apple silicon), Linux a
   and a histogram
 - Math trace: CH1 + − × ÷ CH2, or inverted CH1 / CH2, with its own readings,
   statistics and voltage cursors
-- Time and level cursors, overload warning
+- Trend of any reading (and of the delay) over the triggered captures: a chart of its
+  value against time and a histogram, each saved as CSV
+- Capture history: the newest 100 to 10000 captures (500 unless chosen otherwise, about
+  20 MB) are kept with their times. Stop, then step or play through them (PgUp /
+  PgDn), see the time between two and how much of it went unseen, and save or open the
+  series. With Normal triggering it stands in for segmented memory, with dead time
+- Search the capture or the whole history for edges, pulses by width, runts, readings
+  outside limits or the rarest values of a reading; matches are listed, marked on the
+  screen and stepped through (N / Shift N)
+- Slow logger: mean, lowest and highest of chosen readings, a row every capture to
+  every hour, charted and written to a CSV file as it goes. It runs also with the window
+  minimised and keeps the computer from sleeping (`systemd-inhibit` on Linux,
+  `caffeinate` on macOS); the scope does not look between captures
+- Mask test: limits made from a good capture with the room you choose, and zones drawn
+  on the screen that the trace must stay out of; counts of passes and failures, stop on
+  a failure, a beep, and the failing captures to look through
+- Time and level cursors, overload warning. The time cursors' distance can repeat
+  across the screen as numbered lines, to count bit times
+- "Measure between them" under the time cursors limits readings, statistics, delay and
+  spectrum to that stretch of the signal; the rest of the screen is dimmed
 - Up to eight named reference traces, kept from the screen or loaded from saved
   captures, each shown or hidden by itself and drawn with its name (they are gone when
   the program closes; "Save…" writes one to a file)
+- Compare with a reference: the difference as a trace, its largest and RMS value, and
+  how much of it leaves the room set in the mask test
 - Display options: lines or dots, trace colours, grid brightness, and persistence: the
   last 10 captures, 0.5 to 30 s, or infinite, optionally colour-graded by how often
   the signal passes (blue rarely, red every time). Timed and graded persistence start
@@ -47,6 +71,12 @@ No Java, no Mono, no libusb: one Rust program for macOS (Apple silicon), Linux a
 - XY plot, and FFT spectrum: five window shapes, dB or linear RMS
   scale, peak and pointer readout, two frequency cursors (drag them on the
   spectrum), and a list of the frequencies found, which can be copied
+- Spectrum over many captures: average, peak hold or min hold, with a count; a marker
+  (peak, next peak left or right, click) and a second to compare with; harmonic numbers
+  in the list and on the plot; a dashed line 45 dB below the strongest, under which
+  8-bit data is not to be trusted; any start frequency (drag the spectrum sideways);
+  THD, SNR, SINAD, SFDR and effective bits of the strongest tone, with what an ideal
+  8-bit converter would give at that swing
 - Serial (UART) decoding of one or both channels: automatic or fixed bit rate, 5 to 9
   data bits, one or two stop bits, either bit order, parity, high or low idle level.
   Characters are boxed on the screen and listed with their times; the list can be
@@ -55,6 +85,13 @@ No Java, no Mono, no libusb: one Rust program for macOS (Apple silicon), Linux a
   start and stop, 7-bit address with read or write, data bytes, acknowledge or not
 - SPI decoding of a clock and one data line: rising or falling edge, either bit order,
   words of 4 to 32 bits, split at pauses in the clock
+- CAN (classic) decoding from a transceiver's receive line or one bus line: bit rate
+  found or set, 11 and 29 bit identifiers, remote frames, length, data, stuff bits, check
+  sum and acknowledge
+- LIN decoding: break, sync (which gives the bit rate), identifier with its parity,
+  data, and whether the check sum is the enhanced or the classic one
+- 1-Wire decoding (standard speed): reset, presence, ROM commands, ROM code with its
+  check sum, data
 - Logic thresholds for decoding, automatic or set by hand with hysteresis, shown as
   dashed lines with the resulting logic trace
 - Auto set that locks on to the signal (ranges, timebase, trigger)
@@ -88,10 +125,14 @@ Keyboard (F1 or the "Keys" button shows this list):
 | ← → | Time/div: faster / slower |
 | ↑ ↓ | CH1 trace larger / smaller (volts/div) |
 | Shift ↑ ↓ | CH2 trace larger / smaller |
-| 1 2 | Show or hide CH1 / CH2 |
+| 1 2 | Switch CH1 / CH2 on or off |
 | E | Trigger edge: rising / falling |
 | H | Trigger level to half of the signal |
 | C | Cursors: off / time / level |
+| Ctrl (⌘) arrows | Move the first cursor; with Shift ten times as far |
+| Alt arrows | Move the second cursor |
+| PgUp PgDn | Capture history: one back / forth |
+| N / Shift N | Search: next / previous match |
 
 Keys are ignored while a control has the keyboard focus (for example while typing a number).
 
@@ -162,6 +203,24 @@ in the samples. (For roll mode see above.)
   "no trigger".
 - The demo signal has the same triggers, done in software.
 
+## Capture without the window
+
+For scripts:
+
+    ownoscope --capture out.csv                          # one capture
+    ownoscope --capture out.csv --autoset                # auto set first
+    ownoscope --capture out.csv --setup bench.json --count 20 --json > readings.json
+
+- The settings and the readings listed come from `--setup` (a file from File → Save
+  setup); without it, the defaults. The program's remembered settings are not used.
+- The captures go to the file: one as "Save CSV" writes it, several as a series.
+  Readings go to standard output, as text or with `--json`; messages to standard error.
+- `--timeout <seconds>` (15) is how long to wait for each capture, which matters with a
+  Normal trigger. A Single trigger counts as Normal when `--count` is above 1.
+- `--demo` uses the demo signal. The exit code is 1 when anything fails.
+- JSON values are in volts, amps, seconds and hertz, ratios such as the duty cycle from
+  0 to 1; a reading that a capture lacks is `null`.
+
 ## Capture files
 
 "Save CSV" writes the part of the capture on screen. The first line,
@@ -169,7 +228,8 @@ in the samples. (For roll mode see above.)
 files), holds the settings the capture was made with (the timebase in
 seconds per division) and what the screen showed; skip it in other programs. Below it
 is plain CSV: `time_s` from the trigger point, then `ch1_V` / `ch2_V` (`_A` for a
-current channel). Files without the first line, as older versions wrote them, open
+current channel). A saved series from the capture history holds one such block after
+the other, each with its time in the first line. Files without the first line, as older versions wrote them, open
 too, with timebase and scales chosen to show the whole signal.
 
 ## Decoder files
@@ -182,6 +242,7 @@ Times are in seconds from the trigger point, and only what is on screen is decod
 | UART | `start_s,end_s,channel,hex,decimal,text,error` | empty, `framing` or `parity` |
 | I2C | `start_s,end_s,event,hex,decimal,text,ack` | `ack`, `nak`, or empty |
 | SPI | `start_s,end_s,channel,bits,hex,decimal,text,error` | empty or `short` |
+| CAN, LIN, 1-Wire | `start_s,end_s,field,hex,decimal,text,note,error` | empty or `error` |
 
 I2C events are `start`, `restart`, `write to` and `read from` (with the 7-bit address),
 `data`, `broken` (a byte cut short) and `stop`. A 10-bit address shows as an address
@@ -197,6 +258,21 @@ Both need the two channels, so neither has a chip select or a second data line.
   set by hand). Without such pauses the bits are counted off, so put the start of a
   burst on screen. "Read on" rising suits SPI modes 0 and 3, falling modes 1 and 2.
   A word with too few clock pulses is marked in red.
+
+## Decoding CAN, LIN and 1-Wire
+
+Each needs one channel. Only whole frames on screen read well:
+
+- **CAN**: a frame is read when the line has rested for six bit times before it, on
+  screen. "Dominant: Low" suits a transceiver's receive pin (CAN_L, which a dominant bit
+  also pulls low, with a hand-set threshold between its two levels); "High" suits CAN_H.
+  CAN FD is not decoded. A frame nobody acknowledged is marked.
+- **LIN**: frames begin at a break of at least 10.5 bit times followed by the sync byte
+  0x55. The last byte of a response counts as its check sum, so have the whole response
+  on screen.
+- **1-Wire**: read from the first reset on screen; samples at least every 5 µs
+  (1 ms/div or faster). After "search ROM" the slots are only counted. Overdrive speed
+  is not decoded.
 
 ## Install
 
@@ -274,7 +350,8 @@ against known signals:
     ownoscope --siggen "square 1 1k"  # set a signal by hand
 
 It covers levels, square waves and their readings, delay and phase, sine, spectrum,
-serial, I2C and SPI decoding in many formats, pulses, pulse-width, slope and far-level
+serial, I2C, SPI, CAN, LIN and 1-Wire decoding, the history, search, logger, mask test,
+cursor gating, reference comparison, spectrum quality, `--capture`, pulses, pulse-width, slope and far-level
 triggers, holdoff, auto
 set, Single, Force and roll mode. Captures of failed tests are saved in `shots/bench/`. Close the
 OWNO Scope window first, as only one program can use the scope. On macOS and Windows
@@ -307,9 +384,13 @@ recommended extensions (rust-analyzer, CodeLLDB, Even Better TOML).
 | `src/acquisition.rs` | capture thread, software trigger, demo/scope switching |
 | `src/analysis.rs` | readings, overload and math trace derived from one capture |
 | `src/autoset.rs` | auto set |
-| `src/spectrum.rs` | FFT |
+| `src/spectrum.rs` | FFT, held spectra, markers' helpers, quality readings |
+| `src/history.rs`, `src/search.rs` | capture history, searching captures |
+| `src/mask.rs`, `src/logger.rs` | mask test, slow logger |
+| `src/awake.rs`, `src/beep.rs` | holding off sleep, sounds |
+| `src/capture.rs` | `--capture` |
 | `src/persistence.rs` | counts behind timed and colour-graded persistence |
-| `src/decode.rs`, `src/decode/` | logic levels; UART, I2C and SPI decoding |
+| `src/decode.rs`, `src/decode/` | logic levels; UART, I2C, SPI, CAN, LIN and 1-Wire decoding |
 | `src/headless.rs` | checks without the window |
 | `src/bench/` | bench tests with the signal generator |
 | `src/processing.rs` | high resolution, low-pass filter and averaging |

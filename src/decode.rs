@@ -1,9 +1,13 @@
-//! Decoding captured channels: asynchronous serial (UART) here, and the clocked
-//! buses I2C and SPI in their own files.
+//! Decoding captured channels: asynchronous serial (UART) here, and the other
+//! protocols in their own files.
 
 use serde::{Deserialize, Serialize};
 
+pub mod can;
+pub mod events;
 pub mod i2c;
+pub mod lin;
+pub mod onewire;
 pub mod spi;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
@@ -12,16 +16,23 @@ pub enum Protocol {
     Uart,
     I2c,
     Spi,
+    Can,
+    Lin,
+    OneWire,
 }
 
 impl Protocol {
-    pub const ALL: [Protocol; 3] = [Protocol::Uart, Protocol::I2c, Protocol::Spi];
+    pub const ALL: [Protocol; 6] =
+        [Protocol::Uart, Protocol::I2c, Protocol::Spi, Protocol::Can, Protocol::Lin, Protocol::OneWire];
 
     pub fn label(self) -> &'static str {
         match self {
             Protocol::Uart => "UART",
             Protocol::I2c => "I2C",
             Protocol::Spi => "SPI",
+            Protocol::Can => "CAN",
+            Protocol::Lin => "LIN",
+            Protocol::OneWire => "1-Wire",
         }
     }
 }

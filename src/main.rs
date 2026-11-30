@@ -4,16 +4,23 @@ mod acquisition;
 mod analysis;
 mod app;
 mod autoset;
+mod awake;
+mod beep;
 mod bench;
 mod calibration;
+mod capture;
 mod decode;
 mod demo;
 mod export;
 mod firmware;
 mod headless;
+mod history;
+mod logger;
+mod mask;
 mod measure;
 mod persistence;
 mod processing;
+mod search;
 mod settings;
 mod spectrum;
 #[cfg(test)]
@@ -32,6 +39,14 @@ fn main() -> eframe::Result {
     let mut open = None;
     if args.iter().any(|a| a == "--probe") {
         probe(args.iter().any(|a| a == "--download-firmware"));
+        return Ok(());
+    }
+    // Before --autoset, which can be asked for with it.
+    if args.iter().any(|a| a == "--capture") {
+        if let Err(e) = capture_command(&args[1..]) {
+            eprintln!("FAILED: {e}");
+            std::process::exit(1);
+        }
         return Ok(());
     }
     if args.iter().any(|a| a == "--autoset") {
@@ -113,6 +128,9 @@ fn main() -> eframe::Result {
   --probe                   check the scope over USB without opening the window
   --download-firmware       with --probe: fetch the scope's FPGA image if missing
   --autoset [--demo]        run auto set without the window and print the result
+  --capture <file.csv>      capture without the window, print the readings; takes
+                            --setup <file.json>, --autoset, --count <n>, --json,
+                            --timeout <seconds> and --demo
   --trigger-check           with a signal on CH1: test the trigger at every timebase
   --calibrate               with nothing on the inputs: calibrate the zero line
   --factory                 with --calibrate: go back to the factory calibration
@@ -130,8 +148,8 @@ fn main() -> eframe::Result {
     // Read it now, so that errors show before the window opens.
     let open = open.map(|path| {
         let fallback = settings::Settings::default();
-        match app::read_capture(&path, fallback) {
-            Ok(capture) => (capture, path),
+        match app::read_series(&path, fallback) {
+            Ok(_) => path,
             Err(e) => {
                 eprintln!("could not open {}: {e}", path.display());
                 std::process::exit(2);
@@ -179,6 +197,20 @@ fn main() -> eframe::Result {
         options,
         Box::new(move |cc| Ok(Box::new(app::OscApp::new(cc, screenshot, setup, open)))),
     )
+}
+
+/// `--capture`: captures without the window.
+fn capture_command(args: &[String]) -> Result<(), String> {
+    let o = capture::Options::parse(args)?;
+    let saved = match &o.setup {
+        Some(path) => app::Saved::read(path).map_err(|e| format!("could not load {}: {e}", path.display()))?,
+        None => app::Saved::default(),
+    };
+    let (settings, metrics, delay) = saved.for_capture();
+    let out = capture::run(&o, settings, metrics, delay)?;
+    // A reader that stops early, such as `head`, is no fault.
+    let _ = std::io::Write::write_all(&mut std::io::stdout(), format!("{}\n", out.trim_end()).as_bytes());
+    Ok(())
 }
 
 /// Release builds on Windows have no console of their own: borrow the one the

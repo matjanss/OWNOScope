@@ -31,6 +31,9 @@ struct Info {
     /// The signal ran off the converter's range. Filtered or averaged samples in the
     /// file may not show that any more.
     overload: [bool; 2],
+    /// When the capture was taken, in seconds since 1970.
+    #[serde(default)]
+    time: f64,
 }
 
 /// A capture read from a file.
@@ -43,6 +46,11 @@ pub struct Capture {
 /// The part of a capture that `view` shows: `time_s,ch1_V,ch2_V`, with `_A` for a
 /// channel that shows current.
 pub fn to_csv(f: &Frame, view: &Settings) -> String {
+    csv(f, view, false)
+}
+
+/// `whole`: every sample of the record, also those beside the screen.
+fn csv(f: &Frame, view: &Settings, whole: bool) -> String {
     let (t_left, t_right) = (view.t_left(), view.t_right());
     let len = f.ch.iter().flatten().map(|d| d.len()).max().unwrap_or(0);
     let info = Info {
@@ -51,6 +59,7 @@ pub fn to_csv(f: &Frame, view: &Settings) -> String {
         triggered: f.triggered,
         hw_freq: f.hw_freq,
         overload: [0, 1].map(|c| analysis::overloaded(f, c, t_left, t_right)),
+        time: f.time,
     };
     let mut out = format!("{MARK}{}\ntime_s", serde_json::to_string(&info).unwrap_or_default());
     for c in 0..2 {
@@ -59,7 +68,7 @@ pub fn to_csv(f: &Frame, view: &Settings) -> String {
         }
     }
     out.push('\n');
-    for i in f.range(t_left, t_right, len) {
+    for i in if whole { 0..len } else { f.range(t_left, t_right, len) } {
         out.push_str(&format!("{:.9e}", f.t0 + i as f64 * f.dt));
         for (d, ch) in f.ch.iter().zip(&f.settings.ch).filter_map(|(d, ch)| Some((d.as_ref()?, ch))) {
             let v = d.get(i).copied().unwrap_or(f32::NAN);
@@ -151,11 +160,38 @@ pub fn from_csv(text: &str, fallback: Settings) -> Result<Capture, String> {
         triggered: info.as_ref().is_none_or(|(i, _)| i.triggered),
         source: SourceKind::File,
         seq: 0,
+        time: info.as_ref().map_or(0.0, |(i, _)| i.time),
         settings,
         unprocessed: [None, None],
         overload: info.as_ref().map_or([false; 2], |(i, _)| i.overload),
     };
     Ok(Capture { frame, view })
+}
+
+/// Several captures in one file: each as `to_csv` writes it, but with its whole
+/// record, one after the other.
+pub fn to_series<'a>(frames: impl Iterator<Item = &'a Frame>) -> String {
+    frames.map(|f| csv(f, &f.settings, true)).collect()
+}
+
+/// Read a file with one capture or several.
+pub fn from_series(text: &str, fallback: Settings) -> Result<Vec<Capture>, String> {
+    // Where each capture's settings line begins.
+    let mut starts: Vec<usize> = text.match_indices(MARK).map(|(i, _)| i).collect();
+    starts.retain(|&i| i == 0 || matches!(text.as_bytes()[i - 1], b'\n' | b'"'));
+    if starts.len() < 2 {
+        return Ok(vec![from_csv(text, fallback)?]);
+    }
+    let ends = starts.iter().skip(1).copied().chain([text.len()]);
+    starts
+        .iter()
+        .zip(ends)
+        .enumerate()
+        .map(|(n, (&from, to))| {
+            let part = text[from..to].trim_end_matches('"');
+            from_csv(part, fallback).map_err(|e| format!("capture {}: {e}", n + 1))
+        })
+        .collect()
 }
 
 /// Choose timebase, trigger point and vertical scales that show a whole record.
@@ -206,7 +242,7 @@ mod tests {
     #[test]
     fn the_settings_travel_with_the_file() {
         let mut s = Settings { tdiv_idx: 11, hpos: 0.4, average: 16, ..Settings::default() };
-        s.ch[0] = crate::settings::ChannelSettings { vdiv_idx: 5, probe: 10, invert: true, ..s.ch[0] };
+        s.ch[0] = crate::settings::ChannelSettings { vdiv_idx: 5, probe: 10.0, invert: true, ..s.ch[0] };
         s.ch[1].current = true;
         s.ch[1].volts_per_amp = 0.5;
         s.ch[1].low_pass = 1e3;

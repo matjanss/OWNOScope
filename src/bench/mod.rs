@@ -35,6 +35,16 @@ impl Rig {
         Ok(answer)
     }
 
+    /// Let go of the scope, so that something else can open it.
+    fn release_scope(&mut self) {
+        // Replaced by a session that leaves the USB device alone.
+        self.scope = Session::start(Settings { source: SourcePref::Demo, running: false, ..Settings::default() });
+    }
+
+    fn take_scope(&mut self) {
+        self.scope = Session::start(Settings { source: SourcePref::Scope, ..Settings::default() });
+    }
+
     /// `count` captures with these settings, begun after the signal had time to settle.
     fn capture(&mut self, s: Settings, count: usize) -> Result<Vec<Arc<Frame>>, String> {
         self.scope.push(s);

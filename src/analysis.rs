@@ -2,6 +2,7 @@
 //! trace. Pure functions, so they can be re-run while stopped and tested.
 
 use crate::acquisition::Frame;
+use crate::mask::Envelope;
 use crate::measure::{self, ChanMeas, DelayHit, DelaySettings};
 use crate::settings::{Acquire, COUNTS_PER_DIV, Coupling, MathOp, Settings};
 
@@ -91,6 +92,51 @@ pub fn analyze(f: &Frame, t_left: f64, t_right: f64, ds: &DelaySettings, math: M
         a.math_clipped = math.sources().iter().zip(a.clipped).any(|(&used, clipped)| used && clipped);
     }
     a
+}
+
+/// How far a channel of a capture is from the same channel of a reference.
+pub struct Difference {
+    /// Capture minus reference at each sample of the capture; NaN outside the stretch
+    /// compared and where the reference has nothing.
+    pub data: Vec<f32>,
+    /// The largest difference, without its sign.
+    pub max: f64,
+    pub rms: f64,
+    /// Part of the samples outside the limits the mask test would put around the
+    /// reference, 0 to 1.
+    pub outside: f64,
+}
+
+/// Compare channel `c` between two times, with `room` to either side in seconds and
+/// above and below in the channel's unit.
+pub fn compare(f: &Frame, reference: &Frame, c: usize, from: f64, to: f64, room: (f64, f64)) -> Option<Difference> {
+    let (d, r) = (f.ch[c].as_ref()?, reference.ch[c].as_ref()?);
+    if f.settings.ch[c].unit() != reference.settings.ch[c].unit() {
+        return None;
+    }
+    let limits = Envelope::around(reference, c, f64::NEG_INFINITY, f64::INFINITY, room.0, room.1);
+    let range = f.range(from, to, d.len());
+    let (mut max, mut sum, mut n, mut tested, mut outside) = (0.0f64, 0.0, 0u32, 0u32, 0u32);
+    let mut data = vec![f32::NAN; d.len()];
+    for i in range {
+        let t = f.t0 + i as f64 * f.dt;
+        let v = d[i] as f64;
+        if let Some(other) = reference.value_at(r, t) {
+            let diff = v - other;
+            data[i] = diff as f32;
+            (max, sum, n) = (max.max(diff.abs()), sum + diff * diff, n + 1);
+        }
+        if let Some((lo, hi)) = limits.as_ref().and_then(|l| l.at(t)) {
+            tested += 1;
+            outside += (d[i] < lo || d[i] > hi) as u32;
+        }
+    }
+    (n > 0).then(|| Difference {
+        data,
+        max,
+        rms: (sum / n as f64).sqrt(),
+        outside: outside as f64 / tested.max(1) as f64,
+    })
 }
 
 /// Whether a channel ran into the edge of the converter range between two times.
@@ -198,6 +244,31 @@ pub fn comparable(f: &Frame) -> Comparable {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_difference_from_a_reference_and_how_much_leaves_its_limits() {
+        use crate::testutil::{DT, frame, square};
+        let capture = |d| frame(Settings::default(), [Some(d), None]);
+        let reference = capture(square(1000, 200, 0, 0.0, 3.0));
+        let room = (5.0 * DT, 0.2);
+        let same = compare(&reference, &reference, 0, 0.0, 1.0, room).unwrap();
+        assert_eq!((same.max, same.rms, same.outside), (0.0, 0.0, 0.0));
+        // Half a volt higher all along: outside except beside the edges, where the
+        // room sideways takes in both levels.
+        let higher = capture(square(1000, 200, 0, 0.5, 3.5));
+        let d = compare(&higher, &reference, 0, 0.0, 1.0, room).unwrap();
+        assert!((d.max - 0.5).abs() < 1e-6 && (d.rms - 0.5).abs() < 1e-6);
+        assert!(d.outside > 0.9, "{}", d.outside);
+        assert!((d.data[10] - 0.5).abs() < 1e-6);
+        // 20 samples late: large differences at the edges, and outside around them only.
+        let late = capture(square(1000, 200, 20, 0.0, 3.0));
+        let d = compare(&late, &reference, 0, 0.0, 1.0, room).unwrap();
+        assert!(d.max == 3.0 && (0.1..0.2).contains(&d.outside), "{}", d.outside);
+        // Only the stretch asked for, and nothing of a channel one of them lacks.
+        let part = compare(&late, &reference, 0, 30.0 * DT, 90.0 * DT, room).unwrap();
+        assert!(part.max == 0.0 && part.data[0].is_nan());
+        assert!(compare(&late, &reference, 1, 0.0, 1.0, room).is_none());
+    }
     use crate::testutil::{frame, square};
 
     #[test]

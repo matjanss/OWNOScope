@@ -157,14 +157,68 @@ pub enum CursorMode {
     Volts,
 }
 
+/// Longest name of a channel, in bytes.
+pub const NAME_BYTES: usize = 24;
+
+/// What the user calls a channel; empty when it has no name. Kept in place, so that
+/// the settings stay a plain value that is cheap to copy.
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+pub struct Name {
+    bytes: [u8; NAME_BYTES],
+    len: u8,
+}
+
+impl Name {
+    /// As much of a text as fits, without line breaks.
+    pub fn new(text: &str) -> Name {
+        let mut name = Name::default();
+        for c in text.chars().filter(|c| !c.is_control()) {
+            let at = name.len as usize;
+            if at + c.len_utf8() > NAME_BYTES {
+                break;
+            }
+            c.encode_utf8(&mut name.bytes[at..]);
+            name.len += c.len_utf8() as u8;
+        }
+        name
+    }
+
+    pub fn as_str(&self) -> &str {
+        std::str::from_utf8(&self.bytes[..self.len as usize]).unwrap_or_default()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+}
+
+impl std::fmt::Debug for Name {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.as_str().fmt(f)
+    }
+}
+
+impl Serialize for Name {
+    fn serialize<S: Serializer>(&self, out: S) -> Result<S::Ok, S::Error> {
+        out.serialize_str(self.as_str())
+    }
+}
+
+impl<'de> Deserialize<'de> for Name {
+    fn deserialize<D: Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
+        Ok(Name::new(&String::deserialize(from)?))
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ChannelSettings {
+    pub name: Name,
     pub on: bool,
     pub vdiv_idx: usize,
     pub coupling: Coupling,
-    /// Probe attenuation, one of `PROBES`.
-    pub probe: u16,
+    /// Probe attenuation, within `PROBE_RANGE`.
+    pub probe: f64,
     /// Position of the 0 V line in divisions from the centre (+ is up).
     pub offset_div: f64,
     /// Software low-pass cut-off in hertz; 0 is off.
@@ -181,10 +235,11 @@ pub struct ChannelSettings {
 impl Default for ChannelSettings {
     fn default() -> Self {
         ChannelSettings {
+            name: Name::default(),
             on: true,
             vdiv_idx: 7,
             coupling: Coupling::DC,
-            probe: 1,
+            probe: 1.0,
             offset_div: 0.0,
             low_pass: 0.0,
             invert: false,
@@ -246,7 +301,7 @@ impl ChannelSettings {
 
     /// Displayed units for one volt at the scope's input.
     pub fn scale(&self) -> f64 {
-        self.probe as f64 * self.units_per_volt()
+        self.probe * self.units_per_volt()
     }
 
     /// Effective volts (or amps) per division.
@@ -315,13 +370,23 @@ impl Default for Settings {
 }
 
 impl Settings {
+    /// "CH1", followed by the channel's name when it has one.
+    pub fn channel_label(&self, c: usize) -> String {
+        let name = self.ch[c].name;
+        match name.is_empty() {
+            true => format!("CH{}", c + 1),
+            false => format!("CH{} {}", c + 1, name.as_str()),
+        }
+    }
+
     /// Pull values from a file or an old version into the ranges the program supports.
     pub fn sanitize(&mut self) {
         for c in &mut self.ch {
             c.vdiv_idx = c.vdiv_idx.min(VDIV.len() - 1);
-            if !PROBES.contains(&c.probe) {
-                c.probe = 1;
+            if !c.probe.is_finite() {
+                c.probe = 1.0;
             }
+            c.probe = c.probe.clamp(*PROBE_RANGE.start(), *PROBE_RANGE.end());
             c.offset_div = c.offset_div.clamp(-4.0, 4.0);
             if !c.volts_per_amp.is_finite() {
                 c.volts_per_amp = ChannelSettings::default().volts_per_amp;
@@ -504,7 +569,9 @@ pub const SENSITIVITIES: [f64; 7] = [0.001, 0.01, 0.05, 0.1, 0.5, 1.0, 10.0];
 pub const SENSITIVITY_RANGE: std::ops::RangeInclusive<f64> = 1e-6..=1e4;
 
 /// Probe attenuations on offer.
-pub const PROBES: [u16; 7] = [1, 10, 20, 50, 100, 500, 1000];
+pub const PROBES: [f64; 7] = [1.0, 10.0, 20.0, 50.0, 100.0, 500.0, 1000.0];
+/// Probe ratios that can be typed in: from an amplifier to a high-voltage probe.
+pub const PROBE_RANGE: std::ops::RangeInclusive<f64> = 0.001..=100_000.0;
 
 /// Choices for averaging and the low-pass filter.
 pub const AVERAGES: [u16; 7] = [1, 2, 4, 8, 16, 32, 64];
@@ -601,7 +668,7 @@ mod tests {
     #[test]
     fn current_display_converts_volts_to_amps() {
         // A 0.1 ohm shunt behind a x10 probe: 1 V/div at the input is 100 A/div.
-        let mut c = ChannelSettings { probe: 10, vdiv_idx: 7, ..ChannelSettings::default() };
+        let mut c = ChannelSettings { probe: 10.0, vdiv_idx: 7, ..ChannelSettings::default() };
         assert_eq!((c.vdiv(), c.unit()), (10.0, "V"));
         c.current = true;
         assert_eq!(c.unit(), "A");
@@ -709,5 +776,23 @@ mod tests {
         assert_eq!(fmt_si(242.9e-6, "s"), "242.9 µs");
         assert_eq!(fmt_knob(0.5, "V"), "500 mV");
         assert_eq!(fmt_knob(1e-4, "s"), "100 µs");
+    }
+
+    #[test]
+    fn channel_names_are_cut_to_fit_and_stored_as_text() {
+        assert!(Name::default().is_empty());
+        assert_eq!(Name::new("Clock\n").as_str(), "Clock");
+        // Never cut inside a character.
+        let long = Name::new(&"µ".repeat(40));
+        assert_eq!(long.as_str(), "µ".repeat(NAME_BYTES / 2));
+        let odd = Name::new(&format!("a{}", "µ".repeat(40)));
+        assert_eq!(odd.as_str().len(), NAME_BYTES - 1);
+        let mut s = Settings::default();
+        s.ch[1].name = Name::new("Data \"in\", 3V3");
+        let text = serde_json::to_string(&s).unwrap();
+        let back: Settings = serde_json::from_str(&text).unwrap();
+        assert!(back.ch[1].name == s.ch[1].name && back.ch[0].name.is_empty());
+        assert_eq!(back.channel_label(0), "CH1");
+        assert_eq!(back.channel_label(1), "CH2 Data \"in\", 3V3");
     }
 }

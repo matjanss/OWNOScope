@@ -6,14 +6,20 @@ use std::time::{Duration, Instant};
 
 use crate::acquisition::Frame;
 use crate::analysis::{self, Analysis};
-use crate::decode::{self, BOTH, FrameError, Parity, UartSettings, i2c, spi, spi::SpiSettings};
+use crate::capture;
+use crate::decode::{
+    self, BOTH, FrameError, Parity, UartSettings, can, events, i2c, lin, onewire, spi, spi::SpiSettings,
+};
 use crate::export;
-use crate::measure::{self, ChanMeas, DelaySettings};
+use crate::logger::{self, Logger};
+use crate::mask::{Envelope, Mask};
+use crate::measure::{self, ChanMeas, DelaySettings, Metric};
+use crate::search;
 use crate::settings::{
     Acquire, COUNTS_PER_DIV, Coupling, MathOp, Settings, Slope, SourcePref, TDIV, TrigKind, TrigMode, WidthIs,
     fmt_knob, fmt_si, nearest_tdiv,
 };
-use crate::spectrum::{self, Window};
+use crate::spectrum::{self, Hold, TraceMode, Window};
 
 use super::Rig;
 use super::generator::field;
@@ -167,6 +173,302 @@ fn sine(rig: &mut Rig) -> Check {
     let half = reading(&analyses(&rig.capture(s, CAPTURES)?), 0, "Vpp", |m| Some(m.vpp))?;
     near("Vpp at -6 dB over Vpp", half / full, 0.5, 0.08)?;
     Ok(format!("{f:.1} Hz, crest {crest:.3}, phase {phase:.1}°, {full:.2} V and {half:.2} V"))
+}
+
+/// One channel switched off altogether: the other keeps reading correctly, and the
+/// scope hands out at least as many captures as with both.
+fn one_channel(rig: &mut Rig) -> Check {
+    rig.signal(&["square 1 1000000", "square 2 1000000"])?;
+    let mut text = Vec::new();
+    // Where the sample rate is at its limit, and where a capture is slow to fetch.
+    for tdiv in [500e-9, 200e-6] {
+        let mut rates = Vec::new();
+        for on in [[true, true], [true, false], [false, true]] {
+            let mut s = base(tdiv);
+            for c in 0..2 {
+                s.ch[c].on = on[c];
+            }
+            s.sanitize();
+            let mut frames = rig.capture(s, 1)?;
+            let from = Instant::now();
+            let first = frames[0].seq;
+            std::thread::sleep(Duration::from_millis(1500));
+            let last = rig.scope.latest().ok_or("no capture")?;
+            rates.push((last.seq - first) as f64 / from.elapsed().as_secs_f64());
+            frames = rig.capture(s, CAPTURES)?;
+            for c in 0..2 {
+                if frames.iter().any(|f| f.ch[c].is_some() != on[c]) {
+                    return Err(format!(
+                        "CH{} is {} but captures say otherwise",
+                        c + 1,
+                        if on[c] { "on" } else { "off" }
+                    ));
+                }
+            }
+            // At the fastest sample rate, a changed rate would show as a wrong frequency.
+            if tdiv < 1e-6 {
+                let all = analyses(&frames);
+                for c in (0..2).filter(|&c| on[c]) {
+                    let hz = reading(&all, c, "frequency", |m| m.freq)?;
+                    near(&format!("CH{} frequency", c + 1), hz, 1e6, 1e4)?;
+                }
+            }
+        }
+        for alone in [rates[1], rates[2]] {
+            if alone < 0.85 * rates[0] {
+                return Err(format!("{alone:.0} captures/s with one channel, {:.0} with both", rates[0]));
+            }
+        }
+        text.push(format!(
+            "{}/div: {:.0} captures/s with both, {:.0} CH1 alone, {:.0} CH2 alone",
+            fmt_si(tdiv, "s"),
+            rates[0],
+            rates[1],
+            rates[2]
+        ));
+    }
+    Ok(text.join("; "))
+}
+
+/// Two pulses of different widths: readings limited to one of them see only that one.
+fn gated_readings(rig: &mut Rig) -> Check {
+    rig.signal(&["clear", "pulse 1 100us 200us", "pulse 1 300us 200us", "run"])?;
+    let mut s = base(100e-6);
+    s.hpos = 0.9;
+    // At the end of the long pulse; the short one ran from -800 to -700 µs.
+    (s.trigger.kind, s.trigger.width_is, s.trigger.width) = (TrigKind::Pulse, WidthIs::Longer, 200e-6);
+    s.trigger.mode = TrigMode::Normal;
+    let frames = rig.capture(s, CAPTURES)?;
+    let mut text = Vec::new();
+    for (from, to, want) in [(-850e-6, -650e-6, 100e-6), (-350e-6, 50e-6, 300e-6)] {
+        let delay = DelaySettings::default();
+        let all: Vec<Analysis> = frames.iter().map(|f| analysis::analyze(f, from, to, &delay, MathOp::Off)).collect();
+        let width = reading(&all, 0, "positive width", |m| m.pos_width)?;
+        near("width between the cursors", width, want, 3e-6)?;
+        let level = reading(&all, 0, "mean", |m| Some(m.mean))?;
+        near("mean between the cursors", level, HIGH * want / (to - from), 0.3)?;
+        text.push(format!("{} to {}: {}", fmt_si(from, "s"), fmt_si(to, "s"), fmt_si(width, "s")));
+    }
+    Ok(text.join(", "))
+}
+
+/// Every triggered capture goes into the history with its time; saved and read again
+/// they are the same.
+fn capture_history(rig: &mut Rig) -> Check {
+    rig.signal(&["clear", "pulse 1 100us 100us", "run period=200ms"])?;
+    let mut s = base(100e-6);
+    (s.trigger.mode, s.hpos) = (TrigMode::Normal, 0.3);
+    rig.scope.shared.history.lock().unwrap().set_limit(8);
+    rig.capture(s, 10)?;
+    let kept: Vec<Arc<Frame>> = rig.scope.shared.history.lock().unwrap().frames().cloned().collect();
+    rig.scope.shared.history.lock().unwrap().set_limit(0);
+    if kept.len() != 8 || kept.iter().any(|f| !f.triggered || f.settings != s) {
+        return Err(format!("{} captures kept", kept.len()));
+    }
+    // One burst each 200 ms, so one capture for each.
+    let steps: Vec<f64> = kept.windows(2).map(|w| w[1].time - w[0].time).collect();
+    for step in &steps {
+        near("time from one capture to the next", *step, 0.2, 0.06)?;
+    }
+    let text = export::to_series(kept.iter().map(|f| &**f));
+    let back = export::from_series(&text, s)?;
+    let same = |(a, b): (&export::Capture, &Arc<Frame>)| {
+        (a.frame.time - b.time).abs() < 1e-5
+            && a.frame.ch[0].as_ref().zip(b.ch[0].as_ref()).is_some_and(|(x, y)| x.len() == y.len())
+    };
+    if back.len() != 8 || !back.iter().zip(&kept).all(same) {
+        return Err("the saved series reads back differently".into());
+    }
+    let mean = steps.iter().sum::<f64>() / steps.len() as f64;
+    Ok(format!("8 kept, {} apart, {:.0} kB as a file", fmt_si(mean, "s"), text.len() as f64 / 1e3))
+}
+
+/// Pulses of two widths and a frequency that changes: the search finds each.
+fn search_events(rig: &mut Rig) -> Check {
+    rig.signal(&["clear", "pulse 1 200us 200us", "pulse 1 40us 200us", "pulse 1 200us 200us", "run"])?;
+    let mut s = base(200e-6);
+    s.trigger.mode = TrigMode::Normal;
+    (s.trigger.kind, s.trigger.width_is, s.trigger.width) = (TrigKind::Pulse, WidthIs::Shorter, 80e-6);
+    // Triggered at the end of the short pulse; the long one after it starts 400 µs on.
+    s.hpos = 0.5;
+    let frames = rig.capture(s, CAPTURES)?;
+    let refs: Vec<&Frame> = frames.iter().map(|f| &**f).collect();
+    let find = |q: search::Query| search::search(&refs, &q, s.t_left(), s.t_right());
+    let q = search::Query { what: search::What::Pulse, width: 80e-6, ..Default::default() };
+    let short = find(q);
+    if short.len() != CAPTURES {
+        return Err(format!("{} short pulses in {CAPTURES} captures", short.len()));
+    }
+    let long = find(search::Query { width_is: WidthIs::Equal, width: 200e-6, ..q });
+    if long.len() < CAPTURES {
+        return Err(format!("{} long pulses in {CAPTURES} captures", long.len()));
+    }
+    // Edges: both directions of three pulses at most, the short one's among them.
+    let edges = find(search::Query { either: true, ..Default::default() });
+    if edges.len() < 4 * CAPTURES {
+        return Err(format!("only {} edges", edges.len()));
+    }
+    // The DAC gives a level in between: a runt among full pulses is not possible with
+    // the generator's pattern, so only that none is found is checked.
+    let runts = find(search::Query { what: search::What::Runt, ..Default::default() });
+    if !runts.is_empty() {
+        return Err(format!("{} runts in full pulses: {}", runts.len(), runts[0].text));
+    }
+    Ok(format!("{} short, {} long pulses, {} edges", short.len(), long.len(), edges.len()))
+}
+
+/// A log with a row each half second follows a level that changes.
+fn slow_log(rig: &mut Rig) -> Check {
+    rig.signal(&["dc 1 0.8"])?;
+    let mut s = base(1e-3);
+    s.trigger.mode = TrigMode::Auto;
+    rig.capture(s, 1)?;
+    let setup = logger::Setup { interval: 0.5, traces: [true, false, false], metrics: vec![Metric::Mean] };
+    *rig.scope.shared.logger.lock().unwrap() = Some(Logger::start(&setup, MathOp::Off, None)?);
+    rig.scope.shared.log_running.store(true, Ordering::Relaxed);
+    std::thread::sleep(Duration::from_millis(1700));
+    rig.signal(&["dc 1 2.5"])?;
+    std::thread::sleep(Duration::from_millis(1700));
+    rig.scope.shared.log_running.store(false, Ordering::Relaxed);
+    let mut log = rig.scope.shared.logger.lock().unwrap().take().ok_or("the log is gone")?;
+    log.close();
+    if !(6..=8).contains(&log.rows.len()) {
+        return Err(format!("{} rows in 3.4 s", log.rows.len()));
+    }
+    let level = |r: &logger::Row| r.cells[0].map(|c| c.mean).ok_or("a row without a value");
+    let (first, last) = (level(&log.rows[0])?, level(&log.rows[log.rows.len() - 1])?);
+    near("level in the first row", first, 0.8, 0.25)?;
+    near("level in the last row", last, 2.5, 0.25)?;
+    let captures: u32 = log.rows.iter().map(|r| r.captures).sum();
+    Ok(format!("{} rows of {captures} captures, {first:.2} V then {last:.2} V", log.rows.len()))
+}
+
+/// A mask from a square wave passes it, and fails it once its duty cycle changes.
+fn mask_test(rig: &mut Rig) -> Check {
+    rig.signal(&["square 1 1000"])?;
+    let s = base(200e-6);
+    let first = rig.capture(s, 1)?;
+    let vdiv = s.ch[0].vdiv();
+    let envelope =
+        Envelope::around(&first[0], 0, s.t_left(), s.t_right(), 0.2 * s.tdiv(), 0.4 * vdiv).ok_or("no mask")?;
+    let run = |rig: &mut Rig| -> Result<(u64, u64), String> {
+        {
+            let mut t = rig.scope.shared.mask.lock().unwrap();
+            t.reset_counts();
+            t.running = true;
+        }
+        std::thread::sleep(Duration::from_millis(1500));
+        let mut t = rig.scope.shared.mask.lock().unwrap();
+        t.running = false;
+        Ok((t.passed, t.failed))
+    };
+    rig.scope.shared.mask.lock().unwrap().mask = Mask { envelopes: vec![envelope], zones: Vec::new() };
+    let good = run(rig)?;
+    rig.signal(&["square 1 1000 duty=30"])?;
+    std::thread::sleep(Duration::from_millis(300));
+    let bad = run(rig)?;
+    rig.scope.shared.mask.lock().unwrap().mask = Mask::default();
+    if good.0 < 20 || good.1 > 0 {
+        return Err(format!("the same signal: {} passed, {} failed", good.0, good.1));
+    }
+    if bad.1 < 20 || bad.0 > 0 {
+        return Err(format!("another duty cycle: {} passed, {} failed", bad.0, bad.1));
+    }
+    Ok(format!("the same signal passed {} times, with 30 % duty it failed {} times", good.0, bad.1))
+}
+
+/// The DAC's sine as a single tone, and a square wave's spectrum held over many
+/// captures.
+fn spectrum_quality(rig: &mut Rig) -> Check {
+    rig.signal(&["sine 1 10000"])?;
+    let mut s = base(100e-6);
+    (s.ch[0].coupling, s.ch[0].offset_div, s.trigger.level) = (Coupling::AC, 0.0, 0.0);
+    let frames = rig.capture(s, CAPTURES)?;
+    let d = frames[0].ch[0].as_ref().ok_or("no CH1")?;
+    let q = spectrum::quality(d, frames[0].dt).ok_or("no quality")?;
+    near("fundamental", q.fundamental, 10e3, 1500.0)?;
+    // A coarse DAC: some distortion, but a recognisable sine.
+    if !(0.001..0.15).contains(&q.thd) || !(15.0..55.0).contains(&q.sinad) || q.sfdr < q.sinad - 3.0 {
+        return Err(format!("{q:?}"));
+    }
+    rig.signal(&["square 1 1000"])?;
+    let frames = rig.capture(base(2e-3), CAPTURES)?;
+    let mut text = Vec::new();
+    let mut levels = Vec::new();
+    for mode in [TraceMode::PeakHold, TraceMode::Average, TraceMode::MinHold] {
+        let mut hold = Hold::default();
+        for f in &frames {
+            let d = f.ch[0].as_ref().ok_or("no CH1")?;
+            hold.add(mode, spectrum::spectrum(d, f.dt, Window::FlatTop).ok_or("no spectrum")?);
+        }
+        let held = hold.result(mode).ok_or("nothing held")?;
+        let found = held.markable(8, 6.0);
+        let first = found.first().ok_or("no peak")?;
+        near("held fundamental", first.hz, 1000.0, 25.0)?;
+        let third = found.iter().any(|c| held.harmonic(c.hz, first.hz) == Some(3));
+        if !third {
+            return Err(format!("no third harmonic in {}", mode.label()));
+        }
+        levels.push(held.level_at(5000.0));
+        text.push(format!("{} {:.1} dB", mode.label(), first.db));
+    }
+    if !(levels[0] >= levels[1] && levels[1] >= levels[2]) {
+        return Err(format!("peak, average and minimum out of order: {levels:?}"));
+    }
+    Ok(format!(
+        "sine THD {:.2} %, SINAD {:.1} dB, SFDR {:.1} dB; square: {}",
+        q.thd * 100.0,
+        q.sinad,
+        q.sfdr,
+        text.join(", ")
+    ))
+}
+
+/// A capture compared with an earlier one: the same signal differs by noise, a level
+/// lower by the difference.
+fn compare_reference(rig: &mut Rig) -> Check {
+    rig.signal(&["dc 1 2.5"])?;
+    let mut s = base(1e-3);
+    s.trigger.mode = TrigMode::Auto;
+    let reference = rig.capture(s, 1)?[0].clone();
+    let room = (0.2 * s.tdiv(), 0.4 * s.ch[0].vdiv());
+    let against = |f: &Frame| analysis::compare(f, &reference, 0, s.t_left(), s.t_right(), room).ok_or("nothing");
+    let same = against(&rig.capture(s, 2)?[1])?;
+    if same.rms > 0.1 || same.outside > 0.01 {
+        return Err(format!("the same level: RMS {:.3} V, {:.1} % outside", same.rms, same.outside * 100.0));
+    }
+    rig.signal(&["dc 1 0.8"])?;
+    let lower = against(&rig.capture(s, 2)?[1])?;
+    near("RMS difference", lower.rms, 1.7, 0.3)?;
+    near("part outside", lower.outside, 1.0, 0.01)?;
+    Ok(format!("same level: RMS {:.3} V; 1.7 V lower: RMS {:.2} V, all outside", same.rms, lower.rms))
+}
+
+/// `--capture` on the scope that is already open: auto set, then several captures
+/// with their readings.
+fn capture_for_scripts(rig: &mut Rig) -> Check {
+    rig.signal(&["square 1 2000"])?;
+    let file = std::env::temp_dir().join("ownoscope-bench-capture.csv");
+    let mut args = vec!["--capture".to_string(), file.display().to_string()];
+    args.extend(["--count", "5", "--json", "--autoset"].map(String::from));
+    let o = capture::Options::parse(&args)?;
+    // It opens the scope for itself.
+    rig.release_scope();
+    let out = capture::run(&o, Settings::default(), &[Metric::Frequency, Metric::Duty], DelaySettings::default());
+    rig.take_scope();
+    let v: serde_json::Value = serde_json::from_str(&out?).map_err(|e| e.to_string())?;
+    let captures = v["captures"].as_array().ok_or("no list of captures")?;
+    for c in captures {
+        let hz = c["channels"][0]["readings"]["Frequency"].as_f64().ok_or("a capture without a frequency")?;
+        near("frequency", hz, 2000.0, 20.0)?;
+    }
+    let text = std::fs::read_to_string(&file).map_err(|e| e.to_string())?;
+    let _ = std::fs::remove_file(&file);
+    let kept = export::from_series(&text, Settings::default())?.len();
+    if captures.len() != 5 || kept != 5 {
+        return Err(format!("{} captures listed, {kept} in the file", captures.len()));
+    }
+    Ok("auto set, 5 captures in the file, 2 kHz in each".into())
 }
 
 fn spectrum_of_a_square(rig: &mut Rig) -> Check {
@@ -434,6 +736,150 @@ fn spi_case(rig: &mut Rig, command: &str, cfg: SpiSettings, want: &str) -> Check
     Ok(format!("{want} in {CAPTURES} captures, clock {}", fmt_si(rate, "Hz")))
 }
 
+/// Send a one-wire bus as the stretches it is low, each (start, length) in seconds,
+/// with a trigger pulse on CH2 before them. The generator's pulses are high and CH1 is
+/// shown upside down, so that the bus rests high on screen as it does in life; the
+/// generator needs nothing but its pulse command for this.
+fn capture_line(rig: &mut Rig, lows: &[(f64, f64)]) -> Result<Vec<Arc<Frame>>, String> {
+    // The shortest time the generator takes between two changes.
+    const GAP: f64 = 150e-9;
+    let &(last, length) = lows.last().ok_or("nothing to send")?;
+    let length = last + length;
+    let marker = (length / 100.0).max(1e-6);
+    // Room before the first, for the marker and the rest a decoder needs.
+    let lead = 0.1 * length;
+    rig.signal(&[&format!("pulse 2 {:.0}ns {:.0}ns", marker * 1e9, marker * 1e9)])?;
+    for &(start, low) in lows {
+        let at = lead + start - GAP;
+        rig.signal(&[&format!("pulse 1 {:.0}ns {:.0}ns at={:.0}ns", low * 1e9, GAP * 1e9, at * 1e9)])?;
+    }
+    let idx = timebase_holding((length + lead) * 1.25)?;
+    let rest = (length / 2.0).max(5e-3);
+    rig.signal(&[&format!("run period={:.0}ns", (10.0 * TDIV[idx] + rest) * 1e9)])?;
+    let mut s = base(TDIV[idx]);
+    s.hpos = 0.05;
+    (s.ch[0].invert, s.ch[0].offset_div) = (true, 3.5);
+    s.trigger.source = 1;
+    s.trigger.mode = TrigMode::Normal;
+    rig.capture(s, CAPTURES)
+}
+
+/// Every capture, decoded from CH1, must read as `want`.
+fn line_case(
+    rig: &mut Rig,
+    lows: &[(f64, f64)],
+    want: &str,
+    read: impl Fn(&decode::Logic, f64, f64) -> Result<String, &'static str>,
+) -> Check {
+    let frames = capture_line(rig, lows)?;
+    for f in &frames {
+        let d = f.ch[0].as_ref().ok_or("CH1 off")?;
+        let r = f.range(f.settings.t_left(), f.settings.t_right(), d.len());
+        let t0 = f.t0 + r.start as f64 * f.dt;
+        let logic = decode::digitize(&d[r], &Default::default(), analysis::min_swing(&f.settings, 0))
+            .ok_or("CH1: no signal")?;
+        let got = read(&logic, t0, f.dt)?;
+        if got != want {
+            return Err(format!("read [{got}], sent [{want}]"));
+        }
+    }
+    Ok(format!("{} in {CAPTURES} captures", want.replace('\n', " / ")))
+}
+
+/// Where a row of serial bits is low.
+fn low_stretches(bits: &[bool], bit: f64) -> Vec<(f64, f64)> {
+    let mut lows: Vec<(f64, f64)> = Vec::new();
+    for (i, &high) in bits.iter().enumerate() {
+        match lows.last_mut() {
+            _ if high => {}
+            Some((start, length)) if i > 0 && !bits[i - 1] => *length = (i + 1) as f64 * bit - *start,
+            _ => lows.push((i as f64 * bit, bit)),
+        }
+    }
+    lows
+}
+
+fn can_case(rig: &mut Rig, rate: u32, id: u32, extended: bool, data: &[u8], want: &str) -> Check {
+    let bits = can::line_bits(id, extended, false, data, true, false);
+    let lows = low_stretches(&bits, 1.0 / rate as f64);
+    line_case(rig, &lows, want, |logic, t0, dt| {
+        let d = can::decode(logic, t0, dt, &Default::default())?;
+        if (d.rate / rate as f64 - 1.0).abs() > 0.02 {
+            return Err("the bit rate was not found");
+        }
+        // The check sum depends only on what is compared already.
+        let mut events = d.events;
+        events.iter_mut().filter(|e| e.name == "CRC").for_each(|e| e.value = None);
+        Ok(events::as_text(&events, "identifier"))
+    })
+}
+
+fn lin_case(rig: &mut Rig, baud: u32, id: u8, data: &[u8], enhanced: bool, want: &str) -> Check {
+    let pid = lin::protected(id);
+    let sum = lin::checksum(if enhanced { pid } else { 0 }, data);
+    // The break and its delimiter, then each byte with its start and stop bit.
+    let mut bits = vec![false; 13];
+    bits.push(true);
+    for &b in [0x55, pid].iter().chain(data).chain([&sum]) {
+        bits.push(false);
+        bits.extend((0..8).map(|k| b >> k & 1 == 1));
+        bits.extend([true, true]);
+    }
+    let lows = low_stretches(&bits, 1.0 / baud as f64);
+    line_case(rig, &lows, want, |logic, t0, dt| {
+        let d = lin::decode(logic, t0, dt, &Default::default())?;
+        if (d.baud / baud as f64 - 1.0).abs() > 0.02 {
+            return Err("the bit rate was not found");
+        }
+        Ok(events::as_text(&d.events, "break"))
+    })
+}
+
+fn one_wire_case(rig: &mut Rig, presence: bool, data: &[u8], want: &str) -> Check {
+    let mut lows = vec![(0.0, 480e-6)];
+    let mut t = 480e-6;
+    if presence {
+        lows.push((t + 30e-6, 120e-6));
+    }
+    t += 480e-6;
+    for &b in data {
+        for k in 0..8 {
+            lows.push((t, if b >> k & 1 == 1 { 6e-6 } else { 60e-6 }));
+            t += 70e-6;
+        }
+    }
+    line_case(rig, &lows, want, |logic, t0, dt| Ok(events::as_text(&onewire::decode(logic, t0, dt)?, "reset")))
+}
+
+fn line_cases() -> Vec<Case> {
+    let mut cases = Vec::new();
+    for rate in [125_000, 500_000] {
+        cases.push(case(format!("can {}k", rate / 1000), move |rig| {
+            let want = "identifier 123 length 4 DE AD 00 00 CRC (ok) acknowledge (yes)";
+            can_case(rig, rate, 0x123, false, &[0xDE, 0xAD, 0, 0], want)
+        }));
+    }
+    cases.push(case("can extended", |rig| {
+        let want = "identifier 18DAF110 (extended) length 8 02 10 03 00 00 00 00 00 CRC (ok) acknowledge (yes)";
+        can_case(rig, 250_000, 0x18DA_F110, true, &[2, 0x10, 3, 0, 0, 0, 0, 0], want)
+    }));
+    cases.push(case("lin 19200", |rig| {
+        let want = "break sync identifier 23 12 00 FF checksum 4A (enhanced, ok)";
+        lin_case(rig, 19_200, 0x23, &[0x12, 0, 0xFF], true, want)
+    }));
+    cases.push(case("lin 9600 classic", |rig| {
+        let want = "break sync identifier 05 A5 5A checksum 00 (classic, ok)";
+        lin_case(rig, 9600, 0x05, &[0xA5, 0x5A], false, want)
+    }));
+    cases.push(case("1-wire", |rig| {
+        one_wire_case(rig, true, &[0xCC, 0x44], "reset presence ROM command CC (skip ROM) 44")
+    }));
+    cases.push(case("1-wire no presence", |rig| {
+        one_wire_case(rig, false, &[0xCC, 0xBE], "reset no presence ROM command CC (skip ROM) BE")
+    }));
+    cases
+}
+
 fn bus_cases() -> Vec<Case> {
     let mut cases = Vec::new();
     for (name, commands, want) in [
@@ -593,14 +1039,48 @@ fn far_levels(rig: &mut Rig) -> Check {
 
 /// Pulses of three widths, 100 µs apart, and the pauses between them. Positive:
 /// 5, 20 and 80 µs high. Negative: 5, 20 and 80 µs low between 100 µs highs.
-fn pulse_train(rig: &mut Rig, negative: bool) -> Result<(), String> {
+/// Which channel a trigger test uses, and whether it is shown upside down.
+#[derive(Clone, Copy)]
+struct Input {
+    c: usize,
+    invert: bool,
+}
+
+const CH1: Input = Input { c: 0, invert: false };
+
+impl Input {
+    /// Settings that show this input's signal and trigger on it.
+    fn settings(self, tdiv: f64) -> Settings {
+        let mut s = base(tdiv);
+        s.trigger.source = self.c;
+        if self.invert {
+            s.ch[self.c].invert = true;
+            // The signal is now below 0 V.
+            s.ch[self.c].offset_div = 3.5;
+        }
+        s.trigger.level = self.shown(HIGH / 2.0);
+        s
+    }
+
+    /// A level of the generator as the channel shows it.
+    fn shown(self, volts: f64) -> f64 {
+        if self.invert { -volts } else { volts }
+    }
+
+    /// The direction on screen of an edge that the generator makes.
+    fn slope(self, generator: Slope) -> Slope {
+        if self.invert { generator.other() } else { generator }
+    }
+}
+
+fn pulse_train(rig: &mut Rig, c: usize, negative: bool) -> Result<(), String> {
     let pulses: &[&str] = if negative {
         &["pulse 1 100us 2us", "pulse 1 100us 3us", "pulse 1 100us 17us", "pulse 1 100us 63us"]
     } else {
         &["pulse 1 5us 100us", "pulse 1 20us 100us", "pulse 1 80us 100us"]
     };
-    for c in pulses {
-        rig.signal(&[c])?;
+    for pulse in pulses {
+        rig.signal(&[&pulse.replacen("pulse 1", &format!("pulse {}", c + 1), 1)])?;
     }
     rig.signal(&["run period=5ms"])?;
     Ok(())
@@ -608,11 +1088,16 @@ fn pulse_train(rig: &mut Rig, negative: bool) -> Result<(), String> {
 
 /// The width of the pulse or edge that ends at the trigger point, for each capture:
 /// from the last crossing of `begin` before it to the crossing of `end` there.
-fn widths_at_trigger(frames: &[Arc<Frame>], begin: (f64, Slope), end: (f64, Slope)) -> Result<Vec<f64>, String> {
+fn widths_at_trigger(
+    frames: &[Arc<Frame>],
+    c: usize,
+    begin: (f64, Slope),
+    end: (f64, Slope),
+) -> Result<Vec<f64>, String> {
     frames
         .iter()
         .map(|f| {
-            let d = f.ch[0].as_ref().ok_or("no CH1")?;
+            let d = f.ch[c].as_ref().ok_or("the channel is missing")?;
             let crossings = |(level, slope): (f64, Slope)| measure::edges(d, f.t0, f.dt, level, 0.2, slope);
             let near = (3.0 * f.dt).max(0.02 * f.settings.tdiv());
             let at = crossings(end).into_iter().find(|t| t.abs() <= near).ok_or("nothing ends at the trigger point")?;
@@ -625,9 +1110,10 @@ fn widths_at_trigger(frames: &[Arc<Frame>], begin: (f64, Slope), end: (f64, Slop
 
 /// A pulse trigger must fire at the end of pulses of the widths asked for, and not
 /// at all when there is none.
-fn pulse_trigger(rig: &mut Rig, negative: bool) -> Check {
-    pulse_train(rig, negative)?;
-    let slope = if negative { Slope::Falling } else { Slope::Rising };
+fn pulse_trigger(rig: &mut Rig, input: Input, negative: bool) -> Check {
+    pulse_train(rig, input.c, negative)?;
+    // As it shows on screen.
+    let slope = input.slope(if negative { Slope::Falling } else { Slope::Rising });
     let mut text = Vec::new();
     for (is, set, low, high) in [
         (WidthIs::Longer, 40e-6, 40e-6, f64::INFINITY),
@@ -637,13 +1123,14 @@ fn pulse_trigger(rig: &mut Rig, negative: bool) -> Check {
         (WidthIs::Equal, 20e-6, 18e-6, 22e-6),
         (WidthIs::Equal, 80e-6, 72e-6, 88e-6),
     ] {
-        let mut s = base(100e-6);
+        let mut s = input.settings(100e-6);
         s.hpos = 0.5;
         let t = &mut s.trigger;
         (t.kind, t.mode, t.slope, t.width_is, t.width) = (TrigKind::Pulse, TrigMode::Normal, slope, is, set);
         let name = format!("{} {}", is.symbol(), fmt_si(set, "s"));
         let frames = rig.capture(s, CAPTURES).map_err(|e| format!("{name}: {e}"))?;
-        let got = widths_at_trigger(&frames, (HIGH / 2.0, slope), (HIGH / 2.0, slope.other()))
+        let half = input.shown(HIGH / 2.0);
+        let got = widths_at_trigger(&frames, input.c, (half, slope), (half, slope.other()))
             .map_err(|e| format!("{name}: {e}"))?;
         // The long rest between repetitions is a negative pulse too.
         if got.iter().any(|&w| !(low..=high).contains(&w)) {
@@ -652,7 +1139,7 @@ fn pulse_trigger(rig: &mut Rig, negative: bool) -> Check {
         text.push(name);
     }
     // Nothing is shorter than 2 µs.
-    let mut s = base(100e-6);
+    let mut s = input.settings(100e-6);
     let t = &mut s.trigger;
     (t.kind, t.mode, t.slope) = (TrigKind::Pulse, TrigMode::Normal, slope);
     (t.width_is, t.width) = (WidthIs::Shorter, 2e-6);
@@ -667,13 +1154,16 @@ fn pulse_trigger(rig: &mut Rig, negative: bool) -> Check {
 
 /// A slope trigger on the sine generator, whose edges take about 200 µs from 0.8 to
 /// 2.5 V.
-fn slope_trigger(rig: &mut Rig, slope: Slope) -> Check {
-    rig.signal(&["sine 1 1000"])?;
-    let mut s = base(100e-6);
+fn slope_trigger(rig: &mut Rig, input: Input, generator: Slope) -> Check {
+    rig.signal(&[&format!("sine {} 1000", input.c + 1)])?;
+    let mut s = input.settings(100e-6);
     s.hpos = 0.5;
+    let slope = input.slope(generator);
+    let levels = [input.shown(0.8), input.shown(2.5)];
+    let (low, high) = (levels[0].min(levels[1]), levels[0].max(levels[1]));
     let t = &mut s.trigger;
-    (t.kind, t.mode, t.slope, t.level, t.level2) = (TrigKind::Slope, TrigMode::Normal, slope, 2.5, 0.8);
-    let (first, second) = if slope == Slope::Rising { (0.8, 2.5) } else { (2.5, 0.8) };
+    (t.kind, t.mode, t.slope, t.level, t.level2) = (TrigKind::Slope, TrigMode::Normal, slope, high, low);
+    let (first, second) = if slope == Slope::Rising { (low, high) } else { (high, low) };
     let mut took = 0.0;
     for (is, set, fires) in [
         (WidthIs::Longer, 50e-6, true),
@@ -689,8 +1179,8 @@ fn slope_trigger(rig: &mut Rig, slope: Slope) -> Check {
         let name = format!("{} {}", is.symbol(), fmt_si(s.trigger.width, "s"));
         if fires {
             let frames = rig.capture(s, CAPTURES).map_err(|e| format!("{name}: {e}"))?;
-            let got =
-                widths_at_trigger(&frames, (first, slope), (second, slope)).map_err(|e| format!("{name}: {e}"))?;
+            let got = widths_at_trigger(&frames, input.c, (first, slope), (second, slope))
+                .map_err(|e| format!("{name}: {e}"))?;
             took = got.iter().sum::<f64>() / got.len() as f64;
             near(&format!("{name}: edge time"), took, 195e-6, 80e-6)?;
         } else {
@@ -1148,15 +1638,25 @@ pub(super) fn all() -> Vec<Case> {
     cases.push(case("spectrum", spectrum_of_a_square));
     cases.extend(serial_cases());
     cases.extend(bus_cases());
+    cases.extend(line_cases());
     for width in [200e-9, 2e-6] {
         cases.push(case(format!("pulse {:.0} ns", width * 1e9), move |rig| pulses(rig, width)));
     }
     cases.push(case("far trigger levels", far_levels));
     cases.push(case("holdoff", holdoff));
-    cases.push(case("trigger positive pulse", |rig| pulse_trigger(rig, false)));
-    cases.push(case("trigger negative pulse", |rig| pulse_trigger(rig, true)));
-    cases.push(case("trigger rising slope", |rig| slope_trigger(rig, Slope::Rising)));
-    cases.push(case("trigger falling slope", |rig| slope_trigger(rig, Slope::Falling)));
+    for (where_, input) in [
+        ("", CH1),
+        (" on CH2", Input { c: 1, invert: false }),
+        (" inverted", Input { c: 0, invert: true }),
+        (" CH2 inverted", Input { c: 1, invert: true }),
+    ] {
+        for (kind, negative) in [("positive", false), ("negative", true)] {
+            cases.push(case(format!("trigger {kind} pulse{where_}"), move |rig| pulse_trigger(rig, input, negative)));
+        }
+        for (kind, slope) in [("rising", Slope::Rising), ("falling", Slope::Falling)] {
+            cases.push(case(format!("trigger {kind} slope{where_}"), move |rig| slope_trigger(rig, input, slope)));
+        }
+    }
     cases.push(case("in phase", in_phase));
     cases.push(case("crest of a square", crest_of_a_square));
     cases.push(case("power factor", power_factor));
@@ -1173,6 +1673,15 @@ pub(super) fn all() -> Vec<Case> {
     cases.push(case("roll", roll));
     cases.push(case("roll changes", roll_changes));
     cases.push(case("roll triggers", roll_triggers));
+    cases.push(case("one channel", one_channel));
+    cases.push(case("readings between cursors", gated_readings));
+    cases.push(case("capture history", capture_history));
+    cases.push(case("search", search_events));
+    cases.push(case("slow log", slow_log));
+    cases.push(case("mask test", mask_test));
+    cases.push(case("spectrum quality", spectrum_quality));
+    cases.push(case("compare with reference", compare_reference));
+    cases.push(case("capture for scripts", capture_for_scripts));
     cases.push(case("peak detect", peak_detect));
     cases.push(case("high resolution", high_resolution));
     cases

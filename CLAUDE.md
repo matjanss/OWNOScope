@@ -28,10 +28,16 @@ Targets macOS (Apple silicon), Linux, Windows. No libusb, no Java/Mono.
   (`--autoset [--demo]`); `src/processing.rs` filter/averaging/high resolution;
   `src/calibration.rs` self-calibration (zero values per scope, in the user folder); `src/export.rs` capture files
   (CSV with a settings line; `from_csv` also reads files without one);
-  `src/spectrum.rs` FFT; `src/decode.rs` logic thresholds and UART, `src/decode/` I2C and
-  SPI; `src/persistence.rs` counts behind persistence
+  `src/spectrum.rs` FFT, held spectra, quality; `src/decode.rs` logic thresholds and
+  UART, `src/decode/` I2C, SPI, CAN, LIN, 1-Wire (the last three share `events.rs`);
+  `src/persistence.rs` counts behind persistence
+- `src/history.rs`, `src/search.rs`, `src/mask.rs`, `src/logger.rs` pure parts of those
+  features; the capture thread feeds history, mask test and logger so none misses a
+  capture while the window is idle; `src/capture.rs` `--capture`; `src/awake.rs`,
+  `src/beep.rs`
 - `src/measure.rs` measurements and delay between edges (with statistics)
 - `src/app/` window: `screen.rs` plot, `controls.rs` side panel, `readouts.rs`, `decoding.rs`, `toolbar.rs`, `display.rs`, `references.rs`,
+  `trend.rs`, `history_bar.rs`, `search_window.rs`, `mask_window.rs`, `logger_window.rs`,
   `theme.rs` (dark and light palettes, settings window; draw colours come from here);
   `src/settings.rs` settings; `src/demo.rs` demo signal
 - `src/bench/` bench tests: generator over serial (`generator.rs`), cases (`cases.rs`)
@@ -47,7 +53,10 @@ commands over USB serial; commands in its README. In that folder: `pio test -e n
   project. Its program may be overwritten without a backup. Uploads at 115200 only.
 - Wiring: GPIO25 → scope CH1, GPIO26 → CH2, grounds joined, probes ×1. GPIO16/17
   belong to the PSRAM.
-- Uploaded and checked 2026-11-29. `--bench` has 71 tests (about 3.5 min); the two
+- Uploaded and checked 2026-11-29. The `can`, `lin` and `onewire` commands added
+  2026-11-30 are **not on the board yet** (the upload was refused by the permission
+  check of the unattended run); the bench draws those buses with `pulse` instead.
+- `--bench` has 99 tests (about 5 min; all passed 2026-11-30); the two
   auto set bugs listed in TODO.md make single cases fail now and then.
   If many cases read the other channel, the probes are swapped; if only fast squares
   fail on one channel, look at its ground clip. Run it after changes to capture, trigger, readings,
@@ -82,6 +91,13 @@ saved data or needs a generator upload.
 
 - macOS (Apple silicon): the user confirmed the 0.1.0 release package working
   (2026-11-29).
+
+- One channel switched off: the highest sample rate stays 100 MS/s (timebase divider 1;
+  with 0 no capture arrives), but captures come about a third faster (45/s against 34/s).
+
+- Without new generator firmware, any single-line waveform can be sent with `pulse`
+  commands (`at=` places them) and shown upside down with the channel's invert: see
+  `capture_line` in `src/bench/cases.rs`.
 
 ## Not yet verified
 - USB access on Windows (WinUSB via Zadig). It builds in CI.

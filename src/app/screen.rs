@@ -44,7 +44,7 @@ impl OscApp {
         self.draw_references(&clip, plot, &t_to_x, &v_to_y);
         if self.uses_raster() {
             self.draw_persistence(&clip, plot);
-        } else if self.s.persist == Persist::Recent && self.history.len() > 1 {
+        } else if self.s.persist == Persist::Recent && self.viewing.is_none() && self.history.len() > 1 {
             let n = self.history.len();
             for (k, old) in self.history.iter().take(n - 1).enumerate() {
                 let fade = (k as f32 + 1.0) / n as f32;
@@ -73,6 +73,30 @@ impl OscApp {
                 // The math trace has its own scale, with zero at the centre.
                 let to_y = |v| cy - (v / m.per_div) as f32 * div_h;
                 self.trace(&clip, &f, &m.data, (tl, tr), plot, &t_to_x, to_y, Stroke::new(1.2, colours.math()));
+            }
+        }
+
+        // Dim what is left out of the readings.
+        if self.gate().is_some() {
+            let (from, to) = self.span();
+            for (a, b) in [(plot.left(), t_to_x(from)), (t_to_x(to), plot.right())] {
+                let outside = Rect::from_x_y_ranges(a..=b.max(a), plot.y_range());
+                clip.rect_filled(outside, 0.0, pal.backdrop(110));
+            }
+        }
+
+        self.draw_mask(&clip, &t_to_x, &v_to_y);
+        self.draw_differences(&clip, plot, &t_to_x);
+
+        // What a search found
+        for ((from, to), looked_at) in self.matches_on_screen() {
+            let (a, b) = (t_to_x(from), t_to_x(to));
+            let band = Rect::from_x_y_ranges((a - 1.0)..=(b + 1.0).max(a + 1.0), plot.y_range());
+            clip.rect_filled(band, 0.0, pal.delay.gamma_multiply(if looked_at { 0.30 } else { 0.12 }));
+            if looked_at {
+                let tip = pos2((a + b) / 2.0, plot.bottom() - 2.0);
+                let mark = vec![tip, tip + vec2(6.0, 10.0), tip + vec2(-6.0, 10.0)];
+                painter.add(egui::Shape::convex_polygon(mark, pal.delay, Stroke::NONE));
             }
         }
 
@@ -113,6 +137,19 @@ impl OscApp {
         // Cursors
         match self.s.cursor_mode {
             CursorMode::Time => {
+                if self.s.raster {
+                    let faint = Stroke::new(1.0, pal.cursor.gamma_multiply(0.4));
+                    for (x, n) in raster_lines(self.s.cursor_t, tl, tr).map(|(t, n)| (t_to_x(t), n)) {
+                        clip.line_segment([pos2(x, plot.top()), pos2(x, plot.bottom())], faint);
+                        // Numbered from T1, while there is room.
+                        let [a, b] = self.s.cursor_t;
+                        if (t_to_x(b) - t_to_x(a)).abs() > 18.0 {
+                            let at = pos2(x + 2.0, plot.bottom() - 18.0);
+                            let font = FontId::monospace(10.0);
+                            clip.text(at, Align2::LEFT_BOTTOM, format!("{n}"), font, pal.cursor.gamma_multiply(0.7));
+                        }
+                    }
+                }
                 for (i, t) in self.s.cursor_t.iter().enumerate() {
                     let x = t_to_x(*t);
                     clip.line_segment([pos2(x, plot.top()), pos2(x, plot.bottom())], Stroke::new(1.2, pal.cursor));
@@ -147,7 +184,7 @@ impl OscApp {
                     );
                 }
                 let dv = self.s.cursor_v[1] - self.s.cursor_v[0];
-                let name = if cursor_ch == MATH_CURSOR { "Math".into() } else { format!("CH{}", cursor_ch + 1) };
+                let name = if cursor_ch == MATH_CURSOR { "Math".into() } else { st.channel_label(cursor_ch) };
                 let txt = format!("{name} Δ {}", fmt_unit(dv, cursor_unit));
                 pal.overlay_box(
                     &clip,
@@ -217,11 +254,11 @@ impl OscApp {
                 };
                 info.push((
                     format!(
-                        "CH{} {}/div {}{}{}{}",
-                        c + 1,
+                        "{} {}/div {}{}{}{}",
+                        st.channel_label(c),
                         fmt_knob(cs.vdiv(), cs.unit()),
                         cpl,
-                        if cs.probe > 1 { format!(" ×{}", cs.probe) } else { String::new() },
+                        if cs.probe != 1.0 { format!(" ×{}", cs.probe) } else { String::new() },
                         if cs.invert { " INV" } else { "" },
                         if cs.current { format!(" {}/A", fmt_knob(cs.volts_per_amp, "V")) } else { String::new() }
                     ),
@@ -237,6 +274,9 @@ impl OscApp {
         };
         let rate = fmt_si(self.sample_rate(), "S/s");
         info.push((format!("{}/div  {rate}{how}", fmt_knob(st.tdiv(), "s")), pal.text));
+        if let Some((i, n)) = self.history_place() {
+            info.push((format!("History {} of {n}", i + 1), pal.demo));
+        }
         let tstate = match &self.frame {
             Some(f) if f.rolling => "Roll",
             Some(f) if f.triggered => "Trig'd",
@@ -280,7 +320,7 @@ impl OscApp {
                 clip.text(
                     pos2(plot.right() - 8.0, plot.top() + 28.0 + 16.0 * c as f32),
                     Align2::RIGHT_TOP,
-                    format!("CH{} OVERLOAD – signal exceeds the screen range", c + 1),
+                    format!("{} OVERLOAD – signal exceeds the screen range", st.channel_label(c)),
                     FontId::proportional(13.0),
                     pal.overload,
                 );
@@ -312,6 +352,10 @@ impl OscApp {
             && let Some(p) = ui.input(|i| i.pointer.press_origin()).or(ptr)
         {
             self.drag = self.pick_drag(p, plot, &t_to_x, &v_to_y, &cursor_to_y);
+            // Drawing a zone goes before everything else on the plot.
+            if self.drawing_zone && plot.contains(p) {
+                self.drag = Some(Drag::Zone(p));
+            }
         }
         if resp.dragged()
             && let (Some(d), Some(p)) = (self.drag, ptr)
@@ -332,7 +376,7 @@ impl OscApp {
                     self.s.zoom_middle = ((cy - middle.y) / div_h) as f64;
                     self.s.zoom_middle = self.zoom_middle();
                 }
-                Drag::Area(from) => {
+                Drag::Area(from) | Drag::Zone(from) => {
                     let area = Rect::from_two_pos(from, p).intersect(plot);
                     clip.rect_filled(area, 0.0, pal.veil(22));
                     clip.rect_stroke(area, 0.0, Stroke::new(1.0, pal.delay), StrokeKind::Inside);
@@ -340,12 +384,20 @@ impl OscApp {
                 Drag::CursorT(i) => self.s.cursor_t[i] = x_to_t(p.x.clamp(plot.left(), plot.right())),
                 Drag::CursorV(i) => self.s.cursor_v[i] = y_to_cursor(p.y.clamp(plot.top(), plot.bottom())),
                 // Dragged on the spectrum, never on this screen.
-                Drag::CursorF(_) => {}
+                Drag::CursorF(_) | Drag::Spectrum(_) => {}
             }
         }
         if resp.drag_stopped() {
             if let (Some(Drag::Area(from)), Some(to)) = (self.drag, ptr) {
                 self.zoom_to_area(plot, from, to);
+            }
+            if let (Some(Drag::Zone(from)), Some(to)) = (self.drag, ptr) {
+                let to = to.clamp(plot.min, plot.max);
+                // A click is no zone.
+                if (to.x - from.x).abs() > 4.0 && (to.y - from.y).abs() > 4.0 {
+                    let c = self.s.mask.channel;
+                    self.add_zone([x_to_t(from.x), x_to_t(to.x)], [y_to_v(c, from.y), y_to_v(c, to.y)]);
+                }
             }
             self.drag = None;
         }
@@ -355,6 +407,7 @@ impl OscApp {
         if let Some(p) = resp.hover_pos() {
             let hovered = self.pick_drag(p, plot, &t_to_x, &v_to_y, &cursor_to_y);
             let icon = match self.drag.or(hovered) {
+                _ if self.drawing_zone => Some(egui::CursorIcon::Crosshair),
                 // Hovering where an area would start: the ordinary pointer.
                 Some(Drag::Area(_)) if self.drag.is_none() => None,
                 Some(Drag::Area(_)) => Some(egui::CursorIcon::Crosshair),
@@ -405,7 +458,7 @@ impl OscApp {
             let cs = &st.ch[c];
             if cs.on {
                 let signal = self.frame.as_ref().and_then(|f| f.value_at(f.ch[c].as_ref()?, t));
-                let name = format!("CH{}", c + 1);
+                let name = st.channel_label(c);
                 trace(&name, (div - cs.offset_div) * cs.vdiv(), signal, cs.unit(), colours.ch(c));
             }
         }
@@ -507,6 +560,26 @@ impl OscApp {
         let cs = &self.st().ch[c];
         (cs.vdiv(), cs.offset_div, cs.unit())
     }
+}
+
+/// Lines closer together than this part of the screen would only fill it.
+const MOST_RASTER_LINES: f64 = 200.0;
+
+/// The times between `from` and `to` that lie a whole number of cursor distances from
+/// the first cursor, each with that number; without the two cursors themselves.
+fn raster_lines([a, b]: [f64; 2], from: f64, to: f64) -> impl Iterator<Item = (f64, i64)> {
+    let step = b - a;
+    let usable = step.is_finite() && step.abs() * MOST_RASTER_LINES >= to - from && step != 0.0;
+    let (mut first, mut last) = (0, -1);
+    if usable {
+        let (x, y) = ((from - a) / step, (to - a) / step);
+        let (lo, hi) = (x.min(y).ceil(), x.max(y).floor());
+        // Cursors far off the screen still say where the lines are.
+        if lo.abs() < 1e9 && hi.abs() < 1e9 {
+            (first, last) = (lo as i64, hi as i64);
+        }
+    }
+    (first..=last).filter(|&n| n != 0 && n != 1).map(move |n| (a + n as f64 * step, n))
 }
 
 /// Thin lines through the pointer, and a box of readings beside it that stays
@@ -727,5 +800,23 @@ impl theme::Palette {
         let r = align.anchor_size(at, size);
         p.rect_filled(r, CornerRadius::same(3), self.backdrop(190));
         p.galley(r.min + vec2(5.0, 2.0), galley, color);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn raster_lines_repeat_at_the_cursor_distance() {
+        let numbers = |c, from, to| raster_lines(c, from, to).map(|l| l.1).collect::<Vec<_>>();
+        assert_eq!(numbers([1.0, 2.0], 0.0, 4.5), [-1, 2, 3]);
+        // Counted from T1 towards T2, also leftwards.
+        assert_eq!(numbers([3.0, 2.0], 0.0, 4.5), [-1, 2, 3]);
+        let times: Vec<f64> = raster_lines([10.0, 10.5], 0.0, 1.0).map(|l| l.0).collect();
+        assert_eq!(times, [0.0, 0.5, 1.0]);
+        assert!(numbers([1.0, 1.0], 0.0, 4.0).is_empty());
+        // Too close to tell apart.
+        assert!(numbers([0.0, 1e-3], 0.0, 4.0).is_empty());
     }
 }

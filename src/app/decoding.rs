@@ -3,7 +3,7 @@
 use super::display::Colours;
 use super::screen::draw_trace;
 use super::*;
-use crate::decode::{i2c, spi};
+use crate::decode::{can, events, i2c, lin, spi};
 
 /// Height of a logic trace, in points.
 const LOGIC_HEIGHT: f32 = 12.0;
@@ -21,6 +21,22 @@ enum Reading {
     Uart(Vec<Channel>),
     I2c(Result<Vec<i2c::Item>, &'static str>),
     Spi(Result<spi::Decoded, &'static str>),
+    /// CAN, LIN or 1-Wire: a row of fields.
+    Fields(Fields),
+}
+
+struct Fields {
+    channel: usize,
+    /// The field that begins a frame, for the text.
+    starts: &'static str,
+    /// What was read and the line about it, or why nothing was.
+    result: Result<(Vec<events::Event>, String), String>,
+}
+
+impl Fields {
+    fn events(&self) -> &[events::Event] {
+        self.result.as_ref().map_or(&[], |r| &r.0)
+    }
 }
 
 /// A box drawn over a stretch of the signal.
@@ -49,6 +65,7 @@ fn list_heads(protocol: Protocol) -> [&'static str; 5] {
         Protocol::Uart => decode::LIST_HEADS,
         Protocol::I2c => ["Time", "Event", "Hex", "Text", "Answer"],
         Protocol::Spi => ["Time", "Channel", "Hex", "Text", "Error"],
+        Protocol::Can | Protocol::Lin | Protocol::OneWire => events::LIST_HEADS,
     }
 }
 
@@ -134,6 +151,17 @@ impl Reading {
                 };
                 vec![Lane { channel: s.spi.data(), traces: vec![s.spi.clock, s.spi.data()], boxes, status }]
             }
+            Reading::Fields(f) => {
+                let boxes = f.events().iter().map(|e| {
+                    let (top, bottom) = e.label();
+                    Packet { t_start: e.t_start, t_end: e.t_end, top, bottom, error: e.error }
+                });
+                let status = match &f.result {
+                    Ok((_, status)) => status.clone(),
+                    Err(why) => why.clone(),
+                };
+                vec![Lane { channel: f.channel, traces: vec![f.channel], boxes: boxes.collect(), status }]
+            }
         }
     }
 
@@ -187,6 +215,15 @@ impl Reading {
                     error: w.short,
                 })
                 .collect(),
+            Reading::Fields(f) => f
+                .events()
+                .iter()
+                .map(|e| Row {
+                    channel: f.channel,
+                    cells: [fmt_si(e.t_start, "s"), e.name.to_string(), e.hex(), e.text(), e.note.clone()],
+                    error: e.error,
+                })
+                .collect(),
         }
     }
 
@@ -204,6 +241,7 @@ impl Reading {
             Reading::Uart(_) => decode::to_csv(&decode::in_order(self.characters()), s.uart.data_bits),
             Reading::I2c(result) => i2c::to_csv(result.as_deref().unwrap_or_default()),
             Reading::Spi(result) => spi::to_csv(result.as_ref().map_or(&[], |d| &d.words), &s.spi),
+            Reading::Fields(f) => events::to_csv(f.events()),
         }
     }
 
@@ -224,6 +262,9 @@ impl Reading {
             }
             Reading::I2c(Ok(items)) => vec![("Copy text".into(), s.i2c.sda(), i2c::as_text(items))],
             Reading::Spi(Ok(d)) => vec![("Copy text".into(), s.spi.data(), spi::as_text(&d.words, s.spi.bits))],
+            Reading::Fields(f) if f.result.is_ok() => {
+                vec![("Copy text".into(), f.channel, events::as_text(f.events(), f.starts))]
+            }
             _ => Vec::new(),
         }
     }
@@ -305,7 +346,47 @@ impl OscApp {
                 self.bus_logic([self.s.spi.clock, self.s.spi.data()])
                     .and_then(|([clock, data], t0, dt)| spi::decode(&clock, &data, t0, dt, &self.s.spi)),
             ),
+            Protocol::Can => {
+                let c = self.s.can.channel;
+                let result = self.channel_logic(c).and_then(|(l, t0, dt)| can::decode(&l, t0, dt, &self.s.can));
+                self.fields(c, "CAN", "identifier", result.map(|d| (d.events, Some((d.rate, "bit/s")))))
+            }
+            Protocol::Lin => {
+                let c = self.s.lin.channel;
+                let result = self.channel_logic(c).and_then(|(l, t0, dt)| lin::decode(&l, t0, dt, &self.s.lin));
+                self.fields(c, "LIN", "break", result.map(|d| (d.events, Some((d.baud, "baud")))))
+            }
+            Protocol::OneWire => {
+                let c = self.s.onewire.channel;
+                let result = self.channel_logic(c).and_then(|(l, t0, dt)| crate::decode::onewire::decode(&l, t0, dt));
+                self.fields(c, "1-Wire", "reset", result.map(|events| (events, None)))
+            }
         }
+    }
+
+    /// The reading of a packet protocol, with its status line.
+    #[allow(clippy::type_complexity)]
+    fn fields(
+        &self,
+        channel: usize,
+        name: &str,
+        starts: &'static str,
+        result: Result<(Vec<events::Event>, Option<(f64, &str)>), &'static str>,
+    ) -> Reading {
+        let on = format!("{name} CH{}", channel + 1);
+        let result = match result {
+            Ok((events, rate)) => {
+                let rate = rate.map_or(String::new(), |(r, unit)| format!("  {r:.0} {unit}"));
+                let frames = events.iter().filter(|e| e.name == starts).count();
+                let errors = events.iter().filter(|e| e.error).count();
+                let errors = if errors > 0 { format!(", {errors} errors") } else { String::new() };
+                let what = if starts == "reset" { "reset" } else { "frame" };
+                let status = format!("{on}{rate}  {}{errors}", count(frames, what));
+                Ok((events, status))
+            }
+            Err(why) => Err(format!("{on}: {why}")),
+        };
+        Reading::Fields(Fields { channel, starts, result })
     }
 
     /// The decoded results as the lines offered for copying.
@@ -459,7 +540,7 @@ impl OscApp {
             if !self.s.decode_on {
                 return;
             }
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 for p in Protocol::ALL {
                     ui.selectable_value(&mut self.s.protocol, p, p.label());
                 }
@@ -477,6 +558,29 @@ impl OscApp {
                 Protocol::Spi => {
                     self.spi_rows(ui);
                     vec![0, 1]
+                }
+                Protocol::Can => {
+                    let c = &mut self.s.can;
+                    ui.horizontal(|ui| channel_choice(ui, colours, "Channel", &mut c.channel));
+                    rate_choice(ui, "can_rate", "Bit rate", &mut c.rate, &can::RATES);
+                    ui.horizontal(|ui| {
+                        ui.label("Dominant");
+                        ui.selectable_value(&mut c.dominant_high, false, "Low")
+                            .on_hover_text("A transceiver's receive line, or CAN_L");
+                        ui.selectable_value(&mut c.dominant_high, true, "High").on_hover_text("The CAN_H line");
+                    });
+                    vec![c.channel]
+                }
+                Protocol::Lin => {
+                    let l = &mut self.s.lin;
+                    ui.horizontal(|ui| channel_choice(ui, colours, "Channel", &mut l.channel));
+                    rate_choice(ui, "lin_rate", "Baud rate", &mut l.baud, &lin::RATES);
+                    vec![l.channel]
+                }
+                Protocol::OneWire => {
+                    let w = &mut self.s.onewire;
+                    ui.horizontal(|ui| channel_choice(ui, colours, "Channel", &mut w.channel));
+                    vec![w.channel]
                 }
             };
             for c in channels {
@@ -590,6 +694,19 @@ impl OscApp {
         });
         ui.label(RichText::new(format!("Data on CH{}", s.data() + 1)).weak().small());
     }
+}
+
+/// A bit rate from a list, or found by the decoder (0).
+fn rate_choice(ui: &mut Ui, id: &str, label: &str, rate: &mut u32, rates: &[u32]) {
+    ui.horizontal(|ui| {
+        ui.label(label);
+        let name = |r: u32| if r == 0 { "Automatic".into() } else { r.to_string() };
+        egui::ComboBox::from_id_salt(id).width(110.0).selected_text(name(*rate)).show_ui(ui, |ui| {
+            for r in std::iter::once(0).chain(rates.iter().copied()) {
+                ui.selectable_value(rate, r, name(r));
+            }
+        });
+    });
 }
 
 /// Which channel carries a line of a bus.

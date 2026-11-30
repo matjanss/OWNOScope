@@ -15,7 +15,10 @@ use serde::{Deserialize, Serialize};
 use crate::acquisition::{self, CalState, Frame, Shared, SourceKind, Status};
 use crate::analysis::{self, Analysis};
 use crate::autoset::{self, AutoSet};
-use crate::decode::{self, Parity, Protocol, Threshold, UartSettings, i2c::I2cSettings, spi::SpiSettings};
+use crate::decode::{
+    self, Parity, Protocol, Threshold, UartSettings, can::CanSettings, i2c::I2cSettings, lin::LinSettings,
+    onewire::OneWireSettings, spi::SpiSettings,
+};
 use crate::export;
 use crate::firmware;
 use crate::measure::{self, DelaySettings, Metric, Stats};
@@ -29,15 +32,20 @@ mod controls;
 mod decoding;
 mod display;
 mod firmware_dialog;
+mod history_bar;
 mod keys;
+mod logger_window;
+mod mask_window;
 mod readouts;
 mod references;
 mod screen;
+mod search_window;
 mod theme;
 mod toolbar;
+mod trend;
 mod views;
 
-pub use actions::read_capture;
+pub use actions::read_series;
 
 /// `cursor_ch` value for voltage cursors on the math trace.
 const MATH_CURSOR: usize = 2;
@@ -55,6 +63,10 @@ pub struct Saved {
     cursor_t: [f64; 2],
     cursor_v: [f64; 2],
     cursor_ch: usize,
+    /// Measure and transform only what lies between the time cursors.
+    gate: bool,
+    /// Lines that repeat at the distance of the time cursors, across the screen.
+    raster: bool,
     firmware_override: Option<PathBuf>,
     /// Versions with only the afterglow kept it as a switch.
     #[serde(rename = "persistence", skip_serializing)]
@@ -94,6 +106,18 @@ pub struct Saved {
     fft_window: Window,
     /// Index into the list of frequency spans.
     fft_span: usize,
+    /// Frequency at the left edge of the spectrum.
+    fft_from: f64,
+    fft_mode: spectrum::TraceMode,
+    /// The frequency marker, when set, and the one it is compared with.
+    fft_marker: Option<f64>,
+    fft_reference: Option<f64>,
+    /// How far in dB a peak must rise to be listed and marked.
+    fft_excursion: f32,
+    /// Draw the line below which 8 bits cannot be believed.
+    fft_limit_line: bool,
+    /// Show THD, SNR and the like on the spectrum.
+    fft_quality: bool,
     /// Spectrum in RMS volts or amps instead of dB.
     fft_linear: bool,
     fft_cursors: bool,
@@ -105,10 +129,22 @@ pub struct Saved {
     uart: UartSettings,
     i2c: I2cSettings,
     spi: SpiSettings,
+    can: CanSettings,
+    lin: LinSettings,
+    onewire: OneWireSettings,
     /// Logic thresholds of the two channels, used by the decoders.
     logic: [Threshold; 2],
     /// Draw the logic levels and thresholds the decoder works from.
     logic_trace: bool,
+    /// What the trend window shows.
+    trend: trend::TrendOf,
+    /// Captures kept for looking back; 0 for none.
+    history_length: usize,
+    search: crate::search::Query,
+    /// Search the capture history, not only the capture on screen.
+    search_history: bool,
+    log: crate::logger::Setup,
+    mask: mask_window::MaskSetup,
 }
 
 impl Default for Saved {
@@ -121,6 +157,8 @@ impl Default for Saved {
             cursor_t: [0.0, 2e-4],
             cursor_v: [0.0, 3.3],
             cursor_ch: 0,
+            gate: false,
+            raster: false,
             firmware_override: None,
             old_persistence: false,
             persist: Persist::Off,
@@ -144,6 +182,13 @@ impl Default for Saved {
             fft_source: 0,
             fft_window: Window::Hann,
             fft_span: 0,
+            fft_from: 0.0,
+            fft_mode: Default::default(),
+            fft_marker: None,
+            fft_reference: None,
+            fft_excursion: 6.0,
+            fft_limit_line: true,
+            fft_quality: false,
             fft_linear: false,
             fft_cursors: false,
             fft_cursor: [0.0; 2],
@@ -152,8 +197,17 @@ impl Default for Saved {
             uart: UartSettings::default(),
             i2c: I2cSettings::default(),
             spi: SpiSettings::default(),
+            can: Default::default(),
+            lin: Default::default(),
+            onewire: Default::default(),
             logic: Default::default(),
             logic_trace: true,
+            trend: Default::default(),
+            history_length: crate::history::DEFAULT_LENGTH,
+            search: Default::default(),
+            search_history: true,
+            log: Default::default(),
+            mask: Default::default(),
         }
     }
 }
@@ -165,6 +219,12 @@ impl Saved {
         let mut s: Saved = serde_json::from_str(&text).map_err(|e| e.to_string())?;
         s.tidy();
         Ok(s)
+    }
+
+    /// What a capture without the window takes from a setup: the scope's settings,
+    /// the readings chosen and the delay to measure.
+    pub fn for_capture(&self) -> (Settings, &[Metric], DelaySettings) {
+        (self.settings, &self.metrics, self.delay)
     }
 
     /// Pull saved values into the ranges the program supports.
@@ -188,6 +248,9 @@ impl Saved {
         s.decode_on |= std::mem::take(&mut s.uart.on);
         s.i2c.scl = s.i2c.scl.min(1);
         s.spi.clock = s.spi.clock.min(1);
+        s.can.channel = s.can.channel.min(1);
+        s.lin.channel = s.lin.channel.min(1);
+        s.onewire.channel = s.onewire.channel.min(1);
         s.spi.bits = s.spi.bits.clamp(*decode::spi::BITS.start(), *decode::spi::BITS.end());
         if !(s.spi.pause.is_finite() && s.spi.pause >= 0.0) {
             s.spi.pause = 0.0;
@@ -210,12 +273,24 @@ impl Saved {
             s.zoom_middle = 0.0;
         }
         s.fft_span = s.fft_span.min(views::SPANS.len() - 1);
+        let frequency = |hz: f64| (hz.is_finite() && hz >= 0.0).then_some(hz);
+        s.fft_from = frequency(s.fft_from).unwrap_or(0.0);
+        s.fft_marker = s.fft_marker.and_then(frequency);
+        s.fft_reference = s.fft_reference.and_then(frequency);
+        s.fft_excursion = if s.fft_excursion.is_finite() { s.fft_excursion.clamp(0.0, 60.0) } else { 6.0 };
         if !s.zoom_centre.is_finite() {
             s.zoom_centre = 0.0;
         }
         s.fft_cursor = s.fft_cursor.map(|hz| if hz.is_finite() { hz.max(0.0) } else { 0.0 });
         s.delay.from_ch = s.delay.from_ch.min(1);
         s.delay.to_ch = s.delay.to_ch.min(1);
+        s.search.channel = s.search.channel.min(1);
+        s.mask.sanitize();
+        if !(s.log.interval.is_finite() && s.log.interval >= 0.0) {
+            s.log.interval = 1.0;
+        }
+        s.trend.trace = s.trend.trace.min(trend::DELAY);
+        s.history_length = s.history_length.min(*crate::history::LENGTHS.last().unwrap());
     }
 }
 
@@ -229,10 +304,14 @@ enum Drag {
     CursorT(usize),
     CursorV(usize),
     CursorF(usize),
+    /// Moving the spectrum sideways; the frequency that was at its left edge.
+    Spectrum(f64),
     /// Moving the zoom window; where it was taken hold of, from its middle.
     Zoom(egui::Vec2),
     /// Selecting an area to zoom into, from this corner.
     Area(Pos2),
+    /// Drawing a zone of the mask test, from this corner.
+    Zone(Pos2),
 }
 
 /// A saved capture shown in place of the live signal.
@@ -257,6 +336,8 @@ pub struct OscApp {
     analysis: Analysis,
     /// What `analysis` was calculated for: visible window, delay setup and math trace.
     analyzed: Option<(f64, f64, DelaySettings, MathOp)>,
+    /// The stretch between the cursors the statistics were collected over.
+    stats_gate: Option<(f64, f64)>,
     acquisition: Option<std::thread::JoinHandle<()>>,
     auto: Option<AutoSet>,
     /// Clock for `auto`.
@@ -268,7 +349,7 @@ pub struct OscApp {
     drag: Option<Drag>,
     scroll_acc: f32,
     show_log: bool,
-    show_histogram: bool,
+    show_trend: bool,
     /// The list of frequencies found by the spectrum.
     show_components: bool,
     /// The list of decoded characters.
@@ -290,10 +371,32 @@ pub struct OscApp {
     /// "Save image" was chosen: take the picture on the next frame.
     image_request: Option<PathBuf>,
     references: Vec<references::Reference>,
+    /// The place of the reference compared with.
+    compare: Option<usize>,
     opened: Option<Opened>,
     /// What to return to from each area zoomed into.
     zoom_back: Vec<views::Zoomed>,
     history: std::collections::VecDeque<Arc<Frame>>,
+    /// The number of the capture from the history on screen, while looking back.
+    viewing: Option<u64>,
+    /// When the last step of playing the history was taken.
+    playing: Option<Instant>,
+    /// Captures played per second.
+    play_rate: f64,
+    show_search: bool,
+    found: search_window::Found,
+    show_logger: bool,
+    logging: bool,
+    /// Holds off sleep while logging.
+    awake: Option<crate::awake::Awake>,
+    /// The column of the log charted.
+    log_shown: usize,
+    show_mask: bool,
+    /// The spectrum over many captures, and the number of the last one in it.
+    spectrum_hold: spectrum::Hold,
+    held_up_to: u64,
+    /// The next drag over the screen makes a mask zone.
+    drawing_zone: bool,
     screen: display::Screen,
     /// Whether the window is dark, as last drawn.
     dark: bool,
@@ -318,7 +421,7 @@ impl OscApp {
         cc: &eframe::CreationContext<'_>,
         screenshot: Option<PathBuf>,
         setup: Option<Saved>,
-        open: Option<(export::Capture, PathBuf)>,
+        open: Option<PathBuf>,
     ) -> Self {
         let mut s: Saved = if let Some(setup) = setup {
             setup
@@ -331,8 +434,8 @@ impl OscApp {
             s.settings.source = SourcePref::Demo;
         }
         let mut app = Self::build(&cc.egui_ctx, s, screenshot);
-        if let Some((capture, path)) = open {
-            app.show_capture(capture, &path);
+        if let Some(path) = open {
+            app.open_file(&path);
         }
         app
     }
@@ -353,6 +456,7 @@ impl OscApp {
             frame: None,
             analysis: Analysis::default(),
             analyzed: None,
+            stats_gate: None,
             acquisition: Some(acquisition),
             auto: None,
             started: Instant::now(),
@@ -364,7 +468,7 @@ impl OscApp {
             drag: None,
             scroll_acc: 0.0,
             show_log: false,
-            show_histogram: false,
+            show_trend: false,
             show_components: false,
             show_decoded: false,
             firmware_dismissed: false,
@@ -378,9 +482,23 @@ impl OscApp {
             pushed: None,
             message: None,
             references: Vec::new(),
+            compare: None,
             opened: None,
             zoom_back: Vec::new(),
             history: Default::default(),
+            viewing: None,
+            playing: None,
+            play_rate: 10.0,
+            show_search: false,
+            found: Default::default(),
+            show_logger: false,
+            logging: false,
+            awake: None,
+            log_shown: 0,
+            show_mask: false,
+            spectrum_hold: Default::default(),
+            held_up_to: 0,
+            drawing_zone: false,
             screen: Default::default(),
             dark: true,
             image_request: None,
@@ -408,6 +526,9 @@ impl OscApp {
     /// Send changed settings to the acquisition thread.
     fn push_settings(&mut self) {
         self.s.settings.sanitize();
+        if self.opened.is_none() {
+            self.shared.history.lock().unwrap().set_limit(self.s.history_length);
+        }
         if self.pushed != Some(self.s.settings) {
             *self.shared.settings.lock().unwrap() = self.s.settings;
             self.shared.generation.fetch_add(1, Ordering::Release);
@@ -420,6 +541,12 @@ impl OscApp {
         if self.opened.is_some() {
             return;
         }
+        if self.st().running {
+            (self.viewing, self.playing) = (None, None);
+        } else if self.viewing.is_some() {
+            // Looking back: a capture still on its way does not take the screen.
+            return;
+        }
         if self.shared.single_done.swap(false, Ordering::Relaxed) {
             self.s.settings.running = false;
         }
@@ -429,6 +556,7 @@ impl OscApp {
             // Statistics and afterglow of different ranges or sources don't mix.
             if self.frame.as_ref().is_some_and(|old| analysis::comparable(old) != analysis::comparable(&f)) {
                 self.reset_statistics();
+                self.clear_spectrum_hold();
                 self.history.clear();
             }
             // A moving trace would only smear.
@@ -441,6 +569,7 @@ impl OscApp {
                 self.history.pop_front();
             }
             self.frame = Some(f);
+            self.collect_spectrum();
             // Analyse the new capture, but remember what the last one was analysed for.
             if let Some(old) = &mut self.analyzed {
                 old.0 = f64::NAN;
@@ -453,18 +582,52 @@ impl OscApp {
         }
     }
 
+    /// Add the captures not seen yet to a spectrum that is held over many.
+    fn collect_spectrum(&mut self) {
+        let Some(newest) = self.frame.clone() else { return };
+        if !self.s.fft || self.s.fft_mode == spectrum::TraceMode::Live {
+            return;
+        }
+        // Everything the history has, so that a peak between two pictures counts too.
+        let mut frames = self.shared.history.lock().unwrap().newer_than(self.held_up_to);
+        if self.held_up_to == 0 || !frames.iter().any(|f| f.seq == newest.seq) {
+            frames = vec![newest.clone()];
+        }
+        self.held_up_to = newest.seq;
+        for f in frames {
+            // Captures made with other ranges don't belong together.
+            if analysis::comparable(&f) == analysis::comparable(&newest)
+                && let Some((s, _)) = self.spectrum_of(&f)
+            {
+                self.spectrum_hold.add(self.s.fft_mode, s);
+            }
+        }
+    }
+
+    fn clear_spectrum_hold(&mut self) {
+        self.spectrum_hold.clear();
+        self.held_up_to = 0;
+    }
+
     /// A changed probe ratio or current display also applies to the capture on screen.
     fn rescale_frame(&mut self) {
-        let Some(f) = self.frame.as_ref().and_then(|f| f.rescaled(&self.s.settings)) else { return };
+        let Some(old) = self.frame.clone() else { return };
+        let Some(f) = old.rescaled(&self.s.settings) else { return };
+        // A new name changes nothing that was measured.
+        let renamed_only = analysis::comparable(&old) == analysis::comparable(&f);
         self.frame = Some(Arc::new(f));
+        if renamed_only {
+            return;
+        }
         self.analyzed = None;
         self.history.clear();
         self.reset_statistics();
     }
 
     fn collect_statistics(&mut self) {
+        let time = self.frame.as_ref().map_or(0.0, |f| f.time);
         if self.analysis.delay_is_valid(&self.s.delay) {
-            self.stats.add(self.analysis.delay.unwrap().delay());
+            self.stats.add(self.analysis.delay.unwrap().delay(), time);
         }
         for c in 0..2 {
             let Some(mut m) = self.analysis.meas[c].filter(|_| !self.analysis.clipped[c]) else { continue };
@@ -472,10 +635,10 @@ impl OscApp {
             if self.analysis.clipped.contains(&true) {
                 (m.phase, m.power_factor) = (None, None);
             }
-            add_readings(&mut self.meas_stats[c], &m);
+            add_readings(&mut self.meas_stats[c], &m, time);
         }
         if let Some(m) = self.analysis.math.filter(|_| !self.analysis.math_clipped) {
-            add_readings(&mut self.math_stats, &m);
+            add_readings(&mut self.math_stats, &m, time);
         }
     }
 
@@ -485,11 +648,41 @@ impl OscApp {
         self.math_stats = Default::default();
     }
 
+    /// The stretch between the time cursors, when only that is to be measured.
+    fn gate(&self) -> Option<(f64, f64)> {
+        let [a, b] = self.s.cursor_t;
+        (self.s.gate && self.s.cursor_mode == CursorMode::Time).then(|| (a.min(b), a.max(b)))
+    }
+
+    /// The part of the signal that readings and spectrum are about: what the screen
+    /// shows, or the part of it between the cursors.
+    fn span(&self) -> (f64, f64) {
+        let (left, right) = (self.st().t_left(), self.st().t_right());
+        match self.gate() {
+            Some((a, b)) => {
+                let from = a.clamp(left, right);
+                (from, b.clamp(from, right))
+            }
+            None => (left, right),
+        }
+    }
+
     /// Recalculate when the capture, the visible window, the delay setup or the math
     /// trace changed (also while stopped).
     fn analyze(&mut self) {
+        if self.frame.is_none() {
+            return;
+        }
+        // Statistics of another stretch of the signal don't belong together.
+        let gate = self.gate();
+        if self.stats_gate != gate {
+            self.stats_gate = gate;
+            self.reset_statistics();
+            self.clear_spectrum_hold();
+        }
+        let (from, to) = self.span();
+        let view = (from, to, self.s.delay, self.s.math);
         let Some(f) = &self.frame else { return };
-        let view = (self.s.settings.t_left(), self.s.settings.t_right(), self.s.delay, self.s.math);
         if self.analyzed != Some(view) {
             // Readings of another math trace don't belong in the same statistics.
             if self.analyzed.is_some_and(|old| old.3 != view.3) {
@@ -537,8 +730,10 @@ impl OscApp {
         self.handle_image_request(&ctx);
         self.handle_keys(&ctx);
         self.check_auto_set();
+        self.check_mask();
         self.take_frame();
         self.rescale_frame();
+        self.play_history(&ctx);
         self.analyze();
         self.update_persistence(&ctx);
 
@@ -562,6 +757,7 @@ impl OscApp {
             self.side_panel(ui);
         });
         egui::Panel::bottom("bottom").show(ui, |ui| {
+            self.history_bar(ui);
             self.bottom_panel(ui);
             ui.add_space(4.0);
         });
@@ -571,7 +767,10 @@ impl OscApp {
             self.central(ui);
         });
         self.log_window(&ctx);
-        self.histogram_window(&ctx);
+        self.trend_window(&ctx);
+        self.search_window(&ctx);
+        self.logger_window(&ctx);
+        self.mask_window(&ctx);
         self.components_window(&ctx);
         self.decoded_window(&ctx);
         self.keys_window(&ctx);
@@ -582,10 +781,10 @@ impl OscApp {
     }
 }
 
-fn add_readings(stats: &mut [Stats; Metric::ALL.len()], m: &measure::ChanMeas) {
+fn add_readings(stats: &mut [Stats; Metric::ALL.len()], m: &measure::ChanMeas, time: f64) {
     for (metric, stats) in Metric::ALL.iter().zip(stats) {
         if let Some(v) = metric.value(m) {
-            stats.add(v);
+            stats.add(v, time);
         }
     }
 }
@@ -660,7 +859,7 @@ mod tests {
             assert_eq!(definitions.families[&egui::FontFamily::Proportional][0], "IBMPlexSans-Regular");
             for font in [FontId::proportional(13.0), FontId::monospace(13.0)] {
                 let missing: String =
-                    "ΩµσΔ→←↑↓↗↘×÷−±≥≤≈·…—–°²■▶●".chars().filter(|&c| !f.has_glyph(&font, c)).collect();
+                    "ΩµσΔ→←↑↓↗↘×÷−±≥≤≈·…—–°²■▶◀●".chars().filter(|&c| !f.has_glyph(&font, c)).collect();
                 assert!(missing.is_empty(), "missing in {:?}: {missing}", font.family);
             }
         });
@@ -688,6 +887,7 @@ mod tests {
             ..Saved::default()
         };
         s.decode_on = true;
+        s.raster = true;
         // 2 ms/div shows enough of the demo square wave to decode it as serial data.
         s.settings.tdiv_idx = 17;
         s.settings.average = 4;
@@ -961,6 +1161,9 @@ mod tests {
         app.add_reference(None, frame);
         assert_eq!(app.references.last().unwrap().name, "Ref 3");
         app.references[1].shown = false;
+        app.compare = Some(app.references[0].colour_place());
+        let (r, differences) = app.differences().unwrap();
+        assert!(!r.name.is_empty() && differences[0].is_some());
         let ctx = egui::Context::default();
         for size in [[1360.0, 820.0], [900.0, 560.0]] {
             let input = egui::RawInput {
@@ -1129,6 +1332,315 @@ mod tests {
         app.single();
         assert!(app.opened.is_none() && app.st().running && app.st().trigger.mode == TrigMode::Single);
         app.on_exit();
+    }
+
+    #[test]
+    fn readings_and_spectrum_can_be_limited_to_the_cursors() {
+        // The demo's CH1 is high for the first half millisecond after the trigger.
+        let s = Saved { cursor_mode: CursorMode::Time, cursor_t: [4e-4, 1e-4], gate: true, ..Saved::default() };
+        let mut app = draw(s, [1360.0, 820.0]);
+        assert_eq!(app.span(), (1e-4, 4e-4));
+        let m = app.analysis.meas[0].unwrap();
+        assert!(m.vmin > 2.0 && m.freq.is_none(), "{m:?}");
+        let bins = app.spectrum().unwrap().0.db.len();
+        // Cursors off screen leave nothing to read, and nothing breaks.
+        app.s.cursor_t = [1.0, 2.0];
+        app.analyze();
+        assert!(app.analysis.meas[0].is_none() && app.spectrum().is_none());
+        // Without the time cursors the gate does nothing.
+        app.s.cursor_mode = CursorMode::Off;
+        app.analyze();
+        assert!(app.analysis.meas[0].unwrap().freq.is_some());
+        assert!(app.spectrum().unwrap().0.db.len() > bins);
+    }
+
+    #[test]
+    fn the_trend_of_any_reading_collects_with_its_times_and_draws() {
+        let s = Saved { math: MathOp::Add, ..Saved::default() };
+        let mut app = draw(s, [1360.0, 820.0]);
+        let freq = &app.meas_stats[0][Metric::Frequency as usize];
+        assert!(freq.history.len() > 1 && freq.history.len() == freq.times.len());
+        assert!(freq.times.iter().zip(freq.times.iter().skip(1)).all(|(a, b)| b >= a && *a > 1e9));
+        app.show_trend = true;
+        let ctx = egui::Context::default();
+        for trace in [0, 1, MATH_CURSOR, trend::DELAY] {
+            app.s.trend = trend::TrendOf { trace, metric: Metric::Vpp };
+            for _ in 0..2 {
+                let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
+                output.textures_delta.clear();
+            }
+        }
+        // Nothing collected, and a value that never changes.
+        app.reset_statistics();
+        let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
+        output.textures_delta.clear();
+        app.stats.add(1e-6, 5.0);
+        let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
+        output.textures_delta.clear();
+        app.on_exit();
+    }
+
+    #[test]
+    fn the_history_is_stepped_through_played_saved_and_opened() {
+        let mut app = draw(Saved { statistics: true, ..Saved::default() }, [1360.0, 820.0]);
+        let ctx = egui::Context::default();
+        let pass = |app: &mut OscApp| {
+            let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
+            output.textures_delta.clear();
+        };
+        app.s.settings.running = false;
+        pass(&mut app);
+        let n = app.shared.history.lock().unwrap().len();
+        assert!(n >= 3, "{n}");
+        let counted = app.stats.n;
+        app.step_history(-1);
+        pass(&mut app);
+        assert_eq!(app.history_place(), Some((n - 2, n)));
+        let seq = |app: &OscApp, i: usize| app.shared.history.lock().unwrap().get(i).unwrap().seq;
+        assert_eq!(app.frame.as_ref().unwrap().seq, seq(&app, n - 2));
+        app.step_history(-1000);
+        pass(&mut app);
+        assert_eq!(app.history_place(), Some((0, n)));
+        // Looking back adds nothing to the statistics.
+        assert_eq!(app.stats.n, counted);
+        // Playing goes forth to the end and stops there.
+        app.play_rate = 1000.0;
+        app.playing = Some(Instant::now());
+        let started = Instant::now();
+        while app.playing.is_some() {
+            assert!(started.elapsed().as_secs() < 10);
+            std::thread::sleep(std::time::Duration::from_millis(2));
+            pass(&mut app);
+        }
+        assert_eq!(app.history_place(), Some((n - 1, n)));
+
+        // All of it into a file and back.
+        let text = export::to_series(app.shared.history.lock().unwrap().frames().map(|f| &**f));
+        let file = std::env::temp_dir().join(format!("ownoscope-series-{}.csv", std::process::id()));
+        std::fs::write(&file, text).unwrap();
+        let times: Vec<f64> = app.shared.history.lock().unwrap().frames().map(|f| f.time).collect();
+        app.s.history_length = 0;
+        app.open_file(&file);
+        let _ = std::fs::remove_file(&file);
+        pass(&mut app);
+        assert_eq!(app.history_place(), Some((n - 1, n)));
+        app.step_history(-1);
+        pass(&mut app);
+        let f = app.frame.clone().unwrap();
+        assert!(f.source == SourceKind::File && (f.time - times[n - 2]).abs() < 1e-3);
+        // Run leaves the file and the history behind.
+        app.s.history_length = 100;
+        app.toggle_run();
+        pass(&mut app);
+        assert!(app.viewing.is_none());
+        assert!(app.shared.history.lock().unwrap().frames().all(|f| f.source == SourceKind::Demo));
+        app.on_exit();
+    }
+
+    #[test]
+    fn a_search_stops_and_steps_through_its_matches() {
+        let mut app = draw(Saved::default(), [1360.0, 820.0]);
+        let ctx = egui::Context::default();
+        let pass = |app: &mut OscApp| {
+            let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
+            output.textures_delta.clear();
+        };
+        app.show_search = true;
+        pass(&mut app);
+        app.run_search();
+        pass(&mut app);
+        let captures = app.shared.history.lock().unwrap().len();
+        // The demo's 1 kHz square wave rises once or twice on a 2 ms screen.
+        let n = app.found.matches.len();
+        assert!(!app.st().running && n >= captures, "{n} in {captures}");
+        assert_eq!(app.found.at, Some(0));
+        assert_eq!(app.history_place().unwrap().0, 0);
+        assert!(!app.matches_on_screen().is_empty());
+        app.step_match(-1);
+        pass(&mut app);
+        assert_eq!((app.found.at, app.history_place().unwrap().0), (Some(n - 1), captures - 1));
+        app.step_match(1);
+        assert_eq!(app.found.at, Some(0));
+        // Readings, and the capture on screen alone.
+        for what in [crate::search::What::Reading, crate::search::What::Rarest, crate::search::What::Runt] {
+            app.s.search = crate::search::Query { what, max: Some(1.0), ..Default::default() };
+            app.run_search();
+            pass(&mut app);
+            assert_eq!(app.found.matches.is_empty(), app.found.at.is_none());
+        }
+        app.s.search_history = false;
+        app.s.search = Default::default();
+        app.run_search();
+        pass(&mut app);
+        let seq = app.frame.as_ref().unwrap().seq;
+        assert!(!app.found.matches.is_empty() && app.found.matches.iter().all(|m| m.seq == seq));
+        app.on_exit();
+    }
+
+    #[test]
+    fn the_logger_collects_rows_and_draws() {
+        let ctx = egui::Context::default();
+        let mut s = Saved::default();
+        s.settings.source = SourcePref::Demo;
+        s.log.interval = 0.0;
+        let mut app = OscApp::build(&ctx, s, None);
+        let pass = |app: &mut OscApp| {
+            let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
+            output.textures_delta.clear();
+        };
+        app.show_logger = true;
+        pass(&mut app);
+        app.start_log(None);
+        let started = Instant::now();
+        while app.shared.logger.lock().unwrap().as_ref().unwrap().rows.len() < 3 {
+            assert!(started.elapsed().as_secs() < 20);
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            pass(&mut app);
+        }
+        app.stop_log();
+        pass(&mut app);
+        let rows = app.shared.logger.lock().unwrap().as_ref().unwrap().rows.len();
+        std::thread::sleep(std::time::Duration::from_millis(150));
+        let guard = app.shared.logger.lock().unwrap();
+        let log = guard.as_ref().unwrap();
+        // Ended: nothing more is added. CH1's frequency is the demo's.
+        assert_eq!(log.rows.len(), rows);
+        let freq = log.columns.iter().position(|c| c.metric == Metric::Frequency).unwrap();
+        assert!((log.rows[0].cells[freq].unwrap().mean - 1000.0).abs() < 5.0);
+        drop(guard);
+        app.on_exit();
+    }
+
+    #[test]
+    fn a_mask_test_counts_stops_and_shows_its_failures() {
+        let ctx = egui::Context::default();
+        let mut s = Saved::default();
+        s.settings.source = SourcePref::Demo;
+        let mut app = OscApp::build(&ctx, s, None);
+        let pass = |app: &mut OscApp| {
+            let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
+            output.textures_delta.clear();
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        };
+        while app.frame.is_none() {
+            pass(&mut app);
+        }
+        app.show_mask = true;
+        pass(&mut app);
+        app.make_mask();
+        app.shared.mask.lock().unwrap().running = true;
+        let tested = |app: &OscApp| {
+            let t = app.shared.mask.lock().unwrap();
+            (t.passed, t.failed)
+        };
+        let started = Instant::now();
+        while tested(&app).0 < 3 {
+            assert!(started.elapsed().as_secs() < 20, "{:?}", tested(&app));
+            pass(&mut app);
+        }
+        assert_eq!(tested(&app).1, 0);
+        // A zone across the high level of CH1: the next capture fails and stops it all.
+        app.shared.mask.lock().unwrap().stop_on_fail = true;
+        app.s.mask.channel = 0;
+        app.add_zone([1e-3, 0.0], [10.0, 2.0]);
+        assert_eq!(app.shared.mask.lock().unwrap().mask.zones[0].time, [0.0, 1e-3]);
+        let started = Instant::now();
+        while app.st().running {
+            assert!(started.elapsed().as_secs() < 20);
+            pass(&mut app);
+        }
+        for _ in 0..10 {
+            pass(&mut app);
+        }
+        assert_eq!(tested(&app), (0, 1));
+        let failed = app.shared.mask.lock().unwrap().failures[0].seq;
+        assert_eq!(app.frame.as_ref().unwrap().seq, failed);
+        assert!(app.history_place().is_some());
+        app.show_failures();
+        pass(&mut app);
+        assert_eq!(app.history_place(), Some((0, 1)));
+        app.on_exit();
+    }
+
+    #[test]
+    fn the_spectrum_holds_marks_and_rates_the_signal() {
+        use spectrum::TraceMode;
+        let s = Saved {
+            fft: true,
+            fft_mode: TraceMode::PeakHold,
+            fft_quality: true,
+            fft_span: 3,
+            // 2 ms/div, for several periods in the record.
+            settings: Settings { tdiv_idx: 17, ..Settings::default() },
+            ..Saved::default()
+        };
+        let mut app = draw(s, [1360.0, 820.0]);
+        assert!(app.spectrum_hold.count >= 2, "{}", app.spectrum_hold.count);
+        app.move_marker(0);
+        let first = app.s.fft_marker.unwrap();
+        assert!((first - 1000.0).abs() < 20.0, "{first}");
+        // A square wave: the next peak up is the third harmonic.
+        app.move_marker(1);
+        assert!((app.s.fft_marker.unwrap() - 3000.0).abs() < 30.0);
+        app.move_marker(-1);
+        assert!((app.s.fft_marker.unwrap() - first).abs() < 1.0);
+        app.s.fft_reference = Some(first);
+        app.move_marker(1);
+        let text = app.quality_text().unwrap();
+        assert!(text.contains("THD") && text.contains("8-bit"), "{text}");
+        let ctx = egui::Context::default();
+        for (linear, from, size) in [(false, 2000.0, [1360.0, 820.0]), (true, 1e12, [900.0, 560.0])] {
+            (app.s.fft_linear, app.s.fft_from, app.show_components) = (linear, from, true);
+            for _ in 0..2 {
+                let input = egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size.into())),
+                    ..Default::default()
+                };
+                let mut output = ctx.run_ui(input, |ui| app.draw(ui));
+                output.textures_delta.clear();
+            }
+        }
+        // A marker out of view brings the view with it.
+        app.s.fft_from = 0.0;
+        app.s.fft_marker = None;
+        app.s.fft_span = views::SPANS.len() - 1;
+        app.move_marker(0);
+        app.on_exit();
+    }
+
+    #[test]
+    fn channel_names_show_and_are_saved_with_captures() {
+        let mut app = draw(Saved { statistics: true, ..Saved::default() }, [1360.0, 820.0]);
+        let before = app.stats.n;
+        app.s.settings.running = false;
+        app.s.settings.ch[0].name = Name::new("Clock");
+        app.rescale_frame();
+        // The capture on screen takes the name, and keeps its statistics.
+        assert_eq!(app.stats.n, before);
+        let f = app.frame.clone().unwrap();
+        assert!(app.pointer_lines(3e-4, 1.5).iter().any(|l| l.0.starts_with("CH1 Clock here")));
+        let text = export::to_csv(&f, app.st());
+        // The column names stay as they are, for other programs.
+        assert!(text.lines().nth(1).unwrap().starts_with("time_s,ch1_V"));
+        let back = export::from_csv(&text, Settings::default()).unwrap();
+        assert_eq!(back.view.ch[0].name.as_str(), "Clock");
+        app.on_exit();
+    }
+
+    #[test]
+    fn packet_protocols_draw_list_and_say_why_nothing_was_read() {
+        let mut s = Saved { decode_on: true, ..Saved::default() };
+        // 2 ms/div: several periods of the demo's square wave.
+        s.settings.tdiv_idx = 17;
+        for protocol in [Protocol::Can, Protocol::Lin, Protocol::OneWire] {
+            s.protocol = protocol;
+            let mut app = draw(s.clone(), [900.0, 560.0]);
+            app.show_decoded = true;
+            let ctx = egui::Context::default();
+            let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
+            output.textures_delta.clear();
+            app.on_exit();
+        }
     }
 
     #[test]
@@ -1346,6 +1858,12 @@ mod tests {
         let mut back: Saved = eframe::get_value(&store, "k").unwrap();
         back.tidy();
         assert!(back.settings == s.settings && back.persist == s.persist && back.decode_on);
+        // A typed ratio, and a whole number as earlier versions stored it.
+        let whole = store.0["k"].replace("probe:1.0,", "probe:20,");
+        assert!(whole.contains("probe:20,"), "{whole}");
+        store.0.insert("k".into(), whole);
+        assert_eq!(eframe::get_value::<Saved>(&store, "k").unwrap().settings.ch[1].probe, 20.0);
+        eframe::set_value(&mut store, "k", &s);
         // As the version before stored them.
         let old = store.0["k"].replace("tdiv:1e-8,", "tdiv_idx:12,");
         assert!(old.contains("tdiv_idx:12"), "{old}");
@@ -1365,11 +1883,11 @@ mod tests {
     #[test]
     fn out_of_range_values_are_pulled_back() {
         let mut s = Settings { tdiv_idx: 999, hpos: 7.0, ..Settings::default() };
-        s.ch[0].probe = 3;
+        s.ch[0].probe = f64::NAN;
         s.ch[0].volts_per_amp = 0.0;
         s.ch[0].on = false;
         s.sanitize();
-        assert_eq!((s.tdiv_idx, s.hpos, s.ch[0].probe), (TDIV.len() - 1, 1.0, 1));
+        assert_eq!((s.tdiv_idx, s.hpos, s.ch[0].probe), (TDIV.len() - 1, 1.0, 1.0));
         assert_eq!(s.trigger.source, 1);
         assert!(s.ch[0].volts_per_amp > 0.0);
     }

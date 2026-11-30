@@ -169,6 +169,58 @@ static void mistakes_in_commands_are_refused() {
     }
 }
 
+// The levels in the middle of each bit time, as text.
+static std::string sampled(const Pattern& p, int ch, uint64_t start, uint64_t bit, int count) {
+    std::string out;
+    for (int i = 0; i < count; i++) out += at(p, ch, start + i * bit + bit / 2) ? '1' : '0';
+    return out;
+}
+
+static void can_frames_are_stuffed_and_checked() {
+    Pattern p;
+    TEST_ASSERT_EQUAL_STRING("", apply(p, "can 1 0 rate=100k").c_str());
+    TEST_ASSERT_NULL(p.check());
+    // Eight bits of rest, then dominant bits with a recessive stuff bit after each five.
+    TEST_ASSERT_EQUAL_STRING("11111111" "000001" "000001" "000001" "0000", sampled(p, 0, 0, 10000, 30).c_str());
+    // 34 bits to the end of the check sum (all zero for an all-zero frame) are stuffed
+    // into 40; then delimiter, acknowledge, delimiter, end of frame and pause.
+    TEST_ASSERT_EQUAL_STRING("1" "0" "11111111111", sampled(p, 0, (8 + 40) * 10000, 10000, 13).c_str());
+    TEST_ASSERT_EQUAL_UINT64((8 + 40 + 13) * 10000, p.length());
+    p.clear();
+    TEST_ASSERT_EQUAL_STRING("", apply(p, "can 2 1ABCDEF0 11 22 ext=1 ack=0").c_str());
+    TEST_ASSERT_NULL(p.check());
+    TEST_ASSERT_TRUE(!apply(p, "can 1 800").empty());
+    TEST_ASSERT_TRUE(!apply(p, "can 1 1 00 remote=1").empty());
+}
+
+static void lin_frames_have_break_sync_parity_and_checksum() {
+    Pattern p;
+    TEST_ASSERT_EQUAL_STRING("", apply(p, "lin 1 23 12 baud=10k").c_str());
+    // Rest, break, delimiter, sync 0x55 and the identifier 0x23, protected as 0xA3.
+    TEST_ASSERT_EQUAL_STRING("1111" "0000000000000" "1" "0101010101" "1" "0110001011",
+                             sampled(p, 0, 0, 100000, 39).c_str());
+    // Data 0x12, then the enhanced check sum: ~(0xA3 + 0x12) = 0x4A.
+    TEST_ASSERT_EQUAL_STRING("0010010001" "1" "0010100101", sampled(p, 0, 40 * 100000, 100000, 21).c_str());
+    TEST_ASSERT_NULL(p.check());
+    TEST_ASSERT_TRUE(!apply(p, "lin 1 40").empty());
+}
+
+static void one_wire_reset_presence_and_slots() {
+    Pattern p;
+    TEST_ASSERT_EQUAL_STRING("", apply(p, "onewire 1 01").c_str());
+    TEST_ASSERT_TRUE(at(p, 0, 40000));
+    TEST_ASSERT_FALSE(at(p, 0, 50000 + 240000));
+    TEST_ASSERT_TRUE(at(p, 0, 50000 + 495000));
+    TEST_ASSERT_FALSE(at(p, 0, 50000 + 570000));
+    // The first slot, a one, begins 960 us after the reset began; the next is a zero.
+    const uint64_t first = 50000 + 960000;
+    TEST_ASSERT_FALSE(at(p, 0, first + 3000));
+    TEST_ASSERT_TRUE(at(p, 0, first + 20000));
+    TEST_ASSERT_FALSE(at(p, 0, first + 70000 + 30000));
+    TEST_ASSERT_EQUAL_UINT64(first + 8 * 70000 + 50000, p.length());
+    TEST_ASSERT_NULL(p.check());
+}
+
 static void numbers_with_units() {
     uint64_t ns;
     TEST_ASSERT_TRUE(parseTime("2.5ms", ns));
@@ -210,6 +262,9 @@ int main() {
     RUN_TEST(i2c_write_with_acknowledges);
     RUN_TEST(i2c_repeated_start_read_and_nack);
     RUN_TEST(spi_all_modes);
+    RUN_TEST(can_frames_are_stuffed_and_checked);
+    RUN_TEST(lin_frames_have_break_sync_parity_and_checksum);
+    RUN_TEST(one_wire_reset_presence_and_slots);
     RUN_TEST(pulses_and_limits);
     RUN_TEST(mistakes_in_commands_are_refused);
     RUN_TEST(numbers_with_units);

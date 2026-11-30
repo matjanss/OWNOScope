@@ -14,7 +14,7 @@ pub(super) fn level_to_signal(t: &mut TriggerSettings, low: f64, high: f64) {
 }
 
 /// A time that can be dragged or typed with its unit.
-fn time_value(seconds: &mut f64, range: std::ops::RangeInclusive<f64>) -> egui::DragValue<'_> {
+pub(super) fn time_value(seconds: &mut f64, range: std::ops::RangeInclusive<f64>) -> egui::DragValue<'_> {
     let (speed, now) = (*seconds * 0.01, *seconds);
     // A number typed without a unit means the unit now shown.
     let unit = if now < 1e-6 {
@@ -47,6 +47,19 @@ impl OscApp {
             self.display_box(ui);
             self.references_box(ui);
             self.decode_box(ui);
+            self.history_box(ui);
+            ui.horizontal(|ui| {
+                ui.toggle_value(&mut self.show_mask, "Mask test…")
+                    .on_hover_text("Count the captures that leave limits made from a good one");
+                if self.shared.mask.lock().unwrap().running {
+                    ui.label(RichText::new("● testing").color(self.ui_pal().overload));
+                }
+                ui.toggle_value(&mut self.show_logger, "Logger…")
+                    .on_hover_text("Readings over hours or days, as a chart and a file");
+                if self.logging {
+                    ui.label(RichText::new("● logging").color(self.ui_pal().overload));
+                }
+            });
             self.connection_box(ui);
         });
     }
@@ -54,15 +67,35 @@ impl OscApp {
     pub(super) fn channel_box(&mut self, ui: &mut Ui, c: usize) {
         let colours = self.ui_colours();
         let color = colours.ch(c);
-        egui::CollapsingHeader::new(RichText::new(format!("Channel {}", c + 1)).color(color).strong())
+        let on = self.st().ch[c].on;
+        let name = self.st().ch[c].name;
+        let mut title = format!("Channel {}", c + 1);
+        if !name.is_empty() {
+            title.push_str(&format!(" · {}", name.as_str()));
+        }
+        if !on {
+            title.push_str(" — off");
+        }
+        // A channel that is off keeps its place, greyed out.
+        let color = if on { color } else { ui.visuals().weak_text_color() };
+        egui::CollapsingHeader::new(RichText::new(title).color(color).strong())
             .id_salt(("chbox", c))
             .default_open(true)
             .show(ui, |ui| {
                 let before = self.s.settings.ch[c];
                 let ch = &mut self.s.settings.ch[c];
+                ui.checkbox(&mut ch.on, "Channel on")
+                    .on_hover_text("Off: the scope stops sampling this channel and nothing of it is shown or measured");
+                if !ch.on {
+                    return;
+                }
                 egui::Grid::new(("chgrid", c)).num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
-                    ui.label("Show");
-                    ui.checkbox(&mut ch.on, "");
+                    ui.label("Name");
+                    let mut text = ch.name.as_str().to_string();
+                    let edit = egui::TextEdit::singleline(&mut text).desired_width(150.0).hint_text("for the screen");
+                    if ui.add(edit).changed() {
+                        ch.name = Name::new(&text);
+                    }
                     ui.end_row();
 
                     ui.label(if ch.current { "Amps/div" } else { "Volts/div" });
@@ -99,17 +132,27 @@ impl OscApp {
 
                     ui.label("Probe");
                     ui.horizontal(|ui| {
-                        ui.selectable_value(&mut ch.probe, 1, "×1");
-                        ui.selectable_value(&mut ch.probe, 10, "×10");
-                        let other = ch.probe > 10;
-                        egui::ComboBox::from_id_salt(("probe", c))
-                            .width(60.0)
-                            .selected_text(if other { format!("×{}", ch.probe) } else { "more".into() })
-                            .show_ui(ui, |ui| {
-                                for p in PROBES.into_iter().filter(|&p| p > 10) {
-                                    ui.selectable_value(&mut ch.probe, p, format!("×{p}"));
-                                }
-                            });
+                        ui.selectable_value(&mut ch.probe, 1.0, "×1");
+                        ui.selectable_value(&mut ch.probe, 10.0, "×10");
+                        let speed = ch.probe * 0.01;
+                        ui.add(
+                            egui::DragValue::new(&mut ch.probe)
+                                .speed(speed)
+                                .range(PROBE_RANGE)
+                                // Only a typed or dragged value is changed.
+                                .clamp_existing_to_range(false)
+                                .custom_formatter(|v, _| format!("×{}", (v * 1e4).round() / 1e4))
+                                .custom_parser(|text| {
+                                    let number = text.trim().trim_start_matches(['×', 'x', 'X']);
+                                    number.trim().parse().ok()
+                                }),
+                        )
+                        .on_hover_text("Any ratio: type it or drag");
+                        egui::ComboBox::from_id_salt(("probe", c)).width(30.0).selected_text("").show_ui(ui, |ui| {
+                            for p in PROBES {
+                                ui.selectable_value(&mut ch.probe, p, format!("×{p}"));
+                            }
+                        });
                     });
                     ui.end_row();
 
@@ -485,13 +528,27 @@ impl OscApp {
                     let (vd, off, _) = self.cursor_scale(self.cursor_channel());
                     self.s.cursor_v = [(-off - 1.5) * vd, (-off + 1.5) * vd];
                 }
-                ui.label(RichText::new("Drag the green lines on the screen.").weak().small());
+                ui.label(
+                    RichText::new(
+                        "Drag the green lines, or move them with Ctrl (first) or Alt (second) and the arrows.",
+                    )
+                    .weak()
+                    .small(),
+                );
+            }
+            if self.s.cursor_mode == CursorMode::Time {
+                ui.checkbox(&mut self.s.raster, "Repeat across the screen")
+                    .on_hover_text("Lines at the cursors' distance, numbered: to count bit times");
+                ui.checkbox(&mut self.s.gate, "Measure between them")
+                    .on_hover_text("Readings, statistics, delay and spectrum use only this stretch of the signal");
             }
         });
     }
 
     pub(super) fn views_box(&mut self, ui: &mut Ui) {
         let colours = self.ui_colours();
+        let mut marker = None;
+        let source = self.s.fft_source;
         let rate = self.sample_rate();
         egui::CollapsingHeader::new(RichText::new("Views").strong()).default_open(cfg!(test)).show(ui, |ui| {
             let s = &mut self.s;
@@ -573,14 +630,70 @@ impl OscApp {
                             });
                         ui.end_row();
                     });
+                    ui.horizontal_wrapped(|ui| {
+                        use crate::spectrum::TraceMode;
+                        ui.label("Trace");
+                        egui::ComboBox::from_id_salt("fftm").width(110.0).selected_text(s.fft_mode.label()).show_ui(
+                            ui,
+                            |ui| {
+                                for m in TraceMode::ALL {
+                                    ui.selectable_value(&mut s.fft_mode, m, m.label());
+                                }
+                            },
+                        );
+                        if s.fft_mode != TraceMode::Live {
+                            ui.label(format!("{} captures", self.spectrum_hold.count));
+                            if ui.small_button("Reset").clicked() {
+                                self.spectrum_hold.clear();
+                                self.held_up_to = 0;
+                            }
+                        }
+                    });
+                    let full = rate / 2.0;
+                    let width = full * SPANS[s.fft_span.min(SPANS.len() - 1)];
+                    if width < full {
+                        ui.horizontal(|ui| {
+                            ui.label("Starts at");
+                            ui.add(
+                                egui::DragValue::new(&mut s.fft_from)
+                                    .speed(width / 200.0)
+                                    .range(0.0..=full - width)
+                                    .custom_formatter(|v, _| fmt_si(v, "Hz")),
+                            )
+                            .on_hover_text("Or drag the spectrum sideways");
+                        });
+                    }
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label("Marker");
+                        for (name, to, hint) in
+                            [("Peak", 0, "The strongest"), ("◀ peak", -1, "Next lower"), ("peak ▶", 1, "Next higher")]
+                        {
+                            if ui.small_button(name).on_hover_text(hint).clicked() {
+                                marker = Some(to);
+                            }
+                        }
+                        if s.fft_marker.is_some() {
+                            if ui.small_button("Δ").on_hover_text("Compare with this place").clicked() {
+                                s.fft_reference = s.fft_marker;
+                            }
+                            if ui.small_button("Off").clicked() {
+                                (s.fft_marker, s.fft_reference) = (None, None);
+                            }
+                        }
+                    });
+                    ui.checkbox(&mut s.fft_limit_line, "8-bit limit line")
+                        .on_hover_text("45 dB below the strongest: what lies lower may be the converter's own doing");
+                    ui.checkbox(&mut s.fft_quality, "Quality: THD, SNR, SINAD, SFDR, ENOB")
+                        .on_hover_text("Of the strongest tone in the capture on screen");
                     ui.horizontal(|ui| {
                         let toggled = ui.checkbox(&mut s.fft_cursors, "Cursors").changed();
-                        let span = rate / 2.0 * SPANS[s.fft_span.min(SPANS.len() - 1)];
+                        let from = s.fft_from.min(full - width);
+                        let span = from + width;
                         let [a, b] = s.fft_cursor;
                         // Place them where they can be seen.
                         let hidden = a == b || a.max(b) > span;
                         if s.fft_cursors && (toggled && hidden || ui.button("Put on screen").clicked()) {
-                            s.fft_cursor = [span * 0.25, span * 0.5];
+                            s.fft_cursor = [from + width * 0.25, from + width * 0.5];
                         }
                     });
                     ui.toggle_value(&mut self.show_components, "Frequency list")
@@ -589,6 +702,13 @@ impl OscApp {
                 }
             });
         });
+        if let Some(to) = marker {
+            self.move_marker(to);
+        }
+        // The other channel's captures must not join those of this one.
+        if self.s.fft_source != source {
+            self.clear_spectrum_hold();
+        }
     }
 
     pub(super) fn connection_box(&mut self, ui: &mut Ui) {

@@ -62,6 +62,9 @@ repetition.
 | `uart <ch> <baud> <format> <hex>...` | serial words; format such as `8N1`, `7E2`, `9O1`. Options `order=msb`, `idle=low`, `gap=<bits>`, `fault=parity\|stop`, `word=<n>` |
 | `i2c <address> <w\|r> <hex>...` | one transfer, SCL on CH1, SDA on CH2. Options `rate=100k`, `stop=0` (next one is a repeated start), `nack=<byte>` (0 is the address) |
 | `spi <hex>...` | clock on CH1, data on CH2. Options `rate=100k`, `mode=0..3`, `bits=4..16`, `order=lsb`, `pause=<time>` after each word |
+| `can <ch> <hex id> [hex]...` | one classic CAN frame as a receive line shows it (high at rest). Options `rate=500k`, `ext=1` (29-bit identifier), `remote=1` with `length=<n>`, `ack=0`, `fault=crc\|error` |
+| `lin <ch> <hex id> [hex]...` | one LIN frame; without data only the header. Options `baud=19200`, `checksum=enhanced\|classic`, `break=13` (bits), `fault=checksum\|parity` |
+| `onewire <ch> [hex]...` | a 1-Wire reset, presence pulse and bytes. Option `presence=0` |
 | `pulse <ch> <width> <gap> [count=1]` | high pulses |
 | `run [period=<time>]` | play; the rest between repetitions is at least 1 ms |
 | `stop` | stop, outputs low |
