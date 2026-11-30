@@ -514,6 +514,14 @@ the next one: rounded corners mean under-compensated, peaks over-compensated, wi
 1 % of the step is good. Turn the screw; the helper says whether it is getting better
 or worse. Which way to turn differs between probes.
 
+## Zoom FFT
+
+With a narrow span in the spectrum view, "Finer steps in a narrow span" (on by default)
+computes the span itself at every pixel (chirp-Z transform), so a peak's frequency and
+level read between the steps of the whole transform. It does not separate components
+better: that takes a longer record (a slower timebase). Held spectra (average, peak and
+min hold) are drawn as before.
+
 ## Spectrogram
 
 "Spectrogram…" draws spectra over time as colours: frequency across, time downwards.

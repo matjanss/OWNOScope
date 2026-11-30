@@ -331,6 +331,18 @@ impl OscApp {
         Some((held.unwrap_or(live), unit))
     }
 
+    /// The span of the spectrum computed in finer steps, when it holds fewer of the
+    /// transform's steps than there are places to draw. Spectra held over captures
+    /// are not computed again.
+    fn zoom_fft(&self, step: f64, from: f64, until: f64, places: usize) -> Option<spectrum::Zoomed> {
+        let narrow = (until - from) / step < places as f64;
+        if !(self.s.fft_zoom && narrow && self.s.fft_mode == spectrum::TraceMode::Live) {
+            return None;
+        }
+        let f = self.frame.as_ref()?;
+        spectrum::zoom(self.spectrum_samples(f)?, f.dt, self.s.fft_window, from, until, places)
+    }
+
     /// The frequencies at the left and right edge of the spectrum.
     fn spectrum_edges(&self, max_hz: f64) -> (f64, f64) {
         let width = max_hz * SPANS[self.s.fft_span.min(SPANS.len() - 1)];
@@ -409,7 +421,14 @@ impl OscApp {
         };
         let (from, until) = self.spectrum_edges(spec.max_hz());
         let span = until - from;
-        let peak = spec.peak();
+        let zoomed = self.zoom_fft(spec.bin_hz, from, until, (plot.width() as usize).max(2));
+        // The level at a frequency, from the finer steps where there are any.
+        let level_at = |hz: f64| zoomed.as_ref().and_then(|z| z.level_at(hz)).unwrap_or_else(|| spec.level_at(hz));
+        // The strongest, read more finely when the span holds it.
+        let peak = spec.peak().map(|(hz, level)| match &zoomed {
+            Some(z) if hz >= from && hz <= until => z.peak().unwrap_or((hz, level)),
+            _ => (hz, level),
+        });
         let strongest = spec.db.iter().copied().fold(f32::MIN, f32::max) as f64;
         let levels = Levels { linear, db: self.s.fft_db_unit, unit };
         let (offset, db_name) = self.s.fft_db_unit.scale(unit);
@@ -437,7 +456,11 @@ impl OscApp {
         let per = ((span / spec.bin_hz) / columns as f64).max(1.0);
         let mut pts = Vec::new();
         let mut at = first as f64;
-        while (at as usize) < bins {
+        if let Some(z) = &zoomed {
+            let at = |(i, &v): (usize, &f32)| pos2(x_of(z.from + i as f64 * z.step), y_of(v as f64).min(plot.bottom()));
+            pts = z.db.iter().enumerate().map(at).collect();
+        }
+        while zoomed.is_none() && (at as usize) < bins {
             let a = at as usize;
             let b = ((at + per) as usize).clamp(a + 1, bins);
             let (i, v) = (a..b).map(|i| (i, spec.db[i])).max_by(|x, y| x.1.total_cmp(&y.1)).unwrap_or((a, 0.0));
@@ -471,6 +494,9 @@ impl OscApp {
         };
         let name = self.st().channel_label(source.min(1));
         let mut title = format!("FFT {name} · {} · {scale}", self.s.fft_window.label());
+        if zoomed.is_some() {
+            title.push_str(" · zoom");
+        }
         if self.s.fft_mode != spectrum::TraceMode::Live {
             let count = self.spectrum_hold.count;
             title.push_str(&format!(" · {} of {count}", self.s.fft_mode.label().to_lowercase()));
@@ -513,10 +539,10 @@ impl OscApp {
             }
         }
         if let Some(hz) = self.s.fft_marker {
-            let level = spec.level_at(hz);
+            let level = level_at(hz);
             let mut text = format!("M {}  {}", fmt_si(hz, "Hz"), levels.text(level));
             if let Some(r) = self.s.fft_reference {
-                let other = spec.level_at(r);
+                let other = level_at(r);
                 let difference = if linear {
                     fmt_si(spectrum::linear(level as f64) - spectrum::linear(other as f64), unit)
                 } else {
@@ -526,7 +552,7 @@ impl OscApp {
             }
             for (name, at) in [("R", self.s.fft_reference), ("M", Some(hz))] {
                 if let Some(at) = at.filter(|&at| at >= from && at <= until) {
-                    let tip = pos2(x_of(at), y_of(spec.level_at(at) as f64).min(plot.bottom()) - 2.0);
+                    let tip = pos2(x_of(at), y_of(level_at(at) as f64).min(plot.bottom()) - 2.0);
                     let mark = vec![tip, tip + vec2(-5.0, -9.0), tip + vec2(5.0, -9.0)];
                     clip.add(egui::Shape::convex_polygon(mark, pal.delay, Stroke::NONE));
                     let font = FontId::monospace(10.0);
@@ -551,7 +577,7 @@ impl OscApp {
                 let font = FontId::monospace(11.0);
                 clip.text(pos2(x + 3.0, plot.top() + 28.0), Align2::LEFT_TOP, format!("F{}", i + 1), font, pal.cursor);
             }
-            let db = hz.map(|f| spec.level_at(f));
+            let db = hz.map(level_at);
             let difference = if linear {
                 fmt_si(spectrum::linear(db[1] as f64) - spectrum::linear(db[0] as f64), unit)
             } else {
@@ -616,9 +642,12 @@ impl OscApp {
         if let Some(p) = resp.hover_pos().filter(|p| plot.contains(*p)) {
             let hz = from + ((p.x - plot.left()) / plot.width()) as f64 * span;
             let bin = ((hz / spec.bin_hz).round() as usize).min(spec.db.len() - 1);
+            let (hz, level) = match &zoomed {
+                Some(_) => (hz, level_at(hz)),
+                None => (bin as f64 * spec.bin_hz, spec.db[bin]),
+            };
             clip.line_segment([pos2(p.x, plot.top()), pos2(p.x, plot.bottom())], Stroke::new(1.0, pal.cursor));
-            let level = levels.text(spec.db[bin]);
-            let text = format!("{}  {level}", fmt_si(bin as f64 * spec.bin_hz, "Hz"));
+            let text = format!("{}  {}", fmt_si(hz, "Hz"), levels.text(level));
             pal.overlay_box(&clip, plot.right_bottom() - vec2(6.0, 18.0), Align2::RIGHT_BOTTOM, &text, pal.cursor);
         }
     }

@@ -1353,6 +1353,25 @@ fn spectrogram_rows(rig: &mut Rig) -> Check {
     ))
 }
 
+/// A narrow span computed in fine steps finds a tone between the transform's bins.
+fn zoom_spectrum(rig: &mut Rig) -> Check {
+    let answer = rig.signal(&["square 1 1234"])?;
+    let hz = field(&answer, "hz")?;
+    // A record of 40 ms: bins 25 Hz apart before padding.
+    let mut errors = Vec::new();
+    for f in rig.capture(base(2e-3), CAPTURES)? {
+        let d = f.ch[0].as_ref().ok_or("no CH1")?;
+        let z = spectrum::zoom(d, f.dt, Window::Hann, hz - 100.0, hz + 100.0, 801).ok_or("no zoom")?;
+        let (found, level) = z.peak().ok_or("no peak")?;
+        near("zoomed peak", found, hz, 1.0)?;
+        // The fundamental of 0 to 3.3 V: 1.486 V RMS.
+        near("its level in dBV", level as f64, 3.4, 0.6)?;
+        errors.push((found - hz).abs());
+    }
+    let worst = errors.iter().fold(0.0f64, |a, &b| a.max(b));
+    Ok(format!("{hz} Hz found within {worst:.2} Hz, bins 25 Hz apart"))
+}
+
 /// Both channels on one signal read no phase between them.
 fn in_phase(rig: &mut Rig) -> Check {
     rig.signal(&["pair 1000"])?;
@@ -2415,6 +2434,7 @@ pub(super) fn all() -> Vec<Case> {
     cases.push(case("multi port", multi_port));
     cases.push(case("long holdoff", long_holdoff));
     cases.push(case("spectrogram", spectrogram_rows));
+    cases.push(case("zoom spectrum", zoom_spectrum));
     cases
 }
 

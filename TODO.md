@@ -210,7 +210,9 @@ present wiring are marked unverified in the code and in CLAUDE.md.
 - [x] Spectrogram / waterfall of spectra over time (SW, §15)
       Done: "Spectrogram…" window (`src/spectrogram.rs`), over captures or within one.
       Bench case "spectrogram".
-- [ ] Zoom FFT (chirp-Z) for a narrow span at finer steps (SW, §15)
+- [x] Zoom FFT (chirp-Z) for a narrow span at finer steps (SW, §15)
+      Done: "Finer steps in a narrow span", used for the live spectrum when the span has
+      fewer bins than the plot has pixels. Bench case "zoom spectrum".
 - [ ] Eye diagram for slow signals, with the bit clock recovered (SW, §9)
 - [ ] Jitter of one signal: period and edge timing over captures (SW, §9)
 - [ ] Power readings: ripple, mains harmonics, real and apparent power (needs a current

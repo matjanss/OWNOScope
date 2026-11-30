@@ -128,6 +128,8 @@ pub struct Saved {
     fft_excursion: f32,
     /// Draw the line below which 8 bits cannot be believed.
     fft_limit_line: bool,
+    /// Draw a narrow span in finer steps than the record's transform has.
+    fft_zoom: bool,
     /// Show THD, SNR and the like on the spectrum.
     fft_quality: bool,
     /// Spectrum in RMS volts or amps instead of dB.
@@ -212,6 +214,7 @@ impl Default for Saved {
             fft_reference: None,
             fft_excursion: 6.0,
             fft_limit_line: true,
+            fft_zoom: true,
             fft_quality: false,
             fft_linear: false,
             fft_db_unit: Default::default(),

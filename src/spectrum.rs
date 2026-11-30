@@ -459,6 +459,96 @@ pub fn spectrum(d: &[f32], dt: f64, window: Window) -> Option<Spectrum> {
     Some(Spectrum { bin_hz: 1.0 / (size as f64 * dt), db, window, padding })
 }
 
+/// A narrow span of a spectrum in steps of any size.
+pub struct Zoomed {
+    pub from: f64,
+    /// Hertz from one level to the next.
+    pub step: f64,
+    /// Levels in dB, as in `Spectrum`.
+    pub db: Vec<f32>,
+}
+
+impl Zoomed {
+    /// The level at a frequency of the span.
+    pub fn level_at(&self, hz: f64) -> Option<f32> {
+        let i = ((hz - self.from) / self.step).round();
+        (i >= 0.0).then(|| self.db.get(i as usize).copied()).flatten()
+    }
+
+    /// Frequency and level of the highest place, estimated between the steps.
+    pub fn peak(&self) -> Option<(f64, f32)> {
+        let (i, &level) = self.db.iter().enumerate().max_by(|a, b| a.1.total_cmp(b.1))?;
+        let mut shift = 0.0;
+        if i > 0 && i + 1 < self.db.len() {
+            let (a, b, c) = (self.db[i - 1] as f64, level as f64, self.db[i + 1] as f64);
+            if a - 2.0 * b + c < 0.0 {
+                shift = (0.5 * (a - c) / (a - 2.0 * b + c)).clamp(-0.5, 0.5);
+            }
+        }
+        Some((self.from + (i as f64 + shift) * self.step, level))
+    }
+}
+
+/// The spectrum from `from` to `until` hertz at `points` places, by the chirp-Z
+/// transform. The steps can be as fine as wished; how close two components may be and
+/// still show as two stays what the length of the record allows.
+pub fn zoom(d: &[f32], dt: f64, window: Window, from: f64, until: f64, points: usize) -> Option<Zoomed> {
+    if d.len() < 16 || dt <= 0.0 || points < 2 || !(until > from && from >= 0.0) {
+        return None;
+    }
+    let n = d.len();
+    let step = (until - from) / (points - 1) as f64;
+    let size = (n + points - 1).next_power_of_two();
+    // Half the angle between neighbouring places, per sample: a chirp's phase is this
+    // times the square of the sample number, kept within a turn to stay exact.
+    let half = step * dt / 2.0;
+    let chirp = |k: usize| {
+        let turns = (half * (k as f64) * (k as f64)).fract();
+        (TAU * turns).sin_cos()
+    };
+    let (mut re, mut im) = (vec![0.0; size], vec![0.0; size]);
+    let mut gain = 0.0;
+    for (i, &x) in d.iter().enumerate() {
+        let w = window.weight(i, n);
+        gain += w;
+        let x = if x.is_finite() { x as f64 * w } else { 0.0 };
+        // Shifted down by `from`, and by the chirp.
+        let (cs, cc) = chirp(i);
+        let (s, c) = (TAU * (from * dt * i as f64).fract()).sin_cos();
+        let (c, s) = (c * cc - s * cs, -(s * cc + c * cs));
+        (re[i], im[i]) = (x * c, x * s);
+    }
+    // The chirp it is convolved with, over the lags -(n - 1) to points - 1.
+    let (mut wr, mut wi) = (vec![0.0; size], vec![0.0; size]);
+    for k in 0..n.max(points) {
+        let (s, c) = chirp(k);
+        if k < points {
+            (wr[k], wi[k]) = (c, s);
+        }
+        if k > 0 && k < n {
+            (wr[size - k], wi[size - k]) = (c, s);
+        }
+    }
+    fft(&mut re, &mut im);
+    fft(&mut wr, &mut wi);
+    for k in 0..size {
+        // The product, conjugated: a forward transform then undoes it.
+        let (a, b) = (re[k] * wr[k] - im[k] * wi[k], re[k] * wi[k] + im[k] * wr[k]);
+        (re[k], im[k]) = (a, -b);
+    }
+    fft(&mut re, &mut im);
+    let db = (0..points)
+        .map(|k| {
+            let amplitude = re[k].hypot(im[k]) / size as f64;
+            let hz = from + k as f64 * step;
+            // As in `spectrum`: half of a component sits at the negative frequency.
+            let both_sides = if hz == 0.0 { 1.0 } else { std::f64::consts::SQRT_2 };
+            (20.0 * (amplitude / gain * both_sides).max(FLOOR).log10()) as f32
+        })
+        .collect();
+    Some(Zoomed { from, step, db })
+}
+
 /// In-place radix-2 FFT; the length must be a power of two.
 pub(crate) fn fft(re: &mut [f64], im: &mut [f64]) {
     let n = re.len();
@@ -514,6 +604,30 @@ mod tests {
         assert!((20.0 * 0.774597f64.log10() + offset).abs() < 1e-3 && name == "dBu");
         assert_eq!(DbUnit::Rms.scale("V"), (0.0, "dBV".into()));
         assert_eq!(DbUnit::Dbm.scale("A"), (0.0, "dBA".into()));
+    }
+
+    #[test]
+    fn zoom_matches_the_direct_sum() {
+        let d = tone(1000, 12_345.0, 1.5, 0.2);
+        let z = zoom(&d, DT, Window::Hann, 11_000.0, 13_500.0, 301).unwrap();
+        assert!((z.step - 2500.0 / 300.0).abs() < 1e-9);
+        for k in [0, 1, 150, 161, 300] {
+            let hz = z.from + k as f64 * z.step;
+            let (mut re, mut im, mut gain) = (0.0, 0.0, 0.0);
+            for (i, &x) in d.iter().enumerate() {
+                let w = Window::Hann.weight(i, d.len());
+                let (s, c) = (TAU * hz * i as f64 * DT).sin_cos();
+                (re, im, gain) = (re + x as f64 * w * c, im - x as f64 * w * s, gain + w);
+            }
+            let want = 20.0 * (f64::hypot(re, im) / gain * std::f64::consts::SQRT_2).log10();
+            assert!((z.db[k] as f64 - want).abs() < 1e-3, "{k}: {} {want}", z.db[k]);
+        }
+        // The tone of 1.5 V amplitude, found between the record's 1 kHz bins.
+        let (hz, level) = z.peak().unwrap();
+        assert!((hz - 12_345.0).abs() < 5.0, "{hz}");
+        assert!((level as f64 - 20.0 * (1.5 / 2f64.sqrt()).log10()).abs() < 0.01, "{level}");
+        assert_eq!(z.level_at(10_000.0), None);
+        assert!(zoom(&d, DT, Window::Hann, 100.0, 100.0, 10).is_none());
     }
 
     #[test]
