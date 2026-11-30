@@ -2,3 +2,5 @@
 /shots
 # OWON firmware is downloaded, never committed
 *.bin
+# Personal Claude Code permissions
+.claude/settings.local.json
