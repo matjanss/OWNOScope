@@ -212,6 +212,12 @@ impl Saved {
         Ok(s)
     }
 
+    /// What a capture without the window takes from a setup: the scope's settings,
+    /// the readings chosen and the delay to measure.
+    pub fn for_capture(&self) -> (Settings, &[Metric], DelaySettings) {
+        (self.settings, &self.metrics, self.delay)
+    }
+
     /// Pull saved values into the ranges the program supports.
     fn tidy(&mut self) {
         let s = self;

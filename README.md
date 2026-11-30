@@ -196,6 +196,24 @@ in the samples. (For roll mode see above.)
   "no trigger".
 - The demo signal has the same triggers, done in software.
 
+## Capture without the window
+
+For scripts:
+
+    ownoscope --capture out.csv                          # one capture
+    ownoscope --capture out.csv --autoset                # auto set first
+    ownoscope --capture out.csv --setup bench.json --count 20 --json > readings.json
+
+- The settings and the readings listed come from `--setup` (a file from File → Save
+  setup); without it, the defaults. The program's remembered settings are not used.
+- The captures go to the file: one as "Save CSV" writes it, several as a series.
+  Readings go to standard output, as text or with `--json`; messages to standard error.
+- `--timeout <seconds>` (15) is how long to wait for each capture, which matters with a
+  Normal trigger. A Single trigger counts as Normal when `--count` is above 1.
+- `--demo` uses the demo signal. The exit code is 1 when anything fails.
+- JSON values are in volts, amps, seconds and hertz, ratios such as the duty cycle from
+  0 to 1; a reading that a capture lacks is `null`.
+
 ## Capture files
 
 "Save CSV" writes the part of the capture on screen. The first line,

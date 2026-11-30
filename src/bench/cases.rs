@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 
 use crate::acquisition::Frame;
 use crate::analysis::{self, Analysis};
+use crate::capture;
 use crate::decode::{self, BOTH, FrameError, Parity, UartSettings, i2c, spi, spi::SpiSettings};
 use crate::export;
 use crate::logger::{self, Logger};
@@ -439,6 +440,33 @@ fn compare_reference(rig: &mut Rig) -> Check {
     near("RMS difference", lower.rms, 1.7, 0.3)?;
     near("part outside", lower.outside, 1.0, 0.01)?;
     Ok(format!("same level: RMS {:.3} V; 1.7 V lower: RMS {:.2} V, all outside", same.rms, lower.rms))
+}
+
+/// `--capture` on the scope that is already open: auto set, then several captures
+/// with their readings.
+fn capture_for_scripts(rig: &mut Rig) -> Check {
+    rig.signal(&["square 1 2000"])?;
+    let file = std::env::temp_dir().join("ownoscope-bench-capture.csv");
+    let mut args = vec!["--capture".to_string(), file.display().to_string()];
+    args.extend(["--count", "5", "--json", "--autoset"].map(String::from));
+    let o = capture::Options::parse(&args)?;
+    // It opens the scope for itself.
+    rig.release_scope();
+    let out = capture::run(&o, Settings::default(), &[Metric::Frequency, Metric::Duty], DelaySettings::default());
+    rig.take_scope();
+    let v: serde_json::Value = serde_json::from_str(&out?).map_err(|e| e.to_string())?;
+    let captures = v["captures"].as_array().ok_or("no list of captures")?;
+    for c in captures {
+        let hz = c["channels"][0]["readings"]["Frequency"].as_f64().ok_or("a capture without a frequency")?;
+        near("frequency", hz, 2000.0, 20.0)?;
+    }
+    let text = std::fs::read_to_string(&file).map_err(|e| e.to_string())?;
+    let _ = std::fs::remove_file(&file);
+    let kept = export::from_series(&text, Settings::default())?.len();
+    if captures.len() != 5 || kept != 5 {
+        return Err(format!("{} captures listed, {kept} in the file", captures.len()));
+    }
+    Ok("auto set, 5 captures in the file, 2 kHz in each".into())
 }
 
 fn spectrum_of_a_square(rig: &mut Rig) -> Check {
@@ -1453,6 +1481,7 @@ pub(super) fn all() -> Vec<Case> {
     cases.push(case("mask test", mask_test));
     cases.push(case("spectrum quality", spectrum_quality));
     cases.push(case("compare with reference", compare_reference));
+    cases.push(case("capture for scripts", capture_for_scripts));
     cases.push(case("peak detect", peak_detect));
     cases.push(case("high resolution", high_resolution));
     cases

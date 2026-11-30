@@ -1,0 +1,243 @@
+//! `--capture`: captures taken without the window, for scripts. The captures go to a
+//! file, their readings to standard output, and what happens to standard error.
+
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use serde_json::{Value, json};
+
+use crate::acquisition::{Frame, clock_text};
+use crate::analysis::{self, Analysis};
+use crate::export;
+use crate::headless::Session;
+use crate::measure::{DelaySettings, Metric};
+use crate::settings::{MathOp, Settings, SourcePref, TrigMode, fmt_si};
+
+/// How long to wait for the next capture unless told otherwise.
+const TIMEOUT: f64 = 15.0;
+const MOST: usize = 100_000;
+
+/// What the command line asks for.
+#[derive(Debug, PartialEq)]
+pub struct Options {
+    pub file: PathBuf,
+    pub setup: Option<PathBuf>,
+    pub auto_set: bool,
+    pub count: usize,
+    pub json: bool,
+    pub demo: bool,
+    /// Seconds to wait for each capture.
+    pub timeout: f64,
+}
+
+impl Options {
+    /// From the arguments after the program's name.
+    pub fn parse(args: &[String]) -> Result<Options, String> {
+        let mut o = Options {
+            file: PathBuf::new(),
+            setup: None,
+            auto_set: false,
+            count: 1,
+            json: false,
+            demo: false,
+            timeout: TIMEOUT,
+        };
+        let mut rest = args.iter();
+        while let Some(a) = rest.next() {
+            let mut value = || rest.next().filter(|v| !v.starts_with("--")).ok_or_else(|| format!("{a} needs a value"));
+            match a.as_str() {
+                "--capture" => o.file = value()?.into(),
+                "--setup" => o.setup = Some(value()?.into()),
+                "--autoset" => o.auto_set = true,
+                "--count" => {
+                    o.count = value()?
+                        .parse()
+                        .ok()
+                        .filter(|n| (1..=MOST).contains(n))
+                        .ok_or_else(|| format!("--count takes a number from 1 to {MOST}"))?;
+                }
+                "--timeout" => {
+                    o.timeout = value()?
+                        .parse()
+                        .ok()
+                        .filter(|t: &f64| t.is_finite() && *t > 0.0)
+                        .ok_or("--timeout takes a number of seconds")?;
+                }
+                "--json" => o.json = true,
+                "--demo" => o.demo = true,
+                other => return Err(format!("--capture does not take {other:?}")),
+            }
+        }
+        if o.file.as_os_str().is_empty() {
+            return Err("--capture needs a file name".into());
+        }
+        Ok(o)
+    }
+}
+
+/// Take the captures, write the file and return what goes to standard output.
+/// `from` are the settings of the setup, `metrics` the readings chosen in it.
+pub fn run(o: &Options, from: Settings, metrics: &[Metric], delay: DelaySettings) -> Result<String, String> {
+    let mut s = from;
+    s.source = if o.demo { SourcePref::Demo } else { SourcePref::Scope };
+    s.running = true;
+    // A single shot would stop after the first.
+    if s.trigger.mode == TrigMode::Single && o.count > 1 {
+        s.trigger.mode = TrigMode::Normal;
+    }
+    s.sanitize();
+    let session = Session::start(s);
+    if o.auto_set {
+        let (found, text) = session.auto_set(s, &|_| {})?;
+        eprintln!("{text}");
+        s = found;
+        s.running = true;
+    }
+    let frames = collect(&session, s, o.count, Duration::from_secs_f64(o.timeout))?;
+    // One capture as "Save CSV" writes it; more as a series of whole records.
+    let text = match frames.as_slice() {
+        [one] => export::to_csv(one, &one.settings),
+        many => export::to_series(many.iter().map(|f| &**f)),
+    };
+    std::fs::write(&o.file, text).map_err(|e| format!("{}: {e}", o.file.display()))?;
+    eprintln!("{} capture{} written to {}", frames.len(), if frames.len() == 1 { "" } else { "s" }, o.file.display());
+    let analyses: Vec<Analysis> = frames
+        .iter()
+        .map(|f| analysis::analyze(f, f.settings.t_left(), f.settings.t_right(), &delay, MathOp::Off))
+        .collect();
+    Ok(if o.json { as_json(&frames, &analyses, metrics) } else { as_text(&frames, &analyses, metrics) })
+}
+
+/// `count` captures in a row with these settings.
+fn collect(session: &Session, s: Settings, count: usize, timeout: Duration) -> Result<Vec<Arc<Frame>>, String> {
+    // With averaging, the first captures hold only part of the average.
+    let skip = s.averaged() as usize - 1;
+    session.shared.history.lock().unwrap().set_limit(count + skip + 16);
+    // Only captures made from here on count. The first one also tells of errors.
+    let first = session.seq();
+    session.push(s);
+    session.next(&s, first, timeout)?.ok_or_else(|| waiting_failed(&s, 0, count))?;
+    let mut progress = (0, Instant::now());
+    loop {
+        let all = session.shared.history.lock().unwrap().newer_than(first);
+        let mut own: Vec<Arc<Frame>> = all.into_iter().filter(|f| f.settings == s).collect();
+        if own.len() >= count + skip {
+            own.drain(..skip);
+            own.truncate(count);
+            return Ok(own);
+        }
+        if own.len() > progress.0 {
+            progress = (own.len(), Instant::now());
+        } else if progress.1.elapsed() > timeout {
+            return Err(waiting_failed(&s, own.len().saturating_sub(skip), count));
+        }
+        // An error such as the scope being unplugged.
+        session.next(&s, session.seq(), Duration::from_millis(20))?;
+    }
+}
+
+fn waiting_failed(s: &Settings, got: usize, count: usize) -> String {
+    let why = if s.trigger.mode == TrigMode::Auto { "" } else { "; does the signal reach the trigger?" };
+    format!("{got} of {count} captures arrived{why}")
+}
+
+fn as_text(frames: &[Arc<Frame>], analyses: &[Analysis], metrics: &[Metric]) -> String {
+    let mut out = String::new();
+    for (n, (f, a)) in frames.iter().zip(analyses).enumerate() {
+        let triggered = if f.triggered { "triggered" } else { "not triggered" };
+        out.push_str(&format!("capture {} at {} UTC, {triggered}\n", n + 1, clock_text(f.time)));
+        for c in 0..2 {
+            let Some(m) = a.meas[c] else { continue };
+            let unit = f.settings.ch[c].unit();
+            let readings: Vec<String> = metrics
+                .iter()
+                .filter_map(|r| r.value(&m).map(|v| format!("{} {}", r.label(), r.format_in(v, unit))))
+                .collect();
+            let over = if a.clipped[c] { "  OVERLOAD" } else { "" };
+            out.push_str(&format!("  {}: {}{over}\n", f.settings.channel_label(c), readings.join(", ")));
+        }
+        if let Some(d) = a.delay {
+            out.push_str(&format!("  delay: {}\n", fmt_si(d.delay(), "s")));
+        }
+    }
+    out
+}
+
+/// Values in volts, amps, seconds and hertz; ratios such as the duty cycle from 0 to
+/// 1, the phase in degrees. A reading a capture lacks is null.
+fn as_json(frames: &[Arc<Frame>], analyses: &[Analysis], metrics: &[Metric]) -> String {
+    let captures: Vec<Value> = frames
+        .iter()
+        .zip(analyses)
+        .map(|(f, a)| {
+            let channels: Vec<Value> = (0..2)
+                .filter_map(|c| {
+                    let m = a.meas[c]?;
+                    let readings: serde_json::Map<String, Value> =
+                        metrics.iter().map(|r| (format!("{r:?}"), json!(r.value(&m)))).collect();
+                    Some(json!({
+                        "channel": c + 1,
+                        "name": f.settings.ch[c].name,
+                        "unit": f.settings.ch[c].unit(),
+                        "overload": a.clipped[c],
+                        "readings": readings,
+                    }))
+                })
+                .collect();
+            json!({
+                "unix_s": f.time,
+                "triggered": f.triggered,
+                "sample_interval_s": f.dt,
+                "channels": channels,
+                "delay_s": a.delay.map(|d| d.delay()),
+            })
+        })
+        .collect();
+    serde_json::to_string_pretty(&json!({ "captures": captures })).unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse(line: &str) -> Result<Options, String> {
+        Options::parse(&line.split(' ').map(String::from).collect::<Vec<_>>())
+    }
+
+    #[test]
+    fn the_command_line_is_read() {
+        let o = parse("--capture a.csv --setup s.json --autoset --count 5 --json --timeout 2.5").unwrap();
+        assert!(o.auto_set && o.json && !o.demo);
+        assert_eq!((o.count, o.timeout, o.setup), (5, 2.5, Some("s.json".into())));
+        assert_eq!(parse("--demo --capture a.csv").unwrap().count, 1);
+        for bad in
+            ["--capture", "--demo", "--capture a.csv --count 0", "--capture a.csv --count x", "--capture a --open b"]
+        {
+            assert!(parse(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn captures_of_the_demo_signal_are_written_and_read_out() {
+        let file = std::env::temp_dir().join(format!("ownoscope-capture-{}.csv", std::process::id()));
+        let mut o = parse("--capture x --demo --count 3 --json").unwrap();
+        o.file = file.clone();
+        let metrics = [Metric::Frequency, Metric::Vpp, Metric::Overshoot];
+        let s = Settings { average: 4, ..Settings::default() };
+        let out = run(&o, s, &metrics, DelaySettings::default()).unwrap();
+        let v: Value = serde_json::from_str(&out).unwrap();
+        let captures = v["captures"].as_array().unwrap();
+        assert_eq!(captures.len(), 3);
+        let freq = captures[2]["channels"][0]["readings"]["Frequency"].as_f64().unwrap();
+        assert!((freq - 1000.0).abs() < 5.0);
+        let back = export::from_series(&std::fs::read_to_string(&file).unwrap(), s).unwrap();
+        assert_eq!(back.len(), 3);
+        // Text, auto set, and one capture.
+        (o.json, o.count, o.auto_set) = (false, 1, true);
+        let out = run(&o, s, &metrics, DelaySettings::default()).unwrap();
+        assert!(out.starts_with("capture 1 at ") && out.contains("CH1: Frequency 1.000 kHz"), "{out}");
+        assert_eq!(export::from_series(&std::fs::read_to_string(&file).unwrap(), s).unwrap().len(), 1);
+        let _ = std::fs::remove_file(file);
+    }
+}

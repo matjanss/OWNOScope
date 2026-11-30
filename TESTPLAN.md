@@ -392,6 +392,9 @@ not wait for it.
       screen, table, spectrum and in an opened capture.
 - [ ] "Repeat across the screen" on a serial signal with the cursors one bit apart;
       Ctrl and Alt arrows (⌘ on a Mac) move the cursors, with Shift faster.
+- [x] `--capture` with auto set, a count and JSON on the scope. (Bench "capture for
+      scripts".)
+- [ ] `--capture` from a shell with a setup file saved in the window, and on macOS.
 
 ### Other platforms
 - [x] macOS (M4): download the release package; the scope connects, firmware downloads,

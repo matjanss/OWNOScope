@@ -130,8 +130,11 @@ Items, most useful first:
       Done: "Repeat across the screen" under the time cursors; Ctrl (Command on a Mac)
       or Alt with the arrows move the first or second cursor by a thousandth of the
       screen, with Shift ten times that. No bench case.
-- [ ] Capture without the window for scripts: `--capture file.csv` with `--setup`,
+- [x] Capture without the window for scripts: `--capture file.csv` with `--setup`,
       auto set first if asked, N captures, readings as text or JSON (SW, §11)
+      Done: One capture is saved as "Save CSV" does, several as a series; --timeout,
+      --demo too. Without --setup the defaults apply, not the remembered settings.
+      Bench case "capture for scripts".
 - [ ] Bench cases: pulse and slope triggers on CH2 and on an inverted channel
 - [ ] CAN decoding, classic: bit rate, identifiers (11 and 29 bit), data, stuffing,
       CRC, acknowledge; add a CAN pattern to the generator (OWA, SW, §8)
