@@ -141,6 +141,8 @@ lanes.
 
 | 2026-11-30 | Run 0: full `--bench`, 99 tests, twice | 99 of 99 both times (309 and 308 s), the auto set cases included |
 | 2026-11-30 | Generator firmware with `can`, `lin`, `onewire` uploaded (14 native tests first); bus bench cases moved to those commands and fault frames added; full `--bench`, 106 tests | 106 of 106 (306 s) |
+| 2026-11-30 | Views not seen before, in screenshots (light, 900 x 560, live CAN and LIN, history box). Found and fixed: a LIN frame cut off by the screen read as a bad check sum; the delay row drew its panel over the side panel; tool windows covered the toolbar; spectrum title and quality box overlapped; quality figures for a flat signal. After the fixes `cargo test` (206) and `--bench` (106 of 106, 313 s) | Pass |
+| 2026-11-30 | `cargo clippy --all-targets` for `x86_64-pc-windows-gnu` and `aarch64-apple-darwin` (type check only, a stand-in for the C compiler; nothing linked or run), before those fixes | Pass |
 | 2026-11-30 | One channel on against both (bench "one channel") | 45 captures/s against 34; a 1 MHz square reads right either way. Timebase divider 0 (a try at 200 MS/s) gives no captures |
 
 **The generator as a reference.** Frequencies, duty cycles, delays and serial data are
@@ -412,13 +414,12 @@ not wait for it.
       with and without a presence pulse. (Bench: the generator's `can`, `lin` and
       `onewire` commands.)
 - [ ] Real CAN, LIN and 1-Wire devices; CAN_H and CAN_L with hand-set thresholds; the
-      boxes, list and CSV on screen. (Screen not yet looked at.)
-- [ ] Looked at only in screenshots with the demo signal at 1360 x 820, dark: channel
-      off and names, cursor raster and gating, spectrum quality and marker, trend,
-      search, mask, logger, history bar, decoder lanes. Still to be looked at: all of
-      these with the pointer in use, in light appearance and at 900 x 560; the CAN and
-      LIN boxes with a real frame; the difference trace; the side panel's Capture
-      history box; the probe field.
+      decoded list's CSV. (Boxes and list seen on screen with the generator's CAN and
+      LIN frames, 2026-11-30.)
+- [ ] With the pointer in use: everything under run 0. Screenshots (2026-11-30) showed
+      channel off and names, cursor raster and gating, spectrum quality and marker,
+      trend, search, mask, logger, history bar and box, probe field, difference trace
+      and decoder lanes, in dark and light and several at 900 x 560.
 
 ### Other platforms
 - [x] macOS (M4): download the release package; the scope connects, firmware downloads,

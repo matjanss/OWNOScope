@@ -269,7 +269,7 @@ Each needs one channel. Only whole frames on screen read well:
   CAN FD is not decoded. A frame nobody acknowledged is marked.
 - **LIN**: frames begin at a break of at least 10.5 bit times followed by the sync byte
   0x55. The last byte of a response counts as its check sum, so have the whole response
-  on screen.
+  on screen: one that the screen's edge cuts off is marked "cut short" instead.
 - **1-Wire**: read from the first reset on screen; samples at least every 5 µs
   (1 ms/div or faster). After "search ROM" the slots are only counted. Overdrive speed
   is not decoded.
