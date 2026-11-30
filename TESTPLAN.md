@@ -150,6 +150,12 @@ lanes.
 | 2026-11-30 | Run 2: `cargo test`: 233 tests (formula parser, evaluation, units and limits, filters' responses and phase, XY phase, the SVG drawing); `cargo test blanking_is_held -- --ignored` and `sleep_is_held`; `cargo clippy` clean | Pass |
 | 2026-11-30 | Run 2 on the scope, `--bench`: formulas on two squares a quarter period apart (XOR 2000 Hz, AND 0.250, integral 966 µVs), 1 kHz square through the filters (high-pass mean −0.03 V, band-pass 3000 Hz, band-stop leaves 0.2 % of the third harmonic), XY phase 45.01° for 45° | Pass |
 | 2026-11-30 | Run 2: the live window holds off screen blanking (listed by `gnome-session-inhibit`) and no longer after it ended; screenshots of the XY phase and of a formula with a high-pass (demo); a drawing of a demo capture rendered with Inkscape | Pass |
+| 2026-11-30 | Run 2, full `--bench` on its final build | 113 of 113 (331 s) |
+| 2026-11-30 | Run 3: `cargo test`: 249 tests (OWON's BIN, CAP and CSV including damaged files, export formats, report, probe compensation); `cargo clippy` clean on Linux, and as type check for Windows and macOS (stand-in C compiler) | Pass |
+| 2026-11-30 | Run 3: Oszi Waveform Analyzer's BIN, CAP (40 frames) and CSV samples read with plausible levels and scales (temporary test, files not kept in the repository) | Pass |
+| 2026-11-30 | Run 3: exported `.xlsx` converted by LibreOffice, `.wav` read by Python's wave, `.npy` by NumPy | Pass |
+| 2026-11-30 | Run 3: a report saved from the live window (scope connected, generator off): settings and readings right, picture embedded (temporary hook) | Pass |
+| 2026-11-30 | Run 3, `--bench "probe corners"`: square from the generator reads −0.1 % on both channels | Pass |
 
 **The generator as a reference.** Frequencies, duty cycles, delays and serial data are
 reliable. Levels are not: the DAC read 0.08 V for 0 and 2.40 V for 2.5. Its sine runs
@@ -450,6 +456,18 @@ not wait for it.
 - [ ] XY view with two sines from a bench generator: the phase matches.
 - [ ] Leave the scope running longer than the screen's blanking time: the screen stays
       on; stop the scope: it blanks again. macOS and Windows not tried at all.
+
+### Files and reports (run 3)
+- [ ] Open BIN, CAP and CSV files saved by OWON's own software from your scope: levels,
+      scales and times as in that program; step through a CAP's frames. Where is the
+      trigger really? (Only another program's three sample files have been read.)
+- [ ] File → Export in each format, opened in the program you would use; a WAV in an
+      audio editor.
+- [ ] "Test report…" opened in a browser, also with statistics and a mask test;
+      "Print report…" opens the browser (not tried) and prints legibly.
+- [ ] Probe compensation with a real ×10 probe on the probe output: turn the screw both
+      ways; "rounded" and "peaked" the right way round, the direction hint helpful, and
+      1 % a sensible limit.
 
 ### Other platforms
 - [x] macOS (M4): download the release package; the scope connects, firmware downloads,

@@ -37,6 +37,10 @@ Targets macOS (Apple silicon), Linux, Windows. No libusb, no Java/Mono.
   `src/beep.rs`
 - `src/formula.rs` math expressions (`MathOp::Formula`, kept `Copy` in a fixed buffer),
   `src/picture.rs` SVG of a whole capture
+- `src/convert.rs` export formats, `src/report.rs` the HTML report (filled in by
+  `src/app/report_gather.rs`), `src/vendor.rs` OWON's BIN / CAP / CSV (layout learnt
+  from Oszi Waveform Analyzer, GPL: no code or samples from it here),
+  `src/probecomp.rs`
 - `src/bode.rs` frequency response (pure), `src/sweep.rs` its stepped sweep (a state
   machine like auto set), `src/generator.rs` the signal generator over serial (used by
   the sweep and the bench)
@@ -60,7 +64,7 @@ commands over USB serial; commands in its README. In that folder: `pio test -e n
   belong to the PSRAM.
 - Uploaded and checked 2026-11-29; uploaded again 2026-11-30 with the `can`, `lin` and
   `onewire` commands.
-- `--bench` has 113 tests (about 5 min; all passed 2026-11-30); the two
+- `--bench` has 114 tests (about 6 min; all passed 2026-11-30); the two
   auto set bugs listed in TODO.md make single cases fail now and then.
   If many cases read the other channel, the probes are swapped; if only fast squares
   fail on one channel, look at its ground clip. Run it after changes to capture, trigger, readings,
@@ -111,6 +115,11 @@ saved data or needs a generator upload.
 
 ## Next steps
 See TODO.md for open features and TESTPLAN.md for bench tests still to be done.
+
+## Type checks for the other systems
+`cargo clippy --all-targets --target x86_64-pc-windows-gnu` (or `aarch64-apple-darwin`)
+works with a stand-in C compiler: a script that creates the `-o` file, given in
+`CC_<target>`, `CXX_<target>` and `AR_<target>`. Nothing is linked or run.
 
 ## Working through the list
 The user is on a Pro plan and clears the session between runs to save usage.
