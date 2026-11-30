@@ -1809,6 +1809,14 @@ mod tests {
             output.textures_delta.clear();
         }
         (app.s.soft.kind, app.s.soft.low, app.s.soft.high) = (Kind::Window, 1.0, 2.0);
+        // The demo signal's serial line says "O" now and then.
+        (app.s.soft.kind, app.s.soft.value) = (Kind::Protocol, 0x1FF);
+        for protocol in Protocol::ALL {
+            app.s.protocol = protocol;
+            let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
+            output.textures_delta.clear();
+        }
+        app.s.protocol = Protocol::Uart;
         // A zone drawn above the signal: staying clear of it keeps everything.
         app.s.soft.kind = Kind::Zone;
         app.zone_pass = false;

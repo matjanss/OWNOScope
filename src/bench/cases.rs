@@ -9,7 +9,7 @@ use crate::analysis::{self, Analysis};
 use crate::bode;
 use crate::capture;
 use crate::decode::{
-    self, BOTH, FrameError, Parity, UartSettings, can, events, i2c, lin, onewire, spi, spi::SpiSettings,
+    self, BOTH, FrameError, Parity, Protocol, UartSettings, can, events, i2c, lin, onewire, spi, spi::SpiSettings,
 };
 use crate::export;
 use crate::formula::Formula;
@@ -22,7 +22,7 @@ use crate::settings::{
     Acquire, COUNTS_PER_DIV, Coupling, Filter, MathOp, Settings, Slope, SourcePref, TDIV, TrigKind, TrigMode, WidthIs,
     fmt_knob, fmt_si, nearest_tdiv,
 };
-use crate::softtrig::{self, Condition, Kind as SoftKind, Lasts, TrigZone, Want};
+use crate::softtrig::{self, Condition, Field, Kind as SoftKind, Lasts, TrigZone, Want};
 use crate::spectrum::{self, Hold, TraceMode, Window};
 use crate::sweep;
 
@@ -2003,6 +2003,45 @@ fn soft_zone(rig: &mut Rig) -> Check {
     Ok(format!("kept and refused by the area ({looked} looked at)"))
 }
 
+/// `commands` make a signal that holds the value of `c`, `other` one that does not.
+fn soft_value(rig: &mut Rig, other: &str, commands: &str, s: Settings, c: &Condition) -> Result<u64, String> {
+    rig.signal(&["clear", other, "run period=20ms"])?;
+    let looked = soft_nothing(rig, s, c)?;
+    rig.signal(&["stop", "clear", commands, "run period=20ms"])?;
+    soft_capture(rig, s, c, CAPTURES)?;
+    Ok(looked)
+}
+
+fn soft_protocol_uart(rig: &mut Rig) -> Check {
+    let mut c = Condition { kind: SoftKind::Protocol, value: 0x5A, ..Condition::default() };
+    c.decoding.uart.baud = 9600;
+    let mut s = base(500e-6);
+    // The start bit of the first word.
+    (s.trigger.slope, s.hpos) = (Slope::Falling, 0.1);
+    let looked = soft_value(rig, "uart 1 9600 8N1 31 32", "uart 1 9600 8N1 31 5a", s, &c)?;
+    Ok(format!("byte 5A kept, {looked} without it refused"))
+}
+
+fn soft_protocol_i2c(rig: &mut Rig) -> Check {
+    let mut c = Condition { kind: SoftKind::Protocol, field: Field::Address, value: 0x42, ..Condition::default() };
+    c.decoding.protocol = Protocol::I2c;
+    let mut s = base(50e-6);
+    (s.trigger.slope, s.trigger.source, s.hpos) = (Slope::Falling, 1, 0.1);
+    let looked = soft_value(rig, "i2c 43 w 10", "i2c 42 w 10", s, &c)?;
+    soft_nothing(rig, s, &Condition { read: Some(true), ..c })?;
+    Ok(format!("address 42 kept, {looked} to another refused, and as a read"))
+}
+
+fn soft_protocol_can(rig: &mut Rig) -> Check {
+    let mut c = Condition { kind: SoftKind::Protocol, field: Field::Identifier, value: 0x123, ..Condition::default() };
+    c.decoding.protocol = Protocol::Can;
+    c.decoding.can.rate = 125_000;
+    let mut s = base(200e-6);
+    (s.trigger.slope, s.hpos) = (Slope::Falling, 0.1);
+    let looked = soft_value(rig, "can 1 124 11 22 rate=125k", "can 1 123 11 22 rate=125k", s, &c)?;
+    Ok(format!("identifier 123 kept, {looked} with another refused"))
+}
+
 pub(super) fn all() -> Vec<Case> {
     let mut cases = vec![case("dc levels", dc_levels)];
     for (hz, duty) in [(50.0, 50.0), (1e3, 20.0), (100e3, 50.0), (1e6, 50.0), (10e6, 50.0)] {
@@ -2076,6 +2115,9 @@ pub(super) fn all() -> Vec<Case> {
     cases.push(case("software timeout rolling", soft_timeout_rolling));
     cases.push(case("software pattern trigger", soft_pattern));
     cases.push(case("software zone trigger", soft_zone));
+    cases.push(case("software uart trigger", soft_protocol_uart));
+    cases.push(case("software i2c trigger", soft_protocol_i2c));
+    cases.push(case("software can trigger", soft_protocol_can));
     cases
 }
 

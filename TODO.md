@@ -136,7 +136,11 @@ search of run 0.
       pass through and crossed to stay clear of; all must hold. Not in roll mode. The
       areas are in seconds and volts, kept with the settings. Bench case "software
       zone trigger".
-- [ ] Protocol trigger after decoding: a byte, address or identifier (SW, §4)
+- [x] Protocol trigger after decoding: a byte, address or identifier (SW, §4)
+      Done: One value, with the decoder as the side panel sets it up (all six
+      protocols); data byte or word, I2C address (read, write or either), CAN or LIN
+      identifier. Characters and fields with errors do not count; no sequences of
+      bytes. Bench cases "software uart / i2c / can trigger".
 - [ ] Continuous auto-ranging and trigger level while running (FB, SW)
 
 ### Run 5: automation and remote control (SW)

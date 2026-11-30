@@ -5,6 +5,12 @@ use serde::{Deserialize, Serialize};
 
 use crate::acquisition::{Frame, SourceKind};
 use crate::analysis;
+use crate::decode::can::{self, CanSettings};
+use crate::decode::i2c::{self, I2cSettings};
+use crate::decode::lin::{self, LinSettings};
+use crate::decode::onewire::{self, OneWireSettings};
+use crate::decode::spi::{self, SpiSettings};
+use crate::decode::{self, Logic, Protocol, Threshold, UartSettings, events};
 use crate::mask::Zone;
 use crate::search;
 use crate::settings::{Settings, fmt_si};
@@ -22,10 +28,12 @@ pub enum Kind {
     Pattern,
     /// The trace passing through areas of the screen, or staying clear of them.
     Zone,
+    /// A value the chosen decoder reads.
+    Protocol,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 5] = [Kind::Runt, Kind::Window, Kind::Timeout, Kind::Pattern, Kind::Zone];
+    pub const ALL: [Kind; 6] = [Kind::Runt, Kind::Window, Kind::Timeout, Kind::Pattern, Kind::Zone, Kind::Protocol];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -34,6 +42,7 @@ impl Kind {
             Kind::Timeout => "Timeout",
             Kind::Pattern => "Pattern",
             Kind::Zone => "Zone",
+            Kind::Protocol => "Protocol",
         }
     }
 
@@ -44,6 +53,7 @@ impl Kind {
             Kind::Timeout => "A signal that stops: no edge, or high or low, for longer than a time",
             Kind::Pattern => "Both channels high or low as asked, at the moment that becomes true",
             Kind::Zone => "A trace that passes through drawn areas, or stays clear of them",
+            Kind::Protocol => "A byte, address or identifier read by the decoder of the side panel",
         }
     }
 }
@@ -74,6 +84,50 @@ pub enum Lasts {
     Any,
     Longer,
     Shorter,
+}
+
+/// Which of the values a decoder reads is looked at.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub enum Field {
+    /// A byte or word of data.
+    #[default]
+    Data,
+    /// The address of an I2C transfer.
+    Address,
+    /// The identifier of a CAN or LIN frame.
+    Identifier,
+}
+
+impl Field {
+    pub fn label(self) -> &'static str {
+        match self {
+            Field::Data => "Data byte",
+            Field::Address => "Address",
+            Field::Identifier => "Identifier",
+        }
+    }
+
+    /// The fields a protocol has.
+    pub fn of(protocol: Protocol) -> &'static [Field] {
+        match protocol {
+            Protocol::Uart | Protocol::Spi | Protocol::OneWire => &[Field::Data],
+            Protocol::I2c => &[Field::Address, Field::Data],
+            Protocol::Can | Protocol::Lin => &[Field::Identifier, Field::Data],
+        }
+    }
+}
+
+/// The decoder as the side panel sets it up.
+#[derive(Clone, PartialEq, Debug, Default)]
+pub struct Decoding {
+    pub protocol: Protocol,
+    pub uart: UartSettings,
+    pub i2c: I2cSettings,
+    pub spi: SpiSettings,
+    pub can: CanSettings,
+    pub lin: LinSettings,
+    pub onewire: OneWireSettings,
+    pub logic: [Threshold; 2],
 }
 
 /// An area of the screen, and what the trace has to do with it.
@@ -108,6 +162,13 @@ pub struct Condition {
     /// The level between high and low for timeout and pattern, per channel.
     pub levels: [f64; 2],
     pub zones: Vec<TrigZone>,
+    pub field: Field,
+    pub value: u32,
+    /// For an I2C address: only reads, only writes, or either.
+    pub read: Option<bool>,
+    /// Filled in from the side panel while the trigger is in use.
+    #[serde(skip)]
+    pub decoding: Decoding,
 }
 
 impl Default for Condition {
@@ -125,6 +186,10 @@ impl Default for Condition {
             lasts: Lasts::Any,
             levels: [1.5; 2],
             zones: Vec::new(),
+            field: Field::Data,
+            value: 0x55,
+            read: None,
+            decoding: Decoding::default(),
         }
     }
 }
@@ -143,6 +208,12 @@ impl Condition {
         self.time = if self.time.is_finite() { self.time.clamp(*TIMES.start(), *TIMES.end()) } else { 1e-3 };
         self.zones.truncate(MAX_ZONES);
         self.zones.retain(|z| z.area.channel < 2 && z.area.time.iter().chain(&z.area.level).all(|v| v.is_finite()));
+    }
+
+    /// The field looked at: the one chosen, if the protocol has it.
+    pub fn field_in_use(&self) -> Field {
+        let fields = Field::of(self.decoding.protocol);
+        if fields.contains(&self.field) { self.field } else { fields[0] }
     }
 
     /// The condition in words.
@@ -175,6 +246,17 @@ impl Condition {
                     (0, n) => format!("Staying clear of {}", zones(n)),
                     (a, b) => format!("Passing through {}, clear of {}", zones(a), zones(b)),
                 }
+            }
+            Kind::Protocol => {
+                let protocol = self.decoding.protocol;
+                let field = self.field_in_use();
+                let way = match self.read.filter(|_| field == Field::Address) {
+                    Some(true) => " read",
+                    Some(false) => " write",
+                    None => "",
+                };
+                let what = field.label().to_lowercase();
+                format!("{} {what} {:02X}{way}", protocol.label(), self.value)
             }
             Kind::Pattern => {
                 let parts: Vec<String> = (0..2)
@@ -329,6 +411,83 @@ fn through_zones(f: &Frame, zones: &[TrigZone]) -> Option<Vec<Span>> {
     (!zones.is_empty()).then_some(entered)
 }
 
+/// Where the decoder reads the value looked for.
+fn decoded(f: &Frame, c: &Condition, from: f64, to: f64) -> Vec<Span> {
+    let d = &c.decoding;
+    let field = c.field_in_use();
+    // A channel as logic levels, with the time of its first sample.
+    let logic = |n: usize| -> Option<(Logic, f64)> {
+        let data = f.ch[n].as_ref()?;
+        let r = f.range(from, to, data.len());
+        let t0 = f.t0 + r.start as f64 * f.dt;
+        Some((decode::digitize(&data[r], &d.logic[n], analysis::min_swing(&f.settings, n))?, t0))
+    };
+    // The packet protocols' fields.
+    let fields = |events: Vec<events::Event>| -> Vec<Span> {
+        let named = |name: &str| match field {
+            Field::Identifier => name == "identifier",
+            _ => matches!(name, "data" | "ROM byte" | "ROM command"),
+        };
+        events
+            .iter()
+            .filter(|e| !e.error && named(e.name) && e.value.is_some_and(|v| v.0 == c.value))
+            .map(|e| (e.t_start, e.t_end))
+            .collect()
+    };
+    match d.protocol {
+        Protocol::Uart => d
+            .uart
+            .channels()
+            .iter()
+            .filter_map(|&n| {
+                let (l, t0) = logic(n)?;
+                decode::decode_uart(&l, t0, f.dt, &d.uart).ok()
+            })
+            .flat_map(|read| read.characters)
+            .filter(|ch| ch.error.is_none() && u32::from(ch.value) == c.value)
+            .map(|ch| (ch.t_start, ch.t_end))
+            .collect(),
+        Protocol::I2c => {
+            let read = (|| {
+                let (scl, t0) = logic(d.i2c.scl)?;
+                let (sda, _) = logic(d.i2c.sda())?;
+                i2c::decode(&scl, &sda, t0, f.dt).ok()
+            })();
+            let wanted = |kind: i2c::Kind| match kind {
+                i2c::Kind::Address { read, .. } => field == Field::Address && c.read.is_none_or(|r| r == read),
+                i2c::Kind::Data { .. } => field == Field::Data,
+                _ => false,
+            };
+            read.into_iter()
+                .flatten()
+                .filter(|i| wanted(i.kind) && u32::from(i.value) == c.value)
+                .map(|i| (i.t_start, i.t_end))
+                .collect()
+        }
+        Protocol::Spi => {
+            let read = (|| {
+                let (clock, t0) = logic(d.spi.clock)?;
+                let (data, _) = logic(d.spi.data())?;
+                spi::decode(&clock, &data, t0, f.dt, &d.spi).ok()
+            })();
+            read.into_iter()
+                .flat_map(|r| r.words)
+                .filter(|w| !w.short && w.value == c.value)
+                .map(|w| (w.t_start, w.t_end))
+                .collect()
+        }
+        Protocol::Can => logic(d.can.channel)
+            .and_then(|(l, t0)| can::decode(&l, t0, f.dt, &d.can).ok())
+            .map_or_else(Vec::new, |r| fields(r.events)),
+        Protocol::Lin => logic(d.lin.channel)
+            .and_then(|(l, t0)| lin::decode(&l, t0, f.dt, &d.lin).ok())
+            .map_or_else(Vec::new, |r| fields(r.events)),
+        Protocol::OneWire => logic(d.onewire.channel)
+            .and_then(|(l, t0)| onewire::decode(&l, t0, f.dt).ok())
+            .map_or_else(Vec::new, fields),
+    }
+}
+
 /// What the condition finds between the times `from` and `to` of a capture; `None`
 /// when the capture is not one to keep.
 pub fn find(f: &Frame, c: &Condition, from: f64, to: f64) -> Option<Vec<Span>> {
@@ -336,6 +495,7 @@ pub fn find(f: &Frame, c: &Condition, from: f64, to: f64) -> Option<Vec<Span>> {
     let spans = match c.kind {
         // A match even with nothing to mark, when all that is asked is to stay clear.
         // A rolling trace has no trigger point to measure the areas from.
+        Kind::Protocol => decoded(f, c, from, to),
         Kind::Zone => return (!f.rolling).then(|| through_zones(f, &c.zones)).flatten(),
         Kind::Runt => {
             let d = f.ch[c.channel].as_ref()?;
@@ -577,6 +737,35 @@ mod tests {
         rolling.rolling = true;
         let c = Condition { kind: Kind::Zone, zones: vec![zone(beside, [3.0, 4.0], false)], ..Default::default() };
         assert!(find(&rolling, &c, 0.0, 1.0).is_none());
+    }
+
+    #[test]
+    fn a_decoded_value_is_looked_for() {
+        // 8N1 at 10 samples a bit, idle high: 'A' at sample 200, 'B' at 500.
+        let mut d = signal(3.3, &[]);
+        for (start, byte) in [(200, 0x41u8), (500, 0x42)] {
+            let bits = std::iter::once(false).chain((0..8).map(|n| byte >> n & 1 == 1));
+            for (n, bit) in bits.enumerate() {
+                d[start + n * 10..start + (n + 1) * 10].fill(if bit { 3.3 } else { 0.0 });
+            }
+        }
+        let f = capture(d);
+        let mut c = Condition { kind: Kind::Protocol, value: 0x42, ..Condition::default() };
+        c.decoding.uart.baud = 100_000;
+        let near = |c: &Condition, want: usize| matches!(at(&f, c)[..], [got] if got.abs_diff(want) <= 1);
+        assert!(near(&c, 500), "{:?}", at(&f, &c));
+        c.value = 0x41;
+        assert!(near(&c, 200), "{:?}", at(&f, &c));
+        c.value = 0x43;
+        assert!(find(&f, &c, 0.0, 1.0).is_none());
+        // A field the protocol has not falls back to the one it has.
+        c.field = Field::Identifier;
+        assert_eq!(c.field_in_use(), Field::Data);
+        assert_eq!(c.text(["V"; 2]), "UART data byte 43");
+        c.decoding.protocol = Protocol::I2c;
+        assert_eq!(c.field_in_use(), Field::Address);
+        // Nothing to decode.
+        assert!(find(&capture(signal(0.0, &[])), &c, 0.0, 1.0).is_none());
     }
 
     #[test]

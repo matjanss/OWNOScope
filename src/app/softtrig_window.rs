@@ -4,7 +4,7 @@
 use super::controls::time_value;
 use super::*;
 use crate::mask::Zone;
-use crate::softtrig::{self, Condition, Kind, Lasts, MAX_ZONES, Quiet, TIMES, TrigZone, Want};
+use crate::softtrig::{self, Condition, Decoding, Field, Kind, Lasts, MAX_ZONES, Quiet, TIMES, TrigZone, Want};
 
 /// What the window says about every software trigger.
 const FEWER: &str = "Made in software: the program looks through the captures the scope hands out and keeps \
@@ -36,7 +36,23 @@ impl OscApp {
     /// need every one of them.
     fn soft_wanted(&self) -> Option<Condition> {
         let busy = self.auto.is_some() || self.bode.running.is_some() || self.opened.is_some();
-        (self.soft_on && !busy).then(|| self.s.soft.clone())
+        (self.soft_on && !busy).then(|| self.soft_condition())
+    }
+
+    /// The condition with the decoder as the side panel has it now.
+    pub(super) fn soft_condition(&self) -> Condition {
+        let s = &self.s;
+        let decoding = Decoding {
+            protocol: s.protocol,
+            uart: s.uart,
+            i2c: s.i2c,
+            spi: s.spi,
+            can: s.can,
+            lin: s.lin,
+            onewire: s.onewire,
+            logic: s.logic,
+        };
+        Condition { decoding, ..s.soft.clone() }
     }
 
     /// Tell the capture thread what to look for.
@@ -93,7 +109,7 @@ impl OscApp {
     pub(super) fn soft_spans(&self) -> Vec<softtrig::Span> {
         let Some(f) = self.frame.as_ref().filter(|f| self.soft_on && !f.rolling) else { return Vec::new() };
         let (left, right) = (self.st().t_left(), self.st().t_right());
-        softtrig::find(f, &self.s.soft, left, right).unwrap_or_default()
+        softtrig::find(f, &self.soft_condition(), left, right).unwrap_or_default()
     }
 
     /// How the software trigger is doing, in a line.
@@ -108,6 +124,9 @@ impl OscApp {
 
     /// The rows of a condition, below the choice of its kind.
     fn soft_rows(&mut self, ui: &mut Ui) {
+        if self.s.soft.kind == Kind::Protocol {
+            return self.protocol_rows(ui);
+        }
         let colours = self.ui_colours();
         let st = self.s.settings;
         let meas = self.analysis.meas;
@@ -131,6 +150,7 @@ impl OscApp {
             ui.end_row();
         }
         match c.kind {
+            Kind::Protocol => {}
             Kind::Zone => {
                 ui.label("");
                 let room = c.zones.len() < MAX_ZONES;
@@ -236,6 +256,46 @@ impl OscApp {
         ui.end_row();
     }
 
+    /// What the protocol trigger looks for. The decoder itself is set up in the
+    /// side panel.
+    fn protocol_rows(&mut self, ui: &mut Ui) {
+        ui.label("Decoder");
+        ui.horizontal(|ui| {
+            egui::ComboBox::from_id_salt("soft_protocol").selected_text(self.s.protocol.label()).show_ui(ui, |ui| {
+                for p in Protocol::ALL {
+                    ui.selectable_value(&mut self.s.protocol, p, p.label());
+                }
+            });
+            ui.checkbox(&mut self.s.decode_on, "Show")
+                .on_hover_text("Its channels, bit rate and thresholds are set under Decode in the side panel");
+        });
+        ui.end_row();
+        self.s.soft.decoding.protocol = self.s.protocol;
+        let field = self.s.soft.field_in_use();
+        ui.label("Field");
+        ui.horizontal(|ui| {
+            for &f in Field::of(self.s.protocol) {
+                if ui.selectable_label(field == f, f.label()).clicked() {
+                    self.s.soft.field = f;
+                }
+            }
+        });
+        ui.end_row();
+        ui.label("Value (hex)");
+        ui.add(egui::DragValue::new(&mut self.s.soft.value).range(0..=0x1FFF_FFFF).hexadecimal(2, false, true));
+        ui.end_row();
+        if self.s.protocol == Protocol::I2c && field == Field::Address {
+            ui.label("Direction");
+            ui.horizontal(|ui| {
+                let read = &mut self.s.soft.read;
+                ui.selectable_value(read, None, "Either");
+                ui.selectable_value(read, Some(false), "Write");
+                ui.selectable_value(read, Some(true), "Read");
+            });
+            ui.end_row();
+        }
+    }
+
     pub(super) fn soft_window(&mut self, ctx: &egui::Context) {
         if !self.show_soft {
             self.drawing_trigger_zone = false;
@@ -265,7 +325,7 @@ impl OscApp {
             });
             ui.separator();
             let units = self.s.settings.ch.map(|c| c.unit());
-            ui.label(RichText::new(self.s.soft.text(units)).strong());
+            ui.label(RichText::new(self.soft_condition().text(units)).strong());
             let c = &self.s.soft;
             let timed = c.kind == Kind::Timeout || (c.kind == Kind::Pattern && c.lasts != Lasts::Any);
             // A stretch longer than what is looked at can never be seen.
