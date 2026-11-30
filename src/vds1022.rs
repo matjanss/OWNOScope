@@ -24,7 +24,7 @@
 //! Uses `nusb` (pure Rust): nothing extra to install on macOS. Linux needs a
 //! udev rule, Windows needs the WinUSB driver (see README).
 
-use crate::calibration::{Inputs, Reading, Zeros};
+use crate::calibration::{Applied, Gains, Inputs, Reading, Zeros};
 use crate::firmware::Bitstream;
 use std::time::Duration;
 
@@ -149,8 +149,9 @@ pub struct Vds1022 {
     in_mps: usize,
     /// The calibration in use: the flash's, or its zero values replaced by the user's.
     pub cal: Calibration,
-    /// The zero values as the flash has them.
+    /// The zero values and amplification values as the flash has them.
     factory: Zeros,
+    factory_gain: [[u16; VDIV.len()]; 2],
     /// The gain values last sent.
     gain: [u32; 2],
     /// The level of the multi port when it is the program's to set.
@@ -281,6 +282,7 @@ impl Vds1022 {
             in_mps,
             cal: Calibration { gain: [[0; 10]; 2], ampl: [[0; 10]; 2], comp: [[0; 10]; 2] },
             factory: Zeros { comp: [[0; 10]; 2], ampl: [[0; 10]; 2] },
+            factory_gain: [[0; 10]; 2],
             gain: [0; 2],
             multi_high: false,
             dev: DeviceInfo::default(),
@@ -376,6 +378,7 @@ impl Vds1022 {
         self.log(format!("calibration ampl CH1 {:?} CH2 {:?}", cal.ampl[0], cal.ampl[1]));
         self.log(format!("calibration comp CH1 {:?} CH2 {:?}", cal.comp[0], cal.comp[1]));
         self.factory = Zeros { comp: cal.comp, ampl: cal.ampl };
+        self.factory_gain = cal.gain;
         self.cal = cal;
         self.dev = dev;
         Ok(())
@@ -388,6 +391,13 @@ impl Vds1022 {
     /// Use these zero values from the next `configure` on.
     pub fn set_zeros(&mut self, zeros: &Zeros) {
         (self.cal.comp, self.cal.ampl) = (zeros.comp, zeros.ampl);
+    }
+
+    /// Use these amplification values from the next `configure` on, and the flash's
+    /// where there is none.
+    pub fn set_gains(&mut self, gains: &Gains) {
+        let factory = self.factory_gain;
+        self.cal.gain = std::array::from_fn(|c| std::array::from_fn(|vb| gains[c][vb].unwrap_or(factory[c][vb])));
     }
 
     /// The FPGA loses its image at every power-off.
@@ -634,6 +644,35 @@ impl Inputs for Vds1022 {
         self.next_blocks()?;
         std::thread::sleep(CAL_NEXT);
         Ok(self.next_blocks()?.map(|block| reading(&block.samples[ADC_LEAD..ADC_LEAD + SAMPLES])))
+    }
+}
+
+/// Gain calibration: the channel DC coupled or grounded, free running.
+impl Applied for Vds1022 {
+    fn factory_gain(&self, c: usize, vb: usize) -> u16 {
+        self.factory_gain[c][vb]
+    }
+
+    fn read_gain(&mut self, c: usize, vb: usize, gain: u16, grounded: bool) -> Result<Reading, String> {
+        let mut s = Settings { tdiv_idx: nearest_tdiv(CAL_TDIV), ..Settings::default() };
+        for ch in &mut s.ch {
+            (ch.on, ch.vdiv_idx, ch.coupling, ch.offset_div) = (true, vb, Coupling::DC, 0.0);
+        }
+        if grounded {
+            s.ch[c].coupling = Coupling::GND;
+        }
+        s.trigger.mode = TrigMode::Auto;
+        self.verbose = false;
+        let before = std::mem::replace(&mut self.cal.gain[c][vb], gain);
+        let set = self.configure(&s);
+        self.cal.gain[c][vb] = before;
+        set?;
+        std::thread::sleep(CAL_RANGE_SETTLE);
+        // The capture waiting by now may be older than the change.
+        self.next_blocks()?;
+        std::thread::sleep(CAL_NEXT);
+        let blocks = self.next_blocks()?;
+        Ok(reading(&blocks[c].samples[ADC_LEAD..ADC_LEAD + SAMPLES]))
     }
 }
 

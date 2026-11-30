@@ -396,6 +396,9 @@ pub struct OscApp {
     /// The user closed the firmware question without answering it.
     firmware_dismissed: bool,
     calibration_open: bool,
+    /// What the calibration window's amplification part is set to.
+    gain_channel: usize,
+    gain_volts: f64,
     selftest: selftest_dialog::SelfTestState,
     download: Option<mpsc::Receiver<Result<PathBuf, String>>>,
     download_error: Option<String>,
@@ -532,6 +535,8 @@ impl OscApp {
             show_decoded: false,
             firmware_dismissed: false,
             calibration_open: false,
+            gain_channel: 0,
+            gain_volts: 3.3,
             selftest: Default::default(),
             download: None,
             download_error: None,
@@ -945,9 +950,13 @@ mod tests {
         s.settings.source = SourcePref::Demo;
         let mut app = OscApp::build(&ctx, s, None);
         app.open_calibration();
-        for state in
-            [CalState::Idle, CalState::Running(0.4), CalState::Done("done".into()), CalState::Failed("a signal".into())]
-        {
+        for state in [
+            CalState::Idle,
+            CalState::Running(0.4),
+            CalState::Gain(1, 3.3),
+            CalState::Done("done".into()),
+            CalState::Failed("a signal".into()),
+        ] {
             *app.shared.calibration.lock().unwrap() = state;
             let mut output = ctx.run_ui(egui::RawInput::default(), |ui| app.draw(ui));
             assert!(!output.shapes.is_empty());

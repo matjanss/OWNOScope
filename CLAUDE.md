@@ -13,8 +13,9 @@ Targets macOS (Apple silicon), Linux, Windows. No libusb, no Java/Mono.
 - Before committing: `cargo fmt`, `cargo clippy --all-targets`, `cargo test`
   (includes headless drawing of the whole window)
 - On the scope without the window: `--autoset`, `--selftest`, `--scpi`, `--mcp`,
-  `--trigger-check`, `--calibrate`
-  (changes the user's calibration file, and needs the inputs disconnected: ask first)
+  `--trigger-check`, `--calibrate`, `--calibrate-gain <ch> <volts>`
+  (both change the user's calibration files; the first needs the inputs disconnected,
+  the second a known voltage: ask first)
 - With the signal generator wired up: `--bench [name]`, `--siggen "<commands>"`
 - Screenshots need an unblanked screen; they give up after 60 s
 - A terminal inside the VSCodium snap sets `XDG_DATA_HOME` to the snap's folder: set
@@ -29,7 +30,8 @@ Targets macOS (Apple silicon), Linux, Windows. No libusb, no Java/Mono.
 - `src/analysis.rs` everything derived from one capture (pure, tested)
 - `src/autoset.rs` auto set state machine; `src/headless.rs` runs it without a window
   (`--autoset [--demo]`); `src/processing.rs` filter/averaging/high resolution;
-  `src/calibration.rs` self-calibration (zero values per scope, in the user folder); `src/export.rs` capture files
+  `src/calibration.rs` self-calibration (zero values, and gain from a known voltage; per
+  scope, in the user folder); `src/export.rs` capture files
   (CSV with a settings line; `from_csv` also reads files without one);
   `src/spectrum.rs` FFT, held spectra, quality; `src/decode.rs` logic thresholds and
   UART, `src/decode/` I2C, SPI, CAN, LIN, 1-Wire (the last three share `events.rs`);
@@ -144,6 +146,10 @@ saved data or needs a generator upload.
 - OWON's Java program (`javap` on its jar, read for protocol facts only, no code taken)
   agrees with the trigger words above; `TinyTrgSubmitHandler` builds them. It places
   fast traces by interpolating the trigger bytes.
+
+- The amplification value (`SET_VOLT_GAIN`) acts logarithmically, about 125 to 140
+  steps for double the reading at 1 V/div; setting it from a known voltage converges
+  within 0.3 % (tried without saving).
 
 ## Not yet verified
 - USB access on Windows (WinUSB via Zadig). It builds in CI.

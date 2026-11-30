@@ -113,7 +113,10 @@ impl OscApp {
                 if ui.button("Self-test…").on_hover_text("Zero line and noise of every range").clicked() {
                     self.selftest.open = true;
                 }
-                if ui.button("Self-calibration…").on_hover_text("Set the zero line, with nothing connected").clicked()
+                if ui
+                    .button("Calibration…")
+                    .on_hover_text("The zero line, and the amplification from a known voltage")
+                    .clicked()
                 {
                     self.open_calibration();
                 }

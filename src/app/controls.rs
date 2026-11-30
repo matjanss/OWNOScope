@@ -982,7 +982,10 @@ impl OscApp {
                     self.shared.reconnect.store(true, Ordering::Relaxed);
                     self.firmware_dismissed = false;
                 }
-                if ui.button("Self-calibration…").on_hover_text("Set the zero line, with nothing connected").clicked()
+                if ui
+                    .button("Calibration…")
+                    .on_hover_text("The zero line, and the amplification from a known voltage")
+                    .clicked()
                 {
                     self.open_calibration();
                 }

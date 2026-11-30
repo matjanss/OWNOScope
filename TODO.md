@@ -186,14 +186,25 @@ present wiring are marked unverified in the code and in CLAUDE.md.
 - [x] Alternate trigger (Yes, USB, §4)
       Done: Works on the scope. No hardware sweep mode, so Normal and Single are the
       program's; no timing between the channels. Bench case "alternate trigger".
-- [ ] Gain calibration against a known voltage (self-calibration covers the zero line
+- [x] Gain calibration against a known voltage (self-calibration covers the zero line
       only); test in simulation, the run against a meter and source is a later test
       (USB, §12)
-- [ ] Record length beyond 5K (§14)
-- [ ] True ADC bit depth (§14)
-- [ ] Hidden trigger types and holdoff range (§14)
-- [ ] Equivalent-time sampling: first find out whether a per-trigger time finer than a
+      Done: "Calibration…" and `--calibrate-gain`; sets the scope's own gain value per
+      range from a DC voltage, kept in the user folder. Simulated, and converged on the
+      scope without saving; not against a meter. No bench case (it needs a reference).
+- [x] Record length beyond 5K (§14)
+      Done: Not possible: any `SET_DEEPMEMORY` up to 65535 gives the same 5100-sample
+      block, and OWON's program offers 5K only.
+- [x] True ADC bit depth (§14)
+      Done: 8 bits, every code appears at every range; code widths uneven by about
+      ±0.3 steps (TESTPLAN.md).
+- [x] Hidden trigger types and holdoff range (§14)
+      Done: No types beyond edge, video, slope and pulse. Holdoff works to 30 s on the
+      scope (was limited to 10 s here). Trigger coupling stays in the backlog. Bench
+      case "long holdoff".
+- [x] Equivalent-time sampling: first find out whether a per-trigger time finer than a
       sample exists; build it only if it does (SW, §1)
+      Done: It does not (the trigger bytes repeat samples 2490..2589), so not built.
 
 ### Run 7: deeper analysis (SW)
 - [ ] Spectrogram / waterfall of spectra over time (SW, §15)

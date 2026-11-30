@@ -254,7 +254,7 @@ Auto set looks with plain samples and then returns to your choice.
 
 ## Self-calibration
 
-File → Self-calibration… (also under "Scope connection", or `--calibrate`) sets where
+File → Calibration… (also under "Scope connection", or `--calibrate`) sets where
 0 V appears, for every range of both channels and wherever the trace is moved.
 
 - Disconnect everything from both inputs first, and let the scope warm up. It takes
@@ -262,8 +262,21 @@ File → Self-calibration… (also under "Scope connection", or `--calibrate`) s
   it and nothing is changed.
 - The result is kept in your user folder (`calibration-<serial>.json`) and used for
   that scope from then on, on this computer only. The scope's flash is never written.
-- The amplification is not calibrated: that needs a known voltage.
-- "Use factory values" (`--calibrate --factory`) deletes it.
+- "Use factory values" (`--calibrate --factory`) deletes it, and the amplification
+  values below with it.
+
+### Amplification, from a known voltage
+
+The same window (or `--calibrate-gain <1|2> <volts>`) sets how much a channel
+amplifies. Put a steady voltage you have measured with a good meter straight on the
+input, without a ×10 probe, and enter it. The program switches the input to ground and
+back and adjusts the scope's amplification value until the voltage reads right, within
+about 0.5 %, on each range it fills between 1.5 and 4.6 divisions (3.3 V: 1 V/div and
+2 V/div). Other voltages add other ranges; between them they can cover 7.5 mV to 23 V.
+A reading more than 15 % off to begin with is refused. The values are kept in your user
+folder (`gain-calibration-<serial>.json`); nothing is written to the scope. Run the zero
+line again afterwards. **Tried on the scope without saving, against its own reading;
+not yet against a meter.**
 
 ## Self-test
 

@@ -9,6 +9,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::calibration;
+use crate::calibration::Applied as _;
 use crate::demo::Demo;
 use crate::firmware;
 use crate::history::History;
@@ -18,7 +19,7 @@ use crate::measure;
 use crate::processing::{self, Averager, Band};
 use crate::settings::{
     ChannelSettings, Coupling, Filter, HDIVS, MultiOut, Settings, Slope, SourcePref, TrigKind, TrigMode,
-    TriggerSettings, WidthIs,
+    TriggerSettings, VDIV, WidthIs, fmt_knob,
 };
 use crate::softtrig::{self, SoftTrigger};
 use crate::vds1022::{self, ADC_LEAD, ROLL_LAG, ROLL_SAMPLES, SAMPLES, Vds1022};
@@ -130,6 +131,8 @@ pub enum CalState {
     #[default]
     Idle,
     Start,
+    /// Set the amplification of a channel (0 or 1) from this voltage on its input.
+    Gain(usize, f64),
     /// Go back to the factory values.
     Reset,
     /// How far it is, 0 to 1.
@@ -381,15 +384,7 @@ fn run_calibration(shared: &Shared, ctx: &egui::Context, d: &mut Vds1022) -> Res
     let file = calibration::path(&d.dev.serial).ok_or("no folder to keep the calibration in")?;
     shared.log("calibrating");
     let factory = d.factory_zeros();
-    let found = calibration::calibrate(&factory, d, |done| {
-        let mut state = shared.calibration.lock().unwrap();
-        let going = matches!(*state, CalState::Running(_)) && !shared.quit.load(Ordering::Relaxed);
-        if going {
-            *state = CalState::Running(done);
-            ctx.request_repaint();
-        }
-        going
-    })?;
+    let found = calibration::calibrate(&factory, d, |done| keep_calibrating(shared, ctx, done))?;
     let table = |name: &str, new: &[[u16; 10]; 2], old: &[[u16; 10]; 2]| {
         for c in 0..2 {
             shared.log(format!("{name} CH{}: {:?}, factory {:?}", c + 1, new[c], old[c]));
@@ -407,10 +402,54 @@ fn run_calibration(shared: &Shared, ctx: &egui::Context, d: &mut Vds1022) -> Res
     ))
 }
 
+/// Show how far a calibration is. False once it is to stop.
+fn keep_calibrating(shared: &Shared, ctx: &egui::Context, done: f32) -> bool {
+    let mut state = shared.calibration.lock().unwrap();
+    let going = matches!(*state, CalState::Running(_)) && !shared.quit.load(Ordering::Relaxed);
+    if going {
+        *state = CalState::Running(done);
+        ctx.request_repaint();
+    }
+    going
+}
+
+fn run_gain_calibration(
+    shared: &Shared,
+    ctx: &egui::Context,
+    d: &mut Vds1022,
+    c: usize,
+    volts: f64,
+) -> Result<String, String> {
+    let file = calibration::gain_path(&d.dev.serial).ok_or("no folder to keep the calibration in")?;
+    // Ranges set from other voltages before stay.
+    let mut gains = calibration::load_gains(&file)?.unwrap_or_default();
+    shared.log(format!("setting the amplification of CH{} from {volts} V", c + 1));
+    let found = calibration::calibrate_gain(c, volts, d, |done| keep_calibrating(shared, ctx, done))?;
+    let mut ranges = Vec::new();
+    for f in &found {
+        gains[c][f.vb] = Some(f.gain);
+        let range = fmt_knob(VDIV[f.vb], "V");
+        shared.log(format!("gain CH{} {range}/div: {}, factory {}", c + 1, f.gain, d.factory_gain(c, f.vb)));
+        ranges.push(format!("{range}/div was {:.1} % off, now {:.1} %", f.before * 100.0, f.after * 100.0));
+    }
+    calibration::save_gains(&file, &gains)?;
+    d.set_gains(&gains);
+    shared.own_calibration.store(true, Ordering::Relaxed);
+    Ok(format!(
+        "CH{} set from {volts} V: {}. Run the self-calibration again for the zero line of these ranges.",
+        c + 1,
+        ranges.join("; ")
+    ))
+}
+
 fn forget_calibration(shared: &Shared, d: &mut Vds1022) -> Result<String, String> {
     let file = calibration::path(&d.dev.serial).ok_or("no folder with a calibration")?;
     calibration::remove(&file)?;
+    if let Some(gains) = calibration::gain_path(&d.dev.serial) {
+        calibration::remove(&gains)?;
+    }
     d.set_zeros(&d.factory_zeros());
+    d.set_gains(&Default::default());
     shared.own_calibration.store(false, Ordering::Relaxed);
     Ok("The factory values are in use again.".into())
 }
@@ -618,7 +657,7 @@ impl Runner {
     /// Carry out a request for self-calibration. True if there was one.
     fn calibrate(&mut self) -> bool {
         let wanted = self.shared.calibration.lock().unwrap().clone();
-        if !matches!(wanted, CalState::Start | CalState::Reset) {
+        if !matches!(wanted, CalState::Start | CalState::Gain(..) | CalState::Reset) {
             return false;
         }
         let result = match &mut self.scope {
@@ -626,7 +665,10 @@ impl Runner {
             Some(d) if wanted == CalState::Reset => forget_calibration(&self.shared, d),
             Some(d) => {
                 *self.shared.calibration.lock().unwrap() = CalState::Running(0.0);
-                run_calibration(&self.shared, &self.ctx, d)
+                match wanted {
+                    CalState::Gain(c, volts) => run_gain_calibration(&self.shared, &self.ctx, d, c, volts),
+                    _ => run_calibration(&self.shared, &self.ctx, d),
+                }
             }
         };
         // The scope has to be set up again, and nothing collected before still holds.
@@ -635,7 +677,7 @@ impl Runner {
         self.averager.reset();
         let mut state = self.shared.calibration.lock().unwrap();
         // Unless it was cancelled.
-        if matches!(*state, CalState::Start | CalState::Reset | CalState::Running(_)) {
+        if matches!(*state, CalState::Start | CalState::Gain(..) | CalState::Reset | CalState::Running(_)) {
             *state = match result {
                 Ok(text) => CalState::Done(text),
                 Err(e) => CalState::Failed(e),
@@ -709,7 +751,17 @@ impl Runner {
             Some(Err(e)) => self.shared.log(format!("{e}; using the factory calibration")),
             _ => {}
         }
-        self.shared.own_calibration.store(matches!(own, Some(Ok(Some(_)))), Ordering::Relaxed);
+        let gains = calibration::gain_path(&d.dev.serial).map(|file| calibration::load_gains(&file));
+        match &gains {
+            Some(Ok(Some(gains))) => {
+                d.set_gains(gains);
+                self.shared.log("using the amplification set from a known voltage");
+            }
+            Some(Err(e)) => self.shared.log(format!("{e}; using the factory amplification")),
+            _ => {}
+        }
+        let any = matches!(own, Some(Ok(Some(_)))) || matches!(gains, Some(Ok(Some(_))));
+        self.shared.own_calibration.store(any, Ordering::Relaxed);
         if d.fpga_loaded()? {
             self.shared.log("FPGA firmware already loaded");
         } else {

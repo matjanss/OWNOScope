@@ -73,6 +73,18 @@ Done with a temporary test that sent raw commands, generator 1 kHz and 1370 Hz.
 | Trigger buffer, 5 ns to 2 µs/div | A copy of samples 2490 to 2589 of the record: no finer trigger time |
 | Converter codes with a sine, 200 captures, five ranges | No code missing (8 bits); even codes 1.7 times as often as odd on CH1, 0.75 on CH2 |
 
+Gain calibration on the scope, dry run without saving (CH1 held high by the generator,
+read as 3.2830 V with the factory values):
+
+| Asked for | 1 V/div (factory 849) | 2 V/div (factory 719) |
+| --- | --- | --- |
+| 3.2830 V | 849, 0.01 % | 719, 0.06 % |
+| 3.4143 V (+4 %) | 857, 0.14 % off after | 728, 0.02 % |
+| 3.1188 V (−5 %) | 838, 0.18 % | 710, 0.30 % |
+
+The value's effect: 20 steps up read 10 % more, 60 steps 35 % more (about 125 to 140
+steps double the reading).
+
 ## Looked at in screenshots (demo signal)
 
 Measurement table with statistics, math division, averaging, low-pass, zoom, spectrum
@@ -533,6 +545,11 @@ not wait for it.
       box and with `:MULTi:LEVel`; note the voltage. "Pass / fail": high while the mask
       test fails (unplug the signal), low while it passes and after it is switched off.
       If the level never changes, `SET_MULTI` bit 8 is wrong.
+- [ ] Gain calibration with a meter and a steady source (a battery, a bench supply) on
+      CH1 and CH2, probes ×1 or a direct lead: for example 20 mV, 200 mV, 1.5 V, 3.3 V and
+      12 V, which cover most ranges. Compare readings with the meter before and after,
+      then "Calibration… → Zero line", then check the same voltages again. "Use factory
+      values" brings the old readings back.
 - [ ] Alternate trigger on screen: two unrelated signals both stand still; the second
       level marker drags; the controls fit a 900 x 560 window.
 

@@ -206,7 +206,7 @@ pub fn selftest(demo: bool) -> Result<bool, String> {
 
 /// Calibrate the scope's zero line without the window, or go back to the factory
 /// values. Nothing may be connected to the inputs.
-pub fn calibrate(factory: bool) -> Result<(), String> {
+pub fn calibrate(wanted: CalState) -> Result<(), String> {
     let session = Session::start(Settings { source: SourcePref::Scope, running: false, ..Settings::default() });
     let started = Instant::now();
     loop {
@@ -223,13 +223,14 @@ pub fn calibrate(factory: bool) -> Result<(), String> {
         }
         std::thread::sleep(Duration::from_millis(20));
     }
-    *session.shared.calibration.lock().unwrap() = if factory { CalState::Reset } else { CalState::Start };
+    *session.shared.calibration.lock().unwrap() = wanted;
     let (mut shown, mut tenth) = (0, -1);
     loop {
         // The tables and the like, as they are logged.
         let state = session.shared.calibration.lock().unwrap().clone();
         let log = session.shared.log.lock().unwrap();
-        for line in log.iter().skip(shown).filter(|l| l.contains("zero CH") || l.contains("offset CH")) {
+        for line in log.iter().skip(shown).filter(|l| ["zero CH", "offset CH", "gain CH"].iter().any(|t| l.contains(t)))
+        {
             println!("{line}");
         }
         shown = log.len();
