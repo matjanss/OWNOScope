@@ -50,7 +50,7 @@ impl OscApp {
         let pal = self.screen_pal();
         let colours = self.screen_colours();
         let frame = self.frame.clone();
-        tool_window("Power").open(&mut open).default_size([480.0, 520.0]).show(ctx, |ui| {
+        tool_window("Power").default_pos([620.0, 50.0]).open(&mut open).default_size([480.0, 520.0]).show(ctx, |ui| {
             let Some(f) = frame else {
                 ui.label("Waiting for a capture.");
                 return;

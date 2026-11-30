@@ -75,7 +75,7 @@ impl OscApp {
         let warning = self.ui_pal().overload;
         let colours = self.screen_colours();
         let step = self.frame.as_ref().map_or(0.0, |f| f.dt);
-        tool_window("Jitter").open(&mut open).default_size([520.0, 420.0]).show(ctx, |ui| {
+        tool_window("Jitter").default_pos([600.0, 80.0]).open(&mut open).default_size([520.0, 420.0]).show(ctx, |ui| {
             let v = &mut self.jitter;
             ui.horizontal_wrapped(|ui| {
                 for c in 0..2 {

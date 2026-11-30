@@ -25,6 +25,9 @@ No Java, no Mono, no libusb: one Rust program for macOS (Apple silicon), Linux a
   set by hand or by a script
 - [Triggers made in software](#software-triggers): runt, window, timeout, two-channel
   pattern, zones drawn on the screen, and a value read by a decoder
+- Deeper analysis: [spectrogram](#spectrogram), [zoom FFT](#zoom-fft),
+  [eye diagram](#eye-diagram), [jitter](#jitter), and [power readings](#power) with ripple
+  and mains harmonics
 - Ranges and trigger level that [follow the signal](#following-the-signal) while it runs
 - A name for each channel, shown on screen and saved with captures and setups
 - Invert per channel (screen, trigger, readings, math and export all follow)
@@ -696,6 +699,7 @@ It covers levels, square waves and their readings, delay and phase, sine, spectr
 serial, I2C, SPI, CAN, LIN and 1-Wire decoding, the history, search, logger, mask test,
 cursor gating, reference comparison, spectrum quality, `--capture`, the Bode plot, math
 formulas, filters, the XY phase, probe compensation,
+the spectrogram, zoom FFT, eye diagram, jitter and power readings,
 pulses, pulse-width, slope, far-level, alternate and unwired external triggers, holdoff, auto set, Single, Force,
 roll mode, the software triggers, auto-ranging, remote control, the MCP tools and the
 self-test. Captures of failed tests are saved in `shots/bench/`. Close the

@@ -556,6 +556,21 @@ not wait for it.
 - [ ] Alternate trigger on screen: two unrelated signals both stand still; the second
       level marker drags; the controls fit a 900 x 560 window.
 
+### Deeper analysis (run 7)
+- [ ] The windows "Spectrogram…", "Eye diagram…", "Jitter…" and "Power…" in dark, light
+      and 900 x 560; save each one's CSV. (Spectrogram, eye and jitter seen in dark on the
+      demo signal, power only without a current.)
+- [ ] Spectrogram over captures while a generator's frequency changes; "Within the
+      capture" on a burst or a chirp; the pointer's reading matches the picture.
+- [ ] Zoom FFT in use: narrow the span, drag it, put the marker and cursors on a peak.
+- [ ] Eye diagram of real serial links (a UART from a microcontroller, one over a long
+      or loaded wire): found and typed bit rates, and how it looks when the eye closes.
+      A link whose shortest pulse is two bits needs the rate typed.
+- [ ] Jitter against a clean crystal oscillator: note the floor at several timebases.
+- [ ] Power with a real current shunt or probe and an isolated source (never the mains
+      directly): readings against a meter; harmonics of a low-voltage transformer's
+      secondary at 20 ms/div.
+
 ### Other platforms
 - [x] macOS (M4): download the release package; the scope connects, firmware downloads,
       live traces appear. (0.1.0, confirmed by the user 2026-11-29.)
