@@ -1806,6 +1806,24 @@ fn filters(rig: &mut Rig) -> Check {
     ))
 }
 
+/// The phase the XY view shows, for a known delay.
+fn xy_view_phase(rig: &mut Rig) -> Check {
+    let answer = rig.signal(&["pair 1000 delay=125000ns"])?;
+    let want = 360.0 * field(&answer, "delay")? * 1e-9 * field(&answer, "hz")?;
+    let mut seen = Vec::new();
+    for f in rig.capture(base(500e-6), CAPTURES)? {
+        let (Some(a), Some(b)) = (&f.ch[0], &f.ch[1]) else { return Err("a channel is off".into()) };
+        match measure::xy_phase(a, b, f.dt, [0.3; 2]) {
+            Some(measure::XyPhase::Lag(_, deg)) => {
+                near("phase", deg, want, 1.5)?;
+                seen.push(deg);
+            }
+            other => return Err(format!("no phase: {other:?}")),
+        }
+    }
+    Ok(format!("{:.2}° for {want:.2}°", seen.iter().sum::<f64>() / seen.len() as f64))
+}
+
 pub(super) fn all() -> Vec<Case> {
     let mut cases = vec![case("dc levels", dc_levels)];
     for (hz, duty) in [(50.0, 50.0), (1e3, 20.0), (100e3, 50.0), (1e6, 50.0), (10e6, 50.0)] {
@@ -1871,6 +1889,7 @@ pub(super) fn all() -> Vec<Case> {
     cases.push(case("bode by hand", bode_by_hand));
     cases.push(case("math formulas", math_formulas));
     cases.push(case("filters", filters));
+    cases.push(case("xy phase", xy_view_phase));
     cases
 }
 

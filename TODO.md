@@ -76,7 +76,10 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
       Done: One per channel, zero phase, 3 dB at the cut-offs, which can be typed.
       Gentle (first order for high-pass, second for the bands); within a record's
       length of its ends a narrow filter has not settled. Bench case "filters".
-- [ ] Phase reading in the XY view (OWA, SW)
+- [x] Phase reading in the XY view (OWA, SW)
+      Done: Between the strongest frequencies, said as "CH2 lags / leads CH1" (the same
+      sign as the Phase reading); says so when the frequencies differ or under 2.5
+      periods are on screen. Bench case "xy phase".
 - [ ] Image of the whole capture, not only the window (OWA, SW)
 - [ ] Keep the screen awake while connected (FB)
 

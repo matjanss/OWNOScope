@@ -40,6 +40,24 @@ const DB_DIVS: usize = 8;
 /// Longest list of frequencies shown.
 const COMPONENTS: usize = 20;
 
+/// The line about the phase under the XY figure, of the part of the capture between
+/// two times.
+fn xy_phase_text(f: &Frame, (from, to): (f64, f64)) -> Option<String> {
+    let (a, b) = (f.ch[0].as_ref()?, f.ch[1].as_ref()?);
+    let r = f.range(from, to, a.len().min(b.len()));
+    let least = [analysis::min_swing(&f.settings, 0), analysis::min_swing(&f.settings, 1)];
+    Some(match measure::xy_phase(&a[r.clone()], &b[r], f.dt, least) {
+        Some(measure::XyPhase::Lag(hz, deg)) => {
+            let way = if deg < 0.0 { "leads" } else { "lags" };
+            format!("At {}: CH2 {way} CH1 by {:.1}°", fmt_si(hz, "Hz"), deg.abs())
+        }
+        Some(measure::XyPhase::Frequencies(a, b)) => {
+            format!("No phase: CH1 {}, CH2 {}", fmt_si(a, "Hz"), fmt_si(b, "Hz"))
+        }
+        None => "No phase: needs a signal on both and 3 periods on screen".into(),
+    })
+}
+
 /// How the levels of the spectrum are written.
 #[derive(Clone, Copy)]
 struct Levels {
@@ -284,6 +302,9 @@ impl OscApp {
             None => "XY needs both channels switched on".into(),
         };
         pal.overlay_box(&clip, plot.left_top() + vec2(6.0, 6.0), Align2::LEFT_TOP, &label, pal.text);
+        if let Some(text) = self.frame.as_ref().and_then(|f| xy_phase_text(f, self.span())) {
+            pal.overlay_box(&clip, plot.left_bottom() + vec2(6.0, -6.0), Align2::LEFT_BOTTOM, &text, pal.text);
+        }
     }
 
     /// The part of a capture's chosen channel that the spectrum is about.
