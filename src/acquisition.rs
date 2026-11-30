@@ -432,13 +432,16 @@ struct Roll {
     watching: Option<(TriggerSettings, f64, Option<softtrig::Condition>)>,
     /// Earliest time, in seconds since the start, a trigger may happen at.
     armed: f64,
+    /// When a software trigger's condition was complete, while the screen right of
+    /// that moment fills.
+    pending: Option<f64>,
     /// A capture is being shown in Normal mode: the moving trace stays away.
     holding: bool,
 }
 
 impl Roll {
     fn new(s: &Settings) -> Self {
-        Roll { key: RollKey::of(s), started: Instant::now(), watching: None, armed: 0.0, holding: false }
+        Roll { key: RollKey::of(s), started: Instant::now(), watching: None, armed: 0.0, pending: None, holding: false }
     }
 
     /// Samples taken since the trace began, and for how long that has been.
@@ -447,6 +450,9 @@ impl Roll {
         ((seconds * s.sample_rate()) as u64, seconds)
     }
 }
+
+/// Times of samples are the computer's, and jitter by less than this.
+const SAME_MOMENT: f64 = 0.1;
 
 /// How long to wait between two looks at a rolling trace.
 fn roll_pause(s: &Settings) -> Duration {
@@ -703,7 +709,8 @@ impl Runner {
                 self.ctx.request_repaint_after(Duration::from_millis(200));
                 return;
             }
-            soft.condition.is_some()
+            // Roll mode's moving trace is no catch.
+            soft.condition.is_some() && !frame.rolling
         };
         // A single shot with averaging stops once the average is complete. Roll mode
         // does not average.
@@ -850,6 +857,7 @@ impl Runner {
             let from = if roll.watching.is_some() { now } else { 0.0 };
             roll.armed = from.max(before * dt);
             roll.watching = watched;
+            roll.pending = None;
             roll.holding = false;
         }
         let waiting = s.trigger.mode != TrigMode::Auto || soft.is_some();
@@ -861,7 +869,26 @@ impl Runner {
             };
             // When each sample was taken.
             let at = |x: f64| now - (len as f64 - 1.0 - x) * dt;
-            found = places.into_iter().find(|&x| x + after <= (len - 1) as f64 && at(x) >= roll.armed);
+            if soft.is_none() {
+                found = places.into_iter().find(|&x| x + after <= (len - 1) as f64 && at(x) >= roll.armed);
+            } else {
+                // What a software trigger saw may have scrolled out of sight, or no
+                // longer show, by the time the screen has filled: keep its moment.
+                if roll.pending.is_none() {
+                    roll.pending = places.iter().find(|&&x| at(x) >= roll.armed).map(|&x| at(x));
+                }
+                if let Some(moment) = roll.pending
+                    && moment + after * dt <= now
+                {
+                    let estimate = (len - 1) as f64 - (now - moment) / dt;
+                    // The same place in these samples, if it is still to be seen.
+                    let near = |x: &f64| (x - estimate).abs() * dt <= SAME_MOMENT;
+                    let nearest = |a: &f64, b: &f64| (a - estimate).abs().total_cmp(&(b - estimate).abs());
+                    let x = places.into_iter().filter(near).min_by(nearest).unwrap_or(estimate);
+                    found = (x >= 0.0).then_some(x);
+                    roll.pending = None;
+                }
+            }
             if let Some(x) = found {
                 // The next one after this capture is complete. The margin covers the
                 // jitter of the times, which are the computer's.
@@ -1040,6 +1067,80 @@ mod tests {
     fn pulses() -> Vec<f32> {
         // Rising crossings of 0.5 at 9.5, 29.5, 49.5.
         (0..60).map(|i| if i % 20 >= 10 { 1.0 } else { 0.0 }).collect()
+    }
+
+    #[test]
+    fn only_a_catch_ends_a_single_shot_of_a_software_trigger_in_roll_mode() {
+        let shared = Shared::new(Settings::default(), None);
+        let mut runner = Runner::new(shared.clone(), egui::Context::default());
+        let mut s = Settings { tdiv_idx: nearest_tdiv(500e-3), source: SourcePref::Demo, ..Settings::default() };
+        s.trigger.mode = TrigMode::Single;
+        *shared.settings.lock().unwrap() = s;
+        // Nothing reaches this window, so nothing is caught.
+        let kind = softtrig::Kind::Window;
+        let condition = softtrig::Condition { kind, low: 50.0, high: 60.0, ..Default::default() };
+        shared.soft.lock().unwrap().set(Some(condition));
+        runner.roll = Some(Roll::new(&s));
+        let flat = || [Some(vec![0.0; 2000]), None];
+        let f = runner.roll_frame(&s, flat(), 2.0, SourceKind::Demo).unwrap();
+        assert!(f.rolling);
+        runner.publish(f);
+        assert!(!shared.single_done.load(Ordering::Relaxed));
+        // A signal that enters it is.
+        let mut d = vec![0.0; 3000];
+        d[500..].fill(55.0);
+        shared.soft.lock().unwrap().set(Some(softtrig::Condition {
+            kind,
+            low: 50.0,
+            high: 60.0,
+            enters: true,
+            ..Default::default()
+        }));
+        runner.roll_frame(&s, flat(), 2.0, SourceKind::Demo);
+        let mut caught = None;
+        // The catch waits for the screen right of it to fill.
+        d.resize(5000, 55.0);
+        if let Some(f) = runner.roll_frame(&s, [Some(d), None], 20.0, SourceKind::Demo) {
+            caught = Some(f.rolling);
+            runner.publish(f);
+        }
+        assert_eq!(caught, Some(false));
+        assert!(shared.single_done.load(Ordering::Relaxed));
+    }
+
+    #[test]
+    fn a_timeout_longer_than_the_screen_before_the_trigger_is_still_caught() {
+        let shared = Shared::new(Settings::default(), None);
+        let mut runner = Runner::new(shared.clone(), egui::Context::default());
+        // 5 s on screen, 0.75 s of it before the trigger point; a timeout of 1 s.
+        let mut s = Settings { tdiv_idx: nearest_tdiv(500e-3), source: SourcePref::Demo, ..Settings::default() };
+        s.trigger.mode = TrigMode::Single;
+        let kind = softtrig::Kind::Timeout;
+        shared.soft.lock().unwrap().set(Some(softtrig::Condition { kind, time: 1.0, ..Default::default() }));
+        runner.roll = Some(Roll::new(&s));
+        // Edges every 100 samples until 10 s after the start, then nothing.
+        let samples = |now: f64| {
+            let first = (now * 1000.0) as usize - 5000;
+            let d: Vec<f32> =
+                (first..first + 5000).map(|n| if n < 10_000 && n / 100 % 2 == 1 { 3.3 } else { 0.0 }).collect();
+            [Some(d), None]
+        };
+        let mut caught = None;
+        for step in 0..100 {
+            let now = 8.0 + step as f64 * 0.1;
+            if let Some(f) = runner.roll_frame(&s, samples(now), now, SourceKind::Demo)
+                && !f.rolling
+            {
+                caught = Some((now, f.t0));
+                break;
+            }
+        }
+        // The last edge is at 10 s: the time is up at 11 s, and the screen right of
+        // that is full 4.25 s later.
+        let (now, t0) = caught.expect("no capture");
+        assert!((now - 15.25).abs() < 0.15, "{now}");
+        // The trigger point is where the time was up.
+        assert!((now - 4.999 - t0 - 11.0).abs() < 0.01, "{t0}");
     }
 
     #[test]

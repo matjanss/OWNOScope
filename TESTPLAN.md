@@ -498,7 +498,7 @@ not wait for it.
 - [ ] `--scpi` and `--mcp` on macOS and Windows.
 - [ ] Ctrl+C on `--scpi` leaves the scope usable by the next program.
 - [ ] `--selftest` and File → "Self-test…" with the probes disconnected: do the limits
-      (3 counts zero, 2 counts RMS) hold on every range, before and after
+      (3 counts zero; 2 counts RMS noise, or 1.5 mV where more) hold on every range, before and after
       self-calibration?
 
 ### Other platforms

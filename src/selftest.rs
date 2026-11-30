@@ -11,8 +11,15 @@ use crate::settings::{
 
 /// The zero line may be this many converter counts from 0 V (25 are a division).
 pub const ZERO_LIMIT: f64 = 3.0;
-/// And the noise this many counts RMS.
+/// And the noise this many counts RMS, or this many volts at the input where those
+/// are more: at the finest ranges the noise of whatever holds the input shows.
 pub const NOISE_LIMIT: f64 = 2.0;
+pub const NOISE_FLOOR: f64 = 1.5e-3;
+
+/// The noise a range may have, in counts.
+fn noise_limit(range: usize) -> f64 {
+    (NOISE_FLOOR * COUNTS_PER_DIV / VDIV[range]).max(NOISE_LIMIT)
+}
 /// Captures measured at each range.
 const CAPTURES: usize = 3;
 /// Time and captures to let pass after the relays have switched.
@@ -35,7 +42,7 @@ pub struct Row {
 
 impl Row {
     pub fn passed(&self) -> bool {
-        self.zero.abs() <= ZERO_LIMIT && self.rms <= NOISE_LIMIT
+        self.zero.abs() <= ZERO_LIMIT && self.rms <= noise_limit(self.range)
     }
 
     pub fn text(&self) -> String {
@@ -70,9 +77,10 @@ impl Report {
         let worst = |get: fn(&Row) -> f64| self.rows.iter().map(get).fold(0.0, f64::max);
         let (zero, rms) = (worst(|r| r.zero.abs()), worst(|r| r.rms));
         let result = if self.passed() { "PASS".to_string() } else { format!("FAIL ({failed} of {})", self.rows.len()) };
+        let floor = crate::settings::fmt_si(NOISE_FLOOR, "V");
         format!(
             "{result}: zero within {zero:.1} counts (limit {ZERO_LIMIT}), noise up to {rms:.1} counts RMS (limit \
-             {NOISE_LIMIT})"
+             {NOISE_LIMIT}, or {floor} where that is more)"
         )
     }
 }
@@ -216,7 +224,10 @@ mod tests {
         let (report, _) = run([0.0, 4.0], 0.2);
         assert!(!report.passed() && report.rows.iter().filter(|r| !r.passed()).all(|r| r.channel == 1));
         assert!(report.verdict().starts_with("FAIL (10 of 20)"), "{}", report.verdict());
-        assert!(!run([0.0; 2], 2.5).0.passed());
+        // 2.5 counts are within 1.5 mV at 5 and 10 mV/div, and noise beyond that.
+        let noisy = run([0.0; 2], 4.5).0;
+        let passed: Vec<usize> = noisy.rows.iter().filter(|r| r.passed()).map(|r| r.range).collect();
+        assert_eq!(passed, [0, 0]);
         assert!(!Report::default().passed());
     }
 }

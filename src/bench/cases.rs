@@ -1938,7 +1938,8 @@ fn soft_timeout_rolling(rig: &mut Rig) -> Check {
     let c = Condition { kind: SoftKind::Timeout, time: 1.0, levels: [HIGH / 2.0; 2], ..Condition::default() };
     rig.signal(&["square 1 10"])?;
     let mut s = base(500e-3);
-    s.trigger.mode = TrigMode::Single;
+    // Half the screen before the trigger point, so that the edge before it is in sight.
+    (s.trigger.mode, s.hpos) = (TrigMode::Single, 0.5);
     rig.scope.shared.soft.lock().unwrap().set(Some(c));
     let result = (|| {
         rig.scope.push(s);

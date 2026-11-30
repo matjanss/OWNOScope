@@ -26,8 +26,9 @@ const SKIP: u32 = 2;
 const SETTLE: f64 = 0.3;
 /// A signal taller than this many divisions gets a wider range.
 const TOO_TALL: f64 = 7.2;
-/// A signal lower than this many divisions gets a finer one, once it has stayed so.
-const TOO_SMALL: f64 = 2.0;
+/// A signal lower than this many divisions gets a finer one, if it fits there, once
+/// it has stayed so.
+const TOO_SMALL: f64 = 2.5;
 /// Divisions a signal takes up after a change, at most.
 const FITTED: f64 = 5.0;
 /// How long, and over how many captures, a signal has to stay small.
@@ -240,6 +241,9 @@ mod tests {
         let (bottom, top) = on_screen(&found, 0.0, 0.5);
         assert!(bottom >= -4.0 && top <= 4.0, "{bottom} {top}");
         assert_eq!(settle(s, RANGES, 0.0, 0.02).1, 0);
+        // Overshoot that takes a square wave past two divisions does not keep it there.
+        s.ch[0].vdiv_idx = 8;
+        assert_eq!(settle(s, RANGES, -0.4, 3.9).0.ch[0].vdiv_idx, 7);
         // A signal that fits stays as it is, and so does one nothing is asked about.
         s.ch[0].vdiv_idx = 7;
         assert_eq!(settle(s, RANGES, 0.0, 3.3).1, 0);

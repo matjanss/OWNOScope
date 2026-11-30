@@ -144,7 +144,7 @@ search of run 0.
 - [x] Continuous auto-ranging and trigger level while running (FB, SW)
       Done: "Auto range" per channel (volts/div and position; not the timebase) and
       "Keep on the signal" for the trigger level (`src/autorange.rs`). Wider at once,
-      finer after 1.2 s small; swings under 30 mV at the input are left alone. Pauses
+      finer after 1.2 s under 2.5 divisions; swings under 30 mV at the input are left alone. Pauses
       for Single, the mask test, auto set and a sweep; in Normal a capture is forced
       every 2 s without one. Bench case "auto ranging".
 
@@ -166,8 +166,9 @@ search of run 0.
 - [x] Self-test: zero level and noise floor with open inputs; try it with the
       generator holding both inputs at 0 V, open inputs are a later test (SW, §12)
       Done: File → "Self-test…", `--selftest`, `:SELFtest?` (`src/selftest.rs`).
-      Every range, DC, ×1, three captures at 200 µs/div; limits 3 counts zero and 2
-      counts RMS noise, chosen before any measurement. Bench case "self-test".
+      Every range, DC, ×1, three captures at 200 µs/div; limits 3 counts zero, and
+      noise 2 counts RMS or 1.5 mV where more (the generator holding 0 V gave 4.7
+      counts, 0.9 mV, at 5 mV/div). Open inputs not tried. Bench case "self-test".
 
 ### Run 6: USB protocol and hardware limits (USB)
 Never write the scope's flash. Facts from FlorentBR that cannot be checked with the

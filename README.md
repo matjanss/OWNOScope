@@ -267,7 +267,8 @@ File → "Self-test…", `ownoscope --selftest` or `:SELFtest?`: with nothing co
 the inputs, or both held at 0 V, it reads for every range of both channels (DC, ×1)
 where 0 V appears and how much noise there is, and fails a range whose zero is more
 than 3 converter counts off (25 counts are a division) or whose noise is above 2 counts
-RMS. It changes nothing and puts your settings back. A zero line that is off is mended
+RMS, or 1.5 mV RMS where that is more (5 and 10 mV/div, where the noise of whatever
+holds the input shows). It changes nothing and puts your settings back. A zero line that is off is mended
 by [self-calibration](#self-calibration).
 
 ## Pulse and slope triggers
@@ -309,7 +310,8 @@ The window says how many it looked at and kept.
 - No averaging while a software trigger is on.
 - A timeout is watched without gaps only in [roll mode](#roll-mode) (500 ms/div and
   slower), counted from an edge. At faster timebases a capture has to hold the whole
-  stop, so the time must be shorter than the screen.
+  stop, so the time must be shorter than the screen. In roll mode the catch shows
+  once the screen right of the trigger point has filled.
 - Zones need a trigger point, so there are none in roll mode.
 - The condition is kept between starts and in setups; it always starts switched off.
 
@@ -317,7 +319,7 @@ The window says how many it looked at and kept.
 
 - **Auto range** (in each channel's box) changes volts/div and position while the scope
   runs: wider as soon as the signal clips or outgrows the screen, back on screen when it
-  has left it, and finer once it has been lower than two divisions for over a second.
+  has left it, and finer once it has been lower than two and a half divisions for over a second (and fits the finer range).
   It leaves the timebase alone, and swings under 30 mV at the input (noise).
 - **Keep on the signal** (trigger box) moves the level to the middle of the trigger
   channel's signal once it is well away from it; for the slope trigger, both levels. In
