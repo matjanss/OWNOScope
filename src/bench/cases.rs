@@ -1768,7 +1768,8 @@ fn math_formulas(rig: &mut Rig) -> Check {
     near("half the sum, mean", sum, HIGH / 2.0, 0.15)?;
     // The area under a square wave of ±1.65 V rises and falls by 1.65 V × 500 µs.
     let area = math(&read("int(ch1 - mean(ch1))"), "integral, Vpp", |m| Some(m.vpp))?;
-    near("integral, peak to peak", area, HIGH / 2.0 * 500e-6, 6e-5)?;
+    // The record is a little longer than five periods, so its mean leaves a slope.
+    near("integral, peak to peak", area, HIGH / 2.0 * 500e-6, 2e-4)?;
     Ok(format!("XOR {hz:.0} Hz, AND {both:.3}, integral {} peak to peak", fmt_si(area, "Vs")))
 }
 
