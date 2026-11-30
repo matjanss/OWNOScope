@@ -85,6 +85,18 @@ impl OscApp {
             }
         }
 
+        // What a search found
+        for ((from, to), looked_at) in self.matches_on_screen() {
+            let (a, b) = (t_to_x(from), t_to_x(to));
+            let band = Rect::from_x_y_ranges((a - 1.0)..=(b + 1.0).max(a + 1.0), plot.y_range());
+            clip.rect_filled(band, 0.0, pal.delay.gamma_multiply(if looked_at { 0.30 } else { 0.12 }));
+            if looked_at {
+                let tip = pos2((a + b) / 2.0, plot.bottom() - 2.0);
+                let mark = vec![tip, tip + vec2(6.0, 10.0), tip + vec2(-6.0, 10.0)];
+                painter.add(egui::Shape::convex_polygon(mark, pal.delay, Stroke::NONE));
+            }
+        }
+
         // The part shown in the zoom window
         if self.s.zoom {
             let area = self.zoom_rect(plot, &t_to_x);

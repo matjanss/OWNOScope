@@ -15,6 +15,7 @@ mod history;
 mod measure;
 mod persistence;
 mod processing;
+mod search;
 mod settings;
 mod spectrum;
 #[cfg(test)]

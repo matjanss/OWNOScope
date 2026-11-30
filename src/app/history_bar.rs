@@ -115,6 +115,7 @@ impl OscApp {
                         ui.selectable_value(&mut self.play_rate, r, format!("{r}/s"));
                     }
                 });
+            ui.toggle_value(&mut self.show_search, "Search");
             let mut text = when.unwrap_or_default();
             if let Some((step, dead)) = gap {
                 text.push_str(&format!(
@@ -173,7 +174,7 @@ impl OscApp {
                     )
                     .on_hover_text("Between two captures the scope does not look: that is the dead time");
                 }
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     if ui
                         .add_enabled(n > 0, egui::Button::new("Save series…"))
                         .on_hover_text(format!(
@@ -188,6 +189,8 @@ impl OscApp {
                     if ui.button("Open series…").clicked() {
                         self.open_capture();
                     }
+                    ui.toggle_value(&mut self.show_search, "Search…")
+                        .on_hover_text("Find edges, pulses, runts or unusual readings in the captures");
                     if ui.add_enabled(n > 0, egui::Button::new("Clear")).clicked() {
                         self.shared.history.lock().unwrap().clear();
                         (self.viewing, self.playing) = (None, None);

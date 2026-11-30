@@ -34,6 +34,7 @@ mod keys;
 mod readouts;
 mod references;
 mod screen;
+mod search_window;
 mod theme;
 mod toolbar;
 mod trend;
@@ -117,6 +118,9 @@ pub struct Saved {
     trend: trend::TrendOf,
     /// Captures kept for looking back; 0 for none.
     history_length: usize,
+    search: crate::search::Query,
+    /// Search the capture history, not only the capture on screen.
+    search_history: bool,
 }
 
 impl Default for Saved {
@@ -165,6 +169,8 @@ impl Default for Saved {
             logic_trace: true,
             trend: Default::default(),
             history_length: crate::history::DEFAULT_LENGTH,
+            search: Default::default(),
+            search_history: true,
         }
     }
 }
@@ -227,6 +233,7 @@ impl Saved {
         s.fft_cursor = s.fft_cursor.map(|hz| if hz.is_finite() { hz.max(0.0) } else { 0.0 });
         s.delay.from_ch = s.delay.from_ch.min(1);
         s.delay.to_ch = s.delay.to_ch.min(1);
+        s.search.channel = s.search.channel.min(1);
         s.trend.trace = s.trend.trace.min(trend::DELAY);
         s.history_length = s.history_length.min(*crate::history::LENGTHS.last().unwrap());
     }
@@ -315,6 +322,8 @@ pub struct OscApp {
     playing: Option<Instant>,
     /// Captures played per second.
     play_rate: f64,
+    show_search: bool,
+    found: search_window::Found,
     screen: display::Screen,
     /// Whether the window is dark, as last drawn.
     dark: bool,
@@ -406,6 +415,8 @@ impl OscApp {
             viewing: None,
             playing: None,
             play_rate: 10.0,
+            show_search: false,
+            found: Default::default(),
             screen: Default::default(),
             dark: true,
             image_request: None,
@@ -638,6 +649,7 @@ impl OscApp {
         });
         self.log_window(&ctx);
         self.trend_window(&ctx);
+        self.search_window(&ctx);
         self.components_window(&ctx);
         self.decoded_window(&ctx);
         self.keys_window(&ctx);
@@ -1297,6 +1309,46 @@ mod tests {
         pass(&mut app);
         assert!(app.viewing.is_none());
         assert!(app.shared.history.lock().unwrap().frames().all(|f| f.source == SourceKind::Demo));
+        app.on_exit();
+    }
+
+    #[test]
+    fn a_search_stops_and_steps_through_its_matches() {
+        let mut app = draw(Saved::default(), [1360.0, 820.0]);
+        let ctx = egui::Context::default();
+        let pass = |app: &mut OscApp| {
+            let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
+            output.textures_delta.clear();
+        };
+        app.show_search = true;
+        pass(&mut app);
+        app.run_search();
+        pass(&mut app);
+        let captures = app.shared.history.lock().unwrap().len();
+        // The demo's 1 kHz square wave rises once or twice on a 2 ms screen.
+        let n = app.found.matches.len();
+        assert!(!app.st().running && n >= captures, "{n} in {captures}");
+        assert_eq!(app.found.at, Some(0));
+        assert_eq!(app.history_place().unwrap().0, 0);
+        assert!(!app.matches_on_screen().is_empty());
+        app.step_match(-1);
+        pass(&mut app);
+        assert_eq!((app.found.at, app.history_place().unwrap().0), (Some(n - 1), captures - 1));
+        app.step_match(1);
+        assert_eq!(app.found.at, Some(0));
+        // Readings, and the capture on screen alone.
+        for what in [crate::search::What::Reading, crate::search::What::Rarest, crate::search::What::Runt] {
+            app.s.search = crate::search::Query { what, max: Some(1.0), ..Default::default() };
+            app.run_search();
+            pass(&mut app);
+            assert_eq!(app.found.matches.is_empty(), app.found.at.is_none());
+        }
+        app.s.search_history = false;
+        app.s.search = Default::default();
+        app.run_search();
+        pass(&mut app);
+        let seq = app.frame.as_ref().unwrap().seq;
+        assert!(!app.found.matches.is_empty() && app.found.matches.iter().all(|m| m.seq == seq));
         app.on_exit();
     }
 

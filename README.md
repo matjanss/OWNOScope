@@ -41,6 +41,9 @@ No Java, no Mono, no libusb: one Rust program for macOS (Apple silicon), Linux a
   20 MB) are kept with their times. Stop, then step or play through them (PgUp /
   PgDn), see the time between two and how much of it went unseen, and save or open the
   series. With Normal triggering it stands in for segmented memory, with dead time
+- Search the capture or the whole history for edges, pulses by width, runts, readings
+  outside limits or the rarest values of a reading; matches are listed, marked on the
+  screen and stepped through (N / Shift N)
 - Time and level cursors, overload warning
 - "Measure between them" under the time cursors limits readings, statistics, delay and
   spectrum to that stretch of the signal; the rest of the screen is dimmed
@@ -103,6 +106,7 @@ Keyboard (F1 or the "Keys" button shows this list):
 | H | Trigger level to half of the signal |
 | C | Cursors: off / time / level |
 | PgUp PgDn | Capture history: one back / forth |
+| N / Shift N | Search: next / previous match |
 
 Keys are ignored while a control has the keyboard focus (for example while typing a number).
 

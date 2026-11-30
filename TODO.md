@@ -76,9 +76,13 @@ Items, most useful first:
       change of ranges or timebase starts the list again. Statistics and persistence
       ignore stepping. A series is one CSV file of whole records. Bench case "capture
       history".
-- [ ] Search and mark in the capture and the history: edges, pulse width, runt,
+- [x] Search and mark in the capture and the history: edges, pulse width, runt,
       frequency or any reading outside limits, the rarest value; step through the
       matches (SW, §17; after the history)
+      Done: Frequency limits are a case of readings outside limits. Searching stops
+      the scope; it looks between the cursors when those limit the readings. "Rarest"
+      lists the ten captures furthest from the median. Bench case "search" (runts in
+      simulation only).
 - [ ] Slow logger: readings over hours or days as a chart and CSV, with the computer
       kept awake (OWA, SW; gaps between captures are fine here, unlike gapless logging)
 - [ ] Mask test: a mask made from a capture with tolerances (also drawn zones),

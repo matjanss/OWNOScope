@@ -9,6 +9,7 @@ use crate::analysis::{self, Analysis};
 use crate::decode::{self, BOTH, FrameError, Parity, UartSettings, i2c, spi, spi::SpiSettings};
 use crate::export;
 use crate::measure::{self, ChanMeas, DelaySettings};
+use crate::search;
 use crate::settings::{
     Acquire, COUNTS_PER_DIV, Coupling, MathOp, Settings, Slope, SourcePref, TDIV, TrigKind, TrigMode, WidthIs,
     fmt_knob, fmt_si, nearest_tdiv,
@@ -275,6 +276,40 @@ fn capture_history(rig: &mut Rig) -> Check {
     }
     let mean = steps.iter().sum::<f64>() / steps.len() as f64;
     Ok(format!("8 kept, {} apart, {:.0} kB as a file", fmt_si(mean, "s"), text.len() as f64 / 1e3))
+}
+
+/// Pulses of two widths and a frequency that changes: the search finds each.
+fn search_events(rig: &mut Rig) -> Check {
+    rig.signal(&["clear", "pulse 1 200us 200us", "pulse 1 40us 200us", "pulse 1 200us 200us", "run"])?;
+    let mut s = base(200e-6);
+    s.trigger.mode = TrigMode::Normal;
+    (s.trigger.kind, s.trigger.width_is, s.trigger.width) = (TrigKind::Pulse, WidthIs::Shorter, 80e-6);
+    // Triggered at the end of the short pulse; the long one after it starts 400 µs on.
+    s.hpos = 0.5;
+    let frames = rig.capture(s, CAPTURES)?;
+    let refs: Vec<&Frame> = frames.iter().map(|f| &**f).collect();
+    let find = |q: search::Query| search::search(&refs, &q, s.t_left(), s.t_right());
+    let q = search::Query { what: search::What::Pulse, width: 80e-6, ..Default::default() };
+    let short = find(q);
+    if short.len() != CAPTURES {
+        return Err(format!("{} short pulses in {CAPTURES} captures", short.len()));
+    }
+    let long = find(search::Query { width_is: WidthIs::Equal, width: 200e-6, ..q });
+    if long.len() < CAPTURES {
+        return Err(format!("{} long pulses in {CAPTURES} captures", long.len()));
+    }
+    // Edges: both directions of three pulses at most, the short one's among them.
+    let edges = find(search::Query { either: true, ..Default::default() });
+    if edges.len() < 4 * CAPTURES {
+        return Err(format!("only {} edges", edges.len()));
+    }
+    // The DAC gives a level in between: a runt among full pulses is not possible with
+    // the generator's pattern, so only that none is found is checked.
+    let runts = find(search::Query { what: search::What::Runt, ..Default::default() });
+    if !runts.is_empty() {
+        return Err(format!("{} runts in full pulses: {}", runts.len(), runts[0].text));
+    }
+    Ok(format!("{} short, {} long pulses, {} edges", short.len(), long.len(), edges.len()))
 }
 
 fn spectrum_of_a_square(rig: &mut Rig) -> Check {
@@ -1284,6 +1319,7 @@ pub(super) fn all() -> Vec<Case> {
     cases.push(case("one channel", one_channel));
     cases.push(case("readings between cursors", gated_readings));
     cases.push(case("capture history", capture_history));
+    cases.push(case("search", search_events));
     cases.push(case("peak detect", peak_detect));
     cases.push(case("high resolution", high_resolution));
     cases

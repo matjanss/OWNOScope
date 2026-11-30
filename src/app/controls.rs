@@ -14,7 +14,7 @@ pub(super) fn level_to_signal(t: &mut TriggerSettings, low: f64, high: f64) {
 }
 
 /// A time that can be dragged or typed with its unit.
-fn time_value(seconds: &mut f64, range: std::ops::RangeInclusive<f64>) -> egui::DragValue<'_> {
+pub(super) fn time_value(seconds: &mut f64, range: std::ops::RangeInclusive<f64>) -> egui::DragValue<'_> {
     let (speed, now) = (*seconds * 0.01, *seconds);
     // A number typed without a unit means the unit now shown.
     let unit = if now < 1e-6 {
