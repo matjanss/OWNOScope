@@ -25,6 +25,9 @@ No Java, no Mono, no libusb: one Rust program for macOS (Apple silicon), Linux a
   set by hand or by a script
 - [Triggers made in software](#software-triggers): runt, window, timeout, two-channel
   pattern, zones drawn on the screen, and a value read by a decoder
+- Deeper analysis: [spectrogram](#spectrogram), [zoom FFT](#zoom-fft),
+  [eye diagram](#eye-diagram), [jitter](#jitter), and [power readings](#power) with ripple
+  and mains harmonics
 - Ranges and trigger level that [follow the signal](#following-the-signal) while it runs
 - A name for each channel, shown on screen and saved with captures and setups
 - Invert per channel (screen, trigger, readings, math and export all follow)
@@ -514,6 +517,67 @@ the next one: rounded corners mean under-compensated, peaks over-compensated, wi
 1 % of the step is good. Turn the screw; the helper says whether it is getting better
 or worse. Which way to turn differs between probes.
 
+## Zoom FFT
+
+With a narrow span in the spectrum view, "Finer steps in a narrow span" (on by default)
+computes the span itself at every pixel (chirp-Z transform), so a peak's frequency and
+level read between the steps of the whole transform. It does not separate components
+better: that takes a longer record (a slower timebase). Held spectra (average, peak and
+min hold) are drawn as before.
+
+## Spectrogram
+
+"Spectrogram…" draws spectra over time as colours: frequency across, time downwards.
+
+- **Over captures**: a row for each capture, up to 400, the newest at the bottom. A
+  change of ranges, timebase, channel or window starts again. Time between captures is
+  not to scale.
+- **Within the capture**: stretches of the capture on screen (128 to 2048 samples,
+  overlapping by three quarters), so a change within one record shows. Long stretches
+  give fine frequencies and coarse times.
+
+It uses the frequency span of the spectrum view; pointing at the picture reads
+frequency, level and time, and "Save values…" writes every row as CSV.
+
+## Eye diagram
+
+"Eye diagram…" lays the bits of a serial signal over each other. The program finds the
+bit clock from the signal's edges: the shortest time between two edges is taken as one
+bit, and whole numbers of bits between the others refine it. Tick "Bit rate" to give it
+instead, which is needed if the shortest pulse on screen is two or more bits. After more
+than 12 bits without an edge the clock takes a new phase, so asynchronous links work.
+Readings: bit rate, eye height and width, jitter of the edges about the clock, the two
+levels and Q. It needs at least 6 samples a bit (so signals up to some megabits per
+second) and some tens of bits on screen; it collects over every capture until the
+ranges, timebase, channel or rate change.
+
+## Jitter
+
+"Jitter…" times the edges of one signal over captures: periods, the change from one
+period to the next, time interval error (each edge against a steady clock fitted to its
+capture), and high and low widths, each with mean, RMS and peak-to-peak jitter, a
+histogram and CSV of all values. Both work on what is on screen. Edges are placed
+between samples, which for an edge faster than the sample spacing is only good to a
+sample, and noise on a slow edge adds jitter too: measure a clean source first to know
+the floor.
+
+## Power
+
+"Power…" reads the capture on screen:
+
+- **Ripple** of each channel: mean, RMS of the rest, and peak to peak (use AC coupling
+  and a finer range for small ripple on a high level; the mean is then about zero).
+- **Harmonics** of the mains (found between 45 and 65 Hz) or of a typed frequency: RMS
+  and percent for up to the 40th, THD, a bar chart and CSV. Show at least one period,
+  better ten (20 ms/div).
+- **Real and apparent power**, reactive power, power factor and the cosine between the
+  fundamentals, with the voltage on one channel and the current on the other (that
+  channel set to show Amps). Over whole periods where there is a fundamental.
+
+No limits of any standard are applied. **Never connect the probes to the mains
+directly**: the scope's grounds are joined to the computer's. Use an isolated current
+probe or transformer and a differential probe or a low-voltage transformer.
+
 ## Decoder files
 
 "Serial decode" → "List" → "Save CSV…" writes one line per result, in time order.
@@ -635,6 +699,7 @@ It covers levels, square waves and their readings, delay and phase, sine, spectr
 serial, I2C, SPI, CAN, LIN and 1-Wire decoding, the history, search, logger, mask test,
 cursor gating, reference comparison, spectrum quality, `--capture`, the Bode plot, math
 formulas, filters, the XY phase, probe compensation,
+the spectrogram, zoom FFT, eye diagram, jitter and power readings,
 pulses, pulse-width, slope, far-level, alternate and unwired external triggers, holdoff, auto set, Single, Force,
 roll mode, the software triggers, auto-ranging, remote control, the MCP tools and the
 self-test. Captures of failed tests are saved in `shots/bench/`. Close the

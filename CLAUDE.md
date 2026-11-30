@@ -58,8 +58,13 @@ Targets macOS (Apple silicon), Linux, Windows. No libusb, no Java/Mono.
   machine like auto set), `src/generator.rs` the signal generator over serial (used by
   the sweep and the bench)
 - `src/measure.rs` measurements and delay between edges (with statistics)
+- `src/spectrogram.rs`, `src/eye.rs` (bit clock recovery), `src/jitter.rs`,
+  `src/power.rs` pure parts of the analysis windows (zoom FFT is in `spectrum.rs`).
+  The record's first samples, left of the screen, can be junk: take
+  `Frame::on_screen`
 - `src/app/` window: `screen.rs` plot, `controls.rs` side panel, `readouts.rs`, `decoding.rs`, `toolbar.rs`, `display.rs`, `references.rs`,
   `trend.rs`, `history_bar.rs`, `search_window.rs`, `mask_window.rs`, `logger_window.rs`,
+  `spectrogram_window.rs`, `eye_window.rs`, `jitter_window.rs`, `power_window.rs`,
   `theme.rs` (dark and light palettes, settings window; draw colours come from here);
   `src/settings.rs` settings; `src/demo.rs` demo signal
 - `src/bench/` bench tests (`cases.rs`)
@@ -77,7 +82,8 @@ commands over USB serial; commands in its README. In that folder: `pio test -e n
   belong to the PSRAM.
 - Uploaded and checked 2026-11-29; uploaded again 2026-11-30 with the `can`, `lin` and
   `onewire` commands.
-- `--bench` has 131 tests (about 7 min; 130 passed 2026-11-30, "averaging" is marginal); the two
+- `--bench` has 136 tests (about 7 min; "averaging" and once "scpi over tcp" are
+  marginal, 2026-11-30); the two
   auto set bugs listed in TODO.md make single cases fail now and then.
   If many cases read the other channel, the probes are swapped; if only fast squares
   fail on one channel, look at its ground clip. Run it after changes to capture, trigger, readings,

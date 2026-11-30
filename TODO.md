@@ -207,12 +207,24 @@ present wiring are marked unverified in the code and in CLAUDE.md.
       Done: It does not (the trigger bytes repeat samples 2490..2589), so not built.
 
 ### Run 7: deeper analysis (SW)
-- [ ] Spectrogram / waterfall of spectra over time (SW, §15)
-- [ ] Zoom FFT (chirp-Z) for a narrow span at finer steps (SW, §15)
-- [ ] Eye diagram for slow signals, with the bit clock recovered (SW, §9)
-- [ ] Jitter of one signal: period and edge timing over captures (SW, §9)
-- [ ] Power readings: ripple, mains harmonics, real and apparent power (needs a current
+- [x] Spectrogram / waterfall of spectra over time (SW, §15)
+      Done: "Spectrogram…" window (`src/spectrogram.rs`), over captures or within one.
+      Bench case "spectrogram".
+- [x] Zoom FFT (chirp-Z) for a narrow span at finer steps (SW, §15)
+      Done: "Finer steps in a narrow span", used for the live spectrum when the span has
+      fewer bins than the plot has pixels. Bench case "zoom spectrum".
+- [x] Eye diagram for slow signals, with the bit clock recovered (SW, §9)
+      Done: "Eye diagram…" (`src/eye.rs`). The clock is fitted per capture (a new phase
+      after 12 bits without an edge), the rate found or typed; one channel, two levels.
+      Bench case "eye diagram" (UART at 9600).
+- [x] Jitter of one signal: period and edge timing over captures (SW, §9)
+      Done: "Jitter…" (`src/jitter.rs`): period, cycle to cycle, time interval error and
+      both widths, histogram and CSV. Bench case "jitter".
+- [x] Power readings: ripple, mains harmonics, real and apparent power (needs a current
       channel for power) (SW, §9)
+      Done: "Power…" (`src/power.rs`): ripple, harmonics of the mains or a typed
+      frequency, and power with a channel in amps. Bench case "power readings" (square
+      waves; no real current sensor yet).
 
 ## Backlog
 Not yet in a run. Most useful first.
@@ -258,6 +270,10 @@ Not yet in a run. Most useful first.
 - [ ] Bench case "averaging" fails now and then: the 100 kHz sine with Average 16 keeps
       94 to 97 % of its size, and the limit is 95 % (ten samples a period, aligned to
       whole samples). Align finer for this, or widen the limit
+
+- [ ] Bench case "scpi over tcp" once read CH2's square wave at 4.32 Vpp for 3.3
+      (2026-11-30, in the full run; three runs alone passed). Find out whether auto set
+      left a range or a capture was taken while settling
 
 ### Very low: narrow audience or doubtful
 - [ ] Channel power, occupied and adjacent-channel bandwidth (SW, §15)

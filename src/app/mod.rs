@@ -33,11 +33,14 @@ mod calibration_dialog;
 mod controls;
 mod decoding;
 mod display;
+mod eye_window;
 mod firmware_dialog;
 mod history_bar;
+mod jitter_window;
 mod keys;
 mod logger_window;
 mod mask_window;
+mod power_window;
 mod probe_window;
 mod readouts;
 mod references;
@@ -47,6 +50,7 @@ mod screen;
 mod search_window;
 mod selftest_dialog;
 mod softtrig_window;
+mod spectrogram_window;
 mod theme;
 mod toolbar;
 mod trend;
@@ -127,6 +131,8 @@ pub struct Saved {
     fft_excursion: f32,
     /// Draw the line below which 8 bits cannot be believed.
     fft_limit_line: bool,
+    /// Draw a narrow span in finer steps than the record's transform has.
+    fft_zoom: bool,
     /// Show THD, SNR and the like on the spectrum.
     fft_quality: bool,
     /// Spectrum in RMS volts or amps instead of dB.
@@ -211,6 +217,7 @@ impl Default for Saved {
             fft_reference: None,
             fft_excursion: 6.0,
             fft_limit_line: true,
+            fft_zoom: true,
             fft_quality: false,
             fft_linear: false,
             fft_db_unit: Default::default(),
@@ -452,6 +459,14 @@ pub struct OscApp {
     show_mask: bool,
     show_bode: bool,
     show_probe: bool,
+    show_eye: bool,
+    eye: eye_window::EyeView,
+    show_jitter: bool,
+    jitter: jitter_window::JitterView,
+    show_power: bool,
+    power: power_window::PowerView,
+    show_spectrogram: bool,
+    spectrogram: spectrogram_window::Spectrogram,
     probe_help: probe_window::ProbeHelp,
     bode: bode_window::BodeState,
     /// The spectrum over many captures, and the number of the last one in it.
@@ -571,6 +586,14 @@ impl OscApp {
             show_mask: false,
             show_bode: false,
             show_probe: false,
+            show_eye: false,
+            eye: Default::default(),
+            show_jitter: false,
+            jitter: Default::default(),
+            show_power: false,
+            power: Default::default(),
+            show_spectrogram: false,
+            spectrogram: Default::default(),
             probe_help: Default::default(),
             bode: Default::default(),
             spectrum_hold: Default::default(),
@@ -883,6 +906,10 @@ impl OscApp {
         self.mask_window(&ctx);
         self.bode_window(&ctx);
         self.probe_window(&ctx);
+        self.spectrogram_window(&ctx);
+        self.eye_window(&ctx);
+        self.jitter_window(&ctx);
+        self.power_window(&ctx);
         self.components_window(&ctx);
         self.decoded_window(&ctx);
         self.keys_window(&ctx);
@@ -894,6 +921,24 @@ impl OscApp {
         self.sync_remote(&ctx);
         self.push_settings();
     }
+}
+
+/// The captures like the one on screen that are newer than `seen`, which moves on to
+/// it: for what collects over captures. The capture thread keeps them, so none is
+/// missed while the window is not drawn. At first, only the one on screen.
+fn new_captures(shared: &Shared, newest: &Arc<Frame>, seen: &mut u64) -> Vec<Arc<Frame>> {
+    if *seen == newest.seq {
+        return Vec::new();
+    }
+    let mut frames = shared.history.lock().unwrap().newer_than(*seen);
+    if *seen == 0 || !frames.iter().any(|f| f.seq == newest.seq) {
+        frames = vec![newest.clone()];
+    }
+    *seen = newest.seq;
+    let like = analysis::comparable(newest);
+    // Not those that came after the one on screen: they follow when it does.
+    frames.retain(|f| f.seq <= newest.seq && analysis::comparable(f) == like);
+    frames
 }
 
 /// A window over the screen that opens clear of the toolbar and its buttons.
@@ -1424,6 +1469,74 @@ mod tests {
             output.textures_delta.clear();
         }
         app.on_exit();
+    }
+
+    #[test]
+    fn the_spectrogram_collects_captures_and_cuts_one_up() {
+        let ctx = egui::Context::default();
+        let mut s = Saved::default();
+        s.settings.source = SourcePref::Demo;
+        let mut app = OscApp::build(&ctx, s, None);
+        app.show_spectrogram = true;
+        let pass = |app: &mut OscApp| {
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| app.draw(ui));
+            output.textures_delta.clear();
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        };
+        let started = Instant::now();
+        while app.spectrogram.rows() < 4 {
+            assert!(started.elapsed().as_secs() < 20, "no rows arrived");
+            pass(&mut app);
+        }
+        app.spectrogram.look_within();
+        pass(&mut app);
+        assert!(app.spectrogram.rows() > 20);
+        app.on_exit();
+    }
+
+    #[test]
+    fn the_eye_and_jitter_windows_collect_the_demo_signal() {
+        let ctx = egui::Context::default();
+        let mut s = Saved::default();
+        s.settings.source = SourcePref::Demo;
+        // Several periods of the demo's 1 kHz.
+        s.settings.tdiv_idx = nearest_tdiv(500e-6);
+        let mut app = OscApp::build(&ctx, s, None);
+        (app.show_eye, app.show_jitter) = (true, true);
+        let started = Instant::now();
+        while app.eye.captures() < 3 || app.jitter.captures() < 3 {
+            assert!(started.elapsed().as_secs() < 20, "nothing collected");
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| app.draw(ui));
+            output.textures_delta.clear();
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        app.on_exit();
+    }
+
+    #[test]
+    fn the_power_window_draws_with_and_without_a_current() {
+        for current in [false, true] {
+            let ctx = egui::Context::default();
+            let mut s = Saved::default();
+            s.settings.source = SourcePref::Demo;
+            s.settings.tdiv_idx = nearest_tdiv(500e-6);
+            s.settings.ch[1].current = current;
+            let mut app = OscApp::build(&ctx, s, None);
+            app.show_power = true;
+            app.power.use_typed(1000.0);
+            let started = Instant::now();
+            let mut passes = 0;
+            while passes < 10 || app.frame.is_none() {
+                assert!(started.elapsed().as_secs() < 20, "no captures arrived");
+                let screen = Rect::from_min_size(Pos2::ZERO, [1360.0, 820.0].into());
+                let input = egui::RawInput { screen_rect: Some(screen), ..Default::default() };
+                let mut output = ctx.run_ui(input, |ui| app.draw(ui));
+                output.textures_delta.clear();
+                passes += 1;
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            app.on_exit();
+        }
     }
 
     #[test]

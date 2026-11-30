@@ -170,6 +170,14 @@ impl OscApp {
                     .on_hover_text("Gain and phase of CH2 against CH1 over frequency");
                 ui.toggle_value(&mut self.show_probe, "Probe compensation…")
                     .on_hover_text("Judge a square wave while turning a probe's screw");
+                ui.toggle_value(&mut self.show_spectrogram, "Spectrogram…")
+                    .on_hover_text("Spectra over time, as a waterfall picture");
+                ui.toggle_value(&mut self.show_eye, "Eye diagram…")
+                    .on_hover_text("Lay the bits of a serial signal over each other");
+                ui.toggle_value(&mut self.show_jitter, "Jitter…")
+                    .on_hover_text("How steady a signal's periods and edges are");
+                ui.toggle_value(&mut self.show_power, "Power…")
+                    .on_hover_text("Ripple, mains harmonics, real and apparent power");
             });
             self.connection_box(ui);
         });
@@ -937,6 +945,10 @@ impl OscApp {
                             }
                         }
                     });
+                    ui.checkbox(&mut s.fft_zoom, "Finer steps in a narrow span").on_hover_text(
+                        "Zoom FFT (chirp-Z): the span is computed at every pixel, so a peak and its level \
+                         read finely. Two frequencies must still be as far apart as before to show as two",
+                    );
                     ui.checkbox(&mut s.fft_limit_line, "8-bit limit line")
                         .on_hover_text("45 dB below the strongest: what lies lower may be the converter's own doing");
                     ui.checkbox(&mut s.fft_quality, "Quality: THD, SNR, SINAD, SFDR, ENOB")

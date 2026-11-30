@@ -54,6 +54,9 @@ and those that need you, the scope and some signals (section "Your tests").
 | 2026-11-30 | Run 6: `cargo test`: 289 tests, including the external and alternate trigger words, alignment of alternating channels, multi port words and the gain calibration in simulation | Pass |
 | 2026-11-30 | Run 6: `--bench` on the scope: 131 cases, 130 passed in 416 s; "averaging" read the averaged 100 kHz sine at 94.4 % (limit 95 %), then 95.3 to 97.2 % in four runs alone | Pass but for that |
 
+| 2026-11-30 | Run 7: `cargo test`: 305 tests, including the waterfall, the zoom FFT against a direct sum, bit clock recovery, eye and jitter on simulated data, mains frequency, harmonics and power, and the new windows drawn without a display | Pass |
+| 2026-11-30 | Run 7: `--bench` on the scope: 136 cases, 133 passed in 432 s. "power readings" read 49.86 Hz for 50 (the fit is now weighted; passed 3 of 3 after it, 50.00 Hz), "scpi over tcp" read CH2 at 4.32 Vpp once (passed 3 of 3 alone), "auto set on CH2" is the known bug in TODO.md | Pass but for those |
+
 **Averaging and rise time.** An edge faster than the sample spacing always gave a
 trigger point halfway between two samples. Averaging then moved each capture by that
 half sample with linear interpolation, which turned a one-sample step into two. It now
@@ -555,6 +558,21 @@ not wait for it.
       values" brings the old readings back.
 - [ ] Alternate trigger on screen: two unrelated signals both stand still; the second
       level marker drags; the controls fit a 900 x 560 window.
+
+### Deeper analysis (run 7)
+- [ ] The windows "Spectrogram…", "Eye diagram…", "Jitter…" and "Power…" in dark, light
+      and 900 x 560; save each one's CSV. (Spectrogram, eye and jitter seen in dark on the
+      demo signal, power only without a current.)
+- [ ] Spectrogram over captures while a generator's frequency changes; "Within the
+      capture" on a burst or a chirp; the pointer's reading matches the picture.
+- [ ] Zoom FFT in use: narrow the span, drag it, put the marker and cursors on a peak.
+- [ ] Eye diagram of real serial links (a UART from a microcontroller, one over a long
+      or loaded wire): found and typed bit rates, and how it looks when the eye closes.
+      A link whose shortest pulse is two bits needs the rate typed.
+- [ ] Jitter against a clean crystal oscillator: note the floor at several timebases.
+- [ ] Power with a real current shunt or probe and an isolated source (never the mains
+      directly): readings against a meter; harmonics of a low-voltage transformer's
+      secondary at 20 ms/div.
 
 ### Other platforms
 - [x] macOS (M4): download the release package; the scope connects, firmware downloads,

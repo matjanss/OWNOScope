@@ -140,7 +140,7 @@ pub(super) fn time_chart(
 }
 
 /// Bars that count how often values came in `BINS` steps from the lowest to the highest.
-fn histogram_chart(
+pub(super) fn histogram_chart(
     ui: &mut Ui,
     pal: &theme::Palette,
     size: egui::Vec2,

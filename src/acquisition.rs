@@ -93,6 +93,14 @@ impl Frame {
 
     /// The value of a trace `d` of this capture at a time, between two samples by a
     /// straight line. `None` outside the record and in gaps.
+    /// Channel `c`'s samples across the screen the capture was made for, and the time
+    /// of the first. The record's samples beside the screen are not all good.
+    pub fn on_screen(&self, c: usize) -> Option<(f64, &[f32])> {
+        let d = self.ch[c].as_ref()?;
+        let r = self.range(self.settings.t_left(), self.settings.t_right(), d.len());
+        Some((self.t0 + r.start as f64 * self.dt, &d[r]))
+    }
+
     pub fn value_at(&self, d: &[f32], t: f64) -> Option<f64> {
         let x = (t - self.t0) / self.dt;
         if d.is_empty() || !(0.0..=(d.len() - 1) as f64).contains(&x) {
