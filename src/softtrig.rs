@@ -15,15 +15,21 @@ pub enum Kind {
     Runt,
     /// The signal leaving or entering the band between two levels.
     Window,
+    /// No edge, or no change from one level, for longer than a time.
+    Timeout,
+    /// Both channels high or low as asked.
+    Pattern,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 2] = [Kind::Runt, Kind::Window];
+    pub const ALL: [Kind; 4] = [Kind::Runt, Kind::Window, Kind::Timeout, Kind::Pattern];
 
     pub fn label(self) -> &'static str {
         match self {
             Kind::Runt => "Runt",
             Kind::Window => "Window",
+            Kind::Timeout => "Timeout",
+            Kind::Pattern => "Pattern",
         }
     }
 
@@ -31,8 +37,38 @@ impl Kind {
         match self {
             Kind::Runt => "A pulse that crosses one level and comes back without reaching the other",
             Kind::Window => "The signal leaving or entering the band between two levels",
+            Kind::Timeout => "A signal that stops: no edge, or high or low, for longer than a time",
+            Kind::Pattern => "Both channels high or low as asked, at the moment that becomes true",
         }
     }
+}
+
+/// What a timeout waits for to stay as it is.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub enum Quiet {
+    /// No edge in either direction.
+    #[default]
+    Either,
+    High,
+    Low,
+}
+
+/// What a pattern asks of one channel.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub enum Want {
+    #[default]
+    Any,
+    High,
+    Low,
+}
+
+/// How long a pattern has to hold.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub enum Lasts {
+    #[default]
+    Any,
+    Longer,
+    Shorter,
 }
 
 /// What a capture has to hold to be kept.
@@ -48,11 +84,30 @@ pub struct Condition {
     pub high: f64,
     /// The window trigger fires on entering the band, otherwise on leaving it.
     pub enters: bool,
+    /// The time of the timeout and of a pattern that must last, in seconds.
+    pub time: f64,
+    pub quiet: Quiet,
+    pub pattern: [Want; 2],
+    pub lasts: Lasts,
+    /// The level between high and low for timeout and pattern, per channel.
+    pub levels: [f64; 2],
 }
 
 impl Default for Condition {
     fn default() -> Self {
-        Condition { kind: Kind::Runt, channel: 0, rising: true, low: 0.8, high: 2.5, enters: false }
+        Condition {
+            kind: Kind::Runt,
+            channel: 0,
+            rising: true,
+            low: 0.8,
+            high: 2.5,
+            enters: false,
+            time: 1e-3,
+            quiet: Quiet::Either,
+            pattern: [Want::High, Want::High],
+            lasts: Lasts::Any,
+            levels: [1.5; 2],
+        }
     }
 }
 
@@ -66,10 +121,13 @@ impl Condition {
         };
         finite(&mut self.low, 0.8);
         finite(&mut self.high, 2.5);
+        self.levels.iter_mut().for_each(|v| finite(v, 1.5));
+        self.time = if self.time.is_finite() { self.time.clamp(*TIMES.start(), *TIMES.end()) } else { 1e-3 };
     }
 
     /// The condition in words.
-    pub fn text(&self, unit: &str) -> String {
+    pub fn text(&self, units: [&str; 2]) -> String {
+        let unit = units[self.channel];
         let ch = format!("CH{}", self.channel + 1);
         let (low, high) = (self.low.min(self.high), self.low.max(self.high));
         let (low, high) = (fmt_si(low, unit), fmt_si(high, unit));
@@ -80,9 +138,43 @@ impl Condition {
                 let does = if self.enters { "enters" } else { "leaves" };
                 format!("{ch} {does} {low} to {high}")
             }
+            Kind::Timeout => {
+                let level = fmt_si(self.levels[self.channel], unit);
+                let what = match self.quiet {
+                    Quiet::Either => format!("without an edge at {level}"),
+                    Quiet::High => format!("above {level}"),
+                    Quiet::Low => format!("below {level}"),
+                };
+                format!("{ch} {what} for {}", fmt_si(self.time, "s"))
+            }
+            Kind::Pattern => {
+                let parts: Vec<String> = (0..2)
+                    .filter_map(|c| {
+                        let side = match self.pattern[c] {
+                            Want::Any => return None,
+                            Want::High => "above",
+                            Want::Low => "below",
+                        };
+                        Some(format!("CH{} {side} {}", c + 1, fmt_si(self.levels[c], units[c])))
+                    })
+                    .collect();
+                let lasting = match self.lasts {
+                    Lasts::Any => String::new(),
+                    Lasts::Longer => format!(" for longer than {}", fmt_si(self.time, "s")),
+                    Lasts::Shorter => format!(" for less than {}", fmt_si(self.time, "s")),
+                };
+                if parts.is_empty() {
+                    "Choose high or low for a channel".into()
+                } else {
+                    format!("{}{lasting}", parts.join(" and "))
+                }
+            }
         }
     }
 }
+
+/// Times a timeout or a pattern takes, in seconds.
+pub const TIMES: std::ops::RangeInclusive<f64> = 50e-9..=500.0;
 
 /// A stretch of a capture, in seconds from its trigger: where what was looked for
 /// begins and where it is complete.
@@ -131,9 +223,68 @@ fn window_crossings(d: &[f32], low: f64, high: f64, hyst: f64, enters: bool) -> 
     found
 }
 
+/// A signal as high (true) or low around a level, with hysteresis.
+fn high_low(d: &[f32], level: f64, hyst: f64) -> Vec<bool> {
+    let (level, hyst) = (level as f32, hyst as f32);
+    // Before it has been clearly on one side, the level itself decides.
+    let start = d.iter().find(|&&v| (v - level).abs() > hyst).or(d.first());
+    let mut high = start.is_some_and(|&v| v > level);
+    d.iter()
+        .map(|&v| {
+            if v > level + hyst {
+                high = true;
+            } else if v < level - hyst {
+                high = false;
+            }
+            high
+        })
+        .collect()
+}
+
+/// Stretches of equal values: where each begins and ends, and the value.
+fn runs(d: &[bool]) -> impl Iterator<Item = (usize, usize, bool)> + '_ {
+    let mut from = 0;
+    std::iter::from_fn(move || {
+        let &value = d.get(from)?;
+        let to = d[from..].iter().position(|&v| v != value).map_or(d.len(), |n| from + n);
+        let run = (from, to, value);
+        from = to;
+        Some(run)
+    })
+}
+
+/// Where a signal stayed as it was for `samples` samples: where that began and where
+/// the time was up. With `after_edge` only stretches that an edge began count.
+fn timeouts(high: &[bool], quiet: Quiet, samples: usize, after_edge: bool) -> Vec<(usize, usize)> {
+    let wanted = |value: bool| match quiet {
+        Quiet::Either => true,
+        Quiet::High => value,
+        Quiet::Low => !value,
+    };
+    runs(high)
+        .filter(|&(from, to, value)| wanted(value) && to - from > samples && (!after_edge || from > 0))
+        .map(|(from, _, _)| (from, from + samples))
+        .collect()
+}
+
+/// Where a pattern became true and, as it must last, held long enough or briefly
+/// enough: where it began and where that was known.
+fn patterns(holds: &[bool], lasts: Lasts, samples: usize) -> Vec<(usize, usize)> {
+    runs(holds)
+        // What already held when the capture began did not become true in it.
+        .filter(|&(from, _, value)| value && from > 0)
+        .filter_map(|(from, to, _)| match lasts {
+            Lasts::Any => Some((from, from)),
+            Lasts::Longer => (to - from > samples).then_some((from, from + samples)),
+            Lasts::Shorter => (to < holds.len() && to - from < samples).then_some((from, to)),
+        })
+        .collect()
+}
+
 /// What the condition finds between the times `from` and `to` of a capture; `None`
 /// when the capture is not one to keep.
 pub fn find(f: &Frame, c: &Condition, from: f64, to: f64) -> Option<Vec<Span>> {
+    let samples = (c.time / f.dt).round().max(1.0) as usize;
     let spans = match c.kind {
         Kind::Runt => {
             let d = f.ch[c.channel].as_ref()?;
@@ -157,6 +308,28 @@ pub fn find(f: &Frame, c: &Condition, from: f64, to: f64) -> Option<Vec<Span>> {
                 .into_iter()
                 .map(|i| (t(i), t(i)))
                 .collect()
+        }
+        Kind::Timeout => {
+            let d = f.ch[c.channel].as_ref()?;
+            let r = f.range(from, to, d.len());
+            let t = |i: usize| f.t0 + (r.start + i) as f64 * f.dt;
+            let high = high_low(&d[r.clone()], c.levels[c.channel], hysteresis(f, c.channel));
+            // A rolling trace shifts its beginning along: only an edge dates a stretch.
+            timeouts(&high, c.quiet, samples, f.rolling).into_iter().map(|(a, b)| (t(a), t(b))).collect()
+        }
+        Kind::Pattern => {
+            let asked: Vec<usize> = (0..2).filter(|&n| c.pattern[n] != Want::Any).collect();
+            let first = f.ch[*asked.first()?].as_ref()?;
+            let r = f.range(from, to, first.len());
+            let t = |i: usize| f.t0 + (r.start + i) as f64 * f.dt;
+            let mut holds = vec![true; r.len()];
+            for n in asked {
+                let d = f.ch[n].as_ref()?.get(r.clone())?;
+                let high = high_low(d, c.levels[n], hysteresis(f, n));
+                let want = c.pattern[n] == Want::High;
+                holds.iter_mut().zip(high).for_each(|(h, v)| *h &= v == want);
+            }
+            patterns(&holds, c.lasts, samples).into_iter().map(|(a, b)| (t(a), t(b))).collect()
         }
     };
     (!spans.is_empty()).then_some(spans)
@@ -283,6 +456,48 @@ mod tests {
         let noisy: Vec<f32> = (0..1000).map(|i| 2.5 + if i % 2 == 0 { 0.05 } else { -0.05 }).collect();
         assert!(find(&capture(noisy), &c, 0.0, 1.0).is_none());
         assert!(find(&capture(signal(1.8, &[])), &c, 0.0, 1.0).is_none());
+    }
+
+    #[test]
+    fn a_timeout_waits_for_a_signal_that_stops() {
+        let c = Condition { kind: Kind::Timeout, time: 150.0 * DT, ..Condition::default() };
+        // Edges every 50 samples, and a pause from 400 to 700, low.
+        let pulses = [(100, 150, 3.3), (200, 250, 3.3), (300, 350, 3.3), (350, 400, 3.3), (700, 750, 3.3)];
+        let f = capture(signal(0.0, &pulses));
+        // The pause, and the end of the record after 750.
+        let spans = find(&f, &c, 0.0, 1.0).unwrap();
+        let samples: Vec<(usize, usize)> =
+            spans.iter().map(|s| ((s.0 / DT).round() as usize, (s.1 / DT).round() as usize)).collect();
+        assert_eq!(samples, [(400, 550), (750, 900)]);
+        assert!(find(&f, &Condition { quiet: Quiet::High, ..c.clone() }, 0.0, 1.0).is_none());
+        assert!(find(&f, &Condition { quiet: Quiet::Low, ..c.clone() }, 0.0, 1.0).is_some());
+        assert!(find(&f, &Condition { time: 400.0 * DT, ..c.clone() }, 0.0, 1.0).is_none());
+        // A dead signal is a timeout in a capture, but has no edge to date it from in a
+        // rolling trace.
+        let mut dead = capture(signal(0.0, &[]));
+        assert!(find(&dead, &c, 0.0, 1.0).is_some());
+        dead.rolling = true;
+        assert!(find(&dead, &c, 0.0, 1.0).is_none());
+        let roll = places(&c, &Settings::default(), DT, &f.ch);
+        assert_eq!(roll, [550.0, 900.0]);
+    }
+
+    #[test]
+    fn a_pattern_fires_when_both_channels_come_to_it() {
+        let c = Condition { kind: Kind::Pattern, ..Condition::default() };
+        // Both high from 200 to 300, and from 500 to 900.
+        let a = signal(0.0, &[(100, 300, 3.3), (500, 900, 3.3)]);
+        let b = signal(0.0, &[(200, 400, 3.3), (450, 950, 3.3)]);
+        let f = frame(Settings::default(), [Some(a), Some(b)]);
+        assert_eq!(at(&f, &c), [200, 500]);
+        assert_eq!(at(&f, &Condition { lasts: Lasts::Longer, time: 200.0 * DT, ..c.clone() }), [500]);
+        assert_eq!(at(&f, &Condition { lasts: Lasts::Shorter, time: 200.0 * DT, ..c.clone() }), [200]);
+        assert_eq!(at(&f, &Condition { pattern: [Want::High, Want::Low], ..c.clone() }), [100]);
+        // One channel alone, and no channel at all.
+        assert_eq!(at(&f, &Condition { pattern: [Want::Any, Want::High], ..c.clone() }), [200, 450]);
+        assert!(find(&f, &Condition { pattern: [Want::Any; 2], ..c.clone() }, 0.0, 1.0).is_none());
+        // A channel that is off cannot match.
+        assert!(find(&capture(signal(3.3, &[])), &c, 0.0, 1.0).is_none());
     }
 
     #[test]

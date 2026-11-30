@@ -1,8 +1,9 @@
 //! The software trigger's window, what it marks on the screen, and keeping the
 //! capture thread told.
 
+use super::controls::time_value;
 use super::*;
-use crate::softtrig::{self, Condition, Kind};
+use crate::softtrig::{self, Condition, Kind, Lasts, Quiet, TIMES, Want};
 
 /// What the window says about every software trigger.
 const FEWER: &str = "Made in software: the program looks through the captures the scope hands out and keeps \
@@ -12,6 +13,21 @@ const FEWER: &str = "Made in software: the program looks through the captures th
 /// A level in the unit of a channel with `per_div` of it to a division.
 fn level<'a>(v: &'a mut f64, per_div: f64, unit: &'static str) -> egui::DragValue<'a> {
     egui::DragValue::new(v).speed(per_div * 0.02).custom_formatter(move |v, _| fmt_si(v, unit))
+}
+
+/// A level between high and low, with a button that puts it in the middle of the
+/// signal.
+fn level_row(ui: &mut Ui, name: &str, v: &mut f64, channel: ChannelSettings, meas: Option<measure::ChanMeas>) {
+    ui.label(name);
+    ui.horizontal(|ui| {
+        ui.add(level(v, channel.vdiv(), channel.unit()));
+        if ui.small_button("50 %").on_hover_text("Middle of the signal on screen").clicked()
+            && let Some(m) = meas
+        {
+            *v = (m.vmin + m.vmax) / 2.0;
+        }
+    });
+    ui.end_row();
 }
 
 impl OscApp {
@@ -54,13 +70,16 @@ impl OscApp {
         let st = self.s.settings;
         let meas = self.analysis.meas;
         let c = &mut self.s.soft;
-        ui.label("Channel");
-        ui.horizontal(|ui| {
-            for ch in 0..2 {
-                ui.selectable_value(&mut c.channel, ch, RichText::new(format!("CH{}", ch + 1)).color(colours.ch(ch)));
-            }
-        });
-        ui.end_row();
+        if c.kind != Kind::Pattern {
+            ui.label("Channel");
+            ui.horizontal(|ui| {
+                for ch in 0..2 {
+                    let name = RichText::new(format!("CH{}", ch + 1)).color(colours.ch(ch));
+                    ui.selectable_value(&mut c.channel, ch, name);
+                }
+            });
+            ui.end_row();
+        }
         match c.kind {
             Kind::Runt => {
                 ui.label("Pulse");
@@ -77,6 +96,46 @@ impl OscApp {
                     ui.selectable_value(&mut c.enters, true, "Enters");
                 });
                 ui.end_row();
+            }
+            Kind::Timeout => {
+                ui.label("Stays");
+                ui.horizontal(|ui| {
+                    ui.selectable_value(&mut c.quiet, Quiet::Either, "Without an edge");
+                    ui.selectable_value(&mut c.quiet, Quiet::High, "High");
+                    ui.selectable_value(&mut c.quiet, Quiet::Low, "Low");
+                });
+                ui.end_row();
+                ui.label("Longer than");
+                ui.add(time_value(&mut c.time, TIMES));
+                ui.end_row();
+                let n = c.channel;
+                level_row(ui, "Level", &mut c.levels[n], st.ch[n], meas[n]);
+                return;
+            }
+            Kind::Pattern => {
+                for n in 0..2 {
+                    ui.label(RichText::new(format!("CH{}", n + 1)).color(colours.ch(n)));
+                    ui.horizontal(|ui| {
+                        ui.selectable_value(&mut c.pattern[n], Want::Any, "Any");
+                        ui.selectable_value(&mut c.pattern[n], Want::High, "High");
+                        ui.selectable_value(&mut c.pattern[n], Want::Low, "Low");
+                    });
+                    ui.end_row();
+                    if c.pattern[n] != Want::Any {
+                        level_row(ui, "  level", &mut c.levels[n], st.ch[n], meas[n]);
+                    }
+                }
+                ui.label("Lasting");
+                ui.horizontal(|ui| {
+                    ui.selectable_value(&mut c.lasts, Lasts::Any, "Any time");
+                    ui.selectable_value(&mut c.lasts, Lasts::Longer, "Longer");
+                    ui.selectable_value(&mut c.lasts, Lasts::Shorter, "Shorter");
+                    if c.lasts != Lasts::Any {
+                        ui.add(time_value(&mut c.time, TIMES));
+                    }
+                });
+                ui.end_row();
+                return;
             }
         }
         let source = st.ch[c.channel];
@@ -124,8 +183,21 @@ impl OscApp {
                 self.soft_rows(ui);
             });
             ui.separator();
-            let unit = self.s.settings.ch[self.s.soft.channel].unit();
-            ui.label(RichText::new(self.s.soft.text(unit)).strong());
+            let units = self.s.settings.ch.map(|c| c.unit());
+            ui.label(RichText::new(self.s.soft.text(units)).strong());
+            let c = &self.s.soft;
+            let timed = c.kind == Kind::Timeout || (c.kind == Kind::Pattern && c.lasts != Lasts::Any);
+            // A stretch longer than what is looked at can never be seen.
+            let looked = HDIVS * self.s.settings.tdiv();
+            if timed && c.time >= looked {
+                let longer =
+                    format!("The time is longer than the {} on screen: choose a slower timebase.", fmt_si(looked, "s"));
+                ui.label(RichText::new(longer).color(self.ui_pal().overload));
+            } else if c.kind == Kind::Timeout && !self.s.settings.roll() {
+                let hint = "At this timebase a stop is seen only when a capture holds it. From 500 ms/div on \
+                            (roll mode) the signal is watched without gaps.";
+                ui.label(RichText::new(hint).weak().small());
+            }
             if self.soft_on {
                 ui.label(RichText::new(self.soft_counts()).monospace());
             }

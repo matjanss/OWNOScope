@@ -22,7 +22,7 @@ use crate::settings::{
     Acquire, COUNTS_PER_DIV, Coupling, Filter, MathOp, Settings, Slope, SourcePref, TDIV, TrigKind, TrigMode, WidthIs,
     fmt_knob, fmt_si, nearest_tdiv,
 };
-use crate::softtrig::{self, Condition, Kind as SoftKind};
+use crate::softtrig::{self, Condition, Kind as SoftKind, Lasts, Want};
 use crate::spectrum::{self, Hold, TraceMode, Window};
 use crate::sweep;
 
@@ -1916,6 +1916,76 @@ fn soft_window(rig: &mut Rig) -> Check {
     Ok(format!("nothing of {looked} below the top; leaving and entering kept"))
 }
 
+fn soft_timeout(rig: &mut Rig) -> Check {
+    // A steady square has an edge every 50 µs; a burst ends in 1.6 ms of silence.
+    let c = Condition { kind: SoftKind::Timeout, time: 200e-6, levels: [HIGH / 2.0; 2], ..Condition::default() };
+    rig.signal(&["square 1 10000"])?;
+    let s = base(100e-6);
+    let looked = soft_nothing(rig, s, &c)?;
+    rig.signal(&["off", "clear", "pulse 1 20us 20us count=10", "run period=2ms"])?;
+    soft_capture(rig, s, &c, CAPTURES)?;
+    Ok(format!("nothing of {looked} while it ran; the stop of a burst kept"))
+}
+
+/// A signal that stops while the trace rolls.
+fn soft_timeout_rolling(rig: &mut Rig) -> Check {
+    let c = Condition { kind: SoftKind::Timeout, time: 1.0, levels: [HIGH / 2.0; 2], ..Condition::default() };
+    rig.signal(&["square 1 10"])?;
+    let mut s = base(500e-3);
+    s.trigger.mode = TrigMode::Single;
+    rig.scope.shared.soft.lock().unwrap().set(Some(c));
+    let result = (|| {
+        rig.scope.push(s);
+        // The trace rolls and nothing is caught while the signal runs.
+        std::thread::sleep(Duration::from_secs(4));
+        if rig.scope.shared.single_done.load(Ordering::Relaxed) {
+            return Err("caught a timeout while the signal ran".to_string());
+        }
+        rig.signal(&["off"])?;
+        let stopped = Instant::now();
+        while !rig.scope.shared.single_done.load(Ordering::Relaxed) {
+            if stopped.elapsed() > Duration::from_secs(12) {
+                return Err("the stop of the signal was not caught".into());
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let f = rig.scope.latest().ok_or("no capture")?;
+        rig.last = Some(f.clone());
+        let d = f.ch[0].as_ref().ok_or("CH1 is off")?;
+        let edges = measure::edges(d, f.t0, f.dt, HIGH / 2.0, 0.2, Slope::Rising);
+        let last = *edges.last().ok_or("no edge in the capture")?;
+        // The trigger point is a second after the last edge of either direction.
+        near("time from the last rising edge", -last, 1.05, 0.1)?;
+        Ok(format!(
+            "caught {:.2} s after the stop, the last edge {:.2} s before",
+            stopped.elapsed().as_secs_f64(),
+            -last
+        ))
+    })();
+    rig.scope.shared.soft.lock().unwrap().set(None);
+    result
+}
+
+fn soft_pattern(rig: &mut Rig) -> Check {
+    // CH1 high and CH2 still low for the 100 µs the second is late.
+    let answer = rig.signal(&["pair 1000 delay=100us"])?;
+    let delay = field(&answer, "delay")? * 1e-9;
+    let s = base(200e-6);
+    let c = Condition {
+        kind: SoftKind::Pattern,
+        pattern: [Want::High, Want::Low],
+        levels: [HIGH / 2.0; 2],
+        lasts: Lasts::Longer,
+        time: delay * 0.5,
+        ..Condition::default()
+    };
+    soft_capture(rig, s, &c, CAPTURES)?;
+    soft_nothing(rig, s, &Condition { time: delay * 1.5, ..c.clone() })?;
+    soft_nothing(rig, s, &Condition { lasts: Lasts::Shorter, time: delay * 0.5, ..c.clone() })?;
+    soft_capture(rig, s, &Condition { lasts: Lasts::Shorter, time: delay * 1.5, ..c }, CAPTURES)?;
+    Ok(format!("kept and refused by how long the pattern held ({:.1} µs)", delay * 1e6))
+}
+
 pub(super) fn all() -> Vec<Case> {
     let mut cases = vec![case("dc levels", dc_levels)];
     for (hz, duty) in [(50.0, 50.0), (1e3, 20.0), (100e3, 50.0), (1e6, 50.0), (10e6, 50.0)] {
@@ -1985,6 +2055,9 @@ pub(super) fn all() -> Vec<Case> {
     cases.push(case("probe corners", probe_corners));
     cases.push(case("software runt trigger", soft_runt));
     cases.push(case("software window trigger", soft_window));
+    cases.push(case("software timeout trigger", soft_timeout));
+    cases.push(case("software timeout rolling", soft_timeout_rolling));
+    cases.push(case("software pattern trigger", soft_pattern));
     cases
 }
 

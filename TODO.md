@@ -124,7 +124,13 @@ search of run 0.
       see no others), marks the match on screen and says how many a second it looks
       at. Single runs the scope in Normal underneath; no averaging meanwhile; off at
       each start. Bench cases "software runt trigger" and "software window trigger".
-- [ ] Timeout trigger (needs roll mode) and two-channel pattern trigger (SW, §4)
+- [x] Timeout trigger (needs roll mode) and two-channel pattern trigger (SW, §4)
+      Done: Timeout: no edge, or high or low, for longer than a time; without gaps in
+      roll mode (500 ms/div and slower, where an edge has to date the stretch), and
+      within a capture at faster timebases, which the window says. Pattern: CH1 and
+      CH2 high, low or any as it becomes true, lasting any time, longer or shorter.
+      Bench cases "software timeout trigger", "software timeout rolling" and
+      "software pattern trigger".
 - [ ] Zone trigger: the trace must pass, or stay clear of, a drawn area (SW, §4)
 - [ ] Protocol trigger after decoding: a byte, address or identifier (SW, §4)
 - [ ] Continuous auto-ranging and trigger level while running (FB, SW)

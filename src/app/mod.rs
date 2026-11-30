@@ -1796,6 +1796,13 @@ mod tests {
         (app.s.soft.kind, app.s.soft.low, app.s.soft.high) = (Kind::Window, 1.0, 2.0);
         draw_until(&mut app, &ctx, "captures kept", |a| a.frame.as_ref().is_some_and(|f| f.seq > shown + 20));
         assert!(!app.soft_spans().is_empty());
+        // Every kind draws.
+        for kind in Kind::ALL {
+            app.s.soft.kind = kind;
+            let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
+            output.textures_delta.clear();
+        }
+        (app.s.soft.kind, app.s.soft.low, app.s.soft.high) = (Kind::Window, 1.0, 2.0);
         // Single stops on a match.
         app.single();
         draw_until(&mut app, &ctx, "the single shot", |a| !a.st().running);
