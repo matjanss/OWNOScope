@@ -163,8 +163,8 @@ pub struct ChannelSettings {
     pub on: bool,
     pub vdiv_idx: usize,
     pub coupling: Coupling,
-    /// Probe attenuation, one of `PROBES`.
-    pub probe: u16,
+    /// Probe attenuation, within `PROBE_RANGE`.
+    pub probe: f64,
     /// Position of the 0 V line in divisions from the centre (+ is up).
     pub offset_div: f64,
     /// Software low-pass cut-off in hertz; 0 is off.
@@ -184,7 +184,7 @@ impl Default for ChannelSettings {
             on: true,
             vdiv_idx: 7,
             coupling: Coupling::DC,
-            probe: 1,
+            probe: 1.0,
             offset_div: 0.0,
             low_pass: 0.0,
             invert: false,
@@ -246,7 +246,7 @@ impl ChannelSettings {
 
     /// Displayed units for one volt at the scope's input.
     pub fn scale(&self) -> f64 {
-        self.probe as f64 * self.units_per_volt()
+        self.probe * self.units_per_volt()
     }
 
     /// Effective volts (or amps) per division.
@@ -319,9 +319,10 @@ impl Settings {
     pub fn sanitize(&mut self) {
         for c in &mut self.ch {
             c.vdiv_idx = c.vdiv_idx.min(VDIV.len() - 1);
-            if !PROBES.contains(&c.probe) {
-                c.probe = 1;
+            if !c.probe.is_finite() {
+                c.probe = 1.0;
             }
+            c.probe = c.probe.clamp(*PROBE_RANGE.start(), *PROBE_RANGE.end());
             c.offset_div = c.offset_div.clamp(-4.0, 4.0);
             if !c.volts_per_amp.is_finite() {
                 c.volts_per_amp = ChannelSettings::default().volts_per_amp;
@@ -504,7 +505,9 @@ pub const SENSITIVITIES: [f64; 7] = [0.001, 0.01, 0.05, 0.1, 0.5, 1.0, 10.0];
 pub const SENSITIVITY_RANGE: std::ops::RangeInclusive<f64> = 1e-6..=1e4;
 
 /// Probe attenuations on offer.
-pub const PROBES: [u16; 7] = [1, 10, 20, 50, 100, 500, 1000];
+pub const PROBES: [f64; 7] = [1.0, 10.0, 20.0, 50.0, 100.0, 500.0, 1000.0];
+/// Probe ratios that can be typed in: from an amplifier to a high-voltage probe.
+pub const PROBE_RANGE: std::ops::RangeInclusive<f64> = 0.001..=100_000.0;
 
 /// Choices for averaging and the low-pass filter.
 pub const AVERAGES: [u16; 7] = [1, 2, 4, 8, 16, 32, 64];
@@ -601,7 +604,7 @@ mod tests {
     #[test]
     fn current_display_converts_volts_to_amps() {
         // A 0.1 ohm shunt behind a x10 probe: 1 V/div at the input is 100 A/div.
-        let mut c = ChannelSettings { probe: 10, vdiv_idx: 7, ..ChannelSettings::default() };
+        let mut c = ChannelSettings { probe: 10.0, vdiv_idx: 7, ..ChannelSettings::default() };
         assert_eq!((c.vdiv(), c.unit()), (10.0, "V"));
         c.current = true;
         assert_eq!(c.unit(), "A");

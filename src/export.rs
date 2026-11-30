@@ -242,7 +242,7 @@ mod tests {
     #[test]
     fn the_settings_travel_with_the_file() {
         let mut s = Settings { tdiv_idx: 11, hpos: 0.4, average: 16, ..Settings::default() };
-        s.ch[0] = crate::settings::ChannelSettings { vdiv_idx: 5, probe: 10, invert: true, ..s.ch[0] };
+        s.ch[0] = crate::settings::ChannelSettings { vdiv_idx: 5, probe: 10.0, invert: true, ..s.ch[0] };
         s.ch[1].current = true;
         s.ch[1].volts_per_amp = 0.5;
         s.ch[1].low_pass = 1e3;

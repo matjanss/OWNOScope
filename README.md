@@ -8,7 +8,7 @@ No Java, no Mono, no libusb: one Rust program for macOS (Apple silicon), Linux a
 ## What it does
 
 - Live two-channel display (10 × 8 divisions), Run / Stop / Single
-- Volts/div 5 mV … 5 V (×1 … ×1000 probe), DC / AC / GND coupling, position
+- Volts/div 5 mV … 5 V (probe ratio ×1, ×10 or any typed from ×0.001 to ×100000), DC / AC / GND coupling, position
 - Either channel can be switched off altogether, in the scope too: about a third more
   captures per second with one (the highest sample rate stays 100 MS/s)
 - Time/div 5 ns … 100 s, trigger point anywhere on screen (at 5 and 10 ns the screen

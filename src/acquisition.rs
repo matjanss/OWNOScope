@@ -1140,7 +1140,7 @@ mod tests {
         let s = slow(TrigMode::Auto);
         let mut other = s;
         (other.hpos, other.trigger.level, other.trigger.mode) = (0.7, 2.0, TrigMode::Normal);
-        (other.ch[0].probe, other.ch[0].low_pass) = (10, 100.0);
+        (other.ch[0].probe, other.ch[0].low_pass) = (10.0, 100.0);
         assert_eq!(RollKey::of(&s), RollKey::of(&other));
         for change in [
             |s: &mut Settings| s.tdiv_idx += 1,

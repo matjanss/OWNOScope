@@ -1789,6 +1789,12 @@ mod tests {
         let mut back: Saved = eframe::get_value(&store, "k").unwrap();
         back.tidy();
         assert!(back.settings == s.settings && back.persist == s.persist && back.decode_on);
+        // A typed ratio, and a whole number as earlier versions stored it.
+        let whole = store.0["k"].replace("probe:1.0,", "probe:20,");
+        assert!(whole.contains("probe:20,"), "{whole}");
+        store.0.insert("k".into(), whole);
+        assert_eq!(eframe::get_value::<Saved>(&store, "k").unwrap().settings.ch[1].probe, 20.0);
+        eframe::set_value(&mut store, "k", &s);
         // As the version before stored them.
         let old = store.0["k"].replace("tdiv:1e-8,", "tdiv_idx:12,");
         assert!(old.contains("tdiv_idx:12"), "{old}");
@@ -1808,11 +1814,11 @@ mod tests {
     #[test]
     fn out_of_range_values_are_pulled_back() {
         let mut s = Settings { tdiv_idx: 999, hpos: 7.0, ..Settings::default() };
-        s.ch[0].probe = 3;
+        s.ch[0].probe = f64::NAN;
         s.ch[0].volts_per_amp = 0.0;
         s.ch[0].on = false;
         s.sanitize();
-        assert_eq!((s.tdiv_idx, s.hpos, s.ch[0].probe), (TDIV.len() - 1, 1.0, 1));
+        assert_eq!((s.tdiv_idx, s.hpos, s.ch[0].probe), (TDIV.len() - 1, 1.0, 1.0));
         assert_eq!(s.trigger.source, 1);
         assert!(s.ch[0].volts_per_amp > 0.0);
     }

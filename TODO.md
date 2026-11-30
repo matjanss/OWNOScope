@@ -112,7 +112,10 @@ Items, most useful first:
       Done: Of the strongest tone in the capture on screen, from a Blackman-Harris
       transform whatever window is shown; harmonics 2 to 10, aliases folded. ENOB is
       scaled to the full range. Bench: the DAC's sine reads THD 0.7 %, SINAD 32 dB.
-- [ ] Any probe ratio typed in, not only the fixed list (SW, §2)
+- [x] Any probe ratio typed in, not only the fixed list (SW, §2)
+      Done: A field next to ×1 and ×10 (list of usual ratios beside it); settings
+      saved with whole ratios still load. No bench case: the generator cannot tell one
+      ratio from another.
 - [ ] Compare with a reference: difference trace and a number for how far apart they
       are (SW, §17; shares its tolerances
       with the mask test)

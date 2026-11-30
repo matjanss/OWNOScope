@@ -244,7 +244,7 @@ impl OscApp {
                         c + 1,
                         fmt_knob(cs.vdiv(), cs.unit()),
                         cpl,
-                        if cs.probe > 1 { format!(" ×{}", cs.probe) } else { String::new() },
+                        if cs.probe != 1.0 { format!(" ×{}", cs.probe) } else { String::new() },
                         if cs.invert { " INV" } else { "" },
                         if cs.current { format!(" {}/A", fmt_knob(cs.volts_per_amp, "V")) } else { String::new() }
                     ),
