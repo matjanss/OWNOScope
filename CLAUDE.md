@@ -38,6 +38,9 @@ Targets macOS (Apple silicon), Linux, Windows. No libusb, no Java/Mono.
 - `src/softtrig.rs` triggers made in software (the capture thread drops captures that
   do not match; in roll mode it gives the trigger places), `src/autorange.rs` ranges and
   level that follow the signal
+- `src/scpi.rs` remote commands on the capture thread's shared state (no files touched),
+  `src/server.rs` the TCP port (this computer only unless allowed; web requests cut
+  off), `src/app/remote.rs`
 - `src/formula.rs` math expressions (`MathOp::Formula`, kept `Copy` in a fixed buffer),
   `src/picture.rs` SVG of a whole capture
 - `src/convert.rs` export formats, `src/report.rs` the HTML report (filled in by

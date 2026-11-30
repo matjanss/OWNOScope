@@ -28,7 +28,9 @@ mod picture;
 mod probecomp;
 mod processing;
 mod report;
+mod scpi;
 mod search;
+mod server;
 mod settings;
 mod softtrig;
 mod spectrum;
@@ -50,6 +52,13 @@ fn main() -> eframe::Result {
     let mut open = None;
     if args.iter().any(|a| a == "--probe") {
         probe(args.iter().any(|a| a == "--download-firmware"));
+        return Ok(());
+    }
+    if args.iter().any(|a| a == "--scpi") {
+        if let Err(e) = scpi_command(&args[1..]) {
+            eprintln!("FAILED: {e}");
+            std::process::exit(1);
+        }
         return Ok(());
     }
     // Before --autoset, which can be asked for with it.
@@ -142,6 +151,9 @@ fn main() -> eframe::Result {
   --capture <file.csv>      capture without the window, print the readings; takes
                             --setup <file.json>, --autoset, --count <n>, --json,
                             --timeout <seconds> and --demo
+  --scpi [port]             remote control (SCPI over TCP, port 5025) without the
+                            window; takes --demo, and --allow-network to let other
+                            computers connect
   --trigger-check           with a signal on CH1: test the trigger at every timebase
   --calibrate               with nothing on the inputs: calibrate the zero line
   --factory                 with --calibrate: go back to the factory calibration
@@ -208,6 +220,26 @@ fn main() -> eframe::Result {
         options,
         Box::new(move |cc| Ok(Box::new(app::OscApp::new(cc, screenshot, setup, open)))),
     )
+}
+
+/// `--scpi`: remote control without the window, until the program is ended.
+fn scpi_command(args: &[String]) -> Result<(), String> {
+    let mut port = server::PORT;
+    let (mut network, mut demo) = (false, false);
+    let mut rest = args.iter().peekable();
+    while let Some(a) = rest.next() {
+        match a.as_str() {
+            "--scpi" => {
+                if let Some(value) = rest.next_if(|v| !v.starts_with("--")) {
+                    port = value.parse().map_err(|_| format!("{value:?} is no port number"))?;
+                }
+            }
+            "--allow-network" => network = true,
+            "--demo" => demo = true,
+            other => return Err(format!("--scpi does not take {other:?}")),
+        }
+    }
+    headless::serve(port, network, demo)
 }
 
 /// `--capture`: captures without the window.

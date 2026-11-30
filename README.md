@@ -335,6 +335,46 @@ For scripts:
 - JSON values are in volts, amps, seconds and hertz, ratios such as the duty cycle from
   0 to 1; a reading that a capture lacks is `null`.
 
+## Remote control (SCPI)
+
+Programs can set the scope and read captures over TCP, one line of commands at a time,
+in the style of SCPI. Either with the window (File → Settings → "Listen for SCPI
+commands over TCP", off unless ticked) or without one:
+
+    ownoscope --scpi                # port 5025, this computer only
+    ownoscope --scpi 6000 --demo    # another port, the demo signal
+    ownoscope --scpi --allow-network
+
+**There is no password.** The program listens on this computer only unless you let
+other computers in; then anyone on the network can set the scope and read its captures.
+Commands cannot read or write files. A setup file cannot switch remote control on.
+
+Commands take the short form (capitals below) or the long one, in any case; several go
+on a line with `;` between them. Numbers may carry a unit and a prefix (`2ms`,
+`500mV`). A command with `?` answers with one line; if it fails the line is empty and
+`:SYSTem:ERRor?` says why.
+
+| Command | |
+| --- | --- |
+| `*IDN?` `*RST` `*OPC?` | who it is, default settings, wait until settings are in effect |
+| `:RUN` `:STOP` `:SINGle` `:FORCe` | |
+| `:AUToset` `:AUToset?` | auto set; with `?` it answers with what it found |
+| `:ACQuire:MODE SAMPle\|PEAK\|HRESolution`, `:ACQuire:AVERage <n>` | |
+| `:CHANnel<n>:DISPlay ON\|OFF`, `:SCALe <per div>`, `:POSition <divisions>`, `:COUPling DC\|AC\|GND`, `:PROBe <ratio>`, `:INVert ON\|OFF` | a scale becomes the nearest range |
+| `:TIMebase:SCALe <s per div>`, `:TIMebase:POSition <0 to 1>` | the position is where the trigger sits on screen |
+| `:TRIGger:SOURce CH1\|CH2`, `:MODE AUTO\|NORMal\|SINGle`, `:TYPE EDGE\|PULSe\|SLOPe`, `:SLOPe POSitive\|NEGative`, `:LEVel <v>[,<v2>]`, `:WHEN LONGer\|EQUal\|SHORter`, `:WIDTh <s>`, `:HOLDoff <s>` | |
+| `:TRIGger:STATus?` | `RUN`, `WAIT` or `STOP` |
+| `:CAPTure? [seconds]` | wait for a new capture and hold it: the queries below read that one until a setting changes or `:CAPTure:RELease`. Answers `1` |
+| `:MEASure:<reading>? [CH<n>]` | `FREQuency PERiod VPP VMAX VMIN MEAN RMS TOP BASE AMPLitude DUTY NDUTy PWIDth NWIDth RISE FALL OVERshoot PREShoot PHASe CREst PFACtor`; `9.9E37` where there is none |
+| `:MEASure:ALL? [CH<n>]`, `:MEASure:DELay?` | all readings as `NAME=value`; delay from CH1 rising to CH2 rising |
+| `:WAVeform:SOURce CH<n>`, `:WAVeform:FORMat ASCii\|REAL` | |
+| `:WAVeform:PREamble? [CH<n>]` | samples, seconds between them, time of the first, unit, triggered (0 or 1) |
+| `:WAVeform:DATA? [CH<n>]` | the samples on screen: numbers with commas, or with `REAL` a definite-length block of little-endian 32-bit floats |
+| `:SYSTem:ERRor?`, `:SYSTem:SETTings?` | the oldest error; all settings as JSON |
+
+Without a held capture each query waits for a new one made with the settings as they
+are (the last one when stopped).
+
 ## Capture files
 
 "Save CSV" writes the part of the capture on screen. The first line,

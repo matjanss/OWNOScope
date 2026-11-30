@@ -41,6 +41,7 @@ mod mask_window;
 mod probe_window;
 mod readouts;
 mod references;
+mod remote;
 mod report_gather;
 mod screen;
 mod search_window;
@@ -161,6 +162,7 @@ pub struct Saved {
     /// Ranges that follow the signal, per channel, and a trigger level that does.
     auto_range: [bool; 2],
     auto_level: bool,
+    remote: remote::RemoteSetup,
     /// What the software trigger looks for. Whether it is on is not kept.
     soft: crate::softtrig::Condition,
 }
@@ -234,6 +236,7 @@ impl Default for Saved {
             soft: Default::default(),
             auto_range: [false; 2],
             auto_level: false,
+            remote: Default::default(),
         }
     }
 }
@@ -243,6 +246,8 @@ impl Saved {
     pub fn read(path: &std::path::Path) -> Result<Saved, String> {
         let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
         let mut s: Saved = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+        // A file does not get to open this computer to remote control.
+        s.remote = Default::default();
         s.tidy();
         Ok(s)
     }
@@ -418,6 +423,8 @@ pub struct OscApp {
     show_search: bool,
     show_soft: bool,
     follow: crate::autorange::AutoRange,
+    /// The remote control port as asked for, and how opening it went.
+    server: Option<(remote::RemoteSetup, Result<crate::server::Server, String>)>,
     /// When the last capture came, or one was forced to have one to look at.
     followed: Instant,
     /// Keep only the captures the software trigger matches.
@@ -540,6 +547,7 @@ impl OscApp {
             show_search: false,
             show_soft: false,
             follow: Default::default(),
+            server: None,
             followed: Instant::now(),
             soft_on: false,
             drawing_trigger_zone: false,
@@ -791,6 +799,7 @@ impl eframe::App for OscApp {
     }
 
     fn on_exit(&mut self) {
+        self.server = None;
         self.shared.quit.store(true, Ordering::Relaxed);
         // Wait for the capture thread, so it can stop the scope before we leave.
         if let Some(t) = self.acquisition.take() {
@@ -812,6 +821,7 @@ impl OscApp {
         if let Some(problem) = self.report_outcome.lock().unwrap().take() {
             self.message = Some(problem);
         }
+        self.take_remote_settings();
         self.handle_keys(&ctx);
         self.check_auto_set();
         self.check_mask();
@@ -868,6 +878,7 @@ impl OscApp {
         self.firmware_dialog(&ctx);
         self.calibration_dialog(&ctx);
         self.sync_soft();
+        self.sync_remote(&ctx);
         self.push_settings();
     }
 }
@@ -1864,6 +1875,36 @@ mod tests {
         });
         assert_eq!(app.st().ch[1].vdiv_idx, Settings::default().ch[1].vdiv_idx);
         app.on_exit();
+    }
+
+    #[test]
+    fn remote_control_sets_the_window_and_a_setup_cannot_open_it() {
+        use std::io::{BufRead, Write};
+        let ctx = egui::Context::default();
+        let mut s = Saved::default();
+        s.settings.source = SourcePref::Demo;
+        // A port nothing else has.
+        let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        s.remote = remote::RemoteSetup { on: true, network: false, port: free };
+        let text = serde_json::to_string(&s).unwrap();
+        let mut app = OscApp::build(&ctx, s, None);
+        app.show_settings = true;
+        draw_until(&mut app, &ctx, "the port open", |a| matches!(a.server, Some((_, Ok(_)))));
+        let mut client = std::net::TcpStream::connect(("127.0.0.1", free)).unwrap();
+        client.write_all(b":TIM:SCAL 2ms;:SINGle\n").unwrap();
+        draw_until(&mut app, &ctx, "the single shot", |a| !a.st().running && a.st().tdiv() == 2e-3);
+        client.write_all(b":RUN;:TRIG:MODE AUTO;:TIM:SCAL?\n").unwrap();
+        let mut answer = String::new();
+        std::io::BufReader::new(&client).read_line(&mut answer).unwrap();
+        assert_eq!(answer, "2e-3\n");
+        draw_until(&mut app, &ctx, "running again", |a| a.st().running);
+        app.s.remote.on = false;
+        draw_until(&mut app, &ctx, "the port closed", |a| a.server.is_none());
+        app.on_exit();
+        let path = std::env::temp_dir().join(format!("ownoscope-remote-{}.json", std::process::id()));
+        std::fs::write(&path, text).unwrap();
+        assert!(!Saved::read(&path).unwrap().remote.on);
+        let _ = std::fs::remove_file(path);
     }
 
     #[test]

@@ -1,5 +1,6 @@
 //! The bench tests: what the generator sends and what the scope must then read.
 
+use std::io::{BufRead, BufReader, Write};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
@@ -18,7 +19,9 @@ use crate::logger::{self, Logger};
 use crate::mask::{Envelope, Mask, Zone};
 use crate::measure::{self, ChanMeas, DelaySettings, Metric};
 use crate::probecomp;
+use crate::scpi::number;
 use crate::search;
+use crate::server::Server;
 use crate::settings::{
     Acquire, COUNTS_PER_DIV, Coupling, Filter, MathOp, Settings, Slope, SourcePref, TDIV, TrigKind, TrigMode, WidthIs,
     fmt_knob, fmt_si, nearest_tdiv,
@@ -2094,6 +2097,48 @@ fn auto_ranging(rig: &mut Rig) -> Check {
     Ok(format!("{zoomed} changes in, {widened} out, then steady at {a} and {b} V/div"))
 }
 
+/// The scope set and read through the TCP port.
+fn scpi_over_tcp(rig: &mut Rig) -> Check {
+    rig.signal(&["square 1 1000", "square 2 5000"])?;
+    let shared = rig.scope.shared.clone();
+    let server = Server::start(shared, egui::Context::default(), 0, false)?;
+    let mut out = std::net::TcpStream::connect(server.address).map_err(|e| e.to_string())?;
+    out.set_read_timeout(Some(Duration::from_secs(40))).map_err(|e| e.to_string())?;
+    let mut lines = BufReader::new(out.try_clone().map_err(|e| e.to_string())?).lines();
+    let mut ask = |line: &str| -> Result<String, String> {
+        out.write_all(format!("{line}\n").as_bytes()).map_err(|e| e.to_string())?;
+        if !line.ends_with('?') && !line.contains("? ") {
+            return Ok(String::new());
+        }
+        lines.next().ok_or("the connection closed")?.map_err(|e| e.to_string())
+    };
+    ask(":TIM:SCAL 10ms;:CHAN1:SCAL 5;:CHAN2:SCAL 5")?;
+    let found = ask(":AUToset?")?;
+    ask(":CAPTure? 10")?;
+    let mut text = Vec::new();
+    for (c, hz) in [(1, 1000.0), (2, 5000.0)] {
+        let read = ask(&format!(":MEASure:FREQuency? CH{c}"))?;
+        near(&format!("CH{c} frequency"), number(&read)?, hz, hz * 0.002)?;
+        let vpp = number(&ask(&format!(":MEASure:VPP? CH{c}"))?)?;
+        near(&format!("CH{c} Vpp"), vpp, HIGH, 0.6)?;
+        text.push(format!("CH{c} {read} Hz {vpp:.2} V"));
+    }
+    let points: usize =
+        ask(":WAVeform:PREamble? CH1")?.split(',').next().and_then(|p| p.parse().ok()).ok_or("no preamble")?;
+    let got = ask(":WAVeform:DATA? CH1")?.split(',').count();
+    if got != points || points < 1000 {
+        return Err(format!("{got} samples of {points}"));
+    }
+    ask(":SINGle")?;
+    std::thread::sleep(Duration::from_secs(1));
+    let state = ask(":TRIGger:STATus?")?;
+    let error = ask(":SYSTem:ERRor?")?;
+    if state != "STOP" || !error.starts_with("0,") {
+        return Err(format!("after a single shot: {state}, {error}"));
+    }
+    Ok(format!("{found} {}; {points} samples", text.join(", ")))
+}
+
 pub(super) fn all() -> Vec<Case> {
     let mut cases = vec![case("dc levels", dc_levels)];
     for (hz, duty) in [(50.0, 50.0), (1e3, 20.0), (100e3, 50.0), (1e6, 50.0), (10e6, 50.0)] {
@@ -2171,6 +2216,7 @@ pub(super) fn all() -> Vec<Case> {
     cases.push(case("software i2c trigger", soft_protocol_i2c));
     cases.push(case("software can trigger", soft_protocol_can));
     cases.push(case("auto ranging", auto_ranging));
+    cases.push(case("scpi over tcp", scpi_over_tcp));
     cases
 }
 

@@ -149,7 +149,12 @@ search of run 0.
       every 2 s without one. Bench case "auto ranging".
 
 ### Run 5: automation and remote control (SW)
-- [ ] SCPI commands over TCP, local only unless switched on (SW, §11)
+- [x] SCPI commands over TCP, local only unless switched on (SW, §11)
+      Done: File → Settings (off unless ticked; a second tick lets other computers
+      in) or `--scpi [port]` without the window (`src/scpi.rs`, `src/server.rs`).
+      Commands in the README. No password; connections that begin like a web request
+      are closed. Bench case "scpi over tcp". Math, decoders, software triggers and
+      files are not reachable.
 - [ ] MCP server so an AI agent can set the scope and read captures (SW, §11)
 - [ ] Python example that uses these two (SW, §11)
 - [ ] Self-test: zero level and noise floor with open inputs; try it with the

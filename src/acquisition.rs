@@ -148,6 +148,8 @@ pub struct Shared {
     pub status: Mutex<Status>,
     pub waiting: AtomicBool,
     pub single_done: AtomicBool,
+    /// Remote control has changed the settings: the window has to take them over.
+    pub remote_changed: AtomicBool,
     /// Request to capture without waiting for the trigger (Normal and Single).
     pub force: AtomicBool,
     pub log: Mutex<VecDeque<String>>,
@@ -174,6 +176,7 @@ impl Shared {
             status: Mutex::new(Status::Starting),
             waiting: AtomicBool::new(false),
             single_done: AtomicBool::new(false),
+            remote_changed: AtomicBool::new(false),
             force: AtomicBool::new(false),
             log: Mutex::new(VecDeque::new()),
             firmware: Mutex::new(firmware),

@@ -8,6 +8,7 @@ use crate::acquisition::{self, CalState, Frame, Shared, SourceKind, Status};
 use crate::analysis;
 use crate::autoset::{AutoSet, Step};
 use crate::measure::{DelaySettings, Metric};
+use crate::server::Server;
 use crate::settings::{MathOp, Settings, SourcePref, fmt_knob, fmt_si};
 
 /// The capture thread without a window.
@@ -139,6 +140,28 @@ pub fn autoset(demo: bool) -> Result<(), String> {
         println!("CH{}: {}{over}", c + 1, readings.join(", "));
     }
     Ok(())
+}
+
+/// Listen for remote control with no window, until the program is ended.
+pub fn serve(port: u16, network: bool, demo: bool) -> Result<(), String> {
+    let source = if demo { SourcePref::Demo } else { SourcePref::Scope };
+    let session = Session::start(Settings { source, ..Settings::default() });
+    let server = Server::start(session.shared.clone(), egui::Context::default(), port, network)?;
+    println!("listening on {} (end with Ctrl+C)", server.address);
+    if network {
+        println!("anyone on this network can set the scope and read its captures: there is no password");
+    }
+    // What happens to the scope, as the window's device log shows it.
+    let mut shown = 0;
+    loop {
+        let log = session.shared.log.lock().unwrap();
+        // The log drops its oldest lines when full.
+        shown = shown.min(log.len());
+        log.iter().skip(shown).for_each(|line| eprintln!("{line}"));
+        shown = log.len();
+        drop(log);
+        std::thread::sleep(Duration::from_millis(200));
+    }
 }
 
 /// Calibrate the scope's zero line without the window, or go back to the factory
