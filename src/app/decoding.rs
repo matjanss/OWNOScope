@@ -5,8 +5,8 @@ use super::screen::draw_trace;
 use super::tool_window::contents;
 use super::*;
 use crate::decode::split;
-use crate::decode::{can, events, i2c, kline, lin, spi};
-use crate::lang::tr;
+use crate::decode::{can, events, i2c, infrared, kline, lin, magstripe, pn532, smartcard, spi, usb};
+use crate::lang::{fill, tr};
 
 /// Height of a logic trace, in points.
 const LOGIC_HEIGHT: f32 = 12.0;
@@ -69,13 +69,26 @@ pub(super) const SPLIT_HINT: &str = "A one-wire half-duplex link read from both 
     ohms), or two diodes against each other, in the line between the two sides, with CH1 on one side and CH2 on the \
     other. The side that sends goes lower. Not yet tried with such a link";
 
+pub(super) const CARD_HINT: &str = "Show the card's reset and answer: the rate comes from its first character, and \
+    follows a PPS exchange";
+pub(super) const INFRARED_HINT: &str =
+    "A receiver's output or the sending diode's signal; 10 ms/div shows a whole frame";
+pub(super) const PN532_HINT: &str = "The NFC chip's commands and replies. Over SPI choose LSB first";
+
 /// Column names of the list for a protocol.
 fn list_heads(protocol: Protocol) -> [&'static str; 5] {
     match protocol {
         Protocol::Uart => decode::LIST_HEADS,
         Protocol::I2c => [tr("Time"), tr("Event"), tr("Hex"), tr("Text"), tr("Answer")],
         Protocol::Spi => [tr("Time"), tr("Channel"), tr("Hex"), tr("Text"), tr("Error")],
-        Protocol::Can | Protocol::Lin | Protocol::OneWire | Protocol::KLine => events::LIST_HEADS,
+        Protocol::Can
+        | Protocol::Lin
+        | Protocol::OneWire
+        | Protocol::KLine
+        | Protocol::Smartcard
+        | Protocol::Usb
+        | Protocol::Infrared
+        | Protocol::MagStripe => events::LIST_HEADS,
     }
 }
 
@@ -363,6 +376,23 @@ impl OscApp {
         }
     }
 
+    /// The characters of a magnetic stripe.
+    fn read_stripe(&self) -> Reading {
+        let m = self.s.magstripe;
+        let c = m.channel;
+        let result = (|| {
+            let (d, t0, f) = self.visible(c).ok_or("channel is off")?;
+            let changes = if m.head {
+                magstripe::peaks(d, magstripe::least_swing(d).ok_or("no signal")?)
+            } else {
+                magstripe::edges(&self.logic(c).ok_or("no signal")?.levels)
+            };
+            magstripe::decode(&changes, t0, f.dt)
+        })();
+        let name = result.as_ref().map_or("Stripe".to_string(), |d| format!("Stripe {}", d.what));
+        self.fields(c, vec![c], &name, "start", result.map(|d| (d.events, None)))
+    }
+
     /// The K-line's messages, of one channel or of both ends in turn.
     fn read_kline(&self) -> Reading {
         let k = self.s.kline;
@@ -385,7 +415,7 @@ impl OscApp {
         // An end that sent nothing on screen is no fault.
         let result = match problem.filter(|_| bytes.is_empty()) {
             Some(why) => Err(why),
-            None => Ok((kline::read(&bytes), Some((rate, "baud")))),
+            None => Ok((kline::read(&bytes), Some((rate, "baud".into())))),
         };
         let channel = k.channel.min(1);
         let traces = cfg.channels().to_vec();
@@ -405,7 +435,51 @@ impl OscApp {
         Ok(([clock, data], t0, dt))
     }
 
+    /// Whether the bytes of the bus are read as a PN532's frames.
+    fn pn532(&self) -> bool {
+        self.s.pn532 && matches!(self.s.protocol, Protocol::Uart | Protocol::I2c | Protocol::Spi)
+    }
+
     fn reading(&self) -> Reading {
+        let read = self.bus_reading();
+        if !self.pn532() {
+            return read;
+        }
+        let byte = |t_start, t_end, value| pn532::Byte { t_start, t_end, value };
+        let (mut bytes, channel, traces, why): (Vec<pn532::Byte>, usize, Vec<usize>, _) = match &read {
+            Reading::Uart(channels) => {
+                let all = read.characters();
+                let bytes = all.iter().flat_map(|(_, list)| list.iter());
+                let bytes = bytes.map(|c| byte(c.t_start, c.t_end, c.value as u8)).collect();
+                let traces: Vec<usize> = channels.iter().map(|c| c.0).collect();
+                let why = channels
+                    .iter()
+                    .all(|c| c.1.is_err())
+                    .then(|| channels.first().and_then(|c| c.1.as_ref().err().copied()));
+                (bytes, traces.first().copied().unwrap_or(0), traces, why.flatten())
+            }
+            Reading::I2c(result) => {
+                let items = result.iter().flatten().filter(|i| matches!(i.kind, i2c::Kind::Data { .. }));
+                let bytes = items.map(|i| byte(i.t_start, i.t_end, i.value)).collect();
+                (bytes, self.s.i2c.sda(), vec![self.s.i2c.scl, self.s.i2c.sda()], result.as_ref().err().copied())
+            }
+            Reading::Spi(result) => {
+                let words = result.iter().flat_map(|d| &d.words).filter(|w| !w.short);
+                let bytes = words.map(|w| byte(w.t_start, w.t_end, w.value as u8)).collect();
+                (bytes, self.s.spi.data(), vec![self.s.spi.clock, self.s.spi.data()], result.as_ref().err().copied())
+            }
+            Reading::Fields(_) => return read,
+        };
+        bytes.sort_by(|a, b| a.t_start.total_cmp(&b.t_start));
+        let result = match why {
+            Some(why) => Err(why),
+            None => Ok((pn532::read(&bytes), None)),
+        };
+        self.fields(channel, traces, "PN532", "frame|ACK frame|NACK frame", result)
+    }
+
+    /// What the chosen protocol's own decoder reads.
+    fn bus_reading(&self) -> Reading {
         match self.s.protocol {
             Protocol::Uart => Reading::Uart(self.decoded_uart()),
             Protocol::I2c => Reading::I2c(
@@ -419,12 +493,20 @@ impl OscApp {
             Protocol::Can => {
                 let c = self.s.can.channel;
                 let result = self.channel_logic(c).and_then(|(l, t0, dt)| can::decode(&l, t0, dt, &self.s.can));
-                self.fields(c, vec![c], "CAN", "identifier", result.map(|d| (d.events, Some((d.rate, "bit/s")))))
+                let unit = |d: &can::Decoded| match d.data_rate {
+                    Some(fast) => format!("bit/s, data {fast:.0} bit/s"),
+                    None => "bit/s".to_string(),
+                };
+                let result = result.map(|d| {
+                    let rate = Some((d.rate, unit(&d)));
+                    (d.events, rate)
+                });
+                self.fields(c, vec![c], "CAN", "identifier", result)
             }
             Protocol::Lin => {
                 let c = self.s.lin.channel;
                 let result = self.channel_logic(c).and_then(|(l, t0, dt)| lin::decode(&l, t0, dt, &self.s.lin));
-                self.fields(c, vec![c], "LIN", "break", result.map(|d| (d.events, Some((d.baud, "baud")))))
+                self.fields(c, vec![c], "LIN", "break", result.map(|d| (d.events, Some((d.baud, "baud".into())))))
             }
             Protocol::OneWire => {
                 let c = self.s.onewire.channel;
@@ -432,6 +514,25 @@ impl OscApp {
                 self.fields(c, vec![c], "1-Wire", "reset", result.map(|events| (events, None)))
             }
             Protocol::KLine => self.read_kline(),
+            Protocol::Smartcard => {
+                let c = self.s.smartcard.channel;
+                let result = self.channel_logic(c).and_then(|(l, t0, dt)| smartcard::decode(&l, t0, dt));
+                let result = result.map(|d| (d.events, Some((d.rate, "bit/s".into()))));
+                self.fields(c, vec![c], "Smartcard", "ATR|PPS|CLA", result)
+            }
+            Protocol::Usb => {
+                let u = self.s.usb;
+                let result =
+                    self.bus_logic([u.dp, u.dm()]).and_then(|([dp, dm], t0, dt)| usb::decode(&dp, &dm, t0, dt, &u));
+                self.fields(u.dp, vec![u.dp, u.dm()], "USB", "PID", result.map(|events| (events, None)))
+            }
+            Protocol::Infrared => {
+                let c = self.s.infrared.channel;
+                let result = self.channel_logic(c).and_then(|(l, t0, dt)| infrared::decode(&l, t0, dt));
+                let starts = "NEC|Samsung|Sony|RC-5|repeat|unknown code";
+                self.fields(c, vec![c], "Infrared", starts, result.map(|events| (events, None)))
+            }
+            Protocol::MagStripe => self.read_stripe(),
         }
     }
 
@@ -443,13 +544,13 @@ impl OscApp {
         traces: Vec<usize>,
         name: &str,
         starts: &'static str,
-        result: Result<(Vec<events::Event>, Option<(f64, &str)>), &'static str>,
+        result: Result<(Vec<events::Event>, Option<(f64, String)>), &'static str>,
     ) -> Reading {
         let on = format!("{name} CH{}", channel + 1);
         let result = match result {
             Ok((events, rate)) => {
                 let rate = rate.map_or(String::new(), |(r, unit)| format!("  {r:.0} {unit}"));
-                let frames = events.iter().filter(|e| e.name == starts).count();
+                let frames = events.iter().filter(|e| events::begins(e.name, starts)).count();
                 let errors = events.iter().filter(|e| e.error).count();
                 let errors = if errors > 0 { format!(", {errors} errors") } else { String::new() };
                 let what = if starts == "reset" { "reset" } else { "frame" };
@@ -548,7 +649,7 @@ impl OscApp {
         let colours = self.ui_colours();
         contents(ui, |ui| {
             let reading = self.reading();
-            let heads = list_heads(self.s.protocol);
+            let heads = if self.pn532() { events::LIST_HEADS } else { list_heads(self.s.protocol) };
             let rows = reading.rows(&self.s);
             let mut save = false;
             ui.horizontal(|ui| {
@@ -668,6 +769,15 @@ impl OscApp {
                         let c = &mut self.s.can;
                         ui.horizontal(|ui| channel_choice(ui, colours, tr("Channel"), &mut c.channel));
                         rate_choice(ui, "can_rate", tr("Bit rate"), &mut c.rate, &can::RATES);
+                        rate_choice(ui, "can_fd_rate", tr("FD data rate"), &mut c.fd_rate, &can::FD_RATES);
+                        ui.horizontal(|ui| {
+                            ui.label(tr("Read at"));
+                            let percent = |v| egui::DragValue::new(v).speed(0.2).range(can::SAMPLE_POINTS).suffix(" %");
+                            ui.add(percent(&mut c.sample))
+                                .on_hover_text(tr("Where in a bit it is read: the sample point"));
+                            ui.add(percent(&mut c.fd_sample))
+                                .on_hover_text(tr("The sample point of an FD frame's fast data"));
+                        });
                         ui.horizontal(|ui| {
                             ui.label(tr("Dominant"));
                             ui.selectable_value(&mut c.dominant_high, false, tr("Low"))
@@ -693,12 +803,50 @@ impl OscApp {
                         rate_choice(ui, "kline_rate", tr("Baud rate"), &mut k.baud, &kline::RATES);
                         if k.channel == decode::SPLIT { vec![0] } else { vec![k.channel] }
                     }
+                    Protocol::Smartcard => {
+                        let c = &mut self.s.smartcard.channel;
+                        ui.horizontal(|ui| channel_choice(ui, colours, tr("I/O line"), c));
+                        ui.label(RichText::new(tr(CARD_HINT)).weak().small());
+                        vec![self.s.smartcard.channel]
+                    }
+                    Protocol::Usb => {
+                        let u = &mut self.s.usb;
+                        ui.horizontal(|ui| channel_choice(ui, colours, "D+", &mut u.dp));
+                        ui.label(RichText::new(fill(tr("D− on CH{}"), &[&(u.dm() + 1)])).weak().small());
+                        ui.horizontal(|ui| {
+                            ui.selectable_value(&mut u.low_speed, false, tr("Full speed"))
+                                .on_hover_text(tr("12 Mbit/s: 500 ns/div to 5 µs/div, ×10 probes"));
+                            ui.selectable_value(&mut u.low_speed, true, tr("Low speed")).on_hover_text("1.5 Mbit/s");
+                        });
+                        vec![0, 1]
+                    }
+                    Protocol::Infrared => {
+                        let c = &mut self.s.infrared.channel;
+                        ui.horizontal(|ui| channel_choice(ui, colours, tr("Channel"), c));
+                        ui.label(RichText::new(tr(INFRARED_HINT)).weak().small());
+                        vec![self.s.infrared.channel]
+                    }
+                    Protocol::MagStripe => {
+                        let m = &mut self.s.magstripe;
+                        ui.horizontal(|ui| channel_choice(ui, colours, tr("Channel"), &mut m.channel));
+                        ui.horizontal(|ui| {
+                            ui.selectable_value(&mut m.head, false, tr("Logic signal")).on_hover_text(tr(
+                                "The output of a head amplifier: the level changes at each flux change",
+                            ));
+                            ui.selectable_value(&mut m.head, true, tr("Read head"))
+                                .on_hover_text(tr("The head itself: a peak at each flux change"));
+                        });
+                        if m.head { Vec::new() } else { vec![m.channel] }
+                    }
                     Protocol::OneWire => {
                         let w = &mut self.s.onewire;
                         ui.horizontal(|ui| channel_choice(ui, colours, tr("Channel"), &mut w.channel));
                         vec![w.channel]
                     }
                 };
+                if matches!(self.s.protocol, Protocol::Uart | Protocol::I2c | Protocol::Spi) {
+                    ui.checkbox(&mut self.s.pn532, tr("Read as PN532 frames")).on_hover_text(tr(PN532_HINT));
+                }
                 for c in channels {
                     self.threshold_rows(ui, c);
                 }

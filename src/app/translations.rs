@@ -84,6 +84,12 @@ fn from_lists(found: &mut BTreeSet<String>) {
     controls::FORMULAS.iter().for_each(|f| add(f.0));
     add(super::softtrig_window::FEWER);
     add(super::decoding::SPLIT_HINT);
+    add(super::decoding::CARD_HINT);
+    add(super::decoding::INFRARED_HINT);
+    add(super::decoding::PN532_HINT);
+    add(crate::decode::Protocol::MagStripe.label());
+    add(crate::decode::Protocol::Infrared.label());
+    add(crate::decode::Protocol::Smartcard.label());
     super::views::CLOSABLE.into_iter().for_each(&mut add);
     for (key, what) in keys::HELP {
         add(key);

@@ -24,6 +24,7 @@ and those that need you, the scope and some signals (section "Your tests").
 | 2026-11-29 | `cargo test`: 56 tests, including rise time and trigger position with averaging | Pass |
 | 2026-12-01 | Run 8: `cargo test` (333 tests), `cargo clippy --all-targets`, `--bench` on the scope (140 of 140) | Pass |
 | 2026-12-01 | Run 12: `cargo test` (342), `--bench k-line` 2 of 2, `--bench uart` all | Pass |
+| 2026-12-01 | Run 14: `cargo test` (356), `--bench` cases infrared, magnetic stripe, smartcard, CAN FD, USB low speed (3 times each) and the classic CAN cases | Pass |
 | 2026-12-01 | Run 13: `cargo test` (337 tests: every text has a German and a French entry, the window draws in each language), screenshots in both | Pass |
 
 | 2026-11-29 | `cargo test`: 65 tests, including force trigger, inverted channel range, math readings and noise, negative duty, keyboard shortcuts | Pass |
@@ -257,6 +258,21 @@ not wait for it.
 ## Your tests
 
 <!-- added per feature below -->
+
+### Exotic decoders (run 14): real signals
+Each was tried with synthesized signals only (most also through the generator).
+- [ ] USB full speed: ×10 probes on D+ and D− of a device (a cable cut open), 1 µs/div or
+      faster, trigger on D+: SOF, tokens and handshakes read with good check sums. A low
+      speed mouse or keyboard likewise.
+- [ ] CAN FD from a real node or adapter: rates found automatically, check sums good;
+      if not, try the sample points. Compare with what the sender says it sent.
+- [ ] Infrared: a receiver module (TSOP4838 or similar) with several remotes at
+      10 ms/div, Single; check the names against the buttons pressed.
+- [ ] Smart card in a reader, probe on the I/O contact (×10), Single with the trigger on
+      the reset: answer to reset and PPS.
+- [ ] PN532 module with its host over UART, I2C or SPI.
+- [ ] Magnetic head (or a reader's F2F output) with a card of your own, roll mode or
+      50 ms/div.
 
 ### K-line and one-wire links (run 12)
 - [ ] One-wire split on a real wire: generator CH1 (GPIO25) — 1 kΩ pull-up to its 3.3 V

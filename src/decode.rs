@@ -6,11 +6,16 @@ use serde::{Deserialize, Serialize};
 pub mod can;
 pub mod events;
 pub mod i2c;
+pub mod infrared;
 pub mod kline;
 pub mod lin;
+pub mod magstripe;
 pub mod onewire;
+pub mod pn532;
+pub mod smartcard;
 pub mod spi;
 pub mod split;
+pub mod usb;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 pub enum Protocol {
@@ -22,10 +27,14 @@ pub enum Protocol {
     Lin,
     OneWire,
     KLine,
+    Smartcard,
+    Usb,
+    Infrared,
+    MagStripe,
 }
 
 impl Protocol {
-    pub const ALL: [Protocol; 7] = [
+    pub const ALL: [Protocol; 11] = [
         Protocol::Uart,
         Protocol::I2c,
         Protocol::Spi,
@@ -33,6 +42,10 @@ impl Protocol {
         Protocol::Lin,
         Protocol::OneWire,
         Protocol::KLine,
+        Protocol::Smartcard,
+        Protocol::Usb,
+        Protocol::Infrared,
+        Protocol::MagStripe,
     ];
 
     pub fn label(self) -> &'static str {
@@ -44,6 +57,10 @@ impl Protocol {
             Protocol::Lin => "LIN",
             Protocol::OneWire => "1-Wire",
             Protocol::KLine => "K-line",
+            Protocol::Smartcard => "Smartcard",
+            Protocol::Usb => "USB",
+            Protocol::Infrared => "Infrared",
+            Protocol::MagStripe => "Magnetic stripe",
         }
     }
 }

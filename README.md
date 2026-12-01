@@ -117,6 +117,9 @@ No Java, no Mono, no libusb: one Rust program for macOS (Apple silicon), Linux a
   check sum, data
 - [K-line](#k-line) vehicle diagnostics (ISO 14230 and OBD over ISO 9141-2), and a
   [one-wire link split](#one-wire-half-duplex-links) into its two directions
+- CAN FD with its two bit rates and sample points; [smart cards](#smart-cards),
+  [USB](#usb), [infrared remote controls](#infrared-remote-controls),
+  [magnetic stripes](#magnetic-stripes), and bytes read as [PN532](#pn532) frames
 - Logic thresholds for decoding, automatic or set by hand with hysteresis, shown as
   dashed lines with the resulting logic trace
 - Auto set that locks on to the signal (ranges, timebase, trigger)
@@ -736,6 +739,55 @@ Each needs one channel. Only whole frames on screen read well:
 - **1-Wire**: read from the first reset on screen; samples at least every 5 µs
   (1 ms/div or faster). After "search ROM" the slots are only counted. Overdrive speed
   is not decoded.
+
+## CAN FD
+
+The CAN decoder also reads FD frames: rate switch, up to 64 bytes, stuff count and the
+17 or 21 bit check sum. "Bit rate" is that of the start and end of a frame, "FD data
+rate" that of the data; "Automatic" tries the usual pairs and takes one with a good
+check sum. "Read at" sets where in a bit each is sampled. Tried with frames the program
+builds itself (also over the test generator), not with a real CAN FD node.
+
+## Smart cards
+
+"Smartcard" reads the I/O line of a contact card (ISO 7816-3), from before the card's
+answer to reset: both bit conventions, the answer's fields, a PPS exchange, the change
+of bit rate after it (or at once for a card in specific mode), parity and refused
+characters, and the first five bytes of commands. The whole session must fit on the
+screen at a timebase that still gives four samples a bit at the fastest rate: the
+record is 5000 samples, so short sessions only.
+
+## USB
+
+"USB" reads full speed (12 Mbit/s) and low speed (1.5 Mbit/s) from D+ on one channel and
+D− on the other: packet kind, address and endpoint, frame number, data, check sums. At
+100 MS/s there are 8 samples to a full speed bit and the record holds 50 µs, enough for
+tokens, handshakes and data packets up to about 40 bytes, not a whole 64 byte packet
+with its token. Use ×10 probes with short ground leads; a trigger on D+ catches
+whichever packet comes. Full speed is untried on a real bus, low speed was tried with
+the test generator.
+
+## Infrared remote controls
+
+"Infrared" reads NEC (with its repeat), Samsung, Sony and RC-5 codes from a receiver
+module's output or from the signal that drives the sending diode (a carrier is taken
+out). 10 ms/div shows a whole frame. Buttons are named for the small 21 key remote of
+electronics kits (NEC address 0), Samsung and Sony televisions and the RC-5 television
+commands.
+
+## Magnetic stripes
+
+"Magnetic stripe" reads one track: track 1 or tracks 2 and 3, in either direction, with
+parity and the check character. The signal is the logic output of a head amplifier, or
+"Read head" for the head itself (its peaks are the flux changes). Use roll mode or a
+slow timebase with Single, so that a whole swipe is on screen. Tried with signals from
+the test generator only, not with a head.
+
+## PN532
+
+With "Read as PN532 frames" the bytes that the UART, I2C or SPI decoder reads are shown
+as the NFC chip's frames: ACK and NACK, direction, command and reply names, data and
+check sum. Over SPI set the bit order to LSB first.
 
 ## K-line
 

@@ -165,6 +165,12 @@ pub struct Saved {
     protocol: Protocol,
     uart: UartSettings,
     kline: decode::kline::KLineSettings,
+    smartcard: decode::smartcard::SmartcardSettings,
+    usb: decode::usb::UsbSettings,
+    infrared: decode::infrared::InfraredSettings,
+    magstripe: decode::magstripe::MagSettings,
+    /// Read the bytes of UART, I2C or SPI as the frames of a PN532 chip.
+    pn532: bool,
     i2c: I2cSettings,
     spi: SpiSettings,
     can: CanSettings,
@@ -253,6 +259,11 @@ impl Default for Saved {
             protocol: Protocol::default(),
             uart: UartSettings::default(),
             kline: Default::default(),
+            smartcard: Default::default(),
+            usb: Default::default(),
+            infrared: Default::default(),
+            magstripe: Default::default(),
+            pn532: false,
             i2c: I2cSettings::default(),
             spi: SpiSettings::default(),
             can: Default::default(),
@@ -314,6 +325,10 @@ impl Saved {
             c => c.min(decode::SPLIT),
         };
         s.uart.data_bits = s.uart.data_bits.clamp(5, 9);
+        s.smartcard.channel = s.smartcard.channel.min(1);
+        s.usb.dp = s.usb.dp.min(1);
+        s.infrared.channel = s.infrared.channel.min(1);
+        s.magstripe.channel = s.magstripe.channel.min(1);
         s.uart.stop_bits = s.uart.stop_bits.clamp(1, 2);
         s.decode_on |= std::mem::take(&mut s.uart.on);
         s.i2c.scl = s.i2c.scl.min(1);
@@ -1610,6 +1625,16 @@ mod tests {
     }
 
     #[test]
+    fn every_decoder_draws_and_the_bytes_read_as_pn532_frames() {
+        for protocol in Protocol::ALL {
+            let setup = Saved { decode_on: true, protocol, pn532: true, ..Default::default() };
+            let mut app = draw(setup, [1360.0, 820.0]);
+            app.show_decoded = true;
+            app.close();
+        }
+    }
+
+    #[test]
     fn the_whole_window_draws_in_every_language() {
         for language in crate::lang::Language::ALL {
             let setup = Saved { language, fft: true, zoom: true, ..Default::default() };
@@ -2394,7 +2419,7 @@ mod tests {
         let mut s = Saved { decode_on: true, ..Saved::default() };
         // 2 ms/div: several periods of the demo's square wave.
         s.settings.tdiv_idx = 17;
-        for protocol in [Protocol::Can, Protocol::Lin, Protocol::OneWire, Protocol::KLine] {
+        for protocol in Protocol::ALL.into_iter().skip(3) {
             s.protocol = protocol;
             let mut app = draw(s.clone(), [900.0, 560.0]);
             app.show_decoded = true;

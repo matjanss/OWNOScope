@@ -2319,3 +2319,63 @@ Les deux bouts
 
 One wire
 Un fil
+
+12 Mbit/s: 500 ns/div to 5 µs/div, ×10 probes
+12 Mbit/s : 500 ns/div à 5 µs/div, sondes ×10
+
+A receiver's output or the sending diode's signal; 10 ms/div shows a whole frame
+Sortie d'un récepteur ou signal de la diode émettrice ; 10 ms/div montre une trame entière
+
+D− on CH{}
+D− sur CH{}
+
+FD data rate
+Débit des données FD
+
+Full speed
+Full speed
+
+I/O line
+Ligne E/S
+
+Infrared
+Infrarouge
+
+Logic signal
+Signal logique
+
+Low speed
+Low speed
+
+Magnetic stripe
+Piste magnétique
+
+Read as PN532 frames
+Lire comme trames PN532
+
+Read at
+Lire à
+
+Read head
+Tête de lecture
+
+Show the card's reset and answer: the rate comes from its first character, and follows a PPS exchange
+Montrez la remise à zéro de la carte et sa réponse : le débit vient du premier caractère et suit un échange PPS
+
+Smartcard
+Carte à puce
+
+The NFC chip's commands and replies. Over SPI choose LSB first
+Commandes et réponses de la puce NFC. En SPI choisissez LSB en tête
+
+The head itself: a peak at each flux change
+La tête elle-même : un pic à chaque inversion de flux
+
+The output of a head amplifier: the level changes at each flux change
+La sortie d'un amplificateur de tête : le niveau change à chaque inversion de flux
+
+The sample point of an FD frame's fast data
+Point d'échantillonnage des données rapides d'une trame FD
+
+Where in a bit it is read: the sample point
+Où dans le bit on lit : le point d'échantillonnage
