@@ -62,6 +62,9 @@ Of little weight, some perhaps no bugs at all; the auto set ones are well known 
 - [ ] More bench cases: sensitivities and small signals (needs a resistor divider)
 
 ### Run 18: UI redesign
+Decided 2026-12-02 (night): the user is asleep and wants every remaining item below done in
+one go, without waiting. Commit each item on `ui-redesign` as it works; what needs a Mac,
+the scope or a look goes under "Your tests" in TESTPLAN.md. Do not push.
 Questions and recommendations are in UI.md; do not start building before its
 "Decisions" section is filled in. Steps, in order:
 - [x] Research (online): the list in UI.md section 4; write takeaways into section 7
