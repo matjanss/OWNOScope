@@ -14,6 +14,12 @@ Only on FreeBSD does it use libusb, the one that is part of the system.
 
 This readme is long and uninspiring, I'll have to clean that up (later), but most of the information you need is here. For installation instructions on FreeBSD and Windows, see (way) below.
 
+Bottom line: I needed to use the VDS1022i on my Mac, and didn't like the original app that much. ngcopeclient doesn't support Owon devices and they don't accept LLM/AI work so I (re)created an app for Owon VDS1022i (and compatible devices) with Claude (yes, shoot me, I don't care).
+
+This work would not have been possible without the work done earlier by [florentbr](https://github.com/florentbr/Owon-VDS1022) with his unofficial release of the original software and the work done by [Elmue](https://github.com/Elmue/Oszi-Waveform-Analyzer) in his waveform analyzer project.
+
+A lot of work is still to be done, interface is one, that kinda sucks right now.
+
 ## What it does
 
 - Live two-channel display (10 × 8 divisions), Run / Stop / Single
