@@ -1,0 +1,100 @@
+# The screen and its views
+
+[Manual](../README.md) › The screen and its views
+
+Ways of looking at a capture, and of setting up how the screen looks. Zoom, XY and
+spectrum are in the **Views** box of the side panel; the look of the traces is in the
+**Display** box. The zoom window, spectrum and XY plot also close with the × in their
+top right corner.
+
+## Pointer readout
+
+Point at the screen to read the time from the trigger and, for each trace, the level at
+the pointer's height and the signal at that time. With [cursors](measurements.md#cursors)
+on, it also shows the distance from both. Often this is all the measuring you need.
+
+## Zoom
+
+A capture holds more detail than the screen shows at once. To look closer, **drag over
+an area of the screen**: it appears enlarged in a zoom window, in time and in height. A
+flat drag zooms in time only. **Double click** goes back one step.
+
+You can also tick **Zoom window** in the Views box and choose a **Factor** (×2 to ×200).
+Move the zoomed area by dragging the shaded part of the main screen, or the zoom window
+itself; the mouse wheel over the zoom window changes the factor. "Whole height" undoes
+a zoom in height.
+
+Zooming shows the samples already taken; it does not sample faster. It is most useful
+on a stopped capture.
+
+![The whole capture above, with the zoomed stretch shaded, and the zoom window below](../images/zoom.png)
+
+## Lines, dots and persistence
+
+In the **Display** box:
+
+| Setting | What it does |
+| --- | --- |
+| Traces | **Lines** joins the samples. **Dots** shows only the samples, with nothing drawn between them, which shows what was really measured |
+| Persistence | How long earlier captures stay on the screen |
+| Colour by rate | Colours each place by how often the signal passes it: blue rarely, red every time |
+| Grid | Brightness of the grid, 0 to 200 % |
+| Colours | The colours of CH1, CH2 and math; "Standard" puts them back |
+| Clear | Starts persistence again |
+
+**Persistence** shows how a signal varies: jitter appears as a thick edge, and an
+occasional glitch stays visible instead of flashing past. Choose **Off**, the **last 10
+captures**, **0.5 to 30 s**, or **infinite**. Colour grading helps to tell the usual
+path from the rare one.
+
+Timed and graded persistence start again when ranges, timebase or trigger point change,
+hold still while stopped, and are not shown in the XY view, which keeps the last 10.
+
+## XY view
+
+Tick **XY: CH1 against CH2** to draw CH1 across and CH2 up, with no time axis. Both
+channels must be on. Uses:
+
+- the **phase** between two sine waves of the same frequency (a line means in phase, a
+  circle 90°); the view also states by how much CH2 lags or leads CH1;
+- the **characteristic** of a component: voltage across it on one channel, current
+  through a shunt on the other;
+- comparing frequencies (Lissajous figures).
+
+### Phosphor screen
+
+With XY on, **Phosphor screen** draws as an analog scope would: brighter where the beam
+moves slowly, and fading after the **Afterglow** time. **Replay the record** draws the
+capture or file on screen from start to end, again and again, at real time or slower.
+That is how pictures made of sound ("oscilloscope music") are meant to be watched; a
+[sound file](files.md#sound-and-oszi-files) opens with both zero lines in the middle.
+
+## Reference traces
+
+A reference is a saved trace drawn behind the live one, to compare before and after, or
+a good unit with a faulty one. In the **Reference traces** box:
+
+- **Keep screen** keeps the capture on screen as a reference;
+- **Load…** (also File → Load references…) loads one or more saved CSV captures;
+- each can be named, shown or hidden, saved to a file, or removed.
+
+There are up to eight. They are gone when the program closes, unless saved.
+
+**Compare with a reference** shows the difference as a trace, its largest and RMS value,
+and how much of it leaves the room set in the
+[mask test](history-testing.md#mask-test). A reference is hidden while its channel shows
+[the other unit](acquisition.md#measuring-current).
+
+## Appearance and language
+
+File → **Settings…**:
+
+- **Appearance**: dark, light, or following the system. In light, the scope screen can
+  stay dark. Dark and light each have their own trace colours.
+- **Language**: English, German or French. The log, error details, the status lines of
+  the decoders and some result texts, saved files, reports and remote commands stay
+  English.
+- **Keep the screen awake while the scope runs**: stops the computer blanking the screen
+  while the scope is connected and not stopped.
+
+Adding a language is described in [Development](../development.md#translations).

@@ -1,0 +1,110 @@
+# Files, export and reports
+
+[Manual](../README.md) › Files, export and reports
+
+Everything here is in the **File** menu.
+
+## Which to use
+
+| You want to | Use |
+| --- | --- |
+| Look at this capture again later, in this program | [Save CSV](#capture-files) |
+| Keep your settings | Save setup |
+| Put a picture in a document | [Save image](#pictures) |
+| Work on the data in another program | [Export](#export) |
+| Hand someone a test result | [Test report](#test-report) |
+
+## Capture files
+
+**Save CSV…** writes the part of the capture on screen. **Open capture…** (or `--open`
+on the command line) shows a saved file in place of the live signal: zoom, cursors,
+readings, spectrum and decoding work on it. **Run** goes back to the live signal and the
+settings it had.
+
+The first line, `# OWNOScope {…}`, holds the settings the capture was made with (the
+timebase in seconds per division) and what the screen showed; skip it in other programs.
+(That spelling of the name is kept so that all versions read each other's files.) Below
+it is plain CSV: `time_s` from the trigger point, then `ch1_V` and `ch2_V` (`_A` for a
+current channel). A saved [history series](history-testing.md#capture-history) holds one
+such block after the other. Files without the first line open too, with timebase and
+scales chosen to show the whole signal.
+
+## Setups
+
+**Save setup…** and **Load setup…** keep and restore the settings, as a JSON file. Handy
+for jobs you do repeatedly, and used by the
+[command line](../advanced/command-line.md) with `--setup`.
+
+## Pictures
+
+| Entry | Gives |
+| --- | --- |
+| Save image… | A PNG picture of the window |
+| Save whole capture as image… | An SVG drawing of every sample of the record, also what lies beside the screen. It stays sharp at any size |
+
+## Export
+
+**Export** writes the part of the capture on screen:
+
+| Format | Contents |
+| --- | --- |
+| Text (`.txt`) | Tab separated: `time_s`, `ch1_V`, `ch2_V` (`_A` for current) |
+| Excel (`.xlsx`) | The same columns on one sheet |
+| NumPy (`.npy`) | A 64-bit array, one row per sample, the same columns (`numpy.load`) |
+| WAV (`.wav`) | 16 bits, one sound channel per scope channel, at the real sample rate; full scale is the furthest the converter reaches from 0 V at that range |
+| Oszi (`.oszi`) | For Oszi Waveform Analyzer |
+
+Other lists have their own save buttons: decoder results, trend and histogram, logger,
+Bode points, spectrogram, jitter values and power harmonics.
+
+## Test report
+
+**Test report…** writes one web page (HTML) with a picture of the window, the channel
+and trigger settings, the chosen readings with their statistics, the delay and the
+[mask test](history-testing.md#mask-test) counts. **Print report…** opens the same page
+in the browser, from which it can be printed or saved as PDF.
+
+## OWON's files
+
+**Open capture…** also reads files of OWON's VDS1022 software:
+
+- **BIN** (one screen) and **CAP** (a recording): the frames of a CAP file become the
+  capture history, so each history step is one frame. The times of the frames are not
+  known. A CAP file holds a highest and a lowest value for each stretch of time (2000
+  pairs per frame); each pair is shown as its middle, so a pulse shorter than a stretch
+  shows at half its height at most.
+- OWON's **CSV**, with times and values in the units of its header.
+
+Files of other scope models are refused. Writing OWON's formats is not supported.
+
+## Sound and .oszi files
+
+**Open capture…** also reads **WAV** files (8 to 32 bit PCM or 32 bit float, the first
+two channels, full scale reading as 1 V) and the **`.oszi`** files of Oszi Waveform
+Analyzer (the first two channels; digital ones read as 0 and 3.3 V). A file is shown
+whole, up to 4 million samples a channel: zoom to look closer. For sound that draws
+pictures, see the [phosphor screen](display.md#phosphor-screen).
+
+## Sound input
+
+"Scope connection" → **Sound input** records from the computer's sound input in place of
+the scope (left is CH1, right CH2), at 48 kS/s, shown at the rate of the timebase. 1 V
+stands for full scale; nothing says what voltage that really is.
+
+It needs `arecord` (Linux, part of ALSA's tools), `rec` (SoX) or `ffmpeg` (macOS), or
+`sox` (Windows and FreeBSD). The environment variable `OWNOSCOPE_SOUND_DEVICE` names
+another input than the usual one: an ALSA device on Linux, a device such as `/dev/dsp1`
+on FreeBSD. Recording runs only while this source is chosen and running. Only tried with
+silent devices, on Linux and FreeBSD.
+
+## Editing a capture
+
+To cut a capture down or rearrange it:
+
+1. **Stop**.
+2. Choose **time cursors** and place them around a stretch.
+3. Under **Edit**: **Cut**, **Copy**, **Paste** (at the first cursor), **Delete** or
+   **Keep only**. **Undo** takes a step back.
+
+The result is shown like an opened file; save it from the File menu. **Run** goes back
+to the live signal.

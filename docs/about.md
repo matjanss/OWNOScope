@@ -1,0 +1,83 @@
+# About
+
+[Manual](README.md) › About
+
+OWNO Scope is a native viewer for the OWON VDS1022 and VDS1022i, two-channel USB
+oscilloscopes with a 100 MS/s sample rate and an 8-bit converter. It is one program,
+written in Rust, for macOS (Apple silicon), Linux, Windows and FreeBSD. It needs no
+Java or Mono, and only on FreeBSD does it use libusb, the one that is part of the system.
+
+The name: OWON → OW NO → "Oh no!".
+
+## Why it exists
+
+I needed to use the VDS1022i on my Mac, and did not like the original app much.
+ngscopeclient does not support OWON devices, and the project does not accept work made
+with an LLM. So I (re)created an app for the VDS1022i and compatible devices with
+Claude (yes, shoot me, I don't care).
+
+A lot of work is still to be done. The interface is one part: it kind of sucks right
+now. Planned work is listed in [TODO.md](../TODO.md).
+
+## Credits
+
+This work would not have been possible without work done earlier by others:
+
+- [FlorentBR](https://github.com/florentbr/Owon-VDS1022), with an unofficial release of
+  the original software and documentation of how the scope is spoken to.
+- [Elmue](https://github.com/Elmue/Oszi-Waveform-Analyzer), with the Oszi Waveform
+  Analyzer. Its sample captures were used to check several decoders, and its author's
+  work showed how OWON's files are laid out. None of its code or samples is in this
+  program.
+
+## Protocol sources
+
+USB commands, calibration and data layout follow FlorentBR's documentation of the
+scope (the Python API) and were cross-checked with the protocol notes in
+[ismi9/owon-vds-c2](https://github.com/ismi9/owon-vds-c2). Some facts there turned out
+different on a real VDS1022; where they did, this program follows the scope.
+
+## License
+
+OWNO Scope is under the [MIT license](../LICENSE). That license does not cover:
+
+- OWON's FPGA images, which are downloaded separately (see
+  [Installation](installation.md#fpga-firmware)) and are not part of this repository;
+- the IBM Plex Sans font built into the program, which is under the
+  [SIL Open Font License](../assets/fonts/OFL.txt).
+
+OWNO Scope is not made, approved or supported by OWON.
+
+## What has been tested
+
+The program was developed against one scope: a VDS1022I, board V5.0.1. "Tested" below
+means tried on that scope, with signals from the
+[test generator](advanced/test-generator.md) unless noted.
+
+### Systems
+
+| System | State |
+| --- | --- |
+| Linux (x86-64) | Developed and tested here |
+| macOS (Apple silicon) | Release 0.1.0 confirmed working with a scope |
+| Windows | Builds and passes its automated tests. **Not tried with a scope** |
+| FreeBSD 15 | Tried in a virtual machine with the scope passed through. **Not used on a real desktop**, and the packaged program has not been run |
+
+### Functions not fully proven
+
+Each of these is built, but has not been tried against the real thing. If you try one,
+reports are welcome in the [issue tracker](https://github.com/matjanss/OWNOScope/issues).
+
+| Function | What is missing |
+| --- | --- |
+| [Video trigger](features/triggers.md#video) | Never tried with a video signal; imitation sync pulses did not trigger it |
+| [External trigger](features/triggers.md#external) | Not tried with a signal on the multi port |
+| [Multi port outputs](features/triggers.md#multi-port) "Pass / fail" and "Level" | Output voltages not measured |
+| [Amplification calibration](features/maintenance.md#amplification-from-a-known-voltage) | Not checked against a meter |
+| [Sweep generators](features/bode.md#sweep-generators) Siglent SDG, JDS6600, sound output | Not tried with the devices; only the test generator is proven |
+| [Capture on the generator's sync](features/bode.md#options) | Not tried with a sync signal |
+| [CAN FD](features/decoding.md#can-and-can-fd) | Checked on a recorded capture of a real bus, not captured with this scope |
+| [USB full speed](features/decoding.md#usb) | Checked on a recorded capture of a real bus, not captured with this scope |
+| [Magnetic stripe](features/decoding.md#magnetic-stripe) read head | Checked on recordings and the test generator, not with a head on this scope |
+| [One-wire link split](features/decoding.md#one-wire-links-read-from-both-ends) | Tried with two separate signals, not with a real shared wire |
+| [Sound input and sound output](features/files.md#sound-input) | Tried only with silent devices |

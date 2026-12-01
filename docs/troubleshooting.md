@@ -1,0 +1,79 @@
+# Troubleshooting
+
+[Manual](README.md) › Troubleshooting
+
+Start with the status line at the top of the window, the **Device log** button, and:
+
+    ownoscope --probe
+
+## The scope
+
+### "DEMO SIGNAL" or "Looking for the scope…"
+
+The program finds no scope.
+
+- Check the cable and try another USB port, directly on the computer rather than a hub.
+- Under "Scope connection" (bottom of the side panel), choose **Auto** or **Scope
+  only**, and press **Reconnect**.
+- **FreeBSD**: without the [devd rule](installation.md#freebsd-1) an ordinary user sees
+  no scope.
+- **Windows**: the scope needs the [WinUSB driver](installation.md#windows-1).
+
+### "Could not open the scope"
+
+Usually permissions. On Linux, add the [udev rule](installation.md#linux-1), then
+unplug the scope and plug it in again.
+
+### "Could not claim the scope's USB interface"
+
+Another program is using the scope. Close OWON's software (`com.owon.vds.tiny.Main`) and
+any other OWNO Scope window, also a minimised one, and any running `--scpi`, `--mcp`,
+`--capture` or `--record`. Then press **Reconnect**.
+
+### "Scope found — it needs its firmware"
+
+The program needs OWON's [FPGA image](installation.md#fpga-firmware). Allow the
+download in the question, or choose a file you have under "Scope connection" → "Use
+other file…". Without the window: `ownoscope --probe --download-firmware`.
+
+### It stopped working after unplugging or sleep
+
+Press **Reconnect**. If that does not help, unplug the scope, wait a moment and plug it
+in again.
+
+## The picture
+
+| Problem | Likely cause and remedy |
+| --- | --- |
+| The trace jumps about | The trigger is not firing or is on the wrong channel. Check source and level, or press H or **Auto set**. See [Triggers](features/triggers.md#basics) |
+| Nothing updates | Stopped (press Run), or Normal / Single mode waiting for a trigger (choose Auto, or press Force) |
+| A flat line | Coupling on GND, channel off, probe not connected, or the range far too wide |
+| "OVERLOAD" | The signal leaves the range: choose more volts/div, move the position, or use a ×10 probe |
+| Voltages wrong by 10 times | The probe ratio does not match the switch on the probe |
+| Voltages slightly off, or 0 V not at zero | Run the [self-test](features/maintenance.md#self-test), then [self-calibration](features/maintenance.md#self-calibration) |
+| Rounded or peaked square waves | [Compensate the probe](features/maintenance.md#probe-compensation) |
+| A frequency that cannot be right | Too slow a timebase for the signal (aliasing): choose a faster one |
+| A fast edge looks rounded | A ×1 probe or high resolution limits the bandwidth: use ×10 and "Sample" |
+| No frequency or duty reading | The swing is too small, or fewer than two periods are on screen. See [readings](features/measurements.md#getting-good-readings) |
+| A very noisy idle input | Normal in part on the finest ranges; peak detect shows more of it. Use averaging, high resolution or a filter |
+
+## Other
+
+| Problem | Remedy |
+| --- | --- |
+| Keys do nothing | A control has the keyboard focus, or a separate window is active: click on the screen of the main window |
+| Decoded text is garbled | Check thresholds with "Show logic trace", the bit rate, and idle level or bit order. See [Decoding](features/decoding.md) |
+| `--screenshot` gives up after 60 s | The screen is blanked or locked |
+| The Bode sweep gives up | Check the generator's port, the wiring and that both channels are on |
+| Windows or macOS refuses to start it | The program is unsigned. See [Installation](installation.md#get-the-program) |
+
+## Reporting a problem
+
+Open an [issue](https://github.com/matjanss/OWNOScope/issues) and include:
+
+- your system and the program's version;
+- the scope's model and board version (shown in the status line);
+- the text of the **Device log** ("Copy all");
+- what you did and what you saw, with a picture or saved capture if it helps.
+
+The log and the status line contain your scope's serial number; remove it if you prefer.

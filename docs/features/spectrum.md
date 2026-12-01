@@ -1,0 +1,141 @@
+# Spectrum
+
+[Manual](../README.md) › Spectrum
+
+The spectrum shows which **frequencies** a signal is made of. The screen shows a signal
+against time; the spectrum shows the strength of each frequency in it. Use it to find
+the source of noise, to judge the distortion of an amplifier, or to see the harmonics
+of a switching supply.
+
+Tick **Spectrum (FFT)** in the Views box and choose the **Source** channel. FFT (fast
+Fourier transform) is the method that computes it.
+
+![The spectrum of a 1 kHz square wave: the fundamental and its numbered harmonics, with the 8-bit limit line](../images/spectrum.png)
+
+## Choose the timebase first
+
+The spectrum is computed from the capture on screen, so the timebase sets what it can
+show:
+
+| You want | Choose |
+| --- | --- |
+| Higher frequencies | A faster timebase: the spectrum reaches half the sample rate |
+| Finer detail, to separate close frequencies | A slower timebase: the step between frequencies is about one divided by the length of the record |
+
+Fill the screen vertically too: the converter's own noise stays the same, so a small
+signal leaves less distance above it. Frequencies above half the sample rate fold back
+and show up where they do not belong.
+
+## Controls
+
+| Setting | What it does |
+| --- | --- |
+| Window | How the ends of the record are treated, see below |
+| Scale | **dB** (logarithmic, to see weak and strong together) or **Linear** RMS volts or amps |
+| Unit | **dBV** (against 1 V RMS), **dBm** (power into 50 Ω; voltages only) or **dBu** (against 0.775 V; voltages only) |
+| Top of scale | The reference level: follows the signal, or **Fixed** |
+| Span | How wide a stretch of frequencies is shown |
+| Starts at | Where that stretch begins; or drag the spectrum sideways |
+| Finer steps in a narrow span | [Zoom FFT](#zoom-fft) |
+
+### Windows
+
+A record rarely holds a whole number of periods, which smears each frequency over its
+neighbours. A window softens the ends to limit that, trading sharpness against leakage.
+
+| Window | Use it for |
+| --- | --- |
+| Hann | General use |
+| Flat top | Accurate levels; wide peaks |
+| Kaiser | Anything between: a higher β leaks less and widens the peaks |
+| Hamming, Blackman-Harris | Alternatives with narrower, or much lower-leaking, peaks |
+| Rectangular | Bursts that start and end at zero, or signals that fit the record exactly |
+
+## Reading the spectrum
+
+- The **pointer** reads frequency and level.
+- **Marker**: "Peak" goes to the strongest, "◀ peak" and "peak ▶" to the next lower and
+  higher ones, or click on the plot. **Δ** keeps this place and compares a second marker
+  with it.
+- **Cursors**: two frequency cursors that you drag; they read the two frequencies and
+  the differences. "Put on screen" fetches them back.
+- **8-bit limit line**: a dashed line 45 dB below the strongest frequency. What lies
+  below it may be made by the converter itself; do not trust it.
+- **Phase of each frequency**: drawn below the spectrum, for the capture on screen. 0° is
+  a cosine at its peak at the trigger; a sine rising there reads −90°.
+
+### Frequency list
+
+**Frequency list** opens a table of the separate frequencies found: frequency, level,
+level against the strongest, harmonic number and phase. "A peak must rise" sets how far
+a peak must stand above the dips beside it to be listed and marked. **Copy** puts the
+table on the clipboard as tab-separated text.
+
+## Over many captures
+
+**Trace** chooses what is drawn:
+
+| Trace | Shows | Use it to |
+| --- | --- | --- |
+| Live | The capture on screen | See changes at once |
+| Average | The mean power of each frequency | Pull steady tones out of noise; measure noise |
+| Peak hold | The highest seen | Catch something that appears now and then, or record a frequency sweep |
+| Min hold | The lowest seen | See what is always there |
+
+The number of captures is shown; **Reset** starts again.
+
+## Quality readings
+
+Tick **Quality: THD, SNR, SINAD, SFDR, ENOB** to judge the strongest tone in the capture
+on screen:
+
+| Reading | Meaning |
+| --- | --- |
+| THD | Total harmonic distortion: the harmonics against the tone |
+| SNR | Tone against noise, harmonics left out |
+| SINAD | Tone against noise and distortion together |
+| SFDR | Tone against the strongest other frequency |
+| ENOB | Effective number of bits that SINAD amounts to |
+
+The program also states what an ideal 8-bit converter would give at that signal size.
+**Compare with that**: values close to it show the scope's limit, not your circuit's.
+Show several periods and fill the screen; the program says when the signal is too small
+or has too few periods to judge.
+
+## Channel power
+
+Tick **Channel power and bandwidth** to measure how much power lies in a band, as for a
+radio or audio channel. Give the **Centre** and **Width** of the channel and the
+**Spacing** to its neighbours ("Centre on the marker or peak" helps). It shows:
+
+- the power in the channel;
+- the channels one spacing below and above, in dB against it (dBc);
+- the **occupied bandwidth**: the stretch that holds 99 % (or another part) of the power
+  between the edges of the view, with half the rest on either side and 0 Hz left out.
+
+For noise-like signals set the trace to Average. The rectangular window leaks too much
+for the bandwidth to mean anything.
+
+## Zoom FFT
+
+With a narrow span, **Finer steps in a narrow span** (on by default) computes the span
+itself at every pixel (a chirp-Z transform), so a peak's frequency and level read
+between the steps of the whole transform. It does **not** separate frequencies better:
+that takes a longer record, which means a slower timebase. Held spectra (average, peak
+and min hold) are drawn as before.
+
+## Spectrogram
+
+"Spectrogram…" draws spectra over time as colours: frequency across, time downwards.
+Use it to see how a signal's frequencies change: a drifting oscillator, a motor spinning
+up, a burst.
+
+| Mode | A row is | Notes |
+| --- | --- | --- |
+| Over captures | One capture, the newest at the bottom, up to 400 | A change of ranges, timebase, channel or window starts again. Time between captures is not to scale |
+| Within the capture | A stretch of the capture on screen (128 to 2048 samples, overlapping by three quarters) | Shows changes within one record. Longer stretches give finer frequencies and coarser times |
+
+"Span" and "Starts at" choose the frequencies across the picture, separately from the
+spectrum view; dragging the picture sideways moves it, and the wheel over it narrows or
+widens it. "Colours over" sets the range of levels the colours cover. Point at the
+picture to read frequency, level and time. "Save values…" writes every row as CSV.

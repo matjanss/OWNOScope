@@ -65,7 +65,7 @@ impl OscApp {
         ui.label(RichText::new(tr("Remote control")).strong());
         let r = &mut self.s.remote;
         ui.checkbox(&mut r.on, tr("Listen for SCPI commands over TCP"))
-            .on_hover_text(tr("Programs and scripts can set the scope and read captures; see the README"));
+            .on_hover_text(tr("Programs and scripts can set the scope and read captures; see the manual"));
         ui.add_enabled_ui(r.on, |ui| {
             ui.horizontal(|ui| {
                 ui.label(tr("Port"));

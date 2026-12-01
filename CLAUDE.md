@@ -110,6 +110,11 @@ commands over USB serial; commands in its README. In that folder: `pio test -e n
   fail on one channel, look at its ground clip. Run it after changes to capture, trigger, readings,
   decoding or auto set, and add a case for new features the generator can feed.
 
+## Manual
+`docs/` is the user manual (index: `docs/README.md`); `README.md` only describes and
+links. A changed function changes its page, and the table of what has been tested in
+`docs/about.md`. Release packages carry the manual (`.github/workflows/release.yml`).
+
 ## Names
 "OWNO Scope" where people read it, `ownoscope` for binary, package and release files.
 The spellings `OWNOScope` (storage folder, captures' first line, repository) and
@@ -119,7 +124,7 @@ saved data or needs a generator upload.
 ## Facts verified on real hardware (Linux unless noted, 2026-11)
 - Scope enumerates as 5345:1234, board V5.0.1; commands, flash read, FPGA check and
   two-channel data capture work; 1 kHz probe-comp signal measures correctly.
-- Linux needs a udev rule (see README); the app detaches the kernel serial driver.
+- Linux needs a udev rule (see docs/installation.md); the app detaches the kernel serial driver.
 - Triggers: edge, pulse width, slope, holdoff and levels to ±5 divisions work. The slope
   mode bit and the negative-pulse condition codes differ from FlorentBR's description
   (`trigger_word` in `src/vds1022.rs`): verify protocol facts from there on the scope.
@@ -221,7 +226,7 @@ unfinished run under **Next up** in TODO.md:
 - commit each item on the run's feature branch as soon as it works, and tick it off in
   TODO.md in that commit, so a session that is cut short loses little
 - when the run is done, merge into `main`; push only when asked
-- add results and bench tests to TESTPLAN.md, update README.md
+- add results and bench tests to TESTPLAN.md, update the manual in docs/
 - anything a later session needs goes into these files, not only into the chat
 - finish by saying it is a good moment to type `/clear`
 - do not start the cross-platform build unless asked

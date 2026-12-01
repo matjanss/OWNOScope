@@ -1,0 +1,168 @@
+# Channels and acquisition
+
+[Manual](../README.md) › Channels and acquisition
+
+This page covers how the signal gets from the probe to the screen: the settings of each
+channel, the timebase, the ways of making samples, and the helpers that choose settings
+for you.
+
+## The screen
+
+The screen is 10 divisions wide and 8 high. **Volts/div** says how many volts one
+division stands for vertically, **time/div** how much time one division covers
+horizontally.
+
+The converter has 8 bits, with 25 steps to a division. To get the finest readings,
+choose the range in which the signal fills as much of the screen as it can without
+leaving it. A signal that runs off the converter's range is marked **OVERLOAD**; its
+readings are then wrong and are left out of the statistics.
+
+## Channel settings
+
+Each channel has its own box in the side panel (**Channel 1**, **Channel 2**).
+
+| Setting | What it does |
+| --- | --- |
+| Channel on | Switches the channel off altogether, in the scope too. With one channel off, captures come about a third faster; the highest sample rate stays 100 MS/s. Keys 1 and 2 |
+| Name | A name shown on the screen and saved with captures and setups |
+| Volts/div | 5 mV to 5 V per division at the input; the probe ratio multiplies this |
+| Auto range | Lets the range [follow the signal](#following-the-signal) |
+| Coupling | **DC** shows the whole signal. **AC** removes the steady part, to look closely at ripple on a high level. **GND** shows where 0 V is |
+| Position | Moves the 0 V line up or down; you can also drag the marker left of the screen. The button beside it centres it |
+| Invert | Shows the signal upside down. The trigger, readings, math and export all follow |
+| Probe | The attenuation of the probe: ×1, ×10 and other common ratios, or any from ×0.001 to ×100000 typed in |
+| Shows | Volts, or [amps](#measuring-current) |
+| Filter | A [software filter](#software-filter) |
+| Correction | Takes a probe's or cable's [frequency response](bode.md#probe-and-cable-correction) out of the channel |
+
+**Set the probe ratio to what the switch on the probe says.** The scope cannot tell,
+and a wrong setting makes every voltage wrong by that factor. Use ×10 for fast signals:
+it loads the circuit less and has far more bandwidth than ×1. Check the probe's
+[compensation](maintenance.md#probe-compensation) once.
+
+### Measuring current
+
+A scope measures voltage. To show current, put a small resistor (a shunt) in the line
+and measure across it, or use a current probe. Set **Shows** to Amps and give the
+**Sensitivity** in mV/A: a 1 Ω shunt gives 1000 mV/A, a 0.1 Ω shunt 100 mV/A.
+
+Scales, trigger, cursors, readings, spectrum and saved files are then in amps, and the
+math trace gives W (V × A), Ω (V ÷ A) or S. A probe ratio, if any, applies first. A
+reference trace is hidden while its channel shows the other unit.
+
+Remember that the scope's grounds are joined: a shunt can normally only sit in the
+ground side of a circuit.
+
+### Software filter
+
+Removes frequencies you do not want to see. **Low-pass** keeps what is below the cut-off
+(to remove noise), **high-pass** what is above it, **band-pass** what lies between two
+frequencies and **band-stop** everything else.
+
+The filter works on the captured samples, without shifting the signal in time, and is
+3 dB down at the cut-offs. Its slopes are gentle, and a narrow filter has not settled
+at the two ends of a record.
+
+## Timebase
+
+| Setting | What it does |
+| --- | --- |
+| Time/div | 5 ns to 100 s per division. ← → keys, or the mouse wheel over the screen |
+| Trigger point | Where on the screen the trigger moment sits; also the triangle above the screen. Move it left to see what happens after the trigger, right to see what led up to it |
+| Acquire | How [samples are made](#sample-peak-detect-high-resolution) |
+| Average | [Averaging](#averaging) over captures |
+| Sample rate | Shows how many samples a second you are getting |
+
+The sample rate follows from the time/div, up to 100 MS/s. A capture is 5000 samples
+across the screen at most timebases, and this cannot be made longer. At 5 and 10 ns/div
+the screen holds only 5 and 10 samples; the trace between them is reconstructed.
+
+**Choose the timebase with the sample rate in mind.** A signal faster than half the
+sample rate shows up at a wrong, lower frequency (aliasing). If a frequency looks
+implausible, try a faster timebase.
+
+## Sample, peak detect, high resolution
+
+"Acquire" in the Horizontal box chooses how samples are made.
+
+| Mode | How it works | Use it to |
+| --- | --- | --- |
+| Sample | One reading for each sample | See the signal as it is. The normal choice |
+| Peak detect | The scope keeps the highest and the lowest reading of every pair of samples | Catch short spikes at slow timebases, and notice aliasing |
+| High resolution | Each sample is the mean of up to 16 neighbours | Look at slow, small signals with less noise |
+
+**Peak detect.** A pulse far shorter than the sample interval still shows (150 ns pulses
+do at every timebase, roll mode included). The price: the noise's extremes show too, so
+an idle input looks about twice as noisy, and the smallest signal that gets a frequency
+is twice as large. Averaging is off. At 5 µs/div and faster every reading is a sample
+anyway, so nothing changes. The spectrum gains noise at its upper end. The demo signal
+ignores this mode.
+
+**High resolution.** Noise on a steady level falls to about a quarter, which gives
+roughly 2 bits finer steps. The bandwidth falls with it, to about 1/36 of the sample
+rate; the side panel shows it. The program does the averaging itself, so at fast
+timebases, where a screen holds few samples, the mean covers fewer, and none from
+500 ns/div on. It needs a little noise to work, and does not make levels more accurate.
+
+Auto set looks with plain samples and then returns to your choice.
+
+## Averaging
+
+**Average** takes the mean of the last 2 to 64 triggered captures. What repeats stays;
+noise that does not repeat fades. Use it on a steady, well triggered signal. A changing
+signal gets smeared. Averaging is off in roll mode, with peak detect, with the
+[alternate trigger](triggers.md#alternate) and while a
+[software trigger](triggers.md#software-triggers) is on.
+
+## Roll mode
+
+From 500 ms/div (1000 samples per second) to 100 s/div (5 per second), waiting for a
+whole screen would take too long. The screen then fills while the signal is sampled: the
+newest sample is at the right edge, and the trace moves left, like a chart recorder.
+
+- A change of time/div, volts/div, position or coupling, or switching a channel on or
+  off, starts the trace again, as do Stop and Run. Other controls leave it as it is.
+- Readings, cursors, zoom, spectrum and decoding work on what is on screen.
+- Averaging is off, and the moving trace is left out of statistics and persistence.
+- In **Auto** mode the trace keeps rolling and is not triggered.
+- In **Normal** and **Single** mode it rolls until the signal triggers and the screen to
+  the right of the trigger point has filled; then that capture is shown. Normal keeps it
+  until the next one is complete; Single stops. **Force** takes the screen as it is. A
+  change of the trigger controls or the trigger point brings the moving trace back and
+  looks only at what happens from then on.
+- The program does this triggering itself, on the samples. All edge, pulse-width and
+  slope settings and the holdoff apply, but what happens between two samples (a pulse
+  shorter than 1 ms at 500 ms/div, 200 ms at 100 s/div) is not seen. Use peak detect to
+  see short pulses.
+
+## Auto set
+
+**Auto set** (A) finds settings for whatever is on the inputs, useful as a starting
+point with an unknown signal. It:
+
+1. looks with the widest ranges and a slow timebase to see roughly where each signal is;
+2. fits volts/div and position, giving each channel that is on its own part of the
+   screen;
+3. tries timebases from fast to slow until the signal repeats, then shows about three
+   periods, with the trigger in the middle of the signal.
+
+Going from fast to slow means a fast signal is never mistaken for a slow, aliased one.
+A swing under 30 mV at the input counts as no signal. If nothing changes on either
+input, your settings are left as they were. A signal that does not repeat often enough
+gets fitted ranges but no locked timebase. Auto set goes no slower than 200 ms/div.
+Pressing the button again, or changing a setting while it runs, stops it.
+
+## Following the signal
+
+Unlike auto set, which runs once, these keep looking while the scope runs.
+
+- **Auto range** (in each channel's box) changes volts/div and position: wider as soon
+  as the signal clips or outgrows the screen, back on screen when it has left it, and
+  finer once it has been lower than two and a half divisions for over a second (and
+  fits the finer range). It leaves the timebase alone, and ignores swings under 30 mV at
+  the input, which are noise.
+- **Keep on the signal** (Trigger box) moves the trigger level to the middle of the
+  trigger channel's signal once it is well away from it; for the slope trigger, both
+  levels. In Normal mode a capture is forced every two seconds while none arrives.
+
+Both rest during Single, a mask test, auto set and a Bode sweep.

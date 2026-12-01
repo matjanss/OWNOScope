@@ -1279,8 +1279,8 @@ Sonde
 Probe compensation…
 Compensation de sonde…
 
-Programs and scripts can set the scope and read captures; see the README
-Programmes et scripts peuvent régler l'oscilloscope et lire les acquisitions ; voir le README
+Programs and scripts can set the scope and read captures; see the manual
+Programmes et scripts peuvent régler l'oscilloscope et lire les acquisitions ; voir le manuel
 
 Protocol
 Protocole

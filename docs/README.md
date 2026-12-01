@@ -1,0 +1,49 @@
+# OWNO Scope manual
+
+OWNO Scope is a viewer for the OWON VDS1022 and VDS1022i USB oscilloscopes. This
+manual explains how to install it, how to find your way around it, and what each
+function does and when to use it.
+
+New to the program? Read [Installation](installation.md), then
+[Overview](overview.md). The rest can be read in any order.
+
+## Getting started
+
+| Page | What is in it |
+| --- | --- |
+| [About](about.md) | Why the program exists, credits, license, what has been tested |
+| [Installation](installation.md) | Packages, USB access per system, firmware, building from source |
+| [Overview](overview.md) | A first measurement, the window, mouse and keyboard |
+
+## Using the scope
+
+| Page | What is in it |
+| --- | --- |
+| [Channels and acquisition](features/acquisition.md) | Volts/div, time/div, probes, filters, averaging, peak detect, roll mode, auto set |
+| [Triggers](features/triggers.md) | Edge, pulse, slope, video, external, alternate and software triggers, multi port |
+| [The screen and its views](features/display.md) | Zoom, persistence, XY, phosphor screen, reference traces, colours and languages |
+| [Measurements and math](features/measurements.md) | Readings, statistics, cursors, delay, trend, frequency counter, math traces |
+| [Spectrum](features/spectrum.md) | FFT, held spectra, quality readings, channel power, zoom FFT, spectrogram |
+| [Bode plot](features/bode.md) | Gain and phase over frequency, sweep generators, probe and cable correction |
+| [Signal analysis](features/signal-analysis.md) | Eye diagram, jitter, power and mains harmonics |
+| [Protocol decoding](features/decoding.md) | UART, I2C, SPI, CAN, LIN and more |
+| [History, search and mask test](features/history-testing.md) | Looking back at captures, finding events, pass/fail testing |
+| [Logging and recording](features/recording.md) | Readings over hours, or every sample without gaps |
+| [Files, export and reports](features/files.md) | Saving, opening, exporting, editing captures, sound files |
+| [Calibration and checks](features/maintenance.md) | Self-calibration, self-test, probe compensation |
+
+## Advanced
+
+| Page | What is in it |
+| --- | --- |
+| [Command line](advanced/command-line.md) | Every option, and working without the window |
+| [Remote control (SCPI)](advanced/remote-control.md) | Driving the scope from your own programs |
+| [AI agents (MCP)](advanced/mcp.md) | Letting an AI agent use the scope |
+| [Test signal generator](advanced/test-generator.md) | An ESP32 as a signal source, and the bench tests |
+
+## Help and development
+
+| Page | What is in it |
+| --- | --- |
+| [Troubleshooting](troubleshooting.md) | The scope is not found, is busy, or reads strangely |
+| [Development](development.md) | Building, source layout, tests, translations, releases |

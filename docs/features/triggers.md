@@ -1,0 +1,158 @@
+# Triggers
+
+[Manual](../README.md) › Triggers
+
+A scope draws one capture after another. Without a trigger each would start at a random
+moment and a repeating signal would jump about. The trigger picks a moment in the
+signal, such as "CH1 rising through 1.5 V", and places it at the same spot on the
+screen every time (the **trigger point**, marked by the triangle above the screen).
+
+## Basics
+
+In the Trigger box:
+
+| Setting | Meaning |
+| --- | --- |
+| Source | Which signal is watched: CH1, CH2, [Ext](#external) or [Alternate](#alternate) |
+| Mode | **Auto**, **Normal** or **Single**, see below |
+| Type | What to look for: Edge, Pulse, Slope or Video |
+| Level | The voltage the signal has to cross. Drag the orange marker right of the screen, or press H for half way up the signal. Up to five divisions from the centre |
+| Holdoff | How long to ignore further triggers after one |
+
+| Mode | What happens | Use it for |
+| --- | --- | --- |
+| Auto | Always shows something, triggered when it can | Everyday work, finding a signal |
+| Normal | Updates only when the trigger fires; the last capture stays | Events that happen now and then |
+| Single | One capture, then stop | A one-time event, such as a power-up |
+
+In Normal and Single mode, **Force** (F) captures without waiting.
+
+**Holdoff** (100 ns to 30 s, done by the scope; the demo signal ignores it) helps with
+signals that come in bursts, such as serial data: set it a little longer than a burst,
+and the scope always triggers on the burst's first edge.
+
+If the picture will not stand still, check that the source is the channel with the
+signal and that the level lies within it. A status of "Auto (no trigger)" on the screen
+says the trigger is not firing.
+
+## Trigger types
+
+### Edge
+
+Fires when the signal crosses the level, **rising** or **falling** (E switches). The
+normal choice.
+
+### Pulse
+
+Fires on a pulse of a certain width: **positive** or **negative**, **longer than**,
+**about** or **shorter than** a width from 30 ns to 10 s. The trigger moment is the
+end of the pulse. Use it to find a glitch (shorter than) or a stuck line (longer than)
+in a stream of normal pulses.
+
+### Slope
+
+Fires on an edge that takes a certain **time** to go from one level to the **other**:
+longer than, about, or shorter than. The trigger moment is when the second level is
+reached. Use it to find edges that are too slow or too fast. The two levels can be set
+to 20 % and 80 % of the signal.
+
+### Notes on pulse and slope
+
+- Below 500 ms/div the scope decides when to trigger; the program then finds the same
+  place in the samples. (For slower timebases see
+  [roll mode](acquisition.md#roll-mode).)
+- "About" is loose: the scope used for testing accepted widths within about 5 to 10 % of
+  the one set.
+- Widths shorter than a few sample intervals cannot be seen in the samples. In Normal
+  and Single mode the scope is then taken at its word; in Auto mode such captures read
+  "no trigger".
+- The demo signal has the same pulse and slope triggers, done in software.
+
+### Video
+
+Triggers on the synchronisation of an analog video signal on CH1: NTSC, PAL or SECAM;
+on every line, every field, odd or even fields, or one line by its number.
+
+**Never tried with a video signal.** The commands are those OWON's program sends, but
+pulses imitating sync from the test generator did not trigger it. If you try it, use
+Normal mode, and please report what happens.
+
+## External
+
+Choose **Ext** as the source to trigger on an edge (rising or falling) of a logic signal
+at the multi port, with Auto, Normal and Single and the holdoff. Use it when both
+channels are busy and another signal marks the moment you want.
+
+No channel shows that signal, so the trigger point on screen is where the scope puts it,
+to a few samples. Roll mode and the demo signal have no external trigger.
+
+**Not tried with a signal on the port.** It is set up as OWON's program does it, and
+with nothing wired the scope stops triggering on the channels, as it should. Check what
+voltage the port takes in the scope's manual before connecting anything.
+
+## Alternate
+
+**Alternate** gives each channel its own type, edge, level, width and holdoff, for two
+signals that have nothing to do with each other: both stand still.
+
+- The scope has no Auto / Normal here and hands out captures whether a channel triggered
+  or not. The program keeps them all in Auto, those with a trigger on either channel in
+  Normal, and the first with both in Single.
+- Each trace is moved so that its own trigger sits at the trigger point. So **there is
+  no timing between the channels**: phase, delay between channels and power factor are
+  not shown, and math between the traces means little.
+- It needs both channels on and a timebase faster than roll mode; no averaging is done.
+
+## Software triggers
+
+The scope knows only the types above. For more, the program can look at each capture and
+keep only those that match: "Software trigger…" in the Trigger box.
+
+The scope captures as it always does (its own trigger still decides where each capture
+sits). Captures that do not match are never shown, counted, logged, mask tested or put
+in the history.
+
+**They catch much less often than a trigger inside the scope would**: what happens
+between two captures is missed, and the program looks at some tens of captures a second.
+The window says how many it looked at and kept.
+
+| Kind | Keeps a capture in which |
+| --- | --- |
+| Runt | a pulse crosses one level and comes back without reaching the other |
+| Window | the signal leaves, or enters, the band between two levels |
+| Timeout | there is no edge, or no change from high or from low, for longer than a time |
+| Pattern | CH1 and CH2 come to be high or low as asked, for any time, longer or shorter |
+| Zone | the trace passes through the solid areas you drew and stays clear of the crossed ones |
+| Protocol | the [decoder](decoding.md) reads a byte, an I2C address or a CAN or LIN identifier of that value |
+
+To use one: choose what to **look for**, set its levels or values ("From signal" fills
+in levels from what is on screen), and switch on "Keep only the captures that match".
+For a zone, press "Draw a zone" and drag over the screen. For a protocol trigger, set up
+the decoder's channels, bit rate and thresholds under "Serial decode" first.
+
+- Only what is on screen is looked at; what matched is marked there.
+- Use Auto mode to have every capture looked at. In Normal and Single mode the scope
+  hands out only what its own trigger fired on. Single stops at the first match.
+- A timeout is watched without gaps only in [roll mode](acquisition.md#roll-mode)
+  (500 ms/div and slower), counted from an edge. At faster timebases a capture has to
+  hold the whole stop, so the time must be shorter than the screen. In roll mode the
+  catch shows once the screen right of the trigger point has filled.
+- Zones need a trigger point, so there are none in roll mode.
+- The condition is kept between starts and in setups; it always starts switched off.
+
+To search captures you already have instead, see
+[Search](history-testing.md#search).
+
+## Multi port
+
+The multi port on the scope is an input for the external trigger, and otherwise an
+output. "Multi port" under the trigger controls says what it puts out:
+
+| Setting | Output |
+| --- | --- |
+| Trigger out | A pulse at every trigger |
+| Pass / fail | High from a capture that fails the [mask test](history-testing.md#mask-test) until the next that passes, and low while no test runs. The program sets it, so it follows a capture by some milliseconds |
+| Level | High or low by the tick box, or from a script: `:MULTi:MODE LEVel`, then `:MULTi:LEVel ON` |
+
+**The output voltages of the last two have not been measured**; how to set them is known
+from FlorentBR's description only.

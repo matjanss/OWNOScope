@@ -1,0 +1,133 @@
+# Overview
+
+[Manual](README.md) › Overview
+
+## A first measurement
+
+The scope has a probe compensation output that gives a square wave of about 1 kHz. It is
+a handy first signal.
+
+1. Plug the scope in and start the program. The status line at the top should read
+   "Scope connected". If it reads "DEMO SIGNAL", see
+   [Troubleshooting](troubleshooting.md).
+2. Connect the probe of CH1 to the probe compensation output. Set the switch on the
+   probe, and "Probe" in the CH1 box, to the same value (×1 or ×10).
+3. Press **Auto set** (or the A key). The program chooses volts/div, time/div and the
+   trigger level, and the square wave stands still on the screen.
+4. Read frequency, voltages and times in the **Measurements** table under the screen.
+5. Turn the knobs: change time/div with the mouse wheel over the screen, drag the
+   coloured marker on the left to move the trace, and the orange marker on the right to
+   move the trigger level.
+6. Press **Stop** (space bar) to freeze the picture and look at it at leisure.
+
+> **Before connecting anything else:** the ground clips of the probes are joined to each
+> other, and unless your scope's USB connection is isolated (OWON sells the VDS1022i
+> as the isolated model), to the computer's ground. Never clip a ground to anything
+> that is at another voltage, and never connect a probe to the mains.
+
+## The window
+
+![The main window with the demo signal: two traces, the measurements and delay below them, and the side panel](images/overview.png)
+
+| Part | What it holds |
+| --- | --- |
+| Toolbar (top) | Run / Stop, Single, Force, Auto set, the File menu, Device log, Keys and the connection status |
+| Screen (centre) | The traces: 10 divisions wide, 8 high. Spectrum, zoom and XY views share this area when switched on |
+| Under the screen | The measurements table, delay results, decoder list and history bar |
+| Side panel (right) | All settings, in boxes you can open and close |
+
+The side panel, from top to bottom: the boxes **Channel 1** and **Channel 2**, **Horizontal**,
+**Trigger**, **Delay measurement**, **Math & cursors**, **Views**, **Display**,
+**Reference traces**, **Serial decode**, **Capture history**, buttons that open the
+analysis windows, and **Scope connection**. Drag the left edge of the panel to make it
+wider.
+
+### Windows of their own
+
+The mask test, logger, trend, Bode plot, spectrogram, settings and the other tools open
+as separate windows. Put them beside the main window or on another monitor. Keyboard
+shortcuts work in the main window. A separate window is redrawn up to ten times a
+second, and when you use it, so open windows add little to the processor load (the
+frequency list adds the most, for its phases).
+
+## Run, Stop and trigger modes
+
+The scope records a stretch of signal, called a **capture**, shows it, and records the
+next. Between two captures it does not look.
+
+| Button | Key | What it does |
+| --- | --- | --- |
+| Run / Stop | Space | Starts and stops capturing. A stopped capture can be zoomed, measured and decoded |
+| Single | S | Waits for one trigger, shows that capture and stops |
+| Force | F | In Normal and Single mode: captures now without waiting for the trigger |
+| Auto set | A | Finds ranges, timebase and trigger for the signals; press again to cancel |
+
+The trigger decides which moment of the signal appears at a fixed place on the screen,
+so that a repeating signal stands still. See [Triggers](features/triggers.md).
+
+## The status line
+
+| It says | Meaning |
+| --- | --- |
+| Scope connected | The scope is in use; its serial number and board version follow |
+| Connecting to the scope… | It was found and is being set up |
+| Scope found — it needs its firmware | See [FPGA firmware](installation.md#fpga-firmware) |
+| Looking for the scope… | None found yet; plug it in |
+| DEMO SIGNAL — no scope connected | The screen shows made-up signals |
+| Sound input | Signals come from the computer's [sound input](features/files.md#sound-input) |
+| File … | A saved capture is shown; Run goes back to the live signal |
+
+Under "Scope connection" at the bottom of the side panel you choose where signals come
+from: **Auto** (the scope when plugged in, otherwise the demo signal), **Scope only**,
+**Demo** or **Sound input**.
+
+## Mouse
+
+| Action | Effect |
+| --- | --- |
+| Point at the screen | Reads the time and, per trace, the level at the pointer and the signal at that time. With cursors on, also the distance from both |
+| Drag a coloured marker on the left | Moves that channel up or down |
+| Drag the orange marker on the right | Sets the trigger level |
+| Drag the triangle on top | Moves the trigger point left or right |
+| Turn the wheel over the screen | Changes time/div |
+| Drag over an area of the screen | [Zooms](features/display.md#zoom) into it (a flat drag zooms in time only) |
+| Double click | Goes back one zoom step |
+| Drag a cursor line | Moves the cursor |
+
+## Keyboard
+
+F1, or the **Keys** button in the toolbar, shows this list.
+
+| Key | Action |
+| --- | --- |
+| Space | Run / Stop |
+| S | Single capture |
+| F | Force trigger (Normal and Single) |
+| A | Auto set / cancel |
+| ← → | Time/div: faster / slower |
+| ↑ ↓ | CH1 trace larger / smaller (volts/div) |
+| Shift ↑ ↓ | CH2 trace larger / smaller |
+| 1 2 | Switch CH1 / CH2 on or off |
+| E | Trigger edge: rising / falling |
+| H | Trigger level to half of the signal |
+| C | Cursors: off / time / level |
+| Ctrl (⌘) arrows | Move the first cursor; with Shift ten times as far |
+| Alt arrows | Move the second cursor |
+| PgUp PgDn | Capture history: one back / forth |
+| N / Shift N | Search: next / previous match |
+| F1 | The list of keys |
+
+Keys are ignored while a control has the keyboard focus, for example while you type a
+number.
+
+## What is remembered
+
+Settings are kept between starts. To keep several arrangements, use File → **Save
+setup…** and **Load setup…**; a setup file also serves the
+[command line tools](advanced/command-line.md). Reference traces and the capture
+history are gone when the program closes unless you save them.
+
+## If something goes wrong
+
+The **Device log** button in the toolbar shows what passed between the program and the scope. "Copy all"
+copies it, to send along with a report. See [Troubleshooting](troubleshooting.md).

@@ -168,7 +168,7 @@ fn tools() -> Value {
         tool(
             "scope_command",
             "Send SCPI-style commands (separated by ;) for what the other tools do not cover, such as \
-             :TRIGger:STATus? or :CAPTure? 30. See the program's README.",
+             :TRIGger:STATus? or :CAPTure? 30. See the remote control page of the program's manual.",
             object(json!({ "commands": { "type": "string" } }), &["commands"]),
         ),
     ] })

@@ -1,0 +1,149 @@
+# Measurements and math
+
+[Manual](../README.md) › Measurements and math
+
+## Readings
+
+The **Measurements** table under the screen shows values computed from each capture, a
+row per channel and one for the math trace. The Measurements menu picks which are
+shown; "Standard set" returns to the usual ones.
+
+Readings are made from **the part of the capture on screen** (or between the cursors,
+see below).
+
+| Reading | Meaning |
+| --- | --- |
+| Frequency, Period | From the rising edges through the middle of the signal, averaged over the screen |
+| Vpp | Highest minus lowest value (peak to peak) |
+| Max, Min | The extremes |
+| Mean | Average value: the DC part |
+| RMS | Root mean square, including the DC part: the value that heats a resistor |
+| Top, Base | The flat high and low levels of a pulse; for shapes without flat parts, the extremes |
+| Amplitude | Top minus base |
+| +Duty, −Duty | Share of a period spent high, or low |
+| +Width, −Width | Length of the high and low parts |
+| Rise, Fall | Time from 10 % to 90 % of the amplitude, and back, for the first whole edge |
+| Overshoot, Preshoot | How far the signal goes above the top, or below the base, as a share of the amplitude |
+| Phase 1→2 | How far CH2 lags CH1, −180° to 180°; both need the same frequency (shown on the CH2 row) |
+| Crest factor | Largest excursion from zero divided by the RMS value: 1.41 for a sine |
+| Power factor | Real over apparent power, with one channel in volts and the other in [amps](acquisition.md#measuring-current); over whole periods of the voltage, on the CH2 row |
+
+### Getting good readings
+
+- **Fill the screen vertically.** A signal needs a swing of at least about a third of a
+  division (two thirds with peak detect) before it gets a frequency, duty cycle or edge
+  times.
+- **Show the right number of periods.** Frequency and period need at least two rising
+  edges on screen; a few periods give good values. With hundreds, edge times become
+  coarse, because the samples are far apart compared with an edge.
+- **Rise and fall times** need a timebase fast enough that the edge spans several
+  samples.
+- **Watch for OVERLOAD.** A clipped signal gives wrong readings.
+- For a frequency with more digits, use the
+  [frequency counter](#frequency-counter).
+
+## Statistics
+
+Tick **Statistics** to collect the mean, minimum, maximum and standard deviation (σ) of
+every reading over the triggered captures. This shows how much a value varies, which a
+single capture cannot. **Reset** clears all statistics. Overloaded captures and a moving
+roll-mode trace are not counted.
+
+## Trend
+
+**Trend** draws one reading (or the delay) against time, with a histogram of how often
+each value came. Use it to see drift, steps and outliers: for instance whether a supply
+voltage sags now and then. Point at the chart to read single values. "Save values…" and
+"Save histogram…" write CSV files. The most recent 10 000 values are kept.
+
+For recording over hours, use the [logger](recording.md#slow-logger).
+
+## Cursors
+
+Cursors are two lines you place yourself. Choose them in **Math & cursors**, or cycle
+with the C key.
+
+- **Time** cursors are vertical: they read two times, the difference between them and
+  its inverse (the frequency of one period that long).
+- **Level** cursors are horizontal: two levels and their difference, for CH1, CH2 or the
+  math trace.
+
+Drag the lines, or move them with Ctrl (⌘) and the arrow keys (first cursor) or Alt and
+the arrows (second); Shift with Ctrl goes ten times as far. "Put cursors on screen"
+fetches them back when they are out of view.
+
+With time cursors, two more options appear:
+
+- **Repeat across the screen** draws numbered lines at the cursors' distance. Set the
+  cursors around one bit of a serial signal and count the bits.
+- **Measure between them** limits readings, statistics, delay and spectrum to that
+  stretch of the signal; the rest of the screen is dimmed. Use it to measure one pulse,
+  or to leave out a part that disturbs a reading.
+
+The same cursors mark the stretch for [editing a capture](files.md#editing-a-capture).
+
+## Delay measurement
+
+Measures the time from an edge on one channel to the next edge on the other (or the
+same) channel, both taken half way up the signal: the delay through a gate or filter,
+the time between a command and its answer.
+
+In the **Delay measurement** box choose **From** (channel, rising or falling) and **To
+next** (channel, rising or falling). The edge nearest the trigger point is the starting
+one. The result appears under the screen, with mean, minimum, maximum, σ and the number
+of captures, and "Trend" shows a chart and histogram. Trigger on the starting edge for a
+steady result.
+
+## Frequency counter
+
+"Counter…" opens a counter that reads much finer than the table. It fits a straight
+line through the times of all rising and falling edges of a capture, and takes the mean
+over the captures of the **gate** time (0.1 to 100 s).
+
+- More periods on screen and a longer gate give more digits.
+- "±" is the scatter of what was measured. The accuracy is that of the scope's clock
+  (a few tens of parts in a million against the test generator's).
+- The edges must be evenly spaced, and the signal slower than half the sample rate.
+- It does not work in roll mode.
+
+## Math trace
+
+A third trace computed from the channels. Choose it under **Math & cursors** → **Math
+trace**: CH1 + CH2, CH1 − CH2, CH1 × CH2, CH1 ÷ CH2, inverted CH1 or CH2, or a formula.
+It has its own readings, statistics and level cursors.
+
+Typical uses:
+
+- **CH1 − CH2**: the voltage between two points, neither of them ground. Use equal probes
+  and the same range on both.
+- **CH1 × CH2**: power, with voltage on one channel and current on the other.
+
+### Formulas
+
+Choose "Formula" and type an expression, or start from one in the ▼ list.
+
+| | |
+| --- | --- |
+| Values | `ch1`, `ch2` (in volts or amps), `t` (seconds from the trigger), `pi`, numbers such as `2.5`, `1e-3`, `10k`, `4u` |
+| Arithmetic | `+ - * / ^`, brackets; `×` and `÷` work too |
+| Functions | `abs`, `sqrt`, `exp`, `ln`, `log10`, `min(a, b)`, `max(a, b)`, `mean(x)` (of the whole record) |
+| Calculus | `diff(x)` per second, `int(x)` from the first sample of the record, `smooth(x, samples)` |
+| Logic | `x > y`, `x < y`, `and` (`&`), `or` (`\|`), `xor`, `not`; results are 0 and 1 |
+
+Examples:
+
+| Formula | Gives |
+| --- | --- |
+| `ch1 * 100 - 2.5` | A sensor's output turned into its own quantity: factor and offset. The channel itself stays as it is |
+| `diff(smooth(ch1, 9))` | The slope. A derivative of 8-bit samples is noisy, so smooth first |
+| `int(ch1 - mean(ch1))` | An integral that does not drift when the record does not hold whole periods |
+| `int(ch1 * ch2)` | Energy, from voltage and current |
+| `ch1 and ch2` | When both logic signals are high |
+
+- `and`, `or`, `xor`, `not` and `logic(x)` turn a signal into levels with a threshold
+  half way up its swing; `logic(x, 1.4)` sets it. A line that hardly changes is compared
+  with 1.5.
+- The unit follows from the operations (`ch1 * ch2` of volts and amps is W, `diff` V/s,
+  `int` Vs) and is left out where there is none to give.
+- The scale fits the values unless you tick **Fixed** and set it. Division by zero leaves
+  a gap.

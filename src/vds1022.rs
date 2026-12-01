@@ -22,7 +22,7 @@
 //!   samples, while the cursor in the header counts in eights, so it is not used).
 //!
 //! USB goes through `usb.rs`. Linux needs a udev rule, Windows needs the WinUSB
-//! driver (see README).
+//! driver (see docs/installation.md).
 
 use crate::calibration::{Applied, Gains, Inputs, Reading, Zeros};
 use crate::firmware::Bitstream;

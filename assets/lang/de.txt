@@ -1279,8 +1279,8 @@ Tastkopf
 Probe compensation…
 Tastkopfabgleich…
 
-Programs and scripts can set the scope and read captures; see the README
-Programme und Skripte können das Oszilloskop einstellen und Erfassungen lesen; siehe README
+Programs and scripts can set the scope and read captures; see the manual
+Programme und Skripte können das Oszilloskop einstellen und Erfassungen lesen; siehe Handbuch
 
 Protocol
 Protokoll

@@ -1,0 +1,162 @@
+# Installation
+
+[Manual](README.md) › Installation
+
+Setting up takes three steps:
+
+1. [Get the program](#get-the-program), as a package or by building it.
+2. [Allow access to the USB device](#usb-access), which most systems other than macOS
+   need.
+3. Start it with the scope plugged in and let it fetch the
+   [FPGA firmware](#fpga-firmware) once.
+
+Without a scope the program shows a built-in demo signal, so you can try it first.
+
+## Get the program
+
+Each [release](https://github.com/matjanss/OWNOScope/releases) has these packages:
+
+| System | Package |
+| --- | --- |
+| macOS, Apple silicon | `ownoscope-<version>-macos-arm64.zip` |
+| Linux, x86-64 | `ownoscope-<version>-linux-x86_64.tar.gz` |
+| Windows, x86-64 | `ownoscope-<version>-windows-x86_64.zip` |
+| FreeBSD 15, x86-64 | `ownoscope-<version>-freebsd15-x86_64.tar.gz` |
+
+`SHA256SUMS`, next to them, holds their checksums. On Linux,
+`sha256sum --check --ignore-missing SHA256SUMS` checks the files you downloaded.
+
+### macOS
+
+Unpack and start `OWNO Scope.app`. The program is not signed by a registered developer,
+so macOS blocks the first start. Either open it once and then allow it under System
+Settings → Privacy & Security → "Open Anyway", or remove the download mark first:
+
+    xattr -dr com.apple.quarantine "OWNO Scope.app"
+
+[Command line options](advanced/command-line.md) go to the program inside the app:
+
+    "OWNO Scope.app/Contents/MacOS/ownoscope" --probe
+
+### Linux
+
+Unpack and start `ownoscope`. Set up [USB access](#linux-1) before the scope can be
+opened.
+
+To add OWNO Scope with its icon to the applications menu, run this in the unpacked
+folder (Wayland shows a window's icon only for programs installed this way):
+
+    ./install-desktop-entry.sh
+
+When built from source:
+`packaging/linux/install-desktop-entry.sh target/release/ownoscope`. Run the script
+again after moving the program.
+
+### Windows
+
+Unpack and start `ownoscope.exe`. Windows may warn about an unknown publisher. The
+scope needs the [WinUSB driver](#windows-1).
+
+### FreeBSD
+
+**Little tried** (see [what has been tested](about.md#what-has-been-tested)). Unpack and
+start `ownoscope`.
+
+- A desktop normally has what the window needs: the X11 or Wayland libraries,
+  `libxkbcommon` and Mesa.
+- File dialogs go through `xdg-desktop-portal`.
+- Install `sox` for the sound input, the sound output and, without a sound theme, beeps.
+- The screen is kept on under GNOME, and on other X11 desktops with `xset`; not under
+  other Wayland desktops.
+- Set up [USB access](#freebsd-1).
+
+## USB access
+
+### macOS
+
+Nothing to install.
+
+### Linux
+
+Ordinary users may not open USB devices by themselves. Add a rule for the scope, then
+unplug it and plug it in again:
+
+    echo 'SUBSYSTEM=="usb", ATTRS{idVendor}=="5345", ATTRS{idProduct}=="1234", MODE="0666"' | \
+      sudo tee /etc/udev/rules.d/70-owon-vds1022.rules
+    sudo udevadm control --reload-rules
+
+Newer kernels attach a serial port driver to the scope. The program detaches it by
+itself; there is nothing to do about that.
+
+### FreeBSD
+
+Only root may open USB devices. To let every user open the scope, save this as
+`/usr/local/etc/devd/ownoscope.conf`:
+
+    notify 100 {
+        match "system" "USB";
+        match "subsystem" "DEVICE";
+        match "type" "ATTACH";
+        match "vendor" "0x5345";
+        match "product" "0x1234";
+        action "chmod 0666 /dev/$cdev";
+    };
+
+Then run `service devd restart` as root and plug the scope in again. Without this the
+program says that no scope is found.
+
+### Windows
+
+The program talks to the scope through WinUSB. If the scope has the vendor's driver,
+switch it to WinUSB once with [Zadig](https://zadig.akeo.ie): choose the device with
+USB ID 5345:1234, choose WinUSB, and replace the driver. OWON's own software will no
+longer find the scope until its driver is put back.
+
+## FPGA firmware
+
+The scope has a programmable chip (an FPGA) that forgets its contents at every
+power-on. The program uploads them when it connects, which takes a moment. The
+firmware images belong to OWON and are **not part of this program or repository**.
+
+- The first time one is needed, the program asks before downloading it from
+  [FlorentBR's OWON-VDS1022 repository](https://github.com/florentbr/OWON-VDS1022)
+  (a fixed version of it). Only the image for your board version (V1 to V5) is fetched.
+- The download is checked against a known checksum (SHA-256) and kept on your computer.
+  After that no internet connection is needed.
+- If you already have the file, choose it in the same question, or under
+  "Scope connection" → "Use other file…".
+- Without the window: `ownoscope --probe --download-firmware`.
+
+The images are kept here:
+
+| System | Folder |
+| --- | --- |
+| Linux | `~/.local/share/ownoscope/firmware` |
+| macOS | `~/Library/Application Support/OWNOScope/firmware` |
+| Windows | `%APPDATA%\OWNOScope\data\firmware` |
+
+## Check the connection
+
+    ownoscope --probe
+
+This opens the scope without a window, loads the firmware if needed, takes one capture
+and prints the conversation with the device. A line starting with `OK: board` means all
+is well. If not, see [Troubleshooting](troubleshooting.md).
+
+Only one program can use the scope at a time: close OWON's software, and any other
+OWNO Scope window, first.
+
+## Build from source
+
+Install Rust with [rustup](https://rustup.rs), then in the source folder:
+
+    cargo build --release
+    ./target/release/ownoscope
+
+- On FreeBSD, `pkg install rust pkgconf` brings all that building needs. Rust 1.95 or
+  newer is needed (tried with 1.98 on FreeBSD 15.1).
+- On Linux, `cargo build --release --features libusb` uses the system's libusb
+  (`libusb-1.0-0-dev`) in place of the built-in USB code. It is there for testing; the
+  default build is the one to use.
+
+More about the source is in [Development](development.md).

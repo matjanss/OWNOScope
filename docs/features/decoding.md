@@ -1,0 +1,215 @@
+# Protocol decoding
+
+[Manual](../README.md) › Protocol decoding
+
+Chips, sensors and vehicles talk to each other with serial signals. A decoder reads
+those signals and writes the bytes and events on the screen, so you can see **what** is
+being said while the scope shows **how** the signal looks. If a link does not work,
+this tells you whether the data is wrong or the signal.
+
+- [Using the decoder](#using-the-decoder)
+- [UART](#uart) · [I2C](#i2c) · [SPI](#spi) · [CAN and CAN FD](#can-and-can-fd) ·
+  [LIN](#lin) · [1-Wire](#1-wire) · [K-line](#k-line) · [Smartcard](#smartcard) ·
+  [USB](#usb) · [Infrared](#infrared-remote-controls) ·
+  [Magnetic stripe](#magnetic-stripe) · [PN532](#pn532-frames)
+- [One-wire links read from both ends](#one-wire-links-read-from-both-ends)
+- [Saving the results](#saving-the-results)
+
+## Using the decoder
+
+![An I2C transfer read by the decoder: clock on CH1, data on CH2, with start, address, bytes, acknowledges, stop and the logic trace](../images/decoding.png)
+
+1. Connect the probes and join the scope's ground to the circuit's ground.
+2. In the **Serial decode** box tick **Decode** and choose the protocol.
+3. Set the channels and the protocol's settings.
+4. Choose a timebase at which a whole message fits on screen, with several samples to
+   each bit.
+5. Trigger on the start of a message (Normal or Single mode helps), then **Stop** to
+   read at leisure.
+
+Results are boxed on the screen. **List** opens everything decoded with its time.
+
+**Only what is on screen is decoded**, and a message cut off at an edge may not be read.
+The capture is 5000 samples across the screen, so a very long message at a high bit rate
+may not fit.
+
+### Thresholds
+
+The decoder turns the voltage into ones and zeros with a **threshold** per channel.
+**Auto** puts it in the middle of the signal. **Manual** lets you set the level and the
+**hysteresis**, the distance the signal must go past the level before it counts as
+changed, which keeps noise from making extra edges. **Show logic trace** draws what the
+decoder sees, with the thresholds as dashed lines: look at it first when results are
+wrong.
+
+## UART
+
+Plain asynchronous serial, as on a microcontroller's serial port or RS-232.
+
+| Setting | Choices |
+| --- | --- |
+| Channel | CH1, CH2, **Both** (two lines in the same format, such as send and receive) or [**One wire**](#one-wire-links-read-from-both-ends) |
+| Baud rate | Automatic or a fixed rate |
+| Data bits | 5 to 9 |
+| Parity | None, even, odd |
+| Stop bits | 1 or 2 |
+| Bit order | LSB first (usual) or MSB first |
+| Idle level | **High** for logic-level serial, **Low** for RS-232 levels |
+
+If the text is garbled: set the baud rate by hand, and check the idle level. Parity and
+framing errors are marked.
+
+## I2C
+
+A two-wire bus for sensors and small chips. Put the clock (**SCL**) on one channel; data
+(**SDA**) is on the other. The decoder shows start, repeated start and stop, the 7-bit
+address with read or write, data bytes, and whether each was acknowledged. A "nak" at
+the address means nothing answered at that address.
+
+It reads from the first start condition on screen; bytes before it cannot be told apart.
+
+## SPI
+
+A clocked serial link. Both channels are used, for the clock and one data line, so there
+is no chip select and no second data line.
+
+| Setting | Meaning |
+| --- | --- |
+| Clock | Which channel carries it; data is on the other |
+| Read on | Rising suits SPI modes 0 and 3, falling modes 1 and 2 |
+| Bit order | MSB first (usual) or LSB first |
+| Word length | 4 to 32 bits |
+| Pause | A word ends where the clock rests longer than this. **Auto** uses 1.5 clock periods |
+
+Without pauses between words the bits are simply counted off, so put the **start** of a
+burst on screen. A word with too few clock pulses is marked in red.
+
+## CAN and CAN FD
+
+The bus of cars and machines. One channel is enough.
+
+| Setting | Meaning |
+| --- | --- |
+| Bit rate | Found automatically or set; for FD, the rate at the start and end of a frame |
+| FD data rate | The faster rate of an FD frame's data; "Automatic" tries the usual pairs and takes one with a good check sum |
+| Read at | Where in each bit it is sampled (the sample point), separately for FD data |
+| Dominant | **Low** for a transceiver's receive pin, or CAN_L with a hand-set threshold between its two levels; **High** for CAN_H |
+
+Shown: 11 and 29 bit identifiers, remote frames, length, data, stuff bits, check sum and
+acknowledge; for FD also the rate switch, up to 64 bytes, the stuff count and the 17 or
+21 bit check sum. A frame nobody acknowledged is marked.
+
+A frame is read when the line has rested for six bit times before it, on screen. CAN FD
+was checked on a recorded capture of a real bus, not yet captured with this scope.
+
+## LIN
+
+A cheap one-wire vehicle bus. Shown: the break, the sync byte (which gives the bit
+rate), the identifier with its parity, the data, and whether the check sum is the
+enhanced or the classic one.
+
+A frame begins at a break of at least 10.5 bit times followed by the sync byte 0x55. The
+last byte of a response counts as its check sum, so have the **whole** response on
+screen; one cut off by the edge of the screen is marked "cut short".
+
+## 1-Wire
+
+The bus of temperature sensors such as the DS18B20. Shown: reset and presence, ROM
+commands, the ROM code with its check sum, and data.
+
+It reads from the first reset on screen, and needs samples at least every 5 µs
+(1 ms/div or faster). After "search ROM" the time slots are only counted. Overdrive
+speed is not decoded.
+
+## K-line
+
+Vehicle diagnostics: ISO 14230 (KWP2000) messages and OBD over ISO 9141-2, from 8N1
+serial at 10400 baud unless set otherwise. Each message shows its format byte,
+addresses, length, service (with the name of the common ones, replies and refusals) and
+checksum. A pause of more than 20 ms ends a message. The 5 baud initialisation itself is
+not read; its answer (sync and key bytes) is. Choose **Both ends** to see which side
+sent what.
+
+> The K-line runs at the vehicle's battery voltage (12 or 24 V): use a ×10 probe.
+> Connect the scope's ground only to the vehicle's ground.
+
+## Smartcard
+
+Reads the I/O line of a contact card (ISO 7816-3) from before the card's answer to
+reset: both bit conventions, the fields of the answer, a PPS exchange and the change of
+bit rate after it (or at once for a card in specific mode), parity and refused
+characters, and the first five bytes of commands. The bit rate comes from the card's
+first character.
+
+The whole session must fit on the screen at a timebase that still gives four samples to
+a bit at the fastest rate. With a 5000-sample record, that means short sessions only.
+
+## USB
+
+Full speed (12 Mbit/s) and low speed (1.5 Mbit/s), from **D+** on one channel and **D−**
+on the other: packet kind, address and endpoint, frame number, data and check sums.
+
+At 100 MS/s there are 8 samples to a full speed bit and the record holds 50 µs: enough
+for tokens, handshakes and data packets up to about 40 bytes, not a whole 64 byte
+packet with its token. Use ×10 probes with short ground leads, at 500 ns/div to
+5 µs/div; a trigger on D+ catches whichever packet comes. Full speed was checked on a
+recorded capture of a real bus, not yet on this scope; low speed was tried with the
+test generator.
+
+## Infrared remote controls
+
+Reads NEC (with its repeat), Samsung, Sony and RC-5 codes from a receiver module's
+output or from the signal that drives the sending diode (a carrier is taken out).
+10 ms/div shows a whole frame. Buttons are named for the small 21-key remote of
+electronics kits (NEC address 0), for Samsung and Sony televisions and for the RC-5
+television commands.
+
+## Magnetic stripe
+
+Reads one track of a card: track 1 or tracks 2 and 3, swiped in either direction, with
+parity and the check character. The input is a **Logic signal** (the output of a head
+amplifier) or the **Read head** itself, whose peaks are the changes of the magnetic
+field. Use roll mode, or a slow timebase with Single, so that a whole swipe is on
+screen. Checked on recordings of real cards and with the test generator, not yet with a
+head on this scope.
+
+## PN532 frames
+
+With **Read as PN532 frames** ticked, the bytes read by the UART, I2C or SPI decoder are
+shown as the frames of the PN532 NFC chip: ACK and NACK, direction, command and reply
+names, data and check sum. Over SPI set the bit order to LSB first.
+
+## One-wire links read from both ends
+
+With one wire for both directions (K-line, LIN, many sensor and servo buses) the program
+can tell **who sent what**:
+
+1. Put a resistor of a few hundred ohms, or two diodes against each other, in the line
+   between the two sides.
+2. Connect CH1 to one side and CH2 to the other.
+3. Choose **One wire** among the UART channels, or **Both ends** for K-line.
+
+The side that pulls the line low goes lower than the other. The threshold under CH1
+says when the line counts as low; it must lie above the level of the side that does not
+send. Stretches that neither side holds clearly lower are counted and left out.
+
+Tried only with two separate signals from the test generator, not yet with such a wire.
+
+## Saving the results
+
+**List** → **Save CSV…** writes one line per result, in time order. Times are in seconds
+from the trigger point.
+
+| Protocol | Columns | Last column |
+| --- | --- | --- |
+| UART | `start_s,end_s,channel,hex,decimal,text,error` | empty, `framing` or `parity` |
+| I2C | `start_s,end_s,event,hex,decimal,text,ack` | `ack`, `nak`, or empty |
+| SPI | `start_s,end_s,channel,bits,hex,decimal,text,error` | empty or `short` |
+| CAN, LIN, 1-Wire | `start_s,end_s,field,hex,decimal,text,note,error` | empty or `error` |
+
+I2C events are `start`, `restart`, `write to` and `read from` (with the 7-bit address),
+`data`, `broken` (a byte cut short) and `stop`. A 10-bit address shows as an address
+0x78 to 0x7B followed by a data byte.
+
+To keep only captures that contain a certain byte or identifier, use a
+[protocol software trigger](triggers.md#software-triggers).
