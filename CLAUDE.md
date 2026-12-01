@@ -1,7 +1,8 @@
 # OWNO Scope — notes for Claude Code
 
 Native viewer for the OWON VDS1022 / VDS1022i USB oscilloscope (Rust, eframe/egui, nusb).
-Targets macOS (Apple silicon), Linux, Windows. No Java/Mono; no libusb except on FreeBSD.
+Targets macOS (Apple silicon), Linux, Windows and FreeBSD. No Java/Mono; no libusb except
+on FreeBSD.
 
 ## Commands
 - Build: `cargo build --release` (binary: `target/release/ownoscope`)
@@ -100,7 +101,8 @@ commands over USB serial; commands in its README. In that folder: `pio test -e n
 - Uploaded and checked 2026-11-29; uploaded again 2026-11-30 with the `can`, `lin` and
   `onewire` commands.
 - `--bench` has 147 tests (about 7.5 min; "averaging", once "scpi over tcp" and once
-  "auto ranging" are marginal and "can extended" fails often, 2026-12-01); the two
+  "auto ranging" are marginal, "power readings" fails now and then and "can extended"
+  often, 2026-12-01); the two
   auto set bugs listed in TODO.md make single cases fail now and then.
   With a probe off the generator (once on the probe compensation output) the cases of
   that channel and the serial cases fail, and the Bode sweeps hang.
@@ -181,7 +183,12 @@ saved data or needs a generator upload.
   steps for double the reading at 1 V/div; setting it from a known voltage converges
   within 0.3 % (tried without saving).
 
+- FreeBSD 15.1 (virtual machine, scope passed through, 2026-12-01): no kernel driver
+  takes the scope; nodes are root-only; a libusb claim with automatic driver detach is
+  refused to other users, so `src/usb.rs` claims plainly first.
+
 ## Not yet verified
+- FreeBSD on a real desktop, and the FPGA upload there.
 - USB access on Windows (WinUSB via Zadig). It builds in CI.
 - Video trigger (built as OWON's program sends it; sync-like pulses did not trigger).
 - External trigger with a signal on the multi port; the port's output levels

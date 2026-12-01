@@ -739,3 +739,22 @@ not reported one by one.)
       live traces appear. (0.1.0, confirmed by the user 2026-11-29.)
 - [ ] Windows: switch the driver to WinUSB with Zadig; same checks; `--probe` prints
       in the terminal.
+- [x] FreeBSD 15.1 in a virtual machine, scope and generator passed through
+      (2026-12-01, Rust 1.98.1): builds; 370 tests pass; the firmware download test
+      passes; `--probe` and `--autoset` work, also as a normal user with the README's
+      `devd` rule (after a fix: claiming plainly first); `--bench` 146 of 147
+      ("power readings" read 49.89 Hz, which also happens now and then on Linux). Sound
+      recorded from the dummy driver, `play` and the beep run; the keep-awake loop was
+      run with a stand-in for `xset`. The window drew on Xvfb (software graphics). Not
+      tried: firmware upload (it was loaded already), a real desktop.
+- [x] Linux with the `libusb` feature (2026-12-01): `--probe`, `--bench` 146 of 147
+      ("can extended"). The default `nusb` build: 147 of 147. Both detach the kernel
+      serial driver, which is back afterwards.
+- [ ] FreeBSD firmware upload, quick with the test machine (see TODO.md): unplug the
+      scope and plug it in again, `start.sh scope`, then `vmssh ownoscope --probe
+      --download-firmware`: the upload succeeds and captures follow.
+- [ ] FreeBSD desktop, if someone has one: window, speed, file dialogs
+      (`xdg-desktop-portal`), screen stays on, sound input from a real device, sweep
+      through the sound output, scope re-plugged with the `devd` rule.
+- [ ] FreeBSD release job: runs for the next version tag; check its package and its line
+      in `SHA256SUMS`.

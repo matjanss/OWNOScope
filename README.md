@@ -5,7 +5,8 @@
 The name is a play on "Oh no!": OWON → OW NO → "Oh no!".
 
 A small, native viewer for the OWON VDS1022 / VDS1022i USB oscilloscope.
-No Java, no Mono, no libusb: one Rust program for macOS (Apple silicon), Linux and Windows.
+No Java, no Mono: one Rust program for macOS (Apple silicon), Linux, Windows and FreeBSD.
+Only on FreeBSD does it use libusb, the one that is part of the system.
 
 ## What it does
 
@@ -61,7 +62,8 @@ No Java, no Mono, no libusb: one Rust program for macOS (Apple silicon), Linux a
 - Slow logger: mean, lowest and highest of chosen readings, a row every capture to
   every hour, charted and written to a CSV file as it goes. It runs also with the window
   minimised and keeps the computer from sleeping (`systemd-inhibit` on Linux,
-  `caffeinate` on macOS); the scope does not look between captures
+  `caffeinate` on macOS, on FreeBSD only under GNOME); the scope does not look between
+  captures
 - Mask test: limits made from a good capture with the room you choose, and zones drawn
   on the screen that the trace must stay out of; counts of passes and failures, stop on
   a failure, a beep, and the failing captures to look through
@@ -318,7 +320,7 @@ off when the sweep ends.
 
 - **Sound output**: for audio circuits. Connect the headphone or line output, both sides
   alike, to the input and CH1. The program plays through `aplay` on Linux, `afplay` on
-  macOS and PowerShell on Windows. The system's volume applies on top; check what your
+  macOS, PowerShell on Windows and `play` (SoX) on FreeBSD. The system's volume applies on top; check what your
   circuit and your ears can take before a sweep, with the speakers unplugged.
 - **Levels by frequency**: "Another from…" sets a different level from a frequency up,
   for a circuit whose gain would overload at some frequencies or bury the output in
@@ -754,9 +756,10 @@ the part on screen as `.oszi` too.
 "Sound input" under "Scope connection" records from the computer's sound input (left
 is CH1, right CH2) in place of the scope, at 48 kS/s shown at the rate of the
 timebase. 1 V is full scale; nothing says what voltage that is. It needs `arecord`
-(Linux, part of ALSA's tools), `rec` (SoX) or `ffmpeg` (macOS), or `sox` (Windows); on
-Linux `OWNOSCOPE_SOUND_DEVICE` names another ALSA device. Only tried on Linux with
-ALSA's silent device. Recording runs only while this source is chosen and running.
+(Linux, part of ALSA's tools), `rec` (SoX) or `ffmpeg` (macOS), or `sox` (Windows and
+FreeBSD). `OWNOSCOPE_SOUND_DEVICE` names another input than the usual one: an ALSA
+device on Linux, a device such as `/dev/dsp1` on FreeBSD. Only tried with silent
+devices, on Linux and FreeBSD. Recording runs only while this source is chosen and running.
 
 ## Editing a capture
 
@@ -867,12 +870,29 @@ its icon to the applications menu; Wayland shows a window's icon only that way. 
 from source: `packaging/linux/install-desktop-entry.sh target/release/ownoscope`.
 Run it again after moving the program.
 
+### FreeBSD
+
+Releases after 0.3.1 also have a package for FreeBSD 15 (x86-64). **Little tried:** in a
+virtual machine with the scope passed to it, it builds, passes its tests, talks to the
+scope and passes the bench tests, and the window draws on a virtual X server. Nobody has
+used it on a FreeBSD desktop yet, and uploading the FPGA firmware has not been tried
+there.
+
+A desktop normally has what the window needs (X11 or Wayland libraries, `libxkbcommon`,
+Mesa). File dialogs go through `xdg-desktop-portal`; install `sox` for the sound input,
+sound output and, without a sound theme, beeps. The screen is kept on under GNOME, and
+on other X11 desktops with `xset`; not under other Wayland desktops. Set up
+[USB access](#per-platform-usb-setup) first.
+
 ## Build
 
 Install Rust (https://rustup.rs), then in this folder:
 
     cargo build --release
     ./target/release/ownoscope
+
+On FreeBSD, `pkg install rust pkgconf` brings all that building needs (tried with Rust
+1.98 on FreeBSD 15.1; 1.95 or newer is needed).
 
 ## Per-platform USB setup
 
@@ -884,6 +904,20 @@ Install Rust (https://rustup.rs), then in this folder:
       sudo udevadm control --reload-rules
 
   Newer kernels bind a serial driver to the scope; the app detaches it automatically.
+- **FreeBSD**: only root may open USB devices. To let every user open the scope, save
+  this as `/usr/local/etc/devd/ownoscope.conf`:
+
+      notify 100 {
+          match "system" "USB";
+          match "subsystem" "DEVICE";
+          match "type" "ATTACH";
+          match "vendor" "0x5345";
+          match "product" "0x1234";
+          action "chmod 0666 /dev/$cdev";
+      };
+
+  then run `service devd restart` as root and re-plug the scope. Without it the program
+  says that no scope is found.
 - **Windows**: the app talks through WinUSB. If the scope has the vendor driver
   installed, switch it to WinUSB once with Zadig (https://zadig.akeo.ie).
 
@@ -935,8 +969,8 @@ the spectrogram, zoom FFT, eye diagram, jitter and power readings,
 pulses, pulse-width, slope, far-level, alternate and unwired external triggers, holdoff, auto set, Single, Force,
 roll mode, the software triggers, auto-ranging, remote control, the MCP tools and the
 self-test. Captures of failed tests are saved in `shots/bench/`. Close the
-OWNO Scope window first, as only one program can use the scope. On macOS and Windows
-name the generator's serial port with `--port`.
+OWNO Scope window first, as only one program can use the scope. On macOS, Windows and
+FreeBSD (`/dev/cuaU0`, for example) name the generator's serial port with `--port`.
 
 ## Development
 
@@ -962,6 +996,7 @@ recommended extensions (rust-analyzer, CodeLLDB, Even Better TOML).
 | Path | Contents |
 | --- | --- |
 | `src/vds1022.rs` | USB protocol, calibration, FPGA upload, data frames |
+| `src/usb.rs` | the USB transfers: `nusb`, or the system's libusb on FreeBSD |
 | `src/acquisition.rs` | capture thread, edge alignment, demo/scope switching |
 | `src/softtrig.rs`, `src/autorange.rs` | software triggers, ranges and level that follow the signal |
 | `src/analysis.rs` | readings, overload and math trace derived from one capture |
@@ -996,7 +1031,8 @@ recommended extensions (rust-analyzer, CodeLLDB, Even Better TOML).
 | `tools/siggen/` | test signal generator, ESP32 firmware ([its README](tools/siggen/README.md)) |
 
 Pushing a version tag (`v0.2.0`, matching the version in `Cargo.toml`) tests and builds
-on macOS, Linux and Windows and attaches the packages to that release on GitHub.
+on macOS, Linux, Windows and FreeBSD and attaches the packages to that release on
+GitHub. A failing FreeBSD build does not hold back the other three.
 `gh workflow run release -f tag=v0.1.0` does the same for a tag that already exists.
 Nothing else starts a cross-platform build.
 

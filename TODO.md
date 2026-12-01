@@ -579,34 +579,28 @@ on another program's captures of real signals (TESTPLAN.md), which led to fixes.
 - [ ] Verify USB access on Windows with WinUSB
 - [ ] Linux ARM build (Raspberry Pi, 64-bit); later. See "Raspberry Pi notes" below
 - [ ] Signing and notarizing for macOS
-- [ ] FreeBSD build; next to be done (not a numbered run). See "FreeBSD notes" below
+- [x] FreeBSD build (tried in a virtual machine only). See "FreeBSD notes" below
 
-### FreeBSD notes (looked into 2026-12-01; nothing built yet)
-Checked: only `nusb` (0.2.9: Linux, macOS, Windows, web; no FreeBSD issue or pull
-request found) fails to compile. In a scratch copy with a placeholder crate for `nusb`
-(`[patch.crates-io]`), `cargo clippy --all-targets --target x86_64-unknown-freebsd`
-passed without a warning (stand-in C compiler as in CLAUDE.md; the target is installed
-with rustup). Nothing was linked or run. No QEMU or `libusb-1.0-dev` is installed here
-(`/dev/kvm` is there, 74 GB free): ask the user to install what is needed.
+### FreeBSD notes (built 2026-12-01)
+`nusb` has no FreeBSD support, so `src/usb.rs` uses the system's libusb there. Results
+and what is still to try are in TESTPLAN.md ("Other platforms").
+- [x] USB layer, platform fixes, README, release job (never run yet: it runs with the
+      next version tag; do not run the release without asking)
+- [x] Virtual machine: build, tests, scope and bench, headless commands
+- The generator's port is not searched for on FreeBSD (`--port /dev/cuaU0`).
+- Keeping the computer awake works only under GNOME; the screen also through `xset`.
+- Nobody is known to use it on a FreeBSD desktop (asked, not yet answered): claim only
+  what was tried.
 
-Build in this order, committing each:
-- [x] USB layer, `src/usb.rs` (`nusb` on Linux, macOS and Windows; `rusb` on FreeBSD
-      and with the `libusb` feature). Both tried on the scope on Linux, 2026-12-01
-- [x] Platform fixes: `src/awake.rs` (`pwait`, `gnome-session-inhibit`, else `xset s
-      reset` on X11), `src/sound.rs` (`sox` on `/dev/dsp`), `src/stimulus.rs` (`play`),
-      `src/beep.rs`. The generator's port is not searched for on FreeBSD (`--port`)
-- [ ] README: build steps, packages needed, a `devfs.rules` entry for the scope (nodes
-      under `/dev/usb/`)
-- [ ] FreeBSD virtual machine with the scope passed through: build, `cargo test`,
-      `--probe`, firmware upload, headless commands. Unknown: whether FreeBSD attaches a
-      driver to the scope that needs root to detach. Window, graphics speed and file
-      dialogs need a real desktop: put under "Your tests" in TESTPLAN.md
-- [ ] Release job with `vmactions/freebsd-vm` (FreeBSD 15), separate so that its
-      failure does not block `publish` for the other three; it attaches its own package
-      (one FreeBSD major version). Do not run the release without asking
-
-Nobody is known to use it on a FreeBSD desktop (asked, not yet answered): without such
-a test, claim only that it builds and talks to the scope.
+Test machine (FreeBSD 15.1): `~/.cache/ownoscope-freebsd/` (5 GB; may be deleted).
+`start.sh` (with the argument `scope` the VDS1022 goes to the machine; a running one
+takes devices with `device_add usb-host,...` on `monitor.sock`, as the generator,
+10c4:ea60, did), `vmssh` runs a command in it. The source is in `/root/ownoscope`
+there (copy with `git archive`), packages installed. 2 GB and 4 GB of swap, in a
+memory-capped scope: a 4 GB machine ran the computer out of memory and the editor was
+killed. Build with `-j3`. Never cut it off while it first boots (recreate `vm.qcow2`
+from the image if it hangs); if SSH refuses the key after that, run `seed/user-data`
+in it from the console (login `root`, no password). Shut down with `vmssh poweroff`.
 
 ### Raspberry Pi notes (looked into 2026-12-01; not compiled for ARM)
 - Nothing x86-specific found; the x86 Linux build installs no extra system packages.
