@@ -1,6 +1,7 @@
 //! Asking for, and downloading, the FPGA firmware.
 
 use super::*;
+use crate::lang::tr;
 
 impl OscApp {
     pub(super) fn pick_firmware(&mut self) {
@@ -27,7 +28,7 @@ impl OscApp {
         let result = match rx.try_recv() {
             Ok(r) => r,
             Err(mpsc::TryRecvError::Empty) => return,
-            Err(mpsc::TryRecvError::Disconnected) => Err("the download stopped unexpectedly".into()),
+            Err(mpsc::TryRecvError::Disconnected) => Err(tr("the download stopped unexpectedly").into()),
         };
         self.download = None;
         match result {
@@ -56,23 +57,21 @@ impl OscApp {
         let (mut download, mut choose, mut cancel) = (false, false, false);
         let modal = egui::Modal::new(egui::Id::unique("firmware")).show(ctx, |ui| {
             ui.set_width(520.0);
-            ui.heading("Download the scope's firmware?");
+            ui.heading(tr("Download the scope's firmware?"));
             ui.add_space(6.0);
-            ui.label(
-                "The scope needs an FPGA firmware image each time it is powered on. The image is \
+            ui.label(tr("The scope needs an FPGA firmware image each time it is powered on. The image is \
                  OWON's and is not included in OWNO Scope. It can be downloaded once from \
-                 FlorentBR's OWON-VDS1022 repository on GitHub and is then kept on this computer.",
-            );
+                 FlorentBR's OWON-VDS1022 repository on GitHub and is then kept on this computer."));
             ui.add_space(6.0);
             egui::Grid::new("fwinfo").num_columns(2).spacing([10.0, 4.0]).show(ui, |ui| {
-                ui.label(RichText::new("File").weak());
+                ui.label(RichText::new(tr("File")).weak());
                 ui.label(format!("{} ({} kB)", img.name, img.size.div_ceil(1000)));
                 ui.end_row();
-                ui.label(RichText::new("From").weak());
+                ui.label(RichText::new(tr("From")).weak());
                 ui.hyperlink_to("github.com/florentbr/OWON-VDS1022", img.url()).on_hover_text(img.url());
                 ui.end_row();
                 if let Some(dir) = firmware::cache_dir() {
-                    ui.label(RichText::new("Saved in").weak());
+                    ui.label(RichText::new(tr("Saved in")).weak());
                     ui.add(egui::Label::new(RichText::new(dir.display().to_string()).monospace().small()).wrap());
                     ui.end_row();
                 }
@@ -85,13 +84,13 @@ impl OscApp {
             ui.horizontal(|ui| {
                 if busy {
                     ui.spinner();
-                    ui.label("Downloading…");
+                    ui.label(tr("Downloading…"));
                 } else {
-                    let label = if self.download_error.is_some() { "Try again" } else { "Download" };
+                    let label = if self.download_error.is_some() { tr("Try again") } else { tr("Download") };
                     download = ui.button(RichText::new(label).strong()).clicked();
-                    choose = ui.button("Choose file…").on_hover_text("Use an image you already have").clicked();
+                    choose = ui.button(tr("Choose file…")).on_hover_text(tr("Use an image you already have")).clicked();
                 }
-                cancel = ui.button(if busy { "Hide" } else { "Cancel" }).clicked();
+                cancel = ui.button(if busy { tr("Hide") } else { tr("Cancel") }).clicked();
             });
         });
         if download {

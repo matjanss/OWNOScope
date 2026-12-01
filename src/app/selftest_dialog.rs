@@ -1,6 +1,7 @@
 //! The self-test window.
 
 use super::*;
+use crate::lang::tr;
 use crate::selftest::{SelfTest, Step};
 
 impl OscApp {
@@ -42,16 +43,16 @@ impl OscApp {
         let Some(test) = &self.selftest.running else { return };
         if self.s.settings != test.wanted {
             let kept = self.s.settings.running;
-            self.stop_selftest("Stopped: the settings were changed.");
+            self.stop_selftest(tr("Stopped: the settings were changed."));
             self.s.settings.running = kept;
         } else if self.started.elapsed() > test.deadline() {
-            self.stop_selftest("Gave up: no captures arrived.");
+            self.stop_selftest(tr("Gave up: no captures arrived."));
         }
     }
 
     pub(super) fn selftest_dialog(&mut self, ctx: &egui::Context) {
         if !self.selftest.open {
-            self.stop_selftest("Stopped.");
+            self.stop_selftest(tr("Stopped."));
             return;
         }
         if self.selftest.running.is_some() {
@@ -60,14 +61,12 @@ impl OscApp {
         let (mut start, mut close) = (false, false);
         let modal = egui::Modal::new(egui::Id::unique("selftest")).show(ctx, |ui| {
             ui.set_width(500.0);
-            ui.heading("Self-test");
+            ui.heading(tr("Self-test"));
             ui.add_space(6.0);
-            ui.label(
-                "Reads the zero line and the noise of every range of both channels, DC coupled. It takes \
-                 about half a minute and puts your settings back.",
-            );
+            ui.label(tr("Reads the zero line and the noise of every range of both channels, DC coupled. It takes \
+                 about half a minute and puts your settings back."));
             ui.add_space(6.0);
-            ui.label(RichText::new("Disconnect CH1 and CH2 first, or hold both inputs at 0 V.").strong());
+            ui.label(RichText::new(tr("Disconnect CH1 and CH2 first, or hold both inputs at 0 V.")).strong());
             if let Some(test) = &self.selftest.running {
                 ui.add_space(6.0);
                 ui.add(egui::ProgressBar::new(test.progress()).show_percentage());
@@ -86,7 +85,7 @@ impl OscApp {
                         ui.label(if row.passed() { text } else { text.color(self.ui_pal().error) });
                     }
                 });
-                if ui.button("Copy").clicked() {
+                if ui.button(tr("Copy")).clicked() {
                     let rows: Vec<String> = report.rows.iter().map(|r| r.text()).collect();
                     ui.ctx().copy_text(format!("{}\n{}\n", report.verdict(), rows.join("\n")));
                 }
@@ -94,9 +93,9 @@ impl OscApp {
             ui.add_space(10.0);
             ui.horizontal(|ui| {
                 if self.selftest.running.is_none() {
-                    start = ui.button(RichText::new("Start").strong()).clicked();
+                    start = ui.button(RichText::new(tr("Start")).strong()).clicked();
                 }
-                close = ui.button(if self.selftest.running.is_some() { "Cancel" } else { "Close" }).clicked();
+                close = ui.button(if self.selftest.running.is_some() { tr("Cancel") } else { tr("Close") }).clicked();
             });
         });
         if start {
@@ -104,7 +103,7 @@ impl OscApp {
         }
         // A click beside the window must not stop a running test.
         if close || (modal.should_close() && self.selftest.running.is_none()) {
-            self.stop_selftest("Stopped.");
+            self.stop_selftest(tr("Stopped."));
             self.selftest.open = false;
         }
     }

@@ -3,6 +3,7 @@
 
 use super::screen::{draw_trace, trace_points};
 use super::*;
+use crate::lang::{fill, tr};
 
 pub(super) const MAX: usize = 8;
 
@@ -55,7 +56,7 @@ impl OscApp {
         let Some((r, differences)) = self.differences() else { return };
         let Some(f) = &self.frame else { return };
         let st = self.st();
-        let (tl, tr) = (st.t_left(), st.t_right());
+        let (tl, t_right) = (st.t_left(), st.t_right());
         let colours = self.screen_colours();
         let mut y = plot.bottom() - 8.0;
         let mut any = false;
@@ -64,7 +65,7 @@ impl OscApp {
             any = true;
             let per_div = st.ch[c].vdiv();
             let to_y = |v: f64| plot.center().y - (v / per_div) as f32 * plot.height() / VDIVS as f32;
-            let pts = trace_points(f, &d.data, tl, tr, plot, t_to_x, to_y);
+            let pts = trace_points(f, &d.data, tl, t_right, plot, t_to_x, to_y);
             draw_trace(painter, pts, Stroke::new(1.0, colours.ch(c).gamma_multiply(0.6)));
             let unit = st.ch[c].unit();
             let text = format!(
@@ -95,14 +96,14 @@ impl OscApp {
         v_to_y: &dyn Fn(usize, f64) -> f32,
     ) {
         let st = self.st();
-        let (tl, tr) = (st.t_left(), st.t_right());
+        let (tl, t_right) = (st.t_left(), st.t_right());
         for r in self.references.iter().filter(|r| r.shown) {
             let colour = self.screen_pal().references[r.colour].gamma_multiply(0.65);
             for c in 0..2 {
                 // A reference in volts says nothing on a scale in amps.
                 let same_unit = r.frame.settings.ch[c].current == st.ch[c].current;
                 let (true, Some(d)) = (st.ch[c].on && same_unit, &r.frame.ch[c]) else { continue };
-                let pts = trace_points(&r.frame, d, tl, tr, plot, t_to_x, |v| v_to_y(c, v));
+                let pts = trace_points(&r.frame, d, tl, t_right, plot, t_to_x, |v| v_to_y(c, v));
                 let end = pts.iter().rev().find(|p| p.y.is_finite() && plot.x_range().contains(p.x)).copied();
                 draw_trace(painter, pts, Stroke::new(1.2, colour));
                 if let Some(end) = end {
@@ -114,23 +115,24 @@ impl OscApp {
     }
 
     pub(super) fn references_box(&mut self, ui: &mut Ui) {
-        egui::CollapsingHeader::new(RichText::new("Reference traces").strong()).default_open(cfg!(test)).show(
-            ui,
-            |ui| {
+        egui::CollapsingHeader::new(RichText::new(tr("Reference traces")).strong())
+            .id_salt("Reference traces")
+            .default_open(cfg!(test))
+            .show(ui, |ui| {
                 let free = self.references.len() < MAX;
                 ui.horizontal(|ui| {
                     let can_keep = free && self.frame.is_some();
                     if ui
-                        .add_enabled(can_keep, egui::Button::new("Keep screen"))
-                        .on_hover_text("Keep the capture on screen as a reference")
+                        .add_enabled(can_keep, egui::Button::new(tr("Keep screen")))
+                        .on_hover_text(tr("Keep the capture on screen as a reference"))
                         .clicked()
                         && let Some(f) = self.frame.clone()
                     {
                         self.add_reference(None, f);
                     }
                     if ui
-                        .add_enabled(free, egui::Button::new("Load…"))
-                        .on_hover_text("One or more saved CSV captures")
+                        .add_enabled(free, egui::Button::new(tr("Load…")))
+                        .on_hover_text(tr("One or more saved CSV captures"))
                         .clicked()
                     {
                         self.load_references();
@@ -140,24 +142,24 @@ impl OscApp {
                 let colours = self.ui_pal().references;
                 for (i, r) in self.references.iter_mut().enumerate() {
                     ui.horizontal(|ui| {
-                        ui.checkbox(&mut r.shown, "").on_hover_text("Show");
+                        ui.checkbox(&mut r.shown, "").on_hover_text(tr("Show"));
                         let edit = egui::TextEdit::singleline(&mut r.name).desired_width(130.0).char_limit(40);
                         ui.add(edit.text_color(colours[r.colour]));
                         let compared = self.compare == Some(r.colour);
                         if ui
                             .selectable_label(compared, "Δ")
-                            .on_hover_text(
+                            .on_hover_text(tr(
                                 "Show the difference from this reference: the trace, its largest and RMS value, \
                                  and how much leaves the room set in the mask test",
-                            )
+                            ))
                             .clicked()
                         {
                             self.compare = (!compared).then_some(r.colour);
                         }
-                        if ui.small_button("Save…").clicked() {
+                        if ui.small_button(tr("Save…")).clicked() {
                             save = Some(i);
                         }
-                        if ui.small_button("×").on_hover_text("Remove").clicked() {
+                        if ui.small_button("×").on_hover_text(tr("Remove")).clicked() {
                             remove = Some(i);
                         }
                     });
@@ -172,11 +174,10 @@ impl OscApp {
                     self.compare = self.compare.filter(|&c| c != gone);
                 }
                 let note = match self.references.len() {
-                    0 => "Up to eight, gone when the program closes unless saved.".to_string(),
-                    n => format!("{n} of {MAX}. Gone when the program closes unless saved."),
+                    0 => tr("Up to eight, gone when the program closes unless saved.").to_string(),
+                    n => fill(tr("{} of {}. Gone when the program closes unless saved."), &[&n, &MAX]),
                 };
                 ui.label(RichText::new(note).weak().small());
-            },
-        );
+            });
     }
 }

@@ -74,6 +74,10 @@ Targets macOS (Apple silicon), Linux, Windows. No libusb, no Java/Mono.
   through the `Shell`'s lock; inside the main window in tests),
   `spectrum_cache.rs`,
   `theme.rs` (dark and light palettes, settings window; draw colours come from here);
+  `src/lang.rs` German and French (`assets/lang/`): every text the window shows goes
+  through `tr` or `fill(tr("… {} …"), …)` and needs a line in both files
+  (`src/app/translations.rs` tests it; names shown through `tr(x.label())` must be
+  listed there);
   `src/settings.rs` settings; `src/demo.rs` demo signal
 - `src/bench/` bench tests (`cases.rs`)
 - `src/firmware.rs` fetches OWON's FPGA images (V1..V5) after asking the user, checks

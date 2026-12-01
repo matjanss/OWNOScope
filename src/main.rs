@@ -24,6 +24,7 @@ mod generator;
 mod headless;
 mod history;
 mod jitter;
+mod lang;
 mod logger;
 mod mask;
 mod mcp;

@@ -58,6 +58,8 @@ mod spectrum_cache;
 mod theme;
 mod tool_window;
 mod toolbar;
+#[cfg(test)]
+mod translations;
 mod trend;
 mod views;
 pub use brand::icon;
@@ -133,6 +135,8 @@ pub struct Saved {
     /// The spectrogram's own span, an index into `views::SPANS`, and its left edge.
     spectrogram_span: usize,
     spectrogram_from: f64,
+    /// Of the interface.
+    language: crate::lang::Language,
     fft_mode: spectrum::TraceMode,
     /// The frequency marker, when set, and the one it is compared with.
     fft_marker: Option<f64>,
@@ -229,6 +233,7 @@ impl Default for Saved {
             fft_from: 0.0,
             spectrogram_span: 0,
             spectrogram_from: 0.0,
+            language: Default::default(),
             fft_mode: Default::default(),
             fft_marker: None,
             fft_reference: None,
@@ -966,6 +971,7 @@ impl OscApp {
     /// One frame of the whole window.
     fn draw(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
+        crate::lang::choose(self.s.language);
         // A change of appearance shows from the next frame on.
         ctx.set_theme(self.s.appearance.preference());
         self.dark = ui.visuals().dark_mode;
@@ -1595,6 +1601,15 @@ mod tests {
             output.textures_delta.clear();
         }
         app.close();
+    }
+
+    #[test]
+    fn the_whole_window_draws_in_every_language() {
+        for language in crate::lang::Language::ALL {
+            let setup = Saved { language, fft: true, zoom: true, ..Default::default() };
+            draw(setup, [1360.0, 820.0]).close();
+        }
+        crate::lang::choose(Default::default());
     }
 
     #[test]

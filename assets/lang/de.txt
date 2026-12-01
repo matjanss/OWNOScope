@@ -1,0 +1,2201 @@
+# German. Pairs of lines: the English text of the program, then its translation.
+# \n is a new line. `cargo test translations` names what is missing.
+
+   spread {}
+   Streuung {}
+
+  Hi-res
+  Hi-Res
+
+  level
+  Pegel
+
+  signal {}
+  Signal {}
+
+ % of the power
+ % der Leistung
+
+ (Scope connection → Reconnect)
+ (Oszilloskop-Verbindung → Neu verbinden)
+
+ — off
+ — aus
+
++Duty
++Tastgrad
+
++Width
++Breite
+
+0 dB at {}: phase margin {}°
+0 dB bei {}: Phasenreserve {}°
+
+1 (off here)
+1 (hier aus)
+
+1 where CH2 follows from CH1 alone; points below this are hidden (needs two captures)
+1, wo CH2 allein aus CH1 folgt; Punkte darunter werden ausgeblendet (braucht zwei Erfassungen)
+
+20 % and 80 % of the signal
+20 % und 80 % des Signals
+
+45 dB below the strongest: what lies lower may be the converter's own doing
+45 dB unter dem Stärksten: was tiefer liegt, kann vom Wandler selbst stammen
+
+8-bit limit
+8-Bit-Grenze
+
+8-bit limit line
+8-Bit-Grenzlinie
+
+A byte, address or identifier read by the decoder of the side panel
+Ein Byte, eine Adresse oder Kennung, gelesen vom Dekoder der Seitenleiste
+
+A cable from the headphone or line output to the input, both sides alike. On Linux an ALSA device name may be given. Turn the system's volume to a level the circuit can take
+Ein Kabel vom Kopfhörer- oder Line-Ausgang zum Eingang, beide Seiten gleich. Unter Linux kann ein ALSA-Gerätename angegeben werden. Die Lautstärke des Systems so einstellen, dass die Schaltung den Pegel verträgt
+
+A channel is overloaded: choose a wider range.
+Ein Kanal ist übersteuert: größeren Bereich wählen.
+
+A chart and histogram of one reading over the triggered captures
+Diagramm und Histogramm eines Messwerts über die getriggerten Erfassungen
+
+A logic signal at the multi port: edges only
+Ein Logiksignal am Multi-Anschluss: nur Flanken
+
+A peak must rise
+Eine Spitze muss herausragen um
+
+A pulse at every trigger
+Ein Impuls bei jedem Trigger
+
+A pulse of a certain width; triggers at its end
+Ein Impuls bestimmter Breite; triggert an seinem Ende
+
+A pulse that crosses one level and comes back without reaching the other
+Ein Impuls, der eine Schwelle kreuzt und zurückkehrt, ohne die andere zu erreichen
+
+A quarter and three quarters of the way from the lowest to the highest value on screen
+Ein Viertel und drei Viertel des Wegs vom kleinsten zum größten Wert auf dem Bildschirm
+
+A row
+Eine Zeile
+
+A row for each capture, the newest at the bottom
+Eine Zeile je Erfassung, die neueste unten
+
+A signal that stops: no edge, or high or low, for longer than a time
+Ein Signal, das stockt: keine Flanke, oder High oder Low, länger als eine Zeit
+
+A slower timebase gives finer frequency steps.
+Eine langsamere Zeitbasis gibt feinere Frequenzschritte.
+
+A trace that passes through drawn areas, or stays clear of them
+Eine Kurve, die gezeichnete Bereiche durchläuft oder meidet
+
+A web page with a picture of the window, the settings, readings and mask counts
+Eine Webseite mit Bild des Fensters, Einstellungen, Messwerten und Maskenzählern
+
+About
+Ungefähr
+
+About: the DAC's sine can only be halved, in three steps
+Ungefähr: der Sinus des DAC lässt sich nur halbieren, in drei Stufen
+
+Above
+Über
+
+Above the dips beside it; smaller bumps are not listed or marked
+Über den Tälern daneben; kleinere Höcker werden weder gelistet noch markiert
+
+Acquire
+Erfassung
+
+Address
+Adresse
+
+After a trigger the scope ignores the next for this long: set it longer than a burst to trigger on its first edge. Drag, or type such as 200 us
+Nach einem Trigger ignoriert das Oszilloskop so lange den nächsten: länger als ein Impulspaket wählen, um auf dessen erste Flanke zu triggern. Ziehen oder z. B. 200 us eingeben
+
+Alt arrows
+Alt-Pfeile
+
+Alternate
+Abwechselnd
+
+Alternating channels were not captured at the same time.
+Abwechselnde Kanäle wurden nicht gleichzeitig erfasst.
+
+Always shows something, triggered when it can
+Zeigt immer etwas, getriggert, wenn es geht
+
+Amplification, from a known voltage
+Verstärkung, aus einer bekannten Spannung
+
+Amplitude
+Amplitude
+
+Amps
+Ampere
+
+Amps/div
+Ampere/div
+
+An edge that takes a certain time between two levels; triggers at the second
+Eine Flanke, die eine bestimmte Zeit zwischen zwei Pegeln braucht; triggert beim zweiten
+
+Another from…
+Weiteres aus…
+
+Another level higher up
+Ein weiterer Pegel weiter oben
+
+Answer
+Antwort
+
+Any
+Beliebig
+
+Any ratio: type it or drag
+Beliebiges Verhältnis: eingeben oder ziehen
+
+Any time
+Beliebig lang
+
+Apparent
+Schein
+
+Appearance
+Aussehen
+
+Appearance, and keeping the screen awake
+Aussehen und Bildschirm wach halten
+
+As tab-separated text
+Als Text mit Tabulatoren
+
+At this timebase a stop is seen only when a capture holds it. From 500 ms/div on (roll mode) the signal is watched without gaps.
+Bei dieser Zeitbasis wird ein Stillstand nur gesehen, wenn eine Erfassung ihn enthält. Ab 500 ms/div (Rollmodus) wird das Signal lückenlos überwacht.
+
+Auto
+Auto
+
+Auto (no trigger)
+Auto (kein Trigger)
+
+Auto range
+Autobereich
+
+Auto set
+Autoset
+
+Auto set / cancel
+Autoset / abbrechen
+
+Auto set cancelled.
+Autoset abgebrochen.
+
+Auto set gave up: no captures arrived.
+Autoset aufgegeben: keine Erfassungen angekommen.
+
+Auto set stopped: the settings were changed.
+Autoset angehalten: die Einstellungen wurden geändert.
+
+Auto set: looking for the signal…
+Autoset: sucht das Signal…
+
+Automatic
+Automatisch
+
+Average
+Mittelung
+
+Back (PgUp)
+Zurück (Bild auf)
+
+Band-pass
+Bandpass
+
+Band-stop
+Bandsperre
+
+Base
+Basis
+
+Beep on a failure
+Ton bei Fehler
+
+Below
+Unter
+
+Below the spectrum, for the capture on screen: 0° is a cosine at its peak at the trigger, a sine rising there reads −90°
+Unter dem Spektrum, für die Erfassung auf dem Bildschirm: 0° ist ein Kosinus mit seinem Maximum am Trigger, ein dort steigender Sinus zeigt −90°
+
+Between cursors
+Zwischen Cursorn
+
+Between two captures the scope does not look: that is the dead time
+Zwischen zwei Erfassungen sieht das Oszilloskop nichts: das ist die Totzeit
+
+Bit rate
+Bitrate
+
+Bits
+Bits
+
+Blackman-Harris
+Blackman-Harris
+
+Bode plot…
+Bode-Diagramm…
+
+Both channels have to be on.
+Beide Kanäle müssen eingeschaltet sein.
+
+Both channels high or low as asked, at the moment that becomes true
+Beide Kanäle High oder Low wie verlangt, in dem Moment, in dem das wahr wird
+
+Both channels must be on.
+Beide Kanäle müssen ein sein.
+
+By hand
+Von Hand
+
+CH1 is what goes into the thing under test, CH2 what comes out of it.
+CH1 ist, was in das Prüfobjekt hineingeht, CH2, was herauskommt.
+
+CH1 trace larger / smaller (volts/div)
+CH1-Kurve größer / kleiner (Volt/div)
+
+CH2 trace larger / smaller
+CH2-Kurve größer / kleiner
+
+CSV, or a WAV file of 32-bit numbers if the name ends in .wav
+CSV, oder eine WAV-Datei mit 32-Bit-Zahlen, wenn der Name auf .wav endet
+
+Calibration
+Kalibrierung
+
+Calibration…
+Kalibrierung…
+
+Cancel
+Abbrechen
+
+Cancel auto set
+Autoset abbrechen
+
+Capture history
+Erfassungsverlauf
+
+Capture history: one back / forth
+Verlauf: eins zurück / vor
+
+Capture now without waiting for the trigger (F)
+Jetzt erfassen, ohne auf den Trigger zu warten (F)
+
+Capture on its sync
+Auf dessen Sync erfassen
+
+Capture one triggered frame, then stop (S)
+Eine getriggerte Erfassung aufnehmen, dann anhalten (S)
+
+Centre
+Mitte
+
+Centre on the marker or peak
+Auf Marker oder Spitze zentrieren
+
+Centre the 0 V line
+0-V-Linie zentrieren
+
+Change the frequency, wait, and the point appears once the reading holds still.
+Frequenz ändern, warten; der Punkt erscheint, sobald der Messwert ruhig steht.
+
+Channel
+Kanal
+
+Channel on
+Kanal ein
+
+Channel power and bandwidth
+Kanalleistung und Bandbreite
+
+Channel {}
+Kanal {}
+
+Choose 5 ms/div or slower.
+5 ms/div oder langsamer wählen.
+
+Choose file…
+Datei wählen…
+
+Clear
+Leeren
+
+Clear all statistics
+Alle Statistiken löschen
+
+Close
+Schließen
+
+Close and reopen the USB connection
+USB-Verbindung schließen und neu öffnen
+
+Close the {}
+{} schließen
+
+Collects bits from a serial data signal. Show some tens of bits on the screen.
+Sammelt Bits eines seriellen Datensignals. Einige Dutzend Bits auf den Bildschirm bringen.
+
+Colour by rate
+Nach Häufigkeit färben
+
+Colour each place by how often the signal goes through it: blue rarely, red always
+Jede Stelle danach färben, wie oft das Signal sie durchläuft: blau selten, rot immer
+
+Colours
+Farben
+
+Colours over
+Farben über
+
+Compare with this place
+Mit dieser Stelle vergleichen
+
+Compensated
+Abgeglichen
+
+Computer
+Computer
+
+Copy
+Kopieren
+
+Copy all
+Alles kopieren
+
+Copy text
+Text kopieren
+
+Correct CH{} by this
+CH{} damit korrigieren
+
+Correction
+Korrektur
+
+Cos φ of fundamentals
+Cos φ der Grundschwingungen
+
+Count
+Anzahl
+
+Count the captures that leave limits made from a good one
+Erfassungen zählen, die Grenzen verlassen, die aus einer guten erstellt wurden
+
+Counter…
+Zähler…
+
+Coupling
+Kopplung
+
+Crest factor
+Scheitelfaktor
+
+Ctrl arrows
+Strg-Pfeile
+
+Current RMS
+Strom effektiv
+
+Current probe: the figure printed on it. Shunt: its resistance, 1 Ω = 1000 mV/A
+Stromzange: der aufgedruckte Wert. Shunt: sein Widerstand, 1 Ω = 1000 mV/A
+
+Cursor channel
+Cursorkanal
+
+Cursors
+Cursor
+
+Cursors: off / time / level
+Cursor: aus / Zeit / Pegel
+
+Cut-off
+Grenzfrequenz
+
+Cycle to cycle
+Zyklus zu Zyklus
+
+Dark
+Dunkel
+
+Data byte
+Datenbyte
+
+Decoder
+Dekoder
+
+Delay
+Verzögerung
+
+Delay measurement
+Verzögerungsmessung
+
+Delete your calibration
+Eigene Kalibrierung löschen
+
+Demo
+Demo
+
+Derivative
+Ableitung
+
+Device
+Gerät
+
+Device log
+Geräteprotokoll
+
+Difference
+Differenz
+
+Direction
+Richtung
+
+Disconnect CH1 and CH2 first, or hold both inputs at 0 V.
+Zuerst CH1 und CH2 abklemmen oder beide Eingänge auf 0 V halten.
+
+Disconnect everything from CH1 and CH2 first, and let the scope warm up.
+Zuerst alles von CH1 und CH2 abklemmen und das Oszilloskop warm werden lassen.
+
+Display
+Anzeige
+
+Dots
+Punkte
+
+Download
+Herunterladen
+
+Download the scope's firmware?
+Firmware des Oszilloskops herunterladen?
+
+Downloading…
+Lädt herunter…
+
+Drag over an area of the screen to zoom into it, double click to go back.
+Über einen Bereich des Bildschirms ziehen, um hineinzuzoomen; Doppelklick führt zurück.
+
+Drag the green lines, or move them with Ctrl (first) or Alt (second) and the arrows.
+Die grünen Linien ziehen oder mit Strg (erste) bzw. Alt (zweite) und den Pfeiltasten bewegen.
+
+Draw a zone
+Zone zeichnen
+
+Each capture
+Jede Erfassung
+
+Each channel waits for a trigger of its own: for signals that are not related
+Jeder Kanal wartet auf einen eigenen Trigger: für Signale ohne Bezug zueinander
+
+Each row is written as soon as it is complete
+Jede Zeile wird geschrieben, sobald sie vollständig ist
+
+Each sample is the mean of up to 16 neighbours: less noise and finer steps, but fast changes are rounded off. Done by this program.
+Jeder Wert ist das Mittel von bis zu 16 Nachbarn: weniger Rauschen und feinere Stufen, aber schnelle Änderungen werden verrundet. Macht dieses Programm.
+
+Each trace has its own trigger point: there is no timing between them.
+Jede Kurve hat ihren eigenen Triggerpunkt: zwischen ihnen gibt es keinen Zeitbezug.
+
+Edge
+Flanke
+
+Edge nearest the trigger point → next edge, both at 50 % of the signal. Statistics collect over every triggered capture.
+Flanke am nächsten zum Triggerpunkt → nächste Flanke, beide bei 50 % des Signals. Die Statistik sammelt über jede getriggerte Erfassung.
+
+Edge time
+Flankenzeit
+
+Either
+Egal
+
+Ended
+Beendet
+
+Energy
+Energie
+
+Enters
+Tritt ein
+
+Error
+Fehler
+
+Even fields
+Gerade Halbbilder
+
+Event
+Ereignis
+
+Every field
+Jedes Halbbild
+
+Every line
+Jede Zeile
+
+Every sample of the record, also beside the screen, as an SVG drawing
+Jeder Abtastwert der Aufzeichnung, auch neben dem Bildschirm, als SVG-Zeichnung
+
+Every sample, without gaps
+Jeder Abtastwert, ohne Lücken
+
+Export
+Exportieren
+
+Ext
+Ext
+
+Eye diagram…
+Augendiagramm…
+
+Eye height
+Augenhöhe
+
+Eye width
+Augenbreite
+
+FPGA firmware
+FPGA-Firmware
+
+Factor
+Faktor
+
+Fall
+Abfall
+
+Falling
+Fallend
+
+Field
+Feld
+
+File
+Datei
+
+Filter
+Filter
+
+Find V/div, time/div and trigger level for the signals on the inputs (A)
+V/div, Zeit/div und Triggerpegel für die anliegenden Signale finden (A)
+
+Find edges, pulses, runts or unusual readings in the captures
+Flanken, Impulse, Runts oder ungewöhnliche Messwerte in den Erfassungen finden
+
+Finer steps in a narrow span
+Feinere Schritte bei schmalem Bereich
+
+First
+Erste
+
+Fixed
+Fest
+
+Flat top
+Flat-Top
+
+Follow the system
+Wie das System
+
+For Normal and Single mode while running: Auto captures by itself
+Für Normal und Single bei laufender Erfassung: Auto erfasst von selbst
+
+Force
+Erzwingen
+
+Force trigger (Normal and Single)
+Trigger erzwingen (Normal und Single)
+
+Forced
+Erzwungen
+
+Forget the curve
+Kurve vergessen
+
+Formula
+Formel
+
+Forth (PgDn)
+Vor (Bild ab)
+
+Frequency
+Frequenz
+
+Frequency list
+Frequenzliste
+
+From
+Von
+
+From captures
+Aus Erfassungen
+
+From now on take this response out of the channel: of a probe or cable that was between CH1's signal and CH2. The lowest frequency counts as right
+Ab jetzt diesen Frequenzgang aus dem Kanal herausrechnen: den eines Tastkopfs oder Kabels, das zwischen dem Signal von CH1 und CH2 lag. Die tiefste Frequenz gilt als richtig
+
+From signal
+Aus dem Signal
+
+Fundamental
+Grundschwingung
+
+Gain
+Verstärkung
+
+Gain and phase of CH2 against CH1 over frequency
+Verstärkung und Phase von CH2 gegen CH1 über der Frequenz
+
+Gate
+Messbereich
+
+Gave up: no captures arrived.
+Aufgegeben: keine Erfassungen angekommen.
+
+Generator
+Generator
+
+Getting better: keep turning the same way.
+Wird besser: in dieselbe Richtung weiterdrehen.
+
+Getting worse: turn the other way.
+Wird schlechter: andersherum drehen.
+
+Grid
+Raster
+
+Hamming
+Hamming
+
+Hann
+Hann
+
+Hann for general use, flat top for accurate levels, Kaiser to choose between them
+Hann für den Alltag, Flat-Top für genaue Pegel, Kaiser um dazwischen zu wählen
+
+Harmonic
+Oberschwingung
+
+Harmonics
+Oberschwingungen
+
+Height
+Höhe
+
+Hex
+Hex
+
+Hide
+Ausblenden
+
+High
+High
+
+High from a capture that fails the mask test to the next that passes
+High ab einer Erfassung, die den Maskentest nicht besteht, bis zur nächsten, die besteht
+
+High or low, as set here or by a remote command
+High oder Low, wie hier oder per Fernsteuerung gesetzt
+
+High resolution
+Hohe Auflösung
+
+High width
+High-Breite
+
+High-pass
+Hochpass
+
+Higher leaks less and makes the peaks wider
+Höher leckt weniger und macht die Spitzen breiter
+
+History
+Verlauf
+
+History {} of {}
+Verlauf {} von {}
+
+Holdoff
+Holdoff
+
+Horizontal
+Horizontal
+
+How long earlier captures stay on the screen
+Wie lange frühere Erfassungen auf dem Bildschirm bleiben
+
+How often each value came
+Wie oft jeder Wert vorkam
+
+How steady a signal's periods and edges are
+Wie stabil Perioden und Flanken eines Signals sind
+
+Identifier
+Kennung
+
+In Normal and Single mode only captures the scope's own trigger fired on are looked at. Choose Auto to look at all.
+Mit Normal und Single werden nur Erfassungen betrachtet, auf die der Trigger des Oszilloskops ausgelöst hat. Auto wählen, um alle zu betrachten.
+
+In use now: the factory calibration.
+In Gebrauch: die Werkskalibrierung.
+
+In use now: your own calibration of this scope.
+In Gebrauch: Ihre eigene Kalibrierung dieses Oszilloskops.
+
+Infinite
+Unbegrenzt
+
+Integral
+Integral
+
+Invert
+Invertieren
+
+Invert CH1
+CH1 invertieren
+
+Invert CH2
+CH2 invertieren
+
+Its channels, bit rate and thresholds are set under Decode in the side panel
+Kanäle, Bitrate und Schwellen werden unter Dekodieren in der Seitenleiste eingestellt
+
+Its fundamental is measured: any frequency, exactly
+Die Grundschwingung wird gemessen: jede Frequenz, exakt
+
+Its network address, such as 192.168.1.20, or on Linux its USB device, such as /dev/usbtmc0. Channel 1 to the input. Not yet tried with one
+Seine Netzwerkadresse, etwa 192.168.1.20, oder unter Linux sein USB-Gerät, etwa /dev/usbtmc0. Kanal 1 an den Eingang. Noch nicht mit einem erprobt
+
+Its serial port. CH1 of the generator (GPIO25) to the input
+Seine serielle Schnittstelle. CH1 des Generators (GPIO25) an den Eingang
+
+Its serial port. Channel 1 to the input. Not yet tried with one
+Seine serielle Schnittstelle. Kanal 1 an den Eingang. Noch nicht mit einem erprobt
+
+Jitter RMS
+Jitter effektiv
+
+Jitter peak to peak
+Jitter Spitze-Spitze
+
+Jitter…
+Jitter…
+
+Judge a square wave while turning a probe's screw
+Ein Rechteck beurteilen, während die Tastkopfschraube gedreht wird
+
+Kaiser
+Kaiser
+
+Keep
+Behalten
+
+Keep on the signal
+Auf dem Signal halten
+
+Keep only the captures that match
+Nur passende Erfassungen behalten
+
+Keep screen
+Bildschirm halten
+
+Keep the capture on screen as a reference
+Die Erfassung auf dem Bildschirm als Referenz behalten
+
+Keep the scope screen dark when light
+Oszilloskopbild im hellen Modus dunkel lassen
+
+Keep the screen awake while the scope runs
+Bildschirm wach halten, solange das Oszilloskop läuft
+
+Kept in memory until saved
+Bleibt bis zum Speichern im Speicher
+
+Keyboard shortcuts (F1)
+Tastenkürzel (F1)
+
+Keys
+Tasten
+
+Language
+Sprache
+
+Last
+Letzte
+
+Last {} captures
+Letzte {} Erfassungen
+
+Lasting
+Dauert
+
+Lay the bits of a serial signal over each other
+Die Bits eines seriellen Signals übereinanderlegen
+
+Least coherence
+Mindestkohärenz
+
+Leaves
+Verlässt
+
+Let other computers connect
+Andere Computer verbinden lassen
+
+Level
+Pegel
+
+Level (RMS)
+Pegel (effektiv)
+
+Levels
+Pegel
+
+Light
+Hell
+
+Limits around the channel's trace on screen
+Grenzen um die Kurve des Kanals auf dem Bildschirm
+
+Limits on CH{}
+Grenzen auf CH{}
+
+Linear
+Linear
+
+Lines
+Linien
+
+Lines at the cursors' distance, numbered: to count bit times
+Nummerierte Linien im Cursorabstand: um Bitzeiten zu zählen
+
+Listen for SCPI commands over TCP
+Auf SCPI-Befehle über TCP hören
+
+Load references…
+Referenzen laden…
+
+Load setup…
+Einstellungen laden…
+
+Load…
+Laden…
+
+Logger…
+Logger…
+
+Logging
+Loggt
+
+Logic AND
+Logisches UND
+
+Logic OR
+Logisches ODER
+
+Logic XOR
+Logisches XOR
+
+Longer
+Länger
+
+Longer stretches: finer frequencies, coarser times
+Längere Abschnitte: feinere Frequenzen, gröbere Zeiten
+
+Longer than
+Länger als
+
+Look at a saved capture (CSV, or a BIN or CAP file of OWON's software): zoom, cursors, readings, spectrum, decoding
+Eine gespeicherte Erfassung ansehen (CSV, oder BIN- bzw. CAP-Datei der OWON-Software): Zoom, Cursor, Messwerte, Spektrum, Dekodierung
+
+Look at the failures ({})
+Die Fehler ansehen ({})
+
+Look for
+Suchen nach
+
+Looked for between 45 and 65 Hz
+Gesucht zwischen 45 und 65 Hz
+
+Low
+Low
+
+Low width
+Low-Breite
+
+Low-pass
+Tiefpass
+
+Lowest
+Kleinster
+
+Lowest and highest of each row
+Kleinster und größter Wert jeder Zeile
+
+Made in software: the program looks through the captures the scope hands out and keeps those that match. What happens between two captures is missed, so it catches far less often than a trigger in the scope would.
+In Software: das Programm durchsucht die Erfassungen, die das Oszilloskop liefert, und behält die passenden. Was zwischen zwei Erfassungen geschieht, entgeht ihm, daher fängt es viel seltener als ein Trigger im Oszilloskop.
+
+Mains
+Netz
+
+Make from this capture
+Aus dieser Erfassung erstellen
+
+Marker
+Marker
+
+Mask test…
+Maskentest…
+
+Math
+Math
+
+Math & cursors
+Math & Cursor
+
+Math trace
+Mathekurve
+
+Max
+Max
+
+Mean
+Mittel
+
+Mean of
+Mittel aus
+
+Mean of each row
+Mittelwert jeder Zeile
+
+Mean of the last triggered captures: less noise on a repeating signal
+Mittelwert der letzten getriggerten Erfassungen: weniger Rauschen bei periodischem Signal
+
+Mean, extremes and spread of every reading over the triggered captures
+Mittelwert, Extreme und Streuung jedes Messwerts über die getriggerten Erfassungen
+
+Mean, lowest and highest of each reading over the captures of every row. The scope must be running; the computer is kept awake.
+Mittel-, Kleinst- und Größtwert jedes Messwerts über die Erfassungen jeder Zeile. Das Oszilloskop muss laufen; der Computer wird wach gehalten.
+
+Measure between them
+Nur dazwischen messen
+
+Measurements
+Messwerte
+
+Middle of the signal
+Mitte des Signals
+
+Middle of the signal on screen
+Mitte des Signals auf dem Bildschirm
+
+Min
+Min
+
+Min hold
+Minimum halten
+
+Mode
+Modus
+
+More periods on screen and a longer gate give finer readings. ± is the scatter of the edges; the accuracy is that of the scope's clock. A signal faster than half the sample rate reads wrong.
+Mehr Perioden auf dem Bildschirm und eine längere Torzeit geben feinere Werte. ± ist die Streuung der Flanken; die Genauigkeit ist die der Oszilloskop-Uhr. Ein Signal schneller als die halbe Abtastrate wird falsch gelesen.
+
+Move it by dragging the shaded part or the zoom screen; the wheel there changes the factor.
+Durch Ziehen des schattierten Teils oder des Zoombilds verschieben; das Mausrad dort ändert den Faktor.
+
+Move the first cursor; with Shift ten times as far
+Ersten Cursor bewegen; mit Umschalt zehnmal so weit
+
+Move the second cursor
+Zweiten Cursor bewegen
+
+Multi port
+Multi-Anschluss
+
+N / Shift N
+N / Umschalt N
+
+Name
+Name
+
+Needs both channels on, and a timebase faster than roll mode.
+Braucht beide Kanäle ein und eine Zeitbasis schneller als der Rollmodus.
+
+Needs persistence
+Braucht Nachleuchten
+
+Needs the voltage on one channel and the current on the other: set that channel to show Amps and give its shunt's or probe's sensitivity.
+Braucht die Spannung auf einem Kanal und den Strom auf dem anderen: diesen Kanal auf Ampere stellen und die Empfindlichkeit von Shunt oder Zange angeben.
+
+Negative
+Negativ
+
+Next higher
+Nächsthöhere
+
+Next lower
+Nächsttiefere
+
+Next match (N)
+Nächster Treffer (N)
+
+Next zone
+Nächste Zone
+
+No 0 dB or −180° crossing in these points.
+Kein Durchgang durch 0 dB oder −180° in diesen Punkten.
+
+No capture has had this reading yet.
+Noch keine Erfassung hatte diesen Messwert.
+
+No capture yet
+Noch keine Erfassung
+
+No frequency stands out of the noise.
+Keine Frequenz hebt sich vom Rauschen ab.
+
+No fundamental: show at least one period, better ten (20 ms/div for the mains), of a signal that has it.
+Keine Grundschwingung: mindestens eine Periode, besser zehn (20 ms/div beim Netz), eines Signals zeigen, das sie enthält.
+
+No password: anyone on the network can set the scope and read its captures.
+Kein Passwort: jeder im Netzwerk kann das Oszilloskop einstellen und seine Erfassungen lesen.
+
+No phase: needs a signal on both and 3 periods on screen
+Keine Phase: braucht ein Signal auf beiden und 3 Perioden auf dem Bildschirm
+
+No point reaches the least coherence asked for.
+Kein Punkt erreicht die verlangte Mindestkohärenz.
+
+No points yet.
+Noch keine Punkte.
+
+No scope is connected.
+Kein Oszilloskop verbunden.
+
+No signal for the spectrum
+Kein Signal für das Spektrum
+
+No signal for the spectrum.
+Kein Signal für das Spektrum.
+
+No signal on CH1.
+Kein Signal auf CH1.
+
+No zones in roll mode: a moving trace has no trigger point to measure them from.
+Keine Zonen im Rollmodus: eine laufende Kurve hat keinen Triggerpunkt, von dem aus sie gemessen würden.
+
+Noise, a chirp or a square wave on CH1: many frequencies at once
+Rauschen, ein Chirp oder Rechteck auf CH1: viele Frequenzen zugleich
+
+Normal
+Normal
+
+Not in roll mode (500 ms/div and slower) or with peak detect
+Nicht im Rollmodus (500 ms/div und langsamer) oder mit Spitzenwerterfassung
+
+Nothing captured yet.
+Noch nichts erfasst.
+
+Nothing collected yet: the values come from triggered captures.
+Noch nichts gesammelt: die Werte kommen aus getriggerten Erfassungen.
+
+Nothing tested yet
+Noch nichts geprüft
+
+OWON's image for your board, downloaded when first needed.
+OWONs Abbild für Ihre Platine, beim ersten Bedarf heruntergeladen.
+
+Occupied
+Belegt
+
+Odd fields
+Ungerade Halbbilder
+
+Of the loudest the program can play; the system's volume comes on top
+Vom Lautesten, was das Programm abspielen kann; die Systemlautstärke kommt dazu
+
+Of the strongest tone in the capture on screen
+Vom stärksten Ton der Erfassung auf dem Bildschirm
+
+Off
+Aus
+
+Off: the scope stops sampling this channel and nothing of it is shown or measured
+Aus: das Oszilloskop tastet diesen Kanal nicht mehr ab, nichts davon wird gezeigt oder gemessen
+
+On the test generator: its DAC's sine, 130 Hz to 100 kHz in coarse steps
+Beim Testgenerator: Sinus seines DAC, 130 Hz bis 100 kHz in groben Stufen
+
+One capture, then stop
+Eine Erfassung, dann anhalten
+
+One line
+Eine Leitung
+
+One or more saved CSV captures
+Eine oder mehrere gespeicherte CSV-Erfassungen
+
+One reading for each sample
+Ein Messwert je Abtastwert
+
+Only the samples, with nothing drawn between them
+Nur die Abtastwerte, ohne Linien dazwischen
+
+Only triggered captures are judged: use a trigger that holds the signal still.
+Nur getriggerte Erfassungen werden beurteilt: einen Trigger wählen, der das Signal ruhig hält.
+
+Only updates when the trigger fires
+Aktualisiert nur, wenn der Trigger auslöst
+
+Open capture…
+Erfassung öffnen…
+
+Open series…
+Serie öffnen…
+
+Or drag the picture sideways
+Oder das Bild seitlich ziehen
+
+Or drag the spectrum sideways
+Oder das Spektrum seitlich ziehen
+
+Or turn the wheel over the picture
+Oder das Mausrad über dem Bild drehen
+
+Otherwise the trace is fitted
+Über Erfassungen
+
+Over captures
+Sonst wird die Kurve eingepasst
+
+Over the whole screen: no whole periods of the fundamental.
+Über den ganzen Bildschirm: keine ganzen Perioden der Grundschwingung.
+
+Over-compensated
+Überkompensiert
+
+Overload: not counted in the statistics
+Übersteuert: nicht in der Statistik gezählt
+
+Overloaded: choose a wider range.
+Übersteuert: größeren Bereich wählen.
+
+Overloaded: these readings are wrong.
+Übersteuert: diese Messwerte sind falsch.
+
+Overshoot
+Überschwingen
+
+PHASE at the trigger (cosine)
+PHASE am Trigger (Kosinus)
+
+Pass / fail
+Gut / Fehler
+
+Pass through
+Hindurchlaufen
+
+Pattern
+Muster
+
+Peak
+Spitze
+
+Peak detect
+Spitzenwerterfassung
+
+Peak hold
+Maximum halten
+
+Peak to peak
+Spitze-Spitze
+
+Peak to peak, as the generator sets it into its load
+Spitze-Spitze, wie der Generator sie an seiner Last einstellt
+
+Period
+Periode
+
+Persistence
+Nachleuchten
+
+PgUp PgDn
+Bild-Tasten
+
+Phase
+Phase
+
+Phase 1→2
+Phase 1→2
+
+Phase of each frequency
+Phase jeder Frequenz
+
+Points per decade
+Punkte je Dekade
+
+Port
+Anschluss
+
+Position
+Position
+
+Positive
+Positiv
+
+Power
+Leistung
+
+Power factor
+Leistungsfaktor
+
+Power in a channel and in the one on either side, and the width that holds most of the power on screen
+Leistung in einem Kanal und in den beiden Nachbarkanälen, und die Breite, die den größten Teil der Leistung auf dem Bildschirm enthält
+
+Power…
+Leistung…
+
+Preshoot
+Vorschwingen
+
+Previous match (Shift N)
+Voriger Treffer (Umschalt N)
+
+Print report…
+Bericht drucken…
+
+Probe
+Tastkopf
+
+Probe compensation…
+Tastkopfabgleich…
+
+Programs and scripts can set the scope and read captures; see the README
+Programme und Skripte können das Oszilloskop einstellen und Erfassungen lesen; siehe README
+
+Protocol
+Protokoll
+
+Pulse
+Impuls
+
+Pulse width
+Impulsbreite
+
+Put a steady voltage you know (measured with a good meter) straight on one input, no ×10 probe, and enter it. The ranges it fills between 1.5 and 4.6 divisions are set; repeat with other voltages for other ranges.
+Eine bekannte, ruhige Spannung (mit gutem Messgerät gemessen) direkt an einen Eingang legen, ohne ×10-Tastkopf, und eingeben. Eingestellt werden die Bereiche, die sie zwischen 1,5 und 4,6 Teilungen füllt; für andere Bereiche mit anderen Spannungen wiederholen.
+
+Put cursors on screen
+Cursor auf den Bildschirm holen
+
+Put on screen
+Anzeigen
+
+Quality: THD, SNR, SINAD, SFDR, ENOB
+Güte: THD, SNR, SINAD, SFDR, ENOB
+
+Quality: no tone with enough periods on screen\n(choose a slower timebase)
+Güte: kein Ton mit genug Perioden auf dem Bildschirm\n(langsamere Zeitbasis wählen)
+
+Quality: the signal is too small to judge\n(use a lower volts/div)
+Güte: das Signal ist zu klein zum Beurteilen\n(kleinere V/div wählen)
+
+RMS jitter
+Jitter effektiv
+
+RMS volts or amps
+Effektivwert in Volt oder Ampere
+
+Rarest reading
+Seltenster Messwert
+
+Reactive
+Blind
+
+Read
+Lesen
+
+Reading
+Messwert
+
+Reading outside limits
+Messwert außerhalb der Grenzen
+
+Readings over hours or days, as a chart and a file
+Messwerte über Stunden oder Tage, als Diagramm und Datei
+
+Readings use only {} to {} (Math & cursors)
+Messwerte nutzen nur {} bis {} (Math & Cursor)
+
+Readings, statistics, delay and spectrum use only this stretch of the signal
+Messwerte, Statistik, Verzögerung und Spektrum nutzen nur diesen Abschnitt des Signals
+
+Reads the zero line and the noise of every range of both channels, DC coupled. It takes about half a minute and puts your settings back.
+Liest Nulllinie und Rauschen jedes Bereichs beider Kanäle, DC-gekoppelt. Dauert etwa eine halbe Minute und stellt die Einstellungen wieder her.
+
+Real
+Wirk
+
+Real and apparent power
+Wirk- und Scheinleistung
+
+Reconnect
+Neu verbinden
+
+Rectangular
+Rechteck (kein Fenster)
+
+Reference traces
+Referenzkurven
+
+Remote control
+Fernsteuerung
+
+Remove
+Entfernen
+
+Remove the mask
+Maske entfernen
+
+Remove this zone
+Diese Zone entfernen
+
+Repeat across the screen
+Über den Bildschirm wiederholen
+
+Reset
+Zurücksetzen
+
+Reset counts
+Zähler zurücksetzen
+
+Ripple
+Welligkeit
+
+Ripple, mains harmonics, real and apparent power
+Welligkeit, Netzoberschwingungen, Wirk- und Scheinleistung
+
+Rise
+Anstieg
+
+Rising
+Steigend
+
+Roll
+Roll
+
+Roll mode: choose a faster timebase.
+Rollmodus: schnellere Zeitbasis wählen.
+
+Room sideways
+Spielraum seitlich
+
+Room up and down
+Spielraum oben und unten
+
+Rows for stretches of the capture on screen, from its start to its end
+Zeilen für Abschnitte der Erfassung auf dem Bildschirm, vom Anfang bis zum Ende
+
+Run / Stop
+Start / Stopp
+
+Runt
+Runt
+
+Runts, windows and more: keep only the captures that match
+Runts, Fenster und mehr: nur passende Erfassungen behalten
+
+Sample
+Abtasten
+
+Sample rate
+Abtastrate
+
+Samples per mean and the bandwidth left. A screen with few samples, at the fast timebases, allows less.
+Werte je Mittelwert und verbleibende Bandbreite. Ein Bildschirm mit wenigen Werten, bei schnellen Zeitbasen, erlaubt weniger.
+
+Save CSV…
+CSV speichern…
+
+Save a picture of the window
+Bild des Fensters speichern
+
+Save harmonics…
+Oberschwingungen speichern…
+
+Save histogram…
+Histogramm speichern…
+
+Save image…
+Bild speichern…
+
+Save series…
+Serie speichern…
+
+Save setup…
+Einstellungen speichern…
+
+Save the frame on screen as a spreadsheet file
+Die Erfassung auf dem Bildschirm als Tabellendatei speichern
+
+Save values…
+Werte speichern…
+
+Save whole capture as image…
+Ganze Erfassung als Bild speichern…
+
+Saved files, remote commands, reports and the log stay English.
+Gespeicherte Dateien, Fernsteuerbefehle, Berichte und das Protokoll bleiben englisch.
+
+Saved in
+Gespeichert in
+
+Save…
+Speichern…
+
+Scale
+Skalierung
+
+Scale and offset
+Skalieren und verschieben
+
+Scope connection
+Oszilloskop-Verbindung
+
+Scope only
+Nur Oszilloskop
+
+Search
+Suchen
+
+Search: next / previous match
+Suche: nächster / voriger Treffer
+
+Search…
+Suchen…
+
+Self-test
+Selbsttest
+
+Self-test…
+Selbsttest…
+
+Send this text along when something with the scope doesn't work.
+Diesen Text mitschicken, wenn etwas mit dem Oszilloskop nicht geht.
+
+Sensitivity
+Empfindlichkeit
+
+Serial decode
+Serielle Dekodierung
+
+Set amplification
+Verstärkung setzen
+
+Set any generator by hand; each steady reading becomes a point
+Einen beliebigen Generator von Hand einstellen; jeder ruhige Messwert wird ein Punkt
+
+Set the probe to ×10, clip it to the scope's probe output (or another square wave of about 1 kHz) and turn the small screw on the probe or its plug.
+Tastkopf auf ×10 stellen, an den Kalibrierausgang des Oszilloskops (oder ein anderes Rechteck von etwa 1 kHz) klemmen und die kleine Schraube am Tastkopf oder Stecker drehen.
+
+Sets where 0 V appears, for every range of both channels and wherever the trace is moved. It takes under a minute. The result is kept on this computer; nothing is written to the scope.
+Legt fest, wo 0 V erscheint, für jeden Bereich beider Kanäle und jede Position der Kurve. Dauert unter einer Minute. Das Ergebnis bleibt auf diesem Computer; nichts wird ins Oszilloskop geschrieben.
+
+Settings…
+Einstellungen…
+
+Shift ↑ ↓
+Umschalt ↑ ↓
+
+Shorter
+Kürzer
+
+Shorter than
+Kürzer als
+
+Show
+Zeigen
+
+Show a few periods of the signal
+Einige Perioden des Signals zeigen
+
+Show saved CSV captures behind the traces, up to eight
+Gespeicherte CSV-Erfassungen hinter den Kurven zeigen, bis zu acht
+
+Show the difference from this reference: the trace, its largest and RMS value, and how much leaves the room set in the mask test
+Differenz zu dieser Referenz zeigen: die Kurve, ihr größter und Effektivwert und wie viel den im Maskentest gesetzten Spielraum verlässt
+
+Shows
+Zeigt
+
+Siglent SDG
+Siglent SDG
+
+Sine
+Sinus
+
+Single
+Single
+
+Single capture
+Einzelne Erfassung
+
+Slope
+Flankensteilheit
+
+Software filter, without phase shift: 3 dB down at its cut-off
+Software-Filter ohne Phasenverschiebung: 3 dB Abfall bei den Grenzfrequenzen
+
+Software trigger…
+Software-Trigger…
+
+Sound output
+Tonausgang
+
+Source
+Quelle
+
+Space
+Leertaste
+
+Spacing
+Abstand
+
+Span
+Bereich
+
+Spectra over time, as a waterfall picture
+Spektren über der Zeit, als Wasserfallbild
+
+Spectrogram…
+Spektrogramm…
+
+Spectrum (FFT)
+Spektrum (FFT)
+
+Square
+Rechteck
+
+Standard
+Norm
+
+Standard set
+Standardauswahl
+
+Start
+Start
+
+Start or stop live capture (space bar)
+Live-Erfassung starten oder anhalten (Leertaste)
+
+Starts again when ranges, timebase or trigger point change. XY shows the last 10.
+Beginnt neu, wenn sich Bereiche, Zeitbasis oder Triggerpunkt ändern. XY zeigt die letzten 10.
+
+Starts at
+Beginnt bei
+
+Statistics
+Statistik
+
+Stay clear
+Fernbleiben
+
+Stays
+Bleibt
+
+Stop on a failure
+Bei Fehler anhalten
+
+Stop to step through them. Ranges or timebase changed: the list starts again. With Normal triggering only triggered captures are kept.
+Zum Durchblättern anhalten. Bereiche oder Zeitbasis geändert: die Liste beginnt neu. Mit Normal-Trigger werden nur getriggerte Erfassungen behalten.
+
+Stopped.
+Angehalten.
+
+Stopped: remote control changed the settings.
+Angehalten: die Fernsteuerung hat die Einstellungen geändert.
+
+Stopped: the settings were changed.
+Angehalten: die Einstellungen wurden geändert.
+
+Stops the scope
+Hält das Oszilloskop an
+
+Sweep
+Sweep
+
+Sweep stopped for auto set.
+Sweep für Autoset angehalten.
+
+Sweep stopped.
+Sweep angehalten.
+
+Sweep stopped: the settings were changed.
+Sweep angehalten: die Einstellungen wurden geändert.
+
+Sweeping…
+Sweep läuft…
+
+Switch CH1 / CH2 on or off
+CH1 / CH2 ein- oder ausschalten
+
+Sync
+Sync
+
+Take a probe's or cable's frequency response out of the signal, from a curve the Bode plot saved or measured
+Den Frequenzgang eines Tastkopfs oder Kabels aus dem Signal herausrechnen, nach einer vom Bode-Diagramm gespeicherten oder gemessenen Kurve
+
+Test generator
+Testgenerator
+
+Test report…
+Prüfbericht…
+
+Text
+Text
+
+That capture is no longer kept: search again.
+Diese Erfassung wird nicht mehr behalten: erneut suchen.
+
+The channel is off.
+Der Kanal ist aus.
+
+The channels that are on, as sampled (no filter or probe correction). Changing the timebase or a channel ends it.
+Die eingeschalteten Kanäle, wie abgetastet (ohne Filter oder Tastkopfkorrektur). Ein Wechsel der Zeitbasis oder eines Kanals beendet die Aufzeichnung.
+
+The computer is not being kept awake.
+Der Computer wird nicht wach gehalten.
+
+The corners are rounded.
+Die Ecken sind verrundet.
+
+The corners are square.
+Die Ecken sind rechtwinklig.
+
+The corners peak.
+Die Ecken schwingen über.
+
+The frame on screen for other programs
+Die Erfassung auf dem Bildschirm für andere Programme
+
+The frequency to more digits, from the times of many edges
+Die Frequenz mit mehr Stellen, aus den Zeiten vieler Flanken
+
+The highest and lowest reading of every pair of samples, so that short pulses show at slow timebases. Nothing changes at 5 µs/div and faster, where no reading is left out.
+Höchster und niedrigster Wert jedes Wertepaars, damit kurze Impulse bei langsamen Zeitbasen sichtbar sind. Bei 5 µs/div und schneller ändert sich nichts, dort wird kein Wert ausgelassen.
+
+The input measures a shunt resistor or a current probe
+Der Eingang misst einen Shunt oder eine Stromzange
+
+The lower level
+Der untere Pegel
+
+The mask test stopped the scope on a failing capture.
+Der Maskentest hat das Oszilloskop bei einer fehlerhaften Erfassung angehalten.
+
+The multi port is the trigger input. Not tried with a signal on it.
+Der Multi-Anschluss ist der Triggereingang. Nicht mit einem Signal daran erprobt.
+
+The newest {} become the capture history; stops the scope
+Die neuesten {} werden zum Erfassungsverlauf; hält das Oszilloskop an
+
+The other level
+Der andere Pegel
+
+The program sets the signal generator to one frequency after another
+Das Programm stellt den Signalgenerator auf eine Frequenz nach der anderen
+
+The recent delays over time, and how they are spread
+Die letzten Verzögerungen über der Zeit und ihre Verteilung
+
+The reference level
+Der Referenzpegel
+
+The same report, opened in the browser to print
+Derselbe Bericht, im Browser zum Drucken geöffnet
+
+The scope is stopped.
+Das Oszilloskop ist angehalten.
+
+The scope is stopped: nothing is logged.
+Das Oszilloskop ist angehalten: nichts wird protokolliert.
+
+The scope needs an FPGA firmware image each time it is powered on. The image is OWON's and is not included in OWNO Scope. It can be downloaded once from FlorentBR's OWON-VDS1022 repository on GitHub and is then kept on this computer.
+Das Oszilloskop braucht nach jedem Einschalten ein FPGA-Firmware-Abbild. Das Abbild gehört OWON und ist nicht in OWNO Scope enthalten. Es kann einmal aus FlorentBRs Repository OWON-VDS1022 auf GitHub heruntergeladen werden und bleibt dann auf diesem Computer.
+
+The screen is dark already
+Das Bild ist schon dunkel
+
+The separate frequencies in the signal and their levels
+Die einzelnen Frequenzen im Signal und ihre Pegel
+
+The signal leaving or entering the band between two levels
+Das Signal verlässt oder betritt das Band zwischen zwei Pegeln
+
+The strongest
+Die stärkste
+
+The sync of an analog video signal on CH1. Not yet tried with one
+Der Sync eines analogen Videosignals auf CH1. Noch nicht mit einem erprobt
+
+The system would not: the screen may blank.
+Das System lehnt ab: der Bildschirm kann dunkel werden.
+
+The time is longer than the {} on screen: choose a slower timebase.
+Die Zeit ist länger als die {} auf dem Bildschirm: langsamere Zeitbasis wählen.
+
+The upper level
+Der obere Pegel
+
+The zero line, and the amplification from a known voltage
+Die Nulllinie, und die Verstärkung aus einer bekannten Spannung
+
+Then drag over the screen
+Dann über den Bildschirm ziehen
+
+Then drag over the screen: the trace must stay out of that area
+Dann über den Bildschirm ziehen: die Kurve muss diesem Bereich fernbleiben
+
+This capture
+Diese Erfassung
+
+This list
+Diese Liste
+
+Time
+Zeit
+
+Time interval error
+Zeitintervallfehler
+
+Time/div
+Zeit/div
+
+Time/div: faster / slower
+Zeit/div: schneller / langsamer
+
+Timeout
+Zeitüberschreitung
+
+Tip: drag the orange marker on the right edge of the screen.
+Tipp: den orangen Marker am rechten Bildschirmrand ziehen.
+
+To
+Bis
+
+To next
+Zur nächsten
+
+To strongest
+Zum Stärksten
+
+Too few periods on screen: choose a slower timebase.
+Zu wenige Perioden auf dem Bildschirm: langsamere Zeitbasis wählen.
+
+Top
+Oberste
+
+Top of scale
+Skalenoberkante
+
+Trace
+Kurve
+
+Traces
+Kurven
+
+Trend
+Trend
+
+Trig'd
+Getriggert
+
+Trigger
+Trigger
+
+Trigger edge: rising / falling
+Triggerflanke: steigend / fallend
+
+Trigger level to half of the signal
+Triggerpegel auf die Signalmitte
+
+Trigger out
+Triggerausgang
+
+Trigger point
+Triggerpunkt
+
+Try again
+Erneut versuchen
+
+Turn the screw a little either way and watch.
+Die Schraube etwas in beide Richtungen drehen und beobachten.
+
+Turn the signal upside down
+Das Signal auf den Kopf stellen
+
+Two horizontal lines: volts, amps or the math unit
+Zwei waagrechte Linien: Volt, Ampere oder die Mathe-Einheit
+
+Type
+Art
+
+Typed
+Eingegeben
+
+Under-compensated
+Unterkompensiert
+
+Unit
+Einheit
+
+Up to eight, gone when the program closes unless saved.
+Bis zu acht, beim Beenden verloren, wenn nicht gespeichert.
+
+Use an image you already have
+Ein vorhandenes Abbild verwenden
+
+Use factory values
+Werkswerte verwenden
+
+Use other file…
+Andere Datei verwenden…
+
+Use the scope when plugged in, otherwise the demo signal
+Das Oszilloskop verwenden, wenn angeschlossen, sonst das Demosignal
+
+Use the standard one
+Die übliche verwenden
+
+Value (hex)
+Wert (hex)
+
+Video
+Video
+
+Views
+Ansichten
+
+Voltage RMS
+Spannung effektiv
+
+Volts
+Volt
+
+Volts/div
+Volt/div
+
+Vpp
+Vss
+
+Waiting for a capture.
+Wartet auf eine Erfassung.
+
+Watching the moving trace
+Beobachtet die laufende Kurve
+
+When it
+Wenn es
+
+Where
+Wo
+
+While running, change volts/div and position when the signal outgrows the screen, leaves it, or stays much smaller
+Im Lauf Volt/div und Position ändern, wenn das Signal den Bildschirm überschreitet, verlässt oder viel kleiner bleibt
+
+While running, move the level back to the middle of the signal when it has left it
+Im Lauf den Pegel zur Signalmitte zurücksetzen, wenn er das Signal verlassen hat
+
+While the scope is connected and not stopped
+Solange das Oszilloskop verbunden und nicht angehalten ist
+
+Whole height
+Ganze Höhe
+
+Width
+Breite
+
+Window
+Fenster
+
+Wire the generator's sync output (3.3 or 5 V logic) to the scope's multi port: each capture then starts on it. Not yet tried with a sync signal
+Den Sync-Ausgang des Generators (3,3 oder 5 V Logik) mit dem Multi-Anschluss des Oszilloskops verbinden: jede Erfassung beginnt dann darauf. Noch nicht mit einem Sync-Signal erprobt
+
+Within the capture
+Innerhalb der Erfassung
+
+Without an edge
+Ohne Flanke
+
+Write
+Schreiben
+
+XY needs both channels switched on
+XY braucht beide Kanäle ein
+
+XY plot
+XY-Diagramm
+
+XY: CH1 against CH2
+XY: CH1 gegen CH2
+
+Zero line
+Nulllinie
+
+Zero line and noise of every range
+Nulllinie und Rauschen jedes Bereichs
+
+Zone
+Zone
+
+Zoom FFT (chirp-Z): the span is computed at every pixel, so a peak and its level read finely. Two frequencies must still be as far apart as before to show as two
+Zoom-FFT (Chirp-Z): der Bereich wird für jeden Bildpunkt berechnet, so lesen sich eine Spitze und ihr Pegel fein. Zwei Frequenzen müssen weiterhin so weit auseinander liegen, um als zwei zu erscheinen
+
+Zoom window
+Zoomfenster
+
+address
+Adresse
+
+ch1, ch2, t, + - * / ^ ( ), < >, and or xor not,\nabs sqrt exp ln log10 min max mean,\ndiff(x), int(x) from the first sample, smooth(x, samples),\nlogic(x) or logic(x, level)
+ch1, ch2, t, + - * / ^ ( ), < >, and or xor not,\nabs sqrt exp ln log10 min max mean,\ndiff(x), int(x) ab dem ersten Wert, smooth(x, Werte),\nlogic(x) oder logic(x, Pegel)
+
+clear of
+frei von
+
+dB
+dB
+
+dBV / dBA
+dBV / dBA
+
+dBm (50 Ω)
+dBm (50 Ω)
+
+dBm assumes a 50 Ω load; dBm and dBu are for voltages
+dBm setzt eine Last von 50 Ω voraus; dBm und dBu gelten für Spannungen
+
+dBm into 50 Ω
+dBm an 50 Ω
+
+dBu
+dBu
+
+default output
+Standardausgang
+
+every capture
+jede Erfassung
+
+find it
+selbst suchen
+
+fits no range
+passt in keinen Bereich
+
+for the screen
+für den Bildschirm
+
+from T1 {}  T2 {}
+ab T1 {}  T2 {}
+
+from V1 {}  V2 {}
+ab V1 {}  V2 {}
+
+lags
+eilt nach
+
+leads
+eilt vor
+
+max
+Max
+
+mean
+Mittel
+
+min
+Min
+
+no edges found yet
+noch keine Flanken gefunden
+
+none
+keine
+
+of
+von
+
+on
+ein
+
+outside the spectrum
+außerhalb des Spektrums
+
+peak ▶
+Spitze ▶
+
+serial port
+serielle Schnittstelle
+
+software trigger
+Software-Trigger
+
+spectrum
+Spektrum
+
+the channel is off
+der Kanal ist aus
+
+the download stopped unexpectedly
+der Download brach unerwartet ab
+
+through
+durch
+
+to
+bis
+
+trigger
+Trigger
+
+trigger input
+Triggereingang
+
+upper
+oberer
+
+zoom window
+Zoomfenster
+
+{} OVERLOAD – signal exceeds the screen range
+{} ÜBERSTEUERT – Signal überschreitet den Bildschirmbereich
+
+{} before the last ({} UTC)
+{} vor der letzten ({} UTC)
+
+{} captures
+{} Erfassungen
+
+{} captures ({})
+{} Erfassungen ({})
+
+{} captures looked at{}; {} kept
+{} Erfassungen betrachtet{}; {} behalten
+
+{} captures on screen
+{} Erfassungen auf dem Bildschirm
+
+{} here {}
+{} hier {}
+
+{} of {}. Gone when the program closes unless saved.
+{} von {}. Beim Beenden verloren, wenn nicht gespeichert.
+
+{}: {} rows over {}
+{}: {} Zeilen über {}
+
+↑ Rising
+↑ Steigend
+
+↓ Falling
+↓ Fallend
+
+−180° at {}: gain margin {} dB
+−180° bei {}: Amplitudenreserve {} dB
+
+−Duty
+−Tastgrad
+
+−Width
+−Breite
+
+■ Stop
+■ Stopp
+
+■ Stop log
+■ Log stoppen
+
+■ Stop playing
+■ Abspielen beenden
+
+■ Stop recording
+■ Aufzeichnung stoppen
+
+■ Stop sweep
+■ Sweep stoppen
+
+■ Stop test
+■ Test stoppen
+
+▶ Log
+▶ Log
+
+▶ Log to a file…
+▶ In eine Datei loggen…
+
+▶ Play
+▶ Abspielen
+
+▶ Run
+▶ Run
+
+▶ Start test
+▶ Test starten
+
+▶ Sweep
+▶ Sweep
+
+◀ peak
+◀ Spitze
+
+● Connecting to the scope…
+● Verbindet mit dem Oszilloskop…
+
+● DEMO SIGNAL — no scope connected
+● DEMOSIGNAL — kein Oszilloskop verbunden
+
+● File {} — Run goes back to the live signal
+● Datei {} — Run kehrt zum Livesignal zurück
+
+● Looking for the scope…
+● Sucht das Oszilloskop…
+
+● Looking for the scope… plug it in
+● Sucht das Oszilloskop… bitte anschließen
+
+● Record to a file…
+● In eine Datei aufzeichnen…
+
+● Scope connected · {}
+● Oszilloskop verbunden · {}
+
+● Scope found — it needs its firmware{}
+● Oszilloskop gefunden — es braucht seine Firmware{}
+
+● Waiting for {} · {}
+● Wartet auf {} · {}
+
+● logging
+● loggt
+
+● recording
+● zeichnet auf
+
+● testing
+● prüft
+
+Delay CH{}{} → CH{}{}
+Verzögerung CH{}{} → CH{}{}
+
+mean {}   min {}   max {}   σ {}   n = {}
+Mittel {}   min {}   max {}   σ {}   n = {}

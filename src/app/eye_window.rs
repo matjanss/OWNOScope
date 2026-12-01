@@ -3,6 +3,7 @@
 use super::tool_window::contents;
 use super::*;
 use crate::eye::{COLS, Eye, ROWS};
+use crate::lang::tr;
 use crate::spectrogram::colour;
 
 #[derive(Default)]
@@ -43,7 +44,7 @@ impl OscApp {
         let v = &mut self.eye;
         for f in frames {
             let Some((t0, d)) = f.on_screen(c) else {
-                v.problem = Some("the channel is off");
+                v.problem = Some(tr("the channel is off"));
                 continue;
             };
             let from = rate.is_none() && v.eye.captures > 0;
@@ -79,14 +80,14 @@ impl OscApp {
                     ui.selectable_value(&mut v.channel, c, self.s.settings.channel_label(c));
                 }
                 ui.separator();
-                if ui.checkbox(&mut v.typed, "Bit rate").changed() && v.typed && v.eye.captures > 0 {
+                if ui.checkbox(&mut v.typed, tr("Bit rate")).changed() && v.typed && v.eye.captures > 0 {
                     v.rate = (1.0 / v.eye.unit.mean()).round();
                 }
                 ui.add_enabled(
                     v.typed,
                     egui::DragValue::new(&mut v.rate).speed(10.0).range(0.0..=50e6).suffix(" bit/s"),
                 );
-                if ui.button("Clear").clicked() {
+                if ui.button(tr("Clear")).clicked() {
                     v.restart();
                 }
             });
@@ -94,7 +95,7 @@ impl OscApp {
                 ui.label(RichText::new(why).color(warning));
             }
             if v.eye.captures == 0 {
-                ui.label("Collects bits from a serial data signal. Show some tens of bits on the screen.");
+                ui.label(tr("Collects bits from a serial data signal. Show some tens of bits on the screen."));
                 return;
             }
             let c = v.channel.min(1);
@@ -104,17 +105,17 @@ impl OscApp {
             egui::Grid::new("eye readings").num_columns(4).spacing([12.0, 2.0]).show(ui, |ui| {
                 let bit = e.unit.mean();
                 let items = [
-                    ("Bit rate", format!("{:.1} bit/s", 1.0 / bit)),
-                    ("Bits", format!("{} in {} captures", e.high.count + e.low.count, e.captures)),
-                    ("Eye height", or_dash(e.height(), unit)),
+                    (tr("Bit rate"), format!("{:.1} bit/s", 1.0 / bit)),
+                    (tr("Bits"), format!("{} in {} captures", e.high.count + e.low.count, e.captures)),
+                    (tr("Eye height"), or_dash(e.height(), unit)),
                     (
-                        "Eye width",
+                        tr("Eye width"),
                         e.width()
                             .map_or("--".into(), |w| format!("{} ({:.0} % of a bit)", fmt_si(w, "s"), 100.0 * w / bit)),
                     ),
-                    ("Jitter RMS", fmt_si(e.jitter.std(), "s")),
-                    ("Jitter peak to peak", fmt_si(e.jitter.max - e.jitter.min, "s")),
-                    ("Levels", format!("{} / {}", fmt_si(e.low.mean(), unit), fmt_si(e.high.mean(), unit))),
+                    (tr("Jitter RMS"), fmt_si(e.jitter.std(), "s")),
+                    (tr("Jitter peak to peak"), fmt_si(e.jitter.max - e.jitter.min, "s")),
+                    (tr("Levels"), format!("{} / {}", fmt_si(e.low.mean(), unit), fmt_si(e.high.mean(), unit))),
                     ("Q", e.q().map_or("--".into(), |q| format!("{q:.1}"))),
                 ];
                 for (i, (name, value)) in items.into_iter().enumerate() {

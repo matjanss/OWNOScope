@@ -7,6 +7,7 @@ use super::tool_window::contents;
 use super::*;
 use crate::bode::{self, Point, Steady, Tone, Transfer};
 use crate::correction::Correction;
+use crate::lang::{fill, tr};
 use crate::stimulus::{self, Band, Kind};
 use crate::sweep::{self, Step, Sweep};
 
@@ -148,7 +149,7 @@ impl Default for BodeState {
             swept: Vec::new(),
             by_hand: Vec::new(),
             steady: Steady::default(),
-            reading: Err("Waiting for a capture."),
+            reading: Err(tr("Waiting for a capture.")),
             note: String::new(),
         }
     }
@@ -253,7 +254,7 @@ impl OscApp {
         self.bode.running = Some(sweep);
         self.bode.link = Some(Link::open(b.generator, b.port.clone(), ctx.clone()));
         self.bode.swept.clear();
-        self.bode.note = "Sweeping…".into();
+        self.bode.note = tr("Sweeping…").into();
         self.take_step(step);
     }
 
@@ -292,7 +293,7 @@ impl OscApp {
         if self.s.settings != sweep.wanted || self.auto.is_some() {
             // Touching a control takes over, as with auto set.
             let kept = self.s.settings;
-            self.stop_sweep("Sweep stopped: the settings were changed.".into());
+            self.stop_sweep(tr("Sweep stopped: the settings were changed.").into());
             // Stopping the scope must not start it again.
             self.s.settings.running = kept.running;
             return;
@@ -316,7 +317,7 @@ impl OscApp {
     pub(super) fn bode_window(&mut self, ctx: &egui::Context) {
         if !self.show_bode {
             // Nothing sweeps behind a closed window.
-            self.stop_sweep("Sweep stopped.".into());
+            self.stop_sweep(tr("Sweep stopped.").into());
             return;
         }
         if self.bode.running.is_some() {
@@ -341,54 +342,56 @@ impl OscApp {
             let sweeping = self.bode.running.is_some();
             ui.add_enabled_ui(!sweeping, |ui| {
                 ui.horizontal_wrapped(|ui| {
-                    ui.selectable_value(&mut setup.source, Source::Captures, "From captures")
-                        .on_hover_text("Noise, a chirp or a square wave on CH1: many frequencies at once");
-                    ui.selectable_value(&mut setup.source, Source::Sweep, "Sweep")
-                        .on_hover_text("The program sets the signal generator to one frequency after another");
-                    ui.selectable_value(&mut setup.source, Source::Manual, "By hand")
-                        .on_hover_text("Set any generator by hand; each steady reading becomes a point");
+                    ui.selectable_value(&mut setup.source, Source::Captures, tr("From captures"))
+                        .on_hover_text(tr("Noise, a chirp or a square wave on CH1: many frequencies at once"));
+                    ui.selectable_value(&mut setup.source, Source::Sweep, tr("Sweep"))
+                        .on_hover_text(tr("The program sets the signal generator to one frequency after another"));
+                    ui.selectable_value(&mut setup.source, Source::Manual, tr("By hand"))
+                        .on_hover_text(tr("Set any generator by hand; each steady reading becomes a point"));
                     ui.separator();
-                    ui.label("Points per decade");
+                    ui.label(tr("Points per decade"));
                     ui.add(egui::DragValue::new(&mut setup.per_decade).speed(0.2).range(1..=100));
                 });
             });
             ui.label(
-                RichText::new("CH1 is what goes into the thing under test, CH2 what comes out of it.").weak().small(),
+                RichText::new(tr("CH1 is what goes into the thing under test, CH2 what comes out of it."))
+                    .weak()
+                    .small(),
             );
             match setup.source {
                 Source::Captures => {
                     ui.horizontal_wrapped(|ui| {
                         ui.label(format!("{} captures", self.bode.transfer.count));
-                        reset = ui.button("Reset").clicked();
-                        ui.label("Least coherence");
+                        reset = ui.button(tr("Reset")).clicked();
+                        ui.label(tr("Least coherence"));
                         ui.add(egui::DragValue::new(&mut setup.min_coherence).speed(0.005).range(0.0..=1.0))
-                            .on_hover_text(
+                            .on_hover_text(tr(
                                 "1 where CH2 follows from CH1 alone; points below this are hidden (needs two \
                                  captures)",
-                            );
+                            ));
                     });
                 }
                 Source::Sweep => {
                     ui.add_enabled_ui(!sweeping, |ui| {
                         generator_rows(ui, &mut setup);
                         ui.horizontal_wrapped(|ui| {
-                            ui.label("From");
+                            ui.label(tr("From"));
                             ui.add(frequency_field(&mut setup.from));
-                            ui.label("to");
+                            ui.label(tr("to"));
                             ui.add(frequency_field(&mut setup.to));
                             if !setup.generator.sine_only() {
-                                ui.selectable_value(&mut setup.sine, false, "Square")
-                                    .on_hover_text("Its fundamental is measured: any frequency, exactly");
-                                ui.selectable_value(&mut setup.sine, true, "Sine").on_hover_text(
+                                ui.selectable_value(&mut setup.sine, false, tr("Square"))
+                                    .on_hover_text(tr("Its fundamental is measured: any frequency, exactly"));
+                                ui.selectable_value(&mut setup.sine, true, tr("Sine")).on_hover_text(tr(
                                     "On the test generator: its DAC's sine, 130 Hz to 100 kHz in coarse steps",
-                                );
+                                ));
                             }
                         });
                         level_rows(ui, &mut setup);
                     });
                     ui.horizontal_wrapped(|ui| {
                         if let Some(sweep) = &self.bode.running {
-                            stop = ui.button("■ Stop sweep").clicked();
+                            stop = ui.button(tr("■ Stop sweep")).clicked();
                             let (done, all) = sweep.progress();
                             ui.add(
                                 egui::ProgressBar::new(done as f32 / all.max(1) as f32)
@@ -396,8 +399,8 @@ impl OscApp {
                                     .text(format!("{done} of {all}")),
                             );
                         } else {
-                            start = ui.button("▶ Sweep").on_hover_text(setup.generator.port_help().1).clicked();
-                            reset = ui.button("Clear").clicked();
+                            start = ui.button(tr("▶ Sweep")).on_hover_text(tr(setup.generator.port_help().1)).clicked();
+                            reset = ui.button(tr("Clear")).clicked();
                         }
                     });
                 }
@@ -415,12 +418,12 @@ impl OscApp {
                             ),
                             Err(why) => ui.label(RichText::new(why).color(pal.overload)),
                         };
-                        reset = ui.button("Clear").clicked();
+                        reset = ui.button(tr("Clear")).clicked();
                     });
                     ui.label(
-                        RichText::new(
+                        RichText::new(tr(
                             "Change the frequency, wait, and the point appears once the reading holds still.",
-                        )
+                        ))
                         .weak()
                         .small(),
                     );
@@ -438,27 +441,33 @@ impl OscApp {
                 points.iter().copied().filter(|p| p.coherence.is_none_or(|c| c >= setup.min_coherence)).collect();
             if believed.is_empty() {
                 ui.label(if points.is_empty() {
-                    "No points yet."
+                    tr("No points yet.")
                 } else {
-                    "No point reaches the least coherence asked for."
+                    tr("No point reaches the least coherence asked for.")
                 });
             }
             let margins = bode::margins(&believed);
             ui.horizontal_wrapped(|ui| {
                 if let Some((hz, deg)) = margins.phase {
                     ui.label(
-                        RichText::new(format!("0 dB at {}: phase margin {deg:.1}°", fmt_si(hz, "Hz")))
-                            .color(pal.cursor),
+                        RichText::new(fill(
+                            tr("0 dB at {}: phase margin {}°"),
+                            &[&fmt_si(hz, "Hz"), &format!("{:.1}", deg)],
+                        ))
+                        .color(pal.cursor),
                     );
                 }
                 if let Some((hz, db)) = margins.gain {
                     ui.label(
-                        RichText::new(format!("−180° at {}: gain margin {db:.1} dB", fmt_si(hz, "Hz")))
-                            .color(pal.trigger),
+                        RichText::new(fill(
+                            tr("−180° at {}: gain margin {} dB"),
+                            &[&fmt_si(hz, "Hz"), &format!("{:.1}", db)],
+                        ))
+                        .color(pal.trigger),
                     );
                 }
                 if margins == bode::Margins::default() && !believed.is_empty() {
-                    ui.label(RichText::new("No 0 dB or −180° crossing in these points.").weak().small());
+                    ui.label(RichText::new(tr("No 0 dB or −180° crossing in these points.")).weak().small());
                 }
             });
             let height = ((ui.available_height() - 40.0) / 2.0).clamp(90.0, 1000.0);
@@ -472,15 +481,15 @@ impl OscApp {
             let phases: Vec<(f64, f64)> =
                 believed.iter().zip(bode::unwrapped(&believed)).map(|(p, deg)| (p.hz, deg)).collect();
             let gain = Chart {
-                name: "Gain",
-                unit: "dB",
+                name: tr("Gain"),
+                unit: tr("dB"),
                 steps: &[1.0, 2.0, 5.0, 10.0, 20.0, 40.0],
                 level: margins.phase.map(|_| 0.0),
                 mark: margins.gain.map(|(hz, _)| (hz, pal.trigger)),
             };
             gain.draw(ui, pal, size, &gains, range, colours.ch(1));
             let phase = Chart {
-                name: "Phase",
+                name: tr("Phase"),
                 unit: "°",
                 steps: &[5.0, 15.0, 45.0, 90.0, 180.0, 360.0],
                 level: margins.gain.map(|(hz, _)| {
@@ -492,18 +501,18 @@ impl OscApp {
             };
             phase.draw(ui, pal, size, &phases, range, colours.ch(1));
             ui.horizontal_wrapped(|ui| {
-                save = ui.add_enabled(!points.is_empty(), egui::Button::new("Save CSV…")).clicked();
+                save = ui.add_enabled(!points.is_empty(), egui::Button::new(tr("Save CSV…"))).clicked();
                 for c in 0..2 {
-                    let name = format!("Correct CH{} by this", c + 1);
-                    let button = ui.add_enabled(believed.len() >= 2, egui::Button::new(name)).on_hover_text(
+                    let name = fill(tr("Correct CH{} by this"), &[&(c + 1)]);
+                    let button = ui.add_enabled(believed.len() >= 2, egui::Button::new(name)).on_hover_text(tr(
                         "From now on take this response out of the channel: of a probe or cable that was between \
                          CH1's signal and CH2. The lowest frequency counts as right",
-                    );
+                    ));
                     if button.clicked() {
                         correct = Some((c, Correction::new(&believed)));
                     }
                 }
-                if ui.add_enabled(!points.is_empty(), egui::Button::new("Copy")).clicked() {
+                if ui.add_enabled(!points.is_empty(), egui::Button::new(tr("Copy"))).clicked() {
                     ui.ctx().copy_text(bode::csv(&points));
                 }
             });
@@ -524,7 +533,7 @@ impl OscApp {
             self.start_sweep(ui.ctx());
         }
         if stop {
-            self.stop_sweep("Sweep stopped.".into());
+            self.stop_sweep(tr("Sweep stopped.").into());
         }
         if save {
             self.save_text(bode::csv(&points), "bode.csv");
@@ -535,9 +544,10 @@ impl OscApp {
 /// Which generator the sweep sets, and where it is.
 fn generator_rows(ui: &mut Ui, setup: &mut BodeSetup) {
     ui.horizontal_wrapped(|ui| {
-        ui.label("Generator");
+        ui.label(tr("Generator"));
         for kind in Kind::ALL {
-            let chosen = ui.selectable_label(setup.generator == kind, kind.label()).on_hover_text(kind.port_help().1);
+            let chosen =
+                ui.selectable_label(setup.generator == kind, tr(kind.label())).on_hover_text(tr(kind.port_help().1));
             if chosen.clicked() && setup.generator != kind {
                 // Another unit, another place.
                 (setup.generator, setup.level) = (kind, kind.default_level());
@@ -548,12 +558,13 @@ fn generator_rows(ui: &mut Ui, setup: &mut BodeSetup) {
     });
     ui.horizontal_wrapped(|ui| {
         let (hint, help) = setup.generator.port_help();
-        ui.label(if setup.generator == Kind::Sound { "Device" } else { "Where" });
-        ui.add(egui::TextEdit::singleline(&mut setup.port).desired_width(180.0).hint_text(hint)).on_hover_text(help);
-        ui.checkbox(&mut setup.sync, "Capture on its sync").on_hover_text(
+        ui.label(if setup.generator == Kind::Sound { tr("Device") } else { tr("Where") });
+        ui.add(egui::TextEdit::singleline(&mut setup.port).desired_width(180.0).hint_text(tr(hint)))
+            .on_hover_text(tr(help));
+        ui.checkbox(&mut setup.sync, tr("Capture on its sync")).on_hover_text(tr(
             "Wire the generator's sync output (3.3 or 5 V logic) to the scope's multi port: each capture then \
              starts on it. Not yet tried with a sync signal",
-        );
+        ));
     });
 }
 
@@ -573,15 +584,18 @@ fn level_rows(ui: &mut Ui, setup: &mut BodeSetup) {
         return;
     }
     ui.horizontal_wrapped(|ui| {
-        ui.label("Level");
+        ui.label(tr("Level"));
         let hint = match kind {
-            Kind::TestGenerator => "About: the DAC's sine can only be halved, in three steps",
-            Kind::Sound => "Of the loudest the program can play; the system's volume comes on top",
-            _ => "Peak to peak, as the generator sets it into its load",
+            Kind::TestGenerator => tr("About: the DAC's sine can only be halved, in three steps"),
+            Kind::Sound => tr("Of the loudest the program can play; the system's volume comes on top"),
+            _ => tr("Peak to peak, as the generator sets it into its load"),
         };
         ui.add(level_field(&mut setup.level, kind)).on_hover_text(hint);
         let more = setup.bands.len() < MOST_BANDS;
-        if ui.add_enabled(more, egui::Button::new("Another from…")).on_hover_text("Another level higher up").clicked()
+        if ui
+            .add_enabled(more, egui::Button::new(tr("Another from…")))
+            .on_hover_text(tr("Another level higher up"))
+            .clicked()
         {
             let from = setup.bands.last().map_or((setup.from * setup.to).sqrt(), |b| (b.from * 10.0).min(setup.to));
             setup.bands.push(Band { from, level: setup.level });
@@ -590,10 +604,10 @@ fn level_rows(ui: &mut Ui, setup: &mut BodeSetup) {
     let mut gone = None;
     for (i, band) in setup.bands.iter_mut().enumerate() {
         ui.horizontal_wrapped(|ui| {
-            ui.label("From");
+            ui.label(tr("From"));
             ui.add(frequency_field(&mut band.from));
             ui.add(level_field(&mut band.level, kind));
-            if ui.small_button("×").on_hover_text("Remove").clicked() {
+            if ui.small_button("×").on_hover_text(tr("Remove")).clicked() {
                 gone = Some(i);
             }
         });
@@ -605,17 +619,17 @@ fn level_rows(ui: &mut Ui, setup: &mut BodeSetup) {
 
 /// Gain and phase of the strongest frequency on CH1, if the capture can give them.
 fn manual_reading(f: &Frame, from: f64, to: f64) -> Result<Tone, &'static str> {
-    let [Some(x), Some(y)] = &f.ch else { return Err("Both channels must be on.") };
+    let [Some(x), Some(y)] = &f.ch else { return Err(tr("Both channels must be on.")) };
     if (0..2).any(|c| analysis::overloaded(f, c, from, to)) {
-        return Err("A channel is overloaded: choose a wider range.");
+        return Err(tr("A channel is overloaded: choose a wider range."));
     }
     let r = f.range(from, to, x.len().min(y.len()));
     let (x, y) = (&x[r.clone()], &y[r]);
     let (lo, hi) = x.iter().fold((f32::MAX, f32::MIN), |(a, b), &v| (a.min(v), b.max(v)));
     if ((hi - lo) as f64) < analysis::min_swing(&f.settings, 0) {
-        return Err("No signal on CH1.");
+        return Err(tr("No signal on CH1."));
     }
-    bode::tone(x, y, f.dt, None).ok_or("Too few periods on screen: choose a slower timebase.")
+    bode::tone(x, y, f.dt, None).ok_or(tr("Too few periods on screen: choose a slower timebase."))
 }
 
 /// A field for a frequency of a sweep.

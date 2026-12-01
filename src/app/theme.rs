@@ -5,6 +5,7 @@ use egui::Theme;
 
 use super::tool_window::contents;
 use super::*;
+use crate::lang::tr;
 
 /// Whether the window is dark or light.
 #[derive(Clone, Copy, PartialEq, Debug, Default, Serialize, Deserialize)]
@@ -16,9 +17,9 @@ pub enum Appearance {
 }
 
 impl Appearance {
-    const ALL: [Appearance; 3] = [Appearance::System, Appearance::Dark, Appearance::Light];
+    pub(super) const ALL: [Appearance; 3] = [Appearance::System, Appearance::Dark, Appearance::Light];
 
-    fn label(self) -> &'static str {
+    pub(super) fn label(self) -> &'static str {
         match self {
             Appearance::System => "Follow the system",
             Appearance::Dark => "Dark",
@@ -167,7 +168,7 @@ impl OscApp {
 
     /// Choices about the program rather than the measurement.
     pub(super) fn settings_window(&mut self, ctx: &egui::Context) {
-        tool_window("Settings").fixed([380.0, 440.0]).show(
+        tool_window("Settings").fixed([380.0, 520.0]).show(
             self,
             ctx,
             |app| &mut app.show_settings,
@@ -177,24 +178,36 @@ impl OscApp {
 
     fn settings_body(&mut self, ui: &mut Ui) {
         contents(ui, |ui| {
-            ui.label(RichText::new("Appearance").strong());
+            ui.label(RichText::new(tr("Appearance")).strong());
             for a in Appearance::ALL {
-                ui.radio_value(&mut self.s.appearance, a, a.label());
+                ui.radio_value(&mut self.s.appearance, a, tr(a.label()));
             }
             ui.add_space(6.0);
             ui.add_enabled(
                 self.s.appearance != Appearance::Dark,
-                egui::Checkbox::new(&mut self.s.dark_screen, "Keep the scope screen dark when light"),
+                egui::Checkbox::new(&mut self.s.dark_screen, tr("Keep the scope screen dark when light")),
             )
-            .on_disabled_hover_text("The screen is dark already");
+            .on_disabled_hover_text(tr("The screen is dark already"));
             ui.add_space(10.0);
-            ui.label(RichText::new("Computer").strong());
-            ui.checkbox(&mut self.s.keep_screen_on, "Keep the screen awake while the scope runs")
-                .on_hover_text("While the scope is connected and not stopped");
+            ui.label(RichText::new(tr("Language")).strong());
+            ui.horizontal(|ui| {
+                for language in crate::lang::Language::ALL {
+                    ui.selectable_value(&mut self.s.language, language, language.label());
+                }
+            });
+            ui.label(
+                RichText::new(tr("Saved files, remote commands, reports and the log stay English.")).weak().small(),
+            );
+            ui.add_space(10.0);
+            ui.label(RichText::new(tr("Computer")).strong());
+            ui.checkbox(&mut self.s.keep_screen_on, tr("Keep the screen awake while the scope runs"))
+                .on_hover_text(tr("While the scope is connected and not stopped"));
             if let Some(held) = &mut self.screen_awake
                 && !held.as_mut().is_some_and(crate::awake::Awake::holds)
             {
-                ui.label(RichText::new("The system would not: the screen may blank.").color(self.ui_pal().overload));
+                ui.label(
+                    RichText::new(tr("The system would not: the screen may blank.")).color(self.ui_pal().overload),
+                );
             }
             ui.add_space(10.0);
             self.remote_rows(ui);

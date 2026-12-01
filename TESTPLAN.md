@@ -23,6 +23,7 @@ and those that need you, the scope and some signals (section "Your tests").
 | 2026-11-29 | Demo CH1 rise time, 400 ns sample spacing, Average 16 | Bug confirmed: 649 ns against 320 ns without. After the fix: 336 ns |
 | 2026-11-29 | `cargo test`: 56 tests, including rise time and trigger position with averaging | Pass |
 | 2026-12-01 | Run 8: `cargo test` (333 tests), `cargo clippy --all-targets`, `--bench` on the scope (140 of 140) | Pass |
+| 2026-12-01 | Run 13: `cargo test` (337 tests: every text has a German and a French entry, the window draws in each language), screenshots in both | Pass |
 
 | 2026-11-29 | `cargo test`: 65 tests, including force trigger, inverted channel range, math readings and noise, negative duty, keyboard shortcuts | Pass |
 | 2026-11-29 | `cargo test`: 70 tests, including conversion to amps, math units, a capture following a new sensitivity, amps in CSV, window with a current channel | Pass |
@@ -255,6 +256,12 @@ not wait for it.
 ## Your tests
 
 <!-- added per feature below -->
+
+### Interface languages (run 13)
+- [ ] Switch to German and French in File → Settings: read through the side panel, the
+      menus and every view; correct odd terms in `assets/lang/de.txt` and `fr.txt` (no
+      native speaker has checked them). Look for texts cut off or controls pushed out
+      of the side panel (the labels are longer than the English ones).
 
 ### Windows drawn by themselves (run 8)
 - [ ] Open several views: each follows the signal while visible, and a hidden one

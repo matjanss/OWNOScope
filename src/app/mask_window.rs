@@ -2,6 +2,7 @@
 
 use super::tool_window::contents;
 use super::*;
+use crate::lang::{fill, tr};
 use crate::mask::{Envelope, KEPT_FAILURES, Zone};
 
 /// How the next mask is made.
@@ -71,7 +72,7 @@ impl OscApp {
         self.frame = Some(f);
         self.analyzed = None;
         self.show_mask = true;
-        self.message = Some("The mask test stopped the scope on a failing capture.".into());
+        self.message = Some(tr("The mask test stopped the scope on a failing capture.").into());
     }
 
     /// Look at the failing captures that were kept, as the capture history.
@@ -145,7 +146,7 @@ impl OscApp {
         let (mut make, mut failures) = (false, false);
         contents(ui, |ui| {
             egui::Grid::new("mask_grid").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
-                ui.label("Channel");
+                ui.label(tr("Channel"));
                 ui.horizontal(|ui| {
                     for c in 0..2 {
                         let name = RichText::new(format!("CH{}", c + 1)).color(colours.ch(c));
@@ -154,21 +155,21 @@ impl OscApp {
                 });
                 ui.end_row();
                 let room = |v| egui::DragValue::new(v).speed(0.01).range(0.0..=5.0).suffix(" div").fixed_decimals(2);
-                ui.label("Room sideways");
+                ui.label(tr("Room sideways"));
                 ui.add(room(&mut setup.time));
                 ui.end_row();
-                ui.label("Room up and down");
+                ui.label(tr("Room up and down"));
                 ui.add(room(&mut setup.level));
                 ui.end_row();
             });
             ui.horizontal_wrapped(|ui| {
                 make = ui
-                    .button("Make from this capture")
-                    .on_hover_text("Limits around the channel's trace on screen")
+                    .button(tr("Make from this capture"))
+                    .on_hover_text(tr("Limits around the channel's trace on screen"))
                     .clicked();
                 if ui
-                    .toggle_value(&mut self.drawing_zone, "Draw a zone")
-                    .on_hover_text("Then drag over the screen: the trace must stay out of that area")
+                    .toggle_value(&mut self.drawing_zone, tr("Draw a zone"))
+                    .on_hover_text(tr("Then drag over the screen: the trace must stay out of that area"))
                     .changed()
                 {
                     self.drawing_trigger_zone = false;
@@ -191,7 +192,7 @@ impl OscApp {
                         ))
                         .small(),
                     );
-                    if ui.small_button("×").on_hover_text("Remove this zone").clicked() {
+                    if ui.small_button("×").on_hover_text(tr("Remove this zone")).clicked() {
                         remove = Some(i);
                     }
                 });
@@ -201,9 +202,9 @@ impl OscApp {
                 changed = true;
             }
             for e in &test.mask.envelopes {
-                ui.label(RichText::new(format!("Limits on CH{}", e.channel + 1)).small());
+                ui.label(RichText::new(fill(tr("Limits on CH{}"), &[&(e.channel + 1)])).small());
             }
-            if !test.mask.is_empty() && ui.button("Remove the mask").clicked() {
+            if !test.mask.is_empty() && ui.button(tr("Remove the mask")).clicked() {
                 test.mask = Default::default();
                 test.running = false;
                 changed = true;
@@ -212,27 +213,27 @@ impl OscApp {
                 test.reset_counts();
             }
             ui.separator();
-            ui.checkbox(&mut test.stop_on_fail, "Stop on a failure");
-            ui.checkbox(&mut test.beep, "Beep on a failure");
+            ui.checkbox(&mut test.stop_on_fail, tr("Stop on a failure"));
+            ui.checkbox(&mut test.beep, tr("Beep on a failure"));
             ui.horizontal(|ui| {
                 if test.running {
-                    if ui.button("■ Stop test").clicked() {
+                    if ui.button(tr("■ Stop test")).clicked() {
                         test.running = false;
                     }
-                } else if ui.add_enabled(!test.mask.is_empty(), egui::Button::new("▶ Start test")).clicked() {
+                } else if ui.add_enabled(!test.mask.is_empty(), egui::Button::new(tr("▶ Start test"))).clicked() {
                     test.reset_counts();
                     test.running = true;
                     self.s.settings.running = true;
                 }
-                if ui.button("Reset counts").clicked() {
+                if ui.button(tr("Reset counts")).clicked() {
                     test.reset_counts();
                 }
             });
             let total = test.passed + test.failed;
             let verdict = match (total, test.failed) {
-                (0, _) => RichText::new("Nothing tested yet").weak(),
-                (_, 0) => RichText::new("PASS").color(pal.connected).strong().size(22.0),
-                _ => RichText::new("FAIL").color(overload).strong().size(22.0),
+                (0, _) => RichText::new(tr("Nothing tested yet")).weak(),
+                (_, 0) => RichText::new(tr("PASS")).color(pal.connected).strong().size(22.0),
+                _ => RichText::new(tr("FAIL")).color(overload).strong().size(22.0),
             };
             ui.label(verdict);
             let share = if total > 0 { test.failed as f64 / total as f64 * 100.0 } else { 0.0 };
@@ -245,11 +246,11 @@ impl OscApp {
             );
             let kept = test.failures.len();
             failures = ui
-                .add_enabled(kept > 0, egui::Button::new(format!("Look at the failures ({kept})")))
-                .on_hover_text(format!("The newest {KEPT_FAILURES} become the capture history; stops the scope"))
+                .add_enabled(kept > 0, egui::Button::new(fill(tr("Look at the failures ({})"), &[&kept])))
+                .on_hover_text(fill(tr("The newest {} become the capture history; stops the scope"), &[&KEPT_FAILURES]))
                 .clicked();
             ui.label(
-                RichText::new("Only triggered captures are judged: use a trigger that holds the signal still.")
+                RichText::new(tr("Only triggered captures are judged: use a trigger that holds the signal still."))
                     .weak()
                     .small(),
             );

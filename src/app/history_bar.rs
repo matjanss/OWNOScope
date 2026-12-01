@@ -6,6 +6,7 @@ use std::time::Duration;
 use super::trend::span_text;
 use super::*;
 use crate::history::{self, LENGTHS};
+use crate::lang::{fill, tr};
 
 /// Speeds to play at, in captures per second.
 const PLAY_RATES: [f64; 4] = [2.0, 5.0, 10.0, 30.0];
@@ -82,21 +83,26 @@ impl OscApp {
             let h = self.shared.history.lock().unwrap();
             let newest = h.get(n - 1).map_or(0.0, |f| f.time);
             let when = h.get(at).filter(|f| f.time > 0.0).map(|f| {
-                format!("{} before the last ({} UTC)", span_text(newest - f.time), acquisition::clock_text(f.time))
+                fill(
+                    tr("{} before the last ({} UTC)"),
+                    &[&span_text(newest - f.time), &acquisition::clock_text(f.time)],
+                )
             });
             (when, h.gap(at))
         };
         let mut go = None;
         ui.horizontal(|ui| {
-            ui.label(RichText::new("History").strong());
-            for (text, to, hint) in
-                [("|◀", 0, "First"), ("◀", at.saturating_sub(1), "Back (PgUp)"), ("▶", at + 1, "Forth (PgDn)")]
-            {
+            ui.label(RichText::new(tr("History")).strong());
+            for (text, to, hint) in [
+                ("|◀", 0, tr("First")),
+                ("◀", at.saturating_sub(1), tr("Back (PgUp)")),
+                ("▶", at + 1, tr("Forth (PgDn)")),
+            ] {
                 if ui.button(text).on_hover_text(hint).clicked() {
                     go = Some(to);
                 }
             }
-            if ui.button("▶|").on_hover_text("Last").clicked() {
+            if ui.button("▶|").on_hover_text(tr("Last")).clicked() {
                 go = Some(n - 1);
             }
             let mut number = at + 1;
@@ -104,7 +110,7 @@ impl OscApp {
                 go = Some(number - 1);
             }
             let playing = self.playing.is_some();
-            if ui.selectable_label(playing, if playing { "■ Stop playing" } else { "▶ Play" }).clicked() {
+            if ui.selectable_label(playing, if playing { tr("■ Stop playing") } else { tr("▶ Play") }).clicked() {
                 self.toggle_play();
             }
             egui::ComboBox::from_id_salt("play_rate")
@@ -115,7 +121,7 @@ impl OscApp {
                         ui.selectable_value(&mut self.play_rate, r, format!("{r}/s"));
                     }
                 });
-            ui.toggle_value(&mut self.show_search, "Search");
+            ui.toggle_value(&mut self.show_search, tr("Search"));
             let mut text = when.unwrap_or_default();
             if let Some((step, dead)) = gap {
                 text.push_str(&format!(
@@ -134,9 +140,10 @@ impl OscApp {
     }
 
     pub(super) fn history_box(&mut self, ui: &mut Ui) {
-        egui::CollapsingHeader::new(RichText::new("Capture history").strong()).default_open(cfg!(test)).show(
-            ui,
-            |ui| {
+        egui::CollapsingHeader::new(RichText::new(tr("Capture history")).strong())
+            .id_salt("Capture history")
+            .default_open(cfg!(test))
+            .show(ui, |ui| {
                 let (n, bytes, rate) = {
                     let h = self.shared.history.lock().unwrap();
                     let span = h.get(0).zip(h.get(h.len().saturating_sub(1)));
@@ -149,10 +156,10 @@ impl OscApp {
                 let each = bytes.checked_div(n).unwrap_or(2 * SCREEN_SAMPLES * size_of::<f32>());
                 let size = |count: usize| format!("{:.0} MB", (count * each) as f64 / 1e6);
                 ui.horizontal(|ui| {
-                    ui.label("Keep");
+                    ui.label(tr("Keep"));
                     let name = |count: usize| match count {
-                        0 => "none".to_string(),
-                        c => format!("{c} captures ({})", size(c)),
+                        0 => tr("none").to_string(),
+                        c => fill(tr("{} captures ({})"), &[&c, &size(c)]),
                     };
                     egui::ComboBox::from_id_salt("history_length")
                         .width(160.0)
@@ -172,11 +179,11 @@ impl OscApp {
                         ))
                         .small(),
                     )
-                    .on_hover_text("Between two captures the scope does not look: that is the dead time");
+                    .on_hover_text(tr("Between two captures the scope does not look: that is the dead time"));
                 }
                 ui.horizontal_wrapped(|ui| {
                     if ui
-                        .add_enabled(n > 0, egui::Button::new("Save series…"))
+                        .add_enabled(n > 0, egui::Button::new(tr("Save series…")))
                         .on_hover_text(format!(
                             "All captures kept, in one CSV file of about {:.0} MB; File → Open capture reads it",
                             (n * each) as f64 * 4.0 / 1e6
@@ -186,25 +193,22 @@ impl OscApp {
                         let text = export::to_series(self.shared.history.lock().unwrap().frames().map(|f| &**f));
                         self.save_text(text, "series.csv");
                     }
-                    if ui.button("Open series…").clicked() {
+                    if ui.button(tr("Open series…")).clicked() {
                         self.open_capture();
                     }
-                    ui.toggle_value(&mut self.show_search, "Search…")
-                        .on_hover_text("Find edges, pulses, runts or unusual readings in the captures");
-                    if ui.add_enabled(n > 0, egui::Button::new("Clear")).clicked() {
+                    ui.toggle_value(&mut self.show_search, tr("Search…"))
+                        .on_hover_text(tr("Find edges, pulses, runts or unusual readings in the captures"));
+                    if ui.add_enabled(n > 0, egui::Button::new(tr("Clear"))).clicked() {
                         self.shared.history.lock().unwrap().clear();
                         (self.viewing, self.playing) = (None, None);
                     }
                 });
                 ui.label(
-                    RichText::new(
-                        "Stop to step through them. Ranges or timebase changed: the list starts again. \
-                         With Normal triggering only triggered captures are kept.",
-                    )
+                    RichText::new(tr("Stop to step through them. Ranges or timebase changed: the list starts again. \
+                         With Normal triggering only triggered captures are kept."))
                     .weak()
                     .small(),
                 );
-            },
-        );
+            });
     }
 }
