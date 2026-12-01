@@ -113,10 +113,16 @@ mod libusb {
     impl Link {
         pub fn open(found: Found) -> Result<Self, String> {
             let handle = found.open().map_err(|e| format!("could not open the scope: {e}"))?;
-            // A kernel driver is detached while the interface is claimed, where the
-            // system can do that; where it cannot, claiming says what is wrong.
-            let _ = handle.set_auto_detach_kernel_driver(true);
-            handle.claim_interface(0).map_err(|e| format!("could not claim the scope's USB interface: {e}"))?;
+            // Linux binds a serial driver to the scope, which has to be detached. Only
+            // asked for when a plain claim fails: FreeBSD refuses a claim that may
+            // detach to all but root, even with no driver there.
+            handle
+                .claim_interface(0)
+                .or_else(|_| {
+                    let _ = handle.set_auto_detach_kernel_driver(true);
+                    handle.claim_interface(0)
+                })
+                .map_err(|e| format!("could not claim the scope's USB interface: {e}"))?;
             let config =
                 found.active_config_descriptor().map_err(|e| format!("could not read the scope's USB setup: {e}"))?;
             let endpoints: Vec<(u8, u16)> = config
