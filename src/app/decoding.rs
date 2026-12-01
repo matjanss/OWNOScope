@@ -4,7 +4,8 @@ use super::display::Colours;
 use super::screen::draw_trace;
 use super::tool_window::contents;
 use super::*;
-use crate::decode::{can, events, i2c, lin, spi};
+use crate::decode::split;
+use crate::decode::{can, events, i2c, kline, lin, spi};
 use crate::lang::tr;
 
 /// Height of a logic trace, in points.
@@ -29,6 +30,8 @@ enum Reading {
 
 struct Fields {
     channel: usize,
+    /// The channels it was read from.
+    traces: Vec<usize>,
     /// The field that begins a frame, for the text.
     starts: &'static str,
     /// What was read and the line about it, or why nothing was.
@@ -61,13 +64,18 @@ struct Lane {
     status: String,
 }
 
+/// How to wire a one-wire link so that its directions can be told apart.
+pub(super) const SPLIT_HINT: &str = "A one-wire half-duplex link read from both ends: put a resistor (a few hundred \
+    ohms), or two diodes against each other, in the line between the two sides, with CH1 on one side and CH2 on the \
+    other. The side that sends goes lower. Not yet tried with such a link";
+
 /// Column names of the list for a protocol.
 fn list_heads(protocol: Protocol) -> [&'static str; 5] {
     match protocol {
         Protocol::Uart => decode::LIST_HEADS,
         Protocol::I2c => [tr("Time"), tr("Event"), tr("Hex"), tr("Text"), tr("Answer")],
         Protocol::Spi => [tr("Time"), tr("Channel"), tr("Hex"), tr("Text"), tr("Error")],
-        Protocol::Can | Protocol::Lin | Protocol::OneWire => events::LIST_HEADS,
+        Protocol::Can | Protocol::Lin | Protocol::OneWire | Protocol::KLine => events::LIST_HEADS,
     }
 }
 
@@ -162,7 +170,7 @@ impl Reading {
                     Ok((_, status)) => status.clone(),
                     Err(why) => why.clone(),
                 };
-                vec![Lane { channel: f.channel, traces: vec![f.channel], boxes: boxes.collect(), status }]
+                vec![Lane { channel: f.channel, traces: f.traces.clone(), boxes: boxes.collect(), status }]
             }
         }
     }
@@ -314,14 +322,74 @@ impl OscApp {
         if self.frame.is_none() {
             return Vec::new();
         }
-        let channels = self.s.uart.channels().iter();
+        self.serial_channels(&self.s.uart)
+    }
+
+    /// The channels of a serial line decoded, each by itself or as the two ends of one
+    /// wire.
+    fn serial_channels(&self, cfg: &UartSettings) -> Vec<Channel> {
+        let ends = (cfg.channel == decode::SPLIT).then(|| self.split_ends());
+        let channels = cfg.channels().iter();
         channels
             .map(|&c| {
-                let result =
-                    self.channel_logic(c).and_then(|(logic, t0, dt)| decode::decode_uart(&logic, t0, dt, &self.s.uart));
-                (c, result)
+                let logic = match &ends {
+                    Some(Ok((split, t0, dt))) => {
+                        let logic = &split.ends[c];
+                        return (c, decode::decode_uart(logic, *t0, *dt, cfg));
+                    }
+                    Some(Err(why)) => Err(*why),
+                    None => self.channel_logic(c),
+                };
+                (c, logic.and_then(|(logic, t0, dt)| decode::decode_uart(&logic, t0, dt, cfg)))
             })
             .collect()
+    }
+
+    /// What each end of a one-wire link sends, with the time of the first sample and
+    /// between two. The threshold is CH1's.
+    fn split_ends(&self) -> Result<(split::Split, f64, f64), &'static str> {
+        let (a, t0, f) = self.visible(0).ok_or("CH1 is off")?;
+        let (b, ..) = self.visible(1).ok_or("CH2 is off")?;
+        let least = crate::analysis::min_swing(&f.settings, 0);
+        Ok((split::split(a, b, &self.s.logic[0], least)?, t0, f.dt))
+    }
+
+    /// Whether the decoder in use reads a one-wire link from both ends.
+    fn splits(&self) -> bool {
+        match self.s.protocol {
+            Protocol::Uart => self.s.uart.channel == decode::SPLIT,
+            Protocol::KLine => self.s.kline.channel == decode::SPLIT,
+            _ => false,
+        }
+    }
+
+    /// The K-line's messages, of one channel or of both ends in turn.
+    fn read_kline(&self) -> Reading {
+        let k = self.s.kline;
+        let cfg = UartSettings { channel: k.channel, baud: k.baud, ..UartSettings::default() };
+        let read = self.serial_channels(&cfg);
+        let mut bytes = Vec::new();
+        let mut rate = 0.0;
+        let mut problem = None;
+        for (c, result) in &read {
+            match result {
+                Ok(d) => {
+                    rate = d.baud;
+                    let from = (k.channel == decode::SPLIT).then_some(*c);
+                    bytes.extend(d.characters.iter().map(|&ch| kline::Sent { from, ch }));
+                }
+                Err(why) => problem = Some(*why),
+            }
+        }
+        bytes.sort_by(|a, b| a.ch.t_start.total_cmp(&b.ch.t_start));
+        // An end that sent nothing on screen is no fault.
+        let result = match problem.filter(|_| bytes.is_empty()) {
+            Some(why) => Err(why),
+            None => Ok((kline::read(&bytes), Some((rate, "baud")))),
+        };
+        let channel = k.channel.min(1);
+        let traces = cfg.channels().to_vec();
+        self.fields(channel, traces, "K-line", "format", result)
     }
 
     /// A channel as logic levels, with the time of the first and between two.
@@ -351,18 +419,19 @@ impl OscApp {
             Protocol::Can => {
                 let c = self.s.can.channel;
                 let result = self.channel_logic(c).and_then(|(l, t0, dt)| can::decode(&l, t0, dt, &self.s.can));
-                self.fields(c, "CAN", "identifier", result.map(|d| (d.events, Some((d.rate, "bit/s")))))
+                self.fields(c, vec![c], "CAN", "identifier", result.map(|d| (d.events, Some((d.rate, "bit/s")))))
             }
             Protocol::Lin => {
                 let c = self.s.lin.channel;
                 let result = self.channel_logic(c).and_then(|(l, t0, dt)| lin::decode(&l, t0, dt, &self.s.lin));
-                self.fields(c, "LIN", "break", result.map(|d| (d.events, Some((d.baud, "baud")))))
+                self.fields(c, vec![c], "LIN", "break", result.map(|d| (d.events, Some((d.baud, "baud")))))
             }
             Protocol::OneWire => {
                 let c = self.s.onewire.channel;
                 let result = self.channel_logic(c).and_then(|(l, t0, dt)| crate::decode::onewire::decode(&l, t0, dt));
-                self.fields(c, "1-Wire", "reset", result.map(|events| (events, None)))
+                self.fields(c, vec![c], "1-Wire", "reset", result.map(|events| (events, None)))
             }
+            Protocol::KLine => self.read_kline(),
         }
     }
 
@@ -371,6 +440,7 @@ impl OscApp {
     fn fields(
         &self,
         channel: usize,
+        traces: Vec<usize>,
         name: &str,
         starts: &'static str,
         result: Result<(Vec<events::Event>, Option<(f64, &str)>), &'static str>,
@@ -388,7 +458,7 @@ impl OscApp {
             }
             Err(why) => Err(format!("{on}: {why}")),
         };
-        Reading::Fields(Fields { channel, starts, result })
+        Reading::Fields(Fields { channel, traces, starts, result })
     }
 
     /// The decoded results as the lines offered for copying.
@@ -411,10 +481,24 @@ impl OscApp {
         if self.frame.is_none() {
             return;
         }
-        let lanes = self.reading().lanes(&self.s);
+        let mut lanes = self.reading().lanes(&self.s);
+        // Of a split link the traces are what each end sends.
+        let ends = self.splits().then(|| self.split_ends().ok()).flatten();
+        if let (Some((split, ..)), Some(lane)) = (&ends, lanes.last_mut())
+            && split.unclear > 0
+        {
+            lane.status.push_str(&format!(", {} stretches from neither end clearly", split.unclear));
+        }
+        let read_from = |c: usize| match &ends {
+            Some((split, ..)) => {
+                let end = &split.ends[c.min(1)];
+                Some(decode::Logic { levels: end.levels.clone(), level: end.level, hysteresis: end.hysteresis })
+            }
+            None => self.logic(c),
+        };
         if self.s.logic_trace {
             for &c in lanes.iter().flat_map(|l| &l.traces) {
-                if let (true, Some(logic)) = (self.st().ch[c].on, self.logic(c)) {
+                if let (true, Some(logic)) = (self.st().ch[c].on, read_from(c)) {
                     let half = logic.hysteresis / 2.0;
                     for v in [logic.level - half, logic.level + half] {
                         let y = v_to_y(c, v);
@@ -435,7 +519,7 @@ impl OscApp {
             }
             // The clock above the data.
             for &c in lane.traces.iter().rev() {
-                if let (Some(logic), Some((_, t0, f))) = (self.logic(c), self.visible(c)) {
+                if let (Some(logic), Some((_, t0, f))) = (read_from(c), self.visible(c)) {
                     let x = |i: f64| t_to_x(t0 + i * f.dt);
                     logic_trace(painter, pal, plot, &logic.levels, bottom, colours.ch(c), &x);
                     bottom -= LOGIC_HEIGHT + 8.0;
@@ -469,12 +553,16 @@ impl OscApp {
             let mut save = false;
             ui.horizontal(|ui| {
                 let any = !rows.is_empty();
-                if ui.add_enabled(any, egui::Button::new("Copy")).on_hover_text("As tab-separated text").clicked() {
+                if ui
+                    .add_enabled(any, egui::Button::new(tr("Copy")))
+                    .on_hover_text(tr("As tab-separated text"))
+                    .clicked()
+                {
                     let lines: Vec<String> =
                         std::iter::once(heads.join("\t")).chain(rows.iter().map(|r| r.cells.join("\t"))).collect();
                     ui.ctx().copy_text(lines.join("\n"));
                 }
-                save = ui.add_enabled(any, egui::Button::new("Save CSV…")).clicked();
+                save = ui.add_enabled(any, egui::Button::new(tr("Save CSV…"))).clicked();
                 ui.label(RichText::new(count(rows.len(), "line")).weak());
             });
             if save {
@@ -515,8 +603,8 @@ impl OscApp {
         ui.horizontal(|ui| {
             ui.label(RichText::new(format!("CH{} threshold", c + 1)).color(colours.ch(c)));
             let th = &mut self.s.logic[c];
-            ui.selectable_value(&mut th.manual, false, "Auto").on_hover_text("In the middle of the signal");
-            if ui.selectable_label(th.manual, "Manual").clicked() && !th.manual {
+            ui.selectable_value(&mut th.manual, false, tr("Auto")).on_hover_text(tr("In the middle of the signal"));
+            if ui.selectable_label(th.manual, tr("Manual")).clicked() && !th.manual {
                 // Start from where the automatic threshold is now.
                 if let Some(l) = &now {
                     (th.level, th.hysteresis) = (l.level, l.hysteresis);
@@ -527,9 +615,9 @@ impl OscApp {
         let th = &mut self.s.logic[c];
         if th.manual {
             ui.horizontal(|ui| {
-                ui.label("Level");
+                ui.label(tr("Level"));
                 ui.add(value(&mut th.level, step, unit));
-                ui.label("Hysteresis");
+                ui.label(tr("Hysteresis"));
                 ui.add(value(&mut th.hysteresis, step, unit).range(0.0..=f64::MAX));
             });
         } else {
@@ -548,7 +636,7 @@ impl OscApp {
             .id_salt("Serial decode")
             .default_open(cfg!(test))
             .show(ui, |ui| {
-                ui.checkbox(&mut self.s.decode_on, "Decode");
+                ui.checkbox(&mut self.s.decode_on, tr("Decode"));
                 if !self.s.decode_on {
                     return;
                 }
@@ -560,10 +648,15 @@ impl OscApp {
                 let channels: Vec<usize> = match self.s.protocol {
                     Protocol::Uart => {
                         self.uart_rows(ui);
-                        self.s.uart.channels().to_vec()
+                        if self.s.uart.channel == decode::SPLIT {
+                            // One threshold for the wire.
+                            vec![0]
+                        } else {
+                            self.s.uart.channels().to_vec()
+                        }
                     }
                     Protocol::I2c => {
-                        ui.horizontal(|ui| channel_choice(ui, colours, "Clock (SCL)", &mut self.s.i2c.scl));
+                        ui.horizontal(|ui| channel_choice(ui, colours, tr("Clock (SCL)"), &mut self.s.i2c.scl));
                         ui.label(RichText::new(format!("Data (SDA) on CH{}", self.s.i2c.sda() + 1)).weak().small());
                         vec![0, 1]
                     }
@@ -574,20 +667,31 @@ impl OscApp {
                     Protocol::Can => {
                         let c = &mut self.s.can;
                         ui.horizontal(|ui| channel_choice(ui, colours, tr("Channel"), &mut c.channel));
-                        rate_choice(ui, "can_rate", "Bit rate", &mut c.rate, &can::RATES);
+                        rate_choice(ui, "can_rate", tr("Bit rate"), &mut c.rate, &can::RATES);
                         ui.horizontal(|ui| {
-                            ui.label("Dominant");
-                            ui.selectable_value(&mut c.dominant_high, false, "Low")
-                                .on_hover_text("A transceiver's receive line, or CAN_L");
-                            ui.selectable_value(&mut c.dominant_high, true, "High").on_hover_text("The CAN_H line");
+                            ui.label(tr("Dominant"));
+                            ui.selectable_value(&mut c.dominant_high, false, tr("Low"))
+                                .on_hover_text(tr("A transceiver's receive line, or CAN_L"));
+                            ui.selectable_value(&mut c.dominant_high, true, tr("High"))
+                                .on_hover_text(tr("The CAN_H line"));
                         });
                         vec![c.channel]
                     }
                     Protocol::Lin => {
                         let l = &mut self.s.lin;
                         ui.horizontal(|ui| channel_choice(ui, colours, tr("Channel"), &mut l.channel));
-                        rate_choice(ui, "lin_rate", "Baud rate", &mut l.baud, &lin::RATES);
+                        rate_choice(ui, "lin_rate", tr("Baud rate"), &mut l.baud, &lin::RATES);
                         vec![l.channel]
+                    }
+                    Protocol::KLine => {
+                        let k = &mut self.s.kline;
+                        ui.horizontal(|ui| {
+                            channel_choice(ui, colours, tr("Channel"), &mut k.channel);
+                            ui.selectable_value(&mut k.channel, decode::SPLIT, tr("Both ends"))
+                                .on_hover_text(tr(SPLIT_HINT));
+                        });
+                        rate_choice(ui, "kline_rate", tr("Baud rate"), &mut k.baud, &kline::RATES);
+                        if k.channel == decode::SPLIT { vec![0] } else { vec![k.channel] }
                     }
                     Protocol::OneWire => {
                         let w = &mut self.s.onewire;
@@ -598,17 +702,17 @@ impl OscApp {
                 for c in channels {
                     self.threshold_rows(ui, c);
                 }
-                ui.checkbox(&mut self.s.logic_trace, "Show logic trace")
-                    .on_hover_text("The levels the decoder reads, with its thresholds as dashed lines");
-                ui.toggle_value(&mut self.show_decoded, "List")
-                    .on_hover_text("Everything decoded, with its time; can be copied or saved to a file");
+                ui.checkbox(&mut self.s.logic_trace, tr("Show logic trace"))
+                    .on_hover_text(tr("The levels the decoder reads, with its thresholds as dashed lines"));
+                ui.toggle_value(&mut self.show_decoded, tr("List"))
+                    .on_hover_text(tr("Everything decoded, with its time; can be copied or saved to a file"));
                 for (label, c, text) in self.reading().texts(&self.s) {
                     if ui.add_enabled(!text.is_empty(), egui::Button::new(label)).clicked() {
                         ui.ctx().copy_text(text.clone());
                     }
                     ui.add(egui::Label::new(RichText::new(text).monospace().small().color(colours.ch(c))).wrap());
                 }
-                ui.label(RichText::new("Decodes what is on screen. Stop to read it at leisure.").weak().small());
+                ui.label(RichText::new(tr("Decodes what is on screen. Stop to read it at leisure.")).weak().small());
             });
     }
 
@@ -620,11 +724,12 @@ impl OscApp {
             ui.horizontal(|ui| {
                 ui.selectable_value(&mut u.channel, 0, RichText::new("CH1").color(colours.ch(0)));
                 ui.selectable_value(&mut u.channel, 1, RichText::new("CH2").color(colours.ch(1)));
-                ui.selectable_value(&mut u.channel, decode::BOTH, "Both")
-                    .on_hover_text("Two lines in the same format, such as send and receive");
+                ui.selectable_value(&mut u.channel, decode::BOTH, tr("Both"))
+                    .on_hover_text(tr("Two lines in the same format, such as send and receive"));
+                ui.selectable_value(&mut u.channel, decode::SPLIT, tr("One wire")).on_hover_text(tr(SPLIT_HINT));
             });
             ui.end_row();
-            ui.label("Baud rate");
+            ui.label(tr("Baud rate"));
             let name = |b: u32| if b == 0 { tr("Automatic").into() } else { b.to_string() };
             egui::ComboBox::from_id_salt("baud").width(110.0).selected_text(name(u.baud)).show_ui(ui, |ui| {
                 for b in std::iter::once(0).chain(decode::BAUD_RATES) {
@@ -632,36 +737,36 @@ impl OscApp {
                 }
             });
             ui.end_row();
-            ui.label("Data bits");
+            ui.label(tr("Data bits"));
             ui.horizontal(|ui| {
                 for bits in 5..=9 {
                     ui.selectable_value(&mut u.data_bits, bits, bits.to_string());
                 }
             });
             ui.end_row();
-            ui.label("Parity");
+            ui.label(tr("Parity"));
             ui.horizontal(|ui| {
-                ui.selectable_value(&mut u.parity, Parity::None, "None");
-                ui.selectable_value(&mut u.parity, Parity::Even, "Even");
-                ui.selectable_value(&mut u.parity, Parity::Odd, "Odd");
+                ui.selectable_value(&mut u.parity, Parity::None, tr("None"));
+                ui.selectable_value(&mut u.parity, Parity::Even, tr("Even"));
+                ui.selectable_value(&mut u.parity, Parity::Odd, tr("Odd"));
             });
             ui.end_row();
-            ui.label("Stop bits");
+            ui.label(tr("Stop bits"));
             ui.horizontal(|ui| {
                 ui.selectable_value(&mut u.stop_bits, 1, "1");
                 ui.selectable_value(&mut u.stop_bits, 2, "2");
             });
             ui.end_row();
-            ui.label("Bit order");
+            ui.label(tr("Bit order"));
             ui.horizontal(|ui| {
-                ui.selectable_value(&mut u.msb_first, false, "LSB first").on_hover_text("The usual order");
-                ui.selectable_value(&mut u.msb_first, true, "MSB first");
+                ui.selectable_value(&mut u.msb_first, false, tr("LSB first")).on_hover_text(tr("The usual order"));
+                ui.selectable_value(&mut u.msb_first, true, tr("MSB first"));
             });
             ui.end_row();
-            ui.label("Idle level");
+            ui.label(tr("Idle level"));
             ui.horizontal(|ui| {
-                ui.selectable_value(&mut u.inverted, false, "High").on_hover_text("Logic-level serial");
-                ui.selectable_value(&mut u.inverted, true, "Low").on_hover_text("RS-232 levels");
+                ui.selectable_value(&mut u.inverted, false, tr("High")).on_hover_text(tr("Logic-level serial"));
+                ui.selectable_value(&mut u.inverted, true, tr("Low")).on_hover_text(tr("RS-232 levels"));
             });
             ui.end_row();
         });
@@ -672,26 +777,27 @@ impl OscApp {
         let step = self.st().tdiv() / 100.0;
         let s = &mut self.s.spi;
         egui::Grid::new("spigrid").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
-            channel_choice(ui, colours, "Clock", &mut s.clock);
+            channel_choice(ui, colours, tr("Clock"), &mut s.clock);
             ui.end_row();
-            ui.label("Read on");
+            ui.label(tr("Read on"));
             ui.horizontal(|ui| {
-                ui.selectable_value(&mut s.falling, false, "↑ Rising").on_hover_text("SPI modes 0 and 3");
-                ui.selectable_value(&mut s.falling, true, "↓ Falling").on_hover_text("SPI modes 1 and 2");
+                ui.selectable_value(&mut s.falling, false, tr("↑ Rising")).on_hover_text(tr("SPI modes 0 and 3"));
+                ui.selectable_value(&mut s.falling, true, tr("↓ Falling")).on_hover_text(tr("SPI modes 1 and 2"));
             });
             ui.end_row();
-            ui.label("Bit order");
+            ui.label(tr("Bit order"));
             ui.horizontal(|ui| {
-                ui.selectable_value(&mut s.msb_first, true, "MSB first").on_hover_text("The usual order");
-                ui.selectable_value(&mut s.msb_first, false, "LSB first");
+                ui.selectable_value(&mut s.msb_first, true, tr("MSB first")).on_hover_text(tr("The usual order"));
+                ui.selectable_value(&mut s.msb_first, false, tr("LSB first"));
             });
             ui.end_row();
-            ui.label("Word length");
+            ui.label(tr("Word length"));
             ui.add(egui::DragValue::new(&mut s.bits).speed(0.1).range(spi::BITS).suffix(" bits"));
             ui.end_row();
-            ui.label("Pause");
+            ui.label(tr("Pause"));
             ui.horizontal(|ui| {
-                if ui.selectable_label(s.pause == 0.0, "Auto").on_hover_text("From the clock period").clicked() {
+                if ui.selectable_label(s.pause == 0.0, tr("Auto")).on_hover_text(tr("From the clock period")).clicked()
+                {
                     s.pause = 0.0;
                 }
                 ui.add(
@@ -700,7 +806,7 @@ impl OscApp {
                         .range(0.0..=10.0)
                         .custom_formatter(|v, _| if v > 0.0 { fmt_si(v, "s") } else { "--".into() }),
                 )
-                .on_hover_text("A word ends where the clock rests longer than this");
+                .on_hover_text(tr("A word ends where the clock rests longer than this"));
             });
             ui.end_row();
         });

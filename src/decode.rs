@@ -6,9 +6,11 @@ use serde::{Deserialize, Serialize};
 pub mod can;
 pub mod events;
 pub mod i2c;
+pub mod kline;
 pub mod lin;
 pub mod onewire;
 pub mod spi;
+pub mod split;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 pub enum Protocol {
@@ -19,11 +21,19 @@ pub enum Protocol {
     Can,
     Lin,
     OneWire,
+    KLine,
 }
 
 impl Protocol {
-    pub const ALL: [Protocol; 6] =
-        [Protocol::Uart, Protocol::I2c, Protocol::Spi, Protocol::Can, Protocol::Lin, Protocol::OneWire];
+    pub const ALL: [Protocol; 7] = [
+        Protocol::Uart,
+        Protocol::I2c,
+        Protocol::Spi,
+        Protocol::Can,
+        Protocol::Lin,
+        Protocol::OneWire,
+        Protocol::KLine,
+    ];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -33,6 +43,7 @@ impl Protocol {
             Protocol::Can => "CAN",
             Protocol::Lin => "LIN",
             Protocol::OneWire => "1-Wire",
+            Protocol::KLine => "K-line",
         }
     }
 }
@@ -53,6 +64,9 @@ pub enum Parity {
 
 /// `UartSettings::channel` value for decoding both channels.
 pub const BOTH: usize = 2;
+/// `UartSettings::channel` value for a one-wire link seen from both ends: each channel
+/// gets what its end sends (`split`).
+pub const SPLIT: usize = 3;
 
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(default)]
@@ -60,7 +74,8 @@ pub struct UartSettings {
     /// Versions before I2C and SPI kept the decoder's switch here.
     #[serde(skip_serializing)]
     pub on: bool,
-    /// 0 or 1 for one channel, `BOTH` for two lines of the same format.
+    /// 0 or 1 for one channel, `BOTH` for two lines of the same format, `SPLIT` for
+    /// one line between two channels.
     pub channel: usize,
     /// Bits per second; 0 finds the rate from the shortest pulse.
     pub baud: u32,
@@ -93,6 +108,7 @@ impl UartSettings {
         match self.channel {
             0 => &[0],
             1 => &[1],
+            // Two lines, or the two ends of one.
             _ => &[0, 1],
         }
     }

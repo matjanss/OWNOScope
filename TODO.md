@@ -23,15 +23,9 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 
 | Run | Subject | Needs |
 | --- | --- | --- |
-| 12 | More on serial links | scope and generator; diodes and a resistor |
 | 14 | Exotic decoders | nothing; real signals to verify |
 | 15 | Exotic sources, files and display | nothing |
 | 16 | Bugs and shaky bench cases | scope and generator |
-
-### Run 12: more on serial links (SW)
-- [ ] K-line (ISO 14230, vehicle diagnostics) packets on top of UART (OWA, SW)
-- [ ] Split a one-wire half-duplex link into both directions, using two channels with
-      diodes and a resistor (OWA, SW)
 
 ### Run 14: exotic decoders (SW)
 Narrow audience.
@@ -531,6 +525,18 @@ present wiring are marked unverified in the code and in CLAUDE.md.
       files, report and remote commands stay English. The translations were written
       without a native speaker's check (TESTPLAN.md, "Your tests"). Chinese would need
       a font of several megabytes, so it was left out.
+
+#### Run 12: more on serial links (SW) (2026-12-01)
+- [x] K-line (ISO 14230, vehicle diagnostics) packets on top of UART (OWA, SW)
+      Done: "K-line" decoder (`src/decode/kline.rs`), also for OBD over ISO 9141-2,
+      with service names; part of the protocol trigger (data or service byte). Bench
+      case "k-line" (generator bytes at 3.3 V). Not tried on a vehicle.
+- [x] Split a one-wire half-duplex link into both directions, using two channels with
+      diodes and a resistor (OWA, SW)
+      Done as far as the wiring goes: UART "One wire" and K-line "Both ends"
+      (`src/decode/split.rs`) give a stretch of low line to the channel that is lower.
+      Bench case "k-line from both ends" (two separate generator outputs). **Unverified**
+      on a real wire with a resistor or diodes: TESTPLAN.md, "Your tests".
 
 ## Platforms and project
 - [x] Initial git commit; ignore `shots/`

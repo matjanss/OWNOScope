@@ -7,10 +7,11 @@ use crate::acquisition::{Frame, SourceKind};
 use crate::analysis;
 use crate::decode::can::{self, CanSettings};
 use crate::decode::i2c::{self, I2cSettings};
+use crate::decode::kline::{self, KLineSettings};
 use crate::decode::lin::{self, LinSettings};
 use crate::decode::onewire::{self, OneWireSettings};
 use crate::decode::spi::{self, SpiSettings};
-use crate::decode::{self, Logic, Protocol, Threshold, UartSettings, events};
+use crate::decode::{self, Logic, Protocol, Threshold, UartSettings, events, split};
 use crate::mask::Zone;
 use crate::search;
 use crate::settings::{Settings, fmt_si};
@@ -110,7 +111,7 @@ impl Field {
     /// The fields a protocol has.
     pub fn of(protocol: Protocol) -> &'static [Field] {
         match protocol {
-            Protocol::Uart | Protocol::Spi | Protocol::OneWire => &[Field::Data],
+            Protocol::Uart | Protocol::Spi | Protocol::OneWire | Protocol::KLine => &[Field::Data],
             Protocol::I2c => &[Field::Address, Field::Data],
             Protocol::Can | Protocol::Lin => &[Field::Identifier, Field::Data],
         }
@@ -122,6 +123,7 @@ impl Field {
 pub struct Decoding {
     pub protocol: Protocol,
     pub uart: UartSettings,
+    pub kline: KLineSettings,
     pub i2c: I2cSettings,
     pub spi: SpiSettings,
     pub can: CanSettings,
@@ -426,7 +428,7 @@ fn decoded(f: &Frame, c: &Condition, from: f64, to: f64) -> Vec<Span> {
     let fields = |events: Vec<events::Event>| -> Vec<Span> {
         let named = |name: &str| match field {
             Field::Identifier => name == "identifier",
-            _ => matches!(name, "data" | "ROM byte" | "ROM command"),
+            _ => matches!(name, "data" | "ROM byte" | "ROM command" | "service"),
         };
         events
             .iter()
@@ -434,19 +436,46 @@ fn decoded(f: &Frame, c: &Condition, from: f64, to: f64) -> Vec<Span> {
             .map(|e| (e.t_start, e.t_end))
             .collect()
     };
-    match d.protocol {
-        Protocol::Uart => d
-            .uart
-            .channels()
+    // The characters of a serial line, of each of its channels or ends.
+    let serial = |cfg: &UartSettings| -> Vec<kline::Sent> {
+        let ends = (cfg.channel == decode::SPLIT)
+            .then(|| {
+                let (a, b) = (f.ch[0].as_ref()?, f.ch[1].as_ref()?);
+                let r = f.range(from, to, a.len().min(b.len()));
+                let t0 = f.t0 + r.start as f64 * f.dt;
+                let least = analysis::min_swing(&f.settings, 0);
+                Some((split::split(&a[r.clone()], &b[r], &d.logic[0], least).ok()?.ends, t0))
+            })
+            .flatten();
+        cfg.channels()
             .iter()
             .filter_map(|&n| {
-                let (l, t0) = logic(n)?;
-                decode::decode_uart(&l, t0, f.dt, &d.uart).ok()
+                let read = |l: &Logic, t0| decode::decode_uart(l, t0, f.dt, cfg).ok();
+                let characters = match (&ends, cfg.channel == decode::SPLIT) {
+                    (Some((ends, t0)), _) => read(&ends[n], *t0),
+                    (None, true) => None,
+                    (None, false) => logic(n).and_then(|(l, t0)| read(&l, t0)),
+                }?
+                .characters;
+                let end = (cfg.channel == decode::SPLIT).then_some(n);
+                Some(characters.into_iter().map(move |ch| kline::Sent { from: end, ch }))
             })
-            .flat_map(|read| read.characters)
+            .flatten()
+            .collect()
+    };
+    match d.protocol {
+        Protocol::Uart => serial(&d.uart)
+            .into_iter()
+            .map(|s| s.ch)
             .filter(|ch| ch.error.is_none() && u32::from(ch.value) == c.value)
             .map(|ch| (ch.t_start, ch.t_end))
             .collect(),
+        Protocol::KLine => {
+            let cfg = UartSettings { channel: d.kline.channel, baud: d.kline.baud, ..UartSettings::default() };
+            let mut bytes = serial(&cfg);
+            bytes.sort_by(|a, b| a.ch.t_start.total_cmp(&b.ch.t_start));
+            fields(kline::read(&bytes))
+        }
         Protocol::I2c => {
             let read = (|| {
                 let (scl, t0) = logic(d.i2c.scl)?;

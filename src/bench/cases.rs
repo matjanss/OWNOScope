@@ -13,7 +13,8 @@ use crate::capture;
 use crate::correction::Correction;
 use crate::counter::{self, Counter};
 use crate::decode::{
-    self, BOTH, FrameError, Parity, Protocol, UartSettings, can, events, i2c, lin, onewire, spi, spi::SpiSettings,
+    self, BOTH, FrameError, Parity, Protocol, UartSettings, can, events, i2c, kline, lin, onewire, spi,
+    spi::SpiSettings, split,
 };
 use crate::export;
 use crate::eye::Eye;
@@ -974,8 +975,61 @@ fn line_cases() -> Vec<Case> {
     cases
 }
 
+/// A K-line request and its reply must be read: both on CH1, or each end's on its own
+/// channel and told apart by which goes low.
+fn kline_case(rig: &mut Rig, split_ends: bool) -> Check {
+    let reply_on = if split_ends { 2 } else { 1 };
+    let commands = [
+        "uart 1 10400 8N1 c1 33 f1 81 66".to_string(),
+        format!("uart {reply_on} 10400 8N1 83 f1 11 c1 e9 8f be at=12ms"),
+    ];
+    let frames = capture_bus(rig, &commands)?;
+    for f in &frames {
+        let (logics, t0) = if split_ends {
+            let (a, b) = (f.ch[0].as_ref().ok_or("CH1 off")?, f.ch[1].as_ref().ok_or("CH2 off")?);
+            let r = f.range(f.settings.t_left(), f.settings.t_right(), a.len().min(b.len()));
+            let t0 = f.t0 + r.start as f64 * f.dt;
+            let least = analysis::min_swing(&f.settings, 0);
+            let split = split::split(&a[r.clone()], &b[r], &Default::default(), least)?;
+            if split.unclear > 0 {
+                return Err(format!("{} stretches from neither end clearly", split.unclear));
+            }
+            (Vec::from(split.ends), t0)
+        } else {
+            let d = f.ch[0].as_ref().ok_or("CH1 off")?;
+            let r = f.range(f.settings.t_left(), f.settings.t_right(), d.len());
+            let t0 = f.t0 + r.start as f64 * f.dt;
+            let least = analysis::min_swing(&f.settings, 0);
+            let one = decode::digitize(&d[r], &Default::default(), least).ok_or("CH1: no signal")?;
+            (vec![one], t0)
+        };
+        let cfg = decode::UartSettings { baud: kline::USUAL_RATE, ..Default::default() };
+        let mut bytes = Vec::new();
+        for (end, logic) in logics.iter().enumerate() {
+            let read = decode::decode_uart(logic, t0, f.dt, &cfg)?;
+            let from = split_ends.then_some(end);
+            bytes.extend(read.characters.into_iter().map(|ch| kline::Sent { from, ch }));
+        }
+        bytes.sort_by(|a, b| a.ch.t_start.total_cmp(&b.ch.t_start));
+        let events = kline::read(&bytes);
+        let got = events::as_text(&events, "format");
+        let ends = if split_ends { [", from the CH1 end", ", from the CH2 end"] } else { ["", ""] };
+        let want = format!(
+            "format C1 (functional address{}) target 33 source F1 service 81 (start communication) checksum 66 (ok)\n\
+             format 83 (physical address{}) target F1 source 11 service C1 (reply: start communication) E9 8F \
+             checksum BE (ok)",
+            ends[0], ends[1]
+        );
+        if got != want {
+            return Err(format!("read [{got}], sent [{want}]"));
+        }
+    }
+    Ok(format!("request and reply in {CAPTURES} captures"))
+}
+
 fn bus_cases() -> Vec<Case> {
-    let mut cases = Vec::new();
+    let mut cases =
+        vec![case("k-line", |rig| kline_case(rig, false)), case("k-line from both ends", |rig| kline_case(rig, true))];
     for (name, commands, want) in [
         ("i2c write", &["i2c 50 w 00 a5 ff"][..], "S 50W+ 00+ A5+ FF+ P"),
         ("i2c read 400k", &["i2c 68 r 12 34 56 rate=400k"], "S 68R+ 12+ 34+ 56- P"),

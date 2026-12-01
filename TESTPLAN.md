@@ -23,6 +23,7 @@ and those that need you, the scope and some signals (section "Your tests").
 | 2026-11-29 | Demo CH1 rise time, 400 ns sample spacing, Average 16 | Bug confirmed: 649 ns against 320 ns without. After the fix: 336 ns |
 | 2026-11-29 | `cargo test`: 56 tests, including rise time and trigger position with averaging | Pass |
 | 2026-12-01 | Run 8: `cargo test` (333 tests), `cargo clippy --all-targets`, `--bench` on the scope (140 of 140) | Pass |
+| 2026-12-01 | Run 12: `cargo test` (342), `--bench k-line` 2 of 2, `--bench uart` all | Pass |
 | 2026-12-01 | Run 13: `cargo test` (337 tests: every text has a German and a French entry, the window draws in each language), screenshots in both | Pass |
 
 | 2026-11-29 | `cargo test`: 65 tests, including force trigger, inverted channel range, math readings and noise, negative duty, keyboard shortcuts | Pass |
@@ -256,6 +257,15 @@ not wait for it.
 ## Your tests
 
 <!-- added per feature below -->
+
+### K-line and one-wire links (run 12)
+- [ ] One-wire split on a real wire: generator CH1 (GPIO25) — 1 kΩ pull-up to its 3.3 V
+      or any open-drain pair; a resistor of 220 to 470 Ω between the two sides, CH1 on
+      one side, CH2 on the other. UART "One wire": each side's bytes under its own
+      channel, no "stretches from neither end". Repeat with two diodes against each
+      other. Check where the threshold (CH1) has to lie.
+- [ ] K-line on a vehicle (or a K-line transceiver), ×10 probe, 10 ms/div or slower with
+      a diagnostic tool talking: messages and checksums read, requests and replies named.
 
 ### Interface languages (run 13)
 - [ ] Switch to German and French in File → Settings: read through the side panel, the
