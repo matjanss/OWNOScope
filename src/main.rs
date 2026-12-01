@@ -277,7 +277,7 @@ fn main() -> eframe::Result {
         // Not shown: it names the folder the settings are kept in.
         "OWNOScope",
         options,
-        Box::new(move |cc| Ok(Box::new(app::OscApp::new(cc, screenshot, setup, open)))),
+        Box::new(move |cc| Ok(Box::new(app::Shell::new(app::OscApp::new(cc, screenshot, setup, open))))),
     )
 }
 

@@ -22,6 +22,7 @@ and those that need you, the scope and some signals (section "Your tests").
 | 2026-11-29 | `cargo clippy --all-targets`, `cargo fmt --check` | Clean |
 | 2026-11-29 | Demo CH1 rise time, 400 ns sample spacing, Average 16 | Bug confirmed: 649 ns against 320 ns without. After the fix: 336 ns |
 | 2026-11-29 | `cargo test`: 56 tests, including rise time and trigger position with averaging | Pass |
+| 2026-12-01 | Run 8: `cargo test` (333 tests), `cargo clippy --all-targets`, `--bench` on the scope (140 of 140) | Pass |
 
 | 2026-11-29 | `cargo test`: 65 tests, including force trigger, inverted channel range, math readings and noise, negative duty, keyboard shortcuts | Pass |
 | 2026-11-29 | `cargo test`: 70 tests, including conversion to amps, math units, a capture following a new sensitivity, amps in CSV, window with a current channel | Pass |
@@ -100,6 +101,27 @@ Done with a temporary test that sent raw commands.
 | Edge trigger word bit 9 set and clear; 0 to 3.3 V squares of 20 Hz, 1 kHz (DC and AC input), 200 kHz, 2 MHz; seven levels from below to above the signal | No difference: same captures, same trigger place. A level just below a DC-coupled signal never triggers, so the trigger is not AC coupled either way |
 | Video trigger word (bit 14 and 8100-form), PAL and NTSC, five syncs, line register 0x32, on 15625 Hz pulses 4.7 µs wide of both polarities, and on a field with broad pulses (20 ms), DC and AC, many levels and ranges | Never triggered: `GET_TRIGGERED` and register 0x02 stay 0; captures finish untriggered |
 | Roll mode at 5, 25, 100 and 250 kS/s with `SET_DEEPMEMORY` 5103 and 5120, polled every few milliseconds | With 5120 the block's cursor counts samples modulo 5120 to within ±7, and comparing blocks gives the exact count (59 of 59 polls unique; at 250 kS/s polls came too late in a third). With 5103 the cursor stands still from 25 kS/s up |
+
+### Run 8: processor load (2026-12-01, release build, Linux, wgpu)
+
+Percent of one core, all threads, with the scope capturing about 34 to 45 times a second
+at 200 µs/div and the window on screen; measured over 10 s with the views opened by
+`OWNOSCOPE_VIEWS=…`. "Before" is the build from before the run.
+
+| Views open | Before | After |
+| --- | --- | --- |
+| none | 10 | 8 |
+| spectrum | 16 | 12 |
+| spectrum and frequency list | 24 | 21 |
+| spectrogram | 59 to 61 | 14 |
+| one of trend, logger, Bode, eye, jitter, power, counter, mask, search | 13 | 9 |
+| spectrum, zoom, spectrogram, trend, counter, jitter, mask, search | 77 | 22 |
+| fourteen views | not measured | 25 to 28 |
+
+With fourteen views open the main window still drew every capture (45 a second). Causes
+found: every capture drew the main window twice, each separate window was drawn with it,
+and the spectrogram rebuilt its whole picture. Drawing the traces does not dominate (8 %
+with the window alone), so no GPU shaders were written.
 
 ## Looked at in screenshots (demo signal)
 
@@ -233,6 +255,15 @@ not wait for it.
 ## Your tests
 
 <!-- added per feature below -->
+
+### Windows drawn by themselves (run 8)
+- [ ] Open several views: each follows the signal while visible, and a hidden one
+      catches up when uncovered. Buttons and choices in a view act on the main window at
+      once (spectrum channel in the spectrogram, "Make mask", a search result).
+- [ ] Close each view with the window's own button; open it again.
+- [ ] A file dialog from a view (Save CSV in Trend) opens and the program stays alive
+      behind it. On macOS and Windows too.
+- [ ] Spectrogram: span, start, dragging and the wheel over the picture.
 
 ### Saved captures
 - [ ] Save CSV on the scope, change timebase and ranges, "Open capture…": the trace,

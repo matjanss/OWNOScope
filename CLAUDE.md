@@ -18,6 +18,8 @@ Targets macOS (Apple silicon), Linux, Windows. No libusb, no Java/Mono.
   the second a known voltage: ask first)
 - With the signal generator wired up: `--bench [name]`, `--siggen "<commands>"`
 - Screenshots need an unblanked screen; they give up after 60 s
+- `OWNOSCOPE_VIEWS=fft,spectrogram,trend` opens views at the start (for measuring the
+  load; give it its own `XDG_DATA_HOME` so the user's settings stay as they are)
 - A terminal inside the VSCodium snap sets `XDG_DATA_HOME` to the snap's folder: set
   it to `~/.local/share` to use the settings, firmware and calibration of the app as
   the user starts it
@@ -68,7 +70,9 @@ Targets macOS (Apple silicon), Linux, Windows. No libusb, no Java/Mono.
 - `src/app/` window: `screen.rs` plot, `controls.rs` side panel, `readouts.rs`, `decoding.rs`, `toolbar.rs`, `display.rs`, `references.rs`,
   `trend.rs`, `history_bar.rs`, `search_window.rs`, `mask_window.rs`, `logger_window.rs`,
   `spectrogram_window.rs`, `eye_window.rs`, `jitter_window.rs`, `power_window.rs`,
-  `tool_window.rs` (views as system windows; inside the main window in tests),
+  `tool_window.rs` (views as system windows drawn by themselves, reaching the program
+  through the `Shell`'s lock; inside the main window in tests),
+  `spectrum_cache.rs`,
   `theme.rs` (dark and light palettes, settings window; draw colours come from here);
   `src/settings.rs` settings; `src/demo.rs` demo signal
 - `src/bench/` bench tests (`cases.rs`)

@@ -3,6 +3,7 @@
 
 use std::sync::mpsc::{self, Receiver, Sender};
 
+use super::tool_window::contents;
 use super::*;
 use crate::bode::{self, Point, Steady, Tone, Transfer};
 use crate::correction::Correction;
@@ -321,14 +322,22 @@ impl OscApp {
         if self.bode.running.is_some() {
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }
-        let mut open = true;
+        tool_window("Bode plot").default_size([620.0, 560.0]).show(
+            self,
+            ctx,
+            |app| &mut app.show_bode,
+            Self::bode_body,
+        );
+    }
+
+    fn bode_body(&mut self, ui: &mut Ui) {
         let mut setup = self.s.bode.clone();
         let pal = self.screen_pal();
         let colours = self.screen_colours();
         let points = self.bode_points();
         let (mut start, mut stop, mut reset, mut save) = (false, false, false, false);
         let mut correct = None;
-        tool_window("Bode plot").open(&mut open).default_size([620.0, 560.0]).show(ctx, |ui| {
+        contents(ui, |ui| {
             let sweeping = self.bode.running.is_some();
             ui.add_enabled_ui(!sweeping, |ui| {
                 ui.horizontal_wrapped(|ui| {
@@ -505,7 +514,6 @@ impl OscApp {
         }
         setup.sanitize();
         self.s.bode = setup;
-        self.show_bode = open;
         if let Some((c, Some(curve))) = correct {
             self.s.correction[c] = Some(Arc::new(curve));
         }
@@ -513,7 +521,7 @@ impl OscApp {
             self.bode_reset();
         }
         if start {
-            self.start_sweep(ctx);
+            self.start_sweep(ui.ctx());
         }
         if stop {
             self.stop_sweep("Sweep stopped.".into());

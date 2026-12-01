@@ -148,8 +148,9 @@ area to zoom into; with the zoom open, dragging its shaded part moves it.
 
 The views opened from the side panel and toolbar (trend, logger, Bode plot, spectrogram,
 settings and so on) are windows of their own: put them beside the main window or on
-another monitor. Keyboard shortcuts work in the main window. Each open view adds to the
-processor load, as it is drawn again with every capture.
+another monitor. Keyboard shortcuts work in the main window. A view in a window of its
+own is drawn up to ten times a second, and when it is used, so open views add little to
+the processor load (the frequency list the most, for its phases).
 
 Keyboard (F1 or the "Keys" button shows this list):
 
@@ -637,8 +638,10 @@ min hold) are drawn as before.
   overlapping by three quarters), so a change within one record shows. Long stretches
   give fine frequencies and coarse times.
 
-It uses the frequency span of the spectrum view; pointing at the picture reads
-frequency, level and time, and "Save values…" writes every row as CSV.
+"Span" and "Starts at" choose the frequencies across the picture (its own, not those of
+the spectrum view); dragging the picture sideways moves it and the wheel over it narrows
+or widens it. Pointing at the picture reads frequency, level and time, and "Save
+values…" writes every row as CSV.
 
 ## Eye diagram
 

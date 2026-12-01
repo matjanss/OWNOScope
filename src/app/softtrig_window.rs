@@ -2,6 +2,7 @@
 //! capture thread told.
 
 use super::controls::time_value;
+use super::tool_window::contents;
 use super::*;
 use crate::mask::Zone;
 use crate::softtrig::{self, Condition, Decoding, Field, Kind, Lasts, MAX_ZONES, Quiet, TIMES, TrigZone, Want};
@@ -308,8 +309,16 @@ impl OscApp {
         if self.soft_on && self.st().running {
             ctx.request_repaint_after(std::time::Duration::from_millis(300));
         }
-        let mut open = true;
-        tool_window("Software trigger").open(&mut open).default_size([360.0, 320.0]).show(ctx, |ui| {
+        tool_window("Software trigger").default_size([360.0, 320.0]).show(
+            self,
+            ctx,
+            |app| &mut app.show_soft,
+            Self::soft_body,
+        );
+    }
+
+    fn soft_body(&mut self, ui: &mut Ui) {
+        contents(ui, |ui| {
             if ui.checkbox(&mut self.soft_on, "Keep only the captures that match").changed() && self.soft_on {
                 self.s.settings.running = true;
             }
@@ -356,6 +365,5 @@ impl OscApp {
                 ui.label(RichText::new(narrowed).weak().small());
             }
         });
-        self.show_soft = open;
     }
 }

@@ -2,6 +2,7 @@
 
 use super::display::Colours;
 use super::screen::draw_trace;
+use super::tool_window::contents;
 use super::*;
 use crate::decode::{can, events, i2c, lin, spi};
 
@@ -447,12 +448,20 @@ impl OscApp {
     }
 
     pub(super) fn decoded_window(&mut self, ctx: &egui::Context) {
-        let colours = self.ui_colours();
         if !self.s.decode_on {
             return;
         }
-        let mut open = self.show_decoded;
-        tool_window("Decoded list").open(&mut open).default_size([380.0, 360.0]).show(ctx, |ui| {
+        tool_window("Decoded list").default_size([380.0, 360.0]).show(
+            self,
+            ctx,
+            |app| &mut app.show_decoded,
+            Self::decoded_body,
+        );
+    }
+
+    fn decoded_body(&mut self, ui: &mut Ui) {
+        let colours = self.ui_colours();
+        contents(ui, |ui| {
             let reading = self.reading();
             let heads = list_heads(self.s.protocol);
             let rows = reading.rows(&self.s);
@@ -493,7 +502,6 @@ impl OscApp {
                 });
             });
         });
-        self.show_decoded = open;
     }
 
     /// Controls for the logic threshold of a channel.

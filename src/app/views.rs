@@ -2,6 +2,8 @@
 
 use super::display::draw_dots;
 use super::screen::draw_trace;
+use super::spectrum_cache::Of;
+use super::tool_window::contents;
 use super::*;
 
 /// Zoom factors on offer; an area dragged on the screen can have any in between.
@@ -367,14 +369,27 @@ impl OscApp {
         Some(d)
     }
 
+    /// What the kept results of the capture on screen are worked out from.
+    fn spectrum_key(&self) -> Option<Of> {
+        Some(Of {
+            frame: self.frame.clone()?,
+            source: self.s.fft_source.min(1),
+            window: self.s.fft_window,
+            gate: self.gate().map(|_| self.span()),
+        })
+    }
+
     /// The phase of a frequency in the capture on screen, against its trigger.
     pub(super) fn phase_of(&self, hz: f64) -> Option<f64> {
-        let f = self.frame.as_ref()?;
-        let d = self.spectrum_samples(f)?;
-        let whole = f.ch[self.s.fft_source.min(1)].as_ref()?;
-        // The samples may be a stretch out of the record.
-        let first = (d.as_ptr() as usize - whole.as_ptr() as usize) / std::mem::size_of::<f32>();
-        spectrum::phase_at(d, f.t0 + first as f64 * f.dt, f.dt, self.s.fft_window, hz)
+        let of = self.spectrum_key()?;
+        self.spectra.phase(&of, hz, || {
+            let f = &of.frame;
+            let d = self.spectrum_samples(f)?;
+            let whole = f.ch[of.source].as_ref()?;
+            // The samples may be a stretch out of the record.
+            let first = (d.as_ptr() as usize - whole.as_ptr() as usize) / std::mem::size_of::<f32>();
+            spectrum::phase_at(d, f.t0 + first as f64 * f.dt, f.dt, of.window, hz)
+        })
     }
 
     /// The spectrum of one capture, and the unit of the channel.
@@ -384,22 +399,28 @@ impl OscApp {
     }
 
     /// The spectrum shown: that of the capture on screen, or the one held over many.
-    pub(super) fn spectrum(&self) -> Option<(spectrum::Spectrum, &'static str)> {
-        let (live, unit) = self.spectrum_of(self.frame.as_ref()?)?;
-        let held = self.spectrum_hold.result(self.s.fft_mode).filter(|h| h.bin_hz == live.bin_hz);
-        Some((held.unwrap_or(live), unit))
+    pub(super) fn spectrum(&self) -> Option<(Arc<spectrum::Spectrum>, &'static str)> {
+        let of = self.spectrum_key()?;
+        let live = self.spectra.live(&of, || self.spectrum_of(&of.frame).map(|s| s.0))?;
+        let key = (self.s.fft_mode, self.spectrum_hold.count);
+        let held = self.spectra.held(key, || self.spectrum_hold.result(self.s.fft_mode));
+        let unit = of.frame.settings.ch[of.source].unit();
+        Some((held.filter(|h| h.bin_hz == live.bin_hz).unwrap_or(live), unit))
     }
 
     /// The span of the spectrum computed in finer steps, when it holds fewer of the
     /// transform's steps than there are places to draw. Spectra held over captures
     /// are not computed again.
-    fn zoom_fft(&self, step: f64, from: f64, until: f64, places: usize) -> Option<spectrum::Zoomed> {
+    fn zoom_fft(&self, step: f64, from: f64, until: f64, places: usize) -> Option<Arc<spectrum::Zoomed>> {
         let narrow = (until - from) / step < places as f64;
         if !(self.s.fft_zoom && narrow && self.s.fft_mode == spectrum::TraceMode::Live) {
             return None;
         }
-        let f = self.frame.as_ref()?;
-        spectrum::zoom(self.spectrum_samples(f)?, f.dt, self.s.fft_window, from, until, places)
+        let of = self.spectrum_key()?;
+        self.spectra.zoom(&of, (from.to_bits(), until.to_bits(), places), || {
+            let f = &of.frame;
+            spectrum::zoom(self.spectrum_samples(f)?, f.dt, of.window, from, until, places)
+        })
     }
 
     /// The frequencies at the left and right edge of the spectrum.
@@ -433,7 +454,11 @@ impl OscApp {
 
     /// Lines of THD, SNR and the like for the capture on screen.
     pub(super) fn quality_text(&self) -> Option<String> {
-        let f = self.frame.as_ref()?;
+        let of = self.spectrum_key()?;
+        self.spectra.quality(&of, || self.judge_quality(&of.frame))
+    }
+
+    fn judge_quality(&self, f: &Frame) -> Option<String> {
         let c = self.s.fft_source.min(1);
         let d = self.spectrum_samples(f)?;
         let (lo, hi) = d.iter().fold((f32::MAX, f32::MIN), |(a, b), &v| (a.min(v), b.max(v)));
@@ -783,8 +808,16 @@ impl OscApp {
         if !self.s.fft || self.s.xy {
             return;
         }
-        let mut open = self.show_components;
-        tool_window("Frequency list").open(&mut open).default_size([360.0, 320.0]).show(ctx, |ui| {
+        tool_window("Frequency list").default_size([360.0, 320.0]).show(
+            self,
+            ctx,
+            |app| &mut app.show_components,
+            Self::components_body,
+        );
+    }
+
+    fn components_body(&mut self, ui: &mut Ui) {
+        contents(ui, |ui| {
             let Some((spec, unit)) = self.spectrum() else {
                 ui.label("No signal for the spectrum.");
                 return;
@@ -831,7 +864,6 @@ impl OscApp {
                 });
             });
         });
-        self.show_components = open;
     }
 
     /// Waveform (or XY) on top, with the zoom window and spectrum below when chosen.
