@@ -78,7 +78,7 @@ Questions and recommendations are in UI.md; do not start building before its
 - [x] Global style pass: palette (layered greys, grey screen background), radii,
       spacing, light theme check against contrast targets (palette contrast test in
       `theme.rs`; `OWNOSCOPE_THEME=light|light-screen` for screenshots; 2026-12-02)
-- [ ] Wheel over a control changes it (V/div, s/div, level) (contrast test: done)
+- [x] Wheel over a control changes it (V/div, s/div, trigger level; contrast test: done)
 - [ ] Fonts: bundle weights (Regular/Medium/SemiBold + readout face); check macOS,
       Windows and Linux screenshots
 - [ ] Icon font (bundle the Phosphor font file ourselves, no crate; UI.md section 7)

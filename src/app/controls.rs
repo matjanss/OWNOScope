@@ -78,11 +78,16 @@ fn condition_rows(
     ui.label(tr("Level"));
     ui.horizontal(|ui| {
         let (vd, unit) = (channel.vdiv(), channel.unit());
-        let level = |v| egui::DragValue::new(v).speed(vd * 0.02).custom_formatter(move |v, _| fmt_si(v, unit));
-        ui.add(level(&mut t.level));
+        fn level<'a>(v: &'a mut f64, vd: f64, unit: &'static str) -> egui::DragValue<'a> {
+            egui::DragValue::new(v).speed(vd * 0.02).custom_formatter(move |v, _| fmt_si(v, unit))
+        }
+        let field = ui.add(level(&mut t.level, vd, unit));
+        if let Some(steps) = wheel_steps(ui, field.rect) {
+            t.level += steps as f64 * vd * 0.1;
+        }
         let slope = t.kind == TrigKind::Slope;
         if slope {
-            ui.add(level(&mut t.level2)).on_hover_text(tr("The other level"));
+            ui.add(level(&mut t.level2, vd, unit)).on_hover_text(tr("The other level"));
         }
         let (name, hint) =
             if slope { ("20/80 %", tr("20 % and 80 % of the signal")) } else { ("50 %", tr("Middle of the signal")) };
@@ -267,7 +272,7 @@ impl OscApp {
                     ui.end_row();
 
                     ui.label(if ch.current { tr("Amps/div") } else { tr("Volts/div") });
-                    ui.horizontal(|ui| {
+                    let knob = ui.horizontal(|ui| {
                         if ui.small_button("−").clicked() && ch.vdiv_idx > 0 {
                             ch.vdiv_idx -= 1;
                         }
@@ -284,6 +289,7 @@ impl OscApp {
                             ch.vdiv_idx += 1;
                         }
                     });
+                    wheel_index(ui, knob.response.rect, &mut ch.vdiv_idx, VDIV.len());
                     ui.end_row();
 
                     ui.label("");
@@ -462,7 +468,7 @@ impl OscApp {
                 let st = &mut self.s.settings;
                 egui::Grid::new("hgrid").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
                     ui.label(tr("Time/div"));
-                    ui.horizontal(|ui| {
+                    let knob = ui.horizontal(|ui| {
                         if ui.small_button("−").clicked() && st.tdiv_idx > 0 {
                             st.tdiv_idx -= 1;
                         }
@@ -478,6 +484,7 @@ impl OscApp {
                             st.tdiv_idx += 1;
                         }
                     });
+                    wheel_index(ui, knob.response.rect, &mut st.tdiv_idx, TDIV.len());
                     ui.end_row();
 
                     ui.label(tr("Trigger point"));
@@ -1159,5 +1166,53 @@ impl OscApp {
                     }
                 });
             });
+    }
+}
+
+/// Whole wheel notches over `rect` (up is positive), taking them from the scroll area
+/// below so that the panel does not move as well.
+fn wheel_steps(ui: &Ui, rect: Rect) -> Option<i32> {
+    if !ui.rect_contains_pointer(rect) {
+        return None;
+    }
+    let dy = ui.input_mut(|i| std::mem::take(&mut i.smooth_scroll_delta.y));
+    let steps = (dy / 40.0).round() as i32;
+    // A small nudge (a touchpad) still moves one step.
+    (dy != 0.0).then_some(if steps == 0 { dy.signum() as i32 } else { steps })
+}
+
+/// The wheel over a stepper moves its index through a list (up is a larger value).
+fn wheel_index(ui: &Ui, rect: Rect, idx: &mut usize, len: usize) {
+    if let Some(steps) = wheel_steps(ui, rect) {
+        *idx = (*idx as i64 + steps as i64).clamp(0, len as i64 - 1) as usize;
+    }
+}
+
+#[cfg(test)]
+mod wheel_tests {
+    use super::*;
+
+    /// One notch of the wheel over the knob moves the index, and only over it.
+    #[test]
+    fn the_wheel_steps_through_a_list_over_the_knob_only() {
+        let ctx = egui::Context::default();
+        let mut idx;
+        let area = Rect::from_min_size(pos2(10.0, 10.0), vec2(100.0, 20.0));
+        for (pointer, scroll, want) in
+            [(pos2(50.0, 20.0), 40.0, 6), (pos2(50.0, 20.0), -40.0, 4), (pos2(300.0, 300.0), 40.0, 5)]
+        {
+            idx = 5;
+            let mut events = vec![egui::Event::PointerMoved(pointer)];
+            events.push(egui::Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Point,
+                delta: vec2(0.0, scroll),
+                phase: egui::TouchPhase::Move,
+                source: egui::MouseWheelSource::Unknown,
+                modifiers: Default::default(),
+            });
+            let input = egui::RawInput { events, ..Default::default() };
+            let _ = ctx.run_ui(input, |ui| wheel_index(ui, area, &mut idx, 10));
+            assert_eq!(idx, want, "{pointer:?} {scroll}");
+        }
     }
 }
