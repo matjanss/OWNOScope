@@ -469,12 +469,16 @@ impl OscApp {
             let mut save = false;
             ui.horizontal(|ui| {
                 let any = !rows.is_empty();
-                if ui.add_enabled(any, egui::Button::new("Copy")).on_hover_text("As tab-separated text").clicked() {
+                if ui
+                    .add_enabled(any, egui::Button::new(tr("Copy")))
+                    .on_hover_text(tr("As tab-separated text"))
+                    .clicked()
+                {
                     let lines: Vec<String> =
                         std::iter::once(heads.join("\t")).chain(rows.iter().map(|r| r.cells.join("\t"))).collect();
                     ui.ctx().copy_text(lines.join("\n"));
                 }
-                save = ui.add_enabled(any, egui::Button::new("Save CSV…")).clicked();
+                save = ui.add_enabled(any, egui::Button::new(tr("Save CSV…"))).clicked();
                 ui.label(RichText::new(count(rows.len(), "line")).weak());
             });
             if save {
@@ -515,8 +519,8 @@ impl OscApp {
         ui.horizontal(|ui| {
             ui.label(RichText::new(format!("CH{} threshold", c + 1)).color(colours.ch(c)));
             let th = &mut self.s.logic[c];
-            ui.selectable_value(&mut th.manual, false, "Auto").on_hover_text("In the middle of the signal");
-            if ui.selectable_label(th.manual, "Manual").clicked() && !th.manual {
+            ui.selectable_value(&mut th.manual, false, tr("Auto")).on_hover_text(tr("In the middle of the signal"));
+            if ui.selectable_label(th.manual, tr("Manual")).clicked() && !th.manual {
                 // Start from where the automatic threshold is now.
                 if let Some(l) = &now {
                     (th.level, th.hysteresis) = (l.level, l.hysteresis);
@@ -527,9 +531,9 @@ impl OscApp {
         let th = &mut self.s.logic[c];
         if th.manual {
             ui.horizontal(|ui| {
-                ui.label("Level");
+                ui.label(tr("Level"));
                 ui.add(value(&mut th.level, step, unit));
-                ui.label("Hysteresis");
+                ui.label(tr("Hysteresis"));
                 ui.add(value(&mut th.hysteresis, step, unit).range(0.0..=f64::MAX));
             });
         } else {
@@ -548,7 +552,7 @@ impl OscApp {
             .id_salt("Serial decode")
             .default_open(cfg!(test))
             .show(ui, |ui| {
-                ui.checkbox(&mut self.s.decode_on, "Decode");
+                ui.checkbox(&mut self.s.decode_on, tr("Decode"));
                 if !self.s.decode_on {
                     return;
                 }
@@ -563,7 +567,7 @@ impl OscApp {
                         self.s.uart.channels().to_vec()
                     }
                     Protocol::I2c => {
-                        ui.horizontal(|ui| channel_choice(ui, colours, "Clock (SCL)", &mut self.s.i2c.scl));
+                        ui.horizontal(|ui| channel_choice(ui, colours, tr("Clock (SCL)"), &mut self.s.i2c.scl));
                         ui.label(RichText::new(format!("Data (SDA) on CH{}", self.s.i2c.sda() + 1)).weak().small());
                         vec![0, 1]
                     }
@@ -574,19 +578,20 @@ impl OscApp {
                     Protocol::Can => {
                         let c = &mut self.s.can;
                         ui.horizontal(|ui| channel_choice(ui, colours, tr("Channel"), &mut c.channel));
-                        rate_choice(ui, "can_rate", "Bit rate", &mut c.rate, &can::RATES);
+                        rate_choice(ui, "can_rate", tr("Bit rate"), &mut c.rate, &can::RATES);
                         ui.horizontal(|ui| {
-                            ui.label("Dominant");
-                            ui.selectable_value(&mut c.dominant_high, false, "Low")
-                                .on_hover_text("A transceiver's receive line, or CAN_L");
-                            ui.selectable_value(&mut c.dominant_high, true, "High").on_hover_text("The CAN_H line");
+                            ui.label(tr("Dominant"));
+                            ui.selectable_value(&mut c.dominant_high, false, tr("Low"))
+                                .on_hover_text(tr("A transceiver's receive line, or CAN_L"));
+                            ui.selectable_value(&mut c.dominant_high, true, tr("High"))
+                                .on_hover_text(tr("The CAN_H line"));
                         });
                         vec![c.channel]
                     }
                     Protocol::Lin => {
                         let l = &mut self.s.lin;
                         ui.horizontal(|ui| channel_choice(ui, colours, tr("Channel"), &mut l.channel));
-                        rate_choice(ui, "lin_rate", "Baud rate", &mut l.baud, &lin::RATES);
+                        rate_choice(ui, "lin_rate", tr("Baud rate"), &mut l.baud, &lin::RATES);
                         vec![l.channel]
                     }
                     Protocol::OneWire => {
@@ -598,17 +603,17 @@ impl OscApp {
                 for c in channels {
                     self.threshold_rows(ui, c);
                 }
-                ui.checkbox(&mut self.s.logic_trace, "Show logic trace")
-                    .on_hover_text("The levels the decoder reads, with its thresholds as dashed lines");
-                ui.toggle_value(&mut self.show_decoded, "List")
-                    .on_hover_text("Everything decoded, with its time; can be copied or saved to a file");
+                ui.checkbox(&mut self.s.logic_trace, tr("Show logic trace"))
+                    .on_hover_text(tr("The levels the decoder reads, with its thresholds as dashed lines"));
+                ui.toggle_value(&mut self.show_decoded, tr("List"))
+                    .on_hover_text(tr("Everything decoded, with its time; can be copied or saved to a file"));
                 for (label, c, text) in self.reading().texts(&self.s) {
                     if ui.add_enabled(!text.is_empty(), egui::Button::new(label)).clicked() {
                         ui.ctx().copy_text(text.clone());
                     }
                     ui.add(egui::Label::new(RichText::new(text).monospace().small().color(colours.ch(c))).wrap());
                 }
-                ui.label(RichText::new("Decodes what is on screen. Stop to read it at leisure.").weak().small());
+                ui.label(RichText::new(tr("Decodes what is on screen. Stop to read it at leisure.")).weak().small());
             });
     }
 
@@ -620,11 +625,11 @@ impl OscApp {
             ui.horizontal(|ui| {
                 ui.selectable_value(&mut u.channel, 0, RichText::new("CH1").color(colours.ch(0)));
                 ui.selectable_value(&mut u.channel, 1, RichText::new("CH2").color(colours.ch(1)));
-                ui.selectable_value(&mut u.channel, decode::BOTH, "Both")
-                    .on_hover_text("Two lines in the same format, such as send and receive");
+                ui.selectable_value(&mut u.channel, decode::BOTH, tr("Both"))
+                    .on_hover_text(tr("Two lines in the same format, such as send and receive"));
             });
             ui.end_row();
-            ui.label("Baud rate");
+            ui.label(tr("Baud rate"));
             let name = |b: u32| if b == 0 { tr("Automatic").into() } else { b.to_string() };
             egui::ComboBox::from_id_salt("baud").width(110.0).selected_text(name(u.baud)).show_ui(ui, |ui| {
                 for b in std::iter::once(0).chain(decode::BAUD_RATES) {
@@ -632,36 +637,36 @@ impl OscApp {
                 }
             });
             ui.end_row();
-            ui.label("Data bits");
+            ui.label(tr("Data bits"));
             ui.horizontal(|ui| {
                 for bits in 5..=9 {
                     ui.selectable_value(&mut u.data_bits, bits, bits.to_string());
                 }
             });
             ui.end_row();
-            ui.label("Parity");
+            ui.label(tr("Parity"));
             ui.horizontal(|ui| {
-                ui.selectable_value(&mut u.parity, Parity::None, "None");
-                ui.selectable_value(&mut u.parity, Parity::Even, "Even");
-                ui.selectable_value(&mut u.parity, Parity::Odd, "Odd");
+                ui.selectable_value(&mut u.parity, Parity::None, tr("None"));
+                ui.selectable_value(&mut u.parity, Parity::Even, tr("Even"));
+                ui.selectable_value(&mut u.parity, Parity::Odd, tr("Odd"));
             });
             ui.end_row();
-            ui.label("Stop bits");
+            ui.label(tr("Stop bits"));
             ui.horizontal(|ui| {
                 ui.selectable_value(&mut u.stop_bits, 1, "1");
                 ui.selectable_value(&mut u.stop_bits, 2, "2");
             });
             ui.end_row();
-            ui.label("Bit order");
+            ui.label(tr("Bit order"));
             ui.horizontal(|ui| {
-                ui.selectable_value(&mut u.msb_first, false, "LSB first").on_hover_text("The usual order");
-                ui.selectable_value(&mut u.msb_first, true, "MSB first");
+                ui.selectable_value(&mut u.msb_first, false, tr("LSB first")).on_hover_text(tr("The usual order"));
+                ui.selectable_value(&mut u.msb_first, true, tr("MSB first"));
             });
             ui.end_row();
-            ui.label("Idle level");
+            ui.label(tr("Idle level"));
             ui.horizontal(|ui| {
-                ui.selectable_value(&mut u.inverted, false, "High").on_hover_text("Logic-level serial");
-                ui.selectable_value(&mut u.inverted, true, "Low").on_hover_text("RS-232 levels");
+                ui.selectable_value(&mut u.inverted, false, tr("High")).on_hover_text(tr("Logic-level serial"));
+                ui.selectable_value(&mut u.inverted, true, tr("Low")).on_hover_text(tr("RS-232 levels"));
             });
             ui.end_row();
         });
@@ -672,26 +677,27 @@ impl OscApp {
         let step = self.st().tdiv() / 100.0;
         let s = &mut self.s.spi;
         egui::Grid::new("spigrid").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
-            channel_choice(ui, colours, "Clock", &mut s.clock);
+            channel_choice(ui, colours, tr("Clock"), &mut s.clock);
             ui.end_row();
-            ui.label("Read on");
+            ui.label(tr("Read on"));
             ui.horizontal(|ui| {
-                ui.selectable_value(&mut s.falling, false, "↑ Rising").on_hover_text("SPI modes 0 and 3");
-                ui.selectable_value(&mut s.falling, true, "↓ Falling").on_hover_text("SPI modes 1 and 2");
+                ui.selectable_value(&mut s.falling, false, tr("↑ Rising")).on_hover_text(tr("SPI modes 0 and 3"));
+                ui.selectable_value(&mut s.falling, true, tr("↓ Falling")).on_hover_text(tr("SPI modes 1 and 2"));
             });
             ui.end_row();
-            ui.label("Bit order");
+            ui.label(tr("Bit order"));
             ui.horizontal(|ui| {
-                ui.selectable_value(&mut s.msb_first, true, "MSB first").on_hover_text("The usual order");
-                ui.selectable_value(&mut s.msb_first, false, "LSB first");
+                ui.selectable_value(&mut s.msb_first, true, tr("MSB first")).on_hover_text(tr("The usual order"));
+                ui.selectable_value(&mut s.msb_first, false, tr("LSB first"));
             });
             ui.end_row();
-            ui.label("Word length");
+            ui.label(tr("Word length"));
             ui.add(egui::DragValue::new(&mut s.bits).speed(0.1).range(spi::BITS).suffix(" bits"));
             ui.end_row();
-            ui.label("Pause");
+            ui.label(tr("Pause"));
             ui.horizontal(|ui| {
-                if ui.selectable_label(s.pause == 0.0, "Auto").on_hover_text("From the clock period").clicked() {
+                if ui.selectable_label(s.pause == 0.0, tr("Auto")).on_hover_text(tr("From the clock period")).clicked()
+                {
                     s.pause = 0.0;
                 }
                 ui.add(
@@ -700,7 +706,7 @@ impl OscApp {
                         .range(0.0..=10.0)
                         .custom_formatter(|v, _| if v > 0.0 { fmt_si(v, "s") } else { "--".into() }),
                 )
-                .on_hover_text("A word ends where the clock rests longer than this");
+                .on_hover_text(tr("A word ends where the clock rests longer than this"));
             });
             ui.end_row();
         });

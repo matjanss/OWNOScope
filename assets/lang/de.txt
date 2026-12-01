@@ -2199,3 +2199,114 @@ Verzögerung CH{}{} → CH{}{}
 
 mean {}   min {}   max {}   σ {}   n = {}
 Mittel {}   min {}   max {}   σ {}   n = {}
+
+A transceiver's receive line, or CAN_L
+Die Empfangsleitung eines Transceivers oder CAN_L
+
+A word ends where the clock rests longer than this
+Ein Wort endet, wo der Takt länger als so ruht
+
+Baud rate
+Baudrate
+
+Bit order
+Bitreihenfolge
+
+Both
+Beide
+
+Clock
+Takt
+
+Clock (SCL)
+Takt (SCL)
+
+Data bits
+Datenbits
+
+Decode
+Dekodieren
+
+Decodes what is on screen. Stop to read it at leisure.
+Dekodiert, was auf dem Bildschirm ist. Zum Lesen in Ruhe anhalten.
+
+Dominant
+Dominant
+
+Even
+Gerade
+
+Everything decoded, with its time; can be copied or saved to a file
+Alles Dekodierte mit Zeit; kann kopiert oder gespeichert werden
+
+From the clock period
+Aus der Taktperiode
+
+Hysteresis
+Hysterese
+
+Idle level
+Ruhepegel
+
+In the middle of the signal
+In der Mitte des Signals
+
+LSB first
+LSB zuerst
+
+List
+Liste
+
+Logic-level serial
+Seriell mit Logikpegeln
+
+MSB first
+MSB zuerst
+
+Manual
+Von Hand
+
+None
+Keine
+
+Odd
+Ungerade
+
+Parity
+Parität
+
+Pause
+Pause
+
+RS-232 levels
+RS-232-Pegel
+
+Read on
+Lesen bei
+
+SPI modes 0 and 3
+SPI-Modi 0 und 3
+
+SPI modes 1 and 2
+SPI-Modi 1 und 2
+
+Show logic trace
+Logikkurve zeigen
+
+Stop bits
+Stoppbits
+
+The CAN_H line
+Die CAN_H-Leitung
+
+The levels the decoder reads, with its thresholds as dashed lines
+Die Pegel, die der Dekoder liest, mit seinen Schwellen gestrichelt
+
+The usual order
+Die übliche Reihenfolge
+
+Two lines in the same format, such as send and receive
+Zwei Leitungen im gleichen Format, etwa Senden und Empfangen
+
+Word length
+Wortlänge

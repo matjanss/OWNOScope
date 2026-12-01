@@ -2199,3 +2199,114 @@ Retard CH{}{} → CH{}{}
 
 mean {}   min {}   max {}   σ {}   n = {}
 moy. {}   min {}   max {}   σ {}   n = {}
+
+A transceiver's receive line, or CAN_L
+La ligne de réception d'un émetteur-récepteur, ou CAN_L
+
+A word ends where the clock rests longer than this
+Un mot finit là où l'horloge s'arrête plus longtemps que cela
+
+Baud rate
+Débit en bauds
+
+Bit order
+Ordre des bits
+
+Both
+Les deux
+
+Clock
+Horloge
+
+Clock (SCL)
+Horloge (SCL)
+
+Data bits
+Bits de données
+
+Decode
+Décoder
+
+Decodes what is on screen. Stop to read it at leisure.
+Décode ce qui est à l'écran. Arrêtez pour lire à loisir.
+
+Dominant
+Dominant
+
+Even
+Paire
+
+Everything decoded, with its time; can be copied or saved to a file
+Tout ce qui est décodé, avec son temps ; copiable ou enregistrable
+
+From the clock period
+D'après la période d'horloge
+
+Hysteresis
+Hystérésis
+
+Idle level
+Niveau de repos
+
+In the middle of the signal
+Au milieu du signal
+
+LSB first
+LSB en tête
+
+List
+Liste
+
+Logic-level serial
+Série à niveaux logiques
+
+MSB first
+MSB en tête
+
+Manual
+Manuel
+
+None
+Aucune
+
+Odd
+Impaire
+
+Parity
+Parité
+
+Pause
+Pause
+
+RS-232 levels
+Niveaux RS-232
+
+Read on
+Lire sur
+
+SPI modes 0 and 3
+Modes SPI 0 et 3
+
+SPI modes 1 and 2
+Modes SPI 1 et 2
+
+Show logic trace
+Montrer la trace logique
+
+Stop bits
+Bits d'arrêt
+
+The CAN_H line
+La ligne CAN_H
+
+The levels the decoder reads, with its thresholds as dashed lines
+Les niveaux que lit le décodeur, avec ses seuils en pointillés
+
+The usual order
+L'ordre habituel
+
+Two lines in the same format, such as send and receive
+Deux lignes au même format, comme émission et réception
+
+Word length
+Longueur des mots
