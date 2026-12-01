@@ -45,10 +45,13 @@ Of little weight, some perhaps no bugs at all; the auto set ones are well known 
       "auto set 100000 Hz" fails now and then because of it
 - [ ] Seen once: opening the scope straight after another program used it ended in
       "USB read failed: device disconnected" (probably the kernel's serial driver
-      coming back). Try again before giving up
+      coming back). Try again before giving up. Not rare: 5 of 24 bench starts in
+      quick succession on 2026-12-01
 - [ ] Bench case "averaging" fails now and then: the 100 kHz sine with Average 16 keeps
       94 to 97 % of its size, and the limit is 95 % (ten samples a period, aligned to
       whole samples). Align finer for this, or widen the limit
+- [ ] Bench case "auto ranging" failed once in a full run (2026-12-01, "1 changes to
+      settings that fitted"); eight runs alone passed
 - [ ] Bench case "scpi over tcp" once read CH2's square wave at 4.32 Vpp for 3.3
       (2026-11-30, in the full run; three runs alone passed). Find out whether auto set
       left a range or a capture was taken while settling
