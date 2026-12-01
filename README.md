@@ -737,6 +737,11 @@ download mark first:
 Command line options go to the program inside the app:
 `"OWNO Scope.app/Contents/MacOS/ownoscope" --probe`.
 
+On Linux, `./install-desktop-entry.sh` from the unpacked package adds OWNO Scope with
+its icon to the applications menu; Wayland shows a window's icon only that way. Built
+from source: `packaging/linux/install-desktop-entry.sh target/release/ownoscope`.
+Run it again after moving the program.
+
 ## Build
 
 Install Rust (https://rustup.rs), then in this folder:

@@ -240,6 +240,7 @@ fn main() -> eframe::Result {
 
     let mut viewport = egui::ViewportBuilder::default()
         .with_title("OWNO Scope")
+        .with_icon(app::icon())
         .with_inner_size([1360.0, 820.0])
         .with_min_inner_size([900.0, 560.0]);
     if screenshot.is_some() {

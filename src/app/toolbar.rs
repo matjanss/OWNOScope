@@ -5,7 +5,7 @@ use super::*;
 impl OscApp {
     pub(super) fn top_bar(&mut self, ui: &mut Ui) {
         ui.horizontal(|ui| {
-            ui.label(RichText::new("OWNO Scope").strong().size(16.0));
+            self.wordmark.show(ui);
             ui.separator();
             let running = self.st().running;
             let (txt, col) = if running {

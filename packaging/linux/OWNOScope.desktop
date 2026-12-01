@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=OWNO Scope
+Comment=Viewer for the OWON VDS1022 oscilloscope
+Exec=ownoscope
+Icon=ownoscope
+Terminal=false
+Categories=Science;Electronics;
+StartupWMClass=OWNOScope

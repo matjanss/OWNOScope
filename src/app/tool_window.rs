@@ -60,7 +60,9 @@ impl<'a> ToolWindow<'a> {
         }
         let builder = ViewportBuilder::default()
             .with_title(format!("{} — OWNO Scope", self.title))
-            .with_app_id("ownoscope")
+            // The same as the main window's, so that one desktop entry fits both.
+            .with_app_id("OWNOScope")
+            .with_icon(super::brand::icon())
             .with_inner_size(self.size)
             .with_min_inner_size(vec2(280.0, 160.0));
         let id = ViewportId::from_hash_of(self.title);
