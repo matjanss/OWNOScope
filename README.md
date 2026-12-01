@@ -2,6 +2,10 @@
   <img src="assets/images/logo-wordmark.png" alt="OWNO Scope" width="640">
 </p>
 
+<p align="center">
+  <img src="assets/images/screenshot.png" alt="The OWNO Scope window with two live channels, and the spectrogram and Bode plot in windows of their own">
+</p>
+
 The name is a play on "Oh no!": OWON → OW NO → "Oh no!".
 
 A small, native viewer for the OWON VDS1022 / VDS1022i USB oscilloscope.
