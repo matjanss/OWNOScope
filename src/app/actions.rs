@@ -173,7 +173,7 @@ impl OscApp {
 
     pub(super) fn open_capture(&mut self) {
         let dialog = rfd::FileDialog::new()
-            .add_filter("Captures", &["csv", "CSV", "bin", "BIN", "cap", "CAP"])
+            .add_filter("Captures", &["csv", "CSV", "bin", "BIN", "cap", "CAP", "oszi", "wav", "WAV"])
             .add_filter("All files", &["*"]);
         let Some(path) = dialog.pick_file() else {
             return;
@@ -371,7 +371,12 @@ pub fn read_series(path: &std::path::Path, fallback: Settings) -> Result<Vec<exp
     if crate::vendor::recognises(&data) {
         return crate::vendor::read(&data, fallback);
     }
-    let text = String::from_utf8(data).map_err(|_| "not a text file, nor one of OWON's BIN or CAP files")?;
+    if crate::signal_files::recognises(&data) {
+        let signal = crate::signal_files::read(&data)?;
+        return crate::signal_files::capture(signal, fallback).map(|c| vec![c]);
+    }
+    let text = String::from_utf8(data)
+        .map_err(|_| "not a text file, nor an .oszi or WAV file, nor one of OWON's BIN or CAP files")?;
     export::from_series(&text, fallback)
 }
 

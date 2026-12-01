@@ -40,6 +40,7 @@ mod search;
 mod selftest;
 mod server;
 mod settings;
+mod signal_files;
 mod softtrig;
 mod spectrogram;
 mod spectrum;

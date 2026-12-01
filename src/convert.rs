@@ -4,13 +4,15 @@
 
 use crate::acquisition::Frame;
 use crate::settings::Settings;
+use crate::signal_files;
 
 /// The formats, with the ending of their files and what they are called.
-pub const FORMATS: [(Format, &str, &str); 4] = [
+pub const FORMATS: [(Format, &str, &str); 5] = [
     (Format::Text, "txt", "Text (tab separated)"),
     (Format::Excel, "xlsx", "Excel sheet"),
     (Format::Numpy, "npy", "NumPy array"),
     (Format::Wav, "wav", "WAV sound"),
+    (Format::Oszi, "oszi", "Oszi Waveform Analyzer"),
 ];
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -19,6 +21,7 @@ pub enum Format {
     Excel,
     Numpy,
     Wav,
+    Oszi,
 }
 
 /// The part of a capture on screen as columns of numbers.
@@ -60,7 +63,19 @@ pub fn convert(f: &Frame, view: &Settings, format: Format) -> Result<Vec<u8>, St
         Format::Excel => excel(&t),
         Format::Numpy => Ok(numpy(&t)),
         Format::Wav => wav(&t, f.dt),
+        Format::Oszi => oszi(&t, f),
     }
+}
+
+/// The channels as an .oszi file, with the names they have.
+fn oszi(t: &Table, f: &Frame) -> Result<Vec<u8>, String> {
+    let mut signal = signal_files::Signal { dt: f.dt, ch: [None, None], names: Default::default() };
+    let mut columns = t.columns[1..].iter();
+    for c in (0..2).filter(|&c| f.ch[c].is_some()) {
+        signal.ch[c] = columns.next().map(|d| d.iter().map(|&v| v as f32).collect());
+        signal.names[c] = f.settings.channel_label(c).to_string();
+    }
+    signal_files::write_oszi(&signal)
 }
 
 /// A number as it stands in a file; nothing where there is none.

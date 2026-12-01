@@ -31,7 +31,11 @@ Narrow audience.
 - [ ] XY replay like a phosphor screen, for oscilloscope music (OWA, SW)
 - [ ] Sound card input and audio files as signal sources (OWA, SW)
 - [ ] Cut, paste and delete stretches of a capture (OWA, SW)
-- [ ] Read and write .oszi files, Oszi Waveform Analyzer's open format (OWA, SW)
+- [x] Read and write .oszi files, Oszi Waveform Analyzer's open format (OWA, SW)
+      Done: "Open capture…" and `--open` read them, File → Export writes them
+      (`src/signal_files.rs`): the first two channels, up to 4 million samples.
+      Read all of that program's sample files; a file of ours has not been opened in
+      it (Windows program).
 
 ### Run 16: bugs and shaky bench cases
 Of little weight, some perhaps no bugs at all; the auto set ones are well known (decided
