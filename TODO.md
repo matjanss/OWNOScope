@@ -91,6 +91,9 @@ Of little weight, some perhaps no bugs at all; the auto set ones are well known 
 - [ ] Bench case "scpi over tcp" once read CH2's square wave at 4.32 Vpp for 3.3
       (2026-11-30, in the full run; three runs alone passed). Find out whether auto set
       left a range or a capture was taken while settling
+- [ ] Bench case "can extended" fails a third to half of the time with "the bit rate was
+      not found" (2026-11-30, also on the build from before runs 9 to 11). Find out
+      whether the decoder's rate search or the captured stretch is at fault
 - [ ] More bench cases: sensitivities and small signals (needs a resistor divider)
 
 ## Blocked

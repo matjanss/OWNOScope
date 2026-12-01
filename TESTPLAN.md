@@ -217,6 +217,9 @@ lanes.
 | 2026-11-30 | After run 11, all 140 bench cases (in two parts), CH2 still on the probe compensation output: 74 passed, 64 failed and 2 ("bode sweep delay", "bode sweep sine") never ended. Every failure needs the generator on CH2, as a signal or (serial cases) as the trigger marker. Seen twice between runs started at once, one after a stopped run: "unexpected flash header 0xd6d6", "device disconnected" | Rerun with CH2 wired |
 | 2026-11-30 | Run 11: the sweep's new source interface set the test generator (square 2 kHz, sine 1 kHz at 6 dB down, off) | Pass |
 
+| 2026-11-30 | After runs 9 to 11 with CH2 back on GPIO26, full `--bench` on the final build: 137 of 140 (441 s). Failed: "auto set 100000 Hz", "auto set on CH2" (both known) and "can extended" | Pass but for known and shaky cases |
+| 2026-11-30 | "can extended" repeated, in turn on a build from before runs 9 to 11 and on the new one: 15 of 30 and 10 of 30 end in "the bit rate was not found" (another 8 of 20 on the new build). So not from these runs | Shaky (see TODO.md) |
+
 **The generator as a reference.** Frequencies, duty cycles, delays and serial data are
 reliable. Levels are not: the DAC read 0.08 V for 0 and 2.40 V for 2.5. Its sine runs
 from an internal oscillator (891 Hz for 1000 Hz). Pulses read 25 to 50 ns wide of what
@@ -648,12 +651,7 @@ not reported one by one.)
 - [ ] A generator's sync output on the multi port, "Capture on its sync": the sweep runs
       and the phase is the same as without it. With the wire off it gives up and says
       why.
-- [ ] Test generator, with CH2 wired to GPIO26 again: `--bench bode`, and a sine sweep
-      with two levels.
-
-### Rewire first
-- [ ] **CH2 back on GPIO26** (it was on the probe compensation output on 2026-11-30),
-      then the whole `--bench`: 140 cases. It covers CH2 after runs 9 to 11.
+- [ ] Test generator: a sine sweep in the window with two levels.
 
 ### Other platforms
 - [x] macOS (M4): download the release package; the scope connects, firmware downloads,
