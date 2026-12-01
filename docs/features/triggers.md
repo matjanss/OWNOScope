@@ -44,6 +44,10 @@ normal choice.
 
 ### Pulse
 
+![A train of pulses of 10, 20, 50 and 10 µs, untriggered by width: the display starts at any rising edge.](../images/trigger-pulse-all.png)
+
+![The same train with a pulse trigger set to "longer than 30 µs": every capture starts on the 50 µs pulse.](../images/trigger-pulse.png)
+
 Fires on a pulse of a certain width: **positive** or **negative**, **longer than**,
 **about** or **shorter than** a width from 30 ns to 10 s. The trigger moment is the
 end of the pulse. Use it to find a glitch (shorter than) or a stuck line (longer than)
@@ -91,6 +95,8 @@ with nothing wired the scope stops triggering on the channels, as it should. Che
 voltage the port takes in the scope's manual before connecting anything.
 
 ## Alternate
+
+![Alternate trigger: CH1 (1 kHz) and CH2 (3 kHz) each have their own trigger and are held still at the same time.](../images/trigger-alternate.png)
 
 **Alternate** gives each channel its own type, edge, level, width and holdoff, for two
 signals that have nothing to do with each other: both stand still.

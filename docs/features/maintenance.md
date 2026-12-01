@@ -11,6 +11,8 @@
 
 ## Probe compensation
 
+![The probe compensation window, with a square wave from the test generator standing in for the probe output.](../images/probe-compensation.png)
+
 A ×10 probe has a small adjustment that must match the scope's input. Set wrong, it
 rounds or exaggerates the edges and makes high frequencies read wrong.
 

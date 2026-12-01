@@ -26,6 +26,8 @@ pioarduino / PlatformIO) and lists all its commands.
 
 ## Setting a signal
 
+![What `ownoscope --siggen "clear; uart 1 9600 8N1 48 65 6c 6c 6f 21; run"` looks like on the scope with the UART decoder on.](../images/decode-uart.png)
+
     ownoscope --siggen "square 1 1k"                        # 1 kHz on CH1
     ownoscope --siggen "pair 10k delay=2us"                 # both, CH2 later
     ownoscope --siggen "clear; uart 1 9600 8N1 48 69; run"  # serial text

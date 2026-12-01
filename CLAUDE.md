@@ -111,6 +111,8 @@ commands over USB serial; commands in its README. In that folder: `pio test -e n
   decoding or auto set, and add a case for new features the generator can feed.
 
 ## Manual
+Pictures: `tools/docshots.py [name…]` (needs the scope and the generator wired up; see
+`docs/development.md`). `--screenshot` embeds the views in the window.
 `docs/` is the user manual (index: `docs/README.md`); `README.md` only describes and
 links. A changed function changes its page, and the table of what has been tested in
 `docs/about.md`. Release packages carry the manual (`.github/workflows/release.yml`).

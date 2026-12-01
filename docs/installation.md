@@ -137,6 +137,8 @@ The images are kept here:
 
 ## Check the connection
 
+![A working connection in the status line.](images/status-connected.png)
+
     ownoscope --probe
 
 This opens the scope without a window, loads the firmware if needed, takes one capture

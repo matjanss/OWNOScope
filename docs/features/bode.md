@@ -55,6 +55,8 @@ screen (five or more are better).
 
 ## Reading the result
 
+![A Bode plot made from captures: a square wave on both channels, with the software low-pass at 3 kHz on CH2. The filter is zero-phase, so the phase stays flat.](../images/bode.png)
+
 Phase is negative where CH2 lags. Under the plot the program states the margins of an
 open loop, where the points allow:
 

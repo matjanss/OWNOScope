@@ -29,6 +29,8 @@ cursors, readings, spectrum and decoding work on any of them.
 
 ## Search
 
+![The search window.](../images/search.png)
+
 **Search…** (in the history box) finds events in the kept captures or in the one on
 screen. It stops the scope.
 
@@ -49,6 +51,8 @@ With "Measure between them" on, only that stretch of each capture is searched.
 the period, width or Vpp.
 
 ## Mask test
+
+![The mask test window.](../images/mask.png)
 
 A mask test checks every capture against limits and counts passes and failures. Use it
 for production checks, or to leave the scope watching for a fault.

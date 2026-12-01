@@ -67,6 +67,10 @@ so that a repeating signal stands still. See [Triggers](features/triggers.md).
 
 ## The status line
 
+![The status line with the scope connected: the board, the serial number and the capture rate.](images/status-connected.png)
+
+![Without a scope the line says so and the demo signal is shown.](images/status-demo.png)
+
 | It says | Meaning |
 | --- | --- |
 | Scope connected | The scope is in use; its serial number and board version follow |

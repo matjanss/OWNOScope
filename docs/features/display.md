@@ -31,6 +31,8 @@ on a stopped capture.
 
 ## Lines, dots and persistence
 
+![Graded persistence: CH2 (1.003 kHz, filtered) is not locked to the trigger on CH1 (1 kHz), so it smears across the screen; colours show how often the signal passes.](../images/persistence.png)
+
 In the **Display** box:
 
 | Setting | What it does |
@@ -51,6 +53,8 @@ Timed and graded persistence start again when ranges, timebase or trigger point 
 hold still while stopped, and are not shown in the XY view, which keeps the last 10.
 
 ## XY view
+
+![XY view of two filtered square waves 1/8 period apart, drawn as a phosphor screen.](../images/xy.png)
 
 Tick **XY: CH1 against CH2** to draw CH1 across and CH2 up, with no time axis. Both
 channels must be on. Uses:
@@ -86,6 +90,10 @@ and how much of it leaves the room set in the
 [the other unit](acquisition.md#measuring-current).
 
 ## Appearance and language
+
+![The light appearance, with a light scope screen.](../images/theme-light.png)
+
+![The same window in German.](../images/language-german.png)
 
 File → **Settings…**:
 

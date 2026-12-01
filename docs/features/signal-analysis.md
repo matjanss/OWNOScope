@@ -10,6 +10,8 @@ All work on what is on screen.
 
 ## Eye diagram
 
+![The eye of a 100 kbit/s serial line, with bit rate, eye height and width, and jitter.](../images/eye.png)
+
 "Eye diagram…" lays the bits of a serial signal on top of each other. In a good signal
 an open "eye" appears in the middle: there is a clear moment and level at which every
 bit can be read. Noise narrows the eye from top and bottom, timing variation from the
@@ -36,6 +38,8 @@ asynchronous links such as UART work.
 
 ## Jitter
 
+![Jitter of a 20 kHz square wave: statistics of period, cycle to cycle and widths, and the histogram.](../images/jitter.png)
+
 "Jitter…" times the edges of one signal over many captures, to show how steady a clock
 or pulse train is.
 
@@ -54,6 +58,8 @@ only good to about a sample, and noise on a slow edge adds jitter too. **Measure
 source first to learn the floor**, and compare with that.
 
 ## Power
+
+![Ripple and harmonics at 50 Hz.](../images/power.png)
 
 "Power…" reads the capture on screen. Overloaded captures give wrong readings, and the
 window warns.
