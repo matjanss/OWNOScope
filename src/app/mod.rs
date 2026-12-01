@@ -36,6 +36,7 @@ mod controls;
 mod counter_window;
 mod decoding;
 mod display;
+mod editing;
 mod eye_window;
 mod firmware_dialog;
 mod history_bar;
@@ -536,6 +537,7 @@ pub struct OscApp {
     /// Whether the window is dark, as last drawn.
     dark: bool,
     windows: tool_window::Windows,
+    editing: editing::Editing,
 }
 
 /// The program as the window system sees it. The views that have windows of their own
@@ -702,6 +704,7 @@ impl OscApp {
             screen: Default::default(),
             dark: true,
             windows: Default::default(),
+            editing: Default::default(),
             image_request: None,
             report_request: None,
             report_outcome: Default::default(),
@@ -1621,6 +1624,31 @@ mod tests {
             let mut output = ctx.run_ui(input, |ui| app.draw(ui));
             output.textures_delta.clear();
         }
+        app.close();
+    }
+
+    #[test]
+    fn a_capture_is_edited_between_the_cursors_and_run_goes_back() {
+        let mut app = draw(Saved { cursor_mode: CursorMode::Time, ..Default::default() }, [1360.0, 820.0]);
+        app.s.settings.running = false;
+        let st = *app.st();
+        let span = st.t_right() - st.t_left();
+        app.s.cursor_t = [st.t_left() + span * 0.25, st.t_left() + span * 0.5];
+        let len = |app: &OscApp| app.frame.as_ref().unwrap().ch[0].as_ref().unwrap().len();
+        let whole = len(&app);
+        app.edit_capture(editing::Edit::Cut);
+        let cut = len(&app);
+        assert!(cut < whole && app.opened.is_some(), "{cut} {whole}");
+        app.edit_capture(editing::Edit::Paste);
+        assert_eq!(len(&app), whole);
+        app.undo_edit();
+        assert_eq!(len(&app), cut);
+        app.undo_edit();
+        assert_eq!(len(&app), whole);
+        app.edit_capture(editing::Edit::Keep);
+        assert_eq!(len(&app), whole - cut);
+        app.close_capture();
+        assert!(app.opened.is_none());
         app.close();
     }
 

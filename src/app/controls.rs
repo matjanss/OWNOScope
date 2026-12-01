@@ -781,6 +781,7 @@ impl OscApp {
     }
 
     pub(super) fn math_cursor_box(&mut self, ui: &mut Ui) {
+        let mut editing = false;
         let colours = self.ui_colours();
         egui::CollapsingHeader::new(RichText::new(tr("Math & cursors")).strong())
             .id_salt("Math & cursors")
@@ -870,6 +871,10 @@ impl OscApp {
                     ui.checkbox(&mut self.s.gate, tr("Measure between them")).on_hover_text(tr(
                         "Readings, statistics, delay and spectrum use only this stretch of the signal",
                     ));
+                    editing = true;
+                }
+                if editing {
+                    self.editing_rows(ui);
                 }
             });
     }

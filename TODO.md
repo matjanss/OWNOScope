@@ -30,7 +30,10 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 Narrow audience.
 - [ ] XY replay like a phosphor screen, for oscilloscope music (OWA, SW)
 - [ ] Sound card input and audio files as signal sources (OWA, SW)
-- [ ] Cut, paste and delete stretches of a capture (OWA, SW)
+- [x] Cut, paste and delete stretches of a capture (OWA, SW)
+      Done: "Edit" under the time cursors while stopped: cut, copy, paste at the first
+      cursor, delete, keep only, undo (`src/edit.rs`). The edited capture is shown
+      like an opened file; only the capture on screen is edited, not the history.
 - [x] Read and write .oszi files, Oszi Waveform Analyzer's open format (OWA, SW)
       Done: "Open capture…" and `--open` read them, File → Export writes them
       (`src/signal_files.rs`): the first two channels, up to 4 million samples.

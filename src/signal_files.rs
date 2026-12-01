@@ -225,7 +225,7 @@ fn read_oszi(data: &[u8]) -> Result<Signal, String> {
     }
     // Its text: a count, then that many 16 bit characters.
     let count = u16::from_le_bytes(r.array()?) as usize;
-    let units: Vec<u16> = r.bytes(2 * count)?.chunks_exact(2).map(|b| u16::from_le_bytes([b[0], b[1]])).collect();
+    let units: Vec<u16> = r.bytes(2 * count)?.as_chunks::<2>().0.iter().map(|&b| u16::from_le_bytes(b)).collect();
     let text = String::from_utf16_lossy(&units);
     let names: Vec<&str> = text.split('\n').collect();
     r.bytes(total)?;

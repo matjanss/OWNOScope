@@ -2379,3 +2379,42 @@ Point d'échantillonnage des données rapides d'une trame FD
 
 Where in a bit it is read: the sample point
 Où dans le bit on lit : le point d'échantillonnage
+
+Cut
+Couper
+
+Delete
+Supprimer
+
+Edit
+Modifier
+
+Keep only
+Garder seul
+
+Paste
+Coller
+
+Put the remembered stretch in at the first cursor
+Insérer le tronçon retenu au premier curseur
+
+Remember the stretch between the cursors
+Retenir le tronçon entre les curseurs
+
+Stop first; Paste needs something copied
+Arrêtez d'abord ; coller demande une copie
+
+Take the stretch between the cursors out
+Ôter le tronçon entre les curseurs
+
+Take the stretch between the cursors out, and remember it
+Ôter le tronçon entre les curseurs et le retenir
+
+Throw away all but the stretch between the cursors
+Jeter tout sauf le tronçon entre les curseurs
+
+Undo
+Annuler la modification
+
+{} samples remembered
+{} échantillons retenus

@@ -16,6 +16,7 @@ mod correction;
 mod counter;
 mod decode;
 mod demo;
+mod edit;
 mod export;
 mod eye;
 mod firmware;

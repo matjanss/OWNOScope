@@ -2379,3 +2379,42 @@ Abtastzeitpunkt der schnellen Daten eines FD-Rahmens
 
 Where in a bit it is read: the sample point
 Wo im Bit gelesen wird: der Abtastzeitpunkt
+
+Cut
+Ausschneiden
+
+Delete
+Löschen
+
+Edit
+Bearbeiten
+
+Keep only
+Nur behalten
+
+Paste
+Einfügen
+
+Put the remembered stretch in at the first cursor
+Den gemerkten Abschnitt am ersten Cursor einfügen
+
+Remember the stretch between the cursors
+Den Abschnitt zwischen den Cursorn merken
+
+Stop first; Paste needs something copied
+Erst anhalten; Einfügen braucht etwas Kopiertes
+
+Take the stretch between the cursors out
+Den Abschnitt zwischen den Cursorn entfernen
+
+Take the stretch between the cursors out, and remember it
+Den Abschnitt zwischen den Cursorn entfernen und merken
+
+Throw away all but the stretch between the cursors
+Alles außer dem Abschnitt zwischen den Cursorn verwerfen
+
+Undo
+Rückgängig
+
+{} samples remembered
+{} Abtastwerte gemerkt
