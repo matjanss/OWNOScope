@@ -248,7 +248,7 @@ impl OscApp {
         }
         // A channel that is off keeps its place, greyed out.
         let color = if on { color } else { ui.visuals().weak_text_color() };
-        egui::CollapsingHeader::new(RichText::new(title).color(color).strong())
+        egui::CollapsingHeader::new(RichText::new(title).color(color).semibold())
             .id_salt(("chbox", c))
             .default_open(true)
             .show(ui, |ui| {
@@ -461,7 +461,7 @@ impl OscApp {
     pub(super) fn horizontal_box(&mut self, ui: &mut Ui) {
         let rate = self.sample_rate();
         let roll = self.opened.is_none() && self.st().roll();
-        egui::CollapsingHeader::new(RichText::new(tr("Horizontal")).strong())
+        egui::CollapsingHeader::new(RichText::new(tr("Horizontal")).semibold())
             .id_salt("Horizontal")
             .default_open(true)
             .show(ui, |ui| {
@@ -590,7 +590,7 @@ impl OscApp {
 
     pub(super) fn trigger_box(&mut self, ui: &mut Ui) {
         let colours = self.ui_colours();
-        egui::CollapsingHeader::new(RichText::new(tr("Trigger")).color(self.ui_pal().trigger).strong())
+        egui::CollapsingHeader::new(RichText::new(tr("Trigger")).color(self.ui_pal().trigger).semibold())
             .id_salt("Trigger")
             .default_open(true)
             .show(ui, |ui| {
@@ -657,7 +657,7 @@ impl OscApp {
                         ui.label(RichText::new(why).weak().small());
                     }
                     for c in 0..2 {
-                        ui.label(RichText::new(format!("CH{}", c + 1)).color(colours.ch(c)).strong());
+                        ui.label(RichText::new(format!("CH{}", c + 1)).color(colours.ch(c)).semibold());
                         let channel = st.ch[c];
                         st.edit_trigger_of(c, |t| {
                             egui::Grid::new(("tgrid", c)).num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
@@ -690,7 +690,7 @@ impl OscApp {
                     ui.toggle_value(&mut self.show_soft, tr("Software trigger…"))
                         .on_hover_text(tr("Runts, windows and more: keep only the captures that match"));
                     if self.soft_on {
-                        ui.label(RichText::new(tr("on")).color(self.ui_pal().trigger).strong());
+                        ui.label(RichText::new(tr("on")).color(self.ui_pal().trigger).semibold());
                     }
                 });
                 ui.label(
@@ -701,7 +701,7 @@ impl OscApp {
 
     pub(super) fn delay_box(&mut self, ui: &mut Ui) {
         let colours = self.ui_colours();
-        egui::CollapsingHeader::new(RichText::new(tr("Delay measurement")).strong()).id_salt("Delay measurement").default_open(true).show(ui, |ui| {
+        egui::CollapsingHeader::new(RichText::new(tr("Delay measurement")).semibold()).id_salt("Delay measurement").default_open(true).show(ui, |ui| {
             let before = self.s.delay;
             let d = &mut self.s.delay;
             egui::Grid::new("dgrid").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
@@ -790,7 +790,7 @@ impl OscApp {
     pub(super) fn math_cursor_box(&mut self, ui: &mut Ui) {
         let mut editing = false;
         let colours = self.ui_colours();
-        egui::CollapsingHeader::new(RichText::new(tr("Math & cursors")).strong())
+        egui::CollapsingHeader::new(RichText::new(tr("Math & cursors")).semibold())
             .id_salt("Math & cursors")
             .default_open(cfg!(test))
             .show(ui, |ui| {
@@ -892,7 +892,7 @@ impl OscApp {
         let mut centre = false;
         let source = self.s.fft_source;
         let rate = self.sample_rate();
-        egui::CollapsingHeader::new(RichText::new(tr("Views")).strong()).id_salt("Views").default_open(cfg!(test)).show(ui, |ui| {
+        egui::CollapsingHeader::new(RichText::new(tr("Views")).semibold()).id_salt("Views").default_open(cfg!(test)).show(ui, |ui| {
             let s = &mut self.s;
             ui.checkbox(&mut s.xy, tr("XY: CH1 against CH2"));
             if s.xy {
@@ -1118,7 +1118,7 @@ impl OscApp {
     }
 
     pub(super) fn connection_box(&mut self, ui: &mut Ui) {
-        egui::CollapsingHeader::new(RichText::new(tr("Scope connection")).strong())
+        egui::CollapsingHeader::new(RichText::new(tr("Scope connection")).semibold())
             .id_salt("Scope connection")
             .default_open(cfg!(test))
             .show(ui, |ui| {

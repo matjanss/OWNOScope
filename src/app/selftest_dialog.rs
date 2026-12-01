@@ -66,7 +66,7 @@ impl OscApp {
             ui.label(tr("Reads the zero line and the noise of every range of both channels, DC coupled. It takes \
                  about half a minute and puts your settings back."));
             ui.add_space(6.0);
-            ui.label(RichText::new(tr("Disconnect CH1 and CH2 first, or hold both inputs at 0 V.")).strong());
+            ui.label(RichText::new(tr("Disconnect CH1 and CH2 first, or hold both inputs at 0 V.")).semibold());
             if let Some(test) = &self.selftest.running {
                 ui.add_space(6.0);
                 ui.add(egui::ProgressBar::new(test.progress()).show_percentage());
@@ -78,7 +78,7 @@ impl OscApp {
             if let Some(report) = &self.selftest.report {
                 ui.add_space(6.0);
                 let colour = if report.passed() { self.ui_pal().connected } else { self.ui_pal().error };
-                ui.label(RichText::new(report.verdict()).color(colour).strong());
+                ui.label(RichText::new(report.verdict()).color(colour).semibold());
                 egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
                     for row in &report.rows {
                         let text = RichText::new(row.text()).monospace().small();
@@ -93,7 +93,7 @@ impl OscApp {
             ui.add_space(10.0);
             ui.horizontal(|ui| {
                 if self.selftest.running.is_none() {
-                    start = ui.button(RichText::new(tr("Start")).strong()).clicked();
+                    start = ui.button(RichText::new(tr("Start")).semibold()).clicked();
                 }
                 close = ui.button(if self.selftest.running.is_some() { tr("Cancel") } else { tr("Close") }).clicked();
             });

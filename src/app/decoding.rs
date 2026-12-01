@@ -733,7 +733,7 @@ impl OscApp {
 
     pub(super) fn decode_box(&mut self, ui: &mut Ui) {
         let colours = self.ui_colours();
-        egui::CollapsingHeader::new(RichText::new(tr("Serial decode")).strong())
+        egui::CollapsingHeader::new(RichText::new(tr("Serial decode")).semibold())
             .id_salt("Serial decode")
             .default_open(cfg!(test))
             .show(ui, |ui| {

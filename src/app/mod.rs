@@ -58,6 +58,7 @@ mod softtrig_window;
 mod spectrogram_window;
 mod spectrum_cache;
 mod theme;
+use theme::Semibold;
 mod tool_window;
 mod toolbar;
 #[cfg(test)]
@@ -588,17 +589,27 @@ impl eframe::App for Shell {
     }
 }
 
-/// IBM Plex Sans, compiled in so that the window looks the same everywhere. egui's own
-/// fonts stay behind it for the symbols it lacks, and Hack for the fixed-width text.
+/// Inter (Regular, Medium, SemiBold), compiled in so that the window looks the same
+/// everywhere; Medium is the body weight, as egui's text looks thin without the
+/// system's font smoothing. egui's own fonts stay behind for the symbols Inter lacks,
+/// and Hack for the fixed-width text. The semibold family is for headings.
 fn install_font(ctx: &egui::Context) {
-    const NAME: &str = "IBMPlexSans-Regular";
     let mut fonts = egui::FontDefinitions::default();
-    let data = egui::FontData::from_static(include_bytes!("../../assets/fonts/IBMPlexSans-Regular.ttf"));
-    fonts.font_data.insert(NAME.into(), Arc::new(data));
+    for (name, bytes) in [
+        ("Inter-Regular", &include_bytes!("../../assets/fonts/Inter-Regular.ttf")[..]),
+        ("Inter-Medium", &include_bytes!("../../assets/fonts/Inter-Medium.ttf")[..]),
+        ("Inter-SemiBold", &include_bytes!("../../assets/fonts/Inter-SemiBold.ttf")[..]),
+    ] {
+        fonts.font_data.insert(name.into(), Arc::new(egui::FontData::from_static(bytes)));
+    }
     let proportional = fonts.families.entry(egui::FontFamily::Proportional).or_default();
-    proportional.insert(0, NAME.into());
+    proportional.insert(0, "Inter-Medium".into());
     // The last resort, for shapes such as the square on the Stop button.
     proportional.push("Hack".into());
+    let fallback = proportional[1..].to_vec();
+    let mut semibold = vec!["Inter-SemiBold".to_string()];
+    semibold.extend(fallback);
+    fonts.families.insert(theme::semibold_family(), semibold);
     ctx.set_fonts(fonts);
 }
 
@@ -1198,7 +1209,7 @@ mod tests {
         output.textures_delta.clear();
         ctx.fonts_mut(|f| {
             let definitions = f.definitions();
-            assert_eq!(definitions.families[&egui::FontFamily::Proportional][0], "IBMPlexSans-Regular");
+            assert_eq!(definitions.families[&egui::FontFamily::Proportional][0], "Inter-Medium");
             for font in [FontId::proportional(13.0), FontId::monospace(13.0)] {
                 let missing: String =
                     "ΩµσΔ→←↑↓↗↘×÷−±≥≤≈·…—–°²■▶◀●".chars().filter(|&c| !f.has_glyph(&font, c)).collect();

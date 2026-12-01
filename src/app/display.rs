@@ -290,7 +290,7 @@ impl OscApp {
     }
 
     pub(super) fn display_box(&mut self, ui: &mut Ui) {
-        egui::CollapsingHeader::new(RichText::new(tr("Display")).strong())
+        egui::CollapsingHeader::new(RichText::new(tr("Display")).semibold())
             .id_salt("Display")
             .default_open(cfg!(test))
             .show(ui, |ui| {

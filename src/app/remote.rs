@@ -62,7 +62,7 @@ impl OscApp {
 
     /// The part of the settings window about remote control.
     pub(super) fn remote_rows(&mut self, ui: &mut Ui) {
-        ui.label(RichText::new(tr("Remote control")).strong());
+        ui.label(RichText::new(tr("Remote control")).semibold());
         let r = &mut self.s.remote;
         ui.checkbox(&mut r.on, tr("Listen for SCPI commands over TCP"))
             .on_hover_text(tr("Programs and scripts can set the scope and read captures; see the manual"));

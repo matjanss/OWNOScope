@@ -72,7 +72,7 @@ impl OscApp {
         stats: Option<&[Stats; Metric::ALL.len()]>,
         unit: &str,
     ) {
-        ui.label(name.strong());
+        ui.label(name.semibold());
         for &metric in &self.s.metrics {
             match meas.and_then(|m| metric.value(&m)) {
                 Some(v) => {
@@ -132,7 +132,7 @@ impl OscApp {
                     tr("Delay CH{}{} → CH{}{}"),
                     &[&(d.from_ch + 1), &d.from_slope.symbol(), &(d.to_ch + 1), &d.to_slope.symbol()],
                 ))
-                .strong(),
+                .semibold(),
             );
             let now = self.analysis.delay.map_or("--".into(), |h| fmt_si(h.delay(), "s"));
             let trusted = self.analysis.delay.is_none() || self.analysis.delay_is_valid(&d);

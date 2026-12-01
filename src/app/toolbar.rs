@@ -13,7 +13,7 @@ impl OscApp {
                 if running { (tr("■ Stop"), self.ui_pal().stop) } else { (tr("▶ Run"), self.ui_pal().run) };
             if ui
                 .add(
-                    egui::Button::new(RichText::new(txt).strong().color(Color32::WHITE))
+                    egui::Button::new(RichText::new(txt).semibold().color(Color32::WHITE))
                         .fill(col)
                         .stroke(egui::Stroke::NONE)
                         .min_size(vec2(84.0, 26.0)),
@@ -176,7 +176,7 @@ impl OscApp {
                         }
                     }
                 };
-                ui.add(egui::Label::new(RichText::new(text).color(color).strong()).truncate());
+                ui.add(egui::Label::new(RichText::new(text).color(color).semibold()).truncate());
             });
         });
     }

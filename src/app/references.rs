@@ -115,7 +115,7 @@ impl OscApp {
     }
 
     pub(super) fn references_box(&mut self, ui: &mut Ui) {
-        egui::CollapsingHeader::new(RichText::new(tr("Reference traces")).strong())
+        egui::CollapsingHeader::new(RichText::new(tr("Reference traces")).semibold())
             .id_salt("Reference traces")
             .default_open(cfg!(test))
             .show(ui, |ui| {

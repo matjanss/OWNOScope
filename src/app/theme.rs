@@ -188,6 +188,22 @@ impl Palette {
     }
 }
 
+/// The family of the headings (see `install_font`).
+pub(super) fn semibold_family() -> egui::FontFamily {
+    egui::FontFamily::Name("semibold".into())
+}
+
+/// A real heavier weight where egui's `strong()` only changes the colour.
+pub(super) trait Semibold {
+    fn semibold(self) -> RichText;
+}
+
+impl Semibold for RichText {
+    fn semibold(self) -> RichText {
+        self.family(semibold_family())
+    }
+}
+
 /// Corner radii (UI.md Q8): controls, and cards, windows and the screen.
 pub(super) const RADIUS: u8 = 7;
 pub(super) const RADIUS_CARD: u8 = 12;
@@ -287,7 +303,7 @@ impl OscApp {
 
     fn settings_body(&mut self, ui: &mut Ui) {
         contents(ui, |ui| {
-            ui.label(RichText::new(tr("Appearance")).strong());
+            ui.label(RichText::new(tr("Appearance")).semibold());
             for a in Appearance::ALL {
                 ui.radio_value(&mut self.s.appearance, a, tr(a.label()));
             }
@@ -298,7 +314,7 @@ impl OscApp {
             )
             .on_disabled_hover_text(tr("The screen is dark already"));
             ui.add_space(10.0);
-            ui.label(RichText::new(tr("Language")).strong());
+            ui.label(RichText::new(tr("Language")).semibold());
             ui.horizontal(|ui| {
                 for language in crate::lang::Language::ALL {
                     ui.selectable_value(&mut self.s.language, language, language.label());
@@ -308,7 +324,7 @@ impl OscApp {
                 RichText::new(tr("Saved files, remote commands, reports and the log stay English.")).weak().small(),
             );
             ui.add_space(10.0);
-            ui.label(RichText::new(tr("Computer")).strong());
+            ui.label(RichText::new(tr("Computer")).semibold());
             ui.checkbox(&mut self.s.keep_screen_on, tr("Keep the screen awake while the scope runs"))
                 .on_hover_text(tr("While the scope is connected and not stopped"));
             if let Some(held) = &mut self.screen_awake

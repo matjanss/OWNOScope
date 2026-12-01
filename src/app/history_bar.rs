@@ -92,7 +92,7 @@ impl OscApp {
         };
         let mut go = None;
         ui.horizontal(|ui| {
-            ui.label(RichText::new(tr("History")).strong());
+            ui.label(RichText::new(tr("History")).semibold());
             for (text, to, hint) in [
                 ("|◀", 0, tr("First")),
                 ("◀", at.saturating_sub(1), tr("Back (PgUp)")),
@@ -140,7 +140,7 @@ impl OscApp {
     }
 
     pub(super) fn history_box(&mut self, ui: &mut Ui) {
-        egui::CollapsingHeader::new(RichText::new(tr("Capture history")).strong())
+        egui::CollapsingHeader::new(RichText::new(tr("Capture history")).semibold())
             .id_salt("Capture history")
             .default_open(cfg!(test))
             .show(ui, |ui| {

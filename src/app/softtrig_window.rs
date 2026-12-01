@@ -348,7 +348,7 @@ impl OscApp {
             });
             ui.separator();
             let units = self.s.settings.ch.map(|c| c.unit());
-            ui.label(RichText::new(self.soft_condition().text(units)).strong());
+            ui.label(RichText::new(self.soft_condition().text(units)).semibold());
             let c = &self.s.soft;
             let timed = c.kind == Kind::Timeout || (c.kind == Kind::Pattern && c.lasts != Lasts::Any);
             // A stretch longer than what is looked at can never be seen.

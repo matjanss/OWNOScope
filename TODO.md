@@ -79,8 +79,9 @@ Questions and recommendations are in UI.md; do not start building before its
       spacing, light theme check against contrast targets (palette contrast test in
       `theme.rs`; `OWNOSCOPE_THEME=light|light-screen` for screenshots; 2026-12-02)
 - [x] Wheel over a control changes it (V/div, s/div, trigger level; contrast test: done)
-- [ ] Fonts: bundle weights (Regular/Medium/SemiBold + readout face); check macOS,
-      Windows and Linux screenshots
+- [x] Fonts: Inter Regular/Medium/SemiBold bundled (Medium is the body; `.semibold()`
+      replaces `.strong()`); readouts keep egui's Hack (no tabular Inter feature in egui).
+      Still to check: macOS and Windows screenshots (needs the user's Mac)
 - [ ] Icon font (bundle the Phosphor font file ourselves, no crate; UI.md section 7)
       plus `ui_kit.rs`: buttons, icon buttons, segmented control, toggle,
       slider with value field, dropdown, stepper
