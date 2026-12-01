@@ -9,16 +9,14 @@ impl OscApp {
             self.wordmark.show(ui);
             ui.separator();
             let running = self.st().running;
-            let (txt, col) = if running {
-                (tr("■ Stop"), Color32::from_rgb(170, 50, 50))
-            } else {
-                (tr("▶ Run"), Color32::from_rgb(40, 140, 70))
-            };
+            let (txt, col) =
+                if running { (tr("■ Stop"), self.ui_pal().stop) } else { (tr("▶ Run"), self.ui_pal().run) };
             if ui
                 .add(
                     egui::Button::new(RichText::new(txt).strong().color(Color32::WHITE))
                         .fill(col)
-                        .min_size(vec2(78.0, 26.0)),
+                        .stroke(egui::Stroke::NONE)
+                        .min_size(vec2(84.0, 26.0)),
                 )
                 .on_hover_text(tr("Start or stop live capture (space bar)"))
                 .clicked()

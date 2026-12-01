@@ -230,7 +230,7 @@ impl Default for Saved {
             colours: Default::default(),
             light_colours: display::Colours::light(),
             appearance: Default::default(),
-            dark_screen: false,
+            dark_screen: true,
             keep_screen_on: true,
             metrics: Metric::defaults(),
             statistics: false,
@@ -622,6 +622,12 @@ impl OscApp {
         // A picture holds the main window only: the views open inside it.
         if screenshot.is_some() {
             cc.egui_ctx.set_embed_viewports(true);
+            // Pictures of the light theme, with the screen as it would be by default.
+            match std::env::var("OWNOSCOPE_THEME").as_deref() {
+                Ok("light") => s.appearance = theme::Appearance::Light,
+                Ok("light-screen") => (s.appearance, s.dark_screen) = (theme::Appearance::Light, false),
+                _ => {}
+            }
         }
         let mut app = Self::build(&cc.egui_ctx, s, screenshot);
         // For measuring the load and for pictures: views to open from the start.
@@ -1065,8 +1071,8 @@ impl OscApp {
             self.bottom_panel(ui);
             ui.add_space(4.0);
         });
-        // Filled, so that the gaps between stacked views look like the views.
-        let behind = egui::Frame::NONE.fill(self.screen_pal().surround);
+        // The screen and the views under it are rounded blocks on the window.
+        let behind = egui::Frame::NONE.fill(self.ui_pal().win).inner_margin(egui::Margin::same(8));
         egui::CentralPanel::default().frame(behind).show(ui, |ui| {
             self.central(ui);
         });
@@ -1463,6 +1469,8 @@ mod tests {
             decode_on: true,
             persist: Persist::Infinite,
             graded: true,
+            appearance: theme::Appearance::System,
+            dark_screen: false,
             ..Saved::default()
         };
         s.settings.source = SourcePref::Demo;

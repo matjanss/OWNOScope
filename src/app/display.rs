@@ -27,7 +27,7 @@ impl Default for Colours {
 impl Colours {
     /// Dark enough to read on a light background.
     pub fn light() -> Self {
-        Colours { channels: [[168, 118, 0], [0, 112, 176]], math: [172, 30, 156] }
+        Colours { channels: [[130, 90, 0], [0, 98, 158]], math: [172, 30, 156] }
     }
 
     pub fn ch(&self, c: usize) -> Color32 {

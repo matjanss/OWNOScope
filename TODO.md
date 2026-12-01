@@ -75,10 +75,10 @@ Questions and recommendations are in UI.md; do not start building before its
       Firefox from the same CSS; regenerate when `mock.css` changes)
 - [x] Choose style, layout, accent, font; record in UI.md "Decisions" (Graphite, layout
       A', dark default, screen dark in light theme: 2026-12-02)
-- [ ] Global style pass: palette (layered greys, grey screen background), radii,
-      spacing, light theme check against contrast targets
-- [ ] Wheel over a control changes it (V/div, s/div, level); palette contrast test in
-      `cargo test`
+- [x] Global style pass: palette (layered greys, grey screen background), radii,
+      spacing, light theme check against contrast targets (palette contrast test in
+      `theme.rs`; `OWNOSCOPE_THEME=light|light-screen` for screenshots; 2026-12-02)
+- [ ] Wheel over a control changes it (V/div, s/div, level) (contrast test: done)
 - [ ] Fonts: bundle weights (Regular/Medium/SemiBold + readout face); check macOS,
       Windows and Linux screenshots
 - [ ] Icon font (bundle the Phosphor font file ourselves, no crate; UI.md section 7)
