@@ -95,6 +95,14 @@ The manual is in `docs/`, with [its index](README.md). When a function changes, 
 its page too, and the table of
 [what has been tested](about.md#what-has-been-tested).
 
+The pictures in `docs/images/` are made by `tools/docshots.py` on the real scope, with
+the [test generator](advanced/test-generator.md) wired up: it sets the generator, opens
+the window with a setup and some views, and crops the picture. `tools/docshots.py bode`
+makes one; without names it makes all. Close every other program that uses the scope
+first, and let the screen stay on (a picture takes a few seconds). With `--screenshot`
+the views open inside the window, so that they are in the picture. Add a picture by
+adding a `shot(...)` line, then refer to it from the page.
+
 ## Releases
 
 Pushing a version tag (`v0.4.0`, matching the version in `Cargo.toml`) tests and builds

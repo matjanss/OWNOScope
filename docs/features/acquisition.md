@@ -55,6 +55,8 @@ ground side of a circuit.
 
 ### Software filter
 
+![CH1 is the generator's square wave; CH2 is the same signal through the software low-pass at 3 kHz.](../images/filter.png)
+
 Removes frequencies you do not want to see. **Low-pass** keeps what is below the cut-off
 (to remove noise), **high-pass** what is above it, **band-pass** what lies between two
 frequencies and **band-stop** everything else.
@@ -82,6 +84,8 @@ sample rate shows up at a wrong, lower frequency (aliasing). If a frequency look
 implausible, try a faster timebase.
 
 ## Sample, peak detect, high resolution
+
+![One 150 ns pulse in 20 ms, at 5 ms/div. Above, sample mode misses it on most captures; below, peak detect shows it every time.](../images/peak-detect.png)
 
 "Acquire" in the Horizontal box chooses how samples are made.
 
@@ -115,6 +119,8 @@ signal gets smeared. Averaging is off in roll mode, with peak detect, with the
 [software trigger](triggers.md#software-triggers) is on.
 
 ## Roll mode
+
+![Roll mode at 1 s/div: the traces move in from the right as samples arrive.](../images/roll.png)
 
 From 500 ms/div (1000 samples per second) to 100 s/div (5 per second), waiting for a
 whole screen would take too long. The screen then fills while the signal is sampled: the

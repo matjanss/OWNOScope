@@ -13,6 +13,8 @@ Two ways to follow a signal over a long time, both under **Logger…** in the si
 
 ## Slow logger
 
+![The logger window.](../images/logger.png)
+
 Writes a row of readings at a set pace, each with the **mean, lowest and highest** value
 of the captures in that time.
 

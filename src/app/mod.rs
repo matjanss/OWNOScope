@@ -619,6 +619,10 @@ impl OscApp {
         if screenshot.is_some() && std::env::var_os("OWNOSCOPE_LIVE").is_none() {
             s.settings.source = SourcePref::Demo;
         }
+        // A picture holds the main window only: the views open inside it.
+        if screenshot.is_some() {
+            cc.egui_ctx.set_embed_viewports(true);
+        }
         let mut app = Self::build(&cc.egui_ctx, s, screenshot);
         // For measuring the load and for pictures: views to open from the start.
         if let Ok(views) = std::env::var("OWNOSCOPE_VIEWS") {

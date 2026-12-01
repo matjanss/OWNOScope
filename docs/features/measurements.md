@@ -4,6 +4,8 @@
 
 ## Readings
 
+![Readings with statistics: mean, minimum, maximum and deviation of each reading, and the phase between the channels.](../images/readings.png)
+
 The **Measurements** table under the screen shows values computed from each capture, a
 row per channel and one for the math trace. The Measurements menu picks which are
 shown; "Standard set" returns to the usual ones.
@@ -51,6 +53,8 @@ roll-mode trace are not counted.
 
 ## Trend
 
+![The trend of CH1's frequency while the generator is stepped between 1.1 and 1.3 kHz.](../images/trend.png)
+
 **Trend** draws one reading (or the delay) against time, with a histogram of how often
 each value came. Use it to see drift, steps and outliers: for instance whether a supply
 voltage sags now and then. Point at the chart to read single values. "Save values…" and
@@ -59,6 +63,8 @@ voltage sags now and then. Point at the chart to read single values. "Save value
 For recording over hours, use the [logger](recording.md#slow-logger).
 
 ## Cursors
+
+![Time cursors: the distance and its reciprocal frequency are written at the bottom.](../images/cursors.png)
 
 Cursors are two lines you place yourself. Choose them in **Math & cursors**, or cycle
 with the C key.
@@ -96,6 +102,8 @@ steady result.
 
 ## Frequency counter
 
+![The frequency counter on a 12.5 kHz square wave.](../images/counter.png)
+
 "Counter…" opens a counter that reads much finer than the table. It fits a straight
 line through the times of all rising and falling edges of a capture, and takes the mean
 over the captures of the **gate** time (0.1 to 100 s).
@@ -107,6 +115,8 @@ over the captures of the **gate** time (0.1 to 100 s).
 - It does not work in roll mode.
 
 ## Math trace
+
+![CH1 minus CH2 as a math trace (pink).](../images/math.png)
 
 A third trace computed from the channels. Choose it under **Math & cursors** → **Math
 trace**: CH1 + CH2, CH1 − CH2, CH1 × CH2, CH1 ÷ CH2, inverted CH1 or CH2, or a formula.

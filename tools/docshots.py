@@ -1,0 +1,243 @@
+#!/usr/bin/env python3
+"""Pictures for the manual (docs/images/), taken on the real scope with the test
+signal generator wired up (see docs/advanced/test-generator.md).
+
+    tools/docshots.py                 all pictures
+    tools/docshots.py bode uart       only those
+    tools/docshots.py --list
+
+Close every other program that uses the scope first. Needs Pillow. Each picture
+names the generator commands, the setup (as in a setup file), the views to open and
+the part of the 1360 x 820 window to keep. `moves` change the generator while the
+picture is being taken (for things that need time: trend, spectrogram).
+"""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from pathlib import Path
+
+from PIL import Image
+
+ROOT = Path(__file__).resolve().parent.parent
+BIN = ROOT / "target/release/ownoscope"
+OUT = ROOT / "docs/images"
+PARTS = Path(tempfile.gettempdir()) / "ownoscope-docshots"
+SCREEN = (0, 42, 985, 690)  # the plot area
+WHOLE = None
+
+# Units: vdiv_idx 0..9 = 5 mV .. 5 V; tdiv in seconds.
+PAIR_FILTER = {"settings": {"tdiv": 2e-4, "ch": [{}, {"low_pass": 3000.0}]}}
+
+
+def ch(**kw):
+    return kw
+
+
+SHOTS = {}
+
+
+def shot(name, gen=(), setup=None, views="", crop=WHOLE, moves=(), env=None, light=False):
+    SHOTS[name] = dict(gen=gen, setup=setup or {}, views=views, crop=crop, moves=moves, env=env or {})
+
+
+# ---- Overview, channels, acquisition ----
+shot("filter", ["pair 1k"], PAIR_FILTER, crop=SCREEN)
+shot(
+    "roll",
+    ["square 1 1; square 2 0.5"],
+    {"settings": {"tdiv": 1.0, "trigger": {"mode": "Auto"}}},
+    crop=SCREEN,
+)
+shot("status-connected", ["pair 1k"], {}, crop=(0, 0, 1360, 42))
+
+# ---- Triggers ----
+WIDTHS = ["clear", "pulse 1 10us 40us", "pulse 1 20us 40us", "pulse 1 50us 40us", "pulse 1 10us 40us", "run period=1ms"]
+shot("trigger-pulse-all", WIDTHS, {"settings": {"tdiv": 5e-5}}, crop=SCREEN)
+shot(
+    "trigger-pulse",
+    WIDTHS,
+    {"settings": {"tdiv": 5e-5, "trigger": {"kind": "Pulse", "width_is": "Longer", "width": 3e-5, "mode": "Normal"}}},
+    crop=SCREEN,
+)
+shot(
+    "trigger-alternate",
+    ["square 1 1k; square 2 3k"],
+    {"settings": {"tdiv": 2e-4, "trigger": {"alternate": True}}},
+    crop=SCREEN,
+)
+
+# ---- Decoding ----
+shot(
+    "decode-uart",
+    ["clear", "uart 1 9600 8N1 48 65 6c 6c 6f 21", "run period=20ms"],
+    {"decode_on": True, "protocol": "Uart", "uart": {"on": True, "channel": 0}, "settings": {"tdiv": 1e-3}},
+    crop=SCREEN,
+)
+shot(
+    "decode-spi",
+    ["clear", "spi a5 3c 0f", "run period=5ms"],
+    {"decode_on": True, "protocol": "Spi", "settings": {"tdiv": 5e-5}},
+    crop=SCREEN,
+)
+shot(
+    "decode-can",
+    ["clear", "can 1 123 de ad be ef rate=250k", "run period=5ms"],
+    {"decode_on": True, "protocol": "Can", "can": {"rate": 250000}, "settings": {"tdiv": 1e-4}},
+    crop=SCREEN,
+)
+shot(
+    "decode-lin",
+    ["clear", "lin 1 23 12 00 ff", "run period=10ms"],
+    {"decode_on": True, "protocol": "Lin", "settings": {"tdiv": 1e-3, "trigger": {"slope": "Falling"}}},
+    crop=SCREEN,
+)
+shot(
+    "decode-onewire",
+    ["clear", "onewire 1 cc 44", "run period=20ms"],
+    {"decode_on": True, "protocol": "OneWire", "settings": {"tdiv": 5e-4}},
+    crop=SCREEN,
+)
+
+# ---- Spectrum ----
+shot("spectrum-sine", ["sine 1 1000"], {"fft": True, "fft_quality": True, "fft_span": 5, "settings": {"tdiv": 2e-3, "ch": [{"coupling": "AC"}, {}]}})
+shot(
+    "spectrogram",
+    ["sine 1 500"],
+    {"settings": {"tdiv": 2e-3}, "spectrogram_span": 3},
+    views="spectrogram",
+    moves=[(0.3, "sine 1 1000"), (0.8, "sine 1 2000"), (1.3, "sine 1 4000"), (1.8, "sine 1 8000"), (2.3, "sine 1 2000")],
+)
+shot("bode", ["pair 1k"], PAIR_FILTER, views="bode", crop=(40, 58, 660, 612))
+shot("eye", ["clear", "uart 1 100000 8N1 55 aa 3c c3 0f f0 96 69 55 aa", "run period=2ms"], {"settings": {"tdiv": 2e-5}}, views="eye")
+
+
+# ---- More: acquisition ----
+PEAK = ["clear", "pulse 1 150ns 1ms", "run period=20ms"]
+shot("_peak-sample", PEAK, {"settings": {"tdiv": 5e-3, "trigger": {"mode": "Normal"}}}, crop=(0, 42, 1030, 400))
+shot("_peak-peak", PEAK, {"settings": {"tdiv": 5e-3, "acquire": "Peak", "trigger": {"mode": "Normal"}}}, crop=(0, 42, 1030, 400))
+JOINS = {"peak-detect": ["_peak-sample", "_peak-peak"]}
+
+# ---- Display ----
+shot(
+    "xy",
+    ["pair 1k delay=125us"],
+    {"xy": True, "xy_phosphor": True, "settings": {"ch": [{"low_pass": 3000.0}, {"low_pass": 3000.0}]}},
+    crop=SCREEN,
+)
+shot(
+    "persistence",
+    ["square 1 1k; square 2 1.003k"],
+    {"persist": {"Seconds": 2.0}, "graded": True, "settings": {"tdiv": 2e-4, "ch": [{}, {"low_pass": 8000.0}]}},
+    crop=SCREEN,
+)
+shot("theme-light", ["pair 1k delay=200us"], {"appearance": "Light", "dark_screen": False, "settings": {"tdiv": 2e-4}})
+shot("language-german", ["pair 1k delay=200us"], {"language": "German", "settings": {"tdiv": 2e-4}}, crop=(0, 0, 1360, 820))
+
+# ---- Measurements ----
+METRICS = ["Frequency", "Vpp", "Top", "Base", "PosWidth", "NegWidth", "Rise", "Fall", "Overshoot", "Phase"]
+shot(
+    "readings",
+    ["pair 1k duty=30 delay=100us"],
+    {"statistics": True, "metrics": METRICS, "settings": {"tdiv": 2e-4}},
+)
+shot(
+    "cursors",
+    ["pair 1k duty=30 delay=100us"],
+    {"cursor_mode": "Time", "cursor_t": [0.0, 0.0003], "settings": {"tdiv": 2e-4}},
+    crop=SCREEN,
+)
+shot("math", ["square 1 1k; square 2 1.5k"], {"math": "Sub", "settings": {"tdiv": 5e-4}}, crop=SCREEN)
+shot(
+    "trend",
+    ["square 1 1k"],
+    {"trend": {"trace": 0, "metric": "Frequency"}, "settings": {"tdiv": 2e-4}},
+    views="trend",
+    crop=(0, 42, 1060, 480),
+    moves=[(0.5, "square 1 1.1k"), (1.0, "square 1 1.2k"), (1.5, "square 1 1.15k"), (2.0, "square 1 1.3k"), (2.5, "square 1 1.25k")],
+)
+shot("counter", ["square 1 12.5k"], {"settings": {"tdiv": 5e-5}}, views="counter", crop=(500, 85, 900, 315))
+
+# ---- Analysis and spectrum ----
+shot("jitter", ["square 1 20k"], {"settings": {"tdiv": 2e-5}}, views="jitter", crop=(590, 70, 1130, 520))
+shot("power", ["pair 50 delay=2ms"], {"settings": {"tdiv": 2e-2}}, views="power", crop=(610, 60, 1110, 480))
+shot(
+    "spectrum-peakhold",
+    ["sine 1 500"],
+    {"fft": True, "fft_mode": "PeakHold", "fft_span": 4, "settings": {"tdiv": 2e-3, "ch": [{"coupling": "AC"}, {}]}},
+    moves=[(0.5, "sine 1 1000"), (1.0, "sine 1 2000"), (1.5, "sine 1 4000"), (2.0, "sine 1 8000")],
+)
+shot("spectrum-zoom", ["sine 1 1000"], {"fft": True, "fft_zoom": True, "fft_span": 6, "settings": {"tdiv": 2e-3, "ch": [{"coupling": "AC"}, {}]}})
+shot("decode-list", ["clear", "uart 1 9600 8N1 48 65 6c 6c 6f 21", "run period=20ms"], {"decode_on": True, "protocol": "Uart", "uart": {"on": True, "channel": 0}, "settings": {"tdiv": 1e-3}}, views="decoded", crop=SCREEN)
+shot("decode-i2c-bus", ["clear", "i2c 50 w 00 a5 ff", "run period=2ms"], {"decode_on": True, "protocol": "I2c", "settings": {"tdiv": 5e-5}}, crop=SCREEN)
+
+# ---- Testing, logging, maintenance ----
+shot("search", ["clear", "pulse 1 20us 100us count=3", "pulse 1 5us 100us", "run period=2ms"], {"history_length": 100, "settings": {"tdiv": 1e-4}}, views="search", crop=(30, 55, 430, 480))
+shot("mask", ["square 1 1k"], {"settings": {"tdiv": 2e-4}}, views="mask", crop=(30, 55, 420, 400))
+shot("logger", ["square 1 1k"], {"settings": {"tdiv": 2e-4}}, views="logger", crop=(30, 50, 610, 350))
+shot("probe-compensation", ["square 1 1k"], {"settings": {"tdiv": 2e-4, "ch": [{"vdiv_idx": 7}, {}]}}, views="probe", crop=(30, 50, 640, 350))
+shot("status-demo", [], {}, crop=(0, 0, 1360, 42), env={"OWNOSCOPE_NOLIVE": "1"})
+
+def siggen(commands):
+    r = subprocess.run([BIN, "--siggen", "; ".join(commands)], capture_output=True, text=True)
+    if r.returncode:
+        sys.exit(f"generator: {r.stdout}{r.stderr}")
+
+
+def take(name):
+    s = SHOTS[name]
+    env = dict(os.environ, OWNOSCOPE_LIVE="1", **s["env"])
+    if env.pop("OWNOSCOPE_NOLIVE", None):
+        env.pop("OWNOSCOPE_LIVE")
+    env["XDG_DATA_HOME"] = str(Path.home() / ".local/share")  # firmware and calibration live here
+    if s["views"]:
+        env["OWNOSCOPE_VIEWS"] = s["views"]
+    siggen(["off"] + list(s["gen"]))
+    for at, cmd in s["moves"]:
+        threading.Timer(at, siggen, args=([cmd],)).start()
+    with tempfile.TemporaryDirectory() as d:
+        setup, raw = Path(d) / "setup.json", Path(d) / "raw.png"
+        setup.write_text(json.dumps(s["setup"]))
+        r = subprocess.run(
+            [BIN, "--setup", setup, "--screenshot", raw], env=env, capture_output=True, text=True, timeout=90
+        )
+        if not raw.exists():
+            sys.exit(f"{name}: no picture\n{r.stderr}")
+        img = Image.open(raw).convert("RGB")
+        if img.size != (1360, 820):
+            print(f"{name}: window is {img.size}")
+    if s["crop"]:
+        img = img.crop(s["crop"])
+    folder = PARTS if name.startswith("_") else OUT
+    folder.mkdir(parents=True, exist_ok=True)
+    img.save(folder / f"{name}.png", optimize=True)
+    print(f"{name}: {img.size[0]}x{img.size[1]}")
+
+
+if __name__ == "__main__":
+    args = sys.argv[1:]
+    if args == ["--list"]:
+        print("\n".join(SHOTS))
+        sys.exit()
+    names = args or [n for n in SHOTS if not n.startswith("_")] + list(JOINS)
+    wanted = [p for n in names for p in JOINS.get(n, [])]
+    names = [n for n in names if n not in JOINS]
+    for n in names:
+        if n not in SHOTS:
+            sys.exit(f"no picture called {n}")
+    for n in wanted + names:
+        take(n)
+    for name, parts in JOINS.items():
+        if name in args or not args:
+            ims = [Image.open(PARTS / f"{p}.png") for p in parts]
+            sheet = Image.new("RGB", (ims[0].width, sum(i.height for i in ims) + 6 * (len(ims) - 1)), "#808080")
+            y = 0
+            for i in ims:
+                sheet.paste(i, (0, y))
+                y += i.height + 6
+            sheet.save(OUT / f"{name}.png", optimize=True)
+            print(f"{name}: {sheet.size[0]}x{sheet.size[1]}")
+    siggen(["off"])

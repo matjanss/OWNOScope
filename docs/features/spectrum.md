@@ -73,6 +73,8 @@ table on the clipboard as tab-separated text.
 
 ## Over many captures
 
+![Peak hold while the generator steps through 500 Hz to 8 kHz: each tone leaves its peak.](../images/spectrum-peakhold.png)
+
 **Trace** chooses what is drawn:
 
 | Trace | Shows | Use it to |
@@ -85,6 +87,8 @@ table on the clipboard as tab-separated text.
 The number of captures is shown; **Reset** starts again.
 
 ## Quality readings
+
+![A 891 Hz sine from the test generator with THD, SNR and the other quality readings.](../images/spectrum-sine.png)
 
 Tick **Quality: THD, SNR, SINAD, SFDR, ENOB** to judge the strongest tone in the capture
 on screen:
@@ -118,6 +122,8 @@ for the bandwidth to mean anything.
 
 ## Zoom FFT
 
+![A narrow span drawn in finer steps with the zoom FFT.](../images/spectrum-zoom.png)
+
 With a narrow span, **Finer steps in a narrow span** (on by default) computes the span
 itself at every pixel (a chirp-Z transform), so a peak's frequency and level read
 between the steps of the whole transform. It does **not** separate frequencies better:
@@ -125,6 +131,8 @@ that takes a longer record, which means a slower timebase. Held spectra (average
 and min hold) are drawn as before.
 
 ## Spectrogram
+
+![The spectrogram while a sine steps from 500 Hz to 1, 2, 4 and 8 kHz and back to 2 kHz; time runs upwards.](../images/spectrogram.png)
 
 "Spectrogram…" draws spectra over time as colours: frequency across, time downwards.
 Use it to see how a signal's frequencies change: a drifting oscillator, a motor spinning

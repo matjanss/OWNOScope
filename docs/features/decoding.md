@@ -44,6 +44,8 @@ wrong.
 
 ## UART
 
+!["Hello!" at 9600 baud, 8N1, from the test generator.](../images/decode-uart.png)
+
 Plain asynchronous serial, as on a microcontroller's serial port or RS-232.
 
 | Setting | Choices |
@@ -61,6 +63,8 @@ framing errors are marked.
 
 ## I2C
 
+![An I2C write to address 50: 00, A5, FF.](../images/decode-i2c-bus.png)
+
 A two-wire bus for sensors and small chips. Put the clock (**SCL**) on one channel; data
 (**SDA**) is on the other. The decoder shows start, repeated start and stop, the 7-bit
 address with read or write, data bytes, and whether each was acknowledged. A "nak" at
@@ -69,6 +73,8 @@ the address means nothing answered at that address.
 It reads from the first start condition on screen; bytes before it cannot be told apart.
 
 ## SPI
+
+![Three SPI words (A5, 3C, 0F) at 100 kHz: clock on CH1, data on CH2.](../images/decode-spi.png)
 
 A clocked serial link. Both channels are used, for the clock and one data line, so there
 is no chip select and no second data line.
@@ -85,6 +91,8 @@ Without pauses between words the bits are simply counted off, so put the **start
 burst on screen. A word with too few clock pulses is marked in red.
 
 ## CAN and CAN FD
+
+![A classic CAN frame at 250 kbit/s: identifier 123, data DE AD BE EF, CRC and acknowledge.](../images/decode-can.png)
 
 The bus of cars and machines. One channel is enough.
 
@@ -104,6 +112,8 @@ was checked on a recorded capture of a real bus, not yet captured with this scop
 
 ## LIN
 
+![A LIN frame: break, sync, identifier 23, three data bytes and the checksum.](../images/decode-lin.png)
+
 A cheap one-wire vehicle bus. Shown: the break, the sync byte (which gives the bit
 rate), the identifier with its parity, the data, and whether the check sum is the
 enhanced or the classic one.
@@ -113,6 +123,8 @@ last byte of a response counts as its check sum, so have the **whole** response 
 screen; one cut off by the edge of the screen is marked "cut short".
 
 ## 1-Wire
+
+![A 1-Wire reset and presence pulse, then Skip ROM (CC) and Convert T (44).](../images/decode-onewire.png)
 
 The bus of temperature sensors such as the DS18B20. Shown: reset and presence, ROM
 commands, the ROM code with its check sum, and data.
@@ -196,6 +208,8 @@ send. Stretches that neither side holds clearly lower are counted and left out.
 Tried only with two separate signals from the test generator, not yet with such a wire.
 
 ## Saving the results
+
+![The decoded list beside the screen; Copy and Save CSV… take it elsewhere.](../images/decode-list.png)
 
 **List** → **Save CSV…** writes one line per result, in time order. Times are in seconds
 from the trigger point.

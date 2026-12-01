@@ -10,6 +10,8 @@ Start with the status line at the top of the window, the **Device log** button, 
 
 ### "DEMO SIGNAL" or "Looking for the scope…"
 
+![The status line when no scope is found.](images/status-demo.png)
+
 The program finds no scope.
 
 - Check the cable and try another USB port, directly on the computer rather than a hub.
