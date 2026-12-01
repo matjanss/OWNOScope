@@ -12,6 +12,14 @@ pub fn beep() {
         use std::process::{Command, Stdio};
         let players: &[(&str, &[&str])] = if cfg!(target_os = "macos") {
             &[("afplay", &["/System/Library/Sounds/Ping.aiff"])]
+        } else if cfg!(target_os = "freebsd") {
+            &[
+                ("canberra-gtk-play", &["-i", "bell"]),
+                ("paplay", &["/usr/local/share/sounds/freedesktop/stereo/bell.oga"]),
+                ("pw-play", &["/usr/local/share/sounds/freedesktop/stereo/bell.oga"]),
+                // A short tone made by `sox`, where there is no sound theme.
+                ("play", &["-q", "-n", "synth", "0.15", "sine", "880"]),
+            ]
         } else {
             &[
                 ("canberra-gtk-play", &["-i", "bell"]),

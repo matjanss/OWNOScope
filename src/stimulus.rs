@@ -348,7 +348,8 @@ fn sine_file(hz: f64, percent: f64, seconds: u32) -> Vec<u8> {
 }
 
 /// The sound output, through the system's own player. On Linux one `aplay` runs and
-/// is fed; elsewhere each frequency is a file played by `afplay` or PowerShell.
+/// is fed; elsewhere each frequency is a file played by `afplay`, PowerShell or, on
+/// FreeBSD, `play` (from `sox`).
 struct Sound {
     player: Option<Child>,
     /// Frequency in millihertz and level in thousandths of a percent, for the thread
@@ -414,6 +415,10 @@ impl Sound {
             let mut c = Command::new("powershell");
             let script = format!("(New-Object Media.SoundPlayer '{}').PlaySync()", path.display());
             c.args(["-NoProfile", "-NonInteractive", "-Command", &script]);
+            c
+        } else if cfg!(target_os = "freebsd") {
+            let mut c = Command::new("play");
+            c.arg("-q").arg(&path);
             c
         } else {
             let mut c = Command::new("afplay");

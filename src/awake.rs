@@ -12,7 +12,7 @@ pub enum Keep {
 
 /// Sleep or blanking is held off as long as this exists.
 pub struct Awake {
-    /// The program that holds off sleep, on Linux and macOS.
+    /// The program that holds off sleep, everywhere but on Windows.
     #[cfg(not(target_os = "windows"))]
     helper: std::process::Child,
     #[cfg(target_os = "windows")]
@@ -25,7 +25,12 @@ impl Awake {
         use std::process::{Command, Stdio};
         // Each helper ends by itself when this program does, however it ends.
         let us = std::process::id().to_string();
-        let wait = ["tail".to_string(), format!("--pid={us}"), "-f".into(), "/dev/null".into()];
+        let wait: Vec<String> = if cfg!(target_os = "freebsd") {
+            vec!["pwait".into(), us.clone()]
+        } else {
+            // Only the GNU tail can wait for a process.
+            vec!["tail".into(), format!("--pid={us}"), "-f".into(), "/dev/null".into()]
+        };
         let screen = keep == Keep::Screen;
         let reason = if screen { "Showing the scope" } else { "Logging readings" };
         // The programs that can do it, the best first.
@@ -34,6 +39,23 @@ impl Awake {
             let mut c = Command::new("caffeinate");
             c.args([if screen { "-d" } else { "-i" }, "-w", &us]);
             helpers.push(c);
+        } else if cfg!(target_os = "freebsd") {
+            // No systemd. GNOME has its own locks.
+            let mut c = Command::new("gnome-session-inhibit");
+            c.args(["--inhibit", if screen { "idle" } else { "suspend" }]);
+            c.args(["--app-id", "ownoscope", "--reason", reason]).args(&wait);
+            helpers.push(c);
+            // Other X desktops: start the screen saver's wait again and again. Under
+            // Wayland that would reach only the programs shown through X.
+            let x11 = std::env::var_os("DISPLAY").is_some() && std::env::var_os("WAYLAND_DISPLAY").is_none();
+            if screen && x11 {
+                let mut c = Command::new("sh");
+                // `pwait` answers 124 when the time is up and the program still runs.
+                let script = "xset s reset || exit 1; \
+                              while pwait -t 50s \"$1\"; [ $? -eq 124 ]; do xset s reset; done";
+                c.args(["-c", script, "sh", &us]);
+                helpers.push(c);
+            }
         } else {
             if screen {
                 // GNOME blanks the screen regardless of systemd's locks.
@@ -46,7 +68,7 @@ impl Awake {
             c.args(["--who=OWNO Scope", &format!("--why={reason}")]).args(&wait);
             helpers.push(c);
         }
-        let mut problem = String::new();
+        let mut problem = String::from("nothing found that can hold it off");
         for mut command in helpers {
             command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
             match command.spawn() {
@@ -68,7 +90,7 @@ impl Drop for Awake {
     fn drop(&mut self) {
         // The inhibitor has a child of its own, which ends the inhibitor when it ends:
         // ask it to stop first.
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", target_os = "freebsd"))]
         let _ = std::process::Command::new("pkill").args(["-P", &self.helper.id().to_string()]).status();
         let _ = self.helper.kill();
         let _ = self.helper.wait();

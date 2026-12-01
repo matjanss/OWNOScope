@@ -592,11 +592,9 @@ with rustup). Nothing was linked or run. No QEMU or `libusb-1.0-dev` is installe
 Build in this order, committing each:
 - [x] USB layer, `src/usb.rs` (`nusb` on Linux, macOS and Windows; `rusb` on FreeBSD
       and with the `libusb` feature). Both tried on the scope on Linux, 2026-12-01
-- [ ] Platform fixes, each a FreeBSD branch that leaves the others unchanged:
-      `src/awake.rs` (`tail --pid` is GNU only, use `pwait`; no `systemd-inhibit`: find
-      what holds off blanking and sleep), `src/sound.rs` (falls into the Windows branch;
-      record `/dev/dsp` with `sox`), sound output in `src/stimulus.rs` (`play_file`
-      calls `afplay`; use `play`), check `src/beep.rs` and serial port names
+- [x] Platform fixes: `src/awake.rs` (`pwait`, `gnome-session-inhibit`, else `xset s
+      reset` on X11), `src/sound.rs` (`sox` on `/dev/dsp`), `src/stimulus.rs` (`play`),
+      `src/beep.rs`. The generator's port is not searched for on FreeBSD (`--port`)
 - [ ] README: build steps, packages needed, a `devfs.rules` entry for the scope (nodes
       under `/dev/usb/`)
 - [ ] FreeBSD virtual machine with the scope passed through: build, `cargo test`,

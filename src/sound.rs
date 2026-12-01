@@ -61,6 +61,12 @@ fn programs() -> Vec<(&'static str, Vec<String>)> {
             "-",
         ]);
         vec![("rec", words(&sox)), ("ffmpeg", ffmpeg)]
+    } else if cfg!(target_os = "freebsd") {
+        // The sound system is OSS; `sox` reads its devices.
+        let device = std::env::var("OWNOSCOPE_SOUND_DEVICE").unwrap_or_else(|_| "/dev/dsp".into());
+        let mut oss = words(&["-q", "--buffer", "4096", "-t", "oss", "-r", &rate, "-c", "2", &device]);
+        oss.extend(words(&sox[3..]));
+        vec![("sox", oss)]
     } else {
         let mut from_default = words(&["-q", "--buffer", "4096", "-t", "waveaudio", "-d"]);
         from_default.extend(words(&sox[3..]));
