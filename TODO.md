@@ -23,19 +23,8 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 
 | Run | Subject | Needs |
 | --- | --- | --- |
-| 14 | Exotic decoders | nothing; real signals to verify |
 | 15 | Exotic sources, files and display | nothing |
 | 16 | Bugs and shaky bench cases | scope and generator |
-
-### Run 14: exotic decoders (SW)
-Narrow audience.
-- [ ] Smartcard (ISO 7816) decoding with its change of bit rate (OWA, SW)
-- [ ] USB full-speed decoding (OWA, SW; 100 MS/s gives about 8 samples per bit and the
-      record only 50 µs, so check first that it can work on this scope)
-- [ ] CAN FD with its two bit rates and sample point (OWA, SW; after classic CAN)
-- [ ] Infrared remote control decoding, with names for known buttons (OWA, SW)
-- [ ] Chip-specific meaning of decoded bytes, e.g. the PN532 RFID chip (OWA, SW)
-- [ ] Magnetic stripe card decoding (OWA, SW)
 
 ### Run 15: exotic sources, files and display (SW)
 Narrow audience.
@@ -537,6 +526,30 @@ present wiring are marked unverified in the code and in CLAUDE.md.
       (`src/decode/split.rs`) give a stretch of low line to the channel that is lower.
       Bench case "k-line from both ends" (two separate generator outputs). **Unverified**
       on a real wire with a resistor or diodes: TESTPLAN.md, "Your tests".
+
+#### Run 14: exotic decoders (SW) (2026-12-01)
+Real signals are under "Your tests" in TESTPLAN.md.
+- [x] Smartcard (ISO 7816) decoding with its change of bit rate (OWA, SW)
+      Done: "Smartcard" (`src/decode/smartcard.rs`): answer to reset, PPS or specific
+      mode and the new rate, command headers. Bench case "smartcard pps" (generator;
+      the rate there goes down, as the timebase cannot follow an 8 times faster one).
+      Not tried on a card.
+- [x] USB full-speed decoding (OWA, SW; 100 MS/s gives about 8 samples per bit and the
+      record only 50 µs, so check first that it can work on this scope)
+      Done: It can for tokens, handshakes and data to about 40 bytes (synthesized at
+      100 and 50 MS/s). "USB" (`src/decode/usb.rs`), low speed too. Bench case "usb
+      low speed"; **full speed not tried on a bus** (the generator is too slow).
+- [x] CAN FD with its two bit rates and sample point (OWA, SW; after classic CAN)
+      Done: Part of the CAN decoder. Bench case "can fd" (500 k / 2 M from the
+      generator). Frames are built by this program: not tried against another's.
+- [x] Infrared remote control decoding, with names for known buttons (OWA, SW)
+      Done: NEC, Samsung, Sony, RC-5 (`src/decode/infrared.rs`). Bench case "infrared
+      nec". Not tried with a real remote.
+- [x] Chip-specific meaning of decoded bytes, e.g. the PN532 RFID chip (OWA, SW)
+      Done: PN532 only, over UART, I2C or SPI (`src/decode/pn532.rs`). Unit tests only.
+- [x] Magnetic stripe card decoding (OWA, SW)
+      Done: Track 1 and 2 / 3, both directions, logic or head signal
+      (`src/decode/magstripe.rs`). Bench case "magnetic stripe". No head tried.
 
 ## Platforms and project
 - [x] Initial git commit; ignore `shots/`

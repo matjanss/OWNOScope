@@ -7,10 +7,14 @@ use crate::acquisition::{Frame, SourceKind};
 use crate::analysis;
 use crate::decode::can::{self, CanSettings};
 use crate::decode::i2c::{self, I2cSettings};
+use crate::decode::infrared::{self, InfraredSettings};
 use crate::decode::kline::{self, KLineSettings};
 use crate::decode::lin::{self, LinSettings};
+use crate::decode::magstripe::{self, MagSettings};
 use crate::decode::onewire::{self, OneWireSettings};
+use crate::decode::smartcard::{self, SmartcardSettings};
 use crate::decode::spi::{self, SpiSettings};
+use crate::decode::usb::{self, UsbSettings};
 use crate::decode::{self, Logic, Protocol, Threshold, UartSettings, events, split};
 use crate::mask::Zone;
 use crate::search;
@@ -111,7 +115,14 @@ impl Field {
     /// The fields a protocol has.
     pub fn of(protocol: Protocol) -> &'static [Field] {
         match protocol {
-            Protocol::Uart | Protocol::Spi | Protocol::OneWire | Protocol::KLine => &[Field::Data],
+            Protocol::Uart
+            | Protocol::Spi
+            | Protocol::OneWire
+            | Protocol::KLine
+            | Protocol::Smartcard
+            | Protocol::Usb
+            | Protocol::Infrared
+            | Protocol::MagStripe => &[Field::Data],
             Protocol::I2c => &[Field::Address, Field::Data],
             Protocol::Can | Protocol::Lin => &[Field::Identifier, Field::Data],
         }
@@ -124,6 +135,10 @@ pub struct Decoding {
     pub protocol: Protocol,
     pub uart: UartSettings,
     pub kline: KLineSettings,
+    pub smartcard: SmartcardSettings,
+    pub usb: UsbSettings,
+    pub infrared: InfraredSettings,
+    pub magstripe: MagSettings,
     pub i2c: I2cSettings,
     pub spi: SpiSettings,
     pub can: CanSettings,
@@ -428,7 +443,7 @@ fn decoded(f: &Frame, c: &Condition, from: f64, to: f64) -> Vec<Span> {
     let fields = |events: Vec<events::Event>| -> Vec<Span> {
         let named = |name: &str| match field {
             Field::Identifier => name == "identifier",
-            _ => matches!(name, "data" | "ROM byte" | "ROM command" | "service"),
+            _ => matches!(name, "data" | "ROM byte" | "ROM command" | "service" | "command"),
         };
         events
             .iter()
@@ -514,6 +529,35 @@ fn decoded(f: &Frame, c: &Condition, from: f64, to: f64) -> Vec<Span> {
         Protocol::OneWire => logic(d.onewire.channel)
             .and_then(|(l, t0)| onewire::decode(&l, t0, f.dt).ok())
             .map_or_else(Vec::new, fields),
+        Protocol::Smartcard => logic(d.smartcard.channel)
+            .and_then(|(l, t0)| smartcard::decode(&l, t0, f.dt).ok())
+            .map_or_else(Vec::new, |r| fields(r.events)),
+        Protocol::Infrared => logic(d.infrared.channel)
+            .and_then(|(l, t0)| infrared::decode(&l, t0, f.dt).ok())
+            .map_or_else(Vec::new, fields),
+        Protocol::Usb => {
+            let read = (|| {
+                let (dp, t0) = logic(d.usb.dp)?;
+                let (dm, _) = logic(d.usb.dm())?;
+                usb::decode(&dp, &dm, t0, f.dt, &d.usb).ok()
+            })();
+            read.map_or_else(Vec::new, fields)
+        }
+        Protocol::MagStripe => {
+            let c = d.magstripe.channel;
+            let read = (|| {
+                let data = f.ch[c].as_ref()?;
+                let r = f.range(from, to, data.len());
+                let t0 = f.t0 + r.start as f64 * f.dt;
+                let changes = if d.magstripe.head {
+                    magstripe::peaks(&data[r], magstripe::least_swing(&data[f.range(from, to, data.len())])?)
+                } else {
+                    magstripe::edges(&logic(c)?.0.levels)
+                };
+                magstripe::decode(&changes, t0, f.dt).ok()
+            })();
+            read.map_or_else(Vec::new, |r| fields(r.events))
+        }
     }
 }
 

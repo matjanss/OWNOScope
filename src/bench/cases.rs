@@ -13,8 +13,8 @@ use crate::capture;
 use crate::correction::Correction;
 use crate::counter::{self, Counter};
 use crate::decode::{
-    self, BOTH, FrameError, Parity, Protocol, UartSettings, can, events, i2c, kline, lin, onewire, spi,
-    spi::SpiSettings, split,
+    self, BOTH, FrameError, Parity, Protocol, UartSettings, can, events, i2c, infrared, kline, lin, magstripe, onewire,
+    smartcard, spi, spi::SpiSettings, split, usb,
 };
 use crate::export;
 use crate::eye::Eye;
@@ -1025,6 +1025,123 @@ fn kline_case(rig: &mut Rig, split_ends: bool) -> Check {
         }
     }
     Ok(format!("request and reply in {CAPTURES} captures"))
+}
+
+/// Play a line the generator has no command for: each channel's (level, seconds)
+/// stretches, sent as the pulses where it is high.
+fn as_pulses(channels: &[Vec<(bool, f64)>]) -> Vec<String> {
+    let mut commands = Vec::new();
+    for (c, line) in channels.iter().enumerate() {
+        // In whole 50 ns from the pattern's start, which is a little after the channel's.
+        let place = |t: f64| ((t + 1e-6) / 50e-9).round() as u64 * 50;
+        let (mut at, mut high_since) = (0.0, None);
+        for &(level, time) in line.iter().chain(&[(false, 0.0)]) {
+            match (level, high_since) {
+                (true, None) => high_since = Some(at),
+                (false, Some(from)) => {
+                    let (from, to) = (place(from), place(at));
+                    commands.push(format!("pulse {} {}ns 150ns at={from}ns", c + 1, to - from));
+                    high_since = None;
+                }
+                _ => {}
+            }
+            at += time;
+        }
+    }
+    commands
+}
+
+/// Every capture must show these fields in a row, read from the played lines.
+fn played_case(
+    rig: &mut Rig,
+    channels: &[Vec<(bool, f64)>],
+    want: &str,
+    read: impl Fn(&[decode::Logic], f64, f64) -> Result<String, &'static str>,
+) -> Check {
+    let frames = capture_bus(rig, &as_pulses(channels))?;
+    for f in &frames {
+        let mut logics = Vec::new();
+        let mut t0 = 0.0;
+        for c in 0..channels.len() {
+            let d = f.ch[c].as_ref().ok_or("channel off")?;
+            let r = f.range(f.settings.t_left(), f.settings.t_right(), d.len());
+            t0 = f.t0 + r.start as f64 * f.dt;
+            let least = analysis::min_swing(&f.settings, c);
+            logics.push(decode::digitize(&d[r], &Default::default(), least).ok_or("no signal")?);
+        }
+        let got = read(&logics, t0, f.dt)?;
+        if !got.contains(want) || got.contains("not whole") {
+            return Err(format!("read [{got}], sent [{want}]"));
+        }
+    }
+    Ok(format!("{} in {CAPTURES} captures", want.replace('\n', " / ")))
+}
+
+fn decoder_cases() -> Vec<Case> {
+    vec![
+        case("infrared nec", |rig| {
+            // As the sending diode is driven: high while it sends.
+            let line: Vec<_> = infrared::nec_line(0x00, 0x45, false).into_iter().map(|(l, t)| (!l, t)).collect();
+            played_case(rig, &[line], "NEC address 00 command 45 (CH−) check BA (ok)", |l, t0, dt| {
+                Ok(events::as_text(&infrared::decode(&l[0], t0, dt)?, "NEC"))
+            })
+        }),
+        case("magnetic stripe", |rig| {
+            let changes = magstripe::track_changes(";4012888888881881=2512?", false, 40);
+            let mut at = 0;
+            let mut line = Vec::new();
+            for (k, &c) in changes.iter().enumerate() {
+                line.push((k % 2 == 0, (c - at) as f64 * 1e-5));
+                at = c;
+            }
+            line.push((changes.len().is_multiple_of(2), 4e-3));
+            played_case(rig, &[line], "start 3B (;) 34 (4) 30 (0) 31 (1) 32 (2)", |l, t0, dt| {
+                let d = magstripe::decode(&magstripe::edges(&l[0].levels), t0, dt)?;
+                let text = events::as_text(&d.events, "start");
+                let whole = d.events.iter().all(|e| !e.error) && d.events.len() == 24;
+                Ok(if whole { text } else { format!("{} fields, not whole: {text}", d.events.len()) })
+            })
+        }),
+        case("smartcard pps", |rig| {
+            let (slow, other) = (104.2e-6, 104.2e-6 * 512.0 / 372.0);
+            let mut bytes: Vec<(u8, f64)> = [0x3b, 0x02, 0x80, 0x31].map(|b| (b, slow)).to_vec();
+            // F 512, D 1: the rate becomes lower, which this timebase can follow.
+            bytes.extend([0xff, 0x10, 0x91, 0x7e, 0xff, 0x10, 0x91, 0x7e].map(|b| (b, slow)));
+            bytes.extend([0x00, 0xa4, 0x04, 0x00, 0x02].map(|b| (b, other)));
+            let want = "CLA 00 INS A4 (select) P1 04 P2 00 P3 02";
+            played_case(rig, &[smartcard::line(&bytes, false)], want, |l, t0, dt| {
+                Ok(events::as_text(&smartcard::decode(&l[0], t0, dt)?.events, "ATR|PPS|CLA"))
+            })
+        }),
+        case("can fd", |rig| {
+            let line = can::fd_line(0x123, false, true, &[0xde, 0xad, 0xbe, 0xef], (500e3, 2e6));
+            let want = "identifier 123 (FD, fast data) length 4 DE AD BE EF stuff count";
+            played_case(rig, &[line], want, |l, t0, dt| {
+                let d = can::decode(&l[0], t0, dt, &Default::default())?;
+                if d.events.iter().take(8).any(|e| e.error) {
+                    return Err("errors in the frame");
+                }
+                Ok(events::as_text(&d.events, "identifier"))
+            })
+        }),
+        case("usb low speed", |rig| {
+            let mut packets = usb::packet_line(0xd, &[5, 0], true);
+            packets.extend(usb::packet_line(0x3, &[0x80, 0x06, 0x00, 0x01], true));
+            packets.extend(usb::packet_line(0x2, &[], true));
+            let plus = packets.iter().map(|&(p, _, t)| (p, t)).collect();
+            let minus = packets.iter().map(|&(_, m, t)| (m, t)).collect();
+            let want = "PID C3 (DATA0) 80 06 00 01 CRC";
+            played_case(rig, &[plus, minus], want, |l, t0, dt| {
+                let cfg = usb::UsbSettings { dp: 0, low_speed: true };
+                let events = usb::decode(&l[0], &l[1], t0, dt, &cfg)?;
+                let text = events::as_text(&events, "PID");
+                if !(text.contains("(SETUP) address 05") && text.contains("(ACK)")) {
+                    return Err("the token or the handshake is missing");
+                }
+                Ok(text)
+            })
+        }),
+    ]
 }
 
 fn bus_cases() -> Vec<Case> {
@@ -2628,6 +2745,7 @@ pub(super) fn all() -> Vec<Case> {
     cases.extend(serial_cases());
     cases.extend(bus_cases());
     cases.extend(line_cases());
+    cases.extend(decoder_cases());
     for width in [200e-9, 2e-6] {
         cases.push(case(format!("pulse {:.0} ns", width * 1e9), move |rig| pulses(rig, width)));
     }

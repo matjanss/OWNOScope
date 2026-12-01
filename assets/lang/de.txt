@@ -2319,3 +2319,63 @@ Beide Enden
 
 One wire
 Eine Ader
+
+12 Mbit/s: 500 ns/div to 5 µs/div, ×10 probes
+12 Mbit/s: 500 ns/div bis 5 µs/div, ×10-Tastköpfe
+
+A receiver's output or the sending diode's signal; 10 ms/div shows a whole frame
+Ausgang eines Empfängers oder Signal der Sendediode; 10 ms/div zeigt einen ganzen Rahmen
+
+D− on CH{}
+D− auf CH{}
+
+FD data rate
+FD-Datenrate
+
+Full speed
+Full Speed
+
+I/O line
+I/O-Leitung
+
+Infrared
+Infrarot
+
+Logic signal
+Logiksignal
+
+Low speed
+Low Speed
+
+Magnetic stripe
+Magnetstreifen
+
+Read as PN532 frames
+Als PN532-Rahmen lesen
+
+Read at
+Lesen bei
+
+Read head
+Lesekopf
+
+Show the card's reset and answer: the rate comes from its first character, and follows a PPS exchange
+Reset und Antwort der Karte zeigen: die Rate kommt aus ihrem ersten Zeichen und folgt einem PPS-Austausch
+
+Smartcard
+Chipkarte
+
+The NFC chip's commands and replies. Over SPI choose LSB first
+Befehle und Antworten des NFC-Chips. Über SPI „LSB zuerst“ wählen
+
+The head itself: a peak at each flux change
+Der Kopf selbst: eine Spitze bei jedem Flusswechsel
+
+The output of a head amplifier: the level changes at each flux change
+Ausgang eines Kopfverstärkers: der Pegel wechselt bei jedem Flusswechsel
+
+The sample point of an FD frame's fast data
+Abtastzeitpunkt der schnellen Daten eines FD-Rahmens
+
+Where in a bit it is read: the sample point
+Wo im Bit gelesen wird: der Abtastzeitpunkt

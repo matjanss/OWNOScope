@@ -44,19 +44,26 @@ impl Event {
             "acknowledge" => "ACK".into(),
             "ROM command" => format!("cmd {hex}"),
             "ROM byte" => hex.clone(),
-            other => other.to_string(),
+            other if hex.is_empty() => other.to_string(),
+            other => format!("{other} {hex}"),
         };
         (top, self.note.clone())
     }
 }
 
+/// Whether a field named `name` begins a frame; `starts` holds one name, or several
+/// separated by `|`.
+pub fn begins(name: &str, starts: &str) -> bool {
+    starts.split('|').any(|s| s == name)
+}
+
 /// One line per frame or transfer, fields separated by spaces. `starts` names the
-/// fields that begin a new one.
+/// fields that begin a new one (`begins`).
 pub fn as_text(events: &[Event], starts: &str) -> String {
     let mut out = String::new();
     for e in events {
         if !out.is_empty() {
-            out.push(if e.name == starts { '\n' } else { ' ' });
+            out.push(if begins(e.name, starts) { '\n' } else { ' ' });
         }
         let hex = e.hex();
         match e.name {
@@ -105,5 +112,17 @@ pub(super) fn changes(levels: &[bool]) -> Vec<usize> {
 #[cfg(test)]
 pub(super) fn stretches(list: &[(bool, usize)]) -> super::Logic {
     let levels = list.iter().flat_map(|&(l, n)| std::iter::repeat_n(l, n)).collect();
+    super::Logic { levels, level: 0.5, hysteresis: 0.1 }
+}
+
+/// Levels for tests: stretches of (level, seconds), sampled every `dt` seconds.
+#[cfg(test)]
+pub(super) fn sampled(line: &[(bool, f64)], dt: f64) -> super::Logic {
+    let mut levels = Vec::new();
+    let mut end = 0.0;
+    for &(level, time) in line {
+        end += time;
+        levels.resize((end / dt).round() as usize, level);
+    }
     super::Logic { levels, level: 0.5, hysteresis: 0.1 }
 }
