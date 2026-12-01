@@ -4,10 +4,10 @@
     { "name": "siggen", "path": "tools/siggen" }
   ],
   "settings": {
-    "clangd.path": "/home/matti/.platformio/packages/tool-clangd-esp/bin/clangd",
+    "clangd.path": "${userHome}/.platformio/packages/tool-clangd-esp/bin/clangd",
     "clangd.arguments": [
-      "--query-driver=/home/matti/.platformio/packages/toolchain-*/bin/*,/home/matti/.platformio/packages/tool-*/bin/*",
-      "--compile-commands-dir=/home/matti/dev/OWNOScope/tools/siggen/.cache/clangd"
+      "--query-driver=${userHome}/.platformio/packages/toolchain-*/bin/*,${userHome}/.platformio/packages/tool-*/bin/*",
+      "--compile-commands-dir=${workspaceFolder}/tools/siggen/.cache/clangd"
     ]
   }
 }
