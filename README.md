@@ -873,10 +873,9 @@ Run it again after moving the program.
 ### FreeBSD
 
 Releases after 0.3.1 also have a package for FreeBSD 15 (x86-64). **Little tried:** in a
-virtual machine with the scope passed to it, it builds, passes its tests, talks to the
-scope and passes the bench tests, and the window draws on a virtual X server. Nobody has
-used it on a FreeBSD desktop yet, and uploading the FPGA firmware has not been tried
-there.
+virtual machine with the scope passed to it, it builds, passes its tests, uploads the
+FPGA firmware, talks to the scope and passes the bench tests, and the window draws on a
+virtual X server. Nobody has used it on a FreeBSD desktop yet.
 
 A desktop normally has what the window needs (X11 or Wayland libraries, `libxkbcommon`,
 Mesa). File dialogs go through `xdg-desktop-portal`; install `sox` for the sound input,

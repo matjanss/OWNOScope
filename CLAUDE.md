@@ -185,10 +185,10 @@ saved data or needs a generator upload.
 
 - FreeBSD 15.1 (virtual machine, scope passed through, 2026-12-01): no kernel driver
   takes the scope; nodes are root-only; a libusb claim with automatic driver detach is
-  refused to other users, so `src/usb.rs` claims plainly first.
+  refused to other users, so `src/usb.rs` claims plainly first. The FPGA upload works.
 
 ## Not yet verified
-- FreeBSD on a real desktop, and the FPGA upload there.
+- FreeBSD on a real desktop.
 - USB access on Windows (WinUSB via Zadig). It builds in CI.
 - Video trigger (built as OWON's program sends it; sync-like pulses did not trigger).
 - External trigger with a signal on the multi port; the port's output levels

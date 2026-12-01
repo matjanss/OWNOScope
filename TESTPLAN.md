@@ -746,13 +746,14 @@ not reported one by one.)
       ("power readings" read 49.89 Hz, which also happens now and then on Linux). Sound
       recorded from the dummy driver, `play` and the beep run; the keep-awake loop was
       run with a stand-in for `xset`. The window drew on Xvfb (software graphics). Not
-      tried: firmware upload (it was loaded already), a real desktop.
+      tried: a real desktop (firmware upload: next item).
 - [x] Linux with the `libusb` feature (2026-12-01): `--probe`, `--bench` 146 of 147
       ("can extended"). The default `nusb` build: 147 of 147. Both detach the kernel
       serial driver, which is back afterwards.
-- [ ] FreeBSD firmware upload, quick with the test machine (see TODO.md): unplug the
-      scope and plug it in again, `start.sh scope`, then `vmssh ownoscope --probe
-      --download-firmware`: the upload succeeds and captures follow.
+- [x] FreeBSD firmware upload (2026-12-01, after re-plugging the scope, as a normal user):
+      `--probe --download-firmware` fetched and uploaded the V5 image; the next probe
+      found it loaded; `--autoset` locked to 1 kHz; the bench cases "square" (7),
+      "uart" (19) and "roll" (4) passed.
 - [ ] FreeBSD desktop, if someone has one: window, speed, file dialogs
       (`xdg-desktop-portal`), screen stays on, sound input from a real device, sweep
       through the sound output, scope re-plugged with the `devd` rule.
