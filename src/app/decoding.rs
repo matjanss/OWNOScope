@@ -5,6 +5,7 @@ use super::screen::draw_trace;
 use super::tool_window::contents;
 use super::*;
 use crate::decode::{can, events, i2c, lin, spi};
+use crate::lang::tr;
 
 /// Height of a logic trace, in points.
 const LOGIC_HEIGHT: f32 = 12.0;
@@ -64,8 +65,8 @@ struct Lane {
 fn list_heads(protocol: Protocol) -> [&'static str; 5] {
     match protocol {
         Protocol::Uart => decode::LIST_HEADS,
-        Protocol::I2c => ["Time", "Event", "Hex", "Text", "Answer"],
-        Protocol::Spi => ["Time", "Channel", "Hex", "Text", "Error"],
+        Protocol::I2c => [tr("Time"), tr("Event"), tr("Hex"), tr("Text"), tr("Answer")],
+        Protocol::Spi => [tr("Time"), tr("Channel"), tr("Hex"), tr("Text"), tr("Error")],
         Protocol::Can | Protocol::Lin | Protocol::OneWire => events::LIST_HEADS,
     }
 }
@@ -256,15 +257,15 @@ impl Reading {
                     .iter()
                     .filter_map(|(c, r)| {
                         let text = decode::as_text(&r.as_ref().ok()?.characters);
-                        let label = if both { format!("Copy CH{} text", c + 1) } else { "Copy text".into() };
+                        let label = if both { format!("Copy CH{} text", c + 1) } else { tr("Copy text").into() };
                         Some((label, *c, text))
                     })
                     .collect()
             }
-            Reading::I2c(Ok(items)) => vec![("Copy text".into(), s.i2c.sda(), i2c::as_text(items))],
-            Reading::Spi(Ok(d)) => vec![("Copy text".into(), s.spi.data(), spi::as_text(&d.words, s.spi.bits))],
+            Reading::I2c(Ok(items)) => vec![(tr("Copy text").into(), s.i2c.sda(), i2c::as_text(items))],
+            Reading::Spi(Ok(d)) => vec![(tr("Copy text").into(), s.spi.data(), spi::as_text(&d.words, s.spi.bits))],
             Reading::Fields(f) if f.result.is_ok() => {
-                vec![("Copy text".into(), f.channel, events::as_text(f.events(), f.starts))]
+                vec![(tr("Copy text").into(), f.channel, events::as_text(f.events(), f.starts))]
             }
             _ => Vec::new(),
         }
@@ -543,76 +544,79 @@ impl OscApp {
 
     pub(super) fn decode_box(&mut self, ui: &mut Ui) {
         let colours = self.ui_colours();
-        egui::CollapsingHeader::new(RichText::new("Serial decode").strong()).default_open(cfg!(test)).show(ui, |ui| {
-            ui.checkbox(&mut self.s.decode_on, "Decode");
-            if !self.s.decode_on {
-                return;
-            }
-            ui.horizontal_wrapped(|ui| {
-                for p in Protocol::ALL {
-                    ui.selectable_value(&mut self.s.protocol, p, p.label());
+        egui::CollapsingHeader::new(RichText::new(tr("Serial decode")).strong())
+            .id_salt("Serial decode")
+            .default_open(cfg!(test))
+            .show(ui, |ui| {
+                ui.checkbox(&mut self.s.decode_on, "Decode");
+                if !self.s.decode_on {
+                    return;
                 }
+                ui.horizontal_wrapped(|ui| {
+                    for p in Protocol::ALL {
+                        ui.selectable_value(&mut self.s.protocol, p, tr(p.label()));
+                    }
+                });
+                let channels: Vec<usize> = match self.s.protocol {
+                    Protocol::Uart => {
+                        self.uart_rows(ui);
+                        self.s.uart.channels().to_vec()
+                    }
+                    Protocol::I2c => {
+                        ui.horizontal(|ui| channel_choice(ui, colours, "Clock (SCL)", &mut self.s.i2c.scl));
+                        ui.label(RichText::new(format!("Data (SDA) on CH{}", self.s.i2c.sda() + 1)).weak().small());
+                        vec![0, 1]
+                    }
+                    Protocol::Spi => {
+                        self.spi_rows(ui);
+                        vec![0, 1]
+                    }
+                    Protocol::Can => {
+                        let c = &mut self.s.can;
+                        ui.horizontal(|ui| channel_choice(ui, colours, tr("Channel"), &mut c.channel));
+                        rate_choice(ui, "can_rate", "Bit rate", &mut c.rate, &can::RATES);
+                        ui.horizontal(|ui| {
+                            ui.label("Dominant");
+                            ui.selectable_value(&mut c.dominant_high, false, "Low")
+                                .on_hover_text("A transceiver's receive line, or CAN_L");
+                            ui.selectable_value(&mut c.dominant_high, true, "High").on_hover_text("The CAN_H line");
+                        });
+                        vec![c.channel]
+                    }
+                    Protocol::Lin => {
+                        let l = &mut self.s.lin;
+                        ui.horizontal(|ui| channel_choice(ui, colours, tr("Channel"), &mut l.channel));
+                        rate_choice(ui, "lin_rate", "Baud rate", &mut l.baud, &lin::RATES);
+                        vec![l.channel]
+                    }
+                    Protocol::OneWire => {
+                        let w = &mut self.s.onewire;
+                        ui.horizontal(|ui| channel_choice(ui, colours, tr("Channel"), &mut w.channel));
+                        vec![w.channel]
+                    }
+                };
+                for c in channels {
+                    self.threshold_rows(ui, c);
+                }
+                ui.checkbox(&mut self.s.logic_trace, "Show logic trace")
+                    .on_hover_text("The levels the decoder reads, with its thresholds as dashed lines");
+                ui.toggle_value(&mut self.show_decoded, "List")
+                    .on_hover_text("Everything decoded, with its time; can be copied or saved to a file");
+                for (label, c, text) in self.reading().texts(&self.s) {
+                    if ui.add_enabled(!text.is_empty(), egui::Button::new(label)).clicked() {
+                        ui.ctx().copy_text(text.clone());
+                    }
+                    ui.add(egui::Label::new(RichText::new(text).monospace().small().color(colours.ch(c))).wrap());
+                }
+                ui.label(RichText::new("Decodes what is on screen. Stop to read it at leisure.").weak().small());
             });
-            let channels: Vec<usize> = match self.s.protocol {
-                Protocol::Uart => {
-                    self.uart_rows(ui);
-                    self.s.uart.channels().to_vec()
-                }
-                Protocol::I2c => {
-                    ui.horizontal(|ui| channel_choice(ui, colours, "Clock (SCL)", &mut self.s.i2c.scl));
-                    ui.label(RichText::new(format!("Data (SDA) on CH{}", self.s.i2c.sda() + 1)).weak().small());
-                    vec![0, 1]
-                }
-                Protocol::Spi => {
-                    self.spi_rows(ui);
-                    vec![0, 1]
-                }
-                Protocol::Can => {
-                    let c = &mut self.s.can;
-                    ui.horizontal(|ui| channel_choice(ui, colours, "Channel", &mut c.channel));
-                    rate_choice(ui, "can_rate", "Bit rate", &mut c.rate, &can::RATES);
-                    ui.horizontal(|ui| {
-                        ui.label("Dominant");
-                        ui.selectable_value(&mut c.dominant_high, false, "Low")
-                            .on_hover_text("A transceiver's receive line, or CAN_L");
-                        ui.selectable_value(&mut c.dominant_high, true, "High").on_hover_text("The CAN_H line");
-                    });
-                    vec![c.channel]
-                }
-                Protocol::Lin => {
-                    let l = &mut self.s.lin;
-                    ui.horizontal(|ui| channel_choice(ui, colours, "Channel", &mut l.channel));
-                    rate_choice(ui, "lin_rate", "Baud rate", &mut l.baud, &lin::RATES);
-                    vec![l.channel]
-                }
-                Protocol::OneWire => {
-                    let w = &mut self.s.onewire;
-                    ui.horizontal(|ui| channel_choice(ui, colours, "Channel", &mut w.channel));
-                    vec![w.channel]
-                }
-            };
-            for c in channels {
-                self.threshold_rows(ui, c);
-            }
-            ui.checkbox(&mut self.s.logic_trace, "Show logic trace")
-                .on_hover_text("The levels the decoder reads, with its thresholds as dashed lines");
-            ui.toggle_value(&mut self.show_decoded, "List")
-                .on_hover_text("Everything decoded, with its time; can be copied or saved to a file");
-            for (label, c, text) in self.reading().texts(&self.s) {
-                if ui.add_enabled(!text.is_empty(), egui::Button::new(label)).clicked() {
-                    ui.ctx().copy_text(text.clone());
-                }
-                ui.add(egui::Label::new(RichText::new(text).monospace().small().color(colours.ch(c))).wrap());
-            }
-            ui.label(RichText::new("Decodes what is on screen. Stop to read it at leisure.").weak().small());
-        });
     }
 
     fn uart_rows(&mut self, ui: &mut Ui) {
         let colours = self.ui_colours();
         let u = &mut self.s.uart;
         egui::Grid::new("ugrid").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
-            ui.label("Channel");
+            ui.label(tr("Channel"));
             ui.horizontal(|ui| {
                 ui.selectable_value(&mut u.channel, 0, RichText::new("CH1").color(colours.ch(0)));
                 ui.selectable_value(&mut u.channel, 1, RichText::new("CH2").color(colours.ch(1)));
@@ -621,7 +625,7 @@ impl OscApp {
             });
             ui.end_row();
             ui.label("Baud rate");
-            let name = |b: u32| if b == 0 { "Automatic".into() } else { b.to_string() };
+            let name = |b: u32| if b == 0 { tr("Automatic").into() } else { b.to_string() };
             egui::ComboBox::from_id_salt("baud").width(110.0).selected_text(name(u.baud)).show_ui(ui, |ui| {
                 for b in std::iter::once(0).chain(decode::BAUD_RATES) {
                     ui.selectable_value(&mut u.baud, b, name(b));
@@ -708,7 +712,7 @@ impl OscApp {
 fn rate_choice(ui: &mut Ui, id: &str, label: &str, rate: &mut u32, rates: &[u32]) {
     ui.horizontal(|ui| {
         ui.label(label);
-        let name = |r: u32| if r == 0 { "Automatic".into() } else { r.to_string() };
+        let name = |r: u32| if r == 0 { tr("Automatic").into() } else { r.to_string() };
         egui::ComboBox::from_id_salt(id).width(110.0).selected_text(name(*rate)).show_ui(ui, |ui| {
             for r in std::iter::once(0).chain(rates.iter().copied()) {
                 ui.selectable_value(rate, r, name(r));
@@ -721,8 +725,8 @@ fn rate_choice(ui: &mut Ui, id: &str, label: &str, rate: &mut u32, rates: &[u32]
 fn channel_choice(ui: &mut Ui, colours: Colours, label: &str, channel: &mut usize) {
     ui.label(label);
     ui.horizontal(|ui| {
-        ui.selectable_value(channel, 0, RichText::new("CH1").color(colours.ch(0)));
-        ui.selectable_value(channel, 1, RichText::new("CH2").color(colours.ch(1)));
+        ui.selectable_value(channel, 0, RichText::new(tr("CH1")).color(colours.ch(0)));
+        ui.selectable_value(channel, 1, RichText::new(tr("CH2")).color(colours.ch(1)));
     });
 }
 

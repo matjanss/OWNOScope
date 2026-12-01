@@ -3,6 +3,7 @@
 
 use super::tool_window::contents;
 use super::*;
+use crate::lang::tr;
 use crate::power::{self, Harmonics};
 
 #[derive(Default)]
@@ -61,7 +62,7 @@ impl OscApp {
         let frame = self.frame.clone();
         contents(ui, |ui| {
             let Some(f) = frame else {
-                ui.label("Waiting for a capture.");
+                ui.label(tr("Waiting for a capture."));
                 return;
             };
             let st = f.settings;
@@ -71,11 +72,11 @@ impl OscApp {
             let (from, to) = (st.t_left(), st.t_right());
             let overloaded = [0, 1].map(|c| analysis::overloaded(&f, c, from, to));
             if overloaded.contains(&true) {
-                ui.label(RichText::new("Overloaded: these readings are wrong.").color(warning));
+                ui.label(RichText::new(tr("Overloaded: these readings are wrong.")).color(warning));
             }
-            ui.label(RichText::new("Ripple").strong());
+            ui.label(RichText::new(tr("Ripple")).strong());
             egui::Grid::new("ripple").num_columns(4).spacing([16.0, 2.0]).show(ui, |ui| {
-                for title in ["", "Mean", "AC RMS", "Peak to peak"] {
+                for title in ["", tr("Mean"), tr("AC RMS"), tr("Peak to peak")] {
                     ui.label(RichText::new(title).weak());
                 }
                 ui.end_row();
@@ -90,10 +91,11 @@ impl OscApp {
             });
             ui.separator();
             ui.horizontal_wrapped(|ui| {
-                ui.label("Fundamental");
-                ui.selectable_value(&mut v.fundamental, Fundamental::Mains, "Mains")
-                    .on_hover_text("Looked for between 45 and 65 Hz");
-                if ui.selectable_value(&mut v.fundamental, Fundamental::Typed, "Typed").clicked() && v.typed <= 0.0 {
+                ui.label(tr("Fundamental"));
+                ui.selectable_value(&mut v.fundamental, Fundamental::Mains, tr("Mains"))
+                    .on_hover_text(tr("Looked for between 45 and 65 Hz"));
+                if ui.selectable_value(&mut v.fundamental, Fundamental::Typed, tr("Typed")).clicked() && v.typed <= 0.0
+                {
                     v.typed = 50.0;
                 }
                 if v.fundamental == Fundamental::Typed {
@@ -109,7 +111,7 @@ impl OscApp {
                     .find_map(|&c| shown[c].and_then(|d| power::mains_frequency(d, f.dt))),
             };
 
-            ui.label(RichText::new("Real and apparent power").strong());
+            ui.label(RichText::new(tr("Real and apparent power")).strong());
             let pair = match (st.ch[0].current, st.ch[1].current) {
                 (false, true) => Some((0, 1)),
                 (true, false) => Some((1, 0)),
@@ -117,31 +119,31 @@ impl OscApp {
             };
             match pair {
                 _ if st.alternating() => {
-                    ui.label("Alternating channels were not captured at the same time.");
+                    ui.label(tr("Alternating channels were not captured at the same time."));
                 }
                 None => {
-                    ui.label(
+                    ui.label(tr(
                         "Needs the voltage on one channel and the current on the other: set that channel to show \
                          Amps and give its shunt's or probe's sensitivity.",
-                    );
+                    ));
                 }
                 Some((u, i)) => {
                     let found = shown[u].zip(shown[i]).and_then(|(u, i)| power::power(u, i, f.dt, hz));
                     match found {
                         None => {
-                            ui.label("Both channels have to be on.");
+                            ui.label(tr("Both channels have to be on."));
                         }
                         Some(p) => {
                             egui::Grid::new("power").num_columns(4).spacing([16.0, 2.0]).show(ui, |ui| {
                                 let ratio = |v: Option<f64>| v.map_or("--".into(), |v| format!("{v:.3}"));
                                 let items = [
-                                    ("Real", fmt_si(p.real, "W")),
-                                    ("Apparent", fmt_si(p.apparent, "VA")),
-                                    ("Reactive", fmt_si(p.reactive, "var")),
-                                    ("Power factor", ratio(p.factor)),
-                                    ("Voltage RMS", fmt_si(p.volts_rms, "V")),
-                                    ("Current RMS", fmt_si(p.amps_rms, "A")),
-                                    ("Cos φ of fundamentals", ratio(p.displacement)),
+                                    (tr("Real"), fmt_si(p.real, "W")),
+                                    (tr("Apparent"), fmt_si(p.apparent, "VA")),
+                                    (tr("Reactive"), fmt_si(p.reactive, "var")),
+                                    (tr("Power factor"), ratio(p.factor)),
+                                    (tr("Voltage RMS"), fmt_si(p.volts_rms, "V")),
+                                    (tr("Current RMS"), fmt_si(p.amps_rms, "A")),
+                                    (tr("Cos φ of fundamentals"), ratio(p.displacement)),
                                 ];
                                 for (k, (name, value)) in items.into_iter().enumerate() {
                                     ui.label(RichText::new(name).weak());
@@ -153,7 +155,7 @@ impl OscApp {
                             });
                             if !p.whole {
                                 ui.label(
-                                    RichText::new("Over the whole screen: no whole periods of the fundamental.")
+                                    RichText::new(tr("Over the whole screen: no whole periods of the fundamental."))
                                         .weak()
                                         .small(),
                                 );
@@ -164,7 +166,7 @@ impl OscApp {
             }
             ui.separator();
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Harmonics").strong());
+                ui.label(RichText::new(tr("Harmonics")).strong());
                 for c in 0..2 {
                     ui.selectable_value(&mut v.channel, c, st.channel_label(c));
                 }
@@ -172,10 +174,8 @@ impl OscApp {
             let c = v.channel.min(1);
             let found = hz.zip(shown[c]).and_then(|(hz, d)| power::harmonics(d, f.dt, hz));
             let Some(h) = found else {
-                ui.label(
-                    "No fundamental: show at least one period, better ten (20 ms/div for the mains), of a \
-                     signal that has it.",
-                );
+                ui.label(tr("No fundamental: show at least one period, better ten (20 ms/div for the mains), of a \
+                     signal that has it."));
                 return;
             };
             let unit = st.ch[c].unit();
@@ -214,7 +214,7 @@ impl OscApp {
                     100.0 * x.rms / h.list[0].rms
                 ));
             }
-            if ui.button("Save harmonics…").clicked() {
+            if ui.button(tr("Save harmonics…")).clicked() {
                 save = Some(harmonics_csv(&h, unit));
             }
             egui::ScrollArea::vertical().auto_shrink([false, true]).show(ui, |ui| {

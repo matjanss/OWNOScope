@@ -3,6 +3,7 @@
 
 use super::tool_window::contents;
 use super::*;
+use crate::lang::tr;
 use crate::probecomp::{self, Coach, Trend, Verdict};
 
 #[derive(Default)]
@@ -29,8 +30,8 @@ impl OscApp {
         help.seen = Some((f.seq, c));
         let (from, to) = self.span();
         let result = match &f.ch[c] {
-            None => Err("The channel is off."),
-            Some(_) if analysis::overloaded(&f, c, from, to) => Err("Overloaded: choose a wider range."),
+            None => Err(tr("The channel is off.")),
+            Some(_) if analysis::overloaded(&f, c, from, to) => Err(tr("Overloaded: choose a wider range.")),
             Some(d) => {
                 let r = f.range(from, to, d.len());
                 probecomp::corner_error(&d[r], analysis::min_swing(&f.settings, c))
@@ -65,16 +66,14 @@ impl OscApp {
         let mut channel = self.probe_help.channel.min(1);
         let mut auto = false;
         contents(ui, |ui| {
-            ui.label(
-                "Set the probe to ×10, clip it to the scope's probe output (or another square wave of about \
-                 1 kHz) and turn the small screw on the probe or its plug.",
-            );
+            ui.label(tr("Set the probe to ×10, clip it to the scope's probe output (or another square wave of about \
+                 1 kHz) and turn the small screw on the probe or its plug."));
             ui.horizontal(|ui| {
-                ui.label("Channel");
+                ui.label(tr("Channel"));
                 for c in 0..2 {
                     ui.selectable_value(&mut channel, c, self.st().channel_label(c));
                 }
-                auto = ui.button("Auto set").on_hover_text("Show a few periods of the signal").clicked();
+                auto = ui.button(tr("Auto set")).on_hover_text(tr("Show a few periods of the signal")).clicked();
             });
             ui.separator();
             let help = &self.probe_help;
@@ -83,13 +82,13 @@ impl OscApp {
                 return;
             }
             let Some(error) = help.coach.now else {
-                ui.label("Waiting for a capture.");
+                ui.label(tr("Waiting for a capture."));
                 return;
             };
             let (title, text, colour) = match probecomp::verdict(error) {
-                Verdict::Good => ("Compensated", "The corners are square.", pal.connected),
-                Verdict::Under => ("Under-compensated", "The corners are rounded.", pal.overload),
-                Verdict::Over => ("Over-compensated", "The corners peak.", pal.overload),
+                Verdict::Good => (tr("Compensated"), tr("The corners are square."), pal.connected),
+                Verdict::Under => (tr("Under-compensated"), tr("The corners are rounded."), pal.overload),
+                Verdict::Over => (tr("Over-compensated"), tr("The corners peak."), pal.overload),
             };
             ui.label(RichText::new(title).size(20.0).strong().color(colour));
             ui.label(format!("{text} Off by {:+.1} % of the step.", error * 100.0));
@@ -103,9 +102,9 @@ impl OscApp {
             p.line_segment([pos2(x(error), rect.top()), pos2(x(error), rect.bottom())], Stroke::new(3.0, colour));
             if probecomp::verdict(error) != Verdict::Good {
                 ui.label(match help.coach.trend {
-                    Some(Trend::Better) => "Getting better: keep turning the same way.",
-                    Some(Trend::Worse) => "Getting worse: turn the other way.",
-                    None => "Turn the screw a little either way and watch.",
+                    Some(Trend::Better) => tr("Getting better: keep turning the same way."),
+                    Some(Trend::Worse) => tr("Getting worse: turn the other way."),
+                    None => tr("Turn the screw a little either way and watch."),
                 });
             }
         });

@@ -1,6 +1,7 @@
 //! The scope screen: grid, traces, markers and mouse handling.
 
 use super::*;
+use crate::lang::{fill, tr};
 
 impl OscApp {
     pub(super) fn scope(&mut self, ui: &mut Ui) {
@@ -15,9 +16,9 @@ impl OscApp {
         painter.rect_filled(plot, 2.0, pal.background);
         let st = *self.st();
         let colours = self.screen_colours();
-        let (tl, tr) = (st.t_left(), st.t_right());
-        let t_to_x = |t: f64| plot.left() + ((t - tl) / (tr - tl)) as f32 * plot.width();
-        let x_to_t = |x: f32| tl + ((x - plot.left()) / plot.width()) as f64 * (tr - tl);
+        let (tl, t_right) = (st.t_left(), st.t_right());
+        let t_to_x = |t: f64| plot.left() + ((t - tl) / (t_right - tl)) as f32 * plot.width();
+        let x_to_t = |x: f32| tl + ((x - plot.left()) / plot.width()) as f64 * (t_right - tl);
         let div_h = plot.height() / VDIVS as f32;
         let v_to_y = |c: usize, v: f64| {
             let cs = &st.ch[c];
@@ -51,7 +52,7 @@ impl OscApp {
                 for c in 0..2 {
                     if let (true, Some(d)) = (st.ch[c].on, &old.ch[c]) {
                         let stroke = Stroke::new(1.0, colours.ch(c).gamma_multiply(0.05 + 0.35 * fade));
-                        self.trace(&clip, old, d, (tl, tr), plot, &t_to_x, |v| v_to_y(c, v), stroke);
+                        self.trace(&clip, old, d, (tl, t_right), plot, &t_to_x, |v| v_to_y(c, v), stroke);
                     }
                 }
             }
@@ -66,13 +67,13 @@ impl OscApp {
                 }
                 if let Some(d) = &f.ch[c] {
                     let stroke = Stroke::new(1.4, colours.ch(c));
-                    self.trace(&clip, &f, d, (tl, tr), plot, &t_to_x, |v| v_to_y(c, v), stroke);
+                    self.trace(&clip, &f, d, (tl, t_right), plot, &t_to_x, |v| v_to_y(c, v), stroke);
                 }
             }
             if let Some(m) = analysis::math_trace(self.s.math, &f) {
                 // The math trace has its own scale, with zero at the centre.
                 let to_y = |v| cy - (v / m.per_div) as f32 * div_h;
-                self.trace(&clip, &f, &m.data, (tl, tr), plot, &t_to_x, to_y, Stroke::new(1.2, colours.math()));
+                self.trace(&clip, &f, &m.data, (tl, t_right), plot, &t_to_x, to_y, Stroke::new(1.2, colours.math()));
             }
         }
 
@@ -147,7 +148,7 @@ impl OscApp {
             CursorMode::Time => {
                 if self.s.raster {
                     let faint = Stroke::new(1.0, pal.cursor.gamma_multiply(0.4));
-                    for (x, n) in raster_lines(self.s.cursor_t, tl, tr).map(|(t, n)| (t_to_x(t), n)) {
+                    for (x, n) in raster_lines(self.s.cursor_t, tl, t_right).map(|(t, n)| (t_to_x(t), n)) {
                         clip.line_segment([pos2(x, plot.top()), pos2(x, plot.bottom())], faint);
                         // Numbered from T1, while there is room.
                         let [a, b] = self.s.cursor_t;
@@ -192,7 +193,7 @@ impl OscApp {
                     );
                 }
                 let dv = self.s.cursor_v[1] - self.s.cursor_v[0];
-                let name = if cursor_ch == MATH_CURSOR { "Math".into() } else { st.channel_label(cursor_ch) };
+                let name = if cursor_ch == MATH_CURSOR { tr("Math").into() } else { st.channel_label(cursor_ch) };
                 let txt = format!("{name} Δ {}", fmt_unit(dv, cursor_unit));
                 pal.overlay_box(
                     &clip,
@@ -289,25 +290,25 @@ impl OscApp {
         // How the capture on screen was made.
         let how = match &self.frame {
             Some(f) if f.settings.peak() => "  Peak",
-            Some(f) if f.settings.smoothing() > 1 => "  Hi-res",
+            Some(f) if f.settings.smoothing() > 1 => tr("  Hi-res"),
             _ => "",
         };
         let rate = fmt_si(self.sample_rate(), "S/s");
         info.push((format!("{}/div  {rate}{how}", fmt_knob(st.tdiv(), "s")), pal.text));
         if let Some((i, n)) = self.history_place() {
-            info.push((format!("History {} of {n}", i + 1), pal.demo));
+            info.push((fill(tr("History {} of {}"), &[&(i + 1), &n]), pal.demo));
         }
         let tstate = match &self.frame {
-            Some(f) if f.rolling => "Roll",
-            Some(f) if f.triggered => "Trig'd",
-            Some(f) if f.settings.trigger.mode != TrigMode::Auto => "Forced",
-            Some(_) => "Auto (no trigger)",
+            Some(f) if f.rolling => tr("Roll"),
+            Some(f) if f.triggered => tr("Trig'd"),
+            Some(f) if f.settings.trigger.mode != TrigMode::Auto => tr("Forced"),
+            Some(_) => tr("Auto (no trigger)"),
             None => "…",
         };
         let mode = match st.trigger.mode {
-            TrigMode::Auto => "Auto",
-            TrigMode::Normal => "Normal",
-            TrigMode::Single => "Single",
+            TrigMode::Auto => tr("Auto"),
+            TrigMode::Normal => tr("Normal"),
+            TrigMode::Single => tr("Single"),
         };
         info.push((
             format!(
@@ -319,9 +320,9 @@ impl OscApp {
                 trigger_text(&st),
                 mode,
                 match (&self.opened, st.running) {
-                    (Some(_), _) => "FILE",
+                    (Some(_), _) => tr("FILE"),
                     (None, true) => tstate,
-                    (None, false) => "STOPPED",
+                    (None, false) => tr("STOPPED"),
                 }
             ),
             pal.trigger,
@@ -347,7 +348,7 @@ impl OscApp {
                 clip.text(
                     pos2(plot.right() - 8.0, plot.top() + 28.0 + 16.0 * c as f32),
                     Align2::RIGHT_TOP,
-                    format!("{} OVERLOAD – signal exceeds the screen range", st.channel_label(c)),
+                    fill(tr("{} OVERLOAD – signal exceeds the screen range"), &[&st.channel_label(c)]),
                     FontId::proportional(13.0),
                     pal.overload,
                 );
@@ -357,7 +358,7 @@ impl OscApp {
             clip.text(
                 pos2(plot.right() - 8.0, plot.top() + 8.0),
                 Align2::RIGHT_TOP,
-                "DEMO SIGNAL",
+                tr("DEMO SIGNAL"),
                 FontId::proportional(14.0),
                 pal.demo.gamma_multiply(0.8),
             );
@@ -479,12 +480,12 @@ impl OscApp {
         let signed = |text: String| if text.starts_with('-') { text } else { format!("+{text}") };
         if self.s.cursor_mode == CursorMode::Time {
             let [a, b] = self.s.cursor_t.map(|c| signed(fmt_si(t - c, "s")));
-            lines.push((format!("from T1 {a}  T2 {b}"), pal.cursor));
+            lines.push((fill(tr("from T1 {}  T2 {}"), &[&a, &b]), pal.cursor));
         }
         let mut trace = |name: &str, level: f64, signal: Option<f64>, unit: &str, color| {
-            let mut text = format!("{name} here {}", fmt_unit(level, unit));
+            let mut text = fill(tr("{} here {}"), &[&name, &fmt_unit(level, unit)]);
             if let Some(v) = signal {
-                text.push_str(&format!("  signal {}", fmt_unit(v, unit)));
+                text.push_str(&fill(tr("  signal {}"), &[&fmt_unit(v, unit)]));
             }
             lines.push((text, color));
         };
@@ -499,14 +500,14 @@ impl OscApp {
         if let Some(f) = &self.frame
             && let Some(m) = analysis::math_trace(self.s.math, f)
         {
-            trace("Math", div * m.per_div, f.value_at(&m.data, t), m.unit, colours.math());
+            trace(tr("Math"), div * m.per_div, f.value_at(&m.data, t), m.unit, colours.math());
         }
         if self.s.cursor_mode == CursorMode::Volts {
             let c = self.cursor_channel();
             let (per_div, offset, unit) = self.cursor_scale(c);
             let level = (div - offset) * per_div;
             let [a, b] = self.s.cursor_v.map(|v| signed(fmt_unit(level - v, unit)));
-            lines.push((format!("from V1 {a}  V2 {b}"), pal.cursor));
+            lines.push((fill(tr("from V1 {}  V2 {}"), &[&a, &b]), pal.cursor));
         }
         lines
     }
@@ -682,14 +683,14 @@ fn condition_text(st: &Settings) -> String {
 
 pub(super) fn math_label(m: MathOp) -> &'static str {
     match m {
-        MathOp::Off => "Off",
-        MathOp::Add => "CH1 + CH2",
-        MathOp::Sub => "CH1 − CH2",
-        MathOp::Mul => "CH1 × CH2",
-        MathOp::Div => "CH1 ÷ CH2",
-        MathOp::Inv1 => "Invert CH1",
-        MathOp::Inv2 => "Invert CH2",
-        MathOp::Formula(_) => "Formula",
+        MathOp::Off => tr("Off"),
+        MathOp::Add => tr("CH1 + CH2"),
+        MathOp::Sub => tr("CH1 − CH2"),
+        MathOp::Mul => tr("CH1 × CH2"),
+        MathOp::Div => tr("CH1 ÷ CH2"),
+        MathOp::Inv1 => tr("Invert CH1"),
+        MathOp::Inv2 => tr("Invert CH2"),
+        MathOp::Formula(_) => tr("Formula"),
     }
 }
 
@@ -699,12 +700,12 @@ pub(super) fn trace_points(
     f: &Frame,
     d: &[f32],
     tl: f64,
-    tr: f64,
+    right: f64,
     plot: Rect,
     t_to_x: &dyn Fn(f64) -> f32,
     v_to_y: impl Fn(f64) -> f32,
 ) -> Vec<Pos2> {
-    let r = f.range(tl, tr, d.len());
+    let r = f.range(tl, right, d.len());
     let a = r.start.saturating_sub(1);
     let b = (r.end + 1).min(d.len());
     if b <= a + 1 {

@@ -3,6 +3,7 @@
 
 use super::tool_window::contents;
 use super::*;
+use crate::lang::{fill, tr};
 
 /// `TrendOf::trace` for the delay between edges; 0 and 1 are the channels.
 pub(super) const DELAY: usize = MATH_CURSOR + 1;
@@ -122,7 +123,7 @@ pub(super) fn time_chart(
     // The two ends can read alike: the distance between them says more.
     let mut low = text(lo);
     if low == text(hi) && hi > lo {
-        low.push_str(&format!("   spread {}", text(hi - lo)));
+        low.push_str(&fill(tr("   spread {}"), &[&text(hi - lo)]));
     }
     p.text(rect.left_bottom() + vec2(4.0, -2.0), Align2::LEFT_BOTTOM, low, font.clone(), pal.label);
     p.text(rect.right_bottom() + vec2(-4.0, -2.0), Align2::RIGHT_BOTTOM, span_text(span), font, pal.label);
@@ -173,7 +174,7 @@ impl OscApp {
     /// The statistics, name and unit of a reading.
     fn trend_source(&self, of: TrendOf) -> (&Stats, String, &'static str) {
         match of.trace {
-            DELAY => (&self.stats, "Delay".into(), "s"),
+            DELAY => (&self.stats, tr("Delay").into(), "s"),
             MATH_CURSOR => {
                 let unit =
                     self.frame.as_ref().and_then(|f| analysis::math_trace(self.s.math, f)).map_or("", |m| m.unit);
@@ -206,18 +207,18 @@ impl OscApp {
                     ui.selectable_value(&mut of.trace, c, self.st().channel_label(c));
                 }
                 if self.s.math != MathOp::Off {
-                    ui.selectable_value(&mut of.trace, MATH_CURSOR, "Math");
+                    ui.selectable_value(&mut of.trace, MATH_CURSOR, tr("Math"));
                 }
-                ui.selectable_value(&mut of.trace, DELAY, "Delay");
+                ui.selectable_value(&mut of.trace, DELAY, tr("Delay"));
                 if of.trace != DELAY {
-                    egui::ComboBox::from_id_salt("trend_metric").width(120.0).selected_text(of.metric.label()).show_ui(
-                        ui,
-                        |ui| {
+                    egui::ComboBox::from_id_salt("trend_metric")
+                        .width(120.0)
+                        .selected_text(tr(of.metric.label()))
+                        .show_ui(ui, |ui| {
                             for m in Metric::ALL {
-                                ui.selectable_value(&mut of.metric, m, m.label());
+                                ui.selectable_value(&mut of.metric, m, tr(m.label()));
                             }
-                        },
-                    );
+                        });
                 }
             });
             let (stats, name, unit) = self.trend_source(of);
@@ -226,7 +227,7 @@ impl OscApp {
                 _ => of.metric.format_in(v, unit),
             };
             if stats.history.is_empty() {
-                ui.label("Nothing collected yet: the values come from triggered captures.");
+                ui.label(tr("Nothing collected yet: the values come from triggered captures."));
                 return;
             }
             let values: Vec<f64> = stats.history.iter().copied().collect();
@@ -249,18 +250,18 @@ impl OscApp {
             let height = ((ui.available_height() - 70.0) / 2.0).clamp(80.0, 1000.0);
             let width = ui.available_width();
             time_chart(ui, pal, vec2(width, height), &times, &values, color, &text);
-            ui.label(RichText::new("How often each value came").weak().small());
+            ui.label(RichText::new(tr("How often each value came")).weak().small());
             histogram_chart(ui, pal, vec2(width, height), &values, color, &text);
             // A column name without spaces, such as "ch1_frequency".
             let column = name.to_lowercase().replace(' ', "_").replace(['+', '−', '→'], "");
             ui.horizontal(|ui| {
-                if ui.button("Save values…").clicked() {
+                if ui.button(tr("Save values…")).clicked() {
                     save = Some((values_csv(&column, &times, &values), "trend.csv"));
                 }
-                if ui.button("Save histogram…").clicked() {
+                if ui.button(tr("Save histogram…")).clicked() {
                     save = Some((histogram_csv(&column, &values), "histogram.csv"));
                 }
-                if ui.button("Reset").on_hover_text("Clear all statistics").clicked() {
+                if ui.button(tr("Reset")).on_hover_text(tr("Clear all statistics")).clicked() {
                     self.reset_statistics();
                 }
             });

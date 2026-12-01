@@ -133,6 +133,7 @@ No Java, no Mono, no libusb: one Rust program for macOS (Apple silicon), Linux a
   files of OWON's own software
 - [Probe compensation helper](#probe-compensation)
 - The screen stays awake while the scope is connected and running (File → Settings)
+- The interface in [English, German or French](#languages)
 - In the XY view, the phase by which CH2 lags or leads CH1
 - Open a saved capture (File → Open capture) in place of the live signal: zoom,
   cursors, readings, spectrum and decoding work on it; Run goes back to the live
@@ -173,6 +174,16 @@ Keyboard (F1 or the "Keys" button shows this list):
 | N / Shift N | Search: next / previous match |
 
 Keys are ignored while a control has the keyboard focus (for example while typing a number).
+
+## Languages
+
+The interface is in English, German or French: File → Settings → Language. The log,
+error details, the status lines of the decoders and some result texts, saved files,
+reports and remote commands stay English.
+
+Another language is a text file in `assets/lang/` with pairs of lines (the English
+text, then the translation) and an entry in `src/lang.rs`; `cargo test translations`
+names the texts that are missing.
 
 ## Math formulas
 

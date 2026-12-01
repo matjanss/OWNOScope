@@ -1,6 +1,7 @@
 //! Top bar: run controls and connection status.
 
 use super::*;
+use crate::lang::{fill, tr};
 
 impl OscApp {
     pub(super) fn top_bar(&mut self, ui: &mut Ui) {
@@ -9,9 +10,9 @@ impl OscApp {
             ui.separator();
             let running = self.st().running;
             let (txt, col) = if running {
-                ("■ Stop", Color32::from_rgb(170, 50, 50))
+                (tr("■ Stop"), Color32::from_rgb(170, 50, 50))
             } else {
-                ("▶ Run", Color32::from_rgb(40, 140, 70))
+                (tr("▶ Run"), Color32::from_rgb(40, 140, 70))
             };
             if ui
                 .add(
@@ -19,50 +20,57 @@ impl OscApp {
                         .fill(col)
                         .min_size(vec2(78.0, 26.0)),
                 )
-                .on_hover_text("Start or stop live capture (space bar)")
+                .on_hover_text(tr("Start or stop live capture (space bar)"))
                 .clicked()
             {
                 self.toggle_run();
             }
             if ui
-                .add(egui::Button::new("Single").min_size(vec2(60.0, 26.0)))
-                .on_hover_text("Capture one triggered frame, then stop (S)")
+                .add(egui::Button::new(tr("Single")).min_size(vec2(60.0, 26.0)))
+                .on_hover_text(tr("Capture one triggered frame, then stop (S)"))
                 .clicked()
             {
                 self.single();
             }
             if ui
-                .add_enabled(self.can_force(), egui::Button::new("Force").min_size(vec2(52.0, 26.0)))
-                .on_hover_text("Capture now without waiting for the trigger (F)")
-                .on_disabled_hover_text("For Normal and Single mode while running: Auto captures by itself")
+                .add_enabled(self.can_force(), egui::Button::new(tr("Force")).min_size(vec2(52.0, 26.0)))
+                .on_hover_text(tr("Capture now without waiting for the trigger (F)"))
+                .on_disabled_hover_text(tr("For Normal and Single mode while running: Auto captures by itself"))
                 .clicked()
             {
                 self.force_trigger();
             }
             let busy = self.auto.is_some();
             if ui
-                .add(egui::Button::new(if busy { "Cancel auto set" } else { "Auto set" }).min_size(vec2(70.0, 26.0)))
-                .on_hover_text("Find V/div, time/div and trigger level for the signals on the inputs (A)")
+                .add(
+                    egui::Button::new(if busy { tr("Cancel auto set") } else { tr("Auto set") })
+                        .min_size(vec2(70.0, 26.0)),
+                )
+                .on_hover_text(tr("Find V/div, time/div and trigger level for the signals on the inputs (A)"))
                 .clicked()
             {
                 self.toggle_auto_set();
             }
             ui.separator();
-            ui.menu_button("File", |ui| {
+            ui.menu_button(tr("File"), |ui| {
                 if ui
-                    .button("Open capture…")
-                    .on_hover_text(
+                    .button(tr("Open capture…"))
+                    .on_hover_text(tr(
                         "Look at a saved capture (CSV, or a BIN or CAP file of OWON's software): zoom, cursors, \
                          readings, spectrum, decoding",
-                    )
+                    ))
                     .clicked()
                 {
                     self.open_capture();
                 }
-                if ui.button("Save CSV…").on_hover_text("Save the frame on screen as a spreadsheet file").clicked() {
+                if ui
+                    .button(tr("Save CSV…"))
+                    .on_hover_text(tr("Save the frame on screen as a spreadsheet file"))
+                    .clicked()
+                {
                     self.save_csv();
                 }
-                ui.menu_button("Export", |ui| {
+                ui.menu_button(tr("Export"), |ui| {
                     for (format, ending, name) in crate::convert::FORMATS {
                         if ui.button(format!("{name} (.{ending})…")).clicked() {
                             self.export_as(format);
@@ -70,61 +78,67 @@ impl OscApp {
                     }
                 })
                 .response
-                .on_hover_text("The frame on screen for other programs");
+                .on_hover_text(tr("The frame on screen for other programs"));
                 if ui
-                    .button("Test report…")
-                    .on_hover_text("A web page with a picture of the window, the settings, readings and mask counts")
+                    .button(tr("Test report…"))
+                    .on_hover_text(tr(
+                        "A web page with a picture of the window, the settings, readings and mask counts",
+                    ))
                     .clicked()
                 {
                     self.test_report(false);
                 }
-                if ui.button("Print report…").on_hover_text("The same report, opened in the browser to print").clicked()
+                if ui
+                    .button(tr("Print report…"))
+                    .on_hover_text(tr("The same report, opened in the browser to print"))
+                    .clicked()
                 {
                     self.test_report(true);
                 }
-                if ui.button("Save image…").on_hover_text("Save a picture of the window").clicked() {
+                if ui.button(tr("Save image…")).on_hover_text(tr("Save a picture of the window")).clicked() {
                     self.save_image();
                 }
                 if ui
-                    .button("Save whole capture as image…")
-                    .on_hover_text("Every sample of the record, also beside the screen, as an SVG drawing")
+                    .button(tr("Save whole capture as image…"))
+                    .on_hover_text(tr("Every sample of the record, also beside the screen, as an SVG drawing"))
                     .clicked()
                 {
                     self.save_picture();
                 }
                 if ui
-                    .button("Load references…")
-                    .on_hover_text("Show saved CSV captures behind the traces, up to eight")
+                    .button(tr("Load references…"))
+                    .on_hover_text(tr("Show saved CSV captures behind the traces, up to eight"))
                     .clicked()
                 {
                     self.load_references();
                 }
                 ui.separator();
-                if ui.button("Save setup…").clicked() {
+                if ui.button(tr("Save setup…")).clicked() {
                     self.save_setup();
                 }
-                if ui.button("Load setup…").clicked() {
+                if ui.button(tr("Load setup…")).clicked() {
                     self.load_setup();
                 }
                 ui.separator();
-                if ui.button("Settings…").on_hover_text("Appearance, and keeping the screen awake").clicked() {
+                if ui.button(tr("Settings…")).on_hover_text(tr("Appearance, and keeping the screen awake")).clicked()
+                {
                     self.show_settings = true;
                 }
-                if ui.button("Self-test…").on_hover_text("Zero line and noise of every range").clicked() {
+                if ui.button(tr("Self-test…")).on_hover_text(tr("Zero line and noise of every range")).clicked() {
                     self.selftest.open = true;
                 }
                 if ui
-                    .button("Calibration…")
-                    .on_hover_text("The zero line, and the amplification from a known voltage")
+                    .button(tr("Calibration…"))
+                    .on_hover_text(tr("The zero line, and the amplification from a known voltage"))
                     .clicked()
                 {
                     self.open_calibration();
                 }
             });
-            if ui.button("Device log").clicked() {
+            if ui.button(tr("Device log")).clicked() {
                 self.show_log = !self.show_log;
             }
-            if ui.button("Keys").on_hover_text("Keyboard shortcuts (F1)").clicked() {
+            if ui.button(tr("Keys")).on_hover_text(tr("Keyboard shortcuts (F1)")).clicked() {
                 self.show_keys = !self.show_keys;
             }
 
@@ -136,30 +150,30 @@ impl OscApp {
                 let pal = self.ui_pal();
                 let (text, color) = match &status {
                     _ if let Some(o) = &self.opened => {
-                        (format!("● File {} — Run goes back to the live signal", o.name), pal.text)
+                        (fill(tr("● File {} — Run goes back to the live signal"), &[&o.name]), pal.text)
                     }
                     Status::Connected(info) => {
                         if waiting && self.st().running {
-                            let what = if self.soft_on { "software trigger" } else { "trigger" };
-                            (format!("● Waiting for {what} · {info}"), pal.trigger)
+                            let what = if self.soft_on { tr("software trigger") } else { tr("trigger") };
+                            (fill(tr("● Waiting for {} · {}"), &[&what, info]), pal.trigger)
                         } else {
-                            (format!("● Scope connected · {info}"), pal.connected)
+                            (fill(tr("● Scope connected · {}"), &[info]), pal.connected)
                         }
                     }
                     Status::Error(e) => (format!("● {e}"), pal.error),
-                    Status::Connecting => ("● Connecting to the scope…".into(), pal.trigger),
+                    Status::Connecting => (tr("● Connecting to the scope…").into(), pal.trigger),
                     Status::NeedFirmware(_) => {
-                        let hint = if self.firmware_dismissed { " (Scope connection → Reconnect)" } else { "" };
-                        (format!("● Scope found — it needs its firmware{hint}"), pal.trigger)
+                        let hint = if self.firmware_dismissed { tr(" (Scope connection → Reconnect)") } else { "" };
+                        (fill(tr("● Scope found — it needs its firmware{}"), &[&hint]), pal.trigger)
                     }
                     Status::Searching | Status::Starting if self.st().source == SourcePref::Scope => {
-                        ("● Looking for the scope… plug it in".into(), pal.trigger)
+                        (tr("● Looking for the scope… plug it in").into(), pal.trigger)
                     }
                     _ => {
                         if source == Some(SourceKind::Demo) || self.st().source != SourcePref::Scope {
-                            ("● DEMO SIGNAL — no scope connected".into(), pal.demo)
+                            (tr("● DEMO SIGNAL — no scope connected").into(), pal.demo)
                         } else {
-                            ("● Looking for the scope…".into(), pal.trigger)
+                            (tr("● Looking for the scope…").into(), pal.trigger)
                         }
                     }
                 };

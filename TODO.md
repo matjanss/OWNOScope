@@ -24,7 +24,6 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 | Run | Subject | Needs |
 | --- | --- | --- |
 | 12 | More on serial links | scope and generator; diodes and a resistor |
-| 13 | Interface languages | nothing |
 | 14 | Exotic decoders | nothing; real signals to verify |
 | 15 | Exotic sources, files and display | nothing |
 | 16 | Bugs and shaky bench cases | scope and generator |
@@ -33,9 +32,6 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 - [ ] K-line (ISO 14230, vehicle diagnostics) packets on top of UART (OWA, SW)
 - [ ] Split a one-wire half-duplex link into both directions, using two channels with
       diodes and a resistor (OWA, SW)
-
-### Run 13: interface languages (SW)
-- [ ] Interface in other languages (FB)
 
 ### Run 14: exotic decoders (SW)
 Narrow audience.
@@ -526,6 +522,15 @@ present wiring are marked unverified in the code and in CLAUDE.md.
 - [x] Span and start frequency in the spectrogram window itself; it now borrows the
       spectrum view's, under Views (asked 2026-11-30) (SW, §15)
       Done: Its own, also by dragging the picture and with the wheel over it.
+
+#### Run 13: interface languages (SW) (2026-12-01)
+- [x] Interface in other languages (FB)
+      Done: English, German and French, chosen in File → Settings (`src/lang.rs`,
+      `assets/lang/`). Menus, controls, tooltips, window titles, reading names and the
+      main status lines; log, error details, decoder status, formatted result texts,
+      files, report and remote commands stay English. The translations were written
+      without a native speaker's check (TESTPLAN.md, "Your tests"). Chinese would need
+      a font of several megabytes, so it was left out.
 
 ## Platforms and project
 - [x] Initial git commit; ignore `shots/`

@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 use egui::{Context, Event, Ui, ViewportBuilder, ViewportId, vec2};
 
 use super::OscApp;
+use crate::lang::{self, tr};
 
 /// The shortest time between two pictures of a window that nobody is using.
 const SELDOM: Duration = Duration::from_millis(100);
@@ -74,7 +75,10 @@ impl ToolWindow {
             return;
         }
         if ctx.embed_viewports() {
-            let mut window = egui::Window::new(self.title).default_pos(self.pos).resizable(self.resizable);
+            let mut window = egui::Window::new(tr(self.title))
+                .id(egui::Id::unique(self.title))
+                .default_pos(self.pos)
+                .resizable(self.resizable);
             if self.resizable {
                 window = window.default_size(self.size);
             } else {
@@ -88,7 +92,7 @@ impl ToolWindow {
             return;
         }
         let builder = ViewportBuilder::default()
-            .with_title(format!("{} — OWNO Scope", self.title))
+            .with_title(format!("{} — OWNO Scope", tr(self.title)))
             // The same as the main window's, so that one desktop entry fits both.
             .with_app_id("OWNOScope")
             .with_icon(super::brand::icon())
@@ -105,6 +109,7 @@ impl ToolWindow {
                 return;
             };
             app.windows.drawn.insert(id, Instant::now());
+            lang::choose(app.s.language);
             egui::CentralPanel::default().show(ui, |ui| {
                 egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| body(&mut app, ui));
             });

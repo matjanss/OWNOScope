@@ -4,6 +4,7 @@ use super::tool_window::contents;
 use super::trend::histogram_chart;
 use super::*;
 use crate::jitter::{Jitter, Quantity};
+use crate::lang::tr;
 use crate::settings::Slope;
 
 pub(super) struct JitterView {
@@ -58,7 +59,7 @@ impl OscApp {
             let v = &mut self.jitter;
             v.problem = match f.on_screen(c) {
                 Some((t0, d)) => v.jitter.add(d, t0, f.dt, v.slope, analysis::min_swing(&f.settings, c)).err(),
-                None => Some("the channel is off"),
+                None => Some(tr("the channel is off")),
             };
         }
     }
@@ -91,13 +92,13 @@ impl OscApp {
                     ui.selectable_value(&mut v.channel, c, self.s.settings.channel_label(c));
                 }
                 ui.separator();
-                ui.selectable_value(&mut v.slope, Slope::Rising, "↑ Rising");
-                ui.selectable_value(&mut v.slope, Slope::Falling, "↓ Falling");
+                ui.selectable_value(&mut v.slope, Slope::Rising, tr("↑ Rising"));
+                ui.selectable_value(&mut v.slope, Slope::Falling, tr("↓ Falling"));
                 ui.separator();
-                if ui.button("Reset").clicked() {
+                if ui.button(tr("Reset")).clicked() {
                     v.restart();
                 }
-                if ui.button("Save values…").clicked() {
+                if ui.button(tr("Save values…")).clicked() {
                     save = Some(v.jitter.to_csv());
                 }
             });
@@ -105,12 +106,12 @@ impl OscApp {
                 ui.label(RichText::new(why).color(warning));
             }
             egui::Grid::new("jitter readings").num_columns(6).striped(true).spacing([12.0, 2.0]).show(ui, |ui| {
-                for title in ["", "Mean", "RMS jitter", "Peak to peak", "Lowest", "Count"] {
+                for title in ["", tr("Mean"), tr("RMS jitter"), tr("Peak to peak"), tr("Lowest"), tr("Count")] {
                     ui.label(RichText::new(title).weak());
                 }
                 ui.end_row();
                 for q in Quantity::ALL {
-                    ui.selectable_value(&mut v.shown, q, q.label());
+                    ui.selectable_value(&mut v.shown, q, tr(q.label()));
                     match v.jitter.summary(q) {
                         Some(s) => {
                             for value in [s.mean, s.std, s.max - s.min, s.min] {

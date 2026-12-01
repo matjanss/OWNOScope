@@ -4,10 +4,11 @@ use super::tool_window::contents;
 use super::*;
 use crate::autorange::Follow;
 use crate::convert::{FORMATS, Format};
+use crate::lang::tr;
 
 impl OscApp {
     pub(super) fn auto_set(&mut self) {
-        self.stop_sweep("Sweep stopped for auto set.".into());
+        self.stop_sweep(tr("Sweep stopped for auto set.").into());
         // Auto set works on the live signal.
         if self.opened.is_some() {
             self.close_capture();
@@ -16,14 +17,14 @@ impl OscApp {
         let auto = AutoSet::start(self.s.settings, self.started.elapsed());
         self.s.settings = auto.wanted;
         self.auto = Some(auto);
-        self.message = Some("Auto set: looking for the signal…".into());
+        self.message = Some(tr("Auto set: looking for the signal…").into());
         self.reset_statistics();
     }
 
     pub(super) fn cancel_auto_set(&mut self) {
         if let Some(auto) = self.auto.take() {
             self.s.settings = auto.original;
-            self.message = Some("Auto set cancelled.".into());
+            self.message = Some(tr("Auto set cancelled.").into());
         }
     }
 
@@ -32,10 +33,10 @@ impl OscApp {
         let Some(auto) = &self.auto else { return };
         if self.s.settings != auto.wanted {
             self.auto = None;
-            self.message = Some("Auto set stopped: the settings were changed.".into());
+            self.message = Some(tr("Auto set stopped: the settings were changed.").into());
         } else if self.started.elapsed() > auto.deadline() {
             self.cancel_auto_set();
-            self.message = Some("Auto set gave up: no captures arrived.".into());
+            self.message = Some(tr("Auto set gave up: no captures arrived.").into());
         }
     }
 
@@ -95,7 +96,7 @@ impl OscApp {
 
     pub(super) fn save_csv(&mut self) {
         let Some(f) = self.frame.clone() else {
-            self.message = Some("Nothing captured yet.".into());
+            self.message = Some(tr("Nothing captured yet.").into());
             return;
         };
         let Some(path) = rfd::FileDialog::new().add_filter("CSV", &["csv"]).set_file_name("capture.csv").save_file()
@@ -109,7 +110,7 @@ impl OscApp {
     /// Save the frame on screen in another program's format.
     pub(super) fn export_as(&mut self, format: Format) {
         let Some(f) = self.frame.clone() else {
-            self.message = Some("Nothing captured yet.".into());
+            self.message = Some(tr("Nothing captured yet.").into());
             return;
         };
         let Some(&(_, ending, name)) = FORMATS.iter().find(|x| x.0 == format) else { return };
@@ -123,7 +124,7 @@ impl OscApp {
 
     pub(super) fn save_picture(&mut self) {
         let Some(f) = self.frame.clone() else {
-            self.message = Some("Nothing captured yet.".into());
+            self.message = Some(tr("Nothing captured yet.").into());
             return;
         };
         let dialog = rfd::FileDialog::new().add_filter("SVG drawing", &["svg"]).set_file_name("capture.svg");
@@ -326,14 +327,16 @@ impl OscApp {
         contents(ui, |ui| {
             let lines: Vec<String> = self.shared.log.lock().unwrap().iter().cloned().collect();
             ui.horizontal(|ui| {
-                if ui.button("Copy all").clicked() {
+                if ui.button(tr("Copy all")).clicked() {
                     ui.ctx().copy_text(lines.join("\n"));
                 }
-                if ui.button("Clear").clicked() {
+                if ui.button(tr("Clear")).clicked() {
                     self.shared.log.lock().unwrap().clear();
                 }
                 ui.label(
-                    RichText::new("Send this text along when something with the scope doesn't work.").weak().small(),
+                    RichText::new(tr("Send this text along when something with the scope doesn't work."))
+                        .weak()
+                        .small(),
                 );
             });
             ui.separator();

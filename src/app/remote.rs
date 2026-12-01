@@ -2,6 +2,7 @@
 //! through it.
 
 use super::*;
+use crate::lang::tr;
 use crate::server::{PORT, Server};
 
 /// Whether and where the program listens for remote control.
@@ -52,7 +53,7 @@ impl OscApp {
         self.close_capture();
         self.auto = None;
         if self.selftest.running.take().is_some() {
-            self.selftest.message = Some("Stopped: remote control changed the settings.".into());
+            self.selftest.message = Some(tr("Stopped: remote control changed the settings.").into());
         }
         let s = *self.shared.settings.lock().unwrap();
         self.s.settings = s;
@@ -61,19 +62,19 @@ impl OscApp {
 
     /// The part of the settings window about remote control.
     pub(super) fn remote_rows(&mut self, ui: &mut Ui) {
-        ui.label(RichText::new("Remote control").strong());
+        ui.label(RichText::new(tr("Remote control")).strong());
         let r = &mut self.s.remote;
-        ui.checkbox(&mut r.on, "Listen for SCPI commands over TCP")
-            .on_hover_text("Programs and scripts can set the scope and read captures; see the README");
+        ui.checkbox(&mut r.on, tr("Listen for SCPI commands over TCP"))
+            .on_hover_text(tr("Programs and scripts can set the scope and read captures; see the README"));
         ui.add_enabled_ui(r.on, |ui| {
             ui.horizontal(|ui| {
-                ui.label("Port");
+                ui.label(tr("Port"));
                 ui.add(egui::DragValue::new(&mut r.port).range(1024..=u16::MAX));
             });
-            ui.checkbox(&mut r.network, "Let other computers connect");
+            ui.checkbox(&mut r.network, tr("Let other computers connect"));
         });
         if r.on && r.network {
-            let warning = "No password: anyone on the network can set the scope and read its captures.";
+            let warning = tr("No password: anyone on the network can set the scope and read its captures.");
             ui.label(RichText::new(warning).color(self.ui_pal().overload));
         }
         match &self.server {

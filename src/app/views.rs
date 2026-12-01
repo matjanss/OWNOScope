@@ -5,6 +5,7 @@ use super::screen::draw_trace;
 use super::spectrum_cache::Of;
 use super::tool_window::contents;
 use super::*;
+use crate::lang::{fill, tr};
 
 /// Zoom factors on offer; an area dragged on the screen can have any in between.
 pub(super) const ZOOMS: [f64; 7] = [2.0, 5.0, 10.0, 20.0, 50.0, 100.0, 200.0];
@@ -39,21 +40,21 @@ pub(super) const SPANS: [f64; 7] = [1.0, 0.5, 0.2, 0.1, 0.05, 0.02, 0.01];
 pub(super) fn window_choice(ui: &mut Ui, id: &str, window: &mut Window) {
     egui::ComboBox::from_id_salt(id)
         .width(130.0)
-        .selected_text(window.label())
+        .selected_text(tr(window.label()))
         .show_ui(ui, |ui| {
             for w in Window::ALL {
-                if ui.selectable_label(window.same_kind(w), w.label()).clicked() && !window.same_kind(w) {
+                if ui.selectable_label(window.same_kind(w), tr(w.label())).clicked() && !window.same_kind(w) {
                     *window = w;
                 }
             }
         })
         .response
-        .on_hover_text("Hann for general use, flat top for accurate levels, Kaiser to choose between them");
+        .on_hover_text(tr("Hann for general use, flat top for accurate levels, Kaiser to choose between them"));
     if let Window::Kaiser(tenths) = window {
         let mut beta = *tenths as f64 / 10.0;
         let range = *spectrum::KAISER.start() as f64 / 10.0..=*spectrum::KAISER.end() as f64 / 10.0;
         let drag = egui::DragValue::new(&mut beta).speed(0.05).range(range).prefix("β ").fixed_decimals(1);
-        if ui.add(drag).on_hover_text("Higher leaks less and makes the peaks wider").changed() {
+        if ui.add(drag).on_hover_text(tr("Higher leaks less and makes the peaks wider")).changed() {
             *tenths = (beta * 10.0).round() as u8;
         }
     }
@@ -74,13 +75,13 @@ fn xy_phase_text(f: &Frame, (from, to): (f64, f64)) -> Option<String> {
     let least = [analysis::min_swing(&f.settings, 0), analysis::min_swing(&f.settings, 1)];
     Some(match measure::xy_phase(&a[r.clone()], &b[r], f.dt, least) {
         Some(measure::XyPhase::Lag(hz, deg)) => {
-            let way = if deg < 0.0 { "leads" } else { "lags" };
+            let way = if deg < 0.0 { tr("leads") } else { tr("lags") };
             format!("At {}: CH2 {way} CH1 by {:.1}°", fmt_si(hz, "Hz"), deg.abs())
         }
         Some(measure::XyPhase::Frequencies(a, b)) => {
             format!("No phase: CH1 {}, CH2 {}", fmt_si(a, "Hz"), fmt_si(b, "Hz"))
         }
-        None => "No phase: needs a signal on both and 3 periods on screen".into(),
+        None => tr("No phase: needs a signal on both and 3 periods on screen").into(),
     })
 }
 
@@ -110,7 +111,7 @@ fn channel_text(s: &spectrum::Spectrum, ch: &spectrum::ChannelSetup, view: (f64,
     let [below, main, above] = ch.powers(s);
     let db = |power: f64| 10.0 * power.max(1e-18).log10();
     let (from, to) = ch.band(0);
-    let power = main.map_or("outside the spectrum".into(), |p| levels.text(db(p) as f32));
+    let power = main.map_or(tr("outside the spectrum").into(), |p| levels.text(db(p) as f32));
     let beside = |p: Option<f64>| match p.zip(main) {
         Some((p, main)) => format!("{:.1} dBc", db(p) - db(main)),
         None => "--".into(),
@@ -137,13 +138,16 @@ fn nice_step(v: f64) -> f64 {
 
 /// Side of the button that closes a view.
 const CLOSE: f32 = 18.0;
+/// What the close buttons close.
+#[cfg(test)]
+pub(super) const CLOSABLE: [&str; 3] = ["XY plot", "zoom window", "spectrum"];
 
 /// A × in the top right corner of the view in `rect`; true when clicked.
-fn close_button(ui: &Ui, pal: &theme::Palette, rect: Rect, name: &str) -> bool {
+fn close_button(ui: &Ui, pal: &theme::Palette, rect: Rect, name: &'static str) -> bool {
     let at = Rect::from_min_size(pos2(rect.right() - CLOSE - 3.0, rect.top() + 3.0), vec2(CLOSE, CLOSE));
     // Made after the view, so that it is on top of it.
     let resp = ui.interact(at, ui.scope_id().with(("close", name)), Sense::click());
-    let resp = resp.on_hover_text(format!("Close the {name}"));
+    let resp = resp.on_hover_text(fill(tr("Close the {}"), &[&tr(name)]));
     let painter = ui.painter();
     painter.rect_filled(at, 3.0, if resp.hovered() { pal.veil(40) } else { pal.backdrop(190) });
     let arm = at.shrink(5.0);
@@ -173,10 +177,10 @@ impl OscApp {
     /// The visible part of the zoom window: (left, right) in seconds.
     pub(super) fn zoom_range(&self) -> (f64, f64) {
         let st = self.st();
-        let (tl, tr) = (st.t_left(), st.t_right());
-        let half = (tr - tl) / self.s.zoom_factor / 2.0;
+        let (tl, t_right) = (st.t_left(), st.t_right());
+        let half = (t_right - tl) / self.s.zoom_factor / 2.0;
         // Not `clamp`: at factor 1 rounding can leave no room between the limits.
-        let centre = self.s.zoom_centre.max(tl + half).min(tr - half);
+        let centre = self.s.zoom_centre.max(tl + half).min(t_right - half);
         (centre - half, centre + half)
     }
 
@@ -250,11 +254,11 @@ impl OscApp {
         let pal = self.screen_pal();
         let Some((painter, plot, resp)) = plot_area(ui, pal, vec2(30.0, 6.0)) else { return };
         let st = *self.st();
-        let (tl, tr) = self.zoom_range();
+        let (tl, t_right) = self.zoom_range();
         pal.grid(&painter, plot, HDIVS as usize, VDIVS as usize, self.s.grid);
         let colours = self.screen_colours();
         let clip = ui.painter_at(plot);
-        let t_to_x = |t: f64| plot.left() + ((t - tl) / (tr - tl)) as f32 * plot.width();
+        let t_to_x = |t: f64| plot.left() + ((t - tl) / (t_right - tl)) as f32 * plot.width();
         let div_h = plot.height() / VDIVS as f32;
         let (height, middle) = (self.s.zoom_height, self.zoom_middle());
         if let Some(f) = &self.frame {
@@ -264,15 +268,15 @@ impl OscApp {
                     let v_to_y =
                         |v: f64| plot.center().y - ((v / cs.vdiv() + cs.offset_div - middle) * height) as f32 * div_h;
                     let stroke = Stroke::new(1.4, colours.ch(c));
-                    self.trace(&clip, f, d, (tl, tr), plot, &t_to_x, v_to_y, stroke);
+                    self.trace(&clip, f, d, (tl, t_right), plot, &t_to_x, v_to_y, stroke);
                 }
             }
         }
         let mut label = format!(
             "ZOOM {}   {}/div   centre {}",
             factor_text(self.s.zoom_factor),
-            fmt_si((tr - tl) / HDIVS, "s"),
-            fmt_si((tl + tr) / 2.0, "s")
+            fmt_si((t_right - tl) / HDIVS, "s"),
+            fmt_si((tl + t_right) / 2.0, "s")
         );
         if height > 1.0 {
             label.push_str(&format!("\nheight {}", factor_text(height)));
@@ -286,7 +290,7 @@ impl OscApp {
         // Drag to pan, wheel to change the factor, double click to go back.
         if resp.dragged() {
             let delta = resp.drag_delta();
-            self.s.zoom_centre = (tl + tr) / 2.0 - delta.x as f64 / plot.width() as f64 * (tr - tl);
+            self.s.zoom_centre = (tl + t_right) / 2.0 - delta.x as f64 / plot.width() as f64 * (t_right - tl);
             self.s.zoom_middle = middle + (delta.y / div_h) as f64 / height;
         }
         if resp.double_clicked() {
@@ -321,10 +325,10 @@ impl OscApp {
         let clip = ui.painter_at(plot);
         let st = *self.st();
         let div = side / VDIVS as f32;
-        let (tl, tr) = (st.t_left(), st.t_right());
+        let (tl, t_right) = (st.t_left(), st.t_right());
         let trace = |f: &Frame| -> Option<Vec<Pos2>> {
             let (a, b) = (f.ch[0].as_ref()?, f.ch[1].as_ref()?);
-            let r = f.range(tl, tr, a.len().min(b.len()));
+            let r = f.range(tl, t_right, a.len().min(b.len()));
             let to_div = |v: f32, c: usize| (v as f64 / st.ch[c].vdiv() + st.ch[c].offset_div) as f32;
             Some(r.map(|i| plot.center() + vec2(to_div(a[i], 0) * div, -to_div(b[i], 1) * div)).collect())
         };
@@ -350,7 +354,7 @@ impl OscApp {
                     fmt_knob(st.ch[1].vdiv(), st.ch[1].unit())
                 )
             }
-            None => "XY needs both channels switched on".into(),
+            None => tr("XY needs both channels switched on").into(),
         };
         pal.overlay_box(&clip, plot.left_top() + vec2(6.0, 6.0), Align2::LEFT_TOP, &label, pal.text);
         if let Some(text) = self.frame.as_ref().and_then(|f| xy_phase_text(f, self.span())) {
@@ -466,10 +470,10 @@ impl OscApp {
         let fill = ((hi - lo) as f64 / (top - bottom)).clamp(1e-3, 1.0);
         // A few steps of the converter are noise, whatever tone is strongest in it.
         if fill < SMALLEST_FILL {
-            return Some("Quality: the signal is too small to judge\n(use a lower volts/div)".into());
+            return Some(tr("Quality: the signal is too small to judge\n(use a lower volts/div)").into());
         }
         let Some(q) = spectrum::quality(d, f.dt) else {
-            return Some("Quality: no tone with enough periods on screen\n(choose a slower timebase)".into());
+            return Some(tr("Quality: no tone with enough periods on screen\n(choose a slower timebase)").into());
         };
         Some(format!(
             "Tone {}   THD {:.3} % ({:.1} dB)   SNR {:.1} dB\nSINAD {:.1} dB   SFDR {:.1} dB   ENOB {:.1} bits\n\
@@ -509,7 +513,7 @@ impl OscApp {
         let source = self.s.fft_source;
         let colour = colours.ch(source.min(1));
         let Some((spec, unit)) = self.spectrum() else {
-            pal.overlay_box(&painter, plot.center(), Align2::CENTER_CENTER, "No signal for the spectrum", colour);
+            pal.overlay_box(&painter, plot.center(), Align2::CENTER_CENTER, tr("No signal for the spectrum"), colour);
             return;
         };
         let (from, until) = self.spectrum_edges(spec.max_hz());
@@ -592,7 +596,7 @@ impl OscApp {
 
         let scale = match (linear, db_name.as_str()) {
             (true, _) => format!("{unit} RMS"),
-            (false, "dBm") => "dBm into 50 Ω".into(),
+            (false, "dBm") => tr("dBm into 50 Ω").into(),
             (false, name) => name.into(),
         };
         let name = self.st().channel_label(source.min(1));
@@ -627,7 +631,7 @@ impl OscApp {
                     clip.add(egui::Shape::dashed_line(&line, stroke, 7.0, 5.0));
                     let font = FontId::monospace(10.0);
                     let at = pos2(plot.right() - 4.0, y + 1.0);
-                    clip.text(at, Align2::RIGHT_TOP, "8-bit limit", font, pal.overload.gamma_multiply(0.8));
+                    clip.text(at, Align2::RIGHT_TOP, tr("8-bit limit"), font, pal.overload.gamma_multiply(0.8));
                 }
             }
             // Numbers of the harmonics of the strongest.
@@ -800,7 +804,7 @@ impl OscApp {
                 clip.text(pos2(x + 5.0, y + dy), align, format!("{deg:.0}°"), FontId::monospace(10.0), pal.text);
             }
         }
-        let text = "PHASE at the trigger (cosine)";
+        let text = tr("PHASE at the trigger (cosine)");
         clip.text(rect.right_top() + vec2(-6.0, 3.0), Align2::RIGHT_TOP, text, FontId::monospace(10.0), pal.label);
     }
 
@@ -819,23 +823,23 @@ impl OscApp {
     fn components_body(&mut self, ui: &mut Ui) {
         contents(ui, |ui| {
             let Some((spec, unit)) = self.spectrum() else {
-                ui.label("No signal for the spectrum.");
+                ui.label(tr("No signal for the spectrum."));
                 return;
             };
             let levels = Levels { linear: self.s.fft_linear, db: self.s.fft_db_unit, unit };
             ui.horizontal(|ui| {
-                ui.label("A peak must rise");
+                ui.label(tr("A peak must rise"));
                 let drag = egui::DragValue::new(&mut self.s.fft_excursion).speed(0.2).range(0.0..=60.0).suffix(" dB");
-                ui.add(drag).on_hover_text("Above the dips beside it; smaller bumps are not listed or marked");
+                ui.add(drag).on_hover_text(tr("Above the dips beside it; smaller bumps are not listed or marked"));
             });
             let found = spec.markable(COMPONENTS, self.s.fft_excursion);
             let Some(strongest) = found.first().map(|c| c.db) else {
-                ui.label("No frequency stands out of the noise.");
+                ui.label(tr("No frequency stands out of the noise."));
                 return;
             };
             // Frequency, level, level against the strongest, harmonic number and phase.
             let empty = String::new;
-            let mut rows = vec![["DC".to_string(), levels.text(spec.db[0]), empty(), empty(), empty()]];
+            let mut rows = vec![[tr("DC").to_string(), levels.text(spec.db[0]), empty(), empty(), empty()]];
             let fundamental = found[0].hz;
             rows.extend(found.iter().map(|c| {
                 let harmonic = spec.harmonic(c.hz, fundamental).map_or(String::new(), |n| n.to_string());
@@ -843,8 +847,8 @@ impl OscApp {
                 let phase = self.phase_of(c.hz).map_or(String::new(), |deg| format!("{deg:.1}°"));
                 [fmt_si(c.hz, "Hz"), levels.text(c.db), below, harmonic, phase]
             }));
-            let heads = ["Frequency", "Level (RMS)", "To strongest", "Harmonic", "Phase"];
-            if ui.button("Copy").on_hover_text("As tab-separated text").clicked() {
+            let heads = [tr("Frequency"), tr("Level (RMS)"), tr("To strongest"), tr("Harmonic"), tr("Phase")];
+            if ui.button(tr("Copy")).on_hover_text(tr("As tab-separated text")).clicked() {
                 let lines: Vec<String> =
                     std::iter::once(heads.join("\t")).chain(rows.iter().map(|r| r.join("\t"))).collect();
                 ui.ctx().copy_text(lines.join("\n"));

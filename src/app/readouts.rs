@@ -1,18 +1,19 @@
 //! Measurement table and delay statistics below the screen.
 
 use super::*;
+use crate::lang::{fill, tr};
 
 impl OscApp {
     fn metric_menu(&mut self, ui: &mut Ui) {
         // Stay open while ticking several boxes.
-        egui::containers::menu::MenuButton::new("Measurements")
+        egui::containers::menu::MenuButton::new(tr("Measurements"))
             .config(
                 egui::containers::menu::MenuConfig::new().close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside),
             )
             .ui(ui, |ui| {
                 for m in Metric::ALL {
                     let mut on = self.s.metrics.contains(&m);
-                    if ui.checkbox(&mut on, m.label()).changed() {
+                    if ui.checkbox(&mut on, tr(m.label())).changed() {
                         // Keep the table in the fixed order.
                         self.s.metrics = Metric::ALL
                             .into_iter()
@@ -21,7 +22,7 @@ impl OscApp {
                     }
                 }
                 ui.separator();
-                if ui.button("Standard set").clicked() {
+                if ui.button(tr("Standard set")).clicked() {
                     self.s.metrics = Metric::defaults();
                 }
             });
@@ -33,7 +34,7 @@ impl OscApp {
         egui::Grid::new("meas").num_columns(columns).striped(true).spacing([18.0, 3.0]).show(ui, |ui| {
             ui.label("");
             for m in &self.s.metrics {
-                ui.label(RichText::new(m.label()).weak());
+                ui.label(RichText::new(tr(m.label())).weak());
             }
             ui.end_row();
             for c in 0..2 {
@@ -51,7 +52,7 @@ impl OscApp {
             if let Some(m) = self.frame.as_ref().and_then(|f| analysis::math_trace(self.s.math, f)) {
                 self.reading_rows(
                     ui,
-                    RichText::new("Math").color(colours.math()),
+                    RichText::new(tr("Math")).color(colours.math()),
                     self.analysis.math,
                     self.analysis.math_clipped,
                     Some(&self.math_stats),
@@ -89,7 +90,7 @@ impl OscApp {
         let Some(stats) = stats.filter(|_| self.s.statistics) else { return };
         type Pick = fn(&Stats) -> f64;
         let rows: [(&str, Pick); 4] =
-            [("mean", Stats::mean), ("min", |s| s.min), ("max", |s| s.max), ("σ", Stats::std)];
+            [(tr("mean"), Stats::mean), (tr("min"), |s| s.min), (tr("max"), |s| s.max), ("σ", Stats::std)];
         for (name, pick) in rows {
             ui.label(RichText::new(name).weak().small());
             for &metric in &self.s.metrics {
@@ -106,13 +107,13 @@ impl OscApp {
         ui.horizontal_top(|ui| {
             ui.vertical(|ui| {
                 self.metric_menu(ui);
-                ui.checkbox(&mut self.s.statistics, "Statistics")
-                    .on_hover_text("Mean, extremes and spread of every reading over the triggered captures");
-                ui.toggle_value(&mut self.show_trend, "Trend")
-                    .on_hover_text("A chart and histogram of one reading over the triggered captures");
+                ui.checkbox(&mut self.s.statistics, tr("Statistics"))
+                    .on_hover_text(tr("Mean, extremes and spread of every reading over the triggered captures"));
+                ui.toggle_value(&mut self.show_trend, tr("Trend"))
+                    .on_hover_text(tr("A chart and histogram of one reading over the triggered captures"));
                 if let Some((a, b)) = self.gate() {
-                    ui.label(RichText::new("Between cursors").color(self.ui_pal().overload).small()).on_hover_text(
-                        format!("Readings use only {} to {} (Math & cursors)", fmt_si(a, "s"), fmt_si(b, "s")),
+                    ui.label(RichText::new(tr("Between cursors")).color(self.ui_pal().overload).small()).on_hover_text(
+                        fill(tr("Readings use only {} to {} (Math & cursors)"), &[&fmt_si(a, "s"), &fmt_si(b, "s")]),
                     );
                 }
             });
@@ -127,12 +128,9 @@ impl OscApp {
         ui.horizontal_wrapped(|ui| {
             let d = self.s.delay;
             ui.label(
-                RichText::new(format!(
-                    "Delay CH{}{} → CH{}{}",
-                    d.from_ch + 1,
-                    d.from_slope.symbol(),
-                    d.to_ch + 1,
-                    d.to_slope.symbol()
+                RichText::new(fill(
+                    tr("Delay CH{}{} → CH{}{}"),
+                    &[&(d.from_ch + 1), &d.from_slope.symbol(), &(d.to_ch + 1), &d.to_slope.symbol()],
                 ))
                 .strong(),
             );
@@ -142,29 +140,34 @@ impl OscApp {
             ui.label(RichText::new(now).monospace().size(18.0).color(color)).on_hover_text(if trusted {
                 ""
             } else {
-                "Overload: not counted in the statistics"
+                tr("Overload: not counted in the statistics")
             });
             ui.separator();
             let s = &self.stats;
             if s.n > 0 {
                 ui.label(
-                    RichText::new(format!(
-                        "mean {}   min {}   max {}   σ {}   n = {}",
-                        fmt_si(s.mean(), "s"),
-                        fmt_si(s.min, "s"),
-                        fmt_si(s.max, "s"),
-                        fmt_si(s.std(), "s"),
-                        s.n
+                    RichText::new(fill(
+                        tr("mean {}   min {}   max {}   σ {}   n = {}"),
+                        &[
+                            &fmt_si(s.mean(), "s"),
+                            &fmt_si(s.min, "s"),
+                            &fmt_si(s.max, "s"),
+                            &fmt_si(s.std(), "s"),
+                            &s.n,
+                        ],
                     ))
                     .monospace(),
                 );
             } else {
-                ui.label(RichText::new("no edges found yet").weak());
+                ui.label(RichText::new(tr("no edges found yet")).weak());
             }
-            if ui.small_button("Reset").on_hover_text("Clear all statistics").clicked() {
+            if ui.small_button(tr("Reset")).on_hover_text(tr("Clear all statistics")).clicked() {
                 self.reset_statistics();
             }
-            if ui.small_button("Trend").on_hover_text("The recent delays over time, and how they are spread").clicked()
+            if ui
+                .small_button(tr("Trend"))
+                .on_hover_text(tr("The recent delays over time, and how they are spread"))
+                .clicked()
             {
                 self.s.trend.trace = trend::DELAY;
                 self.show_trend = true;

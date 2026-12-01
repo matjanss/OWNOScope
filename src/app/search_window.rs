@@ -2,6 +2,7 @@
 
 use super::tool_window::contents;
 use super::*;
+use crate::lang::tr;
 use crate::search::{self, Match, What};
 
 /// The outcome of the last search.
@@ -50,7 +51,7 @@ impl OscApp {
         };
         match at {
             Some(at) => self.show_history(at),
-            None => self.message = Some("That capture is no longer kept: search again.".into()),
+            None => self.message = Some(tr("That capture is no longer kept: search again.").into()),
         }
     }
 
@@ -96,17 +97,17 @@ impl OscApp {
         contents(ui, |ui| {
             let unit = self.frame.as_ref().map_or("V", |f| f.settings.ch[q.channel.min(1)].unit());
             egui::Grid::new("search_grid").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
-                ui.label("Look for");
-                egui::ComboBox::from_id_salt("search_what").width(180.0).selected_text(q.what.label()).show_ui(
+                ui.label(tr("Look for"));
+                egui::ComboBox::from_id_salt("search_what").width(180.0).selected_text(tr(q.what.label())).show_ui(
                     ui,
                     |ui| {
                         for w in What::ALL {
-                            ui.selectable_value(&mut q.what, w, w.label());
+                            ui.selectable_value(&mut q.what, w, tr(w.label()));
                         }
                     },
                 );
                 ui.end_row();
-                ui.label("Channel");
+                ui.label(tr("Channel"));
                 ui.horizontal(|ui| {
                     for c in 0..2 {
                         let name = RichText::new(format!("CH{}", c + 1)).color(colours.ch(c));
@@ -115,11 +116,11 @@ impl OscApp {
                 });
                 ui.end_row();
                 if matches!(q.what, What::Edge | What::Pulse | What::Runt) {
-                    ui.label("Direction");
+                    ui.label(tr("Direction"));
                     ui.horizontal(|ui| {
                         let (up, down) = match q.what {
-                            What::Edge => ("Rising", "Falling"),
-                            _ => ("Positive", "Negative"),
+                            What::Edge => (tr("Rising"), tr("Falling")),
+                            _ => (tr("Positive"), tr("Negative")),
                         };
                         let either = q.what == What::Edge && q.either;
                         if ui.selectable_label(q.rising && !either, up).clicked() {
@@ -128,14 +129,14 @@ impl OscApp {
                         if ui.selectable_label(!q.rising && !either, down).clicked() {
                             (q.rising, q.either) = (false, false);
                         }
-                        if q.what == What::Edge && ui.selectable_label(either, "Either").clicked() {
+                        if q.what == What::Edge && ui.selectable_label(either, tr("Either")).clicked() {
                             q.either = true;
                         }
                     });
                     ui.end_row();
                 }
                 if q.what == What::Pulse {
-                    ui.label("Width");
+                    ui.label(tr("Width"));
                     ui.horizontal(|ui| {
                         for (is, name) in [(WidthIs::Shorter, "<"), (WidthIs::Equal, "≈"), (WidthIs::Longer, ">")] {
                             ui.selectable_value(&mut q.width_is, is, name);
@@ -145,14 +146,14 @@ impl OscApp {
                     ui.end_row();
                 }
                 if matches!(q.what, What::Edge | What::Pulse | What::Runt) {
-                    ui.label(if q.what == What::Runt { "Levels" } else { "Level" });
+                    ui.label(if q.what == What::Runt { tr("Levels") } else { tr("Level") });
                     ui.horizontal(|ui| {
-                        ui.checkbox(&mut q.auto_levels, "Auto");
+                        ui.checkbox(&mut q.auto_levels, tr("Auto"));
                         if !q.auto_levels {
                             let value = |v| egui::DragValue::new(v).speed(0.01).suffix(format!(" {unit}"));
                             ui.add(value(&mut q.low));
                             if q.what == What::Runt {
-                                ui.label("to");
+                                ui.label(tr("to"));
                                 ui.add(value(&mut q.high));
                             }
                         }
@@ -160,23 +161,23 @@ impl OscApp {
                     ui.end_row();
                 }
                 if matches!(q.what, What::Reading | What::Rarest) {
-                    ui.label("Reading");
-                    egui::ComboBox::from_id_salt("search_metric").width(120.0).selected_text(q.metric.label()).show_ui(
-                        ui,
-                        |ui| {
+                    ui.label(tr("Reading"));
+                    egui::ComboBox::from_id_salt("search_metric")
+                        .width(120.0)
+                        .selected_text(tr(q.metric.label()))
+                        .show_ui(ui, |ui| {
                             for m in Metric::ALL.into_iter().filter(|m| !m.uses_both_channels()) {
-                                ui.selectable_value(&mut q.metric, m, m.label());
+                                ui.selectable_value(&mut q.metric, m, tr(m.label()));
                             }
-                        },
-                    );
+                        });
                     ui.end_row();
                 }
                 if q.what == What::Reading {
                     // Typed in the reading's own unit: Hz, s, V; percent as a fraction.
                     let stats = &self.meas_stats[q.channel.min(1)][q.metric as usize];
                     for (name, limit, usual) in [
-                        ("Below", &mut q.min, stats.mean() - 3.0 * stats.std()),
-                        ("Above", &mut q.max, stats.mean() + 3.0 * stats.std()),
+                        (tr("Below"), &mut q.min, stats.mean() - 3.0 * stats.std()),
+                        (tr("Above"), &mut q.max, stats.mean() + 3.0 * stats.std()),
                     ] {
                         ui.label(name);
                         ui.horizontal(|ui| {
@@ -198,20 +199,21 @@ impl OscApp {
                         ui.end_row();
                     }
                 }
-                ui.label("Where");
+                ui.label(tr("Where"));
                 ui.horizontal(|ui| {
-                    ui.selectable_value(&mut self.s.search_history, true, "Capture history");
-                    ui.selectable_value(&mut self.s.search_history, false, "This capture");
+                    ui.selectable_value(&mut self.s.search_history, true, tr("Capture history"));
+                    ui.selectable_value(&mut self.s.search_history, false, tr("This capture"));
                 });
                 ui.end_row();
             });
             ui.horizontal(|ui| {
-                go = ui.button("Search").on_hover_text("Stops the scope").clicked();
+                go = ui.button(tr("Search")).on_hover_text(tr("Stops the scope")).clicked();
                 let any = !self.found.matches.is_empty();
-                if ui.add_enabled(any, egui::Button::new("◀")).on_hover_text("Previous match (Shift N)").clicked() {
+                if ui.add_enabled(any, egui::Button::new("◀")).on_hover_text(tr("Previous match (Shift N)")).clicked()
+                {
                     step = -1;
                 }
-                if ui.add_enabled(any, egui::Button::new("▶")).on_hover_text("Next match (N)").clicked() {
+                if ui.add_enabled(any, egui::Button::new("▶")).on_hover_text(tr("Next match (N)")).clicked() {
                     step = 1;
                 }
                 let n = self.found.matches.len();

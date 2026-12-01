@@ -3,6 +3,7 @@
 use super::tool_window::contents;
 use super::*;
 use crate::counter::{self, Counter};
+use crate::lang::tr;
 
 /// The gate times on offer, in seconds.
 const GATES: [f64; 4] = [0.1, 1.0, 10.0, 100.0];
@@ -36,12 +37,12 @@ impl OscApp {
             v.seen = 0;
         }
         if newest.rolling {
-            v.problem = Some("Roll mode: choose a faster timebase.");
+            v.problem = Some(tr("Roll mode: choose a faster timebase."));
             return;
         }
         for f in new_captures(&self.shared, &newest, &mut v.seen) {
             let Some((_, d)) = f.on_screen(c) else {
-                v.problem = Some("The channel is off.");
+                v.problem = Some(tr("The channel is off."));
                 continue;
             };
             match counter::count(d, f.dt, analysis::min_swing(&f.settings, c)) {
@@ -83,7 +84,7 @@ impl OscApp {
                     ui.selectable_value(&mut v.channel, c, RichText::new(name).color(colours.ch(c)));
                 }
                 ui.separator();
-                ui.label("Gate");
+                ui.label(tr("Gate"));
                 for g in GATES {
                     ui.selectable_value(&mut v.gate, g, fmt_knob(g, "s"));
                 }
@@ -103,15 +104,15 @@ impl OscApp {
             if let Some(why) = v.problem {
                 ui.label(RichText::new(why).color(warning));
             }
-            if ui.button("Reset").clicked() {
+            if ui.button(tr("Reset")).clicked() {
                 v.counter.clear();
             }
             ui.label(
-                RichText::new(
+                RichText::new(tr(
                     "More periods on screen and a longer gate give finer readings. ± is the scatter of the \
                          edges; the accuracy is that of the scope's clock. A signal faster than half the sample \
                          rate reads wrong.",
-                )
+                ))
                 .weak()
                 .small(),
             );

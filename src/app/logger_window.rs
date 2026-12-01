@@ -5,12 +5,13 @@ use super::trend::{span_text, time_chart};
 use super::*;
 use crate::acquisition::RecordState;
 use crate::awake::{Awake, Keep};
+use crate::lang::{fill, tr};
 use crate::logger::{INTERVALS, Logger, MATH};
 use crate::stream;
 
 fn interval_name(seconds: f64) -> String {
     match seconds {
-        0.0 => "every capture".into(),
+        0.0 => tr("every capture").into(),
         s if s < 60.0 => format!("{s} s"),
         s if s < 3600.0 => format!("{} min", s / 60.0),
         s => format!("{} h", s / 3600.0),
@@ -101,25 +102,26 @@ impl OscApp {
         let (mut tape, mut end_tape) = (false, false);
         let (mut start, mut stop, mut save) = (None, false, None);
         contents(ui, |ui| {
-            egui::CollapsingHeader::new("Every sample, without gaps")
+            egui::CollapsingHeader::new(tr("Every sample, without gaps"))
+                .id_salt("Every sample, without gaps")
                 .default_open(record != RecordState::Idle || cfg!(test))
                 .show(ui, |ui| {
                     ui.horizontal_wrapped(|ui| match &record {
                         RecordState::Start(..) | RecordState::Running(_) | RecordState::Stop => {
-                            end_tape = ui.button("■ Stop recording").clicked();
+                            end_tape = ui.button(tr("■ Stop recording")).clicked();
                         }
                         _ => {
                             let fits = running && rate <= stream::MOST_RATE;
                             tape = ui
-                                .add_enabled(fits, egui::Button::new("● Record to a file…"))
-                                .on_hover_text("CSV, or a WAV file of 32-bit numbers if the name ends in .wav")
+                                .add_enabled(fits, egui::Button::new(tr("● Record to a file…")))
+                                .on_hover_text(tr("CSV, or a WAV file of 32-bit numbers if the name ends in .wav"))
                                 .clicked();
                             if fits {
                                 ui.label(format!("at {}", fmt_si(rate, "S/s")));
                             } else if running {
-                                ui.label("Choose 5 ms/div or slower.");
+                                ui.label(tr("Choose 5 ms/div or slower."));
                             } else {
-                                ui.label("The scope is stopped.");
+                                ui.label(tr("The scope is stopped."));
                             }
                         }
                     });
@@ -128,10 +130,10 @@ impl OscApp {
                         RecordState::Done(text) => ui.label(text),
                         RecordState::Failed(e) => ui.label(RichText::new(e).color(pal.error)),
                         _ => ui.label(
-                            RichText::new(
+                            RichText::new(tr(
                                 "The channels that are on, as sampled (no filter or probe correction). Changing the \
                                  timebase or a channel ends it.",
-                            )
+                            ))
                             .weak()
                             .small(),
                         ),
@@ -140,7 +142,7 @@ impl OscApp {
             ui.separator();
             ui.add_enabled_ui(!self.logging, |ui| {
                 ui.horizontal_wrapped(|ui| {
-                    ui.label("A row");
+                    ui.label(tr("A row"));
                     egui::ComboBox::from_id_salt("log_interval")
                         .width(110.0)
                         .selected_text(interval_name(setup.interval))
@@ -149,8 +151,8 @@ impl OscApp {
                                 ui.selectable_value(&mut setup.interval, i, interval_name(i));
                             }
                         });
-                    ui.label("of");
-                    for (t, name) in ["CH1", "CH2", "Math"].into_iter().enumerate() {
+                    ui.label(tr("of"));
+                    for (t, name) in ["CH1", "CH2", tr("Math")].into_iter().enumerate() {
                         ui.checkbox(&mut setup.traces[t], name);
                     }
                     egui::containers::menu::MenuButton::new(format!("{} readings", setup.metrics.len()))
@@ -161,7 +163,7 @@ impl OscApp {
                         .ui(ui, |ui| {
                             for m in Metric::ALL {
                                 let mut on = setup.metrics.contains(&m);
-                                if ui.checkbox(&mut on, m.label()).changed() {
+                                if ui.checkbox(&mut on, tr(m.label())).changed() {
                                     setup.metrics = Metric::ALL
                                         .into_iter()
                                         .filter(|&x| if x == m { on } else { setup.metrics.contains(&x) })
@@ -173,16 +175,16 @@ impl OscApp {
             });
             ui.horizontal_wrapped(|ui| {
                 if self.logging {
-                    stop = ui.button("■ Stop log").clicked();
+                    stop = ui.button(tr("■ Stop log")).clicked();
                 } else {
                     if ui
-                        .button("▶ Log to a file…")
-                        .on_hover_text("Each row is written as soon as it is complete")
+                        .button(tr("▶ Log to a file…"))
+                        .on_hover_text(tr("Each row is written as soon as it is complete"))
                         .clicked()
                     {
                         start = Some(true);
                     }
-                    if ui.button("▶ Log").on_hover_text("Kept in memory until saved").clicked() {
+                    if ui.button(tr("▶ Log")).on_hover_text(tr("Kept in memory until saved")).clicked() {
                         start = Some(false);
                     }
                 }
@@ -190,18 +192,16 @@ impl OscApp {
             let guard = self.shared.logger.lock().unwrap();
             let Some(log) = guard.as_ref() else {
                 ui.label(
-                    RichText::new(
-                        "Mean, lowest and highest of each reading over the captures of every row. \
-                         The scope must be running; the computer is kept awake.",
-                    )
+                    RichText::new(tr("Mean, lowest and highest of each reading over the captures of every row. \
+                         The scope must be running; the computer is kept awake."))
                     .weak()
                     .small(),
                 );
                 return;
             };
             let span = log.rows.first().zip(log.rows.last()).map_or(0.0, |(a, b)| b.time - a.time);
-            let state = if self.logging { "Logging" } else { "Ended" };
-            ui.label(format!("{state}: {} rows over {}", log.rows.len() + log.dropped, span_text(span)));
+            let state = if self.logging { tr("Logging") } else { tr("Ended") };
+            ui.label(fill(tr("{}: {} rows over {}"), &[&state, &(log.rows.len() + log.dropped), &span_text(span)]));
             if let Some(path) = log.file() {
                 ui.label(RichText::new(path.display().to_string()).weak().small());
             }
@@ -209,12 +209,12 @@ impl OscApp {
                 ui.label(RichText::new(p).color(pal.error));
             }
             if sleeping {
-                ui.label(RichText::new("The computer is not being kept awake.").color(pal.overload));
+                ui.label(RichText::new(tr("The computer is not being kept awake.")).color(pal.overload));
             }
             if self.logging && !self.s.settings.running {
-                ui.label(RichText::new("The scope is stopped: nothing is logged.").color(pal.overload));
+                ui.label(RichText::new(tr("The scope is stopped: nothing is logged.")).color(pal.overload));
             }
-            if !log.rows.is_empty() && ui.button("Save CSV…").clicked() {
+            if !log.rows.is_empty() && ui.button(tr("Save CSV…")).clicked() {
                 save = Some(log.csv());
             }
             ui.separator();
@@ -240,7 +240,7 @@ impl OscApp {
                 }
             }
             if times.is_empty() {
-                ui.label("No capture has had this reading yet.");
+                ui.label(tr("No capture has had this reading yet."));
                 return;
             }
             let unit = log.units[column.trace].as_str();
@@ -248,9 +248,9 @@ impl OscApp {
             let color = if column.trace == MATH { colours.math() } else { colours.ch(column.trace) };
             let height = ((ui.available_height() - 90.0) / 2.0).clamp(80.0, 1000.0);
             let width = ui.available_width();
-            ui.label(RichText::new("Mean of each row").weak().small());
+            ui.label(RichText::new(tr("Mean of each row")).weak().small());
             time_chart(ui, pal, vec2(width, height), &times, &values[1], color, &text);
-            ui.label(RichText::new("Lowest and highest of each row").weak().small());
+            ui.label(RichText::new(tr("Lowest and highest of each row")).weak().small());
             // Both in one chart: each time twice.
             let doubled: Vec<f64> = times.iter().flat_map(|&t| [t, t]).collect();
             let range: Vec<f64> = (0..times.len()).flat_map(|i| [values[0][i], values[2][i]]).collect();

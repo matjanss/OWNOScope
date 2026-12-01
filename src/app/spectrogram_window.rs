@@ -4,6 +4,7 @@
 use super::tool_window::contents;
 use super::views::SPANS;
 use super::*;
+use crate::lang::tr;
 use crate::spectrogram::{self, Painted, SEGMENTS, Waterfall};
 
 pub(super) struct Spectrogram {
@@ -57,7 +58,7 @@ const WIDTH: usize = 600;
 /// at its edges. `from` is moved back where the span leaves it no room.
 fn frequencies(ui: &mut Ui, span: &mut usize, from: &mut f64, max_hz: f64) -> (f64, f64) {
     ui.horizontal_wrapped(|ui| {
-        ui.label("Span");
+        ui.label(tr("Span"));
         egui::ComboBox::from_id_salt("spectrogram span")
             .selected_text(fmt_si(max_hz * SPANS[(*span).min(SPANS.len() - 1)], "Hz"))
             .show_ui(ui, |ui| {
@@ -66,15 +67,15 @@ fn frequencies(ui: &mut Ui, span: &mut usize, from: &mut f64, max_hz: f64) -> (f
                 }
             })
             .response
-            .on_hover_text("Or turn the wheel over the picture");
+            .on_hover_text(tr("Or turn the wheel over the picture"));
         let width = max_hz * SPANS[(*span).min(SPANS.len() - 1)];
         if width < max_hz {
-            ui.label("Starts at");
+            ui.label(tr("Starts at"));
             let drag = egui::DragValue::new(from)
                 .speed(width / 200.0)
                 .range(0.0..=max_hz - width)
                 .custom_formatter(|v, _| fmt_si(v, "Hz"));
-            ui.add(drag).on_hover_text("Or drag the picture sideways");
+            ui.add(drag).on_hover_text(tr("Or drag the picture sideways"));
         }
     });
     let width = max_hz * SPANS[(*span).min(SPANS.len() - 1)];
@@ -150,10 +151,10 @@ impl OscApp {
                     ui.selectable_value(&mut self.s.fft_source, c, name);
                 }
                 ui.separator();
-                ui.selectable_value(&mut self.spectrogram.within, false, "Over captures")
-                    .on_hover_text("A row for each capture, the newest at the bottom");
-                ui.selectable_value(&mut self.spectrogram.within, true, "Within the capture")
-                    .on_hover_text("Rows for stretches of the capture on screen, from its start to its end");
+                ui.selectable_value(&mut self.spectrogram.within, false, tr("Over captures"))
+                    .on_hover_text(tr("A row for each capture, the newest at the bottom"));
+                ui.selectable_value(&mut self.spectrogram.within, true, tr("Within the capture"))
+                    .on_hover_text(tr("Rows for stretches of the capture on screen, from its start to its end"));
                 if self.spectrogram.within {
                     egui::ComboBox::from_id_salt("segment")
                         .selected_text(format!("{} samples", self.spectrogram.segment))
@@ -163,23 +164,23 @@ impl OscApp {
                             }
                         })
                         .response
-                        .on_hover_text("Longer stretches: finer frequencies, coarser times");
+                        .on_hover_text(tr("Longer stretches: finer frequencies, coarser times"));
                 }
             });
             ui.horizontal_wrapped(|ui| {
                 super::views::window_choice(ui, "spectrogram window", &mut self.s.fft_window);
-                ui.label("Colours over");
+                ui.label(tr("Colours over"));
                 ui.add(egui::DragValue::new(&mut self.spectrogram.range).speed(0.5).range(20.0..=100.0).suffix(" dB"));
-                if !self.spectrogram.within && ui.button("Clear").clicked() {
+                if !self.spectrogram.within && ui.button(tr("Clear")).clicked() {
                     self.spectrogram.waterfall.clear();
                 }
-                if ui.button("Save values…").clicked() {
+                if ui.button(tr("Save values…")).clicked() {
                     save = Some(spectrogram::to_csv(&self.spectrogram.waterfall));
                 }
             });
             let g = &mut self.spectrogram;
             let Some(first) = g.waterfall.rows.front() else {
-                ui.label("No signal for the spectrum.");
+                ui.label(tr("No signal for the spectrum."));
                 return;
             };
             let max_hz = first.spectrum.max_hz();

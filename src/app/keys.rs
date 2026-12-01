@@ -5,6 +5,7 @@ use egui::{Key, Modifiers};
 use super::controls::level_to_signal;
 use super::tool_window::contents;
 use super::*;
+use crate::lang::tr;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Action {
@@ -70,7 +71,7 @@ const KEYS: [(Key, Modifiers, Action); 36] = [
     (Key::PageDown, Modifiers::NONE, Action::History(1)),
 ];
 
-const HELP: [(&str, &str); 16] = [
+pub(super) const HELP: [(&str, &str); 16] = [
     ("Space", "Run / Stop"),
     ("S", "Single capture"),
     ("F", "Force trigger (Normal and Single)"),
@@ -181,8 +182,8 @@ impl OscApp {
         contents(ui, |ui| {
             egui::Grid::new("keys").num_columns(2).striped(true).spacing([18.0, 3.0]).show(ui, |ui| {
                 for (key, what) in HELP {
-                    ui.label(RichText::new(key).monospace());
-                    ui.label(what);
+                    ui.label(RichText::new(tr(key)).monospace());
+                    ui.label(tr(what));
                     ui.end_row();
                 }
             });
