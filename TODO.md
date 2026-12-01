@@ -592,7 +592,7 @@ and what is still to try are in TESTPLAN.md ("Other platforms").
 - Nobody is known to use it on a FreeBSD desktop (asked, not yet answered): claim only
   what was tried.
 
-Test machine (FreeBSD 15.1): `~/.cache/ownoscope-freebsd/` (5 GB; may be deleted).
+Test machine (FreeBSD 15.1): `~/.cache/ownoscope-freebsd/` (20 GB; may be deleted).
 `start.sh` (with the argument `scope` the VDS1022 goes to the machine; a running one
 takes devices with `device_add usb-host,...` on `monitor.sock`, as the generator,
 10c4:ea60, did), `vmssh` runs a command in it. The source is in `/root/ownoscope`
