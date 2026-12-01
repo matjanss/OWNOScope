@@ -528,7 +528,8 @@ present wiring are marked unverified in the code and in CLAUDE.md.
       on a real wire with a resistor or diodes: TESTPLAN.md, "Your tests".
 
 #### Run 14: exotic decoders (SW) (2026-12-01)
-Real signals are under "Your tests" in TESTPLAN.md.
+Real signals are under "Your tests" in TESTPLAN.md. During run 15 most were checked
+on another program's captures of real signals (TESTPLAN.md), which led to fixes.
 - [x] Smartcard (ISO 7816) decoding with its change of bit rate (OWA, SW)
       Done: "Smartcard" (`src/decode/smartcard.rs`): answer to reset, PPS or specific
       mode and the new rate, command headers. Bench case "smartcard pps" (generator;

@@ -260,7 +260,13 @@ not wait for it.
 <!-- added per feature below -->
 
 ### Exotic decoders (run 14): real signals
-Each was tried with synthesized signals only (most also through the generator).
+Tried with synthesized signals (most also through the generator) and, on 2026-12-01,
+by a temporary test on the sample captures of Oszi Waveform Analyzer (GPL, not kept
+here): classic CAN, J1939, CAN FD, K-line, PN532 over I2C and SPI, USB full speed
+(937 packets), magnetic stripes (as "Read head") and a smart card session all read
+without errors, after fixing the CAN FD rate switch, false USB packet ends and two
+smartcard rate faults. A Yamaha remote read as NEC; a Grundig one uses a code that is
+not read. What is left is capturing such signals with this scope.
 - [ ] USB full speed: ×10 probes on D+ and D− of a device (a cable cut open), 1 µs/div or
       faster, trigger on D+: SOF, tokens and handshakes read with good check sums. A low
       speed mouse or keyboard likewise.

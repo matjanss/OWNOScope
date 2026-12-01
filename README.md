@@ -745,8 +745,8 @@ Each needs one channel. Only whole frames on screen read well:
 The CAN decoder also reads FD frames: rate switch, up to 64 bytes, stuff count and the
 17 or 21 bit check sum. "Bit rate" is that of the start and end of a frame, "FD data
 rate" that of the data; "Automatic" tries the usual pairs and takes one with a good
-check sum. "Read at" sets where in a bit each is sampled. Tried with frames the program
-builds itself (also over the test generator), not with a real CAN FD node.
+check sum. "Read at" sets where in a bit each is sampled. Checked on a capture of a real FD bus
+from Oszi Waveform Analyzer's samples, not yet captured with this scope.
 
 ## Smart cards
 
@@ -764,8 +764,9 @@ D− on the other: packet kind, address and endpoint, frame number, data, check 
 100 MS/s there are 8 samples to a full speed bit and the record holds 50 µs, enough for
 tokens, handshakes and data packets up to about 40 bytes, not a whole 64 byte packet
 with its token. Use ×10 probes with short ground leads; a trigger on D+ catches
-whichever packet comes. Full speed is untried on a real bus, low speed was tried with
-the test generator.
+whichever packet comes. Full speed was checked on a 250 MS/s capture of a real bus (Oszi Waveform
+Analyzer's sample), not yet on this scope; low speed was tried with the test
+generator.
 
 ## Infrared remote controls
 
@@ -780,8 +781,8 @@ commands.
 "Magnetic stripe" reads one track: track 1 or tracks 2 and 3, in either direction, with
 parity and the check character. The signal is the logic output of a head amplifier, or
 "Read head" for the head itself (its peaks are the flux changes). Use roll mode or a
-slow timebase with Single, so that a whole swipe is on screen. Tried with signals from
-the test generator only, not with a head.
+slow timebase with Single, so that a whole swipe is on screen. Checked on real captures of bank cards (Oszi Waveform Analyzer's
+samples) and with the test generator, not yet with a head on this scope.
 
 ## PN532
 
