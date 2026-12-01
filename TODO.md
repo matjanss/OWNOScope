@@ -584,8 +584,7 @@ on another program's captures of real signals (TESTPLAN.md), which led to fixes.
 ### FreeBSD notes (built 2026-12-01)
 `nusb` has no FreeBSD support, so `src/usb.rs` uses the system's libusb there. Results
 and what is still to try are in TESTPLAN.md ("Other platforms").
-- [x] USB layer, platform fixes, README, release job (never run yet: it runs with the
-      next version tag; do not run the release without asking)
+- [x] USB layer, platform fixes, README, release job (first run for v0.3.2, passed)
 - [x] Virtual machine: build, tests, scope and bench, headless commands
 - The generator's port is not searched for on FreeBSD (`--port /dev/cuaU0`).
 - Keeping the computer awake works only under GNOME; the screen also through `xset`.

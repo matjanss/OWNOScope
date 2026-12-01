@@ -757,5 +757,5 @@ not reported one by one.)
 - [ ] FreeBSD desktop, if someone has one: window, speed, file dialogs
       (`xdg-desktop-portal`), screen stays on, sound input from a real device, sweep
       through the sound output, scope re-plugged with the `devd` rule.
-- [ ] FreeBSD release job: runs for the next version tag; check its package and its line
-      in `SHA256SUMS`.
+- [x] FreeBSD release job (v0.3.2, 2026-12-01): passed in 24 min; the release has its
+      package, and its line in `SHA256SUMS` matches. The packaged program was not run.
