@@ -2,15 +2,17 @@
   <img src="assets/images/logo-wordmark.png" alt="OWNO Scope" width="640">
 </p>
 
-<p align="center">
-  <img src="assets/images/screenshot.png" alt="The OWNO Scope window with two live channels, and the spectrogram and Bode plot in windows of their own">
-</p>
-
-The name is a play on "Oh no!": OWON → OW NO → "Oh no!".
+ OWON → OW NO → "Oh no!".
 
 A small, native viewer for the OWON VDS1022 / VDS1022i USB oscilloscope.
 No Java, no Mono: one Rust program for macOS (Apple silicon), Linux, Windows and FreeBSD.
 Only on FreeBSD does it use libusb, the one that is part of the system.
+
+<p align="center">
+  <img src="assets/images/screenshot.png" alt="The OWNO Scope window with two live channels, and the spectrogram and Bode plot in windows of their own">
+</p>
+
+This readme is long and uninspiring, I'll have to clean that up (later), but most of the information you need is here. For installation instructions on FreeBSD and Windows, see (way) below.
 
 ## What it does
 
