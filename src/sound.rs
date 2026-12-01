@@ -210,10 +210,13 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "records from ALSA's null device: needs arecord"]
-    fn arecord_delivers_samples() {
-        // SAFETY: the only test that reads the variable.
-        unsafe { std::env::set_var("OWNOSCOPE_SOUND_DEVICE", "null") };
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+    #[ignore = "Linux: needs arecord (ALSA's null device); FreeBSD: sox and a /dev/dsp"]
+    fn recorder_delivers_samples() {
+        if cfg!(target_os = "linux") {
+            // SAFETY: the only test that reads the variable.
+            unsafe { std::env::set_var("OWNOSCOPE_SOUND_DEVICE", "null") };
+        }
         let mut r = Recorder::start().unwrap();
         thread::sleep(Duration::from_millis(500));
         assert!(r.alive());

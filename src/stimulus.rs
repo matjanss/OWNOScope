@@ -567,6 +567,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(target_os = "linux")]
     #[ignore = "needs aplay; plays into ALSA's null device, so nothing is heard"]
     fn aplay_is_fed_and_stopped() {
         let mut s = Sound::new("null").unwrap();
