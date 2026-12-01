@@ -332,7 +332,9 @@ impl OscApp {
             let to_div = |v: f32, c: usize| (v as f64 / st.ch[c].vdiv() + st.ch[c].offset_div) as f32;
             Some(r.map(|i| plot.center() + vec2(to_div(a[i], 0) * div, -to_div(b[i], 1) * div)).collect())
         };
-        if self.s.persist != Persist::Off {
+        if self.s.xy_phosphor {
+            self.paint_phosphor(ui, plot);
+        } else if self.s.persist != Persist::Off {
             let n = self.history.len();
             for (k, old) in self.history.iter().take(n.saturating_sub(1)).enumerate() {
                 let fade = (k as f32 + 1.0) / n as f32;
@@ -343,7 +345,9 @@ impl OscApp {
         }
         let label = match self.frame.as_ref().and_then(|f| trace(f)) {
             Some(pts) => {
-                if self.s.dots {
+                if self.s.xy_phosphor {
+                    // Painted already.
+                } else if self.s.dots {
                     draw_dots(&clip, &pts, colours.math());
                 } else {
                     draw_trace(&clip, pts, Stroke::new(1.2, colours.math()));

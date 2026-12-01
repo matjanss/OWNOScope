@@ -25,6 +25,8 @@ and those that need you, the scope and some signals (section "Your tests").
 | 2026-12-01 | Run 8: `cargo test` (333 tests), `cargo clippy --all-targets`, `--bench` on the scope (140 of 140) | Pass |
 | 2026-12-01 | Run 12: `cargo test` (342), `--bench k-line` 2 of 2, `--bench uart` all | Pass |
 | 2026-12-01 | Run 14: `cargo test` (356), `--bench` cases infrared, magnetic stripe, smartcard, CAN FD, USB low speed (3 times each) and the classic CAN cases | Pass |
+| 2026-12-01 | Run 15: `cargo test` (369), `arecord` null device (`cargo test arecord -- --ignored`), screenshots of the phosphor view with a WAV file and of the sound source | Pass |
+| 2026-12-01 | Full `--bench` after run 15: 145 of 147. "can extended" (known to be shaky) and "auto ranging" (once: a change to settings that fitted). Alone, of the runs that opened the scope, "can extended" passed 9 of 11 and "auto ranging" 8 of 8; 5 of 24 starts in quick succession ended in "device disconnected" | Known cases |
 | 2026-12-01 | Run 13: `cargo test` (337 tests: every text has a German and a French entry, the window draws in each language), screenshots in both | Pass |
 
 | 2026-11-29 | `cargo test`: 65 tests, including force trigger, inverted channel range, math readings and noise, negative duty, keyboard shortcuts | Pass |
@@ -259,8 +261,23 @@ not wait for it.
 
 <!-- added per feature below -->
 
+### Sources, files and display (run 15)
+- [ ] Sound input: choose it, feed the line input or speak into the microphone: both
+      channels move, trigger and spectrum work (a 1 kHz tone reads 1 kHz). Switch to
+      Auto: the system's microphone light goes out. Try macOS and Windows.
+- [ ] Phosphor screen with an oscilloscope music file (WAV): "Replay the record" at ×1
+      looks like on a scope; adjust afterglow and brightness. Processor load.
+- [ ] Open an .oszi file written here in Oszi Waveform Analyzer (Windows).
+- [ ] Edit a capture with the mouse: cut, paste, undo, save, Run.
+
 ### Exotic decoders (run 14): real signals
-Each was tried with synthesized signals only (most also through the generator).
+Tried with synthesized signals (most also through the generator) and, on 2026-12-01,
+by a temporary test on the sample captures of Oszi Waveform Analyzer (GPL, not kept
+here): classic CAN, J1939, CAN FD, K-line, PN532 over I2C and SPI, USB full speed
+(937 packets), magnetic stripes (as "Read head") and a smart card session all read
+without errors, after fixing the CAN FD rate switch, false USB packet ends and two
+smartcard rate faults. A Yamaha remote read as NEC; a Grundig one uses a code that is
+not read. What is left is capturing such signals with this scope.
 - [ ] USB full speed: ×10 probes on D+ and D− of a device (a cable cut open), 1 µs/div or
       faster, trigger on D+: SOF, tokens and handshakes read with good check sums. A low
       speed mouse or keyboard likewise.

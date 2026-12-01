@@ -161,6 +161,7 @@ impl OscApp {
                         }
                     }
                     Status::Error(e) => (format!("● {e}"), pal.error),
+                    Status::Sound => (tr("● Sound input · 1 V is full scale, not calibrated").into(), pal.demo),
                     Status::Connecting => (tr("● Connecting to the scope…").into(), pal.trigger),
                     Status::NeedFirmware(_) => {
                         let hint = if self.firmware_dismissed { tr(" (Scope connection → Reconnect)") } else { "" };

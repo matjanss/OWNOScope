@@ -781,6 +781,7 @@ impl OscApp {
     }
 
     pub(super) fn math_cursor_box(&mut self, ui: &mut Ui) {
+        let mut editing = false;
         let colours = self.ui_colours();
         egui::CollapsingHeader::new(RichText::new(tr("Math & cursors")).strong())
             .id_salt("Math & cursors")
@@ -870,6 +871,10 @@ impl OscApp {
                     ui.checkbox(&mut self.s.gate, tr("Measure between them")).on_hover_text(tr(
                         "Readings, statistics, delay and spectrum use only this stretch of the signal",
                     ));
+                    editing = true;
+                }
+                if editing {
+                    self.editing_rows(ui);
                 }
             });
     }
@@ -883,6 +888,10 @@ impl OscApp {
         egui::CollapsingHeader::new(RichText::new(tr("Views")).strong()).id_salt("Views").default_open(cfg!(test)).show(ui, |ui| {
             let s = &mut self.s;
             ui.checkbox(&mut s.xy, tr("XY: CH1 against CH2"));
+            if s.xy {
+                self.phosphor_rows(ui);
+            }
+            let s = &mut self.s;
             ui.add_enabled_ui(!s.xy, |ui| {
                 ui.checkbox(&mut s.zoom, tr("Zoom window"));
                 if s.zoom {
@@ -1112,6 +1121,8 @@ impl OscApp {
                         .on_hover_text(tr("Use the scope when plugged in, otherwise the demo signal"));
                     ui.selectable_value(&mut st.source, SourcePref::Scope, tr("Scope only"));
                     ui.selectable_value(&mut st.source, SourcePref::Demo, tr("Demo"));
+                    ui.selectable_value(&mut st.source, SourcePref::Sound, tr("Sound input"))
+                        .on_hover_text(tr("Record from the computer's sound input: left is CH1, right CH2"));
                 });
                 if ui.button(tr("Reconnect")).on_hover_text(tr("Close and reopen the USB connection")).clicked() {
                     self.shared.reconnect.store(true, Ordering::Relaxed);

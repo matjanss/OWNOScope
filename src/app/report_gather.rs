@@ -82,6 +82,7 @@ impl OscApp {
                 self.opened.as_ref().map_or("saved capture".into(), |o| format!("file {}", o.name))
             }
             Some(SourceKind::Demo) => "demo signal (no scope)".into(),
+            Some(SourceKind::Sound) => "sound input of the computer (not calibrated)".into(),
             None => "nothing captured".into(),
         };
         if self.frame.as_ref().is_some_and(|f| !f.triggered) {

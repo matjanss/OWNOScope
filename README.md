@@ -137,6 +137,9 @@ No Java, no Mono, no libusb: one Rust program for macOS (Apple silicon), Linux a
   NumPy and WAV; a test report as a web page, which can be printed; reads the waveform
   files of OWON's own software
 - [Probe compensation helper](#probe-compensation)
+- [Sound files and sound input](#sound-and-oszi-files) as signals, `.oszi` files of Oszi
+  Waveform Analyzer, [editing a capture](#editing-a-capture), and an XY view with a
+  [phosphor screen](#phosphor-screen)
 - The screen stays awake while the scope is connected and running (File → Settings)
 - The interface in [English, German or French](#languages)
 - In the XY view, the phase by which CH2 lags or leads CH1
@@ -740,13 +743,43 @@ Each needs one channel. Only whole frames on screen read well:
   (1 ms/div or faster). After "search ROM" the slots are only counted. Overdrive speed
   is not decoded.
 
+## Sound and .oszi files
+
+"Open capture…" and `--open` also read WAV files (8 to 32 bit PCM or 32 bit float, the
+first two channels, full scale reading as 1 V) and the `.oszi` files of Oszi Waveform
+Analyzer (the first two channels; digital ones read as 0 and 3.3 V). A file is shown
+whole, up to 4 million samples a channel: zoom to look closer. File → Export writes
+the part on screen as `.oszi` too.
+
+"Sound input" under "Scope connection" records from the computer's sound input (left
+is CH1, right CH2) in place of the scope, at 48 kS/s shown at the rate of the
+timebase. 1 V is full scale; nothing says what voltage that is. It needs `arecord`
+(Linux, part of ALSA's tools), `rec` (SoX) or `ffmpeg` (macOS), or `sox` (Windows); on
+Linux `OWNOSCOPE_SOUND_DEVICE` names another ALSA device. Only tried on Linux with
+ALSA's silent device. Recording runs only while this source is chosen and running.
+
+## Editing a capture
+
+Stop, choose the time cursors, and use "Edit" below them: cut, copy, paste at the
+first cursor, delete or keep only the stretch between them, with undo. The result is
+shown like an opened file (save it from the File menu); Run goes back to the live
+signal.
+
+## Phosphor screen
+
+Tick "XY: CH1 against CH2", then "Phosphor screen": the trace is brighter where the
+beam moves slowly and fades after the set time. "Replay the record" draws the capture
+or file on screen from start to end, again and again, at real time or slower, as
+pictures made of sound ("oscilloscope music") are meant to be watched. A sound file
+opens with both zero lines in the middle.
+
 ## CAN FD
 
 The CAN decoder also reads FD frames: rate switch, up to 64 bytes, stuff count and the
 17 or 21 bit check sum. "Bit rate" is that of the start and end of a frame, "FD data
 rate" that of the data; "Automatic" tries the usual pairs and takes one with a good
-check sum. "Read at" sets where in a bit each is sampled. Tried with frames the program
-builds itself (also over the test generator), not with a real CAN FD node.
+check sum. "Read at" sets where in a bit each is sampled. Checked on a capture of a real FD bus
+from Oszi Waveform Analyzer's samples, not yet captured with this scope.
 
 ## Smart cards
 
@@ -764,8 +797,9 @@ D− on the other: packet kind, address and endpoint, frame number, data, check 
 100 MS/s there are 8 samples to a full speed bit and the record holds 50 µs, enough for
 tokens, handshakes and data packets up to about 40 bytes, not a whole 64 byte packet
 with its token. Use ×10 probes with short ground leads; a trigger on D+ catches
-whichever packet comes. Full speed is untried on a real bus, low speed was tried with
-the test generator.
+whichever packet comes. Full speed was checked on a 250 MS/s capture of a real bus (Oszi Waveform
+Analyzer's sample), not yet on this scope; low speed was tried with the test
+generator.
 
 ## Infrared remote controls
 
@@ -780,8 +814,8 @@ commands.
 "Magnetic stripe" reads one track: track 1 or tracks 2 and 3, in either direction, with
 parity and the check character. The signal is the logic output of a head amplifier, or
 "Read head" for the head itself (its peaks are the flux changes). Use roll mode or a
-slow timebase with Single, so that a whole swipe is on screen. Tried with signals from
-the test generator only, not with a head.
+slow timebase with Single, so that a whole swipe is on screen. Checked on real captures of bank cards (Oszi Waveform Analyzer's
+samples) and with the test generator, not yet with a head on this scope.
 
 ## PN532
 

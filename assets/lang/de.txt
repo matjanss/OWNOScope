@@ -2379,3 +2379,78 @@ Abtastzeitpunkt der schnellen Daten eines FD-Rahmens
 
 Where in a bit it is read: the sample point
 Wo im Bit gelesen wird: der Abtastzeitpunkt
+
+Cut
+Ausschneiden
+
+Delete
+Löschen
+
+Edit
+Bearbeiten
+
+Keep only
+Nur behalten
+
+Paste
+Einfügen
+
+Put the remembered stretch in at the first cursor
+Den gemerkten Abschnitt am ersten Cursor einfügen
+
+Remember the stretch between the cursors
+Den Abschnitt zwischen den Cursorn merken
+
+Stop first; Paste needs something copied
+Erst anhalten; Einfügen braucht etwas Kopiertes
+
+Take the stretch between the cursors out
+Den Abschnitt zwischen den Cursorn entfernen
+
+Take the stretch between the cursors out, and remember it
+Den Abschnitt zwischen den Cursorn entfernen und merken
+
+Throw away all but the stretch between the cursors
+Alles außer dem Abschnitt zwischen den Cursorn verwerfen
+
+Undo
+Rückgängig
+
+{} samples remembered
+{} Abtastwerte gemerkt
+
+Afterglow
+Nachleuchtdauer
+
+Brighter where the beam is slower, and fading, as on an analog scope
+Heller, wo der Strahl langsamer ist, und verblassend, wie bei einem analogen Oszilloskop
+
+Brightness
+Helligkeit
+
+Draw the capture on screen from its start to its end, again and again
+Die Erfassung auf dem Bildschirm immer wieder von Anfang bis Ende zeichnen
+
+Phosphor screen
+Phosphorschirm
+
+Replay
+Wiedergabe
+
+at {}
+bei {}
+
+■ Stop replay
+■ Wiedergabe beenden
+
+▶ Replay the record
+▶ Aufzeichnung abspielen
+
+Record from the computer's sound input: left is CH1, right CH2
+Vom Toneingang des Computers aufnehmen: links ist CH1, rechts CH2
+
+Sound input
+Toneingang
+
+● Sound input · 1 V is full scale, not calibrated
+● Toneingang · 1 V ist Vollausschlag, nicht kalibriert

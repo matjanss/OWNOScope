@@ -420,6 +420,7 @@ impl Instrument {
         let status = match &*self.shared.status.lock().unwrap() {
             Status::Connected(info) => info.clone(),
             Status::Demo => "demo signal, no scope".into(),
+            Status::Sound => "sound input, no scope".into(),
             Status::Error(e) => format!("error: {e}"),
             Status::NeedFirmware(_) => "the scope needs its FPGA firmware".into(),
             Status::Starting | Status::Searching | Status::Connecting => "looking for the scope".into(),

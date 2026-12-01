@@ -34,10 +34,11 @@ enum State {
     Zero,
 }
 
-fn states(dp: &[bool], dm: &[bool], low_speed: bool) -> Vec<State> {
+/// The state of the lines at each sample, `t` samples being a bit.
+fn states(dp: &[bool], dm: &[bool], low_speed: bool, t: f64) -> Vec<State> {
     let lines = dp.iter().zip(dm);
     let mut last = State::J;
-    lines
+    let mut states: Vec<State> = lines
         .map(|(&p, &m)| {
             last = match (p, m) {
                 (false, false) => State::Zero,
@@ -61,7 +62,23 @@ fn states(dp: &[bool], dm: &[bool], low_speed: bool) -> Vec<State> {
             };
             last
         })
-        .collect()
+        .collect();
+    // While the two lines change places both can be low for a moment: only longer than
+    // half a bit is it the end of a packet.
+    let mut i = 1;
+    while i < states.len() {
+        if states[i] != State::Zero {
+            i += 1;
+            continue;
+        }
+        let end = (i..states.len()).find(|&k| states[k] != State::Zero).unwrap_or(states.len());
+        if ((end - i) as f64) < 0.6 * t && end < states.len() {
+            let before = states[i - 1];
+            states[i..end].fill(before);
+        }
+        i = end;
+    }
+    states
 }
 
 /// The check sum of a token's eleven bits.
@@ -226,7 +243,7 @@ pub fn decode(dp: &Logic, dm: &Logic, t0: f64, dt: f64, cfg: &UsbSettings) -> Re
     if t < LEAST_SAMPLES {
         return Err("too few samples per bit: choose a faster timebase");
     }
-    let states = states(&dp.levels, &dm.levels, cfg.low_speed);
+    let states = states(&dp.levels, &dm.levels, cfg.low_speed, t);
     let time = |i: f64| t0 + i * dt;
     let mut out = Vec::new();
     let mut i = 1;
@@ -335,6 +352,23 @@ mod tests {
             assert!(lines[3].starts_with("PID A5 (SOF) frame number 234 (564) CRC"), "{text}");
             assert!(events.iter().all(|e| !e.error), "{low_speed} {dt}: {text}");
         }
+    }
+
+    #[test]
+    fn both_lines_low_for_a_moment_is_no_end() {
+        // Each change of state with a short stretch of both lines low in it.
+        let mut line = Vec::new();
+        for (p, m, t) in packet_line(0x3, &[0x12, 0x34, 0x56], false) {
+            if line.last().is_some_and(|&(a, b, _): &(bool, bool, f64)| (a, b) != (p, m)) && (p || m) {
+                line.push((false, false, 20e-9));
+                line.push((p, m, t - 20e-9));
+            } else {
+                line.push((p, m, t));
+            }
+        }
+        let events = read(&line, 4e-9, false).unwrap();
+        assert!(as_text(&events, "PID").starts_with("PID C3 (DATA0) 12 34 56 CRC"), "{events:?}");
+        assert!(events.iter().all(|e| !e.error), "{events:?}");
     }
 
     #[test]

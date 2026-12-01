@@ -2379,3 +2379,78 @@ Point d'échantillonnage des données rapides d'une trame FD
 
 Where in a bit it is read: the sample point
 Où dans le bit on lit : le point d'échantillonnage
+
+Cut
+Couper
+
+Delete
+Supprimer
+
+Edit
+Modifier
+
+Keep only
+Garder seul
+
+Paste
+Coller
+
+Put the remembered stretch in at the first cursor
+Insérer le tronçon retenu au premier curseur
+
+Remember the stretch between the cursors
+Retenir le tronçon entre les curseurs
+
+Stop first; Paste needs something copied
+Arrêtez d'abord ; coller demande une copie
+
+Take the stretch between the cursors out
+Ôter le tronçon entre les curseurs
+
+Take the stretch between the cursors out, and remember it
+Ôter le tronçon entre les curseurs et le retenir
+
+Throw away all but the stretch between the cursors
+Jeter tout sauf le tronçon entre les curseurs
+
+Undo
+Annuler la modification
+
+{} samples remembered
+{} échantillons retenus
+
+Afterglow
+Rémanence
+
+Brighter where the beam is slower, and fading, as on an analog scope
+Plus clair là où le faisceau est plus lent, et s'estompant, comme sur un oscilloscope analogique
+
+Brightness
+Luminosité
+
+Draw the capture on screen from its start to its end, again and again
+Tracer sans cesse l'acquisition à l'écran du début à la fin
+
+Phosphor screen
+Écran à phosphore
+
+Replay
+Relecture
+
+at {}
+à {}
+
+■ Stop replay
+■ Arrêter la relecture
+
+▶ Replay the record
+▶ Rejouer l'enregistrement
+
+Record from the computer's sound input: left is CH1, right CH2
+Enregistrer l'entrée son de l'ordinateur : gauche = CH1, droite = CH2
+
+Sound input
+Entrée son
+
+● Sound input · 1 V is full scale, not calibrated
+● Entrée son · 1 V à pleine échelle, non étalonnée

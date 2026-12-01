@@ -53,8 +53,9 @@ fn character(levels: &[bool], at: usize, etu: f64) -> Option<Raw> {
     for (k, bit) in bits.iter_mut().enumerate() {
         *bit = read(k as f64 + 1.5)?;
     }
-    // The error signal starts half a bit after the parity bit's end.
-    let refused = read(11.0) == Some(false) && read(11.3) == Some(false);
+    // The error signal starts half a bit after the parity bit's end. The next
+    // character's start bit comes no sooner than a whole bit after it.
+    let refused = read(10.7) == Some(false) && read(10.9) == Some(false);
     Some(Raw { start, end: start + 10.0 * etu, levels: bits, refused })
 }
 
@@ -100,13 +101,27 @@ fn instruction(ins: u8) -> &'static str {
     }
 }
 
+/// Whether the edges of the character that begins at sample `at` lie whole bits of
+/// `etu` samples apart.
+fn in_step(levels: &[bool], at: usize, etu: f64) -> bool {
+    let end = (at + (10.0 * etu) as usize).min(levels.len());
+    let edges: Vec<usize> = (at..end).filter(|&i| i > 0 && levels[i] != levels[i - 1]).collect();
+    edges.windows(2).all(|w| {
+        let bits = (w[1] - w[0]) as f64 / etu;
+        bits > 0.8 && (bits - bits.round()).abs() < 0.2
+    })
+}
+
 /// What the bytes after the first character have said so far.
 struct Card<'a> {
     levels: &'a [bool],
     t0: f64,
     dt: f64,
-    /// Samples per bit now.
+    /// Samples per bit now, and the other rate the card has named.
     etu: f64,
+    other: Option<f64>,
+    /// The rate has just changed: the next character shows whether it did.
+    unsure: bool,
     inverse: bool,
     /// Where the next character is looked for.
     at: usize,
@@ -117,7 +132,7 @@ impl Card<'_> {
     /// Read the next character and add it as a field.
     fn byte(&mut self, name: &'static str, note: &str) -> Option<u8> {
         let start = next_start(self.levels, self.at)?;
-        let raw = character(self.levels, start, self.etu)?;
+        let raw = self.settle(start)?;
         // The next start bit comes at least one bit after the parity bit.
         self.at = (raw.start + 10.7 * self.etu) as usize;
         let (value, parity) = raw.value(self.inverse);
@@ -142,10 +157,37 @@ impl Card<'_> {
         if raw.refused { self.byte(name, "") } else { Some(value) }
     }
 
-    /// The first byte of the next character, without taking it.
-    fn peek(&self) -> Option<u8> {
+    /// The character that begins at sample `start`, at whichever of the two rates the
+    /// card has named fits it; that rate is used from here on.
+    fn settle(&mut self, start: usize) -> Option<Raw> {
+        let clean = |r: &Raw, inverse: bool| !r.refused && r.value(inverse).1;
+        // A line that still moves in whole bits of the slower rate has not changed.
+        if std::mem::take(&mut self.unsure)
+            && let Some(other) = self.other.filter(|&o| o > 1.5 * self.etu)
+            && in_step(self.levels, start, other)
+            && character(self.levels, start, other).is_some_and(|r| clean(&r, self.inverse))
+        {
+            self.other = Some(self.etu);
+            self.etu = other;
+        }
+        let raw = character(self.levels, start, self.etu)?;
+        // A change of rate can come later than expected, or not at all: a character
+        // that is wrong at this rate and right at the other tells which it is.
+        if !clean(&raw, self.inverse)
+            && let Some(other) = self.other
+            && let Some(better) = character(self.levels, start, other).filter(|r| clean(r, self.inverse))
+        {
+            self.other = Some(self.etu);
+            self.etu = other;
+            return Some(better);
+        }
+        Some(raw)
+    }
+
+    /// The value of the next character, without taking it.
+    fn peek(&mut self) -> Option<u8> {
         let start = next_start(self.levels, self.at)?;
-        Some(character(self.levels, start, self.etu)?.value(self.inverse).0)
+        Some(self.settle(start)?.value(self.inverse).0)
     }
 
     /// The answer to reset after TS. Returns TA1 and whether the card stays in that
@@ -217,7 +259,9 @@ impl Card<'_> {
     /// A new rate, from the clocks per bit the card started with (372).
     fn change_rate(&mut self, first: f64, code: u8) {
         if let Some(clocks) = clocks_per_bit(code) {
+            self.other = Some(self.etu);
             self.etu = first * clocks / 372.0;
+            self.unsure = true;
             if let Some(last) = self.events.last_mut() {
                 let rate = 1.0 / (self.etu * self.dt);
                 last.note = format!("now {rate:.0} bit/s");
@@ -287,7 +331,7 @@ pub fn decode(logic: &Logic, t0: f64, dt: f64) -> Result<Decoded, &'static str> 
     let Some((at, etu, inverse)) = found else {
         return Err("no answer to reset (TS) on screen");
     };
-    let mut card = Card { levels, t0, dt, etu, inverse, at, events: Vec::new() };
+    let mut card = Card { levels, t0, dt, etu, other: None, unsure: false, inverse, at, events: Vec::new() };
     card.byte("ATR", if inverse { "inverse convention" } else { "direct convention" });
     // Ends where the screen does.
     card.session(etu);
@@ -342,6 +386,24 @@ mod tests {
         assert_eq!(lines[3], "CLA 00 INS A4 (select) P1 04 P2 00 P3 02 A4", "{text}");
         assert!(d.events.iter().all(|e| !e.error), "{text}");
         assert!((d.rate * fast - 1.0).abs() < 0.02, "{}", d.rate);
+    }
+
+    #[test]
+    fn a_rate_change_that_does_not_come_and_a_short_guard_time() {
+        // TA2 names a specific mode, yet the traffic goes on at the first rate.
+        let mut bytes: Vec<(u8, f64)> = [0x3b, 0x90, 0x13, 0x10, 0x00].iter().map(|&b| (b, ETU)).collect();
+        bytes.extend([0x12, 0x34, 0x56].map(|b| (b, ETU)));
+        let d = read(&bytes, false);
+        assert!(as_text(&d.events, "ATR").ends_with("12 34 56"), "{:?}", d.events);
+        assert!(d.events.iter().all(|e| !e.error));
+        // Characters a bit apart, as T=1 sends them, are not refusals.
+        let mut line = line(&[(0x3b, ETU), (0x00, ETU), (0x80, ETU), (0x00, ETU)], false);
+        for stretch in line.iter_mut().filter(|s| s.1 > 2.5 * ETU && s.1 < 3.5 * ETU) {
+            stretch.1 = ETU;
+        }
+        line.push((true, 20.0 * ETU));
+        let d = decode(&sampled(&line, 2e-6), 0.0, 2e-6).unwrap();
+        assert!(d.events.iter().all(|e| !e.error), "{:?}", d.events);
     }
 
     #[test]

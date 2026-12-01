@@ -130,12 +130,18 @@ impl Reader<'_> {
         edge.unwrap_or(next)
     }
 
-    /// Change the rate at the sample point of the bit just read: the rest of it already
-    /// runs at the new one.
+    /// Change the rate at the sample point of the bit just read, which is recessive:
+    /// the rest of it already runs at the new one. Where the next bit is dominant its
+    /// edge says where it begins, wherever in the bit the sender changed; else the
+    /// sample points set here have to say.
     fn switch(&mut self, t: f64, point: f64) {
         let next = self.began + self.point * self.t + (1.0 - point) * t;
+        // The sender's sample point lies between half of the old bit and its end.
+        let from = (self.began + 0.5 * self.t).round().max(1.0) as usize;
+        let to = ((self.began + self.t + 0.6 * t).round() as usize + 1).min(self.bits.len());
+        let edge = (from..to).find(|&k| self.bits[k - 1] && !self.bits[k]);
         (self.t, self.point) = (t, point);
-        self.at = self.edge_near(next);
+        self.at = edge.map_or(next, |k| k as f64 - 0.5);
     }
 
     /// The next bit of the frame, with stuff bits taken out.

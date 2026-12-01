@@ -56,7 +56,8 @@ Targets macOS (Apple silicon), Linux, Windows. No libusb, no Java/Mono.
 - `src/selftest.rs` zero and noise of every range (a state machine like auto set)
 - `src/formula.rs` math expressions (`MathOp::Formula`, kept `Copy` in a fixed buffer),
   `src/picture.rs` SVG of a whole capture
-- `src/convert.rs` export formats, `src/report.rs` the HTML report (filled in by
+- `src/signal_files.rs` WAV and `.oszi`, `src/sound.rs` the sound input, `src/edit.rs`
+  cutting captures, `src/phosphor.rs` (`src/app/replay.rs`), `src/convert.rs` export formats, `src/report.rs` the HTML report (filled in by
   `src/app/report_gather.rs`), `src/vendor.rs` OWON's BIN / CAP / CSV (layout learnt
   from Oszi Waveform Analyzer, GPL: no code or samples from it here),
   `src/probecomp.rs`
@@ -96,8 +97,8 @@ commands over USB serial; commands in its README. In that folder: `pio test -e n
   belong to the PSRAM.
 - Uploaded and checked 2026-11-29; uploaded again 2026-11-30 with the `can`, `lin` and
   `onewire` commands.
-- `--bench` has 140 tests (about 7.5 min; "averaging" and once "scpi over tcp" are
-  marginal and "can extended" fails often, 2026-11-30); the two
+- `--bench` has 147 tests (about 7.5 min; "averaging", once "scpi over tcp" and once
+  "auto ranging" are marginal and "can extended" fails often, 2026-12-01); the two
   auto set bugs listed in TODO.md make single cases fail now and then.
   With a probe off the generator (once on the probe compensation output) the cases of
   that channel and the serial cases fail, and the Bode sweeps hang.

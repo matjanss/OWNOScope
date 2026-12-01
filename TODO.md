@@ -23,15 +23,7 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 
 | Run | Subject | Needs |
 | --- | --- | --- |
-| 15 | Exotic sources, files and display | nothing |
 | 16 | Bugs and shaky bench cases | scope and generator |
-
-### Run 15: exotic sources, files and display (SW)
-Narrow audience.
-- [ ] XY replay like a phosphor screen, for oscilloscope music (OWA, SW)
-- [ ] Sound card input and audio files as signal sources (OWA, SW)
-- [ ] Cut, paste and delete stretches of a capture (OWA, SW)
-- [ ] Read and write .oszi files, Oszi Waveform Analyzer's open format (OWA, SW)
 
 ### Run 16: bugs and shaky bench cases
 Of little weight, some perhaps no bugs at all; the auto set ones are well known (decided
@@ -53,10 +45,13 @@ Of little weight, some perhaps no bugs at all; the auto set ones are well known 
       "auto set 100000 Hz" fails now and then because of it
 - [ ] Seen once: opening the scope straight after another program used it ended in
       "USB read failed: device disconnected" (probably the kernel's serial driver
-      coming back). Try again before giving up
+      coming back). Try again before giving up. Not rare: 5 of 24 bench starts in
+      quick succession on 2026-12-01
 - [ ] Bench case "averaging" fails now and then: the 100 kHz sine with Average 16 keeps
       94 to 97 % of its size, and the limit is 95 % (ten samples a period, aligned to
       whole samples). Align finer for this, or widen the limit
+- [ ] Bench case "auto ranging" failed once in a full run (2026-12-01, "1 changes to
+      settings that fitted"); eight runs alone passed
 - [ ] Bench case "scpi over tcp" once read CH2's square wave at 4.32 Vpp for 3.3
       (2026-11-30, in the full run; three runs alone passed). Find out whether auto set
       left a range or a capture was taken while settling
@@ -528,7 +523,8 @@ present wiring are marked unverified in the code and in CLAUDE.md.
       on a real wire with a resistor or diodes: TESTPLAN.md, "Your tests".
 
 #### Run 14: exotic decoders (SW) (2026-12-01)
-Real signals are under "Your tests" in TESTPLAN.md.
+Real signals are under "Your tests" in TESTPLAN.md. During run 15 most were checked
+on another program's captures of real signals (TESTPLAN.md), which led to fixes.
 - [x] Smartcard (ISO 7816) decoding with its change of bit rate (OWA, SW)
       Done: "Smartcard" (`src/decode/smartcard.rs`): answer to reset, PPS or specific
       mode and the new rate, command headers. Bench case "smartcard pps" (generator;
@@ -550,6 +546,26 @@ Real signals are under "Your tests" in TESTPLAN.md.
 - [x] Magnetic stripe card decoding (OWA, SW)
       Done: Track 1 and 2 / 3, both directions, logic or head signal
       (`src/decode/magstripe.rs`). Bench case "magnetic stripe". No head tried.
+
+#### Run 15: exotic sources, files and display (SW) (2026-12-01)
+- [x] XY replay like a phosphor screen, for oscilloscope music (OWA, SW)
+      Done: "Phosphor screen" under XY (`src/phosphor.rs`, `src/app/replay.rs`):
+      brighter where slower, fading, live or replaying the record at ×1 to ×0.001.
+      No sound is played during a replay.
+- [x] Sound card input and audio files as signal sources (OWA, SW)
+      Done: "Sound input" under Scope connection (`src/sound.rs`, through arecord, sox
+      or ffmpeg) and WAV files in "Open capture…". **Unverified**: the input was tried
+      with ALSA's null device only (no microphone was recorded); macOS and Windows not
+      tried. Compressed formats are not read.
+- [x] Cut, paste and delete stretches of a capture (OWA, SW)
+      Done: "Edit" under the time cursors while stopped: cut, copy, paste at the first
+      cursor, delete, keep only, undo (`src/edit.rs`). The edited capture is shown
+      like an opened file; only the capture on screen is edited, not the history.
+- [x] Read and write .oszi files, Oszi Waveform Analyzer's open format (OWA, SW)
+      Done: "Open capture…" and `--open` read them, File → Export writes them
+      (`src/signal_files.rs`): the first two channels, up to 4 million samples.
+      Read all of that program's sample files; a file of ours has not been opened in
+      it (Windows program).
 
 ## Platforms and project
 - [x] Initial git commit; ignore `shots/`
