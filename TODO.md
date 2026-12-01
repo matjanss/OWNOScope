@@ -590,15 +590,8 @@ with rustup). Nothing was linked or run. No QEMU or `libusb-1.0-dev` is installe
 (`/dev/kvm` is there, 74 GB free): ask the user to install what is needed.
 
 Build in this order, committing each:
-- [ ] USB layer, `src/usb.rs`: find, open (claim interface 0, detaching a kernel
-      driver; the two bulk endpoints, packet size), write, read with timeout. Used by
-      `src/vds1022.rs` (`Vds1022::open`, `write`, `read`, `find`) and
-      `src/acquisition.rs` (`open_scope` takes `nusb::DeviceInfo`). `nusb` stays on
-      Linux, macOS and Windows as a thin wrapper: same timeouts, buffer sizes and error
-      messages. FreeBSD gets `rusb` (the system's libusb: `libusb1-sys` 0.7 uses it
-      through pkg-config there). Target-specific dependencies in `Cargo.toml`, and a
-      feature, off by default, to use the libusb side on Linux: try it on the scope
-      with the tests and `--bench`
+- [x] USB layer, `src/usb.rs` (`nusb` on Linux, macOS and Windows; `rusb` on FreeBSD
+      and with the `libusb` feature). Both tried on the scope on Linux, 2026-12-01
 - [ ] Platform fixes, each a FreeBSD branch that leaves the others unchanged:
       `src/awake.rs` (`tail --pid` is GNU only, use `pwait`; no `systemd-inhibit`: find
       what holds off blanking and sleep), `src/sound.rs` (falls into the Windows branch;

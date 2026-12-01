@@ -24,6 +24,7 @@ use crate::settings::{
 };
 use crate::softtrig::{self, SoftTrigger};
 use crate::stream;
+use crate::usb;
 use crate::vds1022::{self, ADC_LEAD, ROLL_LAG, ROLL_SAMPLES, SAMPLES, Vds1022};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -790,7 +791,7 @@ impl Runner {
             return;
         }
         self.last_search = Some(Instant::now());
-        let Some(info) = vds1022::find() else {
+        let Some(found) = vds1022::find() else {
             self.need_firmware = None;
             let st = self.shared.status.lock().unwrap().clone();
             // Includes errors: once the scope is gone, its last error no longer applies.
@@ -808,7 +809,7 @@ impl Runner {
         }
         self.shared.set_status(Status::Connecting);
         self.shared.log("found a VDS1022 on USB");
-        match self.open_scope(info, override_file.as_deref()) {
+        match self.open_scope(found, override_file.as_deref()) {
             Ok(Opened::Ready(d)) => {
                 let info = format!("VDS1022 · {} · board {}", d.dev.serial, d.dev.version);
                 self.shared.log(format!("ready: {info}"));
@@ -832,9 +833,9 @@ impl Runner {
         redraw(&self.ctx);
     }
 
-    fn open_scope(&self, info: nusb::DeviceInfo, override_file: Option<&Path>) -> Result<Opened, String> {
+    fn open_scope(&self, found: usb::Found, override_file: Option<&Path>) -> Result<Opened, String> {
         let sh = self.shared.clone();
-        let mut d = Vds1022::open(info, Box::new(move |l| sh.log(l)))?;
+        let mut d = Vds1022::open(found, Box::new(move |l| sh.log(l)))?;
         d.read_flash()?;
         let own = calibration::path(&d.dev.serial).map(|file| calibration::load(&file));
         match &own {

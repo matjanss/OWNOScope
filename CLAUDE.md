@@ -1,7 +1,7 @@
 # OWNO Scope — notes for Claude Code
 
 Native viewer for the OWON VDS1022 / VDS1022i USB oscilloscope (Rust, eframe/egui, nusb).
-Targets macOS (Apple silicon), Linux, Windows. No libusb, no Java/Mono.
+Targets macOS (Apple silicon), Linux, Windows. No Java/Mono; no libusb except on FreeBSD.
 
 ## Commands
 - Build: `cargo build --release` (binary: `target/release/ownoscope`)
@@ -27,7 +27,9 @@ Targets macOS (Apple silicon), Linux, Windows. No libusb, no Java/Mono.
   paid-rate CI minutes). Existing tag: `gh workflow run release -f tag=vX.Y.Z`
 
 ## Layout
-- `src/vds1022.rs` USB protocol, flash/calibration parsing, FPGA upload, data frames
+- `src/vds1022.rs` USB protocol, flash/calibration parsing, FPGA upload, data frames;
+  `src/usb.rs` the bulk transfers under it (`nusb`; the system's libusb on FreeBSD and
+  with the `libusb` feature)
 - `src/acquisition.rs` capture thread, software trigger, demo/scope switching
 - `src/analysis.rs` everything derived from one capture (pure, tested)
 - `src/autoset.rs` auto set state machine; `src/headless.rs` runs it without a window
@@ -188,9 +190,15 @@ saved data or needs a generator upload.
 ## Next steps
 See TODO.md for open features and TESTPLAN.md for bench tests still to be done.
 
+## The libusb side on Linux
+`cargo build --release --features libusb` uses the system's libusb
+(`libusb-1.0-0-dev`); without that package add `,rusb/vendored`, which builds libusb
+from the crate's source. CI builds only the default features.
+
 ## Type checks for the other systems
 `cargo clippy --all-targets --target x86_64-pc-windows-gnu` (or `aarch64-apple-darwin`)
-works with a stand-in C compiler: a script that creates the `-o` file, given in
+(also `x86_64-unknown-freebsd`, with `PKG_CONFIG_ALLOW_CROSS=1`) works with a
+stand-in C compiler: a script that creates the `-o` file, given in
 `CC_<target>`, `CXX_<target>` and `AR_<target>`. Nothing is linked or run.
 
 ## Working through the list
