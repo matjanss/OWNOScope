@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Component sheet</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="mock.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="sheet {{cls}}">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="i-single" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="3"/><circle cx="12" cy="12.5" r="3.5"/></symbol>
+<symbol id="i-force" viewBox="0 0 24 24"><path d="M13 3L5 14h6l-1 7 8-11h-6z"/></symbol>
+<symbol id="i-auto" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 17v4M17 19h4"/></symbol>
+<symbol id="i-open" viewBox="0 0 24 24"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></symbol>
+<symbol id="i-save" viewBox="0 0 24 24"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></symbol>
+<symbol id="i-prefs" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4"/></symbol>
+<symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 114 2c-1 .7-1.5 1-1.5 2M12 17h.01"/></symbol>
+<symbol id="i-fft" viewBox="0 0 24 24"><path d="M5 20V12M10 20V5M15 20V10M20 20V15"/></symbol>
+<symbol id="i-spec" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 9h16M4 14h16M9 4v16"/></symbol>
+<symbol id="i-xy" viewBox="0 0 24 24"><path d="M4 4v16h16M8 14c2-8 5-8 6-3s4 4 5-3"/></symbol>
+<symbol id="i-zoom" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.5-4.5M11 8.5v5M8.5 11h5"/></symbol>
+<symbol id="i-eye" viewBox="0 0 24 24"><path d="M3 12C7 4 9 4 12 12s5 8 9 0M3 12c4 8 6 8 9 0s5-8 9 0"/></symbol>
+<symbol id="i-bode" viewBox="0 0 24 24"><path d="M3 5v14h18M6 8h6c4 0 3 9 9 9"/></symbol>
+<symbol id="i-mask" viewBox="0 0 24 24"><path d="M4 6h16v12H4z" stroke-dasharray="3 2.5"/><path d="M8 14l3-4 2 3 3-5"/></symbol>
+<symbol id="i-code" viewBox="0 0 24 24"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/></symbol>
+<symbol id="i-rise" viewBox="0 0 24 24"><path d="M3 17h8V7h10"/></symbol>
+<symbol id="i-fall" viewBox="0 0 24 24"><path d="M3 7h8v10h10"/></symbol>
+<symbol id="i-minus" viewBox="0 0 24 24"><path d="M6 12h12"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 6v12M6 12h12"/></symbol>
+<symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+<symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
+<symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></symbol>
+</svg>
+
+<div class="col">
+  <div class="card">
+    <h4>Buttons</h4>
+    <div class="wrap">
+      <button class="btn run"><svg class="ic fill"><use href="#i-play"/></svg>Run</button>
+      <button class="btn stop"><svg class="ic fill"><use href="#i-stop"/></svg>Stop</button>
+      <button class="btn"><svg class="ic"><use href="#i-single"/></svg>Single</button>
+      <button class="btn ghost"><svg class="ic"><use href="#i-auto"/></svg>Auto set</button>
+      <button class="btn dis">Force</button>
+      <button class="btn sm">Reset</button>
+    </div>
+    <div class="wrap">
+      <button class="btn icon" aria-label="Open"><svg class="ic"><use href="#i-open"/></svg></button>
+      <button class="btn icon" aria-label="Export"><svg class="ic"><use href="#i-save"/></svg></button>
+      <button class="btn icon" aria-label="Zoom"><svg class="ic"><use href="#i-zoom"/></svg></button>
+      <button class="btn ghost icon" aria-label="Settings"><svg class="ic"><use href="#i-prefs"/></svg></button>
+      <button class="btn ghost icon" aria-label="Help"><svg class="ic"><use href="#i-help"/></svg></button>
+    </div>
+    <div class="note">Filled: only Run and Stop. Everything else is quiet.</div>
+  </div>
+  <div class="card">
+    <h4>Selection</h4>
+    <div class="seg"><i class="on">DC</i><i>AC</i><i>GND</i></div>
+    <div class="row"><div class="seg fit"><i class="on"><svg class="ic"><use href="#i-rise"/></svg></i><i><svg class="ic"><use href="#i-fall"/></svg></i></div><div class="seg"><i>Auto</i><i class="on">Normal</i><i>Single</i></div></div>
+    <div class="tabs"><i class="on">Measure</i><i>Cursors</i><i>Decode</i><i>Display</i></div>
+    <div class="chips"><span class="chip on">Frequency</span><span class="chip on">Vpp</span><span class="chip">Fall</span><span class="chip">Overshoot</span></div>
+  </div>
+  <div class="card">
+    <h4>Feedback</h4>
+    <div class="wrap"><span class="tip">Run / stop <kbd>Space</kbd></span></div>
+    <div class="wrap"><span class="badge b1">1</span><span class="badge b2">2</span><span class="badge bt">T</span><span class="ovld">CH1 overload</span><span class="demo">DEMO SIGNAL</span></div>
+    <div class="status"><span class="dot"></span><b>VDS1022</b><span>100 MS/s</span><span>34 fps</span></div>
+  </div>
+</div>
+
+<div class="col">
+  <div class="card">
+    <h4>Inputs</h4>
+    <div class="row"><span class="step"><b><svg class="ic"><use href="#i-minus"/></svg></b><span>1 V</span><b><svg class="ic"><use href="#i-plus"/></svg></b></span></div>
+    <div class="row"><span class="lab" style="width:48px">Level</span><div class="sld"><div class="f" style="width:58%"></div><div class="k" style="left:58%"></div></div><span class="val">1.60<u>V</u></span></div>
+    <div class="row"><span class="dd">Automatic<svg class="ic"><use href="#i-down"/></svg></span></div>
+    <div class="row"><span class="val" style="flex:1;justify-content:flex-start">2.5m</span><span class="note">value fields take units</span></div>
+  </div>
+  <div class="card">
+    <h4>Switches</h4>
+    <div class="opt"><span>Statistics</span><div class="tog on"></div></div>
+    <div class="opt"><span>Invert</span><div class="tog"></div></div>
+    <div class="opt"><span class="row"><span class="chk on"><svg class="ic"><use href="#i-check"/></svg></span>Show logic trace</span></div>
+    <div class="opt"><span class="row"><span class="chk"></span>Decode</span></div>
+    <div class="opt"><span class="row"><span class="rad on"></span>Dark</span><span class="row"><span class="rad"></span>Light</span><span class="row"><span class="rad"></span>System</span></div>
+  </div>
+  <div class="card">
+    <h4>States</h4>
+    <div class="wrap"><button class="btn">Default</button><button class="btn" style="border-color:var(--acc);box-shadow:0 0 0 2px var(--acc-soft)">Focus</button><button class="btn" style="background:var(--acc-soft);color:var(--acc);border-color:transparent">Active</button><button class="btn dis">Disabled</button></div>
+    <div class="note">Focus ring: 1 px accent border plus a 2 px soft halo. Never colour alone: the channel badges carry their numbers.</div>
+  </div>
+</div>
+
+<div class="col">
+  <div class="menu" style="width:280px">
+    <div class="msec">Analyse</div>
+    <div class="mi hov"><svg class="ic"><use href="#i-fft"/></svg>Spectrum<kbd>F</kbd></div>
+    <div class="mi"><svg class="ic"><use href="#i-spec"/></svg>Spectrogram</div>
+    <div class="mi"><svg class="ic"><use href="#i-xy"/></svg>XY</div>
+    <div class="mi"><svg class="ic"><use href="#i-eye"/></svg>Eye diagram</div>
+    <div class="mi"><svg class="ic"><use href="#i-bode"/></svg>Bode plot</div>
+    <div class="mline"></div>
+    <div class="msec">Test</div>
+    <div class="mi"><svg class="ic"><use href="#i-mask"/></svg>Mask test</div>
+    <div class="mi"><svg class="ic"><use href="#i-code"/></svg>Decode…</div>
+  </div>
+  <div class="wnd">
+    <div class="side">
+      <div class="mi" style="background:var(--acc-soft);color:var(--acc)">Appearance</div>
+      <div class="mi">Acquisition</div>
+      <div class="mi">Display</div>
+      <div class="mi">Files</div>
+      <div class="mi">Shortcuts</div>
+      <div class="mi">Computer</div>
+    </div>
+    <div class="main">
+      <div class="chead" style="font-size:15px">Appearance</div>
+      <div class="seg"><i class="on">Dark</i><i>Light</i><i>System</i></div>
+      <div class="row"><span class="lab" style="width:70px">UI scale</span><div class="sld"><div class="f" style="width:40%"></div><div class="k" style="left:40%"></div></div><span class="val" style="min-width:52px">100 %</span></div>
+      <div class="row"><span class="lab" style="width:70px">Accent</span><div class="swatches"><i class="on" style="background:var(--acc)"></i><i style="background:#6e9bff"></i><i style="background:#ff8c3a"></i><i style="background:#9aa1ab"></i></div></div>
+      <div class="opt"><span>Keep the scope screen dark</span><div class="tog on"></div></div>
+      <div class="row"><span class="lab" style="width:70px">Language</span><span class="dd">English<svg class="ic"><use href="#i-down"/></svg></span></div>
+    </div>
+  </div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"cls":{"editor":"enum","default":"g-dark","options":["g-dark","g-light","s-dark","s-light","i-dark","i-light"]},"$preview":{"width":1360,"height":820}}'>
+class Component extends DCLogic {
+  renderVals() { return { cls: this.props.cls ?? 'g-dark' }; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Layout A</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="mock.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="app {{cls}}">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="i-single" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="3"/><circle cx="12" cy="12.5" r="3.5"/></symbol>
+<symbol id="i-force" viewBox="0 0 24 24"><path d="M13 3L5 14h6l-1 7 8-11h-6z"/></symbol>
+<symbol id="i-auto" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 17v4M17 19h4"/></symbol>
+<symbol id="i-open" viewBox="0 0 24 24"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></symbol>
+<symbol id="i-save" viewBox="0 0 24 24"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></symbol>
+<symbol id="i-tools" viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></symbol>
+<symbol id="i-prefs" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4"/></symbol>
+<symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 114 2c-1 .7-1.5 1-1.5 2M12 17h.01"/></symbol>
+<symbol id="i-fft" viewBox="0 0 24 24"><path d="M5 20V12M10 20V5M15 20V10M20 20V15"/></symbol>
+<symbol id="i-spec" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 9h16M4 14h16M9 4v16"/></symbol>
+<symbol id="i-xy" viewBox="0 0 24 24"><path d="M4 4v16h16M8 14c2-8 5-8 6-3s4 4 5-3"/></symbol>
+<symbol id="i-zoom" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.5-4.5M11 8.5v5M8.5 11h5"/></symbol>
+<symbol id="i-eye" viewBox="0 0 24 24"><path d="M3 12C7 4 9 4 12 12s5 8 9 0M3 12c4 8 6 8 9 0s5-8 9 0"/></symbol>
+<symbol id="i-jit" viewBox="0 0 24 24"><path d="M3 12h3l2-6 3 12 3-9 2 3h5"/></symbol>
+<symbol id="i-pow" viewBox="0 0 24 24"><path d="M4 12h3l2-7 4 14 2-7h5"/></symbol>
+<symbol id="i-bode" viewBox="0 0 24 24"><path d="M3 5v14h18M6 8h6c4 0 3 9 9 9"/></symbol>
+<symbol id="i-mask" viewBox="0 0 24 24"><path d="M4 6h16v12H4z" stroke-dasharray="3 2.5"/><path d="M8 14l3-4 2 3 3-5"/></symbol>
+<symbol id="i-log" viewBox="0 0 24 24"><path d="M5 6h14M5 12h14M5 18h9"/></symbol>
+<symbol id="i-find" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.5-4.5"/></symbol>
+<symbol id="i-code" viewBox="0 0 24 24"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/></symbol>
+<symbol id="i-rise" viewBox="0 0 24 24"><path d="M3 17h8V7h10"/></symbol>
+<symbol id="i-fall" viewBox="0 0 24 24"><path d="M3 7h8v10h10"/></symbol>
+<symbol id="i-minus" viewBox="0 0 24 24"><path d="M6 12h12"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 6v12M6 12h12"/></symbol>
+<symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+<symbol id="i-dots" viewBox="0 0 24 24"><circle class="d" cx="5" cy="12" r="1.4"/><circle class="d" cx="12" cy="12" r="1.4"/><circle class="d" cx="19" cy="12" r="1.4"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+<symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
+<symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></symbol>
+<symbol id="i-time" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+<symbol id="i-trig" viewBox="0 0 24 24"><path d="M3 15h6V8h6v7h6"/><path d="M12 3v3"/></symbol>
+</svg>
+
+<div class="top">
+  <div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M2 15h4l2-8 4 11 3-8 2 3h5" stroke="#9cff57" stroke-width="2"/><circle cx="20" cy="5" r="2" fill="#ff8c3a"/></svg></div>
+  <button class="btn stop"><svg class="ic fill"><use href="#i-stop"/></svg>Stop</button>
+  <button class="btn"><svg class="ic"><use href="#i-single"/></svg>Single</button>
+  <button class="btn"><svg class="ic"><use href="#i-force"/></svg>Force</button>
+  <button class="btn"><svg class="ic"><use href="#i-auto"/></svg>Auto set</button>
+  <div class="sp"></div>
+  <div class="status"><span class="dot"></span><b>VDS1022</b><span>100 MS/s</span><span>5.1 kpts</span><span>34 fps</span></div>
+  <div class="sp"></div>
+  <button class="btn ghost icon" aria-label="Open capture"><svg class="ic"><use href="#i-open"/></svg></button>
+  <button class="btn ghost icon" aria-label="Save and export"><svg class="ic"><use href="#i-save"/></svg></button>
+  <button class="btn ghost">Tools<svg class="ic" style="width:14px;height:14px"><use href="#i-down"/></svg></button>
+  <button class="btn ghost icon" aria-label="Settings"><svg class="ic"><use href="#i-prefs"/></svg></button>
+  <button class="btn ghost icon" aria-label="Help"><svg class="ic"><use href="#i-help"/></svg></button>
+</div>
+
+<div class="rail">
+  <div class="rbtn on" title="Spectrum"><svg class="ic"><use href="#i-fft"/></svg></div>
+  <div class="rbtn"><svg class="ic"><use href="#i-spec"/></svg></div>
+  <div class="rbtn"><svg class="ic"><use href="#i-xy"/></svg></div>
+  <div class="rbtn"><svg class="ic"><use href="#i-zoom"/></svg></div>
+  <div class="rsep"></div>
+  <div class="rbtn"><svg class="ic"><use href="#i-eye"/></svg></div>
+  <div class="rbtn"><svg class="ic"><use href="#i-jit"/></svg></div>
+  <div class="rbtn"><svg class="ic"><use href="#i-pow"/></svg></div>
+  <div class="rbtn"><svg class="ic"><use href="#i-bode"/></svg></div>
+  <div class="rsep"></div>
+  <div class="rbtn"><svg class="ic"><use href="#i-mask"/></svg></div>
+  <div class="rbtn"><svg class="ic"><use href="#i-log"/></svg></div>
+  <div class="rbtn"><svg class="ic"><use href="#i-find"/></svg></div>
+  <div class="rbtn"><svg class="ic"><use href="#i-code"/></svg></div>
+</div>
+
+<div class="scrwrap"><div class="scr">
+  <svg class="plot" viewBox="0 0 1000 700" preserveAspectRatio="none" aria-hidden="true">
+    <g>
+      <line class="g" x1="100" y1="0" x2="100" y2="700"/><line class="g" x1="200" y1="0" x2="200" y2="700"/><line class="g" x1="300" y1="0" x2="300" y2="700"/><line class="g" x1="400" y1="0" x2="400" y2="700"/>
+      <line class="ga" x1="500" y1="0" x2="500" y2="700"/>
+      <line class="g" x1="600" y1="0" x2="600" y2="700"/><line class="g" x1="700" y1="0" x2="700" y2="700"/><line class="g" x1="800" y1="0" x2="800" y2="700"/><line class="g" x1="900" y1="0" x2="900" y2="700"/>
+      <line class="g" x1="0" y1="87.5" x2="1000" y2="87.5"/><line class="g" x1="0" y1="175" x2="1000" y2="175"/><line class="g" x1="0" y1="262.5" x2="1000" y2="262.5"/>
+      <line class="ga" x1="0" y1="350" x2="1000" y2="350"/>
+      <line class="g" x1="0" y1="437.5" x2="1000" y2="437.5"/><line class="g" x1="0" y1="525" x2="1000" y2="525"/><line class="g" x1="0" y1="612.5" x2="1000" y2="612.5"/>
+    </g>
+    <path class="t1" d="M0 320 H50 V200 H150 V320 H250 V200 H350 V320 H450 V200 H550 V320 H650 V200 H750 V320 H850 V200 H950 V320 H1000"/>
+    <path class="t2" d="M0 440 H100 V540 H200 V440 H300 V540 H400 V440 H500 V540 H600 V440 H700 V540 H800 V440 H900 V540 H1000"/>
+  </svg>
+  <div class="flag f1" style="top:45.7%">1</div>
+  <div class="flag f2" style="top:77.1%">2</div>
+  <div class="flag ft" style="top:37.1%">T</div>
+  <div class="ovl" style="left:30px;top:12px"><span class="tagc k1">CH1 1 V/div</span><span class="tagc k2">CH2 1 V/div</span></div>
+  <div class="ovl" style="right:30px;top:12px"><span class="tagc">1 ms/div</span><span class="tagc">0 s</span></div>
+  <div class="ovl" style="left:30px;bottom:12px"><span class="tagc">UART 2000 baud: 55 U</span></div>
+</div></div>
+
+<div class="meas"><div class="mcard">
+  <table class="mt">
+    <tr><th></th><th>Frequency</th><th>Period</th><th>Vpp</th><th>Max</th><th>Min</th><th>Mean</th><th>RMS</th><th>+Duty</th><th>Rise</th></tr>
+    <tr class="r1"><td>CH1</td><td>1.000 kHz</td><td>1.000 ms</td><td>3.320 V</td><td>3.300 V</td><td>-20.0 mV</td><td>1.650 V</td><td>2.333 V</td><td>50.0 %</td><td>3.161 µs</td></tr>
+    <tr class="r2"><td>CH2</td><td>1.000 kHz</td><td>1.000 ms</td><td>2.520 V</td><td>2.500 V</td><td>-20.0 mV</td><td>1.250 V</td><td>1.741 V</td><td>50.0 %</td><td>32.92 µs</td></tr>
+  </table>
+  <div class="delay"><span>Delay CH1↑ → CH2↑</span><big>243.3 µs</big><span>mean 240.4 µs</span><span>σ 3.54 µs</span><span>n = 82</span></div>
+</div></div>
+
+<div class="insp">
+  <div class="pair">
+    <div class="card sel">
+      <div class="chead"><span class="badge b1">1</span>CH1<span class="sp"></span><div class="tog on"></div><svg class="ic dots"><use href="#i-dots"/></svg></div>
+      <div class="row"><span class="step"><b><svg class="ic"><use href="#i-minus"/></svg></b><span>1 V</span><b><svg class="ic"><use href="#i-plus"/></svg></b></span></div>
+      <div class="seg"><i class="on">DC</i><i>AC</i><i>GND</i></div>
+      <div class="row"><span class="lab">Pos</span><div class="sld"><div class="f" style="width:50%"></div><div class="k" style="left:50%"></div></div><span class="val">0.50<u>div</u></span></div>
+      <div class="row"><div class="seg"><i class="on">×1</i><i>×10</i></div><span class="chip">Invert</span></div>
+    </div>
+    <div class="card">
+      <div class="chead"><span class="badge b2">2</span>CH2<span class="sp"></span><div class="tog on"></div><svg class="ic dots"><use href="#i-dots"/></svg></div>
+      <div class="row"><span class="step"><b><svg class="ic"><use href="#i-minus"/></svg></b><span>1 V</span><b><svg class="ic"><use href="#i-plus"/></svg></b></span></div>
+      <div class="seg"><i class="on">DC</i><i>AC</i><i>GND</i></div>
+      <div class="row"><span class="lab">Pos</span><div class="sld"><div class="f" style="width:30%"></div><div class="k" style="left:30%"></div></div><span class="val">-1.50<u>div</u></span></div>
+      <div class="row"><div class="seg"><i class="on">×1</i><i>×10</i></div><span class="chip">Invert</span></div>
+    </div>
+  </div>
+  <div class="pair">
+    <div class="card">
+      <div class="chead"><svg class="ic" style="color:var(--tx2)"><use href="#i-time"/></svg>Timebase<span class="sp"></span><svg class="ic dots"><use href="#i-dots"/></svg></div>
+      <div class="row"><span class="step"><b><svg class="ic"><use href="#i-minus"/></svg></b><span>1 ms</span><b><svg class="ic"><use href="#i-plus"/></svg></b></span></div>
+      <div class="row"><span class="lab">Pos</span><div class="sld"><div class="f" style="width:50%"></div><div class="k" style="left:50%"></div></div><span class="val">0<u>s</u></span></div>
+      <div class="seg"><i class="on">Normal</i><i>Roll</i><i>Zoom</i></div>
+      <div class="lab">100 MS/s · 5.1 kpts</div>
+    </div>
+    <div class="card">
+      <div class="chead"><span class="badge bt">T</span>Trigger<span class="sp"></span><svg class="ic dots"><use href="#i-dots"/></svg></div>
+      <div class="row"><div class="seg"><i class="on">CH1</i><i>CH2</i><i>Ext</i></div></div>
+      <div class="row"><span class="lab">Edge</span><div class="seg fit"><i class="on"><svg class="ic"><use href="#i-rise"/></svg></i><i><svg class="ic"><use href="#i-fall"/></svg></i></div><span class="chip">DC</span></div>
+      <div class="seg"><i class="on">Auto</i><i>Norm</i><i>Single</i></div>
+      <div class="row"><span class="lab">Level</span><div class="sld"><div class="f" style="width:58%"></div><div class="k" style="left:58%"></div></div><span class="val">1.60<u>V</u></span></div>
+    </div>
+  </div>
+  <div class="tabs"><i class="on">Measure</i><i>Cursors &amp; Math</i><i>Decode</i><i>Display</i><i>Capture</i></div>
+  <div class="card tabpanel" style="flex:1">
+    <div class="lab">Show</div>
+    <div class="chips"><span class="chip on">Frequency</span><span class="chip on">Period</span><span class="chip on">Vpp</span><span class="chip on">Max</span><span class="chip on">Min</span><span class="chip on">Mean</span><span class="chip on">RMS</span><span class="chip on">+Duty</span><span class="chip on">Rise</span><span class="chip">Fall</span><span class="chip">-Duty</span><span class="chip">Overshoot</span></div>
+    <div class="opt"><span>Statistics</span><div class="tog"></div></div>
+    <div class="opt"><span>Delay measurement CH1↑ → CH2↑</span><div class="tog on"></div></div>
+  </div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"cls":{"editor":"enum","default":"g-dark","options":["g-dark","g-light","s-dark","s-light","i-dark","i-light"]},"$preview":{"width":1360,"height":820}}'>
+class Component extends DCLogic {
+  renderVals() { return { cls: this.props.cls ?? 'g-dark' }; }
+}
+</script>
+</body>
+</html>

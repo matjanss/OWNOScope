@@ -24,6 +24,7 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 | Run | Subject | Needs |
 | --- | --- | --- |
 | 16 | Bugs and shaky bench cases | scope and generator |
+| 18 | UI redesign (see UI.md) | decisions in UI.md first |
 
 ### Run 16: bugs and shaky bench cases
 Of little weight, some perhaps no bugs at all; the auto set ones are well known (decided
@@ -59,6 +60,41 @@ Of little weight, some perhaps no bugs at all; the auto set ones are well known 
       not found" (2026-11-30, also on the build from before runs 9 to 11). Find out
       whether the decoder's rate search or the captured stretch is at fault
 - [ ] More bench cases: sensitivities and small signals (needs a resistor divider)
+
+### Run 18: UI redesign
+Questions and recommendations are in UI.md; do not start building before its
+"Decisions" section is filled in. Steps, in order:
+- [x] Research (online): the list in UI.md section 4; write takeaways into section 7
+      (done 2026-12-02)
+- [x] Reference sheet from the linked UI kits (palette, radii, buttons, sliders): notes
+      in UI.md section 7; the kits' images are not copied into the repo
+- [x] Mockups: 3 styles x dark/light, layouts A' and C', component sheets (UI.md
+      section 5). Sources in `assets/mockups/project/` (`mock.css` holds all the
+      tokens), published as a private artifact (2026-12-02). Not yet looked at by
+      the user. PNGs of all 18 boards in `assets/mockups/png/` (rendered with
+      Firefox from the same CSS; regenerate when `mock.css` changes)
+- [x] Choose style, layout, accent, font; record in UI.md "Decisions" (Graphite, layout
+      A', dark default, screen dark in light theme: 2026-12-02)
+- [ ] Global style pass: palette (layered greys, grey screen background), radii,
+      spacing, light theme check against contrast targets
+- [ ] Wheel over a control changes it (V/div, s/div, level); palette contrast test in
+      `cargo test`
+- [ ] Fonts: bundle weights (Regular/Medium/SemiBold + readout face); check macOS,
+      Windows and Linux screenshots
+- [ ] Icon font (bundle the Phosphor font file ourselves, no crate; UI.md section 7)
+      plus `ui_kit.rs`: buttons, icon buttons, segmented control, toggle,
+      slider with value field, dropdown, stepper
+- [ ] Top bar rebuilt (logo mark, run controls, status pill, Tools/Settings/Help);
+      wordmark to About
+- [ ] Right panel replaced by the inspector (CH1|CH2 cards, Timebase|Trigger cards,
+      tabs Measure / Cursors & Math / Decode / Display / Capture);
+      layout behind a switch until the old one is removed
+- [ ] Views and tools: left rail plus Tools menu
+- [ ] Preferences window rebuilt (sections, search); P1 settings from UI.md section 3
+- [ ] German and French lines for every new or renamed text
+- [ ] Contrast, keyboard and small-screen (1366x768) checks; frame time check
+- [ ] Re-take the manual's screenshots, update docs/ (overview, settings pages)
+- [ ] Remove the old layout; `cargo fmt`, `clippy`, `test`
 
 ## Blocked
 Not to be built, and not part of "the next run", until the user says there is a valid

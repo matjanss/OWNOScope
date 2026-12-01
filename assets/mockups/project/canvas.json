@@ -1,0 +1,45 @@
+{
+  "v": 3,
+  "createdOnFiles": {"v": 1, "at": "2026-12-02T09:00:00Z"},
+  "title": "OWNO Scope UI Mockups",
+  "launch": {"view": "canvas"},
+  "pages": [],
+  "boards": {
+    "Main.dc.html": {"x": 0, "y": 0, "w": 1360, "h": 820, "title": "Layout A, Graphite, dark"},
+    "a-graphite-light.dc.html": {"x": 0, "y": 940, "w": 1360, "h": 820, "title": "Layout A, Graphite, light"},
+    "c-graphite-dark.dc.html": {"x": 0, "y": 1880, "w": 1360, "h": 820, "title": "Layout C, Graphite, dark"},
+    "c-graphite-light.dc.html": {"x": 0, "y": 2820, "w": 1360, "h": 820, "title": "Layout C, Graphite, light"},
+    "sheet-graphite-dark.dc.html": {"x": 0, "y": 3760, "w": 1360, "h": 820, "title": "Components, Graphite, dark"},
+    "sheet-graphite-light.dc.html": {"x": 0, "y": 4700, "w": 1360, "h": 820, "title": "Components, Graphite, light"},
+    "a-slate-dark.dc.html": {"x": 1440, "y": 0, "w": 1360, "h": 820, "title": "Layout A, Slate, dark"},
+    "a-slate-light.dc.html": {"x": 1440, "y": 940, "w": 1360, "h": 820, "title": "Layout A, Slate, light"},
+    "c-slate-dark.dc.html": {"x": 1440, "y": 1880, "w": 1360, "h": 820, "title": "Layout C, Slate, dark"},
+    "c-slate-light.dc.html": {"x": 1440, "y": 2820, "w": 1360, "h": 820, "title": "Layout C, Slate, light"},
+    "sheet-slate-dark.dc.html": {"x": 1440, "y": 3760, "w": 1360, "h": 820, "title": "Components, Slate, dark"},
+    "sheet-slate-light.dc.html": {"x": 1440, "y": 4700, "w": 1360, "h": 820, "title": "Components, Slate, light"},
+    "a-instrument-dark.dc.html": {"x": 2880, "y": 0, "w": 1360, "h": 820, "title": "Layout A, Instrument, dark"},
+    "a-instrument-light.dc.html": {"x": 2880, "y": 940, "w": 1360, "h": 820, "title": "Layout A, Instrument, light"},
+    "c-instrument-dark.dc.html": {"x": 2880, "y": 1880, "w": 1360, "h": 820, "title": "Layout C, Instrument, dark"},
+    "c-instrument-light.dc.html": {"x": 2880, "y": 2820, "w": 1360, "h": 820, "title": "Layout C, Instrument, light"},
+    "sheet-instrument-dark.dc.html": {"x": 2880, "y": 3760, "w": 1360, "h": 820, "title": "Components, Instrument, dark"},
+    "sheet-instrument-light.dc.html": {"x": 2880, "y": 4700, "w": 1360, "h": 820, "title": "Components, Instrument, light"},
+    "ScopeA.dc.html": {"x": 0, "y": 5640, "w": 1360, "h": 820, "title": "Source: layout A (shared)"},
+    "ScopeC.dc.html": {"x": 1440, "y": 5640, "w": 1360, "h": 820, "title": "Source: layout C (shared)"},
+    "Sheet.dc.html": {"x": 2880, "y": 5640, "w": 1360, "h": 820, "title": "Source: component sheet (shared)"}
+  },
+  "order": [
+    "Main.dc.html", "a-graphite-light.dc.html", "c-graphite-dark.dc.html", "c-graphite-light.dc.html",
+    "sheet-graphite-dark.dc.html", "sheet-graphite-light.dc.html",
+    "a-slate-dark.dc.html", "a-slate-light.dc.html", "c-slate-dark.dc.html", "c-slate-light.dc.html",
+    "sheet-slate-dark.dc.html", "sheet-slate-light.dc.html",
+    "a-instrument-dark.dc.html", "a-instrument-light.dc.html", "c-instrument-dark.dc.html", "c-instrument-light.dc.html",
+    "sheet-instrument-dark.dc.html", "sheet-instrument-light.dc.html",
+    "ScopeA.dc.html", "ScopeC.dc.html", "Sheet.dc.html"
+  ],
+  "notes": {
+    "n1": {"x": 0, "y": -260, "text": "Graphite", "kind": "title1", "maxW": 1360},
+    "n2": {"x": 1440, "y": -260, "text": "Slate", "kind": "title1", "maxW": 1360},
+    "n3": {"x": 2880, "y": -260, "text": "Instrument", "kind": "title1", "maxW": 1360}
+  },
+  "designSystems": []
+}
