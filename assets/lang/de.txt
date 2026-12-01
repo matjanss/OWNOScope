@@ -2310,3 +2310,12 @@ Zwei Leitungen im gleichen Format, etwa Senden und Empfangen
 
 Word length
 Wortlänge
+
+A one-wire half-duplex link read from both ends: put a resistor (a few hundred ohms), or two diodes against each other, in the line between the two sides, with CH1 on one side and CH2 on the other. The side that sends goes lower. Not yet tried with such a link
+Eine Eindraht-Halbduplexverbindung von beiden Enden gelesen: einen Widerstand (einige hundert Ohm) oder zwei antiparallele Dioden zwischen die beiden Seiten in die Leitung setzen, CH1 auf die eine, CH2 auf die andere Seite. Die sendende Seite geht tiefer. Noch nicht mit einer solchen Verbindung erprobt
+
+Both ends
+Beide Enden
+
+One wire
+Eine Ader

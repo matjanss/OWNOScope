@@ -4,7 +4,8 @@ use super::display::Colours;
 use super::screen::draw_trace;
 use super::tool_window::contents;
 use super::*;
-use crate::decode::{can, events, i2c, lin, spi};
+use crate::decode::split;
+use crate::decode::{can, events, i2c, kline, lin, spi};
 use crate::lang::tr;
 
 /// Height of a logic trace, in points.
@@ -29,6 +30,8 @@ enum Reading {
 
 struct Fields {
     channel: usize,
+    /// The channels it was read from.
+    traces: Vec<usize>,
     /// The field that begins a frame, for the text.
     starts: &'static str,
     /// What was read and the line about it, or why nothing was.
@@ -61,13 +64,18 @@ struct Lane {
     status: String,
 }
 
+/// How to wire a one-wire link so that its directions can be told apart.
+pub(super) const SPLIT_HINT: &str = "A one-wire half-duplex link read from both ends: put a resistor (a few hundred \
+    ohms), or two diodes against each other, in the line between the two sides, with CH1 on one side and CH2 on the \
+    other. The side that sends goes lower. Not yet tried with such a link";
+
 /// Column names of the list for a protocol.
 fn list_heads(protocol: Protocol) -> [&'static str; 5] {
     match protocol {
         Protocol::Uart => decode::LIST_HEADS,
         Protocol::I2c => [tr("Time"), tr("Event"), tr("Hex"), tr("Text"), tr("Answer")],
         Protocol::Spi => [tr("Time"), tr("Channel"), tr("Hex"), tr("Text"), tr("Error")],
-        Protocol::Can | Protocol::Lin | Protocol::OneWire => events::LIST_HEADS,
+        Protocol::Can | Protocol::Lin | Protocol::OneWire | Protocol::KLine => events::LIST_HEADS,
     }
 }
 
@@ -162,7 +170,7 @@ impl Reading {
                     Ok((_, status)) => status.clone(),
                     Err(why) => why.clone(),
                 };
-                vec![Lane { channel: f.channel, traces: vec![f.channel], boxes: boxes.collect(), status }]
+                vec![Lane { channel: f.channel, traces: f.traces.clone(), boxes: boxes.collect(), status }]
             }
         }
     }
@@ -314,14 +322,74 @@ impl OscApp {
         if self.frame.is_none() {
             return Vec::new();
         }
-        let channels = self.s.uart.channels().iter();
+        self.serial_channels(&self.s.uart)
+    }
+
+    /// The channels of a serial line decoded, each by itself or as the two ends of one
+    /// wire.
+    fn serial_channels(&self, cfg: &UartSettings) -> Vec<Channel> {
+        let ends = (cfg.channel == decode::SPLIT).then(|| self.split_ends());
+        let channels = cfg.channels().iter();
         channels
             .map(|&c| {
-                let result =
-                    self.channel_logic(c).and_then(|(logic, t0, dt)| decode::decode_uart(&logic, t0, dt, &self.s.uart));
-                (c, result)
+                let logic = match &ends {
+                    Some(Ok((split, t0, dt))) => {
+                        let logic = &split.ends[c];
+                        return (c, decode::decode_uart(logic, *t0, *dt, cfg));
+                    }
+                    Some(Err(why)) => Err(*why),
+                    None => self.channel_logic(c),
+                };
+                (c, logic.and_then(|(logic, t0, dt)| decode::decode_uart(&logic, t0, dt, cfg)))
             })
             .collect()
+    }
+
+    /// What each end of a one-wire link sends, with the time of the first sample and
+    /// between two. The threshold is CH1's.
+    fn split_ends(&self) -> Result<(split::Split, f64, f64), &'static str> {
+        let (a, t0, f) = self.visible(0).ok_or("CH1 is off")?;
+        let (b, ..) = self.visible(1).ok_or("CH2 is off")?;
+        let least = crate::analysis::min_swing(&f.settings, 0);
+        Ok((split::split(a, b, &self.s.logic[0], least)?, t0, f.dt))
+    }
+
+    /// Whether the decoder in use reads a one-wire link from both ends.
+    fn splits(&self) -> bool {
+        match self.s.protocol {
+            Protocol::Uart => self.s.uart.channel == decode::SPLIT,
+            Protocol::KLine => self.s.kline.channel == decode::SPLIT,
+            _ => false,
+        }
+    }
+
+    /// The K-line's messages, of one channel or of both ends in turn.
+    fn read_kline(&self) -> Reading {
+        let k = self.s.kline;
+        let cfg = UartSettings { channel: k.channel, baud: k.baud, ..UartSettings::default() };
+        let read = self.serial_channels(&cfg);
+        let mut bytes = Vec::new();
+        let mut rate = 0.0;
+        let mut problem = None;
+        for (c, result) in &read {
+            match result {
+                Ok(d) => {
+                    rate = d.baud;
+                    let from = (k.channel == decode::SPLIT).then_some(*c);
+                    bytes.extend(d.characters.iter().map(|&ch| kline::Sent { from, ch }));
+                }
+                Err(why) => problem = Some(*why),
+            }
+        }
+        bytes.sort_by(|a, b| a.ch.t_start.total_cmp(&b.ch.t_start));
+        // An end that sent nothing on screen is no fault.
+        let result = match problem.filter(|_| bytes.is_empty()) {
+            Some(why) => Err(why),
+            None => Ok((kline::read(&bytes), Some((rate, "baud")))),
+        };
+        let channel = k.channel.min(1);
+        let traces = cfg.channels().to_vec();
+        self.fields(channel, traces, "K-line", "format", result)
     }
 
     /// A channel as logic levels, with the time of the first and between two.
@@ -351,18 +419,19 @@ impl OscApp {
             Protocol::Can => {
                 let c = self.s.can.channel;
                 let result = self.channel_logic(c).and_then(|(l, t0, dt)| can::decode(&l, t0, dt, &self.s.can));
-                self.fields(c, "CAN", "identifier", result.map(|d| (d.events, Some((d.rate, "bit/s")))))
+                self.fields(c, vec![c], "CAN", "identifier", result.map(|d| (d.events, Some((d.rate, "bit/s")))))
             }
             Protocol::Lin => {
                 let c = self.s.lin.channel;
                 let result = self.channel_logic(c).and_then(|(l, t0, dt)| lin::decode(&l, t0, dt, &self.s.lin));
-                self.fields(c, "LIN", "break", result.map(|d| (d.events, Some((d.baud, "baud")))))
+                self.fields(c, vec![c], "LIN", "break", result.map(|d| (d.events, Some((d.baud, "baud")))))
             }
             Protocol::OneWire => {
                 let c = self.s.onewire.channel;
                 let result = self.channel_logic(c).and_then(|(l, t0, dt)| crate::decode::onewire::decode(&l, t0, dt));
-                self.fields(c, "1-Wire", "reset", result.map(|events| (events, None)))
+                self.fields(c, vec![c], "1-Wire", "reset", result.map(|events| (events, None)))
             }
+            Protocol::KLine => self.read_kline(),
         }
     }
 
@@ -371,6 +440,7 @@ impl OscApp {
     fn fields(
         &self,
         channel: usize,
+        traces: Vec<usize>,
         name: &str,
         starts: &'static str,
         result: Result<(Vec<events::Event>, Option<(f64, &str)>), &'static str>,
@@ -388,7 +458,7 @@ impl OscApp {
             }
             Err(why) => Err(format!("{on}: {why}")),
         };
-        Reading::Fields(Fields { channel, starts, result })
+        Reading::Fields(Fields { channel, traces, starts, result })
     }
 
     /// The decoded results as the lines offered for copying.
@@ -411,10 +481,24 @@ impl OscApp {
         if self.frame.is_none() {
             return;
         }
-        let lanes = self.reading().lanes(&self.s);
+        let mut lanes = self.reading().lanes(&self.s);
+        // Of a split link the traces are what each end sends.
+        let ends = self.splits().then(|| self.split_ends().ok()).flatten();
+        if let (Some((split, ..)), Some(lane)) = (&ends, lanes.last_mut())
+            && split.unclear > 0
+        {
+            lane.status.push_str(&format!(", {} stretches from neither end clearly", split.unclear));
+        }
+        let read_from = |c: usize| match &ends {
+            Some((split, ..)) => {
+                let end = &split.ends[c.min(1)];
+                Some(decode::Logic { levels: end.levels.clone(), level: end.level, hysteresis: end.hysteresis })
+            }
+            None => self.logic(c),
+        };
         if self.s.logic_trace {
             for &c in lanes.iter().flat_map(|l| &l.traces) {
-                if let (true, Some(logic)) = (self.st().ch[c].on, self.logic(c)) {
+                if let (true, Some(logic)) = (self.st().ch[c].on, read_from(c)) {
                     let half = logic.hysteresis / 2.0;
                     for v in [logic.level - half, logic.level + half] {
                         let y = v_to_y(c, v);
@@ -435,7 +519,7 @@ impl OscApp {
             }
             // The clock above the data.
             for &c in lane.traces.iter().rev() {
-                if let (Some(logic), Some((_, t0, f))) = (self.logic(c), self.visible(c)) {
+                if let (Some(logic), Some((_, t0, f))) = (read_from(c), self.visible(c)) {
                     let x = |i: f64| t_to_x(t0 + i * f.dt);
                     logic_trace(painter, pal, plot, &logic.levels, bottom, colours.ch(c), &x);
                     bottom -= LOGIC_HEIGHT + 8.0;
@@ -564,7 +648,12 @@ impl OscApp {
                 let channels: Vec<usize> = match self.s.protocol {
                     Protocol::Uart => {
                         self.uart_rows(ui);
-                        self.s.uart.channels().to_vec()
+                        if self.s.uart.channel == decode::SPLIT {
+                            // One threshold for the wire.
+                            vec![0]
+                        } else {
+                            self.s.uart.channels().to_vec()
+                        }
                     }
                     Protocol::I2c => {
                         ui.horizontal(|ui| channel_choice(ui, colours, tr("Clock (SCL)"), &mut self.s.i2c.scl));
@@ -593,6 +682,16 @@ impl OscApp {
                         ui.horizontal(|ui| channel_choice(ui, colours, tr("Channel"), &mut l.channel));
                         rate_choice(ui, "lin_rate", tr("Baud rate"), &mut l.baud, &lin::RATES);
                         vec![l.channel]
+                    }
+                    Protocol::KLine => {
+                        let k = &mut self.s.kline;
+                        ui.horizontal(|ui| {
+                            channel_choice(ui, colours, tr("Channel"), &mut k.channel);
+                            ui.selectable_value(&mut k.channel, decode::SPLIT, tr("Both ends"))
+                                .on_hover_text(tr(SPLIT_HINT));
+                        });
+                        rate_choice(ui, "kline_rate", tr("Baud rate"), &mut k.baud, &kline::RATES);
+                        if k.channel == decode::SPLIT { vec![0] } else { vec![k.channel] }
                     }
                     Protocol::OneWire => {
                         let w = &mut self.s.onewire;
@@ -627,6 +726,7 @@ impl OscApp {
                 ui.selectable_value(&mut u.channel, 1, RichText::new("CH2").color(colours.ch(1)));
                 ui.selectable_value(&mut u.channel, decode::BOTH, tr("Both"))
                     .on_hover_text(tr("Two lines in the same format, such as send and receive"));
+                ui.selectable_value(&mut u.channel, decode::SPLIT, tr("One wire")).on_hover_text(tr(SPLIT_HINT));
             });
             ui.end_row();
             ui.label(tr("Baud rate"));

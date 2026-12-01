@@ -115,6 +115,8 @@ No Java, no Mono, no libusb: one Rust program for macOS (Apple silicon), Linux a
   data, and whether the check sum is the enhanced or the classic one
 - 1-Wire decoding (standard speed): reset, presence, ROM commands, ROM code with its
   check sum, data
+- [K-line](#k-line) vehicle diagnostics (ISO 14230 and OBD over ISO 9141-2), and a
+  [one-wire link split](#one-wire-half-duplex-links) into its two directions
 - Logic thresholds for decoding, automatic or set by hand with hysteresis, shown as
   dashed lines with the resulting logic trace
 - Auto set that locks on to the signal (ranges, timebase, trigger)
@@ -734,6 +736,29 @@ Each needs one channel. Only whole frames on screen read well:
 - **1-Wire**: read from the first reset on screen; samples at least every 5 µs
   (1 ms/div or faster). After "search ROM" the slots are only counted. Overdrive speed
   is not decoded.
+
+## K-line
+
+"K-line" among the serial decoders reads vehicle diagnostics: ISO 14230 (KWP2000)
+messages and OBD over ISO 9141-2, from 8N1 serial at 10400 baud unless set otherwise.
+Each message shows its format byte, addresses, length, service (with the name of the
+common ones, replies and refusals) and checksum. A pause of more than 20 ms ends a
+message. The 5 baud initialisation itself is not read; its answer (sync and key bytes)
+is.
+
+The K-line runs at the vehicle's battery voltage (12 or 24 V): use a ×10 probe. The
+scope's ground is the computer's ground: connect it only to the vehicle's ground.
+
+## One-wire half-duplex links
+
+With one wire for both directions (K-line, LIN, many sensor and servo buses), the
+program can tell who sent what. Put a resistor of a few hundred ohms, or two diodes
+against each other, in the line between the two sides, CH1 on one side and CH2 on the
+other: the side that pulls the line low goes lower than the other. Choose "One wire"
+among the UART channels, or "Both ends" for K-line. The threshold under CH1 says when
+the line counts as low; it must lie above the level of the side that does not send.
+Stretches that neither side holds clearly lower are counted and left out. Tried only
+with two separate signals from the test generator, not yet with such a wire.
 
 ## Install
 

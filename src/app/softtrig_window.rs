@@ -50,6 +50,7 @@ impl OscApp {
         let decoding = Decoding {
             protocol: s.protocol,
             uart: s.uart,
+            kline: s.kline,
             i2c: s.i2c,
             spi: s.spi,
             can: s.can,

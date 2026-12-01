@@ -36,7 +36,8 @@ Targets macOS (Apple silicon), Linux, Windows. No libusb, no Java/Mono.
   scope, in the user folder); `src/export.rs` capture files
   (CSV with a settings line; `from_csv` also reads files without one);
   `src/spectrum.rs` FFT, held spectra, quality; `src/decode.rs` logic thresholds and
-  UART, `src/decode/` I2C, SPI, CAN, LIN, 1-Wire (the last three share `events.rs`);
+  UART, `src/decode/` I2C, SPI, CAN, LIN, 1-Wire, K-line (the last four share
+  `events.rs`) and `split.rs` (one wire seen from both ends);
   `src/persistence.rs` counts behind persistence
 - `src/stream.rs` gapless recording (joining roll blocks, the file; the capture thread
   drives it); `src/counter.rs`, `src/correction.rs` frequency counter, probe correction

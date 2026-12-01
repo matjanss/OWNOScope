@@ -2310,3 +2310,12 @@ Deux lignes au même format, comme émission et réception
 
 Word length
 Longueur des mots
+
+A one-wire half-duplex link read from both ends: put a resistor (a few hundred ohms), or two diodes against each other, in the line between the two sides, with CH1 on one side and CH2 on the other. The side that sends goes lower. Not yet tried with such a link
+Une liaison semi-duplex à un fil lue des deux bouts : insérez une résistance (quelques centaines d'ohms), ou deux diodes tête-bêche, dans la ligne entre les deux côtés, CH1 d'un côté et CH2 de l'autre. Le côté qui émet descend plus bas. Pas encore essayé avec une telle liaison
+
+Both ends
+Les deux bouts
+
+One wire
+Un fil

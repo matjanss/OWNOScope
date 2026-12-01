@@ -164,6 +164,7 @@ pub struct Saved {
     decode_on: bool,
     protocol: Protocol,
     uart: UartSettings,
+    kline: decode::kline::KLineSettings,
     i2c: I2cSettings,
     spi: SpiSettings,
     can: CanSettings,
@@ -251,6 +252,7 @@ impl Default for Saved {
             decode_on: false,
             protocol: Protocol::default(),
             uart: UartSettings::default(),
+            kline: Default::default(),
             i2c: I2cSettings::default(),
             spi: SpiSettings::default(),
             can: Default::default(),
@@ -306,7 +308,11 @@ impl Saved {
         }
         s.grid = if s.grid.is_finite() { s.grid.clamp(0.0, 2.0) } else { 1.0 };
         s.fft_source = s.fft_source.min(1);
-        s.uart.channel = s.uart.channel.min(decode::BOTH);
+        s.uart.channel = s.uart.channel.min(decode::SPLIT);
+        s.kline.channel = match s.kline.channel {
+            decode::BOTH => decode::SPLIT,
+            c => c.min(decode::SPLIT),
+        };
         s.uart.data_bits = s.uart.data_bits.clamp(5, 9);
         s.uart.stop_bits = s.uart.stop_bits.clamp(1, 2);
         s.decode_on |= std::mem::take(&mut s.uart.on);
@@ -2388,7 +2394,7 @@ mod tests {
         let mut s = Saved { decode_on: true, ..Saved::default() };
         // 2 ms/div: several periods of the demo's square wave.
         s.settings.tdiv_idx = 17;
-        for protocol in [Protocol::Can, Protocol::Lin, Protocol::OneWire] {
+        for protocol in [Protocol::Can, Protocol::Lin, Protocol::OneWire, Protocol::KLine] {
             s.protocol = protocol;
             let mut app = draw(s.clone(), [900.0, 560.0]);
             app.show_decoded = true;

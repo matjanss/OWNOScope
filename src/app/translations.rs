@@ -83,6 +83,7 @@ fn from_lists(found: &mut BTreeSet<String>) {
     [MultiOut::Trigger, MultiOut::PassFail, MultiOut::Level].map(controls::multi_label).into_iter().for_each(&mut add);
     controls::FORMULAS.iter().for_each(|f| add(f.0));
     add(super::softtrig_window::FEWER);
+    add(super::decoding::SPLIT_HINT);
     super::views::CLOSABLE.into_iter().for_each(&mut add);
     for (key, what) in keys::HELP {
         add(key);
