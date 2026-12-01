@@ -61,6 +61,8 @@ mod theme;
 use theme::Semibold;
 mod tool_window;
 mod toolbar;
+mod ui_kit;
+mod icons;
 #[cfg(test)]
 mod translations;
 mod trend;
@@ -599,12 +601,15 @@ fn install_font(ctx: &egui::Context) {
         ("Inter-Regular", &include_bytes!("../../assets/fonts/Inter-Regular.ttf")[..]),
         ("Inter-Medium", &include_bytes!("../../assets/fonts/Inter-Medium.ttf")[..]),
         ("Inter-SemiBold", &include_bytes!("../../assets/fonts/Inter-SemiBold.ttf")[..]),
+        ("Phosphor", &include_bytes!("../../assets/fonts/Phosphor.ttf")[..]),
     ] {
         fonts.font_data.insert(name.into(), Arc::new(egui::FontData::from_static(bytes)));
     }
     let proportional = fonts.families.entry(egui::FontFamily::Proportional).or_default();
     proportional.insert(0, "Inter-Medium".into());
-    // The last resort, for shapes such as the square on the Stop button.
+    // The icons (private-use characters, so no letter is taken from Inter), then the
+    // last resort, for shapes such as the square on the Stop button.
+    proportional.push("Phosphor".into());
     proportional.push("Hack".into());
     let fallback = proportional[1..].to_vec();
     let mut semibold = vec!["Inter-SemiBold".to_string()];
