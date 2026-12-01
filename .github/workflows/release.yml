@@ -18,6 +18,9 @@ permissions:
 
 env:
   TAG: ${{ inputs.tag || github.ref_name }}
+  # Cargo.toml optimizes development builds, so that `cargo run` keeps up. Clippy and
+  # the tests do not need that here, and with it the Windows build ran out of time.
+  CARGO_PROFILE_DEV_OPT_LEVEL: "0"
 
 jobs:
   build:
@@ -33,7 +36,7 @@ jobs:
           - os: windows-latest
             platform: windows-x86_64
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     defaults:
       run:
         shell: bash
@@ -168,7 +171,7 @@ jobs:
         with:
           # One major version: a package built here is for FreeBSD 15.
           release: "15.1"
-          envs: VERSION
+          envs: VERSION CARGO_PROFILE_DEV_OPT_LEVEL
           prepare: pkg install -y rust pkgconf
           run: |
             set -e
