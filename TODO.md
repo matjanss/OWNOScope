@@ -23,22 +23,7 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 
 | Run | Subject | Needs |
 | --- | --- | --- |
-| 15 | Exotic sources, files and display | nothing |
 | 16 | Bugs and shaky bench cases | scope and generator |
-
-### Run 15: exotic sources, files and display (SW)
-Narrow audience.
-- [ ] XY replay like a phosphor screen, for oscilloscope music (OWA, SW)
-- [ ] Sound card input and audio files as signal sources (OWA, SW)
-- [x] Cut, paste and delete stretches of a capture (OWA, SW)
-      Done: "Edit" under the time cursors while stopped: cut, copy, paste at the first
-      cursor, delete, keep only, undo (`src/edit.rs`). The edited capture is shown
-      like an opened file; only the capture on screen is edited, not the history.
-- [x] Read and write .oszi files, Oszi Waveform Analyzer's open format (OWA, SW)
-      Done: "Open capture…" and `--open` read them, File → Export writes them
-      (`src/signal_files.rs`): the first two channels, up to 4 million samples.
-      Read all of that program's sample files; a file of ours has not been opened in
-      it (Windows program).
 
 ### Run 16: bugs and shaky bench cases
 Of little weight, some perhaps no bugs at all; the auto set ones are well known (decided
@@ -558,6 +543,26 @@ on another program's captures of real signals (TESTPLAN.md), which led to fixes.
 - [x] Magnetic stripe card decoding (OWA, SW)
       Done: Track 1 and 2 / 3, both directions, logic or head signal
       (`src/decode/magstripe.rs`). Bench case "magnetic stripe". No head tried.
+
+#### Run 15: exotic sources, files and display (SW) (2026-12-01)
+- [x] XY replay like a phosphor screen, for oscilloscope music (OWA, SW)
+      Done: "Phosphor screen" under XY (`src/phosphor.rs`, `src/app/replay.rs`):
+      brighter where slower, fading, live or replaying the record at ×1 to ×0.001.
+      No sound is played during a replay.
+- [x] Sound card input and audio files as signal sources (OWA, SW)
+      Done: "Sound input" under Scope connection (`src/sound.rs`, through arecord, sox
+      or ffmpeg) and WAV files in "Open capture…". **Unverified**: the input was tried
+      with ALSA's null device only (no microphone was recorded); macOS and Windows not
+      tried. Compressed formats are not read.
+- [x] Cut, paste and delete stretches of a capture (OWA, SW)
+      Done: "Edit" under the time cursors while stopped: cut, copy, paste at the first
+      cursor, delete, keep only, undo (`src/edit.rs`). The edited capture is shown
+      like an opened file; only the capture on screen is edited, not the history.
+- [x] Read and write .oszi files, Oszi Waveform Analyzer's open format (OWA, SW)
+      Done: "Open capture…" and `--open` read them, File → Export writes them
+      (`src/signal_files.rs`): the first two channels, up to 4 million samples.
+      Read all of that program's sample files; a file of ours has not been opened in
+      it (Windows program).
 
 ## Platforms and project
 - [x] Initial git commit; ignore `shots/`

@@ -185,6 +185,8 @@ pub enum SourcePref {
     Scope,
     /// Only the built-in demo signal.
     Demo,
+    /// The computer's sound input.
+    Sound,
 }
 
 /// How the samples of a capture are made.

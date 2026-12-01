@@ -137,6 +137,9 @@ No Java, no Mono, no libusb: one Rust program for macOS (Apple silicon), Linux a
   NumPy and WAV; a test report as a web page, which can be printed; reads the waveform
   files of OWON's own software
 - [Probe compensation helper](#probe-compensation)
+- [Sound files and sound input](#sound-and-oszi-files) as signals, `.oszi` files of Oszi
+  Waveform Analyzer, [editing a capture](#editing-a-capture), and an XY view with a
+  [phosphor screen](#phosphor-screen)
 - The screen stays awake while the scope is connected and running (File → Settings)
 - The interface in [English, German or French](#languages)
 - In the XY view, the phase by which CH2 lags or leads CH1
@@ -739,6 +742,36 @@ Each needs one channel. Only whole frames on screen read well:
 - **1-Wire**: read from the first reset on screen; samples at least every 5 µs
   (1 ms/div or faster). After "search ROM" the slots are only counted. Overdrive speed
   is not decoded.
+
+## Sound and .oszi files
+
+"Open capture…" and `--open` also read WAV files (8 to 32 bit PCM or 32 bit float, the
+first two channels, full scale reading as 1 V) and the `.oszi` files of Oszi Waveform
+Analyzer (the first two channels; digital ones read as 0 and 3.3 V). A file is shown
+whole, up to 4 million samples a channel: zoom to look closer. File → Export writes
+the part on screen as `.oszi` too.
+
+"Sound input" under "Scope connection" records from the computer's sound input (left
+is CH1, right CH2) in place of the scope, at 48 kS/s shown at the rate of the
+timebase. 1 V is full scale; nothing says what voltage that is. It needs `arecord`
+(Linux, part of ALSA's tools), `rec` (SoX) or `ffmpeg` (macOS), or `sox` (Windows); on
+Linux `OWNOSCOPE_SOUND_DEVICE` names another ALSA device. Only tried on Linux with
+ALSA's silent device. Recording runs only while this source is chosen and running.
+
+## Editing a capture
+
+Stop, choose the time cursors, and use "Edit" below them: cut, copy, paste at the
+first cursor, delete or keep only the stretch between them, with undo. The result is
+shown like an opened file (save it from the File menu); Run goes back to the live
+signal.
+
+## Phosphor screen
+
+Tick "XY: CH1 against CH2", then "Phosphor screen": the trace is brighter where the
+beam moves slowly and fades after the set time. "Replay the record" draws the capture
+or file on screen from start to end, again and again, at real time or slower, as
+pictures made of sound ("oscilloscope music") are meant to be watched. A sound file
+opens with both zero lines in the middle.
 
 ## CAN FD
 

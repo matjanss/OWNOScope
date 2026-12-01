@@ -30,6 +30,8 @@ use crate::vds1022::{self, ADC_LEAD, ROLL_LAG, ROLL_SAMPLES, SAMPLES, Vds1022};
 pub enum SourceKind {
     Demo,
     Scope,
+    /// The computer's sound input.
+    Sound,
     /// Opened from a saved capture.
     File,
 }
@@ -126,6 +128,8 @@ impl Frame {
 pub enum Status {
     Starting,
     Demo,
+    /// The computer's sound input is the signal.
+    Sound,
     Searching,
     Connecting,
     Connected(String),
@@ -583,6 +587,10 @@ struct Runner {
     beeped: Option<Instant>,
     /// The recording being written.
     taping: Option<Box<Taping>>,
+    /// The sound input, while it is the signal.
+    sound: Option<crate::sound::Recorder>,
+    /// Samples the sound input had given at the last capture made of them.
+    heard: u64,
 }
 
 /// A recording of every sample, as the capture thread keeps it.
@@ -631,6 +639,8 @@ impl Runner {
             roll: None,
             beeped: None,
             taping: None,
+            sound: None,
+            heard: 0,
         }
     }
 
@@ -664,7 +674,11 @@ impl Runner {
             self.need_firmware = None;
             self.last_search = None;
         }
-        if s.source == SourcePref::Demo {
+        // Nothing is recorded unless it is shown.
+        if s.source != SourcePref::Sound || !s.running {
+            self.sound = None;
+        }
+        if matches!(s.source, SourcePref::Demo | SourcePref::Sound) {
             self.scope = None;
             self.need_firmware = None;
         } else if self.scope.is_none() {
@@ -724,6 +738,9 @@ impl Runner {
         if s.source == SourcePref::Scope {
             thread::sleep(Duration::from_millis(100));
             return;
+        }
+        if s.source == SourcePref::Sound {
+            return self.sound_step(&s);
         }
         if !matches!(*self.shared.status.lock().unwrap(), Status::Error(_) | Status::NeedFirmware(_)) {
             self.shared.set_status(Status::Demo);
@@ -1185,6 +1202,9 @@ impl Runner {
         if !s.running {
             return Err("the scope is stopped".into());
         }
+        if s.source == SourcePref::Sound {
+            return Err("the sound input is not recorded this way: use a sound recorder".into());
+        }
         if rate > stream::MOST_RATE {
             return Err("too fast to keep up with: choose 5 ms/div or slower".into());
         }
@@ -1337,6 +1357,77 @@ impl Runner {
             self.publish(f);
         }
         thread::sleep(roll_pause(s));
+    }
+
+    /// A capture of what the sound input has delivered, at the rate of the timebase.
+    fn sound_step(&mut self, s: &Settings) {
+        if self.sound.is_none() {
+            // Not again at once after a failure.
+            if self.last_search.is_some_and(|t| t.elapsed() < Duration::from_millis(1500)) {
+                thread::sleep(Duration::from_millis(50));
+                return;
+            }
+            match crate::sound::Recorder::start() {
+                Ok(r) => {
+                    self.shared.log("recording from the sound input");
+                    (self.sound, self.heard, self.roll) = (Some(r), 0, None);
+                    self.shared.set_status(Status::Sound);
+                }
+                Err(e) => {
+                    self.shared.log(format!("sound input: {e}"));
+                    self.shared.set_status(Status::Error(e));
+                    self.last_search = Some(Instant::now());
+                    return;
+                }
+            }
+        }
+        let Some(recorder) = &mut self.sound else { return };
+        if !recorder.alive() {
+            let e = "the sound input stopped: is there one, and may the program use it?";
+            self.shared.log(e);
+            self.shared.set_status(Status::Error(e.into()));
+            (self.sound, self.last_search) = (None, Some(Instant::now()));
+            return;
+        }
+        let n = s.screen_samples();
+        let wanted = if s.roll() { ROLL_SAMPLES } else { n * 2 + 64 };
+        let sound = (wanted as f64 / s.sample_rate() * crate::sound::RATE).ceil() as usize + 2;
+        let (samples, total) = recorder.newest(sound);
+        // Something new, and in a triggered capture enough to fill the record.
+        if total == self.heard || (!s.roll() && samples.len() < sound) {
+            self.shared.waiting.store(!s.roll(), Ordering::Relaxed);
+            thread::sleep(Duration::from_millis(15));
+            return;
+        }
+        self.heard = total;
+        let have = if s.roll() {
+            ((samples.len() as f64 / crate::sound::RATE * s.sample_rate()) as usize).min(wanted)
+        } else {
+            wanted
+        };
+        let [a, b] = crate::sound::resample(&samples, s.sample_rate(), have);
+        let mut ch = [s.ch[0].on.then_some(a), s.ch[1].on.then_some(b)];
+        for (c, d) in ch.iter_mut().enumerate() {
+            if let Some(d) = d.as_mut().filter(|_| s.ch[c].invert) {
+                d.iter_mut().for_each(|v| *v = -*v);
+            }
+        }
+        if s.roll() {
+            let now = total as f64 / crate::sound::RATE;
+            if let Some(f) = self.roll_frame(s, ch, now, SourceKind::Sound) {
+                self.publish(f);
+            }
+        } else {
+            let expected = n as f64 * 0.5 + s.hpos * n as f64;
+            match self.make_frame(s, ch, expected, SourceKind::Sound, None) {
+                Some(f) => {
+                    self.shared.waiting.store(false, Ordering::Relaxed);
+                    self.publish(f);
+                }
+                None => self.shared.waiting.store(true, Ordering::Relaxed),
+            }
+        }
+        thread::sleep(Duration::from_millis(30));
     }
 
     fn demo_step(&mut self, s: &Settings) {

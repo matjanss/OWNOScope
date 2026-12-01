@@ -2418,3 +2418,39 @@ Rückgängig
 
 {} samples remembered
 {} Abtastwerte gemerkt
+
+Afterglow
+Nachleuchtdauer
+
+Brighter where the beam is slower, and fading, as on an analog scope
+Heller, wo der Strahl langsamer ist, und verblassend, wie bei einem analogen Oszilloskop
+
+Brightness
+Helligkeit
+
+Draw the capture on screen from its start to its end, again and again
+Die Erfassung auf dem Bildschirm immer wieder von Anfang bis Ende zeichnen
+
+Phosphor screen
+Phosphorschirm
+
+Replay
+Wiedergabe
+
+at {}
+bei {}
+
+■ Stop replay
+■ Wiedergabe beenden
+
+▶ Replay the record
+▶ Aufzeichnung abspielen
+
+Record from the computer's sound input: left is CH1, right CH2
+Vom Toneingang des Computers aufnehmen: links ist CH1, rechts CH2
+
+Sound input
+Toneingang
+
+● Sound input · 1 V is full scale, not calibrated
+● Toneingang · 1 V ist Vollausschlag, nicht kalibriert

@@ -2418,3 +2418,39 @@ Annuler la modification
 
 {} samples remembered
 {} échantillons retenus
+
+Afterglow
+Rémanence
+
+Brighter where the beam is slower, and fading, as on an analog scope
+Plus clair là où le faisceau est plus lent, et s'estompant, comme sur un oscilloscope analogique
+
+Brightness
+Luminosité
+
+Draw the capture on screen from its start to its end, again and again
+Tracer sans cesse l'acquisition à l'écran du début à la fin
+
+Phosphor screen
+Écran à phosphore
+
+Replay
+Relecture
+
+at {}
+à {}
+
+■ Stop replay
+■ Arrêter la relecture
+
+▶ Replay the record
+▶ Rejouer l'enregistrement
+
+Record from the computer's sound input: left is CH1, right CH2
+Enregistrer l'entrée son de l'ordinateur : gauche = CH1, droite = CH2
+
+Sound input
+Entrée son
+
+● Sound input · 1 V is full scale, not calibrated
+● Entrée son · 1 V à pleine échelle, non étalonnée

@@ -17,6 +17,8 @@ pub struct Signal {
     pub dt: f64,
     pub ch: [Option<Vec<f32>>; 2],
     pub names: [String; 2],
+    /// Both zero lines belong in the middle, as for a sound made to be seen in XY.
+    pub centred: bool,
 }
 
 /// A signal as a capture that shows all of it: the timebase holds its length, and each
@@ -44,7 +46,7 @@ pub fn capture(signal: Signal, fallback: Settings) -> Result<Capture, String> {
         }
         // Three divisions of height for each of two channels, six for one.
         let height = if both { 3.0 } else { 6.0 };
-        let place: f64 = match (both, c) {
+        let place: f64 = match (both && !signal.centred, c) {
             (false, _) => 0.0,
             (true, 0) => 2.0,
             (true, _) => -2.0,
@@ -136,7 +138,7 @@ fn read_wav(data: &[u8]) -> Result<Signal, String> {
         *out = Some(frames.map(|f| value(&f[c * size..])).collect());
     }
     let names = if channels > 1 { ["left".into(), "right".into()] } else { [String::new(), String::new()] };
-    Ok(Signal { dt: 1.0 / f64::from(rate), ch, names })
+    Ok(Signal { dt: 1.0 / f64::from(rate), ch, names, centred: true })
 }
 
 const PLAIN: u32 = 0x6d80_1fa9;
@@ -316,7 +318,8 @@ fn read_oszi(data: &[u8]) -> Result<Signal, String> {
         return Err("the file is damaged: its check sum is wrong".into());
     }
     let mut found = found.into_iter();
-    let mut signal = Signal { dt: picoseconds as f64 * 1e-12, ch: [None, None], names: Default::default() };
+    let mut signal =
+        Signal { dt: picoseconds as f64 * 1e-12, ch: [None, None], names: Default::default(), centred: false };
     for c in 0..2 {
         if let Some((name, d)) = found.next() {
             (signal.names[c], signal.ch[c]) = (name, Some(d));
@@ -416,7 +419,12 @@ mod tests {
     #[test]
     fn what_is_written_as_oszi_is_read_back() {
         let wave = |k: f32| (0..1000).map(|i| (i as f32 * k).sin() * 3.0).collect::<Vec<_>>();
-        let signal = Signal { dt: 4e-8, ch: [Some(wave(0.1)), Some(wave(0.03))], names: ["D+".into(), "".into()] };
+        let signal = Signal {
+            dt: 4e-8,
+            ch: [Some(wave(0.1)), Some(wave(0.03))],
+            names: ["D+".into(), "".into()],
+            centred: false,
+        };
         let file = write_oszi(&signal).unwrap();
         assert!(recognises(&file));
         let back = read(&file).unwrap();
@@ -470,12 +478,13 @@ mod tests {
 
     #[test]
     fn a_signal_is_shown_whole() {
-        let signal = Signal { dt: 1e-3, ch: [Some(vec![0.0, 3.3, 0.0]), None], names: Default::default() };
+        let signal =
+            Signal { dt: 1e-3, ch: [Some(vec![0.0, 3.3, 0.0]), None], names: Default::default(), centred: false };
         let c = capture(signal, Settings::default()).unwrap();
         assert!(c.view.t_left() <= c.frame.t0 && c.view.t_right() >= c.frame.t0 + 3e-3);
         assert!(c.view.ch[0].on && !c.view.ch[1].on);
         assert!(c.view.ch[0].vdiv() * 6.0 >= 3.3);
-        let empty = Signal { dt: 1.0, ch: [None, None], names: Default::default() };
+        let empty = Signal { dt: 1.0, ch: [None, None], names: Default::default(), centred: false };
         assert!(capture(empty, Settings::default()).is_err());
     }
 }

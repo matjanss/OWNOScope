@@ -69,7 +69,7 @@ pub fn convert(f: &Frame, view: &Settings, format: Format) -> Result<Vec<u8>, St
 
 /// The channels as an .oszi file, with the names they have.
 fn oszi(t: &Table, f: &Frame) -> Result<Vec<u8>, String> {
-    let mut signal = signal_files::Signal { dt: f.dt, ch: [None, None], names: Default::default() };
+    let mut signal = signal_files::Signal { dt: f.dt, ch: [None, None], names: Default::default(), centred: false };
     let mut columns = t.columns[1..].iter();
     for c in (0..2).filter(|&c| f.ch[c].is_some()) {
         signal.ch[c] = columns.next().map(|d| d.iter().map(|&v| v as f32).collect());

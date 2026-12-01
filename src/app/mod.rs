@@ -49,6 +49,7 @@ mod probe_window;
 mod readouts;
 mod references;
 mod remote;
+mod replay;
 mod report_gather;
 mod screen;
 mod search_window;
@@ -138,6 +139,12 @@ pub struct Saved {
     spectrogram_from: f64,
     /// Of the interface.
     language: crate::lang::Language,
+    /// The XY view as a phosphor screen: how long it glows, how bright, and the speed
+    /// of a replay against real time.
+    xy_phosphor: bool,
+    xy_glow: f64,
+    xy_bright: f32,
+    xy_speed: f64,
     fft_mode: spectrum::TraceMode,
     /// The frequency marker, when set, and the one it is compared with.
     fft_marker: Option<f64>,
@@ -242,6 +249,10 @@ impl Default for Saved {
             spectrogram_span: 0,
             spectrogram_from: 0.0,
             language: Default::default(),
+            xy_phosphor: false,
+            xy_glow: 0.15,
+            xy_bright: 1.0,
+            xy_speed: 1.0,
             fft_mode: Default::default(),
             fft_marker: None,
             fft_reference: None,
@@ -360,6 +371,10 @@ impl Saved {
         }
         s.fft_span = s.fft_span.min(views::SPANS.len() - 1);
         s.spectrogram_span = s.spectrogram_span.min(views::SPANS.len() - 1);
+        let within = |v: f64, lo: f64, hi: f64, usual: f64| if v.is_finite() { v.clamp(lo, hi) } else { usual };
+        s.xy_glow = within(s.xy_glow, 0.01, 10.0, 0.15);
+        s.xy_bright = within(s.xy_bright.into(), 0.1, 10.0, 1.0) as f32;
+        s.xy_speed = within(s.xy_speed, 1e-4, 1.0, 1.0);
         let frequency = |hz: f64| (hz.is_finite() && hz >= 0.0).then_some(hz);
         s.fft_from = frequency(s.fft_from).unwrap_or(0.0);
         s.spectrogram_from = frequency(s.spectrogram_from).unwrap_or(0.0);
@@ -538,6 +553,7 @@ pub struct OscApp {
     dark: bool,
     windows: tool_window::Windows,
     editing: editing::Editing,
+    replay: replay::Replay,
 }
 
 /// The program as the window system sees it. The views that have windows of their own
@@ -705,6 +721,7 @@ impl OscApp {
             dark: true,
             windows: Default::default(),
             editing: Default::default(),
+            replay: Default::default(),
             image_request: None,
             report_request: None,
             report_outcome: Default::default(),
@@ -1649,6 +1666,21 @@ mod tests {
         assert_eq!(len(&app), whole - cut);
         app.close_capture();
         assert!(app.opened.is_none());
+        app.close();
+    }
+
+    #[test]
+    fn the_xy_view_draws_on_a_phosphor_screen_and_replays() {
+        let setup = Saved { xy: true, xy_phosphor: true, ..Default::default() };
+        let mut app = draw(setup, [1360.0, 820.0]);
+        app.replay.start();
+        let ctx = egui::Context::default();
+        for _ in 0..5 {
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| app.draw(ui));
+            output.textures_delta.clear();
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        assert!(app.replay.reached().is_some_and(|at| at > 0.0));
         app.close();
     }
 
