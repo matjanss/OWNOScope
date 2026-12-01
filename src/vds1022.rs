@@ -21,16 +21,13 @@
 //!   latest at the end (measured on a VDS1022, board V5.0.1; they move on by single
 //!   samples, while the cursor in the header counts in eights, so it is not used).
 //!
-//! Uses `nusb` (pure Rust): nothing extra to install on macOS. Linux needs a
-//! udev rule, Windows needs the WinUSB driver (see README).
+//! USB goes through `usb.rs`. Linux needs a udev rule, Windows needs the WinUSB
+//! driver (see README).
 
 use crate::calibration::{Applied, Gains, Inputs, Reading, Zeros};
 use crate::firmware::Bitstream;
-use crate::stream;
+use crate::{stream, usb};
 use std::time::Duration;
-
-use nusb::MaybeFuture;
-use nusb::transfer::{Buffer, Bulk, In, Out};
 
 use crate::settings::{
     Acquire, COUNTS_PER_DIV, Coupling, HOLDOFF_RANGE, MultiOut, Settings, Slope, TrigKind, TrigMode, VDIV,
@@ -152,9 +149,7 @@ pub struct Block {
 }
 
 pub struct Vds1022 {
-    out_ep: nusb::Endpoint<Bulk, Out>,
-    in_ep: nusb::Endpoint<Bulk, In>,
-    in_mps: usize,
+    link: usb::Link,
     /// The calibration in use: the flash's, or its zero values replaced by the user's.
     pub cal: Calibration,
     /// The zero values and amplification values as the flash has them.
@@ -174,8 +169,8 @@ pub fn hex(b: &[u8]) -> String {
     b.iter().map(|x| format!("{x:02x}")).collect::<Vec<_>>().join(" ")
 }
 
-pub fn find() -> Option<nusb::DeviceInfo> {
-    nusb::list_devices().wait().ok()?.find(|d| d.vendor_id() == VID && d.product_id() == PID)
+pub fn find() -> Option<usb::Found> {
+    usb::find(VID, PID)
 }
 
 /// FPGA generation from the board version string (e.g. "V2.7.0" -> 3, "V5.1" -> 5).
@@ -259,35 +254,11 @@ pub fn parse_flash(flash: &[u8]) -> Result<(Calibration, DeviceInfo), String> {
 }
 
 impl Vds1022 {
-    pub fn open(info: nusb::DeviceInfo, log: Box<dyn FnMut(String) + Send>) -> Result<Self, String> {
-        let dev = info.open().wait().map_err(|e| format!("could not open the scope: {e}"))?;
-        // Newer Linux kernels bind a serial driver to it: detach that first.
-        let intf = dev
-            .detach_and_claim_interface(0)
-            .wait()
-            .or_else(|_| dev.claim_interface(0).wait())
-            .map_err(|e| format!("could not claim the scope's USB interface: {e}"))?;
-
-        let mut ep_out = None;
-        let mut ep_in = None;
-        if let Some(desc) = intf.descriptor() {
-            for ep in desc.endpoints() {
-                if ep.address() & 0x80 != 0 {
-                    ep_in.get_or_insert(ep.address());
-                } else {
-                    ep_out.get_or_insert(ep.address());
-                }
-            }
-        }
-        let ep_out = ep_out.ok_or("the scope has no OUT endpoint")?;
-        let ep_in = ep_in.ok_or("the scope has no IN endpoint")?;
-        let out_ep = intf.endpoint::<Bulk, Out>(ep_out).map_err(|e| format!("bulk OUT endpoint {ep_out:#04x}: {e}"))?;
-        let in_ep = intf.endpoint::<Bulk, In>(ep_in).map_err(|e| format!("bulk IN endpoint {ep_in:#04x}: {e}"))?;
-        let in_mps = in_ep.max_packet_size().max(1);
+    pub fn open(found: usb::Found, log: Box<dyn FnMut(String) + Send>) -> Result<Self, String> {
+        let link = usb::Link::open(found)?;
+        let (ep_out, ep_in, in_mps) = (link.out_address, link.in_address, link.in_packet);
         let mut me = Vds1022 {
-            out_ep,
-            in_ep,
-            in_mps,
+            link,
             cal: Calibration { gain: [[0; 10]; 2], ampl: [[0; 10]; 2], comp: [[0; 10]; 2] },
             factory: Zeros { comp: [[0; 10]; 2], ampl: [[0; 10]; 2] },
             factory_gain: [[0; 10]; 2],
@@ -310,18 +281,12 @@ impl Vds1022 {
     }
 
     fn write(&mut self, data: &[u8]) -> Result<(), String> {
-        let mut buf = Buffer::new(data.len());
-        buf.extend_from_slice(data);
-        self.out_ep.transfer_blocking(buf, CMD_TIMEOUT).status.map_err(|e| format!("USB write failed: {e}"))
+        self.link.write(data, CMD_TIMEOUT)
     }
 
     fn read(&mut self, max: usize, timeout: Duration) -> Result<Vec<u8>, String> {
-        let len = max.div_ceil(self.in_mps) * self.in_mps;
-        let c = self.in_ep.transfer_blocking(Buffer::new(len), timeout);
-        c.status.map_err(|e| format!("USB read failed: {e}"))?;
-        let mut v = c.buffer.into_vec();
-        v.truncate(c.actual_len);
-        Ok(v)
+        let packet = self.link.in_packet;
+        self.link.read(max.div_ceil(packet) * packet, timeout)
     }
 
     fn packet(cmd: Cmd, value: u32) -> Vec<u8> {

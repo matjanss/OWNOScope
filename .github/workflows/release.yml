@@ -1,4 +1,4 @@
-# Release packages for macOS (Apple silicon), Linux and Windows (x86-64).
+# Release packages for macOS (Apple silicon), Linux, Windows and FreeBSD (x86-64).
 # Runs when a version tag is pushed. For a tag that already exists:
 # `gh workflow run release -f tag=v0.1.0`. Nothing else starts it, because macOS
 # minutes are expensive in a private repository.
@@ -136,6 +136,8 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
+          # Not the FreeBSD package, which is attached by its own job.
+          pattern: "{macos,linux,windows}-*"
           path: dist
           merge-multiple: true
       - name: Attach the packages to the release
@@ -143,4 +145,65 @@ jobs:
           (cd dist && sha256sum ownoscope-* > SHA256SUMS)
           gh release view "$TAG" > /dev/null 2>&1 ||
             gh release create "$TAG" --verify-tag --title "OWNO Scope ${TAG#v}" --generate-notes
+          gh release upload "$TAG" dist/* --clobber
+
+  # Built in a virtual machine, as there are no FreeBSD runners. Apart from the others,
+  # so that its failure does not hold back their packages.
+  freebsd:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ env.TAG }}
+      - name: Check that the tag matches the version in Cargo.toml
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
+          if [ "v$version" != "$TAG" ]; then
+            echo "tag $TAG, but Cargo.toml says $version"
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - uses: vmactions/freebsd-vm@v1
+        with:
+          # One major version: a package built here is for FreeBSD 15.
+          release: "15.1"
+          envs: VERSION
+          prepare: pkg install -y rust pkgconf
+          run: |
+            set -e
+            cargo test --locked
+            cargo build --release --locked
+            name="ownoscope-$VERSION-freebsd15-x86_64"
+            mkdir -p "dist/$name"
+            cp target/release/ownoscope README.md LICENSE "dist/$name/"
+            cp assets/fonts/OFL.txt "dist/$name/FONT-LICENSE.txt"
+            tar -C dist -czf "dist/$name.tar.gz" "$name"
+            # Not worth copying back.
+            rm -rf target
+      - uses: actions/upload-artifact@v7
+        with:
+          name: freebsd-x86_64
+          path: dist/*.tar.gz
+          if-no-files-found: error
+
+  # After the others are published, which makes the release and its list of checksums.
+  publish-freebsd:
+    needs: [publish, freebsd]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: freebsd-x86_64
+          path: dist
+      - name: Attach the package and add its checksum
+        run: |
+          mkdir sums
+          gh release download "$TAG" --pattern SHA256SUMS --dir sums
+          { grep -v freebsd sums/SHA256SUMS; (cd dist && sha256sum ownoscope-*); } > dist/SHA256SUMS
           gh release upload "$TAG" dist/* --clobber
