@@ -577,23 +577,59 @@ on another program's captures of real signals (TESTPLAN.md), which led to fixes.
 - [x] README describes the display and math features; MIT license; FPGA images
       downloaded on request, not redistributed
 - [ ] Verify USB access on Windows with WinUSB
-- [ ] Linux ARM build (Raspberry Pi, 64-bit): add to `release.yml` (check which ARM
-      runners a private repository may use), then try on a Pi
+- [ ] Linux ARM build (Raspberry Pi, 64-bit); later. See "Raspberry Pi notes" below
 - [ ] Signing and notarizing for macOS
-- [ ] FreeBSD build: the USB library, nusb 0.2, has backends for Linux, macOS and
-      Windows only, so first find another way to the scope (likely libusb, which is part
-      of FreeBSD, for this platform only; USB is all in `src/vds1022.rs`, plus
-      `nusb::DeviceInfo` in `src/acquisition.rs`); GitHub has no FreeBSD
-      runners (a virtual machine inside a Linux job could do)
+- [ ] FreeBSD build; next to be done (not a numbered run). See "FreeBSD notes" below
 
-## Other scopes
-- [ ] Research, then decide: support the Siglent SDS1204X-E (asked as "SDS1204X"; check
-      the exact model). Look at its remote interfaces (SCPI over USB or LAN), how fast
-      waveforms can be fetched, and what a second kind of scope needs here: four
-      channels, other ranges, triggers and memory depth, where the code assumes two
-      channels and the VDS1022. Report before building. A friend of the user has one and
-      can test, with a delay between rounds: make test builds report enough by
-      themselves (a probe command and a log to send back)
+### FreeBSD notes (looked into 2026-12-01; nothing built yet)
+Checked: only `nusb` (0.2.9: Linux, macOS, Windows, web; no FreeBSD issue or pull
+request found) fails to compile. In a scratch copy with a placeholder crate for `nusb`
+(`[patch.crates-io]`), `cargo clippy --all-targets --target x86_64-unknown-freebsd`
+passed without a warning (stand-in C compiler as in CLAUDE.md; the target is installed
+with rustup). Nothing was linked or run. No QEMU or `libusb-1.0-dev` is installed here
+(`/dev/kvm` is there, 74 GB free): ask the user to install what is needed.
+
+Build in this order, committing each:
+- [ ] USB layer, `src/usb.rs`: find, open (claim interface 0, detaching a kernel
+      driver; the two bulk endpoints, packet size), write, read with timeout. Used by
+      `src/vds1022.rs` (`Vds1022::open`, `write`, `read`, `find`) and
+      `src/acquisition.rs` (`open_scope` takes `nusb::DeviceInfo`). `nusb` stays on
+      Linux, macOS and Windows as a thin wrapper: same timeouts, buffer sizes and error
+      messages. FreeBSD gets `rusb` (the system's libusb: `libusb1-sys` 0.7 uses it
+      through pkg-config there). Target-specific dependencies in `Cargo.toml`, and a
+      feature, off by default, to use the libusb side on Linux: try it on the scope
+      with the tests and `--bench`
+- [ ] Platform fixes, each a FreeBSD branch that leaves the others unchanged:
+      `src/awake.rs` (`tail --pid` is GNU only, use `pwait`; no `systemd-inhibit`: find
+      what holds off blanking and sleep), `src/sound.rs` (falls into the Windows branch;
+      record `/dev/dsp` with `sox`), sound output in `src/stimulus.rs` (`play_file`
+      calls `afplay`; use `play`), check `src/beep.rs` and serial port names
+- [ ] README: build steps, packages needed, a `devfs.rules` entry for the scope (nodes
+      under `/dev/usb/`)
+- [ ] FreeBSD virtual machine with the scope passed through: build, `cargo test`,
+      `--probe`, firmware upload, headless commands. Unknown: whether FreeBSD attaches a
+      driver to the scope that needs root to detach. Window, graphics speed and file
+      dialogs need a real desktop: put under "Your tests" in TESTPLAN.md
+- [ ] Release job with `vmactions/freebsd-vm` (FreeBSD 15), separate so that its
+      failure does not block `publish` for the other three; it attaches its own package
+      (one FreeBSD major version). Do not run the release without asking
+
+Nobody is known to use it on a FreeBSD desktop (asked, not yet answered): without such
+a test, claim only that it builds and talks to the scope.
+
+### Raspberry Pi notes (looked into 2026-12-01; not compiled for ARM)
+- Nothing x86-specific found; the x86 Linux build installs no extra system packages.
+- Aim: 64-bit Raspberry Pi OS (Bookworm or newer) on a Pi 4 or 5. A Pi 3 would likely
+  need eframe's `glow` renderer instead of `wgpu`.
+- Try on the Pi first (copy the source, build there; 2 GB or less may need swap): window,
+  speed (`OWNOSCOPE_VIEWS`), udev rule, USB power on a Pi 5 with a weak supply, file
+  dialogs (desktop portal), screen blanking (`src/awake.rs`), `arecord`/`aplay`, beeps.
+- The window needs 900×560: an 800×480 touch screen is too small (separate item if
+  wanted).
+- Release: a matrix entry `ubuntu-22.04-arm`, platform `linux-aarch64` (ARM runners
+  work in private repositories since 2026-01); the Linux packaging step should do. A
+  failing build there blocks `publish`.
+- Ask the user: which Pi and memory, OS and screen, SSH access.
 
 ## Reference: FlorentBR's software
 github.com/florentbr/OWON-VDS1022 (checked 2026-11-29). GitHub reports **no license**:
@@ -621,7 +657,12 @@ Where to look:
 - `SourceCode/PostDecoder/`: ISO 7816, ISO 14230, PN532
 
 Left out on purpose: transfer from other makes of scope, and the VDS2052 (this program
-is for the VDS1022; other makes as live scopes are under Other scopes).
+is for the VDS1022).
+
+## Not planned (decided 2026-12-01)
+Other makes of scope as live scopes (the Siglent SDS1204X-E was looked into, and SCPI
+scopes in general): ngscopeclient already covers them, and this program is not going to
+compete with it. The Siglent SDG generator in Bode sweeps stays.
 
 ## Not planned (the hardware cannot)
 Segmented memory without dead time (the history in run 0 is the software stand-in),
