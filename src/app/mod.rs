@@ -30,6 +30,7 @@ use crate::spectrum::{self, Window};
 
 mod actions;
 mod bode_window;
+mod brand;
 mod calibration_dialog;
 mod controls;
 mod counter_window;
@@ -58,6 +59,7 @@ mod tool_window;
 mod toolbar;
 mod trend;
 mod views;
+pub use brand::icon;
 use tool_window::tool_window;
 
 pub use actions::read_series;
@@ -485,6 +487,7 @@ pub struct OscApp {
     power: power_window::PowerView,
     show_spectrogram: bool,
     spectrogram: spectrogram_window::Spectrogram,
+    wordmark: brand::Wordmark,
     show_counter: bool,
     counter: counter_window::CounterView,
     probe_help: probe_window::ProbeHelp,
@@ -615,6 +618,7 @@ impl OscApp {
             power: Default::default(),
             show_spectrogram: false,
             spectrogram: Default::default(),
+            wordmark: Default::default(),
             show_counter: false,
             counter: Default::default(),
             probe_help: Default::default(),
