@@ -633,9 +633,21 @@ pub fn phase_at(d: &[f32], t0: f64, dt: f64, window: Window, hz: f64) -> Option<
     };
     let half = 0.5 / (n as f64 * dt);
     let (mut lo, mut hi) = (hz - half, hz + half);
-    for _ in 0..30 {
-        let (a, b) = (lo + (hi - lo) / 3.0, hi - (hi - lo) / 3.0);
-        if power(a) < power(b) { lo = a } else { hi = b }
+    // A golden section search: each step needs one new sum, and sixteen find the top
+    // to a thousandth of the width, far finer than the phase can tell.
+    const GOLDEN: f64 = 0.618_033_988_749_895;
+    let (mut a, mut b) = (hi - GOLDEN * (hi - lo), lo + GOLDEN * (hi - lo));
+    let (mut at_a, mut at_b) = (power(a), power(b));
+    for _ in 0..16 {
+        if at_a < at_b {
+            (lo, a, at_a) = (a, b, at_b);
+            b = lo + GOLDEN * (hi - lo);
+            at_b = power(b);
+        } else {
+            (hi, b, at_b) = (b, a, at_a);
+            a = hi - GOLDEN * (hi - lo);
+            at_a = power(a);
+        }
     }
     let exact = (lo + hi) / 2.0;
     let (re, im) = sum(exact);

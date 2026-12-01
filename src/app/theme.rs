@@ -3,6 +3,7 @@
 
 use egui::Theme;
 
+use super::tool_window::contents;
 use super::*;
 
 /// Whether the window is dark or light.
@@ -166,8 +167,16 @@ impl OscApp {
 
     /// Choices about the program rather than the measurement.
     pub(super) fn settings_window(&mut self, ctx: &egui::Context) {
-        let mut open = self.show_settings;
-        tool_window("Settings").open(&mut open).fixed([380.0, 440.0]).show(ctx, |ui| {
+        tool_window("Settings").fixed([380.0, 440.0]).show(
+            self,
+            ctx,
+            |app| &mut app.show_settings,
+            Self::settings_body,
+        );
+    }
+
+    fn settings_body(&mut self, ui: &mut Ui) {
+        contents(ui, |ui| {
             ui.label(RichText::new("Appearance").strong());
             for a in Appearance::ALL {
                 ui.radio_value(&mut self.s.appearance, a, a.label());
@@ -190,6 +199,5 @@ impl OscApp {
             ui.add_space(10.0);
             self.remote_rows(ui);
         });
-        self.show_settings = open;
     }
 }

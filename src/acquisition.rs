@@ -420,6 +420,12 @@ fn filter(
     }
 }
 
+/// Have the main window drawn once. `request_repaint` would draw it twice, and could
+/// be taken for a request of the view being drawn just then.
+pub fn redraw(ctx: &egui::Context) {
+    ctx.request_repaint_after_for(Duration::from_millis(1), egui::ViewportId::ROOT);
+}
+
 pub fn spawn(shared: Arc<Shared>, ctx: egui::Context) -> thread::JoinHandle<()> {
     thread::Builder::new().name("acquisition".into()).spawn(move || run(shared, ctx)).expect("spawn acquisition thread")
 }
@@ -452,7 +458,7 @@ fn keep_calibrating(shared: &Shared, ctx: &egui::Context, done: f32) -> bool {
     let going = matches!(*state, CalState::Running(_)) && !shared.quit.load(Ordering::Relaxed);
     if going {
         *state = CalState::Running(done);
-        ctx.request_repaint();
+        redraw(ctx);
     }
     going
 }
@@ -691,7 +697,7 @@ impl Runner {
 
         // The mask test stopped on a capture: nothing more until the window has seen it.
         if s.running && self.shared.mask.lock().unwrap().halted.is_some() {
-            self.ctx.request_repaint();
+            redraw(&self.ctx);
             thread::sleep(Duration::from_millis(10));
             return;
         }
@@ -758,7 +764,7 @@ impl Runner {
             self.shared.log("calibration cancelled");
         }
         drop(state);
-        self.ctx.request_repaint();
+        redraw(&self.ctx);
         true
     }
 
@@ -806,7 +812,7 @@ impl Runner {
                 self.need_firmware = None;
             }
         }
-        self.ctx.request_repaint();
+        redraw(&self.ctx);
     }
 
     fn open_scope(&self, info: nusb::DeviceInfo, override_file: Option<&Path>) -> Result<Opened, String> {
@@ -853,7 +859,7 @@ impl Runner {
                 drop(soft);
                 self.shared.waiting.store(true, Ordering::Relaxed);
                 // The window shows how many have been looked at.
-                self.ctx.request_repaint_after(Duration::from_millis(200));
+                self.ctx.request_repaint_after_for(Duration::from_millis(200), egui::ViewportId::ROOT);
                 return;
             }
             // Roll mode's moving trace is no catch.
@@ -888,7 +894,7 @@ impl Runner {
             self.shared.single_done.store(true, Ordering::Relaxed);
         }
         drop(s);
-        self.ctx.request_repaint();
+        redraw(&self.ctx);
     }
 
     /// Run the mask test on a capture, with its sound.
@@ -1170,7 +1176,7 @@ impl Runner {
             *record = state;
         }
         drop(record);
-        self.ctx.request_repaint();
+        redraw(&self.ctx);
     }
 
     fn start_recording(&mut self, s: &Settings, path: &Path, seconds: Option<f64>) -> Result<Taping, String> {

@@ -23,21 +23,11 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 
 | Run | Subject | Needs |
 | --- | --- | --- |
-| 8 | Processor load and view controls | scope for the measuring |
 | 12 | More on serial links | scope and generator; diodes and a resistor |
 | 13 | Interface languages | nothing |
 | 14 | Exotic decoders | nothing; real signals to verify |
 | 15 | Exotic sources, files and display | nothing |
 | 16 | Bugs and shaky bench cases | scope and generator |
-
-### Run 8: processor load and view controls
-- [ ] Lower the processor load (asked 2026-11-30: about 70 % of one core): measure it
-      with each view open, then redraw less often, compute each spectrum once per
-      capture, and redraw each separate window only when it needs it (immediate
-      viewports now redraw the main window with it). GPU shaders only if drawing
-      traces still dominates (SW)
-- [ ] Span and start frequency in the spectrogram window itself; it now borrows the
-      spectrum view's, under Views (asked 2026-11-30) (SW, §15)
 
 ### Run 12: more on serial links (SW)
 - [ ] K-line (ISO 14230, vehicle diagnostics) packets on top of UART (OWA, SW)
@@ -521,6 +511,21 @@ present wiring are marked unverified in the code and in CLAUDE.md.
       with remote level)
       Done: Up to eight levels, each from a frequency up. **Unverified** on a circuit;
       the test generator takes it only for its sine, in steps of 6 dB.
+
+#### Run 8: processor load and view controls (SW) (2026-12-01)
+- [x] Lower the processor load (asked 2026-11-30: about 70 % of one core): measure it
+      with each view open, then redraw less often, compute each spectrum once per
+      capture, and redraw each separate window only when it needs it (immediate
+      viewports now redraw the main window with it). GPU shaders only if drawing
+      traces still dominates (SW)
+      Done: Eight views open went from 77 % to 22 % of a core (table in TESTPLAN.md).
+      One repaint per capture, separate windows drawn by themselves at up to 10 a
+      second (`src/app/tool_window.rs`), spectrum results kept per capture
+      (`src/app/spectrum_cache.rs`), spectrogram rows kept as pixels. No GPU shaders:
+      the traces are not what costs. Clicking in the new windows not tried.
+- [x] Span and start frequency in the spectrogram window itself; it now borrows the
+      spectrum view's, under Views (asked 2026-11-30) (SW, §15)
+      Done: Its own, also by dragging the picture and with the wheel over it.
 
 ## Platforms and project
 - [x] Initial git commit; ignore `shots/`

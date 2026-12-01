@@ -1,5 +1,6 @@
 //! The jitter window: the timing of one signal's edges over captures.
 
+use super::tool_window::contents;
 use super::trend::histogram_chart;
 use super::*;
 use crate::jitter::{Jitter, Quantity};
@@ -69,13 +70,21 @@ impl OscApp {
             return;
         }
         self.collect_jitter();
-        let mut open = true;
+        tool_window("Jitter").default_pos([600.0, 80.0]).default_size([520.0, 420.0]).show(
+            self,
+            ctx,
+            |app| &mut app.show_jitter,
+            Self::jitter_body,
+        );
+    }
+
+    fn jitter_body(&mut self, ui: &mut Ui) {
         let mut save = None;
         let pal = self.screen_pal();
         let warning = self.ui_pal().overload;
         let colours = self.screen_colours();
         let step = self.frame.as_ref().map_or(0.0, |f| f.dt);
-        tool_window("Jitter").default_pos([600.0, 80.0]).open(&mut open).default_size([520.0, 420.0]).show(ctx, |ui| {
+        contents(ui, |ui| {
             let v = &mut self.jitter;
             ui.horizontal_wrapped(|ui| {
                 for c in 0..2 {
@@ -133,7 +142,6 @@ impl OscApp {
             let color = colours.ch(v.channel.min(1));
             histogram_chart(ui, pal, size, &values, color, &|v| fmt_si(v, "s"));
         });
-        self.show_jitter = open;
         if let Some(text) = save {
             self.save_text(text, "jitter.csv");
         }

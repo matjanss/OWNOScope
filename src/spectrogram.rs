@@ -2,6 +2,7 @@
 //! stretches of one capture.
 
 use std::collections::VecDeque;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::spectrum::{self, Spectrum, Window};
 
@@ -15,7 +16,14 @@ pub const SEGMENTS: [usize; 5] = [128, 256, 512, 1024, 2048];
 pub struct Row {
     pub time: f64,
     pub spectrum: Spectrum,
+    /// The strongest level in it.
+    pub peak: f32,
+    /// Its own among all rows ever made.
+    number: u64,
 }
+
+/// The number of the next row.
+static ROWS_MADE: AtomicU64 = AtomicU64::new(0);
 
 /// The newest rows, all with the same frequency steps.
 #[derive(Default)]
@@ -37,7 +45,9 @@ impl Waterfall {
         if self.rows.back().is_some_and(|r| !same_scale(&r.spectrum, &spectrum)) {
             self.rows.clear();
         }
-        self.rows.push_back(Row { time, spectrum });
+        let peak = spectrum.db.iter().copied().fold(f32::MIN, f32::max);
+        let number = ROWS_MADE.fetch_add(1, Ordering::Relaxed);
+        self.rows.push_back(Row { time, spectrum, peak, number });
         while self.rows.len() > ROWS {
             self.rows.pop_front();
         }
@@ -66,22 +76,55 @@ pub fn within(d: &[f32], t0: f64, dt: f64, window: Window, size: usize) -> Water
     out
 }
 
-/// The picture of the rows between two frequencies, `width` pixels wide, one pixel row
-/// each, the oldest first: how far up from `top - range` to `top` (in the spectrum's
-/// dB) the strongest bin under each pixel reaches, 0 to 1.
-pub fn picture(w: &Waterfall, from: f64, until: f64, width: usize, top: f64, range: f64) -> Vec<f32> {
-    let mut out = Vec::with_capacity(width * w.rows.len());
-    for row in &w.rows {
-        let s = &row.spectrum;
-        for x in 0..width {
-            let hz = |x: usize| from + (until - from) * x as f64 / width as f64;
-            let a = ((hz(x) / s.bin_hz).round().max(0.0) as usize).min(s.db.len() - 1);
-            let b = ((hz(x + 1) / s.bin_hz).round().max(0.0) as usize).clamp(a + 1, s.db.len());
-            let db = s.db[a..b].iter().copied().fold(f32::MIN, f32::max) as f64;
-            out.push(((db - (top - range)) / range).clamp(0.0, 1.0) as f32);
+/// The strongest level under each of `width` pixels from one frequency to another.
+fn pixels(s: &Spectrum, from: f64, until: f64, width: usize) -> Vec<f32> {
+    let bin = |x: usize| {
+        let hz = from + (until - from) * x as f64 / width as f64;
+        (hz / s.bin_hz).round().max(0.0) as usize
+    };
+    (0..width)
+        .map(|x| {
+            let a = bin(x).min(s.db.len() - 1);
+            let b = bin(x + 1).clamp(a + 1, s.db.len());
+            s.db[a..b].iter().copied().fold(f32::MIN, f32::max)
+        })
+        .collect()
+}
+
+/// The rows of a waterfall as pixels, kept from picture to picture: with another
+/// capture only its own row has to be worked out.
+#[derive(Default)]
+pub struct Painted {
+    /// The edges and width the kept rows were made for.
+    made_for: (u64, u64, usize),
+    /// A line for each row of the waterfall, with the row's number.
+    lines: VecDeque<(u64, Vec<f32>)>,
+}
+
+impl Painted {
+    /// The picture of the rows between two frequencies, `width` pixels wide, one pixel
+    /// row each, the oldest first: how far up from `top - range` to `top` (in the
+    /// spectrum's dB) the strongest bin under each pixel reaches, 0 to 255.
+    pub fn picture(&mut self, w: &Waterfall, from: f64, until: f64, width: usize, top: f64, range: f64) -> Vec<u8> {
+        let made_for = (from.to_bits(), until.to_bits(), width);
+        if self.made_for != made_for {
+            self.made_for = made_for;
+            self.lines.clear();
         }
+        while self.lines.front().is_some_and(|l| w.rows.front().is_none_or(|r| l.0 < r.number)) {
+            self.lines.pop_front();
+        }
+        // Not rows of this waterfall, such as after it was emptied.
+        if !self.lines.iter().zip(&w.rows).all(|(l, r)| l.0 == r.number) || self.lines.len() > w.rows.len() {
+            self.lines.clear();
+        }
+        for r in w.rows.iter().skip(self.lines.len()) {
+            self.lines.push_back((r.number, pixels(&r.spectrum, from, until, width)));
+        }
+        let (bottom, scale) = ((top - range) as f32, (255.0 / range) as f32);
+        let level = move |&db: &f32| ((db - bottom) * scale).clamp(0.0, 255.0) as u8;
+        self.lines.iter().flat_map(|(_, line)| line.iter().map(level)).collect()
     }
-    out
 }
 
 /// The colour of a level from 0 to 1: dark blue through red to light yellow, ever
@@ -140,10 +183,11 @@ mod tests {
                 assert!((hz - 4000.0).abs() < 100.0, "{} {hz}", r.time);
             }
         }
-        let p = picture(&w, 0.0, 5000.0, 100, 0.0, 60.0);
+        let mut painted = Painted::default();
+        let p = painted.picture(&w, 0.0, 5000.0, 100, 0.0, 60.0);
         assert_eq!(p.len(), 100 * w.rows.len());
         // The brightest pixel of the first row is at 1 kHz, of the last at 4 kHz.
-        let brightest = |row: &[f32]| (0..100).max_by(|&a, &b| row[a].total_cmp(&row[b])).unwrap();
+        let brightest = |row: &[u8]| (0..100).max_by_key(|&x| row[x]).unwrap();
         assert!(brightest(&p[..100]).abs_diff(20) <= 1);
         assert!(brightest(&p[p.len() - 100..]).abs_diff(80) <= 1);
     }
@@ -164,6 +208,29 @@ mod tests {
         // A record far longer than the rows kept is still covered to its end.
         let long = within(&vec![0.0; 200_000], 0.0, DT, Window::Hann, 128);
         assert!(long.rows.back().unwrap().time > 1.99);
+    }
+
+    #[test]
+    fn kept_rows_give_the_same_picture_as_new_ones() {
+        let s = |hz: f64| {
+            let d: Vec<f32> = (0..256).map(|i| (TAU * hz * i as f64 * DT).sin() as f32).collect();
+            spectrum::spectrum(&d, DT, Window::Hann).unwrap()
+        };
+        let fresh = |w: &Waterfall| Painted::default().picture(w, 0.0, 20_000.0, 50, 0.0, 60.0);
+        let (mut w, mut kept) = (Waterfall::default(), Painted::default());
+        // Past the most rows kept, so that old ones leave.
+        for i in 0..ROWS + 3 {
+            w.push(i as f64, s(500.0 + 37.0 * i as f64));
+            if i % 50 == 0 || i > ROWS - 2 {
+                assert_eq!(kept.picture(&w, 0.0, 20_000.0, 50, 0.0, 60.0), fresh(&w), "{i}");
+            }
+        }
+        // Emptied and filled again, and other edges.
+        w.clear();
+        w.push(0.0, s(9000.0));
+        assert_eq!(kept.picture(&w, 0.0, 20_000.0, 50, 0.0, 60.0), fresh(&w));
+        let narrow = kept.picture(&w, 5000.0, 10_000.0, 50, 0.0, 60.0);
+        assert_eq!(narrow, Painted::default().picture(&w, 5000.0, 10_000.0, 50, 0.0, 60.0));
     }
 
     #[test]

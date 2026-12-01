@@ -1,6 +1,7 @@
 //! The power window: ripple, mains harmonics, and real and apparent power of the
 //! capture on screen.
 
+use super::tool_window::contents;
 use super::*;
 use crate::power::{self, Harmonics};
 
@@ -43,14 +44,22 @@ impl OscApp {
         if !self.show_power {
             return;
         }
-        let mut open = true;
+        tool_window("Power").default_pos([620.0, 50.0]).default_size([480.0, 520.0]).show(
+            self,
+            ctx,
+            |app| &mut app.show_power,
+            Self::power_body,
+        );
+    }
+
+    fn power_body(&mut self, ui: &mut Ui) {
         let mut save = None;
         let warning = self.ui_pal().overload;
         let ui_colours = self.ui_colours();
         let pal = self.screen_pal();
         let colours = self.screen_colours();
         let frame = self.frame.clone();
-        tool_window("Power").default_pos([620.0, 50.0]).open(&mut open).default_size([480.0, 520.0]).show(ctx, |ui| {
+        contents(ui, |ui| {
             let Some(f) = frame else {
                 ui.label("Waiting for a capture.");
                 return;
@@ -220,7 +229,6 @@ impl OscApp {
                 });
             });
         });
-        self.show_power = open;
         if let Some(text) = save {
             self.save_text(text, "harmonics.csv");
         }

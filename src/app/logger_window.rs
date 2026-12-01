@@ -1,5 +1,6 @@
 //! The slow logger's window: what to log, starting and stopping, and the charts.
 
+use super::tool_window::contents;
 use super::trend::{span_text, time_chart};
 use super::*;
 use crate::acquisition::RecordState;
@@ -81,7 +82,15 @@ impl OscApp {
         if !self.show_logger {
             return;
         }
-        let mut open = true;
+        tool_window("Logger").default_size([560.0, 460.0]).show(
+            self,
+            ctx,
+            |app| &mut app.show_logger,
+            Self::logger_body,
+        );
+    }
+
+    fn logger_body(&mut self, ui: &mut Ui) {
         let mut setup = self.s.log.clone();
         let colours = self.screen_colours();
         let pal = self.screen_pal();
@@ -91,7 +100,7 @@ impl OscApp {
         let running = self.s.settings.running && self.opened.is_none();
         let (mut tape, mut end_tape) = (false, false);
         let (mut start, mut stop, mut save) = (None, false, None);
-        tool_window("Logger").open(&mut open).default_size([560.0, 460.0]).show(ctx, |ui| {
+        contents(ui, |ui| {
             egui::CollapsingHeader::new("Every sample, without gaps")
                 .default_open(record != RecordState::Idle || cfg!(test))
                 .show(ui, |ui| {
@@ -248,7 +257,6 @@ impl OscApp {
             time_chart(ui, pal, vec2(width, height), &doubled, &range, color.gamma_multiply(0.7), &text);
         });
         self.s.log = setup;
-        self.show_logger = open;
         if let Some(to_file) = start {
             let file = to_file
                 .then(|| rfd::FileDialog::new().add_filter("CSV", &["csv"]).set_file_name("log.csv").save_file());

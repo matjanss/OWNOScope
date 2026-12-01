@@ -1,6 +1,7 @@
 //! The probe compensation helper: a judgement of the square wave on one channel,
 //! updated while the probe's screw is turned.
 
+use super::tool_window::contents;
 use super::*;
 use crate::probecomp::{self, Coach, Trend, Verdict};
 
@@ -51,11 +52,19 @@ impl OscApp {
             return;
         }
         self.judge_probe();
-        let mut open = true;
+        tool_window("Probe compensation").fixed([380.0, 320.0]).show(
+            self,
+            ctx,
+            |app| &mut app.show_probe,
+            Self::probe_body,
+        );
+    }
+
+    fn probe_body(&mut self, ui: &mut Ui) {
         let pal = self.ui_pal();
         let mut channel = self.probe_help.channel.min(1);
         let mut auto = false;
-        tool_window("Probe compensation").open(&mut open).fixed([380.0, 320.0]).show(ctx, |ui| {
+        contents(ui, |ui| {
             ui.label(
                 "Set the probe to ×10, clip it to the scope's probe output (or another square wave of about \
                  1 kHz) and turn the small screw on the probe or its plug.",
@@ -106,6 +115,5 @@ impl OscApp {
         if auto {
             self.auto_set();
         }
-        self.show_probe = open;
     }
 }

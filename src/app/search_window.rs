@@ -1,5 +1,6 @@
 //! The search window: what to look for, the matches, and stepping through them.
 
+use super::tool_window::contents;
 use super::*;
 use crate::search::{self, Match, What};
 
@@ -80,11 +81,19 @@ impl OscApp {
         if !self.show_search {
             return;
         }
-        let mut open = true;
+        tool_window("Search").default_size([380.0, 420.0]).show(
+            self,
+            ctx,
+            |app| &mut app.show_search,
+            Self::search_body,
+        );
+    }
+
+    fn search_body(&mut self, ui: &mut Ui) {
         let mut q = self.s.search;
         let colours = self.ui_colours();
         let (mut go, mut step, mut show) = (false, 0, None);
-        tool_window("Search").open(&mut open).default_size([380.0, 420.0]).show(ctx, |ui| {
+        contents(ui, |ui| {
             let unit = self.frame.as_ref().map_or("V", |f| f.settings.ch[q.channel.min(1)].unit());
             egui::Grid::new("search_grid").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
                 ui.label("Look for");
@@ -243,7 +252,6 @@ impl OscApp {
             self.found = Found::default();
         }
         self.s.search = q;
-        self.show_search = open;
         if go {
             self.run_search();
         }

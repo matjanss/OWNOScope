@@ -54,6 +54,7 @@ mod search_window;
 mod selftest_dialog;
 mod softtrig_window;
 mod spectrogram_window;
+mod spectrum_cache;
 mod theme;
 mod tool_window;
 mod toolbar;
@@ -129,6 +130,9 @@ pub struct Saved {
     fft_span: usize,
     /// Frequency at the left edge of the spectrum.
     fft_from: f64,
+    /// The spectrogram's own span, an index into `views::SPANS`, and its left edge.
+    spectrogram_span: usize,
+    spectrogram_from: f64,
     fft_mode: spectrum::TraceMode,
     /// The frequency marker, when set, and the one it is compared with.
     fft_marker: Option<f64>,
@@ -223,6 +227,8 @@ impl Default for Saved {
             fft_window: Window::Hann,
             fft_span: 0,
             fft_from: 0.0,
+            spectrogram_span: 0,
+            spectrogram_from: 0.0,
             fft_mode: Default::default(),
             fft_marker: None,
             fft_reference: None,
@@ -326,8 +332,10 @@ impl Saved {
             s.zoom_middle = 0.0;
         }
         s.fft_span = s.fft_span.min(views::SPANS.len() - 1);
+        s.spectrogram_span = s.spectrogram_span.min(views::SPANS.len() - 1);
         let frequency = |hz: f64| (hz.is_finite() && hz >= 0.0).then_some(hz);
         s.fft_from = frequency(s.fft_from).unwrap_or(0.0);
+        s.spectrogram_from = frequency(s.spectrogram_from).unwrap_or(0.0);
         for c in &mut s.correction {
             *c = c.take().filter(|c| c.is_sound());
         }
@@ -494,12 +502,46 @@ pub struct OscApp {
     bode: bode_window::BodeState,
     /// The spectrum over many captures, and the number of the last one in it.
     spectrum_hold: spectrum::Hold,
+    spectra: spectrum_cache::SpectrumCache,
     held_up_to: u64,
     /// The next drag over the screen makes a mask zone.
     drawing_zone: bool,
     screen: display::Screen,
     /// Whether the window is dark, as last drawn.
     dark: bool,
+    windows: tool_window::Windows,
+}
+
+/// The program as the window system sees it. The views that have windows of their own
+/// reach it through the lock.
+pub struct Shell(Arc<std::sync::Mutex<OscApp>>);
+
+impl Shell {
+    pub fn new(app: OscApp) -> Self {
+        let app = Arc::new(std::sync::Mutex::new(app));
+        app.lock().unwrap().windows.app = Arc::downgrade(&app);
+        Shell(app)
+    }
+}
+
+impl eframe::App for Shell {
+    fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+        if let Ok(mut app) = self.0.try_lock() {
+            app.draw(ui);
+        }
+    }
+
+    fn save(&mut self, storage: &mut dyn eframe::Storage) {
+        if let Ok(app) = self.0.try_lock() {
+            app.save(storage);
+        }
+    }
+
+    fn on_exit(&mut self) {
+        if let Ok(mut app) = self.0.lock() {
+            app.close();
+        }
+    }
 }
 
 /// IBM Plex Sans, compiled in so that the window looks the same everywhere. egui's own
@@ -534,6 +576,10 @@ impl OscApp {
             s.settings.source = SourcePref::Demo;
         }
         let mut app = Self::build(&cc.egui_ctx, s, screenshot);
+        // For measuring the load and for pictures: views to open from the start.
+        if let Ok(views) = std::env::var("OWNOSCOPE_VIEWS") {
+            app.open_views(&views);
+        }
         if let Some(path) = open {
             app.open_file(&path);
         }
@@ -624,10 +670,12 @@ impl OscApp {
             probe_help: Default::default(),
             bode: Default::default(),
             spectrum_hold: Default::default(),
+            spectra: Default::default(),
             held_up_to: 0,
             drawing_zone: false,
             screen: Default::default(),
             dark: true,
+            windows: Default::default(),
             image_request: None,
             report_request: None,
             report_outcome: Default::default(),
@@ -637,6 +685,37 @@ impl OscApp {
                 requested: false,
                 done: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             }),
+        }
+    }
+
+    /// Open the views named in a comma-separated list.
+    fn open_views(&mut self, names: &str) {
+        for name in names.split(',') {
+            let view = match name.trim() {
+                "fft" => &mut self.s.fft,
+                "zoom" => &mut self.s.zoom,
+                "xy" => &mut self.s.xy,
+                "trend" => &mut self.show_trend,
+                "components" => &mut self.show_components,
+                "decoded" => &mut self.show_decoded,
+                "log" => &mut self.show_log,
+                "search" => &mut self.show_search,
+                "logger" => &mut self.show_logger,
+                "mask" => &mut self.show_mask,
+                "bode" => &mut self.show_bode,
+                "probe" => &mut self.show_probe,
+                "eye" => &mut self.show_eye,
+                "jitter" => &mut self.show_jitter,
+                "power" => &mut self.show_power,
+                "spectrogram" => &mut self.show_spectrogram,
+                "counter" => &mut self.show_counter,
+                "" => continue,
+                other => {
+                    eprintln!("OWNOSCOPE_VIEWS: no view called {other}");
+                    continue;
+                }
+            };
+            *view = true;
         }
     }
 
@@ -753,6 +832,7 @@ impl OscApp {
 
     fn clear_spectrum_hold(&mut self) {
         self.spectrum_hold.clear();
+        self.spectra.forget_held();
         self.held_up_to = 0;
     }
 
@@ -858,12 +938,9 @@ impl OscApp {
     }
 }
 
-impl eframe::App for OscApp {
-    fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
-        self.draw(ui);
-    }
-
-    fn save(&mut self, storage: &mut dyn eframe::Storage) {
+impl OscApp {
+    /// Keep the settings for the next start.
+    fn save(&self, storage: &mut dyn eframe::Storage) {
         if self.screenshot.is_none() {
             let mut s = self.s.clone();
             // Remember the live settings, not those of an opened capture.
@@ -874,7 +951,8 @@ impl eframe::App for OscApp {
         }
     }
 
-    fn on_exit(&mut self) {
+    /// Stop the capture thread and the scope.
+    fn close(&mut self) {
         self.server = None;
         self.shared.quit.store(true, Ordering::Relaxed);
         // Wait for the capture thread, so it can stop the scope before we leave.
@@ -997,7 +1075,6 @@ fn add_readings(stats: &mut [Stats; Metric::ALL.len()], m: &measure::ChanMeas, t
 mod tests {
     use super::*;
     use crate::settings::Acquire;
-    use eframe::App as _;
 
     /// Draw the window without a display until captures have been processed.
     fn draw(setup: Saved, size: [f32; 2]) -> OscApp {
@@ -1023,7 +1100,7 @@ mod tests {
             passes += 1;
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
-        app.on_exit();
+        app.close();
         app
     }
 
@@ -1053,7 +1130,7 @@ mod tests {
             assert!(started.elapsed().as_secs() < 5, "no answer to the request");
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
-        app.on_exit();
+        app.close();
     }
 
     #[test]
@@ -1140,7 +1217,7 @@ mod tests {
             let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
             output.textures_delta.clear();
         }
-        app.on_exit();
+        app.close();
         let xy = Saved { xy: true, persist: Persist::Infinite, cursor_mode: CursorMode::Volts, ..Saved::default() };
         draw(xy, [1360.0, 820.0]);
     }
@@ -1207,7 +1284,7 @@ mod tests {
         }
         assert!(app.bode.note.contains("could not open"), "{}", app.bode.note);
         assert_eq!(*app.st(), before);
-        app.on_exit();
+        app.close();
     }
 
     #[test]
@@ -1278,7 +1355,7 @@ mod tests {
                 std::thread::sleep(std::time::Duration::from_millis(5));
             }
         }
-        app.on_exit();
+        app.close();
     }
 
     #[test]
@@ -1321,7 +1398,7 @@ mod tests {
         app.s.protocol = Protocol::I2c;
         app.frame = None;
         assert!(app.decoded_text().is_empty());
-        app.on_exit();
+        app.close();
     }
 
     #[test]
@@ -1361,7 +1438,7 @@ mod tests {
             assert_eq!(app.screen_pal().background.r() < 128, dark);
             assert_eq!(ctx.global_style().spacing.item_spacing, vec2(6.0, 5.0));
         }
-        app.on_exit();
+        app.close();
     }
 
     #[test]
@@ -1387,7 +1464,7 @@ mod tests {
             }
             assert_eq!((app.ui_pal().dark, app.screen_pal().dark), (window, screen), "{appearance:?}");
         }
-        app.on_exit();
+        app.close();
     }
 
     #[test]
@@ -1428,7 +1505,7 @@ mod tests {
             output.textures_delta.clear();
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
-        app.on_exit();
+        app.close();
         assert!(app.frame.as_ref().is_some_and(|f| f.rolling));
         assert!(!app.uses_raster() && app.history.is_empty());
         assert_eq!((app.screen.raster.captures(), app.meas_stats[0][0].n), (0, 0));
@@ -1467,7 +1544,7 @@ mod tests {
         app.s.persist = Persist::Off;
         pass(&mut app);
         assert_eq!(app.screen.raster.captures(), 0);
-        app.on_exit();
+        app.close();
     }
 
     #[test]
@@ -1517,7 +1594,7 @@ mod tests {
             let mut output = ctx.run_ui(input, |ui| app.draw(ui));
             output.textures_delta.clear();
         }
-        app.on_exit();
+        app.close();
     }
 
     #[test]
@@ -1540,7 +1617,14 @@ mod tests {
         app.spectrogram.look_within();
         pass(&mut app);
         assert!(app.spectrogram.rows() > 20);
-        app.on_exit();
+        // Its own span, which leaves the spectrum view's alone; a start beyond what the
+        // span leaves room for is moved back.
+        (app.s.spectrogram_span, app.s.spectrogram_from) = (2, 1e12);
+        pass(&mut app);
+        let edge = app.s.spectrogram_from;
+        assert!(edge > 0.0 && edge < 1e12, "{edge}");
+        assert_eq!((app.s.fft_span, app.s.fft_from), (0, 0.0));
+        app.close();
     }
 
     #[test]
@@ -1559,7 +1643,7 @@ mod tests {
             output.textures_delta.clear();
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
-        app.on_exit();
+        app.close();
     }
 
     #[test]
@@ -1584,7 +1668,7 @@ mod tests {
                 passes += 1;
                 std::thread::sleep(std::time::Duration::from_millis(5));
             }
-            app.on_exit();
+            app.close();
         }
     }
 
@@ -1633,7 +1717,7 @@ mod tests {
         assert!((t.level2 - 1.0).abs() < 0.03 && t.level == 2.5, "{t:?}");
         mouse.drag(&mut app, pos2(30.0 + 999.0, y(2.5)), pos2(30.0 + 999.0, y(2.0)));
         assert!((app.st().trigger.level - 2.0).abs() < 0.03);
-        app.on_exit();
+        app.close();
     }
 
     #[test]
@@ -1738,7 +1822,7 @@ mod tests {
         }
         let t = app.counter.counter.total().unwrap();
         assert!((t.hz - 1000.0).abs() < 1.0, "{t:?}");
-        app.on_exit();
+        app.close();
     }
 
     #[test]
@@ -1761,7 +1845,7 @@ mod tests {
         }
         let f = app.frame.as_ref().unwrap();
         assert!(f.unprocessed[0].is_some() && f.unprocessed[1].is_none());
-        app.on_exit();
+        app.close();
     }
 
     #[test]
@@ -1806,7 +1890,7 @@ mod tests {
             assert!(started.elapsed().as_secs() < 20, "no capture after it");
             pass(&mut app);
         }
-        app.on_exit();
+        app.close();
         std::fs::remove_file(path).unwrap();
     }
 
@@ -1853,7 +1937,7 @@ mod tests {
         app.show_capture(capture, std::path::Path::new("saved.csv"));
         app.single();
         assert!(app.opened.is_none() && app.st().running && app.st().trigger.mode == TrigMode::Single);
-        app.on_exit();
+        app.close();
     }
 
     #[test]
@@ -1899,7 +1983,7 @@ mod tests {
         app.stats.add(1e-6, 5.0);
         let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
         output.textures_delta.clear();
-        app.on_exit();
+        app.close();
     }
 
     #[test]
@@ -1956,7 +2040,7 @@ mod tests {
         pass(&mut app);
         assert!(app.viewing.is_none());
         assert!(app.shared.history.lock().unwrap().frames().all(|f| f.source == SourceKind::Demo));
-        app.on_exit();
+        app.close();
     }
 
     #[test]
@@ -1996,7 +2080,7 @@ mod tests {
         pass(&mut app);
         let seq = app.frame.as_ref().unwrap().seq;
         assert!(!app.found.matches.is_empty() && app.found.matches.iter().all(|m| m.seq == seq));
-        app.on_exit();
+        app.close();
     }
 
     #[test]
@@ -2030,7 +2114,7 @@ mod tests {
         let freq = log.columns.iter().position(|c| c.metric == Metric::Frequency).unwrap();
         assert!((log.rows[0].cells[freq].unwrap().mean - 1000.0).abs() < 5.0);
         drop(guard);
-        app.on_exit();
+        app.close();
     }
 
     #[test]
@@ -2081,7 +2165,7 @@ mod tests {
         app.show_failures();
         pass(&mut app);
         assert_eq!(app.history_place(), Some((0, 1)));
-        app.on_exit();
+        app.close();
     }
 
     /// Draw until something holds.
@@ -2146,7 +2230,7 @@ mod tests {
         app.soft_on = false;
         app.toggle_run();
         draw_until(&mut app, &ctx, "the trigger off", |a| a.shared.soft.lock().unwrap().condition.is_none());
-        app.on_exit();
+        app.close();
     }
 
     #[test]
@@ -2163,7 +2247,7 @@ mod tests {
             a.st().ch[0].vdiv_idx < 9 && a.st().trigger.level < 5.0
         });
         assert_eq!(app.st().ch[1].vdiv_idx, Settings::default().ch[1].vdiv_idx);
-        app.on_exit();
+        app.close();
     }
 
     #[test]
@@ -2189,7 +2273,7 @@ mod tests {
         draw_until(&mut app, &ctx, "running again", |a| a.st().running);
         app.s.remote.on = false;
         draw_until(&mut app, &ctx, "the port closed", |a| a.server.is_none());
-        app.on_exit();
+        app.close();
         let path = std::env::temp_dir().join(format!("ownoscope-remote-{}.json", std::process::id()));
         std::fs::write(&path, text).unwrap();
         assert!(!Saved::read(&path).unwrap().remote.on);
@@ -2216,7 +2300,7 @@ mod tests {
         assert_eq!(*app.st(), before);
         // Drawn with the report.
         draw_until(&mut app, &ctx, "drawn", |_| true);
-        app.on_exit();
+        app.close();
     }
 
     #[test]
@@ -2262,7 +2346,7 @@ mod tests {
         app.s.fft_marker = None;
         app.s.fft_span = views::SPANS.len() - 1;
         app.move_marker(0);
-        app.on_exit();
+        app.close();
     }
 
     #[test]
@@ -2281,7 +2365,7 @@ mod tests {
         assert!(text.lines().nth(1).unwrap().starts_with("time_s,ch1_V"));
         let back = export::from_csv(&text, Settings::default()).unwrap();
         assert_eq!(back.view.ch[0].name.as_str(), "Clock");
-        app.on_exit();
+        app.close();
     }
 
     #[test]
@@ -2296,7 +2380,7 @@ mod tests {
             let ctx = egui::Context::default();
             let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
             output.textures_delta.clear();
-            app.on_exit();
+            app.close();
         }
     }
 
@@ -2440,7 +2524,7 @@ mod tests {
         // Nothing left to go back from.
         mouse.double_click(&mut app, at(500.0, 200.0));
         assert!(!app.s.zoom && app.zoom_back.is_empty());
-        app.on_exit();
+        app.close();
     }
 
     #[test]
@@ -2462,7 +2546,7 @@ mod tests {
         mouse.pass(&mut app, Vec::new());
         mouse.click(&mut app, corner(0.0));
         assert!(!app.s.xy);
-        app.on_exit();
+        app.close();
     }
 
     #[test]

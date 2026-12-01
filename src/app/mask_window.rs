@@ -1,5 +1,6 @@
 //! The mask test's window, its drawing on the screen, and what a failure does.
 
+use super::tool_window::contents;
 use super::*;
 use crate::mask::{Envelope, KEPT_FAILURES, Zone};
 
@@ -128,13 +129,21 @@ impl OscApp {
             self.drawing_zone = false;
             return;
         }
-        let mut open = true;
+        tool_window("Mask test").default_size([360.0, 380.0]).show(
+            self,
+            ctx,
+            |app| &mut app.show_mask,
+            Self::mask_body,
+        );
+    }
+
+    fn mask_body(&mut self, ui: &mut Ui) {
         let mut setup = self.s.mask;
         let colours = self.ui_colours();
         let pal = self.screen_pal();
         let overload = self.ui_pal().overload;
         let (mut make, mut failures) = (false, false);
-        tool_window("Mask test").open(&mut open).default_size([360.0, 380.0]).show(ctx, |ui| {
+        contents(ui, |ui| {
             egui::Grid::new("mask_grid").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
                 ui.label("Channel");
                 ui.horizontal(|ui| {
@@ -246,7 +255,6 @@ impl OscApp {
             );
         });
         self.s.mask = setup;
-        self.show_mask = open;
         if make {
             self.make_mask();
         }

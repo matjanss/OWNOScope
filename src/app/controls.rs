@@ -969,6 +969,7 @@ impl OscApp {
                             if ui.small_button("Reset").clicked() {
                                 self.spectrum_hold.clear();
                                 self.held_up_to = 0;
+                                self.spectra.forget_held();
                             }
                         }
                     });

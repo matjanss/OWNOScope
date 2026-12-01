@@ -1,5 +1,6 @@
 //! Auto set, files, device log and screenshot mode.
 
+use super::tool_window::contents;
 use super::*;
 use crate::autorange::Follow;
 use crate::convert::{FORMATS, Format};
@@ -318,8 +319,11 @@ impl OscApp {
     }
 
     pub(super) fn log_window(&mut self, ctx: &egui::Context) {
-        let mut open = self.show_log;
-        tool_window("Device log").open(&mut open).default_size([640.0, 360.0]).show(ctx, |ui| {
+        tool_window("Device log").default_size([640.0, 360.0]).show(self, ctx, |app| &mut app.show_log, Self::log_body);
+    }
+
+    fn log_body(&mut self, ui: &mut Ui) {
+        contents(ui, |ui| {
             let lines: Vec<String> = self.shared.log.lock().unwrap().iter().cloned().collect();
             ui.horizontal(|ui| {
                 if ui.button("Copy all").clicked() {
@@ -339,7 +343,6 @@ impl OscApp {
                 }
             });
         });
-        self.show_log = open;
     }
 
     pub(super) fn handle_screenshot(&mut self, ctx: &egui::Context) {

@@ -1,6 +1,7 @@
 //! One reading over many captures: a chart of its value against time and a histogram
 //! of how often each value came.
 
+use super::tool_window::contents;
 use super::*;
 
 /// `TrendOf::trace` for the delay between edges; 0 and 1 are the channels.
@@ -191,12 +192,15 @@ impl OscApp {
         if !self.show_trend {
             return;
         }
-        let mut open = true;
+        tool_window("Trend").default_size([560.0, 420.0]).show(self, ctx, |app| &mut app.show_trend, Self::trend_body);
+    }
+
+    fn trend_body(&mut self, ui: &mut Ui) {
         let mut of = self.s.trend;
         let mut save = None;
         let colours = self.screen_colours();
         let pal = self.screen_pal();
-        tool_window("Trend").open(&mut open).default_size([560.0, 420.0]).show(ctx, |ui| {
+        contents(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
                 for c in 0..2 {
                     ui.selectable_value(&mut of.trace, c, self.st().channel_label(c));
@@ -262,7 +266,6 @@ impl OscApp {
             });
         });
         self.s.trend = of;
-        self.show_trend = open;
         if let Some((text, name)) = save {
             self.save_text(text, name);
         }

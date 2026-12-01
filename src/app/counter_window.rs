@@ -1,5 +1,6 @@
 //! The frequency counter window.
 
+use super::tool_window::contents;
 use super::*;
 use crate::counter::{self, Counter};
 
@@ -63,53 +64,57 @@ impl OscApp {
             return;
         }
         self.collect_counter();
-        let mut open = true;
+        tool_window("Frequency counter").default_pos([520.0, 90.0]).default_size([360.0, 220.0]).show(
+            self,
+            ctx,
+            |app| &mut app.show_counter,
+            Self::counter_body,
+        );
+    }
+
+    fn counter_body(&mut self, ui: &mut Ui) {
         let warning = self.ui_pal().overload;
         let colours = self.ui_colours();
-        tool_window("Frequency counter").default_pos([520.0, 90.0]).open(&mut open).default_size([360.0, 220.0]).show(
-            ctx,
-            |ui| {
-                let v = &mut self.counter;
-                ui.horizontal(|ui| {
-                    for c in 0..2 {
-                        let name = self.s.settings.channel_label(c);
-                        ui.selectable_value(&mut v.channel, c, RichText::new(name).color(colours.ch(c)));
-                    }
-                    ui.separator();
-                    ui.label("Gate");
-                    for g in GATES {
-                        ui.selectable_value(&mut v.gate, g, fmt_knob(g, "s"));
-                    }
-                });
-                let total = v.counter.total();
-                let main = total.map_or("--".into(), |t| counter::text(t.hz, t.sigma));
-                ui.label(RichText::new(main).monospace().size(28.0));
-                match total {
-                    Some(t) => ui.label(format!(
-                        "± {}   from {} periods in {} captures",
-                        fmt_si(t.sigma, "Hz"),
-                        t.periods,
-                        t.captures
-                    )),
-                    None => ui.label(""),
-                };
-                if let Some(why) = v.problem {
-                    ui.label(RichText::new(why).color(warning));
+        contents(ui, |ui| {
+            let v = &mut self.counter;
+            ui.horizontal(|ui| {
+                for c in 0..2 {
+                    let name = self.s.settings.channel_label(c);
+                    ui.selectable_value(&mut v.channel, c, RichText::new(name).color(colours.ch(c)));
                 }
-                if ui.button("Reset").clicked() {
-                    v.counter.clear();
+                ui.separator();
+                ui.label("Gate");
+                for g in GATES {
+                    ui.selectable_value(&mut v.gate, g, fmt_knob(g, "s"));
                 }
-                ui.label(
-                    RichText::new(
-                        "More periods on screen and a longer gate give finer readings. ± is the scatter of the \
+            });
+            let total = v.counter.total();
+            let main = total.map_or("--".into(), |t| counter::text(t.hz, t.sigma));
+            ui.label(RichText::new(main).monospace().size(28.0));
+            match total {
+                Some(t) => ui.label(format!(
+                    "± {}   from {} periods in {} captures",
+                    fmt_si(t.sigma, "Hz"),
+                    t.periods,
+                    t.captures
+                )),
+                None => ui.label(""),
+            };
+            if let Some(why) = v.problem {
+                ui.label(RichText::new(why).color(warning));
+            }
+            if ui.button("Reset").clicked() {
+                v.counter.clear();
+            }
+            ui.label(
+                RichText::new(
+                    "More periods on screen and a longer gate give finer readings. ± is the scatter of the \
                          edges; the accuracy is that of the scope's clock. A signal faster than half the sample \
                          rate reads wrong.",
-                    )
-                    .weak()
-                    .small(),
-                );
-            },
-        );
-        self.show_counter = open;
+                )
+                .weak()
+                .small(),
+            );
+        });
     }
 }

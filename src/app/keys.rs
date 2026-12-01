@@ -3,6 +3,7 @@
 use egui::{Key, Modifiers};
 
 use super::controls::level_to_signal;
+use super::tool_window::contents;
 use super::*;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -168,8 +169,16 @@ impl OscApp {
     }
 
     pub(super) fn keys_window(&mut self, ctx: &egui::Context) {
-        let mut open = self.show_keys;
-        tool_window("Keyboard shortcuts").open(&mut open).fixed([380.0, 460.0]).show(ctx, |ui| {
+        tool_window("Keyboard shortcuts").fixed([380.0, 460.0]).show(
+            self,
+            ctx,
+            |app| &mut app.show_keys,
+            Self::keys_body,
+        );
+    }
+
+    fn keys_body(&mut self, ui: &mut Ui) {
+        contents(ui, |ui| {
             egui::Grid::new("keys").num_columns(2).striped(true).spacing([18.0, 3.0]).show(ui, |ui| {
                 for (key, what) in HELP {
                     ui.label(RichText::new(key).monospace());
@@ -178,7 +187,6 @@ impl OscApp {
                 }
             });
         });
-        self.show_keys = open;
     }
 }
 
@@ -240,8 +248,7 @@ mod tests {
         // Ctrl+S and the like are not ours.
         press(&mut app, Key::Space, Modifiers::CTRL);
         assert!(app.st().running);
-        use eframe::App as _;
-        app.on_exit();
+        app.close();
     }
 
     #[test]
