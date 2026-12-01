@@ -31,9 +31,14 @@ pub struct Recorder {
 fn programs() -> Vec<(&'static str, Vec<String>)> {
     let rate = format!("{RATE:.0}");
     let words = |list: &[&str]| list.iter().map(|w| w.to_string()).collect::<Vec<_>>();
-    let sox = ["-q", "-t", "raw", "-b", "16", "-e", "signed-integer", "-L", "-c", "2", "-r", &rate, "-"];
+    // Sound comes in pieces, and a capture can only follow a new one: left to itself a
+    // recorder hands over about eight a second.
+    let sox =
+        ["-q", "--buffer", "4096", "-t", "raw", "-b", "16", "-e", "signed-integer", "-L", "-c", "2", "-r", &rate, "-"];
     if cfg!(target_os = "linux") {
         let mut alsa = words(&["-q", "-t", "raw", "-f", "S16_LE", "-c", "2", "-r", &rate]);
+        // A piece every 20 ms, with room for ten.
+        alsa.extend(words(&["--period-time=20000", "--buffer-time=200000"]));
         // Another input than the system's usual one.
         if let Ok(device) = std::env::var("OWNOSCOPE_SOUND_DEVICE") {
             alsa.extend(["-D".into(), device]);
@@ -57,8 +62,8 @@ fn programs() -> Vec<(&'static str, Vec<String>)> {
         ]);
         vec![("rec", words(&sox)), ("ffmpeg", ffmpeg)]
     } else {
-        let mut from_default = words(&["-q", "-t", "waveaudio", "-d"]);
-        from_default.extend(words(&sox[1..]));
+        let mut from_default = words(&["-q", "--buffer", "4096", "-t", "waveaudio", "-d"]);
+        from_default.extend(words(&sox[3..]));
         vec![("sox", from_default)]
     }
 }
