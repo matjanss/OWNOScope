@@ -106,23 +106,23 @@ Runs after 20. The list below is the user's review of the windows of runs 19 and
 control changes its page in docs/ and needs its German and French lines.
 
 Drop-downs and menus (do first, several items depend on it):
-- [ ] Bug: no drop-down inside a "..." menu works; picking one closes the menu. Seen with
+- [x] Bug: no drop-down inside a "..." menu works; picking one closes the menu. Seen with
       probe, filter, cut-off, the timebase menu (acquire, average) and the multi port's
       trigger out. Cause? `ui_kit::popup` is an `egui::Popup`, and egui keeps one popup
       open at a time, so the `ComboBox` inside replaces it. Fix once in `ui_kit` and check
       every `ComboBox` and menu in all three card menus (video sync and sensitivity too)
 
 Top bar and Tools:
-- [ ] Remove the OWNO logo from the top left
-- [ ] Bug: Run/Stop changes width when clicked, so the buttons after it move. One width
+- [x] Remove the OWNO logo from the top left
+- [x] Bug: Run/Stop changes width when clicked, so the buttons after it move. One width
       for both words, in all three languages
-- [ ] Take **Software trigger** out of Tools (menu and rail, both made by
+- [x] Take **Software trigger** out of Tools (menu and rail, both made by
       `inspector::tools`). Goes with the Trigger pane item below
-- [ ] Help menu: a link to the documentation on GitHub
+- [x] Help menu: a link to the documentation on GitHub
       (https://github.com/matjanss/OWNOScope/tree/main/docs)
 
 Scope screen:
-- [ ] Bug: the readout at the mouse pointer keeps changing size, e.g. when the last
+- [x] Bug: the readout at the mouse pointer keeps changing size, e.g. when the last
       decimal is zero or the level moves around 0 (-0.x, +x). Pad the numbers: fixed
       decimals, room kept for the sign, so the box holds its width. Cause? `fmt_unit` /
       `fmt_si` change with sign, unit prefix and magnitude (`pointer_lines`,

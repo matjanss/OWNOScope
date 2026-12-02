@@ -4,6 +4,9 @@ use super::ui_kit::{self, icon_button};
 use super::*;
 use crate::lang::{fill, tr};
 
+/// The manual, for the Help menu.
+const DOCS: &str = "https://github.com/matjanss/OWNOScope/tree/main/docs";
+
 impl OscApp {
     pub(super) fn top_bar(&mut self, ui: &mut Ui) {
         let pal = self.ui_pal();
@@ -11,12 +14,15 @@ impl OscApp {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
             ui.add_space(2.0);
-            self.mark.show(ui, 28.0);
-            ui.add_space(6.0);
             let running = self.st().running;
             let (icon, txt, col) =
                 if running { (icons::STOP, tr("Stop"), pal.stop) } else { (icons::PLAY, tr("Run"), pal.run) };
-            if ui_kit::text_button(ui, pal, Some(icon), txt, Some(col))
+            // One width for both words, so the buttons after it stay where they are.
+            let width = [(icons::STOP, tr("Stop")), (icons::PLAY, tr("Run"))]
+                .map(|(i, word)| ui_kit::text_button_width(ui, i, word))
+                .into_iter()
+                .fold(0.0, f32::max);
+            if ui_kit::run_button(ui, icon, txt, col, width)
                 .on_hover_text(tr("Start or stop live capture (space bar)"))
                 .clicked()
             {
@@ -57,6 +63,9 @@ impl OscApp {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let help = icon_button(ui, pal, icons::QUESTION, tr("Help"), false);
                 egui::Popup::menu(&help).show(|ui| {
+                    if ui.button(tr("Documentation (GitHub)")).on_hover_text(DOCS).clicked() {
+                        ui.ctx().open_url(egui::OpenUrl::new_tab(DOCS));
+                    }
                     if ui.button(tr("Keyboard shortcuts")).on_hover_text(tr("Keyboard shortcuts (F1)")).clicked() {
                         self.show_keys = !self.show_keys;
                     }

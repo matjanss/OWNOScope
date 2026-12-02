@@ -121,12 +121,6 @@ pub(super) fn tools() -> [Vec<Tool>; 3] {
             shown: |a| &mut a.show_search,
         },
         Tool {
-            icon: i::FUNCTION,
-            label: tr("Software trigger…"),
-            hint: tr("Runts, windows and more: keep only the captures that match"),
-            shown: |a| &mut a.show_soft,
-        },
-        Tool {
             icon: i::WAVE_SQUARE,
             label: tr("Probe compensation…"),
             hint: tr("Judge a square wave while turning a probe's screw"),

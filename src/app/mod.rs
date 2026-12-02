@@ -559,7 +559,6 @@ pub struct OscApp {
     show_spectrogram: bool,
     spectrogram: spectrogram_window::Spectrogram,
     wordmark: brand::Wordmark,
-    mark: brand::Mark,
     show_counter: bool,
     counter: counter_window::CounterView,
     probe_help: probe_window::ProbeHelp,
@@ -774,7 +773,6 @@ impl OscApp {
             show_spectrogram: false,
             spectrogram: Default::default(),
             wordmark: Default::default(),
-            mark: Default::default(),
             show_counter: false,
             counter: Default::default(),
             probe_help: Default::default(),
@@ -2638,19 +2636,28 @@ mod tests {
     fn the_pointer_reads_levels_and_distances() {
         let s = Saved { math: MathOp::Add, cursor_mode: CursorMode::Time, cursor_t: [1e-4, 5e-4], ..Saved::default() };
         let mut app = draw(s, [1360.0, 820.0]);
-        let text = |app: &OscApp| app.pointer_lines(3e-4, 1.5).into_iter().map(|l| l.0).collect::<Vec<_>>();
+        // The numbers are padded to hold their width: compared without that.
+        let text = |app: &OscApp| {
+            let words = |l: String| l.split_whitespace().collect::<Vec<_>>().join(" ");
+            app.pointer_lines(3e-4, 1.5).into_iter().map(|l| words(l.0)).collect::<Vec<_>>()
+        };
+        let widths = |t: f64, div: f64| -> Vec<usize> {
+            app.pointer_lines(t, div).iter().map(|l| l.0.chars().count()).collect()
+        };
+        assert_eq!(widths(3e-4, 1.5), widths(-9e-4, -0.5000001));
+        assert_eq!(widths(3e-4, 1.5), widths(0.0, 0.0));
         let lines = text(&app);
         assert_eq!(lines[0], "t 300.0 µs");
-        assert_eq!(lines[1], "from T1 +200.0 µs  T2 -200.0 µs");
+        assert_eq!(lines[1], "from T1 +200.0 µs T2 -200.0 µs");
         // CH1 has its zero half a division up, at 1 V/div; the demo is at 5 V here or at 0 V.
-        assert!(lines[2].starts_with("CH1 here 1.000 V  signal "), "{}", lines[2]);
-        assert!(lines[3].starts_with("CH2 here 5.000 V  signal "), "{}", lines[3]);
-        assert!(lines[4].starts_with("Math here 1.500 V  signal "), "{}", lines[4]);
+        assert!(lines[2].starts_with("CH1 here 1.000 V signal "), "{}", lines[2]);
+        assert!(lines[3].starts_with("CH2 here 5.000 V signal "), "{}", lines[3]);
+        assert!(lines[4].starts_with("Math here 1.500 V signal "), "{}", lines[4]);
         app.s.cursor_mode = CursorMode::Volts;
         app.s.cursor_v = [0.0, 3.0];
         app.s.settings.ch[1].on = false;
         let lines = text(&app);
-        assert_eq!(lines.last().unwrap(), "from V1 +1.000 V  V2 -2.000 V");
+        assert_eq!(lines.last().unwrap(), "from V1 +1.000 V V2 -2.000 V");
         assert!(!lines.iter().any(|l| l.starts_with("CH2")));
     }
 
