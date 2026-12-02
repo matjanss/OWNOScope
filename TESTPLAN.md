@@ -261,6 +261,15 @@ not wait for it.
 
 <!-- added per feature below -->
 
+### Demo signals for the windows (2026-12-02)
+Without a scope, windows get a demo signal and timebase of their own (`src/demo.rs`
+`Scene`, `src/app/demo_scene.rs`; table in docs/overview.md). Automated: the counter,
+eye, jitter, power, UART, I2C, SPI, mask and search each read their signal; settings
+come back and are not saved. Screenshots of the windows on the demo signal.
+- [ ] With the scope unplugged: open and close windows in turn, also two at once. Do
+      the settings come back? With the scope plugged in, opening a window changes
+      nothing.
+
 ### Review of run 22 (2026-12-02)
 Live readouts keep their width (fixed number of characters in the fixed-width font):
 spectrum boxes and pointer, cursor boxes, measurement table and delay line, power, eye,

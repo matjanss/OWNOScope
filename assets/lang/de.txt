@@ -2503,3 +2503,6 @@ Auf einen Puls triggern, dessen Breite
 
 Trigger on an edge whose time is
 Auf eine Flanke triggern, deren Dauer
+
+Demo signal and settings for this window; closing it puts them back.
+Demosignal und Einstellungen für dieses Fenster; beim Schließen werden sie zurückgesetzt.

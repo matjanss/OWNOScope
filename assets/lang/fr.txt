@@ -2503,3 +2503,6 @@ Déclencher sur une impulsion dont la largeur est
 
 Trigger on an edge whose time is
 Déclencher sur un front dont la durée est
+
+Demo signal and settings for this window; closing it puts them back.
+Signal de démonstration et réglages pour cette fenêtre ; sa fermeture les rétablit.

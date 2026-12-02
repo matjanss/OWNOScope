@@ -107,6 +107,32 @@ Under "Scope connection" in the **Capture** tab you choose where signals come
 from: **Auto** (the scope when plugged in, otherwise the demo signal), **Scope only**,
 **Demo** or **Sound input**.
 
+## Trying it without a scope
+
+The demo signal is a 1 kHz logic square wave on CH1 and a delayed, smoothed copy on CH2:
+enough for the spectrum, zoom, XY and the readings. Windows that need something else get
+a signal of their own when opened, with a timebase that shows it. Closing the window puts
+the standard signal and your settings back; what you changed meanwhile stays. With
+several open, the one opened last decides. This happens only on the demo signal.
+
+| Open | The demo signal becomes | Also set |
+| --- | --- | --- |
+| Spectrogram | A tone on CH1 that steps between 500 Hz and 8 kHz | 2 ms/div, 12.5 kHz across the picture |
+| Eye diagram | Random bits at 100 kbit/s | 20 µs/div |
+| Jitter | 20 kHz with edges that come early and late | 20 µs/div |
+| Power | 50 Hz on CH1, a lagging, distorted current on CH2 | 20 ms/div, 1 V/div, CH2 shows Amps |
+| Bode plot (not Sweep) | A square wave, and the same through a 3 kHz low-pass | 200 µs/div |
+| Frequency counter | 12.5 kHz | 50 µs/div |
+| Probe compensation | A probe that goes from over- to under-compensated and back | 200 µs/div |
+| Mask test | The square wave with a spike now and then | 200 µs/div |
+| Search | Short pulses and runts among the periods | 200 µs/div |
+| Trend, Logger | Frequency and amplitude that wander | 200 µs/div |
+| Decode: UART | "Hello!" on CH1 and "OWNO" on CH2, 9600 baud | 1 ms/div |
+| Decode: I2C | A write to address 50: 00 A5 FF (SCL on CH1) | 50 µs/div |
+| Decode: SPI | A5 3C 0F (clock on CH1) | 50 µs/div |
+
+The other decoders have no demo signal.
+
 ## Mouse
 
 | Action | Effect |
