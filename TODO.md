@@ -24,7 +24,7 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 | Run | Subject | Needs |
 | --- | --- | --- |
 | 16 | Bugs and shaky bench cases | scope and generator |
-| 21 | UI polish: the fix list, then the other windows on `ui_kit` | the user's list |
+| 22 | UI polish: the other windows on `ui_kit` | nothing |
 
 ### Run 16: bugs and shaky bench cases
 Of little weight, some perhaps no bugs at all; the auto set ones are well known (decided
@@ -91,25 +91,88 @@ theme, the four accents). Commit each item on `ui-polish`; do not push.
 - [x] Pixel comparison with the mockup (`tools/docshots.py`), new docs pictures (compared by
       screenshots; only the three pictures that need no generator were retaken, the rest is
       under "Your tests" in TESTPLAN.md)
-The remaining windows are Run 21.
+The remaining windows are Run 22.
 
-Left different from the mockup, for the list of Run 21 if wanted: the steppers show a
+Left different from the mockup (not on the user's list for Run 21): the steppers show a
 drop-down arrow; the channel cards have no ×1/×10 and Invert row (behind "..."); the
 sliders and Stop icon are egui's and Phosphor's outline ones; the zoom, spectrum and XY
 plots keep their old margins and labels; the inspector is wider than 420 px where an
 older saved width says so.
 
-### Run 21: UI polish, the fix list and the other windows (branch `ui-polish`)
-Runs after 20, in one go, so that changes to `ui_kit` are made once. The user collects
-what is wrong or missing in the windows of runs 19 and 20 (and anything else) and hands
-the list over before this run starts; it goes in as the first items below.
-- [ ] The user's list: bugs and improvements in the inspector, top bar, rail, screen
-      overlay and measurements (items added here when the list arrives)
-- [ ] `ui_kit` gaps the list or the next items show (tooltips on `segmented` choices,
+### Run 21: UI polish, the fix list (branch `ui-polish`)
+Done 2026-12-02. Notes: the "..." menu is now an `egui::Area` of its own (`ui_kit::popup`),
+the V/div, time/div and protocol drop-downs are a button with a list (`ui_kit::select`);
+the inspector starts at 336 points (least 320), under a new panel id so that saved
+widths are dropped; `nothing_widens_the_inspector` checks every tab, trigger tab, kind
+and language at 320. At 900x560 the cards fill the height and the tabs need a scroll.
+Run 22 redoes the Display, Capture and Decode bodies, which here only got rows that
+wrap. The list below is the user's review of the windows of runs 19 and 20
+(2026-12-02). "Cause?" notes come from reading the code and are **not verified**: reproduce each bug first. A changed
+control changes its page in docs/ and needs its German and French lines.
+
+Drop-downs and menus (do first, several items depend on it):
+- [x] Bug: no drop-down inside a "..." menu works; picking one closes the menu. Seen with
+      probe, filter, cut-off, the timebase menu (acquire, average) and the multi port's
+      trigger out. Cause? `ui_kit::popup` is an `egui::Popup`, and egui keeps one popup
+      open at a time, so the `ComboBox` inside replaces it. Fix once in `ui_kit` and check
+      every `ComboBox` and menu in all three card menus (video sync and sensitivity too)
+
+Top bar and Tools:
+- [x] Remove the OWNO logo from the top left
+- [x] Bug: Run/Stop changes width when clicked, so the buttons after it move. One width
+      for both words, in all three languages
+- [x] Take **Software trigger** out of Tools (menu and rail, both made by
+      `inspector::tools`). Goes with the Trigger pane item below
+- [x] Help menu: a link to the documentation on GitHub
+      (https://github.com/matjanss/OWNOScope/tree/main/docs)
+
+Scope screen:
+- [x] Bug: the readout at the mouse pointer keeps changing size, e.g. when the last
+      decimal is zero or the level moves around 0 (-0.x, +x). Pad the numbers: fixed
+      decimals, room kept for the sign, so the box holds its width. Cause? `fmt_unit` /
+      `fmt_si` change with sign, unit prefix and magnitude (`pointer_lines`,
+      `pointer_readout` in `screen.rs`); the other live readouts may need the same
+- [x] Bug: moving the trigger level changes the width of the inspector. Nothing in it may
+      do that. Cause? the Level slider and value box in `trigger_box`: the box grows with
+      its text and pushes the card wider
+
+Inspector:
+- [x] 20 to 25 % narrower at start-up (decided 2026-12-02: 20 % is fine too). Today
+      `default_size` 420, `min_size` 380 (`app/mod.rs`), so about 315 to 335 with a lower
+      minimum; a width saved by an older version must not keep it wide. Everything must
+      fit comfortably with the added controls below, also in German and French: check
+      with screenshots after those are in, and pick the width in that range
+- [x] CH cards: probe setting (×1, ×10, other ratios) on the card itself, removed from
+      the "..." menu
+- [x] CH cards: **Auto** (auto range) to the right of the V/div drop-down, removed from
+      the "..." menu
+- [x] CH cards: a small **0** button beside the Pos value; remove "Position: Centre" from
+      the "..." menu
+- [x] V/div and time/div: the chosen value centred in the drop-down, the entries of the
+      open list left-aligned (`ui_kit::stepper` / `select`)
+- [x] Timebase and Trigger cards each over the full width, Trigger under Timebase
+      (decided 2026-12-02). In the Timebase card, Pos goes on the same line and at the
+      same height as the time/div drop-down, so the card stays low and tidy. The channel
+      cards stay side by side. Check that the tab body below still gets enough room
+      (also at 900x560)
+- [x] Trigger pane: three tabs, **Regular**, **Alternate** and **Software**, instead of
+      Alternate in the "..." menu and the software trigger's own window. All settings of
+      the software trigger go into the pane (`softtrig_window.rs`, including zones drawn
+      on the screen), then remove the window. The software trigger picks from the
+      captures of the scope's trigger, so choosing its tab must leave that trigger set
+      and visible. Then try every source, type, mode and edge combination, with the scope
+- [x] Remove the **Measure** tab. Its settings (readings to show, statistics, delay and
+      its channels and edges) open from a button in the measurements card under the screen
+- [x] **Decode** tab: choose the protocol from a drop-down, not a row of buttons
+
+### Run 22: UI polish, the remaining windows (branch `ui-polish`)
+Runs after 21, so that these windows use `ui_kit` as the fixes leave it. The software
+trigger's window is not among them: run 21 moves it into the Trigger pane.
+- [ ] `ui_kit` gaps these windows and run 21 show (tooltips on `segmented` choices,
       which Run 19 lost; a select with search; a labelled row/grid helper)
 - [ ] Analysis windows: spectrogram, eye, jitter, power, Bode, counter, probe
       compensation (`*_window.rs`): cards, selects, slider rows, chips, toggles
-- [ ] Tool windows: mask test, logger, search, software trigger, trend: same
+- [ ] Tool windows: mask test, logger, search, trend: same
 - [ ] Inspector tabs not yet redone: Cursors & Math, Decode (all protocols), Display
       (views, references), Capture (history, connection): cards and `ui_kit` widgets
 - [ ] Preferences pages, calibration, self-test and firmware dialogs, file dialogs'

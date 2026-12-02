@@ -7,10 +7,9 @@
 ![Readings with statistics: mean, minimum, maximum and deviation of each reading, and the phase between the channels.](../images/readings.png)
 
 The table under the screen shows values computed from each capture, a row per channel
-and one for the math trace. The chips under **Show** in the **Measure** tab pick which are
-shown; "Standard set" returns to the usual ones. With many readings in a narrow window the
-table scrolls sideways. "Gated" at its top left means that only the stretch between the
-cursors is read.
+and one for the math trace. The sliders button at the table's top left opens the settings of the
+measurements: the chips under **Show** pick which are shown; "Standard set" returns to the usual ones. With many readings in a narrow window the
+table scrolls sideways. "Gated" under the table means that only the stretch between the cursors is read.
 
 Readings are made from **the part of the capture on screen** (or between the cursors,
 see below).
@@ -48,7 +47,7 @@ see below).
 
 ## Statistics
 
-Switch on **Statistics** in the **Measure** tab to collect the mean, minimum, maximum and standard deviation (σ) of
+Switch on **Statistics** in the measurements settings (the sliders button) to collect the mean, minimum, maximum and standard deviation (σ) of
 every reading over the triggered captures. This shows how much a value varies, which a
 single capture cannot. **Reset** (on the delay line) clears all statistics. Overloaded captures and a moving
 roll-mode trace are not counted.
@@ -96,7 +95,7 @@ Measures the time from an edge on one channel to the next edge on the other (or 
 same) channel, both taken half way up the signal: the delay through a gate or filter,
 the time between a command and its answer.
 
-With **Delay measurement** on in the **Measure** tab choose **From** (channel, rising or falling) and **To
+With **Delay measurement** on in the measurements settings choose **From** (channel, rising or falling) and **To
 next** (channel, rising or falling). The edge nearest the trigger point is the starting
 one. The result appears on a line under the table: the latest delay, its recent course, and
 the mean, σ, number of captures, minimum and maximum, as many as fit (point at one to see

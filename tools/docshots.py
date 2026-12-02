@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parent.parent
 BIN = ROOT / "target/release/ownoscope"
 OUT = ROOT / "docs/images"
 PARTS = Path(tempfile.gettempdir()) / "ownoscope-docshots"
-SCREEN = (60, 53, 906, 690)  # the plot area
+SCREEN = (60, 53, 1016, 692)  # the plot area
 WHOLE = None
 
 # Units: vdiv_idx 0..9 = 5 mV .. 5 V; tdiv in seconds.
@@ -45,6 +45,16 @@ def shot(name, gen=(), setup=None, views="", crop=WHOLE, moves=(), env=None, lig
 
 
 # ---- Overview, channels, acquisition ----
+DEMO = {"OWNOSCOPE_NOLIVE": "1"}
+shot("overview", env=DEMO)
+shot("spectrum", setup={"fft": True}, env=DEMO)
+shot("zoom", setup={"zoom": True, "settings": {"tdiv": 2e-3}}, env=DEMO)
+shot(
+    "decoding",
+    ["clear", "i2c 50 w 00 a5 ff", "run period=2ms"],
+    {"decode_on": True, "protocol": "I2c", "logic_trace": True, "settings": {"tdiv": 5e-5}},
+    env={"OWNOSCOPE_TAB": "decode"},
+)
 shot("filter", ["pair 1k"], PAIR_FILTER, crop=SCREEN)
 shot(
     "roll",
@@ -98,7 +108,8 @@ shot(
 shot(
     "decode-onewire",
     ["clear", "onewire 1 cc 44", "run period=20ms"],
-    {"decode_on": True, "protocol": "OneWire", "settings": {"tdiv": 5e-4}},
+    # The holdoff keeps the trigger on the reset pulse that starts a message.
+    {"decode_on": True, "protocol": "OneWire", "settings": {"tdiv": 5e-4, "trigger": {"slope": "Falling", "holdoff": 0.012}}},
     crop=SCREEN,
 )
 
@@ -117,8 +128,8 @@ shot("eye", ["clear", "uart 1 100000 8N1 55 aa 3c c3 0f f0 96 69 55 aa", "run pe
 
 # ---- More: acquisition ----
 PEAK = ["clear", "pulse 1 150ns 1ms", "run period=20ms"]
-shot("_peak-sample", PEAK, {"settings": {"tdiv": 5e-3, "trigger": {"mode": "Normal"}}}, crop=(52, 45, 914, 400))
-shot("_peak-peak", PEAK, {"settings": {"tdiv": 5e-3, "acquire": "Peak", "trigger": {"mode": "Normal"}}}, crop=(52, 45, 914, 400))
+shot("_peak-sample", PEAK, {"settings": {"tdiv": 5e-3, "trigger": {"mode": "Normal"}}}, crop=(52, 45, 1024, 400))
+shot("_peak-peak", PEAK, {"settings": {"tdiv": 5e-3, "acquire": "Peak", "trigger": {"mode": "Normal"}}}, crop=(52, 45, 1024, 400))
 JOINS = {"peak-detect": ["_peak-sample", "_peak-peak"]}
 
 # ---- Display ----

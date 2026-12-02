@@ -486,17 +486,17 @@ impl OscApp {
         let st = self.st();
         let colours = self.screen_colours();
         let pal = self.screen_pal();
-        let mut lines = vec![(format!("t {}", fmt_si(t, "s")), pal.text)];
-        let signed = |text: String| if text.starts_with('-') { text } else { format!("+{text}") };
+        // Every number takes its prefix and decimals from the scale it is read on, not
+        // from itself, so that the box keeps its width while the pointer moves.
+        let tdiv = st.tdiv();
+        let mut lines = vec![(format!("t {}", steady(Some(t), tdiv, "s", false)), pal.text)];
         if self.s.cursor_mode == CursorMode::Time {
-            let [a, b] = self.s.cursor_t.map(|c| signed(fmt_si(t - c, "s")));
+            let [a, b] = self.s.cursor_t.map(|c| steady(Some(t - c), tdiv, "s", true));
             lines.push((fill(tr("from T1 {}  T2 {}"), &[&a, &b]), pal.cursor));
         }
-        let mut trace = |name: &str, level: f64, signal: Option<f64>, unit: &str, color| {
-            let mut text = fill(tr("{} here {}"), &[&name, &fmt_unit(level, unit)]);
-            if let Some(v) = signal {
-                text.push_str(&fill(tr("  signal {}"), &[&fmt_unit(v, unit)]));
-            }
+        let mut trace = |name: &str, level: f64, signal: Option<f64>, per_div: f64, unit: &str, color| {
+            let mut text = fill(tr("{} here {}"), &[&name, &steady(Some(level), per_div, unit, false)]);
+            text.push_str(&fill(tr("  signal {}"), &[&steady(signal, per_div, unit, false)]));
             lines.push((text, color));
         };
         for c in 0..2 {
@@ -504,19 +504,19 @@ impl OscApp {
             if cs.on {
                 let signal = self.frame.as_ref().and_then(|f| f.value_at(f.ch[c].as_ref()?, t));
                 let name = st.channel_label(c);
-                trace(&name, (div - cs.offset_div) * cs.vdiv(), signal, cs.unit(), colours.ch(c));
+                trace(&name, (div - cs.offset_div) * cs.vdiv(), signal, cs.vdiv(), cs.unit(), colours.ch(c));
             }
         }
         if let Some(f) = &self.frame
             && let Some(m) = analysis::math_trace(self.s.math, f)
         {
-            trace(tr("Math"), div * m.per_div, f.value_at(&m.data, t), m.unit, colours.math());
+            trace(tr("Math"), div * m.per_div, f.value_at(&m.data, t), m.per_div, m.unit, colours.math());
         }
         if self.s.cursor_mode == CursorMode::Volts {
             let c = self.cursor_channel();
             let (per_div, offset, unit) = self.cursor_scale(c);
             let level = (div - offset) * per_div;
-            let [a, b] = self.s.cursor_v.map(|v| signed(fmt_unit(level - v, unit)));
+            let [a, b] = self.s.cursor_v.map(|v| steady(Some(level - v), per_div, unit, true));
             lines.push((fill(tr("from V1 {}  V2 {}"), &[&a, &b]), pal.cursor));
         }
         lines
@@ -654,6 +654,40 @@ fn pointer_readout(painter: &egui::Painter, pal: &theme::Palette, plot: Rect, at
         painter.galley(line, galley, color);
         line.y += below;
     }
+}
+
+/// A value for a readout that keeps its width: prefix and decimals from `per_div` (the
+/// scale's volts or seconds to a division), and room for ten divisions and a sign.
+fn steady(v: Option<f64>, per_div: f64, unit: &str, plus: bool) -> String {
+    let (factor, prefix) = match per_div.abs() * 1.00005 {
+        _ if !has_prefix(unit) => (1.0, ""),
+        a if a < 1e-9 => (1e12, "p"),
+        a if a < 1e-6 => (1e9, "n"),
+        a if a < 1e-3 => (1e6, "µ"),
+        a if a < 1.0 => (1e3, "m"),
+        a if a < 1e3 => (1.0, ""),
+        a if a < 1e6 => (1e-3, "k"),
+        _ => (1e-6, "M"),
+    };
+    let division = (per_div.abs() * factor).max(1e-3);
+    let decimals = if division >= 99.9 {
+        1
+    } else if division >= 9.99 {
+        2
+    } else {
+        3
+    };
+    let width = format!("{:.decimals$}", -10.0 * division).len();
+    let number = match v.filter(|v| v.is_finite()) {
+        Some(v) => {
+            // No "-0.000".
+            let scale = 10f64.powi(decimals as i32);
+            let x = (v * factor * scale).round() / scale + 0.0;
+            if plus { format!("{x:+.decimals$}") } else { format!("{x:.decimals$}") }
+        }
+        None => "--".into(),
+    };
+    format!("{number:>width$} {prefix}{unit}").trim_end().to_string()
 }
 
 /// What the trigger waits for, in a line.
@@ -887,5 +921,26 @@ mod tests {
         assert!(numbers([1.0, 1.0], 0.0, 4.0).is_empty());
         // Too close to tell apart.
         assert!(numbers([0.0, 1e-3], 0.0, 4.0).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod readout_tests {
+    use super::steady;
+
+    #[test]
+    fn a_readout_keeps_its_width_over_the_whole_screen() {
+        for (per_div, unit) in [(5e-3, "V"), (0.2, "V"), (1.0, "V"), (50.0, "V"), (1e-4, "s"), (2.0, "A"), (0.5, "V²")]
+        {
+            let widths: std::collections::BTreeSet<usize> = [-9.99, -1.0, -0.0004, 0.0, 0.0004, 0.5, 1.0, 9.99]
+                .into_iter()
+                .map(|d| Some(d * per_div))
+                .chain([None])
+                .flat_map(|v| [false, true].map(|plus| steady(v, per_div, unit, plus).chars().count()))
+                .collect();
+            assert_eq!(widths.len(), 1, "{per_div} {unit}: {widths:?}");
+        }
+        assert_eq!(steady(Some(-0.00001), 1.0, "V", false), "  0.000 V");
+        assert_eq!(steady(Some(0.5), 0.2, "V", true), " +500.0 mV");
     }
 }

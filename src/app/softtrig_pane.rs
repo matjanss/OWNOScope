@@ -1,17 +1,21 @@
-//! The software trigger's window, what it marks on the screen, and keeping the
-//! capture thread told.
+//! The software tab of the Trigger card, what the software trigger marks on the
+//! screen, and keeping the capture thread told.
 
-use super::controls::time_value;
-use super::tool_window::contents;
+use super::controls::{line, time_value};
+use super::screen::trigger_text;
+use super::ui_kit;
 use super::*;
 use crate::lang::{fill, tr};
 use crate::mask::Zone;
 use crate::softtrig::{self, Condition, Decoding, Field, Kind, Lasts, MAX_ZONES, Quiet, TIMES, TrigZone, Want};
 
-/// What the window says about every software trigger.
+/// What the tab says about every software trigger.
 pub(super) const FEWER: &str = "Made in software: the program looks through the captures the scope hands out and keeps \
     those that match. What happens between two captures is missed, so it catches far less often than a \
     trigger in the scope would.";
+
+/// Width of the boxes that hold a level.
+const BOX: f32 = 72.0;
 
 /// A level in the unit of a channel with `per_div` of it to a division.
 fn level<'a>(v: &'a mut f64, per_div: f64, unit: &'static str) -> egui::DragValue<'a> {
@@ -21,16 +25,14 @@ fn level<'a>(v: &'a mut f64, per_div: f64, unit: &'static str) -> egui::DragValu
 /// A level between high and low, with a button that puts it in the middle of the
 /// signal.
 fn level_row(ui: &mut Ui, name: &str, v: &mut f64, channel: ChannelSettings, meas: Option<measure::ChanMeas>) {
-    ui.label(name);
-    ui.horizontal(|ui| {
-        ui.add(level(v, channel.vdiv(), channel.unit()));
+    line(ui, name, |ui| {
+        ui_kit::value_box(ui, BOX, level(v, channel.vdiv(), channel.unit()));
         if ui.small_button("50 %").on_hover_text(tr("Middle of the signal on screen")).clicked()
             && let Some(m) = meas
         {
             *v = (m.vmin + m.vmax) / 2.0;
         }
     });
-    ui.end_row();
 }
 
 impl OscApp {
@@ -92,7 +94,7 @@ impl OscApp {
         t_to_x: &dyn Fn(f64) -> f32,
         v_to_y: &dyn Fn(usize, f64) -> f32,
     ) {
-        if self.s.soft.kind != Kind::Zone || !(self.show_soft || self.soft_on) {
+        if self.s.soft.kind != Kind::Zone || !(self.trigger_soft || self.soft_on) {
             return;
         }
         let pal = self.screen_pal();
@@ -142,27 +144,22 @@ impl OscApp {
         let meas = self.analysis.meas;
         let c = &mut self.s.soft;
         if c.kind == Kind::Zone {
-            ui.label(tr("Next zone"));
-            ui.horizontal(|ui| {
+            line(ui, tr("Next zone"), |ui| {
                 ui.selectable_value(&mut self.zone_pass, true, tr("Pass through"));
                 ui.selectable_value(&mut self.zone_pass, false, tr("Stay clear"));
             });
-            ui.end_row();
         }
         if c.kind != Kind::Pattern {
-            ui.label(tr("Channel"));
-            ui.horizontal(|ui| {
+            line(ui, tr("Channel"), |ui| {
                 for ch in 0..2 {
                     let name = RichText::new(format!("CH{}", ch + 1)).color(colours.ch(ch));
                     ui.selectable_value(&mut c.channel, ch, name);
                 }
             });
-            ui.end_row();
         }
         match c.kind {
             Kind::Protocol => {}
             Kind::Zone => {
-                ui.label("");
                 let room = c.zones.len() < MAX_ZONES;
                 let button =
                     ui.add_enabled(room, egui::Button::new(tr("Draw a zone")).selected(self.drawing_trigger_zone));
@@ -170,22 +167,20 @@ impl OscApp {
                     self.drawing_trigger_zone = !self.drawing_trigger_zone;
                     self.drawing_zone = false;
                 }
-                ui.end_row();
                 let mut remove = None;
                 for (i, z) in c.zones.iter().enumerate() {
                     let a = z.area;
                     let unit = st.ch[a.channel].unit();
-                    ui.label(RichText::new(format!("CH{}", a.channel + 1)).color(colours.ch(a.channel)));
-                    ui.horizontal(|ui| {
+                    line(ui, RichText::new(format!("CH{}", a.channel + 1)).color(colours.ch(a.channel)), |ui| {
                         let does = if z.pass { tr("through") } else { tr("clear of") };
                         let [t0, t1] = a.time.map(|t| fmt_si(t, "s"));
                         let [v0, v1] = a.level.map(|v| fmt_unit(v, unit));
-                        ui.label(RichText::new(format!("{does} {t0} to {t1}, {v0} to {v1}")).small());
                         if ui.small_button("×").on_hover_text(tr("Remove this zone")).clicked() {
                             remove = Some(i);
                         }
+                        let text = format!("{does}\n{t0} to {t1}\n{v0} to {v1}");
+                        ui.label(RichText::new(text).small());
                     });
-                    ui.end_row();
                 }
                 if let Some(i) = remove {
                     c.zones.remove(i);
@@ -193,85 +188,72 @@ impl OscApp {
                 return;
             }
             Kind::Runt => {
-                ui.label(tr("Pulse"));
-                ui.horizontal(|ui| {
+                line(ui, tr("Pulse"), |ui| {
                     ui.selectable_value(&mut c.rising, true, tr("Positive"));
                     ui.selectable_value(&mut c.rising, false, tr("Negative"));
                 });
-                ui.end_row();
             }
             Kind::Window => {
-                ui.label(tr("When it"));
-                ui.horizontal(|ui| {
+                line(ui, tr("When it"), |ui| {
                     ui.selectable_value(&mut c.enters, false, tr("Leaves"));
                     ui.selectable_value(&mut c.enters, true, tr("Enters"));
                 });
-                ui.end_row();
             }
             Kind::Timeout => {
-                ui.label(tr("Stays"));
-                ui.horizontal(|ui| {
+                line(ui, tr("Stays"), |ui| {
                     ui.selectable_value(&mut c.quiet, Quiet::Either, tr("Without an edge"));
                     ui.selectable_value(&mut c.quiet, Quiet::High, tr("High"));
                     ui.selectable_value(&mut c.quiet, Quiet::Low, tr("Low"));
                 });
-                ui.end_row();
-                ui.label(tr("Longer than"));
-                ui.add(time_value(&mut c.time, TIMES));
-                ui.end_row();
+                line(ui, tr("Longer than"), |ui| {
+                    ui_kit::value_box(ui, BOX, time_value(&mut c.time, TIMES));
+                });
                 let n = c.channel;
                 level_row(ui, tr("Level"), &mut c.levels[n], st.ch[n], meas[n]);
                 return;
             }
             Kind::Pattern => {
                 for n in 0..2 {
-                    ui.label(RichText::new(format!("CH{}", n + 1)).color(colours.ch(n)));
-                    ui.horizontal(|ui| {
+                    line(ui, RichText::new(format!("CH{}", n + 1)).color(colours.ch(n)), |ui| {
                         ui.selectable_value(&mut c.pattern[n], Want::Any, tr("Any"));
                         ui.selectable_value(&mut c.pattern[n], Want::High, tr("High"));
                         ui.selectable_value(&mut c.pattern[n], Want::Low, tr("Low"));
                     });
-                    ui.end_row();
                     if c.pattern[n] != Want::Any {
                         level_row(ui, tr("  level"), &mut c.levels[n], st.ch[n], meas[n]);
                     }
                 }
-                ui.label(tr("Lasting"));
-                ui.horizontal(|ui| {
+                line(ui, tr("Lasting"), |ui| {
                     ui.selectable_value(&mut c.lasts, Lasts::Any, tr("Any time"));
                     ui.selectable_value(&mut c.lasts, Lasts::Longer, tr("Longer"));
                     ui.selectable_value(&mut c.lasts, Lasts::Shorter, tr("Shorter"));
-                    if c.lasts != Lasts::Any {
-                        ui.add(time_value(&mut c.time, TIMES));
-                    }
                 });
-                ui.end_row();
+                if c.lasts != Lasts::Any {
+                    ui_kit::value_box(ui, BOX, time_value(&mut c.time, TIMES));
+                }
                 return;
             }
         }
         let source = st.ch[c.channel];
         let (vd, unit) = (source.vdiv(), source.unit());
-        ui.label(tr("Levels"));
-        ui.horizontal(|ui| {
-            ui.add(level(&mut c.low, vd, unit)).on_hover_text(tr("The lower level"));
+        line(ui, tr("Levels"), |ui| {
+            ui_kit::value_box(ui, BOX, level(&mut c.low, vd, unit)).on_hover_text(tr("The lower level"));
             ui.label(tr("to"));
-            ui.add(level(&mut c.high, vd, unit)).on_hover_text(tr("The upper level"));
-            let hint = tr("A quarter and three quarters of the way from the lowest to the highest value on screen");
-            if ui.small_button(tr("From signal")).on_hover_text(hint).clicked()
-                && let Some(m) = meas[c.channel]
-            {
-                c.low = m.vmin + 0.25 * (m.vmax - m.vmin);
-                c.high = m.vmin + 0.75 * (m.vmax - m.vmin);
-            }
+            ui_kit::value_box(ui, BOX, level(&mut c.high, vd, unit)).on_hover_text(tr("The upper level"));
         });
-        ui.end_row();
+        let hint = tr("A quarter and three quarters of the way from the lowest to the highest value on screen");
+        if ui.button(tr("From signal")).on_hover_text(hint).clicked()
+            && let Some(m) = meas[c.channel]
+        {
+            c.low = m.vmin + 0.25 * (m.vmax - m.vmin);
+            c.high = m.vmin + 0.75 * (m.vmax - m.vmin);
+        }
     }
 
     /// What the protocol trigger looks for. The decoder itself is set up in the
     /// side panel.
     fn protocol_rows(&mut self, ui: &mut Ui) {
-        ui.label(tr("Decoder"));
-        ui.horizontal(|ui| {
+        line(ui, tr("Decoder"), |ui| {
             egui::ComboBox::from_id_salt("soft_protocol").selected_text(tr(self.s.protocol.label())).show_ui(
                 ui,
                 |ui| {
@@ -283,101 +265,97 @@ impl OscApp {
             ui.checkbox(&mut self.s.decode_on, tr("Show"))
                 .on_hover_text(tr("Its channels, bit rate and thresholds are set under Decode in the side panel"));
         });
-        ui.end_row();
         self.s.soft.decoding.protocol = self.s.protocol;
         let field = self.s.soft.field_in_use();
-        ui.label(tr("Field"));
-        ui.horizontal(|ui| {
+        line(ui, tr("Field"), |ui| {
             for &f in Field::of(self.s.protocol) {
                 if ui.selectable_label(field == f, tr(f.label())).clicked() {
                     self.s.soft.field = f;
                 }
             }
         });
-        ui.end_row();
-        ui.label(tr("Value (hex)"));
-        ui.add(egui::DragValue::new(&mut self.s.soft.value).range(0..=0x1FFF_FFFF).hexadecimal(2, false, true));
-        ui.end_row();
+        line(ui, tr("Value (hex)"), |ui| {
+            ui.add(egui::DragValue::new(&mut self.s.soft.value).range(0..=0x1FFF_FFFF).hexadecimal(2, false, true));
+        });
         if self.s.protocol == Protocol::I2c && field == Field::Address {
-            ui.label(tr("Direction"));
-            ui.horizontal(|ui| {
+            line(ui, tr("Direction"), |ui| {
                 let read = &mut self.s.soft.read;
                 ui.selectable_value(read, None, tr("Either"));
                 ui.selectable_value(read, Some(false), tr("Write"));
                 ui.selectable_value(read, Some(true), tr("Read"));
             });
-            ui.end_row();
         }
     }
 
-    pub(super) fn soft_window(&mut self, ctx: &egui::Context) {
-        if !self.show_soft {
-            self.drawing_trigger_zone = false;
-            return;
-        }
-        // The counts move also while nothing is kept.
-        if self.soft_on && self.st().running {
+    /// The counts move also while nothing is kept.
+    pub(super) fn soft_repaint(&self, ctx: &egui::Context) {
+        if self.trigger_soft && self.soft_on && self.st().running {
             ctx.request_repaint_after(std::time::Duration::from_millis(300));
         }
-        tool_window("Software trigger").default_size([360.0, 320.0]).show(
-            self,
-            ctx,
-            |app| &mut app.show_soft,
-            Self::soft_body,
-        );
     }
 
-    fn soft_body(&mut self, ui: &mut Ui) {
-        contents(ui, |ui| {
-            if ui.checkbox(&mut self.soft_on, tr("Keep only the captures that match")).changed() && self.soft_on {
+    /// The Software tab of the Trigger card. It shows the scope's own trigger too,
+    /// whose captures it picks from.
+    pub(super) fn software_trigger(&mut self, ui: &mut Ui) {
+        let pal = self.ui_pal();
+        let small = |text: String| RichText::new(text).size(12.0).color(pal.ink2);
+        let st = self.st();
+        let source = if st.trigger.external || st.alternating() {
+            String::new()
+        } else {
+            format!("CH{} ", st.trigger.source + 1)
+        };
+        let scope = fill(tr("Scope trigger: {}"), &[&format!("{source}{}", trigger_text(st))]);
+        ui.add(egui::Label::new(small(scope)).truncate());
+        self.trigger_mode(ui);
+        ui.separator();
+        ui.horizontal_wrapped(|ui| {
+            if ui_kit::toggle(ui, pal, &mut self.soft_on).changed() && self.soft_on {
                 self.s.settings.running = true;
             }
-            egui::Grid::new("soft_grid").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
-                ui.label(tr("Look for"));
-                egui::ComboBox::from_id_salt("soft_kind")
-                    .width(180.0)
-                    .selected_text(tr(self.s.soft.kind.label()))
-                    .show_ui(ui, |ui| {
-                        for kind in Kind::ALL {
-                            ui.selectable_value(&mut self.s.soft.kind, kind, tr(kind.label()))
-                                .on_hover_text(tr(kind.hint()));
-                        }
-                    });
-                ui.end_row();
-                self.soft_rows(ui);
-            });
-            ui.separator();
-            let units = self.s.settings.ch.map(|c| c.unit());
-            ui.label(RichText::new(self.soft_condition().text(units)).semibold());
-            let c = &self.s.soft;
-            let timed = c.kind == Kind::Timeout || (c.kind == Kind::Pattern && c.lasts != Lasts::Any);
-            // A stretch longer than what is looked at can never be seen.
-            let looked = HDIVS * self.s.settings.tdiv();
-            if timed && c.time >= looked {
-                let longer = fill(
-                    tr("The time is longer than the {} on screen: choose a slower timebase."),
-                    &[&fmt_si(looked, "s")],
-                );
-                ui.label(RichText::new(longer).color(self.ui_pal().overload));
-            } else if c.kind == Kind::Timeout && !self.s.settings.roll() {
-                let hint = tr("At this timebase a stop is seen only when a capture holds it. From 500 ms/div on \
-                            (roll mode) the signal is watched without gaps.");
-                ui.label(RichText::new(hint).weak().small());
-            }
-            if self.soft_on {
-                ui.label(RichText::new(self.soft_counts()).monospace());
-            }
-            ui.label(RichText::new(tr(FEWER)).weak().small());
-            if self.s.soft.kind == Kind::Zone && self.s.settings.roll() {
-                let none = tr("No zones in roll mode: a moving trace has no trigger point to measure them from.");
-                ui.label(RichText::new(none).color(self.ui_pal().overload));
-            }
-            if self.s.settings.trigger.mode != TrigMode::Auto && !self.s.settings.roll() {
-                let narrowed =
-                    tr("In Normal and Single mode only captures the scope's own trigger fired on are looked \
-                                at. Choose Auto to look at all.");
-                ui.label(RichText::new(narrowed).weak().small());
-            }
+            ui.label(tr("Keep only the captures that match"));
         });
+        line(ui, tr("Look for"), |ui| {
+            egui::ComboBox::from_id_salt("soft_kind").width(180.0).selected_text(tr(self.s.soft.kind.label())).show_ui(
+                ui,
+                |ui| {
+                    for kind in Kind::ALL {
+                        ui.selectable_value(&mut self.s.soft.kind, kind, tr(kind.label()))
+                            .on_hover_text(tr(kind.hint()));
+                    }
+                },
+            );
+        });
+        self.soft_rows(ui);
+        let units = self.s.settings.ch.map(|c| c.unit());
+        ui.label(RichText::new(self.soft_condition().text(units)).semibold());
+        let c = &self.s.soft;
+        let timed = c.kind == Kind::Timeout || (c.kind == Kind::Pattern && c.lasts != Lasts::Any);
+        // A stretch longer than what is looked at can never be seen.
+        let looked = HDIVS * self.s.settings.tdiv();
+        if timed && c.time >= looked {
+            let longer = fill(
+                tr("The time is longer than the {} on screen: choose a slower timebase."),
+                &[&fmt_si(looked, "s")],
+            );
+            ui.label(RichText::new(longer).color(pal.overload));
+        } else if c.kind == Kind::Timeout && !self.s.settings.roll() {
+            let hint = tr("At this timebase a stop is seen only when a capture holds it. From 500 ms/div on \
+                        (roll mode) the signal is watched without gaps.");
+            ui.label(small(hint.into()));
+        }
+        if self.soft_on {
+            ui.label(RichText::new(self.soft_counts()).monospace().size(12.0));
+        }
+        ui.label(small(tr(FEWER).into()));
+        if self.s.soft.kind == Kind::Zone && self.s.settings.roll() {
+            let none = tr("No zones in roll mode: a moving trace has no trigger point to measure them from.");
+            ui.label(RichText::new(none).color(pal.overload));
+        }
+        if self.s.settings.trigger.mode != TrigMode::Auto && !self.s.settings.roll() {
+            let narrowed = tr("In Normal and Single mode only captures the scope's own trigger fired on are looked \
+                            at. Choose Auto to look at all.");
+            ui.label(small(narrowed.into()));
+        }
     }
 }

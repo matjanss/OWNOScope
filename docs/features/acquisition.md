@@ -26,10 +26,10 @@ Each channel has its own card in the inspector (**Channel 1**, **Channel 2**).
 | Channel on | Switches the channel off altogether, in the scope too. With one channel off, captures come about a third faster; the highest sample rate stays 100 MS/s. Keys 1 and 2 |
 | Name | A name shown on the screen and saved with captures and setups |
 | Volts/div | 5 mV to 5 V per division at the input; the probe ratio multiplies this |
-| Auto range | Lets the range [follow the signal](#following-the-signal) |
+| Auto | The button beside volts/div: lets the range [follow the signal](#following-the-signal) |
 | Coupling | **DC** shows the whole signal. **AC** removes the steady part, to look closely at ripple on a high level. **GND** shows where 0 V is |
-| Position | Moves the 0 V line up or down; you can also drag the marker left of the screen. The button beside it centres it |
-| Invert | Shows the signal upside down. The trigger, readings, math and export all follow |
+| Pos | Moves the 0 V line up or down; you can also drag the marker left of the screen. **0** beside the value centres it |
+| Invert | Behind the card's dots, as are Name, Shows, Filter and Correction. Shows the signal upside down. The trigger, readings, math and export all follow |
 | Probe | The attenuation of the probe: ×1, ×10 and other common ratios, or any from ×0.001 to ×100000 typed in |
 | Shows | Volts, or [amps](#measuring-current) |
 | Filter | A [software filter](#software-filter) |
@@ -87,7 +87,7 @@ implausible, try a faster timebase.
 
 ![One 150 ns pulse in 20 ms, at 5 ms/div. Above, sample mode misses it on most captures; below, peak detect shows it every time.](../images/peak-detect.png)
 
-"Acquire" in the Horizontal box chooses how samples are made.
+"Acquire", behind the dots of the Timebase card, chooses how samples are made.
 
 | Mode | How it works | Use it to |
 | --- | --- | --- |
@@ -104,7 +104,7 @@ ignores this mode.
 
 **High resolution.** Noise on a steady level falls to about a quarter, which gives
 roughly 2 bits finer steps. The bandwidth falls with it, to about 1/36 of the sample
-rate; the Horizontal card shows it. The program does the averaging itself, so at fast
+rate; the Timebase card shows it. The program does the averaging itself, so at fast
 timebases, where a screen holds few samples, the mean covers fewer, and none from
 500 ns/div on. It needs a little noise to work, and does not make levels more accurate.
 
@@ -162,12 +162,12 @@ Pressing the button again, or changing a setting while it runs, stops it.
 
 Unlike auto set, which runs once, these keep looking while the scope runs.
 
-- **Auto range** (in each channel's box) changes volts/div and position: wider as soon
+- **Auto range** (**Auto** on each channel's card) changes volts/div and position: wider as soon
   as the signal clips or outgrows the screen, back on screen when it has left it, and
   finer once it has been lower than two and a half divisions for over a second (and
   fits the finer range). It leaves the timebase alone, and ignores swings under 30 mV at
   the input, which are noise.
-- **Keep on the signal** (Trigger box) moves the trigger level to the middle of the
+- **Keep on the signal** (the dots of the Trigger card, Regular tab) moves the trigger level to the middle of the
   trigger channel's signal once it is well away from it; for the slope trigger, both
   levels. In Normal mode a capture is forced every two seconds while none arrives.
 

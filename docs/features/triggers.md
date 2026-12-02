@@ -9,11 +9,11 @@ screen every time (the **trigger point**, marked by the triangle above the scree
 
 ## Basics
 
-In the Trigger box:
+In the **Regular** tab of the Trigger card (type and holdoff are behind its three dots):
 
 | Setting | Meaning |
 | --- | --- |
-| Source | Which signal is watched: CH1, CH2, [Ext](#external) or [Alternate](#alternate) |
+| Source | Which signal is watched: CH1, CH2 or [Ext](#external); for both at once see [Alternate](#alternate) |
 | Mode | **Auto**, **Normal** or **Single**, see below |
 | Type | What to look for: Edge, Pulse, Slope or Video |
 | Level | The voltage the signal has to cross. Drag the orange marker right of the screen, or press H for half way up the signal. Up to five divisions from the centre |
@@ -103,7 +103,8 @@ voltage the port takes in the scope's manual before connecting anything.
 
 ![Alternate trigger: CH1 (1 kHz) and CH2 (3 kHz) each have their own trigger and are held still at the same time.](../images/trigger-alternate.png)
 
-**Alternate** gives each channel its own type, edge, level, width and holdoff, for two
+The **Alternate** tab of the Trigger card gives each channel its own type, edge, level,
+width and holdoff, for two
 signals that have nothing to do with each other: both stand still.
 
 - The scope has no Auto / Normal here and hands out captures whether a channel triggered
@@ -117,7 +118,9 @@ signals that have nothing to do with each other: both stand still.
 ## Software triggers
 
 The scope knows only the types above. For more, the program can look at each capture and
-keep only those that match: "Software trigger…" in the Trigger box.
+keep only those that match: the **Software** tab of the Trigger card. Opening the tab
+changes nothing in the scope's own trigger, which stays as the Regular or Alternate tab
+set it; a line at the top of the tab says what it is, with the mode under it.
 
 The scope captures as it always does (its own trigger still decides where each capture
 sits). Captures that do not match are never shown, counted, logged, mask tested or put
@@ -125,7 +128,7 @@ in the history.
 
 **They catch much less often than a trigger inside the scope would**: what happens
 between two captures is missed, and the program looks at some tens of captures a second.
-The window says how many it looked at and kept.
+The tab says how many it looked at and kept.
 
 | Kind | Keeps a capture in which |
 | --- | --- |
@@ -140,6 +143,7 @@ To use one: choose what to **look for**, set its levels or values ("From signal"
 in levels from what is on screen), and switch on "Keep only the captures that match".
 For a zone, press "Draw a zone" and drag over the screen. For a protocol trigger, set up
 the decoder's channels, bit rate and thresholds under "Serial decode" first.
+The zones stay on the screen while the Software tab is open or the software trigger on.
 
 - Only what is on screen is looked at; what matched is marked there.
 - Use Auto mode to have every capture looked at. In Normal and Single mode the scope

@@ -88,26 +88,6 @@ impl Wordmark {
     }
 }
 
-/// The round-cornered logo mark, drawn square at the size asked for.
-#[derive(Default)]
-pub(super) struct Mark(Option<(u32, TextureHandle)>);
-
-impl Mark {
-    pub(super) fn show(&mut self, ui: &mut Ui, size: f32) {
-        let pixels = ui.ctx().pixels_per_point();
-        let side = (size * pixels).round().max(1.0) as u32;
-        if self.0.as_ref().is_none_or(|m| m.0 != side) {
-            let full = image::load_from_memory(ICON).expect("the icon is a PNG").to_rgba8();
-            let small = imageops::resize(&full, side, side, FilterType::Lanczos3);
-            let image = ColorImage::from_rgba_unmultiplied([side as usize; 2], small.as_raw());
-            self.0 = Some((side, ui.ctx().load_texture("mark", image, TextureOptions::LINEAR)));
-        }
-        if let Some((_, texture)) = &self.0 {
-            ui.add(egui::Image::new((texture.id(), vec2(size, size))).alt_text("OWNO Scope"));
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
