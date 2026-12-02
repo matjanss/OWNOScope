@@ -38,8 +38,8 @@ a handy first signal.
 | Inspector (right) | Cards for **CH1** and **CH2**, **Timebase** and **Trigger**, which stay in view, and tabs below them |
 
 The channel cards hold volts per division (with **Auto**, auto range, beside it),
-coupling, the probe's ratio (picked from the list, or typed into the box beside it), the
-software filter with its cut-off, and the position of the 0 V line (**0** centres it). A
+coupling, the probe's ratio, the software filter with its cut-off (both typed into their
+box, or picked from its list), and the position of the 0 V line (**0** centres it). A
 channel that is switched off keeps its card, greyed. The name you give a channel shows on
 the screen, not on its card. The card of the trigger's source channel has an accent
 outline. The **Timebase** card holds time per division, the place of the trigger point,

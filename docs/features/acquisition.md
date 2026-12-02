@@ -31,9 +31,9 @@ keeps its card, greyed.
 | Coupling | **DC** shows the whole signal. **AC** removes the steady part, to look closely at ripple on a high level. **GND** shows where 0 V is |
 | Pos | Moves the 0 V line up or down; you can also drag the marker left of the screen. **0** beside the value centres it |
 | Invert | Behind the card's dots, as are Name, Shows and Correction. Shows the signal upside down. The trigger, readings, math and export all follow |
-| Probe | The attenuation of the probe: ×1, ×10 and other common ratios from the list, or any from ×0.001 to ×100000 typed into the box beside it (Enter takes it, Escape does not) |
+| Probe | The attenuation of the probe: ×1, ×10 and other common ratios from the list, or any from ×0.001 to ×100000: click the box and type it (Enter takes it, Escape does not), or pick one from the list behind its arrow |
 | Shows | Volts, or [amps](#measuring-current) |
-| Filter | A [software filter](#software-filter), with its **Cut-off** under it (**From** and **To** for a band): drag or type the value, or pick one from the list beside it |
+| Filter | A [software filter](#software-filter): its kind (**LP** low-pass, **HP** high-pass, **BP** band-pass, **BS** band-stop) and beside it the cut-off, which works like the probe's box: type it (such as 3k) or pick one. A band has its upper end on a second line, **To** |
 | Correction | Takes a probe's or cable's [frequency response](bode.md#probe-and-cable-correction) out of the channel |
 
 **Set the probe ratio to what the switch on the probe says.** The scope cannot tell,

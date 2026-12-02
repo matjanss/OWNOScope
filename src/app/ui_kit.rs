@@ -330,6 +330,78 @@ pub(super) fn choice_button(ui: &mut Ui, width: f32, text: &str) -> Response {
     response
 }
 
+/// A box of `width` that is typed into, with an arrow at its end that opens a list. What
+/// is typed is taken on Enter or when the box is left, not on Escape: `typed` gets it.
+/// `list` draws the choices. Returns the box's response.
+pub(super) fn type_or_pick(
+    ui: &mut Ui,
+    id: impl std::hash::Hash + std::fmt::Debug,
+    width: f32,
+    shown: &str,
+    typed: impl FnOnce(&str),
+    list: impl FnOnce(&mut Ui),
+) -> Response {
+    const ARROW: f32 = 15.0;
+    let id = ui.make_persistent_id(id);
+    let (rect, whole) = ui.allocate_exact_size(vec2(width, HEIGHT - 4.0), Sense::hover());
+    let look = ui.visuals().widgets.inactive;
+    ui.painter().rect_filled(rect, look.corner_radius, look.weak_bg_fill);
+    let words = Rect::from_min_max(rect.min, egui::pos2(rect.right() - ARROW, rect.bottom()));
+    let end = Rect::from_min_max(egui::pos2(words.right(), rect.top()), rect.max);
+
+    let edit_id = id.with("edit");
+    let kept = ui.data(|d| d.get_temp::<String>(edit_id));
+    let mut text = kept.unwrap_or_else(|| shown.to_string());
+    // A long value gets smaller before it loses its end.
+    let wide =
+        |size: f32| ui.painter().layout_no_wrap(text.clone(), FontId::proportional(size), Color32::WHITE).size().x;
+    let mut size = 14.0;
+    while size > 11.0 && wide(size) + 6.0 > words.width() {
+        size -= 0.5;
+    }
+    let edit = egui::TextEdit::singleline(&mut text)
+        .id(edit_id)
+        .frame(egui::Frame::NONE)
+        .margin(egui::Margin::symmetric(2, 0))
+        .font(FontId::proportional(size))
+        .desired_width(words.width() - 4.0)
+        .align(Align2::CENTER_CENTER);
+    let mut inner = ui.new_child(egui::UiBuilder::new().max_rect(words));
+    let field = inner.put(words, edit);
+    if field.gained_focus() {
+        // All selected, so that typing replaces it.
+        let mut state = egui::TextEdit::load_state(ui.ctx(), edit_id).unwrap_or_default();
+        let all =
+            egui::text::CCursorRange::two(egui::text::CCursor::new(0), egui::text::CCursor::new(text.chars().count()));
+        state.cursor.set_char_range(Some(all));
+        state.store(ui.ctx(), edit_id);
+    }
+    if field.has_focus() {
+        ui.painter().rect_stroke(rect, look.corner_radius, ui.visuals().selection.stroke, egui::StrokeKind::Inside);
+        ui.data_mut(|d| d.insert_temp(edit_id, text));
+    } else {
+        if field.lost_focus() && !ui.input(|i| i.key_pressed(egui::Key::Escape)) && text != shown {
+            typed(&text);
+        }
+        ui.data_mut(|d| d.remove::<String>(edit_id));
+    }
+
+    let arrow = ui.interact(end, id.with("arrow"), Sense::click());
+    let colour =
+        if arrow.hovered() || arrow.has_focus() { ui.visuals().strong_text_color() } else { look.text_color() };
+    ui.painter().text(
+        end.center(),
+        Align2::CENTER_CENTER,
+        icons::CARET_DOWN,
+        FontId::new(10.0, icons::family()),
+        colour,
+    );
+    let name = format!("{shown} {}", icons::CARET_DOWN);
+    arrow.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, &name));
+    egui::Popup::menu(&arrow).show(list);
+    whole.union(field)
+}
+
 /// A value that can be dragged or typed, in a box of a fixed width: a longer text
 /// must not push the panel wider.
 pub(super) fn value_box(ui: &mut Ui, width: f32, value: egui::DragValue<'_>) -> Response {
@@ -613,5 +685,42 @@ mod tests {
         };
         settle(&mut seen, vec![escape]);
         assert!(seen.list.is_none());
+    }
+
+    /// Typing into a `type_or_pick` replaces what it showed; Enter takes it, Escape not.
+    #[test]
+    fn a_value_is_typed_into_its_drop_down() {
+        let ctx = egui::Context::default();
+        let mut value = String::from("10");
+        let mut rect = Rect::NOTHING;
+        let mut run = |value: &mut String, events: Vec<egui::Event>| {
+            for events in [events, Vec::new()] {
+                let screen = Rect::from_min_size(egui::Pos2::ZERO, vec2(300.0, 200.0));
+                let input = egui::RawInput { screen_rect: Some(screen), events, ..Default::default() };
+                let mut out = ctx.run_ui(input, |ui| {
+                    let shown = value.clone();
+                    let take = |t: &str| *value = t.to_string();
+                    rect = type_or_pick(ui, "box", 80.0, &shown, take, |_| {}).rect;
+                });
+                out.textures_delta.clear();
+            }
+            rect
+        };
+        let key = |key| egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Default::default(),
+        };
+        let at = run(&mut value, Vec::new()).left_center() + vec2(20.0, 0.0);
+        run(&mut value, click(at));
+        run(&mut value, vec![egui::Event::Text("25".into())]);
+        run(&mut value, vec![key(egui::Key::Enter)]);
+        assert_eq!(value, "25");
+        run(&mut value, click(at));
+        run(&mut value, vec![egui::Event::Text("7".into())]);
+        run(&mut value, vec![key(egui::Key::Escape)]);
+        assert_eq!(value, "25");
     }
 }

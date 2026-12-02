@@ -232,60 +232,82 @@ pub(super) const FORMULAS: [(&str, &str); 9] = [
     ("Logic XOR", "ch1 xor ch2"),
 ];
 
-/// A cut-off frequency: typed, dragged or picked from the list. Fills the width left.
-fn cutoff_field(ui: &mut Ui, id: (&str, usize), hz: &mut f64) {
-    let name = |hz: f64| if hz > 0.0 { fmt_knob(hz, "Hz") } else { tr("Off").into() };
-    const LIST: f32 = 14.0;
-    ui.spacing_mut().item_spacing.x = 3.0;
-    // Small enough that "12.35 kHz" fits beside its label on the narrow card.
-    ui.style_mut().override_font_id = Some(egui::FontId::proportional(12.5));
-    let width = (ui.available_width() - LIST - 3.0).max(40.0);
-    let speed = (*hz * 0.01).max(1.0);
-    let drag = egui::DragValue::new(hz)
-        .speed(speed)
-        .range(0.0..=50e6)
-        .custom_formatter(|v, _| name(v))
-        .custom_parser(bode_window::parse_frequency);
-    ui_kit::value_box(ui, width, drag);
-    ui.push_id(id, |ui| {
-        let list = ui_kit::choice_button(ui, LIST, "");
-        egui::Popup::menu(&list).show(|ui| {
-            for preset in LOW_PASS {
-                ui.selectable_value(hz, preset, name(preset));
-            }
-        });
-    });
+/// A typed cut-off, such as "12k", "2.5 MHz" or "0" (off); `None` if it is not one.
+fn parse_cutoff(text: &str) -> Option<f64> {
+    if text.trim().eq_ignore_ascii_case(tr("Off")) {
+        return Some(0.0);
+    }
+    let hz = bode_window::parse_frequency(&text.replace(',', "."))?;
+    (hz.is_finite() && hz >= 0.0).then(|| hz.min(50e6))
 }
 
-/// The software filter of a channel and its cut-off, or the two of a band. `rows` says
-/// how many cut-off rows to leave room for, so that the two cards line up.
+/// A cut-off frequency: typed into its box or picked from the box's list.
+fn cutoff_box(ui: &mut Ui, id: (&str, usize), width: f32, hz: &mut f64) {
+    let name = |hz: f64| if hz > 0.0 { fmt_knob(hz, "Hz") } else { tr("Off").into() };
+    let shown = name(*hz);
+    let (mut typed, mut picked) = (None, *hz);
+    ui_kit::type_or_pick(
+        ui,
+        id,
+        width,
+        &shown,
+        |text| typed = parse_cutoff(text),
+        |ui| {
+            for preset in LOW_PASS {
+                ui.selectable_value(&mut picked, preset, name(preset));
+            }
+        },
+    )
+    .on_hover_text(tr("Type a value and press Enter, or pick one from the list"));
+    *hz = typed.unwrap_or(picked);
+}
+
+/// The two letters that stand for a filter where its name has no room, the same in every
+/// language.
+fn filter_letters(filter: Filter) -> &'static str {
+    match filter {
+        Filter::LowPass => "LP",
+        Filter::HighPass => "HP",
+        Filter::BandPass => "BP",
+        Filter::BandStop => "BS",
+    }
+}
+
+/// The software filter of a channel and its cut-off on one line; a band has its upper
+/// one on a second. `rows` says how many lines to leave room for, so that the two cards
+/// line up.
 fn filter_rows(ui: &mut Ui, pal: &theme::Palette, c: usize, ch: &mut ChannelSettings, rows: usize) {
+    const KIND: f32 = 36.0;
     let label = |ui: &mut Ui, text: &str| ui.label(RichText::new(text).size(12.5).color(pal.ink2));
+    let mut width = 0.0;
     ui.horizontal(|ui| {
         label(ui, tr("Filter"));
+        ui.spacing_mut().item_spacing.x = 4.0;
         ui.push_id(("filter", c), |ui| {
-            let width = ui.available_width().floor();
-            let button = ui_kit::choice_button(ui, width, tr(ch.filter.label()))
-                .on_hover_text(tr("Software filter, without phase shift: 3 dB down at its cut-off"));
+            let button = ui_kit::choice_button(ui, KIND, filter_letters(ch.filter)).on_hover_text(format!(
+                "{}\n{}",
+                tr(ch.filter.label()),
+                tr("Software filter, without phase shift: 3 dB down at its cut-off")
+            ));
             egui::Popup::menu(&button).show(|ui| {
                 for f in Filter::ALL {
                     ui.selectable_value(&mut ch.filter, f, tr(f.label()));
                 }
             });
         });
+        width = ui.available_width().floor();
+        cutoff_box(ui, ("cutoff", c), width, &mut ch.low_pass);
     });
-    let band = ch.filter.is_band();
-    ui.horizontal(|ui| {
-        label(ui, if band { tr("From") } else { tr("Cut-off") });
-        cutoff_field(ui, ("cutoff", c), &mut ch.low_pass);
-    });
-    if band {
+    if ch.filter.is_band() {
+        // The upper end, under the lower one.
         ui.horizontal(|ui| {
-            label(ui, tr("To"));
-            cutoff_field(ui, ("upper", c), &mut ch.upper);
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                cutoff_box(ui, ("upper", c), width, &mut ch.upper);
+                label(ui, tr("To"));
+            });
         });
     } else if rows > 1 {
-        ui.allocate_space(vec2(0.0, ui_kit::HEIGHT));
+        ui.allocate_space(vec2(0.0, ui_kit::HEIGHT - 2.0));
     }
 }
 
@@ -299,15 +321,13 @@ fn toggle_line(ui: &mut Ui, pal: &theme::Palette, text: &str, on: &mut bool) -> 
 }
 
 /// Height of the two channel cards, so that they line up.
-const CARD_HEIGHT: f32 = 240.0;
+const CARD_HEIGHT: f32 = 209.0;
 /// Widths of the boxes that hold a level and a position: fixed, so that no value moves
 /// anything or makes the panel wider.
 const LEVEL_BOX: f32 = 76.0;
 const POS_BOX: f32 = 66.0;
 /// Width of the boxes in the two columns of the Alternate tab.
 const COLUMN_BOX: f32 = 62.0;
-/// Width of the box that a probe ratio is typed into.
-const PROBE_BOX: f32 = 40.0;
 
 /// The three tabs of the Trigger card.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -329,63 +349,25 @@ fn parse_ratio(text: &str) -> Option<f64> {
     (ratio.is_finite() && ratio > 0.0).then(|| ratio.clamp(*PROBE_RANGE.start(), *PROBE_RANGE.end()))
 }
 
-/// The probe's ratio: the usual ones from a list, any other typed into the box beside it.
+/// The probe's ratio: typed into its box or picked from the box's list.
 fn probe_choice(ui: &mut Ui, c: usize, probe: &mut f64) {
-    let number = |p: f64| format!("{}", (p * 1e4).round() / 1e4);
-    let name = |p: f64| format!("×{}", number(p));
-    ui.push_id(("probe", c), |ui| {
-        let gap = ui.spacing().item_spacing.x;
-        let width = (ui.available_width() - PROBE_BOX - gap).max(40.0);
-        let button = ui_kit::choice_button(ui, width, &name(*probe));
-        egui::Popup::menu(&button).show(|ui| {
+    let name = |p: f64| format!("×{}", (p * 1e4).round() / 1e4);
+    let shown = name(*probe);
+    let (mut typed, mut picked) = (None, *probe);
+    ui_kit::type_or_pick(
+        ui,
+        ("probe", c),
+        ui.available_width().floor(),
+        &shown,
+        |text| typed = parse_ratio(text),
+        |ui| {
             for p in PROBES {
-                ui.selectable_value(probe, p, name(p));
+                ui.selectable_value(&mut picked, p, name(p));
             }
-        });
-        // What is typed is kept until the box is left: Enter or a click takes it,
-        // Escape does not.
-        let id = ui.scope_id().with("typed");
-        let typed = ui.data(|d| d.get_temp::<String>(id));
-        let mut text = typed.unwrap_or_else(|| number(*probe));
-        let edit = egui::TextEdit::singleline(&mut text)
-            .id(id)
-            .desired_width(PROBE_BOX - 8.0)
-            .margin(egui::Margin::symmetric(4, 3))
-            .align(egui::Align2::CENTER_CENTER);
-        let field = ui
-            .add_sized(vec2(PROBE_BOX, ui_kit::HEIGHT - 4.0), edit)
-            .on_hover_text(tr("Any ratio: type it and press Enter"));
-        if field.has_focus() {
-            ui.data_mut(|d| d.insert_temp(id, text));
-        } else {
-            if field.lost_focus()
-                && !ui.input(|i| i.key_pressed(egui::Key::Escape))
-                && let Some(ratio) = parse_ratio(&text)
-                && text != number(*probe)
-            {
-                *probe = ratio;
-            }
-            ui.data_mut(|d| d.remove::<String>(id));
-        }
-    });
-}
-
-/// "Probe", its list and its box: on one line, or the word above where it is too long.
-fn probe_row(ui: &mut Ui, pal: &theme::Palette, c: usize, probe: &mut f64) {
-    let word = RichText::new(tr("Probe")).size(12.5).color(pal.ink2);
-    let font = egui::FontId::proportional(12.5);
-    let long = ui.painter().layout_no_wrap(tr("Probe").to_string(), font, pal.ink2).size().x;
-    let gap = ui.spacing().item_spacing.x;
-    // The list needs 46 points for "×1000".
-    if long + 46.0 + PROBE_BOX + 2.0 * gap <= ui.available_width() {
-        ui.horizontal(|ui| {
-            ui.label(word);
-            probe_choice(ui, c, probe);
-        });
-    } else {
-        ui.label(word);
-        ui.horizontal(|ui| probe_choice(ui, c, probe));
-    }
+        },
+    )
+    .on_hover_text(tr("Type a value and press Enter, or pick one from the list"));
+    *probe = typed.unwrap_or(picked);
 }
 
 impl OscApp {
@@ -446,7 +428,10 @@ impl OscApp {
                         (Coupling::GND, RichText::new(tr("GND"))),
                     ],
                 );
-                probe_row(ui, pal, c, &mut ch.probe);
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(tr("Probe")).size(12.5).color(pal.ink2));
+                    probe_choice(ui, c, &mut ch.probe);
+                });
                 filter_rows(ui, pal, c, ch, cut_rows);
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(tr("Pos")).size(12.5).color(pal.ink2));
