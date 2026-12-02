@@ -264,7 +264,7 @@ not wait for it.
 ### Review fixes to the inspector (2026-12-02)
 Channel cards (greyed when off, filter and cut-off on the card, a box for the probe
 ratio, arrows on the drop-downs), acquire and average on the Timebase card, the type on
-the Trigger card, Alternate in two columns. Automated: `cargo test` (374 run), with the
+the Trigger card, Alternate in two columns. Automated: `cargo test` (379), with the
 width and click tests brought up to date. Screenshots on the demo signal (English,
 French, German). Nothing in capture or trigger code changed; no bench run.
 - [ ] With the mouse: type a probe ratio (Enter takes it, Escape does not), the new
