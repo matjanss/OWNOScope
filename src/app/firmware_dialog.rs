@@ -87,7 +87,7 @@ impl OscApp {
                     ui.label(tr("Downloading…"));
                 } else {
                     let label = if self.download_error.is_some() { tr("Try again") } else { tr("Download") };
-                    download = ui.button(RichText::new(label).strong()).clicked();
+                    download = ui.button(RichText::new(label).semibold()).clicked();
                     choose = ui.button(tr("Choose file…")).on_hover_text(tr("Use an image you already have")).clicked();
                 }
                 cancel = ui.button(if busy { tr("Hide") } else { tr("Cancel") }).clicked();

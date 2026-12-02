@@ -16,7 +16,7 @@
 A ×10 probe has a small adjustment that must match the scope's input. Set wrong, it
 rounds or exaggerates the edges and makes high frequencies read wrong.
 
-1. Open **Probe compensation…** in the side panel.
+1. Open **Probe compensation…** in the tool rail or the Tools menu.
 2. Set the probe and its channel to ×10, and clip the probe to the scope's probe output
    (about 1 kHz).
 3. Show a few periods ("Auto set" does).

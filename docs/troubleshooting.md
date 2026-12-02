@@ -2,7 +2,7 @@
 
 [Manual](README.md) › Troubleshooting
 
-Start with the status line at the top of the window, the **Device log** button, and:
+Start with the status pill at the top of the window, **Help** → **Device log**, and:
 
     ownoscope --probe
 
@@ -15,7 +15,7 @@ Start with the status line at the top of the window, the **Device log** button, 
 The program finds no scope.
 
 - Check the cable and try another USB port, directly on the computer rather than a hub.
-- Under "Scope connection" (bottom of the side panel), choose **Auto** or **Scope
+- Under "Scope connection" (**Capture** tab of the inspector), choose **Auto** or **Scope
   only**, and press **Reconnect**.
 - **FreeBSD**: without the [devd rule](installation.md#freebsd-1) an ordinary user sees
   no scope.

@@ -232,8 +232,8 @@ impl OscApp {
             let total = test.passed + test.failed;
             let verdict = match (total, test.failed) {
                 (0, _) => RichText::new(tr("Nothing tested yet")).weak(),
-                (_, 0) => RichText::new(tr("PASS")).color(pal.connected).strong().size(22.0),
-                _ => RichText::new(tr("FAIL")).color(overload).strong().size(22.0),
+                (_, 0) => RichText::new(tr("PASS")).color(pal.connected).semibold().size(22.0),
+                _ => RichText::new(tr("FAIL")).color(overload).semibold().size(22.0),
             };
             ui.label(verdict);
             let share = if total > 0 { test.failed as f64 / total as f64 * 100.0 } else { 0.0 };

@@ -259,6 +259,7 @@ fn main() -> eframe::Result {
 
     let mut options = eframe::NativeOptions { viewport, ..Default::default() };
     if screenshot.is_some() {
+        options.persist_window = false;
         // Keep drawing in the background so the picture always arrives.
         options.run_and_return = true;
         #[cfg(target_os = "macos")]

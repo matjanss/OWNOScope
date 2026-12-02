@@ -19,7 +19,7 @@ readings are then wrong and are left out of the statistics.
 
 ## Channel settings
 
-Each channel has its own box in the side panel (**Channel 1**, **Channel 2**).
+Each channel has its own card in the inspector (**Channel 1**, **Channel 2**).
 
 | Setting | What it does |
 | --- | --- |
@@ -104,7 +104,7 @@ ignores this mode.
 
 **High resolution.** Noise on a steady level falls to about a quarter, which gives
 roughly 2 bits finer steps. The bandwidth falls with it, to about 1/36 of the sample
-rate; the side panel shows it. The program does the averaging itself, so at fast
+rate; the Horizontal card shows it. The program does the averaging itself, so at fast
 timebases, where a screen holds few samples, the mean covers fewer, and none from
 500 ns/div on. It needs a little noise to work, and does not make levels more accurate.
 

@@ -8,7 +8,7 @@ impl OscApp {
         let (rect, resp) = ui.allocate_exact_size(ui.available_size(), Sense::click_and_drag());
         let painter = ui.painter_at(rect);
         let pal = self.screen_pal();
-        painter.rect_filled(rect, 0.0, pal.surround);
+        pal.screen_block(&painter, rect);
         let plot = Rect::from_min_max(rect.min + vec2(30.0, 22.0), rect.max - vec2(30.0, 10.0));
         if plot.width() < 50.0 || plot.height() < 50.0 {
             return;

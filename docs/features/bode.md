@@ -11,7 +11,7 @@ the stability of a feedback loop.
 
 Connect **CH1 to the input** of the thing under test (together with the signal source)
 and **CH2 to its output**. Use equal probes. Both channels must be on. Then open
-"Bode plot…" in the side panel.
+"Bode plot…" in the tool rail or the Tools menu.
 
 ## Three ways to get the points
 

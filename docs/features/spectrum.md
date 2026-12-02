@@ -7,7 +7,7 @@ against time; the spectrum shows the strength of each frequency in it. Use it to
 the source of noise, to judge the distortion of an amplifier, or to see the harmonics
 of a switching supply.
 
-Tick **Spectrum (FFT)** in the Views box and choose the **Source** channel. FFT (fast
+Tick **Spectrum (FFT)** in the Views card (Display tab) and choose the **Source** channel. FFT (fast
 Fourier transform) is the method that computes it.
 
 ![The spectrum of a 1 kHz square wave: the fundamental and its numbered harmonics, with the 8-bit limit line](../images/spectrum.png)

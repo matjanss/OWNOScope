@@ -58,11 +58,15 @@ mod softtrig_window;
 mod spectrogram_window;
 mod spectrum_cache;
 mod theme;
+use theme::Semibold;
+mod icons;
+mod inspector;
 mod tool_window;
 mod toolbar;
 #[cfg(test)]
 mod translations;
 mod trend;
+mod ui_kit;
 mod views;
 pub use brand::icon;
 use tool_window::tool_window;
@@ -106,6 +110,12 @@ pub struct Saved {
     colours: display::Colours,
     light_colours: display::Colours,
     appearance: theme::Appearance,
+    accent: theme::Accent,
+    density: theme::Density,
+    /// Size of the window's text and controls in per cent; 0 follows the system.
+    ui_scale: u32,
+    /// Where file dialogs start.
+    folder: Option<PathBuf>,
     /// Keep the scope screen dark when the window is light.
     dark_screen: bool,
     /// Keep the computer's screen on while the scope is connected and running.
@@ -230,7 +240,11 @@ impl Default for Saved {
             colours: Default::default(),
             light_colours: display::Colours::light(),
             appearance: Default::default(),
-            dark_screen: false,
+            accent: Default::default(),
+            density: Default::default(),
+            ui_scale: 0,
+            folder: None,
+            dark_screen: true,
             keep_screen_on: true,
             metrics: Metric::defaults(),
             statistics: false,
@@ -461,6 +475,10 @@ pub struct OscApp {
     drag: Option<Drag>,
     scroll_acc: f32,
     show_log: bool,
+    tab: inspector::Tab,
+    looked: Option<(theme::Accent, theme::Density, u32)>,
+    prefs_section: theme::Section,
+    prefs_search: String,
     show_trend: bool,
     /// The list of frequencies found by the spectrum.
     show_components: bool,
@@ -538,6 +556,7 @@ pub struct OscApp {
     show_spectrogram: bool,
     spectrogram: spectrogram_window::Spectrogram,
     wordmark: brand::Wordmark,
+    mark: brand::Mark,
     show_counter: bool,
     counter: counter_window::CounterView,
     probe_help: probe_window::ProbeHelp,
@@ -581,6 +600,11 @@ impl eframe::App for Shell {
         }
     }
 
+    /// Pictures leave no trace of their own window sizes and open cards behind.
+    fn persist_egui_memory(&self) -> bool {
+        self.0.try_lock().map(|app| app.screenshot.is_none()).unwrap_or(true)
+    }
+
     fn on_exit(&mut self) {
         if let Ok(mut app) = self.0.lock() {
             app.close();
@@ -588,17 +612,29 @@ impl eframe::App for Shell {
     }
 }
 
-/// IBM Plex Sans, compiled in so that the window looks the same everywhere. egui's own
-/// fonts stay behind it for the symbols it lacks, and Hack for the fixed-width text.
+/// Inter (Regular, Medium, SemiBold), compiled in so that the window looks the same
+/// everywhere; Medium is the body weight, as egui's text looks thin without the
+/// system's font smoothing. egui's own fonts stay behind for the symbols Inter lacks,
+/// and Hack for the fixed-width text. The semibold family is for headings.
 fn install_font(ctx: &egui::Context) {
-    const NAME: &str = "IBMPlexSans-Regular";
     let mut fonts = egui::FontDefinitions::default();
-    let data = egui::FontData::from_static(include_bytes!("../../assets/fonts/IBMPlexSans-Regular.ttf"));
-    fonts.font_data.insert(NAME.into(), Arc::new(data));
+    for (name, bytes) in [
+        ("Inter-Regular", &include_bytes!("../../assets/fonts/Inter-Regular.ttf")[..]),
+        ("Inter-Medium", &include_bytes!("../../assets/fonts/Inter-Medium.ttf")[..]),
+        ("Inter-SemiBold", &include_bytes!("../../assets/fonts/Inter-SemiBold.ttf")[..]),
+        ("Phosphor", &include_bytes!("../../assets/fonts/Phosphor.ttf")[..]),
+    ] {
+        fonts.font_data.insert(name.into(), Arc::new(egui::FontData::from_static(bytes)));
+    }
     let proportional = fonts.families.entry(egui::FontFamily::Proportional).or_default();
-    proportional.insert(0, NAME.into());
+    proportional.insert(0, "Inter-Medium".into());
     // The last resort, for shapes such as the square on the Stop button.
     proportional.push("Hack".into());
+    let fallback = proportional[1..].to_vec();
+    let mut semibold = vec!["Inter-SemiBold".to_string()];
+    semibold.extend(fallback);
+    fonts.families.insert(theme::semibold_family(), semibold);
+    fonts.families.insert(icons::family(), vec!["Phosphor".into()]);
     ctx.set_fonts(fonts);
 }
 
@@ -622,11 +658,29 @@ impl OscApp {
         // A picture holds the main window only: the views open inside it.
         if screenshot.is_some() {
             cc.egui_ctx.set_embed_viewports(true);
+            // Pictures of the light theme, with the screen as it would be by default.
+            match std::env::var("OWNOSCOPE_THEME").as_deref() {
+                Ok("light") => s.appearance = theme::Appearance::Light,
+                Ok("light-screen") => (s.appearance, s.dark_screen) = (theme::Appearance::Light, false),
+                _ => {}
+            }
         }
+        let screenshot_wanted = screenshot.is_some();
         let mut app = Self::build(&cc.egui_ctx, s, screenshot);
         // For measuring the load and for pictures: views to open from the start.
         if let Ok(views) = std::env::var("OWNOSCOPE_VIEWS") {
             app.open_views(&views);
+        }
+        // Pictures of the inspector's tabs and of the preferences.
+        if screenshot_wanted {
+            app.tab = match std::env::var("OWNOSCOPE_TAB").as_deref() {
+                Ok("math") => inspector::Tab::Math,
+                Ok("decode") => inspector::Tab::Decode,
+                Ok("display") => inspector::Tab::Display,
+                Ok("capture") => inspector::Tab::Capture,
+                _ => inspector::Tab::Measure,
+            };
+            app.show_settings = std::env::var_os("OWNOSCOPE_PREFS").is_some();
         }
         if let Some(path) = open {
             app.open_file(&path);
@@ -639,7 +693,7 @@ impl OscApp {
         s.tidy();
         install_font(egui_ctx);
 
-        theme::install_style(egui_ctx);
+        theme::install_style(egui_ctx, s.accent, s.density);
         egui_ctx.set_theme(s.appearance.preference());
 
         let shared = Shared::new(s.settings, s.firmware_override.clone());
@@ -662,6 +716,10 @@ impl OscApp {
             drag: None,
             scroll_acc: 0.0,
             show_log: false,
+            tab: Default::default(),
+            looked: None,
+            prefs_section: Default::default(),
+            prefs_search: String::new(),
             show_trend: false,
             show_components: false,
             show_decoded: false,
@@ -713,6 +771,7 @@ impl OscApp {
             show_spectrogram: false,
             spectrogram: Default::default(),
             wordmark: Default::default(),
+            mark: Default::default(),
             show_counter: false,
             counter: Default::default(),
             probe_help: Default::default(),
@@ -1019,6 +1078,7 @@ impl OscApp {
         crate::lang::choose(self.s.language);
         // A change of appearance shows from the next frame on.
         ctx.set_theme(self.s.appearance.preference());
+        self.apply_look(&ctx);
         self.dark = ui.visuals().dark_mode;
         self.handle_screenshot(&ctx);
         self.handle_image_request(&ctx);
@@ -1056,17 +1116,20 @@ impl OscApp {
             self.top_bar(ui);
             ui.add_space(2.0);
         });
-        egui::Panel::right("side").resizable(true).default_size(300.0).min_size(260.0).show(ui, |ui| {
+        egui::Panel::left("rail").resizable(false).exact_size(44.0).show(ui, |ui| {
+            self.tool_rail(ui);
+        });
+        egui::Panel::right("side").resizable(true).default_size(450.0).min_size(380.0).max_size(700.0).show(ui, |ui| {
             ui.add_space(4.0);
-            self.side_panel(ui);
+            self.inspector(ui);
         });
         egui::Panel::bottom("bottom").show(ui, |ui| {
             self.history_bar(ui);
             self.bottom_panel(ui);
             ui.add_space(4.0);
         });
-        // Filled, so that the gaps between stacked views look like the views.
-        let behind = egui::Frame::NONE.fill(self.screen_pal().surround);
+        // The screen and the views under it are rounded blocks on the window.
+        let behind = egui::Frame::NONE.fill(self.ui_pal().win).inner_margin(egui::Margin::same(8));
         egui::CentralPanel::default().frame(behind).show(ui, |ui| {
             self.central(ui);
         });
@@ -1155,6 +1218,73 @@ mod tests {
         app
     }
 
+    /// Frames of an app on the demo signal; `each` may change it before every frame.
+    fn run_frames(app: &mut OscApp, ctx: &egui::Context, size: [f32; 2], frames: usize) -> std::time::Duration {
+        let started = Instant::now();
+        for _ in 0..frames {
+            let input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size.into())),
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| app.draw(ui));
+            assert!(!output.shapes.is_empty());
+            output.textures_delta.clear();
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        started.elapsed()
+    }
+
+    #[test]
+    fn every_tab_and_preference_section_draws_in_every_look() {
+        use theme::{Accent, Density, Section};
+        let ctx = egui::Context::default();
+        let mut s = Saved::default();
+        s.settings.source = SourcePref::Demo;
+        let mut app = OscApp::build(&ctx, s, None);
+        run_frames(&mut app, &ctx, [1360.0, 820.0], 5);
+        for (accent, density, scale) in [
+            (Accent::Lime, Density::Comfortable, 0),
+            (Accent::Blue, Density::Compact, 80),
+            (Accent::Mono, Density::Comfortable, 150),
+        ] {
+            (app.s.accent, app.s.density, app.s.ui_scale) = (accent, density, scale);
+            app.show_settings = true;
+            for size in [[1360.0, 820.0], [1366.0, 768.0], [900.0, 560.0]] {
+                for tab in inspector::Tab::ALL {
+                    app.tab = tab;
+                    for section in Section::ALL {
+                        app.prefs_section = section;
+                        run_frames(&mut app, &ctx, size, 2);
+                    }
+                }
+                app.prefs_search = "colour".into();
+                run_frames(&mut app, &ctx, size, 2);
+                app.prefs_search = "no such thing".into();
+                run_frames(&mut app, &ctx, size, 2);
+                app.prefs_search.clear();
+            }
+        }
+        assert_eq!(ctx.zoom_factor(), 1.5);
+        app.close();
+    }
+
+    /// `cargo test --release frame_time -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn frame_time_of_the_window() {
+        let ctx = egui::Context::default();
+        let mut s = Saved::default();
+        s.settings.source = SourcePref::Demo;
+        let mut app = OscApp::build(&ctx, s, None);
+        run_frames(&mut app, &ctx, [1360.0, 820.0], 30);
+        let n = 200;
+        let total = run_frames(&mut app, &ctx, [1360.0, 820.0], n);
+        // Each frame also sleeps 2 ms.
+        let per = total.as_secs_f64() * 1000.0 / n as f64 - 2.0;
+        println!("{per:.2} ms per frame");
+        app.close();
+    }
+
     #[test]
     fn the_calibration_window_draws_in_every_state() {
         let ctx = egui::Context::default();
@@ -1192,7 +1322,7 @@ mod tests {
         output.textures_delta.clear();
         ctx.fonts_mut(|f| {
             let definitions = f.definitions();
-            assert_eq!(definitions.families[&egui::FontFamily::Proportional][0], "IBMPlexSans-Regular");
+            assert_eq!(definitions.families[&egui::FontFamily::Proportional][0], "Inter-Medium");
             for font in [FontId::proportional(13.0), FontId::monospace(13.0)] {
                 let missing: String =
                     "ΩµσΔ→←↑↓↗↘×÷−±≥≤≈·…—–°²■▶◀●".chars().filter(|&c| !f.has_glyph(&font, c)).collect();
@@ -1463,6 +1593,8 @@ mod tests {
             decode_on: true,
             persist: Persist::Infinite,
             graded: true,
+            appearance: theme::Appearance::System,
+            dark_screen: false,
             ..Saved::default()
         };
         s.settings.source = SourcePref::Demo;
@@ -1487,7 +1619,7 @@ mod tests {
             let panel = ctx.global_style().visuals.panel_fill;
             assert_eq!(panel.r() < 128, dark);
             assert_eq!(app.screen_pal().background.r() < 128, dark);
-            assert_eq!(ctx.global_style().spacing.item_spacing, vec2(6.0, 5.0));
+            assert_eq!(ctx.global_style().spacing.item_spacing, vec2(6.0, 6.0));
         }
         app.close();
     }

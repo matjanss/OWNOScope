@@ -1,0 +1,52 @@
+//! Icons from the Phosphor font (MIT, `assets/fonts/Phosphor.ttf`): one character each,
+//! drawn by the font registered as a fallback of the proportional family.
+pub const PLAY: &str = "\u{e3d0}";
+pub const STOP: &str = "\u{e46c}";
+pub const LIGHTNING: &str = "\u{e2de}";
+pub const MAGIC_WAND: &str = "\u{e6b6}";
+pub const FOLDER_OPEN: &str = "\u{e256}";
+pub const GEAR: &str = "\u{e270}";
+pub const QUESTION: &str = "\u{e3e8}";
+pub const WRENCH: &str = "\u{e5d4}";
+pub const WAVEFORM: &str = "\u{e802}";
+pub const MAGNIFYING_GLASS: &str = "\u{e30c}";
+pub const CHART_LINE: &str = "\u{e154}";
+pub const CARET_DOWN: &str = "\u{e136}";
+pub const CARET_RIGHT: &str = "\u{e13a}";
+pub const PLUS: &str = "\u{e3d4}";
+pub const MINUS: &str = "\u{e32a}";
+pub const EYE: &str = "\u{e220}";
+pub const TARGET: &str = "\u{e47c}";
+pub const PULSE: &str = "\u{e000}";
+pub const WAVE_SQUARE: &str = "\u{ea9e}";
+pub const FUNCTION: &str = "\u{ebe4}";
+pub const FILE_TEXT: &str = "\u{e23a}";
+pub const TIMER: &str = "\u{e492}";
+
+/// The family that holds only the icons: Inter has pictures of its own on some of the
+/// same private-use characters, so the icons are drawn in a family of their own.
+pub fn family() -> egui::FontFamily {
+    egui::FontFamily::Name("icons".into())
+}
+
+/// An icon as text of the icon family.
+pub fn text(icon: &str, size: f32) -> egui::RichText {
+    egui::RichText::new(icon).family(family()).size(size)
+}
+
+/// An icon, a gap and a word, in one line of text.
+pub fn with_label(icon: &str, label: &str, size: f32, colour: egui::Color32) -> egui::text::LayoutJob {
+    use egui::text::{LayoutJob, TextFormat};
+    let mut job = LayoutJob::default();
+    job.append(
+        icon,
+        0.0,
+        TextFormat { font_id: egui::FontId::new(size + 1.0, family()), color: colour, ..Default::default() },
+    );
+    job.append(
+        label,
+        7.0,
+        TextFormat { font_id: egui::FontId::proportional(size), color: colour, ..Default::default() },
+    );
+    job
+}

@@ -22,14 +22,15 @@ impl OscApp {
             ui.set_width(460.0);
             ui.heading(tr("Calibration"));
             ui.add_space(6.0);
-            ui.label(RichText::new(tr("Zero line")).strong());
+            ui.label(RichText::new(tr("Zero line")).semibold());
             ui.add_space(6.0);
             ui.label(tr("Sets where 0 V appears, for every range of both channels and wherever the trace is moved. \
                  It takes under a minute. The result is kept on this computer; nothing is written to the \
                  scope."));
             ui.add_space(6.0);
             ui.label(
-                RichText::new(tr("Disconnect everything from CH1 and CH2 first, and let the scope warm up.")).strong(),
+                RichText::new(tr("Disconnect everything from CH1 and CH2 first, and let the scope warm up."))
+                    .semibold(),
             );
             ui.add_space(6.0);
             let in_use = match (connected, own) {
@@ -40,7 +41,7 @@ impl OscApp {
             ui.label(RichText::new(in_use).weak());
             ui.add_space(8.0);
             ui.separator();
-            ui.label(RichText::new(tr("Amplification, from a known voltage")).strong());
+            ui.label(RichText::new(tr("Amplification, from a known voltage")).semibold());
             ui.label(tr("Put a steady voltage you know (measured with a good meter) straight on one input, no ×10 \
                  probe, and enter it. The ranges it fills between 1.5 and 4.6 divisions are set; repeat \
                  with other voltages for other ranges."));
@@ -84,7 +85,7 @@ impl OscApp {
             ui.horizontal(|ui| {
                 if !busy {
                     ui.add_enabled_ui(connected, |ui| {
-                        if ui.button(RichText::new(tr("Zero line")).strong()).clicked() {
+                        if ui.button(RichText::new(tr("Zero line")).semibold()).clicked() {
                             ask = Some(CalState::Start);
                         }
                         if own

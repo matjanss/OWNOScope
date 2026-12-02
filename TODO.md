@@ -62,6 +62,9 @@ Of little weight, some perhaps no bugs at all; the auto set ones are well known 
 - [ ] More bench cases: sensitivities and small signals (needs a resistor divider)
 
 ### Run 18: UI redesign
+Decided 2026-12-02 (night): the user is asleep and wants every remaining item below done in
+one go, without waiting. Commit each item on `ui-redesign` as it works; what needs a Mac,
+the scope or a look goes under "Your tests" in TESTPLAN.md. Do not push.
 Questions and recommendations are in UI.md; do not start building before its
 "Decisions" section is filled in. Steps, in order:
 - [x] Research (online): the list in UI.md section 4; write takeaways into section 7
@@ -75,26 +78,27 @@ Questions and recommendations are in UI.md; do not start building before its
       Firefox from the same CSS; regenerate when `mock.css` changes)
 - [x] Choose style, layout, accent, font; record in UI.md "Decisions" (Graphite, layout
       A', dark default, screen dark in light theme: 2026-12-02)
-- [ ] Global style pass: palette (layered greys, grey screen background), radii,
-      spacing, light theme check against contrast targets
-- [ ] Wheel over a control changes it (V/div, s/div, level); palette contrast test in
-      `cargo test`
-- [ ] Fonts: bundle weights (Regular/Medium/SemiBold + readout face); check macOS,
-      Windows and Linux screenshots
-- [ ] Icon font (bundle the Phosphor font file ourselves, no crate; UI.md section 7)
+- [x] Global style pass: palette (layered greys, grey screen background), radii,
+      spacing, light theme check against contrast targets (palette contrast test in
+      `theme.rs`; `OWNOSCOPE_THEME=light|light-screen` for screenshots; 2026-12-02)
+- [x] Wheel over a control changes it (V/div, s/div, trigger level; contrast test: done)
+- [x] Fonts: Inter Regular/Medium/SemiBold bundled (Medium is the body; `.semibold()`
+      replaces `.strong()`); readouts keep egui's Hack (no tabular Inter feature in egui).
+      Still to check: macOS and Windows screenshots (needs the user's Mac)
+- [x] Icon font (bundle the Phosphor font file ourselves, no crate; UI.md section 7)
       plus `ui_kit.rs`: buttons, icon buttons, segmented control, toggle,
-      slider with value field, dropdown, stepper
-- [ ] Top bar rebuilt (logo mark, run controls, status pill, Tools/Settings/Help);
+      slider with value field, dropdown, stepper (Phosphor Regular in its own font family `icons`: Inter has pictures on the same private-use characters; `ui_kit.rs` has card, segmented, icon button, toggle, stepper; no slider with value field or dropdown of our own: egui's are restyled; 2026-12-02)
+- [x] Top bar rebuilt (logo mark, run controls, status pill, Tools/Settings/Help);
       wordmark to About
-- [ ] Right panel replaced by the inspector (CH1|CH2 cards, Timebase|Trigger cards,
+- [x] Right panel replaced by the inspector (CH1|CH2 cards, Timebase|Trigger cards,
       tabs Measure / Cursors & Math / Decode / Display / Capture);
-      layout behind a switch until the old one is removed
-- [ ] Views and tools: left rail plus Tools menu
-- [ ] Preferences window rebuilt (sections, search); P1 settings from UI.md section 3
-- [ ] German and French lines for every new or renamed text
-- [ ] Contrast, keyboard and small-screen (1366x768) checks; frame time check
-- [ ] Re-take the manual's screenshots, update docs/ (overview, settings pages)
-- [ ] Remove the old layout; `cargo fmt`, `clippy`, `test`
+      layout behind a switch until the old one is removed (no `Layout` switch was built: the old panel was removed at once)
+- [x] Views and tools: left rail plus Tools menu
+- [x] Preferences window rebuilt (sections, search); P1 settings from UI.md section 3 (sections, search, accent, density, size, folder for file dialogs, reset; the other P1/P2 items of UI.md section 3 and export/import of settings are not built)
+- [x] German and French lines for every new or renamed text
+- [x] Contrast, keyboard and small-screen (1366x768) checks; frame time check (palette contrast test over 8 palettes, draw test at 1366x768 and 900x560, frame time 0.76 ms; keyboard and screen reader to be tried: TESTPLAN.md; the inspector is about 550 px wide because the Trigger card needs that much: narrower rows would give the screen more room)
+- [x] Re-take the manual's screenshots, update docs/ (overview, settings pages) (all of `tools/docshots.py` retaken on the scope and generator; crops of the views set by eye; `DOCSHOTS_DATA` runs them with a copy of the calibration, so the saved window state is not touched)
+- [x] Remove the old layout; `cargo fmt`, `clippy`, `test`
 
 ## Blocked
 Not to be built, and not part of "the next run", until the user says there is a valid

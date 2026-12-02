@@ -27,20 +27,30 @@ a handy first signal.
 
 ## The window
 
-![The main window with the demo signal: two traces, the measurements and delay below them, and the side panel](images/overview.png)
+![The main window with the demo signal: two traces, the measurements and delay below them, the tool rail on the left and the inspector on the right](images/overview.png)
 
 | Part | What it holds |
 | --- | --- |
-| Toolbar (top) | Run / Stop, Single, Force, Auto set, the File menu, Device log, Keys and the connection status |
+| Top bar | The logo mark, **Run** / **Stop**, **Single**, **Force**, **Auto set**, the **File** and **Tools** menus, the connection status, the frame rate, **Preferences** (the gear) and **Help** (the question mark: keyboard shortcuts, the device log, About) |
+| Tool rail (left) | One icon for each analysis window: Bode plot, spectrogram, eye diagram, jitter, counter, power, probe compensation, mask test, logger, search, software trigger. Point at an icon for its name; a lit icon means the window is open. The **Tools** menu lists the same windows with their names |
 | Screen (centre) | The traces: 10 divisions wide, 8 high. Spectrum, zoom and XY views share this area when switched on |
 | Under the screen | The measurements table, delay results, decoder list and history bar |
-| Side panel (right) | All settings, in boxes you can open and close |
+| Inspector (right) | Cards for **Channel 1** and **Channel 2**, **Horizontal** (timebase) and **Trigger**, which stay in view, and tabs below them |
 
-The side panel, from top to bottom: the boxes **Channel 1** and **Channel 2**, **Horizontal**,
-**Trigger**, **Delay measurement**, **Math & cursors**, **Views**, **Display**,
-**Reference traces**, **Serial decode**, **Capture history**, buttons that open the
-analysis windows, and **Scope connection**. Drag the left edge of the panel to make it
-wider.
+Each card folds with a click on its title; **More** inside a card holds the settings
+needed less often (a channel's name, invert, probe, filter; the acquire mode; the
+trigger's multi port and software trigger). The tabs under the cards:
+
+| Tab | Holds |
+| --- | --- |
+| Measure | **Delay measurement** |
+| Cursors & Math | **Math & cursors** |
+| Decode | **Serial decode** and the other protocols |
+| Display | **Display**, **Views** (XY, zoom, spectrum) and **Reference traces** |
+| Capture | **Capture history**, what is being recorded or tested, and **Scope connection** |
+
+Drag the left edge of the inspector to make it wider. Turn the mouse wheel over a
+V/div or time/div control, or over the trigger level, to change it.
 
 ### Windows of their own
 
@@ -81,7 +91,7 @@ so that a repeating signal stands still. See [Triggers](features/triggers.md).
 | Sound input | Signals come from the computer's [sound input](features/files.md#sound-input) |
 | File … | A saved capture is shown; Run goes back to the live signal |
 
-Under "Scope connection" at the bottom of the side panel you choose where signals come
+Under "Scope connection" in the **Capture** tab you choose where signals come
 from: **Auto** (the scope when plugged in, otherwise the demo signal), **Scope only**,
 **Demo** or **Sound input**.
 
@@ -100,7 +110,7 @@ from: **Auto** (the scope when plugged in, otherwise the demo signal), **Scope o
 
 ## Keyboard
 
-F1, or the **Keys** button in the toolbar, shows this list.
+F1, or **Help** → **Keyboard shortcuts**, shows this list.
 
 | Key | Action |
 | --- | --- |
@@ -133,5 +143,5 @@ history are gone when the program closes unless you save them.
 
 ## If something goes wrong
 
-The **Device log** button in the toolbar shows what passed between the program and the scope. "Copy all"
+**Help** → **Device log** shows what passed between the program and the scope. "Copy all"
 copies it, to send along with a report. See [Troubleshooting](troubleshooting.md).

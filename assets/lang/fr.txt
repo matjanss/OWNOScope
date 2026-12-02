@@ -367,8 +367,6 @@ Comparer à cet endroit
 Compensated
 Compensée
 
-Computer
-Ordinateur
 
 Copy
 Copier
@@ -823,8 +821,6 @@ Gardé en mémoire jusqu'à l'enregistrement
 Keyboard shortcuts (F1)
 Raccourcis clavier (F1)
 
-Keys
-Touches
 
 Language
 Langue
@@ -2119,8 +2115,6 @@ fenêtre zoom
 −Width
 −Largeur
 
-■ Stop
-■ Arrêter
 
 ■ Stop log
 ■ Arrêter le journal
@@ -2146,8 +2140,6 @@ fenêtre zoom
 ▶ Play
 ▶ Lire
 
-▶ Run
-▶ Marche
 
 ▶ Start test
 ▶ Lancer le test
@@ -2454,3 +2446,67 @@ Entrée son
 
 ● Sound input · 1 V is full scale, not calibrated
 ● Entrée son · 1 V à pleine échelle, non étalonnée
+
+# Run 18: the new window
+A native viewer for the OWON VDS1022 and VDS1022i oscilloscopes.
+Un afficheur autonome pour les oscilloscopes OWON VDS1022 et VDS1022i.
+About OWNO Scope
+À propos d'OWNO Scope
+Accent colour
+Couleur d'accent
+Capture
+Acquisition
+Choose…
+Choisir…
+Cursors & Math
+Curseurs & maths
+Density
+Densité
+Folder where file dialogs start
+Dossier où s'ouvrent les boîtes de fichiers
+Keyboard shortcuts
+Raccourcis clavier
+Measure
+Mesurer
+More
+Plus
+Nothing matches.
+Rien ne correspond.
+Reset the window preferences
+Réinitialiser les préférences de la fenêtre
+Run
+Marche
+Search the preferences
+Chercher dans les préférences
+Size of the window
+Taille de la fenêtre
+Stop
+Arrêt
+The system's choice
+Le choix du système
+Theme
+Thème
+Theme, accent colour, density, size, language and folder
+Thème, couleur d'accent, densité, taille, langue et dossier
+Tools
+Outils
+Use the system's choice
+Utiliser le choix du système
+Version
+Version
+Lime
+Citron vert
+Blue
+Bleu
+Orange
+Orange
+Grey
+Gris
+Compact
+Compact
+Comfortable
+Aéré
+Files
+Fichiers
+Computer & remote
+Ordinateur & télécommande

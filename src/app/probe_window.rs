@@ -90,7 +90,7 @@ impl OscApp {
                 Verdict::Under => (tr("Under-compensated"), tr("The corners are rounded."), pal.overload),
                 Verdict::Over => (tr("Over-compensated"), tr("The corners peak."), pal.overload),
             };
-            ui.label(RichText::new(title).size(20.0).strong().color(colour));
+            ui.label(RichText::new(title).size(20.0).semibold().color(colour));
             ui.label(format!("{text} Off by {:+.1} % of the step.", error * 100.0));
             // A needle: rounded to the left, peaked to the right, 20 % at the ends.
             let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 18.0), Sense::hover());

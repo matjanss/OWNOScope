@@ -115,10 +115,13 @@ impl OscApp {
     }
 
     pub(super) fn references_box(&mut self, ui: &mut Ui) {
-        egui::CollapsingHeader::new(RichText::new(tr("Reference traces")).strong())
-            .id_salt("Reference traces")
-            .default_open(cfg!(test))
-            .show(ui, |ui| {
+        ui_kit::card(
+            ui,
+            self.ui_pal(),
+            "Reference traces",
+            RichText::new(tr("Reference traces")).semibold(),
+            cfg!(test),
+            |ui| {
                 let free = self.references.len() < MAX;
                 ui.horizontal(|ui| {
                     let can_keep = free && self.frame.is_some();
@@ -178,6 +181,7 @@ impl OscApp {
                     n => fill(tr("{} of {}. Gone when the program closes unless saved."), &[&n, &MAX]),
                 };
                 ui.label(RichText::new(note).weak().small());
-            });
+            },
+        );
     }
 }

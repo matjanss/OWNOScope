@@ -74,7 +74,7 @@ impl OscApp {
             if overloaded.contains(&true) {
                 ui.label(RichText::new(tr("Overloaded: these readings are wrong.")).color(warning));
             }
-            ui.label(RichText::new(tr("Ripple")).strong());
+            ui.label(RichText::new(tr("Ripple")).semibold());
             egui::Grid::new("ripple").num_columns(4).spacing([16.0, 2.0]).show(ui, |ui| {
                 for title in ["", tr("Mean"), tr("AC RMS"), tr("Peak to peak")] {
                     ui.label(RichText::new(title).weak());
@@ -111,7 +111,7 @@ impl OscApp {
                     .find_map(|&c| shown[c].and_then(|d| power::mains_frequency(d, f.dt))),
             };
 
-            ui.label(RichText::new(tr("Real and apparent power")).strong());
+            ui.label(RichText::new(tr("Real and apparent power")).semibold());
             let pair = match (st.ch[0].current, st.ch[1].current) {
                 (false, true) => Some((0, 1)),
                 (true, false) => Some((1, 0)),
@@ -166,7 +166,7 @@ impl OscApp {
             }
             ui.separator();
             ui.horizontal(|ui| {
-                ui.label(RichText::new(tr("Harmonics")).strong());
+                ui.label(RichText::new(tr("Harmonics")).semibold());
                 for c in 0..2 {
                     ui.selectable_value(&mut v.channel, c, st.channel_label(c));
                 }

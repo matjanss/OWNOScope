@@ -43,8 +43,8 @@ OWNO Scope is under the [MIT license](../LICENSE). That license does not cover:
 
 - OWON's FPGA images, which are downloaded separately (see
   [Installation](installation.md#fpga-firmware)) and are not part of this repository;
-- the IBM Plex Sans font built into the program, which is under the
-  [SIL Open Font License](../assets/fonts/OFL.txt).
+- the Inter font built into the program, which is under the
+  [SIL Open Font License](../assets/fonts/Inter-OFL.txt).
 
 OWNO Scope is not made, approved or supported by OWON.
 

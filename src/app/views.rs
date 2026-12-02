@@ -161,7 +161,7 @@ fn close_button(ui: &Ui, pal: &theme::Palette, rect: Rect, name: &'static str) -
 fn plot_area(ui: &mut Ui, pal: &theme::Palette, margin: egui::Vec2) -> Option<(egui::Painter, Rect, egui::Response)> {
     let (rect, resp) = ui.allocate_exact_size(ui.available_size(), Sense::click_and_drag());
     let painter = ui.painter_at(rect);
-    painter.rect_filled(rect, 0.0, pal.surround);
+    pal.screen_block(&painter, rect);
     let plot = Rect::from_min_max(rect.min + margin, rect.max - vec2(margin.x, 6.0));
     if plot.width() < 50.0 || plot.height() < 30.0 {
         return None;
@@ -316,7 +316,7 @@ impl OscApp {
         let (rect, _) = ui.allocate_exact_size(ui.available_size(), Sense::hover());
         let painter = ui.painter_at(rect);
         let pal = self.screen_pal();
-        painter.rect_filled(rect, 0.0, pal.surround);
+        pal.screen_block(&painter, rect);
         let side = (rect.width().min(rect.height()) - 20.0).max(50.0);
         let plot = Rect::from_center_size(rect.center(), vec2(side, side));
         painter.rect_filled(plot, 2.0, pal.background);
