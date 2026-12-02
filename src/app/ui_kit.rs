@@ -5,10 +5,41 @@
 use egui::{Align2, Color32, CornerRadius, FontId, Rect, Response, RichText, Sense, Stroke, Ui, vec2};
 
 use super::icons;
-use super::theme::{Palette, RADIUS, RADIUS_CARD};
+use super::theme::{Palette, RADIUS, RADIUS_CARD, Semibold};
 
 /// Height of a control: the window's 28 px target.
 pub(super) const HEIGHT: f32 = 28.0;
+
+/// Size of the title of a dialog or a section. Other text keeps the style's sizes.
+pub(super) const TITLE: f32 = 15.0;
+/// Between the edge of a dialog or notice and what it holds.
+const DIALOG_MARGIN: i8 = 20;
+
+/// The title of a dialog, notice or section.
+pub(super) fn title(ui: &mut Ui, text: &str) {
+    ui.label(RichText::new(text).semibold().size(TITLE));
+    ui.add_space(4.0);
+}
+
+/// The frame of a dialog or notice. egui's own gives it a menu's narrow margin.
+pub(super) fn dialog_frame(style: &egui::Style) -> egui::Frame {
+    egui::Frame::popup(style).inner_margin(egui::Margin::same(DIALOG_MARGIN))
+}
+
+/// A modal dialog of `width`, with its title.
+pub(super) fn dialog<R>(
+    ctx: &egui::Context,
+    id: egui::Id,
+    width: f32,
+    heading: &str,
+    body: impl FnOnce(&mut Ui) -> R,
+) -> egui::ModalResponse<R> {
+    egui::Modal::new(id).frame(dialog_frame(&ctx.global_style())).show(ctx, |ui| {
+        ui.set_width(width);
+        title(ui, heading);
+        body(ui)
+    })
+}
 
 /// A card: a rounded block one step above the panel with a hairline border and a
 /// header that folds it. `open` is remembered per `id`.

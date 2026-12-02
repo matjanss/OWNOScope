@@ -3,6 +3,15 @@
 Finished runs and items, moved here from [TODO.md](TODO.md), which explains the tags.
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 
+## Run 27: notice of a new release (2026-12-02, branch `feat/release-notice`)
+What to try: "Notice of a new version" under "Your tests" in TESTPLAN.md.
+- [x] Check the latest release version on GitHub: the first start asks whether to check
+      at startup (user's choice), saying that nothing is downloaded or updated and
+      linking the releases page; a card links a newer release; the answer is changed in
+      Preferences → About OWNO Scope
+- [x] Dialogs had a menu's narrow margin and an 18 pt heading (seen by the user):
+      `ui_kit::dialog` for all of them, and the rule is in CLAUDE.md
+
 ## Runs 18 to 22: user interface (2026-12-02)
 
 ### Run 19: UI polish, the inspector (branch `ui-polish`)
@@ -387,8 +396,8 @@ Runs were lettered until 2026-11-30; TESTPLAN.md refers to these letters.
       become the capture history, one step each; its maximum / minimum pairs are read
       as their middle. Frame times are unknown. Checked against files and screens of
       OWON's program 1.1.5-cf19 and tried on Oszi Waveform Analyzer's three samples
-      (none committed). Writing CAP left out: not yet tried whether OWON's program
-      opens a file we write.
+      (none committed). Writing CAP was dropped (2026-12-02): no backward
+      compatibility with OWON's software.
 - [x] Export to text, Excel or binary; WAV for audio tools; printing (FB, SW)
       Done: File → Export: tab-separated text, .xlsx, NumPy .npy as the binary form,
       16-bit .wav at the real sample rate. Read back with LibreOffice, Python's wave
@@ -659,6 +668,14 @@ on another program's captures of real signals (TESTPLAN.md), which led to fixes.
       (`src/signal_files.rs`): the first two channels, up to 4 million samples.
       Read all of that program's sample files; a file of ours has not been opened in
       it (Windows program).
+
+## Closed without a fix
+Seen once and not again (closed 2026-12-02). If one comes back, it gets a new item in
+TODO.md.
+- Bench case "scpi over tcp" read CH2's square wave at 4.32 Vpp for 3.3 (2026-11-30, in
+  a full run; three runs alone passed)
+- Bench case "auto ranging" reported "1 changes to settings that fitted" (2026-12-01,
+  in a full run; eight runs alone passed)
 
 ## Platforms and project
 

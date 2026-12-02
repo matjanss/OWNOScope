@@ -61,10 +61,7 @@ impl OscApp {
         }
         let (mut start, mut close) = (false, false);
         let pal = self.ui_pal();
-        let modal = egui::Modal::new(egui::Id::unique("selftest")).show(ctx, |ui| {
-            ui.set_width(500.0);
-            ui.heading(tr("Self-test"));
-            ui.add_space(6.0);
+        let modal = ui_kit::dialog(ctx, egui::Id::unique("selftest"), 500.0, tr("Self-test"), |ui| {
             ui.label(tr("Reads the zero line and the noise of every range of both channels, DC coupled. It takes \
                  about half a minute and puts your settings back."));
             ui.add_space(6.0);

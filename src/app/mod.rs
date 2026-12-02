@@ -68,6 +68,7 @@ mod toolbar;
 mod translations;
 mod trend;
 mod ui_kit;
+mod update_notice;
 mod views;
 pub use brand::icon;
 use tool_window::tool_window;
@@ -215,6 +216,8 @@ pub struct Saved {
     auto_range: [bool; 2],
     auto_level: bool,
     remote: remote::RemoteSetup,
+    /// Look for a newer release at startup; `None` until the user has been asked.
+    check_updates: Option<bool>,
     /// The probe or cable response taken out of each channel.
     correction: Corrections,
     /// What the software trigger looks for. Whether it is on is not kept.
@@ -313,6 +316,7 @@ impl Default for Saved {
             auto_range: [false; 2],
             auto_level: false,
             remote: Default::default(),
+            check_updates: None,
         }
     }
 }
@@ -324,6 +328,8 @@ impl Saved {
         let mut s: Saved = serde_json::from_str(&text).map_err(|e| e.to_string())?;
         // A file does not get to open this computer to remote control.
         s.remote = Default::default();
+        // Nor to send it out on the network.
+        s.check_updates = None;
         s.tidy();
         Ok(s)
     }
@@ -500,6 +506,7 @@ pub struct OscApp {
     selftest: selftest_dialog::SelfTestState,
     download: Option<mpsc::Receiver<Result<PathBuf, String>>>,
     download_error: Option<String>,
+    updates: update_notice::Updates,
     fps: f64,
     fps_count: u32,
     fps_t: Instant,
@@ -658,10 +665,13 @@ impl OscApp {
         setup: Option<Saved>,
         open: Option<PathBuf>,
     ) -> Self {
-        let mut s: Saved = if let Some(setup) = setup {
+        let stored = || -> Option<Saved> { cc.storage.and_then(|st| eframe::get_value(st, SETTINGS_KEY)) };
+        let mut s: Saved = if let Some(mut setup) = setup {
+            // The answer about new releases is this computer's, not the setup's.
+            setup.check_updates = stored().and_then(|s| s.check_updates);
             setup
         } else if screenshot.is_none() {
-            cc.storage.and_then(|st| eframe::get_value(st, SETTINGS_KEY)).unwrap_or_default()
+            stored().unwrap_or_default()
         } else {
             Saved::default()
         };
@@ -681,6 +691,7 @@ impl OscApp {
         let screenshot_wanted = screenshot.is_some();
         let mut app = Self::build(&cc.egui_ctx, s, screenshot);
         app.scenes.enabled = true;
+        app.updates.enabled = !screenshot_wanted;
         // For measuring the load and for pictures: views to open from the start.
         if let Ok(views) = std::env::var("OWNOSCOPE_VIEWS") {
             app.open_views(&views);
@@ -744,6 +755,7 @@ impl OscApp {
             selftest: Default::default(),
             download: None,
             download_error: None,
+            updates: Default::default(),
             fps: 0.0,
             fps_count: 0,
             fps_t: Instant::now(),
@@ -1177,6 +1189,7 @@ impl OscApp {
         self.keys_window(&ctx);
         self.settings_window(&ctx);
         self.firmware_dialog(&ctx);
+        self.update_notice(&ctx);
         self.calibration_dialog(&ctx);
         self.selftest_dialog(&ctx);
         self.sync_soft();

@@ -72,6 +72,7 @@ reports are welcome in the [issue tracker](https://github.com/matjanss/OWNOScope
 | --- | --- |
 | [Video trigger](features/triggers.md#video) | Never tried with a video signal; imitation sync pulses did not trigger it |
 | [External trigger](features/triggers.md#external) | Not tried with a signal on the multi port |
+| [Notice of a new version](installation.md#new-versions) | Not yet seen with a release newer than the running one; the card was drawn with a made-up number |
 | [Multi port outputs](features/triggers.md#multi-port) "Pass / fail" and "Level" | Output voltages not measured |
 | [Amplification calibration](features/maintenance.md#amplification-from-a-known-voltage) | Not checked against a meter |
 | [Sweep generators](features/bode.md#sweep-generators) Siglent SDG, JDS6600, sound output | Not tried with the devices; only the test generator is proven |

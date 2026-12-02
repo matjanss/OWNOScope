@@ -112,6 +112,21 @@ switch it to WinUSB once with [Zadig](https://zadig.akeo.ie): choose the device 
 USB ID 5345:1234, choose WinUSB, and replace the driver. OWON's own software will no
 longer find the scope until its driver is put back.
 
+## New versions
+
+When the program first starts it asks whether it may check for new versions. If you
+agree, it asks GitHub at each start for the number of the latest release; when that is
+newer than the one running, a card in the top right corner says so, with a link to the
+release's page. **Nothing is downloaded or updated by the program**: get new versions
+from the [releases page](https://github.com/matjanss/OWNOScope/releases).
+
+The answer is saved and can be changed under Preferences → **About OWNO Scope** →
+"Check for new versions at startup". Closing the question without answering asks again
+at the next start. A setup file does not change the answer. The request carries the
+program's name and nothing about you or your computer, though GitHub sees your network
+address, as with any visit. A check that fails is noted in the device log and in
+Preferences.
+
 ## FPGA firmware
 
 The scope has a programmable chip (an FPGA) that forgets its contents at every

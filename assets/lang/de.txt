@@ -2506,3 +2506,45 @@ Auf eine Flanke triggern, deren Dauer
 
 Demo signal and settings for this window; closing it puts them back.
 Demosignal und Einstellungen für dieses Fenster; beim Schließen werden sie zurückgesetzt.
+
+Check for new versions at startup?
+Beim Start nach neuen Versionen suchen?
+
+OWNO Scope can ask GitHub each time it starts whether a newer version is out, and tell you if there is one.
+OWNO Scope kann bei jedem Start bei GitHub nachfragen, ob eine neuere Version erschienen ist, und es dann melden.
+
+Nothing is downloaded or updated by the program. To get a new version, visit:
+Das Programm lädt nichts herunter und aktualisiert nichts. Eine neue Version gibt es hier:
+
+You can change this later under Preferences → About OWNO Scope.
+Später änderbar unter Einstellungen → Über OWNO Scope.
+
+Check at startup
+Beim Start suchen
+
+Do not check
+Nicht suchen
+
+OWNO Scope {} is available
+OWNO Scope {} ist verfügbar
+
+You are running version {}.
+Sie verwenden Version {}.
+
+Download page
+Download-Seite
+
+Check for new versions at startup
+Beim Start nach neuen Versionen suchen
+
+Asks GitHub for the latest version. Nothing is downloaded or updated.
+Fragt bei GitHub nach der neuesten Version. Nichts wird heruntergeladen oder aktualisiert.
+
+Could not check: {}
+Prüfung nicht möglich: {}
+
+This is the latest version.
+Dies ist die neueste Version.
+
+Checking…
+Wird geprüft…

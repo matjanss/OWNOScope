@@ -2506,3 +2506,45 @@ Déclencher sur un front dont la durée est
 
 Demo signal and settings for this window; closing it puts them back.
 Signal de démonstration et réglages pour cette fenêtre ; sa fermeture les rétablit.
+
+Check for new versions at startup?
+Rechercher les nouvelles versions au démarrage ?
+
+OWNO Scope can ask GitHub each time it starts whether a newer version is out, and tell you if there is one.
+OWNO Scope peut demander à GitHub, à chaque démarrage, si une version plus récente est sortie, et vous le signaler.
+
+Nothing is downloaded or updated by the program. To get a new version, visit:
+Le programme ne télécharge et ne met rien à jour. Pour obtenir une nouvelle version, allez à :
+
+You can change this later under Preferences → About OWNO Scope.
+Modifiable plus tard sous Préférences → À propos d’OWNO Scope.
+
+Check at startup
+Rechercher au démarrage
+
+Do not check
+Ne pas rechercher
+
+OWNO Scope {} is available
+OWNO Scope {} est disponible
+
+You are running version {}.
+Vous utilisez la version {}.
+
+Download page
+Page de téléchargement
+
+Check for new versions at startup
+Rechercher les nouvelles versions au démarrage
+
+Asks GitHub for the latest version. Nothing is downloaded or updated.
+Demande à GitHub la dernière version. Rien n’est téléchargé ni mis à jour.
+
+Could not check: {}
+Vérification impossible : {}
+
+This is the latest version.
+C’est la dernière version.
+
+Checking…
+Vérification…
