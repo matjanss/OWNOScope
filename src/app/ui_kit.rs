@@ -318,6 +318,62 @@ pub(super) fn field<R>(ui: &mut Ui, pal: &Palette, key: &str, text: &str, body: 
     out.inner
 }
 
+/// The width that the longest of the names of a few lines takes, for `line`.
+pub(super) fn column(ui: &Ui, names: &[&str]) -> f32 {
+    let width = |text: &&str| {
+        ui.painter().layout_no_wrap(text.to_string(), FontId::proportional(12.5), Color32::WHITE).size().x
+    };
+    names.iter().map(width).fold(0.0, f32::max).ceil()
+}
+
+/// A line of a narrow panel: the name in a column of `column` points, so that the
+/// controls of the lines start under each other, and the control in the rest.
+pub(super) fn line<R>(ui: &mut Ui, pal: &Palette, column: f32, text: &str, body: impl FnOnce(&mut Ui) -> R) -> R {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 6.0;
+        let galley = ui.painter().layout_no_wrap(text.to_string(), FontId::proportional(12.5), pal.ink2);
+        let (rect, response) = ui.allocate_exact_size(vec2(column.max(galley.size().x), HEIGHT - 4.0), Sense::hover());
+        let at = egui::pos2(rect.left(), rect.center().y - galley.size().y / 2.0);
+        ui.painter().galley(at, galley, pal.ink2);
+        response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, text));
+        body(ui)
+    })
+    .inner
+}
+
+/// One of a few choices: side by side where there is room for them, as `segmented`
+/// shows them, and a drop-down where there is not. Returns whether the choice changed.
+pub(super) fn choose<T: PartialEq + Copy>(
+    ui: &mut Ui,
+    pal: &Palette,
+    id: impl std::hash::Hash + std::fmt::Debug,
+    value: &mut T,
+    options: &[(T, RichText)],
+    hints: &[&str],
+) -> bool {
+    let padding = 2.0 * ui.spacing().button_padding.x;
+    let natural: f32 = options
+        .iter()
+        .map(|(_, text)| {
+            let galley = egui::WidgetText::from(text.clone()).into_galley(
+                ui,
+                Some(egui::TextWrapMode::Extend),
+                f32::INFINITY,
+                egui::TextStyle::Button,
+            );
+            galley.size().x + padding + 2.0
+        })
+        .sum();
+    if natural + 6.0 <= ui.available_width() {
+        return segmented_hints(ui, pal, value, options, hints);
+    }
+    let all: Vec<T> = options.iter().map(|o| o.0).collect();
+    let place = |v: &T| all.iter().position(|x| x == v).unwrap_or(0);
+    let name = |v: &T| options[place(v)].1.text().to_string();
+    let width = ui.available_width().min(180.0);
+    pick(ui, id, width, value, &all, name).changed()
+}
+
 /// A card over the whole width that does not fold, for a group of controls or readings.
 pub(super) fn group<R>(ui: &mut Ui, pal: &Palette, body: impl FnOnce(&mut Ui) -> R) -> R {
     plain_card(ui, pal, false, 0.0, body)

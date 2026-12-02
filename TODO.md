@@ -137,7 +137,7 @@ trigger's window is not among them: run 21 moves it into the Trigger pane.
 - [x] Analysis windows: spectrogram, eye, jitter, power, Bode, counter, probe
       compensation (`*_window.rs`): cards, selects, slider rows, chips, toggles
 - [x] Tool windows: mask test, logger, search, trend: same
-- [ ] Inspector tabs not yet redone: Cursors & Math, Decode (all protocols), Display
+- [x] Inspector tabs not yet redone: Cursors & Math, Decode (all protocols), Display
       (views, references), Capture (history, connection): cards and `ui_kit` widgets
 - [ ] Preferences pages, calibration, self-test and firmware dialogs, file dialogs'
       pre-text: same

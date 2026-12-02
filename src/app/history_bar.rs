@@ -4,6 +4,7 @@
 use std::time::Duration;
 
 use super::trend::span_text;
+use super::ui_kit;
 use super::*;
 use crate::history::{self, LENGTHS};
 use crate::lang::{fill, tr};
@@ -91,6 +92,7 @@ impl OscApp {
             (when, h.gap(at))
         };
         let mut go = None;
+        let pal = self.ui_pal();
         ui.horizontal(|ui| {
             ui.label(RichText::new(tr("History")).semibold());
             for (text, to, hint) in [
@@ -109,19 +111,13 @@ impl OscApp {
             if ui.add(egui::Slider::new(&mut number, 1..=n).suffix(format!(" of {n}"))).changed() {
                 go = Some(number - 1);
             }
-            let playing = self.playing.is_some();
-            if ui.selectable_label(playing, if playing { tr("■ Stop playing") } else { tr("▶ Play") }).clicked() {
+            let mut playing = self.playing.is_some();
+            let word = if playing { tr("■ Stop playing") } else { tr("▶ Play") };
+            if ui_kit::chip(ui, pal, &mut playing, word).changed() {
                 self.toggle_play();
             }
-            egui::ComboBox::from_id_salt("play_rate")
-                .width(64.0)
-                .selected_text(format!("{}/s", self.play_rate))
-                .show_ui(ui, |ui| {
-                    for r in PLAY_RATES {
-                        ui.selectable_value(&mut self.play_rate, r, format!("{r}/s"));
-                    }
-                });
-            ui.toggle_value(&mut self.show_search, tr("Search"));
+            ui_kit::pick(ui, "play_rate", 64.0, &mut self.play_rate, &PLAY_RATES, |r| format!("{r}/s"));
+            ui_kit::chip(ui, pal, &mut self.show_search, tr("Search"));
             let mut text = when.unwrap_or_default();
             if let Some((step, dead)) = gap {
                 text.push_str(&format!(
@@ -140,79 +136,66 @@ impl OscApp {
     }
 
     pub(super) fn history_box(&mut self, ui: &mut Ui) {
-        ui_kit::card(
-            ui,
-            self.ui_pal(),
-            "Capture history",
-            RichText::new(tr("Capture history")).semibold(),
-            true,
-            |ui| {
-                let (n, bytes, rate) = {
-                    let h = self.shared.history.lock().unwrap();
-                    let span = h.get(0).zip(h.get(h.len().saturating_sub(1)));
-                    let rate = span.map(|(a, b)| b.time - a.time).filter(|&t| t > 0.0 && h.len() > 1).map(|t| {
-                        let seen: f64 = h.frames().map(|f| history::duration(f)).sum();
-                        ((h.len() - 1) as f64 / t, (seen / t).min(1.0))
-                    });
-                    (h.len(), h.bytes(), rate)
+        let pal = self.ui_pal();
+        ui_kit::card(ui, pal, "Capture history", RichText::new(tr("Capture history")).semibold(), true, |ui| {
+            let (n, bytes, rate) = {
+                let h = self.shared.history.lock().unwrap();
+                let span = h.get(0).zip(h.get(h.len().saturating_sub(1)));
+                let rate = span.map(|(a, b)| b.time - a.time).filter(|&t| t > 0.0 && h.len() > 1).map(|t| {
+                    let seen: f64 = h.frames().map(|f| history::duration(f)).sum();
+                    ((h.len() - 1) as f64 / t, (seen / t).min(1.0))
+                });
+                (h.len(), h.bytes(), rate)
+            };
+            let each = bytes.checked_div(n).unwrap_or(2 * SCREEN_SAMPLES * size_of::<f32>());
+            let size = |count: usize| format!("{:.0} MB", (count * each) as f64 / 1e6);
+            ui_kit::line(ui, pal, 0.0, tr("Keep"), |ui| {
+                let name = |count: &usize| match *count {
+                    0 => tr("none").to_string(),
+                    c => fill(tr("{} captures ({})"), &[&c, &size(c)]),
                 };
-                let each = bytes.checked_div(n).unwrap_or(2 * SCREEN_SAMPLES * size_of::<f32>());
-                let size = |count: usize| format!("{:.0} MB", (count * each) as f64 / 1e6);
-                ui.horizontal(|ui| {
-                    ui.label(tr("Keep"));
-                    let name = |count: usize| match count {
-                        0 => tr("none").to_string(),
-                        c => fill(tr("{} captures ({})"), &[&c, &size(c)]),
-                    };
-                    egui::ComboBox::from_id_salt("history_length")
-                        .width(160.0)
-                        .selected_text(name(self.s.history_length))
-                        .show_ui(ui, |ui| {
-                            for l in LENGTHS {
-                                ui.selectable_value(&mut self.s.history_length, l, name(l));
-                            }
-                        });
-                });
-                ui.label(RichText::new(format!("{n} kept, {:.1} MB of memory", bytes as f64 / 1e6)).small());
-                if let Some((per_second, seen)) = rate {
-                    ui.label(
-                        RichText::new(format!(
-                            "{per_second:.1} captures per second, together {:.3} % of the time",
-                            seen * 100.0
-                        ))
-                        .small(),
-                    )
-                    .on_hover_text(tr("Between two captures the scope does not look: that is the dead time"));
-                }
-                ui.horizontal_wrapped(|ui| {
-                    if ui
-                        .add_enabled(n > 0, egui::Button::new(tr("Save series…")))
-                        .on_hover_text(format!(
-                            "All captures kept, in one CSV file of about {:.0} MB; Open → Open capture reads it",
-                            (n * each) as f64 * 4.0 / 1e6
-                        ))
-                        .clicked()
-                    {
-                        let text = export::to_series(self.shared.history.lock().unwrap().frames().map(|f| &**f));
-                        self.save_text(text, "series.csv");
-                    }
-                    if ui.button(tr("Open series…")).clicked() {
-                        self.open_capture();
-                    }
-                    ui.toggle_value(&mut self.show_search, tr("Search…"))
-                        .on_hover_text(tr("Find edges, pulses, runts or unusual readings in the captures"));
-                    if ui.add_enabled(n > 0, egui::Button::new(tr("Clear"))).clicked() {
-                        self.shared.history.lock().unwrap().clear();
-                        (self.viewing, self.playing) = (None, None);
-                    }
-                });
+                let width = ui.available_width().min(200.0);
+                ui_kit::pick(ui, "history_length", width, &mut self.s.history_length, &LENGTHS, name);
+            });
+            ui.label(RichText::new(format!("{n} kept, {:.1} MB of memory", bytes as f64 / 1e6)).small());
+            if let Some((per_second, seen)) = rate {
                 ui.label(
-                    RichText::new(tr("Stop to step through them. Ranges or timebase changed: the list starts again. \
-                         With Normal triggering only triggered captures are kept."))
-                    .weak()
+                    RichText::new(format!(
+                        "{per_second:.1} captures per second, together {:.3} % of the time",
+                        seen * 100.0
+                    ))
                     .small(),
-                );
-            },
-        );
+                )
+                .on_hover_text(tr("Between two captures the scope does not look: that is the dead time"));
+            }
+            ui.horizontal_wrapped(|ui| {
+                if ui
+                    .add_enabled(n > 0, egui::Button::new(tr("Save series…")))
+                    .on_hover_text(format!(
+                        "All captures kept, in one CSV file of about {:.0} MB; Open → Open capture reads it",
+                        (n * each) as f64 * 4.0 / 1e6
+                    ))
+                    .clicked()
+                {
+                    let text = export::to_series(self.shared.history.lock().unwrap().frames().map(|f| &**f));
+                    self.save_text(text, "series.csv");
+                }
+                if ui.button(tr("Open series…")).clicked() {
+                    self.open_capture();
+                }
+                ui_kit::chip(ui, pal, &mut self.show_search, tr("Search…"))
+                    .on_hover_text(tr("Find edges, pulses, runts or unusual readings in the captures"));
+                if ui.add_enabled(n > 0, egui::Button::new(tr("Clear"))).clicked() {
+                    self.shared.history.lock().unwrap().clear();
+                    (self.viewing, self.playing) = (None, None);
+                }
+            });
+            ui.label(
+                RichText::new(tr("Stop to step through them. Ranges or timebase changed: the list starts again. \
+                         With Normal triggering only triggered captures are kept."))
+                .weak()
+                .small(),
+            );
+        });
     }
 }

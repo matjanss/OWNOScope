@@ -692,29 +692,29 @@ impl OscApp {
 
     /// What the multi port does.
     fn multi_row(&mut self, ui: &mut Ui) {
+        let pal = self.ui_pal();
         ui.horizontal(|ui| {
-            ui.label(tr("Multi port"));
+            ui_kit::name(ui, pal, tr("Multi port"));
             if self.s.settings.trigger.external {
                 ui.label(RichText::new(tr("trigger input")).weak());
                 return;
             }
             let multi = &mut self.s.settings.multi;
             let before = *multi;
-            egui::ComboBox::from_id_salt("multi port").selected_text(tr(multi_label(*multi))).show_ui(ui, |ui| {
-                for (m, hint) in [
-                    (MultiOut::Trigger, tr("A pulse at every trigger")),
-                    (MultiOut::PassFail, tr("High from a capture that fails the mask test to the next that passes")),
-                    (MultiOut::Level, tr("High or low, as set here or by a remote command")),
-                ] {
-                    ui.selectable_value(multi, m, tr(multi_label(m))).on_hover_text(hint);
-                }
-            });
+            let all = [MultiOut::Trigger, MultiOut::PassFail, MultiOut::Level];
+            let name = |m: &MultiOut| multi_label(*m).to_string();
+            let hint = |m: &MultiOut| match m {
+                MultiOut::Trigger => tr("A pulse at every trigger"),
+                MultiOut::PassFail => tr("High from a capture that fails the mask test to the next that passes"),
+                MultiOut::Level => tr("High or low, as set here or by a remote command"),
+            };
+            ui_kit::pick_hints(ui, "multi port", 120.0, multi, &all, name, hint);
             if *multi != before {
                 self.shared.multi_high.store(false, Ordering::Relaxed);
             }
             if *multi == MultiOut::Level {
                 let mut high = self.shared.multi_high.load(Ordering::Relaxed);
-                if ui.checkbox(&mut high, tr("High")).changed() {
+                if ui_kit::toggle_row(ui, pal, &mut high, tr("High")).changed() {
                     self.shared.multi_high.store(high, Ordering::Relaxed);
                 }
             }
@@ -900,6 +900,7 @@ impl OscApp {
 
     /// Everything else about the trigger, in its card's "..." menu.
     fn trigger_more(&mut self, ui: &mut Ui) {
+        let pal = self.ui_pal();
         let regular = self.trigger_tab() == TriggerTab::Regular;
         let st = &mut self.s.settings;
         ui.set_max_width(300.0);
@@ -920,7 +921,7 @@ impl OscApp {
                 });
             }
             holdoff_row(ui, &mut t.holdoff);
-            ui.checkbox(auto_level, tr("Keep on the signal")).on_hover_text(tr(
+            ui_kit::toggle_row(ui, pal, auto_level, tr("Keep on the signal")).on_hover_text(tr(
                 "While running, move the level back to the middle of the signal when it has left it",
             ));
         }
@@ -1002,54 +1003,59 @@ impl OscApp {
     }
 
     /// The rows of the math grid that edit the formula.
-    fn formula_rows(&mut self, ui: &mut Ui) {
+    fn formula_rows(&mut self, ui: &mut Ui, column: f32) {
         // A setup may bring a formula of its own.
         if let MathOp::Formula(f) = self.s.math {
             self.s.formula = f;
         }
+        let pal = self.ui_pal();
         let mut formula = self.s.formula;
-        ui.label(tr("Formula"));
-        ui.horizontal(|ui| {
-            let mut text = formula.text().to_string();
-            let edit = egui::TextEdit::singleline(&mut text).desired_width(130.0);
+        ui_kit::line(ui, pal, column, tr("Formula"), |ui| {
+            let shown = formula.text().to_string();
+            let (mut typed, mut picked) = (None, None);
             let help = tr("ch1, ch2, t, + - * / ^ ( ), < >, and or xor not,\nabs sqrt exp ln log10 min max mean,\n\
                         diff(x), int(x) from the first sample, smooth(x, samples),\nlogic(x) or logic(x, level)");
-            if ui.add(edit).on_hover_text(help).changed() {
+            ui_kit::type_or_pick(
+                ui,
+                "formula",
+                ui.available_width().floor(),
+                &shown,
+                |text| typed = Some(text.to_string()),
+                |ui| {
+                    for (name, text) in FORMULAS {
+                        if ui.selectable_label(shown == text, tr(name)).on_hover_text(text).clicked() {
+                            picked = Some(text.to_string());
+                        }
+                    }
+                },
+            )
+            .on_hover_text(help);
+            if let Some(text) = typed.or(picked) {
                 let per_div = formula.per_div;
                 formula = Formula::new(&text);
                 formula.per_div = per_div;
             }
-            ui.menu_button("▼", |ui| {
-                for (name, text) in FORMULAS {
-                    if ui.button(tr(name)).on_hover_text(text).clicked() {
-                        formula = Formula::new(text);
-                    }
-                }
-            });
         });
-        ui.end_row();
-        ui.label(tr("Scale"));
-        ui.horizontal(|ui| {
+        ui_kit::line(ui, pal, column, tr("Scale"), |ui| {
             let shown = self.frame.as_ref().and_then(|f| analysis::math_trace(MathOp::Formula(formula), f));
             let mut fixed = formula.per_div > 0.0;
-            if ui.checkbox(&mut fixed, tr("Fixed")).on_hover_text(tr("Otherwise the trace is fitted")).changed() {
+            let switch = ui_kit::toggle_row(ui, pal, &mut fixed, tr("Fixed"));
+            if switch.on_hover_text(tr("Otherwise the trace is fitted")).changed() {
                 formula.per_div = if fixed { shown.as_ref().map_or(1.0, |m| m.per_div) } else { 0.0 };
             }
             if fixed {
                 let speed = formula.per_div * 0.01;
-                ui.add(egui::DragValue::new(&mut formula.per_div).speed(speed).range(1e-12..=1e12).suffix(" /div"));
+                let drag = egui::DragValue::new(&mut formula.per_div).speed(speed).range(1e-12..=1e12);
+                ui_kit::value_box(ui, 80.0, drag.suffix(" /div"));
             }
         });
-        ui.end_row();
         let problem = crate::formula::parse(formula.text()).err().or_else(|| {
             let used = formula.sources();
             let off = (0..2).find(|&c| used[c] && !self.st().ch[c].on);
             off.map(|c| format!("CH{} is off", c + 1))
         });
         if let Some(problem) = problem {
-            ui.label("");
             ui.label(RichText::new(problem).color(self.ui_pal().error));
-            ui.end_row();
         }
         self.s.formula = formula;
         self.s.math = MathOp::Formula(formula);
@@ -1058,62 +1064,51 @@ impl OscApp {
     pub(super) fn math_cursor_box(&mut self, ui: &mut Ui) {
         let mut editing = false;
         let colours = self.ui_colours();
-        ui_kit::card(ui, self.ui_pal(), "Math & cursors", RichText::new(tr("Math & cursors")).semibold(), true, |ui| {
+        let pal = self.ui_pal();
+        ui_kit::card(ui, pal, "Math & cursors", RichText::new(tr("Math & cursors")).semibold(), true, |ui| {
             // Long words must still fit the panel.
             ui.spacing_mut().button_padding.x = 3.0;
-            egui::Grid::new("mgrid").num_columns(2).spacing([6.0, 4.0]).show(ui, |ui| {
-                ui.label(tr("Math trace"));
-                egui::ComboBox::from_id_salt("math").width(110.0).selected_text(math_label(self.s.math)).show_ui(
-                    ui,
-                    |ui| {
-                        for m in [
-                            MathOp::Off,
-                            MathOp::Add,
-                            MathOp::Sub,
-                            MathOp::Mul,
-                            MathOp::Div,
-                            MathOp::Inv1,
-                            MathOp::Inv2,
-                        ] {
-                            ui.selectable_value(&mut self.s.math, m, math_label(m));
-                        }
-                        let formula = MathOp::Formula(self.s.formula);
-                        let chosen = matches!(self.s.math, MathOp::Formula(_));
-                        if ui.selectable_label(chosen, math_label(formula)).clicked() {
-                            self.s.math = formula;
-                        }
-                    },
-                );
-                ui.end_row();
-                if matches!(self.s.math, MathOp::Formula(_)) {
-                    self.formula_rows(ui);
-                }
-
-                ui.label(tr("Cursors"));
-                ui.horizontal(|ui| {
-                    ui.selectable_value(&mut self.s.cursor_mode, CursorMode::Off, tr("Off"));
-                    ui.selectable_value(&mut self.s.cursor_mode, CursorMode::Time, tr("Time"));
-                    ui.selectable_value(&mut self.s.cursor_mode, CursorMode::Volts, tr("Level"))
-                        .on_hover_text(tr("Two horizontal lines: volts, amps or the math unit"));
-                });
-                ui.end_row();
-
-                if self.s.cursor_mode == CursorMode::Volts {
-                    ui.label(tr("Cursor channel"));
-                    ui.horizontal(|ui| {
-                        ui.selectable_value(&mut self.s.cursor_ch, 0, RichText::new(tr("CH1")).color(colours.ch(0)));
-                        ui.selectable_value(&mut self.s.cursor_ch, 1, RichText::new(tr("CH2")).color(colours.ch(1)));
-                        if self.s.math != MathOp::Off {
-                            ui.selectable_value(
-                                &mut self.s.cursor_ch,
-                                MATH_CURSOR,
-                                RichText::new(tr("Math")).color(colours.math()),
-                            );
-                        }
-                    });
-                    ui.end_row();
-                }
+            let words = [tr("Math trace"), tr("Formula"), tr("Scale"), tr("Cursors"), tr("Cursor channel")];
+            let column = ui_kit::column(ui, &words);
+            ui_kit::line(ui, pal, column, tr("Math trace"), |ui| {
+                let formula = MathOp::Formula(self.s.formula);
+                let all = [
+                    MathOp::Off,
+                    MathOp::Add,
+                    MathOp::Sub,
+                    MathOp::Mul,
+                    MathOp::Div,
+                    MathOp::Inv1,
+                    MathOp::Inv2,
+                    formula,
+                ];
+                let width = ui.available_width().min(150.0);
+                ui_kit::pick(ui, "math", width, &mut self.s.math, &all, |m| math_label(*m).to_string());
             });
+            if matches!(self.s.math, MathOp::Formula(_)) {
+                self.formula_rows(ui, column);
+            }
+            ui_kit::line(ui, pal, column, tr("Cursors"), |ui| {
+                let modes = [
+                    (CursorMode::Off, RichText::new(tr("Off"))),
+                    (CursorMode::Time, RichText::new(tr("Time"))),
+                    (CursorMode::Volts, RichText::new(tr("Level"))),
+                ];
+                let hints = ["", "", tr("Two horizontal lines: volts, amps or the math unit")];
+                ui_kit::choose(ui, pal, "cursors", &mut self.s.cursor_mode, &modes, &hints);
+            });
+            if self.s.cursor_mode == CursorMode::Volts {
+                ui_kit::line(ui, pal, column, tr("Cursor channel"), |ui| {
+                    let mut channels = vec![
+                        (0, RichText::new(tr("CH1")).color(colours.ch(0))),
+                        (1, RichText::new(tr("CH2")).color(colours.ch(1))),
+                    ];
+                    if self.s.math != MathOp::Off {
+                        channels.push((MATH_CURSOR, RichText::new(tr("Math")).color(colours.math())));
+                    }
+                    ui_kit::choose(ui, pal, "cursor channel", &mut self.s.cursor_ch, &channels, &[]);
+                });
+            }
             ui.separator();
             if self.s.cursor_mode != CursorMode::Off {
                 if ui.button(tr("Put cursors on screen")).clicked() {
@@ -1132,9 +1127,9 @@ impl OscApp {
                 );
             }
             if self.s.cursor_mode == CursorMode::Time {
-                ui.checkbox(&mut self.s.raster, tr("Repeat across the screen"))
+                ui_kit::toggle_row(ui, pal, &mut self.s.raster, tr("Repeat across the screen"))
                     .on_hover_text(tr("Lines at the cursors' distance, numbered: to count bit times"));
-                ui.checkbox(&mut self.s.gate, tr("Measure between them"))
+                ui_kit::toggle_row(ui, pal, &mut self.s.gate, tr("Measure between them"))
                     .on_hover_text(tr("Readings, statistics, delay and spectrum use only this stretch of the signal"));
                 editing = true;
             }
@@ -1146,42 +1141,34 @@ impl OscApp {
 
     pub(super) fn views_box(&mut self, ui: &mut Ui) {
         let colours = self.ui_colours();
+        let pal = self.ui_pal();
         let mut marker = None;
         let mut centre = false;
         let source = self.s.fft_source;
         let rate = self.sample_rate();
-        ui_kit::card(ui, self.ui_pal(), "Views", RichText::new(tr("Views")).semibold(), cfg!(test), |ui| {
+        ui_kit::card(ui, pal, "Views", RichText::new(tr("Views")).semibold(), cfg!(test), |ui| {
             let s = &mut self.s;
-            ui.checkbox(&mut s.xy, tr("XY: CH1 against CH2"));
+            ui_kit::toggle_row(ui, pal, &mut s.xy, tr("XY: CH1 against CH2"));
             if s.xy {
                 self.phosphor_rows(ui);
             }
-            let s = &mut self.s;
-            ui.add_enabled_ui(!s.xy, |ui| {
-                ui.checkbox(&mut s.zoom, tr("Zoom window"));
+            let plain = !self.s.xy;
+            ui.add_enabled_ui(plain, |ui| {
+                let s = &mut self.s;
+                ui_kit::toggle_row(ui, pal, &mut s.zoom, tr("Zoom window"));
                 if s.zoom {
-                    egui::Grid::new("zgrid").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
-                        ui.label(tr("Factor"));
-                        egui::ComboBox::from_id_salt("zoomf")
-                            .width(80.0)
-                            .selected_text(factor_text(s.zoom_factor))
-                            .show_ui(ui, |ui| {
-                                for z in ZOOMS {
-                                    ui.selectable_value(&mut s.zoom_factor, z, factor_text(z));
-                                }
-                            });
-                        ui.end_row();
-                        if s.zoom_height > 1.0 {
-                            ui.label(tr("Height"));
-                            ui.horizontal(|ui| {
-                                ui.label(factor_text(s.zoom_height));
-                                if ui.button(tr("Whole height")).clicked() {
-                                    (s.zoom_height, s.zoom_middle) = (1.0, 0.0);
-                                }
-                            });
-                            ui.end_row();
-                        }
+                    let column = ui_kit::column(ui, &[tr("Factor"), tr("Height")]);
+                    ui_kit::line(ui, pal, column, tr("Factor"), |ui| {
+                        ui_kit::pick(ui, "zoomf", 80.0, &mut s.zoom_factor, &ZOOMS, |z| factor_text(*z));
                     });
+                    if s.zoom_height > 1.0 {
+                        ui_kit::line(ui, pal, column, tr("Height"), |ui| {
+                            ui.label(factor_text(s.zoom_height));
+                            if ui.button(tr("Whole height")).clicked() {
+                                (s.zoom_height, s.zoom_middle) = (1.0, 0.0);
+                            }
+                        });
+                    }
                     ui.label(
                         RichText::new(
                             tr("Move it by dragging the shaded part or the zoom screen; the wheel there changes the factor."),
@@ -1195,168 +1182,9 @@ impl OscApp {
                         .weak()
                         .small(),
                 );
-                ui.checkbox(&mut s.fft, tr("Spectrum (FFT)"));
+                ui_kit::toggle_row(ui, pal, &mut s.fft, tr("Spectrum (FFT)"));
                 if s.fft {
-                    egui::Grid::new("fgrid").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
-                        ui.label(tr("Source"));
-                        ui.horizontal(|ui| {
-                            ui.selectable_value(&mut s.fft_source, 0, RichText::new(tr("CH1")).color(colours.ch(0)));
-                            ui.selectable_value(&mut s.fft_source, 1, RichText::new(tr("CH2")).color(colours.ch(1)));
-                        });
-                        ui.end_row();
-                        ui.label(tr("Window"));
-                        ui.horizontal(|ui| window_choice(ui, "fftw", &mut s.fft_window));
-                        ui.end_row();
-                        ui.label(tr("Scale"));
-                        ui.horizontal(|ui| {
-                            ui.selectable_value(&mut s.fft_linear, false, tr("dB"));
-                            ui.selectable_value(&mut s.fft_linear, true, tr("Linear")).on_hover_text(tr("RMS volts or amps"));
-                        });
-                        ui.end_row();
-                        if !s.fft_linear {
-                            ui.label(tr("Unit"));
-                            egui::ComboBox::from_id_salt("fftu")
-                                .width(130.0)
-                                .selected_text(tr(s.fft_db_unit.label()))
-                                .show_ui(ui, |ui| {
-                                    for u in crate::spectrum::DbUnit::ALL {
-                                        ui.selectable_value(&mut s.fft_db_unit, u, tr(u.label()));
-                                    }
-                                })
-                                .response
-                                .on_hover_text(tr("dBm assumes a 50 Ω load; dBm and dBu are for voltages"));
-                            ui.end_row();
-                            ui.label(tr("Top of scale"));
-                            ui.horizontal(|ui| {
-                                let mut fixed = s.fft_ref.is_some();
-                                if ui.checkbox(&mut fixed, tr("Fixed")).on_hover_text(tr("The reference level")).changed() {
-                                    s.fft_ref = fixed.then_some(10.0);
-                                }
-                                if let Some(level) = &mut s.fft_ref {
-                                    let drag = egui::DragValue::new(level).speed(1.0).range(-200.0..=200.0);
-                                    ui.add(drag.suffix(" dB"));
-                                }
-                            });
-                            ui.end_row();
-                        }
-                        ui.label(tr("Span"));
-                        let full = rate / 2.0;
-                        egui::ComboBox::from_id_salt("ffts")
-                            .width(130.0)
-                            .selected_text(fmt_si(full * SPANS[s.fft_span], "Hz"))
-                            .show_ui(ui, |ui| {
-                                for (i, part) in SPANS.iter().enumerate() {
-                                    ui.selectable_value(&mut s.fft_span, i, fmt_si(full * part, "Hz"));
-                                }
-                            });
-                        ui.end_row();
-                    });
-                    ui.horizontal_wrapped(|ui| {
-                        use crate::spectrum::TraceMode;
-                        ui.label(tr("Trace"));
-                        egui::ComboBox::from_id_salt("fftm").width(110.0).selected_text(tr(s.fft_mode.label())).show_ui(
-                            ui,
-                            |ui| {
-                                for m in TraceMode::ALL {
-                                    ui.selectable_value(&mut s.fft_mode, m, tr(m.label()));
-                                }
-                            },
-                        );
-                        if s.fft_mode != TraceMode::Live {
-                            ui.label(format!("{} captures", self.spectrum_hold.count));
-                            if ui.small_button(tr("Reset")).clicked() {
-                                self.spectrum_hold.clear();
-                                self.held_up_to = 0;
-                                self.spectra.forget_held();
-                            }
-                        }
-                    });
-                    let full = rate / 2.0;
-                    let width = full * SPANS[s.fft_span.min(SPANS.len() - 1)];
-                    if width < full {
-                        ui.horizontal(|ui| {
-                            ui.label(tr("Starts at"));
-                            ui.add(
-                                egui::DragValue::new(&mut s.fft_from)
-                                    .speed(width / 200.0)
-                                    .range(0.0..=full - width)
-                                    .custom_formatter(|v, _| fmt_si(v, "Hz")),
-                            )
-                            .on_hover_text(tr("Or drag the spectrum sideways"));
-                        });
-                    }
-                    ui.horizontal_wrapped(|ui| {
-                        ui.label(tr("Marker"));
-                        for (name, to, hint) in
-                            [(tr("Peak"), 0, tr("The strongest")), (tr("◀ peak"), -1, tr("Next lower")), (tr("peak ▶"), 1, tr("Next higher"))]
-                        {
-                            if ui.small_button(name).on_hover_text(hint).clicked() {
-                                marker = Some(to);
-                            }
-                        }
-                        if s.fft_marker.is_some() {
-                            if ui.small_button("Δ").on_hover_text(tr("Compare with this place")).clicked() {
-                                s.fft_reference = s.fft_marker;
-                            }
-                            if ui.small_button(tr("Off")).clicked() {
-                                (s.fft_marker, s.fft_reference) = (None, None);
-                            }
-                        }
-                    });
-                    ui.checkbox(&mut s.fft_zoom, tr("Finer steps in a narrow span")).on_hover_text(
-                        tr("Zoom FFT (chirp-Z): the span is computed at every pixel, so a peak and its level \
-                         read finely. Two frequencies must still be as far apart as before to show as two"),
-                    );
-                    ui.checkbox(&mut s.fft_channel.on, tr("Channel power and bandwidth")).on_hover_text(
-                        tr("Power in a channel and in the one on either side, and the width that holds most of the \
-                         power on screen"),
-                    );
-                    if s.fft_channel.on {
-                        let ch = &mut s.fft_channel;
-                        egui::Grid::new("chanp").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
-                            let step = (width / 500.0).max(0.1);
-                            for (name, value) in
-                                [(tr("Centre"), &mut ch.centre), (tr("Width"), &mut ch.width), (tr("Spacing"), &mut ch.spacing)]
-                            {
-                                ui.label(name);
-                                let drag = egui::DragValue::new(value).speed(step).range(1e-3..=full);
-                                ui.add(
-                                    drag.custom_formatter(|v, _| fmt_si(v, "Hz"))
-                                        .custom_parser(super::bode_window::parse_frequency),
-                                );
-                                ui.end_row();
-                            }
-                            ui.label(tr("Occupied"));
-                            let drag = egui::DragValue::new(&mut ch.percent).speed(0.1).range(50.0..=99.99);
-                            ui.add(drag.suffix(tr(" % of the power")));
-                            ui.end_row();
-                        });
-                        if ui.button(tr("Centre on the marker or peak")).clicked() {
-                            centre = true;
-                        }
-                    }
-                    ui.checkbox(&mut s.fft_phase, tr("Phase of each frequency")).on_hover_text(
-                        tr("Below the spectrum, for the capture on screen: 0° is a cosine at its peak at the trigger, \
-                         a sine rising there reads −90°"),
-                    );
-                    ui.checkbox(&mut s.fft_limit_line, tr("8-bit limit line"))
-                        .on_hover_text(tr("45 dB below the strongest: what lies lower may be the converter's own doing"));
-                    ui.checkbox(&mut s.fft_quality, tr("Quality: THD, SNR, SINAD, SFDR, ENOB"))
-                        .on_hover_text(tr("Of the strongest tone in the capture on screen"));
-                    ui.horizontal(|ui| {
-                        let toggled = ui.checkbox(&mut s.fft_cursors, tr("Cursors")).changed();
-                        let from = s.fft_from.min(full - width);
-                        let span = from + width;
-                        let [a, b] = s.fft_cursor;
-                        // Place them where they can be seen.
-                        let hidden = a == b || a.max(b) > span;
-                        if s.fft_cursors && (toggled && hidden || ui.button(tr("Put on screen")).clicked()) {
-                            s.fft_cursor = [from + width * 0.25, from + width * 0.5];
-                        }
-                    });
-                    ui.toggle_value(&mut self.show_components, tr("Frequency list"))
-                        .on_hover_text(tr("The separate frequencies in the signal and their levels"));
-                    ui.label(RichText::new(tr("A slower timebase gives finer frequency steps.")).weak().small());
+                    self.spectrum_rows(ui, colours, rate, &mut marker, &mut centre);
                 }
             });
         });
@@ -1375,59 +1203,216 @@ impl OscApp {
         }
     }
 
-    pub(super) fn connection_box(&mut self, ui: &mut Ui) {
-        ui_kit::card(
-            ui,
-            self.ui_pal(),
-            "Scope connection",
-            RichText::new(tr("Scope connection")).semibold(),
-            cfg!(test),
-            |ui| {
-                ui.horizontal_wrapped(|ui| {
-                    let st = &mut self.s.settings;
-                    ui.selectable_value(&mut st.source, SourcePref::Auto, tr("Auto"))
-                        .on_hover_text(tr("Use the scope when plugged in, otherwise the demo signal"));
-                    ui.selectable_value(&mut st.source, SourcePref::Scope, tr("Scope only"));
-                    ui.selectable_value(&mut st.source, SourcePref::Demo, tr("Demo"));
-                    ui.selectable_value(&mut st.source, SourcePref::Sound, tr("Sound input"))
-                        .on_hover_text(tr("Record from the computer's sound input: left is CH1, right CH2"));
-                });
-                if ui.button(tr("Reconnect")).on_hover_text(tr("Close and reopen the USB connection")).clicked() {
-                    self.shared.reconnect.store(true, Ordering::Relaxed);
-                    self.firmware_dismissed = false;
-                }
-                if ui
-                    .button(tr("Calibration…"))
-                    .on_hover_text(tr("The zero line, and the amplification from a known voltage"))
-                    .clicked()
+    /// The settings of the spectrum in the Views card. `marker` and `centre` get what
+    /// is to be done with the marker and the measured channel.
+    fn spectrum_rows(
+        &mut self,
+        ui: &mut Ui,
+        colours: display::Colours,
+        rate: f64,
+        marker: &mut Option<i32>,
+        centre: &mut bool,
+    ) {
+        use crate::spectrum::{DbUnit, TraceMode};
+        let pal = self.ui_pal();
+        let s = &mut self.s;
+        let words = [
+            tr("Source"),
+            tr("Window"),
+            tr("Scale"),
+            tr("Unit"),
+            tr("Top of scale"),
+            tr("Span"),
+            tr("Trace"),
+            tr("Starts at"),
+        ];
+        let column = ui_kit::column(ui, &words);
+        let full = rate / 2.0;
+        ui_kit::line(ui, pal, column, tr("Source"), |ui| {
+            let channels = [
+                (0, RichText::new(tr("CH1")).color(colours.ch(0))),
+                (1, RichText::new(tr("CH2")).color(colours.ch(1))),
+            ];
+            ui_kit::segmented(ui, pal, &mut s.fft_source, &channels);
+        });
+        ui_kit::line(ui, pal, column, tr("Window"), |ui| window_choice(ui, "fftw", &mut s.fft_window));
+        ui_kit::line(ui, pal, column, tr("Scale"), |ui| {
+            let scales = [(false, RichText::new(tr("dB"))), (true, RichText::new(tr("Linear")))];
+            ui_kit::choose(ui, pal, "fft scale", &mut s.fft_linear, &scales, &["", tr("RMS volts or amps")]);
+        });
+        if !s.fft_linear {
+            ui_kit::line(ui, pal, column, tr("Unit"), |ui| {
+                let width = ui.available_width().min(130.0);
+                let name = |u: &DbUnit| tr(u.label()).to_string();
+                ui_kit::pick(ui, "fftu", width, &mut s.fft_db_unit, &DbUnit::ALL, name)
+                    .on_hover_text(tr("dBm assumes a 50 Ω load; dBm and dBu are for voltages"));
+            });
+            ui_kit::line(ui, pal, column, tr("Top of scale"), |ui| {
+                let mut fixed = s.fft_ref.is_some();
+                if ui_kit::toggle_row(ui, pal, &mut fixed, tr("Fixed"))
+                    .on_hover_text(tr("The reference level"))
+                    .changed()
                 {
-                    self.open_calibration();
+                    s.fft_ref = fixed.then_some(10.0);
                 }
-                ui.add_space(4.0);
-                ui.label(tr("FPGA firmware"));
-                match &self.s.firmware_override {
-                    None => {
-                        ui.label(
-                            RichText::new(tr("OWON's image for your board, downloaded when first needed."))
-                                .weak()
-                                .small(),
-                        );
-                    }
-                    Some(p) => {
-                        ui.label(RichText::new(p.display().to_string()).monospace().small());
-                    }
+                if let Some(level) = &mut s.fft_ref {
+                    let drag = egui::DragValue::new(level).speed(1.0).range(-200.0..=200.0);
+                    ui_kit::value_box(ui, 64.0, drag.suffix(" dB"));
                 }
-                ui.horizontal_wrapped(|ui| {
-                    if ui.button(tr("Use other file…")).clicked() {
-                        self.pick_firmware();
-                    }
-                    if self.s.firmware_override.is_some() && ui.button(tr("Use the standard one")).clicked() {
-                        self.s.firmware_override = None;
-                        *self.shared.firmware.lock().unwrap() = None;
-                    }
+            });
+        }
+        ui_kit::line(ui, pal, column, tr("Span"), |ui| {
+            let all: [usize; SPANS.len()] = std::array::from_fn(|i| i);
+            let name = |i: &usize| fmt_si(full * SPANS[*i], "Hz");
+            ui_kit::pick(ui, "ffts", ui.available_width().min(130.0), &mut s.fft_span, &all, name);
+        });
+        let width = full * SPANS[s.fft_span.min(SPANS.len() - 1)];
+        if width < full {
+            ui_kit::line(ui, pal, column, tr("Starts at"), |ui| {
+                let drag = egui::DragValue::new(&mut s.fft_from)
+                    .speed(width / 200.0)
+                    .range(0.0..=full - width)
+                    .custom_formatter(|v, _| fmt_si(v, "Hz"));
+                ui_kit::value_box(ui, 90.0, drag).on_hover_text(tr("Or drag the spectrum sideways"));
+            });
+        }
+        ui_kit::line(ui, pal, column, tr("Trace"), |ui| {
+            let name = |m: &TraceMode| tr(m.label()).to_string();
+            ui_kit::pick(ui, "fftm", ui.available_width().min(130.0), &mut s.fft_mode, &TraceMode::ALL, name);
+        });
+        if s.fft_mode != TraceMode::Live {
+            ui.horizontal(|ui| {
+                ui.label(format!("{} captures", self.spectrum_hold.count));
+                if ui.small_button(tr("Reset")).clicked() {
+                    self.spectrum_hold.clear();
+                    self.held_up_to = 0;
+                    self.spectra.forget_held();
+                }
+            });
+        }
+        ui.horizontal_wrapped(|ui| {
+            ui_kit::name(ui, pal, tr("Marker"));
+            for (name, to, hint) in [
+                (tr("Peak"), 0, tr("The strongest")),
+                (tr("◀ peak"), -1, tr("Next lower")),
+                (tr("peak ▶"), 1, tr("Next higher")),
+            ] {
+                if ui.small_button(name).on_hover_text(hint).clicked() {
+                    *marker = Some(to);
+                }
+            }
+            if s.fft_marker.is_some() {
+                if ui.small_button("Δ").on_hover_text(tr("Compare with this place")).clicked() {
+                    s.fft_reference = s.fft_marker;
+                }
+                if ui.small_button(tr("Off")).clicked() {
+                    (s.fft_marker, s.fft_reference) = (None, None);
+                }
+            }
+        });
+        ui_kit::toggle_row(ui, pal, &mut s.fft_zoom, tr("Finer steps in a narrow span"))
+            .on_hover_text(tr("Zoom FFT (chirp-Z): the span is computed at every pixel, so a peak and its level \
+             read finely. Two frequencies must still be as far apart as before to show as two"));
+        ui_kit::toggle_row(ui, pal, &mut s.fft_channel.on, tr("Channel power and bandwidth")).on_hover_text(tr(
+            "Power in a channel and in the one on either side, and the width that holds most of the \
+             power on screen",
+        ));
+        if s.fft_channel.on {
+            let ch = &mut s.fft_channel;
+            let step = (width / 500.0).max(0.1);
+            let column = ui_kit::column(ui, &[tr("Centre"), tr("Width"), tr("Spacing"), tr("Occupied")]);
+            for (name, value) in
+                [(tr("Centre"), &mut ch.centre), (tr("Width"), &mut ch.width), (tr("Spacing"), &mut ch.spacing)]
+            {
+                ui_kit::line(ui, pal, column, name, |ui| {
+                    let drag = egui::DragValue::new(value).speed(step).range(1e-3..=full);
+                    let drag = drag
+                        .custom_formatter(|v, _| fmt_si(v, "Hz"))
+                        .custom_parser(super::bode_window::parse_frequency);
+                    ui_kit::value_box(ui, 90.0, drag);
                 });
-            },
-        );
+            }
+            ui_kit::line(ui, pal, column, tr("Occupied"), |ui| {
+                let drag = egui::DragValue::new(&mut ch.percent).speed(0.1).range(50.0..=99.99);
+                ui_kit::value_box(ui, 130.0, drag.suffix(tr(" % of the power")));
+            });
+            if ui.button(tr("Centre on the marker or peak")).clicked() {
+                *centre = true;
+            }
+        }
+        ui_kit::toggle_row(ui, pal, &mut s.fft_phase, tr("Phase of each frequency")).on_hover_text(tr(
+            "Below the spectrum, for the capture on screen: 0° is a cosine at its peak at the trigger, \
+             a sine rising there reads −90°",
+        ));
+        ui_kit::toggle_row(ui, pal, &mut s.fft_limit_line, tr("8-bit limit line"))
+            .on_hover_text(tr("45 dB below the strongest: what lies lower may be the converter's own doing"));
+        ui_kit::toggle_row(ui, pal, &mut s.fft_quality, tr("Quality: THD, SNR, SINAD, SFDR, ENOB"))
+            .on_hover_text(tr("Of the strongest tone in the capture on screen"));
+        ui.horizontal(|ui| {
+            let toggled = ui_kit::toggle_row(ui, pal, &mut s.fft_cursors, tr("Cursors")).changed();
+            let from = s.fft_from.min(full - width);
+            let span = from + width;
+            let [a, b] = s.fft_cursor;
+            // Place them where they can be seen.
+            let hidden = a == b || a.max(b) > span;
+            if s.fft_cursors && (toggled && hidden || ui.button(tr("Put on screen")).clicked()) {
+                s.fft_cursor = [from + width * 0.25, from + width * 0.5];
+            }
+        });
+        ui_kit::chip(ui, pal, &mut self.show_components, tr("Frequency list"))
+            .on_hover_text(tr("The separate frequencies in the signal and their levels"));
+        ui.label(RichText::new(tr("A slower timebase gives finer frequency steps.")).weak().small());
+    }
+
+    pub(super) fn connection_box(&mut self, ui: &mut Ui) {
+        let pal = self.ui_pal();
+        ui_kit::card(ui, pal, "Scope connection", RichText::new(tr("Scope connection")).semibold(), cfg!(test), |ui| {
+            let sources = [
+                (SourcePref::Auto, RichText::new(tr("Auto"))),
+                (SourcePref::Scope, RichText::new(tr("Scope only"))),
+                (SourcePref::Demo, RichText::new(tr("Demo"))),
+                (SourcePref::Sound, RichText::new(tr("Sound input"))),
+            ];
+            let hints = [
+                tr("Use the scope when plugged in, otherwise the demo signal"),
+                "",
+                "",
+                tr("Record from the computer's sound input: left is CH1, right CH2"),
+            ];
+            ui_kit::choose(ui, pal, "source", &mut self.s.settings.source, &sources, &hints);
+            if ui.button(tr("Reconnect")).on_hover_text(tr("Close and reopen the USB connection")).clicked() {
+                self.shared.reconnect.store(true, Ordering::Relaxed);
+                self.firmware_dismissed = false;
+            }
+            if ui
+                .button(tr("Calibration…"))
+                .on_hover_text(tr("The zero line, and the amplification from a known voltage"))
+                .clicked()
+            {
+                self.open_calibration();
+            }
+            ui.add_space(4.0);
+            ui.label(tr("FPGA firmware"));
+            match &self.s.firmware_override {
+                None => {
+                    ui.label(
+                        RichText::new(tr("OWON's image for your board, downloaded when first needed.")).weak().small(),
+                    );
+                }
+                Some(p) => {
+                    ui.label(RichText::new(p.display().to_string()).monospace().small());
+                }
+            }
+            ui.horizontal_wrapped(|ui| {
+                if ui.button(tr("Use other file…")).clicked() {
+                    self.pick_firmware();
+                }
+                if self.s.firmware_override.is_some() && ui.button(tr("Use the standard one")).clicked() {
+                    self.s.firmware_override = None;
+                    *self.shared.firmware.lock().unwrap() = None;
+                }
+            });
+        });
     }
 }
 

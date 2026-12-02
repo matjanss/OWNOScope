@@ -1,6 +1,7 @@
 //! The XY view as a phosphor screen, drawn from the captures as they come or replayed
 //! from the record on screen in time, as a recording made for a scope is watched.
 
+use super::ui_kit;
 use super::*;
 use crate::lang::{fill, tr};
 use crate::phosphor::Phosphor;
@@ -45,45 +46,35 @@ impl Replay {
 impl OscApp {
     /// The controls of the XY view's phosphor screen.
     pub(super) fn phosphor_rows(&mut self, ui: &mut Ui) {
-        ui.checkbox(&mut self.s.xy_phosphor, tr("Phosphor screen"))
+        let pal = self.ui_pal();
+        ui_kit::toggle_row(ui, pal, &mut self.s.xy_phosphor, tr("Phosphor screen"))
             .on_hover_text(tr("Brighter where the beam is slower, and fading, as on an analog scope"));
         if !self.s.xy_phosphor {
             self.replay.at = None;
             return;
         }
-        egui::Grid::new("phosphor").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
-            ui.label(tr("Afterglow"));
+        let column = ui_kit::column(ui, &[tr("Afterglow"), tr("Brightness"), tr("Replay")]);
+        ui_kit::line(ui, pal, column, tr("Afterglow"), |ui| {
             let time = egui::DragValue::new(&mut self.s.xy_glow).speed(0.01).range(0.01..=10.0).suffix(" s");
-            ui.add(time);
-            ui.end_row();
-            ui.label(tr("Brightness"));
-            ui.add(egui::Slider::new(&mut self.s.xy_bright, 0.1..=10.0).logarithmic(true).show_value(false));
-            ui.end_row();
-            ui.label(tr("Replay"));
-            ui.horizontal(|ui| {
-                let playing = self.replay.at.is_some();
-                let name = if playing { tr("■ Stop replay") } else { tr("▶ Replay the record") };
-                if ui
-                    .selectable_label(playing, name)
-                    .on_hover_text(tr("Draw the capture on screen from its start to its end, again and again"))
-                    .clicked()
-                {
-                    self.replay.at = (!playing).then_some(0.0);
-                    self.replay.faded = Instant::now();
-                    self.replay.screen.fade(0.0);
-                    self.replay.drawn = None;
-                }
-                egui::ComboBox::from_id_salt("replay speed")
-                    .width(60.0)
-                    .selected_text(format!("×{}", self.s.xy_speed))
-                    .show_ui(ui, |ui| {
-                        for speed in SPEEDS {
-                            ui.selectable_value(&mut self.s.xy_speed, speed, format!("×{speed}"));
-                        }
-                    });
-            });
-            ui.end_row();
+            ui_kit::value_box(ui, 64.0, time);
         });
+        ui_kit::line(ui, pal, column, tr("Brightness"), |ui| {
+            ui.add(egui::Slider::new(&mut self.s.xy_bright, 0.1..=10.0).logarithmic(true).show_value(false));
+        });
+        ui_kit::line(ui, pal, column, tr("Replay"), |ui| {
+            ui_kit::pick(ui, "replay speed", 64.0, &mut self.s.xy_speed, &SPEEDS, |s| format!("×{s}"));
+        });
+        let mut playing = self.replay.at.is_some();
+        let name = if playing { tr("■ Stop replay") } else { tr("▶ Replay the record") };
+        if ui_kit::chip(ui, pal, &mut playing, name)
+            .on_hover_text(tr("Draw the capture on screen from its start to its end, again and again"))
+            .changed()
+        {
+            self.replay.at = playing.then_some(0.0);
+            self.replay.faded = Instant::now();
+            self.replay.screen.fade(0.0);
+            self.replay.drawn = None;
+        }
         if let (Some(at), Some(f)) = (self.replay.at, &self.frame) {
             let time = fill(tr("at {}"), &[&fmt_si(at * f.dt, "s")]);
             ui.label(RichText::new(time).weak().small());
