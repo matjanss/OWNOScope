@@ -7,7 +7,7 @@ against time; the spectrum shows the strength of each frequency in it. Use it to
 the source of noise, to judge the distortion of an amplifier, or to see the harmonics
 of a switching supply.
 
-Tick **Spectrum (FFT)** in the Views card (Display tab) and choose the **Source** channel. FFT (fast
+Switch on **Spectrum (FFT)** in the Views card (Display tab) and choose the **Source** channel. FFT (fast
 Fourier transform) is the method that computes it.
 
 ![The spectrum of a 1 kHz square wave: the fundamental and its numbered harmonics, with the 8-bit limit line](../images/spectrum.png)
@@ -90,7 +90,7 @@ The number of captures is shown; **Reset** starts again.
 
 ![A 891 Hz sine from the test generator with THD, SNR and the other quality readings.](../images/spectrum-sine.png)
 
-Tick **Quality: THD, SNR, SINAD, SFDR, ENOB** to judge the strongest tone in the capture
+Switch on **Quality: THD, SNR, SINAD, SFDR, ENOB** to judge the strongest tone in the capture
 on screen:
 
 | Reading | Meaning |
@@ -108,7 +108,7 @@ or has too few periods to judge.
 
 ## Channel power
 
-Tick **Channel power and bandwidth** to measure how much power lies in a band, as for a
+Switch on **Channel power and bandwidth** to measure how much power lies in a band, as for a
 radio or audio channel. Give the **Centre** and **Width** of the channel and the
 **Spacing** to its neighbours ("Centre on the marker or peak" helps). It shows:
 

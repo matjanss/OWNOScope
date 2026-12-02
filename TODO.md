@@ -144,7 +144,7 @@ trigger's window is not among them: run 21 moves it into the Trigger pane.
 - [ ] Check every window in dark and light, the four accents, both densities, and
       900x560; `--screenshot` with `OWNOSCOPE_VIEWS=...` for the views; update docs
       pictures (`tools/docshots.py`) and the pages that describe those windows
-- [ ] Last, a check of every window, menu and pane (asked 2026-12-02): wherever a value
+- [x] Last, a check of every window, menu and pane (asked 2026-12-02): wherever a value
       can both be picked from a list and typed or dragged, the two are one box
       (`ui_kit::type_or_pick`, as for the probe ratio and the filter's cut-off). One
       known: the current probe's sensitivity in a channel's "..." menu (a field and a

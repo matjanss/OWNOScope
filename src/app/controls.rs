@@ -375,6 +375,36 @@ fn probe_choice(ui: &mut Ui, c: usize, probe: &mut f64) {
     *probe = typed.unwrap_or(picked);
 }
 
+/// A typed sensitivity in mV/A, such as "100" or "2,5 mV/A", as volts per ampere.
+fn parse_sensitivity(text: &str) -> Option<f64> {
+    let number = text.trim().trim_end_matches("mV/A").trim().replace(',', ".");
+    let millivolts: f64 = number.parse().ok()?;
+    let range = SENSITIVITY_RANGE;
+    (millivolts.is_finite() && millivolts > 0.0).then(|| (millivolts / 1000.0).clamp(*range.start(), *range.end()))
+}
+
+/// A current probe's or shunt's sensitivity: typed into its box or picked from the
+/// box's list.
+fn sensitivity_box(ui: &mut Ui, c: usize, volts_per_amp: &mut f64) {
+    let shown = format!("{} mV/A", (*volts_per_amp * 1e9).round() / 1e6);
+    let (mut typed, mut picked) = (None, *volts_per_amp);
+    ui_kit::type_or_pick(
+        ui,
+        ("sensitivity", c),
+        130.0,
+        &shown,
+        |text| typed = parse_sensitivity(text),
+        |ui| {
+            for v in SENSITIVITIES {
+                let text = format!("{}/A  ({} shunt)", fmt_knob(v, "V"), fmt_knob(v, "Ω"));
+                ui.selectable_value(&mut picked, v, text);
+            }
+        },
+    )
+    .on_hover_text(tr("Current probe: the figure printed on it. Shunt: its resistance, 1 Ω = 1000 mV/A"));
+    *volts_per_amp = typed.unwrap_or(picked);
+}
+
 impl OscApp {
     pub(super) fn channel_box(&mut self, ui: &mut Ui, c: usize) {
         let pal = self.ui_pal();
@@ -516,29 +546,7 @@ impl OscApp {
 
             if ch.current {
                 ui.label(tr("Sensitivity"));
-                ui.horizontal(|ui| {
-                    let name = |v: f64| format!("{}/A", fmt_knob(v, "V"));
-                    let speed = ch.volts_per_amp * 0.01;
-                    ui.add(
-                        egui::DragValue::new(&mut ch.volts_per_amp)
-                            .speed(speed)
-                            .range(SENSITIVITY_RANGE)
-                            .custom_formatter(move |v, _| format!("{} mV/A", (v * 1e9).round() / 1e6))
-                            .custom_parser(|text| {
-                                let number = text.trim().trim_end_matches("mV/A").trim();
-                                number.parse::<f64>().ok().map(|mv| mv / 1000.0)
-                            }),
-                    )
-                    .on_hover_text(tr(
-                        "Current probe: the figure printed on it. Shunt: its resistance, 1 Ω = 1000 mV/A",
-                    ));
-                    egui::ComboBox::from_id_salt(("sensitivity", c)).width(40.0).selected_text("").show_ui(ui, |ui| {
-                        for v in SENSITIVITIES {
-                            let text = format!("{}  ({} shunt)", name(v), fmt_knob(v, "Ω"));
-                            ui.selectable_value(&mut ch.volts_per_amp, v, text);
-                        }
-                    });
-                });
+                sensitivity_box(ui, c, &mut ch.volts_per_amp);
                 ui.end_row();
             }
         });
@@ -1432,6 +1440,19 @@ fn wheel_steps(ui: &Ui, rect: Rect) -> Option<i32> {
 fn wheel_index(ui: &Ui, rect: Rect, idx: &mut usize, len: usize) {
     if let Some(steps) = wheel_steps(ui, rect) {
         *idx = (*idx as i64 + steps as i64).clamp(0, len as i64 - 1) as usize;
+    }
+}
+
+#[cfg(test)]
+mod typed_tests {
+    use super::*;
+
+    #[test]
+    fn a_sensitivity_is_typed_in_millivolts() {
+        assert_eq!(parse_sensitivity("100"), Some(0.1));
+        assert_eq!(parse_sensitivity(" 2,5 mV/A "), Some(0.0025));
+        assert_eq!(parse_sensitivity("0"), None);
+        assert_eq!(parse_sensitivity("a lot"), None);
     }
 }
 
