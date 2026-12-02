@@ -233,7 +233,9 @@ impl OscApp {
             }
             let (scale, unit) = (ch.scale(), ch.unit());
             let rect = ui.horizontal(|ui| {
-                ui_kit::stepper(ui, pal, ("vdiv", c), &mut ch.vdiv_idx, VDIV.len(), |i| fmt_knob(VDIV[i] * scale, unit))
+                ui_kit::stepper(ui, pal, ("vdiv", c), ui.available_width(), &mut ch.vdiv_idx, VDIV.len(), |i| {
+                    fmt_knob(VDIV[i] * scale, unit)
+                })
             });
             wheel_index(ui, rect.inner, &mut ch.vdiv_idx, VDIV.len());
             ui_kit::segmented_wide(
@@ -439,7 +441,9 @@ impl OscApp {
                 });
             });
             let rect = ui.horizontal(|ui| {
-                ui_kit::stepper(ui, pal, "tdiv", &mut st.tdiv_idx, TDIV.len(), |i| fmt_knob(TDIV[i], "s"))
+                ui_kit::stepper(ui, pal, "tdiv", ui.available_width(), &mut st.tdiv_idx, TDIV.len(), |i| {
+                    fmt_knob(TDIV[i], "s")
+                })
             });
             wheel_index(ui, rect.inner, &mut st.tdiv_idx, TDIV.len());
             let mut pct = st.hpos * 100.0;

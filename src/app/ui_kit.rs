@@ -184,6 +184,20 @@ pub(super) fn text_button(
     ui.add(button)
 }
 
+/// The width a `text_button` with an icon takes.
+pub(super) fn text_button_width(ui: &Ui, icon: &str, text: &str) -> f32 {
+    let label = egui::WidgetText::from(icons::with_label(icon, text, 14.0, Color32::WHITE));
+    let galley = label.into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, egui::TextStyle::Button);
+    galley.size().x + 2.0 * ui.spacing().button_padding.x
+}
+
+/// A filled button of a given width.
+pub(super) fn run_button(ui: &mut Ui, icon: &str, text: &str, fill: Color32, width: f32) -> Response {
+    let label = icons::with_label(icon, text, 14.0, Color32::WHITE);
+    let button = egui::Button::new(label).fill(fill).stroke(Stroke::NONE).min_size(vec2(width.ceil(), HEIGHT));
+    ui.add(button)
+}
+
 /// A quiet button with a word and a caret, that opens a menu.
 pub(super) fn menu_text_button(ui: &mut Ui, pal: &Palette, text: &str) -> Response {
     let mut job = egui::text::LayoutJob::default();
@@ -226,30 +240,36 @@ pub(super) fn toggle_row(ui: &mut Ui, pal: &Palette, on: &mut bool, text: &str) 
     .inner
 }
 
-/// [−] value [+] over a list of settings: the value is a drop-down. Returns the rect of
-/// the whole knob, for the mouse wheel.
+/// [−] value [+] over a list of settings: the value is a drop-down. Takes `width`.
+/// Returns the rect of the whole knob, for the mouse wheel.
 pub(super) fn stepper(
     ui: &mut Ui,
     pal: &Palette,
     id: impl std::hash::Hash + std::fmt::Debug,
+    width: f32,
     idx: &mut usize,
     len: usize,
     name: impl Fn(usize) -> String,
 ) -> Rect {
     let inner = ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 3.0;
-        if icon_button(ui, pal, icons::MINUS, "−", false).clicked() && *idx > 0 {
+        let step = |ui: &mut Ui, icon, word| square_button(ui, pal, icon, word, false, STEP, 15.0);
+        if step(ui, icons::MINUS, "−").clicked() && *idx > 0 {
             *idx -= 1;
         }
-        select(ui, id, (ui.available_width() - HEIGHT - 6.0 - 18.0).max(40.0), idx, len, &name);
-        if icon_button(ui, pal, icons::PLUS, "+", false).clicked() && *idx + 1 < len {
+        select(ui, id, (width - 2.0 * (STEP + 3.0)).max(40.0), idx, len, &name);
+        if step(ui, icons::PLUS, "+").clicked() && *idx + 1 < len {
             *idx += 1;
         }
     });
     inner.response.rect
 }
 
-/// A drop-down over a list, as wide as the room: the look of the stepper's middle.
+/// Width of a stepper's − and + buttons.
+const STEP: f32 = 22.0;
+
+/// A drop-down over a list: the chosen entry centred on a button of `width`, the
+/// entries of the open list left-aligned.
 pub(super) fn select(
     ui: &mut Ui,
     id: impl std::hash::Hash + std::fmt::Debug,
@@ -257,12 +277,46 @@ pub(super) fn select(
     idx: &mut usize,
     len: usize,
     name: impl Fn(usize) -> String,
-) {
-    egui::ComboBox::from_id_salt(id).width(width).selected_text(name(*idx)).show_ui(ui, |ui| {
-        for i in 0..len {
-            ui.selectable_value(idx, i, name(i));
-        }
+) -> Response {
+    ui.push_id(id, |ui| {
+        let button = choice_button(ui, width, &name(*idx));
+        egui::Popup::menu(&button).width(width).show(|ui| {
+            ui.set_min_width(width - 12.0);
+            egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
+                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+                for i in 0..len {
+                    ui.selectable_value(idx, i, name(i));
+                }
+            });
+        });
+        button
+    })
+    .inner
+}
+
+/// A button of `width` with its text in the middle that opens a list of choices.
+pub(super) fn choice_button(ui: &mut Ui, width: f32, text: &str) -> Response {
+    let response = ui
+        .scope(|ui| {
+            ui.spacing_mut().button_padding.x = 2.0;
+            ui.add_sized(vec2(width, HEIGHT - 4.0), egui::Button::new(text).truncate())
+        })
+        .inner;
+    response.widget_info(|| egui::WidgetInfo {
+        current_text_value: Some(text.to_string()),
+        ..egui::WidgetInfo::new(egui::Role::ComboBox)
     });
+    response
+}
+
+/// A value that can be dragged or typed, in a box of a fixed width: a longer text
+/// must not push the panel wider.
+pub(super) fn value_box(ui: &mut Ui, width: f32, value: egui::DragValue<'_>) -> Response {
+    ui.scope(|ui| {
+        ui.spacing_mut().button_padding.x = 2.0;
+        ui.add_sized(vec2(width, HEIGHT - 6.0), value)
+    })
+    .inner
 }
 
 /// A pill that is lit when on: a choice among many, such as one reading to show.
@@ -320,15 +374,66 @@ pub(super) fn dots_button(ui: &mut Ui, pal: &Palette, tip: &str) -> Response {
     response.on_hover_text(tip)
 }
 
-/// The menu that a `dots_button` opens; it stays open while its controls are used.
+/// The menu that a `dots_button` opens, under it; it stays open while its controls
+/// are used.
 pub(super) fn popup(button: &Response, body: impl FnOnce(&mut Ui)) {
-    egui::Popup::menu(button)
-        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-        .align(egui::RectAlign::BOTTOM_END)
-        .show(|ui| {
-            ui.set_min_width(230.0);
-            body(ui);
+    menu(button, Align2::RIGHT_TOP, button.rect.right_bottom(), body);
+}
+
+/// Like `popup`, over the button: for one at the bottom of the window.
+pub(super) fn popup_above(button: &Response, body: impl FnOnce(&mut Ui)) {
+    menu(button, Align2::LEFT_BOTTOM, button.rect.left_top(), body);
+}
+
+/// A menu of controls that `button` opens and closes, as is a click beside it.
+///
+/// Not an `egui::Popup`: egui keeps one of those open at a time, so a drop-down in the
+/// menu would close the menu.
+fn menu(button: &Response, pivot: Align2, at: egui::Pos2, body: impl FnOnce(&mut Ui)) {
+    let ctx = button.ctx.clone();
+    let open_id = egui::Id::unique("open menu");
+    let list_id = button.id.with("had a list");
+    let mut open = ctx.data(|d| d.get_temp::<egui::Id>(open_id)) == Some(button.id);
+    if button.clicked() {
+        open = !open;
+        ctx.data_mut(|d| {
+            d.remove::<bool>(list_id);
+            if open {
+                d.insert_temp(open_id, button.id);
+            } else {
+                d.remove::<egui::Id>(open_id);
+            }
         });
+    }
+    if !open {
+        return;
+    }
+    let shown = egui::Area::new(button.id.with("menu"))
+        .order(egui::Order::Foreground)
+        .pivot(pivot)
+        .fixed_pos(at)
+        .layout(egui::Layout::top_down_justified(egui::Align::Min))
+        .show(&ctx, |ui| {
+            egui::containers::menu::menu_style(ui.style_mut());
+            egui::Frame::popup(ui.style()).show(ui, |ui| {
+                ui.set_min_width(230.0);
+                ui.set_max_width(320.0);
+                body(ui);
+            });
+        });
+    // A drop-down in the menu may reach beyond it: a click while one was open, or
+    // the Escape that closed it, is not meant for the menu.
+    let had_list = ctx.data(|d| d.get_temp::<bool>(list_id)).unwrap_or(false);
+    let has_list = egui::Popup::is_any_open(&ctx);
+    ctx.data_mut(|d| d.insert_temp(list_id, has_list));
+    let rect = shown.response.rect;
+    let away = ctx.input(|i| {
+        i.pointer.any_click() && i.pointer.interact_pos().is_some_and(|p| !rect.contains(p))
+            || i.key_pressed(egui::Key::Escape)
+    });
+    if away && !had_list && !button.clicked() {
+        ctx.data_mut(|d| d.remove::<egui::Id>(open_id));
+    }
 }
 
 /// A label, a slider and a box with the value and its unit, in one row.
@@ -381,7 +486,7 @@ pub(super) fn plain_card<R>(
         .fill(pal.card)
         .stroke(stroke)
         .corner_radius(CornerRadius::same(RADIUS_CARD))
-        .inner_margin(egui::Margin::symmetric(12, 10))
+        .inner_margin(egui::Margin::symmetric(8, 9))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.set_min_height(height);
@@ -426,4 +531,89 @@ pub(super) fn tabs<T: PartialEq + Copy>(ui: &mut Ui, pal: &Palette, value: &mut 
     let y = ui.cursor().top() + 3.0;
     ui.painter().hline(ui.max_rect().x_range(), y, Stroke::new(1.0, pal.line));
     ui.add_space(8.0);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn click(at: egui::Pos2) -> Vec<egui::Event> {
+        let button = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Default::default(),
+        };
+        vec![egui::Event::PointerMoved(at), button(true), button(false)]
+    }
+
+    #[derive(Default)]
+    struct Seen {
+        dots: Option<Rect>,
+        list: Option<Rect>,
+        second: Option<Rect>,
+        chosen: usize,
+    }
+
+    fn frame(ctx: &egui::Context, seen: &mut Seen, events: Vec<egui::Event>) {
+        let screen = Rect::from_min_size(egui::Pos2::ZERO, vec2(600.0, 400.0));
+        let input = egui::RawInput { screen_rect: Some(screen), events, ..Default::default() };
+        (seen.dots, seen.list, seen.second) = (None, None, None);
+        let mut out = ctx.run_ui(input, |ui| {
+            ui.add_space(20.0);
+            ui.indent("in", |ui| {
+                ui.add_space(250.0);
+            });
+            let dots = ui.button("dots");
+            seen.dots = Some(dots.rect);
+            popup_above(&dots, |ui| {
+                let list =
+                    egui::ComboBox::from_id_salt("list").selected_text(format!("{}", seen.chosen)).show_ui(ui, |ui| {
+                        for i in 0..3 {
+                            let r = ui.selectable_value(&mut seen.chosen, i, format!("entry {i}"));
+                            if i == 1 {
+                                seen.second = Some(r.rect);
+                            }
+                        }
+                    });
+                seen.list = Some(list.response.rect);
+            });
+        });
+        out.textures_delta.clear();
+    }
+
+    /// Picking from a drop-down in a menu keeps the menu open; a click beside it and
+    /// Escape close it.
+    #[test]
+    fn a_drop_down_in_a_menu_works() {
+        let ctx = egui::Context::default();
+        let mut seen = Seen::default();
+        let settle = |seen: &mut Seen, events| {
+            frame(&ctx, seen, events);
+            frame(&ctx, seen, Vec::new());
+            frame(&ctx, seen, Vec::new());
+        };
+        settle(&mut seen, Vec::new());
+        let dots = seen.dots.unwrap().center();
+        settle(&mut seen, click(dots));
+        let list = seen.list.expect("the menu is open").center();
+        settle(&mut seen, click(list));
+        let second = seen.second.expect("the list is open").center();
+        settle(&mut seen, click(second));
+        assert_eq!(seen.chosen, 1);
+        assert!(seen.list.is_some(), "choosing closed the menu");
+        settle(&mut seen, click(egui::pos2(550.0, 20.0)));
+        assert!(seen.list.is_none(), "a click beside it leaves the menu open");
+        settle(&mut seen, click(dots));
+        assert!(seen.list.is_some());
+        let escape = egui::Event::Key {
+            key: egui::Key::Escape,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Default::default(),
+        };
+        settle(&mut seen, vec![escape]);
+        assert!(seen.list.is_none());
+    }
 }
