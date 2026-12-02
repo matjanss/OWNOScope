@@ -261,6 +261,21 @@ not wait for it.
 
 <!-- added per feature below -->
 
+### Notice of a new version (run 27, 2026-12-02)
+Automated: version comparison, reading GitHub's answer, the question, card and
+Preferences rows drawing, a setup file not switching the check on. The real request to
+GitHub passed (`cargo test github_names -- --ignored`). Screenshots of the question,
+the card (made-up version) and the Preferences rows.
+- [ ] Start the program: the question comes after two seconds. Answer it, restart: it
+      does not come back. Switch it in Preferences → About OWNO Scope, restart, and see
+      that it is kept
+- [ ] With the check on, "This is the latest version." shows in Preferences; both links
+      open in the browser
+- [ ] After the next release, start an older build: the card appears and its link opens
+      that release
+- [ ] The firmware, calibration and self-test dialogs have the new margin and title
+      size: look at each
+
 ### Demo signals for the windows (2026-12-02)
 Without a scope, windows get a demo signal and timebase of their own (`src/demo.rs`
 `Scene`, `src/app/demo_scene.rs`; table in docs/overview.md). Automated: the counter,

@@ -3,6 +3,15 @@
 Finished runs and items, moved here from [TODO.md](TODO.md), which explains the tags.
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 
+## Run 27: notice of a new release (2026-12-02, branch `feat/release-notice`)
+What to try: "Notice of a new version" under "Your tests" in TESTPLAN.md.
+- [x] Check the latest release version on GitHub: the first start asks whether to check
+      at startup (user's choice), saying that nothing is downloaded or updated and
+      linking the releases page; a card links a newer release; the answer is changed in
+      Preferences → About OWNO Scope
+- [x] Dialogs had a menu's narrow margin and an 18 pt heading (seen by the user):
+      `ui_kit::dialog` for all of them, and the rule is in CLAUDE.md
+
 ## Runs 18 to 22: user interface (2026-12-02)
 
 ### Run 19: UI polish, the inspector (branch `ui-polish`)

@@ -447,8 +447,7 @@ impl OscApp {
                             ui.label(RichText::new(tr("Nothing matches.")).weak());
                         }
                         for s in shown {
-                            ui.label(RichText::new(tr(s.label())).semibold().size(15.0));
-                            ui.add_space(4.0);
+                            ui_kit::title(ui, tr(s.label()));
                             ui_kit::group(ui, pal, |ui| self.section_rows(ui, s));
                             ui.add_space(10.0);
                         }
@@ -559,6 +558,8 @@ impl OscApp {
                 ui.add_space(6.0);
                 ui.label(RichText::new("Inter (OFL), Phosphor icons (MIT)").weak().small());
                 ui.add_space(10.0);
+                self.update_rows(ui);
+                ui.add_space(10.0);
                 if ui
                     .button(tr("Reset the window preferences"))
                     .on_hover_text(tr("Theme, accent colour, density, size, language and folder"))
@@ -610,7 +611,7 @@ impl Section {
             Section::Language => "language deutsch german français french english",
             Section::Files => "folder directory captures screenshots reports dialog",
             Section::Computer => "awake sleep screen remote scpi tcp port network",
-            Section::About => "version licence license credits reset",
+            Section::About => "version licence license credits reset update release new download github network",
         }
     }
 

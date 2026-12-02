@@ -28,7 +28,6 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 | 24 | Opening the scope | Scope |
 | 25 | Bode sweep and generator bugs | Scope, generator |
 | 26 | Shaky bench cases | Scope, generator; a resistor divider for one item |
-| 27 | Notice of a new release | Network |
 
 A bug that turns out to be a single freak occurrence is closed, not chased: move it to
 "Closed without a fix" in DONE.md. If it comes back, it gets a new item (decided
@@ -79,14 +78,6 @@ is closed.
       samples). Align finer for this, or widen the limit
 - [ ] "power readings" fails now and then (49.89 Hz read for 50, on Linux and FreeBSD)
 - [ ] More bench cases: sensitivities and small signals (needs a resistor divider)
-
-### Run 27: notice of a new release
-- [ ] Check the latest release version on GitHub (asked 2026-12-02): when a newer one
-      than the running version is out, show a notification, with a link to it. No
-      automatic update (nothing downloaded or installed). A preference in Settings says
-      whether to check. To settle when built: what that preference is before the user has
-      chosen (the check goes out on the network: asking first, as the firmware download
-      does, would fit)
 
 ## Blocked
 Not to be built, and not part of "the next run", until the user says there is a valid

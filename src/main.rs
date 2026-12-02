@@ -52,6 +52,7 @@ mod stream;
 mod sweep;
 #[cfg(test)]
 mod testutil;
+mod updates;
 mod usb;
 mod vds1022;
 mod vendor;

@@ -89,6 +89,8 @@ on FreeBSD.
   `src/settings.rs` settings; `src/demo.rs` demo signal (`src/app/demo_scene.rs`: the
   signal and settings a window gets without a scope; only on in `OscApp::new`)
 - `src/bench/` bench tests (`cases.rs`)
+- `src/updates.rs` the latest release number on GitHub, `src/app/update_notice.rs` the
+  first-start question and the notice (only after the user agreed; nothing is downloaded)
 - `src/firmware.rs` fetches OWON's FPGA images (V1..V5) after asking the user, checks
   and caches them. Never commit the images to this repository.
 
@@ -100,6 +102,10 @@ Windows, tabs and dialogs are built with `ui_kit`: `group` cards, `segmented` fo
 choices, `pick` for lists, switches (`toggle_row`) instead of tick boxes, `value_box`
 for numbers; in the narrow inspector `line` for a name and its control and `choose`
 (drop-down where the words do not fit). `nothing_widens_the_inspector` checks the width.
+Dialogs and notices must look finished (user, 2026-12-02): `ui_kit::dialog` (or
+`dialog_frame` with `title`) gives the margin and the title; never `ui.heading`, a bare
+`egui::Modal` or `Frame::popup` for them, and no font sizes of your own: the style's
+text and `ui_kit::TITLE`. Look at a picture of a new window before calling it done.
 
 ## Test signal generator (`tools/siggen`)
 ESP32 firmware (pioarduino, platform version pinned) that makes known signals from text

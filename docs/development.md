@@ -69,6 +69,7 @@ still to be tried by hand are in [TESTPLAN.md](../TESTPLAN.md); planned work is 
 | `src/scpi.rs`, `src/server.rs`, `src/mcp.rs` | Remote control and MCP |
 | `src/capture.rs`, `src/headless.rs` | `--capture` and checks without the window |
 | `src/firmware.rs` | Download, check and storage of the FPGA images |
+| `src/updates.rs` | The number of the latest release on GitHub |
 | `src/awake.rs`, `src/beep.rs` | Holding off sleep; sounds |
 | `src/demo.rs` | Demo signal |
 | `src/lang.rs` | Translations |

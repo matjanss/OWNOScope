@@ -57,46 +57,47 @@ impl OscApp {
         let busy = self.download.is_some();
         let (mut download, mut choose, mut cancel) = (false, false, false);
         let pal = self.ui_pal();
-        let modal = egui::Modal::new(egui::Id::unique("firmware")).show(ctx, |ui| {
-            ui.set_width(520.0);
-            ui.heading(tr("Download the scope's firmware?"));
-            ui.add_space(6.0);
-            ui.label(tr("The scope needs an FPGA firmware image each time it is powered on. The image is \
+        let modal =
+            ui_kit::dialog(ctx, egui::Id::unique("firmware"), 520.0, tr("Download the scope's firmware?"), |ui| {
+                ui.label(tr("The scope needs an FPGA firmware image each time it is powered on. The image is \
                  OWON's and is not included in OWNO Scope. It can be downloaded once from \
                  FlorentBR's OWON-VDS1022 repository on GitHub and is then kept on this computer."));
-            ui.add_space(6.0);
-            ui_kit::group(ui, pal, |ui| {
-                ui_kit::form(ui, "fwinfo", |ui| {
-                    ui_kit::name(ui, pal, tr("File"));
-                    ui.label(format!("{} ({} kB)", img.name, img.size.div_ceil(1000)));
-                    ui.end_row();
-                    ui_kit::name(ui, pal, tr("From"));
-                    ui.hyperlink_to("github.com/florentbr/OWON-VDS1022", img.url()).on_hover_text(img.url());
-                    ui.end_row();
-                    if let Some(dir) = firmware::cache_dir() {
-                        ui_kit::name(ui, pal, tr("Saved in"));
-                        ui.add(egui::Label::new(RichText::new(dir.display().to_string()).monospace().small()).wrap());
+                ui.add_space(6.0);
+                ui_kit::group(ui, pal, |ui| {
+                    ui_kit::form(ui, "fwinfo", |ui| {
+                        ui_kit::name(ui, pal, tr("File"));
+                        ui.label(format!("{} ({} kB)", img.name, img.size.div_ceil(1000)));
                         ui.end_row();
+                        ui_kit::name(ui, pal, tr("From"));
+                        ui.hyperlink_to("github.com/florentbr/OWON-VDS1022", img.url()).on_hover_text(img.url());
+                        ui.end_row();
+                        if let Some(dir) = firmware::cache_dir() {
+                            ui_kit::name(ui, pal, tr("Saved in"));
+                            ui.add(
+                                egui::Label::new(RichText::new(dir.display().to_string()).monospace().small()).wrap(),
+                            );
+                            ui.end_row();
+                        }
+                    });
+                });
+                if let Some(e) = &self.download_error {
+                    ui.add_space(6.0);
+                    ui.colored_label(self.ui_pal().error, e);
+                }
+                ui.add_space(10.0);
+                ui.horizontal(|ui| {
+                    if busy {
+                        ui.spinner();
+                        ui.label(tr("Downloading…"));
+                    } else {
+                        let label = if self.download_error.is_some() { tr("Try again") } else { tr("Download") };
+                        download = ui.button(RichText::new(label).semibold()).clicked();
+                        choose =
+                            ui.button(tr("Choose file…")).on_hover_text(tr("Use an image you already have")).clicked();
                     }
+                    cancel = ui.button(if busy { tr("Hide") } else { tr("Cancel") }).clicked();
                 });
             });
-            if let Some(e) = &self.download_error {
-                ui.add_space(6.0);
-                ui.colored_label(self.ui_pal().error, e);
-            }
-            ui.add_space(10.0);
-            ui.horizontal(|ui| {
-                if busy {
-                    ui.spinner();
-                    ui.label(tr("Downloading…"));
-                } else {
-                    let label = if self.download_error.is_some() { tr("Try again") } else { tr("Download") };
-                    download = ui.button(RichText::new(label).semibold()).clicked();
-                    choose = ui.button(tr("Choose file…")).on_hover_text(tr("Use an image you already have")).clicked();
-                }
-                cancel = ui.button(if busy { tr("Hide") } else { tr("Cancel") }).clicked();
-            });
-        });
         if download {
             self.start_download(generation, ctx);
         }

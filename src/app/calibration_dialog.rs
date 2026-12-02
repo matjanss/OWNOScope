@@ -21,10 +21,7 @@ impl OscApp {
         let (mut ask, mut close) = (None, false);
         let pal = self.ui_pal();
         let channels = [0, 1].map(|c| (c, RichText::new(format!("CH{}", c + 1)).color(self.ui_colours().ch(c))));
-        let modal = egui::Modal::new(egui::Id::unique("calibration")).show(ctx, |ui| {
-            ui.set_width(460.0);
-            ui.heading(tr("Calibration"));
-            ui.add_space(6.0);
+        let modal = ui_kit::dialog(ctx, egui::Id::unique("calibration"), 460.0, tr("Calibration"), |ui| {
             ui_kit::group(ui, pal, |ui| {
                 ui.label(RichText::new(tr("Zero line")).semibold());
                 ui.add_space(6.0);
