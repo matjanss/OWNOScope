@@ -9,7 +9,8 @@ screen every time (the **trigger point**, marked by the triangle above the scree
 
 ## Basics
 
-In the **Regular** tab of the Trigger card (type and holdoff are behind its three dots):
+In the **Regular** tab of the Trigger card. Holdoff, the width of a pulse, the time of a
+slope and the video settings are behind its three dots:
 
 | Setting | Meaning |
 | --- | --- |
@@ -104,7 +105,7 @@ voltage the port takes in the scope's manual before connecting anything.
 ![Alternate trigger: CH1 (1 kHz) and CH2 (3 kHz) each have their own trigger and are held still at the same time.](../images/trigger-alternate.png)
 
 The **Alternate** tab of the Trigger card gives each channel its own type, edge, level,
-width and holdoff, for two
+width and holdoff, in two columns (CH1 left, CH2 right), for two
 signals that have nothing to do with each other: both stand still.
 
 - The scope has no Auto / Normal here and hands out captures whether a channel triggered

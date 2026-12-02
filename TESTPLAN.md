@@ -261,6 +261,23 @@ not wait for it.
 
 <!-- added per feature below -->
 
+### Review fixes to the inspector (2026-12-02)
+Channel cards (greyed when off, filter and cut-off on the card, a box for the probe
+ratio, arrows on the drop-downs), acquire and average on the Timebase card, the type on
+the Trigger card, Alternate in two columns. Automated: `cargo test` (374 run), with the
+width and click tests brought up to date. Screenshots on the demo signal (English,
+French, German). Nothing in capture or trigger code changed; no bench run.
+- [ ] With the mouse: type a probe ratio (Enter takes it, Escape does not), the new
+      lists (filter, cut-off, acquire, average, the types in Alternate).
+- [ ] The channel's name box in the "..." menu: is it aligned now?
+- [ ] Is it acceptable that the cards are taller? At 1360x820 the tabs below them show
+      only their names without scrolling, and Alternate's last rows need a scroll too.
+- [ ] Retake the manual's pictures that show the inspector, once CH2's probe is back on
+      the generator (`tools/docshots.py`; only overview, spectrum and zoom, which use
+      the demo signal, are new): decoding, status-connected, spectrum-sine,
+      spectrogram, eye, theme-light, language-german, readings, jitter, power,
+      spectrum-peakhold, spectrum-zoom, and any other that shows the side panel.
+
 ### The fix list (run 21)
 Automated: `cargo test` (379), new among them: a drop-down in a "..." menu keeps the
 menu open (`ui_kit`), the inspector is never wider than 320 points (all tabs, trigger

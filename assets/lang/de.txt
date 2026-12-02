@@ -142,9 +142,6 @@ Antwort
 Any
 Beliebig
 
-Any ratio: type it or drag
-Beliebiges Verhältnis: eingeben oder ziehen
-
 Any time
 Beliebig lang
 
@@ -386,7 +383,7 @@ Cursors: off / time / level
 Cursor: aus / Zeit / Pegel
 
 Cut-off
-Grenzfrequenz
+Grenze
 
 Cycle to cycle
 Zyklus zu Zyklus
@@ -1481,7 +1478,7 @@ Single capture
 Einzelne Erfassung
 
 Slope
-Flankensteilheit
+Anstieg
 
 Software filter, without phase shift: 3 dB down at its cut-off
 Software-Filter ohne Phasenverschiebung: 3 dB Abfall bei den Grenzfrequenzen
@@ -1984,9 +1981,6 @@ Trigger
 trigger input
 Triggereingang
 
-upper
-oberer
-
 zoom window
 Zoomfenster
 
@@ -2479,3 +2473,6 @@ Trigger des Oszilloskops: {}
 
 Software
 Software
+
+Any ratio: type it and press Enter
+Beliebiges Verhältnis: eintippen und Enter drücken

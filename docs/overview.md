@@ -38,16 +38,18 @@ a handy first signal.
 | Inspector (right) | Cards for **CH1** and **CH2**, **Timebase** and **Trigger**, which stay in view, and tabs below them |
 
 The channel cards hold volts per division (with **Auto**, auto range, beside it),
-coupling, the probe's ratio and the position of the 0 V line (**0** centres it). The card
-of the trigger's source channel has an accent outline. The **Timebase** card holds time
-per division and the place of the trigger point. The **Trigger** card has three tabs:
+coupling, the probe's ratio (picked from the list, or typed into the box beside it), the
+software filter with its cut-off, and the position of the 0 V line (**0** centres it). A
+channel that is switched off keeps its card, greyed. The name you give a channel shows on
+the screen, not on its card. The card of the trigger's source channel has an accent
+outline. The **Timebase** card holds time per division, the place of the trigger point,
+the acquire mode and averaging. The **Trigger** card has three tabs:
 [Regular](features/triggers.md), [Alternate](features/triggers.md#alternate) and
 [Software](features/triggers.md#software-triggers).
 
 The three dots (**…**) on a card open a menu with the settings needed less often: a
-channel's name, invert, correction, current display and filter; the acquire mode and
-averaging; the trigger's type (pulse, slope, video), holdoff and the multi port. The tabs
-under the cards:
+channel's name, invert, correction and current display; the trigger's pulse width, edge
+time, video settings, holdoff and the multi port. The tabs under the cards:
 
 | Tab | Holds |
 | --- | --- |
