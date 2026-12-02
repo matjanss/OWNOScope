@@ -9,7 +9,7 @@ No Java, no Mono: one Rust program for macOS (Apple silicon), Linux, Windows and
 Only on FreeBSD does it use libusb, the one that is part of the system.
 
 <p align="center">
-  <img src="assets/images/screenshot.png" alt="The OWNO Scope window with two live channels, and the spectrogram and Bode plot in windows of their own">
+  <img src="assets/images/screenshot.png" alt="The OWNO Scope window with two live channels and their FFT, and the spectrogram and jitter analysis in windows of their own">
 </p>
 
 OWNO Scope turns the VDS1022 into a capable bench instrument on a modern computer. It
