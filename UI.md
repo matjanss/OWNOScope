@@ -1,6 +1,6 @@
 # OWNO Scope — UI redesign: things to discuss, design and decide
 
-Steps to carry out are in TODO.md (Run 18). This file holds what has to be talked
+Steps carried out are in DONE.md (Run 18). This file holds what has to be talked
 over, designed or decided first. Open questions are marked **Q**, each with a
 recommendation (**Rec**) so a quick "yes to all" is possible. Decided things move to
 "Decisions" at the end, with the date.

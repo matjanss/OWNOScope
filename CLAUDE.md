@@ -214,7 +214,8 @@ saved data or needs a generator upload.
   (`SET_MULTI` b8 is from FlorentBR only).
 
 ## Next steps
-See TODO.md for open features and TESTPLAN.md for bench tests still to be done.
+See TODO.md for open features, DONE.md for finished ones and TESTPLAN.md for bench
+tests still to be done.
 
 ## The libusb side on Linux
 `cargo build --release --features libusb` uses the system's libusb
@@ -239,6 +240,7 @@ unfinished run under **Next up** in TODO.md:
   and go on
 - commit each item on the run's feature branch as soon as it works, and tick it off in
   TODO.md in that commit, so a session that is cut short loses little
+- finished runs and items then move from TODO.md to DONE.md; TODO.md holds open work only
 - when the run is done, merge into `main`; push only when asked
 - add results and bench tests to TESTPLAN.md, update the manual in docs/
 - anything a later session needs goes into these files, not only into the chat
