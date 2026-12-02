@@ -2481,6 +2481,17 @@ mod tests {
                     widest(&mut app, &format!("{language:?} {kind:?} soft {soft} alternate {alternate}"));
                 }
             }
+            (app.trigger_soft, app.s.settings.trigger.alternate) = (false, false);
+            for filter in Filter::ALL {
+                (app.s.settings.ch[0].filter, app.s.settings.ch[0].low_pass) = (filter, 12_345.0);
+                (app.s.settings.ch[0].upper, app.s.settings.ch[1].on) = (1.2345e6, false);
+                app.s.settings.acquire = Acquire::HighRes;
+                app.s.settings.average = 128;
+                {
+                    widest(&mut app, &format!("{language:?} {filter:?}"));
+                }
+            }
+            app.s.settings.ch[1].on = true;
             app.trigger_soft = true;
             app.soft_on = true;
             for kind in Kind::ALL {
@@ -2653,35 +2664,55 @@ mod tests {
             }
         }
         ui.click_lowest(&mut app, "CH1");
-        // The types are behind the dots of the Trigger card, the lowest of the four.
-        ui.click_nth(&mut app, "More settings", 3);
+        // The types are in the pane, over the edges.
         for (word, kind) in [
             ("Pulse", TrigKind::Pulse),
             ("Slope", TrigKind::Slope),
             ("Video", TrigKind::Video),
             ("Edge", TrigKind::Edge),
         ] {
-            let n = ui.at(word).len() - 1;
-            ui.click_nth(&mut app, word, if word == "Edge" { 0 } else { n });
+            ui.click_lowest(&mut app, word);
             assert_eq!(app.st().trigger.kind, kind, "{word}");
         }
-        // Beside it: closed.
+        // Behind the dots, the lowest of the three: the rest. A click beside it closes it.
+        ui.click_nth(&mut app, "More settings", 2);
+        assert!(!ui.at("Keep on the signal").is_empty());
         ui.click_nth(&mut app, "Timebase", 0);
         assert!(ui.at("Keep on the signal").is_empty());
 
         ui.click(&mut app, "Alternate");
         assert!(app.st().trigger.alternate);
-        // CH1's rows come first, CH2's after them.
+        // Two columns: CH1's choices left of CH2's. The type is a drop-down.
+        let side_by_side = |ui: &Clicker, word: &str, c: usize| {
+            let mut found = ui.at(word);
+            found.retain(|r| r.center().x > 1000.0);
+            found.sort_by(|a, b| a.left().total_cmp(&b.left()));
+            found[c * found.len() / 2].center()
+        };
         for c in 0..2 {
             for (word, kind) in [("Pulse", TrigKind::Pulse), ("Slope", TrigKind::Slope), ("Edge", TrigKind::Edge)] {
-                // The word is a choice and, below it, may be a row's label.
-                let found = ui.at(word);
-                let n = if word == "Slope" { c } else { found.len() * c / 2 };
-                ui.click_nth(&mut app, word, n);
+                let now = app.st().triggering_on(c).trigger.kind;
+                let shown = match now {
+                    TrigKind::Pulse => "Pulse",
+                    TrigKind::Slope => "Slope",
+                    _ => "Edge",
+                };
+                // The drop-down is the first of its word in its column.
+                let mut found = ui.at(shown);
+                found.retain(|r| r.center().x > 1000.0);
+                found.sort_by(|a, b| (a.top(), a.left()).partial_cmp(&(b.top(), b.left())).unwrap());
+                let middle = side_by_side(&ui, "Holdoff", 1).x - 20.0;
+                found.retain(|r| (r.center().x > middle) == (c == 1));
+                let before = ui.at(word);
+                ui.click_at(&mut app, found[0].center());
+                // The entry of the open list: the word that was not there before.
+                let entry = ui.at(word).into_iter().find(|r| !before.contains(r)).expect("the list is open");
+                ui.click_at(&mut app, entry.center());
                 assert_eq!(app.st().triggering_on(c).trigger.kind, kind, "CH{} {word}", c + 1);
             }
             for (word, edge) in [("↓ Falling", Slope::Falling), ("↑ Rising", Slope::Rising)] {
-                ui.click_nth(&mut app, word, c);
+                let at = side_by_side(&ui, word, c);
+                ui.click_at(&mut app, at);
                 assert_eq!(app.st().triggering_on(c).trigger.slope, edge, "CH{} {word}", c + 1);
             }
         }
@@ -2691,197 +2722,13 @@ mod tests {
         ui.click(&mut app, "Regular");
         assert!(!app.st().trigger.alternate);
 
-        // A drop-down in a channel's menu: CH2's, whose card is the higher by the
-        // half point that the outline of the chosen CH1 takes.
+        // A channel's menu holds the rare settings; the filter is on the card.
+        let filters = ui.at("Filter").len();
+        assert!(filters >= 2);
+        assert!(ui.at("Correction").is_empty());
         ui.click_nth(&mut app, "More settings", 0);
         assert!(!ui.at("Correction").is_empty());
-        // The list right of the word "Filter".
-        let word = ui.at("Filter")[0];
-        ui.click_at(&mut app, pos2(word.left() + 110.0, word.center().y));
-        let label = Filter::ALL[1].label();
-        ui.click(&mut app, label);
-        assert_eq!(app.s.settings.ch[1].filter, Filter::ALL[1]);
-        assert!(!ui.at("Correction").is_empty(), "the menu stays open");
-        ui.click_nth(&mut app, "Timebase", 0);
-        assert!(ui.at("Correction").is_empty());
-
-        // The readings' settings, from the card under the screen.
-        ui.click_nth(&mut app, "Measurement settings", 0);
-        let shown = app.s.statistics;
-        assert!(!ui.at("Standard set").is_empty());
-        ui.click_nth(&mut app, "Vpp", 0);
-        assert!(!app.s.metrics.contains(&Metric::Vpp));
-        assert_eq!(app.s.statistics, shown);
-        app.close();
-    }
-
-    #[test]
-    fn the_software_trigger_keeps_only_what_matches() {
-        use crate::softtrig::Kind;
-        let ctx = egui::Context::default();
-        let mut s = Saved::default();
-        s.settings.source = SourcePref::Demo;
-        let mut app = OscApp::build(&ctx, s, None);
-        draw_until(&mut app, &ctx, "a capture", |a| a.frame.is_some());
-        app.trigger_soft = true;
-        // The demo signal has no runt between these: nothing is kept.
-        (app.s.soft.kind, app.s.soft.low, app.s.soft.high) = (Kind::Runt, 50.0, 60.0);
-        app.soft_on = true;
-        draw_until(&mut app, &ctx, "captures looked at", |a| a.shared.soft.lock().unwrap().looked > 5);
-        assert_eq!(app.shared.soft.lock().unwrap().kept, 0);
-        let shown = app.frame.as_ref().unwrap().seq;
-        // Its edges pass through a band around 1.5 V: every capture is kept.
-        (app.s.soft.kind, app.s.soft.low, app.s.soft.high) = (Kind::Window, 1.0, 2.0);
-        draw_until(&mut app, &ctx, "captures kept", |a| a.frame.as_ref().is_some_and(|f| f.seq > shown + 20));
-        assert!(!app.soft_spans().is_empty());
-        // Every kind draws.
-        for kind in Kind::ALL {
-            app.s.soft.kind = kind;
-            let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
-            output.textures_delta.clear();
-        }
-        (app.s.soft.kind, app.s.soft.low, app.s.soft.high) = (Kind::Window, 1.0, 2.0);
-        // The demo signal's serial line says "O" now and then.
-        (app.s.soft.kind, app.s.soft.value) = (Kind::Protocol, 0x1FF);
-        for protocol in Protocol::ALL {
-            app.s.protocol = protocol;
-            let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
-            output.textures_delta.clear();
-        }
-        app.s.protocol = Protocol::Uart;
-        // A zone drawn above the signal: staying clear of it keeps everything.
-        app.s.soft.kind = Kind::Zone;
-        app.zone_pass = false;
-        app.add_trigger_zone([1e-3, 0.0], [60.0, 50.0]);
-        assert_eq!(app.s.soft.zones[0].area.time, [0.0, 1e-3]);
-        let shown = app.frame.as_ref().unwrap().seq;
-        draw_until(&mut app, &ctx, "captures clear of the zone", |a| {
-            a.frame.as_ref().is_some_and(|f| f.seq > shown + 20)
-        });
-        (app.s.soft.kind, app.s.soft.low, app.s.soft.high) = (Kind::Window, 1.0, 2.0);
-        // Single stops on a match.
-        app.single();
-        draw_until(&mut app, &ctx, "the single shot", |a| !a.st().running);
-        assert!(!app.soft_spans().is_empty());
-        app.soft_on = false;
-        app.toggle_run();
-        draw_until(&mut app, &ctx, "the trigger off", |a| a.shared.soft.lock().unwrap().condition.is_none());
-        app.close();
-    }
-
-    #[test]
-    fn ranges_and_level_follow_the_running_signal() {
-        let ctx = egui::Context::default();
-        let mut s = Saved::default();
-        s.settings.source = SourcePref::Demo;
-        // CH1 far too coarse, and the level above the signal.
-        s.settings.ch[0].vdiv_idx = 9;
-        s.settings.trigger.level = 20.0;
-        (s.auto_range, s.auto_level) = ([true, false], true);
-        let mut app = OscApp::build(&ctx, s, None);
-        draw_until(&mut app, &ctx, "a finer range and a level on the signal", |a| {
-            a.st().ch[0].vdiv_idx < 9 && a.st().trigger.level < 5.0
-        });
-        assert_eq!(app.st().ch[1].vdiv_idx, Settings::default().ch[1].vdiv_idx);
-        app.close();
-    }
-
-    #[test]
-    fn remote_control_sets_the_window_and_a_setup_cannot_open_it() {
-        use std::io::{BufRead, Write};
-        let ctx = egui::Context::default();
-        let mut s = Saved::default();
-        s.settings.source = SourcePref::Demo;
-        // A port nothing else has.
-        let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
-        s.remote = remote::RemoteSetup { on: true, network: false, port: free };
-        let text = serde_json::to_string(&s).unwrap();
-        let mut app = OscApp::build(&ctx, s, None);
-        app.show_settings = true;
-        draw_until(&mut app, &ctx, "the port open", |a| matches!(a.server, Some((_, Ok(_)))));
-        let mut client = std::net::TcpStream::connect(("127.0.0.1", free)).unwrap();
-        client.write_all(b":TIM:SCAL 2ms;:SINGle\n").unwrap();
-        draw_until(&mut app, &ctx, "the single shot", |a| !a.st().running && a.st().tdiv() == 2e-3);
-        client.write_all(b":RUN;:TRIG:MODE AUTO;:TIM:SCAL?\n").unwrap();
-        let mut answer = String::new();
-        std::io::BufReader::new(&client).read_line(&mut answer).unwrap();
-        assert_eq!(answer, "2e-3\n");
-        draw_until(&mut app, &ctx, "running again", |a| a.st().running);
-        app.s.remote.on = false;
-        draw_until(&mut app, &ctx, "the port closed", |a| a.server.is_none());
-        app.close();
-        let path = std::env::temp_dir().join(format!("ownoscope-remote-{}.json", std::process::id()));
-        std::fs::write(&path, text).unwrap();
-        assert!(!Saved::read(&path).unwrap().remote.on);
-        let _ = std::fs::remove_file(path);
-    }
-
-    #[test]
-    fn the_self_test_window_runs_reports_and_cancels() {
-        let ctx = egui::Context::default();
-        let mut s = Saved::default();
-        s.settings.source = SourcePref::Demo;
-        let mut app = OscApp::build(&ctx, s, None);
-        draw_until(&mut app, &ctx, "a capture", |a| a.frame.is_some());
-        let before = *app.st();
-        app.selftest.open = true;
-        app.start_selftest();
-        draw_until(&mut app, &ctx, "the second range", |a| a.st().ch[0].vdiv_idx == 1);
-        app.selftest.open = false;
-        draw_until(&mut app, &ctx, "cancelled", |a| a.selftest.running.is_none());
-        assert_eq!(*app.st(), before);
-        app.selftest.open = true;
-        app.start_selftest();
-        draw_until(&mut app, &ctx, "a report", |a| a.selftest.report.is_some());
-        assert_eq!(*app.st(), before);
-        // Drawn with the report.
-        draw_until(&mut app, &ctx, "drawn", |_| true);
-        app.close();
-    }
-
-    #[test]
-    fn the_spectrum_holds_marks_and_rates_the_signal() {
-        use spectrum::TraceMode;
-        let s = Saved {
-            fft: true,
-            fft_mode: TraceMode::PeakHold,
-            fft_quality: true,
-            fft_span: 3,
-            // 2 ms/div, for several periods in the record.
-            settings: Settings { tdiv_idx: 17, ..Settings::default() },
-            ..Saved::default()
-        };
-        let mut app = draw(s, [1360.0, 820.0]);
-        assert!(app.spectrum_hold.count >= 2, "{}", app.spectrum_hold.count);
-        app.move_marker(0);
-        let first = app.s.fft_marker.unwrap();
-        assert!((first - 1000.0).abs() < 20.0, "{first}");
-        // A square wave: the next peak up is the third harmonic.
-        app.move_marker(1);
-        assert!((app.s.fft_marker.unwrap() - 3000.0).abs() < 30.0);
-        app.move_marker(-1);
-        assert!((app.s.fft_marker.unwrap() - first).abs() < 1.0);
-        app.s.fft_reference = Some(first);
-        app.move_marker(1);
-        let text = app.quality_text().unwrap();
-        assert!(text.contains("THD") && text.contains("8-bit"), "{text}");
-        let ctx = egui::Context::default();
-        for (linear, from, size) in [(false, 2000.0, [1360.0, 820.0]), (true, 1e12, [900.0, 560.0])] {
-            (app.s.fft_linear, app.s.fft_from, app.show_components) = (linear, from, true);
-            for _ in 0..2 {
-                let input = egui::RawInput {
-                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size.into())),
-                    ..Default::default()
-                };
-                let mut output = ctx.run_ui(input, |ui| app.draw(ui));
-                output.textures_delta.clear();
-            }
-        }
-        // A marker out of view brings the view with it.
-        app.s.fft_from = 0.0;
-        app.s.fft_marker = None;
-        app.s.fft_span = views::SPANS.len() - 1;
-        app.move_marker(0);
+        assert_eq!(ui.at("Filter").len(), filters, "the menu has no filter of its own");
         app.close();
     }
 

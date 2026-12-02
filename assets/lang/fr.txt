@@ -142,9 +142,6 @@ Réponse
 Any
 Indifférent
 
-Any ratio: type it or drag
-Tout rapport : tapez-le ou glissez
-
 Any time
 Toute durée
 
@@ -386,7 +383,7 @@ Cursors: off / time / level
 Curseurs : aucun / temps / niveau
 
 Cut-off
-Coupure
+Fc
 
 Cycle to cycle
 Cycle à cycle
@@ -1984,9 +1981,6 @@ déclenchement
 trigger input
 entrée déclenchement
 
-upper
-haut
-
 zoom window
 fenêtre zoom
 
@@ -2479,3 +2473,6 @@ Déclenchement de l'appareil : {}
 
 Software
 Logiciel
+
+Any ratio: type it and press Enter
+Tout rapport : le saisir puis appuyer sur Entrée

@@ -298,15 +298,32 @@ pub(super) fn select(
     .inner
 }
 
-/// A button of `width` with its text in the middle that opens a list of choices.
+/// A button of `width` with its text and a down arrow in the middle, that opens a list of
+/// choices. A long text gets smaller before it loses the end.
 pub(super) fn choice_button(ui: &mut Ui, width: f32, text: &str) -> Response {
+    const ARROW: f32 = 10.0;
+    let ink = Color32::PLACEHOLDER;
+    let arrow = FontId::new(ARROW, icons::family());
+    let wide = |size: f32| ui.painter().layout_no_wrap(text.to_string(), FontId::proportional(size), ink).size().x;
+    let mut size = 14.0;
+    while size > 11.0 && wide(size) + ARROW + 6.0 > width {
+        size -= 0.5;
+    }
+    let mut job = egui::text::LayoutJob::default();
+    job.append(text, 0.0, egui::TextFormat::simple(FontId::proportional(size), ink));
+    let gap = if text.is_empty() { 0.0 } else { 3.0 };
+    let mut format = egui::TextFormat::simple(arrow, ink);
+    format.valign = egui::Align::Center;
+    job.append(icons::CARET_DOWN, gap, format);
     let response = ui
         .scope(|ui| {
-            ui.spacing_mut().button_padding.x = 2.0;
-            ui.add_sized(vec2(width, HEIGHT - 4.0), egui::Button::new(text).truncate())
+            ui.spacing_mut().button_padding.x = 1.0;
+            ui.add_sized(vec2(width, HEIGHT - 4.0), egui::Button::new(job).truncate())
         })
         .inner;
+    // For screen readers: the words, without the arrow.
     response.widget_info(|| egui::WidgetInfo {
+        label: Some(text.to_string()),
         current_text_value: Some(text.to_string()),
         ..egui::WidgetInfo::new(egui::Role::ComboBox)
     });

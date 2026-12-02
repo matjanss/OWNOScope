@@ -19,20 +19,21 @@ readings are then wrong and are left out of the statistics.
 
 ## Channel settings
 
-Each channel has its own card in the inspector (**Channel 1**, **Channel 2**).
+Each channel has its own card in the inspector (**CH1**, **CH2**). A channel that is off
+keeps its card, greyed.
 
 | Setting | What it does |
 | --- | --- |
 | Channel on | Switches the channel off altogether, in the scope too. With one channel off, captures come about a third faster; the highest sample rate stays 100 MS/s. Keys 1 and 2 |
-| Name | A name shown on the screen and saved with captures and setups |
+| Name | Behind the card's dots. Shown on the screen and saved with captures and setups |
 | Volts/div | 5 mV to 5 V per division at the input; the probe ratio multiplies this |
 | Auto | The button beside volts/div: lets the range [follow the signal](#following-the-signal) |
 | Coupling | **DC** shows the whole signal. **AC** removes the steady part, to look closely at ripple on a high level. **GND** shows where 0 V is |
 | Pos | Moves the 0 V line up or down; you can also drag the marker left of the screen. **0** beside the value centres it |
-| Invert | Behind the card's dots, as are Name, Shows, Filter and Correction. Shows the signal upside down. The trigger, readings, math and export all follow |
-| Probe | The attenuation of the probe: ×1, ×10 and other common ratios, or any from ×0.001 to ×100000 typed in |
+| Invert | Behind the card's dots, as are Name, Shows and Correction. Shows the signal upside down. The trigger, readings, math and export all follow |
+| Probe | The attenuation of the probe: ×1, ×10 and other common ratios from the list, or any from ×0.001 to ×100000 typed into the box beside it (Enter takes it, Escape does not) |
 | Shows | Volts, or [amps](#measuring-current) |
-| Filter | A [software filter](#software-filter) |
+| Filter | A [software filter](#software-filter), with its **Cut-off** under it (**From** and **To** for a band): drag or type the value, or pick one from the list beside it |
 | Correction | Takes a probe's or cable's [frequency response](bode.md#probe-and-cable-correction) out of the channel |
 
 **Set the probe ratio to what the switch on the probe says.** The scope cannot tell,
@@ -87,7 +88,7 @@ implausible, try a faster timebase.
 
 ![One 150 ns pulse in 20 ms, at 5 ms/div. Above, sample mode misses it on most captures; below, peak detect shows it every time.](../images/peak-detect.png)
 
-"Acquire", behind the dots of the Timebase card, chooses how samples are made.
+"Acquire", on the Timebase card, chooses how samples are made.
 
 | Mode | How it works | Use it to |
 | --- | --- | --- |

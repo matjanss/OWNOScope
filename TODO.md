@@ -234,6 +234,12 @@ spoil the factory values.
 ## Backlog
 Not yet in a run. The rest was placed in runs 8 to 17 on 2026-11-30 (17 is blocked).
 
+- [ ] Check the latest release version on GitHub (asked 2026-12-02): when a newer one
+      than the running version is out, show a notification, with a link to it. No
+      automatic update (nothing downloaded or installed). A preference in Settings says
+      whether to check. To settle when built: what that preference is before the user has
+      chosen (the check goes out on the network: asking first, as the firmware download
+      does, would fit)
 - [ ] Bug: a Bode sweep with an unrelated signal on CH2 (found 2026-11-30 with the 5 V
       probe compensation square) never ends: each change of range starts the point's
       time limit afresh, and the ranges go back and forth. Give a point a limit that
