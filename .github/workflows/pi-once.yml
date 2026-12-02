@@ -1,0 +1,75 @@
+# One-off: the 64-bit ARM Linux package (Raspberry Pi) of a release that exists,
+# added to it for trying out. Started by hand: `gh workflow run pi-once`.
+name: pi-once
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing version tag to build
+        required: true
+        default: v0.4.0
+
+permissions:
+  contents: read
+
+env:
+  TAG: ${{ inputs.tag }}
+  CARGO_PROFILE_DEV_OPT_LEVEL: "0"
+
+jobs:
+  build:
+    # The oldest ARM runner, so the program also starts on older distributions.
+    runs-on: ubuntu-22.04-arm
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ env.TAG }}
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - run: cargo test --locked
+      - run: cargo build --release --locked
+      - name: Package, as the release does for x86-64 Linux
+        run: |
+          version=${TAG#v}
+          name="ownoscope-$version-linux-aarch64"
+          mkdir -p "dist/$name"
+          cp target/release/ownoscope README.md LICENSE "dist/$name/"
+          cp -R docs examples "dist/$name/"
+          mkdir -p "dist/$name/assets/images" "dist/$name/assets/fonts"
+          cp assets/images/logo-wordmark.png assets/images/screenshot.png "dist/$name/assets/images/"
+          cp assets/fonts/*.txt "dist/$name/assets/fonts/"
+          mkdir -p "dist/$name/tools/siggen"
+          cp tools/siggen/README.md "dist/$name/tools/siggen/"
+          cp TODO.md TESTPLAN.md "dist/$name/"
+          cp assets/fonts/Inter-OFL.txt "dist/$name/FONT-LICENSE.txt"
+          cp packaging/linux/OWNOScope.desktop packaging/linux/ownoscope-256.png "dist/$name/"
+          cp packaging/linux/install-desktop-entry.sh "dist/$name/"
+          cp assets/images/logo-icon.svg "dist/$name/ownoscope.svg"
+          tar -C dist -czf "dist/$name.tar.gz" "$name"
+          file "dist/$name/ownoscope"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux-aarch64
+          path: dist/*.tar.gz
+          if-no-files-found: error
+
+  attach:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: linux-aarch64
+          path: dist
+      - name: Attach the package and add its checksum
+        run: |
+          mkdir sums
+          gh release download "$TAG" --pattern SHA256SUMS --dir sums
+          { grep -v linux-aarch64 sums/SHA256SUMS; (cd dist && sha256sum ownoscope-*); } > dist/SHA256SUMS
+          gh release upload "$TAG" dist/* --clobber
