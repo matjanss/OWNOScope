@@ -84,7 +84,7 @@ impl OscApp {
                 let text = match meas.and_then(|m| metric.value(&m)) {
                     Some(v) => {
                         // Clipped readings are shown in red with a warning.
-                        let t = RichText::new(metric.format_in(v, unit)).monospace().size(12.5);
+                        let t = RichText::new(metric.steady_in(v, unit).trim_start()).monospace().size(12.5);
                         let wrong = clipped || metric.uses_both_channels() && self.analysis.clipped.contains(&true);
                         if wrong { t.color(pal.overload) } else { t }
                     }
@@ -104,8 +104,8 @@ impl OscApp {
                 });
                 for &metric in &self.s.metrics {
                     let stats = &stats[metric as usize];
-                    let text = if stats.n == 0 { "--".into() } else { metric.format_in(pick(stats), unit) };
-                    cell(ui, width, RichText::new(text).monospace().size(12.0).color(pal.ink2));
+                    let text = if stats.n == 0 { "--".into() } else { metric.steady_in(pick(stats), unit) };
+                    cell(ui, width, RichText::new(text.trim_start()).monospace().size(12.0).color(pal.ink2));
                 }
             });
         }
@@ -145,7 +145,7 @@ impl OscApp {
                 &[&(d.from_ch + 1), &d.from_slope.symbol(), &(d.to_ch + 1), &d.to_slope.symbol()],
             );
             ui.label(RichText::new(name).monospace().size(12.0).color(pal.ink2));
-            let now = self.analysis.delay.map_or("--".into(), |h| fmt_si(h.delay(), "s"));
+            let now = fmt_steady(self.analysis.delay.map_or(f64::NAN, |h| h.delay()), "s");
             let trusted = self.analysis.delay.is_none() || self.analysis.delay_is_valid(&d);
             let colour = if trusted { pal.ink } else { pal.overload };
             ui.label(RichText::new(now).monospace().size(18.0).color(colour)).on_hover_text(if trusted {
@@ -181,12 +181,14 @@ impl OscApp {
         if full >= SPARKLINE {
             sparkline(ui, pal, s);
         }
+        // A delay is never negative: no room for a sign is needed.
+        let time = |v: f64| fmt_steady(v, "s").trim_start().to_string();
         let shown = [
-            format!("{} {}", tr("mean"), fmt_si(s.mean(), "s")),
-            format!("σ {}", fmt_si(s.std(), "s")),
-            format!("n = {}", s.n),
-            format!("{} {}", tr("min"), fmt_si(s.min, "s")),
-            format!("{} {}", tr("max"), fmt_si(s.max, "s")),
+            format!("{} {}", tr("mean"), time(s.mean())),
+            format!("σ {}", time(s.std())),
+            format!("n = {:<4}", s.n),
+            format!("{} {}", tr("min"), time(s.min)),
+            format!("{} {}", tr("max"), time(s.max)),
         ];
         let all = shown.join("   ");
         for text in &shown {

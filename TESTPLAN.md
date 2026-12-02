@@ -261,6 +261,17 @@ not wait for it.
 
 <!-- added per feature below -->
 
+### Review of run 22 (2026-12-02)
+Live readouts keep their width (fixed number of characters in the fixed-width font):
+spectrum boxes and pointer, cursor boxes, measurement table and delay line, power, eye,
+jitter, counter, trend, Bode, mask, frequency list. Trigger card: Ext/Multi with edges
+only, a channel that is off greyed, pulse width and edge time worded out. Drop-downs in
+the buttons' font size. Automated: `cargo test`; screenshots on the demo signal.
+- [ ] With a live signal, watch the spectrum's peak and pointer boxes, the delay line
+      and the power, eye and jitter windows: does anything still move? (Mask counts and
+      a counter changing from kHz to MHz can.)
+- [ ] Ext/Multi source: the rows below stay the same whatever CH1 and CH2 wait for.
+
 ### The other windows on `ui_kit` (run 22, 2026-12-02)
 Analysis and tool windows, inspector tabs, preferences, dialogs, device log and
 shortcuts. Automated: `cargo test` (382), the inspector's width test included, new

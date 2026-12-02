@@ -140,7 +140,7 @@ impl OscApp {
             clip.text(
                 pos2((xa + xb) / 2.0, y - 4.0),
                 Align2::CENTER_BOTTOM,
-                format!("Δ {}", fmt_si(h.delay(), "s")),
+                format!("Δ {}", fmt_steady(h.delay(), "s").trim_start()),
                 FontId::monospace(13.0),
                 pal.delay,
             );
@@ -174,7 +174,7 @@ impl OscApp {
                     );
                 }
                 let dt = self.s.cursor_t[1] - self.s.cursor_t[0];
-                let txt = format!("ΔT {}   1/ΔT {}", fmt_si(dt, "s"), fmt_si(1.0 / dt.abs().max(1e-15), "Hz"));
+                let txt = format!("ΔT {}   1/ΔT {}", fmt_steady(dt, "s"), fmt_steady(1.0 / dt.abs().max(1e-15), "Hz"));
                 pal.overlay_box(
                     &clip,
                     pos2(plot.right() - 8.0, plot.bottom() - 8.0),
@@ -197,7 +197,7 @@ impl OscApp {
                 }
                 let dv = self.s.cursor_v[1] - self.s.cursor_v[0];
                 let name = if cursor_ch == MATH_CURSOR { tr("Math").into() } else { st.channel_label(cursor_ch) };
-                let txt = format!("{name} Δ {}", fmt_unit(dv, cursor_unit));
+                let txt = format!("{name} Δ {}", fmt_steady(dv, cursor_unit));
                 pal.overlay_box(
                     &clip,
                     pos2(plot.right() - 8.0, plot.bottom() - 8.0),
@@ -693,7 +693,7 @@ fn steady(v: Option<f64>, per_div: f64, unit: &str, plus: bool) -> String {
 /// What the trigger waits for, in a line.
 pub(super) fn trigger_text(st: &Settings) -> String {
     if st.trigger.external {
-        return format!("Ext {}", st.trigger.slope.symbol());
+        return format!("Ext/Multi {}", st.trigger.slope.symbol());
     }
     if st.alternating() {
         let [a, b] = [0, 1].map(|c| condition_text(&st.triggering_on(c)));
@@ -909,6 +909,20 @@ const FLAG: egui::Vec2 = vec2(20.0, 18.0);
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A box of changing values keeps its size: trailing spaces count.
+    #[test]
+    fn steady_values_keep_the_size_of_a_box() {
+        let ctx = egui::Context::default();
+        let mut out = ctx.run_ui(Default::default(), |ui| {
+            let pal = theme::palette(true, theme::Accent::Lime);
+            let size = |v: f64| pal.overlay_size(ui.painter(), &format!("peak {}", fmt_steady(v, "Hz")));
+            for v in [-999.9e3, 0.0, 1.5, 20e-3, f64::NAN] {
+                assert_eq!(size(v), size(1000.0), "{v}");
+            }
+        });
+        out.textures_delta.clear();
+    }
 
     #[test]
     fn raster_lines_repeat_at_the_cursor_distance() {

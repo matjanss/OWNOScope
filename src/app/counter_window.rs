@@ -92,12 +92,17 @@ impl OscApp {
             });
             ui_kit::group(ui, pal, |ui| {
                 let total = v.counter.total();
-                let main = total.map_or("--".into(), |t| counter::text(t.hz, t.sigma));
+                // The unit stays where it is when the number of decimals changes.
+                let main = total.map_or("--".into(), |t| {
+                    let text = counter::text(t.hz, t.sigma);
+                    let (number, unit) = text.rsplit_once(' ').unwrap_or((&text, ""));
+                    format!("{number:<13} {unit}")
+                });
                 ui.label(RichText::new(main).monospace().size(28.0));
                 match total {
-                    Some(t) => ui.label(format!(
-                        "± {}   from {} periods in {} captures",
-                        fmt_si(t.sigma, "Hz"),
+                    Some(t) => ui.monospace(format!(
+                        "± {}   from {:>6} periods in {:>4} captures",
+                        fmt_steady(t.sigma, "Hz"),
                         t.periods,
                         t.captures
                     )),

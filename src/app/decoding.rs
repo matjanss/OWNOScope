@@ -744,11 +744,11 @@ impl OscApp {
             });
         } else {
             let text = match now {
-                Some(l) => format!("{}, hysteresis {}", fmt_si(l.level, unit), fmt_si(l.hysteresis, unit)),
+                Some(l) => format!("{}, hysteresis {}", fmt_steady(l.level, unit), fmt_steady(l.hysteresis, unit)),
                 None if swing > 0.0 => "no signal".into(),
                 None => "--".into(),
             };
-            ui.label(RichText::new(text).weak().small());
+            ui.label(RichText::new(text).monospace().weak().small());
         }
     }
 

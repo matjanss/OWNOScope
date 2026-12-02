@@ -240,7 +240,7 @@ impl OscApp {
                 let share = if total > 0 { test.failed as f64 / total as f64 * 100.0 } else { 0.0 };
                 ui.label(
                     RichText::new(format!(
-                        "{total} tested   {} passed   {} failed ({share:.2} %)",
+                        "{total:>6} tested   {:>6} passed\n{:>6} failed ({share:>6.2} %)",
                         test.passed, test.failed
                     ))
                     .monospace(),

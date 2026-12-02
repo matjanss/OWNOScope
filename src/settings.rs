@@ -872,6 +872,21 @@ pub fn fmt_si(v: f64, unit: &str) -> String {
     format!("{:.*} {prefix}{unit}", digits, x)
 }
 
+/// `fmt_unit` for a readout that changes while it is looked at: always the same number
+/// of characters, with room for a sign and for a prefix, so that in a fixed-width font
+/// nothing moves with the value.
+pub fn fmt_steady(v: f64, unit: &str) -> String {
+    if !has_prefix(unit) {
+        let text = fmt_unit(v, "");
+        return format!("{text:>9} {unit}").trim_end().to_string();
+    }
+    let text = if v.is_finite() { fmt_si(v, unit) } else { format!("-- {unit}") };
+    let (number, rest) = text.split_once(' ').unwrap_or((&text, ""));
+    // The unit with room for its prefix.
+    let width = unit.chars().count() + 1;
+    format!("{number:>6} {rest:<width$}")
+}
+
 /// Format a value of a trace. Squared units and ratios get no SI prefix: a
 /// "mV²" would be read as a thousandth of a V², which it is not.
 pub fn fmt_unit(v: f64, unit: &str) -> String {
@@ -910,6 +925,21 @@ pub fn fmt_knob(v: f64, unit: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_steady_value_keeps_its_length() {
+        for unit in ["V", "s", "Hz", "V²", ""] {
+            let length = fmt_steady(1.0, unit).chars().count();
+            for v in [0.0, -1.0, 999.9, -999.9e-6, 12.34e6, -5e-12, f64::NAN] {
+                let text = fmt_steady(v, unit);
+                if has_prefix(unit) || v.abs() < 1e4 && v.abs() > 1e-3 {
+                    assert_eq!(text.chars().count(), length, "{v} {unit}: {text:?}");
+                }
+            }
+        }
+        assert_eq!(fmt_steady(-0.02, "V").trim(), "-20.00 mV");
+    }
+
     #[test]
     fn video_triggers_on_ch1_only() {
         let mut s = Settings::default();
