@@ -80,7 +80,8 @@ theme, the four accents). Commit each item on `ui-polish`; do not push.
 - [x] Tabs as underlined text; Measure tab with the chip grid, Statistics and Delay toggles
 
 ### Run 20: UI polish, bar, rail, screen, measurements
-- [ ] Top bar: icons on the buttons, status pill centred, icon-only File/Save/Settings
+- [x] Top bar: icons on the buttons, status pill centred, icon-only File/Save/Settings (File became
+      **Open** and **Save and export**; Self-test and Calibration moved to Tools)
 - [ ] Tool rail: active tile, separators between groups
 - [ ] Screen overlay: small rounded chips instead of text blocks; trigger info into the
       Trigger card; marker badges on the traces

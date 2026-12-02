@@ -140,6 +140,13 @@ impl OscApp {
         if ui.button(tr("Self-test…")).on_hover_text(tr("Zero line and noise of every range")).clicked() {
             self.selftest.open = true;
         }
+        if ui
+            .button(tr("Calibration…"))
+            .on_hover_text(tr("The zero line, and the amplification from a known voltage"))
+            .clicked()
+        {
+            self.open_calibration();
+        }
     }
 
     /// Cards for the channels, the timebase and the trigger, tabs under them.

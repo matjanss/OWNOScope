@@ -137,7 +137,7 @@ The images are kept here:
 
 ## Check the connection
 
-![A working connection in the status line.](images/status-connected.png)
+![A working connection in the status pill.](images/status-connected.png)
 
     ownoscope --probe
 

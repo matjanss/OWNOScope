@@ -1,13 +1,14 @@
 //! Icons from the Phosphor font (MIT, `assets/fonts/Phosphor.ttf`): one character each,
 //! drawn by the font registered as a fallback of the proportional family.
+pub const CAMERA: &str = "\u{e10e}";
+pub const DOWNLOAD: &str = "\u{e20c}";
+pub const SLIDERS: &str = "\u{e434}";
+pub const SPARKLE: &str = "\u{e6a2}";
 pub const PLAY: &str = "\u{e3d0}";
 pub const STOP: &str = "\u{e46c}";
 pub const LIGHTNING: &str = "\u{e2de}";
-pub const MAGIC_WAND: &str = "\u{e6b6}";
 pub const FOLDER_OPEN: &str = "\u{e256}";
-pub const GEAR: &str = "\u{e270}";
 pub const QUESTION: &str = "\u{e3e8}";
-pub const WRENCH: &str = "\u{e5d4}";
 pub const WAVEFORM: &str = "\u{e802}";
 pub const MAGNIFYING_GLASS: &str = "\u{e30c}";
 pub const CHART_LINE: &str = "\u{e154}";

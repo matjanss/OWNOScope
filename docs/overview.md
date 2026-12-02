@@ -7,8 +7,8 @@
 The scope has a probe compensation output that gives a square wave of about 1 kHz. It is
 a handy first signal.
 
-1. Plug the scope in and start the program. The status line at the top should read
-   "Scope connected". If it reads "DEMO SIGNAL", see
+1. Plug the scope in and start the program. The status pill at the top should name
+   the scope ("VDS1022"). If it reads "DEMO SIGNAL", see
    [Troubleshooting](troubleshooting.md).
 2. Connect the probe of CH1 to the probe compensation output. Set the switch on the
    probe, and "Probe" in the CH1 box, to the same value (×1 or ×10).
@@ -31,7 +31,7 @@ a handy first signal.
 
 | Part | What it holds |
 | --- | --- |
-| Top bar | The logo mark, **Run** / **Stop**, **Single**, **Force**, **Auto set**, the **File** and **Tools** menus, the connection status, the frame rate, **Preferences** (the gear) and **Help** (the question mark: keyboard shortcuts, the device log, About) |
+| Top bar | On the left the logo mark, **Run** / **Stop**, **Single**, **Force** and **Auto set**; in the middle the [status pill](#the-status-pill); on the right **Open** (the folder), **Save and export** (the arrow), the **Tools** menu, **Preferences** (the sliders) and **Help** (the question mark: keyboard shortcuts, the device log, About) |
 | Tool rail (left) | One icon for each analysis window: Bode plot, spectrogram, eye diagram, jitter, counter, power, probe compensation, mask test, logger, search, software trigger. Point at an icon for its name; a lit icon means the window is open. The **Tools** menu lists the same windows with their names |
 | Screen (centre) | The traces: 10 divisions wide, 8 high. Spectrum, zoom and XY views share this area when switched on |
 | Under the screen | The measurements table, delay results, decoder list and history bar |
@@ -76,15 +76,16 @@ next. Between two captures it does not look.
 The trigger decides which moment of the signal appears at a fixed place on the screen,
 so that a repeating signal stands still. See [Triggers](features/triggers.md).
 
-## The status line
+## The status pill
 
-![The status line with the scope connected: the board, the serial number and the capture rate.](images/status-connected.png)
+![The status pill with the scope connected: its name, sample rate, record length and capture rate.](images/status-connected.png)
 
-![Without a scope the line says so and the demo signal is shown.](images/status-demo.png)
+![Without a scope the pill says so and the demo signal is shown.](images/status-demo.png)
 
 | It says | Meaning |
 | --- | --- |
-| Scope connected | The scope is in use; its serial number and board version follow |
+| VDS1022 | The scope is in use (green dot); the sample rate, the record length and the captures per second follow. Point at it for the serial number and board version |
+| Waiting for trigger | No capture has met the trigger yet (orange dot) |
 | Connecting to the scope… | It was found and is being set up |
 | Scope found — it needs its firmware | See [FPGA firmware](installation.md#fpga-firmware) |
 | Looking for the scope… | None found yet; plug it in |
@@ -137,8 +138,8 @@ number.
 
 ## What is remembered
 
-Settings are kept between starts. To keep several arrangements, use File → **Save
-setup…** and **Load setup…**; a setup file also serves the
+Settings are kept between starts. To keep several arrangements, use **Save and export** →
+**Save setup…** and **Open** → **Load setup…**; a setup file also serves the
 [command line tools](advanced/command-line.md). Reference traces and the capture
 history are gone when the program closes unless you save them.
 

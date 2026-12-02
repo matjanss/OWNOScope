@@ -169,6 +169,14 @@ pub(super) fn text_button(
     ui.add(button)
 }
 
+/// A quiet button with a word and a caret, that opens a menu.
+pub(super) fn menu_text_button(ui: &mut Ui, pal: &Palette, text: &str) -> Response {
+    let mut job = egui::text::LayoutJob::default();
+    job.append(text, 0.0, egui::TextFormat::simple(FontId::proportional(14.0), pal.ink2));
+    job.append(icons::CARET_DOWN, 6.0, egui::TextFormat::simple(FontId::new(12.0, icons::family()), pal.ink2));
+    ui.add(egui::Button::new(job).frame_when_inactive(false).min_size(vec2(0.0, HEIGHT)))
+}
+
 /// A switch: a pill that is lit when on.
 pub(super) fn toggle(ui: &mut Ui, pal: &Palette, on: &mut bool) -> Response {
     let (rect, mut response) = ui.allocate_exact_size(vec2(34.0, 18.0), Sense::click());

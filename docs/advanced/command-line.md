@@ -16,7 +16,7 @@ that talks to the scope.
 
 | Option | Effect |
 | --- | --- |
-| `--setup <file.json>` | Start with a setup saved from the File menu |
+| `--setup <file.json>` | Start with a setup saved from the window |
 | `--open <file>` | Start by showing a saved capture |
 | `--screenshot <file.png>` | Draw some frames, save a picture of the window and exit. It uses the demo signal unless the environment variable `OWNOSCOPE_LIVE=1` is set. The screen must not be blanked or locked |
 
@@ -65,5 +65,5 @@ ratios such as the duty cycle from 0 to 1; a reading that a capture lacks is `nu
 
     ownoscope --capture now.csv --setup bench.json --json > now.json || echo "no capture"
 
-Set up the measurement once in the window, save it with File → Save setup, and use that
+Set up the measurement once in the window, save it with **Save and export** → Save setup, and use that
 file here.

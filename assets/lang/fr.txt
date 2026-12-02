@@ -161,9 +161,6 @@ Apparente
 Appearance
 Apparence
 
-Appearance, and keeping the screen awake
-Apparence, et garder l'écran allumé
-
 As tab-separated text
 En texte séparé par des tabulations
 
@@ -2118,32 +2115,8 @@ fenêtre zoom
 ◀ peak
 ◀ pic
 
-● Connecting to the scope…
-● Connexion à l'oscilloscope…
-
-● DEMO SIGNAL — no scope connected
-● SIGNAL DE DÉMO — aucun oscilloscope connecté
-
-● File {} — Run goes back to the live signal
-● Fichier {} — Run revient au signal en direct
-
-● Looking for the scope…
-● Recherche de l'oscilloscope…
-
-● Looking for the scope… plug it in
-● Recherche de l'oscilloscope… branchez-le
-
 ● Record to a file…
 ● Enregistrer dans un fichier…
-
-● Scope connected · {}
-● Oscilloscope connecté · {}
-
-● Scope found — it needs its firmware{}
-● Oscilloscope trouvé — il lui faut son micrologiciel{}
-
-● Waiting for {} · {}
-● En attente de {} · {}
 
 ● logging
 ● journal en cours
@@ -2412,9 +2385,6 @@ Enregistrer l'entrée son de l'ordinateur : gauche = CH1, droite = CH2
 Sound input
 Entrée son
 
-● Sound input · 1 V is full scale, not calibrated
-● Entrée son · 1 V à pleine échelle, non étalonnée
-
 # Run 18: the new window
 A native viewer for the OWON VDS1022 and VDS1022i oscilloscopes.
 Un afficheur autonome pour les oscilloscopes OWON VDS1022 et VDS1022i.
@@ -2489,3 +2459,36 @@ Pos
 Pos
 Timebase
 Base de temps
+
+Save and export
+Enregistrer et exporter
+
+Open
+Ouvrir
+
+Help
+Aide
+
+File {} — Run goes back to the live signal
+Fichier {} — Run revient au signal en direct
+
+Waiting for {}
+En attente : {}
+
+Sound input · 1 V is full scale, not calibrated
+Entrée son · 1 V à pleine échelle, non étalonnée
+
+Connecting to the scope…
+Connexion à l'oscilloscope…
+
+Scope found — it needs its firmware{}
+Oscilloscope trouvé — il lui faut son micrologiciel{}
+
+Looking for the scope… plug it in
+Recherche de l'oscilloscope… branchez-le
+
+Looking for the scope…
+Recherche de l'oscilloscope…
+
+DEMO SIGNAL — no scope connected
+SIGNAL DE DÉMO — aucun oscilloscope connecté

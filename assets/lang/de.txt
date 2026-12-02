@@ -161,9 +161,6 @@ Schein
 Appearance
 Aussehen
 
-Appearance, and keeping the screen awake
-Aussehen und Bildschirm wach halten
-
 As tab-separated text
 Als Text mit Tabulatoren
 
@@ -2118,32 +2115,8 @@ Zoomfenster
 ◀ peak
 ◀ Spitze
 
-● Connecting to the scope…
-● Verbindet mit dem Oszilloskop…
-
-● DEMO SIGNAL — no scope connected
-● DEMOSIGNAL — kein Oszilloskop verbunden
-
-● File {} — Run goes back to the live signal
-● Datei {} — Run kehrt zum Livesignal zurück
-
-● Looking for the scope…
-● Sucht das Oszilloskop…
-
-● Looking for the scope… plug it in
-● Sucht das Oszilloskop… bitte anschließen
-
 ● Record to a file…
 ● In eine Datei aufzeichnen…
-
-● Scope connected · {}
-● Oszilloskop verbunden · {}
-
-● Scope found — it needs its firmware{}
-● Oszilloskop gefunden — es braucht seine Firmware{}
-
-● Waiting for {} · {}
-● Wartet auf {} · {}
 
 ● logging
 ● loggt
@@ -2412,9 +2385,6 @@ Vom Toneingang des Computers aufnehmen: links ist CH1, rechts CH2
 Sound input
 Toneingang
 
-● Sound input · 1 V is full scale, not calibrated
-● Toneingang · 1 V ist Vollausschlag, nicht kalibriert
-
 # Run 18: the new window
 A native viewer for the OWON VDS1022 and VDS1022i oscilloscopes.
 Ein eigenständiger Betrachter für die Oszilloskope OWON VDS1022 und VDS1022i.
@@ -2489,3 +2459,36 @@ Pos
 Pos
 Timebase
 Zeitbasis
+
+Save and export
+Speichern und exportieren
+
+Open
+Öffnen
+
+Help
+Hilfe
+
+File {} — Run goes back to the live signal
+Datei {} — Run kehrt zum Livesignal zurück
+
+Waiting for {}
+Wartet auf {}
+
+Sound input · 1 V is full scale, not calibrated
+Toneingang · 1 V ist Vollausschlag, nicht kalibriert
+
+Connecting to the scope…
+Verbindet mit dem Oszilloskop…
+
+Scope found — it needs its firmware{}
+Oszilloskop gefunden — es braucht seine Firmware{}
+
+Looking for the scope… plug it in
+Sucht das Oszilloskop… bitte anschließen
+
+Looking for the scope…
+Sucht das Oszilloskop…
+
+DEMO SIGNAL — no scope connected
+DEMOSIGNAL — kein Oszilloskop verbunden

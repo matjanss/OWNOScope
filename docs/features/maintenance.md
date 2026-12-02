@@ -36,7 +36,7 @@ differs between probes.
 
 ## Self-test
 
-With **nothing connected** to the inputs, or both held at 0 V: File → **Self-test…**,
+With **nothing connected** to the inputs, or both held at 0 V: **Tools** → **Self-test…**,
 `ownoscope --selftest` or the remote command `:SELFtest?`. It takes about half a minute
 and puts your settings back; it changes nothing.
 
@@ -52,7 +52,7 @@ Sets where **0 V** appears, for every range of both channels and wherever the tr
 moved.
 
 1. **Disconnect everything** from both inputs, and let the scope warm up.
-2. File → **Calibration…** (also under "Scope connection"), then **Zero line**. It takes
+2. **Tools** → **Calibration…** (also under "Scope connection"), then **Zero line**. It takes
    under a minute.
 
 A signal on an input, or a result far from the factory's, stops it, and nothing is
@@ -72,7 +72,7 @@ meter; without one, leave this alone.
 
 1. Put a **steady** voltage that you have measured straight on one input, with no ×10
    probe.
-2. File → **Calibration…**, enter the voltage and press **Set amplification** (or
+2. **Tools** → **Calibration…**, enter the voltage and press **Set amplification** (or
    `ownoscope --calibrate-gain <1|2> <volts>`).
 3. The program switches the input to ground and back and adjusts the scope's
    amplification until the voltage reads right, within about 0.5 %, on each range where
