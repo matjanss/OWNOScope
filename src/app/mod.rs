@@ -2119,7 +2119,9 @@ mod tests {
     #[test]
     fn every_sample_is_recorded_until_the_timebase_changes() {
         let ctx = egui::Context::default();
-        let mut s = Saved { settings: Settings { tdiv_idx: 18, ..Settings::default() }, ..Saved::default() };
+        // 50 ms/div, 10 kS/s: the samples held span half a second, so that a slow
+        // machine does not leave gaps.
+        let mut s = Saved { settings: Settings { tdiv_idx: 21, ..Settings::default() }, ..Saved::default() };
         s.settings.source = SourcePref::Demo;
         let mut app = OscApp::build(&ctx, s, None);
         app.show_logger = true;
@@ -2141,7 +2143,7 @@ mod tests {
             pass(&mut app);
         }
         assert!(app.recording() && app.frame.as_ref().is_some_and(|f| f.rolling));
-        app.s.settings.tdiv_idx = 19;
+        app.s.settings.tdiv_idx = 22;
         while app.recording() {
             assert!(started.elapsed().as_secs() < 20, "it went on");
             pass(&mut app);

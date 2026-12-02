@@ -134,8 +134,9 @@ impl OscApp {
         // Only the demo signal: nothing is touched for a scope, a sound input or a file.
         let demo = self.opened.is_none() && self.frame.as_ref().is_some_and(|f| f.source == SourceKind::Demo);
         let wanted = if demo { self.scenes_wanted() } else { Vec::new() };
-        // A file on screen has settings of its own: wait until it is closed.
-        if self.opened.is_some() {
+        // A file on screen has settings of its own, and a stopped screen is being looked
+        // at: wait until the signal runs again.
+        if self.opened.is_some() || !self.s.settings.running {
             return;
         }
         self.scenes.open.retain(|s| wanted.contains(s));
@@ -232,12 +233,32 @@ mod tests {
         app.shared.mask.lock().unwrap().running = false;
         app.show_mask = false;
         app.show_search = true;
-        until(&mut app, &ctx, "the history", |a| {
-            a.scenes.shown == Scene::Search && a.shared.history.lock().unwrap().len() > 40
-        });
+        until(&mut app, &ctx, "the search scene", |a| a.scenes.shown == Scene::Search);
+        // The mask's captures have the same settings and would stay: no runts in them.
+        app.shared.history.lock().unwrap().clear();
+        until(&mut app, &ctx, "the history", |a| a.shared.history.lock().unwrap().len() > 100);
         app.s.search.what = What::Runt;
         app.run_search();
         assert!(!app.found.matches.is_empty(), "no runt found");
+        app.close();
+    }
+
+    #[test]
+    fn a_stopped_screen_is_left_alone() {
+        let (ctx, mut app) = app();
+        until(&mut app, &ctx, "a capture", |a| a.frame.is_some());
+        let before = Setup::of(&app.s);
+        app.s.settings.running = false;
+        app.show_power = true;
+        let mut passes = 0;
+        while passes < 5 {
+            let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
+            output.textures_delta.clear();
+            passes += 1;
+        }
+        assert_eq!(Setup::of(&app.s), before);
+        app.s.settings.running = true;
+        until(&mut app, &ctx, "the scene once it runs", |a| a.scenes.shown == Scene::Power);
         app.close();
     }
 

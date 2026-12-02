@@ -1,7 +1,6 @@
 # Release packages for macOS (Apple silicon), Linux, Windows and FreeBSD (x86-64).
 # Runs when a version tag is pushed. For a tag that already exists:
-# `gh workflow run release -f tag=v0.1.0`. Nothing else starts it, because macOS
-# minutes are expensive in a private repository.
+# `gh workflow run release -f tag=v0.1.0`. Nothing else starts it.
 name: release
 
 on:
@@ -98,11 +97,11 @@ jobs:
           cp -R docs examples "dist/$name/"
           mkdir -p "dist/$name/assets/images" "dist/$name/assets/fonts"
           cp assets/images/logo-wordmark.png assets/images/screenshot.png "dist/$name/assets/images/"
-          cp assets/fonts/OFL.txt "dist/$name/assets/fonts/"
+          cp assets/fonts/*.txt "dist/$name/assets/fonts/"
           mkdir -p "dist/$name/tools/siggen"
           cp tools/siggen/README.md "dist/$name/tools/siggen/"
           cp TODO.md TESTPLAN.md "dist/$name/"
-          cp assets/fonts/OFL.txt "dist/$name/FONT-LICENSE.txt"
+          cp assets/fonts/Inter-OFL.txt "dist/$name/FONT-LICENSE.txt"
           (cd dist && ditto -c -k --keepParent "$name" "$name.zip")
 
       - name: Package for Linux
@@ -114,11 +113,11 @@ jobs:
           cp -R docs examples "dist/$name/"
           mkdir -p "dist/$name/assets/images" "dist/$name/assets/fonts"
           cp assets/images/logo-wordmark.png assets/images/screenshot.png "dist/$name/assets/images/"
-          cp assets/fonts/OFL.txt "dist/$name/assets/fonts/"
+          cp assets/fonts/*.txt "dist/$name/assets/fonts/"
           mkdir -p "dist/$name/tools/siggen"
           cp tools/siggen/README.md "dist/$name/tools/siggen/"
           cp TODO.md TESTPLAN.md "dist/$name/"
-          cp assets/fonts/OFL.txt "dist/$name/FONT-LICENSE.txt"
+          cp assets/fonts/Inter-OFL.txt "dist/$name/FONT-LICENSE.txt"
           cp packaging/linux/OWNOScope.desktop packaging/linux/ownoscope-256.png "dist/$name/"
           cp packaging/linux/install-desktop-entry.sh "dist/$name/"
           cp assets/images/logo-icon.svg "dist/$name/ownoscope.svg"
@@ -133,11 +132,11 @@ jobs:
           cp -R docs examples "dist/$name/"
           mkdir -p "dist/$name/assets/images" "dist/$name/assets/fonts"
           cp assets/images/logo-wordmark.png assets/images/screenshot.png "dist/$name/assets/images/"
-          cp assets/fonts/OFL.txt "dist/$name/assets/fonts/"
+          cp assets/fonts/*.txt "dist/$name/assets/fonts/"
           mkdir -p "dist/$name/tools/siggen"
           cp tools/siggen/README.md "dist/$name/tools/siggen/"
           cp TODO.md TESTPLAN.md "dist/$name/"
-          cp assets/fonts/OFL.txt "dist/$name/FONT-LICENSE.txt"
+          cp assets/fonts/Inter-OFL.txt "dist/$name/FONT-LICENSE.txt"
           (cd dist && 7z a "$name.zip" "$name")
 
       - uses: actions/upload-artifact@v7
@@ -204,11 +203,11 @@ jobs:
             cp -R docs examples "dist/$name/"
             mkdir -p "dist/$name/assets/images" "dist/$name/assets/fonts"
             cp assets/images/logo-wordmark.png assets/images/screenshot.png "dist/$name/assets/images/"
-            cp assets/fonts/OFL.txt "dist/$name/assets/fonts/"
+            cp assets/fonts/*.txt "dist/$name/assets/fonts/"
             mkdir -p "dist/$name/tools/siggen"
             cp tools/siggen/README.md "dist/$name/tools/siggen/"
             cp TODO.md TESTPLAN.md "dist/$name/"
-            cp assets/fonts/OFL.txt "dist/$name/FONT-LICENSE.txt"
+            cp assets/fonts/Inter-OFL.txt "dist/$name/FONT-LICENSE.txt"
             tar -C dist -czf "dist/$name.tar.gz" "$name"
             # Not worth copying back.
             rm -rf target

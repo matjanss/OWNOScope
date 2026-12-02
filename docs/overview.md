@@ -113,7 +113,7 @@ The demo signal is a 1 kHz logic square wave on CH1 and a delayed, smoothed copy
 enough for the spectrum, zoom, XY and the readings. Windows that need something else get
 a signal of their own when opened, with a timebase that shows it. Closing the window puts
 the standard signal and your settings back; what you changed meanwhile stays. With
-several open, the one opened last decides. This happens only on the demo signal.
+several open, the one opened last decides. This happens only on the demo signal, and not while it is stopped.
 
 | Open | The demo signal becomes | Also set |
 | --- | --- | --- |

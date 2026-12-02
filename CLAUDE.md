@@ -24,8 +24,10 @@ on FreeBSD.
 - A terminal inside the VSCodium snap sets `XDG_DATA_HOME` to the snap's folder: set
   it to `~/.local/share` to use the settings, firmware and calibration of the app as
   the user starts it
-- Release packages: built only for version tags (`.github/workflows/release.yml`; uses
-  paid-rate CI minutes). Existing tag: `gh workflow run release -f tag=vX.Y.Z`
+- Release packages: built only for version tags (`.github/workflows/release.yml`; the
+  repository is public, so the CI minutes cost nothing). The workflow runs the tests
+  unoptimised on slow runners: tests must not depend on speed (try with
+  `CARGO_PROFILE_DEV_OPT_LEVEL=0 taskset -c 0,1 cargo test`). Existing tag: `gh workflow run release -f tag=vX.Y.Z`
 
 ## Layout
 - `src/vds1022.rs` USB protocol, flash/calibration parsing, FPGA upload, data frames;
