@@ -35,6 +35,7 @@ mod calibration_dialog;
 mod controls;
 mod counter_window;
 mod decoding;
+mod demo_scene;
 mod display;
 mod editing;
 mod eye_window;
@@ -480,6 +481,7 @@ pub struct OscApp {
     show_log: bool,
     tab: inspector::Tab,
     looked: Option<(theme::Accent, theme::Density, u32)>,
+    scenes: demo_scene::Scenes,
     prefs_section: theme::Section,
     prefs_search: String,
     show_trend: bool,
@@ -678,6 +680,7 @@ impl OscApp {
         }
         let screenshot_wanted = screenshot.is_some();
         let mut app = Self::build(&cc.egui_ctx, s, screenshot);
+        app.scenes.enabled = true;
         // For measuring the load and for pictures: views to open from the start.
         if let Ok(views) = std::env::var("OWNOSCOPE_VIEWS") {
             app.open_views(&views);
@@ -728,6 +731,7 @@ impl OscApp {
             show_log: false,
             tab: Default::default(),
             looked: None,
+            scenes: Default::default(),
             prefs_section: Default::default(),
             prefs_search: String::new(),
             show_trend: false,
@@ -1067,6 +1071,7 @@ impl OscApp {
             if let Some(o) = &self.opened {
                 s.settings = o.live;
             }
+            self.scenes.undo_in(&mut s);
             eframe::set_value(storage, SETTINGS_KEY, &s);
         }
     }
@@ -1098,6 +1103,7 @@ impl OscApp {
             self.message = Some(problem);
         }
         self.take_remote_settings();
+        self.sync_demo_scene();
         self.handle_keys(&ctx);
         self.check_auto_set();
         self.check_mask();

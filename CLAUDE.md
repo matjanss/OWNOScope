@@ -84,7 +84,8 @@ on FreeBSD.
   through `tr` or `fill(tr("… {} …"), …)` and needs a line in both files
   (`src/app/translations.rs` tests it; names shown through `tr(x.label())` must be
   listed there);
-  `src/settings.rs` settings; `src/demo.rs` demo signal
+  `src/settings.rs` settings; `src/demo.rs` demo signal (`src/app/demo_scene.rs`: the
+  signal and settings a window gets without a scope; only on in `OscApp::new`)
 - `src/bench/` bench tests (`cases.rs`)
 - `src/firmware.rs` fetches OWON's FPGA images (V1..V5) after asking the user, checks
   and caches them. Never commit the images to this repository.

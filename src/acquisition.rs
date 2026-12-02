@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use crate::calibration;
 use crate::calibration::Applied as _;
 use crate::correction::Correction;
-use crate::demo::Demo;
+use crate::demo::{Demo, Scene};
 use crate::firmware;
 use crate::history::History;
 use crate::logger::Logger;
@@ -195,6 +195,8 @@ pub struct Shared {
     /// The level asked of the multi port, when it puts out the mask test's result or
     /// a level set by hand.
     pub multi_high: AtomicBool,
+    /// What the demo signal is to show.
+    pub demo_scene: Mutex<Scene>,
     pub log: Mutex<VecDeque<String>>,
     pub firmware: Mutex<Option<PathBuf>>,
     pub reconnect: AtomicBool,
@@ -224,6 +226,7 @@ impl Shared {
             remote_changed: AtomicBool::new(false),
             force: AtomicBool::new(false),
             multi_high: AtomicBool::new(false),
+            demo_scene: Mutex::default(),
             log: Mutex::new(VecDeque::new()),
             firmware: Mutex::new(firmware),
             reconnect: AtomicBool::new(false),
@@ -1437,10 +1440,10 @@ impl Runner {
         }
         let start = Instant::now();
         let n = s.screen_samples();
-        let raw = self.demo.capture(s, n * 2 + 64);
-        let [a, b] = raw;
-        let ch = [s.ch[0].on.then_some(a), s.ch[1].on.then_some(b)];
         let expected = n as f64 * 0.5 + s.hpos * n as f64;
+        let scene = *self.shared.demo_scene.lock().unwrap();
+        let [a, b] = self.demo.capture(s, n * 2 + 64, scene, expected);
+        let ch = [s.ch[0].on.then_some(a), s.ch[1].on.then_some(b)];
         match self.make_frame(s, ch, expected, SourceKind::Demo, None) {
             Some(f) => {
                 self.shared.waiting.store(false, Ordering::Relaxed);
@@ -1768,7 +1771,7 @@ mod tests {
             let shared = Shared::new(s, None);
             let mut r = Runner::new(shared.clone(), egui::Context::default());
             let n = s.screen_samples();
-            let [a, b] = r.demo.capture(&s, n * 2 + 64);
+            let [a, b] = r.demo.capture(&s, n * 2 + 64, Scene::Standard, 0.0);
             let old = r.make_frame(&s, [Some(a), Some(b)], n as f64 * 0.5, SourceKind::Demo, None).unwrap();
             // Single is pressed while that capture is on its way.
             shared.settings.lock().unwrap().trigger.mode = TrigMode::Single;
@@ -1956,7 +1959,7 @@ mod tests {
         let n = s.screen_samples();
         let mut last = None;
         for _ in 0..64 {
-            let [a, b] = r.demo.capture(&s, n * 2 + 64);
+            let [a, b] = r.demo.capture(&s, n * 2 + 64, Scene::Standard, 0.0);
             last = r.make_frame(&s, [Some(a), Some(b)], n as f64 * 0.5, SourceKind::Demo, None).or(last);
         }
         let f = last.unwrap();
