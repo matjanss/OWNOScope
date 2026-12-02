@@ -25,6 +25,11 @@ pub(super) fn multi_label(m: MultiOut) -> &'static str {
     }
 }
 
+/// CH1 and CH2 as choices, in their colours.
+pub(super) fn channel_options(settings: &Settings, colours: display::Colours) -> [(usize, RichText); 2] {
+    [0, 1].map(|c| (c, RichText::new(settings.channel_label(c)).color(colours.ch(c))))
+}
+
 /// A label and its choices in a line that wraps where the words are long.
 pub(super) fn line(ui: &mut Ui, label: impl Into<egui::WidgetText>, choices: impl FnOnce(&mut Ui)) {
     ui.horizontal_wrapped(|ui| {
@@ -801,13 +806,12 @@ impl OscApp {
         }
         // Row 2: the type. The external input has only edges.
         let external = st.trigger.external;
-        let kinds: Vec<_> = trigger_kinds(st.ch[0].on && !external)
-            .into_iter()
-            .map(|(kind, name, _)| (kind, RichText::new(name)))
-            .collect();
+        let offered = trigger_kinds(st.ch[0].on && !external);
+        let hints: Vec<_> = offered.iter().map(|k| k.2).collect();
+        let kinds: Vec<_> = offered.into_iter().map(|(kind, name, _)| (kind, RichText::new(name))).collect();
         ui.add_enabled_ui(!external, |ui| {
             // Choosing video moves the source to CH1.
-            ui_kit::segmented_wide(ui, pal, &mut st.trigger.kind, &kinds);
+            ui_kit::segmented_wide_hints(ui, pal, &mut st.trigger.kind, &kinds, &hints);
         });
         // Row 3: the edge (or the polarity of a pulse).
         let video = st.trigger.kind == TrigKind::Video;

@@ -132,7 +132,7 @@ Inspector:
 ### Run 22: UI polish, the remaining windows (branch `ui-polish`)
 Runs after 21, so that these windows use `ui_kit` as the fixes leave it. The software
 trigger's window is not among them: run 21 moves it into the Trigger pane.
-- [ ] `ui_kit` gaps these windows and run 21 show (tooltips on `segmented` choices,
+- [x] `ui_kit` gaps these windows and run 21 show (tooltips on `segmented` choices,
       which Run 19 lost; a select with search; a labelled row/grid helper)
 - [ ] Analysis windows: spectrogram, eye, jitter, power, Bode, counter, probe
       compensation (`*_window.rs`): cards, selects, slider rows, chips, toggles
