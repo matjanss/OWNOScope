@@ -93,14 +93,40 @@ spoil the factory values.
 ## Backlog
 Not yet in a run.
 
+- [ ] ARM Linux package (Raspberry Pi, 64-bit) in every release (asked 2026-12-03): add
+      it to the regular release workflow, with its line in `SHA256SUMS` and in
+      `docs/installation.md` and `docs/about.md`. See "Raspberry Pi notes" below
+- [ ] Update instructions in the manual (asked 2026-12-03): how to go from one version
+      to the next on each system (macOS, Linux, Pi, Windows, FreeBSD; later the packages
+      and the install script), what is kept (settings, calibration, firmware), and what
+      to redo (`install-desktop-entry.sh` after moving the program). In
+      `docs/installation.md`, near "New versions"
+- [ ] The icon on every system (asked 2026-12-03): in the file manager, menu or dock and
+      on the window, checked on each. So far: macOS `.icns` made in the release
+      workflow; Windows `.ico` put into the program by `build.rs`; Linux desktop entry,
+      PNG and SVG through `install-desktop-entry.sh`. Missing: the FreeBSD package has
+      none of the desktop entry, icons or script. The packages and the install script
+      (below) must install them so that GNOME, KDE, Xfce and others show the icon in
+      the menu and on the windows (Wayland needs the entry; also refresh the desktop's
+      caches where needed). What cannot be checked here goes under "Your tests"
 - [ ] Native packages for Linux and FreeBSD (asked 2026-12-03), made by the release
       workflow, in this order: `.deb` (x86-64 and ARM; `cargo-deb`), `.rpm`
       (`cargo-generate-rpm`), FreeBSD (`pkg create`). Keep the `.tar.gz`. See
       "Packaging notes" below
+- [ ] One-line install script for Linux and FreeBSD (asked 2026-12-03), as
+      `curl -fsSL <url>/install.sh | sh`: finds system and processor, downloads the
+      latest release, checks it against `SHA256SUMS`, installs program, menu entry,
+      icons, manual and the udev or devd rule, and reloads the rules. Installs the
+      native package where there is one (item above), else the `.tar.gz` into
+      `/usr/local`, so it need not wait for the packages. Says what it will do before
+      it asks for `sudo` / `doas`; uses it only for those steps. Can uninstall, and
+      running it again updates; user files are left alone. POSIX `sh`, the whole of it
+      in a function called on the last line (a cut-off download then runs nothing).
+      `docs/installation.md` gives the one-liner and how to read the script first.
+      For a Pi it needs the ARM package (first item above)
 
 ## Platforms and project
 - [ ] Verify USB access on Windows with WinUSB
-- [ ] Linux ARM build (Raspberry Pi, 64-bit); later. See "Raspberry Pi notes" below
 - [ ] Signing and notarizing for macOS
 
 ### Packaging notes (planned 2026-12-03; nothing built)
@@ -151,9 +177,9 @@ Raspberry Pi OS. Not run on a Pi yet. The one-off workflow was removed afterward
   dialogs (desktop portal), screen blanking (`src/awake.rs`), `arecord`/`aplay`, beeps.
 - The window needs 900×560: an 800×480 touch screen is too small (separate item if
   wanted).
-- Release: a matrix entry `ubuntu-22.04-arm`, platform `linux-aarch64` (ARM runners
-  work in private repositories since 2026-01); the Linux packaging step should do. A
-  failing build there blocks `publish`.
+- Release: a matrix entry `ubuntu-22.04-arm`, platform `linux-aarch64`; the Linux
+  packaging step does (it built `v0.4.0`). A failing build there blocks `publish`, and
+  `publish`'s artifact pattern `linux-*` already takes it.
 - Ask the user: which Pi and memory, OS and screen, SSH access.
 
 ## Reference: FlorentBR's software
