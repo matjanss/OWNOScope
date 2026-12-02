@@ -1106,10 +1106,10 @@ Or turn the wheel over the picture
 Oder das Mausrad über dem Bild drehen
 
 Otherwise the trace is fitted
-Über Erfassungen
+Sonst wird die Kurve eingepasst
 
 Over captures
-Sonst wird die Kurve eingepasst
+Über Erfassungen
 
 Over the whole screen: no whole periods of the fundamental.
 Über den ganzen Bildschirm: keine ganzen Perioden der Grundschwingung.
@@ -2470,3 +2470,33 @@ Software
 
 Type a value and press Enter, or pick one from the list
 Wert eintippen und Enter drücken oder aus der Liste wählen
+
+Spectrogram
+Spektrogramm
+
+Eye diagram
+Augendiagramm
+
+Jitter
+Jitter
+
+Bode plot
+Bode-Diagramm
+
+Frequency counter
+Frequenzzähler
+
+Probe compensation
+Tastkopfabgleich
+
+Mask test
+Maskentest
+
+Logger
+Logger
+
+Decoded list
+Dekodierte Liste
+
+Preferences
+Einstellungen

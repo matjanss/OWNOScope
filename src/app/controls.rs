@@ -1282,7 +1282,7 @@ impl OscApp {
         });
         if s.fft_mode != TraceMode::Live {
             ui.horizontal(|ui| {
-                ui.label(format!("{} captures", self.spectrum_hold.count));
+                ui.label(fill(tr("{} captures"), &[&self.spectrum_hold.count]));
                 if ui.small_button(tr("Reset")).clicked() {
                     self.spectrum_hold.clear();
                     self.held_up_to = 0;

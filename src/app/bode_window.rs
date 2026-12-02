@@ -385,7 +385,7 @@ impl OscApp {
                                 ));
                             });
                             reset = ui.button(tr("Reset")).clicked();
-                            ui.label(format!("{} captures", self.bode.transfer.count));
+                            ui.label(fill(tr("{} captures"), &[&self.bode.transfer.count]));
                         });
                     }
                     Source::Sweep => {
