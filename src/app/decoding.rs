@@ -2,7 +2,9 @@
 
 use super::display::Colours;
 use super::screen::draw_trace;
+use super::theme::Palette;
 use super::tool_window::contents;
+use super::ui_kit;
 use super::*;
 use crate::decode::split;
 use crate::decode::{can, events, i2c, infrared, kline, lin, magstripe, pn532, smartcard, spi, usb};
@@ -97,6 +99,20 @@ struct Row {
     channel: usize,
     cells: [String; 5],
     error: bool,
+}
+
+/// The width of the names in front of the decoder's controls: that of the longest.
+fn name_column(ui: &Ui) -> f32 {
+    let words = [
+        tr("Channel"),
+        tr("Baud rate"),
+        tr("Data bits"),
+        tr("Parity"),
+        tr("Stop bits"),
+        tr("Bit order"),
+        tr("Idle level"),
+    ];
+    ui_kit::column(ui, &words)
 }
 
 fn count(n: usize, what: &str) -> String {
@@ -652,19 +668,21 @@ impl OscApp {
             let heads = if self.pn532() { events::LIST_HEADS } else { list_heads(self.s.protocol) };
             let rows = reading.rows(&self.s);
             let mut save = false;
-            ui.horizontal(|ui| {
-                let any = !rows.is_empty();
-                if ui
-                    .add_enabled(any, egui::Button::new(tr("Copy")))
-                    .on_hover_text(tr("As tab-separated text"))
-                    .clicked()
-                {
-                    let lines: Vec<String> =
-                        std::iter::once(heads.join("\t")).chain(rows.iter().map(|r| r.cells.join("\t"))).collect();
-                    ui.ctx().copy_text(lines.join("\n"));
-                }
-                save = ui.add_enabled(any, egui::Button::new(tr("Save CSV…"))).clicked();
-                ui.label(RichText::new(count(rows.len(), "line")).weak());
+            ui_kit::group(ui, self.ui_pal(), |ui| {
+                ui.horizontal(|ui| {
+                    let any = !rows.is_empty();
+                    if ui
+                        .add_enabled(any, egui::Button::new(tr("Copy")))
+                        .on_hover_text(tr("As tab-separated text"))
+                        .clicked()
+                    {
+                        let lines: Vec<String> =
+                            std::iter::once(heads.join("\t")).chain(rows.iter().map(|r| r.cells.join("\t"))).collect();
+                        ui.ctx().copy_text(lines.join("\n"));
+                    }
+                    save = ui.add_enabled(any, egui::Button::new(tr("Save CSV…"))).clicked();
+                    ui.label(RichText::new(count(rows.len(), "line")).weak());
+                })
             });
             if save {
                 // Made before the dialog opens: what was on screen when asked.
@@ -675,7 +693,6 @@ impl OscApp {
                     ui.label(RichText::new(lane.status).color(colours.ch(lane.channel)));
                 }
             }
-            ui.separator();
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 egui::Grid::new("decoded").num_columns(5).striped(true).spacing([14.0, 3.0]).show(ui, |ui| {
                     for head in heads {
@@ -701,25 +718,29 @@ impl OscApp {
         let step = self.st().ch[c].vdiv() / 50.0;
         let now = self.logic(c);
         let swing = self.frame.as_ref().map_or(0.0, |f| crate::analysis::min_swing(&f.settings, c));
+        let pal = self.ui_pal();
         ui.horizontal(|ui| {
-            ui.label(RichText::new(format!("CH{} threshold", c + 1)).color(colours.ch(c)));
+            ui.label(RichText::new(format!("CH{} threshold", c + 1)).size(12.5).color(colours.ch(c)));
             let th = &mut self.s.logic[c];
-            ui.selectable_value(&mut th.manual, false, tr("Auto")).on_hover_text(tr("In the middle of the signal"));
-            if ui.selectable_label(th.manual, tr("Manual")).clicked() && !th.manual {
+            let mut manual = th.manual;
+            let kinds = [(false, RichText::new(tr("Auto"))), (true, RichText::new(tr("Manual")))];
+            let hints = [tr("In the middle of the signal"), ""];
+            if ui_kit::choose(ui, pal, ("threshold", c), &mut manual, &kinds, &hints) {
                 // Start from where the automatic threshold is now.
-                if let Some(l) = &now {
+                if let Some(l) = now.as_ref().filter(|_| manual) {
                     (th.level, th.hysteresis) = (l.level, l.hysteresis);
                 }
-                th.manual = true;
+                th.manual = manual;
             }
         });
         let th = &mut self.s.logic[c];
         if th.manual {
-            ui.horizontal(|ui| {
-                ui.label(tr("Level"));
-                ui.add(value(&mut th.level, step, unit));
-                ui.label(tr("Hysteresis"));
-                ui.add(value(&mut th.hysteresis, step, unit).range(0.0..=f64::MAX));
+            let column = ui_kit::column(ui, &[tr("Level"), tr("Hysteresis")]);
+            ui_kit::line(ui, pal, column, tr("Level"), |ui| {
+                ui_kit::value_box(ui, 80.0, value(&mut th.level, step, unit));
+            });
+            ui_kit::line(ui, pal, column, tr("Hysteresis"), |ui| {
+                ui_kit::value_box(ui, 80.0, value(&mut th.hysteresis, step, unit).range(0.0..=f64::MAX));
             });
         } else {
             let text = match now {
@@ -733,8 +754,9 @@ impl OscApp {
 
     pub(super) fn decode_box(&mut self, ui: &mut Ui) {
         let colours = self.ui_colours();
-        ui_kit::card(ui, self.ui_pal(), "Serial decode", RichText::new(tr("Serial decode")).semibold(), true, |ui| {
-            ui.checkbox(&mut self.s.decode_on, tr("Decode"));
+        let pal = self.ui_pal();
+        ui_kit::card(ui, pal, "Serial decode", RichText::new(tr("Serial decode")).semibold(), true, |ui| {
+            ui_kit::toggle_row(ui, pal, &mut self.s.decode_on, tr("Decode"));
             if !self.s.decode_on {
                 return;
             }
@@ -743,6 +765,7 @@ impl OscApp {
                 tr(Protocol::ALL[i].label()).to_string()
             });
             self.s.protocol = Protocol::ALL[i];
+            let column = name_column(ui);
             let channels: Vec<usize> = match self.s.protocol {
                 Protocol::Uart => {
                     self.uart_rows(ui);
@@ -754,7 +777,7 @@ impl OscApp {
                     }
                 }
                 Protocol::I2c => {
-                    ui.horizontal(|ui| channel_choice(ui, colours, tr("Clock (SCL)"), &mut self.s.i2c.scl));
+                    channel_choice(ui, pal, colours, tr("Clock (SCL)"), &mut self.s.i2c.scl);
                     ui.label(RichText::new(format!("Data (SDA) on CH{}", self.s.i2c.sda() + 1)).weak().small());
                     vec![0, 1]
                 }
@@ -764,89 +787,90 @@ impl OscApp {
                 }
                 Protocol::Can => {
                     let c = &mut self.s.can;
-                    ui.horizontal(|ui| channel_choice(ui, colours, tr("Channel"), &mut c.channel));
-                    rate_choice(ui, "can_rate", tr("Bit rate"), &mut c.rate, &can::RATES);
-                    rate_choice(ui, "can_fd_rate", tr("FD data rate"), &mut c.fd_rate, &can::FD_RATES);
-                    ui.horizontal(|ui| {
-                        ui.label(tr("Read at"));
+                    channel_choice(ui, pal, colours, tr("Channel"), &mut c.channel);
+                    rate_choice(ui, pal, "can_rate", tr("Bit rate"), &mut c.rate, &can::RATES);
+                    rate_choice(ui, pal, "can_fd_rate", tr("FD data rate"), &mut c.fd_rate, &can::FD_RATES);
+                    ui_kit::line(ui, pal, column, tr("Read at"), |ui| {
                         let percent = |v| egui::DragValue::new(v).speed(0.2).range(can::SAMPLE_POINTS).suffix(" %");
-                        ui.add(percent(&mut c.sample)).on_hover_text(tr("Where in a bit it is read: the sample point"));
-                        ui.add(percent(&mut c.fd_sample))
+                        ui_kit::value_box(ui, 56.0, percent(&mut c.sample))
+                            .on_hover_text(tr("Where in a bit it is read: the sample point"));
+                        ui_kit::value_box(ui, 56.0, percent(&mut c.fd_sample))
                             .on_hover_text(tr("The sample point of an FD frame's fast data"));
                     });
-                    ui.horizontal(|ui| {
-                        ui.label(tr("Dominant"));
-                        ui.selectable_value(&mut c.dominant_high, false, tr("Low"))
-                            .on_hover_text(tr("A transceiver's receive line, or CAN_L"));
-                        ui.selectable_value(&mut c.dominant_high, true, tr("High")).on_hover_text(tr("The CAN_H line"));
+                    ui_kit::line(ui, pal, column, tr("Dominant"), |ui| {
+                        let levels = [(false, RichText::new(tr("Low"))), (true, RichText::new(tr("High")))];
+                        let hints = [tr("A transceiver's receive line, or CAN_L"), tr("The CAN_H line")];
+                        ui_kit::choose(ui, pal, "dominant", &mut c.dominant_high, &levels, &hints);
                     });
                     vec![c.channel]
                 }
                 Protocol::Lin => {
                     let l = &mut self.s.lin;
-                    ui.horizontal(|ui| channel_choice(ui, colours, tr("Channel"), &mut l.channel));
-                    rate_choice(ui, "lin_rate", tr("Baud rate"), &mut l.baud, &lin::RATES);
+                    channel_choice(ui, pal, colours, tr("Channel"), &mut l.channel);
+                    rate_choice(ui, pal, "lin_rate", tr("Baud rate"), &mut l.baud, &lin::RATES);
                     vec![l.channel]
                 }
                 Protocol::KLine => {
                     let k = &mut self.s.kline;
-                    ui.horizontal(|ui| {
-                        channel_choice(ui, colours, tr("Channel"), &mut k.channel);
-                        ui.selectable_value(&mut k.channel, decode::SPLIT, tr("Both ends"))
-                            .on_hover_text(tr(SPLIT_HINT));
+                    ui_kit::line(ui, pal, column, tr("Channel"), |ui| {
+                        let channels = [
+                            (0, RichText::new("CH1").color(colours.ch(0))),
+                            (1, RichText::new("CH2").color(colours.ch(1))),
+                            (decode::SPLIT, RichText::new(tr("Both ends"))),
+                        ];
+                        ui_kit::choose(ui, pal, "kline channel", &mut k.channel, &channels, &["", "", tr(SPLIT_HINT)]);
                     });
-                    rate_choice(ui, "kline_rate", tr("Baud rate"), &mut k.baud, &kline::RATES);
+                    rate_choice(ui, pal, "kline_rate", tr("Baud rate"), &mut k.baud, &kline::RATES);
                     if k.channel == decode::SPLIT { vec![0] } else { vec![k.channel] }
                 }
                 Protocol::Smartcard => {
                     let c = &mut self.s.smartcard.channel;
-                    ui.horizontal(|ui| channel_choice(ui, colours, tr("I/O line"), c));
+                    channel_choice(ui, pal, colours, tr("I/O line"), c);
                     ui.label(RichText::new(tr(CARD_HINT)).weak().small());
                     vec![self.s.smartcard.channel]
                 }
                 Protocol::Usb => {
                     let u = &mut self.s.usb;
-                    ui.horizontal(|ui| channel_choice(ui, colours, "D+", &mut u.dp));
+                    channel_choice(ui, pal, colours, "D+", &mut u.dp);
                     ui.label(RichText::new(fill(tr("D− on CH{}"), &[&(u.dm() + 1)])).weak().small());
-                    ui.horizontal(|ui| {
-                        ui.selectable_value(&mut u.low_speed, false, tr("Full speed"))
-                            .on_hover_text(tr("12 Mbit/s: 500 ns/div to 5 µs/div, ×10 probes"));
-                        ui.selectable_value(&mut u.low_speed, true, tr("Low speed")).on_hover_text("1.5 Mbit/s");
-                    });
+                    let speeds = [(false, RichText::new(tr("Full speed"))), (true, RichText::new(tr("Low speed")))];
+                    let hints = [tr("12 Mbit/s: 500 ns/div to 5 µs/div, ×10 probes"), "1.5 Mbit/s"];
+                    ui_kit::choose(ui, pal, "usb speed", &mut u.low_speed, &speeds, &hints);
                     vec![0, 1]
                 }
                 Protocol::Infrared => {
                     let c = &mut self.s.infrared.channel;
-                    ui.horizontal(|ui| channel_choice(ui, colours, tr("Channel"), c));
+                    channel_choice(ui, pal, colours, tr("Channel"), c);
                     ui.label(RichText::new(tr(INFRARED_HINT)).weak().small());
                     vec![self.s.infrared.channel]
                 }
                 Protocol::MagStripe => {
                     let m = &mut self.s.magstripe;
-                    ui.horizontal(|ui| channel_choice(ui, colours, tr("Channel"), &mut m.channel));
-                    ui.horizontal(|ui| {
-                        ui.selectable_value(&mut m.head, false, tr("Logic signal"))
-                            .on_hover_text(tr("The output of a head amplifier: the level changes at each flux change"));
-                        ui.selectable_value(&mut m.head, true, tr("Read head"))
-                            .on_hover_text(tr("The head itself: a peak at each flux change"));
-                    });
+                    channel_choice(ui, pal, colours, tr("Channel"), &mut m.channel);
+                    let kinds = [(false, RichText::new(tr("Logic signal"))), (true, RichText::new(tr("Read head")))];
+                    let hints = [
+                        tr("The output of a head amplifier: the level changes at each flux change"),
+                        tr("The head itself: a peak at each flux change"),
+                    ];
+                    ui_kit::choose(ui, pal, "stripe head", &mut m.head, &kinds, &hints);
                     if m.head { Vec::new() } else { vec![m.channel] }
                 }
                 Protocol::OneWire => {
                     let w = &mut self.s.onewire;
-                    ui.horizontal(|ui| channel_choice(ui, colours, tr("Channel"), &mut w.channel));
+                    channel_choice(ui, pal, colours, tr("Channel"), &mut w.channel);
                     vec![w.channel]
                 }
             };
             if matches!(self.s.protocol, Protocol::Uart | Protocol::I2c | Protocol::Spi) {
-                ui.checkbox(&mut self.s.pn532, tr("Read as PN532 frames")).on_hover_text(tr(PN532_HINT));
+                ui_kit::toggle_row(ui, pal, &mut self.s.pn532, tr("Read as PN532 frames"))
+                    .on_hover_text(tr(PN532_HINT));
             }
             for c in channels {
                 self.threshold_rows(ui, c);
             }
-            ui.checkbox(&mut self.s.logic_trace, tr("Show logic trace"))
+            ui_kit::toggle_row(ui, pal, &mut self.s.logic_trace, tr("Show logic trace"))
                 .on_hover_text(tr("The levels the decoder reads, with its thresholds as dashed lines"));
-            ui.toggle_value(&mut self.show_decoded, tr("List"))
+            ui_kit::chip(ui, pal, &mut self.show_decoded, tr("List"))
                 .on_hover_text(tr("Everything decoded, with its time; can be copied or saved to a file"));
             for (label, c, text) in self.reading().texts(&self.s) {
                 if ui.add_enabled(!text.is_empty(), egui::Button::new(label)).clicked() {
@@ -860,110 +884,111 @@ impl OscApp {
 
     fn uart_rows(&mut self, ui: &mut Ui) {
         let colours = self.ui_colours();
+        let pal = self.ui_pal();
         let u = &mut self.s.uart;
-        ui.horizontal_wrapped(|ui| {
-            ui.label(tr("Channel"));
-            ui.selectable_value(&mut u.channel, 0, RichText::new("CH1").color(colours.ch(0)));
-            ui.selectable_value(&mut u.channel, 1, RichText::new("CH2").color(colours.ch(1)));
-            ui.selectable_value(&mut u.channel, decode::BOTH, tr("Both"))
-                .on_hover_text(tr("Two lines in the same format, such as send and receive"));
-            ui.selectable_value(&mut u.channel, decode::SPLIT, tr("One wire")).on_hover_text(tr(SPLIT_HINT));
+        let column = name_column(ui);
+        ui_kit::line(ui, pal, column, tr("Channel"), |ui| {
+            let channels = [
+                (0, RichText::new("CH1").color(colours.ch(0))),
+                (1, RichText::new("CH2").color(colours.ch(1))),
+                (decode::BOTH, RichText::new(tr("Both"))),
+                (decode::SPLIT, RichText::new(tr("One wire"))),
+            ];
+            let hints = ["", "", tr("Two lines in the same format, such as send and receive"), tr(SPLIT_HINT)];
+            ui_kit::choose(ui, pal, "uart channel", &mut u.channel, &channels, &hints);
         });
-        ui.horizontal_wrapped(|ui| {
-            ui.label(tr("Baud rate"));
-            let name = |b: u32| if b == 0 { tr("Automatic").into() } else { b.to_string() };
-            egui::ComboBox::from_id_salt("baud").width(110.0).selected_text(name(u.baud)).show_ui(ui, |ui| {
-                for b in std::iter::once(0).chain(decode::BAUD_RATES) {
-                    ui.selectable_value(&mut u.baud, b, name(b));
-                }
-            });
+        ui_kit::line(ui, pal, column, tr("Baud rate"), |ui| {
+            let name = |b: &u32| if *b == 0 { tr("Automatic").into() } else { b.to_string() };
+            let all: Vec<u32> = std::iter::once(0).chain(decode::BAUD_RATES).collect();
+            ui_kit::pick(ui, "baud", ui.available_width().min(120.0), &mut u.baud, &all, name);
         });
-        ui.horizontal_wrapped(|ui| {
-            ui.label(tr("Data bits"));
-            for bits in 5..=9 {
-                ui.selectable_value(&mut u.data_bits, bits, bits.to_string());
-            }
+        ui_kit::line(ui, pal, column, tr("Data bits"), |ui| {
+            let bits = [5, 6, 7, 8, 9].map(|b| (b, RichText::new(b.to_string())));
+            ui_kit::choose(ui, pal, "data bits", &mut u.data_bits, &bits, &[]);
         });
-        ui.horizontal_wrapped(|ui| {
-            ui.label(tr("Parity"));
-            ui.selectable_value(&mut u.parity, Parity::None, tr("None"));
-            ui.selectable_value(&mut u.parity, Parity::Even, tr("Even"));
-            ui.selectable_value(&mut u.parity, Parity::Odd, tr("Odd"));
+        ui_kit::line(ui, pal, column, tr("Parity"), |ui| {
+            let parities = [
+                (Parity::None, RichText::new(tr("None"))),
+                (Parity::Even, RichText::new(tr("Even"))),
+                (Parity::Odd, RichText::new(tr("Odd"))),
+            ];
+            ui_kit::choose(ui, pal, "parity", &mut u.parity, &parities, &[]);
         });
-        ui.horizontal_wrapped(|ui| {
-            ui.label(tr("Stop bits"));
-            ui.selectable_value(&mut u.stop_bits, 1, "1");
-            ui.selectable_value(&mut u.stop_bits, 2, "2");
+        ui_kit::line(ui, pal, column, tr("Stop bits"), |ui| {
+            let bits = [(1, RichText::new("1")), (2, RichText::new("2"))];
+            ui_kit::choose(ui, pal, "stop bits", &mut u.stop_bits, &bits, &[]);
         });
-        ui.horizontal_wrapped(|ui| {
-            ui.label(tr("Bit order"));
-            ui.selectable_value(&mut u.msb_first, false, tr("LSB first")).on_hover_text(tr("The usual order"));
-            ui.selectable_value(&mut u.msb_first, true, tr("MSB first"));
+        ui_kit::line(ui, pal, column, tr("Bit order"), |ui| {
+            let orders = [(false, RichText::new(tr("LSB first"))), (true, RichText::new(tr("MSB first")))];
+            ui_kit::choose(ui, pal, "bit order", &mut u.msb_first, &orders, &[tr("The usual order"), ""]);
         });
-        ui.horizontal_wrapped(|ui| {
-            ui.label(tr("Idle level"));
-            ui.selectable_value(&mut u.inverted, false, tr("High")).on_hover_text(tr("Logic-level serial"));
-            ui.selectable_value(&mut u.inverted, true, tr("Low")).on_hover_text(tr("RS-232 levels"));
+        ui_kit::line(ui, pal, column, tr("Idle level"), |ui| {
+            let levels = [(false, RichText::new(tr("High"))), (true, RichText::new(tr("Low")))];
+            let hints = [tr("Logic-level serial"), tr("RS-232 levels")];
+            ui_kit::choose(ui, pal, "idle level", &mut u.inverted, &levels, &hints);
         });
     }
 
     fn spi_rows(&mut self, ui: &mut Ui) {
         let colours = self.ui_colours();
+        let pal = self.ui_pal();
         let step = self.st().tdiv() / 100.0;
         let s = &mut self.s.spi;
-        ui.horizontal_wrapped(|ui| {
-            channel_choice(ui, colours, tr("Clock"), &mut s.clock);
+        let words = [tr("Clock"), tr("Read on"), tr("Bit order"), tr("Word length"), tr("Pause")];
+        let column = ui_kit::column(ui, &words);
+        ui_kit::line(ui, pal, column, tr("Clock"), |ui| {
+            let channels = [
+                (0, RichText::new(tr("CH1")).color(colours.ch(0))),
+                (1, RichText::new(tr("CH2")).color(colours.ch(1))),
+            ];
+            ui_kit::segmented(ui, pal, &mut s.clock, &channels);
         });
-        ui.horizontal_wrapped(|ui| {
-            ui.label(tr("Read on"));
-            ui.selectable_value(&mut s.falling, false, tr("↑ Rising")).on_hover_text(tr("SPI modes 0 and 3"));
-            ui.selectable_value(&mut s.falling, true, tr("↓ Falling")).on_hover_text(tr("SPI modes 1 and 2"));
+        ui_kit::line(ui, pal, column, tr("Read on"), |ui| {
+            let edges = [(false, RichText::new(tr("↑ Rising"))), (true, RichText::new(tr("↓ Falling")))];
+            let hints = [tr("SPI modes 0 and 3"), tr("SPI modes 1 and 2")];
+            ui_kit::choose(ui, pal, "spi edge", &mut s.falling, &edges, &hints);
         });
-        ui.horizontal_wrapped(|ui| {
-            ui.label(tr("Bit order"));
-            ui.selectable_value(&mut s.msb_first, true, tr("MSB first")).on_hover_text(tr("The usual order"));
-            ui.selectable_value(&mut s.msb_first, false, tr("LSB first"));
+        ui_kit::line(ui, pal, column, tr("Bit order"), |ui| {
+            let orders = [(true, RichText::new(tr("MSB first"))), (false, RichText::new(tr("LSB first")))];
+            ui_kit::choose(ui, pal, "spi order", &mut s.msb_first, &orders, &[tr("The usual order"), ""]);
         });
-        ui.horizontal_wrapped(|ui| {
-            ui.label(tr("Word length"));
-            ui.add(egui::DragValue::new(&mut s.bits).speed(0.1).range(spi::BITS).suffix(" bits"));
+        ui_kit::line(ui, pal, column, tr("Word length"), |ui| {
+            let bits = egui::DragValue::new(&mut s.bits).speed(0.1).range(spi::BITS).suffix(" bits");
+            ui_kit::value_box(ui, 70.0, bits);
         });
-        ui.horizontal_wrapped(|ui| {
-            ui.label(tr("Pause"));
-            if ui.selectable_label(s.pause == 0.0, tr("Auto")).on_hover_text(tr("From the clock period")).clicked() {
+        ui_kit::line(ui, pal, column, tr("Pause"), |ui| {
+            let mut auto = s.pause == 0.0;
+            let chip = ui_kit::chip(ui, pal, &mut auto, tr("Auto"));
+            if chip.on_hover_text(tr("From the clock period")).clicked() {
                 s.pause = 0.0;
             }
-            ui.add(
-                egui::DragValue::new(&mut s.pause)
-                    .speed(step)
-                    .range(0.0..=10.0)
-                    .custom_formatter(|v, _| if v > 0.0 { fmt_si(v, "s") } else { "--".into() }),
-            )
-            .on_hover_text(tr("A word ends where the clock rests longer than this"));
+            let pause = egui::DragValue::new(&mut s.pause)
+                .speed(step)
+                .range(0.0..=10.0)
+                .custom_formatter(|v, _| if v > 0.0 { fmt_si(v, "s") } else { "--".into() });
+            ui_kit::value_box(ui, 80.0, pause).on_hover_text(tr("A word ends where the clock rests longer than this"));
         });
         ui.label(RichText::new(format!("Data on CH{}", s.data() + 1)).weak().small());
     }
 }
 
 /// A bit rate from a list, or found by the decoder (0).
-fn rate_choice(ui: &mut Ui, id: &str, label: &str, rate: &mut u32, rates: &[u32]) {
-    ui.horizontal(|ui| {
-        ui.label(label);
-        let name = |r: u32| if r == 0 { tr("Automatic").into() } else { r.to_string() };
-        egui::ComboBox::from_id_salt(id).width(110.0).selected_text(name(*rate)).show_ui(ui, |ui| {
-            for r in std::iter::once(0).chain(rates.iter().copied()) {
-                ui.selectable_value(rate, r, name(r));
-            }
-        });
+fn rate_choice(ui: &mut Ui, pal: &Palette, id: &str, label: &str, rate: &mut u32, rates: &[u32]) {
+    let column = name_column(ui);
+    ui_kit::line(ui, pal, column, label, |ui| {
+        let name = |r: &u32| if *r == 0 { tr("Automatic").into() } else { r.to_string() };
+        let all: Vec<u32> = std::iter::once(0).chain(rates.iter().copied()).collect();
+        ui_kit::pick(ui, id, ui.available_width().min(120.0), rate, &all, name);
     });
 }
 
 /// Which channel carries a line of a bus.
-fn channel_choice(ui: &mut Ui, colours: Colours, label: &str, channel: &mut usize) {
-    ui.label(label);
-    ui.horizontal(|ui| {
-        ui.selectable_value(channel, 0, RichText::new(tr("CH1")).color(colours.ch(0)));
-        ui.selectable_value(channel, 1, RichText::new(tr("CH2")).color(colours.ch(1)));
+fn channel_choice(ui: &mut Ui, pal: &Palette, colours: Colours, label: &str, channel: &mut usize) {
+    let column = name_column(ui);
+    ui_kit::line(ui, pal, column, label, |ui| {
+        let channels =
+            [(0, RichText::new(tr("CH1")).color(colours.ch(0))), (1, RichText::new(tr("CH2")).color(colours.ch(1)))];
+        ui_kit::segmented(ui, pal, channel, &channels);
     });
 }
 

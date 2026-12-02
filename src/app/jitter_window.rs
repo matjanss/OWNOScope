@@ -1,5 +1,6 @@
 //! The jitter window: the timing of one signal's edges over captures.
 
+use super::controls::channel_options;
 use super::tool_window::contents;
 use super::trend::histogram_chart;
 use super::*;
@@ -71,7 +72,7 @@ impl OscApp {
             return;
         }
         self.collect_jitter();
-        tool_window("Jitter").default_pos([600.0, 80.0]).default_size([520.0, 420.0]).show(
+        tool_window("Jitter").default_pos([600.0, 80.0]).default_size([520.0, 500.0]).show(
             self,
             ctx,
             |app| &mut app.show_jitter,
@@ -82,62 +83,71 @@ impl OscApp {
     fn jitter_body(&mut self, ui: &mut Ui) {
         let mut save = None;
         let pal = self.screen_pal();
-        let warning = self.ui_pal().overload;
+        let ui_pal = self.ui_pal();
+        let warning = ui_pal.overload;
         let colours = self.screen_colours();
+        let channels = channel_options(&self.s.settings, self.ui_colours());
         let step = self.frame.as_ref().map_or(0.0, |f| f.dt);
         contents(ui, |ui| {
             let v = &mut self.jitter;
-            ui.horizontal_wrapped(|ui| {
-                for c in 0..2 {
-                    ui.selectable_value(&mut v.channel, c, self.s.settings.channel_label(c));
-                }
-                ui.separator();
-                ui.selectable_value(&mut v.slope, Slope::Rising, tr("↑ Rising"));
-                ui.selectable_value(&mut v.slope, Slope::Falling, tr("↓ Falling"));
-                ui.separator();
-                if ui.button(tr("Reset")).clicked() {
-                    v.restart();
-                }
-                if ui.button(tr("Save values…")).clicked() {
-                    save = Some(v.jitter.to_csv());
-                }
+            ui_kit::group(ui, ui_pal, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui_kit::field(ui, ui_pal, "channel", "", |ui| {
+                        ui_kit::segmented(ui, ui_pal, &mut v.channel, &channels);
+                    });
+                    ui_kit::field(ui, ui_pal, "slope", "", |ui| {
+                        let edges = [
+                            (Slope::Rising, RichText::new(tr("↑ Rising"))),
+                            (Slope::Falling, RichText::new(tr("↓ Falling"))),
+                        ];
+                        ui_kit::segmented(ui, ui_pal, &mut v.slope, &edges);
+                    });
+                    if ui.button(tr("Reset")).clicked() {
+                        v.restart();
+                    }
+                    if ui.button(tr("Save values…")).clicked() {
+                        save = Some(v.jitter.to_csv());
+                    }
+                });
             });
             if let Some(why) = v.problem {
                 ui.label(RichText::new(why).color(warning));
             }
-            egui::Grid::new("jitter readings").num_columns(6).striped(true).spacing([12.0, 2.0]).show(ui, |ui| {
-                for title in ["", tr("Mean"), tr("RMS jitter"), tr("Peak to peak"), tr("Lowest"), tr("Count")] {
-                    ui.label(RichText::new(title).weak());
-                }
-                ui.end_row();
-                for q in Quantity::ALL {
-                    ui.selectable_value(&mut v.shown, q, tr(q.label()));
-                    match v.jitter.summary(q) {
-                        Some(s) => {
-                            for value in [s.mean, s.std, s.max - s.min, s.min] {
-                                ui.monospace(fmt_si(value, "s"));
-                            }
-                            ui.monospace(s.count.to_string());
-                        }
-                        None => {
-                            for _ in 0..5 {
-                                ui.monospace("--");
-                            }
-                        }
+            ui_kit::group(ui, ui_pal, |ui| {
+                egui::Grid::new("jitter readings").num_columns(6).striped(true).spacing([12.0, 3.0]).show(ui, |ui| {
+                    for title in ["", tr("Mean"), tr("RMS jitter"), tr("Peak to peak"), tr("Lowest"), tr("Count")] {
+                        ui_kit::name(ui, ui_pal, title);
                     }
                     ui.end_row();
-                }
+                    for q in Quantity::ALL {
+                        ui.selectable_value(&mut v.shown, q, tr(q.label()));
+                        match v.jitter.summary(q) {
+                            Some(s) => {
+                                for value in [s.mean, s.std, s.max - s.min, s.min] {
+                                    ui.monospace(fmt_si(value, "s"));
+                                }
+                                ui.monospace(s.count.to_string());
+                            }
+                            None => {
+                                for _ in 0..5 {
+                                    ui.monospace("--");
+                                }
+                            }
+                        }
+                        ui.end_row();
+                    }
+                });
+                ui.label(
+                    RichText::new(format!(
+                        "{} captures. Time interval error is against a clock fitted to each capture. Edges are \
+                         placed between samples {} apart: noise on a slow edge adds jitter of its own.",
+                        v.jitter.captures,
+                        fmt_si(step, "s")
+                    ))
+                    .weak()
+                    .small(),
+                );
             });
-            ui.label(
-                RichText::new(format!(
-                    "{} captures. Time interval error is against a clock fitted to each capture. Edges are placed \
-                     between samples {} apart: noise on a slow edge adds jitter of its own.",
-                    v.jitter.captures,
-                    fmt_si(step, "s")
-                ))
-                .weak()
-                .small(),
-            );
             let values: Vec<f64> = v.jitter.values(v.shown).collect();
             let size = vec2(ui.available_width(), (ui.available_height() - 6.0).max(80.0));
             let color = colours.ch(v.channel.min(1));

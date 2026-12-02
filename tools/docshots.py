@@ -87,10 +87,17 @@ shot(
 )
 
 # ---- Decoding ----
+# The holdoff keeps the trigger on the first character of a message.
+UART = {
+    "decode_on": True,
+    "protocol": "Uart",
+    "uart": {"on": True, "channel": 0},
+    "settings": {"tdiv": 1e-3, "trigger": {"slope": "Falling", "holdoff": 0.012}},
+}
 shot(
     "decode-uart",
     ["clear", "uart 1 9600 8N1 48 65 6c 6c 6f 21", "run period=20ms"],
-    {"decode_on": True, "protocol": "Uart", "uart": {"on": True, "channel": 0}, "settings": {"tdiv": 1e-3}},
+    UART,
     crop=SCREEN,
 )
 shot(
@@ -108,7 +115,8 @@ shot(
 shot(
     "decode-lin",
     ["clear", "lin 1 23 12 00 ff", "run period=10ms"],
-    {"decode_on": True, "protocol": "Lin", "settings": {"tdiv": 1e-3, "trigger": {"slope": "Falling"}}},
+    # The holdoff keeps the trigger on the break that starts a message.
+    {"decode_on": True, "protocol": "Lin", "settings": {"tdiv": 1e-3, "trigger": {"slope": "Falling", "holdoff": 0.007}}},
     crop=SCREEN,
 )
 shot(
@@ -176,11 +184,11 @@ shot(
     crop=(33, 53, 608, 471),
     moves=[(0.5, "square 1 1.1k"), (1.0, "square 1 1.2k"), (1.5, "square 1 1.15k"), (2.0, "square 1 1.3k"), (2.5, "square 1 1.25k")],
 )
-shot("counter", ["square 1 12.5k"], {"settings": {"tdiv": 5e-5}}, views="counter", crop=(515, 75, 890, 335))
+shot("counter", ["square 1 12.5k"], {"settings": {"tdiv": 5e-5}}, views="counter", crop=(515, 75, 890, 378))
 
 # ---- Analysis and spectrum ----
-shot("jitter", ["square 1 20k"], {"settings": {"tdiv": 2e-5}}, views="jitter", crop=(592, 68, 1143, 500))
-shot("power", ["pair 50 delay=2ms"], {"settings": {"tdiv": 2e-2}}, views="power", crop=(616, 50, 1101, 563))
+shot("jitter", ["square 1 20k"], {"settings": {"tdiv": 2e-5}}, views="jitter", crop=(592, 68, 1158, 580))
+shot("power", ["pair 50 delay=2ms"], {"settings": {"tdiv": 2e-2}}, views="power", crop=(612, 50, 1108, 674))
 shot(
     "spectrum-peakhold",
     ["sine 1 500"],
@@ -188,14 +196,14 @@ shot(
     moves=[(0.5, "sine 1 1000"), (1.0, "sine 1 2000"), (1.5, "sine 1 4000"), (2.0, "sine 1 8000")],
 )
 shot("spectrum-zoom", ["sine 1 1000"], {"fft": True, "fft_zoom": True, "fft_span": 6, "settings": {"tdiv": 2e-3, "ch": [{"coupling": "AC"}, {}]}})
-shot("decode-list", ["clear", "uart 1 9600 8N1 48 65 6c 6c 6f 21", "run period=20ms"], {"decode_on": True, "protocol": "Uart", "uart": {"on": True, "channel": 0}, "settings": {"tdiv": 1e-3}}, views="decoded", crop=SCREEN)
+shot("decode-list", ["clear", "uart 1 9600 8N1 48 65 6c 6c 6f 21", "run period=20ms"], UART, views="decoded", crop=(30, 53, 1016, 692))
 shot("decode-i2c-bus", ["clear", "i2c 50 w 00 a5 ff", "run period=2ms"], {"decode_on": True, "protocol": "I2c", "settings": {"tdiv": 5e-5}}, crop=SCREEN)
 
 # ---- Testing, logging, maintenance ----
 shot("search", ["clear", "pulse 1 20us 100us count=3", "pulse 1 5us 100us", "run period=2ms"], {"history_length": 100, "settings": {"tdiv": 1e-4}}, views="search", crop=(30, 48, 430, 490))
-shot("mask", ["square 1 1k"], {"settings": {"tdiv": 2e-4}}, views="mask", crop=(35, 53, 410, 465))
-shot("logger", ["square 1 1k"], {"settings": {"tdiv": 2e-4}}, views="logger", crop=(33, 53, 608, 265))
-shot("probe-compensation", ["square 1 1k"], {"settings": {"tdiv": 2e-4, "ch": [{"vdiv_idx": 7}, {}]}}, views="probe", crop=(30, 53, 431, 302))
+shot("mask", ["square 1 1k"], {"settings": {"tdiv": 2e-4}}, views="mask", crop=(35, 53, 410, 506))
+shot("logger", ["square 1 1k"], {"settings": {"tdiv": 2e-4}}, views="logger", crop=(33, 53, 608, 298))
+shot("probe-compensation", ["square 1 1k"], {"settings": {"tdiv": 2e-4, "ch": [{"vdiv_idx": 7}, {}]}}, views="probe", crop=(30, 53, 431, 344))
 shot("status-demo", [], {}, crop=(0, 0, 1360, 45), env={"OWNOSCOPE_NOLIVE": "1"})
 
 def siggen(commands):

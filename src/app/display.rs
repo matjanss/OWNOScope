@@ -290,59 +290,55 @@ impl OscApp {
     }
 
     pub(super) fn display_box(&mut self, ui: &mut Ui) {
-        ui_kit::card(ui, self.ui_pal(), "Display", RichText::new(tr("Display")).semibold(), true, |ui| {
+        let pal = self.ui_pal();
+        ui_kit::card(ui, pal, "Display", RichText::new(tr("Display")).semibold(), true, |ui| {
             let captures = self.screen.raster.captures();
-            egui::Grid::new("disp").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
-                ui.label(tr("Traces"));
-                ui.horizontal(|ui| {
-                    ui.selectable_value(&mut self.s.dots, false, tr("Lines"));
-                    ui.selectable_value(&mut self.s.dots, true, tr("Dots"))
-                        .on_hover_text(tr("Only the samples, with nothing drawn between them"));
-                });
-                ui.end_row();
-                ui.label(tr("Persistence"));
-                egui::ComboBox::from_id_salt("persist")
-                    .width(110.0)
-                    .selected_text(persist_text(self.s.persist))
-                    .show_ui(ui, |ui| {
-                        for p in Persist::all() {
-                            ui.selectable_value(&mut self.s.persist, p, persist_text(p));
-                        }
-                    })
-                    .response
+            let words = [tr("Traces"), tr("Persistence"), tr("Grid"), tr("Colours")];
+            let column = ui_kit::column(ui, &words);
+            ui_kit::line(ui, pal, column, tr("Traces"), |ui| {
+                let kinds = [(false, RichText::new(tr("Lines"))), (true, RichText::new(tr("Dots")))];
+                let hints = ["", tr("Only the samples, with nothing drawn between them")];
+                ui_kit::choose(ui, pal, "traces", &mut self.s.dots, &kinds, &hints);
+            });
+            ui_kit::line(ui, pal, column, tr("Persistence"), |ui| {
+                let width = ui.available_width().min(150.0);
+                let all = Persist::all();
+                let all: Vec<Persist> = all.into_iter().collect();
+                ui_kit::pick(ui, "persist", width, &mut self.s.persist, &all, |p| persist_text(*p))
                     .on_hover_text(tr("How long earlier captures stay on the screen"));
-                ui.end_row();
-                ui.label(tr("Grid"));
-                let mut percent = self.s.grid * 100.0;
-                ui.spacing_mut().slider_width = 80.0;
-                if ui.add(egui::Slider::new(&mut percent, 0.0..=200.0).suffix(" %").fixed_decimals(0)).changed() {
-                    self.s.grid = percent / 100.0;
+            });
+            ui_kit::line(ui, pal, column, tr("Grid"), |ui| {
+                let mut percent = (self.s.grid * 100.0) as f64;
+                fn value(v: &mut f64) -> egui::DragValue<'_> {
+                    egui::DragValue::new(v).range(0.0..=200.0).fixed_decimals(0).suffix(" %")
                 }
-                ui.end_row();
-                ui.label(tr("Colours"));
-                // Those of the screen as it is now: dark and light each have a set.
-                let standard = if self.screen_pal().dark { Colours::default() } else { Colours::light() };
-                ui.horizontal(|ui| {
-                    let colours = if self.screen_pal().dark { &mut self.s.colours } else { &mut self.s.light_colours };
-                    for c in 0..2 {
-                        ui.color_edit_button_srgb(&mut colours.channels[c]).on_hover_text(format!("CH{}", c + 1));
-                    }
-                    ui.color_edit_button_srgb(&mut colours.math).on_hover_text(tr("Math"));
-                });
-                ui.end_row();
-                ui.label("");
+                if ui_kit::slider(ui, &mut percent, 0.0..=200.0, 56.0, value).changed() {
+                    self.s.grid = percent as f32 / 100.0;
+                }
+            });
+            // Those of the screen as it is now: dark and light each have a set.
+            let standard = if self.screen_pal().dark { Colours::default() } else { Colours::light() };
+            let dark = self.screen_pal().dark;
+            ui_kit::line(ui, pal, column, tr("Colours"), |ui| {
+                let colours = if dark { &mut self.s.colours } else { &mut self.s.light_colours };
+                // Close together: the line is full at the panel's least width.
+                ui.spacing_mut().item_spacing.x = 3.0;
+                ui.spacing_mut().button_padding.x = 4.0;
+                for c in 0..2 {
+                    ui.color_edit_button_srgb(&mut colours.channels[c]).on_hover_text(format!("CH{}", c + 1));
+                }
+                ui.color_edit_button_srgb(&mut colours.math).on_hover_text(tr("Math"));
                 if ui.small_button(tr("Standard")).clicked() {
-                    let colours = if self.screen_pal().dark { &mut self.s.colours } else { &mut self.s.light_colours };
                     *colours = standard;
                 }
-                ui.end_row();
             });
-            ui.add_enabled(
-                self.s.persist != Persist::Off,
-                egui::Checkbox::new(&mut self.s.graded, tr("Colour by rate")),
-            )
-            .on_hover_text(tr("Colour each place by how often the signal goes through it: blue rarely, red always"))
-            .on_disabled_hover_text(tr("Needs persistence"));
+            ui.add_enabled_ui(self.s.persist != Persist::Off, |ui| {
+                ui_kit::toggle_row(ui, pal, &mut self.s.graded, tr("Colour by rate"))
+                    .on_hover_text(tr(
+                        "Colour each place by how often the signal goes through it: blue rarely, red always",
+                    ))
+                    .on_disabled_hover_text(tr("Needs persistence"));
+            });
             if self.uses_raster() {
                 ui.horizontal(|ui| {
                     if ui.button(tr("Clear")).clicked() {

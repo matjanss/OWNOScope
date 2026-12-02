@@ -95,6 +95,7 @@ impl OscApp {
         let mut setup = self.s.log.clone();
         let colours = self.screen_colours();
         let pal = self.screen_pal();
+        let ui_pal = self.ui_pal();
         let sleeping = self.logging && self.awake.as_mut().is_none_or(|a| !a.holds());
         let record = self.shared.record.lock().unwrap().clone();
         let rate = self.s.settings.sample_rate();
@@ -102,93 +103,93 @@ impl OscApp {
         let (mut tape, mut end_tape) = (false, false);
         let (mut start, mut stop, mut save) = (None, false, None);
         contents(ui, |ui| {
-            egui::CollapsingHeader::new(tr("Every sample, without gaps"))
-                .id_salt("Every sample, without gaps")
-                .default_open(record != RecordState::Idle || cfg!(test))
-                .show(ui, |ui| {
-                    ui.horizontal_wrapped(|ui| match &record {
-                        RecordState::Start(..) | RecordState::Running(_) | RecordState::Stop => {
-                            end_tape = ui.button(tr("■ Stop recording")).clicked();
+            let title = RichText::new(tr("Every sample, without gaps")).semibold();
+            let open = record != RecordState::Idle || cfg!(test);
+            ui_kit::card(ui, ui_pal, "Every sample, without gaps", title, open, |ui| {
+                ui.horizontal_wrapped(|ui| match &record {
+                    RecordState::Start(..) | RecordState::Running(_) | RecordState::Stop => {
+                        end_tape = ui.button(tr("■ Stop recording")).clicked();
+                    }
+                    _ => {
+                        let fits = running && rate <= stream::MOST_RATE;
+                        tape = ui
+                            .add_enabled(fits, egui::Button::new(tr("● Record to a file…")))
+                            .on_hover_text(tr("CSV, or a WAV file of 32-bit numbers if the name ends in .wav"))
+                            .clicked();
+                        if fits {
+                            ui.label(format!("at {}", fmt_si(rate, "S/s")));
+                        } else if running {
+                            ui.label(tr("Choose 5 ms/div or slower."));
+                        } else {
+                            ui.label(tr("The scope is stopped."));
                         }
-                        _ => {
-                            let fits = running && rate <= stream::MOST_RATE;
-                            tape = ui
-                                .add_enabled(fits, egui::Button::new(tr("● Record to a file…")))
-                                .on_hover_text(tr("CSV, or a WAV file of 32-bit numbers if the name ends in .wav"))
-                                .clicked();
-                            if fits {
-                                ui.label(format!("at {}", fmt_si(rate, "S/s")));
-                            } else if running {
-                                ui.label(tr("Choose 5 ms/div or slower."));
-                            } else {
-                                ui.label(tr("The scope is stopped."));
-                            }
-                        }
-                    });
-                    match &record {
-                        RecordState::Running(p) => ui.label(p.text()),
-                        RecordState::Done(text) => ui.label(text),
-                        RecordState::Failed(e) => ui.label(RichText::new(e).color(pal.error)),
-                        _ => ui.label(
-                            RichText::new(tr(
-                                "The channels that are on, as sampled (no filter or probe correction). Changing the \
+                    }
+                });
+                match &record {
+                    RecordState::Running(p) => ui.label(p.text()),
+                    RecordState::Done(text) => ui.label(text),
+                    RecordState::Failed(e) => ui.label(RichText::new(e).color(pal.error)),
+                    _ => ui.label(
+                        RichText::new(tr(
+                            "The channels that are on, as sampled (no filter or probe correction). Changing the \
                                  timebase or a channel ends it.",
-                            ))
-                            .weak()
-                            .small(),
-                        ),
-                    };
+                        ))
+                        .weak()
+                        .small(),
+                    ),
+                };
+            });
+            let what = |ui: &mut Ui| {
+                ui.add_enabled_ui(!self.logging, |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        ui_kit::field(ui, ui_pal, "interval", tr("A row"), |ui| {
+                            let name = |i: &f64| interval_name(*i);
+                            ui_kit::pick(ui, "log_interval", 110.0, &mut setup.interval, &INTERVALS, name);
+                        });
+                        ui_kit::field(ui, ui_pal, "traces", tr("of"), |ui| {
+                            for (t, name) in ["CH1", "CH2", tr("Math")].into_iter().enumerate() {
+                                ui_kit::chip(ui, ui_pal, &mut setup.traces[t], name);
+                            }
+                        });
+                        egui::containers::menu::MenuButton::new(format!("{} readings", setup.metrics.len()))
+                            .config(
+                                egui::containers::menu::MenuConfig::new()
+                                    .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside),
+                            )
+                            .ui(ui, |ui| {
+                                ui.set_max_width(300.0);
+                                ui.horizontal_wrapped(|ui| {
+                                    for m in Metric::ALL {
+                                        let mut on = setup.metrics.contains(&m);
+                                        if ui_kit::chip(ui, ui_pal, &mut on, tr(m.label())).changed() {
+                                            setup.metrics = Metric::ALL
+                                                .into_iter()
+                                                .filter(|&x| if x == m { on } else { setup.metrics.contains(&x) })
+                                                .collect();
+                                        }
+                                    }
+                                });
+                            });
+                    });
                 });
-            ui.separator();
-            ui.add_enabled_ui(!self.logging, |ui| {
                 ui.horizontal_wrapped(|ui| {
-                    ui.label(tr("A row"));
-                    egui::ComboBox::from_id_salt("log_interval")
-                        .width(110.0)
-                        .selected_text(interval_name(setup.interval))
-                        .show_ui(ui, |ui| {
-                            for i in INTERVALS {
-                                ui.selectable_value(&mut setup.interval, i, interval_name(i));
-                            }
-                        });
-                    ui.label(tr("of"));
-                    for (t, name) in ["CH1", "CH2", tr("Math")].into_iter().enumerate() {
-                        ui.checkbox(&mut setup.traces[t], name);
+                    if self.logging {
+                        stop = ui.button(tr("■ Stop log")).clicked();
+                    } else {
+                        if ui
+                            .button(tr("▶ Log to a file…"))
+                            .on_hover_text(tr("Each row is written as soon as it is complete"))
+                            .clicked()
+                        {
+                            start = Some(true);
+                        }
+                        if ui.button(tr("▶ Log")).on_hover_text(tr("Kept in memory until saved")).clicked() {
+                            start = Some(false);
+                        }
                     }
-                    egui::containers::menu::MenuButton::new(format!("{} readings", setup.metrics.len()))
-                        .config(
-                            egui::containers::menu::MenuConfig::new()
-                                .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside),
-                        )
-                        .ui(ui, |ui| {
-                            for m in Metric::ALL {
-                                let mut on = setup.metrics.contains(&m);
-                                if ui.checkbox(&mut on, tr(m.label())).changed() {
-                                    setup.metrics = Metric::ALL
-                                        .into_iter()
-                                        .filter(|&x| if x == m { on } else { setup.metrics.contains(&x) })
-                                        .collect();
-                                }
-                            }
-                        });
                 });
-            });
-            ui.horizontal_wrapped(|ui| {
-                if self.logging {
-                    stop = ui.button(tr("■ Stop log")).clicked();
-                } else {
-                    if ui
-                        .button(tr("▶ Log to a file…"))
-                        .on_hover_text(tr("Each row is written as soon as it is complete"))
-                        .clicked()
-                    {
-                        start = Some(true);
-                    }
-                    if ui.button(tr("▶ Log")).on_hover_text(tr("Kept in memory until saved")).clicked() {
-                        start = Some(false);
-                    }
-                }
-            });
+            };
+            ui_kit::group(ui, ui_pal, what);
             let guard = self.shared.logger.lock().unwrap();
             let Some(log) = guard.as_ref() else {
                 ui.label(
@@ -217,15 +218,14 @@ impl OscApp {
             if !log.rows.is_empty() && ui.button(tr("Save CSV…")).clicked() {
                 save = Some(log.csv());
             }
-            ui.separator();
             if log.rows.is_empty() {
                 return;
             }
             self.log_shown = self.log_shown.min(log.columns.len() - 1);
-            ui.horizontal_wrapped(|ui| {
-                for (i, c) in log.columns.iter().enumerate() {
-                    ui.selectable_value(&mut self.log_shown, i, c.label());
-                }
+            ui.horizontal(|ui| {
+                let all: Vec<usize> = (0..log.columns.len()).collect();
+                let name = |i: &usize| log.columns[*i].label();
+                ui_kit::pick(ui, "log_column", 180.0, &mut self.log_shown, &all, name);
             });
             let column = log.columns[self.log_shown];
             let mut times = Vec::new();

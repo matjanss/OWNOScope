@@ -9,7 +9,7 @@ for automated tests or to bring measurements into your own software.
 ## Switching it on
 
 Either with the window: Preferences (the gear) → **Computer & remote** → "Listen for SCPI commands over TCP" (off
-unless ticked). Or without one:
+unless switched on). Or without one:
 
     ownoscope --scpi                # port 5025, this computer only
     ownoscope --scpi 6000 --demo    # another port, the demo signal

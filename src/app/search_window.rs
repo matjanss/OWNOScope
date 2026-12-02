@@ -1,5 +1,6 @@
 //! The search window: what to look for, the matches, and stepping through them.
 
+use super::controls::channel_options;
 use super::tool_window::contents;
 use super::*;
 use crate::lang::tr;
@@ -92,143 +93,130 @@ impl OscApp {
 
     fn search_body(&mut self, ui: &mut Ui) {
         let mut q = self.s.search;
-        let colours = self.ui_colours();
+        let pal = self.ui_pal();
+        let channels = channel_options(&self.s.settings, self.ui_colours());
         let (mut go, mut step, mut show) = (false, 0, None);
         contents(ui, |ui| {
             let unit = self.frame.as_ref().map_or("V", |f| f.settings.ch[q.channel.min(1)].unit());
-            egui::Grid::new("search_grid").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
-                ui.label(tr("Look for"));
-                egui::ComboBox::from_id_salt("search_what").width(180.0).selected_text(tr(q.what.label())).show_ui(
-                    ui,
-                    |ui| {
-                        for w in What::ALL {
-                            ui.selectable_value(&mut q.what, w, tr(w.label()));
-                        }
-                    },
-                );
-                ui.end_row();
-                ui.label(tr("Channel"));
-                ui.horizontal(|ui| {
-                    for c in 0..2 {
-                        let name = RichText::new(format!("CH{}", c + 1)).color(colours.ch(c));
-                        ui.selectable_value(&mut q.channel, c, name);
-                    }
-                });
-                ui.end_row();
-                if matches!(q.what, What::Edge | What::Pulse | What::Runt) {
-                    ui.label(tr("Direction"));
-                    ui.horizontal(|ui| {
-                        let (up, down) = match q.what {
-                            What::Edge => (tr("Rising"), tr("Falling")),
-                            _ => (tr("Positive"), tr("Negative")),
-                        };
-                        let either = q.what == What::Edge && q.either;
-                        if ui.selectable_label(q.rising && !either, up).clicked() {
-                            (q.rising, q.either) = (true, false);
-                        }
-                        if ui.selectable_label(!q.rising && !either, down).clicked() {
-                            (q.rising, q.either) = (false, false);
-                        }
-                        if q.what == What::Edge && ui.selectable_label(either, tr("Either")).clicked() {
-                            q.either = true;
-                        }
+            let question = |ui: &mut Ui| {
+                ui_kit::form(ui, "search_grid", |ui| {
+                    ui_kit::row(ui, pal, tr("Look for"), |ui| {
+                        let name = |w: &What| tr(w.label()).to_string();
+                        ui_kit::pick(ui, "search_what", 180.0, &mut q.what, &What::ALL, name);
                     });
-                    ui.end_row();
-                }
-                if q.what == What::Pulse {
-                    ui.label(tr("Width"));
-                    ui.horizontal(|ui| {
-                        for (is, name) in [(WidthIs::Shorter, "<"), (WidthIs::Equal, "≈"), (WidthIs::Longer, ">")] {
-                            ui.selectable_value(&mut q.width_is, is, name);
-                        }
-                        ui.add(controls::time_value(&mut q.width, 1e-9..=100.0));
+                    ui_kit::row(ui, pal, tr("Channel"), |ui| {
+                        ui_kit::segmented(ui, pal, &mut q.channel, &channels);
                     });
-                    ui.end_row();
-                }
-                if matches!(q.what, What::Edge | What::Pulse | What::Runt) {
-                    ui.label(if q.what == What::Runt { tr("Levels") } else { tr("Level") });
-                    ui.horizontal(|ui| {
-                        ui.checkbox(&mut q.auto_levels, tr("Auto"));
-                        if !q.auto_levels {
-                            let value = |v| egui::DragValue::new(v).speed(0.01).suffix(format!(" {unit}"));
-                            ui.add(value(&mut q.low));
-                            if q.what == What::Runt {
-                                ui.label(tr("to"));
-                                ui.add(value(&mut q.high));
+                    if matches!(q.what, What::Edge | What::Pulse | What::Runt) {
+                        ui_kit::row(ui, pal, tr("Direction"), |ui| {
+                            let edge = q.what == What::Edge;
+                            let (up, down) =
+                                if edge { (tr("Rising"), tr("Falling")) } else { (tr("Positive"), tr("Negative")) };
+                            // 0 up, 1 down, 2 either.
+                            let mut way = match (edge && q.either, q.rising) {
+                                (true, _) => 2,
+                                (false, true) => 0,
+                                (false, false) => 1,
+                            };
+                            let mut ways = vec![(0, RichText::new(up)), (1, RichText::new(down))];
+                            if edge {
+                                ways.push((2, RichText::new(tr("Either"))));
                             }
-                        }
-                    });
-                    ui.end_row();
-                }
-                if matches!(q.what, What::Reading | What::Rarest) {
-                    ui.label(tr("Reading"));
-                    egui::ComboBox::from_id_salt("search_metric")
-                        .width(120.0)
-                        .selected_text(tr(q.metric.label()))
-                        .show_ui(ui, |ui| {
-                            for m in Metric::ALL.into_iter().filter(|m| !m.uses_both_channels()) {
-                                ui.selectable_value(&mut q.metric, m, tr(m.label()));
+                            if ui_kit::segmented(ui, pal, &mut way, &ways) {
+                                match way {
+                                    2 => q.either = true,
+                                    w => (q.rising, q.either) = (w == 0, false),
+                                }
                             }
                         });
-                    ui.end_row();
-                }
-                if q.what == What::Reading {
-                    // Typed in the reading's own unit: Hz, s, V; percent as a fraction.
-                    let stats = &self.meas_stats[q.channel.min(1)][q.metric as usize];
-                    for (name, limit, usual) in [
-                        (tr("Below"), &mut q.min, stats.mean() - 3.0 * stats.std()),
-                        (tr("Above"), &mut q.max, stats.mean() + 3.0 * stats.std()),
-                    ] {
-                        ui.label(name);
-                        ui.horizontal(|ui| {
-                            let mut on = limit.is_some();
-                            if ui.checkbox(&mut on, "").changed() {
-                                *limit = on.then_some(usual);
+                    }
+                    if q.what == What::Pulse {
+                        ui_kit::row(ui, pal, tr("Width"), |ui| {
+                            let is = [(WidthIs::Shorter, "<"), (WidthIs::Equal, "≈"), (WidthIs::Longer, ">")];
+                            let is = is.map(|(v, text)| (v, RichText::new(text)));
+                            ui_kit::segmented(ui, pal, &mut q.width_is, &is);
+                            ui_kit::value_box(ui, 80.0, controls::time_value(&mut q.width, 1e-9..=100.0));
+                        });
+                    }
+                    if matches!(q.what, What::Edge | What::Pulse | What::Runt) {
+                        let word = if q.what == What::Runt { tr("Levels") } else { tr("Level") };
+                        ui_kit::row(ui, pal, word, |ui| {
+                            ui_kit::chip(ui, pal, &mut q.auto_levels, tr("Auto"));
+                            if !q.auto_levels {
+                                let value = |v| egui::DragValue::new(v).speed(0.01).suffix(format!(" {unit}"));
+                                ui_kit::value_box(ui, 72.0, value(&mut q.low));
+                                if q.what == What::Runt {
+                                    ui_kit::name(ui, pal, tr("to"));
+                                    ui_kit::value_box(ui, 72.0, value(&mut q.high));
+                                }
                             }
-                            if let Some(v) = limit {
-                                let speed = (v.abs() * 0.01).max(1e-9);
-                                let metric = q.metric;
-                                ui.add(
-                                    egui::DragValue::new(v)
+                        });
+                    }
+                    if matches!(q.what, What::Reading | What::Rarest) {
+                        ui_kit::row(ui, pal, tr("Reading"), |ui| {
+                            let all: Vec<Metric> =
+                                Metric::ALL.into_iter().filter(|m| !m.uses_both_channels()).collect();
+                            let name = |m: &Metric| tr(m.label()).to_string();
+                            ui_kit::pick(ui, "search_metric", 140.0, &mut q.metric, &all, name);
+                        });
+                    }
+                    if q.what == What::Reading {
+                        // Typed in the reading's own unit: Hz, s, V; percent as a fraction.
+                        let stats = &self.meas_stats[q.channel.min(1)][q.metric as usize];
+                        for (name, limit, usual) in [
+                            (tr("Below"), &mut q.min, stats.mean() - 3.0 * stats.std()),
+                            (tr("Above"), &mut q.max, stats.mean() + 3.0 * stats.std()),
+                        ] {
+                            ui_kit::row(ui, pal, name, |ui| {
+                                let mut on = limit.is_some();
+                                if ui_kit::toggle(ui, pal, &mut on).changed() {
+                                    *limit = on.then_some(usual);
+                                }
+                                if let Some(v) = limit {
+                                    let speed = (v.abs() * 0.01).max(1e-9);
+                                    let metric = q.metric;
+                                    let drag = egui::DragValue::new(v)
                                         .speed(speed)
                                         .custom_formatter(move |v, _| metric.format_in(v, unit))
-                                        .custom_parser(move |text| parse_limit(text, metric)),
-                                );
-                            }
-                        });
-                        ui.end_row();
+                                        .custom_parser(move |text| parse_limit(text, metric));
+                                    ui_kit::value_box(ui, 90.0, drag);
+                                }
+                            });
+                        }
                     }
-                }
-                ui.label(tr("Where"));
-                ui.horizontal(|ui| {
-                    ui.selectable_value(&mut self.s.search_history, true, tr("Capture history"));
-                    ui.selectable_value(&mut self.s.search_history, false, tr("This capture"));
+                    ui_kit::row(ui, pal, tr("Where"), |ui| {
+                        let places =
+                            [(true, RichText::new(tr("Capture history"))), (false, RichText::new(tr("This capture")))];
+                        ui_kit::segmented(ui, pal, &mut self.s.search_history, &places);
+                    });
                 });
-                ui.end_row();
-            });
-            ui.horizontal(|ui| {
-                go = ui.button(tr("Search")).on_hover_text(tr("Stops the scope")).clicked();
-                let any = !self.found.matches.is_empty();
-                if ui.add_enabled(any, egui::Button::new("◀")).on_hover_text(tr("Previous match (Shift N)")).clicked()
-                {
-                    step = -1;
-                }
-                if ui.add_enabled(any, egui::Button::new("▶")).on_hover_text(tr("Next match (N)")).clicked() {
-                    step = 1;
-                }
-                let n = self.found.matches.len();
-                if self.found.searched > 0 {
-                    let at = self.found.at.map_or(String::new(), |i| format!("{} of ", i + 1));
-                    let more = if n >= search::MAX_MATCHES { " or more" } else { "" };
-                    ui.label(format!(
-                        "{at}{n}{more} match{} in {} capture{}",
-                        if n == 1 { "" } else { "es" },
-                        self.found.searched,
-                        if self.found.searched == 1 { "" } else { "s" }
-                    ));
-                }
-            });
-            ui.separator();
+                ui.horizontal(|ui| {
+                    go = ui.button(tr("Search")).on_hover_text(tr("Stops the scope")).clicked();
+                    let any = !self.found.matches.is_empty();
+                    if ui
+                        .add_enabled(any, egui::Button::new("◀"))
+                        .on_hover_text(tr("Previous match (Shift N)"))
+                        .clicked()
+                    {
+                        step = -1;
+                    }
+                    if ui.add_enabled(any, egui::Button::new("▶")).on_hover_text(tr("Next match (N)")).clicked() {
+                        step = 1;
+                    }
+                    let n = self.found.matches.len();
+                    if self.found.searched > 0 {
+                        let at = self.found.at.map_or(String::new(), |i| format!("{} of ", i + 1));
+                        let more = if n >= search::MAX_MATCHES { " or more" } else { "" };
+                        ui.label(format!(
+                            "{at}{n}{more} match{} in {} capture{}",
+                            if n == 1 { "" } else { "es" },
+                            self.found.searched,
+                            if self.found.searched == 1 { "" } else { "s" }
+                        ));
+                    }
+                });
+            };
+            ui_kit::group(ui, pal, question);
             let height = ui.text_style_height(&egui::TextStyle::Monospace);
             let h = self.shared.history.lock().unwrap();
             egui::ScrollArea::vertical().auto_shrink([false, false]).show_rows(

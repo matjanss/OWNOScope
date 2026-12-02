@@ -1,6 +1,7 @@
 //! The spectrogram window: a waterfall of the spectra of captures as they come, or of
 //! the stretches of the capture on screen.
 
+use super::controls::channel_options;
 use super::tool_window::contents;
 use super::views::SPANS;
 use super::*;
@@ -56,29 +57,27 @@ const WIDTH: usize = 600;
 
 /// The row that chooses the frequencies across the picture, and the frequencies chosen
 /// at its edges. `from` is moved back where the span leaves it no room.
-fn frequencies(ui: &mut Ui, span: &mut usize, from: &mut f64, max_hz: f64) -> (f64, f64) {
-    ui.horizontal_wrapped(|ui| {
-        ui.label(tr("Span"));
-        egui::ComboBox::from_id_salt("spectrogram span")
-            .selected_text(fmt_si(max_hz * SPANS[(*span).min(SPANS.len() - 1)], "Hz"))
-            .show_ui(ui, |ui| {
-                for (i, part) in SPANS.into_iter().enumerate() {
-                    ui.selectable_value(span, i, fmt_si(max_hz * part, "Hz"));
-                }
-            })
-            .response
-            .on_hover_text(tr("Or turn the wheel over the picture"));
-        let width = max_hz * SPANS[(*span).min(SPANS.len() - 1)];
-        if width < max_hz {
-            ui.label(tr("Starts at"));
+fn frequencies(ui: &mut Ui, pal: &theme::Palette, span: &mut usize, from: &mut f64, max_hz: f64) -> (f64, f64) {
+    let last = SPANS.len() - 1;
+    ui_kit::field(ui, pal, "span", tr("Span"), |ui| {
+        let all: [usize; SPANS.len()] = std::array::from_fn(|i| i);
+        let mut chosen = (*span).min(last);
+        let name = |i: &usize| fmt_si(max_hz * SPANS[*i], "Hz");
+        let picked = ui_kit::pick(ui, "spectrogram span", 90.0, &mut chosen, &all, name);
+        if picked.on_hover_text(tr("Or turn the wheel over the picture")).changed() {
+            *span = chosen;
+        }
+    });
+    let width = max_hz * SPANS[(*span).min(last)];
+    if width < max_hz {
+        ui_kit::field(ui, pal, "from", tr("Starts at"), |ui| {
             let drag = egui::DragValue::new(from)
                 .speed(width / 200.0)
                 .range(0.0..=max_hz - width)
                 .custom_formatter(|v, _| fmt_si(v, "Hz"));
-            ui.add(drag).on_hover_text(tr("Or drag the picture sideways"));
-        }
-    });
-    let width = max_hz * SPANS[(*span).min(SPANS.len() - 1)];
+            ui_kit::value_box(ui, 80.0, drag).on_hover_text(tr("Or drag the picture sideways"));
+        });
+    }
     *from = from.clamp(0.0, (max_hz - width).max(0.0));
     (*from, *from + width)
 }
@@ -144,47 +143,73 @@ impl OscApp {
     fn spectrogram_body(&mut self, ui: &mut Ui) {
         let mut save = None;
         let pal = self.screen_pal();
+        let ui_pal = self.ui_pal();
+        let channels = channel_options(&self.s.settings, self.ui_colours());
         contents(ui, |ui| {
-            ui.horizontal_wrapped(|ui| {
-                for c in 0..2 {
-                    let name = self.s.settings.channel_label(c);
-                    ui.selectable_value(&mut self.s.fft_source, c, name);
-                }
-                ui.separator();
-                ui.selectable_value(&mut self.spectrogram.within, false, tr("Over captures"))
-                    .on_hover_text(tr("A row for each capture, the newest at the bottom"));
-                ui.selectable_value(&mut self.spectrogram.within, true, tr("Within the capture"))
-                    .on_hover_text(tr("Rows for stretches of the capture on screen, from its start to its end"));
-                if self.spectrogram.within {
-                    egui::ComboBox::from_id_salt("segment")
-                        .selected_text(format!("{} samples", self.spectrogram.segment))
-                        .show_ui(ui, |ui| {
-                            for n in SEGMENTS {
-                                ui.selectable_value(&mut self.spectrogram.segment, n, format!("{n} samples"));
-                            }
-                        })
-                        .response
-                        .on_hover_text(tr("Longer stretches: finer frequencies, coarser times"));
-                }
-            });
-            ui.horizontal_wrapped(|ui| {
-                super::views::window_choice(ui, "spectrogram window", &mut self.s.fft_window);
-                ui.label(tr("Colours over"));
-                ui.add(egui::DragValue::new(&mut self.spectrogram.range).speed(0.5).range(20.0..=100.0).suffix(" dB"));
-                if !self.spectrogram.within && ui.button(tr("Clear")).clicked() {
-                    self.spectrogram.waterfall.clear();
-                }
-                if ui.button(tr("Save values…")).clicked() {
-                    save = Some(spectrogram::to_csv(&self.spectrogram.waterfall));
-                }
+            let max_hz = self.spectrogram.waterfall.rows.front().map(|r| r.spectrum.max_hz());
+            let mut range = None;
+            ui_kit::group(ui, ui_pal, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui_kit::field(ui, ui_pal, "channel", "", |ui| {
+                        ui_kit::segmented(ui, ui_pal, &mut self.s.fft_source, &channels);
+                    });
+                    ui_kit::field(ui, ui_pal, "within", "", |ui| {
+                        ui_kit::segmented_hints(
+                            ui,
+                            ui_pal,
+                            &mut self.spectrogram.within,
+                            &[
+                                (false, RichText::new(tr("Over captures"))),
+                                (true, RichText::new(tr("Within the capture"))),
+                            ],
+                            &[
+                                tr("A row for each capture, the newest at the bottom"),
+                                tr("Rows for stretches of the capture on screen, from its start to its end"),
+                            ],
+                        );
+                    });
+                    if self.spectrogram.within {
+                        ui_kit::field(ui, ui_pal, "segment", "", |ui| {
+                            let name = |n: &usize| format!("{n} samples");
+                            let g = &mut self.spectrogram;
+                            ui_kit::pick(ui, "segment", 110.0, &mut g.segment, &SEGMENTS, name)
+                                .on_hover_text(tr("Longer stretches: finer frequencies, coarser times"));
+                        });
+                    }
+                });
+                ui.horizontal_wrapped(|ui| {
+                    ui_kit::field(ui, ui_pal, "window", tr("Window"), |ui| {
+                        super::views::window_choice(ui, "spectrogram window", &mut self.s.fft_window);
+                    });
+                    if let Some(max_hz) = max_hz {
+                        let (span, from) = (&mut self.s.spectrogram_span, &mut self.s.spectrogram_from);
+                        range = Some(frequencies(ui, ui_pal, span, from, max_hz));
+                    }
+                    ui_kit::field(ui, ui_pal, "colours", tr("Colours over"), |ui| {
+                        let drag = egui::DragValue::new(&mut self.spectrogram.range)
+                            .speed(0.5)
+                            .range(20.0..=100.0)
+                            .suffix(" dB");
+                        ui_kit::value_box(ui, 64.0, drag);
+                    });
+                });
+                ui.horizontal(|ui| {
+                    if !self.spectrogram.within && ui.button(tr("Clear")).clicked() {
+                        self.spectrogram.waterfall.clear();
+                    }
+                    if ui.button(tr("Save values…")).clicked() {
+                        save = Some(spectrogram::to_csv(&self.spectrogram.waterfall));
+                    }
+                });
             });
             let g = &mut self.spectrogram;
-            let Some(first) = g.waterfall.rows.front() else {
+            let (Some(max_hz), Some((from, until))) = (max_hz, range) else {
                 ui.label(tr("No signal for the spectrum."));
                 return;
             };
-            let max_hz = first.spectrum.max_hz();
-            let (from, until) = frequencies(ui, &mut self.s.spectrogram_span, &mut self.s.spectrogram_from, max_hz);
+            if g.waterfall.rows.is_empty() {
+                return;
+            }
             let top = g.waterfall.rows.iter().map(|r| r.peak).fold(f32::MIN, f32::max) as f64;
             // In steps, so that the colours do not flicker from capture to capture.
             let top = (top / 5.0).ceil() * 5.0;

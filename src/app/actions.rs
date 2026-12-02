@@ -323,22 +323,24 @@ impl OscApp {
     }
 
     fn log_body(&mut self, ui: &mut Ui) {
+        let pal = self.ui_pal();
         contents(ui, |ui| {
             let lines: Vec<String> = self.shared.log.lock().unwrap().iter().cloned().collect();
-            ui.horizontal(|ui| {
-                if ui.button(tr("Copy all")).clicked() {
-                    ui.ctx().copy_text(lines.join("\n"));
-                }
-                if ui.button(tr("Clear")).clicked() {
-                    self.shared.log.lock().unwrap().clear();
-                }
-                ui.label(
-                    RichText::new(tr("Send this text along when something with the scope doesn't work."))
-                        .weak()
-                        .small(),
-                );
+            ui_kit::group(ui, pal, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    if ui.button(tr("Copy all")).clicked() {
+                        ui.ctx().copy_text(lines.join("\n"));
+                    }
+                    if ui.button(tr("Clear")).clicked() {
+                        self.shared.log.lock().unwrap().clear();
+                    }
+                    ui.label(
+                        RichText::new(tr("Send this text along when something with the scope doesn't work."))
+                            .weak()
+                            .small(),
+                    );
+                })
             });
-            ui.separator();
             egui::ScrollArea::vertical().stick_to_bottom(true).auto_shrink([false, false]).show(ui, |ui| {
                 for l in &lines {
                     ui.label(RichText::new(l).monospace().small());

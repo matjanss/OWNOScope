@@ -38,23 +38,20 @@ pub(super) fn factor_text(f: f64) -> String {
 pub(super) const SPANS: [f64; 7] = [1.0, 0.5, 0.2, 0.1, 0.05, 0.02, 0.01];
 /// The window of the transform, with the shape number of a Kaiser window.
 pub(super) fn window_choice(ui: &mut Ui, id: &str, window: &mut Window) {
-    egui::ComboBox::from_id_salt(id)
-        .width(130.0)
-        .selected_text(tr(window.label()))
-        .show_ui(ui, |ui| {
-            for w in Window::ALL {
-                if ui.selectable_label(window.same_kind(w), tr(w.label())).clicked() && !window.same_kind(w) {
-                    *window = w;
-                }
-            }
-        })
-        .response
-        .on_hover_text(tr("Hann for general use, flat top for accurate levels, Kaiser to choose between them"));
+    // The list names the kinds: a Kaiser window keeps its β while it stays one.
+    let now = Window::ALL.into_iter().find(|w| window.same_kind(*w)).unwrap_or(*window);
+    let mut kind = now;
+    let hint = tr("Hann for general use, flat top for accurate levels, Kaiser to choose between them");
+    let chosen = ui_kit::pick(ui, id, 120.0, &mut kind, &Window::ALL, |w| tr(w.label()).to_string());
+    if chosen.on_hover_text(hint).changed() {
+        *window = kind;
+    }
     if let Window::Kaiser(tenths) = window {
         let mut beta = *tenths as f64 / 10.0;
         let range = *spectrum::KAISER.start() as f64 / 10.0..=*spectrum::KAISER.end() as f64 / 10.0;
         let drag = egui::DragValue::new(&mut beta).speed(0.05).range(range).prefix("β ").fixed_decimals(1);
-        if ui.add(drag).on_hover_text(tr("Higher leaks less and makes the peaks wider")).changed() {
+        if ui_kit::value_box(ui, 60.0, drag).on_hover_text(tr("Higher leaks less and makes the peaks wider")).changed()
+        {
             *tenths = (beta * 10.0).round() as u8;
         }
     }
@@ -831,10 +828,12 @@ impl OscApp {
                 return;
             };
             let levels = Levels { linear: self.s.fft_linear, db: self.s.fft_db_unit, unit };
+            let pal = self.ui_pal();
             ui.horizontal(|ui| {
-                ui.label(tr("A peak must rise"));
+                ui_kit::name(ui, pal, tr("A peak must rise"));
                 let drag = egui::DragValue::new(&mut self.s.fft_excursion).speed(0.2).range(0.0..=60.0).suffix(" dB");
-                ui.add(drag).on_hover_text(tr("Above the dips beside it; smaller bumps are not listed or marked"));
+                ui_kit::value_box(ui, 64.0, drag)
+                    .on_hover_text(tr("Above the dips beside it; smaller bumps are not listed or marked"));
             });
             let found = spec.markable(COMPONENTS, self.s.fft_excursion);
             let Some(strongest) = found.first().map(|c| c.db) else {

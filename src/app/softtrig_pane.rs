@@ -254,14 +254,8 @@ impl OscApp {
     /// side panel.
     fn protocol_rows(&mut self, ui: &mut Ui) {
         line(ui, tr("Decoder"), |ui| {
-            egui::ComboBox::from_id_salt("soft_protocol").selected_text(tr(self.s.protocol.label())).show_ui(
-                ui,
-                |ui| {
-                    for p in Protocol::ALL {
-                        ui.selectable_value(&mut self.s.protocol, p, tr(p.label()));
-                    }
-                },
-            );
+            let name = |p: &Protocol| tr(p.label()).to_string();
+            ui_kit::pick(ui, "soft_protocol", 100.0, &mut self.s.protocol, &Protocol::ALL, name);
             ui.checkbox(&mut self.s.decode_on, tr("Show"))
                 .on_hover_text(tr("Its channels, bit rate and thresholds are set under Decode in the side panel"));
         });
@@ -316,15 +310,9 @@ impl OscApp {
             ui.label(tr("Keep only the captures that match"));
         });
         line(ui, tr("Look for"), |ui| {
-            egui::ComboBox::from_id_salt("soft_kind").width(180.0).selected_text(tr(self.s.soft.kind.label())).show_ui(
-                ui,
-                |ui| {
-                    for kind in Kind::ALL {
-                        ui.selectable_value(&mut self.s.soft.kind, kind, tr(kind.label()))
-                            .on_hover_text(tr(kind.hint()));
-                    }
-                },
-            );
+            let name = |k: &Kind| tr(k.label()).to_string();
+            let hint = |k: &Kind| tr(k.hint());
+            ui_kit::pick_hints(ui, "soft_kind", 180.0, &mut self.s.soft.kind, &Kind::ALL, name, hint);
         });
         self.soft_rows(ui);
         let units = self.s.settings.ch.map(|c| c.unit());

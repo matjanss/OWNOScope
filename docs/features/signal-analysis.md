@@ -22,7 +22,7 @@ bit (so signals up to some megabits per second), and open the window. It collect
 every capture until the ranges, timebase, channel or rate change; "Clear" starts again.
 
 The program finds the bit clock from the edges: the shortest time between two edges is
-taken as one bit, and the whole numbers of bits between the others refine it. Tick
+taken as one bit, and the whole numbers of bits between the others refine it. Switch on
 "Bit rate" to give it yourself, which is needed if the shortest pulse on screen is two or
 more bits long. After more than 12 bits without an edge the clock takes a new phase, so
 asynchronous links such as UART work.
@@ -72,8 +72,9 @@ level, use AC coupling and a finer range; the mean then reads about zero.
 ### Harmonics
 
 RMS and percentage of each harmonic up to the 40th, with total harmonic distortion (THD)
-and a bar chart. The fundamental is the **mains** (looked for between 45 and 65 Hz) or a
-frequency you type. Show at least one period, better ten (20 ms/div for the mains).
+and a bar chart. The **Fundamental** box says which frequency counts: **Mains** (looked
+for between 45 and 65 Hz), or 50, 60 or 400 Hz from its list, or any frequency typed into
+it. Show at least one period, better ten (20 ms/div for the mains).
 "Save harmonics…" writes them as CSV. No limits of any standard are applied.
 
 ### Real and apparent power

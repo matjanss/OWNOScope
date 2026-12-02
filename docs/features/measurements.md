@@ -132,7 +132,8 @@ Typical uses:
 
 ### Formulas
 
-Choose "Formula" and type an expression, or start from one in the ▼ list.
+Choose "Formula". Type an expression into the **Formula** box and press Enter, or start
+from one in the list behind its arrow.
 
 | | |
 | --- | --- |
@@ -157,5 +158,5 @@ Examples:
   with 1.5.
 - The unit follows from the operations (`ch1 * ch2` of volts and amps is W, `diff` V/s,
   `int` Vs) and is left out where there is none to give.
-- The scale fits the values unless you tick **Fixed** and set it. Division by zero leaves
+- The scale fits the values unless you switch on **Fixed** and set it. Division by zero leaves
   a gap.

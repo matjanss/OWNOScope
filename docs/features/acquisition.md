@@ -45,7 +45,8 @@ it loads the circuit less and has far more bandwidth than ×1. Check the probe's
 
 A scope measures voltage. To show current, put a small resistor (a shunt) in the line
 and measure across it, or use a current probe. Set **Shows** to Amps and give the
-**Sensitivity** in mV/A: a 1 Ω shunt gives 1000 mV/A, a 0.1 Ω shunt 100 mV/A.
+**Sensitivity** in mV/A: a 1 Ω shunt gives 1000 mV/A, a 0.1 Ω shunt 100 mV/A. Type it into
+the box (Enter takes it) or pick a common one from the list behind its arrow.
 
 Scales, trigger, cursors, readings, spectrum and saved files are then in amps, and the
 math trace gives W (V × A), Ω (V ÷ A) or S. A probe ratio, if any, applies first. A

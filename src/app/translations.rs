@@ -28,7 +28,7 @@ fn literal(code: &str) -> String {
     panic!("a literal without an end")
 }
 
-/// The literals handed to `tr` in the window's code.
+/// The literals handed to `tr` in the window's code, and the windows' titles.
 fn in_code(found: &mut BTreeSet<String>) {
     let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/app");
     for entry in std::fs::read_dir(folder).unwrap() {
@@ -37,12 +37,14 @@ fn in_code(found: &mut BTreeSet<String>) {
             continue;
         }
         let code = std::fs::read_to_string(path).unwrap();
-        for (at, _) in code.match_indices("tr(") {
+        // A tool window's title is handed to `tr` when it is shown.
+        let calls = code.match_indices("tr(").chain(code.match_indices("tool_window("));
+        for (at, call) in calls {
             // Not the end of a longer name.
             if code[..at].chars().next_back().is_some_and(|c| c.is_alphanumeric() || c == '_') {
                 continue;
             }
-            if let Some(rest) = code[at + 3..].trim_start().strip_prefix('"') {
+            if let Some(rest) = code[at + call.len()..].trim_start().strip_prefix('"') {
                 found.insert(literal(rest));
             }
         }

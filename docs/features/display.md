@@ -19,7 +19,7 @@ A capture holds more detail than the screen shows at once. To look closer, **dra
 an area of the screen**: it appears enlarged in a zoom window, in time and in height. A
 flat drag zooms in time only. **Double click** goes back one step.
 
-You can also tick **Zoom window** in the Views card and choose a **Factor** (×2 to ×200).
+You can also switch on **Zoom window** in the Views card and choose a **Factor** (×2 to ×200).
 Move the zoomed area by dragging the shaded part of the main screen, or the zoom window
 itself; the mouse wheel over the zoom window changes the factor. "Whole height" undoes
 a zoom in height.
@@ -56,7 +56,7 @@ hold still while stopped, and are not shown in the XY view, which keeps the last
 
 ![XY view of two filtered square waves 1/8 period apart, drawn as a phosphor screen.](../images/xy.png)
 
-Tick **XY: CH1 against CH2** to draw CH1 across and CH2 up, with no time axis. Both
+Switch on **XY: CH1 against CH2** to draw CH1 across and CH2 up, with no time axis. Both
 channels must be on. Uses:
 
 - the **phase** between two sine waves of the same frequency (a line means in phase, a

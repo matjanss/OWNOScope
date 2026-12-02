@@ -1106,10 +1106,10 @@ Or turn the wheel over the picture
 Ou tournez la molette sur l'image
 
 Otherwise the trace is fitted
-Sur les acquisitions
+Sinon la trace est ajustée
 
 Over captures
-Sinon la trace est ajustée
+Sur les acquisitions
 
 Over the whole screen: no whole periods of the fundamental.
 Sur tout l'écran : pas de périodes entières de la fondamentale.
@@ -1764,9 +1764,6 @@ Deux lignes horizontales : volts, ampères ou l'unité calculée
 
 Type
 Type
-
-Typed
-Saisi
 
 Under-compensated
 Sous-compensée
@@ -2473,3 +2470,33 @@ Logiciel
 
 Type a value and press Enter, or pick one from the list
 Saisir une valeur puis Entrée, ou la choisir dans la liste
+
+Spectrogram
+Spectrogramme
+
+Eye diagram
+Diagramme de l'œil
+
+Jitter
+Gigue
+
+Bode plot
+Diagramme de Bode
+
+Frequency counter
+Fréquencemètre
+
+Probe compensation
+Compensation de sonde
+
+Mask test
+Test de masque
+
+Logger
+Enregistreur
+
+Decoded list
+Liste décodée
+
+Preferences
+Préférences

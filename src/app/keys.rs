@@ -179,13 +179,16 @@ impl OscApp {
     }
 
     fn keys_body(&mut self, ui: &mut Ui) {
+        let pal = self.ui_pal();
         contents(ui, |ui| {
-            egui::Grid::new("keys").num_columns(2).striped(true).spacing([18.0, 3.0]).show(ui, |ui| {
-                for (key, what) in HELP {
-                    ui.label(RichText::new(tr(key)).monospace());
-                    ui.label(tr(what));
-                    ui.end_row();
-                }
+            super::ui_kit::group(ui, pal, |ui| {
+                egui::Grid::new("keys").num_columns(2).striped(true).spacing([18.0, 3.0]).show(ui, |ui| {
+                    for (key, what) in HELP {
+                        ui.label(RichText::new(tr(key)).monospace());
+                        ui.label(tr(what));
+                        ui.end_row();
+                    }
+                });
             });
         });
     }
