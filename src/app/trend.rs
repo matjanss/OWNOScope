@@ -228,6 +228,10 @@ impl OscApp {
                 DELAY => fmt_si(v, "s"),
                 _ => of.metric.format_in(v, unit),
             };
+            let steady = |v: f64| match of.trace {
+                DELAY => fmt_steady(v, "s"),
+                _ => of.metric.steady_in(v, unit),
+            };
             if stats.history.is_empty() {
                 ui.label(tr("Nothing collected yet: the values come from triggered captures."));
                 return;
@@ -236,11 +240,11 @@ impl OscApp {
             let times: Vec<f64> = stats.times.iter().copied().collect();
             ui.label(
                 RichText::new(format!(
-                    "{} values   mean {}   σ {}   peak to peak {}",
+                    "{:>5} values   mean {}   σ {}   peak to peak {}",
                     values.len(),
-                    text(stats.mean()),
-                    text(stats.std()),
-                    text(stats.max - stats.min)
+                    steady(stats.mean()),
+                    steady(stats.std()),
+                    steady(stats.max - stats.min)
                 ))
                 .monospace(),
             );

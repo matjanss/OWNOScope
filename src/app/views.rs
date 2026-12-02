@@ -73,10 +73,10 @@ fn xy_phase_text(f: &Frame, (from, to): (f64, f64)) -> Option<String> {
     Some(match measure::xy_phase(&a[r.clone()], &b[r], f.dt, least) {
         Some(measure::XyPhase::Lag(hz, deg)) => {
             let way = if deg < 0.0 { tr("leads") } else { tr("lags") };
-            format!("At {}: CH2 {way} CH1 by {:.1}°", fmt_si(hz, "Hz"), deg.abs())
+            format!("At {}: CH2 {way} CH1 by {:>5.1}°", fmt_steady(hz, "Hz"), deg.abs())
         }
         Some(measure::XyPhase::Frequencies(a, b)) => {
-            format!("No phase: CH1 {}, CH2 {}", fmt_si(a, "Hz"), fmt_si(b, "Hz"))
+            format!("No phase: CH1 {}, CH2 {}", fmt_steady(a, "Hz"), fmt_steady(b, "Hz"))
         }
         None => tr("No phase: needs a signal on both and 3 periods on screen").into(),
     })
@@ -94,10 +94,10 @@ impl Levels {
     /// A level of the spectrum as text, in dB or as an RMS value.
     fn text(self, db: f32) -> String {
         if self.linear {
-            fmt_si(spectrum::linear(db as f64), self.unit)
+            fmt_steady(spectrum::linear(db as f64), self.unit)
         } else {
             let (offset, name) = self.db.scale(self.unit);
-            format!("{:.1} {name}", db as f64 + offset)
+            format!("{:>6.1} {name}", db as f64 + offset)
         }
     }
 }
@@ -110,11 +110,11 @@ fn channel_text(s: &spectrum::Spectrum, ch: &spectrum::ChannelSetup, view: (f64,
     let (from, to) = ch.band(0);
     let power = main.map_or(tr("outside the spectrum").into(), |p| levels.text(db(p) as f32));
     let beside = |p: Option<f64>| match p.zip(main) {
-        Some((p, main)) => format!("{:.1} dBc", db(p) - db(main)),
+        Some((p, main)) => format!("{:>6.1} dBc", db(p) - db(main)),
         None => "--".into(),
     };
     let occupied = match s.occupied(view.0, view.1, ch.percent / 100.0) {
-        Some((a, b)) => format!("{} ({} to {})", fmt_si(b - a, "Hz"), fmt_si(a, "Hz"), fmt_si(b, "Hz")),
+        Some((a, b)) => format!("{} ({} to {})", fmt_steady(b - a, "Hz"), fmt_steady(a, "Hz"), fmt_steady(b, "Hz")),
         None => "--".into(),
     };
     format!(
@@ -477,9 +477,9 @@ impl OscApp {
             return Some(tr("Quality: no tone with enough periods on screen\n(choose a slower timebase)").into());
         };
         Some(format!(
-            "Tone {}   THD {:.3} % ({:.1} dB)   SNR {:.1} dB\nSINAD {:.1} dB   SFDR {:.1} dB   ENOB {:.1} bits\n\
-             {:.0} % of range: ideal 8-bit SNR {:.0} dB, THD below {:.2} % not measurable",
-            fmt_si(q.fundamental, "Hz"),
+            "Tone {}   THD {:>7.3} % ({:>6.1} dB)   SNR {:>5.1} dB\nSINAD {:>5.1} dB   SFDR {:>5.1} dB   ENOB {:>4.1} bits\n\
+             {:>3.0} % of range: ideal 8-bit SNR {:>2.0} dB, THD below {:>5.2} % not measurable",
+            fmt_steady(q.fundamental, "Hz"),
             q.thd * 100.0,
             20.0 * q.thd.max(1e-9).log10(),
             q.snr,
@@ -607,10 +607,10 @@ impl OscApp {
         }
         if self.s.fft_mode != spectrum::TraceMode::Live {
             let count = self.spectrum_hold.count;
-            title.push_str(&format!(" · {} of {count}", self.s.fft_mode.label().to_lowercase()));
+            title.push_str(&format!(" · {} of {count:>5}", self.s.fft_mode.label().to_lowercase()));
         }
         if let Some((hz, level)) = peak {
-            title.push_str(&format!("   peak {} {}", fmt_si(hz, "Hz"), levels.text(level)));
+            title.push_str(&format!("   peak {} {}", fmt_steady(hz, "Hz"), levels.text(level)));
             if hz >= from && hz <= until {
                 clip.circle_stroke(pos2(x_of(hz), y_of(level as f64)), 4.0, Stroke::new(1.2, pal.delay));
             }
@@ -656,20 +656,20 @@ impl OscApp {
         }
         if let Some(hz) = self.s.fft_marker {
             let level = level_at(hz);
-            let mut text = format!("M {}  {}", fmt_si(hz, "Hz"), levels.text(level));
+            let mut text = format!("M {}  {}", fmt_steady(hz, "Hz"), levels.text(level));
             // Of noise it would say nothing.
             let strong = marked.first().is_some_and(|c| level > c.db - spectrum::RELIABLE_DB);
             if let Some(deg) = self.s.fft_phase.then(|| self.phase_of(hz)).flatten().filter(|_| strong) {
-                text.push_str(&format!("  {deg:.1}°"));
+                text.push_str(&format!("  {deg:>6.1}°"));
             }
             if let Some(r) = self.s.fft_reference {
                 let other = level_at(r);
                 let difference = if linear {
-                    fmt_si(spectrum::linear(level as f64) - spectrum::linear(other as f64), unit)
+                    fmt_steady(spectrum::linear(level as f64) - spectrum::linear(other as f64), unit)
                 } else {
-                    format!("{:.1} dB", level - other)
+                    format!("{:>6.1} dB", level - other)
                 };
-                text.push_str(&format!("\nfrom R: {}  {difference}", fmt_si(hz - r, "Hz")));
+                text.push_str(&format!("\nfrom R: {}  {difference}", fmt_steady(hz - r, "Hz")));
             }
             for (name, at) in [("R", self.s.fft_reference), ("M", Some(hz))] {
                 if let Some(at) = at.filter(|&at| at >= from && at <= until) {
@@ -700,17 +700,17 @@ impl OscApp {
             }
             let db = hz.map(level_at);
             let difference = if linear {
-                fmt_si(spectrum::linear(db[1] as f64) - spectrum::linear(db[0] as f64), unit)
+                fmt_steady(spectrum::linear(db[1] as f64) - spectrum::linear(db[0] as f64), unit)
             } else {
-                format!("{:.1} dB", db[1] - db[0])
+                format!("{:>6.1} dB", db[1] - db[0])
             };
             let text = format!(
                 "F1 {}  {}\nF2 {}  {}\nΔF {}  Δ {difference}",
-                fmt_si(hz[0], "Hz"),
+                fmt_steady(hz[0], "Hz"),
                 levels.text(db[0]),
-                fmt_si(hz[1], "Hz"),
+                fmt_steady(hz[1], "Hz"),
                 levels.text(db[1]),
-                fmt_si(hz[1] - hz[0], "Hz"),
+                fmt_steady(hz[1] - hz[0], "Hz"),
             );
             pal.overlay_box(&clip, plot.left_bottom() + vec2(6.0, -6.0), Align2::LEFT_BOTTOM, &text, pal.cursor);
         }
@@ -775,7 +775,7 @@ impl OscApp {
                 None => (bin as f64 * spec.bin_hz, spec.db[bin]),
             };
             clip.line_segment([pos2(p.x, plot.top()), pos2(p.x, plot.bottom())], Stroke::new(1.0, pal.cursor));
-            let text = format!("{}  {}", fmt_si(hz, "Hz"), levels.text(level));
+            let text = format!("{}  {}", fmt_steady(hz, "Hz"), levels.text(level));
             let at = plot.right_bottom() - vec2(6.0, 18.0_f32.max(taken_below + 6.0));
             pal.overlay_box(&clip, at, Align2::RIGHT_BOTTOM, &text, pal.cursor);
         }
@@ -846,9 +846,9 @@ impl OscApp {
             let fundamental = found[0].hz;
             rows.extend(found.iter().map(|c| {
                 let harmonic = spec.harmonic(c.hz, fundamental).map_or(String::new(), |n| n.to_string());
-                let below = format!("{:.1} dB", c.db - strongest);
-                let phase = self.phase_of(c.hz).map_or(String::new(), |deg| format!("{deg:.1}°"));
-                [fmt_si(c.hz, "Hz"), levels.text(c.db), below, harmonic, phase]
+                let below = format!("{:>6.1} dB", c.db - strongest);
+                let phase = self.phase_of(c.hz).map_or(String::new(), |deg| format!("{deg:>6.1}°"));
+                [fmt_steady(c.hz, "Hz"), levels.text(c.db), below, harmonic, phase]
             }));
             let heads = [tr("Frequency"), tr("Level (RMS)"), tr("To strongest"), tr("Harmonic"), tr("Phase")];
             if ui.button(tr("Copy")).on_hover_text(tr("As tab-separated text")).clicked() {

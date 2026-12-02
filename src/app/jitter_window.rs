@@ -124,9 +124,9 @@ impl OscApp {
                         match v.jitter.summary(q) {
                             Some(s) => {
                                 for value in [s.mean, s.std, s.max - s.min, s.min] {
-                                    ui.monospace(fmt_si(value, "s"));
+                                    ui.monospace(fmt_steady(value, "s"));
                                 }
-                                ui.monospace(s.count.to_string());
+                                ui.monospace(format!("{:>6}", s.count));
                             }
                             None => {
                                 for _ in 0..5 {

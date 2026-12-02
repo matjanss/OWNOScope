@@ -70,11 +70,11 @@ impl OscApp {
             draw_trace(painter, pts, Stroke::new(1.0, colours.ch(c).gamma_multiply(0.6)));
             let unit = st.ch[c].unit();
             let text = format!(
-                "CH{} − {}: max {}  RMS {}  {:.1} % outside",
+                "CH{} − {}: max {}  RMS {}  {:>5.1} % outside",
                 c + 1,
                 r.name,
-                fmt_unit(d.max, unit),
-                fmt_unit(d.rms, unit),
+                fmt_steady(d.max, unit),
+                fmt_steady(d.rms, unit),
                 d.outside * 100.0
             );
             let at = pos2(plot.left() + 28.0, y);

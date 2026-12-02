@@ -796,14 +796,15 @@ impl OscApp {
         let pal = self.ui_pal();
         let colours = self.ui_colours();
         let st = &mut self.s.settings;
-        // Row 1: the source.
+        // Row 1: the source. A channel that is off cannot trigger.
         let mut src = if st.trigger.external { 2 } else { st.trigger.source };
         let options = [
             (0, RichText::new("CH1").color(colours.ch(0))),
             (1, RichText::new("CH2").color(colours.ch(1))),
-            (2, RichText::new(tr("Ext"))),
+            (2, RichText::new(tr("Ext/Multi"))),
         ];
-        if ui_kit::segmented_wide(ui, pal, &mut src, &options) {
+        let offered = [st.ch[0].on, st.ch[1].on, true];
+        if ui_kit::segmented_wide_offered(ui, pal, &mut src, &options, &offered) {
             match src {
                 2 => st.trigger.external = true,
                 c => {
@@ -814,17 +815,21 @@ impl OscApp {
         }
         // Row 2: the type. The external input has only edges.
         let external = st.trigger.external;
-        let offered = trigger_kinds(st.ch[0].on && !external);
-        let hints: Vec<_> = offered.iter().map(|k| k.2).collect();
-        let kinds: Vec<_> = offered.into_iter().map(|(kind, name, _)| (kind, RichText::new(name))).collect();
-        ui.add_enabled_ui(!external, |ui| {
+        if external {
+            // The input has edges only, whatever the channels are set to wait for.
+            let mut kind = TrigKind::Edge;
+            ui_kit::segmented_wide(ui, pal, &mut kind, &[(TrigKind::Edge, RichText::new(tr("Edge")))]);
+        } else {
+            let offered = trigger_kinds(st.ch[0].on);
+            let hints: Vec<_> = offered.iter().map(|k| k.2).collect();
+            let kinds: Vec<_> = offered.into_iter().map(|(kind, name, _)| (kind, RichText::new(name))).collect();
             // Choosing video moves the source to CH1.
             ui_kit::segmented_wide_hints(ui, pal, &mut st.trigger.kind, &kinds, &hints);
-        });
+        }
         // Row 3: the edge (or the polarity of a pulse).
-        let video = st.trigger.kind == TrigKind::Video;
+        let video = st.trigger.kind == TrigKind::Video && !external;
         if !video {
-            let [up, down] = edge_names(st.trigger.kind);
+            let [up, down] = edge_names(if external { TrigKind::Edge } else { st.trigger.kind });
             ui.horizontal(|ui| {
                 ui_kit::segmented_wide(
                     ui,
@@ -898,9 +903,12 @@ impl OscApp {
         }
         ui.columns(2, |columns| {
             for (c, ui) in columns.iter_mut().enumerate() {
-                ui.label(RichText::new(format!("CH{}", c + 1)).color(colours.ch(c)).semibold());
                 let channel = st.ch[c];
-                st.edit_trigger_of(c, |t| ui.push_id(c, |ui| condition_column(ui, c, t, &channel, meas[c])));
+                let colour = if channel.on { colours.ch(c) } else { pal.ink2 };
+                ui.label(RichText::new(format!("CH{}", c + 1)).color(colour).semibold());
+                ui.add_enabled_ui(channel.on, |ui| {
+                    st.edit_trigger_of(c, |t| ui.push_id(c, |ui| condition_column(ui, c, t, &channel, meas[c])));
+                });
             }
         });
         ui.label(small(tr("Each trace has its own trigger point: there is no timing between them.")));
@@ -923,10 +931,22 @@ impl OscApp {
             if t.kind == TrigKind::Video {
                 egui::Grid::new("video").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| video_rows(ui, t));
             } else if t.kind != TrigKind::Edge {
-                line(ui, if t.kind == TrigKind::Pulse { tr("Width") } else { tr("Edge time") }, |ui| {
-                    width_choices(ui, t);
-                    ui_kit::value_box(ui, LEVEL_BOX, time_value(&mut t.width, WIDTH_RANGE));
+                let what = if t.kind == TrigKind::Pulse {
+                    tr("Trigger on a pulse whose width is")
+                } else {
+                    tr("Trigger on an edge whose time is")
+                };
+                ui.label(what);
+                ui.horizontal(|ui| {
+                    let is = [
+                        (WidthIs::Longer, RichText::new(tr("Longer than"))),
+                        (WidthIs::Equal, RichText::new(tr("About"))),
+                        (WidthIs::Shorter, RichText::new(tr("Shorter than"))),
+                    ];
+                    ui_kit::segmented(ui, pal, &mut t.width_is, &is);
                 });
+                ui_kit::value_box(ui, LEVEL_BOX, time_value(&mut t.width, WIDTH_RANGE));
+                ui.separator();
             }
             holdoff_row(ui, &mut t.holdoff);
             ui_kit::toggle_row(ui, pal, auto_level, tr("Keep on the signal")).on_hover_text(tr(

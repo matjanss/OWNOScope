@@ -108,24 +108,27 @@ impl OscApp {
             let c = v.channel.min(1);
             let unit = self.s.settings.ch[c].unit();
             let e = &v.eye;
-            let or_dash = |v: Option<f64>, unit: &str| v.map_or("--".into(), |v| fmt_si(v, unit));
+            let or_dash = |v: Option<f64>, unit: &str| fmt_steady(v.unwrap_or(f64::NAN), unit);
             let readings = |ui: &mut Ui| {
                 egui::Grid::new("eye readings").num_columns(4).spacing([12.0, 4.0]).show(ui, |ui| {
                     let bit = e.unit.mean();
                     let items = [
-                        (tr("Bit rate"), format!("{:.1} bit/s", 1.0 / bit)),
-                        (tr("Bits"), format!("{} in {} captures", e.high.count + e.low.count, e.captures)),
+                        (tr("Bit rate"), format!("{:>10.1} bit/s", 1.0 / bit)),
+                        (tr("Bits"), format!("{:>6} in {:>5} captures", e.high.count + e.low.count, e.captures)),
                         (tr("Eye height"), or_dash(e.height(), unit)),
                         (
                             tr("Eye width"),
                             e.width().map_or("--".into(), |w| {
-                                format!("{} ({:.0} % of a bit)", fmt_si(w, "s"), 100.0 * w / bit)
+                                format!("{} ({:>3.0} % of a bit)", fmt_steady(w, "s"), 100.0 * w / bit)
                             }),
                         ),
-                        (tr("Jitter RMS"), fmt_si(e.jitter.std(), "s")),
-                        (tr("Jitter peak to peak"), fmt_si(e.jitter.max - e.jitter.min, "s")),
-                        (tr("Levels"), format!("{} / {}", fmt_si(e.low.mean(), unit), fmt_si(e.high.mean(), unit))),
-                        ("Q", e.q().map_or("--".into(), |q| format!("{q:.1}"))),
+                        (tr("Jitter RMS"), fmt_steady(e.jitter.std(), "s")),
+                        (tr("Jitter peak to peak"), fmt_steady(e.jitter.max - e.jitter.min, "s")),
+                        (
+                            tr("Levels"),
+                            format!("{} / {}", fmt_steady(e.low.mean(), unit), fmt_steady(e.high.mean(), unit)),
+                        ),
+                        ("Q", e.q().map_or("--".into(), |q| format!("{q:>6.1}"))),
                     ];
                     for (i, (name, value)) in items.into_iter().enumerate() {
                         ui_kit::name(ui, ui_pal, name);

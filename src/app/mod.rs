@@ -2645,7 +2645,7 @@ mod tests {
         for _ in 0..4 {
             ui.frame(&mut app, Vec::new());
         }
-        let sources = ["CH1", "CH2", "Ext"];
+        let sources = ["CH1", "CH2", "Ext/Multi"];
         let modes = [("Auto", TrigMode::Auto), ("Normal", TrigMode::Normal), ("Single", TrigMode::Single)];
         let edges = [("↑ Rising", Slope::Rising), ("↓ Falling", Slope::Falling)];
         for (i, source) in sources.iter().enumerate() {

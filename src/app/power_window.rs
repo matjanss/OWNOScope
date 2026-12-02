@@ -120,7 +120,7 @@ impl OscApp {
                         let Some(r) = shown[c].and_then(power::ripple) else { continue };
                         ui.label(RichText::new(st.channel_label(c)).color(ui_colours.ch(c)));
                         for value in [r.mean, r.ac_rms, r.peak_to_peak] {
-                            ui.monospace(fmt_si(value, st.ch[c].unit()));
+                            ui.monospace(fmt_steady(value, st.ch[c].unit()));
                         }
                         ui.end_row();
                     }
@@ -164,14 +164,15 @@ impl OscApp {
                             }
                             Some(p) => {
                                 egui::Grid::new("power").num_columns(4).spacing([16.0, 3.0]).show(ui, |ui| {
-                                    let ratio = |v: Option<f64>| v.map_or("--".into(), |v| format!("{v:.3}"));
+                                    let ratio =
+                                        |v: Option<f64>| v.map_or(format!("{:>6}", "--"), |v| format!("{v:>6.3}"));
                                     let items = [
-                                        (tr("Real"), fmt_si(p.real, "W")),
-                                        (tr("Apparent"), fmt_si(p.apparent, "VA")),
-                                        (tr("Reactive"), fmt_si(p.reactive, "var")),
+                                        (tr("Real"), fmt_steady(p.real, "W")),
+                                        (tr("Apparent"), fmt_steady(p.apparent, "VA")),
+                                        (tr("Reactive"), fmt_steady(p.reactive, "var")),
                                         (tr("Power factor"), ratio(p.factor)),
-                                        (tr("Voltage RMS"), fmt_si(p.volts_rms, "V")),
-                                        (tr("Current RMS"), fmt_si(p.amps_rms, "A")),
+                                        (tr("Voltage RMS"), fmt_steady(p.volts_rms, "V")),
+                                        (tr("Current RMS"), fmt_steady(p.amps_rms, "A")),
                                         (tr("Cos φ of fundamentals"), ratio(p.displacement)),
                                     ];
                                     for (k, (name, value)) in items.into_iter().enumerate() {
@@ -213,9 +214,9 @@ impl OscApp {
                 };
                 let unit = st.ch[c].unit();
                 ui.monospace(format!(
-                    "{}   fundamental {} RMS   THD {:.2} %   {} periods",
-                    fmt_si(h.fundamental_hz, "Hz"),
-                    fmt_si(h.list[0].rms, unit),
+                    "{}   fundamental {} RMS\nTHD {:>6.2} %   {:>3} periods",
+                    fmt_steady(h.fundamental_hz, "Hz"),
+                    fmt_steady(h.list[0].rms, unit),
                     100.0 * h.thd,
                     h.periods
                 ));
@@ -254,9 +255,9 @@ impl OscApp {
                     egui::Grid::new("harmonics").num_columns(4).striped(true).spacing([16.0, 2.0]).show(ui, |ui| {
                         for x in &h.list {
                             ui.monospace(x.number.to_string());
-                            ui.monospace(fmt_si(x.number as f64 * h.fundamental_hz, "Hz"));
-                            ui.monospace(fmt_si(x.rms, unit));
-                            ui.monospace(format!("{:.2} %", 100.0 * x.rms / h.list[0].rms));
+                            ui.monospace(fmt_steady(x.number as f64 * h.fundamental_hz, "Hz"));
+                            ui.monospace(fmt_steady(x.rms, unit));
+                            ui.monospace(format!("{:>6.2} %", 100.0 * x.rms / h.list[0].rms));
                             ui.end_row();
                         }
                     });

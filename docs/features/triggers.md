@@ -10,11 +10,12 @@ screen every time (the **trigger point**, marked by the triangle above the scree
 ## Basics
 
 In the **Regular** tab of the Trigger card. Holdoff, the width of a pulse, the time of a
-slope and the video settings are behind its three dots:
+slope and the video settings are behind its three dots ("Trigger on a pulse whose width
+is" or "Trigger on an edge whose time is", then the comparison and the time):
 
 | Setting | Meaning |
 | --- | --- |
-| Source | Which signal is watched: CH1, CH2 or [Ext](#external); for both at once see [Alternate](#alternate) |
+| Source | Which signal is watched: CH1, CH2 or [Ext/Multi](#external) (a channel that is off is greyed); for both at once see [Alternate](#alternate) |
 | Mode | **Auto**, **Normal** or **Single**, see below |
 | Type | What to look for: Edge, Pulse, Slope or Video |
 | Level | The voltage the signal has to cross. Drag the orange marker right of the screen, or press H for half way up the signal. Up to five divisions from the centre |
@@ -89,8 +90,8 @@ Normal mode, and please report what happens.
 
 ## External
 
-Choose **Ext** as the source to trigger on an edge (rising or falling) of a logic signal
-at the multi port, with Auto, Normal and Single and the holdoff. Use it when both
+Choose **Ext/Multi** as the source to trigger on an edge (rising or falling) of a logic
+signal at the multi port, the only type it has, with Auto, Normal and Single and the holdoff. Use it when both
 channels are busy and another signal marks the moment you want.
 
 No channel shows that signal, so the trigger point on screen is where the scope puts it,

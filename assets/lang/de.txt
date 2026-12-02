@@ -466,9 +466,6 @@ Flanke
 Edge nearest the trigger point → next edge, both at 50 % of the signal. Statistics collect over every triggered capture.
 Flanke am nächsten zum Triggerpunkt → nächste Flanke, beide bei 50 % des Signals. Die Statistik sammelt über jede getriggerte Erfassung.
 
-Edge time
-Flankenzeit
-
 Either
 Egal
 
@@ -504,9 +501,6 @@ Jeder Abtastwert, ohne Lücken
 
 Export
 Exportieren
-
-Ext
-Ext
 
 Eye diagram…
 Augendiagramm…
@@ -2500,3 +2494,12 @@ Dekodierte Liste
 
 Preferences
 Einstellungen
+
+Ext/Multi
+Ext/Multi
+
+Trigger on a pulse whose width is
+Auf einen Puls triggern, dessen Breite
+
+Trigger on an edge whose time is
+Auf eine Flanke triggern, deren Dauer

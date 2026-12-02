@@ -385,7 +385,7 @@ impl OscApp {
                                 ));
                             });
                             reset = ui.button(tr("Reset")).clicked();
-                            ui.label(fill(tr("{} captures"), &[&self.bode.transfer.count]));
+                            ui.monospace(fill(tr("{} captures"), &[&format!("{:>5}", self.bode.transfer.count)]));
                         });
                     }
                     Source::Sweep => {
@@ -436,8 +436,8 @@ impl OscApp {
                             match self.bode.reading {
                                 Ok(t) => ui.label(
                                     RichText::new(format!(
-                                        "Now {}   {:+.2} dB   {:+.1}°",
-                                        fmt_si(t.hz, "Hz"),
+                                        "Now {}   {:>+7.2} dB   {:>+6.1}°",
+                                        fmt_steady(t.hz, "Hz"),
                                         t.point().gain_db,
                                         t.phase_deg
                                     ))

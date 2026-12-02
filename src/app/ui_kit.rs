@@ -58,7 +58,7 @@ pub(super) fn segmented<T: PartialEq + Copy>(
     value: &mut T,
     options: &[(T, RichText)],
 ) -> bool {
-    segmented_in(ui, pal, value, options, &[], false)
+    segmented_in(ui, pal, value, options, &[], &[], false)
 }
 
 /// Like `segmented`, with a tooltip for each choice (an empty one for none).
@@ -69,7 +69,19 @@ pub(super) fn segmented_hints<T: PartialEq + Copy>(
     options: &[(T, RichText)],
     hints: &[&str],
 ) -> bool {
-    segmented_in(ui, pal, value, options, hints, false)
+    segmented_in(ui, pal, value, options, hints, &[], false)
+}
+
+/// `segmented_wide` where `offered` says which choices can be taken: the others are
+/// greyed.
+pub(super) fn segmented_wide_offered<T: PartialEq + Copy>(
+    ui: &mut Ui,
+    pal: &Palette,
+    value: &mut T,
+    options: &[(T, RichText)],
+    offered: &[bool],
+) -> bool {
+    segmented_in(ui, pal, value, options, &[], offered, true)
 }
 
 /// Like `segmented`, over the whole width, the choices equally wide.
@@ -79,7 +91,7 @@ pub(super) fn segmented_wide<T: PartialEq + Copy>(
     value: &mut T,
     options: &[(T, RichText)],
 ) -> bool {
-    segmented_in(ui, pal, value, options, &[], true)
+    segmented_in(ui, pal, value, options, &[], &[], true)
 }
 
 /// `segmented_wide` with a tooltip for each choice.
@@ -90,7 +102,7 @@ pub(super) fn segmented_wide_hints<T: PartialEq + Copy>(
     options: &[(T, RichText)],
     hints: &[&str],
 ) -> bool {
-    segmented_in(ui, pal, value, options, hints, true)
+    segmented_in(ui, pal, value, options, hints, &[], true)
 }
 
 fn segmented_in<T: PartialEq + Copy>(
@@ -99,6 +111,7 @@ fn segmented_in<T: PartialEq + Copy>(
     value: &mut T,
     options: &[(T, RichText)],
     hints: &[&str],
+    offered: &[bool],
     wide: bool,
 ) -> bool {
     let mut changed = false;
@@ -122,14 +135,20 @@ fn segmented_in<T: PartialEq + Copy>(
             }
             ui.horizontal(|ui| {
                 for (i, (v, text)) in options.iter().enumerate() {
-                    let chosen = *value == *v;
-                    let text = if chosen { text.clone().color(pal.accent) } else { text.clone() };
+                    let there = offered.get(i).copied().unwrap_or(true);
+                    let chosen = *value == *v && there;
+                    let text = match (there, chosen) {
+                        // Its own colour would make it look as if it could be taken.
+                        (false, _) => text.clone().color(pal.ink2),
+                        (true, true) => text.clone().color(pal.accent),
+                        (true, false) => text.clone(),
+                    };
                     let button = egui::Button::new(text)
                         .fill(if chosen { pal.accent_soft } else { Color32::TRANSPARENT })
                         .stroke(Stroke::NONE)
                         .corner_radius(CornerRadius::same(RADIUS - 2))
                         .min_size(vec2(each, HEIGHT - 8.0));
-                    let mut response = ui.add(button);
+                    let mut response = ui.add_enabled(there, button);
                     if let Some(hint) = hints.get(i).filter(|h| !h.is_empty()) {
                         response = response.on_hover_text(*hint);
                     }
@@ -543,6 +562,12 @@ pub(super) fn select(
     .inner
 }
 
+/// The size of the words on buttons here, for the controls that lay out their own.
+fn text_size(ui: &Ui) -> f32 {
+    let style = ui.style();
+    style.override_font_id.as_ref().map_or_else(|| egui::TextStyle::Button.resolve(style).size, |f| f.size)
+}
+
 /// A button of `width` with its text and a down arrow in the middle, that opens a list of
 /// choices. A long text gets smaller before it loses the end.
 pub(super) fn choice_button(ui: &mut Ui, width: f32, text: &str) -> Response {
@@ -550,7 +575,7 @@ pub(super) fn choice_button(ui: &mut Ui, width: f32, text: &str) -> Response {
     let ink = Color32::PLACEHOLDER;
     let arrow = FontId::new(ARROW, icons::family());
     let wide = |size: f32| ui.painter().layout_no_wrap(text.to_string(), FontId::proportional(size), ink).size().x;
-    let mut size = 14.0;
+    let mut size = text_size(ui);
     while size > 11.0 && wide(size) + ARROW + 6.0 > width {
         size -= 0.5;
     }
@@ -600,7 +625,7 @@ pub(super) fn type_or_pick(
     // A long value gets smaller before it loses its end.
     let wide =
         |size: f32| ui.painter().layout_no_wrap(text.clone(), FontId::proportional(size), Color32::WHITE).size().x;
-    let mut size = 14.0;
+    let mut size = text_size(ui);
     while size > 11.0 && wide(size) + 6.0 > words.width() {
         size -= 0.5;
     }

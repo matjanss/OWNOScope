@@ -153,7 +153,10 @@ impl OscApp {
             line(ui, tr("Channel"), |ui| {
                 for ch in 0..2 {
                     let name = RichText::new(format!("CH{}", ch + 1)).color(colours.ch(ch));
-                    ui.selectable_value(&mut c.channel, ch, name);
+                    let on = self.s.settings.ch[ch].on;
+                    if ui.add_enabled(on, egui::Button::selectable(c.channel == ch, name)).clicked() {
+                        c.channel = ch;
+                    }
                 }
             });
         }

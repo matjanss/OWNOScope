@@ -174,7 +174,7 @@ impl OscApp {
                 if let Some(d) = self.frame.as_ref().and_then(|f| f.ch.iter().flatten().next()) {
                     more.push(format!("{:.1} kpts", d.len() as f64 / 1000.0));
                 }
-                more.push(format!("{:.0} fps", self.fps));
+                more.push(format!("{:>2.0} fps", self.fps));
                 let model = info.split(" · ").next().unwrap_or(info).to_string();
                 if waiting && self.st().running {
                     let what = if self.soft_on { tr("software trigger") } else { tr("trigger") };
@@ -196,7 +196,7 @@ impl OscApp {
                 (pal.trigger, tr("Looking for the scope… plug it in").into(), vec![], String::new())
             }
             _ if source == Some(SourceKind::Demo) || self.st().source != SourcePref::Scope => {
-                let more = vec![format!("{:.0} fps", self.fps)];
+                let more = vec![format!("{:>2.0} fps", self.fps)];
                 (pal.demo, tr("DEMO SIGNAL — no scope connected").into(), more, String::new())
             }
             _ => (pal.trigger, tr("Looking for the scope…").into(), vec![], String::new()),

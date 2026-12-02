@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::acquisition::Frame;
-use crate::settings::{Slope, fmt_si, fmt_unit};
+use crate::settings::{Slope, fmt_si, fmt_steady, fmt_unit};
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct ChanMeas {
@@ -149,6 +149,18 @@ impl Metric {
     }
 
     /// `unit` is that of the trace: volts, amps or that of a math trace.
+    /// `format_in` with a fixed number of characters (see `fmt_steady`).
+    pub fn steady_in(self, v: f64, unit: &str) -> String {
+        match self {
+            Metric::Frequency => fmt_steady(v, "Hz"),
+            Metric::Period | Metric::PosWidth | Metric::NegWidth | Metric::Rise | Metric::Fall => fmt_steady(v, "s"),
+            Metric::Duty | Metric::NegDuty | Metric::Overshoot | Metric::Preshoot => format!("{:>6.1} %", v * 100.0),
+            Metric::Phase => format!("{v:>6.1}°"),
+            Metric::Crest | Metric::PowerFactor => format!("{v:>6.3}"),
+            _ => fmt_steady(v, unit),
+        }
+    }
+
     pub fn format_in(self, v: f64, unit: &str) -> String {
         match self {
             Metric::Frequency => fmt_si(v, "Hz"),
