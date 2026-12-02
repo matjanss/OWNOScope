@@ -660,6 +660,14 @@ on another program's captures of real signals (TESTPLAN.md), which led to fixes.
       Read all of that program's sample files; a file of ours has not been opened in
       it (Windows program).
 
+## Closed without a fix
+Seen once and not again (closed 2026-12-02). If one comes back, it gets a new item in
+TODO.md.
+- Bench case "scpi over tcp" read CH2's square wave at 4.32 Vpp for 3.3 (2026-11-30, in
+  a full run; three runs alone passed)
+- Bench case "auto ranging" reported "1 changes to settings that fitted" (2026-12-01,
+  in a full run; eight runs alone passed)
+
 ## Platforms and project
 
 - [x] Initial git commit; ignore `shots/`

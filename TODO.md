@@ -24,47 +24,73 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 
 | Run | Subject | Needs |
 | --- | --- | --- |
-| – | Nothing is waiting: new runs come from the Backlog | |
+| 23 | Auto set bugs | Scope, generator |
+| 24 | Opening the scope | Scope |
+| 25 | Bode sweep and generator bugs | Scope, generator |
+| 26 | Shaky bench cases | Scope, generator; a resistor divider for one item |
+| 27 | Notice of a new release | Network |
 
-## Blocked
-Not to be built, and not part of "the next run", until the user says there is a valid
-reason (decided 2026-11-30).
+A bug that turns out to be a single freak occurrence is closed, not chased: move it to
+"Closed without a fix" in DONE.md. If it comes back, it gets a new item (decided
+2026-12-02).
 
-### Run 16: bugs and shaky bench cases
-Put aside on 2026-12-02, to be looked at later.
-Of little weight, some perhaps no bugs at all; the auto set ones are well known (decided
-2026-11-30).
-- [ ] Bug: a Bode sweep with nothing on CH2 plots noise (about -100 dB, random phase)
-      without saying so; the bench wiring does this, as the sweep drives only generator
-      output 1. Stop with "no signal on CH2" instead, without mistaking a deep stopband
-      for it, and offer to drive output 2 as well as a self-test
+### Run 23: auto set bugs
 - [ ] Bug: auto set can take noise on an idle channel for a signal. With 3.3 V, 1 kHz
       on CH2 and CH1 idle (0.4 Vpp crosstalk), 20 runs: 12 right, 4 left CH1 overloaded
       at 20 mV/div, 4 triggered on CH1 (once "locked" to 16.67 MHz). `is_signal` in
       `src/autoset.rs` accepts anything from 30 mVpp; consider the size relative to the
-      other channel. Bench case
-      "auto set on CH2" fails now and then because of it
+      other channel. Bench case "auto set on CH2" fails now and then because of it
 - [ ] Bug: auto set sometimes leaves a fast signal overloaded (100 kHz from the
       generator, about 1 run in 8). At 10 ms/div the signal is sampled at 50 kS/s and
       aliases to a few hertz, so a capture can show only part of its swing. Look at the
-      fitted ranges again when the channel clips. Bench case
-      "auto set 100000 Hz" fails now and then because of it
-- [ ] Seen once: opening the scope straight after another program used it ended in
-      "USB read failed: device disconnected" (probably the kernel's serial driver
-      coming back). Try again before giving up. Not rare: 5 of 24 bench starts in
-      quick succession on 2026-12-01
-- [ ] Bench case "averaging" fails now and then: the 100 kHz sine with Average 16 keeps
-      94 to 97 % of its size, and the limit is 95 % (ten samples a period, aligned to
-      whole samples). Align finer for this, or widen the limit
-- [ ] Bench case "auto ranging" failed once in a full run (2026-12-01, "1 changes to
-      settings that fitted"); eight runs alone passed
-- [ ] Bench case "scpi over tcp" once read CH2's square wave at 4.32 Vpp for 3.3
-      (2026-11-30, in the full run; three runs alone passed). Find out whether auto set
-      left a range or a capture was taken while settling
-- [ ] Bench case "can extended" fails a third to half of the time with "the bit rate was
-      not found" (2026-11-30, also on the build from before runs 9 to 11). Find out
-      whether the decoder's rate search or the captured stretch is at fault
+      fitted ranges again when the channel clips. Bench case "auto set 100000 Hz" fails
+      now and then because of it
+
+### Run 24: opening the scope
+- [ ] Bug: opening the scope straight after another program used it can end in "USB
+      read failed: device disconnected" (probably the kernel's serial driver coming
+      back; 5 of 24 bench starts in quick succession on 2026-12-01). Try again before
+      giving up
+- [ ] Bug: after a program was stopped while the scope streamed, the next start said
+      "unexpected flash header 0xd6d6" (seen twice, 2026-11-30). Drain the USB pipe
+      when opening
+
+### Run 25: Bode sweep and generator bugs
+- [ ] Bug: a Bode sweep with an unrelated signal on CH2 (found 2026-11-30 with the 5 V
+      probe compensation square) never ends: each change of range starts the point's
+      time limit afresh, and the ranges go back and forth. Give a point a limit that
+      range changes do not move
+- [ ] Bug: a Bode sweep with nothing on CH2 plots noise (about -100 dB, random phase)
+      without saying so; the bench wiring does this, as the sweep drives only generator
+      output 1. Stop with "no signal on CH2" instead, without mistaking a deep stopband
+      for it, and offer to drive output 2 as well as a self-test
+- [ ] Bug: the signal generator's firmware aborts and reboots on `run` with a long
+      pattern (found 2026-12-02): 2000 changes play, 2400 and more crash, though
+      `tools/siggen/README.md` allows 4000
+
+### Run 26: shaky bench cases
+First repeat each case alone to see how often it fails. One that does not fail again
+is closed.
+- [ ] "can extended" fails a third to half of the time with "the bit rate was not
+      found" (also on the build from before runs 9 to 11). Find out whether the
+      decoder's rate search or the captured stretch is at fault
+- [ ] "averaging" fails now and then: the 100 kHz sine with Average 16 keeps 94 to
+      97 % of its size, and the limit is 95 % (ten samples a period, aligned to whole
+      samples). Align finer for this, or widen the limit
+- [ ] "power readings" fails now and then (49.89 Hz read for 50, on Linux and FreeBSD)
 - [ ] More bench cases: sensitivities and small signals (needs a resistor divider)
+
+### Run 27: notice of a new release
+- [ ] Check the latest release version on GitHub (asked 2026-12-02): when a newer one
+      than the running version is out, show a notification, with a link to it. No
+      automatic update (nothing downloaded or installed). A preference in Settings says
+      whether to check. To settle when built: what that preference is before the user has
+      chosen (the check goes out on the network: asking first, as the firmware download
+      does, would fit)
+
+## Blocked
+Not to be built, and not part of "the next run", until the user says there is a valid
+reason (decided 2026-11-30).
 
 ### Run 17: writing calibration data to the scope (USB)
 Calibration is applied on the fly from the files in the user folder, so nothing needs to
@@ -74,23 +100,9 @@ spoil the factory values.
       a mistake could spoil the factory values)
 
 ## Backlog
-Not yet in a run. The rest was placed in runs 8 to 17 on 2026-11-30 (17 is blocked).
+Not yet in a run.
 
-- [ ] Check the latest release version on GitHub (asked 2026-12-02): when a newer one
-      than the running version is out, show a notification, with a link to it. No
-      automatic update (nothing downloaded or installed). A preference in Settings says
-      whether to check. To settle when built: what that preference is before the user has
-      chosen (the check goes out on the network: asking first, as the firmware download
-      does, would fit)
-- [ ] Bug: a Bode sweep with an unrelated signal on CH2 (found 2026-11-30 with the 5 V
-      probe compensation square) never ends: each change of range starts the point's
-      time limit afresh, and the ranges go back and forth. Give a point a limit that
-      range changes do not move
-- [ ] Seen after a program was stopped while the scope streamed: the next start said
-      "unexpected flash header 0xd6d6". Drain the USB pipe when opening
-- [ ] Bug: the signal generator's firmware aborts and reboots on `run` with a long
-      pattern (found 2026-12-02): 2000 changes play, 2400 and more crash, though
-      `tools/siggen/README.md` allows 4000
+Nothing waiting.
 
 ## Platforms and project
 - [ ] Verify USB access on Windows with WinUSB
