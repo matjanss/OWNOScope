@@ -1,37 +1,35 @@
 //! Top bar: run controls and connection status.
 
+use super::ui_kit::{self, icon_button};
 use super::*;
 use crate::lang::{fill, tr};
 
 impl OscApp {
     pub(super) fn top_bar(&mut self, ui: &mut Ui) {
+        let pal = self.ui_pal();
         ui.horizontal(|ui| {
-            self.wordmark.show(ui);
-            ui.separator();
+            ui.spacing_mut().item_spacing.x = 6.0;
+            self.mark.show(ui, 24.0);
+            ui.add_space(4.0);
             let running = self.st().running;
-            let (txt, col) =
-                if running { (tr("■ Stop"), self.ui_pal().stop) } else { (tr("▶ Run"), self.ui_pal().run) };
-            if ui
-                .add(
-                    egui::Button::new(RichText::new(txt).semibold().color(Color32::WHITE))
-                        .fill(col)
-                        .stroke(egui::Stroke::NONE)
-                        .min_size(vec2(84.0, 26.0)),
-                )
+            let (icon, txt, col) =
+                if running { (icons::STOP, tr("Stop"), pal.stop) } else { (icons::PLAY, tr("Run"), pal.run) };
+            if ui_kit::text_button(ui, Some(icon), txt, Some(col))
                 .on_hover_text(tr("Start or stop live capture (space bar)"))
                 .clicked()
             {
                 self.toggle_run();
             }
-            if ui
-                .add(egui::Button::new(tr("Single")).min_size(vec2(60.0, 26.0)))
+            if ui_kit::text_button(ui, None, tr("Single"), None)
                 .on_hover_text(tr("Capture one triggered frame, then stop (S)"))
                 .clicked()
             {
                 self.single();
             }
+            let can_force = self.can_force();
             if ui
-                .add_enabled(self.can_force(), egui::Button::new(tr("Force")).min_size(vec2(52.0, 26.0)))
+                .add_enabled_ui(can_force, |ui| ui_kit::text_button(ui, Some(icons::LIGHTNING), tr("Force"), None))
+                .inner
                 .on_hover_text(tr("Capture now without waiting for the trigger (F)"))
                 .on_disabled_hover_text(tr("For Normal and Single mode while running: Auto captures by itself"))
                 .clicked()
@@ -39,18 +37,19 @@ impl OscApp {
                 self.force_trigger();
             }
             let busy = self.auto.is_some();
-            if ui
-                .add(
-                    egui::Button::new(if busy { tr("Cancel auto set") } else { tr("Auto set") })
-                        .min_size(vec2(70.0, 26.0)),
-                )
-                .on_hover_text(tr("Find V/div, time/div and trigger level for the signals on the inputs (A)"))
-                .clicked()
+            if ui_kit::text_button(
+                ui,
+                Some(icons::MAGIC_WAND),
+                if busy { tr("Cancel auto set") } else { tr("Auto set") },
+                None,
+            )
+            .on_hover_text(tr("Find V/div, time/div and trigger level for the signals on the inputs (A)"))
+            .clicked()
             {
                 self.toggle_auto_set();
             }
-            ui.separator();
-            ui.menu_button(tr("File"), |ui| {
+            ui.add_space(6.0);
+            ui.menu_button(format!("{}  {}", icons::FOLDER_OPEN, tr("File")), |ui| {
                 if ui
                     .button(tr("Open capture…"))
                     .on_hover_text(tr(
@@ -133,14 +132,24 @@ impl OscApp {
                     self.open_calibration();
                 }
             });
-            if ui.button(tr("Device log")).clicked() {
-                self.show_log = !self.show_log;
-            }
-            if ui.button(tr("Keys")).on_hover_text(tr("Keyboard shortcuts (F1)")).clicked() {
-                self.show_keys = !self.show_keys;
-            }
+            ui.menu_button(format!("{}  {}", icons::WRENCH, tr("Tools")), |ui| self.tools_menu(ui));
 
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                ui.menu_button(icons::QUESTION, |ui| {
+                    if ui.button(tr("Keyboard shortcuts")).on_hover_text(tr("Keyboard shortcuts (F1)")).clicked() {
+                        self.show_keys = !self.show_keys;
+                    }
+                    if ui.button(tr("Device log")).clicked() {
+                        self.show_log = !self.show_log;
+                    }
+                    if ui.button(tr("About OWNO Scope")).clicked() {
+                        self.show_settings = true;
+                        self.prefs_section = theme::Section::About;
+                    }
+                });
+                if icon_button(ui, pal, icons::GEAR, tr("Settings…"), self.show_settings).clicked() {
+                    self.show_settings = !self.show_settings;
+                }
                 ui.label(RichText::new(format!("{:.0} fps", self.fps)).weak().monospace());
                 let status = self.shared.status.lock().unwrap().clone();
                 let waiting = self.shared.waiting.load(Ordering::Relaxed);
@@ -176,7 +185,14 @@ impl OscApp {
                         }
                     }
                 };
-                ui.add(egui::Label::new(RichText::new(text).color(color).semibold()).truncate());
+                egui::Frame::NONE
+                    .fill(pal.card)
+                    .stroke(egui::Stroke::new(1.0, pal.line))
+                    .corner_radius(egui::CornerRadius::same(255))
+                    .inner_margin(egui::Margin::symmetric(12, 4))
+                    .show(ui, |ui| {
+                        ui.add(egui::Label::new(RichText::new(text).color(color).semibold()).truncate());
+                    });
             });
         });
     }

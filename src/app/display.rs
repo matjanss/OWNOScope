@@ -290,78 +290,75 @@ impl OscApp {
     }
 
     pub(super) fn display_box(&mut self, ui: &mut Ui) {
-        egui::CollapsingHeader::new(RichText::new(tr("Display")).semibold())
-            .id_salt("Display")
-            .default_open(cfg!(test))
-            .show(ui, |ui| {
-                let captures = self.screen.raster.captures();
-                egui::Grid::new("disp").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
-                    ui.label(tr("Traces"));
-                    ui.horizontal(|ui| {
-                        ui.selectable_value(&mut self.s.dots, false, tr("Lines"));
-                        ui.selectable_value(&mut self.s.dots, true, tr("Dots"))
-                            .on_hover_text(tr("Only the samples, with nothing drawn between them"));
-                    });
-                    ui.end_row();
-                    ui.label(tr("Persistence"));
-                    egui::ComboBox::from_id_salt("persist")
-                        .width(130.0)
-                        .selected_text(persist_text(self.s.persist))
-                        .show_ui(ui, |ui| {
-                            for p in Persist::all() {
-                                ui.selectable_value(&mut self.s.persist, p, persist_text(p));
-                            }
-                        })
-                        .response
-                        .on_hover_text(tr("How long earlier captures stay on the screen"));
-                    ui.end_row();
-                    ui.label(tr("Colour by rate"));
-                    ui.add_enabled(self.s.persist != Persist::Off, egui::Checkbox::new(&mut self.s.graded, ""))
-                        .on_hover_text(tr(
-                            "Colour each place by how often the signal goes through it: blue rarely, red always",
-                        ))
-                        .on_disabled_hover_text(tr("Needs persistence"));
-                    ui.end_row();
-                    ui.label(tr("Grid"));
-                    let mut percent = self.s.grid * 100.0;
-                    if ui.add(egui::Slider::new(&mut percent, 0.0..=200.0).suffix(" %").fixed_decimals(0)).changed() {
-                        self.s.grid = percent / 100.0;
-                    }
-                    ui.end_row();
-                    ui.label(tr("Colours"));
-                    ui.horizontal(|ui| {
-                        // Those of the screen as it is now: dark and light each have a set.
-                        let (colours, standard) = if self.screen_pal().dark {
-                            (&mut self.s.colours, Colours::default())
-                        } else {
-                            (&mut self.s.light_colours, Colours::light())
-                        };
-                        for c in 0..2 {
-                            ui.color_edit_button_srgb(&mut colours.channels[c]).on_hover_text(format!("CH{}", c + 1));
-                        }
-                        ui.color_edit_button_srgb(&mut colours.math).on_hover_text(tr("Math"));
-                        if ui.small_button(tr("Standard")).clicked() {
-                            *colours = standard;
-                        }
-                    });
-                    ui.end_row();
+        ui_kit::card(ui, self.ui_pal(), "Display", RichText::new(tr("Display")).semibold(), cfg!(test), |ui| {
+            let captures = self.screen.raster.captures();
+            egui::Grid::new("disp").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
+                ui.label(tr("Traces"));
+                ui.horizontal(|ui| {
+                    ui.selectable_value(&mut self.s.dots, false, tr("Lines"));
+                    ui.selectable_value(&mut self.s.dots, true, tr("Dots"))
+                        .on_hover_text(tr("Only the samples, with nothing drawn between them"));
                 });
-                if self.uses_raster() {
-                    ui.horizontal(|ui| {
-                        if ui.button(tr("Clear")).clicked() {
-                            self.clear_persistence();
+                ui.end_row();
+                ui.label(tr("Persistence"));
+                egui::ComboBox::from_id_salt("persist")
+                    .width(130.0)
+                    .selected_text(persist_text(self.s.persist))
+                    .show_ui(ui, |ui| {
+                        for p in Persist::all() {
+                            ui.selectable_value(&mut self.s.persist, p, persist_text(p));
                         }
-                        let text = fill(tr("{} captures on screen"), &[&captures]);
-                        ui.label(RichText::new(text).weak().small());
-                    });
-                    ui.label(
-                        RichText::new(tr(
-                            "Starts again when ranges, timebase or trigger point change. XY shows the last 10.",
-                        ))
-                        .weak()
-                        .small(),
-                    );
+                    })
+                    .response
+                    .on_hover_text(tr("How long earlier captures stay on the screen"));
+                ui.end_row();
+                ui.label(tr("Colour by rate"));
+                ui.add_enabled(self.s.persist != Persist::Off, egui::Checkbox::new(&mut self.s.graded, ""))
+                    .on_hover_text(tr(
+                        "Colour each place by how often the signal goes through it: blue rarely, red always",
+                    ))
+                    .on_disabled_hover_text(tr("Needs persistence"));
+                ui.end_row();
+                ui.label(tr("Grid"));
+                let mut percent = self.s.grid * 100.0;
+                if ui.add(egui::Slider::new(&mut percent, 0.0..=200.0).suffix(" %").fixed_decimals(0)).changed() {
+                    self.s.grid = percent / 100.0;
                 }
+                ui.end_row();
+                ui.label(tr("Colours"));
+                ui.horizontal(|ui| {
+                    // Those of the screen as it is now: dark and light each have a set.
+                    let (colours, standard) = if self.screen_pal().dark {
+                        (&mut self.s.colours, Colours::default())
+                    } else {
+                        (&mut self.s.light_colours, Colours::light())
+                    };
+                    for c in 0..2 {
+                        ui.color_edit_button_srgb(&mut colours.channels[c]).on_hover_text(format!("CH{}", c + 1));
+                    }
+                    ui.color_edit_button_srgb(&mut colours.math).on_hover_text(tr("Math"));
+                    if ui.small_button(tr("Standard")).clicked() {
+                        *colours = standard;
+                    }
+                });
+                ui.end_row();
             });
+            if self.uses_raster() {
+                ui.horizontal(|ui| {
+                    if ui.button(tr("Clear")).clicked() {
+                        self.clear_persistence();
+                    }
+                    let text = fill(tr("{} captures on screen"), &[&captures]);
+                    ui.label(RichText::new(text).weak().small());
+                });
+                ui.label(
+                    RichText::new(tr(
+                        "Starts again when ranges, timebase or trigger point change. XY shows the last 10.",
+                    ))
+                    .weak()
+                    .small(),
+                );
+            }
+        });
     }
 }

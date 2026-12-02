@@ -59,13 +59,14 @@ mod spectrogram_window;
 mod spectrum_cache;
 mod theme;
 use theme::Semibold;
+mod icons;
+mod inspector;
 mod tool_window;
 mod toolbar;
-mod ui_kit;
-mod icons;
 #[cfg(test)]
 mod translations;
 mod trend;
+mod ui_kit;
 mod views;
 pub use brand::icon;
 use tool_window::tool_window;
@@ -109,6 +110,12 @@ pub struct Saved {
     colours: display::Colours,
     light_colours: display::Colours,
     appearance: theme::Appearance,
+    accent: theme::Accent,
+    density: theme::Density,
+    /// Size of the window's text and controls in per cent; 0 follows the system.
+    ui_scale: u32,
+    /// Where file dialogs start.
+    folder: Option<PathBuf>,
     /// Keep the scope screen dark when the window is light.
     dark_screen: bool,
     /// Keep the computer's screen on while the scope is connected and running.
@@ -233,6 +240,10 @@ impl Default for Saved {
             colours: Default::default(),
             light_colours: display::Colours::light(),
             appearance: Default::default(),
+            accent: Default::default(),
+            density: Default::default(),
+            ui_scale: 0,
+            folder: None,
             dark_screen: true,
             keep_screen_on: true,
             metrics: Metric::defaults(),
@@ -464,6 +475,10 @@ pub struct OscApp {
     drag: Option<Drag>,
     scroll_acc: f32,
     show_log: bool,
+    tab: inspector::Tab,
+    looked: Option<(theme::Accent, theme::Density, u32)>,
+    prefs_section: theme::Section,
+    prefs_search: String,
     show_trend: bool,
     /// The list of frequencies found by the spectrum.
     show_components: bool,
@@ -541,6 +556,7 @@ pub struct OscApp {
     show_spectrogram: bool,
     spectrogram: spectrogram_window::Spectrogram,
     wordmark: brand::Wordmark,
+    mark: brand::Mark,
     show_counter: bool,
     counter: counter_window::CounterView,
     probe_help: probe_window::ProbeHelp,
@@ -607,12 +623,14 @@ fn install_font(ctx: &egui::Context) {
     }
     let proportional = fonts.families.entry(egui::FontFamily::Proportional).or_default();
     proportional.insert(0, "Inter-Medium".into());
-    // The icons (private-use characters, so no letter is taken from Inter), then the
-    // last resort, for shapes such as the square on the Stop button.
-    proportional.push("Phosphor".into());
+    // The icons come first: Inter and egui's emoji font put pictures of their own on
+    // the same private-use characters. Phosphor has nothing else, so letters still
+    // come from Inter. The last resort is for shapes such as the square on the Stop
+    // button.
+    proportional.insert(0, "Phosphor".into());
     proportional.push("Hack".into());
-    let fallback = proportional[1..].to_vec();
-    let mut semibold = vec!["Inter-SemiBold".to_string()];
+    let fallback = proportional[2..].to_vec();
+    let mut semibold = vec!["Phosphor".to_string(), "Inter-SemiBold".to_string()];
     semibold.extend(fallback);
     fonts.families.insert(theme::semibold_family(), semibold);
     ctx.set_fonts(fonts);
@@ -661,7 +679,7 @@ impl OscApp {
         s.tidy();
         install_font(egui_ctx);
 
-        theme::install_style(egui_ctx);
+        theme::install_style(egui_ctx, s.accent, s.density);
         egui_ctx.set_theme(s.appearance.preference());
 
         let shared = Shared::new(s.settings, s.firmware_override.clone());
@@ -684,6 +702,10 @@ impl OscApp {
             drag: None,
             scroll_acc: 0.0,
             show_log: false,
+            tab: Default::default(),
+            looked: None,
+            prefs_section: Default::default(),
+            prefs_search: String::new(),
             show_trend: false,
             show_components: false,
             show_decoded: false,
@@ -735,6 +757,7 @@ impl OscApp {
             show_spectrogram: false,
             spectrogram: Default::default(),
             wordmark: Default::default(),
+            mark: Default::default(),
             show_counter: false,
             counter: Default::default(),
             probe_help: Default::default(),
@@ -1041,6 +1064,7 @@ impl OscApp {
         crate::lang::choose(self.s.language);
         // A change of appearance shows from the next frame on.
         ctx.set_theme(self.s.appearance.preference());
+        self.apply_look(&ctx);
         self.dark = ui.visuals().dark_mode;
         self.handle_screenshot(&ctx);
         self.handle_image_request(&ctx);
@@ -1078,9 +1102,12 @@ impl OscApp {
             self.top_bar(ui);
             ui.add_space(2.0);
         });
-        egui::Panel::right("side").resizable(true).default_size(300.0).min_size(260.0).show(ui, |ui| {
+        egui::Panel::left("rail").resizable(false).exact_size(44.0).show(ui, |ui| {
+            self.tool_rail(ui);
+        });
+        egui::Panel::right("side").resizable(true).default_size(450.0).min_size(380.0).show(ui, |ui| {
             ui.add_space(4.0);
-            self.side_panel(ui);
+            self.inspector(ui);
         });
         egui::Panel::bottom("bottom").show(ui, |ui| {
             self.history_bar(ui);
@@ -1214,7 +1241,7 @@ mod tests {
         output.textures_delta.clear();
         ctx.fonts_mut(|f| {
             let definitions = f.definitions();
-            assert_eq!(definitions.families[&egui::FontFamily::Proportional][0], "Inter-Medium");
+            assert_eq!(definitions.families[&egui::FontFamily::Proportional][1], "Inter-Medium");
             for font in [FontId::proportional(13.0), FontId::monospace(13.0)] {
                 let missing: String =
                     "ΩµσΔ→←↑↓↗↘×÷−±≥≤≈·…—–°²■▶◀●".chars().filter(|&c| !f.has_glyph(&font, c)).collect();
@@ -1511,7 +1538,7 @@ mod tests {
             let panel = ctx.global_style().visuals.panel_fill;
             assert_eq!(panel.r() < 128, dark);
             assert_eq!(app.screen_pal().background.r() < 128, dark);
-            assert_eq!(ctx.global_style().spacing.item_spacing, vec2(6.0, 5.0));
+            assert_eq!(ctx.global_style().spacing.item_spacing, vec2(6.0, 6.0));
         }
         app.close();
     }

@@ -733,10 +733,13 @@ impl OscApp {
 
     pub(super) fn decode_box(&mut self, ui: &mut Ui) {
         let colours = self.ui_colours();
-        egui::CollapsingHeader::new(RichText::new(tr("Serial decode")).semibold())
-            .id_salt("Serial decode")
-            .default_open(cfg!(test))
-            .show(ui, |ui| {
+        ui_kit::card(
+            ui,
+            self.ui_pal(),
+            "Serial decode",
+            RichText::new(tr("Serial decode")).semibold(),
+            cfg!(test),
+            |ui| {
                 ui.checkbox(&mut self.s.decode_on, tr("Decode"));
                 if !self.s.decode_on {
                     return;
@@ -861,7 +864,8 @@ impl OscApp {
                     ui.add(egui::Label::new(RichText::new(text).monospace().small().color(colours.ch(c))).wrap());
                 }
                 ui.label(RichText::new(tr("Decodes what is on screen. Stop to read it at leisure.")).weak().small());
-            });
+            },
+        );
     }
 
     fn uart_rows(&mut self, ui: &mut Ui) {

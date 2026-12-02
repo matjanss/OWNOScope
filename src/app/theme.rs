@@ -3,7 +3,9 @@
 
 use egui::Theme;
 
+use super::icons;
 use super::tool_window::contents;
+use super::ui_kit;
 use super::*;
 use crate::lang::tr;
 
@@ -205,24 +207,107 @@ impl Semibold for RichText {
 }
 
 /// Corner radii (UI.md Q8): controls, and cards, windows and the screen.
+/// The colour that marks state: selected, on, focused.
+#[derive(Clone, Copy, PartialEq, Debug, Default, Serialize, Deserialize)]
+pub enum Accent {
+    #[default]
+    Lime,
+    Blue,
+    Orange,
+    Mono,
+}
+
+impl Accent {
+    pub(super) const ALL: [Accent; 4] = [Accent::Lime, Accent::Blue, Accent::Orange, Accent::Mono];
+
+    pub(super) fn label(self) -> &'static str {
+        match self {
+            Accent::Lime => "Lime",
+            Accent::Blue => "Blue",
+            Accent::Orange => "Orange",
+            Accent::Mono => "Grey",
+        }
+    }
+}
+
+/// How much room the controls take.
+#[derive(Clone, Copy, PartialEq, Debug, Default, Serialize, Deserialize)]
+pub enum Density {
+    Compact,
+    #[default]
+    Comfortable,
+}
+
+impl Density {
+    pub(super) const ALL: [Density; 2] = [Density::Compact, Density::Comfortable];
+
+    pub(super) fn label(self) -> &'static str {
+        match self {
+            Density::Compact => "Compact",
+            Density::Comfortable => "Comfortable",
+        }
+    }
+}
+
+macro_rules! with_accent {
+    ($base:ident, $accent:expr, $soft:expr, $on:expr) => {
+        Palette { accent: $accent, accent_soft: $soft, on_accent: $on, ..$base }
+    };
+}
+
+const fn rgb(r: u8, g: u8, b: u8) -> Color32 {
+    Color32::from_rgb(r, g, b)
+}
+
+/// Every palette: dark and light in each accent colour.
+const DARK_BLUE: Palette = with_accent!(DARK, rgb(0x6a, 0xb0, 0xff), rgb(0x23, 0x35, 0x4d), rgb(0x08, 0x16, 0x2a));
+const DARK_ORANGE: Palette = with_accent!(DARK, rgb(0xff, 0x9f, 0x57), rgb(0x45, 0x2f, 0x1e), rgb(0x2a, 0x14, 0x04));
+const DARK_MONO: Palette = with_accent!(DARK, rgb(0xd5, 0xd9, 0xdf), rgb(0x38, 0x3d, 0x44), rgb(0x14, 0x16, 0x1a));
+const LIGHT_BLUE: Palette = with_accent!(LIGHT, rgb(0x1d, 0x5f, 0xc4), rgb(0xd9, 0xe6, 0xf8), Color32::WHITE);
+const LIGHT_ORANGE: Palette = with_accent!(LIGHT, rgb(0xa8, 0x4a, 0x00), rgb(0xf6, 0xe3, 0xd2), Color32::WHITE);
+const LIGHT_MONO: Palette = with_accent!(LIGHT, rgb(0x3a, 0x40, 0x48), rgb(0xdf, 0xe2, 0xe6), Color32::WHITE);
+
+/// All of them, for the contrast test.
+#[cfg(test)]
+pub(super) const ALL_PALETTES: [&Palette; 8] =
+    [&DARK, &LIGHT, &DARK_BLUE, &DARK_ORANGE, &DARK_MONO, &LIGHT_BLUE, &LIGHT_ORANGE, &LIGHT_MONO];
+
+/// The palette for a theme and an accent colour.
+pub(super) fn palette(dark: bool, accent: Accent) -> &'static Palette {
+    match (dark, accent) {
+        (true, Accent::Lime) => &DARK,
+        (true, Accent::Blue) => &DARK_BLUE,
+        (true, Accent::Orange) => &DARK_ORANGE,
+        (true, Accent::Mono) => &DARK_MONO,
+        (false, Accent::Lime) => &LIGHT,
+        (false, Accent::Blue) => &LIGHT_BLUE,
+        (false, Accent::Orange) => &LIGHT_ORANGE,
+        (false, Accent::Mono) => &LIGHT_MONO,
+    }
+}
+
 pub(super) const RADIUS: u8 = 7;
 pub(super) const RADIUS_CARD: u8 = 12;
 
 /// Style both of egui's themes, as it changes between them with the system.
-pub(super) fn install_style(ctx: &egui::Context) {
+pub(super) fn install_style(ctx: &egui::Context, accent: Accent, density: Density) {
+    let (row, gap) = match density {
+        Density::Compact => (22.0, 4.0),
+        Density::Comfortable => (26.0, 6.0),
+    };
     ctx.all_styles_mut(|style| {
         let sp = &mut style.spacing;
-        sp.item_spacing = vec2(6.0, 5.0);
+        sp.item_spacing = vec2(6.0, gap);
         sp.button_padding = vec2(8.0, 3.0);
-        sp.interact_size.y = 22.0;
+        sp.interact_size.y = row;
         sp.window_margin = egui::Margin::same(12);
         sp.menu_margin = egui::Margin::same(6);
         sp.slider_rail_height = 4.0;
         sp.combo_height = 300.0;
         style.interaction.tooltip_delay = 0.4;
     });
-    ctx.style_mut_of(Theme::Dark, |style| style.visuals = visuals(&DARK));
-    ctx.style_mut_of(Theme::Light, |style| style.visuals = visuals(&LIGHT));
+    ctx.style_mut_of(Theme::Dark, |style| style.visuals = visuals(palette(true, accent)));
+    ctx.style_mut_of(Theme::Light, |style| style.visuals = visuals(palette(false, accent)));
 }
 
 /// egui's style made from a palette: flat fills, hairline borders, the accent for
@@ -273,12 +358,12 @@ pub(super) fn visuals(p: &Palette) -> egui::Visuals {
 impl OscApp {
     /// Colours for the panels and windows.
     pub(super) fn ui_pal(&self) -> &'static Palette {
-        if self.dark { &DARK } else { &LIGHT }
+        palette(self.dark, self.s.accent)
     }
 
     /// Colours for the scope screen and the other plots.
     pub(super) fn screen_pal(&self) -> &'static Palette {
-        if self.dark || self.s.dark_screen { &DARK } else { &LIGHT }
+        palette(self.dark || self.s.dark_screen, self.s.accent)
     }
 
     /// Trace colours on the panels.
@@ -293,7 +378,7 @@ impl OscApp {
 
     /// Choices about the program rather than the measurement.
     pub(super) fn settings_window(&mut self, ctx: &egui::Context) {
-        tool_window("Settings").fixed([380.0, 520.0]).show(
+        tool_window("Preferences").fixed([600.0, 480.0]).show(
             self,
             ctx,
             |app| &mut app.show_settings,
@@ -301,42 +386,229 @@ impl OscApp {
         );
     }
 
+    /// Restyle the window when the accent, density or scale changed.
+    pub(super) fn apply_look(&mut self, ctx: &egui::Context) {
+        let now = (self.s.accent, self.s.density, self.s.ui_scale);
+        if self.looked == Some(now) {
+            return;
+        }
+        self.looked = Some(now);
+        install_style(ctx, now.0, now.1);
+        ctx.set_zoom_factor(if now.2 == 0 { 1.0 } else { now.2 as f32 / 100.0 });
+    }
+
+    /// A file dialog that starts in the folder chosen in Preferences.
+    pub(super) fn dialog(&self) -> rfd::FileDialog {
+        let dialog = rfd::FileDialog::new();
+        match &self.s.folder {
+            Some(f) if f.is_dir() => dialog.set_directory(f),
+            _ => dialog,
+        }
+    }
+
     fn settings_body(&mut self, ui: &mut Ui) {
-        contents(ui, |ui| {
-            ui.label(RichText::new(tr("Appearance")).semibold());
-            for a in Appearance::ALL {
-                ui.radio_value(&mut self.s.appearance, a, tr(a.label()));
-            }
-            ui.add_space(6.0);
-            ui.add_enabled(
-                self.s.appearance != Appearance::Dark,
-                egui::Checkbox::new(&mut self.s.dark_screen, tr("Keep the scope screen dark when light")),
-            )
-            .on_disabled_hover_text(tr("The screen is dark already"));
-            ui.add_space(10.0);
-            ui.label(RichText::new(tr("Language")).semibold());
-            ui.horizontal(|ui| {
-                for language in crate::lang::Language::ALL {
-                    ui.selectable_value(&mut self.s.language, language, language.label());
+        let pal = self.ui_pal();
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(icons::MAGNIFYING_GLASS).color(pal.ink2));
+            ui.add(
+                egui::TextEdit::singleline(&mut self.prefs_search)
+                    .hint_text(tr("Search the preferences"))
+                    .desired_width(f32::INFINITY),
+            );
+        });
+        ui.add_space(4.0);
+        let query = self.prefs_search.trim().to_lowercase();
+        let sections = Section::ALL;
+        let matching: Vec<Section> = sections.into_iter().filter(|s| s.matches(&query)).collect();
+        ui.horizontal_top(|ui| {
+            ui.vertical(|ui| {
+                ui.set_width(130.0);
+                for s in sections {
+                    let shown =
+                        query.is_empty() && self.prefs_section == s || !query.is_empty() && matching.contains(&s);
+                    if ui
+                        .add_sized(
+                            [130.0, 28.0],
+                            egui::Button::selectable(shown, tr(s.label())).frame_when_inactive(false),
+                        )
+                        .clicked()
+                    {
+                        self.prefs_section = s;
+                        self.prefs_search.clear();
+                    }
                 }
             });
-            ui.label(
-                RichText::new(tr("Saved files, remote commands, reports and the log stay English.")).weak().small(),
-            );
-            ui.add_space(10.0);
-            ui.label(RichText::new(tr("Computer")).semibold());
-            ui.checkbox(&mut self.s.keep_screen_on, tr("Keep the screen awake while the scope runs"))
-                .on_hover_text(tr("While the scope is connected and not stopped"));
-            if let Some(held) = &mut self.screen_awake
-                && !held.as_mut().is_some_and(crate::awake::Awake::holds)
-            {
+            ui.separator();
+            ui.vertical(|ui| {
+                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                    contents(ui, |ui| {
+                        let shown = if query.is_empty() { vec![self.prefs_section] } else { matching.clone() };
+                        if shown.is_empty() {
+                            ui.label(RichText::new(tr("Nothing matches.")).weak());
+                        }
+                        for s in shown {
+                            ui.label(RichText::new(tr(s.label())).semibold().size(15.0));
+                            ui.add_space(4.0);
+                            self.section_rows(ui, s);
+                            ui.add_space(14.0);
+                        }
+                    });
+                });
+            });
+        });
+    }
+
+    fn section_rows(&mut self, ui: &mut Ui, section: Section) {
+        let pal = self.ui_pal();
+        match section {
+            Section::Appearance => {
+                ui.label(tr("Theme"));
+                ui_kit::segmented(
+                    ui,
+                    pal,
+                    &mut self.s.appearance,
+                    &Appearance::ALL.map(|a| (a, RichText::new(tr(a.label())))),
+                );
+                ui.add_space(6.0);
+                ui.add_enabled_ui(self.s.appearance != Appearance::Dark, |ui| {
+                    ui_kit::toggle_row(ui, pal, &mut self.s.dark_screen, tr("Keep the scope screen dark when light"))
+                        .on_disabled_hover_text(tr("The screen is dark already"));
+                });
+                ui.add_space(6.0);
+                ui.label(tr("Accent colour"));
+                ui_kit::segmented(ui, pal, &mut self.s.accent, &Accent::ALL.map(|a| (a, RichText::new(tr(a.label())))));
+                ui.add_space(6.0);
+                ui.label(tr("Density"));
+                ui_kit::segmented(
+                    ui,
+                    pal,
+                    &mut self.s.density,
+                    &Density::ALL.map(|d| (d, RichText::new(tr(d.label())))),
+                );
+                ui.add_space(6.0);
+                ui.label(tr("Size of the window"));
+                ui.horizontal(|ui| {
+                    let mut auto = self.s.ui_scale == 0;
+                    if ui_kit::toggle_row(ui, pal, &mut auto, tr("Automatic")).changed() {
+                        self.s.ui_scale = if auto { 0 } else { 100 };
+                    }
+                    if self.s.ui_scale != 0 {
+                        ui.add(egui::Slider::new(&mut self.s.ui_scale, 80..=150).suffix(" %"));
+                    }
+                });
+            }
+            Section::Language => {
+                ui_kit::segmented(
+                    ui,
+                    pal,
+                    &mut self.s.language,
+                    &crate::lang::Language::ALL.map(|l| (l, RichText::new(l.label()))),
+                );
                 ui.label(
-                    RichText::new(tr("The system would not: the screen may blank.")).color(self.ui_pal().overload),
+                    RichText::new(tr("Saved files, remote commands, reports and the log stay English.")).weak().small(),
                 );
             }
-            ui.add_space(10.0);
-            self.remote_rows(ui);
-        });
+            Section::Files => {
+                ui.label(tr("Folder where file dialogs start"));
+                ui.horizontal(|ui| {
+                    let text = match &self.s.folder {
+                        Some(f) => f.display().to_string(),
+                        None => tr("The system's choice").to_string(),
+                    };
+                    ui.label(RichText::new(text).monospace().small());
+                });
+                ui.horizontal(|ui| {
+                    if ui.button(tr("Choose…")).clicked()
+                        && let Some(f) = rfd::FileDialog::new().pick_folder()
+                    {
+                        self.s.folder = Some(f);
+                    }
+                    if self.s.folder.is_some() && ui.button(tr("Use the system's choice")).clicked() {
+                        self.s.folder = None;
+                    }
+                });
+            }
+            Section::Computer => {
+                ui_kit::toggle_row(
+                    ui,
+                    pal,
+                    &mut self.s.keep_screen_on,
+                    tr("Keep the screen awake while the scope runs"),
+                )
+                .on_hover_text(tr("While the scope is connected and not stopped"));
+                if let Some(held) = &mut self.screen_awake
+                    && !held.as_mut().is_some_and(crate::awake::Awake::holds)
+                {
+                    ui.label(RichText::new(tr("The system would not: the screen may blank.")).color(pal.overload));
+                }
+                ui.add_space(10.0);
+                self.remote_rows(ui);
+            }
+            Section::About => {
+                self.wordmark.show(ui);
+                ui.add_space(6.0);
+                ui.label(format!("{} {}", tr("Version"), env!("CARGO_PKG_VERSION")));
+                ui.label(RichText::new(tr("A native viewer for the OWON VDS1022 and VDS1022i oscilloscopes.")).weak());
+                ui.add_space(6.0);
+                ui.label(RichText::new("Inter (OFL), Phosphor icons (MIT)").weak().small());
+                ui.add_space(10.0);
+                if ui
+                    .button(tr("Reset the window preferences"))
+                    .on_hover_text(tr("Theme, accent colour, density, size, language and folder"))
+                    .clicked()
+                {
+                    let d = Saved::default();
+                    self.s.appearance = d.appearance;
+                    self.s.accent = d.accent;
+                    self.s.density = d.density;
+                    self.s.ui_scale = d.ui_scale;
+                    self.s.language = d.language;
+                    self.s.folder = None;
+                    self.s.dark_screen = d.dark_screen;
+                }
+            }
+        }
+    }
+}
+
+/// The sections of the preferences.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub(super) enum Section {
+    #[default]
+    Appearance,
+    Language,
+    Files,
+    Computer,
+    About,
+}
+
+impl Section {
+    pub(super) const ALL: [Section; 5] =
+        [Section::Appearance, Section::Language, Section::Files, Section::Computer, Section::About];
+
+    pub(super) fn label(self) -> &'static str {
+        match self {
+            Section::Appearance => "Appearance",
+            Section::Language => "Language",
+            Section::Files => "Files",
+            Section::Computer => "Computer & remote",
+            Section::About => "About OWNO Scope",
+        }
+    }
+
+    /// Words that find the section besides its name.
+    fn words(self) -> &'static str {
+        match self {
+            Section::Appearance => "theme dark light accent colour color density compact size scale zoom screen",
+            Section::Language => "language deutsch german français french english",
+            Section::Files => "folder directory captures screenshots reports dialog",
+            Section::Computer => "awake sleep screen remote scpi tcp port network",
+            Section::About => "version licence license credits reset",
+        }
+    }
+
+    fn matches(self, query: &str) -> bool {
+        query.is_empty() || self.label().to_lowercase().contains(query) || self.words().contains(query)
     }
 }
 
@@ -369,9 +641,9 @@ mod tests {
                 low.push(format!("{what}: {c:.2} < {min}"));
             }
         };
-        for (name, p, colours) in
-            [("dark", &DARK, display::Colours::default()), ("light", &LIGHT, display::Colours::light())]
-        {
+        for (n, p) in ALL_PALETTES.into_iter().enumerate() {
+            let colours = if p.dark { display::Colours::default() } else { display::Colours::light() };
+            let name = &format!("{} {}", if p.dark { "dark" } else { "light" }, n);
             for (surface, bg) in
                 [("win", p.win), ("panel", p.panel), ("card", p.card), ("raised", p.raised), ("well", p.well)]
             {

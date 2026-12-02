@@ -4,8 +4,8 @@
 
 use egui::{Align2, Color32, CornerRadius, FontId, Rect, Response, RichText, Sense, Stroke, Ui, vec2};
 
-use super::theme::{Palette, RADIUS, RADIUS_CARD, Semibold};
 use super::icons;
+use super::theme::{Palette, RADIUS, RADIUS_CARD, Semibold};
 
 /// Height of a control: the window's 28 px target.
 pub(super) const HEIGHT: f32 = 28.0;
@@ -97,9 +97,20 @@ pub(super) fn icon_button(ui: &mut Ui, pal: &Palette, icon: &str, tip: &str, lit
         };
         ui.painter().rect_filled(rect, CornerRadius::same(RADIUS), fill);
         if response.has_focus() {
-            ui.painter().rect_stroke(rect, CornerRadius::same(RADIUS), Stroke::new(1.5, pal.accent), egui::StrokeKind::Inside);
+            ui.painter().rect_stroke(
+                rect,
+                CornerRadius::same(RADIUS),
+                Stroke::new(1.5, pal.accent),
+                egui::StrokeKind::Inside,
+            );
         }
-        let colour = if lit { pal.accent } else if hover { pal.ink } else { pal.ink2 };
+        let colour = if lit {
+            pal.accent
+        } else if hover {
+            pal.ink
+        } else {
+            pal.ink2
+        };
         ui.painter().text(rect.center(), Align2::CENTER_CENTER, icon, FontId::proportional(17.0), colour);
     }
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tip));
@@ -135,7 +146,12 @@ pub(super) fn toggle(ui: &mut Ui, pal: &Palette, on: &mut bool) -> Response {
     let x = if *on { rect.right() - r } else { rect.left() + r };
     ui.painter().circle_filled(egui::pos2(x, rect.center().y), r - 3.0, knob);
     if response.has_focus() {
-        ui.painter().rect_stroke(rect.expand(2.0), CornerRadius::same(r as u8 + 2), Stroke::new(1.5, pal.accent), egui::StrokeKind::Outside);
+        ui.painter().rect_stroke(
+            rect.expand(2.0),
+            CornerRadius::same(r as u8 + 2),
+            Stroke::new(1.5, pal.accent),
+            egui::StrokeKind::Outside,
+        );
     }
     response
 }
@@ -165,23 +181,17 @@ pub(super) fn stepper(
         if icon_button(ui, pal, icons::MINUS, "−", false).clicked() && *idx > 0 {
             *idx -= 1;
         }
-        egui::ComboBox::from_id_salt(id).width(ui.available_width().min(96.0) - HEIGHT).selected_text(name(*idx)).show_ui(
-            ui,
-            |ui| {
+        egui::ComboBox::from_id_salt(id)
+            .width(ui.available_width().min(96.0) - HEIGHT)
+            .selected_text(name(*idx))
+            .show_ui(ui, |ui| {
                 for i in 0..len {
                     ui.selectable_value(idx, i, name(i));
                 }
-            },
-        );
+            });
         if icon_button(ui, pal, icons::PLUS, "+", false).clicked() && *idx + 1 < len {
             *idx += 1;
         }
     });
     inner.response.rect
 }
-
-/// A small caption above or beside a group, quieter than the text.
-pub(super) fn caption(ui: &mut Ui, pal: &Palette, text: &str) {
-    ui.label(RichText::new(text).color(pal.ink2).size(11.5));
-}
-

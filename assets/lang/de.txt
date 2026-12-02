@@ -367,8 +367,6 @@ Mit dieser Stelle vergleichen
 Compensated
 Abgeglichen
 
-Computer
-Computer
 
 Copy
 Kopieren
@@ -823,8 +821,6 @@ Bleibt bis zum Speichern im Speicher
 Keyboard shortcuts (F1)
 Tastenkürzel (F1)
 
-Keys
-Tasten
 
 Language
 Sprache
@@ -2119,8 +2115,6 @@ Zoomfenster
 −Width
 −Breite
 
-■ Stop
-■ Stopp
 
 ■ Stop log
 ■ Log stoppen
@@ -2146,8 +2140,6 @@ Zoomfenster
 ▶ Play
 ▶ Abspielen
 
-▶ Run
-▶ Run
 
 ▶ Start test
 ▶ Test starten
@@ -2454,3 +2446,67 @@ Toneingang
 
 ● Sound input · 1 V is full scale, not calibrated
 ● Toneingang · 1 V ist Vollausschlag, nicht kalibriert
+
+# Run 18: the new window
+A native viewer for the OWON VDS1022 and VDS1022i oscilloscopes.
+Ein eigenständiger Betrachter für die Oszilloskope OWON VDS1022 und VDS1022i.
+About OWNO Scope
+Über OWNO Scope
+Accent colour
+Akzentfarbe
+Capture
+Aufnahme
+Choose…
+Wählen…
+Cursors & Math
+Cursor & Mathe
+Density
+Dichte
+Folder where file dialogs start
+Ordner, in dem Dateidialoge beginnen
+Keyboard shortcuts
+Tastenkürzel
+Measure
+Messen
+More
+Mehr
+Nothing matches.
+Nichts passt.
+Reset the window preferences
+Fenster-Einstellungen zurücksetzen
+Run
+Start
+Search the preferences
+Einstellungen durchsuchen
+Size of the window
+Größe des Fensters
+Stop
+Stopp
+The system's choice
+Die Wahl des Systems
+Theme
+Erscheinungsbild
+Theme, accent colour, density, size, language and folder
+Erscheinungsbild, Akzentfarbe, Dichte, Größe, Sprache und Ordner
+Tools
+Werkzeuge
+Use the system's choice
+Die Wahl des Systems verwenden
+Version
+Version
+Lime
+Limette
+Blue
+Blau
+Orange
+Orange
+Grey
+Grau
+Compact
+Kompakt
+Comfortable
+Geräumig
+Files
+Dateien
+Computer & remote
+Computer & Fernsteuerung

@@ -99,8 +99,7 @@ impl OscApp {
             self.message = Some(tr("Nothing captured yet.").into());
             return;
         };
-        let Some(path) = rfd::FileDialog::new().add_filter("CSV", &["csv"]).set_file_name("capture.csv").save_file()
-        else {
+        let Some(path) = self.dialog().add_filter("CSV", &["csv"]).set_file_name("capture.csv").save_file() else {
             return;
         };
         let csv = export::to_csv(&f, self.st());
@@ -114,7 +113,7 @@ impl OscApp {
             return;
         };
         let Some(&(_, ending, name)) = FORMATS.iter().find(|x| x.0 == format) else { return };
-        let dialog = rfd::FileDialog::new().add_filter(name, &[ending]).set_file_name(format!("capture.{ending}"));
+        let dialog = self.dialog().add_filter(name, &[ending]).set_file_name(format!("capture.{ending}"));
         let Some(path) = dialog.save_file() else { return };
         match crate::convert::convert(&f, self.st(), format) {
             Ok(bytes) => self.report_saved(&path, std::fs::write(&path, bytes)),
@@ -127,7 +126,7 @@ impl OscApp {
             self.message = Some(tr("Nothing captured yet.").into());
             return;
         };
-        let dialog = rfd::FileDialog::new().add_filter("SVG drawing", &["svg"]).set_file_name("capture.svg");
+        let dialog = self.dialog().add_filter("SVG drawing", &["svg"]).set_file_name("capture.svg");
         let Some(path) = dialog.save_file() else { return };
         let drawing = crate::picture::svg(&f, self.st(), self.s.math);
         self.report_saved(&path, std::fs::write(&path, drawing));
@@ -135,13 +134,13 @@ impl OscApp {
 
     /// Ask where to save a table, and write it there.
     pub(super) fn save_text(&mut self, text: String, name: &str) {
-        if let Some(path) = rfd::FileDialog::new().add_filter("CSV", &["csv"]).set_file_name(name).save_file() {
+        if let Some(path) = self.dialog().add_filter("CSV", &["csv"]).set_file_name(name).save_file() {
             self.report_saved(&path, std::fs::write(&path, text));
         }
     }
 
     pub(super) fn load_references(&mut self) {
-        if let Some(paths) = rfd::FileDialog::new().add_filter("CSV", &["csv"]).pick_files() {
+        if let Some(paths) = self.dialog().add_filter("CSV", &["csv"]).pick_files() {
             self.add_reference_files(&paths);
         }
     }
@@ -172,7 +171,8 @@ impl OscApp {
     }
 
     pub(super) fn open_capture(&mut self) {
-        let dialog = rfd::FileDialog::new()
+        let dialog = self
+            .dialog()
             .add_filter("Captures", &["csv", "CSV", "bin", "BIN", "cap", "CAP", "oszi", "wav", "WAV"])
             .add_filter("All files", &["*"]);
         let Some(path) = dialog.pick_file() else {
@@ -184,7 +184,7 @@ impl OscApp {
     /// Show the capture, or the series of captures, that a file holds.
     /// Choose a file of the Bode plot as the probe correction of a channel.
     pub(super) fn load_correction(&mut self, c: usize) {
-        let Some(path) = rfd::FileDialog::new().add_filter("Bode plot", &["csv"]).pick_file() else { return };
+        let Some(path) = self.dialog().add_filter("Bode plot", &["csv"]).pick_file() else { return };
         let read = std::fs::read_to_string(&path).map_err(|e| e.to_string());
         match read.and_then(|text| Correction::from_csv(&text)) {
             Ok(curve) => self.s.correction[c] = Some(Arc::new(curve)),
@@ -267,8 +267,7 @@ impl OscApp {
     }
 
     pub(super) fn save_setup(&mut self) {
-        let Some(path) = rfd::FileDialog::new().add_filter("Setup", &["json"]).set_file_name("setup.json").save_file()
-        else {
+        let Some(path) = self.dialog().add_filter("Setup", &["json"]).set_file_name("setup.json").save_file() else {
             return;
         };
         // The firmware file belongs to this computer, not to the measurement setup.
@@ -279,7 +278,7 @@ impl OscApp {
     }
 
     pub(super) fn load_setup(&mut self) {
-        let Some(path) = rfd::FileDialog::new().add_filter("Setup", &["json"]).pick_file() else {
+        let Some(path) = self.dialog().add_filter("Setup", &["json"]).pick_file() else {
             return;
         };
         match Saved::read(&path) {
@@ -300,9 +299,7 @@ impl OscApp {
     }
 
     pub(super) fn save_image(&mut self) {
-        if let Some(path) =
-            rfd::FileDialog::new().add_filter("PNG image", &["png"]).set_file_name("scope.png").save_file()
-        {
+        if let Some(path) = self.dialog().add_filter("PNG image", &["png"]).set_file_name("scope.png").save_file() {
             self.image_request = Some(path);
         }
     }

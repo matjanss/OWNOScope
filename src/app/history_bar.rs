@@ -140,10 +140,13 @@ impl OscApp {
     }
 
     pub(super) fn history_box(&mut self, ui: &mut Ui) {
-        egui::CollapsingHeader::new(RichText::new(tr("Capture history")).semibold())
-            .id_salt("Capture history")
-            .default_open(cfg!(test))
-            .show(ui, |ui| {
+        ui_kit::card(
+            ui,
+            self.ui_pal(),
+            "Capture history",
+            RichText::new(tr("Capture history")).semibold(),
+            cfg!(test),
+            |ui| {
                 let (n, bytes, rate) = {
                     let h = self.shared.history.lock().unwrap();
                     let span = h.get(0).zip(h.get(h.len().saturating_sub(1)));
@@ -209,6 +212,7 @@ impl OscApp {
                     .weak()
                     .small(),
                 );
-            });
+            },
+        );
     }
 }
