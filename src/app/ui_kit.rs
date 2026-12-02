@@ -58,7 +58,33 @@ pub(super) fn segmented<T: PartialEq + Copy>(
     value: &mut T,
     options: &[(T, RichText)],
 ) -> bool {
+    segmented_in(ui, pal, value, options, false)
+}
+
+/// Like `segmented`, over the whole width, the choices equally wide.
+pub(super) fn segmented_wide<T: PartialEq + Copy>(
+    ui: &mut Ui,
+    pal: &Palette,
+    value: &mut T,
+    options: &[(T, RichText)],
+) -> bool {
+    segmented_in(ui, pal, value, options, true)
+}
+
+fn segmented_in<T: PartialEq + Copy>(
+    ui: &mut Ui,
+    pal: &Palette,
+    value: &mut T,
+    options: &[(T, RichText)],
+    wide: bool,
+) -> bool {
     let mut changed = false;
+    // The frame's margin and stroke take 6 px; the gaps between choices 2 px each.
+    let each = if wide {
+        (ui.available_width() - 6.0 - 2.0 * (options.len() as f32 - 1.0)) / options.len() as f32
+    } else {
+        0.0
+    };
     egui::Frame::NONE
         .fill(pal.well)
         .stroke(Stroke::new(1.0, pal.line))
@@ -74,7 +100,7 @@ pub(super) fn segmented<T: PartialEq + Copy>(
                         .fill(if chosen { pal.accent_soft } else { Color32::TRANSPARENT })
                         .stroke(Stroke::NONE)
                         .corner_radius(CornerRadius::same(RADIUS - 2))
-                        .min_size(vec2(0.0, HEIGHT - 8.0));
+                        .min_size(vec2(each, HEIGHT - 8.0));
                     if ui.add(button).clicked() && !chosen {
                         *value = *v;
                         changed = true;
@@ -192,17 +218,179 @@ pub(super) fn stepper(
         if icon_button(ui, pal, icons::MINUS, "−", false).clicked() && *idx > 0 {
             *idx -= 1;
         }
-        egui::ComboBox::from_id_salt(id)
-            .width(ui.available_width().min(96.0) - HEIGHT)
-            .selected_text(name(*idx))
-            .show_ui(ui, |ui| {
-                for i in 0..len {
-                    ui.selectable_value(idx, i, name(i));
-                }
-            });
+        select(ui, id, (ui.available_width() - HEIGHT - 6.0 - 18.0).max(40.0), idx, len, &name);
         if icon_button(ui, pal, icons::PLUS, "+", false).clicked() && *idx + 1 < len {
             *idx += 1;
         }
     });
     inner.response.rect
+}
+
+/// A drop-down over a list, as wide as the room: the look of the stepper's middle.
+pub(super) fn select(
+    ui: &mut Ui,
+    id: impl std::hash::Hash + std::fmt::Debug,
+    width: f32,
+    idx: &mut usize,
+    len: usize,
+    name: impl Fn(usize) -> String,
+) {
+    egui::ComboBox::from_id_salt(id).width(width).selected_text(name(*idx)).show_ui(ui, |ui| {
+        for i in 0..len {
+            ui.selectable_value(idx, i, name(i));
+        }
+    });
+}
+
+/// A pill that is lit when on: a choice among many, such as one reading to show.
+pub(super) fn chip(ui: &mut Ui, pal: &Palette, on: &mut bool, text: &str) -> Response {
+    let text = RichText::new(text).size(13.0);
+    let button = egui::Button::new(if *on { text.color(pal.accent) } else { text })
+        .fill(if *on { pal.accent_soft } else { pal.well })
+        .stroke(Stroke::NONE)
+        .corner_radius(CornerRadius::same(255))
+        .min_size(vec2(0.0, HEIGHT - 4.0));
+    let mut response = ui.add(button);
+    if response.clicked() {
+        *on = !*on;
+        response.mark_changed();
+    }
+    response
+}
+
+/// The number of a channel, on its colour.
+pub(super) fn badge(ui: &mut Ui, text: &str, colour: Color32) {
+    let (rect, _) = ui.allocate_exact_size(vec2(20.0, 20.0), Sense::hover());
+    ui.painter().rect_filled(rect, CornerRadius::same(6), colour);
+    ui.painter().text(
+        rect.center(),
+        Align2::CENTER_CENTER,
+        text,
+        FontId::proportional(13.0),
+        Color32::from_rgb(0x10, 0x14, 0x1c),
+    );
+}
+
+/// Three dots that open a menu of the less used settings. Returns the button's response;
+/// pass it to `popup`.
+pub(super) fn dots_button(ui: &mut Ui, pal: &Palette, tip: &str) -> Response {
+    let (rect, response) = ui.allocate_exact_size(vec2(HEIGHT - 6.0, HEIGHT - 6.0), Sense::click());
+    let hover = response.hovered() || response.has_focus();
+    if hover {
+        ui.painter().rect_filled(rect, CornerRadius::same(RADIUS), pal.raised);
+    }
+    let colour = if hover { pal.ink } else { pal.ink2 };
+    for dx in [-5.0, 0.0, 5.0] {
+        ui.painter().circle_filled(rect.center() + vec2(dx, 0.0), 1.6, colour);
+    }
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tip));
+    response.on_hover_text(tip)
+}
+
+/// The menu that a `dots_button` opens; it stays open while its controls are used.
+pub(super) fn popup(button: &Response, body: impl FnOnce(&mut Ui)) {
+    egui::Popup::menu(button)
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+        .align(egui::RectAlign::BOTTOM_END)
+        .show(|ui| {
+            ui.set_min_width(230.0);
+            body(ui);
+        });
+}
+
+/// A label, a slider and a box with the value and its unit, in one row.
+pub(super) fn slider_row(
+    ui: &mut Ui,
+    pal: &Palette,
+    label: &str,
+    value: &mut f64,
+    range: std::ops::RangeInclusive<f64>,
+    decimals: usize,
+    unit: &str,
+) -> bool {
+    let mut changed = false;
+    let span = range_len(&range);
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 6.0;
+        ui.label(RichText::new(label).size(12.5).color(pal.ink2));
+        let room = (ui.available_width() - 92.0).max(40.0);
+        ui.spacing_mut().slider_width = room;
+        changed |= ui.add(egui::Slider::new(value, range.clone()).show_value(false)).changed();
+        changed |= ui
+            .add(
+                egui::DragValue::new(value)
+                    .range(range)
+                    .speed(span * 0.004)
+                    .fixed_decimals(decimals)
+                    .suffix(format!(" {unit}"))
+                    .min_decimals(decimals),
+            )
+            .changed();
+    });
+    changed
+}
+
+fn range_len(r: &std::ops::RangeInclusive<f64>) -> f64 {
+    r.end() - r.start()
+}
+
+/// A card that does not fold, of a fixed height so that cards side by side line up;
+/// `outline` draws it with the accent's border (the selected channel).
+pub(super) fn plain_card<R>(
+    ui: &mut Ui,
+    pal: &Palette,
+    outline: bool,
+    height: f32,
+    body: impl FnOnce(&mut Ui) -> R,
+) -> R {
+    let stroke = if outline { Stroke::new(1.5, pal.accent) } else { Stroke::new(1.0, pal.line) };
+    egui::Frame::NONE
+        .fill(pal.card)
+        .stroke(stroke)
+        .corner_radius(CornerRadius::same(RADIUS_CARD))
+        .inner_margin(egui::Margin::symmetric(12, 10))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.set_min_height(height);
+            ui.spacing_mut().item_spacing = vec2(6.0, 7.0);
+            body(ui)
+        })
+        .inner
+}
+
+/// Tabs as text with a line under the chosen one, over a hairline.
+pub(super) fn tabs<T: PartialEq + Copy>(ui: &mut Ui, pal: &Palette, value: &mut T, options: &[(T, String)]) {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 16.0;
+        for (v, text) in options {
+            let chosen = *value == *v;
+            let colour = if chosen { pal.accent } else { pal.ink2 };
+            let galley = ui.painter().layout_no_wrap(text.clone(), FontId::proportional(13.5), colour);
+            let (rect, response) = ui.allocate_exact_size(vec2(galley.size().x, HEIGHT + 2.0), Sense::click());
+            let colour = if chosen {
+                pal.accent
+            } else if response.hovered() {
+                pal.ink
+            } else {
+                pal.ink2
+            };
+            ui.painter().text(rect.center(), Align2::CENTER_CENTER, text, FontId::proportional(13.5), colour);
+            if chosen {
+                let y = rect.bottom() + 2.0;
+                ui.painter().line_segment(
+                    [egui::pos2(rect.left(), y), egui::pos2(rect.right(), y)],
+                    Stroke::new(2.0, pal.accent),
+                );
+            }
+            response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, chosen, text));
+            if response.clicked() {
+                *value = *v;
+            }
+            response.on_hover_cursor(egui::CursorIcon::PointingHand);
+        }
+    });
+    // The hairline under all tabs, below the chosen one's line.
+    let y = ui.cursor().top() + 3.0;
+    ui.painter().hline(ui.max_rect().x_range(), y, Stroke::new(1.0, pal.line));
+    ui.add_space(8.0);
 }

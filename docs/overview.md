@@ -35,15 +35,16 @@ a handy first signal.
 | Tool rail (left) | One icon for each analysis window: Bode plot, spectrogram, eye diagram, jitter, counter, power, probe compensation, mask test, logger, search, software trigger. Point at an icon for its name; a lit icon means the window is open. The **Tools** menu lists the same windows with their names |
 | Screen (centre) | The traces: 10 divisions wide, 8 high. Spectrum, zoom and XY views share this area when switched on |
 | Under the screen | The measurements table, delay results, decoder list and history bar |
-| Inspector (right) | Cards for **Channel 1** and **Channel 2**, **Horizontal** (timebase) and **Trigger**, which stay in view, and tabs below them |
+| Inspector (right) | Cards for **CH1** and **CH2**, **Timebase** and **Trigger**, which stay in view, and tabs below them |
 
-Each card folds with a click on its title; **More** inside a card holds the settings
-needed less often (a channel's name, invert, probe, filter; the acquire mode; the
-trigger's multi port and software trigger). The tabs under the cards:
+The card of the trigger's source channel has an accent outline. The three dots (**…**)
+on a card open a menu with the settings needed less often: a channel's name, invert,
+probe, filter and auto range; the acquire mode and averaging; the trigger's type
+(pulse, slope, video), holdoff, alternate mode, multi port and software trigger. The tabs under the cards:
 
 | Tab | Holds |
 | --- | --- |
-| Measure | **Delay measurement** |
+| Measure | The readings to show (chips), **Statistics** and **Delay measurement** |
 | Cursors & Math | **Math & cursors** |
 | Decode | **Serial decode** and the other protocols |
 | Display | **Display**, **Views** (XY, zoom, spectrum) and **Reference traces** |

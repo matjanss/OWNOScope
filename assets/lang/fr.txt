@@ -19,8 +19,6 @@
  (Scope connection → Reconnect)
  (Liaison avec l'oscilloscope → Reconnecter)
 
- — off
- — coupée
 
 +Duty
 +Rapport
@@ -61,8 +59,6 @@ Une voie sature : choisissez un calibre plus grand.
 A chart and histogram of one reading over the triggered captures
 Courbe et histogramme d'une mesure sur les acquisitions déclenchées
 
-A logic signal at the multi port: edges only
-Un signal logique sur le port multifonction : fronts seulement
 
 A peak must rise
 Un pic doit dépasser de
@@ -127,8 +123,6 @@ En alternance
 Alternating channels were not captured at the same time.
 Les voies alternées n'ont pas été acquises en même temps.
 
-Always shows something, triggered when it can
-Montre toujours quelque chose, déclenché quand c'est possible
 
 Amplification, from a known voltage
 Amplification, à partir d'une tension connue
@@ -139,8 +133,6 @@ Amplitude
 Amps
 Ampères
 
-Amps/div
-Ampères/div
 
 An edge that takes a certain time between two levels; triggers at the second
 Un front qui met un certain temps entre deux niveaux ; déclenche au second
@@ -316,14 +308,10 @@ Changez la fréquence, attendez : le point apparaît dès que la mesure est stab
 Channel
 Voie
 
-Channel on
-Voie active
 
 Channel power and bandwidth
 Puissance de canal et largeur de bande
 
-Channel {}
-Voie {}
 
 Choose 5 ms/div or slower.
 Choisissez 5 ms/div ou plus lent.
@@ -395,8 +383,6 @@ Compter les acquisitions qui sortent de limites tirées d'une bonne
 Counter…
 Fréquencemètre…
 
-Coupling
-Couplage
 
 Crest factor
 Facteur de crête
@@ -437,8 +423,6 @@ Décodeur
 Delay
 Retard
 
-Delay measurement
-Mesure de retard
 
 Delete your calibration
 Supprimer votre étalonnage
@@ -725,8 +709,6 @@ Historique {} sur {}
 Holdoff
 Inhibition
 
-Horizontal
-Horizontal
 
 How long earlier captures stay on the screen
 Combien de temps les acquisitions précédentes restent à l'écran
@@ -999,8 +981,6 @@ Min
 Min hold
 Maintien du min.
 
-Mode
-Mode
 
 More periods on screen and a longer gate give finer readings. ± is the scatter of the edges; the accuracy is that of the scope's clock. A signal faster than half the sample rate reads wrong.
 Plus de périodes à l'écran et une porte plus longue donnent des mesures plus fines. ± est la dispersion des fronts ; la justesse est celle de l'horloge de l'oscilloscope. Un signal plus rapide que la moitié de la fréquence d'échantillonnage est mal lu.
@@ -1131,8 +1111,6 @@ Coupée : l'oscilloscope n'échantillonne plus cette voie, rien n'en est montré
 On the test generator: its DAC's sine, 130 Hz to 100 kHz in coarse steps
 Sur le générateur de test : le sinus de son DAC, 130 Hz à 100 kHz par pas grossiers
 
-One capture, then stop
-Une acquisition, puis arrêt
 
 One line
 Une ligne
@@ -1149,8 +1127,6 @@ Les échantillons seuls, sans rien entre eux
 Only triggered captures are judged: use a trigger that holds the signal still.
 Seules les acquisitions déclenchées sont jugées : utilisez un déclenchement qui stabilise le signal.
 
-Only updates when the trigger fires
-Ne s'actualise qu'au déclenchement
 
 Open capture…
 Ouvrir une acquisition…
@@ -1413,8 +1389,6 @@ Runts, fenêtres et plus : ne garder que les acquisitions qui correspondent
 Sample
 Échantillon
 
-Sample rate
-Fréquence d'échantillonnage
 
 Samples per mean and the bandwidth left. A screen with few samples, at the fast timebases, allows less.
 Échantillons par moyenne et bande passante restante. Un écran avec peu d'échantillons, aux bases de temps rapides, en permet moins.
@@ -1773,8 +1747,6 @@ Temps
 Time interval error
 Erreur d'intervalle de temps
 
-Time/div
-Temps/div
 
 Time/div: faster / slower
 Temps/div : plus rapide / lent
@@ -1827,8 +1799,6 @@ Niveau de déclenchement au milieu du signal
 Trigger out
 Sortie déclenchement
 
-Trigger point
-Point de déclenchement
 
 Try again
 Réessayer
@@ -1887,8 +1857,6 @@ Tension efficace
 Volts
 Volts
 
-Volts/div
-Volts/div
 
 Vpp
 Vcc
@@ -2468,8 +2436,6 @@ Keyboard shortcuts
 Raccourcis clavier
 Measure
 Mesurer
-More
-Plus
 Nothing matches.
 Rien ne correspond.
 Reset the window preferences
@@ -2510,3 +2476,16 @@ Files
 Fichiers
 Computer & remote
 Ordinateur & télécommande
+# Run 19: the inspector
++ software
++ logiciel
+Alternate: each channel has its trigger of its own.
+Alterné : chaque voie a son propre déclenchement.
+Delay measurement CH{}{} → CH{}{}
+Mesure du retard CH{}{} → CH{}{}
+More settings
+Autres réglages
+Pos
+Pos
+Timebase
+Base de temps

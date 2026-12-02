@@ -68,15 +68,15 @@ Run 18 built the layout but left the controls as stock egui widgets, so the wind
 not look like `assets/mockups/png/a-graphite-dark.png`. Compare `--screenshot` with it
 after each item (inspector about 420 px wide at 1360x820; also check 900x560, light
 theme, the four accents). Commit each item on `ui-polish`; do not push.
-- [ ] Proportions: inspector about 420 px; fixed card heights so the tab body gets room
-- [ ] `ui_kit`: select (dropdown like the stepper), slider row (label, slider, value box
+- [x] Proportions: inspector about 420 px; fixed card heights so the tab body gets room
+- [x] `ui_kit`: select (dropdown like the stepper), slider row (label, slider, value box
       with unit), chip (toggle pill)
-- [ ] CH1/CH2/Timebase cards with `ui_kit` only: number badge, on/off toggle, "..." menu
+- [x] CH1/CH2/Timebase cards with `ui_kit` only: number badge, on/off toggle, "..." menu
       (invert, probe, other less-used settings; replaces "More"), accent outline on the
       selected channel
-- [ ] Trigger card as four rows (source, edge + coupling, mode, level); pulse, slope,
+- [x] Trigger card as four rows (source, edge + coupling, mode, level); pulse, slope,
       video and holdoff behind "..."
-- [ ] Tabs as underlined text; Measure tab with the chip grid, Statistics and Delay toggles
+- [x] Tabs as underlined text; Measure tab with the chip grid, Statistics and Delay toggles
 
 ### Run 20: UI polish, bar, rail, screen, measurements
 - [ ] Top bar: icons on the buttons, status pill centred, icon-only File/Save/Settings

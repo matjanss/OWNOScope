@@ -22,6 +22,7 @@ pub const WAVE_SQUARE: &str = "\u{ea9e}";
 pub const FUNCTION: &str = "\u{ebe4}";
 pub const FILE_TEXT: &str = "\u{e23a}";
 pub const TIMER: &str = "\u{e492}";
+pub const CLOCK: &str = "\u{e19a}";
 
 /// The family that holds only the icons: Inter has pictures of its own on some of the
 /// same private-use characters, so the icons are drawn in a family of their own.

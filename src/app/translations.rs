@@ -153,11 +153,11 @@ fn translations_keep_the_places_and_the_marks() {
 
 #[test]
 fn the_chosen_language_is_that_of_this_thread_only() {
-    assert_eq!(lang::tr("Channel on"), "Channel on");
+    assert_eq!(lang::tr("Auto set"), "Auto set");
     lang::choose(Language::German);
-    assert_ne!(lang::tr("Channel on"), "Channel on");
+    assert_ne!(lang::tr("Auto set"), "Auto set");
     assert_eq!(lang::tr("no such text"), "no such text");
-    std::thread::spawn(|| assert_eq!(lang::tr("Channel on"), "Channel on")).join().unwrap();
+    std::thread::spawn(|| assert_eq!(lang::tr("Auto set"), "Auto set")).join().unwrap();
     lang::choose(Language::English);
     assert_eq!(lang::fill("{} of {}", &[&1, &"two"]), "1 of two");
 }

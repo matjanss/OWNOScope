@@ -123,6 +123,8 @@ pub struct Saved {
     /// Readings shown in the table.
     metrics: Vec<Metric>,
     statistics: bool,
+    /// Show the delay measurement below the screen.
+    delay_shown: bool,
     /// Plot CH1 against CH2 instead of against time.
     xy: bool,
     zoom: bool,
@@ -248,6 +250,7 @@ impl Default for Saved {
             keep_screen_on: true,
             metrics: Metric::defaults(),
             statistics: false,
+            delay_shown: true,
             xy: false,
             zoom: false,
             zoom_factor: 10.0,
@@ -1119,7 +1122,7 @@ impl OscApp {
         egui::Panel::left("rail").resizable(false).exact_size(44.0).show(ui, |ui| {
             self.tool_rail(ui);
         });
-        egui::Panel::right("side").resizable(true).default_size(450.0).min_size(380.0).max_size(700.0).show(ui, |ui| {
+        egui::Panel::right("side").resizable(true).default_size(420.0).min_size(380.0).max_size(700.0).show(ui, |ui| {
             ui.add_space(4.0);
             self.inspector(ui);
         });

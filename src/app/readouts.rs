@@ -123,6 +123,9 @@ impl OscApp {
                 .auto_shrink([false, true])
                 .show(ui, |ui| self.measurement_table(ui));
         });
+        if !self.s.delay_shown {
+            return;
+        }
         ui.separator();
         // Wrapped: a wider panel would be drawn across the side panel.
         ui.horizontal_wrapped(|ui| {

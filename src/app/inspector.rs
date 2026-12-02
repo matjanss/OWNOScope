@@ -158,10 +158,8 @@ impl OscApp {
                 self.trigger_box(&mut c[1]);
             });
             let mut tab = self.tab;
-            let options: Vec<_> = Tab::ALL.iter().map(|t| (*t, RichText::new(t.label()).size(12.5))).collect();
-            ui.vertical_centered(|ui| {
-                ui_kit::segmented(ui, pal, &mut tab, &options);
-            });
+            let options: Vec<_> = Tab::ALL.iter().map(|t| (*t, t.label().to_string())).collect();
+            ui_kit::tabs(ui, pal, &mut tab, &options);
             self.tab = tab;
             match tab {
                 Tab::Measure => self.delay_box(ui),
