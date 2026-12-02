@@ -93,12 +93,31 @@ spoil the factory values.
 ## Backlog
 Not yet in a run.
 
-Nothing waiting.
+- [ ] Native packages for Linux and FreeBSD (asked 2026-12-03), made by the release
+      workflow, in this order: `.deb` (x86-64 and ARM; `cargo-deb`), `.rpm`
+      (`cargo-generate-rpm`), FreeBSD (`pkg create`). Keep the `.tar.gz`. See
+      "Packaging notes" below
 
 ## Platforms and project
 - [ ] Verify USB access on Windows with WinUSB
 - [ ] Linux ARM build (Raspberry Pi, 64-bit); later. See "Raspberry Pi notes" below
 - [ ] Signing and notarizing for macOS
+
+### Packaging notes (planned 2026-12-03; nothing built)
+Under `/usr` on Linux, `/usr/local` on FreeBSD:
+- program in `bin/`
+- `packaging/linux/OWNOScope.desktop` in `share/applications/`, the PNG and SVG icons in
+  `share/icons/hicolor/` (this makes the menu entry in GNOME, KDE and others)
+- `docs/`, `examples/` and the licences in `share/doc/ownoscope/`, in the repository's
+  folder layout so that the manual's relative links hold (check them; TODO, DONE and
+  TESTPLAN are left out). `install-desktop-entry.sh` is left out
+- USB access: the udev rule of `docs/installation.md` in `lib/udev/rules.d/`; on
+  FreeBSD its devd rule in `etc/devd/`
+Fonts, pictures and languages are compiled in. User files (settings, calibration,
+firmware) stay where they are, in `~/.local/share/ownoscope/`: do not move them.
+Not planned: AppImage (installs no menu entry or USB rule), Flatpak (cannot install
+the rule; USB access from its sandbox is awkward). Distribution repositories and
+FreeBSD ports maybe later. Update `docs/installation.md` with the packages.
 
 ### FreeBSD notes (built 2026-12-01)
 `nusb` has no FreeBSD support, so `src/usb.rs` uses the system's libusb there. Results
@@ -118,7 +137,12 @@ killed. Build with `-j3`. Never cut it off while it first boots (recreate `vm.qc
 from the image if it hangs); if SSH refuses the key after that, run `seed/user-data`
 in it from the console (login `root`, no password). Shut down with `vmssh poweroff`.
 
-### Raspberry Pi notes (looked into 2026-12-01; not compiled for ARM)
+### Raspberry Pi notes (looked into 2026-12-01)
+On 2026-12-03 v0.4.0 was built once for ARM on `ubuntu-22.04-arm` (tests passed, glibc
+2.35) and attached to that release; the user is to try it on a Pi 4 with the latest
+Raspberry Pi OS. Not run on a Pi yet. The one-off workflow was removed afterwards
+(`git log -- .github/workflows/pi-once.yml`). Regular releases have no ARM package.
+
 - Nothing x86-specific found; the x86 Linux build installs no extra system packages.
 - Aim: 64-bit Raspberry Pi OS (Bookworm or newer) on a Pi 4 or 5. A Pi 3 would likely
   need eframe's `glow` renderer instead of `wgpu`.
