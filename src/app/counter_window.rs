@@ -66,7 +66,7 @@ impl OscApp {
             return;
         }
         self.collect_counter();
-        tool_window("Frequency counter").default_pos([520.0, 90.0]).default_size([360.0, 220.0]).show(
+        tool_window("Frequency counter").default_pos([520.0, 90.0]).default_size([360.0, 330.0]).show(
             self,
             ctx,
             |app| &mut app.show_counter,

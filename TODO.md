@@ -23,7 +23,7 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 
 | Run | Subject | Needs |
 | --- | --- | --- |
-| 22 | UI polish: the other windows on `ui_kit` | nothing |
+| – | Nothing is waiting: new runs come from the Backlog | |
 
 ### Run 19: UI polish, the inspector (branch `ui-polish`)
 Run 18 built the layout but left the controls as stock egui widgets, so the window does
@@ -141,7 +141,7 @@ trigger's window is not among them: run 21 moves it into the Trigger pane.
       (views, references), Capture (history, connection): cards and `ui_kit` widgets
 - [x] Preferences pages, calibration, self-test and firmware dialogs, file dialogs'
       pre-text: same
-- [ ] Check every window in dark and light, the four accents, both densities, and
+- [x] Check every window in dark and light, the four accents, both densities, and
       900x560; `--screenshot` with `OWNOSCOPE_VIEWS=...` for the views; update docs
       pictures (`tools/docshots.py`) and the pages that describe those windows
 - [x] Last, a check of every window, menu and pane (asked 2026-12-02): wherever a value
@@ -149,6 +149,12 @@ trigger's window is not among them: run 21 moves it into the Trigger pane.
       (`ui_kit::type_or_pick`, as for the probe ratio and the filter's cut-off). One
       known: the current probe's sensitivity in a channel's "..." menu (a field and a
       list beside it). Look for more
+
+Done 2026-12-02. Notes: `ui_kit` gained `pick` (searched from 14 entries), `choose`
+(segmented, or a drop-down where the words do not fit), `line`, `form`/`row`, `field`
+(name and control that wrap together), `group` and `slider`. A name in a narrow panel
+goes through `line`. Menus (Tools, Export, the logger's readings, card "..." menus)
+stay egui's. The software trigger's pane kept its stock choices.
 
 ### Run 18: UI redesign
 Decided 2026-12-02 (night): the user is asleep and wants every remaining item below done in

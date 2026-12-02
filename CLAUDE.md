@@ -93,6 +93,10 @@ on FreeBSD.
 A value that can be picked from a list and also set by hand is one box that is typed
 into, with an arrow for the list (`ui_kit::type_or_pick`; user's choice, 2026-12-02):
 never a field with a list or a second box beside it.
+Windows, tabs and dialogs are built with `ui_kit`: `group` cards, `segmented` for a few
+choices, `pick` for lists, switches (`toggle_row`) instead of tick boxes, `value_box`
+for numbers; in the narrow inspector `line` for a name and its control and `choose`
+(drop-down where the words do not fit). `nothing_widens_the_inspector` checks the width.
 
 ## Test signal generator (`tools/siggen`)
 ESP32 firmware (pioarduino, platform version pinned) that makes known signals from text

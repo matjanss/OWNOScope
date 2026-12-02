@@ -72,7 +72,7 @@ impl OscApp {
             return;
         }
         self.collect_jitter();
-        tool_window("Jitter").default_pos([600.0, 80.0]).default_size([520.0, 420.0]).show(
+        tool_window("Jitter").default_pos([600.0, 80.0]).default_size([520.0, 500.0]).show(
             self,
             ctx,
             |app| &mut app.show_jitter,

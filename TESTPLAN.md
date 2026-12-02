@@ -261,6 +261,25 @@ not wait for it.
 
 <!-- added per feature below -->
 
+### The other windows on `ui_kit` (run 22, 2026-12-02)
+Analysis and tool windows, inspector tabs, preferences, dialogs, device log and
+shortcuts. Automated: `cargo test` (382), the inspector's width test included, new
+tests for the searchable list and the typed sensitivity. Screenshots on the demo
+signal: every window dark, a selection in light, light with dark screen, the other
+accents, compact, and 900x560 in German; inspector tabs in English, German and French.
+All manual pictures retaken on the scope with the generator. Capture, trigger and
+decoding code unchanged; no bench run.
+- [ ] With the mouse, in a few windows: the drop-downs (the list of readings in trend
+      and search has a search box: type, Enter takes the first), switches by their
+      words, chips (Auto, Draw a zone, the logger's traces and readings).
+- [ ] Boxes that are typed into and have a list: the math formula, the power window's
+      fundamental, a current probe's sensitivity (in the channel's "..." menu).
+- [ ] Windows of their own (not inside the main one, as in the pictures): do their
+      sizes fit, also when made narrower?
+- [ ] The multi port's list and "High" switch, in the Trigger card's "..." menu.
+- [ ] German and French: a look over the windows. Readouts built from numbers inside
+      them are still English.
+
 ### Review fixes to the inspector (2026-12-02)
 Channel cards (greyed when off; filter and cut-off on one line; probe ratio and cut-off
 typed into their drop-down box or picked from it), acquire and average on the Timebase card, the type on

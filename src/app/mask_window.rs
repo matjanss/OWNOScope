@@ -131,7 +131,7 @@ impl OscApp {
             self.drawing_zone = false;
             return;
         }
-        tool_window("Mask test").default_size([360.0, 380.0]).show(
+        tool_window("Mask test").default_size([360.0, 470.0]).show(
             self,
             ctx,
             |app| &mut app.show_mask,

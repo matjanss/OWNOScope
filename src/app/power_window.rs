@@ -78,7 +78,7 @@ impl OscApp {
         if !self.show_power {
             return;
         }
-        tool_window("Power").default_pos([620.0, 50.0]).default_size([480.0, 520.0]).show(
+        tool_window("Power").default_pos([620.0, 50.0]).default_size([480.0, 620.0]).show(
             self,
             ctx,
             |app| &mut app.show_power,
