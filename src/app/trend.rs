@@ -1,6 +1,7 @@
 //! One reading over many captures: a chart of its value against time and a histogram
 //! of how often each value came.
 
+use super::controls::channel_options;
 use super::tool_window::contents;
 use super::*;
 use crate::lang::{fill, tr};
@@ -201,25 +202,26 @@ impl OscApp {
         let mut save = None;
         let colours = self.screen_colours();
         let pal = self.screen_pal();
+        let ui_pal = self.ui_pal();
+        let ui_colours = self.ui_colours();
+        let mut traces: Vec<(usize, RichText)> = channel_options(self.st(), ui_colours).into();
+        if self.s.math != MathOp::Off {
+            traces.push((MATH_CURSOR, RichText::new(tr("Math")).color(ui_colours.math())));
+        }
+        traces.push((DELAY, RichText::new(tr("Delay"))));
         contents(ui, |ui| {
-            ui.horizontal_wrapped(|ui| {
-                for c in 0..2 {
-                    ui.selectable_value(&mut of.trace, c, self.st().channel_label(c));
-                }
-                if self.s.math != MathOp::Off {
-                    ui.selectable_value(&mut of.trace, MATH_CURSOR, tr("Math"));
-                }
-                ui.selectable_value(&mut of.trace, DELAY, tr("Delay"));
-                if of.trace != DELAY {
-                    egui::ComboBox::from_id_salt("trend_metric")
-                        .width(120.0)
-                        .selected_text(tr(of.metric.label()))
-                        .show_ui(ui, |ui| {
-                            for m in Metric::ALL {
-                                ui.selectable_value(&mut of.metric, m, tr(m.label()));
-                            }
+            ui_kit::group(ui, ui_pal, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui_kit::field(ui, ui_pal, "trace", "", |ui| {
+                        ui_kit::segmented(ui, ui_pal, &mut of.trace, &traces);
+                    });
+                    if of.trace != DELAY {
+                        ui_kit::field(ui, ui_pal, "metric", "", |ui| {
+                            let name = |m: &Metric| tr(m.label()).to_string();
+                            ui_kit::pick(ui, "trend_metric", 140.0, &mut of.metric, &Metric::ALL, name);
                         });
-                }
+                    }
+                });
             });
             let (stats, name, unit) = self.trend_source(of);
             let text = |v: f64| match of.trace {

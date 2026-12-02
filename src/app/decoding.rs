@@ -652,19 +652,21 @@ impl OscApp {
             let heads = if self.pn532() { events::LIST_HEADS } else { list_heads(self.s.protocol) };
             let rows = reading.rows(&self.s);
             let mut save = false;
-            ui.horizontal(|ui| {
-                let any = !rows.is_empty();
-                if ui
-                    .add_enabled(any, egui::Button::new(tr("Copy")))
-                    .on_hover_text(tr("As tab-separated text"))
-                    .clicked()
-                {
-                    let lines: Vec<String> =
-                        std::iter::once(heads.join("\t")).chain(rows.iter().map(|r| r.cells.join("\t"))).collect();
-                    ui.ctx().copy_text(lines.join("\n"));
-                }
-                save = ui.add_enabled(any, egui::Button::new(tr("Save CSV…"))).clicked();
-                ui.label(RichText::new(count(rows.len(), "line")).weak());
+            ui_kit::group(ui, self.ui_pal(), |ui| {
+                ui.horizontal(|ui| {
+                    let any = !rows.is_empty();
+                    if ui
+                        .add_enabled(any, egui::Button::new(tr("Copy")))
+                        .on_hover_text(tr("As tab-separated text"))
+                        .clicked()
+                    {
+                        let lines: Vec<String> =
+                            std::iter::once(heads.join("\t")).chain(rows.iter().map(|r| r.cells.join("\t"))).collect();
+                        ui.ctx().copy_text(lines.join("\n"));
+                    }
+                    save = ui.add_enabled(any, egui::Button::new(tr("Save CSV…"))).clicked();
+                    ui.label(RichText::new(count(rows.len(), "line")).weak());
+                })
             });
             if save {
                 // Made before the dialog opens: what was on screen when asked.
@@ -675,7 +677,6 @@ impl OscApp {
                     ui.label(RichText::new(lane.status).color(colours.ch(lane.channel)));
                 }
             }
-            ui.separator();
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 egui::Grid::new("decoded").num_columns(5).striped(true).spacing([14.0, 3.0]).show(ui, |ui| {
                     for head in heads {

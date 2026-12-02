@@ -1,5 +1,6 @@
 //! The mask test's window, its drawing on the screen, and what a failure does.
 
+use super::controls::channel_options;
 use super::tool_window::contents;
 use super::*;
 use crate::lang::{fill, tr};
@@ -140,120 +141,125 @@ impl OscApp {
 
     fn mask_body(&mut self, ui: &mut Ui) {
         let mut setup = self.s.mask;
-        let colours = self.ui_colours();
         let pal = self.screen_pal();
-        let overload = self.ui_pal().overload;
+        let ui_pal = self.ui_pal();
+        let overload = ui_pal.overload;
+        let channels = channel_options(&self.s.settings, self.ui_colours());
         let (mut make, mut failures) = (false, false);
         contents(ui, |ui| {
-            egui::Grid::new("mask_grid").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
-                ui.label(tr("Channel"));
-                ui.horizontal(|ui| {
-                    for c in 0..2 {
-                        let name = RichText::new(format!("CH{}", c + 1)).color(colours.ch(c));
-                        ui.selectable_value(&mut setup.channel, c, name);
+            let limits = |ui: &mut Ui| {
+                ui_kit::form(ui, "mask_grid", |ui| {
+                    ui_kit::row(ui, ui_pal, tr("Channel"), |ui| {
+                        ui_kit::segmented(ui, ui_pal, &mut setup.channel, &channels);
+                    });
+                    let room =
+                        |v| egui::DragValue::new(v).speed(0.01).range(0.0..=5.0).suffix(" div").fixed_decimals(2);
+                    ui_kit::row(ui, ui_pal, tr("Room sideways"), |ui| {
+                        ui_kit::value_box(ui, 80.0, room(&mut setup.time));
+                    });
+                    ui_kit::row(ui, ui_pal, tr("Room up and down"), |ui| {
+                        ui_kit::value_box(ui, 80.0, room(&mut setup.level));
+                    });
+                });
+                ui.horizontal_wrapped(|ui| {
+                    make = ui
+                        .button(tr("Make from this capture"))
+                        .on_hover_text(tr("Limits around the channel's trace on screen"))
+                        .clicked();
+                    if ui_kit::chip(ui, ui_pal, &mut self.drawing_zone, tr("Draw a zone"))
+                        .on_hover_text(tr("Then drag over the screen: the trace must stay out of that area"))
+                        .changed()
+                    {
+                        self.drawing_trigger_zone = false;
                     }
                 });
-                ui.end_row();
-                let room = |v| egui::DragValue::new(v).speed(0.01).range(0.0..=5.0).suffix(" div").fixed_decimals(2);
-                ui.label(tr("Room sideways"));
-                ui.add(room(&mut setup.time));
-                ui.end_row();
-                ui.label(tr("Room up and down"));
-                ui.add(room(&mut setup.level));
-                ui.end_row();
-            });
-            ui.horizontal_wrapped(|ui| {
-                make = ui
-                    .button(tr("Make from this capture"))
-                    .on_hover_text(tr("Limits around the channel's trace on screen"))
-                    .clicked();
-                if ui
-                    .toggle_value(&mut self.drawing_zone, tr("Draw a zone"))
-                    .on_hover_text(tr("Then drag over the screen: the trace must stay out of that area"))
-                    .changed()
-                {
-                    self.drawing_trigger_zone = false;
+                let mut test = self.shared.mask.lock().unwrap();
+                let mut changed = false;
+                let mut remove = None;
+                for (i, z) in test.mask.zones.iter().enumerate() {
+                    ui.horizontal(|ui| {
+                        let unit = self.s.settings.ch[z.channel].unit();
+                        ui.label(
+                            RichText::new(format!(
+                                "Zone CH{}: {} to {}, {} to {}",
+                                z.channel + 1,
+                                fmt_si(z.time[0], "s"),
+                                fmt_si(z.time[1], "s"),
+                                fmt_unit(z.level[0], unit),
+                                fmt_unit(z.level[1], unit)
+                            ))
+                            .small(),
+                        );
+                        if ui.small_button("×").on_hover_text(tr("Remove this zone")).clicked() {
+                            remove = Some(i);
+                        }
+                    });
                 }
-            });
-            let mut test = self.shared.mask.lock().unwrap();
-            let mut changed = false;
-            let mut remove = None;
-            for (i, z) in test.mask.zones.iter().enumerate() {
-                ui.horizontal(|ui| {
-                    let unit = self.s.settings.ch[z.channel].unit();
-                    ui.label(
-                        RichText::new(format!(
-                            "Zone CH{}: {} to {}, {} to {}",
-                            z.channel + 1,
-                            fmt_si(z.time[0], "s"),
-                            fmt_si(z.time[1], "s"),
-                            fmt_unit(z.level[0], unit),
-                            fmt_unit(z.level[1], unit)
-                        ))
-                        .small(),
-                    );
-                    if ui.small_button("×").on_hover_text(tr("Remove this zone")).clicked() {
-                        remove = Some(i);
-                    }
-                });
-            }
-            if let Some(i) = remove {
-                test.mask.zones.remove(i);
-                changed = true;
-            }
-            for e in &test.mask.envelopes {
-                ui.label(RichText::new(fill(tr("Limits on CH{}"), &[&(e.channel + 1)])).small());
-            }
-            if !test.mask.is_empty() && ui.button(tr("Remove the mask")).clicked() {
-                test.mask = Default::default();
-                test.running = false;
-                changed = true;
-            }
-            if changed {
-                test.reset_counts();
-            }
-            ui.separator();
-            ui.checkbox(&mut test.stop_on_fail, tr("Stop on a failure"));
-            ui.checkbox(&mut test.beep, tr("Beep on a failure"));
-            ui.horizontal(|ui| {
-                if test.running {
-                    if ui.button(tr("■ Stop test")).clicked() {
-                        test.running = false;
-                    }
-                } else if ui.add_enabled(!test.mask.is_empty(), egui::Button::new(tr("▶ Start test"))).clicked() {
-                    test.reset_counts();
-                    test.running = true;
-                    self.s.settings.running = true;
+                if let Some(i) = remove {
+                    test.mask.zones.remove(i);
+                    changed = true;
                 }
-                if ui.button(tr("Reset counts")).clicked() {
+                for e in &test.mask.envelopes {
+                    ui.label(RichText::new(fill(tr("Limits on CH{}"), &[&(e.channel + 1)])).small());
+                }
+                if !test.mask.is_empty() && ui.button(tr("Remove the mask")).clicked() {
+                    test.mask = Default::default();
+                    test.running = false;
+                    changed = true;
+                }
+                if changed {
                     test.reset_counts();
                 }
-            });
-            let total = test.passed + test.failed;
-            let verdict = match (total, test.failed) {
-                (0, _) => RichText::new(tr("Nothing tested yet")).weak(),
-                (_, 0) => RichText::new(tr("PASS")).color(pal.connected).semibold().size(22.0),
-                _ => RichText::new(tr("FAIL")).color(overload).semibold().size(22.0),
             };
-            ui.label(verdict);
-            let share = if total > 0 { test.failed as f64 / total as f64 * 100.0 } else { 0.0 };
-            ui.label(
-                RichText::new(format!(
-                    "{total} tested   {} passed   {} failed ({share:.2} %)",
-                    test.passed, test.failed
-                ))
-                .monospace(),
-            );
-            let kept = test.failures.len();
-            failures = ui
-                .add_enabled(kept > 0, egui::Button::new(fill(tr("Look at the failures ({})"), &[&kept])))
-                .on_hover_text(fill(tr("The newest {} become the capture history; stops the scope"), &[&KEPT_FAILURES]))
-                .clicked();
-            ui.label(
-                RichText::new(tr("Only triggered captures are judged: use a trigger that holds the signal still."))
-                    .weak()
-                    .small(),
-            );
+            ui_kit::group(ui, ui_pal, limits);
+            let results = |ui: &mut Ui| {
+                let mut test = self.shared.mask.lock().unwrap();
+                ui_kit::toggle_row(ui, ui_pal, &mut test.stop_on_fail, tr("Stop on a failure"));
+                ui_kit::toggle_row(ui, ui_pal, &mut test.beep, tr("Beep on a failure"));
+                ui.horizontal(|ui| {
+                    if test.running {
+                        if ui.button(tr("■ Stop test")).clicked() {
+                            test.running = false;
+                        }
+                    } else if ui.add_enabled(!test.mask.is_empty(), egui::Button::new(tr("▶ Start test"))).clicked() {
+                        test.reset_counts();
+                        test.running = true;
+                        self.s.settings.running = true;
+                    }
+                    if ui.button(tr("Reset counts")).clicked() {
+                        test.reset_counts();
+                    }
+                });
+                let total = test.passed + test.failed;
+                let verdict = match (total, test.failed) {
+                    (0, _) => RichText::new(tr("Nothing tested yet")).weak(),
+                    (_, 0) => RichText::new(tr("PASS")).color(pal.connected).semibold().size(22.0),
+                    _ => RichText::new(tr("FAIL")).color(overload).semibold().size(22.0),
+                };
+                ui.label(verdict);
+                let share = if total > 0 { test.failed as f64 / total as f64 * 100.0 } else { 0.0 };
+                ui.label(
+                    RichText::new(format!(
+                        "{total} tested   {} passed   {} failed ({share:.2} %)",
+                        test.passed, test.failed
+                    ))
+                    .monospace(),
+                );
+                let kept = test.failures.len();
+                failures = ui
+                    .add_enabled(kept > 0, egui::Button::new(fill(tr("Look at the failures ({})"), &[&kept])))
+                    .on_hover_text(fill(
+                        tr("The newest {} become the capture history; stops the scope"),
+                        &[&KEPT_FAILURES],
+                    ))
+                    .clicked();
+                ui.label(
+                    RichText::new(tr("Only triggered captures are judged: use a trigger that holds the signal still."))
+                        .weak()
+                        .small(),
+                );
+            };
+            ui_kit::group(ui, ui_pal, results);
         });
         self.s.mask = setup;
         if make {

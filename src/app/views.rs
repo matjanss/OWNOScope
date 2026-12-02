@@ -828,10 +828,12 @@ impl OscApp {
                 return;
             };
             let levels = Levels { linear: self.s.fft_linear, db: self.s.fft_db_unit, unit };
+            let pal = self.ui_pal();
             ui.horizontal(|ui| {
-                ui.label(tr("A peak must rise"));
+                ui_kit::name(ui, pal, tr("A peak must rise"));
                 let drag = egui::DragValue::new(&mut self.s.fft_excursion).speed(0.2).range(0.0..=60.0).suffix(" dB");
-                ui.add(drag).on_hover_text(tr("Above the dips beside it; smaller bumps are not listed or marked"));
+                ui_kit::value_box(ui, 64.0, drag)
+                    .on_hover_text(tr("Above the dips beside it; smaller bumps are not listed or marked"));
             });
             let found = spec.markable(COMPONENTS, self.s.fft_excursion);
             let Some(strongest) = found.first().map(|c| c.db) else {
