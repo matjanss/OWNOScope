@@ -382,9 +382,6 @@ Cursor
 Cursors: off / time / level
 Cursor: aus / Zeit / Pegel
 
-Cut-off
-Grenze
-
 Cycle to cycle
 Zyklus zu Zyklus
 
@@ -2474,5 +2471,5 @@ Trigger des Oszilloskops: {}
 Software
 Software
 
-Any ratio: type it and press Enter
-Beliebiges Verhältnis: eintippen und Enter drücken
+Type a value and press Enter, or pick one from the list
+Wert eintippen und Enter drücken oder aus der Liste wählen

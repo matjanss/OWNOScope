@@ -382,9 +382,6 @@ Curseurs
 Cursors: off / time / level
 Curseurs : aucun / temps / niveau
 
-Cut-off
-Fc
-
 Cycle to cycle
 Cycle à cycle
 
@@ -2474,5 +2471,5 @@ Déclenchement de l'appareil : {}
 Software
 Logiciel
 
-Any ratio: type it and press Enter
-Tout rapport : le saisir puis appuyer sur Entrée
+Type a value and press Enter, or pick one from the list
+Saisir une valeur puis Entrée, ou la choisir dans la liste
