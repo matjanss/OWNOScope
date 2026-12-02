@@ -2733,6 +2733,176 @@ mod tests {
     }
 
     #[test]
+    fn the_software_trigger_keeps_only_what_matches() {
+        use crate::softtrig::Kind;
+        let ctx = egui::Context::default();
+        let mut s = Saved::default();
+        s.settings.source = SourcePref::Demo;
+        let mut app = OscApp::build(&ctx, s, None);
+        draw_until(&mut app, &ctx, "a capture", |a| a.frame.is_some());
+        app.trigger_soft = true;
+        // The demo signal has no runt between these: nothing is kept.
+        (app.s.soft.kind, app.s.soft.low, app.s.soft.high) = (Kind::Runt, 50.0, 60.0);
+        app.soft_on = true;
+        draw_until(&mut app, &ctx, "captures looked at", |a| a.shared.soft.lock().unwrap().looked > 5);
+        assert_eq!(app.shared.soft.lock().unwrap().kept, 0);
+        let shown = app.frame.as_ref().unwrap().seq;
+        // Its edges pass through a band around 1.5 V: every capture is kept.
+        (app.s.soft.kind, app.s.soft.low, app.s.soft.high) = (Kind::Window, 1.0, 2.0);
+        draw_until(&mut app, &ctx, "captures kept", |a| a.frame.as_ref().is_some_and(|f| f.seq > shown + 20));
+        assert!(!app.soft_spans().is_empty());
+        // Every kind draws.
+        for kind in Kind::ALL {
+            app.s.soft.kind = kind;
+            let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
+            output.textures_delta.clear();
+        }
+        (app.s.soft.kind, app.s.soft.low, app.s.soft.high) = (Kind::Window, 1.0, 2.0);
+        // The demo signal's serial line says "O" now and then.
+        (app.s.soft.kind, app.s.soft.value) = (Kind::Protocol, 0x1FF);
+        for protocol in Protocol::ALL {
+            app.s.protocol = protocol;
+            let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
+            output.textures_delta.clear();
+        }
+        app.s.protocol = Protocol::Uart;
+        // A zone drawn above the signal: staying clear of it keeps everything.
+        app.s.soft.kind = Kind::Zone;
+        app.zone_pass = false;
+        app.add_trigger_zone([1e-3, 0.0], [60.0, 50.0]);
+        assert_eq!(app.s.soft.zones[0].area.time, [0.0, 1e-3]);
+        let shown = app.frame.as_ref().unwrap().seq;
+        draw_until(&mut app, &ctx, "captures clear of the zone", |a| {
+            a.frame.as_ref().is_some_and(|f| f.seq > shown + 20)
+        });
+        (app.s.soft.kind, app.s.soft.low, app.s.soft.high) = (Kind::Window, 1.0, 2.0);
+        // Single stops on a match.
+        app.single();
+        draw_until(&mut app, &ctx, "the single shot", |a| !a.st().running);
+        assert!(!app.soft_spans().is_empty());
+        app.soft_on = false;
+        app.toggle_run();
+        draw_until(&mut app, &ctx, "the trigger off", |a| a.shared.soft.lock().unwrap().condition.is_none());
+        app.close();
+    }
+
+    #[test]
+    fn ranges_and_level_follow_the_running_signal() {
+        let ctx = egui::Context::default();
+        let mut s = Saved::default();
+        s.settings.source = SourcePref::Demo;
+        // CH1 far too coarse, and the level above the signal.
+        s.settings.ch[0].vdiv_idx = 9;
+        s.settings.trigger.level = 20.0;
+        (s.auto_range, s.auto_level) = ([true, false], true);
+        let mut app = OscApp::build(&ctx, s, None);
+        draw_until(&mut app, &ctx, "a finer range and a level on the signal", |a| {
+            a.st().ch[0].vdiv_idx < 9 && a.st().trigger.level < 5.0
+        });
+        assert_eq!(app.st().ch[1].vdiv_idx, Settings::default().ch[1].vdiv_idx);
+        app.close();
+    }
+
+    #[test]
+    fn remote_control_sets_the_window_and_a_setup_cannot_open_it() {
+        use std::io::{BufRead, Write};
+        let ctx = egui::Context::default();
+        let mut s = Saved::default();
+        s.settings.source = SourcePref::Demo;
+        // A port nothing else has.
+        let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        s.remote = remote::RemoteSetup { on: true, network: false, port: free };
+        let text = serde_json::to_string(&s).unwrap();
+        let mut app = OscApp::build(&ctx, s, None);
+        app.show_settings = true;
+        draw_until(&mut app, &ctx, "the port open", |a| matches!(a.server, Some((_, Ok(_)))));
+        let mut client = std::net::TcpStream::connect(("127.0.0.1", free)).unwrap();
+        client.write_all(b":TIM:SCAL 2ms;:SINGle\n").unwrap();
+        draw_until(&mut app, &ctx, "the single shot", |a| !a.st().running && a.st().tdiv() == 2e-3);
+        client.write_all(b":RUN;:TRIG:MODE AUTO;:TIM:SCAL?\n").unwrap();
+        let mut answer = String::new();
+        std::io::BufReader::new(&client).read_line(&mut answer).unwrap();
+        assert_eq!(answer, "2e-3\n");
+        draw_until(&mut app, &ctx, "running again", |a| a.st().running);
+        app.s.remote.on = false;
+        draw_until(&mut app, &ctx, "the port closed", |a| a.server.is_none());
+        app.close();
+        let path = std::env::temp_dir().join(format!("ownoscope-remote-{}.json", std::process::id()));
+        std::fs::write(&path, text).unwrap();
+        assert!(!Saved::read(&path).unwrap().remote.on);
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn the_self_test_window_runs_reports_and_cancels() {
+        let ctx = egui::Context::default();
+        let mut s = Saved::default();
+        s.settings.source = SourcePref::Demo;
+        let mut app = OscApp::build(&ctx, s, None);
+        draw_until(&mut app, &ctx, "a capture", |a| a.frame.is_some());
+        let before = *app.st();
+        app.selftest.open = true;
+        app.start_selftest();
+        draw_until(&mut app, &ctx, "the second range", |a| a.st().ch[0].vdiv_idx == 1);
+        app.selftest.open = false;
+        draw_until(&mut app, &ctx, "cancelled", |a| a.selftest.running.is_none());
+        assert_eq!(*app.st(), before);
+        app.selftest.open = true;
+        app.start_selftest();
+        draw_until(&mut app, &ctx, "a report", |a| a.selftest.report.is_some());
+        assert_eq!(*app.st(), before);
+        // Drawn with the report.
+        draw_until(&mut app, &ctx, "drawn", |_| true);
+        app.close();
+    }
+
+    #[test]
+    fn the_spectrum_holds_marks_and_rates_the_signal() {
+        use spectrum::TraceMode;
+        let s = Saved {
+            fft: true,
+            fft_mode: TraceMode::PeakHold,
+            fft_quality: true,
+            fft_span: 3,
+            // 2 ms/div, for several periods in the record.
+            settings: Settings { tdiv_idx: 17, ..Settings::default() },
+            ..Saved::default()
+        };
+        let mut app = draw(s, [1360.0, 820.0]);
+        assert!(app.spectrum_hold.count >= 2, "{}", app.spectrum_hold.count);
+        app.move_marker(0);
+        let first = app.s.fft_marker.unwrap();
+        assert!((first - 1000.0).abs() < 20.0, "{first}");
+        // A square wave: the next peak up is the third harmonic.
+        app.move_marker(1);
+        assert!((app.s.fft_marker.unwrap() - 3000.0).abs() < 30.0);
+        app.move_marker(-1);
+        assert!((app.s.fft_marker.unwrap() - first).abs() < 1.0);
+        app.s.fft_reference = Some(first);
+        app.move_marker(1);
+        let text = app.quality_text().unwrap();
+        assert!(text.contains("THD") && text.contains("8-bit"), "{text}");
+        let ctx = egui::Context::default();
+        for (linear, from, size) in [(false, 2000.0, [1360.0, 820.0]), (true, 1e12, [900.0, 560.0])] {
+            (app.s.fft_linear, app.s.fft_from, app.show_components) = (linear, from, true);
+            for _ in 0..2 {
+                let input = egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size.into())),
+                    ..Default::default()
+                };
+                let mut output = ctx.run_ui(input, |ui| app.draw(ui));
+                output.textures_delta.clear();
+            }
+        }
+        // A marker out of view brings the view with it.
+        app.s.fft_from = 0.0;
+        app.s.fft_marker = None;
+        app.s.fft_span = views::SPANS.len() - 1;
+        app.move_marker(0);
+        app.close();
+    }
+
+    #[test]
     fn channel_names_show_and_are_saved_with_captures() {
         let mut app = draw(Saved { statistics: true, ..Saved::default() }, [1360.0, 820.0]);
         let before = app.stats.n;
