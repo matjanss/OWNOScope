@@ -4,3 +4,5 @@
 *.bin
 # Personal Claude Code permissions
 .claude/settings.local.json
+# Editor workspace, with paths of this computer
+/OWNOScope.code-workspace

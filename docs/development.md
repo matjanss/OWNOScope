@@ -20,7 +20,7 @@ also checks the firmware downloads (needs internet).
 
 ## Editor
 
-Open the folder (or `OWNOScope.code-workspace`) in VS Code or VSCodium and install the
+Open the folder in VS Code or VSCodium and install the
 recommended extensions (rust-analyzer, CodeLLDB, Even Better TOML).
 
 Ctrl/Cmd+Shift+B builds; Terminal → Run Task offers Run, Test, Lint and "Check scope
