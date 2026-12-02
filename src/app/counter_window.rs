@@ -1,5 +1,6 @@
 //! The frequency counter window.
 
+use super::controls::channel_options;
 use super::tool_window::contents;
 use super::*;
 use crate::counter::{self, Counter};
@@ -74,39 +75,41 @@ impl OscApp {
     }
 
     fn counter_body(&mut self, ui: &mut Ui) {
-        let warning = self.ui_pal().overload;
-        let colours = self.ui_colours();
+        let pal = self.ui_pal();
+        let channels = channel_options(&self.s.settings, self.ui_colours());
         contents(ui, |ui| {
             let v = &mut self.counter;
-            ui.horizontal(|ui| {
-                for c in 0..2 {
-                    let name = self.s.settings.channel_label(c);
-                    ui.selectable_value(&mut v.channel, c, RichText::new(name).color(colours.ch(c)));
+            ui_kit::group(ui, pal, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui_kit::field(ui, pal, "channel", "", |ui| {
+                        ui_kit::segmented(ui, pal, &mut v.channel, &channels);
+                    });
+                    ui_kit::field(ui, pal, "gate", tr("Gate"), |ui| {
+                        let gates = GATES.map(|g| (g, RichText::new(fmt_knob(g, "s"))));
+                        ui_kit::segmented(ui, pal, &mut v.gate, &gates);
+                    });
+                });
+            });
+            ui_kit::group(ui, pal, |ui| {
+                let total = v.counter.total();
+                let main = total.map_or("--".into(), |t| counter::text(t.hz, t.sigma));
+                ui.label(RichText::new(main).monospace().size(28.0));
+                match total {
+                    Some(t) => ui.label(format!(
+                        "± {}   from {} periods in {} captures",
+                        fmt_si(t.sigma, "Hz"),
+                        t.periods,
+                        t.captures
+                    )),
+                    None => ui.label(""),
+                };
+                if let Some(why) = v.problem {
+                    ui.label(RichText::new(why).color(pal.overload));
                 }
-                ui.separator();
-                ui.label(tr("Gate"));
-                for g in GATES {
-                    ui.selectable_value(&mut v.gate, g, fmt_knob(g, "s"));
+                if ui.button(tr("Reset")).clicked() {
+                    v.counter.clear();
                 }
             });
-            let total = v.counter.total();
-            let main = total.map_or("--".into(), |t| counter::text(t.hz, t.sigma));
-            ui.label(RichText::new(main).monospace().size(28.0));
-            match total {
-                Some(t) => ui.label(format!(
-                    "± {}   from {} periods in {} captures",
-                    fmt_si(t.sigma, "Hz"),
-                    t.periods,
-                    t.captures
-                )),
-                None => ui.label(""),
-            };
-            if let Some(why) = v.problem {
-                ui.label(RichText::new(why).color(warning));
-            }
-            if ui.button(tr("Reset")).clicked() {
-                v.counter.clear();
-            }
             ui.label(
                 RichText::new(tr(
                     "More periods on screen and a longer gate give finer readings. ± is the scatter of the \

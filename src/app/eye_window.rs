@@ -1,5 +1,6 @@
 //! The eye diagram window.
 
+use super::controls::channel_options;
 use super::tool_window::contents;
 use super::*;
 use crate::eye::{COLS, Eye, ROWS};
@@ -72,24 +73,30 @@ impl OscApp {
 
     fn eye_body(&mut self, ui: &mut Ui) {
         let pal = self.screen_pal();
-        let warning = self.ui_pal().overload;
+        let ui_pal = self.ui_pal();
+        let warning = ui_pal.overload;
+        let channels = channel_options(&self.s.settings, self.ui_colours());
         contents(ui, |ui| {
             let v = &mut self.eye;
-            ui.horizontal_wrapped(|ui| {
-                for c in 0..2 {
-                    ui.selectable_value(&mut v.channel, c, self.s.settings.channel_label(c));
-                }
-                ui.separator();
-                if ui.checkbox(&mut v.typed, tr("Bit rate")).changed() && v.typed && v.eye.captures > 0 {
-                    v.rate = (1.0 / v.eye.unit.mean()).round();
-                }
-                ui.add_enabled(
-                    v.typed,
-                    egui::DragValue::new(&mut v.rate).speed(10.0).range(0.0..=50e6).suffix(" bit/s"),
-                );
-                if ui.button(tr("Clear")).clicked() {
-                    v.restart();
-                }
+            ui_kit::group(ui, ui_pal, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui_kit::field(ui, ui_pal, "channel", "", |ui| {
+                        ui_kit::segmented(ui, ui_pal, &mut v.channel, &channels);
+                    });
+                    ui_kit::field(ui, ui_pal, "rate", "", |ui| {
+                        let typed = ui_kit::toggle_row(ui, ui_pal, &mut v.typed, tr("Bit rate"));
+                        if typed.changed() && v.typed && v.eye.captures > 0 {
+                            v.rate = (1.0 / v.eye.unit.mean()).round();
+                        }
+                        ui.add_enabled_ui(v.typed, |ui| {
+                            let drag = egui::DragValue::new(&mut v.rate).speed(10.0).range(0.0..=50e6).suffix(" bit/s");
+                            ui_kit::value_box(ui, 120.0, drag);
+                        });
+                    });
+                    if ui.button(tr("Clear")).clicked() {
+                        v.restart();
+                    }
+                });
             });
             if let Some(why) = v.problem {
                 ui.label(RichText::new(why).color(warning));
@@ -102,30 +109,34 @@ impl OscApp {
             let unit = self.s.settings.ch[c].unit();
             let e = &v.eye;
             let or_dash = |v: Option<f64>, unit: &str| v.map_or("--".into(), |v| fmt_si(v, unit));
-            egui::Grid::new("eye readings").num_columns(4).spacing([12.0, 2.0]).show(ui, |ui| {
-                let bit = e.unit.mean();
-                let items = [
-                    (tr("Bit rate"), format!("{:.1} bit/s", 1.0 / bit)),
-                    (tr("Bits"), format!("{} in {} captures", e.high.count + e.low.count, e.captures)),
-                    (tr("Eye height"), or_dash(e.height(), unit)),
-                    (
-                        tr("Eye width"),
-                        e.width()
-                            .map_or("--".into(), |w| format!("{} ({:.0} % of a bit)", fmt_si(w, "s"), 100.0 * w / bit)),
-                    ),
-                    (tr("Jitter RMS"), fmt_si(e.jitter.std(), "s")),
-                    (tr("Jitter peak to peak"), fmt_si(e.jitter.max - e.jitter.min, "s")),
-                    (tr("Levels"), format!("{} / {}", fmt_si(e.low.mean(), unit), fmt_si(e.high.mean(), unit))),
-                    ("Q", e.q().map_or("--".into(), |q| format!("{q:.1}"))),
-                ];
-                for (i, (name, value)) in items.into_iter().enumerate() {
-                    ui.label(RichText::new(name).weak());
-                    ui.monospace(value);
-                    if i % 2 == 1 {
-                        ui.end_row();
+            let readings = |ui: &mut Ui| {
+                egui::Grid::new("eye readings").num_columns(4).spacing([12.0, 4.0]).show(ui, |ui| {
+                    let bit = e.unit.mean();
+                    let items = [
+                        (tr("Bit rate"), format!("{:.1} bit/s", 1.0 / bit)),
+                        (tr("Bits"), format!("{} in {} captures", e.high.count + e.low.count, e.captures)),
+                        (tr("Eye height"), or_dash(e.height(), unit)),
+                        (
+                            tr("Eye width"),
+                            e.width().map_or("--".into(), |w| {
+                                format!("{} ({:.0} % of a bit)", fmt_si(w, "s"), 100.0 * w / bit)
+                            }),
+                        ),
+                        (tr("Jitter RMS"), fmt_si(e.jitter.std(), "s")),
+                        (tr("Jitter peak to peak"), fmt_si(e.jitter.max - e.jitter.min, "s")),
+                        (tr("Levels"), format!("{} / {}", fmt_si(e.low.mean(), unit), fmt_si(e.high.mean(), unit))),
+                        ("Q", e.q().map_or("--".into(), |q| format!("{q:.1}"))),
+                    ];
+                    for (i, (name, value)) in items.into_iter().enumerate() {
+                        ui_kit::name(ui, ui_pal, name);
+                        ui.monospace(value);
+                        if i % 2 == 1 {
+                            ui.end_row();
+                        }
                     }
-                }
-            });
+                })
+            };
+            ui_kit::group(ui, ui_pal, readings);
             let key = (e.captures, v.started);
             if v.texture.as_ref().is_none_or(|t| t.0 != key) {
                 // On a logarithmic scale, so that rare traces show too.

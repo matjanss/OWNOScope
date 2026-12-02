@@ -134,7 +134,7 @@ Runs after 21, so that these windows use `ui_kit` as the fixes leave it. The sof
 trigger's window is not among them: run 21 moves it into the Trigger pane.
 - [x] `ui_kit` gaps these windows and run 21 show (tooltips on `segmented` choices,
       which Run 19 lost; a select with search; a labelled row/grid helper)
-- [ ] Analysis windows: spectrogram, eye, jitter, power, Bode, counter, probe
+- [x] Analysis windows: spectrogram, eye, jitter, power, Bode, counter, probe
       compensation (`*_window.rs`): cards, selects, slider rows, chips, toggles
 - [ ] Tool windows: mask test, logger, search, trend: same
 - [ ] Inspector tabs not yet redone: Cursors & Math, Decode (all protocols), Display

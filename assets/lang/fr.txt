@@ -1765,9 +1765,6 @@ Deux lignes horizontales : volts, ampères ou l'unité calculée
 Type
 Type
 
-Typed
-Saisi
-
 Under-compensated
 Sous-compensée
 

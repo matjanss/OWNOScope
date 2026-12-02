@@ -1765,9 +1765,6 @@ Zwei waagrechte Linien: Volt, Ampere oder die Mathe-Einheit
 Type
 Art
 
-Typed
-Eingegeben
-
 Under-compensated
 Unterkompensiert
 
