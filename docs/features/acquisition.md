@@ -155,7 +155,9 @@ point with an unknown signal. It:
    periods, with the trigger in the middle of the signal.
 
 Going from fast to slow means a fast signal is never mistaken for a slow, aliased one.
-A swing under 30 mV at the input counts as no signal. If nothing changes on either
+A swing under 30 mV at the input counts as no signal, and so does what an idle channel
+picks up from the other one: brief spikes less than a fifth of the other signal's size.
+A channel that turns out to clip while the timebase is searched gets a wider range. If nothing changes on either
 input, your settings are left as they were. A signal that does not repeat often enough
 gets fitted ranges but no locked timebase. Auto set goes no slower than 200 ms/div.
 Pressing the button again, or changing a setting while it runs, stops it.

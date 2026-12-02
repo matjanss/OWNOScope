@@ -24,7 +24,6 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 
 | Run | Subject | Needs |
 | --- | --- | --- |
-| 23 | Auto set bugs | Scope, generator |
 | 24 | Opening the scope | Scope |
 | 25 | Bode sweep and generator bugs | Scope, generator |
 | 26 | Shaky bench cases | Scope, generator; a resistor divider for one item |
@@ -32,18 +31,6 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 A bug that turns out to be a single freak occurrence is closed, not chased: move it to
 "Closed without a fix" in DONE.md. If it comes back, it gets a new item (decided
 2026-12-02).
-
-### Run 23: auto set bugs
-- [ ] Bug: auto set can take noise on an idle channel for a signal. With 3.3 V, 1 kHz
-      on CH2 and CH1 idle (0.4 Vpp crosstalk), 20 runs: 12 right, 4 left CH1 overloaded
-      at 20 mV/div, 4 triggered on CH1 (once "locked" to 16.67 MHz). `is_signal` in
-      `src/autoset.rs` accepts anything from 30 mVpp; consider the size relative to the
-      other channel. Bench case "auto set on CH2" fails now and then because of it
-- [ ] Bug: auto set sometimes leaves a fast signal overloaded (100 kHz from the
-      generator, about 1 run in 8). At 10 ms/div the signal is sampled at 50 kS/s and
-      aliases to a few hertz, so a capture can show only part of its swing. Look at the
-      fitted ranges again when the channel clips. Bench case "auto set 100000 Hz" fails
-      now and then because of it
 
 ### Run 24: opening the scope
 - [ ] Bug: opening the scope straight after another program used it can end in "USB

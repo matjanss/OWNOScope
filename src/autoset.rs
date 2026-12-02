@@ -9,7 +9,7 @@
 use std::time::Duration;
 
 use crate::acquisition::Frame;
-use crate::analysis::min_swing;
+use crate::analysis::{min_swing, overloaded};
 use crate::measure::{self, ChanMeas};
 use crate::settings::{Acquire, HDIVS, HOLDOFF_RANGE, Settings, Slope, TDIV, TrigKind, TrigMode, VDIV, VDIVS};
 
@@ -133,16 +133,31 @@ impl AutoSet {
             let r = f.range(s.t_left(), s.t_right(), d.len());
             measure::measure(&d[r], 0.0, f.dt, min_swing(&s, c))
         });
+        // A fast signal looks smaller than it is while it is sampled slowly: a channel
+        // that turns out to leave its range gets a wider one, and the step is repeated.
+        if matches!(self.phase, Phase::Search | Phase::Confirm) && self.widen_clipped(f, &read) {
+            return self.next(self.phase, now);
+        }
         match self.phase {
             Phase::Coarse => {
-                self.fit(&read, false);
+                self.fit(&read, [false; 2], false);
                 self.next(Phase::Fine, now)
             }
             Phase::Fine => {
                 self.swing = std::array::from_fn(|c| {
                     read[c].filter(|m| m.vpp >= min_swing(&s, c) && is_signal(m, s.ch[c].scale()))
                 });
-                self.fit(&read, true);
+                // What a channel picks up from the other one is not a signal of its own.
+                let picked_up: [bool; 2] = std::array::from_fn(|c| {
+                    let (Some(m), Some(other), Some(d)) = (self.swing[c], self.swing[1 - c], f.ch[c].as_ref()) else {
+                        return false;
+                    };
+                    let size = |m: ChanMeas, c: usize| m.vpp / s.ch[c].scale();
+                    size(m, c) < size(other, 1 - c) * CROSSTALK_SIZE
+                        && spiky(&d[f.range(s.t_left(), s.t_right(), d.len())], m.vpp)
+                });
+                self.swing = std::array::from_fn(|c| self.swing[c].filter(|_| !picked_up[c]));
+                self.fit(&read, picked_up, true);
                 if self.swing.iter().all(Option::is_none) {
                     // A slow signal may just not have changed yet: look longer, once.
                     let slow = tdiv_at_least(SLOW_RANGE_TDIV);
@@ -192,16 +207,44 @@ impl AutoSet {
         }
     }
 
+    /// Move channels that leave their range to a wider one. Says whether any moved.
+    fn widen_clipped(&mut self, f: &Frame, read: &[Option<ChanMeas>; 2]) -> bool {
+        let s = self.wanted;
+        let mut moved = false;
+        for c in 0..2 {
+            let Some(mut m) = read[c] else { continue };
+            // The converter reaches a division further than the screen does.
+            let (vdiv, offset) = (s.ch[c].vdiv(), s.ch[c].offset_div);
+            let off_screen = m.vmax / vdiv + offset > VDIVS / 2.0 || m.vmin / vdiv + offset < -VDIVS / 2.0;
+            if s.ch[c].vdiv_idx + 1 >= VDIV.len() || !(off_screen || overloaded(f, c, s.t_left(), s.t_right())) {
+                continue;
+            }
+            // What was seen of this channel before counts too.
+            if let Some(seen) = self.swing[c] {
+                (m.vmax, m.vmin) = (m.vmax.max(seen.vmax), m.vmin.min(seen.vmin));
+                m.vpp = m.vmax - m.vmin;
+                self.swing[c] = Some(ChanMeas { vmax: m.vmax, vmin: m.vmin, vpp: m.vpp, ..seen });
+            }
+            self.place(c, &m, s.ch[c].vdiv_idx + 1);
+            if self.swing[c].is_some() && s.trigger.source == c {
+                self.wanted.trigger.level = (m.vmax + m.vmin) / 2.0;
+            }
+            moved = true;
+        }
+        moved
+    }
+
+    /// The channels that are on, and so share the screen.
+    fn lanes(&self) -> Vec<usize> {
+        (0..2).filter(|&c| self.wanted.ch[c].on).collect()
+    }
+
     /// Give each channel its own band of the screen and pick the range that fits.
-    fn fit(&mut self, read: &[Option<ChanMeas>; 2], final_fit: bool) {
-        let lanes: Vec<usize> = (0..2).filter(|&c| self.wanted.ch[c].on).collect();
-        let n = lanes.len().max(1) as f64;
-        for (k, &c) in lanes.iter().enumerate() {
-            let mut centre = VDIVS / 2.0 - (k as f64 + 0.5) * VDIVS / n;
-            let ch = &mut self.wanted.ch[c];
-            let scale = ch.scale();
+    fn fit(&mut self, read: &[Option<ChanMeas>; 2], flat: [bool; 2], final_fit: bool) {
+        let n = self.lanes().len().max(1) as f64;
+        for c in self.lanes() {
+            let scale = self.wanted.ch[c].scale();
             let Some(m) = read[c] else { continue };
-            let middle = (m.vmax + m.vmin) / 2.0;
             let band = VDIVS / n * 0.75;
             let fitting = VDIV.iter().position(|&v| m.vpp / (v * scale) <= band).unwrap_or(VDIV.len() - 1);
             let at_least = |v_min: f64| VDIV.iter().position(|&v| v >= v_min).unwrap_or(VDIV.len() - 1);
@@ -209,27 +252,40 @@ impl AutoSet {
                 // The widest range is too coarse to see small signals: don't zoom in
                 // further than needed to find them, or noise looks like a signal.
                 fitting.max(at_least(SMALLEST_SEARCH_RANGE))
-            } else if is_signal(&m, scale) {
+            } else if is_signal(&m, scale) && !flat[c] {
                 fitting
             } else {
                 // A flat input is shown at a normal range.
-                at_least(1.0)
+                at_least(1.0).max(fitting)
             };
-            // Where the signal's middle may go: anywhere that keeps it on screen (a tall
-            // signal may use more than its band) and that the position knob reaches.
-            let places = |v: f64| {
-                let room = (VDIVS / 2.0 - 0.1 - m.vpp / (v * scale) / 2.0).max(0.0);
-                let level = middle / (v * scale);
-                let (lo, hi) = ((level - 4.0).max(-room), (level + 4.0).min(room));
-                (lo <= hi).then_some((lo, hi))
-            };
-            let idx = (idx..VDIV.len()).find(|&i| places(VDIV[i]).is_some()).unwrap_or(VDIV.len() - 1);
-            if let Some((lo, hi)) = places(VDIV[idx]) {
-                centre = centre.clamp(lo, hi);
-            }
-            ch.vdiv_idx = idx;
-            ch.offset_div = (centre - middle / ch.vdiv()).clamp(-4.0, 4.0);
+            self.place(c, &m, idx);
         }
+    }
+
+    /// Put a channel's trace in its band, at range `idx` or the first wider one that
+    /// can show it.
+    fn place(&mut self, c: usize, m: &ChanMeas, idx: usize) {
+        let lanes = self.lanes();
+        let n = lanes.len().max(1) as f64;
+        let k = lanes.iter().position(|&l| l == c).unwrap_or(0);
+        let mut centre = VDIVS / 2.0 - (k as f64 + 0.5) * VDIVS / n;
+        let ch = &mut self.wanted.ch[c];
+        let scale = ch.scale();
+        let middle = (m.vmax + m.vmin) / 2.0;
+        // Where the signal's middle may go: anywhere that keeps it on screen (a tall
+        // signal may use more than its band) and that the position knob reaches.
+        let places = |v: f64| {
+            let room = (VDIVS / 2.0 - 0.1 - m.vpp / (v * scale) / 2.0).max(0.0);
+            let level = middle / (v * scale);
+            let (lo, hi) = ((level - 4.0).max(-room), (level + 4.0).min(room));
+            (lo <= hi).then_some((lo, hi))
+        };
+        let idx = (idx..VDIV.len()).find(|&i| places(VDIV[i]).is_some()).unwrap_or(VDIV.len() - 1);
+        if let Some((lo, hi)) = places(VDIV[idx]) {
+            centre = centre.clamp(lo, hi);
+        }
+        ch.vdiv_idx = idx;
+        ch.offset_div = (centre - middle / ch.vdiv()).clamp(-4.0, 4.0);
     }
 
     fn next(&mut self, phase: Phase, now: Duration) -> Step {
@@ -259,6 +315,21 @@ impl AutoSet {
 const SMALLEST_SEARCH_RANGE: f64 = 0.05;
 /// Smallest swing in volts at the input that auto set treats as a signal.
 const SMALLEST_SIGNAL: f64 = 0.03;
+/// A spiky trace this much smaller than the other channel's is taken to be crosstalk
+/// from it (3.3 V squares on one probe leave up to 0.4 V on an idle one).
+const CROSSTALK_SIZE: f64 = 0.2;
+
+/// Whether the trace rests nearly all the time: but for one sample in twenty at each
+/// end it stays within a part of its swing.
+fn spiky(d: &[f32], vpp: f64) -> bool {
+    let mut sorted = d.to_vec();
+    sorted.sort_by(f32::total_cmp);
+    let edge = sorted.len() / 20;
+    match (sorted.get(edge), sorted.get(sorted.len().saturating_sub(edge + 1))) {
+        (Some(&low), Some(&high)) => ((high - low) as f64) < vpp * 0.4,
+        _ => false,
+    }
+}
 
 fn is_signal(m: &ChanMeas, scale: f64) -> bool {
     m.vpp >= SMALLEST_SIGNAL * scale
@@ -386,6 +457,85 @@ mod tests {
         let (s, _, _) = run([Some(a), Some(b)], Settings::default());
         check(&s, 0, a);
         assert!(s.ch[0].offset_div + 1.6 / s.ch[0].vdiv() > s.ch[1].offset_div + 0.5 / s.ch[1].vdiv());
+    }
+
+    /// A capture with something else put on one channel.
+    fn run_with(
+        start: Settings,
+        waves: [Option<Wave>; 2],
+        change: impl Fn(&Settings, &mut Frame),
+    ) -> (Settings, String) {
+        let mut now = Duration::ZERO;
+        let mut auto = AutoSet::start(start, now);
+        let mut s = auto.wanted;
+        for shot in 0..2000 {
+            now += Duration::from_secs_f64((HDIVS * s.tdiv()).max(0.025));
+            let mut f = capture(&s, waves, shot);
+            change(&s, &mut f);
+            match auto.frame(&f, now) {
+                Step::Wait => {}
+                Step::Apply(next) => s = next,
+                Step::Done(done, text) => return (done, text),
+            }
+        }
+        panic!("auto set never finished");
+    }
+
+    /// What the converter makes of `volts` on a channel.
+    fn converted(s: &Settings, c: usize, volts: f64) -> f32 {
+        let step = s.ch[c].vdiv() / COUNTS_PER_DIV;
+        let pos = s.ch[c].offset_div * COUNTS_PER_DIV;
+        (((volts / step + pos).round().clamp(-128.0, 127.0) - pos) * step) as f32
+    }
+
+    #[test]
+    fn crosstalk_on_an_idle_channel_is_not_a_signal() {
+        let w = Wave { freq: 1_000.0, low: 0.0, high: 3.3 };
+        // Short spikes at the edges of the signal on CH2.
+        let (s, text) = run_with(Settings::default(), [None, Some(w)], |s, f| {
+            let (dt, t0) = (f.dt, f.t0);
+            if let Some(d) = &mut f.ch[0] {
+                for (i, v) in d.iter_mut().enumerate() {
+                    let into = ((t0 + i as f64 * dt) * w.freq * 2.0).rem_euclid(1.0);
+                    let spike = if into < 0.01 {
+                        0.25
+                    } else if into < 0.02 {
+                        -0.15
+                    } else {
+                        0.0
+                    };
+                    *v = converted(s, 0, spike);
+                }
+            }
+        });
+        assert_eq!(s.trigger.source, 1, "{text}");
+        assert!(s.ch[0].vdiv() >= 1.0, "{} V/div", s.ch[0].vdiv());
+    }
+
+    #[test]
+    fn a_small_signal_beside_a_large_one_is_still_fitted() {
+        let a = Wave { freq: 1_000.0, low: 0.0, high: 0.2 };
+        let b = Wave { freq: 1_000.0, low: 0.0, high: 3.3 };
+        let (s, _, _) = run([Some(a), Some(b)], Settings::default());
+        assert_eq!(s.trigger.source, 0);
+        check(&s, 0, a);
+        assert!(s.ch[1].vdiv() >= 1.0);
+    }
+
+    #[test]
+    fn widens_a_channel_that_turns_out_to_clip() {
+        let w = Wave { freq: 100_000.0, low: 0.0, high: 3.3 };
+        // Sampled slowly, only the lower part of the swing happens to be caught.
+        let (s, _) = run_with(Settings::default(), [Some(w), None], |s, f| {
+            if s.tdiv() >= RANGE_TDIV * 0.99
+                && let Some(d) = &mut f.ch[0]
+            {
+                for v in d.iter_mut() {
+                    *v = v.min(0.4);
+                }
+            }
+        });
+        check(&s, 0, w);
     }
 
     #[test]
