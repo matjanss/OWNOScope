@@ -52,7 +52,13 @@ shot("zoom", setup={"zoom": True, "settings": {"tdiv": 2e-3}}, env=DEMO)
 shot(
     "decoding",
     ["clear", "i2c 50 w 00 a5 ff", "run period=2ms"],
-    {"decode_on": True, "protocol": "I2c", "logic_trace": True, "settings": {"tdiv": 5e-5}},
+    # The holdoff keeps the trigger on the first clock edge of a message.
+    {
+        "decode_on": True,
+        "protocol": "I2c",
+        "logic_trace": True,
+        "settings": {"tdiv": 5e-5, "trigger": {"slope": "Falling", "holdoff": 0.0015}},
+    },
     env={"OWNOSCOPE_TAB": "decode"},
 )
 shot("filter", ["pair 1k"], PAIR_FILTER, crop=SCREEN)
