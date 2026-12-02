@@ -25,6 +25,8 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 | --- | --- | --- |
 | 16 | Bugs and shaky bench cases | scope and generator |
 | 18 | UI redesign (see UI.md) | decisions in UI.md first |
+| 19 | UI polish: inspector as in the mockup (branch `ui-polish`) | nothing |
+| 20 | UI polish: top bar, rail, screen overlay, measurements | nothing |
 
 ### Run 16: bugs and shaky bench cases
 Of little weight, some perhaps no bugs at all; the auto set ones are well known (decided
@@ -60,6 +62,31 @@ Of little weight, some perhaps no bugs at all; the auto set ones are well known 
       not found" (2026-11-30, also on the build from before runs 9 to 11). Find out
       whether the decoder's rate search or the captured stretch is at fault
 - [ ] More bench cases: sensitivities and small signals (needs a resistor divider)
+
+### Run 19: UI polish, the inspector (branch `ui-polish`)
+Run 18 built the layout but left the controls as stock egui widgets, so the window does
+not look like `assets/mockups/png/a-graphite-dark.png`. Compare `--screenshot` with it
+after each item (inspector about 420 px wide at 1360x820; also check 900x560, light
+theme, the four accents). Commit each item on `ui-polish`; do not push.
+- [ ] Proportions: inspector about 420 px; fixed card heights so the tab body gets room
+- [ ] `ui_kit`: select (dropdown like the stepper), slider row (label, slider, value box
+      with unit), chip (toggle pill)
+- [ ] CH1/CH2/Timebase cards with `ui_kit` only: number badge, on/off toggle, "..." menu
+      (invert, probe, other less-used settings; replaces "More"), accent outline on the
+      selected channel
+- [ ] Trigger card as four rows (source, edge + coupling, mode, level); pulse, slope,
+      video and holdoff behind "..."
+- [ ] Tabs as underlined text; Measure tab with the chip grid, Statistics and Delay toggles
+
+### Run 20: UI polish, bar, rail, screen, measurements
+- [ ] Top bar: icons on the buttons, status pill centred, icon-only File/Save/Settings
+- [ ] Tool rail: active tile, separators between groups
+- [ ] Screen overlay: small rounded chips instead of text blocks; trigger info into the
+      Trigger card; marker badges on the traces
+- [ ] Measurements card: equal right-aligned columns that fit, coloured channel labels,
+      delay line with one large value and the sparkline beside it, no wrapping
+- [ ] Pixel comparison with the mockup (`tools/docshots.py`), new docs pictures
+- [ ] Later: move the remaining windows (FFT, decode, Preferences pages) to `ui_kit`
 
 ### Run 18: UI redesign
 Decided 2026-12-02 (night): the user is asleep and wants every remaining item below done in
