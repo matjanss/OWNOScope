@@ -262,11 +262,12 @@ not wait for it.
 <!-- added per feature below -->
 
 ### Review fixes to the inspector (2026-12-02)
-Channel cards (greyed when off, filter and cut-off on the card, a box for the probe
-ratio, arrows on the drop-downs), acquire and average on the Timebase card, the type on
+Channel cards (greyed when off; filter and cut-off on one line; probe ratio and cut-off
+typed into their drop-down box or picked from it), acquire and average on the Timebase card, the type on
 the Trigger card, Alternate in two columns. Automated: `cargo test` (380), with the
 width and click tests brought up to date. Screenshots on the demo signal (English,
-French, German). Nothing in capture or trigger code changed; no bench run.
+French, German). Nothing in capture or trigger code changed; no bench run. The
+manual's pictures that show the side panel were retaken with the generator wired up.
 - [ ] With the mouse: type a probe ratio and a cut-off into their boxes (Enter takes
       it, Escape does not), pick from their arrows, and the new lists (filter kind,
       acquire, average, the types in Alternate).
