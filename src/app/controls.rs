@@ -197,6 +197,10 @@ fn toggle_line(ui: &mut Ui, pal: &theme::Palette, text: &str, on: &mut bool) -> 
 /// Height of the channel, timebase and trigger cards: the tab body gets what is left.
 const CARD_HEIGHT: f32 = 178.0;
 
+/// What the Trigger card's line about a pulse, slope or video condition adds, to it
+/// and to the Timebase card beside it.
+const CONDITION_LINE: f32 = 19.0;
+
 impl OscApp {
     pub(super) fn channel_box(&mut self, ui: &mut Ui, c: usize) {
         let pal = self.ui_pal();
@@ -421,7 +425,10 @@ impl OscApp {
         let rate = self.sample_rate();
         let roll = self.opened.is_none() && self.st().roll();
         let live = self.opened.is_none();
-        ui_kit::plain_card(ui, pal, false, CARD_HEIGHT, |ui| {
+        let t = &self.st().trigger;
+        let extra = t.kind != TrigKind::Edge && !t.external && !t.alternate;
+        let height = CARD_HEIGHT + if extra { CONDITION_LINE } else { 0.0 };
+        ui_kit::plain_card(ui, pal, false, height, |ui| {
             let st = &mut self.s.settings;
             ui.horizontal(|ui| {
                 ui.label(icons::text(icons::CLOCK, 15.0).color(pal.ink2));

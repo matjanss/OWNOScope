@@ -24,9 +24,6 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 | Run | Subject | Needs |
 | --- | --- | --- |
 | 16 | Bugs and shaky bench cases | scope and generator |
-| 18 | UI redesign (see UI.md) | decisions in UI.md first |
-| 19 | UI polish: inspector as in the mockup (branch `ui-polish`) | nothing |
-| 20 | UI polish: top bar, rail, screen overlay, measurements | nothing |
 | 21 | UI polish: the fix list, then the other windows on `ui_kit` | the user's list |
 
 ### Run 16: bugs and shaky bench cases
@@ -91,8 +88,16 @@ theme, the four accents). Commit each item on `ui-polish`; do not push.
       delay line with one large value and the sparkline beside it, no wrapping (the
       Measurements menu, Statistics box and Trend button beside the table are gone: Measure
       tab and tool rail)
-- [ ] Pixel comparison with the mockup (`tools/docshots.py`), new docs pictures
-- [ ] The remaining windows are Run 21
+- [x] Pixel comparison with the mockup (`tools/docshots.py`), new docs pictures (compared by
+      screenshots; only the three pictures that need no generator were retaken, the rest is
+      under "Your tests" in TESTPLAN.md)
+The remaining windows are Run 21.
+
+Left different from the mockup, for the list of Run 21 if wanted: the steppers show a
+drop-down arrow; the channel cards have no ×1/×10 and Invert row (behind "..."); the
+sliders and Stop icon are egui's and Phosphor's outline ones; the zoom, spectrum and XY
+plots keep their old margins and labels; the inspector is wider than 420 px where an
+older saved width says so.
 
 ### Run 21: UI polish, the fix list and the other windows (branch `ui-polish`)
 Runs after 20, in one go, so that changes to `ui_kit` are made once. The user collects
