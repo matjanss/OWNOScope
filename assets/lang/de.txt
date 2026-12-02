@@ -4,9 +4,6 @@
    spread {}
    Streuung {}
 
-  Hi-res
-  Hi-Res
-
   level
   Pegel
 
@@ -19,8 +16,6 @@
  (Scope connection → Reconnect)
  (Oszilloskop-Verbindung → Neu verbinden)
 
- — off
- — aus
 
 +Duty
 +Tastgrad
@@ -61,8 +56,6 @@ Ein Kanal ist übersteuert: größeren Bereich wählen.
 A chart and histogram of one reading over the triggered captures
 Diagramm und Histogramm eines Messwerts über die getriggerten Erfassungen
 
-A logic signal at the multi port: edges only
-Ein Logiksignal am Multi-Anschluss: nur Flanken
 
 A peak must rise
 Eine Spitze muss herausragen um
@@ -127,8 +120,6 @@ Abwechselnd
 Alternating channels were not captured at the same time.
 Abwechselnde Kanäle wurden nicht gleichzeitig erfasst.
 
-Always shows something, triggered when it can
-Zeigt immer etwas, getriggert, wenn es geht
 
 Amplification, from a known voltage
 Verstärkung, aus einer bekannten Spannung
@@ -139,8 +130,6 @@ Amplitude
 Amps
 Ampere
 
-Amps/div
-Ampere/div
 
 An edge that takes a certain time between two levels; triggers at the second
 Eine Flanke, die eine bestimmte Zeit zwischen zwei Pegeln braucht; triggert beim zweiten
@@ -168,9 +157,6 @@ Schein
 
 Appearance
 Aussehen
-
-Appearance, and keeping the screen awake
-Aussehen und Bildschirm wach halten
 
 As tab-separated text
 Als Text mit Tabulatoren
@@ -231,9 +217,6 @@ Unter
 
 Below the spectrum, for the capture on screen: 0° is a cosine at its peak at the trigger, a sine rising there reads −90°
 Unter dem Spektrum, für die Erfassung auf dem Bildschirm: 0° ist ein Kosinus mit seinem Maximum am Trigger, ein dort steigender Sinus zeigt −90°
-
-Between cursors
-Zwischen Cursorn
 
 Between two captures the scope does not look: that is the dead time
 Zwischen zwei Erfassungen sieht das Oszilloskop nichts: das ist die Totzeit
@@ -316,14 +299,10 @@ Frequenz ändern, warten; der Punkt erscheint, sobald der Messwert ruhig steht.
 Channel
 Kanal
 
-Channel on
-Kanal ein
 
 Channel power and bandwidth
 Kanalleistung und Bandbreite
 
-Channel {}
-Kanal {}
 
 Choose 5 ms/div or slower.
 5 ms/div oder langsamer wählen.
@@ -395,8 +374,6 @@ Erfassungen zählen, die Grenzen verlassen, die aus einer guten erstellt wurden
 Counter…
 Zähler…
 
-Coupling
-Kopplung
 
 Crest factor
 Scheitelfaktor
@@ -437,8 +414,6 @@ Dekoder
 Delay
 Verzögerung
 
-Delay measurement
-Verzögerungsmessung
 
 Delete your calibration
 Eigene Kalibrierung löschen
@@ -725,8 +700,6 @@ Verlauf {} von {}
 Holdoff
 Holdoff
 
-Horizontal
-Horizontal
 
 How long earlier captures stay on the screen
 Wie lange frühere Erfassungen auf dem Bildschirm bleiben
@@ -984,9 +957,6 @@ Mittel-, Kleinst- und Größtwert jedes Messwerts über die Erfassungen jeder Ze
 Measure between them
 Nur dazwischen messen
 
-Measurements
-Messwerte
-
 Middle of the signal
 Mitte des Signals
 
@@ -999,8 +969,6 @@ Min
 Min hold
 Minimum halten
 
-Mode
-Modus
 
 More periods on screen and a longer gate give finer readings. ± is the scatter of the edges; the accuracy is that of the scope's clock. A signal faster than half the sample rate reads wrong.
 Mehr Perioden auf dem Bildschirm und eine längere Torzeit geben feinere Werte. ± ist die Streuung der Flanken; die Genauigkeit ist die der Oszilloskop-Uhr. Ein Signal schneller als die halbe Abtastrate wird falsch gelesen.
@@ -1131,8 +1099,6 @@ Aus: das Oszilloskop tastet diesen Kanal nicht mehr ab, nichts davon wird gezeig
 On the test generator: its DAC's sine, 130 Hz to 100 kHz in coarse steps
 Beim Testgenerator: Sinus seines DAC, 130 Hz bis 100 kHz in groben Stufen
 
-One capture, then stop
-Eine Erfassung, dann anhalten
 
 One line
 Eine Leitung
@@ -1149,8 +1115,6 @@ Nur die Abtastwerte, ohne Linien dazwischen
 Only triggered captures are judged: use a trigger that holds the signal still.
 Nur getriggerte Erfassungen werden beurteilt: einen Trigger wählen, der das Signal ruhig hält.
 
-Only updates when the trigger fires
-Aktualisiert nur, wenn der Trigger auslöst
 
 Open capture…
 Erfassung öffnen…
@@ -1413,8 +1377,6 @@ Runts, Fenster und mehr: nur passende Erfassungen behalten
 Sample
 Abtasten
 
-Sample rate
-Abtastrate
 
 Samples per mean and the bandwidth left. A screen with few samples, at the fast timebases, allows less.
 Werte je Mittelwert und verbleibende Bandbreite. Ein Bildschirm mit wenigen Werten, bei schnellen Zeitbasen, erlaubt weniger.
@@ -1773,8 +1735,6 @@ Zeit
 Time interval error
 Zeitintervallfehler
 
-Time/div
-Zeit/div
 
 Time/div: faster / slower
 Zeit/div: schneller / langsamer
@@ -1827,8 +1787,6 @@ Triggerpegel auf die Signalmitte
 Trigger out
 Triggerausgang
 
-Trigger point
-Triggerpunkt
 
 Try again
 Erneut versuchen
@@ -1887,8 +1845,6 @@ Spannung effektiv
 Volts
 Volt
 
-Volts/div
-Volt/div
 
 Vpp
 Vss
@@ -2150,32 +2106,8 @@ Zoomfenster
 ◀ peak
 ◀ Spitze
 
-● Connecting to the scope…
-● Verbindet mit dem Oszilloskop…
-
-● DEMO SIGNAL — no scope connected
-● DEMOSIGNAL — kein Oszilloskop verbunden
-
-● File {} — Run goes back to the live signal
-● Datei {} — Run kehrt zum Livesignal zurück
-
-● Looking for the scope…
-● Sucht das Oszilloskop…
-
-● Looking for the scope… plug it in
-● Sucht das Oszilloskop… bitte anschließen
-
 ● Record to a file…
 ● In eine Datei aufzeichnen…
-
-● Scope connected · {}
-● Oszilloskop verbunden · {}
-
-● Scope found — it needs its firmware{}
-● Oszilloskop gefunden — es braucht seine Firmware{}
-
-● Waiting for {} · {}
-● Wartet auf {} · {}
 
 ● logging
 ● loggt
@@ -2188,9 +2120,6 @@ Zoomfenster
 
 Delay CH{}{} → CH{}{}
 Verzögerung CH{}{} → CH{}{}
-
-mean {}   min {}   max {}   σ {}   n = {}
-Mittel {}   min {}   max {}   σ {}   n = {}
 
 A transceiver's receive line, or CAN_L
 Die Empfangsleitung eines Transceivers oder CAN_L
@@ -2444,9 +2373,6 @@ Vom Toneingang des Computers aufnehmen: links ist CH1, rechts CH2
 Sound input
 Toneingang
 
-● Sound input · 1 V is full scale, not calibrated
-● Toneingang · 1 V ist Vollausschlag, nicht kalibriert
-
 # Run 18: the new window
 A native viewer for the OWON VDS1022 and VDS1022i oscilloscopes.
 Ein eigenständiger Betrachter für die Oszilloskope OWON VDS1022 und VDS1022i.
@@ -2468,8 +2394,6 @@ Keyboard shortcuts
 Tastenkürzel
 Measure
 Messen
-More
-Mehr
 Nothing matches.
 Nichts passt.
 Reset the window preferences
@@ -2510,3 +2434,73 @@ Files
 Dateien
 Computer & remote
 Computer & Fernsteuerung
+# Run 19: the inspector
++ software
++ Software
+Alternate: each channel has its trigger of its own.
+Wechsel: jeder Kanal hat seinen eigenen Trigger.
+Delay measurement CH{}{} → CH{}{}
+Laufzeitmessung CH{}{} → CH{}{}
+More settings
+Weitere Einstellungen
+Pos
+Pos
+Timebase
+Zeitbasis
+
+Save and export
+Speichern und exportieren
+
+Open
+Öffnen
+
+Help
+Hilfe
+
+File {} — Run goes back to the live signal
+Datei {} — Run kehrt zum Livesignal zurück
+
+Waiting for {}
+Wartet auf {}
+
+Sound input · 1 V is full scale, not calibrated
+Toneingang · 1 V ist Vollausschlag, nicht kalibriert
+
+Connecting to the scope…
+Verbindet mit dem Oszilloskop…
+
+Scope found — it needs its firmware{}
+Oszilloskop gefunden — es braucht seine Firmware{}
+
+Looking for the scope… plug it in
+Sucht das Oszilloskop… bitte anschließen
+
+Looking for the scope…
+Sucht das Oszilloskop…
+
+DEMO SIGNAL — no scope connected
+DEMOSIGNAL — kein Oszilloskop verbunden
+
+The spectrum under the screen
+Das Spektrum unter dem Bildschirm
+
+CH1 against CH2
+CH1 gegen CH2
+
+A part of the screen enlarged under it
+Ein Ausschnitt des Bildschirms, darunter vergrößert
+
+Trend…
+Trend…
+
+ Hi-res
+ Hi-Res
+
+No trigger
+Kein Trigger
+
+Stopped
+Angehalten
+
+Gated
+Begrenzt

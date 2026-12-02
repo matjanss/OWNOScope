@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parent.parent
 BIN = ROOT / "target/release/ownoscope"
 OUT = ROOT / "docs/images"
 PARTS = Path(tempfile.gettempdir()) / "ownoscope-docshots"
-SCREEN = (44, 44, 745, 672)  # the plot area
+SCREEN = (60, 53, 906, 690)  # the plot area
 WHOLE = None
 
 # Units: vdiv_idx 0..9 = 5 mV .. 5 V; tdiv in seconds.
@@ -52,7 +52,7 @@ shot(
     {"settings": {"tdiv": 1.0, "trigger": {"mode": "Auto"}}},
     crop=SCREEN,
 )
-shot("status-connected", ["pair 1k"], {}, crop=(0, 0, 1360, 42))
+shot("status-connected", ["pair 1k"], {}, crop=(0, 0, 1360, 45))
 
 # ---- Triggers ----
 WIDTHS = ["clear", "pulse 1 10us 40us", "pulse 1 20us 40us", "pulse 1 50us 40us", "pulse 1 10us 40us", "run period=1ms"]
@@ -117,8 +117,8 @@ shot("eye", ["clear", "uart 1 100000 8N1 55 aa 3c c3 0f f0 96 69 55 aa", "run pe
 
 # ---- More: acquisition ----
 PEAK = ["clear", "pulse 1 150ns 1ms", "run period=20ms"]
-shot("_peak-sample", PEAK, {"settings": {"tdiv": 5e-3, "trigger": {"mode": "Normal"}}}, crop=(0, 42, 1030, 400))
-shot("_peak-peak", PEAK, {"settings": {"tdiv": 5e-3, "acquire": "Peak", "trigger": {"mode": "Normal"}}}, crop=(0, 42, 1030, 400))
+shot("_peak-sample", PEAK, {"settings": {"tdiv": 5e-3, "trigger": {"mode": "Normal"}}}, crop=(52, 45, 914, 400))
+shot("_peak-peak", PEAK, {"settings": {"tdiv": 5e-3, "acquire": "Peak", "trigger": {"mode": "Normal"}}}, crop=(52, 45, 914, 400))
 JOINS = {"peak-detect": ["_peak-sample", "_peak-peak"]}
 
 # ---- Display ----
@@ -179,7 +179,7 @@ shot("search", ["clear", "pulse 1 20us 100us count=3", "pulse 1 5us 100us", "run
 shot("mask", ["square 1 1k"], {"settings": {"tdiv": 2e-4}}, views="mask", crop=(35, 53, 410, 465))
 shot("logger", ["square 1 1k"], {"settings": {"tdiv": 2e-4}}, views="logger", crop=(33, 53, 608, 265))
 shot("probe-compensation", ["square 1 1k"], {"settings": {"tdiv": 2e-4, "ch": [{"vdiv_idx": 7}, {}]}}, views="probe", crop=(30, 53, 431, 302))
-shot("status-demo", [], {}, crop=(0, 0, 1360, 42), env={"OWNOSCOPE_NOLIVE": "1"})
+shot("status-demo", [], {}, crop=(0, 0, 1360, 45), env={"OWNOSCOPE_NOLIVE": "1"})
 
 def siggen(commands):
     r = subprocess.run([BIN, "--siggen", "; ".join(commands)], capture_output=True, text=True)

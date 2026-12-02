@@ -24,7 +24,7 @@ cursors, readings, spectrum and decoding work on any of them.
 - With **Normal** triggering only triggered captures are kept: each is one event, much
   like segmented memory, but with dead time between them.
 - **Save series…** writes all kept captures to one CSV file; **Open series…** (or
-  File → Open capture) reads it back.
+  **Open** → Open capture) reads it back.
 - **Clear** empties the list. It is gone when the program closes unless saved.
 
 ## Search

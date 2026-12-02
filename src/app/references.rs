@@ -76,13 +76,13 @@ impl OscApp {
                 fmt_unit(d.rms, unit),
                 d.outside * 100.0
             );
-            let at = pos2(plot.left() + 8.0, y);
+            let at = pos2(plot.left() + 28.0, y);
             self.screen_pal().overlay_box(painter, at, Align2::LEFT_BOTTOM, &text, colours.ch(c));
-            y -= 22.0;
+            y -= 24.0;
         }
         if !any {
             let text = format!("{}: no channel to compare", r.name);
-            let at = pos2(plot.left() + 8.0, y);
+            let at = pos2(plot.left() + 28.0, y);
             self.screen_pal().overlay_box(painter, at, Align2::LEFT_BOTTOM, &text, self.screen_pal().text);
         }
     }

@@ -24,7 +24,7 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 | Run | Subject | Needs |
 | --- | --- | --- |
 | 16 | Bugs and shaky bench cases | scope and generator |
-| 18 | UI redesign (see UI.md) | decisions in UI.md first |
+| 21 | UI polish: the fix list, then the other windows on `ui_kit` | the user's list |
 
 ### Run 16: bugs and shaky bench cases
 Of little weight, some perhaps no bugs at all; the auto set ones are well known (decided
@@ -60,6 +60,63 @@ Of little weight, some perhaps no bugs at all; the auto set ones are well known 
       not found" (2026-11-30, also on the build from before runs 9 to 11). Find out
       whether the decoder's rate search or the captured stretch is at fault
 - [ ] More bench cases: sensitivities and small signals (needs a resistor divider)
+
+### Run 19: UI polish, the inspector (branch `ui-polish`)
+Run 18 built the layout but left the controls as stock egui widgets, so the window does
+not look like `assets/mockups/png/a-graphite-dark.png`. Compare `--screenshot` with it
+after each item (inspector about 420 px wide at 1360x820; also check 900x560, light
+theme, the four accents). Commit each item on `ui-polish`; do not push.
+- [x] Proportions: inspector about 420 px; fixed card heights so the tab body gets room
+- [x] `ui_kit`: select (dropdown like the stepper), slider row (label, slider, value box
+      with unit), chip (toggle pill)
+- [x] CH1/CH2/Timebase cards with `ui_kit` only: number badge, on/off toggle, "..." menu
+      (invert, probe, other less-used settings; replaces "More"), accent outline on the
+      selected channel
+- [x] Trigger card as four rows (source, edge + coupling, mode, level); pulse, slope,
+      video and holdoff behind "..."
+- [x] Tabs as underlined text; Measure tab with the chip grid, Statistics and Delay toggles
+
+### Run 20: UI polish, bar, rail, screen, measurements
+- [x] Top bar: icons on the buttons, status pill centred, icon-only File/Save/Settings (File became
+      **Open** and **Save and export**; Self-test and Calibration moved to Tools)
+- [x] Tool rail: active tile, separators between groups (the views FFT, XY, zoom and trend
+      are in the rail now too)
+- [x] Screen overlay: small rounded chips instead of text blocks; trigger info into the
+      Trigger card; marker badges on the traces (the grid now fills the screen block; the
+      zoom, spectrum and XY plots keep their margins)
+- [x] Measurements card: equal right-aligned columns that fit, coloured channel labels,
+      delay line with one large value and the sparkline beside it, no wrapping (the
+      Measurements menu, Statistics box and Trend button beside the table are gone: Measure
+      tab and tool rail)
+- [x] Pixel comparison with the mockup (`tools/docshots.py`), new docs pictures (compared by
+      screenshots; only the three pictures that need no generator were retaken, the rest is
+      under "Your tests" in TESTPLAN.md)
+The remaining windows are Run 21.
+
+Left different from the mockup, for the list of Run 21 if wanted: the steppers show a
+drop-down arrow; the channel cards have no ×1/×10 and Invert row (behind "..."); the
+sliders and Stop icon are egui's and Phosphor's outline ones; the zoom, spectrum and XY
+plots keep their old margins and labels; the inspector is wider than 420 px where an
+older saved width says so.
+
+### Run 21: UI polish, the fix list and the other windows (branch `ui-polish`)
+Runs after 20, in one go, so that changes to `ui_kit` are made once. The user collects
+what is wrong or missing in the windows of runs 19 and 20 (and anything else) and hands
+the list over before this run starts; it goes in as the first items below.
+- [ ] The user's list: bugs and improvements in the inspector, top bar, rail, screen
+      overlay and measurements (items added here when the list arrives)
+- [ ] `ui_kit` gaps the list or the next items show (tooltips on `segmented` choices,
+      which Run 19 lost; a select with search; a labelled row/grid helper)
+- [ ] Analysis windows: spectrogram, eye, jitter, power, Bode, counter, probe
+      compensation (`*_window.rs`): cards, selects, slider rows, chips, toggles
+- [ ] Tool windows: mask test, logger, search, software trigger, trend: same
+- [ ] Inspector tabs not yet redone: Cursors & Math, Decode (all protocols), Display
+      (views, references), Capture (history, connection): cards and `ui_kit` widgets
+- [ ] Preferences pages, calibration, self-test and firmware dialogs, file dialogs'
+      pre-text: same
+- [ ] Check every window in dark and light, the four accents, both densities, and
+      900x560; `--screenshot` with `OWNOSCOPE_VIEWS=...` for the views; update docs
+      pictures (`tools/docshots.py`) and the pages that describe those windows
 
 ### Run 18: UI redesign
 Decided 2026-12-02 (night): the user is asleep and wants every remaining item below done in

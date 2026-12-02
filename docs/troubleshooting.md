@@ -10,7 +10,7 @@ Start with the status pill at the top of the window, **Help** → **Device log**
 
 ### "DEMO SIGNAL" or "Looking for the scope…"
 
-![The status line when no scope is found.](images/status-demo.png)
+![The status pill when no scope is found.](images/status-demo.png)
 
 The program finds no scope.
 
@@ -74,8 +74,8 @@ in again.
 Open an [issue](https://github.com/matjanss/OWNOScope/issues) and include:
 
 - your system and the program's version;
-- the scope's model and board version (shown in the status line);
+- the scope's model and board version (shown when pointing at the status pill);
 - the text of the **Device log** ("Copy all");
 - what you did and what you saw, with a picture or saved capture if it helps.
 
-The log and the status line contain your scope's serial number; remove it if you prefer.
+The log and the status pill contain your scope's serial number; remove it if you prefer.

@@ -2,7 +2,8 @@
 
 [Manual](../README.md) › Files, export and reports
 
-Everything here is in the **File** menu.
+Everything here is behind two buttons in the top bar: **Open** (the folder) reads files,
+**Save and export** (the downward arrow) writes them.
 
 ## Which to use
 
@@ -106,5 +107,5 @@ To cut a capture down or rearrange it:
 3. Under **Edit**: **Cut**, **Copy**, **Paste** (at the first cursor), **Delete** or
    **Keep only**. **Undo** takes a step back.
 
-The result is shown like an opened file; save it from the File menu. **Run** goes back
+The result is shown like an opened file; save it with **Save and export**. **Run** goes back
 to the live signal.

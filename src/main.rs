@@ -196,7 +196,7 @@ fn main() -> eframe::Result {
                 println!(
                     "OWNO Scope — live viewer for the OWON VDS1022 / VDS1022i
 
-  --setup <file.json>       start with a setup saved from the File menu
+  --setup <file.json>       start with a setup saved from the window
   --open <capture.csv>      start by showing a saved capture
   --screenshot <file.png>   draw ~120 frames, save the window as PNG and exit
   --probe                   check the scope over USB without opening the window

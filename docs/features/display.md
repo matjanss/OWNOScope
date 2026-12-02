@@ -79,7 +79,7 @@ A reference is a saved trace drawn behind the live one, to compare before and af
 a good unit with a faulty one. In the **Reference traces** box:
 
 - **Keep screen** keeps the capture on screen as a reference;
-- **Load…** (also File → Load references…) loads one or more saved CSV captures;
+- **Load…** (also **Open** → Load references…) loads one or more saved CSV captures;
 - each can be named, shown or hidden, saved to a file, or removed.
 
 There are up to eight. They are gone when the program closes, unless saved.
@@ -95,7 +95,7 @@ and how much of it leaves the room set in the
 
 ![The same window in German.](../images/language-german.png)
 
-The gear in the top bar opens **Preferences**: a list of sections on the left, a search
+The sliders button in the top bar opens **Preferences**: a list of sections on the left, a search
 box on top (typing finds the sections that mention a word):
 
 - **Appearance**: theme (dark, light or following the system); keep the scope screen dark

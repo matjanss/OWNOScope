@@ -123,6 +123,8 @@ pub struct Saved {
     /// Readings shown in the table.
     metrics: Vec<Metric>,
     statistics: bool,
+    /// Show the delay measurement below the screen.
+    delay_shown: bool,
     /// Plot CH1 against CH2 instead of against time.
     xy: bool,
     zoom: bool,
@@ -248,6 +250,7 @@ impl Default for Saved {
             keep_screen_on: true,
             metrics: Metric::defaults(),
             statistics: false,
+            delay_shown: true,
             xy: false,
             zoom: false,
             zoom_factor: 10.0,
@@ -1116,17 +1119,22 @@ impl OscApp {
             self.top_bar(ui);
             ui.add_space(2.0);
         });
-        egui::Panel::left("rail").resizable(false).exact_size(44.0).show(ui, |ui| {
+        egui::Panel::left("rail").resizable(false).exact_size(52.0).show(ui, |ui| {
             self.tool_rail(ui);
         });
-        egui::Panel::right("side").resizable(true).default_size(450.0).min_size(380.0).max_size(700.0).show(ui, |ui| {
+        egui::Panel::right("side").resizable(true).default_size(420.0).min_size(380.0).max_size(700.0).show(ui, |ui| {
             ui.add_space(4.0);
             self.inspector(ui);
         });
-        egui::Panel::bottom("bottom").show(ui, |ui| {
+        let under = egui::Frame::NONE.fill(self.ui_pal().win).inner_margin(egui::Margin {
+            left: 8,
+            right: 8,
+            top: 0,
+            bottom: 8,
+        });
+        egui::Panel::bottom("bottom").frame(under).show_separator_line(false).show(ui, |ui| {
             self.history_bar(ui);
             self.bottom_panel(ui);
-            ui.add_space(4.0);
         });
         // The screen and the views under it are rounded blocks on the window.
         let behind = egui::Frame::NONE.fill(self.ui_pal().win).inner_margin(egui::Margin::same(8));
@@ -1953,11 +1961,11 @@ mod tests {
         let mut mouse = Mouse { ctx, time: 0.0, at: Pos2::ZERO, views: false };
         mouse.pass(&mut app, Vec::new());
         // CH1's zero is half a division up from the middle: 50 points a volt.
-        let y = |volts: f32| 22.0 + 200.0 - (volts + 0.5) * 50.0;
-        mouse.drag(&mut app, pos2(30.0 + 999.0, y(0.5)), pos2(30.0 + 999.0, y(1.0)));
+        let y = |volts: f32| 1.0 + 200.0 - (volts + 0.5) * 50.0;
+        mouse.drag(&mut app, pos2(1.0 + 999.0, y(0.5)), pos2(1.0 + 999.0, y(1.0)));
         let t = app.st().trigger;
         assert!((t.level2 - 1.0).abs() < 0.03 && t.level == 2.5, "{t:?}");
-        mouse.drag(&mut app, pos2(30.0 + 999.0, y(2.5)), pos2(30.0 + 999.0, y(2.0)));
+        mouse.drag(&mut app, pos2(1.0 + 999.0, y(2.5)), pos2(1.0 + 999.0, y(2.0)));
         assert!((app.st().trigger.level - 2.0).abs() < 0.03);
         app.close();
     }
@@ -2656,7 +2664,7 @@ mod tests {
     }
 
     impl Mouse {
-        const SIZE: egui::Vec2 = vec2(1060.0, 432.0);
+        const SIZE: egui::Vec2 = vec2(1002.0, 402.0);
 
         fn pass(&mut self, app: &mut OscApp, events: Vec<egui::Event>) {
             self.time += 0.05;
@@ -2716,7 +2724,7 @@ mod tests {
         let mut mouse = Mouse { ctx, time: 0.0, at: Pos2::ZERO, views: false };
         mouse.pass(&mut app, Vec::new());
         // The plot is 1000 by 400 points: 100 per time division, 50 per volts division.
-        let at = |x: f32, y: f32| pos2(30.0 + x, 22.0 + y);
+        let at = |x: f32, y: f32| pos2(1.0 + x, 1.0 + y);
         // 200 us/div with the trigger 15 % in.
         let t = |x: f64| -3e-4 + x * 2e-6;
         let near = |a: f64, b: f64| (a - b).abs() < 1e-6;
@@ -2777,12 +2785,12 @@ mod tests {
         let mut app = OscApp::build(&ctx, s, None);
         let mut mouse = Mouse { ctx, time: 0.0, at: Pos2::ZERO, views: true };
         mouse.pass(&mut app, Vec::new());
-        // In a window 432 points high the screen takes 198 and each view 112, with 5
-        // between them. With one view left the screen takes 250.
+        // In a window 402 points high the screen takes 184 and each view 104, with 5
+        // between them. With one view left the screen takes 233.
         let corner = |top: f32| pos2(Mouse::SIZE.x - 12.0, top + 12.0);
-        mouse.click(&mut app, corner(203.0));
+        mouse.click(&mut app, corner(189.0));
         assert!(!app.s.zoom && app.s.fft);
-        mouse.click(&mut app, corner(255.0));
+        mouse.click(&mut app, corner(238.0));
         assert!(!app.s.fft);
         app.s.xy = true;
         mouse.pass(&mut app, Vec::new());

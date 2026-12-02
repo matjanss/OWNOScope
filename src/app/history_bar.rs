@@ -188,7 +188,7 @@ impl OscApp {
                     if ui
                         .add_enabled(n > 0, egui::Button::new(tr("Save series…")))
                         .on_hover_text(format!(
-                            "All captures kept, in one CSV file of about {:.0} MB; File → Open capture reads it",
+                            "All captures kept, in one CSV file of about {:.0} MB; Open → Open capture reads it",
                             (n * each) as f64 * 4.0 / 1e6
                         ))
                         .clicked()

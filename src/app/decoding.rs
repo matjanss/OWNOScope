@@ -14,7 +14,7 @@ const LOGIC_HEIGHT: f32 = 12.0;
 /// Height of a character box.
 const BOX_HEIGHT: f32 = 30.0;
 /// Height of a line of status text at the bottom of the screen.
-const STATUS_HEIGHT: f32 = 22.0;
+const STATUS_HEIGHT: f32 = 24.0;
 
 /// A decoded channel: which one, and what was read or why nothing was.
 type Channel = (usize, Result<decode::Decoded, &'static str>);
@@ -628,7 +628,7 @@ impl OscApp {
             }
         }
         for (k, lane) in lanes.iter().rev().enumerate() {
-            let at = pos2(plot.left() + 8.0, plot.bottom() - 8.0 - STATUS_HEIGHT * k as f32);
+            let at = pos2(plot.left() + 28.0, plot.bottom() - 8.0 - STATUS_HEIGHT * k as f32);
             pal.overlay_box(painter, at, Align2::LEFT_BOTTOM, &lane.status, colours.ch(lane.channel));
         }
     }

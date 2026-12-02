@@ -261,6 +261,21 @@ not wait for it.
 
 <!-- added per feature below -->
 
+### Top bar, rail, screen overlay, measurements (run 20)
+Automated: `cargo test` (374: drawing the whole window, the mouse drags on the screen's
+new geometry, translations). Screenshots on 2026-12-02: demo signal at 1360x820 and
+900x560, light theme, pulse trigger with statistics, and the real scope with open inputs
+(status pill, "No trigger" on the Trigger card). The generator was not connected, so no
+bench run (nothing in capture, trigger or readings changed).
+- [ ] With the generator wired up: `tools/docshots.py` (all pictures; only `overview`,
+      `status-demo` and `status-connected` were retaken). Screen crops were moved to the
+      new plot area and the floating windows' crops not: look at each picture.
+- [ ] Drag the flags at the screen's edges (channel zero on the left, trigger level on
+      the right) and the triangle at the top; zoom by dragging an area elsewhere.
+- [ ] The two icon menus (Open; Save and export), the Tools menu with Self-test and
+      Calibration, and each tile of the rail (XY switches zoom off and back).
+- [ ] Rail in a low window (900x560) scrolls with the mouse wheel; it shows no scroll bar.
+
 ### New window layout (run 18)
 Automated: `every_tab_and_preference_section_draws_in_every_look` (all five tabs, all
 preference sections and search, three accents, both densities, scales 80 and 150 %, at
