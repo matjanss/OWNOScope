@@ -281,7 +281,9 @@ German, French) and 900x560.
 - [ ] Top bar: Run/Stop does not move its neighbours; **Help** → **Documentation** opens
       the browser.
 - [ ] Move the pointer over the screen: the readout keeps its size.
-- [ ] `tools/docshots.py`: most pictures show the old inspector.
+The manual's pictures were all retaken on 2026-12-02 with the generator wired up
+(`tools/docshots.py`, now also overview, spectrum, zoom and decoding); saved pictures
+ignore the mouse, so no tooltip gets into them.
 
 ### Top bar, rail, screen overlay, measurements (run 20)
 Automated: `cargo test` (374: drawing the whole window, the mouse drags on the screen's
@@ -289,9 +291,6 @@ new geometry, translations). Screenshots on 2026-12-02: demo signal at 1360x820 
 900x560, light theme, pulse trigger with statistics, and the real scope with open inputs
 (status pill, "No trigger" on the Trigger card). The generator was not connected, so no
 bench run (nothing in capture, trigger or readings changed).
-- [ ] With the generator wired up: `tools/docshots.py` (all pictures; only `overview`,
-      `status-demo` and `status-connected` were retaken). Screen crops were moved to the
-      new plot area and the floating windows' crops not: look at each picture.
 - [ ] Drag the flags at the screen's edges (channel zero on the left, trigger level on
       the right) and the triangle at the top; zoom by dragging an area elsewhere.
 - [ ] The two icon menus (Open; Save and export), the Tools menu with Self-test and
@@ -317,8 +316,6 @@ frame_time -- --ignored --nocapture` gave 0.76 ms per frame on the demo signal
 - [ ] Preferences: change accent, density and size, restart: they are kept. "Reset the
       window preferences" puts them back. Folder where file dialogs start: used by
       Open, Save CSV, Export, Save setup, Load setup.
-- [ ] Doc pictures that were not retaken (see TODO.md run 18) need the scope and the
-      generator: `tools/docshots.py <name>`.
 
 ### Sources, files and display (run 15)
 - [ ] Sound input: choose it, feed the line input or speak into the microphone: both

@@ -597,6 +597,14 @@ impl eframe::App for Shell {
         }
     }
 
+    /// Pictures ignore the mouse, which may rest over the window as it opens: no
+    /// tooltip or readout belongs in them.
+    fn raw_input_hook(&mut self, _ctx: &egui::Context, input: &mut egui::RawInput) {
+        if self.0.try_lock().is_ok_and(|app| app.screenshot.is_some()) {
+            input.events.retain(|e| !matches!(e, egui::Event::PointerMoved(_)));
+        }
+    }
+
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
         if let Ok(app) = self.0.try_lock() {
             app.save(storage);
