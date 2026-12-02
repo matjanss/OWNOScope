@@ -218,9 +218,6 @@ Unter
 Below the spectrum, for the capture on screen: 0° is a cosine at its peak at the trigger, a sine rising there reads −90°
 Unter dem Spektrum, für die Erfassung auf dem Bildschirm: 0° ist ein Kosinus mit seinem Maximum am Trigger, ein dort steigender Sinus zeigt −90°
 
-Between cursors
-Zwischen Cursorn
-
 Between two captures the scope does not look: that is the dead time
 Zwischen zwei Erfassungen sieht das Oszilloskop nichts: das ist die Totzeit
 
@@ -959,9 +956,6 @@ Mittel-, Kleinst- und Größtwert jedes Messwerts über die Erfassungen jeder Ze
 
 Measure between them
 Nur dazwischen messen
-
-Measurements
-Messwerte
 
 Middle of the signal
 Mitte des Signals
@@ -2127,9 +2121,6 @@ Zoomfenster
 Delay CH{}{} → CH{}{}
 Verzögerung CH{}{} → CH{}{}
 
-mean {}   min {}   max {}   σ {}   n = {}
-Mittel {}   min {}   max {}   σ {}   n = {}
-
 A transceiver's receive line, or CAN_L
 Die Empfangsleitung eines Transceivers oder CAN_L
 
@@ -2510,3 +2501,6 @@ Kein Trigger
 
 Stopped
 Angehalten
+
+Gated
+Begrenzt

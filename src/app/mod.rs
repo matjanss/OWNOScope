@@ -1126,10 +1126,15 @@ impl OscApp {
             ui.add_space(4.0);
             self.inspector(ui);
         });
-        egui::Panel::bottom("bottom").show(ui, |ui| {
+        let under = egui::Frame::NONE.fill(self.ui_pal().win).inner_margin(egui::Margin {
+            left: 8,
+            right: 8,
+            top: 0,
+            bottom: 8,
+        });
+        egui::Panel::bottom("bottom").frame(under).show_separator_line(false).show(ui, |ui| {
             self.history_bar(ui);
             self.bottom_panel(ui);
-            ui.add_space(4.0);
         });
         // The screen and the views under it are rounded blocks on the window.
         let behind = egui::Frame::NONE.fill(self.ui_pal().win).inner_margin(egui::Margin::same(8));

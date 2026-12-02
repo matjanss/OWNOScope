@@ -14,7 +14,7 @@ a handy first signal.
    probe, and "Probe" in the CH1 box, to the same value (×1 or ×10).
 3. Press **Auto set** (or the A key). The program chooses volts/div, time/div and the
    trigger level, and the square wave stands still on the screen.
-4. Read frequency, voltages and times in the **Measurements** table under the screen.
+4. Read frequency, voltages and times in the table under the screen.
 5. Turn the knobs: change time/div with the mouse wheel over the screen, drag the
    coloured marker on the left to move the trace, and the orange marker on the right to
    move the trigger level.

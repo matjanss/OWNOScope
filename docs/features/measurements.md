@@ -6,9 +6,11 @@
 
 ![Readings with statistics: mean, minimum, maximum and deviation of each reading, and the phase between the channels.](../images/readings.png)
 
-The **Measurements** table under the screen shows values computed from each capture, a
-row per channel and one for the math trace. The Measurements menu picks which are
-shown; "Standard set" returns to the usual ones.
+The table under the screen shows values computed from each capture, a row per channel
+and one for the math trace. The chips under **Show** in the **Measure** tab pick which are
+shown; "Standard set" returns to the usual ones. With many readings in a narrow window the
+table scrolls sideways. "Gated" at its top left means that only the stretch between the
+cursors is read.
 
 Readings are made from **the part of the capture on screen** (or between the cursors,
 see below).
@@ -46,16 +48,16 @@ see below).
 
 ## Statistics
 
-Tick **Statistics** to collect the mean, minimum, maximum and standard deviation (σ) of
+Switch on **Statistics** in the **Measure** tab to collect the mean, minimum, maximum and standard deviation (σ) of
 every reading over the triggered captures. This shows how much a value varies, which a
-single capture cannot. **Reset** clears all statistics. Overloaded captures and a moving
+single capture cannot. **Reset** (on the delay line) clears all statistics. Overloaded captures and a moving
 roll-mode trace are not counted.
 
 ## Trend
 
 ![The trend of CH1's frequency while the generator is stepped between 1.1 and 1.3 kHz.](../images/trend.png)
 
-**Trend** draws one reading (or the delay) against time, with a histogram of how often
+**Trend** (in the tool rail or the Tools menu) draws one reading (or the delay) against time, with a histogram of how often
 each value came. Use it to see drift, steps and outliers: for instance whether a supply
 voltage sags now and then. Point at the chart to read single values. "Save values…" and
 "Save histogram…" write CSV files. The most recent 10 000 values are kept.
@@ -94,10 +96,11 @@ Measures the time from an edge on one channel to the next edge on the other (or 
 same) channel, both taken half way up the signal: the delay through a gate or filter,
 the time between a command and its answer.
 
-In the **Delay measurement** box choose **From** (channel, rising or falling) and **To
+With **Delay measurement** on in the **Measure** tab choose **From** (channel, rising or falling) and **To
 next** (channel, rising or falling). The edge nearest the trigger point is the starting
-one. The result appears under the screen, with mean, minimum, maximum, σ and the number
-of captures, and "Trend" shows a chart and histogram. Trigger on the starting edge for a
+one. The result appears on a line under the table: the latest delay, its recent course, and
+the mean, σ, number of captures, minimum and maximum, as many as fit (point at one to see
+all). "Trend" there shows a chart and histogram. Trigger on the starting edge for a
 steady result.
 
 ## Frequency counter

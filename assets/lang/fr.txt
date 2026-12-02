@@ -218,9 +218,6 @@ Sous
 Below the spectrum, for the capture on screen: 0° is a cosine at its peak at the trigger, a sine rising there reads −90°
 Sous le spectre, pour l'acquisition à l'écran : 0° est un cosinus à son maximum au déclenchement, un sinus qui y monte donne −90°
 
-Between cursors
-Entre les curseurs
-
 Between two captures the scope does not look: that is the dead time
 Entre deux acquisitions l'oscilloscope ne regarde pas : c'est le temps mort
 
@@ -959,9 +956,6 @@ Moyenne, minimum et maximum de chaque mesure sur les acquisitions de chaque lign
 
 Measure between them
 Mesurer entre eux
-
-Measurements
-Mesures
 
 Middle of the signal
 Milieu du signal
@@ -2127,9 +2121,6 @@ fenêtre zoom
 Delay CH{}{} → CH{}{}
 Retard CH{}{} → CH{}{}
 
-mean {}   min {}   max {}   σ {}   n = {}
-moy. {}   min {}   max {}   σ {}   n = {}
-
 A transceiver's receive line, or CAN_L
 La ligne de réception d'un émetteur-récepteur, ou CAN_L
 
@@ -2510,3 +2501,6 @@ Sans décl.
 
 Stopped
 Arrêté
+
+Gated
+Limité
