@@ -1,7 +1,7 @@
 //! The right-hand inspector (channel, timebase and trigger cards, then tabs) and the
 //! left rail with the analysis tools (UI.md, layout A').
 
-use super::ui_kit::{self, icon_button};
+use super::ui_kit;
 use super::*;
 use crate::lang::tr;
 
@@ -30,7 +30,7 @@ impl Tab {
     }
 }
 
-/// One tool window: its icon, name, hint and the switch that shows it.
+/// One tool window or view: its icon, name, hint and the switch that shows it.
 pub(super) struct Tool {
     pub icon: &'static str,
     pub label: &'static str,
@@ -38,22 +38,38 @@ pub(super) struct Tool {
     pub shown: fn(&mut OscApp) -> &mut bool,
 }
 
-/// The tools of the rail, and of the Tools menu: those that are windows of their own.
-pub(super) fn tools() -> [Tool; 11] {
+/// The tools of the rail, and of the Tools menu, in groups that a line separates: the
+/// views of the screen, the analysis windows, and those that test or collect.
+pub(super) fn tools() -> [Vec<Tool>; 3] {
     use super::icons as i;
-    [
+    let views = vec![
         Tool {
-            icon: i::CHART_LINE,
-            label: tr("Bode plot…"),
-            hint: tr("Gain and phase of CH2 against CH1 over frequency"),
-            shown: |a| &mut a.show_bode,
+            icon: i::BARS,
+            label: tr("Spectrum (FFT)"),
+            hint: tr("The spectrum under the screen"),
+            shown: |a| &mut a.s.fft,
         },
         Tool {
-            icon: i::WAVEFORM,
+            icon: i::GRID,
             label: tr("Spectrogram…"),
             hint: tr("Spectra over time, as a waterfall picture"),
             shown: |a| &mut a.show_spectrogram,
         },
+        Tool { icon: i::INFINITY, label: tr("XY plot"), hint: tr("CH1 against CH2"), shown: |a| &mut a.s.xy },
+        Tool {
+            icon: i::ZOOM,
+            label: tr("Zoom window"),
+            hint: tr("A part of the screen enlarged under it"),
+            shown: |a| &mut a.s.zoom,
+        },
+        Tool {
+            icon: i::TREND,
+            label: tr("Trend…"),
+            hint: tr("A chart and histogram of one reading over the triggered captures"),
+            shown: |a| &mut a.show_trend,
+        },
+    ];
+    let analysis = vec![
         Tool {
             icon: i::EYE,
             label: tr("Eye diagram…"),
@@ -67,23 +83,25 @@ pub(super) fn tools() -> [Tool; 11] {
             shown: |a| &mut a.show_jitter,
         },
         Tool {
-            icon: i::TIMER,
-            label: tr("Counter…"),
-            hint: tr("The frequency to more digits, from the times of many edges"),
-            shown: |a| &mut a.show_counter,
-        },
-        Tool {
             icon: i::LIGHTNING,
             label: tr("Power…"),
             hint: tr("Ripple, mains harmonics, real and apparent power"),
             shown: |a| &mut a.show_power,
         },
         Tool {
-            icon: i::WAVE_SQUARE,
-            label: tr("Probe compensation…"),
-            hint: tr("Judge a square wave while turning a probe's screw"),
-            shown: |a| &mut a.show_probe,
+            icon: i::CHART_LINE,
+            label: tr("Bode plot…"),
+            hint: tr("Gain and phase of CH2 against CH1 over frequency"),
+            shown: |a| &mut a.show_bode,
         },
+        Tool {
+            icon: i::TIMER,
+            label: tr("Counter…"),
+            hint: tr("The frequency to more digits, from the times of many edges"),
+            shown: |a| &mut a.show_counter,
+        },
+    ];
+    let tests = vec![
         Tool {
             icon: i::TARGET,
             label: tr("Mask test…"),
@@ -108,35 +126,72 @@ pub(super) fn tools() -> [Tool; 11] {
             hint: tr("Runts, windows and more: keep only the captures that match"),
             shown: |a| &mut a.show_soft,
         },
-    ]
+        Tool {
+            icon: i::WAVE_SQUARE,
+            label: tr("Probe compensation…"),
+            hint: tr("Judge a square wave while turning a probe's screw"),
+            shown: |a| &mut a.show_probe,
+        },
+    ];
+    [views, analysis, tests]
 }
 
 impl OscApp {
     /// The slim strip of icons for the tools.
     pub(super) fn tool_rail(&mut self, ui: &mut Ui) {
         let pal = self.ui_pal();
-        ui.add_space(6.0);
-        ui.vertical_centered(|ui| {
-            ui.spacing_mut().item_spacing.y = 4.0;
-            for tool in tools() {
-                let lit = *(tool.shown)(self);
-                let tip = format!("{}\n{}", tool.label.trim_end_matches('…'), tool.hint);
-                if icon_button(ui, pal, tool.icon, &tip, lit).clicked() {
-                    *(tool.shown)(self) = !lit;
-                }
-            }
-        });
+        // Scrolls without a bar where the window is too low for all of them.
+        egui::ScrollArea::vertical().scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden).show(
+            ui,
+            |ui| {
+                ui.add_space(8.0);
+                ui.vertical_centered(|ui| {
+                    ui.spacing_mut().item_spacing.y = 4.0;
+                    for (i, group) in tools().into_iter().enumerate() {
+                        if i > 0 {
+                            ui_kit::rail_separator(ui, pal);
+                        }
+                        for tool in group {
+                            let lit = *(tool.shown)(self);
+                            let tip = format!("{}\n{}", tool.label.trim_end_matches('…'), tool.hint);
+                            if ui_kit::rail_button(ui, pal, tool.icon, &tip, lit).clicked() {
+                                self.show_tool(&tool, !lit);
+                            }
+                        }
+                    }
+                });
+            },
+        );
+    }
+
+    fn show_tool(&mut self, tool: &Tool, on: bool) {
+        let (xy, zoom) = (self.s.xy, self.s.zoom);
+        *(tool.shown)(self) = on;
+        // The zoom window belongs to the waveform, which the XY plot replaces.
+        if self.s.xy && !xy {
+            self.s.zoom = false;
+        } else if self.s.zoom && !zoom {
+            self.s.xy = false;
+        }
+        if zoom && !self.s.zoom {
+            self.zoom_back.clear();
+        }
     }
 
     /// The Tools menu: every tool with its name, and the views of the screen.
     pub(super) fn tools_menu(&mut self, ui: &mut Ui) {
-        for tool in tools() {
-            let shown = (tool.shown)(self);
-            ui.checkbox(shown, tool.label).on_hover_text(tool.hint);
+        for (i, group) in tools().into_iter().enumerate() {
+            if i > 0 {
+                ui.separator();
+            }
+            for tool in group {
+                let mut shown = *(tool.shown)(self);
+                if ui.checkbox(&mut shown, tool.label).on_hover_text(tool.hint).changed() {
+                    self.show_tool(&tool, shown);
+                }
+            }
         }
         ui.separator();
-        ui.checkbox(&mut self.show_trend, tr("Trend"))
-            .on_hover_text(tr("A chart and histogram of one reading over the triggered captures"));
         if ui.button(tr("Self-test…")).on_hover_text(tr("Zero line and noise of every range")).clicked() {
             self.selftest.open = true;
         }

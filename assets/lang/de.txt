@@ -2492,3 +2492,15 @@ Sucht das Oszilloskop…
 
 DEMO SIGNAL — no scope connected
 DEMOSIGNAL — kein Oszilloskop verbunden
+
+The spectrum under the screen
+Das Spektrum unter dem Bildschirm
+
+CH1 against CH2
+CH1 gegen CH2
+
+A part of the screen enlarged under it
+Ein Ausschnitt des Bildschirms, darunter vergrößert
+
+Trend…
+Trend…

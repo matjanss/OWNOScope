@@ -2492,3 +2492,15 @@ Recherche de l'oscilloscope…
 
 DEMO SIGNAL — no scope connected
 SIGNAL DE DÉMO — aucun oscilloscope connecté
+
+The spectrum under the screen
+Le spectre sous l’écran
+
+CH1 against CH2
+CH1 en fonction de CH2
+
+A part of the screen enlarged under it
+Une partie de l’écran agrandie en dessous
+
+Trend…
+Tendance…

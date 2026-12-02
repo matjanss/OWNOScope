@@ -113,7 +113,22 @@ fn segmented_in<T: PartialEq + Copy>(
 
 /// A square button with an icon and a tooltip; `lit` shows it as switched on.
 pub(super) fn icon_button(ui: &mut Ui, pal: &Palette, icon: &str, tip: &str, lit: bool) -> Response {
-    let (rect, response) = ui.allocate_exact_size(vec2(HEIGHT, HEIGHT), Sense::click());
+    square_button(ui, pal, icon, tip, lit, HEIGHT, 17.0)
+}
+
+/// A tile of the tool rail.
+pub(super) fn rail_button(ui: &mut Ui, pal: &Palette, icon: &str, tip: &str, lit: bool) -> Response {
+    square_button(ui, pal, icon, tip, lit, 36.0, 19.0)
+}
+
+/// The short line between two groups of the tool rail.
+pub(super) fn rail_separator(ui: &mut Ui, pal: &Palette) {
+    let (rect, _) = ui.allocate_exact_size(vec2(20.0, 9.0), Sense::hover());
+    ui.painter().hline(rect.x_range(), rect.center().y, Stroke::new(1.0, pal.line2));
+}
+
+fn square_button(ui: &mut Ui, pal: &Palette, icon: &str, tip: &str, lit: bool, side: f32, size: f32) -> Response {
+    let (rect, response) = ui.allocate_exact_size(vec2(side, side), Sense::click());
     let hover = response.hovered() || response.has_focus();
     if ui.is_rect_visible(rect) {
         let fill = match (lit, hover) {
@@ -137,7 +152,7 @@ pub(super) fn icon_button(ui: &mut Ui, pal: &Palette, icon: &str, tip: &str, lit
         } else {
             pal.ink2
         };
-        ui.painter().text(rect.center(), Align2::CENTER_CENTER, icon, FontId::new(17.0, icons::family()), colour);
+        ui.painter().text(rect.center(), Align2::CENTER_CENTER, icon, FontId::new(size, icons::family()), colour);
     }
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tip));
     response.on_hover_text(tip)

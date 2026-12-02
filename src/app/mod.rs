@@ -1119,7 +1119,7 @@ impl OscApp {
             self.top_bar(ui);
             ui.add_space(2.0);
         });
-        egui::Panel::left("rail").resizable(false).exact_size(44.0).show(ui, |ui| {
+        egui::Panel::left("rail").resizable(false).exact_size(52.0).show(ui, |ui| {
             self.tool_rail(ui);
         });
         egui::Panel::right("side").resizable(true).default_size(420.0).min_size(380.0).max_size(700.0).show(ui, |ui| {

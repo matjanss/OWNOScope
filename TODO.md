@@ -82,7 +82,8 @@ theme, the four accents). Commit each item on `ui-polish`; do not push.
 ### Run 20: UI polish, bar, rail, screen, measurements
 - [x] Top bar: icons on the buttons, status pill centred, icon-only File/Save/Settings (File became
       **Open** and **Save and export**; Self-test and Calibration moved to Tools)
-- [ ] Tool rail: active tile, separators between groups
+- [x] Tool rail: active tile, separators between groups (the views FFT, XY, zoom and trend
+      are in the rail now too)
 - [ ] Screen overlay: small rounded chips instead of text blocks; trigger info into the
       Trigger card; marker badges on the traces
 - [ ] Measurements card: equal right-aligned columns that fit, coloured channel labels,
