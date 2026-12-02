@@ -1216,14 +1216,12 @@ fn auto_set(rig: &mut Rig, ch: usize, hz: f64) -> Check {
     }
     let got = reading(&all, ch, "frequency", |m| m.freq)?;
     near("frequency", got, hz, hz * 0.01)?;
-    // Known weakness (TODO.md): noise on an idle channel can pass for a signal.
+    // The idle channel must not be zoomed in on its noise.
     let idle = 1 - ch;
-    let note = if all.iter().any(|a| a.clipped[idle]) {
-        format!(", idle CH{} left overloaded at {}/div", idle + 1, fmt_knob(s.ch[idle].vdiv(), "V"))
-    } else {
-        String::new()
-    };
-    Ok(format!("{report} {periods:.1} periods on screen{note}"))
+    if all.iter().any(|a| a.clipped[idle]) {
+        return Err(format!("idle CH{} left overloaded at {}/div", idle + 1, fmt_knob(s.ch[idle].vdiv(), "V")));
+    }
+    Ok(format!("{report} {periods:.1} periods on screen"))
 }
 
 /// Single chosen while the scope runs must give a capture made in Single mode.

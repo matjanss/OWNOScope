@@ -120,8 +120,7 @@ commands over USB serial; commands in its README. In that folder: `pio test -e n
   `onewire` commands.
 - `--bench` has 147 tests (about 7.5 min; "averaging", once "scpi over tcp" and once
   "auto ranging" are marginal, "power readings" fails now and then and "can extended"
-  often, 2026-12-01); the two
-  auto set bugs listed in TODO.md make single cases fail now and then.
+  often, 2026-12-01).
   With a probe off the generator (once on the probe compensation output) the cases of
   that channel and the serial cases fail, and the Bode sweeps hang.
   If many cases read the other channel, the probes are swapped; if only fast squares

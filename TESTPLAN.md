@@ -247,6 +247,9 @@ lanes.
 | 2026-11-30 | After runs 9 to 11 with CH2 back on GPIO26, full `--bench` on the final build: 137 of 140 (441 s). Failed: "auto set 100000 Hz", "auto set on CH2" (both known) and "can extended" | Pass but for known and shaky cases |
 | 2026-11-30 | "can extended" repeated, in turn on a build from before runs 9 to 11 and on the new one: 15 of 30 and 10 of 30 end in "the bit rate was not found" (another 8 of 20 on the new build). So not from these runs | Shaky (see TODO.md) |
 
+| 2026-12-03 | Run 23, auto set with 1 kHz on CH2 and CH1 idle, 20 runs: before the fix 12 triggered on CH2 with the sizes seen above (crosstalk on CH1 up to 240 mVpp), after it 20 of 20, CH1 never overloaded | Pass |
+| 2026-12-03 | Run 23, auto set on 100 kHz, 30 runs: 30 locked, none overloaded (about 1 in 8 before). `--bench "auto set"` five times: 35 of 35, now failing on an overloaded idle channel too | Pass |
+
 **The generator as a reference.** Frequencies, duty cycles, delays and serial data are
 reliable. Levels are not: the DAC read 0.08 V for 0 and 2.40 V for 2.5. Its sine runs
 from an internal oscillator (891 Hz for 1000 Hz). Pulses read 25 to 50 ns wide of what

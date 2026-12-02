@@ -3,6 +3,14 @@
 Finished runs and items, moved here from [TODO.md](TODO.md), which explains the tags.
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 
+## Run 23: auto set bugs (2026-12-03, branch `fix/run-23-autoset`)
+- [x] Bug: auto set could take noise on an idle channel for a signal. It was crosstalk:
+      brief spikes at the other signal's edges, up to 0.4 Vpp. A channel under a fifth of
+      the other's size and spiky is now not a signal
+- [x] Bug: auto set sometimes left a fast signal overloaded (it aliased at the slow
+      timebase of the range search). A channel that leaves the screen during the timebase
+      search gets a wider range and the step is repeated
+
 ## Run 27: notice of a new release (2026-12-02, branch `feat/release-notice`)
 What to try: "Notice of a new version" under "Your tests" in TESTPLAN.md.
 - [x] Check the latest release version on GitHub: the first start asks whether to check
