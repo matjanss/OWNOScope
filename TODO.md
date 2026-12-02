@@ -165,6 +165,10 @@ Other makes of scope as live scopes (the Siglent SDS1204X-E was looked into, and
 scopes in general): ngscopeclient already covers them, and this program is not going to
 compete with it. The Siglent SDG generator in Bode sweeps stays.
 
+## Not planned (decided 2026-12-02)
+Writing CAP or OWON's other formats: their files are read, but there is no backward
+compatibility with OWON's software.
+
 ## Not planned (the hardware cannot)
 Segmented memory without dead time (the history in run 0 is the software stand-in),
 delayed/dual timebase, digital (logic analyzer) channels, a frequency counter on the

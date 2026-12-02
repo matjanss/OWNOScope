@@ -396,8 +396,8 @@ Runs were lettered until 2026-11-30; TESTPLAN.md refers to these letters.
       become the capture history, one step each; its maximum / minimum pairs are read
       as their middle. Frame times are unknown. Checked against files and screens of
       OWON's program 1.1.5-cf19 and tried on Oszi Waveform Analyzer's three samples
-      (none committed). Writing CAP left out: not yet tried whether OWON's program
-      opens a file we write.
+      (none committed). Writing CAP was dropped (2026-12-02): no backward
+      compatibility with OWON's software.
 - [x] Export to text, Excel or binary; WAV for audio tools; printing (FB, SW)
       Done: File → Export: tab-separated text, .xlsx, NumPy .npy as the binary form,
       16-bit .wav at the real sample rate. Read back with LibreOffice, Python's wave
