@@ -626,17 +626,22 @@ impl OscApp {
                         ui.end_row();
                     });
                 }
-                self.multi_row(ui);
-                ui.horizontal(|ui| {
-                    ui.toggle_value(&mut self.show_soft, tr("Software trigger…"))
-                        .on_hover_text(tr("Runts, windows and more: keep only the captures that match"));
-                    if self.soft_on {
-                        ui.label(RichText::new(tr("on")).color(self.ui_pal().trigger).semibold());
-                    }
-                });
                 ui.label(
                     RichText::new(tr("Tip: drag the orange marker on the right edge of the screen.")).weak().small(),
                 );
+                egui::CollapsingHeader::new(RichText::new(tr("More")).color(ui.visuals().weak_text_color()))
+                    .id_salt("tmore")
+                    .default_open(cfg!(test))
+                    .show(ui, |ui| {
+                        self.multi_row(ui);
+                        ui.horizontal(|ui| {
+                            ui.toggle_value(&mut self.show_soft, tr("Software trigger…"))
+                                .on_hover_text(tr("Runts, windows and more: keep only the captures that match"));
+                            if self.soft_on {
+                                ui.label(RichText::new(tr("on")).color(self.ui_pal().trigger).semibold());
+                            }
+                        });
+                    });
             },
         );
     }
@@ -739,104 +744,88 @@ impl OscApp {
     pub(super) fn math_cursor_box(&mut self, ui: &mut Ui) {
         let mut editing = false;
         let colours = self.ui_colours();
-        ui_kit::card(
-            ui,
-            self.ui_pal(),
-            "Math & cursors",
-            RichText::new(tr("Math & cursors")).semibold(),
-            cfg!(test),
-            |ui| {
-                egui::Grid::new("mgrid").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
-                    ui.label(tr("Math trace"));
-                    egui::ComboBox::from_id_salt("math").width(110.0).selected_text(math_label(self.s.math)).show_ui(
-                        ui,
-                        |ui| {
-                            for m in [
-                                MathOp::Off,
-                                MathOp::Add,
-                                MathOp::Sub,
-                                MathOp::Mul,
-                                MathOp::Div,
-                                MathOp::Inv1,
-                                MathOp::Inv2,
-                            ] {
-                                ui.selectable_value(&mut self.s.math, m, math_label(m));
-                            }
-                            let formula = MathOp::Formula(self.s.formula);
-                            let chosen = matches!(self.s.math, MathOp::Formula(_));
-                            if ui.selectable_label(chosen, math_label(formula)).clicked() {
-                                self.s.math = formula;
-                            }
-                        },
-                    );
-                    ui.end_row();
-                    if matches!(self.s.math, MathOp::Formula(_)) {
-                        self.formula_rows(ui);
-                    }
+        ui_kit::card(ui, self.ui_pal(), "Math & cursors", RichText::new(tr("Math & cursors")).semibold(), true, |ui| {
+            egui::Grid::new("mgrid").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
+                ui.label(tr("Math trace"));
+                egui::ComboBox::from_id_salt("math").width(110.0).selected_text(math_label(self.s.math)).show_ui(
+                    ui,
+                    |ui| {
+                        for m in [
+                            MathOp::Off,
+                            MathOp::Add,
+                            MathOp::Sub,
+                            MathOp::Mul,
+                            MathOp::Div,
+                            MathOp::Inv1,
+                            MathOp::Inv2,
+                        ] {
+                            ui.selectable_value(&mut self.s.math, m, math_label(m));
+                        }
+                        let formula = MathOp::Formula(self.s.formula);
+                        let chosen = matches!(self.s.math, MathOp::Formula(_));
+                        if ui.selectable_label(chosen, math_label(formula)).clicked() {
+                            self.s.math = formula;
+                        }
+                    },
+                );
+                ui.end_row();
+                if matches!(self.s.math, MathOp::Formula(_)) {
+                    self.formula_rows(ui);
+                }
 
-                    ui.label(tr("Cursors"));
+                ui.label(tr("Cursors"));
+                ui.horizontal(|ui| {
+                    ui.selectable_value(&mut self.s.cursor_mode, CursorMode::Off, tr("Off"));
+                    ui.selectable_value(&mut self.s.cursor_mode, CursorMode::Time, tr("Time"));
+                    ui.selectable_value(&mut self.s.cursor_mode, CursorMode::Volts, tr("Level"))
+                        .on_hover_text(tr("Two horizontal lines: volts, amps or the math unit"));
+                });
+                ui.end_row();
+
+                if self.s.cursor_mode == CursorMode::Volts {
+                    ui.label(tr("Cursor channel"));
                     ui.horizontal(|ui| {
-                        ui.selectable_value(&mut self.s.cursor_mode, CursorMode::Off, tr("Off"));
-                        ui.selectable_value(&mut self.s.cursor_mode, CursorMode::Time, tr("Time"));
-                        ui.selectable_value(&mut self.s.cursor_mode, CursorMode::Volts, tr("Level"))
-                            .on_hover_text(tr("Two horizontal lines: volts, amps or the math unit"));
+                        ui.selectable_value(&mut self.s.cursor_ch, 0, RichText::new(tr("CH1")).color(colours.ch(0)));
+                        ui.selectable_value(&mut self.s.cursor_ch, 1, RichText::new(tr("CH2")).color(colours.ch(1)));
+                        if self.s.math != MathOp::Off {
+                            ui.selectable_value(
+                                &mut self.s.cursor_ch,
+                                MATH_CURSOR,
+                                RichText::new(tr("Math")).color(colours.math()),
+                            );
+                        }
                     });
                     ui.end_row();
-
-                    if self.s.cursor_mode == CursorMode::Volts {
-                        ui.label(tr("Cursor channel"));
-                        ui.horizontal(|ui| {
-                            ui.selectable_value(
-                                &mut self.s.cursor_ch,
-                                0,
-                                RichText::new(tr("CH1")).color(colours.ch(0)),
-                            );
-                            ui.selectable_value(
-                                &mut self.s.cursor_ch,
-                                1,
-                                RichText::new(tr("CH2")).color(colours.ch(1)),
-                            );
-                            if self.s.math != MathOp::Off {
-                                ui.selectable_value(
-                                    &mut self.s.cursor_ch,
-                                    MATH_CURSOR,
-                                    RichText::new(tr("Math")).color(colours.math()),
-                                );
-                            }
-                        });
-                        ui.end_row();
-                    }
-                });
-                ui.separator();
-                if self.s.cursor_mode != CursorMode::Off {
-                    if ui.button(tr("Put cursors on screen")).clicked() {
-                        let st = *self.st();
-                        let span = st.t_right() - st.t_left();
-                        self.s.cursor_t = [st.t_left() + span * 0.3, st.t_left() + span * 0.7];
-                        let (vd, off, _) = self.cursor_scale(self.cursor_channel());
-                        self.s.cursor_v = [(-off - 1.5) * vd, (-off + 1.5) * vd];
-                    }
-                    ui.label(
-                        RichText::new(tr(
-                            "Drag the green lines, or move them with Ctrl (first) or Alt (second) and the arrows.",
-                        ))
-                        .weak()
-                        .small(),
-                    );
                 }
-                if self.s.cursor_mode == CursorMode::Time {
-                    ui.checkbox(&mut self.s.raster, tr("Repeat across the screen"))
-                        .on_hover_text(tr("Lines at the cursors' distance, numbered: to count bit times"));
-                    ui.checkbox(&mut self.s.gate, tr("Measure between them")).on_hover_text(tr(
-                        "Readings, statistics, delay and spectrum use only this stretch of the signal",
-                    ));
-                    editing = true;
+            });
+            ui.separator();
+            if self.s.cursor_mode != CursorMode::Off {
+                if ui.button(tr("Put cursors on screen")).clicked() {
+                    let st = *self.st();
+                    let span = st.t_right() - st.t_left();
+                    self.s.cursor_t = [st.t_left() + span * 0.3, st.t_left() + span * 0.7];
+                    let (vd, off, _) = self.cursor_scale(self.cursor_channel());
+                    self.s.cursor_v = [(-off - 1.5) * vd, (-off + 1.5) * vd];
                 }
-                if editing {
-                    self.editing_rows(ui);
-                }
-            },
-        );
+                ui.label(
+                    RichText::new(tr(
+                        "Drag the green lines, or move them with Ctrl (first) or Alt (second) and the arrows.",
+                    ))
+                    .weak()
+                    .small(),
+                );
+            }
+            if self.s.cursor_mode == CursorMode::Time {
+                ui.checkbox(&mut self.s.raster, tr("Repeat across the screen"))
+                    .on_hover_text(tr("Lines at the cursors' distance, numbered: to count bit times"));
+                ui.checkbox(&mut self.s.gate, tr("Measure between them"))
+                    .on_hover_text(tr("Readings, statistics, delay and spectrum use only this stretch of the signal"));
+                editing = true;
+            }
+            if editing {
+                self.editing_rows(ui);
+            }
+        });
     }
 
     pub(super) fn views_box(&mut self, ui: &mut Ui) {

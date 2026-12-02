@@ -145,7 +145,7 @@ impl OscApp {
             self.ui_pal(),
             "Capture history",
             RichText::new(tr("Capture history")).semibold(),
-            cfg!(test),
+            true,
             |ui| {
                 let (n, bytes, rate) = {
                     let h = self.shared.history.lock().unwrap();

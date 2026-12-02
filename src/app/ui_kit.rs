@@ -31,7 +31,7 @@ pub(super) fn card<R>(
         ui.set_width(ui.available_width());
         let header = ui.horizontal(|ui| {
             let caret = if open { icons::CARET_DOWN } else { icons::CARET_RIGHT };
-            ui.label(RichText::new(caret).color(pal.ink2).size(12.0));
+            ui.label(icons::text(caret, 12.0).color(pal.ink2));
             ui.label(title);
         });
         let click = ui.interact(header.response.rect, id.with("head"), Sense::click());
@@ -111,23 +111,34 @@ pub(super) fn icon_button(ui: &mut Ui, pal: &Palette, icon: &str, tip: &str, lit
         } else {
             pal.ink2
         };
-        ui.painter().text(rect.center(), Align2::CENTER_CENTER, icon, FontId::proportional(17.0), colour);
+        ui.painter().text(rect.center(), Align2::CENTER_CENTER, icon, FontId::new(17.0, icons::family()), colour);
     }
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tip));
     response.on_hover_text(tip)
 }
 
 /// An icon with a word, for the top bar; `fill` makes it one of the two filled buttons.
-pub(super) fn text_button(ui: &mut Ui, icon: Option<&str>, text: &str, fill: Option<Color32>) -> Response {
-    let label = match icon {
-        Some(i) => format!("{i}  {text}"),
-        None => text.to_string(),
+pub(super) fn text_button(
+    ui: &mut Ui,
+    pal: &Palette,
+    icon: Option<&str>,
+    text: &str,
+    fill: Option<Color32>,
+) -> Response {
+    let colour = if fill.is_some() {
+        Color32::WHITE
+    } else if ui.is_enabled() {
+        pal.ink
+    } else {
+        pal.ink2
     };
-    let mut rich = RichText::new(label);
-    let mut button = egui::Button::new(rich.clone()).min_size(vec2(0.0, HEIGHT));
+    let label: egui::WidgetText = match icon {
+        Some(i) => icons::with_label(i, text, 14.0, colour).into(),
+        None => RichText::new(text).color(colour).into(),
+    };
+    let mut button = egui::Button::new(label).min_size(vec2(0.0, HEIGHT));
     if let Some(f) = fill {
-        rich = rich.color(Color32::WHITE).semibold();
-        button = egui::Button::new(rich).fill(f).stroke(Stroke::NONE).min_size(vec2(0.0, HEIGHT));
+        button = button.fill(f).stroke(Stroke::NONE);
     }
     ui.add(button)
 }

@@ -623,16 +623,13 @@ fn install_font(ctx: &egui::Context) {
     }
     let proportional = fonts.families.entry(egui::FontFamily::Proportional).or_default();
     proportional.insert(0, "Inter-Medium".into());
-    // The icons come first: Inter and egui's emoji font put pictures of their own on
-    // the same private-use characters. Phosphor has nothing else, so letters still
-    // come from Inter. The last resort is for shapes such as the square on the Stop
-    // button.
-    proportional.insert(0, "Phosphor".into());
+    // The last resort, for shapes such as the square on the Stop button.
     proportional.push("Hack".into());
-    let fallback = proportional[2..].to_vec();
-    let mut semibold = vec!["Phosphor".to_string(), "Inter-SemiBold".to_string()];
+    let fallback = proportional[1..].to_vec();
+    let mut semibold = vec!["Inter-SemiBold".to_string()];
     semibold.extend(fallback);
     fonts.families.insert(theme::semibold_family(), semibold);
+    fonts.families.insert(icons::family(), vec!["Phosphor".into()]);
     ctx.set_fonts(fonts);
 }
 
@@ -663,10 +660,22 @@ impl OscApp {
                 _ => {}
             }
         }
+        let screenshot_wanted = screenshot.is_some();
         let mut app = Self::build(&cc.egui_ctx, s, screenshot);
         // For measuring the load and for pictures: views to open from the start.
         if let Ok(views) = std::env::var("OWNOSCOPE_VIEWS") {
             app.open_views(&views);
+        }
+        // Pictures of the inspector's tabs and of the preferences.
+        if screenshot_wanted {
+            app.tab = match std::env::var("OWNOSCOPE_TAB").as_deref() {
+                Ok("math") => inspector::Tab::Math,
+                Ok("decode") => inspector::Tab::Decode,
+                Ok("display") => inspector::Tab::Display,
+                Ok("capture") => inspector::Tab::Capture,
+                _ => inspector::Tab::Measure,
+            };
+            app.show_settings = std::env::var_os("OWNOSCOPE_PREFS").is_some();
         }
         if let Some(path) = open {
             app.open_file(&path);
@@ -1241,7 +1250,7 @@ mod tests {
         output.textures_delta.clear();
         ctx.fonts_mut(|f| {
             let definitions = f.definitions();
-            assert_eq!(definitions.families[&egui::FontFamily::Proportional][1], "Inter-Medium");
+            assert_eq!(definitions.families[&egui::FontFamily::Proportional][0], "Inter-Medium");
             for font in [FontId::proportional(13.0), FontId::monospace(13.0)] {
                 let missing: String =
                     "ΩµσΔ→←↑↓↗↘×÷−±≥≤≈·…—–°²■▶◀●".chars().filter(|&c| !f.has_glyph(&font, c)).collect();

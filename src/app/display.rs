@@ -290,7 +290,7 @@ impl OscApp {
     }
 
     pub(super) fn display_box(&mut self, ui: &mut Ui) {
-        ui_kit::card(ui, self.ui_pal(), "Display", RichText::new(tr("Display")).semibold(), cfg!(test), |ui| {
+        ui_kit::card(ui, self.ui_pal(), "Display", RichText::new(tr("Display")).semibold(), true, |ui| {
             let captures = self.screen.raster.captures();
             egui::Grid::new("disp").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
                 ui.label(tr("Traces"));

@@ -22,3 +22,31 @@ pub const WAVE_SQUARE: &str = "\u{ea9e}";
 pub const FUNCTION: &str = "\u{ebe4}";
 pub const FILE_TEXT: &str = "\u{e23a}";
 pub const TIMER: &str = "\u{e492}";
+
+/// The family that holds only the icons: Inter has pictures of its own on some of the
+/// same private-use characters, so the icons are drawn in a family of their own.
+pub fn family() -> egui::FontFamily {
+    egui::FontFamily::Name("icons".into())
+}
+
+/// An icon as text of the icon family.
+pub fn text(icon: &str, size: f32) -> egui::RichText {
+    egui::RichText::new(icon).family(family()).size(size)
+}
+
+/// An icon, a gap and a word, in one line of text.
+pub fn with_label(icon: &str, label: &str, size: f32, colour: egui::Color32) -> egui::text::LayoutJob {
+    use egui::text::{LayoutJob, TextFormat};
+    let mut job = LayoutJob::default();
+    job.append(
+        icon,
+        0.0,
+        TextFormat { font_id: egui::FontId::new(size + 1.0, family()), color: colour, ..Default::default() },
+    );
+    job.append(
+        label,
+        7.0,
+        TextFormat { font_id: egui::FontId::proportional(size), color: colour, ..Default::default() },
+    );
+    job
+}

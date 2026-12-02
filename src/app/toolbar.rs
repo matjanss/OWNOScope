@@ -14,13 +14,13 @@ impl OscApp {
             let running = self.st().running;
             let (icon, txt, col) =
                 if running { (icons::STOP, tr("Stop"), pal.stop) } else { (icons::PLAY, tr("Run"), pal.run) };
-            if ui_kit::text_button(ui, Some(icon), txt, Some(col))
+            if ui_kit::text_button(ui, pal, Some(icon), txt, Some(col))
                 .on_hover_text(tr("Start or stop live capture (space bar)"))
                 .clicked()
             {
                 self.toggle_run();
             }
-            if ui_kit::text_button(ui, None, tr("Single"), None)
+            if ui_kit::text_button(ui, pal, None, tr("Single"), None)
                 .on_hover_text(tr("Capture one triggered frame, then stop (S)"))
                 .clicked()
             {
@@ -28,7 +28,7 @@ impl OscApp {
             }
             let can_force = self.can_force();
             if ui
-                .add_enabled_ui(can_force, |ui| ui_kit::text_button(ui, Some(icons::LIGHTNING), tr("Force"), None))
+                .add_enabled_ui(can_force, |ui| ui_kit::text_button(ui, pal, Some(icons::LIGHTNING), tr("Force"), None))
                 .inner
                 .on_hover_text(tr("Capture now without waiting for the trigger (F)"))
                 .on_disabled_hover_text(tr("For Normal and Single mode while running: Auto captures by itself"))
@@ -39,6 +39,7 @@ impl OscApp {
             let busy = self.auto.is_some();
             if ui_kit::text_button(
                 ui,
+                pal,
                 Some(icons::MAGIC_WAND),
                 if busy { tr("Cancel auto set") } else { tr("Auto set") },
                 None,
@@ -49,7 +50,7 @@ impl OscApp {
                 self.toggle_auto_set();
             }
             ui.add_space(6.0);
-            ui.menu_button(format!("{}  {}", icons::FOLDER_OPEN, tr("File")), |ui| {
+            ui.menu_button(icons::with_label(icons::FOLDER_OPEN, tr("File"), 14.0, pal.ink), |ui| {
                 if ui
                     .button(tr("Open capture…"))
                     .on_hover_text(tr(
@@ -132,10 +133,10 @@ impl OscApp {
                     self.open_calibration();
                 }
             });
-            ui.menu_button(format!("{}  {}", icons::WRENCH, tr("Tools")), |ui| self.tools_menu(ui));
+            ui.menu_button(icons::with_label(icons::WRENCH, tr("Tools"), 14.0, pal.ink), |ui| self.tools_menu(ui));
 
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.menu_button(icons::QUESTION, |ui| {
+                ui.menu_button(icons::text(icons::QUESTION, 16.0), |ui| {
                     if ui.button(tr("Keyboard shortcuts")).on_hover_text(tr("Keyboard shortcuts (F1)")).clicked() {
                         self.show_keys = !self.show_keys;
                     }

@@ -409,7 +409,7 @@ impl OscApp {
     fn settings_body(&mut self, ui: &mut Ui) {
         let pal = self.ui_pal();
         ui.horizontal(|ui| {
-            ui.label(RichText::new(icons::MAGNIFYING_GLASS).color(pal.ink2));
+            ui.label(icons::text(icons::MAGNIFYING_GLASS, 15.0).color(pal.ink2));
             ui.add(
                 egui::TextEdit::singleline(&mut self.prefs_search)
                     .hint_text(tr("Search the preferences"))
