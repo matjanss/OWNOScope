@@ -1,5 +1,6 @@
 //! Asking for, and downloading, the FPGA firmware.
 
+use super::ui_kit;
 use super::*;
 use crate::lang::tr;
 
@@ -55,6 +56,7 @@ impl OscApp {
         let Some(img) = firmware::image(generation) else { return };
         let busy = self.download.is_some();
         let (mut download, mut choose, mut cancel) = (false, false, false);
+        let pal = self.ui_pal();
         let modal = egui::Modal::new(egui::Id::unique("firmware")).show(ctx, |ui| {
             ui.set_width(520.0);
             ui.heading(tr("Download the scope's firmware?"));
@@ -63,18 +65,20 @@ impl OscApp {
                  OWON's and is not included in OWNO Scope. It can be downloaded once from \
                  FlorentBR's OWON-VDS1022 repository on GitHub and is then kept on this computer."));
             ui.add_space(6.0);
-            egui::Grid::new("fwinfo").num_columns(2).spacing([10.0, 4.0]).show(ui, |ui| {
-                ui.label(RichText::new(tr("File")).weak());
-                ui.label(format!("{} ({} kB)", img.name, img.size.div_ceil(1000)));
-                ui.end_row();
-                ui.label(RichText::new(tr("From")).weak());
-                ui.hyperlink_to("github.com/florentbr/OWON-VDS1022", img.url()).on_hover_text(img.url());
-                ui.end_row();
-                if let Some(dir) = firmware::cache_dir() {
-                    ui.label(RichText::new(tr("Saved in")).weak());
-                    ui.add(egui::Label::new(RichText::new(dir.display().to_string()).monospace().small()).wrap());
+            ui_kit::group(ui, pal, |ui| {
+                ui_kit::form(ui, "fwinfo", |ui| {
+                    ui_kit::name(ui, pal, tr("File"));
+                    ui.label(format!("{} ({} kB)", img.name, img.size.div_ceil(1000)));
                     ui.end_row();
-                }
+                    ui_kit::name(ui, pal, tr("From"));
+                    ui.hyperlink_to("github.com/florentbr/OWON-VDS1022", img.url()).on_hover_text(img.url());
+                    ui.end_row();
+                    if let Some(dir) = firmware::cache_dir() {
+                        ui_kit::name(ui, pal, tr("Saved in"));
+                        ui.add(egui::Label::new(RichText::new(dir.display().to_string()).monospace().small()).wrap());
+                        ui.end_row();
+                    }
+                });
             });
             if let Some(e) = &self.download_error {
                 ui.add_space(6.0);

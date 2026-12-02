@@ -449,8 +449,8 @@ impl OscApp {
                         for s in shown {
                             ui.label(RichText::new(tr(s.label())).semibold().size(15.0));
                             ui.add_space(4.0);
-                            self.section_rows(ui, s);
-                            ui.add_space(14.0);
+                            ui_kit::group(ui, pal, |ui| self.section_rows(ui, s));
+                            ui.add_space(10.0);
                         }
                     });
                 });
@@ -493,7 +493,14 @@ impl OscApp {
                         self.s.ui_scale = if auto { 0 } else { 100 };
                     }
                     if self.s.ui_scale != 0 {
-                        ui.add(egui::Slider::new(&mut self.s.ui_scale, 80..=150).suffix(" %"));
+                        fn value(v: &mut f64) -> egui::DragValue<'_> {
+                            egui::DragValue::new(v).range(80.0..=150.0).fixed_decimals(0).suffix(" %")
+                        }
+                        let mut percent = self.s.ui_scale as f64;
+                        let set = ui_kit::slider(ui, &mut percent, 80.0..=150.0, 56.0, value);
+                        if set.changed() {
+                            self.s.ui_scale = percent.round() as _;
+                        }
                     }
                 });
             }

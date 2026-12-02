@@ -139,7 +139,7 @@ trigger's window is not among them: run 21 moves it into the Trigger pane.
 - [x] Tool windows: mask test, logger, search, trend: same
 - [x] Inspector tabs not yet redone: Cursors & Math, Decode (all protocols), Display
       (views, references), Capture (history, connection): cards and `ui_kit` widgets
-- [ ] Preferences pages, calibration, self-test and firmware dialogs, file dialogs'
+- [x] Preferences pages, calibration, self-test and firmware dialogs, file dialogs'
       pre-text: same
 - [ ] Check every window in dark and light, the four accents, both densities, and
       900x560; `--screenshot` with `OWNOSCOPE_VIEWS=...` for the views; update docs

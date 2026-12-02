@@ -1,6 +1,7 @@
 //! Remote control while the window is open: the port, and taking over what comes in
 //! through it.
 
+use super::ui_kit;
 use super::*;
 use crate::lang::tr;
 use crate::server::{PORT, Server};
@@ -62,16 +63,17 @@ impl OscApp {
 
     /// The part of the settings window about remote control.
     pub(super) fn remote_rows(&mut self, ui: &mut Ui) {
+        let pal = self.ui_pal();
         ui.label(RichText::new(tr("Remote control")).semibold());
         let r = &mut self.s.remote;
-        ui.checkbox(&mut r.on, tr("Listen for SCPI commands over TCP"))
+        ui_kit::toggle_row(ui, pal, &mut r.on, tr("Listen for SCPI commands over TCP"))
             .on_hover_text(tr("Programs and scripts can set the scope and read captures; see the manual"));
         ui.add_enabled_ui(r.on, |ui| {
             ui.horizontal(|ui| {
-                ui.label(tr("Port"));
-                ui.add(egui::DragValue::new(&mut r.port).range(1024..=u16::MAX));
+                ui_kit::name(ui, pal, tr("Port"));
+                ui_kit::value_box(ui, 72.0, egui::DragValue::new(&mut r.port).range(1024..=u16::MAX));
             });
-            ui.checkbox(&mut r.network, tr("Let other computers connect"));
+            ui_kit::toggle_row(ui, pal, &mut r.network, tr("Let other computers connect"));
         });
         if r.on && r.network {
             let warning = tr("No password: anyone on the network can set the scope and read its captures.");

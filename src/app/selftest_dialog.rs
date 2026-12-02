@@ -1,5 +1,6 @@
 //! The self-test window.
 
+use super::ui_kit;
 use super::*;
 use crate::lang::tr;
 use crate::selftest::{SelfTest, Step};
@@ -59,6 +60,7 @@ impl OscApp {
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }
         let (mut start, mut close) = (false, false);
+        let pal = self.ui_pal();
         let modal = egui::Modal::new(egui::Id::unique("selftest")).show(ctx, |ui| {
             ui.set_width(500.0);
             ui.heading(tr("Self-test"));
@@ -77,18 +79,20 @@ impl OscApp {
             }
             if let Some(report) = &self.selftest.report {
                 ui.add_space(6.0);
-                let colour = if report.passed() { self.ui_pal().connected } else { self.ui_pal().error };
-                ui.label(RichText::new(report.verdict()).color(colour).semibold());
-                egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
-                    for row in &report.rows {
-                        let text = RichText::new(row.text()).monospace().small();
-                        ui.label(if row.passed() { text } else { text.color(self.ui_pal().error) });
+                ui_kit::group(ui, pal, |ui| {
+                    let colour = if report.passed() { pal.connected } else { pal.error };
+                    ui.label(RichText::new(report.verdict()).color(colour).semibold());
+                    egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
+                        for row in &report.rows {
+                            let text = RichText::new(row.text()).monospace().small();
+                            ui.label(if row.passed() { text } else { text.color(pal.error) });
+                        }
+                    });
+                    if ui.button(tr("Copy")).clicked() {
+                        let rows: Vec<String> = report.rows.iter().map(|r| r.text()).collect();
+                        ui.ctx().copy_text(format!("{}\n{}\n", report.verdict(), rows.join("\n")));
                     }
                 });
-                if ui.button(tr("Copy")).clicked() {
-                    let rows: Vec<String> = report.rows.iter().map(|r| r.text()).collect();
-                    ui.ctx().copy_text(format!("{}\n{}\n", report.verdict(), rows.join("\n")));
-                }
             }
             ui.add_space(10.0);
             ui.horizontal(|ui| {
