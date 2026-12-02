@@ -94,7 +94,11 @@ fn condition_column(ui: &mut Ui, c: usize, t: &mut TriggerSettings, channel: &Ch
     let pal_label = |ui: &mut Ui, text: &str| ui.label(RichText::new(text).size(12.5));
     // Smaller than elsewhere: two columns share the card.
     ui.style_mut().override_font_id = Some(egui::FontId::proportional(12.5));
-    egui::Grid::new(("alt", c)).num_columns(2).spacing([6.0, 6.0]).min_col_width(0.0).show(ui, |ui| {
+    // More room between a word and its control where the words are short enough.
+    let long =
+        ui.painter().layout_no_wrap(tr("Holdoff").into(), egui::FontId::proportional(12.5), egui::Color32::WHITE);
+    let gap = if long.size().x <= 50.0 { 10.0 } else { 6.0 };
+    egui::Grid::new(("alt", c)).num_columns(2).spacing([gap, 6.0]).min_col_width(0.0).show(ui, |ui| {
         pal_label(ui, tr("Type"));
         // Only CH1 can wait for video.
         let kinds = trigger_kinds(c == 0);
