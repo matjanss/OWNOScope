@@ -1956,11 +1956,11 @@ mod tests {
         let mut mouse = Mouse { ctx, time: 0.0, at: Pos2::ZERO, views: false };
         mouse.pass(&mut app, Vec::new());
         // CH1's zero is half a division up from the middle: 50 points a volt.
-        let y = |volts: f32| 22.0 + 200.0 - (volts + 0.5) * 50.0;
-        mouse.drag(&mut app, pos2(30.0 + 999.0, y(0.5)), pos2(30.0 + 999.0, y(1.0)));
+        let y = |volts: f32| 1.0 + 200.0 - (volts + 0.5) * 50.0;
+        mouse.drag(&mut app, pos2(1.0 + 999.0, y(0.5)), pos2(1.0 + 999.0, y(1.0)));
         let t = app.st().trigger;
         assert!((t.level2 - 1.0).abs() < 0.03 && t.level == 2.5, "{t:?}");
-        mouse.drag(&mut app, pos2(30.0 + 999.0, y(2.5)), pos2(30.0 + 999.0, y(2.0)));
+        mouse.drag(&mut app, pos2(1.0 + 999.0, y(2.5)), pos2(1.0 + 999.0, y(2.0)));
         assert!((app.st().trigger.level - 2.0).abs() < 0.03);
         app.close();
     }
@@ -2659,7 +2659,7 @@ mod tests {
     }
 
     impl Mouse {
-        const SIZE: egui::Vec2 = vec2(1060.0, 432.0);
+        const SIZE: egui::Vec2 = vec2(1002.0, 402.0);
 
         fn pass(&mut self, app: &mut OscApp, events: Vec<egui::Event>) {
             self.time += 0.05;
@@ -2719,7 +2719,7 @@ mod tests {
         let mut mouse = Mouse { ctx, time: 0.0, at: Pos2::ZERO, views: false };
         mouse.pass(&mut app, Vec::new());
         // The plot is 1000 by 400 points: 100 per time division, 50 per volts division.
-        let at = |x: f32, y: f32| pos2(30.0 + x, 22.0 + y);
+        let at = |x: f32, y: f32| pos2(1.0 + x, 1.0 + y);
         // 200 us/div with the trigger 15 % in.
         let t = |x: f64| -3e-4 + x * 2e-6;
         let near = |a: f64, b: f64| (a - b).abs() < 1e-6;
@@ -2780,12 +2780,12 @@ mod tests {
         let mut app = OscApp::build(&ctx, s, None);
         let mut mouse = Mouse { ctx, time: 0.0, at: Pos2::ZERO, views: true };
         mouse.pass(&mut app, Vec::new());
-        // In a window 432 points high the screen takes 198 and each view 112, with 5
-        // between them. With one view left the screen takes 250.
+        // In a window 402 points high the screen takes 184 and each view 104, with 5
+        // between them. With one view left the screen takes 233.
         let corner = |top: f32| pos2(Mouse::SIZE.x - 12.0, top + 12.0);
-        mouse.click(&mut app, corner(203.0));
+        mouse.click(&mut app, corner(189.0));
         assert!(!app.s.zoom && app.s.fft);
-        mouse.click(&mut app, corner(255.0));
+        mouse.click(&mut app, corner(238.0));
         assert!(!app.s.fft);
         app.s.xy = true;
         mouse.pass(&mut app, Vec::new());

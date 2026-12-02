@@ -4,9 +4,6 @@
    spread {}
    Streuung {}
 
-  Hi-res
-  Hi-Res
-
   level
   Pegel
 
@@ -2504,3 +2501,12 @@ Ein Ausschnitt des Bildschirms, darunter vergrößert
 
 Trend…
 Trend…
+
+ Hi-res
+ Hi-Res
+
+No trigger
+Kein Trigger
+
+Stopped
+Angehalten

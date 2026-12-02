@@ -281,6 +281,16 @@ pub(super) fn chip(ui: &mut Ui, pal: &Palette, on: &mut bool, text: &str) -> Res
     response
 }
 
+/// A small pill that says how things stand, in the colour of what it is about.
+pub(super) fn state_chip(ui: &mut Ui, pal: &Palette, text: &str, colour: Color32) -> Response {
+    let galley = ui.painter().layout_no_wrap(text.to_string(), FontId::proportional(11.5), colour);
+    let (rect, response) = ui.allocate_exact_size(galley.size() + vec2(14.0, 5.0), Sense::hover());
+    ui.painter().rect_filled(rect, CornerRadius::same(255), pal.well);
+    ui.painter().galley(rect.center() - galley.size() / 2.0, galley, colour);
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, text));
+    response
+}
+
 /// The number of a channel, on its colour.
 pub(super) fn badge(ui: &mut Ui, text: &str, colour: Color32) {
     let (rect, _) = ui.allocate_exact_size(vec2(20.0, 20.0), Sense::hover());

@@ -84,8 +84,9 @@ theme, the four accents). Commit each item on `ui-polish`; do not push.
       **Open** and **Save and export**; Self-test and Calibration moved to Tools)
 - [x] Tool rail: active tile, separators between groups (the views FFT, XY, zoom and trend
       are in the rail now too)
-- [ ] Screen overlay: small rounded chips instead of text blocks; trigger info into the
-      Trigger card; marker badges on the traces
+- [x] Screen overlay: small rounded chips instead of text blocks; trigger info into the
+      Trigger card; marker badges on the traces (the grid now fills the screen block; the
+      zoom, spectrum and XY plots keep their margins)
 - [ ] Measurements card: equal right-aligned columns that fit, coloured channel labels,
       delay line with one large value and the sparkline beside it, no wrapping
 - [ ] Pixel comparison with the mockup (`tools/docshots.py`), new docs pictures

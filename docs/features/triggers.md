@@ -32,8 +32,13 @@ signals that come in bursts, such as serial data: set it a little longer than a 
 and the scope always triggers on the burst's first edge.
 
 If the picture will not stand still, check that the source is the channel with the
-signal and that the level lies within it. A status of "Auto (no trigger)" on the screen
+signal and that the level lies within it. "No trigger" at the top of the **Trigger** card
 says the trigger is not firing.
+
+The small label in the card's header says how the capture on screen came about:
+**Trig'd**, **No trigger** (taken by Auto mode without one), **Forced**, **Roll**,
+**Stopped** or **File**; **· SW** after it means that the software trigger is on too. Point
+at it for the whole condition.
 
 ## Trigger types
 

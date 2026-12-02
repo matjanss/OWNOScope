@@ -4,9 +4,6 @@
    spread {}
    dispersion {}
 
-  Hi-res
-  Haute rés.
-
   level
   niveau
 
@@ -2504,3 +2501,12 @@ Une partie de l’écran agrandie en dessous
 
 Trend…
 Tendance…
+
+ Hi-res
+ Haute rés.
+
+No trigger
+Sans décl.
+
+Stopped
+Arrêté

@@ -33,7 +33,7 @@ a handy first signal.
 | --- | --- |
 | Top bar | On the left the logo mark, **Run** / **Stop**, **Single**, **Force** and **Auto set**; in the middle the [status pill](#the-status-pill); on the right **Open** (the folder), **Save and export** (the arrow), the **Tools** menu, **Preferences** (the sliders) and **Help** (the question mark: keyboard shortcuts, the device log, About) |
 | Tool rail (left) | Icons in three groups. Views of the screen: spectrum (FFT), spectrogram, XY plot, zoom window, trend. Analysis windows: eye diagram, jitter, power, Bode plot, counter. Testing and collecting: mask test, logger, search, software trigger, probe compensation. Point at an icon for its name; a lit tile means it is open. The **Tools** menu lists the same with their names |
-| Screen (centre) | The traces: 10 divisions wide, 8 high. Spectrum, zoom and XY views share this area when switched on |
+| Screen (centre) | The traces: 10 divisions wide, 8 high. Spectrum, zoom and XY views share this area when switched on. The labels along its top give each trace's volts per division (and coupling, probe or invert where they are not the plain case), on the right the time per division and the time at the middle of the screen, counted from the trigger. The tabs at the edges are each channel's zero level (left) and the trigger level (right): drag them; the triangle at the top is the trigger moment |
 | Under the screen | The measurements table, delay results, decoder list and history bar |
 | Inspector (right) | Cards for **CH1** and **CH2**, **Timebase** and **Trigger**, which stay in view, and tabs below them |
 

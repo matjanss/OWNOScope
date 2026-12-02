@@ -70,7 +70,7 @@ at the two ends of a record.
 | Setting | What it does |
 | --- | --- |
 | Time/div | 5 ns to 100 s per division. ← → keys, or the mouse wheel over the screen |
-| Trigger point | Where on the screen the trigger moment sits; also the triangle above the screen. Move it left to see what happens after the trigger, right to see what led up to it |
+| Trigger point | Where on the screen the trigger moment sits; also the triangle at the top of the screen. Move it left to see what happens after the trigger, right to see what led up to it |
 | Acquire | How [samples are made](#sample-peak-detect-high-resolution) |
 | Average | [Averaging](#averaging) over captures |
 | Sample rate | Shows how many samples a second you are getting |

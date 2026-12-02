@@ -1,6 +1,6 @@
 //! Side panel with the instrument controls.
 
-use super::screen::math_label;
+use super::screen::{math_label, trigger_text};
 use super::ui_kit;
 use super::views::window_choice;
 use super::views::{SPANS, ZOOMS, factor_text};
@@ -544,12 +544,17 @@ impl OscApp {
             ui.horizontal(|ui| {
                 ui_kit::badge(ui, "T", pal.trigger);
                 ui.label(RichText::new(tr("Trigger")).semibold());
-                if self.soft_on {
-                    ui.label(RichText::new(tr("+ software")).size(12.0).color(pal.trigger));
-                }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let dots = ui_kit::dots_button(ui, pal, tr("More settings"));
                     ui_kit::popup(&dots, |ui| self.trigger_more(ui, meas));
+                    let (word, long) = self.trigger_state();
+                    let (mut text, mut tip) = (word.to_string(), long.to_string());
+                    if self.soft_on {
+                        text.push_str(" · SW");
+                        tip = format!("{tip} {}", tr("+ software"));
+                    }
+                    tip = format!("{tip}\n{}", trigger_text(self.st()));
+                    ui_kit::state_chip(ui, pal, &text, pal.trigger).on_hover_text(tip);
                 });
             });
             let st = &mut self.s.settings;
@@ -632,6 +637,10 @@ impl OscApp {
                         }
                     });
                 }
+            }
+            // The widths and the second level are behind the dots: say what is set.
+            if st.trigger.kind != TrigKind::Edge && !st.trigger.external && !st.trigger.alternate {
+                ui.add(egui::Label::new(RichText::new(trigger_text(st)).size(11.5).color(pal.ink2)).truncate());
             }
         });
     }

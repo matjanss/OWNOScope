@@ -1,5 +1,6 @@
 //! The scope screen: grid, traces, markers and mouse handling.
 
+use super::theme::RADIUS_CARD;
 use super::*;
 use crate::lang::{fill, tr};
 
@@ -8,12 +9,12 @@ impl OscApp {
         let (rect, resp) = ui.allocate_exact_size(ui.available_size(), Sense::click_and_drag());
         let painter = ui.painter_at(rect);
         let pal = self.screen_pal();
-        pal.screen_block(&painter, rect);
-        let plot = Rect::from_min_max(rect.min + vec2(30.0, 22.0), rect.max - vec2(30.0, 10.0));
+        painter.rect(rect, RADIUS_CARD, pal.background, Stroke::new(1.0, pal.line), StrokeKind::Inside);
+        // The grid fills the block; the markers lie on it, inside its edges.
+        let plot = rect.shrink(1.0);
         if plot.width() < 50.0 || plot.height() < 50.0 {
             return;
         }
-        painter.rect_filled(plot, 2.0, pal.background);
         let st = *self.st();
         let colours = self.screen_colours();
         let (tl, t_right) = (st.t_left(), st.t_right());
@@ -36,7 +37,9 @@ impl OscApp {
         let cursor_to_y = |v: f64| plot.center().y - ((v / cursor_per_div + cursor_offset) as f32) * div_h;
         let y_to_cursor = |y: f32| (((plot.center().y - y) / div_h) as f64 - cursor_offset) * cursor_per_div;
 
-        pal.grid(&painter, plot, HDIVS as usize, VDIVS as usize, self.s.grid);
+        // Without the outermost lines: the block has its own border.
+        let inside = painter.with_clip_rect(plot.shrink(2.0));
+        pal.grid(&inside, plot, HDIVS as usize, VDIVS as usize, self.s.grid);
         let cy = plot.center().y;
 
         let clip = ui.painter_at(plot);
@@ -207,12 +210,12 @@ impl OscApp {
         }
 
         // Channel 0 V markers on the left edge
+        let on_edge = |y: f32| y.clamp(plot.top() + FLAG.y / 2.0, plot.bottom() - FLAG.y / 2.0);
         for c in 0..2 {
             if !st.ch[c].on {
                 continue;
             }
-            let y = v_to_y(c, 0.0).clamp(plot.top(), plot.bottom());
-            pal.marker_right(&painter, pos2(plot.left() - 2.0, y), colours.ch(c), &format!("{}", c + 1));
+            pal.flag(&painter, plot.left(), on_edge(v_to_y(c, 0.0)), true, colours.ch(c), &format!("{}", c + 1));
         }
         // Trigger level on the right edge
         let ts = st.trigger.source;
@@ -228,7 +231,7 @@ impl OscApp {
         };
         // The external trigger has no level.
         if !st.trigger.external {
-            pal.marker_left(&painter, pos2(plot.right() + 2.0, ty), pal.trigger, mark);
+            pal.flag(&painter, plot.right(), on_edge(ty), false, pal.trigger, mark);
         }
         let level_line = |y: f32| {
             clip.add(egui::Shape::dashed_line(
@@ -243,7 +246,7 @@ impl OscApp {
         }
         if st.trigger.kind == TrigKind::Slope && !st.trigger.external {
             let y = v_to_y(ts, st.trigger.level2).clamp(plot.top(), plot.bottom());
-            pal.marker_left(&painter, pos2(plot.right() + 2.0, y), pal.trigger.gamma_multiply(0.75), "t");
+            pal.flag(&painter, plot.right(), on_edge(y), false, pal.trigger.gamma_multiply(0.75), "t");
             if self.drag == Some(Drag::TrigLevel2) {
                 level_line(y);
             }
@@ -252,117 +255,17 @@ impl OscApp {
         if st.alternating() {
             let o = 1 - ts;
             let y = v_to_y(o, st.trigger.second.level).clamp(plot.top(), plot.bottom());
-            pal.marker_left(&painter, pos2(plot.right() + 2.0, y), colours.ch(o), "T");
+            pal.flag(&painter, plot.right(), on_edge(y), false, colours.ch(o), "T");
             if self.drag == Some(Drag::TrigSecond) {
                 level_line(y);
             }
         }
         // Trigger position on the top edge
         let tx = t_to_x(0.0);
-        let tri =
-            vec![pos2(tx - 7.0, plot.top() - 14.0), pos2(tx + 7.0, plot.top() - 14.0), pos2(tx, plot.top() - 2.0)];
+        let tri = vec![pos2(tx - 6.0, plot.top()), pos2(tx + 6.0, plot.top()), pos2(tx, plot.top() + 9.0)];
         painter.add(egui::Shape::convex_polygon(tri, pal.trigger, Stroke::NONE));
 
-        // Readout in the top-left corner
-        let mut info = Vec::new();
-        for c in 0..2 {
-            if st.ch[c].on {
-                let cs = &st.ch[c];
-                let cpl = match cs.coupling {
-                    Coupling::DC => "DC",
-                    Coupling::AC => "AC",
-                    Coupling::GND => "GND",
-                };
-                info.push((
-                    format!(
-                        "{} {}/div {}{}{}{}",
-                        st.channel_label(c),
-                        fmt_knob(cs.vdiv(), cs.unit()),
-                        cpl,
-                        if cs.probe != 1.0 { format!(" ×{}", cs.probe) } else { String::new() },
-                        if cs.invert { " INV" } else { "" },
-                        if cs.current { format!(" {}/A", fmt_knob(cs.volts_per_amp, "V")) } else { String::new() }
-                    ),
-                    colours.ch(c),
-                ));
-            }
-        }
-        // How the capture on screen was made.
-        let how = match &self.frame {
-            Some(f) if f.settings.peak() => "  Peak",
-            Some(f) if f.settings.smoothing() > 1 => tr("  Hi-res"),
-            _ => "",
-        };
-        let rate = fmt_si(self.sample_rate(), "S/s");
-        info.push((format!("{}/div  {rate}{how}", fmt_knob(st.tdiv(), "s")), pal.text));
-        if let Some((i, n)) = self.history_place() {
-            info.push((fill(tr("History {} of {}"), &[&(i + 1), &n]), pal.demo));
-        }
-        let tstate = match &self.frame {
-            Some(f) if f.rolling => tr("Roll"),
-            Some(f) if f.triggered => tr("Trig'd"),
-            Some(f) if f.settings.trigger.mode != TrigMode::Auto => tr("Forced"),
-            Some(_) => tr("Auto (no trigger)"),
-            None => "…",
-        };
-        let mode = match st.trigger.mode {
-            TrigMode::Auto => tr("Auto"),
-            TrigMode::Normal => tr("Normal"),
-            TrigMode::Single => tr("Single"),
-        };
-        info.push((
-            format!(
-                "Trig {}{}  {}  {}",
-                match st.trigger.external || st.alternating() {
-                    true => String::new(),
-                    false => format!("CH{} ", ts + 1),
-                },
-                trigger_text(&st),
-                mode,
-                match (&self.opened, st.running) {
-                    (Some(_), _) => tr("FILE"),
-                    (None, true) => tstate,
-                    (None, false) => tr("STOPPED"),
-                }
-            ),
-            pal.trigger,
-        ));
-        if let Some(m) = self.frame.as_ref().and_then(|f| analysis::math_trace(self.s.math, f)) {
-            let scale = if has_prefix(m.unit) { fmt_knob(m.per_div, m.unit) } else { fmt_unit(m.per_div, m.unit) };
-            let name = match &self.s.math {
-                MathOp::Formula(formula) => format!("Math {}", formula.text()),
-                m => math_label(*m).into(),
-            };
-            info.push((format!("{name} {scale}/div"), colours.math()));
-        }
-        let mut y = plot.top() + 6.0;
-        for (txt, col) in info {
-            let galley = clip.layout_no_wrap(txt, FontId::monospace(12.5), col);
-            let r = Rect::from_min_size(pos2(plot.left() + 6.0, y), galley.size() + vec2(8.0, 2.0));
-            clip.rect_filled(r, CornerRadius::same(3), pal.backdrop(170));
-            clip.galley(r.min + vec2(4.0, 1.0), galley, col);
-            y += r.height() + 2.0;
-        }
-        for c in 0..2 {
-            if self.analysis.clipped[c] {
-                clip.text(
-                    pos2(plot.right() - 8.0, plot.top() + 28.0 + 16.0 * c as f32),
-                    Align2::RIGHT_TOP,
-                    fill(tr("{} OVERLOAD – signal exceeds the screen range"), &[&st.channel_label(c)]),
-                    FontId::proportional(13.0),
-                    pal.overload,
-                );
-            }
-        }
-        if self.frame.as_ref().is_some_and(|f| f.source == SourceKind::Demo) {
-            clip.text(
-                pos2(plot.right() - 8.0, plot.top() + 8.0),
-                Align2::RIGHT_TOP,
-                tr("DEMO SIGNAL"),
-                FontId::proportional(14.0),
-                pal.demo.gamma_multiply(0.8),
-            );
-        }
+        self.screen_chips(&clip, plot);
 
         let moving = matches!(self.drag, Some(Drag::Zoom(_) | Drag::Area(_)));
         if let Some(p) = resp.hover_pos().filter(|p| !moving && plot.contains(*p)) {
@@ -469,6 +372,111 @@ impl OscApp {
         }
     }
 
+    /// Small rounded labels along the top of the screen: the traces' scales on the
+    /// left, the timebase and what needs saying about the capture on the right.
+    fn screen_chips(&self, painter: &egui::Painter, plot: Rect) {
+        let st = self.st();
+        let colours = self.screen_colours();
+        let pal = self.screen_pal();
+        let mut left = Vec::new();
+        for c in 0..2 {
+            if st.ch[c].on {
+                let cs = &st.ch[c];
+                let coupling = match cs.coupling {
+                    Coupling::DC => "",
+                    Coupling::AC => " AC",
+                    Coupling::GND => " GND",
+                };
+                left.push((
+                    format!(
+                        "{} {}/div{coupling}{}{}{}",
+                        st.channel_label(c),
+                        fmt_knob(cs.vdiv(), cs.unit()),
+                        if cs.probe != 1.0 { format!(" ×{}", cs.probe) } else { String::new() },
+                        if cs.invert { " INV" } else { "" },
+                        if cs.current { format!(" {}/A", fmt_knob(cs.volts_per_amp, "V")) } else { String::new() }
+                    ),
+                    colours.ch(c),
+                ));
+            }
+        }
+        if let Some(m) = self.frame.as_ref().and_then(|f| analysis::math_trace(self.s.math, f)) {
+            let scale = if has_prefix(m.unit) { fmt_knob(m.per_div, m.unit) } else { fmt_unit(m.per_div, m.unit) };
+            let name = match &self.s.math {
+                MathOp::Formula(formula) => format!("Math {}", formula.text()),
+                m => math_label(*m).into(),
+            };
+            left.push((format!("{name} {scale}/div"), colours.math()));
+        }
+        // How the capture on screen was made.
+        let how = match &self.frame {
+            Some(f) if f.settings.peak() => " Peak",
+            Some(f) if f.settings.smoothing() > 1 => tr(" Hi-res"),
+            _ => "",
+        };
+        // The timebase, and the time at the middle of the screen from the trigger.
+        let mut right = vec![
+            (format!("{}/div{how}", fmt_knob(st.tdiv(), "s")), pal.ink2),
+            (fmt_si((st.t_left() + st.t_right()) / 2.0, "s"), pal.ink2),
+        ];
+        if let Some((i, n)) = self.history_place() {
+            right.insert(0, (fill(tr("History {} of {}"), &[&(i + 1), &n]), pal.demo));
+        }
+
+        let room = painter.with_clip_rect(plot);
+        let (near, far) = (plot.left() + FLAG.x + 8.0, plot.right() - FLAG.x - 8.0);
+        let mut at = pos2(near, plot.top() + 12.0);
+        for (text, colour) in left {
+            let size = pal.overlay_size(&room, &text);
+            if at.x + size.x > far && at.x > near {
+                at = pos2(near, at.y + size.y + 4.0);
+            }
+            pal.overlay_box(&room, at, Align2::LEFT_TOP, &text, colour);
+            at.x += size.x + 8.0;
+        }
+        // On a narrow screen the right ones go under the left ones.
+        let wide: f32 = right.iter().map(|(text, _)| pal.overlay_size(&room, text).x + 8.0).sum();
+        let mut y = if at.x + wide <= far { plot.top() + 12.0 } else { at.y + 24.0 };
+        let mut x = far;
+        for (text, colour) in right.iter().rev() {
+            pal.overlay_box(&room, pos2(x, y), Align2::RIGHT_TOP, text, *colour);
+            x -= pal.overlay_size(&room, text).x + 8.0;
+        }
+        let mut warn = |text: &str, fill: Color32, ink: Color32| {
+            y += 26.0;
+            let galley = room.layout_no_wrap(text.to_string(), FontId::proportional(12.0), ink);
+            let r = Align2::RIGHT_TOP.anchor_size(pos2(far, y), galley.size() + vec2(16.0, 5.0));
+            room.rect_filled(r, CornerRadius::same(255), fill);
+            room.galley(r.min + vec2(8.0, 2.5), galley, ink);
+        };
+        if self.frame.as_ref().is_some_and(|f| f.source == SourceKind::Demo) {
+            warn(tr("DEMO SIGNAL"), pal.demo, pal.marker_text);
+        }
+        for c in 0..2 {
+            if self.analysis.clipped[c] {
+                let text = fill(tr("{} OVERLOAD – signal exceeds the screen range"), &[&st.channel_label(c)]);
+                warn(&text, pal.stop, Color32::WHITE);
+            }
+        }
+    }
+
+    /// Whether the capture on screen was triggered, in a word, and a longer one for
+    /// the pointer.
+    pub(super) fn trigger_state(&self) -> (&'static str, &'static str) {
+        let word = match (&self.opened, self.st().running) {
+            (Some(_), _) => tr("File"),
+            (None, false) => tr("Stopped"),
+            (None, true) => match &self.frame {
+                Some(f) if f.rolling => tr("Roll"),
+                Some(f) if f.triggered => tr("Trig'd"),
+                Some(f) if f.settings.trigger.mode != TrigMode::Auto => tr("Forced"),
+                Some(_) => return (tr("No trigger"), tr("Auto (no trigger)")),
+                None => "…",
+            },
+        };
+        (word, word)
+    }
+
     /// What the pointer reads at time `t`, `div` divisions above the centre: its
     /// distance from the cursors, and per trace the level at its height and the
     /// signal at that time.
@@ -521,7 +529,7 @@ impl OscApp {
         cursor_to_y: &dyn Fn(f64) -> f32,
     ) -> Option<Drag> {
         let st = self.st();
-        if p.x > plot.right() - 4.0 && !st.trigger.external {
+        if p.x > plot.right() - FLAG.x && !st.trigger.external {
             let t = &st.trigger;
             let far = |level: f64| (v_to_y(t.source, level).clamp(plot.top(), plot.bottom()) - p.y).abs();
             let second = t.kind == TrigKind::Slope && far(t.level2) < far(t.level);
@@ -530,10 +538,10 @@ impl OscApp {
             let other = (v_to_y(o, t.second.level).clamp(plot.top(), plot.bottom()) - p.y).abs();
             return Some(if st.alternating() && other < near { Drag::TrigSecond } else { drag });
         }
-        if p.y < plot.top() + 2.0 {
+        if p.y < plot.top() + 10.0 {
             return Some(Drag::TrigPos);
         }
-        if p.x < plot.left() + 4.0 {
+        if p.x < plot.left() + FLAG.x {
             // Nearest visible channel marker
             let mut best: Option<(usize, f32)> = None;
             for c in 0..2 {
@@ -646,7 +654,7 @@ fn pointer_readout(painter: &egui::Painter, pal: &theme::Palette, plot: Rect, at
     }
 }
 
-/// What the trigger waits for, for the corner of the screen.
+/// What the trigger waits for, in a line.
 pub(super) fn trigger_text(st: &Settings) -> String {
     if st.trigger.external {
         return format!("Ext {}", st.trigger.slope.symbol());
@@ -825,45 +833,42 @@ impl theme::Palette {
         painter.rect_stroke(plot, 2.0, Stroke::new(1.0, axis), StrokeKind::Inside);
     }
 
-    pub fn marker_right(&self, p: &egui::Painter, tip: Pos2, color: Color32, label: &str) {
-        let pts = vec![
-            pos2(tip.x - 22.0, tip.y - 8.0),
-            pos2(tip.x - 8.0, tip.y - 8.0),
-            tip,
-            pos2(tip.x - 8.0, tip.y + 8.0),
-            pos2(tip.x - 22.0, tip.y + 8.0),
-        ];
-        p.add(egui::Shape::convex_polygon(pts, color, Stroke::NONE));
-        p.text(pos2(tip.x - 15.0, tip.y), Align2::CENTER_CENTER, label, FontId::monospace(12.0), self.marker_text);
+    /// A small tab on the screen's left or right edge `x`, at height `y`.
+    pub fn flag(&self, p: &egui::Painter, x: f32, y: f32, left: bool, color: Color32, label: &str) {
+        let (from, round) = match left {
+            true => (x, CornerRadius { nw: 0, sw: 0, ne: 5, se: 5 }),
+            false => (x - FLAG.x, CornerRadius { nw: 5, sw: 5, ne: 0, se: 0 }),
+        };
+        let r = Rect::from_min_size(pos2(from, y - FLAG.y / 2.0), FLAG);
+        p.rect_filled(r, round, color);
+        p.text(r.center(), Align2::CENTER_CENTER, label, FontId::monospace(12.0), self.marker_text);
     }
 
-    pub fn marker_left(&self, p: &egui::Painter, tip: Pos2, color: Color32, label: &str) {
-        let pts = vec![
-            tip,
-            pos2(tip.x + 8.0, tip.y - 8.0),
-            pos2(tip.x + 22.0, tip.y - 8.0),
-            pos2(tip.x + 22.0, tip.y + 8.0),
-            pos2(tip.x + 8.0, tip.y + 8.0),
-        ];
-        p.add(egui::Shape::convex_polygon(pts, color, Stroke::NONE));
-        p.text(pos2(tip.x + 15.0, tip.y), Align2::CENTER_CENTER, label, FontId::monospace(12.0), self.marker_text);
+    /// The patch behind a label on a plot: a faint grey that hides the traces under it.
+    pub fn chip_fill(&self) -> Color32 {
+        let bg = self.background;
+        let mix = |c: u8| (c as f32 * 0.86 + 128.0 * 0.14) as u8;
+        Color32::from_rgb(mix(bg.r()), mix(bg.g()), mix(bg.b())).gamma_multiply(0.92)
     }
 
     pub fn overlay_box(&self, p: &egui::Painter, at: Pos2, align: Align2, text: &str, color: Color32) {
-        let galley = p.layout_no_wrap(text.to_string(), FontId::monospace(13.0), color);
+        let galley = p.layout_no_wrap(text.to_string(), FontId::monospace(12.0), color);
         let r = align.anchor_size(at, galley.size() + OVERLAY_PADDING);
-        p.rect_filled(r, CornerRadius::same(3), self.backdrop(190));
+        p.rect_filled(r, CornerRadius::same(10), self.chip_fill());
         p.galley(r.min + OVERLAY_PADDING / 2.0, galley, color);
     }
 
     /// The room `overlay_box` takes for a text, to keep boxes off each other.
     pub fn overlay_size(&self, p: &egui::Painter, text: &str) -> egui::Vec2 {
-        p.layout_no_wrap(text.to_string(), FontId::monospace(13.0), self.text).size() + OVERLAY_PADDING
+        p.layout_no_wrap(text.to_string(), FontId::monospace(12.0), self.text).size() + OVERLAY_PADDING
     }
 }
 
 /// Room around the text of an overlay box, both sides together.
-const OVERLAY_PADDING: egui::Vec2 = vec2(10.0, 4.0);
+const OVERLAY_PADDING: egui::Vec2 = vec2(16.0, 5.0);
+
+/// The size of a marker on the screen's edge.
+const FLAG: egui::Vec2 = vec2(20.0, 18.0);
 
 #[cfg(test)]
 mod tests {
