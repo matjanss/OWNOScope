@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parent.parent
 BIN = ROOT / "target/release/ownoscope"
 OUT = ROOT / "docs/images"
 PARTS = Path(tempfile.gettempdir()) / "ownoscope-docshots"
-SCREEN = (0, 42, 985, 690)  # the plot area
+SCREEN = (44, 44, 745, 672)  # the plot area
 WHOLE = None
 
 # Units: vdiv_idx 0..9 = 5 mV .. 5 V; tdiv in seconds.
@@ -111,7 +111,7 @@ shot(
     views="spectrogram",
     moves=[(0.3, "sine 1 1000"), (0.8, "sine 1 2000"), (1.3, "sine 1 4000"), (1.8, "sine 1 8000"), (2.3, "sine 1 2000")],
 )
-shot("bode", ["pair 1k"], PAIR_FILTER, views="bode", crop=(40, 58, 660, 612))
+shot("bode", ["pair 1k"], PAIR_FILTER, views="bode", crop=(35, 53, 667, 614))
 shot("eye", ["clear", "uart 1 100000 8N1 55 aa 3c c3 0f f0 96 69 55 aa", "run period=2ms"], {"settings": {"tdiv": 2e-5}}, views="eye")
 
 
@@ -156,14 +156,14 @@ shot(
     ["square 1 1k"],
     {"trend": {"trace": 0, "metric": "Frequency"}, "settings": {"tdiv": 2e-4}},
     views="trend",
-    crop=(0, 42, 1060, 480),
+    crop=(33, 53, 608, 471),
     moves=[(0.5, "square 1 1.1k"), (1.0, "square 1 1.2k"), (1.5, "square 1 1.15k"), (2.0, "square 1 1.3k"), (2.5, "square 1 1.25k")],
 )
-shot("counter", ["square 1 12.5k"], {"settings": {"tdiv": 5e-5}}, views="counter", crop=(500, 85, 900, 315))
+shot("counter", ["square 1 12.5k"], {"settings": {"tdiv": 5e-5}}, views="counter", crop=(515, 75, 890, 335))
 
 # ---- Analysis and spectrum ----
-shot("jitter", ["square 1 20k"], {"settings": {"tdiv": 2e-5}}, views="jitter", crop=(590, 70, 1130, 520))
-shot("power", ["pair 50 delay=2ms"], {"settings": {"tdiv": 2e-2}}, views="power", crop=(610, 60, 1110, 480))
+shot("jitter", ["square 1 20k"], {"settings": {"tdiv": 2e-5}}, views="jitter", crop=(592, 68, 1143, 500))
+shot("power", ["pair 50 delay=2ms"], {"settings": {"tdiv": 2e-2}}, views="power", crop=(616, 50, 1101, 563))
 shot(
     "spectrum-peakhold",
     ["sine 1 500"],
@@ -175,10 +175,10 @@ shot("decode-list", ["clear", "uart 1 9600 8N1 48 65 6c 6c 6f 21", "run period=2
 shot("decode-i2c-bus", ["clear", "i2c 50 w 00 a5 ff", "run period=2ms"], {"decode_on": True, "protocol": "I2c", "settings": {"tdiv": 5e-5}}, crop=SCREEN)
 
 # ---- Testing, logging, maintenance ----
-shot("search", ["clear", "pulse 1 20us 100us count=3", "pulse 1 5us 100us", "run period=2ms"], {"history_length": 100, "settings": {"tdiv": 1e-4}}, views="search", crop=(30, 55, 430, 480))
-shot("mask", ["square 1 1k"], {"settings": {"tdiv": 2e-4}}, views="mask", crop=(30, 55, 420, 400))
-shot("logger", ["square 1 1k"], {"settings": {"tdiv": 2e-4}}, views="logger", crop=(30, 50, 610, 350))
-shot("probe-compensation", ["square 1 1k"], {"settings": {"tdiv": 2e-4, "ch": [{"vdiv_idx": 7}, {}]}}, views="probe", crop=(30, 50, 640, 350))
+shot("search", ["clear", "pulse 1 20us 100us count=3", "pulse 1 5us 100us", "run period=2ms"], {"history_length": 100, "settings": {"tdiv": 1e-4}}, views="search", crop=(30, 48, 430, 490))
+shot("mask", ["square 1 1k"], {"settings": {"tdiv": 2e-4}}, views="mask", crop=(35, 53, 410, 465))
+shot("logger", ["square 1 1k"], {"settings": {"tdiv": 2e-4}}, views="logger", crop=(33, 53, 608, 265))
+shot("probe-compensation", ["square 1 1k"], {"settings": {"tdiv": 2e-4, "ch": [{"vdiv_idx": 7}, {}]}}, views="probe", crop=(30, 53, 431, 302))
 shot("status-demo", [], {}, crop=(0, 0, 1360, 42), env={"OWNOSCOPE_NOLIVE": "1"})
 
 def siggen(commands):
@@ -192,7 +192,9 @@ def take(name):
     env = dict(os.environ, OWNOSCOPE_LIVE="1", **s["env"])
     if env.pop("OWNOSCOPE_NOLIVE", None):
         env.pop("OWNOSCOPE_LIVE")
-    env["XDG_DATA_HOME"] = str(Path.home() / ".local/share")  # firmware and calibration live here
+    # Firmware and calibration live here. DOCSHOTS_DATA names a copy with only those, so that
+    # the pictures start from a fresh window and leave the real settings alone.
+    env["XDG_DATA_HOME"] = os.environ.get("DOCSHOTS_DATA") or str(Path.home() / ".local/share")
     if s["views"]:
         env["OWNOSCOPE_VIEWS"] = s["views"]
     siggen(["off"] + list(s["gen"]))

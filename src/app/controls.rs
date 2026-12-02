@@ -34,7 +34,7 @@ fn condition_rows(
     meas: Option<ChanMeas>,
 ) {
     ui.label(tr("Type"));
-    ui.horizontal_wrapped(|ui| {
+    ui.horizontal(|ui| {
         ui.selectable_value(&mut t.kind, TrigKind::Edge, tr("Edge"));
         ui.selectable_value(&mut t.kind, TrigKind::Pulse, tr("Pulse"))
             .on_hover_text(tr("A pulse of a certain width; triggers at its end"));
@@ -54,7 +54,7 @@ fn condition_rows(
 
     let pulse = t.kind == TrigKind::Pulse;
     ui.label(if pulse { tr("Pulse") } else { tr("Edge") });
-    ui.horizontal_wrapped(|ui| {
+    ui.horizontal(|ui| {
         let [up, down] = if pulse { [tr("Positive"), tr("Negative")] } else { [tr("↑ Rising"), tr("↓ Falling")] };
         ui.selectable_value(&mut t.slope, Slope::Rising, up);
         ui.selectable_value(&mut t.slope, Slope::Falling, down);
@@ -63,7 +63,7 @@ fn condition_rows(
 
     if t.kind != TrigKind::Edge {
         ui.label(if pulse { tr("Width") } else { tr("Edge time") });
-        ui.horizontal_wrapped(|ui| {
+        ui.horizontal(|ui| {
             for (is, hint) in [
                 (WidthIs::Longer, tr("Longer than")),
                 (WidthIs::Equal, tr("About")),
@@ -77,7 +77,7 @@ fn condition_rows(
     }
 
     ui.label(tr("Level"));
-    ui.horizontal_wrapped(|ui| {
+    ui.horizontal(|ui| {
         let (vd, unit) = (channel.vdiv(), channel.unit());
         fn level<'a>(v: &'a mut f64, vd: f64, unit: &'static str) -> egui::DragValue<'a> {
             egui::DragValue::new(v).speed(vd * 0.02).custom_formatter(move |v, _| fmt_si(v, unit))

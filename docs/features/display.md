@@ -3,7 +3,7 @@
 [Manual](../README.md) › The screen and its views
 
 Ways of looking at a capture, and of setting up how the screen looks. Zoom, XY and
-spectrum are in the **Views** box of the side panel; the look of the traces is in the
+spectrum are in the **Views** card of the **Display** tab; the look of the traces is in the
 **Display** box. The zoom window, spectrum and XY plot also close with the × in their
 top right corner.
 
@@ -19,7 +19,7 @@ A capture holds more detail than the screen shows at once. To look closer, **dra
 an area of the screen**: it appears enlarged in a zoom window, in time and in height. A
 flat drag zooms in time only. **Double click** goes back one step.
 
-You can also tick **Zoom window** in the Views box and choose a **Factor** (×2 to ×200).
+You can also tick **Zoom window** in the Views card and choose a **Factor** (×2 to ×200).
 Move the zoomed area by dragging the shaded part of the main screen, or the zoom window
 itself; the mouse wheel over the zoom window changes the factor. "Whole height" undoes
 a zoom in height.
@@ -95,14 +95,21 @@ and how much of it leaves the room set in the
 
 ![The same window in German.](../images/language-german.png)
 
-File → **Settings…**:
+The gear in the top bar opens **Preferences**: a list of sections on the left, a search
+box on top (typing finds the sections that mention a word):
 
-- **Appearance**: dark, light, or following the system. In light, the scope screen can
-  stay dark. Dark and light each have their own trace colours.
+- **Appearance**: theme (dark, light or following the system); keep the scope screen dark
+  when the theme is light; the **accent colour** for selection and focus (Lime, Blue,
+  Orange, Grey; each has a tuned dark and light version); **density** (Compact or
+  Comfortable); the size of the window (automatic, or 80 to 150 %). Dark and light each
+  have their own trace colours.
 - **Language**: English, German or French. The log, error details, the status lines of
   the decoders and some result texts, saved files, reports and remote commands stay
   English.
-- **Keep the screen awake while the scope runs**: stops the computer blanking the screen
-  while the scope is connected and not stopped.
+- **Files**: the folder where file dialogs start.
+- **Computer & remote**: keep the screen awake while the scope runs (stops the computer
+  blanking the screen while the scope is connected and not stopped), and
+  [remote control](../advanced/remote-control.md).
+- **About OWNO Scope**: the version, and a button that puts the window preferences back.
 
 Adding a language is described in [Development](../development.md#translations).

@@ -17,7 +17,7 @@ pub(super) enum Tab {
 }
 
 impl Tab {
-    const ALL: [Tab; 5] = [Tab::Measure, Tab::Math, Tab::Decode, Tab::Display, Tab::Capture];
+    pub(super) const ALL: [Tab; 5] = [Tab::Measure, Tab::Math, Tab::Decode, Tab::Display, Tab::Capture];
 
     fn label(self) -> &'static str {
         match self {
@@ -146,6 +146,8 @@ impl OscApp {
     pub(super) fn inspector(&mut self, ui: &mut Ui) {
         let pal = self.ui_pal();
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+            // Content wider than the panel overflows instead of widening the panel.
+            ui.set_max_width(ui.available_width());
             ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
             ui.columns(2, |c| {
                 self.channel_box(&mut c[0], 0);

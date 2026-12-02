@@ -5,7 +5,7 @@
 use egui::{Align2, Color32, CornerRadius, FontId, Rect, Response, RichText, Sense, Stroke, Ui, vec2};
 
 use super::icons;
-use super::theme::{Palette, RADIUS, RADIUS_CARD, Semibold};
+use super::theme::{Palette, RADIUS, RADIUS_CARD};
 
 /// Height of a control: the window's 28 px target.
 pub(super) const HEIGHT: f32 = 28.0;

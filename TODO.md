@@ -85,20 +85,20 @@ Questions and recommendations are in UI.md; do not start building before its
 - [x] Fonts: Inter Regular/Medium/SemiBold bundled (Medium is the body; `.semibold()`
       replaces `.strong()`); readouts keep egui's Hack (no tabular Inter feature in egui).
       Still to check: macOS and Windows screenshots (needs the user's Mac)
-- [ ] Icon font (bundle the Phosphor font file ourselves, no crate; UI.md section 7)
+- [x] Icon font (bundle the Phosphor font file ourselves, no crate; UI.md section 7)
       plus `ui_kit.rs`: buttons, icon buttons, segmented control, toggle,
-      slider with value field, dropdown, stepper
-- [ ] Top bar rebuilt (logo mark, run controls, status pill, Tools/Settings/Help);
+      slider with value field, dropdown, stepper (Phosphor Regular in its own font family `icons`: Inter has pictures on the same private-use characters; `ui_kit.rs` has card, segmented, icon button, toggle, stepper; no slider with value field or dropdown of our own: egui's are restyled; 2026-12-02)
+- [x] Top bar rebuilt (logo mark, run controls, status pill, Tools/Settings/Help);
       wordmark to About
-- [ ] Right panel replaced by the inspector (CH1|CH2 cards, Timebase|Trigger cards,
+- [x] Right panel replaced by the inspector (CH1|CH2 cards, Timebase|Trigger cards,
       tabs Measure / Cursors & Math / Decode / Display / Capture);
-      layout behind a switch until the old one is removed
-- [ ] Views and tools: left rail plus Tools menu
-- [ ] Preferences window rebuilt (sections, search); P1 settings from UI.md section 3
-- [ ] German and French lines for every new or renamed text
-- [ ] Contrast, keyboard and small-screen (1366x768) checks; frame time check
-- [ ] Re-take the manual's screenshots, update docs/ (overview, settings pages)
-- [ ] Remove the old layout; `cargo fmt`, `clippy`, `test`
+      layout behind a switch until the old one is removed (no `Layout` switch was built: the old panel was removed at once)
+- [x] Views and tools: left rail plus Tools menu
+- [x] Preferences window rebuilt (sections, search); P1 settings from UI.md section 3 (sections, search, accent, density, size, folder for file dialogs, reset; the other P1/P2 items of UI.md section 3 and export/import of settings are not built)
+- [x] German and French lines for every new or renamed text
+- [x] Contrast, keyboard and small-screen (1366x768) checks; frame time check (palette contrast test over 8 palettes, draw test at 1366x768 and 900x560, frame time 0.76 ms; keyboard and screen reader to be tried: TESTPLAN.md; the inspector is about 550 px wide because the Trigger card needs that much: narrower rows would give the screen more room)
+- [x] Re-take the manual's screenshots, update docs/ (overview, settings pages) (all of `tools/docshots.py` retaken on the scope and generator; crops of the views set by eye; `DOCSHOTS_DATA` runs them with a copy of the calibration, so the saved window state is not touched)
+- [x] Remove the old layout; `cargo fmt`, `clippy`, `test`
 
 ## Blocked
 Not to be built, and not part of "the next run", until the user says there is a valid

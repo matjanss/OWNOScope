@@ -261,6 +261,28 @@ not wait for it.
 
 <!-- added per feature below -->
 
+### New window layout (run 18)
+Automated: `every_tab_and_preference_section_draws_in_every_look` (all five tabs, all
+preference sections and search, three accents, both densities, scales 80 and 150 %, at
+1360x820, 1366x768 and 900x560), the palette contrast test over all eight palettes
+(dark and light, four accents), the translation tests. Frame time: `cargo test --release
+frame_time -- --ignored --nocapture` gave 0.76 ms per frame on the demo signal
+(2026-12-02, Linux; target 1 ms for everything drawn by the window).
+- [ ] macOS and Windows: look at the window at 100 % and 200 % (UI scale in Preferences);
+      judge whether Inter Medium reads as heavy as the system font. Send screenshots.
+- [ ] Phosphor icons on macOS and Windows: top bar, rail, card carets, steppers.
+- [ ] A real 1366x768 screen: is the inspector's lower part (tabs) reachable by scrolling,
+      is anything cut off at the right edge of the Trigger card.
+- [ ] Keyboard only: Tab through the top bar, rail, cards and tabs; the focus ring shows
+      on icon buttons and switches; Space/Enter press them.
+- [ ] A screen reader (VoiceOver, NVDA, Orca) reads the icon buttons by their tooltip
+      text; the switches say "check box" with their state.
+- [ ] Preferences: change accent, density and size, restart: they are kept. "Reset the
+      window preferences" puts them back. Folder where file dialogs start: used by
+      Open, Save CSV, Export, Save setup, Load setup.
+- [ ] Doc pictures that were not retaken (see TODO.md run 18) need the scope and the
+      generator: `tools/docshots.py <name>`.
+
 ### Sources, files and display (run 15)
 - [ ] Sound input: choose it, feed the line input or speak into the microphone: both
       channels move, trigger and spectrum work (a 1 kHz tone reads 1 kHz). Switch to

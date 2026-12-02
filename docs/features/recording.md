@@ -2,7 +2,7 @@
 
 [Manual](../README.md) › Logging and recording
 
-Two ways to follow a signal over a long time, both under **Logger…** in the side panel.
+Two ways to follow a signal over a long time, both under **Logger…** (tool rail or Tools menu).
 
 | | Slow logger | Recording every sample |
 | --- | --- | --- |

@@ -392,3 +392,11 @@ minimum); readouts in tabular figures; wheel over a control to change it.
 - Known fix to carry over from the mockups: the Trigger card has rows source, edge,
   mode, level (it does not fit in one row at 440 px).
 
+
+2026-12-02 (night, built without the user): the layout, top bar, rail, inspector with
+tabs, Tools menu and Preferences are built as in A'. Differences from the plan: no
+`Layout::Classic` switch; Help is a menu (shortcuts, device log, About); About lives in
+Preferences; accent presets are Lime, Blue, Orange and Grey; Inter has pictures on the
+same private-use characters as Phosphor, so icons are drawn in their own font family.
+Open: the inspector is about 550 px wide (content minimum), the Tab key does not hide it,
+and "export/import settings" is only the existing setup files.

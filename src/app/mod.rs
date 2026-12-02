@@ -600,6 +600,11 @@ impl eframe::App for Shell {
         }
     }
 
+    /// Pictures leave no trace of their own window sizes and open cards behind.
+    fn persist_egui_memory(&self) -> bool {
+        self.0.try_lock().map(|app| app.screenshot.is_none()).unwrap_or(true)
+    }
+
     fn on_exit(&mut self) {
         if let Ok(mut app) = self.0.lock() {
             app.close();
@@ -1114,7 +1119,7 @@ impl OscApp {
         egui::Panel::left("rail").resizable(false).exact_size(44.0).show(ui, |ui| {
             self.tool_rail(ui);
         });
-        egui::Panel::right("side").resizable(true).default_size(450.0).min_size(380.0).show(ui, |ui| {
+        egui::Panel::right("side").resizable(true).default_size(450.0).min_size(380.0).max_size(700.0).show(ui, |ui| {
             ui.add_space(4.0);
             self.inspector(ui);
         });
@@ -1211,6 +1216,73 @@ mod tests {
         }
         app.close();
         app
+    }
+
+    /// Frames of an app on the demo signal; `each` may change it before every frame.
+    fn run_frames(app: &mut OscApp, ctx: &egui::Context, size: [f32; 2], frames: usize) -> std::time::Duration {
+        let started = Instant::now();
+        for _ in 0..frames {
+            let input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size.into())),
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| app.draw(ui));
+            assert!(!output.shapes.is_empty());
+            output.textures_delta.clear();
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        started.elapsed()
+    }
+
+    #[test]
+    fn every_tab_and_preference_section_draws_in_every_look() {
+        use theme::{Accent, Density, Section};
+        let ctx = egui::Context::default();
+        let mut s = Saved::default();
+        s.settings.source = SourcePref::Demo;
+        let mut app = OscApp::build(&ctx, s, None);
+        run_frames(&mut app, &ctx, [1360.0, 820.0], 5);
+        for (accent, density, scale) in [
+            (Accent::Lime, Density::Comfortable, 0),
+            (Accent::Blue, Density::Compact, 80),
+            (Accent::Mono, Density::Comfortable, 150),
+        ] {
+            (app.s.accent, app.s.density, app.s.ui_scale) = (accent, density, scale);
+            app.show_settings = true;
+            for size in [[1360.0, 820.0], [1366.0, 768.0], [900.0, 560.0]] {
+                for tab in inspector::Tab::ALL {
+                    app.tab = tab;
+                    for section in Section::ALL {
+                        app.prefs_section = section;
+                        run_frames(&mut app, &ctx, size, 2);
+                    }
+                }
+                app.prefs_search = "colour".into();
+                run_frames(&mut app, &ctx, size, 2);
+                app.prefs_search = "no such thing".into();
+                run_frames(&mut app, &ctx, size, 2);
+                app.prefs_search.clear();
+            }
+        }
+        assert_eq!(ctx.zoom_factor(), 1.5);
+        app.close();
+    }
+
+    /// `cargo test --release frame_time -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn frame_time_of_the_window() {
+        let ctx = egui::Context::default();
+        let mut s = Saved::default();
+        s.settings.source = SourcePref::Demo;
+        let mut app = OscApp::build(&ctx, s, None);
+        run_frames(&mut app, &ctx, [1360.0, 820.0], 30);
+        let n = 200;
+        let total = run_frames(&mut app, &ctx, [1360.0, 820.0], n);
+        // Each frame also sleeps 2 ms.
+        let per = total.as_secs_f64() * 1000.0 / n as f64 - 2.0;
+        println!("{per:.2} ms per frame");
+        app.close();
     }
 
     #[test]

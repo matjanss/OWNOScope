@@ -2,7 +2,7 @@
 
 [Manual](../README.md) › Signal analysis
 
-Three tools that open from buttons in the side panel and look deeper into one kind of
+Three tools that open from the tool rail or the Tools menu and look deeper into one kind of
 question: [is this serial signal clean](#eye-diagram), [how steady is its
 timing](#jitter), and [what is happening to the power](#power).
 
