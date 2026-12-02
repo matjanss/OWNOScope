@@ -100,7 +100,7 @@ jobs:
           cp assets/fonts/*.txt "dist/$name/assets/fonts/"
           mkdir -p "dist/$name/tools/siggen"
           cp tools/siggen/README.md "dist/$name/tools/siggen/"
-          cp TODO.md TESTPLAN.md "dist/$name/"
+          cp TODO.md DONE.md TESTPLAN.md "dist/$name/"
           cp assets/fonts/Inter-OFL.txt "dist/$name/FONT-LICENSE.txt"
           (cd dist && ditto -c -k --keepParent "$name" "$name.zip")
 
@@ -116,7 +116,7 @@ jobs:
           cp assets/fonts/*.txt "dist/$name/assets/fonts/"
           mkdir -p "dist/$name/tools/siggen"
           cp tools/siggen/README.md "dist/$name/tools/siggen/"
-          cp TODO.md TESTPLAN.md "dist/$name/"
+          cp TODO.md DONE.md TESTPLAN.md "dist/$name/"
           cp assets/fonts/Inter-OFL.txt "dist/$name/FONT-LICENSE.txt"
           cp packaging/linux/OWNOScope.desktop packaging/linux/ownoscope-256.png "dist/$name/"
           cp packaging/linux/install-desktop-entry.sh "dist/$name/"
@@ -135,7 +135,7 @@ jobs:
           cp assets/fonts/*.txt "dist/$name/assets/fonts/"
           mkdir -p "dist/$name/tools/siggen"
           cp tools/siggen/README.md "dist/$name/tools/siggen/"
-          cp TODO.md TESTPLAN.md "dist/$name/"
+          cp TODO.md DONE.md TESTPLAN.md "dist/$name/"
           cp assets/fonts/Inter-OFL.txt "dist/$name/FONT-LICENSE.txt"
           (cd dist && 7z a "$name.zip" "$name")
 
@@ -206,7 +206,7 @@ jobs:
             cp assets/fonts/*.txt "dist/$name/assets/fonts/"
             mkdir -p "dist/$name/tools/siggen"
             cp tools/siggen/README.md "dist/$name/tools/siggen/"
-            cp TODO.md TESTPLAN.md "dist/$name/"
+            cp TODO.md DONE.md TESTPLAN.md "dist/$name/"
             cp assets/fonts/Inter-OFL.txt "dist/$name/FONT-LICENSE.txt"
             tar -C dist -czf "dist/$name.tar.gz" "$name"
             # Not worth copying back.
