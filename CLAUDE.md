@@ -89,6 +89,11 @@ on FreeBSD.
 - `src/firmware.rs` fetches OWON's FPGA images (V1..V5) after asking the user, checks
   and caches them. Never commit the images to this repository.
 
+## UI standard
+A value that can be picked from a list and also set by hand is one box that is typed
+into, with an arrow for the list (`ui_kit::type_or_pick`; user's choice, 2026-12-02):
+never a field with a list or a second box beside it.
+
 ## Test signal generator (`tools/siggen`)
 ESP32 firmware (pioarduino, platform version pinned) that makes known signals from text
 commands over USB serial; commands in its README. In that folder: `pio test -e native`,
