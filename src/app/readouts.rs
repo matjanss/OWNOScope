@@ -8,7 +8,7 @@ use crate::lang::{fill, tr};
 impl OscApp {
     /// The readings in equal, right-aligned columns that fill the card; where they
     /// would get too narrow, the table scrolls sideways.
-    fn measurement_table(&self, ui: &mut Ui) {
+    fn measurement_table(&mut self, ui: &mut Ui) {
         let room = ui.available_width() - NAME_WIDTH;
         let columns = self.s.metrics.len().max(1) as f32;
         let width = (room / columns - GAP).max(NARROWEST);
@@ -19,17 +19,19 @@ impl OscApp {
         });
     }
 
-    fn table_rows(&self, ui: &mut Ui, width: f32) {
+    fn table_rows(&mut self, ui: &mut Ui, width: f32) {
         let colours = self.ui_colours();
         let pal = self.ui_pal();
         ui.horizontal(|ui| {
             name_cell(ui, |ui| {
-                if let Some((a, b)) = self.gate() {
-                    ui.label(RichText::new(tr("Gated")).color(pal.overload).size(11.0)).on_hover_text(fill(
-                        tr("Readings use only {} to {} (Math & cursors)"),
-                        &[&fmt_si(a, "s"), &fmt_si(b, "s")],
-                    ));
-                }
+                let settings = tr("Measurement settings");
+                let (rect, button) = ui.allocate_exact_size(vec2(ROW + 4.0, ROW), Sense::click());
+                let colour = if button.hovered() || button.has_focus() { pal.ink } else { pal.ink2 };
+                let font = egui::FontId::new(15.0, icons::family());
+                ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, icons::SLIDERS, font, colour);
+                button.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, settings));
+                let button = button.on_hover_text(settings);
+                ui_kit::popup_above(&button, |ui| self.measure_settings(ui));
             });
             for m in &self.s.metrics {
                 cell(ui, width, RichText::new(tr(m.label())).size(11.0).color(pal.ink2));
@@ -115,6 +117,10 @@ impl OscApp {
         ui_kit::plain_card(ui, pal, false, 0.0, |ui| {
             ui.spacing_mut().item_spacing.y = 4.0;
             self.measurement_table(ui);
+            if let Some((a, b)) = self.gate() {
+                let tip = fill(tr("Readings use only {} to {} (Math & cursors)"), &[&fmt_si(a, "s"), &fmt_si(b, "s")]);
+                ui.label(RichText::new(tr("Gated")).color(pal.overload).size(11.0)).on_hover_text(tip);
+            }
             if self.s.delay_shown {
                 let y = ui.cursor().top() + 1.0;
                 ui.painter().hline(ui.max_rect().x_range(), y, Stroke::new(1.0, pal.line));

@@ -31,7 +31,7 @@ cursors, readings, spectrum and decoding work on any of them.
 
 ![The search window.](../images/search.png)
 
-**Search…** (in the history box) finds events in the kept captures or in the one on
+**Search…** (in the Capture history card) finds events in the kept captures or in the one on
 screen. It stops the scope.
 
 | Look for | Finds | You set |

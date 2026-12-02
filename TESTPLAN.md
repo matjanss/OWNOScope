@@ -261,6 +261,28 @@ not wait for it.
 
 <!-- added per feature below -->
 
+### The fix list (run 21)
+Automated: `cargo test` (379), new among them: a drop-down in a "..." menu keeps the
+menu open (`ui_kit`), the inspector is never wider than 320 points (all tabs, trigger
+kinds, protocols, three languages), the Trigger card's tabs, every source, mode and edge
+and the menus worked by clicking through the window
+(`the_trigger_card_and_the_menus_work_by_clicking`), pointer readout widths.
+On the scope with the generator (2026-12-02): `--bench trigger`, 29 of 29; a sweep over
+SCPI, 60 of 60: CH1 and CH2 with edge, pulse and slope, both directions, in Auto, Normal
+and Single, each triggered with the expected edge at the trigger point; the unwired
+external input (Normal and Single wait); video without a video signal; alternate with
+opposite directions on the two channels. Screenshots: demo signal at 1360x820 (English,
+German, French) and 900x560.
+- [ ] With the mouse: the drop-downs in all three "..." menus (probe correction, filter,
+      cut-off, acquire, average, video sync, multi port), the V/div and time/div lists.
+- [ ] Is the inspector's new width right, and is a scroll to the tabs acceptable at
+      900x560?
+- [ ] Trigger card, Software tab: each kind with a real signal; draw zones on the screen.
+- [ ] Top bar: Run/Stop does not move its neighbours; **Help** → **Documentation** opens
+      the browser.
+- [ ] Move the pointer over the screen: the readout keeps its size.
+- [ ] `tools/docshots.py`: most pictures show the old inspector.
+
 ### Top bar, rail, screen overlay, measurements (run 20)
 Automated: `cargo test` (374: drawing the whole window, the mouse drags on the screen's
 new geometry, translations). Screenshots on 2026-12-02: demo signal at 1360x820 and

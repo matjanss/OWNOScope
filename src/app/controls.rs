@@ -25,7 +25,15 @@ pub(super) fn multi_label(m: MultiOut) -> &'static str {
     }
 }
 
-/// Type, edge, width, level and holdoff of one channel's trigger, as rows of a grid.
+/// A label and its choices in a line that wraps where the words are long.
+pub(super) fn line(ui: &mut Ui, label: impl Into<egui::WidgetText>, choices: impl FnOnce(&mut Ui)) {
+    ui.horizontal_wrapped(|ui| {
+        ui.label(label);
+        choices(ui);
+    });
+}
+
+/// Type, edge, width, level and holdoff of one channel's trigger.
 fn condition_rows(
     ui: &mut Ui,
     t: &mut TriggerSettings,
@@ -33,8 +41,7 @@ fn condition_rows(
     video: bool,
     meas: Option<ChanMeas>,
 ) {
-    ui.label(tr("Type"));
-    ui.horizontal(|ui| {
+    line(ui, tr("Type"), |ui| {
         ui.selectable_value(&mut t.kind, TrigKind::Edge, tr("Edge"));
         ui.selectable_value(&mut t.kind, TrigKind::Pulse, tr("Pulse"))
             .on_hover_text(tr("A pulse of a certain width; triggers at its end"));
@@ -45,7 +52,6 @@ fn condition_rows(
                 .on_hover_text(tr("The sync of an analog video signal on CH1. Not yet tried with one"));
         }
     });
-    ui.end_row();
     if t.kind == TrigKind::Video {
         video_rows(ui, t);
         holdoff_row(ui, &mut t.holdoff);
@@ -53,17 +59,14 @@ fn condition_rows(
     }
 
     let pulse = t.kind == TrigKind::Pulse;
-    ui.label(if pulse { tr("Pulse") } else { tr("Edge") });
-    ui.horizontal(|ui| {
+    line(ui, if pulse { tr("Pulse") } else { tr("Edge") }, |ui| {
         let [up, down] = if pulse { [tr("Positive"), tr("Negative")] } else { [tr("↑ Rising"), tr("↓ Falling")] };
         ui.selectable_value(&mut t.slope, Slope::Rising, up);
         ui.selectable_value(&mut t.slope, Slope::Falling, down);
     });
-    ui.end_row();
 
     if t.kind != TrigKind::Edge {
-        ui.label(if pulse { tr("Width") } else { tr("Edge time") });
-        ui.horizontal(|ui| {
+        line(ui, if pulse { tr("Width") } else { tr("Edge time") }, |ui| {
             for (is, hint) in [
                 (WidthIs::Longer, tr("Longer than")),
                 (WidthIs::Equal, tr("About")),
@@ -71,24 +74,22 @@ fn condition_rows(
             ] {
                 ui.selectable_value(&mut t.width_is, is, is.symbol()).on_hover_text(hint);
             }
-            ui.add(time_value(&mut t.width, WIDTH_RANGE));
+            ui_kit::value_box(ui, LEVEL_BOX, time_value(&mut t.width, WIDTH_RANGE));
         });
-        ui.end_row();
     }
 
-    ui.label(tr("Level"));
-    ui.horizontal(|ui| {
+    line(ui, tr("Level"), |ui| {
         let (vd, unit) = (channel.vdiv(), channel.unit());
         fn level<'a>(v: &'a mut f64, vd: f64, unit: &'static str) -> egui::DragValue<'a> {
             egui::DragValue::new(v).speed(vd * 0.02).custom_formatter(move |v, _| fmt_si(v, unit))
         }
-        let field = ui.add(level(&mut t.level, vd, unit));
+        let field = ui_kit::value_box(ui, LEVEL_BOX, level(&mut t.level, vd, unit));
         if let Some(steps) = wheel_steps(ui, field.rect) {
             t.level += steps as f64 * vd * 0.1;
         }
         let slope = t.kind == TrigKind::Slope;
         if slope {
-            ui.add(level(&mut t.level2, vd, unit)).on_hover_text(tr("The other level"));
+            ui_kit::value_box(ui, LEVEL_BOX, level(&mut t.level2, vd, unit)).on_hover_text(tr("The other level"));
         }
         let (name, hint) =
             if slope { ("20/80 %", tr("20 % and 80 % of the signal")) } else { ("50 %", tr("Middle of the signal")) };
@@ -98,21 +99,17 @@ fn condition_rows(
             level_to_signal(t, m.vmin, m.vmax);
         }
     });
-    ui.end_row();
     holdoff_row(ui, &mut t.holdoff);
 }
 
 /// What a video trigger waits for.
 fn video_rows(ui: &mut Ui, t: &mut TriggerSettings) {
-    ui.label(tr("Standard"));
-    ui.horizontal(|ui| {
+    line(ui, tr("Standard"), |ui| {
         for standard in VideoStandard::ALL {
             ui.selectable_value(&mut t.standard, standard, tr(standard.label()));
         }
     });
-    ui.end_row();
-    ui.label(tr("Sync"));
-    ui.horizontal(|ui| {
+    line(ui, tr("Sync"), |ui| {
         egui::ComboBox::from_id_salt("vsync").selected_text(tr(t.sync.label())).show_ui(ui, |ui| {
             for sync in VideoSync::ALL {
                 ui.selectable_value(&mut t.sync, sync, tr(sync.label()));
@@ -122,15 +119,14 @@ fn video_rows(ui: &mut Ui, t: &mut TriggerSettings) {
             ui.add(egui::DragValue::new(&mut t.line).speed(0.2).range(1..=t.standard.lines()));
         }
     });
-    ui.end_row();
 }
 
 fn holdoff_row(ui: &mut Ui, holdoff: &mut f64) {
-    ui.label(tr("Holdoff"));
-    ui.add(time_value(holdoff, HOLDOFF_RANGE))
-        .on_hover_text(tr("After a trigger the scope ignores the next for this long: set it longer than a \
-         burst to trigger on its first edge. Drag, or type such as 200 us"));
-    ui.end_row();
+    line(ui, tr("Holdoff"), |ui| {
+        ui_kit::value_box(ui, LEVEL_BOX, time_value(holdoff, HOLDOFF_RANGE))
+            .on_hover_text(tr("After a trigger the scope ignores the next for this long: set it longer than a \
+             burst to trigger on its first edge. Drag, or type such as 200 us"));
+    });
 }
 
 /// A time that can be dragged or typed with its unit.
@@ -194,12 +190,55 @@ fn toggle_line(ui: &mut Ui, pal: &theme::Palette, text: &str, on: &mut bool) -> 
     .inner
 }
 
-/// Height of the channel, timebase and trigger cards: the tab body gets what is left.
+/// Height of the two channel cards, so that they line up.
 const CARD_HEIGHT: f32 = 178.0;
+/// Widths of the boxes that hold a level and a position: fixed, so that no value moves
+/// anything or makes the panel wider.
+const LEVEL_BOX: f32 = 76.0;
+const POS_BOX: f32 = 66.0;
 
-/// What the Trigger card's line about a pulse, slope or video condition adds, to it
-/// and to the Timebase card beside it.
-const CONDITION_LINE: f32 = 19.0;
+/// The three tabs of the Trigger card.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(super) enum TriggerTab {
+    Regular,
+    Alternate,
+    Software,
+}
+
+/// Position of a channel's zero line, in divisions from the middle.
+fn offset_value(div: &mut f64) -> egui::DragValue<'_> {
+    egui::DragValue::new(div).range(-4.0..=4.0).speed(0.03).fixed_decimals(2).suffix(" div")
+}
+
+/// The probe's ratio: the usual ones from a list, any other typed or dragged.
+fn probe_choice(ui: &mut Ui, c: usize, probe: &mut f64) {
+    let name = |p: f64| format!("×{}", (p * 1e4).round() / 1e4);
+    ui.push_id(("probe", c), |ui| {
+        let button = ui_kit::choice_button(ui, ui.available_width(), &name(*probe));
+        egui::Popup::menu(&button).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
+            for p in PROBES {
+                if ui.selectable_value(probe, p, name(p)).clicked() {
+                    ui.close();
+                }
+            }
+            ui.separator();
+            let speed = *probe * 0.01;
+            ui.add(
+                egui::DragValue::new(probe)
+                    .speed(speed)
+                    .range(PROBE_RANGE)
+                    // Only a typed or dragged value is changed.
+                    .clamp_existing_to_range(false)
+                    .custom_formatter(move |v, _| name(v))
+                    .custom_parser(|text| {
+                        let number = text.trim().trim_start_matches(['×', 'x', 'X']);
+                        number.trim().parse().ok()
+                    }),
+            )
+            .on_hover_text(tr("Any ratio: type it or drag"));
+        });
+    });
+}
 
 impl OscApp {
     pub(super) fn channel_box(&mut self, ui: &mut Ui, c: usize) {
@@ -222,9 +261,7 @@ impl OscApp {
                     ));
                     let dots = ui_kit::dots_button(ui, pal, tr("More settings"));
                     ui_kit::popup(&dots, |ui| {
-                        let mut auto = self.s.auto_range[c];
-                        Self::channel_more(ui, pal, c, ch, &mut auto, &mut load, &mut self.s.correction[c]);
-                        self.s.auto_range[c] = auto;
+                        Self::channel_more(ui, pal, c, ch, &mut load, &mut self.s.correction[c]);
                     });
                 });
             });
@@ -232,10 +269,22 @@ impl OscApp {
                 return;
             }
             let (scale, unit) = (ch.scale(), ch.unit());
+            let auto = &mut self.s.auto_range[c];
             let rect = ui.horizontal(|ui| {
-                ui_kit::stepper(ui, pal, ("vdiv", c), ui.available_width(), &mut ch.vdiv_idx, VDIV.len(), |i| {
+                ui.spacing_mut().item_spacing.x = 3.0;
+                ui.spacing_mut().button_padding.x = 4.0;
+                let word = tr("Auto");
+                let font = egui::FontId::proportional(13.0);
+                let chip = ui.painter().layout_no_wrap(word.into(), font, pal.ink).size().x + 8.0;
+                let width = ui.available_width() - chip - 3.0;
+                let rect = ui_kit::stepper(ui, pal, ("vdiv", c), width, &mut ch.vdiv_idx, VDIV.len(), |i| {
                     fmt_knob(VDIV[i] * scale, unit)
-                })
+                });
+                ui_kit::chip(ui, pal, auto, word).on_hover_text(tr(
+                    "Auto range: while running, change volts/div and position when the signal outgrows the screen, \
+                     leaves it, or stays much smaller",
+                ));
+                rect
             });
             wheel_index(ui, rect.inner, &mut ch.vdiv_idx, VDIV.len());
             ui_kit::segmented_wide(
@@ -248,7 +297,22 @@ impl OscApp {
                     (Coupling::GND, RichText::new(tr("GND"))),
                 ],
             );
-            ui_kit::slider_row(ui, pal, tr("Pos"), &mut ch.offset_div, -4.0..=4.0, 2, "div");
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(tr("Probe")).size(12.5).color(pal.ink2));
+                probe_choice(ui, c, &mut ch.probe);
+            });
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(tr("Pos")).size(12.5).color(pal.ink2));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let zero = egui::Button::new("0").min_size(vec2(22.0, 22.0));
+                    if ui.add(zero).on_hover_text(tr("Centre the 0 V line")).clicked() {
+                        ch.offset_div = 0.0;
+                    }
+                    ui_kit::value_box(ui, POS_BOX, offset_value(&mut ch.offset_div));
+                });
+            });
+            ui.spacing_mut().slider_width = ui.available_width();
+            ui.add(egui::Slider::new(&mut ch.offset_div, -4.0..=4.0).show_value(false));
         });
         self.follow_scale(c, before);
         if load {
@@ -262,15 +326,9 @@ impl OscApp {
         pal: &theme::Palette,
         c: usize,
         ch: &mut ChannelSettings,
-        auto_range: &mut bool,
         load: &mut bool,
         correction: &mut Option<Arc<crate::correction::Correction>>,
     ) {
-        ui.checkbox(auto_range, tr("Auto range")).on_hover_text(tr(
-            "While running, change volts/div and position when the signal outgrows the screen, leaves it, \
-                 or stays much smaller",
-        ));
-        ui.separator();
         egui::Grid::new(("chgrid", c)).num_columns(2).spacing([8.0, 6.0]).show(ui, |ui| {
             ui.label(tr("Name"));
             let mut text = ch.name.as_str().to_string();
@@ -289,14 +347,6 @@ impl OscApp {
             });
             ui.end_row();
 
-            ui.label(tr("Position"));
-            ui.horizontal(|ui| {
-                if ui.small_button(tr("Centre")).on_hover_text(tr("Centre the 0 V line")).clicked() {
-                    ch.offset_div = 0.0;
-                }
-            });
-            ui.end_row();
-
             ui.label(tr("Correction")).on_hover_text(tr(
                 "Take a probe's or cable's frequency response out of the signal, from a curve the Bode plot \
                  saved or measured",
@@ -311,32 +361,6 @@ impl OscApp {
                 } else {
                     *load = ui.small_button(tr("Load…")).clicked();
                 }
-            });
-            ui.end_row();
-
-            ui.label(tr("Probe"));
-            ui.horizontal(|ui| {
-                ui.selectable_value(&mut ch.probe, 1.0, "×1");
-                ui.selectable_value(&mut ch.probe, 10.0, "×10");
-                let speed = ch.probe * 0.01;
-                ui.add(
-                    egui::DragValue::new(&mut ch.probe)
-                        .speed(speed)
-                        .range(PROBE_RANGE)
-                        // Only a typed or dragged value is changed.
-                        .clamp_existing_to_range(false)
-                        .custom_formatter(|v, _| format!("×{}", (v * 1e4).round() / 1e4))
-                        .custom_parser(|text| {
-                            let number = text.trim().trim_start_matches(['×', 'x', 'X']);
-                            number.trim().parse().ok()
-                        }),
-                )
-                .on_hover_text(tr("Any ratio: type it or drag"));
-                egui::ComboBox::from_id_salt(("probe", c)).width(30.0).selected_text("").show_ui(ui, |ui| {
-                    for p in PROBES {
-                        ui.selectable_value(&mut ch.probe, p, format!("×{p}"));
-                    }
-                });
             });
             ui.end_row();
 
@@ -427,10 +451,7 @@ impl OscApp {
         let rate = self.sample_rate();
         let roll = self.opened.is_none() && self.st().roll();
         let live = self.opened.is_none();
-        let t = &self.st().trigger;
-        let extra = t.kind != TrigKind::Edge && !t.external && !t.alternate;
-        let height = CARD_HEIGHT + if extra { CONDITION_LINE } else { 0.0 };
-        ui_kit::plain_card(ui, pal, false, height, |ui| {
+        ui_kit::plain_card(ui, pal, false, 0.0, |ui| {
             let st = &mut self.s.settings;
             ui.horizontal(|ui| {
                 ui.label(icons::text(icons::CLOCK, 15.0).color(pal.ink2));
@@ -438,21 +459,26 @@ impl OscApp {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let dots = ui_kit::dots_button(ui, pal, tr("More settings"));
                     ui_kit::popup(&dots, |ui| Self::horizontal_more(ui, st, roll, live, rate));
+                    let how = format!("{} · {}", fmt_si(rate, "S/s"), tr(st.acquire.label()));
+                    ui.add(egui::Label::new(RichText::new(how).size(12.0).color(pal.ink2)).truncate());
                 });
             });
-            let rect = ui.horizontal(|ui| {
-                ui_kit::stepper(ui, pal, "tdiv", ui.available_width(), &mut st.tdiv_idx, TDIV.len(), |i| {
-                    fmt_knob(TDIV[i], "s")
-                })
+            ui.horizontal(|ui| {
+                let rect =
+                    ui_kit::stepper(ui, pal, "tdiv", 136.0, &mut st.tdiv_idx, TDIV.len(), |i| fmt_knob(TDIV[i], "s"));
+                wheel_index(ui, rect, &mut st.tdiv_idx, TDIV.len());
+                ui.spacing_mut().item_spacing.x = 6.0;
+                ui.add_space(2.0);
+                ui.label(RichText::new(tr("Pos")).size(12.5).color(pal.ink2));
+                let mut pct = st.hpos * 100.0;
+                ui.spacing_mut().slider_width = (ui.available_width() - 54.0).max(24.0);
+                let mut changed = ui.add(egui::Slider::new(&mut pct, 0.0..=100.0).show_value(false)).changed();
+                let value = egui::DragValue::new(&mut pct).range(0.0..=100.0).speed(0.4).fixed_decimals(0).suffix(" %");
+                changed |= ui_kit::value_box(ui, 48.0, value).changed();
+                if changed {
+                    st.hpos = pct / 100.0;
+                }
             });
-            wheel_index(ui, rect.inner, &mut st.tdiv_idx, TDIV.len());
-            let mut pct = st.hpos * 100.0;
-            if ui_kit::slider_row(ui, pal, tr("Pos"), &mut pct, 0.0..=100.0, 0, "%") {
-                st.hpos = pct / 100.0;
-            }
-            ui.label(
-                RichText::new(format!("{} · {}", fmt_si(rate, "S/s"), st.acquire.label())).size(12.5).color(pal.ink2),
-            );
         });
     }
 
@@ -547,10 +573,34 @@ impl OscApp {
         });
     }
 
+    pub(super) fn trigger_tab(&self) -> TriggerTab {
+        if self.trigger_soft {
+            TriggerTab::Software
+        } else if self.st().trigger.alternate {
+            TriggerTab::Alternate
+        } else {
+            TriggerTab::Regular
+        }
+    }
+
+    /// The software tab picks from the captures of the scope's trigger: it leaves that
+    /// one as it is.
+    pub(super) fn choose_trigger_tab(&mut self, tab: TriggerTab) {
+        self.trigger_soft = tab == TriggerTab::Software;
+        let t = &mut self.s.settings.trigger;
+        match tab {
+            TriggerTab::Regular => t.alternate = false,
+            TriggerTab::Alternate => (t.external, t.alternate) = (false, true),
+            TriggerTab::Software => {}
+        }
+        if tab != TriggerTab::Software {
+            self.drawing_trigger_zone = false;
+        }
+    }
+
     pub(super) fn trigger_box(&mut self, ui: &mut Ui) {
         let pal = self.ui_pal();
-        let colours = self.ui_colours();
-        ui_kit::plain_card(ui, pal, false, CARD_HEIGHT, |ui| {
+        ui_kit::plain_card(ui, pal, false, 0.0, |ui| {
             let meas = self.analysis.meas;
             ui.horizontal(|ui| {
                 ui_kit::badge(ui, "T", pal.trigger);
@@ -568,145 +618,137 @@ impl OscApp {
                     ui_kit::state_chip(ui, pal, &text, pal.trigger).on_hover_text(tip);
                 });
             });
-            let st = &mut self.s.settings;
-            // Row 1: the source.
-            let mut src = if st.trigger.external {
-                2
-            } else if st.trigger.alternate {
-                3
-            } else {
-                st.trigger.source
-            };
-            let options = [
-                (0, RichText::new("CH1").color(colours.ch(0))),
-                (1, RichText::new("CH2").color(colours.ch(1))),
-                (2, RichText::new(tr("Ext"))),
+            let mut tab = self.trigger_tab();
+            let tabs = [
+                (TriggerTab::Regular, RichText::new(tr("Regular"))),
+                (TriggerTab::Alternate, RichText::new(tr("Alternate"))),
+                (TriggerTab::Software, RichText::new(tr("Software"))),
             ];
-            if ui_kit::segmented_wide(ui, pal, &mut src, &options) {
-                match src {
-                    2 => (st.trigger.external, st.trigger.alternate) = (true, false),
-                    c => {
-                        // Out of alternating, a channel keeps what it waited for.
-                        st.set_trigger_source(c);
-                        (st.trigger.external, st.trigger.alternate) = (false, false);
-                    }
-                }
+            if ui_kit::segmented_wide(ui, pal, &mut tab, &tabs) {
+                self.choose_trigger_tab(tab);
             }
-            if st.trigger.alternate {
-                ui.label(
-                    RichText::new(tr("Alternate: each channel has its trigger of its own.")).size(12.5).color(pal.ink2),
-                );
-            }
-            // Row 2: the edge (or the polarity of a pulse).
-            if !st.trigger.alternate {
-                let pulse = st.trigger.kind == TrigKind::Pulse;
-                let [up, down] =
-                    if pulse { [tr("Positive"), tr("Negative")] } else { [tr("↑ Rising"), tr("↓ Falling")] };
-                if st.trigger.kind == TrigKind::Video {
-                    ui.label(RichText::new(tr("Video")).color(pal.ink2));
-                } else {
-                    ui.horizontal(|ui| {
-                        ui_kit::segmented_wide(
-                            ui,
-                            pal,
-                            &mut st.trigger.slope,
-                            &[(Slope::Rising, RichText::new(up)), (Slope::Falling, RichText::new(down))],
-                        );
-                    });
-                }
-            }
-            // Row 3: the mode.
-            ui_kit::segmented_wide(
-                ui,
-                pal,
-                &mut st.trigger.mode,
-                &[
-                    (TrigMode::Auto, RichText::new(tr("Auto"))),
-                    (TrigMode::Normal, RichText::new(tr("Normal"))),
-                    (TrigMode::Single, RichText::new(tr("Single"))),
-                ],
-            );
-            // Row 4: the level.
-            if !st.trigger.alternate && st.trigger.kind != TrigKind::Video {
-                let channel = st.ch[if st.trigger.external { 0 } else { st.trigger.source }];
-                let (vd, unit) = (channel.vdiv(), channel.unit());
-                if !st.trigger.external {
-                    ui.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = 6.0;
-                        ui.label(RichText::new(tr("Level")).size(12.5).color(pal.ink2));
-                        let t = &mut st.trigger;
-                        let room = (ui.available_width() - 80.0).max(30.0);
-                        ui.spacing_mut().slider_width = room;
-                        ui.add(egui::Slider::new(&mut t.level, -5.0 * vd..=5.0 * vd).show_value(false));
-                        let field = ui.add(
-                            egui::DragValue::new(&mut t.level)
-                                .speed(vd * 0.02)
-                                .custom_formatter(move |v, _| fmt_si(v, unit)),
-                        );
-                        if let Some(steps) = wheel_steps(ui, field.rect) {
-                            t.level += steps as f64 * vd * 0.1;
-                        }
-                    });
-                }
-            }
-            // The widths and the second level are behind the dots: say what is set.
-            if st.trigger.kind != TrigKind::Edge && !st.trigger.external && !st.trigger.alternate {
-                ui.add(egui::Label::new(RichText::new(trigger_text(st)).size(11.5).color(pal.ink2)).truncate());
+            match tab {
+                TriggerTab::Regular => self.regular_trigger(ui),
+                TriggerTab::Alternate => self.alternate_trigger(ui, meas),
+                TriggerTab::Software => self.software_trigger(ui),
             }
         });
     }
 
-    /// Everything else about the trigger, in its card's "..." menu.
-    fn trigger_more(&mut self, ui: &mut Ui, meas: [Option<ChanMeas>; 2]) {
+    /// Source, edge, mode and level.
+    fn regular_trigger(&mut self, ui: &mut Ui) {
         let pal = self.ui_pal();
         let colours = self.ui_colours();
         let st = &mut self.s.settings;
-        ui.set_max_width(300.0);
-        if ui
-            .selectable_label(st.trigger.alternate, tr("Alternate"))
-            .on_hover_text(tr("Each channel waits for a trigger of its own: for signals that are not related"))
-            .clicked()
-        {
-            let on = !st.trigger.alternate;
-            (st.trigger.external, st.trigger.alternate) = (false, on);
+        // Row 1: the source.
+        let mut src = if st.trigger.external { 2 } else { st.trigger.source };
+        let options = [
+            (0, RichText::new("CH1").color(colours.ch(0))),
+            (1, RichText::new("CH2").color(colours.ch(1))),
+            (2, RichText::new(tr("Ext"))),
+        ];
+        if ui_kit::segmented_wide(ui, pal, &mut src, &options) {
+            match src {
+                2 => st.trigger.external = true,
+                c => {
+                    st.set_trigger_source(c);
+                    st.trigger.external = false;
+                }
+            }
         }
-        ui.separator();
-        let auto_level = &mut self.s.auto_level;
-        if st.trigger.external {
-            egui::Grid::new("tgrid ext").num_columns(2).spacing([8.0, 6.0]).show(ui, |ui| {
-                holdoff_row(ui, &mut st.trigger.holdoff);
+        // Row 2: the edge (or the polarity of a pulse).
+        let pulse = st.trigger.kind == TrigKind::Pulse;
+        let [up, down] = if pulse { [tr("Positive"), tr("Negative")] } else { [tr("↑ Rising"), tr("↓ Falling")] };
+        if st.trigger.kind == TrigKind::Video {
+            ui.label(RichText::new(tr("Video")).color(pal.ink2));
+        } else {
+            ui.horizontal(|ui| {
+                ui_kit::segmented_wide(
+                    ui,
+                    pal,
+                    &mut st.trigger.slope,
+                    &[(Slope::Rising, RichText::new(up)), (Slope::Falling, RichText::new(down))],
+                );
             });
+        }
+        // Row 3: the mode.
+        self.trigger_mode(ui);
+        // Row 4: the level.
+        let st = &mut self.s.settings;
+        if st.trigger.kind != TrigKind::Video && !st.trigger.external {
+            let channel = st.ch[st.trigger.source];
+            let (vd, unit) = (channel.vdiv(), channel.unit());
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                ui.label(RichText::new(tr("Level")).size(12.5).color(pal.ink2));
+                let t = &mut st.trigger;
+                ui.spacing_mut().slider_width = (ui.available_width() - LEVEL_BOX - 6.0).max(30.0);
+                ui.add(egui::Slider::new(&mut t.level, -5.0 * vd..=5.0 * vd).show_value(false));
+                let value =
+                    egui::DragValue::new(&mut t.level).speed(vd * 0.02).custom_formatter(move |v, _| fmt_si(v, unit));
+                let field = ui_kit::value_box(ui, LEVEL_BOX, value);
+                if let Some(steps) = wheel_steps(ui, field.rect) {
+                    t.level += steps as f64 * vd * 0.1;
+                }
+            });
+        }
+        // The widths and the second level are behind the dots: say what is set.
+        if st.trigger.kind != TrigKind::Edge && !st.trigger.external {
+            ui.add(egui::Label::new(RichText::new(trigger_text(st)).size(11.5).color(pal.ink2)).truncate());
+        }
+    }
+
+    pub(super) fn trigger_mode(&mut self, ui: &mut Ui) {
+        ui_kit::segmented_wide(
+            ui,
+            self.ui_pal(),
+            &mut self.s.settings.trigger.mode,
+            &[
+                (TrigMode::Auto, RichText::new(tr("Auto"))),
+                (TrigMode::Normal, RichText::new(tr("Normal"))),
+                (TrigMode::Single, RichText::new(tr("Single"))),
+            ],
+        );
+    }
+
+    /// The mode, and what each channel waits for.
+    fn alternate_trigger(&mut self, ui: &mut Ui, meas: [Option<ChanMeas>; 2]) {
+        let pal = self.ui_pal();
+        let colours = self.ui_colours();
+        let small = |text: &str| RichText::new(text).size(12.0).color(pal.ink2);
+        ui.label(small(tr("Alternate: each channel has its trigger of its own.")));
+        self.trigger_mode(ui);
+        let st = &mut self.s.settings;
+        if !st.alternating() {
+            let why = tr("Needs both channels on, and a timebase faster than roll mode.");
+            ui.label(RichText::new(why).size(12.0).color(pal.overload));
+        }
+        for c in 0..2 {
+            ui.label(RichText::new(format!("CH{}", c + 1)).color(colours.ch(c)).semibold());
+            let channel = st.ch[c];
+            // Only CH1 can wait for video.
+            st.edit_trigger_of(c, |t| ui.push_id(c, |ui| condition_rows(ui, t, &channel, c == 0, meas[c])));
+        }
+        ui.label(small(tr("Each trace has its own trigger point: there is no timing between them.")));
+    }
+
+    /// Everything else about the trigger, in its card's "..." menu.
+    fn trigger_more(&mut self, ui: &mut Ui, meas: [Option<ChanMeas>; 2]) {
+        let regular = self.trigger_tab() == TriggerTab::Regular;
+        let st = &mut self.s.settings;
+        ui.set_max_width(300.0);
+        let auto_level = &mut self.s.auto_level;
+        if regular && st.trigger.external {
+            holdoff_row(ui, &mut st.trigger.holdoff);
             ui.label(
                 RichText::new(tr("The multi port is the trigger input. Not tried with a signal on it.")).weak().small(),
             );
-        } else if st.trigger.alternate {
-            if !st.alternating() {
-                let why = tr("Needs both channels on, and a timebase faster than roll mode.");
-                ui.label(RichText::new(why).weak().small());
-            }
-            for c in 0..2 {
-                ui.label(RichText::new(format!("CH{}", c + 1)).color(colours.ch(c)).semibold());
-                let channel = st.ch[c];
-                st.edit_trigger_of(c, |t| {
-                    egui::Grid::new(("tgrid", c)).num_columns(2).spacing([8.0, 6.0]).show(ui, |ui| {
-                        // Only CH1 can wait for video.
-                        condition_rows(ui, t, &channel, c == 0, meas[c]);
-                    });
-                });
-            }
-            ui.label(
-                RichText::new(tr("Each trace has its own trigger point: there is no timing between them."))
-                    .weak()
-                    .small(),
-            );
-        } else {
+        } else if regular {
             let channel = st.ch[st.trigger.source];
-            egui::Grid::new("tgrid").num_columns(2).spacing([8.0, 6.0]).show(ui, |ui| {
-                let source = st.trigger.source;
-                // Choosing video moves the source to CH1.
-                let video = st.ch[0].on && !st.trigger.external;
-                condition_rows(ui, &mut st.trigger, &channel, video, meas[source]);
-            });
+            let source = st.trigger.source;
+            // Choosing video moves the source to CH1.
+            let video = st.ch[0].on && !st.trigger.external;
+            condition_rows(ui, &mut st.trigger, &channel, video, meas[source]);
             ui.checkbox(auto_level, tr("Keep on the signal")).on_hover_text(tr(
                 "While running, move the level back to the middle of the signal when it has left it",
             ));
@@ -714,85 +756,78 @@ impl OscApp {
         ui.label(RichText::new(tr("Tip: drag the orange marker on the right edge of the screen.")).weak().small());
         ui.separator();
         self.multi_row(ui);
-        ui.horizontal(|ui| {
-            ui.toggle_value(&mut self.show_soft, tr("Software trigger…"))
-                .on_hover_text(tr("Runts, windows and more: keep only the captures that match"));
-            if self.soft_on {
-                ui.label(RichText::new(tr("on")).color(pal.trigger).semibold());
-            }
-        });
     }
 
-    /// The Measure tab: which readings to show, statistics, and the delay measurement.
-    pub(super) fn delay_box(&mut self, ui: &mut Ui) {
+    /// Which readings to show, statistics, and the delay measurement: the menu of the
+    /// measurements card.
+    pub(super) fn measure_settings(&mut self, ui: &mut Ui) {
         let pal = self.ui_pal();
         let colours = self.ui_colours();
-        ui_kit::plain_card(ui, pal, false, 0.0, |ui| {
-            ui.label(RichText::new(tr("Show")).size(12.0).color(pal.ink2));
-            ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
-                for m in Metric::ALL {
-                    let mut on = self.s.metrics.contains(&m);
-                    if ui_kit::chip(ui, pal, &mut on, tr(m.label())).changed() {
-                        // Keep the table in the fixed order.
-                        self.s.metrics = Metric::ALL
-                            .into_iter()
-                            .filter(|&x| if x == m { on } else { self.s.metrics.contains(&x) })
-                            .collect();
-                    }
+        ui.set_width(300.0);
+        ui.label(RichText::new(tr("Show")).size(12.0).color(pal.ink2));
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
+            for m in Metric::ALL {
+                let mut on = self.s.metrics.contains(&m);
+                if ui_kit::chip(ui, pal, &mut on, tr(m.label())).changed() {
+                    // Keep the table in the fixed order.
+                    self.s.metrics = Metric::ALL
+                        .into_iter()
+                        .filter(|&x| if x == m { on } else { self.s.metrics.contains(&x) })
+                        .collect();
                 }
-            });
-            if ui.small_button(tr("Standard set")).clicked() {
-                self.s.metrics = Metric::defaults();
-            }
-            ui.separator();
-            toggle_line(ui, pal, tr("Statistics"), &mut self.s.statistics)
-                .on_hover_text(tr("Mean, extremes and spread of every reading over the triggered captures"));
-            let d = self.s.delay;
-            let name = fill(
-                tr("Delay measurement CH{}{} → CH{}{}"),
-                &[&(d.from_ch + 1), &d.from_slope.symbol(), &(d.to_ch + 1), &d.to_slope.symbol()],
-            );
-            toggle_line(ui, pal, &name, &mut self.s.delay_shown);
-            if !self.s.delay_shown {
-                return;
-            }
-            let before = self.s.delay;
-            let d = &mut self.s.delay;
-            egui::Grid::new("dgrid").num_columns(2).spacing([8.0, 6.0]).show(ui, |ui| {
-                for (label, ch, slope) in
-                    [(tr("From"), &mut d.from_ch, &mut d.from_slope), (tr("To next"), &mut d.to_ch, &mut d.to_slope)]
-                {
-                    ui.label(RichText::new(label).color(pal.ink2));
-                    ui.horizontal(|ui| {
-                        ui_kit::segmented(
-                            ui,
-                            pal,
-                            ch,
-                            &[
-                                (0, RichText::new(tr("CH1")).color(colours.ch(0))),
-                                (1, RichText::new(tr("CH2")).color(colours.ch(1))),
-                            ],
-                        );
-                        ui_kit::segmented(
-                            ui,
-                            pal,
-                            slope,
-                            &[(Slope::Rising, RichText::new("↑")), (Slope::Falling, RichText::new("↓"))],
-                        );
-                    });
-                    ui.end_row();
-                }
-            });
-            ui.label(
-                RichText::new(tr("Edge nearest the trigger point → next edge, both at 50 % of the signal. Statistics collect over every triggered capture."))
-                    .weak()
-                    .small(),
-            );
-            if *d != before {
-                self.reset_statistics();
             }
         });
+        if ui.small_button(tr("Standard set")).clicked() {
+            self.s.metrics = Metric::defaults();
+        }
+        ui.separator();
+        toggle_line(ui, pal, tr("Statistics"), &mut self.s.statistics)
+            .on_hover_text(tr("Mean, extremes and spread of every reading over the triggered captures"));
+        let d = self.s.delay;
+        let name = fill(
+            tr("Delay measurement CH{}{} → CH{}{}"),
+            &[&(d.from_ch + 1), &d.from_slope.symbol(), &(d.to_ch + 1), &d.to_slope.symbol()],
+        );
+        toggle_line(ui, pal, &name, &mut self.s.delay_shown);
+        if !self.s.delay_shown {
+            return;
+        }
+        let before = self.s.delay;
+        let d = &mut self.s.delay;
+        egui::Grid::new("dgrid").num_columns(2).spacing([8.0, 6.0]).show(ui, |ui| {
+            for (label, ch, slope) in
+                [(tr("From"), &mut d.from_ch, &mut d.from_slope), (tr("To next"), &mut d.to_ch, &mut d.to_slope)]
+            {
+                ui.label(RichText::new(label).color(pal.ink2));
+                ui.horizontal(|ui| {
+                    ui_kit::segmented(
+                        ui,
+                        pal,
+                        ch,
+                        &[
+                            (0, RichText::new(tr("CH1")).color(colours.ch(0))),
+                            (1, RichText::new(tr("CH2")).color(colours.ch(1))),
+                        ],
+                    );
+                    ui_kit::segmented(
+                        ui,
+                        pal,
+                        slope,
+                        &[(Slope::Rising, RichText::new("↑")), (Slope::Falling, RichText::new("↓"))],
+                    );
+                });
+                ui.end_row();
+            }
+        });
+        ui.label(
+            RichText::new(tr("Edge nearest the trigger point → next edge, both at 50 % of the signal. Statistics collect over every triggered capture."))
+                .weak()
+                .small(),
+        );
+        if *d != before {
+            self.reset_statistics();
+        }
     }
 
     /// The rows of the math grid that edit the formula.
@@ -853,7 +888,9 @@ impl OscApp {
         let mut editing = false;
         let colours = self.ui_colours();
         ui_kit::card(ui, self.ui_pal(), "Math & cursors", RichText::new(tr("Math & cursors")).semibold(), true, |ui| {
-            egui::Grid::new("mgrid").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
+            // Long words must still fit the panel.
+            ui.spacing_mut().button_padding.x = 3.0;
+            egui::Grid::new("mgrid").num_columns(2).spacing([6.0, 4.0]).show(ui, |ui| {
                 ui.label(tr("Math trace"));
                 egui::ComboBox::from_id_salt("math").width(110.0).selected_text(math_label(self.s.math)).show_ui(
                     ui,
@@ -1175,7 +1212,7 @@ impl OscApp {
             RichText::new(tr("Scope connection")).semibold(),
             cfg!(test),
             |ui| {
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     let st = &mut self.s.settings;
                     ui.selectable_value(&mut st.source, SourcePref::Auto, tr("Auto"))
                         .on_hover_text(tr("Use the scope when plugged in, otherwise the demo signal"));
@@ -1209,7 +1246,7 @@ impl OscApp {
                         ui.label(RichText::new(p.display().to_string()).monospace().small());
                     }
                 }
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     if ui.button(tr("Use other file…")).clicked() {
                         self.pick_firmware();
                     }

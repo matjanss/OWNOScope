@@ -54,7 +54,7 @@ mod report_gather;
 mod screen;
 mod search_window;
 mod selftest_dialog;
-mod softtrig_window;
+mod softtrig_pane;
 mod spectrogram_window;
 mod spectrum_cache;
 mod theme;
@@ -524,7 +524,8 @@ pub struct OscApp {
     /// Captures played per second.
     play_rate: f64,
     show_search: bool,
-    show_soft: bool,
+    /// The Software tab of the Trigger card is open.
+    trigger_soft: bool,
     follow: crate::autorange::AutoRange,
     /// The remote control port as asked for, and how opening it went.
     server: Option<(remote::RemoteSetup, Result<crate::server::Server, String>)>,
@@ -676,11 +677,10 @@ impl OscApp {
         // Pictures of the inspector's tabs and of the preferences.
         if screenshot_wanted {
             app.tab = match std::env::var("OWNOSCOPE_TAB").as_deref() {
-                Ok("math") => inspector::Tab::Math,
                 Ok("decode") => inspector::Tab::Decode,
                 Ok("display") => inspector::Tab::Display,
                 Ok("capture") => inspector::Tab::Capture,
-                _ => inspector::Tab::Measure,
+                _ => inspector::Tab::Math,
             };
             app.show_settings = std::env::var_os("OWNOSCOPE_PREFS").is_some();
         }
@@ -747,7 +747,7 @@ impl OscApp {
             playing: None,
             play_rate: 10.0,
             show_search: false,
-            show_soft: false,
+            trigger_soft: false,
             follow: Default::default(),
             server: None,
             followed: Instant::now(),
@@ -810,6 +810,8 @@ impl OscApp {
                 "decoded" => &mut self.show_decoded,
                 "log" => &mut self.show_log,
                 "search" => &mut self.show_search,
+                // Not a view: the Software tab of the Trigger card.
+                "softtrig" => &mut self.trigger_soft,
                 "logger" => &mut self.show_logger,
                 "mask" => &mut self.show_mask,
                 "bode" => &mut self.show_bode,
@@ -1120,10 +1122,14 @@ impl OscApp {
         egui::Panel::left("rail").resizable(false).exact_size(52.0).show(ui, |ui| {
             self.tool_rail(ui);
         });
-        egui::Panel::right("side").resizable(true).default_size(420.0).min_size(380.0).max_size(700.0).show(ui, |ui| {
-            ui.add_space(4.0);
-            self.inspector(ui);
-        });
+        // A new name, so that the width an older version saved does not keep it wide.
+        egui::Panel::right("inspector").resizable(true).default_size(336.0).min_size(320.0).max_size(700.0).show(
+            ui,
+            |ui| {
+                ui.add_space(4.0);
+                self.inspector(ui);
+            },
+        );
         let under = egui::Frame::NONE.fill(self.ui_pal().win).inner_margin(egui::Margin {
             left: 8,
             right: 8,
@@ -1142,7 +1148,7 @@ impl OscApp {
         self.log_window(&ctx);
         self.trend_window(&ctx);
         self.search_window(&ctx);
-        self.soft_window(&ctx);
+        self.soft_repaint(&ctx);
         self.logger_window(&ctx);
         self.mask_window(&ctx);
         self.bode_window(&ctx);
@@ -1194,7 +1200,7 @@ fn add_readings(stats: &mut [Stats; Metric::ALL.len()], m: &measure::ChanMeas, t
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::settings::Acquire;
+    use crate::settings::{Acquire, Filter};
 
     /// Draw the window without a display until captures have been processed.
     fn draw(setup: Saved, size: [f32; 2]) -> OscApp {
@@ -2427,6 +2433,280 @@ mod tests {
         }
     }
 
+    /// Nothing in the inspector may make it wider than it is: no value, trigger kind
+    /// or language.
+    #[test]
+    fn nothing_widens_the_inspector() {
+        use crate::lang::Language;
+        use crate::softtrig::{Kind, Lasts, Want};
+        // The least width of the panel, less its margins.
+        const ROOM: f32 = 320.0 - 16.0;
+        let ctx = egui::Context::default();
+        let mut s = Saved::default();
+        s.settings.source = SourcePref::Demo;
+        let mut app = OscApp::build(&ctx, s, None);
+        draw_until(&mut app, &ctx, "a capture", |a| a.frame.is_some());
+        let widest = |app: &mut OscApp, what: &str| {
+            let mut width = 0.0;
+            for _ in 0..3 {
+                let screen = Rect::from_min_size(Pos2::ZERO, vec2(ROOM, 1600.0));
+                let input = egui::RawInput { screen_rect: Some(screen), ..Default::default() };
+                let mut output = ctx.run_ui(input, |ui| width = app.inspector(ui));
+                output.textures_delta.clear();
+            }
+            assert!(width <= ROOM + 0.5, "{what}: {width} points wide");
+        };
+        for language in [Language::English, Language::German, Language::French] {
+            app.s.language = language;
+            crate::lang::choose(language);
+            // Values with long names, on both channels.
+            for c in &mut app.s.settings.ch {
+                (c.probe, c.vdiv_idx, c.offset_div) = (1000.0, 4, -3.99);
+            }
+            app.s.settings.trigger.level = -123.456;
+            app.s.settings.hpos = 1.0;
+            for kind in [TrigKind::Edge, TrigKind::Pulse, TrigKind::Slope, TrigKind::Video] {
+                app.s.settings.trigger.kind = kind;
+                app.s.settings.trigger.second.kind = kind;
+                for (soft, alternate) in [(false, false), (false, true), (true, false), (true, true)] {
+                    (app.trigger_soft, app.s.settings.trigger.alternate) = (soft, alternate);
+                    widest(&mut app, &format!("{language:?} {kind:?} soft {soft} alternate {alternate}"));
+                }
+            }
+            app.trigger_soft = true;
+            app.soft_on = true;
+            for kind in Kind::ALL {
+                app.s.soft.kind = kind;
+                (app.s.soft.pattern, app.s.soft.lasts) = ([Want::High; 2], Lasts::Longer);
+                (app.s.soft.low, app.s.soft.high) = (-123.456, 123.456);
+                app.s.soft.zones.clear();
+                app.add_trigger_zone([-9.999e-3, 9.999e-3], [-123.456, 123.456]);
+                widest(&mut app, &format!("{language:?} {kind:?}"));
+            }
+            app.s.soft.kind = Kind::Protocol;
+            for protocol in Protocol::ALL {
+                app.s.protocol = protocol;
+                widest(&mut app, &format!("{language:?} {protocol:?}"));
+            }
+            app.s.protocol = Protocol::Uart;
+            app.soft_on = false;
+        }
+        // The tabs below the cards, their cards filled out.
+        app.trigger_soft = false;
+        app.s.settings.trigger.alternate = false;
+        app.s.settings.trigger.kind = TrigKind::Edge;
+        app.s.cursor_mode = CursorMode::Volts;
+        app.s.math = MathOp::Formula(app.s.formula);
+        (app.s.fft, app.s.zoom, app.s.decode_on) = (true, true, true);
+        for language in [Language::English, Language::German, Language::French] {
+            app.s.language = language;
+            crate::lang::choose(language);
+            for tab in inspector::Tab::ALL {
+                app.tab = tab;
+                for protocol in Protocol::ALL {
+                    app.s.protocol = protocol;
+                    widest(&mut app, &format!("{language:?} {tab:?} {protocol:?}"));
+                    if tab != inspector::Tab::Decode {
+                        break;
+                    }
+                }
+            }
+        }
+        crate::lang::choose(Language::English);
+        app.close();
+    }
+
+    /// The tabs of the Trigger card set the scope's trigger; the software one leaves
+    /// it as it was.
+    #[test]
+    fn the_trigger_tabs_set_the_trigger() {
+        use controls::TriggerTab;
+        let ctx = egui::Context::default();
+        let mut s = Saved::default();
+        s.settings.source = SourcePref::Demo;
+        let mut app = OscApp::build(&ctx, s, None);
+        app.s.settings.trigger.external = true;
+        app.choose_trigger_tab(TriggerTab::Alternate);
+        assert!(app.st().trigger.alternate && !app.st().trigger.external);
+        let before = app.st().trigger;
+        app.choose_trigger_tab(TriggerTab::Software);
+        assert_eq!(app.trigger_tab(), TriggerTab::Software);
+        assert_eq!(app.st().trigger, before);
+        app.choose_trigger_tab(TriggerTab::Regular);
+        assert!(!app.st().trigger.alternate);
+        assert_eq!(app.trigger_tab(), TriggerTab::Regular);
+        // Alternate set from outside (a setup, a remote command) shows its tab.
+        app.s.settings.trigger.alternate = true;
+        assert_eq!(app.trigger_tab(), TriggerTab::Alternate);
+        app.close();
+    }
+
+    /// The window as a screen reader sees it, to click its controls by their words.
+    struct Clicker {
+        ctx: egui::Context,
+        /// The words of everything on screen and where it is.
+        seen: Vec<(String, Rect)>,
+    }
+
+    impl Clicker {
+        fn new(ctx: egui::Context) -> Self {
+            ctx.enable_accesskit();
+            Clicker { ctx, seen: Vec::new() }
+        }
+
+        fn frame(&mut self, app: &mut OscApp, events: Vec<egui::Event>) {
+            let screen = Rect::from_min_size(Pos2::ZERO, vec2(1360.0, 1200.0));
+            let input = egui::RawInput { screen_rect: Some(screen), events, ..Default::default() };
+            let mut output = self.ctx.run_ui(input, |ui| app.draw(ui));
+            output.textures_delta.clear();
+            if let Some(tree) = output.platform_output.accesskit_update {
+                self.seen = tree
+                    .nodes
+                    .iter()
+                    .filter_map(|(_, node)| {
+                        let words = node.label().filter(|l| !l.is_empty()).or_else(|| node.value())?.to_string();
+                        let b = node.bounds()?;
+                        let rect = Rect::from_min_max(pos2(b.x0 as f32, b.y0 as f32), pos2(b.x1 as f32, b.y1 as f32));
+                        Some((words, rect))
+                    })
+                    .collect();
+            }
+        }
+
+        fn at(&self, words: &str) -> Vec<Rect> {
+            let mut found: Vec<Rect> = self.seen.iter().filter(|s| s.0 == words).map(|s| s.1).collect();
+            found.sort_by(|a, b| (a.top(), a.left()).partial_cmp(&(b.top(), b.left())).unwrap());
+            found
+        }
+
+        /// Click the `n`th thing from the top that says `words`.
+        fn click_nth(&mut self, app: &mut OscApp, words: &str, n: usize) {
+            let found = self.at(words);
+            let Some(rect) = found.get(n) else {
+                panic!("no {words:?} number {n} among {:?}", self.seen.iter().map(|s| &s.0).collect::<Vec<_>>())
+            };
+            self.click_at(app, rect.center());
+        }
+
+        fn click_at(&mut self, app: &mut OscApp, at: Pos2) {
+            let button = |pressed| egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: Default::default(),
+            };
+            self.frame(app, vec![egui::Event::PointerMoved(at), button(true), button(false)]);
+            for _ in 0..3 {
+                self.frame(app, Vec::new());
+            }
+        }
+
+        /// Click the lowest in the inspector that says `words`.
+        fn click_lowest(&mut self, app: &mut OscApp, words: &str) {
+            let n = self.at(words).iter().rposition(|r| r.center().x > 1000.0);
+            self.click_nth(app, words, n.unwrap_or(0));
+        }
+
+        /// Click the one in the inspector, right of the screen.
+        fn click(&mut self, app: &mut OscApp, words: &str) {
+            let n = self.at(words).iter().position(|r| r.center().x > 1000.0);
+            self.click_nth(app, words, n.unwrap_or(0));
+        }
+    }
+
+    /// Every source, type, mode and edge of the Trigger card by clicking them, its
+    /// three tabs, and the menus with their drop-downs.
+    #[test]
+    fn the_trigger_card_and_the_menus_work_by_clicking() {
+        let ctx = egui::Context::default();
+        let mut s = Saved::default();
+        s.settings.source = SourcePref::Demo;
+        let mut app = OscApp::build(&ctx, s, None);
+        let mut ui = Clicker::new(ctx);
+        for _ in 0..4 {
+            ui.frame(&mut app, Vec::new());
+        }
+        let sources = ["CH1", "CH2", "Ext"];
+        let modes = [("Auto", TrigMode::Auto), ("Normal", TrigMode::Normal), ("Single", TrigMode::Single)];
+        let edges = [("↑ Rising", Slope::Rising), ("↓ Falling", Slope::Falling)];
+        for (i, source) in sources.iter().enumerate() {
+            // The cards' titles say CH1 too: the segment is the lowest.
+            ui.click_lowest(&mut app, source);
+            let t = app.st().trigger;
+            assert_eq!((t.external, t.source), (i == 2, if i == 2 { t.source } else { i }), "{source}");
+            for (word, mode) in modes {
+                // "Auto" is also on the channel cards; "Single" in the top bar.
+                ui.click_lowest(&mut app, word);
+                assert_eq!(app.st().trigger.mode, mode, "{source} {word}");
+                for (word, edge) in edges {
+                    ui.click(&mut app, word);
+                    assert_eq!(app.st().trigger.slope, edge, "{source} {mode:?} {word}");
+                }
+            }
+        }
+        ui.click_lowest(&mut app, "CH1");
+        // The types are behind the dots of the Trigger card, the lowest of the four.
+        ui.click_nth(&mut app, "More settings", 3);
+        for (word, kind) in [
+            ("Pulse", TrigKind::Pulse),
+            ("Slope", TrigKind::Slope),
+            ("Video", TrigKind::Video),
+            ("Edge", TrigKind::Edge),
+        ] {
+            let n = ui.at(word).len() - 1;
+            ui.click_nth(&mut app, word, if word == "Edge" { 0 } else { n });
+            assert_eq!(app.st().trigger.kind, kind, "{word}");
+        }
+        // Beside it: closed.
+        ui.click_nth(&mut app, "Timebase", 0);
+        assert!(ui.at("Keep on the signal").is_empty());
+
+        ui.click(&mut app, "Alternate");
+        assert!(app.st().trigger.alternate);
+        // CH1's rows come first, CH2's after them.
+        for c in 0..2 {
+            for (word, kind) in [("Pulse", TrigKind::Pulse), ("Slope", TrigKind::Slope), ("Edge", TrigKind::Edge)] {
+                // The word is a choice and, below it, may be a row's label.
+                let found = ui.at(word);
+                let n = if word == "Slope" { c } else { found.len() * c / 2 };
+                ui.click_nth(&mut app, word, n);
+                assert_eq!(app.st().triggering_on(c).trigger.kind, kind, "CH{} {word}", c + 1);
+            }
+            for (word, edge) in [("↓ Falling", Slope::Falling), ("↑ Rising", Slope::Rising)] {
+                ui.click_nth(&mut app, word, c);
+                assert_eq!(app.st().triggering_on(c).trigger.slope, edge, "CH{} {word}", c + 1);
+            }
+        }
+        ui.click(&mut app, "Software");
+        assert!(app.st().trigger.alternate, "the scope's trigger is left as it was");
+        assert!(!ui.at("Look for").is_empty());
+        ui.click(&mut app, "Regular");
+        assert!(!app.st().trigger.alternate);
+
+        // A drop-down in a channel's menu: CH2's, whose card is the higher by the
+        // half point that the outline of the chosen CH1 takes.
+        ui.click_nth(&mut app, "More settings", 0);
+        assert!(!ui.at("Correction").is_empty());
+        // The list right of the word "Filter".
+        let word = ui.at("Filter")[0];
+        ui.click_at(&mut app, pos2(word.left() + 110.0, word.center().y));
+        let label = Filter::ALL[1].label();
+        ui.click(&mut app, label);
+        assert_eq!(app.s.settings.ch[1].filter, Filter::ALL[1]);
+        assert!(!ui.at("Correction").is_empty(), "the menu stays open");
+        ui.click_nth(&mut app, "Timebase", 0);
+        assert!(ui.at("Correction").is_empty());
+
+        // The readings' settings, from the card under the screen.
+        ui.click_nth(&mut app, "Measurement settings", 0);
+        let shown = app.s.statistics;
+        assert!(!ui.at("Standard set").is_empty());
+        ui.click_nth(&mut app, "Vpp", 0);
+        assert!(!app.s.metrics.contains(&Metric::Vpp));
+        assert_eq!(app.s.statistics, shown);
+        app.close();
+    }
+
     #[test]
     fn the_software_trigger_keeps_only_what_matches() {
         use crate::softtrig::Kind;
@@ -2435,7 +2715,7 @@ mod tests {
         s.settings.source = SourcePref::Demo;
         let mut app = OscApp::build(&ctx, s, None);
         draw_until(&mut app, &ctx, "a capture", |a| a.frame.is_some());
-        app.show_soft = true;
+        app.trigger_soft = true;
         // The demo signal has no runt between these: nothing is kept.
         (app.s.soft.kind, app.s.soft.low, app.s.soft.high) = (Kind::Runt, 50.0, 60.0);
         app.soft_on = true;

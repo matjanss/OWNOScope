@@ -11,7 +11,7 @@ a handy first signal.
    the scope ("VDS1022"). If it reads "DEMO SIGNAL", see
    [Troubleshooting](troubleshooting.md).
 2. Connect the probe of CH1 to the probe compensation output. Set the switch on the
-   probe, and "Probe" in the CH1 box, to the same value (×1 or ×10).
+   probe, and **Probe** on the CH1 card, to the same value (×1 or ×10).
 3. Press **Auto set** (or the A key). The program chooses volts/div, time/div and the
    trigger level, and the square wave stands still on the screen.
 4. Read frequency, voltages and times in the table under the screen.
@@ -32,23 +32,31 @@ a handy first signal.
 | Part | What it holds |
 | --- | --- |
 | Top bar | On the left **Run** / **Stop**, **Single**, **Force** and **Auto set**; in the middle the [status pill](#the-status-pill); on the right **Open** (the folder), **Save and export** (the arrow), the **Tools** menu, **Preferences** (the sliders) and **Help** (the question mark: this manual on GitHub, keyboard shortcuts, the device log, About) |
-| Tool rail (left) | Icons in three groups. Views of the screen: spectrum (FFT), spectrogram, XY plot, zoom window, trend. Analysis windows: eye diagram, jitter, power, Bode plot, counter. Testing and collecting: mask test, logger, search, software trigger, probe compensation. Point at an icon for its name; a lit tile means it is open. The **Tools** menu lists the same with their names |
+| Tool rail (left) | Icons in three groups. Views of the screen: spectrum (FFT), spectrogram, XY plot, zoom window, trend. Analysis windows: eye diagram, jitter, power, Bode plot, counter. Testing and collecting: mask test, logger, search, probe compensation. Point at an icon for its name; a lit tile means it is open. The **Tools** menu lists the same with their names |
 | Screen (centre) | The traces: 10 divisions wide, 8 high. Spectrum, zoom and XY views share this area when switched on. The labels along its top give each trace's volts per division (and coupling, probe or invert where they are not the plain case), on the right the time per division and the time at the middle of the screen, counted from the trigger. The tabs at the edges are each channel's zero level (left) and the trigger level (right): drag them; the triangle at the top is the trigger moment |
-| Under the screen | The measurements table, delay results, decoder list and history bar |
+| Under the screen | The measurements table with [its settings button](features/measurements.md), delay results, decoder list and history bar |
 | Inspector (right) | Cards for **CH1** and **CH2**, **Timebase** and **Trigger**, which stay in view, and tabs below them |
 
-The card of the trigger's source channel has an accent outline. The three dots (**…**)
-on a card open a menu with the settings needed less often: a channel's name, invert,
-probe, filter and auto range; the acquire mode and averaging; the trigger's type
-(pulse, slope, video), holdoff, alternate mode, multi port and software trigger. The tabs under the cards:
+The channel cards hold volts per division (with **Auto**, auto range, beside it),
+coupling, the probe's ratio and the position of the 0 V line (**0** centres it). The card
+of the trigger's source channel has an accent outline. The **Timebase** card holds time
+per division and the place of the trigger point. The **Trigger** card has three tabs:
+[Regular](features/triggers.md), [Alternate](features/triggers.md#alternate) and
+[Software](features/triggers.md#software-triggers).
+
+The three dots (**…**) on a card open a menu with the settings needed less often: a
+channel's name, invert, correction, current display and filter; the acquire mode and
+averaging; the trigger's type (pulse, slope, video), holdoff and the multi port. The tabs
+under the cards:
 
 | Tab | Holds |
 | --- | --- |
-| Measure | The readings to show (chips), **Statistics** and **Delay measurement** |
 | Cursors & Math | **Math & cursors** |
-| Decode | **Serial decode** and the other protocols |
+| Decode | **Serial decode**: the protocol from a drop-down and its settings |
 | Display | **Display**, **Views** (XY, zoom, spectrum) and **Reference traces** |
 | Capture | **Capture history**, what is being recorded or tested, and **Scope connection** |
+
+In a low window the inspector scrolls.
 
 Drag the left edge of the inspector to make it wider. Turn the mouse wheel over a
 V/div or time/div control, or over the trigger level, to change it.

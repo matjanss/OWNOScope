@@ -738,11 +738,11 @@ impl OscApp {
             if !self.s.decode_on {
                 return;
             }
-            ui.horizontal_wrapped(|ui| {
-                for p in Protocol::ALL {
-                    ui.selectable_value(&mut self.s.protocol, p, tr(p.label()));
-                }
+            let mut i = Protocol::ALL.iter().position(|&p| p == self.s.protocol).unwrap_or(0);
+            ui_kit::select(ui, "protocol", ui.available_width(), &mut i, Protocol::ALL.len(), |i| {
+                tr(Protocol::ALL[i].label()).to_string()
             });
+            self.s.protocol = Protocol::ALL[i];
             let channels: Vec<usize> = match self.s.protocol {
                 Protocol::Uart => {
                     self.uart_rows(ui);
@@ -861,16 +861,15 @@ impl OscApp {
     fn uart_rows(&mut self, ui: &mut Ui) {
         let colours = self.ui_colours();
         let u = &mut self.s.uart;
-        egui::Grid::new("ugrid").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.label(tr("Channel"));
-            ui.horizontal(|ui| {
-                ui.selectable_value(&mut u.channel, 0, RichText::new("CH1").color(colours.ch(0)));
-                ui.selectable_value(&mut u.channel, 1, RichText::new("CH2").color(colours.ch(1)));
-                ui.selectable_value(&mut u.channel, decode::BOTH, tr("Both"))
-                    .on_hover_text(tr("Two lines in the same format, such as send and receive"));
-                ui.selectable_value(&mut u.channel, decode::SPLIT, tr("One wire")).on_hover_text(tr(SPLIT_HINT));
-            });
-            ui.end_row();
+            ui.selectable_value(&mut u.channel, 0, RichText::new("CH1").color(colours.ch(0)));
+            ui.selectable_value(&mut u.channel, 1, RichText::new("CH2").color(colours.ch(1)));
+            ui.selectable_value(&mut u.channel, decode::BOTH, tr("Both"))
+                .on_hover_text(tr("Two lines in the same format, such as send and receive"));
+            ui.selectable_value(&mut u.channel, decode::SPLIT, tr("One wire")).on_hover_text(tr(SPLIT_HINT));
+        });
+        ui.horizontal_wrapped(|ui| {
             ui.label(tr("Baud rate"));
             let name = |b: u32| if b == 0 { tr("Automatic").into() } else { b.to_string() };
             egui::ComboBox::from_id_salt("baud").width(110.0).selected_text(name(u.baud)).show_ui(ui, |ui| {
@@ -878,39 +877,33 @@ impl OscApp {
                     ui.selectable_value(&mut u.baud, b, name(b));
                 }
             });
-            ui.end_row();
+        });
+        ui.horizontal_wrapped(|ui| {
             ui.label(tr("Data bits"));
-            ui.horizontal(|ui| {
-                for bits in 5..=9 {
-                    ui.selectable_value(&mut u.data_bits, bits, bits.to_string());
-                }
-            });
-            ui.end_row();
+            for bits in 5..=9 {
+                ui.selectable_value(&mut u.data_bits, bits, bits.to_string());
+            }
+        });
+        ui.horizontal_wrapped(|ui| {
             ui.label(tr("Parity"));
-            ui.horizontal(|ui| {
-                ui.selectable_value(&mut u.parity, Parity::None, tr("None"));
-                ui.selectable_value(&mut u.parity, Parity::Even, tr("Even"));
-                ui.selectable_value(&mut u.parity, Parity::Odd, tr("Odd"));
-            });
-            ui.end_row();
+            ui.selectable_value(&mut u.parity, Parity::None, tr("None"));
+            ui.selectable_value(&mut u.parity, Parity::Even, tr("Even"));
+            ui.selectable_value(&mut u.parity, Parity::Odd, tr("Odd"));
+        });
+        ui.horizontal_wrapped(|ui| {
             ui.label(tr("Stop bits"));
-            ui.horizontal(|ui| {
-                ui.selectable_value(&mut u.stop_bits, 1, "1");
-                ui.selectable_value(&mut u.stop_bits, 2, "2");
-            });
-            ui.end_row();
+            ui.selectable_value(&mut u.stop_bits, 1, "1");
+            ui.selectable_value(&mut u.stop_bits, 2, "2");
+        });
+        ui.horizontal_wrapped(|ui| {
             ui.label(tr("Bit order"));
-            ui.horizontal(|ui| {
-                ui.selectable_value(&mut u.msb_first, false, tr("LSB first")).on_hover_text(tr("The usual order"));
-                ui.selectable_value(&mut u.msb_first, true, tr("MSB first"));
-            });
-            ui.end_row();
+            ui.selectable_value(&mut u.msb_first, false, tr("LSB first")).on_hover_text(tr("The usual order"));
+            ui.selectable_value(&mut u.msb_first, true, tr("MSB first"));
+        });
+        ui.horizontal_wrapped(|ui| {
             ui.label(tr("Idle level"));
-            ui.horizontal(|ui| {
-                ui.selectable_value(&mut u.inverted, false, tr("High")).on_hover_text(tr("Logic-level serial"));
-                ui.selectable_value(&mut u.inverted, true, tr("Low")).on_hover_text(tr("RS-232 levels"));
-            });
-            ui.end_row();
+            ui.selectable_value(&mut u.inverted, false, tr("High")).on_hover_text(tr("Logic-level serial"));
+            ui.selectable_value(&mut u.inverted, true, tr("Low")).on_hover_text(tr("RS-232 levels"));
         });
     }
 
@@ -918,39 +911,35 @@ impl OscApp {
         let colours = self.ui_colours();
         let step = self.st().tdiv() / 100.0;
         let s = &mut self.s.spi;
-        egui::Grid::new("spigrid").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
+        ui.horizontal_wrapped(|ui| {
             channel_choice(ui, colours, tr("Clock"), &mut s.clock);
-            ui.end_row();
+        });
+        ui.horizontal_wrapped(|ui| {
             ui.label(tr("Read on"));
-            ui.horizontal(|ui| {
-                ui.selectable_value(&mut s.falling, false, tr("↑ Rising")).on_hover_text(tr("SPI modes 0 and 3"));
-                ui.selectable_value(&mut s.falling, true, tr("↓ Falling")).on_hover_text(tr("SPI modes 1 and 2"));
-            });
-            ui.end_row();
+            ui.selectable_value(&mut s.falling, false, tr("↑ Rising")).on_hover_text(tr("SPI modes 0 and 3"));
+            ui.selectable_value(&mut s.falling, true, tr("↓ Falling")).on_hover_text(tr("SPI modes 1 and 2"));
+        });
+        ui.horizontal_wrapped(|ui| {
             ui.label(tr("Bit order"));
-            ui.horizontal(|ui| {
-                ui.selectable_value(&mut s.msb_first, true, tr("MSB first")).on_hover_text(tr("The usual order"));
-                ui.selectable_value(&mut s.msb_first, false, tr("LSB first"));
-            });
-            ui.end_row();
+            ui.selectable_value(&mut s.msb_first, true, tr("MSB first")).on_hover_text(tr("The usual order"));
+            ui.selectable_value(&mut s.msb_first, false, tr("LSB first"));
+        });
+        ui.horizontal_wrapped(|ui| {
             ui.label(tr("Word length"));
             ui.add(egui::DragValue::new(&mut s.bits).speed(0.1).range(spi::BITS).suffix(" bits"));
-            ui.end_row();
+        });
+        ui.horizontal_wrapped(|ui| {
             ui.label(tr("Pause"));
-            ui.horizontal(|ui| {
-                if ui.selectable_label(s.pause == 0.0, tr("Auto")).on_hover_text(tr("From the clock period")).clicked()
-                {
-                    s.pause = 0.0;
-                }
-                ui.add(
-                    egui::DragValue::new(&mut s.pause)
-                        .speed(step)
-                        .range(0.0..=10.0)
-                        .custom_formatter(|v, _| if v > 0.0 { fmt_si(v, "s") } else { "--".into() }),
-                )
-                .on_hover_text(tr("A word ends where the clock rests longer than this"));
-            });
-            ui.end_row();
+            if ui.selectable_label(s.pause == 0.0, tr("Auto")).on_hover_text(tr("From the clock period")).clicked() {
+                s.pause = 0.0;
+            }
+            ui.add(
+                egui::DragValue::new(&mut s.pause)
+                    .speed(step)
+                    .range(0.0..=10.0)
+                    .custom_formatter(|v, _| if v > 0.0 { fmt_si(v, "s") } else { "--".into() }),
+            )
+            .on_hover_text(tr("A word ends where the clock rests longer than this"));
         });
         ui.label(RichText::new(format!("Data on CH{}", s.data() + 1)).weak().small());
     }

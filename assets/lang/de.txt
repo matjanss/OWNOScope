@@ -16,7 +16,6 @@
  (Scope connection → Reconnect)
  (Oszilloskop-Verbindung → Neu verbinden)
 
-
 +Duty
 +Tastgrad
 
@@ -55,7 +54,6 @@ Ein Kanal ist übersteuert: größeren Bereich wählen.
 
 A chart and histogram of one reading over the triggered captures
 Diagramm und Histogramm eines Messwerts über die getriggerten Erfassungen
-
 
 A peak must rise
 Eine Spitze muss herausragen um
@@ -120,7 +118,6 @@ Abwechselnd
 Alternating channels were not captured at the same time.
 Abwechselnde Kanäle wurden nicht gleichzeitig erfasst.
 
-
 Amplification, from a known voltage
 Verstärkung, aus einer bekannten Spannung
 
@@ -129,7 +126,6 @@ Amplitude
 
 Amps
 Ampere
-
 
 An edge that takes a certain time between two levels; triggers at the second
 Eine Flanke, die eine bestimmte Zeit zwischen zwei Pegeln braucht; triggert beim zweiten
@@ -169,9 +165,6 @@ Auto
 
 Auto (no trigger)
 Auto (kein Trigger)
-
-Auto range
-Autobereich
 
 Auto set
 Autoset
@@ -299,10 +292,8 @@ Frequenz ändern, warten; der Punkt erscheint, sobald der Messwert ruhig steht.
 Channel
 Kanal
 
-
 Channel power and bandwidth
 Kanalleistung und Bandbreite
-
 
 Choose 5 ms/div or slower.
 5 ms/div oder langsamer wählen.
@@ -346,7 +337,6 @@ Mit dieser Stelle vergleichen
 Compensated
 Abgeglichen
 
-
 Copy
 Kopieren
 
@@ -373,7 +363,6 @@ Erfassungen zählen, die Grenzen verlassen, die aus einer guten erstellt wurden
 
 Counter…
 Zähler…
-
 
 Crest factor
 Scheitelfaktor
@@ -413,7 +402,6 @@ Dekoder
 
 Delay
 Verzögerung
-
 
 Delete your calibration
 Eigene Kalibrierung löschen
@@ -468,9 +456,6 @@ Zone zeichnen
 
 Each capture
 Jede Erfassung
-
-Each channel waits for a trigger of its own: for signals that are not related
-Jeder Kanal wartet auf einen eigenen Trigger: für Signale ohne Bezug zueinander
 
 Each row is written as soon as it is complete
 Jede Zeile wird geschrieben, sobald sie vollständig ist
@@ -700,7 +685,6 @@ Verlauf {} von {}
 Holdoff
 Holdoff
 
-
 How long earlier captures stay on the screen
 Wie lange frühere Erfassungen auf dem Bildschirm bleiben
 
@@ -793,7 +777,6 @@ Bleibt bis zum Speichern im Speicher
 
 Keyboard shortcuts (F1)
 Tastenkürzel (F1)
-
 
 Language
 Sprache
@@ -969,7 +952,6 @@ Min
 Min hold
 Minimum halten
 
-
 More periods on screen and a longer gate give finer readings. ± is the scatter of the edges; the accuracy is that of the scope's clock. A signal faster than half the sample rate reads wrong.
 Mehr Perioden auf dem Bildschirm und eine längere Torzeit geben feinere Werte. ± ist die Streuung der Flanken; die Genauigkeit ist die der Oszilloskop-Uhr. Ein Signal schneller als die halbe Abtastrate wird falsch gelesen.
 
@@ -1099,7 +1081,6 @@ Aus: das Oszilloskop tastet diesen Kanal nicht mehr ab, nichts davon wird gezeig
 On the test generator: its DAC's sine, 130 Hz to 100 kHz in coarse steps
 Beim Testgenerator: Sinus seines DAC, 130 Hz bis 100 kHz in groben Stufen
 
-
 One line
 Eine Leitung
 
@@ -1114,7 +1095,6 @@ Nur die Abtastwerte, ohne Linien dazwischen
 
 Only triggered captures are judged: use a trigger that holds the signal still.
 Nur getriggerte Erfassungen werden beurteilt: einen Trigger wählen, der das Signal ruhig hält.
-
 
 Open capture…
 Erfassung öffnen…
@@ -1205,9 +1185,6 @@ Punkte je Dekade
 
 Port
 Anschluss
-
-Position
-Position
 
 Positive
 Positiv
@@ -1371,12 +1348,8 @@ Start / Stopp
 Runt
 Runt
 
-Runts, windows and more: keep only the captures that match
-Runts, Fenster und mehr: nur passende Erfassungen behalten
-
 Sample
 Abtasten
-
 
 Samples per mean and the bandwidth left. A screen with few samples, at the fast timebases, allows less.
 Werte je Mittelwert und verbleibende Bandbreite. Ein Bildschirm mit wenigen Werten, bei schnellen Zeitbasen, erlaubt weniger.
@@ -1512,9 +1485,6 @@ Flankensteilheit
 
 Software filter, without phase shift: 3 dB down at its cut-off
 Software-Filter ohne Phasenverschiebung: 3 dB Abfall bei den Grenzfrequenzen
-
-Software trigger…
-Software-Trigger…
 
 Sound output
 Tonausgang
@@ -1735,7 +1705,6 @@ Zeit
 Time interval error
 Zeitintervallfehler
 
-
 Time/div: faster / slower
 Zeit/div: schneller / langsamer
 
@@ -1786,7 +1755,6 @@ Triggerpegel auf die Signalmitte
 
 Trigger out
 Triggerausgang
-
 
 Try again
 Erneut versuchen
@@ -1845,7 +1813,6 @@ Spannung effektiv
 Volts
 Volt
 
-
 Vpp
 Vss
 
@@ -1860,9 +1827,6 @@ Wenn es
 
 Where
 Wo
-
-While running, change volts/div and position when the signal outgrows the screen, leaves it, or stays much smaller
-Im Lauf Volt/div und Position ändern, wenn das Signal den Bildschirm überschreitet, verlässt oder viel kleiner bleibt
 
 While running, move the level back to the middle of the signal when it has left it
 Im Lauf den Pegel zur Signalmitte zurücksetzen, wenn er das Signal verlassen hat
@@ -1987,9 +1951,6 @@ keine
 of
 von
 
-on
-ein
-
 outside the spectrum
 außerhalb des Spektrums
 
@@ -2071,7 +2032,6 @@ Zoomfenster
 −Width
 −Breite
 
-
 ■ Stop log
 ■ Log stoppen
 
@@ -2095,7 +2055,6 @@ Zoomfenster
 
 ▶ Play
 ▶ Abspielen
-
 
 ▶ Start test
 ▶ Test starten
@@ -2392,8 +2351,6 @@ Folder where file dialogs start
 Ordner, in dem Dateidialoge beginnen
 Keyboard shortcuts
 Tastenkürzel
-Measure
-Messen
 Nothing matches.
 Nichts passt.
 Reset the window preferences
@@ -2507,3 +2464,18 @@ Begrenzt
 
 Documentation (GitHub)
 Dokumentation (GitHub)
+
+Auto range: while running, change volts/div and position when the signal outgrows the screen, leaves it, or stays much smaller
+Automatischer Bereich: im laufenden Betrieb Volt/Div und Position ändern, wenn das Signal über den Bildschirm hinauswächst, ihn verlässt oder viel kleiner bleibt
+
+Measurement settings
+Messwerte einstellen
+
+Regular
+Standard
+
+Scope trigger: {}
+Trigger des Oszilloskops: {}
+
+Software
+Software

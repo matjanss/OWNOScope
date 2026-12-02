@@ -9,7 +9,6 @@ use crate::lang::tr;
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub(super) enum Tab {
     #[default]
-    Measure,
     Math,
     Decode,
     Display,
@@ -17,11 +16,10 @@ pub(super) enum Tab {
 }
 
 impl Tab {
-    pub(super) const ALL: [Tab; 5] = [Tab::Measure, Tab::Math, Tab::Decode, Tab::Display, Tab::Capture];
+    pub(super) const ALL: [Tab; 4] = [Tab::Math, Tab::Decode, Tab::Display, Tab::Capture];
 
     fn label(self) -> &'static str {
         match self {
-            Tab::Measure => tr("Measure"),
             Tab::Math => tr("Cursors & Math"),
             Tab::Decode => tr("Decode"),
             Tab::Display => tr("Display"),
@@ -199,9 +197,10 @@ impl OscApp {
     }
 
     /// Cards for the channels, the timebase and the trigger, tabs under them.
-    pub(super) fn inspector(&mut self, ui: &mut Ui) {
+    /// Returns how wide its content came out.
+    pub(super) fn inspector(&mut self, ui: &mut Ui) -> f32 {
         let pal = self.ui_pal();
-        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+        let shown = egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             // Content wider than the panel overflows instead of widening the panel.
             ui.set_max_width(ui.available_width());
             ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
@@ -209,16 +208,13 @@ impl OscApp {
                 self.channel_box(&mut c[0], 0);
                 self.channel_box(&mut c[1], 1);
             });
-            ui.columns(2, |c| {
-                self.horizontal_box(&mut c[0]);
-                self.trigger_box(&mut c[1]);
-            });
+            self.horizontal_box(ui);
+            self.trigger_box(ui);
             let mut tab = self.tab;
             let options: Vec<_> = Tab::ALL.iter().map(|t| (*t, t.label().to_string())).collect();
             ui_kit::tabs(ui, pal, &mut tab, &options);
             self.tab = tab;
             match tab {
-                Tab::Measure => self.delay_box(ui),
                 Tab::Math => self.math_cursor_box(ui),
                 Tab::Decode => self.decode_box(ui),
                 Tab::Display => {
@@ -233,6 +229,7 @@ impl OscApp {
                 }
             }
         });
+        shown.content_size.x
     }
 
     /// What is being recorded or tested at the moment.

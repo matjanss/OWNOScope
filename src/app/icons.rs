@@ -24,7 +24,6 @@ pub const EYE: &str = "\u{e220}";
 pub const TARGET: &str = "\u{e47c}";
 pub const PULSE: &str = "\u{e000}";
 pub const WAVE_SQUARE: &str = "\u{ea9e}";
-pub const FUNCTION: &str = "\u{ebe4}";
 pub const FILE_TEXT: &str = "\u{e23a}";
 pub const TIMER: &str = "\u{e492}";
 pub const CLOCK: &str = "\u{e19a}";

@@ -24,8 +24,7 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 | Run | Subject | Needs |
 | --- | --- | --- |
 | 16 | Bugs and shaky bench cases | scope and generator |
-| 21 | UI polish: the fix list | the scope for the trigger items |
-| 22 | UI polish: the other windows on `ui_kit` | run 21 done |
+| 22 | UI polish: the other windows on `ui_kit` | nothing |
 
 ### Run 16: bugs and shaky bench cases
 Of little weight, some perhaps no bugs at all; the auto set ones are well known (decided
@@ -101,7 +100,13 @@ plots keep their old margins and labels; the inspector is wider than 420 px wher
 older saved width says so.
 
 ### Run 21: UI polish, the fix list (branch `ui-polish`)
-Runs after 20. The list below is the user's review of the windows of runs 19 and 20
+Done 2026-12-02. Notes: the "..." menu is now an `egui::Area` of its own (`ui_kit::popup`),
+the V/div, time/div and protocol drop-downs are a button with a list (`ui_kit::select`);
+the inspector starts at 336 points (least 320), under a new panel id so that saved
+widths are dropped; `nothing_widens_the_inspector` checks every tab, trigger tab, kind
+and language at 320. At 900x560 the cards fill the height and the tabs need a scroll.
+Run 22 redoes the Display, Capture and Decode bodies, which here only got rows that
+wrap. The list below is the user's review of the windows of runs 19 and 20
 (2026-12-02). "Cause?" notes come from reading the code and are **not verified**: reproduce each bug first. A changed
 control changes its page in docs/ and needs its German and French lines.
 
@@ -127,38 +132,38 @@ Scope screen:
       decimals, room kept for the sign, so the box holds its width. Cause? `fmt_unit` /
       `fmt_si` change with sign, unit prefix and magnitude (`pointer_lines`,
       `pointer_readout` in `screen.rs`); the other live readouts may need the same
-- [ ] Bug: moving the trigger level changes the width of the inspector. Nothing in it may
+- [x] Bug: moving the trigger level changes the width of the inspector. Nothing in it may
       do that. Cause? the Level slider and value box in `trigger_box`: the box grows with
       its text and pushes the card wider
 
 Inspector:
-- [ ] 20 to 25 % narrower at start-up (decided 2026-12-02: 20 % is fine too). Today
+- [x] 20 to 25 % narrower at start-up (decided 2026-12-02: 20 % is fine too). Today
       `default_size` 420, `min_size` 380 (`app/mod.rs`), so about 315 to 335 with a lower
       minimum; a width saved by an older version must not keep it wide. Everything must
       fit comfortably with the added controls below, also in German and French: check
       with screenshots after those are in, and pick the width in that range
-- [ ] CH cards: probe setting (×1, ×10, other ratios) on the card itself, removed from
+- [x] CH cards: probe setting (×1, ×10, other ratios) on the card itself, removed from
       the "..." menu
-- [ ] CH cards: **Auto** (auto range) to the right of the V/div drop-down, removed from
+- [x] CH cards: **Auto** (auto range) to the right of the V/div drop-down, removed from
       the "..." menu
-- [ ] CH cards: a small **0** button beside the Pos value; remove "Position: Centre" from
+- [x] CH cards: a small **0** button beside the Pos value; remove "Position: Centre" from
       the "..." menu
-- [ ] V/div and time/div: the chosen value centred in the drop-down, the entries of the
+- [x] V/div and time/div: the chosen value centred in the drop-down, the entries of the
       open list left-aligned (`ui_kit::stepper` / `select`)
-- [ ] Timebase and Trigger cards each over the full width, Trigger under Timebase
+- [x] Timebase and Trigger cards each over the full width, Trigger under Timebase
       (decided 2026-12-02). In the Timebase card, Pos goes on the same line and at the
       same height as the time/div drop-down, so the card stays low and tidy. The channel
       cards stay side by side. Check that the tab body below still gets enough room
       (also at 900x560)
-- [ ] Trigger pane: three tabs, **Regular**, **Alternate** and **Software**, instead of
+- [x] Trigger pane: three tabs, **Regular**, **Alternate** and **Software**, instead of
       Alternate in the "..." menu and the software trigger's own window. All settings of
       the software trigger go into the pane (`softtrig_window.rs`, including zones drawn
       on the screen), then remove the window. The software trigger picks from the
       captures of the scope's trigger, so choosing its tab must leave that trigger set
       and visible. Then try every source, type, mode and edge combination, with the scope
-- [ ] Remove the **Measure** tab. Its settings (readings to show, statistics, delay and
+- [x] Remove the **Measure** tab. Its settings (readings to show, statistics, delay and
       its channels and edges) open from a button in the measurements card under the screen
-- [ ] **Decode** tab: choose the protocol from a drop-down, not a row of buttons
+- [x] **Decode** tab: choose the protocol from a drop-down, not a row of buttons
 
 ### Run 22: UI polish, the remaining windows (branch `ui-polish`)
 Runs after 21, so that these windows use `ui_kit` as the fixes leave it. The software

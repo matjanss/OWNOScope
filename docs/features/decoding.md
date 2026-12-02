@@ -20,7 +20,8 @@ this tells you whether the data is wrong or the signal.
 ![An I2C transfer read by the decoder: clock on CH1, data on CH2, with start, address, bytes, acknowledges, stop and the logic trace](../images/decoding.png)
 
 1. Connect the probes and join the scope's ground to the circuit's ground.
-2. In the **Serial decode** box tick **Decode** and choose the protocol.
+2. In the **Serial decode** card (**Decode** tab) tick **Decode** and choose the protocol
+   from the drop-down.
 3. Set the channels and the protocol's settings.
 4. Choose a timebase at which a whole message fits on screen, with several samples to
    each bit.

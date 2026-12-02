@@ -92,6 +92,10 @@ fn segmented_in<T: PartialEq + Copy>(
         .inner_margin(egui::Margin::same(2))
         .show(ui, |ui| {
             ui.spacing_mut().item_spacing.x = 2.0;
+            if wide {
+                // The width comes from the room, not from the words and their margins.
+                ui.spacing_mut().button_padding.x = 2.0;
+            }
             ui.horizontal(|ui| {
                 for (v, text) in options {
                     let chosen = *value == *v;
@@ -266,7 +270,7 @@ pub(super) fn stepper(
 }
 
 /// Width of a stepper's − and + buttons.
-const STEP: f32 = 22.0;
+const STEP: f32 = 20.0;
 
 /// A drop-down over a list: the chosen entry centred on a button of `width`, the
 /// entries of the open list left-aligned.
@@ -436,42 +440,6 @@ fn menu(button: &Response, pivot: Align2, at: egui::Pos2, body: impl FnOnce(&mut
     }
 }
 
-/// A label, a slider and a box with the value and its unit, in one row.
-pub(super) fn slider_row(
-    ui: &mut Ui,
-    pal: &Palette,
-    label: &str,
-    value: &mut f64,
-    range: std::ops::RangeInclusive<f64>,
-    decimals: usize,
-    unit: &str,
-) -> bool {
-    let mut changed = false;
-    let span = range_len(&range);
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 6.0;
-        ui.label(RichText::new(label).size(12.5).color(pal.ink2));
-        let room = (ui.available_width() - 92.0).max(40.0);
-        ui.spacing_mut().slider_width = room;
-        changed |= ui.add(egui::Slider::new(value, range.clone()).show_value(false)).changed();
-        changed |= ui
-            .add(
-                egui::DragValue::new(value)
-                    .range(range)
-                    .speed(span * 0.004)
-                    .fixed_decimals(decimals)
-                    .suffix(format!(" {unit}"))
-                    .min_decimals(decimals),
-            )
-            .changed();
-    });
-    changed
-}
-
-fn range_len(r: &std::ops::RangeInclusive<f64>) -> f64 {
-    r.end() - r.start()
-}
-
 /// A card that does not fold, of a fixed height so that cards side by side line up;
 /// `outline` draws it with the accent's border (the selected channel).
 pub(super) fn plain_card<R>(
@@ -498,12 +466,25 @@ pub(super) fn plain_card<R>(
 
 /// Tabs as text with a line under the chosen one, over a hairline.
 pub(super) fn tabs<T: PartialEq + Copy>(ui: &mut Ui, pal: &Palette, value: &mut T, options: &[(T, String)]) {
+    // Long words move closer together, and then get smaller, before they widen the
+    // panel.
+    let words = |size: f32| -> f32 {
+        let width =
+            |text: &str| ui.painter().layout_no_wrap(text.to_string(), FontId::proportional(size), pal.ink).size().x;
+        options.iter().map(|(_, text)| width(text)).sum()
+    };
+    let gaps = (options.len() as f32 - 1.0).max(1.0);
+    let mut size = 13.5;
+    while size > 11.0 && words(size) + 8.0 * gaps > ui.available_width() {
+        size -= 0.5;
+    }
+    let gap = ((ui.available_width() - words(size)) / gaps).clamp(4.0, 16.0).floor();
     ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 16.0;
+        ui.spacing_mut().item_spacing.x = gap;
         for (v, text) in options {
             let chosen = *value == *v;
             let colour = if chosen { pal.accent } else { pal.ink2 };
-            let galley = ui.painter().layout_no_wrap(text.clone(), FontId::proportional(13.5), colour);
+            let galley = ui.painter().layout_no_wrap(text.clone(), FontId::proportional(size), colour);
             let (rect, response) = ui.allocate_exact_size(vec2(galley.size().x, HEIGHT + 2.0), Sense::click());
             let colour = if chosen {
                 pal.accent
@@ -512,7 +493,7 @@ pub(super) fn tabs<T: PartialEq + Copy>(ui: &mut Ui, pal: &Palette, value: &mut 
             } else {
                 pal.ink2
             };
-            ui.painter().text(rect.center(), Align2::CENTER_CENTER, text, FontId::proportional(13.5), colour);
+            ui.painter().text(rect.center(), Align2::CENTER_CENTER, text, FontId::proportional(size), colour);
             if chosen {
                 let y = rect.bottom() + 2.0;
                 ui.painter().line_segment(
