@@ -27,6 +27,7 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 | 18 | UI redesign (see UI.md) | decisions in UI.md first |
 | 19 | UI polish: inspector as in the mockup (branch `ui-polish`) | nothing |
 | 20 | UI polish: top bar, rail, screen overlay, measurements | nothing |
+| 21 | UI polish: the fix list, then the other windows on `ui_kit` | the user's list |
 
 ### Run 16: bugs and shaky bench cases
 Of little weight, some perhaps no bugs at all; the auto set ones are well known (decided
@@ -86,7 +87,26 @@ theme, the four accents). Commit each item on `ui-polish`; do not push.
 - [ ] Measurements card: equal right-aligned columns that fit, coloured channel labels,
       delay line with one large value and the sparkline beside it, no wrapping
 - [ ] Pixel comparison with the mockup (`tools/docshots.py`), new docs pictures
-- [ ] Later: move the remaining windows (FFT, decode, Preferences pages) to `ui_kit`
+- [ ] The remaining windows are Run 21
+
+### Run 21: UI polish, the fix list and the other windows (branch `ui-polish`)
+Runs after 20, in one go, so that changes to `ui_kit` are made once. The user collects
+what is wrong or missing in the windows of runs 19 and 20 (and anything else) and hands
+the list over before this run starts; it goes in as the first items below.
+- [ ] The user's list: bugs and improvements in the inspector, top bar, rail, screen
+      overlay and measurements (items added here when the list arrives)
+- [ ] `ui_kit` gaps the list or the next items show (tooltips on `segmented` choices,
+      which Run 19 lost; a select with search; a labelled row/grid helper)
+- [ ] Analysis windows: spectrogram, eye, jitter, power, Bode, counter, probe
+      compensation (`*_window.rs`): cards, selects, slider rows, chips, toggles
+- [ ] Tool windows: mask test, logger, search, software trigger, trend: same
+- [ ] Inspector tabs not yet redone: Cursors & Math, Decode (all protocols), Display
+      (views, references), Capture (history, connection): cards and `ui_kit` widgets
+- [ ] Preferences pages, calibration, self-test and firmware dialogs, file dialogs'
+      pre-text: same
+- [ ] Check every window in dark and light, the four accents, both densities, and
+      900x560; `--screenshot` with `OWNOSCOPE_VIEWS=...` for the views; update docs
+      pictures (`tools/docshots.py`) and the pages that describe those windows
 
 ### Run 18: UI redesign
 Decided 2026-12-02 (night): the user is asleep and wants every remaining item below done in
