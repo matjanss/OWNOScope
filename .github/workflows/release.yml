@@ -2,7 +2,8 @@
 # FreeBSD (x86-64). Runs when a version tag is pushed. For a tag that already exists:
 # `gh workflow run release -f tag=v0.1.0`. Without a tag it only builds and packages,
 # publishing nothing: `gh workflow run release --ref <branch>`. Nothing else starts it.
-# The packages are made by `packaging/package.sh`.
+# The packages are made by `packaging/package.sh`, the native ones (.deb) by
+# `packaging/native.sh`.
 name: release
 
 on:
@@ -59,12 +60,19 @@ jobs:
 
       - run: sh packaging/package.sh ${{ matrix.platform }}
 
+      - name: Native packages
+        if: runner.os == 'Linux'
+        run: |
+          cargo install cargo-deb --version 3.8.0 --locked
+          sh packaging/native.sh ${{ matrix.platform }}
+
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.platform }}
           path: |
             dist/*.zip
             dist/*.tar.gz
+            dist/*.deb
           if-no-files-found: error
 
   # Only when all of them built, so a release never has just some of the packages.

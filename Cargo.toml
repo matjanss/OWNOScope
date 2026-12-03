@@ -3,6 +3,8 @@ name = "ownoscope"
 version = "0.4.0"
 edition = "2024"
 license = "MIT"
+description = "Viewer for the OWON VDS1022 and VDS1022i USB oscilloscopes"
+repository = "https://github.com/matjanss/OWNOScope"
 
 [dependencies]
 eframe = { version = "0.37", features = ["persistence"] }
@@ -53,3 +55,24 @@ opt-level = 2
 [profile.release]
 opt-level = 3
 lto = "thin"
+
+# Debian and Ubuntu package (`packaging/native.sh`). The window's libraries are loaded
+# while it runs, so that they are listed here by hand; `$auto` finds the linked ones.
+[package.metadata.deb]
+maintainer = "matjanss <77330282+matjanss@users.noreply.github.com>"
+copyright = "2026 matjanss"
+license-file = ["LICENSE", "0"]
+section = "electronics"
+priority = "optional"
+extended-description = """\
+OWNO Scope shows the traces of the OWON VDS1022 and VDS1022i USB oscilloscopes, with \
+measurements, spectrum, protocol decoding and more. It works without OWON's software."""
+depends = "$auto, libx11-6, libx11-xcb1, libxcb1, libxcursor1, libxi6, libxkbcommon0, libxkbcommon-x11-0, libwayland-client0, libwayland-egl1, libegl1, libfontconfig1"
+recommends = "libvulkan1, mesa-vulkan-drivers, libgl1-mesa-dri, xdg-desktop-portal | zenity, xdg-utils"
+suggests = "alsa-utils, gnome-session-canberra, pulseaudio-utils"
+maintainer-scripts = "packaging/linux/deb/"
+assets = [
+    ["target/release/ownoscope", "usr/bin/", "755"],
+    ["dist/stage/usr/share/**/*", "usr/share/", "644"],
+    ["dist/stage/usr/lib/udev/rules.d/*", "usr/lib/udev/rules.d/", "644"],
+]
