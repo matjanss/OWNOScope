@@ -155,12 +155,49 @@ point with an unknown signal. It:
    periods, with the trigger in the middle of the signal.
 
 Going from fast to slow means a fast signal is never mistaken for a slow, aliased one.
-A swing under 30 mV at the input counts as no signal, and so does what an idle channel
-picks up from the other one: brief spikes less than a fifth of the other signal's size.
-A channel that turns out to clip while the timebase is searched gets a wider range. If nothing changes on either
-input, your settings are left as they were. A signal that does not repeat often enough
+A swing under 30 mV at the input counts as no signal, and so does
+[crosstalk](#crosstalk-between-the-channels) from the other channel. A channel that
+turns out to clip while the timebase is searched gets a wider range. If nothing changes
+on either input, your settings are left as they were. A signal that does not repeat often enough
 gets fitted ranges but no locked timebase. Auto set goes no slower than 200 ms/div.
 Pressing the button again, or changing a setting while it runs, stops it.
+
+### Crosstalk between the channels
+
+Crosstalk is a shortcoming of the VDS1022i: a signal on one channel shows up, much
+smaller, on the other one. Measured with 3.3 V square waves on one channel, the idle
+channel showed brief spikes at their edges of up to 0.4 V peak to peak (probes and
+their ground leads may add to this). Without precautions auto set can take these spikes
+for a signal, magnify them and trigger on them.
+
+So auto set ignores a channel's trace when **both** of these hold:
+
+- it is **small**: under a fifth of the other channel's signal, peak to peak;
+- it is **spiky**: it rests at one level nearly all the time (a duty cycle under about
+  5 %, or over about 95 %).
+
+An ignored channel gets a range of 1 V/div or coarser and is not triggered on.
+
+This cannot tell crosstalk from a real signal that looks the same. With 3 V pulses on
+one channel, the other channel carries:
+
+| Other channel | Auto set |
+| --- | --- |
+| 0.8 V pulses, any duty cycle | Fitted: more than a fifth of 3 V |
+| 0.5 V square wave, 50 % duty cycle | Fitted: small, but not spiky |
+| 0.5 V pulses, 2 % duty cycle | **Ignored**, as if they were crosstalk |
+
+The sizes are compared at the scope's inputs, after the probes. A 0.8 V signal through a
+×10 probe beside a 3 V signal through a ×1 probe arrives as 0.08 V against 3 V, so
+narrow pulses of that kind are ignored too. Overshoot and ringing count towards the
+size of the large signal.
+
+To measure small, narrow pulses beside a large signal, switch off **Preferences → Auto
+set → Ignore crosstalk on an idle channel**, or set that channel's range and the trigger
+by hand: only auto set is affected. With the switch off, auto set may fit and trigger on
+crosstalk. The switch also applies to auto set asked for by
+[remote control](../advanced/remote-control.md) of the window; `--autoset` and `--mcp`
+without a window always ignore crosstalk.
 
 ## Following the signal
 

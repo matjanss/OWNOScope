@@ -274,6 +274,12 @@ not wait for it.
 
 <!-- added per feature below -->
 
+### Crosstalk switch (2026-12-03)
+Unit tests only, not tried on the scope.
+- [ ] A 1 kHz signal on CH2, CH1 idle: with Preferences → Auto set → "Ignore crosstalk on
+      an idle channel" on, auto set triggers on CH2 and leaves CH1 coarse; off, CH1 may
+      be magnified and triggered on.
+
 ### Small signals (run 26, 2026-12-03)
 The ranges from 5 to 50 mV/div have not been compared with each other: the generator's
 smallest signal is too large. With a divider of 10 kΩ from a generator output and 100 Ω

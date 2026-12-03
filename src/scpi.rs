@@ -339,6 +339,7 @@ impl Instrument {
     fn auto_set(&mut self) -> Result<String, String> {
         let start = Instant::now();
         let mut auto = AutoSet::start(self.settings(), Duration::ZERO);
+        auto.ignore_crosstalk = self.shared.ignore_crosstalk.load(Ordering::Relaxed);
         let mut seen = self.latest().map_or(0, |f| f.seq);
         let wanted = auto.wanted;
         self.change(|s| *s = wanted);

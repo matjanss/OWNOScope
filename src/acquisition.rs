@@ -190,6 +190,8 @@ pub struct Shared {
     pub single_done: AtomicBool,
     /// Remote control has changed the settings: the window has to take them over.
     pub remote_changed: AtomicBool,
+    /// The preference of the same name in auto set, for remote control.
+    pub ignore_crosstalk: AtomicBool,
     /// Request to capture without waiting for the trigger (Normal and Single).
     pub force: AtomicBool,
     /// The level asked of the multi port, when it puts out the mask test's result or
@@ -224,6 +226,7 @@ impl Shared {
             waiting: AtomicBool::new(false),
             single_done: AtomicBool::new(false),
             remote_changed: AtomicBool::new(false),
+            ignore_crosstalk: AtomicBool::new(true),
             force: AtomicBool::new(false),
             multi_high: AtomicBool::new(false),
             demo_scene: Mutex::default(),

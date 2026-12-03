@@ -2554,3 +2554,9 @@ C’est la dernière version.
 
 Checking…
 Vérification…
+
+Ignore crosstalk on an idle channel
+Ignorer la diaphonie sur une voie au repos
+
+A trace that rests nearly all the time and is under a fifth of the other channel's signal gets no range or trigger of its own. Switch this off if you measure small, narrow pulses beside a large signal.
+Une trace qui reste au repos presque tout le temps et fait moins d'un cinquième du signal de l'autre voie ne reçoit ni calibre ni déclenchement propre. Désactivez ceci pour mesurer de petites impulsions étroites à côté d'un grand signal.

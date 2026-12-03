@@ -107,6 +107,8 @@ box on top (typing finds the sections that mention a word):
   the decoders and some result texts, saved files, reports and remote commands stay
   English.
 - **Files**: the folder where file dialogs start.
+- **Auto set**: whether it
+  [ignores crosstalk on an idle channel](acquisition.md#crosstalk-between-the-channels).
 - **Computer & remote**: keep the screen awake while the scope runs (stops the computer
   blanking the screen while the scope is connected and not stopped), and
   [remote control](../advanced/remote-control.md).

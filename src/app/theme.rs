@@ -534,6 +534,15 @@ impl OscApp {
                     }
                 });
             }
+            Section::AutoSet => {
+                ui_kit::toggle_row(ui, pal, &mut self.s.ignore_crosstalk, tr("Ignore crosstalk on an idle channel"));
+                ui.label(
+                    RichText::new(tr("A trace that rests nearly all the time and is under a fifth of the other \
+                                      channel's signal gets no range or trigger of its own. Switch this off if \
+                                      you measure small, narrow pulses beside a large signal."))
+                    .weak(),
+                );
+            }
             Section::Computer => {
                 ui_kit::toggle_row(
                     ui,
@@ -586,19 +595,21 @@ pub(super) enum Section {
     Appearance,
     Language,
     Files,
+    AutoSet,
     Computer,
     About,
 }
 
 impl Section {
-    pub(super) const ALL: [Section; 5] =
-        [Section::Appearance, Section::Language, Section::Files, Section::Computer, Section::About];
+    pub(super) const ALL: [Section; 6] =
+        [Section::Appearance, Section::Language, Section::Files, Section::AutoSet, Section::Computer, Section::About];
 
     pub(super) fn label(self) -> &'static str {
         match self {
             Section::Appearance => "Appearance",
             Section::Language => "Language",
             Section::Files => "Files",
+            Section::AutoSet => "Auto set",
             Section::Computer => "Computer & remote",
             Section::About => "About OWNO Scope",
         }
@@ -610,6 +621,7 @@ impl Section {
             Section::Appearance => "theme dark light accent colour color density compact size scale zoom screen",
             Section::Language => "language deutsch german français french english",
             Section::Files => "folder directory captures screenshots reports dialog",
+            Section::AutoSet => "auto set crosstalk cross-talk idle channel trigger pulses",
             Section::Computer => "awake sleep screen remote scpi tcp port network",
             Section::About => "version licence license credits reset update release new download github network",
         }

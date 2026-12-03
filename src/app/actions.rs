@@ -14,7 +14,8 @@ impl OscApp {
             self.close_capture();
             self.s.settings.running = true;
         }
-        let auto = AutoSet::start(self.s.settings, self.started.elapsed());
+        let mut auto = AutoSet::start(self.s.settings, self.started.elapsed());
+        auto.ignore_crosstalk = self.s.ignore_crosstalk;
         self.s.settings = auto.wanted;
         self.auto = Some(auto);
         self.message = Some(tr("Auto set: looking for the signal…").into());
