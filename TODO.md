@@ -59,10 +59,6 @@ spoil the factory values.
 Not yet in a run.
 
 ## Platforms and project
-- [ ] Bug: an unknown option (`ownoscope --version`) is ignored and the window opens;
-      there is no `--version`
-- [ ] Bug: output cut off by a pipe panics (`ownoscope --autoset --demo | head -1`:
-      "failed printing to stdout: Broken pipe")
 - [ ] Verify USB access on Windows with WinUSB
 - [ ] Signing and notarizing for macOS
 

@@ -3,7 +3,9 @@
 [Manual](../README.md) › Command line
 
 The program opens its window when started without options. With options it can also do
-a job without the window, for scripts and test benches. `ownoscope --help` lists them.
+a job without the window, for scripts and test benches. `ownoscope --help` lists them and
+`ownoscope --version` (or `-V`) prints the version. An argument the window does not know
+is refused (exit code 2).
 
 On macOS the program sits inside the app:
 `"OWNO Scope.app/Contents/MacOS/ownoscope"`. When built from source it is
