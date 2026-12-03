@@ -76,3 +76,38 @@ assets = [
     ["dist/stage/usr/share/**/*", "usr/share/", "644"],
     ["dist/stage/usr/lib/udev/rules.d/*", "usr/lib/udev/rules.d/", "644"],
 ]
+
+# Fedora, openSUSE and relatives (`packaging/native.sh`). Libraries are named by their
+# file names, which these distributions all provide, whatever they call the packages.
+# The linked ones are found by cargo-generate-rpm; the others are loaded while the
+# window runs.
+[package.metadata.generate-rpm]
+post_install_script = "packaging/linux/after-install.sh"
+assets = [
+    { source = "target/release/ownoscope", dest = "/usr/bin/ownoscope", mode = "755" },
+    { source = "dist/stage/usr/share/**/*", dest = "/usr/share/", mode = "644" },
+    { source = "dist/stage/usr/lib/udev/rules.d/*", dest = "/usr/lib/udev/rules.d/", mode = "644" },
+]
+
+[package.metadata.generate-rpm.requires]
+"libX11.so.6()(64bit)" = "*"
+"libX11-xcb.so.1()(64bit)" = "*"
+"libxcb.so.1()(64bit)" = "*"
+"libXcursor.so.1()(64bit)" = "*"
+"libXi.so.6()(64bit)" = "*"
+"libxkbcommon.so.0()(64bit)" = "*"
+"libxkbcommon-x11.so.0()(64bit)" = "*"
+"libwayland-client.so.0()(64bit)" = "*"
+"libwayland-egl.so.1()(64bit)" = "*"
+"libEGL.so.1()(64bit)" = "*"
+"libfontconfig.so.1()(64bit)" = "*"
+
+[package.metadata.generate-rpm.recommends]
+"libvulkan.so.1()(64bit)" = "*"
+mesa-vulkan-drivers = "*"
+mesa-dri-drivers = "*"
+xdg-desktop-portal = "*"
+xdg-utils = "*"
+
+[package.metadata.generate-rpm.suggests]
+alsa-utils = "*"
