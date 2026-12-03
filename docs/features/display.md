@@ -101,8 +101,9 @@ box on top (typing finds the sections that mention a word):
 - **Appearance**: theme (dark, light or following the system); keep the scope screen dark
   when the theme is light; the **accent colour** for selection and focus (Lime, Blue,
   Orange, Grey; each has a tuned dark and light version); **density** (Compact or
-  Comfortable); the size of the window (automatic, or 80 to 150 %). Dark and light each
-  have their own trace colours.
+  Comfortable); the size of the window (automatic, or 80 to 150 %: **−** and **+**
+  step by 5 %, and a size picked on the slider applies when you let go). Dark and light
+  each have their own trace colours.
 - **Language**: English, German or French. The log, error details, the status lines of
   the decoders and some result texts, saved files, reports and remote commands stay
   English.

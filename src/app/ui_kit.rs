@@ -209,7 +209,15 @@ pub(super) fn rail_separator(ui: &mut Ui, pal: &Palette) {
     ui.painter().hline(rect.x_range(), rect.center().y, Stroke::new(1.0, pal.line2));
 }
 
-fn square_button(ui: &mut Ui, pal: &Palette, icon: &str, tip: &str, lit: bool, side: f32, size: f32) -> Response {
+pub(super) fn square_button(
+    ui: &mut Ui,
+    pal: &Palette,
+    icon: &str,
+    tip: &str,
+    lit: bool,
+    side: f32,
+    size: f32,
+) -> Response {
     let (rect, response) = ui.allocate_exact_size(vec2(side, side), Sense::click());
     let hover = response.hovered() || response.has_focus();
     if ui.is_rect_visible(rect) {
