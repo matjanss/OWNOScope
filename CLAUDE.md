@@ -29,7 +29,9 @@ on FreeBSD.
   unoptimised on slow runners: tests must not depend on speed (try with
   `CARGO_PROFILE_DEV_OPT_LEVEL=0 taskset -c 0,1 cargo test`). Existing tag: `gh workflow run release -f tag=vX.Y.Z`.
   `gh workflow run release --ref <branch>` (no tag) only builds and packages, publishing
-  nothing. The packages are made by `packaging/package.sh <platform>`, into `dist/`
+  nothing. The packages are made by `packaging/package.sh <platform>`, the native ones by
+  `packaging/native.sh <platform>`, into `dist/` (`dist/` may hold the user's own builds:
+  look before removing anything)
 
 ## Layout
 - `src/vds1022.rs` USB protocol, flash/calibration parsing, FPGA upload, data frames;
@@ -230,6 +232,13 @@ tests still to be done.
 `cargo build --release --features libusb` uses the system's libusb
 (`libusb-1.0-0-dev`); without that package add `,rusb/vendored`, which builds libusb
 from the crate's source. CI builds only the default features.
+
+## Package test machines
+`~/.cache/ownoscope-vms/` (Ubuntu 26.04 and Fedora 44 images, 2.6 GB): `start.sh <image in
+images/> [scope]` boots a fresh one (changes are dropped at the next start), `vmssh` runs
+a command in it, `vmssh poweroff` ends it. The login key goes in as a systemd credential
+(the seed disk's cloud-init files arrive garbled). One machine at a time. Locally built
+packages need this computer's glibc, so they install only on such new systems.
 
 ## Type checks for the other systems
 `cargo clippy --all-targets --target x86_64-pc-windows-gnu` (or `aarch64-apple-darwin`)

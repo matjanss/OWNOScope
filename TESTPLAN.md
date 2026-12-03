@@ -24,6 +24,11 @@ and those that need you, the scope and some signals (section "Your tests").
 | 2026-11-29 | `cargo test`: 56 tests, including rise time and trigger position with averaging | Pass |
 | 2026-12-03 | Run 28: `cargo test` (404), clippy, fmt. Build-only release run on the branch: all five systems built, nothing published. ARM package: aarch64, glibc 2.35; macOS app has its `.icns`; all seven icon sizes are in the Windows `.exe` | Pass |
 | 2026-12-03 | Run 28: FreeBSD package in the virtual machine: `--autoset --demo` works, `install-desktop-entry.sh` installs the entry and both icons | Pass |
+| 2026-12-03 | Run 29, locally built: `.deb` on a bare Ubuntu 26.04 virtual machine: `apt install` pulls the libraries, `--autoset --demo` and a window on Xvfb work, `desktop-file-validate` passes, removing leaves nothing | Pass |
+| 2026-12-03 | Run 29: the same `.deb` with the scope passed through: an ordinary user got "permission denied" before; installing opened up the plugged-in scope and `--probe` captured | Pass |
+| 2026-12-03 | Run 29: `.rpm` on Fedora 44: the same checks as the `.deb` (not with the scope); removing at first left empty manual folders, fixed | Pass |
+| 2026-12-03 | Run 29: `.pkg` in the FreeBSD 15.1 machine: `pkg install ./…` fetches missing libraries (`pkg add` does not), `--autoset --demo` and a window on Xvfb work, removing leaves nothing. Without any font the font thread panicked: `dejavu` added to the dependencies | Pass |
+| 2026-12-03 | Run 29: `cargo test` (404), clippy, fmt; the installed manual's 199 relative links resolve | Pass |
 | 2026-12-03 | Run 28: Linux windows give the app id `OWNOScope` (Wayland and X11 class), as in the desktop entry; the X11 window carries a 256×256 icon | Pass |
 | 2026-12-01 | Run 8: `cargo test` (333 tests), `cargo clippy --all-targets`, `--bench` on the scope (140 of 140) | Pass |
 | 2026-12-01 | Run 12: `cargo test` (342), `--bench k-line` 2 of 2, `--bench uart` all | Pass |
@@ -276,6 +281,13 @@ not wait for it.
 ## Your tests
 
 <!-- added per feature below -->
+
+### Native packages (run 29, 2026-12-03)
+- [ ] Build-only release run (see TODO.md, run 29): `.deb`, `.rpm`, `.pkg` come out;
+      `dpkg-deb -I` shows `libc6 (>= 2.35)` or older, ARM ones say `arm64` / `aarch64`.
+- [ ] On a desktop: install the `.deb` (or `.rpm`); icon in the menu, dock and window;
+      the scope opens without further steps.
+- [ ] Raspberry Pi: the ARM `.deb` in place of unpacking (see below).
 
 ### Packages and icons (run 28, 2026-12-03)
 - [ ] Raspberry Pi 4, 64-bit Raspberry Pi OS (in use on 2026-12-03, to be tried later):

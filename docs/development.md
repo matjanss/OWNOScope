@@ -116,3 +116,11 @@ branch: nothing is published, and the packages are kept with the run
 
 `packaging/package.sh <platform>` makes the package of the system it runs on from the
 release build, into `dist/`; the release workflow uses it for every system.
+
+`packaging/native.sh <platform>` makes the native packages beside it: `.deb` and `.rpm`
+on Linux (`cargo install cargo-deb cargo-generate-rpm`; the workflow pins their
+versions), `.pkg` on FreeBSD. What they install is laid out by `packaging/stage.sh`;
+what they depend on is listed by hand, in `Cargo.toml` and in `native.sh`, because the
+window loads its libraries while it runs: a new library has to be added there. Packages
+built on a new distribution need its glibc, so release ones come from the oldest
+runners.

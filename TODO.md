@@ -35,6 +35,15 @@ ask first), any Ubuntu and Fedora machines, and `target/` if wanted.
 
 ### Run 29: native packages
 Made by the release workflow, in this order; keep the `.tar.gz`. See "Packaging notes".
+**State (2026-12-03): built, and tried with locally built packages (results in
+TESTPLAN.md), on branch `feat/run-29-native-packages`, not merged.** The session was not
+permitted to push the branch. Left to do, then tick the items, move the run to DONE.md
+and merge:
+- `git push -u origin feat/run-29-native-packages`, then
+  `gh workflow run release --ref feat/run-29-native-packages` (publishes nothing)
+- check that all jobs pass (never run yet: the workflow's new steps, the ARM packages,
+  `pkg rquery` in the CI's FreeBSD machine) and look at the packages
+  (`gh run download <run>`); try the x86-64 ones from there on Ubuntu 22.04 or newer
 - [ ] `.deb` for x86-64 and ARM (`cargo-deb`); list the libraries loaded at run time
       by hand
 - [ ] `.rpm` (`cargo-generate-rpm`)
@@ -87,10 +96,12 @@ spoil the factory values.
 Not yet in a run.
 
 ## Platforms and project
+- [ ] Bug: output cut off by a pipe panics (`ownoscope --autoset --demo | head -1`:
+      "failed printing to stdout: Broken pipe")
 - [ ] Verify USB access on Windows with WinUSB
 - [ ] Signing and notarizing for macOS
 
-### Packaging notes (planned 2026-12-03; nothing built)
+### Packaging notes (planned 2026-12-03; native packages built in run 29)
 Under `/usr` on Linux, `/usr/local` on FreeBSD:
 - program in `bin/`
 - `packaging/linux/OWNOScope.desktop` in `share/applications/`, the PNG and SVG icons in
@@ -104,6 +115,10 @@ Under `/usr` on Linux, `/usr/local` on FreeBSD:
 beside it.
 Fonts, pictures and languages are compiled in. User files (settings, calibration,
 firmware) stay where they are, in `~/.local/share/ownoscope/`: do not move them.
+For run 30: the files are named `ownoscope-<version>-<platform>.deb`, `.rpm`, `.pkg`.
+FreeBSD needs `pkg install ./file.pkg` (`pkg add` fetches no dependencies) and
+`service devd restart`; the `.deb` and `.rpm` reload the udev rules themselves. Test
+machines for Ubuntu and Fedora are described in CLAUDE.md.
 Not planned: AppImage (installs no menu entry or USB rule), Flatpak (cannot install
 the rule; USB access from its sandbox is awkward). Distribution repositories and
 FreeBSD ports maybe later. Update `docs/installation.md` with the packages.

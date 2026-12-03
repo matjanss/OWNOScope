@@ -6,7 +6,7 @@ Setting up takes three steps:
 
 1. [Get the program](#get-the-program), as a package or by building it.
 2. [Allow access to the USB device](#usb-access), which most systems other than macOS
-   need.
+   need. The `.deb`, `.rpm` and FreeBSD `.pkg` packages set this up themselves.
 3. Start it with the scope plugged in and let it fetch the
    [FPGA firmware](#fpga-firmware) once.
 
@@ -19,13 +19,20 @@ Each [release](https://github.com/matjanss/OWNOScope/releases) has these package
 | System | Package |
 | --- | --- |
 | macOS, Apple silicon | `ownoscope-<version>-macos-arm64.zip` |
-| Linux, x86-64 | `ownoscope-<version>-linux-x86_64.tar.gz` |
-| Linux, 64-bit ARM (Raspberry Pi) | `ownoscope-<version>-linux-aarch64.tar.gz` |
+| Linux, x86-64 | `ownoscope-<version>-linux-x86_64.deb`, `.rpm` or `.tar.gz` |
+| Linux, 64-bit ARM (Raspberry Pi) | `ownoscope-<version>-linux-aarch64.deb`, `.rpm` or `.tar.gz` |
 | Windows, x86-64 | `ownoscope-<version>-windows-x86_64.zip` |
-| FreeBSD 15, x86-64 | `ownoscope-<version>-freebsd15-x86_64.tar.gz` |
+| FreeBSD 15, x86-64 | `ownoscope-<version>-freebsd15-x86_64.pkg` or `.tar.gz` |
 
 `SHA256SUMS`, next to them, holds their checksums. On Linux,
 `sha256sum --check --ignore-missing SHA256SUMS` checks the files you downloaded.
+
+Releases up to 0.4.0 have no `.deb`, `.rpm` or `.pkg` packages.
+
+On Linux and FreeBSD take the native package where there is one for your system: it adds
+OWNO Scope to the applications menu, sets up [USB access](#usb-access), installs this
+manual (in `share/doc/ownoscope/`) and can be removed again by the system's package
+tool. The `.tar.gz` is for other systems and for trying the program without installing.
 
 ### macOS
 
@@ -41,11 +48,28 @@ Settings → Privacy & Security → "Open Anyway", or remove the download mark f
 
 ### Linux
 
-Unpack and start `ownoscope`. Set up [USB access](#linux-1) before the scope can be
+On Debian, Ubuntu, Raspberry Pi OS and relatives, in the download folder:
+
+    sudo apt install ./ownoscope-<version>-linux-x86_64.deb
+
+On Fedora and relatives:
+
+    sudo dnf install ./ownoscope-<version>-linux-x86_64.rpm
+
+On 64-bit ARM the names end in `linux-aarch64`. Then start OWNO Scope from the menu, or
+`ownoscope` in a terminal. Remove it with `sudo apt remove ownoscope` or
+`sudo dnf remove ownoscope`. If you added a menu entry earlier with
+`install-desktop-entry.sh`, delete `~/.local/share/applications/OWNOScope.desktop`: it
+hides the installed one and starts the old program.
+
+The `.rpm` names the libraries it needs by file name, so that it should also install on
+openSUSE; that has not been tried.
+
+With the `.tar.gz`: unpack and start `ownoscope`. Set up [USB access](#linux-1) before the scope can be
 opened.
 
-The ARM package is for 64-bit systems with glibc 2.35 or newer, such as Raspberry Pi OS
-(64-bit) Bookworm. It **has not been tried on a Raspberry Pi** yet.
+The ARM packages are for 64-bit systems with glibc 2.35 or newer, such as Raspberry Pi OS
+(64-bit) Bookworm. They **have not been tried on a Raspberry Pi** yet.
 
 To add OWNO Scope with its icon to the applications menu, run this in the unpacked
 folder (Wayland shows a window's icon only for programs installed this way):
@@ -63,9 +87,19 @@ scope needs the [WinUSB driver](#windows-1).
 
 ### FreeBSD
 
-**Little tried** (see [what has been tested](about.md#what-has-been-tested)). Unpack and
-start `ownoscope`. As on [Linux](#linux), `./install-desktop-entry.sh` in the unpacked
+**Little tried** (see [what has been tested](about.md#what-has-been-tested)). With the
+package, as root, in the download folder:
+
+    pkg install ./ownoscope-<version>-freebsd15-x86_64.pkg
+    service devd restart
+
+Use `pkg install` with the `./`: `pkg add` does not fetch the libraries the program
+needs. Then plug the scope in (again). Remove the program with `pkg delete ownoscope`.
+
+With the `.tar.gz`: unpack and start `ownoscope`. As on [Linux](#linux), `./install-desktop-entry.sh` in the unpacked
 folder adds it with its icon to the applications menu.
+
+With either:
 
 - A desktop normally has what the window needs: the X11 or Wayland libraries,
   `libxkbcommon` and Mesa.
@@ -83,6 +117,8 @@ Nothing to install.
 
 ### Linux
 
+The `.deb` and `.rpm` packages do this themselves. Otherwise:
+
 Ordinary users may not open USB devices by themselves. Add a rule for the scope, then
 unplug it and plug it in again:
 
@@ -98,6 +134,8 @@ Newer kernels attach a serial port driver to the scope. The program detaches it 
 itself; there is nothing to do about that.
 
 ### FreeBSD
+
+The `.pkg` package brings the file; only `service devd restart` is left to do. Otherwise:
 
 Only root may open USB devices. To let every user open the scope, copy
 `ownoscope.conf` (in the unpacked package, and in `packaging/freebsd/` in the source)
