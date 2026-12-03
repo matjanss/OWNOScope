@@ -3,6 +3,15 @@
 Finished runs and items, moved here from [TODO.md](TODO.md), which explains the tags.
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 
+## Run 29: native packages (2026-12-03, branch `feat/run-29-native-packages`)
+Made by the release workflow beside the `.tar.gz`; the CI's x86-64 and FreeBSD packages
+were installed and used with the scope (virtual machines). The ARM ones are **not run**.
+What to try: "Native packages" under "Your tests" in TESTPLAN.md.
+- [x] `.deb` for x86-64 and ARM (`cargo-deb`), the libraries loaded at run time listed
+      by hand
+- [x] `.rpm` (`cargo-generate-rpm`)
+- [x] FreeBSD package (`pkg create`), tried in the virtual machine
+
 ## Run 28: packaging groundwork, ARM and icons (2026-12-03, branch `feat/run-28-packaging`)
 What to try: "Packages and icons" under "Your tests" in TESTPLAN.md.
 - [x] One packaging script for all systems, used by every release job

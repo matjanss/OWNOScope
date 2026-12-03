@@ -29,12 +29,9 @@ workflow (user, 2026-12-03). Virtual machines for trying packages may be downloa
 (Ubuntu, Fedora); give them little memory, as the FreeBSD one has (see "FreeBSD
 notes"), or the computer runs out.
 
-### Run 29: native packages
-Made by the release workflow, in this order; keep the `.tar.gz`. See "Packaging notes".
-- [ ] `.deb` for x86-64 and ARM (`cargo-deb`); list the libraries loaded at run time
-      by hand
-- [ ] `.rpm` (`cargo-generate-rpm`)
-- [ ] FreeBSD package (`pkg create`), tried in the virtual machine
+Disk space (user, 2026-12-03): reuse the existing FreeBSD virtual machine for runs 29
+and 30. **Clean up afterwards**: that machine's `vm.qcow2` and `.qcow2.xz` (about 17 GB;
+ask first), any Ubuntu and Fedora machines, and `target/` if wanted.
 
 ### Run 30: install script
 - [ ] One-line install script for Linux and FreeBSD, as
@@ -83,10 +80,12 @@ spoil the factory values.
 Not yet in a run.
 
 ## Platforms and project
+- [ ] Bug: output cut off by a pipe panics (`ownoscope --autoset --demo | head -1`:
+      "failed printing to stdout: Broken pipe")
 - [ ] Verify USB access on Windows with WinUSB
 - [ ] Signing and notarizing for macOS
 
-### Packaging notes (planned 2026-12-03; nothing built)
+### Packaging notes (planned 2026-12-03; native packages built in run 29, see DONE.md)
 Under `/usr` on Linux, `/usr/local` on FreeBSD:
 - program in `bin/`
 - `packaging/linux/OWNOScope.desktop` in `share/applications/`, the PNG and SVG icons in
@@ -100,6 +99,10 @@ Under `/usr` on Linux, `/usr/local` on FreeBSD:
 beside it.
 Fonts, pictures and languages are compiled in. User files (settings, calibration,
 firmware) stay where they are, in `~/.local/share/ownoscope/`: do not move them.
+For run 30: the files are named `ownoscope-<version>-<platform>.deb`, `.rpm`, `.pkg`.
+FreeBSD needs `pkg install ./file.pkg` (`pkg add` fetches no dependencies) and
+`service devd restart`; the `.deb` and `.rpm` reload the udev rules themselves. Test
+machines for Ubuntu and Fedora are described in CLAUDE.md.
 Not planned: AppImage (installs no menu entry or USB rule), Flatpak (cannot install
 the rule; USB access from its sandbox is awkward). Distribution repositories and
 FreeBSD ports maybe later. Update `docs/installation.md` with the packages.

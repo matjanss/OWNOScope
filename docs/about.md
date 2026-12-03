@@ -58,11 +58,11 @@ means tried on that scope, with signals from the
 
 | System | State |
 | --- | --- |
-| Linux (x86-64) | Developed and tested here |
+| Linux (x86-64) | Developed and tested here. The `.deb` was installed on Ubuntu 26.04 and the `.rpm` on Fedora 44 (virtual machines, both with the scope) |
 | Linux (64-bit ARM, Raspberry Pi) | Builds and passes its automated tests. **Not run on a Raspberry Pi** |
 | macOS (Apple silicon) | Release 0.1.0 confirmed working with a scope |
 | Windows | Builds and passes its automated tests. **Not tried with a scope** |
-| FreeBSD 15 | Tried in a virtual machine with the scope passed through. The packaged program runs there without the window. **Not used on a real desktop** |
+| FreeBSD 15 | Tried in a virtual machine with the scope passed through. The `.pkg` installs there, lets an ordinary user open the scope, and the program draws its window on a virtual screen. **Not used on a real desktop** |
 
 ### Functions not fully proven
 
