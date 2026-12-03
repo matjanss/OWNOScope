@@ -30,23 +30,8 @@ workflow (user, 2026-12-03). Virtual machines for trying packages may be downloa
 notes"), or the computer runs out.
 
 Disk space (user, 2026-12-03): reuse the existing FreeBSD virtual machine for runs 29
-and 30. **Clean up afterwards**: that machine's `vm.qcow2` and `.qcow2.xz` (about 17 GB;
+and 30 (both done: the cleaning up is due). **Clean up afterwards**: that machine's `vm.qcow2` and `.qcow2.xz` (about 17 GB;
 ask first), any Ubuntu and Fedora machines, and `target/` if wanted.
-
-### Run 30: install script
-- [ ] One-line install script for Linux and FreeBSD, as
-      `curl -fsSL https://github.com/matjanss/OWNOScope/releases/latest/download/install.sh | sh`.
-      It is attached to each release and installs that release's version (user,
-      2026-12-03). Finds system and processor, downloads, checks against `SHA256SUMS`,
-      installs program, menu entry, icons, manual and the udev or devd rule, and reloads
-      the rules. Installs the native package where there is one, else the `.tar.gz` into
-      `/usr/local`. Says what it will do before it asks for `sudo` / `doas`; uses it only
-      for those steps. Can uninstall, and running it again updates; user files are left
-      alone. Warns about an older per-user menu entry from `install-desktop-entry.sh`,
-      which would hide the installed one and start the old program. POSIX `sh`, the
-      whole of it in a function called on the last line (a cut-off download then runs
-      nothing). Before the release it is tried against files from a build-only run (a
-      setting for the download address)
 
 ### Run 31: documentation review (with the user)
 - [ ] `docs/installation.md` around the one-liner and the packages, with how to read the
@@ -58,6 +43,8 @@ ask first), any Ubuntu and Fedora machines, and `target/` if wanted.
 - [ ] `docs/about.md` (what has been tested), `README.md`, `docs/troubleshooting.md`
 
 ### Release 0.5.0 (last, only when the user says so)
+- [ ] Before it: a build-only run, to see that its `linux-x86_64` files hold
+      `install.sh` with the version filled in (the workflow step of run 30 has not run)
 - [ ] Release; then try the one-liner against it and see the new-version notice from a
       0.4.0 build
 
@@ -99,10 +86,11 @@ Under `/usr` on Linux, `/usr/local` on FreeBSD:
 beside it.
 Fonts, pictures and languages are compiled in. User files (settings, calibration,
 firmware) stay where they are, in `~/.local/share/ownoscope/`: do not move them.
-For run 30: the files are named `ownoscope-<version>-<platform>.deb`, `.rpm`, `.pkg`.
-FreeBSD needs `pkg install ./file.pkg` (`pkg add` fetches no dependencies) and
-`service devd restart`; the `.deb` and `.rpm` reload the udev rules themselves. Test
-machines for Ubuntu and Fedora are described in CLAUDE.md.
+The files are named `ownoscope-<version>-<platform>.deb`, `.rpm`, `.pkg`; the install
+script (`packaging/install.sh`) builds these names. FreeBSD needs `pkg install ./file.pkg`
+(`pkg add` fetches no dependencies) and `service devd restart`; the `.deb` and `.rpm`
+reload the udev rules themselves. Test machines for Ubuntu and Fedora are described in
+CLAUDE.md.
 Not planned: AppImage (installs no menu entry or USB rule), Flatpak (cannot install
 the rule; USB access from its sandbox is awkward). Distribution repositories and
 FreeBSD ports maybe later. Update `docs/installation.md` with the packages.

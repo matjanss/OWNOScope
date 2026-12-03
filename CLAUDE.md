@@ -31,7 +31,8 @@ on FreeBSD.
   `gh workflow run release --ref <branch>` (no tag) only builds and packages, publishing
   nothing. The packages are made by `packaging/package.sh <platform>`, the native ones by
   `packaging/native.sh <platform>`, into `dist/` (`dist/` may hold the user's own builds:
-  look before removing anything)
+  look before removing anything). `packaging/install.sh` is the one-line install script
+  of the release (`docs/development.md` says how to try it)
 
 ## Layout
 - `src/vds1022.rs` USB protocol, flash/calibration parsing, FPGA upload, data frames;

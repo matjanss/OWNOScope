@@ -335,11 +335,12 @@ do_install() {
     [ -z "$has_tar" ] || [ "$kind" != pkg ] || remove_tar
     # No questions from the package tools: their input is this script.
     case $kind in
-        deb) $root apt-get install -y --allow-downgrades "$work/$file" < /dev/null ||
-            fail "apt could not install it (if packages were not found, run 'sudo apt update' and try again)" ;;
-        rpm) $root dnf install -y "$work/$file" < /dev/null || fail "dnf could not install it" ;;
+        deb) $root env DEBIAN_FRONTEND=noninteractive apt-get install -y --allow-downgrades \
+            "$work/$file" < /dev/null ||
+            fail "apt could not install it, see above (if packages were not found, run 'sudo apt update' first)" ;;
+        rpm) $root dnf install -y "$work/$file" < /dev/null || fail "dnf could not install it, see above" ;;
         pkg) $root env ASSUME_ALWAYS_YES=yes pkg install -y "$work/$file" < /dev/null ||
-            fail "pkg could not install it" ;;
+            fail "pkg could not install it, see above" ;;
         tar) $root sh -c "$COPY" sh "$work/stage" "$LIST" ;;
     esac
     case $kind in
@@ -369,8 +370,10 @@ do_uninstall() {
     say "Your settings, calibration, firmware and files stay."
     if [ -n "$has_package" ]; then
         case $kind_installed in
-            deb) $root apt-get remove -y ownoscope < /dev/null ;;
-            rpm) $root dnf remove -y ownoscope < /dev/null ;;
+            deb) $root env DEBIAN_FRONTEND=noninteractive apt-get remove -y ownoscope < /dev/null ;;
+            # Without the setting dnf would also remove the libraries, unasked.
+            rpm) $root dnf remove -y --setopt=clean_requirements_on_remove=False ownoscope \
+                < /dev/null ;;
             pkg) $root pkg delete -y ownoscope < /dev/null ;;
         esac
     fi

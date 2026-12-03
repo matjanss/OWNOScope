@@ -3,6 +3,15 @@
 Finished runs and items, moved here from [TODO.md](TODO.md), which explains the tags.
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 
+## Run 30: install script (2026-12-03, branch `feat/run-30-install-script`)
+Tried on Ubuntu, Fedora and FreeBSD virtual machines with files of a build-only run; not
+yet against a real release, and the workflow step that attaches the script has not run.
+What to try: "Install script" under "Your tests" in TESTPLAN.md.
+- [x] One-line install script for Linux and FreeBSD (`packaging/install.sh`), attached to
+      each release: native package or `.tar.gz` into `/usr/local`, checksum check, says
+      what it does before `sudo` / `doas`, uninstall, update, warning about an older
+      per-user menu entry
+
 ## Run 29: native packages (2026-12-03, branch `feat/run-29-native-packages`)
 Made by the release workflow beside the `.tar.gz`; the CI's x86-64 and FreeBSD packages
 were installed and used with the scope (virtual machines). The ARM ones are **not run**.

@@ -114,6 +114,12 @@ release on GitHub. A failing FreeBSD build does not hold back the others.
 branch: nothing is published, and the packages are kept with the run
 (`gh run download <run>`). Nothing else starts a cross-platform build.
 
+`packaging/install.sh` is the one-line install script. `package.sh linux-x86_64` writes
+`dist/install.sh`, with the version filled in, which is attached to the release. To try it,
+put the packages and a `SHA256SUMS` of them in one folder, serve it, and set
+`OWNOSCOPE_DOWNLOAD` to its address:
+`curl -fsSL <address>/install.sh | OWNOSCOPE_DOWNLOAD=<address> sh`.
+
 `packaging/package.sh <platform>` makes the package of the system it runs on from the
 release build, into `dist/`; the release workflow uses it for every system.
 

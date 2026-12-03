@@ -39,6 +39,10 @@ and those that need you, the scope and some signals (section "Your tests").
 | 2026-12-01 | Run 15: `cargo test` (369), `arecord` null device (`cargo test arecord -- --ignored`), screenshots of the phosphor view with a WAV file and of the sound source | Pass |
 | 2026-12-01 | Full `--bench` after run 15: 145 of 147. "can extended" (known to be shaky) and "auto ranging" (once: a change to settings that fitted). Alone, of the runs that opened the scope, "can extended" passed 9 of 11 and "auto ranging" 8 of 8; 5 of 24 starts in quick succession ended in "device disconnected" | Known cases |
 | 2026-12-01 | Run 13: `cargo test` (337 tests: every text has a German and a French entry, the window draws in each language), screenshots in both | Pass |
+| 2026-12-03 | Run 30, install script (files of build-only run 47082272251, `install.sh` filled in by hand, served from this computer), Ubuntu 26.04 virtual machine with the scope: as an ordinary user install, `--probe`, again, uninstall, `--tar` and its update while the program runs, `.tar.gz` to `.deb`, desktop file valid; refusals (wrong checksum, missing file, no terminal for the password) install nothing; password typed at `sudo`'s prompt through the pipe; `shellcheck` notes only the two quoted root scripts (meant) | Pass |
+| 2026-12-03 | Run 30, Fedora 44: install with the scope (`--probe`), again, uninstall, `--tar`, `.tar.gz` to `.rpm`. `dnf -y` at first removed 166 libraries with the program; now only the program goes | Pass |
+| 2026-12-03 | Run 30, FreeBSD 15.1: as an ordinary user with `doas` and `fetch`, and as root with base tools only: install, again, update to a stand-in 0.4.1, `--tar`, `.tar.gz` to `.pkg`, uninstall; after plugging the scope in an ordinary user's `--probe` captures | Pass |
+| 2026-12-03 | Run 30: with stand-in `uname` and `getconf`: ARM picks the `aarch64` files; 32-bit, old glibc, other processors, FreeBSD 14 and macOS are refused; a script cut off in its last line runs nothing. `cargo test` (404), clippy, fmt. **Not run:** the workflow step that attaches `install.sh` | Pass |
 
 | 2026-11-29 | `cargo test`: 65 tests, including force trigger, inverted channel range, math readings and noise, negative duty, keyboard shortcuts | Pass |
 | 2026-11-29 | `cargo test`: 70 tests, including conversion to amps, math units, a capture following a new sensitivity, amps in CSV, window with a current channel | Pass |
@@ -284,6 +288,13 @@ not wait for it.
 ## Your tests
 
 <!-- added per feature below -->
+
+### Install script (run 30, 2026-12-03)
+- [ ] On a desktop, once 0.5.0 is out: the one-liner; `sudo` asks in the terminal, the
+      icon is in the menu, the scope opens after plugging it in again
+- [ ] On this computer first delete `~/.local/share/applications/OWNOScope.desktop` (an
+      older entry of your own, which the script warns about)
+- [ ] Raspberry Pi: the one-liner in place of the ARM `.deb` by hand
 
 ### Native packages (run 29, 2026-12-03)
 - [ ] On a desktop: install the `.deb` (or `.rpm`); icon in the menu, dock and window;
