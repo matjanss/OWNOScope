@@ -1,6 +1,8 @@
-# Release packages for macOS (Apple silicon), Linux, Windows and FreeBSD (x86-64).
-# Runs when a version tag is pushed. For a tag that already exists:
-# `gh workflow run release -f tag=v0.1.0`. Nothing else starts it.
+# Release packages for macOS (Apple silicon), Linux (x86-64 and ARM), Windows and
+# FreeBSD (x86-64). Runs when a version tag is pushed. For a tag that already exists:
+# `gh workflow run release -f tag=v0.1.0`. Without a tag it only builds and packages,
+# publishing nothing: `gh workflow run release --ref <branch>`. Nothing else starts it.
+# The packages are made by `packaging/package.sh`.
 name: release
 
 on:
@@ -9,14 +11,15 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing version tag to build, for example v0.1.0
-        required: true
+        description: Existing version tag to publish, for example v0.1.0. Empty to only build.
+        required: false
 
 permissions:
   contents: read
 
 env:
-  TAG: ${{ inputs.tag || github.ref_name }}
+  # Empty in a build-only run, which builds the branch it was started on.
+  TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
   # Cargo.toml optimizes development builds, so that `cargo run` keeps up. Clippy and
   # the tests do not need that here, and with it the Windows build ran out of time.
   CARGO_PROFILE_DEV_OPT_LEVEL: "0"
@@ -32,6 +35,9 @@ jobs:
           # The oldest runner, so the program also starts on older distributions.
           - os: ubuntu-22.04
             platform: linux-x86_64
+          # 64-bit Raspberry Pi OS and other ARM Linux; again the oldest runner.
+          - os: ubuntu-22.04-arm
+            platform: linux-aarch64
           - os: windows-latest
             platform: windows-x86_64
     runs-on: ${{ matrix.os }}
@@ -42,102 +48,16 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: refs/tags/${{ env.TAG }}
+          ref: ${{ env.TAG && format('refs/tags/{0}', env.TAG) || github.sha }}
       - name: Check that the tag matches the version in Cargo.toml
-        run: |
-          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
-          if [ "v$version" != "$TAG" ]; then
-            echo "tag $TAG, but Cargo.toml says $version"
-            exit 1
-          fi
-          echo "VERSION=$version" >> "$GITHUB_ENV"
+        run: sh packaging/version.sh "$TAG"
       - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt && rustup default stable
       - run: cargo fmt --check
       - run: cargo clippy --all-targets --locked -- -D warnings
       - run: cargo test --locked
       - run: cargo build --release --locked
 
-      - name: Package for macOS
-        if: runner.os == 'macOS'
-        run: |
-          name="ownoscope-$VERSION-${{ matrix.platform }}"
-          app="dist/$name/OWNO Scope.app"
-          mkdir -p "$app/Contents/MacOS"
-          cp target/release/ownoscope "$app/Contents/MacOS/"
-          # The icon in the sizes macOS wants.
-          set="$RUNNER_TEMP/ownoscope.iconset"
-          mkdir -p "$set" "$app/Contents/Resources"
-          for size in 16 32 128 256 512; do
-            sips -z $size $size assets/images/logo-icon.png --out "$set/icon_${size}x${size}.png" > /dev/null
-            double=$((size * 2))
-            sips -z $double $double assets/images/logo-icon.png --out "$set/icon_${size}x${size}@2x.png" > /dev/null
-          done
-          iconutil -c icns "$set" -o "$app/Contents/Resources/ownoscope.icns"
-          cat > "$app/Contents/Info.plist" <<PLIST
-          <?xml version="1.0" encoding="UTF-8"?>
-          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-          <plist version="1.0">
-          <dict>
-            <key>CFBundleName</key><string>OWNO Scope</string>
-            <key>CFBundleIdentifier</key><string>io.github.matjanss.ownoscope</string>
-            <key>CFBundleExecutable</key><string>ownoscope</string>
-            <key>CFBundlePackageType</key><string>APPL</string>
-            <key>CFBundleIconFile</key><string>ownoscope</string>
-            <key>CFBundleShortVersionString</key><string>$VERSION</string>
-            <key>CFBundleVersion</key><string>$VERSION</string>
-            <key>NSHighResolutionCapable</key><true/>
-          </dict>
-          </plist>
-          PLIST
-          plutil -lint "$app/Contents/Info.plist"
-          # Ad-hoc signature only: macOS asks before the first start.
-          codesign --force --sign - "$app"
-          codesign --verify --strict "$app"
-          cp README.md LICENSE "dist/$name/"
-          cp -R docs examples "dist/$name/"
-          mkdir -p "dist/$name/assets/images" "dist/$name/assets/fonts"
-          cp assets/images/logo-wordmark.png assets/images/screenshot.png "dist/$name/assets/images/"
-          cp assets/fonts/*.txt "dist/$name/assets/fonts/"
-          mkdir -p "dist/$name/tools/siggen"
-          cp tools/siggen/README.md "dist/$name/tools/siggen/"
-          cp TODO.md DONE.md TESTPLAN.md "dist/$name/"
-          cp assets/fonts/Inter-OFL.txt "dist/$name/FONT-LICENSE.txt"
-          (cd dist && ditto -c -k --keepParent "$name" "$name.zip")
-
-      - name: Package for Linux
-        if: runner.os == 'Linux'
-        run: |
-          name="ownoscope-$VERSION-${{ matrix.platform }}"
-          mkdir -p "dist/$name"
-          cp target/release/ownoscope README.md LICENSE "dist/$name/"
-          cp -R docs examples "dist/$name/"
-          mkdir -p "dist/$name/assets/images" "dist/$name/assets/fonts"
-          cp assets/images/logo-wordmark.png assets/images/screenshot.png "dist/$name/assets/images/"
-          cp assets/fonts/*.txt "dist/$name/assets/fonts/"
-          mkdir -p "dist/$name/tools/siggen"
-          cp tools/siggen/README.md "dist/$name/tools/siggen/"
-          cp TODO.md DONE.md TESTPLAN.md "dist/$name/"
-          cp assets/fonts/Inter-OFL.txt "dist/$name/FONT-LICENSE.txt"
-          cp packaging/linux/OWNOScope.desktop packaging/linux/ownoscope-256.png "dist/$name/"
-          cp packaging/linux/install-desktop-entry.sh "dist/$name/"
-          cp assets/images/logo-icon.svg "dist/$name/ownoscope.svg"
-          tar -C dist -czf "dist/$name.tar.gz" "$name"
-
-      - name: Package for Windows
-        if: runner.os == 'Windows'
-        run: |
-          name="ownoscope-$VERSION-${{ matrix.platform }}"
-          mkdir -p "dist/$name"
-          cp target/release/ownoscope.exe README.md LICENSE "dist/$name/"
-          cp -R docs examples "dist/$name/"
-          mkdir -p "dist/$name/assets/images" "dist/$name/assets/fonts"
-          cp assets/images/logo-wordmark.png assets/images/screenshot.png "dist/$name/assets/images/"
-          cp assets/fonts/*.txt "dist/$name/assets/fonts/"
-          mkdir -p "dist/$name/tools/siggen"
-          cp tools/siggen/README.md "dist/$name/tools/siggen/"
-          cp TODO.md DONE.md TESTPLAN.md "dist/$name/"
-          cp assets/fonts/Inter-OFL.txt "dist/$name/FONT-LICENSE.txt"
-          (cd dist && 7z a "$name.zip" "$name")
+      - run: sh packaging/package.sh ${{ matrix.platform }}
 
       - uses: actions/upload-artifact@v7
         with:
@@ -147,9 +67,10 @@ jobs:
             dist/*.tar.gz
           if-no-files-found: error
 
-  # Only when all three built, so a release never has just some of the packages.
+  # Only when all of them built, so a release never has just some of the packages.
   publish:
     needs: build
+    if: github.event_name == 'push' || inputs.tag != ''
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -178,37 +99,20 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: refs/tags/${{ env.TAG }}
+          ref: ${{ env.TAG && format('refs/tags/{0}', env.TAG) || github.sha }}
       - name: Check that the tag matches the version in Cargo.toml
-        run: |
-          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
-          if [ "v$version" != "$TAG" ]; then
-            echo "tag $TAG, but Cargo.toml says $version"
-            exit 1
-          fi
-          echo "VERSION=$version" >> "$GITHUB_ENV"
+        run: sh packaging/version.sh "$TAG"
       - uses: vmactions/freebsd-vm@v1
         with:
           # One major version: a package built here is for FreeBSD 15.
           release: "15.1"
-          envs: VERSION CARGO_PROFILE_DEV_OPT_LEVEL
+          envs: CARGO_PROFILE_DEV_OPT_LEVEL
           prepare: pkg install -y rust pkgconf
           run: |
             set -e
             cargo test --locked
             cargo build --release --locked
-            name="ownoscope-$VERSION-freebsd15-x86_64"
-            mkdir -p "dist/$name"
-            cp target/release/ownoscope README.md LICENSE "dist/$name/"
-            cp -R docs examples "dist/$name/"
-            mkdir -p "dist/$name/assets/images" "dist/$name/assets/fonts"
-            cp assets/images/logo-wordmark.png assets/images/screenshot.png "dist/$name/assets/images/"
-            cp assets/fonts/*.txt "dist/$name/assets/fonts/"
-            mkdir -p "dist/$name/tools/siggen"
-            cp tools/siggen/README.md "dist/$name/tools/siggen/"
-            cp TODO.md DONE.md TESTPLAN.md "dist/$name/"
-            cp assets/fonts/Inter-OFL.txt "dist/$name/FONT-LICENSE.txt"
-            tar -C dist -czf "dist/$name.tar.gz" "$name"
+            sh packaging/package.sh freebsd15-x86_64
             # Not worth copying back.
             rm -rf target
       - uses: actions/upload-artifact@v7
@@ -220,6 +124,7 @@ jobs:
   # After the others are published, which makes the release and its list of checksums.
   publish-freebsd:
     needs: [publish, freebsd]
+    if: github.event_name == 'push' || inputs.tag != ''
     runs-on: ubuntu-latest
     permissions:
       contents: write

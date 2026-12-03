@@ -59,6 +59,7 @@ means tried on that scope, with signals from the
 | System | State |
 | --- | --- |
 | Linux (x86-64) | Developed and tested here |
+| Linux (64-bit ARM, Raspberry Pi) | Builds and passes its automated tests. **Not run on a Raspberry Pi** |
 | macOS (Apple silicon) | Release 0.1.0 confirmed working with a scope |
 | Windows | Builds and passes its automated tests. **Not tried with a scope** |
 | FreeBSD 15 | Tried in a virtual machine with the scope passed through. **Not used on a real desktop**, and the packaged program has not been run |

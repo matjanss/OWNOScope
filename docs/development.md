@@ -107,7 +107,12 @@ adding a `shot(...)` line, then refer to it from the page.
 ## Releases
 
 Pushing a version tag (`v0.4.0`, matching the version in `Cargo.toml`) tests and builds
-on macOS, Linux, Windows and FreeBSD and attaches the packages to that release on
-GitHub. A failing FreeBSD build does not hold back the other three.
+on macOS, Linux (x86-64 and ARM), Windows and FreeBSD and attaches the packages to that
+release on GitHub. A failing FreeBSD build does not hold back the others.
 `gh workflow run release -f tag=v0.3.2` does the same for a tag that already exists.
-Nothing else starts a cross-platform build.
+`gh workflow run release --ref <branch>`, without a tag, only builds and packages the
+branch: nothing is published, and the packages are kept with the run
+(`gh run download <run>`). Nothing else starts a cross-platform build.
+
+`packaging/package.sh <platform>` makes the package of the system it runs on from the
+release build, into `dist/`; the release workflow uses it for every system.

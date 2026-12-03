@@ -274,6 +274,17 @@ not wait for it.
 
 <!-- added per feature below -->
 
+### Packages and icons (run 28, 2026-12-03)
+- [ ] Raspberry Pi 4, 64-bit Raspberry Pi OS (in use on 2026-12-03, to be tried later):
+      unpack the ARM package; window, speed, udev rule with the scope, file dialogs,
+      screen blanking, beeps; `./install-desktop-entry.sh`, then the icon in the menu,
+      the task bar and the window
+- [ ] GNOME, KDE, Xfce (each that is at hand): after `./install-desktop-entry.sh` the
+      icon is in the menu, in the dock or task bar, and on the window (also on the
+      windows of the views)
+- [ ] macOS: the icon in Finder, in the Dock and in the app switcher
+- [ ] Windows: the icon of `ownoscope.exe` in Explorer, in the task bar and on the window
+
 ### Crosstalk switch (2026-12-03)
 Unit tests only, not tried on the scope.
 - [ ] A 1 kHz signal on CH2, CH1 idle: with Preferences → Auto set → "Ignore crosstalk on
