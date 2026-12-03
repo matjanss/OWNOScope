@@ -577,6 +577,7 @@ struct Runner {
     scope_gen: u64,
     need_firmware: Option<u32>,
     last_search: Option<Instant>,
+    opening: Opening,
     seq: u64,
     averager: Averager,
     /// Settings generation the average was collected with.
@@ -616,6 +617,35 @@ struct Taping {
     shown: Option<Instant>,
 }
 
+/// How often in a row opening the scope is tried again before its error is shown.
+/// Straight after another program used the scope, the first try can fail while the
+/// system takes it back.
+const OPEN_AGAIN: u8 = 2;
+/// A failure this soon after opening still belongs to opening.
+const JUST_OPENED: Duration = Duration::from_secs(3);
+
+#[derive(Default)]
+struct Opening {
+    tried_again: u8,
+    /// When the scope now in use was opened.
+    opened: Option<Instant>,
+}
+
+impl Opening {
+    /// After a failure at `now`: whether to open once more without reporting it.
+    fn again(&mut self, now: Instant) -> bool {
+        // A scope that has worked for a while starts afresh.
+        if self.opened.take().is_some_and(|t| now.saturating_duration_since(t) >= JUST_OPENED) {
+            self.tried_again = 0;
+            return false;
+        }
+        let again = self.tried_again < OPEN_AGAIN;
+        // Giving up, the next search starts counting anew.
+        self.tried_again = if again { self.tried_again + 1 } else { 0 };
+        again
+    }
+}
+
 fn run(shared: Arc<Shared>, ctx: egui::Context) {
     let mut r = Runner::new(shared.clone(), ctx);
     shared.log("acquisition started");
@@ -635,6 +665,7 @@ impl Runner {
             scope_gen: 0,
             need_firmware: None,
             last_search: None,
+            opening: Opening::default(),
             seq: 0,
             averager: Averager::default(),
             averaged: 0,
@@ -732,7 +763,12 @@ impl Runner {
         if self.scope.is_some() {
             if let Err(e) = self.scope_step(&s, generation) {
                 self.shared.log(format!("error: {e}"));
-                self.shared.set_status(Status::Error(e));
+                if self.opening.again(Instant::now()) {
+                    self.shared.log("opening the scope again");
+                    self.shared.set_status(Status::Connecting);
+                } else {
+                    self.shared.set_status(Status::Error(e));
+                }
                 self.scope = None;
                 self.last_search = Some(Instant::now());
             }
@@ -796,6 +832,7 @@ impl Runner {
         self.last_search = Some(Instant::now());
         let Some(found) = vds1022::find() else {
             self.need_firmware = None;
+            self.opening = Opening::default();
             let st = self.shared.status.lock().unwrap().clone();
             // Includes errors: once the scope is gone, its last error no longer applies.
             if !matches!(st, Status::Demo | Status::Searching) {
@@ -817,6 +854,7 @@ impl Runner {
                 let info = format!("VDS1022 · {} · board {}", d.dev.serial, d.dev.version);
                 self.shared.log(format!("ready: {info}"));
                 self.shared.set_status(Status::Connected(info));
+                self.opening.opened = Some(Instant::now());
                 self.scope = Some(*d);
                 self.scope_gen = 0;
                 self.roll = None;
@@ -829,7 +867,10 @@ impl Runner {
             }
             Err(e) => {
                 self.shared.log(format!("connect failed: {e}"));
-                self.shared.set_status(Status::Error(e));
+                self.opening.opened = None;
+                if !self.opening.again(Instant::now()) {
+                    self.shared.set_status(Status::Error(e));
+                }
                 self.need_firmware = None;
             }
         }
@@ -1562,6 +1603,20 @@ impl Runner {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tries_opening_again_before_reporting() {
+        let start = Instant::now();
+        let mut o = Opening::default();
+        assert_eq!([o.again(start), o.again(start), o.again(start)], [true, true, false]);
+        // The next round counts anew, also for a failure just after opening.
+        o.opened = Some(start);
+        assert!(o.again(start + Duration::from_secs(1)));
+        // A scope that has worked for a while and then fails is reported at once.
+        o.opened = Some(start);
+        assert!(!o.again(start + Duration::from_secs(60)));
+        assert!(o.again(start + Duration::from_secs(61)));
+    }
     use crate::settings::{MathOp, nearest_tdiv};
 
     fn pulses() -> Vec<f32> {

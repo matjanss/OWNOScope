@@ -269,6 +269,8 @@ impl Vds1022 {
             verbose: true,
         };
         (me.log)(format!("opened USB device, endpoints out {ep_out:#04x} in {ep_in:#04x}, {in_mps}-byte packets"));
+        // A program that was stopped may have left samples waiting to be fetched.
+        me.drain();
         let machine = me.cmd(GET_MACHINE, b'V' as u32)?.1;
         if machine != 1 {
             return Err(format!("this USB device does not answer like a VDS1022 (machine type {machine})"));
@@ -340,9 +342,22 @@ impl Vds1022 {
 
     /// Read flash: calibration and board version.
     pub fn read_flash(&mut self) -> Result<(), String> {
-        self.write(&Self::packet(READ_FLASH, 1))?;
-        let flash = self.read(FLASH_SIZE, DATA_TIMEOUT)?;
-        let (cal, dev) = parse_flash(&flash)?;
+        let mut tries = 0;
+        let (cal, dev) = loop {
+            let parsed = self.write(&Self::packet(READ_FLASH, 1)).and_then(|_| {
+                let flash = self.read(FLASH_SIZE, DATA_TIMEOUT)?;
+                parse_flash(&flash)
+            });
+            match parsed {
+                Ok(x) => break x,
+                Err(e) if tries < 2 => {
+                    self.log(format!("flash: {e}; reading it again"));
+                    tries += 1;
+                    self.drain();
+                }
+                Err(e) => return Err(e),
+            }
+        };
         self.log(format!(
             "board {} serial {} → FPGA generation {} (phase fine {})",
             dev.version, dev.serial, dev.fpga_gen, dev.phasefine
