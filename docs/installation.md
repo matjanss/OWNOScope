@@ -12,6 +12,39 @@ Setting up takes three steps:
 
 Without a scope the program shows a built-in demo signal, so you can try it first.
 
+## Linux and FreeBSD in one line
+
+From release 0.5.0. This installs the release, or updates to it:
+
+    curl -fsSL https://github.com/matjanss/OWNOScope/releases/latest/download/install.sh | sh
+
+FreeBSD has no `curl` of its own; use `fetch` in its place:
+
+    fetch -qo - https://github.com/matjanss/OWNOScope/releases/latest/download/install.sh | sh
+
+The script finds your system and processor, says what it is going to do, downloads the
+package, checks it against the release's `SHA256SUMS` and installs it. It uses `sudo` or
+`doas` only to install, which may ask for your password. It installs the `.deb` where
+there is `apt`, the `.rpm` where there is `dnf`, the package on FreeBSD 15, and otherwise
+the `.tar.gz` into `/usr/local`; that last one does not install the libraries the window
+needs, which a desktop normally has. Either way you get the menu entry, the icons, this
+manual and [USB access](#usb-access). Plug the scope in (again) afterwards. Settings,
+calibration and firmware are not touched.
+
+To read the script before running it:
+
+    curl -fsSLO https://github.com/matjanss/OWNOScope/releases/latest/download/install.sh
+    less install.sh
+    sh install.sh
+
+To remove OWNO Scope again:
+
+    curl -fsSL https://github.com/matjanss/OWNOScope/releases/latest/download/install.sh | sh -s -- --uninstall
+
+Options go after `sh -s --`: `--uninstall`, `--tar` (the `.tar.gz` into `/usr/local`
+also where there is a native package) and `--help`. The libraries installed along with
+the program stay when it is removed.
+
 ## Get the program
 
 Each [release](https://github.com/matjanss/OWNOScope/releases) has these packages:

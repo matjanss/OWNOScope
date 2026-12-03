@@ -1,6 +1,7 @@
 #!/bin/sh
 # Makes the package of one system from the release build: dist/<name>.zip or .tar.gz.
 #   packaging/package.sh <platform>
+# linux-x86_64 also writes dist/install.sh (packaging/install.sh with the version).
 # Platforms: macos-arm64, linux-x86_64, linux-aarch64, windows-x86_64, freebsd15-x86_64
 # Run it on that system, after `cargo build --release`.
 set -eu
@@ -80,6 +81,11 @@ PLIST
         cp "$program" "$out/"
         desktop
         cp packaging/linux/70-owon-vds1022.rules "$out/"
+        # The install script of this version, attached to the release once.
+        if [ "$platform" = linux-x86_64 ]; then
+            sed "s/^VERSION='@VERSION@'\$/VERSION='$version'/" packaging/install.sh > dist/install.sh
+            grep -qx "VERSION='$version'" dist/install.sh
+        fi
         tar -C dist -czf "dist/$name.tar.gz" "$name"
         ;;
     freebsd*)
