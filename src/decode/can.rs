@@ -554,6 +554,21 @@ pub(super) mod tests {
     }
 
     #[test]
+    fn a_pulse_read_a_sample_short_does_not_spoil_the_rate() {
+        // An extended frame at 250 kbit/s, 10 samples a bit, as the scope captured it:
+        // the lengths of the stretches, recessive first. Some single bits are 9.
+        let runs = [
+            2491, 9, 20, 30, 20, 10, 20, 11, 29, 10, 40, 30, 11, 29, 10, 51, 9, 20, 10, 51, 9, 41, 9, 40, 10, 51, 9,
+            50, 31, 49, 10, 50, 11, 49, 10, 51, 9, 50, 11, 49, 10, 50, 11, 49, 10, 11, 9, 10, 11, 49, 30, 20, 30, 11,
+            1179,
+        ];
+        let levels: Vec<bool> = runs.iter().enumerate().flat_map(|(i, &n)| vec![i % 2 == 0; n]).collect();
+        let logic = Logic { levels, level: 1.65, hysteresis: 0.1 };
+        let d = decode(&logic, 0.0, 400e-9, &CanSettings::default()).unwrap();
+        assert_eq!(d.rate, 250_000.0);
+    }
+
+    #[test]
     fn frames_with_fast_data_are_read_and_the_rates_found() {
         use super::super::events::sampled;
         let read = |line: &[(bool, f64)], dt: f64, cfg: &CanSettings| decode(&sampled(line, dt), 0.0, dt, cfg).unwrap();

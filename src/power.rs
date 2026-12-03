@@ -97,9 +97,11 @@ pub fn mains_frequency(d: &[f32], dt: f64) -> Option<f64> {
     if d.len() < 16 || d.len() as f64 * dt * lo < FEWEST_PERIODS {
         return None;
     }
-    // Every few samples are enough to find a slow sine, and quicker.
+    // A thousand values are enough to find a slow sine, and quicker. Each is the mean
+    // of its samples: picking one of them would let an edge that moves by a sample
+    // seem to move by all of them.
     let every = (d.len() / 1000).max(1);
-    let thin: Vec<f32> = d.iter().step_by(every).copied().collect();
+    let thin: Vec<f32> = d.chunks_exact(every).map(|c| c.iter().sum::<f32>() / every as f32).collect();
     let step = dt * every as f64;
     let fit = |hz: f64| explained(&thin, step, hz);
     let coarse = (0..=100).map(|i| lo - 1.0 + (hi - lo + 2.0) * i as f64 / 100.0);
@@ -226,6 +228,16 @@ mod tests {
                 (1.0 + 10.0 * x.sin() + (3.0 * x).sin()) as f32
             })
             .collect()
+    }
+
+    #[test]
+    fn a_sample_of_slip_barely_moves_the_mains_frequency() {
+        // Ten periods of 50 Hz whose edges fall where samples are thinned out; from
+        // the middle on they come one sample late, as two clocks drift.
+        let d: Vec<f32> =
+            (0..5000).map(|i| if (i - usize::from(i > 2000)) / 250 % 2 == 1 { 3.3 } else { 0.0 }).collect();
+        let hz = mains_frequency(&d, 40e-6).unwrap();
+        assert!((hz - 50.0).abs() < 0.04, "{hz}");
     }
 
     #[test]

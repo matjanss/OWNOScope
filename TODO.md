@@ -22,25 +22,11 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 
 ## Next up (in this order, one run per session; a run holds several items)
 
-| Run | Subject | Needs |
-| --- | --- | --- |
-| 26 | Shaky bench cases | Scope, generator; a resistor divider for one item |
+No runs are waiting: place items from the Backlog in new runs.
 
 A bug that turns out to be a single freak occurrence is closed, not chased: move it to
 "Closed without a fix" in DONE.md. If it comes back, it gets a new item (decided
 2026-12-02).
-
-### Run 26: shaky bench cases
-First repeat each case alone to see how often it fails. One that does not fail again
-is closed.
-- [ ] "can extended" fails a third to half of the time with "the bit rate was not
-      found" (also on the build from before runs 9 to 11). Find out whether the
-      decoder's rate search or the captured stretch is at fault
-- [ ] "averaging" fails now and then: the 100 kHz sine with Average 16 keeps 94 to
-      97 % of its size, and the limit is 95 % (ten samples a period, aligned to whole
-      samples). Align finer for this, or widen the limit
-- [ ] "power readings" fails now and then (49.89 Hz read for 50, on Linux and FreeBSD)
-- [ ] More bench cases: sensitivities and small signals (needs a resistor divider)
 
 ## Blocked
 Not to be built, and not part of "the next run", until the user says there is a valid

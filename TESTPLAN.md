@@ -257,6 +257,9 @@ lanes.
 
 | 2026-12-03 | Run 25, generator firmware: `run` with 2400 and 4000 changes reproduced "no answer" (reboot); after the memory fix 4000 changes play on one and on both channels, and `--bench "longest pattern"` reads them at 100 kHz. Uploaded 2026-12-03 | Pass |
 
+| 2026-12-03 | Run 26, each shaky case 20 times before: "can extended" 4 failed, "averaging" 3, "power readings" 5. After the fixes "can extended" 40 of 40, "averaging" 30 of 30, "power readings" 30 of 30 | Pass |
+| 2026-12-03 | Full `--bench` after runs 23 to 26: 150 of 150 in 482 s. The two cases added after it ("ranges square", "ranges small sine") passed 5 of 5; CH2's small sine reads 0.14 V RMS against CH1's 0.12 at every range, a difference between the generator's DACs | Pass |
+
 **The generator as a reference.** Frequencies, duty cycles, delays and serial data are
 reliable. Levels are not: the DAC read 0.08 V for 0 and 2.40 V for 2.5. Its sine runs
 from an internal oscillator (891 Hz for 1000 Hz). Pulses read 25 to 50 ns wide of what
@@ -270,6 +273,14 @@ not wait for it.
 ## Your tests
 
 <!-- added per feature below -->
+
+### Small signals (run 26, 2026-12-03)
+The ranges from 5 to 50 mV/div have not been compared with each other: the generator's
+smallest signal is too large. With a divider of 10 kΩ from a generator output and 100 Ω
+to ground (probes ×1, `ownoscope --siggen "square 1 1000"`), about 33 mV reach the input.
+- [ ] 10, 20 and 50 mV/div read the same swing within 10 %, and about 33 mV.
+- [ ] With 1 kΩ in place of the 10 kΩ (about 0.3 V), 50 and 100 mV/div agree.
+- [ ] Auto set finds the 33 mV square (it counts swings from 30 mV).
 
 ### Bode sweep (run 25, 2026-12-03)
 - [ ] In the Bode window, Sweep with the test generator and **Self-test on both outputs**

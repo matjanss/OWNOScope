@@ -213,14 +213,19 @@ pub fn digitize(d: &[f32], th: &Threshold, min_swing: f64) -> Option<Logic> {
 /// Bit rate from the shortest pulse between two changes.
 fn detect_baud(levels: &[bool], dt: f64) -> Option<f64> {
     let changes: Vec<usize> = (1..levels.len()).filter(|&i| levels[i] != levels[i - 1]).collect();
-    let shortest = changes.windows(2).map(|w| w[1] - w[0]).filter(|&n| n >= 2).min()?;
+    let pulses = || changes.windows(2).map(|w| w[1] - w[0]);
+    let shortest = pulses().filter(|&n| n >= 2).min()?;
+    // The shortest alone may be a sample short of a bit, and the error grows with the
+    // bits of a pulse: start from the mean of all the pulses of one bit.
+    let single = || pulses().filter(|&n| n >= shortest && n * 10 <= shortest * 14);
+    let one = single().sum::<usize>() as f64 / single().count() as f64;
     // Average over every pulse that is a whole number of those bits.
     let (mut samples, mut bits) = (0.0, 0.0);
-    for w in changes.windows(2) {
-        let n = (w[1] - w[0]) as f64;
-        let count = (n / shortest as f64).round();
+    for n in pulses() {
+        let n = n as f64;
+        let count = (n / one).round();
         // Start, nine data bits and parity can all be at one level.
-        if (1.0..=12.0).contains(&count) && (n / shortest as f64 - count).abs() < 0.2 {
+        if (1.0..=12.0).contains(&count) && (n / one - count).abs() < 0.2 {
             samples += n;
             bits += count;
         }

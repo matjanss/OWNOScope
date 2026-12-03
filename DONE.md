@@ -30,6 +30,17 @@ What to try: "Bode sweep" under "Your tests" in TESTPLAN.md.
 - [x] Bug: the generator's firmware rebooted on `run` with 2400 changes or more: out of
       memory. All 4000 play now (firmware uploaded 2026-12-03)
 
+## Run 26: shaky bench cases (2026-12-03, branch `fix/run-26-shaky`)
+What to try: "Small signals" under "Your tests" in TESTPLAN.md.
+- [x] "can extended" (4 of 20 failed): the decoders' bit rate came from the shortest
+      pulse, which can measure a sample short of a bit. Fixed in the program
+- [x] "averaging" (3 of 20): the generator's sine wanders, so the average shrinks away
+      from the trigger. The case now judges it next to the trigger
+- [x] "power readings" (5 of 20): the mains frequency picked every fifth sample, so an
+      edge that moved by one seemed to move by five. Fixed in the program
+- [x] More bench cases: "ranges square" and "ranges small sine". The ranges below
+      100 mV/div need a resistor divider and are not covered
+
 ## Run 27: notice of a new release (2026-12-02, branch `feat/release-notice`)
 What to try: "Notice of a new version" under "Your tests" in TESTPLAN.md.
 - [x] Check the latest release version on GitHub: the first start asks whether to check

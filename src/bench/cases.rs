@@ -31,7 +31,7 @@ use crate::search;
 use crate::server::Server;
 use crate::settings::{
     Acquire, COUNTS_PER_DIV, Coupling, Filter, MathOp, MultiOut, Settings, Slope, SourcePref, TDIV, TrigKind, TrigMode,
-    WidthIs, fmt_knob, fmt_si, nearest_tdiv,
+    VDIV, WidthIs, fmt_knob, fmt_si, nearest_tdiv,
 };
 use crate::softtrig::{self, Condition, Field, Kind as SoftKind, Lasts, TrigZone, Want};
 use crate::spectrogram::{self, Waterfall};
@@ -119,6 +119,66 @@ fn dc_levels(rig: &mut Rig) -> Check {
         }
     }
     Ok(format!("read {} V", seen.join(", ")))
+}
+
+/// What both channels read of one signal at several sensitivities: the swing in
+/// volts, which must not depend on the range.
+fn sensitivities(
+    rig: &mut Rig,
+    from: Settings,
+    ranges: &[f64],
+    what: &str,
+    get: impl Fn(&ChanMeas) -> f64,
+) -> Result<[Vec<f64>; 2], String> {
+    let mut read: [Vec<f64>; 2] = Default::default();
+    for &volts in ranges {
+        let mut s = from;
+        let idx = VDIV.iter().position(|&v| v >= volts * 0.999).ok_or("no such range")?;
+        for c in &mut s.ch {
+            c.vdiv_idx = idx;
+            // A signal from 0 V up is put around the middle of the screen.
+            c.offset_div = if c.coupling == Coupling::AC { 0.0 } else { (-HIGH / 2.0 / volts).max(-4.0) };
+        }
+        let all = analyses(&rig.capture(s, CAPTURES)?);
+        not_clipped(&all).map_err(|e| format!("{e} at {volts} V/div"))?;
+        for (c, read) in read.iter_mut().enumerate() {
+            read.push(reading(&all, c, what, |m| Some(get(m)))?);
+        }
+    }
+    Ok(read)
+}
+
+/// Each reading against the one at the last, widest range.
+fn agree(read: &[Vec<f64>; 2], ranges: &[f64], part: f64) -> Check {
+    let mut text = Vec::new();
+    for (c, read) in read.iter().enumerate() {
+        let last = *read.last().ok_or("nothing read")?;
+        for (&got, &volts) in read.iter().zip(ranges) {
+            near(&format!("CH{} at {volts} V/div", c + 1), got, last, last * part)?;
+        }
+        let all: Vec<String> = read.iter().map(|v| format!("{v:.3}")).collect();
+        text.push(format!("CH{} {}", c + 1, all.join(", ")));
+    }
+    Ok(format!("{} V at {ranges:?} V/div", text.join("; ")))
+}
+
+/// A 3.3 V square wave reads the same from 500 mV to 2 V a division.
+fn ranges_of_a_square(rig: &mut Rig) -> Check {
+    rig.signal(&["pair 1000"])?;
+    let ranges = [0.5, 1.0, 2.0];
+    let read = sensitivities(rig, base(500e-6), &ranges, "top - base", |m| m.top - m.base)?;
+    agree(&read, &ranges, 0.04)
+}
+
+/// The DAC's smallest sine, about 0.4 Vpp, from 100 mV to 500 mV a division.
+fn ranges_of_a_small_sine(rig: &mut Rig) -> Check {
+    rig.signal(&["sine 2 1000 atten=18", "sine 1 1000 atten=18"])?;
+    let ranges = [0.1, 0.2, 0.5];
+    let read = sensitivities(rig, around_zero(500e-6), &ranges, "RMS", |m| m.rms)?;
+    for read in &read {
+        near("size of the small sine", read[0] * 2.0 * std::f64::consts::SQRT_2, 0.42, 0.1)?;
+    }
+    agree(&read, &ranges, 0.06)
 }
 
 /// Square waves on both channels, each with its own frequency and duty cycle.
@@ -1841,9 +1901,18 @@ fn averaging(rig: &mut Rig) -> Check {
     // About ten samples in a period.
     rig.signal(&["sine 1 100000"])?;
     let mut s = around_zero(500e-6);
+    // Only next to the trigger, which sits 15 % into the screen: the DAC's sine wanders,
+    // so further away captures drift apart and their average shrinks (to 92 % at the far
+    // end).
     let amplitude = |rig: &mut Rig, s: Settings, n: usize| -> Result<f64, String> {
         let frames = rig.capture(s, n)?;
-        reading(&analyses(&frames[n - CAPTURES..]), 0, "RMS", |m| Some(m.rms))
+        let mut sum = 0.0;
+        for f in &frames[n - CAPTURES..] {
+            let (_, d) = f.on_screen(0).ok_or("no CH1")?;
+            let near_trigger = &d[..d.len() * 3 / 10];
+            sum += (near_trigger.iter().map(|&v| (v as f64).powi(2)).sum::<f64>() / near_trigger.len() as f64).sqrt();
+        }
+        Ok(sum / CAPTURES as f64)
     };
     let plain = amplitude(rig, s, CAPTURES)?;
     s.average = 16;
@@ -2790,6 +2859,8 @@ pub(super) fn all() -> Vec<Case> {
         cases.push(case(format!("delay at {hz} Hz"), move |rig| pair(rig, hz, delay)));
     }
     cases.push(case("sine", sine));
+    cases.push(case("ranges square", ranges_of_a_square));
+    cases.push(case("ranges small sine", ranges_of_a_small_sine));
     cases.push(case("spectrum", spectrum_of_a_square));
     cases.extend(serial_cases());
     cases.extend(bus_cases());
