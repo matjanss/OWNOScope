@@ -3,6 +3,13 @@
 Finished runs and items, moved here from [TODO.md](TODO.md), which explains the tags.
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 
+## Release 0.5.0 (2026-12-03)
+- [x] Release; the one-liner tried against it and the new-version notice seen from a
+      0.4.0 build
+      Done: published with `install.sh`, `SHA256SUMS` and the packages of all five
+      systems. One-liner tried on Ubuntu and Fedora with the scope; the FreeBSD test
+      machine was already deleted. Results in TESTPLAN.md.
+
 ## Command line fixes before 0.5.0 (2026-12-03, branch `fix/cli-version-pipe`)
 - [x] Bug: an unknown option was ignored and the window opened; there was no `--version`
       Done: `--version` and `-V`; the window refuses arguments it does not know (exit 2).

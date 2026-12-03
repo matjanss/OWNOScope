@@ -22,23 +22,13 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 
 ## Next up (in this order, one run per session; a run holds several items)
 
-Packaging and installation, planned with the user on 2026-12-03. **The release (0.5.0)
-is the very last step**, after everything below has been checked; until then nothing is
-tagged or published. Feature branches may be pushed to try the build-only release
-workflow (user, 2026-12-03). Virtual machines for trying packages may be downloaded
-(Ubuntu, Fedora); give them little memory, as the FreeBSD one has (see "FreeBSD
-notes"), or the computer runs out.
+No runs are planned (release 0.5.0 went out on 2026-12-03). Place items from the Backlog
+here when the user asks.
 
-Test machines (2026-12-03): the FreeBSD one's disks were deleted after run 31. The
-Ubuntu and Fedora images (`~/.cache/ownoscope-vms/`, 1.4 GB) are kept for trying the
-one-liner against the release; delete them after that (ask first), and `target/` if
-wanted.
-
-### Release 0.5.0 (last, only when the user says so)
-- [ ] Release; then try the one-liner against it and see the new-version notice from a
-      0.4.0 build (build it from `main` before raising the version: the released 0.4.0
-      does not check). Afterwards drop "From release 0.5.0" where it no longer helps and
-      update `docs/about.md`
+Virtual machines for trying packages may be downloaded (Ubuntu, Fedora); give them little
+memory, as the FreeBSD one has (see "FreeBSD notes"), or the computer runs out. The
+Ubuntu and Fedora images (`~/.cache/ownoscope-vms/`, 1.4 GB) have served their purpose:
+delete them if the user agrees, and `target/` if wanted.
 
 A bug that turns out to be a single freak occurrence is closed, not chased: move it to
 "Closed without a fix" in DONE.md. If it comes back, it gets a new item (decided

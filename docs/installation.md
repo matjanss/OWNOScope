@@ -19,7 +19,7 @@ Already installed? See [Updating](#updating) and [Removing](#removing).
 
 ## Linux and FreeBSD in one line
 
-From release 0.5.0. This installs the release, or updates to it:
+This installs the latest release, or updates to it:
 
     curl -fsSL https://github.com/matjanss/OWNOScope/releases/latest/download/install.sh | sh
 

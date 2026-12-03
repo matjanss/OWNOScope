@@ -39,7 +39,7 @@ tried: see [what has been tested](docs/about.md#what-has-been-tested).
 
 ## Get it
 
-On Linux and FreeBSD, one line installs or updates it (from release 0.5.0):
+On Linux and FreeBSD, one line installs or updates it:
 
     curl -fsSL https://github.com/matjanss/OWNOScope/releases/latest/download/install.sh | sh
 

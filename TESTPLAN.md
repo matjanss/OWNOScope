@@ -46,6 +46,9 @@ and those that need you, the scope and some signals (section "Your tests").
 | 2026-12-03 | Run 30: build-only release run on the branch (47096708619): all five systems built, nothing published; the `linux-x86_64` files hold `install.sh`, the same as `packaging/install.sh` with the version filled in. Attaching it to a release is first seen at 0.5.0 | Pass |
 | 2026-12-03 | Run 31: documentation only. All relative links and anchors in the manual and the top-level pages resolve; `cargo test` (404), clippy, fmt | Pass |
 | 2026-12-03 | Command line fixes: `--version`, `-V`, refused arguments; `--autoset`, `--autoset --demo` and `--probe` (scope) piped into `head` end with status 0. `cargo test` (404 and 3 on the built program), clippy, fmt | Pass |
+| 2026-12-03 | Before release 0.5.0: `--bench` 151 of 152; "scpi over tcp" failed once (CH2 Vpp 4.0 V for 3.3 V), then passed five times in a row alone. Build-only release run on `main` (47102181136) and the tag's run (47105922391): all five systems built | Pass |
+| 2026-12-03 | Release 0.5.0, the README's one-liner against GitHub, Ubuntu 26.04 and Fedora 44 virtual machines with the scope: install, `ownoscope --version`, again, `--probe`, uninstall. On Ubuntu the kept image's old package list first gave 404s; the script stopped and said to run `sudo apt update`, after which it passed | Pass |
+| 2026-12-03 | New-version notice: a build numbered 0.4.0, changed only to keep checking in screenshot mode, asked GitHub and showed "OWNO Scope 0.5.0 is available" | Pass |
 
 | 2026-11-29 | `cargo test`: 65 tests, including force trigger, inverted channel range, math readings and noise, negative duty, keyboard shortcuts | Pass |
 | 2026-11-29 | `cargo test`: 70 tests, including conversion to amps, math units, a capture following a new sensitivity, amps in CSV, window with a current channel | Pass |
@@ -298,8 +301,14 @@ Text only: the update and removal commands for macOS and Windows have not been t
       length, anything missing; then the new rows in `docs/troubleshooting.md` and
       `docs/about.md`
 
+### Release 0.5.0 (2026-12-03)
+- [ ] The notice in a window: run `~/.cache/ownoscope-0.4.0-notice/ownoscope` (built from
+      `main` before the version was raised), allow the check if asked; a card in the
+      corner offers 0.5.0. Delete that folder afterwards
+- [ ] macOS: the 0.5.0 `.zip` starts and reads the scope
+
 ### Install script (run 30, 2026-12-03)
-- [ ] On a desktop, once 0.5.0 is out: the one-liner; `sudo` asks in the terminal, the
+- [ ] On a desktop: the one-liner; `sudo` asks in the terminal, the
       icon is in the menu, the scope opens after plugging it in again
 - [ ] On this computer first delete `~/.local/share/applications/OWNOScope.desktop` (an
       older entry of your own, which the script warns about)
