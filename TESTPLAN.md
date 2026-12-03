@@ -250,6 +250,9 @@ lanes.
 | 2026-12-03 | Run 23, auto set with 1 kHz on CH2 and CH1 idle, 20 runs: before the fix 12 triggered on CH2 with the sizes seen above (crosstalk on CH1 up to 240 mVpp), after it 20 of 20, CH1 never overloaded | Pass |
 | 2026-12-03 | Run 23, auto set on 100 kHz, 30 runs: 30 locked, none overloaded (about 1 in 8 before). `--bench "auto set"` five times: 35 of 35, now failing on an overloaded idle channel too | Pass |
 
+| 2026-12-03 | Run 24, program killed (`kill -9`) while it streamed, then started again: before the fix 4 of 10 starts said "unexpected flash header" (left-over samples, whole blocks of 5211 bytes waiting); with the pipe drained on opening, 20 of 20 and 15 of 15 started | Pass |
+| 2026-12-03 | Run 24, "device disconnected": not seen in 30 `--capture` and 24 `--bench` starts in a row, so the retry has not been seen to act on the hardware (unit test only). A scope another program holds is still reported, after about 3 s | Pass |
+
 **The generator as a reference.** Frequencies, duty cycles, delays and serial data are
 reliable. Levels are not: the DAC read 0.08 V for 0 and 2.40 V for 2.5. Its sine runs
 from an internal oscillator (891 Hz for 1000 Hz). Pulses read 25 to 50 ns wide of what
@@ -263,6 +266,12 @@ not wait for it.
 ## Your tests
 
 <!-- added per feature below -->
+
+### Opening the scope (run 24, 2026-12-03)
+- [ ] Close OWON's own program and start OWNO Scope straight away: it connects without
+      an error.
+- [ ] Start OWNO Scope while OWON's program holds the scope: after a few seconds it says
+      the scope is busy.
 
 ### Notice of a new version (run 27, 2026-12-02)
 Automated: version comparison, reading GitHub's answer, the question, card and

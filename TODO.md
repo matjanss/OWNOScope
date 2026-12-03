@@ -24,22 +24,12 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 
 | Run | Subject | Needs |
 | --- | --- | --- |
-| 24 | Opening the scope | Scope |
 | 25 | Bode sweep and generator bugs | Scope, generator |
 | 26 | Shaky bench cases | Scope, generator; a resistor divider for one item |
 
 A bug that turns out to be a single freak occurrence is closed, not chased: move it to
 "Closed without a fix" in DONE.md. If it comes back, it gets a new item (decided
 2026-12-02).
-
-### Run 24: opening the scope
-- [ ] Bug: opening the scope straight after another program used it can end in "USB
-      read failed: device disconnected" (probably the kernel's serial driver coming
-      back; 5 of 24 bench starts in quick succession on 2026-12-01). Try again before
-      giving up
-- [ ] Bug: after a program was stopped while the scope streamed, the next start said
-      "unexpected flash header 0xd6d6" (seen twice, 2026-11-30). Drain the USB pipe
-      when opening
 
 ### Run 25: Bode sweep and generator bugs
 - [ ] Bug: a Bode sweep with an unrelated signal on CH2 (found 2026-11-30 with the 5 V

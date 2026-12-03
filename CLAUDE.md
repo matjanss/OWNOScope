@@ -143,6 +143,8 @@ saved data or needs a generator upload.
 ## Facts verified on real hardware (Linux unless noted, 2026-11)
 - Scope enumerates as 5345:1234, board V5.0.1; commands, flash read, FPGA check and
   two-channel data capture work; 1 kHz probe-comp signal measures correctly.
+- A program stopped while the scope streams leaves whole data blocks (5211 bytes)
+  waiting; the next one must drain them before reading the flash.
 - Linux needs a udev rule (see docs/installation.md); the app detaches the kernel serial driver.
 - Triggers: edge, pulse width, slope, holdoff and levels to ±5 divisions work. The slope
   mode bit and the negative-pulse condition codes differ from FlorentBR's description

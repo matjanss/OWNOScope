@@ -11,6 +11,15 @@ What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
       timebase of the range search). A channel that leaves the screen during the timebase
       search gets a wider range and the step is repeated
 
+## Run 24: opening the scope (2026-12-03, branch `fix/run-24-opening`)
+- [x] Bug: opening straight after another program used the scope could end in "USB read
+      failed: device disconnected". Opening, and the first seconds after it, are now
+      tried twice more before the error is shown (the failure did not come back in 54
+      quick starts, so the retry is untried on hardware)
+- [x] Bug: after a program was stopped while the scope streamed, the next start said
+      "unexpected flash header". Samples were left waiting: the pipe is drained on
+      opening, and the flash is read again if its answer is wrong
+
 ## Run 27: notice of a new release (2026-12-02, branch `feat/release-notice`)
 What to try: "Notice of a new version" under "Your tests" in TESTPLAN.md.
 - [x] Check the latest release version on GitHub: the first start asks whether to check
