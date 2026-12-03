@@ -122,6 +122,8 @@ pub struct Saved {
     dark_screen: bool,
     /// Keep the computer's screen on while the scope is connected and running.
     keep_screen_on: bool,
+    /// Auto set takes small spiky traces beside a much larger signal for crosstalk.
+    ignore_crosstalk: bool,
     /// Readings shown in the table.
     metrics: Vec<Metric>,
     statistics: bool,
@@ -252,6 +254,7 @@ impl Default for Saved {
             folder: None,
             dark_screen: true,
             keep_screen_on: true,
+            ignore_crosstalk: true,
             metrics: Metric::defaults(),
             statistics: false,
             delay_shown: true,
@@ -1115,6 +1118,7 @@ impl OscApp {
             self.message = Some(problem);
         }
         self.take_remote_settings();
+        self.shared.ignore_crosstalk.store(self.s.ignore_crosstalk, Ordering::Relaxed);
         self.sync_demo_scene();
         self.handle_keys(&ctx);
         self.check_auto_set();

@@ -40,6 +40,9 @@ pub struct AutoSet {
     pub original: Settings,
     /// The settings captures must be taken with right now.
     pub wanted: Settings,
+    /// Take small spiky traces beside a much larger signal for crosstalk (on unless
+    /// the user switched it off).
+    pub ignore_crosstalk: bool,
     since: Duration,
     skip: u32,
     /// The last change switched input ranges, which takes the relays a moment.
@@ -92,6 +95,7 @@ impl AutoSet {
             phase: Phase::Coarse,
             original: current,
             wanted: s,
+            ignore_crosstalk: true,
             since: now,
             skip: SKIP,
             swing: [None, None],
@@ -153,7 +157,8 @@ impl AutoSet {
                         return false;
                     };
                     let size = |m: ChanMeas, c: usize| m.vpp / s.ch[c].scale();
-                    size(m, c) < size(other, 1 - c) * CROSSTALK_SIZE
+                    self.ignore_crosstalk
+                        && size(m, c) < size(other, 1 - c) * CROSSTALK_SIZE
                         && spiky(&d[f.range(s.t_left(), s.t_right(), d.len())], m.vpp)
                 });
                 self.swing = std::array::from_fn(|c| self.swing[c].filter(|_| !picked_up[c]));
@@ -462,11 +467,13 @@ mod tests {
     /// A capture with something else put on one channel.
     fn run_with(
         start: Settings,
+        ignore_crosstalk: bool,
         waves: [Option<Wave>; 2],
         change: impl Fn(&Settings, &mut Frame),
     ) -> (Settings, String) {
         let mut now = Duration::ZERO;
         let mut auto = AutoSet::start(start, now);
+        auto.ignore_crosstalk = ignore_crosstalk;
         let mut s = auto.wanted;
         for shot in 0..2000 {
             now += Duration::from_secs_f64((HDIVS * s.tdiv()).max(0.025));
@@ -488,11 +495,10 @@ mod tests {
         (((volts / step + pos).round().clamp(-128.0, 127.0) - pos) * step) as f32
     }
 
-    #[test]
-    fn crosstalk_on_an_idle_channel_is_not_a_signal() {
+    /// 3.3 V squares on CH2 and short spikes at their edges on CH1.
+    fn spikes_beside_a_square(ignore_crosstalk: bool) -> (Settings, String) {
         let w = Wave { freq: 1_000.0, low: 0.0, high: 3.3 };
-        // Short spikes at the edges of the signal on CH2.
-        let (s, text) = run_with(Settings::default(), [None, Some(w)], |s, f| {
+        run_with(Settings::default(), ignore_crosstalk, [None, Some(w)], |s, f| {
             let (dt, t0) = (f.dt, f.t0);
             if let Some(d) = &mut f.ch[0] {
                 for (i, v) in d.iter_mut().enumerate() {
@@ -507,9 +513,42 @@ mod tests {
                     *v = converted(s, 0, spike);
                 }
             }
-        });
+        })
+    }
+
+    #[test]
+    fn crosstalk_on_an_idle_channel_is_not_a_signal() {
+        let (s, text) = spikes_beside_a_square(true);
         assert_eq!(s.trigger.source, 1, "{text}");
         assert!(s.ch[0].vdiv() >= 1.0, "{} V/div", s.ch[0].vdiv());
+    }
+
+    #[test]
+    fn small_spikes_are_fitted_when_crosstalk_is_not_ignored() {
+        let (s, text) = spikes_beside_a_square(false);
+        assert!(s.ch[0].vdiv() < 1.0, "{} V/div, {text}", s.ch[0].vdiv());
+    }
+
+    /// The example in the manual: 3 V pulses on CH2, smaller ones at the same times on
+    /// CH1. Says whether CH1 got a range of its own.
+    #[test]
+    fn the_manual_s_crosstalk_example() {
+        let fitted = |volts: f64, duty: f64| {
+            let big = Wave { freq: 1_000.0, low: 0.0, high: 3.0 };
+            let (s, _) = run_with(Settings::default(), true, [None, Some(big)], |s, f| {
+                let (dt, t0) = (f.dt, f.t0);
+                if let Some(d) = &mut f.ch[0] {
+                    for (i, v) in d.iter_mut().enumerate() {
+                        let into = ((t0 + i as f64 * dt) * big.freq).rem_euclid(1.0);
+                        *v = converted(s, 0, if into < duty { volts } else { 0.0 });
+                    }
+                }
+            });
+            s.ch[0].vdiv() < 1.0
+        };
+        assert!(fitted(0.8, 0.02) && fitted(0.8, 0.5));
+        assert!(fitted(0.5, 0.5));
+        assert!(!fitted(0.5, 0.02));
     }
 
     #[test]
@@ -526,7 +565,7 @@ mod tests {
     fn widens_a_channel_that_turns_out_to_clip() {
         let w = Wave { freq: 100_000.0, low: 0.0, high: 3.3 };
         // Sampled slowly, only the lower part of the swing happens to be caught.
-        let (s, _) = run_with(Settings::default(), [Some(w), None], |s, f| {
+        let (s, _) = run_with(Settings::default(), true, [Some(w), None], |s, f| {
             if s.tdiv() >= RANGE_TDIV * 0.99
                 && let Some(d) = &mut f.ch[0]
             {

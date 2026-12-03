@@ -3,6 +3,11 @@
 Finished runs and items, moved here from [TODO.md](TODO.md), which explains the tags.
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 
+## Crosstalk switch (asked 2026-12-03)
+- [x] Preferences → Auto set → "Ignore crosstalk on an idle channel" (on by default; also
+      for remote auto set in the window). The manual describes crosstalk as a shortcoming
+      of the VDS1022i, with an example (`docs/features/acquisition.md`)
+
 ## Run 23: auto set bugs (2026-12-03, branch `fix/run-23-autoset`)
 - [x] Bug: auto set could take noise on an idle channel for a signal. It was crosstalk:
       brief spikes at the other signal's edges, up to 0.4 Vpp. A channel under a fifth of

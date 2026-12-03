@@ -2554,3 +2554,9 @@ Dies ist die neueste Version.
 
 Checking…
 Wird geprüft…
+
+Ignore crosstalk on an idle channel
+Übersprechen auf einem ruhenden Kanal ignorieren
+
+A trace that rests nearly all the time and is under a fifth of the other channel's signal gets no range or trigger of its own. Switch this off if you measure small, narrow pulses beside a large signal.
+Eine Kurve, die fast die ganze Zeit ruht und weniger als ein Fünftel des Signals im anderen Kanal misst, bekommt keinen eigenen Messbereich und keinen Trigger. Ausschalten, wenn kleine, schmale Pulse neben einem großen Signal gemessen werden.
