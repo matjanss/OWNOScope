@@ -29,9 +29,10 @@ workflow (user, 2026-12-03). Virtual machines for trying packages may be downloa
 (Ubuntu, Fedora); give them little memory, as the FreeBSD one has (see "FreeBSD
 notes"), or the computer runs out.
 
-Disk space (user, 2026-12-03): reuse the existing FreeBSD virtual machine for runs 29
-and 30 (both done: the cleaning up is due). **Clean up afterwards**: that machine's `vm.qcow2` and `.qcow2.xz` (about 17 GB;
-ask first), any Ubuntu and Fedora machines, and `target/` if wanted.
+Test machines (2026-12-03): the FreeBSD one's disks were deleted after run 31. The
+Ubuntu and Fedora images (`~/.cache/ownoscope-vms/`, 1.4 GB) are kept for trying the
+one-liner against the release; delete them after that (ask first), and `target/` if
+wanted.
 
 ### Release 0.5.0 (last, only when the user says so)
 - [ ] Release; then try the one-liner against it and see the new-version notice from a
@@ -96,15 +97,18 @@ and what is still to try are in TESTPLAN.md ("Other platforms").
 - Nobody is known to use it on a FreeBSD desktop (asked, not yet answered): claim only
   what was tried.
 
-Test machine (FreeBSD 15.1): `~/.cache/ownoscope-freebsd/` (20 GB; may be deleted).
-`start.sh` (with the argument `scope` the VDS1022 goes to the machine; a running one
-takes devices with `device_add usb-host,...` on `monitor.sock`, as the generator,
-10c4:ea60, did), `vmssh` runs a command in it. The source is in `/root/ownoscope`
-there (copy with `git archive`), packages installed. 2 GB and 4 GB of swap, in a
-memory-capped scope: a 4 GB machine ran the computer out of memory and the editor was
-killed. Build with `-j3`. Never cut it off while it first boots (recreate `vm.qcow2`
-from the image if it hangs); if SSH refuses the key after that, run `seed/user-data`
-in it from the console (login `root`, no password). Shut down with `vmssh poweroff`.
+Test machine (FreeBSD 15.1): **disks deleted 2026-12-03**; `~/.cache/ownoscope-freebsd/`
+keeps `start.sh`, `vmssh`, the login key and `seed/`. To make it again: download
+`FreeBSD-15.1-RELEASE-amd64-BASIC-CLOUDINIT-ufs.qcow2.xz`, unpack it as `vm.qcow2`, grow
+it (`qemu-img resize`), copy `/usr/share/OVMF/OVMF_VARS_4M.fd` to `vars.fd`. `start.sh`
+(with the argument `scope` the VDS1022 goes to the machine; a running one takes devices
+with `device_add usb-host,...` on `monitor.sock`, as the generator, 10c4:ea60, did),
+`vmssh` runs a command in it. 2 GB and 4 GB of swap, in a memory-capped scope: a 4 GB
+machine ran the computer out of memory and the editor was killed. Build with `-j3`; the
+source goes to `/root/ownoscope` (copy with `git archive`). Never cut it off while it
+first boots (make `vm.qcow2` again if it hangs); if SSH refuses the key after that, run
+`seed/user-data` in it from the console (login `root`, no password). Shut down with
+`vmssh poweroff`.
 
 ### Raspberry Pi notes (looked into 2026-12-01)
 Releases carry an ARM package (`linux-aarch64`, built on `ubuntu-22.04-arm`, glibc
