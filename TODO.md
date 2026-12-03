@@ -43,8 +43,6 @@ ask first), any Ubuntu and Fedora machines, and `target/` if wanted.
 - [ ] `docs/about.md` (what has been tested), `README.md`, `docs/troubleshooting.md`
 
 ### Release 0.5.0 (last, only when the user says so)
-- [ ] Before it: a build-only run, to see that its `linux-x86_64` files hold
-      `install.sh` with the version filled in (the workflow step of run 30 has not run)
 - [ ] Release; then try the one-liner against it and see the new-version notice from a
       0.4.0 build
 

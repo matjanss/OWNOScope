@@ -5,7 +5,7 @@ What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 
 ## Run 30: install script (2026-12-03, branch `feat/run-30-install-script`)
 Tried on Ubuntu, Fedora and FreeBSD virtual machines with files of a build-only run; not
-yet against a real release, and the workflow step that attaches the script has not run.
+yet against a real release. A build-only run of the workflow made `install.sh` rightly.
 What to try: "Install script" under "Your tests" in TESTPLAN.md.
 - [x] One-line install script for Linux and FreeBSD (`packaging/install.sh`), attached to
       each release: native package or `.tar.gz` into `/usr/local`, checksum check, says
