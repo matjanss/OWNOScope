@@ -3,6 +3,18 @@
 Finished runs and items, moved here from [TODO.md](TODO.md), which explains the tags.
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 
+## Run 28: packaging groundwork, ARM and icons (2026-12-03, branch `feat/run-28-packaging`)
+What to try: "Packages and icons" under "Your tests" in TESTPLAN.md.
+- [x] One packaging script for all systems, used by every release job
+      (`packaging/package.sh`, `packaging/version.sh`)
+- [x] A build-only start of the release workflow: builds and packages a branch,
+      publishes nothing (`gh workflow run release --ref <branch>`)
+- [x] ARM Linux package (64-bit) in every release. **Not run on a Raspberry Pi**
+- [x] The udev and devd rules as files in `packaging/` and in their packages; the
+      FreeBSD package has the menu entry, icons and script
+- [x] The icon on every system: checked what the packages carry and what the windows
+      tell the desktop. How it looks in the desktops is **unverified** (Your tests)
+
 ## Crosstalk switch (asked 2026-12-03)
 - [x] Preferences → Auto set → "Ignore crosstalk on an idle channel" (on by default; also
       for remote auto set in the window). The manual describes crosstalk as a shortcoming

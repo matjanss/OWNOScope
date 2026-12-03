@@ -1,5 +1,6 @@
 /target
 /shots
+/dist
 # OWON firmware is downloaded, never committed
 *.bin
 # Personal Claude Code permissions

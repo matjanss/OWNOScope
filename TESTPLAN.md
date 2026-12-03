@@ -22,6 +22,9 @@ and those that need you, the scope and some signals (section "Your tests").
 | 2026-11-29 | `cargo clippy --all-targets`, `cargo fmt --check` | Clean |
 | 2026-11-29 | Demo CH1 rise time, 400 ns sample spacing, Average 16 | Bug confirmed: 649 ns against 320 ns without. After the fix: 336 ns |
 | 2026-11-29 | `cargo test`: 56 tests, including rise time and trigger position with averaging | Pass |
+| 2026-12-03 | Run 28: `cargo test` (404), clippy, fmt. Build-only release run on the branch: all five systems built, nothing published. ARM package: aarch64, glibc 2.35; macOS app has its `.icns`; all seven icon sizes are in the Windows `.exe` | Pass |
+| 2026-12-03 | Run 28: FreeBSD package in the virtual machine: `--autoset --demo` works, `install-desktop-entry.sh` installs the entry and both icons | Pass |
+| 2026-12-03 | Run 28: Linux windows give the app id `OWNOScope` (Wayland and X11 class), as in the desktop entry; the X11 window carries a 256×256 icon | Pass |
 | 2026-12-01 | Run 8: `cargo test` (333 tests), `cargo clippy --all-targets`, `--bench` on the scope (140 of 140) | Pass |
 | 2026-12-01 | Run 12: `cargo test` (342), `--bench k-line` 2 of 2, `--bench uart` all | Pass |
 | 2026-12-01 | Run 14: `cargo test` (356), `--bench` cases infrared, magnetic stripe, smartcard, CAN FD, USB low speed (3 times each) and the classic CAN cases | Pass |
@@ -273,6 +276,17 @@ not wait for it.
 ## Your tests
 
 <!-- added per feature below -->
+
+### Packages and icons (run 28, 2026-12-03)
+- [ ] Raspberry Pi 4, 64-bit Raspberry Pi OS (in use on 2026-12-03, to be tried later):
+      unpack the ARM package; window, speed, udev rule with the scope, file dialogs,
+      screen blanking, beeps; `./install-desktop-entry.sh`, then the icon in the menu,
+      the task bar and the window
+- [ ] GNOME, KDE, Xfce (each that is at hand): after `./install-desktop-entry.sh` the
+      icon is in the menu, in the dock or task bar, and on the window (also on the
+      windows of the views)
+- [ ] macOS: the icon in Finder, in the Dock and in the app switcher
+- [ ] Windows: the icon of `ownoscope.exe` in Explorer, in the task bar and on the window
 
 ### Crosstalk switch (2026-12-03)
 Unit tests only, not tried on the scope.

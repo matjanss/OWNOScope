@@ -20,6 +20,7 @@ Each [release](https://github.com/matjanss/OWNOScope/releases) has these package
 | --- | --- |
 | macOS, Apple silicon | `ownoscope-<version>-macos-arm64.zip` |
 | Linux, x86-64 | `ownoscope-<version>-linux-x86_64.tar.gz` |
+| Linux, 64-bit ARM (Raspberry Pi) | `ownoscope-<version>-linux-aarch64.tar.gz` |
 | Windows, x86-64 | `ownoscope-<version>-windows-x86_64.zip` |
 | FreeBSD 15, x86-64 | `ownoscope-<version>-freebsd15-x86_64.tar.gz` |
 
@@ -43,6 +44,9 @@ Settings → Privacy & Security → "Open Anyway", or remove the download mark f
 Unpack and start `ownoscope`. Set up [USB access](#linux-1) before the scope can be
 opened.
 
+The ARM package is for 64-bit systems with glibc 2.35 or newer, such as Raspberry Pi OS
+(64-bit) Bookworm. It **has not been tried on a Raspberry Pi** yet.
+
 To add OWNO Scope with its icon to the applications menu, run this in the unpacked
 folder (Wayland shows a window's icon only for programs installed this way):
 
@@ -60,7 +64,8 @@ scope needs the [WinUSB driver](#windows-1).
 ### FreeBSD
 
 **Little tried** (see [what has been tested](about.md#what-has-been-tested)). Unpack and
-start `ownoscope`.
+start `ownoscope`. As on [Linux](#linux), `./install-desktop-entry.sh` in the unpacked
+folder adds it with its icon to the applications menu.
 
 - A desktop normally has what the window needs: the X11 or Wayland libraries,
   `libxkbcommon` and Mesa.
@@ -81,17 +86,22 @@ Nothing to install.
 Ordinary users may not open USB devices by themselves. Add a rule for the scope, then
 unplug it and plug it in again:
 
-    echo 'SUBSYSTEM=="usb", ATTRS{idVendor}=="5345", ATTRS{idProduct}=="1234", MODE="0666"' | \
-      sudo tee /etc/udev/rules.d/70-owon-vds1022.rules
+    sudo cp 70-owon-vds1022.rules /etc/udev/rules.d/
     sudo udevadm control --reload-rules
+
+The rule file is in the unpacked package, and in `packaging/linux/` in the source. It
+holds one line:
+
+    SUBSYSTEM=="usb", ATTRS{idVendor}=="5345", ATTRS{idProduct}=="1234", MODE="0666"
 
 Newer kernels attach a serial port driver to the scope. The program detaches it by
 itself; there is nothing to do about that.
 
 ### FreeBSD
 
-Only root may open USB devices. To let every user open the scope, save this as
-`/usr/local/etc/devd/ownoscope.conf`:
+Only root may open USB devices. To let every user open the scope, copy
+`ownoscope.conf` (in the unpacked package, and in `packaging/freebsd/` in the source)
+to `/usr/local/etc/devd/`. It holds:
 
     notify 100 {
         match "system" "USB";

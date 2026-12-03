@@ -27,7 +27,9 @@ on FreeBSD.
 - Release packages: built only for version tags (`.github/workflows/release.yml`; the
   repository is public, so the CI minutes cost nothing). The workflow runs the tests
   unoptimised on slow runners: tests must not depend on speed (try with
-  `CARGO_PROFILE_DEV_OPT_LEVEL=0 taskset -c 0,1 cargo test`). Existing tag: `gh workflow run release -f tag=vX.Y.Z`
+  `CARGO_PROFILE_DEV_OPT_LEVEL=0 taskset -c 0,1 cargo test`). Existing tag: `gh workflow run release -f tag=vX.Y.Z`.
+  `gh workflow run release --ref <branch>` (no tag) only builds and packages, publishing
+  nothing. The packages are made by `packaging/package.sh <platform>`, into `dist/`
 
 ## Layout
 - `src/vds1022.rs` USB protocol, flash/calibration parsing, FPGA upload, data frames;
@@ -213,6 +215,7 @@ saved data or needs a generator upload.
   refused to other users, so `src/usb.rs` claims plainly first. The FPGA upload works.
 
 ## Not yet verified
+- The ARM Linux package on a Raspberry Pi.
 - FreeBSD on a real desktop.
 - USB access on Windows (WinUSB via Zadig). It builds in CI.
 - Video trigger (built as OWON's program sends it; sync-like pulses did not trigger).
