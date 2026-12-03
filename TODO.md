@@ -29,6 +29,10 @@ workflow (user, 2026-12-03). Virtual machines for trying packages may be downloa
 (Ubuntu, Fedora); give them little memory, as the FreeBSD one has (see "FreeBSD
 notes"), or the computer runs out.
 
+Disk space (user, 2026-12-03): reuse the existing FreeBSD virtual machine for runs 29
+and 30. **Clean up afterwards**: that machine's `vm.qcow2` and `.qcow2.xz` (about 17 GB;
+ask first), any Ubuntu and Fedora machines, and `target/` if wanted.
+
 ### Run 29: native packages
 Made by the release workflow, in this order; keep the `.tar.gz`. See "Packaging notes".
 - [ ] `.deb` for x86-64 and ARM (`cargo-deb`); list the libraries loaded at run time
