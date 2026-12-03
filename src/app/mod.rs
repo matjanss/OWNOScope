@@ -493,6 +493,8 @@ pub struct OscApp {
     scenes: demo_scene::Scenes,
     prefs_section: theme::Section,
     prefs_search: String,
+    /// A size of the window picked on the slider that is still held.
+    scale_pending: Option<u32>,
     show_trend: bool,
     /// The list of frequencies found by the spectrum.
     show_components: bool,
@@ -748,6 +750,7 @@ impl OscApp {
             scenes: Default::default(),
             prefs_section: Default::default(),
             prefs_search: String::new(),
+            scale_pending: None,
             show_trend: false,
             show_components: false,
             show_decoded: false,

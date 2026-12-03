@@ -421,18 +421,18 @@ impl OscApp {
         let sections = Section::ALL;
         let matching: Vec<Section> = sections.into_iter().filter(|s| s.matches(&query)).collect();
         ui.horizontal_top(|ui| {
-            ui.vertical(|ui| {
-                ui.set_width(130.0);
+            // Justified: the buttons fill the column, their words start at its left edge.
+            ui.with_layout(egui::Layout::top_down_justified(egui::Align::LEFT), |ui| {
+                ui.set_width(160.0);
+                ui.spacing_mut().button_padding.x = 8.0;
                 for s in sections {
                     let shown =
                         query.is_empty() && self.prefs_section == s || !query.is_empty() && matching.contains(&s);
-                    if ui
-                        .add_sized(
-                            [130.0, 28.0],
-                            egui::Button::selectable(shown, tr(s.label())).frame_when_inactive(false),
-                        )
-                        .clicked()
-                    {
+                    let button = egui::Button::selectable(shown, tr(s.label()))
+                        .frame_when_inactive(false)
+                        .wrap()
+                        .min_size(egui::vec2(160.0, 28.0));
+                    if ui.add(button).clicked() {
                         self.prefs_section = s;
                         self.prefs_search.clear();
                     }
@@ -492,14 +492,9 @@ impl OscApp {
                         self.s.ui_scale = if auto { 0 } else { 100 };
                     }
                     if self.s.ui_scale != 0 {
-                        fn value(v: &mut f64) -> egui::DragValue<'_> {
-                            egui::DragValue::new(v).range(80.0..=150.0).fixed_decimals(0).suffix(" %")
-                        }
-                        let mut percent = self.s.ui_scale as f64;
-                        let set = ui_kit::slider(ui, &mut percent, 80.0..=150.0, 56.0, value);
-                        if set.changed() {
-                            self.s.ui_scale = percent.round() as _;
-                        }
+                        scale_slider(ui, pal, &mut self.s.ui_scale, &mut self.scale_pending);
+                    } else {
+                        self.scale_pending = None;
                     }
                 });
             }
@@ -588,6 +583,48 @@ impl OscApp {
     }
 }
 
+/// The size of the window in percent. What is picked applies once the mouse button is
+/// up: rescaling during a drag moves the slider under the pointer, and the size runs away.
+fn scale_slider(ui: &mut Ui, pal: &Palette, scale: &mut u32, pending: &mut Option<u32>) -> egui::Response {
+    const BUTTON: f32 = 26.0;
+    const BOX: f32 = 56.0;
+    // What a click on − or + changes: to the next multiple of it.
+    const STEP: u32 = 5;
+    fn value(v: &mut f64) -> egui::DragValue<'_> {
+        // Not while typing either: the "1" of "120" is a size of its own.
+        egui::DragValue::new(v).range(80.0..=150.0).fixed_decimals(0).suffix(" %").update_while_editing(false)
+    }
+    let mut percent = pending.unwrap_or(*scale) as f64;
+    let set = ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 6.0;
+        let step = |ui: &mut Ui, icon, word| ui_kit::square_button(ui, pal, icon, word, false, BUTTON, 15.0);
+        let now = percent.round() as u32;
+        let less = step(ui, icons::MINUS, "−");
+        if less.clicked() {
+            *pending = Some((now.saturating_sub(1) / STEP * STEP).max(80));
+        }
+        ui.spacing_mut().slider_width = (ui.available_width() - BUTTON - BOX - 14.0).clamp(30.0, 220.0);
+        let slider = ui.add(egui::Slider::new(&mut percent, 80.0..=150.0).show_value(false));
+        let more = step(ui, icons::PLUS, "+");
+        if more.clicked() {
+            *pending = Some(((now / STEP + 1) * STEP).min(150));
+        }
+        let typed = ui_kit::value_box(ui, BOX, value(&mut percent));
+        let set = slider.union(typed);
+        if set.changed() {
+            *pending = Some(percent.round() as _);
+        }
+        less.union(set).union(more)
+    });
+    let set = set.inner;
+    if !ui.input(|i| i.pointer.any_down())
+        && let Some(picked) = pending.take()
+    {
+        *scale = picked;
+    }
+    set
+}
+
 /// The sections of the preferences.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub(super) enum Section {
@@ -648,6 +685,47 @@ fn contrast(a: Color32, b: Color32) -> f32 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_size_of_the_window_changes_when_the_slider_is_let_go() {
+        use eframe::egui::{self, Event, PointerButton, Pos2, pos2};
+        let ctx = egui::Context::default();
+        let pal = super::DARK;
+        let (mut scale, mut pending, mut rect) = (100, None, egui::Rect::NOTHING);
+        let mut frame = |events: Vec<Event>, scale: &mut u32, rect: &mut egui::Rect| {
+            let screen = egui::Rect::from_min_size(Pos2::ZERO, egui::vec2(400.0, 100.0));
+            let input = egui::RawInput { screen_rect: Some(screen), events, ..Default::default() };
+            let mut out = ctx.run_ui(input, |ui| *rect = super::scale_slider(ui, &pal, scale, &mut pending).rect);
+            out.textures_delta.clear();
+        };
+        let button = |pos, pressed| Event::PointerButton {
+            pos,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Default::default(),
+        };
+        frame(Vec::new(), &mut scale, &mut rect);
+        let at = pos2(rect.left() + 45.0, rect.center().y);
+        frame(vec![Event::PointerMoved(at), button(at, true)], &mut scale, &mut rect);
+        let to = at + egui::vec2(60.0, 0.0);
+        frame(vec![Event::PointerMoved(to)], &mut scale, &mut rect);
+        assert_eq!(scale, 100, "changed while held");
+        frame(vec![button(to, false)], &mut scale, &mut rect);
+        frame(Vec::new(), &mut scale, &mut rect);
+        assert!(scale != 100 && (80..=150).contains(&scale), "{scale}");
+
+        // − at the left end, then +: whole steps of 5 %.
+        scale = 102;
+        let minus = pos2(rect.left() + 13.0, rect.center().y);
+        frame(vec![Event::PointerMoved(minus), button(minus, true)], &mut scale, &mut rect);
+        frame(vec![button(minus, false)], &mut scale, &mut rect);
+        assert_eq!(scale, 100);
+        // + stands before the 56 wide box.
+        let plus = pos2(rect.right() - 56.0 - 6.0 - 13.0, rect.center().y);
+        frame(vec![Event::PointerMoved(plus), button(plus, true)], &mut scale, &mut rect);
+        frame(vec![button(plus, false)], &mut scale, &mut rect);
+        assert_eq!(scale, 105);
+    }
+
     use super::*;
 
     /// UI.md Q15: text 4.5:1 (SC 1.4.3), controls and states 3:1 (SC 1.4.11), checked
