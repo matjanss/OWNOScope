@@ -2240,6 +2240,45 @@ fn bode_sweep_sine(rig: &mut Rig) -> Check {
     Ok(text.join(", "))
 }
 
+/// Output 2 held low, so CH2 sees only noise and crosstalk: no plot of that.
+fn bode_sweep_silent(rig: &mut Rig) -> Check {
+    let frequencies = bode::frequencies(20.0, 5e6, 3);
+    let square = |hz: f64| vec!["off".into(), format!("square 1 {hz:.0}")];
+    match run_sweep(rig, frequencies, false, square, |_| Ok(())) {
+        Err(e) if e.contains("no signal on CH2") => Ok(e),
+        Ok(points) if points.is_empty() => Ok("no points".into()),
+        Ok(points) => Err(format!("{} points of nothing", points.len())),
+        Err(e) => Err(e),
+    }
+}
+
+/// A signal on CH2 that has nothing to do with the sweep: it must still end.
+fn bode_sweep_unrelated(rig: &mut Rig) -> Check {
+    let began = Instant::now();
+    let mut first = true;
+    let result = run_sweep(
+        rig,
+        vec![200.0, 5e3, 100e3],
+        false,
+        |hz| {
+            let mut commands = vec![format!("square 1 {hz:.0}")];
+            if std::mem::take(&mut first) {
+                commands.insert(0, "square 2 1234".into());
+            }
+            commands
+        },
+        |_| Ok(()),
+    );
+    let took = began.elapsed().as_secs_f64();
+    if took > 120.0 {
+        return Err(format!("took {took:.0} s"));
+    }
+    Ok(match result {
+        Ok(points) => format!("ended after {took:.0} s with {} points", points.len()),
+        Err(e) => format!("ended after {took:.0} s: {e}"),
+    })
+}
+
 /// Both outputs the same square wave but for a delay: its harmonics give the response
 /// at many frequencies at once.
 fn bode_from_captures(rig: &mut Rig) -> Check {
@@ -2720,6 +2759,18 @@ fn mcp_tools(rig: &mut Rig) -> Check {
     Ok(format!("auto set, readings of both channels and {} values", values.len()))
 }
 
+/// As many changes as the generator takes (it ran out of memory from 2400 on).
+fn longest_pattern(rig: &mut Rig) -> Check {
+    let answer = rig.signal(&["clear", "pulse 1 5us 5us count=2000", "run period=40ms"])?;
+    if !answer.contains("running") {
+        return Err(format!("the generator says {answer}"));
+    }
+    let frames = rig.capture(base(5e-6), 3)?;
+    let got = reading(&analyses(&frames), 0, "frequency", |m| m.freq)?;
+    near("frequency", got, 100e3, 1e3)?;
+    Ok(format!("4000 changes play: {got:.0} Hz"))
+}
+
 /// The generator holding both inputs at 0 V.
 fn self_test(rig: &mut Rig) -> Check {
     rig.signal(&["level 1 0", "level 2 0"])?;
@@ -2795,9 +2846,12 @@ pub(super) fn all() -> Vec<Case> {
     cases.push(case("high resolution", high_resolution));
     cases.push(case("bode sweep delay", bode_sweep_delay));
     cases.push(case("bode sweep sine", bode_sweep_sine));
+    cases.push(case("bode sweep silent", bode_sweep_silent));
+    cases.push(case("bode sweep unrelated", bode_sweep_unrelated));
     cases.push(case("bode from captures", bode_from_captures));
     cases.push(case("bode by hand", bode_by_hand));
     cases.push(case("math formulas", math_formulas));
+    cases.push(case("longest pattern", longest_pattern));
     cases.push(case("filters", filters));
     cases.push(case("xy phase", xy_view_phase));
     cases.push(case("probe corners", probe_corners));

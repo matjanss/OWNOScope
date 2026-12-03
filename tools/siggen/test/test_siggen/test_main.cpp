@@ -34,6 +34,15 @@ static void uart_bits_lie_where_the_baud_rate_puts_them() {
     TEST_ASSERT_NULL(p.check());
 }
 
+static void the_longest_pattern_compiles_the_same_twice() {
+    Pattern p;
+    TEST_ASSERT_EQUAL_STRING("", apply(p, "pulse 1 2us 2us count=2000").c_str());
+    TEST_ASSERT_EQUAL(MAX_EDGES, p.edgeCount());
+    TEST_ASSERT_NULL(p.check());
+    TEST_ASSERT_EQUAL(MAX_EDGES, p.compile().size());
+    TEST_ASSERT_EQUAL(MAX_EDGES, p.compile().size());
+}
+
 static void uart_formats_parity_order_and_idle_low() {
     Pattern p;
     TEST_ASSERT_EQUAL_STRING("", apply(p, "uart 2 10000 9E2 101 order=msb idle=low").c_str());
@@ -256,6 +265,7 @@ static void ledc_hits_the_test_frequencies() {
 int main() {
     UNITY_BEGIN();
     RUN_TEST(uart_bits_lie_where_the_baud_rate_puts_them);
+    RUN_TEST(the_longest_pattern_compiles_the_same_twice);
     RUN_TEST(uart_formats_parity_order_and_idle_low);
     RUN_TEST(uart_faults_spoil_one_word);
     RUN_TEST(a_second_command_follows_on_the_same_channel);

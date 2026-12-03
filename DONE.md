@@ -20,6 +20,16 @@ What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
       "unexpected flash header". Samples were left waiting: the pipe is drained on
       opening, and the flash is read again if its answer is wrong
 
+## Run 25: Bode sweep and generator bugs (2026-12-03, branch `fix/run-25-bode`)
+What to try: "Bode sweep" under "Your tests" in TESTPLAN.md.
+- [x] Bug: a sweep with an unrelated signal on CH2 never ended, as each range change
+      started the point's time limit afresh. The limit now stands for the whole point
+- [x] Bug: a sweep with nothing on CH2 plotted noise. It now ends with "no signal on
+      CH2" when no frequency shows more than noise and crosstalk; **Self-test on both
+      outputs** drives the test generator's second output too
+- [x] Bug: the generator's firmware rebooted on `run` with 2400 changes or more: out of
+      memory. All 4000 play now (firmware uploaded 2026-12-03)
+
 ## Run 27: notice of a new release (2026-12-02, branch `feat/release-notice`)
 What to try: "Notice of a new version" under "Your tests" in TESTPLAN.md.
 - [x] Check the latest release version on GitHub: the first start asks whether to check

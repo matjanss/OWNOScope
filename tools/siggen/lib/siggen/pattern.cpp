@@ -13,7 +13,11 @@ bool Pattern::setIdle(int ch, bool level) {
 
 void Pattern::set(int ch, uint64_t ns, bool level) {
     used_[ch] = true;
-    edges_.push_back({ns, static_cast<uint8_t>(ch), level});
+    // All at once: a vector that grows needs the old and the new memory together.
+    if (edges_.capacity() == 0) edges_.reserve(MAX_EDGES);
+    // A time past the end is refused by `check`, by the length.
+    const uint32_t time = ns > UINT32_MAX ? UINT32_MAX : static_cast<uint32_t>(ns);
+    edges_.push_back({time, static_cast<uint8_t>(ch), level});
 }
 
 void Pattern::setEnd(int ch, uint64_t ns) {
@@ -21,10 +25,11 @@ void Pattern::setEnd(int ch, uint64_t ns) {
 }
 
 std::vector<Step> Pattern::compile() const {
-    std::vector<Edge> sorted = edges_;
+    std::vector<Edge>& sorted = edges_;
     // Stable: of two settings at one moment, the later one counts.
     std::stable_sort(sorted.begin(), sorted.end(), [](const Edge& a, const Edge& b) { return a.ns < b.ns; });
     std::vector<Step> steps;
+    steps.reserve(sorted.size());
     uint8_t levels = idleLevels();
     uint8_t shown = levels;
     for (size_t i = 0; i < sorted.size(); i++) {

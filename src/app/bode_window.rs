@@ -40,6 +40,8 @@ pub(super) struct BodeSetup {
     pub bands: Vec<Band>,
     /// Capture on the generator's sync output, wired to the multi port.
     pub sync: bool,
+    /// Self-test: the test generator drives its second output like the first.
+    pub both: bool,
     /// Points with less coherence than this are not drawn.
     pub min_coherence: f64,
     /// The generator's serial port, address or sound device; empty to look for it.
@@ -58,6 +60,7 @@ impl Default for BodeSetup {
             level: Kind::default().default_level(),
             bands: Vec::new(),
             sync: false,
+            both: false,
             min_coherence: 0.9,
             port: String::new(),
         }
@@ -100,11 +103,11 @@ struct Link {
 }
 
 impl Link {
-    fn open(kind: Kind, port: String, ctx: egui::Context) -> Link {
+    fn open(kind: Kind, port: String, both: bool, ctx: egui::Context) -> Link {
         let (commands, inbox) = mpsc::channel::<Command>();
         let (reply, answers) = mpsc::channel();
         std::thread::spawn(move || {
-            let mut open = stimulus::open(kind, &port);
+            let mut open = stimulus::open(kind, &port, both);
             // Ends when the link is dropped.
             while let Ok(command) = inbox.recv() {
                 let answer = match (&mut open, command) {
@@ -253,7 +256,7 @@ impl OscApp {
         }
         self.s.settings = sweep.wanted;
         self.bode.running = Some(sweep);
-        self.bode.link = Some(Link::open(b.generator, b.port.clone(), ctx.clone()));
+        self.bode.link = Some(Link::open(b.generator, b.port.clone(), b.both, ctx.clone()));
         self.bode.swept.clear();
         self.bode.note = tr("Sweeping…").into();
         self.take_step(step);
@@ -595,6 +598,14 @@ fn generator_rows(ui: &mut Ui, pal: &theme::Palette, setup: &mut BodeSetup) {
                  starts on it. Not yet tried with a sync signal",
             ));
         });
+        if setup.generator == Kind::TestGenerator {
+            ui_kit::field(ui, pal, "both", "", |ui| {
+                ui_kit::toggle_row(ui, pal, &mut setup.both, tr("Self-test on both outputs")).on_hover_text(tr(
+                    "The test generator drives its second output like the first: with that one on CH2 the sweep \
+                     should read 0 dB and 0° at every frequency",
+                ));
+            });
+        }
     });
 }
 

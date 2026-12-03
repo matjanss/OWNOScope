@@ -117,7 +117,7 @@ commands over USB serial; commands in its README. In that folder: `pio test -e n
 - Wiring: GPIO25 → scope CH1, GPIO26 → CH2, grounds joined, probes ×1. GPIO16/17
   belong to the PSRAM.
 - Uploaded and checked 2026-11-29; uploaded again 2026-11-30 with the `can`, `lin` and
-  `onewire` commands.
+  `onewire` commands, and on 2026-12-03 with room for patterns of 4000 changes.
 - `--bench` has 147 tests (about 7.5 min; "averaging", once "scpi over tcp" and once
   "auto ranging" are marginal, "power readings" fails now and then and "can extended"
   often, 2026-12-01).
