@@ -83,6 +83,7 @@ assets = [
 # window runs.
 [package.metadata.generate-rpm]
 post_install_script = "packaging/linux/after-install.sh"
+post_uninstall_script = "packaging/linux/after-remove-rpm.sh"
 assets = [
     { source = "target/release/ownoscope", dest = "/usr/bin/ownoscope", mode = "755" },
     { source = "dist/stage/usr/share/**/*", dest = "/usr/share/", mode = "644" },
