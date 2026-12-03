@@ -4,6 +4,8 @@
 use std::time::Duration;
 
 /// Where releases are downloaded from, by the user.
+/// The project's main page.
+pub const REPOSITORY: &str = "https://github.com/matjanss/OWNOScope";
 pub const RELEASES: &str = "https://github.com/matjanss/OWNOScope/releases";
 const LATEST: &str = "https://api.github.com/repos/matjanss/OWNOScope/releases/latest";
 

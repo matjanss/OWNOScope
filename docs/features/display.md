@@ -113,7 +113,7 @@ box on top (typing finds the sections that mention a word):
 - **Computer & remote**: keep the screen awake while the scope runs (stops the computer
   blanking the screen while the scope is connected and not stopped), and
   [remote control](../advanced/remote-control.md).
-- **About OWNO Scope**: the version,
+- **About OWNO Scope**: the version, a link to the project's page on GitHub,
   [whether to check for new versions at startup](../installation.md#new-versions), a link
   to the download page, and a button that puts the window preferences back.
 
