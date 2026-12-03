@@ -45,6 +45,7 @@ and those that need you, the scope and some signals (section "Your tests").
 | 2026-12-03 | Run 30: with stand-in `uname` and `getconf`: ARM picks the `aarch64` files; 32-bit, old glibc, other processors, FreeBSD 14 and macOS are refused; a script cut off in its last line runs nothing. `cargo test` (404), clippy, fmt. | Pass |
 | 2026-12-03 | Run 30: build-only release run on the branch (47096708619): all five systems built, nothing published; the `linux-x86_64` files hold `install.sh`, the same as `packaging/install.sh` with the version filled in. Attaching it to a release is first seen at 0.5.0 | Pass |
 | 2026-12-03 | Run 31: documentation only. All relative links and anchors in the manual and the top-level pages resolve; `cargo test` (404), clippy, fmt | Pass |
+| 2026-12-03 | Command line fixes: `--version`, `-V`, refused arguments; `--autoset`, `--autoset --demo` and `--probe` (scope) piped into `head` end with status 0. `cargo test` (404 and 3 on the built program), clippy, fmt | Pass |
 
 | 2026-11-29 | `cargo test`: 65 tests, including force trigger, inverted channel range, math readings and noise, negative duty, keyboard shortcuts | Pass |
 | 2026-11-29 | `cargo test`: 70 tests, including conversion to amps, math units, a capture following a new sensitivity, amps in CSV, window with a current channel | Pass |

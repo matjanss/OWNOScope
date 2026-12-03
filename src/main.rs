@@ -1,5 +1,9 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+// First, so that its macros reach every module.
+#[macro_use]
+mod output;
+
 mod acquisition;
 mod analysis;
 mod app;
@@ -63,6 +67,10 @@ fn main() -> eframe::Result {
     let args: Vec<String> = std::env::args().collect();
     if args.len() > 1 {
         attach_console();
+    }
+    if args.iter().any(|a| a == "--version" || a == "-V") {
+        println!("ownoscope {}", env!("CARGO_PKG_VERSION"));
+        return Ok(());
     }
     let mut screenshot: Option<PathBuf> = None;
     let mut setup = None;
@@ -224,11 +232,18 @@ fn main() -> eframe::Result {
                             amplification of the ranges it fits
   --bench [name]            with the signal generator on CH1 and CH2: run the bench tests
   --siggen <commands>       send commands to the signal generator, separated by ;
-  --port <serial port>      the signal generator, for --bench and --siggen"
+  --port <serial port>      the signal generator, for --bench and --siggen
+  --version, -V             print the version
+  --help, -h                print this list"
                 );
                 return Ok(());
             }
-            _ => {}
+            // Older macOS gives this to programs started from the Finder.
+            a if a.starts_with("-psn_") => {}
+            other => {
+                eprintln!("unknown argument {other:?}; --help lists the options");
+                std::process::exit(2);
+            }
         }
         i += 1;
     }
@@ -370,7 +385,6 @@ fn attach_console() {
     }
 }
 
-/// Headless USB check: open the scope, read its flash, load the FPGA, print the log.
 /// The channel and voltage after `--calibrate-gain`.
 fn gain_request(channel: Option<&String>, volts: Option<&String>) -> Option<acquisition::CalState> {
     let channel: usize = channel?.parse().ok().filter(|c| (1..=2).contains(c))?;
@@ -378,6 +392,7 @@ fn gain_request(channel: Option<&String>, volts: Option<&String>) -> Option<acqu
     Some(acquisition::CalState::Gain(channel - 1, volts))
 }
 
+/// Headless USB check: open the scope, read its flash, load the FPGA, print the log.
 fn probe(download: bool) {
     let Some(info) = vds1022::find() else {
         println!("no VDS1022 found on USB (5345:1234)");

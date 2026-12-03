@@ -3,6 +3,12 @@
 Finished runs and items, moved here from [TODO.md](TODO.md), which explains the tags.
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 
+## Command line fixes before 0.5.0 (2026-12-03, branch `fix/cli-version-pipe`)
+- [x] Bug: an unknown option was ignored and the window opened; there was no `--version`
+      Done: `--version` and `-V`; the window refuses arguments it does not know (exit 2).
+- [x] Bug: output cut off by a pipe panicked
+      Done: `src/output.rs` replaces `println!` and `eprintln!`; the job runs to its end.
+
 ## Run 31: documentation review (2026-12-03, branch `docs/run-31-review`)
 Written without the user; their reading of it is under "Your tests" in TESTPLAN.md.
 - [x] `docs/installation.md` around the one-liner and the packages, with how to read the
