@@ -33,22 +33,6 @@ Disk space (user, 2026-12-03): reuse the existing FreeBSD virtual machine for ru
 and 30. **Clean up afterwards**: that machine's `vm.qcow2` and `.qcow2.xz` (about 17 GB;
 ask first), any Ubuntu and Fedora machines, and `target/` if wanted.
 
-### Run 29: native packages
-Made by the release workflow, in this order; keep the `.tar.gz`. See "Packaging notes".
-**State (2026-12-03): built, and tried with locally built packages (results in
-TESTPLAN.md), on branch `feat/run-29-native-packages`, not merged.** The session was not
-permitted to push the branch. Left to do, then tick the items, move the run to DONE.md
-and merge:
-- `git push -u origin feat/run-29-native-packages`, then
-  `gh workflow run release --ref feat/run-29-native-packages` (publishes nothing)
-- check that all jobs pass (never run yet: the workflow's new steps, the ARM packages,
-  `pkg rquery` in the CI's FreeBSD machine) and look at the packages
-  (`gh run download <run>`); try the x86-64 ones from there on Ubuntu 22.04 or newer
-- [ ] `.deb` for x86-64 and ARM (`cargo-deb`); list the libraries loaded at run time
-      by hand
-- [ ] `.rpm` (`cargo-generate-rpm`)
-- [ ] FreeBSD package (`pkg create`), tried in the virtual machine
-
 ### Run 30: install script
 - [ ] One-line install script for Linux and FreeBSD, as
       `curl -fsSL https://github.com/matjanss/OWNOScope/releases/latest/download/install.sh | sh`.
@@ -101,7 +85,7 @@ Not yet in a run.
 - [ ] Verify USB access on Windows with WinUSB
 - [ ] Signing and notarizing for macOS
 
-### Packaging notes (planned 2026-12-03; native packages built in run 29)
+### Packaging notes (planned 2026-12-03; native packages built in run 29, see DONE.md)
 Under `/usr` on Linux, `/usr/local` on FreeBSD:
 - program in `bin/`
 - `packaging/linux/OWNOScope.desktop` in `share/applications/`, the PNG and SVG icons in

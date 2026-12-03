@@ -29,6 +29,9 @@ and those that need you, the scope and some signals (section "Your tests").
 | 2026-12-03 | Run 29: `.rpm` on Fedora 44: the same checks as the `.deb` (not with the scope); removing at first left empty manual folders, fixed | Pass |
 | 2026-12-03 | Run 29: `.pkg` in the FreeBSD 15.1 machine: `pkg install ./…` fetches missing libraries (`pkg add` does not), `--autoset --demo` and a window on Xvfb work, removing leaves nothing. Without any font the font thread panicked: `dejavu` added to the dependencies | Pass |
 | 2026-12-03 | Run 29: `cargo test` (404), clippy, fmt; the installed manual's 199 relative links resolve | Pass |
+| 2026-12-03 | Run 29: build-only release run (47082272251): all five systems built, nothing published. `.deb`, `.rpm` and `.pkg` came out; the Linux ones are amd64 and arm64 / aarch64 and need glibc 2.35 or newer; the ARM program is aarch64; the FreeBSD catalogue gave all eleven dependencies | Pass |
+| 2026-12-03 | Run 29, the CI's x86-64 `.deb` (Ubuntu 26.04) and `.rpm` (Fedora 44), scope passed through: installing works, `--autoset --demo`, a window on Xvfb, `desktop-file-validate`, an ordinary user's `--probe` captures; removing leaves only that user's own data folder | Pass |
+| 2026-12-03 | Run 29, the CI's `.pkg` in the FreeBSD 15.1 machine: `--autoset --demo` and a window on Xvfb work; after `service devd restart` and plugging the scope in again an ordinary user's `--probe` captures; `pkg delete` removes it | Pass |
 | 2026-12-03 | Run 28: Linux windows give the app id `OWNOScope` (Wayland and X11 class), as in the desktop entry; the X11 window carries a 256×256 icon | Pass |
 | 2026-12-01 | Run 8: `cargo test` (333 tests), `cargo clippy --all-targets`, `--bench` on the scope (140 of 140) | Pass |
 | 2026-12-01 | Run 12: `cargo test` (342), `--bench k-line` 2 of 2, `--bench uart` all | Pass |
@@ -283,8 +286,6 @@ not wait for it.
 <!-- added per feature below -->
 
 ### Native packages (run 29, 2026-12-03)
-- [ ] Build-only release run (see TODO.md, run 29): `.deb`, `.rpm`, `.pkg` come out;
-      `dpkg-deb -I` shows `libc6 (>= 2.35)` or older, ARM ones say `arm64` / `aarch64`.
 - [ ] On a desktop: install the `.deb` (or `.rpm`); icon in the menu, dock and window;
       the scope opens without further steps.
 - [ ] Raspberry Pi: the ARM `.deb` in place of unpacking (see below).
