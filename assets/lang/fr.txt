@@ -271,6 +271,12 @@ Acquérir maintenant sans attendre le déclenchement (F)
 Capture on its sync
 Acquérir sur sa synchro
 
+Self-test on both outputs
+Autotest sur les deux sorties
+
+The test generator drives its second output like the first: with that one on CH2 the sweep should read 0 dB and 0° at every frequency
+Le générateur de test sort sur sa seconde sortie le même signal que sur la première : reliée à CH2, le balayage doit lire 0 dB et 0° à chaque fréquence
+
 Capture one triggered frame, then stop (S)
 Acquérir une trame déclenchée, puis arrêter (S)
 

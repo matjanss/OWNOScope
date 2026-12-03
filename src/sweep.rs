@@ -25,6 +25,12 @@ const START_SETTLE: f64 = 1.0;
 const SMALL_DIVS: f64 = 2.5;
 /// A range is chosen so that the signal spans at most this many.
 const FIT_DIVS: f64 = 6.0;
+/// What CH2 reads with nothing on it, in volts at the input: noise (under 0.1 mV), and
+/// crosstalk from CH1 that grows with the frequency (-40 dB at 5 MHz, measured).
+const SILENT_VOLTS: f64 = 3e-4;
+const CROSSTALK_AT: (f64, f64) = (0.02, 5e6);
+/// Range changes after which a point that runs out of time is blamed on them.
+const MANY_CHANGES: u32 = 3;
 /// Frames that show another frequency before a point is given up.
 const MISSES: u32 = 20;
 /// How far from the frequency asked for a signal may be: for a generator that sets it
@@ -65,6 +71,11 @@ pub struct Sweep {
     pub skipped: Vec<(f64, String)>,
     tones: Vec<Tone>,
     since: Duration,
+    /// When the frequency now sent was set up, and the range changes made for it.
+    point_since: Duration,
+    changes: u32,
+    /// CH2 has shown a signal at some frequency.
+    heard: bool,
     ready_after: Duration,
     fresh: bool,
     misses: u32,
@@ -76,6 +87,12 @@ fn timebase(hz: f64) -> usize {
     let want = PERIODS / hz / HDIVS;
     let slowest = TDIV.iter().position(|&t| t >= SLOWEST * 0.999).unwrap_or(TDIV.len() - 1);
     TDIV.iter().position(|&t| t >= want * 0.999).unwrap_or(slowest).min(slowest)
+}
+
+/// Whether CH2 holds more of this frequency than it would with nothing connected.
+fn heard(t: &Tone, s: &Settings) -> bool {
+    let (input, output) = (t.input / s.ch[0].scale(), t.output / s.ch[1].scale());
+    output > SILENT_VOLTS.max(input * CROSSTALK_AT.0 * t.hz / CROSSTALK_AT.1)
 }
 
 /// The settings a sweep starts from: both channels AC coupled around the middle of
@@ -120,6 +137,9 @@ impl Sweep {
             skipped: Vec::new(),
             tones: Vec::new(),
             since: now,
+            point_since: now,
+            changes: 0,
+            heard: false,
             ready_after: now,
             fresh: true,
             misses: 0,
@@ -166,8 +186,10 @@ impl Sweep {
         self.sending = Some(hz);
         self.wanted.tdiv_idx = timebase(hz);
         self.changed(now);
+        (self.point_since, self.changes) = (now, 0);
         if std::mem::take(&mut self.first) {
             self.ready_after += Duration::from_secs_f64(START_SETTLE);
+            self.point_since += Duration::from_secs_f64(START_SETTLE);
         }
         Step::Apply(self.wanted)
     }
@@ -182,7 +204,7 @@ impl Sweep {
         self.misses = 0;
     }
 
-    /// How long a point may take before it is given up.
+    /// How long a point may take before it is given up, range changes and all.
     fn patience(&self) -> Duration {
         Duration::from_secs_f64(8.0 + 30.0 * HDIVS * self.wanted.tdiv())
     }
@@ -208,14 +230,24 @@ impl Sweep {
     fn next(&mut self) -> Step {
         self.index += 1;
         self.sending = None;
+        if self.index >= self.frequencies.len() && !self.points.is_empty() && !self.heard {
+            // Noise is no response.
+            self.points.clear();
+            return Step::Done("Sweep stopped: no signal on CH2 at any frequency. Is it on the output?".into());
+        }
         self.ask()
     }
 
     /// Look at a new capture.
     pub fn frame(&mut self, f: &Frame, now: Duration) -> Step {
         let Some(hz) = self.sending else { return Step::Wait };
-        if now.saturating_sub(self.since) > self.patience() {
-            return self.skip(if self.tones.is_empty() { "no usable capture" } else { "too few captures" });
+        let limit = self.patience() + Duration::from_secs_f64(10.0 * self.settle);
+        if now.saturating_sub(self.point_since) > limit {
+            return self.skip(match () {
+                () if self.changes >= MANY_CHANGES => "the ranges do not settle",
+                () if self.tones.is_empty() => "no usable capture",
+                () => "too few captures",
+            });
         }
         if f.settings != self.wanted || now < self.ready_after || (self.sync && !f.triggered) {
             return Step::Wait;
@@ -248,6 +280,7 @@ impl Sweep {
         if wanted != s {
             self.wanted = wanted;
             self.changed(now);
+            self.changes += 1;
             return Step::Apply(wanted);
         }
         // Only a capture that shows the frequency asked for counts.
@@ -264,6 +297,7 @@ impl Sweep {
             return Step::Wait;
         }
         let Some(mean) = bode::mean_tone(&self.tones) else { return self.skip("no reading") };
+        self.heard |= heard(&mean, &s);
         bode::insert(&mut self.points, mean.point());
         self.next()
     }
@@ -374,6 +408,57 @@ mod tests {
             done |= matches!(sweep.frame(&f, now), Step::Done(_));
         }
         assert!(done && sweep.points.len() == 1, "{:?}", sweep.skipped);
+    }
+
+    /// Sweep with `change` made to every capture; the text it ends with.
+    fn run_with(frequencies: Vec<f64>, change: impl Fn(&Settings, &mut Frame)) -> (Sweep, String) {
+        let (mut sweep, mut step) = Sweep::start(Settings::default(), frequencies, Duration::ZERO);
+        let (mut now, mut hz) = (Duration::ZERO, 0.0);
+        for _ in 0..4000 {
+            step = match step {
+                Step::Generate(f) => {
+                    hz = f;
+                    sweep.generated(f, now)
+                }
+                Step::Done(text) => return (sweep, text),
+                Step::Apply(_) | Step::Wait => {
+                    now += Duration::from_millis(100);
+                    let mut f = capture(sweep.wanted, hz, 1.0, 1e9);
+                    change(&sweep.wanted, &mut f);
+                    sweep.frame(&f, now)
+                }
+            };
+        }
+        panic!("the sweep did not end: {:?}", sweep.progress());
+    }
+
+    #[test]
+    fn ranges_that_go_back_and_forth_do_not_hold_up_the_sweep() {
+        // CH2 clips at fine ranges and shows nothing at wide ones.
+        let (sweep, text) = run_with(vec![1000.0, 2000.0], |s, f| {
+            let (_, high) = s.ch[1].adc_range();
+            let v = if s.ch[1].vdiv() < 1.0 { high as f32 } else { 0.0 };
+            f.ch[1] = Some(vec![v; 5000]);
+        });
+        assert!(sweep.points.is_empty());
+        assert!(text.contains("0 of 2") && text.contains("ranges do not settle"), "{text}");
+    }
+
+    #[test]
+    fn nothing_on_ch2_is_said_so() {
+        let noise = |_: &Settings, f: &mut Frame| {
+            f.ch[1] = Some((0..5000u32).map(|i| (i.wrapping_mul(2654435761) >> 28) as f32 * 1e-4).collect());
+        };
+        let (sweep, text) = run_with(vec![100.0, 1000.0, 1e4], noise);
+        assert!(text.contains("no signal on CH2"), "{text}");
+        assert!(sweep.points.is_empty());
+        // A stopband beside a passband is a response, however deep.
+        let (sweep, text) = run_with(vec![100.0, 1000.0, 1e4], |s, f| {
+            if f.ch[0].as_ref().is_some_and(|_| s.tdiv() < 1e-3) {
+                noise(s, f);
+            }
+        });
+        assert_eq!(sweep.points.len(), 3, "{text}");
     }
 
     #[test]

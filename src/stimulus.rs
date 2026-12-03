@@ -119,13 +119,15 @@ pub trait Stimulus {
     fn off(&mut self) -> Result<(), String>;
 }
 
-/// Open the source at `port`, which may be empty where it can be found.
-pub fn open(kind: Kind, port: &str) -> Result<Box<dyn Stimulus>, String> {
+/// Open the source at `port`, which may be empty where it can be found. With `both`
+/// the test generator puts the same on its second output, to try the sweep without
+/// anything to test.
+pub fn open(kind: Kind, port: &str, both: bool) -> Result<Box<dyn Stimulus>, String> {
     let port = port.trim();
     Ok(match kind {
         Kind::TestGenerator => {
             let path = if port.is_empty() { generator::find_port()? } else { port.to_string() };
-            Box::new(TestGenerator(Generator::open(&path)?))
+            Box::new(TestGenerator { generator: Generator::open(&path)?, both })
         }
         Kind::Siglent => Box::new(Siglent::new(scpi_link(port)?)?),
         Kind::Jds6600 => {
@@ -142,7 +144,10 @@ pub fn open(kind: Kind, port: &str) -> Result<Box<dyn Stimulus>, String> {
     })
 }
 
-struct TestGenerator<P>(Generator<P>);
+struct TestGenerator<P> {
+    generator: Generator<P>,
+    both: bool,
+}
 
 /// The attenuation of the DAC's sine nearest a level: it halves in four steps.
 fn attenuation(level: f64) -> u32 {
@@ -154,14 +159,22 @@ impl<P: Read + Write> Stimulus for TestGenerator<P> {
     fn set(&mut self, hz: f64, sine: bool, level: f64) -> Result<f64, String> {
         // A square wave has one level only.
         let command = match sine {
-            true => format!("sine 1 {hz:.0} atten={}", attenuation(level)),
+            true => {
+                let atten = attenuation(level);
+                if self.both {
+                    self.generator.command(&format!("sine 2 {hz:.0} atten={atten}"))?;
+                }
+                format!("sine 1 {hz:.0} atten={atten}")
+            }
+            // `pair` starts both together; two squares would sit anyhow.
+            false if self.both => format!("pair {hz:.0}"),
             false => format!("square 1 {hz:.0}"),
         };
-        generator::field(&self.0.command(&command)?, "hz")
+        generator::field(&self.generator.command(&command)?, "hz")
     }
 
     fn off(&mut self) -> Result<(), String> {
-        self.0.command("off").map(drop)
+        self.generator.command("off").map(drop)
     }
 }
 

@@ -271,6 +271,12 @@ Jetzt erfassen, ohne auf den Trigger zu warten (F)
 Capture on its sync
 Auf dessen Sync erfassen
 
+Self-test on both outputs
+Selbsttest mit beiden Ausgängen
+
+The test generator drives its second output like the first: with that one on CH2 the sweep should read 0 dB and 0° at every frequency
+Der Testgenerator gibt auf seinem zweiten Ausgang dasselbe aus wie auf dem ersten: liegt dieser an CH2, sollte der Sweep bei jeder Frequenz 0 dB und 0° messen
+
 Capture one triggered frame, then stop (S)
 Eine getriggerte Erfassung aufnehmen, dann anhalten (S)
 

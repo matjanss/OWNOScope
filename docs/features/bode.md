@@ -42,6 +42,14 @@ The program sets the generator to one frequency after another between **From** a
 averages four captures, and puts your settings back at the end. Both channels are set to
 AC coupling. Touching a control stops the sweep.
 
+A frequency that cannot be measured is left out, and the end note says why: also when
+the ranges do not settle, as with an unrelated signal on CH2. If CH2 shows no more than
+noise and crosstalk at **every** frequency, the sweep ends with "no signal on CH2" and
+no plot. A stopband beside a passband is plotted as usual.
+
+To try a sweep without anything to test, wire the test generator's two outputs to CH1
+and CH2 and turn on **Self-test on both outputs**: it should read 0 dB and 0°.
+
 - **Square** measures the fundamental of a square wave: any frequency, exactly. The test
   generator gives 3.3 V.
 - **Sine** uses the generator's own sine. On the test generator that is 130 Hz to
