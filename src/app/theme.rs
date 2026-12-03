@@ -559,6 +559,7 @@ impl OscApp {
                 ui.add_space(6.0);
                 ui.label(format!("{} {}", tr("Version"), env!("CARGO_PKG_VERSION")));
                 ui.label(RichText::new(tr("A native viewer for the OWON VDS1022 and VDS1022i oscilloscopes.")).weak());
+                ui.hyperlink_to("github.com/matjanss/OWNOScope", crate::updates::REPOSITORY);
                 ui.add_space(6.0);
                 ui.label(RichText::new("Inter (OFL), Phosphor icons (MIT)").weak().small());
                 ui.add_space(10.0);
