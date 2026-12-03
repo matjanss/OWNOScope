@@ -12,7 +12,7 @@ New to the program? Read [Installation](installation.md), then
 | Page | What is in it |
 | --- | --- |
 | [About](about.md) | Why the program exists, credits, license, what has been tested |
-| [Installation](installation.md) | Packages, USB access per system, firmware, building from source |
+| [Installation](installation.md) | Install script and packages, updating and removing, USB access, firmware, building |
 | [Overview](overview.md) | A first measurement, the window, mouse and keyboard |
 
 ## Using the scope
