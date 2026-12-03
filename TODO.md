@@ -24,25 +24,11 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 
 | Run | Subject | Needs |
 | --- | --- | --- |
-| 25 | Bode sweep and generator bugs | Scope, generator |
 | 26 | Shaky bench cases | Scope, generator; a resistor divider for one item |
 
 A bug that turns out to be a single freak occurrence is closed, not chased: move it to
 "Closed without a fix" in DONE.md. If it comes back, it gets a new item (decided
 2026-12-02).
-
-### Run 25: Bode sweep and generator bugs
-- [ ] Bug: a Bode sweep with an unrelated signal on CH2 (found 2026-11-30 with the 5 V
-      probe compensation square) never ends: each change of range starts the point's
-      time limit afresh, and the ranges go back and forth. Give a point a limit that
-      range changes do not move
-- [ ] Bug: a Bode sweep with nothing on CH2 plots noise (about -100 dB, random phase)
-      without saying so; the bench wiring does this, as the sweep drives only generator
-      output 1. Stop with "no signal on CH2" instead, without mistaking a deep stopband
-      for it, and offer to drive output 2 as well as a self-test
-- [ ] Bug: the signal generator's firmware aborts and reboots on `run` with a long
-      pattern (found 2026-12-02): 2000 changes play, 2400 and more crash, though
-      `tools/siggen/README.md` allows 4000
 
 ### Run 26: shaky bench cases
 First repeat each case alone to see how often it fails. One that does not fail again

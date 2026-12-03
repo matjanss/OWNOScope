@@ -2759,6 +2759,18 @@ fn mcp_tools(rig: &mut Rig) -> Check {
     Ok(format!("auto set, readings of both channels and {} values", values.len()))
 }
 
+/// As many changes as the generator takes (it ran out of memory from 2400 on).
+fn longest_pattern(rig: &mut Rig) -> Check {
+    let answer = rig.signal(&["clear", "pulse 1 5us 5us count=2000", "run period=40ms"])?;
+    if !answer.contains("running") {
+        return Err(format!("the generator says {answer}"));
+    }
+    let frames = rig.capture(base(5e-6), 3)?;
+    let got = reading(&analyses(&frames), 0, "frequency", |m| m.freq)?;
+    near("frequency", got, 100e3, 1e3)?;
+    Ok(format!("4000 changes play: {got:.0} Hz"))
+}
+
 /// The generator holding both inputs at 0 V.
 fn self_test(rig: &mut Rig) -> Check {
     rig.signal(&["level 1 0", "level 2 0"])?;
@@ -2839,6 +2851,7 @@ pub(super) fn all() -> Vec<Case> {
     cases.push(case("bode from captures", bode_from_captures));
     cases.push(case("bode by hand", bode_by_hand));
     cases.push(case("math formulas", math_formulas));
+    cases.push(case("longest pattern", longest_pattern));
     cases.push(case("filters", filters));
     cases.push(case("xy phase", xy_view_phase));
     cases.push(case("probe corners", probe_corners));

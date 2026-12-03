@@ -16,11 +16,13 @@ constexpr uint64_t MIN_STEP_NS = 150;
 constexpr uint64_t MAX_LENGTH_NS = 4000000000ULL;
 constexpr size_t MAX_EDGES = 4000;
 
-// The levels of both channels from a moment on: bit 0 is channel 0.
+// The levels of both channels from a moment on: bit 0 is channel 0. A time fits in
+// 32 bits (4.29 s), and the memory for 4000 changes is only there if it does.
 struct Step {
-    uint64_t ns;
+    uint32_t ns;
     uint8_t levels;
 };
+static_assert(MAX_LENGTH_NS <= UINT32_MAX, "times do not fit");
 
 class Pattern {
 public:
@@ -50,11 +52,12 @@ public:
 
 private:
     struct Edge {
-        uint64_t ns;
+        uint32_t ns;
         uint8_t ch;
         bool level;
     };
-    std::vector<Edge> edges_;
+    // Mutable: compiling sorts them where they are, as a copy would not fit.
+    mutable std::vector<Edge> edges_;
     bool idle_[CHANNELS] = {false, false};
     bool used_[CHANNELS] = {false, false};
     uint64_t end_[CHANNELS] = {0, 0};

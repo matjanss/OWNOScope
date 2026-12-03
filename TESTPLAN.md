@@ -255,6 +255,8 @@ lanes.
 
 | 2026-12-03 | Run 25, `--bench "bode"`, 6 of 6: output 2 held low is reported as "no signal on CH2 at any frequency" (CH2 read under 0.1 mV up to 100 kHz, 22 mV of crosstalk at 4.8 MHz); with an unrelated 1234 Hz square on CH2 the sweep ended after 10 s, one point left out as "the ranges do not settle" | Pass |
 
+| 2026-12-03 | Run 25, generator firmware: `run` with 2400 and 4000 changes reproduced "no answer" (reboot); after the memory fix 4000 changes play on one and on both channels, and `--bench "longest pattern"` reads them at 100 kHz. Uploaded 2026-12-03 | Pass |
+
 **The generator as a reference.** Frequencies, duty cycles, delays and serial data are
 reliable. Levels are not: the DAC read 0.08 V for 0 and 2.40 V for 2.5. Its sine runs
 from an internal oscillator (891 Hz for 1000 Hz). Pulses read 25 to 50 ns wide of what
