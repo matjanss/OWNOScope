@@ -1841,9 +1841,18 @@ fn averaging(rig: &mut Rig) -> Check {
     // About ten samples in a period.
     rig.signal(&["sine 1 100000"])?;
     let mut s = around_zero(500e-6);
+    // Only next to the trigger, which sits 15 % into the screen: the DAC's sine wanders,
+    // so further away captures drift apart and their average shrinks (to 92 % at the far
+    // end).
     let amplitude = |rig: &mut Rig, s: Settings, n: usize| -> Result<f64, String> {
         let frames = rig.capture(s, n)?;
-        reading(&analyses(&frames[n - CAPTURES..]), 0, "RMS", |m| Some(m.rms))
+        let mut sum = 0.0;
+        for f in &frames[n - CAPTURES..] {
+            let (_, d) = f.on_screen(0).ok_or("no CH1")?;
+            let near_trigger = &d[..d.len() * 3 / 10];
+            sum += (near_trigger.iter().map(|&v| (v as f64).powi(2)).sum::<f64>() / near_trigger.len() as f64).sqrt();
+        }
+        Ok(sum / CAPTURES as f64)
     };
     let plain = amplitude(rig, s, CAPTURES)?;
     s.average = 16;
