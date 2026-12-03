@@ -215,6 +215,7 @@ saved data or needs a generator upload.
   refused to other users, so `src/usb.rs` claims plainly first. The FPGA upload works.
 
 ## Not yet verified
+- The ARM Linux package on a Raspberry Pi.
 - FreeBSD on a real desktop.
 - USB access on Windows (WinUSB via Zadig). It builds in CI.
 - Video trigger (built as OWON's program sends it; sync-like pulses did not trigger).

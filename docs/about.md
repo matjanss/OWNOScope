@@ -62,7 +62,7 @@ means tried on that scope, with signals from the
 | Linux (64-bit ARM, Raspberry Pi) | Builds and passes its automated tests. **Not run on a Raspberry Pi** |
 | macOS (Apple silicon) | Release 0.1.0 confirmed working with a scope |
 | Windows | Builds and passes its automated tests. **Not tried with a scope** |
-| FreeBSD 15 | Tried in a virtual machine with the scope passed through. **Not used on a real desktop**, and the packaged program has not been run |
+| FreeBSD 15 | Tried in a virtual machine with the scope passed through. The packaged program runs there without the window. **Not used on a real desktop** |
 
 ### Functions not fully proven
 

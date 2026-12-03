@@ -29,22 +29,6 @@ workflow (user, 2026-12-03). Virtual machines for trying packages may be downloa
 (Ubuntu, Fedora); give them little memory, as the FreeBSD one has (see "FreeBSD
 notes"), or the computer runs out.
 
-### Run 28: packaging groundwork, ARM and icons
-- [ ] One packaging script for all systems, used by every release job
-- [ ] A build-only start of the release workflow: builds and packages a branch,
-      publishes nothing
-- [ ] ARM Linux package (Raspberry Pi, 64-bit) in every release, with its line in
-      `SHA256SUMS`, `docs/installation.md` and `docs/about.md`. See "Raspberry Pi notes".
-      The one-off 0.4.0 ARM package has not been tried yet (the Pi is in use)
-- [ ] Installed files: the udev and devd rules as files in `packaging/`, and the menu
-      entry and icons for FreeBSD too (its package has none)
-- [ ] The icon on every system (asked 2026-12-03): in the file manager, menu or dock and
-      on the window. So far: macOS `.icns` made in the release workflow; Windows `.ico`
-      put into the program by `build.rs`; Linux desktop entry, PNG and SVG through
-      `install-desktop-entry.sh`. GNOME, KDE, Xfce and others must show it in the menu
-      and on the windows (Wayland needs the entry). What cannot be checked here goes
-      under "Your tests"
-
 ### Run 29: native packages
 Made by the release workflow, in this order; keep the `.tar.gz`. See "Packaging notes".
 - [ ] `.deb` for x86-64 and ARM (`cargo-deb`); list the libraries loaded at run time
@@ -110,8 +94,10 @@ Under `/usr` on Linux, `/usr/local` on FreeBSD:
 - `docs/`, `examples/` and the licences in `share/doc/ownoscope/`, in the repository's
   folder layout so that the manual's relative links hold (check them; TODO, DONE and
   TESTPLAN are left out). `install-desktop-entry.sh` is left out
-- USB access: the udev rule of `docs/installation.md` in `lib/udev/rules.d/`; on
-  FreeBSD its devd rule in `etc/devd/`
+- USB access: `packaging/linux/70-owon-vds1022.rules` in `lib/udev/rules.d/`; on
+  FreeBSD `packaging/freebsd/ownoscope.conf` in `etc/devd/`
+`packaging/package.sh` makes the `.tar.gz` and `.zip` files; the native packages go
+beside it.
 Fonts, pictures and languages are compiled in. User files (settings, calibration,
 firmware) stay where they are, in `~/.local/share/ownoscope/`: do not move them.
 Not planned: AppImage (installs no menu entry or USB rule), Flatpak (cannot install
@@ -137,22 +123,16 @@ from the image if it hangs); if SSH refuses the key after that, run `seed/user-d
 in it from the console (login `root`, no password). Shut down with `vmssh poweroff`.
 
 ### Raspberry Pi notes (looked into 2026-12-01)
-On 2026-12-03 v0.4.0 was built once for ARM on `ubuntu-22.04-arm` (tests passed, glibc
-2.35) and attached to that release; the user is to try it on a Pi 4 with the latest
-Raspberry Pi OS. Not run on a Pi yet. The one-off workflow was removed afterwards
-(`git log -- .github/workflows/pi-once.yml`). Regular releases have no ARM package.
+Releases carry an ARM package (`linux-aarch64`, built on `ubuntu-22.04-arm`, glibc
+2.35) since run 28. **Not run on a Pi yet**; the user is to try one on a Pi 4 with the
+latest Raspberry Pi OS (the 0.4.0 release also has one). What to try is under "Your
+tests" in TESTPLAN.md.
 
-- Nothing x86-specific found; the x86 Linux build installs no extra system packages.
 - Aim: 64-bit Raspberry Pi OS (Bookworm or newer) on a Pi 4 or 5. A Pi 3 would likely
   need eframe's `glow` renderer instead of `wgpu`.
-- Try on the Pi first (copy the source, build there; 2 GB or less may need swap): window,
-  speed (`OWNOSCOPE_VIEWS`), udev rule, USB power on a Pi 5 with a weak supply, file
-  dialogs (desktop portal), screen blanking (`src/awake.rs`), `arecord`/`aplay`, beeps.
+- If it has to be built on the Pi, 2 GB or less may need swap.
 - The window needs 900×560: an 800×480 touch screen is too small (separate item if
   wanted).
-- Release: a matrix entry `ubuntu-22.04-arm`, platform `linux-aarch64`; the Linux
-  packaging step does (it built `v0.4.0`). A failing build there blocks `publish`, and
-  `publish`'s artifact pattern `linux-*` already takes it.
 - Ask the user: which Pi and memory, OS and screen, SSH access.
 
 ## Reference: FlorentBR's software
