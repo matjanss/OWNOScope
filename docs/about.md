@@ -58,8 +58,8 @@ means tried on that scope, with signals from the
 
 | System | State |
 | --- | --- |
-| Linux (x86-64) | Developed and tested here. The `.deb` was installed on Ubuntu 26.04 and the `.rpm` on Fedora 44 (virtual machines, both with the scope). The [install script](installation.md#linux-and-freebsd-in-one-line) installed, updated and removed it on both, with files from a build-only run; **not yet from a real release** |
-| Linux (64-bit ARM, Raspberry Pi) | Builds and passes its automated tests. **Not run on a Raspberry Pi** |
+| Linux (x86-64) | Developed and tested here. The `.deb` was installed on Ubuntu 26.04 and the `.rpm` on Fedora 44 (virtual machines, both with the scope). The [install script](installation.md#linux-and-freebsd-in-one-line) installed, updated and removed it on both, with files from a build-only run; **not yet from a real release**. Menu entry and icons **not yet seen on a desktop** with a package. openSUSE not tried |
+| Linux (64-bit ARM, Raspberry Pi) | Builds and passes its automated tests; the packages are made. **Not run on a Raspberry Pi** |
 | macOS (Apple silicon) | Release 0.1.0 confirmed working with a scope |
 | Windows | Builds and passes its automated tests. **Not tried with a scope** |
 | FreeBSD 15 | Tried in a virtual machine with the scope passed through. The `.pkg` installs there, lets an ordinary user open the scope, and the program draws its window on a virtual screen. The install script works there too. **Not used on a real desktop** |
@@ -71,6 +71,8 @@ reports are welcome in the [issue tracker](https://github.com/matjanss/OWNOScope
 
 | Function | What is missing |
 | --- | --- |
+| [Updating](installation.md#updating) | Not yet from one real release to the next |
+| [Auto set's crosstalk switch](features/acquisition.md#crosstalk-between-the-channels) | Switching it off was checked by automated tests only |
 | [Video trigger](features/triggers.md#video) | Never tried with a video signal; imitation sync pulses did not trigger it |
 | [External trigger](features/triggers.md#external) | Not tried with a signal on the multi port |
 | [Notice of a new version](installation.md#new-versions) | Not yet seen with a release newer than the running one; the card was drawn with a made-up number |

@@ -3,6 +3,14 @@
 Finished runs and items, moved here from [TODO.md](TODO.md), which explains the tags.
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 
+## Run 31: documentation review (2026-12-03, branch `docs/run-31-review`)
+Written without the user; their reading of it is under "Your tests" in TESTPLAN.md.
+- [x] `docs/installation.md` around the one-liner and the packages, with how to read the
+      script first
+- [x] Update instructions per system and way of installing, what is kept, what to redo;
+      removing
+- [x] `docs/about.md`, `README.md`, `docs/troubleshooting.md`
+
 ## Run 30: install script (2026-12-03, branch `feat/run-30-install-script`)
 Tried on Ubuntu, Fedora and FreeBSD virtual machines with files of a build-only run; not
 yet against a real release. A build-only run of the workflow made `install.sh` rightly.

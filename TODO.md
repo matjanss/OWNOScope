@@ -33,18 +33,11 @@ Disk space (user, 2026-12-03): reuse the existing FreeBSD virtual machine for ru
 and 30 (both done: the cleaning up is due). **Clean up afterwards**: that machine's `vm.qcow2` and `.qcow2.xz` (about 17 GB;
 ask first), any Ubuntu and Fedora machines, and `target/` if wanted.
 
-### Run 31: documentation review (with the user)
-- [ ] `docs/installation.md` around the one-liner and the packages, with how to read the
-      script first
-- [ ] Update instructions (asked 2026-12-03), near "New versions": how to go from one
-      version to the next on each system (macOS, Linux, Pi, Windows, FreeBSD; packages
-      and script), what is kept (settings, calibration, firmware), and what to redo
-      (`install-desktop-entry.sh` after moving the program)
-- [ ] `docs/about.md` (what has been tested), `README.md`, `docs/troubleshooting.md`
-
 ### Release 0.5.0 (last, only when the user says so)
 - [ ] Release; then try the one-liner against it and see the new-version notice from a
-      0.4.0 build
+      0.4.0 build (build it from `main` before raising the version: the released 0.4.0
+      does not check). Afterwards drop "From release 0.5.0" where it no longer helps and
+      update `docs/about.md`
 
 A bug that turns out to be a single freak occurrence is closed, not chased: move it to
 "Closed without a fix" in DONE.md. If it comes back, it gets a new item (decided
@@ -65,6 +58,8 @@ spoil the factory values.
 Not yet in a run.
 
 ## Platforms and project
+- [ ] Bug: an unknown option (`ownoscope --version`) is ignored and the window opens;
+      there is no `--version`
 - [ ] Bug: output cut off by a pipe panics (`ownoscope --autoset --demo | head -1`:
       "failed printing to stdout: Broken pipe")
 - [ ] Verify USB access on Windows with WinUSB

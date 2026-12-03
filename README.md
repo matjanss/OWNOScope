@@ -39,16 +39,26 @@ tried: see [what has been tested](docs/about.md#what-has-been-tested).
 
 ## Get it
 
-Download a package from the
-[releases](https://github.com/matjanss/OWNOScope/releases) and follow
-[Installation](docs/installation.md): Linux, Windows and FreeBSD need USB access set up
-once. The program fetches the scope's firmware itself, after asking.
+On Linux and FreeBSD, one line installs or updates it (from release 0.5.0):
+
+    curl -fsSL https://github.com/matjanss/OWNOScope/releases/latest/download/install.sh | sh
+
+FreeBSD uses `fetch -qo -` in place of `curl -fsSL`. You can
+[read the script first](docs/installation.md#read-it-first).
+
+For macOS and Windows, or to pick a package yourself (`.deb`, `.rpm`, FreeBSD `.pkg`,
+`.tar.gz`, `.zip`), see the
+[releases](https://github.com/matjanss/OWNOScope/releases) and
+[Installation](docs/installation.md). Windows needs a USB driver set up once, as do the
+unpacked `.tar.gz` packages their USB rule. The program fetches the scope's firmware
+itself, after asking.
 
 ## Documentation
 
 The **[manual](docs/README.md)** explains installation and every function:
 
-- [Installation](docs/installation.md) and [Overview](docs/overview.md)
+- [Installation](docs/installation.md) (also updating and removing) and
+  [Overview](docs/overview.md)
 - [Using the scope](docs/README.md#using-the-scope)
 - [Command line, remote control and MCP](docs/README.md#advanced)
 - [Troubleshooting](docs/troubleshooting.md) and [Development](docs/development.md)
