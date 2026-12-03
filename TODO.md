@@ -22,7 +22,63 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 
 ## Next up (in this order, one run per session; a run holds several items)
 
-No runs are waiting: place items from the Backlog in new runs.
+Packaging and installation, planned with the user on 2026-12-03. **The release (0.5.0)
+is the very last step**, after everything below has been checked; until then nothing is
+tagged or published. Feature branches may be pushed to try the build-only release
+workflow (user, 2026-12-03). Virtual machines for trying packages may be downloaded
+(Ubuntu, Fedora); give them little memory, as the FreeBSD one has (see "FreeBSD
+notes"), or the computer runs out.
+
+### Run 28: packaging groundwork, ARM and icons
+- [ ] One packaging script for all systems, used by every release job
+- [ ] A build-only start of the release workflow: builds and packages a branch,
+      publishes nothing
+- [ ] ARM Linux package (Raspberry Pi, 64-bit) in every release, with its line in
+      `SHA256SUMS`, `docs/installation.md` and `docs/about.md`. See "Raspberry Pi notes".
+      The one-off 0.4.0 ARM package has not been tried yet (the Pi is in use)
+- [ ] Installed files: the udev and devd rules as files in `packaging/`, and the menu
+      entry and icons for FreeBSD too (its package has none)
+- [ ] The icon on every system (asked 2026-12-03): in the file manager, menu or dock and
+      on the window. So far: macOS `.icns` made in the release workflow; Windows `.ico`
+      put into the program by `build.rs`; Linux desktop entry, PNG and SVG through
+      `install-desktop-entry.sh`. GNOME, KDE, Xfce and others must show it in the menu
+      and on the windows (Wayland needs the entry). What cannot be checked here goes
+      under "Your tests"
+
+### Run 29: native packages
+Made by the release workflow, in this order; keep the `.tar.gz`. See "Packaging notes".
+- [ ] `.deb` for x86-64 and ARM (`cargo-deb`); list the libraries loaded at run time
+      by hand
+- [ ] `.rpm` (`cargo-generate-rpm`)
+- [ ] FreeBSD package (`pkg create`), tried in the virtual machine
+
+### Run 30: install script
+- [ ] One-line install script for Linux and FreeBSD, as
+      `curl -fsSL https://github.com/matjanss/OWNOScope/releases/latest/download/install.sh | sh`.
+      It is attached to each release and installs that release's version (user,
+      2026-12-03). Finds system and processor, downloads, checks against `SHA256SUMS`,
+      installs program, menu entry, icons, manual and the udev or devd rule, and reloads
+      the rules. Installs the native package where there is one, else the `.tar.gz` into
+      `/usr/local`. Says what it will do before it asks for `sudo` / `doas`; uses it only
+      for those steps. Can uninstall, and running it again updates; user files are left
+      alone. Warns about an older per-user menu entry from `install-desktop-entry.sh`,
+      which would hide the installed one and start the old program. POSIX `sh`, the
+      whole of it in a function called on the last line (a cut-off download then runs
+      nothing). Before the release it is tried against files from a build-only run (a
+      setting for the download address)
+
+### Run 31: documentation review (with the user)
+- [ ] `docs/installation.md` around the one-liner and the packages, with how to read the
+      script first
+- [ ] Update instructions (asked 2026-12-03), near "New versions": how to go from one
+      version to the next on each system (macOS, Linux, Pi, Windows, FreeBSD; packages
+      and script), what is kept (settings, calibration, firmware), and what to redo
+      (`install-desktop-entry.sh` after moving the program)
+- [ ] `docs/about.md` (what has been tested), `README.md`, `docs/troubleshooting.md`
+
+### Release 0.5.0 (last, only when the user says so)
+- [ ] Release; then try the one-liner against it and see the new-version notice from a
+      0.4.0 build
 
 A bug that turns out to be a single freak occurrence is closed, not chased: move it to
 "Closed without a fix" in DONE.md. If it comes back, it gets a new item (decided
@@ -41,38 +97,6 @@ spoil the factory values.
 
 ## Backlog
 Not yet in a run.
-
-- [ ] ARM Linux package (Raspberry Pi, 64-bit) in every release (asked 2026-12-03): add
-      it to the regular release workflow, with its line in `SHA256SUMS` and in
-      `docs/installation.md` and `docs/about.md`. See "Raspberry Pi notes" below
-- [ ] Update instructions in the manual (asked 2026-12-03): how to go from one version
-      to the next on each system (macOS, Linux, Pi, Windows, FreeBSD; later the packages
-      and the install script), what is kept (settings, calibration, firmware), and what
-      to redo (`install-desktop-entry.sh` after moving the program). In
-      `docs/installation.md`, near "New versions"
-- [ ] The icon on every system (asked 2026-12-03): in the file manager, menu or dock and
-      on the window, checked on each. So far: macOS `.icns` made in the release
-      workflow; Windows `.ico` put into the program by `build.rs`; Linux desktop entry,
-      PNG and SVG through `install-desktop-entry.sh`. Missing: the FreeBSD package has
-      none of the desktop entry, icons or script. The packages and the install script
-      (below) must install them so that GNOME, KDE, Xfce and others show the icon in
-      the menu and on the windows (Wayland needs the entry; also refresh the desktop's
-      caches where needed). What cannot be checked here goes under "Your tests"
-- [ ] Native packages for Linux and FreeBSD (asked 2026-12-03), made by the release
-      workflow, in this order: `.deb` (x86-64 and ARM; `cargo-deb`), `.rpm`
-      (`cargo-generate-rpm`), FreeBSD (`pkg create`). Keep the `.tar.gz`. See
-      "Packaging notes" below
-- [ ] One-line install script for Linux and FreeBSD (asked 2026-12-03), as
-      `curl -fsSL <url>/install.sh | sh`: finds system and processor, downloads the
-      latest release, checks it against `SHA256SUMS`, installs program, menu entry,
-      icons, manual and the udev or devd rule, and reloads the rules. Installs the
-      native package where there is one (item above), else the `.tar.gz` into
-      `/usr/local`, so it need not wait for the packages. Says what it will do before
-      it asks for `sudo` / `doas`; uses it only for those steps. Can uninstall, and
-      running it again updates; user files are left alone. POSIX `sh`, the whole of it
-      in a function called on the last line (a cut-off download then runs nothing).
-      `docs/installation.md` gives the one-liner and how to read the script first.
-      For a Pi it needs the ARM package (first item above)
 
 ## Platforms and project
 - [ ] Verify USB access on Windows with WinUSB
