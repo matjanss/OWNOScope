@@ -3,7 +3,7 @@
 # `gh workflow run release -f tag=v0.1.0`. Without a tag it only builds and packages,
 # publishing nothing: `gh workflow run release --ref <branch>`. Nothing else starts it.
 # The packages are made by `packaging/package.sh`, the native ones (.deb, .rpm, FreeBSD .pkg) by
-# `packaging/native.sh`.
+# `packaging/native.sh`. The Linux x86-64 job also makes the release's `install.sh`.
 name: release
 
 on:
@@ -75,6 +75,7 @@ jobs:
             dist/*.tar.gz
             dist/*.deb
             dist/*.rpm
+            dist/install.sh
           if-no-files-found: error
 
   # Only when all of them built, so a release never has just some of the packages.
