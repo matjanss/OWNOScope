@@ -153,8 +153,7 @@ impl OscApp {
         }
     }
 
-    /// Whether the screen shows the persistence picture; the plain afterglow of the
-    /// last captures is drawn without one.
+    /// Whether the screen shows the persistence picture.
     pub(super) fn uses_raster(&self) -> bool {
         // The digital phosphor takes the place of persistence.
         if self.s.dpo {
@@ -164,11 +163,7 @@ impl OscApp {
         if self.frame.as_ref().is_some_and(|f| f.rolling) {
             return false;
         }
-        match self.s.persist {
-            Persist::Off => false,
-            Persist::Recent => self.s.graded,
-            _ => true,
-        }
+        self.s.persist != Persist::Off
     }
 
     /// Whether the picture takes the place of the live traces.

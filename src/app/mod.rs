@@ -1757,9 +1757,8 @@ mod tests {
             let s = Saved { persist, graded, dots, grid: 2.0, zoom: true, ..Saved::default() };
             let app = draw(s, size);
             let raster = &app.screen.raster;
-            if persist == Persist::Recent && !graded {
-                assert_eq!(raster.captures(), 0);
-                continue;
+            if persist == Persist::Recent {
+                assert!(raster.captures() <= crate::persistence::RECENT as u32, "{}", raster.captures());
             }
             assert!(raster.captures() >= 2, "{persist:?}");
             // The demo's high level is 3.8 divisions above the bottom on CH1 and some

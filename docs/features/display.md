@@ -61,8 +61,8 @@ occasional glitch stays visible instead of flashing past. Choose **Off**, the **
 captures**, **0.5 to 30 s**, or **infinite**. Colour grading helps to tell the usual
 path from the rare one.
 
-Timed and graded persistence start again when ranges, timebase or trigger point change,
-hold still while stopped, and are not shown in the XY view, which keeps the last 10.
+Persistence starts again when ranges, timebase or trigger point change and holds still
+while stopped. The XY view has its own: the last 10 captures, faintly.
 
 ## Digital phosphor
 

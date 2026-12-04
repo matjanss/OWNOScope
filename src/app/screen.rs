@@ -45,23 +45,12 @@ impl OscApp {
 
         let clip = ui.painter_at(plot);
 
-        // Reference traces (kept earlier) and afterglow of recent captures
+        // Reference traces (kept earlier) and what earlier captures left behind
         self.draw_references(&clip, plot, &t_to_x, &v_to_y);
         if self.shows_digital() {
             self.draw_digital(&clip, plot);
         } else if self.uses_raster() {
             self.draw_persistence(&clip, plot);
-        } else if !self.s.dpo && self.s.persist == Persist::Recent && self.viewing.is_none() && self.history.len() > 1 {
-            let n = self.history.len();
-            for (k, old) in self.history.iter().take(n - 1).enumerate() {
-                let fade = (k as f32 + 1.0) / n as f32;
-                for c in 0..2 {
-                    if let (true, Some(d)) = (st.ch[c].on, &old.ch[c]) {
-                        let stroke = Stroke::new(1.0, colours.ch(c).gamma_multiply(0.05 + 0.35 * fade));
-                        self.trace(&clip, old, d, (tl, t_right), plot, &t_to_x, |v| v_to_y(c, v), stroke);
-                    }
-                }
-            }
         }
 
         // Traces

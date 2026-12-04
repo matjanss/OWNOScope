@@ -30,10 +30,9 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 - [x] Bug: a held spectrum starts again with another channel, wherever it is chosen
 - [x] Adjustable heights of the graphs. Done: drag the border between two of screen,
       zoom window and spectrum; double click for the usual heights; saved
-- [ ] Persistence "Last 10 captures" without colour is the dearest way to draw the screen
-      (SW; found by the measurement of 2026-12-04, `docs/development.md` "Drawing load"):
-      12 ms a frame, 17 frames a second without a GPU. Count it into the persistence
-      picture like the other choices
+- [x] Persistence "Last 10 captures" without colour counted into the persistence picture.
+      Done: headless frame from 9.7 to 2.6 ms. The ten no longer fade with age, and the
+      picture starts again on a new view, as the other choices do
 
 ### Run 36: always-on scrollback
 - [ ] Always-on scrollback (SW; asked by the user on 2026-12-04, important).

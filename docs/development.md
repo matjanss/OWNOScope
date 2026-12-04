@@ -154,7 +154,10 @@ cent of one thread, and would bring code that has to work on every system above.
 a GPU the cost is filling the window's pixels, which shaders would not lessen. The one
 dear case, "Last 10 captures" without colour, is dear because 20 smoothed lines are
 tessellated every frame; counting them into the persistence picture, as the other
-choices do, would bring it to about the load of those, with no GPU code.
+choices do, would bring it to about the load of those, with no GPU code. That was done
+the same day (run 35): in a headless frame (drawing and tessellation, demo signal) it
+went from 9.7 ms to 2.6 ms, against 2.3 ms with persistence off. Not measured again on
+the scope with the window.
 
 To measure this, the window has to stay in sight: a covered one is not painted and
 reads as almost no load.
