@@ -104,6 +104,25 @@ impl Demo {
         })
     }
 
+    /// `n` samples of a scene's signal from sample number `first` on, for reading
+    /// without gaps. A sample is the same however often it is asked for.
+    pub fn stream(&self, s: &Settings, scene: Scene, first: u64, n: usize) -> [Vec<f32>; 2] {
+        let dt = 1.0 / s.sample_rate();
+        let elapsed = self.started.elapsed().as_secs_f64();
+        let mut out = [Vec::with_capacity(n), Vec::with_capacity(n)];
+        for i in first..first + n as u64 {
+            let t = i as f64 * dt;
+            let moment = Moment { t, since: t, delay: DELAY, elapsed, captures: (t / PERIOD) as u64 };
+            for (c, v) in signal(scene, moment).into_iter().enumerate() {
+                out[c].push(v + 0.01 * noise(i * 2 + c as u64));
+            }
+        }
+        std::array::from_fn(|c| {
+            let mean = out[c].iter().sum::<f64>() / n.max(1) as f64;
+            out[c].iter().map(|&v| quantise(s, c, v, mean)).collect()
+        })
+    }
+
     /// `n` samples of the slow signal from sample number `first` on, for roll mode.
     /// A sample is the same however often it is asked for.
     pub fn roll(&self, s: &Settings, first: u64, n: usize) -> [Vec<f32>; 2] {

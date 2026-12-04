@@ -27,7 +27,7 @@ New to the program? Read [Installation](installation.md), then
 | [Bode plot](features/bode.md) | Gain and phase over frequency, sweep generators, probe and cable correction |
 | [Signal analysis](features/signal-analysis.md) | Eye diagram, jitter, power and mains harmonics |
 | [Protocol decoding](features/decoding.md) | UART, I2C, SPI, CAN, LIN and more |
-| [History, search and mask test](features/history-testing.md) | Looking back at captures, finding events, pass/fail testing |
+| [History, search and mask test](features/history-testing.md) | Scrolling back in time, looking at captures, finding events, pass/fail testing |
 | [Logging and recording](features/recording.md) | Readings over hours, or every sample without gaps |
 | [Files, export and reports](features/files.md) | Saving, opening, exporting, editing captures, sound files |
 | [Calibration and checks](features/maintenance.md) | Self-calibration, self-test, probe compensation |

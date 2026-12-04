@@ -120,6 +120,9 @@ signal gets smeared. Averaging is off in roll mode, with peak detect, with the
 [alternate trigger](triggers.md#alternate) and while a
 [software trigger](triggers.md#software-triggers) is on.
 
+With the [scrollback](history-testing.md#scrollback) on, timebases from 5 ms/div to
+200 ms/div are read without gaps and triggered by the program.
+
 ## Roll mode
 
 ![Roll mode at 1 s/div: the traces move in from the right as samples arrive.](../images/roll.png)

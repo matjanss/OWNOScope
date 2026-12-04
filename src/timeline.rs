@@ -1,0 +1,455 @@
+//! The always-on scrollback: what the scope has seen, on one line of time, to look
+//! back through while it goes on. Samples are kept as converter readings, a byte
+//! each, in pieces that remember the settings they were made with. A continuous
+//! stretch (read without gaps) is joined from many pieces; a capture is one piece.
+//! The capture thread adds, the window reads.
+
+use std::collections::VecDeque;
+use std::sync::Arc;
+
+use crate::acquisition::{Frame, SourceKind};
+use crate::settings::Settings;
+
+/// Memory the samples may take.
+pub const LIMIT: usize = 256 << 20;
+/// Most samples of one piece: the oldest are dropped a piece at a time.
+const PIECE: usize = 1 << 16;
+/// Samples whose lowest and highest are kept beside them, for drawing long spans.
+const BLOCK: usize = 256;
+
+/// How the samples of a piece were made.
+#[derive(PartialEq, Debug)]
+pub struct Made {
+    pub settings: Settings,
+    pub source: SourceKind,
+}
+
+struct Piece {
+    /// When the first sample was taken, seconds since 1970.
+    start: f64,
+    dt: f64,
+    made: Arc<Made>,
+    ch: [Option<Vec<i8>>; 2],
+    /// Lowest and highest of every full block.
+    blocks: [Vec<(i8, i8)>; 2],
+    /// For a capture: its `t0`, and whether it was triggered. `None`: read without gaps.
+    capture: Option<(f64, bool)>,
+    /// Goes on from the piece before without a sample missing.
+    joined: bool,
+}
+
+impl Piece {
+    fn len(&self) -> usize {
+        self.ch.iter().flatten().map(Vec::len).max().unwrap_or(0)
+    }
+
+    fn end(&self) -> f64 {
+        self.start + self.len() as f64 * self.dt
+    }
+
+    /// What it takes, the settings it shares with others left out.
+    fn bytes(&self) -> usize {
+        size_of::<Piece>()
+            + self.ch.iter().flatten().map(Vec::len).sum::<usize>()
+            + self.blocks.iter().map(|b| b.len() * size_of::<(i8, i8)>()).sum::<usize>()
+    }
+
+    fn append(&mut self, ch: [Option<&[i8]>; 2]) {
+        for (c, new) in ch.into_iter().enumerate() {
+            let (Some(d), Some(new)) = (&mut self.ch[c], new) else { continue };
+            d.extend_from_slice(new);
+            let done = self.blocks[c].len() * BLOCK;
+            self.blocks[c].extend(d[done..].as_chunks::<BLOCK>().0.iter().map(|b| range(b).unwrap_or_default()));
+        }
+    }
+
+    /// Lowest and highest reading of channel `c` in samples `from..to`.
+    fn extent(&self, c: usize, from: usize, to: usize) -> Option<(i8, i8)> {
+        let d = self.ch[c].as_ref()?;
+        let (from, to) = (from.min(d.len()), to.min(d.len()));
+        let (a, b) = (from.div_ceil(BLOCK), (to / BLOCK).min(self.blocks[c].len()));
+        if a >= b {
+            return range(&d[from..to.max(from)]);
+        }
+        let inner = self.blocks[c][a..b].iter().copied();
+        let ends = [range(&d[from..a * BLOCK]), range(&d[b * BLOCK..to])];
+        inner.chain(ends.into_iter().flatten()).reduce(widen)
+    }
+}
+
+fn widen(a: (i8, i8), b: (i8, i8)) -> (i8, i8) {
+    (a.0.min(b.0), a.1.max(b.1))
+}
+
+fn range(d: &[i8]) -> Option<(i8, i8)> {
+    d.iter().map(|&x| (x, x)).reduce(widen)
+}
+
+/// A stretch of the timeline to show.
+pub struct View {
+    pub made: Arc<Made>,
+    pub dt: f64,
+    /// When the first sample was taken.
+    pub start: f64,
+    /// Converter readings of the channels that were on.
+    pub ch: [Option<Vec<i8>>; 2],
+    /// For a capture: its `t0`, and whether it was triggered.
+    pub capture: Option<(f64, bool)>,
+}
+
+pub struct Timeline {
+    pieces: VecDeque<Piece>,
+    bytes: usize,
+    limit: usize,
+    /// The next samples read without gaps do not go on from the last ones.
+    broken: bool,
+}
+
+impl Default for Timeline {
+    fn default() -> Self {
+        Timeline { pieces: VecDeque::new(), bytes: 0, limit: LIMIT, broken: true }
+    }
+}
+
+impl Timeline {
+    pub fn clear(&mut self) {
+        *self = Timeline { limit: self.limit, ..Timeline::default() };
+    }
+
+    #[cfg(test)]
+    fn set_limit(&mut self, limit: usize) {
+        self.limit = limit;
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.pieces.is_empty()
+    }
+
+    pub fn bytes(&self) -> usize {
+        self.bytes
+    }
+
+    /// The times of the oldest and the newest sample.
+    pub fn span(&self) -> Option<(f64, f64)> {
+        Some((self.pieces.front()?.start, self.pieces.back()?.end()))
+    }
+
+    /// Reading stopped or the scope was set up again: what comes next is a new stretch.
+    pub fn cut(&mut self) {
+        self.broken = true;
+    }
+
+    fn made(&self, settings: &Settings, source: SourceKind) -> Arc<Made> {
+        match self.pieces.back() {
+            // Most captures share the settings of the one before: keep them once.
+            Some(p) if p.made.source == source && p.made.settings == *settings => p.made.clone(),
+            _ => Arc::new(Made { settings: *settings, source }),
+        }
+    }
+
+    fn push(&mut self, piece: Piece) {
+        self.bytes += piece.bytes();
+        self.pieces.push_back(piece);
+        self.trim();
+    }
+
+    fn trim(&mut self) {
+        while self.bytes > self.limit && self.pieces.len() > 1 {
+            self.bytes -= self.pieces.pop_front().map_or(0, |p| p.bytes());
+        }
+        if let Some(first) = self.pieces.front_mut() {
+            first.joined = false;
+        }
+    }
+
+    /// Add a finished capture, which ends now (`f.time`). Filtering and averaging are
+    /// left out: the samples as captured are kept.
+    pub fn add_capture(&mut self, f: &Frame) {
+        let ch: [Option<Vec<i8>>; 2] = std::array::from_fn(|c| {
+            let d = f.unprocessed[c].as_ref().or(f.ch[c].as_ref())?;
+            Some(d.iter().map(|&v| f.settings.ch[c].counts(v as f64)).collect())
+        });
+        let len = ch.iter().flatten().map(Vec::len).max().unwrap_or(0);
+        if len == 0 {
+            return;
+        }
+        let start = (f.time - len as f64 * f.dt).max(self.pieces.back().map_or(0.0, Piece::end));
+        let mut piece = Piece {
+            start,
+            dt: f.dt,
+            made: self.made(&f.settings, f.source),
+            ch: [ch[0].as_ref().map(|_| Vec::new()), ch[1].as_ref().map(|_| Vec::new())],
+            blocks: Default::default(),
+            capture: Some((f.t0, f.triggered)),
+            joined: false,
+        };
+        piece.append([ch[0].as_deref(), ch[1].as_deref()]);
+        self.broken = true;
+        self.push(piece);
+    }
+
+    /// Add samples read without gaps, the last of them taken `now`; `lost` are missing
+    /// before them.
+    pub fn add_stream(&mut self, settings: &Settings, source: SourceKind, ch: [Option<&[i8]>; 2], lost: u64, now: f64) {
+        let len = ch.iter().flatten().map(|d| d.len()).max().unwrap_or(0);
+        if len == 0 {
+            self.broken |= lost > 0;
+            return;
+        }
+        let dt = 1.0 / settings.sample_rate();
+        // What decides what the samples mean. Trigger and display may change.
+        let same = |m: &Made| {
+            let s = &m.settings;
+            m.source == source && s.ch == settings.ch && s.tdiv_idx == settings.tdiv_idx && s.peak() == settings.peak()
+        };
+        let goes_on = !self.broken && self.pieces.back().is_some_and(|p| p.capture.is_none() && same(&p.made));
+        self.broken = false;
+        if goes_on
+            && lost == 0
+            && let Some(last) = self.pieces.back_mut()
+            && last.len() + len <= PIECE
+        {
+            let before = last.bytes();
+            last.append(ch);
+            self.bytes += last.bytes() - before;
+            return self.trim();
+        }
+        let previous = self.pieces.back().map_or(0.0, Piece::end);
+        // Counted in samples within a stretch, so that the computer's jitter stays out.
+        let start = match goes_on {
+            true => previous + lost as f64 * dt,
+            false => (now - len as f64 * dt).max(previous),
+        };
+        let made = match goes_on {
+            true => self.pieces.back().map(|p| p.made.clone()),
+            false => None,
+        };
+        let mut piece = Piece {
+            start,
+            dt,
+            made: made.unwrap_or_else(|| self.made(settings, source)),
+            ch: [ch[0].map(|_| Vec::new()), ch[1].map(|_| Vec::new())],
+            blocks: Default::default(),
+            capture: None,
+            joined: goes_on && lost == 0,
+        };
+        piece.append(ch);
+        self.push(piece);
+    }
+
+    /// The first piece that ends after `t`.
+    fn first_after(&self, t: f64) -> usize {
+        self.pieces.partition_point(|p| p.end() <= t)
+    }
+
+    /// The piece at time `t`, or the one nearest to it.
+    fn nearest(&self, t: f64) -> Option<usize> {
+        let i = self.first_after(t).min(self.pieces.len().checked_sub(1)?);
+        let away = |p: &Piece| (p.start - t).max(t - p.end()).max(0.0);
+        match i.checked_sub(1) {
+            Some(j) if away(&self.pieces[j]) < away(&self.pieces[i]) => Some(j),
+            _ => Some(i),
+        }
+    }
+
+    /// For each of `columns` equal parts of `from..to`, the lowest and highest value
+    /// of channel `c`. `None` where nothing was seen.
+    pub fn envelope(&self, c: usize, from: f64, to: f64, columns: usize) -> Vec<Option<(f32, f32)>> {
+        let mut out: Vec<Option<(f32, f32)>> = vec![None; columns];
+        let width = (to - from) / columns as f64;
+        if width.is_nan() || width <= 0.0 {
+            return out;
+        }
+        for p in self.pieces.range(self.first_after(from)..).take_while(|p| p.start < to) {
+            let column = |t: f64| ((t - from) / width).floor().clamp(0.0, (columns - 1) as f64) as usize;
+            for k in column(p.start)..=column(p.end().min(to)) {
+                let (a, b) = (from + k as f64 * width, from + (k + 1) as f64 * width);
+                let index = |t: f64| ((t - p.start) / p.dt).max(0.0);
+                let (i, j) = (index(a).floor() as usize, index(b).ceil() as usize);
+                let Some((low, high)) = p.extent(c, i, j) else { continue };
+                let volts = |x: i8| p.made.settings.ch[c].volts(x as f64) as f32;
+                let (x, y) = (volts(low), volts(high));
+                let (x, y) = (x.min(y), x.max(y));
+                out[k] = Some(out[k].map_or((x, y), |o| (o.0.min(x), o.1.max(y))));
+            }
+        }
+        out
+    }
+
+    /// What to show around time `t`: `seconds` of the continuous stretch there (and no
+    /// more than `most` samples), or the capture there. Where `t` falls in a gap, what
+    /// is nearest.
+    pub fn view(&self, t: f64, seconds: f64, most: usize) -> Option<View> {
+        let at = self.nearest(t)?;
+        let p = &self.pieces[at];
+        if p.capture.is_some() {
+            return Some(View { made: p.made.clone(), dt: p.dt, start: p.start, ch: p.ch.clone(), capture: p.capture });
+        }
+        let (mut first, mut last) = (at, at);
+        let wanted = ((seconds / p.dt).ceil() as usize).clamp(2, most);
+        let half = wanted as f64 / 2.0 * p.dt;
+        let t = t.clamp(p.start, p.end());
+        while first > 0 && self.pieces[first].joined && self.pieces[first].start > t - half {
+            first -= 1;
+        }
+        while last + 1 < self.pieces.len() && self.pieces[last + 1].joined && self.pieces[last].end() < t + half {
+            last += 1;
+        }
+        let start = self.pieces[first].start;
+        let total: usize = self.pieces.range(first..=last).map(Piece::len).sum();
+        let centre = ((t - start) / p.dt).round() as usize;
+        let from = centre.saturating_sub(wanted / 2).min(total.saturating_sub(1));
+        let to = (centre + wanted.div_ceil(2)).min(total);
+        let ch = std::array::from_fn(|c| {
+            p.ch[c].as_ref()?;
+            let mut out = Vec::with_capacity(to - from);
+            let mut offset = 0;
+            for q in self.pieces.range(first..=last) {
+                if let Some(d) = &q.ch[c] {
+                    let a = from.saturating_sub(offset).min(d.len());
+                    let b = to.saturating_sub(offset).min(d.len());
+                    out.extend_from_slice(&d[a..b]);
+                }
+                offset += q.len();
+            }
+            Some(out)
+        });
+        Some(View { made: p.made.clone(), dt: p.dt, start: start + from as f64 * p.dt, ch, capture: None })
+    }
+
+    /// The time to go to from `t` for one step back or forth: by `by` seconds in a
+    /// continuous stretch, but at least to the next capture.
+    pub fn step(&self, t: f64, by: f64) -> f64 {
+        let Some(at) = self.nearest(t) else { return t };
+        let p = &self.pieces[at];
+        let middle = |p: &Piece| (p.start + p.end()) / 2.0;
+        let moved = t + by;
+        if p.capture.is_none() && moved >= p.start && moved <= p.end() {
+            return moved;
+        }
+        let beyond = if by < 0.0 {
+            self.pieces.range(..at).rfind(|q| q.capture.is_none() || middle(q) <= moved.max(middle(q)))
+        } else {
+            self.pieces.get(at + 1)
+        };
+        // A long step passes the captures within it.
+        let far = self.nearest(moved).filter(|&i| if by < 0.0 { i < at } else { i > at });
+        let to = far.map(|i| &self.pieces[i]).or(beyond);
+        to.map_or(if by < 0.0 { p.start } else { p.end() }, |q| match q.capture {
+            Some(_) => middle(q),
+            None => moved.clamp(q.start, q.end()),
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::settings::nearest_tdiv;
+    use crate::testutil::frame;
+
+    /// 100 kS/s.
+    fn settings() -> Settings {
+        Settings { tdiv_idx: nearest_tdiv(5e-3), ..Settings::default() }
+    }
+
+    fn feed(t: &mut Timeline, s: &Settings, from: usize, n: usize, lost: u64, now: f64) {
+        let d: Vec<i8> = (from..from + n).map(|i| (i % 100) as i8).collect();
+        t.add_stream(s, SourceKind::Demo, [Some(&d), None], lost, now);
+    }
+
+    #[test]
+    fn readings_come_back_from_the_values() {
+        let mut s = settings();
+        (s.ch[0].offset_div, s.ch[0].invert, s.ch[0].probe) = (1.3, true, 10.0);
+        for x in -128..=127 {
+            assert_eq!(s.ch[0].counts(s.ch[0].volts(x as f64) as f32 as f64), x as i8);
+        }
+    }
+
+    #[test]
+    fn a_stretch_is_joined_and_a_loss_is_a_gap() {
+        let s = settings();
+        let mut t = Timeline::default();
+        let mut done = 0;
+        for k in 0..100 {
+            feed(&mut t, &s, done, 1000, 0, 1000.0 + k as f64 * 0.013);
+            done += 1000;
+        }
+        let (a, b) = t.span().unwrap();
+        assert!((b - a - 1.0).abs() < 1e-6, "{a} {b}");
+        // Across the boundary of two pieces.
+        let at = a + 65_000.0 * 1e-5;
+        let v = t.view(at, 0.05, 100_000).unwrap();
+        assert!(v.capture.is_none());
+        let d = v.ch[0].clone().unwrap();
+        assert_eq!(d.len(), 5000);
+        let first = ((v.start - a) / 1e-5).round() as usize;
+        assert!(d.iter().enumerate().all(|(i, &x)| x == ((first + i) % 100) as i8));
+        // 0.5 s missing: the view stops at the gap.
+        feed(&mut t, &s, done, 1000, 50_000, 1002.0);
+        assert!((t.span().unwrap().1 - b - 0.51).abs() < 1e-6);
+        let v = t.view(b - 0.001, 0.05, 100_000).unwrap();
+        assert!((v.start + v.ch[0].as_ref().unwrap().len() as f64 * v.dt - b).abs() < 1e-6);
+        let seen: Vec<bool> = t.envelope(0, b - 0.25, b + 0.75, 4).iter().map(Option::is_some).collect();
+        assert_eq!(seen, [true, false, false, true]);
+    }
+
+    #[test]
+    fn other_settings_make_another_stretch_that_keeps_its_own() {
+        let mut s = settings();
+        let mut t = Timeline::default();
+        feed(&mut t, &s, 0, 1000, 0, 10.0);
+        s.ch[0].vdiv_idx += 1;
+        t.cut();
+        feed(&mut t, &s, 0, 1000, 0, 20.0);
+        let (old, new) = (t.view(9.995, 0.01, 10_000).unwrap(), t.view(19.995, 0.01, 10_000).unwrap());
+        assert_eq!(new.made.settings, s);
+        assert_ne!(old.made.settings, s);
+        // In the gap between them, the nearer.
+        assert_eq!(t.view(12.0, 0.01, 10_000).unwrap().made.settings, old.made.settings);
+    }
+
+    #[test]
+    fn the_oldest_leave_when_the_memory_is_full() {
+        let s = settings();
+        let mut t = Timeline::default();
+        t.set_limit(300_000);
+        for k in 0..100 {
+            feed(&mut t, &s, k * 5000, 5000, 0, 100.0 + k as f64 * 0.05);
+        }
+        assert!(t.bytes() <= 300_000, "{}", t.bytes());
+        let (a, b) = t.span().unwrap();
+        assert!(b - a > 1.5 && b - a < 3.0, "{}", b - a);
+        let all: usize = t.pieces.iter().map(Piece::bytes).sum();
+        assert_eq!(all, t.bytes());
+        t.clear();
+        assert!(t.is_empty() && t.bytes() == 0 && t.span().is_none());
+    }
+
+    #[test]
+    fn captures_stand_apart_and_are_stepped_through() {
+        let s = Settings::default();
+        let mut t = Timeline::default();
+        for k in 0..5 {
+            let mut f = frame(s, [Some(vec![k as f32 * 0.1; 1000]), None]);
+            f.time = 10.0 + k as f64;
+            f.t0 = -2e-4;
+            t.add_capture(&f);
+        }
+        let v = t.view(12.1, 1.0, 10_000).unwrap();
+        assert_eq!(v.capture, Some((-2e-4, true)));
+        assert!((v.start - 11.999).abs() < 1e-6);
+        // A short step goes to the next capture, a long one passes several.
+        let at = t.step(12.0 - 5e-4, -0.01);
+        assert!((at - 10.9995).abs() < 1e-6, "{at}");
+        assert!((t.step(at, 0.01) - 11.9995).abs() < 1e-6);
+        assert!((t.step(13.9995, -3.0) - 10.9995).abs() < 1e-6);
+        // At the ends it stays.
+        assert!(t.step(9.9995, -1.0) <= 9.9995);
+        assert!(t.step(13.9995, 1.0) >= 13.9995);
+        // Drawn over the whole time, each capture is seen.
+        assert_eq!(t.envelope(0, 9.5, 14.5, 5).iter().flatten().count(), 5);
+        assert_eq!(t.envelope(1, 9.5, 14.5, 5).iter().flatten().count(), 0);
+    }
+}

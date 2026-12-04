@@ -57,6 +57,7 @@ mod surface;
 mod sweep;
 #[cfg(test)]
 mod testutil;
+mod timeline;
 mod updates;
 mod usb;
 mod vds1022;

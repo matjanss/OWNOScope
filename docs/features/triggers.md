@@ -171,5 +171,8 @@ output. "Multi port" under the trigger controls says what it puts out:
 | Pass / fail | High from a capture that fails the [mask test](history-testing.md#mask-test) until the next that passes, and low while no test runs. The program sets it, so it follows a capture by some milliseconds |
 | Level | High or low by the **High** switch, or from a script: `:MULTi:MODE LEVel`, then `:MULTi:LEVel ON` |
 
+**Trigger out** gives no pulses at 5 ms/div and slower while the
+[scrollback](history-testing.md#scrollback) is on.
+
 **The output voltages of the last two have not been measured**; how to set them is known
 from FlorentBR's description only.

@@ -62,6 +62,7 @@ mod spectrogram_window;
 mod spectrum_cache;
 mod spectrum_settings;
 mod theme;
+mod timeline_bar;
 use theme::Semibold;
 mod icons;
 mod inspector;
@@ -227,6 +228,10 @@ pub struct Saved {
     trend: trend::TrendOf,
     /// Captures kept for looking back; 0 for none.
     history_length: usize,
+    /// Keep everything seen, to drag back through while the scope goes on.
+    scrollback: bool,
+    /// How much time the scrollback's strip shows.
+    scroll_span: usize,
     search: crate::search::Query,
     /// Search the capture history, not only the capture on screen.
     search_history: bool,
@@ -338,6 +343,8 @@ impl Default for Saved {
             logic_trace: true,
             trend: Default::default(),
             history_length: crate::history::DEFAULT_LENGTH,
+            scrollback: true,
+            scroll_span: 0,
             search: Default::default(),
             search_history: true,
             log: Default::default(),
@@ -568,6 +575,9 @@ pub struct OscApp {
     history: std::collections::VecDeque<Arc<Frame>>,
     /// The number of the capture from the history on screen, while looking back.
     viewing: Option<u64>,
+    /// Looking back along the scrollback, and the frames made for it so far.
+    scroll: Option<timeline_bar::Scroll>,
+    scrolled_frames: u64,
     /// When the last step of playing the history was taken.
     playing: Option<Instant>,
     /// Captures played per second.
@@ -813,6 +823,8 @@ impl OscApp {
             zoom_back: Vec::new(),
             history: Default::default(),
             viewing: None,
+            scroll: None,
+            scrolled_frames: 0,
             playing: None,
             play_rate: 10.0,
             show_search: false,
@@ -917,6 +929,7 @@ impl OscApp {
     /// Send changed settings to the acquisition thread.
     fn push_settings(&mut self) {
         self.s.settings.sanitize();
+        self.push_scrollback();
         if self.opened.is_none() {
             self.shared.history.lock().unwrap().set_limit(self.s.history_length);
         }
@@ -961,6 +974,9 @@ impl OscApp {
         }
         if self.shared.single_done.swap(false, Ordering::Relaxed) {
             self.s.settings.running = false;
+        }
+        if self.keep_scroll() {
+            return;
         }
         let latest = self.shared.latest.lock().unwrap().clone();
         let new = latest.filter(|f| self.frame.as_ref().is_none_or(|old| old.seq != f.seq || old.source != f.source));
@@ -1218,6 +1234,7 @@ impl OscApp {
             bottom: 8,
         });
         egui::Panel::bottom("bottom").frame(under).show_separator_line(false).show(ui, |ui| {
+            self.timeline_bar(ui);
             self.history_bar(ui);
             self.bottom_panel(ui);
         });
@@ -2452,6 +2469,67 @@ mod tests {
         app.stats.add(1e-6, 5.0);
         let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
         output.textures_delta.clear();
+        app.close();
+    }
+
+    #[test]
+    fn the_scrollback_is_looked_through_while_the_scope_goes_on() {
+        let mut s = Saved::default();
+        (s.settings.tdiv_idx, s.settings.source) = (nearest_tdiv(5e-3), SourcePref::Demo);
+        let ctx = egui::Context::default();
+        let mut app = OscApp::build(&ctx, s, None);
+        let pass = |app: &mut OscApp| {
+            let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
+            output.textures_delta.clear();
+        };
+        let kept = |app: &OscApp| app.shared.timeline.lock().unwrap().span().map_or(0.0, |(a, b)| b - a);
+        let started = Instant::now();
+        while kept(&app) < 0.5 {
+            assert!(started.elapsed().as_secs() < 20);
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            pass(&mut app);
+        }
+        let (oldest, _) = app.shared.timeline.lock().unwrap().span().unwrap();
+        app.scroll_to(oldest + 0.2);
+        pass(&mut app);
+        let f = app.frame.clone().unwrap();
+        assert_eq!(app.trigger_state().0, "Looking back");
+        assert!(!f.rolling && f.ch[0].as_ref().unwrap().len() >= 4999);
+        // It lies on the screen where it was in time: the place asked for is in the
+        // middle of the screen.
+        let middle = app.st().t_left() + HDIVS * app.st().tdiv() / 2.0;
+        let end = f.t0 + f.ch[0].as_ref().unwrap().len() as f64 * f.dt;
+        assert!((f.time - (end - middle) - (oldest + 0.2)).abs() < 1e-3);
+        // The scope goes on meanwhile, and the screen stays.
+        let before = kept(&app);
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        pass(&mut app);
+        assert!(kept(&app) > before);
+        assert_eq!(app.frame.as_ref().unwrap().seq, f.seq);
+        // Another range does not change what was seen.
+        app.s.settings.ch[0].vdiv_idx += 1;
+        pass(&mut app);
+        pass(&mut app);
+        assert_ne!(app.frame.as_ref().unwrap().settings.ch[0].vdiv_idx, app.st().ch[0].vdiv_idx);
+        app.step_scroll(-1.0);
+        pass(&mut app);
+        assert!(app.scrolled_back().unwrap() > 0.0);
+        app.back_to_live();
+        pass(&mut app);
+        assert!(app.scroll.is_none() && app.frame.as_ref().unwrap().seq < 1 << 62);
+        // Stopped, it is looked through all the same; Run goes back to the live signal.
+        app.s.settings.running = false;
+        pass(&mut app);
+        app.scroll_to(oldest + 0.1);
+        pass(&mut app);
+        assert!(app.scroll.is_some());
+        app.toggle_run();
+        pass(&mut app);
+        assert!(app.scroll.is_none());
+        // Switched off, nothing is kept.
+        app.s.scrollback = false;
+        pass(&mut app);
+        assert!(app.shared.timeline.lock().unwrap().is_empty());
         app.close();
     }
 

@@ -517,9 +517,9 @@ impl Vds1022 {
     /// Set the scope up to hand out the newest samples all the time at the rate of
     /// the timebase, however fast it is: roll mode, with a memory in which the
     /// cursor counts (measured on a VDS1022, board V5.0.1, at 5 to 250 kS/s).
-    pub fn configure_stream(&mut self, s: &Settings) -> Result<(), String> {
+    pub fn configure_stream(&mut self, s: &Settings, peak: bool) -> Result<(), String> {
         let mut s = *s;
-        (s.acquire, s.trigger.mode) = (Acquire::Sample, TrigMode::Auto);
+        (s.acquire, s.trigger.mode) = (if peak { Acquire::Peak } else { Acquire::Sample }, TrigMode::Auto);
         (s.trigger.kind, s.trigger.alternate, s.trigger.external) = (TrigKind::Edge, false, false);
         self.configure(&s)?;
         self.cmd(SET_ROLLMODE, 1)?;

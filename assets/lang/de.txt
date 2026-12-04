@@ -2618,3 +2618,51 @@ Regenbogen
 
 Drag to turn, Shift-drag or right-drag to move, wheel to zoom, double click to reset. Click to hold the cursor.
 Ziehen dreht, mit Umschalt oder rechter Taste verschiebt, das Rad zoomt, Doppelklick setzt zurück. Klicken hält den Cursor fest.
+
+1 min
+1 min
+
+10 s
+10 s
+
+5 min
+5 min
+
+All
+Alles
+
+Always-on scrollback
+Durchgehender Rücklauf
+
+Back to live
+Zurück zum Live-Signal
+
+Drag along the strip to look back; the scope goes on
+Am Streifen entlangziehen, um zurückzublicken; das Oszilloskop läuft weiter
+
+Half a screen or one capture back
+Einen halben Bildschirm oder eine Aufnahme zurück
+
+Keeps what the scope has seen in memory (at most 256 MB), to drag back through while it goes on. At 5 ms/div and slower the signal is read without gaps and triggered by the program, and the multi port gives no trigger pulses.
+Behält im Arbeitsspeicher (höchstens 256 MB), was das Oszilloskop gesehen hat, um darin zurückzublicken, während es weiterläuft. Ab 5 ms/div und langsamer wird das Signal lückenlos gelesen und vom Programm getriggert; der Multi-Anschluss gibt dann keine Triggerimpulse aus.
+
+Looking back
+Rückblick
+
+Scrollback
+Rücklauf
+
+now
+jetzt
+
+{} MB in use
+{} MB belegt
+
+{} back
+{} zurück
+
+{} before now ({} UTC)   {}
+{} vor jetzt ({} UTC)   {}
+
+{} kept
+{} behalten

@@ -53,7 +53,10 @@ on FreeBSD.
   `split.rs` (one wire seen from both ends);
   `src/persistence.rs` counts behind persistence
 - `src/stream.rs` gapless recording (joining roll blocks, the file; the capture thread
-  drives it); `src/counter.rs`, `src/correction.rs` frequency counter, probe correction
+  drives it); `src/timeline.rs` the scrollback's samples (pure) and
+  `src/acquisition/live.rs`, which reads without gaps for it up to 100 kS/s and triggers
+  in the program (`Shared::scrollback`: only the window switches it on);
+  `src/app/timeline_bar.rs` its strip; `src/counter.rs`, `src/correction.rs` frequency counter, probe correction
 - `src/history.rs`, `src/search.rs`, `src/mask.rs`, `src/logger.rs` pure parts of those
   features; the capture thread feeds history, mask test and logger so none misses a
   capture while the window is idle; `src/capture.rs` `--capture`; `src/awake.rs`,
@@ -132,8 +135,9 @@ commands over USB serial; commands in its README. In that folder: `pio test -e n
   belong to the PSRAM.
 - Uploaded and checked 2026-11-29; uploaded again 2026-11-30 with the `can`, `lin` and
   `onewire` commands, and on 2026-12-03 with room for patterns of 4000 changes.
-- `--bench` has 152 tests (about 8 min; all of 150 passed on 2026-12-03, before the
-  two "ranges" cases). Once "scpi over tcp" and once "auto ranging" were marginal.
+- `--bench` has 153 tests (about 9 min; 152 of 153 passed on 2026-12-04 with the
+  scrollback switched on by hand in `headless::Session::start`, then the one failure was
+  fixed). Once "scpi over tcp" and once "auto ranging" were marginal.
   With a probe off the generator (once on the probe compensation output) the cases of
   that channel and the serial cases fail, and so do the Bode cases.
   If many cases read the other channel, the probes are swapped; if only fast squares
@@ -186,6 +190,9 @@ saved data or needs a generator upload.
   2 µs delay comes out as 0, so use the delay in its answer. Its sine is far from the
   frequency asked for (127 Hz for 200).
 
+- Streaming (`configure_stream`): for about 15 ms after it (13 samples at 1 kS/s) the
+  memory holds samples never written, beyond the 8 old ones; peak detect streams too,
+  and the cursor and the joining work down to 500 S/s.
 - OWON's files (program 1.1.5-cf19): 20 divisions per record, trigger position in
   fiftieths of a division from the middle (positive = left), CAP frames are
   (max, min) pairs, converter ends at ±125 counts. The program is installed in

@@ -27,6 +27,7 @@ impl OscApp {
             h.get(i.min(h.len().saturating_sub(1))).cloned()
         };
         let Some(f) = frame else { return };
+        self.back_to_live();
         self.cancel_auto_set();
         self.s.settings.running = false;
         self.viewing = Some(f.seq);
@@ -72,7 +73,8 @@ impl OscApp {
 
     /// Under the screen while stopped: where in the history the screen is.
     pub(super) fn history_bar(&mut self, ui: &mut Ui) {
-        if self.st().running {
+        // Looking back along the scrollback, the strip above says where the screen is.
+        if self.st().running || self.scroll.is_some() {
             return;
         }
         let n = self.shared.history.lock().unwrap().len();

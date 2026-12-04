@@ -71,6 +71,7 @@ reports are welcome in the [issue tracker](https://github.com/matjanss/OWNOScope
 
 | Function | What is missing |
 | --- | --- |
+| [Scrollback](features/history-testing.md#scrollback) | Reading without gaps checked with the test generator at 5, 20 and 200 ms/div and 1 s/div. Dragging the strip tried with simulated input only, and not run long enough to fill its memory with the scope |
 | [3D spectrogram](features/spectrum.md#in-three-dimensions) | Seen with the demo signal and tried with simulated mouse input. Not yet with the scope, nor by hand |
 | [Updating](installation.md#updating) | Not yet from one real release to the next |
 | [Auto set's crosstalk switch](features/acquisition.md#crosstalk-between-the-channels) | Switching it off was checked by automated tests only |

@@ -2618,3 +2618,51 @@ Arc-en-ciel
 
 Drag to turn, Shift-drag or right-drag to move, wheel to zoom, double click to reset. Click to hold the cursor.
 Glisser pour tourner, Maj-glisser ou bouton droit pour déplacer, molette pour zoomer, double clic pour revenir. Un clic fige le curseur.
+
+1 min
+1 min
+
+10 s
+10 s
+
+5 min
+5 min
+
+All
+Tout
+
+Always-on scrollback
+Retour en arrière permanent
+
+Back to live
+Revenir au direct
+
+Drag along the strip to look back; the scope goes on
+Faire glisser sur la bande pour revenir en arrière ; l’oscilloscope continue
+
+Half a screen or one capture back
+Un demi-écran ou une acquisition en arrière
+
+Keeps what the scope has seen in memory (at most 256 MB), to drag back through while it goes on. At 5 ms/div and slower the signal is read without gaps and triggered by the program, and the multi port gives no trigger pulses.
+Garde en mémoire (256 Mo au plus) ce que l’oscilloscope a vu, pour y revenir pendant qu’il continue. À 5 ms/div et plus lent, le signal est lu sans interruption et déclenché par le programme, et la prise multi ne donne pas d’impulsions de déclenchement.
+
+Looking back
+Retour
+
+Scrollback
+Retour en arrière
+
+now
+maintenant
+
+{} MB in use
+{} Mo utilisés
+
+{} back
+{} en arrière
+
+{} before now ({} UTC)   {}
+{} avant maintenant ({} UTC)   {}
+
+{} kept
+{} gardés

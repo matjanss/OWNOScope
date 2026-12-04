@@ -152,6 +152,8 @@ box on top (typing finds the sections that mention a word):
 - **Files**: the folder where file dialogs start.
 - **Auto set**: whether it
   [ignores crosstalk on an idle channel](acquisition.md#crosstalk-between-the-channels).
+- **Scrollback**: switch the [scrollback](history-testing.md#scrollback) on or off, see
+  the memory it uses and clear it.
 - **Computer & remote**: keep the screen awake while the scope runs (stops the computer
   blanking the screen while the scope is connected and not stopped), and
   [remote control](../advanced/remote-control.md).

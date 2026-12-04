@@ -22,39 +22,23 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 
 ## Next up (in this order, one run per session; a run holds several items)
 
-### Run 36: always-on scrollback
-- [ ] Always-on scrollback (SW; asked by the user on 2026-12-04, important).
-      Today (`src/history.rs`): finished captures are kept (500, up to 10 000, memory
-      only), but not roll mode's moving trace, captures the software trigger rejects, or
-      anything untriggered in Normal and Single; a change of timebase, ranges, coupling,
-      filter, averaging or acquisition mode clears all; looking back needs Stop. The time
-      between captures is never seen (at 100 MS/s well under 1 % is). Gapless sampling
-      works only up to 100 kS/s, by joining roll blocks (`src/stream.rs`, now only to a
-      file, 5 ms/div and slower).
-      To build (the user's answers of 2026-12-04):
-      - for slow and fast signals alike: one timeline to drag back through while it keeps
-        running, with "back to live"
-      - up to 100 kS/s a continuous trace; faster: captures placed on the same timeline,
-        unseen gaps shown as gaps
-      - Normal mode, up to 100 kS/s: the signal is shown and kept also while nothing
-        triggers (read continuously, trigger in software); faster timebases as now
-      - memory only, not disk: samples kept as raw bytes, 256 MB at most (about 20 min of
-        two continuous channels)
-      - history that survives setting changes, each stretch with its own settings
-      If it does not fit one session, commit what works and leave the rest as items here.
-
 ### Runs 37 to 42: from the brainstorm (not yet agreed in detail)
 Imported on 2026-12-04 from "Useful engineering stuff" in the artifact "OWNOScope —
 feature brainstorm backlog"
 (https://claude.ai/artifact/9DdFti44SAWuu2jjBNN6Dk). The number in brackets is its
 usefulness score there (0–10). The order follows the scores and the user's wishes
 (automatic thresholds, protocol stacking and 2-wire decoders first). Its "Always-on
-rewind buffer" is run 36.
+rewind buffer" was run 36.
 
 **Discuss a run's items with the user before starting it** (user, 2026-12-04): "do the
 next run" starts with that discussion for these runs.
 
 ### Run 37: automatic thresholds, protocol stacking
+- [ ] One kind of divider (user, 2026-12-04; already agreed, no discussion needed).
+      Resizing the side panel (CH1/CH2 settings) shows a long white vertical line
+      between the screen and the panel; resizing the screen against the spectrum shows
+      a short green horizontal handle. Use one for both: the short green handle, which
+      the user prefers
 - [ ] Automatic threshold and trigger level from the histogram of the two levels [7].
       Today decoders take the middle between lowest and highest sample (`digitize` in
       `src/decode.rs`), so one tall spike spoils it; auto set and auto ranging set the
@@ -81,7 +65,7 @@ next run" starts with that discussion for these runs.
 - [ ] Bus statistics: frames, errors, frames a second, bus load, over time in the
       Trend window [7]
 
-### Run 40: logs and correlation (after run 36, whose timeline it uses)
+### Run 40: logs and correlation (uses the timeline of `src/timeline.rs`, run 36)
 - [ ] Show a timestamped firmware or serial log along the capture timeline [8]. The
       matching of the two clocks is the thing to discuss
 - [ ] Mains brownout logging: gapless log and a capture on a sag, to compare with
