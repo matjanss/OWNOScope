@@ -543,6 +543,7 @@ impl OscApp {
                     .weak(),
                 );
             }
+            Section::Scrollback => self.scrollback_rows(ui),
             Section::Computer => {
                 ui_kit::toggle_row(
                     ui,
@@ -639,13 +640,21 @@ pub(super) enum Section {
     Language,
     Files,
     AutoSet,
+    Scrollback,
     Computer,
     About,
 }
 
 impl Section {
-    pub(super) const ALL: [Section; 6] =
-        [Section::Appearance, Section::Language, Section::Files, Section::AutoSet, Section::Computer, Section::About];
+    pub(super) const ALL: [Section; 7] = [
+        Section::Appearance,
+        Section::Language,
+        Section::Files,
+        Section::AutoSet,
+        Section::Scrollback,
+        Section::Computer,
+        Section::About,
+    ];
 
     pub(super) fn label(self) -> &'static str {
         match self {
@@ -653,6 +662,7 @@ impl Section {
             Section::Language => "Language",
             Section::Files => "Files",
             Section::AutoSet => "Auto set",
+            Section::Scrollback => "Scrollback",
             Section::Computer => "Computer & remote",
             Section::About => "About OWNO Scope",
         }
@@ -664,6 +674,7 @@ impl Section {
             Section::Appearance => "theme dark light accent colour color density compact size scale zoom screen",
             Section::Language => "language deutsch german français french english",
             Section::Files => "folder directory captures screenshots reports dialog",
+            Section::Scrollback => "scrollback history timeline look back memory live gapless rewind",
             Section::AutoSet => "auto set crosstalk cross-talk idle channel trigger pulses",
             Section::Computer => "awake sleep screen remote scpi tcp port network",
             Section::About => "version licence license credits reset update release new download github network",

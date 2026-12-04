@@ -75,7 +75,7 @@ impl OscApp {
     /// Whether the screen shows the digital phosphor instead of the live traces. Roll
     /// mode's moving trace would only smear, and the history shows single captures.
     pub(super) fn shows_digital(&self) -> bool {
-        self.s.dpo && self.viewing.is_none() && !self.frame.as_ref().is_some_and(|f| f.rolling)
+        self.s.dpo && self.viewing.is_none() && self.scroll.is_none() && !self.frame.as_ref().is_some_and(|f| f.rolling)
     }
 
     /// Fade the light and let a new capture add to it.
@@ -83,7 +83,7 @@ impl OscApp {
         let passed = self.digital.faded.elapsed().as_secs_f64();
         self.digital.faded = Instant::now();
         // Looking back through the history paints nothing new and loses nothing.
-        if self.s.dpo && self.viewing.is_some() {
+        if self.s.dpo && (self.viewing.is_some() || self.scroll.is_some()) {
             return;
         }
         if !self.shows_digital() || self.s.xy {

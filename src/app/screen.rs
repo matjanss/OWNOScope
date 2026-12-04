@@ -422,6 +422,9 @@ impl OscApp {
         if let Some((i, n)) = self.history_place() {
             right.insert(0, (fill(tr("History {} of {}"), &[&(i + 1), &n]), pal.demo));
         }
+        if let Some(back) = self.scrolled_back() {
+            right.insert(0, (fill(tr("{} back"), &[&super::trend::span_text(back)]), pal.demo));
+        }
 
         let room = painter.with_clip_rect(plot);
         let (near, far) = (plot.left() + FLAG.x + 8.0 + taken, plot.right() - FLAG.x - 8.0);
@@ -465,6 +468,7 @@ impl OscApp {
     pub(super) fn trigger_state(&self) -> (&'static str, &'static str) {
         let word = match (&self.opened, self.st().running) {
             (Some(_), _) => tr("File"),
+            (None, _) if self.scroll.is_some() => tr("Looking back"),
             (None, false) => tr("Stopped"),
             (None, true) => match &self.frame {
                 Some(f) if f.rolling => tr("Roll"),

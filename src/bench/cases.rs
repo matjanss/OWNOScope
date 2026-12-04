@@ -547,6 +547,93 @@ fn gapless_recording(rig: &mut Rig) -> Check {
     Ok(format!("500000 samples, {} periods of {mean:.4} samples each, none off by more than 2", periods.len()))
 }
 
+/// The scrollback's reading without gaps: at each timebase the timeline holds one
+/// stretch in which every period of a square is as long as it was sent, the program's
+/// trigger puts the edge at 0, and Normal mode shows what does not trigger.
+fn scrollback(rig: &mut Rig) -> Check {
+    rig.scope.shared.scrollback.store(true, Ordering::Relaxed);
+    let result = scrollback_at(rig);
+    rig.scope.shared.scrollback.store(false, Ordering::Relaxed);
+    rig.scope.shared.timeline.lock().unwrap().clear();
+    result
+}
+
+/// The periods of CH1 in the `seconds` that ended a moment ago, in samples.
+fn kept_periods(rig: &Rig, seconds: f64) -> Result<Vec<f64>, String> {
+    let timeline = rig.scope.shared.timeline.lock().unwrap();
+    let (_, newest) = timeline.span().ok_or("nothing on the timeline")?;
+    let view = timeline.view(newest - seconds / 2.0, seconds, 1_000_000).ok_or("no view")?;
+    let cs = &view.made.settings.ch[0];
+    let d: Vec<f32> = view.ch[0].as_ref().ok_or("no CH1")?.iter().map(|&x| cs.volts(x as f64) as f32).collect();
+    if (d.len() as f64) < 0.9 * seconds / view.dt {
+        return Err(format!("only {} samples without a gap", d.len()));
+    }
+    // With peak detect each pair is a lowest and a highest reading: their middle
+    // crosses the level once at an edge.
+    let step = if view.made.settings.peak() { 2 } else { 1 };
+    let d: Vec<f32> = d.chunks(step).map(|c| c.iter().sum::<f32>() / c.len() as f32).collect();
+    let edges = measure::edges(&d, 0.0, 1.0, HIGH / 2.0, 0.5, Slope::Rising);
+    Ok(edges.windows(2).map(|w| (w[1] - w[0]) * step as f64).collect())
+}
+
+fn scrollback_at(rig: &mut Rig) -> Check {
+    let mut text = Vec::new();
+    // Timebase, the square's frequency, peak detect, seconds looked at.
+    for (tdiv, hz, peak, seconds) in [
+        (5e-3, 1000.0, false, 4.0),
+        (20e-3, 200.0, false, 3.0),
+        (200e-3, 20.0, false, 4.0),
+        (1.0, 4.0, false, 6.0),
+        (1.0, 4.0, true, 6.0),
+    ] {
+        rig.signal(&[&format!("square 1 {hz}")])?;
+        let mut s = base(tdiv);
+        s.ch[1].on = true;
+        if peak {
+            s.acquire = Acquire::Peak;
+        }
+        rig.scope.push(s);
+        std::thread::sleep(Duration::from_secs_f64(seconds + 1.0 + 12.0 * tdiv));
+        let name = format!("{}/div{}", fmt_si(tdiv, "s"), if peak { " peak" } else { "" });
+        let periods = kept_periods(rig, seconds).map_err(|e| format!("{name}: {e}"))?;
+        let want = s.sample_rate() / hz;
+        let wrong = periods.iter().filter(|&&p| (p - want).abs() > 0.02 * want + 2.0).count();
+        if (periods.len() as f64) < 0.8 * seconds * hz || wrong > 0 {
+            return Err(format!("{name}: {} periods, {wrong} of them not {want} samples", periods.len()));
+        }
+        let f = rig.scope.latest().ok_or("no picture")?;
+        if s.roll() {
+            if !f.rolling {
+                return Err(format!("{name}: the screen does not roll"));
+            }
+        } else {
+            let d = f.ch[0].as_ref().ok_or("no CH1")?;
+            let (before, after) = (f.value_at(d, -0.1 / hz), f.value_at(d, 0.1 / hz));
+            if !f.triggered || before.is_none_or(|v| v > HIGH / 2.0) || after.is_none_or(|v| v < HIGH / 2.0) {
+                return Err(format!("{name}: no rising edge at the trigger point: {before:?} {after:?}"));
+            }
+        }
+        text.push(format!("{name}: {} periods", periods.len()));
+    }
+    // Normal mode with a level the signal never reaches.
+    let mut s = base(5e-3);
+    (s.trigger.mode, s.trigger.level) = (TrigMode::Normal, 4.5);
+    rig.signal(&["square 1 1000"])?;
+    rig.scope.push(s);
+    std::thread::sleep(Duration::from_secs(1));
+    if !rig.scope.latest().is_some_and(|f| f.rolling && !f.triggered) {
+        return Err("Normal mode without a trigger shows no moving trace".into());
+    }
+    kept_periods(rig, 0.5)?;
+    // And with one it does: single captures, which then stay.
+    s.trigger.level = HIGH / 2.0;
+    let f = rig.capture(s, 3)?;
+    if f.iter().any(|f| !f.triggered || f.rolling) {
+        return Err("Normal mode did not trigger".into());
+    }
+    Ok(text.join(", "))
+}
+
 /// `--capture` on the scope that is already open: auto set, then several captures
 /// with their readings.
 fn capture_for_scripts(rig: &mut Rig) -> Check {
@@ -2913,6 +3000,7 @@ pub(super) fn all() -> Vec<Case> {
     cases.push(case("compare with reference", compare_reference));
     cases.push(case("capture for scripts", capture_for_scripts));
     cases.push(case("gapless recording", gapless_recording));
+    cases.push(case("scrollback", scrollback));
     cases.push(case("peak detect", peak_detect));
     cases.push(case("high resolution", high_resolution));
     cases.push(case("bode sweep delay", bode_sweep_delay));

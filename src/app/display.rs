@@ -174,7 +174,7 @@ impl OscApp {
     /// Bring the persistence picture up to date.
     pub(super) fn update_persistence(&mut self, ctx: &egui::Context) {
         // Looking back through the history paints nothing new.
-        if self.viewing.is_some() {
+        if self.viewing.is_some() || self.scroll.is_some() {
             return;
         }
         let passed = self.screen.ticked.elapsed().as_secs_f64();

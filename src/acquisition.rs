@@ -24,8 +24,11 @@ use crate::settings::{
 };
 use crate::softtrig::{self, SoftTrigger};
 use crate::stream;
+use crate::timeline::Timeline;
 use crate::usb;
-use crate::vds1022::{self, ADC_LEAD, ROLL_LAG, ROLL_SAMPLES, SAMPLES, Vds1022};
+use crate::vds1022::{self, ADC_LEAD, ADC_SIZE, ROLL_LAG, ROLL_SAMPLES, SAMPLES, Vds1022};
+
+mod live;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum SourceKind {
@@ -179,6 +182,10 @@ pub struct Shared {
     pub latest: Mutex<Option<Arc<Frame>>>,
     /// The newest captures, for looking back.
     pub history: Mutex<History>,
+    /// Everything seen, on one line of time.
+    pub timeline: Mutex<Timeline>,
+    /// Feed the timeline, and read without gaps where that can be done.
+    pub scrollback: AtomicBool,
     /// The slow log, kept after it ends until the next one starts.
     pub logger: Mutex<Option<Logger>>,
     /// Captures go into the log.
@@ -218,6 +225,8 @@ impl Shared {
             generation: AtomicU64::new(1),
             latest: Mutex::new(None),
             history: Default::default(),
+            timeline: Default::default(),
+            scrollback: AtomicBool::new(false),
             logger: Mutex::new(None),
             log_running: AtomicBool::new(false),
             mask: Default::default(),
@@ -403,7 +412,7 @@ pub type Corrections = [Option<Arc<Correction>>; 2];
 
 /// Probe correction, high resolution, and the filter of the channels that ask for
 /// it. The samples as captured are kept where any of them changes them.
-fn filter(
+pub fn filter(
     s: &Settings,
     corrections: &Corrections,
     dt: f64,
@@ -599,6 +608,8 @@ struct Runner {
     sound: Option<crate::sound::Recorder>,
     /// Samples the sound input had given at the last capture made of them.
     heard: u64,
+    /// Reading without gaps, for the scrollback.
+    live: Option<Box<live::Live>>,
 }
 
 /// A recording of every sample, as the capture thread keeps it.
@@ -679,6 +690,7 @@ impl Runner {
             taping: None,
             sound: None,
             heard: 0,
+            live: None,
         }
     }
 
@@ -746,6 +758,12 @@ impl Runner {
         if !s.running || !s.roll() {
             self.roll = None;
         }
+        if !s.running {
+            if self.live.take().is_some() {
+                self.scope_gen = 0;
+            }
+            self.shared.timeline.lock().unwrap().cut();
+        }
 
         // The mask test stopped on a capture: nothing more until the window has seen it.
         if s.running && self.shared.mask.lock().unwrap().halted.is_some() {
@@ -763,8 +781,17 @@ impl Runner {
             return;
         }
 
+        let live = self.shared.scrollback.load(Ordering::Relaxed) && live::can(&s);
+        if !live && self.live.take().is_some() {
+            (self.scope_gen, self.roll) = (0, None);
+        }
+
         if self.scope.is_some() {
-            if let Err(e) = self.scope_step(&s, generation) {
+            let done = match live {
+                true => self.live_step(&s, generation),
+                false => self.scope_step(&s, generation),
+            };
+            if let Err(e) = done {
                 self.shared.log(format!("error: {e}"));
                 if self.opening.again(Instant::now()) {
                     self.shared.log("opening the scope again");
@@ -788,7 +815,14 @@ impl Runner {
         if !matches!(*self.shared.status.lock().unwrap(), Status::Error(_) | Status::NeedFirmware(_)) {
             self.shared.set_status(Status::Demo);
         }
-        self.demo_step(&s);
+        if live {
+            // Only the scope can fail.
+            if let Err(e) = self.live_step(&s, generation) {
+                self.shared.log(format!("error: {e}"));
+            }
+        } else {
+            self.demo_step(&s);
+        }
     }
 
     /// Carry out a request for self-calibration. True if there was one.
@@ -811,6 +845,7 @@ impl Runner {
         // The scope has to be set up again, and nothing collected before still holds.
         self.scope_gen = 0;
         self.roll = None;
+        self.live = None;
         self.averager.reset();
         let mut state = self.shared.calibration.lock().unwrap();
         // Unless it was cancelled.
@@ -916,11 +951,20 @@ impl Runner {
     }
 
     fn publish(&mut self, frame: Frame) {
+        // Every capture goes on the timeline, wanted or not. What is read without
+        // gaps is on it already.
+        if self.shared.scrollback.load(Ordering::Relaxed)
+            && self.live.is_none()
+            && self.taping.is_none()
+            && !frame.rolling
+        {
+            self.shared.timeline.lock().unwrap().add_capture(&frame);
+        }
         // A capture the software trigger does not want ends here. Roll mode has looked
         // already, and a forced capture is wanted as it is.
         let software = {
             let mut soft = self.shared.soft.lock().unwrap();
-            if !self.forcing && !frame.settings.roll() && !soft.judge(&frame) {
+            if !self.forcing && !frame.settings.roll() && !frame.rolling && !soft.judge(&frame) {
                 drop(soft);
                 self.shared.waiting.store(true, Ordering::Relaxed);
                 // The window shows how many have been looked at.
@@ -1193,6 +1237,8 @@ impl Runner {
                 Ok(taping) => {
                     self.taping = Some(Box::new(taping));
                     self.roll = None;
+                    self.live = None;
+                    self.shared.timeline.lock().unwrap().cut();
                     self.set_record(RecordState::Running(Default::default()));
                 }
                 Err(e) => {
@@ -1265,7 +1311,7 @@ impl Runner {
         let recording = stream::Recording::create(path, rate, &columns)?;
         if let Some(d) = self.scope.as_mut().filter(|_| scope) {
             d.verbose = false;
-            d.configure_stream(s)?;
+            d.configure_stream(s, false)?;
         }
         self.shared.log(format!("recording every sample to {}", path.display()));
         Ok(Taping {
@@ -1315,6 +1361,15 @@ impl Runner {
         // Not beyond the length asked for.
         let left = t.limit.map(|l| l.saturating_sub(t.recording.progress.samples + t.recording.progress.lost));
         let take = left.map_or(new as u64, |l| l.saturating_sub(lost).min(new as u64)) as usize;
+        if self.shared.scrollback.load(Ordering::Relaxed) {
+            let counts: [Option<Vec<i8>>; 2] = std::array::from_fn(|c| {
+                let d = seen[c].as_ref()?;
+                Some(d[d.len().saturating_sub(new)..].iter().map(|&v| s.ch[c].counts(v as f64)).collect())
+            });
+            let source = if t.scope { SourceKind::Scope } else { SourceKind::Demo };
+            let counts = [counts[0].as_deref(), counts[1].as_deref()];
+            self.shared.timeline.lock().unwrap().add_stream(&s, source, counts, lost, unix_time());
+        }
         if take > 0 || lost > 0 {
             let channels: Vec<&[f32]> = seen
                 .iter()
@@ -1381,6 +1436,7 @@ impl Runner {
         // The scope is set up afresh for what comes next.
         self.scope_gen = 0;
         self.roll = None;
+        self.shared.timeline.lock().unwrap().cut();
         let path = t.recording.path().display().to_string();
         let state = match t.recording.finish() {
             Ok(p) => RecordState::Done(format!("{} written to {path} ({why}).", p.text())),
