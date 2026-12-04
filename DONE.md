@@ -3,6 +3,20 @@
 Finished runs and items, moved here from [TODO.md](TODO.md), which explains the tags.
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 
+## Run 35: spectrum fixes, graph heights, persistence load (2026-12-04, branch `feature/spectrum-fixes-run35`)
+Tried with the demo signal only: a window of the program left open held the scope. What
+to try: "Spectrum fixes, graph heights, persistence" under "Your tests" in TESTPLAN.md.
+- [x] Bug: the spectrum's marker buttons. Done: stepping reaches every peak (it stopped
+      at the 20th strongest), the arrows work with no marker set, "Δ" is lit and can be
+      switched off, "R" and "M" no longer lie on top of each other
+- [x] Bug: the popups' scroll bar now stands near the popup's right edge
+- [x] Bug: a held spectrum starts again with another channel, wherever it is chosen
+- [x] Adjustable heights of the graphs. Done: drag the border between two of screen,
+      zoom window and spectrum; double click for the usual heights; saved
+- [x] Persistence "Last 10 captures" without colour counted into the persistence picture.
+      Done: headless frame from 9.7 to 2.6 ms. The ten no longer fade with age, and the
+      picture starts again on a new view, as the other choices do
+
 ## Run 34: 3D spectrogram (2026-12-04, branch `feature/spectrogram-3d`)
 Asked by the user on 2026-12-04. Tried with the demo signal only: a window of the
 program left open held the scope. What to try: "3D spectrogram" under "Your tests" in
