@@ -46,9 +46,11 @@ impl OscApp {
 
         // Reference traces (kept earlier) and afterglow of recent captures
         self.draw_references(&clip, plot, &t_to_x, &v_to_y);
-        if self.uses_raster() {
+        if self.shows_digital() {
+            self.draw_digital(&clip, plot);
+        } else if self.uses_raster() {
             self.draw_persistence(&clip, plot);
-        } else if self.s.persist == Persist::Recent && self.viewing.is_none() && self.history.len() > 1 {
+        } else if !self.s.dpo && self.s.persist == Persist::Recent && self.viewing.is_none() && self.history.len() > 1 {
             let n = self.history.len();
             for (k, old) in self.history.iter().take(n - 1).enumerate() {
                 let fade = (k as f32 + 1.0) / n as f32;
@@ -64,8 +66,9 @@ impl OscApp {
         // Traces
         if let Some(f) = self.frame.clone() {
             for c in 0..2 {
-                // Colour-graded persistence already holds the newest capture.
-                if !st.ch[c].on || self.graded_screen() {
+                // Colour-graded persistence and the digital phosphor already hold
+                // the newest capture.
+                if !st.ch[c].on || self.graded_screen() || self.shows_digital() {
                     continue;
                 }
                 if let Some(d) = &f.ch[c] {

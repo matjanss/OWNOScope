@@ -40,7 +40,8 @@ the screen looks. A click beside it, the button again or Esc closes it.
 
 ![Graded persistence: CH2 (1.003 kHz, filtered) is not locked to the trigger on CH1 (1 kHz), so it smears across the screen; colours show how often the signal passes.](../images/persistence.png)
 
-In the [screen settings](#screen-settings):
+In the [screen settings](#screen-settings) (persistence is off while the
+[digital phosphor](#digital-phosphor) is on):
 
 | Setting | What it does |
 | --- | --- |
@@ -59,6 +60,31 @@ path from the rare one.
 
 Timed and graded persistence start again when ranges, timebase or trigger point change,
 hold still while stopped, and are not shown in the XY view, which keeps the last 10.
+
+## Digital phosphor
+
+![Digital phosphor in the temperature colours: CH2 is not locked to the trigger, so its paths are many and each one rare; the levels it and CH1 stay at are red.](../images/digital-phosphor.png)
+
+Switch on **Digital phosphor** in the [screen settings](#screen-settings) to see the
+traces as a digital phosphor scope shows them: a place is the brighter the more often
+and the longer the signal is there, and its light fades. A steady level is bright, a
+fast edge faint, and a rare glitch shows faintly and then fades away.
+
+| Setting | What it does |
+| --- | --- |
+| Decay | How fast the light fades, 0.05 to 30 s: after this time about a third is left |
+| Brightness | Makes faint places show more, or less |
+| Trace colours, Temperature, Green | Each channel in its colour; or blue for faint over green and yellow to red for bright; or one green. With the last two the brighter channel decides a shared place |
+| Clear | A dark screen again |
+
+It takes the place of persistence and of the live traces; math and reference traces are
+drawn as lines as before. The light holds while stopped and starts again when ranges,
+timebase or trigger point change. Roll mode, looking back through the history, the zoom
+window and the XY view (which has [its own phosphor screen](#phosphor-screen)) are
+drawn without it. It lights with the captures the window draws; at the 30 to 45
+captures a second of the VDS1022 that is nearly all, but it is not a scope that sees
+tens of thousands: the time between captures is not seen. It is computed on the
+processor, so it needs no graphics acceleration.
 
 ## XY view
 

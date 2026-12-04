@@ -44,9 +44,10 @@ impl Colours {
     }
 }
 
-/// What the persistence picture was drawn for. Any change starts it again.
+/// What the persistence or digital phosphor picture was drawn for. Any change starts
+/// it again.
 #[derive(Clone, Copy, PartialEq, Debug)]
-struct View {
+pub(super) struct View {
     ch: [ChannelSettings; 2],
     tdiv_idx: usize,
     hpos: f64,
@@ -86,11 +87,16 @@ impl Default for Screen {
 /// The colour of a place that `hits` of `captures` captures went through: blue for
 /// rare, over green and yellow to red for every time.
 pub(super) fn graded(hits: u32, captures: u32) -> Color32 {
-    const STOPS: [[f32; 3]; 5] =
-        [[40.0, 70.0, 200.0], [30.0, 190.0, 220.0], [60.0, 210.0, 80.0], [250.0, 220.0, 50.0], [240.0, 60.0, 40.0]];
     // A logarithm, so that what happens once in a hundred times can still be told
     // from what happens once in a thousand.
     let v = if captures <= 1 { 1.0 } else { (hits.max(1) as f32).ln() / (captures as f32).ln() };
+    heat(v)
+}
+
+/// From blue at 0 over green and yellow to red at 1.
+pub(super) fn heat(v: f32) -> Color32 {
+    const STOPS: [[f32; 3]; 5] =
+        [[40.0, 70.0, 200.0], [30.0, 190.0, 220.0], [60.0, 210.0, 80.0], [250.0, 220.0, 50.0], [240.0, 60.0, 40.0]];
     let x = v.clamp(0.0, 1.0) * (STOPS.len() - 1) as f32;
     let i = (x as usize).min(STOPS.len() - 2);
     let mix = |k: usize| (STOPS[i][k] + (STOPS[i + 1][k] - STOPS[i][k]) * (x - i as f32)) as u8;
@@ -153,6 +159,10 @@ impl OscApp {
     /// Whether the screen shows the persistence picture; the plain afterglow of the
     /// last captures is drawn without one.
     pub(super) fn uses_raster(&self) -> bool {
+        // The digital phosphor takes the place of persistence.
+        if self.s.dpo {
+            return false;
+        }
         // Roll mode's moving trace would only smear: it is drawn plain.
         if self.frame.as_ref().is_some_and(|f| f.rolling) {
             return false;
@@ -188,21 +198,12 @@ impl OscApp {
             return;
         }
         let Some(f) = self.frame.clone() else { return };
-        let view = View {
-            ch: st.ch,
-            tdiv_idx: st.tdiv_idx,
-            hpos: st.hpos,
-            dots: self.s.dots,
-            persist: self.s.persist,
-            source: f.source,
-        };
+        let view = self.view_of(&f);
         if self.screen.view != Some(view) {
             self.clear_persistence();
             self.screen.view = Some(view);
         }
-        // While running, a capture from before a change of the controls has no place.
-        let current = f.settings.ch == st.ch && f.settings.tdiv_idx == st.tdiv_idx && f.settings.hpos == st.hpos;
-        if self.screen.added != Some(f.seq) && (current || !st.running) {
+        if self.screen.added != Some(f.seq) && self.has_its_place(&f) {
             let spans = std::array::from_fn(|c| match &f.ch[c] {
                 Some(d) if st.ch[c].on => self.spans(&f, d, c),
                 _ => Vec::new(),
@@ -218,6 +219,26 @@ impl OscApp {
         if st.running && matches!(self.s.persist, Persist::Seconds(_)) {
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }
+    }
+
+    pub(super) fn view_of(&self, f: &Frame) -> View {
+        let st = self.st();
+        View {
+            ch: st.ch,
+            tdiv_idx: st.tdiv_idx,
+            hpos: st.hpos,
+            dots: self.s.dots,
+            persist: self.s.persist,
+            source: f.source,
+        }
+    }
+
+    /// Whether a capture belongs in a picture of the view as it is: while running, one
+    /// from before a change of the controls does not.
+    pub(super) fn has_its_place(&self, f: &Frame) -> bool {
+        let st = self.st();
+        let current = f.settings.ch == st.ch && f.settings.tdiv_idx == st.tdiv_idx && f.settings.hpos == st.hpos;
+        current || !st.running
     }
 
     /// The cells of the picture that a trace of channel `c` covers.
@@ -359,6 +380,13 @@ impl OscApp {
         });
         ui.add_enabled_ui(self.s.appearance != theme::Appearance::Dark, |ui| self.dark_screen_row(ui));
         ui.separator();
+        self.digital_rows(ui, column);
+        ui.separator();
+        // The digital phosphor takes the place of persistence.
+        if self.s.dpo {
+            ui.label(RichText::new(tr("Persistence is off with digital phosphor.")).weak().small());
+            return;
+        }
         ui_kit::line(ui, pal, column, tr("Persistence"), |ui| {
             let width = ui.available_width().min(150.0);
             let all: Vec<Persist> = Persist::all().collect();

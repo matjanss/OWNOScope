@@ -62,7 +62,7 @@ still to be tried by hand are in [TESTPLAN.md](../TESTPLAN.md); planned work is 
 | `src/history.rs`, `src/search.rs`, `src/mask.rs`, `src/logger.rs` | Capture history, search, mask test, logger |
 | `src/stream.rs` | Recording every sample |
 | `src/formula.rs` | Math expressions |
-| `src/persistence.rs`, `src/phosphor.rs` | Persistence and the phosphor screen |
+| `src/persistence.rs`, `src/phosphor.rs` | Persistence; the light of the XY phosphor screen and the digital phosphor |
 | `src/export.rs`, `src/convert.rs`, `src/report.rs`, `src/picture.rs` | Capture files, export, test report, SVG drawing |
 | `src/vendor.rs`, `src/signal_files.rs`, `src/sound.rs`, `src/edit.rs` | OWON's files, WAV and `.oszi`, sound input, editing |
 | `src/calibration.rs`, `src/selftest.rs`, `src/probecomp.rs` | Self-calibration, self-test, probe compensation |

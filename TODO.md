@@ -51,7 +51,7 @@ the ARM Linux (Raspberry Pi) one, not Apple silicon. In this order:
       notice at run time that there is no acceleration. Preference: fall back to drawing
       without acceleration if at all possible; only otherwise leave the option out there.
       Write the outcome in `docs/development.md`
-- [ ] Digital phosphor on the scope graph (SW): brightness (or colour) by how often and
+- [x] Digital phosphor on the scope graph (SW): brightness (or colour) by how often and
       how long the trace is at a place, fading, as on a digital phosphor scope; on/off and
       its settings (decay time, intensity, colour scheme) in the popup above. Look first at
       what can be shared with persistence and "Colour by rate" (`src/persistence.rs`) and

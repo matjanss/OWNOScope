@@ -67,7 +67,8 @@ on FreeBSD.
 - `src/formula.rs` math expressions (`MathOp::Formula`, kept `Copy` in a fixed buffer),
   `src/picture.rs` SVG of a whole capture
 - `src/signal_files.rs` WAV and `.oszi`, `src/sound.rs` the sound input, `src/edit.rs`
-  cutting captures, `src/phosphor.rs` (`src/app/replay.rs`), `src/convert.rs` export formats, `src/report.rs` the HTML report (filled in by
+  cutting captures, `src/phosphor.rs` (`src/app/replay.rs`, and the scope screen's digital phosphor in
+  `src/app/digital.rs`), `src/convert.rs` export formats, `src/report.rs` the HTML report (filled in by
   `src/app/report_gather.rs`), `src/vendor.rs` OWON's BIN / CAP / CSV (layout learnt
   from Oszi Waveform Analyzer, GPL: no code or samples from it here),
   `src/probecomp.rs`
