@@ -25,7 +25,7 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 **Discuss a run's items with the user before starting it** (user, 2026-12-04): "do the
 next run" starts with that discussion.
 
-### Run 39: split scope view, charge counting, searching decoded frames
+### Run 39: split scope view, charge counting
 Put together by the user on 2026-12-04; not yet agreed in detail. The number in brackets
 is the usefulness score (0–10) of the brainstorm below.
 - [ ] Split scope view (SW; asked by the user on 2026-12-04): split the screen
@@ -34,15 +34,11 @@ is the usefulness score (0–10) of the brainstorm below.
       first: which splits, and what else is set per pane
 - [ ] Charge counting through a shunt: mAh and discharge curve from the slow logger
       [6]. Gaps between captures limit the accuracy
-- [ ] Search and filter decoded frames ("next write to 0x50") [7]. The protocol
-      trigger already matches fields (`src/softtrig.rs`); `src/search.rs` knows only
-      waveform events
 
 ### Run 40: one store for looking back (scrollback and capture history merged)
 Agreed in outline with the user on 2026-12-04. The scrollback becomes the only store.
 Faster than 5 ms/div it holds captures, as now; at 5 ms/div and slower the continuous
-samples, with captures as marks on them (the samples are not copied or replaced). Run 39
-comes first, so its search of decoded frames has to be moved over here.
+samples, with captures as marks on them (the samples are not copied or replaced).
 - [ ] Marks (SW): trigger place, triggered or an Auto picture without one, matched the
       software trigger, failed the mask, frequency counter value, overload. Roll mode
       gets marks where a trigger is found (`softtrig` gives the places). A capture is cut
@@ -77,6 +73,13 @@ comes first, so its search of decoded frames has to be moved over here.
       triggers caught every pulse down to 200 ns (measured 2026-12-05, "Facts verified"
       in CLAUDE.md). Say it where the reader meets it too (scrollback, triggers, multi
       port, troubleshooting pages) (asked by the user on 2026-12-04)
+
+### Run 41: searching decoded frames
+After run 40, so that it is built on its search and strip (user, 2026-12-05).
+- [ ] Search and filter decoded frames ("next write to 0x50") [7]. The protocol
+      trigger already matches fields (`src/softtrig.rs`); `src/search.rs` knows only
+      waveform events. Over the whole timeline, the continuous stretches too: decode
+      long stretches in pieces without cutting a frame in two
 
 Virtual machines for trying packages may be downloaded (Ubuntu, Fedora); give them little
 memory, as the FreeBSD one has (see "FreeBSD notes"), or the computer runs out. The
