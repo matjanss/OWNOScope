@@ -141,6 +141,9 @@ pub struct Saved {
     /// Plot CH1 against CH2 instead of against time.
     xy: bool,
     zoom: bool,
+    /// Relative heights of the screen, the zoom window and the spectrum, once a border
+    /// between them was dragged.
+    graph_heights: Option<[f32; 3]>,
     /// How many times narrower than the screen the zoom window is.
     zoom_factor: f64,
     /// Middle of the zoom window, seconds from the trigger.
@@ -280,6 +283,7 @@ impl Default for Saved {
             delay_shown: true,
             xy: false,
             zoom: false,
+            graph_heights: None,
             zoom_factor: 10.0,
             zoom_centre: 0.0,
             zoom_height: 1.0,
@@ -385,6 +389,7 @@ impl Saved {
         s.dpo_bright = if s.dpo_bright.is_finite() { s.dpo_bright.clamp(0.1, 10.0) } else { 1.0 };
         s.grid = if s.grid.is_finite() { s.grid.clamp(0.0, 2.0) } else { 1.0 };
         s.fft_source = s.fft_source.min(1);
+        s.graph_heights = s.graph_heights.filter(|h| h.iter().all(|v| v.is_finite() && *v > 0.0));
         s.uart.channel = s.uart.channel.min(decode::SPLIT);
         s.kline.channel = match s.kline.channel {
             decode::BOTH => decode::SPLIT,
@@ -2171,7 +2176,7 @@ mod tests {
         s.settings.source = SourcePref::Demo;
         (s.settings.trigger.kind, s.settings.trigger.level, s.settings.trigger.level2) = (TrigKind::Slope, 2.5, 0.5);
         let mut app = OscApp::build(&ctx, s, None);
-        let mut mouse = Mouse { ctx, time: 0.0, at: Pos2::ZERO, views: false };
+        let mut mouse = Mouse { ctx, time: 0.0, at: Pos2::ZERO, views: false, icon: Default::default() };
         mouse.pass(&mut app, Vec::new());
         // CH1's zero is half a division up from the middle: 50 points a volt.
         let y = |volts: f32| 1.0 + 200.0 - (volts + 0.5) * 50.0;
@@ -3391,6 +3396,57 @@ mod tests {
         assert!(!lines.iter().any(|l| l.starts_with("CH2")));
     }
 
+    #[test]
+    fn the_borders_between_the_graphs_drag() {
+        let ctx = egui::Context::default();
+        let mut s = Saved { zoom: true, fft: true, ..Saved::default() };
+        s.settings.source = SourcePref::Demo;
+        let mut app = OscApp::build(&ctx, s, None);
+        draw_until(&mut app, &ctx, "a capture", |a| a.frame.is_some());
+        app.s.settings.running = false;
+        let mut mouse = Mouse { ctx, time: 0.0, at: Pos2::ZERO, views: true, icon: Default::default() };
+        mouse.move_to(&mut app, pos2(500.0, 100.0));
+        // Down the middle until the pointer says it has hold of a border.
+        let mut borders: Vec<f32> = Vec::new();
+        let mut y = 100.0;
+        while y < Mouse::SIZE.y {
+            mouse.move_to(&mut app, pos2(500.0, y));
+            mouse.pass(&mut app, Vec::new());
+            if mouse.icon == egui::CursorIcon::ResizeVertical && borders.last().is_none_or(|last| y - last > 20.0) {
+                borders.push(y);
+            }
+            y += 2.0;
+        }
+        assert_eq!(borders.len(), 2, "{borders:?}");
+        // The upper one dragged up: a lower screen and a higher zoom window.
+        let drag = |app: &mut OscApp, mouse: &mut Mouse, from: f32, by: f32| {
+            mouse.move_to(app, pos2(500.0, from + 2.0));
+            mouse.button(app, true);
+            for step in 1..=4 {
+                mouse.move_to(app, pos2(500.0, from + 2.0 + by * step as f32 / 4.0));
+            }
+            mouse.button(app, false);
+        };
+        let cursors = (app.s.cursor_t, app.s.settings.trigger.level);
+        drag(&mut app, &mut mouse, borders[0], -40.0);
+        let w = app.s.graph_heights.expect("heights of the user's own");
+        assert!(w[0] < w[1] * 0.46 / 0.27, "{w:?}");
+        // The lower one: the spectrum gives way to the zoom window.
+        drag(&mut app, &mut mouse, borders[1], 20.0);
+        let lower = app.s.graph_heights.unwrap();
+        assert!(lower[1] > w[1] && lower[2] < w[2] && lower[0] == w[0], "{w:?} {lower:?}");
+        assert_eq!((app.s.cursor_t, app.s.settings.trigger.level), cursors);
+        // A double click brings the usual heights back.
+        let at = pos2(500.0, borders[1] + 22.0);
+        mouse.move_to(&mut app, at);
+        for _ in 0..2 {
+            mouse.button(&mut app, true);
+            mouse.button(&mut app, false);
+        }
+        assert_eq!(app.s.graph_heights, None);
+        app.close();
+    }
+
     /// Pointer input on the main screen alone.
     struct Mouse {
         ctx: egui::Context,
@@ -3398,6 +3454,8 @@ mod tests {
         at: Pos2,
         /// With the views below the screen.
         views: bool,
+        /// The pointer's shape after the last pass.
+        icon: egui::CursorIcon,
     }
 
     impl Mouse {
@@ -3414,6 +3472,7 @@ mod tests {
             let views = self.views;
             let mut output = self.ctx.run_ui(input, |ui| if views { app.central(ui) } else { app.scope(ui) });
             output.textures_delta.clear();
+            self.icon = output.platform_output.cursor_icon;
         }
 
         fn move_to(&mut self, app: &mut OscApp, at: Pos2) {
@@ -3458,7 +3517,7 @@ mod tests {
         let mut s = Saved { cursor_mode: CursorMode::Time, cursor_t: [0.0, 1e-3], ..Saved::default() };
         s.settings.source = SourcePref::Demo;
         let mut app = OscApp::build(&ctx, s, None);
-        let mut mouse = Mouse { ctx, time: 0.0, at: Pos2::ZERO, views: false };
+        let mut mouse = Mouse { ctx, time: 0.0, at: Pos2::ZERO, views: false, icon: Default::default() };
         mouse.pass(&mut app, Vec::new());
         // The plot is 1000 by 400 points: 100 per time division, 50 per volts division.
         let at = |x: f32, y: f32| pos2(1.0 + x, 1.0 + y);
@@ -3520,7 +3579,7 @@ mod tests {
         let mut s = Saved { zoom: true, fft: true, ..Saved::default() };
         s.settings.source = SourcePref::Demo;
         let mut app = OscApp::build(&ctx, s, None);
-        let mut mouse = Mouse { ctx, time: 0.0, at: Pos2::ZERO, views: true };
+        let mut mouse = Mouse { ctx, time: 0.0, at: Pos2::ZERO, views: true, icon: Default::default() };
         mouse.pass(&mut app, Vec::new());
         // In a window 402 points high the screen takes 184 and each view 104, with 5
         // between them. With one view left the screen takes 233.

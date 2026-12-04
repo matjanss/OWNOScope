@@ -28,10 +28,8 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
       switched off, "R" and "M" no longer lie on top of each other
 - [x] Bug: the popups' scroll bar now stands near the popup's right edge
 - [x] Bug: a held spectrum starts again with another channel, wherever it is chosen
-- [ ] Adjustable heights of the graphs (SW; asked by the user on 2026-12-04): when
-      several are on screen (scope screen, zoom window, spectrum), drag the border
-      between two to give one more height and the other less. The heights are fixed
-      shares today (`central` in `src/app/views.rs`)
+- [x] Adjustable heights of the graphs. Done: drag the border between two of screen,
+      zoom window and spectrum; double click for the usual heights; saved
 - [ ] Persistence "Last 10 captures" without colour is the dearest way to draw the screen
       (SW; found by the measurement of 2026-12-04, `docs/development.md` "Drawing load"):
       12 ms a frame, 17 frames a second without a GPU. Count it into the persistence

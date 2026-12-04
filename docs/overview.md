@@ -144,6 +144,8 @@ The other decoders have no demo signal.
 | Drag over an area of the screen | [Zooms](features/display.md#zoom) into it (a flat drag zooms in time only) |
 | Double click | Goes back one zoom step |
 | Drag a cursor line | Moves the cursor |
+| Drag the border between the screen and the zoom window or spectrum below it | Gives the one more height and the other less; the program remembers it |
+| Double click that border | The usual heights again |
 
 ## Keyboard
 
