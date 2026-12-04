@@ -166,9 +166,11 @@ impl AutoRange {
         let t = current.trigger;
         if follow.level && !t.external && wanted.ch == current.ch {
             let ch = current.ch[t.source];
-            if let Some((low, high, clipped)) = extremes(f, t.source)
-                && !clipped
-                && high - low >= SMALLEST_SIGNAL * ch.scale()
+            let d = f.unprocessed[t.source].as_ref().or(f.ch[t.source].as_ref());
+            let least = SMALLEST_SIGNAL * ch.scale();
+            if let Some((_, _, false)) = extremes(f, t.source)
+                && let Some((low, high)) = d.and_then(|d| crate::levels::find(d, least))
+                && high - low >= least
             {
                 // Where a level may stay without being moved.
                 let swing = high - low;

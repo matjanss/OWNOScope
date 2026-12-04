@@ -18,7 +18,7 @@ is" or "Trigger on an edge whose time is", then the comparison and the time):
 | Source | Which signal is watched: CH1, CH2 or [Ext/Multi](#external) (a channel that is off is greyed); for both at once see [Alternate](#alternate) |
 | Mode | **Auto**, **Normal** or **Single**, see below |
 | Type | What to look for: Edge, Pulse, Slope or Video |
-| Level | The voltage the signal has to cross. Drag the orange marker right of the screen, or press H for half way up the signal. Up to five divisions from the centre |
+| Level | The voltage the signal has to cross. Drag the orange marker right of the screen, or press H for half way between the signal's two levels (a spike does not move it). Up to five divisions from the centre |
 | Holdoff | How long to ignore further triggers after one |
 
 | Mode | What happens | Use it for |

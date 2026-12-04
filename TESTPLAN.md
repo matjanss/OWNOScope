@@ -304,6 +304,18 @@ not wait for it.
 
 <!-- added per feature below -->
 
+### Thresholds, message layers, one drag handle (run 37, 2026-12-04)
+Checked by unit and headless tests and a demo screenshot. **The bench was not run**: a
+window of the program held the scope.
+- [ ] `./target/release/ownoscope --bench` with the generator wired up: the new
+      thresholds touch every decoder, auto set, auto ranging and search, and there are
+      new cases "modbus rtu", "modbus ascii", "nmea", "at commands" and "midi"
+- [ ] A signal with real spikes (a relay or motor nearby, a long ground lead): decoding,
+      auto set and "50 %" put the threshold and level on the signal
+- [ ] Drag the side panel's border and a border between two graphs: the same short green
+      handle on both, and no long white line
+- [ ] A real Modbus, NMEA, AT or MIDI source, if there is one
+
 ### Always-on scrollback (run 36, 2026-12-04)
 Reading without gaps is checked on the scope by the bench case "scrollback". The window
 was only pictured and driven by tests, not used by a person.

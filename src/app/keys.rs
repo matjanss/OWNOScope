@@ -130,13 +130,13 @@ impl OscApp {
             }
             Action::HalfLevel => {
                 if let Some(m) = meas[st.trigger.source] {
-                    level_to_signal(&mut st.trigger, m.vmin, m.vmax);
+                    level_to_signal(&mut st.trigger, m.states.0, m.states.1);
                 }
                 if st.alternating()
                     && let Some(m) = meas[1 - st.trigger.source]
                 {
                     let o = 1 - st.trigger.source;
-                    st.edit_trigger_of(o, |t| level_to_signal(t, m.vmin, m.vmax));
+                    st.edit_trigger_of(o, |t| level_to_signal(t, m.states.0, m.states.1));
                 }
             }
             Action::Cursors => {

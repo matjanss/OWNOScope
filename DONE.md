@@ -3,6 +3,22 @@
 Finished runs and items, moved here from [TODO.md](TODO.md), which explains the tags.
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 
+## Run 37: automatic thresholds, protocol stacking (2026-12-04, branch `feature/thresholds-stacking-run37`)
+Agreed with the user on 2026-12-04. The bench was not run (a window of the program held
+the scope). What to try: run 37 under "Your tests" in TESTPLAN.md.
+- [x] One kind of divider: the side panel's border is dragged with the short green handle
+      of the borders between the graphs, in place of egui's line
+- [x] Automatic threshold and trigger level from the signal's two levels
+      (`src/levels.rs`). A level counts once held for 3 samples; where less than a
+      signal is held and nothing else is there, or more than 1 % of the samples stick
+      out, the lowest and highest sample count as before. Used by the decoders, the
+      software trigger's protocol and "50 %" buttons, search, auto set, auto ranging
+      and H. Not changed: the readings (frequency and so on are still taken at the middle
+      of the swing), and the eye and jitter windows
+- [x] Protocol stacking on the UART bytes: Modbus RTU and ASCII, NMEA 0183, AT commands
+      (`src/decode/stack.rs`); a row of message boxes above the bytes, the list switches
+- [x] MIDI: 31250 baud set when chosen, and message names
+
 ## Run 36: always-on scrollback (2026-12-04, branch `feature/scrollback`)
 Asked by the user on 2026-12-04, with a preference to switch it off. What to try:
 "Always-on scrollback" under "Your tests" in TESTPLAN.md.

@@ -224,6 +224,8 @@ pub struct Saved {
     logic: [Threshold; 2],
     /// Draw the logic levels and thresholds the decoder works from.
     logic_trace: bool,
+    /// The list of decoded results shows the bytes of a line read as messages.
+    list_bytes: bool,
     /// What the trend window shows.
     trend: trend::TrendOf,
     /// Captures kept for looking back; 0 for none.
@@ -341,6 +343,7 @@ impl Default for Saved {
             onewire: Default::default(),
             logic: Default::default(),
             logic_trace: true,
+            list_bytes: false,
             trend: Default::default(),
             history_length: crate::history::DEFAULT_LENGTH,
             scrollback: true,
@@ -1219,14 +1222,25 @@ impl OscApp {
         egui::Panel::left("rail").resizable(false).exact_size(52.0).show(ui, |ui| {
             self.tool_rail(ui);
         });
+        // The side panel's border is dragged with the same short handle as those
+        // between the graphs, in place of egui's line along the whole height.
+        let style = ui.style().clone();
+        let widgets = &mut ui.style_mut().visuals.widgets;
+        (widgets.hovered.fg_stroke, widgets.active.fg_stroke) = (Stroke::NONE, Stroke::NONE);
         // A new name, so that the width an older version saved does not keep it wide.
-        egui::Panel::right("inspector").resizable(true).default_size(336.0).min_size(320.0).max_size(700.0).show(
-            ui,
-            |ui| {
-                ui.add_space(4.0);
-                self.inspector(ui);
-            },
-        );
+        let inspector =
+            egui::Panel::right(INSPECTOR).resizable(true).default_size(336.0).min_size(320.0).max_size(700.0).show(
+                ui,
+                |content| {
+                    content.set_style(style.clone());
+                    content.add_space(4.0);
+                    self.inspector(content);
+                },
+            );
+        ui.set_style(style);
+        let side = ui.scope_id().with_salt(egui::IdSalt::new(INSPECTOR)).with("__resize");
+        #[cfg(test)]
+        ctx.data_mut(|d| d.insert_temp(egui::Id::unique("side handle"), side));
         let under = egui::Frame::NONE.fill(self.ui_pal().win).inner_margin(egui::Margin {
             left: 8,
             right: 8,
@@ -1243,6 +1257,11 @@ impl OscApp {
         egui::CentralPanel::default().frame(behind).show(ui, |ui| {
             self.central(ui);
         });
+        // Drawn after the panels, so that the one next to it does not cover it.
+        if ctx.read_response(side).is_some_and(|r| r.hovered() || r.dragged()) {
+            let edge = inspector.response.rect.left_center();
+            views::drag_handle(ui.painter(), edge, true, self.ui_pal().accent);
+        }
         self.log_window(&ctx);
         self.trend_window(&ctx);
         self.search_window(&ctx);
@@ -1269,6 +1288,9 @@ impl OscApp {
         self.push_settings();
     }
 }
+
+/// The side panel's name, which egui keeps its width under.
+const INSPECTOR: &str = "inspector";
 
 /// The captures like the one on screen that are newer than `seen`, which moves on to
 /// it: for what collects over captures. The capture thread keeps them, so none is
@@ -3429,6 +3451,25 @@ mod tests {
     }
 
     #[test]
+    fn messages_are_drawn_listed_and_replace_nothing() {
+        for read_as in crate::decode::stack::ReadAs::ALL {
+            let mut setup = Saved { decode_on: true, ..Default::default() };
+            setup.uart.read_as(read_as);
+            for list_bytes in [false, true] {
+                let mut app = draw(Saved { list_bytes, ..setup.clone() }, [1360.0, 820.0]);
+                app.show_decoded = true;
+                let ctx = egui::Context::default();
+                let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
+                output.textures_delta.clear();
+                app.close();
+            }
+        }
+        let mut uart = UartSettings::default();
+        uart.read_as(crate::decode::stack::ReadAs::Midi);
+        assert_eq!((uart.baud, uart.character_bits()), (31_250, 10));
+    }
+
+    #[test]
     fn packet_protocols_draw_list_and_say_why_nothing_was_read() {
         let mut s = Saved { decode_on: true, ..Saved::default() };
         // 2 ms/div: several periods of the demo's square wave.
@@ -3471,6 +3512,35 @@ mod tests {
         let lines = text(&app);
         assert_eq!(lines.last().unwrap(), "from V1 +1.000 V V2 -2.000 V");
         assert!(!lines.iter().any(|l| l.starts_with("CH2")));
+    }
+
+    #[test]
+    fn the_side_panel_border_is_found() {
+        let ctx = egui::Context::default();
+        let mut s = Saved::default();
+        s.settings.source = SourcePref::Demo;
+        let mut app = OscApp::build(&ctx, s, None);
+        let size = vec2(1200.0, 700.0);
+        let mut icon = egui::CursorIcon::Default;
+        let found = (0..250).any(|step| {
+            let at = pos2(size.x - 280.0 - step as f32 * 2.0, 350.0);
+            let mut hovered = false;
+            for _ in 0..2 {
+                let input = egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
+                    events: vec![egui::Event::PointerMoved(at)],
+                    ..Default::default()
+                };
+                let mut output = ctx.run_ui(input, |ui| app.draw(ui));
+                output.textures_delta.clear();
+                icon = output.platform_output.cursor_icon;
+                let id = ctx.data(|d| d.get_temp::<egui::Id>(egui::Id::unique("side handle")));
+                hovered = id.and_then(|id| ctx.read_response(id)).is_some_and(|r| r.hovered());
+            }
+            hovered
+        });
+        assert!(found, "no handle at the side panel's border, pointer {icon:?}");
+        app.close();
     }
 
     #[test]

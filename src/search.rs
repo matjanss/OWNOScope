@@ -90,8 +90,8 @@ pub struct Match {
     pub text: String,
 }
 
-/// The levels a query works with: those set, or made from the lowest and highest
-/// value of the channel over all captures searched.
+/// The levels a query works with: those set, or made from the two levels of the
+/// channel (`levels::find`), the lowest and highest over all captures searched.
 pub fn levels(frames: &[&Frame], q: &Query, from: f64, to: f64) -> Option<(f64, f64)> {
     if !q.auto_levels {
         return Some((q.low.min(q.high), q.low.max(q.high)));
@@ -99,8 +99,9 @@ pub fn levels(frames: &[&Frame], q: &Query, from: f64, to: f64) -> Option<(f64, 
     let (mut lo, mut hi) = (f64::MAX, f64::MIN);
     for f in frames {
         let Some(d) = &f.ch[q.channel] else { continue };
-        for &v in &d[f.range(from, to, d.len())] {
-            (lo, hi) = (lo.min(v as f64), hi.max(v as f64));
+        let min_swing = crate::analysis::min_swing(&f.settings, q.channel);
+        if let Some((low, high)) = crate::levels::find(&d[f.range(from, to, d.len())], min_swing) {
+            (lo, hi) = (lo.min(low), hi.max(high));
         }
     }
     (lo < hi).then(|| match q.what {

@@ -70,8 +70,8 @@ Ein Impuls bestimmter Breite; triggert an seinem Ende
 A pulse that crosses one level and comes back without reaching the other
 Ein Impuls, der eine Schwelle kreuzt und zurückkehrt, ohne die andere zu erreichen
 
-A quarter and three quarters of the way from the lowest to the highest value on screen
-Ein Viertel und drei Viertel des Wegs vom kleinsten zum größten Wert auf dem Bildschirm
+A quarter and three quarters of the way from the low to the high level of the signal on screen
+Ein Viertel und drei Viertel des Wegs vom unteren zum oberen Pegel des Signals auf dem Bildschirm
 
 A row
 Eine Zeile
@@ -2122,9 +2122,6 @@ Hysterese
 Idle level
 Ruhepegel
 
-In the middle of the signal
-In der Mitte des Signals
-
 LSB first
 LSB zuerst
 
@@ -2666,3 +2663,33 @@ jetzt
 
 {} kept
 {} behalten
+
+AT commands
+AT-Befehle
+
+Bytes
+Bytes
+
+Content
+Inhalt
+
+Half way between the signal's two levels
+Mitten zwischen den zwei Pegeln des Signals
+
+Message
+Meldung
+
+Messages
+Meldungen
+
+Modbus ASCII
+Modbus ASCII
+
+Modbus RTU
+Modbus RTU
+
+Note
+Hinweis
+
+Read as
+Lesen als

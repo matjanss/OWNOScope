@@ -7,6 +7,9 @@ use crate::settings::{Slope, fmt_si, fmt_steady, fmt_unit};
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct ChanMeas {
+    /// The two levels the signal switches between (`levels::find`): for thresholds and
+    /// trigger levels, which a spike must not move.
+    pub states: (f64, f64),
     pub vmax: f64,
     pub vmin: f64,
     pub vpp: f64,
@@ -228,7 +231,8 @@ pub fn measure(d: &[f32], t0: f64, dt: f64, min_swing: f64) -> Option<ChanMeas> 
     let peak = m.vmax.abs().max(m.vmin.abs());
     // Of noise around zero it would say nothing.
     m.crest = (m.rms > 0.0 && peak >= min_swing).then(|| peak / m.rms);
-    (m.base, m.top) = levels(d, m.vmin, m.vmax);
+    (m.base, m.top) = crate::levels::common(d, m.vmin, m.vmax);
+    m.states = crate::levels::find(d, min_swing).unwrap_or((m.vmin, m.vmax));
     if m.vpp >= min_swing.max(1e-9) {
         let mid = (m.vmax + m.vmin) / 2.0;
         let hyst = m.vpp * 0.1;
@@ -280,29 +284,6 @@ fn transition(
 fn mean_width(from: &[f64], to: &[f64]) -> Option<f64> {
     let widths: Vec<f64> = from.iter().filter_map(|&a| to.iter().find(|&&b| b > a).map(|&b| b - a)).collect();
     (!widths.is_empty()).then(|| widths.iter().sum::<f64>() / widths.len() as f64)
-}
-
-/// Base and top: the most common level in the lower and upper half. A shape without
-/// flat parts (sine, triangle) has no such level and gets its extremes.
-fn levels(d: &[f32], min: f64, max: f64) -> (f64, f64) {
-    const BINS: usize = 256;
-    let span = max - min;
-    if span <= 0.0 {
-        return (min, max);
-    }
-    let mut count = [0u32; BINS];
-    let mut sum = [0.0f64; BINS];
-    for &x in d {
-        let b = (((x as f64 - min) / span * (BINS - 1) as f64).round() as usize).min(BINS - 1);
-        count[b] += 1;
-        sum[b] += x as f64;
-    }
-    // A flat part holds at least this share of the samples in one level.
-    let enough = (d.len() as f64 * 0.05).max(2.0) as u32;
-    let mode = |range: std::ops::Range<usize>, fallback: f64| {
-        range.max_by_key(|&i| count[i]).filter(|&i| count[i] >= enough).map_or(fallback, |i| sum[i] / count[i] as f64)
-    };
-    (mode(0..BINS / 2, min), mode(BINS / 2..BINS, max))
 }
 
 /// Phase of `b` relative to `a` in degrees, positive when `b` lags, using the rising

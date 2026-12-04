@@ -1058,10 +1058,7 @@ impl OscApp {
         let resp = ui.interact(area, id, Sense::click_and_drag());
         if resp.hovered() || resp.dragged() {
             ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeVertical);
-            let pal = self.ui_pal();
-            let half = vec2(24.0, 0.0);
-            let centre = pos2(area.center().x, middle);
-            ui.painter().line_segment([centre - half, centre + half], Stroke::new(2.0, pal.accent));
+            drag_handle(ui.painter(), pos2(area.center().x, middle), false, self.ui_pal().accent);
         }
         if resp.double_clicked() {
             self.s.graph_heights = None;
@@ -1072,6 +1069,13 @@ impl OscApp {
             self.s.graph_heights = Some(dragged_heights(self.s.graph_heights, heights, (above.0, below.0), height));
         }
     }
+}
+
+/// The short line that shows a border can be dragged: lying for a border that moves up
+/// and down, standing for one that moves sideways.
+pub(super) fn drag_handle(painter: &egui::Painter, centre: Pos2, standing: bool, colour: Color32) {
+    let half = if standing { vec2(0.0, 24.0) } else { vec2(24.0, 0.0) };
+    painter.line_segment([centre - half, centre + half], Stroke::new(2.0, colour));
 }
 
 #[cfg(test)]

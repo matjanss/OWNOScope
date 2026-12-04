@@ -22,34 +22,24 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 
 ## Next up (in this order, one run per session; a run holds several items)
 
-### Runs 37 to 42: from the brainstorm (not yet agreed in detail)
+### Runs 38 to 42: from the brainstorm (not yet agreed in detail)
 Imported on 2026-12-04 from "Useful engineering stuff" in the artifact "OWNOScope —
 feature brainstorm backlog"
 (https://claude.ai/artifact/9DdFti44SAWuu2jjBNN6Dk). The number in brackets is its
 usefulness score there (0–10). The order follows the scores and the user's wishes
 (automatic thresholds, protocol stacking and 2-wire decoders first). Its "Always-on
-rewind buffer" was run 36.
+rewind buffer" was run 36, and run 37 is done.
 
 **Discuss a run's items with the user before starting it** (user, 2026-12-04): "do the
 next run" starts with that discussion for these runs.
 
-### Run 37: automatic thresholds, protocol stacking
-- [ ] One kind of divider (user, 2026-12-04; already agreed, no discussion needed).
-      Resizing the side panel (CH1/CH2 settings) shows a long white vertical line
-      between the screen and the panel; resizing the screen against the spectrum shows
-      a short green horizontal handle. Use one for both: the short green handle, which
-      the user prefers
-- [ ] Automatic threshold and trigger level from the histogram of the two levels [7].
-      Today decoders take the middle between lowest and highest sample (`digitize` in
-      `src/decode.rs`), so one tall spike spoils it; auto set and auto ranging set the
-      trigger level the same way. One shared finder for decoders, software triggers,
-      search and the trigger level
-- [ ] Protocol stacking on the UART bytes: Modbus RTU and ASCII, NMEA 0183, AT
-      commands [7]
-- [ ] MIDI: 31250 baud preset and message names on the same layer (part of [6] "More
-      2-wire decoders")
-
 ### Run 38: more 2-wire decoders, export for other programs
+Agreed with the user on 2026-12-04: quadrature shows direction, count within the
+capture and counts a second, and rpm when pulses per revolution are given. PS/2: bytes,
+parity, key names. Wiegand: 26 and 34 bit with parity, facility and card number,
+otherwise the bits. VCD and `.sr` join the export formats (the part on screen, export
+only) with both the 0/1 signals (the decoder's thresholds) and the voltages. The user
+will install `sigrok-cli` to check the files and decodes.
 - [ ] Quadrature encoder (A/B): direction, count, speed [6]
 - [ ] PS/2 (clock and data) [6]
 - [ ] Wiegand (D0/D1) [6]

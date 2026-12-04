@@ -75,6 +75,8 @@ reports are welcome in the [issue tracker](https://github.com/matjanss/OWNOScope
 | [3D spectrogram](features/spectrum.md#in-three-dimensions) | Seen with the demo signal and tried with simulated mouse input. Not yet with the scope, nor by hand |
 | [Updating](installation.md#updating) | Not yet from one real release to the next |
 | [Auto set's crosstalk switch](features/acquisition.md#crosstalk-between-the-channels) | Switching it off was checked by automated tests only |
+| [Modbus, NMEA, AT and MIDI messages](features/decoding.md#messages-modbus-nmea-at-midi) | Checked by automated tests; not yet captured with the scope, nor with a real device |
+| [Automatic thresholds](features/decoding.md#thresholds) with spikes | Checked on simulated signals only |
 | [Video trigger](features/triggers.md#video) | Never tried with a video signal; imitation sync pulses did not trigger it |
 | [External trigger](features/triggers.md#external) | Not tried with a signal on the multi port |
 | [Multi port outputs](features/triggers.md#multi-port) "Pass / fail" and "Level" | Output voltages not measured |

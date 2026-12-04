@@ -30,7 +30,7 @@ fn level_row(ui: &mut Ui, name: &str, v: &mut f64, channel: ChannelSettings, mea
         if ui.small_button("50 %").on_hover_text(tr("Middle of the signal on screen")).clicked()
             && let Some(m) = meas
         {
-            *v = (m.vmin + m.vmax) / 2.0;
+            *v = (m.states.0 + m.states.1) / 2.0;
         }
     });
 }
@@ -244,12 +244,13 @@ impl OscApp {
             ui.label(tr("to"));
             ui_kit::value_box(ui, BOX, level(&mut c.high, vd, unit)).on_hover_text(tr("The upper level"));
         });
-        let hint = tr("A quarter and three quarters of the way from the lowest to the highest value on screen");
+        let hint = tr("A quarter and three quarters of the way from the low to the high level of the signal on screen");
         if ui.button(tr("From signal")).on_hover_text(hint).clicked()
             && let Some(m) = meas[c.channel]
         {
-            c.low = m.vmin + 0.25 * (m.vmax - m.vmin);
-            c.high = m.vmin + 0.75 * (m.vmax - m.vmin);
+            let (low, high) = m.states;
+            c.low = low + 0.25 * (high - low);
+            c.high = low + 0.75 * (high - low);
         }
     }
 

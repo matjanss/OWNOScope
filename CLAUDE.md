@@ -50,7 +50,9 @@ on FreeBSD.
   `src/spectrum.rs` FFT, held spectra, quality; `src/decode.rs` logic thresholds and
   UART, `src/decode/` I2C, SPI, CAN (also FD), LIN, 1-Wire, K-line, smartcard, USB,
   infrared, magnetic stripe, PN532 frames (from CAN on they share `events.rs`) and
-  `split.rs` (one wire seen from both ends);
+  `split.rs` (one wire seen from both ends), `stack.rs` (Modbus, NMEA, AT and MIDI
+  messages read from the UART's characters); `src/levels.rs` the signal's two levels,
+  for thresholds and trigger levels (a spike must not move them);
   `src/persistence.rs` counts behind persistence
 - `src/stream.rs` gapless recording (joining roll blocks, the file; the capture thread
   drives it); `src/timeline.rs` the scrollback's samples (pure) and

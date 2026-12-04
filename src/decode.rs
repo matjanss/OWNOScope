@@ -15,6 +15,7 @@ pub mod pn532;
 pub mod smartcard;
 pub mod spi;
 pub mod split;
+pub mod stack;
 pub mod usb;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
@@ -66,8 +67,8 @@ impl Protocol {
 }
 
 /// Common bit rates; automatic detection snaps to these.
-pub const BAUD_RATES: [u32; 14] =
-    [300, 600, 1200, 2400, 4800, 9600, 19_200, 38_400, 57_600, 115_200, 230_400, 460_800, 921_600, 1_000_000];
+pub const BAUD_RATES: [u32; 15] =
+    [300, 600, 1200, 2400, 4800, 9600, 19_200, 31_250, 38_400, 57_600, 115_200, 230_400, 460_800, 921_600, 1_000_000];
 
 /// Fewest samples per bit that decode reliably.
 const MIN_SAMPLES_PER_BIT: f64 = 4.0;
@@ -102,6 +103,8 @@ pub struct UartSettings {
     pub msb_first: bool,
     /// The line idles low (RS-232 levels), not high (logic levels).
     pub inverted: bool,
+    /// The messages the characters are read as.
+    pub read_as: stack::ReadAs,
 }
 
 impl Default for UartSettings {
@@ -115,11 +118,26 @@ impl Default for UartSettings {
             stop_bits: 1,
             msb_first: false,
             inverted: false,
+            read_as: stack::ReadAs::Bytes,
         }
     }
 }
 
 impl UartSettings {
+    /// The bits of one character on the line: start, data, parity and stop.
+    pub fn character_bits(&self) -> u8 {
+        1 + self.data_bits + (self.parity != Parity::None) as u8 + self.stop_bits.clamp(1, 2)
+    }
+
+    /// Choose what the characters are read as. MIDI has a format of its own.
+    pub fn read_as(&mut self, kind: stack::ReadAs) {
+        self.read_as = kind;
+        if kind == stack::ReadAs::Midi {
+            (self.baud, self.data_bits, self.stop_bits) = (31_250, 8, 1);
+            (self.parity, self.msb_first, self.inverted) = (Parity::None, false, false);
+        }
+    }
+
     /// The channels to decode.
     pub fn channels(&self) -> &'static [usize] {
         match self.channel {
@@ -180,19 +198,18 @@ pub struct Logic {
     pub hysteresis: f64,
 }
 
-/// Logic levels with hysteresis. Automatic thresholds lie around the middle of the
-/// swing and need at least `min_swing` of signal.
+/// Logic levels with hysteresis. Automatic thresholds lie half way between the two
+/// levels of the signal (`levels::find`), which need at least `min_swing` between them.
 pub fn digitize(d: &[f32], th: &Threshold, min_swing: f64) -> Option<Logic> {
     let first = *d.first()? as f64;
     let (level, hysteresis) = if th.manual {
         (th.level, th.hysteresis)
     } else {
-        let (lo, hi) = d.iter().fold((f32::MAX, f32::MIN), |(a, b), &v| (a.min(v), b.max(v)));
-        let swing = (hi - lo) as f64;
-        if swing < min_swing {
+        let (lo, hi) = crate::levels::find(d, min_swing)?;
+        if hi - lo < min_swing {
             return None;
         }
-        ((hi as f64 + lo as f64) / 2.0, swing * 0.2)
+        ((hi + lo) / 2.0, (hi - lo) * 0.2)
     };
     let (lower, upper) = (level - hysteresis / 2.0, level + hysteresis / 2.0);
     let mut high = first > level;
@@ -569,14 +586,12 @@ mod tests {
     }
 
     #[test]
-    fn a_hand_set_threshold_reads_a_line_with_a_high_spike() {
-        // One tall spike moves the automatic threshold above the whole signal.
+    fn a_spike_does_not_move_the_automatic_threshold() {
         let mut d = signal(b"ok", 9600.0, 8, Parity::None, 1);
         d[3] = 12.0;
         let cfg = UartSettings { baud: 9600, ..Default::default() };
-        assert_ne!(try_decode(&d, cfg).map(|r| as_text(&r.characters)), Ok("ok".into()));
-        let th = Threshold { manual: true, level: 1.6, hysteresis: 0.6 };
-        let logic = digitize(&d, &th, 0.3).unwrap();
-        assert_eq!(as_text(&decode_uart(&logic, 0.0, DT, &cfg).unwrap().characters), "ok");
+        assert_eq!(as_text(&decode(&d, cfg).characters), "ok");
+        let logic = digitize(&d, &Threshold::default(), 0.3).unwrap();
+        assert!((logic.level - 1.65).abs() < 0.05, "{}", logic.level);
     }
 }

@@ -37,7 +37,10 @@ may not fit.
 ### Thresholds
 
 The decoder turns the voltage into ones and zeros with a **threshold** per channel.
-**Auto** puts it in the middle of the signal. **Manual** lets you set the level and the
+**Auto** puts it half way between the signal's two levels: the two
+voltages it rests at most. A level counts once the signal stays there for three samples,
+so a tall spike does not move the threshold. Where short pulses are all there is, it lies
+half way between the lowest and highest sample. **Manual** lets you set the level and the
 **hysteresis**, the distance the signal must go past the level before it counts as
 changed, which keeps noise from making extra edges. **Show logic trace** draws what the
 decoder sees, with the thresholds as dashed lines: look at it first when results are
@@ -58,9 +61,29 @@ Plain asynchronous serial, as on a microcontroller's serial port or RS-232.
 | Stop bits | 1 or 2 |
 | Bit order | LSB first (usual) or MSB first |
 | Idle level | **High** for logic-level serial, **Low** for RS-232 levels |
+| Read as | **Bytes**, or the [messages](#messages-modbus-nmea-at-midi) of a protocol on top of them |
 
 If the text is garbled: set the baud rate by hand, and check the idle level. Parity and
 framing errors are marked.
+
+### Messages: Modbus, NMEA, AT, MIDI
+
+"Read as" reads the characters as the messages of a protocol. The byte boxes stay, and a
+row of message boxes appears above them (long texts are cut short with "…"). The **List**
+then switches between **Messages**, with all their content, and **Bytes**; "Save CSV…"
+saves what is shown.
+
+| Read as | What is shown | Checked |
+| --- | --- | --- |
+| Modbus RTU | Address (#17), function, register or coil numbers and values, exceptions by name. A frame ends where the line rests for 2.5 characters or more | CRC |
+| Modbus ASCII | The same, from `:` to the line end | LRC |
+| NMEA 0183 | Each sentence with its fields named for GGA, RMC, GLL, VTG, GSA, GSV, ZDA, HDT and DBT; other sentences with their fields as they are | Checksum |
+| AT commands | Each line as a command, result (an error result is marked), report (`+…`) or text | |
+| MIDI | Note on and off by name (C4 is middle C), controllers, program, pitch bend, system exclusive, clock and the other system messages; running status is followed | |
+
+Choosing MIDI sets 31250 baud, 8N1. A request and its answer in Modbus are told apart by
+their lengths. A message cut off by the edge of the record is marked as wrong or left
+out. With **Both** or **One wire**, each side is read by itself.
 
 ## I2C
 

@@ -211,7 +211,7 @@ Unlike auto set, which runs once, these keep looking while the scope runs.
   finer once it has been lower than two and a half divisions for over a second (and
   fits the finer range). It leaves the timebase alone, and ignores swings under 30 mV at
   the input, which are noise.
-- **Keep on the signal** (the dots of the Trigger card, Regular tab) moves the trigger level to the middle of the
+- **Keep on the signal** (the dots of the Trigger card, Regular tab) moves the trigger level half way between the two
   trigger channel's signal once it is well away from it; for the slope trigger, both
   levels. In Normal mode a capture is forced every two seconds while none arrives.
 
