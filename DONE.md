@@ -3,6 +3,17 @@
 Finished runs and items, moved here from [TODO.md](TODO.md), which explains the tags.
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 
+## Run 38: more 2-wire decoders, export for other programs (2026-12-04, branch `feature/decoders-export-run38`)
+Agreed with the user on 2026-12-04. The bench was not run (a window of the program held
+the scope). What to try: run 38 under "Your tests" in TESTPLAN.md.
+- [x] Quadrature encoder (`src/decode/quadrature.rs`): stretches in one direction,
+      count within the capture, counts a second, rpm with pulses per turn
+- [x] PS/2 (`src/decode/ps2.rs`): both directions, parity, key and command names
+- [x] Wiegand (`src/decode/wiegand.rs`): 26 and 34 bits with facility and card number
+- [x] VCD and sigrok `.sr` export (`src/convert.rs`), logic and voltages. sigrok's
+      decoders read from them what ours read. Found on the way and fixed: missing samples
+      threw the level finder of run 37 off
+
 ## Run 37: automatic thresholds, protocol stacking (2026-12-04, branch `feature/thresholds-stacking-run37`)
 Agreed with the user on 2026-12-04. The bench was not run (a window of the program held
 the scope). What to try: run 37 under "Your tests" in TESTPLAN.md.

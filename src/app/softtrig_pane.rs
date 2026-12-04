@@ -55,6 +55,8 @@ impl OscApp {
             kline: s.kline,
             smartcard: s.smartcard,
             usb: s.usb,
+            ps2: s.ps2,
+            wiegand: s.wiegand,
             infrared: s.infrared,
             magstripe: s.magstripe,
             i2c: s.i2c,

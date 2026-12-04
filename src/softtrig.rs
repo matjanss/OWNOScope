@@ -15,7 +15,8 @@ use crate::decode::onewire::{self, OneWireSettings};
 use crate::decode::smartcard::{self, SmartcardSettings};
 use crate::decode::spi::{self, SpiSettings};
 use crate::decode::usb::{self, UsbSettings};
-use crate::decode::{self, Logic, Protocol, Threshold, UartSettings, events, split};
+use crate::decode::{self, Logic, Protocol, Threshold, UartSettings, events, ps2, ps2::Ps2Settings, split};
+use crate::decode::{wiegand, wiegand::WiegandSettings};
 use crate::mask::Zone;
 use crate::search;
 use crate::settings::{Settings, fmt_si};
@@ -122,7 +123,10 @@ impl Field {
             | Protocol::Smartcard
             | Protocol::Usb
             | Protocol::Infrared
-            | Protocol::MagStripe => &[Field::Data],
+            | Protocol::MagStripe
+            | Protocol::Quadrature
+            | Protocol::Ps2
+            | Protocol::Wiegand => &[Field::Data],
             Protocol::I2c => &[Field::Address, Field::Data],
             Protocol::Can | Protocol::Lin => &[Field::Identifier, Field::Data],
         }
@@ -144,6 +148,8 @@ pub struct Decoding {
     pub can: CanSettings,
     pub lin: LinSettings,
     pub onewire: OneWireSettings,
+    pub ps2: Ps2Settings,
+    pub wiegand: WiegandSettings,
     pub logic: [Threshold; 2],
 }
 
@@ -443,7 +449,7 @@ fn decoded(f: &Frame, c: &Condition, from: f64, to: f64) -> Vec<Span> {
     let fields = |events: Vec<events::Event>| -> Vec<Span> {
         let named = |name: &str| match field {
             Field::Identifier => name == "identifier",
-            _ => matches!(name, "data" | "ROM byte" | "ROM command" | "service" | "command"),
+            _ => matches!(name, "data" | "ROM byte" | "ROM command" | "service" | "command" | "host" | "card"),
         };
         events
             .iter()
@@ -540,6 +546,24 @@ fn decoded(f: &Frame, c: &Condition, from: f64, to: f64) -> Vec<Span> {
                 let (dp, t0) = logic(d.usb.dp)?;
                 let (dm, _) = logic(d.usb.dm())?;
                 usb::decode(&dp, &dm, t0, f.dt, &d.usb).ok()
+            })();
+            read.map_or_else(Vec::new, fields)
+        }
+        // An encoder sends no values to look for.
+        Protocol::Quadrature => Vec::new(),
+        Protocol::Ps2 => {
+            let read = (|| {
+                let (clock, t0) = logic(d.ps2.clock)?;
+                let (data, _) = logic(d.ps2.data())?;
+                ps2::decode(&clock, &data, t0, f.dt).ok()
+            })();
+            read.map_or_else(Vec::new, fields)
+        }
+        Protocol::Wiegand => {
+            let read = (|| {
+                let (d0, t0) = logic(d.wiegand.d0)?;
+                let (d1, _) = logic(d.wiegand.d1())?;
+                wiegand::decode(&d0, &d1, t0, f.dt).ok()
             })();
             read.map_or_else(Vec::new, fields)
         }

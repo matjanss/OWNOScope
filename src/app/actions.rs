@@ -116,7 +116,7 @@ impl OscApp {
         let Some(&(_, ending, name)) = FORMATS.iter().find(|x| x.0 == format) else { return };
         let dialog = self.dialog().add_filter(name, &[ending]).set_file_name(format!("capture.{ending}"));
         let Some(path) = dialog.save_file() else { return };
-        match crate::convert::convert(&f, self.st(), format) {
+        match crate::convert::convert(&f, self.st(), &self.s.logic, format) {
             Ok(bytes) => self.report_saved(&path, std::fs::write(&path, bytes)),
             Err(e) => self.message = Some(format!("Could not export: {e}")),
         }

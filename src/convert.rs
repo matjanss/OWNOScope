@@ -1,18 +1,22 @@
 //! A capture in other programs' formats: tab-separated text, an Excel sheet, a NumPy
-//! array and a WAV sound file. Each holds the part of the capture on screen. Pure,
-//! tested.
+//! array, a WAV sound file, and for logic viewers VCD and sigrok sessions. Each holds
+//! the part of the capture on screen. Pure, tested.
 
 use crate::acquisition::Frame;
+use crate::analysis;
+use crate::decode::{self, Threshold};
 use crate::settings::Settings;
 use crate::signal_files;
 
 /// The formats, with the ending of their files and what they are called.
-pub const FORMATS: [(Format, &str, &str); 5] = [
+pub const FORMATS: [(Format, &str, &str); 7] = [
     (Format::Text, "txt", "Text (tab separated)"),
     (Format::Excel, "xlsx", "Excel sheet"),
     (Format::Numpy, "npy", "NumPy array"),
     (Format::Wav, "wav", "WAV sound"),
     (Format::Oszi, "oszi", "Oszi Waveform Analyzer"),
+    (Format::Vcd, "vcd", "VCD for GTKWave"),
+    (Format::Sigrok, "sr", "sigrok session for PulseView"),
 ];
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -22,6 +26,8 @@ pub enum Format {
     Numpy,
     Wav,
     Oszi,
+    Vcd,
+    Sigrok,
 }
 
 /// The part of a capture on screen as columns of numbers.
@@ -52,8 +58,9 @@ fn table(f: &Frame, view: &Settings) -> Table {
     t
 }
 
-/// A capture in one of the formats, as the bytes of a file.
-pub fn convert(f: &Frame, view: &Settings, format: Format) -> Result<Vec<u8>, String> {
+/// A capture in one of the formats, as the bytes of a file. `logic` are the thresholds
+/// that make the 0 and 1 of the logic viewers' formats, the decoder's.
+pub fn convert(f: &Frame, view: &Settings, logic: &[Threshold; 2], format: Format) -> Result<Vec<u8>, String> {
     let t = table(f, view);
     if t.columns.len() < 2 || t.columns[0].is_empty() {
         return Err("there is nothing to export".into());
@@ -64,7 +71,105 @@ pub fn convert(f: &Frame, view: &Settings, format: Format) -> Result<Vec<u8>, St
         Format::Numpy => Ok(numpy(&t)),
         Format::Wav => wav(&t, f.dt),
         Format::Oszi => oszi(&t, f),
+        Format::Vcd => Ok(vcd(&signals(&t, f, logic), f.dt).into_bytes()),
+        Format::Sigrok => sigrok(&signals(&t, f, logic), f.dt),
     }
+}
+
+/// A channel for a logic viewer: its name, volts (or amperes) and, where there is a
+/// signal to tell them from, its logic levels.
+struct Signal<'a> {
+    name: String,
+    unit: &'static str,
+    values: &'a [f64],
+    levels: Option<Vec<bool>>,
+}
+
+fn signals<'a>(t: &'a Table, f: &Frame, logic: &[Threshold; 2]) -> Vec<Signal<'a>> {
+    let mut columns = t.columns[1..].iter();
+    (0..2)
+        .filter(|&c| f.ch[c].is_some())
+        .filter_map(|c| {
+            let values = columns.next()?;
+            let samples: Vec<f32> = values.iter().map(|&v| v as f32).collect();
+            let levels = decode::digitize(&samples, &logic[c], analysis::min_swing(&f.settings, c)).map(|l| l.levels);
+            Some(Signal { name: format!("CH{}", c + 1), unit: f.settings.ch[c].unit(), values, levels })
+        })
+        .collect()
+}
+
+/// A value change dump: each channel as a wire (where it has logic levels) and as a
+/// real number, with times in nanoseconds from the first sample.
+fn vcd(signals: &[Signal], dt: f64) -> String {
+    let mut out = String::from("$timescale 1 ns $end\n$scope module ownoscope $end\n");
+    // The short names the changes are written under.
+    let (wire, real) = (['!', '"'], ['#', '$']);
+    for (i, s) in signals.iter().enumerate() {
+        if s.levels.is_some() {
+            out.push_str(&format!("$var wire 1 {} {} $end\n", wire[i], s.name));
+        }
+        out.push_str(&format!("$var real 64 {} {}_{} $end\n", real[i], s.name, s.unit));
+    }
+    out.push_str("$upscope $end\n$enddefinitions $end\n");
+    let time = |i: usize| (i as f64 * dt * 1e9).round() as u64;
+    let rows = signals.first().map_or(0, |s| s.values.len());
+    for i in 0..rows {
+        let mut changes = String::new();
+        for (k, s) in signals.iter().enumerate() {
+            if let Some(levels) = &s.levels
+                && (i == 0 || levels[i] != levels[i - 1])
+            {
+                changes.push_str(&format!("{}{}\n", levels[i] as u8, wire[k]));
+            }
+            let v = s.values[i];
+            if v.is_finite() && (i == 0 || v != s.values[i - 1]) {
+                // As many digits as a sample has: it came from a 32-bit number.
+                changes.push_str(&format!("r{} {}\n", v as f32, real[k]));
+            }
+        }
+        if !changes.is_empty() {
+            out.push_str(&format!("#{}\n{changes}", time(i)));
+        }
+    }
+    // The last sample lasts as long as the others.
+    out.push_str(&format!("#{}\n", time(rows)));
+    out
+}
+
+/// A session file of sigrok, version 2: a zip with the logic levels as bytes, a bit a
+/// channel, and each channel's values as 32-bit numbers.
+fn sigrok(signals: &[Signal], dt: f64) -> Result<Vec<u8>, String> {
+    let rate = (1.0 / dt).round();
+    if !(1.0..=1e12).contains(&rate) {
+        return Err("a sigrok file cannot hold this sample rate".into());
+    }
+    let logic: Vec<(&str, &Vec<bool>)> =
+        signals.iter().filter_map(|s| Some((s.name.as_str(), s.levels.as_ref()?))).collect();
+    let mut meta = format!("[global]\nsigrok version=0.5.2\n\n[device 1]\nsamplerate={rate}\n");
+    meta.push_str(&format!("total probes={}\ntotal analog={}\n", logic.len(), signals.len()));
+    if !logic.is_empty() {
+        meta.push_str("capturefile=logic-1\nunitsize=1\n");
+    }
+    for (i, (name, _)) in logic.iter().enumerate() {
+        meta.push_str(&format!("probe{}={name}\n", i + 1));
+    }
+    let mut files: Vec<(String, Vec<u8>)> = Vec::new();
+    if let Some((_, first)) = logic.first() {
+        let bytes = (0..first.len())
+            .map(|i| logic.iter().enumerate().fold(0u8, |b, (k, (_, levels))| b | (levels[i] as u8) << k))
+            .collect();
+        files.push(("logic-1-1".into(), bytes));
+    }
+    // Analog channels are numbered on from the logic ones.
+    for (i, s) in signals.iter().enumerate() {
+        let number = logic.len() + i + 1;
+        meta.push_str(&format!("analog{number}={}_{}\n", s.name, s.unit));
+        let bytes = s.values.iter().flat_map(|&v| (v as f32).to_le_bytes()).collect();
+        files.push((format!("analog-1-{number}-1"), bytes));
+    }
+    let mut all: Vec<(&str, &[u8])> = vec![("version", b"2"), ("metadata", meta.as_bytes())];
+    all.extend(files.iter().map(|(n, d)| (n.as_str(), d.as_slice())));
+    Ok(zip(&all))
 }
 
 /// The channels as an .oszi file, with the names they have.
@@ -271,7 +376,7 @@ mod tests {
 
     fn made(format: Format) -> Vec<u8> {
         let (f, s) = sample();
-        convert(&f, &s, format).unwrap()
+        convert(&f, &s, &Default::default(), format).unwrap()
     }
 
     #[test]
@@ -318,8 +423,153 @@ mod tests {
     }
 
     #[test]
+    fn a_vcd_holds_wires_and_values_as_they_change() {
+        let text = String::from_utf8(made(Format::Vcd)).unwrap();
+        // CH1 is a square wave; CH2 is flat and has no logic levels.
+        assert!(text.contains("$var wire 1 ! CH1 $end"), "{text}");
+        assert!(text.contains("$var real 64 # CH1_V $end") && text.contains("$var real 64 $ CH2_V $end"));
+        assert!(!text.contains("CH2 $end"));
+        let body = text.split("$enddefinitions $end\n").nth(1).unwrap();
+        assert!(body.starts_with("#0\n"), "{body}");
+        // Half a period of ten samples: the next change of the wire after 10 µs.
+        assert!(body.contains("#10000\n") || body.contains("#9000\n"), "{body}");
+        let rows = sample().0.range(0.0, 100e-6, 200).len();
+        assert!(text.ends_with(&format!("#{}\n", rows * 1000)), "{text}");
+    }
+
+    #[test]
+    fn a_sigrok_session_lists_its_channels() {
+        let x = made(Format::Sigrok);
+        assert!(x.starts_with(b"PK\x03\x04"));
+        let all = String::from_utf8_lossy(&x);
+        for part in ["samplerate=1000000", "total probes=1", "total analog=2", "probe1=CH1", "analog3=CH2_V"] {
+            assert!(all.contains(part), "{part}");
+        }
+        assert!(all.contains("logic-1-1") && all.contains("analog-1-2-1") && all.contains("analog-1-3-1"));
+    }
+
+    /// The decoders of sigrok read from an exported session what ours read from the
+    /// capture. Needs `sigrok-cli`.
+    #[test]
+    #[ignore = "needs sigrok-cli"]
+    fn sigrok_reads_the_same() {
+        use crate::demo::{Demo, Scene};
+        let run = |bytes: &[u8], args: &[&str]| {
+            let path = std::env::temp_dir().join(format!("ownoscope-{}.sr", std::process::id()));
+            std::fs::write(&path, bytes).unwrap();
+            let out = std::process::Command::new("sigrok-cli").arg("-i").arg(&path).args(args).output().unwrap();
+            std::fs::remove_file(&path).unwrap();
+            assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+            String::from_utf8_lossy(&out.stdout).into_owned()
+        };
+        for (scene, args, wanted) in [
+            (Scene::Uart, &["-P", "uart:rx=CH1:baudrate=9600:format=ascii", "-A", "uart=rx-data"][..], "Hello!"),
+            (Scene::I2c, &["-P", "i2c:scl=CH1:sda=CH2", "-A", "i2c=data-write"][..], "A5"),
+            (Scene::Spi, &["-P", "spi:clk=CH1:mosi=CH2", "-A", "spi=mosi-data"][..], "A53C0F"),
+        ] {
+            let tdiv = if scene == Scene::Uart { 1e-3 } else { 5e-5 };
+            let mut s = Settings { tdiv_idx: crate::settings::nearest_tdiv(tdiv), hpos: 0.1, ..Settings::default() };
+            s.ch[1].offset_div = -3.0;
+            let [a, b] = Demo::new().capture(&s, 5000, scene, 500.0);
+            let mut f = frame(s, [Some(a), Some(b)]);
+            f.dt = 1.0 / s.sample_rate();
+            f.t0 = s.t_left();
+            let bytes = convert(&f, &s, &Default::default(), Format::Sigrok).unwrap();
+            let said = run(&bytes, args);
+            let read: String = said.lines().filter_map(|l| l.split(": ").last()).collect();
+            assert!(read.replace(' ', "").contains(wanted), "{scene:?}: {said}");
+            println!("{scene:?}: {read}");
+        }
+    }
+
+    /// The same for the lines of `decode::wiegand`, `ps2` and the message layers.
+    #[test]
+    #[ignore = "needs sigrok-cli"]
+    fn sigrok_reads_the_same_messages() {
+        /// Two lines given as (level, seconds), sampled every `dt` seconds.
+        fn exported(lines: [Vec<(bool, f64)>; 2], dt: f64) -> Vec<u8> {
+            let s = Settings { tdiv_idx: crate::settings::nearest_tdiv(20e-3), hpos: 0.0, ..Settings::default() };
+            let sampled = |line: &[(bool, f64)]| -> Vec<f32> {
+                let long = |t: f64| (t / dt).round() as usize;
+                line.iter().flat_map(|&(l, t)| std::iter::repeat_n(if l { 3.3 } else { 0.0 }, long(t))).collect()
+            };
+            let mut f = frame(s, [Some(sampled(&lines[0])), Some(sampled(&lines[1]))]);
+            f.dt = dt;
+            convert(&f, &s, &Default::default(), Format::Sigrok).unwrap()
+        }
+        fn run(bytes: &[u8], decoder: &str, what: &str) -> String {
+            let path = std::env::temp_dir().join(format!("ownoscope-m{}.sr", std::process::id()));
+            std::fs::write(&path, bytes).unwrap();
+            let mut command = std::process::Command::new("sigrok-cli");
+            let out = command.arg("-i").arg(&path).args(["-P", decoder, "-A", what]).output().unwrap();
+            std::fs::remove_file(&path).unwrap();
+            assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+            let said = String::from_utf8_lossy(&out.stdout).into_owned();
+            println!("{decoder}:\n{said}");
+            said
+        }
+        // 8N1 characters, the lowest bit first, after a rest.
+        let serial = |bytes: &[u8], baud: f64| {
+            let bit = 1.0 / baud;
+            let mut line = vec![(true, 20.0 * bit)];
+            for &b in bytes {
+                line.push((false, bit));
+                line.extend((0..8).map(|k| (b >> k & 1 == 1, bit)));
+                line.push((true, bit));
+            }
+            line.push((true, 40.0 * bit));
+            line
+        };
+
+        // Wiegand: 26 bits, facility 18, card 34567.
+        let body = format!("{:08b}{:016b}", 18, 34567);
+        let ones = |part: &str| part.matches('1').count();
+        let sent = format!("{}{body}{}", ones(&body[..12]) % 2, 1 - ones(&body[12..]) % 2);
+        let mut lines = [vec![(true, 5e-3)], vec![(true, 5e-3)]];
+        for bit in sent.chars() {
+            let one = (bit == '1') as usize;
+            lines[one].extend([(false, 100e-6), (true, 900e-6)]);
+            lines[1 - one].push((true, 1e-3));
+        }
+        lines.iter_mut().for_each(|l| l.push((true, 10e-3)));
+        let said = run(&exported(lines, 10e-6), "wiegand:d0=CH1:d1=CH2:bitwidth_ms=1", "wiegand");
+        assert!(said.contains(&format!("26 bits {sent}")), "{said}");
+
+        // PS/2: sigrok's decoder reports a frame at the clock edge after it, and reads
+        // that next one a bit late: each value is followed by one more frame.
+        for value in [0x1cu8, 0xf0] {
+            let half = 40e-6;
+            let (mut clock, mut data) = (vec![(true, 200e-6)], vec![(true, 200e-6)]);
+            let mut bits = vec![false];
+            bits.extend((0..8).map(|k| value >> k & 1 == 1));
+            bits.extend([value.count_ones().is_multiple_of(2), true]);
+            for bit in bits.iter().chain(&bits).copied() {
+                clock.extend([(true, half / 2.0), (false, half), (true, half / 2.0)]);
+                data.extend([(bit, half / 2.0), (bit, half), (bit, half / 2.0)]);
+            }
+            clock.push((true, 300e-6));
+            data.push((true, 300e-6));
+            let said = run(&exported([clock, data], 2e-6), "ps2:clk=CH1:data=CH2", "ps2");
+            assert!(said.contains(&format!("Data: {value:x}")) && said.contains("Parity OK"), "{said}");
+        }
+
+        // Modbus RTU and MIDI on top of sigrok's UART.
+        // Twice: sigrok ends a frame when the next one begins.
+        let line = serial(&[0x11, 0x03, 0x00, 0x6b, 0x00, 0x03, 0x76, 0x87], 9600.0);
+        let line = [line.clone(), line].concat();
+        let rest = vec![(true, line.iter().map(|l| l.1).sum())];
+        let said =
+            run(&exported([line, rest], 2e-6), "uart:rx=CH1:baudrate=9600,modbus:scchannel=TX:cschannel=RX", "modbus");
+        assert!(said.contains("107") || said.contains("0x6B"), "{said}");
+        let line = serial(&[0x90, 60, 100, 0xb0, 7, 90], 31_250.0);
+        let rest = vec![(true, line.iter().map(|l| l.1).sum())];
+        let said = run(&exported([line, rest], 1e-6), "uart:rx=CH1:baudrate=31250,midi", "midi");
+        assert!(said.contains("note on") && said.contains("100"), "{said}");
+    }
+
+    #[test]
     fn nothing_is_not_exported() {
         let s = Settings::default();
-        assert!(convert(&frame(s, [None, None]), &s, Format::Text).is_err());
+        assert!(convert(&frame(s, [None, None]), &s, &Default::default(), Format::Text).is_err());
     }
 }

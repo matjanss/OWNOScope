@@ -22,65 +22,21 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 
 ## Next up (in this order, one run per session; a run holds several items)
 
-### Runs 38 to 42: from the brainstorm (not yet agreed in detail)
-Imported on 2026-12-04 from "Useful engineering stuff" in the artifact "OWNOScope —
-feature brainstorm backlog"
-(https://claude.ai/artifact/9DdFti44SAWuu2jjBNN6Dk). The number in brackets is its
-usefulness score there (0–10). The order follows the scores and the user's wishes
-(automatic thresholds, protocol stacking and 2-wire decoders first). Its "Always-on
-rewind buffer" was run 36, and run 37 is done.
-
 **Discuss a run's items with the user before starting it** (user, 2026-12-04): "do the
-next run" starts with that discussion for these runs.
+next run" starts with that discussion.
 
-### Run 38: more 2-wire decoders, export for other programs
-Agreed with the user on 2026-12-04: quadrature shows direction, count within the
-capture and counts a second, and rpm when pulses per revolution are given. PS/2: bytes,
-parity, key names. Wiegand: 26 and 34 bit with parity, facility and card number,
-otherwise the bits. VCD and `.sr` join the export formats (the part on screen, export
-only) with both the 0/1 signals (the decoder's thresholds) and the voltages. The user
-will install `sigrok-cli` to check the files and decodes.
-- [ ] Quadrature encoder (A/B): direction, count, speed [6]
-- [ ] PS/2 (clock and data) [6]
-- [ ] Wiegand (D0/D1) [6]
-- [ ] VCD and sigrok `.sr` export, to open captures in GTKWave or PulseView [6]. Also a
-      way to check our decoders against sigrok's
-
-### Run 39: working with decoded data
-- [ ] Device and register-map profiles: a file the user can edit gives I2C/SPI
-      registers names and scaling ("humidity: 47.2 %") [8]
+### Run 39: split scope view, charge counting, searching decoded frames
+Put together by the user on 2026-12-04; not yet agreed in detail. The number in brackets
+is the usefulness score (0–10) of the brainstorm below.
+- [ ] Split scope view (SW; asked by the user on 2026-12-04): split the screen
+      horizontally and/or vertically so that each channel has a pane of its own, with its
+      own settings (V/div among them). Time/div presumably stays one for both. To settle
+      first: which splits, and what else is set per pane
+- [ ] Charge counting through a shunt: mAh and discharge curve from the slow logger
+      [6]. Gaps between captures limit the accuracy
 - [ ] Search and filter decoded frames ("next write to 0x50") [7]. The protocol
       trigger already matches fields (`src/softtrig.rs`); `src/search.rs` knows only
       waveform events
-- [ ] Bus statistics: frames, errors, frames a second, bus load, over time in the
-      Trend window [7]
-
-### Run 40: logs and correlation (uses the timeline of `src/timeline.rs`, run 36)
-- [ ] Show a timestamped firmware or serial log along the capture timeline [8]. The
-      matching of the two clocks is the thing to discuss
-- [ ] Mains brownout logging: gapless log and a capture on a sag, to compare with
-      outside events [6]
-- [ ] Charge counting through a shunt: mAh and discharge curve from the slow logger
-      [6]. Gaps between captures limit the accuracy
-
-### Run 41: timing checks and pass/fail
-- [ ] Timing limits from a small spec file (rise, fall, setup, hold), pass or fail on
-      the readings [7]
-- [ ] Setup and hold check between clock and data [6]. 10 ns a sample at best; builds
-      on Delay A→B. Needed for the setup and hold limits above
-- [ ] Pass/fail over SCPI for go/no-go testing [6]. The mask test drives the multi
-      port, but `src/scpi.rs` has no query for its result
-
-### Run 42: rare events and special measurements
-- [ ] Unattended trigger hunt: tries levels and holdoff until a rare glitch is caught
-      [7]. What counts as caught is to be defined
-- [ ] Score a capture against saved reference traces (rise time, overshoot, ringing,
-      spectrum) [6]
-- [ ] Stitch captures of a repeating event into a timeline of more than two rails [6].
-      One channel has to stay on the trigger signal, so one new rail a pass
-- [ ] A short written account of a capture in the report [5]
-- [ ] Cable fault finding by reflection (TDR) [5]. 10 ns a sample is about 1 m of
-      cable
 
 Virtual machines for trying packages may be downloaded (Ubuntu, Fedora); give them little
 memory, as the FreeBSD one has (see "FreeBSD notes"), or the computer runs out. The
@@ -103,12 +59,45 @@ spoil the factory values.
       a mistake could spoil the factory values)
 
 ## Backlog
-Not yet in a run.
+Not in a run. The user picks from here (2026-12-04).
 
-- [ ] Split scope view (SW; asked by the user on 2026-12-04): split the screen
-      horizontally and/or vertically so that each channel has a pane of its own, with its
-      own settings (V/div among them). Time/div presumably stays one for both. To settle
-      first: which splits, and what else is set per pane
+### From the brainstorm
+Imported on 2026-12-04 from "Useful engineering stuff" in the artifact "OWNOScope —
+feature brainstorm backlog"
+(https://claude.ai/artifact/9DdFti44SAWuu2jjBNN6Dk); the number in brackets is its
+usefulness score there (0–10). Its "Always-on rewind buffer" was run 36, and runs 37 and
+38 took the thresholds, protocol layers, decoders and export.
+
+Working with decoded data:
+- [ ] Device and register-map profiles: a file the user can edit gives I2C/SPI
+      registers names and scaling ("humidity: 47.2 %") [8]
+- [ ] Bus statistics: frames, errors, frames a second, bus load, over time in the
+      Trend window [7]
+
+Logs and correlation (uses the timeline of `src/timeline.rs`, run 36):
+- [ ] Show a timestamped firmware or serial log along the capture timeline [8]. The
+      matching of the two clocks is the thing to discuss
+- [ ] Mains brownout logging: gapless log and a capture on a sag, to compare with
+      outside events [6]
+
+Timing checks and pass/fail:
+- [ ] Timing limits from a small spec file (rise, fall, setup, hold), pass or fail on
+      the readings [7]
+- [ ] Setup and hold check between clock and data [6]. 10 ns a sample at best; builds
+      on Delay A→B. Needed for the setup and hold limits above
+- [ ] Pass/fail over SCPI for go/no-go testing [6]. The mask test drives the multi
+      port, but `src/scpi.rs` has no query for its result
+
+Rare events and special measurements:
+- [ ] Unattended trigger hunt: tries levels and holdoff until a rare glitch is caught
+      [7]. What counts as caught is to be defined
+- [ ] Score a capture against saved reference traces (rise time, overshoot, ringing,
+      spectrum) [6]
+- [ ] Stitch captures of a repeating event into a timeline of more than two rails [6].
+      One channel has to stay on the trigger signal, so one new rail a pass
+- [ ] A short written account of a capture in the report [5]
+- [ ] Cable fault finding by reflection (TDR) [5]. 10 ns a sample is about 1 m of
+      cable
 
 ### Low priority
 - [ ] eframe's `glow` renderer as a fallback where `wgpu` finds nothing (a Pi 3 without

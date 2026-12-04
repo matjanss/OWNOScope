@@ -211,6 +211,9 @@ pub struct Saved {
     kline: decode::kline::KLineSettings,
     smartcard: decode::smartcard::SmartcardSettings,
     usb: decode::usb::UsbSettings,
+    quadrature: decode::quadrature::QuadratureSettings,
+    ps2: decode::ps2::Ps2Settings,
+    wiegand: decode::wiegand::WiegandSettings,
     infrared: decode::infrared::InfraredSettings,
     magstripe: decode::magstripe::MagSettings,
     /// Read the bytes of UART, I2C or SPI as the frames of a PN532 chip.
@@ -333,6 +336,9 @@ impl Default for Saved {
             kline: Default::default(),
             smartcard: Default::default(),
             usb: Default::default(),
+            quadrature: Default::default(),
+            ps2: Default::default(),
+            wiegand: Default::default(),
             infrared: Default::default(),
             magstripe: Default::default(),
             pn532: false,
@@ -408,6 +414,8 @@ impl Saved {
         s.uart.data_bits = s.uart.data_bits.clamp(5, 9);
         s.smartcard.channel = s.smartcard.channel.min(1);
         s.usb.dp = s.usb.dp.min(1);
+        s.ps2.clock = s.ps2.clock.min(1);
+        s.wiegand.d0 = s.wiegand.d0.min(1);
         s.infrared.channel = s.infrared.channel.min(1);
         s.magstripe.channel = s.magstripe.channel.min(1);
         s.uart.stop_bits = s.uart.stop_bits.clamp(1, 2);
@@ -3467,6 +3475,19 @@ mod tests {
         let mut uart = UartSettings::default();
         uart.read_as(crate::decode::stack::ReadAs::Midi);
         assert_eq!((uart.baud, uart.character_bits()), (31_250, 10));
+    }
+
+    #[test]
+    fn an_encoder_gives_its_count_in_the_status_line() {
+        let mut setup = Saved { decode_on: true, protocol: Protocol::Quadrature, ..Saved::default() };
+        setup.quadrature.per_turn = 100;
+        let app = draw(setup, [1360.0, 820.0]);
+        // The demo's two square waves are no encoder, but they have edges.
+        let texts = app.decoded_text();
+        assert!(
+            texts.iter().any(|t| t.contains("forward") || t.contains("reverse") || t.contains("missed")),
+            "{texts:?}"
+        );
     }
 
     #[test]

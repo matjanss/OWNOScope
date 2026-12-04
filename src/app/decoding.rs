@@ -8,7 +8,8 @@ use super::ui_kit;
 use super::*;
 use crate::decode::split;
 use crate::decode::stack::{self, ReadAs};
-use crate::decode::{can, events, i2c, infrared, kline, lin, magstripe, pn532, smartcard, spi, usb};
+use crate::decode::wiegand;
+use crate::decode::{can, events, i2c, infrared, kline, lin, magstripe, pn532, ps2, quadrature, smartcard, spi, usb};
 use crate::lang::{fill, tr};
 
 /// Height of a logic trace, in points.
@@ -93,7 +94,10 @@ fn list_heads(protocol: Protocol) -> [&'static str; 5] {
         | Protocol::Smartcard
         | Protocol::Usb
         | Protocol::Infrared
-        | Protocol::MagStripe => events::LIST_HEADS,
+        | Protocol::MagStripe
+        | Protocol::Quadrature
+        | Protocol::Ps2
+        | Protocol::Wiegand => events::LIST_HEADS,
     }
 }
 
@@ -115,6 +119,8 @@ fn name_column(ui: &Ui) -> f32 {
         tr("Bit order"),
         tr("Idle level"),
         tr("Read as"),
+        tr("Line A"),
+        tr("Pulses per turn"),
     ];
     ui_kit::column(ui, &words)
 }
@@ -433,6 +439,28 @@ impl OscApp {
         }
     }
 
+    /// An encoder's turns, with the count and speed in the status line.
+    fn read_quadrature(&self) -> Reading {
+        let q = self.s.quadrature;
+        let (a, b) = (q.a(), 1 - q.a());
+        let result = self
+            .bus_logic([a, b])
+            .and_then(|([la, lb], t0, dt)| quadrature::decode(&la, &lb, t0, dt, &q))
+            .map(|d| {
+                let way = if d.forward { "forward" } else { "reverse" };
+                let mut status = format!("Quadrature  A CH{}  count {:+}  {way}", a + 1, d.count);
+                if let Some(rate) = d.rate {
+                    status.push_str(&format!("  {}", fmt_si(rate, "counts/s")));
+                    if let Some(rpm) = quadrature::rpm(rate, q.per_turn) {
+                        status.push_str(&format!("  {rpm:.1} rpm"));
+                    }
+                }
+                (d.events, status)
+            })
+            .map_err(|why| format!("Quadrature: {why}"));
+        Reading::Fields(Fields { channel: a, traces: vec![a, b], starts: "forward|reverse|missed", result })
+    }
+
     /// The characters of a magnetic stripe.
     fn read_stripe(&self) -> Reading {
         let m = self.s.magstripe;
@@ -590,6 +618,22 @@ impl OscApp {
                 self.fields(c, vec![c], "Infrared", starts, result.map(|events| (events, None)))
             }
             Protocol::MagStripe => self.read_stripe(),
+            Protocol::Quadrature => self.read_quadrature(),
+            Protocol::Ps2 => {
+                let p = self.s.ps2;
+                let result = self
+                    .bus_logic([p.clock, p.data()])
+                    .and_then(|([clock, data], t0, dt)| ps2::decode(&clock, &data, t0, dt));
+                let traces = vec![p.clock, p.data()];
+                self.fields(p.data(), traces, "PS/2", "data|host", result.map(|events| (events, None)))
+            }
+            Protocol::Wiegand => {
+                let w = self.s.wiegand;
+                let result =
+                    self.bus_logic([w.d0, w.d1()]).and_then(|([d0, d1], t0, dt)| wiegand::decode(&d0, &d1, t0, dt));
+                let traces = vec![w.d0, w.d1()];
+                self.fields(w.d0, traces, "Wiegand", "facility|bits", result.map(|events| (events, None)))
+            }
         }
     }
 
@@ -911,6 +955,30 @@ impl OscApp {
                     ];
                     ui_kit::choose(ui, pal, "stripe head", &mut m.head, &kinds, &hints);
                     if m.head { Vec::new() } else { vec![m.channel] }
+                }
+                Protocol::Quadrature => {
+                    let q = &mut self.s.quadrature;
+                    let mut a = q.a();
+                    channel_choice(ui, pal, colours, tr("Line A"), &mut a);
+                    q.swapped = a == 1;
+                    ui_kit::line(ui, pal, column, tr("Pulses per turn"), |ui| {
+                        let turns = egui::DragValue::new(&mut q.per_turn)
+                            .range(0..=100_000)
+                            .custom_formatter(|v, _| if v > 0.0 { format!("{v:.0}") } else { "--".into() });
+                        ui_kit::value_box(ui, 80.0, turns)
+                            .on_hover_text(tr("Of one line, to give the speed in rpm; -- when not known"));
+                    });
+                    vec![0, 1]
+                }
+                Protocol::Ps2 => {
+                    channel_choice(ui, pal, colours, tr("Clock"), &mut self.s.ps2.clock);
+                    ui.label(RichText::new(format!("Data on CH{}", self.s.ps2.data() + 1)).weak().small());
+                    vec![0, 1]
+                }
+                Protocol::Wiegand => {
+                    channel_choice(ui, pal, colours, "D0", &mut self.s.wiegand.d0);
+                    ui.label(RichText::new(format!("D1 on CH{}", self.s.wiegand.d1() + 1)).weak().small());
+                    vec![0, 1]
                 }
                 Protocol::OneWire => {
                     let w = &mut self.s.onewire;

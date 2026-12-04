@@ -2693,3 +2693,18 @@ Hinweis
 
 Read as
 Lesen als
+
+Quadrature encoder
+Quadratur-Drehgeber
+
+Wiegand
+Wiegand
+
+Line A
+Leitung A
+
+Pulses per turn
+Impulse je Umdrehung
+
+Of one line, to give the speed in rpm; -- when not known
+Einer Leitung, für die Drehzahl in U/min; -- wenn unbekannt

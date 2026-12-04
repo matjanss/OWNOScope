@@ -35,11 +35,13 @@ fn held(d: &[f32]) -> Option<(f64, f64)> {
     if d.len() < 20 * HELD {
         return None;
     }
-    let (low, high) = d.windows(HELD).fold((f32::MAX, f32::MIN), |(low, high), w| {
+    // Where samples are missing nothing is held.
+    let whole = d.windows(HELD).filter(|w| w.iter().all(|v| v.is_finite()));
+    let (low, high) = whole.fold((f32::MAX, f32::MIN), |(low, high), w| {
         let (a, b) = w.iter().fold((f32::MAX, f32::MIN), |(a, b), &v| (a.min(v), b.max(v)));
         (low.min(b), high.max(a))
     });
-    Some((low as f64, high as f64))
+    (low < f32::MAX && high > f32::MIN).then_some((low as f64, high as f64))
 }
 
 /// The most common level in the lower and upper half of the way from `min` to `max`,
@@ -110,6 +112,14 @@ mod tests {
         d.iter_mut().step_by(40).for_each(|v| *v = 3.3);
         let (_, high) = find(&d, 0.3).unwrap();
         assert!((high - 3.3).abs() < 0.05, "{high}");
+    }
+
+    #[test]
+    fn missing_samples_are_no_level() {
+        let mut d = square(50, 2000);
+        d.extend([f32::NAN; 20]);
+        near(find(&d, 0.3), 0.0, 3.3);
+        assert_eq!(find(&[f32::NAN; 100], 0.3), None);
     }
 
     #[test]

@@ -15,7 +15,7 @@ use crate::counter::{self, Counter};
 use crate::decode::stack::{self, ReadAs};
 use crate::decode::{
     self, BOTH, FrameError, Parity, Protocol, UartSettings, can, events, i2c, infrared, kline, lin, magstripe, onewire,
-    smartcard, spi, spi::SpiSettings, split, usb,
+    ps2, quadrature, smartcard, spi, spi::SpiSettings, split, usb, wiegand,
 };
 use crate::export;
 use crate::eye::Eye;
@@ -1277,8 +1277,77 @@ fn played_case(
     Ok(format!("{} in {CAPTURES} captures", want.replace('\n', " / ")))
 }
 
+/// As `played_case`, for lines that rest high: the generator rests low, so they are
+/// sent upside down and turned over when read.
+fn resting_high_case(
+    rig: &mut Rig,
+    channels: &[Vec<(bool, f64)>],
+    want: &str,
+    read: impl Fn(&[decode::Logic], f64, f64) -> Result<String, &'static str>,
+) -> Check {
+    let upside: Vec<Vec<_>> = channels.iter().map(|line| line.iter().map(|&(l, t)| (!l, t)).collect()).collect();
+    played_case(rig, &upside, want, |logics, t0, dt| {
+        let turned: Vec<decode::Logic> =
+            logics.iter().map(|l| decode::Logic { levels: l.levels.iter().map(|v| !v).collect(), ..*l }).collect();
+        read(&turned, t0, dt)
+    })
+}
+
+/// An encoder going three periods forwards and two counts back.
+fn quadrature_case(rig: &mut Rig) -> Check {
+    const STATES: [(bool, bool); 4] = [(false, false), (true, false), (true, true), (false, true)];
+    let states: Vec<_> = (0..=12).chain([11, 10]).map(|i| STATES[i % 4]).collect();
+    // It rests where it starts and where it ends.
+    let line = |of: fn(&(bool, bool)) -> bool| -> Vec<(bool, f64)> { states.iter().map(|s| (of(s), 100e-6)).collect() };
+    let want = "forward (12 counts, 10.00 kcounts/s) reverse (2 counts, 10.00 kcounts/s)";
+    played_case(rig, &[line(|s| s.0), line(|s| s.1)], "forward (12 counts", |l, t0, dt| {
+        let d = quadrature::decode(&l[0], &l[1], t0, dt, &Default::default())?;
+        // Where the pattern ends both lines go back to rest, which counts too.
+        let right = d.events.first().is_some_and(|e| e.note.starts_with("12 counts"));
+        Ok(if right { events::as_text(&d.events, "forward|reverse") } else { format!("not whole: {want}") })
+    })
+}
+
+fn ps2_case(rig: &mut Rig) -> Check {
+    const HALF: f64 = 40e-6;
+    let (mut clock, mut data) = (vec![(true, 100e-6)], vec![(true, 100e-6)]);
+    for value in [0x1cu8, 0xf0, 0x1c] {
+        let mut bits = vec![false];
+        bits.extend((0..8).map(|k| value >> k & 1 == 1));
+        bits.extend([value.count_ones().is_multiple_of(2), true]);
+        for bit in bits {
+            clock.extend([(true, HALF / 2.0), (false, HALF), (true, HALF / 2.0)]);
+            data.extend([(bit, HALF / 2.0), (bit, HALF), (bit, HALF / 2.0)]);
+        }
+        clock.push((true, 300e-6));
+        data.push((true, 300e-6));
+    }
+    resting_high_case(rig, &[clock, data], "data 1C (A down) data F0 (release) data 1C (A up)", |l, t0, dt| {
+        Ok(events::as_text(&ps2::decode(&l[0], &l[1], t0, dt)?, "data|host").replace('\n', " "))
+    })
+}
+
+fn wiegand_case(rig: &mut Rig) -> Check {
+    // Facility 18, card 34567, with its two parity bits.
+    let body = format!("{:08b}{:016b}", 18, 34567);
+    let ones = |part: &str| part.matches('1').count();
+    let sent = format!("{}{body}{}", ones(&body[..12]) % 2, 1 - ones(&body[12..]) % 2);
+    let mut lines = [vec![(true, 100e-6)], vec![(true, 100e-6)]];
+    for bit in sent.chars() {
+        let one = (bit == '1') as usize;
+        lines[one].extend([(false, 100e-6), (true, 900e-6)]);
+        lines[1 - one].push((true, 1e-3));
+    }
+    resting_high_case(rig, &lines, "facility 18 (26 bit, parity ok) card 34567", |l, t0, dt| {
+        Ok(events::as_text(&wiegand::decode(&l[0], &l[1], t0, dt)?, "facility|bits"))
+    })
+}
+
 fn decoder_cases() -> Vec<Case> {
     vec![
+        case("quadrature", quadrature_case),
+        case("ps2", ps2_case),
+        case("wiegand", wiegand_case),
         case("infrared nec", |rig| {
             // As the sending diode is driven: high while it sends.
             let line: Vec<_> = infrared::nec_line(0x00, 0x45, false).into_iter().map(|(l, t)| (!l, t)).collect();
