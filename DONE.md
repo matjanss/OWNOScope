@@ -4,8 +4,8 @@ Finished runs and items, moved here from [TODO.md](TODO.md), which explains the 
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 
 ## Run 35: spectrum fixes, graph heights, persistence load (2026-12-04, branch `feature/spectrum-fixes-run35`)
-Tried with the demo signal only: a window of the program left open held the scope. What
-to try: "Spectrum fixes, graph heights, persistence" under "Your tests" in TESTPLAN.md.
+Built with the demo signal only (a window of the program left open held the scope);
+confirmed working by the user on 2026-12-04.
 - [x] Bug: the spectrum's marker buttons. Done: stepping reaches every peak (it stopped
       at the 20th strongest), the arrows work with no marker set, "Δ" is lit and can be
       switched off, "R" and "M" no longer lie on top of each other
