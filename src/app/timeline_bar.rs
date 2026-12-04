@@ -236,13 +236,6 @@ impl OscApp {
         let left = right - span;
         let x_of = |t: f64| rect.left() + ((t - left) / span) as f32 * rect.width();
 
-        if let Some(scroll) = &self.scroll {
-            let half = HDIVS * self.st().tdiv() / 2.0;
-            let (a, b) = (x_of(scroll.at - half), x_of(scroll.at + half));
-            let wide = (b - a).max(2.0);
-            let place = Rect::from_min_size(pos2((a + b - wide) / 2.0, rect.top()), vec2(wide, rect.height()));
-            painter.rect_filled(place, 1.0, pal.cursor.gamma_multiply(0.35));
-        }
         let colours = self.screen_colours();
         let columns = rect.width().max(1.0) as usize;
         let st = *self.st();
@@ -265,6 +258,15 @@ impl OscApp {
                     painter.vline(x, top - 0.5..=bottom.max(top) + 0.5, stroke);
                 }
             }
+        }
+        if let Some(scroll) = &self.scroll {
+            let half = HDIVS * self.st().tdiv() / 2.0;
+            let (a, b) = (x_of(scroll.at - half), x_of(scroll.at + half));
+            let wide = (b - a).max(2.0);
+            let place = Rect::from_min_size(pos2((a + b - wide) / 2.0, rect.top()), vec2(wide, rect.height()));
+            painter.rect_filled(place, 1.0, pal.cursor.gamma_multiply(0.25));
+            let outline = Stroke::new(1.5, pal.text);
+            painter.rect_stroke(place.expand2(vec2(1.5, 0.0)), 2.0, outline, egui::StrokeKind::Inside);
         }
         let ago = format!("−{}", span_text(newest - left));
         pal.overlay_box(&painter, rect.left_top() + vec2(3.0, 2.0), Align2::LEFT_TOP, &ago, pal.ink2);
