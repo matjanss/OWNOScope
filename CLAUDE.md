@@ -139,9 +139,9 @@ commands over USB serial; commands in its README. In that folder: `pio test -e n
   belong to the PSRAM.
 - Uploaded and checked 2026-11-29; uploaded again 2026-11-30 with the `can`, `lin` and
   `onewire` commands, and on 2026-12-03 with room for patterns of 4000 changes.
-- `--bench` has 161 tests (8 added on 2026-12-04 and not yet run). It had 153 (about 9 min; 152 of 153 passed on 2026-12-04 with the
-  scrollback switched on by hand in `headless::Session::start`, then the one failure was
-  fixed). Once "scpi over tcp" and once "auto ranging" were marginal.
+- `--bench` has 161 tests (about 9 min; 159 passed on 2026-12-04, one failure was the
+  "ps2" case's own expected text, fixed and passed alone). "scpi over tcp" (CH2 Vpp) and
+  once "auto ranging" are marginal.
   With a probe off the generator (once on the probe compensation output) the cases of
   that channel and the serial cases fail, and so do the Bode cases.
   If many cases read the other channel, the probes are swapped; if only fast squares

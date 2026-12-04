@@ -1322,7 +1322,7 @@ fn ps2_case(rig: &mut Rig) -> Check {
         clock.push((true, 300e-6));
         data.push((true, 300e-6));
     }
-    resting_high_case(rig, &[clock, data], "data 1C (A down) data F0 (release) data 1C (A up)", |l, t0, dt| {
+    resting_high_case(rig, &[clock, data], "1C (A down) F0 (release) 1C (A up)", |l, t0, dt| {
         Ok(events::as_text(&ps2::decode(&l[0], &l[1], t0, dt)?, "data|host").replace('\n', " "))
     })
 }

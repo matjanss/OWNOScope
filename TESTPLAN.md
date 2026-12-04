@@ -58,6 +58,7 @@ and those that need you, the scope and some signals (section "Your tests").
 | 2026-12-04 | Run 36, window on the scope at 5 ms/div with FFT, spectrogram and trend open: no samples lost; a fetch brought at most 1783 of the 3560 samples it may. The hardware frequency counter reads right while streaming (8 Hz, 1 kHz) | Pass |
 | 2026-12-04 | Run 33: `cargo test` (410 and 3 on the built program), clippy, fmt; popups clicked through in the tests, none wider than meant in any language | Pass |
 | 2026-12-04 | Run 33: each popup in screenshots at 1360×820 and 900×560 (demo); the manual's pictures retaken on the real scope with the generator | Pass |
+| 2026-12-04 | Runs 37 and 38: full `--bench` on the scope: 159 of 161 in 555 s. "ps2" failed on the test's own expected text (the bytes read were right); corrected, then passed 3 of 3 alone. "scpi over tcp" read CH2 Vpp 3.92 V for 3.3 V once (limit 3.9), then passed 5 of 5 alone | Pass; "scpi over tcp" marginal |
 
 | 2026-11-29 | `cargo test`: 65 tests, including force trigger, inverted channel range, math readings and noise, negative duty, keyboard shortcuts | Pass |
 | 2026-11-29 | `cargo test`: 70 tests, including conversion to amps, math units, a capture following a new sensitivity, amps in CSV, window with a current channel | Pass |
