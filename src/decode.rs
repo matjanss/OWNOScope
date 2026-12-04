@@ -180,19 +180,18 @@ pub struct Logic {
     pub hysteresis: f64,
 }
 
-/// Logic levels with hysteresis. Automatic thresholds lie around the middle of the
-/// swing and need at least `min_swing` of signal.
+/// Logic levels with hysteresis. Automatic thresholds lie half way between the two
+/// levels of the signal (`levels::find`), which need at least `min_swing` between them.
 pub fn digitize(d: &[f32], th: &Threshold, min_swing: f64) -> Option<Logic> {
     let first = *d.first()? as f64;
     let (level, hysteresis) = if th.manual {
         (th.level, th.hysteresis)
     } else {
-        let (lo, hi) = d.iter().fold((f32::MAX, f32::MIN), |(a, b), &v| (a.min(v), b.max(v)));
-        let swing = (hi - lo) as f64;
-        if swing < min_swing {
+        let (lo, hi) = crate::levels::find(d, min_swing)?;
+        if hi - lo < min_swing {
             return None;
         }
-        ((hi as f64 + lo as f64) / 2.0, swing * 0.2)
+        ((hi + lo) / 2.0, (hi - lo) * 0.2)
     };
     let (lower, upper) = (level - hysteresis / 2.0, level + hysteresis / 2.0);
     let mut high = first > level;
@@ -569,14 +568,12 @@ mod tests {
     }
 
     #[test]
-    fn a_hand_set_threshold_reads_a_line_with_a_high_spike() {
-        // One tall spike moves the automatic threshold above the whole signal.
+    fn a_spike_does_not_move_the_automatic_threshold() {
         let mut d = signal(b"ok", 9600.0, 8, Parity::None, 1);
         d[3] = 12.0;
         let cfg = UartSettings { baud: 9600, ..Default::default() };
-        assert_ne!(try_decode(&d, cfg).map(|r| as_text(&r.characters)), Ok("ok".into()));
-        let th = Threshold { manual: true, level: 1.6, hysteresis: 0.6 };
-        let logic = digitize(&d, &th, 0.3).unwrap();
-        assert_eq!(as_text(&decode_uart(&logic, 0.0, DT, &cfg).unwrap().characters), "ok");
+        assert_eq!(as_text(&decode(&d, cfg).characters), "ok");
+        let logic = digitize(&d, &Threshold::default(), 0.3).unwrap();
+        assert!((logic.level - 1.65).abs() < 0.05, "{}", logic.level);
     }
 }

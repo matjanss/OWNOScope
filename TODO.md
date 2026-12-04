@@ -45,11 +45,9 @@ checked; choosing MIDI sets 31250 baud 8N1.
       between the screen and the panel; resizing the screen against the spectrum shows
       a short green horizontal handle. Use one for both: the short green handle, which
       the user prefers
-- [ ] Automatic threshold and trigger level from the histogram of the two levels [7].
-      Today decoders take the middle between lowest and highest sample (`digitize` in
-      `src/decode.rs`), so one tall spike spoils it; auto set and auto ranging set the
-      trigger level the same way. One shared finder for decoders, software triggers,
-      search and the trigger level
+- [x] Automatic threshold and trigger level from the two levels of the signal [7]:
+      `src/levels.rs`, used by the decoders, the software trigger's protocol and "50 %"
+      buttons, search, auto set, auto ranging and the trigger level (H)
 - [ ] Protocol stacking on the UART bytes: Modbus RTU and ASCII, NMEA 0183, AT
       commands [7]
 - [ ] MIDI: 31250 baud preset and message names on the same layer (part of [6] "More

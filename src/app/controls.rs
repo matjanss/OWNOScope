@@ -88,7 +88,7 @@ fn level_button(ui: &mut Ui, t: &mut TriggerSettings, meas: Option<ChanMeas>) {
     if ui.small_button(name).on_hover_text(hint).clicked()
         && let Some(m) = meas
     {
-        level_to_signal(t, m.vmin, m.vmax);
+        level_to_signal(t, m.states.0, m.states.1);
     }
 }
 

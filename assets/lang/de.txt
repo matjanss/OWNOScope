@@ -70,8 +70,8 @@ Ein Impuls bestimmter Breite; triggert an seinem Ende
 A pulse that crosses one level and comes back without reaching the other
 Ein Impuls, der eine Schwelle kreuzt und zurückkehrt, ohne die andere zu erreichen
 
-A quarter and three quarters of the way from the lowest to the highest value on screen
-Ein Viertel und drei Viertel des Wegs vom kleinsten zum größten Wert auf dem Bildschirm
+A quarter and three quarters of the way from the low to the high level of the signal on screen
+Ein Viertel und drei Viertel des Wegs vom unteren zum oberen Pegel des Signals auf dem Bildschirm
 
 A row
 Eine Zeile

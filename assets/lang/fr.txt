@@ -70,8 +70,8 @@ Une impulsion d'une certaine largeur ; déclenche à sa fin
 A pulse that crosses one level and comes back without reaching the other
 Une impulsion qui franchit un niveau et revient sans atteindre l'autre
 
-A quarter and three quarters of the way from the lowest to the highest value on screen
-Au quart et aux trois quarts entre la plus basse et la plus haute valeur à l'écran
+A quarter and three quarters of the way from the low to the high level of the signal on screen
+Au quart et aux trois quarts entre le niveau bas et le niveau haut du signal à l'écran
 
 A row
 Une ligne

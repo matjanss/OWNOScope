@@ -37,7 +37,10 @@ may not fit.
 ### Thresholds
 
 The decoder turns the voltage into ones and zeros with a **threshold** per channel.
-**Auto** puts it in the middle of the signal. **Manual** lets you set the level and the
+**Auto** puts it half way between the signal's two levels: the two
+voltages it rests at most. A level counts once the signal stays there for three samples,
+so a tall spike does not move the threshold. Where short pulses are all there is, it lies
+half way between the lowest and highest sample. **Manual** lets you set the level and the
 **hysteresis**, the distance the signal must go past the level before it counts as
 changed, which keeps noise from making extra edges. **Show logic trace** draws what the
 decoder sees, with the thresholds as dashed lines: look at it first when results are

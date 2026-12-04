@@ -179,7 +179,7 @@ impl AutoSet {
                     self.wanted.trigger.source = 1 - src;
                 }
                 let m = self.swing[self.wanted.trigger.source].unwrap_or_default();
-                self.wanted.trigger.level = (m.vmax + m.vmin) / 2.0;
+                self.wanted.trigger.level = (m.states.0 + m.states.1) / 2.0;
                 self.wanted.tdiv_idx = tdiv_at_least(FIRST_TDIV);
                 self.next(Phase::Search, now)
             }
@@ -227,12 +227,13 @@ impl AutoSet {
             // What was seen of this channel before counts too.
             if let Some(seen) = self.swing[c] {
                 (m.vmax, m.vmin) = (m.vmax.max(seen.vmax), m.vmin.min(seen.vmin));
+                m.states = (m.states.0.min(seen.states.0), m.states.1.max(seen.states.1));
                 m.vpp = m.vmax - m.vmin;
-                self.swing[c] = Some(ChanMeas { vmax: m.vmax, vmin: m.vmin, vpp: m.vpp, ..seen });
+                self.swing[c] = Some(ChanMeas { vmax: m.vmax, vmin: m.vmin, vpp: m.vpp, states: m.states, ..seen });
             }
             self.place(c, &m, s.ch[c].vdiv_idx + 1);
             if self.swing[c].is_some() && s.trigger.source == c {
-                self.wanted.trigger.level = (m.vmax + m.vmin) / 2.0;
+                self.wanted.trigger.level = (m.states.0 + m.states.1) / 2.0;
             }
             moved = true;
         }

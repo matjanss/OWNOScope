@@ -90,7 +90,8 @@ screen. It stops the scope.
 | Rarest values | The 10 captures whose reading is most unusual | The reading |
 
 Choose the **channel**, and **where** to look (capture history or this capture). Levels
-can be taken from the signal automatically. Press **Search**. Matches are listed and
+can be taken from the signal automatically: its two levels, as for the decoder's
+[thresholds](decoding.md#thresholds). Press **Search**. Matches are listed and
 marked on the screen; step through them with N and Shift N. Up to 10 000 are listed.
 With "Measure between them" on, only that stretch of each capture is searched.
 
