@@ -127,6 +127,36 @@ renderer and need no shaders. For anything in three dimensions (run 33), project
 the processor into an `egui::Mesh` keeps that: no code per system, and software drawing
 only costs speed.
 
+## Drawing load
+
+Measured on 2026-12-04 to see what drawing the scope screen with shaders of our own
+would add: release build, x86-64 laptop (12 threads, Radeon Vega), window 1360 × 820,
+real scope at 34 captures a second, two channels, 200 µs/div. Processor load is of one
+thread's worth; "frame" is what eframe reports per frame, tessellation included.
+
+| Screen | Frame | Load, GPU | Load, software (lavapipe) |
+| --- | --- | --- | --- |
+| Lines | 1.8 ms | 8 % | 270 % |
+| Dots | 2.3 ms | 11 % | 272 % |
+| Persistence, last 10 (drawn as 20 lines) | 12 ms | 44 % | 270 %, **17 frames a second** |
+| Persistence, graded, infinite | 4.4 ms | 18 % | 286 % |
+| Digital phosphor | 6.5 ms | 25 % | 288 % |
+| Digital phosphor, 5 ms/div, repainting at 35 a second | 7.4 ms | 29 % | 304 % |
+
+Software OpenGL (llvmpipe) gave about the same as lavapipe, 300 to 450 %. The capture
+rate was the same in every case, GPU or not: the scope and the USB link set it.
+
+**Conclusion: not worth it for the plain traces.** Building their shapes takes 0.1 ms
+and the whole window under 2 ms a frame; shaders could save a part of that, a few per
+cent of one thread, and would bring code that has to work on every system above. Without
+a GPU the cost is filling the window's pixels, which shaders would not lessen. The one
+dear case, "Last 10 captures" without colour, is dear because 20 smoothed lines are
+tessellated every frame; counting them into the persistence picture, as the other
+choices do, would bring it to about the load of those, with no GPU code.
+
+To measure this, the window has to stay in sight: a covered one is not painted and
+reads as almost no load.
+
 ## Translations
 
 The interface is in English, German and French. Every text the window shows goes through
