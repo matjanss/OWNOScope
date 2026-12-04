@@ -49,9 +49,9 @@ impl View {
         self.height = within(self.height, HEIGHT, usual.height);
     }
 
-    /// Turn by a drag of so many points.
+    /// Turn by a drag of so many points; sideways, the near side follows the pointer.
     pub fn turn(&mut self, dx: f32, dy: f32) {
-        self.yaw = wrap(self.yaw + dx * 0.4);
+        self.yaw = wrap(self.yaw - dx * 0.4);
         self.pitch = (self.pitch + dy * 0.4).clamp(PITCH[0], PITCH[1]);
     }
 }
@@ -430,6 +430,6 @@ mod tests {
         v.sanitize();
         assert_eq!(v, View { yaw: 5.0, pitch: 5.0, zoom: 1.0, pan: [4.0, 0.0], height: 1.0 });
         v.turn(-100.0, 1000.0);
-        assert_eq!((v.yaw, v.pitch), (-35.0, 90.0));
+        assert_eq!((v.yaw, v.pitch), (45.0, 90.0));
     }
 }

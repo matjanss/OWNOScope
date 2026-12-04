@@ -2043,7 +2043,7 @@ mod tests {
         let before = app.s.spectrogram_view;
         drag(&mut pass, &mut app, PointerButton::Primary);
         let turned = app.s.spectrogram_view;
-        assert!(turned.yaw > before.yaw && turned.pitch > before.pitch && turned.pan == before.pan, "{turned:?}");
+        assert!(turned.yaw < before.yaw && turned.pitch > before.pitch && turned.pan == before.pan, "{turned:?}");
         drag(&mut pass, &mut app, PointerButton::Secondary);
         let moved = app.s.spectrogram_view;
         assert!(moved.pan[0] > 0.0 && moved.yaw == turned.yaw, "{moved:?}");
