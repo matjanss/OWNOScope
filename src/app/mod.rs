@@ -612,6 +612,8 @@ pub struct OscApp {
     spectrum_hold: spectrum::Hold,
     spectra: spectrum_cache::SpectrumCache,
     held_up_to: u64,
+    /// The channel the held spectrum is of.
+    held_source: usize,
     /// The next drag over the screen makes a mask zone.
     drawing_zone: bool,
     screen: display::Screen,
@@ -842,6 +844,7 @@ impl OscApp {
             spectrum_hold: Default::default(),
             spectra: Default::default(),
             held_up_to: 0,
+            held_source: 0,
             drawing_zone: false,
             screen: Default::default(),
             digital: Default::default(),
@@ -920,6 +923,12 @@ impl OscApp {
             }
             changed
         };
+        // The other channel's captures must not join those of this one, wherever it
+        // was chosen: the spectrum's settings, the spectrogram or a remote command.
+        if self.held_source != self.s.fft_source {
+            self.held_source = self.s.fft_source;
+            self.clear_spectrum_hold();
+        }
         if corrections_changed {
             // Readings with and without it don't belong together.
             self.reset_statistics();
@@ -2923,6 +2932,19 @@ mod tests {
         ui.click_nth(&mut app, "CH2", ui.at("CH2").iter().position(|r| r.center().x < 600.0).unwrap_or(0));
         ui.click_nth(&mut app, "Peak", 0);
         assert!(app.s.fft_marker.is_some(), "the marker");
+        ui.click_nth(&mut app, "Δ", 0);
+        assert_eq!(app.s.fft_reference, app.s.fft_marker);
+        ui.click_nth(&mut app, "Δ", 0);
+        assert_eq!(app.s.fft_reference, None);
+        // The held spectrum starts again with another channel, wherever it is chosen.
+        app.s.fft_mode = spectrum::TraceMode::PeakHold;
+        draw_until(&mut app, &ui.ctx.clone(), "some held", |a| a.spectrum_hold.count >= 3);
+        app.s.settings.running = false;
+        settle(&mut ui, &mut app);
+        app.s.fft_source = 1 - app.s.fft_source;
+        settle(&mut ui, &mut app);
+        assert!(app.spectrum_hold.count <= 1, "{}", app.spectrum_hold.count);
+        app.s.settings.running = true;
         ui.click_nth(&mut app, "Phase of each frequency", 0);
         assert!(app.s.fft_phase);
         // The view closing takes the popup with it.
@@ -3270,6 +3292,19 @@ mod tests {
         assert!((app.s.fft_marker.unwrap() - first).abs() < 1.0);
         app.s.fft_reference = Some(first);
         app.move_marker(1);
+        // Stepping goes past the peaks the list holds.
+        app.s.settings.running = false;
+        for _ in 0..30 {
+            app.move_marker(1);
+        }
+        let far = app.s.fft_marker.unwrap();
+        assert!(far > 55_000.0, "{far}");
+        // Without a marker, every button starts at the strongest.
+        for to in [-1, 0, 1] {
+            app.s.fft_marker = None;
+            app.move_marker(to);
+            assert!((app.s.fft_marker.unwrap() - first).abs() < 20.0);
+        }
         let text = app.quality_text().unwrap();
         assert!(text.contains("THD") && text.contains("8-bit"), "{text}");
         let ctx = egui::Context::default();

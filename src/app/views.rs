@@ -484,24 +484,27 @@ impl OscApp {
     }
 
     /// Put the marker on the strongest peak (0), or on the next one lower (-1) or
-    /// higher (1) in frequency than it is.
+    /// higher (1) in frequency than it is. With no marker yet, all of them go to the
+    /// strongest.
     pub(super) fn move_marker(&mut self, to: i32) {
         let Some((spec, _)) = self.spectrum() else { return };
-        let found = spec.markable(COMPONENTS, self.s.fft_excursion);
-        let here = self.s.fft_marker.unwrap_or(0.0);
+        // All of them, not only as many as the list shows: stepping must not stop
+        // while there are peaks further on.
+        let found = spec.markable(usize::MAX, self.s.fft_excursion);
         // Not the peak the marker is on.
         let apart = 2.0 * spec.bin_hz;
-        let next = match to {
-            0 => found.first().map(|c| c.hz),
-            1 => found.iter().map(|c| c.hz).filter(|&hz| hz > here + apart).min_by(f64::total_cmp),
-            _ => found.iter().map(|c| c.hz).filter(|&hz| hz < here - apart).max_by(f64::total_cmp),
+        let all = found.iter().map(|c| c.hz);
+        let next = match self.s.fft_marker {
+            Some(here) if to > 0 => all.filter(|&hz| hz > here + apart).min_by(f64::total_cmp),
+            Some(here) if to < 0 => all.filter(|&hz| hz < here - apart).max_by(f64::total_cmp),
+            _ => found.first().map(|c| c.hz),
         };
         let Some(hz) = next else { return };
         self.s.fft_marker = Some(hz);
         // Brought into view.
         let (from, until) = self.spectrum_edges(spec.max_hz());
         if hz < from || hz > until {
-            self.s.fft_from = (hz - (until - from) / 2.0).max(0.0);
+            self.s.fft_from = (hz - (until - from) / 2.0).clamp(0.0, (spec.max_hz() - (until - from)).max(0.0));
         }
     }
 
@@ -733,7 +736,13 @@ impl OscApp {
                 };
                 text.push_str(&format!("\nfrom R: {}  {difference}", fmt_steady(hz - r, "Hz")));
             }
-            for (name, at) in [("R", self.s.fft_reference), ("M", Some(hz))] {
+            // One mark for both while the marker is where it was compared from.
+            let reference = self.s.fft_reference;
+            let marks = match reference {
+                Some(r) if (x_of(r) - x_of(hz)).abs() < 6.0 => [("", None), ("R M", Some(hz))],
+                _ => [("R", reference), ("M", Some(hz))],
+            };
+            for (name, at) in marks {
                 if let Some(at) = at.filter(|&at| at >= from && at <= until) {
                     let tip = pos2(x_of(at), y_of(level_at(at) as f64).min(plot.bottom()) - 2.0);
                     let mark = vec![tip, tip + vec2(-5.0, -9.0), tip + vec2(5.0, -9.0)];
@@ -802,7 +811,8 @@ impl OscApp {
         if resp.clicked()
             && let Some(p) = resp.interact_pointer_pos().filter(|p| plot.contains(*p))
         {
-            let near = marked.iter().find(|c| (x_of(c.hz) - p.x).abs() < 8.0);
+            let all = spec.markable(usize::MAX, self.s.fft_excursion);
+            let near = all.iter().find(|c| (x_of(c.hz) - p.x).abs() < 8.0);
             let hz = near.map_or(from + ((p.x - plot.left()) / plot.width()) as f64 * span, |c| c.hz);
             self.s.fft_marker = Some(hz);
         }

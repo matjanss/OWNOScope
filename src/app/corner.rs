@@ -99,14 +99,19 @@ impl OscApp {
             ((window - rect.bottom() - 40.0).clamp(LEAST_HEIGHT.min(most), most), false)
         };
         ui_kit::settings_popup(&button, upwards, |ui| {
-            ui.set_width(WIDTH);
+            // The rows, and right of them to near the popup's edge the scroll bar.
+            ui.set_width(WIDTH + ui_kit::BAR_ROOM);
             // A long popup may end between two rows: its bar says that there is more.
             let scroll = &mut ui.spacing_mut().scroll;
             (scroll.dormant_handle_opacity, scroll.floating_width) = (0.5, 4.0);
-            egui::ScrollArea::vertical()
-                .min_scrolled_height(room)
-                .max_height(room)
-                .show(ui, |ui| self.corner_body(ui, which));
+            // As wide as that also where the rows are not, or the bar moves in.
+            egui::ScrollArea::vertical().auto_shrink([false, true]).min_scrolled_height(room).max_height(room).show(
+                ui,
+                |ui| {
+                    ui.set_width(WIDTH);
+                    self.corner_body(ui, which);
+                },
+            );
         });
     }
 

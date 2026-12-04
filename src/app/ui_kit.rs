@@ -16,6 +16,10 @@ pub(super) const TITLE: f32 = 15.0;
 const DIALOG_MARGIN: i8 = 20;
 /// Between the edge of a popup of settings and what it holds.
 const POPUP_MARGIN: i8 = 16;
+/// The margin right of a settings popup, whose scroll bar stands in the rest of it.
+const BAR_MARGIN: i8 = 4;
+/// What a settings popup's body has right of its rows, for its scroll bar.
+pub(super) const BAR_ROOM: f32 = (POPUP_MARGIN - BAR_MARGIN) as f32;
 /// The same for a menu or a drop-down list, whose lines have a highlight of their own.
 const LIST_MARGIN: i8 = 10;
 
@@ -795,7 +799,7 @@ pub(super) fn dots_button(ui: &mut Ui, pal: &Palette, tip: &str) -> Response {
 /// The menu that a `dots_button` opens, under it; it stays open while its controls
 /// are used.
 pub(super) fn popup(button: &Response, body: impl FnOnce(&mut Ui)) {
-    menu(button, Align2::RIGHT_TOP, button.rect.right_bottom(), true, body);
+    menu(button, Align2::RIGHT_TOP, button.rect.right_bottom(), true, POPUP_MARGIN, body);
 }
 
 /// A popup of settings to the right of its button, below or over it, with controls
@@ -806,12 +810,12 @@ pub(super) fn settings_popup(button: &Response, upwards: bool, body: impl FnOnce
     } else {
         (Align2::LEFT_TOP, button.rect.left_bottom())
     };
-    menu(button, pivot, at, false, body);
+    menu(button, pivot, at, false, BAR_MARGIN, body);
 }
 
 /// Like `popup`, over the button: for one at the bottom of the window.
 pub(super) fn popup_above(button: &Response, body: impl FnOnce(&mut Ui)) {
-    menu(button, Align2::LEFT_BOTTOM, button.rect.left_top(), true, body);
+    menu(button, Align2::LEFT_BOTTOM, button.rect.left_top(), true, POPUP_MARGIN, body);
 }
 
 /// Which button's menu is open.
@@ -831,7 +835,7 @@ pub(super) fn open_menu(button: &Response) {
 ///
 /// Not an `egui::Popup`: egui keeps one of those open at a time, so a drop-down in the
 /// menu would close the menu.
-fn menu(button: &Response, pivot: Align2, at: egui::Pos2, lines: bool, body: impl FnOnce(&mut Ui)) {
+fn menu(button: &Response, pivot: Align2, at: egui::Pos2, lines: bool, right: i8, body: impl FnOnce(&mut Ui)) {
     let ctx = button.ctx.clone();
     let open_id = open_menu_id();
     let list_id = button.id.with("had a list");
@@ -873,7 +877,8 @@ fn menu(button: &Response, pivot: Align2, at: egui::Pos2, lines: bool, body: imp
             if lines {
                 egui::containers::menu::menu_style(ui.style_mut());
             }
-            egui::Frame::popup(ui.style()).inner_margin(egui::Margin::same(POPUP_MARGIN)).show(ui, |ui| {
+            let margin = egui::Margin { right, ..egui::Margin::same(POPUP_MARGIN) };
+            egui::Frame::popup(ui.style()).inner_margin(margin).show(ui, |ui| {
                 ui.set_min_width(230.0);
                 ui.set_max_width(if lines { 320.0 } else { f32::INFINITY });
                 body(ui);

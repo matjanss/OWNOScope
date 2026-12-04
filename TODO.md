@@ -23,16 +23,11 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 ## Next up (in this order, one run per session; a run holds several items)
 
 ### Run 35: spectrum fixes, graph heights, persistence load
-- [ ] Bug: check the spectrum's marker buttons "Peak", "◀ peak", "peak ▶" and "Δ": their
-      behaviour seems off (user, 2026-12-04; what exactly was not said, so try each on a
-      signal with several peaks). See `move_marker` in `src/app/views.rs` and the Marker
-      row in `src/app/spectrum_settings.rs`
-- [ ] Bug: the scroll bar of the spectrum's settings popup stands too far left; move it
-      right, towards the popup's edge (user, 2026-12-04). The popups share
-      `corner_button` in `src/app/corner.rs`, so check the others that scroll too
-- [ ] Bug: choosing the other channel in the spectrogram window does not clear a held
-      spectrum (average, peak or min hold), so the two channels mix in it (found while
-      reading the code on 2026-12-04, not tried). The spectrum's own settings do clear it.
+- [x] Bug: the spectrum's marker buttons. Done: stepping reaches every peak (it stopped
+      at the 20th strongest), the arrows work with no marker set, "Δ" is lit and can be
+      switched off, "R" and "M" no longer lie on top of each other
+- [x] Bug: the popups' scroll bar now stands near the popup's right edge
+- [x] Bug: a held spectrum starts again with another channel, wherever it is chosen
 - [ ] Adjustable heights of the graphs (SW; asked by the user on 2026-12-04): when
       several are on screen (scope screen, zoom window, spectrum), drag the border
       between two to give one more height and the other less. The heights are fixed
