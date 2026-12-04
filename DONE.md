@@ -3,6 +3,23 @@
 Finished runs and items, moved here from [TODO.md](TODO.md), which explains the tags.
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 
+## Run 36: always-on scrollback (2026-12-04, branch `feature/scrollback`)
+Asked by the user on 2026-12-04, with a preference to switch it off. What to try:
+"Always-on scrollback" under "Your tests" in TESTPLAN.md.
+- [x] Always-on scrollback (SW). One timeline (`src/timeline.rs`): converter readings
+      as bytes, 256 MB at most, each stretch with its settings, in memory only. A strip
+      under the screen to drag back through while the scope goes on, "Back to live".
+      Up to 100 kS/s read without gaps and triggered by the program
+      (`src/acquisition/live.rs`); faster, the captures with the gaps between them.
+      Choices made while building, to change if they are not what was meant:
+      - Normal and Single, up to 100 kS/s: the trace moves until the first trigger, then
+        the capture stays on screen; the strip goes on
+      - external, video and alternate trigger keep ordinary captures
+      - the capture history (PgUp / PgDn, search, series) is kept as it was, beside the
+        timeline: it still starts again with other ranges
+      - the sound input puts only its captures on the timeline
+      - the multi port gives no trigger pulses while reading without gaps
+
 ## Run 35: spectrum fixes, graph heights, persistence load (2026-12-04, branch `feature/spectrum-fixes-run35`)
 Built with the demo signal only (a window of the program left open held the scope);
 confirmed working by the user on 2026-12-04.

@@ -52,6 +52,10 @@ and those that need you, the scope and some signals (section "Your tests").
 | 2026-12-04 | Run 32: `cargo test` (407), clippy, fmt | Pass |
 | 2026-12-04 | Run 32, real scope, two squares 1 kHz and 1.003 kHz (CH2 filtered): digital phosphor in all three colours and on a light screen: drifting paths faint, steady levels bright, 34 captures a second kept; the settings popup in a screenshot | Pass |
 | 2026-12-04 | Run 32: software drawing forced on x86-64 (lavapipe, llvmpipe, GL held to 2.1): the window draws; without Vulkan drivers and OpenGL 3.3 it does not start. Load figures in `docs/development.md` | Noted |
+| 2026-12-04 | Run 36: `cargo test` (431 and 3 on the built program), clippy, fmt: the timeline, reading without gaps on the demo signal, the window looking back | Pass |
+| 2026-12-04 | Run 36, scope and generator: bench case "scrollback" (every period of a square on the timeline at 5, 20, 200 ms/div, 1 s/div with and without peak detect; trigger at 0; Normal mode with and without a trigger), "gapless recording" | Pass |
+| 2026-12-04 | Run 36: all of `--bench` with the scrollback switched on for the bench by a temporary change: 152 of 153; "roll" found samples from before the settings at the start of a new trace. Fixed (the first 40 ms and 8 samples are left out); the roll cases passed again | Pass |
+| 2026-12-04 | Run 36, window on the scope at 5 ms/div with FFT, spectrogram and trend open: no samples lost; a fetch brought at most 1783 of the 3560 samples it may. The hardware frequency counter reads right while streaming (8 Hz, 1 kHz) | Pass |
 | 2026-12-04 | Run 33: `cargo test` (410 and 3 on the built program), clippy, fmt; popups clicked through in the tests, none wider than meant in any language | Pass |
 | 2026-12-04 | Run 33: each popup in screenshots at 1360×820 and 900×560 (demo); the manual's pictures retaken on the real scope with the generator | Pass |
 
@@ -299,6 +303,27 @@ not wait for it.
 ## Your tests
 
 <!-- added per feature below -->
+
+### Always-on scrollback (run 36, 2026-12-04)
+Reading without gaps is checked on the scope by the bench case "scrollback". The window
+was only pictured and driven by tests, not used by a person.
+- [ ] Drag along the strip with the mouse while a signal runs: whether it feels right
+      (a click or drag jumps to that moment; the strip stands still meanwhile), the wheel
+      (zooms the strip; sideways moves it), ◀ ▶, "Back to live"
+- [ ] Whether the strip takes too much height (about 75 points), especially in a small
+      window, and whether 10 s is a good span to start with
+- [ ] Let it run for 25 minutes at 5 ms/div with both channels: memory stays near 256 MB
+      plus the rest, the window stays quick with "All" shown, the oldest leave
+- [ ] Normal mode at 5 to 200 ms/div: the trace moves until the first trigger, then holds
+      the last capture while the strip goes on. Is that what you meant by "shown also
+      while nothing triggers", or should the screen go back to the moving trace after a
+      while?
+- [ ] Single mode, pulse and slope triggers and a software trigger at 5 ms/div or slower
+      with a real signal: they are made by the program there
+- [ ] Change time/div and volts/div while looking back
+- [ ] Preferences → Scrollback: off (everything as before), on again, Clear
+- [ ] Take the manual's pictures of the main window again: they have no strip yet
+      (`tools/docshots.py`), and add one of looking back to history-testing.md
 
 ### Spectrum fixes, graph heights, persistence (run 35, 2026-12-04)
 Tried with the demo signal in tests (simulated clicks and drags) and screenshots; not

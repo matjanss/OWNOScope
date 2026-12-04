@@ -40,6 +40,8 @@ pub(super) struct Live {
     ring: [Vec<i8>; 2],
     /// Samples counted since the beginning, missing ones too; the ring ends here.
     end: u64,
+    /// The frequencies of the scope's hardware counter, from the newest blocks.
+    hw_freq: [Option<f64>; 2],
     /// Samples of the demo signal made so far.
     made: u64,
     /// Samples still to be left out: the first ones counted after the settings are
@@ -65,6 +67,7 @@ impl Live {
             started: Instant::now(),
             ring: Default::default(),
             end: 0,
+            hw_freq: [None, None],
             made: 0,
             stale: if key.scope { ROLL_LAG as usize + (UNSETTLED * rate).ceil() as usize } else { 0 },
             watching: None,
@@ -136,6 +139,7 @@ impl Runner {
                 thread::sleep(Duration::from_millis(5));
                 return Ok(());
             };
+            live.hw_freq = blocks.each_ref().map(|b| b.as_ref().and_then(|b| b.freq));
             let cursor = blocks.iter().flatten().next().map_or(0, |b| b.cursor);
             let samples = blocks.each_ref().map(|b| b.as_ref().map(|b| &b.samples[..]));
             // The first block only says where to go on from.
@@ -256,7 +260,9 @@ impl Runner {
             live.armed = x + (record as u64 - before).max(holdoff).max(1);
         }
         live.last = live.end;
-        if let Some(f) = self.make_frame(s, values, expected, source, None) {
+        let hw_freq = live.hw_freq;
+        if let Some(mut f) = self.make_frame(s, values, expected, source, None) {
+            f.hw_freq = hw_freq;
             if let Some(live) = &mut self.live {
                 live.held = !auto;
             }
