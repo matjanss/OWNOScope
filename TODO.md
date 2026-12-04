@@ -34,7 +34,13 @@ rewind buffer" was run 36.
 next run" starts with that discussion for these runs.
 
 ### Run 37: automatic thresholds, protocol stacking
-- [ ] One kind of divider (user, 2026-12-04; already agreed, no discussion needed).
+Agreed with the user on 2026-12-04: the finder takes the two most common levels (a level
+counts only if the signal stays there a few samples; sines and triangles keep the middle
+of the swing) and serves decoders, software triggers, search, auto set and auto ranging.
+Stacking is chosen by "Read as" under UART; the byte boxes stay, a row of message boxes
+sits above them and the list switches between bytes and messages. CRCs and checksums are
+checked; choosing MIDI sets 31250 baud 8N1.
+- [x] One kind of divider (user, 2026-12-04; already agreed, no discussion needed).
       Resizing the side panel (CH1/CH2 settings) shows a long white vertical line
       between the screen and the panel; resizing the screen against the spectrum shows
       a short green horizontal handle. Use one for both: the short green handle, which
@@ -50,6 +56,12 @@ next run" starts with that discussion for these runs.
       2-wire decoders")
 
 ### Run 38: more 2-wire decoders, export for other programs
+Agreed with the user on 2026-12-04: quadrature shows direction, count within the
+capture and counts a second, and rpm when pulses per revolution are given. PS/2: bytes,
+parity, key names. Wiegand: 26 and 34 bit with parity, facility and card number,
+otherwise the bits. VCD and `.sr` join the export formats (the part on screen, export
+only) with both the 0/1 signals (the decoder's thresholds) and the voltages. The user
+will install `sigrok-cli` to check the files and decodes.
 - [ ] Quadrature encoder (A/B): direction, count, speed [6]
 - [ ] PS/2 (clock and data) [6]
 - [ ] Wiegand (D0/D1) [6]
