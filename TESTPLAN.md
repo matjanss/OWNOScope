@@ -52,6 +52,8 @@ and those that need you, the scope and some signals (section "Your tests").
 | 2026-12-04 | Run 32: `cargo test` (407), clippy, fmt | Pass |
 | 2026-12-04 | Run 32, real scope, two squares 1 kHz and 1.003 kHz (CH2 filtered): digital phosphor in all three colours and on a light screen: drifting paths faint, steady levels bright, 34 captures a second kept; the settings popup in a screenshot | Pass |
 | 2026-12-04 | Run 32: software drawing forced on x86-64 (lavapipe, llvmpipe, GL held to 2.1): the window draws; without Vulkan drivers and OpenGL 3.3 it does not start. Load figures in `docs/development.md` | Noted |
+| 2026-12-04 | Run 33: `cargo test` (410 and 3 on the built program), clippy, fmt; popups clicked through in the tests, none wider than meant in any language | Pass |
+| 2026-12-04 | Run 33: each popup in screenshots at 1360×820 and 900×560 (demo); the manual's pictures retaken on the real scope with the generator | Pass |
 
 | 2026-11-29 | `cargo test`: 65 tests, including force trigger, inverted channel range, math readings and noise, negative duty, keyboard shortcuts | Pass |
 | 2026-11-29 | `cargo test`: 70 tests, including conversion to amps, math units, a capture following a new sensitivity, amps in CSV, window with a current channel | Pass |
@@ -297,6 +299,16 @@ not wait for it.
 ## Your tests
 
 <!-- added per feature below -->
+
+### Settings on the views (run 33, 2026-12-04)
+Tried by simulated clicks in the tests and in screenshots; not by a person with a mouse.
+- [ ] Each icon (screen, reference traces, spectrum, XY, zoom): the popup opens and
+      closes, its lists and boxes work, it scrolls where it is long, also at the least
+      window size. Whether the spectrum's popup covers too much of the spectrum there
+- [ ] Reference traces: "Load…" and "Save…" leave the popup open once the file dialog
+      is closed (dialogs cannot be tried in the tests); typing a name
+- [ ] Whether the jagged-line icon says "reference traces" to you, and the padding of
+      popups, menus and drop-down lists looks right
 
 ### The scope screen's settings and digital phosphor (run 32, 2026-12-04)
 Tried in screenshots on the scope; fading in motion and the mouse not by a person.

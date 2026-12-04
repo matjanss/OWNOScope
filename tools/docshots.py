@@ -128,6 +128,7 @@ shot(
 )
 
 # ---- Spectrum ----
+shot("spectrum-settings", ["square 1 1k"], {"fft": True, "fft_span": 5, "settings": {"tdiv": 2e-3}}, crop=(60, 53, 480, 692), env={"OWNOSCOPE_POPUP": "spectrum"})
 shot("spectrum-sine", ["sine 1 1000"], {"fft": True, "fft_quality": True, "fft_span": 5, "settings": {"tdiv": 2e-3, "ch": [{"coupling": "AC"}, {}]}})
 shot(
     "spectrogram",

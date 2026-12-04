@@ -97,6 +97,9 @@ impl OscApp {
         };
         ui_kit::settings_popup(&button, upwards, |ui| {
             ui.set_width(WIDTH);
+            // A long popup may end between two rows: its bar says that there is more.
+            let scroll = &mut ui.spacing_mut().scroll;
+            (scroll.dormant_handle_opacity, scroll.floating_width) = (0.5, 4.0);
             egui::ScrollArea::vertical()
                 .min_scrolled_height(room)
                 .max_height(room)

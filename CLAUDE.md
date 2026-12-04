@@ -19,6 +19,8 @@ on FreeBSD.
   the second a known voltage: ask first)
 - With the signal generator wired up: `--bench [name]`, `--siggen "<commands>"`
 - Screenshots need an unblanked screen; they give up after 60 s
+- A screenshot takes the window size saved in `XDG_DATA_HOME`: for `tools/docshots.py`
+  set `DOCSHOTS_DATA` to a folder holding only a copy of the calibration files
 - `OWNOSCOPE_VIEWS=fft,spectrogram,trend` opens views at the start (for measuring the
   load; give it its own `XDG_DATA_HOME` so the user's settings stay as they are)
 - A terminal inside the VSCodium snap sets `XDG_DATA_HOME` to the snap's folder: set
@@ -81,7 +83,9 @@ on FreeBSD.
   `src/power.rs` pure parts of the analysis windows (zoom FFT is in `spectrum.rs`).
   The record's first samples, left of the screen, can be junk: take
   `Frame::on_screen`
-- `src/app/` window: `screen.rs` plot, `controls.rs` side panel, `readouts.rs`, `decoding.rs`, `toolbar.rs`, `display.rs`, `references.rs`,
+- `src/app/` window: `screen.rs` plot, `controls.rs` side panel, `corner.rs` (the icons
+  and popups of settings in the corners of the screen and views; `OWNOSCOPE_POPUP=name`
+  opens one for a picture), `spectrum_settings.rs`, `readouts.rs`, `decoding.rs`, `toolbar.rs`, `display.rs`, `references.rs`,
   `trend.rs`, `history_bar.rs`, `search_window.rs`, `mask_window.rs`, `logger_window.rs`,
   `spectrogram_window.rs`, `eye_window.rs`, `jitter_window.rs`, `power_window.rs`,
   `tool_window.rs` (views as system windows drawn by themselves, reaching the program
@@ -101,6 +105,8 @@ on FreeBSD.
   and caches them. Never commit the images to this repository.
 
 ## UI standard
+What belongs to one graph or view is set in the popup of its corner icon (`corner.rs`),
+not in the inspector (user, 2026-12-04).
 A value that can be picked from a list and also set by hand is one box that is typed
 into, with an arrow for the list (`ui_kit::type_or_pick`; user's choice, 2026-12-02):
 never a field with a list or a second box beside it.

@@ -2,10 +2,13 @@
 
 [Manual](../README.md) › The screen and its views
 
-Ways of looking at a capture, and of setting up how the screen looks. Zoom, XY and
-spectrum are in the **Views** card of the **Display** tab; the look of the scope screen is
-set [on the screen itself](#screen-settings). The zoom window, spectrum and XY plot also
-close with the × in their top right corner.
+Ways of looking at a capture, and of setting up how the screen looks. Switch the zoom
+window, XY plot and [spectrum](spectrum.md) on with the tool rail on the left or the
+**Tools** menu; each also closes with the × in its top right corner. What belongs to the
+screen or to one of these views is set with the icon in **its top left corner**: the
+sliders button opens its settings. A click beside them, the button again or Esc closes
+them. The scope screen has a second button beside it for
+[reference traces](#reference-traces).
 
 ## Pointer readout
 
@@ -19,10 +22,10 @@ A capture holds more detail than the screen shows at once. To look closer, **dra
 an area of the screen**: it appears enlarged in a zoom window, in time and in height. A
 flat drag zooms in time only. **Double click** goes back one step.
 
-You can also switch on **Zoom window** in the Views card and choose a **Factor** (×2 to ×200).
-Move the zoomed area by dragging the shaded part of the main screen, or the zoom window
-itself; the mouse wheel over the zoom window changes the factor. "Whole height" undoes
-a zoom in height.
+You can also open the **Zoom window** from the tool rail. Move the zoomed area by
+dragging the shaded part of the main screen, or the zoom window itself; the mouse wheel
+over the zoom window changes the factor. The sliders button in its top left corner has
+the **Factor** (×2 to ×200) and the height, where "Whole height" undoes a zoom in height.
 
 Zooming shows the samples already taken; it does not sample faster. It is most useful
 on a stopped capture.
@@ -32,7 +35,7 @@ on a stopped capture.
 ## Screen settings
 
 The sliders button in the top left corner of the scope screen opens everything about how
-the screen looks. A click beside it, the button again or Esc closes it.
+the screen looks.
 
 ![The screen settings, opened from the corner of the scope screen.](../images/screen-settings.png)
 
@@ -90,8 +93,12 @@ processor, so it needs no graphics acceleration.
 
 ![XY view of two filtered square waves 1/8 period apart, drawn as a phosphor screen.](../images/xy.png)
 
-Switch on **XY: CH1 against CH2** to draw CH1 across and CH2 up, with no time axis. Both
-channels must be on. Uses:
+Switch on the **XY plot** to draw CH1 across and CH2 up, with no time axis, in place of
+the scope screen. Both channels must be on. The sliders button in its top left corner
+has traces as lines or dots, the grid, the colours, the
+[phosphor screen](#phosphor-screen) and persistence (in XY every choice but Off shows
+the last 10 captures faintly); all but the phosphor screen are the same settings as the
+scope screen's. Uses:
 
 - the **phase** between two sine waves of the same frequency (a line means in phase, a
   circle 90°); the view also states by how much CH2 lags or leads CH1;
@@ -101,7 +108,7 @@ channels must be on. Uses:
 
 ### Phosphor screen
 
-With XY on, **Phosphor screen** draws as an analog scope would: brighter where the beam
+In the XY view's settings, **Phosphor screen** draws as an analog scope would: brighter where the beam
 moves slowly, and fading after the **Afterglow** time. **Replay the record** draws the
 capture or file on screen from start to end, again and again, at real time or slower.
 That is how pictures made of sound ("oscilloscope music") are meant to be watched; a
@@ -110,7 +117,8 @@ That is how pictures made of sound ("oscilloscope music") are meant to be watche
 ## Reference traces
 
 A reference is a saved trace drawn behind the live one, to compare before and after, or
-a good unit with a faulty one. In the **Reference traces** box:
+a good unit with a faulty one. The button with a jagged line, beside the screen settings
+button in the top left corner of the scope screen, opens them:
 
 - **Keep screen** keeps the capture on screen as a reference;
 - **Load…** (also **Open** → Load references…) loads one or more saved CSV captures;
