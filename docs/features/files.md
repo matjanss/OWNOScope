@@ -54,6 +54,13 @@ for jobs you do repeatedly, and used by the
 | NumPy (`.npy`) | A 64-bit array, one row per sample, the same columns (`numpy.load`) |
 | WAV (`.wav`) | 16 bits, one sound channel per scope channel, at the real sample rate; full scale is the furthest the converter reaches from 0 V at that range |
 | Oszi (`.oszi`) | For Oszi Waveform Analyzer |
+| VCD (`.vcd`) | For GTKWave and other logic viewers: each channel as a wire (0 and 1) and as a real number (its voltage), times in nanoseconds from the first sample |
+| sigrok session (`.sr`) | For PulseView and `sigrok-cli`: logic channels `CH1`, `CH2` and analog channels `CH1_V`, `CH2_V` |
+
+The 0 and 1 of the last two are made with the decoder's
+[thresholds](decoding.md#thresholds). A channel with no signal to tell them from, such
+as a steady one, has only its voltage; if the other channel is exported, sigrok then
+numbers the logic channels from it alone.
 
 Other lists have their own save buttons: decoder results, trend and histogram, logger,
 Bode points, spectrogram, jitter values and power harmonics.

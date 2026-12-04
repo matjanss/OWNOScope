@@ -13,6 +13,8 @@ on FreeBSD.
   set `OWNOSCOPE_LIVE=1` to use the real scope).
 - Before committing: `cargo fmt`, `cargo clippy --all-targets`, `cargo test`
   (includes headless drawing of the whole window)
+- After changing a decoder or the VCD / `.sr` export: `cargo test sigrok -- --ignored`
+  (needs `sigrok-cli`)
 - On the scope without the window: `--autoset`, `--selftest`, `--scpi`, `--mcp`,
   `--trigger-check`, `--calibrate`, `--calibrate-gain <ch> <volts>`
   (both change the user's calibration files; the first needs the inputs disconnected,
@@ -50,7 +52,7 @@ on FreeBSD.
   `src/spectrum.rs` FFT, held spectra, quality; `src/decode.rs` logic thresholds and
   UART, `src/decode/` I2C, SPI, CAN (also FD), LIN, 1-Wire, K-line, smartcard, USB,
   infrared, magnetic stripe, PN532 frames (from CAN on they share `events.rs`) and
-  `split.rs` (one wire seen from both ends), `stack.rs` (Modbus, NMEA, AT and MIDI
+  `split.rs` (one wire seen from both ends), `quadrature.rs`, `ps2.rs`, `wiegand.rs`, `stack.rs` (Modbus, NMEA, AT and MIDI
   messages read from the UART's characters); `src/levels.rs` the signal's two levels,
   for thresholds and trigger levels (a spike must not move them);
   `src/persistence.rs` counts behind persistence
@@ -137,7 +139,7 @@ commands over USB serial; commands in its README. In that folder: `pio test -e n
   belong to the PSRAM.
 - Uploaded and checked 2026-11-29; uploaded again 2026-11-30 with the `can`, `lin` and
   `onewire` commands, and on 2026-12-03 with room for patterns of 4000 changes.
-- `--bench` has 153 tests (about 9 min; 152 of 153 passed on 2026-12-04 with the
+- `--bench` has 161 tests (8 added on 2026-12-04 and not yet run). It had 153 (about 9 min; 152 of 153 passed on 2026-12-04 with the
   scrollback switched on by hand in `headless::Session::start`, then the one failure was
   fixed). Once "scpi over tcp" and once "auto ranging" were marginal.
   With a probe off the generator (once on the probe compensation output) the cases of

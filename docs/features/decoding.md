@@ -209,6 +209,32 @@ field. Use roll mode, or a slow timebase with Single, so that a whole swipe is o
 screen. Checked on recordings of real cards and with the test generator, not yet with a
 head on this scope.
 
+## Quadrature encoder
+
+The two lines of a rotary or linear encoder. Choose the channel of **Line A**; B is on
+the other. Every edge of either line is one count, four to a period, and going forward
+means that A changes before B. A box covers each stretch in one direction, with its
+counts and its speed in counts a second. The status line gives the count of what is on
+screen (forward less back), the last direction and speed and, with **Pulses per turn**
+(of one line) filled in, rpm. The count starts anew with each capture: what happens
+between captures is not seen. "missed" means both lines changed between two samples:
+choose a faster timebase.
+
+## PS/2
+
+A keyboard or mouse and its computer. Choose the **Clock** channel; data is on the other.
+Each byte is shown with its parity checked. Bytes from the device are named as keys of
+scan code set 2 ("A down", "Up up") and as the usual answers; bytes from the computer
+(it first holds the clock low) are marked **host** and named as commands. A mouse's
+movement bytes are given as they are.
+
+## Wiegand
+
+A card reader's two lines, resting high, with a low pulse on **D0** for a zero and on
+D1 for a one. Messages of 26 and 34 bits are shown as **facility** and **card** number
+(decimal) with their parity checked; other lengths as their bits. A message needs 20 to
+70 ms: choose a timebase that holds it, such as 10 ms/div, and Normal or Single.
+
 ## PN532 frames
 
 With **Read as PN532 frames** on, the bytes read by the UART, I2C or SPI decoder are

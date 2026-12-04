@@ -304,6 +304,18 @@ not wait for it.
 
 <!-- added per feature below -->
 
+### Quadrature, PS/2, Wiegand, VCD and sigrok export (run 38, 2026-12-04)
+Checked by unit and headless tests, and against `sigrok-cli` 0.7.2 on made-up signals
+(`cargo test sigrok -- --ignored`): UART, I2C, SPI from the demo; PS/2 (device to host),
+Wiegand 26, Modbus RTU and MIDI. sigrok's PS/2 decoder reports a frame only at the next
+clock edge and reads that next frame a bit late. **The bench was not run** (a window of
+the program held the scope).
+- [ ] `./target/release/ownoscope --bench quadrature`, `ps2`, `wiegand` (played by the
+      generator), then the whole bench (see run 37 below)
+- [ ] A real encoder, keyboard or mouse, or card reader, if there is one (PS/2 and
+      Wiegand are 5 V: ×1 probes are fine)
+- [ ] Export a capture as VCD and open it in GTKWave; as `.sr` and open it in PulseView
+
 ### Thresholds, message layers, one drag handle (run 37, 2026-12-04)
 Checked by unit and headless tests and a demo screenshot. **The bench was not run**: a
 window of the program held the scope.
