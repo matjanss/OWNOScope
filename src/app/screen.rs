@@ -1,5 +1,6 @@
 //! The scope screen: grid, traces, markers and mouse handling.
 
+use super::corner::{self, Corner};
 use super::theme::RADIUS_CARD;
 use super::*;
 use crate::lang::{fill, tr};
@@ -269,8 +270,10 @@ impl OscApp {
         painter.add(egui::Shape::convex_polygon(tri, pal.trigger, Stroke::NONE));
 
         let corner = pos2(plot.left() + FLAG.x + 8.0, plot.top() + 12.0);
-        let taken = self.graph_button(ui, corner);
-        self.screen_chips(&clip, plot, taken + 6.0);
+        let beside = corner + vec2(corner::SIZE.x + 4.0, 0.0);
+        self.corner_button(ui, corner, Corner::Screen);
+        self.corner_button(ui, beside, Corner::References);
+        self.screen_chips(&clip, plot, beside.x - corner.x + corner::SIZE.x + 6.0);
 
         let moving = matches!(self.drag, Some(Drag::Zoom(_) | Drag::Area(_)));
         // Not in a saved picture of the window, wherever the pointer happens to rest.

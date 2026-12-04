@@ -115,67 +115,67 @@ impl OscApp {
         }
     }
 
-    pub(super) fn references_box(&mut self, ui: &mut Ui) {
+    /// What the popup of the reference traces holds.
+    pub(super) fn reference_rows(&mut self, ui: &mut Ui) {
         let pal = self.ui_pal();
-        ui_kit::card(ui, pal, "Reference traces", RichText::new(tr("Reference traces")).semibold(), cfg!(test), |ui| {
-            let free = self.references.len() < MAX;
+        ui_kit::title(ui, tr("Reference traces"));
+        let free = self.references.len() < MAX;
+        ui.horizontal(|ui| {
+            let can_keep = free && self.frame.is_some();
+            if ui
+                .add_enabled(can_keep, egui::Button::new(tr("Keep screen")))
+                .on_hover_text(tr("Keep the capture on screen as a reference"))
+                .clicked()
+                && let Some(f) = self.frame.clone()
+            {
+                self.add_reference(None, f);
+            }
+            if ui
+                .add_enabled(free, egui::Button::new(tr("Load…")))
+                .on_hover_text(tr("One or more saved CSV captures"))
+                .clicked()
+            {
+                self.load_references();
+            }
+        });
+        let (mut remove, mut save) = (None, None);
+        let colours = self.ui_pal().references;
+        for (i, r) in self.references.iter_mut().enumerate() {
             ui.horizontal(|ui| {
-                let can_keep = free && self.frame.is_some();
-                if ui
-                    .add_enabled(can_keep, egui::Button::new(tr("Keep screen")))
-                    .on_hover_text(tr("Keep the capture on screen as a reference"))
-                    .clicked()
-                    && let Some(f) = self.frame.clone()
+                ui_kit::toggle(ui, pal, &mut r.shown).on_hover_text(tr("Show"));
+                let edit = egui::TextEdit::singleline(&mut r.name).desired_width(100.0).char_limit(40);
+                ui.add(edit.text_color(colours[r.colour]));
+                let mut compared = self.compare == Some(r.colour);
+                if ui_kit::chip(ui, pal, &mut compared, "Δ")
+                    .on_hover_text(tr(
+                        "Show the difference from this reference: the trace, its largest and RMS value, \
+                                 and how much leaves the room set in the mask test",
+                    ))
+                    .changed()
                 {
-                    self.add_reference(None, f);
+                    self.compare = compared.then_some(r.colour);
                 }
-                if ui
-                    .add_enabled(free, egui::Button::new(tr("Load…")))
-                    .on_hover_text(tr("One or more saved CSV captures"))
-                    .clicked()
-                {
-                    self.load_references();
+                if ui.small_button(tr("Save…")).clicked() {
+                    save = Some(i);
+                }
+                if ui.small_button("×").on_hover_text(tr("Remove")).clicked() {
+                    remove = Some(i);
                 }
             });
-            let (mut remove, mut save) = (None, None);
-            let colours = self.ui_pal().references;
-            for (i, r) in self.references.iter_mut().enumerate() {
-                ui.horizontal(|ui| {
-                    ui_kit::toggle(ui, pal, &mut r.shown).on_hover_text(tr("Show"));
-                    let edit = egui::TextEdit::singleline(&mut r.name).desired_width(100.0).char_limit(40);
-                    ui.add(edit.text_color(colours[r.colour]));
-                    let mut compared = self.compare == Some(r.colour);
-                    if ui_kit::chip(ui, pal, &mut compared, "Δ")
-                        .on_hover_text(tr(
-                            "Show the difference from this reference: the trace, its largest and RMS value, \
-                                 and how much leaves the room set in the mask test",
-                        ))
-                        .changed()
-                    {
-                        self.compare = compared.then_some(r.colour);
-                    }
-                    if ui.small_button(tr("Save…")).clicked() {
-                        save = Some(i);
-                    }
-                    if ui.small_button("×").on_hover_text(tr("Remove")).clicked() {
-                        remove = Some(i);
-                    }
-                });
-            }
-            if let Some(i) = save {
-                let f = self.references[i].frame.clone();
-                let name = format!("{}.csv", self.references[i].name.replace(['/', '\\'], "_"));
-                self.save_text(export::to_csv(&f, &f.settings), &name);
-            }
-            if let Some(i) = remove {
-                let gone = self.references.remove(i).colour;
-                self.compare = self.compare.filter(|&c| c != gone);
-            }
-            let note = match self.references.len() {
-                0 => tr("Up to eight, gone when the program closes unless saved.").to_string(),
-                n => fill(tr("{} of {}. Gone when the program closes unless saved."), &[&n, &MAX]),
-            };
-            ui.label(RichText::new(note).weak().small());
-        });
+        }
+        if let Some(i) = save {
+            let f = self.references[i].frame.clone();
+            let name = format!("{}.csv", self.references[i].name.replace(['/', '\\'], "_"));
+            self.save_text(export::to_csv(&f, &f.settings), &name);
+        }
+        if let Some(i) = remove {
+            let gone = self.references.remove(i).colour;
+            self.compare = self.compare.filter(|&c| c != gone);
+        }
+        let note = match self.references.len() {
+            0 => tr("Up to eight, gone when the program closes unless saved.").to_string(),
+            n => fill(tr("{} of {}. Gone when the program closes unless saved."), &[&n, &MAX]),
+        };
+        ui.label(RichText::new(note).weak().small());
     }
 }

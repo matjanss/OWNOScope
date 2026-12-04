@@ -39,7 +39,7 @@ already. In this order:
         menus, drop-down lists of `pick`, tooltips are fine as they are) and give those
         with text close to the edge the same
       - look at pictures of them, and check that the screen's popup still fits at 900×560
-- [ ] Settings icon on the spectrum, top left (SW): `icons::SLIDERS` opening a popup, made
+- [x] Settings icon on the spectrum, top left (SW): `icons::SLIDERS` opening a popup, made
       as run 32's (`graph_button` in `src/app/display.rs`, `ui_kit::popup_below`;
       `OWNOSCOPE_GRAPH` there for pictures, this one needs its like). Move the spectrum's
       settings from the **Views** card of the inspector (`spectrum_rows` in
@@ -59,17 +59,17 @@ already. In this order:
         or move the span
       - translations, headless tests (also that the popup's controls work by clicking),
         `docs/features/spectrum.md`, `docs/overview.md`, pictures (`tools/docshots.py`)
-- [ ] Settings icon on the XY view (SW), top left: phosphor screen with afterglow,
+- [x] Settings icon on the XY view (SW), top left: phosphor screen with afterglow,
       brightness and replay (`phosphor_rows` in `src/app/replay.rs`), and what else of
       the screen's looks the XY view uses (see `xy_view` in `src/app/views.rs`: grid,
       persistence). The XY view takes the scope screen's place, so without this its
       settings would have no home
-- [ ] Settings icon on the zoom window (SW), top left: factor, height with "Whole
+- [x] Settings icon on the zoom window (SW), top left: factor, height with "Whole
       height", and the two hints (drag to zoom, double click to go back; move by dragging,
       wheel for the factor). A click or drag on the icon must not move the zoomed part.
       The drag-to-zoom hint is wanted before the window is open too: add it to the rail's
       tooltip for the zoom window
-- [ ] Reference traces behind their own icon on the scope screen (SW), right of the
+- [x] Reference traces behind their own icon on the scope screen (SW), right of the
       settings icon, opening its own popup (user, 2026-12-04): `references_box` in
       `src/app/references.rs` (keep screen, load, each one's switch, name, Δ, save,
       remove, the note); "Load references…" in the Open menu stays
@@ -80,7 +80,7 @@ already. In this order:
       - the channel labels move right of both icons, also on a narrow screen; a click or
         drag on the icon takes hold of nothing on the screen
       - typing a name, and the Save and Load file dialogs, must not close the popup
-- [ ] Remove the Display tab (SW): `Tab::Display`, `views_box`, `OWNOSCOPE_TAB=display`,
+- [x] Remove the Display tab (SW): `Tab::Display`, `views_box`, `OWNOSCOPE_TAB=display`,
       its translations; the tests that go through it, with a width check for the popups
       in all languages in place of what `nothing_widens_the_inspector` did for these
       cards; `docs/overview.md`, `docs/features/display.md`, `spectrum.md` and every

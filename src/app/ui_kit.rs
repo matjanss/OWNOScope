@@ -795,17 +795,23 @@ pub(super) fn dots_button(ui: &mut Ui, pal: &Palette, tip: &str) -> Response {
 /// The menu that a `dots_button` opens, under it; it stays open while its controls
 /// are used.
 pub(super) fn popup(button: &Response, body: impl FnOnce(&mut Ui)) {
-    menu(button, Align2::RIGHT_TOP, button.rect.right_bottom(), body);
+    menu(button, Align2::RIGHT_TOP, button.rect.right_bottom(), true, body);
 }
 
-/// Like `popup`, to the right of the button: for one at the left of its block.
-pub(super) fn popup_below(button: &Response, body: impl FnOnce(&mut Ui)) {
-    menu(button, Align2::LEFT_TOP, button.rect.left_bottom(), body);
+/// A popup of settings to the right of its button, below or over it, with controls
+/// that look as they do elsewhere in the window and not as the lines of a menu.
+pub(super) fn settings_popup(button: &Response, upwards: bool, body: impl FnOnce(&mut Ui)) {
+    let (pivot, at) = if upwards {
+        (Align2::LEFT_BOTTOM, button.rect.left_top())
+    } else {
+        (Align2::LEFT_TOP, button.rect.left_bottom())
+    };
+    menu(button, pivot, at, false, body);
 }
 
 /// Like `popup`, over the button: for one at the bottom of the window.
 pub(super) fn popup_above(button: &Response, body: impl FnOnce(&mut Ui)) {
-    menu(button, Align2::LEFT_BOTTOM, button.rect.left_top(), body);
+    menu(button, Align2::LEFT_BOTTOM, button.rect.left_top(), true, body);
 }
 
 /// Which button's menu is open.
@@ -815,17 +821,28 @@ fn open_menu_id() -> egui::Id {
 
 /// Open the menu of `button` as a click on it would.
 pub(super) fn open_menu(button: &Response) {
-    button.ctx.data_mut(|d| d.insert_temp(open_menu_id(), button.id));
+    button.ctx.data_mut(|d| {
+        d.remove::<u64>(button.id.with("drawn"));
+        d.insert_temp(open_menu_id(), button.id);
+    });
 }
 
 /// A menu of controls that `button` opens and closes, as is a click beside it.
 ///
 /// Not an `egui::Popup`: egui keeps one of those open at a time, so a drop-down in the
 /// menu would close the menu.
-fn menu(button: &Response, pivot: Align2, at: egui::Pos2, body: impl FnOnce(&mut Ui)) {
+fn menu(button: &Response, pivot: Align2, at: egui::Pos2, lines: bool, body: impl FnOnce(&mut Ui)) {
     let ctx = button.ctx.clone();
     let open_id = open_menu_id();
     let list_id = button.id.with("had a list");
+    let drawn_id = button.id.with("drawn");
+    let pass = ctx.cumulative_pass_nr();
+    // A button that was gone for a while (its view closed) comes back without its menu.
+    let gone = ctx.data(|d| d.get_temp::<u64>(drawn_id)).is_some_and(|last| last + 1 < pass);
+    if gone && ctx.data(|d| d.get_temp::<egui::Id>(open_id)) == Some(button.id) {
+        ctx.data_mut(|d| d.remove::<egui::Id>(open_id));
+    }
+    ctx.data_mut(|d| d.insert_temp(drawn_id, pass));
     let mut open = ctx.data(|d| d.get_temp::<egui::Id>(open_id)) == Some(button.id);
     if button.clicked() {
         open = !open;
@@ -841,16 +858,24 @@ fn menu(button: &Response, pivot: Align2, at: egui::Pos2, body: impl FnOnce(&mut
     if !open {
         return;
     }
+    // The lines of a menu are as wide as the menu.
+    let layout = if lines {
+        egui::Layout::top_down_justified(egui::Align::Min)
+    } else {
+        egui::Layout::top_down(egui::Align::Min)
+    };
     let shown = egui::Area::new(button.id.with("menu"))
         .order(egui::Order::Foreground)
         .pivot(pivot)
         .fixed_pos(at)
-        .layout(egui::Layout::top_down_justified(egui::Align::Min))
+        .layout(layout)
         .show(&ctx, |ui| {
-            egui::containers::menu::menu_style(ui.style_mut());
+            if lines {
+                egui::containers::menu::menu_style(ui.style_mut());
+            }
             egui::Frame::popup(ui.style()).inner_margin(egui::Margin::same(POPUP_MARGIN)).show(ui, |ui| {
                 ui.set_min_width(230.0);
-                ui.set_max_width(320.0);
+                ui.set_max_width(if lines { 320.0 } else { f32::INFINITY });
                 body(ui);
             });
         });

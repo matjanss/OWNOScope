@@ -55,6 +55,9 @@ Ein Kanal ist übersteuert: größeren Bereich wählen.
 A chart and histogram of one reading over the triggered captures
 Diagramm und Histogramm eines Messwerts über die getriggerten Erfassungen
 
+A part of the screen enlarged under it.\nOr drag over an area of the screen to zoom into it, double click to go back.
+Ein vergrößerter Ausschnitt des Bildschirms darunter.\nOder einen Bereich des Bildschirms mit der Maus aufziehen, um ihn zu vergrößern; Doppelklick geht zurück.
+
 A peak must rise
 Eine Spitze muss herausragen um
 
@@ -274,6 +277,12 @@ Auf dessen Sync erfassen
 Self-test on both outputs
 Selbsttest mit beiden Ausgängen
 
+Spectrum settings
+Einstellungen des Spektrums
+
+The XY view shows the last 10 captures faintly, whichever is chosen.
+Die XY-Darstellung zeigt bei jeder Wahl die letzten 10 Aufnahmen schwach.
+
 The test generator drives its second output like the first: with that one on CH2 the sweep should read 0 dB and 0° at every frequency
 Der Testgenerator gibt auf seinem zweiten Ausgang dasselbe aus wie auf dem ersten: liegt dieser an CH2, sollte der Sweep bei jeder Frequenz 0 dB und 0° messen
 
@@ -429,9 +438,6 @@ Zuerst CH1 und CH2 abklemmen oder beide Eingänge auf 0 V halten.
 
 Disconnect everything from CH1 and CH2 first, and let the scope warm up.
 Zuerst alles von CH1 und CH2 abklemmen und das Oszilloskop warm werden lassen.
-
-Display
-Anzeige
 
 Dots
 Punkte
@@ -1795,9 +1801,6 @@ Wert (hex)
 Video
 Video
 
-Views
-Ansichten
-
 Voltage RMS
 Spannung effektiv
 
@@ -1852,8 +1855,8 @@ XY braucht beide Kanäle ein
 XY plot
 XY-Diagramm
 
-XY: CH1 against CH2
-XY: CH1 gegen CH2
+XY settings
+Einstellungen der XY-Darstellung
 
 Zero line
 Nulllinie
@@ -1866,6 +1869,9 @@ Zone
 
 Zoom FFT (chirp-Z): the span is computed at every pixel, so a peak and its level read finely. Two frequencies must still be as far apart as before to show as two
 Zoom-FFT (Chirp-Z): der Bereich wird für jeden Bildpunkt berechnet, so lesen sich eine Spitze und ihr Pegel fein. Zwei Frequenzen müssen weiterhin so weit auseinander liegen, um als zwei zu erscheinen
+
+Zoom settings
+Einstellungen des Zoomfensters
 
 Zoom window
 Zoomfenster
@@ -2431,9 +2437,6 @@ Das Spektrum unter dem Bildschirm
 
 CH1 against CH2
 CH1 gegen CH2
-
-A part of the screen enlarged under it
-Ein Ausschnitt des Bildschirms, darunter vergrößert
 
 Trend…
 Trend…

@@ -1,5 +1,6 @@
 //! The extra views: XY plot, zoom window and spectrum.
 
+use super::corner::{self, Corner};
 use super::display::draw_dots;
 use super::screen::draw_trace;
 use super::spectrum_cache::Of;
@@ -132,6 +133,9 @@ fn nice_step(v: f64) -> f64 {
     let ten = 10f64.powf(v.log10().floor());
     [1.0, 2.0, 5.0, 10.0].into_iter().map(|m| m * ten).find(|&s| s >= v * 0.999).unwrap_or(ten * 10.0)
 }
+
+/// Room an icon in the top left corner of a view takes from what is written there.
+const ICON_ROOM: f32 = corner::SIZE.x + 6.0;
 
 /// Side of the button that closes a view.
 const CLOSE: f32 = 18.0;
@@ -282,7 +286,8 @@ impl OscApp {
                 label.push_str(&format!("   {name} {}/div", fmt_si(cs.vdiv() / height, cs.unit())));
             }
         }
-        pal.overlay_box(&clip, plot.left_top() + vec2(6.0, 6.0), Align2::LEFT_TOP, &label, pal.text);
+        pal.overlay_box(&clip, plot.left_top() + vec2(6.0 + ICON_ROOM, 6.0), Align2::LEFT_TOP, &label, pal.text);
+        self.corner_button(ui, plot.left_top() + vec2(6.0, 6.0), Corner::Zoom);
 
         // Drag to pan, wheel to change the factor, double click to go back.
         if resp.dragged() {
@@ -305,6 +310,44 @@ impl OscApp {
                 self.s.zoom_factor = next.unwrap_or(now);
                 self.scroll_acc = 0.0;
             }
+        }
+    }
+
+    /// What the popup of the zoom window holds.
+    pub(super) fn zoom_rows(&mut self, ui: &mut Ui) {
+        let pal = self.ui_pal();
+        let column = ui_kit::column(ui, &[tr("Factor"), tr("Height")]);
+        let s = &mut self.s;
+        ui_kit::line(ui, pal, column, tr("Factor"), |ui| {
+            ui_kit::pick(ui, "zoomf", 80.0, &mut s.zoom_factor, &ZOOMS, |z| factor_text(*z));
+        });
+        ui_kit::line(ui, pal, column, tr("Height"), |ui| {
+            ui.label(factor_text(s.zoom_height));
+            if ui.add_enabled(s.zoom_height > 1.0, egui::Button::new(tr("Whole height"))).clicked() {
+                (s.zoom_height, s.zoom_middle) = (1.0, 0.0);
+            }
+        });
+        for hint in [
+            tr("Move it by dragging the shaded part or the zoom screen; the wheel there changes the factor."),
+            tr("Drag over an area of the screen to zoom into it, double click to go back."),
+        ] {
+            ui.label(RichText::new(hint).weak().small());
+        }
+    }
+
+    /// What the popup of the XY view holds.
+    pub(super) fn xy_rows(&mut self, ui: &mut Ui) {
+        let words = [tr("Traces"), tr("Persistence"), tr("Grid"), tr("Colours")];
+        let column = ui_kit::column(ui, &words);
+        self.look_rows(ui, column);
+        ui.separator();
+        self.phosphor_rows(ui);
+        // The phosphor screen has its own afterglow.
+        if !self.s.xy_phosphor {
+            ui.separator();
+            self.persistence_row(ui, column);
+            let note = tr("The XY view shows the last 10 captures faintly, whichever is chosen.");
+            ui.label(RichText::new(note).weak().small());
         }
     }
 
@@ -357,10 +400,15 @@ impl OscApp {
             }
             None => tr("XY needs both channels switched on").into(),
         };
-        pal.overlay_box(&clip, plot.left_top() + vec2(6.0, 6.0), Align2::LEFT_TOP, &label, pal.text);
+        // The icon is in the view's corner; where the figure reaches there, its name
+        // moves aside.
+        let icon = rect.min + vec2(8.0, 8.0);
+        let left = (plot.left() + 6.0).max(icon.x + ICON_ROOM);
+        pal.overlay_box(&painter, pos2(left, plot.top() + 6.0), Align2::LEFT_TOP, &label, pal.text);
         if let Some(text) = self.frame.as_ref().and_then(|f| xy_phase_text(f, self.span())) {
             pal.overlay_box(&clip, plot.left_bottom() + vec2(6.0, -6.0), Align2::LEFT_BOTTOM, &text, pal.text);
         }
+        self.corner_button(ui, icon, Corner::Xy);
     }
 
     /// The part of a capture's chosen channel that the spectrum is about.
@@ -494,11 +542,19 @@ impl OscApp {
     }
 
     pub(super) fn spectrum_view(&mut self, ui: &mut Ui) {
+        if let Some(at) = self.spectrum_plot(ui) {
+            self.corner_button(ui, at, Corner::Spectrum);
+        }
+    }
+
+    /// The spectrum itself. Returns the place of its icon.
+    fn spectrum_plot(&mut self, ui: &mut Ui) -> Option<Pos2> {
         let linear = self.s.fft_linear;
         // Linear labels such as "500 mV" need more room.
         let margin = if linear { 54.0 } else { 42.0 };
         let pal = self.screen_pal();
-        let Some((painter, plot, resp)) = plot_area(ui, pal, vec2(margin, 6.0)) else { return };
+        let (painter, plot, resp) = plot_area(ui, pal, vec2(margin, 6.0))?;
+        let icon = plot.left_top() + vec2(6.0, 6.0);
         let plot = Rect::from_min_max(plot.min, plot.max - vec2(0.0, 14.0));
         // The phases get the lower part, over the same frequencies.
         let (plot, phases) = if self.s.fft_phase && plot.height() > 120.0 {
@@ -515,7 +571,8 @@ impl OscApp {
         let colour = colours.ch(source.min(1));
         let Some((spec, unit)) = self.spectrum() else {
             pal.overlay_box(&painter, plot.center(), Align2::CENTER_CENTER, tr("No signal for the spectrum"), colour);
-            return;
+            // Another source may have one.
+            return Some(icon);
         };
         let (from, until) = self.spectrum_edges(spec.max_hz());
         let span = until - from;
@@ -620,8 +677,13 @@ impl OscApp {
         let quality = self.s.fft_quality.then(|| self.quality_text()).flatten();
         let title_size = pal.overlay_size(&clip, &title);
         let quality_size = quality.as_ref().map_or(egui::Vec2::ZERO, |t| pal.overlay_size(&clip, t));
-        let below_title = 6.0 + title_size.y + 3.0;
-        let quality_top = if title_size.x + quality_size.x + 18.0 <= plot.width() { 6.0 } else { below_title };
+        // The icon is top left: a title that reaches there goes under it.
+        let under_icon = 6.0 + corner::SIZE.y + 3.0;
+        let title_top = if title_size.x + ICON_ROOM + 12.0 <= plot.width() { 6.0 } else { under_icon };
+        let below_title = (title_top + title_size.y + 3.0).max(under_icon);
+        // Beside the title and the icon where there is room.
+        let beside_title = title_top == 6.0 && title_size.x + quality_size.x + ICON_ROOM + 18.0 <= plot.width();
+        let (quality_left, quality_top) = if beside_title { (6.0 + ICON_ROOM, 6.0) } else { (6.0, below_title) };
         let marked = spec.markable(COMPONENTS, self.s.fft_excursion);
         if let Some(strongest) = marked.first() {
             if self.s.fft_limit_line {
@@ -686,9 +748,10 @@ impl OscApp {
             pal.overlay_box(&clip, at, Align2::RIGHT_TOP, &text, pal.delay);
         }
         if let Some(text) = &quality {
-            pal.overlay_box(&clip, plot.left_top() + vec2(6.0, quality_top), Align2::LEFT_TOP, text, pal.text);
+            let at = plot.left_top() + vec2(quality_left, quality_top);
+            pal.overlay_box(&clip, at, Align2::LEFT_TOP, text, pal.text);
         }
-        pal.overlay_box(&clip, plot.right_top() + vec2(-6.0, 6.0), Align2::RIGHT_TOP, &title, colour);
+        pal.overlay_box(&clip, plot.right_top() + vec2(-6.0, title_top), Align2::RIGHT_TOP, &title, colour);
 
         if self.s.fft_cursors {
             let hz = self.s.fft_cursor;
@@ -779,6 +842,7 @@ impl OscApp {
             let at = plot.right_bottom() - vec2(6.0, 18.0_f32.max(taken_below + 6.0));
             pal.overlay_box(&clip, at, Align2::RIGHT_BOTTOM, &text, pal.cursor);
         }
+        Some(icon)
     }
 
     /// The phase of each frequency found, as a stem from 0°.
