@@ -41,6 +41,7 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
       - memory only, not disk: samples kept as raw bytes, 256 MB at most (about 20 min of
         two continuous channels)
       - history that survives setting changes, each stretch with its own settings
+      - a setting in the preferences switches it on and off (user, 2026-12-04)
       If it does not fit one session, commit what works and leave the rest as items here.
 
 ### Runs 37 to 42: from the brainstorm (not yet agreed in detail)
@@ -55,6 +56,11 @@ rewind buffer" is run 36.
 next run" starts with that discussion for these runs.
 
 ### Run 37: automatic thresholds, protocol stacking
+- [ ] One kind of divider (user, 2026-12-04; already agreed, no discussion needed).
+      Resizing the side panel (CH1/CH2 settings) shows a long white vertical line
+      between the screen and the panel; resizing the screen against the spectrum shows
+      a short green horizontal handle. Use one for both: the short green handle, which
+      the user prefers
 - [ ] Automatic threshold and trigger level from the histogram of the two levels [7].
       Today decoders take the middle between lowest and highest sample (`digitize` in
       `src/decode.rs`), so one tall spike spoils it; auto set and auto ranging set the
