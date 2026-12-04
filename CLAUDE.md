@@ -236,6 +236,13 @@ saved data or needs a generator upload.
 - FreeBSD 15.1 (virtual machine, scope passed through, 2026-12-01): no kernel driver
   takes the scope; nodes are root-only; a libusb claim with automatic driver detach is
   refused to other users, so `src/usb.rs` claims plainly first. The FPGA upload works.
+- Short pulses in Normal mode at 5 and 50 ms/div (2026-12-05, 200 ns to 300 µs): with
+  peak detect the scope's and the program's trigger (scrollback) caught every one, edge
+  and pulse-width. Without it, pulses shorter than a sample (10 and 100 µs there) are
+  caught by chance, except by the scope's pulse-width trigger, which caught all of them
+  though the trace mostly does not show them. With the scope's edge trigger the program
+  drops captures whose edge is not in the samples (`make_frame`, `trusted`), so that
+  case says nothing about the scope's comparator.
 
 ## Not yet verified
 - The ARM Linux package on a Raspberry Pi.
