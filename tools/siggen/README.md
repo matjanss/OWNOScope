@@ -89,6 +89,19 @@ they play with interrupts off; longer ones can jitter by a few microseconds. The
 rest between repetitions is only good to about a millisecond. Pulses measured 25 to
 50 ns longer than asked for.
 
+## A signal for the digital phosphor
+
+`phosphor.py` makes a pulse train that is mostly steady, with long and short pulses now
+and then and a rare glitch, the same on both channels, repeating every 9 ms. From the
+repository's root:
+
+    ownoscope --siggen "$(tools/siggen/phosphor.py)"
+    ownoscope --siggen off      # stop
+
+On the scope: 5 µs/div, both channels 1 V/div DC ×1, CH1 at +1 and CH2 at −3 divisions,
+CH2 low-pass 100 kHz, trigger CH1 rising at 1.6 V (Auto); digital phosphor on,
+Temperature, decay 2 s (raise brightness or decay if the glitch is too faint).
+
 ## Layout
 
 - `lib/siggen/` waveform encoders and command parsing (portable, tested on the PC)
