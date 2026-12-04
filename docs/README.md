@@ -23,7 +23,7 @@ New to the program? Read [Installation](installation.md), then
 | [Triggers](features/triggers.md) | Edge, pulse, slope, video, external, alternate and software triggers, multi port |
 | [The screen and its views](features/display.md) | Zoom, persistence, XY, phosphor screen, reference traces, colours and languages |
 | [Measurements and math](features/measurements.md) | Readings, statistics, cursors, delay, trend, frequency counter, math traces |
-| [Spectrum](features/spectrum.md) | FFT, held spectra, quality readings, channel power, zoom FFT, spectrogram |
+| [Spectrum](features/spectrum.md) | FFT, held spectra, quality readings, channel power, zoom FFT, spectrogram (flat and 3D) |
 | [Bode plot](features/bode.md) | Gain and phase over frequency, sweep generators, probe and cable correction |
 | [Signal analysis](features/signal-analysis.md) | Eye diagram, jitter, power and mains harmonics |
 | [Protocol decoding](features/decoding.md) | UART, I2C, SPI, CAN, LIN and more |

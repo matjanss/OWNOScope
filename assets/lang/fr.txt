@@ -2579,3 +2579,42 @@ Green
 Vert
 Persistence is off with digital phosphor.
 La persistance est désactivée avec le phosphore numérique.
+
+Flat
+À plat
+
+Spectrogram settings
+Réglages du spectrogramme
+
+Frequencies
+Fréquences
+
+Draw as
+Dessin
+
+Logarithmic
+Logarithmique
+
+Surface
+Surface
+
+Mesh
+Maillage
+
+Reset view
+Vue d’origine
+
+Fire
+Feu
+
+Viridis
+Viridis
+
+Rainbow
+Arc-en-ciel
+
+{} s before the newest
+{} s avant la plus récente
+
+Drag to turn, Shift-drag or right-drag to move, wheel to zoom, double click to reset. Click to hold the cursor.
+Glisser pour tourner, Maj-glisser ou bouton droit pour déplacer, molette pour zoomer, double clic pour revenir. Un clic fige le curseur.

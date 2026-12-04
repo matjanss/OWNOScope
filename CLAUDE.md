@@ -79,6 +79,8 @@ on FreeBSD.
   (only the test generator tried on hardware); `src/generator.rs` the signal generator over serial (used by
   the sweep and the bench)
 - `src/measure.rs` measurements and delay between edges (with statistics)
+- `src/surface.rs` the spectrogram in three dimensions (pure: camera, back-to-front
+  order, triangles; `src/app/spectrogram_window.rs` draws axes and cursor)
 - `src/spectrogram.rs`, `src/eye.rs` (bit clock recovery), `src/jitter.rs`,
   `src/power.rs` pure parts of the analysis windows (zoom FFT is in `spectrum.rs`).
   The record's first samples, left of the screen, can be junk: take

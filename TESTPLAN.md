@@ -300,6 +300,23 @@ not wait for it.
 
 <!-- added per feature below -->
 
+### 3D spectrogram (run 34, 2026-12-04)
+Tried with the demo signal in screenshots and by simulated mouse input in the tests; not
+with the scope (a window of the program held it) and not by a person.
+- [ ] "3D" in the spectrogram window with a real signal (a square wave whose frequency is
+      stepped shows harmonics): whether the surface reads well, also "Within the capture"
+- [ ] With the mouse: turning, Shift and right drag, the wheel (the window must not
+      scroll), double click, pointing and holding the cursor; also in the window of its
+      own, not only inside the main window
+- [ ] Whether the direction of dragging and the speed of the wheel feel right, and
+      whether time should run the other way (newest is in front)
+- [ ] The five colour schemes, the three ways of drawing, logarithmic frequencies, a
+      light screen; whether the axis labels stay readable at every angle
+- [ ] Take `docs/images/spectrogram-3d.png` again if a real signal makes a better
+      picture (`tools/docshots.py spectrogram-3d` uses the demo signal)
+- [ ] Take `docs/images/spectrogram.png` again with the scope and generator: it predates
+      the "Flat" / "3D" switch and the settings icon (`tools/docshots.py spectrogram`)
+
 ### Settings on the views (run 33, 2026-12-04)
 Tried by simulated clicks in the tests and in screenshots; not by a person with a mouse.
 - [ ] Each icon (screen, reference traces, spectrum, XY, zoom): the popup opens and

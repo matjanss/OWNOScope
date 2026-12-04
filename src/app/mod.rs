@@ -162,6 +162,13 @@ pub struct Saved {
     /// The spectrogram's own span, an index into `views::SPANS`, and its left edge.
     spectrogram_span: usize,
     spectrogram_from: f64,
+    /// The spectrogram as a surface in three dimensions, seen from `spectrogram_view`.
+    spectrogram_3d: bool,
+    spectrogram_view: crate::surface::View,
+    spectrogram_style: crate::surface::Style,
+    spectrogram_colours: crate::spectrogram::Scheme,
+    /// Spread the frequencies logarithmically.
+    spectrogram_log: bool,
     /// Of the interface.
     language: crate::lang::Language,
     /// The XY view as a phosphor screen: how long it glows, how bright, and the speed
@@ -285,6 +292,11 @@ impl Default for Saved {
             fft_from: 0.0,
             spectrogram_span: 0,
             spectrogram_from: 0.0,
+            spectrogram_3d: false,
+            spectrogram_view: Default::default(),
+            spectrogram_style: Default::default(),
+            spectrogram_colours: Default::default(),
+            spectrogram_log: false,
             language: Default::default(),
             xy_phosphor: false,
             xy_glow: 0.15,
@@ -413,6 +425,7 @@ impl Saved {
         }
         s.fft_span = s.fft_span.min(views::SPANS.len() - 1);
         s.spectrogram_span = s.spectrogram_span.min(views::SPANS.len() - 1);
+        s.spectrogram_view.sanitize();
         let within = |v: f64, lo: f64, hi: f64, usual: f64| if v.is_finite() { v.clamp(lo, hi) } else { usual };
         s.xy_glow = within(s.xy_glow, 0.01, 10.0, 0.15);
         s.xy_bright = within(s.xy_bright.into(), 0.1, 10.0, 1.0) as f32;
@@ -1975,6 +1988,96 @@ mod tests {
         let edge = app.s.spectrogram_from;
         assert!(edge > 0.0 && edge < 1e12, "{edge}");
         assert_eq!((app.s.fft_span, app.s.fft_from), (0, 0.0));
+        // As a surface, in every style, with a logarithmic axis and its settings open.
+        (app.s.spectrogram_span, app.s.spectrogram_3d) = (0, true);
+        for (style, log) in [
+            (crate::surface::Style::Surface, false),
+            (crate::surface::Style::Mesh, true),
+            (crate::surface::Style::Lines, false),
+        ] {
+            (app.s.spectrogram_style, app.s.spectrogram_log) = (style, log);
+            app.open_popup = Some(corner::Corner::Spectrogram);
+            pass(&mut app);
+            pass(&mut app);
+            assert!(app.spectrogram.triangles() > 1000, "{style:?}");
+        }
+        app.close();
+    }
+
+    #[test]
+    fn the_spectrogram_surface_turns_zooms_and_holds_a_cursor() {
+        use egui::{Event, Modifiers, PointerButton};
+        let ctx = egui::Context::default();
+        let mut s = Saved::default();
+        s.settings.source = SourcePref::Demo;
+        (s.spectrogram_3d, s.settings.running) = (true, true);
+        let mut app = OscApp::build(&ctx, s, None);
+        app.show_spectrogram = true;
+        let mut time = 0.0;
+        let mut pass = |app: &mut OscApp, events: Vec<Event>| {
+            time += 0.05;
+            let screen_rect = Some(Rect::from_min_size(Pos2::ZERO, vec2(1360.0, 820.0)));
+            let input = egui::RawInput { events, screen_rect, time: Some(time), ..Default::default() };
+            let mut output = ctx.run_ui(input, |ui| app.draw(ui));
+            output.textures_delta.clear();
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        };
+        let started = Instant::now();
+        while app.spectrogram.rows() < 10 || app.spectrogram.picture_rect().is_none() {
+            assert!(started.elapsed().as_secs() < 20, "no surface");
+            pass(&mut app, Vec::new());
+        }
+        // Stopped, so that the rows stay as they are.
+        app.s.settings.running = false;
+        for _ in 0..5 {
+            pass(&mut app, Vec::new());
+        }
+        let middle = app.spectrogram.picture_rect().unwrap().center();
+        let button = |pos, pressed, button| Event::PointerButton { pos, button, pressed, modifiers: Modifiers::NONE };
+        let drag = |pass: &mut dyn FnMut(&mut OscApp, Vec<Event>), app: &mut OscApp, which| {
+            pass(app, vec![Event::PointerMoved(middle)]);
+            pass(app, vec![button(middle, true, which)]);
+            pass(app, vec![Event::PointerMoved(middle + vec2(50.0, 10.0))]);
+            pass(app, vec![button(middle + vec2(50.0, 10.0), false, which)]);
+        };
+        let before = app.s.spectrogram_view;
+        drag(&mut pass, &mut app, PointerButton::Primary);
+        let turned = app.s.spectrogram_view;
+        assert!(turned.yaw > before.yaw && turned.pitch > before.pitch && turned.pan == before.pan, "{turned:?}");
+        drag(&mut pass, &mut app, PointerButton::Secondary);
+        let moved = app.s.spectrogram_view;
+        assert!(moved.pan[0] > 0.0 && moved.yaw == turned.yaw, "{moved:?}");
+        let wheel = Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: vec2(0.0, 120.0),
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Unknown,
+            modifiers: Modifiers::NONE,
+        };
+        pass(&mut app, vec![Event::PointerMoved(middle), wheel]);
+        for _ in 0..20 {
+            pass(&mut app, Vec::new());
+        }
+        assert!(app.s.spectrogram_view.zoom > 1.2, "{:?}", app.s.spectrogram_view);
+        // Twice in the same place: back to the usual view, but as high as chosen.
+        app.s.spectrogram_view.height = 0.8;
+        for _ in 0..2 {
+            pass(&mut app, vec![button(middle, true, PointerButton::Primary)]);
+            pass(&mut app, vec![button(middle, false, PointerButton::Primary)]);
+        }
+        assert_eq!(app.s.spectrogram_view, crate::surface::View { height: 0.8, ..Default::default() });
+        // A click on the surface holds the cursor, the next one lets it go.
+        for _ in 0..20 {
+            pass(&mut app, Vec::new());
+        }
+        for held in [true, false] {
+            pass(&mut app, vec![button(middle, true, PointerButton::Primary)]);
+            pass(&mut app, vec![button(middle, false, PointerButton::Primary)]);
+            assert_eq!(app.spectrogram.holds_cursor(), held);
+            for _ in 0..20 {
+                pass(&mut app, Vec::new());
+            }
+        }
         app.close();
     }
 

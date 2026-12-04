@@ -4,6 +4,8 @@
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use serde::{Deserialize, Serialize};
+
 use crate::spectrum::{self, Spectrum, Window};
 
 /// Rows kept of the spectra of captures.
@@ -76,12 +78,60 @@ pub fn within(d: &[f32], t0: f64, dt: f64, window: Window, size: usize) -> Water
     out
 }
 
-/// The strongest level under each of `width` pixels from one frequency to another.
-fn pixels(s: &Spectrum, from: f64, until: f64, width: usize) -> Vec<f32> {
-    let bin = |x: usize| {
-        let hz = from + (until - from) * x as f64 / width as f64;
-        (hz / s.bin_hz).round().max(0.0) as usize
-    };
+/// Most decades a logarithmic frequency axis shows.
+const DECADES: f64 = 1000.0;
+
+/// The frequencies across a picture, evenly or logarithmically spread.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Axis {
+    pub from: f64,
+    pub until: f64,
+    pub log: bool,
+}
+
+impl Axis {
+    /// A logarithmic axis cannot start at 0 Hz: it starts no lower than `least`, and
+    /// shows no more than three decades.
+    pub fn new(from: f64, until: f64, log: bool, least: f64) -> Axis {
+        let from = if log { from.max(least).max(until / DECADES).min(until / 2.0) } else { from };
+        Axis { from, until, log }
+    }
+
+    /// The frequency at a part of the way across, 0 to 1.
+    pub fn at(&self, part: f64) -> f64 {
+        match self.log {
+            true => self.from * (self.until / self.from).powf(part),
+            false => self.from + (self.until - self.from) * part,
+        }
+    }
+
+    /// How far across a frequency lies.
+    pub fn part(&self, hz: f64) -> f64 {
+        match self.log {
+            true => (hz / self.from).ln() / (self.until / self.from).ln(),
+            false => (hz - self.from) / (self.until - self.from),
+        }
+    }
+
+    /// Round frequencies to mark, about `most` of them.
+    pub fn ticks(&self, most: usize) -> Vec<f64> {
+        if !self.log {
+            return crate::surface::ticks(self.from, self.until, most);
+        }
+        let decades = (self.until / self.from).log10();
+        let steps: &[f64] = if decades * 3.0 <= most as f64 { &[1.0, 2.0, 5.0] } else { &[1.0] };
+        let first = self.from.log10().floor() as i32;
+        let last = self.until.log10().ceil() as i32;
+        (first..=last)
+            .flat_map(|e| steps.iter().map(move |m| m * 10f64.powi(e)))
+            .filter(|&hz| hz >= self.from * 0.999 && hz <= self.until * 1.001)
+            .collect()
+    }
+}
+
+/// The strongest level under each of `width` pixels across the axis.
+fn pixels(s: &Spectrum, axis: Axis, width: usize) -> Vec<f32> {
+    let bin = |x: usize| (axis.at(x as f64 / width as f64) / s.bin_hz).round().max(0.0) as usize;
     (0..width)
         .map(|x| {
             let a = bin(x).min(s.db.len() - 1);
@@ -96,17 +146,17 @@ fn pixels(s: &Spectrum, from: f64, until: f64, width: usize) -> Vec<f32> {
 #[derive(Default)]
 pub struct Painted {
     /// The edges and width the kept rows were made for.
-    made_for: (u64, u64, usize),
+    made_for: (u64, u64, bool, usize),
     /// A line for each row of the waterfall, with the row's number.
     lines: VecDeque<(u64, Vec<f32>)>,
 }
 
 impl Painted {
-    /// The picture of the rows between two frequencies, `width` pixels wide, one pixel
+    /// The picture of the rows across the frequencies of an axis, `width` pixels wide, one pixel
     /// row each, the oldest first: how far up from `top - range` to `top` (in the
     /// spectrum's dB) the strongest bin under each pixel reaches, 0 to 255.
-    pub fn picture(&mut self, w: &Waterfall, from: f64, until: f64, width: usize, top: f64, range: f64) -> Vec<u8> {
-        let made_for = (from.to_bits(), until.to_bits(), width);
+    pub fn picture(&mut self, w: &Waterfall, axis: Axis, width: usize, top: f64, range: f64) -> Vec<u8> {
+        let made_for = (axis.from.to_bits(), axis.until.to_bits(), axis.log, width);
         if self.made_for != made_for {
             self.made_for = made_for;
             self.lines.clear();
@@ -119,7 +169,7 @@ impl Painted {
             self.lines.clear();
         }
         for r in w.rows.iter().skip(self.lines.len()) {
-            self.lines.push_back((r.number, pixels(&r.spectrum, from, until, width)));
+            self.lines.push_back((r.number, pixels(&r.spectrum, axis, width)));
         }
         let (bottom, scale) = ((top - range) as f32, (255.0 / range) as f32);
         let level = move |&db: &f32| ((db - bottom) * scale).clamp(0.0, 255.0) as u8;
@@ -127,14 +177,66 @@ impl Painted {
     }
 }
 
-/// The colour of a level from 0 to 1: dark blue through red to light yellow, ever
-/// brighter, so that it reads in grey too.
-pub fn colour(level: f32) -> [u8; 3] {
-    const STOPS: [[f32; 3]; 5] =
-        [[8.0, 8.0, 28.0], [62.0, 15.0, 110.0], [172.0, 42.0, 92.0], [240.0, 112.0, 34.0], [252.0, 250.0, 170.0]];
-    let x = level.clamp(0.0, 1.0) * (STOPS.len() - 1) as f32;
-    let i = (x as usize).min(STOPS.len() - 2);
-    std::array::from_fn(|k| (STOPS[i][k] + (STOPS[i + 1][k] - STOPS[i][k]) * (x - i as f32)).round() as u8)
+/// The colours of a waterfall.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub enum Scheme {
+    /// Dark blue through red to light yellow.
+    #[default]
+    Fire,
+    /// Violet through teal to yellow.
+    Viridis,
+    /// Blue, green, yellow, red.
+    Rainbow,
+    Green,
+    Grey,
+}
+
+impl Scheme {
+    pub const ALL: [Scheme; 5] = [Scheme::Fire, Scheme::Viridis, Scheme::Rainbow, Scheme::Green, Scheme::Grey];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Scheme::Fire => "Fire",
+            Scheme::Viridis => "Viridis",
+            Scheme::Rainbow => "Rainbow",
+            Scheme::Green => "Green",
+            Scheme::Grey => "Grey",
+        }
+    }
+
+    /// The colour of a level from 0 to 1. All but the rainbow grow ever brighter, so
+    /// that they read in grey too.
+    pub fn colour(self, level: f32) -> [u8; 3] {
+        let stops: &[[f32; 3]] = match self {
+            Scheme::Fire => &[
+                [8.0, 8.0, 28.0],
+                [62.0, 15.0, 110.0],
+                [172.0, 42.0, 92.0],
+                [240.0, 112.0, 34.0],
+                [252.0, 250.0, 170.0],
+            ],
+            Scheme::Viridis => &[
+                [68.0, 1.0, 84.0],
+                [59.0, 82.0, 139.0],
+                [33.0, 145.0, 140.0],
+                [94.0, 201.0, 98.0],
+                [253.0, 231.0, 37.0],
+            ],
+            Scheme::Rainbow => &[
+                [40.0, 30.0, 110.0],
+                [40.0, 100.0, 220.0],
+                [30.0, 190.0, 190.0],
+                [90.0, 210.0, 70.0],
+                [240.0, 210.0, 40.0],
+                [225.0, 50.0, 30.0],
+            ],
+            Scheme::Green => &[[4.0, 16.0, 8.0], [10.0, 90.0, 40.0], [50.0, 200.0, 80.0], [220.0, 255.0, 220.0]],
+            Scheme::Grey => &[[12.0, 12.0, 12.0], [240.0, 240.0, 240.0]],
+        };
+        let x = level.clamp(0.0, 1.0) * (stops.len() - 1) as f32;
+        let i = (x as usize).min(stops.len() - 2);
+        std::array::from_fn(|k| (stops[i][k] + (stops[i + 1][k] - stops[i][k]) * (x - i as f32)).round() as u8)
+    }
 }
 
 /// Every row as CSV: a line per row, the time and the level of each frequency in dB
@@ -165,6 +267,10 @@ mod tests {
 
     const DT: f64 = 1e-5;
 
+    fn linear(from: f64, until: f64) -> Axis {
+        Axis::new(from, until, false, 0.0)
+    }
+
     /// 1 kHz for the first half, 4 kHz after it.
     fn step() -> Vec<f32> {
         let hz = |i: usize| if i < 4000 { 1000.0 } else { 4000.0 };
@@ -184,7 +290,7 @@ mod tests {
             }
         }
         let mut painted = Painted::default();
-        let p = painted.picture(&w, 0.0, 5000.0, 100, 0.0, 60.0);
+        let p = painted.picture(&w, linear(0.0, 5000.0), 100, 0.0, 60.0);
         assert_eq!(p.len(), 100 * w.rows.len());
         // The brightest pixel of the first row is at 1 kHz, of the last at 4 kHz.
         let brightest = |row: &[u8]| (0..100).max_by_key(|&x| row[x]).unwrap();
@@ -216,31 +322,46 @@ mod tests {
             let d: Vec<f32> = (0..256).map(|i| (TAU * hz * i as f64 * DT).sin() as f32).collect();
             spectrum::spectrum(&d, DT, Window::Hann).unwrap()
         };
-        let fresh = |w: &Waterfall| Painted::default().picture(w, 0.0, 20_000.0, 50, 0.0, 60.0);
+        let fresh = |w: &Waterfall| Painted::default().picture(w, linear(0.0, 20_000.0), 50, 0.0, 60.0);
         let (mut w, mut kept) = (Waterfall::default(), Painted::default());
         // Past the most rows kept, so that old ones leave.
         for i in 0..ROWS + 3 {
             w.push(i as f64, s(500.0 + 37.0 * i as f64));
             if i % 50 == 0 || i > ROWS - 2 {
-                assert_eq!(kept.picture(&w, 0.0, 20_000.0, 50, 0.0, 60.0), fresh(&w), "{i}");
+                assert_eq!(kept.picture(&w, linear(0.0, 20_000.0), 50, 0.0, 60.0), fresh(&w), "{i}");
             }
         }
         // Emptied and filled again, and other edges.
         w.clear();
         w.push(0.0, s(9000.0));
-        assert_eq!(kept.picture(&w, 0.0, 20_000.0, 50, 0.0, 60.0), fresh(&w));
-        let narrow = kept.picture(&w, 5000.0, 10_000.0, 50, 0.0, 60.0);
-        assert_eq!(narrow, Painted::default().picture(&w, 5000.0, 10_000.0, 50, 0.0, 60.0));
+        assert_eq!(kept.picture(&w, linear(0.0, 20_000.0), 50, 0.0, 60.0), fresh(&w));
+        let narrow = kept.picture(&w, linear(5000.0, 10_000.0), 50, 0.0, 60.0);
+        assert_eq!(narrow, Painted::default().picture(&w, linear(5000.0, 10_000.0), 50, 0.0, 60.0));
     }
 
     #[test]
     fn colours_grow_brighter_with_the_level() {
         let light = |c: [u8; 3]| 0.3 * c[0] as f32 + 0.6 * c[1] as f32 + 0.1 * c[2] as f32;
-        let mut last = -1.0;
-        for i in 0..=20 {
-            let now = light(colour(i as f32 / 20.0));
-            assert!(now > last);
-            last = now;
+        for scheme in Scheme::ALL.into_iter().filter(|&s| s != Scheme::Rainbow) {
+            let mut last = -1.0;
+            for i in 0..=20 {
+                let now = light(scheme.colour(i as f32 / 20.0));
+                assert!(now > last, "{scheme:?} {i}");
+                last = now;
+            }
         }
+    }
+
+    #[test]
+    fn a_logarithmic_axis_starts_above_zero_and_marks_decades() {
+        let a = Axis::new(0.0, 100_000.0, true, 20.0);
+        assert_eq!((a.from, a.at(0.0), a.until), (100.0, 100.0, 100_000.0));
+        assert!((a.at(1.0) - 100_000.0).abs() < 1e-3 && (a.part(1000.0) - 1.0 / 3.0).abs() < 1e-9);
+        assert_eq!(a.ticks(5), [100.0, 1000.0, 10_000.0, 100_000.0]);
+        assert_eq!(Axis::new(0.0, 1000.0, true, 100.0).ticks(9), [100.0, 200.0, 500.0, 1000.0]);
+        assert_eq!(linear(0.0, 1000.0).part(250.0), 0.25);
+        // Never empty or backwards, whatever the steps.
+        let narrow = Axis::new(900.0, 1000.0, true, 5000.0);
+        assert!(narrow.from < narrow.until);
     }
 }

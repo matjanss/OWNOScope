@@ -2579,3 +2579,42 @@ Green
 Grün
 Persistence is off with digital phosphor.
 Mit digitalem Phosphor ist das Nachleuchten aus.
+
+Flat
+Flach
+
+Spectrogram settings
+Einstellungen des Spektrogramms
+
+Frequencies
+Frequenzen
+
+Draw as
+Darstellung
+
+Logarithmic
+Logarithmisch
+
+Surface
+Fläche
+
+Mesh
+Gitternetz
+
+Reset view
+Ansicht zurücksetzen
+
+Fire
+Feuer
+
+Viridis
+Viridis
+
+Rainbow
+Regenbogen
+
+{} s before the newest
+{} s vor der neuesten
+
+Drag to turn, Shift-drag or right-drag to move, wheel to zoom, double click to reset. Click to hold the cursor.
+Ziehen dreht, mit Umschalt oder rechter Taste verschiebt, das Rad zoomt, Doppelklick setzt zurück. Klicken hält den Cursor fest.

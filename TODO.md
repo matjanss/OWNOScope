@@ -22,16 +22,7 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 
 ## Next up (in this order, one run per session; a run holds several items)
 
-### Run 34: 3D spectrogram
-Asked by the user on 2026-12-04, with run 32 (see DONE.md), whose research on graphics
-acceleration it rests on.
-
-- [ ] 3D spectrogram view (SW): the waterfall (`src/spectrogram.rs`) as a surface in
-      frequency, time and level, in the manner of SignalScope Advanced 2020 (look for
-      pictures of it first; only as a model for the look): choice of colour schemes,
-      rotate, zoom, and what else those pictures suggest. Left out or simplified on
-      FreeBSD and ARM, as the research of run 32 says (`docs/development.md`: project on the
-      processor into an `egui::Mesh`, then nothing has to be left out)
+No run is planned: place items from the Backlog into one.
 
 Virtual machines for trying packages may be downloaded (Ubuntu, Fedora); give them little
 memory, as the FreeBSD one has (see "FreeBSD notes"), or the computer runs out. The
