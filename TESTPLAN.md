@@ -300,6 +300,25 @@ not wait for it.
 
 <!-- added per feature below -->
 
+### Spectrum fixes, graph heights, persistence (run 35, 2026-12-04)
+Tried with the demo signal in tests (simulated clicks and drags) and screenshots; not
+with the scope (a window of the program held it) and not by a person. The bench was not
+run: capture, trigger, readings, decoding and auto set are unchanged.
+- [ ] Marker buttons on a signal with several peaks. You reported that their behaviour
+      "seems off" without saying what: fixed are stepping that stopped at the 20th
+      strongest peak, the arrows doing nothing with no marker, and "Δ" (now lit while on,
+      click again to stop; "R" and "M" no longer on top of each other). If something else
+      was meant, say what
+- [ ] The popups' scroll bar (spectrum, spectrogram, screen): far enough right now?
+- [ ] Spectrogram window, other channel while the spectrum holds a peak or average: the
+      held spectrum starts again
+- [ ] Drag the borders between screen, zoom window and spectrum with the mouse: easy to
+      take hold of, not in the way of the trigger handles; double click; kept after a
+      restart
+- [ ] Persistence "Last 10 captures" without colour: it no longer fades with age (each
+      earlier capture is equally faint). Whether that is good enough, and whether it is
+      lighter on the processor with the real scope
+
 ### 3D spectrogram (run 34, 2026-12-04)
 Tried with the demo signal in screenshots and by simulated mouse input in the tests; not
 with the scope (a window of the program held it) and not by a person.

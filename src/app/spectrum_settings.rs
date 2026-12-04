@@ -8,7 +8,6 @@ impl OscApp {
     pub(super) fn spectrum_settings(&mut self, ui: &mut Ui) {
         let colours = self.ui_colours();
         let (mut marker, mut centre) = (None, false);
-        let source = self.s.fft_source;
         let rate = self.sample_rate();
         self.spectrum_rows(ui, colours, rate, &mut marker, &mut centre);
         if let Some(to) = marker {
@@ -19,10 +18,6 @@ impl OscApp {
             if let Some(hz) = self.s.fft_marker.or_else(peak) {
                 self.s.fft_channel.centre = hz;
             }
-        }
-        // The other channel's captures must not join those of this one.
-        if self.s.fft_source != source {
-            self.clear_spectrum_hold();
         }
     }
 
@@ -125,8 +120,10 @@ impl OscApp {
                 }
             }
             if s.fft_marker.is_some() {
-                if ui.small_button("Δ").on_hover_text(tr("Compare with this place")).clicked() {
-                    s.fft_reference = s.fft_marker;
+                // Lit while comparing; another click stops it.
+                let mut comparing = s.fft_reference.is_some();
+                if ui_kit::chip(ui, pal, &mut comparing, "Δ").on_hover_text(tr("Compare with this place")).clicked() {
+                    s.fft_reference = s.fft_marker.filter(|_| comparing);
                 }
                 if ui.small_button(tr("Off")).clicked() {
                     (s.fft_marker, s.fft_reference) = (None, None);

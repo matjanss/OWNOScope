@@ -22,26 +22,6 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 
 ## Next up (in this order, one run per session; a run holds several items)
 
-### Run 35: spectrum fixes, graph heights, persistence load
-- [ ] Bug: check the spectrum's marker buttons "Peak", "◀ peak", "peak ▶" and "Δ": their
-      behaviour seems off (user, 2026-12-04; what exactly was not said, so try each on a
-      signal with several peaks). See `move_marker` in `src/app/views.rs` and the Marker
-      row in `src/app/spectrum_settings.rs`
-- [ ] Bug: the scroll bar of the spectrum's settings popup stands too far left; move it
-      right, towards the popup's edge (user, 2026-12-04). The popups share
-      `corner_button` in `src/app/corner.rs`, so check the others that scroll too
-- [ ] Bug: choosing the other channel in the spectrogram window does not clear a held
-      spectrum (average, peak or min hold), so the two channels mix in it (found while
-      reading the code on 2026-12-04, not tried). The spectrum's own settings do clear it.
-- [ ] Adjustable heights of the graphs (SW; asked by the user on 2026-12-04): when
-      several are on screen (scope screen, zoom window, spectrum), drag the border
-      between two to give one more height and the other less. The heights are fixed
-      shares today (`central` in `src/app/views.rs`)
-- [ ] Persistence "Last 10 captures" without colour is the dearest way to draw the screen
-      (SW; found by the measurement of 2026-12-04, `docs/development.md` "Drawing load"):
-      12 ms a frame, 17 frames a second without a GPU. Count it into the persistence
-      picture like the other choices
-
 ### Run 36: always-on scrollback
 - [ ] Always-on scrollback (SW; asked by the user on 2026-12-04, important).
       Today (`src/history.rs`): finished captures are kept (500, up to 10 000, memory
@@ -150,6 +130,11 @@ spoil the factory values.
 
 ## Backlog
 Not yet in a run.
+
+- [ ] Split scope view (SW; asked by the user on 2026-12-04): split the screen
+      horizontally and/or vertically so that each channel has a pane of its own, with its
+      own settings (V/div among them). Time/div presumably stays one for both. To settle
+      first: which splits, and what else is set per pane
 
 ### Low priority
 - [ ] eframe's `glow` renderer as a fallback where `wgpu` finds nothing (a Pi 3 without

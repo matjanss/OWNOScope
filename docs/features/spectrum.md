@@ -61,9 +61,10 @@ neighbours. A window softens the ends to limit that, trading sharpness against l
 ## Reading the spectrum
 
 - The **pointer** reads frequency and level.
-- **Marker**: "Peak" goes to the strongest, "◀ peak" and "peak ▶" to the next lower and
-  higher ones, or click on the plot. **Δ** keeps this place and compares a second marker
-  with it.
+- **Marker**: "Peak" goes to the strongest, "◀ peak" and "peak ▶" to the next peak lower
+  and higher in frequency (with no marker yet, to the strongest), or click on the plot.
+  **Δ** keeps this place ("R") and compares the marker ("M") with it; click **Δ** again
+  to stop. **Off** takes the marker away.
 - **Cursors**: two frequency cursors that you drag; they read the two frequencies and
   the differences. "Put on screen" fetches them back.
 - **8-bit limit line**: a dashed line 45 dB below the strongest frequency. What lies

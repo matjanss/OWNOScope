@@ -171,6 +171,63 @@ fn plot_area(ui: &mut Ui, pal: &theme::Palette, margin: egui::Vec2) -> Option<(e
     Some((painter, plot, resp))
 }
 
+/// The lowest a graph can be dragged, as long as the window has room for it.
+const LEAST_GRAPH: f32 = 90.0;
+/// How far from the border between two graphs the pointer can take hold of it.
+const BORDER_REACH: f32 = 4.0;
+
+/// The heights of the graphs shown (screen, zoom window, spectrum) out of `size`, with
+/// `gap` between two. Without weights of the user's own the screen gets the larger
+/// share.
+fn graph_heights(weights: Option<[f32; 3]>, shown: [bool; 3], size: f32, gap: f32) -> [f32; 3] {
+    let extra = shown[1] as usize + shown[2] as usize;
+    let Some(weights) = weights else {
+        let main = (size * [1.0, 0.58, 0.46][extra]).floor();
+        let each = ((size - main) / extra.max(1) as f32 - gap).floor().max(40.0);
+        return std::array::from_fn(|i| if i == 0 { main } else { each * shown[i] as u8 as f32 });
+    };
+    let room = size - extra as f32 * gap;
+    let least = LEAST_GRAPH.min(room / (extra + 1) as f32);
+    // Those that would be too low get the least, the others share what is left.
+    let mut low = [false; 3];
+    loop {
+        let sharing = |i: usize| shown[i] && !low[i];
+        let sum: f32 = (0..3).filter(|&i| sharing(i)).map(|i| weights[i]).sum();
+        let left = room - least * low.iter().filter(|&&l| l).count() as f32;
+        let height = |i: usize| left * weights[i] / sum;
+        match (0..3).find(|&i| sharing(i) && height(i) < least - 0.01) {
+            Some(i) => low[i] = true,
+            None => {
+                return std::array::from_fn(|i| match (shown[i], low[i]) {
+                    (false, _) => 0.0,
+                    (true, true) => least,
+                    (true, false) => height(i),
+                });
+            }
+        }
+    }
+}
+
+/// The weights after the border below graph `above` was dragged, so that it is `height`
+/// high: it and graph `below` share what the two had, the others stay.
+fn dragged_heights(
+    weights: Option<[f32; 3]>,
+    heights: [f32; 3],
+    (above, below): (usize, usize),
+    height: f32,
+) -> [f32; 3] {
+    // From what is on screen; a hidden graph keeps its usual size against the screen.
+    let mut w = weights.unwrap_or_else(|| {
+        std::array::from_fn(|i| if heights[i] > 0.0 { heights[i] } else { heights[0] * 0.27 / 0.46 })
+    });
+    let both = heights[above] + heights[below];
+    let height = height.clamp(LEAST_GRAPH.min(both / 2.0), both - LEAST_GRAPH.min(both / 2.0));
+    let weight = w[above] + w[below];
+    w[above] = weight * height / both;
+    w[below] = weight - w[above];
+    w
+}
+
 /// The least part of the converter's range a signal spans for quality readings.
 const SMALLEST_FILL: f64 = 0.03;
 
@@ -484,24 +541,27 @@ impl OscApp {
     }
 
     /// Put the marker on the strongest peak (0), or on the next one lower (-1) or
-    /// higher (1) in frequency than it is.
+    /// higher (1) in frequency than it is. With no marker yet, all of them go to the
+    /// strongest.
     pub(super) fn move_marker(&mut self, to: i32) {
         let Some((spec, _)) = self.spectrum() else { return };
-        let found = spec.markable(COMPONENTS, self.s.fft_excursion);
-        let here = self.s.fft_marker.unwrap_or(0.0);
+        // All of them, not only as many as the list shows: stepping must not stop
+        // while there are peaks further on.
+        let found = spec.markable(usize::MAX, self.s.fft_excursion);
         // Not the peak the marker is on.
         let apart = 2.0 * spec.bin_hz;
-        let next = match to {
-            0 => found.first().map(|c| c.hz),
-            1 => found.iter().map(|c| c.hz).filter(|&hz| hz > here + apart).min_by(f64::total_cmp),
-            _ => found.iter().map(|c| c.hz).filter(|&hz| hz < here - apart).max_by(f64::total_cmp),
+        let all = found.iter().map(|c| c.hz);
+        let next = match self.s.fft_marker {
+            Some(here) if to > 0 => all.filter(|&hz| hz > here + apart).min_by(f64::total_cmp),
+            Some(here) if to < 0 => all.filter(|&hz| hz < here - apart).max_by(f64::total_cmp),
+            _ => found.first().map(|c| c.hz),
         };
         let Some(hz) = next else { return };
         self.s.fft_marker = Some(hz);
         // Brought into view.
         let (from, until) = self.spectrum_edges(spec.max_hz());
         if hz < from || hz > until {
-            self.s.fft_from = (hz - (until - from) / 2.0).max(0.0);
+            self.s.fft_from = (hz - (until - from) / 2.0).clamp(0.0, (spec.max_hz() - (until - from)).max(0.0));
         }
     }
 
@@ -733,7 +793,13 @@ impl OscApp {
                 };
                 text.push_str(&format!("\nfrom R: {}  {difference}", fmt_steady(hz - r, "Hz")));
             }
-            for (name, at) in [("R", self.s.fft_reference), ("M", Some(hz))] {
+            // One mark for both while the marker is where it was compared from.
+            let reference = self.s.fft_reference;
+            let marks = match reference {
+                Some(r) if (x_of(r) - x_of(hz)).abs() < 6.0 => [("", None), ("R M", Some(hz))],
+                _ => [("R", reference), ("M", Some(hz))],
+            };
+            for (name, at) in marks {
                 if let Some(at) = at.filter(|&at| at >= from && at <= until) {
                     let tip = pos2(x_of(at), y_of(level_at(at) as f64).min(plot.bottom()) - 2.0);
                     let mark = vec![tip, tip + vec2(-5.0, -9.0), tip + vec2(5.0, -9.0)];
@@ -802,7 +868,8 @@ impl OscApp {
         if resp.clicked()
             && let Some(p) = resp.interact_pointer_pos().filter(|p| plot.contains(*p))
         {
-            let near = marked.iter().find(|c| (x_of(c.hz) - p.x).abs() < 8.0);
+            let all = spec.markable(usize::MAX, self.s.fft_excursion);
+            let near = all.iter().find(|c| (x_of(c.hz) - p.x).abs() < 8.0);
             let hz = near.map_or(from + ((p.x - plot.left()) / plot.width()) as f64 * span, |c| c.hz);
             self.s.fft_marker = Some(hz);
         }
@@ -948,28 +1015,92 @@ impl OscApp {
             }
             return;
         }
-        let extra = self.s.zoom as usize + self.s.fft as usize;
-        if extra == 0 {
+        let shown = [true, self.s.zoom, self.s.fft];
+        if !(self.s.zoom || self.s.fft) {
             self.scope(ui);
             return;
         }
         let size = ui.available_size();
         let gap = ui.spacing().item_spacing.y;
-        let main = (size.y * [1.0, 0.58, 0.46][extra]).floor();
-        let each = ((size.y - main) / extra as f32 - gap).floor().max(40.0);
-        ui.allocate_ui(vec2(size.x, main), |ui| self.scope(ui));
-        if self.s.zoom {
-            let rect = ui.allocate_ui(vec2(size.x, each), |ui| self.zoom_view(ui)).response.rect;
+        let heights = graph_heights(self.s.graph_heights, shown, size.y, gap);
+        // Where each graph shown ends and begins, for the borders between them.
+        let mut places: Vec<(usize, Rect)> = Vec::new();
+        let main = ui.allocate_ui(vec2(size.x, heights[0]), |ui| self.scope(ui));
+        places.push((0, main.response.rect));
+        if shown[1] {
+            let rect = ui.allocate_ui(vec2(size.x, heights[1]), |ui| self.zoom_view(ui)).response.rect;
+            places.push((1, rect));
             if close_button(ui, pal, rect, "zoom window") {
                 self.s.zoom = false;
                 self.zoom_back.clear();
             }
         }
-        if self.s.fft {
-            let rect = ui.allocate_ui(vec2(size.x, each), |ui| self.spectrum_view(ui)).response.rect;
+        if shown[2] {
+            let rect = ui.allocate_ui(vec2(size.x, heights[2]), |ui| self.spectrum_view(ui)).response.rect;
+            places.push((2, rect));
             if close_button(ui, pal, rect, "spectrum") {
                 self.s.fft = false;
             }
         }
+        // Made after the graphs, so that they are on top of them.
+        for pair in places.windows(2) {
+            self.graph_border(ui, pair[0], pair[1], heights);
+        }
+    }
+
+    /// The border between two graphs: drag it to give one more height and the other
+    /// less, double click it for the usual heights.
+    fn graph_border(&mut self, ui: &Ui, above: (usize, Rect), below: (usize, Rect), heights: [f32; 3]) {
+        let (top, bottom) = (above.1.bottom(), below.1.top());
+        let middle = (top + bottom) / 2.0;
+        let area = Rect::from_x_y_ranges(above.1.x_range(), top - BORDER_REACH / 2.0..=bottom + BORDER_REACH / 2.0);
+        let id = ui.scope_id().with(("graph border", above.0, below.0));
+        let resp = ui.interact(area, id, Sense::click_and_drag());
+        if resp.hovered() || resp.dragged() {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeVertical);
+            let pal = self.ui_pal();
+            let half = vec2(24.0, 0.0);
+            let centre = pos2(area.center().x, middle);
+            ui.painter().line_segment([centre - half, centre + half], Stroke::new(2.0, pal.accent));
+        }
+        if resp.double_clicked() {
+            self.s.graph_heights = None;
+        } else if resp.dragged()
+            && let Some(p) = resp.interact_pointer_pos()
+        {
+            let height = p.y - (middle - top) - above.1.top();
+            self.s.graph_heights = Some(dragged_heights(self.s.graph_heights, heights, (above.0, below.0), height));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn graph_heights_follow_the_dragged_border() {
+        let all = [true; 3];
+        // As before until a border is dragged.
+        assert_eq!(graph_heights(None, [true, false, true], 600.0, 8.0), [348.0, 0.0, 244.0]);
+        let before = graph_heights(None, all, 600.0, 8.0);
+        let weights = dragged_heights(None, before, (1, 2), before[1] + 30.0);
+        let after = graph_heights(Some(weights), all, 600.0, 8.0);
+        let room = 600.0 - 16.0;
+        assert!((after.iter().sum::<f32>() - room).abs() < 0.1, "{after:?}");
+        // The two at the border trade, in the proportions asked for.
+        let scale = room / before.iter().sum::<f32>();
+        assert!((after[0] - before[0] * scale).abs() < 0.1, "{after:?}");
+        assert!((after[1] - (before[1] + 30.0) * scale).abs() < 0.1, "{after:?}");
+        // Dragged too far, a graph keeps its least height.
+        let weights = dragged_heights(Some(weights), after, (0, 1), 10_000.0);
+        let after = graph_heights(Some(weights), all, 600.0, 8.0);
+        assert!((after[1] - LEAST_GRAPH).abs() < 0.1, "{after:?}");
+        // Nor does a small window or a closed view make one of them vanish.
+        let small = graph_heights(Some([100.0, 1.0, 1.0]), all, 400.0, 8.0);
+        assert!(small[1] >= LEAST_GRAPH && small[2] >= LEAST_GRAPH, "{small:?}");
+        let two = graph_heights(Some(weights), [true, false, true], 600.0, 8.0);
+        assert_eq!(two[1], 0.0);
+        assert!((two[0] + two[2] - 592.0).abs() < 0.1, "{two:?}");
     }
 }
