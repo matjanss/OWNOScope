@@ -55,6 +55,9 @@ Une voie sature : choisissez un calibre plus grand.
 A chart and histogram of one reading over the triggered captures
 Courbe et histogramme d'une mesure sur les acquisitions déclenchées
 
+A part of the screen enlarged under it.\nOr drag over an area of the screen to zoom into it, double click to go back.
+Une partie de l’écran agrandie en dessous.\nOu tracer une zone sur l’écran à la souris pour l’agrandir ; un double clic revient en arrière.
+
 A peak must rise
 Un pic doit dépasser de
 
@@ -274,6 +277,12 @@ Acquérir sur sa synchro
 Self-test on both outputs
 Autotest sur les deux sorties
 
+Spectrum settings
+Réglages du spectre
+
+The XY view shows the last 10 captures faintly, whichever is chosen.
+La vue XY montre faiblement les 10 dernières acquisitions, quel que soit le choix.
+
 The test generator drives its second output like the first: with that one on CH2 the sweep should read 0 dB and 0° at every frequency
 Le générateur de test sort sur sa seconde sortie le même signal que sur la première : reliée à CH2, le balayage doit lire 0 dB et 0° à chaque fréquence
 
@@ -429,9 +438,6 @@ Débranchez d'abord CH1 et CH2, ou maintenez les deux entrées à 0 V.
 
 Disconnect everything from CH1 and CH2 first, and let the scope warm up.
 Débranchez d'abord tout de CH1 et CH2, et laissez chauffer l'oscilloscope.
-
-Display
-Affichage
 
 Dots
 Points
@@ -1795,9 +1801,6 @@ Valeur (hexa)
 Video
 Vidéo
 
-Views
-Vues
-
 Voltage RMS
 Tension efficace
 
@@ -1852,8 +1855,8 @@ XY nécessite les deux voies actives
 XY plot
 tracé XY
 
-XY: CH1 against CH2
-XY : CH1 contre CH2
+XY settings
+Réglages de la vue XY
 
 Zero line
 Ligne de zéro
@@ -1866,6 +1869,9 @@ Zone
 
 Zoom FFT (chirp-Z): the span is computed at every pixel, so a peak and its level read finely. Two frequencies must still be as far apart as before to show as two
 FFT zoom (chirp-Z) : la plage est calculée à chaque pixel, pour lire finement un pic et son niveau. Deux fréquences doivent rester aussi éloignées qu'avant pour apparaître comme deux
+
+Zoom settings
+Réglages de la fenêtre de zoom
 
 Zoom window
 Fenêtre zoom
@@ -2431,9 +2437,6 @@ Le spectre sous l’écran
 
 CH1 against CH2
 CH1 en fonction de CH2
-
-A part of the screen enlarged under it
-Une partie de l’écran agrandie en dessous
 
 Trend…
 Tendance…

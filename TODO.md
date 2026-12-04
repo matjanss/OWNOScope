@@ -22,7 +22,7 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 
 ## Next up (in this order, one run per session; a run holds several items)
 
-### Run 33: 3D spectrogram
+### Run 34: 3D spectrogram
 Asked by the user on 2026-12-04, with run 32 (see DONE.md), whose research on graphics
 acceleration it rests on.
 
@@ -56,6 +56,9 @@ spoil the factory values.
 ## Backlog
 Not yet in a run.
 
+- [ ] Bug: choosing the other channel in the spectrogram window does not clear a held
+      spectrum (average, peak or min hold), so the two channels mix in it (found while
+      reading the code on 2026-12-04, not tried). The spectrum's own settings do clear it.
 - [ ] Persistence "Last 10 captures" without colour is the dearest way to draw the screen
       (SW; found by the measurement of 2026-12-04, `docs/development.md` "Drawing load"):
       12 ms a frame, 17 frames a second without a GPU. Count it into the persistence

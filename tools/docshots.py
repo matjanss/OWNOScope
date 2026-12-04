@@ -128,6 +128,7 @@ shot(
 )
 
 # ---- Spectrum ----
+shot("spectrum-settings", ["square 1 1k"], {"fft": True, "fft_span": 5, "settings": {"tdiv": 2e-3}}, crop=(60, 53, 480, 692), env={"OWNOSCOPE_POPUP": "spectrum"})
 shot("spectrum-sine", ["sine 1 1000"], {"fft": True, "fft_quality": True, "fft_span": 5, "settings": {"tdiv": 2e-3, "ch": [{"coupling": "AC"}, {}]}})
 shot(
     "spectrogram",
@@ -165,7 +166,7 @@ shot(
     {"dpo": True, "dpo_decay": 1.0, "dpo_scheme": "Temperature", "settings": {"tdiv": 2e-4, "ch": [{}, {"low_pass": 8000.0}]}},
     crop=SCREEN,
 )
-shot("screen-settings", ["pair 1k delay=200us"], {"dpo": True, "settings": {"tdiv": 2e-4}}, crop=(60, 53, 480, 480), env={"OWNOSCOPE_GRAPH": "1"})
+shot("screen-settings", ["pair 1k delay=200us"], {"dpo": True, "settings": {"tdiv": 2e-4}}, crop=(60, 53, 480, 480), env={"OWNOSCOPE_POPUP": "screen"})
 shot("theme-light", ["pair 1k delay=200us"], {"appearance": "Light", "dark_screen": False, "settings": {"tdiv": 2e-4}})
 shot("language-german", ["pair 1k delay=200us"], {"language": "German", "settings": {"tdiv": 2e-4}}, crop=(0, 0, 1360, 820))
 

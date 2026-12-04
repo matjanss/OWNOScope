@@ -33,6 +33,7 @@ mod bode_window;
 mod brand;
 mod calibration_dialog;
 mod controls;
+mod corner;
 mod counter_window;
 mod decoding;
 mod demo_scene;
@@ -59,6 +60,7 @@ mod selftest_dialog;
 mod softtrig_pane;
 mod spectrogram_window;
 mod spectrum_cache;
+mod spectrum_settings;
 mod theme;
 use theme::Semibold;
 mod icons;
@@ -515,8 +517,8 @@ pub struct OscApp {
     show_decoded: bool,
     show_keys: bool,
     show_settings: bool,
-    /// Open the scope screen's settings at the next frame, for pictures.
-    open_graph_menu: bool,
+    /// A popup of settings to open at the next frame, for pictures.
+    open_popup: Option<corner::Corner>,
     /// The user closed the firmware question without answering it.
     firmware_dismissed: bool,
     calibration_open: bool,
@@ -721,12 +723,11 @@ impl OscApp {
         if screenshot_wanted {
             app.tab = match std::env::var("OWNOSCOPE_TAB").as_deref() {
                 Ok("decode") => inspector::Tab::Decode,
-                Ok("display") => inspector::Tab::Display,
                 Ok("capture") => inspector::Tab::Capture,
                 _ => inspector::Tab::Math,
             };
             app.show_settings = std::env::var_os("OWNOSCOPE_PREFS").is_some();
-            app.open_graph_menu = std::env::var_os("OWNOSCOPE_GRAPH").is_some();
+            app.open_popup = std::env::var("OWNOSCOPE_POPUP").ok().and_then(|n| corner::Corner::named(&n));
         }
         if let Some(path) = open {
             app.open_file(&path);
@@ -759,7 +760,7 @@ impl OscApp {
             math_stats: Default::default(),
             show_keys: false,
             show_settings: false,
-            open_graph_menu: false,
+            open_popup: None,
             drag: None,
             scroll_acc: 0.0,
             show_log: false,
@@ -2766,6 +2767,156 @@ mod tests {
         // The button closes it again.
         ui.click_at(&mut app, button.center());
         assert!(ui.at("Persistence").is_empty());
+        app.close();
+    }
+
+    /// A button held down at one place, moved over the others and let go.
+    fn drag_over(ui: &mut Clicker, app: &mut OscApp, from: Pos2, to: Pos2) {
+        let held = |at: Pos2, pressed| {
+            let button = egui::PointerButton::Primary;
+            vec![
+                egui::Event::PointerMoved(at),
+                egui::Event::PointerButton { pos: at, button, pressed, modifiers: Default::default() },
+            ]
+        };
+        ui.frame(app, held(from, true));
+        ui.frame(app, vec![egui::Event::PointerMoved(from.lerp(to, 0.4))]);
+        ui.frame(app, vec![egui::Event::PointerMoved(to)]);
+        assert!(app.drag.is_none() || app.drag == Some(Drag::Spectrum(0.0)) && from != to);
+        ui.frame(app, held(to, false));
+    }
+
+    fn settle(ui: &mut Clicker, app: &mut OscApp) {
+        for _ in 0..4 {
+            ui.frame(app, Vec::new());
+        }
+    }
+
+    #[test]
+    fn the_spectrum_and_the_zoom_window_are_set_from_their_corners() {
+        let ctx = egui::Context::default();
+        let mut s = Saved { fft: true, zoom: true, fft_span: 3, ..Saved::default() };
+        s.settings.source = SourcePref::Demo;
+        let mut app = OscApp::build(&ctx, s, None);
+        let mut ui = Clicker::new(ctx);
+        draw_until(&mut app, &ui.ctx.clone(), "a capture", |a| a.frame.is_some());
+        settle(&mut ui, &mut app);
+
+        // A click or a drag on an icon leaves what is under it alone.
+        let spectrum = ui.at("Spectrum settings")[0].center();
+        let zoom = ui.at("Zoom settings")[0].center();
+        app.s.fft_from = 1000.0;
+        let before = (app.s.fft_from, app.s.fft_marker, app.zoomed());
+        for icon in [spectrum, zoom] {
+            drag_over(&mut ui, &mut app, icon, icon + vec2(200.0, 0.0));
+        }
+        assert_eq!((app.s.fft_from, app.s.fft_marker, app.zoomed()), before);
+
+        assert!(ui.at("Linear").is_empty());
+        ui.click_at(&mut app, spectrum);
+        assert_eq!(app.s.fft_marker, None);
+        ui.click_nth(&mut app, "Linear", 0);
+        assert!(app.s.fft_linear);
+        ui.click_nth(&mut app, "CH2", ui.at("CH2").iter().position(|r| r.center().x < 600.0).unwrap_or(0));
+        ui.click_nth(&mut app, "Peak", 0);
+        assert!(app.s.fft_marker.is_some(), "the marker");
+        ui.click_nth(&mut app, "Phase of each frequency", 0);
+        assert!(app.s.fft_phase);
+        // The view closing takes the popup with it.
+        app.s.fft = false;
+        settle(&mut ui, &mut app);
+        app.s.fft = true;
+        settle(&mut ui, &mut app);
+        assert!(ui.at("Linear").is_empty());
+
+        let zoom = ui.at("Zoom settings")[0].center();
+        (app.s.zoom_height, app.s.zoom_middle) = (4.0, 1.0);
+        ui.click_at(&mut app, zoom);
+        ui.click_nth(&mut app, "Whole height", 0);
+        assert_eq!((app.s.zoom_height, app.s.zoom_middle), (1.0, 0.0));
+        ui.click_at(&mut app, zoom);
+        assert!(ui.at("Whole height").is_empty());
+        app.close();
+    }
+
+    #[test]
+    fn the_xy_view_and_the_references_are_set_from_their_corners() {
+        let ctx = egui::Context::default();
+        let mut s = Saved::default();
+        s.settings.source = SourcePref::Demo;
+        let mut app = OscApp::build(&ctx, s, None);
+        let mut ui = Clicker::new(ctx);
+        draw_until(&mut app, &ui.ctx.clone(), "a capture", |a| a.frame.is_some());
+        settle(&mut ui, &mut app);
+
+        let icon = ui.at("Reference traces")[0].center();
+        drag_over(&mut ui, &mut app, icon, icon + vec2(300.0, 200.0));
+        assert!(!app.s.zoom);
+        ui.click_at(&mut app, icon);
+        ui.click_nth(&mut app, "Keep screen", 0);
+        assert_eq!(app.references.len(), 1);
+        // Typing a name leaves the popup open.
+        ui.click_nth(&mut app, "Ref 1", 0);
+        ui.frame(&mut app, vec![egui::Event::Text(" old".into())]);
+        settle(&mut ui, &mut app);
+        assert!(app.references[0].name.contains("old"), "{}", app.references[0].name);
+        assert!(!ui.at("Keep screen").is_empty());
+        ui.click_at(&mut app, icon);
+        assert!(ui.at("Keep screen").is_empty());
+
+        app.s.xy = true;
+        settle(&mut ui, &mut app);
+        let icon = ui.at("XY settings")[0].center();
+        ui.click_at(&mut app, icon);
+        ui.click_nth(&mut app, "Phosphor screen", 0);
+        assert!(app.s.xy_phosphor);
+        assert!(!ui.at("Afterglow").is_empty());
+        ui.click_nth(&mut app, "Dots", 0);
+        assert!(app.s.dots);
+        app.close();
+    }
+
+    /// No popup of settings is wider than it is meant to be, in any language.
+    #[test]
+    fn nothing_widens_the_popups() {
+        use crate::lang::Language;
+        let ctx = egui::Context::default();
+        let mut s = Saved::default();
+        s.settings.source = SourcePref::Demo;
+        let mut app = OscApp::build(&ctx, s, None);
+        draw_until(&mut app, &ctx, "a capture", |a| a.frame.is_some());
+        let frame = app.frame.clone().unwrap();
+        for _ in 0..references::MAX {
+            app.add_reference(Some("a rather long name of a reference".into()), frame.clone());
+        }
+        // Everything that can be filled out.
+        (app.s.fft_span, app.s.fft_ref, app.s.fft_marker) = (3, Some(-123.0), Some(12_345.0));
+        (app.s.fft_mode, app.s.fft_channel.on, app.s.fft_cursors) = (spectrum::TraceMode::PeakHold, true, true);
+        (app.s.zoom_height, app.s.persist) = (12.5, crate::persistence::Persist::Infinite);
+        for language in Language::ALL {
+            app.s.language = language;
+            crate::lang::choose(language);
+            for which in corner::Corner::ALL {
+                for on in [false, true] {
+                    (app.s.dpo, app.s.xy_phosphor, app.s.fft_linear) = (on, on, on);
+                    let mut width = 0.0;
+                    for _ in 0..3 {
+                        let screen = Rect::from_min_size(Pos2::ZERO, vec2(600.0, 2000.0));
+                        let input = egui::RawInput { screen_rect: Some(screen), ..Default::default() };
+                        let mut output = ctx.run_ui(input, |ui| {
+                            ui.vertical(|ui| {
+                                ui.set_width(corner::WIDTH);
+                                app.corner_body(ui, which);
+                                width = ui.min_rect().width();
+                            });
+                        });
+                        output.textures_delta.clear();
+                    }
+                    assert!(width <= corner::WIDTH + 0.5, "{language:?} {which:?} {on}: {width} points wide");
+                }
+            }
+        }
+        crate::lang::choose(Language::English);
         app.close();
     }
 

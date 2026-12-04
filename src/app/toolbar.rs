@@ -62,7 +62,7 @@ impl OscApp {
             // what is left between them and the run controls.
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let help = icon_button(ui, pal, icons::QUESTION, tr("Help"), false);
-                egui::Popup::menu(&help).show(|ui| {
+                ui_kit::drop_menu(&help).show(|ui| {
                     if ui.button(tr("Documentation (GitHub)")).on_hover_text(DOCS).clicked() {
                         ui.ctx().open_url(egui::OpenUrl::new_tab(DOCS));
                     }
@@ -81,11 +81,11 @@ impl OscApp {
                     self.show_settings = !self.show_settings;
                 }
                 let tools = ui_kit::menu_text_button(ui, pal, tr("Tools"));
-                egui::Popup::menu(&tools).show(|ui| self.tools_menu(ui));
+                ui_kit::drop_menu(&tools).show(|ui| self.tools_menu(ui));
                 let save = icon_button(ui, pal, icons::DOWNLOAD, tr("Save and export"), false);
-                egui::Popup::menu(&save).show(|ui| self.save_menu(ui));
+                ui_kit::drop_menu(&save).show(|ui| self.save_menu(ui));
                 let open = icon_button(ui, pal, icons::FOLDER_OPEN, tr("Open"), false);
-                egui::Popup::menu(&open).show(|ui| self.open_menu(ui));
+                ui_kit::drop_menu(&open).show(|ui| self.open_menu(ui));
                 self.status_pill(ui, middle);
             });
         });
@@ -120,6 +120,7 @@ impl OscApp {
         if ui.button(tr("Save CSV…")).on_hover_text(tr("Save the frame on screen as a spreadsheet file")).clicked() {
             self.save_csv();
         }
+        ui_kit::roomy_submenus(ui);
         ui.menu_button(tr("Export"), |ui| {
             for (format, ending, name) in crate::convert::FORMATS {
                 if ui.button(format!("{name} (.{ending})…")).clicked() {

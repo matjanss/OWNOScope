@@ -11,18 +11,16 @@ pub(super) enum Tab {
     #[default]
     Math,
     Decode,
-    Display,
     Capture,
 }
 
 impl Tab {
-    pub(super) const ALL: [Tab; 4] = [Tab::Math, Tab::Decode, Tab::Display, Tab::Capture];
+    pub(super) const ALL: [Tab; 3] = [Tab::Math, Tab::Decode, Tab::Capture];
 
     fn label(self) -> &'static str {
         match self {
             Tab::Math => tr("Cursors & Math"),
             Tab::Decode => tr("Decode"),
-            Tab::Display => tr("Display"),
             Tab::Capture => tr("Capture"),
         }
     }
@@ -57,7 +55,9 @@ pub(super) fn tools() -> [Vec<Tool>; 3] {
         Tool {
             icon: i::ZOOM,
             label: tr("Zoom window"),
-            hint: tr("A part of the screen enlarged under it"),
+            hint: tr(
+                "A part of the screen enlarged under it.\nOr drag over an area of the screen to zoom into it, double click to go back.",
+            ),
             shown: |a| &mut a.s.zoom,
         },
         Tool {
@@ -217,10 +217,6 @@ impl OscApp {
             match tab {
                 Tab::Math => self.math_cursor_box(ui),
                 Tab::Decode => self.decode_box(ui),
-                Tab::Display => {
-                    self.views_box(ui);
-                    self.references_box(ui);
-                }
                 Tab::Capture => {
                     self.history_box(ui);
                     self.capture_status(ui);

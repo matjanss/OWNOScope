@@ -151,6 +151,7 @@ impl OscApp {
                                 ui_kit::chip(ui, ui_pal, &mut setup.traces[t], name);
                             }
                         });
+                        ui_kit::roomy_submenus(ui);
                         egui::containers::menu::MenuButton::new(format!("{} readings", setup.metrics.len()))
                             .config(
                                 egui::containers::menu::MenuConfig::new()

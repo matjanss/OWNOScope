@@ -123,7 +123,7 @@ loaded.
 
 **What follows for new drawing.** Persistence, the XY phosphor screen and the digital
 phosphor are counted on the processor and shown as one texture, so they work on every
-renderer and need no shaders. For anything in three dimensions (run 33), projecting on
+renderer and need no shaders. For anything in three dimensions (run 34), projecting on
 the processor into an `egui::Mesh` keeps that: no code per system, and software drawing
 only costs speed.
 

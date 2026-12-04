@@ -7,8 +7,8 @@ against time; the spectrum shows the strength of each frequency in it. Use it to
 the source of noise, to judge the distortion of an amplifier, or to see the harmonics
 of a switching supply.
 
-Switch on **Spectrum (FFT)** in the Views card (Display tab) and choose the **Source** channel. FFT (fast
-Fourier transform) is the method that computes it.
+Switch on **Spectrum (FFT)** with its icon on the tool rail or in the **Tools** menu. It
+appears under the screen. FFT (fast Fourier transform) is the method that computes it.
 
 ![The spectrum of a 1 kHz square wave: the fundamental and its numbered harmonics, with the 8-bit limit line](../images/spectrum.png)
 
@@ -28,8 +28,15 @@ and show up where they do not belong.
 
 ## Controls
 
+The sliders button in the top left corner of the spectrum opens its settings. A click
+beside them, the button again or Esc closes them. Source and window are shared with the
+[spectrogram](#spectrogram).
+
+![The spectrum's settings, opened from its corner.](../images/spectrum-settings.png)
+
 | Setting | What it does |
 | --- | --- |
+| Source | The channel the spectrum is of |
 | Window | How the ends of the record are treated, see below |
 | Scale | **dB** (logarithmic, to see weak and strong together) or **Linear** RMS volts or amps |
 | Unit | **dBV** (against 1 V RMS), **dBm** (power into 50 Ω; voltages only) or **dBu** (against 0.775 V; voltages only) |

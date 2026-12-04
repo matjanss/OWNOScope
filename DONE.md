@@ -3,6 +3,18 @@
 Finished runs and items, moved here from [TODO.md](TODO.md), which explains the tags.
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 
+## Run 33: settings popups on the views; the Display tab goes (2026-12-04, branch `feature/view-settings`)
+Asked by the user on 2026-12-04. What to try: "Settings on the views" under "Your tests"
+in TESTPLAN.md.
+- [x] Wider padding inside popups (16 points), menus and drop-down lists (10); tooltips
+      as before
+- [x] Settings icon on the spectrum, XY view and zoom window, top left
+      (`src/app/corner.rs`, one button and popup for all; `src/app/spectrum_settings.rs`).
+      `OWNOSCOPE_POPUP=screen|references|spectrum|xy|zoom` opens one for pictures (it
+      replaces `OWNOSCOPE_GRAPH`). The zoom window's drag hint is also in its rail tooltip
+- [x] Reference traces behind their own icon beside the screen's settings
+- [x] The Display tab is gone
+
 ## Run 32: the scope graph (2026-12-04, branch `feature/graph-settings`)
 Asked by the user on 2026-12-04. What to try: "The scope screen's settings and digital
 phosphor" under "Your tests" in TESTPLAN.md.
