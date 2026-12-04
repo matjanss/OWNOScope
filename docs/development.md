@@ -54,6 +54,7 @@ still to be tried by hand are in [TESTPLAN.md](../TESTPLAN.md); planned work is 
 | `src/autoset.rs`, `src/autorange.rs` | Auto set; ranges and level that follow the signal |
 | `src/softtrig.rs` | Triggers made in software |
 | `src/spectrum.rs`, `src/spectrogram.rs` | FFT, held spectra, quality, channel power, zoom FFT; spectrogram |
+| `src/surface.rs` | The spectrogram in three dimensions: camera, drawing order, triangles |
 | `src/bode.rs`, `src/sweep.rs` | Frequency response and the stepped sweep |
 | `src/generator.rs`, `src/stimulus.rs` | The test generator on its serial port; the sources a sweep can set |
 | `src/counter.rs`, `src/correction.rs` | Frequency counter; probe and cable correction |
@@ -123,9 +124,10 @@ loaded.
 
 **What follows for new drawing.** Persistence, the XY phosphor screen and the digital
 phosphor are counted on the processor and shown as one texture, so they work on every
-renderer and need no shaders. For anything in three dimensions (run 34), projecting on
-the processor into an `egui::Mesh` keeps that: no code per system, and software drawing
-only costs speed.
+renderer and need no shaders. The 3D spectrogram (`src/surface.rs`) projects on the
+processor into an `egui::Mesh`, drawn from back to front without a depth buffer, which
+keeps that too: no code per system, nothing left out, and software drawing only costs
+speed.
 
 ## Drawing load
 
@@ -156,6 +158,22 @@ choices do, would bring it to about the load of those, with no GPU code.
 
 To measure this, the window has to stay in sight: a covered one is not painted and
 reads as almost no load.
+
+**3D spectrogram** (2026-12-04, same computer, demo signal, 400 rows, the window in
+sight; the whole program, one thread's worth):
+
+| Spectrogram window | GPU | Software (lavapipe) |
+| --- | --- | --- |
+| Closed | 12 % | 330 % |
+| Flat | 22 % | 390 % |
+| 3D, surface | 25 % | 362 % |
+| 3D, mesh | 28 % | 274 % |
+| 3D, lines | 23 % | 397 % |
+
+Without a GPU the figures swing with the frame rate the program reaches, so they only
+say that nothing stands out. Working out the triangles of a full picture takes 5 ms
+(surface, 176 000 triangles), 13 ms (mesh, 269 000) or 2 ms (lines), at most ten times
+a second while nobody is turning it.
 
 ## Translations
 

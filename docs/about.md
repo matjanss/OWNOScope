@@ -71,6 +71,7 @@ reports are welcome in the [issue tracker](https://github.com/matjanss/OWNOScope
 
 | Function | What is missing |
 | --- | --- |
+| [3D spectrogram](features/spectrum.md#in-three-dimensions) | Seen with the demo signal and tried with simulated mouse input. Not yet with the scope, nor by hand |
 | [Updating](installation.md#updating) | Not yet from one real release to the next |
 | [Auto set's crosstalk switch](features/acquisition.md#crosstalk-between-the-channels) | Switching it off was checked by automated tests only |
 | [Video trigger](features/triggers.md#video) | Never tried with a video signal; imitation sync pulses did not trigger it |

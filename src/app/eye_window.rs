@@ -5,7 +5,7 @@ use super::tool_window::contents;
 use super::*;
 use crate::eye::{COLS, Eye, ROWS};
 use crate::lang::tr;
-use crate::spectrogram::colour;
+use crate::spectrogram::Scheme;
 
 #[derive(Default)]
 pub(super) struct EyeView {
@@ -149,7 +149,7 @@ impl OscApp {
                     .flat_map(|r| &e.counts[r * COLS..(r + 1) * COLS])
                     .flat_map(|&n| {
                         let level = if n == 0 { 0.0 } else { 0.25 + 0.75 * (n as f32).ln_1p() / most };
-                        colour(level)
+                        Scheme::Fire.colour(level)
                     })
                     .collect();
                 let image = egui::ColorImage::from_rgb([COLS, ROWS], &rgb);

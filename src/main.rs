@@ -53,6 +53,7 @@ mod spectrogram;
 mod spectrum;
 mod stimulus;
 mod stream;
+mod surface;
 mod sweep;
 #[cfg(test)]
 mod testutil;

@@ -3,6 +3,19 @@
 Finished runs and items, moved here from [TODO.md](TODO.md), which explains the tags.
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 
+## Run 34: 3D spectrogram (2026-12-04, branch `feature/spectrogram-3d`)
+Asked by the user on 2026-12-04. Tried with the demo signal only: a window of the
+program left open held the scope. What to try: "3D spectrogram" under "Your tests" in
+TESTPLAN.md.
+- [x] 3D spectrogram view (SW): the waterfall as a surface in frequency, time and level
+      ("Flat" / "3D" in the spectrogram window), after pictures of SignalScope Advanced
+      2020 (only the look)
+      Done: `src/surface.rs`, projected on the processor into an `egui::Mesh`, so nothing
+      is left out on FreeBSD or ARM. Turn, move, zoom; surface, mesh or lines; five
+      colour schemes and a logarithmic frequency axis (both also for the flat picture);
+      height; floor and wall grid, colour scale, cursor along both axes that a click
+      holds. Settings behind an icon on the picture.
+
 ## Run 33: settings popups on the views; the Display tab goes (2026-12-04, branch `feature/view-settings`)
 Asked by the user on 2026-12-04. What to try: "Settings on the views" under "Your tests"
 in TESTPLAN.md.

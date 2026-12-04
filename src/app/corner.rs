@@ -22,11 +22,12 @@ pub(super) enum Corner {
     Spectrum,
     Xy,
     Zoom,
+    Spectrogram,
 }
 
 impl Corner {
-    pub(super) const ALL: [Corner; 5] =
-        [Corner::Screen, Corner::References, Corner::Spectrum, Corner::Xy, Corner::Zoom];
+    pub(super) const ALL: [Corner; 6] =
+        [Corner::Screen, Corner::References, Corner::Spectrum, Corner::Xy, Corner::Zoom, Corner::Spectrogram];
 
     /// Its name in `OWNOSCOPE_POPUP`, which opens it for a picture.
     fn name(self) -> &'static str {
@@ -36,6 +37,7 @@ impl Corner {
             Corner::Spectrum => "spectrum",
             Corner::Xy => "xy",
             Corner::Zoom => "zoom",
+            Corner::Spectrogram => "spectrogram",
         }
     }
 
@@ -57,6 +59,7 @@ impl Corner {
             Corner::Spectrum => tr("Spectrum settings"),
             Corner::Xy => tr("XY settings"),
             Corner::Zoom => tr("Zoom settings"),
+            Corner::Spectrogram => tr("Spectrogram settings"),
         }
     }
 
@@ -114,6 +117,7 @@ impl OscApp {
             Corner::Spectrum => self.spectrum_settings(ui),
             Corner::Xy => self.xy_rows(ui),
             Corner::Zoom => self.zoom_rows(ui),
+            Corner::Spectrogram => self.spectrogram_rows(ui),
         }
     }
 }

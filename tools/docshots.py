@@ -137,6 +137,13 @@ shot(
     views="spectrogram",
     moves=[(0.3, "sine 1 1000"), (0.8, "sine 1 2000"), (1.3, "sine 1 4000"), (1.8, "sine 1 8000"), (2.3, "sine 1 2000")],
 )
+shot(
+    "spectrogram-3d",
+    setup={"spectrogram_3d": True, "spectrogram_span": 3, "spectrogram_view": {"pitch": 38, "height": 0.7}},
+    views="spectrogram",
+    crop=(61, 121, 819, 719),
+    env=DEMO,
+)
 shot("bode", ["pair 1k"], PAIR_FILTER, views="bode", crop=(35, 53, 667, 614))
 shot("eye", ["clear", "uart 1 100000 8N1 55 aa 3c c3 0f f0 96 69 55 aa", "run period=2ms"], {"settings": {"tdiv": 2e-5}}, views="eye")
 

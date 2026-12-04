@@ -141,7 +141,8 @@ and min hold) are drawn as before.
 
 ![The spectrogram while a sine steps from 500 Hz to 1, 2, 4 and 8 kHz and back to 2 kHz; time runs upwards.](../images/spectrogram.png)
 
-"Spectrogram…" draws spectra over time as colours: frequency across, time downwards.
+"Spectrogram…" draws spectra over time as colours: frequency across, time downwards
+("Flat"), or as a [surface in three dimensions](#in-three-dimensions) ("3D").
 Use it to see how a signal's frequencies change: a drifting oscillator, a motor spinning
 up, a burst.
 
@@ -154,3 +155,39 @@ up, a burst.
 spectrum view; dragging the picture sideways moves it, and the wheel over it narrows or
 widens it. "Colours over" sets the range of levels the colours cover. Point at the
 picture to read frequency, level and time. "Save values…" writes every row as CSV.
+
+The settings icon in the picture's top left corner chooses:
+
+| Setting | Choices |
+| --- | --- |
+| Colours | Fire (dark blue through red to light yellow), Viridis, Rainbow, Green, Grey |
+| Frequencies | Linear, or logarithmic over at most three decades |
+
+### In three dimensions
+
+![The spectrogram as a surface while the demo tone steps in frequency: frequency across, time in depth with the newest in front, level upwards.](../images/spectrogram-3d.png)
+
+"3D" draws the same spectra as a surface: frequency across, time in depth, level upwards
+and also shown by colour, with a scale beside it. Over captures the newest is at the
+front. Within the capture, its end is.
+
+| To | Do this |
+| --- | --- |
+| Turn the view, or look from higher or lower | Drag |
+| Move it | Shift-drag, or drag with the right or middle button |
+| Zoom in on what is under the pointer | Turn the wheel, or pinch |
+| Go back to the usual view | Double click |
+| Read frequency, level and time | Point at the surface: lines along both axes show the place |
+| Keep that cursor | Click; click again to let it go. It keeps its frequency and how many captures back it is |
+
+The settings icon also has:
+
+| Setting | Meaning |
+| --- | --- |
+| Draw as | Surface; Mesh (the surface with lines along both axes); Lines (one line per spectrum, the nearer hiding those behind) |
+| Height | How tall the strongest level is drawn |
+| Reset view | The usual angle, size and height |
+
+The surface has 220 places across: where the span holds more frequency steps than that,
+each place shows the strongest of its steps. It is worked out on the processor, so it
+needs no graphics features beyond what the rest of the window uses.
