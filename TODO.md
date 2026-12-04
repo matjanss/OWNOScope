@@ -29,7 +29,7 @@ the inspector's **Display** tab is empty and goes: the views are opened from the
 rail and the Tools menu (`tools()` in `src/app/inspector.rs`), which have all of them
 already. In this order:
 
-- [ ] Wider padding inside all popups (SW; user, 2026-12-04: the text is very close to
+- [x] Wider padding inside all popups (SW; user, 2026-12-04: the text is very close to
       the edges). First, so that the popups below are built with it. They share `menu` in
       `src/app/ui_kit.rs` (`popup`, `popup_above`, `popup_below`: `Frame::popup` after
       `menu_style`, so egui's narrow menu margin, as dialogs had before `dialog_frame`):

@@ -341,7 +341,7 @@ impl OscApp {
         let pal = self.ui_pal();
         ui.set_width(300.0);
         // The least window leaves less height than all of it takes.
-        let room = ui.ctx().content_rect().height() - 120.0;
+        let room = ui.ctx().content_rect().height() - 140.0;
         egui::ScrollArea::vertical().min_scrolled_height(room).max_height(room).show(ui, |ui| self.graph_rows(ui, pal));
     }
 

@@ -167,7 +167,7 @@ fn condition_column(ui: &mut Ui, c: usize, t: &mut TriggerSettings, channel: &Ch
 fn drop_down(ui: &mut Ui, id: &str, chosen: &str, list: impl FnOnce(&mut Ui)) {
     ui.push_id(id, |ui| {
         let button = ui_kit::choice_button(ui, COLUMN_BOX, chosen);
-        egui::Popup::menu(&button).show(list);
+        ui_kit::drop_menu(&button).show(list);
     });
 }
 
@@ -294,7 +294,7 @@ fn filter_rows(ui: &mut Ui, pal: &theme::Palette, c: usize, ch: &mut ChannelSett
                 tr(ch.filter.label()),
                 tr("Software filter, without phase shift: 3 dB down at its cut-off")
             ));
-            egui::Popup::menu(&button).show(|ui| {
+            ui_kit::drop_menu(&button).show(|ui| {
                 for f in Filter::ALL {
                     ui.selectable_value(&mut ch.filter, f, tr(f.label()));
                 }
@@ -646,7 +646,7 @@ impl OscApp {
             label(ui, tr("Acquire"));
             ui.push_id("acquire", |ui| {
                 let button = ui_kit::choice_button(ui, 112.0, tr(st.acquire.label()));
-                egui::Popup::menu(&button).show(|ui| {
+                ui_kit::drop_menu(&button).show(|ui| {
                     for a in Acquire::ALL {
                         let hint = match a {
                             Acquire::Sample => tr("One reading for each sample"),
@@ -675,7 +675,7 @@ impl OscApp {
                     let button = ui_kit::choice_button(ui, 50.0, &shown)
                         .on_hover_text(tr("Mean of the last triggered captures: less noise on a repeating signal"))
                         .on_disabled_hover_text(tr("Not in roll mode (500 ms/div and slower) or with peak detect"));
-                    egui::Popup::menu(&button).show(|ui| {
+                    ui_kit::drop_menu(&button).show(|ui| {
                         for n in AVERAGES {
                             ui.selectable_value(&mut st.average, n, name(n));
                         }

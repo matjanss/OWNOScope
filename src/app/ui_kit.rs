@@ -14,6 +14,10 @@ pub(super) const HEIGHT: f32 = 28.0;
 pub(super) const TITLE: f32 = 15.0;
 /// Between the edge of a dialog or notice and what it holds.
 const DIALOG_MARGIN: i8 = 20;
+/// Between the edge of a popup of settings and what it holds.
+const POPUP_MARGIN: i8 = 16;
+/// The same for a menu or a drop-down list, whose lines have a highlight of their own.
+const LIST_MARGIN: i8 = 10;
 
 /// The title of a dialog, notice or section.
 pub(super) fn title(ui: &mut Ui, text: &str) {
@@ -39,6 +43,18 @@ pub(super) fn dialog<R>(
         title(ui, heading);
         body(ui)
     })
+}
+
+/// egui's menu under `button`, with room around its lines: for menus and drop-down
+/// lists. Tooltips share egui's menu margin, so it is not set for the whole window.
+pub(super) fn drop_menu(button: &Response) -> egui::Popup<'_> {
+    let frame = egui::Frame::popup(&button.ctx.global_style()).inner_margin(egui::Margin::same(LIST_MARGIN));
+    egui::Popup::menu(button).frame(frame)
+}
+
+/// Give the submenus opened from here the room that `drop_menu` has.
+pub(super) fn roomy_submenus(ui: &mut Ui) {
+    ui.spacing_mut().menu_margin = egui::Margin::same(LIST_MARGIN);
 }
 
 /// A card: a rounded block one step above the panel with a hairline border and a
@@ -497,7 +513,7 @@ pub(super) fn pick_hints<T: PartialEq + Clone>(
         } else {
             egui::PopupCloseBehavior::CloseOnClick
         };
-        egui::Popup::menu(&button).width(width).close_behavior(close).show(|ui| {
+        drop_menu(&button).width(width).close_behavior(close).show(|ui| {
             ui.set_min_width((width - 12.0).max(if searched { 160.0 } else { 0.0 }));
             let mut query = ui.data(|d| d.get_temp::<String>(query_id)).unwrap_or_default();
             let mut enter = false;
@@ -587,7 +603,7 @@ pub(super) fn select(
 ) -> Response {
     ui.push_id(id, |ui| {
         let button = choice_button(ui, width, &name(*idx));
-        egui::Popup::menu(&button).width(width).show(|ui| {
+        drop_menu(&button).width(width).show(|ui| {
             ui.set_min_width(width - 12.0);
             egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
                 ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
@@ -707,7 +723,7 @@ pub(super) fn type_or_pick(
     );
     let name = format!("{shown} {}", icons::CARET_DOWN);
     arrow.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, &name));
-    egui::Popup::menu(&arrow).show(list);
+    drop_menu(&arrow).show(list);
     whole.union(field)
 }
 
@@ -832,7 +848,7 @@ fn menu(button: &Response, pivot: Align2, at: egui::Pos2, body: impl FnOnce(&mut
         .layout(egui::Layout::top_down_justified(egui::Align::Min))
         .show(&ctx, |ui| {
             egui::containers::menu::menu_style(ui.style_mut());
-            egui::Frame::popup(ui.style()).show(ui, |ui| {
+            egui::Frame::popup(ui.style()).inner_margin(egui::Margin::same(POPUP_MARGIN)).show(ui, |ui| {
                 ui.set_min_width(230.0);
                 ui.set_max_width(320.0);
                 body(ui);
