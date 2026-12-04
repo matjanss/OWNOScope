@@ -81,6 +81,7 @@ fn from_lists(found: &mut BTreeSet<String>) {
         add(kind.port_help().0);
         add(kind.port_help().1);
     }
+    super::digital::Scheme::ALL.into_iter().for_each(|a| add(a.label()));
     theme::Appearance::ALL.into_iter().for_each(|a| add(a.label()));
     theme::Accent::ALL.into_iter().for_each(|a| add(a.label()));
     theme::Density::ALL.into_iter().for_each(|a| add(a.label()));

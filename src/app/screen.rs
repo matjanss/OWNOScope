@@ -46,9 +46,11 @@ impl OscApp {
 
         // Reference traces (kept earlier) and afterglow of recent captures
         self.draw_references(&clip, plot, &t_to_x, &v_to_y);
-        if self.uses_raster() {
+        if self.shows_digital() {
+            self.draw_digital(&clip, plot);
+        } else if self.uses_raster() {
             self.draw_persistence(&clip, plot);
-        } else if self.s.persist == Persist::Recent && self.viewing.is_none() && self.history.len() > 1 {
+        } else if !self.s.dpo && self.s.persist == Persist::Recent && self.viewing.is_none() && self.history.len() > 1 {
             let n = self.history.len();
             for (k, old) in self.history.iter().take(n - 1).enumerate() {
                 let fade = (k as f32 + 1.0) / n as f32;
@@ -64,8 +66,9 @@ impl OscApp {
         // Traces
         if let Some(f) = self.frame.clone() {
             for c in 0..2 {
-                // Colour-graded persistence already holds the newest capture.
-                if !st.ch[c].on || self.graded_screen() {
+                // Colour-graded persistence and the digital phosphor already hold
+                // the newest capture.
+                if !st.ch[c].on || self.graded_screen() || self.shows_digital() {
                     continue;
                 }
                 if let Some(d) = &f.ch[c] {
@@ -265,7 +268,9 @@ impl OscApp {
         let tri = vec![pos2(tx - 6.0, plot.top()), pos2(tx + 6.0, plot.top()), pos2(tx, plot.top() + 9.0)];
         painter.add(egui::Shape::convex_polygon(tri, pal.trigger, Stroke::NONE));
 
-        self.screen_chips(&clip, plot);
+        let corner = pos2(plot.left() + FLAG.x + 8.0, plot.top() + 12.0);
+        let taken = self.graph_button(ui, corner);
+        self.screen_chips(&clip, plot, taken + 6.0);
 
         let moving = matches!(self.drag, Some(Drag::Zoom(_) | Drag::Area(_)));
         // Not in a saved picture of the window, wherever the pointer happens to rest.
@@ -375,8 +380,9 @@ impl OscApp {
     }
 
     /// Small rounded labels along the top of the screen: the traces' scales on the
-    /// left, the timebase and what needs saying about the capture on the right.
-    fn screen_chips(&self, painter: &egui::Painter, plot: Rect) {
+    /// left, after `taken` points for the settings button, the timebase and what needs
+    /// saying about the capture on the right.
+    fn screen_chips(&self, painter: &egui::Painter, plot: Rect, taken: f32) {
         let st = self.st();
         let colours = self.screen_colours();
         let pal = self.screen_pal();
@@ -426,7 +432,7 @@ impl OscApp {
         }
 
         let room = painter.with_clip_rect(plot);
-        let (near, far) = (plot.left() + FLAG.x + 8.0, plot.right() - FLAG.x - 8.0);
+        let (near, far) = (plot.left() + FLAG.x + 8.0 + taken, plot.right() - FLAG.x - 8.0);
         let mut at = pos2(near, plot.top() + 12.0);
         for (text, colour) in left {
             let size = pal.overlay_size(&room, &text);

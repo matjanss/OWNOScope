@@ -2560,3 +2560,19 @@ Ignore crosstalk on an idle channel
 
 A trace that rests nearly all the time and is under a fifth of the other channel's signal gets no range or trigger of its own. Switch this off if you measure small, narrow pulses beside a large signal.
 Eine Kurve, die fast die ganze Zeit ruht und weniger als ein Fünftel des Signals im anderen Kanal misst, bekommt keinen eigenen Messbereich und keinen Trigger. Ausschalten, wenn kleine, schmale Pulse neben einem großen Signal gemessen werden.
+Screen settings
+Bildschirmeinstellungen
+Digital phosphor
+Digitaler Phosphor
+Brighter where the signal is often or long, and fading, as on a digital phosphor scope
+Heller, wo das Signal oft oder lange ist, und verblassend, wie bei einem Digital-Phosphor-Oszilloskop
+Decay
+Abklingen
+Trace colours
+Kurvenfarben
+Temperature
+Temperatur
+Green
+Grün
+Persistence is off with digital phosphor.
+Mit digitalem Phosphor ist das Nachleuchten aus.

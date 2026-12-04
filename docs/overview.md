@@ -55,7 +55,7 @@ time, video settings, holdoff and the multi port. The tabs under the cards:
 | --- | --- |
 | Cursors & Math | **Math & cursors** |
 | Decode | **Serial decode**: the protocol from a drop-down and its settings |
-| Display | **Display**, **Views** (XY, zoom, spectrum) and **Reference traces** |
+| Display | **Views** (XY, zoom, spectrum) and **Reference traces**; the look of the screen has [its own button](features/display.md#screen-settings) in the screen's top left corner |
 | Capture | **Capture history**, what is being recorded or tested, and **Scope connection** |
 
 In a low window the inspector scrolls.

@@ -2560,3 +2560,19 @@ Ignorer la diaphonie sur une voie au repos
 
 A trace that rests nearly all the time and is under a fifth of the other channel's signal gets no range or trigger of its own. Switch this off if you measure small, narrow pulses beside a large signal.
 Une trace qui reste au repos presque tout le temps et fait moins d'un cinquième du signal de l'autre voie ne reçoit ni calibre ni déclenchement propre. Désactivez ceci pour mesurer de petites impulsions étroites à côté d'un grand signal.
+Screen settings
+Réglages de l’écran
+Digital phosphor
+Phosphore numérique
+Brighter where the signal is often or long, and fading, as on a digital phosphor scope
+Plus clair là où le signal passe souvent ou longtemps, puis s’estompe, comme sur un oscilloscope à phosphore numérique
+Decay
+Déclin
+Trace colours
+Couleurs des traces
+Temperature
+Température
+Green
+Vert
+Persistence is off with digital phosphor.
+La persistance est désactivée avec le phosphore numérique.

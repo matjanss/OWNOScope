@@ -36,6 +36,7 @@ mod controls;
 mod counter_window;
 mod decoding;
 mod demo_scene;
+mod digital;
 mod display;
 mod editing;
 mod eye_window;
@@ -106,6 +107,12 @@ pub struct Saved {
     graded: bool,
     /// Draw samples as dots instead of lines.
     dots: bool,
+    /// The digital phosphor of the scope screen: on, how long it glows in seconds,
+    /// how bright, and its colours.
+    dpo: bool,
+    dpo_decay: f64,
+    dpo_bright: f32,
+    dpo_scheme: digital::Scheme,
     /// Brightness of the grid, 1 as designed.
     grid: f32,
     /// Trace colours on a dark screen, and on a light one.
@@ -244,6 +251,10 @@ impl Default for Saved {
             persist: Persist::Off,
             graded: false,
             dots: false,
+            dpo: false,
+            dpo_decay: 0.5,
+            dpo_bright: 1.0,
+            dpo_scheme: Default::default(),
             grid: 1.0,
             colours: Default::default(),
             light_colours: display::Colours::light(),
@@ -356,6 +367,8 @@ impl Saved {
         {
             s.persist = Persist::Off;
         }
+        s.dpo_decay = if s.dpo_decay.is_finite() { s.dpo_decay.clamp(0.05, 30.0) } else { 0.5 };
+        s.dpo_bright = if s.dpo_bright.is_finite() { s.dpo_bright.clamp(0.1, 10.0) } else { 1.0 };
         s.grid = if s.grid.is_finite() { s.grid.clamp(0.0, 2.0) } else { 1.0 };
         s.fft_source = s.fft_source.min(1);
         s.uart.channel = s.uart.channel.min(decode::SPLIT);
@@ -502,6 +515,8 @@ pub struct OscApp {
     show_decoded: bool,
     show_keys: bool,
     show_settings: bool,
+    /// Open the scope screen's settings at the next frame, for pictures.
+    open_graph_menu: bool,
     /// The user closed the firmware question without answering it.
     firmware_dismissed: bool,
     calibration_open: bool,
@@ -585,6 +600,7 @@ pub struct OscApp {
     /// The next drag over the screen makes a mask zone.
     drawing_zone: bool,
     screen: display::Screen,
+    digital: digital::Digital,
     /// Whether the window is dark, as last drawn.
     dark: bool,
     windows: tool_window::Windows,
@@ -710,6 +726,7 @@ impl OscApp {
                 _ => inspector::Tab::Math,
             };
             app.show_settings = std::env::var_os("OWNOSCOPE_PREFS").is_some();
+            app.open_graph_menu = std::env::var_os("OWNOSCOPE_GRAPH").is_some();
         }
         if let Some(path) = open {
             app.open_file(&path);
@@ -742,6 +759,7 @@ impl OscApp {
             math_stats: Default::default(),
             show_keys: false,
             show_settings: false,
+            open_graph_menu: false,
             drag: None,
             scroll_acc: 0.0,
             show_log: false,
@@ -812,6 +830,7 @@ impl OscApp {
             held_up_to: 0,
             drawing_zone: false,
             screen: Default::default(),
+            digital: Default::default(),
             dark: true,
             windows: Default::default(),
             editing: Default::default(),
@@ -1136,6 +1155,7 @@ impl OscApp {
         self.play_history(&ctx);
         self.analyze();
         self.update_persistence(&ctx);
+        self.update_digital(&ctx);
 
         // fps of acquired frames
         self.fps_count += 1;
@@ -1774,6 +1794,48 @@ mod tests {
         pass(&mut app);
         assert_eq!(app.screen.raster.captures(), 0);
         app.close();
+    }
+
+    #[test]
+    fn the_digital_phosphor_lights_fades_and_holds() {
+        use digital::Scheme;
+        for scheme in Scheme::ALL {
+            let ctx = egui::Context::default();
+            // Persistence set as well: the phosphor takes its place.
+            let mut s =
+                Saved { dpo: true, dpo_decay: 0.1, dpo_scheme: scheme, persist: Persist::Infinite, ..Saved::default() };
+            (s.graded, s.settings.source) = (true, SourcePref::Demo);
+            let mut app = OscApp::build(&ctx, s, None);
+            draw_until(&mut app, &ctx, "light", |a| a.digital.light() > 0.0);
+            assert!(app.shows_digital() && !app.uses_raster());
+            assert_eq!(app.screen.raster.captures(), 0);
+            let pass = |app: &mut OscApp| {
+                let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
+                output.textures_delta.clear();
+                std::thread::sleep(std::time::Duration::from_millis(40));
+            };
+            // Stopped, it holds.
+            app.s.settings.running = false;
+            for _ in 0..3 {
+                pass(&mut app);
+            }
+            let held = app.digital.light();
+            std::thread::sleep(std::time::Duration::from_millis(500));
+            pass(&mut app);
+            assert_eq!(app.digital.light(), held);
+            // Another range starts it again, with the capture on screen alone.
+            app.s.settings.ch[0].vdiv_idx -= 1;
+            pass(&mut app);
+            assert!(app.digital.light() > 0.0 && app.digital.light() < held);
+            app.s.dots = true;
+            pass(&mut app);
+            assert!(app.digital.light() > 0.0);
+            app.s.dpo = false;
+            pass(&mut app);
+            assert_eq!(app.digital.light(), 0.0);
+            assert!(app.uses_raster());
+            app.close();
+        }
     }
 
     #[test]
@@ -2659,6 +2721,52 @@ mod tests {
             let n = self.at(words).iter().position(|r| r.center().x > 1000.0);
             self.click_nth(app, words, n.unwrap_or(0));
         }
+    }
+
+    #[test]
+    fn the_screens_settings_open_from_its_corner() {
+        let ctx = egui::Context::default();
+        let mut s = Saved { cursor_mode: CursorMode::Time, ..Saved::default() };
+        s.settings.source = SourcePref::Demo;
+        let mut app = OscApp::build(&ctx, s, None);
+        let mut ui = Clicker::new(ctx);
+        for _ in 0..4 {
+            ui.frame(&mut app, Vec::new());
+        }
+        assert!(ui.at("Persistence").is_empty());
+        let button = ui.at("Screen settings")[0];
+        // A drag from the button takes hold of nothing on the screen.
+        let before = (app.s.settings.hpos, app.s.zoom, app.s.cursor_t);
+        let held = |at: Pos2, pressed| {
+            let button = egui::PointerButton::Primary;
+            vec![
+                egui::Event::PointerMoved(at),
+                egui::Event::PointerButton { pos: at, button, pressed, modifiers: Default::default() },
+            ]
+        };
+        let to = button.center() + vec2(300.0, 200.0);
+        ui.frame(&mut app, held(button.center(), true));
+        ui.frame(&mut app, vec![egui::Event::PointerMoved(button.center() + vec2(100.0, 60.0))]);
+        ui.frame(&mut app, vec![egui::Event::PointerMoved(to)]);
+        assert!(app.drag.is_none());
+        ui.frame(&mut app, held(to, false));
+        assert_eq!((app.s.settings.hpos, app.s.zoom, app.s.cursor_t), before);
+
+        ui.click_at(&mut app, button.center());
+        assert!(!ui.at("Persistence").is_empty());
+        ui.click_nth(&mut app, "Dots", 0);
+        assert!(app.s.dots);
+        let dark = app.s.dark_screen;
+        app.s.appearance = theme::Appearance::Light;
+        for _ in 0..3 {
+            ui.frame(&mut app, Vec::new());
+        }
+        ui.click_nth(&mut app, "Keep the scope screen dark when light", 0);
+        assert_eq!(app.s.dark_screen, !dark);
+        // The button closes it again.
+        ui.click_at(&mut app, button.center());
+        assert!(ui.at("Persistence").is_empty());
+        app.close();
     }
 
     /// Every source, type, mode and edge of the Trigger card by clicking them, its

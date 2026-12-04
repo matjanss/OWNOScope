@@ -28,7 +28,7 @@ pub(super) struct Replay {
 
 impl Default for Replay {
     fn default() -> Self {
-        Replay { screen: Phosphor::new(PIXELS), at: None, faded: Instant::now(), drawn: None, texture: None }
+        Replay { screen: Phosphor::new(PIXELS, PIXELS), at: None, faded: Instant::now(), drawn: None, texture: None }
     }
 }
 
@@ -90,7 +90,7 @@ impl OscApp {
         let (Some(a), Some(b)) = (&f.ch[0], &f.ch[1]) else { return };
         let len = a.len().min(b.len());
         let r = &mut self.replay;
-        let side = r.screen.size() as f32;
+        let side = r.screen.width() as f32;
         let div = side / VDIVS as f32;
         let place = |i: usize| {
             let to_div = |v: f32, c: usize| (v as f64 / st.ch[c].vdiv() + st.ch[c].offset_div) as f32;

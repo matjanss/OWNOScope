@@ -49,6 +49,9 @@ and those that need you, the scope and some signals (section "Your tests").
 | 2026-12-03 | Before release 0.5.0: `--bench` 151 of 152; "scpi over tcp" failed once (CH2 Vpp 4.0 V for 3.3 V), then passed five times in a row alone. Build-only release run on `main` (47102181136) and the tag's run (47105922391): all five systems built | Pass |
 | 2026-12-03 | Release 0.5.0, the README's one-liner against GitHub, Ubuntu 26.04 and Fedora 44 virtual machines with the scope: install, `ownoscope --version`, again, `--probe`, uninstall. On Ubuntu the kept image's old package list first gave 404s; the script stopped and said to run `sudo apt update`, after which it passed | Pass |
 | 2026-12-03 | New-version notice: a build numbered 0.4.0, changed only to keep checking in screenshot mode, asked GitHub and showed "OWNO Scope 0.5.0 is available" | Pass |
+| 2026-12-04 | Run 32: `cargo test` (407), clippy, fmt | Pass |
+| 2026-12-04 | Run 32, real scope, two squares 1 kHz and 1.003 kHz (CH2 filtered): digital phosphor in all three colours and on a light screen: drifting paths faint, steady levels bright, 34 captures a second kept; the settings popup in a screenshot | Pass |
+| 2026-12-04 | Run 32: software drawing forced on x86-64 (lavapipe, llvmpipe, GL held to 2.1): the window draws; without Vulkan drivers and OpenGL 3.3 it does not start. Load figures in `docs/development.md` | Noted |
 
 | 2026-11-29 | `cargo test`: 65 tests, including force trigger, inverted channel range, math readings and noise, negative duty, keyboard shortcuts | Pass |
 | 2026-11-29 | `cargo test`: 70 tests, including conversion to amps, math units, a capture following a new sensitivity, amps in CSV, window with a current channel | Pass |
@@ -294,6 +297,15 @@ not wait for it.
 ## Your tests
 
 <!-- added per feature below -->
+
+### The scope screen's settings and digital phosphor (run 32, 2026-12-04)
+Tried in screenshots on the scope; fading in motion and the mouse not by a person.
+- [ ] The button in the screen's top left corner: the popup opens and closes, the colour
+      pickers and the persistence list work inside it, also with the window at its least
+      size; the trigger position and channel markers still drag as before
+- [ ] Digital phosphor on a live signal: whether the fading looks smooth, whether the
+      default decay (0.5 s) and brightness suit, the three colour schemes, a light
+      screen, and whether steep edges are visible enough
 
 ### Documentation review (run 31, 2026-12-03)
 Text only: the update and removal commands for macOS and Windows have not been tried.

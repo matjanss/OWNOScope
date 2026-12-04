@@ -3,6 +3,21 @@
 Finished runs and items, moved here from [TODO.md](TODO.md), which explains the tags.
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 
+## Run 32: the scope graph (2026-12-04, branch `feature/graph-settings`)
+Asked by the user on 2026-12-04. What to try: "The scope screen's settings and digital
+phosphor" under "Your tests" in TESTPLAN.md.
+- [x] Settings button in the top left corner of the scope screen, with everything about
+      how the screen looks; the inspector's Display card is gone, and the dark screen
+      switch is also still in Preferences. `OWNOSCOPE_GRAPH=1` opens it for pictures
+- [x] Research: graphics acceleration on FreeBSD and ARM Linux (`docs/development.md`).
+      Nothing needs leaving out; tried by taking drivers away on x86-64, not on a Pi or
+      a FreeBSD desktop
+- [x] Digital phosphor (`src/app/digital.rs`, `src/phosphor.rs`): decay, brightness,
+      trace colours / temperature / green; takes the place of persistence; computed on
+      the processor
+- [x] Research: what accelerating the drawing would add: not worth it
+      (`docs/development.md` "Drawing load")
+
 ## Release 0.5.0 (2026-12-03)
 - [x] Release; the one-liner tried against it and the new-version notice seen from a
       0.4.0 build
