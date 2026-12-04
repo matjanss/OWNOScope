@@ -22,7 +22,71 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 
 ## Next up (in this order, one run per session; a run holds several items)
 
-### Run 33: 3D spectrogram
+### Run 33: settings popups on the views; the Display tab goes
+Asked by the user on 2026-12-04, after run 32: everything that belongs to one graph or
+view is set through a settings icon on it, the same popup as the scope screen's. Then
+the inspector's **Display** tab is empty and goes: the views are opened from the icon
+rail and the Tools menu (`tools()` in `src/app/inspector.rs`), which have all of them
+already. In this order:
+
+- [ ] Wider padding inside all popups (SW; user, 2026-12-04: the text is very close to
+      the edges). First, so that the popups below are built with it. They share `menu` in
+      `src/app/ui_kit.rs` (`popup`, `popup_above`, `popup_below`: `Frame::popup` after
+      `menu_style`, so egui's narrow menu margin, as dialogs had before `dialog_frame`):
+      give it one margin there, much like `DIALOG_MARGIN` or a little less
+      - that covers the scope screen's settings, the measurement settings and the "…"
+        menus; also look at the other things that pop up (the Open, Save, Tools and Help
+        menus, drop-down lists of `pick`, tooltips are fine as they are) and give those
+        with text close to the edge the same
+      - look at pictures of them, and check that the screen's popup still fits at 900×560
+- [ ] Settings icon on the spectrum, top left (SW): `icons::SLIDERS` opening a popup, made
+      as run 32's (`graph_button` in `src/app/display.rs`, `ui_kit::popup_below`;
+      `OWNOSCOPE_GRAPH` there for pictures, this one needs its like). Move the spectrum's
+      settings from the **Views** card of the inspector (`spectrum_rows` in
+      `src/app/controls.rs`) into it, all of them: source, window, scale, unit, top of
+      scale, span, start, trace and its reset, marker buttons, finer steps (zoom FFT),
+      channel power and bandwidth with its values, phase, 8-bit limit line, quality,
+      cursors, frequency list, the note on the timebase
+      - no on/off switch in it: the rail, the Tools menu and the view's × do that
+      - what the move must keep: a change of source clears the held spectra (now done at
+        the end of `views_box`); marker moves and "Centre on the marker or peak" are done
+        after the controls; source and window are shared with the spectrogram window,
+        which keeps its own controls
+      - mind: the popup is long, so it scrolls, and it should not cover more of the
+        spectrum than it has to (the spectrum is only part of the window, at 900×560 a
+        low one: the popup may reach beyond it); labels and boxes on the plot move clear
+        of the icon; a click or drag on the icon must not set the marker, drag a cursor
+        or move the span
+      - translations, headless tests (also that the popup's controls work by clicking),
+        `docs/features/spectrum.md`, `docs/overview.md`, pictures (`tools/docshots.py`)
+- [ ] Settings icon on the XY view (SW), top left: phosphor screen with afterglow,
+      brightness and replay (`phosphor_rows` in `src/app/replay.rs`), and what else of
+      the screen's looks the XY view uses (see `xy_view` in `src/app/views.rs`: grid,
+      persistence). The XY view takes the scope screen's place, so without this its
+      settings would have no home
+- [ ] Settings icon on the zoom window (SW), top left: factor, height with "Whole
+      height", and the two hints (drag to zoom, double click to go back; move by dragging,
+      wheel for the factor). A click or drag on the icon must not move the zoomed part.
+      The drag-to-zoom hint is wanted before the window is open too: add it to the rail's
+      tooltip for the zoom window
+- [ ] Reference traces behind their own icon on the scope screen (SW), right of the
+      settings icon, opening its own popup (user, 2026-12-04): `references_box` in
+      `src/app/references.rs` (keep screen, load, each one's switch, name, Δ, save,
+      remove, the note); "Load references…" in the Open menu stays
+      - the icon must say what it is at a glance: something like a line chart, from the
+        Phosphor font (`src/app/icons.rs`), not one already used on the rail (Bode has
+        `CHART_LINE`, Trend has `TREND`); tooltip "Reference traces". Look at a picture
+        of it beside the settings icon
+      - the channel labels move right of both icons, also on a narrow screen; a click or
+        drag on the icon takes hold of nothing on the screen
+      - typing a name, and the Save and Load file dialogs, must not close the popup
+- [ ] Remove the Display tab (SW): `Tab::Display`, `views_box`, `OWNOSCOPE_TAB=display`,
+      its translations; the tests that go through it, with a width check for the popups
+      in all languages in place of what `nothing_widens_the_inspector` did for these
+      cards; `docs/overview.md`, `docs/features/display.md`, `spectrum.md` and every
+      other page that names the tab or the Views card
+
+### Run 34: 3D spectrogram
 Asked by the user on 2026-12-04, with run 32 (see DONE.md), whose research on graphics
 acceleration it rests on.
 
