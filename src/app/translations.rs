@@ -97,6 +97,8 @@ fn from_lists(found: &mut BTreeSet<String>) {
     add(super::decoding::INFRARED_HINT);
     add(super::decoding::PN532_HINT);
     add(crate::decode::Protocol::MagStripe.label());
+    add(crate::decode::Protocol::Quadrature.label());
+    add(crate::decode::Protocol::Wiegand.label());
     add(crate::decode::Protocol::Infrared.label());
     add(crate::decode::Protocol::Smartcard.label());
     super::views::CLOSABLE.into_iter().for_each(&mut add);

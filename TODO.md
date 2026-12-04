@@ -40,9 +40,9 @@ parity, key names. Wiegand: 26 and 34 bit with parity, facility and card number,
 otherwise the bits. VCD and `.sr` join the export formats (the part on screen, export
 only) with both the 0/1 signals (the decoder's thresholds) and the voltages. The user
 will install `sigrok-cli` to check the files and decodes.
-- [ ] Quadrature encoder (A/B): direction, count, speed [6]
-- [ ] PS/2 (clock and data) [6]
-- [ ] Wiegand (D0/D1) [6]
+- [x] Quadrature encoder (A/B): direction, count, speed [6]
+- [x] PS/2 (clock and data) [6]
+- [x] Wiegand (D0/D1) [6]
 - [ ] VCD and sigrok `.sr` export, to open captures in GTKWave or PulseView [6]. Also a
       way to check our decoders against sigrok's
 

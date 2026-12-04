@@ -2693,3 +2693,18 @@ Remarque
 
 Read as
 Lire comme
+
+Quadrature encoder
+Codeur en quadrature
+
+Wiegand
+Wiegand
+
+Line A
+Ligne A
+
+Pulses per turn
+Impulsions par tour
+
+Of one line, to give the speed in rpm; -- when not known
+D'une ligne, pour la vitesse en tr/min ; -- si inconnu

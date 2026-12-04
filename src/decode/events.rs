@@ -15,10 +15,11 @@ pub struct Event {
 }
 
 impl Event {
-    /// The value in hexadecimal, or nothing. A length is a count: in decimal.
+    /// The value in hexadecimal, or nothing. A length is a count: in decimal,
+    /// and so are the numbers of a card.
     pub fn hex(&self) -> String {
         match self.value {
-            Some((v, _)) if self.name == "length" => v.to_string(),
+            Some((v, _)) if matches!(self.name, "length" | "facility" | "card") => v.to_string(),
             Some((v, bits)) => super::hex(v, bits),
             None => String::new(),
         }

@@ -12,11 +12,14 @@ pub mod lin;
 pub mod magstripe;
 pub mod onewire;
 pub mod pn532;
+pub mod ps2;
+pub mod quadrature;
 pub mod smartcard;
 pub mod spi;
 pub mod split;
 pub mod stack;
 pub mod usb;
+pub mod wiegand;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 pub enum Protocol {
@@ -32,10 +35,13 @@ pub enum Protocol {
     Usb,
     Infrared,
     MagStripe,
+    Quadrature,
+    Ps2,
+    Wiegand,
 }
 
 impl Protocol {
-    pub const ALL: [Protocol; 11] = [
+    pub const ALL: [Protocol; 14] = [
         Protocol::Uart,
         Protocol::I2c,
         Protocol::Spi,
@@ -47,6 +53,9 @@ impl Protocol {
         Protocol::Usb,
         Protocol::Infrared,
         Protocol::MagStripe,
+        Protocol::Quadrature,
+        Protocol::Ps2,
+        Protocol::Wiegand,
     ];
 
     pub fn label(self) -> &'static str {
@@ -62,6 +71,9 @@ impl Protocol {
             Protocol::Usb => "USB",
             Protocol::Infrared => "Infrared",
             Protocol::MagStripe => "Magnetic stripe",
+            Protocol::Quadrature => "Quadrature encoder",
+            Protocol::Ps2 => "PS/2",
+            Protocol::Wiegand => "Wiegand",
         }
     }
 }
