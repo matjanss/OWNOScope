@@ -82,6 +82,51 @@ OWON's FPGA images are never committed to the repository. The layout of OWON's f
 `src/vendor.rs` was learnt from Oszi Waveform Analyzer, which is under the GPL: no code
 or samples from it belong here.
 
+## Graphics acceleration
+
+Looked into on 2026-12-04, for FreeBSD and ARM Linux. In short: nothing has to be left
+out there, as long as what we add is computed on the processor and drawn with egui's
+own shapes and textures.
+
+**How the window is drawn.** eframe's `wgpu` renderer, with the backends it picks by
+default: Vulkan and OpenGL. OpenGL needs 3.3, or OpenGL ES 3.0. Of the adapters found,
+a real GPU comes before a software one, and a software one is used when it is all there
+is (`force_fallback_adapter` is not set).
+
+| System | Hardware drawing | Without it |
+| --- | --- | --- |
+| Raspberry Pi 4 and 5 | V3D: Vulkan 1.2 (`v3dv`, in `mesa-vulkan-drivers`) and OpenGL ES 3.1 | lavapipe or llvmpipe |
+| Raspberry Pi 3 and older | **None for us**: VC4 stops at OpenGL 2.1 / ES 2.0 and has no Vulkan | lavapipe (`mesa-vulkan-drivers`) |
+| FreeBSD with `drm-kmod` | Intel, AMD through `mesa-dri` | `mesa-dri` brings llvmpipe, and lavapipe on x86-64 |
+| FreeBSD without it, virtual machines | None | the same; the window ran so on Xvfb in the test machine |
+
+Tried on an x86-64 Linux computer by taking drivers away (nothing was tried on a Pi):
+
+| Environment | What it stands for | Result |
+| --- | --- | --- |
+| `VK_DRIVER_FILES=…/lvp_icd.json WGPU_BACKEND=vulkan` | software Vulkan | window drawn |
+| `WGPU_BACKEND=gl LIBGL_ALWAYS_SOFTWARE=1` | software OpenGL | window drawn |
+| `MESA_GL_VERSION_OVERRIDE=2.1 MESA_GLES_VERSION_OVERRIDE=2.0` and only `lvp_icd.json` | a Pi 3 with Mesa's Vulkan drivers | window drawn, by lavapipe |
+| The same with `VK_DRIVER_FILES=/nonexistent` | a Pi 3 without them | **the program does not start** (`CreateSurfaceError`) |
+
+So the fallback without acceleration is there already, and it rests on Mesa's software
+drivers: the `.deb` recommends `mesa-vulkan-drivers`, the `.rpm` requires it, the
+FreeBSD package depends on `mesa-dri`. The `.tar.gz` on an old Pi without them would
+not start. eframe's `glow` renderer (OpenGL 2.0 is enough, so a Pi 3's own GPU would do)
+could stand in there; it is not built in, and would be worth it only once someone has
+such a Pi.
+
+**Noticing it at run time.** `wgpu_render_state().adapter.get_info().device_type` is
+`DeviceType::Cpu` for lavapipe and for llvmpipe (the OpenGL backend tells by the name).
+From outside: `vulkaninfo --summary`, `glxinfo -B`, and the libraries the process has
+loaded.
+
+**What follows for new drawing.** Persistence, the XY phosphor screen and the digital
+phosphor are counted on the processor and shown as one texture, so they work on every
+renderer and need no shaders. For anything in three dimensions (run 33), projecting on
+the processor into an `egui::Mesh` keeps that: no code per system, and software drawing
+only costs speed.
+
 ## Translations
 
 The interface is in English, German and French. Every text the window shows goes through

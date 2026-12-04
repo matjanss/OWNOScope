@@ -44,7 +44,7 @@ the ARM Linux (Raspberry Pi) one, not Apple silicon. In this order:
         start a drag (trigger position along the top edge, channel markers at the left,
         zoom area); the popup opens downwards and fits the least window size (900×560)
       - translations, headless tests, `docs/features/display.md` (and its pictures)
-- [ ] Research: graphics acceleration on FreeBSD and ARM Linux, before building the next
+- [x] Research: graphics acceleration on FreeBSD and ARM Linux, before building the next
       items. The program draws through eframe's default `wgpu` renderer (Vulkan or GL).
       Find what works on FreeBSD (Mesa Vulkan, GL) and on a Pi 3, 4 and 5 (V3D, VC4),
       whether `glow` or a software adapter (llvmpipe, lavapipe) can stand in, and how to
