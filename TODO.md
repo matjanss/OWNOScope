@@ -22,8 +22,55 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 
 ## Next up (in this order, one run per session; a run holds several items)
 
-No runs are planned (release 0.5.0 went out on 2026-12-03). Place items from the Backlog
-here when the user asks.
+### Run 32: the scope graph (settings popup, digital phosphor)
+Asked by the user on 2026-12-04. "FreeBSD/ARM" is read here as the FreeBSD package and
+the ARM Linux (Raspberry Pi) one, not Apple silicon. In this order:
+
+- [ ] Settings icon on the scope graph, top left (SW): `icons::SLIDERS`, as in the
+      measurements table under the graph (`src/app/readouts.rs`), opening a popup with
+      every setting of the scope graph. Plan, from the code:
+      - move from the **Display** card (`display_box` in `src/app/display.rs`), which then
+        goes from the inspector: Traces (lines/dots), Persistence, Colour by rate, Clear
+        with the count of captures and its note, Grid brightness, trace colours (CH1, CH2,
+        math, Standard)
+      - show in both places (user, 2026-12-04): "Keep the scope screen dark when the theme
+        is light" (`dark_screen`), in the popup and still in Preferences > Appearance
+      - add: digital phosphor (next but one item)
+      - stay where they are: XY with its phosphor screen, zoom and spectrum (the **Views**
+        card: views, not the graph's looks), cursors and their raster lines and gate
+        (measuring), channel scales, theme, accent
+      - mind: the channel labels in the top left corner of the graph (`src/app/screen.rs`)
+        move right of the icon, also on a narrow screen; a click on the icon must not
+        start a drag (trigger position along the top edge, channel markers at the left,
+        zoom area); the popup opens downwards and fits the least window size (900×560)
+      - translations, headless tests, `docs/features/display.md` (and its pictures)
+- [ ] Research: graphics acceleration on FreeBSD and ARM Linux, before building the next
+      items. The program draws through eframe's default `wgpu` renderer (Vulkan or GL).
+      Find what works on FreeBSD (Mesa Vulkan, GL) and on a Pi 3, 4 and 5 (V3D, VC4),
+      whether `glow` or a software adapter (llvmpipe, lavapipe) can stand in, and how to
+      notice at run time that there is no acceleration. Preference: fall back to drawing
+      without acceleration if at all possible; only otherwise leave the option out there.
+      Write the outcome in `docs/development.md`
+- [ ] Digital phosphor on the scope graph (SW): brightness (or colour) by how often and
+      how long the trace is at a place, fading, as on a digital phosphor scope; on/off and
+      its settings (decay time, intensity, colour scheme) in the popup above. Look first at
+      what can be shared with persistence and "Colour by rate" (`src/persistence.rs`) and
+      the XY phosphor screen (`src/phosphor.rs`), and how it combines with them. On
+      FreeBSD and ARM as the research above says
+- [ ] Research: what accelerating the drawing of the regular scope graph would add.
+      Measure the present load first (CPU, frame rate, capture rate; lines, dots,
+      persistence), then say whether it is worth it, with numbers. A report to the user,
+      not built without asking
+
+### Run 33: 3D spectrogram
+Asked by the user on 2026-12-04, with run 32; build after it, as it rests on that run's
+research on graphics acceleration.
+
+- [ ] 3D spectrogram view (SW): the waterfall (`src/spectrogram.rs`) as a surface in
+      frequency, time and level, in the manner of SignalScope Advanced 2020 (look for
+      pictures of it first; only as a model for the look): choice of colour schemes,
+      rotate, zoom, and what else those pictures suggest. Left out or simplified on
+      FreeBSD and ARM, as the research of run 32 says (`docs/development.md`)
 
 Virtual machines for trying packages may be downloaded (Ubuntu, Fedora); give them little
 memory, as the FreeBSD one has (see "FreeBSD notes"), or the computer runs out. The
@@ -47,6 +94,27 @@ spoil the factory values.
 
 ## Backlog
 Not yet in a run.
+
+### High priority
+- [ ] Always-on scrollback (SW; asked by the user on 2026-12-04, important). **Ask the
+      questions below before planning or building it.**
+      Today (`src/history.rs`): finished captures are kept (500, up to 10 000, memory
+      only), but not roll mode's moving trace, captures the software trigger rejects, or
+      anything untriggered in Normal and Single; a change of timebase, ranges, coupling,
+      filter, averaging or acquisition mode clears all; looking back needs Stop. The time
+      between captures is never seen (at 100 MS/s well under 1 % is). Gapless sampling
+      works only up to 100 kS/s, by joining roll blocks (`src/stream.rs`, now only to a
+      file, 5 ms/div and slower).
+      Proposed:
+      - one timeline to drag back through while it keeps running, with "back to live"
+      - up to 100 kS/s a continuous trace in memory (as f32, two channels: 256 MB holds
+        about 5 min; as raw bytes about 20 min)
+      - faster: captures placed on the same timeline, unseen gaps shown as gaps
+      - history that survives setting changes, each stretch with its own settings
+      Open questions: mainly for slow signals (continuous), fast ones (past captures) or
+      both? In Normal mode, also show the signal while nothing triggers (streaming with
+      triggers in software, so only up to 100 kS/s)? How far back, and memory only or
+      also disk?
 
 ## Platforms and project
 - [ ] Verify USB access on Windows with WinUSB
