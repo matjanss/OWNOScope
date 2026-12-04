@@ -7,6 +7,7 @@ use super::tool_window::contents;
 use super::ui_kit;
 use super::*;
 use crate::decode::split;
+use crate::decode::stack::{self, ReadAs};
 use crate::decode::{can, events, i2c, infrared, kline, lin, magstripe, pn532, smartcard, spi, usb};
 use crate::lang::{fill, tr};
 
@@ -63,6 +64,8 @@ struct Lane {
     channel: usize,
     traces: Vec<usize>,
     boxes: Vec<Packet>,
+    /// The messages read from the boxes, in a row above them.
+    messages: Vec<Packet>,
     status: String,
 }
 
@@ -111,6 +114,7 @@ fn name_column(ui: &Ui) -> f32 {
         tr("Stop bits"),
         tr("Bit order"),
         tr("Idle level"),
+        tr("Read as"),
     ];
     ui_kit::column(ui, &words)
 }
@@ -125,6 +129,7 @@ impl Reading {
             Reading::Uart(channels) => channels
                 .iter()
                 .map(|(c, result)| {
+                    let mut messages = Vec::new();
                     let (boxes, status) = match result {
                         Ok(d) => {
                             let boxes = d.characters.iter().map(|ch| {
@@ -140,12 +145,20 @@ impl Reading {
                             let errors = d.characters.iter().filter(|c| c.error.is_some()).count();
                             let errors = if errors > 0 { format!(", {errors} with errors") } else { String::new() };
                             let found = count(d.characters.len(), "character");
-                            let status = format!("UART CH{}  {:.0} baud  {found}{errors}", c + 1, d.baud);
+                            let mut status = format!("UART CH{}  {:.0} baud  {found}{errors}", c + 1, d.baud);
+                            if s.uart.read_as != ReadAs::Bytes {
+                                let read = messages_of(&s.uart, d);
+                                let wrong = read.iter().filter(|m| m.error).count();
+                                let wrong = if wrong > 0 { format!(", {wrong} with errors") } else { String::new() };
+                                let found = count(read.len(), "message");
+                                status.push_str(&format!("  {}: {found}{wrong}", s.uart.read_as.label()));
+                                messages = read.into_iter().map(message_box).collect();
+                            }
                             (boxes.collect(), status)
                         }
                         Err(why) => (Vec::new(), format!("UART CH{}: {why}", c + 1)),
                     };
-                    Lane { channel: *c, traces: vec![*c], boxes, status }
+                    Lane { channel: *c, traces: vec![*c], boxes, messages, status }
                 })
                 .collect(),
             Reading::I2c(result) => {
@@ -159,7 +172,8 @@ impl Reading {
                     }
                     Err(why) => (Vec::new(), format!("I2C: {why}")),
                 };
-                vec![Lane { channel: s.i2c.sda(), traces: vec![s.i2c.scl, s.i2c.sda()], boxes, status }]
+                let traces = vec![s.i2c.scl, s.i2c.sda()];
+                vec![Lane { channel: s.i2c.sda(), traces, boxes, messages: Vec::new(), status }]
             }
             Reading::Spi(result) => {
                 let (boxes, status) = match result {
@@ -188,7 +202,8 @@ impl Reading {
                     }
                     Err(why) => (Vec::new(), format!("SPI: {why}")),
                 };
-                vec![Lane { channel: s.spi.data(), traces: vec![s.spi.clock, s.spi.data()], boxes, status }]
+                let traces = vec![s.spi.clock, s.spi.data()];
+                vec![Lane { channel: s.spi.data(), traces, boxes, messages: Vec::new(), status }]
             }
             Reading::Fields(f) => {
                 let boxes = f.events().iter().map(|e| {
@@ -199,7 +214,8 @@ impl Reading {
                     Ok((_, status)) => status.clone(),
                     Err(why) => why.clone(),
                 };
-                vec![Lane { channel: f.channel, traces: f.traces.clone(), boxes: boxes.collect(), status }]
+                let (channel, traces) = (f.channel, f.traces.clone());
+                vec![Lane { channel, traces, boxes: boxes.collect(), messages: Vec::new(), status }]
             }
         }
     }
@@ -266,6 +282,18 @@ impl Reading {
         }
     }
 
+    /// The messages read from the characters of a serial line, in time order.
+    fn messages(&self, s: &Saved) -> Vec<(usize, stack::Message)> {
+        let Reading::Uart(channels) = self else { return Vec::new() };
+        let mut all: Vec<(usize, stack::Message)> = channels
+            .iter()
+            .filter_map(|(c, r)| Some((*c, r.as_ref().ok()?)))
+            .flat_map(|(c, d)| messages_of(&s.uart, d).into_iter().map(move |m| (c, m)))
+            .collect();
+        all.sort_by(|a, b| a.1.t_start.total_cmp(&b.1.t_start).then(a.0.cmp(&b.0)));
+        all
+    }
+
     fn characters(&self) -> Vec<(usize, &[decode::Character])> {
         match self {
             Reading::Uart(channels) => {
@@ -307,6 +335,19 @@ impl Reading {
             _ => Vec::new(),
         }
     }
+}
+
+fn messages_of(cfg: &UartSettings, d: &decode::Decoded) -> Vec<stack::Message> {
+    stack::read(cfg.read_as, &d.characters, d.baud, cfg.character_bits())
+}
+
+fn message_box(m: stack::Message) -> Packet {
+    Packet { t_start: m.t_start, t_end: m.t_end, top: m.name, bottom: m.content, error: m.error }
+}
+
+fn message_row((c, m): &(usize, stack::Message)) -> Row {
+    let cells = [fmt_si(m.t_start, "s"), format!("CH{}", c + 1), m.name.clone(), m.content.clone(), m.note.clone()];
+    Row { channel: *c, cells, error: m.error }
 }
 
 fn i2c_box(i: &i2c::Item) -> Packet {
@@ -629,8 +670,12 @@ impl OscApp {
         // From the bottom up: the status lines, then the lanes, with CH1 above CH2.
         let mut bottom = plot.bottom() - 12.0 - STATUS_HEIGHT * lanes.len() as f32;
         for lane in lanes.iter().rev() {
-            boxes(painter, pal, &lane.boxes, bottom, colours.ch(lane.channel), t_to_x);
+            boxes(painter, pal, &lane.boxes, bottom, colours.ch(lane.channel), t_to_x, false);
             bottom -= BOX_HEIGHT + 4.0;
+            if !lane.messages.is_empty() {
+                boxes(painter, pal, &lane.messages, bottom, colours.ch(lane.channel), t_to_x, true);
+                bottom -= BOX_HEIGHT + 4.0;
+            }
             if !self.s.logic_trace {
                 continue;
             }
@@ -665,10 +710,21 @@ impl OscApp {
         let colours = self.ui_colours();
         contents(ui, |ui| {
             let reading = self.reading();
-            let heads = if self.pn532() { events::LIST_HEADS } else { list_heads(self.s.protocol) };
-            let rows = reading.rows(&self.s);
+            let stacked = matches!(reading, Reading::Uart(_)) && self.s.uart.read_as != ReadAs::Bytes;
+            let messages = stacked && !self.s.list_bytes;
+            let heads = match () {
+                _ if messages => stack::LIST_HEADS.map(tr),
+                _ if self.pn532() => events::LIST_HEADS,
+                _ => list_heads(self.s.protocol),
+            };
+            let read = if messages { reading.messages(&self.s) } else { Vec::new() };
+            let rows = if messages { read.iter().map(message_row).collect::<Vec<_>>() } else { reading.rows(&self.s) };
             let mut save = false;
             ui_kit::group(ui, self.ui_pal(), |ui| {
+                if stacked {
+                    let shown = [(false, RichText::new(tr("Messages"))), (true, RichText::new(tr("Bytes")))];
+                    ui_kit::segmented(ui, self.ui_pal(), &mut self.s.list_bytes, &shown);
+                }
                 ui.horizontal(|ui| {
                     let any = !rows.is_empty();
                     if ui
@@ -686,7 +742,8 @@ impl OscApp {
             });
             if save {
                 // Made before the dialog opens: what was on screen when asked.
-                self.save_text(reading.csv(&self.s), "decoded.csv");
+                let csv = if messages { stack::to_csv(&read) } else { reading.csv(&self.s) };
+                self.save_text(csv, "decoded.csv");
             }
             for lane in reading.lanes(&self.s) {
                 if rows.iter().all(|r| r.channel != lane.channel) {
@@ -724,7 +781,7 @@ impl OscApp {
             let th = &mut self.s.logic[c];
             let mut manual = th.manual;
             let kinds = [(false, RichText::new(tr("Auto"))), (true, RichText::new(tr("Manual")))];
-            let hints = [tr("In the middle of the signal"), ""];
+            let hints = [tr("Half way between the signal's two levels"), ""];
             if ui_kit::choose(ui, pal, ("threshold", c), &mut manual, &kinds, &hints) {
                 // Start from where the automatic threshold is now.
                 if let Some(l) = now.as_ref().filter(|_| manual) {
@@ -927,6 +984,14 @@ impl OscApp {
             let hints = [tr("Logic-level serial"), tr("RS-232 levels")];
             ui_kit::choose(ui, pal, "idle level", &mut u.inverted, &levels, &hints);
         });
+        ui_kit::line(ui, pal, column, tr("Read as"), |ui| {
+            let mut kind = u.read_as;
+            let name = |k: &ReadAs| tr(k.label()).to_string();
+            ui_kit::pick(ui, "read as", ui.available_width().min(140.0), &mut kind, &ReadAs::ALL, name);
+            if kind != u.read_as {
+                u.read_as(kind);
+            }
+        });
     }
 
     fn spi_rows(&mut self, ui: &mut Ui) {
@@ -1028,6 +1093,8 @@ fn boxes(
     bottom: f32,
     colour: Color32,
     t_to_x: &dyn Fn(f64) -> f32,
+    // Shorten what is too long for its box, in place of leaving it out.
+    shorten: bool,
 ) {
     let font = FontId::monospace(11.0);
     for p in packets {
@@ -1042,11 +1109,19 @@ fn boxes(
         painter.rect_stroke(r, 3.0, Stroke::new(1.0, edge), StrokeKind::Inside);
         // Only write what fits.
         let fits = |text: &str| r.width() >= 6.5 * text.len() as f32 + 3.0;
-        if fits(&p.top) {
-            painter.text(r.center_top() + vec2(0.0, 2.0), Align2::CENTER_TOP, &p.top, font.clone(), edge);
-            if !p.bottom.is_empty() && fits(&p.bottom) {
+        let written = |text: &str| -> Option<String> {
+            if fits(text) {
+                return Some(text.to_string());
+            }
+            // Two letters and the dots at least.
+            let room = ((r.width() - 3.0) / 6.5) as usize;
+            (shorten && room >= 3).then(|| text.chars().take(room - 1).chain(['…']).collect())
+        };
+        if let Some(top) = written(&p.top) {
+            painter.text(r.center_top() + vec2(0.0, 2.0), Align2::CENTER_TOP, top, font.clone(), edge);
+            if let Some(bottom) = written(&p.bottom).filter(|_| !p.bottom.is_empty()) {
                 let at = r.center_bottom() - vec2(0.0, 2.0);
-                painter.text(at, Align2::CENTER_BOTTOM, &p.bottom, font.clone(), edge);
+                painter.text(at, Align2::CENTER_BOTTOM, bottom, font.clone(), edge);
             }
         }
     }

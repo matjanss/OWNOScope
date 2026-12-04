@@ -2122,9 +2122,6 @@ Hystérésis
 Idle level
 Niveau de repos
 
-In the middle of the signal
-Au milieu du signal
-
 LSB first
 LSB en tête
 
@@ -2666,3 +2663,33 @@ maintenant
 
 {} kept
 {} gardés
+
+AT commands
+Commandes AT
+
+Bytes
+Octets
+
+Content
+Contenu
+
+Half way between the signal's two levels
+À mi-chemin entre les deux niveaux du signal
+
+Message
+Message
+
+Messages
+Messages
+
+Modbus ASCII
+Modbus ASCII
+
+Modbus RTU
+Modbus RTU
+
+Note
+Remarque
+
+Read as
+Lire comme

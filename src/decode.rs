@@ -15,6 +15,7 @@ pub mod pn532;
 pub mod smartcard;
 pub mod spi;
 pub mod split;
+pub mod stack;
 pub mod usb;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
@@ -66,8 +67,8 @@ impl Protocol {
 }
 
 /// Common bit rates; automatic detection snaps to these.
-pub const BAUD_RATES: [u32; 14] =
-    [300, 600, 1200, 2400, 4800, 9600, 19_200, 38_400, 57_600, 115_200, 230_400, 460_800, 921_600, 1_000_000];
+pub const BAUD_RATES: [u32; 15] =
+    [300, 600, 1200, 2400, 4800, 9600, 19_200, 31_250, 38_400, 57_600, 115_200, 230_400, 460_800, 921_600, 1_000_000];
 
 /// Fewest samples per bit that decode reliably.
 const MIN_SAMPLES_PER_BIT: f64 = 4.0;
@@ -102,6 +103,8 @@ pub struct UartSettings {
     pub msb_first: bool,
     /// The line idles low (RS-232 levels), not high (logic levels).
     pub inverted: bool,
+    /// The messages the characters are read as.
+    pub read_as: stack::ReadAs,
 }
 
 impl Default for UartSettings {
@@ -115,11 +118,26 @@ impl Default for UartSettings {
             stop_bits: 1,
             msb_first: false,
             inverted: false,
+            read_as: stack::ReadAs::Bytes,
         }
     }
 }
 
 impl UartSettings {
+    /// The bits of one character on the line: start, data, parity and stop.
+    pub fn character_bits(&self) -> u8 {
+        1 + self.data_bits + (self.parity != Parity::None) as u8 + self.stop_bits.clamp(1, 2)
+    }
+
+    /// Choose what the characters are read as. MIDI has a format of its own.
+    pub fn read_as(&mut self, kind: stack::ReadAs) {
+        self.read_as = kind;
+        if kind == stack::ReadAs::Midi {
+            (self.baud, self.data_bits, self.stop_bits) = (31_250, 8, 1);
+            (self.parity, self.msb_first, self.inverted) = (Parity::None, false, false);
+        }
+    }
+
     /// The channels to decode.
     pub fn channels(&self) -> &'static [usize] {
         match self.channel {

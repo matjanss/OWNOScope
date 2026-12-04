@@ -224,6 +224,8 @@ pub struct Saved {
     logic: [Threshold; 2],
     /// Draw the logic levels and thresholds the decoder works from.
     logic_trace: bool,
+    /// The list of decoded results shows the bytes of a line read as messages.
+    list_bytes: bool,
     /// What the trend window shows.
     trend: trend::TrendOf,
     /// Captures kept for looking back; 0 for none.
@@ -341,6 +343,7 @@ impl Default for Saved {
             onewire: Default::default(),
             logic: Default::default(),
             logic_trace: true,
+            list_bytes: false,
             trend: Default::default(),
             history_length: crate::history::DEFAULT_LENGTH,
             scrollback: true,
@@ -3445,6 +3448,25 @@ mod tests {
         let back = export::from_csv(&text, Settings::default()).unwrap();
         assert_eq!(back.view.ch[0].name.as_str(), "Clock");
         app.close();
+    }
+
+    #[test]
+    fn messages_are_drawn_listed_and_replace_nothing() {
+        for read_as in crate::decode::stack::ReadAs::ALL {
+            let mut setup = Saved { decode_on: true, ..Default::default() };
+            setup.uart.read_as(read_as);
+            for list_bytes in [false, true] {
+                let mut app = draw(Saved { list_bytes, ..setup.clone() }, [1360.0, 820.0]);
+                app.show_decoded = true;
+                let ctx = egui::Context::default();
+                let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
+                output.textures_delta.clear();
+                app.close();
+            }
+        }
+        let mut uart = UartSettings::default();
+        uart.read_as(crate::decode::stack::ReadAs::Midi);
+        assert_eq!((uart.baud, uart.character_bits()), (31_250, 10));
     }
 
     #[test]

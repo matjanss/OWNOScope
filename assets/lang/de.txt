@@ -2122,9 +2122,6 @@ Hysterese
 Idle level
 Ruhepegel
 
-In the middle of the signal
-In der Mitte des Signals
-
 LSB first
 LSB zuerst
 
@@ -2666,3 +2663,33 @@ jetzt
 
 {} kept
 {} behalten
+
+AT commands
+AT-Befehle
+
+Bytes
+Bytes
+
+Content
+Inhalt
+
+Half way between the signal's two levels
+Mitten zwischen den zwei Pegeln des Signals
+
+Message
+Meldung
+
+Messages
+Meldungen
+
+Modbus ASCII
+Modbus ASCII
+
+Modbus RTU
+Modbus RTU
+
+Note
+Hinweis
+
+Read as
+Lesen als

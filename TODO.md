@@ -22,36 +22,16 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 
 ## Next up (in this order, one run per session; a run holds several items)
 
-### Runs 37 to 42: from the brainstorm (not yet agreed in detail)
+### Runs 38 to 42: from the brainstorm (not yet agreed in detail)
 Imported on 2026-12-04 from "Useful engineering stuff" in the artifact "OWNOScope —
 feature brainstorm backlog"
 (https://claude.ai/artifact/9DdFti44SAWuu2jjBNN6Dk). The number in brackets is its
 usefulness score there (0–10). The order follows the scores and the user's wishes
 (automatic thresholds, protocol stacking and 2-wire decoders first). Its "Always-on
-rewind buffer" was run 36.
+rewind buffer" was run 36, and run 37 is done.
 
 **Discuss a run's items with the user before starting it** (user, 2026-12-04): "do the
 next run" starts with that discussion for these runs.
-
-### Run 37: automatic thresholds, protocol stacking
-Agreed with the user on 2026-12-04: the finder takes the two most common levels (a level
-counts only if the signal stays there a few samples; sines and triangles keep the middle
-of the swing) and serves decoders, software triggers, search, auto set and auto ranging.
-Stacking is chosen by "Read as" under UART; the byte boxes stay, a row of message boxes
-sits above them and the list switches between bytes and messages. CRCs and checksums are
-checked; choosing MIDI sets 31250 baud 8N1.
-- [x] One kind of divider (user, 2026-12-04; already agreed, no discussion needed).
-      Resizing the side panel (CH1/CH2 settings) shows a long white vertical line
-      between the screen and the panel; resizing the screen against the spectrum shows
-      a short green horizontal handle. Use one for both: the short green handle, which
-      the user prefers
-- [x] Automatic threshold and trigger level from the two levels of the signal [7]:
-      `src/levels.rs`, used by the decoders, the software trigger's protocol and "50 %"
-      buttons, search, auto set, auto ranging and the trigger level (H)
-- [ ] Protocol stacking on the UART bytes: Modbus RTU and ASCII, NMEA 0183, AT
-      commands [7]
-- [ ] MIDI: 31250 baud preset and message names on the same layer (part of [6] "More
-      2-wire decoders")
 
 ### Run 38: more 2-wire decoders, export for other programs
 Agreed with the user on 2026-12-04: quadrature shows direction, count within the

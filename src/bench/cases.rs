@@ -12,6 +12,7 @@ use crate::bode;
 use crate::capture;
 use crate::correction::Correction;
 use crate::counter::{self, Counter};
+use crate::decode::stack::{self, ReadAs};
 use crate::decode::{
     self, BOTH, FrameError, Parity, Protocol, UartSettings, can, events, i2c, infrared, kline, lin, magstripe, onewire,
     smartcard, spi, spi::SpiSettings, split, usb,
@@ -899,6 +900,58 @@ fn serial_both(rig: &mut Rig) -> Check {
         }
     }
     Ok(format!("both messages in {CAPTURES} captures"))
+}
+
+/// A serial message read as a protocol's messages: what each says and its check.
+fn serial_messages(rig: &mut Rig, kind: ReadAs, bytes: &[u8], want: &[&str]) -> Check {
+    let mut cfg = UartSettings { baud: 9600, ..Default::default() };
+    cfg.read_as(kind);
+    let serial = Serial::new(cfg.baud, cfg, bytes.iter().map(|&b| b as u16).collect());
+    let frames = capture_message(rig, &serial, 0)?;
+    for f in &frames {
+        let read = decode_channel(f, 0, &cfg)?;
+        let got: Vec<String> = stack::read(kind, &read.characters, read.baud, cfg.character_bits())
+            .iter()
+            .map(|m| format!("{} | {} | {}", m.name, m.content, m.note))
+            .collect();
+        if got != want {
+            return Err(format!("read {got:?}"));
+        }
+    }
+    Ok(format!("{} messages in {CAPTURES} captures", want.len()))
+}
+
+fn message_cases() -> Vec<Case> {
+    let of = |name: &str, kind, bytes: &'static [u8], want: &'static [&'static str]| {
+        case(name, move |rig: &mut Rig| serial_messages(rig, kind, bytes, want))
+    };
+    vec![
+        of(
+            "modbus rtu",
+            ReadAs::ModbusRtu,
+            &[0x11, 0x03, 0x00, 0x6b, 0x00, 0x03, 0x76, 0x87],
+            &["#17 read holding registers | request: 3 from 107 | CRC ok"],
+        ),
+        of(
+            "modbus ascii",
+            ReadAs::ModbusAscii,
+            b":1103006B00037E\r\n",
+            &["#17 read holding registers | request: 3 from 107 | LRC ok"],
+        ),
+        of(
+            "nmea",
+            ReadAs::Nmea,
+            b"$GPZDA,201530,04,07,2026*48\r\n",
+            &["GPZDA time and date | time 201530, day 04, month 07, year 2026 | checksum ok"],
+        ),
+        of("at commands", ReadAs::At, b"AT+CSQ\r\nOK\r\n", &["command | AT+CSQ | ", "result | OK | "]),
+        of(
+            "midi",
+            ReadAs::Midi,
+            &[0x90, 60, 100, 64, 100, 0xb0, 7, 90],
+            &["note on ch1 | C4 velocity 100 | ", "note on ch1 | E4 velocity 100 | ", "control ch1 | volume 90 | "],
+        ),
+    ]
 }
 
 fn serial_cases() -> Vec<Case> {
@@ -2950,6 +3003,7 @@ pub(super) fn all() -> Vec<Case> {
     cases.push(case("ranges small sine", ranges_of_a_small_sine));
     cases.push(case("spectrum", spectrum_of_a_square));
     cases.extend(serial_cases());
+    cases.extend(message_cases());
     cases.extend(bus_cases());
     cases.extend(line_cases());
     cases.extend(decoder_cases());
