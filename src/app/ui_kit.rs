@@ -782,9 +782,24 @@ pub(super) fn popup(button: &Response, body: impl FnOnce(&mut Ui)) {
     menu(button, Align2::RIGHT_TOP, button.rect.right_bottom(), body);
 }
 
+/// Like `popup`, to the right of the button: for one at the left of its block.
+pub(super) fn popup_below(button: &Response, body: impl FnOnce(&mut Ui)) {
+    menu(button, Align2::LEFT_TOP, button.rect.left_bottom(), body);
+}
+
 /// Like `popup`, over the button: for one at the bottom of the window.
 pub(super) fn popup_above(button: &Response, body: impl FnOnce(&mut Ui)) {
     menu(button, Align2::LEFT_BOTTOM, button.rect.left_top(), body);
+}
+
+/// Which button's menu is open.
+fn open_menu_id() -> egui::Id {
+    egui::Id::unique("open menu")
+}
+
+/// Open the menu of `button` as a click on it would.
+pub(super) fn open_menu(button: &Response) {
+    button.ctx.data_mut(|d| d.insert_temp(open_menu_id(), button.id));
 }
 
 /// A menu of controls that `button` opens and closes, as is a click beside it.
@@ -793,7 +808,7 @@ pub(super) fn popup_above(button: &Response, body: impl FnOnce(&mut Ui)) {
 /// menu would close the menu.
 fn menu(button: &Response, pivot: Align2, at: egui::Pos2, body: impl FnOnce(&mut Ui)) {
     let ctx = button.ctx.clone();
-    let open_id = egui::Id::unique("open menu");
+    let open_id = open_menu_id();
     let list_id = button.id.with("had a list");
     let mut open = ctx.data(|d| d.get_temp::<egui::Id>(open_id)) == Some(button.id);
     if button.clicked() {

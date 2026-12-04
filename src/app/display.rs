@@ -7,6 +7,9 @@ use super::*;
 use crate::lang::{fill, tr};
 use crate::persistence::{self, COLS, Persist, ROWS, Raster};
 
+/// Size of the settings button on the screen.
+const GRAPH_BUTTON: egui::Vec2 = vec2(24.0, 22.0);
+
 /// Side of the square that marks a sample, in points.
 const DOT: f32 = 1.8;
 
@@ -289,72 +292,97 @@ impl OscApp {
         egui::ColorImage::new([COLS, ROWS], pixels)
     }
 
-    pub(super) fn display_box(&mut self, ui: &mut Ui) {
+    /// The button in the top left corner of the scope screen and the settings it
+    /// opens. Returns the room it takes, for what is drawn beside it.
+    pub(super) fn graph_button(&mut self, ui: &mut Ui, at: Pos2) -> f32 {
+        let pal = self.screen_pal();
+        let rect = Rect::from_min_size(at, GRAPH_BUTTON);
+        // Drags too, so that one starting here does not take hold of something on the
+        // screen behind it.
+        let button = ui.interact(rect, ui.scope_id().with("graph settings"), Sense::click_and_drag());
+        let lit = button.hovered() || button.has_focus();
+        ui.painter().rect_filled(rect, egui::CornerRadius::same(10), pal.chip_fill());
+        let font = egui::FontId::new(14.0, icons::family());
+        let colour = if lit { pal.text } else { pal.text.gamma_multiply(0.7) };
+        ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, icons::SLIDERS, font, colour);
+        let words = tr("Screen settings");
+        button.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, words));
+        let button = button.on_hover_text(words);
+        if std::mem::take(&mut self.open_graph_menu) {
+            ui_kit::open_menu(&button);
+        }
+        ui_kit::popup_below(&button, |ui| self.graph_settings(ui));
+        GRAPH_BUTTON.x
+    }
+
+    /// Everything about how the scope screen looks.
+    fn graph_settings(&mut self, ui: &mut Ui) {
         let pal = self.ui_pal();
-        ui_kit::card(ui, pal, "Display", RichText::new(tr("Display")).semibold(), true, |ui| {
-            let captures = self.screen.raster.captures();
-            let words = [tr("Traces"), tr("Persistence"), tr("Grid"), tr("Colours")];
-            let column = ui_kit::column(ui, &words);
-            ui_kit::line(ui, pal, column, tr("Traces"), |ui| {
-                let kinds = [(false, RichText::new(tr("Lines"))), (true, RichText::new(tr("Dots")))];
-                let hints = ["", tr("Only the samples, with nothing drawn between them")];
-                ui_kit::choose(ui, pal, "traces", &mut self.s.dots, &kinds, &hints);
-            });
-            ui_kit::line(ui, pal, column, tr("Persistence"), |ui| {
-                let width = ui.available_width().min(150.0);
-                let all = Persist::all();
-                let all: Vec<Persist> = all.into_iter().collect();
-                ui_kit::pick(ui, "persist", width, &mut self.s.persist, &all, |p| persist_text(*p))
-                    .on_hover_text(tr("How long earlier captures stay on the screen"));
-            });
-            ui_kit::line(ui, pal, column, tr("Grid"), |ui| {
-                let mut percent = (self.s.grid * 100.0) as f64;
-                fn value(v: &mut f64) -> egui::DragValue<'_> {
-                    egui::DragValue::new(v).range(0.0..=200.0).fixed_decimals(0).suffix(" %")
-                }
-                if ui_kit::slider(ui, &mut percent, 0.0..=200.0, 56.0, value).changed() {
-                    self.s.grid = percent as f32 / 100.0;
-                }
-            });
-            // Those of the screen as it is now: dark and light each have a set.
-            let standard = if self.screen_pal().dark { Colours::default() } else { Colours::light() };
-            let dark = self.screen_pal().dark;
-            ui_kit::line(ui, pal, column, tr("Colours"), |ui| {
-                let colours = if dark { &mut self.s.colours } else { &mut self.s.light_colours };
-                // Close together: the line is full at the panel's least width.
-                ui.spacing_mut().item_spacing.x = 3.0;
-                ui.spacing_mut().button_padding.x = 4.0;
-                for c in 0..2 {
-                    ui.color_edit_button_srgb(&mut colours.channels[c]).on_hover_text(format!("CH{}", c + 1));
-                }
-                ui.color_edit_button_srgb(&mut colours.math).on_hover_text(tr("Math"));
-                if ui.small_button(tr("Standard")).clicked() {
-                    *colours = standard;
-                }
-            });
-            ui.add_enabled_ui(self.s.persist != Persist::Off, |ui| {
-                ui_kit::toggle_row(ui, pal, &mut self.s.graded, tr("Colour by rate"))
-                    .on_hover_text(tr(
-                        "Colour each place by how often the signal goes through it: blue rarely, red always",
-                    ))
-                    .on_disabled_hover_text(tr("Needs persistence"));
-            });
-            if self.uses_raster() {
-                ui.horizontal(|ui| {
-                    if ui.button(tr("Clear")).clicked() {
-                        self.clear_persistence();
-                    }
-                    let text = fill(tr("{} captures on screen"), &[&captures]);
-                    ui.label(RichText::new(text).weak().small());
-                });
-                ui.label(
-                    RichText::new(tr(
-                        "Starts again when ranges, timebase or trigger point change. XY shows the last 10.",
-                    ))
-                    .weak()
-                    .small(),
-                );
+        ui.set_width(300.0);
+        // The least window leaves less height than all of it takes.
+        let room = ui.ctx().content_rect().height() - 120.0;
+        egui::ScrollArea::vertical().min_scrolled_height(room).max_height(room).show(ui, |ui| self.graph_rows(ui, pal));
+    }
+
+    fn graph_rows(&mut self, ui: &mut Ui, pal: &'static theme::Palette) {
+        let captures = self.screen.raster.captures();
+        let words = [tr("Traces"), tr("Persistence"), tr("Grid"), tr("Colours")];
+        let column = ui_kit::column(ui, &words);
+        ui_kit::line(ui, pal, column, tr("Traces"), |ui| {
+            let kinds = [(false, RichText::new(tr("Lines"))), (true, RichText::new(tr("Dots")))];
+            let hints = ["", tr("Only the samples, with nothing drawn between them")];
+            ui_kit::choose(ui, pal, "traces", &mut self.s.dots, &kinds, &hints);
+        });
+        ui_kit::line(ui, pal, column, tr("Grid"), |ui| {
+            let mut percent = (self.s.grid * 100.0) as f64;
+            fn value(v: &mut f64) -> egui::DragValue<'_> {
+                egui::DragValue::new(v).range(0.0..=200.0).fixed_decimals(0).suffix(" %")
+            }
+            if ui_kit::slider(ui, &mut percent, 0.0..=200.0, 56.0, value).changed() {
+                self.s.grid = percent as f32 / 100.0;
             }
         });
+        // Those of the screen as it is now: dark and light each have a set.
+        let dark = self.screen_pal().dark;
+        let standard = if dark { Colours::default() } else { Colours::light() };
+        ui_kit::line(ui, pal, column, tr("Colours"), |ui| {
+            let colours = if dark { &mut self.s.colours } else { &mut self.s.light_colours };
+            ui.spacing_mut().item_spacing.x = 3.0;
+            ui.spacing_mut().button_padding.x = 4.0;
+            for c in 0..2 {
+                ui.color_edit_button_srgb(&mut colours.channels[c]).on_hover_text(format!("CH{}", c + 1));
+            }
+            ui.color_edit_button_srgb(&mut colours.math).on_hover_text(tr("Math"));
+            if ui.small_button(tr("Standard")).clicked() {
+                *colours = standard;
+            }
+        });
+        ui.add_enabled_ui(self.s.appearance != theme::Appearance::Dark, |ui| self.dark_screen_row(ui));
+        ui.separator();
+        ui_kit::line(ui, pal, column, tr("Persistence"), |ui| {
+            let width = ui.available_width().min(150.0);
+            let all: Vec<Persist> = Persist::all().collect();
+            ui_kit::pick(ui, "persist", width, &mut self.s.persist, &all, |p| persist_text(*p))
+                .on_hover_text(tr("How long earlier captures stay on the screen"));
+        });
+        ui.add_enabled_ui(self.s.persist != Persist::Off, |ui| {
+            ui_kit::toggle_row(ui, pal, &mut self.s.graded, tr("Colour by rate"))
+                .on_hover_text(tr("Colour each place by how often the signal goes through it: blue rarely, red always"))
+                .on_disabled_hover_text(tr("Needs persistence"));
+        });
+        if self.uses_raster() {
+            ui.horizontal(|ui| {
+                if ui.button(tr("Clear")).clicked() {
+                    self.clear_persistence();
+                }
+                let text = fill(tr("{} captures on screen"), &[&captures]);
+                ui.label(RichText::new(text).weak().small());
+            });
+            ui.label(
+                RichText::new(tr("Starts again when ranges, timebase or trigger point change. XY shows the last 10."))
+                    .weak()
+                    .small(),
+            );
+        }
     }
 }

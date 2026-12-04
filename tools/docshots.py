@@ -159,6 +159,7 @@ shot(
     {"persist": {"Seconds": 2.0}, "graded": True, "settings": {"tdiv": 2e-4, "ch": [{}, {"low_pass": 8000.0}]}},
     crop=SCREEN,
 )
+shot("screen-settings", ["pair 1k delay=200us"], {"persist": {"Seconds": 2.0}, "settings": {"tdiv": 2e-4}}, crop=(60, 53, 480, 480), env={"OWNOSCOPE_GRAPH": "1"})
 shot("theme-light", ["pair 1k delay=200us"], {"appearance": "Light", "dark_screen": False, "settings": {"tdiv": 2e-4}})
 shot("language-german", ["pair 1k delay=200us"], {"language": "German", "settings": {"tdiv": 2e-4}}, crop=(0, 0, 1360, 820))
 

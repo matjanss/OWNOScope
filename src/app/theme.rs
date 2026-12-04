@@ -376,6 +376,14 @@ impl OscApp {
         if self.screen_pal().dark { self.s.colours } else { self.s.light_colours }
     }
 
+    /// The switch for a dark scope screen in a light window, in Preferences and in
+    /// the screen's own settings.
+    pub(super) fn dark_screen_row(&mut self, ui: &mut Ui) {
+        let pal = self.ui_pal();
+        ui_kit::toggle_row(ui, pal, &mut self.s.dark_screen, tr("Keep the scope screen dark when light"))
+            .on_disabled_hover_text(tr("The screen is dark already"));
+    }
+
     /// Choices about the program rather than the measurement.
     pub(super) fn settings_window(&mut self, ctx: &egui::Context) {
         tool_window("Preferences").fixed([600.0, 480.0]).show(
@@ -469,10 +477,7 @@ impl OscApp {
                     &Appearance::ALL.map(|a| (a, RichText::new(tr(a.label())))),
                 );
                 ui.add_space(6.0);
-                ui.add_enabled_ui(self.s.appearance != Appearance::Dark, |ui| {
-                    ui_kit::toggle_row(ui, pal, &mut self.s.dark_screen, tr("Keep the scope screen dark when light"))
-                        .on_disabled_hover_text(tr("The screen is dark already"));
-                });
+                ui.add_enabled_ui(self.s.appearance != Appearance::Dark, |ui| self.dark_screen_row(ui));
                 ui.add_space(6.0);
                 ui.label(tr("Accent colour"));
                 ui_kit::segmented(ui, pal, &mut self.s.accent, &Accent::ALL.map(|a| (a, RichText::new(tr(a.label())))));

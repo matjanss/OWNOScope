@@ -502,6 +502,8 @@ pub struct OscApp {
     show_decoded: bool,
     show_keys: bool,
     show_settings: bool,
+    /// Open the scope screen's settings at the next frame, for pictures.
+    open_graph_menu: bool,
     /// The user closed the firmware question without answering it.
     firmware_dismissed: bool,
     calibration_open: bool,
@@ -710,6 +712,7 @@ impl OscApp {
                 _ => inspector::Tab::Math,
             };
             app.show_settings = std::env::var_os("OWNOSCOPE_PREFS").is_some();
+            app.open_graph_menu = std::env::var_os("OWNOSCOPE_GRAPH").is_some();
         }
         if let Some(path) = open {
             app.open_file(&path);
@@ -742,6 +745,7 @@ impl OscApp {
             math_stats: Default::default(),
             show_keys: false,
             show_settings: false,
+            open_graph_menu: false,
             drag: None,
             scroll_acc: 0.0,
             show_log: false,
@@ -2659,6 +2663,52 @@ mod tests {
             let n = self.at(words).iter().position(|r| r.center().x > 1000.0);
             self.click_nth(app, words, n.unwrap_or(0));
         }
+    }
+
+    #[test]
+    fn the_screens_settings_open_from_its_corner() {
+        let ctx = egui::Context::default();
+        let mut s = Saved { cursor_mode: CursorMode::Time, ..Saved::default() };
+        s.settings.source = SourcePref::Demo;
+        let mut app = OscApp::build(&ctx, s, None);
+        let mut ui = Clicker::new(ctx);
+        for _ in 0..4 {
+            ui.frame(&mut app, Vec::new());
+        }
+        assert!(ui.at("Persistence").is_empty());
+        let button = ui.at("Screen settings")[0];
+        // A drag from the button takes hold of nothing on the screen.
+        let before = (app.s.settings.hpos, app.s.zoom, app.s.cursor_t);
+        let held = |at: Pos2, pressed| {
+            let button = egui::PointerButton::Primary;
+            vec![
+                egui::Event::PointerMoved(at),
+                egui::Event::PointerButton { pos: at, button, pressed, modifiers: Default::default() },
+            ]
+        };
+        let to = button.center() + vec2(300.0, 200.0);
+        ui.frame(&mut app, held(button.center(), true));
+        ui.frame(&mut app, vec![egui::Event::PointerMoved(button.center() + vec2(100.0, 60.0))]);
+        ui.frame(&mut app, vec![egui::Event::PointerMoved(to)]);
+        assert!(app.drag.is_none());
+        ui.frame(&mut app, held(to, false));
+        assert_eq!((app.s.settings.hpos, app.s.zoom, app.s.cursor_t), before);
+
+        ui.click_at(&mut app, button.center());
+        assert!(!ui.at("Persistence").is_empty());
+        ui.click_nth(&mut app, "Dots", 0);
+        assert!(app.s.dots);
+        let dark = app.s.dark_screen;
+        app.s.appearance = theme::Appearance::Light;
+        for _ in 0..3 {
+            ui.frame(&mut app, Vec::new());
+        }
+        ui.click_nth(&mut app, "Keep the scope screen dark when light", 0);
+        assert_eq!(app.s.dark_screen, !dark);
+        // The button closes it again.
+        ui.click_at(&mut app, button.center());
+        assert!(ui.at("Persistence").is_empty());
+        app.close();
     }
 
     /// Every source, type, mode and edge of the Trigger card by clicking them, its

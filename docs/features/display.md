@@ -3,9 +3,9 @@
 [Manual](../README.md) › The screen and its views
 
 Ways of looking at a capture, and of setting up how the screen looks. Zoom, XY and
-spectrum are in the **Views** card of the **Display** tab; the look of the traces is in the
-**Display** box. The zoom window, spectrum and XY plot also close with the × in their
-top right corner.
+spectrum are in the **Views** card of the **Display** tab; the look of the scope screen is
+set [on the screen itself](#screen-settings). The zoom window, spectrum and XY plot also
+close with the × in their top right corner.
 
 ## Pointer readout
 
@@ -29,11 +29,18 @@ on a stopped capture.
 
 ![The whole capture above, with the zoomed stretch shaded, and the zoom window below](../images/zoom.png)
 
+## Screen settings
+
+The sliders button in the top left corner of the scope screen opens everything about how
+the screen looks. A click beside it, the button again or Esc closes it.
+
+![The screen settings, opened from the corner of the scope screen.](../images/screen-settings.png)
+
 ## Lines, dots and persistence
 
 ![Graded persistence: CH2 (1.003 kHz, filtered) is not locked to the trigger on CH1 (1 kHz), so it smears across the screen; colours show how often the signal passes.](../images/persistence.png)
 
-In the **Display** box:
+In the [screen settings](#screen-settings):
 
 | Setting | What it does |
 | --- | --- |
@@ -42,6 +49,7 @@ In the **Display** box:
 | Colour by rate | Colours each place by how often the signal passes it: blue rarely, red every time |
 | Grid | Brightness of the grid, 0 to 200 % |
 | Colours | The colours of CH1, CH2 and math; "Standard" puts them back |
+| Keep the scope screen dark when light | A dark screen in a light window; also in Preferences → Appearance |
 | Clear | Starts persistence again |
 
 **Persistence** shows how a signal varies: jitter appears as a thick edge, and an
@@ -95,7 +103,7 @@ and how much of it leaves the room set in the
 
 ![The same window in German.](../images/language-german.png)
 
-The sliders button in the top bar opens **Preferences**: a list of sections on the left, a search
+The sliders button in the top bar (not the one on the screen) opens **Preferences**: a list of sections on the left, a search
 box on top (typing finds the sections that mention a word):
 
 - **Appearance**: theme (dark, light or following the system); keep the scope screen dark

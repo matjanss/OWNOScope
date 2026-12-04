@@ -26,7 +26,7 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 Asked by the user on 2026-12-04. "FreeBSD/ARM" is read here as the FreeBSD package and
 the ARM Linux (Raspberry Pi) one, not Apple silicon. In this order:
 
-- [ ] Settings icon on the scope graph, top left (SW): `icons::SLIDERS`, as in the
+- [x] Settings icon on the scope graph, top left (SW): `icons::SLIDERS`, as in the
       measurements table under the graph (`src/app/readouts.rs`), opening a popup with
       every setting of the scope graph. Plan, from the code:
       - move from the **Display** card (`display_box` in `src/app/display.rs`), which then

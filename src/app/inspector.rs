@@ -218,7 +218,6 @@ impl OscApp {
                 Tab::Math => self.math_cursor_box(ui),
                 Tab::Decode => self.decode_box(ui),
                 Tab::Display => {
-                    self.display_box(ui);
                     self.views_box(ui);
                     self.references_box(ui);
                 }
