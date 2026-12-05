@@ -47,6 +47,7 @@ mod jitter_window;
 mod keys;
 mod logger_window;
 mod mask_window;
+mod panes;
 mod power_window;
 mod probe_window;
 mod readouts;
@@ -118,6 +119,9 @@ pub struct Saved {
     dpo_scheme: digital::Scheme,
     /// Brightness of the grid, 1 as designed.
     grid: f32,
+    /// The scope screen shared out between the traces, and where math then goes.
+    split: panes::Split,
+    math_pane: panes::MathPane,
     /// Trace colours on a dark screen, and on a light one.
     colours: display::Colours,
     light_colours: display::Colours,
@@ -278,6 +282,8 @@ impl Default for Saved {
             dpo_bright: 1.0,
             dpo_scheme: Default::default(),
             grid: 1.0,
+            split: Default::default(),
+            math_pane: Default::default(),
             colours: Default::default(),
             light_colours: display::Colours::light(),
             appearance: Default::default(),
@@ -537,6 +543,8 @@ pub struct OscApp {
     meas_stats: [[Stats; Metric::ALL.len()]; 2],
     math_stats: [Stats; Metric::ALL.len()],
     drag: Option<Drag>,
+    /// The pane of the split screen the drag began in.
+    drag_pane: usize,
     scroll_acc: f32,
     show_log: bool,
     tab: inspector::Tab,
@@ -803,6 +811,7 @@ impl OscApp {
             show_settings: false,
             open_popup: None,
             drag: None,
+            drag_pane: 0,
             scroll_acc: 0.0,
             show_log: false,
             tab: Default::default(),
@@ -3449,7 +3458,11 @@ mod tests {
         // The capture on screen takes the name, and keeps its statistics.
         assert_eq!(app.stats.n, before);
         let f = app.frame.clone().unwrap();
-        assert!(app.pointer_lines(3e-4, 1.5).iter().any(|l| l.0.starts_with("CH1 Clock here")));
+        assert!(
+            app.pointer_lines(3e-4, 1.5, &panes::Pane::whole(Rect::NOTHING))
+                .iter()
+                .any(|l| l.0.starts_with("CH1 Clock here"))
+        );
         let text = export::to_csv(&f, app.st());
         // The column names stay as they are, for other programs.
         assert!(text.lines().nth(1).unwrap().starts_with("time_s,ch1_V"));
@@ -3513,10 +3526,13 @@ mod tests {
         // The numbers are padded to hold their width: compared without that.
         let text = |app: &OscApp| {
             let words = |l: String| l.split_whitespace().collect::<Vec<_>>().join(" ");
-            app.pointer_lines(3e-4, 1.5).into_iter().map(|l| words(l.0)).collect::<Vec<_>>()
+            app.pointer_lines(3e-4, 1.5, &panes::Pane::whole(Rect::NOTHING))
+                .into_iter()
+                .map(|l| words(l.0))
+                .collect::<Vec<_>>()
         };
         let widths = |t: f64, div: f64| -> Vec<usize> {
-            app.pointer_lines(t, div).iter().map(|l| l.0.chars().count()).collect()
+            app.pointer_lines(t, div, &panes::Pane::whole(Rect::NOTHING)).iter().map(|l| l.0.chars().count()).collect()
         };
         assert_eq!(widths(3e-4, 1.5), widths(-9e-4, -0.5000001));
         assert_eq!(widths(3e-4, 1.5), widths(0.0, 0.0));
@@ -3677,6 +3693,79 @@ mod tests {
                 self.button(app, pressed);
             }
         }
+    }
+
+    #[test]
+    fn a_split_screen_draws_with_everything_on_it() {
+        use panes::{MathPane, Split};
+        for (split, math_pane, math) in [
+            (Split::Stacked, MathPane::Own, MathOp::Add),
+            (Split::SideBySide, MathPane::Ch2, MathOp::Sub),
+            (Split::Stacked, MathPane::Ch1, MathOp::Off),
+        ] {
+            for dpo in [false, true] {
+                let mut s = Saved {
+                    split,
+                    math_pane,
+                    math,
+                    dpo,
+                    persist: Persist::Recent,
+                    graded: true,
+                    zoom: true,
+                    decode_on: true,
+                    cursor_mode: CursorMode::Volts,
+                    cursor_ch: 1,
+                    ..Saved::default()
+                };
+                s.settings.ch[0].offset_div = 0.0;
+                let mut app = draw(s, [1360.0, 820.0]);
+                let panes = app.panes(Rect::from_min_size(Pos2::ZERO, vec2(1000.0, 400.0)));
+                assert_eq!(panes.len(), 2 + usize::from(math != MathOp::Off && math_pane == MathPane::Own));
+                app.close();
+            }
+        }
+    }
+
+    #[test]
+    fn markers_of_a_split_screen_are_dragged_in_their_own_pane() {
+        let ctx = egui::Context::default();
+        let mut s = Saved { split: panes::Split::Stacked, cursor_mode: CursorMode::Volts, ..Saved::default() };
+        s.settings.source = SourcePref::Demo;
+        (s.cursor_ch, s.cursor_v) = (1, [1.0, -1.0]);
+        for c in &mut s.settings.ch {
+            c.offset_div = 0.0;
+        }
+        let mut app = OscApp::build(&ctx, s, None);
+        let mut mouse = Mouse { ctx, time: 0.0, at: Pos2::ZERO, views: false, icon: Default::default() };
+        mouse.pass(&mut app, Vec::new());
+        // Two panes of 198 points, 4 apart; 24.75 points a division.
+        let div = 198.0 / 8.0;
+        let (upper, lower) = (1.0 + 99.0, 1.0 + 202.0 + 99.0);
+
+        // CH2's zero marker, two divisions up within its pane.
+        mouse.drag(&mut app, pos2(6.0, lower), pos2(6.0, lower - 2.0 * div));
+        assert!((app.st().ch[1].offset_div - 2.0).abs() < 0.05, "{}", app.st().ch[1].offset_div);
+        assert_eq!(app.st().ch[0].offset_div, 0.0);
+
+        // The trigger level of CH1 is at the right of the upper pane only.
+        let cs = app.st().ch[0];
+        let at = |volts: f64| upper - (volts / cs.vdiv()) as f32 * div;
+        let level = app.st().trigger.level;
+        mouse.drag(&mut app, pos2(1000.0, at(level)), pos2(1000.0, at(level) - div));
+        assert!((app.st().trigger.level - level - cs.vdiv()).abs() < 0.05 * cs.vdiv());
+
+        // A voltage cursor of CH2 is in the lower pane, measured on its scale.
+        let cs = app.st().ch[1];
+        let at = |volts: f64| lower - (volts / cs.vdiv() + cs.offset_div) as f32 * div;
+        let to = at(1.0) + div;
+        mouse.drag(&mut app, pos2(500.0, at(1.0)), pos2(500.0, to));
+        assert!((app.s.cursor_v[0] - (1.0 - cs.vdiv())).abs() < 0.05 * cs.vdiv(), "{:?}", app.s.cursor_v);
+
+        // An area in one pane zooms to the divisions of that pane.
+        mouse.drag(&mut app, pos2(600.0, lower), pos2(800.0, lower + 2.0 * div));
+        assert!(app.s.zoom);
+        assert!((app.s.zoom_height - 4.0).abs() < 0.1 && (app.s.zoom_middle + 1.0).abs() < 0.1);
+        app.close();
     }
 
     #[test]

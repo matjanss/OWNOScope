@@ -46,13 +46,21 @@ pub(super) struct Digital {
     added: Option<u64>,
     /// When the light last faded.
     faded: Instant,
-    texture: Option<egui::TextureHandle>,
-    painted: Option<Look>,
+    /// One picture for the whole screen or CH1's pane, one for CH2's.
+    texture: [Option<egui::TextureHandle>; 2],
+    painted: [Option<Look>; 2],
 }
 
 impl Default for Digital {
     fn default() -> Self {
-        Digital { channels: Vec::new(), view: None, added: None, faded: Instant::now(), texture: None, painted: None }
+        Digital {
+            channels: Vec::new(),
+            view: None,
+            added: None,
+            faded: Instant::now(),
+            texture: [None, None],
+            painted: [None; 2],
+        }
     }
 }
 
@@ -61,7 +69,7 @@ impl Digital {
     pub(super) fn clear(&mut self) {
         self.channels.clear();
         self.added = None;
-        self.painted = None;
+        self.painted = [None; 2];
     }
 
     /// All the light there is.
@@ -106,7 +114,7 @@ impl OscApp {
                 lit |= p.fade(part);
             }
             if lit {
-                self.digital.painted = None;
+                self.digital.painted = [None; 2];
             }
         }
         if self.digital.added != Some(f.seq) && self.has_its_place(&f) {
@@ -120,7 +128,7 @@ impl OscApp {
                 }
             }
             self.digital.added = Some(f.seq);
-            self.digital.painted = None;
+            self.digital.painted = [None; 2];
             lit = true;
         }
         // The light goes on fading when no captures come.
@@ -129,30 +137,33 @@ impl OscApp {
         }
     }
 
-    /// Draw the phosphor over the plot.
-    pub(super) fn draw_digital(&mut self, painter: &egui::Painter, plot: Rect) {
-        if self.digital.channels.is_empty() {
+    /// Draw the phosphor of the channels `here` over a plot.
+    pub(super) fn draw_digital(&mut self, painter: &egui::Painter, plot: Rect, here: [bool; 2]) {
+        if self.digital.channels.is_empty() || here == [false; 2] {
             return;
         }
-        let on = [self.st().ch[0].on, self.st().ch[1].on];
+        let on = [0, 1].map(|c| here[c] && self.st().ch[c].on);
+        let slot = usize::from(!here[0]);
         let dark = self.screen_pal().dark;
         let look = (self.s.dpo_bright, self.s.dpo_scheme, self.screen_colours(), dark, on);
-        if self.digital.painted != Some(look) {
-            let image = self.digital_image();
+        if self.digital.painted[slot] != Some(look) {
+            let image = self.digital_image(on);
             let options = egui::TextureOptions::LINEAR;
-            match &mut self.digital.texture {
+            match &mut self.digital.texture[slot] {
                 Some(t) => t.set(image, options),
-                None => self.digital.texture = Some(painter.ctx().load_texture("digital phosphor", image, options)),
+                None => {
+                    self.digital.texture[slot] = Some(painter.ctx().load_texture("digital phosphor", image, options))
+                }
             }
-            self.digital.painted = Some(look);
+            self.digital.painted[slot] = Some(look);
         }
-        if let Some(t) = &self.digital.texture {
+        if let Some(t) = &self.digital.texture[slot] {
             let whole = Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0));
             painter.image(t.id(), plot, whole, Color32::WHITE);
         }
     }
 
-    fn digital_image(&self) -> egui::ColorImage {
+    fn digital_image(&self, on: [bool; 2]) -> egui::ColorImage {
         let gain = self.s.dpo_bright;
         let dark = self.screen_pal().dark;
         // Deeper on a light screen.
@@ -162,7 +173,7 @@ impl OscApp {
         match self.s.dpo_scheme {
             Scheme::Trace => {
                 for (c, glow) in [a, b].into_iter().enumerate() {
-                    if !self.st().ch[c].on {
+                    if !on[c] {
                         continue;
                     }
                     let colour = self.screen_colours().ch(c);
@@ -177,7 +188,7 @@ impl OscApp {
                 let green = deep(Color32::from_rgb(90, 255, 130));
                 for ((p, &x), &y) in pixels.iter_mut().zip(a).zip(b) {
                     // The brighter channel decides a shared place.
-                    let light = x.max(y);
+                    let light = if on[0] { x } else { 0.0 }.max(if on[1] { y } else { 0.0 });
                     if light <= 0.0 {
                         continue;
                     }

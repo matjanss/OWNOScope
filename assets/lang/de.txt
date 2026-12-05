@@ -2708,3 +2708,18 @@ Impulse je Umdrehung
 
 Of one line, to give the speed in rpm; -- when not known
 Einer Leitung, für die Drehzahl in U/min; -- wenn unbekannt
+
+A pane for each channel, all with the same time/div
+Ein Feld für jeden Kanal, alle mit derselben Zeit/Div
+Own pane
+Eigenes Feld
+Side by side
+Nebeneinander
+Split
+Teilen
+Stacked
+Übereinander
+With CH1
+Bei CH1
+With CH2
+Bei CH2

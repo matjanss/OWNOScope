@@ -39,6 +39,27 @@ the screen looks.
 
 ![The screen settings, opened from the corner of the scope screen.](../images/screen-settings.png)
 
+## Split screen
+
+![The screen split into a pane for CH1 above one for CH2.](../images/split-screen.png)
+
+**Split**, at the top of the [screen settings](#screen-settings), gives each channel
+that is on a pane of its own: **Stacked** (one above the other) or **Side by side**.
+
+- Every pane is a whole screen drawn smaller: 10 × 8 divisions, the same V/div and
+  position as unsplit, and the same time/div in all of them. Splitting changes nothing
+  on the scope. Side by side shows the same time span in half the width.
+- V/div, position, coupling and the rest stay with the channel, as before.
+- With the math trace on, **Math** (below Split) says where it goes: its **own pane**, or
+  with CH1 or CH2. With a channel off, its math goes in a pane of its own.
+- Each channel's zero marker, trigger level, cursors and decoded boxes are in its pane.
+  Voltage cursors are in the pane of the trace they measure; time cursors run through
+  all of them. Drag and zoom within one pane.
+- A mask or trigger zone can only be drawn in the pane of its channel.
+- With fewer than two traces to part, the screen is shown whole.
+
+The zoom window, XY plot and spectrum are not split.
+
 ## Lines, dots and persistence
 
 ![Graded persistence: CH2 (1.003 kHz, filtered) is not locked to the trigger on CH1 (1 kHz), so it smears across the screen; colours show how often the signal passes.](../images/persistence.png)

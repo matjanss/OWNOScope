@@ -26,14 +26,16 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 next run" starts with that discussion.
 
 ### Run 39: split scope view, charge counting
-Put together by the user on 2026-12-04; not yet agreed in detail. The number in brackets
-is the usefulness score (0–10) of the brainstorm below.
-- [ ] Split scope view (SW; asked by the user on 2026-12-04): split the screen
-      horizontally and/or vertically so that each channel has a pane of its own, with its
-      own settings (V/div among them). Time/div presumably stays one for both. To settle
-      first: which splits, and what else is set per pane
-- [ ] Charge counting through a shunt: mAh and discharge curve from the slow logger
-      [6]. Gaps between captures limit the accuracy
+Put together by the user on 2026-12-04, agreed in detail on 2026-12-05.
+- [x] Split scope view (agreed 2026-12-05): off, stacked or side by side, one pane for
+      each channel that is on; every pane is a whole screen drawn smaller (all divisions,
+      same settings); math in its own pane or with a channel, chosen in the screen's popup
+      (`src/app/panes.rs`)
+- [ ] Charge counting (agreed 2026-12-05): a window of its own. mAh through a shunt on
+      CH1; with CH2 on the battery voltage also mWh and a curve of voltage against mAh.
+      Every sample at 5 ms/div and slower with the scrollback on; otherwise from
+      captures, marked as an estimate with the share of time seen. **Zero** button for
+      the offset, saying what it subtracts. Start, Stop, chart, Save CSV
 
 ### Run 40: one store for looking back (scrollback and capture history merged)
 Agreed in outline with the user on 2026-12-04. The scrollback becomes the only store.

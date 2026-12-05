@@ -1,11 +1,19 @@
 //! The scope screen: grid, traces, markers and mouse handling.
 
 use super::corner::{self, Corner};
+use super::panes::{self, Pane};
 use super::theme::RADIUS_CARD;
 use super::*;
 use crate::lang::{fill, tr};
 
 impl OscApp {
+    /// The panes the screen is shared out into.
+    pub(super) fn panes(&self, plot: Rect) -> Vec<Pane> {
+        let on = [self.st().ch[0].on, self.st().ch[1].on];
+        let math = self.s.math != MathOp::Off;
+        panes::layout(plot, self.s.split, self.s.math_pane, on, math)
+    }
+
     pub(super) fn scope(&mut self, ui: &mut Ui) {
         let (rect, resp) = ui.allocate_exact_size(ui.available_size(), Sense::click_and_drag());
         let painter = ui.painter_at(rect);
@@ -17,40 +25,206 @@ impl OscApp {
             return;
         }
         let st = *self.st();
-        let colours = self.screen_colours();
+        let panes = self.panes(plot);
+
+        for k in 0..panes.len() {
+            self.draw_pane(ui, &painter, &panes, k);
+        }
+        if self.s.decode_on {
+            self.decode_annotations(&ui.painter_at(plot), &panes);
+        }
+        for k in 0..panes.len() {
+            self.draw_marks(ui, &painter, plot, &panes, k);
+        }
+
+        let clip = ui.painter_at(plot);
+        let corner = pos2(plot.left() + FLAG.x + 8.0, plot.top() + 12.0);
+        let beside = corner + vec2(corner::SIZE.x + 4.0, 0.0);
+        self.corner_button(ui, corner, Corner::Screen);
+        self.corner_button(ui, beside, Corner::References);
+        self.screen_chips(&clip, plot, &panes, beside.x - corner.x + corner::SIZE.x + 6.0);
+
+        // Places on the screen, within one pane.
         let (tl, t_right) = (st.t_left(), st.t_right());
-        let t_to_x = |t: f64| plot.left() + ((t - tl) / (t_right - tl)) as f32 * plot.width();
-        let x_to_t = |x: f32| tl + ((x - plot.left()) / plot.width()) as f64 * (t_right - tl);
-        let div_h = plot.height() / VDIVS as f32;
-        let v_to_y = |c: usize, v: f64| {
+        let t_to_x = |pane: &Pane, t: f64| time_to_x(pane.plot, (tl, t_right), t);
+        let x_to_t = |pane: &Pane, x: f32| tl + ((x - pane.plot.left()) / pane.plot.width()) as f64 * (t_right - tl);
+        let v_to_y = |pane: &Pane, c: usize, v: f64| volts_to_y(pane, &st.ch[c], v);
+        let y_to_v = |pane: &Pane, c: usize, y: f32| {
             let cs = &st.ch[c];
-            plot.center().y - ((v / cs.vdiv() + cs.offset_div) as f32) * div_h
-        };
-        let y_to_v = |c: usize, y: f32| {
-            let cs = &st.ch[c];
-            (((plot.center().y - y) / div_h) as f64 - cs.offset_div) * cs.vdiv()
+            (((pane.plot.center().y - y) / pane.div_h()) as f64 - cs.offset_div) * cs.vdiv()
         };
         // Voltage cursors measure against a channel or the math trace.
         let cursor_ch = self.cursor_channel();
-        let (cursor_per_div, cursor_offset, cursor_unit) = self.cursor_scale(cursor_ch);
-        // The trigger level reaches a division beyond the top and bottom of the screen.
-        let trigger_reach = |y: f32| y.clamp(plot.top() - div_h, plot.bottom() + div_h);
-        let cursor_to_y = |v: f64| plot.center().y - ((v / cursor_per_div + cursor_offset) as f32) * div_h;
-        let y_to_cursor = |y: f32| (((plot.center().y - y) / div_h) as f64 - cursor_offset) * cursor_per_div;
+        let (cursor_per_div, cursor_offset, _) = self.cursor_scale(cursor_ch);
+        let cursor_pane = cursor_pane(&panes, cursor_ch);
+        let cursor_to_y = |v: f64| {
+            let pane = &panes[cursor_pane];
+            pane.plot.center().y - ((v / cursor_per_div + cursor_offset) as f32) * pane.div_h()
+        };
+        let pick = |app: &Self, k: usize, p: Pos2| {
+            let pane = &panes[k];
+            let cursors = (k == cursor_pane).then_some(&cursor_to_y as &dyn Fn(f64) -> f32);
+            app.pick_drag(p, pane, &|t| t_to_x(pane, t), &|c, v| v_to_y(pane, c, v), cursors)
+        };
+
+        let moving = matches!(self.drag, Some(Drag::Zoom(_) | Drag::Area(_)));
+        // Not in a saved picture of the window, wherever the pointer happens to rest.
+        let pointed = resp.hover_pos().filter(|p| !moving && plot.contains(*p));
+        if let Some(p) = pointed.filter(|_| self.screenshot.is_none()) {
+            let pane = &panes[panes::at(&panes, p)];
+            let t = x_to_t(pane, p.x);
+            // How far down from the centre, in divisions.
+            let div = ((pane.plot.center().y - p.y) / pane.div_h()) as f64;
+            pointer_readout(&clip, pal, (plot, pane.plot), p, &self.pointer_lines(t, div, pane));
+        }
+
+        // ---- Interaction
+        let ptr = resp.interact_pointer_pos().or(resp.hover_pos());
+        // Take hold of what was under the pointer when the button went down: it has
+        // moved on since.
+        if resp.drag_started()
+            && let Some(p) = ui.input(|i| i.pointer.press_origin()).or(ptr)
+        {
+            let k = panes::at(&panes, p);
+            self.drag_pane = k;
+            self.drag = pick(self, k, p);
+            // Drawing a zone goes before everything else on the plot.
+            if (self.drawing_zone || self.drawing_trigger_zone) && panes[k].plot.contains(p) {
+                let c = if self.drawing_trigger_zone { self.s.soft.channel } else { self.s.mask.channel };
+                // On a split screen only where its channel is.
+                self.drag = (panes.len() == 1 || panes[k].ch[c.min(1)]).then_some(Drag::Zone(p));
+            }
+        }
+        // The pane the drag began in.
+        let held = &panes[self.drag_pane.min(panes.len() - 1)];
+        if resp.dragged()
+            && let (Some(d), Some(p)) = (self.drag, ptr)
+        {
+            // A level belongs to its channel's pane, and reaches a division beyond
+            // the pane's top and bottom.
+            let level = |c: usize| {
+                let pane = &panes[panes::of_channel(&panes, c)];
+                let y = p.y.clamp(pane.plot.top() - pane.div_h(), pane.plot.bottom() + pane.div_h());
+                y_to_v(pane, c, y)
+            };
+            let ts = st.trigger.source;
+            let cy = held.plot.center().y;
+            let st = &mut self.s.settings;
+            match d {
+                Drag::Offset(c) => {
+                    let pane = &panes[panes::of_channel(&panes, c)];
+                    st.ch[c].offset_div = (((pane.plot.center().y - p.y) / pane.div_h()) as f64).clamp(-4.0, 4.0);
+                }
+                Drag::TrigLevel => st.trigger.level = level(ts),
+                Drag::TrigLevel2 => st.trigger.level2 = level(ts),
+                Drag::TrigSecond => st.trigger.second.level = level(1 - ts),
+                Drag::TrigPos => {
+                    st.hpos = (((p.x - held.plot.left()) / held.plot.width()) as f64).clamp(0.0, 1.0);
+                }
+                Drag::Zoom(from_middle) => {
+                    let middle = p - from_middle;
+                    self.s.zoom_centre = x_to_t(held, middle.x.clamp(held.plot.left(), held.plot.right()));
+                    self.s.zoom_middle = ((cy - middle.y) / held.div_h()) as f64;
+                    self.s.zoom_middle = self.zoom_middle();
+                }
+                Drag::Area(from) | Drag::Zone(from) => {
+                    let area = Rect::from_two_pos(from, p).intersect(held.plot);
+                    clip.rect_filled(area, 0.0, pal.veil(22));
+                    clip.rect_stroke(area, 0.0, Stroke::new(1.0, pal.delay), StrokeKind::Inside);
+                }
+                Drag::CursorT(i) => {
+                    self.s.cursor_t[i] = x_to_t(held, p.x.clamp(held.plot.left(), held.plot.right()));
+                }
+                Drag::CursorV(i) => {
+                    let pane = &panes[cursor_pane];
+                    let y = p.y.clamp(pane.plot.top(), pane.plot.bottom());
+                    self.s.cursor_v[i] =
+                        (((pane.plot.center().y - y) / pane.div_h()) as f64 - cursor_offset) * cursor_per_div;
+                }
+                // Dragged on the spectrum, never on this screen.
+                Drag::CursorF(_) | Drag::Spectrum(_) => {}
+            }
+        }
+        if resp.drag_stopped() {
+            if let (Some(Drag::Area(from)), Some(to)) = (self.drag, ptr) {
+                self.zoom_to_area(held.plot, from, to);
+            }
+            if let (Some(Drag::Zone(from)), Some(to)) = (self.drag, ptr) {
+                let to = to.clamp(held.plot.min, held.plot.max);
+                // A click is no zone.
+                if (to.x - from.x).abs() > 4.0 && (to.y - from.y).abs() > 4.0 {
+                    let trigger = self.drawing_trigger_zone;
+                    let c = if trigger { self.s.soft.channel } else { self.s.mask.channel };
+                    let time = [x_to_t(held, from.x), x_to_t(held, to.x)];
+                    let level = [y_to_v(held, c, from.y), y_to_v(held, c, to.y)];
+                    if trigger {
+                        self.add_trigger_zone(time, level);
+                    } else {
+                        self.add_zone(time, level);
+                    }
+                }
+            }
+            self.drag = None;
+        }
+        if resp.double_clicked() && ptr.is_some_and(|p| plot.contains(p)) {
+            self.zoom_out();
+        }
+        if let Some(p) = resp.hover_pos() {
+            let hovered = pick(self, panes::at(&panes, p), p);
+            let icon = match self.drag.or(hovered) {
+                _ if self.drawing_zone || self.drawing_trigger_zone => Some(egui::CursorIcon::Crosshair),
+                // Hovering where an area would start: the ordinary pointer.
+                Some(Drag::Area(_)) if self.drag.is_none() => None,
+                Some(Drag::Area(_)) => Some(egui::CursorIcon::Crosshair),
+                Some(Drag::Zoom(_)) => Some(egui::CursorIcon::Move),
+                Some(Drag::TrigPos | Drag::CursorT(_)) => Some(egui::CursorIcon::ResizeHorizontal),
+                Some(_) => Some(egui::CursorIcon::ResizeVertical),
+                None => None,
+            };
+            if let Some(icon) = icon {
+                ui.ctx().set_cursor_icon(icon);
+            }
+            // Mouse wheel over the screen changes time/div.
+            let dy = ui.input(|i| i.smooth_scroll_delta().y);
+            self.scroll_acc += dy;
+            if self.scroll_acc.abs() > 40.0 {
+                let st = &mut self.s.settings;
+                if self.scroll_acc > 0.0 && st.tdiv_idx > 0 {
+                    st.tdiv_idx -= 1;
+                } else if self.scroll_acc < 0.0 && st.tdiv_idx + 1 < TDIV.len() {
+                    st.tdiv_idx += 1;
+                }
+                self.scroll_acc = 0.0;
+            }
+        }
+    }
+
+    /// The grid of one pane with its traces and what lies on them.
+    fn draw_pane(&mut self, ui: &mut Ui, painter: &egui::Painter, panes: &[Pane], k: usize) {
+        let pane = panes[k];
+        let plot = pane.plot;
+        let st = *self.st();
+        let colours = self.screen_colours();
+        let pal = self.screen_pal();
+        let (tl, t_right) = (st.t_left(), st.t_right());
+        let t_to_x = |t: f64| time_to_x(plot, (tl, t_right), t);
+        let v_to_y = |c: usize, v: f64| volts_to_y(&pane, &st.ch[c], v);
 
         // Without the outermost lines: the block has its own border.
         let inside = painter.with_clip_rect(plot.shrink(2.0));
         pal.grid(&inside, plot, HDIVS as usize, VDIVS as usize, self.s.grid);
-        let cy = plot.center().y;
+        if panes.len() > 1 {
+            painter.rect_stroke(plot, 0.0, Stroke::new(1.0, pal.line), StrokeKind::Outside);
+        }
 
         let clip = ui.painter_at(plot);
 
         // Reference traces (kept earlier) and what earlier captures left behind
-        self.draw_references(&clip, plot, &t_to_x, &v_to_y);
+        self.draw_references(&clip, plot, pane.ch, &t_to_x, &v_to_y);
         if self.shows_digital() {
-            self.draw_digital(&clip, plot);
+            self.draw_digital(&clip, plot, pane.ch);
         } else if self.uses_raster() {
-            self.draw_persistence(&clip, plot);
+            self.draw_persistence(&clip, plot, pane.ch);
         }
 
         // Traces
@@ -58,7 +232,7 @@ impl OscApp {
             for c in 0..2 {
                 // Colour-graded persistence and the digital phosphor already hold
                 // the newest capture.
-                if !st.ch[c].on || self.graded_screen() || self.shows_digital() {
+                if !pane.ch[c] || !st.ch[c].on || self.graded_screen() || self.shows_digital() {
                     continue;
                 }
                 if let Some(d) = &f.ch[c] {
@@ -66,9 +240,11 @@ impl OscApp {
                     self.trace(&clip, &f, d, (tl, t_right), plot, &t_to_x, |v| v_to_y(c, v), stroke);
                 }
             }
-            if let Some(m) = analysis::math_trace(self.s.math, &f) {
+            if pane.math
+                && let Some(m) = analysis::math_trace(self.s.math, &f)
+            {
                 // The math trace has its own scale, with zero at the centre.
-                let to_y = |v| cy - (v / m.per_div) as f32 * div_h;
+                let to_y = |v| plot.center().y - (v / m.per_div) as f32 * pane.div_h();
                 self.trace(&clip, &f, &m.data, (tl, t_right), plot, &t_to_x, to_y, Stroke::new(1.2, colours.math()));
             }
         }
@@ -82,9 +258,9 @@ impl OscApp {
             }
         }
 
-        self.draw_mask(&clip, &t_to_x, &v_to_y);
-        self.draw_trigger_zones(&clip, &t_to_x, &v_to_y);
-        self.draw_differences(&clip, plot, &t_to_x);
+        self.draw_mask(&clip, pane.ch, &t_to_x, &v_to_y);
+        self.draw_trigger_zones(&clip, pane.ch, &t_to_x, &v_to_y);
+        self.draw_differences(&clip, &pane, k == 0, &t_to_x);
 
         // What the software trigger kept the capture for
         for (from, to) in self.soft_spans() {
@@ -111,32 +287,47 @@ impl OscApp {
             clip.rect_filled(area, 0.0, pal.veil(14));
             clip.rect_stroke(area, 0.0, Stroke::new(1.0, pal.grid_axis), StrokeKind::Inside);
         }
+    }
 
-        if self.s.decode_on {
-            self.decode_annotations(&clip, plot, &t_to_x, &v_to_y);
-        }
+    /// The delay markers, cursors and edge markers of one pane. `whole` is the screen
+    /// all panes share.
+    fn draw_marks(&self, ui: &Ui, painter: &egui::Painter, whole: Rect, panes: &[Pane], k: usize) {
+        let pane = panes[k];
+        let plot = pane.plot;
+        let st = *self.st();
+        let colours = self.screen_colours();
+        let pal = self.screen_pal();
+        let (tl, t_right) = (st.t_left(), st.t_right());
+        let t_to_x = |t: f64| time_to_x(plot, (tl, t_right), t);
+        let v_to_y = |c: usize, v: f64| volts_to_y(&pane, &st.ch[c], v);
+        let clip = ui.painter_at(plot);
+        let last = k + 1 == panes.len();
+        let box_at = pos2(whole.right() - 8.0, whole.bottom() - 8.0);
 
         // Delay markers
         if let Some(h) = self.analysis.delay {
             let xa = t_to_x(h.t_from);
             let xb = t_to_x(h.t_to);
-            let y = plot.top() + 104.0;
             let dash = Stroke::new(1.0, pal.delay.gamma_multiply(0.6));
             for x in [xa, xb] {
                 clip.add(egui::Shape::dashed_line(&[pos2(x, plot.top()), pos2(x, plot.bottom())], dash, 4.0, 4.0));
             }
-            let st_arrow = Stroke::new(1.3, pal.delay);
-            clip.line_segment([pos2(xa, y), pos2(xb, y)], st_arrow);
-            let dir = if xb >= xa { 1.0 } else { -1.0 };
-            clip.line_segment([pos2(xb, y), pos2(xb - 7.0 * dir, y - 4.0)], st_arrow);
-            clip.line_segment([pos2(xb, y), pos2(xb - 7.0 * dir, y + 4.0)], st_arrow);
-            clip.text(
-                pos2((xa + xb) / 2.0, y - 4.0),
-                Align2::CENTER_BOTTOM,
-                format!("Δ {}", fmt_steady(h.delay(), "s").trim_start()),
-                FontId::monospace(13.0),
-                pal.delay,
-            );
+            // The arrow between them once.
+            if k == 0 {
+                let y = (plot.top() + 104.0).min(plot.center().y);
+                let st_arrow = Stroke::new(1.3, pal.delay);
+                clip.line_segment([pos2(xa, y), pos2(xb, y)], st_arrow);
+                let dir = if xb >= xa { 1.0 } else { -1.0 };
+                clip.line_segment([pos2(xb, y), pos2(xb - 7.0 * dir, y - 4.0)], st_arrow);
+                clip.line_segment([pos2(xb, y), pos2(xb - 7.0 * dir, y + 4.0)], st_arrow);
+                clip.text(
+                    pos2((xa + xb) / 2.0, y - 4.0),
+                    Align2::CENTER_BOTTOM,
+                    format!("Δ {}", fmt_steady(h.delay(), "s").trim_start()),
+                    FontId::monospace(13.0),
+                    pal.delay,
+                );
+            }
         }
 
         // Cursors
@@ -166,66 +357,47 @@ impl OscApp {
                         pal.cursor,
                     );
                 }
-                let dt = self.s.cursor_t[1] - self.s.cursor_t[0];
-                let txt = format!("ΔT {}   1/ΔT {}", fmt_steady(dt, "s"), fmt_steady(1.0 / dt.abs().max(1e-15), "Hz"));
-                pal.overlay_box(
-                    &clip,
-                    pos2(plot.right() - 8.0, plot.bottom() - 8.0),
-                    Align2::RIGHT_BOTTOM,
-                    &txt,
-                    pal.cursor,
-                );
+                // Last, so that it lies on the lines of every pane.
+                if last {
+                    let dt = self.s.cursor_t[1] - self.s.cursor_t[0];
+                    let txt =
+                        format!("ΔT {}   1/ΔT {}", fmt_steady(dt, "s"), fmt_steady(1.0 / dt.abs().max(1e-15), "Hz"));
+                    pal.overlay_box(&ui.painter_at(whole), box_at, Align2::RIGHT_BOTTOM, &txt, pal.cursor);
+                }
             }
-            CursorMode::Volts => {
+            CursorMode::Volts if k == cursor_pane(panes, self.cursor_channel()) => {
+                let cursor_ch = self.cursor_channel();
+                let (per_div, offset, unit) = self.cursor_scale(cursor_ch);
                 for (i, v) in self.s.cursor_v.iter().enumerate() {
-                    let y = cursor_to_y(*v);
+                    let y = plot.center().y - ((v / per_div + offset) as f32) * pane.div_h();
                     clip.line_segment([pos2(plot.left(), y), pos2(plot.right(), y)], Stroke::new(1.2, pal.cursor));
                     clip.text(
                         pos2(plot.left() + 4.0, y - 2.0),
                         Align2::LEFT_BOTTOM,
-                        format!("V{} {}", i + 1, fmt_unit(*v, cursor_unit)),
+                        format!("V{} {}", i + 1, fmt_unit(*v, unit)),
                         FontId::monospace(12.0),
                         pal.cursor,
                     );
                 }
                 let dv = self.s.cursor_v[1] - self.s.cursor_v[0];
                 let name = if cursor_ch == MATH_CURSOR { tr("Math").into() } else { st.channel_label(cursor_ch) };
-                let txt = format!("{name} Δ {}", fmt_steady(dv, cursor_unit));
-                pal.overlay_box(
-                    &clip,
-                    pos2(plot.right() - 8.0, plot.bottom() - 8.0),
-                    Align2::RIGHT_BOTTOM,
-                    &txt,
-                    pal.cursor,
-                );
+                let txt = format!("{name} Δ {}", fmt_steady(dv, unit));
+                let corner = pos2(plot.right() - 8.0, plot.bottom() - 8.0);
+                pal.overlay_box(&clip, corner, Align2::RIGHT_BOTTOM, &txt, pal.cursor);
             }
-            CursorMode::Off => {}
+            CursorMode::Volts | CursorMode::Off => {}
         }
 
         // Channel 0 V markers on the left edge
         let on_edge = |y: f32| y.clamp(plot.top() + FLAG.y / 2.0, plot.bottom() - FLAG.y / 2.0);
         for c in 0..2 {
-            if !st.ch[c].on {
+            if !st.ch[c].on || !pane.ch[c] {
                 continue;
             }
-            pal.flag(&painter, plot.left(), on_edge(v_to_y(c, 0.0)), true, colours.ch(c), &format!("{}", c + 1));
+            pal.flag(painter, plot.left(), on_edge(v_to_y(c, 0.0)), true, colours.ch(c), &format!("{}", c + 1));
         }
         // Trigger level on the right edge
         let ts = st.trigger.source;
-        let at = v_to_y(ts, st.trigger.level);
-        let ty = at.clamp(plot.top(), plot.bottom());
-        // The arrow says that the level is off the screen.
-        let mark = if at < plot.top() - 0.5 {
-            "↑"
-        } else if at > plot.bottom() + 0.5 {
-            "↓"
-        } else {
-            "T"
-        };
-        // The external trigger has no level.
-        if !st.trigger.external {
-            pal.flag(&painter, plot.right(), on_edge(ty), false, pal.trigger, mark);
-        }
         let level_line = |y: f32| {
             clip.add(egui::Shape::dashed_line(
                 &[pos2(plot.left(), y), pos2(plot.right(), y)],
@@ -234,21 +406,35 @@ impl OscApp {
                 4.0,
             ));
         };
-        if self.drag == Some(Drag::TrigLevel) {
-            level_line(ty);
+        // The external trigger has no level.
+        if pane.ch[ts] && !st.trigger.external {
+            let at = v_to_y(ts, st.trigger.level);
+            let ty = at.clamp(plot.top(), plot.bottom());
+            // The arrow says that the level is off the screen.
+            let mark = if at < plot.top() - 0.5 {
+                "↑"
+            } else if at > plot.bottom() + 0.5 {
+                "↓"
+            } else {
+                "T"
+            };
+            pal.flag(painter, plot.right(), on_edge(ty), false, pal.trigger, mark);
+            if self.drag == Some(Drag::TrigLevel) {
+                level_line(ty);
+            }
         }
-        if st.trigger.kind == TrigKind::Slope && !st.trigger.external {
+        if pane.ch[ts] && st.trigger.kind == TrigKind::Slope && !st.trigger.external {
             let y = v_to_y(ts, st.trigger.level2).clamp(plot.top(), plot.bottom());
-            pal.flag(&painter, plot.right(), on_edge(y), false, pal.trigger.gamma_multiply(0.75), "t");
+            pal.flag(painter, plot.right(), on_edge(y), false, pal.trigger.gamma_multiply(0.75), "t");
             if self.drag == Some(Drag::TrigLevel2) {
                 level_line(y);
             }
         }
         // The other channel's level when the channels alternate.
-        if st.alternating() {
-            let o = 1 - ts;
+        let o = 1 - ts;
+        if pane.ch[o] && st.alternating() {
             let y = v_to_y(o, st.trigger.second.level).clamp(plot.top(), plot.bottom());
-            pal.flag(&painter, plot.right(), on_edge(y), false, colours.ch(o), "T");
+            pal.flag(painter, plot.right(), on_edge(y), false, colours.ch(o), "T");
             if self.drag == Some(Drag::TrigSecond) {
                 level_line(y);
             }
@@ -257,128 +443,17 @@ impl OscApp {
         let tx = t_to_x(0.0);
         let tri = vec![pos2(tx - 6.0, plot.top()), pos2(tx + 6.0, plot.top()), pos2(tx, plot.top() + 9.0)];
         painter.add(egui::Shape::convex_polygon(tri, pal.trigger, Stroke::NONE));
-
-        let corner = pos2(plot.left() + FLAG.x + 8.0, plot.top() + 12.0);
-        let beside = corner + vec2(corner::SIZE.x + 4.0, 0.0);
-        self.corner_button(ui, corner, Corner::Screen);
-        self.corner_button(ui, beside, Corner::References);
-        self.screen_chips(&clip, plot, beside.x - corner.x + corner::SIZE.x + 6.0);
-
-        let moving = matches!(self.drag, Some(Drag::Zoom(_) | Drag::Area(_)));
-        // Not in a saved picture of the window, wherever the pointer happens to rest.
-        let pointed = resp.hover_pos().filter(|p| !moving && plot.contains(*p));
-        if let Some(p) = pointed.filter(|_| self.screenshot.is_none()) {
-            let t = x_to_t(p.x);
-            // How far down from the centre, in divisions.
-            let div = ((cy - p.y) / div_h) as f64;
-            pointer_readout(&clip, pal, plot, p, &self.pointer_lines(t, div));
-        }
-
-        // ---- Interaction
-        let ptr = resp.interact_pointer_pos().or(resp.hover_pos());
-        // Take hold of what was under the pointer when the button went down: it has
-        // moved on since.
-        if resp.drag_started()
-            && let Some(p) = ui.input(|i| i.pointer.press_origin()).or(ptr)
-        {
-            self.drag = self.pick_drag(p, plot, &t_to_x, &v_to_y, &cursor_to_y);
-            // Drawing a zone goes before everything else on the plot.
-            if (self.drawing_zone || self.drawing_trigger_zone) && plot.contains(p) {
-                self.drag = Some(Drag::Zone(p));
-            }
-        }
-        if resp.dragged()
-            && let (Some(d), Some(p)) = (self.drag, ptr)
-        {
-            let st = &mut self.s.settings;
-            match d {
-                Drag::Offset(c) => {
-                    st.ch[c].offset_div = (((cy - p.y) / div_h) as f64).clamp(-4.0, 4.0);
-                }
-                Drag::TrigLevel => st.trigger.level = y_to_v(ts, trigger_reach(p.y)),
-                Drag::TrigLevel2 => st.trigger.level2 = y_to_v(ts, trigger_reach(p.y)),
-                Drag::TrigSecond => st.trigger.second.level = y_to_v(1 - ts, trigger_reach(p.y)),
-                Drag::TrigPos => {
-                    st.hpos = (((p.x - plot.left()) / plot.width()) as f64).clamp(0.0, 1.0);
-                }
-                Drag::Zoom(held) => {
-                    let middle = p - held;
-                    self.s.zoom_centre = x_to_t(middle.x.clamp(plot.left(), plot.right()));
-                    self.s.zoom_middle = ((cy - middle.y) / div_h) as f64;
-                    self.s.zoom_middle = self.zoom_middle();
-                }
-                Drag::Area(from) | Drag::Zone(from) => {
-                    let area = Rect::from_two_pos(from, p).intersect(plot);
-                    clip.rect_filled(area, 0.0, pal.veil(22));
-                    clip.rect_stroke(area, 0.0, Stroke::new(1.0, pal.delay), StrokeKind::Inside);
-                }
-                Drag::CursorT(i) => self.s.cursor_t[i] = x_to_t(p.x.clamp(plot.left(), plot.right())),
-                Drag::CursorV(i) => self.s.cursor_v[i] = y_to_cursor(p.y.clamp(plot.top(), plot.bottom())),
-                // Dragged on the spectrum, never on this screen.
-                Drag::CursorF(_) | Drag::Spectrum(_) => {}
-            }
-        }
-        if resp.drag_stopped() {
-            if let (Some(Drag::Area(from)), Some(to)) = (self.drag, ptr) {
-                self.zoom_to_area(plot, from, to);
-            }
-            if let (Some(Drag::Zone(from)), Some(to)) = (self.drag, ptr) {
-                let to = to.clamp(plot.min, plot.max);
-                // A click is no zone.
-                if (to.x - from.x).abs() > 4.0 && (to.y - from.y).abs() > 4.0 {
-                    let trigger = self.drawing_trigger_zone;
-                    let c = if trigger { self.s.soft.channel } else { self.s.mask.channel };
-                    let (time, level) = ([x_to_t(from.x), x_to_t(to.x)], [y_to_v(c, from.y), y_to_v(c, to.y)]);
-                    if trigger {
-                        self.add_trigger_zone(time, level);
-                    } else {
-                        self.add_zone(time, level);
-                    }
-                }
-            }
-            self.drag = None;
-        }
-        if resp.double_clicked() && ptr.is_some_and(|p| plot.contains(p)) {
-            self.zoom_out();
-        }
-        if let Some(p) = resp.hover_pos() {
-            let hovered = self.pick_drag(p, plot, &t_to_x, &v_to_y, &cursor_to_y);
-            let icon = match self.drag.or(hovered) {
-                _ if self.drawing_zone || self.drawing_trigger_zone => Some(egui::CursorIcon::Crosshair),
-                // Hovering where an area would start: the ordinary pointer.
-                Some(Drag::Area(_)) if self.drag.is_none() => None,
-                Some(Drag::Area(_)) => Some(egui::CursorIcon::Crosshair),
-                Some(Drag::Zoom(_)) => Some(egui::CursorIcon::Move),
-                Some(Drag::TrigPos | Drag::CursorT(_)) => Some(egui::CursorIcon::ResizeHorizontal),
-                Some(_) => Some(egui::CursorIcon::ResizeVertical),
-                None => None,
-            };
-            if let Some(icon) = icon {
-                ui.ctx().set_cursor_icon(icon);
-            }
-            // Mouse wheel over the screen changes time/div.
-            let dy = ui.input(|i| i.smooth_scroll_delta().y);
-            self.scroll_acc += dy;
-            if self.scroll_acc.abs() > 40.0 {
-                let st = &mut self.s.settings;
-                if self.scroll_acc > 0.0 && st.tdiv_idx > 0 {
-                    st.tdiv_idx -= 1;
-                } else if self.scroll_acc < 0.0 && st.tdiv_idx + 1 < TDIV.len() {
-                    st.tdiv_idx += 1;
-                }
-                self.scroll_acc = 0.0;
-            }
-        }
     }
 
     /// Small rounded labels along the top of the screen: the traces' scales on the
-    /// left, after `taken` points for the settings button, the timebase and what needs
-    /// saying about the capture on the right.
-    fn screen_chips(&self, painter: &egui::Painter, plot: Rect, taken: f32) {
+    /// left of their panes, after `taken` points for the settings button in the first,
+    /// the timebase and what needs saying about the capture on the right.
+    fn screen_chips(&self, painter: &egui::Painter, plot: Rect, panes: &[Pane], taken: f32) {
         let st = self.st();
         let colours = self.screen_colours();
         let pal = self.screen_pal();
-        let mut left = Vec::new();
+        // Of each trace, with the pane it is in.
+        let mut scales = Vec::new();
         for c in 0..2 {
             if st.ch[c].on {
                 let cs = &st.ch[c];
@@ -387,7 +462,8 @@ impl OscApp {
                     Coupling::AC => " AC",
                     Coupling::GND => " GND",
                 };
-                left.push((
+                scales.push((
+                    panes::of_channel(panes, c),
                     format!(
                         "{} {}/div{coupling}{}{}{}",
                         st.channel_label(c),
@@ -406,7 +482,7 @@ impl OscApp {
                 MathOp::Formula(formula) => format!("Math {}", formula.text()),
                 m => math_label(*m).into(),
             };
-            left.push((format!("{name} {scale}/div"), colours.math()));
+            scales.push((panes::of_math(panes), format!("{name} {scale}/div"), colours.math()));
         }
         // How the capture on screen was made.
         let how = match &self.frame {
@@ -427,19 +503,31 @@ impl OscApp {
         }
 
         let room = painter.with_clip_rect(plot);
-        let (near, far) = (plot.left() + FLAG.x + 8.0 + taken, plot.right() - FLAG.x - 8.0);
-        let mut at = pos2(near, plot.top() + 12.0);
-        for (text, colour) in left {
-            let size = pal.overlay_size(&room, &text);
-            if at.x + size.x > far && at.x > near {
-                at = pos2(near, at.y + size.y + 4.0);
+        let far = plot.right() - FLAG.x - 8.0;
+        // The pane in the top right corner, where the right ones go, and where its
+        // left ones ended.
+        let corner = panes::at(panes, plot.right_top());
+        let mut end = pos2(plot.left() + FLAG.x + 8.0 + taken, plot.top() + 12.0);
+        for (k, pane) in panes.iter().enumerate() {
+            let taken = if k == 0 { taken } else { 0.0 };
+            let near = pane.plot.left() + FLAG.x + 8.0 + taken;
+            let limit = pane.plot.right() - FLAG.x - 8.0;
+            let mut at = pos2(near, pane.plot.top() + 12.0);
+            for (_, text, colour) in scales.iter().filter(|s| s.0 == k) {
+                let size = pal.overlay_size(&room, text);
+                if at.x + size.x > limit && at.x > near {
+                    at = pos2(near, at.y + size.y + 4.0);
+                }
+                pal.overlay_box(&room, at, Align2::LEFT_TOP, text, *colour);
+                at.x += size.x + 8.0;
             }
-            pal.overlay_box(&room, at, Align2::LEFT_TOP, &text, colour);
-            at.x += size.x + 8.0;
+            if k == corner {
+                end = at;
+            }
         }
         // On a narrow screen the right ones go under the left ones.
         let wide: f32 = right.iter().map(|(text, _)| pal.overlay_size(&room, text).x + 8.0).sum();
-        let mut y = if at.x + wide <= far { plot.top() + 12.0 } else { at.y + 24.0 };
+        let mut y = if end.x + wide <= far { plot.top() + 12.0 } else { end.y + 24.0 };
         let mut x = far;
         for (text, colour) in right.iter().rev() {
             pal.overlay_box(&room, pos2(x, y), Align2::RIGHT_TOP, text, *colour);
@@ -484,7 +572,7 @@ impl OscApp {
     /// What the pointer reads at time `t`, `div` divisions above the centre: its
     /// distance from the cursors, and per trace the level at its height and the
     /// signal at that time.
-    pub(super) fn pointer_lines(&self, t: f64, div: f64) -> Vec<(String, Color32)> {
+    pub(super) fn pointer_lines(&self, t: f64, div: f64, pane: &Pane) -> Vec<(String, Color32)> {
         let st = self.st();
         let colours = self.screen_colours();
         let pal = self.screen_pal();
@@ -503,19 +591,21 @@ impl OscApp {
         };
         for c in 0..2 {
             let cs = &st.ch[c];
-            if cs.on {
+            if cs.on && pane.ch[c] {
                 let signal = self.frame.as_ref().and_then(|f| f.value_at(f.ch[c].as_ref()?, t));
                 let name = st.channel_label(c);
                 trace(&name, (div - cs.offset_div) * cs.vdiv(), signal, cs.vdiv(), cs.unit(), colours.ch(c));
             }
         }
-        if let Some(f) = &self.frame
+        if pane.math
+            && let Some(f) = &self.frame
             && let Some(m) = analysis::math_trace(self.s.math, f)
         {
             trace(tr("Math"), div * m.per_div, f.value_at(&m.data, t), m.per_div, m.unit, colours.math());
         }
-        if self.s.cursor_mode == CursorMode::Volts {
-            let c = self.cursor_channel();
+        let c = self.cursor_channel();
+        let measured = if c == MATH_CURSOR { pane.math } else { pane.ch[c] };
+        if self.s.cursor_mode == CursorMode::Volts && measured {
             let (per_div, offset, unit) = self.cursor_scale(c);
             let level = (div - offset) * per_div;
             let [a, b] = self.s.cursor_v.map(|v| steady(Some(level - v), per_div, unit, true));
@@ -524,32 +614,44 @@ impl OscApp {
         lines
     }
 
+    /// What a drag starting at `p` in `pane` takes hold of. `cursor_to_y` is given
+    /// where the voltage cursors are in that pane.
     pub(super) fn pick_drag(
         &self,
         p: Pos2,
-        plot: Rect,
+        pane: &Pane,
         t_to_x: &dyn Fn(f64) -> f32,
         v_to_y: &dyn Fn(usize, f64) -> f32,
-        cursor_to_y: &dyn Fn(f64) -> f32,
+        cursor_to_y: Option<&dyn Fn(f64) -> f32>,
     ) -> Option<Drag> {
         let st = self.st();
-        if p.x > plot.right() - FLAG.x && !st.trigger.external {
-            let t = &st.trigger;
-            let far = |level: f64| (v_to_y(t.source, level).clamp(plot.top(), plot.bottom()) - p.y).abs();
-            let second = t.kind == TrigKind::Slope && far(t.level2) < far(t.level);
-            let (near, drag) = if second { (far(t.level2), Drag::TrigLevel2) } else { (far(t.level), Drag::TrigLevel) };
-            let o = 1 - t.source;
-            let other = (v_to_y(o, t.second.level).clamp(plot.top(), plot.bottom()) - p.y).abs();
-            return Some(if st.alternating() && other < near { Drag::TrigSecond } else { drag });
+        let plot = pane.plot;
+        let t = &st.trigger;
+        let (ts, o) = (t.source, 1 - t.source);
+        let (first, second) = (pane.ch[ts], pane.ch[o] && st.alternating());
+        if p.x > plot.right() - FLAG.x && !t.external && (first || second) {
+            let far = |c: usize, level: f64| (v_to_y(c, level).clamp(plot.top(), plot.bottom()) - p.y).abs();
+            let own = first.then(|| {
+                let slope = t.kind == TrigKind::Slope && far(ts, t.level2) < far(ts, t.level);
+                match slope {
+                    true => (far(ts, t.level2), Drag::TrigLevel2),
+                    false => (far(ts, t.level), Drag::TrigLevel),
+                }
+            });
+            let other = second.then(|| (far(o, t.second.level), Drag::TrigSecond));
+            return match (own, other) {
+                (Some(a), Some(b)) => Some(if b.0 < a.0 { b.1 } else { a.1 }),
+                (a, b) => a.or(b).map(|d| d.1),
+            };
         }
-        if p.y < plot.top() + 10.0 {
+        if p.y < plot.top() + 10.0 && p.y >= plot.top() - 4.0 {
             return Some(Drag::TrigPos);
         }
         if p.x < plot.left() + FLAG.x {
             // Nearest visible channel marker
             let mut best: Option<(usize, f32)> = None;
             for c in 0..2 {
-                if st.ch[c].on {
+                if st.ch[c].on && pane.ch[c] {
                     let y = v_to_y(c, 0.0).clamp(plot.top(), plot.bottom());
                     let d = (y - p.y).abs();
                     if best.is_none_or(|(_, bd)| d < bd) {
@@ -568,9 +670,11 @@ impl OscApp {
                 }
             }
             CursorMode::Volts => {
-                for i in 0..2 {
-                    if (cursor_to_y(self.s.cursor_v[i]) - p.y).abs() < 6.0 {
-                        return Some(Drag::CursorV(i));
+                if let Some(cursor_to_y) = cursor_to_y {
+                    for i in 0..2 {
+                        if (cursor_to_y(self.s.cursor_v[i]) - p.y).abs() < 6.0 {
+                            return Some(Drag::CursorV(i));
+                        }
                     }
                 }
             }
@@ -612,6 +716,24 @@ impl OscApp {
     }
 }
 
+/// Where a time between `from` and `to` lies in a plot.
+fn time_to_x(plot: Rect, (from, to): (f64, f64), t: f64) -> f32 {
+    plot.left() + ((t - from) / (to - from)) as f32 * plot.width()
+}
+
+/// Where a value of a channel lies in a pane.
+fn volts_to_y(pane: &Pane, cs: &ChannelSettings, v: f64) -> f32 {
+    pane.plot.center().y - ((v / cs.vdiv() + cs.offset_div) as f32) * pane.div_h()
+}
+
+/// The pane of the trace the voltage cursors measure.
+fn cursor_pane(panes: &[Pane], cursor_ch: usize) -> usize {
+    match cursor_ch {
+        MATH_CURSOR => panes::of_math(panes),
+        c => panes::of_channel(panes, c),
+    }
+}
+
 /// Lines closer together than this part of the screen would only fill it.
 const MOST_RASTER_LINES: f64 = 200.0;
 
@@ -634,10 +756,16 @@ fn raster_lines([a, b]: [f64; 2], from: f64, to: f64) -> impl Iterator<Item = (f
 
 /// Thin lines through the pointer, and a box of readings beside it that stays
 /// inside the plot.
-fn pointer_readout(painter: &egui::Painter, pal: &theme::Palette, plot: Rect, at: Pos2, lines: &[(String, Color32)]) {
+fn pointer_readout(
+    painter: &egui::Painter,
+    pal: &theme::Palette,
+    (plot, pane): (Rect, Rect),
+    at: Pos2,
+    lines: &[(String, Color32)],
+) {
     let faint = Stroke::new(1.0, pal.veil(45));
-    painter.line_segment([pos2(at.x, plot.top()), pos2(at.x, plot.bottom())], faint);
-    painter.line_segment([pos2(plot.left(), at.y), pos2(plot.right(), at.y)], faint);
+    painter.line_segment([pos2(at.x, pane.top()), pos2(at.x, pane.bottom())], faint);
+    painter.line_segment([pos2(pane.left(), at.y), pos2(pane.right(), at.y)], faint);
     let galleys: Vec<_> = lines
         .iter()
         .map(|(text, color)| (painter.layout_no_wrap(text.clone(), FontId::monospace(12.0), *color), *color))

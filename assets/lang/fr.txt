@@ -2708,3 +2708,18 @@ Impulsions par tour
 
 Of one line, to give the speed in rpm; -- when not known
 D'une ligne, pour la vitesse en tr/min ; -- si inconnu
+
+A pane for each channel, all with the same time/div
+Un volet par voie, tous avec le même temps/div
+Own pane
+Volet à part
+Side by side
+Côte à côte
+Split
+Partage
+Stacked
+Superposés
+With CH1
+Avec CH1
+With CH2
+Avec CH2

@@ -306,6 +306,14 @@ not wait for it.
 
 <!-- added per feature below -->
 
+### Split screen (run 39, 2026-12-05)
+Checked by unit and headless tests (layout; drawing with phosphor, persistence, decoding
+and cursors; dragging zero marker, trigger level, voltage cursor and a zoom area in the
+panes with simulated input) and seen in pictures, with the demo and the scope.
+- [ ] By hand: **Split** in the screen settings; drag the markers, levels, trigger
+      position and cursors in both layouts; draw a mask zone in a pane
+- [ ] Side by side in a narrow window: do the labels along the top stay readable?
+
 ### Quadrature, PS/2, Wiegand, VCD and sigrok export (run 38, 2026-12-04)
 Checked by unit and headless tests, and against `sigrok-cli` 0.7.2 on made-up signals
 (`cargo test sigrok -- --ignored`): UART, I2C, SPI from the demo; PS/2 (device to host),
