@@ -3,6 +3,21 @@
 Finished runs and items, moved here from [TODO.md](TODO.md), which explains the tags.
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 
+## Run 41: searching decoded frames (2026-12-05, branch `feature/frame-search-run41`)
+Agreed with the user on 2026-12-05, done unattended. What to try: run 41 under "Your
+tests" in TESTPLAN.md.
+- [x] **Decoded frame** in the Search window: data byte, address or identifier (I2C also
+      read or write), or any error, with all decoders, on this screen, the strip's span
+      or everything. Long stretches are decoded in parts cut between transfers, or on a
+      serial line in a stop bit (`src/timeline_search.rs`). The protocol trigger reads
+      the same fields (`softtrig::tokens`)
+
+Chosen without asking (change if wrong):
+- Errors are what the decoder's list marks red; an I2C byte not acknowledged is none
+- The value is typed in hexadecimal, as in the protocol trigger; no sequences of bytes
+- A search of decoded frames switches the decoder on, so that the screen shows it
+- Messages on top of a protocol (Modbus, NMEA, AT, MIDI, PN532) are not searched
+
 ## Run 40: one store for looking back (2026-12-05, branch `feature/one-store-run40`)
 Agreed with the user on 2026-12-04 and 12-05, done unattended. What to try: run 40 under
 "Your tests" in TESTPLAN.md.

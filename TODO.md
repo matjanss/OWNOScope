@@ -25,20 +25,7 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 **Discuss a run's items with the user before starting it** (user, 2026-12-04): "do the
 next run" starts with that discussion.
 
-### Run 41: searching decoded frames
-Built on run 40's search and strip (user, 2026-12-05). The user left both runs to be done
-unattended; open points: take the sensible default and write it down.
-Agreed on 2026-12-05:
-- Merge into `main`, do **not** push. The scope and generator may be used freely; a
-  left-open OWNO Scope window may be ended
-- Asked for like the protocol trigger: address / identifier / data bytes (I2C also read
-  or write), and "any frame with an error". All decoders at least data and errors
-- Filtering = the Search window lists only the matching frames (this screen, what the
-  strip shows, everything). The Decoded list window gets no filter box
-- [x] Search and filter decoded frames ("next write to 0x50") [7]. The protocol
-      trigger already matches fields (`src/softtrig.rs`); `src/search.rs` knows only
-      waveform events. Over the whole timeline, the continuous stretches too: decode
-      long stretches in pieces without cutting a frame in two
+No run is planned: place Backlog items in one with the user.
 
 Virtual machines for trying packages may be downloaded (Ubuntu, Fedora); give them little
 memory, as the FreeBSD one has (see "FreeBSD notes"), or the computer runs out. The
