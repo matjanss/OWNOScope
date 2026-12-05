@@ -1845,8 +1845,10 @@ mod tests {
         (s.settings.source, s.settings.tdiv_idx) = (SourcePref::Demo, nearest_tdiv(0.5));
         let mut app = OscApp::build(&ctx, s, None);
         let started = Instant::now();
-        // Long enough for several looks at the trace.
-        while started.elapsed().as_secs_f64() < 0.6 {
+        // Long enough for several looks at the trace; a slow computer may need longer for
+        // the first.
+        while started.elapsed().as_secs_f64() < 0.6 || !app.frame.as_ref().is_some_and(|f| f.rolling) {
+            assert!(started.elapsed().as_secs() < 20);
             let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
             output.textures_delta.clear();
             std::thread::sleep(std::time::Duration::from_millis(20));
