@@ -2536,14 +2536,21 @@ mod tests {
             output.textures_delta.clear();
         };
         let kept = |app: &OscApp| app.shared.timeline.lock().unwrap().span().map_or(0.0, |(a, b)| b - a);
+        // Captures made before the first drawing switched the scrollback on may lie
+        // before the stretch read without gaps: that is what is looked at.
+        let stretch = |app: &OscApp| {
+            let runs = app.shared.timeline.lock().unwrap().runs(f64::MIN, f64::MAX);
+            runs.iter().find(|r| !r.capture && r.len as f64 * r.dt > 0.15).map(|r| r.start + 0.075)
+        };
         let started = Instant::now();
-        while kept(&app) < 0.5 {
+        while stretch(&app).is_none() || kept(&app) < 0.5 {
             assert!(started.elapsed().as_secs() < 20);
             std::thread::sleep(std::time::Duration::from_millis(10));
             pass(&mut app);
         }
         let (oldest, _) = app.shared.timeline.lock().unwrap().span().unwrap();
-        app.scroll_to(oldest + 0.2);
+        let at = stretch(&app).unwrap();
+        app.scroll_to(at);
         pass(&mut app);
         let f = app.frame.clone().unwrap();
         assert_eq!(app.trigger_state().0, "Looking back");
@@ -2552,7 +2559,7 @@ mod tests {
         // middle of the screen.
         let middle = app.st().t_left() + HDIVS * app.st().tdiv() / 2.0;
         let end = f.t0 + f.ch[0].as_ref().unwrap().len() as f64 * f.dt;
-        assert!((f.time - (end - middle) - (oldest + 0.2)).abs() < 1e-3);
+        assert!((f.time - (end - middle) - at).abs() < 1e-3);
         // The scope goes on meanwhile, and the screen stays.
         let before = kept(&app);
         std::thread::sleep(std::time::Duration::from_millis(100));
