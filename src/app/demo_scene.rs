@@ -239,7 +239,8 @@ mod tests {
         until(&mut app, &ctx, "the captures", |a| a.shared.timeline.lock().unwrap().marks().len() > 100);
         app.s.search.what = What::Runt;
         app.run_search();
-        assert!(!app.found.matches.is_empty(), "no runt found");
+        until(&mut app, &ctx, "the search", |a| !a.searching());
+        assert!(!app.found.hits.is_empty(), "no runt found");
         app.close();
     }
 

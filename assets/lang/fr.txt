@@ -259,9 +259,6 @@ Annuler
 Cancel auto set
 Annuler le réglage auto
 
-Capture history
-Historique des acquisitions
-
 Capture history: one back / forth
 Historique : reculer / avancer
 
@@ -1531,9 +1528,6 @@ Arrêté : la commande à distance a changé les réglages.
 Stopped: the settings were changed.
 Arrêté : les réglages ont changé.
 
-Stops the scope
-Arrête l'oscilloscope
-
 Sweep
 Balayage
 
@@ -1566,9 +1560,6 @@ Rapport de test…
 
 Text
 Texte
-
-That capture is no longer kept: search again.
-Cette acquisition n'est plus gardée : relancez la recherche.
 
 The channel is off.
 La voie est coupée.
@@ -1665,9 +1656,6 @@ Puis glissez sur l'écran
 
 Then drag over the screen: the trace must stay out of that area
 Puis glissez sur l'écran : la trace doit rester hors de cette zone
-
-This capture
-Cette acquisition
 
 This list
 Cette liste
@@ -2810,3 +2798,18 @@ Ce que montre la bande
 
 {} of {}
 {} sur {}
+
+Match {} of {}, in {} of signal
+Résultat {} sur {}, dans {} de signal
+
+That is no longer kept: search again.
+Cela n’est plus gardé : relancez la recherche.
+
+The strip's span
+L’étendue de la bande
+
+This screen
+Cet écran
+
+{} left out: the range there is too coarse for these levels, or does not reach them.
+{} laissées de côté : le calibre y est trop grossier pour ces niveaux, ou ne les atteint pas.

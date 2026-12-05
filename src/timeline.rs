@@ -166,6 +166,17 @@ pub struct View {
     pub capture: Option<(f64, bool)>,
 }
 
+/// An unbroken stretch of samples made in one way.
+pub struct Run {
+    /// When its first sample was taken, and how many there are.
+    pub start: f64,
+    pub len: usize,
+    pub dt: f64,
+    pub made: Arc<Made>,
+    /// One capture read on its own.
+    pub capture: bool,
+}
+
 pub struct Timeline {
     pieces: VecDeque<Piece>,
     /// The captures, oldest first.
@@ -405,9 +416,59 @@ impl Timeline {
         (from..self.marks.len()).find(|&i| (self.marks[i].start - p.start).abs() < p.dt / 2.0)
     }
 
+    /// The unbroken stretches of samples made in one way that reach into `from..to`.
+    pub fn runs(&self, from: f64, to: f64) -> Vec<Run> {
+        let mut runs: Vec<Run> = Vec::new();
+        let mut first = self.first_after(from);
+        while first > 0 && self.pieces.get(first).is_some_and(|p| p.joined) {
+            first -= 1;
+        }
+        for p in self.pieces.range(first..).take_while(|p| p.start < to) {
+            match runs.last_mut().filter(|r| p.joined && r.made == p.made) {
+                Some(run) => {
+                    run.len += p.len();
+                    // A capture of a rolling trace that goes on is a stretch.
+                    run.capture = false;
+                }
+                None => runs.push(Run {
+                    start: p.start,
+                    len: p.len(),
+                    dt: p.dt,
+                    made: p.made.clone(),
+                    capture: p.capture.is_some(),
+                }),
+            }
+        }
+        runs
+    }
+
+    /// The captures whose samples reach into `from..to`.
+    pub fn marks_over(&self, from: f64, to: f64) -> impl Iterator<Item = usize> + '_ {
+        // None is longer than a screen of a roll mode's slowest timebase.
+        let reach = self.marks.iter().map(|m| m.len as f64 * m.dt).fold(0.0, f64::max);
+        let range = self.marks_between(from - reach, to + reach);
+        range.filter(move |&i| self.marks[i].start < to && self.marks[i].end() > from)
+    }
+
+    /// Put the averaged values of channel `c` in place of the samples, wherever a
+    /// capture among the values from time `start` on has them.
+    pub fn put_averages(&self, c: usize, start: f64, dt: f64, values: &mut [f32]) {
+        for i in self.marks_over(start, start + values.len() as f64 * dt) {
+            let m = &self.marks[i];
+            let Some(average) = m.average.as_ref().and_then(|a| a[c].as_ref()) else { continue };
+            let settings = &m.made.settings;
+            let shift = ((m.start - start) / dt).round() as isize;
+            for (k, &x) in average.iter().enumerate() {
+                if let Some(v) = usize::try_from(k as isize + shift).ok().and_then(|at| values.get_mut(at)) {
+                    *v = settings.ch[c].volts(x as f64) as f32;
+                }
+            }
+        }
+    }
+
     /// Converter readings of `len` samples from time `start` on, across the pieces of
     /// one stretch.
-    fn samples(&self, start: f64, len: usize) -> [Option<Vec<i8>>; 2] {
+    pub fn samples(&self, start: f64, len: usize) -> [Option<Vec<i8>>; 2] {
         let mut i = self.first_after(start);
         let Some(first) = self.pieces.get(i) else { return Default::default() };
         let mut skip = ((start - first.start) / first.dt).round().max(0.0) as usize;

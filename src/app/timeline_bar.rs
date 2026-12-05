@@ -407,15 +407,21 @@ impl OscApp {
         text.join("   ")
     }
 
+    /// The times at the two ends of the strip.
+    pub(super) fn strip_range(&self) -> Option<(f64, f64)> {
+        let (oldest, newest) = self.shared.timeline.lock().unwrap().span()?;
+        let right = self.scroll.as_ref().map_or(newest, |s| s.end);
+        Some((right - self.strip_span(newest - oldest), right + 1e-3))
+    }
+
     /// The captures that are saved: all, or those the strip shows.
     fn series_range(&self, all: bool) -> std::ops::Range<usize> {
+        let Some((from, to)) = self.strip_range() else { return 0..0 };
         let timeline = self.shared.timeline.lock().unwrap();
-        let Some((oldest, newest)) = timeline.span() else { return 0..0 };
-        if all {
-            return 0..timeline.marks().len();
+        match all {
+            true => 0..timeline.marks().len(),
+            false => timeline.marks_between(from, to),
         }
-        let right = self.scroll.as_ref().map_or(newest, |s| s.end);
-        timeline.marks_between(right - self.strip_span(newest - oldest), right + 1e-3)
     }
 
     /// Which captures to write to a file: asked before the file's name.

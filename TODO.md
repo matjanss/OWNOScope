@@ -51,7 +51,7 @@ points: take the sensible default and write it down):
       of time seen, Play, PgUp / PgDn, stepping capture by capture, Search…, Save series…
       (asks for the time range; default what the strip shows) and Clear. **Open series…**
       puts its captures on the strip
-- [ ] Search over the whole timeline (SW): where = this screen, what the strip shows
+- [x] Search over the whole timeline (SW): where = this screen, what the strip shows
       (default) or everything. Edge, pulse and runt look at all samples, between captures
       too; readings and rarest values at captures, and at screen-wide pieces where a
       continuous stretch has none. Averaged values at captures, filtered raw samples

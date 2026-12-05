@@ -259,9 +259,6 @@ Abbrechen
 Cancel auto set
 Autoset abbrechen
 
-Capture history
-Erfassungsverlauf
-
 Capture history: one back / forth
 Verlauf: eins zurück / vor
 
@@ -1531,9 +1528,6 @@ Angehalten: die Fernsteuerung hat die Einstellungen geändert.
 Stopped: the settings were changed.
 Angehalten: die Einstellungen wurden geändert.
 
-Stops the scope
-Hält das Oszilloskop an
-
 Sweep
 Sweep
 
@@ -1566,9 +1560,6 @@ Prüfbericht…
 
 Text
 Text
-
-That capture is no longer kept: search again.
-Diese Erfassung wird nicht mehr behalten: erneut suchen.
 
 The channel is off.
 Der Kanal ist aus.
@@ -1665,9 +1656,6 @@ Dann über den Bildschirm ziehen
 
 Then drag over the screen: the trace must stay out of that area
 Dann über den Bildschirm ziehen: die Kurve muss diesem Bereich fernbleiben
-
-This capture
-Diese Erfassung
 
 This list
 Diese Liste
@@ -2810,3 +2798,18 @@ Was der Streifen zeigt
 
 {} of {}
 {} von {}
+
+Match {} of {}, in {} of signal
+Treffer {} von {}, in {} Signal
+
+That is no longer kept: search again.
+Das ist nicht mehr gespeichert: erneut suchen.
+
+The strip's span
+Zeitraum des Streifens
+
+This screen
+Dieser Bildschirm
+
+{} left out: the range there is too coarse for these levels, or does not reach them.
+{} ausgelassen: Der Bereich dort ist für diese Pegel zu grob oder erreicht sie nicht.

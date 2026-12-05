@@ -38,6 +38,16 @@ impl What {
     }
 }
 
+/// Where to look.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub enum Place {
+    Screen,
+    /// What the scrollback's strip shows.
+    #[default]
+    Strip,
+    All,
+}
+
 /// What to look for.
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(default)]
@@ -104,49 +114,70 @@ pub fn levels(frames: &[&Frame], q: &Query, from: f64, to: f64) -> Option<(f64, 
             (lo, hi) = (lo.min(low), hi.max(high));
         }
     }
-    (lo < hi).then(|| match q.what {
+    (lo < hi).then(|| levels_between(q.what, lo, hi))
+}
+
+/// The levels of a signal that goes from `lo` to `hi`.
+pub(crate) fn levels_between(what: What, lo: f64, hi: f64) -> (f64, f64) {
+    match what {
         // A runt stops short of three quarters of the way.
         What::Runt => (lo + 0.25 * (hi - lo), lo + 0.75 * (hi - lo)),
         _ => ((lo + hi) / 2.0, (lo + hi) / 2.0),
-    })
+    }
+}
+
+/// Finds runts in samples that come in parts.
+#[derive(Default, Clone, Copy)]
+pub(crate) struct Runts {
+    seen_below: bool,
+    /// Where the excursion began and how far it went.
+    out: Option<(u64, f32)>,
+}
+
+impl Runts {
+    /// An excursion ends a little below the level, so that noise on it ends nothing:
+    /// but not lower than the signal goes, to `floor`.
+    pub fn margin(low: f32, high: f32, floor: f32) -> f32 {
+        (0.1 * (high - low)).min(0.5 * (low - floor)).max(0.0)
+    }
+
+    /// Take sample number `i`. Where it ends a runt: its first and this sample, and
+    /// how far it went.
+    pub fn push(&mut self, i: u64, v: f32, low: f32, high: f32, margin: f32) -> Option<(u64, u64, f32)> {
+        match &mut self.out {
+            None => {
+                if v < low {
+                    self.seen_below = true;
+                } else if self.seen_below {
+                    self.out = Some((i, v));
+                }
+                None
+            }
+            Some((start, peak)) => {
+                *peak = peak.max(v);
+                let ended = (v < low - margin).then_some((*start, i, *peak));
+                if ended.is_some() {
+                    self.out = None;
+                    self.seen_below = true;
+                }
+                ended.filter(|r| r.2 < high)
+            }
+        }
+    }
 }
 
 /// Excursions from below `low` that come back without reaching `high`. Of a signal
 /// given upside down these are the negative runts.
 pub(crate) fn runts(d: impl Iterator<Item = f32> + Clone, low: f32, high: f32) -> Vec<(usize, usize, f32)> {
-    // An excursion ends a little below the level, so that noise on it ends nothing:
-    // but not lower than the signal goes.
-    let floor = d.clone().fold(f32::MAX, f32::min);
-    let margin = (0.1 * (high - low)).min(0.5 * (low - floor)).max(0.0);
-    let mut found = Vec::new();
-    let mut seen_below = false;
-    // Where the excursion began and how far it went.
-    let mut out: Option<(usize, f32)> = None;
-    for (i, v) in d.enumerate() {
-        match &mut out {
-            None => {
-                if v < low {
-                    seen_below = true;
-                } else if seen_below {
-                    out = Some((i, v));
-                }
-            }
-            Some((start, peak)) => {
-                *peak = peak.max(v);
-                if v < low - margin {
-                    if *peak < high {
-                        found.push((*start, i, *peak));
-                    }
-                    out = None;
-                    seen_below = true;
-                }
-            }
-        }
-    }
-    found
+    let margin = Runts::margin(low, high, d.clone().fold(f32::MAX, f32::min));
+    let mut found = Runts::default();
+    d.enumerate()
+        .filter_map(|(i, v)| found.push(i as u64, v, low, high, margin))
+        .map(|(a, b, peak)| (a as usize, b as usize, peak))
+        .collect()
 }
 
-fn pulse_fits(width: f64, dt: f64, is: WidthIs, wanted: f64) -> bool {
+pub(crate) fn pulse_fits(width: f64, dt: f64, is: WidthIs, wanted: f64) -> bool {
     match is {
         WidthIs::Longer => width > wanted,
         WidthIs::Shorter => width < wanted,
@@ -224,6 +255,17 @@ fn readings(frames: &[&Frame], q: &Query, from: f64, to: f64) -> Vec<(u64, f64, 
         .collect()
 }
 
+/// Which of these readings are the rarest, the rarest first, each with the median
+/// they are away from.
+pub(crate) fn rarest(values: &[f64]) -> Vec<(usize, f64)> {
+    let mut sorted = values.to_vec();
+    sorted.sort_by(f64::total_cmp);
+    let Some(&median) = sorted.get(sorted.len() / 2) else { return Vec::new() };
+    let mut order: Vec<usize> = (0..values.len()).collect();
+    order.sort_by(|&a, &b| (values[b] - median).abs().total_cmp(&(values[a] - median).abs()));
+    order.into_iter().take(RAREST).filter(|&i| values[i] != median).map(|i| (i, median)).collect()
+}
+
 /// Everything that matches, in the order of the captures; the rarest readings in the
 /// order of how rare they are. Only the part of each capture between `from` and `to`
 /// is looked at.
@@ -248,15 +290,11 @@ pub fn search(frames: &[&Frame], q: &Query, from: f64, to: f64) -> Vec<Match> {
             .map(|(seq, v, unit)| whole(seq, text(v, unit)))
             .collect(),
         What::Rarest => {
-            let mut all = readings(frames, q, from, to);
-            let mut values: Vec<f64> = all.iter().map(|r| r.1).collect();
-            values.sort_by(f64::total_cmp);
-            let Some(&median) = values.get(values.len() / 2) else { return Vec::new() };
-            all.sort_by(|a, b| (b.1 - median).abs().total_cmp(&(a.1 - median).abs()));
-            all.into_iter()
-                .take(RAREST)
-                .filter(|r| r.1 != median)
-                .map(|(seq, v, unit)| {
+            let all = readings(frames, q, from, to);
+            rarest(&all.iter().map(|r| r.1).collect::<Vec<_>>())
+                .into_iter()
+                .map(|(i, median)| {
+                    let (seq, v, unit) = all[i];
                     let from_median = q.metric.format_in(v - median, unit);
                     whole(seq, format!("{} ({from_median} from the median)", text(v, unit)))
                 })

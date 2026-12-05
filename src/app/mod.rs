@@ -244,7 +244,7 @@ pub struct Saved {
     scroll_span: usize,
     search: crate::search::Query,
     /// Search the capture history, not only the capture on screen.
-    search_history: bool,
+    search_place: crate::search::Place,
     log: crate::logger::Setup,
     mask: mask_window::MaskSetup,
     bode: bode_window::BodeSetup,
@@ -362,7 +362,7 @@ impl Default for Saved {
             scrollback: true,
             scroll_span: 0,
             search: Default::default(),
-            search_history: true,
+            search_place: Default::default(),
             log: Default::default(),
             mask: Default::default(),
             bode: Default::default(),
@@ -1224,6 +1224,7 @@ impl OscApp {
         self.force_for_level();
         self.rescale_frame();
         self.play_captures(&ctx);
+        self.poll_search(&ctx);
         self.save_series_dialog(&ctx);
         self.analyze();
         self.update_persistence(&ctx);
@@ -2673,14 +2674,23 @@ mod tests {
         };
         app.show_search = true;
         pass(&mut app);
+        let search = |app: &mut OscApp| {
+            app.run_search();
+            let started = Instant::now();
+            while app.searching() {
+                assert!(started.elapsed().as_secs() < 20);
+                std::thread::sleep(std::time::Duration::from_millis(2));
+                pass(app);
+            }
+            pass(app);
+        };
         app.s.settings.running = false;
         pass(&mut app);
         std::thread::sleep(std::time::Duration::from_millis(100));
-        app.run_search();
-        pass(&mut app);
+        search(&mut app);
         let captures = app.shared.timeline.lock().unwrap().marks().len();
         // The demo's 1 kHz square wave rises once or twice on a 2 ms screen.
-        let n = app.found.matches.len();
+        let n = app.found.hits.len();
         assert!(n >= captures, "{n} in {captures}");
         assert_eq!(app.found.at, Some(0));
         assert_eq!(app.mark_place().unwrap().0, 0);
@@ -2693,16 +2703,14 @@ mod tests {
         // Readings, and the capture on screen alone.
         for what in [crate::search::What::Reading, crate::search::What::Rarest, crate::search::What::Runt] {
             app.s.search = crate::search::Query { what, max: Some(1.0), ..Default::default() };
-            app.run_search();
-            pass(&mut app);
-            assert_eq!(app.found.matches.is_empty(), app.found.at.is_none());
+            search(&mut app);
+            assert_eq!(app.found.hits.is_empty(), app.found.at.is_none());
         }
-        app.s.search_history = false;
+        app.s.search_place = crate::search::Place::Screen;
         app.s.search = Default::default();
-        app.run_search();
-        pass(&mut app);
+        search(&mut app);
         let seq = app.frame.as_ref().unwrap().seq;
-        assert!(!app.found.matches.is_empty() && app.found.matches.iter().all(|m| m.seq == seq));
+        assert!(!app.found.hits.is_empty() && app.found.hits.iter().all(|h| h.seq == Some(seq)));
         app.close();
     }
 
