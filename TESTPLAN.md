@@ -309,15 +309,14 @@ not wait for it.
 
 ### Linear traces and sample marks (run 42, 2026-12-06)
 Checked by unit and headless tests (a step overshoots with Sin(x)/x, not with Linear or
-peak detect; the old "dots" setting is carried over) and in demo pictures (marks at 50
-and 100 ns/div, the popup in English and German). Not tried on the scope: an installed
-OWNO Scope window held it. No bench case: only the drawing changed.
-- [ ] `square 1 1M` on the generator at 50 or 100 ns/div, zoomed in: **Sin(x)/x** shows
-      overshoot at the edges between the marks, **Linear** does not
-- [ ] The marks: neither too heavy nor too faint, on a dark and a light screen, and
-      appearing at a sensible spacing (now 8 points) when zooming
-- [ ] A peak-detect capture zoomed far in is drawn with straight lines
-- [ ] Settings with **Dots** chosen in 0.5.1 still show dots
+peak detect; the old "dots" setting is carried over) and in demo pictures (the popup in
+English and German). No bench case: only the drawing changed.
+On the scope (pictures, `square 1 1M` and `100k`): at 100 ns/div **Sin(x)/x** draws a dip
+before each edge with no mark in it, **Linear** none, and the overshoot after the edge is
+in the samples; **Dots** as before; a peak-detect capture zoomed ×200 is straight lines,
+the same in sample mode is curved; marks readable on dark and light screens. Settings
+stored by 0.5.1 with Dots load as Dots (read through the program's loading code).
+- [ ] The marks to your taste: size, and appearing from 8 points apart when zooming
 
 ### Searching decoded frames (run 41, 2026-12-05)
 The whole bench after the run: 164 of 164.
