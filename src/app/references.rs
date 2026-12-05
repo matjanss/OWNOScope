@@ -77,7 +77,7 @@ impl OscApp {
             }
             let per_div = st.ch[c].vdiv();
             let to_y = |v: f64| plot.center().y - (v / per_div) as f32 * pane.div_h();
-            let pts = trace_points(f, &d.data, tl, t_right, plot, t_to_x, to_y);
+            let pts = trace_points(f, &d.data, self.s.traces, (tl, t_right), plot, t_to_x, to_y);
             draw_trace(painter, pts, Stroke::new(1.0, colours.ch(c).gamma_multiply(0.6)));
             let unit = st.ch[c].unit();
             let text = format!(
@@ -116,7 +116,7 @@ impl OscApp {
                 // A reference in volts says nothing on a scale in amps.
                 let same_unit = r.frame.settings.ch[c].current == st.ch[c].current;
                 let (true, Some(d)) = (here[c] && st.ch[c].on && same_unit, &r.frame.ch[c]) else { continue };
-                let pts = trace_points(&r.frame, d, tl, t_right, plot, t_to_x, |v| v_to_y(c, v));
+                let pts = trace_points(&r.frame, d, self.s.traces, (tl, t_right), plot, t_to_x, |v| v_to_y(c, v));
                 let end = pts.iter().rev().find(|p| p.y.is_finite() && plot.x_range().contains(p.x)).copied();
                 draw_trace(painter, pts, Stroke::new(1.2, colour));
                 if let Some(end) = end {

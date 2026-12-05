@@ -75,6 +75,7 @@ reports are welcome in the [issue tracker](https://github.com/matjanss/OWNOScope
 | [Search over the scrollback](features/history-testing.md#search) | Checked by automated tests; not yet searched by hand over a long recording with the scope |
 | [Searching decoded frames](features/history-testing.md#decoded-frames) | With the scope and the test generator: a UART byte over a continuous recording and an I2C address in captures. The other decoders over stretches by automated tests of the protocol trigger and UART only |
 | [Charge counting](features/recording.md#charge-counting) | Checked against the test generator's voltages (165 mA through an imagined 10 Ω, within 1 %). Not tried with a real shunt, battery or meter, nor over hours |
+| [Linear traces and sample marks](features/display.md#sinxx-linear-and-dots) | Seen with the demo signal and checked by automated tests; not yet looked at on a fast edge with the scope |
 | [Split screen](features/display.md#split-screen) | Seen with the scope and the test generator. Dragging in the panes tried with simulated mouse input only |
 | [3D spectrogram](features/spectrum.md#in-three-dimensions) | Seen with the demo signal and tried with simulated mouse input. Not yet with the scope, nor by hand |
 | [Updating](installation.md#updating) | Not yet from one real release to the next |

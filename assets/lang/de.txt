@@ -2818,3 +2818,9 @@ Dekodierter Wert
 
 Errors
 Fehler
+
+Smooth curves between samples. On very fast edges they add some overshoot of their own
+Glatte Kurven zwischen den Abtastwerten. An sehr schnellen Flanken fügen sie etwas eigenes Überschwingen hinzu
+
+Straight lines from sample to sample
+Gerade Linien von Abtastwert zu Abtastwert

@@ -25,21 +25,7 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 **Discuss a run's items with the user before starting it** (user, 2026-12-04): "do the
 next run" starts with that discussion.
 
-### Run 42: linear interpolation (discussed and agreed 2026-12-06)
-- [ ] "Traces" offers Sin(x)/x (default, as now), Linear and Dots, in place of Lines and
-      Dots (`look_rows` in `src/app/display.rs`; the screen and the XY view share it).
-      Why: on fast edges our windowed sinc (`trace_points` in `src/app/screen.rs`) adds
-      overshoot and pre-shoot of its own: simulated on a clean step, worst sampling
-      phase, 14 % at an ideal step, 9 % at a 10–90 % rise of 1 sample, 5 % at 1.4,
-      3.6 % at 2. Linear applies wherever the sinc did (references, math, digital
-      phosphor too). A saved "dots" setting must not be lost
-- [ ] Small markers on the real samples, on top of the line, once they are far enough
-      apart (automatic, no switch), so that it shows whether a bump is in the data
-- [ ] **Bug** Peak-detect captures are drawn linear, never sinc: their samples are
-      (minimum, maximum) pairs. Found reading `trace_points`; not reproduced (it should
-      show only when zoomed far into such a capture)
-
-Not wanted: a softer sinc or spline choice (rounds edges or flattens peaks).
+No run is planned. The user picks the next items from the Backlog.
 
 Virtual machines for trying packages may be downloaded (Ubuntu, Fedora); give them little
 memory, as the FreeBSD one has (see "FreeBSD notes"), or the computer runs out. The

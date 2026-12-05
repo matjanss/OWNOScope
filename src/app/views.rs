@@ -1,7 +1,7 @@
 //! The extra views: XY plot, zoom window and spectrum.
 
 use super::corner::{self, Corner};
-use super::display::draw_dots;
+use super::display::{TraceStyle, draw_dots};
 use super::screen::draw_trace;
 use super::spectrum_cache::Of;
 use super::tool_window::contents;
@@ -444,7 +444,7 @@ impl OscApp {
             Some(pts) => {
                 if self.s.xy_phosphor {
                     // Painted already.
-                } else if self.s.dots {
+                } else if self.s.traces == TraceStyle::Dots {
                     draw_dots(&clip, &pts, colours.math());
                 } else {
                     draw_trace(&clip, pts, Stroke::new(1.2, colours.math()));

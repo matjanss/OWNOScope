@@ -1,4 +1,4 @@
-//! How the screen looks: dots, persistence and its picture, colours and the grid.
+//! How the screen looks: how traces are drawn, persistence and its picture, colours and the grid.
 
 use std::time::Instant;
 
@@ -8,8 +8,24 @@ use super::*;
 use crate::lang::{fill, tr};
 use crate::persistence::{self, COLS, Persist, ROWS, Raster};
 
-/// Side of the square that marks a sample, in points.
+/// Side of the square that is a sample drawn as a dot, in points.
 const DOT: f32 = 1.8;
+/// Side of the square that marks a sample on a line, and how far apart samples must
+/// be for the marks to be drawn.
+const MARK: f32 = 3.6;
+const MARK_APART: f32 = 8.0;
+
+/// How a trace is drawn from its samples.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub enum TraceStyle {
+    /// Smooth curves between the samples, where they are few on the screen.
+    #[default]
+    Sinc,
+    /// Straight lines from sample to sample.
+    Linear,
+    /// The samples alone.
+    Dots,
+}
 
 /// Colours of the traces.
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
@@ -49,7 +65,7 @@ pub(super) struct View {
     ch: [ChannelSettings; 2],
     tdiv_idx: usize,
     hpos: f64,
-    dots: bool,
+    traces: TraceStyle,
     persist: Persist,
     source: SourceKind,
 }
@@ -120,11 +136,20 @@ pub(super) fn dot_points(
 
 /// A small square at every point, as one shape.
 pub(super) fn draw_dots(painter: &egui::Painter, points: &[Pos2], colour: Color32) {
+    draw_squares(painter, points, DOT, colour);
+}
+
+fn draw_squares(painter: &egui::Painter, points: &[Pos2], side: f32, colour: Color32) {
     let mut mesh = egui::Mesh::default();
     for &p in points {
-        mesh.add_colored_rect(Rect::from_center_size(p, vec2(DOT, DOT)), colour);
+        mesh.add_colored_rect(Rect::from_center_size(p, vec2(side, side)), colour);
     }
     painter.add(egui::Shape::mesh(mesh));
+}
+
+/// Whether samples that far apart on the screen, in points, are marked on their line.
+pub(super) fn marked(apart: f32) -> bool {
+    apart >= MARK_APART
 }
 
 /// A choice of persistence in the chosen language.
@@ -138,7 +163,8 @@ fn persist_text(p: Persist) -> String {
 }
 
 impl OscApp {
-    /// One trace of a capture, as lines or as dots.
+    /// One trace of a capture, as a line or as dots. A line gets marks on the
+    /// samples where they are far enough apart to be told from what joins them.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn trace(
         &self,
@@ -151,10 +177,15 @@ impl OscApp {
         v_to_y: impl Fn(f64) -> f32,
         stroke: Stroke,
     ) {
-        if self.s.dots {
+        let style = self.s.traces;
+        if style == TraceStyle::Dots {
             draw_dots(painter, &dot_points(f, d, tl, t_right, t_to_x, v_to_y), stroke.color);
-        } else {
-            super::screen::draw_trace(painter, trace_points(f, d, tl, t_right, plot, t_to_x, v_to_y), stroke);
+            return;
+        }
+        let line = trace_points(f, d, style, (tl, t_right), plot, t_to_x, &v_to_y);
+        super::screen::draw_trace(painter, line, stroke);
+        if marked(t_to_x(f.t0 + f.dt) - t_to_x(f.t0)) {
+            draw_squares(painter, &dot_points(f, d, tl, t_right, t_to_x, v_to_y), MARK, stroke.color);
         }
     }
 
@@ -224,7 +255,7 @@ impl OscApp {
             ch: st.ch,
             tdiv_idx: st.tdiv_idx,
             hpos: st.hpos,
-            dots: self.s.dots,
+            traces: self.s.traces,
             persist: self.s.persist,
             source: f.source,
         }
@@ -248,10 +279,10 @@ impl OscApp {
         let per_div = ROWS as f32 / VDIVS as f32;
         let v_to_y = |v: f64| area.center().y - ((v / cs.vdiv() + cs.offset_div) as f32) * per_div;
         let xy = |p: Pos2| (p.x, p.y);
-        if self.s.dots {
+        if self.s.traces == TraceStyle::Dots {
             persistence::dot_spans(dot_points(f, d, tl, t_right, &t_to_x, v_to_y).into_iter().map(xy))
         } else {
-            let points = trace_points(f, d, tl, t_right, area, &t_to_x, v_to_y);
+            let points = trace_points(f, d, self.s.traces, (tl, t_right), area, &t_to_x, v_to_y);
             persistence::line_spans(points.into_iter().map(xy))
         }
     }
@@ -378,13 +409,21 @@ impl OscApp {
         });
     }
 
-    /// Lines or dots, the grid and the colours: what the screen and the XY view share.
+    /// How traces are drawn, the grid and the colours: what the screen and the XY view share.
     pub(super) fn look_rows(&mut self, ui: &mut Ui, column: f32) {
         let pal = self.ui_pal();
         ui_kit::line(ui, pal, column, tr("Traces"), |ui| {
-            let kinds = [(false, RichText::new(tr("Lines"))), (true, RichText::new(tr("Dots")))];
-            let hints = ["", tr("Only the samples, with nothing drawn between them")];
-            ui_kit::choose(ui, pal, "traces", &mut self.s.dots, &kinds, &hints);
+            let kinds = [
+                (TraceStyle::Sinc, RichText::new("Sin(x)/x")),
+                (TraceStyle::Linear, RichText::new(tr("Linear"))),
+                (TraceStyle::Dots, RichText::new(tr("Dots"))),
+            ];
+            let hints = [
+                tr("Smooth curves between samples. On very fast edges they add some overshoot of their own"),
+                tr("Straight lines from sample to sample"),
+                tr("Only the samples, with nothing drawn between them"),
+            ];
+            ui_kit::choose(ui, pal, "traces", &mut self.s.traces, &kinds, &hints);
         });
         ui_kit::line(ui, pal, column, tr("Grid"), |ui| {
             let mut percent = (self.s.grid * 100.0) as f64;

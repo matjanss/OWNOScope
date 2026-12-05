@@ -11,7 +11,7 @@
 
 use crate::acquisition::{Frame, SourceKind};
 use crate::export::{self, Capture};
-use crate::settings::{COUNTS_PER_DIV, Settings, TDIV, VDIV, VDIVS, nearest_tdiv};
+use crate::settings::{Acquire, COUNTS_PER_DIV, Settings, TDIV, VDIV, VDIVS, nearest_tdiv};
 
 /// How binary files begin.
 const MAGIC: &[u8] = b"SPBVDS";
@@ -151,6 +151,8 @@ fn capture(channels: &[Stored], timebase: i32, trigger: i32, fallback: Settings)
     let t0 = -span / 2.0 + trigger as f64 * tdiv / TRIGGER_PARTS;
     s.tdiv_idx = nearest_tdiv(span / crate::settings::HDIVS);
     s.hpos = (-t0 / (crate::settings::HDIVS * s.tdiv())).clamp(0.0, 1.0);
+    // One value for each time, whatever the scope is set to now.
+    s.acquire = Acquire::Sample;
     s.sanitize();
     let frame = Frame {
         dt,

@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::acquisition::{Frame, SourceKind};
 use crate::analysis;
-use crate::settings::{self, HDIVS, PROBES, Settings, TDIV, VDIV};
+use crate::settings::{self, Acquire, HDIVS, PROBES, Settings, TDIV, VDIV};
 
 /// Start of the line that holds the settings.
 const MARK: &str = "# OWNOScope ";
@@ -142,6 +142,8 @@ pub fn from_csv(text: &str, fallback: Settings) -> Result<Capture, String> {
         settings.ch[c].on = ch[c].is_some();
     }
     if info.is_none() {
+        // Nothing says how the samples were made: not as the scope is set now.
+        settings.acquire = Acquire::Sample;
         fit(&mut settings, &ch, t0, span);
     }
     settings.sanitize();
