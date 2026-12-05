@@ -34,7 +34,7 @@ use crate::settings::{
     Acquire, COUNTS_PER_DIV, Coupling, Filter, MathOp, MultiOut, Settings, Slope, SourcePref, TDIV, TrigKind, TrigMode,
     VDIV, WidthIs, fmt_knob, fmt_si, nearest_tdiv,
 };
-use crate::softtrig::{self, Condition, Field, Kind as SoftKind, Lasts, TrigZone, Want};
+use crate::softtrig::{self, Condition, Decoding, Field, Kind as SoftKind, Lasts, TrigZone, Want};
 use crate::spectrogram::{self, Waterfall};
 use crate::spectrum::{self, ChannelSetup, Hold, TraceMode, Window};
 use crate::sweep;
@@ -614,7 +614,7 @@ fn timeline_search(rig: &mut Rig) -> Check {
         search::Query { what: search::What::Pulse, width_is: WidthIs::Shorter, width: 100e-6, ..Default::default() };
     let found = span.and_then(|(_, newest)| {
         let progress = Default::default();
-        timeline_search::search(timeline, &q, newest - 4.0, newest, &progress)
+        timeline_search::search(timeline, &q, &Default::default(), newest - 4.0, newest, &progress)
     });
     rig.scope.shared.scrollback.store(false, Ordering::Relaxed);
     rig.scope.shared.timeline.lock().unwrap().clear();
@@ -627,6 +627,56 @@ fn timeline_search(rig: &mut Rig) -> Check {
         near("time from one short pulse to the next", pair[1].at() - pair[0].at(), 0.2, 0.002)?;
     }
     Ok(format!("{n} short pulses in 4 s, 200 ms apart"))
+}
+
+/// Decoded frames are found: a byte every 200 ms over the scrollback's continuous
+/// stretch, and an I2C address in kept captures.
+fn frame_search(rig: &mut Rig) -> Check {
+    rig.signal(&["clear", "uart 1 9600 8N1 31 5a 33", "run period=200ms"])?;
+    rig.scope.shared.scrollback.store(true, Ordering::Relaxed);
+    rig.scope.shared.timeline.lock().unwrap().clear();
+    let mut s = base(5e-3);
+    s.trigger.slope = Slope::Falling;
+    rig.scope.push(s);
+    std::thread::sleep(Duration::from_secs(6));
+    let q = search::Query { what: search::What::Frame, value: 0x5A, ..Default::default() };
+    let mut decoding = Decoding::default();
+    decoding.uart.baud = 9600;
+    let find = |rig: &Rig, q: &search::Query, d: &Decoding, seconds: f64| {
+        let timeline = &rig.scope.shared.timeline;
+        let newest = timeline.lock().unwrap().span().map_or(0.0, |s| s.1);
+        timeline_search::search(timeline, q, d, newest - seconds, newest, &Default::default())
+    };
+    let found = find(rig, &q, &decoding, 4.0);
+    let faults = find(rig, &search::Query { wanted: search::Wanted::Error, ..q }, &decoding, 4.0);
+    rig.scope.shared.scrollback.store(false, Ordering::Relaxed);
+    rig.scope.shared.timeline.lock().unwrap().clear();
+    let (found, faults) = found.zip(faults).ok_or("the search was cancelled")?;
+    let n = found.hits.len();
+    if !(19..=21).contains(&n) || !faults.hits.is_empty() {
+        return Err(format!("byte 5A found {n} times in 4 s, not 20; {} errors", faults.hits.len()));
+    }
+    for pair in found.hits.windows(2) {
+        near("time from one 5A to the next", pair[1].at() - pair[0].at(), 0.2, 0.002)?;
+    }
+    // Captures of an I2C write, searched for its address.
+    rig.signal(&["stop", "clear", "i2c 50 w 00 a5 ff", "run period=20ms"])?;
+    let mut s = base(50e-6);
+    (s.trigger.slope, s.trigger.source, s.trigger.mode, s.hpos) = (Slope::Falling, 1, TrigMode::Normal, 0.1);
+    rig.capture(s, 3)?;
+    rig.scope.shared.timeline.lock().unwrap().clear();
+    rig.capture(s, 10)?;
+    let q = search::Query { wanted: search::Wanted::Address, value: 0x50, read: Some(false), ..q };
+    let decoding = Decoding { protocol: Protocol::I2c, ..Decoding::default() };
+    let marks = rig.scope.shared.timeline.lock().unwrap().marks().len();
+    let writes = find(rig, &q, &decoding, 60.0).ok_or("cancelled")?.hits.len();
+    let reads = find(rig, &search::Query { read: Some(true), ..q }, &decoding, 60.0).ok_or("cancelled")?.hits.len();
+    // One triggered on an edge within a transfer holds no address, and a capture may
+    // arrive while the marks are counted.
+    if writes * 5 < marks * 4 || writes > marks + 2 || marks < 10 || reads != 0 {
+        return Err(format!("{writes} writes to 50 and {reads} reads found in {marks} captures"));
+    }
+    Ok(format!("{n} of byte 5A in 4 s; write to 50 in {writes} of {marks} captures"))
 }
 
 /// The periods of CH1 in the `seconds` that ended a moment ago, in samples.
@@ -3195,6 +3245,7 @@ pub(super) fn all() -> Vec<Case> {
     cases.push(case("gapless recording", gapless_recording));
     cases.push(case("scrollback", scrollback));
     cases.push(case("timeline search", timeline_search));
+    cases.push(case("frame search", frame_search));
     cases.push(case("charge count", charge_count));
     cases.push(case("peak detect", peak_detect));
     cases.push(case("high resolution", high_resolution));

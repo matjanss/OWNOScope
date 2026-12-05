@@ -35,7 +35,7 @@ Agreed on 2026-12-05:
   or write), and "any frame with an error". All decoders at least data and errors
 - Filtering = the Search window lists only the matching frames (this screen, what the
   strip shows, everything). The Decoded list window gets no filter box
-- [ ] Search and filter decoded frames ("next write to 0x50") [7]. The protocol
+- [x] Search and filter decoded frames ("next write to 0x50") [7]. The protocol
       trigger already matches fields (`src/softtrig.rs`); `src/search.rs` knows only
       waveform events. Over the whole timeline, the continuous stretches too: decode
       long stretches in pieces without cutting a frame in two

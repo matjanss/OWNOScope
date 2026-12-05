@@ -2711,6 +2711,17 @@ mod tests {
         search(&mut app);
         let seq = app.frame.as_ref().unwrap().seq;
         assert!(!app.found.hits.is_empty() && app.found.hits.iter().all(|h| h.seq == Some(seq)));
+        // Decoded frames, with every decoder's rows drawn; changing it forgets them.
+        app.s.search.what = crate::search::What::Frame;
+        app.s.search.wanted = crate::search::Wanted::Address;
+        for protocol in crate::decode::Protocol::ALL {
+            app.s.protocol = protocol;
+            for place in [crate::search::Place::Screen, crate::search::Place::All] {
+                app.s.search_place = place;
+                search(&mut app);
+            }
+        }
+        assert!(app.s.decode_on);
         app.close();
     }
 

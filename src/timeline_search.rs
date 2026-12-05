@@ -1,5 +1,5 @@
-//! Searching the timeline: edges, pulses and runts in every sample kept, between the
-//! captures too; readings at the captures, and screen by screen where a stretch has
+//! Searching the timeline: edges, pulses, runts and decoded frames in every sample
+//! kept, between the captures too; readings at the captures, and screen by screen where a stretch has
 //! none. Long stretches are filtered in overlapping parts and gone through once, so
 //! that nothing is lost where two parts meet. Takes the timeline's lock only to copy
 //! samples out, so that the scope goes on meanwhile.
@@ -9,15 +9,19 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use crate::acquisition::{self, Frame};
 use crate::analysis;
+use crate::decode::{self, Protocol};
 use crate::measure::{Crossings, DelaySettings};
 use crate::search::{self, MAX_MATCHES, Query, Runts, What};
 use crate::settings::{Filter, HDIVS, MathOp, Settings, Slope, fmt_si};
+use crate::softtrig::{self, Decoding};
 use crate::timeline::{Run, Timeline};
 
 /// Samples of a long stretch gone through at once, and the most filtered with them on
 /// either side.
 const PART: usize = 1 << 17;
 const MOST_MARGIN: usize = 1 << 17;
+/// Samples of a long stretch decoded at once.
+const PIECE: usize = 1 << 18;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Hit {
@@ -59,6 +63,7 @@ pub struct Progress {
 struct Job<'a> {
     timeline: &'a Mutex<Timeline>,
     q: &'a Query,
+    decoding: &'a Decoding,
     progress: &'a Progress,
     from: f64,
     to: f64,
@@ -77,7 +82,10 @@ impl Job<'_> {
 
     /// Samples `a..b` of a stretch as the screen would show them, in volts.
     fn values(&self, run: &Run, a: usize, b: usize) -> Option<Vec<f32>> {
-        let c = self.q.channel.min(1);
+        self.channel_values(run, self.q.channel.min(1), a, b)
+    }
+
+    fn channel_values(&self, run: &Run, c: usize, a: usize, b: usize) -> Option<Vec<f32>> {
         let s = &run.made.settings;
         let margin = margin(s, c, run.dt);
         let (first, last) = (a.saturating_sub(margin), (b + margin).min(run.len));
@@ -141,6 +149,75 @@ impl Job<'_> {
             })?;
         }
         Some((lo < hi).then_some((lo, hi)))
+    }
+
+    /// What the decoder reads.
+    fn frames(&mut self, runs: &[Run], out: &mut Outcome) -> Option<()> {
+        let (q, d) = (self.q, self.decoding);
+        let used = d.channels();
+        for run in runs {
+            let s = run.made.settings;
+            if (0..2).any(|c| used[c] && !s.ch[c].on) {
+                self.advance(run.len)?;
+                continue;
+            }
+            out.seconds += run.len as f64 * run.dt;
+            let (from, to) = (self.from, self.to);
+            let mut take = |found: Vec<softtrig::Token>, offset: f64| {
+                for t in found.into_iter().filter(|t| q.takes(t, d.protocol)) {
+                    let (a, b) = (offset + t.span.0, offset + t.span.1);
+                    let at = run.start + a;
+                    if at >= from && at <= to && out.hits.len() < MAX_MATCHES {
+                        out.hits.push(Hit { base: run.start, from: a, to: b, seq: None, text: t.text });
+                    }
+                }
+            };
+            // A capture read on its own, across its screen.
+            if run.capture
+                && let Some(f) = self.capture_of(run)
+            {
+                let found = softtrig::tokens(&f, d, f.settings.t_left(), f.settings.t_right());
+                take(found, -f.t0);
+                self.advance(run.len)?;
+                continue;
+            }
+            let mut at = 0;
+            while at < run.len {
+                let end = (at + PIECE).min(run.len);
+                let mut ch = [None, None];
+                for (c, ch) in ch.iter_mut().enumerate() {
+                    if used[c] {
+                        *ch = self.channel_values(run, c, at, end);
+                    }
+                }
+                let piece = Frame {
+                    dt: run.dt,
+                    t0: 0.0,
+                    ch,
+                    hw_freq: [None, None],
+                    triggered: false,
+                    rolling: false,
+                    source: run.made.source,
+                    seq: 0,
+                    time: 0.0,
+                    settings: s,
+                    unprocessed: [None, None],
+                    overload: [false; 2],
+                };
+                let mut found = softtrig::tokens(&piece, d, 0.0, end as f64 * run.dt);
+                // Where the next part begins, so that nothing is cut in two; what
+                // starts from there on is read with that one.
+                let next = if end == run.len { end } else { at + cut(&piece, d, &found) };
+                if end < run.len {
+                    let limit = (next - at) as f64 * run.dt;
+                    found.retain(|t| t.span.0 < limit);
+                }
+                take(found, at as f64 * run.dt);
+                self.advance(next - at)?;
+                at = next;
+            }
+        }
+        Some(())
     }
 
     /// Edges, pulses and runts.
@@ -307,6 +384,48 @@ fn margin(s: &Settings, c: usize, dt: f64) -> usize {
     settle.clamp(1024, MOST_MARGIN)
 }
 
+/// Where to end a part of a long stretch that goes on, as a sample of it, in its
+/// second half. On a serial line, within the stop bit of a late character: the next
+/// part is then in step. Otherwise in the middle of the longest time without an edge,
+/// which is between two transfers where there are any.
+fn cut(piece: &Frame, d: &Decoding, found: &[softtrig::Token]) -> usize {
+    let n = piece.ch.iter().flatten().map(Vec::len).max().unwrap_or(0);
+    if n < 4 {
+        return n.max(1);
+    }
+    let half = n / 2;
+    if matches!(d.protocol, Protocol::Uart | Protocol::KLine) {
+        // Not the very last: it may be cut off by the part's end.
+        let latest = (n - n / 8) as f64 * piece.dt;
+        let whole = found.iter().filter(|t| !t.error && t.span.1 < latest);
+        if let Some(t) = whole.max_by(|a, b| a.span.1.total_cmp(&b.span.1)) {
+            // The decoder takes a start bit after 0.8 bits of idle line: nine tenths
+            // of a bit before the character's end leaves that.
+            let uart = &d.uart;
+            let bits = match d.protocol {
+                Protocol::KLine => 10,
+                _ => 1 + uart.data_bits + (uart.parity != decode::Parity::None) as u8 + uart.stop_bits,
+            };
+            let at = ((t.span.1 - 0.9 * (t.span.1 - t.span.0) / bits as f64) / piece.dt).floor() as usize;
+            if at > half {
+                return at.min(n);
+            }
+        }
+    }
+    let used = d.channels();
+    let mut edges = vec![half, n];
+    for c in 0..2 {
+        let Some(data) = piece.ch[c].as_ref().filter(|_| used[c]) else { continue };
+        let least = analysis::min_swing(&piece.settings, c);
+        let Some(logic) = decode::digitize(data, &d.logic[c], least) else { continue };
+        let levels = &logic.levels;
+        edges.extend((half..levels.len().min(n)).filter(|&i| levels[i] != levels[i - 1]));
+    }
+    edges.sort_unstable();
+    let longest = edges.windows(2).max_by_key(|w| w[1] - w[0]);
+    longest.map_or(n, |w| ((w[0] + w[1]) / 2).max(half + 1))
+}
+
 /// Whether the range of these settings could not have shown what is looked for.
 fn too_coarse(s: &Settings, c: usize, q: &Query, levels: (f64, f64), swing: Option<f64>) -> bool {
     let ends = [s.ch[c].volts(-125.0), s.ch[c].volts(125.0)];
@@ -407,24 +526,33 @@ impl Scan {
                         found(hit(a, b, text));
                     }
                 }
-                What::Reading | What::Rarest => return,
+                What::Reading | What::Rarest | What::Frame => return,
             }
         }
     }
 }
 
-/// Search what the timeline holds between two times. `None` once cancelled.
-pub fn search(timeline: &Mutex<Timeline>, q: &Query, from: f64, to: f64, progress: &Progress) -> Option<Outcome> {
+/// Search what the timeline holds between two times. `decoding` is the serial decoder
+/// as set up, for decoded frames. `None` once cancelled.
+pub fn search(
+    timeline: &Mutex<Timeline>,
+    q: &Query,
+    decoding: &Decoding,
+    from: f64,
+    to: f64,
+    progress: &Progress,
+) -> Option<Outcome> {
     let runs = timeline.lock().unwrap().runs(from, to);
     let samples: u64 = runs.iter().map(|r| r.len as u64).sum();
     let readings = matches!(q.what, What::Reading | What::Rarest);
     // Levels taken from the signal need a first look at all of it.
-    let passes = if !readings && q.auto_levels { 2 } else { 1 };
-    let mut job = Job { timeline, q, progress, from, to, total: passes * samples, gone: 0 };
+    let passes = if !readings && q.what != What::Frame && q.auto_levels { 2 } else { 1 };
+    let mut job = Job { timeline, q, decoding, progress, from, to, total: passes * samples, gone: 0 };
     let mut out = Outcome::default();
-    match readings {
-        true => job.readings(&runs, &mut out)?,
-        false => job.events(&runs, &mut out)?,
+    match q.what {
+        What::Reading | What::Rarest => job.readings(&runs, &mut out)?,
+        What::Frame => job.frames(&runs, &mut out)?,
+        What::Edge | What::Pulse | What::Runt => job.events(&runs, &mut out)?,
     }
     // Which capture each lies in.
     let timeline = timeline.lock().unwrap();
@@ -471,7 +599,7 @@ mod tests {
     }
 
     fn run(t: &Mutex<Timeline>, q: Query) -> Outcome {
-        search(t, &q, 0.0, f64::MAX, &Progress::default()).unwrap()
+        search(t, &q, &Decoding::default(), 0.0, f64::MAX, &Progress::default()).unwrap()
     }
 
     #[test]
@@ -497,7 +625,8 @@ mod tests {
         let runt = run(&t, Query { what: What::Runt, ..Query::default() }).hits;
         assert!(runt.len() == 1 && ((runt[0].at() - start) / 1e-5).round() as usize == 2 * PART - 5, "{runt:?}");
         // Only what lies between the two times.
-        let late = search(&t, &q, start + 2.0, f64::MAX, &Progress::default()).unwrap();
+        let d = Decoding::default();
+        let late = search(&t, &q, &d, start + 2.0, f64::MAX, &Progress::default()).unwrap();
         assert_eq!(late.hits.len(), 1);
         // Levels the range does not reach.
         let out = run(&t, Query { low: 100.0, high: 100.0, ..q });
@@ -505,7 +634,7 @@ mod tests {
         // Cancelled: nothing.
         let progress = Progress::default();
         progress.cancel.store(true, Ordering::Relaxed);
-        assert!(search(&t, &q, 0.0, f64::MAX, &progress).is_none());
+        assert!(search(&t, &q, &d, 0.0, f64::MAX, &progress).is_none());
     }
 
     #[test]
@@ -544,5 +673,47 @@ mod tests {
         let out = run(&t, Query { either: true, ..Query::default() });
         assert_eq!(out.hits.len(), 6);
         assert_eq!(out.hits.iter().map(|h| h.seq.unwrap()).collect::<Vec<_>>(), [1, 1, 2, 2, 3, 3]);
+    }
+
+    /// 8N1 characters at 9600 baud and 100 kS/s, each `gap` samples after the last.
+    fn uart_line(bytes: impl Iterator<Item = u8>, gap: usize, n: usize) -> Vec<i8> {
+        let s = settings();
+        let (low, high) = (s.ch[0].counts(0.0), s.ch[0].counts(3.0));
+        let bit = 100_000.0 / 9600.0;
+        let mut d = vec![high; 100];
+        for byte in bytes {
+            let bits = [false].into_iter().chain((0..8).map(|k| byte >> k & 1 != 0)).chain([true]);
+            let start = d.len() as f64;
+            for (k, one) in bits.enumerate() {
+                let end = (start + (k + 1) as f64 * bit).round() as usize;
+                d.resize(end, if one { high } else { low });
+            }
+            d.resize(d.len() + gap, high);
+            if d.len() >= n {
+                break;
+            }
+        }
+        d.resize(n, high);
+        d
+    }
+
+    #[test]
+    fn decoded_values_are_found_over_parts_without_cutting_one() {
+        let q = Query { what: What::Frame, value: 0x00, ..Query::default() };
+        let mut d = Decoding::default();
+        d.uart.baud = 9600;
+        // Every 50th character is 0x00: back to back, then with idle time between.
+        for gap in [0, 700] {
+            let bytes = (0..).map(|k: u32| if k % 50 == 7 { 0x00 } else { 0x55 });
+            let line = uart_line(bytes, gap, 3 * PIECE);
+            let t = timeline(&line);
+            let out = search(&t, &q, &d, 0.0, f64::MAX, &Progress::default()).unwrap();
+            let each = 104 + gap;
+            let want = (0..).take_while(|k| 100 + (7 + 50 * k) * each + 104 < line.len()).count();
+            assert_eq!(out.hits.len(), want, "gap {gap}");
+            let apart = 50.0 * (if gap == 0 { 104.1667 } else { 804.1667 }) * 1e-5;
+            assert!(out.hits.windows(2).all(|w| (w[1].from - w[0].from - apart).abs() < 4e-4), "gap {gap}");
+            assert_eq!(out.hits[0].text, "data 00");
+        }
     }
 }
