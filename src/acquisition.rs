@@ -25,7 +25,7 @@ use crate::settings::{
 };
 use crate::softtrig::{self, SoftTrigger};
 use crate::stream;
-use crate::timeline::Timeline;
+use crate::timeline::{Flags, Timeline};
 use crate::usb;
 use crate::vds1022::{self, ADC_LEAD, ADC_SIZE, ROLL_LAG, ROLL_SAMPLES, SAMPLES, Vds1022};
 
@@ -602,6 +602,11 @@ struct Runner {
     averaged: u64,
     /// A forced capture has been asked for and not delivered yet.
     forcing: bool,
+    /// Where the next capture lies among samples read without gaps: its first one was
+    /// so many before the newest.
+    back: usize,
+    /// Whole samples `make_frame` moved the capture by, to line it up for the average.
+    shifted: isize,
     /// The scope still has to be told about it.
     send_force: bool,
     /// The rolling trace, at timebases that have one.
@@ -690,6 +695,8 @@ impl Runner {
             averager: Averager::default(),
             averaged: 0,
             forcing: false,
+            back: 0,
+            shifted: 0,
             send_force: false,
             roll: None,
             beeped: None,
@@ -970,21 +977,13 @@ impl Runner {
         if self.live.is_none() && self.taping.is_none() {
             self.charge(|c| c.add_capture(&frame));
         }
-        // Every capture goes on the timeline, wanted or not. What is read without
-        // gaps is on it already.
-        if self.shared.scrollback.load(Ordering::Relaxed)
-            && self.live.is_none()
-            && self.taping.is_none()
-            && !frame.rolling
-        {
-            self.shared.timeline.lock().unwrap().add_capture(&frame);
-        }
         // A capture the software trigger does not want ends here. Roll mode has looked
         // already, and a forced capture is wanted as it is.
         let software = {
             let mut soft = self.shared.soft.lock().unwrap();
             if !self.forcing && !frame.settings.roll() && !frame.rolling && !soft.judge(&frame) {
                 drop(soft);
+                self.keep(&frame, None);
                 self.shared.waiting.store(true, Ordering::Relaxed);
                 // The window shows how many have been looked at.
                 self.ctx.request_repaint_after_for(Duration::from_millis(200), egui::ViewportId::ROOT);
@@ -1001,7 +1000,8 @@ impl Runner {
         let complete = average <= 1 || self.averager.len() >= average;
         let frame = Arc::new(frame);
         self.shared.history.lock().unwrap().push(frame.clone());
-        self.judge(&frame);
+        let failed = self.judge(&frame);
+        self.keep(&frame, Some(Flags { matched: software && !self.forcing, failed }));
         // Here, not in the window, which draws nothing while it is minimised.
         if self.shared.log_running.load(Ordering::Relaxed)
             && let Some(log) = self.shared.logger.lock().unwrap().as_mut()
@@ -1025,8 +1025,29 @@ impl Runner {
         redraw(&self.ctx);
     }
 
-    /// Run the mask test on a capture, with its sound.
-    fn judge(&mut self, frame: &Arc<Frame>) {
+    /// Put a capture on the timeline: marked, or with no `flags` only its samples,
+    /// which scrollback keeps of those the software trigger did not want too.
+    fn keep(&mut self, frame: &Frame, flags: Option<Flags>) {
+        // A moving trace is no capture, and a recording's samples are kept already.
+        if frame.rolling || self.taping.is_some() {
+            return;
+        }
+        let corrections = self.shared.corrections.lock().unwrap().clone();
+        let scrollback = self.shared.scrollback.load(Ordering::Relaxed);
+        let mut timeline = self.shared.timeline.lock().unwrap();
+        if self.live.is_some() {
+            // Its samples are on the timeline: it only has to be marked.
+            if let Some(flags) = flags {
+                let back = self.back.saturating_add_signed(-self.shifted);
+                timeline.mark_stream(frame, back, &corrections, flags);
+            }
+        } else if flags.is_some() || scrollback {
+            timeline.add_capture(frame, &corrections, flags);
+        }
+    }
+
+    /// Run the mask test on a capture, with its sound. True if it failed.
+    fn judge(&mut self, frame: &Arc<Frame>) -> bool {
         let mut test = self.shared.mask.lock().unwrap();
         let passed = test.passed;
         let failed = test.add(frame);
@@ -1039,6 +1060,7 @@ impl Runner {
             self.beeped = Some(Instant::now());
             crate::beep::beep();
         }
+        failed
     }
 
     /// Build a frame from raw volts: filter, align on the software trigger, average.
@@ -1054,6 +1076,7 @@ impl Runner {
         let mut unprocessed: [Option<Vec<f32>>; 2] = [None, None];
         let corrections = self.shared.corrections.lock().unwrap().clone();
         filter(s, &corrections, dt, &mut ch, &mut unprocessed);
+        self.shifted = 0;
         let t = &s.trigger;
         // Only accept a crossing close to where the trigger should be. A forced
         // capture did not wait for one, so it is shown as it came.
@@ -1120,6 +1143,7 @@ impl Runner {
                 }
             }
             c -= by as f64;
+            self.shifted = by;
             ch = self.averager.add(ch, s.averaged() as usize);
             // The averaged trace says best where the trigger is within that sample.
             let (level, slope) = t.point();
@@ -1387,7 +1411,8 @@ impl Runner {
             });
             let source = if t.scope { SourceKind::Scope } else { SourceKind::Demo };
             let counts = [counts[0].as_deref(), counts[1].as_deref()];
-            self.shared.timeline.lock().unwrap().add_stream(&s, source, counts, lost, unix_time());
+            let corrections = self.shared.corrections.lock().unwrap().clone();
+            self.shared.timeline.lock().unwrap().add_stream(&s, source, &corrections, counts, lost, unix_time());
         }
         let fresh = seen.each_ref().map(|d| d.as_ref().map(|d| &d[d.len().saturating_sub(new)..]));
         let source = if t.scope { SourceKind::Scope } else { SourceKind::Demo };

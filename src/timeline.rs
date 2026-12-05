@@ -1,17 +1,23 @@
 //! The always-on scrollback: what the scope has seen, on one line of time, to look
 //! back through while it goes on. Samples are kept as converter readings, a byte
 //! each, in pieces that remember the settings they were made with. A continuous
-//! stretch (read without gaps) is joined from many pieces; a capture is one piece.
-//! The capture thread adds, the window reads.
+//! stretch (read without gaps) is joined from many pieces; a capture read on its own
+//! is one piece.
+//!
+//! Captures are marks on this line: where each lies, where its trigger was, and what
+//! was found out about it. Their samples are those of the line, not a copy, and a
+//! capture is cut out of them when it is wanted. It is the only store for looking
+//! back. The capture thread adds, the window reads.
 
 use std::collections::VecDeque;
 use std::sync::Arc;
 
-use crate::acquisition::{Frame, SourceKind};
+use crate::acquisition::{self, Corrections, Frame, SourceKind};
 use crate::settings::Settings;
 
-/// Memory the samples may take.
-pub const LIMIT: usize = 256 << 20;
+/// Memory the timeline may take: the choices in megabytes, and the usual one.
+pub const MEGABYTES: [usize; 6] = [64, 128, 256, 512, 1024, 2048];
+pub const USUAL_MEGABYTES: usize = 256;
 /// Most samples of one piece: the oldest are dropped a piece at a time.
 const PIECE: usize = 1 << 16;
 /// Samples whose lowest and highest are kept beside them, for drawing long spans.
@@ -22,6 +28,69 @@ const BLOCK: usize = 256;
 pub struct Made {
     pub settings: Settings,
     pub source: SourceKind,
+    /// The probe corrections in use when they were taken.
+    pub corrections: Corrections,
+}
+
+/// What was found out about a capture.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct Flags {
+    /// The software trigger matched it.
+    pub matched: bool,
+    /// It failed the mask test.
+    pub failed: bool,
+}
+
+/// A capture on the timeline.
+pub struct Mark {
+    /// The capture's number.
+    pub seq: u64,
+    /// When its first sample was taken, seconds since 1970, and how many there are.
+    pub start: f64,
+    pub len: usize,
+    pub dt: f64,
+    /// Time of the first sample from the trigger point.
+    pub t0: f64,
+    pub triggered: bool,
+    pub flags: Flags,
+    /// The frequencies of the scope's hardware counter.
+    pub hw_freq: [Option<f64>; 2],
+    pub overload: [bool; 2],
+    pub made: Arc<Made>,
+    /// The averaged result, as converter readings: the samples are the single ones.
+    average: Option<Box<[Option<Vec<i8>>; 2]>>,
+    /// A capture whose values are finer than the converter's, from a file or the
+    /// sound input: kept as it was.
+    kept: Option<Arc<Frame>>,
+}
+
+impl Mark {
+    /// When its last sample was taken.
+    pub fn end(&self) -> f64 {
+        self.start + self.len as f64 * self.dt
+    }
+
+    /// When its trigger point was.
+    pub fn trigger(&self) -> f64 {
+        self.start - self.t0
+    }
+
+    fn bytes(&self) -> usize {
+        let average: usize = self.average.iter().flat_map(|a| a.iter().flatten()).map(Vec::len).sum();
+        let kept = self
+            .kept
+            .as_ref()
+            .map_or(0, |f| f.ch.iter().chain(&f.unprocessed).flatten().map(|d| d.len() * size_of::<f32>()).sum());
+        size_of::<Mark>() + average + kept
+    }
+}
+
+fn readings(s: &Settings, c: usize, values: &[f32]) -> Vec<i8> {
+    values.iter().map(|&v| s.ch[c].counts(v as f64)).collect()
+}
+
+fn values(s: &Settings, c: usize, readings: &[i8]) -> Vec<f32> {
+    readings.iter().map(|&x| s.ch[c].volts(x as f64) as f32).collect()
 }
 
 struct Piece {
@@ -99,6 +168,8 @@ pub struct View {
 
 pub struct Timeline {
     pieces: VecDeque<Piece>,
+    /// The captures, oldest first.
+    marks: VecDeque<Mark>,
     bytes: usize,
     limit: usize,
     /// The next samples read without gaps do not go on from the last ones.
@@ -107,7 +178,8 @@ pub struct Timeline {
 
 impl Default for Timeline {
     fn default() -> Self {
-        Timeline { pieces: VecDeque::new(), bytes: 0, limit: LIMIT, broken: true }
+        let limit = USUAL_MEGABYTES << 20;
+        Timeline { pieces: VecDeque::new(), marks: VecDeque::new(), bytes: 0, limit, broken: true }
     }
 }
 
@@ -116,9 +188,10 @@ impl Timeline {
         *self = Timeline { limit: self.limit, ..Timeline::default() };
     }
 
-    #[cfg(test)]
-    fn set_limit(&mut self, limit: usize) {
+    /// Memory it may take, in bytes. The oldest leaves when it is full.
+    pub fn set_limit(&mut self, limit: usize) {
         self.limit = limit;
+        self.trim();
     }
 
     pub fn is_empty(&self) -> bool {
@@ -139,12 +212,12 @@ impl Timeline {
         self.broken = true;
     }
 
-    fn made(&self, settings: &Settings, source: SourceKind) -> Arc<Made> {
-        match self.pieces.back() {
-            // Most captures share the settings of the one before: keep them once.
-            Some(p) if p.made.source == source && p.made.settings == *settings => p.made.clone(),
-            _ => Arc::new(Made { settings: *settings, source }),
-        }
+    fn made(&self, settings: &Settings, source: SourceKind, corrections: &Corrections) -> Arc<Made> {
+        // Most captures share the settings of the one before: keep them once.
+        let last = [self.marks.back().map(|m| &m.made), self.pieces.back().map(|p| &p.made)];
+        let same = |m: &&Arc<Made>| m.source == source && m.settings == *settings && m.corrections == *corrections;
+        let found = last.into_iter().flatten().find(same).cloned();
+        found.unwrap_or_else(|| Arc::new(Made { settings: *settings, source, corrections: corrections.clone() }))
     }
 
     fn push(&mut self, piece: Piece) {
@@ -156,28 +229,59 @@ impl Timeline {
     fn trim(&mut self) {
         while self.bytes > self.limit && self.pieces.len() > 1 {
             self.bytes -= self.pieces.pop_front().map_or(0, |p| p.bytes());
+            // A capture goes with the first of its samples.
+            let oldest = self.pieces.front().map_or(f64::MAX, |p| p.start);
+            while self.marks.front().is_some_and(|m| m.start < oldest - m.dt / 2.0) {
+                self.bytes -= self.marks.pop_front().map_or(0, |m| m.bytes());
+            }
         }
         if let Some(first) = self.pieces.front_mut() {
             first.joined = false;
         }
     }
 
-    /// Add a finished capture, which ends now (`f.time`). Filtering and averaging are
-    /// left out: the samples as captured are kept.
-    pub fn add_capture(&mut self, f: &Frame) {
+    /// Add a capture read on its own, which ends now (`f.time`). With no `flags` its
+    /// samples are kept but it is not marked: one the software trigger did not want.
+    pub fn add_capture(&mut self, f: &Frame, corrections: &Corrections, flags: Option<Flags>) {
         let ch: [Option<Vec<i8>>; 2] = std::array::from_fn(|c| {
             let d = f.unprocessed[c].as_ref().or(f.ch[c].as_ref())?;
-            Some(d.iter().map(|&v| f.settings.ch[c].counts(v as f64)).collect())
+            Some(readings(&f.settings, c, d))
         });
         let len = ch.iter().flatten().map(Vec::len).max().unwrap_or(0);
         if len == 0 {
             return;
         }
-        let start = (f.time - len as f64 * f.dt).max(self.pieces.back().map_or(0.0, Piece::end));
+        let began = f.time - len as f64 * f.dt;
+        let made = self.made(&f.settings, f.source, corrections);
+        // A capture of a rolling trace holds again what the one before it held: only
+        // what is new joins the line.
+        let end = self.pieces.back().map_or(0.0, Piece::end);
+        let again = self.pieces.back().is_some_and(|p| p.made == made && p.dt == f.dt);
+        if f.settings.roll() && again && began < end - f.dt / 2.0 {
+            let old = ((end - began) / f.dt).round().max(0.0) as usize;
+            if old < len {
+                let mut piece = Piece {
+                    start: end,
+                    dt: f.dt,
+                    made: made.clone(),
+                    ch: [ch[0].as_ref().map(|_| Vec::new()), ch[1].as_ref().map(|_| Vec::new())],
+                    blocks: Default::default(),
+                    capture: None,
+                    joined: true,
+                };
+                piece.append(std::array::from_fn(|c| ch[c].as_ref().map(|d| &d[old.min(d.len())..])));
+                self.push(piece);
+            }
+            if let Some(flags) = flags {
+                self.mark(f, end - old as f64 * f.dt, len, made, flags);
+            }
+            return;
+        }
+        let start = began.max(end);
         let mut piece = Piece {
             start,
             dt: f.dt,
-            made: self.made(&f.settings, f.source),
+            made: made.clone(),
             ch: [ch[0].as_ref().map(|_| Vec::new()), ch[1].as_ref().map(|_| Vec::new())],
             blocks: Default::default(),
             capture: Some((f.t0, f.triggered)),
@@ -186,11 +290,162 @@ impl Timeline {
         piece.append([ch[0].as_deref(), ch[1].as_deref()]);
         self.broken = true;
         self.push(piece);
+        if let Some(flags) = flags {
+            self.mark(f, start, len, made, flags);
+        }
+    }
+
+    /// Mark a capture made of samples read without gaps: they began `back` samples
+    /// before the newest one on the timeline.
+    pub fn mark_stream(&mut self, f: &Frame, back: usize, corrections: &Corrections, flags: Flags) {
+        let Some(last) = self.pieces.back().filter(|p| p.capture.is_none()) else { return };
+        let len = f.ch.iter().flatten().map(Vec::len).max().unwrap_or(0).min(back);
+        let start = last.end() - back as f64 * last.dt;
+        if len == 0 || start < self.pieces[0].start - last.dt / 2.0 {
+            return;
+        }
+        let made = self.made(&f.settings, f.source, corrections);
+        self.mark(f, start, len, made, flags);
+    }
+
+    fn mark(&mut self, f: &Frame, start: f64, len: usize, made: Arc<Made>, flags: Flags) {
+        let fine = matches!(f.source, SourceKind::File | SourceKind::Sound);
+        let average = (f.settings.averaged() > 1 && !fine)
+            .then(|| Box::new(std::array::from_fn(|c| f.ch[c].as_ref().map(|d| readings(&f.settings, c, d)))));
+        let mark = Mark {
+            seq: f.seq,
+            start,
+            len,
+            dt: f.dt,
+            t0: f.t0,
+            triggered: f.triggered,
+            flags,
+            hw_freq: f.hw_freq,
+            overload: f.overload,
+            made,
+            average,
+            kept: fine.then(|| Arc::new(f.clone())),
+        };
+        self.bytes += mark.bytes();
+        // In the order of their trigger points: a picture without a trigger can reach
+        // past the trigger found after it.
+        let mut at = self.marks.len();
+        while at > 0 && self.marks[at - 1].trigger() > mark.trigger() {
+            at -= 1;
+        }
+        self.marks.insert(at, mark);
+        self.trim();
+    }
+
+    /// The captures, oldest first.
+    pub fn marks(&self) -> &VecDeque<Mark> {
+        &self.marks
+    }
+
+    /// Where the capture numbered `seq` is among the marks.
+    pub fn position(&self, seq: u64) -> Option<usize> {
+        self.marks.iter().rposition(|m| m.seq == seq)
+    }
+
+    /// The marks whose trigger point lies between two times, as places among them.
+    pub fn marks_between(&self, from: f64, to: f64) -> std::ops::Range<usize> {
+        let a = self.marks.partition_point(|m| m.trigger() < from);
+        let b = self.marks.partition_point(|m| m.trigger() <= to);
+        a..b.max(a)
+    }
+
+    /// The capture whose trigger point is nearest to time `t`.
+    pub fn nearest_mark(&self, t: f64) -> Option<usize> {
+        let i = self.marks.partition_point(|m| m.trigger() < t).min(self.marks.len().checked_sub(1)?);
+        let away = |m: &Mark| (m.trigger() - t).abs();
+        match i.checked_sub(1) {
+            Some(j) if away(&self.marks[j]) < away(&self.marks[i]) => Some(j),
+            _ => Some(i),
+        }
+    }
+
+    /// Converter readings of `len` samples from time `start` on, across the pieces of
+    /// one stretch.
+    fn samples(&self, start: f64, len: usize) -> [Option<Vec<i8>>; 2] {
+        let mut i = self.first_after(start);
+        let Some(first) = self.pieces.get(i) else { return Default::default() };
+        let mut skip = ((start - first.start) / first.dt).round().max(0.0) as usize;
+        let mut out: [Option<Vec<i8>>; 2] = std::array::from_fn(|c| first.ch[c].as_ref().map(|_| Vec::new()));
+        let mut left = len;
+        while left > 0
+            && let Some(p) = self.pieces.get(i)
+        {
+            let take = p.len().saturating_sub(skip).min(left);
+            for c in 0..2 {
+                if let (Some(out), Some(d)) = (&mut out[c], &p.ch[c]) {
+                    let a = skip.min(d.len());
+                    out.extend_from_slice(&d[a..(a + take).min(d.len())]);
+                }
+            }
+            left -= take;
+            skip = skip.saturating_sub(p.len());
+            i += 1;
+            if !self.pieces.get(i).is_some_and(|q| q.joined) {
+                break;
+            }
+        }
+        out
+    }
+
+    /// Capture `i` cut out of the samples: filtered as its settings ask, or with the
+    /// averaged values it had.
+    pub fn capture(&self, i: usize) -> Option<Frame> {
+        let m = self.marks.get(i)?;
+        if let Some(f) = &m.kept {
+            return Some(Frame { seq: m.seq, time: m.end(), ..(**f).clone() });
+        }
+        let settings = m.made.settings;
+        let raw = self.samples(m.start, m.len);
+        let mut ch: [Option<Vec<f32>>; 2] = std::array::from_fn(|c| raw[c].as_ref().map(|d| values(&settings, c, d)));
+        let mut unprocessed = [None, None];
+        match &m.average {
+            Some(average) => {
+                for c in 0..2 {
+                    if let Some(a) = &average[c] {
+                        unprocessed[c] = ch[c].replace(values(&settings, c, a));
+                    }
+                }
+            }
+            None => acquisition::filter(&settings, &m.made.corrections, m.dt, &mut ch, &mut unprocessed),
+        }
+        Some(Frame {
+            dt: m.dt,
+            t0: m.t0,
+            ch,
+            hw_freq: m.hw_freq,
+            triggered: m.triggered,
+            rolling: false,
+            source: m.made.source,
+            seq: m.seq,
+            time: m.end(),
+            settings,
+            unprocessed,
+            overload: m.overload,
+        })
+    }
+
+    /// Of the time between `from` and `to`, the seconds of signal there are.
+    pub fn seen(&self, from: f64, to: f64) -> f64 {
+        let pieces = self.pieces.range(self.first_after(from)..).take_while(|p| p.start < to);
+        pieces.map(|p| (p.end().min(to) - p.start.max(from)).max(0.0)).sum()
     }
 
     /// Add samples read without gaps, the last of them taken `now`; `lost` are missing
     /// before them.
-    pub fn add_stream(&mut self, settings: &Settings, source: SourceKind, ch: [Option<&[i8]>; 2], lost: u64, now: f64) {
+    pub fn add_stream(
+        &mut self,
+        settings: &Settings,
+        source: SourceKind,
+        corrections: &Corrections,
+        ch: [Option<&[i8]>; 2],
+        lost: u64,
+        now: f64,
+    ) {
         let len = ch.iter().flatten().map(|d| d.len()).max().unwrap_or(0);
         if len == 0 {
             self.broken |= lost > 0;
@@ -200,7 +455,11 @@ impl Timeline {
         // What decides what the samples mean. Trigger and display may change.
         let same = |m: &Made| {
             let s = &m.settings;
-            m.source == source && s.ch == settings.ch && s.tdiv_idx == settings.tdiv_idx && s.peak() == settings.peak()
+            m.source == source
+                && s.ch == settings.ch
+                && s.tdiv_idx == settings.tdiv_idx
+                && s.peak() == settings.peak()
+                && m.corrections == *corrections
         };
         let goes_on = !self.broken && self.pieces.back().is_some_and(|p| p.capture.is_none() && same(&p.made));
         self.broken = false;
@@ -227,7 +486,7 @@ impl Timeline {
         let mut piece = Piece {
             start,
             dt,
-            made: made.unwrap_or_else(|| self.made(settings, source)),
+            made: made.unwrap_or_else(|| self.made(settings, source, corrections)),
             ch: [ch[0].map(|_| Vec::new()), ch[1].map(|_| Vec::new())],
             blocks: Default::default(),
             capture: None,
@@ -355,7 +614,7 @@ mod tests {
 
     fn feed(t: &mut Timeline, s: &Settings, from: usize, n: usize, lost: u64, now: f64) {
         let d: Vec<i8> = (from..from + n).map(|i| (i % 100) as i8).collect();
-        t.add_stream(s, SourceKind::Demo, [Some(&d), None], lost, now);
+        t.add_stream(s, SourceKind::Demo, &Default::default(), [Some(&d), None], lost, now);
     }
 
     #[test]
@@ -431,11 +690,12 @@ mod tests {
     fn captures_stand_apart_and_are_stepped_through() {
         let s = Settings::default();
         let mut t = Timeline::default();
-        for k in 0..5 {
+        for k in 0..5u64 {
             let mut f = frame(s, [Some(vec![k as f32 * 0.1; 1000]), None]);
             f.time = 10.0 + k as f64;
             f.t0 = -2e-4;
-            t.add_capture(&f);
+            f.seq = k + 1;
+            t.add_capture(&f, &Default::default(), Some(Flags::default()));
         }
         let v = t.view(12.1, 1.0, 10_000).unwrap();
         assert_eq!(v.capture, Some((-2e-4, true)));
@@ -451,5 +711,76 @@ mod tests {
         // Drawn over the whole time, each capture is seen.
         assert_eq!(t.envelope(0, 9.5, 14.5, 5).iter().flatten().count(), 5);
         assert_eq!(t.envelope(1, 9.5, 14.5, 5).iter().flatten().count(), 0);
+    }
+
+    #[test]
+    fn captures_of_a_rolling_trace_share_their_samples() {
+        let s = Settings { tdiv_idx: crate::settings::nearest_tdiv(1.0), ..Settings::default() };
+        let mut t = Timeline::default();
+        for k in 0..3u64 {
+            // 1000 samples of 1 ms each, taken half a second apart.
+            let mut f = frame(s, [Some((0..1000).map(|i| ((i + 500 * k as usize) % 50) as f32 * 0.1).collect()), None]);
+            (f.seq, f.time, f.dt) = (k, 100.0 + 0.5 * k as f64, 1e-3);
+            t.add_capture(&f, &Default::default(), Some(Flags::default()));
+        }
+        let (a, b) = t.span().unwrap();
+        assert!((a - 99.0).abs() < 1e-3 && (b - 101.0).abs() < 1e-3, "{a} {b}");
+        let (first, last) = (t.capture(0).unwrap(), t.capture(2).unwrap());
+        assert_eq!(first.ch[0].as_ref().unwrap().len(), 1000);
+        assert_eq!(last.ch[0].as_ref().unwrap().len(), 1000);
+        assert_eq!(last.ch[0].as_ref().unwrap()[500], first.ch[0].as_ref().unwrap()[1500 % 1000]);
+    }
+
+    #[test]
+    fn a_capture_is_cut_out_of_a_stretch() {
+        let mut s = settings();
+        let mut t = Timeline::default();
+        let corrections = Default::default();
+        let d: Vec<i8> = (0..200_000).map(|i| (i % 100) as i8).collect();
+        // Over the end of a piece.
+        for part in d.chunks(30_000) {
+            t.add_stream(&s, SourceKind::Demo, &corrections, [Some(part), None], 0, 50.0);
+        }
+        let mut f = frame(s, [Some(vec![0.0; 5000]), None]);
+        (f.seq, f.t0, f.dt) = (7, -0.01, 1e-5);
+        t.mark_stream(&f, 150_000, &corrections, Flags { matched: true, failed: false });
+        let c = t.capture(0).unwrap();
+        assert_eq!((c.seq, c.t0, t.marks()[0].flags.matched), (7, -0.01, true));
+        let got = c.ch[0].as_ref().unwrap();
+        assert_eq!(got.len(), 5000);
+        let want = |i: usize| s.ch[0].volts(((200_000 - 150_000 + i) % 100) as f64) as f32;
+        assert!(got.iter().enumerate().all(|(i, &v)| v == want(i)));
+        // Averaged: the average is the trace, the samples as taken beside it.
+        s.average = 4;
+        let mut f = frame(s, [Some(vec![0.5; 5000]), None]);
+        (f.seq, f.dt) = (8, 1e-5);
+        t.mark_stream(&f, 10_000, &corrections, Flags::default());
+        let c = t.capture(1).unwrap();
+        // In 8 bits like the samples.
+        let eight = s.ch[0].volts(s.ch[0].counts(0.5) as f64) as f32;
+        assert_eq!(c.ch[0].as_ref().unwrap()[3], eight);
+        assert!(c.unprocessed[0].as_ref().is_some_and(|u| u.len() == 5000 && u[3] != eight));
+        assert_eq!((t.position(8), t.nearest_mark(0.0), t.marks_between(0.0, 100.0).len()), (Some(1), Some(0), 2));
+        // Longer ago than the timeline reaches: no mark.
+        t.mark_stream(&f, 300_000, &corrections, Flags::default());
+        assert_eq!(t.marks().len(), 2);
+    }
+
+    #[test]
+    fn captures_leave_with_their_samples_and_unwanted_ones_are_not_marked() {
+        let s = Settings::default();
+        let mut t = Timeline::default();
+        for k in 0..100u64 {
+            let mut f = frame(s, [Some(vec![0.0; 1000]), None]);
+            (f.seq, f.time) = (k, 10.0 + k as f64);
+            t.add_capture(&f, &Default::default(), (k % 2 == 0).then(Flags::default));
+        }
+        assert_eq!(t.marks().len(), 50);
+        t.set_limit(t.bytes() / 2);
+        assert!(t.marks().len() < 30 && !t.marks().is_empty());
+        let all: usize =
+            t.pieces.iter().map(Piece::bytes).sum::<usize>() + t.marks.iter().map(Mark::bytes).sum::<usize>();
+        assert_eq!(all, t.bytes());
+        assert!(t.marks()[0].start >= t.span().unwrap().0 - 1e-3);
     }
 }

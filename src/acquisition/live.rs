@@ -176,11 +176,13 @@ impl Runner {
             let values = values.each_ref().map(Option::as_deref);
             self.shared.charge.lock().unwrap().add_stream(s, source, values, lost, unix_time());
         }
-        self.shared.timeline.lock().unwrap().add_stream(s, source, new, lost, unix_time());
+        let corrections = self.shared.corrections.lock().unwrap().clone();
+        self.shared.timeline.lock().unwrap().add_stream(s, source, &corrections, new, lost, unix_time());
 
         if s.roll() {
             let len = live.len().min(ROLL_SAMPLES);
             let values = live.values(s, live.len() - len, live.len());
+            (self.back, self.shifted) = (len, 0);
             let now = live.end as f64 / rate;
             if let Some(f) = self.roll_frame(s, values, now, source) {
                 self.publish(f);
@@ -265,6 +267,7 @@ impl Runner {
             live.armed = x + (record as u64 - before).max(holdoff).max(1);
         }
         live.last = live.end;
+        self.back = (live.end - from) as usize;
         let hw_freq = live.hw_freq;
         if let Some(mut f) = self.make_frame(s, values, expected, source, None) {
             f.hw_freq = hw_freq;

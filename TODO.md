@@ -35,12 +35,12 @@ points: take the sensible default and write it down):
 - **Open series…** replaces what the strip holds and stops the scope; Run starts afresh
 - Each run: merge into `main`, do **not** push
 - The scope and generator may be used freely; a left-open OWNO Scope window may be ended
-- [ ] Marks (SW): trigger place, triggered or an Auto picture without one, matched the
+- [x] Marks (SW): trigger place, triggered or an Auto picture without one, matched the
       software trigger, failed the mask, frequency counter value, overload. Roll mode
       gets marks where a trigger is found (`softtrig` gives the places). A capture is cut
       out of the samples when needed; probe correction is the one in use at the time,
       not today's
-- [ ] Averaging (SW): keep the averaged result beside the raw samples, in 8 bits like
+- [x] Averaging (SW): keep the averaged result beside the raw samples, in 8 bits like
       them (user: 16 bits would suggest an accuracy that is not there). Filters and high
       resolution are not stored: they are applied again with the stretch's settings
 - [ ] "Scrollback off" means captures only, without continuous reading (the scope
