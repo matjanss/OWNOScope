@@ -316,7 +316,7 @@ before each edge with no mark in it, **Linear** none, and the overshoot after th
 in the samples; **Dots** as before; a peak-detect capture zoomed ×200 is straight lines,
 the same in sample mode is curved; marks readable on dark and light screens. Settings
 stored by 0.5.1 with Dots load as Dots (read through the program's loading code).
-- [ ] The marks to your taste: size, and appearing from 8 points apart when zooming
+Marks: size and spacing (from 8 points apart) found fine by the user on 2026-12-06.
 
 ### Searching decoded frames (run 41, 2026-12-05)
 The whole bench after the run: 164 of 164.
