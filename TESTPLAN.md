@@ -60,6 +60,7 @@ and those that need you, the scope and some signals (section "Your tests").
 | 2026-12-04 | Run 33: each popup in screenshots at 1360×820 and 900×560 (demo); the manual's pictures retaken on the real scope with the generator | Pass |
 | 2026-12-04 | Runs 37 and 38: full `--bench` on the scope: 159 of 161 in 555 s. "ps2" failed on the test's own expected text (the bytes read were right); corrected, then passed 3 of 3 alone. "scpi over tcp" read CH2 Vpp 3.92 V for 3.3 V once (limit 3.9), then passed 5 of 5 alone | Pass; "scpi over tcp" marginal |
 | 2026-12-05 | Scope's against program's trigger on single pulses (temporary bench case, not kept): Normal mode, 5 ms/div (0.2 to 300 µs, 12 pulses each) and 50 ms/div (1 to 300 µs, 6 each), peak detect off and on, edge and pulse-width. With peak detect all caught by both; without it, below a sample only the scope's pulse-width trigger caught all | Measured |
+| 2026-12-05 | Release 0.5.1: `cargo test` unoptimised on two cores, `cargo test sigrok -- --ignored`. Two tests depended on the first drawing being quick (the scrollback one here, the roll mode one only on the Windows runner, build-only run 47537401121); fixed, build-only run 47539083021 and the tag's run 47540654857 built all five systems. `--bench`, the one-liner and the packages were not tried for this release | Pass |
 
 | 2026-11-29 | `cargo test`: 65 tests, including force trigger, inverted channel range, math readings and noise, negative duty, keyboard shortcuts | Pass |
 | 2026-11-29 | `cargo test`: 70 tests, including conversion to amps, math units, a capture following a new sensitivity, amps in CSV, window with a current channel | Pass |
@@ -461,6 +462,9 @@ Text only: the update and removal commands for macOS and Windows have not been t
 - [ ] Read `README.md` and `docs/installation.md` (on GitHub, or as a preview): order,
       length, anything missing; then the new rows in `docs/troubleshooting.md` and
       `docs/about.md`
+
+### Release 0.5.1 (2026-12-05)
+- [ ] macOS: the 0.5.1 `.zip` starts and reads the scope
 
 ### Release 0.5.0 (2026-12-03)
 - [ ] The notice in a window: run `~/.cache/ownoscope-0.4.0-notice/ownoscope` (built from

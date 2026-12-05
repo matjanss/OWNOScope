@@ -155,6 +155,11 @@ phosphor" under "Your tests" in TESTPLAN.md.
 - [x] Research: what accelerating the drawing would add: not worth it
       (`docs/development.md` "Drawing load")
 
+## Release 0.5.1 (2026-12-05)
+- [x] Release of runs 32 to 41 and the window tidying
+      Done: published with `install.sh`, `SHA256SUMS` and the packages of all five
+      systems. Two tests that depended on speed were fixed first.
+
 ## Release 0.5.0 (2026-12-03)
 - [x] Release; the one-liner tried against it and the new-version notice seen from a
       0.4.0 build
