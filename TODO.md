@@ -51,6 +51,11 @@ spoil the factory values.
 Not in a run. The user picks from here (2026-12-04).
 
 ### To check later
+- [ ] **Bug** Peak detect can give a wrong frequency, period and duty on a fast-edged
+      square: 100 kHz at 10 µs/div read 141 or 153 kHz in 3 of 4 captures (duty up to
+      99.7 %), sample mode right in 4 of 4 (scope and generator, 2026-12-06). Likely, not
+      checked: the (minimum, maximum) pair at a falling edge comes out as low then high,
+      an extra crossing (OWON's CAP files show the same, `src/vendor.rs`)
 - [ ] Roll mode (500 ms/div and slower) in Auto with the scrollback off keeps nothing:
       the moving trace cannot be looked back at. Decide whether it should be kept anyway
       (user, 2026-12-05; found reading the code, not tried on the scope)
