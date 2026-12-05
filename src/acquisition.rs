@@ -14,11 +14,11 @@ use crate::charge::Charge;
 use crate::correction::Correction;
 use crate::demo::{Demo, Scene};
 use crate::firmware;
-use crate::history::History;
 use crate::logger::Logger;
 use crate::mask::MaskTest;
 use crate::measure;
 use crate::processing::{self, Averager, Band};
+use crate::recent::Recent;
 use crate::settings::{
     ChannelSettings, Coupling, Filter, HDIVS, MultiOut, Settings, Slope, SourcePref, TrigKind, TrigMode,
     TriggerSettings, VDIV, WidthIs, fmt_knob,
@@ -181,8 +181,8 @@ pub struct Shared {
     pub corrections: Mutex<Corrections>,
     pub generation: AtomicU64,
     pub latest: Mutex<Option<Arc<Frame>>>,
-    /// The newest captures, for looking back.
-    pub history: Mutex<History>,
+    /// The newest captures as they came, for what collects over all of them.
+    pub recent: Mutex<Recent>,
     /// Everything seen, on one line of time.
     pub timeline: Mutex<Timeline>,
     /// Feed the timeline, and read without gaps where that can be done.
@@ -228,7 +228,7 @@ impl Shared {
             corrections: Default::default(),
             generation: AtomicU64::new(1),
             latest: Mutex::new(None),
-            history: Default::default(),
+            recent: Default::default(),
             timeline: Default::default(),
             scrollback: AtomicBool::new(false),
             logger: Mutex::new(None),
@@ -999,7 +999,7 @@ impl Runner {
         let average = frame.settings.averaged() as usize;
         let complete = average <= 1 || self.averager.len() >= average;
         let frame = Arc::new(frame);
-        self.shared.history.lock().unwrap().push(frame.clone());
+        self.shared.recent.lock().unwrap().push(frame.clone());
         let failed = self.judge(&frame);
         self.keep(&frame, Some(Flags { matched: software && !self.forcing, failed }));
         // Here, not in the window, which draws nothing while it is minimised.

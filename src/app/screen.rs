@@ -495,8 +495,8 @@ impl OscApp {
             (format!("{}/div{how}", fmt_knob(st.tdiv(), "s")), pal.ink2),
             (fmt_si((st.t_left() + st.t_right()) / 2.0, "s"), pal.ink2),
         ];
-        if let Some((i, n)) = self.history_place() {
-            right.insert(0, (fill(tr("History {} of {}"), &[&(i + 1), &n]), pal.demo));
+        if let Some((i, n)) = self.mark_place().filter(|_| self.scroll.is_some() || !st.running) {
+            right.insert(0, (fill(tr("Capture {} of {}"), &[&(i + 1), &n]), pal.demo));
         }
         if let Some(back) = self.scrolled_back() {
             right.insert(0, (fill(tr("{} back"), &[&super::trend::span_text(back)]), pal.demo));

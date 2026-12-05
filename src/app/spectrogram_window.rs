@@ -166,7 +166,7 @@ impl OscApp {
             }
             return;
         }
-        let mut frames = self.shared.history.lock().unwrap().newer_than(g.seen);
+        let mut frames = self.shared.recent.lock().unwrap().newer_than(g.seen);
         if g.seen == 0 || !frames.iter().any(|f| f.seq == newest.seq) {
             frames = vec![newest.clone()];
         }

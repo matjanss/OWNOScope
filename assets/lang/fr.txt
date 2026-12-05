@@ -190,9 +190,6 @@ Automatique
 Average
 Moyenne
 
-Back (PgUp)
-Précédente (Page préc.)
-
 Band-pass
 Passe-bande
 
@@ -553,9 +550,6 @@ Trouver des fronts, impulsions, runts ou mesures inhabituelles dans les acquisit
 Finer steps in a narrow span
 Pas plus fins sur une plage étroite
 
-First
-Première
-
 Fixed
 Fixe
 
@@ -582,9 +576,6 @@ Oublier la courbe
 
 Formula
 Formule
-
-Forth (PgDn)
-Suivante (Page suiv.)
 
 Frequency
 Fréquence
@@ -676,12 +667,6 @@ Passe-haut
 Higher leaks less and makes the peaks wider
 Plus haut fuit moins et élargit les pics
 
-History
-Historique
-
-History {} of {}
-Historique {} sur {}
-
 Holdoff
 Inhibition
 
@@ -751,9 +736,6 @@ Juger un signal carré en tournant la vis d'une sonde
 Kaiser
 Kaiser
 
-Keep
-Garder
-
 Keep on the signal
 Suivre le signal
 
@@ -780,9 +762,6 @@ Raccourcis clavier (F1)
 
 Language
 Langue
-
-Last
-Dernière
 
 Last {} captures
 Les {} dernières acquisitions
@@ -1543,9 +1522,6 @@ Reste
 Stop on a failure
 Arrêter en cas d'échec
 
-Stop to step through them. Ranges or timebase changed: the list starts again. With Normal triggering only triggered captures are kept.
-Arrêtez pour les parcourir. Calibres ou base de temps changés : la liste recommence. En déclenchement Normal seules les acquisitions déclenchées sont gardées.
-
 Stopped.
 Arrêté.
 
@@ -1632,9 +1608,6 @@ Le test de masque a arrêté l'oscilloscope sur une acquisition en échec.
 
 The multi port is the trigger input. Not tried with a signal on it.
 Le port multifonction est l'entrée de déclenchement. Pas essayé avec un signal dessus.
-
-The newest {} become the capture history; stops the scope
-Les {} plus récentes deviennent l'historique ; arrête l'oscilloscope
 
 The other level
 L'autre niveau
@@ -1942,9 +1915,6 @@ min
 no edges found yet
 aucun front trouvé
 
-none
-aucune
-
 of
 sur
 
@@ -1987,14 +1957,8 @@ fenêtre zoom
 {} OVERLOAD – signal exceeds the screen range
 {} SATURATION – le signal dépasse la plage de l'écran
 
-{} before the last ({} UTC)
-{} avant la dernière ({} UTC)
-
 {} captures
 {} acquisitions
-
-{} captures ({})
-{} acquisitions ({})
 
 {} captures looked at{}; {} kept
 {} acquisitions examinées{} ; {} gardées
@@ -2637,12 +2601,6 @@ Revenir au direct
 Drag along the strip to look back; the scope goes on
 Faire glisser sur la bande pour revenir en arrière ; l’oscilloscope continue
 
-Half a screen or one capture back
-Un demi-écran ou une acquisition en arrière
-
-Keeps what the scope has seen in memory (at most 256 MB), to drag back through while it goes on. At 5 ms/div and slower the signal is read without gaps and triggered by the program, and the multi port gives no trigger pulses.
-Garde en mémoire (256 Mo au plus) ce que l’oscilloscope a vu, pour y revenir pendant qu’il continue. À 5 ms/div et plus lent, le signal est lu sans interruption et déclenché par le programme, et la prise multi ne donne pas d’impulsions de déclenchement.
-
 Looking back
 Retour
 
@@ -2657,9 +2615,6 @@ maintenant
 
 {} back
 {} en arrière
-
-{} before now ({} UTC)   {}
-{} avant maintenant ({} UTC)   {}
 
 {} kept
 {} gardés
@@ -2798,3 +2753,60 @@ Zéro
 
 ▶ Start
 ▶ Démarrer
+
+Capture after (PgDn)
+Acquisition suivante (Page suiv.)
+
+Capture before (PgUp)
+Acquisition précédente (Page préc.)
+
+Capture {} of {}
+Acquisition {} sur {}
+
+Everything
+Tout
+
+Find edges, pulses, runts or unusual readings in what is kept
+Chercher des fronts, impulsions, runts ou mesures inhabituelles dans ce qui est gardé
+
+First capture
+Première acquisition
+
+Keeps the signal between captures too. At 5 ms/div and slower it is then read without gaps and triggered by the program, and the multi port gives no trigger pulses. Off: only captures are kept.
+Garde aussi le signal entre les acquisitions. À 5 ms/div et plus lent, il est alors lu sans interruption et déclenché par le programme, et le port multi ne donne pas d’impulsions de déclenchement. Désactivé : seules les acquisitions sont gardées.
+
+Last capture
+Dernière acquisition
+
+Memory
+Mémoire
+
+Opened {} captures. Step through them below; Run goes back to the live signal.
+{} acquisitions ouvertes. Parcourez-les en bas ; Démarrer revient au signal en direct.
+
+Save series
+Enregistrer la série
+
+Shows the newest, then at each click the one before
+Montre le plus récent, puis à chaque clic le précédent
+
+The signal between captures is not written.
+Le signal entre les acquisitions n’est pas écrit.
+
+What the strip shows
+Ce que montre la bande
+
+{} after the one before
+{} après la précédente
+
+{} before the newest ({} UTC)
+{} avant le plus récent ({} UTC)
+
+{} captures a second, {} % of the time seen
+{} acquisitions par seconde, {} % du temps vu
+
+{} captures, in one CSV file of about {} MB; Open capture reads it.
+{} acquisitions dans un fichier CSV d’environ {} Mo ; Ouvrir une acquisition le lit.
+
+{} of {}
+{} sur {}

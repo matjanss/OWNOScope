@@ -43,10 +43,10 @@ points: take the sensible default and write it down):
 - [x] Averaging (SW): keep the averaged result beside the raw samples, in 8 bits like
       them (user: 16 bits would suggest an accuracy that is not there). Filters and high
       resolution are not stored: they are applied again with the stretch's settings
-- [ ] "Scrollback off" means captures only, without continuous reading (the scope
+- [x] "Scrollback off" means captures only, without continuous reading (the scope
       triggers itself, the multi port works), so there is always something to look back
       at. One memory limit replaces **Keep** 100 to 10 000
-- [ ] One control (SW): the strip. The history bar and the Capture history card go; the
+- [x] One control (SW): the strip. The history bar and the Capture history card go; the
       strip gets capture "n of N", time since the one before, captures a second and share
       of time seen, Play, PgUp / PgDn, stepping capture by capture, Search…, Save series…
       (asks for the time range; default what the strip shows) and Clear. **Open series…**
@@ -58,7 +58,7 @@ points: take the sensible default and write it down):
       between them (noisier: say so in the manual). Long stretches filtered in
       overlapping pieces; in the background with progress and cancel; ranges may differ
       (compare in volts, say what was too coarse and left out); the scope keeps measuring
-- [ ] Move the other users of the history over: mask failures (marks, instead of
+- [x] Move the other users of the history over: mask failures (marks, instead of
       replacing the list), series files, `--capture`, and the spectrogram, held spectra
       and Bode sweep, which only need each new capture (a short queue)
 - [ ] Manual: set out very clearly what the scope's trigger and the program's trigger

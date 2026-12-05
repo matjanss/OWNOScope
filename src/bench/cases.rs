@@ -337,10 +337,14 @@ fn capture_history(rig: &mut Rig) -> Check {
     rig.signal(&["clear", "pulse 1 100us 100us", "run period=200ms"])?;
     let mut s = base(100e-6);
     (s.trigger.mode, s.hpos) = (TrigMode::Normal, 0.3);
-    rig.scope.shared.history.lock().unwrap().set_limit(8);
+    rig.scope.shared.timeline.lock().unwrap().clear();
     rig.capture(s, 10)?;
-    let kept: Vec<Arc<Frame>> = rig.scope.shared.history.lock().unwrap().frames().cloned().collect();
-    rig.scope.shared.history.lock().unwrap().set_limit(0);
+    let kept: Vec<Arc<Frame>> = {
+        let timeline = rig.scope.shared.timeline.lock().unwrap();
+        let own: Vec<usize> = (0..timeline.marks().len()).filter(|&i| timeline.marks()[i].made.settings == s).collect();
+        let newest = &own[own.len().saturating_sub(8)..];
+        newest.iter().filter_map(|&i| timeline.capture(i)).map(Arc::new).collect()
+    };
     if kept.len() != 8 || kept.iter().any(|f| !f.triggered || f.settings != s) {
         return Err(format!("{} captures kept", kept.len()));
     }

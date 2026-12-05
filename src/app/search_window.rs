@@ -23,8 +23,8 @@ impl OscApp {
         self.s.settings.running = false;
         self.playing = None;
         let frames: Vec<Arc<Frame>> = {
-            let h = self.shared.history.lock().unwrap();
-            h.frames().cloned().collect()
+            let t = self.shared.timeline.lock().unwrap();
+            (0..t.marks().len()).filter_map(|i| t.capture(i)).map(Arc::new).collect()
         };
         let frames = match self.s.search_history && !frames.is_empty() {
             true => frames,
@@ -46,13 +46,8 @@ impl OscApp {
         if self.frame.as_ref().is_some_and(|f| f.seq == seq) && !self.st().running {
             return;
         }
-        let at = {
-            let h = self.shared.history.lock().unwrap();
-            h.frames().position(|f| f.seq == seq)
-        };
-        match at {
-            Some(at) => self.show_history(at),
-            None => self.message = Some(tr("That capture is no longer kept: search again.").into()),
+        if !self.show_seq(seq) {
+            self.message = Some(tr("That capture is no longer kept: search again.").into());
         }
     }
 
@@ -218,7 +213,7 @@ impl OscApp {
             };
             ui_kit::group(ui, pal, question);
             let height = ui.text_style_height(&egui::TextStyle::Monospace);
-            let h = self.shared.history.lock().unwrap();
+            let timeline = self.shared.timeline.lock().unwrap();
             egui::ScrollArea::vertical().auto_shrink([false, false]).show_rows(
                 ui,
                 height,
@@ -226,7 +221,7 @@ impl OscApp {
                 |ui, rows| {
                     for i in rows {
                         let m = &self.found.matches[i];
-                        let place = h.frames().position(|f| f.seq == m.seq);
+                        let place = timeline.position(m.seq);
                         let capture = place.map_or("–".into(), |p| format!("#{}", p + 1));
                         let at = m.span.map_or(String::new(), |s| format!("at {}", fmt_si(s.0, "s")));
                         let line = RichText::new(format!("{capture:<6} {at:<16} {}", m.text)).monospace();

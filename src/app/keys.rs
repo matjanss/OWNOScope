@@ -24,8 +24,8 @@ enum Action {
     Help,
     /// Move a cursor (first or second) by some steps; sideways, or up and down.
     Nudge(usize, i32, bool),
-    /// Captures back or forth in the history.
-    History(isize),
+    /// Captures back or forth on the strip.
+    Capture(isize),
     /// The next or previous match of the search.
     Match(isize),
 }
@@ -67,8 +67,8 @@ const KEYS: [(Key, Modifiers, Action); 36] = [
     (Key::H, Modifiers::NONE, Action::HalfLevel),
     (Key::C, Modifiers::NONE, Action::Cursors),
     (Key::F1, Modifiers::NONE, Action::Help),
-    (Key::PageUp, Modifiers::NONE, Action::History(-1)),
-    (Key::PageDown, Modifiers::NONE, Action::History(1)),
+    (Key::PageUp, Modifiers::NONE, Action::Capture(-1)),
+    (Key::PageDown, Modifiers::NONE, Action::Capture(1)),
 ];
 
 pub(super) const HELP: [(&str, &str); 16] = [
@@ -148,7 +148,7 @@ impl OscApp {
             }
             Action::Help => self.show_keys = !self.show_keys,
             Action::Nudge(cursor, steps, vertical) => self.nudge_cursor(cursor, steps, vertical),
-            Action::History(by) => self.step_history(by),
+            Action::Capture(by) => self.step_capture(by),
             Action::Match(by) => self.step_match(by),
         }
     }

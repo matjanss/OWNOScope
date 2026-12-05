@@ -235,8 +235,8 @@ mod tests {
         app.show_search = true;
         until(&mut app, &ctx, "the search scene", |a| a.scenes.shown == Scene::Search);
         // The mask's captures have the same settings and would stay: no runts in them.
-        app.shared.history.lock().unwrap().clear();
-        until(&mut app, &ctx, "the history", |a| a.shared.history.lock().unwrap().len() > 100);
+        app.shared.timeline.lock().unwrap().clear();
+        until(&mut app, &ctx, "the captures", |a| a.shared.timeline.lock().unwrap().marks().len() > 100);
         app.s.search.what = What::Runt;
         app.run_search();
         assert!(!app.found.matches.is_empty(), "no runt found");

@@ -174,12 +174,21 @@ pub struct Timeline {
     limit: usize,
     /// The next samples read without gaps do not go on from the last ones.
     broken: bool,
+    /// It holds the captures of a file: nothing joins them, and none leaves.
+    loaded: Option<Loaded>,
+}
+
+/// What is known of the captures of a file.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Loaded {
+    /// The file says when each was taken.
+    pub timed: bool,
 }
 
 impl Default for Timeline {
     fn default() -> Self {
         let limit = USUAL_MEGABYTES << 20;
-        Timeline { pieces: VecDeque::new(), marks: VecDeque::new(), bytes: 0, limit, broken: true }
+        Timeline { pieces: VecDeque::new(), marks: VecDeque::new(), bytes: 0, limit, broken: true, loaded: None }
     }
 }
 
@@ -192,6 +201,30 @@ impl Timeline {
     pub fn set_limit(&mut self, limit: usize) {
         self.limit = limit;
         self.trim();
+    }
+
+    /// Replace everything with the captures of a file, however many there are. They
+    /// stay until the next `clear`.
+    pub fn load(&mut self, frames: &[Arc<Frame>]) {
+        self.clear();
+        let length = |f: &Frame| f.ch.iter().flatten().map(Vec::len).max().unwrap_or(0) as f64 * f.dt;
+        let timed = frames.iter().all(|f| f.time > 0.0)
+            && frames.windows(2).all(|w| w[1].time - length(&w[1]) >= w[0].time - w[0].dt);
+        let limit = std::mem::replace(&mut self.limit, usize::MAX);
+        let mut end = 0.0;
+        for f in frames {
+            // Without times they are laid out a little apart.
+            end = if timed { f.time } else { end + length(f) * 1.25 };
+            let f = Frame { time: end, ..(**f).clone() };
+            self.add_capture(&f, &Default::default(), Some(Flags::default()));
+        }
+        self.limit = limit;
+        self.loaded = Some(Loaded { timed });
+    }
+
+    /// Whether it holds the captures of a file.
+    pub fn loaded(&self) -> Option<Loaded> {
+        self.loaded
     }
 
     pub fn is_empty(&self) -> bool {
@@ -227,6 +260,9 @@ impl Timeline {
     }
 
     fn trim(&mut self) {
+        if self.loaded.is_some() {
+            return;
+        }
         while self.bytes > self.limit && self.pieces.len() > 1 {
             self.bytes -= self.pieces.pop_front().map_or(0, |p| p.bytes());
             // A capture goes with the first of its samples.
@@ -243,6 +279,9 @@ impl Timeline {
     /// Add a capture read on its own, which ends now (`f.time`). With no `flags` its
     /// samples are kept but it is not marked: one the software trigger did not want.
     pub fn add_capture(&mut self, f: &Frame, corrections: &Corrections, flags: Option<Flags>) {
+        if self.loaded.is_some() {
+            return;
+        }
         let ch: [Option<Vec<i8>>; 2] = std::array::from_fn(|c| {
             let d = f.unprocessed[c].as_ref().or(f.ch[c].as_ref())?;
             Some(readings(&f.settings, c, d))
@@ -298,6 +337,9 @@ impl Timeline {
     /// Mark a capture made of samples read without gaps: they began `back` samples
     /// before the newest one on the timeline.
     pub fn mark_stream(&mut self, f: &Frame, back: usize, corrections: &Corrections, flags: Flags) {
+        if self.loaded.is_some() {
+            return;
+        }
         let Some(last) = self.pieces.back().filter(|p| p.capture.is_none()) else { return };
         let len = f.ch.iter().flatten().map(Vec::len).max().unwrap_or(0).min(back);
         let start = last.end() - back as f64 * last.dt;
@@ -354,14 +396,13 @@ impl Timeline {
         a..b.max(a)
     }
 
-    /// The capture whose trigger point is nearest to time `t`.
-    pub fn nearest_mark(&self, t: f64) -> Option<usize> {
-        let i = self.marks.partition_point(|m| m.trigger() < t).min(self.marks.len().checked_sub(1)?);
-        let away = |m: &Mark| (m.trigger() - t).abs();
-        match i.checked_sub(1) {
-            Some(j) if away(&self.marks[j]) < away(&self.marks[i]) => Some(j),
-            _ => Some(i),
-        }
+    /// The marked capture that is what there is to see at time `t`: where that is a
+    /// capture read on its own and not a stretch.
+    pub fn mark_at(&self, t: f64) -> Option<usize> {
+        let p = &self.pieces[self.nearest(t)?];
+        p.capture?;
+        let from = self.marks.partition_point(|m| m.trigger() < p.start - p.dt);
+        (from..self.marks.len()).find(|&i| (self.marks[i].start - p.start).abs() < p.dt / 2.0)
     }
 
     /// Converter readings of `len` samples from time `start` on, across the pieces of
@@ -446,6 +487,9 @@ impl Timeline {
         lost: u64,
         now: f64,
     ) {
+        if self.loaded.is_some() {
+            return;
+        }
         let len = ch.iter().flatten().map(|d| d.len()).max().unwrap_or(0);
         if len == 0 {
             self.broken |= lost > 0;
@@ -760,7 +804,7 @@ mod tests {
         let eight = s.ch[0].volts(s.ch[0].counts(0.5) as f64) as f32;
         assert_eq!(c.ch[0].as_ref().unwrap()[3], eight);
         assert!(c.unprocessed[0].as_ref().is_some_and(|u| u.len() == 5000 && u[3] != eight));
-        assert_eq!((t.position(8), t.nearest_mark(0.0), t.marks_between(0.0, 100.0).len()), (Some(1), Some(0), 2));
+        assert_eq!((t.position(8), t.mark_at(0.0), t.marks_between(0.0, 100.0).len()), (Some(1), None, 2));
         // Longer ago than the timeline reaches: no mark.
         t.mark_stream(&f, 300_000, &corrections, Flags::default());
         assert_eq!(t.marks().len(), 2);
@@ -778,6 +822,8 @@ mod tests {
         assert_eq!(t.marks().len(), 50);
         t.set_limit(t.bytes() / 2);
         assert!(t.marks().len() < 30 && !t.marks().is_empty());
+        let newest = t.marks().len() - 1;
+        assert_eq!(t.mark_at(t.marks()[newest].start), Some(newest));
         let all: usize =
             t.pieces.iter().map(Piece::bytes).sum::<usize>() + t.marks.iter().map(Mark::bytes).sum::<usize>();
         assert_eq!(all, t.bytes());
