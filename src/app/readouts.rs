@@ -121,11 +121,13 @@ impl OscApp {
                 let tip = fill(tr("Readings use only {} to {} (Math & cursors)"), &[&fmt_si(a, "s"), &fmt_si(b, "s")]);
                 ui.label(RichText::new(tr("Gated")).color(pal.overload).size(11.0)).on_hover_text(tip);
             }
+            let y = ui.cursor().top() + 1.0;
+            ui.painter().hline(ui.max_rect().x_range(), y, Stroke::new(1.0, pal.line));
+            ui.add_space(4.0);
             if self.s.delay_shown {
-                let y = ui.cursor().top() + 1.0;
-                ui.painter().hline(ui.max_rect().x_range(), y, Stroke::new(1.0, pal.line));
-                ui.add_space(4.0);
                 self.delay_line(ui);
+            } else {
+                ui_kit::toggle_row(ui, pal, &mut self.s.delay_shown, tr("Delay"));
             }
             if let Some(m) = &self.message {
                 ui.add(egui::Label::new(RichText::new(m).color(pal.ink2).size(12.0)).truncate());
@@ -140,6 +142,7 @@ impl OscApp {
         let d = self.s.delay;
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 10.0;
+            ui_kit::toggle(ui, pal, &mut self.s.delay_shown);
             let name = fill(
                 tr("Delay CH{}{} → CH{}{}"),
                 &[&(d.from_ch + 1), &d.from_slope.symbol(), &(d.to_ch + 1), &d.to_slope.symbol()],

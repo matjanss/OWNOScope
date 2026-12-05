@@ -95,7 +95,11 @@ Measures the time from an edge on one channel to the next edge on the other (or 
 same) channel, both taken half way up the signal: the delay through a gate or filter,
 the time between a command and its answer.
 
-With **Delay measurement** on in the measurements settings choose **From** (channel, rising or falling) and **To
+The switch on the **Delay** line under the table turns it on and off (it is also in the
+measurements settings). Off, there is no delay line and no marks on the screen, and
+nothing is added to its statistics, unless the Trend window charts the delay.
+
+With it on, choose in the measurements settings **From** (channel, rising or falling) and **To
 next** (channel, rising or falling). The edge nearest the trigger point is the starting
 one. The result appears on a line under the table: the latest delay, its recent course, and
 the mean, σ, number of captures, minimum and maximum, as many as fit (point at one to see

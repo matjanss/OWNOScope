@@ -190,7 +190,7 @@ impl OscApp {
             }
             Status::Connecting => (pal.trigger, tr("Connecting to the scope…").into(), vec![], String::new()),
             Status::NeedFirmware(_) => {
-                let hint = if self.firmware_dismissed { tr(" (Scope connection → Reconnect)") } else { "" };
+                let hint = if self.firmware_dismissed { tr(" (Preferences → Reconnect)") } else { "" };
                 (pal.trigger, fill(tr("Scope found — it needs its firmware{}"), &[&hint]), vec![], String::new())
             }
             Status::Searching | Status::Starting if self.st().source == SourcePref::Scope => {

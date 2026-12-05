@@ -779,10 +779,13 @@ impl OscApp {
         if screenshot_wanted {
             app.tab = match std::env::var("OWNOSCOPE_TAB").as_deref() {
                 Ok("decode") => inspector::Tab::Decode,
-                Ok("capture") => inspector::Tab::Capture,
                 _ => inspector::Tab::Math,
             };
-            app.show_settings = std::env::var_os("OWNOSCOPE_PREFS").is_some();
+            let prefs = std::env::var("OWNOSCOPE_PREFS").ok();
+            app.show_settings = prefs.is_some();
+            if let Some(section) = theme::Section::ALL.into_iter().find(|s| Some(s.label()) == prefs.as_deref()) {
+                app.prefs_section = section;
+            }
             app.open_popup = std::env::var("OWNOSCOPE_POPUP").ok().and_then(|n| corner::Corner::named(&n));
         }
         if let Some(path) = open {
@@ -1085,7 +1088,9 @@ impl OscApp {
 
     fn collect_statistics(&mut self) {
         let time = self.frame.as_ref().map_or(0.0, |f| f.time);
-        if self.analysis.delay_is_valid(&self.s.delay) {
+        // Switched off, the delay is only counted for a Trend window that charts it.
+        let wanted = self.s.delay_shown || self.show_trend && self.s.trend.trace == trend::DELAY;
+        if wanted && self.analysis.delay_is_valid(&self.s.delay) {
             self.stats.add(self.analysis.delay.unwrap().delay(), time);
         }
         for c in 0..2 {

@@ -95,7 +95,7 @@ pictures, see the [phosphor screen](display.md#phosphor-screen).
 
 ## Sound input
 
-"Scope connection" → **Sound input** records from the computer's sound input in place of
+**Preferences → Scope connection** → **Sound input** records from the computer's sound input in place of
 the scope (left is CH1, right CH2), at 48 kS/s, shown at the rate of the timebase. 1 V
 stands for full scale; nothing says what voltage that really is.
 

@@ -162,7 +162,7 @@ impl OscApp {
         }
         r.sections.push(Section { heading: "Readings".into(), rows: readings });
 
-        if self.stats.n > 0 {
+        if self.s.delay_shown && self.stats.n > 0 {
             let d = self.s.delay;
             let name =
                 format!("CH{} {} to CH{} {}", d.from_ch + 1, d.from_slope.symbol(), d.to_ch + 1, d.to_slope.symbol());
