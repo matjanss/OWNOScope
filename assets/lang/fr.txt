@@ -13,8 +13,8 @@
  % of the power
  % de la puissance
 
- (Scope connection → Reconnect)
- (Liaison avec l'oscilloscope → Reconnecter)
+ (Preferences → Reconnect)
+ (Préférences → Reconnecter)
 
 +Duty
 +Rapport
@@ -1981,8 +1981,6 @@ fenêtre zoom
 ■ Stop log
 ■ Arrêter le journal
 
-■ Stop playing
-■ Arrêter la lecture
 
 ■ Stop recording
 ■ Arrêter l'enregistrement
@@ -2282,8 +2280,6 @@ About OWNO Scope
 À propos d'OWNO Scope
 Accent colour
 Couleur d'accent
-Capture
-Acquisition
 Choose…
 Choisir…
 Cursors & Math

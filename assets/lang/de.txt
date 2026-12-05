@@ -13,8 +13,8 @@
  % of the power
  % der Leistung
 
- (Scope connection → Reconnect)
- (Oszilloskop-Verbindung → Neu verbinden)
+ (Preferences → Reconnect)
+ (Einstellungen → Neu verbinden)
 
 +Duty
 +Tastgrad
@@ -1981,8 +1981,6 @@ Zoomfenster
 ■ Stop log
 ■ Log stoppen
 
-■ Stop playing
-■ Abspielen beenden
 
 ■ Stop recording
 ■ Aufzeichnung stoppen
@@ -2282,8 +2280,6 @@ About OWNO Scope
 Über OWNO Scope
 Accent colour
 Akzentfarbe
-Capture
-Aufnahme
 Choose…
 Wählen…
 Cursors & Math

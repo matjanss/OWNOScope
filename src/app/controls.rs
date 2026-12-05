@@ -1164,57 +1164,6 @@ impl OscApp {
             }
         });
     }
-
-    pub(super) fn connection_box(&mut self, ui: &mut Ui) {
-        let pal = self.ui_pal();
-        ui_kit::card(ui, pal, "Scope connection", RichText::new(tr("Scope connection")).semibold(), cfg!(test), |ui| {
-            let sources = [
-                (SourcePref::Auto, RichText::new(tr("Auto"))),
-                (SourcePref::Scope, RichText::new(tr("Scope only"))),
-                (SourcePref::Demo, RichText::new(tr("Demo"))),
-                (SourcePref::Sound, RichText::new(tr("Sound input"))),
-            ];
-            let hints = [
-                tr("Use the scope when plugged in, otherwise the demo signal"),
-                "",
-                "",
-                tr("Record from the computer's sound input: left is CH1, right CH2"),
-            ];
-            ui_kit::choose(ui, pal, "source", &mut self.s.settings.source, &sources, &hints);
-            if ui.button(tr("Reconnect")).on_hover_text(tr("Close and reopen the USB connection")).clicked() {
-                self.shared.reconnect.store(true, Ordering::Relaxed);
-                self.firmware_dismissed = false;
-            }
-            if ui
-                .button(tr("Calibration…"))
-                .on_hover_text(tr("The zero line, and the amplification from a known voltage"))
-                .clicked()
-            {
-                self.open_calibration();
-            }
-            ui.add_space(4.0);
-            ui.label(tr("FPGA firmware"));
-            match &self.s.firmware_override {
-                None => {
-                    ui.label(
-                        RichText::new(tr("OWON's image for your board, downloaded when first needed.")).weak().small(),
-                    );
-                }
-                Some(p) => {
-                    ui.label(RichText::new(p.display().to_string()).monospace().small());
-                }
-            }
-            ui.horizontal_wrapped(|ui| {
-                if ui.button(tr("Use other file…")).clicked() {
-                    self.pick_firmware();
-                }
-                if self.s.firmware_override.is_some() && ui.button(tr("Use the standard one")).clicked() {
-                    self.s.firmware_override = None;
-                    *self.shared.firmware.lock().unwrap() = None;
-                }
-            });
-        });
-    }
 }
 
 /// Whole wheel notches over `rect` (up is positive), taking them from the scroll area

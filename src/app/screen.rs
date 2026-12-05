@@ -305,7 +305,7 @@ impl OscApp {
         let box_at = pos2(whole.right() - 8.0, whole.bottom() - 8.0);
 
         // Delay markers
-        if let Some(h) = self.analysis.delay {
+        if let Some(h) = self.analysis.delay.filter(|_| self.s.delay_shown) {
             let xa = t_to_x(h.t_from);
             let xb = t_to_x(h.t_to);
             let dash = Stroke::new(1.0, pal.delay.gamma_multiply(0.6));

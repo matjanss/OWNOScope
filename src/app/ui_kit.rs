@@ -743,12 +743,17 @@ pub(super) fn value_box(ui: &mut Ui, width: f32, value: egui::DragValue<'_>) -> 
 
 /// A pill that is lit when on: a choice among many, such as one reading to show.
 pub(super) fn chip(ui: &mut Ui, pal: &Palette, on: &mut bool, text: &str) -> Response {
+    chip_wide(ui, pal, on, text, 0.0)
+}
+
+/// A pill at least `width` wide, for one whose words change: what follows stays put.
+pub(super) fn chip_wide(ui: &mut Ui, pal: &Palette, on: &mut bool, text: &str, width: f32) -> Response {
     let text = RichText::new(text).size(13.0);
     let button = egui::Button::new(if *on { text.color(pal.accent) } else { text })
         .fill(if *on { pal.accent_soft } else { pal.well })
         .stroke(Stroke::NONE)
         .corner_radius(CornerRadius::same(255))
-        .min_size(vec2(0.0, HEIGHT - 4.0));
+        .min_size(vec2(width, HEIGHT - 4.0));
     let mut response = ui.add(button);
     if response.clicked() {
         *on = !*on;

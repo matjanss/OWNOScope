@@ -11,17 +11,15 @@ pub(super) enum Tab {
     #[default]
     Math,
     Decode,
-    Capture,
 }
 
 impl Tab {
-    pub(super) const ALL: [Tab; 3] = [Tab::Math, Tab::Decode, Tab::Capture];
+    pub(super) const ALL: [Tab; 2] = [Tab::Math, Tab::Decode];
 
     fn label(self) -> &'static str {
         match self {
             Tab::Math => tr("Cursors & Math"),
             Tab::Decode => tr("Decode"),
-            Tab::Capture => tr("Capture"),
         }
     }
 }
@@ -216,6 +214,7 @@ impl OscApp {
             });
             self.horizontal_box(ui);
             self.trigger_box(ui);
+            self.capture_status(ui);
             let mut tab = self.tab;
             let options: Vec<_> = Tab::ALL.iter().map(|t| (*t, t.label().to_string())).collect();
             ui_kit::tabs(ui, pal, &mut tab, &options);
@@ -223,10 +222,6 @@ impl OscApp {
             match tab {
                 Tab::Math => self.math_cursor_box(ui),
                 Tab::Decode => self.decode_box(ui),
-                Tab::Capture => {
-                    self.capture_status(ui);
-                    self.connection_box(ui);
-                }
             }
         });
         shown.content_size.x

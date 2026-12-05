@@ -18,8 +18,12 @@ series files all work from it.
   without gaps, so the strip is a continuous trace, also while nothing triggers in Normal
   mode. The captures are marks on it. The program then triggers, not the scope:
   [see what that changes](#the-scopes-trigger-and-the-programs).
-- **With the scrollback switched off** only captures are kept, at every timebase: those
-  the screen was given, with the time between them empty.
+- **With the scrollback switched off, captures are still kept.** There is no separate
+  history: every capture the screen is given goes on the same strip, and you can step
+  through them, play, search and save them as a series, up to the same memory limit. Only
+  the signal between them is not kept, so that time is empty. The moving trace of roll
+  mode (500 ms/div and slower) is no capture: there only the captures a trigger finds are
+  kept (Normal or Single mode, or a software trigger), otherwise nothing.
 
 **To look back,** drag along the strip, or step through the captures. The scope goes on
 measuring (press **Stop** if it should not). The screen, with its readings, cursors,
@@ -62,15 +66,35 @@ failed the [mask test](#mask-test) (red) and those the
 - In roll mode captures are marked where a trigger is found: in Normal and Single mode,
   and with a software trigger. In Auto mode the trace is continuous and has no marks.
 
-**Preferences → Scrollback** switches it off, sets the memory, shows how much is in use
-and clears it.
+### What Auto mode keeps
+
+With the [trigger mode](triggers.md) on **Auto**, the strip gets:
+
+| Time/div | Scrollback on | Scrollback off |
+| --- | --- | --- |
+| Faster than 5 ms | Captures, with the time between them empty | The same |
+| 5 to 200 ms | The whole signal without gaps, with captures marked on it | Captures, with the time between them empty |
+| 500 ms and slower (roll mode) | The whole signal without gaps, no marks | **Nothing**: the trace moves across the screen but cannot be looked back at |
+
+- When nothing triggers, Auto takes a capture all the same, and it is kept like any
+  other.
+- Not every trigger gets a capture. Faster than 5 ms/div what happens while a capture is
+  fetched is lost. On a continuous trace the newest trigger is marked each time the screen
+  is updated, so of triggers close together some get no mark; their signal is there all
+  the same, and [search](#search) finds it. Normal mode marks each in turn that is a
+  screen's record apart.
+- With the external, video or alternate trigger, 5 to 200 ms/div gives captures only,
+  as with the scrollback off.
+
+**Preferences → Scrollback** switches it off (captures are still kept, see above), sets
+the memory, shows how much is in use and clears it.
 
 ## The scope's trigger and the program's
 
 Faster than 5 ms/div the scope triggers, as in any oscilloscope. At 5 ms/div and slower
 the scrollback makes the program read every sample and look for the trigger itself. Each
 is better at some things. **Switching the scrollback off** gives the scope's trigger back
-at every timebase down to 200 ms/div.
+at every timebase down to 200 ms/div. Captures are still kept on the strip.
 
 | | The scope's trigger | The program's trigger (scrollback, 5 ms/div and slower) |
 | --- | --- | --- |

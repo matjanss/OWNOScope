@@ -171,6 +171,9 @@ box on top (typing finds the sections that mention a word):
   the decoders and some result texts, saved files, reports and remote commands stay
   English.
 - **Files**: the folder where file dialogs start.
+- **Scope connection**: where signals come from
+  ([choices](../overview.md#the-status-pill)), **Reconnect**,
+  [Calibration](maintenance.md) and the [FPGA firmware](../installation.md#fpga-firmware).
 - **Auto set**: whether it
   [ignores crosstalk on an idle channel](acquisition.md#crosstalk-between-the-channels).
 - **Scrollback**: switch the [scrollback](history-testing.md#scrollback) on or off, choose

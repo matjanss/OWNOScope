@@ -52,7 +52,7 @@ Sets where **0 V** appears, for every range of both channels and wherever the tr
 moved.
 
 1. **Disconnect everything** from both inputs, and let the scope warm up.
-2. **Tools** → **Calibration…** (also under "Scope connection"), then **Zero line**. It takes
+2. **Tools** → **Calibration…** (also under **Preferences → Scope connection**), then **Zero line**. It takes
    under a minute.
 
 A signal on an input, or a result far from the factory's, stops it, and nothing is

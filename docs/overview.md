@@ -55,9 +55,9 @@ time, video settings, holdoff and the multi port. The tabs under the cards:
 | --- | --- |
 | Cursors & Math | **Math & cursors** |
 | Decode | **Serial decode**: the protocol from a drop-down and its settings |
-| Capture | What is being recorded or tested, and **Scope connection** |
 
-In a low window the inspector scrolls.
+While something is being recorded, logged or mask-tested, a red line under the cards says
+so. In a low window the inspector scrolls.
 
 Drag the left edge of the inspector to make it wider. Turn the mouse wheel over a
 V/div or time/div control, or over the trigger level, to change it.
@@ -102,7 +102,7 @@ so that a repeating signal stands still. See [Triggers](features/triggers.md).
 | Sound input | Signals come from the computer's [sound input](features/files.md#sound-input) |
 | File … | A saved capture is shown; Run goes back to the live signal |
 
-Under "Scope connection" in the **Capture** tab you choose where signals come
+Under **Preferences → Scope connection** you choose where signals come
 from: **Auto** (the scope when plugged in, otherwise the demo signal), **Scope only**,
 **Demo** or **Sound input**.
 
