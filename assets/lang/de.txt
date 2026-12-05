@@ -2813,3 +2813,12 @@ Dieser Bildschirm
 
 {} left out: the range there is too coarse for these levels, or does not reach them.
 {} ausgelassen: Der Bereich dort ist für diese Pegel zu grob oder erreicht sie nicht.
+
+Channels, bit rate and thresholds are set under Decode
+Kanäle, Bitrate und Schwellen werden unter Dekodieren eingestellt
+
+Decoded frame
+Dekodierter Wert
+
+Errors
+Fehler

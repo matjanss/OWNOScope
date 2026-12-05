@@ -69,7 +69,8 @@ on FreeBSD.
   capture while the window is idle; `src/capture.rs` `--capture`; `src/awake.rs`,
   `src/beep.rs`
 - `src/softtrig.rs` triggers made in software (the capture thread drops captures that
-  do not match; in roll mode it gives the trigger places), `src/autorange.rs` ranges and
+  do not match; in roll mode it gives the trigger places; its `tokens` are the decoded fields, shared with
+  the search for decoded frames), `src/autorange.rs` ranges and
   level that follow the signal
 - `src/scpi.rs` remote commands on the capture thread's shared state (no files touched),
   `src/server.rs` the TCP port (this computer only unless allowed; web requests cut
@@ -142,7 +143,7 @@ commands over USB serial; commands in its README. In that folder: `pio test -e n
   belong to the PSRAM.
 - Uploaded and checked 2026-11-29; uploaded again 2026-11-30 with the `can`, `lin` and
   `onewire` commands, and on 2026-12-03 with room for patterns of 4000 changes.
-- `--bench` has 163 tests (about 10 min; all passed after run 40 on 2026-12-05. Before that
+- `--bench` has 164 tests (about 10 min; all passed after runs 40 and 41 on 2026-12-05. Before that
   161 of 162, "probe corners" failed once and passed alone. On 2026-12-04 one failure was the
   "ps2" case's own expected text, fixed and passed alone). "scpi over tcp" (CH2 Vpp) and
   once "auto ranging" are marginal.

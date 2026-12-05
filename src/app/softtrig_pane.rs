@@ -48,8 +48,13 @@ impl OscApp {
 
     /// The condition with the decoder as the side panel has it now.
     pub(super) fn soft_condition(&self) -> Condition {
+        Condition { decoding: self.decoding(), ..self.s.soft.clone() }
+    }
+
+    /// The decoder as the side panel has it now.
+    pub(super) fn decoding(&self) -> Decoding {
         let s = &self.s;
-        let decoding = Decoding {
+        Decoding {
             protocol: s.protocol,
             uart: s.uart,
             kline: s.kline,
@@ -64,9 +69,9 @@ impl OscApp {
             can: s.can,
             lin: s.lin,
             onewire: s.onewire,
+            quadrature: s.quadrature,
             logic: s.logic,
-        };
-        Condition { decoding, ..s.soft.clone() }
+        }
     }
 
     /// Tell the capture thread what to look for.

@@ -2813,3 +2813,12 @@ Cet écran
 
 {} left out: the range there is too coarse for these levels, or does not reach them.
 {} laissées de côté : le calibre y est trop grossier pour ces niveaux, ou ne les atteint pas.
+
+Channels, bit rate and thresholds are set under Decode
+Les voies, le débit et les seuils se règlent sous Décodage
+
+Decoded frame
+Valeur décodée
+
+Errors
+Erreurs

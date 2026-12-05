@@ -98,7 +98,7 @@ catch pulses shorter than a sample, or if you need the multi port's trigger puls
 
 ![The search window.](../images/search.png)
 
-**Search…** finds events in what is kept. The scope goes on measuring.
+**Search…** finds events and decoded frames in what is kept. The scope goes on measuring.
 
 | Look for | Finds | You set |
 | --- | --- | --- |
@@ -107,6 +107,7 @@ catch pulses shorter than a sample, or if you need the multi port's trigger puls
 | Runt | Pulses that cross one level and come back without reaching the other | Two levels |
 | Reading outside limits | Where a reading lies below or above a limit | The reading, limits |
 | Rarest values | The 10 places whose reading is most unusual | The reading |
+| Decoded frame | What a [serial decoder](decoding.md) reads: see [below](#decoded-frames) | Decoder, field, value |
 
 Choose the **channel**, and **where** to look: **this screen**, **the strip's span** (the
 usual choice) or **everything** kept. Levels can be taken from the signal automatically:
@@ -125,6 +126,30 @@ marked on the screen; step through them with N and Shift N. Up to 10 000 are lis
   for the levels, or does not reach them, that time is left out and the window says how
   much.
 - With "Measure between them" on, **This screen** searches only that stretch.
+
+### Decoded frames
+
+To find the next write to address 0x50, or every byte with a parity error:
+
+1. Set up the decoder under **Decode** in the side panel (channels, bit rate,
+   thresholds), and see that it reads the signal.
+2. In Search choose **Decoded frame**, the **decoder**, the **field** and its value in
+   hexadecimal. The fields are a data byte; for I2C also the address, as read, write or
+   either; for CAN and LIN also the identifier. **Errors** finds everything the decoder
+   marks as wrong or cut short, and needs no value.
+3. Choose **where** and press **Search**. The list holds only what matches; the decoder
+   is switched on, so that the screen shows what was read around it.
+
+- Every decoder can be searched for data and errors; the quadrature encoder sends no
+  values, only counts it missed (errors).
+- An I2C byte that was not acknowledged is no error: a read ends with one.
+- A long continuous stretch is decoded in parts, cut between transfers (on a serial line
+  within a stop bit), so that no frame is cut in two. A bus that is busy for more than a
+  second without a pause, other than UART and K-line, may lose a frame at such a cut.
+- The signal must be sampled fast enough for the decoder: a stretch recorded at 5 ms/div
+  (100 000 samples a second) decodes up to about 19 200 baud.
+- Messages read on top of a protocol (Modbus, NMEA, AT, MIDI, PN532) cannot be searched
+  for yet.
 
 **Tip:** if you do not know what the fault looks like, search for the rarest values of
 the period, width or Vpp.

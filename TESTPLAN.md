@@ -306,6 +306,18 @@ not wait for it.
 
 <!-- added per feature below -->
 
+### Searching decoded frames (run 41, 2026-12-05)
+The whole bench after the run: 164 of 164.
+Checked by unit and headless tests (UART over parts, back to back and with idle time;
+every decoder's rows drawn; the protocol trigger's tests) and on the scope by `--bench
+"frame search"` (byte 5A 21 times in 4 s of continuous recording; I2C write to 0x50 in
+captures). A capture the scope triggered within a transfer holds no address, which the
+case allows for.
+- [ ] By hand: **Decoded frame** in Search, then N / Shift N; the match marked on the
+      screen where the decoder shows it
+- [ ] **Errors** with a signal that has some (`uart ... fault=parity` on the generator)
+- [ ] A long recording of a real bus (I2C, CAN) searched: nothing missed at the seams?
+
 ### One store for looking back (run 40, 2026-12-05)
 The whole bench after the run: 163 of 163.
 Checked by unit and headless tests (marks cut out of the samples, memory, roll mode,

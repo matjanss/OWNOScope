@@ -12,6 +12,7 @@ use crate::decode::kline::{self, KLineSettings};
 use crate::decode::lin::{self, LinSettings};
 use crate::decode::magstripe::{self, MagSettings};
 use crate::decode::onewire::{self, OneWireSettings};
+use crate::decode::quadrature::{self, QuadratureSettings};
 use crate::decode::smartcard::{self, SmartcardSettings};
 use crate::decode::spi::{self, SpiSettings};
 use crate::decode::usb::{self, UsbSettings};
@@ -150,7 +151,32 @@ pub struct Decoding {
     pub onewire: OneWireSettings,
     pub ps2: Ps2Settings,
     pub wiegand: WiegandSettings,
+    pub quadrature: QuadratureSettings,
     pub logic: [Threshold; 2],
+}
+
+impl Decoding {
+    /// The channels the decoder reads from, as a flag for each.
+    pub fn channels(&self) -> [bool; 2] {
+        let serial = |channel: usize| if channel == decode::SPLIT { vec![0, 1] } else { vec![channel] };
+        let used = match self.protocol {
+            Protocol::Uart => self.uart.channels().to_vec(),
+            Protocol::KLine => serial(self.kline.channel),
+            Protocol::I2c => vec![self.i2c.scl, self.i2c.sda()],
+            Protocol::Spi => vec![self.spi.clock, self.spi.data()],
+            Protocol::Can => vec![self.can.channel],
+            Protocol::Lin => vec![self.lin.channel],
+            Protocol::OneWire => vec![self.onewire.channel],
+            Protocol::Smartcard => vec![self.smartcard.channel],
+            Protocol::Infrared => vec![self.infrared.channel],
+            Protocol::MagStripe => vec![self.magstripe.channel],
+            Protocol::Usb => vec![self.usb.dp, self.usb.dm()],
+            Protocol::Quadrature => vec![0, 1],
+            Protocol::Ps2 => vec![self.ps2.clock, self.ps2.data()],
+            Protocol::Wiegand => vec![self.wiegand.d0, self.wiegand.d1()],
+        };
+        std::array::from_fn(|c| used.contains(&c))
+    }
 }
 
 /// An area of the screen, and what the trace has to do with it.
@@ -434,10 +460,23 @@ fn through_zones(f: &Frame, zones: &[TrigZone]) -> Option<Vec<Span>> {
     (!zones.is_empty()).then_some(entered)
 }
 
-/// Where the decoder reads the value looked for.
-fn decoded(f: &Frame, c: &Condition, from: f64, to: f64) -> Vec<Span> {
-    let d = &c.decoding;
-    let field = c.field_in_use();
+/// One thing the decoder read.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Token {
+    pub span: Span,
+    /// Which kind of value it is; `None` for what is neither.
+    pub field: Option<Field>,
+    pub value: u32,
+    /// For an I2C address: a read, or a write.
+    pub read: Option<bool>,
+    /// It is wrong or cut short.
+    pub error: bool,
+    /// In words, such as "write to 50".
+    pub text: String,
+}
+
+/// All the decoder reads between the times `from` and `to` of a capture, in order.
+pub fn tokens(f: &Frame, d: &Decoding, from: f64, to: f64) -> Vec<Token> {
     // A channel as logic levels, with the time of its first sample.
     let logic = |n: usize| -> Option<(Logic, f64)> {
         let data = f.ch[n].as_ref()?;
@@ -445,17 +484,31 @@ fn decoded(f: &Frame, c: &Condition, from: f64, to: f64) -> Vec<Span> {
         let t0 = f.t0 + r.start as f64 * f.dt;
         Some((decode::digitize(&data[r], &d.logic[n], analysis::min_swing(&f.settings, n))?, t0))
     };
+    let said = |parts: &[&str]| parts.iter().filter(|p| !p.is_empty()).copied().collect::<Vec<_>>().join(" ");
     // The packet protocols' fields.
-    let fields = |events: Vec<events::Event>| -> Vec<Span> {
-        let named = |name: &str| match field {
-            Field::Identifier => name == "identifier",
-            _ => matches!(name, "data" | "ROM byte" | "ROM command" | "service" | "command" | "host" | "card"),
-        };
+    let fields = |events: Vec<events::Event>| -> Vec<Token> {
         events
-            .iter()
-            .filter(|e| !e.error && named(e.name) && e.value.is_some_and(|v| v.0 == c.value))
-            .map(|e| (e.t_start, e.t_end))
+            .into_iter()
+            .map(|e| {
+                let field = match e.name {
+                    "identifier" => Some(Field::Identifier),
+                    "data" | "ROM byte" | "ROM command" | "service" | "command" | "host" | "card" => Some(Field::Data),
+                    _ => None,
+                };
+                let text = said(&[e.name, &e.hex(), &e.note]);
+                let field = field.filter(|_| e.value.is_some());
+                let value = e.value.map_or(0, |v| v.0);
+                Token { span: (e.t_start, e.t_end), field, value, read: None, error: e.error, text }
+            })
             .collect()
+    };
+    let data = |span: Span, value: u32, error: bool, text: String| Token {
+        span,
+        field: Some(Field::Data),
+        value,
+        read: None,
+        error,
+        text,
     };
     // The characters of a serial line, of each of its channels or ends.
     let serial = |cfg: &UartSettings| -> Vec<kline::Sent> {
@@ -484,12 +537,16 @@ fn decoded(f: &Frame, c: &Condition, from: f64, to: f64) -> Vec<Span> {
             .flatten()
             .collect()
     };
-    match d.protocol {
+    let mut found = match d.protocol {
         Protocol::Uart => serial(&d.uart)
             .into_iter()
-            .map(|s| s.ch)
-            .filter(|ch| ch.error.is_none() && u32::from(ch.value) == c.value)
-            .map(|ch| (ch.t_start, ch.t_end))
+            .map(|s| {
+                let ch = s.ch;
+                let value = u32::from(ch.value);
+                let hex = decode::hex(value, d.uart.data_bits);
+                let text = said(&["data", &hex, ch.error.map_or("", decode::FrameError::label)]);
+                data((ch.t_start, ch.t_end), value, ch.error.is_some(), text)
+            })
             .collect(),
         Protocol::KLine => {
             let cfg = UartSettings { channel: d.kline.channel, baud: d.kline.baud, ..UartSettings::default() };
@@ -503,15 +560,20 @@ fn decoded(f: &Frame, c: &Condition, from: f64, to: f64) -> Vec<Span> {
                 let (sda, _) = logic(d.i2c.sda())?;
                 i2c::decode(&scl, &sda, t0, f.dt).ok()
             })();
-            let wanted = |kind: i2c::Kind| match kind {
-                i2c::Kind::Address { read, .. } => field == Field::Address && c.read.is_none_or(|r| r == read),
-                i2c::Kind::Data { .. } => field == Field::Data,
-                _ => false,
-            };
             read.into_iter()
                 .flatten()
-                .filter(|i| wanted(i.kind) && u32::from(i.value) == c.value)
-                .map(|i| (i.t_start, i.t_end))
+                .map(|i| {
+                    let (field, read) = match i.kind {
+                        i2c::Kind::Address { read, .. } => (Some(Field::Address), Some(read)),
+                        i2c::Kind::Data { .. } => (Some(Field::Data), None),
+                        _ => (None, None),
+                    };
+                    let value = u32::from(i.value);
+                    let hex = if i.has_value() { decode::hex(value, 8) } else { String::new() };
+                    let text = said(&[i.name(), &hex, if i.ack() == Some(false) { "nak" } else { "" }]);
+                    let error = i.kind == i2c::Kind::Broken;
+                    Token { span: (i.t_start, i.t_end), field, value, read, error, text }
+                })
                 .collect()
         }
         Protocol::Spi => {
@@ -522,8 +584,11 @@ fn decoded(f: &Frame, c: &Condition, from: f64, to: f64) -> Vec<Span> {
             })();
             read.into_iter()
                 .flat_map(|r| r.words)
-                .filter(|w| !w.short && w.value == c.value)
-                .map(|w| (w.t_start, w.t_end))
+                .map(|w| {
+                    let cut = if w.short { "cut short" } else { "" };
+                    let text = said(&["data", &decode::hex(w.value, d.spi.bits), cut]);
+                    data((w.t_start, w.t_end), w.value, w.short, text)
+                })
                 .collect()
         }
         Protocol::Can => logic(d.can.channel)
@@ -549,8 +614,15 @@ fn decoded(f: &Frame, c: &Condition, from: f64, to: f64) -> Vec<Span> {
             })();
             read.map_or_else(Vec::new, fields)
         }
-        // An encoder sends no values to look for.
-        Protocol::Quadrature => Vec::new(),
+        // An encoder sends no values to look for, only counts it missed.
+        Protocol::Quadrature => {
+            let read = (|| {
+                let (a, t0) = logic(d.quadrature.a())?;
+                let (b, _) = logic(1 - d.quadrature.a())?;
+                quadrature::decode(&a, &b, t0, f.dt, &d.quadrature).ok()
+            })();
+            read.map_or_else(Vec::new, |r| fields(r.events))
+        }
         Protocol::Ps2 => {
             let read = (|| {
                 let (clock, t0) = logic(d.ps2.clock)?;
@@ -582,7 +654,20 @@ fn decoded(f: &Frame, c: &Condition, from: f64, to: f64) -> Vec<Span> {
             })();
             read.map_or_else(Vec::new, |r| fields(r.events))
         }
-    }
+    };
+    found.sort_by(|a, b| a.span.0.total_cmp(&b.span.0));
+    found
+}
+
+/// Where the decoder reads the value looked for.
+fn decoded(f: &Frame, c: &Condition, from: f64, to: f64) -> Vec<Span> {
+    let field = c.field_in_use();
+    let direction = |t: &Token| field != Field::Address || c.read.is_none_or(|r| t.read == Some(r));
+    tokens(f, &c.decoding, from, to)
+        .into_iter()
+        .filter(|t| !t.error && t.field == Some(field) && t.value == c.value && direction(t))
+        .map(|t| t.span)
+        .collect()
 }
 
 /// What the condition finds between the times `from` and `to` of a capture; `None`

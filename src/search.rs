@@ -6,8 +6,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::acquisition::Frame;
 use crate::analysis;
+use crate::decode::Protocol;
 use crate::measure::{self, DelaySettings, Metric};
 use crate::settings::{MathOp, Slope, WidthIs, fmt_si};
+use crate::softtrig::{self, Decoding, Field, Token};
 
 /// No more matches than this are listed.
 pub const MAX_MATCHES: usize = 10_000;
@@ -22,10 +24,12 @@ pub enum What {
     Runt,
     Reading,
     Rarest,
+    /// Something the serial decoder reads.
+    Frame,
 }
 
 impl What {
-    pub const ALL: [What; 5] = [What::Edge, What::Pulse, What::Runt, What::Reading, What::Rarest];
+    pub const ALL: [What; 6] = [What::Edge, What::Pulse, What::Runt, What::Reading, What::Rarest, What::Frame];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -34,6 +38,7 @@ impl What {
             What::Runt => "Runt",
             What::Reading => "Reading outside limits",
             What::Rarest => "Rarest reading",
+            What::Frame => "Decoded frame",
         }
     }
 }
@@ -46,6 +51,42 @@ pub enum Place {
     #[default]
     Strip,
     All,
+}
+
+/// What is looked for among the things a decoder reads.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub enum Wanted {
+    #[default]
+    Data,
+    Address,
+    Identifier,
+    /// Anything wrong or cut short.
+    Error,
+}
+
+impl Wanted {
+    /// What can be asked of a protocol. An encoder sends no values, only misses.
+    pub fn of(protocol: Protocol) -> Vec<Wanted> {
+        let values = match protocol {
+            Protocol::Quadrature => &[][..],
+            p => Field::of(p),
+        };
+        let named = values.iter().map(|f| match f {
+            Field::Data => Wanted::Data,
+            Field::Address => Wanted::Address,
+            Field::Identifier => Wanted::Identifier,
+        });
+        named.chain([Wanted::Error]).collect()
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Wanted::Data => "Data byte",
+            Wanted::Address => "Address",
+            Wanted::Identifier => "Identifier",
+            Wanted::Error => "Errors",
+        }
+    }
 }
 
 /// What to look for.
@@ -70,6 +111,11 @@ pub struct Query {
     /// The limits a reading must stay within; either may be left open.
     pub min: Option<f64>,
     pub max: Option<f64>,
+    /// The decoded value looked for, and which kind it is.
+    pub wanted: Wanted,
+    pub value: u32,
+    /// For an I2C address: only reads, only writes, or either.
+    pub read: Option<bool>,
 }
 
 impl Default for Query {
@@ -87,6 +133,9 @@ impl Default for Query {
             metric: Metric::Frequency,
             min: None,
             max: None,
+            wanted: Wanted::Data,
+            value: 0x55,
+            read: None,
         }
     }
 }
@@ -236,8 +285,35 @@ fn events(f: &Frame, q: &Query, levels: (f64, f64), from: f64, to: f64) -> Vec<M
                 })
                 .collect()
         }
-        What::Reading | What::Rarest => Vec::new(),
+        What::Reading | What::Rarest | What::Frame => Vec::new(),
     }
+}
+
+impl Query {
+    /// What is looked for: the one chosen, if the protocol has it.
+    pub fn wanted_of(&self, protocol: Protocol) -> Wanted {
+        let all = Wanted::of(protocol);
+        if all.contains(&self.wanted) { self.wanted } else { all[0] }
+    }
+
+    /// Whether something the decoder read is what is looked for.
+    pub fn takes(&self, t: &Token, protocol: Protocol) -> bool {
+        let field = match self.wanted_of(protocol) {
+            Wanted::Error => return t.error,
+            Wanted::Data => Field::Data,
+            Wanted::Address => Field::Address,
+            Wanted::Identifier => Field::Identifier,
+        };
+        let direction = field != Field::Address || self.read.is_none_or(|r| t.read == Some(r));
+        !t.error && t.field == Some(field) && t.value == self.value && direction
+    }
+}
+
+/// What the decoder reads of one capture that is looked for.
+pub fn frames(f: &Frame, d: &Decoding, q: &Query, from: f64, to: f64) -> Vec<Match> {
+    let found = softtrig::tokens(f, d, from, to).into_iter().filter(|t| q.takes(t, d.protocol));
+    let found = found.map(|t| Match { seq: f.seq, span: Some(t.span), text: t.text });
+    found.take(MAX_MATCHES).collect()
 }
 
 /// The chosen reading of each capture that has it.
@@ -284,6 +360,8 @@ pub fn search(frames: &[&Frame], q: &Query, from: f64, to: f64) -> Vec<Match> {
             }
             out
         }
+        // Needs the decoder's settings: `frames`.
+        What::Frame => Vec::new(),
         What::Reading => readings(frames, q, from, to)
             .into_iter()
             .filter(|&(_, v, _)| q.min.is_some_and(|m| v < m) || q.max.is_some_and(|m| v > m))

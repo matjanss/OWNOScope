@@ -8,8 +8,10 @@ use super::controls::channel_options;
 use super::tool_window::contents;
 use super::trend::span_text;
 use super::*;
+use crate::decode::Protocol;
 use crate::lang::{fill, tr};
-use crate::search::{self, Place, What};
+use crate::search::{self, Place, Wanted, What};
+use crate::softtrig::Decoding;
 use crate::timeline_search::{self, Hit, Outcome, Progress};
 
 /// The outcome of the last search.
@@ -20,6 +22,8 @@ pub(super) struct Found {
     pub at: Option<usize>,
     /// What was gone through, once a search has ended.
     done: Option<Done>,
+    /// The decoder as it was set up for a search of decoded frames.
+    decoding: Option<Decoding>,
     /// A search of the timeline that is going on.
     job: Option<Job>,
 }
@@ -50,6 +54,11 @@ impl OscApp {
     pub(super) fn run_search(&mut self) {
         self.playing = None;
         self.found = Found::default();
+        if self.s.search.what == What::Frame {
+            // So that what is found can be read on the screen.
+            self.s.decode_on = true;
+            self.found.decoding = Some(self.decoding());
+        }
         if self.s.search_place == Place::Screen {
             return self.search_screen();
         }
@@ -66,8 +75,9 @@ impl OscApp {
         let progress = Arc::new(Progress::default());
         let (done, result) = mpsc::channel();
         let (shared, own, q) = (self.shared.clone(), progress.clone(), self.s.search);
+        let decoding = self.decoding();
         std::thread::spawn(move || {
-            let found = timeline_search::search(&shared.timeline, &q, from, to, &own);
+            let found = timeline_search::search(&shared.timeline, &q, &decoding, from, to, &own);
             let _ = done.send(found);
         });
         self.found.job = Some(Job { progress, result });
@@ -84,7 +94,10 @@ impl OscApp {
         }
         let Some(f) = self.frame.clone() else { return };
         let (from, to) = self.span();
-        let matches = search::search(&[&f], &self.s.search, from, to);
+        let matches = match self.s.search.what {
+            What::Frame => search::frames(&f, &self.decoding(), &self.s.search, from, to),
+            _ => search::search(&[&f], &self.s.search, from, to),
+        };
         let marked = self.shared.timeline.lock().unwrap().position(f.seq);
         let start = self.start_of(&f);
         let length = f.ch.iter().flatten().map(Vec::len).max().unwrap_or(0) as f64 * f.dt;
@@ -117,7 +130,7 @@ impl OscApp {
             }
             Err(mpsc::TryRecvError::Disconnected) => None,
         };
-        self.found = Found::default();
+        self.found = Found { decoding: self.found.decoding.take(), ..Found::default() };
         let Some(outcome) = outcome else { return };
         self.found.done = Some(Done { seconds: outcome.seconds, coarse: outcome.coarse });
         self.found.hits = outcome.hits;
@@ -211,9 +224,43 @@ impl OscApp {
                         let name = |w: &What| tr(w.label()).to_string();
                         ui_kit::pick(ui, "search_what", 180.0, &mut q.what, &What::ALL, name);
                     });
-                    ui_kit::row(ui, pal, tr("Channel"), |ui| {
-                        ui_kit::segmented(ui, pal, &mut q.channel, &channels);
-                    });
+                    if q.what != What::Frame {
+                        ui_kit::row(ui, pal, tr("Channel"), |ui| {
+                            ui_kit::segmented(ui, pal, &mut q.channel, &channels);
+                        });
+                    } else {
+                        ui_kit::row(ui, pal, tr("Decoder"), |ui| {
+                            let name = |p: &Protocol| tr(p.label()).to_string();
+                            ui_kit::pick(ui, "search_protocol", 180.0, &mut self.s.protocol, &Protocol::ALL, name);
+                        });
+                        let protocol = self.s.protocol;
+                        let mut wanted = q.wanted_of(protocol);
+                        ui_kit::row(ui, pal, tr("Field"), |ui| {
+                            let all: Vec<(Wanted, RichText)> =
+                                Wanted::of(protocol).into_iter().map(|w| (w, RichText::new(tr(w.label())))).collect();
+                            if ui_kit::segmented(ui, pal, &mut wanted, &all) {
+                                q.wanted = wanted;
+                            }
+                        });
+                        if wanted != Wanted::Error {
+                            ui_kit::row(ui, pal, tr("Value (hex)"), |ui| {
+                                let value = egui::DragValue::new(&mut q.value).range(0..=0x1FFF_FFFF);
+                                ui_kit::value_box(ui, 90.0, value.hexadecimal(2, false, true));
+                            });
+                        }
+                        if protocol == Protocol::I2c && wanted == Wanted::Address {
+                            ui_kit::row(ui, pal, tr("Direction"), |ui| {
+                                let ways = [(None, tr("Either")), (Some(false), tr("Write")), (Some(true), tr("Read"))];
+                                let ways = ways.map(|(v, text)| (v, RichText::new(text)));
+                                ui_kit::segmented(ui, pal, &mut q.read, &ways);
+                            });
+                        }
+                        ui.label("");
+                        ui.add(egui::Label::new(
+                            RichText::new(tr("Channels, bit rate and thresholds are set under Decode")).weak(),
+                        ));
+                        ui.end_row();
+                    }
                     if matches!(q.what, What::Edge | What::Pulse | What::Runt) {
                         ui_kit::row(ui, pal, tr("Direction"), |ui| {
                             let edge = q.what == What::Edge;
@@ -367,7 +414,8 @@ impl OscApp {
         if cancel {
             self.found = Found::default();
         }
-        if q != self.s.search {
+        let changed = self.found.decoding.as_ref().is_some_and(|d| *d != self.decoding());
+        if q != self.s.search || changed {
             // Matches of another question would mislead.
             self.found = Found::default();
         }
