@@ -29,6 +29,12 @@ next run" starts with that discussion.
 Agreed in outline with the user on 2026-12-04. The scrollback becomes the only store.
 Faster than 5 ms/div it holds captures, as now; at 5 ms/div and slower the continuous
 samples, with captures as marks on them (the samples are not copied or replaced).
+Details agreed on 2026-12-05 (the user then left both runs to be done unattended; open
+points: take the sensible default and write it down):
+- One memory limit, chosen in Preferences: 64, 128, 256 (default), 512 MB, 1 or 2 GB
+- **Open series…** replaces what the strip holds and stops the scope; Run starts afresh
+- Each run: merge into `main`, do **not** push
+- The scope and generator may be used freely; a left-open OWNO Scope window may be ended
 - [ ] Marks (SW): trigger place, triggered or an Auto picture without one, matched the
       software trigger, failed the mask, frequency counter value, overload. Roll mode
       gets marks where a trigger is found (`softtrig` gives the places). A capture is cut
@@ -66,6 +72,11 @@ samples, with captures as marks on them (the samples are not copied or replaced)
 
 ### Run 41: searching decoded frames
 After run 40, so that it is built on its search and strip (user, 2026-12-05).
+Agreed on 2026-12-05:
+- Asked for like the protocol trigger: address / identifier / data bytes (I2C also read
+  or write), and "any frame with an error". All decoders at least data and errors
+- Filtering = the Search window lists only the matching frames (this screen, what the
+  strip shows, everything). The Decoded list window gets no filter box
 - [ ] Search and filter decoded frames ("next write to 0x50") [7]. The protocol
       trigger already matches fields (`src/softtrig.rs`); `src/search.rs` knows only
       waveform events. Over the whole timeline, the continuous stretches too: decode
