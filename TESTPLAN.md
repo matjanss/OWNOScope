@@ -307,6 +307,8 @@ not wait for it.
 <!-- added per feature below -->
 
 ### Charge counting (run 39, 2026-12-05)
+The whole bench after the run: 161 of 162; "probe corners" failed once with "Too few
+samples between edges" and passed 3 of 3 alone.
 Unit tests, a headless test on the demo (captures and every sample), and `--bench
 "charge count"` on the scope: 164.4 mA every sample, 164.0 mA from captures (67 % of the
 time seen), 165 mA expected, with 10 Ω entered and no real shunt.
