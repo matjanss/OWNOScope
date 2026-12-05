@@ -190,9 +190,6 @@ Automatisch
 Average
 Mittelung
 
-Back (PgUp)
-Zurück (Bild auf)
-
 Band-pass
 Bandpass
 
@@ -261,9 +258,6 @@ Abbrechen
 
 Cancel auto set
 Autoset abbrechen
-
-Capture history
-Erfassungsverlauf
 
 Capture history: one back / forth
 Verlauf: eins zurück / vor
@@ -553,9 +547,6 @@ Flanken, Impulse, Runts oder ungewöhnliche Messwerte in den Erfassungen finden
 Finer steps in a narrow span
 Feinere Schritte bei schmalem Bereich
 
-First
-Erste
-
 Fixed
 Fest
 
@@ -582,9 +573,6 @@ Kurve vergessen
 
 Formula
 Formel
-
-Forth (PgDn)
-Vor (Bild ab)
 
 Frequency
 Frequenz
@@ -676,12 +664,6 @@ Hochpass
 Higher leaks less and makes the peaks wider
 Höher leckt weniger und macht die Spitzen breiter
 
-History
-Verlauf
-
-History {} of {}
-Verlauf {} von {}
-
 Holdoff
 Holdoff
 
@@ -751,9 +733,6 @@ Ein Rechteck beurteilen, während die Tastkopfschraube gedreht wird
 Kaiser
 Kaiser
 
-Keep
-Behalten
-
 Keep on the signal
 Auf dem Signal halten
 
@@ -780,9 +759,6 @@ Tastenkürzel (F1)
 
 Language
 Sprache
-
-Last
-Letzte
 
 Last {} captures
 Letzte {} Erfassungen
@@ -1543,9 +1519,6 @@ Bleibt
 Stop on a failure
 Bei Fehler anhalten
 
-Stop to step through them. Ranges or timebase changed: the list starts again. With Normal triggering only triggered captures are kept.
-Zum Durchblättern anhalten. Bereiche oder Zeitbasis geändert: die Liste beginnt neu. Mit Normal-Trigger werden nur getriggerte Erfassungen behalten.
-
 Stopped.
 Angehalten.
 
@@ -1554,9 +1527,6 @@ Angehalten: die Fernsteuerung hat die Einstellungen geändert.
 
 Stopped: the settings were changed.
 Angehalten: die Einstellungen wurden geändert.
-
-Stops the scope
-Hält das Oszilloskop an
 
 Sweep
 Sweep
@@ -1590,9 +1560,6 @@ Prüfbericht…
 
 Text
 Text
-
-That capture is no longer kept: search again.
-Diese Erfassung wird nicht mehr behalten: erneut suchen.
 
 The channel is off.
 Der Kanal ist aus.
@@ -1632,9 +1599,6 @@ Der Maskentest hat das Oszilloskop bei einer fehlerhaften Erfassung angehalten.
 
 The multi port is the trigger input. Not tried with a signal on it.
 Der Multi-Anschluss ist der Triggereingang. Nicht mit einem Signal daran erprobt.
-
-The newest {} become the capture history; stops the scope
-Die neuesten {} werden zum Erfassungsverlauf; hält das Oszilloskop an
 
 The other level
 Der andere Pegel
@@ -1692,9 +1656,6 @@ Dann über den Bildschirm ziehen
 
 Then drag over the screen: the trace must stay out of that area
 Dann über den Bildschirm ziehen: die Kurve muss diesem Bereich fernbleiben
-
-This capture
-Diese Erfassung
 
 This list
 Diese Liste
@@ -1942,9 +1903,6 @@ Min
 no edges found yet
 noch keine Flanken gefunden
 
-none
-keine
-
 of
 von
 
@@ -1987,14 +1945,8 @@ Zoomfenster
 {} OVERLOAD – signal exceeds the screen range
 {} ÜBERSTEUERT – Signal überschreitet den Bildschirmbereich
 
-{} before the last ({} UTC)
-{} vor der letzten ({} UTC)
-
 {} captures
 {} Erfassungen
-
-{} captures ({})
-{} Erfassungen ({})
 
 {} captures looked at{}; {} kept
 {} Erfassungen betrachtet{}; {} behalten
@@ -2637,12 +2589,6 @@ Zurück zum Live-Signal
 Drag along the strip to look back; the scope goes on
 Am Streifen entlangziehen, um zurückzublicken; das Oszilloskop läuft weiter
 
-Half a screen or one capture back
-Einen halben Bildschirm oder eine Aufnahme zurück
-
-Keeps what the scope has seen in memory (at most 256 MB), to drag back through while it goes on. At 5 ms/div and slower the signal is read without gaps and triggered by the program, and the multi port gives no trigger pulses.
-Behält im Arbeitsspeicher (höchstens 256 MB), was das Oszilloskop gesehen hat, um darin zurückzublicken, während es weiterläuft. Ab 5 ms/div und langsamer wird das Signal lückenlos gelesen und vom Programm getriggert; der Multi-Anschluss gibt dann keine Triggerimpulse aus.
-
 Looking back
 Rückblick
 
@@ -2657,9 +2603,6 @@ jetzt
 
 {} back
 {} zurück
-
-{} before now ({} UTC)   {}
-{} vor jetzt ({} UTC)   {}
 
 {} kept
 {} behalten
@@ -2798,3 +2741,75 @@ Nullen
 
 ▶ Start
 ▶ Start
+
+Capture after (PgDn)
+Aufnahme danach (Bild ab)
+
+Capture before (PgUp)
+Aufnahme davor (Bild auf)
+
+Capture {} of {}
+Aufnahme {} von {}
+
+Everything
+Alles
+
+Find edges, pulses, runts or unusual readings in what is kept
+Flanken, Pulse, Runts oder ungewöhnliche Messwerte im Gespeicherten suchen
+
+First capture
+Erste Aufnahme
+
+Keeps the signal between captures too. At 5 ms/div and slower it is then read without gaps and triggered by the program, and the multi port gives no trigger pulses. Off: only captures are kept.
+Behält auch das Signal zwischen den Aufnahmen. Bei 5 ms/div und langsamer wird es dann lückenlos gelesen und vom Programm getriggert, und der Multi-Anschluss gibt keine Triggerpulse. Aus: nur Aufnahmen werden behalten.
+
+Last capture
+Letzte Aufnahme
+
+Memory
+Speicher
+
+Opened {} captures. Step through them below; Run goes back to the live signal.
+{} Aufnahmen geöffnet. Unten durchblättern; Start kehrt zum Live-Signal zurück.
+
+Save series
+Serie speichern
+
+Shows the newest, then at each click the one before
+Zeigt den neuesten, dann bei jedem Klick den davor
+
+The signal between captures is not written.
+Das Signal zwischen den Aufnahmen wird nicht geschrieben.
+
+What the strip shows
+Was der Streifen zeigt
+
+{} after the one before
+{} nach der vorigen
+
+{} before the newest ({} UTC)
+{} vor dem Neuesten ({} UTC)
+
+{} captures a second, {} % of the time seen
+{} Aufnahmen je Sekunde, {} % der Zeit gesehen
+
+{} captures, in one CSV file of about {} MB; Open capture reads it.
+{} Aufnahmen in einer CSV-Datei von etwa {} MB; Aufnahme öffnen liest sie.
+
+{} of {}
+{} von {}
+
+Match {} of {}, in {} of signal
+Treffer {} von {}, in {} Signal
+
+That is no longer kept: search again.
+Das ist nicht mehr gespeichert: erneut suchen.
+
+The strip's span
+Zeitraum des Streifens
+
+This screen
+Dieser Bildschirm
+
+{} left out: the range there is too coarse for these levels, or does not reach them.
+{} ausgelassen: Der Bereich dort ist für diese Pegel zu grob oder erreicht sie nicht.

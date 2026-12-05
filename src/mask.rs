@@ -1,15 +1,11 @@
 //! The mask test: a capture passes when its trace stays between an upper and a lower
 //! limit made from a good capture, and clear of the zones drawn on the screen.
 
-use std::collections::VecDeque;
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
 use crate::acquisition::Frame;
-
-/// Failing captures kept to be looked at.
-pub const KEPT_FAILURES: usize = 200;
 
 /// The room a good signal has around the capture the mask is made from.
 #[derive(Clone, Debug, PartialEq)]
@@ -152,8 +148,6 @@ pub struct MaskTest {
     pub stop_on_fail: bool,
     pub passed: u64,
     pub failed: u64,
-    /// The newest failing captures, oldest first.
-    pub failures: VecDeque<Arc<Frame>>,
     /// A failure has stopped the test: the window has to stop the scope.
     pub halted: Option<Arc<Frame>>,
     /// Make a sound for a failure.
@@ -163,7 +157,6 @@ pub struct MaskTest {
 impl MaskTest {
     pub fn reset_counts(&mut self) {
         (self.passed, self.failed) = (0, 0);
-        self.failures.clear();
         self.halted = None;
     }
 
@@ -181,10 +174,6 @@ impl MaskTest {
             }
             Some(Some(_)) => {
                 self.failed += 1;
-                self.failures.push_back(f.clone());
-                if self.failures.len() > KEPT_FAILURES {
-                    self.failures.pop_front();
-                }
                 if self.stop_on_fail {
                     self.halted = Some(f.clone());
                 }
@@ -247,7 +236,7 @@ mod tests {
     }
 
     #[test]
-    fn a_test_counts_keeps_failures_and_can_stop() {
+    fn a_test_counts_and_can_stop() {
         let mut t = MaskTest { mask: envelope(5.0 * DT, 0.5), running: true, ..MaskTest::default() };
         let (pass, fail) = (Arc::new(good()), Arc::new(capture(vec![5.0; 1000])));
         t.add(&pass);
@@ -255,17 +244,12 @@ mod tests {
         let mut untriggered = (*fail).clone();
         untriggered.triggered = false;
         t.add(&Arc::new(untriggered));
-        assert_eq!((t.passed, t.failed, t.failures.len(), t.halted.is_some()), (1, 1, 1, false));
+        assert_eq!((t.passed, t.failed, t.halted.is_some()), (1, 1, false));
         t.stop_on_fail = true;
         t.add(&fail);
         t.add(&pass);
         assert_eq!((t.passed, t.failed, t.halted.is_some()), (1, 2, true));
         t.reset_counts();
-        assert_eq!((t.passed, t.failed, t.failures.len(), t.halted.is_some()), (0, 0, 0, false));
-        for _ in 0..KEPT_FAILURES + 5 {
-            t.stop_on_fail = false;
-            t.add(&fail);
-        }
-        assert_eq!((t.failures.len(), t.failed), (KEPT_FAILURES, KEPT_FAILURES as u64 + 5));
+        assert_eq!((t.passed, t.failed, t.halted.is_some()), (0, 0, false));
     }
 }

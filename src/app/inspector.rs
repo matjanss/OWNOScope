@@ -224,7 +224,6 @@ impl OscApp {
                 Tab::Math => self.math_cursor_box(ui),
                 Tab::Decode => self.decode_box(ui),
                 Tab::Capture => {
-                    self.history_box(ui);
                     self.capture_status(ui);
                     self.connection_box(ui);
                 }

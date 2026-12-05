@@ -176,11 +176,13 @@ impl Runner {
             let values = values.each_ref().map(Option::as_deref);
             self.shared.charge.lock().unwrap().add_stream(s, source, values, lost, unix_time());
         }
-        self.shared.timeline.lock().unwrap().add_stream(s, source, new, lost, unix_time());
+        let corrections = self.shared.corrections.lock().unwrap().clone();
+        self.shared.timeline.lock().unwrap().add_stream(s, source, &corrections, new, lost, unix_time());
 
         if s.roll() {
             let len = live.len().min(ROLL_SAMPLES);
             let values = live.values(s, live.len() - len, live.len());
+            (self.back, self.shifted) = (len, 0);
             let now = live.end as f64 / rate;
             if let Some(f) = self.roll_frame(s, values, now, source) {
                 self.publish(f);
@@ -265,6 +267,7 @@ impl Runner {
             live.armed = x + (record as u64 - before).max(holdoff).max(1);
         }
         live.last = live.end;
+        self.back = (live.end - from) as usize;
         let hw_freq = live.hw_freq;
         if let Some(mut f) = self.make_frame(s, values, expected, source, None) {
             f.hw_freq = hw_freq;
@@ -310,7 +313,6 @@ mod tests {
     fn run_for(s: Settings, milliseconds: u64) -> (Arc<Shared>, Runner) {
         let shared = Shared::new(s, None);
         shared.scrollback.store(true, Ordering::Relaxed);
-        shared.history.lock().unwrap().set_limit(1000);
         let mut runner = Runner::new(shared.clone(), egui::Context::default());
         let started = Instant::now();
         while started.elapsed() < Duration::from_millis(milliseconds) {
@@ -352,6 +354,10 @@ mod tests {
         // The trigger is at the time 0, on a rising edge.
         let d = f.ch[0].as_ref().unwrap();
         assert!(f.value_at(d, -3e-5).unwrap() < 1.65 && f.value_at(d, 3e-5).unwrap() > 1.65);
+        // And the capture is marked on what was read: cut out again it is the same.
+        let timeline = shared.timeline.lock().unwrap();
+        let again = timeline.capture(timeline.position(f.seq).unwrap()).unwrap();
+        assert_eq!((again.t0, again.ch[0].as_ref()), (f.t0, Some(d)));
     }
 
     #[test]
@@ -363,7 +369,7 @@ mod tests {
         let f = shared.latest.lock().unwrap().clone().unwrap();
         assert!(f.rolling && !f.triggered);
         assert!(shared.waiting.load(Ordering::Relaxed));
-        assert_eq!(shared.history.lock().unwrap().len(), 0);
+        assert!(shared.timeline.lock().unwrap().marks().is_empty());
     }
 
     #[test]

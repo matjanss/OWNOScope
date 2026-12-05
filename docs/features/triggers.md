@@ -88,6 +88,11 @@ on every line, every field, odd or even fields, or one line by its number.
 pulses imitating sync from the test generator did not trigger it. If you try it, use
 Normal mode, and please report what happens.
 
+**Short pulses:** switch on [peak detect](acquisition.md#acquisition-modes) first.
+Without it a pulse shorter than a sample shows by chance only, and at 5 ms/div and slower
+the [scrollback's trigger](history-testing.md#the-scopes-trigger-and-the-programs) cannot
+catch it reliably, while the scope's own pulse width trigger can (scrollback off).
+
 ## External
 
 Choose **Ext/Multi** as the source to trigger on an edge (rising or falling) of a logic
@@ -125,8 +130,8 @@ changes nothing in the scope's own trigger, which stays as the Regular or Altern
 set it; a line at the top of the tab says what it is, with the mode under it.
 
 The scope captures as it always does (its own trigger still decides where each capture
-sits). Captures that do not match are never shown, counted, logged, mask tested or put
-in the history.
+sits). Captures that do not match are never shown, counted, logged, mask tested or marked
+on the [scrollback strip](history-testing.md#scrollback).
 
 **They catch much less often than a trigger inside the scope would**: what happens
 between two captures is missed, and the program looks at some tens of captures a second.
@@ -157,7 +162,7 @@ The zones stay on the screen while the Software tab is open or the software trig
 - Zones need a trigger point, so there are none in roll mode.
 - The condition is kept between starts and in setups; it always starts switched off.
 
-To search captures you already have instead, see
+To search what you already have instead, see
 [Search](history-testing.md#search).
 
 ## Multi port
@@ -171,8 +176,10 @@ output. "Multi port" under the trigger controls says what it puts out:
 | Pass / fail | High from a capture that fails the [mask test](history-testing.md#mask-test) until the next that passes, and low while no test runs. The program sets it, so it follows a capture by some milliseconds |
 | Level | High or low by the **High** switch, or from a script: `:MULTi:MODE LEVel`, then `:MULTi:LEVel ON` |
 
-**Trigger out** gives no pulses at 5 ms/div and slower while the
-[scrollback](history-testing.md#scrollback) is on.
+**Trigger out gives no pulses at 5 ms/div and slower while the
+[scrollback](history-testing.md#scrollback) is on**, because the program triggers then.
+Switch the scrollback off (Preferences → Scrollback) to have them; at 500 ms/div and
+slower (roll mode) there are none either way.
 
 **The output voltages of the last two have not been measured**; how to set them is known
 from FlorentBR's description only.

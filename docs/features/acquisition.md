@@ -121,7 +121,8 @@ signal gets smeared. Averaging is off in roll mode, with peak detect, with the
 [software trigger](triggers.md#software-triggers) is on.
 
 With the [scrollback](history-testing.md#scrollback) on, timebases from 5 ms/div to
-200 ms/div are read without gaps and triggered by the program.
+200 ms/div are read without gaps and triggered by the program: see
+[what that changes](history-testing.md#the-scopes-trigger-and-the-programs).
 
 ## Roll mode
 

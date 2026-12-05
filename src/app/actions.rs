@@ -4,7 +4,7 @@ use super::tool_window::contents;
 use super::*;
 use crate::autorange::Follow;
 use crate::convert::{FORMATS, Format};
-use crate::lang::tr;
+use crate::lang::{fill, tr};
 
 impl OscApp {
     pub(super) fn auto_set(&mut self) {
@@ -211,10 +211,11 @@ impl OscApp {
                 last.frame.seq = count as u64;
                 self.show_capture(last, path);
                 if count > 1 {
-                    self.shared.history.lock().unwrap().load(frames);
-                    self.viewing = Some(count as u64);
-                    self.message = Some(format!(
-                        "Opened {count} captures. Step through them below; Run goes back to the live signal."
+                    self.shared.timeline.lock().unwrap().load(&frames);
+                    self.show_mark(count - 1);
+                    self.message = Some(fill(
+                        tr("Opened {} captures. Step through them below; Run goes back to the live signal."),
+                        &[&count],
                     ));
                 }
             }
@@ -235,9 +236,7 @@ impl OscApp {
         let triggered = capture.frame.triggered;
         self.frame = Some(Arc::new(capture.frame));
         self.history.clear();
-        self.shared.history.lock().unwrap().clear();
-        self.viewing = None;
-        self.playing = None;
+        self.clear_looking_back();
         self.reset_statistics();
         self.analyzed = None;
         self.analyze();
@@ -257,9 +256,7 @@ impl OscApp {
         // What was captured before the file was opened is old news.
         *self.shared.latest.lock().unwrap() = None;
         // A file's captures don't belong with the live ones.
-        self.shared.history.lock().unwrap().clear();
-        self.viewing = None;
-        self.playing = None;
+        self.clear_looking_back();
         self.shared.single_done.store(false, Ordering::Relaxed);
         self.analysis = Analysis::default();
         self.analyzed = None;

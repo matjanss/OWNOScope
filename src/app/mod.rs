@@ -43,7 +43,6 @@ mod display;
 mod editing;
 mod eye_window;
 mod firmware_dialog;
-mod history_bar;
 mod jitter_window;
 mod keys;
 mod logger_window;
@@ -237,14 +236,15 @@ pub struct Saved {
     /// What the trend window shows.
     trend: trend::TrendOf,
     /// Captures kept for looking back; 0 for none.
-    history_length: usize,
+    /// Memory the scrollback may take, in megabytes.
+    memory_mb: usize,
     /// Keep everything seen, to drag back through while the scope goes on.
     scrollback: bool,
     /// How much time the scrollback's strip shows.
     scroll_span: usize,
     search: crate::search::Query,
     /// Search the capture history, not only the capture on screen.
-    search_history: bool,
+    search_place: crate::search::Place,
     log: crate::logger::Setup,
     mask: mask_window::MaskSetup,
     bode: bode_window::BodeSetup,
@@ -358,11 +358,11 @@ impl Default for Saved {
             logic_trace: true,
             list_bytes: false,
             trend: Default::default(),
-            history_length: crate::history::DEFAULT_LENGTH,
+            memory_mb: crate::timeline::USUAL_MEGABYTES,
             scrollback: true,
             scroll_span: 0,
             search: Default::default(),
-            search_history: true,
+            search_place: Default::default(),
             log: Default::default(),
             mask: Default::default(),
             bode: Default::default(),
@@ -485,7 +485,9 @@ impl Saved {
             s.log.interval = 1.0;
         }
         s.trend.trace = s.trend.trace.min(trend::DELAY);
-        s.history_length = s.history_length.min(*crate::history::LENGTHS.last().unwrap());
+        if !crate::timeline::MEGABYTES.contains(&s.memory_mb) {
+            s.memory_mb = crate::timeline::USUAL_MEGABYTES;
+        }
     }
 }
 
@@ -593,12 +595,13 @@ pub struct OscApp {
     /// What to return to from each area zoomed into.
     zoom_back: Vec<views::Zoomed>,
     history: std::collections::VecDeque<Arc<Frame>>,
-    /// The number of the capture from the history on screen, while looking back.
-    viewing: Option<u64>,
     /// Looking back along the scrollback, and the frames made for it so far.
     scroll: Option<timeline_bar::Scroll>,
     scrolled_frames: u64,
-    /// When the last step of playing the history was taken.
+    /// The dialog that asks which captures to save is open: everything, or what the
+    /// strip shows.
+    save_series: Option<bool>,
+    /// When the last step of playing the captures was taken.
     playing: Option<Instant>,
     /// Captures played per second.
     play_rate: f64,
@@ -846,9 +849,9 @@ impl OscApp {
             opened: None,
             zoom_back: Vec::new(),
             history: Default::default(),
-            viewing: None,
             scroll: None,
             scrolled_frames: 0,
+            save_series: None,
             playing: None,
             play_rate: 10.0,
             show_search: false,
@@ -962,9 +965,7 @@ impl OscApp {
     fn push_settings(&mut self) {
         self.s.settings.sanitize();
         self.push_scrollback();
-        if self.opened.is_none() {
-            self.shared.history.lock().unwrap().set_limit(self.s.history_length);
-        }
+        self.shared.timeline.lock().unwrap().set_limit(self.s.memory_mb << 20);
         let corrections_changed = {
             let mut shared = self.shared.corrections.lock().unwrap();
             let changed = *shared != self.s.correction;
@@ -996,12 +997,6 @@ impl OscApp {
     fn take_frame(&mut self) {
         // An opened capture stays until Run.
         if self.opened.is_some() {
-            return;
-        }
-        if self.st().running {
-            (self.viewing, self.playing) = (None, None);
-        } else if self.viewing.is_some() {
-            // Looking back: a capture still on its way does not take the screen.
             return;
         }
         if self.shared.single_done.swap(false, Ordering::Relaxed) {
@@ -1052,7 +1047,7 @@ impl OscApp {
             return;
         }
         // Everything the history has, so that a peak between two pictures counts too.
-        let mut frames = self.shared.history.lock().unwrap().newer_than(self.held_up_to);
+        let mut frames = self.shared.recent.lock().unwrap().newer_than(self.held_up_to);
         if self.held_up_to == 0 || !frames.iter().any(|f| f.seq == newest.seq) {
             frames = vec![newest.clone()];
         }
@@ -1228,7 +1223,9 @@ impl OscApp {
         self.take_frame();
         self.force_for_level();
         self.rescale_frame();
-        self.play_history(&ctx);
+        self.play_captures(&ctx);
+        self.poll_search(&ctx);
+        self.save_series_dialog(&ctx);
         self.analyze();
         self.update_persistence(&ctx);
         self.update_digital(&ctx);
@@ -1278,7 +1275,6 @@ impl OscApp {
         });
         egui::Panel::bottom("bottom").frame(under).show_separator_line(false).show(ui, |ui| {
             self.timeline_bar(ui);
-            self.history_bar(ui);
             self.bottom_panel(ui);
         });
         // The screen and the views under it are rounded blocks on the window.
@@ -1329,7 +1325,7 @@ fn new_captures(shared: &Shared, newest: &Arc<Frame>, seen: &mut u64) -> Vec<Arc
     if *seen == newest.seq {
         return Vec::new();
     }
-    let mut frames = shared.history.lock().unwrap().newer_than(*seen);
+    let mut frames = shared.recent.lock().unwrap().newer_than(*seen);
     if *seen == 0 || !frames.iter().any(|f| f.seq == newest.seq) {
         frames = vec![newest.clone()];
     }
@@ -2578,15 +2574,24 @@ mod tests {
         app.toggle_run();
         pass(&mut app);
         assert!(app.scroll.is_none());
-        // Switched off, nothing is kept.
+        // Switched off, only captures are kept: there is still something to look at.
         app.s.scrollback = false;
         pass(&mut app);
-        assert!(app.shared.timeline.lock().unwrap().is_empty());
+        app.clear_looking_back();
+        let started = Instant::now();
+        while app.shared.timeline.lock().unwrap().marks().len() < 3 {
+            assert!(started.elapsed().as_secs() < 20);
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            pass(&mut app);
+        }
+        app.step_capture(-1);
+        pass(&mut app);
+        assert!(app.mark_place().is_some());
         app.close();
     }
 
     #[test]
-    fn the_history_is_stepped_through_played_saved_and_opened() {
+    fn captures_are_stepped_through_played_saved_and_opened() {
         let mut app = draw(Saved { statistics: true, ..Saved::default() }, [1360.0, 820.0]);
         let ctx = egui::Context::default();
         let pass = |app: &mut OscApp| {
@@ -2595,19 +2600,31 @@ mod tests {
         };
         app.s.settings.running = false;
         pass(&mut app);
-        let n = app.shared.history.lock().unwrap().len();
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        let n = app.shared.timeline.lock().unwrap().marks().len();
         assert!(n >= 3, "{n}");
         let counted = app.stats.n;
-        app.step_history(-1);
+        app.step_capture(-1);
         pass(&mut app);
-        assert_eq!(app.history_place(), Some((n - 2, n)));
-        let seq = |app: &OscApp, i: usize| app.shared.history.lock().unwrap().get(i).unwrap().seq;
+        assert_eq!(app.mark_place(), Some((n - 2, n)));
+        let seq = |app: &OscApp, i: usize| app.shared.timeline.lock().unwrap().marks()[i].seq;
         assert_eq!(app.frame.as_ref().unwrap().seq, seq(&app, n - 2));
-        app.step_history(-1000);
+        app.step_capture(-1000);
         pass(&mut app);
-        assert_eq!(app.history_place(), Some((0, n)));
+        assert_eq!(app.mark_place(), Some((0, n)));
         // Looking back adds nothing to the statistics.
         assert_eq!(app.stats.n, counted);
+        // Between two captures, one step goes to the next that way.
+        let between = {
+            let t = app.shared.timeline.lock().unwrap();
+            (t.marks()[1].trigger() + t.marks()[2].trigger()) / 2.0
+        };
+        app.look_at(between, None);
+        app.step_capture(1);
+        assert_eq!(app.mark_place(), Some((2, n)));
+        app.look_at(between, None);
+        app.step_capture(-1);
+        assert_eq!(app.mark_place(), Some((1, n)));
         // Playing goes forth to the end and stops there.
         app.play_rate = 1000.0;
         app.playing = Some(Instant::now());
@@ -2617,33 +2634,38 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(2));
             pass(&mut app);
         }
-        assert_eq!(app.history_place(), Some((n - 1, n)));
+        assert_eq!(app.mark_place(), Some((n - 1, n)));
 
         // All of it into a file and back.
-        let text = export::to_series(app.shared.history.lock().unwrap().frames().map(|f| &**f));
+        let (text, times) = {
+            let t = app.shared.timeline.lock().unwrap();
+            let frames: Vec<Frame> = (0..n).filter_map(|i| t.capture(i)).collect();
+            (export::to_series(frames.iter()), frames.iter().map(|f| f.time).collect::<Vec<_>>())
+        };
         let file = std::env::temp_dir().join(format!("ownoscope-series-{}.csv", std::process::id()));
         std::fs::write(&file, text).unwrap();
-        let times: Vec<f64> = app.shared.history.lock().unwrap().frames().map(|f| f.time).collect();
-        app.s.history_length = 0;
         app.open_file(&file);
         let _ = std::fs::remove_file(&file);
         pass(&mut app);
-        assert_eq!(app.history_place(), Some((n - 1, n)));
-        app.step_history(-1);
+        assert_eq!(app.mark_place(), Some((n - 1, n)));
+        app.step_capture(-1);
         pass(&mut app);
         let f = app.frame.clone().unwrap();
         assert!(f.source == SourceKind::File && (f.time - times[n - 2]).abs() < 1e-3);
-        // Run leaves the file and the history behind.
-        app.s.history_length = 100;
+        // Less memory does not shorten a file's captures.
+        app.s.memory_mb = 64;
+        pass(&mut app);
+        assert_eq!(app.shared.timeline.lock().unwrap().marks().len(), n);
+        // Run leaves the file and its captures behind.
         app.toggle_run();
         pass(&mut app);
-        assert!(app.viewing.is_none());
-        assert!(app.shared.history.lock().unwrap().frames().all(|f| f.source == SourceKind::Demo));
+        assert!(app.scroll.is_none() && app.shared.timeline.lock().unwrap().loaded().is_none());
+        assert!(app.shared.timeline.lock().unwrap().marks().iter().all(|m| m.made.source == SourceKind::Demo));
         app.close();
     }
 
     #[test]
-    fn a_search_stops_and_steps_through_its_matches() {
+    fn a_search_steps_through_its_matches() {
         let mut app = draw(Saved::default(), [1360.0, 820.0]);
         let ctx = egui::Context::default();
         let pass = |app: &mut OscApp| {
@@ -2652,33 +2674,43 @@ mod tests {
         };
         app.show_search = true;
         pass(&mut app);
-        app.run_search();
+        let search = |app: &mut OscApp| {
+            app.run_search();
+            let started = Instant::now();
+            while app.searching() {
+                assert!(started.elapsed().as_secs() < 20);
+                std::thread::sleep(std::time::Duration::from_millis(2));
+                pass(app);
+            }
+            pass(app);
+        };
+        app.s.settings.running = false;
         pass(&mut app);
-        let captures = app.shared.history.lock().unwrap().len();
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        search(&mut app);
+        let captures = app.shared.timeline.lock().unwrap().marks().len();
         // The demo's 1 kHz square wave rises once or twice on a 2 ms screen.
-        let n = app.found.matches.len();
-        assert!(!app.st().running && n >= captures, "{n} in {captures}");
+        let n = app.found.hits.len();
+        assert!(n >= captures, "{n} in {captures}");
         assert_eq!(app.found.at, Some(0));
-        assert_eq!(app.history_place().unwrap().0, 0);
+        assert_eq!(app.mark_place().unwrap().0, 0);
         assert!(!app.matches_on_screen().is_empty());
         app.step_match(-1);
         pass(&mut app);
-        assert_eq!((app.found.at, app.history_place().unwrap().0), (Some(n - 1), captures - 1));
+        assert_eq!((app.found.at, app.mark_place().unwrap().0), (Some(n - 1), captures - 1));
         app.step_match(1);
         assert_eq!(app.found.at, Some(0));
         // Readings, and the capture on screen alone.
         for what in [crate::search::What::Reading, crate::search::What::Rarest, crate::search::What::Runt] {
             app.s.search = crate::search::Query { what, max: Some(1.0), ..Default::default() };
-            app.run_search();
-            pass(&mut app);
-            assert_eq!(app.found.matches.is_empty(), app.found.at.is_none());
+            search(&mut app);
+            assert_eq!(app.found.hits.is_empty(), app.found.at.is_none());
         }
-        app.s.search_history = false;
+        app.s.search_place = crate::search::Place::Screen;
         app.s.search = Default::default();
-        app.run_search();
-        pass(&mut app);
+        search(&mut app);
         let seq = app.frame.as_ref().unwrap().seq;
-        assert!(!app.found.matches.is_empty() && app.found.matches.iter().all(|m| m.seq == seq));
+        assert!(!app.found.hits.is_empty() && app.found.hits.iter().all(|h| h.seq == Some(seq)));
         app.close();
     }
 
@@ -2803,12 +2835,15 @@ mod tests {
             pass(&mut app);
         }
         assert_eq!(tested(&app), (0, 1));
-        let failed = app.shared.mask.lock().unwrap().failures[0].seq;
+        let failures = app.failures();
+        assert_eq!(failures.len(), 1);
+        let failed = app.shared.timeline.lock().unwrap().marks()[failures[0]].seq;
         assert_eq!(app.frame.as_ref().unwrap().seq, failed);
-        assert!(app.history_place().is_some());
-        app.show_failures();
+        assert_eq!(app.mark_place().unwrap().0, failures[0]);
+        app.step_capture(-1);
+        app.show_failure();
         pass(&mut app);
-        assert_eq!(app.history_place(), Some((0, 1)));
+        assert_eq!(app.mark_place().unwrap().0, failures[0]);
         app.close();
     }
 

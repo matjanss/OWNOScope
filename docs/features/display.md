@@ -103,7 +103,7 @@ fast edge faint, and a rare glitch shows faintly and then fades away.
 
 It takes the place of persistence and of the live traces; math and reference traces are
 drawn as lines as before. The light holds while stopped and starts again when ranges,
-timebase or trigger point change. Roll mode, looking back through the history, the zoom
+timebase or trigger point change. Roll mode, looking back along the scrollback, the zoom
 window and the XY view (which has [its own phosphor screen](#phosphor-screen)) are
 drawn without it. It lights with the captures the window draws; at the 30 to 45
 captures a second of the VDS1022 that is nearly all, but it is not a scope that sees
@@ -173,8 +173,8 @@ box on top (typing finds the sections that mention a word):
 - **Files**: the folder where file dialogs start.
 - **Auto set**: whether it
   [ignores crosstalk on an idle channel](acquisition.md#crosstalk-between-the-channels).
-- **Scrollback**: switch the [scrollback](history-testing.md#scrollback) on or off, see
-  the memory it uses and clear it.
+- **Scrollback**: switch the [scrollback](history-testing.md#scrollback) on or off, choose
+  how much memory it may take, see how much is in use and clear it.
 - **Computer & remote**: keep the screen awake while the scope runs (stops the computer
   blanking the screen while the scope is connected and not stopped), and
   [remote control](../advanced/remote-control.md).

@@ -1,82 +1,189 @@
 //! The search window: what to look for, the matches, and stepping through them.
 
+use std::sync::atomic::Ordering;
+use std::sync::mpsc;
+use std::time::Duration;
+
 use super::controls::channel_options;
 use super::tool_window::contents;
+use super::trend::span_text;
 use super::*;
-use crate::lang::tr;
-use crate::search::{self, Match, What};
+use crate::lang::{fill, tr};
+use crate::search::{self, Place, What};
+use crate::timeline_search::{self, Hit, Outcome, Progress};
 
 /// The outcome of the last search.
 #[derive(Default)]
 pub(super) struct Found {
-    pub matches: Vec<Match>,
+    pub hits: Vec<Hit>,
     /// The match looked at.
     pub at: Option<usize>,
-    /// How many captures were searched.
-    searched: usize,
+    /// What was gone through, once a search has ended.
+    done: Option<Done>,
+    /// A search of the timeline that is going on.
+    job: Option<Job>,
+}
+
+struct Done {
+    seconds: f64,
+    coarse: f64,
+}
+
+struct Job {
+    progress: Arc<Progress>,
+    result: mpsc::Receiver<Option<Outcome>>,
+}
+
+impl Drop for Job {
+    fn drop(&mut self) {
+        self.progress.cancel.store(true, Ordering::Relaxed);
+    }
 }
 
 impl OscApp {
-    /// Search the capture history, or the capture on screen where there is none.
+    #[cfg(test)]
+    pub(super) fn searching(&self) -> bool {
+        self.found.job.is_some()
+    }
+
+    /// Look for what is asked, where it is asked. The scope goes on.
     pub(super) fn run_search(&mut self) {
-        // The captures must hold still while their matches are looked at.
-        self.s.settings.running = false;
         self.playing = None;
-        let frames: Vec<Arc<Frame>> = {
-            let h = self.shared.history.lock().unwrap();
-            h.frames().cloned().collect()
+        self.found = Found::default();
+        if self.s.search_place == Place::Screen {
+            return self.search_screen();
+        }
+        let (from, to) = match self.s.search_place {
+            Place::Strip => match self.strip_range() {
+                Some(range) => range,
+                None => return self.search_screen(),
+            },
+            _ => (f64::MIN, f64::MAX),
         };
-        let frames = match self.s.search_history && !frames.is_empty() {
-            true => frames,
-            false => self.frame.clone().into_iter().collect(),
-        };
+        if self.shared.timeline.lock().unwrap().is_empty() {
+            return self.search_screen();
+        }
+        let progress = Arc::new(Progress::default());
+        let (done, result) = mpsc::channel();
+        let (shared, own, q) = (self.shared.clone(), progress.clone(), self.s.search);
+        std::thread::spawn(move || {
+            let found = timeline_search::search(&shared.timeline, &q, from, to, &own);
+            let _ = done.send(found);
+        });
+        self.found.job = Some(Job { progress, result });
+    }
+
+    /// The capture on screen alone: it has to hold still while its matches are looked
+    /// at.
+    fn search_screen(&mut self) {
+        if self.scroll.is_none() && self.st().running {
+            let seq = self.frame.as_ref().map_or(0, |f| f.seq);
+            if !self.show_seq(seq) {
+                self.s.settings.running = false;
+            }
+        }
+        let Some(f) = self.frame.clone() else { return };
         let (from, to) = self.span();
-        let refs: Vec<&Frame> = frames.iter().map(|f| &**f).collect();
-        let matches = search::search(&refs, &self.s.search, from, to);
-        self.found = Found { matches, at: None, searched: refs.len() };
-        if !self.found.matches.is_empty() {
+        let matches = search::search(&[&f], &self.s.search, from, to);
+        let marked = self.shared.timeline.lock().unwrap().position(f.seq);
+        let start = self.start_of(&f);
+        let length = f.ch.iter().flatten().map(Vec::len).max().unwrap_or(0) as f64 * f.dt;
+        let hits = matches.into_iter().map(|m| {
+            let (a, b) = m.span.map_or((0.0, length), |(a, b)| (a - f.t0, b - f.t0));
+            Hit { base: start, from: a, to: b, seq: marked.map(|_| f.seq), text: m.text }
+        });
+        self.found.hits = hits.collect();
+        self.found.done = Some(Done { seconds: (to - from).min(length), coarse: 0.0 });
+        self.found.at = (!self.found.hits.is_empty()).then_some(0);
+    }
+
+    /// When the first sample of a frame on screen was taken.
+    fn start_of(&self, f: &Frame) -> f64 {
+        let timeline = self.shared.timeline.lock().unwrap();
+        match timeline.position(f.seq) {
+            Some(i) => timeline.marks()[i].start,
+            None => f.time - f.ch.iter().flatten().map(Vec::len).max().unwrap_or(0) as f64 * f.dt,
+        }
+    }
+
+    /// Take up the outcome of a search that has ended.
+    pub(super) fn poll_search(&mut self, ctx: &egui::Context) {
+        let Some(job) = &self.found.job else { return };
+        let outcome = match job.result.try_recv() {
+            Ok(outcome) => outcome,
+            Err(mpsc::TryRecvError::Empty) => {
+                ctx.request_repaint_after(Duration::from_millis(50));
+                return;
+            }
+            Err(mpsc::TryRecvError::Disconnected) => None,
+        };
+        self.found = Found::default();
+        let Some(outcome) = outcome else { return };
+        self.found.done = Some(Done { seconds: outcome.seconds, coarse: outcome.coarse });
+        self.found.hits = outcome.hits;
+        if !self.found.hits.is_empty() {
             self.show_match(0);
         }
     }
 
     pub(super) fn show_match(&mut self, i: usize) {
-        let Some(m) = self.found.matches.get(i) else { return };
-        let seq = m.seq;
+        let Some(hit) = self.found.hits.get(i) else { return };
+        let (at, to, seq) = (hit.at(), hit.base + hit.to, hit.seq);
+        let whole = matches!(self.s.search.what, What::Reading | What::Rarest);
         self.found.at = Some(i);
-        if self.frame.as_ref().is_some_and(|f| f.seq == seq) && !self.st().running {
+        // The capture it lies in, if that shows it; else the stretch around it.
+        let capture = seq.and_then(|seq| {
+            let timeline = self.shared.timeline.lock().unwrap();
+            let i = timeline.position(seq)?;
+            let m = &timeline.marks()[i];
+            let s = &m.made.settings;
+            let (left, right) = (m.trigger() + s.t_left(), m.trigger() + s.t_right());
+            (at >= left - m.dt && at <= right + m.dt).then_some(seq)
+        });
+        if let Some(seq) = capture {
+            // Not made anew if it is there already: a view of it may have been set.
+            if self.scroll.is_some() && self.frame.as_ref().is_some_and(|f| f.seq == seq) {
+                return;
+            }
+            self.show_seq(seq);
             return;
         }
-        let at = {
-            let h = self.shared.history.lock().unwrap();
-            h.frames().position(|f| f.seq == seq)
-        };
-        match at {
-            Some(at) => self.show_history(at),
-            None => self.message = Some(tr("That capture is no longer kept: search again.").into()),
+        if self.frame.as_ref().is_some_and(|f| Some(f.seq) == seq) && self.shared.timeline.lock().unwrap().is_empty() {
+            return;
+        }
+        let kept = self.shared.timeline.lock().unwrap().span().is_some_and(|(oldest, _)| to >= oldest - 1e-3);
+        match kept {
+            true => self.look_at(if whole { (at + to) / 2.0 } else { at }, None),
+            false => self.message = Some(tr("That is no longer kept: search again.").into()),
         }
     }
 
     /// The next match, or the one before.
     pub(super) fn step_match(&mut self, by: isize) {
-        let n = self.found.matches.len();
+        let n = self.found.hits.len();
         if n > 0 {
             let at = self.found.at.map_or(0, |i| (i as isize + by).rem_euclid(n as isize) as usize);
             self.show_match(at);
         }
     }
 
-    /// The matches in the capture on screen, with whether each is the one looked at.
+    /// The matches in what is on screen, with whether each is the one looked at.
     pub(super) fn matches_on_screen(&self) -> Vec<((f64, f64), bool)> {
-        let Some(f) = self.frame.as_ref().filter(|_| self.show_search && !self.st().running) else {
+        let held = self.scroll.is_some() || !self.st().running;
+        let Some(f) = self.frame.as_ref().filter(|_| self.show_search && held) else {
             return Vec::new();
         };
-        self.found
-            .matches
-            .iter()
-            .enumerate()
-            .filter(|(_, m)| m.seq == f.seq)
-            .filter_map(|(i, m)| Some((m.span?, self.found.at == Some(i))))
-            .collect()
+        if matches!(self.s.search.what, What::Reading | What::Rarest) || self.found.hits.is_empty() {
+            return Vec::new();
+        }
+        let start = self.start_of(f);
+        let length = f.ch.iter().flatten().map(Vec::len).max().unwrap_or(0) as f64 * f.dt;
+        let here = self.found.hits.iter().enumerate().filter_map(|(i, h)| {
+            let shift = h.base - start;
+            let (a, b) = (shift + h.from, shift + h.to);
+            (b >= 0.0 && a <= length).then(|| ((f.t0 + a, f.t0 + b), self.found.at == Some(i)))
+        });
+        here.collect()
     }
 
     pub(super) fn search_window(&mut self, ctx: &egui::Context) {
@@ -95,7 +202,7 @@ impl OscApp {
         let mut q = self.s.search;
         let pal = self.ui_pal();
         let channels = channel_options(&self.s.settings, self.ui_colours());
-        let (mut go, mut step, mut show) = (false, 0, None);
+        let (mut go, mut step, mut show, mut cancel) = (false, 0, None, false);
         contents(ui, |ui| {
             let unit = self.frame.as_ref().map_or("V", |f| f.settings.ch[q.channel.min(1)].unit());
             let question = |ui: &mut Ui| {
@@ -185,14 +292,23 @@ impl OscApp {
                         }
                     }
                     ui_kit::row(ui, pal, tr("Where"), |ui| {
-                        let places =
-                            [(true, RichText::new(tr("Capture history"))), (false, RichText::new(tr("This capture")))];
-                        ui_kit::segmented(ui, pal, &mut self.s.search_history, &places);
+                        let places = [
+                            (Place::Screen, RichText::new(tr("This screen"))),
+                            (Place::Strip, RichText::new(tr("The strip's span"))),
+                            (Place::All, RichText::new(tr("Everything"))),
+                        ];
+                        ui_kit::segmented(ui, pal, &mut self.s.search_place, &places);
                     });
                 });
                 ui.horizontal(|ui| {
-                    go = ui.button(tr("Search")).on_hover_text(tr("Stops the scope")).clicked();
-                    let any = !self.found.matches.is_empty();
+                    if let Some(job) = &self.found.job {
+                        let done = job.progress.done.load(Ordering::Relaxed) as f32 / 1000.0;
+                        ui.add(egui::ProgressBar::new(done).desired_width(180.0).show_percentage());
+                        cancel = ui.button(tr("Cancel")).clicked();
+                        return;
+                    }
+                    go = ui.button(tr("Search")).clicked();
+                    let any = !self.found.hits.is_empty();
                     if ui
                         .add_enabled(any, egui::Button::new("◀"))
                         .on_hover_text(tr("Previous match (Shift N)"))
@@ -203,33 +319,44 @@ impl OscApp {
                     if ui.add_enabled(any, egui::Button::new("▶")).on_hover_text(tr("Next match (N)")).clicked() {
                         step = 1;
                     }
-                    let n = self.found.matches.len();
-                    if self.found.searched > 0 {
-                        let at = self.found.at.map_or(String::new(), |i| format!("{} of ", i + 1));
-                        let more = if n >= search::MAX_MATCHES { " or more" } else { "" };
-                        ui.label(format!(
-                            "{at}{n}{more} match{} in {} capture{}",
-                            if n == 1 { "" } else { "es" },
-                            self.found.searched,
-                            if self.found.searched == 1 { "" } else { "s" }
-                        ));
-                    }
                 });
+                if let Some(done) = &self.found.done {
+                    let n = self.found.hits.len();
+                    let number = if n >= search::MAX_MATCHES { format!("≥ {n}") } else { n.to_string() };
+                    let at = self.found.at.map_or("–".into(), |i| (i + 1).to_string());
+                    ui.label(fill(tr("Match {} of {}, in {} of signal"), &[&at, &number, &span_text(done.seconds)]));
+                    if done.coarse > 0.0 {
+                        let text = fill(
+                            tr("{} left out: the range there is too coarse for these levels, or does not reach them."),
+                            &[&span_text(done.coarse)],
+                        );
+                        ui.label(RichText::new(text).color(pal.demo));
+                    }
+                }
             };
             ui_kit::group(ui, pal, question);
             let height = ui.text_style_height(&egui::TextStyle::Monospace);
-            let h = self.shared.history.lock().unwrap();
+            let timeline = self.shared.timeline.lock().unwrap();
+            let newest = timeline.span().map_or(0.0, |s| s.1);
             egui::ScrollArea::vertical().auto_shrink([false, false]).show_rows(
                 ui,
                 height,
-                self.found.matches.len(),
+                self.found.hits.len(),
                 |ui, rows| {
                     for i in rows {
-                        let m = &self.found.matches[i];
-                        let place = h.frames().position(|f| f.seq == m.seq);
-                        let capture = place.map_or("–".into(), |p| format!("#{}", p + 1));
-                        let at = m.span.map_or(String::new(), |s| format!("at {}", fmt_si(s.0, "s")));
-                        let line = RichText::new(format!("{capture:<6} {at:<16} {}", m.text)).monospace();
+                        let hit = &self.found.hits[i];
+                        // The capture it lies in, or how long ago it was.
+                        let place = hit.seq.and_then(|seq| timeline.position(seq));
+                        let (name, at) = match place {
+                            Some(p) => {
+                                let m = &timeline.marks()[p];
+                                let at = hit.base - m.start + hit.from + m.t0;
+                                (format!("#{}", p + 1), format!("at {}", fmt_si(at, "s")))
+                            }
+                            None => (format!("−{}", span_text((newest - hit.at()).max(0.0))), String::new()),
+                        };
+                        let at = if matches!(q.what, What::Reading | What::Rarest) { String::new() } else { at };
+                        let line = RichText::new(format!("{name:<8} {at:<16} {}", hit.text)).monospace();
                         if ui.selectable_label(self.found.at == Some(i), line).clicked() {
                             show = Some(i);
                         }
@@ -237,6 +364,9 @@ impl OscApp {
                 },
             );
         });
+        if cancel {
+            self.found = Found::default();
+        }
         if q != self.s.search {
             // Matches of another question would mislead.
             self.found = Found::default();

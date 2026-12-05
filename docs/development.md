@@ -60,9 +60,9 @@ still to be tried by hand are in [TESTPLAN.md](../TESTPLAN.md); planned work is 
 | `src/counter.rs`, `src/correction.rs` | Frequency counter; probe and cable correction |
 | `src/eye.rs`, `src/jitter.rs`, `src/power.rs` | Eye diagram, jitter, power |
 | `src/decode.rs`, `src/decode/` | Logic levels and the protocol decoders |
-| `src/history.rs`, `src/search.rs`, `src/mask.rs`, `src/logger.rs` | Capture history, search, mask test, logger |
+| `src/search.rs`, `src/timeline_search.rs`, `src/mask.rs`, `src/logger.rs` | Search (one capture; the whole timeline), mask test, logger |
 | `src/stream.rs` | Recording every sample: joining the blocks, the file |
-| `src/timeline.rs`, `src/acquisition/live.rs` | The scrollback: what was seen, and reading without gaps for it |
+| `src/timeline.rs`, `src/acquisition/live.rs`, `src/recent.rs` | The scrollback: what was seen with the captures marked on it, reading without gaps for it, and a short queue of new captures |
 | `src/formula.rs` | Math expressions |
 | `src/persistence.rs`, `src/phosphor.rs` | Persistence; the light of the XY phosphor screen and the digital phosphor |
 | `src/export.rs`, `src/convert.rs`, `src/report.rs`, `src/picture.rs` | Capture files, export, test report, SVG drawing |

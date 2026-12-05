@@ -199,7 +199,7 @@ impl OscApp {
             self.bode.held_up_to = 0;
         }
         // Everything the history has, not only what reached the screen.
-        let mut frames = self.shared.history.lock().unwrap().newer_than(self.bode.held_up_to);
+        let mut frames = self.shared.recent.lock().unwrap().newer_than(self.bode.held_up_to);
         if self.bode.held_up_to == 0 || !frames.iter().any(|f| f.seq == newest.seq) {
             frames = vec![newest.clone()];
         }

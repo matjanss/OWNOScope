@@ -216,7 +216,7 @@ shot("decode-list", ["clear", "uart 1 9600 8N1 48 65 6c 6c 6f 21", "run period=2
 shot("decode-i2c-bus", ["clear", "i2c 50 w 00 a5 ff", "run period=2ms"], {"decode_on": True, "protocol": "I2c", "settings": {"tdiv": 5e-5}}, crop=SCREEN)
 
 # ---- Testing, logging, maintenance ----
-shot("search", ["clear", "pulse 1 20us 100us count=3", "pulse 1 5us 100us", "run period=2ms"], {"history_length": 100, "settings": {"tdiv": 1e-4}}, views="search", crop=(30, 48, 430, 490))
+shot("search", ["clear", "pulse 1 20us 100us count=3", "pulse 1 5us 100us", "run period=2ms"], {"settings": {"tdiv": 1e-4}}, views="search", crop=(30, 48, 430, 490))
 shot("mask", ["square 1 1k"], {"settings": {"tdiv": 2e-4}}, views="mask", crop=(35, 53, 410, 506))
 shot("logger", ["square 1 1k"], {"settings": {"tdiv": 2e-4}}, views="logger", crop=(33, 53, 608, 298))
 shot(

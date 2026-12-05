@@ -4,7 +4,7 @@ use super::controls::channel_options;
 use super::tool_window::contents;
 use super::*;
 use crate::lang::{fill, tr};
-use crate::mask::{Envelope, KEPT_FAILURES, Zone};
+use crate::mask::{Envelope, Zone};
 
 /// How the next mask is made.
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
@@ -69,23 +69,29 @@ impl OscApp {
         // Before the capture thread is let go again, it has to know that it is stopped.
         self.push_settings();
         self.shared.mask.lock().unwrap().halted = None;
-        self.viewing = Some(f.seq);
-        self.frame = Some(f);
-        self.analyzed = None;
+        self.show_seq(f.seq);
+        if self.scroll.is_none() {
+            self.frame = Some(f);
+            self.analyzed = None;
+        }
         self.show_mask = true;
         self.message = Some(tr("The mask test stopped the scope on a failing capture.").into());
     }
 
-    /// Look at the failing captures that were kept, as the capture history.
-    pub(super) fn show_failures(&mut self) {
-        let failures: Vec<Arc<Frame>> = self.shared.mask.lock().unwrap().failures.iter().cloned().collect();
-        if failures.is_empty() {
-            return;
+    /// The failing captures still on the timeline, as places among its marks.
+    pub(super) fn failures(&self) -> Vec<usize> {
+        let timeline = self.shared.timeline.lock().unwrap();
+        timeline.marks().iter().enumerate().filter(|(_, m)| m.flags.failed).map(|(i, _)| i).collect()
+    }
+
+    /// Look at the failing capture before the one on screen, or at the newest.
+    pub(super) fn show_failure(&mut self) {
+        let failures = self.failures();
+        let here = self.scroll.as_ref().and(self.mark_place()).map(|p| p.0);
+        let before = failures.iter().rev().find(|&&i| here.is_none_or(|at| i < at));
+        if let Some(&i) = before.or(failures.last()) {
+            self.show_mark(i);
         }
-        self.s.settings.running = false;
-        self.push_settings();
-        self.shared.history.lock().unwrap().load(failures);
-        self.show_history(0);
     }
 
     /// The limits and zones on the screen.
@@ -246,13 +252,10 @@ impl OscApp {
                     ))
                     .monospace(),
                 );
-                let kept = test.failures.len();
+                let kept = self.failures().len();
                 failures = ui
                     .add_enabled(kept > 0, egui::Button::new(fill(tr("Look at the failures ({})"), &[&kept])))
-                    .on_hover_text(fill(
-                        tr("The newest {} become the capture history; stops the scope"),
-                        &[&KEPT_FAILURES],
-                    ))
+                    .on_hover_text(tr("Shows the newest, then at each click the one before"))
                     .clicked();
                 ui.label(
                     RichText::new(tr("Only triggered captures are judged: use a trigger that holds the signal still."))
@@ -267,7 +270,7 @@ impl OscApp {
             self.make_mask();
         }
         if failures {
-            self.show_failures();
+            self.show_failure();
         }
     }
 }

@@ -57,13 +57,15 @@ on FreeBSD.
   for thresholds and trigger levels (a spike must not move them);
   `src/persistence.rs` counts behind persistence
 - `src/stream.rs` gapless recording (joining roll blocks, the file; the capture thread
-  drives it); `src/timeline.rs` the scrollback's samples (pure) and
+  drives it); `src/timeline.rs` the only store for looking back: samples, and captures as
+  marks on them (pure) and
   `src/acquisition/live.rs`, which reads without gaps for it up to 100 kS/s and triggers
   in the program (`Shared::scrollback`: only the window switches it on);
   `src/app/timeline_bar.rs` its strip; `src/counter.rs`, `src/correction.rs` frequency counter, probe correction
-- `src/history.rs`, `src/search.rs`, `src/mask.rs`, `src/logger.rs`, `src/charge.rs` (charge counting; the
+- `src/search.rs`, `src/timeline_search.rs` (search over the timeline, in a thread), `src/recent.rs` (a short
+  queue of new captures), `src/mask.rs`, `src/logger.rs`, `src/charge.rs` (charge counting; the
   capture thread feeds it every sample where it reads without gaps) pure parts of those
-  features; the capture thread feeds history, mask test and logger so none misses a
+  features; the capture thread feeds timeline, mask test and logger so none misses a
   capture while the window is idle; `src/capture.rs` `--capture`; `src/awake.rs`,
   `src/beep.rs`
 - `src/softtrig.rs` triggers made in software (the capture thread drops captures that
@@ -96,7 +98,7 @@ on FreeBSD.
 - `src/app/` window: `screen.rs` plot, `panes.rs` how a split screen is shared out, `controls.rs` side panel, `corner.rs` (the icons
   and popups of settings in the corners of the screen and views; `OWNOSCOPE_POPUP=name`
   opens one for a picture), `spectrum_settings.rs`, `readouts.rs`, `decoding.rs`, `toolbar.rs`, `display.rs`, `references.rs`,
-  `trend.rs`, `history_bar.rs`, `search_window.rs`, `mask_window.rs`, `logger_window.rs`,
+  `trend.rs`, `timeline_bar.rs` (the one strip for looking back), `search_window.rs`, `mask_window.rs`, `logger_window.rs`,
   `spectrogram_window.rs`, `eye_window.rs`, `jitter_window.rs`, `power_window.rs`,
   `tool_window.rs` (views as system windows drawn by themselves, reaching the program
   through the `Shell`'s lock; inside the main window in tests),
@@ -140,7 +142,8 @@ commands over USB serial; commands in its README. In that folder: `pio test -e n
   belong to the PSRAM.
 - Uploaded and checked 2026-11-29; uploaded again 2026-11-30 with the `can`, `lin` and
   `onewire` commands, and on 2026-12-03 with room for patterns of 4000 changes.
-- `--bench` has 162 tests (about 10 min; 161 passed on 2026-12-05, "probe corners" failed once and passed alone. On 2026-12-04 one failure was the
+- `--bench` has 163 tests (about 10 min; all passed after run 40 on 2026-12-05. Before that
+  161 of 162, "probe corners" failed once and passed alone. On 2026-12-04 one failure was the
   "ps2" case's own expected text, fixed and passed alone). "scpi over tcp" (CH2 Vpp) and
   once "auto ranging" are marginal.
   With a probe off the generator (once on the probe compensation output) the cases of

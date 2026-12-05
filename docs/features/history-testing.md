@@ -1,6 +1,6 @@
-# History, search and mask test
+# Scrollback, search and mask test
 
-[Manual](../README.md) › History, search and mask test
+[Manual](../README.md) › Scrollback, search and mask test
 
 The program keeps what went by, finds events in them, and can judge each
 one against limits. Together they answer: *what happened just now*, *where is the odd
@@ -8,92 +8,123 @@ one*, and *does it ever go wrong*.
 
 ## Scrollback
 
-Everything the scope has seen is kept on one line of time, shown as a strip under the
-screen. **Drag along the strip** to look back while the scope goes on measuring. The
-screen, with its readings, cursors, zoom, spectrum and decoding, then shows that moment,
-and says how far back it is. **Back to live** returns.
+What the scope has seen is kept on one line of time, shown as a strip under the screen.
+It is the only place to look back at: captures, the signal between them, search and
+series files all work from it.
 
-- **◀ ▶** step by half a screen, or from one capture to the next.
-- The list at the left sets how much time the strip shows: 10 s, 1 min, 5 min or all.
-  The mouse wheel over the strip changes it too; a sideways wheel moves along.
+- **Faster than 5 ms/div** the strip holds the captures, with the time between them that
+  no capture saw left empty.
 - **At 5 ms/div and slower** (up to 100 000 samples per second) the signal is read
-  without gaps, so the strip is a continuous trace, also while nothing triggers in
-  Normal mode. **Faster than that** the strip holds the captures, with the time between
-  them that no capture saw left empty.
-- A change of settings does not clear it. Each stretch keeps the ranges it was made
-  with, and is drawn on the screen as it is set now. A stretch read without gaps
-  follows the time/div you choose while looking back; a capture is shown as it was taken.
-  The scope follows that choice too.
-- The samples are kept as taken, in memory only, 256 MB at most: about 20 minutes of two
-  channels at 100 kS/s. Then the oldest leave. Filters and probe correction are applied
-  again when you look back; averaging is not.
+  without gaps, so the strip is a continuous trace, also while nothing triggers in Normal
+  mode. The captures are marks on it. The program then triggers, not the scope:
+  [see what that changes](#the-scopes-trigger-and-the-programs).
+- **With the scrollback switched off** only captures are kept, at every timebase: those
+  the screen was given, with the time between them empty.
+
+**To look back,** drag along the strip, or step through the captures. The scope goes on
+measuring (press **Stop** if it should not). The screen, with its readings, cursors,
+zoom, spectrum and decoding, then shows that moment. **Back to live** returns.
+
+| On the strip's line | Does |
+| --- | --- |
+| The list at the left | How much time the strip shows: 10 s, 1 min, 5 min or all. The mouse wheel over the strip changes it too; a sideways wheel moves along |
+| \|◀ ◀ ▶ ▶\| | First, previous, next and last capture; PgUp and PgDn step too. Where nothing is marked, half a screen at a time |
+| n of N | Which capture is on screen. Between two captures: – |
+| Play | Goes through the captures at 2 to 30 a second |
+| Search… | [Finds events](#search) |
+| Save series… | Writes captures to one CSV file: **what the strip shows**, or everything |
+| Open series… | Reads such a file. The strip then holds the file's captures and nothing else; **Run** starts a fresh strip |
+| Clear | Empties the strip |
+
+Under it stands how far back the screen is and when that was, the time since the capture
+before, how many captures a second the shown stretch holds and what share of its time
+they saw. The scope does not look between captures: that is the **dead time** (without a
+continuous trace, what happened then is lost). Small marks on the strip show captures that
+failed the [mask test](#mask-test) (red) and those the
+[software trigger](triggers.md#software-triggers) caught.
+
+- A change of settings does not clear the strip. Each stretch keeps the ranges, filters
+  and probe correction it was made with, and is drawn on the screen as it is set now. A
+  continuous stretch follows the time/div you choose while looking back; a capture is
+  shown as it was taken. The scope follows that choice too.
+- The samples are kept as taken, 8 bits each, and filters and high resolution are applied
+  again when you look back. An averaged capture keeps its average beside the samples.
+- **Memory:** 256 MB unless you choose otherwise (**Preferences → Scrollback**: 64 MB to
+  2 GB). When it is full the oldest leaves. 256 MB hold about 20 minutes of two channels
+  read without gaps at 100 kS/s, or some 20 000 fast captures. Averaged captures take
+  about twice as much.
 - Stop leaves it in place; Run goes back to live. Auto set, self-test and Bode sweeps do
-  too. Closing the program, or opening a file, does not save it (an opened file hides
-  the strip). To keep a moment, look back to it and [save the capture](files.md).
+  too. Closing the program does not save it: save a series, or look back to a moment and
+  [save the capture](files.md). Opening a file clears it.
 - With the sound input only its captures are kept, not the moving roll-mode trace.
+- Captures the [software trigger](triggers.md#software-triggers) turns down are not
+  marked. With the scrollback on their samples are kept all the same.
+- In roll mode captures are marked where a trigger is found: in Normal and Single mode,
+  and with a software trigger. In Auto mode the trace is continuous and has no marks.
 
-**Preferences → Scrollback** switches it off, shows the memory in use and clears it.
+**Preferences → Scrollback** switches it off, sets the memory, shows how much is in use
+and clears it.
 
-### Reading without gaps
+## The scope's trigger and the program's
 
-At 5 ms/div and slower the scrollback changes how the scope is used:
+Faster than 5 ms/div the scope triggers, as in any oscilloscope. At 5 ms/div and slower
+the scrollback makes the program read every sample and look for the trigger itself. Each
+is better at some things. **Switching the scrollback off** gives the scope's trigger back
+at every timebase down to 200 ms/div.
 
-- The program triggers, not the scope: edge, pulse width, slope and holdoff work as
-  before, down to what one sample can show. With the external trigger, video trigger or
-  alternate trigger the scope is used as with the scrollback off, and the strip holds
-  captures with gaps.
-- The multi port gives **no trigger pulses**.
-- In Normal and Single mode the trace moves until the first trigger.
-- After a change of ranges or timebase the screen needs a screen's length of time to
-  fill again.
+| | The scope's trigger | The program's trigger (scrollback, 5 ms/div and slower) |
+| --- | --- | --- |
+| The signal between captures | Not looked at | Kept without gaps, to look back at and search |
+| Events close together | Missed while a capture is fetched | None missed that is a screen's record apart; in Normal mode each is shown in turn |
+| Pulses shorter than a sample (10 µs at 5 ms/div, 100 µs at 50 ms/div) | The **pulse width** trigger catches them, though the trace mostly does not show them. The edge trigger: unreliable on screen | Caught only by chance |
+| The same with **peak detect** | Every one caught | Every one caught |
+| [Multi port](triggers.md#multi-port) trigger pulses | Given | **None** |
+| In Normal and Single mode before the first trigger | The screen waits | The trace moves |
+| After changing ranges or timebase | At once | The screen needs its own length of time to fill again |
+| A slow or busy computer | Fewer captures a second | Gaps in the strip, where the samples cannot be fetched in time (about 35 ms at 100 kS/s) |
 
-Switch the scrollback off if any of this is in the way. Where the computer cannot fetch
-the samples in time (about 35 ms at 100 kS/s) the strip shows a gap.
+**For short pulses, first switch on [peak detect](acquisition.md#acquisition-modes).**
+With it both triggers caught every pulse down to 200 ns (measured at 5 and 50 ms/div).
+Switch the scrollback off if you cannot use peak detect (it does not average) and must
+catch pulses shorter than a sample, or if you need the multi port's trigger pulses.
 
-## Capture history
-
-Apart from the scrollback, the program keeps a list of single captures, for search,
-series files and the views that collect over captures.
-
-The newest captures are kept with their times: 500 unless you choose otherwise (about
-20 MB). In the **Capture history** box, **Keep** offers none, 100, 500, 1000, 5000 or
-10 000.
-
-**To look back:** press **Stop**. A history bar appears under the screen. Step with its
-buttons, the slider or PgUp / PgDn, or press **Play**. It shows when each capture was
-taken, the time since the one before, and how much of that time went unseen. Zoom,
-cursors, readings, spectrum and decoding work on any of them.
-
-- The box also shows how many captures a second arrive and what share of the time they
-  cover. The scope does not look between captures: that is the **dead time**.
-- A change of ranges or timebase starts the list again, so that all captures can be
-  compared. A moving roll-mode trace is not a capture.
-- With **Normal** triggering only triggered captures are kept: each is one event, much
-  like segmented memory, but with dead time between them.
-- **Save series…** writes all kept captures to one CSV file; **Open series…** (or
-  **Open** → Open capture) reads it back.
-- **Clear** empties the list. It is gone when the program closes unless saved.
+- The external trigger, the video trigger and alternate trigger are the scope's own: with
+  them it is used as with the scrollback off, and the strip holds captures with gaps.
+- At 500 ms/div and slower (roll mode) the program triggers either way, and the scope
+  gives no trigger pulses.
+- Edge, pulse width, slope and holdoff work with both, down to what one sample can show.
 
 ## Search
 
 ![The search window.](../images/search.png)
 
-**Search…** (in the Capture history card) finds events in the kept captures or in the one on
-screen. It stops the scope.
+**Search…** finds events in what is kept. The scope goes on measuring.
 
 | Look for | Finds | You set |
 | --- | --- | --- |
 | Edge | Rising, falling or either | Level |
 | Pulse | Positive or negative pulses longer than, about or shorter than a width | Level, width |
 | Runt | Pulses that cross one level and come back without reaching the other | Two levels |
-| Reading outside limits | Captures whose reading lies below or above a limit | The reading, limits |
-| Rarest values | The 10 captures whose reading is most unusual | The reading |
+| Reading outside limits | Where a reading lies below or above a limit | The reading, limits |
+| Rarest values | The 10 places whose reading is most unusual | The reading |
 
-Choose the **channel**, and **where** to look (capture history or this capture). Levels
-can be taken from the signal automatically: its two levels, as for the decoder's
-[thresholds](decoding.md#thresholds). Press **Search**. Matches are listed and
+Choose the **channel**, and **where** to look: **this screen**, **the strip's span** (the
+usual choice) or **everything** kept. Levels can be taken from the signal automatically:
+its two levels, as for the decoder's [thresholds](decoding.md#thresholds). Press
+**Search**. A long search shows its progress and can be cancelled. Matches are listed and
 marked on the screen; step through them with N and Shift N. Up to 10 000 are listed.
-With "Measure between them" on, only that stretch of each capture is searched.
+
+- **Edges, pulses and runts** are looked for in every sample kept: in the continuous
+  stretches between the captures too, and on the screen of each capture.
+- **Readings and rarest values** are taken at the captures, and where a continuous stretch
+  has none, screen by screen.
+- At a capture that was averaged the average is searched. Between captures the filtered
+  samples as taken are all there is: they are **noisier**, so a search for small runts or
+  rare readings can find noise there.
+- What was recorded with other ranges is compared in volts. Where a range is too coarse
+  for the levels, or does not reach them, that time is left out and the window says how
+  much.
+- With "Measure between them" on, **This screen** searches only that stretch.
 
 **Tip:** if you do not know what the fault looks like, search for the rarest values of
 the period, width or Vpp.
@@ -116,9 +147,10 @@ for production checks, or to leave the scope watching for a fault.
 6. Choose **Stop on a failure** and **Beep on a failure** as you wish.
 7. Press **Start test**.
 
-The window shows PASS or FAIL with the counts and the share of failures. **Look at the
-failures** puts the newest 200 failing captures in the capture history and stops the
-scope. "Reset counts" starts counting again; "Remove the mask" deletes the limits.
+The window shows PASS or FAIL with the counts and the share of failures. The failing
+captures are marked red on the [strip](#scrollback); **Look at the failures** shows the
+newest, and each further click the one before. "Reset counts" starts counting again;
+"Remove the mask" deletes the limits.
 
 The result can also drive the
 [multi port](triggers.md#multi-port) as a pass/fail signal, and is part of the

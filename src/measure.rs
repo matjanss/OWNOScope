@@ -176,37 +176,36 @@ impl Metric {
     }
 }
 
+/// Finds crossings in samples that come in parts.
+#[derive(Default, Clone, Copy)]
+pub struct Crossings {
+    last: Option<f32>,
+    armed: bool,
+}
+
+impl Crossings {
+    /// Take the next sample. Where it crosses `level` going `slope`, how far from the
+    /// sample before it to this one the crossing lies, 0 to 1.
+    pub fn push(&mut self, b: f32, level: f32, hyst: f32, slope: Slope) -> Option<f64> {
+        let a = self.last.replace(b)?;
+        let (beyond, crosses) = match slope {
+            Slope::Rising => (a < level - hyst, a < level && b >= level),
+            Slope::Falling => (a > level + hyst, a > level && b <= level),
+        };
+        self.armed |= beyond;
+        (self.armed && crosses).then(|| {
+            self.armed = false;
+            ((level - a) / (b - a)).clamp(0.0, 1.0) as f64
+        })
+    }
+}
+
 /// Times (relative to the trigger) of crossings of `level` with hysteresis.
 pub fn edges(d: &[f32], t0: f64, dt: f64, level: f64, hyst: f64, slope: Slope) -> Vec<f64> {
     let (level, hyst) = (level as f32, hyst as f32);
-    let mut out = Vec::new();
-    let mut armed = false;
-    for i in 1..d.len() {
-        let (a, b) = (d[i - 1], d[i]);
-        match slope {
-            Slope::Rising => {
-                if a < level - hyst {
-                    armed = true;
-                }
-                if armed && a < level && b >= level {
-                    let f = ((level - a) / (b - a)).clamp(0.0, 1.0) as f64;
-                    out.push(t0 + ((i - 1) as f64 + f) * dt);
-                    armed = false;
-                }
-            }
-            Slope::Falling => {
-                if a > level + hyst {
-                    armed = true;
-                }
-                if armed && a > level && b <= level {
-                    let f = ((a - level) / (a - b)).clamp(0.0, 1.0) as f64;
-                    out.push(t0 + ((i - 1) as f64 + f) * dt);
-                    armed = false;
-                }
-            }
-        }
-    }
-    out
+    let mut found = Crossings::default();
+    let places = d.iter().enumerate();
+    places.filter_map(|(i, &v)| found.push(v, level, hyst, slope).map(|f| t0 + (i as f64 - 1.0 + f) * dt)).collect()
 }
 
 /// Voltage readings always; timing readings only when the swing reaches `min_swing`.
