@@ -1,6 +1,7 @@
 //! The scope screen: grid, traces, markers and mouse handling.
 
 use super::corner::{self, Corner};
+use super::display::TraceStyle;
 use super::panes::{self, Pane};
 use super::theme::RADIUS_CARD;
 use super::*;
@@ -869,12 +870,14 @@ pub(super) fn math_label(m: MathOp) -> &'static str {
 }
 
 /// Screen points for one trace: decimated (min/max per pixel) when dense,
-/// sin(x)/x interpolated when sparse.
+/// when sparse joined by straight lines or sin(x)/x interpolated, as `style` says.
+/// Peak detect's samples are pairs of lowest and highest, not points of a curve:
+/// they are never interpolated so.
 pub(super) fn trace_points(
     f: &Frame,
     d: &[f32],
-    tl: f64,
-    right: f64,
+    style: TraceStyle,
+    (tl, right): (f64, f64),
     plot: Rect,
     t_to_x: &dyn Fn(f64) -> f32,
     v_to_y: impl Fn(f64) -> f32,
@@ -917,7 +920,7 @@ pub(super) fn trace_points(
                 pts.push(pos2(x, v_to_y(second as f64)));
             }
         }
-    } else if n * 4 < w && d[a..b].iter().all(|v| v.is_finite()) {
+    } else if n * 4 < w && style != TraceStyle::Linear && !f.settings.peak() && d[a..b].iter().all(|v| v.is_finite()) {
         // sin(x)/x reconstruction for very few samples on screen
         let steps = (w / n.max(1)).clamp(4, 128);
         let half = 12i64;
@@ -1039,6 +1042,47 @@ const FLAG: egui::Vec2 = vec2(20.0, 18.0);
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::settings::Acquire;
+
+    /// The line drawn for eight samples of a clean step on a wide plot: how far it
+    /// goes beyond the samples' own values, and its number of points.
+    fn step(style: TraceStyle, settings: Settings) -> (f32, usize) {
+        let d = vec![0.0f32, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0];
+        let f = Frame {
+            dt: 10e-9,
+            t0: 0.0,
+            ch: [Some(d.clone()), None],
+            hw_freq: [None, None],
+            triggered: true,
+            rolling: false,
+            source: SourceKind::Demo,
+            seq: 0,
+            time: 0.0,
+            settings,
+            unprocessed: [None, None],
+            overload: [false; 2],
+        };
+        let plot = Rect::from_min_size(Pos2::ZERO, vec2(800.0, 400.0));
+        let pts = trace_points(&f, &d, style, (0.0, 70e-9), plot, &|t| (t / 70e-9) as f32 * 800.0, |v| v as f32);
+        let beyond = pts.iter().map(|p| (p.y - 1.0).max(-p.y)).fold(0.0, f32::max);
+        (beyond, pts.len())
+    }
+
+    #[test]
+    fn only_sin_x_over_x_overshoots_and_never_with_peak_detect() {
+        let (beyond, points) = step(TraceStyle::Sinc, Settings::default());
+        assert!(beyond > 0.05 && points > 100, "{beyond} {points}");
+        assert_eq!(step(TraceStyle::Linear, Settings::default()), (0.0, 8));
+        let peak = Settings { acquire: Acquire::Peak, ..Settings::default() };
+        assert!(peak.peak());
+        assert_eq!(step(TraceStyle::Sinc, peak), (0.0, 8));
+    }
+
+    #[test]
+    fn samples_are_marked_once_they_are_far_apart() {
+        assert!(!super::super::display::marked(4.0));
+        assert!(super::super::display::marked(40.0));
+    }
 
     /// A box of changing values keeps its size: trailing spaces count.
     #[test]

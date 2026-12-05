@@ -4,6 +4,7 @@
 
 use std::time::{Duration, Instant};
 
+use super::display::TraceStyle;
 use super::display::{View, heat};
 use super::screen::trace_points;
 use super::*;
@@ -124,7 +125,7 @@ impl OscApp {
             for c in 0..2 {
                 if let (true, Some(d)) = (self.st().ch[c].on, &f.ch[c]) {
                     let st = *self.st();
-                    expose(&mut self.digital.channels[c], &f, d, &st, c, self.s.dots);
+                    expose(&mut self.digital.channels[c], &f, d, &st, c, self.s.traces);
                 }
             }
             self.digital.added = Some(f.seq);
@@ -233,7 +234,8 @@ impl OscApp {
 /// Let the beam draw a capture's trace of channel `c` once. A level trace across the
 /// whole screen gives each pixel it passes one unit of light, whatever the timebase;
 /// a steep edge shares as little over many pixels.
-fn expose(p: &mut Phosphor, f: &Frame, d: &[f32], st: &Settings, c: usize, dots: bool) {
+fn expose(p: &mut Phosphor, f: &Frame, d: &[f32], st: &Settings, c: usize, style: TraceStyle) {
+    let dots = style == TraceStyle::Dots;
     let (tl, t_right) = (st.t_left(), st.t_right());
     let area = Rect::from_min_size(Pos2::ZERO, vec2(COLS as f32, ROWS as f32));
     let t_to_x = |t: f64| ((t - tl) / (t_right - tl)) as f32 * area.width();
@@ -244,7 +246,7 @@ fn expose(p: &mut Phosphor, f: &Frame, d: &[f32], st: &Settings, c: usize, dots:
     // Few samples are joined as the screen joins them; many are taken as they are,
     // since each stands for the same time.
     let points: Vec<Pos2> = if !dots && range.len() * 4 < COLS {
-        trace_points(f, d, tl, t_right, area, &t_to_x, v_to_y)
+        trace_points(f, d, style, (tl, t_right), area, &t_to_x, v_to_y)
     } else {
         range.map(|i| pos2(t_to_x(f.t0 + i as f64 * f.dt), v_to_y(d[i] as f64))).collect()
     };

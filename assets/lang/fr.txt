@@ -2818,3 +2818,9 @@ Valeur décodée
 
 Errors
 Erreurs
+
+Smooth curves between samples. On very fast edges they add some overshoot of their own
+Des courbes lisses entre les échantillons. Sur les fronts très rapides, elles ajoutent un peu de dépassement de leur fait
+
+Straight lines from sample to sample
+Des droites d’un échantillon à l’autre

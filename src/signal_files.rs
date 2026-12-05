@@ -6,7 +6,7 @@ use std::io::{Read as _, Write as _};
 
 use crate::acquisition::{Frame, SourceKind};
 use crate::export::Capture;
-use crate::settings::{HDIVS, Name, Settings, TDIV, VDIV, VDIVS};
+use crate::settings::{Acquire, HDIVS, Name, Settings, TDIV, VDIV, VDIVS};
 
 /// The most samples a channel takes from a file; the rest is left out.
 pub const MOST_SAMPLES: usize = 4_000_000;
@@ -30,6 +30,8 @@ pub fn capture(signal: Signal, fallback: Settings) -> Result<Capture, String> {
     }
     let duration = len as f64 * signal.dt;
     let mut s = fallback;
+    // One value for each time, whatever the scope is set to now.
+    s.acquire = Acquire::Sample;
     let fits = |&t: &f64| t * HDIVS >= duration * 0.999;
     s.tdiv_idx = TDIV.iter().position(fits).unwrap_or(TDIV.len() - 1);
     s.hpos = 0.5;

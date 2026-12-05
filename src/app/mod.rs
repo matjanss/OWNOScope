@@ -109,8 +109,11 @@ pub struct Saved {
     persist: Persist,
     /// Colour the persistence by how often the signal passes.
     graded: bool,
-    /// Draw samples as dots instead of lines.
-    dots: bool,
+    /// How traces are drawn from their samples.
+    traces: display::TraceStyle,
+    /// Versions before the linear traces kept only a switch for dots.
+    #[serde(rename = "dots", skip_serializing)]
+    old_dots: bool,
     /// The digital phosphor of the scope screen: on, how long it glows in seconds,
     /// how bright, and its colours.
     dpo: bool,
@@ -277,7 +280,8 @@ impl Default for Saved {
             old_persistence: false,
             persist: Persist::Off,
             graded: false,
-            dots: false,
+            traces: Default::default(),
+            old_dots: false,
             dpo: false,
             dpo_decay: 0.5,
             dpo_bright: 1.0,
@@ -402,6 +406,9 @@ impl Saved {
         s.cursor_ch = s.cursor_ch.min(MATH_CURSOR);
         if std::mem::take(&mut s.old_persistence) && s.persist == Persist::Off {
             s.persist = Persist::Recent;
+        }
+        if std::mem::take(&mut s.old_dots) {
+            s.traces = display::TraceStyle::Dots;
         }
         if let Persist::Seconds(t) = s.persist
             && !(t.is_finite() && t > 0.0)
@@ -1817,14 +1824,15 @@ mod tests {
     #[test]
     fn persistence_and_dots_draw_and_collect_captures() {
         let size = [1360.0, 820.0];
-        for (persist, graded, dots) in [
-            (Persist::Recent, true, false),
-            (Persist::Seconds(5.0), false, true),
-            (Persist::Seconds(0.5), true, false),
-            (Persist::Infinite, true, true),
-            (Persist::Recent, false, true),
+        use display::TraceStyle::{Dots, Linear, Sinc};
+        for (persist, graded, traces) in [
+            (Persist::Recent, true, Sinc),
+            (Persist::Seconds(5.0), false, Dots),
+            (Persist::Seconds(0.5), true, Linear),
+            (Persist::Infinite, true, Dots),
+            (Persist::Recent, false, Dots),
         ] {
-            let s = Saved { persist, graded, dots, grid: 2.0, zoom: true, ..Saved::default() };
+            let s = Saved { persist, graded, traces, grid: 2.0, zoom: true, ..Saved::default() };
             let app = draw(s, size);
             let raster = &app.screen.raster;
             if persist == Persist::Recent {
@@ -1926,7 +1934,7 @@ mod tests {
             app.s.settings.ch[0].vdiv_idx -= 1;
             pass(&mut app);
             assert!(app.digital.light() > 0.0 && app.digital.light() < held);
-            app.s.dots = true;
+            app.s.traces = display::TraceStyle::Dots;
             pass(&mut app);
             assert!(app.digital.light() > 0.0);
             app.s.dpo = false;
@@ -1935,6 +1943,22 @@ mod tests {
             assert!(app.uses_raster());
             app.close();
         }
+    }
+
+    #[test]
+    fn the_old_dots_switch_is_carried_over() {
+        use display::TraceStyle;
+        for (old, style) in [(r#"{"dots": true}"#, TraceStyle::Dots), (r#"{"dots": false}"#, TraceStyle::Sinc)] {
+            let mut s: Saved = serde_json::from_str(old).unwrap();
+            s.tidy();
+            assert_eq!(s.traces, style);
+        }
+        let s = Saved { traces: TraceStyle::Linear, ..Saved::default() };
+        let text = serde_json::to_string(&s).unwrap();
+        assert!(!text.contains("\"dots\""));
+        let mut back: Saved = serde_json::from_str(&text).unwrap();
+        back.tidy();
+        assert_eq!(back.traces, TraceStyle::Linear);
     }
 
     #[test]
@@ -3107,7 +3131,7 @@ mod tests {
         ui.click_at(&mut app, button.center());
         assert!(!ui.at("Persistence").is_empty());
         ui.click_nth(&mut app, "Dots", 0);
-        assert!(app.s.dots);
+        assert_eq!(app.s.traces, display::TraceStyle::Dots);
         let dark = app.s.dark_screen;
         app.s.appearance = theme::Appearance::Light;
         for _ in 0..3 {
@@ -3236,7 +3260,7 @@ mod tests {
         assert!(app.s.xy_phosphor);
         assert!(!ui.at("Afterglow").is_empty());
         ui.click_nth(&mut app, "Dots", 0);
-        assert!(app.s.dots);
+        assert_eq!(app.s.traces, display::TraceStyle::Dots);
         app.close();
     }
 

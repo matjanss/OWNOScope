@@ -60,7 +60,7 @@ that is on a pane of its own: **Stacked** (one above the other) or **Side by sid
 
 The zoom window, XY plot and spectrum are not split.
 
-## Lines, dots and persistence
+## Traces and persistence
 
 ![Graded persistence: CH2 (1.003 kHz, filtered) is not locked to the trigger on CH1 (1 kHz), so it smears across the screen; colours show how often the signal passes.](../images/persistence.png)
 
@@ -69,7 +69,7 @@ In the [screen settings](#screen-settings) (persistence is off while the
 
 | Setting | What it does |
 | --- | --- |
-| Traces | **Lines** joins the samples. **Dots** shows only the samples, with nothing drawn between them, which shows what was really measured |
+| Traces | How a trace is drawn from its samples: **Sin(x)/x**, **Linear** or **Dots**, [see below](#sinxx-linear-and-dots) |
 | Persistence | How long earlier captures stay on the screen |
 | Colour by rate | Colours each place by how often the signal passes it: blue rarely, red every time |
 | Grid | Brightness of the grid, 0 to 200 % |
@@ -84,6 +84,30 @@ path from the rare one.
 
 Persistence starts again when ranges, timebase or trigger point change and holds still
 while stopped. The XY view has its own: the last 10 captures, faintly.
+
+### Sin(x)/x, linear and dots
+
+The difference shows where the samples are a few pixels apart or more: at fast
+timebases, and zoomed far in.
+
+- **Sin(x)/x** (the usual one) draws the smooth curve of a signal that has nothing above
+  half the sample rate through the samples. On an edge that takes only a few samples it
+  adds overshoot before and after of its own, which the signal does not have: up to
+  about 14 % of the step on an ideal step, about 5 % on a rise of one and a half
+  samples, under 4 % from two samples up.
+- **Linear** draws straight lines from sample to sample. It adds nothing, but rounded
+  signals look angular and a peak between two samples is lost.
+- **Dots** shows the samples alone, with nothing drawn between them.
+
+Where the samples are 8 pixels apart or more, the lines of the channels and the math
+trace carry a small mark on every sample. A bump with marks on it is in the data; one
+between the marks was drawn in.
+
+Captures made with [peak detect](acquisition.md#sample-peak-detect-high-resolution) are
+always joined by straight lines: their samples are the lowest and highest of a stretch,
+not points of a curve. The setting counts for references, the zoom window, persistence
+and the digital phosphor too. XY joins its points by straight lines with either of the
+first two.
 
 ## Digital phosphor
 

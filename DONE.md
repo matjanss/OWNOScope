@@ -3,6 +3,26 @@
 Finished runs and items, moved here from [TODO.md](TODO.md), which explains the tags.
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 
+## Run 42: linear interpolation (2026-12-06, branch `feature/linear-interpolation`)
+Discussed and agreed with the user on 2026-12-06. What to try: run 42 under "Your tests"
+in TESTPLAN.md.
+- [x] "Traces" offers Sin(x)/x (default), Linear and Dots (`TraceStyle` in
+      `src/app/display.rs`). Why: on fast edges the windowed sinc (`trace_points` in
+      `src/app/screen.rs`) adds overshoot and pre-shoot of its own: simulated on a clean
+      step, worst sampling phase, 14 % at an ideal step, 9 % at a 10–90 % rise of 1
+      sample, 5 % at 1.4, 3.6 % at 2. A saved "dots" setting is carried over
+- [x] Small marks on the samples of channels and math once they are 8 points apart
+- [x] **Bug** Peak-detect captures were drawn sinc although their samples are (minimum,
+      maximum) pairs; now linear
+
+Chosen without asking (change if wrong):
+- No marks on reference traces, the XY view, persistence or the digital phosphor
+- With **Dots**, references stay lines drawn with Sin(x)/x, as before
+- Opened OWON, sound and old CSV files count as sample mode, whatever the scope is set to
+  (before, they took its mode, which would now have drawn them linear in peak detect)
+
+Not wanted: a softer sinc or spline choice (rounds edges or flattens peaks).
+
 ## Run 41: searching decoded frames (2026-12-05, branch `feature/frame-search-run41`)
 Agreed with the user on 2026-12-05, done unattended. What to try: run 41 under "Your
 tests" in TESTPLAN.md.
