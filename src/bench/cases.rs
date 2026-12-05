@@ -422,6 +422,42 @@ fn slow_log(rig: &mut Rig) -> Check {
     Ok(format!("{} rows of {captures} captures, {first:.2} V then {last:.2} V", log.rows.len()))
 }
 
+/// Charge counted through an imagined 10 Ω shunt: a 20 Hz square on CH1 (mean 1.65 V,
+/// so 165 mA) and 1 V on CH2, from every sample and from captures.
+fn charge_count(rig: &mut Rig) -> Check {
+    rig.signal(&["square 1 20", "dc 2 1"])?;
+    let count = |rig: &mut Rig, tdiv: f64, gapless: bool| -> Result<String, String> {
+        let mut s = base(tdiv);
+        s.ch[0].volts_per_amp = 10.0;
+        s.ch[1].offset_div = 0.0;
+        s.trigger.mode = TrigMode::Auto;
+        rig.scope.shared.scrollback.store(gapless, Ordering::Relaxed);
+        rig.capture(s, 1)?;
+        rig.scope.shared.charge.lock().unwrap().start();
+        rig.scope.shared.charge_on.store(true, Ordering::Relaxed);
+        std::thread::sleep(Duration::from_secs(6));
+        rig.scope.shared.charge_on.store(false, Ordering::Relaxed);
+        let total = rig.scope.shared.charge.lock().unwrap().total();
+        let watt_hours = total.watt_hours.ok_or("no energy")?;
+        let amps = total.amp_hours * 3600.0 / total.time;
+        near("seconds counted", total.time, 6.0, 0.8)?;
+        // Captures of 10 ms/div hold two periods, so each has the right mean.
+        near("mean current", amps, HIGH / 2.0 / 10.0, 0.008)?;
+        // CH2 is level, so the energy is its voltage times the charge.
+        near("mean voltage", watt_hours / total.amp_hours, 1.0, 0.1)?;
+        if total.is_estimate() == gapless {
+            return Err(format!("{:.1} % of the time seen", total.share() * 100.0));
+        }
+        Ok(format!("{:.1} mA over {:.1} s, {:.0} % seen", amps * 1e3, total.time, total.share() * 100.0))
+    };
+    let whole = count(rig, 0.1, true);
+    let estimate = whole.as_ref().ok().map(|_| count(rig, 0.01, false));
+    rig.scope.shared.scrollback.store(false, Ordering::Relaxed);
+    rig.scope.shared.timeline.lock().unwrap().clear();
+    let (whole, estimate) = (whole?, estimate.ok_or("not run")??);
+    Ok(format!("every sample: {whole}; captures: {estimate}"))
+}
+
 /// A mask from a square wave passes it, and fails it once its duty cycle changes.
 fn mask_test(rig: &mut Rig) -> Check {
     rig.signal(&["square 1 1000"])?;
@@ -3124,6 +3160,7 @@ pub(super) fn all() -> Vec<Case> {
     cases.push(case("capture for scripts", capture_for_scripts));
     cases.push(case("gapless recording", gapless_recording));
     cases.push(case("scrollback", scrollback));
+    cases.push(case("charge count", charge_count));
     cases.push(case("peak detect", peak_detect));
     cases.push(case("high resolution", high_resolution));
     cases.push(case("bode sweep delay", bode_sweep_delay));

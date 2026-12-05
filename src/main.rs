@@ -15,6 +15,7 @@ mod bench;
 mod bode;
 mod calibration;
 mod capture;
+mod charge;
 mod convert;
 mod correction;
 mod counter;

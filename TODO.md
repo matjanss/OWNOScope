@@ -25,16 +25,6 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 **Discuss a run's items with the user before starting it** (user, 2026-12-04): "do the
 next run" starts with that discussion.
 
-### Run 39: split scope view, charge counting
-Put together by the user on 2026-12-04; not yet agreed in detail. The number in brackets
-is the usefulness score (0–10) of the brainstorm below.
-- [ ] Split scope view (SW; asked by the user on 2026-12-04): split the screen
-      horizontally and/or vertically so that each channel has a pane of its own, with its
-      own settings (V/div among them). Time/div presumably stays one for both. To settle
-      first: which splits, and what else is set per pane
-- [ ] Charge counting through a shunt: mAh and discharge curve from the slow logger
-      [6]. Gaps between captures limit the accuracy
-
 ### Run 40: one store for looking back (scrollback and capture history merged)
 Agreed in outline with the user on 2026-12-04. The scrollback becomes the only store.
 Faster than 5 ms/div it holds captures, as now; at 5 ms/div and slower the continuous

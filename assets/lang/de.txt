@@ -2708,3 +2708,93 @@ Impulse je Umdrehung
 
 Of one line, to give the speed in rpm; -- when not known
 Einer Leitung, für die Drehzahl in U/min; -- wenn unbekannt
+
+A pane for each channel, all with the same time/div
+Ein Feld für jeden Kanal, alle mit derselben Zeit/Div
+Own pane
+Eigenes Feld
+Side by side
+Nebeneinander
+Split
+Teilen
+Stacked
+Übereinander
+With CH1
+Bei CH1
+With CH2
+Bei CH2
+
+Begins again from zero
+Beginnt wieder bei null
+
+CH1 has been set differently since Zero: take it again.
+CH1 wurde seit dem Nullen anders eingestellt: neu nullen.
+
+CH1 is off: nothing is counted.
+CH1 ist aus: es wird nichts gezählt.
+
+CH1 needs DC coupling to read a current.
+CH1 braucht DC-Kopplung, um einen Strom zu messen.
+
+CH2 reads the voltage
+CH2 misst die Spannung
+
+Charge
+Ladung
+
+Charge counted
+Gezählte Ladung
+
+Charge…
+Ladung…
+
+Clear zero
+Nullung löschen
+
+Count mAh and mWh through a shunt, with a discharge curve
+mAh und mWh über einen Shunt zählen, mit Entladekurve
+
+Counts every sample at 5 ms/div and slower with the scrollback on; faster than that, an estimate from the captures.
+Zählt bei 5 ms/Div und langsamer mit eingeschaltetem Rückblick jedes Sample; schneller ist es eine Schätzung aus den Aufnahmen.
+
+Current
+Strom
+
+Not counting: the signal now comes from somewhere else than the count.
+Es wird nicht gezählt: Das Signal kommt jetzt aus einer anderen Quelle als die Zählung.
+
+Shunt on CH1
+Shunt an CH1
+
+For energy, switch CH2 on and wire it to the voltage
+Für die Energie CH2 einschalten und an die Spannung legen
+
+The current went beyond the screen range: the count is too small.
+Der Strom ging über den Bildschirmbereich hinaus: Der Zählwert ist zu klein.
+
+The scope is stopped: nothing is counted.
+Das Oszilloskop ist angehalten: Es wird nichts gezählt.
+
+Voltage against charge
+Spannung über Ladung
+
+With no current flowing: take what is read now off the count
+Ohne Stromfluss: den jetzigen Messwert von der Zählung abziehen
+
+Zero
+Nullen
+
+{} counted — an estimate, {} % of the time seen
+{} gezählt — eine Schätzung, {} % der Zeit gesehen
+
+{} counted, every sample
+{} gezählt, jedes Sample
+
+{} taken off
+{} abgezogen
+
+■ Stop
+■ Stopp
+
+▶ Start
+▶ Start

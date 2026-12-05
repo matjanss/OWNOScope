@@ -2,6 +2,7 @@
 
 use std::time::Instant;
 
+use super::panes::{MathPane, Split};
 use super::screen::trace_points;
 use super::*;
 use crate::lang::{fill, tr};
@@ -53,6 +54,9 @@ pub(super) struct View {
     source: SourceKind,
 }
 
+/// Colour by rate, the colours, a dark screen and the channels shown.
+type Look = (bool, Colours, bool, [bool; 2]);
+
 /// The persistence picture and what is needed to keep it up to date.
 pub(super) struct Screen {
     pub raster: Raster,
@@ -62,9 +66,10 @@ pub(super) struct Screen {
     /// Seconds spent running: persistence times do not pass while stopped.
     clock: f64,
     ticked: Instant,
-    texture: Option<egui::TextureHandle>,
-    /// What the texture was made with, to know when to make it again.
-    painted: Option<(bool, Colours, bool, [bool; 2])>,
+    /// One picture for the whole screen or CH1's pane, one for CH2's.
+    texture: [Option<egui::TextureHandle>; 2],
+    /// What each texture was made with, to know when to make it again.
+    painted: [Option<Look>; 2],
 }
 
 impl Default for Screen {
@@ -75,8 +80,8 @@ impl Default for Screen {
             added: None,
             clock: 0.0,
             ticked: Instant::now(),
-            texture: None,
-            painted: None,
+            texture: [None, None],
+            painted: [None; 2],
         }
     }
 }
@@ -202,10 +207,10 @@ impl OscApp {
             });
             self.screen.raster.add(spans, self.screen.clock, self.s.persist);
             self.screen.added = Some(f.seq);
-            self.screen.painted = None;
+            self.screen.painted = [None; 2];
         }
         if self.screen.raster.expire(self.screen.clock, self.s.persist) {
-            self.screen.painted = None;
+            self.screen.painted = [None; 2];
         }
         // Old captures leave even when no new ones arrive.
         if st.running && matches!(self.s.persist, Persist::Seconds(_)) {
@@ -254,36 +259,40 @@ impl OscApp {
     pub(super) fn clear_persistence(&mut self) {
         self.screen.raster.clear();
         self.screen.added = None;
-        self.screen.painted = None;
+        self.screen.painted = [None; 2];
         self.history.clear();
     }
 
-    /// Draw the persistence picture over the plot.
-    pub(super) fn draw_persistence(&mut self, painter: &egui::Painter, plot: Rect) {
-        let on = [self.st().ch[0].on, self.st().ch[1].on];
-        let look = (self.s.graded, self.screen_colours(), self.screen_pal().dark, on);
-        if self.screen.painted != Some(look) {
-            let image = self.persistence_image();
-            let options = egui::TextureOptions::LINEAR;
-            match &mut self.screen.texture {
-                Some(t) => t.set(image, options),
-                None => self.screen.texture = Some(painter.ctx().load_texture("persistence", image, options)),
-            }
-            self.screen.painted = Some(look);
+    /// Draw the persistence picture of the channels `here` over a plot.
+    pub(super) fn draw_persistence(&mut self, painter: &egui::Painter, plot: Rect, here: [bool; 2]) {
+        if here == [false; 2] {
+            return;
         }
-        if let Some(t) = &self.screen.texture {
+        let on = [0, 1].map(|c| here[c] && self.st().ch[c].on);
+        let slot = usize::from(!here[0]);
+        let look = (self.s.graded, self.screen_colours(), self.screen_pal().dark, on);
+        if self.screen.painted[slot] != Some(look) {
+            let image = self.persistence_image(on);
+            let options = egui::TextureOptions::LINEAR;
+            match &mut self.screen.texture[slot] {
+                Some(t) => t.set(image, options),
+                None => self.screen.texture[slot] = Some(painter.ctx().load_texture("persistence", image, options)),
+            }
+            self.screen.painted[slot] = Some(look);
+        }
+        if let Some(t) = &self.screen.texture[slot] {
             let whole = Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0));
             painter.image(t.id(), plot, whole, Color32::WHITE);
         }
     }
 
-    fn persistence_image(&self) -> egui::ColorImage {
+    fn persistence_image(&self, on: [bool; 2]) -> egui::ColorImage {
         let raster = &self.screen.raster;
         let captures = raster.captures();
         let mut pixels = vec![Color32::TRANSPARENT; COLS * ROWS];
         if self.s.graded {
             // The more frequent of the two channels decides a shared place.
-            let counts = [raster.channel(0), raster.channel(1)];
+            let counts = [0, 1].map(|c| if on[c] { raster.channel(c) } else { &[] });
             for (i, p) in pixels.iter_mut().enumerate() {
                 let hits = counts.iter().filter_map(|c| c.get(i)).copied().max().unwrap_or(0);
                 if hits > 0 {
@@ -293,7 +302,7 @@ impl OscApp {
                 }
             }
         } else {
-            for c in (0..2).filter(|&c| self.st().ch[c].on) {
+            for c in (0..2).filter(|&c| on[c]) {
                 let colour = self.screen_colours().ch(c).gamma_multiply(0.4);
                 for (p, &hits) in pixels.iter_mut().zip(raster.channel(c)) {
                     if hits > 0 {
@@ -308,8 +317,10 @@ impl OscApp {
     /// Everything about how the scope screen looks.
     pub(super) fn graph_rows(&mut self, ui: &mut Ui) {
         let pal = self.ui_pal();
-        let words = [tr("Traces"), tr("Persistence"), tr("Grid"), tr("Colours")];
+        let words = [tr("Traces"), tr("Persistence"), tr("Grid"), tr("Colours"), tr("Split"), tr("Math")];
         let column = ui_kit::column(ui, &words);
+        self.split_rows(ui, column);
+        ui.separator();
         self.look_rows(ui, column);
         ui.separator();
         self.digital_rows(ui, column);
@@ -338,6 +349,22 @@ impl OscApp {
                     .weak()
                     .small(),
             );
+        }
+    }
+
+    /// Whether the screen is split, and where the math trace then goes.
+    fn split_rows(&mut self, ui: &mut Ui, column: f32) {
+        let pal = self.ui_pal();
+        ui_kit::line(ui, pal, column, tr("Split"), |ui| {
+            let kinds = Split::ALL.map(|s| (s, RichText::new(tr(s.label()))));
+            let hint = tr("A pane for each channel, all with the same time/div");
+            ui_kit::choose(ui, pal, "split", &mut self.s.split, &kinds, &["", hint, hint]);
+        });
+        if self.s.split != Split::Off && self.s.math != MathOp::Off {
+            ui_kit::line(ui, pal, column, tr("Math"), |ui| {
+                let width = ui.available_width().min(150.0);
+                ui_kit::pick(ui, "math pane", width, &mut self.s.math_pane, &MathPane::ALL, |m| tr(m.label()).into());
+            });
         }
     }
 

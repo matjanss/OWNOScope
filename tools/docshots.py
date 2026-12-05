@@ -173,7 +173,8 @@ shot(
     {"dpo": True, "dpo_decay": 1.0, "dpo_scheme": "Temperature", "settings": {"tdiv": 2e-4, "ch": [{}, {"low_pass": 8000.0}]}},
     crop=SCREEN,
 )
-shot("screen-settings", ["pair 1k delay=200us"], {"dpo": True, "settings": {"tdiv": 2e-4}}, crop=(60, 53, 480, 480), env={"OWNOSCOPE_POPUP": "screen"})
+shot("screen-settings", ["pair 1k delay=200us"], {"dpo": True, "settings": {"tdiv": 2e-4}}, crop=(60, 53, 480, 580), env={"OWNOSCOPE_POPUP": "screen"})
+shot("split-screen", ["pair 1k duty=30 delay=200us"], {"split": "Stacked", "settings": {"tdiv": 2e-4}}, crop=SCREEN)
 shot("theme-light", ["pair 1k delay=200us"], {"appearance": "Light", "dark_screen": False, "settings": {"tdiv": 2e-4}})
 shot("language-german", ["pair 1k delay=200us"], {"language": "German", "settings": {"tdiv": 2e-4}}, crop=(0, 0, 1360, 820))
 
@@ -218,6 +219,13 @@ shot("decode-i2c-bus", ["clear", "i2c 50 w 00 a5 ff", "run period=2ms"], {"decod
 shot("search", ["clear", "pulse 1 20us 100us count=3", "pulse 1 5us 100us", "run period=2ms"], {"history_length": 100, "settings": {"tdiv": 1e-4}}, views="search", crop=(30, 48, 430, 490))
 shot("mask", ["square 1 1k"], {"settings": {"tdiv": 2e-4}}, views="mask", crop=(35, 53, 410, 506))
 shot("logger", ["square 1 1k"], {"settings": {"tdiv": 2e-4}}, views="logger", crop=(33, 53, 608, 298))
+shot(
+    "charge",
+    ["square 1 2; square 2 1"],
+    {"settings": {"tdiv": 0.1, "ch": [{"volts_per_amp": 10.0}, {}]}},
+    views="charge,count",
+    crop=(33, 53, 560, 620),
+)
 shot("probe-compensation", ["square 1 1k"], {"settings": {"tdiv": 2e-4, "ch": [{"vdiv_idx": 7}, {}]}}, views="probe", crop=(30, 53, 431, 344))
 shot("status-demo", [], {}, crop=(0, 0, 1360, 45), env={"OWNOSCOPE_NOLIVE": "1"})
 

@@ -1,6 +1,7 @@
 //! Reference traces: up to eight named captures shown behind the live ones. They are
 //! kept in memory; each can be saved as a capture file and loaded again.
 
+use super::panes::Pane;
 use super::screen::{draw_trace, trace_points};
 use super::ui_kit;
 use super::*;
@@ -53,7 +54,14 @@ impl OscApp {
 
     /// The difference traces, around the middle of the screen on their channel's
     /// scale, and their figures.
-    pub(super) fn draw_differences(&self, painter: &egui::Painter, plot: Rect, t_to_x: &dyn Fn(f64) -> f32) {
+    pub(super) fn draw_differences(
+        &self,
+        painter: &egui::Painter,
+        pane: &Pane,
+        first: bool,
+        t_to_x: &dyn Fn(f64) -> f32,
+    ) {
+        let plot = pane.plot;
         let Some((r, differences)) = self.differences() else { return };
         let Some(f) = &self.frame else { return };
         let st = self.st();
@@ -64,8 +72,11 @@ impl OscApp {
         for (c, d) in differences.iter().enumerate().rev() {
             let Some(d) = d else { continue };
             any = true;
+            if !pane.ch[c] {
+                continue;
+            }
             let per_div = st.ch[c].vdiv();
-            let to_y = |v: f64| plot.center().y - (v / per_div) as f32 * plot.height() / VDIVS as f32;
+            let to_y = |v: f64| plot.center().y - (v / per_div) as f32 * pane.div_h();
             let pts = trace_points(f, &d.data, tl, t_right, plot, t_to_x, to_y);
             draw_trace(painter, pts, Stroke::new(1.0, colours.ch(c).gamma_multiply(0.6)));
             let unit = st.ch[c].unit();
@@ -81,7 +92,7 @@ impl OscApp {
             self.screen_pal().overlay_box(painter, at, Align2::LEFT_BOTTOM, &text, colours.ch(c));
             y -= 24.0;
         }
-        if !any {
+        if !any && first {
             let text = format!("{}: no channel to compare", r.name);
             let at = pos2(plot.left() + 28.0, y);
             self.screen_pal().overlay_box(painter, at, Align2::LEFT_BOTTOM, &text, self.screen_pal().text);
@@ -93,6 +104,7 @@ impl OscApp {
         &self,
         painter: &egui::Painter,
         plot: Rect,
+        here: [bool; 2],
         t_to_x: &dyn Fn(f64) -> f32,
         v_to_y: &dyn Fn(usize, f64) -> f32,
     ) {
@@ -103,7 +115,7 @@ impl OscApp {
             for c in 0..2 {
                 // A reference in volts says nothing on a scale in amps.
                 let same_unit = r.frame.settings.ch[c].current == st.ch[c].current;
-                let (true, Some(d)) = (st.ch[c].on && same_unit, &r.frame.ch[c]) else { continue };
+                let (true, Some(d)) = (here[c] && st.ch[c].on && same_unit, &r.frame.ch[c]) else { continue };
                 let pts = trace_points(&r.frame, d, tl, t_right, plot, t_to_x, |v| v_to_y(c, v));
                 let end = pts.iter().rev().find(|p| p.y.is_finite() && plot.x_range().contains(p.x)).copied();
                 draw_trace(painter, pts, Stroke::new(1.2, colour));

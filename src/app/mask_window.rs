@@ -92,6 +92,7 @@ impl OscApp {
     pub(super) fn draw_mask(
         &self,
         painter: &egui::Painter,
+        here: [bool; 2],
         t_to_x: &dyn Fn(f64) -> f32,
         v_to_y: &dyn Fn(usize, f64) -> f32,
     ) {
@@ -101,7 +102,7 @@ impl OscApp {
         }
         let pal = self.screen_pal();
         let st = self.st();
-        for e in test.mask.envelopes.iter().filter(|e| st.ch[e.channel].on) {
+        for e in test.mask.envelopes.iter().filter(|e| here[e.channel] && st.ch[e.channel].on) {
             for limit in [&e.lower, &e.upper] {
                 // Every few samples are enough for a line on screen.
                 let step = (limit.len() / 1000).max(1);
@@ -114,7 +115,7 @@ impl OscApp {
                 painter.add(egui::Shape::line(points, Stroke::new(1.0, pal.overload.gamma_multiply(0.8))));
             }
         }
-        for z in test.mask.zones.iter().filter(|z| st.ch[z.channel].on) {
+        for z in test.mask.zones.iter().filter(|z| here[z.channel] && st.ch[z.channel].on) {
             let area = Rect::from_two_pos(
                 pos2(t_to_x(z.time[0]), v_to_y(z.channel, z.level[0])),
                 pos2(t_to_x(z.time[1]), v_to_y(z.channel, z.level[1])),

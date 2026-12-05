@@ -21,14 +21,14 @@ New to the program? Read [Installation](installation.md), then
 | --- | --- |
 | [Channels and acquisition](features/acquisition.md) | Volts/div, time/div, probes, filters, averaging, peak detect, roll mode, auto set |
 | [Triggers](features/triggers.md) | Edge, pulse, slope, video, external, alternate and software triggers, multi port |
-| [The screen and its views](features/display.md) | Zoom, persistence, XY, phosphor screen, reference traces, colours and languages |
+| [The screen and its views](features/display.md) | Zoom, split screen, persistence, XY, phosphor screen, reference traces, colours and languages |
 | [Measurements and math](features/measurements.md) | Readings, statistics, cursors, delay, trend, frequency counter, math traces |
 | [Spectrum](features/spectrum.md) | FFT, held spectra, quality readings, channel power, zoom FFT, spectrogram (flat and 3D) |
 | [Bode plot](features/bode.md) | Gain and phase over frequency, sweep generators, probe and cable correction |
 | [Signal analysis](features/signal-analysis.md) | Eye diagram, jitter, power and mains harmonics |
 | [Protocol decoding](features/decoding.md) | UART, I2C, SPI, CAN, LIN and more |
 | [History, search and mask test](features/history-testing.md) | Scrolling back in time, looking at captures, finding events, pass/fail testing |
-| [Logging and recording](features/recording.md) | Readings over hours, or every sample without gaps |
+| [Logging and recording](features/recording.md) | Readings over hours, every sample without gaps, charge counting |
 | [Files, export and reports](features/files.md) | Saving, opening, exporting, editing captures, sound files |
 | [Calibration and checks](features/maintenance.md) | Self-calibration, self-test, probe compensation |
 

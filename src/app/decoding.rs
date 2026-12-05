@@ -1,6 +1,7 @@
 //! Decoding: the logic levels, the decoder controls and what is drawn on the screen.
 
 use super::display::Colours;
+use super::panes::{self, Pane};
 use super::screen::draw_trace;
 use super::theme::Palette;
 use super::tool_window::contents;
@@ -671,13 +672,9 @@ impl OscApp {
 
     /// The logic traces and thresholds, and a box for everything decoded along the
     /// bottom of the screen.
-    pub(super) fn decode_annotations(
-        &self,
-        painter: &egui::Painter,
-        plot: Rect,
-        t_to_x: &dyn Fn(f64) -> f32,
-        v_to_y: &dyn Fn(usize, f64) -> f32,
-    ) {
+    pub(super) fn decode_annotations(&self, painter: &egui::Painter, panes: &[Pane]) {
+        let st = *self.st();
+        let (tl, t_right) = (st.t_left(), st.t_right());
         let colours = self.screen_colours();
         let pal = self.screen_pal();
         if self.frame.is_none() {
@@ -700,41 +697,50 @@ impl OscApp {
         };
         if self.s.logic_trace {
             for &c in lanes.iter().flat_map(|l| &l.traces) {
-                if let (true, Some(logic)) = (self.st().ch[c].on, read_from(c)) {
+                if let (true, Some(logic)) = (st.ch[c].on, read_from(c)) {
+                    let pane = &panes[panes::of_channel(panes, c)];
+                    let plot = pane.plot;
                     let half = logic.hysteresis / 2.0;
                     for v in [logic.level - half, logic.level + half] {
-                        let y = v_to_y(c, v);
+                        let y = plot.center().y - ((v / st.ch[c].vdiv() + st.ch[c].offset_div) as f32) * pane.div_h();
                         let ends = [pos2(plot.left(), y), pos2(plot.right(), y)];
                         let stroke = Stroke::new(1.0, colours.ch(c).gamma_multiply(0.6));
-                        painter.add(egui::Shape::dashed_line(&ends, stroke, 3.0, 5.0));
+                        painter.with_clip_rect(plot).add(egui::Shape::dashed_line(&ends, stroke, 3.0, 5.0));
                     }
                 }
             }
         }
-        // From the bottom up: the status lines, then the lanes, with CH1 above CH2.
-        let mut bottom = plot.bottom() - 12.0 - STATUS_HEIGHT * lanes.len() as f32;
-        for lane in lanes.iter().rev() {
-            boxes(painter, pal, &lane.boxes, bottom, colours.ch(lane.channel), t_to_x, false);
-            bottom -= BOX_HEIGHT + 4.0;
-            if !lane.messages.is_empty() {
-                boxes(painter, pal, &lane.messages, bottom, colours.ch(lane.channel), t_to_x, true);
+        // A lane goes in the pane of its channel.
+        for (p, pane) in panes.iter().enumerate() {
+            let plot = pane.plot;
+            let painter = &painter.with_clip_rect(plot);
+            let t_to_x = |t: f64| plot.left() + ((t - tl) / (t_right - tl)) as f32 * plot.width();
+            let here: Vec<_> = lanes.iter().filter(|l| panes::of_channel(panes, l.channel) == p).collect();
+            // From the bottom up: the status lines, then the lanes, with CH1 above CH2.
+            let mut bottom = plot.bottom() - 12.0 - STATUS_HEIGHT * here.len() as f32;
+            for lane in here.iter().rev() {
+                boxes(painter, pal, &lane.boxes, bottom, colours.ch(lane.channel), &t_to_x, false);
                 bottom -= BOX_HEIGHT + 4.0;
-            }
-            if !self.s.logic_trace {
-                continue;
-            }
-            // The clock above the data.
-            for &c in lane.traces.iter().rev() {
-                if let (Some(logic), Some((_, t0, f))) = (read_from(c), self.visible(c)) {
-                    let x = |i: f64| t_to_x(t0 + i * f.dt);
-                    logic_trace(painter, pal, plot, &logic.levels, bottom, colours.ch(c), &x);
-                    bottom -= LOGIC_HEIGHT + 8.0;
+                if !lane.messages.is_empty() {
+                    boxes(painter, pal, &lane.messages, bottom, colours.ch(lane.channel), &t_to_x, true);
+                    bottom -= BOX_HEIGHT + 4.0;
+                }
+                if !self.s.logic_trace {
+                    continue;
+                }
+                // The clock above the data.
+                for &c in lane.traces.iter().rev() {
+                    if let (Some(logic), Some((_, t0, f))) = (read_from(c), self.visible(c)) {
+                        let x = |i: f64| t_to_x(t0 + i * f.dt);
+                        logic_trace(painter, pal, plot, &logic.levels, bottom, colours.ch(c), &x);
+                        bottom -= LOGIC_HEIGHT + 8.0;
+                    }
                 }
             }
-        }
-        for (k, lane) in lanes.iter().rev().enumerate() {
-            let at = pos2(plot.left() + 28.0, plot.bottom() - 8.0 - STATUS_HEIGHT * k as f32);
-            pal.overlay_box(painter, at, Align2::LEFT_BOTTOM, &lane.status, colours.ch(lane.channel));
+            for (k, lane) in here.iter().rev().enumerate() {
+                let at = pos2(plot.left() + 28.0, plot.bottom() - 8.0 - STATUS_HEIGHT * k as f32);
+                pal.overlay_box(painter, at, Align2::LEFT_BOTTOM, &lane.status, colours.ch(lane.channel));
+            }
         }
     }
 

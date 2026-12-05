@@ -2708,3 +2708,93 @@ Impulsions par tour
 
 Of one line, to give the speed in rpm; -- when not known
 D'une ligne, pour la vitesse en tr/min ; -- si inconnu
+
+A pane for each channel, all with the same time/div
+Un volet par voie, tous avec le même temps/div
+Own pane
+Volet à part
+Side by side
+Côte à côte
+Split
+Partage
+Stacked
+Superposés
+With CH1
+Avec CH1
+With CH2
+Avec CH2
+
+Begins again from zero
+Repart de zéro
+
+CH1 has been set differently since Zero: take it again.
+CH1 a été réglé autrement depuis la mise à zéro : refaites-la.
+
+CH1 is off: nothing is counted.
+CH1 est éteinte : rien n’est compté.
+
+CH1 needs DC coupling to read a current.
+CH1 doit être en couplage DC pour lire un courant.
+
+CH2 reads the voltage
+CH2 lit la tension
+
+Charge
+Charge
+
+Charge counted
+Charge comptée
+
+Charge…
+Charge…
+
+Clear zero
+Effacer le zéro
+
+Count mAh and mWh through a shunt, with a discharge curve
+Compter les mAh et mWh à travers un shunt, avec courbe de décharge
+
+Counts every sample at 5 ms/div and slower with the scrollback on; faster than that, an estimate from the captures.
+Compte chaque échantillon à 5 ms/div et plus lent avec l’historique activé ; plus rapide, c’est une estimation à partir des acquisitions.
+
+Current
+Courant
+
+Not counting: the signal now comes from somewhere else than the count.
+Pas de comptage : le signal vient maintenant d’une autre source que le compte.
+
+Shunt on CH1
+Shunt sur CH1
+
+For energy, switch CH2 on and wire it to the voltage
+Pour l’énergie, activez CH2 et branchez-la sur la tension
+
+The current went beyond the screen range: the count is too small.
+Le courant a dépassé la plage de l’écran : le compte est trop petit.
+
+The scope is stopped: nothing is counted.
+L’oscilloscope est arrêté : rien n’est compté.
+
+Voltage against charge
+Tension en fonction de la charge
+
+With no current flowing: take what is read now off the count
+Sans courant : retirer du compte ce qui est lu maintenant
+
+Zero
+Zéro
+
+{} counted — an estimate, {} % of the time seen
+{} comptées — une estimation, {} % du temps observé
+
+{} counted, every sample
+{} comptées, chaque échantillon
+
+{} taken off
+{} retiré
+
+■ Stop
+■ Arrêter
+
+▶ Start
+▶ Démarrer

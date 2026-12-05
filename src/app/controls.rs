@@ -383,7 +383,7 @@ fn parse_sensitivity(text: &str) -> Option<f64> {
 
 /// A current probe's or shunt's sensitivity: typed into its box or picked from the
 /// box's list.
-fn sensitivity_box(ui: &mut Ui, c: usize, volts_per_amp: &mut f64) {
+pub(super) fn sensitivity_box(ui: &mut Ui, c: usize, volts_per_amp: &mut f64) {
     let shown = format!("{} mV/A", (*volts_per_amp * 1e9).round() / 1e6);
     let (mut typed, mut picked) = (None, *volts_per_amp);
     ui_kit::type_or_pick(

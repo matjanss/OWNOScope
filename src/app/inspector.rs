@@ -113,6 +113,12 @@ pub(super) fn tools() -> [Vec<Tool>; 3] {
             shown: |a| &mut a.show_logger,
         },
         Tool {
+            icon: i::BATTERY,
+            label: tr("Charge…"),
+            hint: tr("Count mAh and mWh through a shunt, with a discharge curve"),
+            shown: |a| &mut a.show_charge,
+        },
+        Tool {
             icon: i::MAGNIFYING_GLASS,
             label: tr("Search…"),
             hint: tr("Find edges, pulses, runts or unusual readings in the captures"),

@@ -306,6 +306,25 @@ not wait for it.
 
 <!-- added per feature below -->
 
+### Charge counting (run 39, 2026-12-05)
+The whole bench after the run: 161 of 162; "probe corners" failed once with "Too few
+samples between edges" and passed 3 of 3 alone.
+Unit tests, a headless test on the demo (captures and every sample), and `--bench
+"charge count"` on the scope: 164.4 mA every sample, 164.0 mA from captures (67 % of the
+time seen), 165 mA expected, with 10 Ω entered and no real shunt.
+- [ ] A real shunt and load against a meter (current, and mAh over ten minutes or so)
+- [ ] A battery discharge over hours: curve, **Save CSV…**, the computer stays awake
+- [ ] **Zero** with the load disconnected, at a small V/div; does the count then stand
+      still?
+
+### Split screen (run 39, 2026-12-05)
+Checked by unit and headless tests (layout; drawing with phosphor, persistence, decoding
+and cursors; dragging zero marker, trigger level, voltage cursor and a zoom area in the
+panes with simulated input) and seen in pictures, with the demo and the scope.
+- [ ] By hand: **Split** in the screen settings; drag the markers, levels, trigger
+      position and cursors in both layouts; draw a mask zone in a pane
+- [ ] Side by side in a narrow window: do the labels along the top stay readable?
+
 ### Quadrature, PS/2, Wiegand, VCD and sigrok export (run 38, 2026-12-04)
 Checked by unit and headless tests, and against `sigrok-cli` 0.7.2 on made-up signals
 (`cargo test sigrok -- --ignored`): UART, I2C, SPI from the demo; PS/2 (device to host),

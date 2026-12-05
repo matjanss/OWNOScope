@@ -30,7 +30,7 @@ without a scope too, on a built-in demo signal.
 - **Protocol decoding:** UART, I2C, SPI, CAN (FD), LIN, 1-Wire, K-line, smartcard, USB,
   infrared, magnetic stripe, PS/2, Wiegand and quadrature encoders; Modbus, NMEA, AT and
   MIDI messages on top of UART
-- **Catching faults:** always-on scrollback, capture history, search, mask test, logger and gapless recording
+- **Catching faults:** always-on scrollback, capture history, search, mask test, logger, gapless recording and charge counting
 - **Files:** CSV, Excel, NumPy, WAV, VCD and sigrok export, test reports, and OWON's own capture files
 - **Automation:** remote control over TCP (SCPI), command line tools and an
   [MCP server](docs/advanced/mcp.md) for AI agents

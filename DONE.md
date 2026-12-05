@@ -3,6 +3,18 @@
 Finished runs and items, moved here from [TODO.md](TODO.md), which explains the tags.
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 
+## Run 39: split screen, charge counting (2026-12-05, branch `feature/split-charge-run39`)
+Agreed with the user on 2026-12-05. What to try: run 39 under "Your tests" in TESTPLAN.md.
+- [x] Split screen: off, stacked or side by side, one pane for each channel that is on;
+      every pane is a whole screen drawn smaller (all divisions, same settings); math in
+      its own pane or with a channel, chosen in the screen's popup (`src/app/panes.rs`).
+      Zoom window, XY and spectrum are not split
+- [x] Charge counting, a window of its own (`src/charge.rs`, `src/app/charge_window.rs`):
+      mAh through a shunt on CH1, with CH2 also mWh and voltage against mAh; every sample
+      where the signal is read without gaps, otherwise an estimate with the share of time
+      seen; Zero; Save CSV. Counts from nothing at each Start; not written to a file as it
+      goes
+
 ## Run 38: more 2-wire decoders, export for other programs (2026-12-04, branch `feature/decoders-export-run38`)
 Agreed with the user on 2026-12-04. The bench was not run (a window of the program held
 the scope). What to try: run 38 under "Your tests" in TESTPLAN.md.

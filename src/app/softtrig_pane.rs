@@ -93,6 +93,7 @@ impl OscApp {
     pub(super) fn draw_trigger_zones(
         &self,
         painter: &egui::Painter,
+        here: [bool; 2],
         t_to_x: &dyn Fn(f64) -> f32,
         v_to_y: &dyn Fn(usize, f64) -> f32,
     ) {
@@ -100,7 +101,7 @@ impl OscApp {
             return;
         }
         let pal = self.screen_pal();
-        for z in self.s.soft.zones.iter().filter(|z| self.st().ch[z.area.channel].on) {
+        for z in self.s.soft.zones.iter().filter(|z| here[z.area.channel] && self.st().ch[z.area.channel].on) {
             let a = z.area;
             let area = Rect::from_two_pos(
                 pos2(t_to_x(a.time[0]), v_to_y(a.channel, a.level[0])),
