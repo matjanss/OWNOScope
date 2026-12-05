@@ -171,6 +171,11 @@ impl Runner {
         let source = if from_scope { SourceKind::Scope } else { SourceKind::Demo };
         let new = [ch[0].as_deref(), ch[1].as_deref()];
         live.add(new, lost);
+        if self.shared.charge_on.load(Ordering::Relaxed) {
+            let values: [Option<Vec<f32>>; 2] = std::array::from_fn(|c| new[c].map(|d| to_values(s, c, d)));
+            let values = values.each_ref().map(Option::as_deref);
+            self.shared.charge.lock().unwrap().add_stream(s, source, values, lost, unix_time());
+        }
         self.shared.timeline.lock().unwrap().add_stream(s, source, new, lost, unix_time());
 
         if s.roll() {

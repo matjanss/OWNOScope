@@ -2,7 +2,9 @@
 
 [Manual](../README.md) › Logging and recording
 
-Two ways to follow a signal over a long time, both under **Logger…** (tool rail or Tools menu).
+Two ways to follow a signal over a long time, both under **Logger…** (tool rail or Tools
+menu). [Charge counting](#charge-counting), under **Charge…**, adds up the current
+through a shunt.
 
 | | Slow logger | Recording every sample |
 | --- | --- | --- |
@@ -63,3 +65,62 @@ Without the window:
 
     ownoscope --record signal.wav --seconds 60            # 100 kS/s, default settings
     ownoscope --record signal.csv --seconds 600 --setup setup.json
+
+## Charge counting
+
+![The charge window.](../images/charge.png)
+
+**Charge…** (tool rail or Tools menu) adds up the current through a shunt resistor into
+**mAh**, and with the voltage on CH2 also into **mWh**, for example to measure what a
+device takes or how much a battery gives.
+
+### Wiring
+
+The two ground clips are joined inside the scope. For a battery feeding a load:
+
+1. Put the shunt in the **negative** lead, between the battery and the load.
+2. Both ground clips go to the **battery's negative** terminal.
+3. CH1's tip goes to the other side of the shunt (the load's negative).
+4. For energy and a discharge curve, CH2's tip goes to the **battery's positive**
+   terminal. This is the battery's voltage, so the energy includes what the shunt takes.
+
+On a VDS1022 without isolation (not the VDS1022i) the ground clips are connected to the
+computer's ground. Make sure that the circuit may be connected to it.
+
+### Counting
+
+1. Set CH1 to **DC** coupling and a V/div that holds the highest current: beyond the
+   screen the count is too small, and the window says so.
+2. Enter the shunt in **Shunt on CH1** (1 Ω is 1000 mV/A). It is the channel's current
+   sensitivity, the same as under [current display](acquisition.md#measuring-current).
+3. With **no current flowing**, press **Zero**.
+4. Press **▶ Start**. It begins from nothing each time.
+5. **■ Stop** ends the count; the totals and curves stay. **Save CSV…** saves the points:
+   time, current, voltage, mAh, mWh and the share of time seen.
+
+The window charts the current, the charge counted, and with CH2 the voltage against the
+charge (the discharge curve). The count goes on with the window closed, and the computer
+is kept from sleeping. It is **not written to a file as it goes**: save it before closing
+the program. A current flowing the other way counts as negative.
+
+### How much to trust it
+
+| How the signal is read | What is counted |
+| --- | --- |
+| 5 ms/div or slower, [scrollback](history-testing.md#scrollback) on (or while recording every sample) | **Every sample.** The window says "every sample" |
+| Faster, or scrollback off | An **estimate**: the mean of each capture stands for the time since the one before. The window says what share of the time was seen |
+
+- For loads that come and go (a radio that wakes now and then) count every sample. An
+  estimate is only as good as the captures are typical.
+- At 5 ms/div the scope samples 100 000 times a second. Pulses shorter than 10 µs can
+  fall between samples.
+- When estimating, use trigger mode **Auto**: in Normal mode one capture would stand for
+  the whole wait.
+- While the scope is stopped or disconnected nothing is counted, and that time is left
+  out.
+- **Small currents.** The scope's zero is off by up to 0.8 converter steps, which
+  **Zero** takes off. At 5 mV/div that is about 0.16 mV: 1.6 mA with a 0.1 Ω shunt,
+  38 mAh a day. Noise averages out, a drifting zero does not. A larger shunt helps. Take
+  the zero again after changing CH1's settings; the window reminds you.
+- The accuracy is that of the shunt and of the scope's gain (see
+  [calibration](maintenance.md)); the converter has 8 bits.

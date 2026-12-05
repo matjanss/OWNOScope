@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 
 use crate::calibration;
 use crate::calibration::Applied as _;
+use crate::charge::Charge;
 use crate::correction::Correction;
 use crate::demo::{Demo, Scene};
 use crate::firmware;
@@ -190,6 +191,9 @@ pub struct Shared {
     pub logger: Mutex<Option<Logger>>,
     /// Captures go into the log.
     pub log_running: AtomicBool,
+    pub charge: Mutex<Charge>,
+    /// The signal goes into the charge count.
+    pub charge_on: AtomicBool,
     pub mask: Mutex<MaskTest>,
     pub soft: Mutex<SoftTrigger>,
     pub status: Mutex<Status>,
@@ -229,6 +233,8 @@ impl Shared {
             scrollback: AtomicBool::new(false),
             logger: Mutex::new(None),
             log_running: AtomicBool::new(false),
+            charge: Default::default(),
+            charge_on: AtomicBool::new(false),
             mask: Default::default(),
             soft: Default::default(),
             status: Mutex::new(Status::Starting),
@@ -759,6 +765,7 @@ impl Runner {
             self.roll = None;
         }
         if !s.running {
+            self.charge(Charge::pause);
             if self.live.take().is_some() {
                 self.scope_gen = 0;
             }
@@ -793,6 +800,7 @@ impl Runner {
             };
             if let Err(e) = done {
                 self.shared.log(format!("error: {e}"));
+                self.charge(Charge::pause);
                 if self.opening.again(Instant::now()) {
                     self.shared.log("opening the scope again");
                     self.shared.set_status(Status::Connecting);
@@ -950,7 +958,18 @@ impl Runner {
         Ok(Opened::Ready(Box::new(d)))
     }
 
+    /// Run `count` on the charge count, while it is wanted.
+    fn charge(&self, count: impl FnOnce(&mut Charge)) {
+        if self.shared.charge_on.load(Ordering::Relaxed) {
+            count(&mut self.shared.charge.lock().unwrap());
+        }
+    }
+
     fn publish(&mut self, frame: Frame) {
+        // What is read without gaps is counted sample by sample already.
+        if self.live.is_none() && self.taping.is_none() {
+            self.charge(|c| c.add_capture(&frame));
+        }
         // Every capture goes on the timeline, wanted or not. What is read without
         // gaps is on it already.
         if self.shared.scrollback.load(Ordering::Relaxed)
@@ -1369,6 +1388,11 @@ impl Runner {
             let source = if t.scope { SourceKind::Scope } else { SourceKind::Demo };
             let counts = [counts[0].as_deref(), counts[1].as_deref()];
             self.shared.timeline.lock().unwrap().add_stream(&s, source, counts, lost, unix_time());
+        }
+        let fresh = seen.each_ref().map(|d| d.as_ref().map(|d| &d[d.len().saturating_sub(new)..]));
+        let source = if t.scope { SourceKind::Scope } else { SourceKind::Demo };
+        if self.shared.charge_on.load(Ordering::Relaxed) {
+            self.shared.charge.lock().unwrap().add_stream(&s, source, fresh, lost, unix_time());
         }
         if take > 0 || lost > 0 {
             let channels: Vec<&[f32]> = seen

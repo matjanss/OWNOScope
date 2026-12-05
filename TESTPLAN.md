@@ -306,6 +306,15 @@ not wait for it.
 
 <!-- added per feature below -->
 
+### Charge counting (run 39, 2026-12-05)
+Unit tests, a headless test on the demo (captures and every sample), and `--bench
+"charge count"` on the scope: 164.4 mA every sample, 164.0 mA from captures (67 % of the
+time seen), 165 mA expected, with 10 Ω entered and no real shunt.
+- [ ] A real shunt and load against a meter (current, and mAh over ten minutes or so)
+- [ ] A battery discharge over hours: curve, **Save CSV…**, the computer stays awake
+- [ ] **Zero** with the load disconnected, at a small V/div; does the count then stand
+      still?
+
 ### Split screen (run 39, 2026-12-05)
 Checked by unit and headless tests (layout; drawing with phosphor, persistence, decoding
 and cursors; dragging zero marker, trigger level, voltage cursor and a zoom area in the

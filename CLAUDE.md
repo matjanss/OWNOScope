@@ -61,7 +61,8 @@ on FreeBSD.
   `src/acquisition/live.rs`, which reads without gaps for it up to 100 kS/s and triggers
   in the program (`Shared::scrollback`: only the window switches it on);
   `src/app/timeline_bar.rs` its strip; `src/counter.rs`, `src/correction.rs` frequency counter, probe correction
-- `src/history.rs`, `src/search.rs`, `src/mask.rs`, `src/logger.rs` pure parts of those
+- `src/history.rs`, `src/search.rs`, `src/mask.rs`, `src/logger.rs`, `src/charge.rs` (charge counting; the
+  capture thread feeds it every sample where it reads without gaps) pure parts of those
   features; the capture thread feeds history, mask test and logger so none misses a
   capture while the window is idle; `src/capture.rs` `--capture`; `src/awake.rs`,
   `src/beep.rs`

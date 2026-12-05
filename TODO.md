@@ -25,18 +25,6 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 **Discuss a run's items with the user before starting it** (user, 2026-12-04): "do the
 next run" starts with that discussion.
 
-### Run 39: split scope view, charge counting
-Put together by the user on 2026-12-04, agreed in detail on 2026-12-05.
-- [x] Split scope view (agreed 2026-12-05): off, stacked or side by side, one pane for
-      each channel that is on; every pane is a whole screen drawn smaller (all divisions,
-      same settings); math in its own pane or with a channel, chosen in the screen's popup
-      (`src/app/panes.rs`)
-- [ ] Charge counting (agreed 2026-12-05): a window of its own. mAh through a shunt on
-      CH1; with CH2 on the battery voltage also mWh and a curve of voltage against mAh.
-      Every sample at 5 ms/div and slower with the scrollback on; otherwise from
-      captures, marked as an estimate with the share of time seen. **Zero** button for
-      the offset, saying what it subtracts. Start, Stop, chart, Save CSV
-
 ### Run 40: one store for looking back (scrollback and capture history merged)
 Agreed in outline with the user on 2026-12-04. The scrollback becomes the only store.
 Faster than 5 ms/div it holds captures, as now; at 5 ms/div and slower the continuous

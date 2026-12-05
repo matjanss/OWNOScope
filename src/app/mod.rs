@@ -32,6 +32,7 @@ mod actions;
 mod bode_window;
 mod brand;
 mod calibration_dialog;
+mod charge_window;
 mod controls;
 mod corner;
 mod counter_window;
@@ -617,6 +618,9 @@ pub struct OscApp {
     zone_pass: bool,
     found: search_window::Found,
     show_logger: bool,
+    show_charge: bool,
+    /// Holds off sleep while charge is counted.
+    charge_awake: Option<crate::awake::Awake>,
     logging: bool,
     /// Holds off sleep while every sample is recorded, where the system can.
     tape_awake: Option<Option<crate::awake::Awake>>,
@@ -857,6 +861,8 @@ impl OscApp {
             zone_pass: true,
             found: Default::default(),
             show_logger: false,
+            show_charge: false,
+            charge_awake: None,
             logging: false,
             awake: None,
             tape_awake: None,
@@ -916,6 +922,12 @@ impl OscApp {
                 // Not a view: the Software tab of the Trigger card.
                 "softtrig" => &mut self.trigger_soft,
                 "logger" => &mut self.show_logger,
+                "charge" => &mut self.show_charge,
+                // Not a view: a charge count running from the start.
+                "count" => {
+                    self.start_count();
+                    continue;
+                }
                 "mask" => &mut self.show_mask,
                 "bode" => &mut self.show_bode,
                 "probe" => &mut self.show_probe,
@@ -1284,6 +1296,7 @@ impl OscApp {
         self.search_window(&ctx);
         self.soft_repaint(&ctx);
         self.logger_window(&ctx);
+        self.charge_window(&ctx);
         self.mask_window(&ctx);
         self.bode_window(&ctx);
         self.probe_window(&ctx);
@@ -2701,6 +2714,51 @@ mod tests {
         assert!((log.rows[0].cells[freq].unwrap().mean - 1000.0).abs() < 5.0);
         drop(guard);
         app.close();
+    }
+
+    #[test]
+    fn charge_is_counted_from_captures_and_from_every_sample() {
+        // 200 us/div: captures. 100 ms/div with the scrollback: every sample.
+        for (tdiv, every_sample) in [(2e-4, false), (0.1, true)] {
+            let ctx = egui::Context::default();
+            let mut s = Saved::default();
+            s.settings.source = SourcePref::Demo;
+            s.settings.tdiv_idx = nearest_tdiv(tdiv);
+            let mut app = OscApp::build(&ctx, s, None);
+            let pass = |app: &mut OscApp| {
+                let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
+                output.textures_delta.clear();
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            };
+            app.shared.scrollback.store(true, Ordering::Relaxed);
+            app.show_charge = true;
+            pass(&mut app);
+            app.start_count();
+            let started = Instant::now();
+            while app.shared.charge.lock().unwrap().total().time < 1.5 {
+                assert!(started.elapsed().as_secs() < 20, "nothing counted at {tdiv}");
+                pass(&mut app);
+            }
+            assert!(app.shared.charge.lock().unwrap().set_zero());
+            pass(&mut app);
+            // Counting goes on with the window closed.
+            app.show_charge = false;
+            let before = app.shared.charge.lock().unwrap().total().time;
+            let started = Instant::now();
+            while app.shared.charge.lock().unwrap().total().time <= before {
+                assert!(started.elapsed().as_secs() < 20);
+                pass(&mut app);
+            }
+            app.stop_count();
+            pass(&mut app);
+            let count = app.shared.charge.lock().unwrap();
+            let total = count.total();
+            assert!(!count.running && !count.is_empty() && total.watt_hours.is_some(), "{total:?}");
+            assert_eq!(total.is_estimate(), !every_sample, "{total:?}");
+            drop(count);
+            assert!(!app.shared.charge_on.load(Ordering::Relaxed));
+            app.close();
+        }
     }
 
     #[test]
