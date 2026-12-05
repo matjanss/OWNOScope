@@ -400,7 +400,11 @@ impl OscApp {
         let marks = timeline.marks_between(left, right).len();
         if timed && marks > 1 && right > left {
             let seen = (timeline.seen(left, right) / (right - left)).min(1.0);
-            let percent = if seen < 0.1 { format!("{:.3}", seen * 100.0) } else { format!("{:.0}", seen * 100.0) };
+            let percent = match seen * 100.0 {
+                p if p < 1.0 => format!("{p:.3}"),
+                p if p < 10.0 => format!("{p:.1}"),
+                p => format!("{p:.0}"),
+            };
             let rate = format!("{:.1}", marks as f64 / (right - left));
             text.push(fill(tr("{} captures a second, {} % of the time seen"), &[&rate, &percent]));
         }

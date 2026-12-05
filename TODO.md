@@ -25,54 +25,12 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 **Discuss a run's items with the user before starting it** (user, 2026-12-04): "do the
 next run" starts with that discussion.
 
-### Run 40: one store for looking back (scrollback and capture history merged)
-Agreed in outline with the user on 2026-12-04. The scrollback becomes the only store.
-Faster than 5 ms/div it holds captures, as now; at 5 ms/div and slower the continuous
-samples, with captures as marks on them (the samples are not copied or replaced).
-Details agreed on 2026-12-05 (the user then left both runs to be done unattended; open
-points: take the sensible default and write it down):
-- One memory limit, chosen in Preferences: 64, 128, 256 (default), 512 MB, 1 or 2 GB
-- **Open series…** replaces what the strip holds and stops the scope; Run starts afresh
-- Each run: merge into `main`, do **not** push
-- The scope and generator may be used freely; a left-open OWNO Scope window may be ended
-- [x] Marks (SW): trigger place, triggered or an Auto picture without one, matched the
-      software trigger, failed the mask, frequency counter value, overload. Roll mode
-      gets marks where a trigger is found (`softtrig` gives the places). A capture is cut
-      out of the samples when needed; probe correction is the one in use at the time,
-      not today's
-- [x] Averaging (SW): keep the averaged result beside the raw samples, in 8 bits like
-      them (user: 16 bits would suggest an accuracy that is not there). Filters and high
-      resolution are not stored: they are applied again with the stretch's settings
-- [x] "Scrollback off" means captures only, without continuous reading (the scope
-      triggers itself, the multi port works), so there is always something to look back
-      at. One memory limit replaces **Keep** 100 to 10 000
-- [x] One control (SW): the strip. The history bar and the Capture history card go; the
-      strip gets capture "n of N", time since the one before, captures a second and share
-      of time seen, Play, PgUp / PgDn, stepping capture by capture, Search…, Save series…
-      (asks for the time range; default what the strip shows) and Clear. **Open series…**
-      puts its captures on the strip
-- [x] Search over the whole timeline (SW): where = this screen, what the strip shows
-      (default) or everything. Edge, pulse and runt look at all samples, between captures
-      too; readings and rarest values at captures, and at screen-wide pieces where a
-      continuous stretch has none. Averaged values at captures, filtered raw samples
-      between them (noisier: say so in the manual). Long stretches filtered in
-      overlapping pieces; in the background with progress and cancel; ranges may differ
-      (compare in volts, say what was too coarse and left out); the scope keeps measuring
-- [x] Move the other users of the history over: mask failures (marks, instead of
-      replacing the list), series files, `--capture`, and the spectrogram, held spectra
-      and Bode sweep, which only need each new capture (a short queue)
-- [ ] Manual: set out very clearly what the scope's trigger and the program's trigger
-      (scrollback, 5 ms/div and slower) are each good and bad at, and tell the reader to
-      switch the scrollback off for what it disables: the multi port's trigger pulses,
-      the scope's own trigger for pulses shorter than a sample, and whatever else the
-      code shows. For short pulses say first to switch on **peak detect**: with it both
-      triggers caught every pulse down to 200 ns (measured 2026-12-05, "Facts verified"
-      in CLAUDE.md). Say it where the reader meets it too (scrollback, triggers, multi
-      port, troubleshooting pages) (asked by the user on 2026-12-04)
-
 ### Run 41: searching decoded frames
-After run 40, so that it is built on its search and strip (user, 2026-12-05).
+Built on run 40's search and strip (user, 2026-12-05). The user left both runs to be done
+unattended; open points: take the sensible default and write it down.
 Agreed on 2026-12-05:
+- Merge into `main`, do **not** push. The scope and generator may be used freely; a
+  left-open OWNO Scope window may be ended
 - Asked for like the protocol trigger: address / identifier / data bytes (I2C also read
   or write), and "any frame with an error". All decoders at least data and errors
 - Filtering = the Search window lists only the matching frames (this screen, what the

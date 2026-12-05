@@ -3,6 +3,33 @@
 Finished runs and items, moved here from [TODO.md](TODO.md), which explains the tags.
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 
+## Run 40: one store for looking back (2026-12-05, branch `feature/one-store-run40`)
+Agreed with the user on 2026-12-04 and 12-05, done unattended. What to try: run 40 under
+"Your tests" in TESTPLAN.md.
+- [x] The timeline is the only store (`src/timeline.rs`): captures are marks on it (trigger
+      place, triggered, matched, failed, counter value, overload, probe correction of the
+      time) and are cut out of the samples when wanted; an averaged result is kept in
+      8 bits beside the raw samples
+- [x] One strip in place of the history bar and the Capture history card; Scrollback off
+      keeps captures only; one memory limit (64 MB to 2 GB, 256 MB) in Preferences
+- [x] Search over this screen, the strip's span or everything, in the background
+      (`src/timeline_search.rs`)
+- [x] Mask failures are marks; series files, `--capture`, spectrogram, held spectra and
+      Bode sweep take their captures from a short queue (`src/recent.rs`) or the timeline
+- [x] Manual: the scope's trigger against the program's, and peak detect for short pulses
+
+Chosen without asking (change if wrong):
+- ◀ ▶ and PgUp / PgDn go capture by capture; where nothing is marked, half a screen
+- Looking back does not stop the scope; neither does Search. Only "This screen" holds the
+  screen on the capture it searches
+- On a fast timebase's captures the search covers what the screen showed, not the rest of
+  the record (its first samples can be junk)
+- Save series asks "What the strip shows" or "Everything"; only captures are written
+- Opening a series shows only its captures; opening a single capture empties the strip
+- "Look at the failures" shows the newest failure, each further click the one before
+- The strip marks only failed captures (red) and software-trigger catches
+- An opened file's captures are not limited by the memory setting
+
 ## Run 39: split screen, charge counting (2026-12-05, branch `feature/split-charge-run39`)
 Agreed with the user on 2026-12-05. What to try: run 39 under "Your tests" in TESTPLAN.md.
 - [x] Split screen: off, stacked or side by side, one pane for each channel that is on;

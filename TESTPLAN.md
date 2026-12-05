@@ -306,6 +306,24 @@ not wait for it.
 
 <!-- added per feature below -->
 
+### One store for looking back (run 40, 2026-12-05)
+The whole bench after the run: 163 of 163.
+Checked by unit and headless tests (marks cut out of the samples, memory, roll mode,
+stepping, playing, series saved and opened, mask failures, search over stretches and
+captures), seen in pictures with the demo, and on the scope by `--bench` "timeline
+search" (21 short pulses in 4 s of continuous recording, 200 ms apart), "capture
+history", "scrollback", "search" and "mask test".
+- [ ] By hand: drag the strip, click on captures (faster than 5 ms/div), step with PgUp /
+      PgDn, Play; stepping in roll mode with a Normal trigger
+- [ ] Preferences → Scrollback off: the strip holds captures only, and the multi port
+      gives trigger pulses again at 5 ms/div and slower (needs a second look at the port)
+- [ ] **Save series…** (both ranges) and **Open series…**, then Run
+- [ ] A long recording: leave it running until 256 MB are full (about 20 min at 100 kS/s),
+      then once with 2 GB. Is the window still quick? Search **Everything** then: how long
+      does it take, and do progress and Cancel behave?
+- [ ] The mask test: failures red on the strip, **Look at the failures** steps through them
+- [ ] A narrow window: the strip's buttons wrap
+
 ### Charge counting (run 39, 2026-12-05)
 The whole bench after the run: 161 of 162; "probe corners" failed once with "Too few
 samples between edges" and passed 3 of 3 alone.

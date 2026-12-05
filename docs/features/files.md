@@ -26,7 +26,7 @@ The first line, `# OWNOScope {…}`, holds the settings the capture was made wit
 timebase in seconds per division) and what the screen showed; skip it in other programs.
 (That spelling of the name is kept so that all versions read each other's files.) Below
 it is plain CSV: `time_s` from the trigger point, then `ch1_V` and `ch2_V` (`_A` for a
-current channel). A saved [history series](history-testing.md#capture-history) holds one
+current channel). A [series](history-testing.md#scrollback) saved from the scrollback holds one
 such block after the other. Files without the first line open too, with timebase and
 scales chosen to show the whole signal.
 
@@ -77,8 +77,8 @@ in the browser, from which it can be printed or saved as PDF.
 **Open capture…** also reads files of OWON's VDS1022 software:
 
 - **BIN** (one screen) and **CAP** (a recording): the frames of a CAP file become the
-  capture history, so each history step is one frame. The times of the frames are not
-  known. A CAP file holds a highest and a lowest value for each stretch of time (2000
+  captures of the [scrollback strip](history-testing.md#scrollback), so each step is one
+  frame. The times of the frames are not known. A CAP file holds a highest and a lowest value for each stretch of time (2000
   pairs per frame); each pair is shown as its middle, so a pulse shorter than a stretch
   shows at half its height at most.
 - OWON's **CSV**, with times and values in the units of its header.

@@ -38,6 +38,7 @@ use crate::softtrig::{self, Condition, Field, Kind as SoftKind, Lasts, TrigZone,
 use crate::spectrogram::{self, Waterfall};
 use crate::spectrum::{self, ChannelSetup, Hold, TraceMode, Window};
 use crate::sweep;
+use crate::timeline_search;
 use serde_json::{Value, json};
 
 use super::Rig;
@@ -597,6 +598,35 @@ fn scrollback(rig: &mut Rig) -> Check {
     rig.scope.shared.scrollback.store(false, Ordering::Relaxed);
     rig.scope.shared.timeline.lock().unwrap().clear();
     result
+}
+
+/// A short pulse among long ones, five times a second: a search over the scrollback's
+/// continuous stretch finds every one, with the scope going on.
+fn timeline_search(rig: &mut Rig) -> Check {
+    rig.signal(&["clear", "pulse 1 200us 200us", "pulse 1 40us 200us", "run period=200ms"])?;
+    rig.scope.shared.scrollback.store(true, Ordering::Relaxed);
+    rig.scope.shared.timeline.lock().unwrap().clear();
+    rig.scope.push(base(5e-3));
+    std::thread::sleep(Duration::from_secs(6));
+    let timeline = &rig.scope.shared.timeline;
+    let span = timeline.lock().unwrap().span();
+    let q =
+        search::Query { what: search::What::Pulse, width_is: WidthIs::Shorter, width: 100e-6, ..Default::default() };
+    let found = span.and_then(|(_, newest)| {
+        let progress = Default::default();
+        timeline_search::search(timeline, &q, newest - 4.0, newest, &progress)
+    });
+    rig.scope.shared.scrollback.store(false, Ordering::Relaxed);
+    rig.scope.shared.timeline.lock().unwrap().clear();
+    let found = found.ok_or("nothing on the timeline")?;
+    let n = found.hits.len();
+    if !(19..=21).contains(&n) {
+        return Err(format!("{n} short pulses found in 4 s, not 20"));
+    }
+    for pair in found.hits.windows(2) {
+        near("time from one short pulse to the next", pair[1].at() - pair[0].at(), 0.2, 0.002)?;
+    }
+    Ok(format!("{n} short pulses in 4 s, 200 ms apart"))
 }
 
 /// The periods of CH1 in the `seconds` that ended a moment ago, in samples.
@@ -3164,6 +3194,7 @@ pub(super) fn all() -> Vec<Case> {
     cases.push(case("capture for scripts", capture_for_scripts));
     cases.push(case("gapless recording", gapless_recording));
     cases.push(case("scrollback", scrollback));
+    cases.push(case("timeline search", timeline_search));
     cases.push(case("charge count", charge_count));
     cases.push(case("peak detect", peak_detect));
     cases.push(case("high resolution", high_resolution));

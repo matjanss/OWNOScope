@@ -183,6 +183,8 @@ pub struct Timeline {
     marks: VecDeque<Mark>,
     bytes: usize,
     limit: usize,
+    /// Seconds the longest capture marked so far holds.
+    longest: f64,
     /// The next samples read without gaps do not go on from the last ones.
     broken: bool,
     /// It holds the captures of a file: nothing joins them, and none leaves.
@@ -199,7 +201,8 @@ pub struct Loaded {
 impl Default for Timeline {
     fn default() -> Self {
         let limit = USUAL_MEGABYTES << 20;
-        Timeline { pieces: VecDeque::new(), marks: VecDeque::new(), bytes: 0, limit, broken: true, loaded: None }
+        let (pieces, marks) = (VecDeque::new(), VecDeque::new());
+        Timeline { pieces, marks, bytes: 0, limit, longest: 0.0, broken: true, loaded: None }
     }
 }
 
@@ -380,6 +383,7 @@ impl Timeline {
             kept: fine.then(|| Arc::new(f.clone())),
         };
         self.bytes += mark.bytes();
+        self.longest = self.longest.max(mark.len as f64 * mark.dt);
         // In the order of their trigger points: a picture without a trigger can reach
         // past the trigger found after it.
         let mut at = self.marks.len();
@@ -398,6 +402,12 @@ impl Timeline {
     /// Where the capture numbered `seq` is among the marks.
     pub fn position(&self, seq: u64) -> Option<usize> {
         self.marks.iter().rposition(|m| m.seq == seq)
+    }
+
+    /// Where the capture numbered `seq` is, whose trigger point was at `trigger`:
+    /// quicker than `position` among many.
+    pub fn position_at(&self, seq: u64, trigger: f64) -> Option<usize> {
+        self.marks_between(trigger, trigger).find(|&i| self.marks[i].seq == seq)
     }
 
     /// The marks whose trigger point lies between two times, as places among them.
@@ -444,9 +454,7 @@ impl Timeline {
 
     /// The captures whose samples reach into `from..to`.
     pub fn marks_over(&self, from: f64, to: f64) -> impl Iterator<Item = usize> + '_ {
-        // None is longer than a screen of a roll mode's slowest timebase.
-        let reach = self.marks.iter().map(|m| m.len as f64 * m.dt).fold(0.0, f64::max);
-        let range = self.marks_between(from - reach, to + reach);
+        let range = self.marks_between(from - self.longest, to + self.longest);
         range.filter(move |&i| self.marks[i].start < to && self.marks[i].end() > from)
     }
 
@@ -470,7 +478,9 @@ impl Timeline {
     /// one stretch.
     pub fn samples(&self, start: f64, len: usize) -> [Option<Vec<i8>>; 2] {
         let mut i = self.first_after(start);
-        let Some(first) = self.pieces.get(i) else { return Default::default() };
+        // Nothing, where the first of them has left the memory meanwhile.
+        let there = |p: &&Piece| p.start <= start + p.dt / 2.0;
+        let Some(first) = self.pieces.get(i).filter(there) else { return Default::default() };
         let mut skip = ((start - first.start) / first.dt).round().max(0.0) as usize;
         let mut out: [Option<Vec<i8>>; 2] = std::array::from_fn(|c| first.ch[c].as_ref().map(|_| Vec::new()));
         let mut left = len;

@@ -277,3 +277,4 @@ I2C events are `start`, `restart`, `write to` and `read from` (with the 7-bit ad
 
 To keep only captures that contain a certain byte or identifier, use a
 [protocol software trigger](triggers.md#software-triggers).
+To find them in what is kept already, [search](history-testing.md#search).

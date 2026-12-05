@@ -200,15 +200,17 @@ impl Job<'_> {
             out.seconds += end - run.start;
             // The captures here, and the stretches of the screen they cover.
             let mut covered: Vec<(f64, f64)> = Vec::new();
-            let here: Vec<u64> = {
+            let here: Vec<(u64, f64)> = {
                 let t = self.timeline.lock().unwrap();
                 let own = t.marks_over(run.start, end).map(|i| &t.marks()[i]);
-                own.filter(|m| m.trigger() >= run.start - run.dt && m.trigger() <= end).map(|m| m.seq).collect()
+                own.filter(|m| m.trigger() >= run.start - run.dt && m.trigger() <= end)
+                    .map(|m| (m.seq, m.trigger()))
+                    .collect()
             };
-            for seq in here {
+            for (seq, trigger) in here {
                 let frame = {
                     let t = self.timeline.lock().unwrap();
-                    t.position(seq).and_then(|i| t.capture(i))
+                    t.position_at(seq, trigger).and_then(|i| t.capture(i))
                 };
                 let Some(f) = frame else { continue };
                 // The screen of the capture, as times of the timeline.
