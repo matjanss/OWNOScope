@@ -50,6 +50,11 @@ spoil the factory values.
 ## Backlog
 Not in a run. The user picks from here (2026-12-04).
 
+### To check later
+- [ ] Roll mode (500 ms/div and slower) in Auto with the scrollback off keeps nothing:
+      the moving trace cannot be looked back at. Decide whether it should be kept anyway
+      (user, 2026-12-05; found reading the code, not tried on the scope)
+
 ### From the brainstorm
 Imported on 2026-12-04 from "Useful engineering stuff" in the artifact "OWNOScope —
 feature brainstorm backlog"
