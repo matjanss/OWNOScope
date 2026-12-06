@@ -141,7 +141,7 @@ impl Mask {
 }
 
 /// A test in progress.
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct MaskTest {
     pub mask: Mask,
     pub running: bool,

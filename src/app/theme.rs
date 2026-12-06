@@ -469,8 +469,8 @@ impl OscApp {
     /// those that name one device (`devices::Found::unique`).
     fn which_scope(&mut self, ui: &mut Ui) {
         let mut all = vec![SourcePref::Scope];
-        let open = self.shared.device.lock().unwrap().clone();
-        let found = self.shared.devices.lock().unwrap().clone();
+        let open = self.core().device();
+        let found = self.core().devices();
         let named = found.iter().filter(|f| f.unique).map(|f| f.connection.clone());
         for connection in open.into_iter().chain(named) {
             if let Some(c) = SourcePref::parse(&connection)
@@ -515,7 +515,7 @@ impl OscApp {
             self.which_scope(ui);
         }
         if ui.button(tr("Reconnect")).on_hover_text(tr("Close and reopen the USB connection")).clicked() {
-            self.shared.reconnect.store(true, Ordering::Relaxed);
+            self.core().send(Command::Reconnect);
             self.firmware_dismissed = false;
         }
         if ui
@@ -543,7 +543,7 @@ impl OscApp {
             }
             if self.s.firmware_override.is_some() && ui.button(tr("Use the standard one")).clicked() {
                 self.s.firmware_override = None;
-                *self.shared.firmware.lock().unwrap() = None;
+                self.core().send(Command::Firmware(None));
             }
         });
     }

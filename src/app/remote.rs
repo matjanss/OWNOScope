@@ -37,17 +37,33 @@ impl OscApp {
         }
         // The old one first: it may hold the port.
         self.server = None;
-        let server = Server::start(self.shared.clone(), ctx.clone(), wanted.port, wanted.network);
+        let server = Server::start(self.core().another(), wanted.port, wanted.network);
         match &server {
-            Ok(s) => self.shared.log(format!("remote control: listening on {}", s.address)),
-            Err(e) => self.shared.log(format!("remote control: {e}")),
+            Ok(s) => self.core().log(format!("remote control: listening on {}", s.address)),
+            Err(e) => self.core().log(format!("remote control: {e}")),
         }
         self.server = Some((wanted, server));
     }
 
-    /// Settings changed from outside become the window's.
-    pub(super) fn take_remote_settings(&mut self) {
-        if !self.shared.remote_changed.swap(false, Ordering::Acquire) {
+    /// What the core says: settings changed from outside become the window's, and
+    /// a single shot that ended stops it.
+    pub(super) fn take_events(&mut self) {
+        let mut remote = false;
+        for e in self.core.events() {
+            match e {
+                Event::Settings => remote = true,
+                Event::SingleDone => {
+                    // The core has stopped. Not taken over as a remote change: that
+                    // would close what is open.
+                    self.s.settings.running = false;
+                    if let Some(p) = &mut self.pushed {
+                        p.running = false;
+                    }
+                }
+                _ => {}
+            }
+        }
+        if !remote {
             return;
         }
         // It is about the live signal, and takes over from auto set and self-test.
@@ -56,7 +72,7 @@ impl OscApp {
         if self.selftest.running.take().is_some() {
             self.selftest.message = Some(tr("Stopped: remote control changed the settings.").into());
         }
-        let s = *self.shared.settings.lock().unwrap();
+        let s = self.core().settings();
         self.s.settings = s;
         self.pushed = Some(s);
     }

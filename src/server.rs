@@ -9,8 +9,8 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::thread;
 use std::time::Duration;
 
-use crate::acquisition::Shared;
-use crate::scpi::{Instrument, mind_single};
+use crate::acquisition::Core;
+use crate::scpi::Instrument;
 
 /// The port SCPI instruments usually listen on.
 pub const PORT: u16 = 5025;
@@ -27,7 +27,7 @@ pub struct Server {
 
 impl Server {
     /// Listen on `port` (0 picks a free one), for other computers too if `network`.
-    pub fn start(shared: Arc<Shared>, ctx: egui::Context, port: u16, network: bool) -> Result<Server, String> {
+    pub fn start(core: Core, port: u16, network: bool) -> Result<Server, String> {
         let host = if network { Ipv4Addr::UNSPECIFIED } else { Ipv4Addr::LOCALHOST };
         let listener = TcpListener::bind((host, port)).map_err(|e| format!("port {port}: {e}"))?;
         let address = listener.local_addr().map_err(|e| e.to_string())?;
@@ -37,7 +37,6 @@ impl Server {
         let clients = Arc::new(AtomicUsize::new(0));
         let accept = move || {
             while !stopped.load(Ordering::Relaxed) {
-                mind_single(&shared, &ctx);
                 let Ok((stream, from)) = listener.accept() else {
                     thread::sleep(Duration::from_millis(20));
                     continue;
@@ -45,9 +44,9 @@ impl Server {
                 if clients.load(Ordering::Relaxed) >= MOST_CLIENTS {
                     continue;
                 }
-                shared.log(format!("remote control: {from} connected"));
+                core.log(format!("remote control: {from} connected"));
                 clients.fetch_add(1, Ordering::Relaxed);
-                let instrument = Instrument::new(shared.clone(), ctx.clone());
+                let instrument = Instrument::new(core.clone());
                 let (stopped, clients) = (stopped.clone(), clients.clone());
                 thread::spawn(move || {
                     serve(stream, instrument, &stopped);
@@ -122,7 +121,7 @@ mod tests {
 
     fn start() -> (Session, Server, TcpStream) {
         let session = Session::start(Settings { source: SourcePref::Demo, ..Settings::default() });
-        let server = Server::start(session.shared.clone(), egui::Context::default(), 0, false).unwrap();
+        let server = Server::start(session.core.clone(), 0, false).unwrap();
         assert!(server.address.ip().is_loopback());
         let client = TcpStream::connect(server.address).unwrap();
         client.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
@@ -153,7 +152,7 @@ mod tests {
             // Closed, without an answer.
             let _ = client.read_to_end(&mut rest);
             assert!(rest.is_empty());
-            assert!(session.shared.settings.lock().unwrap().running);
+            assert!(session.core.settings().running);
         }
     }
 }

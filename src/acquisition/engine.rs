@@ -81,7 +81,6 @@ pub(super) struct Taping {
 
 pub(super) struct Engine {
     pub(super) shared: Arc<Shared>,
-    pub(super) ctx: egui::Context,
     /// What time and pauses go by: the system's, or a test's.
     pub(super) clock: Arc<dyn Clock>,
     /// What the device the session opened is.
@@ -134,10 +133,9 @@ pub(super) fn counts(channels: &[Option<Samples>]) -> [Option<Vec<i8>>; 2] {
 }
 
 impl Engine {
-    pub(super) fn new(shared: Arc<Shared>, ctx: egui::Context, clock: Arc<dyn Clock>) -> Engine {
+    pub(super) fn new(shared: Arc<Shared>, clock: Arc<dyn Clock>) -> Engine {
         Engine {
             shared,
-            ctx,
             clock,
             source: SourceKind::Scope,
             scope_gen: 0,
@@ -227,7 +225,7 @@ impl Engine {
         }
         // The mask test stopped on a capture: nothing more until the window has seen it.
         if s.running && self.shared.mask.lock().unwrap().halted.is_some() {
-            redraw(&self.ctx);
+            self.shared.emit(api::Event::MaskHalted);
             self.clock.sleep(Duration::from_millis(10));
             return true;
         }
@@ -308,7 +306,7 @@ impl Engine {
                 self.keep(&frame, None);
                 self.shared.waiting.store(true, Ordering::Relaxed);
                 // The window shows how many have been looked at.
-                self.ctx.request_repaint_after_for(Duration::from_millis(200), egui::ViewportId::ROOT);
+                self.shared.emit(api::Event::Looked);
                 return;
             }
             // Roll mode's moving trace is no catch.
@@ -332,19 +330,25 @@ impl Engine {
         }
         *self.shared.latest.lock().unwrap() = Some(frame);
         self.shared.frames.fetch_add(1, Ordering::Relaxed);
-        let s = self.shared.settings.lock().unwrap();
+        let mut s = self.shared.settings.lock().unwrap();
         // A forced capture ends a single shot too, however far the average got.
         // The software trigger's captures count as triggered, and are not averaged.
         let done = (triggered && complete) || software || self.forcing;
         self.forcing = false;
         // Single may have been chosen while this capture was on its way: only one made
         // in that mode ends it.
-        let single = [s.trigger.mode, mode] == [TrigMode::Single; 2];
-        if done && single {
+        let single = [s.trigger.mode, mode] == [TrigMode::Single; 2] && done && s.running;
+        if single {
+            // Stopped here, not by a front end, which may not be looking.
+            s.running = false;
             self.shared.single_done.store(true, Ordering::Relaxed);
+            self.shared.generation.fetch_add(1, Ordering::Release);
         }
         drop(s);
-        redraw(&self.ctx);
+        self.shared.emit(api::Event::Frame);
+        if single {
+            self.shared.emit(api::Event::SingleDone);
+        }
     }
 
     /// Put a capture on the timeline: marked, or with no `flags` only its samples,
@@ -648,8 +652,9 @@ impl Engine {
         if !(*record == RecordState::Stop && matches!(state, RecordState::Running(_))) {
             *record = state;
         }
+        let now = record.clone();
         drop(record);
-        redraw(&self.ctx);
+        self.shared.emit(api::Event::Record(now));
     }
 
     pub(super) fn start_recording(
@@ -908,7 +913,7 @@ mod tests {
     fn with_mock(s: Settings) -> (Arc<Shared>, Runner) {
         let clock = Stepping::new(0.0);
         let shared = Shared::new(Settings { source: SourcePref::Scope, ..s }, None);
-        let mut r = Runner::with_clock(shared.clone(), egui::Context::default(), clock.clone());
+        let mut r = Runner::with_clock(shared.clone(), clock.clone());
         let driver = MockDriver::default();
         let found = driver.scan(&Scan::default()).remove(0);
         let env = Env { log: Box::new(|_| {}), store: Box::new(MemoryStore::default()), clock };
@@ -965,8 +970,10 @@ mod tests {
         let (shared, mut r) = with_mock(settings(200e-6, TrigMode::Single));
         steps(&mut r, 10);
         assert!(shared.single_done.swap(false, Ordering::Relaxed));
+        // The core has stopped.
+        assert!(!shared.settings.lock().unwrap().running);
         // Nothing reaches 5 V: waiting, until forced.
-        shared.settings.lock().unwrap().trigger.level = 5.0;
+        (shared.settings.lock().unwrap().trigger.level, shared.settings.lock().unwrap().running) = (5.0, true);
         shared.generation.fetch_add(1, Ordering::Release);
         let seen = shared.frames.load(Ordering::Relaxed);
         steps(&mut r, 10);
@@ -1075,7 +1082,7 @@ mod tests {
     fn with_demo(s: Settings) -> (Arc<Shared>, Runner, Arc<Stepping>) {
         let clock = Stepping::new(0.0);
         let shared = Shared::new(Settings { source: SourcePref::Demo, ..s }, None);
-        let r = Runner::with_clock(shared.clone(), egui::Context::default(), clock.clone());
+        let r = Runner::with_clock(shared.clone(), clock.clone());
         (shared, r, clock)
     }
 
@@ -1121,7 +1128,7 @@ mod tests {
         s.ch[1].invert = true;
         let shared = Shared::new(s, None);
         shared.scrollback.store(true, Ordering::Relaxed);
-        let mut r = Runner::with_clock(shared.clone(), egui::Context::default(), clock.clone());
+        let mut r = Runner::with_clock(shared.clone(), clock.clone());
         let (input, dead) = crate::sound::scope::tests::tone(&clock);
         r.session.scope = Some(Box::new(crate::sound::scope::SoundScope::on(input, clock.clone())));
         (r.session.kind, r.engine.source) = (SourceKind::Sound, SourceKind::Sound);

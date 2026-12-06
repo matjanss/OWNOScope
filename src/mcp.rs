@@ -30,15 +30,7 @@ impl Link {
     pub fn here(demo: bool) -> Link {
         let source = if demo { SourcePref::Demo } else { SourcePref::Scope };
         let session = Session::start(Settings { source, ..Settings::default() });
-        let instrument = Box::new(Instrument::new(session.shared.clone(), egui::Context::default()));
-        let shared = session.shared.clone();
-        // Ends with the session.
-        std::thread::spawn(move || {
-            while !shared.quit.load(std::sync::atomic::Ordering::Relaxed) {
-                scpi::mind_single(&shared, &egui::Context::default());
-                std::thread::sleep(Duration::from_millis(20));
-            }
-        });
+        let instrument = Box::new(Instrument::new(session.core.clone()));
         Link::Here { instrument, _session: session }
     }
 
@@ -554,9 +546,9 @@ mod tests {
     #[test]
     fn tools_reach_a_scope_program_over_tcp() {
         let there = Session::start(Settings { source: SourcePref::Demo, ..Settings::default() });
-        let server = Server::start(there.shared.clone(), egui::Context::default(), 0, false).unwrap();
+        let server = Server::start(there.core.clone(), 0, false).unwrap();
         session(Link::there(&server.address.to_string()).unwrap());
-        assert!(!there.shared.settings.lock().unwrap().running);
+        assert!(!there.core.settings().running);
     }
 
     #[test]

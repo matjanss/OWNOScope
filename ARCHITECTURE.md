@@ -1,6 +1,6 @@
 # Architecture: front ends, core and instruments
 
-**Status: plan, agreed with the user on 2026-12-06. Phase 0 (run 43) and phase 1 (run 44) done on 2026-12-06; phase 2 (run 45) done and reviewed on 2026-12-06.** The work is runs 43
+**Status: plan, agreed with the user on 2026-12-06. Phase 0 (run 43) and phase 1 (run 44) done on 2026-12-06; phase 2 (run 45) done and reviewed on 2026-12-06; phases 3 and 4 (runs 46 to 50) and the first half of phase 5 (run 51, the core API) done on 2026-12-06.** The work is runs 43
 to 57 in [TODO.md](TODO.md); this file says what they build towards and why. The
 decisions taken are listed at the end.
 
@@ -211,10 +211,12 @@ pub trait MessageLink: Send { /* messages with an end: raw socket, USBTMC, VXI-1
   Waiting for firmware, the session lets the
   scope go and opens it again once the image is there (the driver's `Resume` is used
   only when the image is at hand).
-- There is no core API: `Shared` holds about 30 locks and flags, set and read directly
-  in 20 files (window, `scpi.rs`, `headless.rs`, the bench).
-- The capture thread takes an `egui::Context` to ask for redraws; the headless commands
-  make an empty one.
+- Since run 51 the front ends use only the core's API (`acquisition::Core`, in the
+  app until run 52): commands in (a `Change` per setting, `Load`, Run/Stop/Single/
+  Force, the stores' commands), an event queue per subscriber with a wake-up call,
+  stores read through `Store::read`. `Shared` is private to the capture thread's
+  module, which takes no `egui::Context`; the core stops a single shot itself
+  (docs/development.md, "The core's API").
 - Two channels, the range and timebase lists, 5000-sample records and 8-bit samples are
   assumed in about 50 files. That stays until phase 7.
 - The signal toolkit is already pure.

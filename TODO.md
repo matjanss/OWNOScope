@@ -35,29 +35,10 @@ identical and the recorded sessions must play back as they did (`tests/data/`, c
 by `cargo test`; run 43 in DONE.md), and the bench is compared case by case with run
 43's baseline (TESTPLAN.md).
 
-### Run 51: the core API (phase 5)
-Decided with the user (2026-12-06): each front end subscribes and gets its own queue
-of events (new frame, status, settings changed remotely, calibration and recording
-progress, log lines) with a wake-up callback (the window's asks egui to redraw, so the
-capture thread takes no `egui::Context`); the stores are read through read access the
-core hands out (lock guards), written only by commands.
-
-Settings, **to confirm at the start of run 51**: the user leans to one command per
-setting (structurally better: a SCPI scope's rounded answer and a change made on the
-scope itself belong to one setting; SCPI and MCP already think per setting). Claude's
-proposal (2026-12-06):
-1. The core's API is per setting from the start: a `Change` enum (channel range,
-   coupling, offset, timebase, trigger level, …), plus one `Load(Settings)` for what
-   really is a whole setup (a setup file, auto set's result, the defaults).
-2. The window keeps its local copy for its widgets (they write into `&mut` fields);
-   one function compares it before and after each frame and sends the `Change`s,
-   tested on its own. Controls can send their command directly later, one at a time.
-3. SCPI, MCP, the headless commands and the bench send `Change`s directly.
-- [ ] Commands, state and events in place of `Shared`; a new frame is an event, not an
-      egui redraw
-- [ ] The window, SCPI server, MCP, the headless commands and the bench use only it
-
 ### Run 52: the core crate (phase 5)
+Left by run 51: `Store::lock` is open to tests only through `cfg(test)`, which does
+not reach the app's tests once the core is its own crate (one window test sets mask
+counts with it): a `testing` feature of the core, or that test made another way.
 - [ ] `crates/core` (`ownoscope-core`) without egui: session, engine, stores,
       procedures, settings, virtual devices, the signal toolkit
 - [ ] CLAUDE.md's layout rewritten for the three crates; bench; the window on the scope
@@ -152,6 +133,9 @@ Not in a run. The user picks from here (2026-12-04).
       default). The spectrogram has one already (`src/surface.rs`, run with the 3D view)
 - [ ] FFT window: besides the line where 8-bit data stops being reliable, the noise
       floor of the spectrum shown, as a setting (off by default)
+- [ ] FFT window: the white box of readings on the spectrum (SINAD, THD and the like)
+      can be dragged out of the way, so that it does not hide the signals that matter;
+      its place is kept
 - [ ] Scrollback: an option to hide its strip, or to switch it off altogether (nothing
       kept, no gapless reading). Which of the two, or both, and what each leaves
       working: **discuss when we get to it**

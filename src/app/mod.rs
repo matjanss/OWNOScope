@@ -12,7 +12,8 @@ use egui::{
 };
 use serde::{Deserialize, Serialize};
 
-use crate::acquisition::{self, CalState, Corrections, Frame, Shared, SourceKind, Status};
+use crate::acquisition::api::{ChargeCommand, LoggerCommand, MaskCommand};
+use crate::acquisition::{self, CalState, Command, Core, Corrections, Event, Frame, SourceKind, Status};
 use crate::analysis::{self, Analysis};
 use crate::autoset::{self, AutoSet};
 use crate::correction::Correction;
@@ -537,7 +538,10 @@ pub struct ScreenshotJob {
 
 pub struct OscApp {
     s: Saved,
-    shared: Arc<Shared>,
+    /// The core, and the events it has for the window.
+    core: acquisition::Subscription,
+    /// What the status is shown as, in place of the core's: for a picture.
+    pretend_status: Option<Status>,
     frame: Option<Arc<Frame>>,
     analysis: Analysis,
     /// What `analysis` was calculated for: visible window, delay setup and math trace.
@@ -745,6 +749,16 @@ fn install_font(ctx: &egui::Context) {
 }
 
 impl OscApp {
+    /// The core, sending as the window.
+    fn core(&self) -> &Core {
+        self.core.core()
+    }
+
+    /// The core's status, or what a picture pretends it is.
+    fn status(&self) -> Status {
+        self.pretend_status.clone().unwrap_or_else(|| self.core().status())
+    }
+
     pub fn new(
         cc: &eframe::CreationContext<'_>,
         screenshot: Option<PathBuf>,
@@ -805,7 +819,7 @@ impl OscApp {
                     url: img.url(),
                     why: String::new(),
                 };
-                *app.shared.status.lock().unwrap() = Status::NeedFirmware(request);
+                app.pretend_status = Some(Status::NeedFirmware(request));
             }
         }
         if let Some(path) = open {
@@ -822,11 +836,24 @@ impl OscApp {
         theme::install_style(egui_ctx, s.accent, s.density);
         egui_ctx.set_theme(s.appearance.preference());
 
-        let shared = Shared::new(s.settings, s.firmware_override.clone());
-        let acquisition = acquisition::spawn(shared.clone(), egui_ctx.clone());
+        let core = acquisition::Core::new(s.settings, s.firmware_override.clone());
+        let acquisition = core.spawn();
+        let ctx = egui_ctx.clone();
+        let core = core.subscribe(move |e| match e {
+            // Not drawn for: the log window looks when it is drawn.
+            acquisition::Event::Log(_) => {}
+            // The window shows how many have been looked at; not that often.
+            acquisition::Event::Looked => {
+                ctx.request_repaint_after_for(std::time::Duration::from_millis(200), egui::ViewportId::ROOT)
+            }
+            // Once: `request_repaint` would draw twice, and could be taken for a
+            // request of the view being drawn just then.
+            _ => ctx.request_repaint_after_for(std::time::Duration::from_millis(1), egui::ViewportId::ROOT),
+        });
         OscApp {
             s,
-            shared,
+            core,
+            pretend_status: None,
             frame: None,
             analysis: Analysis::default(),
             analyzed: None,
@@ -988,15 +1015,11 @@ impl OscApp {
     fn push_settings(&mut self) {
         self.s.settings.sanitize();
         self.push_scrollback();
-        self.shared.timeline.lock().unwrap().set_limit(self.s.memory_mb << 20);
-        let corrections_changed = {
-            let mut shared = self.shared.corrections.lock().unwrap();
-            let changed = *shared != self.s.correction;
-            if changed {
-                shared.clone_from(&self.s.correction);
-            }
-            changed
-        };
+        self.core().send(Command::TimelineLimit(self.s.memory_mb << 20));
+        let corrections_changed = self.core().corrections() != self.s.correction;
+        if corrections_changed {
+            self.core().send(Command::Corrections(self.s.correction.clone()));
+        }
         // The other channel's captures must not join those of this one, wherever it
         // was chosen: the spectrum's settings, the spectrogram or a remote command.
         if self.held_source != self.s.fft_source {
@@ -1008,11 +1031,12 @@ impl OscApp {
             self.reset_statistics();
             self.clear_spectrum_hold();
             self.bode.transfer.clear();
-            self.shared.generation.fetch_add(1, Ordering::Release);
         }
         if self.pushed != Some(self.s.settings) {
-            *self.shared.settings.lock().unwrap() = self.s.settings;
-            self.shared.generation.fetch_add(1, Ordering::Release);
+            let before = self.pushed.unwrap_or_else(|| self.core().settings());
+            for command in acquisition::api::diff(&before, &self.s.settings) {
+                self.core().send(command);
+            }
             self.pushed = Some(self.s.settings);
         }
     }
@@ -1022,13 +1046,10 @@ impl OscApp {
         if self.opened.is_some() {
             return;
         }
-        if self.shared.single_done.swap(false, Ordering::Relaxed) {
-            self.s.settings.running = false;
-        }
         if self.keep_scroll() {
             return;
         }
-        let latest = self.shared.latest.lock().unwrap().clone();
+        let latest = self.core().latest();
         let new = latest.filter(|f| self.frame.as_ref().is_none_or(|old| old.seq != f.seq || old.source != f.source));
         if let Some(f) = new {
             // Statistics and afterglow of different ranges or sources don't mix.
@@ -1070,7 +1091,7 @@ impl OscApp {
             return;
         }
         // Everything the history has, so that a peak between two pictures counts too.
-        let mut frames = self.shared.recent.lock().unwrap().newer_than(self.held_up_to);
+        let mut frames = self.core().recent().read().newer_than(self.held_up_to);
         if self.held_up_to == 0 || !frames.iter().any(|f| f.seq == newest.seq) {
             frames = vec![newest.clone()];
         }
@@ -1134,13 +1155,13 @@ impl OscApp {
 
     /// Hold off screen blanking while the scope is watched.
     fn keep_screen_on(&mut self) {
-        let connected = matches!(*self.shared.status.lock().unwrap(), Status::Connected(_));
+        let connected = matches!(self.status(), Status::Connected(_));
         let wanted = self.s.keep_screen_on && connected && self.st().running && self.screenshot.is_none();
         match (wanted, self.screen_awake.is_some()) {
             (true, false) => {
                 let held = crate::awake::Awake::new(crate::awake::Keep::Screen);
                 if let Err(e) = &held {
-                    self.shared.log(format!("the screen may blank: {e}"));
+                    self.core().log(format!("the screen may blank: {e}"));
                 }
                 self.screen_awake = Some(held.ok());
             }
@@ -1212,7 +1233,7 @@ impl OscApp {
     /// Stop the capture thread and the scope.
     fn close(&mut self) {
         self.server = None;
-        self.shared.quit.store(true, Ordering::Relaxed);
+        self.core().send(Command::Quit);
         // Wait for the capture thread, so it can stop the scope before we leave.
         if let Some(t) = self.acquisition.take() {
             let _ = t.join();
@@ -1235,8 +1256,10 @@ impl OscApp {
         if let Some(problem) = self.report_outcome.lock().unwrap().take() {
             self.message = Some(problem);
         }
-        self.take_remote_settings();
-        self.shared.ignore_crosstalk.store(self.s.ignore_crosstalk, Ordering::Relaxed);
+        self.take_events();
+        if self.core().ignore_crosstalk() != self.s.ignore_crosstalk {
+            self.core().send(Command::IgnoreCrosstalk(self.s.ignore_crosstalk));
+        }
         self.sync_demo_scene();
         self.handle_keys(&ctx);
         self.check_auto_set();
@@ -1258,7 +1281,7 @@ impl OscApp {
         // fps of acquired frames
         self.fps_count += 1;
         if self.fps_t.elapsed().as_secs_f64() > 0.5 {
-            let frames = self.shared.frames.load(Ordering::Relaxed);
+            let frames = self.core().frames();
             self.fps = (frames - self.last_frames) as f64 / self.fps_t.elapsed().as_secs_f64();
             self.last_frames = frames;
             self.fps_t = Instant::now();
@@ -1346,11 +1369,11 @@ const INSPECTOR: &str = "inspector";
 /// The captures like the one on screen that are newer than `seen`, which moves on to
 /// it: for what collects over captures. The capture thread keeps them, so none is
 /// missed while the window is not drawn. At first, only the one on screen.
-fn new_captures(shared: &Shared, newest: &Arc<Frame>, seen: &mut u64) -> Vec<Arc<Frame>> {
+fn new_captures(core: &Core, newest: &Arc<Frame>, seen: &mut u64) -> Vec<Arc<Frame>> {
     if *seen == newest.seq {
         return Vec::new();
     }
-    let mut frames = shared.recent.lock().unwrap().newer_than(*seen);
+    let mut frames = core.recent().read().newer_than(*seen);
     if *seen == 0 || !frames.iter().any(|f| f.seq == newest.seq) {
         frames = vec![newest.clone()];
     }
@@ -1483,15 +1506,15 @@ mod tests {
             CalState::Done("done".into()),
             CalState::Failed("a signal".into()),
         ] {
-            *app.shared.calibration.lock().unwrap() = state;
+            app.core().send(Command::Calibrate(state));
             let mut output = ctx.run_ui(egui::RawInput::default(), |ui| app.draw(ui));
             assert!(!output.shapes.is_empty());
             output.textures_delta.clear();
         }
         // Without a scope a request is turned down.
-        *app.shared.calibration.lock().unwrap() = CalState::Start;
+        app.core().send(Command::Calibrate(CalState::Start));
         let started = Instant::now();
-        while !matches!(*app.shared.calibration.lock().unwrap(), CalState::Failed(_)) {
+        while !matches!(app.core().calibration(), CalState::Failed(_)) {
             assert!(started.elapsed().as_secs() < 5, "no answer to the request");
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
@@ -1688,7 +1711,8 @@ mod tests {
         let s = Saved { statistics: true, math: MathOp::Sub, ..Saved::default() };
         let app = draw(s, [1360.0, 820.0]);
         {
-            let mut mask = app.shared.mask.lock().unwrap();
+            // Counts as a test would leave them.
+            let mut mask = app.core().mask().lock().unwrap();
             (mask.passed, mask.failed) = (99, 1);
         }
         let r = app.report();
@@ -2442,7 +2466,7 @@ mod tests {
         pass(&mut app);
         app.record_to(path.clone());
         let started = Instant::now();
-        let samples = |app: &OscApp| match &*app.shared.record.lock().unwrap() {
+        let samples = |app: &OscApp| match &app.core().record() {
             crate::acquisition::RecordState::Running(p) => p.samples,
             _ => 0,
         };
@@ -2456,7 +2480,7 @@ mod tests {
             assert!(started.elapsed().as_secs() < 20, "it went on");
             pass(&mut app);
         }
-        let crate::acquisition::RecordState::Done(text) = app.shared.record.lock().unwrap().clone() else {
+        let crate::acquisition::RecordState::Done(text) = app.core().record() else {
             panic!("no summary");
         };
         assert!(text.contains("timebase") && text.contains("no gaps"), "{text}");
@@ -2574,11 +2598,11 @@ mod tests {
             let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
             output.textures_delta.clear();
         };
-        let kept = |app: &OscApp| app.shared.timeline.lock().unwrap().span().map_or(0.0, |(a, b)| b - a);
+        let kept = |app: &OscApp| app.core().timeline().read().span().map_or(0.0, |(a, b)| b - a);
         // Captures made before the first drawing switched the scrollback on may lie
         // before the stretch read without gaps: that is what is looked at.
         let stretch = |app: &OscApp| {
-            let runs = app.shared.timeline.lock().unwrap().runs(f64::MIN, f64::MAX);
+            let runs = app.core().timeline().read().runs(f64::MIN, f64::MAX);
             runs.iter().find(|r| !r.capture && r.len as f64 * r.dt > 0.15).map(|r| r.start + 0.075)
         };
         let started = Instant::now();
@@ -2587,7 +2611,7 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(10));
             pass(&mut app);
         }
-        let (oldest, _) = app.shared.timeline.lock().unwrap().span().unwrap();
+        let (oldest, _) = app.core().timeline().read().span().unwrap();
         let at = stretch(&app).unwrap();
         app.scroll_to(at);
         pass(&mut app);
@@ -2630,7 +2654,7 @@ mod tests {
         pass(&mut app);
         app.clear_looking_back();
         let started = Instant::now();
-        while app.shared.timeline.lock().unwrap().marks().len() < 3 {
+        while app.core().timeline().read().marks().len() < 3 {
             assert!(started.elapsed().as_secs() < 20);
             std::thread::sleep(std::time::Duration::from_millis(10));
             pass(&mut app);
@@ -2652,13 +2676,13 @@ mod tests {
         app.s.settings.running = false;
         pass(&mut app);
         std::thread::sleep(std::time::Duration::from_millis(100));
-        let n = app.shared.timeline.lock().unwrap().marks().len();
+        let n = app.core().timeline().read().marks().len();
         assert!(n >= 3, "{n}");
         let counted = app.stats.n;
         app.step_capture(-1);
         pass(&mut app);
         assert_eq!(app.mark_place(), Some((n - 2, n)));
-        let seq = |app: &OscApp, i: usize| app.shared.timeline.lock().unwrap().marks()[i].seq;
+        let seq = |app: &OscApp, i: usize| app.core().timeline().read().marks()[i].seq;
         assert_eq!(app.frame.as_ref().unwrap().seq, seq(&app, n - 2));
         app.step_capture(-1000);
         pass(&mut app);
@@ -2667,7 +2691,7 @@ mod tests {
         assert_eq!(app.stats.n, counted);
         // Between two captures, one step goes to the next that way.
         let between = {
-            let t = app.shared.timeline.lock().unwrap();
+            let t = app.core().timeline().read();
             (t.marks()[1].trigger() + t.marks()[2].trigger()) / 2.0
         };
         app.look_at(between, None);
@@ -2689,7 +2713,7 @@ mod tests {
 
         // All of it into a file and back.
         let (text, times) = {
-            let t = app.shared.timeline.lock().unwrap();
+            let t = app.core().timeline().read();
             let frames: Vec<Frame> = (0..n).filter_map(|i| t.capture(i)).collect();
             (export::to_series(frames.iter()), frames.iter().map(|f| f.time).collect::<Vec<_>>())
         };
@@ -2706,12 +2730,12 @@ mod tests {
         // Less memory does not shorten a file's captures.
         app.s.memory_mb = 64;
         pass(&mut app);
-        assert_eq!(app.shared.timeline.lock().unwrap().marks().len(), n);
+        assert_eq!(app.core().timeline().read().marks().len(), n);
         // Run leaves the file and its captures behind.
         app.toggle_run();
         pass(&mut app);
-        assert!(app.scroll.is_none() && app.shared.timeline.lock().unwrap().loaded().is_none());
-        assert!(app.shared.timeline.lock().unwrap().marks().iter().all(|m| m.made.source == SourceKind::Demo));
+        assert!(app.scroll.is_none() && app.core().timeline().read().loaded().is_none());
+        assert!(app.core().timeline().read().marks().iter().all(|m| m.made.source == SourceKind::Demo));
         app.close();
     }
 
@@ -2739,7 +2763,7 @@ mod tests {
         pass(&mut app);
         std::thread::sleep(std::time::Duration::from_millis(100));
         search(&mut app);
-        let captures = app.shared.timeline.lock().unwrap().marks().len();
+        let captures = app.core().timeline().read().marks().len();
         // The demo's 1 kHz square wave rises once or twice on a 2 ms screen.
         let n = app.found.hits.len();
         assert!(n >= captures, "{n} in {captures}");
@@ -2791,16 +2815,16 @@ mod tests {
         pass(&mut app);
         app.start_log(None);
         let started = Instant::now();
-        while app.shared.logger.lock().unwrap().as_ref().unwrap().rows.len() < 3 {
+        while app.core().logger().read().as_ref().unwrap().rows.len() < 3 {
             assert!(started.elapsed().as_secs() < 20);
             std::thread::sleep(std::time::Duration::from_millis(20));
             pass(&mut app);
         }
         app.stop_log();
         pass(&mut app);
-        let rows = app.shared.logger.lock().unwrap().as_ref().unwrap().rows.len();
+        let rows = app.core().logger().read().as_ref().unwrap().rows.len();
         std::thread::sleep(std::time::Duration::from_millis(150));
-        let guard = app.shared.logger.lock().unwrap();
+        let guard = app.core().logger().read();
         let log = guard.as_ref().unwrap();
         // Ended: nothing more is added. CH1's frequency is the demo's.
         assert_eq!(log.rows.len(), rows);
@@ -2824,33 +2848,34 @@ mod tests {
                 output.textures_delta.clear();
                 std::thread::sleep(std::time::Duration::from_millis(10));
             };
-            app.shared.scrollback.store(true, Ordering::Relaxed);
+            app.core().send(Command::Scrollback(true));
             app.show_charge = true;
             pass(&mut app);
             app.start_count();
             let started = Instant::now();
-            while app.shared.charge.lock().unwrap().total().time < 1.5 {
+            while app.core().charge().read().total().time < 1.5 {
                 assert!(started.elapsed().as_secs() < 20, "nothing counted at {tdiv}");
                 pass(&mut app);
             }
-            assert!(app.shared.charge.lock().unwrap().set_zero());
+            app.core().send(Command::Charge(ChargeCommand::SetZero));
+            assert!(app.core().charge().read().zero().is_some());
             pass(&mut app);
             // Counting goes on with the window closed.
             app.show_charge = false;
-            let before = app.shared.charge.lock().unwrap().total().time;
+            let before = app.core().charge().read().total().time;
             let started = Instant::now();
-            while app.shared.charge.lock().unwrap().total().time <= before {
+            while app.core().charge().read().total().time <= before {
                 assert!(started.elapsed().as_secs() < 20);
                 pass(&mut app);
             }
             app.stop_count();
             pass(&mut app);
-            let count = app.shared.charge.lock().unwrap();
+            let count = app.core().charge().read();
             let total = count.total();
             assert!(!count.running && !count.is_empty() && total.watt_hours.is_some(), "{total:?}");
             assert_eq!(total.is_estimate(), !every_sample, "{total:?}");
             drop(count);
-            assert!(!app.shared.charge_on.load(Ordering::Relaxed));
+            assert!(!app.core().charge_on());
             app.close();
         }
     }
@@ -2872,9 +2897,9 @@ mod tests {
         app.show_mask = true;
         pass(&mut app);
         app.make_mask();
-        app.shared.mask.lock().unwrap().running = true;
+        app.core().send(Command::Mask(MaskCommand::Running(true)));
         let tested = |app: &OscApp| {
-            let t = app.shared.mask.lock().unwrap();
+            let t = app.core().mask().read();
             (t.passed, t.failed)
         };
         let started = Instant::now();
@@ -2884,10 +2909,10 @@ mod tests {
         }
         assert_eq!(tested(&app).1, 0);
         // A zone across the high level of CH1: the next capture fails and stops it all.
-        app.shared.mask.lock().unwrap().stop_on_fail = true;
+        app.core().send(Command::Mask(MaskCommand::StopOnFail(true)));
         app.s.mask.channel = 0;
         app.add_zone([1e-3, 0.0], [10.0, 2.0]);
-        assert_eq!(app.shared.mask.lock().unwrap().mask.zones[0].time, [0.0, 1e-3]);
+        assert_eq!(app.core().mask().read().mask.zones[0].time, [0.0, 1e-3]);
         let started = Instant::now();
         while app.st().running {
             assert!(started.elapsed().as_secs() < 20);
@@ -2899,7 +2924,7 @@ mod tests {
         assert_eq!(tested(&app), (0, 1));
         let failures = app.failures();
         assert_eq!(failures.len(), 1);
-        let failed = app.shared.timeline.lock().unwrap().marks()[failures[0]].seq;
+        let failed = app.core().timeline().read().marks()[failures[0]].seq;
         assert_eq!(app.frame.as_ref().unwrap().seq, failed);
         assert_eq!(app.mark_place().unwrap().0, failures[0]);
         app.step_capture(-1);
@@ -3432,8 +3457,8 @@ mod tests {
         // The demo signal has no runt between these: nothing is kept.
         (app.s.soft.kind, app.s.soft.low, app.s.soft.high) = (Kind::Runt, 50.0, 60.0);
         app.soft_on = true;
-        draw_until(&mut app, &ctx, "captures looked at", |a| a.shared.soft.lock().unwrap().looked > 5);
-        assert_eq!(app.shared.soft.lock().unwrap().kept, 0);
+        draw_until(&mut app, &ctx, "captures looked at", |a| a.core().soft_trigger().read().looked > 5);
+        assert_eq!(app.core().soft_trigger().read().kept, 0);
         let shown = app.frame.as_ref().unwrap().seq;
         // Its edges pass through a band around 1.5 V: every capture is kept.
         (app.s.soft.kind, app.s.soft.low, app.s.soft.high) = (Kind::Window, 1.0, 2.0);
@@ -3470,7 +3495,7 @@ mod tests {
         assert!(!app.soft_spans().is_empty());
         app.soft_on = false;
         app.toggle_run();
-        draw_until(&mut app, &ctx, "the trigger off", |a| a.shared.soft.lock().unwrap().condition.is_none());
+        draw_until(&mut app, &ctx, "the trigger off", |a| a.core().soft_trigger().read().condition.is_none());
         app.close();
     }
 

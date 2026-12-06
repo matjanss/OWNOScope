@@ -56,7 +56,7 @@ impl OscApp {
             v.made_with = Some(with);
             v.restart();
         }
-        for f in new_captures(&self.shared, &newest, &mut self.jitter.seen) {
+        for f in new_captures(self.core.core(), &newest, &mut self.jitter.seen) {
             let v = &mut self.jitter;
             v.problem = match f.on_screen(c) {
                 Some((t0, d)) => v.jitter.add(d, t0, f.dt, v.slope, analysis::min_swing(&f.settings, c)).err(),

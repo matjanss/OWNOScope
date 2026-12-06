@@ -3,6 +3,36 @@
 Finished runs and items, moved here from [TODO.md](TODO.md), which explains the tags.
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 
+## Run 51: the core API, phase 5 of the layered rebuild (2026-12-06, branch `feature/run51-core-api`, merged into `multi`)
+Decided with the user (2026-12-06): each front end subscribes and gets its own queue
+of events (new frame, status, settings changed remotely, calibration and recording
+progress, log lines) with a wake-up callback (the window's asks egui to redraw, so the
+capture thread takes no `egui::Context`); the stores are read through read access the
+core hands out (lock guards), written only by commands.
+
+Settings, confirmed with the user at the start of run 51 (2026-12-06):
+1. The core's API is per setting: a `Change` enum with one variant for every field
+   of `Settings` (channel range, coupling, offset, timebase, trigger level, …), plus
+   one `Load(Settings)` for what really is a whole setup (a setup file, auto set's
+   result, the defaults).
+2. The window keeps its local copy for its widgets (they write into `&mut` fields);
+   one function compares it before and after each frame and sends the `Change`s,
+   tested on its own (it must cover every field). Controls can send their command
+   directly later, one at a time.
+3. SCPI, MCP, the headless commands and the bench send `Change`s directly.
+4. Run, Stop, Single and Force are commands; Single finishing comes back as an event.
+   `running` stays in the saved `Settings`.
+5. Order, a commit each: the API module and the capture thread behind it; the
+   window; SCPI and MCP; the headless commands and the bench; `Shared` private.
+- [x] Commands, state and events in place of `Shared`; a new frame is an event, not an
+      egui redraw (`src/acquisition/api.rs`; docs/development.md, "The core's API").
+      The core stops a single shot itself; `Load` takes a setup as given, `Checked`
+      (SCPI) passes changes through `Settings::sanitize`
+- [x] The window, SCPI server, MCP, the headless commands and the bench use only it;
+      `Shared` is private to `src/acquisition`. A window's SCPI server gets
+      `Core::another`, so the window hears what comes in
+- [x] Bench 164 of 164; the window on the scope
+
 ## Run 50: finding devices, phase 4 of the layered rebuild (2026-12-06, branch `feature/run50-registry`, merged into `multi`)
 Decided with the user (2026-12-06): the saved source is a connection string (`auto`,
 `scope`, `demo`, `sound` or one device's; old values read as before), and the

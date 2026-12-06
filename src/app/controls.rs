@@ -705,6 +705,7 @@ impl OscApp {
                 ui.label(RichText::new(tr("trigger input")).weak());
                 return;
             }
+            let core = self.core.core().clone();
             let multi = &mut self.s.settings.multi;
             let before = *multi;
             let all = [MultiOut::Trigger, MultiOut::PassFail, MultiOut::Level];
@@ -716,12 +717,12 @@ impl OscApp {
             };
             ui_kit::pick_hints(ui, "multi port", 120.0, multi, &all, name, hint);
             if *multi != before {
-                self.shared.multi_high.store(false, Ordering::Relaxed);
+                core.send(Command::MultiHigh(false));
             }
             if *multi == MultiOut::Level {
-                let mut high = self.shared.multi_high.load(Ordering::Relaxed);
+                let mut high = core.multi_high();
                 if ui_kit::toggle_row(ui, pal, &mut high, tr("High")).changed() {
-                    self.shared.multi_high.store(high, Ordering::Relaxed);
+                    core.send(Command::MultiHigh(high));
                 }
             }
         });

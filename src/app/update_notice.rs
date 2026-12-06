@@ -73,7 +73,7 @@ impl OscApp {
                     Err(mpsc::TryRecvError::Empty) => return,
                     Err(mpsc::TryRecvError::Disconnected) => Err("the check stopped unexpectedly".into()),
                 };
-                self.shared.log(match &result {
+                self.core().log(match &result {
                     Ok(v) => format!("latest release: {v}"),
                     Err(e) => format!("could not check for a new release: {e}"),
                 });
@@ -92,7 +92,7 @@ impl OscApp {
             return;
         }
         // One question at a time.
-        if matches!(*self.shared.status.lock().unwrap(), Status::NeedFirmware(_)) && !self.firmware_dismissed {
+        if matches!(self.status(), Status::NeedFirmware(_)) && !self.firmware_dismissed {
             return;
         }
         self.draw_update_question(ctx);

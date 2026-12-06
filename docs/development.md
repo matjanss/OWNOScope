@@ -255,6 +255,48 @@ VDS1022's steps.
 - `Capture` carries the trigger's place and the triggered channels. Checking the
   samples stays in the core, guided by `Triggering::trusted`.
 
+## The core's API
+
+Since run 51 the front ends (the window, the SCPI server, MCP, the headless commands,
+`--capture` and the bench) reach the capture thread only through
+`acquisition::Core` (`src/acquisition/api.rs`). It moves into the crate
+`ownoscope-core` in run 52. The state behind it (`Shared`) is private to
+`src/acquisition`.
+
+- **Commands in** (`Core::send(Command)`). Settings go one at a time: `Change` has a
+  variant for every field of `Settings` except `running` (`Change::Channel(c,
+  ChannelChange::Range(i))`, `Change::Trigger(TriggerChange::Level(v))`, …).
+  `Command::Change` takes them as given. `Command::Checked` passes them through
+  `Settings::sanitize`, and if that moves anything the sender is told too. SCPI uses
+  `Checked`. `Command::Load(Settings)` takes a whole setup as given (auto set's and the
+  self-test's steps, `*RST`, the bench). Run, Stop, Single and Force are commands of
+  their own. The stores have commands too: the timeline, the logger, charge counting,
+  the mask test, the software trigger, corrections, scrollback, calibration,
+  recording, firmware, reconnect and quit.
+- **Events out**: `Core::subscribe(wake)` gives a `Subscription`, a queue of the
+  subscriber's own. `wake` is called on the core's thread after each event is queued:
+  the window's asks egui to draw (after 200 ms for `Looked`; not at all for log lines).
+  The events are `Frame`, `Looked`, `Status`, `Settings` (changed by someone else: take
+  them over), `SingleDone` (the core has stopped by itself), `MaskHalted`,
+  `Calibration`, `Record`, `Devices` and `Log`. An event that only says something
+  changed replaces one of its kind still queued; log lines pile up to 1000.
+- **Who sends**: a `Subscription`'s `core()` sends as that subscriber, and its own
+  settings changes are not told back to it. `Core::another()` is a hold for another
+  front end, such as the window's SCPI server: what that hold changes is told to the
+  window.
+- **Stores to read**: `Core::timeline()`, `recent()`, `logger()`, `charge()`, `mask()`,
+  `soft_trigger()` and `log_lines()` are `Store`s. Anyone can call `read()` on them
+  (a lock guard that only reads: keep it short). Only the core can call `lock()`, and
+  tests can, to set up a state that no command makes. Simple values come as copies:
+  `settings()`, `latest()`, `status()`, `calibration()`, `record()`, `waiting()`, …
+- **The window** keeps its own copy of the settings for its widgets. At the end of each
+  frame `api::diff` turns what changed since the last push into commands, with Run or
+  Stop last (tested to cover every field). On `Event::Settings` it takes over the
+  core's settings and closes an opened capture, auto set and the self-test. On
+  `SingleDone` it only shows that it has stopped.
+- The capture thread takes no `egui::Context`. A single shot is stopped by the core on
+  the capture that ends it, whether or not a front end is looking.
+
 ## Editor
 
 Open the folder in VS Code or VSCodium and install the
@@ -294,6 +336,7 @@ still to be tried by hand are in [TESTPLAN.md](../TESTPLAN.md); planned work is 
 | `crates/instruments/src/scope.rs`, `scope/`, `driver.rs` | The instrument interface (`Scope`, `Setup`, `Capabilities`, `Driver`) and the mock scope; see "The instrument interface" |
 | `src/setup.rs` | The settings as a `Setup` and back; the driver set up from them |
 | `src/acquisition.rs` | Capture thread: the session, then the engine, each step; software trigger |
+| `src/acquisition/api.rs` | The core's API: commands, events, stores to read (see "The core's API") |
 | `src/acquisition/session.rs`, `engine.rs` | Having a device (finding the scope, opening it or the demo or the sound input, firmware, status, calibration); capturing from whichever is open |
 | `src/settings.rs` | Scope settings |
 | `src/analysis.rs`, `src/measure.rs` | Everything derived from one capture: readings, delay, statistics |

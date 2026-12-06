@@ -28,12 +28,15 @@ use crate::vds1022::{self, ADC_SIZE, ROLL_SAMPLES};
 use ownoscope_instruments::clock::{self, Clock};
 use ownoscope_instruments::usb;
 
+pub mod api;
 mod engine;
 mod live;
 mod session;
 #[cfg(test)]
 mod sessions;
 
+use api::Hub;
+pub use api::{Change, Command, Core, Event, Store, Subscription};
 use engine::Engine;
 use session::Session;
 
@@ -181,32 +184,30 @@ pub enum CalState {
     Failed(String),
 }
 
-pub struct Shared {
+struct Shared {
     pub settings: Mutex<Settings>,
     /// The probe or cable response taken out of each channel.
     pub corrections: Mutex<Corrections>,
     pub generation: AtomicU64,
     pub latest: Mutex<Option<Arc<Frame>>>,
     /// The newest captures as they came, for what collects over all of them.
-    pub recent: Mutex<Recent>,
+    pub recent: Store<Recent>,
     /// Everything seen, on one line of time.
-    pub timeline: Mutex<Timeline>,
+    pub timeline: Store<Timeline>,
     /// Feed the timeline, and read without gaps where that can be done.
     pub scrollback: AtomicBool,
     /// The slow log, kept after it ends until the next one starts.
-    pub logger: Mutex<Option<Logger>>,
+    pub logger: Store<Option<Logger>>,
     /// Captures go into the log.
     pub log_running: AtomicBool,
-    pub charge: Mutex<Charge>,
+    pub charge: Store<Charge>,
     /// The signal goes into the charge count.
     pub charge_on: AtomicBool,
-    pub mask: Mutex<MaskTest>,
-    pub soft: Mutex<SoftTrigger>,
+    pub mask: Store<MaskTest>,
+    pub soft: Store<SoftTrigger>,
     pub status: Mutex<Status>,
     pub waiting: AtomicBool,
     pub single_done: AtomicBool,
-    /// Remote control has changed the settings: the window has to take them over.
-    pub remote_changed: AtomicBool,
     /// The preference of the same name in auto set, for remote control.
     pub ignore_crosstalk: AtomicBool,
     /// Request to capture without waiting for the trigger (Normal and Single).
@@ -216,7 +217,7 @@ pub struct Shared {
     pub multi_high: AtomicBool,
     /// What the demo signal is to show.
     pub demo_scene: Arc<Mutex<Scene>>,
-    pub log: Mutex<VecDeque<String>>,
+    pub log: Store<VecDeque<String>>,
     pub firmware: Mutex<Option<PathBuf>>,
     pub reconnect: AtomicBool,
     /// The scopes found at the last look (`devices::Found`), for the source picker.
@@ -229,6 +230,7 @@ pub struct Shared {
     pub own_calibration: AtomicBool,
     pub quit: AtomicBool,
     pub frames: AtomicU64,
+    hub: Hub,
 }
 
 impl Shared {
@@ -241,7 +243,7 @@ impl Shared {
             recent: Default::default(),
             timeline: Default::default(),
             scrollback: AtomicBool::new(false),
-            logger: Mutex::new(None),
+            logger: Store::new(None),
             log_running: AtomicBool::new(false),
             charge: Default::default(),
             charge_on: AtomicBool::new(false),
@@ -250,12 +252,11 @@ impl Shared {
             status: Mutex::new(Status::Starting),
             waiting: AtomicBool::new(false),
             single_done: AtomicBool::new(false),
-            remote_changed: AtomicBool::new(false),
             ignore_crosstalk: AtomicBool::new(true),
             force: AtomicBool::new(false),
             multi_high: AtomicBool::new(false),
             demo_scene: Arc::default(),
-            log: Mutex::new(VecDeque::new()),
+            log: Store::new(VecDeque::new()),
             firmware: Mutex::new(firmware),
             reconnect: AtomicBool::new(false),
             devices: Mutex::new(Vec::new()),
@@ -265,20 +266,34 @@ impl Shared {
             own_calibration: AtomicBool::new(false),
             quit: AtomicBool::new(false),
             frames: AtomicU64::new(0),
+            hub: Hub::default(),
         })
     }
 
     pub fn log(&self, line: impl Into<String>) {
-        let mut l = self.log.lock().unwrap();
-        let t = chrono_like_now();
-        l.push_back(format!("[{t}] {}", line.into()));
-        while l.len() > 2000 {
-            l.pop_front();
+        let line = format!("[{}] {}", chrono_like_now(), line.into());
+        {
+            let mut l = self.log.lock().unwrap();
+            l.push_back(line.clone());
+            while l.len() > 2000 {
+                l.pop_front();
+            }
         }
+        self.emit(Event::Log(line));
+    }
+
+    /// Tell every front end.
+    fn emit(&self, e: Event) {
+        self.hub.emit(e, 0);
     }
 
     fn set_status(&self, s: Status) {
-        *self.status.lock().unwrap() = s;
+        let mut now = self.status.lock().unwrap();
+        if *now != s {
+            *now = s.clone();
+            drop(now);
+            self.emit(Event::Status(s));
+        }
     }
 }
 
@@ -458,14 +473,8 @@ pub fn filter(
     }
 }
 
-/// Have the main window drawn once. `request_repaint` would draw it twice, and could
-/// be taken for a request of the view being drawn just then.
-pub fn redraw(ctx: &egui::Context) {
-    ctx.request_repaint_after_for(Duration::from_millis(1), egui::ViewportId::ROOT);
-}
-
-pub fn spawn(shared: Arc<Shared>, ctx: egui::Context) -> thread::JoinHandle<()> {
-    thread::Builder::new().name("acquisition".into()).spawn(move || run(shared, ctx)).expect("spawn acquisition thread")
+fn spawn(shared: Arc<Shared>) -> thread::JoinHandle<()> {
+    thread::Builder::new().name("acquisition".into()).spawn(move || run(shared)).expect("spawn acquisition thread")
 }
 
 /// The capture thread: the session has the scope, the engine captures from it. Each
@@ -476,8 +485,8 @@ struct Runner {
     engine: Engine,
 }
 
-fn run(shared: Arc<Shared>, ctx: egui::Context) {
-    let mut r = Runner::new(shared.clone(), ctx);
+fn run(shared: Arc<Shared>) {
+    let mut r = Runner::new(shared.clone());
     shared.log("acquisition started");
     while !shared.quit.load(Ordering::Relaxed) {
         r.step();
@@ -486,15 +495,12 @@ fn run(shared: Arc<Shared>, ctx: egui::Context) {
 }
 
 impl Runner {
-    fn new(shared: Arc<Shared>, ctx: egui::Context) -> Self {
-        Self::with_clock(shared, ctx, clock::system())
+    fn new(shared: Arc<Shared>) -> Self {
+        Self::with_clock(shared, clock::system())
     }
 
-    fn with_clock(shared: Arc<Shared>, ctx: egui::Context, clock: Arc<dyn Clock>) -> Self {
-        Runner {
-            session: Session::new(shared.clone(), ctx.clone(), clock.clone()),
-            engine: Engine::new(shared, ctx, clock),
-        }
+    fn with_clock(shared: Arc<Shared>, clock: Arc<dyn Clock>) -> Self {
+        Runner { session: Session::new(shared.clone(), clock.clone()), engine: Engine::new(shared, clock) }
     }
 
     fn step(&mut self) {
@@ -549,7 +555,7 @@ mod tests {
     #[test]
     fn only_a_catch_ends_a_single_shot_of_a_software_trigger_in_roll_mode() {
         let shared = Shared::new(Settings::default(), None);
-        let mut runner = Runner::new(shared.clone(), egui::Context::default());
+        let mut runner = Runner::new(shared.clone());
         let mut s = Settings { tdiv_idx: nearest_tdiv(500e-3), source: SourcePref::Demo, ..Settings::default() };
         s.trigger.mode = TrigMode::Single;
         *shared.settings.lock().unwrap() = s;
@@ -588,7 +594,7 @@ mod tests {
     #[test]
     fn a_timeout_longer_than_the_screen_before_the_trigger_is_still_caught() {
         let shared = Shared::new(Settings::default(), None);
-        let mut runner = Runner::new(shared.clone(), egui::Context::default());
+        let mut runner = Runner::new(shared.clone());
         // 5 s on screen, 0.75 s of it before the trigger point; a timeout of 1 s.
         let mut s = Settings { tdiv_idx: nearest_tdiv(500e-3), source: SourcePref::Demo, ..Settings::default() };
         s.trigger.mode = TrigMode::Single;
@@ -726,7 +732,7 @@ mod tests {
         s.trigger.mode = TrigMode::Single;
         s.trigger.level = 100.0;
         let shared = Shared::new(s, None);
-        let mut r = Runner::new(shared.clone(), egui::Context::default());
+        let mut r = Runner::new(shared.clone());
         r.step();
         assert!(shared.latest.lock().unwrap().is_none() && shared.waiting.load(Ordering::Relaxed));
         shared.force.store(true, Ordering::Relaxed);
@@ -746,7 +752,7 @@ mod tests {
             s.trigger.level = 1.65;
             s.trigger.mode = before;
             let shared = Shared::new(s, None);
-            let mut r = Runner::new(shared.clone(), egui::Context::default());
+            let mut r = Runner::new(shared.clone());
             let n = s.screen_samples();
             let [a, b] = Demo::new().shown(&s, n * 2 + 64, Scene::Standard, 0.0);
             let old = r.engine.make_frame(&s, [Some(a), Some(b)], n as f64 * 0.5, SourceKind::Demo, None).unwrap();
@@ -775,7 +781,7 @@ mod tests {
     #[test]
     fn a_rolling_trace_ends_at_the_right_edge_of_the_screen() {
         let s = slow(TrigMode::Auto);
-        let mut r = Runner::new(Shared::new(s, None), egui::Context::default());
+        let mut r = Runner::new(Shared::new(s, None));
         r.engine.roll = Some(engine::Roll::new(&s, Instant::now()));
         assert!(r.engine.roll_frame(&s, [Some(vec![0.0]), None], 0.0, SourceKind::Demo).is_none());
         let f = r.engine.roll_frame(&s, [Some(vec![0.0; 100]), Some(vec![0.0; 100])], 0.1, SourceKind::Demo).unwrap();
@@ -818,7 +824,7 @@ mod tests {
     fn rolling(mode: TrigMode) -> (Runner, Settings) {
         let mut s = slow(mode);
         (s.hpos, s.trigger.level) = (0.2, 1.5);
-        let mut r = Runner::new(Shared::new(s, None), egui::Context::default());
+        let mut r = Runner::new(Shared::new(s, None));
         r.engine.roll = Some(engine::Roll::new(&s, Instant::now()));
         (r, s)
     }
@@ -902,7 +908,7 @@ mod tests {
     fn the_demo_signal_rolls_in() {
         let s = slow(TrigMode::Auto);
         let shared = Shared::new(s, None);
-        let mut r = Runner::new(shared.clone(), egui::Context::default());
+        let mut r = Runner::new(shared.clone());
         r.step();
         r.step();
         r.step();
@@ -922,7 +928,7 @@ mod tests {
         let mut s = Settings { running: false, source: SourcePref::Demo, ..Settings::default() };
         s.trigger.mode = TrigMode::Normal;
         let shared = Shared::new(s, None);
-        let mut r = Runner::new(shared.clone(), egui::Context::default());
+        let mut r = Runner::new(shared.clone());
         shared.force.store(true, Ordering::Relaxed);
         r.step();
         assert!(!r.engine.forcing);
@@ -932,7 +938,7 @@ mod tests {
     fn demo_rise(average: u16) -> (f64, f64) {
         let mut s = Settings { average, ..Settings::default() };
         s.trigger.level = 1.65;
-        let mut r = Runner::new(Shared::new(s, None), egui::Context::default());
+        let mut r = Runner::new(Shared::new(s, None));
         let n = s.screen_samples();
         let (mut last, mut demo) = (None, Demo::new());
         for _ in 0..64 {
@@ -960,7 +966,7 @@ mod tests {
     fn averaging_keeps_the_trigger_on_a_slow_edge() {
         let mut s = Settings { average: 16, ..Settings::default() };
         s.trigger.level = 0.5;
-        let mut r = Runner::new(Shared::new(s, None), egui::Context::default());
+        let mut r = Runner::new(Shared::new(s, None));
         for k in 0..40 {
             // A 20 sample ramp that crosses 0.5 at sample 500 + a fraction.
             let at = 500.0 + (k as f64 * 0.37).fract();
@@ -984,7 +990,7 @@ mod tests {
     #[test]
     fn alternating_channels_each_get_their_own_trigger_point() {
         let shared = Shared::new(Settings::default(), None);
-        let mut r = Runner::new(shared, egui::Context::default());
+        let mut r = Runner::new(shared);
         let mut s = Settings::default();
         s.trigger.alternate = true;
         (s.trigger.level, s.trigger.second.level) = (1.5, 1.5);
@@ -1010,7 +1016,7 @@ mod tests {
     #[test]
     fn the_external_trigger_is_taken_on_the_scopes_word() {
         let shared = Shared::new(Settings::default(), None);
-        let mut r = Runner::new(shared, egui::Context::default());
+        let mut r = Runner::new(shared);
         let mut s = Settings::default();
         (s.trigger.external, s.trigger.level) = (true, 1.5);
         let ch = || [Some(square_from(510)), None];

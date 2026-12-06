@@ -49,7 +49,7 @@ impl OscApp {
             || self.bode.running.is_some()
             || !self.st().running
             || self.st().trigger.mode == TrigMode::Single
-            || self.shared.mask.lock().unwrap().running;
+            || self.core().mask().read().running;
         match busy {
             true => Follow::default(),
             false => Follow { ranges: self.s.auto_range, level: self.s.auto_level },
@@ -211,7 +211,7 @@ impl OscApp {
                 last.frame.seq = count as u64;
                 self.show_capture(last, path);
                 if count > 1 {
-                    self.shared.timeline.lock().unwrap().load(&frames);
+                    self.core().send(Command::LoadTimeline(frames));
                     self.show_mark(count - 1);
                     self.message = Some(fill(
                         tr("Opened {} captures. Step through them below; Run goes back to the live signal."),
@@ -232,7 +232,6 @@ impl OscApp {
         let name = path.file_name().unwrap_or(path.as_os_str()).to_string_lossy().into_owned();
         self.opened = Some(Opened { name: name.clone(), live });
         self.s.settings = Settings { running: false, source: live.source, ..capture.view };
-        self.shared.single_done.store(false, Ordering::Relaxed);
         let triggered = capture.frame.triggered;
         self.frame = Some(Arc::new(capture.frame));
         self.history.clear();
@@ -254,10 +253,9 @@ impl OscApp {
         self.s.settings = Settings { source: self.s.settings.source, ..opened.live };
         self.frame = None;
         // What was captured before the file was opened is old news.
-        *self.shared.latest.lock().unwrap() = None;
+        self.core().send(Command::ClearLatest);
         // A file's captures don't belong with the live ones.
         self.clear_looking_back();
-        self.shared.single_done.store(false, Ordering::Relaxed);
         self.analysis = Analysis::default();
         self.analyzed = None;
         self.history.clear();
@@ -325,14 +323,14 @@ impl OscApp {
     fn log_body(&mut self, ui: &mut Ui) {
         let pal = self.ui_pal();
         contents(ui, |ui| {
-            let lines: Vec<String> = self.shared.log.lock().unwrap().iter().cloned().collect();
+            let lines: Vec<String> = self.core().log_lines().read().iter().cloned().collect();
             ui_kit::group(ui, pal, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     if ui.button(tr("Copy all")).clicked() {
                         ui.ctx().copy_text(lines.join("\n"));
                     }
                     if ui.button(tr("Clear")).clicked() {
-                        self.shared.log.lock().unwrap().clear();
+                        self.core().send(Command::ClearLog);
                     }
                     ui.label(
                         RichText::new(tr("Send this text along when something with the scope doesn't work."))

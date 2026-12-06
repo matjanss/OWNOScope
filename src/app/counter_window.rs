@@ -41,7 +41,7 @@ impl OscApp {
             v.problem = Some(tr("Roll mode: choose a faster timebase."));
             return;
         }
-        for f in new_captures(&self.shared, &newest, &mut v.seen) {
+        for f in new_captures(self.core.core(), &newest, &mut v.seen) {
             let Some((_, d)) = f.on_screen(c) else {
                 v.problem = Some(tr("The channel is off."));
                 continue;
