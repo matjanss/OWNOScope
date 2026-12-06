@@ -257,6 +257,38 @@ VDS1022's steps.
 - `Capture` carries the trigger's place and the triggered channels. Checking the
   samples stays in the core, guided by `Triggering::trusted`.
 
+## SCPI instruments
+
+Since run 53 the instrument layer reaches message-based instruments through
+`MessageLink` (`crates/instruments/src/link.rs`): `send` and `receive` whole messages,
+`clear`, `reconnect`. Failures are a `Fault`: `Timeout`, `Lost` (closed, reset,
+unplugged: `reconnect` may help) or `Failed`.
+
+- `link::stream::StreamLink` makes messages of a byte stream: a line feed ends one (a
+  CR before it is dropped), except inside an IEEE 488.2 block (`#<n><length>`), whose
+  bytes are counted. `#0` blocks end at the line feed. It waits by its `Clock`, so
+  tests run on a `Stepping` one. What it sends ends with `end` (`\n`; the JDS6600
+  wants `\r\n`).
+- `transport::Address` reads what a user types (`host`, `host:port`, `[::1]:5025`,
+  `/dev/ttyUSB0:9600`, `COM3`, `/dev/usbtmc0`) and connection strings
+  (`scpi:tcp:host:port`, `scpi:serial:path:baud`), and opens it. Sockets and serial
+  lines know how to open themselves again; reads wait 20 ms at a time.
+- `scpi::Scpi` is the client: `write`, `query`, `query_bytes`, `query_block`,
+  `query_number`, `identify` (`*IDN?` as an `Identity`), `wait` (`*OPC?`), `errors`
+  and `check` (`SYST:ERR?` until it is empty, at most 32). A query whose connection
+  was lost is opened again and asked once more; after a timeout, a late answer is
+  thrown away before the next question. `Quirks` says what an instrument lacks
+  (`*OPC?`, an error queue) and a pause it needs after each command.
+- The generators (`generators/`) are on it: the test generator and the JDS6600 on
+  `StreamLink` over a serial line, the Siglent on `Scpi`. `generators::Source` is what
+  the sweep sets (`stimulus::Stimulus` in the core).
+
+`--scpi-query` tries the client against an instrument, or against our own server
+(`--scpi`, add `--allow-network` to reach it from another computer). From a test
+machine (CLAUDE.md, "Package test machines"), the computer is `10.0.2.2`; to reach a
+server in the machine, forward a port through its monitor socket
+(`hostfwd_add tcp:127.0.0.1:5026-:5025`).
+
 ## The core's API
 
 Since run 51 the front ends (the window, the SCPI server, MCP, the headless commands,
@@ -352,7 +384,11 @@ still to be tried by hand are in [TESTPLAN.md](../TESTPLAN.md); planned work is 
 | `crates/core/src/spectrum.rs`, `crates/core/src/spectrogram.rs` | FFT, held spectra, quality, channel power, zoom FFT; spectrogram |
 | `crates/core/src/surface.rs` | The spectrogram in three dimensions: camera, drawing order, triangles |
 | `crates/core/src/bode.rs`, `crates/core/src/sweep.rs` | Frequency response and the stepped sweep |
-| `crates/core/src/generator.rs`, `crates/core/src/stimulus.rs` | The test generator on its serial port; the sources a sweep can set |
+| `crates/instruments/src/link/stream.rs`, `transport.rs` | Messages over a byte stream (a line feed ends them; blocks are counted); raw sockets, serial lines, device files and their addresses |
+| `crates/instruments/src/scpi.rs` | The SCPI client (see "SCPI instruments") |
+| `crates/instruments/src/generators.rs`, `generators/` | The test generator on its serial port, the Siglent SDG and the JDS6600 |
+| `crates/core/src/stimulus.rs` | The sources a sweep can set: the generators, and the sound output |
+| `src/scpi_query.rs` | `--scpi-query` |
 | `crates/core/src/counter.rs`, `crates/core/src/correction.rs` | Frequency counter; probe and cable correction |
 | `crates/core/src/eye.rs`, `crates/core/src/jitter.rs`, `crates/core/src/power.rs` | Eye diagram, jitter, power |
 | `crates/core/src/decode.rs`, `crates/core/src/decode/` | Logic levels and the protocol decoders |

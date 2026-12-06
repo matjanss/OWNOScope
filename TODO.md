@@ -39,18 +39,6 @@ Phase 6 is tested over a real network as well: our own SCPI server (`--scpi
 --network`) or the mock scope run in one of the test machines (CLAUDE.md, "Package
 test machines"), reached from this computer.
 
-### Run 53: SCPI over LAN with a raw socket, and serial (phase 6)
-- [x] First look for crates with a licence fitting MIT (try omariglol's core, see
-      ARCHITECTURE.md); use one where it holds up (none did: ARCHITECTURE.md)
-- [x] SCPI client: queries, IEEE 488.2 blocks, `*IDN?`, `*OPC?`, error queue, timeouts,
-      reconnecting after the network drops, quirks (`crates/instruments/src/scpi.rs`, framing
-      in `link/stream.rs`)
-- [x] Raw socket transport (SCPI over TCP, port 5025 and others) and serial line
-      (`crates/instruments/src/transport.rs`; `--scpi-query` tries them)
-- [ ] The Siglent SDG, the JDS6600 and the test generator moved onto them; tests against
-      our own SCPI server, on this computer and from a test machine; the bench's
-      generator cases
-
 ### Run 54: VXI-11, HiSLIP and finding instruments on the LAN (phase 6)
 - [ ] VXI-11 (ONC RPC, port mapper; a crate if one holds up)
 - [ ] HiSLIP (synchronous and asynchronous channel, port 4880; a crate if one holds up)

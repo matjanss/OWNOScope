@@ -2591,7 +2591,6 @@ dependencies = [
  "rfd",
  "serde",
  "serde_json",
- "serialport",
  "ureq",
  "windows-sys 0.61.2",
  "winit",
@@ -2606,7 +2605,6 @@ dependencies = [
  "ownoscope-instruments",
  "serde",
  "serde_json",
- "serialport",
  "ureq",
  "windows-sys 0.61.2",
 ]

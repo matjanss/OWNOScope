@@ -228,7 +228,11 @@ pub trait MessageLink: Send { /* messages with an end: raw socket, USBTMC, VXI-1
   session, engine, stores, procedures, settings, virtual devices and the signal
   toolkit. The app keeps the window, the SCPI server, MCP, the command line and the
   bench, and names the folder the core keeps calibration and firmware in
-  (`data_folder`). The serial generator is in the core until run 53 moves it.
+  (`data_folder`).
+- Since run 53 the instrument layer has `MessageLink` with a byte-stream framing,
+  raw sockets, serial lines and their addresses, and a SCPI client
+  (docs/development.md, "SCPI instruments"); the generators (test generator, Siglent
+  SDG, JDS6600) moved onto them, into `crates/instruments/src/generators/`.
 - Two channels, the range and timebase lists, 5000-sample records and 8-bit samples are
   assumed in about 50 files. That stays until phase 7.
 - The signal toolkit is already pure.

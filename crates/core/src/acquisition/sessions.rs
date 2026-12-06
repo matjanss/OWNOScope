@@ -155,8 +155,8 @@ fn record_sessions() {
         return;
     }
     let only = std::env::var("OWNOSCOPE_SESSION").ok();
-    let port = crate::generator::find_port().unwrap();
-    let mut generator = crate::generator::Generator::open(&port).unwrap();
+    let port = ownoscope_instruments::generators::siggen::find_port().unwrap();
+    let mut generator = ownoscope_instruments::generators::siggen::Generator::open(&port).unwrap();
     let clock = clock::system();
     // Once to load the FPGA if it has to be, so that no upload is recorded.
     drop(open_recorded(clock.clone()));

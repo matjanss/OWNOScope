@@ -1,19 +1,20 @@
 //! The sources a frequency sweep can set: the test generator of `tools/siggen`, a
 //! Siglent SDG, a JDS6600 and the computer's sound output.
 //!
-//! Only the test generator has been tried on hardware. The commands of the two bench
-//! generators are from their makers' and users' descriptions of the protocols.
+//! The generators themselves are in the instrument layer (`generators`); the sound
+//! output is here.
 
-use std::io::{ErrorKind, Read, Write};
-use std::net::{TcpStream, ToSocketAddrs};
+use std::io::{Read, Write};
 use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
-use crate::generator::{self, Generator};
+use ownoscope_instruments::generators::jds6600::Jds6600;
+use ownoscope_instruments::generators::siggen;
+use ownoscope_instruments::generators::siglent::Siglent;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 pub enum Kind {
@@ -112,12 +113,8 @@ pub fn level_at(base: f64, bands: &[Band], hz: f64) -> f64 {
     bands.iter().filter(|b| b.from <= hz).max_by(|a, b| a.from.total_cmp(&b.from)).map_or(base, |b| b.level)
 }
 
-/// A source that can be set.
-pub trait Stimulus {
-    /// Put out `hz` at `level`, in the unit of its kind. Returns the frequency set.
-    fn set(&mut self, hz: f64, sine: bool, level: f64) -> Result<f64, String>;
-    fn off(&mut self) -> Result<(), String>;
-}
+/// A source that can be set (the generators are the instrument layer's).
+pub use ownoscope_instruments::generators::Source as Stimulus;
 
 /// Open the source at `port`, which may be empty where it can be found. With `both`
 /// the test generator puts the same on its second output, to try the sweep without
@@ -125,198 +122,11 @@ pub trait Stimulus {
 pub fn open(kind: Kind, port: &str, both: bool) -> Result<Box<dyn Stimulus>, String> {
     let port = port.trim();
     Ok(match kind {
-        Kind::TestGenerator => {
-            let path = if port.is_empty() { generator::find_port()? } else { port.to_string() };
-            Box::new(TestGenerator { generator: Generator::open(&path)?, both })
-        }
-        Kind::Siglent => Box::new(Siglent::new(scpi_link(port)?)?),
-        Kind::Jds6600 => {
-            if port.is_empty() {
-                return Err("give the generator's serial port".into());
-            }
-            let serial = serialport::new(port, 115_200)
-                .timeout(Duration::from_millis(50))
-                .open()
-                .map_err(|e| format!("could not open {port}: {e}"))?;
-            Box::new(Jds6600::new(serial)?)
-        }
+        Kind::TestGenerator => Box::new(siggen::Swept { generator: siggen::Generator::open(port)?, both }),
+        Kind::Siglent => Box::new(Siglent::open(port)?),
+        Kind::Jds6600 => Box::new(Jds6600::open(port)?),
         Kind::Sound => Box::new(Sound::new(port)?),
     })
-}
-
-struct TestGenerator<P> {
-    generator: Generator<P>,
-    both: bool,
-}
-
-/// The attenuation of the DAC's sine nearest a level: it halves in four steps.
-fn attenuation(level: f64) -> u32 {
-    let down = 20.0 * (3.3 / level.max(0.01)).log10();
-    ((down / 6.0).round().clamp(0.0, 3.0) as u32) * 6
-}
-
-impl<P: Read + Write> Stimulus for TestGenerator<P> {
-    fn set(&mut self, hz: f64, sine: bool, level: f64) -> Result<f64, String> {
-        // A square wave has one level only.
-        let command = match sine {
-            true => {
-                let atten = attenuation(level);
-                if self.both {
-                    self.generator.command(&format!("sine 2 {hz:.0} atten={atten}"))?;
-                }
-                format!("sine 1 {hz:.0} atten={atten}")
-            }
-            // `pair` starts both together; two squares would sit anyhow.
-            false if self.both => format!("pair {hz:.0}"),
-            false => format!("square 1 {hz:.0}"),
-        };
-        generator::field(&self.generator.command(&command)?, "hz")
-    }
-
-    fn off(&mut self) -> Result<(), String> {
-        self.generator.command("off").map(drop)
-    }
-}
-
-/// How long a bench generator may take to answer.
-const ANSWER: Duration = Duration::from_secs(3);
-
-trait Link: Read + Write {}
-impl<T: Read + Write> Link for T {}
-
-/// A SCPI connection: the network socket of the generator, or its USB device file.
-fn scpi_link(address: &str) -> Result<Box<dyn Link>, String> {
-    let address = match address {
-        "" if cfg!(target_os = "linux") => "/dev/usbtmc0",
-        "" => return Err("give the generator's network address".into()),
-        a => a,
-    };
-    if address.starts_with('/') {
-        let file = std::fs::OpenOptions::new().read(true).write(true).open(address);
-        return Ok(Box::new(file.map_err(|e| format!("could not open {address}: {e}"))?));
-    }
-    // 5025 is the port Siglent listens on for plain commands.
-    let with_port = if address.contains(':') { address.to_string() } else { format!("{address}:5025") };
-    let found = with_port.to_socket_addrs().map_err(|e| format!("{address}: {e}"))?.next();
-    let found = found.ok_or_else(|| format!("no such address: {address}"))?;
-    let stream = TcpStream::connect_timeout(&found, ANSWER).map_err(|e| format!("could not reach {address}: {e}"))?;
-    stream.set_read_timeout(Some(Duration::from_millis(100))).map_err(|e| e.to_string())?;
-    Ok(Box::new(stream))
-}
-
-/// Read until a line is complete.
-fn read_line(link: &mut dyn Link) -> Result<String, String> {
-    let (start, mut got) = (Instant::now(), Vec::new());
-    let mut chunk = [0u8; 512];
-    while start.elapsed() < ANSWER {
-        match link.read(&mut chunk) {
-            Ok(0) => std::thread::sleep(Duration::from_millis(10)),
-            Ok(n) => {
-                got.extend_from_slice(&chunk[..n]);
-                if let Some(end) = got.iter().position(|&b| b == b'\n') {
-                    return Ok(String::from_utf8_lossy(&got[..end]).trim().to_string());
-                }
-            }
-            Err(e) if matches!(e.kind(), ErrorKind::TimedOut | ErrorKind::WouldBlock | ErrorKind::Interrupted) => {}
-            Err(e) => return Err(e.to_string()),
-        }
-    }
-    Err("the generator did not answer".into())
-}
-
-struct Siglent<L: ?Sized + Link>(Box<L>);
-
-impl<L: ?Sized + Link> Siglent<L> {
-    fn send(&mut self, command: &str) -> Result<(), String>
-    where
-        L: Sized,
-    {
-        self.0.write_all(format!("{command}\n").as_bytes()).map_err(|e| format!("generator: {e}"))
-    }
-}
-
-impl Siglent<Box<dyn Link>> {
-    fn new(link: Box<dyn Link>) -> Result<Self, String> {
-        let mut me = Siglent(Box::new(link));
-        me.send("*IDN?")?;
-        let name = read_line(&mut *me.0)?;
-        if !name.to_uppercase().contains("SDG") {
-            return Err(format!("this is not a Siglent SDG: it says \"{name}\""));
-        }
-        Ok(me)
-    }
-}
-
-/// The frequency in an answer to `C1:BSWV?`, such as `...,FRQ,1000HZ,...`.
-fn siglent_frequency(answer: &str) -> Result<f64, String> {
-    let mut words = answer.split([',', ' ']);
-    words
-        .find(|w| *w == "FRQ")
-        .and_then(|_| words.next())
-        .and_then(|v| v.trim_end_matches(['H', 'Z', 'h', 'z']).parse().ok())
-        .ok_or_else(|| format!("no frequency in the generator's answer \"{answer}\""))
-}
-
-impl Stimulus for Siglent<Box<dyn Link>> {
-    fn set(&mut self, hz: f64, sine: bool, level: f64) -> Result<f64, String> {
-        let wave = if sine { "SINE" } else { "SQUARE" };
-        self.send(&format!("C1:BSWV WVTP,{wave},FRQ,{hz},AMP,{level},OFST,0"))?;
-        self.send("C1:OUTP ON")?;
-        // The answer also says that the commands before it have been taken.
-        self.send("C1:BSWV?")?;
-        siglent_frequency(&read_line(&mut *self.0)?)
-    }
-
-    fn off(&mut self) -> Result<(), String> {
-        self.send("C1:OUTP OFF")
-    }
-}
-
-/// The JDS6600 (and its relatives): lines such as `:w23=100000,0.`, answered by
-/// `:ok`.
-struct Jds6600<L: Link>(L);
-
-impl<L: Link> Jds6600<L> {
-    fn new(link: L) -> Result<Self, String> {
-        let mut me = Jds6600(link);
-        // Register 0 holds the model.
-        let answer = me.exchange(":r00=0.")?;
-        if !answer.starts_with(":r00=") {
-            return Err(format!("this does not answer like a JDS6600: \"{answer}\""));
-        }
-        Ok(me)
-    }
-
-    fn exchange(&mut self, command: &str) -> Result<String, String> {
-        self.0.write_all(format!("{command}\r\n").as_bytes()).map_err(|e| format!("generator: {e}"))?;
-        read_line(&mut self.0)
-    }
-
-    fn write(&mut self, command: &str) -> Result<(), String> {
-        match self.exchange(command)? {
-            answer if answer == ":ok" => Ok(()),
-            answer => Err(format!("the generator answered \"{answer}\" to \"{command}\"")),
-        }
-    }
-}
-
-impl<L: Link> Stimulus for Jds6600<L> {
-    fn set(&mut self, hz: f64, sine: bool, level: f64) -> Result<f64, String> {
-        // Channel 1: waveform (0 sine, 1 square), amplitude in millivolts, offset
-        // (1000 is none), frequency in hundredths of a hertz.
-        self.write(&format!(":w21={}.", if sine { 0 } else { 1 }))?;
-        self.write(&format!(":w25={:.0}.", level * 1000.0))?;
-        self.write(":w27=1000.")?;
-        let hundredths = (hz * 100.0).round();
-        self.write(&format!(":w23={hundredths:.0},0."))?;
-        // Which outputs are on: CH1, and not CH2.
-        self.write(":w20=1,0.")?;
-        Ok(hundredths / 100.0)
-    }
-
-    fn off(&mut self) -> Result<(), String> {
-        self.write(":w20=0,0.")
-    }
 }
 
 /// Samples a second of the sound made.
@@ -474,89 +284,16 @@ impl Drop for Sound {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::VecDeque;
-    use std::sync::Mutex;
-
-    /// Keeps what is written and answers each line that asks for it.
-    struct Fake {
-        sent: Arc<Mutex<Vec<String>>>,
-        replies: VecDeque<&'static str>,
-        pending: Vec<u8>,
-        /// Only lines ending in `?` are answered, as SCPI has it.
-        asks: bool,
-    }
-
-    impl Fake {
-        fn new(replies: &[&'static str], asks: bool) -> (Fake, Arc<Mutex<Vec<String>>>) {
-            let sent: Arc<Mutex<Vec<String>>> = Default::default();
-            let replies = replies.iter().copied().collect();
-            (Fake { sent: sent.clone(), replies, pending: Vec::new(), asks }, sent)
-        }
-    }
-
-    impl Read for Fake {
-        fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
-            if self.pending.is_empty() {
-                return Err(ErrorKind::TimedOut.into());
-            }
-            let n = self.pending.len().min(7).min(buffer.len());
-            buffer[..n].copy_from_slice(&self.pending[..n]);
-            self.pending.drain(..n);
-            Ok(n)
-        }
-    }
-
-    impl Write for Fake {
-        fn write(&mut self, data: &[u8]) -> std::io::Result<usize> {
-            let line = String::from_utf8_lossy(data).into_owned();
-            if !self.asks || line.trim_end().ends_with('?') {
-                self.pending.extend(self.replies.pop_front().unwrap_or_default().bytes());
-            }
-            self.sent.lock().unwrap().push(line);
-            Ok(data.len())
-        }
-        fn flush(&mut self) -> std::io::Result<()> {
-            Ok(())
-        }
-    }
 
     #[test]
-    fn a_siglent_is_set_and_asked_what_it_does() {
-        let (fake, sent) = Fake::new(
-            &[
-                "Siglent Technologies,SDG1032X,SDG1XXXX,1.01\n",
-                "C1:BSWV WVTP,SINE,FRQ,1000.5HZ,PERI,0.000999S,AMP,2V,OFST,0V\n",
-            ],
-            true,
-        );
-        let mut g = Siglent::new(Box::new(fake)).unwrap();
-        assert_eq!(g.set(1000.5, true, 2.0).unwrap(), 1000.5);
+    #[ignore = "needs the test generator (tools/siggen) on its serial port"]
+    fn the_test_generator_is_opened_as_a_sweep_s_source() {
+        let mut g = open(Kind::TestGenerator, "", true).unwrap();
+        assert_eq!(g.set(1000.0, false, 3.3).unwrap(), 1000.0);
+        let hz = g.set(2000.0, true, 1.6).unwrap();
+        assert!((1000.0..=3000.0).contains(&hz), "{hz}");
         g.off().unwrap();
-        assert_eq!(
-            *sent.lock().unwrap(),
-            ["*IDN?\n", "C1:BSWV WVTP,SINE,FRQ,1000.5,AMP,2,OFST,0\n", "C1:OUTP ON\n", "C1:BSWV?\n", "C1:OUTP OFF\n"]
-        );
-        let (other, _) = Fake::new(&["ACME,Multimeter,1\n"], true);
-        assert!(Siglent::new(Box::new(other)).err().unwrap().contains("not a Siglent"));
-        assert!(siglent_frequency("C1:BSWV WVTP,DC,OFST,0V").is_err());
-    }
-
-    #[test]
-    fn a_jds6600_gets_its_registers() {
-        let (fake, sent) =
-            Fake::new(&[":r00=60.\r\n", ":ok\r\n", ":ok\r\n", ":ok\r\n", ":ok\r\n", ":ok\r\n", ":ok\r\n"], false);
-        let mut g = Jds6600::new(fake).unwrap();
-        assert_eq!(g.set(257.864, false, 1.5).unwrap(), 257.86);
-        g.off().unwrap();
-        let sent: Vec<String> = sent.lock().unwrap().iter().map(|l| l.trim_end().to_string()).collect();
-        assert_eq!(sent, [":r00=0.", ":w21=1.", ":w25=1500.", ":w27=1000.", ":w23=25786,0.", ":w20=1,0.", ":w20=0,0."]);
-        let (silent, _) = Fake::new(&["hello\r\n"], false);
-        assert!(Jds6600::new(silent).is_err());
-    }
-
-    #[test]
-    fn the_test_generator_takes_the_nearest_attenuation() {
-        assert_eq!([3.3, 2.0, 1.6, 0.9, 0.4, 0.01].map(attenuation), [0, 6, 6, 12, 18, 18]);
+        assert!(open(Kind::Siglent, "127.0.0.1:1", false).err().unwrap().contains("could not reach"));
     }
 
     #[test]

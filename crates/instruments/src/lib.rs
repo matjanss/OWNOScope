@@ -4,6 +4,7 @@
 
 pub mod clock;
 pub mod driver;
+pub mod generators;
 pub mod link;
 pub mod owon_vds;
 pub mod registry;

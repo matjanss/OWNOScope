@@ -3,6 +3,22 @@
 Finished runs and items, moved here from [TODO.md](TODO.md), which explains the tags.
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 
+## Run 53: SCPI over LAN with a raw socket, and serial, phase 6 (2026-12-06, branch `feature/run53-scpi-client`, merged into `multi`)
+Decided with the user at the start (2026-12-06): our own client, no crate (ARCHITECTURE.md
+says why); `--scpi-query` for trying it from a test machine; the generators into the
+instrument layer.
+- [x] First look for crates with a licence fitting MIT (try omariglol's core, see
+      ARCHITECTURE.md); use one where it holds up (none did: ARCHITECTURE.md)
+- [x] SCPI client: queries, IEEE 488.2 blocks, `*IDN?`, `*OPC?`, error queue, timeouts,
+      reconnecting after the network drops, quirks (`crates/instruments/src/scpi.rs`, framing
+      in `link/stream.rs`)
+- [x] Raw socket transport (SCPI over TCP, port 5025 and others) and serial line
+      (`crates/instruments/src/transport.rs`; `--scpi-query` tries them)
+- [x] The Siglent SDG, the JDS6600 and the test generator moved onto them; tests against
+      our own SCPI server, on this computer and from a test machine; the bench's
+      generator cases (`crates/instruments/src/generators/`; `--scpi-query` against
+      `--scpi`, here and with an Ubuntu test machine both ways; bench 164 of 164)
+
 ## Run 52: the core crate, phase 5 of the layered rebuild (2026-12-06, branch `feature/run52-core-crate`, merged into `multi`)
 Decided with the user at the start (2026-12-06): the app names the data folder for the
 core (no folder lookup of the core's own); `Store::lock` and other test helpers behind
