@@ -26,6 +26,7 @@
 
 use crate::calibration::{Applied, Gains, Inputs, Reading, Zeros};
 use crate::firmware::Bitstream;
+use crate::link::Link;
 use crate::{stream, usb};
 use std::time::Duration;
 
@@ -149,7 +150,7 @@ pub struct Block {
 }
 
 pub struct Vds1022 {
-    link: usb::Link,
+    link: Box<dyn Link>,
     /// The calibration in use: the flash's, or its zero values replaced by the user's.
     pub cal: Calibration,
     /// The zero values and amplification values as the flash has them.
@@ -255,8 +256,13 @@ pub fn parse_flash(flash: &[u8]) -> Result<(Calibration, DeviceInfo), String> {
 
 impl Vds1022 {
     pub fn open(found: usb::Found, log: Box<dyn FnMut(String) + Send>) -> Result<Self, String> {
-        let link = usb::Link::open(found)?;
-        let (ep_out, ep_in, in_mps) = (link.out_address, link.in_address, link.in_packet);
+        Self::open_link(Box::new(usb::Link::open(found)?), log)
+    }
+
+    /// Start talking to a scope over this link: drain what an earlier program left,
+    /// and check that it answers like a VDS1022.
+    pub fn open_link(link: Box<dyn Link>, log: Box<dyn FnMut(String) + Send>) -> Result<Self, String> {
+        let described = link.describe();
         let mut me = Vds1022 {
             link,
             cal: Calibration { gain: [[0; 10]; 2], ampl: [[0; 10]; 2], comp: [[0; 10]; 2] },
@@ -268,7 +274,7 @@ impl Vds1022 {
             log,
             verbose: true,
         };
-        (me.log)(format!("opened USB device, endpoints out {ep_out:#04x} in {ep_in:#04x}, {in_mps}-byte packets"));
+        (me.log)(format!("opened USB device, {described}"));
         // A program that was stopped may have left samples waiting to be fetched.
         me.drain();
         let machine = me.cmd(GET_MACHINE, b'V' as u32)?.1;
@@ -287,7 +293,7 @@ impl Vds1022 {
     }
 
     fn read(&mut self, max: usize, timeout: Duration) -> Result<Vec<u8>, String> {
-        let packet = self.link.in_packet;
+        let packet = self.link.in_packet();
         self.link.read(max.div_ceil(packet) * packet, timeout)
     }
 

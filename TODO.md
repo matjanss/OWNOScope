@@ -43,7 +43,7 @@ Discussed and agreed with the user on 2026-12-06 (no further discussion needed):
   combinations that interact (alternate × trigger kind, roll × peak detect, inverted ×
   trigger level), not every combination
 - [ ] Bench baseline, every case's result, into TESTPLAN.md
-- [ ] The driver talks through a `Link` trait; `usb::Link` implements it
+- [x] The driver talks through a `Link` trait; `usb::Link` implements it
 - [ ] A fake link that records commands and plays back answers. Tests that record every
       command `configure`, `configure_stream`, the flash read, the FPGA upload and both
       calibrations send, for a large set of settings (every trigger kind and mode,

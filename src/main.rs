@@ -31,6 +31,7 @@ mod headless;
 mod jitter;
 mod lang;
 mod levels;
+mod link;
 mod logger;
 mod mask;
 mod mcp;
