@@ -136,6 +136,9 @@ Not in a run. The user picks from here (2026-12-04).
 - [ ] FFT window: the white box of readings on the spectrum (SINAD, THD and the like)
       can be dragged out of the way, so that it does not hide the signals that matter;
       its place is kept
+- [ ] Decoding: the labels on the trace in hex, as text or both, for the decoders of
+      bytes (I2C, SPI, CAN and the like; the UART's already show text). Today only the
+      Decode tab's list and the CSV have the text column
 - [ ] Scrollback: an option to hide its strip, or to switch it off altogether (nothing
       kept, no gapless reading). Which of the two, or both, and what each leaves
       working: **discuss when we get to it**
