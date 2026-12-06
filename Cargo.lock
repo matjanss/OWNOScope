@@ -2587,9 +2587,8 @@ dependencies = [
  "egui",
  "flate2",
  "image",
- "nusb",
+ "ownoscope-instruments",
  "rfd",
- "rusb",
  "serde",
  "serde_json",
  "serialport",
@@ -2598,6 +2597,15 @@ dependencies = [
  "windows-sys 0.61.2",
  "winit",
  "winresource",
+]
+
+[[package]]
+name = "ownoscope-instruments"
+version = "0.5.1"
+dependencies = [
+ "flate2",
+ "nusb",
+ "rusb",
 ]
 
 [[package]]

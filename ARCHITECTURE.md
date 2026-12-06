@@ -202,8 +202,8 @@ pub trait MessageLink: Send { /* messages with an end: raw socket, USBTMC, VXI-1
 - Two channels, the range and timebase lists, 5000-sample records and 8-bit samples are
   assumed in about 50 files. That stays until phase 7.
 - The signal toolkit is already pure.
-- Since run 43: the driver talks through `Link` (`src/link.rs`), the capture thread and
-  the driver go by a `Clock` (`src/clock.rs`), and `tests/data/` holds the command lists,
+- Since run 43: the driver talks through `Link`, the capture thread and the driver go
+  by a `Clock` (both in `crates/instruments` since run 44, with `usb`), and `tests/data/` holds the command lists,
   real data blocks and recorded sessions the later phases are checked against
   (docs/development.md, "What stays the same").
 

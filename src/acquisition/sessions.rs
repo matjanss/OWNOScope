@@ -17,10 +17,10 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 
 use super::*;
-use crate::clock::Stepping;
-use crate::link::fake;
 use crate::settings::{Acquire, nearest_tdiv};
 use crate::vds1022::blocks::{anonymize, data, open_recorded, open_replayed, recording_wanted};
+use ownoscope_instruments::clock::Stepping;
+use ownoscope_instruments::link::fake;
 
 struct Session {
     name: &'static str,

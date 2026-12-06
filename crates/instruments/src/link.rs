@@ -1,9 +1,9 @@
 //! What a driver talks to a device through: bytes out and bytes in. `usb::Link` is
-//! the real one; `link::fake` holds the ones tests use.
+//! the real one; `link::fake` holds the ones tests use (the `fake` feature).
 
 use std::time::Duration;
 
-#[cfg(test)]
+#[cfg(any(test, feature = "fake"))]
 pub mod fake;
 
 /// A connection that carries bytes both ways, as USB bulk endpoints do.

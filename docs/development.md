@@ -30,10 +30,11 @@ scope is told or what comes out of what it sends. Three sets of test data in
 | `blocks.bin.gz` | A triggered capture, roll mode and two streamed blocks from the real scope, with everything sent over USB on the way (`src/vds1022/blocks.rs`) | `cargo test vds1022::blocks` |
 | `sessions/*.bin.gz` and `*.txt` | Nine sessions of the capture thread on the real scope: Normal, Single, Auto, pulse trigger, roll mode in Auto and Normal, reading without gaps, a recording; each USB exchange with its time (`src/acquisition/sessions.rs`). Played back on a stepping clock, every command must be the recorded one, and the frames, the timeline and the recording's file must come out as the `.txt` says | `cargo test sessions` |
 
-The driver talks to the scope through the `Link` trait (`src/link.rs`); tests give it
-fakes from `src/link/fake.rs` that answer from a function, record a real link, or play
+The driver talks to the scope through the `Link` trait
+(`crates/instruments/src/link.rs`); tests give it fakes from `link/fake.rs` there (the
+crate's `fake` feature, on in the app's tests) that answer from a function, record a real link, or play
 a recording back. The capture thread and the driver go by a `Clock`
-(`src/clock.rs`): the system's in the program, `clock::Stepping` in tests, which moves
+(`crates/instruments/src/clock.rs`): the system's in the program, `clock::Stepping` in tests, which moves
 only when slept on and runs the capture thread as fast as it computes.
 
 When a test fails it writes what came out beside the file, as `….txt.new` (ignored
@@ -80,9 +81,10 @@ still to be tried by hand are in [TESTPLAN.md](../TESTPLAN.md); planned work is 
 | Path | Contents |
 | --- | --- |
 | `src/vds1022.rs` | USB protocol, calibration, FPGA upload, data frames |
-| `src/link.rs`, `src/link/fake.rs` | The `Link` trait the driver talks through; fakes, recorder and replay for tests |
-| `src/usb.rs` | The USB transfers: `nusb`, or the system's libusb on FreeBSD |
-| `src/clock.rs` | The clock the capture thread and the driver go by |
+| `crates/instruments/` | The crate `ownoscope-instruments`, the layer the program reaches instruments through (ARCHITECTURE.md) |
+| `crates/instruments/src/link.rs`, `link/fake.rs` | The `Link` trait the driver talks through; fakes, recorder and replay for tests (feature `fake`) |
+| `crates/instruments/src/usb.rs` | The USB transfers: `nusb`, or the system's libusb on FreeBSD |
+| `crates/instruments/src/clock.rs` | The clock the capture thread and the driver go by |
 | `src/acquisition.rs` | Capture thread, software trigger, demo and scope switching |
 | `src/settings.rs` | Scope settings |
 | `src/analysis.rs`, `src/measure.rs` | Everything derived from one capture: readings, delay, statistics |

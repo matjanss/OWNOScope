@@ -40,7 +40,7 @@ pub fn system() -> Arc<dyn Clock> {
 
 /// A clock for tests: it starts at a given moment and only moves when slept on or
 /// told to.
-#[cfg(test)]
+#[cfg(any(test, feature = "fake"))]
 pub struct Stepping {
     start: Instant,
     /// Seconds since 1970 at the start.
@@ -48,7 +48,7 @@ pub struct Stepping {
     passed: std::sync::Mutex<Duration>,
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "fake"))]
 impl Stepping {
     pub fn new(unix_start: f64) -> Arc<Stepping> {
         Arc::new(Stepping { start: Instant::now(), unix_start, passed: Default::default() })
@@ -66,7 +66,7 @@ impl Stepping {
     }
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "fake"))]
 impl Clock for Stepping {
     fn now(&self) -> Instant {
         self.start + self.passed()

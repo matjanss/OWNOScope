@@ -68,9 +68,12 @@ it can be thrown away and `main` stays the VDS1022-only program (user, 2026-12-0
 
 ## Layout
 - `src/vds1022.rs` USB protocol, flash/calibration parsing, FPGA upload, data frames,
-  talking through the `Link` trait (`src/link.rs`; test fakes, recorder and replay in
-  `src/link/fake.rs`); `src/usb.rs` the bulk transfers under it (`nusb`; the system's
-  libusb on FreeBSD and with the `libusb` feature). `src/clock.rs`: the capture thread
+  talking through the `Link` trait
+- `crates/instruments` (crate `ownoscope-instruments`, the instrument layer): `link.rs`
+  the `Link` trait (test fakes, recorder and replay in `link/fake.rs`, feature `fake`,
+  which the app's dev-dependency turns on); `usb.rs` the bulk transfers under it
+  (`nusb`; the system's libusb on FreeBSD and with the `libusb` feature, which the app
+  passes on); `hex`. `clock.rs`: the capture thread
   and the driver take their time and pauses from a `Clock` (a stepping one in tests);
   do not call `Instant::now`, `elapsed` or `thread::sleep` there
 - `src/acquisition.rs` capture thread, software trigger, demo/scope switching
@@ -271,7 +274,7 @@ saved data or needs a generator upload.
 
 - FreeBSD 15.1 (virtual machine, scope passed through, 2026-12-01): no kernel driver
   takes the scope; nodes are root-only; a libusb claim with automatic driver detach is
-  refused to other users, so `src/usb.rs` claims plainly first. The FPGA upload works.
+  refused to other users, so `crates/instruments/src/usb.rs` claims plainly first. The FPGA upload works.
 - Short pulses in Normal mode at 5 and 50 ms/div (2026-12-05, 200 ns to 300 µs): with
   peak detect the scope's and the program's trigger (scrollback) caught every one, edge
   and pulse-width. Without it, pulses shorter than a sample (10 and 100 µs there) are

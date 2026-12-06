@@ -21,14 +21,15 @@
 //!   latest at the end (measured on a VDS1022, board V5.0.1; they move on by single
 //!   samples, while the cursor in the header counts in eights, so it is not used).
 //!
-//! USB goes through `usb.rs`. Linux needs a udev rule, Windows needs the WinUSB
-//! driver (see docs/installation.md).
+//! USB goes through `usb` in `ownoscope-instruments`. Linux needs a udev rule,
+//! Windows needs the WinUSB driver (see docs/installation.md).
 
 use crate::calibration::{Applied, Gains, Inputs, Reading, Zeros};
-use crate::clock::{self, Clock};
 use crate::firmware::Bitstream;
-use crate::link::Link;
-use crate::{stream, usb};
+use crate::stream;
+use ownoscope_instruments::clock::{self, Clock};
+use ownoscope_instruments::link::Link;
+use ownoscope_instruments::{hex, usb};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -168,10 +169,6 @@ pub struct Vds1022 {
     pub verbose: bool,
     /// What the pauses go by.
     clock: Arc<dyn Clock>,
-}
-
-pub fn hex(b: &[u8]) -> String {
-    b.iter().map(|x| format!("{x:02x}")).collect::<Vec<_>>().join(" ")
 }
 
 pub fn find() -> Option<usb::Found> {

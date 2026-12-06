@@ -12,9 +12,9 @@ use std::time::Duration;
 
 use super::*;
 use crate::calibration;
-use crate::clock::Stepping;
-use crate::link::fake::{Answer, Fake, Sent};
 use crate::settings::{TDIV, nearest_tdiv};
+use ownoscope_instruments::clock::Stepping;
+use ownoscope_instruments::link::fake::{Answer, Fake, Sent};
 
 const FILE: &str = "tests/data/commands.txt";
 

@@ -11,7 +11,6 @@ use std::time::{Duration, Instant};
 use crate::calibration;
 use crate::calibration::Applied as _;
 use crate::charge::Charge;
-use crate::clock::{self, Clock};
 use crate::correction::Correction;
 use crate::demo::{Demo, Scene};
 use crate::firmware;
@@ -27,8 +26,9 @@ use crate::settings::{
 use crate::softtrig::{self, SoftTrigger};
 use crate::stream;
 use crate::timeline::{Flags, Timeline};
-use crate::usb;
 use crate::vds1022::{self, ADC_LEAD, ADC_SIZE, ROLL_LAG, ROLL_SAMPLES, SAMPLES, Vds1022};
+use ownoscope_instruments::clock::{self, Clock};
+use ownoscope_instruments::usb;
 
 mod live;
 #[cfg(test)]

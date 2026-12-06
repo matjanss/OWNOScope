@@ -10,9 +10,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use super::*;
-use crate::clock::Stepping;
-use crate::link::fake::{self, Exchange, Recorder, Replay, Tape};
 use crate::settings::nearest_tdiv;
+use ownoscope_instruments::clock::Stepping;
+use ownoscope_instruments::link::fake::{self, Exchange, Recorder, Replay, Tape};
 
 /// What the generator puts out while they are recorded.
 const SIGNAL: [&str; 2] = ["square 1 1000", "square 2 250 duty=25"];
@@ -141,7 +141,7 @@ fn record_blocks() {
     for c in ["off", "clear"].iter().chain(&SIGNAL) {
         generator.command(c).unwrap();
     }
-    let clock = crate::clock::system();
+    let clock = clock::system();
     // Once to load the FPGA if it has to be, so that no upload is recorded.
     drop(open_recorded(clock.clone()));
     let (mut d, tape) = open_recorded(clock);
