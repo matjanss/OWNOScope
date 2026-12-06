@@ -48,7 +48,7 @@ Discussed and agreed with the user on 2026-12-06 (no further discussion needed):
       command `configure`, `configure_stream`, the flash read, the FPGA upload and both
       calibrations send, for a large set of settings (every trigger kind and mode,
       alternate, external, holdoff, roll, peak detect, inverted channels, every range)
-- [ ] A few real data blocks from the scope (triggered, roll, streaming) as test data
+- [x] A few real data blocks from the scope (triggered, roll, streaming) as test data
 - [ ] A clock the capture thread is given instead of reading the system's (47 places
       in `acquisition.rs` and `live.rs` use time or pauses), so tests can run it on a
       fake clock

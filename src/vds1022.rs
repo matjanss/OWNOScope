@@ -856,6 +856,8 @@ fn u16le(lsb: i32, msb: i32) -> u32 {
 }
 
 #[cfg(test)]
+pub mod blocks;
+#[cfg(test)]
 mod commands;
 
 #[cfg(test)]
