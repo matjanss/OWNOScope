@@ -42,18 +42,31 @@ pub struct Server {
 }
 
 impl Server {
-    /// Start it; `most` is the most bytes a write or read carries.
+    /// Start it on this computer only, the port mapper on a port of its own; `most` is
+    /// the most bytes a write or read carries.
     pub fn start(answer: impl FnMut(&[u8]) -> Option<Vec<u8>> + Send + 'static, most: u32) -> Server {
+        Server::start_at("127.0.0.1", 0, answer, most).unwrap()
+    }
+
+    /// Start it on `ip` (`0.0.0.0` for the LAN), the port mapper on `portmap` over TCP
+    /// and UDP (111 as on an instrument, which needs root; 0 for any free ports).
+    pub fn start_at(
+        ip: &str,
+        portmap: u16,
+        answer: impl FnMut(&[u8]) -> Option<Vec<u8>> + Send + 'static,
+        most: u32,
+    ) -> std::io::Result<Server> {
         let device =
             Arc::new(Mutex::new(Device { answer: Box::new(answer), incoming: Vec::new(), outgoing: VecDeque::new() }));
         let counts = Arc::new(Counts::default());
         let connections = Arc::new(Mutex::new(Vec::new()));
-        let core_listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let core = core_listener.local_addr().unwrap().port();
-        let portmap_listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let portmap = portmap_listener.local_addr().unwrap().port();
-        let udp = UdpSocket::bind("127.0.0.1:0").unwrap();
-        let portmap_udp = udp.local_addr().unwrap().port();
+        let core_listener = TcpListener::bind((ip, 0))?;
+        let core = core_listener.local_addr()?.port();
+        let portmap_listener = TcpListener::bind((ip, portmap))?;
+        // The same port as over TCP where one was asked for.
+        let udp = UdpSocket::bind((ip, portmap))?;
+        let portmap = portmap_listener.local_addr()?.port();
+        let portmap_udp = udp.local_addr()?.port();
 
         std::thread::spawn(move || {
             for stream in portmap_listener.incoming().flatten() {
@@ -76,7 +89,7 @@ impl Server {
                 std::thread::spawn(move || serve(stream, |call| core_channel(call, &device, &counts, most)));
             }
         });
-        Server { portmap, portmap_udp, core, counts, connections }
+        Ok(Server { portmap, portmap_udp, core, counts, connections })
     }
 
     /// Close every connection to the core channel, as a network that drops would.
