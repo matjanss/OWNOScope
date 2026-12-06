@@ -51,7 +51,8 @@ pub struct Candidate {
 
 #[derive(Clone, Debug)]
 pub enum Port {
-    Usb(UsbDevice),
+    /// Boxed: on Windows the device's description is large.
+    Usb(Box<UsbDevice>),
     /// A network address or a serial port's name.
     Address(String),
     /// Made in the program: demo, sound input, the mock scope.

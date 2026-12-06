@@ -20,7 +20,7 @@ use crate::settings::{
     Acquire, ChannelSettings, Coupling, MultiOut, Settings, Slope, TDIV, TrigKind, TrigMode, TriggerSettings, VDIV,
     VideoStandard, VideoSync, WidthIs,
 };
-use crate::vds1022::{MultiPort, Vds1022};
+use crate::vds1022::{PortUse, Vds1022};
 
 /// How the scope captures for these settings: in roll mode at the slow timebases.
 pub fn acquisition(s: &Settings) -> Acquisition {
@@ -37,10 +37,10 @@ pub fn streaming(s: &Settings, peak: bool) -> Setup {
 }
 
 /// What the VDS1022's multi port puts out when it is not the trigger input.
-pub fn multi_port(s: &Settings) -> MultiPort {
+pub fn multi_port(s: &Settings) -> PortUse {
     match s.multi {
-        MultiOut::Trigger => MultiPort::TriggerOut,
-        MultiOut::PassFail | MultiOut::Level => MultiPort::Level,
+        MultiOut::Trigger => PortUse::TriggerOut,
+        MultiOut::PassFail | MultiOut::Level => PortUse::Level,
     }
 }
 

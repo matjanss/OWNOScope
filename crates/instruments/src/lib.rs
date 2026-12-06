@@ -1,10 +1,11 @@
 //! The instrument layer of OWNO Scope: what the program reaches scopes through
 //! (ARCHITECTURE.md): the `Scope` interface and how drivers are found and started,
-//! the transports and the time they go by. The drivers follow.
+//! the transports and the time they go by; and the drivers (`owon_vds`).
 
 pub mod clock;
 pub mod driver;
 pub mod link;
+pub mod owon_vds;
 pub mod scope;
 pub mod usb;
 

@@ -198,13 +198,14 @@ still to be tried by hand are in [TESTPLAN.md](../TESTPLAN.md); planned work is 
 
 | Path | Contents |
 | --- | --- |
-| `src/vds1022.rs` | USB protocol, calibration, FPGA upload, data frames |
+| `crates/instruments/src/owon_vds.rs`, `owon_vds/` | The VDS1022 driver: USB protocol, calibration procedures, the FPGA images known, upload, data frames, joining streamed blocks |
+| `src/vds1022.rs`, `src/vds1022/` | The driver as the program sees it; tests of its commands and recorded sessions |
 | `crates/instruments/` | The crate `ownoscope-instruments`, the layer the program reaches instruments through (ARCHITECTURE.md) |
 | `crates/instruments/src/link.rs`, `link/fake.rs` | The `Link` trait the driver talks through; fakes, recorder and replay for tests (feature `fake`) |
 | `crates/instruments/src/usb.rs` | The USB transfers: `nusb`, or the system's libusb on FreeBSD |
 | `crates/instruments/src/clock.rs` | The clock the capture thread and the driver go by |
 | `crates/instruments/src/scope.rs`, `scope/`, `driver.rs` | The instrument interface (`Scope`, `Setup`, `Capabilities`, `Driver`) and the mock scope; see "The instrument interface" |
-| `src/setup.rs` | The settings as a `Setup` and back |
+| `src/setup.rs` | The settings as a `Setup` and back; the driver set up from them |
 | `src/acquisition.rs` | Capture thread, software trigger, demo and scope switching |
 | `src/settings.rs` | Scope settings |
 | `src/analysis.rs`, `src/measure.rs` | Everything derived from one capture: readings, delay, statistics |
@@ -219,16 +220,16 @@ still to be tried by hand are in [TESTPLAN.md](../TESTPLAN.md); planned work is 
 | `src/eye.rs`, `src/jitter.rs`, `src/power.rs` | Eye diagram, jitter, power |
 | `src/decode.rs`, `src/decode/` | Logic levels and the protocol decoders |
 | `src/search.rs`, `src/timeline_search.rs`, `src/mask.rs`, `src/logger.rs` | Search (one capture; the whole timeline), mask test, logger |
-| `src/stream.rs` | Recording every sample: joining the blocks, the file |
+| `src/stream.rs` | Recording every sample: the file |
 | `src/timeline.rs`, `src/acquisition/live.rs`, `src/recent.rs` | The scrollback: what was seen with the captures marked on it, reading without gaps for it, and a short queue of new captures |
 | `src/formula.rs` | Math expressions |
 | `src/persistence.rs`, `src/phosphor.rs` | Persistence; the light of the XY phosphor screen and the digital phosphor |
 | `src/export.rs`, `src/convert.rs`, `src/report.rs`, `src/picture.rs` | Capture files, export, test report, SVG drawing |
 | `src/vendor.rs`, `src/signal_files.rs`, `src/sound.rs`, `src/edit.rs` | OWON's files, WAV and `.oszi`, sound input, editing |
-| `src/calibration.rs`, `src/selftest.rs`, `src/probecomp.rs` | Self-calibration, self-test, probe compensation |
+| `src/calibration.rs`, `src/selftest.rs`, `src/probecomp.rs` | Where the self-calibration is kept, self-test, probe compensation |
 | `src/scpi.rs`, `src/server.rs`, `src/mcp.rs` | Remote control and MCP |
 | `src/capture.rs`, `src/headless.rs` | `--capture` and checks without the window |
-| `src/firmware.rs` | Download, check and storage of the FPGA images |
+| `src/firmware.rs` | Download and storage of the FPGA images |
 | `src/updates.rs` | The number of the latest release on GitHub |
 | `src/output.rs` | `println!` that outlives a closed pipe |
 | `src/awake.rs`, `src/beep.rs` | Holding off sleep; sounds |

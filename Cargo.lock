@@ -2592,7 +2592,6 @@ dependencies = [
  "serde",
  "serde_json",
  "serialport",
- "sha2",
  "ureq",
  "windows-sys 0.61.2",
  "winit",
@@ -2606,6 +2605,8 @@ dependencies = [
  "flate2",
  "nusb",
  "rusb",
+ "serde",
+ "sha2",
 ]
 
 [[package]]

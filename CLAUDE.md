@@ -70,8 +70,14 @@ it can be thrown away and `main` stays the VDS1022-only program (user, 2026-12-0
 - push only when asked, as always
 
 ## Layout
-- `src/vds1022.rs` USB protocol, flash/calibration parsing, FPGA upload, data frames,
-  talking through the `Link` trait
+- `crates/instruments/src/owon_vds.rs` the VDS1022 driver: USB protocol, flash/calibration
+  parsing, FPGA upload, data frames, talking through the `Link` trait;
+  `configure(&Setup, Acquisition)` (roll mode and streaming are asked for, the multi
+  port's output is the driver's state); `owon_vds/` the calibration procedures and
+  values, the FPGA image table and its checks, the joining of streamed blocks.
+  `src/vds1022.rs` re-exports it and holds the tests of its commands and recorded
+  sessions (they start from `Settings`); `src/setup.rs` also has the glue
+  (`setup::configure`, `configure_stream`)
 - `crates/instruments` (crate `ownoscope-instruments`, the instrument layer): `link.rs`
   the `Link` trait (test fakes, recorder and replay in `link/fake.rs`, feature `fake`,
   which the app's dev-dependency turns on); `usb.rs` the bulk transfers under it
@@ -86,8 +92,8 @@ it can be thrown away and `main` stays the VDS1022-only program (user, 2026-12-0
 - `src/analysis.rs` everything derived from one capture (pure, tested)
 - `src/autoset.rs` auto set state machine; `src/headless.rs` runs it without a window
   (`--autoset [--demo]`); `src/processing.rs` filter/averaging/high resolution;
-  `src/calibration.rs` self-calibration (zero values, and gain from a known voltage; per
-  scope, in the user folder); `src/export.rs` capture files
+  `src/calibration.rs` where self-calibration (zero values, and gain from a known
+  voltage; the procedures are the driver's) is kept: per scope, in the user folder; `src/export.rs` capture files
   (CSV with a settings line; `from_csv` also reads files without one);
   `src/spectrum.rs` FFT, held spectra, quality; `src/decode.rs` logic thresholds and
   UART, `src/decode/` I2C, SPI, CAN (also FD), LIN, 1-Wire, K-line, smartcard, USB,
@@ -96,8 +102,8 @@ it can be thrown away and `main` stays the VDS1022-only program (user, 2026-12-0
   messages read from the UART's characters); `src/levels.rs` the signal's two levels,
   for thresholds and trigger levels (a spike must not move them);
   `src/persistence.rs` counts behind persistence
-- `src/stream.rs` gapless recording (joining roll blocks, the file; the capture thread
-  drives it); `src/timeline.rs` the only store for looking back: samples, and captures as
+- `src/stream.rs` gapless recording (the file; the joining of roll blocks is the
+  driver's; the capture thread drives it); `src/timeline.rs` the only store for looking back: samples, and captures as
   marks on them (pure) and
   `src/acquisition/live.rs`, which reads without gaps for it up to 100 kS/s and triggers
   in the program (`Shared::scrollback`: only the window switches it on);
@@ -154,8 +160,8 @@ it can be thrown away and `main` stays the VDS1022-only program (user, 2026-12-0
 - `src/bench/` bench tests (`cases.rs`)
 - `src/updates.rs` the latest release number on GitHub, `src/app/update_notice.rs` the
   first-start question and the notice (only after the user agreed; nothing is downloaded)
-- `src/firmware.rs` fetches OWON's FPGA images (V1..V5) after asking the user, checks
-  and caches them. Never commit the images to this repository.
+- `src/firmware.rs` fetches OWON's FPGA images (V1..V5) after asking the user and
+  caches them (which images and their checks: `owon_vds/firmware.rs`). Never commit the images to this repository.
 
 ## UI standard
 What belongs to one graph or view is set in the popup of its corner icon (`corner.rs`),
@@ -214,7 +220,7 @@ saved data or needs a generator upload.
 - Linux needs a udev rule (see docs/installation.md); the app detaches the kernel serial driver.
 - Triggers: edge, pulse width, slope, holdoff and levels to ±5 divisions work. The slope
   mode bit and the negative-pulse condition codes differ from FlorentBR's description
-  (`trigger_word` in `src/vds1022.rs`): verify protocol facts from there on the scope.
+  (`trigger_word` in `crates/instruments/src/owon_vds.rs`): verify protocol facts from there on the scope.
   An arming level of -128 never arms; the driver keeps it within ±126.
 - Roll mode (500 ms/div and slower): `GET_DATA` always answers with the newest samples,
   the latest at the end, moving on by single samples; the first three are junk. The
@@ -239,7 +245,7 @@ saved data or needs a generator upload.
   2 µs delay comes out as 0, so use the delay in its answer. Its sine is far from the
   frequency asked for (127 Hz for 200).
 
-- Streaming (`configure_stream`): for about 15 ms after it (13 samples at 1 kS/s) the
+- Streaming (`Acquisition::Stream`): for about 15 ms after it (13 samples at 1 kS/s) the
   memory holds samples never written, beyond the 8 old ones; peak detect streams too,
   and the cursor and the joining work down to 500 S/s.
 - OWON's files (program 1.1.5-cf19): 20 divisions per record, trigger position in

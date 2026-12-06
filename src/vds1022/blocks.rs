@@ -12,7 +12,9 @@ use std::time::Duration;
 use super::*;
 use crate::settings::{Settings, TrigMode, nearest_tdiv};
 use ownoscope_instruments::clock::Stepping;
+use ownoscope_instruments::clock::{self, Clock};
 use ownoscope_instruments::link::fake::{self, Exchange, Recorder, Replay, Tape};
+use ownoscope_instruments::usb;
 
 /// What the generator puts out while they are recorded.
 const SIGNAL: [&str; 2] = ["square 1 1000", "square 2 250 duty=25"];
@@ -89,7 +91,7 @@ fn packet_of(cmd: Cmd, value: u32) -> Vec<u8> {
 
 /// What the recording does, on the real scope or played back.
 fn steps(d: &mut Vds1022) -> Captured {
-    let clock = d.clock.clone();
+    let clock = d.clock().clone();
     // A triggered capture in Normal mode.
     let mut s = Settings { tdiv_idx: nearest_tdiv(200e-6), ..Settings::default() };
     s.trigger.mode = TrigMode::Normal;

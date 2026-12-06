@@ -193,9 +193,10 @@ pub trait MessageLink: Send { /* messages with an end: raw socket, USBTMC, VXI-1
 
 ## Where the code is today
 
-- `vds1022.rs` is used only by `acquisition.rs`, `main.rs` and one constant in
-  `headless.rs`, but it reads the app's `Settings`, and the capture thread knows its
-  quirks (`ADC_LEAD`, `ROLL_LAG`, `ROLL_SAMPLES`, block joining in `stream.rs`).
+- Since run 46 the VDS1022 driver is `owon_vds` in `ownoscope-instruments` and takes
+  `configure(&Setup, Acquisition)`; the app's `src/setup.rs` turns `Settings` into
+  that. The capture thread still knows its quirks (`ADC_LEAD`, `ROLL_LAG`,
+  `ROLL_SAMPLES`) and drives the block joining (run 47 moves them behind `Scope`).
 - The capture thread (`acquisition.rs` and `live.rs`, about 2,600 lines) mixes
   connecting, firmware, calibration, three ways of capturing, the software trigger,
   frames and feeding every store, with separate paths for scope, demo and sound.

@@ -19,6 +19,7 @@ use crate::settings::{
 use crate::setup::{configure, configure_stream};
 use ownoscope_instruments::clock::Stepping;
 use ownoscope_instruments::link::fake::{Answer, Fake, Sent};
+use ownoscope_instruments::owon_vds::firmware::Bitstream;
 
 const FILE: &str = "tests/data/commands.txt";
 
@@ -476,7 +477,7 @@ fn lists() -> String {
     }
 
     let _ = writeln!(out, "\n# The multi port's level");
-    d.set_multi_output(MultiPort::Level);
+    d.set_multi_output(PortUse::Level);
     for high in [true, true, false, true] {
         d.set_multi_level(high).unwrap();
     }

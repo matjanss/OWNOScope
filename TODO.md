@@ -48,14 +48,16 @@ from `stream.rs` only the block joining moves.
       rounds away from zero (`Channel::steps`, run 45; before, floating point noise
       decided), and self-calibration keeps the multi port's mode instead of switching
       it to trigger out
-- [ ] Into `ownoscope-instruments` as `owon_vds`: `vds1022.rs`, the flash, the FPGA
+- [x] Into `ownoscope-instruments` as `owon_vds`: `vds1022.rs`, the flash, the FPGA
       image table and its checks (downloading stays in the app), the calibration
-      procedures, block joining from `stream.rs`
+      procedures, block joining from `stream.rs`. Command lists and sessions
+      unchanged by the move; the app's modules re-export what moved
 
 ### Run 47: the OWON driver behind `Scope` (phase 3)
 - [ ] `Scope` for the VDS1022: starting states (flash, own calibration from the device
       store, needs firmware), `start`, `poll` (triggered, roll, streaming), force, the
-      multi port and calibration as extras
+      multi port and calibration as extras (the `MultiPort` extra's `PortOut` maps
+      onto the driver's `set_multi_output(PortUse)` and `set_multi_level`, run 46)
 - [ ] The quirks move into the driver: samples before the screen, roll lag and junk,
       settling, the trigger's place in each capture
 - [ ] Driver tests against the fake link with recorded answers; bench
