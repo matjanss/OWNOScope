@@ -40,7 +40,12 @@ Phase 6 is tested over a real network as well: our own SCPI server (`--scpi
 test machines"), reached from this computer.
 
 ### Run 54: VXI-11, HiSLIP and finding instruments on the LAN (phase 6)
-- [ ] VXI-11 (ONC RPC, port mapper; a crate if one holds up)
+Decided with the user at the start (2026-12-06): VXI-11 and HiSLIP written here (no
+crate); `mdns-sd` for mDNS; `--list-devices --network` searches the LAN; VISA resource
+names are taken as addresses (saved as our connection strings).
+- [x] VXI-11 (ONC RPC, port mapper; a crate if one holds up): our own
+      (`crates/instruments/src/vxi11.rs`, `vxi11/rpc.rs`; no crate held up, see
+      ARCHITECTURE.md), with VISA resource names as addresses
 - [ ] HiSLIP (synchronous and asynchronous channel, port 4880; a crate if one holds up)
 - [ ] Finding instruments: mDNS (`_scpi-raw._tcp`, `_lxi._tcp`, `_hislip._tcp`) and the
       VXI-11 broadcast; the LXI identification page for maker and model

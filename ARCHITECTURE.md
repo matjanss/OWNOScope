@@ -137,6 +137,12 @@ workspaces, Rigol-like drivers; `rand`, `base64`, `serde_json`; `rusb`, no seria
 TCP and serial wrappers, no SCPI) and `instrument-core` 0.1.1 (no licence stated) add
 less than they cost. omariglol's VXI-11 is worth a look again in run 54.
 
+Run 54 looked again (2026-12-06): `rsvisa-rs` 0.6 (Apache-2.0, a pure-Rust VISA from
+October 2026, 15 000 lines with its own session model, `libloading`, `regex` and an
+old `mdns-sd`) would sit beside `MessageLink` rather than under it; `onc-rpc` (BSD-3)
+gives only the RPC framing, a small part of VXI-11. VXI-11 and HiSLIP are written here;
+mDNS uses `mdns-sd` (MIT or Apache-2.0, widely used, no async runtime).
+
 1. **Native drivers in the program** (sigrok), not bridge programs (scopehal): the
    VDS1022 is the main device, and a bridge is a second program to manage.
 2. **A typed interface** (scopehal, IVI), not key–value settings (sigrok). Capabilities
