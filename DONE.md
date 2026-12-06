@@ -3,6 +3,20 @@
 Finished runs and items, moved here from [TODO.md](TODO.md), which explains the tags.
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 
+## Run 44: workspace, phase 1 of the layered rebuild (2026-12-06, branch `feature/run44-workspace`, merged into `multi`)
+Discussed with the user on 2026-12-06: the fake links and the clock move now as well
+(the driver needs them in run 46), the app imports from the crate directly (no
+re-exports), and CI is changed in `release.yml` and tried locally (no push, no run).
+- [x] Cargo workspace, the app at the root; `crates/instruments`
+      (`ownoscope-instruments`) with `usb` (nusb and libusb, the `libusb` feature
+      passed on) and `Link`. With them `link::fake` (feature `fake`, turned on by the
+      app's dev-dependency), `clock` (`Stepping` under the same feature) and `hex`.
+      `default-members` holds all crates, so plain `cargo build` and `cargo test` take
+      them all; one version in `[workspace.package]` (`packaging/version.sh` reads it)
+- [x] CI with `--workspace`; the type checks for Windows, macOS and FreeBSD; a
+      packaging dry run (`packaging/package.sh`, `native.sh`); CLAUDE.md's commands.
+      `cargo-deb` 3.8.0 and `cargo-generate-rpm` 0.21.1 installed here for it
+
 ## Run 43: safety net, phase 0 of the layered rebuild (2026-12-06, branch `feature/run43-safety-net`, merged into `multi`)
 Discussed and agreed with the user on 2026-12-06 (no further discussion needed):
 - recorded sessions are kept in the repository as test data, compressed with `flate2`

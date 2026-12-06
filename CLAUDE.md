@@ -5,13 +5,16 @@ Targets macOS (Apple silicon), Linux, Windows and FreeBSD. No Java/Mono; no libu
 on FreeBSD.
 
 ## Commands
-- Build: `cargo build --release` (binary: `target/release/ownoscope`)
+- Build: `cargo build --release` (binary: `target/release/ownoscope`). A Cargo
+  workspace: the app at the root, its layers in `crates/` (plain `cargo build` and
+  `cargo test` take them all; CI says `--workspace`)
 - USB check without the window: `./target/release/ownoscope --probe`
 - Only one program can use the scope: OWON's own (`com.owon.vds.tiny.Main`) or a window
   left open makes it "busy". Do not end the user's programs; ask
 - Picture of the window: `--screenshot shots/now.png` (uses the demo signal;
   set `OWNOSCOPE_LIVE=1` to use the real scope).
-- Before committing: `cargo fmt`, `cargo clippy --all-targets`, `cargo test`
+- Before committing: `cargo fmt --all`, `cargo clippy --workspace --all-targets`,
+  `cargo test --workspace`
   (includes headless drawing of the whole window)
 - After changing a decoder or the VCD / `.sr` export: `cargo test sigrok -- --ignored`
   (needs `sigrok-cli`)
@@ -68,9 +71,12 @@ it can be thrown away and `main` stays the VDS1022-only program (user, 2026-12-0
 
 ## Layout
 - `src/vds1022.rs` USB protocol, flash/calibration parsing, FPGA upload, data frames,
-  talking through the `Link` trait (`src/link.rs`; test fakes, recorder and replay in
-  `src/link/fake.rs`); `src/usb.rs` the bulk transfers under it (`nusb`; the system's
-  libusb on FreeBSD and with the `libusb` feature). `src/clock.rs`: the capture thread
+  talking through the `Link` trait
+- `crates/instruments` (crate `ownoscope-instruments`, the instrument layer): `link.rs`
+  the `Link` trait (test fakes, recorder and replay in `link/fake.rs`, feature `fake`,
+  which the app's dev-dependency turns on); `usb.rs` the bulk transfers under it
+  (`nusb`; the system's libusb on FreeBSD and with the `libusb` feature, which the app
+  passes on); `hex`. `clock.rs`: the capture thread
   and the driver take their time and pauses from a `Clock` (a stepping one in tests);
   do not call `Instant::now`, `elapsed` or `thread::sleep` there
 - `src/acquisition.rs` capture thread, software trigger, demo/scope switching
@@ -271,7 +277,7 @@ saved data or needs a generator upload.
 
 - FreeBSD 15.1 (virtual machine, scope passed through, 2026-12-01): no kernel driver
   takes the scope; nodes are root-only; a libusb claim with automatic driver detach is
-  refused to other users, so `src/usb.rs` claims plainly first. The FPGA upload works.
+  refused to other users, so `crates/instruments/src/usb.rs` claims plainly first. The FPGA upload works.
 - Short pulses in Normal mode at 5 and 50 ms/div (2026-12-05, 200 ns to 300 µs): with
   peak detect the scope's and the program's trigger (scrollback) caught every one, edge
   and pulse-width. Without it, pulses shorter than a sample (10 and 100 µs there) are
@@ -305,7 +311,7 @@ a command in it, `vmssh poweroff` ends it. The login key goes in as a systemd cr
 packages need this computer's glibc, so they install only on such new systems.
 
 ## Type checks for the other systems
-`cargo clippy --all-targets --target x86_64-pc-windows-gnu` (or `aarch64-apple-darwin`)
+`cargo clippy --workspace --all-targets --target x86_64-pc-windows-gnu` (or `aarch64-apple-darwin`)
 (also `x86_64-unknown-freebsd`, with `PKG_CONFIG_ALLOW_CROSS=1`) works with a
 stand-in C compiler: a script that creates the `-o` file, given in
 `CC_<target>`, `CXX_<target>` and `AR_<target>`. Nothing is linked or run.

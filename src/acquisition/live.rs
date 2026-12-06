@@ -314,7 +314,7 @@ mod tests {
         let shared = Shared::new(s, None);
         shared.scrollback.store(true, Ordering::Relaxed);
         // On a clock of its own: as fast as it computes, and the same on a slow machine.
-        let clock = crate::clock::Stepping::new(1.8e9);
+        let clock = ownoscope_instruments::clock::Stepping::new(1.8e9);
         let mut runner = Runner::with_clock(shared.clone(), egui::Context::default(), clock.clone());
         while clock.passed() < Duration::from_millis(milliseconds) {
             runner.step();

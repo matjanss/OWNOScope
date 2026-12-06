@@ -35,13 +35,6 @@ identical and the recorded sessions must play back as they did (`tests/data/`, c
 by `cargo test`; run 43 in DONE.md), and the bench is compared case by case with run
 43's baseline (TESTPLAN.md).
 
-### Run 44: workspace (phase 1)
-- [ ] Cargo workspace, the app at the root; `crates/instruments`
-      (`ownoscope-instruments`) with `usb` (nusb and libusb, the `libusb` feature
-      passed on) and `Link`
-- [ ] CI with `--workspace`; the type checks for Windows, macOS and FreeBSD; a
-      packaging dry run (`packaging/package.sh`, `native.sh`); CLAUDE.md's commands
-
 ### Run 45: the interfaces (phase 2)
 - [ ] `Driver`, `Opening`, `Scope`, `Capabilities` (base and optional groups), `Setup`,
       `Capture`, `Chunk`, `Event`, `Identity`, the device store, `MessageLink`
@@ -243,7 +236,7 @@ the rule; USB access from its sandbox is awkward). Distribution repositories and
 FreeBSD ports maybe later. Update `docs/installation.md` with the packages.
 
 ### FreeBSD notes (built 2026-12-01)
-`nusb` has no FreeBSD support, so `src/usb.rs` uses the system's libusb there. Results
+`nusb` has no FreeBSD support, so `crates/instruments/src/usb.rs` uses the system's libusb there. Results
 and what is still to try are in TESTPLAN.md ("Other platforms").
 - The generator's port is not searched for on FreeBSD (`--port /dev/cuaU0`).
 - Keeping the computer awake works only under GNOME; the screen also through `xset`.

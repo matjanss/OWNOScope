@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 
 use super::Link;
 use crate::clock::{Clock, Stepping};
+use crate::hex;
 
 /// What a write sends back: the answers the next reads get, in order.
 pub type Answer = Box<dyn FnMut(&[u8]) -> Vec<Vec<u8>> + Send>;
@@ -192,7 +193,7 @@ impl Link for Replay {
 }
 
 fn short(b: &[u8]) -> String {
-    let mut text = crate::vds1022::hex(&b[..b.len().min(12)]);
+    let mut text = hex(&b[..b.len().min(12)]);
     if b.len() > 12 {
         text += &format!(" … ({} bytes)", b.len());
     }

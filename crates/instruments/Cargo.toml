@@ -1,0 +1,34 @@
+[package]
+name = "ownoscope-instruments"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "What OWNO Scope reaches instruments through: USB, links, the clock"
+repository.workspace = true
+publish = false
+
+[dependencies]
+# Only for the recordings of the fake links.
+flate2 = { version = "1", optional = true }
+
+# USB: `nusb` where it runs, the system's libusb elsewhere (see `src/usb.rs`).
+[target.'cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))'.dependencies]
+nusb = "0.2"
+
+[target.'cfg(not(target_os = "freebsd"))'.dependencies]
+rusb = { version = "0.9", optional = true }
+
+[target.'cfg(target_os = "freebsd")'.dependencies]
+rusb = "0.9"
+
+[dev-dependencies]
+flate2 = "1"
+
+[features]
+# Use the system's libusb on Linux, as FreeBSD does, to try that code without it.
+libusb = ["dep:rusb"]
+# The links and the clock tests use (`link::fake`, `clock::Stepping`).
+fake = ["dep:flate2"]
+
+[lints]
+workspace = true
