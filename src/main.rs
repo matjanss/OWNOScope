@@ -47,6 +47,9 @@ fn main() -> eframe::Result {
     let mut open = None;
     if args.iter().any(|a| a == "--list-devices") {
         list_devices();
+        if args.iter().any(|a| a == "--network") {
+            list_network();
+        }
         return Ok(());
     }
     if let Some(at) = args.iter().position(|a| a == "--probe") {
@@ -197,7 +200,8 @@ fn main() -> eframe::Result {
   --setup <file.json>       start with a setup saved from the window
   --open <capture.csv>      start by showing a saved capture
   --screenshot <file.png>   draw ~120 frames, save the window as PNG and exit
-  --list-devices            the scopes found, with their connection strings
+  --list-devices            the scopes found, with their connection strings; with
+                            --network also SCPI instruments on the LAN
   --probe [connection]      open a scope (the first found, or the one named, or
                             \"demo\") without the window and take one capture
   --download-firmware       with --probe: fetch the firmware the scope needs if missing
@@ -223,8 +227,10 @@ fn main() -> eframe::Result {
                             amplification of the ranges it fits
   --scpi-query <address> <command>…
                             send SCPI commands to an instrument (host, host:port,
-                            a serial port such as /dev/ttyUSB0:9600, /dev/usbtmc0)
-                            and print the answers and its errors
+                            scpi:vxi11:host, scpi:hislip:host, a VISA name such
+                            as TCPIP0::host::inst0::INSTR, a serial port such as
+                            /dev/ttyUSB0:9600, /dev/usbtmc0) and print the
+                            answers and its errors
   --bench [name]            with the signal generator on CH1 and CH2: run the bench tests
   --siggen <commands>       send commands to the signal generator, separated by ;
   --port <serial port>      the signal generator, for --bench and --siggen
@@ -399,6 +405,29 @@ fn list_devices() {
     }
     println!("demo  the demo signal");
     println!("sound  the sound input");
+}
+
+/// Search the LAN for instruments and print their connection strings.
+fn list_network() {
+    use ownoscope_instruments::lan;
+    println!("searching the LAN for {} s (mDNS, VXI-11 broadcast) …", lan::SEARCH.as_secs());
+    let found = lan::search(&lan::Options::lan(lan::SEARCH));
+    if found.is_empty() {
+        println!("no instrument found on the LAN");
+    }
+    for f in &found {
+        let who = match (&f.identity, &f.name) {
+            (Some(id), _) => [id.maker.as_str(), id.model.as_str(), id.serial.as_str()]
+                .iter()
+                .filter(|s| !s.is_empty())
+                .copied()
+                .collect::<Vec<_>>()
+                .join(" "),
+            (None, Some(name)) => name.clone(),
+            (None, None) => "unknown instrument".into(),
+        };
+        println!("{}  {who} ({})", f.address.connection(), f.how.label());
+    }
 }
 
 /// Open a scope through its driver without the window, as the window would, and take

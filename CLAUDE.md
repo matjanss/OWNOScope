@@ -104,8 +104,12 @@ window and the other front ends). Paths below are given in full.
 - `link.rs` also has `MessageLink` (whole messages, `Fault`: timeout, lost, failed);
   `link/stream.rs` messages over a byte stream (line feed, blocks counted);
   `transport.rs` raw sockets, serial lines, device files and their addresses
-  (`scpi:tcp:host:port`); `scpi.rs` the SCPI client (blocks, `*IDN?`, `*OPC?`, error
-  queue, reconnecting, quirks; docs/development.md, "SCPI instruments")
+  (`scpi:tcp:host:port`, `scpi:vxi11:host:inst0`, `scpi:hislip:host:hislip0`, VISA
+  resource names read too); `vxi11.rs` (`vxi11/rpc.rs` ONC RPC and the port mapper)
+  and `hislip.rs` the LAN instrument protocols, each with a small `server` for tests
+  (feature `fake`); `lan.rs` finding instruments (mDNS, VXI-11 broadcast, LXI page;
+  `--list-devices --network`); `scpi.rs` the SCPI client (blocks, `*IDN?`, `*OPC?`,
+  error queue, reconnecting, quirks; docs/development.md, "SCPI instruments")
 - `generators.rs`, `generators/`: the test generator (`siggen.rs`, serial; the app
   names it `crate::generator`), Siglent SDG (SCPI), JDS6600 (serial), behind `Source`
   (only the test generator tried on hardware)
@@ -359,7 +363,11 @@ saved data or needs a generator upload.
 - USB access on Windows (WinUSB via Zadig). It builds in CI.
 - Video trigger (built as OWON's program sends it; sync-like pulses did not trigger).
 - The SCPI client against a real instrument (LAN or serial); tried only against our own
-  server. The Siglent SDG and JDS6600 as sweep sources (fakes only).
+  server.
+- VXI-11 and HiSLIP against a real instrument; tried only against the small servers in
+  the tests. Finding instruments on a real LAN (mDNS, the VXI-11 broadcast, an LXI
+  page): mDNS only against an announcement on this computer, nothing on the LAN here
+  answers. The Siglent SDG and JDS6600 as sweep sources (fakes only).
 - External trigger with a signal on the multi port; the port's output levels
   (`SET_MULTI` b8 is from FlorentBR only).
 

@@ -283,6 +283,41 @@ unplugged: `reconnect` may help) or `Failed`.
   `StreamLink` over a serial line, the Siglent on `Scpi`. `generators::Source` is what
   the sweep sets (`stimulus::Stimulus` in the core).
 
+Since run 54 there are two more message transports, both written here from their
+specifications (no crate held up: ARCHITECTURE.md):
+
+- `vxi11` (VXI-11): `vxi11/rpc.rs` is ONC RPC (XDR, record marking, calls over TCP and
+  UDP, the port mapper's GETPORT and its broadcast); `Vxi11Link` asks the port mapper
+  (port 111) for the core channel, creates a link to the device (`inst0`), writes in
+  pieces the instrument takes with END on the last, reads until END, and has device
+  clear and the status byte. The abort channel and service requests are not used.
+  Device error 15 is a `Fault::Timeout`, an invalid link `Lost` (reconnecting makes a
+  new one).
+- `hislip` (HiSLIP 1.0, port 4880): `HislipLink` opens the synchronous channel
+  (`Initialize` with the device, `hislip0`) and the asynchronous one
+  (`AsyncInitialize`, the maximum message size); messages go as `Data`/`DataEnd` with
+  ids from 0xFFFFFF00 up by two and the "RMT delivered" bit; device clear is the
+  four-step exchange over both channels; the status byte is asked on the asynchronous
+  channel. Encrypted connections (2.0) are not offered.
+
+Both put a line feed after each message (the standard's end of a program message) and
+take one off an answer outside a block (`link::stream::without_line_end`).
+`vxi11::server` and `hislip::server` (tests and feature `fake`) are small instruments on
+this computer that answer through a closure; the VXI-11 one has its port mapper on
+ports of its own (`Vxi11Link::open_at`), as 111 needs root.
+
+`transport::Address` also reads `scpi:vxi11:host[:device]`,
+`scpi:hislip:host[:port][:device]` and VISA resource names (`TCPIP…::INSTR`,
+`…::SOCKET`, `ASRL…::INSTR`; `USB…` and `GPIB…` are refused).
+
+`lan.rs` finds instruments on the LAN (`--list-devices --network`): mDNS through the
+`mdns-sd` crate, the VXI-11 broadcast to every IPv4 interface's broadcast address
+(`if-addrs`) and 255.255.255.255, then each host's LXI identification page (plain
+HTTP/1.0 read here, the XML read by element name) and `*IDN?` for hosts that gave no
+name. `lan::gather` takes what was seen, so tests feed it without multicast; the mDNS
+test is ignored (`cargo test -p ownoscope-instruments -- --ignored lan`), as test
+machines may have no multicast.
+
 `--scpi-query` tries the client against an instrument, or against our own server
 (`--scpi`, add `--allow-network` to reach it from another computer). From a test
 machine (CLAUDE.md, "Package test machines"), the computer is `10.0.2.2`; to reach a

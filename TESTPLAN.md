@@ -19,6 +19,7 @@ and those that need you, the scope and some signals (section "Your tests").
 | --- | --- | --- |
 | 2026-11-29 | `cargo test`: 54 tests (measurements, trigger, auto set on simulated signals, filter, FFT, UART, CSV, setups, drawing every view without a display) | Pass |
 | 2026-11-29 | `cargo test -- --ignored`: all five firmware images download and match their SHA-256 | Pass |
+| 2026-12-06 | Run 54: `cargo test --workspace` (577), clippy, fmt; the instrument tests 20 times over and unoptimised on two cores; the mDNS test (ignored by default) on this computer | Pass |
 | 2026-11-29 | `cargo clippy --all-targets`, `cargo fmt --check` | Clean |
 | 2026-11-29 | Demo CH1 rise time, 400 ns sample spacing, Average 16 | Bug confirmed: 649 ns against 320 ns without. After the fix: 336 ns |
 | 2026-11-29 | `cargo test`: 56 tests, including rise time and trigger position with averaging | Pass |
@@ -495,6 +496,20 @@ not wait for it.
 ## Your tests
 
 <!-- added per feature below -->
+
+### VXI-11, HiSLIP and finding instruments on the LAN (run 54, 2026-12-06)
+Tried: both protocols against small servers in the automated tests (messages in
+pieces, blocks, timeouts, device clear, status byte, dropped connections opened again,
+the VXI-11 broadcast, the LXI page, `*IDN?` for a name); mDNS against an announcement
+on this computer (`cargo test -p ownoscope-instruments -- --ignored lan`, passes);
+`--list-devices --network` on this LAN (nothing answers, 3 s); `--scpi-query` with
+`TCPIP0::127.0.0.1::5099::SOCKET` against `--scpi --demo`. Still unverified, for want
+of the instruments:
+- [ ] A real VXI-11 instrument: `ownoscope --scpi-query scpi:vxi11:<host> "*IDN?"
+      "SYST:ERR?"`, and a long block (a scope's waveform query)
+- [ ] A real HiSLIP instrument: the same with `scpi:hislip:<host>`
+- [ ] `ownoscope --list-devices --network` with an LXI instrument on the LAN: it should
+      be listed with maker and model, once for each of its transports
 
 ### SCPI client, raw socket and serial line (run 53, 2026-12-06)
 Tried: our own SCPI server and `--scpi-query`, on this computer and between this

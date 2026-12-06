@@ -1,8 +1,10 @@
 //! Where a message-based instrument is reached: a raw socket on the LAN (SCPI over
-//! TCP, port 5025 unless another is given), a serial line, or a device file (Linux's
-//! `/dev/usbtmc*`). An address is written as the user types it (`192.168.1.5`,
-//! `scope.lan:5555`, `/dev/ttyUSB0:9600`, `COM3`) or as a connection string
-//! (`scpi:tcp:192.168.1.5:5025`, `scpi:serial:/dev/ttyUSB0:9600`).
+//! TCP, port 5025 unless another is given), VXI-11, HiSLIP, a serial line, or a device file
+//! (Linux's `/dev/usbtmc*`). An address is written as the user types it
+//! (`192.168.1.5`, `scope.lan:5555`, `/dev/ttyUSB0:9600`, `COM3`), as a VISA resource
+//! name as instruments show it (`TCPIP0::192.168.1.5::inst0::INSTR`) or as a connection
+//! string (`scpi:tcp:192.168.1.5:5025`, `scpi:vxi11:192.168.1.5:inst0`,
+//! `scpi:hislip:192.168.1.5:hislip0`, `scpi:serial:/dev/ttyUSB0:9600`).
 
 use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
 use std::sync::Arc;
@@ -31,6 +33,17 @@ pub enum Address {
         path: String,
         baud: u32,
     },
+    /// A device of a VXI-11 instrument (`inst0`).
+    Vxi11 {
+        host: String,
+        device: String,
+    },
+    /// A device of a HiSLIP instrument (`hislip0`, port 4880).
+    Hislip {
+        host: String,
+        port: u16,
+        device: String,
+    },
     /// A device file that carries whole messages (`/dev/usbtmc0`).
     File(String),
 }
@@ -42,6 +55,28 @@ impl Address {
         let text = text.strip_prefix("scpi:").unwrap_or(text);
         if text.is_empty() {
             return Err("no address given".into());
+        }
+        if text.contains("::")
+            && !text.starts_with('[')
+            && !text.starts_with("tcp:")
+            && let Some(address) = visa(text)
+        {
+            return address;
+        }
+        if let Some(rest) = text.strip_prefix("vxi11:") {
+            let (host, device) = host_and_rest(rest)?;
+            return Ok(Address::Vxi11 { host, device: device.unwrap_or(crate::vxi11::DEVICE).to_string() });
+        }
+        if let Some(rest) = text.strip_prefix("hislip:") {
+            let (host, rest) = host_and_rest(rest)?;
+            let (port, device) = match rest.map(|r| r.split_once(':').unwrap_or((r, ""))) {
+                Some((p, d)) if !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()) => {
+                    (p.parse().map_err(|_| format!("{text}: the port is not a number"))?, d)
+                }
+                _ => (crate::hislip::PORT, rest.unwrap_or("")),
+            };
+            let device = if device.is_empty() { crate::hislip::DEVICE } else { device };
+            return Ok(Address::Hislip { host, port, device: device.to_string() });
         }
         if let Some(rest) = text.strip_prefix("serial:") {
             return Ok(serial(rest));
@@ -65,6 +100,8 @@ impl Address {
             Address::Tcp { host, port } if host.contains(':') => format!("scpi:tcp:[{host}]:{port}"),
             Address::Tcp { host, port } => format!("scpi:tcp:{host}:{port}"),
             Address::Serial { path, baud } => format!("scpi:serial:{path}:{baud}"),
+            Address::Vxi11 { host, device } => crate::vxi11::connection(host, device),
+            Address::Hislip { host, port, device } => crate::hislip::connection(host, *port, device),
             Address::File(path) => format!("scpi:{path}"),
         }
     }
@@ -74,6 +111,10 @@ impl Address {
         Ok(match self {
             Address::Tcp { host, port } => Box::new(open_tcp(host, *port, clock)?),
             Address::Serial { path, baud } => Box::new(open_serial(path, *baud, false, clock)?),
+            Address::Vxi11 { host, device } => Box::new(crate::vxi11::Vxi11Link::open(host, device, clock)?),
+            Address::Hislip { host, port, device } => {
+                Box::new(crate::hislip::HislipLink::open(host, *port, device, clock)?)
+            }
             Address::File(path) => {
                 let file = std::fs::OpenOptions::new().read(true).write(true).open(path);
                 let file = file.map_err(|e| format!("could not open {path}: {e}"))?;
@@ -81,6 +122,80 @@ impl Address {
             }
         })
     }
+}
+
+/// A host (`[…]` around an IPv6 address) and what follows its colon.
+fn host_and_rest(text: &str) -> Result<(String, Option<&str>), String> {
+    let (host, rest) = match text.strip_prefix('[') {
+        Some(inner) => {
+            let (host, after) = inner.split_once(']').ok_or_else(|| format!("{text}: no closing ]"))?;
+            (host, after.strip_prefix(':'))
+        }
+        None => match text.split_once(':') {
+            Some((host, rest)) => (host, Some(rest)),
+            None => (text, None),
+        },
+    };
+    if host.is_empty() {
+        return Err(format!("{text}: no host"));
+    }
+    Ok((host.to_string(), rest.filter(|r| !r.is_empty())))
+}
+
+/// A VISA resource name, as instruments show them and other programs take them:
+/// `TCPIP[n]::host[::device]::INSTR` (VXI-11), `TCPIP[n]::host::hislip0[,port]::INSTR`
+/// (HiSLIP), `TCPIP[n]::host::port::SOCKET`,
+/// `ASRL<n>::INSTR` or `ASRL<path>::INSTR`. `None` if it is not one.
+fn visa(text: &str) -> Option<Result<Address, String>> {
+    let upper = text.to_ascii_uppercase();
+    let (kind, rest) = text.split_once("::")?;
+    let kind_upper = kind.to_ascii_uppercase();
+    let class = upper.rsplit("::").next()?;
+    let board = |prefix: &str| kind_upper.strip_prefix(prefix).filter(|n| n.chars().all(|c| c.is_ascii_digit()));
+    if board("TCPIP").is_some() {
+        // An IPv6 host stands in brackets, as its colons would be read as separators.
+        let (host, after) = match rest.strip_prefix('[') {
+            Some(inner) => {
+                let (host, after) = inner.split_once(']')?;
+                (host, after.strip_prefix("::")?)
+            }
+            None => rest.split_once("::")?,
+        };
+        let parts: Vec<&str> = after.split("::").collect();
+        return Some(match (class, &parts[..]) {
+            ("SOCKET", [port, _]) => match port.parse() {
+                Ok(port) => Ok(Address::Tcp { host: host.into(), port }),
+                Err(_) => Err(format!("{text}: the port is not a number")),
+            },
+            ("INSTR", [_]) => Ok(Address::Vxi11 { host: host.into(), device: crate::vxi11::DEVICE.into() }),
+            ("INSTR", [device, _]) if device.to_ascii_lowercase().starts_with("hislip") => {
+                let (device, port) = device.split_once(',').unwrap_or((device, ""));
+                match port {
+                    "" => Ok(crate::hislip::PORT),
+                    p => p.parse().map_err(|_| format!("{text}: the port is not a number")),
+                }
+                .map(|port| Address::Hislip { host: host.into(), port, device: device.to_string() })
+            }
+            ("INSTR", [device, _]) => Ok(Address::Vxi11 { host: host.into(), device: device.to_string() }),
+            _ => Err(format!("{text}: not a TCPIP resource this program knows")),
+        });
+    }
+    if let Some(port) = kind_upper.strip_prefix("ASRL") {
+        if class != "INSTR" || rest.contains("::") && !rest.eq_ignore_ascii_case("INSTR") {
+            return Some(Err(format!("{text}: not a serial resource this program knows")));
+        }
+        let port = &kind[kind.len() - port.len()..];
+        let path = match port.parse::<u32>() {
+            Ok(n) if cfg!(windows) => format!("COM{n}"),
+            Ok(n) => format!("/dev/ttyS{}", n.saturating_sub(1)),
+            Err(_) => port.to_string(),
+        };
+        return Some(Ok(Address::Serial { path, baud: BAUD }));
+    }
+    if board("USB").is_some() || board("GPIB").is_some() || board("VXI").is_some() || board("PXI").is_some() {
+        return Some(Err(format!("{text}: {kind} instruments are not supported yet")));
+    }
+    None
 }
 
 fn serial(text: &str) -> Address {
@@ -107,7 +222,7 @@ fn tcp(text: &str, port: u16) -> Result<Address, String> {
     })
 }
 
-fn reach(host: &str, port: u16) -> Result<TcpStream, String> {
+pub(crate) fn reach(host: &str, port: u16) -> Result<TcpStream, String> {
     let name = if host.contains(':') { format!("[{host}]:{port}") } else { format!("{host}:{port}") };
     let found: Vec<SocketAddr> = (host, port).to_socket_addrs().map_err(|e| format!("{name}: {e}"))?.collect();
     let mut why = format!("{name}: no such address");
@@ -182,13 +297,58 @@ mod tests {
         assert_eq!(parse("/dev/ttyUSB0:115200"), Address::Serial { path: "/dev/ttyUSB0".into(), baud: 115_200 });
         assert_eq!(parse("COM3"), Address::Serial { path: "COM3".into(), baud: 9600 });
         assert_eq!(parse("/dev/usbtmc0"), Address::File("/dev/usbtmc0".into()));
+        assert_eq!(parse("scpi:vxi11:10.0.0.7"), Address::Vxi11 { host: "10.0.0.7".into(), device: "inst0".into() });
+        assert_eq!(
+            parse("scpi:vxi11:[fe80::1]:gpib0,5"),
+            Address::Vxi11 { host: "fe80::1".into(), device: "gpib0,5".into() }
+        );
         assert!(Address::parse("host:port", 5025).is_err());
+        assert!(Address::parse("scpi:vxi11:", 5025).is_err());
+        let hislip = |h: &str, p, d: &str| Address::Hislip { host: h.into(), port: p, device: d.into() };
+        assert_eq!(parse("scpi:hislip:10.0.0.7"), hislip("10.0.0.7", 4880, "hislip0"));
+        assert_eq!(parse("scpi:hislip:10.0.0.7:hislip1"), hislip("10.0.0.7", 4880, "hislip1"));
+        assert_eq!(parse("scpi:hislip:[::1]:4881:hislip0"), hislip("::1", 4881, "hislip0"));
+        assert_eq!(parse("scpi:hislip:host:4881"), hislip("host", 4881, "hislip0"));
         assert!(Address::parse("", 5025).is_err());
-        for a in
-            ["scpi:tcp:192.168.1.5:5025", "scpi:tcp:[::1]:5025", "scpi:serial:/dev/ttyUSB0:9600", "scpi:/dev/usbtmc0"]
-        {
+        for a in [
+            "scpi:tcp:192.168.1.5:5025",
+            "scpi:tcp:[::1]:5025",
+            "scpi:serial:/dev/ttyUSB0:9600",
+            "scpi:/dev/usbtmc0",
+            "scpi:vxi11:scope.lan:inst0",
+            "scpi:vxi11:[::1]:inst1",
+            "scpi:hislip:scope.lan:hislip0",
+            "scpi:hislip:[::1]:4881:hislip0",
+        ] {
             assert_eq!(parse(a).connection(), a);
         }
+    }
+
+    #[test]
+    fn visa_resource_names_are_read() {
+        let vxi = |h: &str, d: &str| Address::Vxi11 { host: h.into(), device: d.into() };
+        assert_eq!(parse("TCPIP0::192.168.1.5::inst0::INSTR"), vxi("192.168.1.5", "inst0"));
+        assert_eq!(parse("tcpip::scope.lan::INSTR"), vxi("scope.lan", "inst0"));
+        assert_eq!(parse("TCPIP::10.1.1.1::gpib0,5::INSTR"), vxi("10.1.1.1", "gpib0,5"));
+        assert_eq!(parse("TCPIP0::[fe80::1]::inst0::INSTR"), vxi("fe80::1", "inst0"));
+        let hislip = |h: &str, p, d: &str| Address::Hislip { host: h.into(), port: p, device: d.into() };
+        assert_eq!(parse("TCPIP0::192.168.1.5::hislip0::INSTR"), hislip("192.168.1.5", 4880, "hislip0"));
+        assert_eq!(parse("TCPIP::scope.lan::hislip0,4881::INSTR"), hislip("scope.lan", 4881, "hislip0"));
+        assert_eq!(parse("TCPIP0::192.168.1.5::5025::SOCKET"), Address::Tcp { host: "192.168.1.5".into(), port: 5025 });
+        assert_eq!(parse("ASRL/dev/ttyUSB0::INSTR"), Address::Serial { path: "/dev/ttyUSB0".into(), baud: 9600 });
+        let first = if cfg!(windows) { "COM1" } else { "/dev/ttyS0" };
+        assert_eq!(parse("ASRL1::INSTR"), Address::Serial { path: first.into(), baud: 9600 });
+        for bad in [
+            "USB0::0x1AB1::0x04CE::DS1Z::INSTR",
+            "GPIB0::5::INSTR",
+            "TCPIP0::host::port::SOCKET",
+            "TCPIP0::host::a::b::INSTR",
+        ] {
+            assert!(Address::parse(bad, 5025).is_err(), "{bad}");
+        }
+        // IPv6 addresses are not taken for VISA names.
+        assert_eq!(parse("[fe80::1]:5025"), Address::Tcp { host: "fe80::1".into(), port: 5025 });
+        assert_eq!(parse("fe80::1"), Address::Tcp { host: "fe80::1".into(), port: 5025 });
     }
 
     /// A server on this computer that answers each line with its upper case, and

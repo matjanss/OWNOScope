@@ -82,7 +82,20 @@ pub fn message_end(bytes: &[u8]) -> Option<usize> {
     None
 }
 
-fn lost(e: std::io::Error) -> Fault {
+/// A message from a transport that marks its ends itself (VXI-11, HiSLIP, USBTMC),
+/// without the line feed instruments still put after it (and a CR before that). A line
+/// feed that is a block's last byte stays.
+pub fn without_line_end(mut message: Vec<u8>) -> Vec<u8> {
+    if message.last() == Some(&b'\n') && message_end(&message).is_some() {
+        message.pop();
+        if message.last() == Some(&b'\r') {
+            message.pop();
+        }
+    }
+    message
+}
+
+pub(crate) fn lost(e: std::io::Error) -> Fault {
     match e.kind() {
         ErrorKind::BrokenPipe
         | ErrorKind::ConnectionReset
@@ -166,6 +179,14 @@ mod tests {
         assert_eq!(message_end(b"\"a#1\"\n"), Some(5));
         assert_eq!(message_end(b"#HFF\n"), Some(4));
         assert_eq!(message_end(b"#0ab\n"), Some(4));
+    }
+
+    #[test]
+    fn only_a_line_end_outside_a_block_is_taken_off() {
+        assert_eq!(without_line_end(b"1.5\r\n".to_vec()), b"1.5");
+        assert_eq!(without_line_end(b"1.5".to_vec()), b"1.5");
+        assert_eq!(without_line_end(b"#11\n".to_vec()), b"#11\n");
+        assert_eq!(without_line_end(b"#11\n\n".to_vec()), b"#11\n");
     }
 
     /// Bytes that arrive in pieces of three.
