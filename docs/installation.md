@@ -332,8 +332,9 @@ The images are kept here:
     ownoscope --probe
 
 This opens the scope without a window, loads the firmware if needed, takes one capture
-and prints the conversation with the device. A line starting with `OK: board` means all
-is well. If not, see [Troubleshooting](troubleshooting.md).
+and prints the conversation with the device. A line starting with `OK: OWON VDS1022` and
+then one line for each channel mean all is well. `ownoscope --list-devices` lists the
+scopes found. If not, see [Troubleshooting](troubleshooting.md).
 
 Only one program can use the scope at a time: close OWON's software, and any other
 OWNO Scope window, first.

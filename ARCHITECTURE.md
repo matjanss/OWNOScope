@@ -206,7 +206,9 @@ pub trait MessageLink: Send { /* messages with an end: raw socket, USBTMC, VXI-1
   store), and reaches the VDS1022 only through `Scope`. Since run 49 the demo signal
   and the sound input are devices behind `Scope` too (`demo::scope`, `sound::scope`,
   in the app until the core crate), opened by the session; the engine has one path.
-  The session still looks for the one USB scope every 1.5 s (run 50). Waiting for firmware, the session lets the
+  Since run 50 the registry (`registry.rs`) finds devices through the drivers, the
+  session looks again on plug-in events, and the saved source is a connection string.
+  Waiting for firmware, the session lets the
   scope go and opens it again once the image is there (the driver's `Resume` is used
   only when the image is at hand).
 - There is no core API: `Shared` holds about 30 locks and flags, set and read directly

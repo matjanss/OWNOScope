@@ -26,7 +26,8 @@ that talks to the scope.
 
 | Option | Effect |
 | --- | --- |
-| `--probe` | Open the scope, load its firmware, take one capture and print the USB conversation. Add `--download-firmware` to fetch the firmware if it is missing |
+| `--list-devices` | The scopes found, each with its connection string (`owon-vds:usb` for any VDS1022; add `:<serial>` for one of them), and `demo` and `sound` |
+| `--probe [connection]` | Open the scope (the first found, or the one the connection string names, or `demo`) as the window would, load its firmware, take one capture and print it with the conversation with the device. Add `--download-firmware` to fetch the firmware if it is missing. Fails with exit code 1 |
 | `--capture <file.csv>` | [Capture and print readings](#capture) |
 | `--record <file> --seconds <n>` | Write [every sample](../features/recording.md#recording-every-sample) to CSV or WAV; takes `--setup` and `--demo` |
 | `--autoset` | Run auto set and print the result; takes `--demo` |

@@ -492,6 +492,26 @@ not wait for it.
 
 <!-- added per feature below -->
 
+### Finding devices (run 50, 2026-12-06)
+Tried: tests (the registry with a fake driver, connection strings, the old saved
+source values), `--list-devices`, `--probe`, `--probe demo` and `--probe` with a wrong
+serial on the scope, the window opening the scope pinned by its serial, the firmware
+dialog in a picture, auto set and the bench. Still to be tried by hand:
+- **Plugging in:** Auto without the scope (demo), then plug it in: the scope should
+  take over at once now (before: up to 1.5 s plus opening); unplug it: the demo comes
+  back. The same with Scope only ("Looking for the scope…").
+- **Busy:** with OWON's program holding the scope, OWNO Scope shows the error; once
+  OWON's program is closed it opens the scope within about 1.5 s, with no replugging.
+- **Firmware:** with the cached image renamed away, unplug and plug in the scope: the
+  dialog names `VDS1022_FPGAV5_gaoyun.bin` and raw.githubusercontent.com/florentbr/
+  OWON-VDS1022; Download opens the scope. `--probe --download-firmware` does the same
+  without the window.
+- **Your settings carried over:** the choice made before (Auto, Scope only, Demo or
+  Sound input) is still selected after the update.
+- **Pinning:** Preferences → Scope connection → Scope only, then pick
+  `owon-vds:usb:<serial>` in the list below; after a restart that scope opens. (A
+  second VDS1022 to see it ignored is not at hand.)
+
 ### The demo signal and the sound input as devices (run 49, 2026-12-06)
 Tried: tests, demo screenshots, the bench. Tried by hand by the user (2026-12-06), all
 fine, including the ×10 probe on the demo, which stays:
