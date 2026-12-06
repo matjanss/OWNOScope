@@ -61,6 +61,7 @@ and those that need you, the scope and some signals (section "Your tests").
 | 2026-12-04 | Runs 37 and 38: full `--bench` on the scope: 159 of 161 in 555 s. "ps2" failed on the test's own expected text (the bytes read were right); corrected, then passed 3 of 3 alone. "scpi over tcp" read CH2 Vpp 3.92 V for 3.3 V once (limit 3.9), then passed 5 of 5 alone | Pass; "scpi over tcp" marginal |
 | 2026-12-05 | Scope's against program's trigger on single pulses (temporary bench case, not kept): Normal mode, 5 ms/div (0.2 to 300 µs, 12 pulses each) and 50 ms/div (1 to 300 µs, 6 each), peak detect off and on, edge and pulse-width. With peak detect all caught by both; without it, below a sample only the scope's pulse-width trigger caught all | Measured |
 | 2026-12-06 | Run 43: `cargo test` (484), clippy, fmt; `cargo check --features libusb`. The driver through the `Link` trait: `--probe` captures, bench cases roll, scrollback (5 cases), gapless recording pass with the capture thread on the clock. Command lists (`tests/data/commands.txt`, 10 083 lines), data blocks and nine recorded sessions written from the scope and played back; a roll lag one sample longer changed the output of the three sessions that use it | Pass |
+| 2026-12-06 | Run 49: the demo signal and the sound input as devices behind `Scope`: `cargo test --workspace` (485 + 3 + 47; also unoptimised on two cores), the command lists and the nine recorded sessions unchanged with samples turned into values by their own scale. New tests: the demo device (records, pace, stream, roll, AC/ground/offset), the sound device on a fake input (waiting for a full record, roll, a stopped recorder), the demo opened by the session, recorded to a file, the sound input captured, refused for recording and let go of when it stops. Screenshots of the demo (triggered, roll, 5 ms/div gapless, spectrogram scene) compared with before: the same. `--autoset --demo` as before. On the scope: full `--bench` 164 of 164 in 583 s, every case as in the run 43 baseline | Pass |
 | 2026-12-06 | Run 48: the capture thread as a session and an engine on `Scope`: `cargo test --workspace` (476 + 3 + 47), the command lists and eight of the nine sessions unchanged; the "recording" session recorded anew and blessed (the stream's unsettled start left out, decided in run 47; the screen fills with recorded samples only). New tests on the mock scope (Auto, Normal, Single, force, roll, calibration refused, a failing scope let go of) and a force taken back after Stop. On the scope: `--autoset` locked at 50 Hz; full `--bench` 164 of 164 in 581 s, every case passing as in the run 43 baseline; the window live at 34 captures a second, 1 kHz square triggered at the trigger point | Pass |
 | 2026-12-06 | Run 43: full `--bench` before the layered rebuild: 164 of 164 in 594 s; every case's line is kept below as the baseline | Pass |
 | 2026-12-06 | Run 44: Cargo workspace, `usb`, `Link`, its fakes and the clock in `crates/instruments`: `cargo test --workspace` (480 + 7), command lists and the nine sessions unchanged; clippy with `-D warnings` for Linux (nusb and `--features libusb`), Windows, macOS and FreeBSD; `--probe` captures on the scope; `packaging/package.sh` and `native.sh linux-x86_64`: tarball, .deb and .rpm with the program and the udev rule, the .deb's files the same as 0.4.0's but for new manual pictures | Pass |
@@ -490,6 +491,16 @@ not wait for it.
 ## Your tests
 
 <!-- added per feature below -->
+
+### The demo signal and the sound input as devices (run 49, 2026-12-06)
+Tried: tests, demo screenshots, the bench. Still to be tried by hand:
+- **Sound input** with a real microphone or line input: triggered and roll mode show
+  the signal as before; with no recorder installed the status says why and it is
+  tried again every 1.5 s.
+- **Auto source**: start without the scope (demo), then plug it in: the scope takes
+  over within a few seconds; unplug it: the demo comes back.
+- **Demo with Probe ×10**: now shows 33 V for the 3.3 V square (as a scope would);
+  decide whether that is wanted.
 
 ### The capture thread on `Scope` (run 48, 2026-12-06)
 Tried: Normal, Single, Auto, roll, scrollback and recording through the recorded

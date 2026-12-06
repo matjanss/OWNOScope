@@ -3,6 +3,17 @@
 Finished runs and items, moved here from [TODO.md](TODO.md), which explains the tags.
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 
+## Run 49: demo and sound input as devices, phase 4 of the layered rebuild (2026-12-06, branch `feature/run49-virtual-devices`, merged into `multi`)
+Decided with the user (2026-12-06): the sound input keeps today's behaviour (no
+streaming, so no gapless scrollback and no recording to a file).
+- [x] Demo and sound input implement `Scope` (`demo::scope::DemoScope`,
+      `sound::scope::SoundScope`); the session opens them (Demo, Sound, or Auto without
+      a scope); the engine's separate paths for them in capturing, gapless reading and
+      recording are gone. Samples become values by their own scale. The demo is at the
+      scope's input (the probe setting acts on it), takes its time from the clock, and
+      keeps its long records (2 × 5000 + 64) for its random phase
+- [x] Tests; screenshots compared with before (the same); bench 164 of 164
+
 ## Run 48: the capture thread on the trait, phase 4 of the layered rebuild (2026-12-06, branch `feature/run48-capture-engine`, merged into `multi`)
 Decided with the user (2026-12-06): the session and the engine are two parts of the
 one capture thread, the session acting only when there is no scope, it failed, or a
