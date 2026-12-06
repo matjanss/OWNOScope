@@ -93,20 +93,44 @@ pub struct Capture {
     /// the scope tells it more finely than a sample.
     pub trigger_at: f64,
     /// For each channel, whether it triggered; all false for a forced capture or one
-    /// that the Auto sweep handed out without a trigger.
-    pub triggered: Vec<bool>,
+    /// that the Auto sweep handed out without a trigger. `None` where the scope was not
+    /// asked (the VDS1022 is asked only where the samples cannot say).
+    pub triggered: Option<Vec<bool>>,
     /// For each channel, the frequency the scope counted, in hertz
     /// (`Capabilities::counter`).
     pub frequency: Vec<Option<f64>>,
 }
 
-/// Samples of a stream or of roll mode, following the ones of the last chunk.
+/// Samples of roll mode or of a stream: the newest ones, and where they lie among all
+/// the samples taken since `start`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Chunk {
     pub channels: Vec<Option<Samples>>,
     pub sample_rate: f64,
-    /// Samples lost between the last chunk and this one; 0 when it follows on.
-    pub missed: u64,
+    /// Samples counted since `start` up to the last one of this chunk, which holds
+    /// samples `end - len .. end`. A chunk of roll mode may hold again samples of the
+    /// one before; a streamed one follows on. A chunk that begins after the last one's
+    /// `end` leaves a gap of samples that were missed.
+    pub end: u64,
+    /// For each channel, the frequency the scope counted, in hertz
+    /// (`Capabilities::counter`).
+    pub frequency: Vec<Option<f64>>,
+}
+
+impl Chunk {
+    /// Samples in each channel.
+    pub fn len(&self) -> usize {
+        self.channels.iter().flatten().map(Samples::len).max().unwrap_or(0)
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    /// The number, counted since `start`, of the first sample.
+    pub fn start(&self) -> u64 {
+        self.end - self.len() as u64
+    }
 }
 
 /// One channel's samples as the converter gave them, with what turns them into volts
@@ -178,6 +202,8 @@ pub trait Calibration {
     fn gain(&mut self, channel: usize, volts: f64, progress: Progress) -> Result<Calibrated>;
     /// Go back to the factory's values, forgetting the scope's own.
     fn forget(&mut self) -> Result<()>;
+    /// Whether values the scope found itself are in use, rather than the factory's.
+    fn own_values(&self) -> bool;
 }
 
 /// What a calibration did: how far off the scope was before and after, and a line for

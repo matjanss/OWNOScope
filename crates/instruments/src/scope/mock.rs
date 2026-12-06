@@ -369,7 +369,7 @@ impl MockScope {
         }
         let channels = self.samples(at - before / rate, RECORD);
         Event::Capture(Capture {
-            triggered: (0..channels.len()).map(|c| c == triggered).collect(),
+            triggered: Some((0..channels.len()).map(|c| c == triggered).collect()),
             frequency: vec![None; channels.len()],
             channels,
             sample_rate: rate,
@@ -391,7 +391,8 @@ impl MockScope {
         let first = self.streamed + missed;
         let t0 = self.signal_time(self.started) + first as f64 / rate;
         self.streamed = now;
-        Event::Chunk(Chunk { channels: self.samples(t0, (now - first) as usize), sample_rate: rate, missed })
+        let channels = self.samples(t0, (now - first) as usize);
+        Event::Chunk(Chunk { frequency: vec![None; channels.len()], channels, sample_rate: rate, end: now })
     }
 }
 
@@ -602,7 +603,7 @@ mod tests {
         let (mut scope, _) = triggered(Sweep::Normal, 0.4);
         let c = capture(&mut scope).expect("a capture");
         assert_eq!(c.trigger_at, 500.0);
-        assert_eq!(c.triggered, [true, false]);
+        assert_eq!(c.triggered, Some(vec![true, false]));
         let ch1 = c.channels[0].as_ref().unwrap();
         assert_eq!(ch1.len(), RECORD);
         let at = c.trigger_at as usize;
@@ -619,10 +620,10 @@ mod tests {
         let (mut normal, _) = triggered(Sweep::Normal, 2.0);
         assert_eq!(capture(&mut normal), None);
         normal.force_trigger().unwrap();
-        assert_eq!(capture(&mut normal).expect("forced").triggered, [false, false]);
+        assert_eq!(capture(&mut normal).expect("forced").triggered, Some(vec![false, false]));
         assert_eq!(capture(&mut normal), None);
         let (mut auto, _) = triggered(Sweep::Auto, 2.0);
-        assert_eq!(capture(&mut auto).expect("auto").triggered, [false, false]);
+        assert_eq!(capture(&mut auto).expect("auto").triggered, Some(vec![false, false]));
     }
 
     #[test]
@@ -639,10 +640,11 @@ mod tests {
         want.sample_rate = 10e3;
         scope.apply(&want).unwrap();
         assert!(scope.start(Acquisition::Stream).is_ok());
-        let mut count = 0;
+        let (mut count, mut end) = (0, 0);
         for _ in 0..20 {
             if let Event::Chunk(c) = scope.poll(Duration::from_millis(30)).unwrap() {
-                assert_eq!(c.missed, 0);
+                assert_eq!(c.start(), end, "nothing missed");
+                end = c.end;
                 count += c.channels[0].as_ref().unwrap().len();
             }
         }

@@ -10,6 +10,7 @@ publish = false
 [dependencies]
 # The VDS1022's calibration values are kept as JSON by the program.
 serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1"
 # Checking the VDS1022's FPGA images.
 sha2 = "0.11"
 # Only for the recordings of the fake links.

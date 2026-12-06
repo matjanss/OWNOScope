@@ -31,6 +31,11 @@ const IMAGES: [Image; 5] = [
 ];
 
 impl Image {
+    /// Its SHA-256, in lower-case hexadecimal.
+    pub fn sha256(&self) -> &'static str {
+        self.sha256
+    }
+
     pub fn url(&self) -> String {
         format!("{BASE_URL}/{}", self.name)
     }

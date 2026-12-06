@@ -21,6 +21,17 @@ pub struct Zeros {
     pub ampl: [[u16; VDIV.len()]; 2],
 }
 
+/// The file the zero values of the scope with this serial number are kept in.
+pub fn zeros_file(serial: &str) -> String {
+    let safe: String = serial.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
+    format!("calibration-{safe}.json")
+}
+
+/// The file its amplification values are kept in, beside the zero values.
+pub fn gains_file(serial: &str) -> String {
+    format!("gain-{}", zeros_file(serial))
+}
+
 /// A short capture of one channel, in converter counts.
 #[derive(Clone, Copy, Debug)]
 pub struct Reading {

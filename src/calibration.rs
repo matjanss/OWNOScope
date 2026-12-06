@@ -10,7 +10,7 @@ pub use ownoscope_instruments::owon_vds::calibration::*;
 
 /// The file with the amplification values of the scope with this serial number.
 pub fn gain_path(serial: &str) -> Option<PathBuf> {
-    path(serial).map(|p| p.with_file_name(format!("gain-{}", p.file_name().unwrap_or_default().to_string_lossy())))
+    folder().map(|d| d.join(gains_file(serial)))
 }
 
 /// `Ok(None)` when there is no file: the factory values are in use.
@@ -24,12 +24,12 @@ pub fn save_gains(file: &Path, gains: &Gains) -> Result<(), String> {
 
 /// The file that holds the calibration of the scope with this serial number.
 pub fn path(serial: &str) -> Option<PathBuf> {
-    eframe::storage_dir("OWNOScope").map(|d| d.join(file_name(serial)))
+    folder().map(|d| d.join(zeros_file(serial)))
 }
 
-fn file_name(serial: &str) -> String {
-    let safe: String = serial.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
-    format!("calibration-{safe}.json")
+/// Where the calibration files are kept: the device store of the VDS1022.
+pub fn folder() -> Option<PathBuf> {
+    eframe::storage_dir("OWNOScope")
 }
 
 /// `Ok(None)` when there is no file: the factory values are in use.
@@ -87,9 +87,9 @@ mod tests {
 
     #[test]
     fn kept_per_scope_in_a_file() {
-        assert_eq!(file_name("VDS1022I 18/09:215"), "calibration-VDS1022I1809215.json");
+        assert_eq!(zeros_file("VDS1022I 18/09:215"), "calibration-VDS1022I1809215.json");
         let dir = std::env::temp_dir().join(format!("ownoscope-cal-{}", std::process::id()));
-        let file = dir.join(file_name("test"));
+        let file = dir.join(zeros_file("test"));
         assert_eq!(load(&file), Ok(None));
         let mut zeros = Zeros { comp: [[2000; 10]; 2], ampl: [[150; 10]; 2] };
         zeros.comp[1][3] = 1980;

@@ -36,7 +36,7 @@ by `cargo test`; run 43 in DONE.md), and the bench is compared case by case with
 43's baseline (TESTPLAN.md).
 
 ### Run 47: the OWON driver behind `Scope` (phase 3)
-- [ ] `Scope` for the VDS1022: starting states (flash, own calibration from the device
+- [x] `Scope` for the VDS1022: starting states (flash, own calibration from the device
       store, needs firmware), `start`, `poll` (triggered, roll, streaming), force, the
       multi port and calibration as extras (the `MultiPort` extra's `PortOut` maps
       onto the driver's `set_multi_output(PortUse)` and `set_multi_level`, run 46)
