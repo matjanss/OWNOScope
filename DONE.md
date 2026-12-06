@@ -3,6 +3,24 @@
 Finished runs and items, moved here from [TODO.md](TODO.md), which explains the tags.
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 
+## Run 46: the OWON driver takes `Setup` and moves, phase 3 of the layered rebuild (2026-12-06, branch `feature/run46-driver-setup`, merged into `multi`)
+Decided with the user (2026-12-06): `configure(&Setup, Acquisition)`, the core asking
+for roll mode and streaming (what any other scope needs; the VDS1022's 2.5 kS/s stays
+inside the driver); the multi port's output is the driver's own state; calibration
+procedures and data move, their file paths stay in the app until the device store;
+from `stream.rs` only the block joining moves.
+- [x] `configure` and `configure_stream` take `Setup`: `configure(&Setup, Acquisition)`
+      (`configure_stream` is `Acquisition::Stream`), `set_multi_output`; the app's
+      glue in `src/setup.rs`. Command lists identical but for two deliberate changes
+      (blessed): a trigger level exactly halfway between two converter steps now
+      rounds away from zero (`Channel::steps`, run 45; before, floating point noise
+      decided), and self-calibration keeps the multi port's mode instead of switching
+      it to trigger out
+- [x] Into `ownoscope-instruments` as `owon_vds`: `vds1022.rs`, the flash, the FPGA
+      image table and its checks (downloading stays in the app), the calibration
+      procedures, block joining from `stream.rs`. Command lists and sessions
+      unchanged by the move; the app's modules re-export what moved
+
 ## Run 45: the interfaces, phase 2 of the layered rebuild (2026-12-06, branch `feature/run45-interfaces`, merged into `multi`)
 Discussed with the user on 2026-12-06: a channel's position is an offset in volts at
 the input (the voltage at the centre line), samples are `i16` with a scale and offset,
