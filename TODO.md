@@ -42,17 +42,20 @@ progress, log lines) with a wake-up callback (the window's asks egui to redraw, 
 capture thread takes no `egui::Context`); the stores are read through read access the
 core hands out (lock guards), written only by commands.
 
-Settings, **to confirm at the start of run 51**: the user leans to one command per
-setting (structurally better: a SCPI scope's rounded answer and a change made on the
-scope itself belong to one setting; SCPI and MCP already think per setting). Claude's
-proposal (2026-12-06):
-1. The core's API is per setting from the start: a `Change` enum (channel range,
-   coupling, offset, timebase, trigger level, …), plus one `Load(Settings)` for what
-   really is a whole setup (a setup file, auto set's result, the defaults).
+Settings, confirmed with the user at the start of run 51 (2026-12-06):
+1. The core's API is per setting: a `Change` enum with one variant for every field
+   of `Settings` (channel range, coupling, offset, timebase, trigger level, …), plus
+   one `Load(Settings)` for what really is a whole setup (a setup file, auto set's
+   result, the defaults).
 2. The window keeps its local copy for its widgets (they write into `&mut` fields);
    one function compares it before and after each frame and sends the `Change`s,
-   tested on its own. Controls can send their command directly later, one at a time.
+   tested on its own (it must cover every field). Controls can send their command
+   directly later, one at a time.
 3. SCPI, MCP, the headless commands and the bench send `Change`s directly.
+4. Run, Stop, Single and Force are commands; Single finishing comes back as an event.
+   `running` stays in the saved `Settings`.
+5. Order, a commit each: the API module and the capture thread behind it; the
+   window; SCPI and MCP; the headless commands and the bench; `Shared` private.
 - [ ] Commands, state and events in place of `Shared`; a new frame is an event, not an
       egui redraw
 - [ ] The window, SCPI server, MCP, the headless commands and the bench use only it
