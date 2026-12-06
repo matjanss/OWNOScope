@@ -8,7 +8,6 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use crate::calibration;
 use crate::charge::Charge;
 use crate::correction::Correction;
 use crate::demo::Scene;
@@ -145,8 +144,8 @@ pub enum Status {
     Searching,
     Connecting,
     Connected(String),
-    /// The scope is waiting for the FPGA image of this board generation.
-    NeedFirmware(u32),
+    /// The scope is waiting for this firmware file.
+    NeedFirmware(crate::firmware::Request),
     Error(String),
 }
 
@@ -220,6 +219,10 @@ pub struct Shared {
     pub log: Mutex<VecDeque<String>>,
     pub firmware: Mutex<Option<PathBuf>>,
     pub reconnect: AtomicBool,
+    /// The scopes found at the last look (`devices::Found`), for the source picker.
+    pub devices: Mutex<Vec<crate::devices::Found>>,
+    /// The connection string of the scope that is open.
+    pub device: Mutex<Option<String>>,
     pub calibration: Mutex<CalState>,
     pub record: Mutex<RecordState>,
     /// The connected scope uses the user's own calibration.
@@ -255,6 +258,8 @@ impl Shared {
             log: Mutex::new(VecDeque::new()),
             firmware: Mutex::new(firmware),
             reconnect: AtomicBool::new(false),
+            devices: Mutex::new(Vec::new()),
+            device: Mutex::new(None),
             record: Default::default(),
             calibration: Mutex::new(CalState::Idle),
             own_calibration: AtomicBool::new(false),
@@ -511,7 +516,7 @@ impl Runner {
         if let Some(scope) = session.scope.as_deref_mut() {
             engine.port_level(scope, &s);
         }
-        if !s.running && !session.has_scope() && session.need_firmware.is_none() && s.source != SourcePref::Scope {
+        if !s.running && !session.has_scope() && session.need_firmware.is_none() && !s.source.scope_only() {
             engine.shared.set_status(Status::Demo);
         }
         if engine.idle(&s) {
@@ -519,7 +524,7 @@ impl Runner {
         }
         let Some(scope) = session.scope.as_deref_mut() else {
             // Looking for the scope, or the sound input failed.
-            engine.clock.sleep(Duration::from_millis(if s.source == SourcePref::Scope { 100 } else { 50 }));
+            engine.clock.sleep(Duration::from_millis(if s.source.scope_only() { 100 } else { 50 }));
             return;
         };
         let live = engine.live_wanted(&s, scope);

@@ -80,7 +80,9 @@ recorded sessions check that it sends the same commands at the same steps.
 | `scope/setup.rs` | `Setup`: what the scope is set to |
 | `scope/capabilities.rs` | `Capabilities`: what it can do |
 | `scope/mock.rs` | A mock scope and its driver (feature `fake`) |
-| `driver.rs` | `Driver`, `Scan`, `Candidate`, `Opening` (firmware, reconnecting), `Env`, the device store |
+| `driver.rs` | `Driver`, `Scan`, `Candidate`, `Opening` (firmware, reconnecting), `Request` (with `verify`), `Env`, the device store |
+| `registry.rs` | `Registry`: the drivers, the candidates they claim, opening by driver name, a device coming back; connection strings fitting (`fit`, `named`) |
+| `usb.rs` | Listing USB devices, `changes()` (a count moved on by plug-in events; `None` on FreeBSD), bulk links |
 | `link.rs` | `Link` (bytes) and `MessageLink` (whole messages, for SCPI from run 53) |
 | `src/setup.rs` (the app) | `Settings` to `Setup` and back |
 
@@ -155,7 +157,18 @@ bits and the edge trigger. Optional groups say what else it has:
 
 - A `Driver` is one family of scopes. It is shown what a search found (`Scan`: USB
   devices for now) and claims `Candidate`s, each with a connection string such as
-  `owon-vds:usb:<serial>` or `mock:0`.
+  `owon-vds:usb` or `mock:0`. A candidate is `unique` when its string names that one
+  device. Every VDS1022 gives "VDS1022" as its USB serial number, so its candidates are
+  `owon-vds:usb`, and the serial number (from its flash) is known once it is open:
+  `registry::named` gives `owon-vds:usb:<serial>`.
+- The registry (`registry.rs`) goes through the drivers. A saved connection string fits
+  a candidate when they are the same, when the saved one is shorter (`owon-vds` is any
+  VDS1022), or when the candidate is not `unique` and the rest is a serial number that
+  is checked once open (`Fit::Serial`). In the app, `src/devices.rs` opens through it
+  with the firmware and the device store, for the session and `--probe`.
+- The session looks again when `usb::changes()` moves on (plug-in events from `nusb`),
+  every 10 s in case one was missed, and every 1.5 s while a device is there that did
+  not open (busy, firmware, an error) or where the system gives no events (FreeBSD).
 - `open(candidate, env)` gives an `Opening`:
   - `Ready(scope)`;
   - `NeedsFirmware(request, resume)`: the file, its size, SHA-256 and where it is
@@ -254,12 +267,15 @@ over USB"; F5 starts the debugger.
 
 | Command | Use |
 | --- | --- |
-| `ownoscope --probe` | Open the scope, load its FPGA, grab one capture and print the USB conversation |
+| `ownoscope --list-devices` | The devices the registry finds, with their connection strings |
+| `ownoscope --probe [connection]` | Open a scope through the registry and its driver, load its firmware, take one capture through `Scope` and print it with the USB conversation (`demo` for the demo signal) |
 | `ownoscope --trigger-check` | Test the trigger at every timebase, with a signal on CH1 |
 | `ownoscope --bench` | The [bench tests](advanced/test-generator.md#bench-tests) with the signal generator |
 | `ownoscope --screenshot shots/now.png` | A picture of the window (`shots/` is ignored by git); `OWNOSCOPE_LIVE=1` uses the real scope |
 
 `OWNOSCOPE_VIEWS=fft,spectrogram,trend` opens views at the start.
+`OWNOSCOPE_DIALOG=firmware` shows the firmware dialog in a screenshot, as a scope of
+board generation 5 asks for it.
 
 See [the command line](advanced/command-line.md) for the rest. Bench tests and what is
 still to be tried by hand are in [TESTPLAN.md](../TESTPLAN.md); planned work is in
@@ -301,7 +317,8 @@ still to be tried by hand are in [TESTPLAN.md](../TESTPLAN.md); planned work is 
 | `src/calibration.rs`, `src/selftest.rs`, `src/probecomp.rs` | Where the self-calibration is kept, self-test, probe compensation |
 | `src/scpi.rs`, `src/server.rs`, `src/mcp.rs` | Remote control and MCP |
 | `src/capture.rs`, `src/headless.rs` | `--capture` and checks without the window |
-| `src/firmware.rs` | Download and storage of the FPGA images |
+| `src/firmware.rs` | Download and storage of the firmware a driver asks for (`Request`), under its name |
+| `src/devices.rs` | The registry of the program, opening a scope with its firmware and store |
 | `src/updates.rs` | The number of the latest release on GitHub |
 | `src/output.rs` | `println!` that outlives a closed pipe |
 | `src/awake.rs`, `src/beep.rs` | Holding off sleep; sounds |

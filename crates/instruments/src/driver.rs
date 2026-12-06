@@ -1,5 +1,5 @@
 //! How a scope is found and started. Each family of scopes has a `Driver`; the
-//! registry (run 50) shows it what is plugged in or reachable (`Scan`), takes the
+//! registry (`registry.rs`) shows it what is plugged in or reachable (`Scan`), takes the
 //! `Candidate`s it claims and opens one. Opening can take more than one step: firmware
 //! to upload, or a device that comes back under another USB id (`Opening`).
 
@@ -44,6 +44,9 @@ pub struct Candidate {
     /// What the settings keep to find it again: `owon-vds:usb:<serial>`,
     /// `scpi:tcp:192.168.1.5:5025`, `mock:0`.
     pub connection: String,
+    /// Whether `connection` names this one device. False where devices of the kind
+    /// cannot be told apart before they are opened (`registry::fit`).
+    pub unique: bool,
     /// What the user is shown.
     pub label: String,
     pub port: Port,
@@ -99,6 +102,19 @@ pub struct Request {
     pub url: String,
     /// One line for the user: why the device needs it.
     pub why: String,
+}
+
+impl Request {
+    /// Whether `data` is the file asked for.
+    pub fn verify(&self, data: &[u8]) -> std::result::Result<(), String> {
+        use sha2::{Digest, Sha256};
+        let hash: String = Sha256::digest(data).iter().map(|b| format!("{b:02x}")).collect();
+        if data.len() == self.size && hash == self.sha256 {
+            Ok(())
+        } else {
+            Err(format!("{} does not match the expected file ({} bytes, SHA-256 {hash})", self.name, data.len()))
+        }
+    }
 }
 
 /// Goes on opening with the firmware's bytes, checked against the `Request`.
@@ -184,6 +200,21 @@ impl DeviceStore for MemoryStore {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn requests_check_size_and_hash() {
+        let r = Request {
+            name: "x.bin".into(),
+            size: 3,
+            // SHA-256 of "abc".
+            sha256: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad".into(),
+            url: String::new(),
+            why: String::new(),
+        };
+        assert!(r.verify(b"abc").is_ok());
+        assert!(r.verify(b"abd").is_err());
+        assert!(r.verify(b"abcd").is_err());
+    }
 
     #[test]
     fn stores_keep_files_by_plain_names_only() {

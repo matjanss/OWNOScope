@@ -6,6 +6,7 @@ pub mod clock;
 pub mod driver;
 pub mod link;
 pub mod owon_vds;
+pub mod registry;
 pub mod scope;
 pub mod usb;
 

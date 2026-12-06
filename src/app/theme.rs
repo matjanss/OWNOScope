@@ -465,6 +465,32 @@ impl OscApp {
         });
     }
 
+    /// Any scope, or one of those found: the one open, the one asked for before, and
+    /// those that name one device (`devices::Found::unique`).
+    fn which_scope(&mut self, ui: &mut Ui) {
+        let mut all = vec![SourcePref::Scope];
+        let open = self.shared.device.lock().unwrap().clone();
+        let found = self.shared.devices.lock().unwrap().clone();
+        let named = found.iter().filter(|f| f.unique).map(|f| f.connection.clone());
+        for connection in open.into_iter().chain(named) {
+            if let Some(c) = SourcePref::parse(&connection)
+                && !all.contains(&c)
+            {
+                all.push(c);
+            }
+        }
+        if !all.contains(&self.s.settings.source) {
+            all.push(self.s.settings.source);
+        }
+        let name = |p: &SourcePref| match p.device() {
+            Some(connection) => connection.to_string(),
+            None => tr("Any scope").to_string(),
+        };
+        let width = ui.available_width().min(260.0);
+        ui_kit::pick(ui, "which scope", width, &mut self.s.settings.source, &all, name)
+            .on_hover_text(tr("Which scope to open, by its connection string"));
+    }
+
     /// Where the signals come from, and what the scope needs.
     fn connection_rows(&mut self, ui: &mut Ui) {
         let pal = self.ui_pal();
@@ -480,7 +506,14 @@ impl OscApp {
             "",
             tr("Record from the computer's sound input: left is CH1, right CH2"),
         ];
-        ui_kit::choose(ui, pal, "source", &mut self.s.settings.source, &sources, &hints);
+        // A scope picked from the list counts as "Scope only" here.
+        let mut kind = if self.s.settings.source.scope_only() { SourcePref::Scope } else { self.s.settings.source };
+        if ui_kit::choose(ui, pal, "source", &mut kind, &sources, &hints) {
+            self.s.settings.source = kind;
+        }
+        if self.s.settings.source.scope_only() {
+            self.which_scope(ui);
+        }
         if ui.button(tr("Reconnect")).on_hover_text(tr("Close and reopen the USB connection")).clicked() {
             self.shared.reconnect.store(true, Ordering::Relaxed);
             self.firmware_dismissed = false;

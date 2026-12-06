@@ -2603,6 +2603,7 @@ name = "ownoscope-instruments"
 version = "0.5.1"
 dependencies = [
  "flate2",
+ "futures-core",
  "nusb",
  "rusb",
  "serde",

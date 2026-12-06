@@ -794,6 +794,19 @@ impl OscApp {
                 app.prefs_section = section;
             }
             app.open_popup = std::env::var("OWNOSCOPE_POPUP").ok().and_then(|n| corner::Corner::named(&n));
+            // The firmware dialog as a scope of board generation 5 asks for it.
+            if std::env::var("OWNOSCOPE_DIALOG").as_deref() == Ok("firmware")
+                && let Some(img) = ownoscope_instruments::owon_vds::firmware::image(5)
+            {
+                let request = firmware::Request {
+                    name: img.name.into(),
+                    size: img.size,
+                    sha256: img.sha256().into(),
+                    url: img.url(),
+                    why: String::new(),
+                };
+                *app.shared.status.lock().unwrap() = Status::NeedFirmware(request);
+            }
         }
         if let Some(path) = open {
             app.open_file(&path);

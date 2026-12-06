@@ -1,63 +1,79 @@
-//! The scope's FPGA images. They are OWON's, so they are not part of OWNO Scope:
-//! when the user agrees, one is downloaded from FlorentBR's repository, checked
-//! against a known SHA-256 and kept in the user's data folder. Which images there are
-//! is the driver's (`ownoscope_instruments::owon_vds::firmware`).
+//! Firmware a device asks for (`driver::Request`): its maker's, so not part of OWNO
+//! Scope. When the user agrees, it is downloaded from where the driver says, checked
+//! against the SHA-256 the driver gives and kept in the user's data folder under its
+//! own name. Which files exist is the driver's (for the VDS1022:
+//! `ownoscope_instruments::owon_vds::firmware`).
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-pub use ownoscope_instruments::owon_vds::firmware::{Bitstream, Image, image};
+pub use ownoscope_instruments::driver::Request;
 
 /// Folder the downloaded images are kept in.
 pub fn cache_dir() -> Option<PathBuf> {
     eframe::storage_dir("OWNOScope").map(|d| d.join("firmware"))
 }
 
-/// The image to upload: the user's own file if one is chosen, else the downloaded
-/// one. `Ok(None)` means it still has to be downloaded.
-pub fn load(generation: u32, override_file: Option<&Path>) -> Result<Option<Bitstream>, String> {
+/// The file to upload: the user's own if one is chosen, else the downloaded one.
+/// `Ok(None)` means it still has to be downloaded.
+pub fn load(request: &Request, override_file: Option<&Path>) -> Result<Option<Vec<u8>>, String> {
     if let Some(p) = override_file {
-        let data = std::fs::read(p).map_err(|e| format!("could not read {}: {e}", p.display()))?;
-        return Ok(Some(Bitstream { name: p.display().to_string(), data }));
+        return std::fs::read(p).map(Some).map_err(|e| format!("could not read {}: {e}", p.display()));
     }
-    let img = image(generation).ok_or_else(|| format!("no FPGA firmware known for board generation {generation}"))?;
-    Ok(cache_dir().and_then(|d| cached(img, &d)))
+    Ok(cache_dir().and_then(|d| cached(request, &d)))
 }
 
 /// A damaged or unreadable cache file counts as absent, so it is fetched again.
-fn cached(img: &Image, dir: &Path) -> Option<Bitstream> {
-    let data = std::fs::read(dir.join(img.name)).ok()?;
-    img.verify(&data).ok()?;
-    Some(Bitstream { name: img.name.to_string(), data })
+fn cached(request: &Request, dir: &Path) -> Option<Vec<u8>> {
+    let data = std::fs::read(dir.join(file_name(request).ok()?)).ok()?;
+    request.verify(&data).ok()?;
+    Some(data)
 }
 
-/// Download one image, verify it and store it. Blocks until done.
-pub fn download(generation: u32) -> Result<PathBuf, String> {
-    let img = image(generation).ok_or_else(|| format!("no FPGA firmware known for board generation {generation}"))?;
+/// The name it is kept under: the driver's, as long as it is a plain one.
+fn file_name(request: &Request) -> Result<&str, String> {
+    let name = request.name.as_str();
+    match !name.is_empty() && !name.starts_with('.') && !name.contains(['/', '\\']) {
+        true => Ok(name),
+        false => Err(format!("not a plain file name: {name:?}")),
+    }
+}
+
+/// Download the file, check it and keep it. Blocks until done.
+pub fn download(request: &Request) -> Result<PathBuf, String> {
     let dir = cache_dir().ok_or("no folder to store the firmware in")?;
-    let data = fetch(img)?;
-    store(img, &dir, &data)
+    let data = fetch(request)?;
+    store(request, &dir, &data)
 }
 
-fn fetch(img: &Image) -> Result<Vec<u8>, String> {
+fn fetch(request: &Request) -> Result<Vec<u8>, String> {
+    if !request.url.starts_with("https://") {
+        return Err(format!("not downloaded: {} is not an https address", request.url));
+    }
     let agent: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(60))).build().into();
     let data = agent
-        .get(img.url())
+        .get(&request.url)
         .call()
-        .and_then(|mut r| r.body_mut().with_config().limit(img.size as u64 + 1).read_to_vec())
+        .and_then(|mut r| r.body_mut().with_config().limit(request.size as u64 + 1).read_to_vec())
         .map_err(|e| format!("download failed: {e}"))?;
-    img.verify(&data)?;
+    request.verify(&data)?;
     Ok(data)
 }
 
-fn store(img: &Image, dir: &Path, data: &[u8]) -> Result<PathBuf, String> {
-    let path = dir.join(img.name);
+fn store(request: &Request, dir: &Path, data: &[u8]) -> Result<PathBuf, String> {
+    let path = dir.join(file_name(request)?);
     let part = path.with_extension("part");
     std::fs::create_dir_all(dir)
         .and_then(|_| std::fs::write(&part, data))
         .and_then(|_| std::fs::rename(&part, &path))
         .map_err(|e| format!("could not save {}: {e}", path.display()))?;
     Ok(path)
+}
+
+/// The request for one of the VDS1022's images, as its driver makes it.
+#[cfg(test)]
+pub fn vds_request(img: &ownoscope_instruments::owon_vds::firmware::Image) -> Request {
+    Request { name: img.name.into(), size: img.size, sha256: img.sha256().into(), url: img.url(), why: String::new() }
 }
 
 #[cfg(test)]
@@ -67,11 +83,14 @@ mod tests {
 
     #[test]
     fn a_damaged_file_is_fetched_again() {
-        let img = image(1).unwrap();
+        let request = vds_request(&images()[0]);
         let dir = std::env::temp_dir().join(format!("ownoscope-test-{}", std::process::id()));
-        store(img, &dir, &vec![0; img.size]).unwrap();
-        assert!(cached(img, &dir).is_none());
+        store(&request, &dir, &vec![0; request.size]).unwrap();
+        assert!(cached(&request, &dir).is_none());
         std::fs::remove_dir_all(dir).unwrap();
+        for bad in ["", "../x", "a/b", ".hidden"] {
+            assert!(file_name(&Request { name: bad.into(), ..request.clone() }).is_err(), "{bad}");
+        }
     }
 
     /// Needs the network: `cargo test -- --ignored`
@@ -79,7 +98,7 @@ mod tests {
     #[ignore]
     fn all_images_download_and_verify() {
         for img in images() {
-            fetch(img).unwrap();
+            fetch(&vds_request(img)).unwrap();
         }
     }
 }

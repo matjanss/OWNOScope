@@ -62,12 +62,12 @@ impl Driver for OwonVdsDriver {
 
     fn scan(&self, found: &Scan) -> Vec<Candidate> {
         let ours = found.usb.iter().filter(|d| d.vendor == VID && d.product == PID);
+        // Every VDS1022 gives "VDS1022" as its USB serial number: which one it is shows
+        // only in its flash, once it is open.
         ours.map(|d| Candidate {
             driver: NAME,
-            connection: match &d.serial {
-                Some(serial) => format!("{NAME}:usb:{serial}"),
-                None => format!("{NAME}:usb"),
-            },
+            connection: format!("{NAME}:usb"),
+            unique: false,
             label: "OWON VDS1022".into(),
             port: Port::Usb(Box::new(d.clone())),
         })

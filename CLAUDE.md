@@ -8,7 +8,8 @@ on FreeBSD.
 - Build: `cargo build --release` (binary: `target/release/ownoscope`). A Cargo
   workspace: the app at the root, its layers in `crates/` (plain `cargo build` and
   `cargo test` take them all; CI says `--workspace`)
-- USB check without the window: `./target/release/ownoscope --probe`
+- USB check without the window: `./target/release/ownoscope --probe [connection]`
+  (`--list-devices` gives the connection strings; `--probe demo` needs no scope)
 - Only one program can use the scope: OWON's own (`com.owon.vds.tiny.Main`) or a window
   left open makes it "busy". Do not end the user's programs; ask
 - Picture of the window: `--screenshot shots/now.png` (uses the demo signal;
@@ -85,13 +86,17 @@ it can be thrown away and `main` stays the VDS1022-only program (user, 2026-12-0
   the `Link` trait (test fakes, recorder and replay in `link/fake.rs`, feature `fake`,
   which the app's dev-dependency turns on); `usb.rs` the bulk transfers under it
   (`nusb`; the system's libusb on FreeBSD and with the `libusb` feature, which the app
-  passes on); `hex`. `clock.rs`: the capture thread
+  passes on), listing devices and `changes()` (plug-in events; none on FreeBSD);
+  `registry.rs` the drivers, what they claim and connection strings
+  (`owon-vds:usb:<serial>`; the VDS1022's USB serial is always "VDS1022", so its
+  serial is the flash's, known once open); `hex`. `clock.rs`: the capture thread
   and the driver take their time and pauses from a `Clock` (a stepping one in tests);
   do not call `Instant::now`, `elapsed` or `thread::sleep` there. `scope.rs`, `scope/`
   (`setup.rs`, `capabilities.rs`, `mock.rs` with feature `fake`) and `driver.rs`: the
   instrument interface (docs/development.md, "The instrument interface"); the capture
-  thread uses `Scope` (run 48), the registry comes in run 50. `src/setup.rs` turns
-  `Settings` into a `Setup` and back
+  thread uses `Scope` (run 48), the registry (run 50) through `src/devices.rs`
+  (opening with firmware and the device store, for the session and `--probe`).
+  `src/setup.rs` turns `Settings` into a `Setup` and back
 - `src/acquisition.rs` the capture thread (`Runner`: each step the session, then the
   engine), `Frame`, `Shared`, the software trigger's crossing search;
   `src/acquisition/session.rs` having a device (finding the scope, opening it through the driver, or the demo or the sound input,
@@ -171,8 +176,10 @@ it can be thrown away and `main` stays the VDS1022-only program (user, 2026-12-0
 - `src/bench/` bench tests (`cases.rs`)
 - `src/updates.rs` the latest release number on GitHub, `src/app/update_notice.rs` the
   first-start question and the notice (only after the user agreed; nothing is downloaded)
-- `src/firmware.rs` fetches OWON's FPGA images (V1..V5) after asking the user and
-  caches them (which images and their checks: `owon_vds/firmware.rs`). Never commit the images to this repository.
+- `src/firmware.rs` fetches the firmware a driver asks for (`driver::Request`: for the
+  VDS1022 OWON's FPGA images V1..V5) after asking the user and caches it under its name
+  (which images and their checks: `owon_vds/firmware.rs`). `OWNOSCOPE_DIALOG=firmware`
+  shows the dialog in a screenshot. Never commit the images to this repository.
 
 ## UI standard
 What belongs to one graph or view is set in the popup of its corner icon (`corner.rs`),

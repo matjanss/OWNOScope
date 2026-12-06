@@ -1,13 +1,15 @@
 //! The session: having a scope, or the demo signal or the sound input in its place
-//! (`SourcePref`). It looks for a scope, opens it through its driver (with
-//! the FPGA image and the calibration kept for it), keeps the status, carries out
+//! (`SourcePref`). It looks for a scope when one is plugged in (`devices`), opens the
+//! one the settings ask for through its driver (with the firmware and the calibration
+//! kept for it), keeps the status, carries out
 //! calibration requests and lets the scope go when it fails. While the engine
 //! captures it does nothing, unless something goes wrong or a request needs the whole
 //! scope.
 
 use super::*;
-use ownoscope_instruments::driver::{DeviceStore, Env, FolderStore, Opening as Opened};
-use ownoscope_instruments::owon_vds::{device, firmware as images};
+use crate::devices::{self, Got};
+use ownoscope_instruments::driver::{Candidate, Match};
+use ownoscope_instruments::registry::{self, Fit, Registry};
 use ownoscope_instruments::scope::{self, Calibrated, Scope};
 
 /// How often in a row opening the scope is tried again before its error is shown.
@@ -16,8 +18,12 @@ use ownoscope_instruments::scope::{self, Calibrated, Scope};
 const OPEN_AGAIN: u8 = 2;
 /// A failure this soon after opening still belongs to opening.
 const JUST_OPENED: Duration = Duration::from_secs(3);
-/// Between two looks for a scope.
+/// Between two looks for a scope, while one is there that could not be opened, and
+/// where the system does not say when one is plugged in.
 const SEARCH_EVERY: Duration = Duration::from_millis(1500);
+/// Between two looks while nothing that fits is there, where the system says when a
+/// device is plugged in: in case that was missed.
+const LOOK_ANYWAY: Duration = Duration::from_secs(10);
 
 #[derive(Default)]
 pub(super) struct Opening {
@@ -41,14 +47,6 @@ impl Opening {
     }
 }
 
-/// What opening came to.
-enum Got {
-    Ready(Box<dyn Scope>),
-    /// The FPGA image of this board generation has not been downloaded: the scope is
-    /// let go of, and opened again once it is there.
-    NeedFirmware(u32),
-}
-
 pub(super) struct Session {
     shared: Arc<Shared>,
     ctx: egui::Context,
@@ -57,9 +55,15 @@ pub(super) struct Session {
     pub(super) scope: Option<Box<dyn Scope>>,
     /// Which of them it is.
     pub(super) kind: SourceKind,
-    /// Waiting for the FPGA image of this board generation.
-    pub(super) need_firmware: Option<u32>,
+    /// Waiting for this firmware file.
+    pub(super) need_firmware: Option<firmware::Request>,
+    /// A device that went away to come back as this, by then.
+    coming_back: Option<(Match, Instant)>,
     last_search: Option<Instant>,
+    /// Until the next look, unless a device is plugged in or out.
+    next_look: Duration,
+    /// The count of plug-in events at the last look (`usb::changes`).
+    seen: Option<u64>,
     opening: Opening,
     /// When the sound input last failed to start.
     sound_failed: Option<Instant>,
@@ -74,7 +78,10 @@ impl Session {
             scope: None,
             kind: SourceKind::Scope,
             need_firmware: None,
+            coming_back: None,
             last_search: None,
+            next_look: SEARCH_EVERY,
+            seen: None,
             opening: Opening::default(),
             sound_failed: None,
         }
@@ -93,6 +100,7 @@ impl Session {
                 self.scope = None;
             }
             self.need_firmware = None;
+            self.coming_back = None;
             self.last_search = None;
         }
         match s.source {
@@ -104,14 +112,14 @@ impl Session {
                 self.need_firmware = None;
                 self.sound(s)
             }
-            SourcePref::Scope => {
+            SourcePref::Scope | SourcePref::Device(_) => {
                 if self.kind != SourceKind::Scope {
                     self.scope = None;
                 }
-                self.scope.is_none() && self.try_connect()
+                self.scope.is_none() && self.try_connect(s.source.device())
             }
             // The scope when there is one, otherwise the demo signal.
-            SourcePref::Auto => !self.has_scope() && (self.try_connect() || self.demo()),
+            SourcePref::Auto => !self.has_scope() && (self.try_connect(None) || self.demo()),
         }
     }
 
@@ -180,15 +188,58 @@ impl Session {
     /// Let the scope go, and look for it again after the usual pause.
     pub(super) fn lost(&mut self) {
         self.scope = None;
+        *self.shared.device.lock().unwrap() = None;
         self.last_search = Some(self.clock.now());
+        self.next_look = SEARCH_EVERY;
     }
 
-    fn try_connect(&mut self) -> bool {
-        if self.last_search.is_some_and(|t| self.clock.since(t) < SEARCH_EVERY) {
+    /// Whether to look for scopes now: at the start, after the pause the last look
+    /// set, and at once when a device was plugged in or out.
+    fn time_to_look(&mut self) -> bool {
+        let changes = usb::changes();
+        let due = match self.last_search {
+            None => true,
+            Some(t) => self.clock.since(t) >= self.next_look || (changes.is_some() && changes != self.seen),
+        };
+        if due {
+            self.last_search = Some(self.clock.now());
+            self.seen = changes;
+        }
+        due
+    }
+
+    /// Look for a scope and open the first that fits `want` (any scope when `None`).
+    /// True when one is ready.
+    fn try_connect(&mut self, want: Option<&str>) -> bool {
+        if !self.time_to_look() {
             return false;
         }
-        self.last_search = Some(self.clock.now());
-        let Some(found) = vds1022::find() else {
+        let found = Registry::search();
+        let all = devices::registry().candidates(&found);
+        *self.shared.devices.lock().unwrap() = all.iter().map(devices::Found::from).collect();
+        let fitting: Vec<(Candidate, Fit)> = match self.coming_back.take() {
+            // Only the device that went away to come back, while it may.
+            Some((back, by)) if self.clock.now() < by => {
+                let again = devices::registry().reappeared(&found, &back);
+                self.coming_back = Some((back, by));
+                again.map(|c| (c, Fit::Yes)).into_iter().collect()
+            }
+            _ => all
+                .into_iter()
+                .map(|c| {
+                    let fit = want.map_or(Fit::Yes, |w| registry::fit(w, &c));
+                    (c, fit)
+                })
+                .filter(|(_, fit)| *fit != Fit::No)
+                .collect(),
+        };
+        // Until a device is plugged in, unless the system does not say when.
+        self.next_look = if usb::changes().is_some() { LOOK_ANYWAY } else { SEARCH_EVERY };
+        if fitting.is_empty() {
+            if self.coming_back.is_some() {
+                self.next_look = SEARCH_EVERY;
+                return false;
+            }
             self.need_firmware = None;
             self.opening = Opening::default();
             let st = self.shared.status.lock().unwrap().clone();
@@ -197,60 +248,55 @@ impl Session {
                 self.shared.set_status(Status::Searching);
             }
             return false;
-        };
+        }
+        self.coming_back = None;
         // Don't keep reopening the scope while its firmware is still missing.
         let override_file = self.shared.firmware.lock().unwrap().clone();
-        if let Some(g) = self.need_firmware
-            && matches!(firmware::load(g, override_file.as_deref()), Ok(None))
-        {
-            return false;
-        }
-        self.shared.set_status(Status::Connecting);
-        self.shared.log("found a VDS1022 on USB");
-        let link = usb::Link::open(found).map(|l| Box::new(l) as Box<dyn ownoscope_instruments::link::Link>);
-        let opened = link.and_then(|link| self.open(link, override_file.as_deref()));
-        let ready = self.take(opened);
-        redraw(&self.ctx);
-        ready
-    }
-
-    /// Open the scope on this link, uploading its FPGA image if it has to be.
-    fn open(
-        &self,
-        link: Box<dyn ownoscope_instruments::link::Link>,
-        override_file: Option<&Path>,
-    ) -> Result<Got, String> {
-        let sh = self.shared.clone();
-        let env = Env { log: Box::new(move |l| sh.log(l)), store: store(), clock: self.clock.clone() };
-        let ready = |opened: Opened| match opened {
-            Opened::Ready(scope) => Ok(Got::Ready(scope)),
-            other => Err(format!("the scope could not be started ({other:?})")),
-        };
-        match device::open_link(link, env).map_err(text)? {
-            Opened::NeedsFirmware(request, resume) => {
-                let generation = images::images()
-                    .iter()
-                    .find(|i| i.name == request.name)
-                    .map(|i| i.generation)
-                    .ok_or_else(|| format!("no FPGA firmware known by the name {}", request.name))?;
-                // Without the image the scope is let go of (`resume` with it).
-                let Some(bitstream) = firmware::load(generation, override_file)? else {
-                    return Ok(Got::NeedFirmware(generation));
-                };
-                ready(resume(bitstream.data).map_err(text)?)
+        if let Some(request) = &self.need_firmware {
+            self.next_look = SEARCH_EVERY;
+            if matches!(firmware::load(request, override_file.as_deref()), Ok(None)) {
+                return false;
             }
-            opened => ready(opened),
         }
+        for (candidate, fit) in fitting {
+            // One that is there and was not opened is tried again soon.
+            self.next_look = SEARCH_EVERY;
+            self.shared.set_status(Status::Connecting);
+            self.shared.log(format!("found {} ({})", candidate.label, candidate.connection));
+            let sh = self.shared.clone();
+            let env = devices::env(move |l| sh.log(l), self.clock.clone());
+            let opened = devices::open(candidate.clone(), env, override_file.as_deref());
+            if let Ok(Got::Ready(scope)) = &opened
+                && let Fit::Serial(serial) = &fit
+                && scope.identity().serial != *serial
+            {
+                let name = registry::named(&candidate, &scope.identity().serial);
+                self.shared.log(format!("{name} is not the scope asked for ({})", want.unwrap_or_default()));
+                // Not opened again for it until a device is plugged in or out.
+                self.next_look = LOOK_ANYWAY;
+                continue;
+            }
+            let ready = self.take(opened, &candidate);
+            redraw(&self.ctx);
+            return ready;
+        }
+        let st = self.shared.status.lock().unwrap().clone();
+        if matches!(st, Status::Connecting) {
+            self.shared.set_status(Status::Searching);
+        }
+        false
     }
 
     /// Take what opening came to. True when the scope is ready.
-    fn take(&mut self, opened: Result<Got, String>) -> bool {
+    fn take(&mut self, opened: Result<Got, String>, candidate: &Candidate) -> bool {
         match opened {
             Ok(Got::Ready(mut scope)) => {
                 let id = scope.identity();
-                let info = format!("VDS1022 · {} · board {}", id.serial, id.hardware);
-                self.shared.log(format!("ready: {info}"));
+                let info = format!("{} · {} · board {}", id.model, id.serial, id.hardware);
+                let name = registry::named(candidate, &id.serial);
+                self.shared.log(format!("ready: {info} ({name})"));
                 self.shared.set_status(Status::Connected(info));
+                *self.shared.device.lock().unwrap() = Some(name);
                 let own = scope.calibration().is_some_and(|c| c.own_values());
                 self.shared.own_calibration.store(own, Ordering::Relaxed);
                 self.opening.opened = Some(self.clock.now());
@@ -258,10 +304,16 @@ impl Session {
                 self.need_firmware = None;
                 true
             }
-            Ok(Got::NeedFirmware(g)) => {
-                self.shared.log(format!("the FPGA firmware for board generation {g} has not been downloaded yet"));
-                self.shared.set_status(Status::NeedFirmware(g));
-                self.need_firmware = Some(g);
+            Ok(Got::NeedFirmware(request)) => {
+                self.shared
+                    .log(format!("{} needs {}, which has not been downloaded yet", candidate.label, request.name));
+                self.shared.set_status(Status::NeedFirmware(request.clone()));
+                self.need_firmware = Some(request);
+                false
+            }
+            Ok(Got::Reconnect(back, within)) => {
+                self.shared.log(format!("{} restarts: waiting for it to come back", candidate.label));
+                self.coming_back = Some((back, self.clock.now() + within));
                 false
             }
             Err(e) => {
@@ -360,33 +412,7 @@ fn keep_calibrating(shared: &Shared, ctx: &egui::Context, done: f32) -> bool {
 
 /// A device's error as the log and the status show it.
 pub(super) fn text(e: scope::Error) -> String {
-    e.to_string()
-}
-
-/// Where the scope's own files are kept: beside the settings, under the names they
-/// have always had.
-fn store() -> Box<dyn DeviceStore> {
-    match calibration::folder() {
-        Some(folder) => Box::new(FolderStore { folder }),
-        None => Box::new(NoFolder),
-    }
-}
-
-/// Where there is no folder for the user's files: nothing is kept.
-struct NoFolder;
-
-impl DeviceStore for NoFolder {
-    fn read(&self, _: &str) -> scope::Result<Option<Vec<u8>>> {
-        Ok(None)
-    }
-
-    fn write(&mut self, _: &str, _: &[u8]) -> scope::Result<()> {
-        Err(scope::Error::Failed("no folder to keep the calibration in".into()))
-    }
-
-    fn remove(&mut self, _: &str) -> scope::Result<()> {
-        Ok(())
-    }
+    devices::text(e)
 }
 
 #[cfg(test)]

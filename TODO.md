@@ -35,14 +35,24 @@ identical and the recorded sessions must play back as they did (`tests/data/`, c
 by `cargo test`; run 43 in DONE.md), and the bench is compared case by case with run
 43's baseline (TESTPLAN.md).
 
-### Run 50: finding devices (phase 4)
-- [ ] Registry, plug-in events from `nusb`, connection strings; the saved source
-      setting carried over
-- [ ] A firmware dialog for any driver's request
-- [ ] `--list-devices`, `--probe [connection]`
-- [ ] Bench; the window on the scope
-
 ### Run 51: the core API (phase 5)
+Decided with the user (2026-12-06): each front end subscribes and gets its own queue
+of events (new frame, status, settings changed remotely, calibration and recording
+progress, log lines) with a wake-up callback (the window's asks egui to redraw, so the
+capture thread takes no `egui::Context`); the stores are read through read access the
+core hands out (lock guards), written only by commands.
+
+Settings, **to confirm at the start of run 51**: the user leans to one command per
+setting (structurally better: a SCPI scope's rounded answer and a change made on the
+scope itself belong to one setting; SCPI and MCP already think per setting). Claude's
+proposal (2026-12-06):
+1. The core's API is per setting from the start: a `Change` enum (channel range,
+   coupling, offset, timebase, trigger level, …), plus one `Load(Settings)` for what
+   really is a whole setup (a setup file, auto set's result, the defaults).
+2. The window keeps its local copy for its widgets (they write into `&mut` fields);
+   one function compares it before and after each frame and sends the `Change`s,
+   tested on its own. Controls can send their command directly later, one at a time.
+3. SCPI, MCP, the headless commands and the bench send `Change`s directly.
 - [ ] Commands, state and events in place of `Shared`; a new frame is an event, not an
       egui redraw
 - [ ] The window, SCPI server, MCP, the headless commands and the bench use only it
@@ -119,6 +129,15 @@ spoil the factory values.
 Not in a run. The user picks from here (2026-12-04).
 
 ### To check later
+- [ ] **Bug** "probe corners" (bench) fails now and then with "Too few samples between
+      edges" (run 50: once in the full bench, 2 of 10 alone; 0 of 4 on the build before).
+      Likely, not proved: an edge cut off at the start or end of the record counts as
+      two edges close together (one passing capture had an edge at sample 8). Fix:
+      `probecomp::corner_error` ignores edges within a few samples of the record's ends
+      (also helps the probe compensation in the window); the bench keeps a failing
+      capture under a name of its own instead of overwriting it on the next run. Also
+      seen: CH2 undershoots to −0.38 V where CH1 reaches −0.12 V (the probe the user
+      knows to be a bit off, or its ground clip)
 - [ ] **Bug** Peak detect can give a wrong frequency, period and duty on a fast-edged
       square: 100 kHz at 10 µs/div read 141 or 153 kHz in 3 of 4 captures (duty up to
       99.7 %), sample mode right in 4 of 4 (scope and generator, 2026-12-06). Likely, not

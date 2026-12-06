@@ -104,7 +104,11 @@ so that a repeating signal stands still. See [Triggers](features/triggers.md).
 
 Under **Preferences → Scope connection** you choose where signals come
 from: **Auto** (the scope when plugged in, otherwise the demo signal), **Scope only**,
-**Demo** or **Sound input**.
+**Demo** or **Sound input**. With **Scope only**, the list below it says which scope:
+**Any scope**, or the one now open, by its connection string (such as
+`owon-vds:usb:VDS1022I25070527`, the serial number on its label). With several scopes
+plugged in, that opens only this one. The program notices a scope being plugged in at
+once (on FreeBSD within 1.5 s).
 
 ## Trying it without a scope
 
