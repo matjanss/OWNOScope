@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use crate::calibration;
 use crate::charge::Charge;
 use crate::correction::Correction;
-use crate::demo::{Demo, Scene};
+use crate::demo::Scene;
 use crate::firmware;
 use crate::logger::Logger;
 use crate::mask::MaskTest;
@@ -19,8 +19,8 @@ use crate::measure;
 use crate::processing::{self, Averager, Band};
 use crate::recent::Recent;
 use crate::settings::{
-    ChannelSettings, Coupling, Filter, HDIVS, MultiOut, Settings, Slope, SourcePref, TrigKind, TrigMode,
-    TriggerSettings, WidthIs,
+    ChannelSettings, Coupling, Filter, MultiOut, Settings, Slope, SourcePref, TrigKind, TrigMode, TriggerSettings,
+    WidthIs,
 };
 use crate::softtrig::{self, SoftTrigger};
 use crate::stream;
@@ -216,7 +216,7 @@ pub struct Shared {
     /// a level set by hand.
     pub multi_high: AtomicBool,
     /// What the demo signal is to show.
-    pub demo_scene: Mutex<Scene>,
+    pub demo_scene: Arc<Mutex<Scene>>,
     pub log: Mutex<VecDeque<String>>,
     pub firmware: Mutex<Option<PathBuf>>,
     pub reconnect: AtomicBool,
@@ -251,7 +251,7 @@ impl Shared {
             ignore_crosstalk: AtomicBool::new(true),
             force: AtomicBool::new(false),
             multi_high: AtomicBool::new(false),
-            demo_scene: Mutex::default(),
+            demo_scene: Arc::default(),
             log: Mutex::new(VecDeque::new()),
             firmware: Mutex::new(firmware),
             reconnect: AtomicBool::new(false),
@@ -496,7 +496,7 @@ impl Runner {
         let Runner { session, engine } = self;
         let (s, generation) = engine.prepare();
         if session.step(&s) {
-            engine.opened();
+            engine.opened(session.kind);
         }
         if session.calibrate() {
             engine.interrupted();
@@ -511,28 +511,20 @@ impl Runner {
         if let Some(scope) = session.scope.as_deref_mut() {
             engine.port_level(scope, &s);
         }
-        if !s.running && session.scope.is_none() && session.need_firmware.is_none() && s.source != SourcePref::Scope {
+        if !s.running && !session.has_scope() && session.need_firmware.is_none() && s.source != SourcePref::Scope {
             engine.shared.set_status(Status::Demo);
         }
         if engine.idle(&s) {
             return;
         }
-        let live = engine.live_wanted(&s);
-        if let Some(scope) = session.scope.as_deref_mut() {
-            if let Err(e) = engine.capture(scope, &s, generation, live) {
-                session.failed(e);
-            }
+        let Some(scope) = session.scope.as_deref_mut() else {
+            // Looking for the scope, or the sound input failed.
+            engine.clock.sleep(Duration::from_millis(if s.source == SourcePref::Scope { 100 } else { 50 }));
             return;
-        }
-        match s.source {
-            SourcePref::Scope => engine.clock.sleep(Duration::from_millis(100)),
-            SourcePref::Sound => engine.sound_step(&s),
-            _ => {
-                if !matches!(*engine.shared.status.lock().unwrap(), Status::Error(_) | Status::NeedFirmware(_)) {
-                    engine.shared.set_status(Status::Demo);
-                }
-                engine.capture_demo(&s, generation, live);
-            }
+        };
+        let live = engine.live_wanted(&s, scope);
+        if let Err(e) = engine.capture(scope, &s, generation, live) {
+            session.failed(e);
         }
     }
 }
@@ -541,6 +533,7 @@ impl Runner {
 mod tests {
     use super::*;
 
+    use crate::demo::Demo;
     use crate::settings::{MathOp, nearest_tdiv};
 
     fn pulses() -> Vec<f32> {
@@ -750,7 +743,7 @@ mod tests {
             let shared = Shared::new(s, None);
             let mut r = Runner::new(shared.clone(), egui::Context::default());
             let n = s.screen_samples();
-            let [a, b] = r.engine.demo.capture(&s, n * 2 + 64, Scene::Standard, 0.0);
+            let [a, b] = Demo::new().shown(&s, n * 2 + 64, Scene::Standard, 0.0);
             let old = r.engine.make_frame(&s, [Some(a), Some(b)], n as f64 * 0.5, SourceKind::Demo, None).unwrap();
             // Single is pressed while that capture is on its way.
             shared.settings.lock().unwrap().trigger.mode = TrigMode::Single;
@@ -936,9 +929,9 @@ mod tests {
         s.trigger.level = 1.65;
         let mut r = Runner::new(Shared::new(s, None), egui::Context::default());
         let n = s.screen_samples();
-        let mut last = None;
+        let (mut last, mut demo) = (None, Demo::new());
         for _ in 0..64 {
-            let [a, b] = r.engine.demo.capture(&s, n * 2 + 64, Scene::Standard, 0.0);
+            let [a, b] = demo.shown(&s, n * 2 + 64, Scene::Standard, 0.0);
             last = r.engine.make_frame(&s, [Some(a), Some(b)], n as f64 * 0.5, SourceKind::Demo, None).or(last);
         }
         let f = last.unwrap();

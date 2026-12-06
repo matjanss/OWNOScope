@@ -35,11 +35,6 @@ identical and the recorded sessions must play back as they did (`tests/data/`, c
 by `cargo test`; run 43 in DONE.md), and the bench is compared case by case with run
 43's baseline (TESTPLAN.md).
 
-### Run 49: demo and sound input as devices (phase 4)
-- [ ] Demo and sound input implement `Scope`; the separate paths for them in capturing,
-      gapless reading and recording go
-- [ ] Tests; screenshots compared with before
-
 ### Run 50: finding devices (phase 4)
 - [ ] Registry, plug-in events from `nusb`, connection strings; the saved source
       setting carried over

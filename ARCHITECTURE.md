@@ -203,9 +203,10 @@ pub trait MessageLink: Send { /* messages with an end: raw socket, USBTMC, VXI-1
   opening the scope through its driver, firmware, status, calibration through the
   `Calibration` extra) and an engine (`acquisition/engine.rs`, `live.rs`: triggered,
   roll and gapless capture, recording, the software trigger, frames and feeding every
-  store), and reaches the VDS1022 only through `Scope`. The engine still has separate
-  paths for the demo and the sound input (run 49), and the session still looks for
-  the one USB scope every 1.5 s (run 50). Waiting for firmware, the session lets the
+  store), and reaches the VDS1022 only through `Scope`. Since run 49 the demo signal
+  and the sound input are devices behind `Scope` too (`demo::scope`, `sound::scope`,
+  in the app until the core crate), opened by the session; the engine has one path.
+  The session still looks for the one USB scope every 1.5 s (run 50). Waiting for firmware, the session lets the
   scope go and opens it again once the image is there (the driver's `Resume` is used
   only when the image is at hand).
 - There is no core API: `Shared` holds about 30 locks and flags, set and read directly

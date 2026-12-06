@@ -94,11 +94,12 @@ it can be thrown away and `main` stays the VDS1022-only program (user, 2026-12-0
   `Settings` into a `Setup` and back
 - `src/acquisition.rs` the capture thread (`Runner`: each step the session, then the
   engine), `Frame`, `Shared`, the software trigger's crossing search;
-  `src/acquisition/session.rs` having a scope (finding, opening through the driver,
+  `src/acquisition/session.rs` having a device (finding the scope, opening it through the driver, or the demo or the sound input,
   firmware, status, calibration requests; nothing while the engine captures, unless it
   fails or a request needs the scope); `src/acquisition/engine.rs` capturing from the
-  open `Scope` (triggered, roll, recording; frames, averaging, feeding the stores) and
-  from the demo and the sound input (their own paths until run 49)
+  open `Scope` (triggered, roll, recording; frames, averaging, feeding the stores),
+  whichever device it is: the demo signal (`src/demo/scope.rs`) and the sound input
+  (`src/sound/scope.rs`) are opened by the session as devices since run 49
 - `src/analysis.rs` everything derived from one capture (pure, tested)
 - `src/autoset.rs` auto set state machine; `src/headless.rs` runs it without a window
   (`--autoset [--demo]`); `src/processing.rs` filter/averaging/high resolution;

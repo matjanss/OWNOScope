@@ -208,6 +208,33 @@ the real scope through `Scope`), and by the crate's own tests on a made-up scope
 the scope, with the generator wired up: `OWNOSCOPE_LIVE=1 cargo test --release
 scope_interface_on_the_scope -- --ignored`.
 
+### The demo signal and the sound input as devices
+
+Since run 49 the session opens them as it opens the scope (`SourcePref` Demo and Sound,
+or Auto without a scope), and the engine captures from them through `Scope` like any
+other; it has no path of its own for them. Both live in the app, not in the
+instrument crate (they go to the core crate with it):
+
+- `demo::scope::DemoScope`: the demo's signals as a VDS1022 that is not there would
+  read them: 8 bits, 25 steps a division, the offset, AC and ground in front of the
+  converter, the VDS1022's capabilities with no trigger trusted. Records are
+  `2 × 5000 + 64` samples, the trigger's place `5000 × (0.5 + trigger_at)`: the signal
+  begins at a random place, and the edge the program finds can lie up to half a period
+  from it. Captures come at most every 25 ms (or the record's length, up to 2 s), by
+  the session's clock; roll and stream count samples by it, so a test on a stepping
+  clock gets the same samples every time. The scene comes through the shared
+  `demo_scene`. The signal is at the scope's input: the probe setting acts as on the
+  scope (with ×10 the 3.3 V square shows as 33 V).
+- `sound::scope::SoundScope`: the recorder (or any `sound::scope::Input`) resampled
+  to the rate set, 16 bits at 1/32768 V a step, the demo's record length, edge only,
+  no streaming (so neither scrollback without gaps nor recording to a file); captures
+  at most every 30 ms. A recorder that stops makes `poll` fail with `Gone`: the
+  session lets it go and tries again after 1.5 s.
+
+The engine turns samples into values with each `Samples`' own scale (and then the
+probe, the current display and the inversion), so a device need not have the
+VDS1022's steps.
+
 ### Changed from the draft in ARCHITECTURE.md
 
 - The extras are two methods (`calibration`, `multi_port`) instead of one `extras()`,
@@ -251,7 +278,7 @@ still to be tried by hand are in [TESTPLAN.md](../TESTPLAN.md); planned work is 
 | `crates/instruments/src/scope.rs`, `scope/`, `driver.rs` | The instrument interface (`Scope`, `Setup`, `Capabilities`, `Driver`) and the mock scope; see "The instrument interface" |
 | `src/setup.rs` | The settings as a `Setup` and back; the driver set up from them |
 | `src/acquisition.rs` | Capture thread: the session, then the engine, each step; software trigger |
-| `src/acquisition/session.rs`, `engine.rs` | Having a scope (finding, opening, firmware, status, calibration); capturing from it, and from the demo and sound input |
+| `src/acquisition/session.rs`, `engine.rs` | Having a device (finding the scope, opening it or the demo or the sound input, firmware, status, calibration); capturing from whichever is open |
 | `src/settings.rs` | Scope settings |
 | `src/analysis.rs`, `src/measure.rs` | Everything derived from one capture: readings, delay, statistics |
 | `src/processing.rs` | Filters, averaging, high resolution |
@@ -270,7 +297,7 @@ still to be tried by hand are in [TESTPLAN.md](../TESTPLAN.md); planned work is 
 | `src/formula.rs` | Math expressions |
 | `src/persistence.rs`, `src/phosphor.rs` | Persistence; the light of the XY phosphor screen and the digital phosphor |
 | `src/export.rs`, `src/convert.rs`, `src/report.rs`, `src/picture.rs` | Capture files, export, test report, SVG drawing |
-| `src/vendor.rs`, `src/signal_files.rs`, `src/sound.rs`, `src/edit.rs` | OWON's files, WAV and `.oszi`, sound input, editing |
+| `src/vendor.rs`, `src/signal_files.rs`, `src/sound.rs`, `src/sound/scope.rs`, `src/edit.rs` | OWON's files, WAV and `.oszi`, sound input (and its device), editing |
 | `src/calibration.rs`, `src/selftest.rs`, `src/probecomp.rs` | Where the self-calibration is kept, self-test, probe compensation |
 | `src/scpi.rs`, `src/server.rs`, `src/mcp.rs` | Remote control and MCP |
 | `src/capture.rs`, `src/headless.rs` | `--capture` and checks without the window |
@@ -278,7 +305,7 @@ still to be tried by hand are in [TESTPLAN.md](../TESTPLAN.md); planned work is 
 | `src/updates.rs` | The number of the latest release on GitHub |
 | `src/output.rs` | `println!` that outlives a closed pipe |
 | `src/awake.rs`, `src/beep.rs` | Holding off sleep; sounds |
-| `src/demo.rs` | Demo signal |
+| `src/demo.rs`, `src/demo/scope.rs` | Demo signal, and the device that reads it |
 | `src/lang.rs` | Translations |
 | `src/app/` | The window |
 | `src/bench/` | Bench tests |

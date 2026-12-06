@@ -2,6 +2,8 @@
 //! started and its samples taken as they come. Left is CH1, right CH2; a sample at
 //! full scale reads as 1 V, which says nothing about the voltage at the socket.
 
+pub mod scope;
+
 use std::collections::VecDeque;
 use std::io::Read;
 use std::process::{Child, Command, Stdio};

@@ -114,6 +114,10 @@ a signal of their own when opened, with a timebase that shows it. Closing the wi
 the standard signal and your settings back; what you changed meanwhile stays. With
 several open, the one opened last decides. This happens only on the demo signal, and not while it is stopped.
 
+The demo signal behaves as if it were wired straight to the scope's inputs: with
+**Probe** at ×10 its 3.3 V square shows as 33 V, as on the scope with a ×1 probe. Roll
+mode, the scrollback and recording to a file work on it as on the scope.
+
 | Open | The demo signal becomes | Also set |
 | --- | --- | --- |
 | Spectrogram | A tone on CH1 that steps between 500 Hz and 8 kHz | 2 ms/div, 12.5 kHz across the picture |

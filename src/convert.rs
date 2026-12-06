@@ -470,7 +470,7 @@ mod tests {
             let tdiv = if scene == Scene::Uart { 1e-3 } else { 5e-5 };
             let mut s = Settings { tdiv_idx: crate::settings::nearest_tdiv(tdiv), hpos: 0.1, ..Settings::default() };
             s.ch[1].offset_div = -3.0;
-            let [a, b] = Demo::new().capture(&s, 5000, scene, 500.0);
+            let [a, b] = Demo::new().shown(&s, 5000, scene, 500.0);
             let mut f = frame(s, [Some(a), Some(b)]);
             f.dt = 1.0 / s.sample_rate();
             f.t0 = s.t_left();
