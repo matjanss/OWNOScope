@@ -175,23 +175,25 @@ pub fn to_csv(items: &[Item]) -> String {
     out
 }
 
-#[cfg(test)]
-pub(crate) mod tests {
+/// A controller driving the bus, for tests (the app's reach it through the `testing`
+/// feature).
+#[cfg(any(test, feature = "testing"))]
+pub mod testing {
     use super::*;
 
-    const DT: f64 = 1e-6;
+    pub const DT: f64 = 1e-6;
     /// Samples in a quarter of a clock period.
-    const Q: usize = 3;
+    pub const Q: usize = 3;
 
     /// SCL and SDA as a controller drives them.
     #[derive(Default)]
-    pub(crate) struct Bus {
+    pub struct Bus {
         pub scl: Vec<bool>,
         pub sda: Vec<bool>,
     }
 
     impl Bus {
-        pub(crate) fn new() -> Bus {
+        pub fn new() -> Bus {
             let mut b = Bus::default();
             b.hold(true, true, 4);
             b
@@ -206,7 +208,7 @@ pub(crate) mod tests {
             *self.sda.last().unwrap()
         }
 
-        pub(crate) fn start(&mut self) -> &mut Bus {
+        pub fn start(&mut self) -> &mut Bus {
             if !*self.scl.last().unwrap() {
                 let d = self.last();
                 self.hold(false, d, 1);
@@ -218,32 +220,38 @@ pub(crate) mod tests {
             self
         }
 
-        pub(crate) fn bit(&mut self, bit: bool) -> &mut Bus {
+        pub fn bit(&mut self, bit: bool) -> &mut Bus {
             self.hold(false, bit, 1);
             self.hold(true, bit, 2);
             self.hold(false, bit, 1);
             self
         }
 
-        pub(crate) fn byte(&mut self, byte: u8, ack: bool) -> &mut Bus {
+        pub fn byte(&mut self, byte: u8, ack: bool) -> &mut Bus {
             for k in (0..8).rev() {
                 self.bit(byte >> k & 1 == 1);
             }
             self.bit(!ack)
         }
 
-        pub(crate) fn stop(&mut self) -> &mut Bus {
+        pub fn stop(&mut self) -> &mut Bus {
             self.hold(false, false, 1);
             self.hold(true, false, 1);
             self.hold(true, true, 4);
             self
         }
 
-        fn decode(&self) -> Vec<Item> {
+        pub fn decode(&self) -> Vec<Item> {
             let logic = |l: &[bool]| Logic { levels: l.to_vec(), level: 0.0, hysteresis: 0.0 };
             decode(&logic(&self.scl), &logic(&self.sda), 0.0, DT).unwrap()
         }
     }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::testing::{Bus, DT, Q};
+    use super::*;
 
     #[test]
     fn a_write_and_a_read_after_a_repeated_start() {

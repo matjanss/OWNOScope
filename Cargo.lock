@@ -2585,8 +2585,8 @@ version = "0.5.1"
 dependencies = [
  "eframe",
  "egui",
- "flate2",
  "image",
+ "ownoscope-core",
  "ownoscope-instruments",
  "rfd",
  "serde",
@@ -2596,6 +2596,19 @@ dependencies = [
  "windows-sys 0.61.2",
  "winit",
  "winresource",
+]
+
+[[package]]
+name = "ownoscope-core"
+version = "0.5.1"
+dependencies = [
+ "flate2",
+ "ownoscope-instruments",
+ "serde",
+ "serde_json",
+ "serialport",
+ "ureq",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

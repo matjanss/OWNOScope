@@ -9,8 +9,8 @@ repository.workspace = true
 # The app stays at the root; the layers it is being split into are in `crates/`
 # (ARCHITECTURE.md). Plain `cargo build` and `cargo test` take all of them.
 [workspace]
-members = ["crates/instruments"]
-default-members = [".", "crates/instruments"]
+members = ["crates/instruments", "crates/core"]
+default-members = [".", "crates/instruments", "crates/core"]
 
 # One version for all of them: `packaging/version.sh` reads it here.
 [workspace.package]
@@ -21,9 +21,9 @@ repository = "https://github.com/matjanss/OWNOScope"
 
 [dependencies]
 ownoscope-instruments = { path = "crates/instruments" }
+ownoscope-core = { path = "crates/core" }
 eframe = { version = "0.37", features = ["persistence"] }
 egui = "0.37"
-flate2 = "1"
 image = { version = "0.25", default-features = false, features = ["png"] }
 rfd = "0.15"
 serde = { version = "1.0.229", features = ["derive", "rc"] }
@@ -33,6 +33,7 @@ ureq = { version = "3", default-features = false, features = ["rustls"] }
 
 [dev-dependencies]
 ownoscope-instruments = { path = "crates/instruments", features = ["fake"] }
+ownoscope-core = { path = "crates/core", features = ["testing"] }
 
 [features]
 # Use the system's libusb on Linux, as FreeBSD does, to try that code without it
@@ -46,7 +47,7 @@ winresource = "0.1"
 winit = "0.30"
 
 [target.'cfg(target_os = "windows")'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_System_Console", "Win32_System_Diagnostics_Debug", "Win32_System_Power"] }
+windows-sys = { version = "0.61", features = ["Win32_System_Console", "Win32_System_Power"] }
 
 [lints]
 workspace = true

@@ -39,10 +39,14 @@ by `cargo test`; run 43 in DONE.md), and the bench is compared case by case with
 Left by run 51: `Store::lock` is open to tests only through `cfg(test)`, which does
 not reach the app's tests once the core is its own crate (one window test sets mask
 counts with it): a `testing` feature of the core, or that test made another way.
-- [ ] `crates/core` (`ownoscope-core`) without egui: session, engine, stores,
-      procedures, settings, virtual devices, the signal toolkit
+- [x] `crates/core` (`ownoscope-core`) without egui: session, engine, stores,
+      procedures, settings, virtual devices, the signal toolkit (the app names the
+      data folder: `data_folder::set`; the app's tests reach `Store::lock` and the test
+      signals through the core's `testing` feature; the generator is in the core until
+      run 53)
 - [ ] CLAUDE.md's layout rewritten for the three crates; bench; the window on the scope
-- [ ] **Stop: decide with the user whether phase 6 follows now**
+- [x] **Stop: decide with the user whether phase 6 follows now**: it does (user,
+      2026-12-06)
 
 Phase 6 is tested over a real network as well: our own SCPI server (`--scpi
 --network`) or the mock scope run in one of the test machines (CLAUDE.md, "Package

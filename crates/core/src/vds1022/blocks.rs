@@ -19,8 +19,9 @@ use ownoscope_instruments::usb;
 /// What the generator puts out while they are recorded.
 const SIGNAL: [&str; 2] = ["square 1 1000", "square 2 250 duty=25"];
 
+/// A file of `tests/data` at the workspace's root.
 pub fn data(name: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data").join(name)
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/data").join(name)
 }
 
 /// Whether recordings are to be made: only when asked, so that `--ignored` alone

@@ -150,6 +150,10 @@ impl Averager {
         self.window.len()
     }
 
+    pub fn is_empty(&self) -> bool {
+        self.window.is_empty()
+    }
+
     pub fn reset(&mut self) {
         self.window.clear();
         self.sum = Default::default();

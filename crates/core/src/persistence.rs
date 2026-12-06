@@ -129,7 +129,7 @@ impl Raster {
         self.captures
     }
 
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     pub fn hits(&self, c: usize, col: usize, row: usize) -> u32 {
         self.hits[c].get(row * COLS + col).copied().unwrap_or(0)
     }
