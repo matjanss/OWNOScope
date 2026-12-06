@@ -31,32 +31,9 @@ the core reaching scopes only through an instrument layer. Why and how:
 Code is moved, not rewritten; nothing is copied from projects read for ideas. All of
 it is done on the branch `multi`, never merged into `main` unless the user says so
 (CLAUDE.md, "Branch `multi`"). From run 43 on, the commands sent to the scope must stay
-identical, and the bench is compared case by case with run 43's baseline.
-
-### Run 43: safety net (phase 0)
-Discussed and agreed with the user on 2026-12-06 (no further discussion needed):
-- recorded sessions are kept in the repository as test data, compressed with `flate2`
-  (a few hundred kB of our own scope data)
-- the clock is a small trait the capture thread is given: the system's in the program,
-  a stepping one in tests; timing behaviour must not change
-- command lists: each setting varied on its own around a few base setups, plus the
-  combinations that interact (alternate × trigger kind, roll × peak detect, inverted ×
-  trigger level), not every combination
-- [x] Bench baseline, every case's result, into TESTPLAN.md (164 of 164)
-- [x] The driver talks through a `Link` trait; `usb::Link` implements it
-- [x] A fake link that records commands and plays back answers. Tests that record every
-      command `configure`, `configure_stream`, the flash read, the FPGA upload and both
-      calibrations send, for a large set of settings (every trigger kind and mode,
-      alternate, external, holdoff, roll, peak detect, inverted channels, every range)
-- [x] A few real data blocks from the scope (triggered, roll, streaming) as test data
-- [x] A clock the capture thread is given instead of reading the system's (47 places
-      in `acquisition.rs` and `live.rs` use time or pauses), so tests can run it on a
-      fake clock
-- [ ] Recorded sessions from the scope, each block with the time it was fetched:
-      Normal and Single captures, roll mode, gapless reading (scrollback) and a
-      recording, at a few rates. Replay tests on the fake clock that pin down what
-      comes out now (frames, trigger places, samples joined, gaps), so phases 3 to 5
-      are checked against it, not only against the bench
+identical and the recorded sessions must play back as they did (`tests/data/`, checked
+by `cargo test`; run 43 in DONE.md), and the bench is compared case by case with run
+43's baseline (TESTPLAN.md).
 
 ### Run 44: workspace (phase 1)
 - [ ] Cargo workspace, the app at the root; `crates/instruments`

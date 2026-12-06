@@ -3,6 +3,53 @@
 Finished runs and items, moved here from [TODO.md](TODO.md), which explains the tags.
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 
+## Run 43: safety net, phase 0 of the layered rebuild (2026-12-06, branch `feature/run43-safety-net`, merged into `multi`)
+Discussed and agreed with the user on 2026-12-06 (no further discussion needed):
+- recorded sessions are kept in the repository as test data, compressed with `flate2`
+  (a few hundred kB of our own scope data)
+- the clock is a small trait the capture thread is given: the system's in the program,
+  a stepping one in tests; timing behaviour must not change
+- command lists: each setting varied on its own around a few base setups, plus the
+  combinations that interact (alternate × trigger kind, roll × peak detect, inverted ×
+  trigger level), not every combination
+- [x] Bench baseline, every case's result, into TESTPLAN.md (164 of 164)
+- [x] The driver talks through a `Link` trait; `usb::Link` implements it
+- [x] A fake link that records commands and plays back answers. Tests that record every
+      command `configure`, `configure_stream`, the flash read, the FPGA upload and both
+      calibrations send, for a large set of settings (every trigger kind and mode,
+      alternate, external, holdoff, roll, peak detect, inverted channels, every range)
+- [x] A few real data blocks from the scope (triggered, roll, streaming) as test data
+- [x] A clock the capture thread is given instead of reading the system's (47 places
+      in `acquisition.rs` and `live.rs` use time or pauses), so tests can run it on a
+      fake clock
+- [x] Recorded sessions from the scope, each block with the time it was fetched:
+      Normal and Single captures, roll mode, gapless reading (scrollback) and a
+      recording, at a few rates. Replay tests on the fake clock that pin down what
+      comes out now (frames, trigger places, samples joined, gaps), so phases 3 to 5
+      are checked against it, not only against the bench
+
+How it was done (docs/development.md, "What stays the same"):
+- `tests/data/commands.txt` lists each of four base setups in full and each of about
+  300 changes as the commands it adds and drops; times come from a stepping clock, so
+  the pauses of both calibrations are in it too
+- the made-up scope behind the command lists (`src/vds1022/commands.rs`) answers like a
+  VDS1022: its zero line follows the offsets and gains sent, so both calibrations run
+  their full course and find its true values
+- a replay moves the stepping clock on to the time each USB exchange was recorded at;
+  every command must be the recorded one, and the steps must use up the recording
+
+Chosen without asking (change if wrong):
+- The scope is opened for the recordings as the flash has it, without the user's own
+  calibration (the replays must not depend on files on this computer); its serial
+  number is replaced by `TEST…` in the recorded flash
+- A single shot in a session is ended by `scpi::mind_single` after the step, as without
+  a window; the "single" session was recorded again for it
+- A pause made longer or shorter alone does not change a replay, whose time follows the
+  recording; what the capture thread computes from the time (samples taken, trigger
+  places, gaps) does: a roll lag one sample longer changed three sessions
+- The demo signal keeps its own clock for its slow changes (run 49 makes it a device);
+  the log's time stamps stay the computer's
+
 ## Run 42: linear interpolation (2026-12-06, branch `feature/linear-interpolation`)
 Discussed and agreed with the user on 2026-12-06. What to try: run 42 under "Your tests"
 in TESTPLAN.md.

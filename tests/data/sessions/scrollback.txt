@@ -1,0 +1,21 @@
+step 9 @0.1715: 1 frame 1 triggered t0 -8.0048e-3 dt 1.000e-5 at +0.1683 [5100 a102fa78] 937.5 Hz
+step 15 @0.2358: 1 frame 2 triggered t0 -8.0048e-3 dt 1.000e-5 at +0.2327 [5100 d1131e39] 1000.0 Hz
+step 21 @0.2988: 1 frame 3 triggered t0 -8.0049e-3 dt 1.000e-5 at +0.2956 [5100 67c741f2] 1000.0 Hz
+step 27 @0.3624: 1 frame 4 triggered t0 -8.0048e-3 dt 1.000e-5 at +0.3592 [5100 640021ef] 1000.0 Hz
+step 33 @0.4253: 1 frame 5 triggered t0 -8.0049e-3 dt 1.000e-5 at +0.4221 [5100 dd83db89] 1000.0 Hz
+step 39 @0.4884: 1 frame 6 triggered t0 -8.0048e-3 dt 1.000e-5 at +0.4852 [5100 06b27cb0] 1000.0 Hz
+step 45 @0.5521: 1 frame 7 triggered t0 -8.0048e-3 dt 1.000e-5 at +0.5489 [5100 1123f9e7] 1000.0 Hz
+step 51 @0.6149: 1 frame 8 triggered t0 -8.0049e-3 dt 1.000e-5 at +0.6117 [5100 1b61462d] 1000.0 Hz
+after 53 steps, 0.6255 s:
+waiting false, single done false
+timeline from +0.1136 to +0.6224
+  CH1 -0.06..3.34 -0.06..3.34 -0.06..3.38 -0.30..3.50 -0.06..3.34 -0.06..3.34 -0.06..3.34 -0.06..3.34 -0.06..3.38 -0.06..3.34 -0.06..3.34 -0.06..3.34 -0.10..3.34 -0.06..3.34 -0.06..3.34 -0.06..3.34 -0.10..3.70 -0.06..3.34 -0.06..3.34 -0.06..3.34
+  CH2 - - - - - - - - - - - - - - - - - - - -
+mark 1 at +0.1168, 5100 samples, t0 -8.0048e-3 triggered
+mark 2 at +0.1808, 5100 samples, t0 -8.0048e-3 triggered
+mark 3 at +0.2438, 5100 samples, t0 -8.0049e-3 triggered
+mark 4 at +0.3078, 5100 samples, t0 -8.0048e-3 triggered
+mark 5 at +0.3708, 5100 samples, t0 -8.0049e-3 triggered
+mark 6 at +0.4338, 5100 samples, t0 -8.0048e-3 triggered
+mark 7 at +0.4968, 5100 samples, t0 -8.0048e-3 triggered
+mark 8 at +0.5598, 5100 samples, t0 -8.0049e-3 triggered

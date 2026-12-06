@@ -18,6 +18,40 @@ Before committing:
 `cargo test` includes headless drawing of the whole window. `cargo test -- --ignored`
 also checks the firmware downloads (needs internet).
 
+## What stays the same while the program is rebuilt in layers
+
+The rebuild in layers ([ARCHITECTURE.md](../ARCHITECTURE.md)) must not change what the
+scope is told or what comes out of what it sends. Three sets of test data in
+`tests/data/` hold that down; `cargo test` checks all of them, without a scope.
+
+| Test data | What it holds | Checked by |
+| --- | --- | --- |
+| `commands.txt` | Every command the driver sends to a made-up scope (`src/vds1022/commands.rs`): opening, the flash, the FPGA upload, four base setups with about 300 changes each (each listed as what it changes), streaming, the multi port, captures and both calibrations, with the time on a stepping clock | `cargo test vds1022::commands` |
+| `blocks.bin.gz` | A triggered capture, roll mode and two streamed blocks from the real scope, with everything sent over USB on the way (`src/vds1022/blocks.rs`) | `cargo test vds1022::blocks` |
+| `sessions/*.bin.gz` and `*.txt` | Nine sessions of the capture thread on the real scope: Normal, Single, Auto, pulse trigger, roll mode in Auto and Normal, reading without gaps, a recording; each USB exchange with its time (`src/acquisition/sessions.rs`). Played back on a stepping clock, every command must be the recorded one, and the frames, the timeline and the recording's file must come out as the `.txt` says | `cargo test sessions` |
+
+The driver talks to the scope through the `Link` trait (`src/link.rs`); tests give it
+fakes from `src/link/fake.rs` that answer from a function, record a real link, or play
+a recording back. The capture thread and the driver go by a `Clock`
+(`src/clock.rs`): the system's in the program, `clock::Stepping` in tests, which moves
+only when slept on and runs the capture thread as fast as it computes.
+
+When a test fails it writes what came out beside the file, as `….txt.new` (ignored
+by git), to compare. A change that is meant writes the files anew:
+
+    OWNOSCOPE_BLESS=1 cargo test vds1022::commands sessions
+
+Look at the diff before committing it. New recordings need the scope and the
+generator wired as in CLAUDE.md (and `XDG_DATA_HOME` pointing at the firmware; the scope
+is opened without the user's calibration, as the flash has it):
+
+    OWNOSCOPE_RECORD=1 cargo test --release record_blocks -- --ignored
+    OWNOSCOPE_RECORD=1 cargo test --release record_sessions -- --ignored --test-threads=1
+
+`OWNOSCOPE_SESSION=<name>` records one session. Without `OWNOSCOPE_RECORD` these two do
+nothing, so `--ignored` alone changes no test data. The scope's serial number is taken
+out of the recorded flash.
+
 ## Editor
 
 Open the folder in VS Code or VSCodium and install the
@@ -46,7 +80,9 @@ still to be tried by hand are in [TESTPLAN.md](../TESTPLAN.md); planned work is 
 | Path | Contents |
 | --- | --- |
 | `src/vds1022.rs` | USB protocol, calibration, FPGA upload, data frames |
+| `src/link.rs`, `src/link/fake.rs` | The `Link` trait the driver talks through; fakes, recorder and replay for tests |
 | `src/usb.rs` | The USB transfers: `nusb`, or the system's libusb on FreeBSD |
+| `src/clock.rs` | The clock the capture thread and the driver go by |
 | `src/acquisition.rs` | Capture thread, software trigger, demo and scope switching |
 | `src/settings.rs` | Scope settings |
 | `src/analysis.rs`, `src/measure.rs` | Everything derived from one capture: readings, delay, statistics |

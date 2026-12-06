@@ -7,3 +7,5 @@
 .claude/settings.local.json
 # Editor workspace, with paths of this computer
 /OWNOScope.code-workspace
+# What a changed test against tests/data leaves to compare
+*.txt.new

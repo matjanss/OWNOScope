@@ -31,6 +31,8 @@ use crate::usb;
 use crate::vds1022::{self, ADC_LEAD, ADC_SIZE, ROLL_LAG, ROLL_SAMPLES, SAMPLES, Vds1022};
 
 mod live;
+#[cfg(test)]
+mod sessions;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum SourceKind {

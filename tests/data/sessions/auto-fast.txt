@@ -1,0 +1,43 @@
+step 0 @0.0934: 1 frame 1 triggered t0 -7.8880e-6 dt 1.000e-8 at +0.0784 [5100 8899bafd, 5100 71fc0a21] 43177.3 Hz 7979.5 Hz
+step 1 @0.1228: 1 frame 2 triggered t0 -7.8951e-6 dt 1.000e-8 at +0.1078 [5100 03be94c9, 5100 a2a564ae] 43177.3 Hz 7979.5 Hz
+step 2 @0.1523: 1 frame 3 triggered t0 -7.8921e-6 dt 1.000e-8 at +0.1373 [5100 c980dab2, 5100 fd6d9088] 99996.9 Hz 19999.4 Hz
+step 3 @0.1817: 1 frame 4 triggered t0 -7.8862e-6 dt 1.000e-8 at +0.1667 [5100 37931511, 5100 08944ebf] 99996.9 Hz 19999.4 Hz
+step 4 @0.2111: 1 frame 5 triggered t0 -7.8856e-6 dt 1.000e-8 at +0.1961 [5100 85c409bd, 5100 21a58670] 99996.9 Hz 19999.4 Hz
+step 5 @0.2406: 1 frame 6 triggered t0 -7.8856e-6 dt 1.000e-8 at +0.2256 [5100 506f44c2, 5100 3f0bc670] 99996.9 Hz 19999.4 Hz
+step 6 @0.2700: 1 frame 7 triggered t0 -7.8994e-6 dt 1.000e-8 at +0.2550 [5100 a3eb6376, 5100 a3415e37] 99996.9 Hz 19999.4 Hz
+step 7 @0.2996: 1 frame 8 triggered t0 -7.8992e-6 dt 1.000e-8 at +0.2846 [5100 7985decc, 5100 5211826a] 99996.9 Hz 19999.4 Hz
+step 8 @0.3290: 1 frame 9 triggered t0 -7.8956e-6 dt 1.000e-8 at +0.3140 [5100 de459bb9, 5100 855938fb] 99996.9 Hz 19999.4 Hz
+step 9 @0.3584: 1 frame 10 triggered t0 -7.8816e-6 dt 1.000e-8 at +0.3434 [5100 4b71c509, 5100 f4a680d5] 99996.9 Hz 19999.4 Hz
+step 10 @0.3877: 1 frame 11 triggered t0 -7.8964e-6 dt 1.000e-8 at +0.3727 [5100 3ddcafa2, 5100 95a3204c] 99996.9 Hz 19999.4 Hz
+step 11 @0.4171: 1 frame 12 triggered t0 -7.8920e-6 dt 1.000e-8 at +0.4021 [5100 cf6308d3, 5100 e22cecf9] 99996.9 Hz 19999.4 Hz
+step 12 @0.4468: 1 frame 13 triggered t0 -7.8863e-6 dt 1.000e-8 at +0.4318 [5100 931f4bd4, 5100 1720d069] 99996.9 Hz 19999.4 Hz
+step 13 @0.4764: 1 frame 14 triggered t0 -7.8871e-6 dt 1.000e-8 at +0.4614 [5100 f8dbbdaf, 5100 a21e54ac] 99996.9 Hz 19999.4 Hz
+step 14 @0.5058: 1 frame 15 triggered t0 -7.8941e-6 dt 1.000e-8 at +0.4908 [5100 219a301c, 5100 00588124] 99996.9 Hz 19999.4 Hz
+step 15 @0.5350: 1 frame 16 triggered t0 -7.8925e-6 dt 1.000e-8 at +0.5200 [5100 3a919f77, 5100 5719b161] 99996.9 Hz 19999.4 Hz
+step 16 @0.5646: 1 frame 17 triggered t0 -7.8838e-6 dt 1.000e-8 at +0.5496 [5100 9e4fdaaa, 5100 3e75ab25] 99996.9 Hz 19999.4 Hz
+step 17 @0.5944: 1 frame 18 triggered t0 -7.8828e-6 dt 1.000e-8 at +0.5794 [5100 d97c60fa, 5100 044f30f7] 99996.9 Hz 19999.4 Hz
+step 18 @0.6238: 1 frame 19 triggered t0 -7.8949e-6 dt 1.000e-8 at +0.6088 [5100 af31a539, 5100 0f7fe053] 99996.9 Hz 19999.4 Hz
+after 19 steps, 0.6238 s:
+waiting false, single done false
+timeline from +0.0783 to +0.6088
+  CH1 -0.34..3.74 -0.30..3.70 -0.38..3.74 -0.34..3.66 -0.34..3.66 -0.34..3.66 -0.34..3.74 -0.42..3.74 -0.34..3.70 -0.42..3.74 - -0.34..3.66 -0.38..3.74 -0.34..3.66 -0.38..3.70 -0.34..3.70 -0.38..3.74 -0.34..3.74 -0.38..3.74 -0.30..3.70
+  CH2 -0.24..3.64 -0.28..3.64 -0.32..3.64 -0.28..3.64 -0.28..3.68 -0.32..3.64 -0.28..3.60 -0.24..3.60 -0.28..3.64 -0.24..3.60 - -0.28..3.64 -0.28..3.64 -0.28..3.60 -0.32..3.60 -0.28..3.64 -0.24..3.60 -0.24..3.64 -0.28..3.64 -0.28..3.64
+mark 1 at +0.0783, 5100 samples, t0 -7.8880e-6 triggered
+mark 2 at +0.1077, 5100 samples, t0 -7.8951e-6 triggered
+mark 3 at +0.1372, 5100 samples, t0 -7.8921e-6 triggered
+mark 4 at +0.1666, 5100 samples, t0 -7.8862e-6 triggered
+mark 5 at +0.1961, 5100 samples, t0 -7.8856e-6 triggered
+mark 6 at +0.2256, 5100 samples, t0 -7.8856e-6 triggered
+mark 7 at +0.2549, 5100 samples, t0 -7.8994e-6 triggered
+mark 8 at +0.2845, 5100 samples, t0 -7.8992e-6 triggered
+mark 9 at +0.3140, 5100 samples, t0 -7.8956e-6 triggered
+mark 10 at +0.3434, 5100 samples, t0 -7.8816e-6 triggered
+mark 11 at +0.3727, 5100 samples, t0 -7.8964e-6 triggered
+mark 12 at +0.4020, 5100 samples, t0 -7.8920e-6 triggered
+mark 13 at +0.4318, 5100 samples, t0 -7.8863e-6 triggered
+mark 14 at +0.4613, 5100 samples, t0 -7.8871e-6 triggered
+mark 15 at +0.4907, 5100 samples, t0 -7.8941e-6 triggered
+mark 16 at +0.5200, 5100 samples, t0 -7.8925e-6 triggered
+mark 17 at +0.5496, 5100 samples, t0 -7.8838e-6 triggered
+mark 18 at +0.5794, 5100 samples, t0 -7.8828e-6 triggered
+mark 19 at +0.6087, 5100 samples, t0 -7.8949e-6 triggered

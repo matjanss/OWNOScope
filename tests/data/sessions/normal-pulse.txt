@@ -1,0 +1,54 @@
+step 1 @0.1041: 1 frame 1 triggered t0 -8.0448e-4 dt 1.000e-6 at +0.0891 [5100 fd7f2790, 5100 d02dcadc] 25957.9 Hz 4546.9 Hz
+step 2 @0.1339: 1 frame 2 triggered t0 -8.0447e-4 dt 1.000e-6 at +0.1189 [5100 15a87d4c, 5100 ecc501cb] 25957.9 Hz 4546.9 Hz
+step 3 @0.1637: 1 frame 3 triggered t0 -8.0448e-4 dt 1.000e-6 at +0.1487 [5100 ffd0cb71, 5100 dcf4cf79] 25957.9 Hz 4546.9 Hz
+step 4 @0.1934: 1 frame 4 triggered t0 -8.0448e-4 dt 1.000e-6 at +0.1784 [5100 e19f2b85, 5100 4dec5a56] 25957.9 Hz 4546.9 Hz
+step 5 @0.2236: 1 frame 5 triggered t0 -8.0448e-4 dt 1.000e-6 at +0.2086 [5100 ebe51e3f, 5100 2a25e53e] 1000.0 Hz 250.0 Hz
+step 6 @0.2532: 1 frame 6 triggered t0 -8.0348e-4 dt 1.000e-6 at +0.2382 [5100 d7127d1f, 5100 87c5fa9f] 1000.0 Hz 250.0 Hz
+step 7 @0.2830: 1 frame 7 triggered t0 -8.0449e-4 dt 1.000e-6 at +0.2680 [5100 d2cb3df8, 5100 66981df2] 1000.0 Hz 250.0 Hz
+step 8 @0.3126: 1 frame 8 triggered t0 -8.0448e-4 dt 1.000e-6 at +0.2976 [5100 8457c78b, 5100 a9eb43e4] 1000.0 Hz 250.0 Hz
+step 9 @0.3426: 1 frame 9 triggered t0 -8.0448e-4 dt 1.000e-6 at +0.3276 [5100 1fa87331, 5100 9fee2f0d] 1000.0 Hz 250.0 Hz
+step 10 @0.3725: 1 frame 10 triggered t0 -8.0447e-4 dt 1.000e-6 at +0.3575 [5100 e591cccd, 5100 7504f45e] 1000.0 Hz 250.0 Hz
+step 11 @0.4024: 1 frame 11 triggered t0 -8.0448e-4 dt 1.000e-6 at +0.3874 [5100 648f545b, 5100 e92f1a56] 1000.0 Hz 250.0 Hz
+step 12 @0.4322: 1 frame 12 triggered t0 -8.0348e-4 dt 1.000e-6 at +0.4172 [5100 9441883e, 5100 76326edd] 1000.0 Hz 250.0 Hz
+step 13: settings changed
+step 14 @0.5137: 1 frame 13 triggered t0 -8.0452e-4 dt 1.000e-6 at +0.4987 [5100 0aaf18e2, 5100 5bbf3cf9] 1000.0 Hz 250.0 Hz
+step 15 @0.5437: 1 frame 14 triggered t0 -8.0451e-4 dt 1.000e-6 at +0.5287 [5100 89141eca, 5100 116b4d0d] 1000.0 Hz 250.0 Hz
+step 16 @0.5741: 1 frame 15 triggered t0 -8.0452e-4 dt 1.000e-6 at +0.5591 [5100 68231e62, 5100 299704a8] 1000.0 Hz 250.0 Hz
+step 17 @0.6038: 1 frame 16 triggered t0 -8.0451e-4 dt 1.000e-6 at +0.5888 [5100 e7b1656a, 5100 5ad40e75] 1000.0 Hz 250.0 Hz
+step 18 @0.6336: 1 frame 17 triggered t0 -8.0450e-4 dt 1.000e-6 at +0.6186 [5100 2e74abd2, 5100 414fd7e1] 1000.0 Hz 250.0 Hz
+step 19 @0.6635: 1 frame 18 triggered t0 -8.0451e-4 dt 1.000e-6 at +0.6485 [5100 2fbdd4bf, 5100 695a0103] 1000.0 Hz 250.0 Hz
+step 20 @0.6933: 1 frame 19 triggered t0 -8.0451e-4 dt 1.000e-6 at +0.6783 [5100 19f2eaed, 5100 05359884] 1000.0 Hz 250.0 Hz
+step 21 @0.7234: 1 frame 20 triggered t0 -8.0351e-4 dt 1.000e-6 at +0.7084 [5100 d24f6aea, 5100 b00e10e4] 1000.0 Hz 250.0 Hz
+step 22 @0.7532: 1 frame 21 triggered t0 -8.0452e-4 dt 1.000e-6 at +0.7382 [5100 efb66ee0, 5100 9a844002] 1000.0 Hz 250.0 Hz
+step 23 @0.7830: 1 frame 22 triggered t0 -8.0452e-4 dt 1.000e-6 at +0.7680 [5100 03446f0d, 5100 56e19172] 1000.0 Hz 250.0 Hz
+step 24 @0.8127: 1 frame 23 triggered t0 -8.0350e-4 dt 1.000e-6 at +0.7977 [5100 c5ef76bb, 5100 1233682c] 1000.0 Hz 250.0 Hz
+step 25 @0.8429: 1 frame 24 triggered t0 -8.0452e-4 dt 1.000e-6 at +0.8279 [5100 96cb689d, 5100 9d036bd9] 1000.0 Hz 250.0 Hz
+after 26 steps, 0.8429 s:
+waiting false, single done false
+timeline from +0.0840 to +0.8279
+  CH1 -0.06..3.38 -0.10..3.34 -0.06..3.38 -0.10..3.34 -0.10..3.58 -0.06..3.34 -0.10..3.34 -0.10..3.38 -0.34..3.38 - - -0.06..3.34 -0.06..3.34 -0.10..3.34 -0.10..3.34 -0.10..3.34 -0.10..3.38 -0.06..3.38 -0.06..3.34 -0.26..3.54
+  CH2 -0.04..3.36 -0.04..3.32 -0.04..3.64 -0.04..3.32 -0.04..3.44 -0.04..3.32 -0.04..3.32 -0.04..3.32 -0.08..3.36 - - -0.04..3.36 -0.08..3.36 -0.04..3.32 -0.04..3.32 -0.04..3.32 -0.04..3.32 -0.04..3.32 -0.16..3.36 -0.12..3.36
+mark 1 at +0.0840, 5100 samples, t0 -8.0448e-4 triggered
+mark 2 at +0.1138, 5100 samples, t0 -8.0447e-4 triggered
+mark 3 at +0.1436, 5100 samples, t0 -8.0448e-4 triggered
+mark 4 at +0.1733, 5100 samples, t0 -8.0448e-4 triggered
+mark 5 at +0.2035, 5100 samples, t0 -8.0448e-4 triggered
+mark 6 at +0.2331, 5100 samples, t0 -8.0348e-4 triggered
+mark 7 at +0.2629, 5100 samples, t0 -8.0449e-4 triggered
+mark 8 at +0.2925, 5100 samples, t0 -8.0448e-4 triggered
+mark 9 at +0.3225, 5100 samples, t0 -8.0448e-4 triggered
+mark 10 at +0.3524, 5100 samples, t0 -8.0447e-4 triggered
+mark 11 at +0.3823, 5100 samples, t0 -8.0448e-4 triggered
+mark 12 at +0.4121, 5100 samples, t0 -8.0348e-4 triggered
+mark 13 at +0.4936, 5100 samples, t0 -8.0452e-4 triggered
+mark 14 at +0.5236, 5100 samples, t0 -8.0451e-4 triggered
+mark 15 at +0.5540, 5100 samples, t0 -8.0452e-4 triggered
+mark 16 at +0.5837, 5100 samples, t0 -8.0451e-4 triggered
+mark 17 at +0.6135, 5100 samples, t0 -8.0450e-4 triggered
+mark 18 at +0.6434, 5100 samples, t0 -8.0451e-4 triggered
+mark 19 at +0.6732, 5100 samples, t0 -8.0451e-4 triggered
+mark 20 at +0.7033, 5100 samples, t0 -8.0351e-4 triggered
+mark 21 at +0.7331, 5100 samples, t0 -8.0452e-4 triggered
+mark 22 at +0.7629, 5100 samples, t0 -8.0452e-4 triggered
+mark 23 at +0.7926, 5100 samples, t0 -8.0350e-4 triggered
+mark 24 at +0.8228, 5100 samples, t0 -8.0452e-4 triggered

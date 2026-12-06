@@ -74,13 +74,6 @@ pub struct Tape {
     pub exchanges: Vec<Exchange>,
 }
 
-impl Tape {
-    /// Count from now on, and forget what came before.
-    pub fn restart(&mut self, now: Instant) {
-        (self.start, self.exchanges) = (now, Vec::new());
-    }
-}
-
 /// A real link that keeps everything it carries.
 pub struct Recorder {
     inner: Box<dyn Link>,
