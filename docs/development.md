@@ -9,10 +9,12 @@ Install Rust with [rustup](https://rustup.rs), then:
     cargo build --release
     ./target/release/ownoscope
 
-The repository is a Cargo workspace: the program at the root, the layers it is being
-split into in `crates/` (`crates/instruments`, the crate `ownoscope-instruments`; see
-[ARCHITECTURE.md](../ARCHITECTURE.md)). Plain `cargo build` and `cargo test` take all
-of them; the release workflow says `--workspace`.
+The repository is a Cargo workspace of three crates (see
+[ARCHITECTURE.md](../ARCHITECTURE.md)): the instruments in `crates/instruments`
+(`ownoscope-instruments`), the core without a window in `crates/core`
+(`ownoscope-core`), and the program with its window and other front ends at the root
+(`ownoscope`). Plain `cargo build` and `cargo test` take all of them; the release
+workflow says `--workspace`.
 
 Before committing:
 
@@ -31,9 +33,9 @@ scope is told or what comes out of what it sends. Three sets of test data in
 
 | Test data | What it holds | Checked by |
 | --- | --- | --- |
-| `commands.txt` | Every command the driver sends to a made-up scope (`src/vds1022/commands.rs`): opening, the flash, the FPGA upload, four base setups with about 300 changes each (each listed as what it changes), streaming, the multi port, captures and both calibrations, with the time on a stepping clock | `cargo test vds1022::commands` |
-| `blocks.bin.gz` | A triggered capture, roll mode and two streamed blocks from the real scope, with everything sent over USB on the way (`src/vds1022/blocks.rs`) | `cargo test vds1022::blocks` |
-| `sessions/*.bin.gz` and `*.txt` | Nine sessions of the capture thread on the real scope: Normal, Single, Auto, pulse trigger, roll mode in Auto and Normal, reading without gaps, a recording; each USB exchange with its time (`src/acquisition/sessions.rs`). Played back on a stepping clock, every command must be the recorded one, and the frames, the timeline and the recording's file must come out as the `.txt` says | `cargo test sessions` |
+| `commands.txt` | Every command the driver sends to a made-up scope (`crates/core/src/vds1022/commands.rs`): opening, the flash, the FPGA upload, four base setups with about 300 changes each (each listed as what it changes), streaming, the multi port, captures and both calibrations, with the time on a stepping clock | `cargo test vds1022::commands` |
+| `blocks.bin.gz` | A triggered capture, roll mode and two streamed blocks from the real scope, with everything sent over USB on the way (`crates/core/src/vds1022/blocks.rs`) | `cargo test vds1022::blocks` |
+| `sessions/*.bin.gz` and `*.txt` | Nine sessions of the capture thread on the real scope: Normal, Single, Auto, pulse trigger, roll mode in Auto and Normal, reading without gaps, a recording; each USB exchange with its time (`crates/core/src/acquisition/sessions.rs`). Played back on a stepping clock, every command must be the recorded one, and the frames, the timeline and the recording's file must come out as the `.txt` says | `cargo test sessions` |
 
 The driver talks to the scope through the `Link` trait
 (`crates/instruments/src/link.rs`); tests give it fakes from `link/fake.rs` there (the
@@ -45,7 +47,7 @@ only when slept on and runs the capture thread as fast as it computes.
 When a test fails it writes what came out beside the file, as `….txt.new` (ignored
 by git), to compare. A change that is meant writes the files anew:
 
-    OWNOSCOPE_BLESS=1 cargo test vds1022::commands sessions
+    OWNOSCOPE_BLESS=1 cargo test -- vds1022::commands sessions
 
 Look at the diff before committing it. New recordings need the scope and the
 generator wired as in CLAUDE.md (and `XDG_DATA_HOME` pointing at the firmware; the scope
@@ -63,7 +65,7 @@ out of the recorded flash.
 What the core reaches any scope through, in `crates/instruments` (designed in run 45;
 the VDS1022's driver moves behind it in runs 46 and 47, the capture thread in run 48).
 
-Since run 48 the capture thread (`src/acquisition.rs`) runs a session and an engine
+Since run 48 the capture thread (`crates/core/src/acquisition.rs`) runs a session and an engine
 in turn. The session (`acquisition/session.rs`) has the scope: it looks for it, opens
 it through `owon_vds::device` with the user's calibration folder as its device store,
 uploads the FPGA image when it is at hand (otherwise lets the scope go and shows that
@@ -84,7 +86,7 @@ recorded sessions check that it sends the same commands at the same steps.
 | `registry.rs` | `Registry`: the drivers, the candidates they claim, opening by driver name, a device coming back; connection strings fitting (`fit`, `named`) |
 | `usb.rs` | Listing USB devices, `changes()` (a count moved on by plug-in events; `None` on FreeBSD), bulk links |
 | `link.rs` | `Link` (bytes) and `MessageLink` (whole messages, for SCPI from run 53) |
-| `src/setup.rs` (the app) | `Settings` to `Setup` and back |
+| `crates/core/src/setup.rs` (the core) | `Settings` to `Setup` and back |
 
 ### `Setup`: what the input sees
 
@@ -110,7 +112,7 @@ averaging, high resolution, filters and the time per division. Inversion mirrors
 offset, the levels and the edge before they reach the driver, which is what
 `configure` has always sent. Averaging a Single capture asks the scope for Normal.
 
-`src/setup.rs` turns `Settings` into a `Setup` (`setup`) and takes a `Setup` back
+`crates/core/src/setup.rs` turns `Settings` into a `Setup` (`setup`) and takes a `Setup` back
 (`take`). `take` writes only what differs from `setup(settings)`, so settings that went
 through unchanged stay as they were, to the last bit. The settings can only hold the
 VDS1022's lists until phase 7: a rate the timebase list cannot give keeps the nearest
@@ -164,7 +166,7 @@ bits and the edge trigger. Optional groups say what else it has:
 - The registry (`registry.rs`) goes through the drivers. A saved connection string fits
   a candidate when they are the same, when the saved one is shorter (`owon-vds` is any
   VDS1022), or when the candidate is not `unique` and the rest is a serial number that
-  is checked once open (`Fit::Serial`). In the app, `src/devices.rs` opens through it
+  is checked once open (`Fit::Serial`). In the core, `crates/core/src/devices.rs` opens through it
   with the firmware and the device store, for the session and `--probe`.
 - The session looks again when `usb::changes()` moves on (plug-in events from `nusb`),
   every 10 s in case one was missed, and every 1.5 s while a device is there that did
@@ -259,9 +261,9 @@ VDS1022's steps.
 
 Since run 51 the front ends (the window, the SCPI server, MCP, the headless commands,
 `--capture` and the bench) reach the capture thread only through
-`acquisition::Core` (`src/acquisition/api.rs`). It moves into the crate
-`ownoscope-core` in run 52. The state behind it (`Shared`) is private to
-`src/acquisition`.
+`acquisition::Core` (`crates/core/src/acquisition/api.rs`), in the crate
+`ownoscope-core` since run 52. The state behind it (`Shared`) is private to
+`crates/core/src/acquisition`.
 
 - **Commands in** (`Core::send(Command)`). Settings go one at a time: `Change` has a
   variant for every field of `Settings` except `running` (`Change::Channel(c,
@@ -287,7 +289,9 @@ Since run 51 the front ends (the window, the SCPI server, MCP, the headless comm
 - **Stores to read**: `Core::timeline()`, `recent()`, `logger()`, `charge()`, `mask()`,
   `soft_trigger()` and `log_lines()` are `Store`s. Anyone can call `read()` on them
   (a lock guard that only reads: keep it short). Only the core can call `lock()`, and
-  tests can, to set up a state that no command makes. Simple values come as copies:
+  tests can, to set up a state that no command makes: the app's tests through the
+  core's `testing` feature, which only the app's dev-dependency turns on (it also
+  opens `testutil` and the I2C test bus). Simple values come as copies:
   `settings()`, `latest()`, `status()`, `calibration()`, `record()`, `waiting()`, …
 - **The window** keeps its own copy of the settings for its widgets. At the end of each
   frame `api::diff` turns what changed since the last push into commands, with Run or
@@ -328,51 +332,54 @@ still to be tried by hand are in [TESTPLAN.md](../TESTPLAN.md); planned work is 
 | Path | Contents |
 | --- | --- |
 | `crates/instruments/src/owon_vds.rs`, `owon_vds/` | The VDS1022 driver: USB protocol, calibration procedures, the FPGA images known, upload, data frames, joining streamed blocks |
-| `src/vds1022.rs`, `src/vds1022/` | The driver as the program sees it; tests of its commands and recorded sessions |
+| `crates/core/src/vds1022.rs`, `crates/core/src/vds1022/` | The driver as the program sees it; tests of its commands and recorded sessions |
 | `crates/instruments/` | The crate `ownoscope-instruments`, the layer the program reaches instruments through (ARCHITECTURE.md) |
+| `crates/core/` | The crate `ownoscope-core`, the program without a window (no egui): everything under `crates/core/src/` below; the app names its modules at its root, so the app's code says `crate::settings` |
+| `crates/core/src/data_folder.rs` | The user's data folder (calibration, firmware), named by the front end at the start |
 | `crates/instruments/src/link.rs`, `link/fake.rs` | The `Link` trait the driver talks through; fakes, recorder and replay for tests (feature `fake`) |
 | `crates/instruments/src/usb.rs` | The USB transfers: `nusb`, or the system's libusb on FreeBSD |
 | `crates/instruments/src/clock.rs` | The clock the capture thread and the driver go by |
 | `crates/instruments/src/scope.rs`, `scope/`, `driver.rs` | The instrument interface (`Scope`, `Setup`, `Capabilities`, `Driver`) and the mock scope; see "The instrument interface" |
-| `src/setup.rs` | The settings as a `Setup` and back; the driver set up from them |
-| `src/acquisition.rs` | Capture thread: the session, then the engine, each step; software trigger |
-| `src/acquisition/api.rs` | The core's API: commands, events, stores to read (see "The core's API") |
-| `src/acquisition/session.rs`, `engine.rs` | Having a device (finding the scope, opening it or the demo or the sound input, firmware, status, calibration); capturing from whichever is open |
-| `src/settings.rs` | Scope settings |
-| `src/analysis.rs`, `src/measure.rs` | Everything derived from one capture: readings, delay, statistics |
-| `src/processing.rs` | Filters, averaging, high resolution |
-| `src/autoset.rs`, `src/autorange.rs` | Auto set; ranges and level that follow the signal |
-| `src/softtrig.rs` | Triggers made in software |
-| `src/spectrum.rs`, `src/spectrogram.rs` | FFT, held spectra, quality, channel power, zoom FFT; spectrogram |
-| `src/surface.rs` | The spectrogram in three dimensions: camera, drawing order, triangles |
-| `src/bode.rs`, `src/sweep.rs` | Frequency response and the stepped sweep |
-| `src/generator.rs`, `src/stimulus.rs` | The test generator on its serial port; the sources a sweep can set |
-| `src/counter.rs`, `src/correction.rs` | Frequency counter; probe and cable correction |
-| `src/eye.rs`, `src/jitter.rs`, `src/power.rs` | Eye diagram, jitter, power |
-| `src/decode.rs`, `src/decode/` | Logic levels and the protocol decoders |
-| `src/search.rs`, `src/timeline_search.rs`, `src/mask.rs`, `src/logger.rs` | Search (one capture; the whole timeline), mask test, logger |
-| `src/stream.rs` | Recording every sample: the file |
-| `src/timeline.rs`, `src/acquisition/live.rs`, `src/recent.rs` | The scrollback: what was seen with the captures marked on it, reading without gaps for it, and a short queue of new captures |
-| `src/formula.rs` | Math expressions |
-| `src/persistence.rs`, `src/phosphor.rs` | Persistence; the light of the XY phosphor screen and the digital phosphor |
-| `src/export.rs`, `src/convert.rs`, `src/report.rs`, `src/picture.rs` | Capture files, export, test report, SVG drawing |
-| `src/vendor.rs`, `src/signal_files.rs`, `src/sound.rs`, `src/sound/scope.rs`, `src/edit.rs` | OWON's files, WAV and `.oszi`, sound input (and its device), editing |
-| `src/calibration.rs`, `src/selftest.rs`, `src/probecomp.rs` | Where the self-calibration is kept, self-test, probe compensation |
+| `crates/core/src/setup.rs` | The settings as a `Setup` and back; the driver set up from them |
+| `crates/core/src/acquisition.rs` | Capture thread: the session, then the engine, each step; software trigger |
+| `crates/core/src/acquisition/api.rs` | The core's API: commands, events, stores to read (see "The core's API") |
+| `crates/core/src/acquisition/session.rs`, `engine.rs` | Having a device (finding the scope, opening it or the demo or the sound input, firmware, status, calibration); capturing from whichever is open |
+| `crates/core/src/settings.rs` | Scope settings |
+| `crates/core/src/analysis.rs`, `crates/core/src/measure.rs` | Everything derived from one capture: readings, delay, statistics |
+| `crates/core/src/processing.rs` | Filters, averaging, high resolution |
+| `crates/core/src/autoset.rs`, `crates/core/src/autorange.rs` | Auto set; ranges and level that follow the signal |
+| `crates/core/src/softtrig.rs` | Triggers made in software |
+| `crates/core/src/spectrum.rs`, `crates/core/src/spectrogram.rs` | FFT, held spectra, quality, channel power, zoom FFT; spectrogram |
+| `crates/core/src/surface.rs` | The spectrogram in three dimensions: camera, drawing order, triangles |
+| `crates/core/src/bode.rs`, `crates/core/src/sweep.rs` | Frequency response and the stepped sweep |
+| `crates/core/src/generator.rs`, `crates/core/src/stimulus.rs` | The test generator on its serial port; the sources a sweep can set |
+| `crates/core/src/counter.rs`, `crates/core/src/correction.rs` | Frequency counter; probe and cable correction |
+| `crates/core/src/eye.rs`, `crates/core/src/jitter.rs`, `crates/core/src/power.rs` | Eye diagram, jitter, power |
+| `crates/core/src/decode.rs`, `crates/core/src/decode/` | Logic levels and the protocol decoders |
+| `crates/core/src/search.rs`, `crates/core/src/timeline_search.rs`, `crates/core/src/mask.rs`, `crates/core/src/logger.rs` | Search (one capture; the whole timeline), mask test, logger |
+| `crates/core/src/stream.rs` | Recording every sample: the file |
+| `crates/core/src/timeline.rs`, `crates/core/src/acquisition/live.rs`, `crates/core/src/recent.rs` | The scrollback: what was seen with the captures marked on it, reading without gaps for it, and a short queue of new captures |
+| `crates/core/src/formula.rs` | Math expressions |
+| `crates/core/src/persistence.rs`, `crates/core/src/phosphor.rs` | Persistence; the light of the XY phosphor screen and the digital phosphor |
+| `crates/core/src/export.rs`, `crates/core/src/convert.rs`, `crates/core/src/report.rs`, `crates/core/src/picture.rs` | Capture files, export, test report, SVG drawing |
+| `crates/core/src/vendor.rs`, `crates/core/src/signal_files.rs`, `crates/core/src/sound.rs`, `crates/core/src/sound/scope.rs`, `crates/core/src/edit.rs` | OWON's files, WAV and `.oszi`, sound input (and its device), editing |
+| `crates/core/src/calibration.rs`, `crates/core/src/selftest.rs`, `crates/core/src/probecomp.rs` | Where the self-calibration is kept, self-test, probe compensation |
 | `src/scpi.rs`, `src/server.rs`, `src/mcp.rs` | Remote control and MCP |
 | `src/capture.rs`, `src/headless.rs` | `--capture` and checks without the window |
-| `src/firmware.rs` | Download and storage of the firmware a driver asks for (`Request`), under its name |
-| `src/devices.rs` | The registry of the program, opening a scope with its firmware and store |
+| `crates/core/src/firmware.rs` | Download and storage of the firmware a driver asks for (`Request`), under its name |
+| `crates/core/src/devices.rs` | The registry of the program, opening a scope with its firmware and store |
 | `src/updates.rs` | The number of the latest release on GitHub |
 | `src/output.rs` | `println!` that outlives a closed pipe |
-| `src/awake.rs`, `src/beep.rs` | Holding off sleep; sounds |
-| `src/demo.rs`, `src/demo/scope.rs` | Demo signal, and the device that reads it |
+| `src/awake.rs` | Holding off sleep |
+| `crates/core/src/beep.rs` | Sounds |
+| `crates/core/src/demo.rs`, `crates/core/src/demo/scope.rs` | Demo signal, and the device that reads it |
 | `src/lang.rs` | Translations |
 | `src/app/` | The window |
 | `src/bench/` | Bench tests |
 | `tools/siggen/` | Test generator firmware ([its README](../tools/siggen/README.md)) |
 
 OWON's FPGA images are never committed to the repository. The layout of OWON's files in
-`src/vendor.rs` was learnt from Oszi Waveform Analyzer, which is under the GPL: no code
+`crates/core/src/vendor.rs` was learnt from Oszi Waveform Analyzer, which is under the GPL: no code
 or samples from it belong here.
 
 ## Graphics acceleration
@@ -416,7 +423,7 @@ loaded.
 
 **What follows for new drawing.** Persistence, the XY phosphor screen and the digital
 phosphor are counted on the processor and shown as one texture, so they work on every
-renderer and need no shaders. The 3D spectrogram (`src/surface.rs`) projects on the
+renderer and need no shaders. The 3D spectrogram (`crates/core/src/surface.rs`) projects on the
 processor into an `egui::Mesh`, drawn from back to front without a depth buffer, which
 keeps that too: no code per system, nothing left out, and software drawing only costs
 speed.

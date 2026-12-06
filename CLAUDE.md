@@ -21,8 +21,9 @@ on FreeBSD.
   (needs `sigrok-cli`)
 - The layered rebuild must not change the commands sent or what comes out of recorded
   sessions: `tests/data/` (`commands.txt`, `blocks.bin.gz`, `sessions/`), checked by
-  `cargo test`. A deliberate change: `OWNOSCOPE_BLESS=1 cargo test vds1022::commands
-  sessions`, then read the diff. Recording anew needs the scope and generator and
+  `cargo test`. A deliberate change: `OWNOSCOPE_BLESS=1 cargo test --
+  vds1022::commands sessions` (the data stays at the root; the tests are the core's),
+  then read the diff. Recording anew needs the scope and generator and
   `OWNOSCOPE_RECORD=1` (docs/development.md, "What stays the same")
 - On the scope without the window: `--autoset`, `--selftest`, `--scpi`, `--mcp`,
   `--trigger-check`, `--calibrate`, `--calibrate-gain <ch> <volts>`
@@ -58,7 +59,8 @@ GPL).
 ## Architecture
 The program is being rebuilt in layers (runs 43 to 57): front ends on a core without a
 window, the core reaching scopes only through an instrument layer. Plan, target and
-rules: ARCHITECTURE.md. Until it is done, the layout below is the current one.
+rules: ARCHITECTURE.md. Since run 52 the three crates stand (layout below); phase 6
+(runs 53 to 57) adds the SCPI transports and network instruments.
 
 ### Branch `multi`
 All work on the layered architecture happens on the long-lived branch `multi`, so that
@@ -71,119 +73,144 @@ it can be thrown away and `main` stays the VDS1022-only program (user, 2026-12-0
 - push only when asked, as always
 
 ## Layout
-- `crates/instruments/src/owon_vds.rs` the VDS1022 driver: USB protocol, flash/calibration
-  parsing, FPGA upload, data frames, talking through the `Link` trait;
-  `configure(&Setup, Acquisition)` (roll mode and streaming are asked for, the multi
-  port's output is the driver's state); `owon_vds/` the calibration procedures and
-  values, the FPGA image table and its checks, the joining of streamed blocks;
-  `owon_vds/device.rs` the VDS1022 behind `Scope` and its `Driver` (opening, firmware
-  request, captures and chunks, calibration and multi port extras; the capture thread
-  reaches the scope only through it since run 48). `src/vds1022.rs` re-exports it and
-  holds the tests of its commands and recorded sessions (they start from `Settings`);
-  `src/setup.rs` also has `setup::configure` (for `--trigger-check` and the tests of
-  the command lists)
-- `crates/instruments` (crate `ownoscope-instruments`, the instrument layer): `link.rs`
-  the `Link` trait (test fakes, recorder and replay in `link/fake.rs`, feature `fake`,
-  which the app's dev-dependency turns on); `usb.rs` the bulk transfers under it
-  (`nusb`; the system's libusb on FreeBSD and with the `libusb` feature, which the app
-  passes on), listing devices and `changes()` (plug-in events; none on FreeBSD);
-  `registry.rs` the drivers, what they claim and connection strings
+Three crates, each layer depending only on the one below (ARCHITECTURE.md): the
+instruments in `crates/instruments` (`ownoscope-instruments`), the core in
+`crates/core` (`ownoscope-core`, no egui) and the app at the root (`ownoscope`: the
+window and the other front ends). Paths below are given in full.
+
+### Instruments (`crates/instruments/src/`)
+- `owon_vds.rs` the VDS1022 driver: USB protocol, flash/calibration parsing, FPGA
+  upload, data frames, talking through the `Link` trait; `configure(&Setup,
+  Acquisition)` (roll mode and streaming are asked for, the multi port's output is the
+  driver's state); `owon_vds/` the calibration procedures and values, the FPGA image
+  table and its checks, the joining of streamed blocks; `owon_vds/device.rs` the
+  VDS1022 behind `Scope` and its `Driver` (opening, firmware request, captures and
+  chunks, calibration and multi port extras; the capture thread reaches the scope only
+  through it since run 48)
+- `link.rs` the `Link` trait (test fakes, recorder and replay in `link/fake.rs`,
+  feature `fake`, which the core's and the app's dev-dependencies turn on); `usb.rs` the
+  bulk transfers under it (`nusb`; the system's libusb on FreeBSD and with the `libusb`
+  feature, which the app passes on), listing devices and `changes()` (plug-in events;
+  none on FreeBSD); `registry.rs` the drivers, what they claim and connection strings
   (`owon-vds:usb:<serial>`; the VDS1022's USB serial is always "VDS1022", so its
-  serial is the flash's, known once open); `hex`. `clock.rs`: the capture thread
-  and the driver take their time and pauses from a `Clock` (a stepping one in tests);
-  do not call `Instant::now`, `elapsed` or `thread::sleep` there. `scope.rs`, `scope/`
-  (`setup.rs`, `capabilities.rs`, `mock.rs` with feature `fake`) and `driver.rs`: the
-  instrument interface (docs/development.md, "The instrument interface"); the capture
-  thread uses `Scope` (run 48), the registry (run 50) through `src/devices.rs`
-  (opening with firmware and the device store, for the session and `--probe`).
-  `src/setup.rs` turns `Settings` into a `Setup` and back
-- `src/acquisition.rs` the capture thread (`Runner`: each step the session, then the
+  serial is the flash's, known once open); `hex`
+- `clock.rs`: the capture thread and the driver take their time and pauses from a
+  `Clock` (a stepping one in tests); do not call `Instant::now`, `elapsed` or
+  `thread::sleep` there
+- `scope.rs`, `scope/` (`setup.rs`, `capabilities.rs`, `mock.rs` with feature `fake`)
+  and `driver.rs`: the instrument interface (docs/development.md, "The instrument
+  interface")
+
+### Core (`crates/core/src/`)
+The app names each of its modules at its own root (`use ownoscope_core::{…}` in
+`src/main.rs`), so the app's code says `crate::settings` as before. Items the app's
+tests need beyond the API (`Store::lock`, `testutil`, the I2C test bus
+`decode::i2c::testing`, `Raster::hits`) are behind the core's `testing` feature, which
+only the app's dev-dependency turns on: give a new one `cfg(any(test, feature =
+"testing"))`, not `cfg(test)`. Tests that read `tests/data/` find it at the
+workspace's root (`vds1022::blocks::data`).
+- `data_folder.rs` the user's data folder (calibration, firmware): the front end names
+  it once at the start (`data_folder::set(eframe::storage_dir("OWNOScope"))` in
+  `main`); unset in tests, so they touch no user files
+- `vds1022.rs` re-exports the driver and holds the tests of its commands and recorded
+  sessions (they start from `Settings`); `setup.rs` turns `Settings` into a `Setup`
+  and back, and has `setup::configure` (for `--trigger-check` and the tests of the
+  command lists); `devices.rs` the registry for the session and `--probe` (opening
+  with firmware and the device store)
+- `acquisition.rs` the capture thread (`Runner`: each step the session, then the
   engine), `Frame`, `Shared` (private to it), the software trigger's crossing search;
-  `src/acquisition/api.rs` the core's API (run 51): `Core::send(Command)` (a `Change`
-  per setting, `Load`, Run/Stop/Single/Force, the stores' commands), `subscribe` (an
-  event queue per front end with a wake-up call), `Store::read`. Front ends use only
-  it (docs/development.md, "The core's API"); a window's server gets `Core::another`;
-  `src/acquisition/session.rs` having a device (finding the scope, opening it through the driver, or the demo or the sound input,
-  firmware, status, calibration requests; nothing while the engine captures, unless it
-  fails or a request needs the scope); `src/acquisition/engine.rs` capturing from the
-  open `Scope` (triggered, roll, recording; frames, averaging, feeding the stores),
-  whichever device it is: the demo signal (`src/demo/scope.rs`) and the sound input
-  (`src/sound/scope.rs`) are opened by the session as devices since run 49
-- `src/analysis.rs` everything derived from one capture (pure, tested)
-- `src/autoset.rs` auto set state machine; `src/headless.rs` runs it without a window
-  (`--autoset [--demo]`); `src/processing.rs` filter/averaging/high resolution;
-  `src/calibration.rs` where self-calibration (zero values, and gain from a known
-  voltage; the procedures are the driver's) is kept: per scope, in the user folder; `src/export.rs` capture files
-  (CSV with a settings line; `from_csv` also reads files without one);
-  `src/spectrum.rs` FFT, held spectra, quality; `src/decode.rs` logic thresholds and
-  UART, `src/decode/` I2C, SPI, CAN (also FD), LIN, 1-Wire, K-line, smartcard, USB,
-  infrared, magnetic stripe, PN532 frames (from CAN on they share `events.rs`) and
-  `split.rs` (one wire seen from both ends), `quadrature.rs`, `ps2.rs`, `wiegand.rs`, `stack.rs` (Modbus, NMEA, AT and MIDI
-  messages read from the UART's characters); `src/levels.rs` the signal's two levels,
-  for thresholds and trigger levels (a spike must not move them);
-  `src/persistence.rs` counts behind persistence
-- `src/stream.rs` gapless recording (the file; the joining of roll blocks is the
-  driver's; the capture thread drives it); `src/timeline.rs` the only store for looking back: samples, and captures as
-  marks on them (pure) and
-  `src/acquisition/live.rs`, which reads without gaps for it up to 100 kS/s and triggers
-  in the program (`Command::Scrollback`: only the window switches it on);
-  `src/app/timeline_bar.rs` its strip; `src/counter.rs`, `src/correction.rs` frequency counter, probe correction
-- `src/search.rs`, `src/timeline_search.rs` (search over the timeline, in a thread), `src/recent.rs` (a short
-  queue of new captures), `src/mask.rs`, `src/logger.rs`, `src/charge.rs` (charge counting; the
-  capture thread feeds it every sample where it reads without gaps) pure parts of those
-  features; the capture thread feeds timeline, mask test and logger so none misses a
-  capture while the window is idle; `src/capture.rs` `--capture`; `src/awake.rs`,
-  `src/beep.rs`
-- `src/softtrig.rs` triggers made in software (the capture thread drops captures that
-  do not match; in roll mode it gives the trigger places; its `tokens` are the decoded fields, shared with
-  the search for decoded frames), `src/autorange.rs` ranges and
-  level that follow the signal
-- `src/scpi.rs` remote commands through the core's API (no files touched),
-  `src/server.rs` the TCP port (this computer only unless allowed; web requests cut
-  off), `src/app/remote.rs`; `src/mcp.rs` `--mcp`, tools made of those commands (nothing
-  but protocol messages may go to its standard output)
-- `src/selftest.rs` zero and noise of every range (a state machine like auto set)
-- `src/formula.rs` math expressions (`MathOp::Formula`, kept `Copy` in a fixed buffer),
-  `src/picture.rs` SVG of a whole capture
-- `src/signal_files.rs` WAV and `.oszi`, `src/sound.rs` the sound input, `src/edit.rs`
-  cutting captures, `src/phosphor.rs` (`src/app/replay.rs`, and the scope screen's digital phosphor in
-  `src/app/digital.rs`), `src/convert.rs` export formats, `src/report.rs` the HTML report (filled in by
-  `src/app/report_gather.rs`), `src/vendor.rs` OWON's BIN / CAP / CSV (layout learnt
-  from Oszi Waveform Analyzer, GPL: no code or samples from it here),
-  `src/probecomp.rs`
-- `src/bode.rs` frequency response (pure), `src/sweep.rs` its stepped sweep (a state
-  machine like auto set), `src/stimulus.rs` the sources a sweep sets
-  (only the test generator tried on hardware); `src/generator.rs` the signal generator over serial (used by
-  the sweep and the bench)
-- `src/measure.rs` measurements and delay between edges (with statistics)
-- `src/surface.rs` the spectrogram in three dimensions (pure: camera, back-to-front
-  order, triangles; `src/app/spectrogram_window.rs` draws axes and cursor)
-- `src/spectrogram.rs`, `src/eye.rs` (bit clock recovery), `src/jitter.rs`,
-  `src/power.rs` pure parts of the analysis windows (zoom FFT is in `spectrum.rs`).
-  The record's first samples, left of the screen, can be junk: take
-  `Frame::on_screen`
-- `src/app/` window: `screen.rs` plot, `panes.rs` how a split screen is shared out, `controls.rs` side panel, `corner.rs` (the icons
-  and popups of settings in the corners of the screen and views; `OWNOSCOPE_POPUP=name`
-  opens one for a picture), `spectrum_settings.rs`, `readouts.rs`, `decoding.rs`, `toolbar.rs`, `display.rs`, `references.rs`,
-  `trend.rs`, `timeline_bar.rs` (the one strip for looking back), `search_window.rs`, `mask_window.rs`, `logger_window.rs`,
-  `spectrogram_window.rs`, `eye_window.rs`, `jitter_window.rs`, `power_window.rs`,
-  `tool_window.rs` (views as system windows drawn by themselves, reaching the program
-  through the `Shell`'s lock; inside the main window in tests),
-  `spectrum_cache.rs`,
-  `theme.rs` (dark and light palettes, settings window; draw colours come from here);
-  `src/lang.rs` German and French (`assets/lang/`): every text the window shows goes
-  through `tr` or `fill(tr("… {} …"), …)` and needs a line in both files
-  (`src/app/translations.rs` tests it; names shown through `tr(x.label())` must be
-  listed there);
-  `src/settings.rs` settings; `src/demo.rs` demo signal (`src/app/demo_scene.rs`: the
-  signal and settings a window gets without a scope; only on in `OscApp::new`)
-- `src/bench/` bench tests (`cases.rs`)
-- `src/updates.rs` the latest release number on GitHub, `src/app/update_notice.rs` the
-  first-start question and the notice (only after the user agreed; nothing is downloaded)
-- `src/firmware.rs` fetches the firmware a driver asks for (`driver::Request`: for the
+  `acquisition/api.rs` the core's API (run 51): `Core::send(Command)` (a `Change` per
+  setting, `Load`, Run/Stop/Single/Force, the stores' commands), `subscribe` (an event
+  queue per front end with a wake-up call), `Store::read`. Front ends use only it
+  (docs/development.md, "The core's API"); a window's server gets `Core::another`;
+  `acquisition/session.rs` having a device (finding the scope, opening it through the
+  driver, or the demo or the sound input, firmware, status, calibration requests;
+  nothing while the engine captures, unless it fails or a request needs the scope);
+  `acquisition/engine.rs` capturing from the open `Scope` (triggered, roll, recording;
+  frames, averaging, feeding the stores), whichever device it is: the demo signal
+  (`demo/scope.rs`) and the sound input (`sound/scope.rs`) are opened by the session as
+  devices since run 49
+- `analysis.rs` everything derived from one capture (pure, tested)
+- `autoset.rs` auto set state machine; `processing.rs` filter/averaging/high
+  resolution; `calibration.rs` where self-calibration (zero values, and gain from a
+  known voltage; the procedures are the driver's) is kept: per scope, in the data
+  folder; `export.rs` capture files (CSV with a settings line; `from_csv` also reads
+  files without one); `spectrum.rs` FFT, held spectra, quality; `decode.rs` logic
+  thresholds and UART, `decode/` I2C, SPI, CAN (also FD), LIN, 1-Wire, K-line,
+  smartcard, USB, infrared, magnetic stripe, PN532 frames (from CAN on they share
+  `events.rs`) and `split.rs` (one wire seen from both ends), `quadrature.rs`,
+  `ps2.rs`, `wiegand.rs`, `stack.rs` (Modbus, NMEA, AT and MIDI messages read from the
+  UART's characters); `levels.rs` the signal's two levels, for thresholds and trigger
+  levels (a spike must not move them); `persistence.rs` counts behind persistence
+- `stream.rs` gapless recording (the file; the joining of roll blocks is the driver's;
+  the capture thread drives it); `timeline.rs` the only store for looking back:
+  samples, and captures as marks on them (pure) and `acquisition/live.rs`, which reads
+  without gaps for it up to 100 kS/s and triggers in the program
+  (`Command::Scrollback`: only the window switches it on); `counter.rs`,
+  `correction.rs` frequency counter, probe correction
+- `search.rs`, `timeline_search.rs` (search over the timeline, in a thread),
+  `recent.rs` (a short queue of new captures), `mask.rs`, `logger.rs`, `charge.rs`
+  (charge counting; the capture thread feeds it every sample where it reads without
+  gaps) pure parts of those features; the capture thread feeds timeline, mask test and
+  logger so none misses a capture while the window is idle; `beep.rs`
+- `softtrig.rs` triggers made in software (the capture thread drops captures that do
+  not match; in roll mode it gives the trigger places; its `tokens` are the decoded
+  fields, shared with the search for decoded frames), `autorange.rs` ranges and level
+  that follow the signal
+- `selftest.rs` zero and noise of every range (a state machine like auto set)
+- `formula.rs` math expressions (`MathOp::Formula`, kept `Copy` in a fixed buffer),
+  `picture.rs` SVG of a whole capture
+- `signal_files.rs` WAV and `.oszi`, `sound.rs` the sound input, `edit.rs` cutting
+  captures, `phosphor.rs` (used by `src/app/replay.rs`, and the scope screen's digital
+  phosphor in `src/app/digital.rs`), `convert.rs` export formats, `report.rs` the HTML
+  report (filled in by `src/app/report_gather.rs`), `vendor.rs` OWON's BIN / CAP / CSV
+  (layout learnt from Oszi Waveform Analyzer, GPL: no code or samples from it here),
+  `probecomp.rs`
+- `bode.rs` frequency response (pure), `sweep.rs` its stepped sweep (a state machine
+  like auto set), `stimulus.rs` the sources a sweep sets (only the test generator tried
+  on hardware); `generator.rs` the signal generator over serial (used by the sweep and
+  the bench; moves to the instruments in run 53)
+- `measure.rs` measurements and delay between edges (with statistics)
+- `surface.rs` the spectrogram in three dimensions (pure: camera, back-to-front order,
+  triangles; `src/app/spectrogram_window.rs` draws axes and cursor)
+- `spectrogram.rs`, `eye.rs` (bit clock recovery), `jitter.rs`, `power.rs` pure parts
+  of the analysis windows (zoom FFT is in `spectrum.rs`). The record's first samples,
+  left of the screen, can be junk: take `Frame::on_screen`
+- `settings.rs` settings; `demo.rs` demo signal (`src/app/demo_scene.rs`: the signal
+  and settings a window gets without a scope; only on in `OscApp::new`)
+- `firmware.rs` fetches the firmware a driver asks for (`driver::Request`: for the
   VDS1022 OWON's FPGA images V1..V5) after asking the user and caches it under its name
-  (which images and their checks: `owon_vds/firmware.rs`). `OWNOSCOPE_DIALOG=firmware`
-  shows the dialog in a screenshot. Never commit the images to this repository.
+  in the data folder (which images and their checks:
+  `crates/instruments/src/owon_vds/firmware.rs`). `OWNOSCOPE_DIALOG=firmware` shows
+  the dialog in a screenshot. Never commit the images to this repository.
+
+### App (`src/`)
+- `main.rs` the command line and the start of the window; names the data folder;
+  `output.rs` `println!` that does not panic when the reader has gone
+- `headless.rs` runs auto set without a window (`--autoset [--demo]`); `capture.rs`
+  `--capture`; `awake.rs` keeps the computer awake
+- `scpi.rs` remote commands through the core's API (no files touched), `server.rs` the
+  TCP port (this computer only unless allowed; web requests cut off),
+  `app/remote.rs`; `mcp.rs` `--mcp`, tools made of those commands (nothing but
+  protocol messages may go to its standard output)
+- `bench/` bench tests (`cases.rs`)
+- `updates.rs` the latest release number on GitHub, `app/update_notice.rs` the
+  first-start question and the notice (only after the user agreed; nothing is
+  downloaded)
+- `app/` window: `screen.rs` plot, `panes.rs` how a split screen is shared out,
+  `controls.rs` side panel, `corner.rs` (the icons and popups of settings in the
+  corners of the screen and views; `OWNOSCOPE_POPUP=name` opens one for a picture),
+  `spectrum_settings.rs`, `readouts.rs`, `decoding.rs`, `toolbar.rs`, `display.rs`,
+  `references.rs`, `trend.rs`, `timeline_bar.rs` (the one strip for looking back),
+  `search_window.rs`, `mask_window.rs`, `logger_window.rs`, `spectrogram_window.rs`,
+  `eye_window.rs`, `jitter_window.rs`, `power_window.rs`, `tool_window.rs` (views as
+  system windows drawn by themselves, reaching the program through the `Shell`'s lock;
+  inside the main window in tests), `spectrum_cache.rs`, `theme.rs` (dark and light
+  palettes, settings window; draw colours come from here)
+- `lang.rs` German and French (`assets/lang/`): every text the window shows goes
+  through `tr` or `fill(tr("… {} …"), …)` and needs a line in both files
+  (`app/translations.rs` tests it; names shown through `tr(x.label())` must be listed
+  there)
 
 ## UI standard
 What belongs to one graph or view is set in the popup of its corner icon (`corner.rs`),
