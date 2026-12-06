@@ -281,7 +281,7 @@ pub enum Command {
     /// Settings asked for from outside, pulled into the ranges the program supports
     /// (`Settings::sanitize`) together; whatever that moved is told to the sender too.
     Checked(Vec<Change>),
-    /// A whole setup: a file, auto set's result, the defaults. Checked as above.
+    /// A whole setup, taken as it is: a file, auto set's result, the defaults.
     Load(Settings),
     Run,
     Stop,
@@ -531,7 +531,7 @@ impl Core {
         match command {
             Command::Change(changes) => self.settings_edit(false, |s| changes.into_iter().for_each(|c| c.apply(s))),
             Command::Checked(changes) => self.settings_edit(true, |s| changes.into_iter().for_each(|c| c.apply(s))),
-            Command::Load(wanted) => self.settings_edit(true, |s| *s = wanted),
+            Command::Load(wanted) => self.settings_edit(false, |s| *s = wanted),
             Command::Run => self.settings_edit(false, |s| s.running = true),
             Command::Stop => self.settings_edit(false, |s| s.running = false),
             Command::Single => self.settings_edit(false, |s| (s.running, s.trigger.mode) = (true, TrigMode::Single)),
@@ -644,11 +644,6 @@ impl Core {
         shared.hub.emit(Event::Settings, if asked == after { self.origin } else { NOBODY });
     }
 
-    /// The state behind the API, for the front ends that do not use it yet (run 51).
-    pub fn shared(&self) -> &Arc<Shared> {
-        &self.shared
-    }
-
     pub fn settings(&self) -> Settings {
         *self.shared.settings.lock().unwrap()
     }
@@ -734,11 +729,6 @@ impl Core {
     /// The connection string of the scope that is open.
     pub fn device(&self) -> Option<String> {
         self.shared.device.lock().unwrap().clone()
-    }
-
-    /// Whether the capture thread has been told to end.
-    pub fn quitting(&self) -> bool {
-        self.shared.quit.load(Ordering::Relaxed)
     }
 
     /// Waiting for a trigger.

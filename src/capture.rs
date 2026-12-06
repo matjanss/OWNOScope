@@ -170,14 +170,14 @@ pub fn run(
 fn collect(session: &Session, s: Settings, count: usize, timeout: Duration) -> Result<Vec<Arc<Frame>>, String> {
     // With averaging, the first captures hold only part of the average.
     let skip = s.averaged() as usize - 1;
-    session.shared.recent.lock().unwrap().ask_for(count + skip + 16);
+    session.core.send(crate::acquisition::Command::KeepRecent(count + skip + 16));
     // Only captures made from here on count. The first one also tells of errors.
     let first = session.seq();
     session.push(s);
     session.next(&s, first, timeout)?.ok_or_else(|| waiting_failed(&s, 0, count))?;
     let mut progress = (0, Instant::now());
     loop {
-        let all = session.shared.recent.lock().unwrap().newer_than(first);
+        let all = session.core.recent().read().newer_than(first);
         let mut own: Vec<Arc<Frame>> = all.into_iter().filter(|f| f.settings == s).collect();
         if own.len() >= count + skip {
             own.drain(..skip);

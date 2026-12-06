@@ -2,11 +2,10 @@
 
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use crate::acquisition::Corrections;
-use crate::acquisition::{self, CalState, Frame, RecordState, Shared, SourceKind, Status};
+use crate::acquisition::{CalState, Command, Core, Event, Frame, RecordState, SourceKind, Status};
 use crate::analysis;
 use crate::autoset::{AutoSet, Step};
 use crate::measure::{DelaySettings, Metric};
@@ -16,32 +15,30 @@ use crate::settings::{MathOp, Settings, SourcePref, fmt_knob, fmt_si};
 
 /// The capture thread without a window.
 pub struct Session {
-    pub core: acquisition::Core,
-    pub shared: Arc<Shared>,
+    pub core: Core,
     thread: Option<std::thread::JoinHandle<()>>,
 }
 
 impl Session {
     pub fn start(settings: Settings) -> Session {
-        let core = acquisition::Core::new(settings, None);
+        let core = Core::new(settings, None);
         let thread = core.spawn();
-        Session { shared: core.shared().clone(), core, thread: Some(thread) }
+        Session { core, thread: Some(thread) }
     }
 
     /// Take probe corrections out of the captures from now on.
     pub fn correct(&self, corrections: &Corrections) {
-        *self.shared.corrections.lock().unwrap() = corrections.clone();
-        self.shared.generation.fetch_add(1, Ordering::Release);
+        self.core.send(Command::Corrections(corrections.clone()));
     }
 
     /// Record every sample to a file for `seconds`, and say what was written.
     pub fn record(&self, s: &Settings, path: PathBuf, seconds: f64) -> Result<String, String> {
         // Once captures arrive, the scope or the demo signal is what it will be.
         self.next(s, 0, Duration::from_secs(15))?.ok_or("no capture arrived")?;
-        *self.shared.record.lock().unwrap() = RecordState::Start(path, Some(seconds));
+        self.core.send(Command::Record(RecordState::Start(path, Some(seconds))));
         let began = Instant::now();
         loop {
-            match &*self.shared.record.lock().unwrap() {
+            match &self.core.record() {
                 RecordState::Done(text) => return Ok(text.clone()),
                 RecordState::Failed(e) => return Err(e.clone()),
                 _ => {}
@@ -54,13 +51,11 @@ impl Session {
     }
 
     pub fn push(&self, s: Settings) {
-        self.shared.single_done.store(false, Ordering::Relaxed);
-        *self.shared.settings.lock().unwrap() = s;
-        self.shared.generation.fetch_add(1, Ordering::Release);
+        self.core.send(Command::Load(s));
     }
 
     pub fn latest(&self) -> Option<Arc<Frame>> {
-        self.shared.latest.lock().unwrap().clone()
+        self.core.latest()
     }
 
     /// Number of the newest capture, to ask for later ones.
@@ -74,7 +69,7 @@ impl Session {
         let waiting = Instant::now();
         let source = if s.source == SourcePref::Demo { SourceKind::Demo } else { SourceKind::Scope };
         loop {
-            match &*self.shared.status.lock().unwrap() {
+            match &self.core.status() {
                 Status::Error(e) => return Err(e.clone()),
                 Status::NeedFirmware(_) => {
                     return Err("the scope needs its FPGA firmware: run --probe --download-firmware".into());
@@ -155,7 +150,7 @@ impl Session {
 impl Drop for Session {
     /// Wait for the capture thread, so it can stop the scope.
     fn drop(&mut self) {
-        self.shared.quit.store(true, Ordering::Relaxed);
+        self.core.send(Command::Quit);
         if let Some(t) = self.thread.take() {
             let _ = t.join();
         }
@@ -207,15 +202,22 @@ pub fn serve(port: u16, network: bool, demo: bool) -> Result<(), String> {
         println!("anyone on this network can set the scope and read its captures: there is no password");
     }
     // What happens to the scope, as the window's device log shows it.
-    let mut shown = 0;
+    let (tell, told) = std::sync::mpsc::channel();
+    let events = session.core.subscribe(move |e| {
+        if matches!(e, Event::Log(_)) {
+            let _ = tell.send(());
+        }
+    });
+    for line in session.core.log_lines().read().iter() {
+        eprintln!("{line}");
+    }
     loop {
-        let log = session.shared.log.lock().unwrap();
-        // The log drops its oldest lines when full.
-        shown = shown.min(log.len());
-        log.iter().skip(shown).for_each(|line| eprintln!("{line}"));
-        shown = log.len();
-        drop(log);
-        std::thread::sleep(Duration::from_millis(200));
+        for e in events.events() {
+            if let Event::Log(line) = e {
+                eprintln!("{line}");
+            }
+        }
+        let _ = told.recv();
     }
 }
 
@@ -238,7 +240,7 @@ pub fn calibrate(wanted: CalState) -> Result<(), String> {
     let session = Session::start(Settings { source: SourcePref::Scope, running: false, ..Settings::default() });
     let started = Instant::now();
     loop {
-        match &*session.shared.status.lock().unwrap() {
+        match &session.core.status() {
             Status::Connected(_) => break,
             Status::Error(e) => return Err(e.clone()),
             Status::NeedFirmware(_) => {
@@ -251,12 +253,12 @@ pub fn calibrate(wanted: CalState) -> Result<(), String> {
         }
         std::thread::sleep(Duration::from_millis(20));
     }
-    *session.shared.calibration.lock().unwrap() = wanted;
+    session.core.send(Command::Calibrate(wanted));
     let (mut shown, mut tenth) = (0, -1);
     loop {
         // The tables and the like, as they are logged.
-        let state = session.shared.calibration.lock().unwrap().clone();
-        let log = session.shared.log.lock().unwrap();
+        let state = session.core.calibration();
+        let log = session.core.log_lines().read();
         for line in log.iter().skip(shown).filter(|l| ["zero CH", "offset CH", "gain CH"].iter().any(|t| l.contains(t)))
         {
             println!("{line}");
@@ -287,23 +289,21 @@ pub fn trigger_check() -> Result<(), String> {
     s.ch[0].offset_div = -1.0;
     s.trigger.level = 2.5;
     s.hpos = 0.5;
-    let core = acquisition::Core::new(s, None);
+    let core = Core::new(s, None);
     let thread = core.spawn();
-    let shared = core.shared().clone();
     println!("time/div  triggered   edge position in samples: mean  (min .. max)");
     let result = (|| {
         for tdiv_idx in 0..=crate::settings::nearest_tdiv(2e-3) {
             s.tdiv_idx = tdiv_idx;
-            *shared.settings.lock().unwrap() = s;
-            shared.generation.fetch_add(1, Ordering::Release);
+            core.send(Command::Load(s));
             std::thread::sleep(Duration::from_millis(300) + Duration::from_secs_f64(20.0 * s.tdiv()));
             let (mut seen, mut count, mut hits) = (0, 0, Vec::new());
             let start = Instant::now();
             while count < 40 && start.elapsed() < Duration::from_secs(5) {
-                if let Status::Error(e) = &*shared.status.lock().unwrap() {
+                if let Status::Error(e) = &core.status() {
                     return Err(e.clone());
                 }
-                if let Some(f) = shared.latest.lock().unwrap().clone()
+                if let Some(f) = core.latest()
                     && f.seq != seen
                     && f.settings == s
                 {
@@ -324,7 +324,7 @@ pub fn trigger_check() -> Result<(), String> {
         }
         Ok(())
     })();
-    shared.quit.store(true, Ordering::Relaxed);
+    core.send(Command::Quit);
     let _ = thread.join();
     result
 }
