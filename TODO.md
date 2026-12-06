@@ -35,15 +35,6 @@ identical and the recorded sessions must play back as they did (`tests/data/`, c
 by `cargo test`; run 43 in DONE.md), and the bench is compared case by case with run
 43's baseline (TESTPLAN.md).
 
-### Run 45: the interfaces (phase 2)
-- [x] `Driver`, `Opening`, `Scope`, `Capabilities` (base and optional groups), `Setup`,
-      `Capture`, `Chunk`, `Event`, `Identity`, the device store, `MessageLink`
-- [x] A mock scope in the crate, with tests
-- [x] `Setup` from `Settings` and back in the app (probe factor, current, inversion
-      stay in the app), with tests
-- [x] The design in `docs/development.md`
-- [ ] **Stop: the user reviews the interfaces before run 46**
-
 ### Run 46: the OWON driver takes `Setup` and moves (phase 3)
 - [ ] `configure` and `configure_stream` take `Setup`; command lists identical
 - [ ] Into `ownoscope-instruments` as `owon_vds`: `vds1022.rs`, the flash, the FPGA

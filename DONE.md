@@ -3,6 +3,23 @@
 Finished runs and items, moved here from [TODO.md](TODO.md), which explains the tags.
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 
+## Run 45: the interfaces, phase 2 of the layered rebuild (2026-12-06, branch `feature/run45-interfaces`, merged into `multi`)
+Discussed with the user on 2026-12-06: a channel's position is an offset in volts at
+the input (the voltage at the centre line), samples are `i16` with a scale and offset,
+the time setting is the sample rate and the trigger's place in the record. Reviewed and
+merged by the user the same day. Described in docs/development.md, "The instrument
+interface".
+- [x] `Driver`, `Opening`, `Scope`, `Capabilities` (base and optional groups), `Setup`,
+      `Capture`, `Chunk`, `Event`, `Identity`, the device store (`FolderStore`,
+      `MemoryStore`), `MessageLink`; extras as `calibration()` and `multi_port()`
+- [x] A mock scope in the crate (`scope::mock`, feature `fake`), with tests
+- [x] `Setup` from `Settings` and back in the app (`src/setup.rs`), with tests.
+      `Channel::steps` takes a level exactly between two counts away from zero; today
+      float noise decides, so such a level may differ by one count: run 46's command
+      lists will show whether `tests/data/` meets one
+- [x] The design in `docs/development.md`
+- [x] Stop: the user reviewed the interfaces
+
 ## Run 44: workspace, phase 1 of the layered rebuild (2026-12-06, branch `feature/run44-workspace`, merged into `multi`)
 Discussed with the user on 2026-12-06: the fake links and the clock move now as well
 (the driver needs them in run 46), the app imports from the crate directly (no
