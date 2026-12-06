@@ -25,12 +25,136 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 **Discuss a run's items with the user before starting it** (user, 2026-12-04): "do the
 next run" starts with that discussion.
 
-No run is planned. The user picks the next items from the Backlog.
+Runs 43 to 57 rebuild the program in layers: front ends on a core without a window,
+the core reaching scopes only through an instrument layer. Why and how:
+[ARCHITECTURE.md](ARCHITECTURE.md) (planned and decided with the user 2026-12-06).
+Code is moved, not rewritten; nothing is copied from projects read for ideas. All of
+it is done on the branch `multi`, never merged into `main` unless the user says so
+(CLAUDE.md, "Branch `multi`"). From run 43 on, the commands sent to the scope must stay
+identical, and the bench is compared case by case with run 43's baseline.
+
+### Run 43: safety net (phase 0)
+- [ ] Bench baseline, every case's result, into TESTPLAN.md
+- [ ] The driver talks through a `Link` trait; `usb::Link` implements it
+- [ ] A fake link that records commands and plays back answers. Tests that record every
+      command `configure`, `configure_stream`, the flash read, the FPGA upload and both
+      calibrations send, for a large set of settings (every trigger kind and mode,
+      alternate, external, holdoff, roll, peak detect, inverted channels, every range)
+- [ ] A few real data blocks from the scope (triggered, roll, streaming) as test data
+- [ ] A clock the capture thread is given instead of reading the system's (47 places
+      in `acquisition.rs` and `live.rs` use time or pauses), so tests can run it on a
+      fake clock
+- [ ] Recorded sessions from the scope, each block with the time it was fetched:
+      Normal and Single captures, roll mode, gapless reading (scrollback) and a
+      recording, at a few rates. Replay tests on the fake clock that pin down what
+      comes out now (frames, trigger places, samples joined, gaps), so phases 3 to 5
+      are checked against it, not only against the bench
+
+### Run 44: workspace (phase 1)
+- [ ] Cargo workspace, the app at the root; `crates/instruments`
+      (`ownoscope-instruments`) with `usb` (nusb and libusb, the `libusb` feature
+      passed on) and `Link`
+- [ ] CI with `--workspace`; the type checks for Windows, macOS and FreeBSD; a
+      packaging dry run (`packaging/package.sh`, `native.sh`); CLAUDE.md's commands
+
+### Run 45: the interfaces (phase 2)
+- [ ] `Driver`, `Opening`, `Scope`, `Capabilities` (base and optional groups), `Setup`,
+      `Capture`, `Chunk`, `Event`, `Identity`, the device store, `MessageLink`
+- [ ] A mock scope in the crate, with tests
+- [ ] `Setup` from `Settings` and back in the app (probe factor, current, inversion
+      stay in the app), with tests
+- [ ] The design in `docs/development.md`
+- [ ] **Stop: the user reviews the interfaces before run 46**
+
+### Run 46: the OWON driver takes `Setup` and moves (phase 3)
+- [ ] `configure` and `configure_stream` take `Setup`; command lists identical
+- [ ] Into `ownoscope-instruments` as `owon_vds`: `vds1022.rs`, the flash, the FPGA
+      image table and its checks (downloading stays in the app), the calibration
+      procedures, block joining from `stream.rs`
+
+### Run 47: the OWON driver behind `Scope` (phase 3)
+- [ ] `Scope` for the VDS1022: starting states (flash, own calibration from the device
+      store, needs firmware), `start`, `poll` (triggered, roll, streaming), force, the
+      multi port and calibration as extras
+- [ ] The quirks move into the driver: samples before the screen, roll lag and junk,
+      settling, the trigger's place in each capture
+- [ ] Driver tests against the fake link with recorded answers; bench
+
+### Run 48: the capture thread on the trait (phase 4)
+- [ ] The capture thread split into a session (connecting, status, firmware,
+      calibration requests) and an engine (capture modes, software trigger, frames,
+      averaging, feeding the stores); the VDS1022 reached only through `Scope`
+- [ ] Bench; the window on the scope
+
+### Run 49: demo and sound input as devices (phase 4)
+- [ ] Demo and sound input implement `Scope`; the separate paths for them in capturing,
+      gapless reading and recording go
+- [ ] Tests; screenshots compared with before
+
+### Run 50: finding devices (phase 4)
+- [ ] Registry, plug-in events from `nusb`, connection strings; the saved source
+      setting carried over
+- [ ] A firmware dialog for any driver's request
+- [ ] `--list-devices`, `--probe [connection]`
+- [ ] Bench; the window on the scope
+
+### Run 51: the core API (phase 5)
+- [ ] Commands, state and events in place of `Shared`; a new frame is an event, not an
+      egui redraw
+- [ ] The window, SCPI server, MCP, the headless commands and the bench use only it
+
+### Run 52: the core crate (phase 5)
+- [ ] `crates/core` (`ownoscope-core`) without egui: session, engine, stores,
+      procedures, settings, virtual devices, the signal toolkit
+- [ ] CLAUDE.md's layout rewritten for the three crates; bench; the window on the scope
+- [ ] **Stop: decide with the user whether phase 6 follows now**
+
+Phase 6 is tested over a real network as well: our own SCPI server (`--scpi
+--network`) or the mock scope run in one of the test machines (CLAUDE.md, "Package
+test machines"), reached from this computer.
+
+### Run 53: SCPI over LAN with a raw socket, and serial (phase 6)
+- [ ] First look for crates with a licence fitting MIT (try omariglol's core, see
+      ARCHITECTURE.md); use one where it holds up
+- [ ] SCPI client: queries, IEEE 488.2 blocks, `*IDN?`, `*OPC?`, error queue, timeouts,
+      reconnecting after the network drops, quirks
+- [ ] Raw socket transport (SCPI over TCP, port 5025 and others) and serial line
+- [ ] The Siglent SDG, the JDS6600 and the test generator moved onto them; tests against
+      our own SCPI server, on this computer and from a test machine; the bench's
+      generator cases
+
+### Run 54: VXI-11, HiSLIP and finding instruments on the LAN (phase 6)
+- [ ] VXI-11 (ONC RPC, port mapper; a crate if one holds up)
+- [ ] HiSLIP (synchronous and asynchronous channel, port 4880; a crate if one holds up)
+- [ ] Finding instruments: mDNS (`_scpi-raw._tcp`, `_lxi._tcp`, `_hislip._tcp`) and the
+      VXI-11 broadcast; the LXI identification page for maker and model
+- [ ] Tested against small servers in the tests; no real VXI-11 or HiSLIP instrument
+      is at hand: add them to "Not yet verified" in CLAUDE.md
+
+### Run 55: USBTMC (phase 6)
+- [ ] A crate for it if one holds up (licence fitting MIT); otherwise USBTMC on `nusb`
+      (Linux's `/dev/usbtmc*` kept as another way), udev and Windows notes
+- [ ] Tested against a fake only: there is no USBTMC device or test board (user,
+      2026-12-06). Add it to "Not yet verified" in CLAUDE.md
+
+### Run 56: a mock SCPI scope over the LAN (phase 6)
+- [ ] A mock SCPI scope, served over a raw socket and VXI-11 (`--mock-scpi-scope`, for
+      development only): identification, block transfer, rounded settings, changes made
+      on the scope itself, a slow network
+- [ ] A reference driver for it, through the registry, tested end to end on this
+      computer and from a test machine
+
+### Run 57: connecting to a network instrument from the window (phase 6)
+- [ ] The source picker lists instruments found on the LAN and takes an address
+      (`host`, `host:port`, the transport chosen or tried); saved as a connection string
+- [ ] Status and errors of a network connection shown (unreachable, refused, slow);
+      the window keeps working while a connection waits
+- [ ] Tried with the mock scope in a test machine; the manual's page on connecting
 
 Virtual machines for trying packages may be downloaded (Ubuntu, Fedora); give them little
 memory, as the FreeBSD one has (see "FreeBSD notes"), or the computer runs out. The
-Ubuntu and Fedora images (`~/.cache/ownoscope-vms/`, 1.4 GB) have served their purpose:
-delete them if the user agrees, and `target/` if wanted.
+Ubuntu and Fedora images (`~/.cache/ownoscope-vms/`, 1.4 GB) are kept for testing SCPI
+over a real network in phase 6; `target/` may be deleted if wanted.
 
 A bug that turns out to be a single freak occurrence is closed, not chased: move it to
 "Closed without a fix" in DONE.md. If it comes back, it gets a new item (decided
@@ -195,10 +319,12 @@ Where to look:
 Left out on purpose: transfer from other makes of scope, and the VDS2052 (this program
 is for the VDS1022).
 
-## Not planned (decided 2026-12-01)
-Other makes of scope as live scopes (the Siglent SDS1204X-E was looked into, and SCPI
-scopes in general): ngscopeclient already covers them, and this program is not going to
-compete with it. The Siglent SDG generator in Bode sweeps stays.
+## Later (decided 2026-12-06)
+Other makes of scope as live scopes. Decided 2026-12-01 not to (ngscopeclient covers
+them); reversed 2026-12-06: runs 43 to 57 make the program ready for them
+([ARCHITECTURE.md](ARCHITECTURE.md)), and a driver for one waits until such a scope is
+at hand. Phase 7 there (more channels, lists from the device, wider samples) comes with
+it.
 
 ## Not planned (decided 2026-12-02)
 Writing CAP or OWON's other formats: their files are read, but there is no backward

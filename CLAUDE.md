@@ -38,6 +38,29 @@ on FreeBSD.
   look before removing anything). `packaging/install.sh` is the one-line install script
   of the release (`docs/development.md` says how to try it)
 
+## Other projects' code
+Nothing is copied from projects read for ideas (sigrok, scopehal, pyvisa-py, FlorentBR
+and the like), whatever their licence, MIT and BSD included: they are read to learn how
+things work, and our code is written by us. Copying needs the user's explicit approval,
+asked for first, naming the code, its source, its licence and why (user, 2026-12-06).
+Using crates as dependencies is fine, if their licence lets the program stay MIT (no
+GPL).
+
+## Architecture
+The program is being rebuilt in layers (runs 43 to 57): front ends on a core without a
+window, the core reaching scopes only through an instrument layer. Plan, target and
+rules: ARCHITECTURE.md. Until it is done, the layout below is the current one.
+
+### Branch `multi`
+All work on the layered architecture happens on the long-lived branch `multi`, so that
+it can be thrown away and `main` stays the VDS1022-only program (user, 2026-12-06):
+- each run's feature branch starts from `multi` and is merged back into `multi`, never
+  into `main`; check out `multi` before starting such a run
+- fixes and small changes to the VDS1022-only program go to `main` as before (their
+  own feature branch, merged into `main`); `main` is then merged into `multi`
+- `multi` is merged into `main` only when the user says so
+- push only when asked, as always
+
 ## Layout
 - `src/vds1022.rs` USB protocol, flash/calibration parsing, FPGA upload, data frames;
   `src/usb.rs` the bulk transfers under it (`nusb`; the system's libusb on FreeBSD and
@@ -292,7 +315,8 @@ unfinished run under **Next up** in TODO.md:
 - commit each item on the run's feature branch as soon as it works, and tick it off in
   TODO.md in that commit, so a session that is cut short loses little
 - finished runs and items then move from TODO.md to DONE.md; TODO.md holds open work only
-- when the run is done, merge into `main`; push only when asked
+- when the run is done, merge into `main`; push only when asked. Runs 43 to 57 (the
+  layered architecture) are the exception: see "Branch `multi`"
 - add results and bench tests to TESTPLAN.md, update the manual in docs/
 - anything a later session needs goes into these files, not only into the chat
 - finish by saying it is a good moment to type `/clear`
