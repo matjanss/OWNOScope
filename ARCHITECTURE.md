@@ -1,6 +1,6 @@
 # Architecture: front ends, core and instruments
 
-**Status: plan, agreed with the user on 2026-12-06. Phase 0 (run 43) done on 2026-12-06.** The work is runs 43
+**Status: plan, agreed with the user on 2026-12-06. Phase 0 (run 43) and phase 1 (run 44) done on 2026-12-06.** The work is runs 43
 to 57 in [TODO.md](TODO.md); this file says what they build towards and why. The
 decisions taken are listed at the end.
 

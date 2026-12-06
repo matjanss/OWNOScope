@@ -35,13 +35,6 @@ identical and the recorded sessions must play back as they did (`tests/data/`, c
 by `cargo test`; run 43 in DONE.md), and the bench is compared case by case with run
 43's baseline (TESTPLAN.md).
 
-### Run 44: workspace (phase 1)
-- [x] Cargo workspace, the app at the root; `crates/instruments`
-      (`ownoscope-instruments`) with `usb` (nusb and libusb, the `libusb` feature
-      passed on) and `Link`
-- [x] CI with `--workspace`; the type checks for Windows, macOS and FreeBSD; a
-      packaging dry run (`packaging/package.sh`, `native.sh`); CLAUDE.md's commands
-
 ### Run 45: the interfaces (phase 2)
 - [ ] `Driver`, `Opening`, `Scope`, `Capabilities` (base and optional groups), `Setup`,
       `Capture`, `Chunk`, `Event`, `Identity`, the device store, `MessageLink`
