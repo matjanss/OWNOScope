@@ -49,8 +49,10 @@ names are taken as addresses (saved as our connection strings).
 - [x] HiSLIP (synchronous and asynchronous channel, port 4880; a crate if one holds up):
       our own (`crates/instruments/src/hislip.rs`), synchronized mode, device clear and
       status byte on the asynchronous channel
-- [ ] Finding instruments: mDNS (`_scpi-raw._tcp`, `_lxi._tcp`, `_hislip._tcp`) and the
+- [x] Finding instruments: mDNS (`_scpi-raw._tcp`, `_lxi._tcp`, `_hislip._tcp`) and the
       VXI-11 broadcast; the LXI identification page for maker and model
+      (`crates/instruments/src/lan.rs`, `--list-devices --network`; `*IDN?` where
+      neither gives a name)
 - [ ] Tested against small servers in the tests; no real VXI-11 or HiSLIP instrument
       is at hand: add them to "Not yet verified" in CLAUDE.md
 
