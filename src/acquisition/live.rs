@@ -4,7 +4,7 @@
 
 use super::engine::Engine;
 use super::*;
-use ownoscope_instruments::scope::{Acquisition, Event, Scope};
+use ownoscope_instruments::scope::{Acquisition, Capabilities, Event, Scope};
 
 /// Samples kept for making what the screen shows.
 const KEPT: usize = 4 * ADC_SIZE;
@@ -15,12 +15,12 @@ const PICTURE: Duration = Duration::from_millis(25);
 const AUTO_SCREENS: usize = 2;
 const AUTO_SECONDS: f64 = 0.1;
 
-/// Whether these settings can be read without gaps. What only the scope can trigger
-/// on, and each channel on its own, are left to ordinary captures. Roll mode triggers
-/// in the program anyway.
-pub(super) fn can(s: &Settings) -> bool {
+/// Whether these settings can be read without gaps from a device that can do this.
+/// What only the scope can trigger on, and each channel on its own, are left to
+/// ordinary captures. Roll mode triggers in the program anyway.
+pub(super) fn can(s: &Settings, device: &Capabilities) -> bool {
     let by_scope = s.trigger.external || s.trigger.kind == TrigKind::Video;
-    s.source != SourcePref::Sound && (s.roll() || s.sample_rate() <= stream::MOST_RATE && !by_scope && !s.alternating())
+    device.streaming.is_some() && (s.roll() || s.sample_rate() <= stream::MOST_RATE && !by_scope && !s.alternating())
 }
 
 /// A change of any of these begins reading anew.
@@ -28,20 +28,17 @@ pub(super) fn can(s: &Settings) -> bool {
 struct Key {
     roll: engine::RollKey,
     multi: MultiOut,
-    scope: bool,
+    source: SourceKind,
 }
 
 pub(super) struct Live {
     key: Key,
-    started: Instant,
     /// The newest converter readings.
     ring: [Vec<i8>; 2],
     /// Samples counted since the beginning, missing ones too; the ring ends here.
     end: u64,
     /// The frequencies of the scope's hardware counter, from the newest blocks.
     hw_freq: [Option<f64>; 2],
-    /// Samples of the demo signal made so far.
-    made: u64,
     /// The trigger and its place on screen that the following was set up for.
     watching: Option<(TriggerSettings, f64)>,
     /// First sample a trigger may be at.
@@ -55,14 +52,12 @@ pub(super) struct Live {
 }
 
 impl Live {
-    fn new(key: Key, now: Instant) -> Live {
+    fn new(key: Key) -> Live {
         Live {
             key,
-            started: now,
             ring: Default::default(),
             end: 0,
             hw_freq: [None, None],
-            made: 0,
             watching: None,
             armed: 0,
             held: false,
@@ -104,19 +99,15 @@ impl Engine {
         &mut self,
         s: &Settings,
         generation: u64,
-        scope: Option<&mut (dyn Scope + 'static)>,
+        scope: &mut (dyn Scope + 'static),
     ) -> Result<(), String> {
-        let mut scope = scope.filter(|_| s.source != SourcePref::Demo);
-        let from_scope = scope.is_some();
-        let key = Key { roll: engine::RollKey::of(s), multi: s.multi, scope: from_scope };
+        let source = self.source;
+        let key = Key { roll: engine::RollKey::of(s), multi: s.multi, source };
         // A scope set up for something else meanwhile has to be set up again.
-        let again = from_scope && self.scope_gen == 0;
-        if again || self.live.as_ref().is_none_or(|l| l.key != key) {
-            if let Some(scope) = scope.as_deref_mut() {
-                self.set_up(scope, s, &crate::setup::streaming(s, s.peak()), Acquisition::Stream)?;
-            }
+        if self.scope_gen == 0 || self.live.as_ref().is_none_or(|l| l.key != key) {
+            self.set_up(scope, s, &crate::setup::streaming(s, s.peak()), Acquisition::Stream)?;
             self.shared.timeline.lock().unwrap().cut();
-            self.live = Some(Box::new(Live::new(key, self.clock.now())));
+            self.live = Some(Box::new(Live::new(key)));
             self.roll = s.roll().then(|| engine::Roll::new(s, self.clock.now()));
             self.averager.reset();
         }
@@ -127,35 +118,14 @@ impl Engine {
 
         let Some(live) = &mut self.live else { return Ok(()) };
         let rate = s.sample_rate();
-        let ch: [Option<Vec<i8>>; 2];
-        let lost;
-        if let Some(scope) = scope {
-            let Event::Chunk(chunk) = scope.poll(Duration::from_millis(5)).map_err(session::text)? else {
-                self.clock.sleep(Duration::from_millis(5));
-                return Ok(());
-            };
-            live.hw_freq = std::array::from_fn(|c| chunk.frequency.get(c).copied().flatten());
-            // Samples the scope missed lie between the end of the last chunk and this one.
-            lost = chunk.start().saturating_sub(live.end);
-            ch = engine::counts(&chunk.channels);
-        } else {
-            let taken = (self.clock.since(live.started).as_secs_f64() * rate) as u64;
-            let due = taken - live.made;
-            // As the scope would: only so much is held.
-            let new = due.min(ROLL_SAMPLES as u64);
-            lost = due - new;
-            let [a, b] = match s.roll() {
-                true => self.demo.roll(s, taken - new, new as usize),
-                false => {
-                    let scene = *self.shared.demo_scene.lock().unwrap();
-                    self.demo.stream(s, scene, taken - new, new as usize)
-                }
-            };
-            ch = [(0, a), (1, b)]
-                .map(|(c, d)| s.ch[c].on.then(|| d.iter().map(|&v| s.ch[c].counts(v as f64)).collect()));
-            live.made = taken;
-        }
-        let source = if from_scope { SourceKind::Scope } else { SourceKind::Demo };
+        let Event::Chunk(chunk) = scope.poll(Duration::from_millis(5)).map_err(session::text)? else {
+            self.clock.sleep(Duration::from_millis(5));
+            return Ok(());
+        };
+        live.hw_freq = std::array::from_fn(|c| chunk.frequency.get(c).copied().flatten());
+        // Samples the scope missed lie between the end of the last chunk and this one.
+        let lost = chunk.start().saturating_sub(live.end);
+        let ch = engine::counts(&chunk.channels);
         let new = [ch[0].as_deref(), ch[1].as_deref()];
         live.add(new, lost);
         if self.shared.charge_on.load(Ordering::Relaxed) {
@@ -317,16 +287,21 @@ mod tests {
 
     #[test]
     fn only_what_the_program_can_trigger_is_read_without_gaps() {
+        let mut device = ownoscope_instruments::owon_vds::device::capabilities(5);
+        let can = |s: &Settings, device: &Capabilities| super::can(s, device);
         let mut s = demo(5e-3, TrigMode::Auto, 1.0);
-        assert!(can(&s));
+        assert!(can(&s, &device));
         s.tdiv_idx = nearest_tdiv(2e-3);
-        assert!(!can(&s));
+        assert!(!can(&s, &device));
         s.tdiv_idx = nearest_tdiv(5e-3);
         s.trigger.external = true;
-        assert!(!can(&s));
+        assert!(!can(&s, &device));
         // Roll mode triggers in the program anyway.
         s.tdiv_idx = nearest_tdiv(1.0);
-        assert!(can(&s));
+        assert!(can(&s, &device));
+        // Not from a device that does not stream, such as the sound input.
+        device.streaming = None;
+        assert!(!can(&s, &device));
     }
 
     #[test]

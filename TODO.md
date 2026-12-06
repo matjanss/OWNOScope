@@ -36,7 +36,7 @@ by `cargo test`; run 43 in DONE.md), and the bench is compared case by case with
 43's baseline (TESTPLAN.md).
 
 ### Run 49: demo and sound input as devices (phase 4)
-- [ ] Demo and sound input implement `Scope`; the separate paths for them in capturing,
+- [x] Demo and sound input implement `Scope`; the separate paths for them in capturing,
       gapless reading and recording go
 - [ ] Tests; screenshots compared with before
 

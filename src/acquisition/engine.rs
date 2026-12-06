@@ -1,8 +1,8 @@
 //! The engine: capturing from whatever the session has opened. Triggered captures,
 //! roll mode, reading without gaps and recording, through the `Scope` interface;
 //! the software trigger, frames, averaging and feeding the stores. It does not know
-//! how the scope was found or which make it is. The demo signal and the sound input
-//! still have their own paths here (run 49 makes them devices).
+//! how the scope was found or which make it is: the demo signal and the sound input
+//! are devices too (`demo::scope`, `sound::scope`).
 
 use super::*;
 use ownoscope_instruments::scope::{Acquisition, Event, PortOut, Samples, Scope, Setup};
@@ -67,10 +67,9 @@ pub(super) struct Taping {
     key: RollKey,
     /// The settings it began with.
     settings: Settings,
-    /// The scope is the source; otherwise the demo signal.
-    scope: bool,
-    started: Instant,
-    /// Samples of the demo signal made so far, or of the scope counted so far.
+    /// The device it comes from.
+    source: SourceKind,
+    /// Samples the device has counted so far.
     made: u64,
     /// The scope's newest samples, for the screen; emptied at a gap.
     newest: [Vec<i8>; 2],
@@ -85,7 +84,8 @@ pub(super) struct Engine {
     pub(super) ctx: egui::Context,
     /// What time and pauses go by: the system's, or a test's.
     pub(super) clock: Arc<dyn Clock>,
-    pub(super) demo: Demo,
+    /// What the device the session opened is.
+    pub(super) source: SourceKind,
     /// The settings generation the scope was last set up for; 0 to set it up afresh.
     pub(super) scope_gen: u64,
     pub(super) seq: u64,
@@ -113,21 +113,17 @@ pub(super) struct Engine {
     pub(super) taping: Option<Box<Taping>>,
     /// A recording failed in a way that means the scope is to be opened again.
     pub(super) scope_failed: bool,
-    /// The sound input, while it is the signal.
-    pub(super) sound: Option<crate::sound::Recorder>,
-    /// Samples the sound input had given at the last capture made of them.
-    pub(super) heard: u64,
-    /// When the sound input last failed to start.
-    pub(super) sound_failed: Option<Instant>,
     /// Reading without gaps, for the scrollback.
     pub(super) live: Option<Box<live::Live>>,
 }
 
-/// A channel's samples as the scope gave them, as values at the probe tip.
+/// A channel's samples as the scope gave them, as values at the probe tip: the
+/// samples' own scale, then the probe, the current display and the inversion.
 pub(super) fn values(s: &Settings, channels: &[Option<Samples>]) -> [Option<Vec<f32>>; 2] {
     std::array::from_fn(|c| {
         let d = channels.get(c)?.as_ref()?;
-        Some(d.raw.iter().map(|&x| s.ch[c].volts(x as f64) as f32).collect())
+        let scale = s.ch[c].sign() * s.ch[c].scale();
+        Some(d.raw.iter().map(|&x| ((x as f64 * d.volts_per_step + d.volts_at_zero) * scale) as f32).collect())
     })
 }
 
@@ -143,7 +139,7 @@ impl Engine {
             shared,
             ctx,
             clock,
-            demo: Demo::new(),
+            source: SourceKind::Scope,
             scope_gen: 0,
             seq: 0,
             averager: Averager::default(),
@@ -158,9 +154,6 @@ impl Engine {
             beeped: None,
             taping: None,
             scope_failed: false,
-            sound: None,
-            heard: 0,
-            sound_failed: None,
             live: None,
         }
     }
@@ -189,16 +182,12 @@ impl Engine {
         if !s.running || s.trigger.mode == TrigMode::Auto {
             self.cancel_force |= std::mem::take(&mut self.forcing);
         }
-        // Nothing is recorded unless it is shown.
-        if s.source != SourcePref::Sound || !s.running {
-            self.sound = None;
-        }
         (s, generation)
     }
 
-    /// The session has opened a scope: it is set up afresh.
-    pub(super) fn opened(&mut self) {
-        (self.scope_gen, self.roll, self.port_high) = (0, None, false);
+    /// The session has opened a device: it is set up afresh.
+    pub(super) fn opened(&mut self, source: SourceKind) {
+        (self.scope_gen, self.roll, self.port_high, self.source) = (0, None, false, source);
     }
 
     /// The session has had the whole scope (a calibration): it is set up afresh, and
@@ -251,8 +240,8 @@ impl Engine {
     }
 
     /// Whether to read without gaps now. Leaving it, the scope is set up afresh.
-    pub(super) fn live_wanted(&mut self, s: &Settings) -> bool {
-        let live = self.shared.scrollback.load(Ordering::Relaxed) && live::can(s);
+    pub(super) fn live_wanted(&mut self, s: &Settings, scope: &dyn Scope) -> bool {
+        let live = self.shared.scrollback.load(Ordering::Relaxed) && live::can(s, scope.capabilities());
         if !live && self.live.take().is_some() {
             (self.scope_gen, self.roll) = (0, None);
         }
@@ -268,7 +257,7 @@ impl Engine {
         live: bool,
     ) -> Result<(), String> {
         let done = match live {
-            true => self.live_step(s, generation, Some(scope)),
+            true => self.live_step(s, generation, scope),
             false => self.scope_step(scope, s, generation),
         };
         if let Err(e) = &done {
@@ -276,17 +265,6 @@ impl Engine {
             self.charge(Charge::pause);
         }
         done
-    }
-
-    /// Capture from the demo signal.
-    pub(super) fn capture_demo(&mut self, s: &Settings, generation: u64, live: bool) {
-        if !live {
-            return self.demo_step(s);
-        }
-        // Only the scope can fail.
-        if let Err(e) = self.live_step(s, generation, None) {
-            self.shared.log(format!("error: {e}"));
-        }
     }
 
     /// Set the scope up and start it.
@@ -638,12 +616,11 @@ impl Engine {
             _ => return false,
         }
         let Some(taping) = &self.taping else { return false };
-        let from_scope = scope.is_some() && s.source != SourcePref::Demo;
         let why = if !s.running {
             Some("the scope was stopped")
         } else if RollKey::of(s) != taping.key {
             Some("the timebase or a channel was changed")
-        } else if taping.scope != from_scope {
+        } else if scope.is_none() || taping.source != self.source {
             Some("the signal's source changed")
         } else {
             None
@@ -687,30 +664,26 @@ impl Engine {
         if !s.running {
             return Err("the scope is stopped".into());
         }
-        if s.source == SourcePref::Sound {
-            return Err("the sound input is not recorded this way: use a sound recorder".into());
+        let Some(scope) = scope else { return Err("no scope is connected".into()) };
+        if scope.capabilities().streaming.is_none() {
+            return Err(match self.source {
+                SourceKind::Sound => "the sound input is not recorded this way: use a sound recorder".into(),
+                _ => "this scope cannot hand out every sample".into(),
+            });
         }
         if rate > stream::MOST_RATE {
             return Err("too fast to keep up with: choose 5 ms/div or slower".into());
         }
-        let scope = scope.filter(|_| s.source != SourcePref::Demo);
-        if scope.is_none() && s.source == SourcePref::Scope {
-            return Err("no scope is connected".into());
-        }
         let columns: Vec<String> =
             (0..2).filter(|&c| s.ch[c].on).map(|c| format!("ch{}_{}", c + 1, s.ch[c].unit())).collect();
         let recording = stream::Recording::create(path, rate, &columns)?;
-        let from_scope = scope.is_some();
-        if let Some(scope) = scope {
-            self.set_up(scope, s, &crate::setup::streaming(s, false), Acquisition::Stream)?;
-        }
+        self.set_up(scope, s, &crate::setup::streaming(s, false), Acquisition::Stream)?;
         self.shared.log(format!("recording every sample to {}", path.display()));
         Ok(Taping {
             recording,
             key: RollKey::of(s),
             settings: *s,
-            scope: from_scope,
-            started: self.clock.now(),
+            source: self.source,
             made: 0,
             newest: Default::default(),
             limit: seconds.map(|t| (t * rate).round().max(1.0) as u64),
@@ -724,39 +697,25 @@ impl Engine {
         let Some(t) = &mut self.taping else { return Ok(false) };
         let s = t.settings;
         let rate = s.sample_rate();
-        let seen: [Option<Vec<f32>>; 2];
-        let (new, lost, gap);
-        if t.scope {
-            let scope = scope.ok_or("the scope is gone")?;
-            let Event::Chunk(chunk) = scope.poll(Duration::from_millis(5)).map_err(text)? else {
-                self.clock.sleep(Duration::from_millis(5));
-                return Ok(false);
-            };
-            new = chunk.len();
-            lost = chunk.start().saturating_sub(t.made);
-            gap = lost > 0;
-            t.made = chunk.end;
-            // The screen is shown the newest samples, not only those new now.
-            for (c, d) in counts(&chunk.channels).into_iter().enumerate() {
-                let kept = &mut t.newest[c];
-                if gap {
-                    kept.clear();
-                }
-                kept.extend(d.unwrap_or_default());
-                kept.drain(..kept.len().saturating_sub(ROLL_SAMPLES));
+        let scope = scope.ok_or("the scope is gone")?;
+        let Event::Chunk(chunk) = scope.poll(Duration::from_millis(5)).map_err(text)? else {
+            self.clock.sleep(Duration::from_millis(5));
+            return Ok(false);
+        };
+        let new = chunk.len();
+        let lost = chunk.start().saturating_sub(t.made);
+        let gap = lost > 0;
+        t.made = chunk.end;
+        // The screen is shown the newest samples, not only those new now.
+        for (c, d) in counts(&chunk.channels).into_iter().enumerate() {
+            let kept = &mut t.newest[c];
+            if gap {
+                kept.clear();
             }
-            seen = std::array::from_fn(|c| s.ch[c].on.then(|| to_values(&s, c, &t.newest[c])));
-        } else {
-            let taken = (self.clock.since(t.started).as_secs_f64() * rate) as u64;
-            let due = taken - t.made;
-            // As the scope would: only so much is held.
-            new = due.min(ROLL_SAMPLES as u64) as usize;
-            (lost, gap) = (due - new as u64, due > new as u64);
-            let shown = taken.min(ROLL_SAMPLES as u64);
-            let [a, b] = self.demo.roll(&s, taken - shown, shown as usize);
-            seen = [s.ch[0].on.then_some(a), s.ch[1].on.then_some(b)];
-            t.made = taken;
+            kept.extend(d.unwrap_or_default());
+            kept.drain(..kept.len().saturating_sub(ROLL_SAMPLES));
         }
+        let seen: [Option<Vec<f32>>; 2] = std::array::from_fn(|c| s.ch[c].on.then(|| to_values(&s, c, &t.newest[c])));
         // Not beyond the length asked for.
         let left = t.limit.map(|l| l.saturating_sub(t.recording.progress.samples + t.recording.progress.lost));
         let take = left.map_or(new as u64, |l| l.saturating_sub(lost).min(new as u64)) as usize;
@@ -765,13 +724,19 @@ impl Engine {
                 let d = seen[c].as_ref()?;
                 Some(d[d.len().saturating_sub(new)..].iter().map(|&v| s.ch[c].counts(v as f64)).collect())
             });
-            let source = if t.scope { SourceKind::Scope } else { SourceKind::Demo };
             let counts = [counts[0].as_deref(), counts[1].as_deref()];
             let corrections = self.shared.corrections.lock().unwrap().clone();
-            self.shared.timeline.lock().unwrap().add_stream(&s, source, &corrections, counts, lost, self.clock.unix());
+            self.shared.timeline.lock().unwrap().add_stream(
+                &s,
+                t.source,
+                &corrections,
+                counts,
+                lost,
+                self.clock.unix(),
+            );
         }
         let fresh = seen.each_ref().map(|d| d.as_ref().map(|d| &d[d.len().saturating_sub(new)..]));
-        let source = if t.scope { SourceKind::Scope } else { SourceKind::Demo };
+        let source = t.source;
         if self.shared.charge_on.load(Ordering::Relaxed) {
             self.shared.charge.lock().unwrap().add_stream(&s, source, fresh, lost, self.clock.unix());
         }
@@ -817,10 +782,7 @@ impl Engine {
             hw_freq: [None, None],
             triggered: false,
             rolling: true,
-            source: match self.taping.as_ref().is_some_and(|t| t.scope) {
-                true => SourceKind::Scope,
-                false => SourceKind::Demo,
-            },
+            source: self.taping.as_ref().map_or(self.source, |t| t.source),
             seq: self.seq,
             time: self.clock.unix(),
             settings: *s,
@@ -853,117 +815,6 @@ impl Engine {
         self.set_record(state);
     }
 
-    pub(super) fn demo_roll_step(&mut self, s: &Settings) {
-        let key = RollKey::of(s);
-        if self.roll.as_ref().is_none_or(|r| r.key != key) {
-            self.roll = Some(Roll::new(s, self.clock.now()));
-        }
-        let (taken, now) = self.roll.as_ref().unwrap().progress(s, self.clock.now());
-        let len = taken.min(ROLL_SAMPLES as u64);
-        let [a, b] = self.demo.roll(s, taken - len, len as usize);
-        let ch = [s.ch[0].on.then_some(a), s.ch[1].on.then_some(b)];
-        if let Some(f) = self.roll_frame(s, ch, now, SourceKind::Demo) {
-            self.publish(f);
-        }
-        self.clock.sleep(roll_pause(s));
-    }
-
-    /// A capture of what the sound input has delivered, at the rate of the timebase.
-    pub(super) fn sound_step(&mut self, s: &Settings) {
-        if self.sound.is_none() {
-            // Not again at once after a failure.
-            if self.sound_failed.is_some_and(|t| self.clock.since(t) < Duration::from_millis(1500)) {
-                self.clock.sleep(Duration::from_millis(50));
-                return;
-            }
-            match crate::sound::Recorder::start() {
-                Ok(r) => {
-                    self.shared.log("recording from the sound input");
-                    (self.sound, self.heard, self.roll) = (Some(r), 0, None);
-                    self.shared.set_status(Status::Sound);
-                }
-                Err(e) => {
-                    self.shared.log(format!("sound input: {e}"));
-                    self.shared.set_status(Status::Error(e));
-                    self.sound_failed = Some(self.clock.now());
-                    return;
-                }
-            }
-        }
-        let Some(recorder) = &mut self.sound else { return };
-        if !recorder.alive() {
-            let e = "the sound input stopped: is there one, and may the program use it?";
-            self.shared.log(e);
-            self.shared.set_status(Status::Error(e.into()));
-            (self.sound, self.sound_failed) = (None, Some(self.clock.now()));
-            return;
-        }
-        let n = s.screen_samples();
-        let wanted = if s.roll() { ROLL_SAMPLES } else { n * 2 + 64 };
-        let sound = (wanted as f64 / s.sample_rate() * crate::sound::RATE).ceil() as usize + 2;
-        let (samples, total) = recorder.newest(sound);
-        // Something new, and in a triggered capture enough to fill the record.
-        if total == self.heard || (!s.roll() && samples.len() < sound) {
-            self.shared.waiting.store(!s.roll(), Ordering::Relaxed);
-            self.clock.sleep(Duration::from_millis(15));
-            return;
-        }
-        self.heard = total;
-        let have = if s.roll() {
-            ((samples.len() as f64 / crate::sound::RATE * s.sample_rate()) as usize).min(wanted)
-        } else {
-            wanted
-        };
-        let [a, b] = crate::sound::resample(&samples, s.sample_rate(), have);
-        let mut ch = [s.ch[0].on.then_some(a), s.ch[1].on.then_some(b)];
-        for (c, d) in ch.iter_mut().enumerate() {
-            if let Some(d) = d.as_mut().filter(|_| s.ch[c].invert) {
-                d.iter_mut().for_each(|v| *v = -*v);
-            }
-        }
-        if s.roll() {
-            let now = total as f64 / crate::sound::RATE;
-            if let Some(f) = self.roll_frame(s, ch, now, SourceKind::Sound) {
-                self.publish(f);
-            }
-        } else {
-            let expected = n as f64 * 0.5 + s.hpos * n as f64;
-            match self.make_frame(s, ch, expected, SourceKind::Sound, None) {
-                Some(f) => {
-                    self.shared.waiting.store(false, Ordering::Relaxed);
-                    self.publish(f);
-                }
-                None => self.shared.waiting.store(true, Ordering::Relaxed),
-            }
-        }
-        self.clock.sleep(Duration::from_millis(30));
-    }
-
-    pub(super) fn demo_step(&mut self, s: &Settings) {
-        if s.roll() {
-            return self.demo_roll_step(s);
-        }
-        let start = self.clock.now();
-        let n = s.screen_samples();
-        let expected = n as f64 * 0.5 + s.hpos * n as f64;
-        let scene = *self.shared.demo_scene.lock().unwrap();
-        let [a, b] = self.demo.capture(s, n * 2 + 64, scene, expected);
-        let ch = [s.ch[0].on.then_some(a), s.ch[1].on.then_some(b)];
-        match self.make_frame(s, ch, expected, SourceKind::Demo, None) {
-            Some(f) => {
-                self.shared.waiting.store(false, Ordering::Relaxed);
-                self.publish(f);
-            }
-            None => self.shared.waiting.store(true, Ordering::Relaxed),
-        }
-        // Pace like a real capture: at least the acquisition time, ~40 fps max.
-        let capture_time = Duration::from_secs_f64((HDIVS * s.tdiv()).min(2.0));
-        let wait = capture_time.max(Duration::from_millis(25));
-        if let Some(rest) = wait.checked_sub(self.clock.since(start)) {
-            self.clock.sleep(rest);
-        }
-    }
-
     pub(super) fn scope_roll_step(
         &mut self,
         scope: &mut dyn Scope,
@@ -986,7 +837,7 @@ impl Engine {
         let ch = values(s, &chunk.channels);
         // The last sample is the one just taken.
         let (_, now) = self.roll.as_ref().unwrap().progress(s, self.clock.now());
-        if let Some(f) = self.roll_frame(s, ch, now, SourceKind::Scope) {
+        if let Some(f) = self.roll_frame(s, ch, now, self.source) {
             self.publish(f);
         }
         self.clock.sleep(roll_pause(s));
@@ -1031,7 +882,7 @@ impl Engine {
             .map(|t| t.iter().enumerate().fold(0, |bits, (c, &on)| bits | (on as u32) << c));
         let ch = values(s, &capture.channels);
         let hw_freq = std::array::from_fn(|c| capture.frequency.get(c).copied().flatten());
-        match self.make_frame(s, ch, capture.trigger_at, SourceKind::Scope, seen) {
+        match self.make_frame(s, ch, capture.trigger_at, self.source, seen) {
             Some(mut f) => {
                 f.hw_freq = hw_freq;
                 self.shared.waiting.store(false, Ordering::Relaxed);
@@ -1092,7 +943,18 @@ mod tests {
             // Lined up on the trigger: the sine rises through 0 V at 0 s.
             let (v, dt) = (f.value_at(f.ch[0].as_ref().unwrap(), 0.0).unwrap(), f.dt);
             assert!(v.abs() < 0.1, "{mode:?}: {v} V at the trigger");
-            assert!(f.value_at(f.ch[0].as_ref().unwrap(), 10.0 * dt).unwrap() > v, "{mode:?}");
+            eprintln!("DBG {:?}", {
+                let c = (-f.t0 / f.dt) as usize;
+                (
+                    c,
+                    f.dt,
+                    f.settings.ch[0].probe,
+                    f.settings.ch[0].vdiv(),
+                    f.ch[0].as_ref().unwrap()[c - 3..c + 12].to_vec(),
+                )
+            });
+            // A 1 kHz sine moves less than a step in a few samples.
+            assert!(f.value_at(f.ch[0].as_ref().unwrap(), 100.0 * dt).unwrap() > v + 0.1, "{mode:?}");
             assert!(shared.frames.load(Ordering::Relaxed) > 3, "{mode:?}");
             assert!(r.session.scope.is_some());
         }
@@ -1207,5 +1069,83 @@ mod tests {
         r.session.failed("USB gone".into());
         assert!(r.session.scope.is_none());
         assert_eq!(*shared.status.lock().unwrap(), Status::Connecting);
+    }
+
+    /// The capture thread with the demo signal, on a clock of its own.
+    fn with_demo(s: Settings) -> (Arc<Shared>, Runner, Arc<Stepping>) {
+        let clock = Stepping::new(0.0);
+        let shared = Shared::new(Settings { source: SourcePref::Demo, ..s }, None);
+        let r = Runner::with_clock(shared.clone(), egui::Context::default(), clock.clone());
+        (shared, r, clock)
+    }
+
+    #[test]
+    fn the_demo_signal_is_a_device_the_session_opens() {
+        let mut s = settings(200e-6, TrigMode::Normal);
+        s.trigger.level = 1.65;
+        let (shared, mut r, _) = with_demo(s);
+        steps(&mut r, 10);
+        assert_eq!(r.session.kind, SourceKind::Demo);
+        assert!(r.session.scope.is_some() && !r.session.has_scope());
+        assert_eq!(*shared.status.lock().unwrap(), Status::Demo);
+        let f = latest(&shared).expect("a capture");
+        assert!(f.triggered && f.source == SourceKind::Demo);
+        // The demo's CH1 rises through the trigger level at the trigger.
+        let ch1 = f.ch[0].as_ref().unwrap();
+        assert!(f.value_at(ch1, -20.0 * f.dt).unwrap() < 0.5 && f.value_at(ch1, 20.0 * f.dt).unwrap() > 2.8);
+        // It has no calibration.
+        *shared.calibration.lock().unwrap() = CalState::Start;
+        r.step();
+        assert_eq!(*shared.calibration.lock().unwrap(), CalState::Failed("no scope is connected".into()));
+    }
+
+    #[test]
+    fn the_demo_signal_is_recorded_like_the_scope() {
+        let (shared, mut r, clock) = with_demo(settings(5e-3, TrigMode::Auto));
+        let path = std::env::temp_dir().join(format!("ownoscope-demo-{}.csv", std::process::id()));
+        *shared.record.lock().unwrap() = RecordState::Start(path.clone(), Some(0.5));
+        while clock.passed() < Duration::from_secs(1) {
+            r.step();
+        }
+        let state = shared.record.lock().unwrap().clone();
+        let _ = std::fs::remove_file(&path);
+        // 0.5 s at 100 kS/s.
+        assert!(matches!(&state, RecordState::Done(text) if text.contains("50000")), "{state:?}");
+    }
+
+    #[test]
+    fn the_sound_input_is_captured_like_a_scope() {
+        let clock = Stepping::new(0.0);
+        let mut s = settings(1e-3, TrigMode::Normal);
+        (s.source, s.ch[1].on, s.trigger.level) = (SourcePref::Sound, true, 0.0);
+        s.ch[1].invert = true;
+        let shared = Shared::new(s, None);
+        shared.scrollback.store(true, Ordering::Relaxed);
+        let mut r = Runner::with_clock(shared.clone(), egui::Context::default(), clock.clone());
+        let (input, dead) = crate::sound::scope::tests::tone(&clock);
+        r.session.scope = Some(Box::new(crate::sound::scope::SoundScope::on(input, clock.clone())));
+        (r.session.kind, r.engine.source) = (SourceKind::Sound, SourceKind::Sound);
+        while clock.passed() < Duration::from_millis(500) {
+            r.step();
+        }
+        // Not read without gaps: the sound input does not stream.
+        assert!(r.engine.live.is_none());
+        let f = latest(&shared).expect("a capture");
+        assert!(f.triggered && f.source == SourceKind::Sound);
+        let (ch1, ch2) = (f.ch[0].as_ref().unwrap(), f.ch[1].as_ref().unwrap());
+        // Half full scale, rising through 0 V at the trigger; CH2 a quarter, inverted
+        // twice.
+        assert!(f.value_at(ch1, 0.0).unwrap().abs() < 0.02);
+        assert!((ch1.iter().fold(0.0f32, |a, &b| a.max(b)) - 0.5).abs() < 0.01);
+        assert!(f.value_at(ch2, 50e-6).unwrap() > 0.0);
+        // It is not recorded this way.
+        *shared.record.lock().unwrap() = RecordState::Start(std::env::temp_dir().join("never.csv"), None);
+        r.step();
+        assert!(matches!(&*shared.record.lock().unwrap(), RecordState::Failed(e) if e.contains("sound recorder")));
+        // A recorder that stops lets the sound input go, and says why.
+        *dead.lock().unwrap() = true;
+        steps(&mut r, 3);
+        assert!(r.session.scope.is_none());
+        assert!(matches!(&*shared.status.lock().unwrap(), Status::Error(e) if e.contains("sound input stopped")));
     }
 }

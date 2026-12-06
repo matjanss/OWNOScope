@@ -1,4 +1,5 @@
-//! The session: having a scope. It looks for one, opens it through its driver (with
+//! The session: having a scope, or the demo signal or the sound input in its place
+//! (`SourcePref`). It looks for a scope, opens it through its driver (with
 //! the FPGA image and the calibration kept for it), keeps the status, carries out
 //! calibration requests and lets the scope go when it fails. While the engine
 //! captures it does nothing, unless something goes wrong or a request needs the whole
@@ -52,40 +53,121 @@ pub(super) struct Session {
     shared: Arc<Shared>,
     ctx: egui::Context,
     clock: Arc<dyn Clock>,
-    /// The scope that is open.
+    /// The device that is open: the scope, the demo signal or the sound input.
     pub(super) scope: Option<Box<dyn Scope>>,
+    /// Which of them it is.
+    pub(super) kind: SourceKind,
     /// Waiting for the FPGA image of this board generation.
     pub(super) need_firmware: Option<u32>,
     last_search: Option<Instant>,
     opening: Opening,
+    /// When the sound input last failed to start.
+    sound_failed: Option<Instant>,
 }
 
 impl Session {
     pub(super) fn new(shared: Arc<Shared>, ctx: egui::Context, clock: Arc<dyn Clock>) -> Session {
-        Session { shared, ctx, clock, scope: None, need_firmware: None, last_search: None, opening: Opening::default() }
+        Session {
+            shared,
+            ctx,
+            clock,
+            scope: None,
+            kind: SourceKind::Scope,
+            need_firmware: None,
+            last_search: None,
+            opening: Opening::default(),
+            sound_failed: None,
+        }
     }
 
-    /// Open or let go of the scope as the settings and requests say. True when a scope
-    /// was opened: the engine sets it up afresh.
+    /// Whether a real scope is open, not the demo signal or the sound input.
+    pub(super) fn has_scope(&self) -> bool {
+        self.scope.is_some() && self.kind == SourceKind::Scope
+    }
+
+    /// Open or let go of a device as the settings and requests say. True when one was
+    /// opened: the engine sets it up afresh.
     pub(super) fn step(&mut self, s: &Settings) -> bool {
         if self.shared.reconnect.swap(false, Ordering::Relaxed) {
-            self.scope = None;
+            if self.kind == SourceKind::Scope {
+                self.scope = None;
+            }
             self.need_firmware = None;
             self.last_search = None;
         }
-        if matches!(s.source, SourcePref::Demo | SourcePref::Sound) {
+        match s.source {
+            SourcePref::Demo => {
+                self.need_firmware = None;
+                self.demo()
+            }
+            SourcePref::Sound => {
+                self.need_firmware = None;
+                self.sound(s)
+            }
+            SourcePref::Scope => {
+                if self.kind != SourceKind::Scope {
+                    self.scope = None;
+                }
+                self.scope.is_none() && self.try_connect()
+            }
+            // The scope when there is one, otherwise the demo signal.
+            SourcePref::Auto => !self.has_scope() && (self.try_connect() || self.demo()),
+        }
+    }
+
+    /// Show the demo signal. True when it was opened now.
+    fn demo(&mut self) -> bool {
+        // Unless there is something to say about the scope.
+        if !matches!(*self.shared.status.lock().unwrap(), Status::Error(_) | Status::NeedFirmware(_) | Status::Demo) {
+            self.shared.set_status(Status::Demo);
+        }
+        if self.scope.is_some() && self.kind == SourceKind::Demo {
+            return false;
+        }
+        let scene = self.shared.demo_scene.clone();
+        self.scope = Some(Box::new(crate::demo::scope::DemoScope::new(scene, self.clock.clone())));
+        self.kind = SourceKind::Demo;
+        true
+    }
+
+    /// Listen to the sound input while it is shown. True when it was opened now.
+    fn sound(&mut self, s: &Settings) -> bool {
+        let open = self.scope.is_some() && self.kind == SourceKind::Sound;
+        // Nothing is recorded unless it is shown.
+        if !s.running || !open {
             self.scope = None;
-            self.need_firmware = None;
-            false
-        } else if self.scope.is_none() {
-            self.try_connect()
-        } else {
-            false
+        }
+        if !s.running || open {
+            return false;
+        }
+        // Not again at once after a failure.
+        if self.sound_failed.is_some_and(|t| self.clock.since(t) < SEARCH_EVERY) {
+            return false;
+        }
+        match crate::sound::scope::SoundScope::open(self.clock.clone()) {
+            Ok(sound) => {
+                self.shared.log("recording from the sound input");
+                self.shared.set_status(Status::Sound);
+                (self.scope, self.kind) = (Some(Box::new(sound) as Box<dyn Scope>), SourceKind::Sound);
+                true
+            }
+            Err(e) => {
+                self.shared.log(format!("sound input: {e}"));
+                self.shared.set_status(Status::Error(e));
+                self.sound_failed = Some(self.clock.now());
+                false
+            }
         }
     }
 
     /// The scope failed while capturing: report it, or open it once more first.
     pub(super) fn failed(&mut self, e: String) {
+        if self.kind != SourceKind::Scope {
+            self.shared.set_status(Status::Error(e));
+            self.sound_failed = Some(self.clock.now());
+            self.scope = None;
+            return;
+        }
         if self.opening.again(self.clock.now()) {
             self.shared.log("opening the scope again");
             self.shared.set_status(Status::Connecting);
@@ -172,7 +254,7 @@ impl Session {
                 let own = scope.calibration().is_some_and(|c| c.own_values());
                 self.shared.own_calibration.store(own, Ordering::Relaxed);
                 self.opening.opened = Some(self.clock.now());
-                self.scope = Some(scope);
+                (self.scope, self.kind) = (Some(scope), SourceKind::Scope);
                 self.need_firmware = None;
                 true
             }
@@ -203,7 +285,8 @@ impl Session {
         }
         let (shared, ctx) = (self.shared.clone(), self.ctx.clone());
         let mut progress = |done: f32| keep_calibrating(&shared, &ctx, done);
-        let result = match self.scope.as_mut().map(|s| s.calibration()) {
+        let scope = self.scope.as_mut().filter(|_| self.kind == SourceKind::Scope);
+        let result = match scope.map(|s| s.calibration()) {
             None => Err("no scope is connected".to_string()),
             Some(None) => Err("this scope does not calibrate itself".to_string()),
             Some(Some(cal)) => {

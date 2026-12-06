@@ -5,11 +5,19 @@
 //! jitter) and smoothed by an RC filter, 0..2.5 V.
 //!
 //! A window that this says little to gets a signal of its own (`Scene`).
+//!
+//! The signals are at the scope's input; `scope::DemoScope` is the scope that reads
+//! them, a VDS1022 that is not there.
+
+pub mod scope;
 
 use std::f64::consts::TAU as TURN;
-use std::time::Instant;
 
-use crate::settings::{COUNTS_PER_DIV, Coupling, Settings};
+use ownoscope_instruments::scope::setup::{self, Coupling};
+
+use crate::settings::COUNTS_PER_DIV as STEPS_PER_DIV;
+#[cfg(test)]
+use crate::settings::Settings;
 
 /// What the demo signal shows: the standard pair, or something for one of the windows.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -44,10 +52,10 @@ pub enum Scene {
     Spi,
 }
 
+/// The signals, in volts at the scope's input.
 pub struct Demo {
     rng: u64,
     t_offset: f64,
-    started: Instant,
     captures: u64,
 }
 
@@ -63,7 +71,7 @@ const SLOW_TAU: f64 = 0.1;
 
 impl Demo {
     pub fn new() -> Self {
-        Demo { rng: 0x9E3779B97F4A7C15, t_offset: 0.0, started: Instant::now(), captures: 0 }
+        Demo { rng: 0x9E3779B97F4A7C15, t_offset: 0.0, captures: 0 }
     }
 
     fn rand(&mut self) -> f64 {
@@ -80,15 +88,14 @@ impl Demo {
         (0..4).map(|_| self.rand()).sum::<f64>() - 2.0
     }
 
-    /// Produce a raw capture of `n` samples per channel, in volts after the
-    /// same 8-bit quantisation the real scope applies. `trigger` is the sample where
-    /// the capture is expected to trigger: messages of a bus begin there.
-    pub fn capture(&mut self, s: &Settings, n: usize, scene: Scene, trigger: f64) -> [Vec<f32>; 2] {
-        let dt = 1.0 / s.sample_rate();
+    /// A capture of `n` samples per channel at `rate`, `elapsed` seconds after the
+    /// demo began. `trigger` is the sample where the capture is expected to trigger:
+    /// messages of a bus begin there.
+    pub fn capture(&mut self, rate: f64, n: usize, scene: Scene, trigger: f64, elapsed: f64) -> Volts {
+        let dt = 1.0 / rate;
         // Random start time so the software trigger has real work to do.
         self.t_offset = (self.t_offset + 0.37 * PERIOD + self.rand() * PERIOD) % (100.0 * PERIOD);
         let delay = DELAY + JITTER * self.gauss();
-        let elapsed = self.started.elapsed().as_secs_f64();
         self.captures += 1;
         let mut out = [Vec::with_capacity(n), Vec::with_capacity(n)];
         for i in 0..n {
@@ -98,17 +105,21 @@ impl Demo {
             out[0].push(v1 + 0.012 * self.gauss());
             out[1].push(v2 + 0.010 * self.gauss());
         }
-        std::array::from_fn(|c| {
-            let mean = out[c].iter().sum::<f64>() / n.max(1) as f64;
-            out[c].iter().map(|&v| quantise(s, c, v, mean)).collect()
-        })
+        Volts::with_means(out)
+    }
+
+    /// A capture as the program shows it with these settings, for tests that do
+    /// without a capture thread.
+    #[cfg(test)]
+    pub fn shown(&mut self, s: &Settings, n: usize, scene: Scene, trigger: f64) -> [Vec<f32>; 2] {
+        let volts = self.capture(s.sample_rate(), n, scene, trigger, 0.0);
+        [volts.shown(s, 0), volts.shown(s, 1)]
     }
 
     /// `n` samples of a scene's signal from sample number `first` on, for reading
     /// without gaps. A sample is the same however often it is asked for.
-    pub fn stream(&self, s: &Settings, scene: Scene, first: u64, n: usize) -> [Vec<f32>; 2] {
-        let dt = 1.0 / s.sample_rate();
-        let elapsed = self.started.elapsed().as_secs_f64();
+    pub fn stream(&self, rate: f64, scene: Scene, first: u64, n: usize, elapsed: f64) -> Volts {
+        let dt = 1.0 / rate;
         let mut out = [Vec::with_capacity(n), Vec::with_capacity(n)];
         for i in first..first + n as u64 {
             let t = i as f64 * dt;
@@ -117,29 +128,66 @@ impl Demo {
                 out[c].push(v + 0.01 * noise(i * 2 + c as u64));
             }
         }
-        std::array::from_fn(|c| {
-            let mean = out[c].iter().sum::<f64>() / n.max(1) as f64;
-            out[c].iter().map(|&v| quantise(s, c, v, mean)).collect()
-        })
+        Volts::with_means(out)
     }
 
     /// `n` samples of the slow signal from sample number `first` on, for roll mode.
     /// A sample is the same however often it is asked for.
-    pub fn roll(&self, s: &Settings, first: u64, n: usize) -> [Vec<f32>; 2] {
-        let dt = 1.0 / s.sample_rate();
-        std::array::from_fn(|c| {
+    pub fn roll(&self, rate: f64, first: u64, n: usize) -> Volts {
+        let dt = 1.0 / rate;
+        let volts = std::array::from_fn(|c| {
             (first..first + n as u64)
                 .map(|i| {
                     let t = i as f64 * dt;
-                    let (v, mean) = if c == 0 {
-                        (3.3 * square(t, SLOW_PERIOD), 1.65)
-                    } else {
-                        (2.5 * rc_response(t - SLOW_DELAY, SLOW_PERIOD, SLOW_TAU), 1.25)
+                    let v = match c {
+                        0 => 3.3 * square(t, SLOW_PERIOD),
+                        _ => 2.5 * rc_response(t - SLOW_DELAY, SLOW_PERIOD, SLOW_TAU),
                     };
-                    quantise(s, c, v + 0.04 * noise(i * 2 + c as u64), mean)
+                    v + 0.04 * noise(i * 2 + c as u64)
                 })
                 .collect()
-        })
+        });
+        // AC coupling takes away the mean of the whole signal, not of what is shown.
+        Volts { volts, mean: [1.65, 1.25] }
+    }
+}
+
+/// Both inputs' volts, and for each the part AC coupling takes away.
+pub struct Volts {
+    pub volts: [Vec<f64>; 2],
+    pub mean: [f64; 2],
+}
+
+impl Volts {
+    fn with_means(volts: [Vec<f64>; 2]) -> Volts {
+        let mean = std::array::from_fn(|c| volts[c].iter().sum::<f64>() / volts[c].len().max(1) as f64);
+        Volts { volts, mean }
+    }
+
+    /// What the converter of channel `c` reads of them, set up as `ch`: eight bits,
+    /// 25 steps a division, as the VDS1022 does.
+    pub fn steps(&self, c: usize, ch: &setup::Channel) -> Vec<i16> {
+        self.volts[c]
+            .iter()
+            .map(|&v| {
+                let v = match ch.coupling {
+                    Coupling::DC => v,
+                    Coupling::AC => v - self.mean[c],
+                    Coupling::Ground => 0.0,
+                };
+                (ch.divisions(v) * STEPS_PER_DIV).round().clamp(-127.0, 127.0) as i16
+            })
+            .collect()
+    }
+
+    /// Channel `c` as the program shows it with these settings, for tests and
+    /// pictures that do without a capture thread.
+    #[cfg(test)]
+    pub fn shown(&self, s: &Settings, c: usize) -> Vec<f32> {
+        let setup = crate::setup::setup(s);
+        let ch = &setup.channels[c];
+        let (per_step, scale) = (ch.volts_per_div / STEPS_PER_DIV, s.ch[c].sign() * s.ch[c].scale());
+        self.steps(c, ch).iter().map(|&x| ((x as f64 * per_step + ch.offset) * scale) as f32).collect()
     }
 }
 
@@ -280,22 +328,6 @@ fn spi(t: f64, bytes: &[u8]) -> [f64; 2] {
         Some(&v) if at < 16 => [(at % 2) as f64, (v >> (7 - at / 2) & 1) as f64],
         _ => [0.0, 0.0],
     }
-}
-
-/// What the scope would read of a voltage `v` on channel `c`, with `mean` the part
-/// AC coupling takes away: quantised like an 8-bit ADC with the position offset
-/// applied in front of it.
-fn quantise(s: &Settings, c: usize, v: f64, mean: f64) -> f32 {
-    let cs = &s.ch[c];
-    let v = match cs.coupling {
-        Coupling::DC => v,
-        Coupling::AC => v - mean,
-        Coupling::GND => 0.0,
-    };
-    let v = v * cs.sign() * cs.units_per_volt();
-    let vdiv = cs.vdiv();
-    let counts = (v / vdiv * COUNTS_PER_DIV + cs.offset_div * COUNTS_PER_DIV).round().clamp(-127.0, 127.0);
-    ((counts - cs.offset_div * COUNTS_PER_DIV) / COUNTS_PER_DIV * vdiv) as f32
 }
 
 /// A number from -0.5 to 0.5 that looks random and belongs to `i`.
