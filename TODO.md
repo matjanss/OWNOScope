@@ -39,23 +39,6 @@ Phase 6 is tested over a real network as well: our own SCPI server (`--scpi
 --network`) or the mock scope run in one of the test machines (CLAUDE.md, "Package
 test machines"), reached from this computer.
 
-### Run 54: VXI-11, HiSLIP and finding instruments on the LAN (phase 6)
-Decided with the user at the start (2026-12-06): VXI-11 and HiSLIP written here (no
-crate); `mdns-sd` for mDNS; `--list-devices --network` searches the LAN; VISA resource
-names are taken as addresses (saved as our connection strings).
-- [x] VXI-11 (ONC RPC, port mapper; a crate if one holds up): our own
-      (`crates/instruments/src/vxi11.rs`, `vxi11/rpc.rs`; no crate held up, see
-      ARCHITECTURE.md), with VISA resource names as addresses
-- [x] HiSLIP (synchronous and asynchronous channel, port 4880; a crate if one holds up):
-      our own (`crates/instruments/src/hislip.rs`), synchronized mode, device clear and
-      status byte on the asynchronous channel
-- [x] Finding instruments: mDNS (`_scpi-raw._tcp`, `_lxi._tcp`, `_hislip._tcp`) and the
-      VXI-11 broadcast; the LXI identification page for maker and model
-      (`crates/instruments/src/lan.rs`, `--list-devices --network`; `*IDN?` where
-      neither gives a name)
-- [ ] Tested against small servers in the tests; no real VXI-11 or HiSLIP instrument
-      is at hand: add them to "Not yet verified" in CLAUDE.md
-
 ### Run 55: USBTMC (phase 6)
 - [ ] A crate for it if one holds up (licence fitting MIT); otherwise USBTMC on `nusb`
       (Linux's `/dev/usbtmc*` kept as another way), udev and Windows notes
