@@ -39,7 +39,7 @@ by `cargo test`; run 43 in DONE.md), and the bench is compared case by case with
 - [x] Cargo workspace, the app at the root; `crates/instruments`
       (`ownoscope-instruments`) with `usb` (nusb and libusb, the `libusb` feature
       passed on) and `Link`
-- [ ] CI with `--workspace`; the type checks for Windows, macOS and FreeBSD; a
+- [x] CI with `--workspace`; the type checks for Windows, macOS and FreeBSD; a
       packaging dry run (`packaging/package.sh`, `native.sh`); CLAUDE.md's commands
 
 ### Run 45: the interfaces (phase 2)

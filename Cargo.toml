@@ -1,16 +1,23 @@
 [package]
 name = "ownoscope"
-version = "0.5.1"
-edition = "2024"
-license = "MIT"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
 description = "Viewer for the OWON VDS1022 and VDS1022i USB oscilloscopes"
-repository = "https://github.com/matjanss/OWNOScope"
+repository.workspace = true
 
 # The app stays at the root; the layers it is being split into are in `crates/`
 # (ARCHITECTURE.md). Plain `cargo build` and `cargo test` take all of them.
 [workspace]
 members = ["crates/instruments"]
 default-members = [".", "crates/instruments"]
+
+# One version for all of them: `packaging/version.sh` reads it here.
+[workspace.package]
+version = "0.5.1"
+edition = "2024"
+license = "MIT"
+repository = "https://github.com/matjanss/OWNOScope"
 
 [dependencies]
 ownoscope-instruments = { path = "crates/instruments" }

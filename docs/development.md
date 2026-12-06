@@ -9,11 +9,16 @@ Install Rust with [rustup](https://rustup.rs), then:
     cargo build --release
     ./target/release/ownoscope
 
+The repository is a Cargo workspace: the program at the root, the layers it is being
+split into in `crates/` (`crates/instruments`, the crate `ownoscope-instruments`; see
+[ARCHITECTURE.md](../ARCHITECTURE.md)). Plain `cargo build` and `cargo test` take all
+of them; the release workflow says `--workspace`.
+
 Before committing:
 
-    cargo fmt
-    cargo clippy --all-targets
-    cargo test
+    cargo fmt --all
+    cargo clippy --workspace --all-targets
+    cargo test --workspace
 
 `cargo test` includes headless drawing of the whole window. `cargo test -- --ignored`
 also checks the firmware downloads (needs internet).

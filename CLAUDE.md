@@ -5,13 +5,16 @@ Targets macOS (Apple silicon), Linux, Windows and FreeBSD. No Java/Mono; no libu
 on FreeBSD.
 
 ## Commands
-- Build: `cargo build --release` (binary: `target/release/ownoscope`)
+- Build: `cargo build --release` (binary: `target/release/ownoscope`). A Cargo
+  workspace: the app at the root, its layers in `crates/` (plain `cargo build` and
+  `cargo test` take them all; CI says `--workspace`)
 - USB check without the window: `./target/release/ownoscope --probe`
 - Only one program can use the scope: OWON's own (`com.owon.vds.tiny.Main`) or a window
   left open makes it "busy". Do not end the user's programs; ask
 - Picture of the window: `--screenshot shots/now.png` (uses the demo signal;
   set `OWNOSCOPE_LIVE=1` to use the real scope).
-- Before committing: `cargo fmt`, `cargo clippy --all-targets`, `cargo test`
+- Before committing: `cargo fmt --all`, `cargo clippy --workspace --all-targets`,
+  `cargo test --workspace`
   (includes headless drawing of the whole window)
 - After changing a decoder or the VCD / `.sr` export: `cargo test sigrok -- --ignored`
   (needs `sigrok-cli`)
@@ -308,7 +311,7 @@ a command in it, `vmssh poweroff` ends it. The login key goes in as a systemd cr
 packages need this computer's glibc, so they install only on such new systems.
 
 ## Type checks for the other systems
-`cargo clippy --all-targets --target x86_64-pc-windows-gnu` (or `aarch64-apple-darwin`)
+`cargo clippy --workspace --all-targets --target x86_64-pc-windows-gnu` (or `aarch64-apple-darwin`)
 (also `x86_64-unknown-freebsd`, with `PKG_CONFIG_ALLOW_CROSS=1`) works with a
 stand-in C compiler: a script that creates the `-o` file, given in
 `CC_<target>`, `CXX_<target>` and `AR_<target>`. Nothing is linked or run.
