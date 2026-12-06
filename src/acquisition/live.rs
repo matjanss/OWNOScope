@@ -115,7 +115,7 @@ impl Runner {
         if again || self.live.as_ref().is_none_or(|l| l.key != key) {
             if let Some(d) = self.scope.as_mut().filter(|_| from_scope) {
                 d.verbose = true;
-                d.configure_stream(s, s.peak())?;
+                crate::setup::configure_stream(d, s, s.peak())?;
                 d.verbose = false;
             }
             self.shared.timeline.lock().unwrap().cut();

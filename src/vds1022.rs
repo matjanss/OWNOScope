@@ -33,9 +33,11 @@ use ownoscope_instruments::{hex, usb};
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::settings::{
-    Acquire, COUNTS_PER_DIV, Coupling, HOLDOFF_RANGE, MultiOut, Settings, Slope, TrigKind, TrigMode, VDIV,
-    VideoStandard, VideoSync, WidthIs, nearest_tdiv,
+use ownoscope_instruments::scope::Acquisition;
+use ownoscope_instruments::scope::Setup;
+use ownoscope_instruments::scope::setup::{
+    Channel, Condition, Coupling, Kind, Slope, Sweep, Trigger, TriggerKind, TriggerOn, VideoStandard, VideoSync,
+    WidthIs,
 };
 
 pub const VID: u16 = 0x5345;
@@ -44,6 +46,15 @@ pub const PID: u16 = 0x1234;
 pub const FRAME_BYTES: usize = 5211;
 pub const FRAME_HEADER: usize = 11;
 pub const TRIGGER_BUF: usize = 100;
+/// Volts per division of the ranges, from the smallest; the flash's tables have one
+/// value for each.
+pub const VOLTS_PER_DIV: [f64; 10] = [5e-3, 10e-3, 20e-3, 50e-3, 100e-3, 200e-3, 500e-3, 1.0, 2.0, 5.0];
+/// Converter steps in a division.
+pub const COUNTS_PER_DIV: f64 = 25.0;
+/// The shortest holdoff, which a channel not triggered on is given.
+const HOLDOFF_MIN: f64 = 100e-9;
+/// Sample rates below this are captured in roll mode.
+pub const ROLL_BELOW: f64 = 2500.0;
 /// ADC samples per block: 50 pre + 5000 + 50 post.
 pub const ADC_SIZE: usize = 5100;
 pub const SAMPLES: usize = 5000;
@@ -152,17 +163,30 @@ pub struct Block {
     pub cursor: u16,
 }
 
+/// What the multi port puts out when it is not the trigger input.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MultiPort {
+    /// A pulse at every trigger.
+    TriggerOut,
+    /// A level the program sets (`Vds1022::set_multi_level`).
+    Level,
+}
+
 pub struct Vds1022 {
     link: Box<dyn Link>,
     /// The calibration in use: the flash's, or its zero values replaced by the user's.
     pub cal: Calibration,
     /// The zero values and amplification values as the flash has them.
     factory: Zeros,
-    factory_gain: [[u16; VDIV.len()]; 2],
+    factory_gain: [[u16; VOLTS_PER_DIV.len()]; 2],
     /// The gain values last sent.
     gain: [u32; 2],
+    /// What the multi port does when it is not the trigger input.
+    multi: MultiPort,
     /// The level of the multi port when it is the program's to set.
     multi_high: bool,
+    /// Whether the last setup triggers on the multi port.
+    external: bool,
     pub dev: DeviceInfo,
     log: Box<dyn FnMut(String) + Send>,
     /// Log every command (setup) or stay quiet (streaming).
@@ -270,7 +294,9 @@ impl Vds1022 {
             factory: Zeros { comp: [[0; 10]; 2], ampl: [[0; 10]; 2] },
             factory_gain: [[0; 10]; 2],
             gain: [0; 2],
+            multi: MultiPort::TriggerOut,
             multi_high: false,
+            external: false,
             dev: DeviceInfo::default(),
             log,
             verbose: true,
@@ -429,28 +455,56 @@ impl Vds1022 {
         Ok(())
     }
 
-    /// Push all settings to the scope.
-    pub fn configure(&mut self, s: &Settings) -> Result<(), String> {
-        let rate = s.sample_rate();
+    /// Push all settings to the scope, for capturing as `how` says. Streaming takes
+    /// the trigger as it is, but the scope hands out samples whether it fires or not.
+    pub fn configure(&mut self, s: &Setup, how: Acquisition) -> Result<(), String> {
+        // Streaming below the roll rate sets the scope up for rolling first (the
+        // record size sent first differs: the command lists stay as they were).
+        let roll = match how {
+            Acquisition::Triggered => false,
+            Acquisition::Roll => true,
+            Acquisition::Stream => s.sample_rate < ROLL_BELOW,
+        };
+        self.send_setup(s, roll)?;
+        if how == Acquisition::Stream {
+            self.cmd(SET_ROLLMODE, 1)?;
+            self.cmd(SET_DEEPMEMORY, stream::MEMORY as u32)?;
+            self.cmd(SET_PRE_TRG, stream::MEMORY as u32)?;
+            self.cmd(SET_SUF_TRG, 0)?;
+            self.cmd(SET_RUNSTOP, 0)?;
+        }
+        Ok(())
+    }
+
+    fn send_setup(&mut self, s: &Setup, roll: bool) -> Result<(), String> {
+        let rate = s.sample_rate;
         let prescaler = (100e6 / rate).round().max(1.0) as u32;
+        let external = matches!(s.trigger.on, TriggerOn::External { .. });
+        self.external = external;
 
         self.cmd(SET_PHASEFINE, self.dev.phasefine as u32)?;
-        self.cmd(SET_PEAKMODE, s.peak() as u32)?;
-        let roll = s.roll();
+        self.cmd(SET_PEAKMODE, s.peak_detect as u32)?;
         self.cmd(SET_ROLLMODE, roll as u32)?;
         // In roll mode the scope is asked for the junk samples on top.
         self.cmd(SET_DEEPMEMORY, (ADC_SIZE + if roll { ROLL_JUNK } else { 0 }) as u32)?;
         self.cmd(SET_TIMEBASE, prescaler)?;
-        self.cmd(SET_MULTI, multi_word(s, self.multi_high))?;
+        self.cmd(SET_MULTI, multi_word(self.multi, external, self.multi_high))?;
 
+        // The channel whose trigger is timed and set, unless alternating.
+        let single = match &s.trigger.on {
+            TriggerOn::Channel { channel, condition } => Some((*channel, Some(condition.holdoff))),
+            // The external trigger takes the first channel's holdoff.
+            TriggerOn::External { holdoff, .. } => Some((0, Some(*holdoff))),
+            TriggerOn::Alternate(_) => None,
+        };
         let mut on_mask = 0u32;
         for ch in 0..2 {
-            let cs = &s.ch[ch];
+            let cs = s.channels[ch];
             if cs.on {
                 on_mask |= 1 << ch;
             }
-            let vb = cs.vdiv_idx.min(VDIV.len() - 1);
-            let pos0 = cs.hardware_offset_div() * COUNTS_PER_DIV;
+            let vb = range_index(cs.volts_per_div);
+            let pos0 = cs.divisions(0.0) * COUNTS_PER_DIV;
             let comp = self.cal.comp[ch][vb] as f64;
             let ampl = self.cal.ampl[ch][vb] as f64;
             let zero = (comp - pos0 * ampl / 100.0).round().clamp(0.0, 4095.0) as u32;
@@ -461,17 +515,14 @@ impl Vds1022 {
             let coupling = match cs.coupling {
                 Coupling::AC => 0,
                 Coupling::DC => 1,
-                Coupling::GND => 2,
+                Coupling::Ground => 2,
             };
             let attenuate = (vb >= ATTENUATION_THRESHOLD) as u32;
             self.cmd(SET_CHANNEL[ch], (attenuate << 1) | (coupling << 5) | ((cs.on as u32) << 7))?;
-            if !s.alternating() {
-                // The external trigger takes the first channel's holdoff.
-                let t = &s.trigger;
-                let timed = if t.external { 0 } else { t.source };
-                let holdoff = if ch == timed { t.holdoff } else { *HOLDOFF_RANGE.start() };
+            if let Some((timed, holdoff)) = single {
+                let holdoff = if ch == timed { holdoff.unwrap_or(HOLDOFF_MIN) } else { HOLDOFF_MIN };
                 self.cmd(SET_TRG_HOLDOFF[ch], holdoff_word(holdoff))?;
-                if t.external || ch != t.source {
+                if external || ch != timed {
                     self.cmd(SET_EDGE_LEVEL[ch], u16le(127, -128))?; // off
                     self.cmd(SET_FREQREF[ch], 20)?;
                 }
@@ -480,105 +531,95 @@ impl Vds1022 {
         self.cmd(SET_CHL_ON, on_mask)?;
 
         // Samples before / after the trigger.
-        let htp = (SAMPLES as f64 * (0.5 - s.hpos).clamp(-0.5, 0.5)).round() as i64;
+        let htp = (SAMPLES as f64 * (0.5 - s.trigger_at).clamp(-0.5, 0.5)).round() as i64;
         let half = (ADC_SIZE / 2) as i64;
         self.cmd(SET_PRE_TRG, (half - htp - HTP_ERR).max(0) as u32)?;
         self.cmd(SET_SUF_TRG, (half + htp + HTP_ERR).max(0) as u32)?;
 
-        let sweep = match s.trigger.mode {
+        let sweep = match s.trigger.sweep {
             // In roll mode the program triggers by itself.
             _ if roll => 0,
-            TrigMode::Auto => 0u32,
-            TrigMode::Normal => 1,
-            // Averaging a single shot needs the scope to keep capturing.
-            TrigMode::Single if s.averaged() > 1 => 1,
-            TrigMode::Single => 2,
+            Sweep::Auto => 0u32,
+            Sweep::Normal => 1,
+            Sweep::Single => 2,
         };
-        if s.alternating() {
-            // A trigger word and its values for each channel. There is no sweep mode:
-            // the scope hands out captures whether a channel triggered or not.
-            for ch in 0..2 {
-                let own = s.triggering_on(ch);
-                let falling = (own.trigger.slope == Slope::Falling) != own.ch[ch].invert;
-                let t = &own.trigger;
-                let mut word = alternate_word(ch, t.kind, falling, t.width_is);
-                if t.kind == TrigKind::Video {
-                    word |= video_bits(t.standard, t.sync);
+        match &s.trigger.on {
+            TriggerOn::Alternate(conditions) => {
+                // A trigger word and its values for each channel. There is no sweep
+                // mode: the scope hands out captures whether a channel triggered or not.
+                for (ch, own) in conditions.iter().enumerate().take(2) {
+                    let falling = own.slope == Slope::Falling;
+                    let mut word = alternate_word(ch, own.kind.name(), falling, width_is(&own.kind));
+                    if let Kind::Video(v) = own.kind {
+                        word |= video_bits(v.standard, v.sync);
+                    }
+                    self.cmd(SET_TRIGGER, word)?;
+                    self.set_condition(ch, &s.channels[ch], own)?;
+                    self.cmd(SET_TRG_HOLDOFF[ch], holdoff_word(own.holdoff))?;
+                    self.cmd(SET_EMPTY, 0)?;
                 }
-                self.cmd(SET_TRIGGER, word)?;
-                self.set_condition(&own)?;
-                self.cmd(SET_TRG_HOLDOFF[ch], holdoff_word(own.trigger.holdoff))?;
-                self.cmd(SET_EMPTY, 0)?;
             }
-        } else if s.trigger.external {
-            let falling = s.trigger.slope == Slope::Falling;
-            self.cmd(SET_TRIGGER, external_word(falling, sweep))?;
-        } else {
-            self.set_condition(s)?;
-            let t = &s.trigger;
-            let falling = (t.slope == Slope::Falling) != s.ch[t.source].invert;
-            let word = match t.kind {
-                TrigKind::Video => video_word(t.source, t.standard, t.sync),
-                _ => trigger_word(t.source, t.kind, falling, t.width_is, sweep),
-            };
-            self.cmd(SET_TRIGGER, word)?;
+            TriggerOn::External { slope, .. } => {
+                self.cmd(SET_TRIGGER, external_word(*slope == Slope::Falling, sweep))?;
+            }
+            TriggerOn::Channel { channel, condition } => {
+                let ch = *channel;
+                self.set_condition(ch, &s.channels[ch], condition)?;
+                let falling = condition.slope == Slope::Falling;
+                let word = match condition.kind {
+                    Kind::Video(v) => video_word(ch, v.standard, v.sync),
+                    k => trigger_word(ch, k.name(), falling, width_is(&k), sweep),
+                };
+                self.cmd(SET_TRIGGER, word)?;
+            }
         }
         self.cmd(SET_RUNSTOP, 0)?; // run
         Ok(())
     }
 
-    /// Set the scope up to hand out the newest samples all the time at the rate of
-    /// the timebase, however fast it is: roll mode, with a memory in which the
-    /// cursor counts (measured on a VDS1022, board V5.0.1, at 5 to 250 kS/s).
-    pub fn configure_stream(&mut self, s: &Settings, peak: bool) -> Result<(), String> {
-        let mut s = *s;
-        (s.acquire, s.trigger.mode) = (if peak { Acquire::Peak } else { Acquire::Sample }, TrigMode::Auto);
-        (s.trigger.kind, s.trigger.alternate, s.trigger.external) = (TrigKind::Edge, false, false);
-        self.configure(&s)?;
-        self.cmd(SET_ROLLMODE, 1)?;
-        self.cmd(SET_DEEPMEMORY, stream::MEMORY as u32)?;
-        self.cmd(SET_PRE_TRG, stream::MEMORY as u32)?;
-        self.cmd(SET_SUF_TRG, 0)?;
-        self.cmd(SET_RUNSTOP, 0)?;
+    /// The levels, widths and video line of channel `ch`'s trigger. The setup has
+    /// mirrored the levels and the edge of an inverted channel already.
+    fn set_condition(&mut self, ch: usize, input: &Channel, c: &Condition) -> Result<(), String> {
+        let counts = |level: f64| input.steps(level, COUNTS_PER_DIV) as i32;
+        let falling = c.slope == Slope::Falling;
+        if let Kind::Slope { other_level, .. } = c.kind {
+            let (a, b) = (counts(c.level), counts(other_level));
+            let clamp = |v: i32| v.clamp(-LEVEL_LIMIT, LEVEL_LIMIT);
+            let (high, low) = (clamp(a.max(b)), clamp(a.min(b)));
+            self.cmd(SET_EDGE_LEVEL[ch], u16le(127, -128))?; // off
+            self.cmd(SET_SLOPE_THRED[ch], u16le(high, low))?;
+            self.cmd(SET_FREQREF[ch], (((high + low) / 2) & 0xff) as u32)?;
+        } else {
+            let (high, low) = edge_levels(counts(c.level), falling);
+            self.cmd(SET_EDGE_LEVEL[ch], u16le(high, low))?;
+            self.cmd(SET_FREQREF[ch], (((high + low) / 2) & 0xff) as u32)?;
+        }
+        match c.kind {
+            Kind::Video(v) => {
+                self.cmd(SET_VIDEOLINE, v.line << 6)?;
+            }
+            Kind::Pulse { width_is, width } | Kind::Slope { width_is, width, .. } => {
+                for (cmd, value) in width_commands(self.dev.fpga_gen, ch, width_is, width) {
+                    self.cmd(cmd, value)?;
+                }
+            }
+            Kind::Edge => {}
+        }
         Ok(())
     }
 
-    /// The levels, and the width of a pulse or slope trigger, of the source channel.
-    fn set_condition(&mut self, s: &Settings) -> Result<(), String> {
-        let t = &s.trigger;
-        let tc = &s.ch[t.source];
-        // On an inverted channel the hardware sees the levels and the edge mirrored.
-        let counts = |level: f64| (tc.sign() * (level / tc.vdiv() + tc.offset_div) * COUNTS_PER_DIV).round() as i32;
-        let falling = (t.slope == Slope::Falling) != tc.invert;
-        if t.kind == TrigKind::Slope {
-            let (a, b) = (counts(t.level), counts(t.level2));
-            let clamp = |v: i32| v.clamp(-LEVEL_LIMIT, LEVEL_LIMIT);
-            let (high, low) = (clamp(a.max(b)), clamp(a.min(b)));
-            self.cmd(SET_EDGE_LEVEL[t.source], u16le(127, -128))?; // off
-            self.cmd(SET_SLOPE_THRED[t.source], u16le(high, low))?;
-            self.cmd(SET_FREQREF[t.source], (((high + low) / 2) & 0xff) as u32)?;
-        } else {
-            let (high, low) = edge_levels(counts(t.level), falling);
-            self.cmd(SET_EDGE_LEVEL[t.source], u16le(high, low))?;
-            self.cmd(SET_FREQREF[t.source], (((high + low) / 2) & 0xff) as u32)?;
-        }
-        if t.kind == TrigKind::Video {
-            self.cmd(SET_VIDEOLINE, t.line << 6)?;
-        }
-        if matches!(t.kind, TrigKind::Pulse | TrigKind::Slope) {
-            for (cmd, value) in width_commands(self.dev.fpga_gen, t.source, t.width_is, t.width) {
-                self.cmd(cmd, value)?;
-            }
-        }
-        Ok(())
+    /// What the multi port does when it is not the trigger input. Sent with the next
+    /// `configure`.
+    pub fn set_multi_output(&mut self, out: MultiPort) {
+        self.multi = out;
     }
 
     /// Set the level the multi port puts out when it is the program's to set
     /// (`SET_MULTI` b8, from FlorentBR's description: not measured on a scope).
-    pub fn set_multi_level(&mut self, s: &Settings, high: bool) -> Result<(), String> {
+    pub fn set_multi_level(&mut self, high: bool) -> Result<(), String> {
         if self.multi_high != high {
             self.multi_high = high;
-            self.cmd(SET_MULTI, multi_word(s, high))?;
+            self.cmd(SET_MULTI, multi_word(self.multi, self.external, high))?;
         }
         Ok(())
     }
@@ -639,9 +680,22 @@ impl Vds1022 {
     }
 }
 
-/// Timebase for self-calibration: a record of 20 ms takes in a whole period of the
-/// mains.
-const CAL_TDIV: f64 = 2e-3;
+/// Sample rate for self-calibration: a record of 20 ms takes in a whole period of
+/// the mains.
+const CAL_RATE: f64 = 250e3;
+
+/// Both channels on in range `vb`, centred on 0 V, free running.
+fn calibration_setup(vb: usize, couplings: [Coupling; 2]) -> Setup {
+    let channel = |coupling| Channel { on: true, coupling, volts_per_div: VOLTS_PER_DIV[vb], offset: 0.0 };
+    let condition = Condition { kind: Kind::Edge, slope: Slope::Rising, level: 1.6, holdoff: HOLDOFF_MIN };
+    Setup {
+        channels: couplings.map(channel).to_vec(),
+        sample_rate: CAL_RATE,
+        trigger_at: 0.15,
+        peak_detect: false,
+        trigger: Trigger { sweep: Sweep::Auto, on: TriggerOn::Channel { channel: 0, condition } },
+    }
+}
 /// Relays need this long after a change of range.
 const CAL_RANGE_SETTLE: Duration = Duration::from_millis(500);
 /// A new offset has been in place for a whole record after this long.
@@ -652,13 +706,9 @@ const CAL_NEXT: Duration = Duration::from_millis(50);
 /// Self-calibration: both channels AC coupled, free running.
 impl Inputs for Vds1022 {
     fn range(&mut self, vb: usize) -> Result<(), String> {
-        let mut s = Settings { tdiv_idx: nearest_tdiv(CAL_TDIV), ..Settings::default() };
-        for ch in &mut s.ch {
-            (ch.on, ch.vdiv_idx, ch.coupling, ch.offset_div) = (true, vb, Coupling::AC, 0.0);
-        }
-        s.trigger.mode = TrigMode::Auto;
+        let s = calibration_setup(vb, [Coupling::AC; 2]);
         self.verbose = false;
-        self.configure(&s)?;
+        self.configure(&s, Acquisition::Triggered)?;
         self.clock.sleep(CAL_RANGE_SETTLE);
         Ok(())
     }
@@ -684,17 +734,14 @@ impl Applied for Vds1022 {
     }
 
     fn read_gain(&mut self, c: usize, vb: usize, gain: u16, grounded: bool) -> Result<Reading, String> {
-        let mut s = Settings { tdiv_idx: nearest_tdiv(CAL_TDIV), ..Settings::default() };
-        for ch in &mut s.ch {
-            (ch.on, ch.vdiv_idx, ch.coupling, ch.offset_div) = (true, vb, Coupling::DC, 0.0);
-        }
+        let mut couplings = [Coupling::DC; 2];
         if grounded {
-            s.ch[c].coupling = Coupling::GND;
+            couplings[c] = Coupling::Ground;
         }
-        s.trigger.mode = TrigMode::Auto;
+        let s = calibration_setup(vb, couplings);
         self.verbose = false;
         let before = std::mem::replace(&mut self.cal.gain[c][vb], gain);
-        let set = self.configure(&s);
+        let set = self.configure(&s, Acquisition::Triggered);
         self.cal.gain[c][vb] = before;
         set?;
         self.clock.sleep(CAL_RANGE_SETTLE);
@@ -767,7 +814,7 @@ fn holdoff_word(seconds: f64) -> u32 {
 /// Measured on a VDS1022 (board V5.0.1). FlorentBR's description differs: it has
 /// b14 for the slope trigger, which then never fires, and 3 to 5 for the falling
 /// conditions, which then do not time negative pulses.
-fn trigger_word(source: usize, kind: TrigKind, falling: bool, is: WidthIs, sweep: u32) -> u32 {
+fn trigger_word(source: usize, kind: TriggerKind, falling: bool, is: WidthIs, sweep: u32) -> u32 {
     let common = ((source as u32 & 1) << 13) | (sweep << 10);
     let condition = match is {
         WidthIs::Longer => 0,
@@ -776,11 +823,11 @@ fn trigger_word(source: usize, kind: TrigKind, falling: bool, is: WidthIs, sweep
     } + 4 * falling as u32;
     common
         | match kind {
-            TrigKind::Edge => (falling as u32) << 12,
-            TrigKind::Slope => 0x0100 | condition << 5,
-            TrigKind::Pulse => 0x4100 | condition << 5,
+            TriggerKind::Edge => (falling as u32) << 12,
+            TriggerKind::Slope => 0x0100 | condition << 5,
+            TriggerKind::Pulse => 0x4100 | condition << 5,
             // `video_word` adds the rest, which takes the place of the sweep mode.
-            TrigKind::Video => 0x4000,
+            TriggerKind::Video => 0x4000,
         }
 }
 
@@ -809,24 +856,37 @@ fn external_word(falling: bool, sweep: u32) -> u32 {
 /// The trigger word of one channel when alternating: b15 set, b14 channel, the type
 /// in b13 (slope) and b8, the rest as in `trigger_word` but without a sweep mode.
 /// Edge and pulse triggers measured on a VDS1022 (board V5.0.1).
-fn alternate_word(ch: usize, kind: TrigKind, falling: bool, is: WidthIs) -> u32 {
+fn alternate_word(ch: usize, kind: TriggerKind, falling: bool, is: WidthIs) -> u32 {
     let single = trigger_word(0, kind, falling, is, 0);
     let kind = match kind {
-        TrigKind::Edge => single & 0x1000,
-        TrigKind::Slope => 0x2000 | (single & 0x00e0),
-        TrigKind::Pulse => 0x2100 | (single & 0x00e0),
+        TriggerKind::Edge => single & 0x1000,
+        TriggerKind::Slope => 0x2000 | (single & 0x00e0),
+        TriggerKind::Pulse => 0x2100 | (single & 0x00e0),
         // `configure` adds the standard and sync.
-        TrigKind::Video => 0x0100,
+        TriggerKind::Video => 0x0100,
     };
     0x8000 | (ch as u32 & 1) << 14 | kind
 }
 
 /// The argument of `SET_MULTI`.
-fn multi_word(s: &Settings, high: bool) -> u32 {
-    match s.multi {
-        _ if s.trigger.external => MULTI_TRIGGER_IN,
-        MultiOut::Trigger => MULTI_TRIGGER_OUT,
-        MultiOut::PassFail | MultiOut::Level => MULTI_PASS_FAIL | (high as u32) << 8,
+fn multi_word(out: MultiPort, external: bool, high: bool) -> u32 {
+    match out {
+        _ if external => MULTI_TRIGGER_IN,
+        MultiPort::TriggerOut => MULTI_TRIGGER_OUT,
+        MultiPort::Level => MULTI_PASS_FAIL | (high as u32) << 8,
+    }
+}
+
+/// The range nearest to `volts_per_div`.
+fn range_index(volts_per_div: f64) -> usize {
+    ownoscope_instruments::scope::capabilities::nearest(&VOLTS_PER_DIV, volts_per_div)
+}
+
+/// How a pulse or slope trigger compares the width; what other kinds pass on.
+fn width_is(kind: &Kind) -> WidthIs {
+    match kind {
+        Kind::Pulse { width_is, .. } | Kind::Slope { width_is, .. } => *width_is,
+        _ => WidthIs::Longer,
     }
 }
 
@@ -917,7 +977,7 @@ mod tests {
 
     #[test]
     fn trigger_words() {
-        use TrigKind::*;
+        use TriggerKind::*;
         use WidthIs::*;
         assert_eq!(trigger_word(0, Edge, false, Longer, 0), 0);
         assert_eq!(trigger_word(1, Edge, true, Longer, 2), 0x3800);
@@ -929,7 +989,7 @@ mod tests {
 
     #[test]
     fn external_and_alternate_words() {
-        use TrigKind::*;
+        use TriggerKind::*;
         use WidthIs::*;
         assert_eq!(external_word(false, 1), 0x0401);
         assert_eq!(external_word(true, 2), 0x1801);
@@ -946,17 +1006,15 @@ mod tests {
         assert_eq!(video_word(0, Ntsc, Line), 0x4000);
         assert_eq!(video_word(0, Pal, Field), 0x4480);
         assert_eq!(video_word(0, Secam, LineNumber), 0x5200);
-        assert_eq!(alternate_word(0, TrigKind::Video, false, WidthIs::Longer) | video_bits(Pal, Odd), 0x8980);
+        assert_eq!(alternate_word(0, TriggerKind::Video, false, WidthIs::Longer) | video_bits(Pal, Odd), 0x8980);
     }
 
     #[test]
     fn multi_port_words() {
-        let mut s = Settings::default();
-        assert_eq!(multi_word(&s, true), 0);
-        s.multi = MultiOut::Level;
-        assert_eq!((multi_word(&s, false), multi_word(&s, true)), (1, 0x101));
-        s.trigger.external = true;
-        assert_eq!(multi_word(&s, true), 2);
+        assert_eq!(multi_word(MultiPort::TriggerOut, false, true), 0);
+        assert_eq!((multi_word(MultiPort::Level, false, false), multi_word(MultiPort::Level, false, true)), (1, 0x101));
+        assert_eq!(multi_word(MultiPort::Level, true, true), 2);
+        assert_eq!(multi_word(MultiPort::TriggerOut, true, false), 2);
     }
 
     #[test]

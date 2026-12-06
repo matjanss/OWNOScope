@@ -771,7 +771,7 @@ impl Runner {
             && let Some(d) = &mut self.scope
         {
             let high = self.shared.multi_high.load(Ordering::Relaxed);
-            if let Err(e) = d.set_multi_level(&s, high) {
+            if let Err(e) = d.set_multi_level(high) {
                 // The next capture fails too, and says why.
                 self.shared.log(format!("multi port: {e}"));
             }
@@ -1365,7 +1365,7 @@ impl Runner {
         let recording = stream::Recording::create(path, rate, &columns)?;
         if let Some(d) = self.scope.as_mut().filter(|_| scope) {
             d.verbose = false;
-            d.configure_stream(s, false)?;
+            crate::setup::configure_stream(d, s, false)?;
         }
         self.shared.log(format!("recording every sample to {}", path.display()));
         Ok(Taping {
@@ -1625,7 +1625,7 @@ impl Runner {
         let key = RollKey::of(s);
         if self.scope_gen == 0 || self.roll.as_ref().is_none_or(|r| r.key != key) {
             d.verbose = true;
-            d.configure(s)?;
+            crate::setup::configure(d, s)?;
             self.roll = Some(Roll::new(s, self.clock.now()));
         }
         self.scope_gen = generation;
@@ -1663,7 +1663,7 @@ impl Runner {
             if wanted.trigger.mode == TrigMode::Single && self.shared.soft.lock().unwrap().condition.is_some() {
                 wanted.trigger.mode = TrigMode::Normal;
             }
-            d.configure(&wanted)?;
+            crate::setup::configure(d, &wanted)?;
             self.scope_gen = generation;
             // Configuring re-arms the trigger and would drop an earlier force.
             self.send_force = true;

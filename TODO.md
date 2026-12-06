@@ -36,7 +36,18 @@ by `cargo test`; run 43 in DONE.md), and the bench is compared case by case with
 43's baseline (TESTPLAN.md).
 
 ### Run 46: the OWON driver takes `Setup` and moves (phase 3)
-- [ ] `configure` and `configure_stream` take `Setup`; command lists identical
+Decided with the user (2026-12-06): `configure(&Setup, Acquisition)`, the core asking
+for roll mode and streaming (what any other scope needs; the VDS1022's 2.5 kS/s stays
+inside the driver); the multi port's output is the driver's own state; calibration
+procedures and data move, their file paths stay in the app until the device store;
+from `stream.rs` only the block joining moves.
+- [x] `configure` and `configure_stream` take `Setup`: `configure(&Setup, Acquisition)`
+      (`configure_stream` is `Acquisition::Stream`), `set_multi_output`; the app's
+      glue in `src/setup.rs`. Command lists identical but for two deliberate changes
+      (blessed): a trigger level exactly halfway between two converter steps now
+      rounds away from zero (`Channel::steps`, run 45; before, floating point noise
+      decided), and self-calibration keeps the multi port's mode instead of switching
+      it to trigger out
 - [ ] Into `ownoscope-instruments` as `owon_vds`: `vds1022.rs`, the flash, the FPGA
       image table and its checks (downloading stays in the app), the calibration
       procedures, block joining from `stream.rs`
