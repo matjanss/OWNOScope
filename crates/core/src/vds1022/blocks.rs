@@ -141,8 +141,8 @@ fn record_blocks() {
         eprintln!("set OWNOSCOPE_RECORD=1 to record from the scope");
         return;
     }
-    let port = crate::generator::find_port().unwrap();
-    let mut generator = crate::generator::Generator::open(&port).unwrap();
+    let port = ownoscope_instruments::generators::siggen::find_port().unwrap();
+    let mut generator = ownoscope_instruments::generators::siggen::Generator::open(&port).unwrap();
     for c in ["off", "clear"].iter().chain(&SIGNAL) {
         generator.command(c).unwrap();
     }
@@ -305,7 +305,10 @@ fn the_scope_interface_on_the_scope() {
         eprintln!("set OWNOSCOPE_LIVE=1 to use the scope");
         return;
     }
-    let mut generator = crate::generator::Generator::open(&crate::generator::find_port().unwrap()).unwrap();
+    let mut generator = ownoscope_instruments::generators::siggen::Generator::open(
+        &ownoscope_instruments::generators::siggen::find_port().unwrap(),
+    )
+    .unwrap();
     for c in ["off", "clear"].iter().chain(&SIGNAL) {
         generator.command(c).unwrap();
     }

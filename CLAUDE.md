@@ -30,6 +30,7 @@ on FreeBSD.
   (both change the user's calibration files; the first needs the inputs disconnected,
   the second a known voltage: ask first)
 - With the signal generator wired up: `--bench [name]`, `--siggen "<commands>"`
+- SCPI client: `--scpi-query <address> <command>…` (try it against `--scpi --demo`)
 - Screenshots need an unblanked screen; they give up after 60 s
 - A screenshot takes the window size saved in `XDG_DATA_HOME`: for `tools/docshots.py`
   set `DOCSHOTS_DATA` to a folder holding only a copy of the calibration files
@@ -100,6 +101,14 @@ window and the other front ends). Paths below are given in full.
 - `scope.rs`, `scope/` (`setup.rs`, `capabilities.rs`, `mock.rs` with feature `fake`)
   and `driver.rs`: the instrument interface (docs/development.md, "The instrument
   interface")
+- `link.rs` also has `MessageLink` (whole messages, `Fault`: timeout, lost, failed);
+  `link/stream.rs` messages over a byte stream (line feed, blocks counted);
+  `transport.rs` raw sockets, serial lines, device files and their addresses
+  (`scpi:tcp:host:port`); `scpi.rs` the SCPI client (blocks, `*IDN?`, `*OPC?`, error
+  queue, reconnecting, quirks; docs/development.md, "SCPI instruments")
+- `generators.rs`, `generators/`: the test generator (`siggen.rs`, serial; the app
+  names it `crate::generator`), Siglent SDG (SCPI), JDS6600 (serial), behind `Source`
+  (only the test generator tried on hardware)
 
 ### Core (`crates/core/src/`)
 The app names each of its modules at its own root (`use ownoscope_core::{…}` in
@@ -167,9 +176,8 @@ workspace's root (`vds1022::blocks::data`).
   (layout learnt from Oszi Waveform Analyzer, GPL: no code or samples from it here),
   `probecomp.rs`
 - `bode.rs` frequency response (pure), `sweep.rs` its stepped sweep (a state machine
-  like auto set), `stimulus.rs` the sources a sweep sets (only the test generator tried
-  on hardware); `generator.rs` the signal generator over serial (used by the sweep and
-  the bench; moves to the instruments in run 53)
+  like auto set), `stimulus.rs` the sources a sweep sets (the generators are the
+  instruments'; the sound output is here)
 - `measure.rs` measurements and delay between edges (with statistics)
 - `surface.rs` the spectrogram in three dimensions (pure: camera, back-to-front order,
   triangles; `src/app/spectrogram_window.rs` draws axes and cursor)
@@ -186,6 +194,7 @@ workspace's root (`vds1022::blocks::data`).
 
 ### App (`src/`)
 - `main.rs` the command line and the start of the window; names the data folder;
+  `scpi_query.rs` `--scpi-query`;
   `output.rs` `println!` that does not panic when the reader has gone
 - `headless.rs` runs auto set without a window (`--autoset [--demo]`); `capture.rs`
   `--capture`; `awake.rs` keeps the computer awake
@@ -349,6 +358,8 @@ saved data or needs a generator upload.
 - FreeBSD on a real desktop.
 - USB access on Windows (WinUSB via Zadig). It builds in CI.
 - Video trigger (built as OWON's program sends it; sync-like pulses did not trigger).
+- The SCPI client against a real instrument (LAN or serial); tried only against our own
+  server. The Siglent SDG and JDS6600 as sweep sources (fakes only).
 - External trigger with a signal on the multi port; the port's output levels
   (`SET_MULTI` b8 is from FlorentBR only).
 

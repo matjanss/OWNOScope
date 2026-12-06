@@ -113,3 +113,18 @@ channels from the same capture, send `:CAPTure?` first.**
 
     python3 examples/remote.py scpi              # auto set, readings, waveforms to CSV
     python3 examples/remote.py mcp --program target/release/ownoscope --demo
+
+## Asking another instrument
+
+The program also speaks SCPI the other way round, as a client. `--scpi-query` sends
+commands to an instrument (or to another OWNO Scope listening with `--scpi`) and
+prints what comes back, for trying a connection:
+
+    ownoscope --scpi-query 192.168.1.20 "*IDN?" ":WAV:FORM REAL" ":WAV:DATA? CH1"
+    ownoscope --scpi-query /dev/ttyUSB0:9600 "*IDN?"
+
+The address is a host (port 5025), `host:port`, a serial port with its speed (9600
+without one; `COM3` on Windows) or, on Linux, a USBTMC device file such as
+`/dev/usbtmc0`. Commands with a `?` wait for their answer; a block (`#…`) is shown by
+its length and first bytes, a long answer cut short. At the end the instrument's error
+queue (`SYST:ERR?`) is read out. A connection that drops is opened again once.

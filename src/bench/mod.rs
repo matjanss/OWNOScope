@@ -18,7 +18,7 @@ const FAILED_DIR: &str = "shots/bench";
 
 /// The generator, the scope and the last capture looked at.
 struct Rig {
-    generator: Generator<Box<dyn serialport::SerialPort>>,
+    generator: Generator,
     scope: Session,
     last: Option<Arc<Frame>>,
 }

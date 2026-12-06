@@ -37,6 +37,7 @@ that talks to the scope.
 | `--trigger-check` | With a signal on CH1: test the trigger at every timebase |
 | `--calibrate` | With nothing on the inputs: [calibrate the zero line](../features/maintenance.md#self-calibration). With `--factory`: go back to the factory values |
 | `--calibrate-gain <1\|2> <volts>` | With a known steady voltage on that channel: [set its amplification](../features/maintenance.md#amplification-from-a-known-voltage) |
+| `--scpi-query <address> <command>…` | Send SCPI commands to an instrument and print the answers, then its error queue ([details](remote-control.md#asking-another-instrument)) |
 | `--bench [name]` | Run the [bench tests](test-generator.md#bench-tests) |
 | `--siggen "<commands>"` | Send commands to the [test generator](test-generator.md), separated by `;` |
 | `--port <port>` | The test generator's serial port, for `--bench` and `--siggen` |

@@ -4,10 +4,13 @@
 
 pub mod clock;
 pub mod driver;
+pub mod generators;
 pub mod link;
 pub mod owon_vds;
 pub mod registry;
 pub mod scope;
+pub mod scpi;
+pub mod transport;
 pub mod usb;
 
 /// Bytes as hexadecimal pairs, for the log and for messages.
