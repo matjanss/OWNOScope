@@ -427,6 +427,7 @@ impl<T> Store<T> {
     }
 
     /// Whoever holds the store alone may change it.
+    #[cfg(test)]
     pub fn get_mut(&mut self) -> &mut T {
         self.0.get_mut().unwrap_or_else(|e| e.into_inner())
     }
@@ -435,8 +436,14 @@ impl<T> Store<T> {
         Read(self.0.lock().unwrap_or_else(|e| e.into_inner()))
     }
 
+    /// Writing, for the core.
+    #[cfg(not(test))]
+    pub(in crate::acquisition) fn lock(&self) -> LockResult<MutexGuard<'_, T>> {
+        self.0.lock()
+    }
+
     /// Writing, for the core, and for tests that need a state no command makes.
-    /// (Public until the front ends use only commands.)
+    #[cfg(test)]
     pub fn lock(&self) -> LockResult<MutexGuard<'_, T>> {
         self.0.lock()
     }
@@ -452,7 +459,7 @@ struct Subscriber {
 
 /// The subscribers' queues.
 #[derive(Default)]
-pub(crate) struct Hub {
+pub(super) struct Hub {
     subscribers: Mutex<Vec<Subscriber>>,
     next: AtomicU64,
 }
@@ -462,7 +469,7 @@ const QUEUE: usize = 1000;
 
 impl Hub {
     /// Give `e` to every subscriber but `skip`.
-    pub(crate) fn emit(&self, e: Event, skip: u64) {
+    pub(super) fn emit(&self, e: Event, skip: u64) {
         let to: Vec<(Arc<Mutex<VecDeque<Event>>>, Wake)> = {
             let subscribers = self.subscribers.lock().unwrap();
             subscribers.iter().filter(|s| s.id != skip).map(|s| (s.queue.clone(), s.wake.clone())).collect()

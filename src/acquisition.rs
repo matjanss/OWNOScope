@@ -36,7 +36,7 @@ mod session;
 mod sessions;
 
 use api::Hub;
-pub use api::{Change, ChannelChange, Command, ConditionChange, Core, Event, Read, Store, Subscription, TriggerChange};
+pub use api::{Change, Command, Core, Event, Store, Subscription};
 use engine::Engine;
 use session::Session;
 
@@ -184,7 +184,7 @@ pub enum CalState {
     Failed(String),
 }
 
-pub struct Shared {
+struct Shared {
     pub settings: Mutex<Settings>,
     /// The probe or cable response taken out of each channel.
     pub corrections: Mutex<Corrections>,
@@ -230,7 +230,7 @@ pub struct Shared {
     pub own_calibration: AtomicBool,
     pub quit: AtomicBool,
     pub frames: AtomicU64,
-    pub(crate) hub: Hub,
+    hub: Hub,
 }
 
 impl Shared {

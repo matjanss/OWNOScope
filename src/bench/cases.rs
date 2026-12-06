@@ -606,7 +606,7 @@ fn timeline_search(rig: &mut Rig) -> Check {
     rig.scope.push(base(5e-3));
     std::thread::sleep(Duration::from_secs(6));
     let timeline = rig.scope.core.timeline();
-    let span = timeline.lock().unwrap().span();
+    let span = timeline.read().span();
     let q =
         search::Query { what: search::What::Pulse, width_is: WidthIs::Shorter, width: 100e-6, ..Default::default() };
     let found = span.and_then(|(_, newest)| {
@@ -641,7 +641,7 @@ fn frame_search(rig: &mut Rig) -> Check {
     decoding.uart.baud = 9600;
     let find = |rig: &Rig, q: &search::Query, d: &Decoding, seconds: f64| {
         let timeline = rig.scope.core.timeline();
-        let newest = timeline.lock().unwrap().span().map_or(0.0, |s| s.1);
+        let newest = timeline.read().span().map_or(0.0, |s| s.1);
         timeline_search::search(timeline, q, d, newest - seconds, newest, &Default::default())
     };
     let found = find(rig, &q, &decoding, 4.0);
