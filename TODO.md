@@ -147,6 +147,20 @@ Not in a run. The user picks from here (2026-12-04).
       the moving trace cannot be looked back at. Decide whether it should be kept anyway
       (user, 2026-12-05; found reading the code, not tried on the scope)
 
+### Asked for by the user (2026-12-06)
+- [ ] FFT window: a logarithmic frequency axis, as a setting in its corner popup (off by
+      default). The spectrogram has one already (`src/surface.rs`, run with the 3D view)
+- [ ] FFT window: besides the line where 8-bit data stops being reliable, the noise
+      floor of the spectrum shown, as a setting (off by default)
+- [ ] Scrollback: an option to hide its strip, or to switch it off altogether (nothing
+      kept, no gapless reading). Which of the two, or both, and what each leaves
+      working: **discuss when we get to it**
+- [ ] The measurements panel below the screen: an option to show or hide it. **Discuss
+      first** which other parts of the window need the same option (there are probably
+      more), so they are done together and alike
+- [ ] The readout at the mouse pointer: an option to show or hide it (one of the parts
+      of the item above)
+
 ### From the brainstorm
 Imported on 2026-12-04 from "Useful engineering stuff" in the artifact "OWNOScope —
 feature brainstorm backlog"
