@@ -61,6 +61,7 @@ and those that need you, the scope and some signals (section "Your tests").
 | 2026-12-04 | Runs 37 and 38: full `--bench` on the scope: 159 of 161 in 555 s. "ps2" failed on the test's own expected text (the bytes read were right); corrected, then passed 3 of 3 alone. "scpi over tcp" read CH2 Vpp 3.92 V for 3.3 V once (limit 3.9), then passed 5 of 5 alone | Pass; "scpi over tcp" marginal |
 | 2026-12-05 | Scope's against program's trigger on single pulses (temporary bench case, not kept): Normal mode, 5 ms/div (0.2 to 300 µs, 12 pulses each) and 50 ms/div (1 to 300 µs, 6 each), peak detect off and on, edge and pulse-width. With peak detect all caught by both; without it, below a sample only the scope's pulse-width trigger caught all | Measured |
 | 2026-12-06 | Run 43: `cargo test` (484), clippy, fmt; `cargo check --features libusb`. The driver through the `Link` trait: `--probe` captures, bench cases roll, scrollback (5 cases), gapless recording pass with the capture thread on the clock. Command lists (`tests/data/commands.txt`, 10 083 lines), data blocks and nine recorded sessions written from the scope and played back; a roll lag one sample longer changed the output of the three sessions that use it | Pass |
+| 2026-12-06 | Run 48: the capture thread as a session and an engine on `Scope`: `cargo test --workspace` (476 + 3 + 47), the command lists and eight of the nine sessions unchanged; the "recording" session recorded anew and blessed (the stream's unsettled start left out, decided in run 47; the screen fills with recorded samples only). New tests on the mock scope (Auto, Normal, Single, force, roll, calibration refused, a failing scope let go of) and a force taken back after Stop. On the scope: `--autoset` locked at 50 Hz; full `--bench` 164 of 164 in 581 s, every case passing as in the run 43 baseline; the window live at 34 captures a second, 1 kHz square triggered at the trigger point | Pass |
 | 2026-12-06 | Run 43: full `--bench` before the layered rebuild: 164 of 164 in 594 s; every case's line is kept below as the baseline | Pass |
 | 2026-12-06 | Run 44: Cargo workspace, `usb`, `Link`, its fakes and the clock in `crates/instruments`: `cargo test --workspace` (480 + 7), command lists and the nine sessions unchanged; clippy with `-D warnings` for Linux (nusb and `--features libusb`), Windows, macOS and FreeBSD; `--probe` captures on the scope; `packaging/package.sh` and `native.sh linux-x86_64`: tarball, .deb and .rpm with the program and the udev rule, the .deb's files the same as 0.4.0's but for new manual pictures | Pass |
 | 2026-12-06 | Run 47: the VDS1022 behind `Scope` (`owon_vds::device`): `cargo test --workspace` (471 + 3 + 46), the nine sessions and the command lists unchanged; every case of the command lists sends the same through `Scope`; the recorded blocks played back through `Scope`; on the scope with the generator (`the_scope_interface_on_the_scope`, three times): Normal capture with the edge at the trigger's place, forced capture, roll mode at 500 S/s (a 7 Hz square: 1 kHz aliases to a level there), 0.5 s streamed at 100 kS/s without a gap and with every 1 kHz rise. Full `--bench`: 164 of 164 in 582 s, every case passing as in the run 43 baseline (the capture thread itself is not on `Scope` yet: run 48) | Pass |
@@ -489,6 +490,21 @@ not wait for it.
 ## Your tests
 
 <!-- added per feature below -->
+
+### The capture thread on `Scope` (run 48, 2026-12-06)
+Tried: Normal, Single, Auto, roll, scrollback and recording through the recorded
+sessions; the bench; auto set and the window on the scope. Still to be tried by hand:
+- **Firmware:** unplug the scope (it forgets its FPGA image) and plug it in again: it
+  opens with the cached image. With the cached image renamed away, the window asks
+  for it, and after the download the scope opens without replugging. An image file
+  chosen in the settings is now checked against OWON's size and SHA-256: a different
+  file is refused (before, it was uploaded unchecked).
+- **Calibration from the window** (inputs disconnected; not run by Claude): the zero
+  calibration and "back to the factory values" give the same messages as before; the
+  gain from a known voltage now says how far the worst range was off, before and
+  after, with each range in the log.
+- **Force, then Stop** in Normal with nothing triggering: Run again brings no capture
+  until a trigger.
 
 ### Linear traces and sample marks (run 42, 2026-12-06)
 Checked by unit and headless tests (a step overshoots with Sin(x)/x, not with Linear or

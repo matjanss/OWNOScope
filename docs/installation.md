@@ -312,7 +312,9 @@ firmware images belong to OWON and are **not part of this program or repository*
 - The download is checked against a known checksum (SHA-256) and kept on your computer.
   After that no internet connection is needed.
 - If you already have the file, choose it in the same question, or under
-  **Preferences → Scope connection** → "Use other file…".
+  **Preferences → Scope connection** → "Use other file…". It must be OWON's image for
+  your board, byte for byte (the same checksum): any other file is refused, so that
+  nothing unknown is loaded into the scope.
 - Without the window: `ownoscope --probe --download-firmware`.
 
 The images are kept here:
