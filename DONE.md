@@ -3,6 +3,22 @@
 Finished runs and items, moved here from [TODO.md](TODO.md), which explains the tags.
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 
+## Run 50: finding devices, phase 4 of the layered rebuild (2026-12-06, branch `feature/run50-registry`, merged into `multi`)
+Decided with the user (2026-12-06): the saved source is a connection string (`auto`,
+`scope`, `demo`, `sound` or one device's; old values read as before), and the
+preferences list the open scope to pin it; `--probe` goes through the registry and
+`Scope` and takes `demo`. Every VDS1022 gives "VDS1022" as its USB serial number, so
+its candidates are `owon-vds:usb` and the flash serial is checked once open.
+- [x] Registry (`crates/instruments/src/registry.rs`), plug-in events from `nusb`
+      (`usb::changes`; every 1.5 s on FreeBSD), connection strings; the saved source
+      setting carried over
+- [x] A firmware dialog for any driver's request (`Status::NeedFirmware(Request)`,
+      cached under the request's name, so downloaded images still count)
+- [x] `--list-devices`, `--probe [connection]`
+- [x] Bench 163 of 164: "probe corners" failed (two edges too close in one capture),
+      then passed 8 of 10 alone (the build before run 50: 4 of 4); marginal as noted
+      before. The window opened the scope pinned by its serial
+
 ## Run 49: demo and sound input as devices, phase 4 of the layered rebuild (2026-12-06, branch `feature/run49-virtual-devices`, merged into `multi`)
 Decided with the user (2026-12-06): the sound input keeps today's behaviour (no
 streaming, so no gapless scrollback and no recording to a file).
