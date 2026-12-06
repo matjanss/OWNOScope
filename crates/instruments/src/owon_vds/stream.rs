@@ -15,6 +15,17 @@ const SKIP: usize = 40;
 /// long, in seconds, is left out on top.
 const OVERWRITTEN: f64 = 0.014;
 
+/// For this long after the scope is set up, in seconds, what it counts was not all
+/// written then (13 samples of it seen at 1 kS/s).
+const UNSETTLED: f64 = 0.04;
+
+/// Samples a stream at `rate` begins with that are no good: the first ones counted
+/// after the settings are sent are older ones (`ROLL_LAG`), and some after them were
+/// never written.
+pub fn unsettled(rate: f64) -> usize {
+    super::ROLL_LAG as usize + (UNSETTLED * rate).ceil() as usize
+}
+
 /// Samples at the start of a block that are no good at this rate.
 fn spoiled(rate: f64) -> usize {
     SKIP + (rate * OVERWRITTEN).ceil() as usize

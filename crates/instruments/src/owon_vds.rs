@@ -25,6 +25,7 @@
 //! Windows needs the WinUSB driver (see docs/installation.md).
 
 pub mod calibration;
+pub mod device;
 pub mod firmware;
 pub mod stream;
 
@@ -70,6 +71,20 @@ pub const ROLL_SAMPLES: usize = ADC_SIZE - ROLL_JUNK;
 pub const ROLL_LAG: u64 = 8;
 /// Samples before the 5000-sample window inside the ADC buffer.
 pub const ADC_LEAD: usize = 50;
+
+/// Where the trigger is in a record of `ADC_SIZE` samples, for a `Setup::trigger_at`
+/// of the 5000 samples after the first `ADC_LEAD`, the ones the screen shows.
+pub fn trigger_place(trigger_at: f64) -> f64 {
+    ADC_LEAD as f64 + trigger_at * SAMPLES as f64
+}
+
+/// Of the newest samples roll mode hands out, how many belong to a trace begun `taken`
+/// samples ago (counted by the clock since the settings were sent): neither the junk at
+/// the start of a block nor the ones still older than the settings.
+pub fn roll_fresh(taken: u64) -> usize {
+    taken.saturating_sub(ROLL_LAG).min(ROLL_SAMPLES as u64) as usize
+}
+
 /// Horizontal trigger position correction.
 const HTP_ERR: i64 = 11;
 /// Furthest a trigger level can be from the centre of the screen: five divisions,

@@ -12,9 +12,6 @@ const PICTURE: Duration = Duration::from_millis(25);
 /// no sooner than this many seconds.
 const AUTO_SCREENS: usize = 2;
 const AUTO_SECONDS: f64 = 0.1;
-/// For this long after the scope is set up, in seconds, what it counts was not all
-/// written then (13 samples of it seen at 1 kS/s); `ROLL_LAG` older ones come on top.
-const UNSETTLED: f64 = 0.04;
 
 /// Whether these settings can be read without gaps. What only the scope can trigger
 /// on, and each channel on its own, are left to ordinary captures. Roll mode triggers
@@ -69,7 +66,7 @@ impl Live {
             end: 0,
             hw_freq: [None, None],
             made: 0,
-            stale: if key.scope { ROLL_LAG as usize + (UNSETTLED * rate).ceil() as usize } else { 0 },
+            stale: if key.scope { stream::unsettled(rate) } else { 0 },
             watching: None,
             armed: 0,
             held: false,
@@ -211,7 +208,7 @@ impl Runner {
         let (rate, dt) = (s.sample_rate(), 1.0 / s.sample_rate());
         // The record an ordinary capture would be, and where its trigger belongs.
         let record = ADC_SIZE;
-        let expected = ADC_LEAD as f64 + s.hpos * SAMPLES as f64;
+        let expected = vds1022::trigger_place(s.hpos);
         let before = expected.round().clamp(0.0, record as f64) as u64;
         let first = live.end - have as u64;
         let t = s.trigger;

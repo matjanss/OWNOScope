@@ -309,7 +309,7 @@ pub fn trigger_check() -> Result<(), String> {
                     count += 1;
                     if f.triggered {
                         // Where the hardware put the edge, against where it belongs.
-                        let expected = crate::vds1022::ADC_LEAD as f64 + s.hpos * crate::vds1022::SAMPLES as f64;
+                        let expected = crate::vds1022::trigger_place(s.hpos);
                         hits.push(-f.t0 / f.dt - expected);
                     }
                 }

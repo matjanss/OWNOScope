@@ -16,10 +16,13 @@ use crate::settings::{
     Acquire, Coupling, MultiOut, Settings, TDIV, TrigKind, TrigMode, VDIV, VideoStandard, VideoSync, WidthIs,
     nearest_tdiv,
 };
-use crate::setup::{configure, configure_stream};
+use crate::setup::{acquisition, configure, configure_stream, multi_port, setup, streaming};
 use ownoscope_instruments::clock::Stepping;
+use ownoscope_instruments::driver::{Env, MemoryStore, Opening};
 use ownoscope_instruments::link::fake::{Answer, Fake, Sent};
+use ownoscope_instruments::owon_vds::device;
 use ownoscope_instruments::owon_vds::firmware::Bitstream;
+use ownoscope_instruments::scope::{Acquisition, PortOut, Scope};
 
 const FILE: &str = "tests/data/commands.txt";
 
@@ -560,4 +563,113 @@ fn diffs_name_what_changed() {
     let l = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
     assert!(diff(&l(&["a", "b"]), &l(&["a", "b"])).is_empty());
     assert_eq!(diff(&l(&["a", "b", "c"]), &l(&["a", "x", "c", "d"])), ["    1 + x", "    2 - b", "    3 + d"]);
+}
+
+/// The made-up scope with its FPGA loaded, opened through the `Scope` interface, with
+/// its device store and what it sends.
+fn interface(volts: [f64; 2]) -> (Box<dyn Scope>, Sent, MemoryStore) {
+    let clock = Stepping::new(0.0);
+    let mut front = Front {
+        flash: flash("V5.0.1"),
+        fpga: true,
+        blocks: 0,
+        zero: [0; 2],
+        gain: [0; 2],
+        channel: [0; 2],
+        vb: [0; 2],
+        setting_up: [false; 2],
+        volts,
+    };
+    let answer: Answer = Box::new(move |d| front.answer(d));
+    let link = Fake::new(clock.clone(), 64, answer);
+    let wrote = link.wrote.clone();
+    let store = MemoryStore::default();
+    let env = Env { log: Box::new(|_| {}), store: Box::new(store.clone()), clock };
+    let Opening::Ready(scope) = device::open_link(Box::new(link), env).unwrap() else { panic!("not ready") };
+    wrote.lock().unwrap().clear();
+    (scope, wrote, store)
+}
+
+/// What was sent, without the times.
+fn sent(wrote: &Sent) -> Vec<String> {
+    std::mem::take(&mut *wrote.lock().unwrap()).iter().map(|(_, d)| describe(d)).collect()
+}
+
+/// Set the scope up through the interface as `configure` does.
+fn through_interface(
+    scope: &mut Box<dyn Scope>,
+    setup: &ownoscope_instruments::scope::Setup,
+    how: Acquisition,
+    s: &Settings,
+) {
+    let out = match multi_port(s) {
+        PortUse::TriggerOut => PortOut::Trigger,
+        PortUse::Level => PortOut::Level(false),
+    };
+    scope.multi_port().unwrap().output(out).unwrap();
+    scope.apply(setup).unwrap();
+    scope.start(how).unwrap();
+}
+
+#[test]
+fn the_scope_interface_sends_what_configure_sends() {
+    let (mut d, wrote, _) = scope("V5.0.1", [0.0; 2]);
+    let (mut scope, through, _) = interface([0.0; 2]);
+    sent(&wrote);
+    for (name, base) in bases() {
+        for (what, f) in changes() {
+            let mut s = base;
+            f(&mut s);
+            configure(&mut d, &s).unwrap();
+            through_interface(&mut scope, &setup(&s), acquisition(&s), &s);
+            assert_eq!(sent(&through), sent(&wrote), "{name}: {what}");
+        }
+        for peak in [false, true] {
+            configure_stream(&mut d, &base, peak).unwrap();
+            if base.sample_rate() > crate::stream::MOST_RATE {
+                // The program does not stream that fast, and the driver refuses to.
+                sent(&wrote);
+                scope.apply(&streaming(&base, peak)).unwrap();
+                assert!(matches!(
+                    scope.start(Acquisition::Stream),
+                    Err(ownoscope_instruments::scope::Error::Unsupported(_))
+                ));
+                continue;
+            }
+            through_interface(&mut scope, &streaming(&base, peak), Acquisition::Stream, &base);
+            assert_eq!(sent(&through), sent(&wrote), "{name}: streaming, peak {peak}");
+        }
+    }
+}
+
+#[test]
+fn calibration_through_the_interface_is_kept_in_the_device_store() {
+    let (mut d, wrote, _) = scope("V5.0.1", [0.0; 2]);
+    let (mut iface, through, store) = interface([0.0; 2]);
+    sent(&wrote);
+    let found = calibration::calibrate(&d.factory_zeros(), &mut d, |_| true).unwrap();
+    let cal = iface.calibration().unwrap();
+    assert!(!cal.own_values());
+    let done = cal.zero(&mut |_| true).unwrap();
+    assert_eq!(sent(&through), sent(&wrote));
+    assert_eq!((done.before, done.after, done.unit), (found.before, found.after, "counts"));
+    let kept = store.files.lock().unwrap().get("calibration-TEST0001.json").cloned().unwrap();
+    assert_eq!(serde_json::from_slice::<calibration::Zeros>(&kept).unwrap(), found.zeros);
+    assert!(cal.own_values());
+
+    // The gain, from 3.3 V on CH2.
+    let (mut d, wrote, _) = scope("V5.0.1", [0.0, 3.3]);
+    let (mut iface, through, store) = interface([0.0, 3.3]);
+    sent(&wrote);
+    let found = calibration::calibrate_gain(1, 3.3, &mut d, |_| true).unwrap();
+    let cal = iface.calibration().unwrap();
+    assert!(cal.gain_fits(3.3) && !cal.gain_fits(100.0));
+    let done = cal.gain(1, 3.3, &mut |_| true).unwrap();
+    assert_eq!(sent(&through), sent(&wrote));
+    assert_eq!(done.details.len(), found.len());
+    let kept = store.files.lock().unwrap().get("gain-calibration-TEST0001.json").cloned().unwrap();
+    let gains: calibration::Gains = serde_json::from_slice(&kept).unwrap();
+    assert!(found.iter().all(|f| gains[1][f.vb] == Some(f.gain)));
+    cal.forget().unwrap();
+    assert!(!cal.own_values() && store.files.lock().unwrap().is_empty());
 }

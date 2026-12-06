@@ -35,20 +35,27 @@ identical and the recorded sessions must play back as they did (`tests/data/`, c
 by `cargo test`; run 43 in DONE.md), and the bench is compared case by case with run
 43's baseline (TESTPLAN.md).
 
-### Run 47: the OWON driver behind `Scope` (phase 3)
-- [ ] `Scope` for the VDS1022: starting states (flash, own calibration from the device
-      store, needs firmware), `start`, `poll` (triggered, roll, streaming), force, the
-      multi port and calibration as extras (the `MultiPort` extra's `PortOut` maps
-      onto the driver's `set_multi_output(PortUse)` and `set_multi_level`, run 46)
-- [ ] The quirks move into the driver: samples before the screen, roll lag and junk,
-      settling, the trigger's place in each capture
-- [ ] Driver tests against the fake link with recorded answers; bench
-
 ### Run 48: the capture thread on the trait (phase 4)
 - [ ] The capture thread split into a session (connecting, status, firmware,
       calibration requests) and an engine (capture modes, software trigger, frames,
       averaging, feeding the stores); the VDS1022 reached only through `Scope`
 - [ ] Bench; the window on the scope
+
+Decided in run 47 for this run (user, 2026-12-06): captures hold all 5100 samples
+with `trigger_at` 50 + position × 5000; a `Chunk` says its `end` (roll chunks overlap,
+the core finds what is new); the driver always drops a stream's unsettled start, so a
+recording now loses its first ~40 ms of junk too: a deliberate change of the
+"recording" session's output, blessed in this run (look at the diff). Also to keep
+what comes out the same:
+- convert raw counts with `Settings::volts` as now (`Samples::volts` agrees to 1e-12,
+  not to the bit);
+- the core's roll timer starts right after `start` returns, like the driver's;
+- a setup taken while capturing is sent with the next `poll` or `start`: call
+  `apply` and then `poll` in the same step as `configure` was;
+- the program never sends `stop` when the user stops (only on closing): do not call
+  `Scope::stop` there;
+- a stream block that does not join counts one missed sample at least (`live.rs`
+  does so now); the recording counted it as a gap without a lost sample.
 
 ### Run 49: demo and sound input as devices (phase 4)
 - [ ] Demo and sound input implement `Scope`; the separate paths for them in capturing,
