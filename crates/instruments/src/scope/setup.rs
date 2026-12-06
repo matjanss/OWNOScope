@@ -34,6 +34,15 @@ impl Channel {
         (volts - self.offset) / self.volts_per_div
     }
 
+    /// The converter step (`steps_per_div` to a division, 0 at the centre line) a
+    /// voltage at the input falls on. A value halfway between two steps, give or take
+    /// the noise of floating point, goes away from zero, so that the same setting
+    /// always gives the same step.
+    pub fn steps(&self, volts: f64, steps_per_div: f64) -> f64 {
+        let exact = self.divisions(volts) * steps_per_div;
+        ((exact * 1e6).round() / 1e6).round()
+    }
+
     /// The voltage at the input that shows `divisions` from the centre line.
     pub fn volts(&self, divisions: f64) -> f64 {
         self.offset + divisions * self.volts_per_div

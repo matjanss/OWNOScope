@@ -39,7 +39,7 @@ by `cargo test`; run 43 in DONE.md), and the bench is compared case by case with
 - [x] `Driver`, `Opening`, `Scope`, `Capabilities` (base and optional groups), `Setup`,
       `Capture`, `Chunk`, `Event`, `Identity`, the device store, `MessageLink`
 - [x] A mock scope in the crate, with tests
-- [ ] `Setup` from `Settings` and back in the app (probe factor, current, inversion
+- [x] `Setup` from `Settings` and back in the app (probe factor, current, inversion
       stay in the app), with tests
 - [ ] The design in `docs/development.md`
 - [ ] **Stop: the user reviews the interfaces before run 46**
