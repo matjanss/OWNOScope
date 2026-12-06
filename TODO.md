@@ -42,7 +42,7 @@ Discussed and agreed with the user on 2026-12-06 (no further discussion needed):
 - command lists: each setting varied on its own around a few base setups, plus the
   combinations that interact (alternate × trigger kind, roll × peak detect, inverted ×
   trigger level), not every combination
-- [ ] Bench baseline, every case's result, into TESTPLAN.md
+- [x] Bench baseline, every case's result, into TESTPLAN.md (164 of 164)
 - [x] The driver talks through a `Link` trait; `usb::Link` implements it
 - [ ] A fake link that records commands and plays back answers. Tests that record every
       command `configure`, `configure_stream`, the flash read, the FPGA upload and both
