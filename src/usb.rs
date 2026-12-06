@@ -10,6 +10,10 @@ pub use libusb::{Found, Link, find};
 #[cfg(not(any(target_os = "freebsd", feature = "libusb")))]
 pub use native::{Found, Link, find};
 
+fn describe(out_address: u8, in_address: u8, in_packet: usize) -> String {
+    format!("endpoints out {out_address:#04x} in {in_address:#04x}, {in_packet}-byte packets")
+}
+
 /// The first OUT and the first IN endpoint among these addresses.
 fn endpoint_pair(addresses: impl Iterator<Item = u8>) -> Result<(u8, u8), String> {
     let (mut ep_out, mut ep_in) = (None, None);
@@ -67,15 +71,24 @@ mod native {
             let in_packet = in_ep.max_packet_size().max(1);
             Ok(Link { out_ep, in_ep, out_address, in_address, in_packet })
         }
+    }
 
-        pub fn write(&mut self, data: &[u8], timeout: Duration) -> Result<(), String> {
+    impl crate::link::Link for Link {
+        fn in_packet(&self) -> usize {
+            self.in_packet
+        }
+
+        fn describe(&self) -> String {
+            super::describe(self.out_address, self.in_address, self.in_packet)
+        }
+
+        fn write(&mut self, data: &[u8], timeout: Duration) -> Result<(), String> {
             let mut buf = Buffer::new(data.len());
             buf.extend_from_slice(data);
             self.out_ep.transfer_blocking(buf, timeout).status.map_err(|e| format!("USB write failed: {e}"))
         }
 
-        /// One transfer of at most `len` bytes (a multiple of `in_packet`).
-        pub fn read(&mut self, len: usize, timeout: Duration) -> Result<Vec<u8>, String> {
+        fn read(&mut self, len: usize, timeout: Duration) -> Result<Vec<u8>, String> {
             let c = self.in_ep.transfer_blocking(Buffer::new(len), timeout);
             c.status.map_err(|e| format!("USB read failed: {e}"))?;
             let mut v = c.buffer.into_vec();
@@ -140,8 +153,18 @@ mod libusb {
             let in_packet = endpoints.iter().find(|e| e.0 == in_address).map_or(1, |e| usize::from(e.1).max(1));
             Ok(Link { handle, out_address, in_address, in_packet })
         }
+    }
 
-        pub fn write(&mut self, data: &[u8], timeout: Duration) -> Result<(), String> {
+    impl crate::link::Link for Link {
+        fn in_packet(&self) -> usize {
+            self.in_packet
+        }
+
+        fn describe(&self) -> String {
+            super::describe(self.out_address, self.in_address, self.in_packet)
+        }
+
+        fn write(&mut self, data: &[u8], timeout: Duration) -> Result<(), String> {
             let sent = self
                 .handle
                 .write_bulk(self.out_address, data, at_least_1ms(timeout))
@@ -152,8 +175,7 @@ mod libusb {
             Ok(())
         }
 
-        /// One transfer of at most `len` bytes (a multiple of `in_packet`).
-        pub fn read(&mut self, len: usize, timeout: Duration) -> Result<Vec<u8>, String> {
+        fn read(&mut self, len: usize, timeout: Duration) -> Result<Vec<u8>, String> {
             let mut v = vec![0; len];
             let n = self
                 .handle

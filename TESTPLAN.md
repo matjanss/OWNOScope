@@ -60,6 +60,8 @@ and those that need you, the scope and some signals (section "Your tests").
 | 2026-12-04 | Run 33: each popup in screenshots at 1360×820 and 900×560 (demo); the manual's pictures retaken on the real scope with the generator | Pass |
 | 2026-12-04 | Runs 37 and 38: full `--bench` on the scope: 159 of 161 in 555 s. "ps2" failed on the test's own expected text (the bytes read were right); corrected, then passed 3 of 3 alone. "scpi over tcp" read CH2 Vpp 3.92 V for 3.3 V once (limit 3.9), then passed 5 of 5 alone | Pass; "scpi over tcp" marginal |
 | 2026-12-05 | Scope's against program's trigger on single pulses (temporary bench case, not kept): Normal mode, 5 ms/div (0.2 to 300 µs, 12 pulses each) and 50 ms/div (1 to 300 µs, 6 each), peak detect off and on, edge and pulse-width. With peak detect all caught by both; without it, below a sample only the scope's pulse-width trigger caught all | Measured |
+| 2026-12-06 | Run 43: `cargo test` (484), clippy, fmt; `cargo check --features libusb`. The driver through the `Link` trait: `--probe` captures, bench cases roll, scrollback (5 cases), gapless recording pass with the capture thread on the clock. Command lists (`tests/data/commands.txt`, 10 083 lines), data blocks and nine recorded sessions written from the scope and played back; a roll lag one sample longer changed the output of the three sessions that use it | Pass |
+| 2026-12-06 | Run 43: full `--bench` before the layered rebuild: 164 of 164 in 594 s; every case's line is kept below as the baseline | Pass |
 | 2026-12-05 | Release 0.5.1: `cargo test` unoptimised on two cores, `cargo test sigrok -- --ignored`. Two tests depended on the first drawing being quick (the scrollback one here, the roll mode one only on the Windows runner, build-only run 47537401121); fixed, build-only run 47539083021 and the tag's run 47540654857 built all five systems. `--bench`, the one-liner and the packages were not tried for this release | Pass |
 
 | 2026-11-29 | `cargo test`: 65 tests, including force trigger, inverted channel range, math readings and noise, negative duty, keyboard shortcuts | Pass |
@@ -101,6 +103,184 @@ trigger point halfway between two samples. Averaging then moved each capture by 
 half sample with linear interpolation, which turned a one-sample step into two. It now
 moves captures by whole samples only. The remaining uncertainty of up to one sample in
 the alignment can still widen an edge that is about as long as the sample spacing.
+
+### Bench baseline for the layered rebuild (run 43, 2026-12-06)
+
+The bench as it stood before the rebuild began (`multi` at `ac77ea9`, the release
+build, scope board V5.0.1, generator wired as in CLAUDE.md). After runs 47, 48, 50
+and 52 the bench is run again and compared with this case by case
+(ARCHITECTURE.md): a case that passed here and fails then is a fault of the rebuild
+until shown otherwise; the readings may move within each case's limits.
+
+```
+PASS  dc levels              read 0.08, 0.07, 0.84, 2.37, 2.41, 0.82 V
+PASS  square 50 Hz           CH1 4.9998e1 Hz 3.28 V, 50.0 %, CH2 4.9998e1 Hz 3.26 V, 50.0 %
+PASS  square 1000 Hz         CH1 9.9997e2 Hz 3.28 V, 20.0 %, CH2 9.9997e2 Hz 3.28 V, 80.0 %
+PASS  square 100000 Hz       CH1 9.9997e4 Hz 3.28 V, 50.0 %, CH2 9.9997e4 Hz 3.32 V, 50.0 %
+PASS  square 1000000 Hz      CH1 9.9996e5 Hz 3.34 V, 50.0 %, CH2 9.9998e5 Hz 3.32 V, 50.0 %
+PASS  square 10000000 Hz     CH1 9.9998e6 Hz 3.07 V, CH2 9.9986e6 Hz 3.34 V
+PASS  square independent     CH1 1.0000e3 Hz 3.28 V, 50.0 %, CH2 2.9999e3 Hz 3.24 V, 25.0 %
+PASS  delay at 1000 Hz       delay 1.0001e-4 s (set 1.0001e-4), phase 36.0°
+PASS  delay at 100000 Hz     delay 1.9889e-6 s (set 1.9922e-6), phase 71.6°
+PASS  delay at 1000000 Hz    delay 2.5119e-7 s (set 2.5000e-7), phase 90.4°
+PASS  sine                   891.1 Hz, crest 1.464, phase 178.8°, 3.20 V and 1.60 V
+PASS  ranges square          CH1 3.280, 3.320, 3.280; CH2 3.300, 3.300, 3.360 V at [0.5, 1.0, 2.0] V/div
+PASS  ranges small sine      CH1 0.118, 0.119, 0.120; CH2 0.141, 0.142, 0.141 V at [0.1, 0.2, 0.5] V/div
+PASS  spectrum               994 Hz 0.0 dB, 3006 Hz -9.5 dB, 4994 Hz -14.0 dB
+PASS  uart 1200 8N1          12 words in 8 captures, 1200 baud, 21 samples per bit
+PASS  uart 9600 8N1          12 words in 8 captures, 9600 baud, 10 samples per bit
+PASS  uart 115200 8N1        12 words in 8 captures, 115200 baud, 22 samples per bit
+PASS  uart 460800 8N1        12 words in 8 captures, 460800 baud, 22 samples per bit
+PASS  uart 1000000 8N1       12 words in 8 captures, 1000000 baud, 25 samples per bit
+PASS  uart on CH2            12 words in 8 captures, 19200 baud, 13 samples per bit
+PASS  uart 5N1               7 words in 8 captures, 9600 baud, 26 samples per bit
+PASS  uart 6E2               7 words in 8 captures, 9600 baud, 26 samples per bit
+PASS  uart 7E1               7 words in 8 captures, 9600 baud, 26 samples per bit
+PASS  uart 8O2               7 words in 8 captures, 9600 baud, 26 samples per bit
+PASS  uart 9N1               10 words in 8 captures, 9600 baud, 26 samples per bit
+PASS  uart 9E1 msb           10 words in 8 captures, 9600 baud, 26 samples per bit
+PASS  uart 8N1 msb           7 words in 8 captures, 9600 baud, 26 samples per bit
+PASS  uart 8N1 idle low      7 words in 8 captures, 9600 baud, 26 samples per bit
+PASS  uart parity fault      12 words in 8 captures, 9600 baud, 10 samples per bit
+PASS  uart stop fault        12 words in 8 captures, 9600 baud, 10 samples per bit
+PASS  uart both channels     both messages in 8 captures
+PASS  modbus rtu             1 messages in 8 captures
+PASS  modbus ascii           1 messages in 8 captures
+PASS  nmea                   1 messages in 8 captures
+PASS  at commands            2 messages in 8 captures
+PASS  midi                   3 messages in 8 captures
+PASS  k-line                 request and reply in 8 captures
+PASS  k-line from both ends  request and reply in 8 captures
+PASS  i2c write              S 50W+ 00+ A5+ FF+ P in 8 captures
+PASS  i2c read 400k          S 68R+ 12+ 34+ 56- P in 8 captures
+PASS  i2c repeated start     S 50W+ 10+ Sr 50R+ DE+ AD- P in 8 captures
+PASS  i2c no answer          S 3CW- 01+ 02+ P in 8 captures
+PASS  spi mode 0             A5 01 80 FF 3C in 8 captures, clock 100.0 kHz
+PASS  spi mode 1             A5 01 80 FF 3C in 8 captures, clock 100.0 kHz
+PASS  spi mode 2             A5 01 80 FF 3C in 8 captures, clock 100.0 kHz
+PASS  spi mode 3             A5 01 80 FF 3C in 8 captures, clock 100.0 kHz
+PASS  spi 1 MHz              A5 01 80 FF 3C in 8 captures, clock 1.000 MHz
+PASS  spi 12 bits            ABC 123 FFF 000 801 in 8 captures, clock 100.0 kHz
+PASS  spi 16 bits            BEEF 0001 8000 in 8 captures, clock 100.0 kHz
+PASS  spi 4 bits lsb         01 08 0F 03 in 8 captures, clock 100.0 kHz
+PASS  spi long pauses        55 AA 0F in 8 captures, clock 100.0 kHz
+PASS  can 125k               identifier 123 length 4 DE AD 00 00 CRC (ok) acknowledge (yes) in 8 captures
+PASS  can 500k               identifier 123 length 4 DE AD 00 00 CRC (ok) acknowledge (yes) in 8 captures
+PASS  can extended           identifier 18DAF110 (extended) length 8 02 10 03 00 00 00 00 00 CRC (ok) acknowledge (yes) in 8 captures
+PASS  can remote             identifier 321 (remote) length 2 CRC (ok) acknowledge (yes) in 8 captures
+PASS  can no answer          identifier 123 length 2 55 AA CRC (ok) acknowledge (no) in 8 captures
+PASS  can bad crc            identifier 123 length 2 55 AA CRC (bad, should be 1095) acknowledge (yes) in 8 captures
+PASS  can error frame        identifier 123 stuff error (six equal bits) in 8 captures
+PASS  lin 19200              break sync identifier 23 12 00 FF checksum 4A (enhanced, ok) in 8 captures
+PASS  lin 9600 classic       break sync identifier 05 A5 5A checksum 00 (classic, ok) in 8 captures
+PASS  lin bad check sum      break sync identifier 23 12 00 FF checksum 4B (bad) in 8 captures
+PASS  lin bad parity         break sync identifier 23 (bad parity, byte 23) 12 00 FF checksum CA (enhanced, ok) in 8 captures
+PASS  lin header only        break sync identifier 23 no answer in 8 captures
+PASS  1-wire                 reset presence ROM command CC (skip ROM) 44 in 8 captures
+PASS  1-wire no presence     reset no presence ROM command CC (skip ROM) BE in 8 captures
+PASS  quadrature             forward (12 counts in 8 captures
+PASS  ps2                    1C (A down) F0 (release) 1C (A up) in 8 captures
+PASS  wiegand                facility 18 (26 bit, parity ok) card 34567 in 8 captures
+PASS  infrared nec           NEC address 00 command 45 (CH−) check BA (ok) in 8 captures
+PASS  magnetic stripe        start 3B (;) 34 (4) 30 (0) 31 (1) 32 (2) in 8 captures
+PASS  smartcard pps          CLA 00 INS A4 (select) P1 04 P2 00 P3 02 in 8 captures
+PASS  can fd                 identifier 123 (FD, fast data) length 4 DE AD BE EF stuff count in 8 captures
+PASS  usb low speed          PID C3 (DATA0) 80 06 00 01 CRC in 8 captures
+PASS  pulse 200 ns           2.250e-7 s (sent 2.000e-7)
+PASS  pulse 2000 ns          2.050e-6 s (sent 2.000e-6)
+PASS  far trigger levels     +4.9 div ↑, +4.9 div ↓, +5 div ↑, +5 div ↓, -4.9 div ↑, -4.9 div ↓, -5 div ↑, -5 div ↓
+PASS  holdoff                first pulse in 22 of 30 captures without holdoff, 30 of 30 with 1 ms
+PASS  trigger positive pulse > 40.00 µs, > 10.00 µs, < 10.00 µs, ≈ 5.000 µs, ≈ 20.00 µs, ≈ 80.00 µs; nothing at < 2 µs
+PASS  trigger negative pulse > 40.00 µs, > 10.00 µs, < 10.00 µs, ≈ 5.000 µs, ≈ 20.00 µs, ≈ 80.00 µs; nothing at < 2 µs
+PASS  trigger rising slope   edges of 214.2 µs fire and stay quiet as set
+PASS  trigger falling slope  edges of 207.8 µs fire and stay quiet as set
+PASS  trigger positive pulse on CH2 > 40.00 µs, > 10.00 µs, < 10.00 µs, ≈ 5.000 µs, ≈ 20.00 µs, ≈ 80.00 µs; nothing at < 2 µs
+PASS  trigger negative pulse on CH2 > 40.00 µs, > 10.00 µs, < 10.00 µs, ≈ 5.000 µs, ≈ 20.00 µs, ≈ 80.00 µs; nothing at < 2 µs
+PASS  trigger rising slope on CH2 edges of 209.8 µs fire and stay quiet as set
+PASS  trigger falling slope on CH2 edges of 217.5 µs fire and stay quiet as set
+PASS  trigger positive pulse inverted > 40.00 µs, > 10.00 µs, < 10.00 µs, ≈ 5.000 µs, ≈ 20.00 µs, ≈ 80.00 µs; nothing at < 2 µs
+PASS  trigger negative pulse inverted > 40.00 µs, > 10.00 µs, < 10.00 µs, ≈ 5.000 µs, ≈ 20.00 µs, ≈ 80.00 µs; nothing at < 2 µs
+PASS  trigger rising slope inverted edges of 208.1 µs fire and stay quiet as set
+PASS  trigger falling slope inverted edges of 212.2 µs fire and stay quiet as set
+PASS  trigger positive pulse CH2 inverted > 40.00 µs, > 10.00 µs, < 10.00 µs, ≈ 5.000 µs, ≈ 20.00 µs, ≈ 80.00 µs; nothing at < 2 µs
+PASS  trigger negative pulse CH2 inverted > 40.00 µs, > 10.00 µs, < 10.00 µs, ≈ 5.000 µs, ≈ 20.00 µs, ≈ 80.00 µs; nothing at < 2 µs
+PASS  trigger rising slope CH2 inverted edges of 209.4 µs fire and stay quiet as set
+PASS  trigger falling slope CH2 inverted edges of 217.7 µs fire and stay quiet as set
+PASS  in phase               phase 0.00°, +duty and -duty make 100.0 %
+PASS  crest of a square      1.048
+PASS  power factor           1.000 and -1.000
+PASS  linear spectrum        peak 1.094 V, RMS 1.089 V
+PASS  averaging              noise 13 → 4 mV, rise 3.13e-7 → 3.13e-7 s, fast sine 98.5 % of its size
+PASS  uart wrong settings    wrong parity: all 96 characters marked; half the rate: 30 marked
+PASS  saved capture          5002 lines; frequency, Vpp and delay agree
+PASS  auto set 2 Hz          Locked to CH1 at 2.000 Hz. 4.0 periods on screen
+PASS  auto set 50 Hz         Locked to CH1 at 50.00 Hz. 5.0 periods on screen
+PASS  auto set 1000 Hz       Locked to CH1 at 1.000 kHz. 5.0 periods on screen
+PASS  auto set 100000 Hz     Locked to CH1 at 100.00 kHz. 5.0 periods on screen
+PASS  auto set 1000000 Hz    Locked to CH1 at 1.000 MHz. 5.0 periods on screen
+PASS  auto set 10000000 Hz   Locked to CH1 at 10.00 MHz. 5.0 periods on screen
+PASS  auto set on CH2        Locked to CH2 at 1.000 kHz. 5.0 periods on screen
+PASS  single while running   30 of 30 stopped on a new capture
+PASS  force trigger          nothing without a trigger, one capture when forced
+PASS  roll                   CH1 1.0000 Hz, CH2 2.0000 Hz, a step shows after 0.05 s
+PASS  roll changes           2.000 Hz at 2 s/div, 10 samples after 3.7 s at 100 s/div, then 1000.0 Hz
+PASS  roll triggers          captures 7.01 s apart, Single after 7.1 s, forced after 0.05 s
+PASS  one channel            500.0 ns/div: 34 captures/s with both, 45 CH1 alone, 45 CH2 alone; 200.0 µs/div: 34 captures/s with both, 45 CH1 alone, 45 CH2 alone
+PASS  readings between cursors -850.0 µs to -650.0 µs: 100.00 µs, -350.0 µs to 50.00 µs: 300.0 µs
+PASS  capture history        8 kept, 200.2 ms apart, 1302 kB as a file
+PASS  search                 8 short, 16 long pulses, 48 edges
+PASS  slow log               6 rows of 90 captures, 0.84 V then 2.41 V
+PASS  mask test              the same signal passed 51 times, with 30 % duty it failed 51 times
+PASS  spectrum quality       sine THD 0.60 %, SINAD 31.3 dB, SFDR 49.2 dB; square: Peak hold 3.4 dB, Average 3.4 dB, Min hold 3.4 dB
+PASS  channel power          1.482 V RMS, third harmonic -9.55 dBc, 90 % from 1945 to 10066 Hz
+PASS  counter                12.344 64 kHz (-31 ppm), ± 0.0250 Hz; one capture ± 0.112 Hz
+PASS  probe correction       3.28 V read as 6.56 V
+PASS  compare with reference same level: RMS 0.025 V; 1.7 V lower: RMS 1.57 V, all outside
+Locked to CH1 at 2.000 kHz.
+5 captures written to /tmp/ownoscope-bench-capture.csv
+PASS  capture for scripts    auto set, 5 captures in the file, 2 kHz in each
+PASS  gapless recording      500000 samples, 4999 periods of 100.0032 samples each, none off by more than 2
+PASS  scrollback             5.000 ms/div: 3999 periods, 20.00 ms/div: 599 periods, 200.0 ms/div: 79 periods, 1.000 s/div: 23 periods, 1.000 s/div peak: 23 periods
+PASS  timeline search        21 short pulses in 4 s, 200 ms apart
+PASS  frame search           21 of byte 5A in 4 s; write to 50 in 17 of 18 captures
+PASS  charge count           every sample: 164.2 mA over 6.0 s, 100 % seen; captures: 163.9 mA over 6.0 s, 67 % seen
+PASS  peak detect            10 ms/div: 24 pulses with peak detect, 0 without; 1 s/div: 123 pulses with peak detect, 0 without
+PASS  high resolution        noise 0.39 counts rms, 0.10 with high resolution; mean 1.513 and 1.512 V
+PASS  bode sweep delay       13 points 20 Hz to 100 kHz in 10 s: gain within 0.13 dB, phase within 0.27°
+PASS  bode sweep sine        127 Hz -5.92 dB 180.0°, 891 Hz -5.92 dB -180.0°, 4968 Hz -5.92 dB -180.0°, 19990 Hz -5.90 dB -179.9°, 79972 Hz -5.86 dB -179.4°
+PASS  bode sweep silent      Sweep stopped: no signal on CH2 at any frequency. Is it on the output?
+PASS  bode sweep unrelated   ended after 10 s: Sweep done: 2 of 3 points. 1 left out, first at 100000 Hz: the ranges do not settle.
+PASS  bode from captures     18 points up to 27.92 kHz from 16 captures
+PASS  bode by hand           3 points at 1, 2.5 and 4 kHz
+PASS  math formulas          XOR 2000 Hz, AND 0.250, integral 966.5 µVs peak to peak
+PASS  longest pattern        4000 changes play: 99914 Hz
+PASS  filters                high-pass mean -0.030 V, band-pass 3000 Hz, third harmonic stopped to 0.002
+PASS  xy phase               45.00° for 45.00°
+PASS  probe corners          corners off by -0.07 % and -0.17 % at most
+PASS  software runt trigger  nothing of 49 without one; 1 runt at 91.4 µs
+PASS  software window trigger nothing of 49 below the top; leaving and entering kept
+PASS  software timeout trigger nothing of 49 while it ran; the stop of a burst kept
+PASS  software timeout rolling caught 3.56 s after the stop, the last edge 1.00 s before
+PASS  software pattern trigger kept and refused by how long the pattern held (100.0 µs)
+PASS  software zone trigger  kept and refused by the area (50 looked at)
+PASS  software uart trigger  byte 5A kept, 46 without it refused
+PASS  software i2c trigger   address 42 kept, 49 to another refused, and as a read
+PASS  software can trigger   identifier 123 kept, 49 with another refused
+PASS  auto ranging           2 changes in, 3 out, then steady at 1 and 1 V/div
+PASS  scpi over tcp          Locked to CH1 at 1.000 kHz. CH1 1.0000000000000002e3 Hz 3.44 V, CH2 4.999986979119861e3 Hz 3.44 V; 5000 samples
+PASS  mcp tools              auto set, readings of both channels and 200 values
+PASS  self-test              PASS: zero within 0.7 counts (limit 3), noise up to 6.4 counts RMS (limit 2, or 1.500 mV where that is more)
+PASS  alternate trigger      both traces on their edges, pulse and slope conditions held on CH2
+PASS  external trigger unwired no trigger from the unwired port, force and auto work, CH1 triggers again after it
+PASS  multi port             captures go on with each use of the port and both levels (level not measured)
+PASS  long holdoff           captures 1.997 s apart with 2 s holdoff
+PASS  spectrogram            16 rows peaked at 1000 Hz then 3000 Hz, 16 stretches at 3 kHz
+PASS  zoom spectrum          1234.0014 Hz found within 0.05 Hz, bins 25 Hz apart
+PASS  eye diagram            9599.5 bit/s, 3.22 V, 93.5 % open, jitter 888.5 ns RMS; rate given: 9599.4 bit/s, 3.20 V, 93.1 % open, jitter 903.4 ns RMS
+PASS  jitter                 square: period jitter 13.06 ns RMS; 200 and 204 µs in turn: 2.011 µs RMS
+PASS  power readings         50.00 Hz, 1.480 V, THD 47.1 %; 4.29 W of 5.37 VA
+164 of 164 passed in 594 s
+```
 
 ### Run 6: probing the USB protocol (2026-11-30, board V5.0.1)
 

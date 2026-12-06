@@ -15,6 +15,11 @@ on FreeBSD.
   (includes headless drawing of the whole window)
 - After changing a decoder or the VCD / `.sr` export: `cargo test sigrok -- --ignored`
   (needs `sigrok-cli`)
+- The layered rebuild must not change the commands sent or what comes out of recorded
+  sessions: `tests/data/` (`commands.txt`, `blocks.bin.gz`, `sessions/`), checked by
+  `cargo test`. A deliberate change: `OWNOSCOPE_BLESS=1 cargo test vds1022::commands
+  sessions`, then read the diff. Recording anew needs the scope and generator and
+  `OWNOSCOPE_RECORD=1` (docs/development.md, "What stays the same")
 - On the scope without the window: `--autoset`, `--selftest`, `--scpi`, `--mcp`,
   `--trigger-check`, `--calibrate`, `--calibrate-gain <ch> <volts>`
   (both change the user's calibration files; the first needs the inputs disconnected,
@@ -62,9 +67,12 @@ it can be thrown away and `main` stays the VDS1022-only program (user, 2026-12-0
 - push only when asked, as always
 
 ## Layout
-- `src/vds1022.rs` USB protocol, flash/calibration parsing, FPGA upload, data frames;
-  `src/usb.rs` the bulk transfers under it (`nusb`; the system's libusb on FreeBSD and
-  with the `libusb` feature)
+- `src/vds1022.rs` USB protocol, flash/calibration parsing, FPGA upload, data frames,
+  talking through the `Link` trait (`src/link.rs`; test fakes, recorder and replay in
+  `src/link/fake.rs`); `src/usb.rs` the bulk transfers under it (`nusb`; the system's
+  libusb on FreeBSD and with the `libusb` feature). `src/clock.rs`: the capture thread
+  and the driver take their time and pauses from a `Clock` (a stepping one in tests);
+  do not call `Instant::now`, `elapsed` or `thread::sleep` there
 - `src/acquisition.rs` capture thread, software trigger, demo/scope switching
 - `src/analysis.rs` everything derived from one capture (pure, tested)
 - `src/autoset.rs` auto set state machine; `src/headless.rs` runs it without a window

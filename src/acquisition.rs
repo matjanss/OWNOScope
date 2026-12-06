@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 use crate::calibration;
 use crate::calibration::Applied as _;
 use crate::charge::Charge;
+use crate::clock::{self, Clock};
 use crate::correction::Correction;
 use crate::demo::{Demo, Scene};
 use crate::firmware;
@@ -30,6 +31,8 @@ use crate::usb;
 use crate::vds1022::{self, ADC_LEAD, ADC_SIZE, ROLL_LAG, ROLL_SAMPLES, SAMPLES, Vds1022};
 
 mod live;
+#[cfg(test)]
+mod sessions;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum SourceKind {
@@ -568,13 +571,13 @@ struct Roll {
 }
 
 impl Roll {
-    fn new(s: &Settings) -> Self {
-        Roll { key: RollKey::of(s), started: Instant::now(), watching: None, armed: 0.0, pending: None, holding: false }
+    fn new(s: &Settings, now: Instant) -> Self {
+        Roll { key: RollKey::of(s), started: now, watching: None, armed: 0.0, pending: None, holding: false }
     }
 
-    /// Samples taken since the trace began, and for how long that has been.
-    fn progress(&self, s: &Settings) -> (u64, f64) {
-        let seconds = self.started.elapsed().as_secs_f64();
+    /// Samples taken since the trace began, and for how long that has been, at `now`.
+    fn progress(&self, s: &Settings, now: Instant) -> (u64, f64) {
+        let seconds = now.saturating_duration_since(self.started).as_secs_f64();
         ((seconds * s.sample_rate()) as u64, seconds)
     }
 }
@@ -590,6 +593,8 @@ fn roll_pause(s: &Settings) -> Duration {
 struct Runner {
     shared: Arc<Shared>,
     ctx: egui::Context,
+    /// What time and pauses go by: the system's, or a test's.
+    clock: Arc<dyn Clock>,
     demo: Demo,
     scope: Option<Vds1022>,
     scope_gen: u64,
@@ -682,9 +687,14 @@ fn run(shared: Arc<Shared>, ctx: egui::Context) {
 
 impl Runner {
     fn new(shared: Arc<Shared>, ctx: egui::Context) -> Self {
+        Self::with_clock(shared, ctx, clock::system())
+    }
+
+    fn with_clock(shared: Arc<Shared>, ctx: egui::Context, clock: Arc<dyn Clock>) -> Self {
         Runner {
             shared,
             ctx,
+            clock,
             demo: Demo::new(),
             scope: None,
             scope_gen: 0,
@@ -712,7 +722,7 @@ impl Runner {
         if self.shared.log_running.load(Ordering::Relaxed)
             && let Some(log) = self.shared.logger.lock().unwrap().as_mut()
         {
-            log.tick(unix_time());
+            log.tick(self.clock.unix());
         }
         // A force request first: whoever sends it has stored the settings before.
         if self.shared.force.swap(false, Ordering::Acquire) {
@@ -782,7 +792,7 @@ impl Runner {
         // The mask test stopped on a capture: nothing more until the window has seen it.
         if s.running && self.shared.mask.lock().unwrap().halted.is_some() {
             redraw(&self.ctx);
-            thread::sleep(Duration::from_millis(10));
+            self.clock.sleep(Duration::from_millis(10));
             return;
         }
 
@@ -791,7 +801,7 @@ impl Runner {
             if self.scope.is_none() && self.need_firmware.is_none() && s.source != SourcePref::Scope {
                 self.shared.set_status(Status::Demo);
             }
-            thread::sleep(Duration::from_millis(30));
+            self.clock.sleep(Duration::from_millis(30));
             return;
         }
 
@@ -808,20 +818,20 @@ impl Runner {
             if let Err(e) = done {
                 self.shared.log(format!("error: {e}"));
                 self.charge(Charge::pause);
-                if self.opening.again(Instant::now()) {
+                if self.opening.again(self.clock.now()) {
                     self.shared.log("opening the scope again");
                     self.shared.set_status(Status::Connecting);
                 } else {
                     self.shared.set_status(Status::Error(e));
                 }
                 self.scope = None;
-                self.last_search = Some(Instant::now());
+                self.last_search = Some(self.clock.now());
             }
             return;
         }
 
         if s.source == SourcePref::Scope {
-            thread::sleep(Duration::from_millis(100));
+            self.clock.sleep(Duration::from_millis(100));
             return;
         }
         if s.source == SourcePref::Sound {
@@ -879,10 +889,10 @@ impl Runner {
     }
 
     fn try_connect(&mut self) {
-        if self.last_search.is_some_and(|t| t.elapsed() < Duration::from_millis(1500)) {
+        if self.last_search.is_some_and(|t| self.clock.since(t) < Duration::from_millis(1500)) {
             return;
         }
-        self.last_search = Some(Instant::now());
+        self.last_search = Some(self.clock.now());
         let Some(found) = vds1022::find() else {
             self.need_firmware = None;
             self.opening = Opening::default();
@@ -907,7 +917,7 @@ impl Runner {
                 let info = format!("VDS1022 · {} · board {}", d.dev.serial, d.dev.version);
                 self.shared.log(format!("ready: {info}"));
                 self.shared.set_status(Status::Connected(info));
-                self.opening.opened = Some(Instant::now());
+                self.opening.opened = Some(self.clock.now());
                 self.scope = Some(*d);
                 self.scope_gen = 0;
                 self.roll = None;
@@ -921,7 +931,7 @@ impl Runner {
             Err(e) => {
                 self.shared.log(format!("connect failed: {e}"));
                 self.opening.opened = None;
-                if !self.opening.again(Instant::now()) {
+                if !self.opening.again(self.clock.now()) {
                     self.shared.set_status(Status::Error(e));
                 }
                 self.need_firmware = None;
@@ -933,6 +943,7 @@ impl Runner {
     fn open_scope(&self, found: usb::Found, override_file: Option<&Path>) -> Result<Opened, String> {
         let sh = self.shared.clone();
         let mut d = Vds1022::open(found, Box::new(move |l| sh.log(l)))?;
+        d.set_clock(self.clock.clone());
         d.read_flash()?;
         let own = calibration::path(&d.dev.serial).map(|file| calibration::load(&file));
         match &own {
@@ -1056,8 +1067,8 @@ impl Runner {
             self.shared.multi_high.store(failed, Ordering::Relaxed);
         }
         // Not more than one sound a second.
-        if failed && test.beep && self.beeped.is_none_or(|t| t.elapsed() >= Duration::from_secs(1)) {
-            self.beeped = Some(Instant::now());
+        if failed && test.beep && self.beeped.is_none_or(|t| self.clock.since(t) >= Duration::from_secs(1)) {
+            self.beeped = Some(self.clock.now());
             crate::beep::beep();
         }
         failed
@@ -1166,7 +1177,7 @@ impl Runner {
             rolling: false,
             source,
             seq: self.seq,
-            time: unix_time(),
+            time: self.clock.unix(),
             settings: *s,
             unprocessed,
             overload: [false; 2],
@@ -1264,7 +1275,7 @@ impl Runner {
             rolling: !capture,
             source,
             seq: self.seq,
-            time: unix_time(),
+            time: self.clock.unix(),
             settings: *s,
             unprocessed,
             overload: [false; 2],
@@ -1316,7 +1327,7 @@ impl Runner {
                 // The connection may be what failed: open it again.
                 if self.scope.is_some() && e.contains("USB") {
                     self.scope = None;
-                    self.last_search = Some(Instant::now());
+                    self.last_search = Some(self.clock.now());
                 }
             }
         }
@@ -1363,7 +1374,7 @@ impl Runner {
             settings: *s,
             scope,
             stitcher: stream::Stitcher::new(rate),
-            started: Instant::now(),
+            started: self.clock.now(),
             made: 0,
             limit: seconds.map(|t| (t * rate).round().max(1.0) as u64),
             shown: None,
@@ -1380,9 +1391,9 @@ impl Runner {
         let (new, lost, gap);
         if t.scope {
             let d = self.scope.as_mut().ok_or("the scope is gone")?;
-            let at = t.started.elapsed().as_secs_f64();
+            let at = self.clock.since(t.started).as_secs_f64();
             let Some(blocks) = d.get_data([s.ch[0].on, s.ch[1].on])? else {
-                thread::sleep(Duration::from_millis(5));
+                self.clock.sleep(Duration::from_millis(5));
                 return Ok(false);
             };
             let cursor = blocks.iter().flatten().next().map_or(0, |b| b.cursor);
@@ -1391,7 +1402,7 @@ impl Runner {
             (new, lost, gap) = piece.map_or((0, 0, false), |p| (p.new, p.lost, p.gap));
             seen = std::array::from_fn(|c| samples[c].map(|x| to_values(&s, c, x)));
         } else {
-            let taken = (t.started.elapsed().as_secs_f64() * rate) as u64;
+            let taken = (self.clock.since(t.started).as_secs_f64() * rate) as u64;
             let due = taken - t.made;
             // As the scope would: only so much is held.
             new = due.min(ROLL_SAMPLES as u64) as usize;
@@ -1412,12 +1423,12 @@ impl Runner {
             let source = if t.scope { SourceKind::Scope } else { SourceKind::Demo };
             let counts = [counts[0].as_deref(), counts[1].as_deref()];
             let corrections = self.shared.corrections.lock().unwrap().clone();
-            self.shared.timeline.lock().unwrap().add_stream(&s, source, &corrections, counts, lost, unix_time());
+            self.shared.timeline.lock().unwrap().add_stream(&s, source, &corrections, counts, lost, self.clock.unix());
         }
         let fresh = seen.each_ref().map(|d| d.as_ref().map(|d| &d[d.len().saturating_sub(new)..]));
         let source = if t.scope { SourceKind::Scope } else { SourceKind::Demo };
         if self.shared.charge_on.load(Ordering::Relaxed) {
-            self.shared.charge.lock().unwrap().add_stream(&s, source, fresh, lost, unix_time());
+            self.shared.charge.lock().unwrap().add_stream(&s, source, fresh, lost, self.clock.unix());
         }
         if take > 0 || lost > 0 {
             let channels: Vec<&[f32]> = seen
@@ -1433,9 +1444,9 @@ impl Runner {
         let progress = t.recording.progress;
         let full = t.limit.is_some_and(|l| progress.samples + progress.lost >= l);
         // The screen shows the newest samples, some twenty times a second.
-        let show = t.shown.is_none_or(|at| at.elapsed() >= Duration::from_millis(50));
+        let show = t.shown.is_none_or(|at| self.clock.since(at) >= Duration::from_millis(50));
         if show {
-            t.shown = Some(Instant::now());
+            t.shown = Some(self.clock.now());
         }
         let frame = show.then(|| self.recorded_frame(&s, seen)).flatten();
         self.set_record(RecordState::Running(progress));
@@ -1443,7 +1454,7 @@ impl Runner {
             self.publish(f);
         }
         // A small part of the time a block holds: the fetching takes its own.
-        thread::sleep(Duration::from_secs_f64((ROLL_SAMPLES as f64 / rate / 16.0).clamp(0.002, 0.05)));
+        self.clock.sleep(Duration::from_secs_f64((ROLL_SAMPLES as f64 / rate / 16.0).clamp(0.002, 0.05)));
         Ok(full)
     }
 
@@ -1466,7 +1477,7 @@ impl Runner {
                 false => SourceKind::Demo,
             },
             seq: self.seq,
-            time: unix_time(),
+            time: self.clock.unix(),
             settings: *s,
             unprocessed: [None, None],
             overload: [false; 2],
@@ -1500,24 +1511,24 @@ impl Runner {
     fn demo_roll_step(&mut self, s: &Settings) {
         let key = RollKey::of(s);
         if self.roll.as_ref().is_none_or(|r| r.key != key) {
-            self.roll = Some(Roll::new(s));
+            self.roll = Some(Roll::new(s, self.clock.now()));
         }
-        let (taken, now) = self.roll.as_ref().unwrap().progress(s);
+        let (taken, now) = self.roll.as_ref().unwrap().progress(s, self.clock.now());
         let len = taken.min(ROLL_SAMPLES as u64);
         let [a, b] = self.demo.roll(s, taken - len, len as usize);
         let ch = [s.ch[0].on.then_some(a), s.ch[1].on.then_some(b)];
         if let Some(f) = self.roll_frame(s, ch, now, SourceKind::Demo) {
             self.publish(f);
         }
-        thread::sleep(roll_pause(s));
+        self.clock.sleep(roll_pause(s));
     }
 
     /// A capture of what the sound input has delivered, at the rate of the timebase.
     fn sound_step(&mut self, s: &Settings) {
         if self.sound.is_none() {
             // Not again at once after a failure.
-            if self.last_search.is_some_and(|t| t.elapsed() < Duration::from_millis(1500)) {
-                thread::sleep(Duration::from_millis(50));
+            if self.last_search.is_some_and(|t| self.clock.since(t) < Duration::from_millis(1500)) {
+                self.clock.sleep(Duration::from_millis(50));
                 return;
             }
             match crate::sound::Recorder::start() {
@@ -1529,7 +1540,7 @@ impl Runner {
                 Err(e) => {
                     self.shared.log(format!("sound input: {e}"));
                     self.shared.set_status(Status::Error(e));
-                    self.last_search = Some(Instant::now());
+                    self.last_search = Some(self.clock.now());
                     return;
                 }
             }
@@ -1539,7 +1550,7 @@ impl Runner {
             let e = "the sound input stopped: is there one, and may the program use it?";
             self.shared.log(e);
             self.shared.set_status(Status::Error(e.into()));
-            (self.sound, self.last_search) = (None, Some(Instant::now()));
+            (self.sound, self.last_search) = (None, Some(self.clock.now()));
             return;
         }
         let n = s.screen_samples();
@@ -1549,7 +1560,7 @@ impl Runner {
         // Something new, and in a triggered capture enough to fill the record.
         if total == self.heard || (!s.roll() && samples.len() < sound) {
             self.shared.waiting.store(!s.roll(), Ordering::Relaxed);
-            thread::sleep(Duration::from_millis(15));
+            self.clock.sleep(Duration::from_millis(15));
             return;
         }
         self.heard = total;
@@ -1580,14 +1591,14 @@ impl Runner {
                 None => self.shared.waiting.store(true, Ordering::Relaxed),
             }
         }
-        thread::sleep(Duration::from_millis(30));
+        self.clock.sleep(Duration::from_millis(30));
     }
 
     fn demo_step(&mut self, s: &Settings) {
         if s.roll() {
             return self.demo_roll_step(s);
         }
-        let start = Instant::now();
+        let start = self.clock.now();
         let n = s.screen_samples();
         let expected = n as f64 * 0.5 + s.hpos * n as f64;
         let scene = *self.shared.demo_scene.lock().unwrap();
@@ -1603,8 +1614,8 @@ impl Runner {
         // Pace like a real capture: at least the acquisition time, ~40 fps max.
         let capture_time = Duration::from_secs_f64((HDIVS * s.tdiv()).min(2.0));
         let wait = capture_time.max(Duration::from_millis(25));
-        if let Some(rest) = wait.checked_sub(start.elapsed()) {
-            thread::sleep(rest);
+        if let Some(rest) = wait.checked_sub(self.clock.since(start)) {
+            self.clock.sleep(rest);
         }
     }
 
@@ -1615,15 +1626,15 @@ impl Runner {
         if self.scope_gen == 0 || self.roll.as_ref().is_none_or(|r| r.key != key) {
             d.verbose = true;
             d.configure(s)?;
-            self.roll = Some(Roll::new(s));
+            self.roll = Some(Roll::new(s, self.clock.now()));
         }
         self.scope_gen = generation;
         d.verbose = self.seq < 3;
         // Counted before the samples are fetched, so none older than the trace get in.
-        let (taken, _) = self.roll.as_ref().unwrap().progress(s);
+        let (taken, _) = self.roll.as_ref().unwrap().progress(s, self.clock.now());
         let len = taken.saturating_sub(ROLL_LAG).min(ROLL_SAMPLES as u64) as usize;
         let Some(raw) = d.get_data([s.ch[0].on, s.ch[1].on])? else {
-            thread::sleep(Duration::from_millis(10));
+            self.clock.sleep(Duration::from_millis(10));
             return Ok(());
         };
         let ch = std::array::from_fn(|c| {
@@ -1631,11 +1642,11 @@ impl Runner {
             Some(to_values(s, c, &samples[samples.len() - len..]))
         });
         // The last sample is the one just taken.
-        let (_, now) = self.roll.as_ref().unwrap().progress(s);
+        let (_, now) = self.roll.as_ref().unwrap().progress(s, self.clock.now());
         if let Some(f) = self.roll_frame(s, ch, now, SourceKind::Scope) {
             self.publish(f);
         }
-        thread::sleep(roll_pause(s));
+        self.clock.sleep(roll_pause(s));
         Ok(())
     }
 
@@ -1672,7 +1683,7 @@ impl Runner {
             };
             if !ready {
                 self.shared.waiting.store(true, Ordering::Relaxed);
-                thread::sleep(Duration::from_millis(10));
+                self.clock.sleep(Duration::from_millis(10));
                 return Ok(());
             }
         }
@@ -1682,7 +1693,7 @@ impl Runner {
             false => None,
         };
         let Some(raw) = d.get_data([s.ch[0].on, s.ch[1].on])? else {
-            thread::sleep(Duration::from_millis(10));
+            self.clock.sleep(Duration::from_millis(10));
             return Ok(());
         };
         let mut ch: [Option<Vec<f32>>; 2] = [None, None];
@@ -1703,7 +1714,7 @@ impl Runner {
             None => self.shared.waiting.store(true, Ordering::Relaxed),
         }
         // ~40 frames per second at most.
-        thread::sleep(Duration::from_millis(15));
+        self.clock.sleep(Duration::from_millis(15));
         Ok(())
     }
 }
@@ -1743,7 +1754,7 @@ mod tests {
         let kind = softtrig::Kind::Window;
         let condition = softtrig::Condition { kind, low: 50.0, high: 60.0, ..Default::default() };
         shared.soft.lock().unwrap().set(Some(condition));
-        runner.roll = Some(Roll::new(&s));
+        runner.roll = Some(Roll::new(&s, Instant::now()));
         let flat = || [Some(vec![0.0; 2000]), None];
         let f = runner.roll_frame(&s, flat(), 2.0, SourceKind::Demo).unwrap();
         assert!(f.rolling);
@@ -1780,7 +1791,7 @@ mod tests {
         s.trigger.mode = TrigMode::Single;
         let kind = softtrig::Kind::Timeout;
         shared.soft.lock().unwrap().set(Some(softtrig::Condition { kind, time: 1.0, ..Default::default() }));
-        runner.roll = Some(Roll::new(&s));
+        runner.roll = Some(Roll::new(&s, Instant::now()));
         // Edges every 100 samples until 10 s after the start, then nothing.
         let samples = |now: f64| {
             let first = (now * 1000.0) as usize - 5000;
@@ -1962,7 +1973,7 @@ mod tests {
     fn a_rolling_trace_ends_at_the_right_edge_of_the_screen() {
         let s = slow(TrigMode::Auto);
         let mut r = Runner::new(Shared::new(s, None), egui::Context::default());
-        r.roll = Some(Roll::new(&s));
+        r.roll = Some(Roll::new(&s, Instant::now()));
         assert!(r.roll_frame(&s, [Some(vec![0.0]), None], 0.0, SourceKind::Demo).is_none());
         let f = r.roll_frame(&s, [Some(vec![0.0; 100]), Some(vec![0.0; 100])], 0.1, SourceKind::Demo).unwrap();
         assert!(f.rolling && !f.triggered);
@@ -2005,7 +2016,7 @@ mod tests {
         let mut s = slow(mode);
         (s.hpos, s.trigger.level) = (0.2, 1.5);
         let mut r = Runner::new(Shared::new(s, None), egui::Context::default());
-        r.roll = Some(Roll::new(&s));
+        r.roll = Some(Roll::new(&s, Instant::now()));
         (r, s)
     }
 

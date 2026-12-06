@@ -1,6 +1,6 @@
 # Architecture: front ends, core and instruments
 
-**Status: plan, agreed with the user on 2026-12-06. Not started.** The work is runs 43
+**Status: plan, agreed with the user on 2026-12-06. Phase 0 (run 43) done on 2026-12-06.** The work is runs 43
 to 57 in [TODO.md](TODO.md); this file says what they build towards and why. The
 decisions taken are listed at the end.
 
@@ -202,6 +202,10 @@ pub trait MessageLink: Send { /* messages with an end: raw socket, USBTMC, VXI-1
 - Two channels, the range and timebase lists, 5000-sample records and 8-bit samples are
   assumed in about 50 files. That stays until phase 7.
 - The signal toolkit is already pure.
+- Since run 43: the driver talks through `Link` (`src/link.rs`), the capture thread and
+  the driver go by a `Clock` (`src/clock.rs`), and `tests/data/` holds the command lists,
+  real data blocks and recorded sessions the later phases are checked against
+  (docs/development.md, "What stays the same").
 
 ## Phases
 

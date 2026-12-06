@@ -1,0 +1,31 @@
+step 2 @0.1690: 1 frame 1 rolling t0 3.9670e-1 dt 1.000e-4 at +0.1490 [284 9d258020, 284 82518ca1]
+step 3 @0.2034: 1 frame 2 rolling t0 3.6210e-1 dt 1.000e-4 at +0.1834 [630 5dca4374, 630 9078b7de]
+step 4 @0.2379: 1 frame 3 rolling t0 3.2760e-1 dt 1.000e-4 at +0.2179 [975 112d8ae8, 975 79bbca00]
+step 5 @0.2723: 1 frame 4 rolling t0 2.9310e-1 dt 1.000e-4 at +0.2523 [1320 0f1df134, 1320 f00e5879]
+step 6 @0.3068: 1 frame 5 rolling t0 2.5870e-1 dt 1.000e-4 at +0.2868 [1664 7ea7ba40, 1664 37783f60]
+step 7 @0.3417: 1 frame 6 rolling t0 2.2390e-1 dt 1.000e-4 at +0.3217 [2012 dd1587c6, 2012 f90ee2d4]
+step 8 @0.3762: 1 frame 7 rolling t0 1.8920e-1 dt 1.000e-4 at +0.3562 [2359 577a3e99, 2359 7764f7c6]
+step 9 @0.4108: 1 frame 8 rolling t0 1.5470e-1 dt 1.000e-4 at +0.3908 [2704 bb3d3412, 2704 67b3e41e]
+step 10 @0.4451: 1 frame 9 rolling t0 1.2020e-1 dt 1.000e-4 at +0.4251 [3049 6c5c4bee, 3049 b39235de]
+step 11 @0.4796: 1 frame 10 rolling t0 8.5900e-2 dt 1.000e-4 at +0.4596 [3392 532cb50e, 3392 4cd8a6ae]
+step 12 @0.5140: 1 frame 11 rolling t0 5.1500e-2 dt 1.000e-4 at +0.4940 [3736 93514f62, 3736 5089212a]
+step 13 @0.5485: 1 frame 12 rolling t0 1.7100e-2 dt 1.000e-4 at +0.5285 [4080 6533ed44, 4080 69d95f2d]
+step 14 @0.5826: 1 frame 13 rolling t0 -1.7400e-2 dt 1.000e-4 at +0.5626 [4425 9076a530, 4425 7ebd5d53]
+step 15 @0.6169: 1 frame 14 rolling t0 -5.1600e-2 dt 1.000e-4 at +0.5969 [4767 16bd3605, 4767 f72f2ed9]
+step 16 @0.6513: 1 frame 15 rolling t0 -7.4900e-2 dt 1.000e-4 at +0.6313 [5000 e57133b4, 5000 2d751a1f]
+step 17 @0.6857: 1 frame 16 triggered t0 -8.0049e-2 dt 1.000e-4 at +0.6657 [5100 7681550c, 5100 f2a86753] 50.0 Hz 20.0 Hz
+step 21: settings changed
+step 21 @0.8231: 1 frame 17 triggered t0 -2.5505e-1 dt 1.000e-4 at +0.8031 [5100 3a37cf04, 5100 9ec69623] 50.0 Hz 20.0 Hz
+step 24 @0.9267: 1 frame 18 triggered t0 -2.5505e-1 dt 1.000e-4 at +0.9067 [5100 ac1c642f, 5100 40fdb493] 50.0 Hz 20.0 Hz
+step 32 @1.2019: 1 frame 19 triggered t0 -2.5505e-1 dt 1.000e-4 at +1.1819 [5100 1e714af5, 5100 dd01afe2] 50.0 Hz 20.0 Hz
+step 39 @1.4421: 1 frame 20 triggered t0 -2.5505e-1 dt 1.000e-4 at +1.4221 [5100 c4dd00bc, 5100 80258f8f] 50.0 Hz 20.0 Hz
+after 43 steps, 1.5452 s:
+waiting true, single done false
+timeline from +0.1206 to +1.5257
+  CH1 -0.02..3.34 -0.06..3.34 -0.06..3.34 -0.06..3.34 -0.06..3.34 -0.06..3.34 -0.06..3.34 -0.06..3.34 -0.06..3.34 -0.06..3.34 -0.06..3.34 -0.06..3.34 -0.06..3.34 -0.02..3.34 -0.06..3.34 -0.06..3.34 -0.02..3.34 -0.02..3.34 -0.02..3.34 -0.06..3.34
+  CH2 -0.04..3.32 -0.04..3.32 -0.04..3.32 -0.04..3.32 -0.04..3.32 -0.04..3.32 -0.04..3.32 -0.04..3.32 -0.04..3.32 -0.04..3.32 -0.04..3.32 -0.04..3.32 -0.04..3.32 -0.04..3.32 -0.04..3.36 -0.04..3.32 -0.04..3.32 -0.04..3.32 -0.04..3.32 -0.04..3.32
+mark 16 at +0.1276, 5100 samples, t0 -8.0049e-2 triggered
+mark 17 at +0.1326, 5100 samples, t0 -2.5505e-1 triggered
+mark 18 at +0.3926, 5100 samples, t0 -2.5505e-1 triggered
+mark 19 at +0.6526, 5100 samples, t0 -2.5505e-1 triggered
+mark 20 at +0.9126, 5100 samples, t0 -2.5505e-1 triggered
