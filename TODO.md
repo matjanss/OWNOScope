@@ -155,6 +155,9 @@ Not in a run. The user picks from here (2026-12-04).
       default). The spectrogram has one already (`src/surface.rs`, run with the 3D view)
 - [ ] FFT window: besides the line where 8-bit data stops being reliable, the noise
       floor of the spectrum shown, as a setting (off by default)
+- [ ] FFT window: the white box of readings on the spectrum (SINAD, THD and the like)
+      can be dragged out of the way, so that it does not hide the signals that matter;
+      its place is kept
 - [ ] Scrollback: an option to hide its strip, or to switch it off altogether (nothing
       kept, no gapless reading). Which of the two, or both, and what each leaves
       working: **discuss when we get to it**
