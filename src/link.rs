@@ -3,6 +3,9 @@
 
 use std::time::Duration;
 
+#[cfg(test)]
+pub mod fake;
+
 /// A connection that carries bytes both ways, as USB bulk endpoints do.
 pub trait Link: Send {
     /// Send all of `data`.

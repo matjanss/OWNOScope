@@ -16,6 +16,7 @@ mod bode;
 mod calibration;
 mod capture;
 mod charge;
+mod clock;
 mod convert;
 mod correction;
 mod counter;

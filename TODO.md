@@ -44,7 +44,7 @@ Discussed and agreed with the user on 2026-12-06 (no further discussion needed):
   trigger level), not every combination
 - [x] Bench baseline, every case's result, into TESTPLAN.md (164 of 164)
 - [x] The driver talks through a `Link` trait; `usb::Link` implements it
-- [ ] A fake link that records commands and plays back answers. Tests that record every
+- [x] A fake link that records commands and plays back answers. Tests that record every
       command `configure`, `configure_stream`, the flash read, the FPGA upload and both
       calibrations send, for a large set of settings (every trigger kind and mode,
       alternate, external, holdoff, roll, peak detect, inverted channels, every range)

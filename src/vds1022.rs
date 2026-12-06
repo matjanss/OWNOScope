@@ -25,9 +25,11 @@
 //! driver (see docs/installation.md).
 
 use crate::calibration::{Applied, Gains, Inputs, Reading, Zeros};
+use crate::clock::{self, Clock};
 use crate::firmware::Bitstream;
 use crate::link::Link;
 use crate::{stream, usb};
+use std::sync::Arc;
 use std::time::Duration;
 
 use crate::settings::{
@@ -164,6 +166,8 @@ pub struct Vds1022 {
     log: Box<dyn FnMut(String) + Send>,
     /// Log every command (setup) or stay quiet (streaming).
     pub verbose: bool,
+    /// What the pauses go by.
+    clock: Arc<dyn Clock>,
 }
 
 pub fn hex(b: &[u8]) -> String {
@@ -273,6 +277,7 @@ impl Vds1022 {
             dev: DeviceInfo::default(),
             log,
             verbose: true,
+            clock: clock::system(),
         };
         (me.log)(format!("opened USB device, {described}"));
         // A program that was stopped may have left samples waiting to be fetched.
@@ -282,6 +287,11 @@ impl Vds1022 {
             return Err(format!("this USB device does not answer like a VDS1022 (machine type {machine})"));
         }
         Ok(me)
+    }
+
+    /// Pause by this clock from now on.
+    pub fn set_clock(&mut self, clock: Arc<dyn Clock>) {
+        self.clock = clock;
     }
 
     fn log(&mut self, s: String) {
@@ -322,7 +332,7 @@ impl Vds1022 {
                     if tries > 2 {
                         return Err(format!("{}: {e}", cmd.name));
                     }
-                    std::thread::sleep(Duration::from_millis(10 * tries));
+                    self.clock.sleep(Duration::from_millis(10 * tries));
                     self.drain();
                 }
             }
@@ -652,7 +662,7 @@ impl Inputs for Vds1022 {
         s.trigger.mode = TrigMode::Auto;
         self.verbose = false;
         self.configure(&s)?;
-        std::thread::sleep(CAL_RANGE_SETTLE);
+        self.clock.sleep(CAL_RANGE_SETTLE);
         Ok(())
     }
 
@@ -662,10 +672,10 @@ impl Inputs for Vds1022 {
             self.cmd(SET_ZERO_OFF[c], dac[c] as u32)?;
             self.cmd(SET_VOLT_GAIN[c], self.gain[c])?;
         }
-        std::thread::sleep(CAL_SETTLE);
+        self.clock.sleep(CAL_SETTLE);
         // The capture waiting by now may have been made while the offset was moving.
         self.next_blocks()?;
-        std::thread::sleep(CAL_NEXT);
+        self.clock.sleep(CAL_NEXT);
         Ok(self.next_blocks()?.map(|block| reading(&block.samples[ADC_LEAD..ADC_LEAD + SAMPLES])))
     }
 }
@@ -690,10 +700,10 @@ impl Applied for Vds1022 {
         let set = self.configure(&s);
         self.cal.gain[c][vb] = before;
         set?;
-        std::thread::sleep(CAL_RANGE_SETTLE);
+        self.clock.sleep(CAL_RANGE_SETTLE);
         // The capture waiting by now may be older than the change.
         self.next_blocks()?;
-        std::thread::sleep(CAL_NEXT);
+        self.clock.sleep(CAL_NEXT);
         let blocks = self.next_blocks()?;
         Ok(reading(&blocks[c].samples[ADC_LEAD..ADC_LEAD + SAMPLES]))
     }
@@ -706,7 +716,7 @@ impl Vds1022 {
             if let Some([Some(a), Some(b)]) = self.get_data([true, true])? {
                 return Ok([a, b]);
             }
-            std::thread::sleep(Duration::from_millis(10));
+            self.clock.sleep(Duration::from_millis(10));
         }
         Err("the scope sent no data".into())
     }
@@ -844,6 +854,9 @@ fn width_commands(fpga_gen: u32, ch: usize, is: WidthIs, seconds: f64) -> Vec<(C
 fn u16le(lsb: i32, msb: i32) -> u32 {
     (lsb as u32 & 0xff) | ((msb as u32 & 0xff) << 8)
 }
+
+#[cfg(test)]
+mod commands;
 
 #[cfg(test)]
 mod tests {
