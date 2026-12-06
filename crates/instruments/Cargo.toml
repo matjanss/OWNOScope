@@ -19,6 +19,8 @@ flate2 = { version = "1", optional = true }
 # USB: `nusb` where it runs, the system's libusb elsewhere (see `src/usb.rs`).
 [target.'cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))'.dependencies]
 nusb = "0.2"
+# Waiting on `nusb`'s plug-in events.
+futures-core = "0.3"
 
 [target.'cfg(not(target_os = "freebsd"))'.dependencies]
 rusb = { version = "0.9", optional = true }

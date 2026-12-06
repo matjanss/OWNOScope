@@ -36,10 +36,10 @@ by `cargo test`; run 43 in DONE.md), and the bench is compared case by case with
 43's baseline (TESTPLAN.md).
 
 ### Run 50: finding devices (phase 4)
-- [ ] Registry, plug-in events from `nusb`, connection strings; the saved source
+- [x] Registry, plug-in events from `nusb`, connection strings; the saved source
       setting carried over
-- [ ] A firmware dialog for any driver's request
-- [ ] `--list-devices`, `--probe [connection]`
+- [x] A firmware dialog for any driver's request
+- [x] `--list-devices`, `--probe [connection]`
 - [ ] Bench; the window on the scope
 
 ### Run 51: the core API (phase 5)

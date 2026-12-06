@@ -177,16 +177,115 @@ impl MathOp {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+/// Where the signal comes from. Saved as a connection string: `auto`, `scope`, `demo`,
+/// `sound` or one device's (`owon-vds:usb:<serial>`); versions up to run 49 saved
+/// `Auto`, `Scope`, `Demo` or `Sound`, which are read the same.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum SourcePref {
-    /// Use the scope when it is plugged in, otherwise show the demo signal.
+    /// Use a scope when one is plugged in, otherwise show the demo signal.
     Auto,
-    /// Only the real scope.
+    /// Any real scope, and nothing until one is found.
     Scope,
+    /// This one device, and nothing until it is found.
+    Device(Connection),
     /// Only the built-in demo signal.
     Demo,
     /// The computer's sound input.
     Sound,
+}
+
+impl SourcePref {
+    /// Its connection string.
+    pub fn text(&self) -> &str {
+        match self {
+            SourcePref::Auto => "auto",
+            SourcePref::Scope => "scope",
+            SourcePref::Device(c) => c.text(),
+            SourcePref::Demo => "demo",
+            SourcePref::Sound => "sound",
+        }
+    }
+
+    /// From a connection string; `None` for an empty one or one too long to keep.
+    pub fn parse(text: &str) -> Option<SourcePref> {
+        let text = text.trim();
+        Some(match text.to_ascii_lowercase().as_str() {
+            "auto" => SourcePref::Auto,
+            "scope" => SourcePref::Scope,
+            "demo" => SourcePref::Demo,
+            "sound" => SourcePref::Sound,
+            "" => return None,
+            _ => SourcePref::Device(Connection::new(text)?),
+        })
+    }
+
+    /// The device a connection string asks for; `None` for any scope.
+    pub fn device(&self) -> Option<&str> {
+        match self {
+            SourcePref::Device(c) => Some(c.text()),
+            _ => None,
+        }
+    }
+
+    /// Only a real scope, never the demo signal in its place.
+    pub fn scope_only(&self) -> bool {
+        matches!(self, SourcePref::Scope | SourcePref::Device(_))
+    }
+}
+
+impl Serialize for SourcePref {
+    fn serialize<S: Serializer>(&self, out: S) -> Result<S::Ok, S::Error> {
+        out.serialize_str(self.text())
+    }
+}
+
+impl<'de> Deserialize<'de> for SourcePref {
+    fn deserialize<D: Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Saved {
+            Text(String),
+            Other(serde::de::IgnoredAny),
+        }
+        // One that cannot be read leaves the choice to the program.
+        Ok(match Saved::deserialize(from)? {
+            Saved::Text(t) => SourcePref::parse(&t).unwrap_or(SourcePref::Auto),
+            Saved::Other(_) => SourcePref::Auto,
+        })
+    }
+}
+
+/// A device's connection string, kept in place so that the settings stay a plain
+/// value that is cheap to copy.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct Connection {
+    bytes: [u8; Connection::BYTES],
+    len: u8,
+}
+
+impl Connection {
+    /// Longest connection string, in bytes.
+    pub const BYTES: usize = 96;
+
+    /// `None` when it does not fit, or holds spaces or control characters.
+    pub fn new(text: &str) -> Option<Connection> {
+        if text.is_empty() || text.len() > Self::BYTES || text.chars().any(|c| c.is_control() || c.is_whitespace()) {
+            return None;
+        }
+        let mut c = Connection { bytes: [0; Self::BYTES], len: text.len() as u8 };
+        c.bytes[..text.len()].copy_from_slice(text.as_bytes());
+        Some(c)
+    }
+
+    pub fn text(&self) -> &str {
+        std::str::from_utf8(&self.bytes[..self.len as usize]).unwrap_or_default()
+    }
+}
+
+impl std::fmt::Debug for Connection {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{:?}", self.text())
+    }
 }
 
 /// How the samples of a capture are made.
@@ -931,6 +1030,37 @@ pub fn fmt_knob(v: f64, unit: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_source_is_kept_as_a_connection_string() {
+        // As versions up to run 49 saved it.
+        for (old, now) in [
+            ("Auto", SourcePref::Auto),
+            ("Scope", SourcePref::Scope),
+            ("Demo", SourcePref::Demo),
+            ("Sound", SourcePref::Sound),
+        ] {
+            let read: SourcePref = serde_json::from_str(&format!("\"{old}\"")).unwrap();
+            assert_eq!(read, now);
+            let again: SourcePref = serde_json::from_str(&serde_json::to_string(&now).unwrap()).unwrap();
+            assert_eq!(again, now);
+        }
+        let device = SourcePref::parse("owon-vds:usb:ABC").unwrap();
+        assert_eq!(device.device(), Some("owon-vds:usb:ABC"));
+        assert!(device.scope_only() && SourcePref::Scope.scope_only() && !SourcePref::Auto.scope_only());
+        assert_eq!(serde_json::to_string(&device).unwrap(), "\"owon-vds:usb:ABC\"");
+        assert_eq!(serde_json::from_str::<SourcePref>("\"owon-vds:usb:ABC\"").unwrap(), device);
+        // What cannot be read leaves the choice to the program.
+        for bad in ["\"\"", "5", "{}", "\"has space\""] {
+            assert_eq!(serde_json::from_str::<SourcePref>(bad).unwrap(), SourcePref::Auto, "{bad}");
+        }
+        assert!(Connection::new(&"x".repeat(Connection::BYTES + 1)).is_none());
+        let old = r#"{"source":"Scope"}"#;
+        assert_eq!(serde_json::from_str::<Settings>(old).unwrap().source, SourcePref::Scope);
+        let odd = r#"{"source":{"a":1},"running":false}"#;
+        let read = serde_json::from_str::<Settings>(odd).unwrap();
+        assert!(read.source == SourcePref::Auto && !read.running);
+    }
 
     #[test]
     fn a_steady_value_keeps_its_length() {

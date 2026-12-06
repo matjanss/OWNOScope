@@ -121,6 +121,7 @@ impl Driver for MockDriver {
         vec![Candidate {
             driver: self.name(),
             connection: "mock:0".into(),
+            unique: true,
             label: "Mock scope".into(),
             port: Port::Virtual,
         }]

@@ -39,8 +39,10 @@ pub fn open_recorded(clock: Arc<dyn Clock>) -> (Vds1022, Arc<Mutex<Tape>>) {
     d.set_clock(clock);
     d.read_flash().expect("flash");
     if !d.fpga_loaded().unwrap() {
-        let image = crate::firmware::load(d.dev.fpga_gen, None).unwrap().expect("the FPGA image is not downloaded");
-        d.upload_fpga(&image).unwrap();
+        let image = firmware::image(d.dev.fpga_gen).unwrap();
+        let request = crate::firmware::vds_request(image);
+        let data = crate::firmware::load(&request, None).unwrap().expect("the FPGA image is not downloaded");
+        d.upload_fpga(&firmware::Bitstream { name: image.name.into(), data }).unwrap();
     }
     (d, tape)
 }
@@ -314,9 +316,8 @@ fn the_scope_interface_on_the_scope() {
     let mut scope = match OwonVdsDriver.open(candidate, env).unwrap() {
         Opening::Ready(scope) => scope,
         Opening::NeedsFirmware(request, resume) => {
-            let generation = (1..=5).find(|&g| firmware::image(g).unwrap().name == request.name).unwrap();
-            let image = crate::firmware::load(generation, None).unwrap().expect("the FPGA image is not downloaded");
-            let Opening::Ready(scope) = resume(image.data).unwrap() else { panic!("not ready") };
+            let data = crate::firmware::load(&request, None).unwrap().expect("the FPGA image is not downloaded");
+            let Opening::Ready(scope) = resume(data).unwrap() else { panic!("not ready") };
             scope
         }
         other => panic!("{other:?}"),

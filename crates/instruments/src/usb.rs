@@ -1,14 +1,15 @@
-//! The few things the driver needs from USB: finding the scope, and writing to and
-//! reading from the two bulk endpoints of its first interface.
+//! The few things the drivers need from USB: listing what is plugged in, hearing when
+//! that changes, and writing to and reading from the two bulk endpoints of a device's
+//! first interface.
 //!
 //! Linux, macOS and Windows use `nusb` (pure Rust, nothing extra to install). `nusb`
 //! has no FreeBSD support, so FreeBSD goes through the system's libusb (`rusb`). The
 //! `libusb` feature selects that on the other systems too, to try it without FreeBSD.
 
 #[cfg(any(target_os = "freebsd", feature = "libusb"))]
-pub use libusb::{Found, Link, find};
+pub use libusb::{Found, Link, changes, find, list};
 #[cfg(not(any(target_os = "freebsd", feature = "libusb")))]
-pub use native::{Found, Link, find};
+pub use native::{Found, Link, changes, find, list};
 
 fn describe(out_address: u8, in_address: u8, in_packet: usize) -> String {
     format!("endpoints out {out_address:#04x} in {in_address:#04x}, {in_packet}-byte packets")
@@ -39,6 +40,41 @@ mod native {
 
     pub fn find(vid: u16, pid: u16) -> Option<Found> {
         nusb::list_devices().wait().ok()?.find(|d| d.vendor_id() == vid && d.product_id() == pid)
+    }
+
+    /// Every device plugged in.
+    pub fn list() -> Vec<crate::driver::UsbDevice> {
+        let Ok(devices) = nusb::list_devices().wait() else { return Vec::new() };
+        devices
+            .map(|d| crate::driver::UsbDevice {
+                vendor: d.vendor_id(),
+                product: d.product_id(),
+                serial: d.serial_number().map(str::to_string),
+                found: Some(d),
+            })
+            .collect()
+    }
+
+    /// A count that moves on whenever a device is plugged in or out; `None` where the
+    /// system does not tell, so the caller looks again from time to time. The first
+    /// call starts listening, in a thread of its own that stays for the program's life.
+    pub fn changes() -> Option<u64> {
+        use std::sync::OnceLock;
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static COUNT: AtomicU64 = AtomicU64::new(0);
+        static WATCHING: OnceLock<bool> = OnceLock::new();
+        let watching = *WATCHING.get_or_init(|| {
+            let Ok(mut watch) = nusb::watch_devices() else { return false };
+            std::thread::Builder::new()
+                .name("usb-plug".into())
+                .spawn(move || {
+                    while super::wait_next(&mut watch).is_some() {
+                        COUNT.fetch_add(1, Ordering::Relaxed);
+                    }
+                })
+                .is_ok()
+        });
+        watching.then(|| COUNT.load(Ordering::Relaxed))
     }
 
     /// An opened device with its interface claimed.
@@ -112,6 +148,29 @@ mod libusb {
             .ok()?
             .iter()
             .find(|d| d.device_descriptor().is_ok_and(|x| x.vendor_id() == vid && x.product_id() == pid))
+    }
+
+    /// Every device plugged in. The serial number is left out: reading it means
+    /// opening the device, which FreeBSD allows only root.
+    pub fn list() -> Vec<crate::driver::UsbDevice> {
+        let Ok(devices) = rusb::devices() else { return Vec::new() };
+        devices
+            .iter()
+            .filter_map(|d| {
+                let x = d.device_descriptor().ok()?;
+                Some(crate::driver::UsbDevice {
+                    vendor: x.vendor_id(),
+                    product: x.product_id(),
+                    serial: None,
+                    found: Some(d),
+                })
+            })
+            .collect()
+    }
+
+    /// Plug-in events are not listened for here: the caller looks again from time to time.
+    pub fn changes() -> Option<u64> {
+        None
     }
 
     /// An opened device with its interface claimed; closing the handle releases it.
@@ -189,6 +248,29 @@ mod libusb {
     /// libusb waits for ever when the timeout is zero.
     fn at_least_1ms(timeout: Duration) -> Duration {
         timeout.max(Duration::from_millis(1))
+    }
+}
+
+/// The next item of a stream, waiting for it on this thread.
+#[cfg(not(any(target_os = "freebsd", feature = "libusb")))]
+fn wait_next<S: futures_core::Stream + Unpin>(stream: &mut S) -> Option<S::Item> {
+    use std::pin::Pin;
+    use std::sync::Arc;
+    use std::task::{Context, Poll, Wake, Waker};
+
+    struct Unpark(std::thread::Thread);
+    impl Wake for Unpark {
+        fn wake(self: Arc<Self>) {
+            self.0.unpark();
+        }
+    }
+    let waker = Waker::from(Arc::new(Unpark(std::thread::current())));
+    let mut cx = Context::from_waker(&waker);
+    loop {
+        match Pin::new(&mut *stream).poll_next(&mut cx) {
+            Poll::Ready(item) => return item,
+            Poll::Pending => std::thread::park(),
+        }
     }
 }
 

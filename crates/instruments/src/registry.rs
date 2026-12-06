@@ -1,0 +1,182 @@
+//! Finding devices: the drivers known to the program, what they claim among the devices
+//! found, and which of them a saved connection string means.
+//!
+//! A connection string names a device as the settings keep it: the driver's name
+//! first, then how it is reached, then which one (`owon-vds:usb:<serial>`,
+//! `scpi:tcp:192.168.1.5:5025`). A shorter string means any device it begins
+//! (`owon-vds` is any VDS1022). Some devices cannot be told apart before they are
+//! opened (every VDS1022 gives the same USB serial number): their candidates are not
+//! `unique`, and the serial number in a saved string is checked against the identity
+//! once one is open.
+
+use crate::driver::{Candidate, Driver, Env, Match, Opening, Port, Scan};
+use crate::scope::{Error, Result};
+
+/// The drivers a search goes through.
+pub struct Registry {
+    drivers: Vec<&'static dyn Driver>,
+}
+
+impl Registry {
+    /// Every driver of the program.
+    pub fn standard() -> Registry {
+        Registry::new(vec![&crate::owon_vds::device::OwonVdsDriver])
+    }
+
+    pub fn new(drivers: Vec<&'static dyn Driver>) -> Registry {
+        Registry { drivers }
+    }
+
+    /// What is plugged in now.
+    pub fn search() -> Scan {
+        Scan { usb: crate::usb::list() }
+    }
+
+    /// The devices among `found` that a driver claims, in the drivers' order.
+    pub fn candidates(&self, found: &Scan) -> Vec<Candidate> {
+        self.drivers.iter().flat_map(|d| d.scan(found)).collect()
+    }
+
+    /// Open a candidate with the driver that claimed it.
+    pub fn open(&self, candidate: Candidate, env: Env) -> Result<Opening> {
+        let driver = self
+            .drivers
+            .iter()
+            .find(|d| d.name() == candidate.driver)
+            .ok_or_else(|| Error::Unsupported(format!("no driver called {}", candidate.driver)))?;
+        driver.open(candidate, env)
+    }
+
+    /// The device a driver waits for after `Opening::Reconnect`, if it is back.
+    pub fn reappeared(&self, found: &Scan, back: &Match) -> Option<Candidate> {
+        self.candidates(found).into_iter().find(|c| match &c.port {
+            Port::Usb(d) => {
+                d.vendor == back.vendor
+                    && d.product == back.product
+                    && (back.serial.is_none() || d.serial == back.serial)
+            }
+            _ => false,
+        })
+    }
+}
+
+/// Whether a candidate is the device a connection string asks for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Fit {
+    No,
+    Yes,
+    /// If, once open, its serial number is this.
+    Serial(String),
+}
+
+/// How a candidate's connection string fits the one wanted.
+pub fn fit(wanted: &str, candidate: &Candidate) -> Fit {
+    let have = candidate.connection.as_str();
+    // The same, or what is wanted is a part of it ("any VDS1022").
+    if have == wanted || have.strip_prefix(wanted).is_some_and(|rest| rest.starts_with(':')) {
+        return Fit::Yes;
+    }
+    // The candidate does not say which device it is; the rest is its serial number.
+    match wanted.strip_prefix(have).and_then(|rest| rest.strip_prefix(':')) {
+        Some(serial) if !candidate.unique && !serial.is_empty() => Fit::Serial(serial.to_string()),
+        _ => Fit::No,
+    }
+}
+
+/// The connection string of a device once open, with its serial number where the
+/// candidate's own string could not name it.
+pub fn named(candidate: &Candidate, serial: &str) -> String {
+    match candidate.unique || serial.is_empty() {
+        true => candidate.connection.clone(),
+        false => format!("{}:{serial}", candidate.connection),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::driver::UsbDevice;
+
+    /// Claims 1:2, which goes away when opened and comes back as 1:3.
+    struct Twice;
+
+    impl Driver for Twice {
+        fn name(&self) -> &'static str {
+            "twice"
+        }
+
+        fn scan(&self, found: &Scan) -> Vec<Candidate> {
+            let ours = found.usb.iter().filter(|d| d.vendor == 1 && (d.product == 2 || d.product == 3));
+            ours.map(|d| Candidate {
+                driver: "twice",
+                connection: format!("twice:usb:{}", d.product),
+                unique: true,
+                label: "Twice".into(),
+                port: Port::Usb(Box::new(d.clone())),
+            })
+            .collect()
+        }
+
+        fn open(&self, candidate: Candidate, _: Env) -> Result<Opening> {
+            match candidate.port {
+                Port::Usb(d) if d.product == 2 => Ok(Opening::Reconnect(
+                    Match { vendor: 1, product: 3, serial: None },
+                    std::time::Duration::from_secs(5),
+                )),
+                _ => Err(Error::Failed("opened again".into())),
+            }
+        }
+    }
+
+    fn usb(vendor: u16, product: u16) -> UsbDevice {
+        UsbDevice { vendor, product, serial: None, found: None }
+    }
+
+    fn env() -> Env {
+        Env {
+            log: Box::new(|_| {}),
+            store: Box::new(crate::driver::MemoryStore::default()),
+            clock: std::sync::Arc::new(crate::clock::System),
+        }
+    }
+
+    #[test]
+    fn drivers_claim_theirs_and_reconnect() {
+        let registry = Registry::new(vec![&Twice, &crate::owon_vds::device::OwonVdsDriver]);
+        let found = Scan { usb: vec![usb(9, 9), usb(1, 2), usb(0x5345, 0x1234)] };
+        let all = registry.candidates(&found);
+        let names: Vec<&str> = all.iter().map(|c| c.connection.as_str()).collect();
+        assert_eq!(names, ["twice:usb:2", "owon-vds:usb"]);
+        let Ok(Opening::Reconnect(back, _)) = registry.open(all[0].clone(), env()) else { panic!() };
+        assert!(registry.reappeared(&found, &back).is_none());
+        let later = Scan { usb: vec![usb(1, 3)] };
+        let again = registry.reappeared(&later, &back).unwrap();
+        assert_eq!(again.connection, "twice:usb:3");
+        assert!(registry.open(again, env()).is_err());
+        let stray = Candidate { driver: "none", ..all[0].clone() };
+        assert!(registry.open(stray, env()).is_err());
+    }
+
+    #[test]
+    fn connection_strings_fit() {
+        let vds = Candidate {
+            driver: "owon-vds",
+            connection: "owon-vds:usb".into(),
+            unique: false,
+            label: String::new(),
+            port: Port::Virtual,
+        };
+        assert_eq!(fit("owon-vds:usb", &vds), Fit::Yes);
+        assert_eq!(fit("owon-vds", &vds), Fit::Yes);
+        assert_eq!(fit("owon-vds:usb:ABC123", &vds), Fit::Serial("ABC123".into()));
+        assert_eq!(fit("owon-vdsx", &vds), Fit::No);
+        assert_eq!(fit("owon", &vds), Fit::No);
+        assert_eq!(fit("owon-vds:usb:", &vds), Fit::No);
+        assert_eq!(named(&vds, "ABC123"), "owon-vds:usb:ABC123");
+        let tcp = Candidate { connection: "scpi:tcp:host:5025".into(), unique: true, ..vds };
+        assert_eq!(fit("scpi:tcp:host:5025", &tcp), Fit::Yes);
+        assert_eq!(fit("scpi:tcp:host:5025:x", &tcp), Fit::No);
+        assert_eq!(fit("scpi:tcp:host:50", &tcp), Fit::No);
+        assert_eq!(named(&tcp, "X"), "scpi:tcp:host:5025");
+    }
+}

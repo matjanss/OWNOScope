@@ -9,20 +9,26 @@
 //! differ from what `setup` makes of the settings are written, so settings that went
 //! through unchanged stay exactly as they were.
 
+#[cfg(test)]
+use ownoscope_instruments::scope::Acquisition;
+use ownoscope_instruments::scope::Setup;
 use ownoscope_instruments::scope::capabilities::nearest;
 use ownoscope_instruments::scope::setup::{
     Channel, Condition, Coupling as C, Kind, Slope as S, Sweep, Trigger, TriggerOn, Video, VideoStandard as VS,
     VideoSync as VY, WidthIs as W,
 };
-use ownoscope_instruments::scope::{Acquisition, Setup};
 
+#[cfg(test)]
+use crate::settings::MultiOut;
 use crate::settings::{
-    Acquire, ChannelSettings, Coupling, MultiOut, Settings, Slope, TDIV, TrigKind, TrigMode, TriggerSettings, VDIV,
+    Acquire, ChannelSettings, Coupling, Settings, Slope, TDIV, TrigKind, TrigMode, TriggerSettings, VDIV,
     VideoStandard, VideoSync, WidthIs,
 };
+#[cfg(test)]
 use crate::vds1022::{PortUse, Vds1022};
 
 /// How the scope captures for these settings: in roll mode at the slow timebases.
+#[cfg(test)]
 pub fn acquisition(s: &Settings) -> Acquisition {
     if s.roll() { Acquisition::Roll } else { Acquisition::Triggered }
 }
@@ -37,6 +43,7 @@ pub fn streaming(s: &Settings, peak: bool) -> Setup {
 }
 
 /// What the VDS1022's multi port puts out when it is not the trigger input.
+#[cfg(test)]
 pub fn multi_port(s: &Settings) -> PortUse {
     match s.multi {
         MultiOut::Trigger => PortUse::TriggerOut,
@@ -44,7 +51,9 @@ pub fn multi_port(s: &Settings) -> PortUse {
     }
 }
 
-/// Set the VDS1022 up for these settings.
+/// Set the VDS1022 up for these settings, as the capture thread does through `Scope`:
+/// the command lists are checked against this.
+#[cfg(test)]
 pub fn configure(d: &mut Vds1022, s: &Settings) -> Result<(), String> {
     d.set_multi_output(multi_port(s));
     d.configure(&setup(s), acquisition(s))

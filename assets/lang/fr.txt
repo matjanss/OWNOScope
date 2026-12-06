@@ -1621,8 +1621,8 @@ L'oscilloscope est arrêté.
 The scope is stopped: nothing is logged.
 L'oscilloscope est arrêté : rien n'est enregistré.
 
-The scope needs an FPGA firmware image each time it is powered on. The image is OWON's and is not included in OWNO Scope. It can be downloaded once from FlorentBR's OWON-VDS1022 repository on GitHub and is then kept on this computer.
-L'oscilloscope a besoin d'une image de micrologiciel FPGA à chaque mise sous tension. L'image appartient à OWON et n'est pas incluse dans OWNO Scope. Elle peut être téléchargée une fois du dépôt OWON-VDS1022 de FlorentBR sur GitHub et reste ensuite sur cet ordinateur.
+The scope needs a firmware file that is not included in OWNO Scope: it belongs to the scope's maker. It can be downloaded once from the address below and is then kept on this computer.
+L'oscilloscope a besoin d'un fichier de micrologiciel qui n'est pas inclus dans OWNO Scope : il appartient au fabricant de l'oscilloscope. Il peut être téléchargé une fois depuis l'adresse ci-dessous et reste ensuite sur cet ordinateur.
 
 The screen is dark already
 L'écran est déjà sombre
@@ -2824,3 +2824,9 @@ Des courbes lisses entre les échantillons. Sur les fronts très rapides, elles 
 
 Straight lines from sample to sample
 Des droites d’un échantillon à l’autre
+
+Any scope
+N'importe quel oscilloscope
+
+Which scope to open, by its connection string
+Quel oscilloscope ouvrir, d'après sa chaîne de connexion
