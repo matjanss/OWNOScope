@@ -61,6 +61,7 @@ and those that need you, the scope and some signals (section "Your tests").
 | 2026-12-04 | Runs 37 and 38: full `--bench` on the scope: 159 of 161 in 555 s. "ps2" failed on the test's own expected text (the bytes read were right); corrected, then passed 3 of 3 alone. "scpi over tcp" read CH2 Vpp 3.92 V for 3.3 V once (limit 3.9), then passed 5 of 5 alone | Pass; "scpi over tcp" marginal |
 | 2026-12-05 | Scope's against program's trigger on single pulses (temporary bench case, not kept): Normal mode, 5 ms/div (0.2 to 300 µs, 12 pulses each) and 50 ms/div (1 to 300 µs, 6 each), peak detect off and on, edge and pulse-width. With peak detect all caught by both; without it, below a sample only the scope's pulse-width trigger caught all | Measured |
 | 2026-12-06 | Run 43: `cargo test` (484), clippy, fmt; `cargo check --features libusb`. The driver through the `Link` trait: `--probe` captures, bench cases roll, scrollback (5 cases), gapless recording pass with the capture thread on the clock. Command lists (`tests/data/commands.txt`, 10 083 lines), data blocks and nine recorded sessions written from the scope and played back; a roll lag one sample longer changed the output of the three sessions that use it | Pass |
+| 2026-12-06 | Run 51: the core's API. `cargo test --workspace` (492 + 3 + 50; also unoptimised on two cores), clippy (also for Windows), fmt. New tests: every setting a change of its own, the window's diff turning one setup into the other (both ways), events to everyone but the sender, `Core::another`, a checked change the core moved told to its sender, the log queue's limit; the recorded sessions play back with the same commands and frames (the single shot's summary now ends with its flag set: blessed). On the scope: the window (34 captures/s), `--autoset --demo`, `--probe`. Full `--bench` 164 of 164 in 578 s | Pass |
 | 2026-12-06 | Run 50: finding devices. `cargo test --workspace` (487 + 3 + 50; also unoptimised on two cores), clippy (also with `libusb`), fmt. New tests: the registry with a fake driver (claiming, opening by driver name, a device coming back under another id), connection strings fitting, the old saved source values, `Request::verify`, the firmware file names. On the scope: `--list-devices`, `--probe`, `--probe demo`, `--probe` with another serial refused, `--autoset`, the window opening the scope pinned by its serial, the firmware dialog in a picture. Full `--bench` 163 of 164 in 580 s; "probe corners" failed once (two edges too close together in one capture), alone 8 of 10 passed, the build before run 50 4 of 4 | Pass; "probe corners" marginal |
 | 2026-12-06 | Run 49: the demo signal and the sound input as devices behind `Scope`: `cargo test --workspace` (485 + 3 + 47; also unoptimised on two cores), the command lists and the nine recorded sessions unchanged with samples turned into values by their own scale. New tests: the demo device (records, pace, stream, roll, AC/ground/offset), the sound device on a fake input (waiting for a full record, roll, a stopped recorder), the demo opened by the session, recorded to a file, the sound input captured, refused for recording and let go of when it stops. Screenshots of the demo (triggered, roll, 5 ms/div gapless, spectrogram scene) compared with before: the same. `--autoset --demo` as before. On the scope: full `--bench` 164 of 164 in 583 s, every case as in the run 43 baseline | Pass |
 | 2026-12-06 | Run 48: the capture thread as a session and an engine on `Scope`: `cargo test --workspace` (476 + 3 + 47), the command lists and eight of the nine sessions unchanged; the "recording" session recorded anew and blessed (the stream's unsettled start left out, decided in run 47; the screen fills with recorded samples only). New tests on the mock scope (Auto, Normal, Single, force, roll, calibration refused, a failing scope let go of) and a force taken back after Stop. On the scope: `--autoset` locked at 50 Hz; full `--bench` 164 of 164 in 581 s, every case passing as in the run 43 baseline; the window live at 34 captures a second, 1 kHz square triggered at the trigger point | Pass |
@@ -492,6 +493,27 @@ not wait for it.
 ## Your tests
 
 <!-- added per feature below -->
+
+### The core's API (run 51, 2026-12-06)
+Tried: tests (every setting is a change of its own, the window's diff turns one
+setup into another, events go to everyone but the sender, `Core::another`, a window
+taking over what its SCPI server set, single shots ended by the core), the replay of
+the recorded sessions, `--autoset --demo`, the window on the demo and on the scope,
+and the bench. Still to be tried by hand:
+- **Remote control with the window open:** Preferences → Remote control on, then
+  from another terminal `printf ':TIM:SCAL 2ms;:SINGle\n' | nc localhost 5025`: the
+  window shows 2 ms/div, takes one capture and shows Run (stopped). `:RUN` starts it
+  again. A capture opened from a file stays open while a single shot started in
+  the window ends (before, the server's stop closed it).
+- **Single while minimised:** press Single, minimise the window before the trigger
+  comes, then feed a trigger: on restoring, the capture is there and the window shows
+  stopped.
+- **Mask test:** make a mask, start the test with "Stop on a failure" and "Beep",
+  then change the signal: it stops on the failed capture as before; the toggles,
+  Reset counts and Remove the mask still work.
+- **Logger and charge counting:** a log with a gate (cursors) still logs only the
+  gated stretch; charge counting starts, pauses with its window closed and
+  stopped, and Zero and Clear work.
 
 ### Finding devices (run 50, 2026-12-06)
 Tried: tests (the registry with a fake driver, connection strings, the old saved

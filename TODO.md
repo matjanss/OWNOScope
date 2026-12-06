@@ -35,32 +35,10 @@ identical and the recorded sessions must play back as they did (`tests/data/`, c
 by `cargo test`; run 43 in DONE.md), and the bench is compared case by case with run
 43's baseline (TESTPLAN.md).
 
-### Run 51: the core API (phase 5)
-Decided with the user (2026-12-06): each front end subscribes and gets its own queue
-of events (new frame, status, settings changed remotely, calibration and recording
-progress, log lines) with a wake-up callback (the window's asks egui to redraw, so the
-capture thread takes no `egui::Context`); the stores are read through read access the
-core hands out (lock guards), written only by commands.
-
-Settings, confirmed with the user at the start of run 51 (2026-12-06):
-1. The core's API is per setting: a `Change` enum with one variant for every field
-   of `Settings` (channel range, coupling, offset, timebase, trigger level, …), plus
-   one `Load(Settings)` for what really is a whole setup (a setup file, auto set's
-   result, the defaults).
-2. The window keeps its local copy for its widgets (they write into `&mut` fields);
-   one function compares it before and after each frame and sends the `Change`s,
-   tested on its own (it must cover every field). Controls can send their command
-   directly later, one at a time.
-3. SCPI, MCP, the headless commands and the bench send `Change`s directly.
-4. Run, Stop, Single and Force are commands; Single finishing comes back as an event.
-   `running` stays in the saved `Settings`.
-5. Order, a commit each: the API module and the capture thread behind it; the
-   window; SCPI and MCP; the headless commands and the bench; `Shared` private.
-- [ ] Commands, state and events in place of `Shared`; a new frame is an event, not an
-      egui redraw
-- [ ] The window, SCPI server, MCP, the headless commands and the bench use only it
-
 ### Run 52: the core crate (phase 5)
+Left by run 51: `Store::lock` is open to tests only through `cfg(test)`, which does
+not reach the app's tests once the core is its own crate (one window test sets mask
+counts with it): a `testing` feature of the core, or that test made another way.
 - [ ] `crates/core` (`ownoscope-core`) without egui: session, engine, stores,
       procedures, settings, virtual devices, the signal toolkit
 - [ ] CLAUDE.md's layout rewritten for the three crates; bench; the window on the scope

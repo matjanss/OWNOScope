@@ -98,7 +98,11 @@ it can be thrown away and `main` stays the VDS1022-only program (user, 2026-12-0
   (opening with firmware and the device store, for the session and `--probe`).
   `src/setup.rs` turns `Settings` into a `Setup` and back
 - `src/acquisition.rs` the capture thread (`Runner`: each step the session, then the
-  engine), `Frame`, `Shared`, the software trigger's crossing search;
+  engine), `Frame`, `Shared` (private to it), the software trigger's crossing search;
+  `src/acquisition/api.rs` the core's API (run 51): `Core::send(Command)` (a `Change`
+  per setting, `Load`, Run/Stop/Single/Force, the stores' commands), `subscribe` (an
+  event queue per front end with a wake-up call), `Store::read`. Front ends use only
+  it (docs/development.md, "The core's API"); a window's server gets `Core::another`;
   `src/acquisition/session.rs` having a device (finding the scope, opening it through the driver, or the demo or the sound input,
   firmware, status, calibration requests; nothing while the engine captures, unless it
   fails or a request needs the scope); `src/acquisition/engine.rs` capturing from the
@@ -122,7 +126,7 @@ it can be thrown away and `main` stays the VDS1022-only program (user, 2026-12-0
   driver's; the capture thread drives it); `src/timeline.rs` the only store for looking back: samples, and captures as
   marks on them (pure) and
   `src/acquisition/live.rs`, which reads without gaps for it up to 100 kS/s and triggers
-  in the program (`Shared::scrollback`: only the window switches it on);
+  in the program (`Command::Scrollback`: only the window switches it on);
   `src/app/timeline_bar.rs` its strip; `src/counter.rs`, `src/correction.rs` frequency counter, probe correction
 - `src/search.rs`, `src/timeline_search.rs` (search over the timeline, in a thread), `src/recent.rs` (a short
   queue of new captures), `src/mask.rs`, `src/logger.rs`, `src/charge.rs` (charge counting; the
@@ -134,7 +138,7 @@ it can be thrown away and `main` stays the VDS1022-only program (user, 2026-12-0
   do not match; in roll mode it gives the trigger places; its `tokens` are the decoded fields, shared with
   the search for decoded frames), `src/autorange.rs` ranges and
   level that follow the signal
-- `src/scpi.rs` remote commands on the capture thread's shared state (no files touched),
+- `src/scpi.rs` remote commands through the core's API (no files touched),
   `src/server.rs` the TCP port (this computer only unless allowed; web requests cut
   off), `src/app/remote.rs`; `src/mcp.rs` `--mcp`, tools made of those commands (nothing
   but protocol messages may go to its standard output)
