@@ -34,6 +34,14 @@ it is done on the branch `multi`, never merged into `main` unless the user says 
 identical, and the bench is compared case by case with run 43's baseline.
 
 ### Run 43: safety net (phase 0)
+Discussed and agreed with the user on 2026-12-06 (no further discussion needed):
+- recorded sessions are kept in the repository as test data, compressed with `flate2`
+  (a few hundred kB of our own scope data)
+- the clock is a small trait the capture thread is given: the system's in the program,
+  a stepping one in tests; timing behaviour must not change
+- command lists: each setting varied on its own around a few base setups, plus the
+  combinations that interact (alternate × trigger kind, roll × peak detect, inverted ×
+  trigger level), not every combination
 - [ ] Bench baseline, every case's result, into TESTPLAN.md
 - [ ] The driver talks through a `Link` trait; `usb::Link` implements it
 - [ ] A fake link that records commands and plays back answers. Tests that record every
