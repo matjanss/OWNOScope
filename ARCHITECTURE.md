@@ -130,6 +130,13 @@ candidate for our own SCPI server rather than for this. Runs 53 to 55 each start
 looking again; where no crate holds up, the transport is written here on `nusb` and the
 standard library.
 
+Run 53 looked again (2026-12-06) and wrote its own raw socket, serial line and SCPI
+client: omariglol's core (MIT, git only) is a whole application's core (screenshots,
+workspaces, Rigol-like drivers; `rand`, `base64`, `serde_json`; `rusb`, no serial);
+`scpify` 0.3 (TCP and HiSLIP, no serial, hardly used), `instrumentrs` 0.1 (blocking
+TCP and serial wrappers, no SCPI) and `instrument-core` 0.1.1 (no licence stated) add
+less than they cost. omariglol's VXI-11 is worth a look again in run 54.
+
 1. **Native drivers in the program** (sigrok), not bridge programs (scopehal): the
    VDS1022 is the main device, and a bridge is a second program to manage.
 2. **A typed interface** (scopehal, IVI), not key–value settings (sigrok). Capabilities

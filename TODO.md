@@ -40,8 +40,8 @@ Phase 6 is tested over a real network as well: our own SCPI server (`--scpi
 test machines"), reached from this computer.
 
 ### Run 53: SCPI over LAN with a raw socket, and serial (phase 6)
-- [ ] First look for crates with a licence fitting MIT (try omariglol's core, see
-      ARCHITECTURE.md); use one where it holds up
+- [x] First look for crates with a licence fitting MIT (try omariglol's core, see
+      ARCHITECTURE.md); use one where it holds up (none did: ARCHITECTURE.md)
 - [ ] SCPI client: queries, IEEE 488.2 blocks, `*IDN?`, `*OPC?`, error queue, timeouts,
       reconnecting after the network drops, quirks
 - [ ] Raw socket transport (SCPI over TCP, port 5025 and others) and serial line
