@@ -45,7 +45,8 @@ test machines"), reached from this computer.
 - [x] SCPI client: queries, IEEE 488.2 blocks, `*IDN?`, `*OPC?`, error queue, timeouts,
       reconnecting after the network drops, quirks (`crates/instruments/src/scpi.rs`, framing
       in `link/stream.rs`)
-- [ ] Raw socket transport (SCPI over TCP, port 5025 and others) and serial line
+- [x] Raw socket transport (SCPI over TCP, port 5025 and others) and serial line
+      (`crates/instruments/src/transport.rs`; `--scpi-query` tries them)
 - [ ] The Siglent SDG, the JDS6600 and the test generator moved onto them; tests against
       our own SCPI server, on this computer and from a test machine; the bench's
       generator cases

@@ -12,6 +12,7 @@ mod headless;
 mod lang;
 mod mcp;
 mod scpi;
+mod scpi_query;
 mod server;
 mod updates;
 
@@ -127,6 +128,18 @@ fn main() -> eframe::Result {
         }
         return Ok(());
     }
+    if let Some(at) = args.iter().position(|a| a == "--scpi-query") {
+        let words: Vec<String> = args[at + 1..].iter().take_while(|a| !a.starts_with("--")).cloned().collect();
+        let result = match words.split_first() {
+            Some((address, commands)) if !commands.is_empty() => scpi_query::run(address, commands),
+            _ => Err("--scpi-query needs an address and a command, such as 192.168.1.5 \"*IDN?\"".into()),
+        };
+        if let Err(e) = result {
+            eprintln!("FAILED: {e}");
+            std::process::exit(1);
+        }
+        return Ok(());
+    }
     if let Some(at) = args.iter().position(|a| a == "--bench" || a == "--siggen") {
         // The word after it, unless that is another option.
         let value = args.get(at + 1).filter(|v| !v.starts_with("--")).map(String::as_str);
@@ -206,6 +219,10 @@ fn main() -> eframe::Result {
   --factory                 with --calibrate: go back to the factory calibration
   --calibrate-gain <ch> <V> with a known steady voltage on channel 1 or 2: set the
                             amplification of the ranges it fits
+  --scpi-query <address> <command>…
+                            send SCPI commands to an instrument (host, host:port,
+                            a serial port such as /dev/ttyUSB0:9600, /dev/usbtmc0)
+                            and print the answers and its errors
   --bench [name]            with the signal generator on CH1 and CH2: run the bench tests
   --siggen <commands>       send commands to the signal generator, separated by ;
   --port <serial port>      the signal generator, for --bench and --siggen
