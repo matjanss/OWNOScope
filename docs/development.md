@@ -63,6 +63,17 @@ out of the recorded flash.
 What the core reaches any scope through, in `crates/instruments` (designed in run 45;
 the VDS1022's driver moves behind it in runs 46 and 47, the capture thread in run 48).
 
+Since run 48 the capture thread (`src/acquisition.rs`) runs a session and an engine
+in turn. The session (`acquisition/session.rs`) has the scope: it looks for it, opens
+it through `owon_vds::device` with the user's calibration folder as its device store,
+uploads the FPGA image when it is at hand (otherwise lets the scope go and shows that
+it needs it), keeps the status and carries out calibration through the `Calibration`
+extra. While a scope is open it does nothing, unless capturing fails or a request
+needs the whole scope. The engine (`acquisition/engine.rs`, `live.rs`) captures
+through `apply`, `start`, `poll`, `force_trigger` and `cancel_force`, and the multi
+port extra; it turns the raw samples into values with the settings, as before. The
+recorded sessions check that it sends the same commands at the same steps.
+
 | Path | Contents |
 | --- | --- |
 | `scope.rs` | The `Scope` trait, `Identity`, `Acquisition`, `Event` (`Capture`, `Chunk`, `Samples`), `Error`, the extras `Calibration` and `MultiPort` |
@@ -129,7 +140,10 @@ bits and the edge trigger. Optional groups say what else it has:
     counted since `start` up to its last one. Roll chunks may hold samples of the one
     before again; a chunk that begins after the last one's end leaves a gap;
   - `Idle`.
-- `force_trigger()` and `stop()`.
+- `force_trigger()`, `cancel_force()` (a force whose capture has not come yet is
+  forgotten: the user stopped or chose Auto; added in run 48) and `stop()`.
+- The external trigger is no channel's: a capture it made says every channel
+  triggered.
 - Samples are raw `i16` with `volts = raw × volts_per_step + volts_at_zero`. The
   VDS1022's 8 bits fit, and so do wider converters later.
 - Extras are methods that return `None` where a scope has not got them:
@@ -236,7 +250,8 @@ still to be tried by hand are in [TESTPLAN.md](../TESTPLAN.md); planned work is 
 | `crates/instruments/src/clock.rs` | The clock the capture thread and the driver go by |
 | `crates/instruments/src/scope.rs`, `scope/`, `driver.rs` | The instrument interface (`Scope`, `Setup`, `Capabilities`, `Driver`) and the mock scope; see "The instrument interface" |
 | `src/setup.rs` | The settings as a `Setup` and back; the driver set up from them |
-| `src/acquisition.rs` | Capture thread, software trigger, demo and scope switching |
+| `src/acquisition.rs` | Capture thread: the session, then the engine, each step; software trigger |
+| `src/acquisition/session.rs`, `engine.rs` | Having a scope (finding, opening, firmware, status, calibration); capturing from it, and from the demo and sound input |
 | `src/settings.rs` | Scope settings |
 | `src/analysis.rs`, `src/measure.rs` | Everything derived from one capture: readings, delay, statistics |
 | `src/processing.rs` | Filters, averaging, high resolution |

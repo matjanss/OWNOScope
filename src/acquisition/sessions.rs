@@ -18,9 +18,13 @@ use serde::{Deserialize, Serialize};
 
 use super::*;
 use crate::settings::{Acquire, nearest_tdiv};
-use crate::vds1022::blocks::{anonymize, data, open_recorded, open_replayed, recording_wanted};
+use crate::vds1022::blocks::{anonymize, data, open_recorded, recording_wanted};
 use ownoscope_instruments::clock::Stepping;
-use ownoscope_instruments::link::fake;
+use ownoscope_instruments::driver::{Env, MemoryStore, Opening};
+use ownoscope_instruments::link::Link;
+use ownoscope_instruments::link::fake::{self, Exchange, Recorder, Replay, Replayed, Tape};
+use ownoscope_instruments::owon_vds::device;
+use ownoscope_instruments::scope::Scope;
 
 struct Session {
     name: &'static str,
@@ -100,15 +104,40 @@ struct Header {
     changed_at: Option<u64>,
 }
 
+/// The VDS1022 opened through its driver on this link, with its FPGA loaded and the
+/// factory's calibration.
+fn open(link: Box<dyn Link>, clock: Arc<dyn Clock>) -> Box<dyn Scope> {
+    let env = Env { log: Box::new(|_| {}), store: Box::new(MemoryStore::default()), clock };
+    match device::open_link(link, env).unwrap() {
+        Opening::Ready(scope) => scope,
+        other => panic!("the recording begins with the FPGA loaded: {other:?}"),
+    }
+}
+
+/// The real scope, opened through a recorder from the start.
+fn open_taped(clock: Arc<dyn Clock>) -> (Box<dyn Scope>, Arc<Mutex<Tape>>) {
+    let usb = usb::Link::open(vds1022::find().expect("no scope on USB")).expect("open the scope");
+    let recorder = Recorder::new(Box::new(usb), clock.clone());
+    let tape = recorder.tape.clone();
+    (open(Box::new(recorder), clock), tape)
+}
+
+/// The same on a recording.
+fn open_replayed(exchanges: Vec<Exchange>, clock: Arc<Stepping>) -> (Box<dyn Scope>, Arc<Mutex<Replayed>>) {
+    let replay = Replay::new(exchanges, clock.clone(), 512);
+    let state = replay.state.clone();
+    (open(Box::new(replay), clock), state)
+}
+
 /// The capture thread with a scope that is open already, as these sessions set it up.
-fn runner(session: &Session, clock: Arc<dyn Clock>, d: Vds1022, record_to: &Path) -> (Arc<Shared>, Runner) {
+fn runner(session: &Session, clock: Arc<dyn Clock>, d: Box<dyn Scope>, record_to: &Path) -> (Arc<Shared>, Runner) {
     let shared = Shared::new(session.settings, None);
     shared.scrollback.store(session.scrollback, Ordering::Relaxed);
     if let Some(seconds) = session.record {
         *shared.record.lock().unwrap() = RecordState::Start(record_to.to_path_buf(), Some(seconds));
     }
     let mut r = Runner::with_clock(shared.clone(), egui::Context::default(), clock);
-    (r.scope, r.scope_gen, r.roll) = (Some(d), 0, None);
+    r.session.scope = Some(d);
     shared.set_status(Status::Connected("recorded".into()));
     (shared, r)
 }
@@ -137,7 +166,7 @@ fn record_sessions() {
         }
         clock.sleep(Duration::from_millis(100));
         let unix_start = clock.unix();
-        let (d, tape) = open_recorded(clock.clone());
+        let (d, tape) = open_taped(clock.clone());
         let csv = std::env::temp_dir().join(format!("ownoscope-session-{}.csv", std::process::id()));
         let (shared, mut r) = runner(session, clock.clone(), d, &csv);
         let start = clock.now();
@@ -151,7 +180,7 @@ fn record_sessions() {
                 changed_at = Some(steps);
             }
             r.step();
-            crate::scpi::mind_single(&shared, &r.ctx);
+            crate::scpi::mind_single(&shared, &r.engine.ctx);
             steps += 1;
         }
         // Before the scope is let go of, which is not a step.
@@ -202,7 +231,7 @@ fn replay(session: &Session) -> String {
             let _ = writeln!(out, "step {step}: settings changed");
         }
         r.step();
-        crate::scpi::mind_single(&shared, &r.ctx);
+        crate::scpi::mind_single(&shared, &r.engine.ctx);
         if let Some(why) = &state.lock().unwrap().diverged {
             panic!("{}: at step {step} the capture thread {why}", session.name);
         }

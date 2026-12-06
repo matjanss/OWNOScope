@@ -76,10 +76,11 @@ it can be thrown away and `main` stays the VDS1022-only program (user, 2026-12-0
   port's output is the driver's state); `owon_vds/` the calibration procedures and
   values, the FPGA image table and its checks, the joining of streamed blocks;
   `owon_vds/device.rs` the VDS1022 behind `Scope` and its `Driver` (opening, firmware
-  request, captures and chunks, calibration and multi port extras; not used by the
-  program until run 48). `src/vds1022.rs` re-exports it and holds the tests of its commands and recorded
-  sessions (they start from `Settings`); `src/setup.rs` also has the glue
-  (`setup::configure`, `configure_stream`)
+  request, captures and chunks, calibration and multi port extras; the capture thread
+  reaches the scope only through it since run 48). `src/vds1022.rs` re-exports it and
+  holds the tests of its commands and recorded sessions (they start from `Settings`);
+  `src/setup.rs` also has `setup::configure` (for `--trigger-check` and the tests of
+  the command lists)
 - `crates/instruments` (crate `ownoscope-instruments`, the instrument layer): `link.rs`
   the `Link` trait (test fakes, recorder and replay in `link/fake.rs`, feature `fake`,
   which the app's dev-dependency turns on); `usb.rs` the bulk transfers under it
@@ -88,9 +89,16 @@ it can be thrown away and `main` stays the VDS1022-only program (user, 2026-12-0
   and the driver take their time and pauses from a `Clock` (a stepping one in tests);
   do not call `Instant::now`, `elapsed` or `thread::sleep` there. `scope.rs`, `scope/`
   (`setup.rs`, `capabilities.rs`, `mock.rs` with feature `fake`) and `driver.rs`: the
-  instrument interface (docs/development.md, "The instrument interface"); not used by
-  the program yet. `src/setup.rs` turns `Settings` into a `Setup` and back
-- `src/acquisition.rs` capture thread, software trigger, demo/scope switching
+  instrument interface (docs/development.md, "The instrument interface"); the capture
+  thread uses `Scope` (run 48), the registry comes in run 50. `src/setup.rs` turns
+  `Settings` into a `Setup` and back
+- `src/acquisition.rs` the capture thread (`Runner`: each step the session, then the
+  engine), `Frame`, `Shared`, the software trigger's crossing search;
+  `src/acquisition/session.rs` having a scope (finding, opening through the driver,
+  firmware, status, calibration requests; nothing while the engine captures, unless it
+  fails or a request needs the scope); `src/acquisition/engine.rs` capturing from the
+  open `Scope` (triggered, roll, recording; frames, averaging, feeding the stores) and
+  from the demo and the sound input (their own paths until run 49)
 - `src/analysis.rs` everything derived from one capture (pure, tested)
 - `src/autoset.rs` auto set state machine; `src/headless.rs` runs it without a window
   (`--autoset [--demo]`); `src/processing.rs` filter/averaging/high resolution;

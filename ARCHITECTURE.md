@@ -198,11 +198,16 @@ pub trait MessageLink: Send { /* messages with an end: raw socket, USBTMC, VXI-1
   that. Since run 47 `owon_vds::device` puts it behind `Scope` and `Driver`, with
   its quirks (the trigger's place in the 5100 samples, roll lag and junk, the
   unsettled start of a stream, joining streamed blocks); tested against the command
-  lists and the recorded blocks. The capture thread does not use it yet (run 48): it
-  calls the same quirk functions (`trigger_place`, `roll_fresh`, `stream::unsettled`).
-- The capture thread (`acquisition.rs` and `live.rs`, about 2,600 lines) mixes
-  connecting, firmware, calibration, three ways of capturing, the software trigger,
-  frames and feeding every store, with separate paths for scope, demo and sound.
+  lists and the recorded blocks.
+- Since run 48 the capture thread is a session (`acquisition/session.rs`: finding and
+  opening the scope through its driver, firmware, status, calibration through the
+  `Calibration` extra) and an engine (`acquisition/engine.rs`, `live.rs`: triggered,
+  roll and gapless capture, recording, the software trigger, frames and feeding every
+  store), and reaches the VDS1022 only through `Scope`. The engine still has separate
+  paths for the demo and the sound input (run 49), and the session still looks for
+  the one USB scope every 1.5 s (run 50). Waiting for firmware, the session lets the
+  scope go and opens it again once the image is there (the driver's `Resume` is used
+  only when the image is at hand).
 - There is no core API: `Shared` holds about 30 locks and flags, set and read directly
   in 20 files (window, `scpi.rs`, `headless.rs`, the bench).
 - The capture thread takes an `egui::Context` to ask for redraws; the headless commands

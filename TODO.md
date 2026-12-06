@@ -36,7 +36,7 @@ by `cargo test`; run 43 in DONE.md), and the bench is compared case by case with
 43's baseline (TESTPLAN.md).
 
 ### Run 48: the capture thread on the trait (phase 4)
-- [ ] The capture thread split into a session (connecting, status, firmware,
+- [x] The capture thread split into a session (connecting, status, firmware,
       calibration requests) and an engine (capture modes, software trigger, frames,
       averaging, feeding the stores); the VDS1022 reached only through `Scope`
 - [ ] Bench; the window on the scope

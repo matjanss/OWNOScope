@@ -360,6 +360,8 @@ impl OwonVds {
         let seen = if by_scope { Some(self.d.triggered_channels()?) } else { None };
         let Some(blocks) = self.d.get_data(self.on())? else { return Ok(Event::Idle) };
         let triggered = match (seen, &setup.trigger.on) {
+            // Which bit the multi port sets is not known: any.
+            (Some(bits), TriggerOn::External { .. }) => Some(vec![bits != 0; 2]),
             (Some(bits), _) => Some(vec![bits & 1 != 0, bits & 2 != 0]),
             _ if forced => Some(vec![false; 2]),
             // It said that a channel triggered, and only this one was armed.
@@ -477,6 +479,10 @@ impl Scope for OwonVds {
     fn force_trigger(&mut self) -> Result<()> {
         (self.forcing, self.send_force) = (true, true);
         Ok(())
+    }
+
+    fn cancel_force(&mut self) {
+        (self.forcing, self.send_force) = (false, false);
     }
 
     fn stop(&mut self) -> Result<()> {
@@ -818,6 +824,25 @@ mod tests {
         state.lock().unwrap().triggered = vec![0];
         assert_eq!(scope.poll(Duration::ZERO).unwrap(), Event::Idle, "forced once only");
         assert_eq!(count(&sent, SET_FORCETRG), 0);
+        // A force taken back before it was carried out is not sent with the next setup.
+        scope.force_trigger().unwrap();
+        scope.cancel_force();
+        scope.apply(&setup(1e6, Sweep::Normal)).unwrap();
+        state.lock().unwrap().triggered = vec![0];
+        assert_eq!(scope.poll(Duration::ZERO).unwrap(), Event::Idle);
+        assert_eq!(count(&sent, SET_FORCETRG), 0);
+    }
+
+    #[test]
+    fn the_external_trigger_counts_whatever_bit_it_sets() {
+        let (mut scope, _, state, _) = open();
+        let mut want = setup(1e6, Sweep::Normal);
+        want.trigger.on = TriggerOn::External { slope: Slope::Rising, holdoff: 100e-9 };
+        scope.apply(&want).unwrap();
+        scope.start(Acquisition::Triggered).unwrap();
+        state.lock().unwrap().triggered = vec![4, 4];
+        let Event::Capture(c) = scope.poll(Duration::ZERO).unwrap() else { panic!("no capture") };
+        assert_eq!(c.triggered, Some(vec![true, true]));
     }
 
     #[test]
