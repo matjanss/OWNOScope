@@ -41,7 +41,7 @@ by `cargo test`; run 43 in DONE.md), and the bench is compared case by case with
 - [x] A mock scope in the crate, with tests
 - [x] `Setup` from `Settings` and back in the app (probe factor, current, inversion
       stay in the app), with tests
-- [ ] The design in `docs/development.md`
+- [x] The design in `docs/development.md`
 - [ ] **Stop: the user reviews the interfaces before run 46**
 
 ### Run 46: the OWON driver takes `Setup` and moves (phase 3)

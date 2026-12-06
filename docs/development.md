@@ -58,6 +58,119 @@ is opened without the user's calibration, as the flash has it):
 nothing, so `--ignored` alone changes no test data. The scope's serial number is taken
 out of the recorded flash.
 
+## The instrument interface
+
+What the core reaches any scope through, in `crates/instruments` (designed in run 45;
+the VDS1022's driver moves behind it in runs 46 and 47, the capture thread in run 48).
+
+| Path | Contents |
+| --- | --- |
+| `scope.rs` | The `Scope` trait, `Identity`, `Acquisition`, `Event` (`Capture`, `Chunk`, `Samples`), `Error`, the extras `Calibration` and `MultiPort` |
+| `scope/setup.rs` | `Setup`: what the scope is set to |
+| `scope/capabilities.rs` | `Capabilities`: what it can do |
+| `scope/mock.rs` | A mock scope and its driver (feature `fake`) |
+| `driver.rs` | `Driver`, `Scan`, `Candidate`, `Opening` (firmware, reconnecting), `Env`, the device store |
+| `link.rs` | `Link` (bytes) and `MessageLink` (whole messages, for SCPI from run 53) |
+| `src/setup.rs` (the app) | `Settings` to `Setup` and back |
+
+### `Setup`: what the input sees
+
+A `Setup` describes the scope's inputs, not the screen and not the probe:
+
+- **Channels:** on, coupling (DC, AC, ground), volts per division at the input, and
+  the offset, the voltage at the input that the screen's centre line shows (as most
+  SCPI scopes take it). `Channel::divisions` and `Channel::volts` convert. `Channel::steps`
+  gives the converter step of a voltage. A value exactly halfway between two steps
+  always goes away from zero. Today's code leaves that to float noise, so such a level
+  can come out one count away from what `configure` sends now
+  (`setup::tests::counts_from_the_setup_are_the_ones_of_today`).
+- **Time:** the sample rate, and where the trigger sits in the record (0 at its start,
+  1 at its end). The time per division is the program's own.
+- **Peak detect**, where the scope has it.
+- **Trigger:** the sweep (Auto, Normal, Single) and what it waits for: a condition on
+  one channel, an edge on the external input, or one condition for each channel
+  (alternate). A condition is the kind (edge, pulse, slope, video, with their values),
+  the edge, the level in volts at the input, and the holdoff.
+
+The program keeps the rest: the probe factor, the current display, inversion,
+averaging, high resolution, filters and the time per division. Inversion mirrors the
+offset, the levels and the edge before they reach the driver, which is what
+`configure` has always sent. Averaging a Single capture asks the scope for Normal.
+
+`src/setup.rs` turns `Settings` into a `Setup` (`setup`) and takes a `Setup` back
+(`take`). `take` writes only what differs from `setup(settings)`, so settings that went
+through unchanged stay as they were, to the last bit. The settings can only hold the
+VDS1022's lists until phase 7: a rate the timebase list cannot give keeps the nearest
+timebase.
+
+### `Capabilities`
+
+There is a base every scope has: channels, volts per division with the offset reach of
+each, couplings, sample rates (a divided clock or a list), record length, converter
+bits and the edge trigger. Optional groups say what else it has:
+- the trigger kinds, each marked as trusted or not, so the core knows when to check
+  the samples itself as it does for the VDS1022's edge trigger;
+- the video channels, the external input and alternate triggering;
+- holdoff and width ranges, and how far a level reaches;
+- peak detect, roll mode (below a rate), streaming (up to a rate) and the counter.
+
+### `Scope`
+
+- `apply(&Setup)` sets the scope as near as it can and returns what it took. Values
+  are rounded to the scope's lists; what it has not got gives `Error::Unsupported`, and
+  nothing of that setup is taken.
+- `refresh()` returns the setup when it was changed on the scope itself.
+- `start(Acquisition)` begins capturing: `Triggered`, `Roll` or `Stream`.
+- `poll(wait)` arms, waits and fetches for at most `wait`. It returns one of:
+  - a `Capture`: every channel's samples, where the trigger is in samples, which
+    channels triggered, and the counted frequencies;
+  - a `Chunk`: streamed samples, with how many were missed since the last one;
+  - `Idle`.
+- `force_trigger()` and `stop()`.
+- Samples are raw `i16` with `volts = raw × volts_per_step + volts_at_zero`. The
+  VDS1022's 8 bits fit, and so do wider converters later.
+- Extras are methods that return `None` where a scope has not got them:
+  `calibration()` (zero, gain from a known voltage, back to the factory's values) and
+  `multi_port()` (trigger pulse or a level out).
+
+### Finding and starting a device
+
+- A `Driver` is one family of scopes. It is shown what a search found (`Scan`: USB
+  devices for now) and claims `Candidate`s, each with a connection string such as
+  `owon-vds:usb:<serial>` or `mock:0`.
+- `open(candidate, env)` gives an `Opening`:
+  - `Ready(scope)`;
+  - `NeedsFirmware(request, resume)`: the file, its size, SHA-256 and where it is
+    published. The core gets consent, fetches and checks the file, and calls `resume`
+    with its bytes;
+  - `Reconnect(match, time)`: the device comes back, perhaps under another USB id, and
+    is opened again.
+- `Env` holds the log, the clock and a `DeviceStore`: files the core keeps for the
+  device under names the driver chooses (plain names, no folders).
+  - `FolderStore` keeps them in a folder. For the VDS1022 that is the folder the
+    calibration files are in now, with their names, so users' files stay where they
+    are.
+  - `MemoryStore` is for tests.
+- Errors are `Gone`, `Busy`, `Timeout`, `Unsupported` or `Failed`. Text errors from the
+  links become `Failed`.
+
+### The mock scope
+
+`scope::mock::MockDriver` opens a two-channel scope with its own lists: 2 mV to
+10 V/div, 1-2-5 rates up to 1 GS/s, an offset reach of ±1 V or ±10 V, 1000-sample records,
+DC and AC only, edge and (untrusted) pulse triggers, an external input, roll mode below
+10 kS/s and streaming up to 100 kS/s. It captures sines on the `Env`'s clock with the
+edge at the trigger, takes Normal, Auto, Single and Force as a scope does, and can
+need firmware first (`FIRMWARE`). Its `Panel` changes the setting as a hand on the
+scope would, for `refresh`, and shows the multi port.
+
+### Changed from the draft in ARCHITECTURE.md
+
+- The extras are two methods (`calibration`, `multi_port`) instead of one `extras()`,
+  so each can borrow the scope on its own.
+- `Capture` carries the trigger's place and the triggered channels. Checking the
+  samples stays in the core, guided by `Triggering::trusted`.
+
 ## Editor
 
 Open the folder in VS Code or VSCodium and install the
@@ -90,6 +203,8 @@ still to be tried by hand are in [TESTPLAN.md](../TESTPLAN.md); planned work is 
 | `crates/instruments/src/link.rs`, `link/fake.rs` | The `Link` trait the driver talks through; fakes, recorder and replay for tests (feature `fake`) |
 | `crates/instruments/src/usb.rs` | The USB transfers: `nusb`, or the system's libusb on FreeBSD |
 | `crates/instruments/src/clock.rs` | The clock the capture thread and the driver go by |
+| `crates/instruments/src/scope.rs`, `scope/`, `driver.rs` | The instrument interface (`Scope`, `Setup`, `Capabilities`, `Driver`) and the mock scope; see "The instrument interface" |
+| `src/setup.rs` | The settings as a `Setup` and back |
 | `src/acquisition.rs` | Capture thread, software trigger, demo and scope switching |
 | `src/settings.rs` | Scope settings |
 | `src/analysis.rs`, `src/measure.rs` | Everything derived from one capture: readings, delay, statistics |

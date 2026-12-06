@@ -78,7 +78,10 @@ it can be thrown away and `main` stays the VDS1022-only program (user, 2026-12-0
   (`nusb`; the system's libusb on FreeBSD and with the `libusb` feature, which the app
   passes on); `hex`. `clock.rs`: the capture thread
   and the driver take their time and pauses from a `Clock` (a stepping one in tests);
-  do not call `Instant::now`, `elapsed` or `thread::sleep` there
+  do not call `Instant::now`, `elapsed` or `thread::sleep` there. `scope.rs`, `scope/`
+  (`setup.rs`, `capabilities.rs`, `mock.rs` with feature `fake`) and `driver.rs`: the
+  instrument interface (docs/development.md, "The instrument interface"); not used by
+  the program yet. `src/setup.rs` turns `Settings` into a `Setup` and back
 - `src/acquisition.rs` capture thread, software trigger, demo/scope switching
 - `src/analysis.rs` everything derived from one capture (pure, tested)
 - `src/autoset.rs` auto set state machine; `src/headless.rs` runs it without a window
