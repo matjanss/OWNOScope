@@ -74,8 +74,10 @@ it can be thrown away and `main` stays the VDS1022-only program (user, 2026-12-0
   parsing, FPGA upload, data frames, talking through the `Link` trait;
   `configure(&Setup, Acquisition)` (roll mode and streaming are asked for, the multi
   port's output is the driver's state); `owon_vds/` the calibration procedures and
-  values, the FPGA image table and its checks, the joining of streamed blocks.
-  `src/vds1022.rs` re-exports it and holds the tests of its commands and recorded
+  values, the FPGA image table and its checks, the joining of streamed blocks;
+  `owon_vds/device.rs` the VDS1022 behind `Scope` and its `Driver` (opening, firmware
+  request, captures and chunks, calibration and multi port extras; not used by the
+  program until run 48). `src/vds1022.rs` re-exports it and holds the tests of its commands and recorded
   sessions (they start from `Settings`); `src/setup.rs` also has the glue
   (`setup::configure`, `configure_stream`)
 - `crates/instruments` (crate `ownoscope-instruments`, the instrument layer): `link.rs`

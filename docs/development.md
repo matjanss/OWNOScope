@@ -123,14 +123,18 @@ bits and the edge trigger. Optional groups say what else it has:
 - `start(Acquisition)` begins capturing: `Triggered`, `Roll` or `Stream`.
 - `poll(wait)` arms, waits and fetches for at most `wait`. It returns one of:
   - a `Capture`: every channel's samples, where the trigger is in samples, which
-    channels triggered, and the counted frequencies;
-  - a `Chunk`: streamed samples, with how many were missed since the last one;
+    channels triggered (`None` where the scope was not asked), and the counted
+    frequencies;
+  - a `Chunk`: samples of roll mode or a stream, with `end`, the number of samples
+    counted since `start` up to its last one. Roll chunks may hold samples of the one
+    before again; a chunk that begins after the last one's end leaves a gap;
   - `Idle`.
 - `force_trigger()` and `stop()`.
 - Samples are raw `i16` with `volts = raw × volts_per_step + volts_at_zero`. The
   VDS1022's 8 bits fit, and so do wider converters later.
 - Extras are methods that return `None` where a scope has not got them:
-  `calibration()` (zero, gain from a known voltage, back to the factory's values) and
+  `calibration()` (zero, gain from a known voltage, back to the factory's values,
+  whether the scope's own values are in use) and
   `multi_port()` (trigger pulse or a level out).
 
 ### Finding and starting a device
@@ -163,6 +167,30 @@ DC and AC only, edge and (untrusted) pulse triggers, an external input, roll mod
 edge at the trigger, takes Normal, Auto, Single and Force as a scope does, and can
 need firmware first (`FIRMWARE`). Its `Panel` changes the setting as a hand on the
 scope would, for `refresh`, and shows the multi port.
+
+### The VDS1022 behind `Scope`
+
+`owon_vds::device` (run 47): `OwonVdsDriver` claims USB 5345:1234 as
+`owon-vds:usb[:<serial>]`; `open_link` drains, reads the flash, takes the zero and
+gain files from the device store (`calibration-<serial>.json`,
+`gain-calibration-<serial>.json`, the names the program has always used) and asks for
+the FPGA image by name, size, SHA-256 and URL when it is not loaded. `OwonVds`:
+
+- `apply` rounds to the ranges and the 100 MHz clock's dividers; a setup taken while
+  capturing is sent with the next `poll` or `start`, so that changing the setup and
+  the acquisition together sends it once, as `configure` did.
+- `poll` looks once and does not wait. Triggered: the same questions as the capture
+  thread asks (ready, forced, which channel only for external, alternate and video);
+  a capture holds all 5100 samples, the trigger at 50 + `trigger_at` × 5000. Roll: the
+  trace since `start` without the junk and the lag. Stream: joined blocks, without the
+  unsettled start; its count begins after it.
+- Calibration (zero, gain, forget) writes to the device store; afterwards the scope
+  is stopped until `start`. The multi port's use goes with the next setup, a level at
+  once when it changes.
+
+Checked by `vds1022::commands` (every setting sends through `Scope` what `configure`
+sends; calibration through the extra) and `vds1022::blocks` (the recorded blocks of
+the real scope through `Scope`), and by the crate's own tests on a made-up scope.
 
 ### Changed from the draft in ARCHITECTURE.md
 

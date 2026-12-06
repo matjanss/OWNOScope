@@ -195,8 +195,11 @@ pub trait MessageLink: Send { /* messages with an end: raw socket, USBTMC, VXI-1
 
 - Since run 46 the VDS1022 driver is `owon_vds` in `ownoscope-instruments` and takes
   `configure(&Setup, Acquisition)`; the app's `src/setup.rs` turns `Settings` into
-  that. The capture thread still knows its quirks (`ADC_LEAD`, `ROLL_LAG`,
-  `ROLL_SAMPLES`) and drives the block joining (run 47 moves them behind `Scope`).
+  that. Since run 47 `owon_vds::device` puts it behind `Scope` and `Driver`, with
+  its quirks (the trigger's place in the 5100 samples, roll lag and junk, the
+  unsettled start of a stream, joining streamed blocks); tested against the command
+  lists and the recorded blocks. The capture thread does not use it yet (run 48): it
+  calls the same quirk functions (`trigger_place`, `roll_fresh`, `stream::unsettled`).
 - The capture thread (`acquisition.rs` and `live.rs`, about 2,600 lines) mixes
   connecting, firmware, calibration, three ways of capturing, the software trigger,
   frames and feeding every store, with separate paths for scope, demo and sound.
