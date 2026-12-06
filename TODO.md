@@ -46,7 +46,9 @@ names are taken as addresses (saved as our connection strings).
 - [x] VXI-11 (ONC RPC, port mapper; a crate if one holds up): our own
       (`crates/instruments/src/vxi11.rs`, `vxi11/rpc.rs`; no crate held up, see
       ARCHITECTURE.md), with VISA resource names as addresses
-- [ ] HiSLIP (synchronous and asynchronous channel, port 4880; a crate if one holds up)
+- [x] HiSLIP (synchronous and asynchronous channel, port 4880; a crate if one holds up):
+      our own (`crates/instruments/src/hislip.rs`), synchronized mode, device clear and
+      status byte on the asynchronous channel
 - [ ] Finding instruments: mDNS (`_scpi-raw._tcp`, `_lxi._tcp`, `_hislip._tcp`) and the
       VXI-11 broadcast; the LXI identification page for maker and model
 - [ ] Tested against small servers in the tests; no real VXI-11 or HiSLIP instrument

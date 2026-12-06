@@ -223,8 +223,10 @@ fn main() -> eframe::Result {
                             amplification of the ranges it fits
   --scpi-query <address> <command>…
                             send SCPI commands to an instrument (host, host:port,
-                            a serial port such as /dev/ttyUSB0:9600, /dev/usbtmc0)
-                            and print the answers and its errors
+                            scpi:vxi11:host, scpi:hislip:host, a VISA name such
+                            as TCPIP0::host::inst0::INSTR, a serial port such as
+                            /dev/ttyUSB0:9600, /dev/usbtmc0) and print the
+                            answers and its errors
   --bench [name]            with the signal generator on CH1 and CH2: run the bench tests
   --siggen <commands>       send commands to the signal generator, separated by ;
   --port <serial port>      the signal generator, for --bench and --siggen
