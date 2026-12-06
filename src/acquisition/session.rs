@@ -49,7 +49,6 @@ impl Opening {
 
 pub(super) struct Session {
     shared: Arc<Shared>,
-    ctx: egui::Context,
     clock: Arc<dyn Clock>,
     /// The device that is open: the scope, the demo signal or the sound input.
     pub(super) scope: Option<Box<dyn Scope>>,
@@ -70,10 +69,9 @@ pub(super) struct Session {
 }
 
 impl Session {
-    pub(super) fn new(shared: Arc<Shared>, ctx: egui::Context, clock: Arc<dyn Clock>) -> Session {
+    pub(super) fn new(shared: Arc<Shared>, clock: Arc<dyn Clock>) -> Session {
         Session {
             shared,
-            ctx,
             clock,
             scope: None,
             kind: SourceKind::Scope,
@@ -216,7 +214,12 @@ impl Session {
         }
         let found = Registry::search();
         let all = devices::registry().candidates(&found);
-        *self.shared.devices.lock().unwrap() = all.iter().map(devices::Found::from).collect();
+        let listed: Vec<devices::Found> = all.iter().map(devices::Found::from).collect();
+        let changed = *self.shared.devices.lock().unwrap() != listed;
+        *self.shared.devices.lock().unwrap() = listed;
+        if changed {
+            self.shared.emit(Event::Devices);
+        }
         let fitting: Vec<(Candidate, Fit)> = match self.coming_back.take() {
             // Only the device that went away to come back, while it may.
             Some((back, by)) if self.clock.now() < by => {
@@ -277,7 +280,7 @@ impl Session {
                 continue;
             }
             let ready = self.take(opened, &candidate);
-            redraw(&self.ctx);
+            self.shared.emit(Event::Devices);
             return ready;
         }
         let st = self.shared.status.lock().unwrap().clone();
@@ -335,8 +338,8 @@ impl Session {
         if !matches!(wanted, CalState::Start | CalState::Gain(..) | CalState::Reset) {
             return false;
         }
-        let (shared, ctx) = (self.shared.clone(), self.ctx.clone());
-        let mut progress = |done: f32| keep_calibrating(&shared, &ctx, done);
+        let shared = self.shared.clone();
+        let mut progress = |done: f32| keep_calibrating(&shared, done);
         let scope = self.scope.as_mut().filter(|_| self.kind == SourceKind::Scope);
         let result = match scope.map(|s| s.calibration()) {
             None => Err("no scope is connected".to_string()),
@@ -386,8 +389,9 @@ impl Session {
         } else {
             self.shared.log("calibration cancelled");
         }
+        let now = state.clone();
         drop(state);
-        redraw(&self.ctx);
+        self.shared.emit(Event::Calibration(now));
         true
     }
 }
@@ -400,12 +404,13 @@ fn details(shared: &Shared, done: &Calibrated) {
 }
 
 /// Show how far a calibration is. False once it is to stop.
-fn keep_calibrating(shared: &Shared, ctx: &egui::Context, done: f32) -> bool {
+fn keep_calibrating(shared: &Shared, done: f32) -> bool {
     let mut state = shared.calibration.lock().unwrap();
     let going = matches!(*state, CalState::Running(_)) && !shared.quit.load(Ordering::Relaxed);
     if going {
         *state = CalState::Running(done);
-        redraw(ctx);
+        drop(state);
+        shared.emit(Event::Calibration(CalState::Running(done)));
     }
     going
 }

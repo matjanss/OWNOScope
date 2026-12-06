@@ -22,9 +22,9 @@ pub struct Session {
 
 impl Session {
     pub fn start(settings: Settings) -> Session {
-        let shared = Shared::new(settings, None);
-        let thread = acquisition::spawn(shared.clone(), egui::Context::default());
-        Session { shared, thread: Some(thread) }
+        let core = acquisition::Core::new(settings, None);
+        let thread = core.spawn();
+        Session { shared: core.shared().clone(), thread: Some(thread) }
     }
 
     /// Take probe corrections out of the captures from now on.
@@ -286,8 +286,9 @@ pub fn trigger_check() -> Result<(), String> {
     s.ch[0].offset_div = -1.0;
     s.trigger.level = 2.5;
     s.hpos = 0.5;
-    let shared = Shared::new(s, None);
-    let thread = acquisition::spawn(shared.clone(), egui::Context::default());
+    let core = acquisition::Core::new(s, None);
+    let thread = core.spawn();
+    let shared = core.shared().clone();
     println!("time/div  triggered   edge position in samples: mean  (min .. max)");
     let result = (|| {
         for tdiv_idx in 0..=crate::settings::nearest_tdiv(2e-3) {

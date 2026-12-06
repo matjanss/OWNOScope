@@ -4,7 +4,7 @@
 //! that nothing is lost where two parts meet. Takes the timeline's lock only to copy
 //! samples out, so that the scope goes on meanwhile.
 
-use std::sync::Mutex;
+use crate::acquisition::Store;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use crate::acquisition::{self, Frame};
@@ -61,7 +61,7 @@ pub struct Progress {
 }
 
 struct Job<'a> {
-    timeline: &'a Mutex<Timeline>,
+    timeline: &'a Store<Timeline>,
     q: &'a Query,
     decoding: &'a Decoding,
     progress: &'a Progress,
@@ -90,13 +90,13 @@ impl Job<'_> {
         let margin = margin(s, c, run.dt);
         let (first, last) = (a.saturating_sub(margin), (b + margin).min(run.len));
         let start = run.start + first as f64 * run.dt;
-        let raw = self.timeline.lock().unwrap().samples(start, last - first);
+        let raw = self.timeline.read().samples(start, last - first);
         let mut ch = [None, None];
         ch[c] = Some(raw[c].as_ref()?.iter().map(|&x| s.ch[c].volts(x as f64) as f32).collect::<Vec<_>>());
         acquisition::filter(s, &run.made.corrections, run.dt, &mut ch, &mut [None, None]);
         let mut d = ch[c].take()?;
         // Where captures were averaged, the average is what was seen.
-        self.timeline.lock().unwrap().put_averages(c, start, run.dt, &mut d);
+        self.timeline.read().put_averages(c, start, run.dt, &mut d);
         d.truncate(b - first);
         d.drain(..(a - first).min(d.len()));
         Some(d)
@@ -104,7 +104,7 @@ impl Job<'_> {
 
     /// The capture a stretch of one capture holds.
     fn capture_of(&self, run: &Run) -> Option<Frame> {
-        let timeline = self.timeline.lock().unwrap();
+        let timeline = self.timeline.read();
         let i = timeline.marks_over(run.start, run.start + run.dt).find(|&i| {
             let m = &timeline.marks()[i];
             (m.start - run.start).abs() < run.dt / 2.0
@@ -278,7 +278,7 @@ impl Job<'_> {
             // The captures here, and the stretches of the screen they cover.
             let mut covered: Vec<(f64, f64)> = Vec::new();
             let here: Vec<(u64, f64)> = {
-                let t = self.timeline.lock().unwrap();
+                let t = self.timeline.read();
                 let own = t.marks_over(run.start, end).map(|i| &t.marks()[i]);
                 own.filter(|m| m.trigger() >= run.start - run.dt && m.trigger() <= end)
                     .map(|m| (m.seq, m.trigger()))
@@ -286,7 +286,7 @@ impl Job<'_> {
             };
             for (seq, trigger) in here {
                 let frame = {
-                    let t = self.timeline.lock().unwrap();
+                    let t = self.timeline.read();
                     t.position_at(seq, trigger).and_then(|i| t.capture(i))
                 };
                 let Some(f) = frame else { continue };
@@ -535,14 +535,14 @@ impl Scan {
 /// Search what the timeline holds between two times. `decoding` is the serial decoder
 /// as set up, for decoded frames. `None` once cancelled.
 pub fn search(
-    timeline: &Mutex<Timeline>,
+    timeline: &Store<Timeline>,
     q: &Query,
     decoding: &Decoding,
     from: f64,
     to: f64,
     progress: &Progress,
 ) -> Option<Outcome> {
-    let runs = timeline.lock().unwrap().runs(from, to);
+    let runs = timeline.read().runs(from, to);
     let samples: u64 = runs.iter().map(|r| r.len as u64).sum();
     let readings = matches!(q.what, What::Reading | What::Rarest);
     // Levels taken from the signal need a first look at all of it.
@@ -555,7 +555,7 @@ pub fn search(
         What::Edge | What::Pulse | What::Runt => job.events(&runs, &mut out)?,
     }
     // Which capture each lies in.
-    let timeline = timeline.lock().unwrap();
+    let timeline = timeline.read();
     for hit in out.hits.iter_mut().filter(|h| h.seq.is_none()) {
         let at = hit.at();
         // A capture read on its own begins where it was found.
@@ -590,15 +590,15 @@ mod tests {
         d
     }
 
-    fn timeline(d: &[i8]) -> Mutex<Timeline> {
+    fn timeline(d: &[i8]) -> Store<Timeline> {
         let mut t = Timeline::default();
         for part in d.chunks(5000) {
             t.add_stream(&settings(), SourceKind::Demo, &Default::default(), [Some(part), None], 0, 100.0);
         }
-        Mutex::new(t)
+        Store::new(t)
     }
 
-    fn run(t: &Mutex<Timeline>, q: Query) -> Outcome {
+    fn run(t: &Store<Timeline>, q: Query) -> Outcome {
         search(t, &q, &Decoding::default(), 0.0, f64::MAX, &Progress::default()).unwrap()
     }
 
@@ -607,7 +607,7 @@ mod tests {
         // A pulse across the end of the first part, one long after, and a runt.
         let d = stretch(400_000, &[(PART - 20, 40, 2.0), (300_000, 40_000, 2.0), (2 * PART - 5, 10, 0.8)]);
         let t = timeline(&d);
-        let start = t.lock().unwrap().span().unwrap().0;
+        let start = t.read().span().unwrap().0;
         // Edges lie halfway between two samples: the later one.
         let sample = |hit: &Hit| ((hit.at() - start) / 1e-5 + 0.4).ceil() as usize;
         let q = Query { auto_levels: false, low: 1.0, high: 1.0, ..Query::default() };
@@ -642,7 +642,7 @@ mod tests {
         // 5 ms/div: 5000 samples to a screen. One screen's pulse is taller.
         let mut pulses: Vec<(usize, usize, f64)> = (0..200).map(|k| (k * 500 + 100, 250, 2.0)).collect();
         pulses[57].2 = 3.0;
-        let t = timeline(&stretch(100_000, &pulses));
+        let mut t = timeline(&stretch(100_000, &pulses));
         let q = Query { what: What::Reading, metric: Metric::Max, max: Some(2.5), ..Query::default() };
         let out = run(&t, q);
         assert_eq!(out.hits.len(), 1, "{:?}", out.hits);
@@ -651,7 +651,7 @@ mod tests {
         let s = settings();
         let mut f = frame(s, [Some(vec![3.0; 5000]), None]);
         (f.seq, f.dt, f.t0) = (7, 1e-5, s.t_left());
-        t.lock().unwrap().mark_stream(&f, 100_000 - 25_000, &Default::default(), Flags::default());
+        t.get_mut().mark_stream(&f, 100_000 - 25_000, &Default::default(), Flags::default());
         let out = run(&t, q);
         assert_eq!(out.hits.iter().map(|h| h.seq).collect::<Vec<_>>(), [Some(7)], "{:?}", out.hits);
         let rare = run(&t, Query { what: What::Rarest, ..q });
@@ -669,7 +669,7 @@ mod tests {
             (f.seq, f.time, f.dt) = (k + 1, 100.0 + k as f64, 1e-5);
             t.add_capture(&f, &Default::default(), Some(Flags::default()));
         }
-        let t = Mutex::new(t);
+        let t = Store::new(t);
         let out = run(&t, Query { either: true, ..Query::default() });
         assert_eq!(out.hits.len(), 6);
         assert_eq!(out.hits.iter().map(|h| h.seq.unwrap()).collect::<Vec<_>>(), [1, 1, 2, 2, 3, 3]);

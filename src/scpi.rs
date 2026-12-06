@@ -219,7 +219,8 @@ pub fn mind_single(shared: &Shared, ctx: &egui::Context) {
         shared.settings.lock().unwrap().running = false;
         shared.generation.fetch_add(1, Ordering::Release);
         shared.remote_changed.store(true, Ordering::Release);
-        crate::acquisition::redraw(ctx);
+        shared.hub.emit(crate::acquisition::Event::Settings, 0);
+        let _ = ctx;
     }
 }
 
@@ -269,7 +270,7 @@ impl Instrument {
         self.shared.single_done.store(false, Ordering::Relaxed);
         self.shared.generation.fetch_add(1, Ordering::Release);
         self.shared.remote_changed.store(true, Ordering::Release);
-        crate::acquisition::redraw(&self.ctx);
+        self.shared.hub.emit(crate::acquisition::Event::Settings, 0);
         self.held = None;
         if before != after {
             let relays = if before.ch != after.ch { RELAYS } else { 0.0 };

@@ -2,8 +2,9 @@
 //! went over USB and when (`tests/data/sessions/*.bin.gz`), and played back on a
 //! stepping clock. What comes out (every frame shown, the timeline, a recording's
 //! file) is written down in `tests/data/sessions/*.txt`: the layered rebuild must
-//! leave it as it is, and send the same commands at the same steps. As without a
-//! window, a single shot is stopped by `scpi::mind_single` after the step that ends it.
+//! leave it as it is, and send the same commands at the same steps. A single shot is
+//! stopped by the core on the capture that ends it (by `scpi::mind_single` after the
+//! step until run 51).
 //!
 //! To record them anew, with the generator wired as in CLAUDE.md:
 //! `OWNOSCOPE_RECORD=1 cargo test --release record_sessions -- --ignored --test-threads=1`
@@ -136,7 +137,7 @@ fn runner(session: &Session, clock: Arc<dyn Clock>, d: Box<dyn Scope>, record_to
     if let Some(seconds) = session.record {
         *shared.record.lock().unwrap() = RecordState::Start(record_to.to_path_buf(), Some(seconds));
     }
-    let mut r = Runner::with_clock(shared.clone(), egui::Context::default(), clock);
+    let mut r = Runner::with_clock(shared.clone(), clock);
     r.session.scope = Some(d);
     shared.set_status(Status::Connected("recorded".into()));
     (shared, r)
@@ -180,7 +181,6 @@ fn record_sessions() {
                 changed_at = Some(steps);
             }
             r.step();
-            crate::scpi::mind_single(&shared, &r.engine.ctx);
             steps += 1;
         }
         // Before the scope is let go of, which is not a step.
@@ -231,7 +231,6 @@ fn replay(session: &Session) -> String {
             let _ = writeln!(out, "step {step}: settings changed");
         }
         r.step();
-        crate::scpi::mind_single(&shared, &r.engine.ctx);
         if let Some(why) = &state.lock().unwrap().diverged {
             panic!("{}: at step {step} the capture thread {why}", session.name);
         }

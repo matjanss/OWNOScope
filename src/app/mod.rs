@@ -537,6 +537,8 @@ pub struct ScreenshotJob {
 
 pub struct OscApp {
     s: Saved,
+    /// The core, and the events it has for the window.
+    core: acquisition::Subscription,
     shared: Arc<Shared>,
     frame: Option<Arc<Frame>>,
     analysis: Analysis,
@@ -822,10 +824,24 @@ impl OscApp {
         theme::install_style(egui_ctx, s.accent, s.density);
         egui_ctx.set_theme(s.appearance.preference());
 
-        let shared = Shared::new(s.settings, s.firmware_override.clone());
-        let acquisition = acquisition::spawn(shared.clone(), egui_ctx.clone());
+        let core = acquisition::Core::new(s.settings, s.firmware_override.clone());
+        let acquisition = core.spawn();
+        let ctx = egui_ctx.clone();
+        let core = core.subscribe(move |e| match e {
+            // Not drawn for: the log window looks when it is drawn.
+            acquisition::Event::Log(_) => {}
+            // The window shows how many have been looked at; not that often.
+            acquisition::Event::Looked => {
+                ctx.request_repaint_after_for(std::time::Duration::from_millis(200), egui::ViewportId::ROOT)
+            }
+            // Once: `request_repaint` would draw twice, and could be taken for a
+            // request of the view being drawn just then.
+            _ => ctx.request_repaint_after_for(std::time::Duration::from_millis(1), egui::ViewportId::ROOT),
+        });
+        let shared = core.core().shared().clone();
         OscApp {
             s,
+            core,
             shared,
             frame: None,
             analysis: Analysis::default(),
@@ -1235,6 +1251,8 @@ impl OscApp {
         if let Some(problem) = self.report_outcome.lock().unwrap().take() {
             self.message = Some(problem);
         }
+        // Not yet looked at: the window reads the state (run 51).
+        drop(self.core.events());
         self.take_remote_settings();
         self.shared.ignore_crosstalk.store(self.s.ignore_crosstalk, Ordering::Relaxed);
         self.sync_demo_scene();

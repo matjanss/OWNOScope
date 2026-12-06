@@ -1,0 +1,675 @@
+//! The core's API: what a front end (the window, the SCPI server, MCP, the headless
+//! commands, the bench) may do with the capture thread and what it has made.
+//!
+//! - Commands go in through `Core::send`: settings one at a time (`Change`), a whole
+//!   setup (`Command::Load`), run and stop, and the requests to the stores.
+//! - Events come out to each front end that subscribes, in a queue of its own, with a
+//!   wake-up call so that it looks (the window asks egui to draw).
+//! - The stores are read through `Store::read`; only the capture thread and the
+//!   commands write them.
+
+use std::collections::VecDeque;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, LockResult, Mutex, MutexGuard};
+
+use super::{CalState, Corrections, Frame, RecordState, Shared, Status};
+use crate::settings::{
+    Acquire, ChannelSettings, Condition, Coupling, Filter, MultiOut, Name, Settings, Slope, SourcePref, TrigKind,
+    TrigMode, TriggerSettings, VideoStandard, VideoSync, WidthIs,
+};
+
+/// One setting, as a front end asks for it. Every field of `Settings` but `running`
+/// (`Command::Run`, `Command::Stop`) has one.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Change {
+    Channel(usize, ChannelChange),
+    /// Place in `TDIV`.
+    Timebase(usize),
+    /// Where the trigger point sits on screen, 0 to 1.
+    Position(f64),
+    Trigger(TriggerChange),
+    /// The second channel's condition of the alternate trigger.
+    Second(ConditionChange),
+    Source(SourcePref),
+    Acquire(Acquire),
+    Average(u16),
+    Multi(MultiOut),
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum ChannelChange {
+    Name(Name),
+    On(bool),
+    /// Place in `VDIV`.
+    Range(usize),
+    Coupling(Coupling),
+    Probe(f64),
+    Offset(f64),
+    LowPass(f64),
+    Filter(Filter),
+    Upper(f64),
+    Invert(bool),
+    Current(bool),
+    VoltsPerAmp(f64),
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum TriggerChange {
+    Kind(TrigKind),
+    Source(usize),
+    Slope(Slope),
+    Mode(TrigMode),
+    Level(f64),
+    Level2(f64),
+    WidthIs(WidthIs),
+    Width(f64),
+    Holdoff(f64),
+    External(bool),
+    Standard(VideoStandard),
+    Sync(VideoSync),
+    Line(u32),
+    Alternate(bool),
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum ConditionChange {
+    Kind(TrigKind),
+    Slope(Slope),
+    Level(f64),
+    Level2(f64),
+    WidthIs(WidthIs),
+    Width(f64),
+    Holdoff(f64),
+}
+
+impl Change {
+    pub fn apply(self, s: &mut Settings) {
+        match self {
+            Change::Channel(c, change) => change.apply(&mut s.ch[c.min(1)]),
+            Change::Timebase(i) => s.tdiv_idx = i,
+            Change::Position(v) => s.hpos = v,
+            Change::Trigger(change) => change.apply(&mut s.trigger),
+            Change::Second(change) => change.apply(&mut s.trigger.second),
+            Change::Source(v) => s.source = v,
+            Change::Acquire(v) => s.acquire = v,
+            Change::Average(v) => s.average = v,
+            Change::Multi(v) => s.multi = v,
+        }
+    }
+}
+
+impl ChannelChange {
+    fn apply(self, c: &mut ChannelSettings) {
+        use ChannelChange as C;
+        match self {
+            C::Name(v) => c.name = v,
+            C::On(v) => c.on = v,
+            C::Range(v) => c.vdiv_idx = v,
+            C::Coupling(v) => c.coupling = v,
+            C::Probe(v) => c.probe = v,
+            C::Offset(v) => c.offset_div = v,
+            C::LowPass(v) => c.low_pass = v,
+            C::Filter(v) => c.filter = v,
+            C::Upper(v) => c.upper = v,
+            C::Invert(v) => c.invert = v,
+            C::Current(v) => c.current = v,
+            C::VoltsPerAmp(v) => c.volts_per_amp = v,
+        }
+    }
+}
+
+impl TriggerChange {
+    fn apply(self, t: &mut TriggerSettings) {
+        use TriggerChange as T;
+        match self {
+            T::Kind(v) => t.kind = v,
+            T::Source(v) => t.source = v,
+            T::Slope(v) => t.slope = v,
+            T::Mode(v) => t.mode = v,
+            T::Level(v) => t.level = v,
+            T::Level2(v) => t.level2 = v,
+            T::WidthIs(v) => t.width_is = v,
+            T::Width(v) => t.width = v,
+            T::Holdoff(v) => t.holdoff = v,
+            T::External(v) => t.external = v,
+            T::Standard(v) => t.standard = v,
+            T::Sync(v) => t.sync = v,
+            T::Line(v) => t.line = v,
+            T::Alternate(v) => t.alternate = v,
+        }
+    }
+}
+
+impl ConditionChange {
+    fn apply(self, t: &mut Condition) {
+        use ConditionChange as K;
+        match self {
+            K::Kind(v) => t.kind = v,
+            K::Slope(v) => t.slope = v,
+            K::Level(v) => t.level = v,
+            K::Level2(v) => t.level2 = v,
+            K::WidthIs(v) => t.width_is = v,
+            K::Width(v) => t.width = v,
+            K::Holdoff(v) => t.holdoff = v,
+        }
+    }
+}
+
+/// What turns `a` into `b`: a command for every setting that differs, and Run or Stop
+/// last. Every field is named here, so that a new one cannot be forgotten.
+pub fn diff(a: &Settings, b: &Settings) -> Vec<Command> {
+    let out = std::cell::RefCell::new(Vec::new());
+    let put = |differs: bool, c: Change| {
+        if differs {
+            out.borrow_mut().push(c);
+        }
+    };
+    let Settings { ch, tdiv_idx, old_tdiv_idx: _, hpos, trigger, running: _, source, acquire, average, multi } = b;
+    for (c, (x, y)) in a.ch.iter().zip(ch).enumerate() {
+        let ChannelSettings {
+            name,
+            on,
+            vdiv_idx,
+            coupling,
+            probe,
+            offset_div,
+            low_pass,
+            filter,
+            upper,
+            invert,
+            current,
+            volts_per_amp,
+        } = *y;
+        use ChannelChange as C;
+        let put = |differs: bool, change: ChannelChange| put(differs, Change::Channel(c, change));
+        put(x.name != name, C::Name(name));
+        put(x.on != on, C::On(on));
+        put(x.vdiv_idx != vdiv_idx, C::Range(vdiv_idx));
+        put(x.coupling != coupling, C::Coupling(coupling));
+        put(differ(x.probe, probe), C::Probe(probe));
+        put(differ(x.offset_div, offset_div), C::Offset(offset_div));
+        put(differ(x.low_pass, low_pass), C::LowPass(low_pass));
+        put(x.filter != filter, C::Filter(filter));
+        put(differ(x.upper, upper), C::Upper(upper));
+        put(x.invert != invert, C::Invert(invert));
+        put(x.current != current, C::Current(current));
+        put(differ(x.volts_per_amp, volts_per_amp), C::VoltsPerAmp(volts_per_amp));
+    }
+    put(a.tdiv_idx != *tdiv_idx, Change::Timebase(*tdiv_idx));
+    put(differ(a.hpos, *hpos), Change::Position(*hpos));
+    {
+        let TriggerSettings {
+            kind,
+            source,
+            slope,
+            mode,
+            level,
+            level2,
+            width_is,
+            width,
+            holdoff,
+            external,
+            standard,
+            sync,
+            line,
+            alternate,
+            second,
+        } = *trigger;
+        let x = &a.trigger;
+        use TriggerChange as T;
+        let trig = |differs: bool, change: TriggerChange| put(differs, Change::Trigger(change));
+        trig(x.kind != kind, T::Kind(kind));
+        trig(x.source != source, T::Source(source));
+        trig(x.slope != slope, T::Slope(slope));
+        trig(x.mode != mode, T::Mode(mode));
+        trig(differ(x.level, level), T::Level(level));
+        trig(differ(x.level2, level2), T::Level2(level2));
+        trig(x.width_is != width_is, T::WidthIs(width_is));
+        trig(differ(x.width, width), T::Width(width));
+        trig(differ(x.holdoff, holdoff), T::Holdoff(holdoff));
+        trig(x.external != external, T::External(external));
+        trig(x.standard != standard, T::Standard(standard));
+        trig(x.sync != sync, T::Sync(sync));
+        trig(x.line != line, T::Line(line));
+        trig(x.alternate != alternate, T::Alternate(alternate));
+        let Condition { kind, slope, level, level2, width_is, width, holdoff } = second;
+        let x = &a.trigger.second;
+        use ConditionChange as K;
+        let cond = |differs: bool, change: ConditionChange| put(differs, Change::Second(change));
+        cond(x.kind != kind, K::Kind(kind));
+        cond(x.slope != slope, K::Slope(slope));
+        cond(differ(x.level, level), K::Level(level));
+        cond(differ(x.level2, level2), K::Level2(level2));
+        cond(x.width_is != width_is, K::WidthIs(width_is));
+        cond(differ(x.width, width), K::Width(width));
+        cond(differ(x.holdoff, holdoff), K::Holdoff(holdoff));
+    }
+    put(a.source != *source, Change::Source(*source));
+    put(a.acquire != *acquire, Change::Acquire(*acquire));
+    put(a.average != *average, Change::Average(*average));
+    put(a.multi != *multi, Change::Multi(*multi));
+    let out = out.into_inner();
+    let mut commands = Vec::new();
+    if !out.is_empty() {
+        commands.push(Command::Change(out));
+    }
+    if a.running != b.running {
+        commands.push(if b.running { Command::Run } else { Command::Stop });
+    }
+    commands
+}
+
+/// As `Settings`' own comparison: a value that is not a number differs from itself,
+/// and is sent again rather than lost.
+fn differ(a: f64, b: f64) -> bool {
+    a != b
+}
+
+/// What a front end asks of the core.
+#[derive(Clone, Debug)]
+pub enum Command {
+    /// Settings, taken as they are, together.
+    Change(Vec<Change>),
+    /// Settings asked for from outside, pulled into the ranges the program supports
+    /// (`Settings::sanitize`) together; whatever that moved is told to the sender too.
+    Checked(Vec<Change>),
+    /// A whole setup: a file, auto set's result, the defaults. Checked as above.
+    Load(Settings),
+    Run,
+    Stop,
+    /// Wait for one trigger, then stop.
+    Single,
+    /// Capture without waiting for the trigger (Normal and Single).
+    Force,
+}
+
+/// What a front end hears from the core.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Event {
+    /// A new capture is the latest (`Core::latest`).
+    Frame,
+    /// The software trigger looked at another capture and did not keep it.
+    Looked,
+    Status(Status),
+    /// The settings were changed by another front end, or not as asked: take them
+    /// over from `Core::settings`.
+    Settings,
+    /// A single shot has ended and the core has stopped.
+    SingleDone,
+    /// The mask test stopped on a capture that failed.
+    MaskHalted,
+    Calibration(CalState),
+    Record(RecordState),
+    /// The scopes found have changed (`Core::devices`).
+    Devices,
+    /// A line for the log (also kept in `Core::log`).
+    Log(String),
+}
+
+impl Event {
+    /// An event that only says something changed: one queued is enough.
+    fn replaces(&self, other: &Event) -> bool {
+        !matches!(self, Event::Log(_) | Event::SingleDone)
+            && std::mem::discriminant(self) == std::mem::discriminant(other)
+    }
+}
+
+/// A store of the core: read by anyone, written by the core only.
+#[derive(Default, Debug)]
+pub struct Store<T>(Mutex<T>);
+
+/// Reading a store. The capture thread waits while it is held: keep it short.
+pub struct Read<'a, T>(MutexGuard<'a, T>);
+
+impl<T> std::ops::Deref for Read<'_, T> {
+    type Target = T;
+    fn deref(&self) -> &T {
+        &self.0
+    }
+}
+
+impl<T> Store<T> {
+    pub fn new(value: T) -> Self {
+        Store(Mutex::new(value))
+    }
+
+    /// Whoever holds the store alone may change it.
+    pub fn get_mut(&mut self) -> &mut T {
+        self.0.get_mut().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub fn read(&self) -> Read<'_, T> {
+        Read(self.0.lock().unwrap_or_else(|e| e.into_inner()))
+    }
+
+    /// Writing, for the core. (Public until the front ends use only commands.)
+    pub fn lock(&self) -> LockResult<MutexGuard<'_, T>> {
+        self.0.lock()
+    }
+}
+
+type Wake = Arc<dyn Fn(&Event) + Send + Sync>;
+
+struct Subscriber {
+    id: u64,
+    queue: Arc<Mutex<VecDeque<Event>>>,
+    wake: Wake,
+}
+
+/// The subscribers' queues.
+#[derive(Default)]
+pub(crate) struct Hub {
+    subscribers: Mutex<Vec<Subscriber>>,
+    next: AtomicU64,
+}
+
+/// Most events a queue holds; the oldest go first. Only log lines pile up.
+const QUEUE: usize = 1000;
+
+impl Hub {
+    /// Give `e` to every subscriber but `skip`.
+    pub(crate) fn emit(&self, e: Event, skip: u64) {
+        let to: Vec<(Arc<Mutex<VecDeque<Event>>>, Wake)> = {
+            let subscribers = self.subscribers.lock().unwrap();
+            subscribers.iter().filter(|s| s.id != skip).map(|s| (s.queue.clone(), s.wake.clone())).collect()
+        };
+        for (queue, wake) in to {
+            {
+                let mut q = queue.lock().unwrap();
+                q.retain(|old| !e.replaces(old));
+                if q.len() >= QUEUE {
+                    q.pop_front();
+                }
+                q.push_back(e.clone());
+            }
+            wake(&e);
+        }
+    }
+}
+
+impl std::fmt::Debug for Hub {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Hub({} subscribers)", self.subscribers.lock().unwrap().len())
+    }
+}
+
+/// No front end: told of everything.
+const NOBODY: u64 = 0;
+
+/// A front end's hold on the core.
+#[derive(Clone)]
+pub struct Core {
+    pub(super) shared: Arc<Shared>,
+    /// Who sends: its own settings changes are not told back to it.
+    origin: u64,
+}
+
+impl Core {
+    /// The core's state with these settings; the capture thread is started apart
+    /// (`spawn`).
+    pub fn new(settings: Settings, firmware: Option<std::path::PathBuf>) -> Core {
+        Core { shared: Shared::new(settings, firmware), origin: NOBODY }
+    }
+
+    /// Start the capture thread. It ends with `Command::Quit`.
+    pub fn spawn(&self) -> std::thread::JoinHandle<()> {
+        super::spawn(self.shared.clone())
+    }
+
+    /// Hear the core's events. `wake` is called (on the core's threads) after each is
+    /// queued; it must not wait.
+    pub fn subscribe(&self, wake: impl Fn(&Event) + Send + Sync + 'static) -> Subscription {
+        let hub = &self.shared.hub;
+        let id = hub.next.fetch_add(1, Ordering::Relaxed) + 1;
+        let queue = Arc::new(Mutex::new(VecDeque::new()));
+        hub.subscribers.lock().unwrap().push(Subscriber { id, queue: queue.clone(), wake: Arc::new(wake) });
+        Subscription { core: Core { shared: self.shared.clone(), origin: id }, queue }
+    }
+
+    pub fn send(&self, command: Command) {
+        let shared = &self.shared;
+        match command {
+            Command::Change(changes) => self.settings_edit(false, |s| changes.into_iter().for_each(|c| c.apply(s))),
+            Command::Checked(changes) => self.settings_edit(true, |s| changes.into_iter().for_each(|c| c.apply(s))),
+            Command::Load(wanted) => self.settings_edit(true, |s| *s = wanted),
+            Command::Run => self.settings_edit(false, |s| s.running = true),
+            Command::Stop => self.settings_edit(false, |s| s.running = false),
+            Command::Single => self.settings_edit(false, |s| (s.running, s.trigger.mode) = (true, TrigMode::Single)),
+            Command::Force => shared.force.store(true, Ordering::Release),
+        }
+    }
+
+    /// Change the settings; with `check`, as `Settings::sanitize` wants them. Everyone
+    /// else is told, and the sender too if checking moved anything.
+    fn settings_edit(&self, check: bool, edit: impl FnOnce(&mut Settings)) {
+        let shared = &self.shared;
+        let (before, asked, after) = {
+            let mut s = shared.settings.lock().unwrap();
+            let before = *s;
+            edit(&mut s);
+            let asked = *s;
+            if check {
+                s.sanitize();
+            }
+            (before, asked, *s)
+        };
+        if after.running && !before.running || after != before {
+            shared.single_done.store(false, Ordering::Relaxed);
+        }
+        if after == before && asked == after {
+            return;
+        }
+        shared.generation.fetch_add(1, Ordering::Release);
+        shared.hub.emit(Event::Settings, if asked == after { self.origin } else { NOBODY });
+    }
+
+    /// The state behind the API, for the front ends that do not use it yet (run 51).
+    pub fn shared(&self) -> &Arc<Shared> {
+        &self.shared
+    }
+
+    pub fn settings(&self) -> Settings {
+        *self.shared.settings.lock().unwrap()
+    }
+
+    pub fn latest(&self) -> Option<Arc<Frame>> {
+        self.shared.latest.lock().unwrap().clone()
+    }
+
+    pub fn status(&self) -> Status {
+        self.shared.status.lock().unwrap().clone()
+    }
+
+    pub fn calibration(&self) -> CalState {
+        self.shared.calibration.lock().unwrap().clone()
+    }
+
+    pub fn record(&self) -> RecordState {
+        self.shared.record.lock().unwrap().clone()
+    }
+
+    pub fn corrections(&self) -> Corrections {
+        self.shared.corrections.lock().unwrap().clone()
+    }
+
+    /// Waiting for a trigger.
+    pub fn waiting(&self) -> bool {
+        self.shared.waiting.load(Ordering::Relaxed)
+    }
+
+    /// Captures made so far.
+    pub fn frames(&self) -> u64 {
+        self.shared.frames.load(Ordering::Relaxed)
+    }
+
+    pub fn log(&self, line: impl Into<String>) {
+        self.shared.log(line);
+    }
+}
+
+/// A front end's queue of events; it stops hearing them when dropped.
+pub struct Subscription {
+    core: Core,
+    queue: Arc<Mutex<VecDeque<Event>>>,
+}
+
+impl Subscription {
+    /// The core, sending as this subscriber.
+    pub fn core(&self) -> &Core {
+        &self.core
+    }
+
+    /// The events since the last call, oldest first.
+    pub fn events(&self) -> Vec<Event> {
+        self.queue.lock().unwrap().drain(..).collect()
+    }
+}
+
+impl Drop for Subscription {
+    fn drop(&mut self) {
+        self.core.shared.hub.subscribers.lock().unwrap().retain(|s| s.id != self.core.origin);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Settings in which every field differs from the defaults.
+    fn everything_else() -> Settings {
+        let mut s = Settings::default();
+        for (i, c) in s.ch.iter_mut().enumerate() {
+            let k = i as f64 + 1.0;
+            *c = ChannelSettings {
+                name: Name::new("x"),
+                on: !c.on,
+                vdiv_idx: c.vdiv_idx + 1,
+                coupling: if c.coupling == Coupling::DC { Coupling::AC } else { Coupling::DC },
+                probe: c.probe + k,
+                offset_div: c.offset_div + k,
+                low_pass: c.low_pass + k,
+                filter: if c.filter == Filter::LowPass { Filter::HighPass } else { Filter::LowPass },
+                upper: c.upper + k,
+                invert: !c.invert,
+                current: !c.current,
+                volts_per_amp: c.volts_per_amp + k,
+            };
+        }
+        s.tdiv_idx += 1;
+        s.hpos += 0.1;
+        let t = &mut s.trigger;
+        *t = TriggerSettings {
+            kind: if t.kind == TrigKind::Edge { TrigKind::Pulse } else { TrigKind::Edge },
+            source: 1 - t.source,
+            slope: t.slope.other(),
+            mode: if t.mode == TrigMode::Normal { TrigMode::Single } else { TrigMode::Normal },
+            level: t.level + 1.0,
+            level2: t.level2 + 1.0,
+            width_is: if t.width_is == WidthIs::Longer { WidthIs::Shorter } else { WidthIs::Longer },
+            width: t.width * 2.0,
+            holdoff: t.holdoff + 1.0,
+            external: !t.external,
+            standard: if t.standard == VideoStandard::Pal { VideoStandard::Ntsc } else { VideoStandard::Pal },
+            sync: if t.sync == VideoSync::Line { VideoSync::LineNumber } else { VideoSync::Line },
+            line: t.line + 1,
+            alternate: !t.alternate,
+            second: Condition {
+                kind: if t.second.kind == TrigKind::Edge { TrigKind::Slope } else { TrigKind::Edge },
+                slope: t.second.slope.other(),
+                level: t.second.level + 1.0,
+                level2: t.second.level2 + 1.0,
+                width_is: if t.second.width_is == WidthIs::Longer { WidthIs::Equal } else { WidthIs::Longer },
+                width: t.second.width * 3.0,
+                holdoff: t.second.holdoff + 2.0,
+            },
+        };
+        s.running = !s.running;
+        s.source = if s.source == SourcePref::Demo { SourcePref::Scope } else { SourcePref::Demo };
+        s.acquire = if s.acquire == Acquire::Sample { Acquire::Peak } else { Acquire::Sample };
+        s.average += 3;
+        s.multi = if s.multi == MultiOut::Level { MultiOut::Trigger } else { MultiOut::Level };
+        s
+    }
+
+    fn played(from: Settings, commands: Vec<Command>) -> Settings {
+        let core = Core::new(from, None);
+        commands.into_iter().for_each(|c| core.send(c));
+        core.settings()
+    }
+
+    #[test]
+    fn the_difference_of_two_settings_turns_one_into_the_other() {
+        let (a, b) = (Settings::default(), everything_else());
+        assert_eq!(played(a, diff(&a, &b)), b);
+        assert_eq!(played(b, diff(&b, &a)), a);
+        assert!(diff(&a, &a).is_empty());
+    }
+
+    #[test]
+    fn every_field_is_a_change_of_its_own() {
+        let (a, b) = (Settings::default(), everything_else());
+        let all = diff(&a, &b);
+        let Command::Change(changes) = &all[0] else { panic!("{all:?}") };
+        // Each change alone moves exactly one field: no two of them overlap.
+        for c in changes {
+            let mut s = a;
+            c.apply(&mut s);
+            assert_eq!(diff(&a, &s).len(), 1, "{c:?}");
+            let Command::Change(one) = &diff(&a, &s)[0] else { panic!() };
+            assert_eq!(one, &[*c]);
+        }
+        // 12 for each channel, 14 + 7 for the trigger, 6 more; running is Run or Stop.
+        assert_eq!(changes.len(), 2 * 12 + 14 + 7 + 6);
+        assert!(matches!(all[1], Command::Run | Command::Stop));
+    }
+
+    #[test]
+    fn a_change_is_told_to_everyone_but_its_sender() {
+        let core = Core::new(Settings::default(), None);
+        let woken = Arc::new(AtomicU64::new(0));
+        let w = woken.clone();
+        let window = core.subscribe(move |_| {
+            w.fetch_add(1, Ordering::Relaxed);
+        });
+        let remote = core.subscribe(|_| {});
+        window.core().send(Command::Change(vec![Change::Timebase(3)]));
+        assert!(window.events().is_empty());
+        assert_eq!(remote.events(), [Event::Settings]);
+        remote.core().send(Command::Stop);
+        remote.core().send(Command::Change(vec![Change::Average(4)]));
+        // One is enough to say the settings changed.
+        assert_eq!(window.events(), [Event::Settings]);
+        assert_eq!(woken.load(Ordering::Relaxed), 2);
+        // Nothing changed: nothing to tell.
+        remote.core().send(Command::Change(vec![Change::Average(4)]));
+        assert!(window.events().is_empty());
+        drop(window);
+        remote.core().send(Command::Run);
+        assert_eq!(woken.load(Ordering::Relaxed), 2);
+        assert_eq!(core.settings().tdiv_idx, 3);
+    }
+
+    #[test]
+    fn a_checked_change_the_core_moved_is_told_to_its_sender_too() {
+        let core = Core::new(Settings::default(), None);
+        let remote = core.subscribe(|_| {});
+        remote.core().send(Command::Checked(vec![Change::Position(1.5)]));
+        assert_eq!(remote.events(), [Event::Settings]);
+        assert_eq!(core.settings().hpos, 1.0);
+        // As asked: not told back.
+        remote.core().send(Command::Checked(vec![Change::Position(0.5)]));
+        assert!(remote.events().is_empty());
+    }
+
+    #[test]
+    fn log_lines_queue_up_and_the_oldest_go_first() {
+        let core = Core::new(Settings::default(), None);
+        let sub = core.subscribe(|_| {});
+        for i in 0..QUEUE + 5 {
+            core.log(format!("{i}"));
+        }
+        let events = sub.events();
+        assert_eq!(events.len(), QUEUE);
+        assert!(matches!(&events[0], Event::Log(l) if l.ends_with(" 5")));
+    }
+}
