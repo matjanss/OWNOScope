@@ -93,7 +93,8 @@ pub struct Capture {
     /// the scope tells it more finely than a sample.
     pub trigger_at: f64,
     /// For each channel, whether it triggered; all false for a forced capture or one
-    /// that the Auto sweep handed out without a trigger. `None` where the scope was not
+    /// that the Auto sweep handed out without a trigger. The external trigger is no
+    /// channel's: all are true when it fired. `None` where the scope was not
     /// asked (the VDS1022 is asked only where the samples cannot say).
     pub triggered: Option<Vec<bool>>,
     /// For each channel, the frequency the scope counted, in hertz
@@ -178,6 +179,9 @@ pub trait Scope: Send {
     fn poll(&mut self, wait: Duration) -> Result<Event>;
     /// Hand out a capture now, without waiting for the trigger.
     fn force_trigger(&mut self) -> Result<()>;
+    /// Forget a `force_trigger` whose capture has not been handed out yet: the user
+    /// stopped, or chose Auto, before it came.
+    fn cancel_force(&mut self);
     fn stop(&mut self) -> Result<()>;
     /// What the scope can do besides capturing, where it has it.
     fn calibration(&mut self) -> Option<&mut dyn Calibration> {

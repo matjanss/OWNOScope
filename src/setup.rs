@@ -50,7 +50,9 @@ pub fn configure(d: &mut Vds1022, s: &Settings) -> Result<(), String> {
     d.configure(&setup(s), acquisition(s))
 }
 
-/// Set the VDS1022 up to stream at the rate of these settings.
+/// Set the VDS1022 up to stream at the rate of these settings. The capture thread
+/// goes through `Scope`; the command lists are checked against this.
+#[cfg(test)]
 pub fn configure_stream(d: &mut Vds1022, s: &Settings, peak: bool) -> Result<(), String> {
     d.set_multi_output(multi_port(s));
     d.configure(&streaming(s, peak), Acquisition::Stream)
@@ -114,7 +116,8 @@ fn condition(s: &Settings) -> Condition {
 
 /// Take into `s` what differs in `got` from `setup(s)`: what the scope took, or what
 /// was changed on the scope itself.
-// Used once the capture thread goes through `Scope` (run 48); until then only tests do.
+// The VDS1022 takes every setting the program makes as it is: used once settings come
+// back from scopes that round them, or are changed on the scope (run 51 on).
 #[cfg_attr(not(test), allow(dead_code))]
 pub fn take(s: &mut Settings, got: &Setup) {
     let mine = setup(s);

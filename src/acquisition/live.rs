@@ -2,7 +2,9 @@
 //! a recording, the blocks are joined, and what the screen shows is made from the
 //! joined samples, triggered by the program.
 
+use super::engine::Engine;
 use super::*;
+use ownoscope_instruments::scope::{Acquisition, Event, Scope};
 
 /// Samples kept for making what the screen shows.
 const KEPT: usize = 4 * ADC_SIZE;
@@ -24,14 +26,13 @@ pub(super) fn can(s: &Settings) -> bool {
 /// A change of any of these begins reading anew.
 #[derive(Clone, Copy, PartialEq, Debug)]
 struct Key {
-    roll: RollKey,
+    roll: engine::RollKey,
     multi: MultiOut,
     scope: bool,
 }
 
 pub(super) struct Live {
     key: Key,
-    stitcher: stream::Stitcher,
     started: Instant,
     /// The newest converter readings.
     ring: [Vec<i8>; 2],
@@ -41,9 +42,6 @@ pub(super) struct Live {
     hw_freq: [Option<f64>; 2],
     /// Samples of the demo signal made so far.
     made: u64,
-    /// Samples still to be left out: the first ones counted after the settings are
-    /// sent are older ones.
-    stale: usize,
     /// The trigger and its place on screen that the following was set up for.
     watching: Option<(TriggerSettings, f64)>,
     /// First sample a trigger may be at.
@@ -57,16 +55,14 @@ pub(super) struct Live {
 }
 
 impl Live {
-    fn new(key: Key, rate: f64, now: Instant) -> Live {
+    fn new(key: Key, now: Instant) -> Live {
         Live {
             key,
-            stitcher: stream::Stitcher::new(rate),
             started: now,
             ring: Default::default(),
             end: 0,
             hw_freq: [None, None],
             made: 0,
-            stale: if key.scope { stream::unsettled(rate) } else { 0 },
             watching: None,
             armed: 0,
             held: false,
@@ -103,51 +99,45 @@ impl Live {
     }
 }
 
-impl Runner {
-    pub(super) fn live_step(&mut self, s: &Settings, generation: u64) -> Result<(), String> {
-        let from_scope = self.scope.is_some() && s.source != SourcePref::Demo;
-        let key = Key { roll: RollKey::of(s), multi: s.multi, scope: from_scope };
+impl Engine {
+    pub(super) fn live_step(
+        &mut self,
+        s: &Settings,
+        generation: u64,
+        scope: Option<&mut (dyn Scope + 'static)>,
+    ) -> Result<(), String> {
+        let mut scope = scope.filter(|_| s.source != SourcePref::Demo);
+        let from_scope = scope.is_some();
+        let key = Key { roll: engine::RollKey::of(s), multi: s.multi, scope: from_scope };
         // A scope set up for something else meanwhile has to be set up again.
         let again = from_scope && self.scope_gen == 0;
         if again || self.live.as_ref().is_none_or(|l| l.key != key) {
-            if let Some(d) = self.scope.as_mut().filter(|_| from_scope) {
-                d.verbose = true;
-                crate::setup::configure_stream(d, s, s.peak())?;
-                d.verbose = false;
+            if let Some(scope) = scope.as_deref_mut() {
+                self.set_up(scope, s, &crate::setup::streaming(s, s.peak()), Acquisition::Stream)?;
             }
             self.shared.timeline.lock().unwrap().cut();
-            self.live = Some(Box::new(Live::new(key, s.sample_rate(), self.clock.now())));
-            self.roll = s.roll().then(|| Roll::new(s, self.clock.now()));
+            self.live = Some(Box::new(Live::new(key, self.clock.now())));
+            self.roll = s.roll().then(|| engine::Roll::new(s, self.clock.now()));
             self.averager.reset();
         }
         self.scope_gen = generation;
         if s.roll() && self.roll.is_none() {
-            self.roll = Some(Roll::new(s, self.clock.now()));
+            self.roll = Some(engine::Roll::new(s, self.clock.now()));
         }
 
         let Some(live) = &mut self.live else { return Ok(()) };
         let rate = s.sample_rate();
         let ch: [Option<Vec<i8>>; 2];
         let lost;
-        if from_scope {
-            let d = self.scope.as_mut().ok_or("the scope is gone")?;
-            let at = self.clock.since(live.started).as_secs_f64();
-            let Some(blocks) = d.get_data([s.ch[0].on, s.ch[1].on])? else {
+        if let Some(scope) = scope {
+            let Event::Chunk(chunk) = scope.poll(Duration::from_millis(5)).map_err(session::text)? else {
                 self.clock.sleep(Duration::from_millis(5));
                 return Ok(());
             };
-            live.hw_freq = blocks.each_ref().map(|b| b.as_ref().and_then(|b| b.freq));
-            let cursor = blocks.iter().flatten().next().map_or(0, |b| b.cursor);
-            let samples = blocks.each_ref().map(|b| b.as_ref().map(|b| &b.samples[..]));
-            // The first block only says where to go on from.
-            let piece = live.stitcher.push(cursor, samples, at);
-            let new = piece.map_or(0, |p| p.new);
-            // A block that does not join is a gap, however short.
-            lost = piece.map_or(0, |p| p.lost.max(p.gap as u64));
-            let old = live.stale.min(new);
-            live.stale -= old;
-            let new = new - old;
-            ch = samples.map(|d| d.map(|d| d[d.len() - new.min(d.len())..].to_vec()));
+            live.hw_freq = std::array::from_fn(|c| chunk.frequency.get(c).copied().flatten());
+            // Samples the scope missed lie between the end of the last chunk and this one.
+            lost = chunk.start().saturating_sub(live.end);
+            ch = engine::counts(&chunk.channels);
         } else {
             let taken = (self.clock.since(live.started).as_secs_f64() * rate) as u64;
             let due = taken - live.made;
@@ -184,7 +174,7 @@ impl Runner {
             if let Some(f) = self.roll_frame(s, values, now, source) {
                 self.publish(f);
             }
-            self.clock.sleep(roll_pause(s));
+            self.clock.sleep(engine::roll_pause(s));
         } else {
             if self.forcing || live.shown.is_none_or(|t| self.clock.since(t) >= PICTURE) {
                 live.shown = Some(self.clock.now());

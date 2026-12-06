@@ -3,6 +3,26 @@
 Finished runs and items, moved here from [TODO.md](TODO.md), which explains the tags.
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 
+## Run 48: the capture thread on the trait, phase 4 of the layered rebuild (2026-12-06, branch `feature/run48-capture-engine`, merged into `multi`)
+Decided with the user (2026-12-06): the session and the engine are two parts of the
+one capture thread, the session acting only when there is no scope, it failed, or a
+request needs the whole scope; waiting for firmware the scope is let go of and opened
+again (the driver's `Resume` is used only when the image is at hand). From run 47:
+all 5100 samples with `trigger_at`, chunks with `end`, a stream's unsettled start left
+out (recordings too, blessed here), raw counts turned into values with the settings,
+`apply` then `start`, no `stop` when the user stops.
+- [x] The capture thread split into a session (`acquisition/session.rs`: finding,
+      opening through `owon_vds::device` with the calibration folder as device store,
+      firmware, status, retries, calibration through the `Calibration` extra) and an
+      engine (`acquisition/engine.rs`, `live.rs`: triggered, roll, gapless and
+      recording through `apply`, `start`, `poll`, force and the multi port; frames,
+      averaging, software trigger, stores); the VDS1022 reached only through `Scope`.
+      `Scope::cancel_force` added (a force the user no longer wants); the driver counts
+      any bit for the external trigger; the app's own calibration file code removed
+- [x] Bench 164 of 164 as in the run 43 baseline; the window on the scope (34
+      captures a second, triggered 1 kHz square); `--autoset` on the scope. What needs
+      hands is under "Your tests" in TESTPLAN.md
+
 ## Run 47: the OWON driver behind `Scope`, phase 3 of the layered rebuild (2026-12-06, branch `feature/run47-owon-scope`, merged into `multi`)
 Decided with the user (2026-12-06): a capture holds all 5100 samples, the trigger at
 50 + position × 5000; a `Chunk` says its `end` (samples counted since `start`), roll

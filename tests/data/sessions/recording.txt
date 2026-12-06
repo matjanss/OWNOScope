@@ -1,15 +1,15 @@
-step 0 @0.0858: 1 frame 1 rolling t0 -2.9960e-2 dt 4.000e-5 at +0.0731 [5000 231b2edd]
-step 3 @0.1464: 1 frame 2 rolling t0 -2.9960e-2 dt 4.000e-5 at +0.1337 [5000 76fbb685]
-step 6 @0.2069: 1 frame 3 rolling t0 -2.9960e-2 dt 4.000e-5 at +0.1942 [5000 dd6730bc]
-step 9 @0.2675: 1 frame 4 rolling t0 -2.9960e-2 dt 4.000e-5 at +0.2547 [5000 f80ccdfc]
-step 12 @0.3281: 1 frame 5 rolling t0 -2.9960e-2 dt 4.000e-5 at +0.3153 [5000 5cd5e72d]
-step 15 @0.3886: 1 frame 6 rolling t0 -2.9960e-2 dt 4.000e-5 at +0.3759 [5000 ad410824]
-step 18 @0.4490: 1 frame 7 rolling t0 -2.9960e-2 dt 4.000e-5 at +0.4363 [5000 6c0db880]
-step 26 @0.7681: 1 frame 8 triggered t0 -3.2180e-2 dt 4.000e-5 at +0.7531 [5100 03c3b921] 50.0 Hz
-after 29 steps, 0.8510 s:
+step 3 @0.1462: 1 frame 1 rolling t0 1.5048e-1 dt 4.000e-5 at +0.1334 [489 5721daae]
+step 6 @0.2070: 1 frame 2 rolling t0 8.9440e-2 dt 4.000e-5 at +0.1942 [2015 7513ba7a]
+step 9 @0.2674: 1 frame 3 rolling t0 2.9040e-2 dt 4.000e-5 at +0.2547 [3525 57cb4bdc]
+step 12 @0.3282: 1 frame 4 rolling t0 -2.9960e-2 dt 4.000e-5 at +0.3154 [5000 8ba0ffb1]
+step 15 @0.3886: 1 frame 5 rolling t0 -2.9960e-2 dt 4.000e-5 at +0.3759 [5000 c28acaed]
+step 18 @0.4493: 1 frame 6 rolling t0 -2.9960e-2 dt 4.000e-5 at +0.4366 [5000 5f772df9]
+step 21 @0.5099: 1 frame 7 rolling t0 -2.9960e-2 dt 4.000e-5 at +0.4971 [5000 d2ec15d9]
+step 28 @0.8125: 1 frame 8 triggered t0 -3.2180e-2 dt 4.000e-5 at +0.7975 [5100 49b2f32d] 50.0 Hz
+after 30 steps, 0.8536 s:
 waiting false, single done false
-timeline from +0.5491 to +0.7531
-  CH1 -0.06..3.34 -0.06..3.34 -0.10..3.34 -0.02..3.34 -0.06..3.34 -0.02..3.34 -0.06..3.34 -0.02..3.34 -0.06..3.30 -0.02..3.34 -0.06..3.30 -0.02..3.34 -0.06..3.34 -0.02..3.34 -0.06..3.34 -0.06..3.34 -0.06..3.34 -0.06..3.34 -0.06..3.34 -0.06..3.34
+timeline from +0.5935 to +0.7975
+  CH1 -0.06..3.34 -0.06..3.34 -0.06..3.34 -0.02..3.34 -0.06..3.34 -0.02..3.34 -0.06..3.30 -0.02..3.34 -0.10..3.34 -0.02..3.34 -0.06..3.34 -0.02..3.34 -0.10..3.34 -0.06..3.34 -0.06..3.34 -0.02..3.34 -0.06..3.34 -0.06..3.34 -0.06..3.34 -0.02..3.34
   CH2 - - - - - - - - - - - - - - - - - - - -
-mark 8 at +0.5491, 5100 samples, t0 -3.2180e-2 triggered
-recording done: 10000 samples over 0.40 s, no gaps; file of 10001 lines, c9281eaa
+mark 8 at +0.5935, 5100 samples, t0 -3.2180e-2 triggered
+recording done: 10000 samples over 0.40 s, no gaps; file of 10001 lines, 7555a593

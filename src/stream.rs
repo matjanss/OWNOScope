@@ -7,7 +7,7 @@ use std::fs::File;
 use std::io::{BufWriter, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
-pub use ownoscope_instruments::owon_vds::stream::{MOST_RATE, Stitcher, unsettled};
+pub use ownoscope_instruments::owon_vds::stream::MOST_RATE;
 
 /// How a recording stands.
 #[derive(Clone, Copy, PartialEq, Debug, Default)]

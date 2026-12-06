@@ -465,6 +465,10 @@ impl Scope for MockScope {
         Ok(())
     }
 
+    fn cancel_force(&mut self) {
+        self.force = false;
+    }
+
     fn stop(&mut self) -> Result<()> {
         self.running = None;
         Ok(())
