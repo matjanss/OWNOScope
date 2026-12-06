@@ -3,8 +3,7 @@
 //! stepping clock. What comes out (every frame shown, the timeline, a recording's
 //! file) is written down in `tests/data/sessions/*.txt`: the layered rebuild must
 //! leave it as it is, and send the same commands at the same steps. A single shot is
-//! stopped by the core on the capture that ends it (by `scpi::mind_single` after the
-//! step until run 51).
+//! stopped by the core on the capture that ends it.
 //!
 //! To record them anew, with the generator wired as in CLAUDE.md:
 //! `OWNOSCOPE_RECORD=1 cargo test --release record_sessions -- --ignored --test-threads=1`

@@ -208,8 +208,6 @@ pub struct Shared {
     pub status: Mutex<Status>,
     pub waiting: AtomicBool,
     pub single_done: AtomicBool,
-    /// Remote control has changed the settings: the window has to take them over.
-    pub remote_changed: AtomicBool,
     /// The preference of the same name in auto set, for remote control.
     pub ignore_crosstalk: AtomicBool,
     /// Request to capture without waiting for the trigger (Normal and Single).
@@ -254,7 +252,6 @@ impl Shared {
             status: Mutex::new(Status::Starting),
             waiting: AtomicBool::new(false),
             single_done: AtomicBool::new(false),
-            remote_changed: AtomicBool::new(false),
             ignore_crosstalk: AtomicBool::new(true),
             force: AtomicBool::new(false),
             multi_high: AtomicBool::new(false),

@@ -505,6 +505,12 @@ impl Core {
         Core { shared: Shared::new(settings, firmware), origin: NOBODY }
     }
 
+    /// A hold on the same core for another front end: what it changes is told to
+    /// this one. (A clone sends as this one.)
+    pub fn another(&self) -> Core {
+        Core { shared: self.shared.clone(), origin: NOBODY }
+    }
+
     /// Start the capture thread. It ends with `Command::Quit`.
     pub fn spawn(&self) -> std::thread::JoinHandle<()> {
         super::spawn(self.shared.clone())
@@ -886,9 +892,13 @@ mod tests {
         // Nothing changed: nothing to tell.
         remote.core().send(Command::Change(vec![Change::Average(4)]));
         assert!(window.events().is_empty());
+        // Handed on to another front end (the window's SCPI server): told.
+        window.core().another().send(Command::Change(vec![Change::Average(2)]));
+        assert_eq!(window.events(), [Event::Settings]);
+        let woken_before = woken.load(Ordering::Relaxed);
         drop(window);
         remote.core().send(Command::Run);
-        assert_eq!(woken.load(Ordering::Relaxed), 2);
+        assert_eq!(woken.load(Ordering::Relaxed), woken_before);
         assert_eq!(core.settings().tdiv_idx, 3);
     }
 

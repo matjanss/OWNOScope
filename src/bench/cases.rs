@@ -3076,8 +3076,7 @@ fn auto_ranging(rig: &mut Rig) -> Check {
 /// The scope set and read through the TCP port.
 fn scpi_over_tcp(rig: &mut Rig) -> Check {
     rig.signal(&["square 1 1000", "square 2 5000"])?;
-    let shared = rig.scope.shared.clone();
-    let server = Server::start(shared, egui::Context::default(), 0, false)?;
+    let server = Server::start(rig.scope.core.clone(), 0, false)?;
     let mut out = std::net::TcpStream::connect(server.address).map_err(|e| e.to_string())?;
     out.set_read_timeout(Some(Duration::from_secs(40))).map_err(|e| e.to_string())?;
     let mut lines = BufReader::new(out.try_clone().map_err(|e| e.to_string())?).lines();
@@ -3118,7 +3117,7 @@ fn scpi_over_tcp(rig: &mut Rig) -> Check {
 /// An agent's tools, over the TCP port to the scope.
 fn mcp_tools(rig: &mut Rig) -> Check {
     rig.signal(&["square 1 1000", "square 2 1000"])?;
-    let server = Server::start(rig.scope.shared.clone(), egui::Context::default(), 0, false)?;
+    let server = Server::start(rig.scope.core.clone(), 0, false)?;
     let link = mcp::Link::there(&server.address.to_string())?;
     let calls = [
         ("scope_control", json!({ "action": "auto_set" })),

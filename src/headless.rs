@@ -16,6 +16,7 @@ use crate::settings::{MathOp, Settings, SourcePref, fmt_knob, fmt_si};
 
 /// The capture thread without a window.
 pub struct Session {
+    pub core: acquisition::Core,
     pub shared: Arc<Shared>,
     thread: Option<std::thread::JoinHandle<()>>,
 }
@@ -24,7 +25,7 @@ impl Session {
     pub fn start(settings: Settings) -> Session {
         let core = acquisition::Core::new(settings, None);
         let thread = core.spawn();
-        Session { shared: core.shared().clone(), thread: Some(thread) }
+        Session { shared: core.shared().clone(), core, thread: Some(thread) }
     }
 
     /// Take probe corrections out of the captures from now on.
@@ -200,7 +201,7 @@ pub fn autoset(demo: bool) -> Result<(), String> {
 pub fn serve(port: u16, network: bool, demo: bool) -> Result<(), String> {
     let source = if demo { SourcePref::Demo } else { SourcePref::Scope };
     let session = Session::start(Settings { source, ..Settings::default() });
-    let server = Server::start(session.shared.clone(), egui::Context::default(), port, network)?;
+    let server = Server::start(session.core.clone(), port, network)?;
     println!("listening on {} (end with Ctrl+C)", server.address);
     if network {
         println!("anyone on this network can set the scope and read its captures: there is no password");

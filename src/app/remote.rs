@@ -37,7 +37,7 @@ impl OscApp {
         }
         // The old one first: it may hold the port.
         self.server = None;
-        let server = Server::start(self.core().shared().clone(), ctx.clone(), wanted.port, wanted.network);
+        let server = Server::start(self.core().another(), wanted.port, wanted.network);
         match &server {
             Ok(s) => self.core().log(format!("remote control: listening on {}", s.address)),
             Err(e) => self.core().log(format!("remote control: {e}")),
