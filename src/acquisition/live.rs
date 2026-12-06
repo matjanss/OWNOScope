@@ -60,11 +60,11 @@ pub(super) struct Live {
 }
 
 impl Live {
-    fn new(key: Key, rate: f64) -> Live {
+    fn new(key: Key, rate: f64, now: Instant) -> Live {
         Live {
             key,
             stitcher: stream::Stitcher::new(rate),
-            started: Instant::now(),
+            started: now,
             ring: Default::default(),
             end: 0,
             hw_freq: [None, None],
@@ -119,13 +119,13 @@ impl Runner {
                 d.verbose = false;
             }
             self.shared.timeline.lock().unwrap().cut();
-            self.live = Some(Box::new(Live::new(key, s.sample_rate())));
-            self.roll = s.roll().then(|| Roll::new(s));
+            self.live = Some(Box::new(Live::new(key, s.sample_rate(), self.clock.now())));
+            self.roll = s.roll().then(|| Roll::new(s, self.clock.now()));
             self.averager.reset();
         }
         self.scope_gen = generation;
         if s.roll() && self.roll.is_none() {
-            self.roll = Some(Roll::new(s));
+            self.roll = Some(Roll::new(s, self.clock.now()));
         }
 
         let Some(live) = &mut self.live else { return Ok(()) };
@@ -134,9 +134,9 @@ impl Runner {
         let lost;
         if from_scope {
             let d = self.scope.as_mut().ok_or("the scope is gone")?;
-            let at = live.started.elapsed().as_secs_f64();
+            let at = self.clock.since(live.started).as_secs_f64();
             let Some(blocks) = d.get_data([s.ch[0].on, s.ch[1].on])? else {
-                thread::sleep(Duration::from_millis(5));
+                self.clock.sleep(Duration::from_millis(5));
                 return Ok(());
             };
             live.hw_freq = blocks.each_ref().map(|b| b.as_ref().and_then(|b| b.freq));
@@ -152,7 +152,7 @@ impl Runner {
             let new = new - old;
             ch = samples.map(|d| d.map(|d| d[d.len() - new.min(d.len())..].to_vec()));
         } else {
-            let taken = (live.started.elapsed().as_secs_f64() * rate) as u64;
+            let taken = (self.clock.since(live.started).as_secs_f64() * rate) as u64;
             let due = taken - live.made;
             // As the scope would: only so much is held.
             let new = due.min(ROLL_SAMPLES as u64);
@@ -174,10 +174,10 @@ impl Runner {
         if self.shared.charge_on.load(Ordering::Relaxed) {
             let values: [Option<Vec<f32>>; 2] = std::array::from_fn(|c| new[c].map(|d| to_values(s, c, d)));
             let values = values.each_ref().map(Option::as_deref);
-            self.shared.charge.lock().unwrap().add_stream(s, source, values, lost, unix_time());
+            self.shared.charge.lock().unwrap().add_stream(s, source, values, lost, self.clock.unix());
         }
         let corrections = self.shared.corrections.lock().unwrap().clone();
-        self.shared.timeline.lock().unwrap().add_stream(s, source, &corrections, new, lost, unix_time());
+        self.shared.timeline.lock().unwrap().add_stream(s, source, &corrections, new, lost, self.clock.unix());
 
         if s.roll() {
             let len = live.len().min(ROLL_SAMPLES);
@@ -187,14 +187,14 @@ impl Runner {
             if let Some(f) = self.roll_frame(s, values, now, source) {
                 self.publish(f);
             }
-            thread::sleep(roll_pause(s));
+            self.clock.sleep(roll_pause(s));
         } else {
-            if self.forcing || live.shown.is_none_or(|t| t.elapsed() >= PICTURE) {
-                live.shown = Some(Instant::now());
+            if self.forcing || live.shown.is_none_or(|t| self.clock.since(t) >= PICTURE) {
+                live.shown = Some(self.clock.now());
                 self.live_picture(s, source);
             }
             // A small part of the time a block holds: the fetching takes its own.
-            thread::sleep(Duration::from_secs_f64((ROLL_SAMPLES as f64 / rate / 16.0).clamp(0.002, 0.02)));
+            self.clock.sleep(Duration::from_secs_f64((ROLL_SAMPLES as f64 / rate / 16.0).clamp(0.002, 0.02)));
         }
         Ok(())
     }
@@ -296,7 +296,7 @@ impl Runner {
             rolling: true,
             source,
             seq: self.seq,
-            time: unix_time(),
+            time: self.clock.unix(),
             settings: *s,
             unprocessed,
             overload: [false; 2],
@@ -309,13 +309,14 @@ mod tests {
     use super::*;
     use crate::settings::nearest_tdiv;
 
-    /// Run the demo signal for a while at this timebase.
+    /// Run the demo signal for this long, by its clock, at this timebase.
     fn run_for(s: Settings, milliseconds: u64) -> (Arc<Shared>, Runner) {
         let shared = Shared::new(s, None);
         shared.scrollback.store(true, Ordering::Relaxed);
-        let mut runner = Runner::new(shared.clone(), egui::Context::default());
-        let started = Instant::now();
-        while started.elapsed() < Duration::from_millis(milliseconds) {
+        // On a clock of its own: as fast as it computes, and the same on a slow machine.
+        let clock = crate::clock::Stepping::new(1.8e9);
+        let mut runner = Runner::with_clock(shared.clone(), egui::Context::default(), clock.clone());
+        while clock.passed() < Duration::from_millis(milliseconds) {
             runner.step();
         }
         (shared, runner)

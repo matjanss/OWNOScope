@@ -14,7 +14,6 @@ use crate::clock::Stepping;
 use crate::link::fake::{self, Exchange, Recorder, Replay, Tape};
 use crate::settings::nearest_tdiv;
 
-const FILE: &str = "tests/data/blocks.bin.gz";
 /// What the generator puts out while they are recorded.
 const SIGNAL: [&str; 2] = ["square 1 1000", "square 2 250 duty=25"];
 
@@ -57,7 +56,7 @@ pub fn open_replayed(exchanges: Vec<Exchange>, clock: Arc<Stepping>) -> (Vds1022
 
 /// The scope's serial number taken out of the flash it sent, and the FPGA image out
 /// of an upload: neither belongs in the repository.
-pub fn anonymize(exchanges: &mut Vec<Exchange>) {
+pub fn anonymize(exchanges: &mut [Exchange]) {
     let flash = packet_of(READ_FLASH, 1);
     let mut after_flash = false;
     for e in exchanges.iter_mut() {
