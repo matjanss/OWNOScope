@@ -48,6 +48,7 @@ mod search;
 mod selftest;
 mod server;
 mod settings;
+mod setup;
 mod signal_files;
 mod softtrig;
 mod sound;

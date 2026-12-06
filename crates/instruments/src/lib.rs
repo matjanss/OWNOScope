@@ -1,9 +1,11 @@
 //! The instrument layer of OWNO Scope: what the program reaches scopes through
-//! (ARCHITECTURE.md). For now the transports and the time they go by; the drivers
-//! follow.
+//! (ARCHITECTURE.md): the `Scope` interface and how drivers are found and started,
+//! the transports and the time they go by. The drivers follow.
 
 pub mod clock;
+pub mod driver;
 pub mod link;
+pub mod scope;
 pub mod usb;
 
 /// Bytes as hexadecimal pairs, for the log and for messages.

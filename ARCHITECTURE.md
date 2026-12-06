@@ -1,6 +1,6 @@
 # Architecture: front ends, core and instruments
 
-**Status: plan, agreed with the user on 2026-12-06. Phase 0 (run 43) and phase 1 (run 44) done on 2026-12-06.** The work is runs 43
+**Status: plan, agreed with the user on 2026-12-06. Phase 0 (run 43) and phase 1 (run 44) done on 2026-12-06; phase 2 (run 45) done and reviewed on 2026-12-06.** The work is runs 43
 to 57 in [TODO.md](TODO.md); this file says what they build towards and why. The
 decisions taken are listed at the end.
 
@@ -138,6 +138,10 @@ standard library.
    `refresh` reads back what was changed on the scope itself. The window already takes
    over settings changed by remote control.
 4. **`Setup` is what the scope's input sees:** volts at the input, seconds, sample rate.
+   A channel's position is an offset in volts, the voltage at the centre line (decided
+   with the user in run 45, 2026-12-06: it describes the input, not the screen, and is
+   what most SCPI scopes take); samples are `i16` with a scale and offset; the time
+   setting is the sample rate and the trigger's place in the record.
    The probe factor, the current display and inversion stay in the core (inversion
    mirrors position, level and edge before they reach the driver, which gives the same
    commands as now).
@@ -161,7 +165,7 @@ standard library.
 11. **Three crates** (`ownoscope-instruments`, `ownoscope-core`, the app) so that the
     compiler keeps the layers apart.
 
-### The instrument interface (draft, settled in run 45)
+### The instrument interface (draft; as built in run 45: docs/development.md, "The instrument interface")
 
 ```rust
 pub trait Driver: Sync {                         // one per family, registered statically
