@@ -69,6 +69,12 @@ const SLOW_PERIOD: f64 = 2.0;
 const SLOW_DELAY: f64 = 0.23;
 const SLOW_TAU: f64 = 0.1;
 
+impl Default for Demo {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Demo {
     pub fn new() -> Self {
         Demo { rng: 0x9E3779B97F4A7C15, t_offset: 0.0, captures: 0 }

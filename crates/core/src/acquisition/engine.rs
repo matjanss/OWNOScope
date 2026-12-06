@@ -948,16 +948,6 @@ mod tests {
             // Lined up on the trigger: the sine rises through 0 V at 0 s.
             let (v, dt) = (f.value_at(f.ch[0].as_ref().unwrap(), 0.0).unwrap(), f.dt);
             assert!(v.abs() < 0.1, "{mode:?}: {v} V at the trigger");
-            eprintln!("DBG {:?}", {
-                let c = (-f.t0 / f.dt) as usize;
-                (
-                    c,
-                    f.dt,
-                    f.settings.ch[0].probe,
-                    f.settings.ch[0].vdiv(),
-                    f.ch[0].as_ref().unwrap()[c - 3..c + 12].to_vec(),
-                )
-            });
             // A 1 kHz sine moves less than a step in a few samples.
             assert!(f.value_at(f.ch[0].as_ref().unwrap(), 100.0 * dt).unwrap() > v + 0.1, "{mode:?}");
             assert!(shared.frames.load(Ordering::Relaxed) > 3, "{mode:?}");

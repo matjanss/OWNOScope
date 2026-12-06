@@ -11,7 +11,7 @@ pub use ownoscope_instruments::driver::Request;
 
 /// Folder the downloaded images are kept in.
 pub fn cache_dir() -> Option<PathBuf> {
-    eframe::storage_dir("OWNOScope").map(|d| d.join("firmware"))
+    crate::data_folder::get().map(|d| d.join("firmware"))
 }
 
 /// The file to upload: the user's own if one is chosen, else the downloaded one.

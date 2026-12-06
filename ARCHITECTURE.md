@@ -1,6 +1,6 @@
 # Architecture: front ends, core and instruments
 
-**Status: plan, agreed with the user on 2026-12-06. Phase 0 (run 43) and phase 1 (run 44) done on 2026-12-06; phase 2 (run 45) done and reviewed on 2026-12-06; phases 3 and 4 (runs 46 to 50) and the first half of phase 5 (run 51, the core API) done on 2026-12-06.** The work is runs 43
+**Status: plan, agreed with the user on 2026-12-06. Phase 0 (run 43) and phase 1 (run 44) done on 2026-12-06; phase 2 (run 45) done and reviewed on 2026-12-06; phases 3 and 4 (runs 46 to 50) and phase 5 (runs 51 and 52: the core API, the core crate) done on 2026-12-06.** The work is runs 43
 to 57 in [TODO.md](TODO.md); this file says what they build towards and why. The
 decisions taken are listed at the end.
 
@@ -194,7 +194,7 @@ pub trait MessageLink: Send { /* messages with an end: raw socket, USBTMC, VXI-1
 ## Where the code is today
 
 - Since run 46 the VDS1022 driver is `owon_vds` in `ownoscope-instruments` and takes
-  `configure(&Setup, Acquisition)`; the app's `src/setup.rs` turns `Settings` into
+  `configure(&Setup, Acquisition)`; the core's `crates/core/src/setup.rs` (the app's until run 52) turns `Settings` into
   that. Since run 47 `owon_vds::device` puts it behind `Scope` and `Driver`, with
   its quirks (the trigger's place in the 5100 samples, roll lag and junk, the
   unsettled start of a stream, joining streamed blocks); tested against the command
@@ -217,6 +217,11 @@ pub trait MessageLink: Send { /* messages with an end: raw socket, USBTMC, VXI-1
   stores read through `Store::read`. `Shared` is private to the capture thread's
   module, which takes no `egui::Context`; the core stops a single shot itself
   (docs/development.md, "The core's API").
+- Since run 52 the core is the crate `ownoscope-core` (`crates/core`), without egui:
+  session, engine, stores, procedures, settings, virtual devices and the signal
+  toolkit. The app keeps the window, the SCPI server, MCP, the command line and the
+  bench, and names the folder the core keeps calibration and firmware in
+  (`data_folder`). The serial generator is in the core until run 53 moves it.
 - Two channels, the range and timebase lists, 5000-sample records and 8-bit samples are
   assumed in about 50 files. That stays until phase 7.
 - The signal toolkit is already pure.

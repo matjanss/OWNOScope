@@ -16,6 +16,10 @@ impl Clip {
     pub fn len(&self) -> usize {
         self.ch.iter().flatten().map(Vec::len).max().unwrap_or(0)
     }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
 }
 
 fn length(f: &Frame) -> usize {
@@ -65,7 +69,7 @@ pub fn insert(f: &Frame, at: usize, clip: &Clip) -> Result<Frame, String> {
     if (clip.dt / f.dt - 1.0).abs() > 1e-6 {
         return Err("the copy was sampled at another rate".into());
     }
-    if clip.len() == 0 {
+    if clip.is_empty() {
         return Err("nothing has been copied".into());
     }
     if f.ch.iter().zip(&clip.ch).any(|(d, c)| d.is_some() && c.is_none()) {

@@ -536,7 +536,7 @@ fn lists() -> String {
 #[test]
 fn commands_stay_as_they_were() {
     let now = lists();
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(FILE);
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").join(FILE);
     if std::env::var_os("OWNOSCOPE_BLESS").is_some() {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(&path, &now).unwrap();

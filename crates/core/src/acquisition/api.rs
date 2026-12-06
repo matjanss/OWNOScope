@@ -427,7 +427,7 @@ impl<T> Store<T> {
     }
 
     /// Whoever holds the store alone may change it.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     pub fn get_mut(&mut self) -> &mut T {
         self.0.get_mut().unwrap_or_else(|e| e.into_inner())
     }
@@ -437,13 +437,14 @@ impl<T> Store<T> {
     }
 
     /// Writing, for the core.
-    #[cfg(not(test))]
+    #[cfg(not(any(test, feature = "testing")))]
     pub(in crate::acquisition) fn lock(&self) -> LockResult<MutexGuard<'_, T>> {
         self.0.lock()
     }
 
-    /// Writing, for the core, and for tests that need a state no command makes.
-    #[cfg(test)]
+    /// Writing, for the core, and for tests that need a state no command makes (the
+    /// app's tests reach it through the `testing` feature).
+    #[cfg(any(test, feature = "testing"))]
     pub fn lock(&self) -> LockResult<MutexGuard<'_, T>> {
         self.0.lock()
     }

@@ -9,7 +9,7 @@ pub use ownoscope_instruments::owon_vds::calibration::*;
 
 /// Where the calibration files are kept: the device store of the VDS1022.
 pub fn folder() -> Option<PathBuf> {
-    eframe::storage_dir("OWNOScope")
+    crate::data_folder::get()
 }
 
 #[cfg(test)]

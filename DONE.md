@@ -3,6 +3,22 @@
 Finished runs and items, moved here from [TODO.md](TODO.md), which explains the tags.
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 
+## Run 52: the core crate, phase 5 of the layered rebuild (2026-12-06, branch `feature/run52-core-crate`, merged into `multi`)
+Decided with the user at the start (2026-12-06): the app names the data folder for the
+core (no folder lookup of the core's own); `Store::lock` and other test helpers behind
+a `testing` feature of the core; the serial generator in the core until run 53; phase 6
+follows without a stop.
+- [x] `crates/core` (`ownoscope-core`) without egui: session, engine, stores,
+      procedures, settings, virtual devices, the signal toolkit. The app keeps the
+      window, the SCPI server, MCP, the command line and the bench, and names the
+      core's modules at its root (`crate::settings` as before). `data_folder::set` in
+      `main`; tests leave it unset. The recorded-data tests read `tests/data/` at the
+      root
+- [x] CLAUDE.md's layout rewritten for the three crates (also docs/development.md and
+      ARCHITECTURE.md; the bless command corrected to `cargo test -- vds1022::commands
+      sessions`); bench 164 of 164; the window on the scope
+- [x] Phase 6 follows now (user, 2026-12-06)
+
 ## Run 51: the core API, phase 5 of the layered rebuild (2026-12-06, branch `feature/run51-core-api`, merged into `multi`)
 Decided with the user (2026-12-06): each front end subscribes and gets its own queue
 of events (new frame, status, settings changed remotely, calibration and recording

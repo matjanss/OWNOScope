@@ -35,15 +35,6 @@ identical and the recorded sessions must play back as they did (`tests/data/`, c
 by `cargo test`; run 43 in DONE.md), and the bench is compared case by case with run
 43's baseline (TESTPLAN.md).
 
-### Run 52: the core crate (phase 5)
-Left by run 51: `Store::lock` is open to tests only through `cfg(test)`, which does
-not reach the app's tests once the core is its own crate (one window test sets mask
-counts with it): a `testing` feature of the core, or that test made another way.
-- [ ] `crates/core` (`ownoscope-core`) without egui: session, engine, stores,
-      procedures, settings, virtual devices, the signal toolkit
-- [ ] CLAUDE.md's layout rewritten for the three crates; bench; the window on the scope
-- [ ] **Stop: decide with the user whether phase 6 follows now**
-
 Phase 6 is tested over a real network as well: our own SCPI server (`--scpi
 --network`) or the mock scope run in one of the test machines (CLAUDE.md, "Package
 test machines"), reached from this computer.
@@ -123,14 +114,14 @@ Not in a run. The user picks from here (2026-12-04).
       square: 100 kHz at 10 µs/div read 141 or 153 kHz in 3 of 4 captures (duty up to
       99.7 %), sample mode right in 4 of 4 (scope and generator, 2026-12-06). Likely, not
       checked: the (minimum, maximum) pair at a falling edge comes out as low then high,
-      an extra crossing (OWON's CAP files show the same, `src/vendor.rs`)
+      an extra crossing (OWON's CAP files show the same, `crates/core/src/vendor.rs`)
 - [ ] Roll mode (500 ms/div and slower) in Auto with the scrollback off keeps nothing:
       the moving trace cannot be looked back at. Decide whether it should be kept anyway
       (user, 2026-12-05; found reading the code, not tried on the scope)
 
 ### Asked for by the user (2026-12-06)
 - [ ] FFT window: a logarithmic frequency axis, as a setting in its corner popup (off by
-      default). The spectrogram has one already (`src/surface.rs`, run with the 3D view)
+      default). The spectrogram has one already (`crates/core/src/surface.rs`, run with the 3D view)
 - [ ] FFT window: besides the line where 8-bit data stops being reliable, the noise
       floor of the spectrum shown, as a setting (off by default)
 - [ ] FFT window: the white box of readings on the spectrum (SINAD, THD and the like)
@@ -161,7 +152,7 @@ Working with decoded data:
 - [ ] Bus statistics: frames, errors, frames a second, bus load, over time in the
       Trend window [7]
 
-Logs and correlation (uses the timeline of `src/timeline.rs`, run 36):
+Logs and correlation (uses the timeline of `crates/core/src/timeline.rs`, run 36):
 - [ ] Show a timestamped firmware or serial log along the capture timeline [8]. The
       matching of the two clocks is the thing to discuss
 - [ ] Mains brownout logging: gapless log and a capture on a sag, to compare with

@@ -4,72 +4,33 @@
 #[macro_use]
 mod output;
 
-mod acquisition;
-mod analysis;
 mod app;
-mod autorange;
-mod autoset;
 mod awake;
-mod beep;
 mod bench;
-mod bode;
-mod calibration;
 mod capture;
-mod charge;
-mod convert;
-mod correction;
-mod counter;
-mod decode;
-mod demo;
-mod devices;
-mod edit;
-mod export;
-mod eye;
-mod firmware;
-mod formula;
-mod generator;
 mod headless;
-mod jitter;
 mod lang;
-mod levels;
-mod logger;
-mod mask;
 mod mcp;
-mod measure;
-mod persistence;
-mod phosphor;
-mod picture;
-mod power;
-mod probecomp;
-mod processing;
-mod recent;
-mod report;
 mod scpi;
-mod search;
-mod selftest;
 mod server;
-mod settings;
-mod setup;
-mod signal_files;
-mod softtrig;
-mod sound;
-mod spectrogram;
-mod spectrum;
-mod stimulus;
-mod stream;
-mod surface;
-mod sweep;
-#[cfg(test)]
-mod testutil;
-mod timeline;
-mod timeline_search;
 mod updates;
-mod vds1022;
-mod vendor;
+
+// The core (crate `ownoscope-core`), named at the root so that `crate::settings` and
+// the like read as before.
+#[cfg(test)]
+use ownoscope_core::testutil;
+use ownoscope_core::{
+    acquisition, analysis, autorange, autoset, bode, calibration, charge, convert, correction, counter, decode, demo,
+    devices, edit, export, eye, firmware, formula, generator, jitter, logger, mask, measure, persistence, phosphor,
+    picture, power, probecomp, report, search, selftest, settings, setup, signal_files, softtrig, spectrogram,
+    spectrum, stimulus, stream, surface, sweep, timeline, timeline_search, vds1022, vendor,
+};
 
 use std::path::PathBuf;
 
 fn main() -> eframe::Result {
+    // Calibration and firmware are kept where the window keeps its settings.
+    ownoscope_core::data_folder::set(eframe::storage_dir("OWNOScope"));
     let args: Vec<String> = std::env::args().collect();
     if args.len() > 1 {
         attach_console();

@@ -1756,7 +1756,7 @@ mod tests {
         let mut app = OscApp::build(&ctx, s, None);
         app.s.settings.running = false;
         // One transfer on a 1 µs grid, starting at the trigger point.
-        let mut bus = crate::decode::i2c::tests::Bus::new();
+        let mut bus = crate::decode::i2c::testing::Bus::new();
         bus.start().byte(0xA0, true).byte(0x5A, false).stop();
         let volts = |l: &[bool]| l.iter().map(|&h| if h { 3.3f32 } else { 0.0 }).collect::<Vec<f32>>();
         let settings = Settings { tdiv_idx: nearest_tdiv(50e-6), hpos: 0.0, ..*app.st() };
