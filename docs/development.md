@@ -190,7 +190,9 @@ the FPGA image by name, size, SHA-256 and URL when it is not loaded. `OwonVds`:
 
 Checked by `vds1022::commands` (every setting sends through `Scope` what `configure`
 sends; calibration through the extra) and `vds1022::blocks` (the recorded blocks of
-the real scope through `Scope`), and by the crate's own tests on a made-up scope.
+the real scope through `Scope`), and by the crate's own tests on a made-up scope. On
+the scope, with the generator wired up: `OWNOSCOPE_LIVE=1 cargo test --release
+scope_interface_on_the_scope -- --ignored`.
 
 ### Changed from the draft in ARCHITECTURE.md
 

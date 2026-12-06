@@ -3,6 +3,33 @@
 Finished runs and items, moved here from [TODO.md](TODO.md), which explains the tags.
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 
+## Run 47: the OWON driver behind `Scope`, phase 3 of the layered rebuild (2026-12-06, branch `feature/run47-owon-scope`, merged into `multi`)
+Decided with the user (2026-12-06): a capture holds all 5100 samples, the trigger at
+50 + position × 5000; a `Chunk` says its `end` (samples counted since `start`), roll
+chunks overlap; the driver always leaves out a stream's unsettled start (recordings
+too, from run 48); the capture thread stays on `Vds1022` until run 48 and calls the
+same quirk functions.
+- [x] `Scope` for the VDS1022 (`owon_vds::device`): `OwonVdsDriver` (USB 5345:1234,
+      `owon-vds:usb[:<serial>]`), opening with the device store's zero and gain files
+      (the names the program uses) and `NeedsFirmware` with the image's name, size,
+      SHA-256 and URL; `apply` rounds to the ranges and the clock's dividers, a setup
+      taken while capturing goes with the next `poll` or `start`; `poll` for triggered
+      captures (the questions the capture thread asks), roll and stream chunks; force;
+      calibration and multi port extras. `Capture::triggered` is `None` where the
+      scope was not asked; `Chunk` has `end` and the counted frequencies;
+      `Calibration::own_values`
+- [x] The quirks are the driver's: `trigger_place`, `roll_fresh`, `stream::unsettled`,
+      used by `Scope` and by the capture thread; the calibration file names
+      (`calibration::zeros_file`, `gains_file`)
+- [x] Tests: on a made-up scope in the crate (opening, firmware request, rounding,
+      Normal, Auto, force, roll, stream, multi port); every case of the command lists
+      sends through `Scope` what `configure` sends; calibration through the extra
+      sends what the procedures send and is kept in the device store; the recorded
+      blocks of the real scope through `Scope`; on the scope with the generator
+      (`the_scope_interface_on_the_scope`, `OWNOSCOPE_LIVE=1`): a triggered capture,
+      force, roll mode and half a second streamed without a gap. Bench 164 of 164, as
+      the run 43 baseline
+
 ## Run 46: the OWON driver takes `Setup` and moves, phase 3 of the layered rebuild (2026-12-06, branch `feature/run46-driver-setup`, merged into `multi`)
 Decided with the user (2026-12-06): `configure(&Setup, Acquisition)`, the core asking
 for roll mode and streaming (what any other scope needs; the VDS1022's 2.5 kS/s stays

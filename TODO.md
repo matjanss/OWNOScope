@@ -35,15 +35,6 @@ identical and the recorded sessions must play back as they did (`tests/data/`, c
 by `cargo test`; run 43 in DONE.md), and the bench is compared case by case with run
 43's baseline (TESTPLAN.md).
 
-### Run 47: the OWON driver behind `Scope` (phase 3)
-- [x] `Scope` for the VDS1022: starting states (flash, own calibration from the device
-      store, needs firmware), `start`, `poll` (triggered, roll, streaming), force, the
-      multi port and calibration as extras (the `MultiPort` extra's `PortOut` maps
-      onto the driver's `set_multi_output(PortUse)` and `set_multi_level`, run 46)
-- [x] The quirks move into the driver: samples before the screen, roll lag and junk,
-      settling, the trigger's place in each capture
-- [ ] Driver tests against the fake link with recorded answers; bench
-
 ### Run 48: the capture thread on the trait (phase 4)
 - [ ] The capture thread split into a session (connecting, status, firmware,
       calibration requests) and an engine (capture modes, software trigger, frames,
