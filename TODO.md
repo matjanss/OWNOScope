@@ -129,6 +129,15 @@ spoil the factory values.
 Not in a run. The user picks from here (2026-12-04).
 
 ### To check later
+- [ ] **Bug** "probe corners" (bench) fails now and then with "Too few samples between
+      edges" (run 50: once in the full bench, 2 of 10 alone; 0 of 4 on the build before).
+      Likely, not proved: an edge cut off at the start or end of the record counts as
+      two edges close together (one passing capture had an edge at sample 8). Fix:
+      `probecomp::corner_error` ignores edges within a few samples of the record's ends
+      (also helps the probe compensation in the window); the bench keeps a failing
+      capture under a name of its own instead of overwriting it on the next run. Also
+      seen: CH2 undershoots to −0.38 V where CH1 reaches −0.12 V (the probe the user
+      knows to be a bit off, or its ground clip)
 - [ ] **Bug** Peak detect can give a wrong frequency, period and duty on a fast-edged
       square: 100 kHz at 10 µs/div read 141 or 153 kHz in 3 of 4 captures (duty up to
       99.7 %), sample mode right in 4 of 4 (scope and generator, 2026-12-06). Likely, not
