@@ -493,7 +493,8 @@ not wait for it.
 <!-- added per feature below -->
 
 ### The demo signal and the sound input as devices (run 49, 2026-12-06)
-Tried: tests, demo screenshots, the bench. Still to be tried by hand:
+Tried: tests, demo screenshots, the bench. Tried by hand by the user (2026-12-06), all
+fine, including the ×10 probe on the demo, which stays:
 - **Sound input** with a real microphone or line input: triggered and roll mode show
   the signal as before; with no recorder installed the status says why and it is
   tried again every 1.5 s.
