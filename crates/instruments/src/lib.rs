@@ -8,6 +8,7 @@ pub mod link;
 pub mod owon_vds;
 pub mod registry;
 pub mod scope;
+pub mod scpi;
 pub mod usb;
 
 /// Bytes as hexadecimal pairs, for the log and for messages.
