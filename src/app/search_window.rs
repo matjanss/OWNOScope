@@ -69,15 +69,15 @@ impl OscApp {
             },
             _ => (f64::MIN, f64::MAX),
         };
-        if self.shared.timeline.lock().unwrap().is_empty() {
+        if self.core().timeline().read().is_empty() {
             return self.search_screen();
         }
         let progress = Arc::new(Progress::default());
         let (done, result) = mpsc::channel();
-        let (shared, own, q) = (self.shared.clone(), progress.clone(), self.s.search);
+        let (core, own, q) = (self.core().clone(), progress.clone(), self.s.search);
         let decoding = self.decoding();
         std::thread::spawn(move || {
-            let found = timeline_search::search(&shared.timeline, &q, &decoding, from, to, &own);
+            let found = timeline_search::search(core.timeline(), &q, &decoding, from, to, &own);
             let _ = done.send(found);
         });
         self.found.job = Some(Job { progress, result });
@@ -98,7 +98,7 @@ impl OscApp {
             What::Frame => search::frames(&f, &self.decoding(), &self.s.search, from, to),
             _ => search::search(&[&f], &self.s.search, from, to),
         };
-        let marked = self.shared.timeline.lock().unwrap().position(f.seq);
+        let marked = self.core().timeline().read().position(f.seq);
         let start = self.start_of(&f);
         let length = f.ch.iter().flatten().map(Vec::len).max().unwrap_or(0) as f64 * f.dt;
         let hits = matches.into_iter().map(|m| {
@@ -112,7 +112,7 @@ impl OscApp {
 
     /// When the first sample of a frame on screen was taken.
     fn start_of(&self, f: &Frame) -> f64 {
-        let timeline = self.shared.timeline.lock().unwrap();
+        let timeline = self.core().timeline().read();
         match timeline.position(f.seq) {
             Some(i) => timeline.marks()[i].start,
             None => f.time - f.ch.iter().flatten().map(Vec::len).max().unwrap_or(0) as f64 * f.dt,
@@ -146,7 +146,7 @@ impl OscApp {
         self.found.at = Some(i);
         // The capture it lies in, if that shows it; else the stretch around it.
         let capture = seq.and_then(|seq| {
-            let timeline = self.shared.timeline.lock().unwrap();
+            let timeline = self.core().timeline().read();
             let i = timeline.position(seq)?;
             let m = &timeline.marks()[i];
             let s = &m.made.settings;
@@ -161,10 +161,10 @@ impl OscApp {
             self.show_seq(seq);
             return;
         }
-        if self.frame.as_ref().is_some_and(|f| Some(f.seq) == seq) && self.shared.timeline.lock().unwrap().is_empty() {
+        if self.frame.as_ref().is_some_and(|f| Some(f.seq) == seq) && self.core().timeline().read().is_empty() {
             return;
         }
-        let kept = self.shared.timeline.lock().unwrap().span().is_some_and(|(oldest, _)| to >= oldest - 1e-3);
+        let kept = self.core().timeline().read().span().is_some_and(|(oldest, _)| to >= oldest - 1e-3);
         match kept {
             true => self.look_at(if whole { (at + to) / 2.0 } else { at }, None),
             false => self.message = Some(tr("That is no longer kept: search again.").into()),
@@ -383,7 +383,7 @@ impl OscApp {
             };
             ui_kit::group(ui, pal, question);
             let height = ui.text_style_height(&egui::TextStyle::Monospace);
-            let timeline = self.shared.timeline.lock().unwrap();
+            let timeline = self.core().timeline().read();
             let newest = timeline.span().map_or(0.0, |s| s.1);
             egui::ScrollArea::vertical().auto_shrink([false, false]).show_rows(
                 ui,

@@ -77,9 +77,8 @@ impl OscApp {
     /// Tell the capture thread what to look for.
     pub(super) fn sync_soft(&mut self) {
         let wanted = self.soft_wanted();
-        if self.shared.soft.lock().unwrap().set(wanted) {
-            // The scope is set up for it again, and what is being averaged starts over.
-            self.shared.generation.fetch_add(1, Ordering::Release);
+        if self.core().soft_trigger().read().condition != wanted {
+            self.core().send(Command::SoftTrigger(wanted));
         }
     }
 
@@ -134,7 +133,7 @@ impl OscApp {
 
     /// How the software trigger is doing, in a line.
     fn soft_counts(&self) -> String {
-        let soft = self.shared.soft.lock().unwrap();
+        let soft = self.core().soft_trigger().read();
         if soft.looked == 0 {
             return if self.st().roll() { tr("Watching the moving trace").into() } else { tr("No capture yet").into() };
         }

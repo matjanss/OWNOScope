@@ -230,7 +230,7 @@ impl OscApp {
     /// What is being recorded or tested at the moment.
     fn capture_status(&mut self, ui: &mut Ui) {
         let red = self.ui_pal().overload;
-        if self.shared.mask.lock().unwrap().running {
+        if self.core().mask().read().running {
             ui.label(RichText::new(tr("● testing")).color(red));
         }
         if self.logging {

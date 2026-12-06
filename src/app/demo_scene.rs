@@ -162,7 +162,7 @@ impl OscApp {
             self.message = None;
         }
         self.scenes.shown = scene;
-        *self.shared.demo_scene.lock().unwrap() = scene;
+        self.core().send(Command::DemoScene(scene));
         self.reset_statistics();
     }
 }
@@ -221,22 +221,18 @@ mod tests {
         app.show_mask = true;
         until(&mut app, &ctx, "the scene", |a| a.scenes.shown == Scene::Mask && a.stats.n > 3);
         app.make_mask();
-        {
-            let mut test = app.shared.mask.lock().unwrap();
-            test.reset_counts();
-            test.running = true;
-        }
+        app.core().send(Command::Mask(MaskCommand::Running(true)));
         until(&mut app, &ctx, "passes and a failure", |a| {
-            let test = a.shared.mask.lock().unwrap();
+            let test = a.core().mask().read();
             test.passed > 10 && test.failed > 0
         });
-        app.shared.mask.lock().unwrap().running = false;
+        app.core().send(Command::Mask(MaskCommand::Running(false)));
         app.show_mask = false;
         app.show_search = true;
         until(&mut app, &ctx, "the search scene", |a| a.scenes.shown == Scene::Search);
         // The mask's captures have the same settings and would stay: no runts in them.
-        app.shared.timeline.lock().unwrap().clear();
-        until(&mut app, &ctx, "the captures", |a| a.shared.timeline.lock().unwrap().marks().len() > 100);
+        app.core().send(Command::ClearTimeline);
+        until(&mut app, &ctx, "the captures", |a| a.core().timeline().read().marks().len() > 100);
         app.s.search.what = What::Runt;
         app.run_search();
         until(&mut app, &ctx, "the search", |a| !a.searching());

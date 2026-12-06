@@ -9,14 +9,22 @@
 //!   commands write them.
 
 use std::collections::VecDeque;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LockResult, Mutex, MutexGuard};
 
 use super::{CalState, Corrections, Frame, RecordState, Shared, Status};
+use crate::charge::Charge;
+use crate::demo::Scene;
+use crate::logger::Logger;
+use crate::mask::{Mask, MaskTest};
+use crate::recent::Recent;
 use crate::settings::{
     Acquire, ChannelSettings, Condition, Coupling, Filter, MultiOut, Name, Settings, Slope, SourcePref, TrigKind,
     TrigMode, TriggerSettings, VideoStandard, VideoSync, WidthIs,
 };
+use crate::softtrig::{self, SoftTrigger};
+use crate::timeline::Timeline;
 
 /// One setting, as a front end asks for it. Every field of `Settings` but `running`
 /// (`Command::Run`, `Command::Stop`) has one.
@@ -266,7 +274,7 @@ fn differ(a: f64, b: f64) -> bool {
 }
 
 /// What a front end asks of the core.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub enum Command {
     /// Settings, taken as they are, together.
     Change(Vec<Change>),
@@ -281,6 +289,91 @@ pub enum Command {
     Single,
     /// Capture without waiting for the trigger (Normal and Single).
     Force,
+    /// The probe or cable responses to take out of each channel.
+    Corrections(Corrections),
+    /// Feed the timeline, and read without gaps where that can be done.
+    Scrollback(bool),
+    ClearTimeline,
+    /// Saved captures on the timeline, in place of what it holds.
+    LoadTimeline(Vec<Arc<Frame>>),
+    /// The most memory the timeline takes, in bytes.
+    TimelineLimit(usize),
+    /// Forget the newest captures kept for what collects over all of them.
+    ClearRecent,
+    /// Keep at least so many of the newest captures.
+    KeepRecent(usize),
+    /// Forget the latest capture.
+    ClearLatest,
+    Logger(LoggerCommand),
+    Charge(ChargeCommand),
+    Mask(MaskCommand),
+    /// What the software trigger waits for; `None` keeps every capture.
+    SoftTrigger(Option<softtrig::Condition>),
+    /// The multi port's level, where it is set by hand or by the mask test.
+    MultiHigh(bool),
+    /// Auto set's preference of the same name, for remote control.
+    IgnoreCrosstalk(bool),
+    /// What the demo signal shows.
+    DemoScene(Scene),
+    /// The scope's firmware from this file instead of the standard one.
+    Firmware(Option<PathBuf>),
+    /// Close the scope and open it again.
+    Reconnect,
+    /// Self-calibration: `Start`, `Gain` or `Reset` asks for one; anything else stops
+    /// one that runs, or forgets how the last one ended.
+    Calibrate(CalState),
+    /// Recording every sample: `Start` asks for one, `Stop` ends it.
+    Record(RecordState),
+    /// Empty the log.
+    ClearLog,
+    /// End the capture thread; it lets go of the scope.
+    Quit,
+}
+
+pub enum LoggerCommand {
+    /// A new log in place of the last one; it collects while it runs.
+    Start(Box<Logger>),
+    Running(bool),
+    /// Read only this stretch of each capture (seconds from the trigger).
+    Span(Option<(f64, f64)>),
+    /// End it; its rows stay to be read.
+    Close,
+}
+
+impl std::fmt::Debug for LoggerCommand {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            LoggerCommand::Start(_) => write!(f, "Start"),
+            LoggerCommand::Running(on) => write!(f, "Running({on})"),
+            LoggerCommand::Span(span) => write!(f, "Span({span:?})"),
+            LoggerCommand::Close => write!(f, "Close"),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum ChargeCommand {
+    /// Whether the signal goes into the count at all.
+    On(bool),
+    Start,
+    Stop,
+    Pause,
+    /// Take what flows now as zero.
+    SetZero,
+    ClearZero,
+}
+
+#[derive(Clone, Debug)]
+pub enum MaskCommand {
+    /// A new mask, counted afresh.
+    Set(Mask),
+    /// Start (counted afresh) or stop judging captures.
+    Running(bool),
+    StopOnFail(bool),
+    Beep(bool),
+    ResetCounts,
+    /// The window has seen the capture that stopped the test.
+    Seen,
 }
 
 /// What a front end hears from the core.
@@ -342,7 +435,8 @@ impl<T> Store<T> {
         Read(self.0.lock().unwrap_or_else(|e| e.into_inner()))
     }
 
-    /// Writing, for the core. (Public until the front ends use only commands.)
+    /// Writing, for the core, and for tests that need a state no command makes.
+    /// (Public until the front ends use only commands.)
     pub fn lock(&self) -> LockResult<MutexGuard<'_, T>> {
         self.0.lock()
     }
@@ -436,6 +530,87 @@ impl Core {
             Command::Stop => self.settings_edit(false, |s| s.running = false),
             Command::Single => self.settings_edit(false, |s| (s.running, s.trigger.mode) = (true, TrigMode::Single)),
             Command::Force => shared.force.store(true, Ordering::Release),
+            Command::Corrections(c) => {
+                let changed = {
+                    let mut now = shared.corrections.lock().unwrap();
+                    let changed = *now != c;
+                    *now = c;
+                    changed
+                };
+                if changed {
+                    // Captures with and without it are not averaged together.
+                    shared.generation.fetch_add(1, Ordering::Release);
+                }
+            }
+            Command::Scrollback(on) => {
+                if shared.scrollback.swap(on, Ordering::Relaxed) != on {
+                    shared.generation.fetch_add(1, Ordering::Release);
+                }
+            }
+            Command::ClearTimeline => shared.timeline.lock().unwrap().clear(),
+            Command::LoadTimeline(frames) => shared.timeline.lock().unwrap().load(&frames),
+            Command::TimelineLimit(bytes) => shared.timeline.lock().unwrap().set_limit(bytes),
+            Command::ClearRecent => shared.recent.lock().unwrap().clear(),
+            Command::KeepRecent(count) => shared.recent.lock().unwrap().ask_for(count),
+            Command::ClearLatest => *shared.latest.lock().unwrap() = None,
+            Command::Logger(c) => {
+                let mut logger = shared.logger.lock().unwrap();
+                match c {
+                    LoggerCommand::Start(log) => *logger = Some(*log),
+                    LoggerCommand::Running(on) => shared.log_running.store(on, Ordering::Relaxed),
+                    LoggerCommand::Span(span) => logger.iter_mut().for_each(|l| l.span = span),
+                    LoggerCommand::Close => {
+                        shared.log_running.store(false, Ordering::Relaxed);
+                        logger.iter_mut().for_each(Logger::close);
+                    }
+                }
+            }
+            Command::Charge(c) => {
+                let mut charge = shared.charge.lock().unwrap();
+                match c {
+                    ChargeCommand::On(on) => shared.charge_on.store(on, Ordering::Relaxed),
+                    ChargeCommand::Start => charge.start(),
+                    ChargeCommand::Stop => charge.stop(),
+                    ChargeCommand::Pause => charge.pause(),
+                    ChargeCommand::SetZero => drop(charge.set_zero()),
+                    ChargeCommand::ClearZero => charge.clear_zero(),
+                }
+            }
+            Command::Mask(c) => {
+                let mut test = shared.mask.lock().unwrap();
+                match c {
+                    MaskCommand::Set(mask) => {
+                        test.mask = mask;
+                        test.reset_counts();
+                    }
+                    MaskCommand::Running(on) => {
+                        if on && !test.running {
+                            test.reset_counts();
+                        }
+                        test.running = on;
+                    }
+                    MaskCommand::StopOnFail(on) => test.stop_on_fail = on,
+                    MaskCommand::Beep(on) => test.beep = on,
+                    MaskCommand::ResetCounts => test.reset_counts(),
+                    MaskCommand::Seen => test.halted = None,
+                }
+            }
+            Command::SoftTrigger(condition) => {
+                if shared.soft.lock().unwrap().set(condition) {
+                    // The scope is set up for it again, and what is being averaged
+                    // starts over.
+                    shared.generation.fetch_add(1, Ordering::Release);
+                }
+            }
+            Command::MultiHigh(high) => shared.multi_high.store(high, Ordering::Relaxed),
+            Command::IgnoreCrosstalk(on) => shared.ignore_crosstalk.store(on, Ordering::Relaxed),
+            Command::DemoScene(scene) => *shared.demo_scene.lock().unwrap() = scene,
+            Command::Firmware(path) => *shared.firmware.lock().unwrap() = path,
+            Command::Reconnect => shared.reconnect.store(true, Ordering::Relaxed),
+            Command::Calibrate(state) => *shared.calibration.lock().unwrap() = state,
+            Command::Record(state) => *shared.record.lock().unwrap() = state,
+            Command::ClearLog => shared.log.lock().unwrap().clear(),
+            Command::Quit => shared.quit.store(true, Ordering::Relaxed),
         }
     }
 
@@ -490,6 +665,74 @@ impl Core {
 
     pub fn corrections(&self) -> Corrections {
         self.shared.corrections.lock().unwrap().clone()
+    }
+
+    pub fn timeline(&self) -> &Store<Timeline> {
+        &self.shared.timeline
+    }
+
+    /// The newest captures as they came, for what collects over all of them.
+    pub fn recent(&self) -> &Store<Recent> {
+        &self.shared.recent
+    }
+
+    /// The slow log, kept after it ends until the next one starts.
+    pub fn logger(&self) -> &Store<Option<Logger>> {
+        &self.shared.logger
+    }
+
+    pub fn charge(&self) -> &Store<Charge> {
+        &self.shared.charge
+    }
+
+    pub fn mask(&self) -> &Store<MaskTest> {
+        &self.shared.mask
+    }
+
+    pub fn soft_trigger(&self) -> &Store<SoftTrigger> {
+        &self.shared.soft
+    }
+
+    /// The log's lines, oldest first.
+    pub fn log_lines(&self) -> &Store<VecDeque<String>> {
+        &self.shared.log
+    }
+
+    /// The signal goes into the charge count.
+    pub fn charge_on(&self) -> bool {
+        self.shared.charge_on.load(Ordering::Relaxed)
+    }
+
+    pub fn scrollback(&self) -> bool {
+        self.shared.scrollback.load(Ordering::Relaxed)
+    }
+
+    pub fn multi_high(&self) -> bool {
+        self.shared.multi_high.load(Ordering::Relaxed)
+    }
+
+    pub fn ignore_crosstalk(&self) -> bool {
+        self.shared.ignore_crosstalk.load(Ordering::Relaxed)
+    }
+
+    /// The connected scope uses the user's own calibration.
+    pub fn own_calibration(&self) -> bool {
+        self.shared.own_calibration.load(Ordering::Relaxed)
+    }
+
+    /// The scopes found at the last look, for the source picker.
+    pub fn devices(&self) -> Vec<crate::devices::Found> {
+        self.shared.devices.lock().unwrap().clone()
+    }
+
+    /// The connection string of the scope that is open.
+    pub fn device(&self) -> Option<String> {
+        self.shared.device.lock().unwrap().clone()
+    }
+
+    /// Whether the capture thread has been told to end.
+    pub fn quitting(&self) -> bool {
+        self.shared.quit.load(Ordering::Relaxed)
     }
 
     /// Waiting for a trigger.

@@ -161,8 +161,8 @@ impl OscApp {
     /// bar (at `middle`) where there is room, else in what is left of it.
     fn status_pill(&mut self, ui: &mut Ui, middle: f32) {
         let pal = self.ui_pal();
-        let status = self.shared.status.lock().unwrap().clone();
-        let waiting = self.shared.waiting.load(Ordering::Relaxed);
+        let status = self.status();
+        let waiting = self.core().waiting();
         let source = self.frame.as_ref().map(|f| f.source);
         // The dot's colour, the words that matter, what goes with them, and what only
         // the pointer shows.
@@ -235,7 +235,6 @@ impl OscApp {
         self.close_capture();
         self.s.settings.trigger.mode = TrigMode::Single;
         self.s.settings.running = true;
-        self.shared.single_done.store(false, Ordering::Relaxed);
     }
 
     pub(super) fn can_force(&self) -> bool {
@@ -246,7 +245,7 @@ impl OscApp {
         if self.can_force() {
             // The capture thread must have the settings that allow it.
             self.push_settings();
-            self.shared.force.store(true, Ordering::Release);
+            self.core().send(Command::Force);
         }
     }
 
@@ -263,8 +262,5 @@ impl OscApp {
         let r = self.opened.is_some() || !self.s.settings.running;
         self.close_capture();
         self.s.settings.running = r;
-        if r && self.s.settings.trigger.mode == TrigMode::Single {
-            self.shared.single_done.store(false, Ordering::Relaxed);
-        }
     }
 }

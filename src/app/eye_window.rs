@@ -41,7 +41,7 @@ impl OscApp {
             v.made_with = Some(with);
             v.restart();
         }
-        let frames = new_captures(&self.shared, &newest, &mut self.eye.seen);
+        let frames = new_captures(self.core.core(), &newest, &mut self.eye.seen);
         let v = &mut self.eye;
         for f in frames {
             let Some((t0, d)) = f.on_screen(c) else {

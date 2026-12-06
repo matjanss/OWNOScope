@@ -14,9 +14,9 @@ impl OscApp {
         if !self.calibration_open {
             return;
         }
-        let state = self.shared.calibration.lock().unwrap().clone();
-        let connected = matches!(*self.shared.status.lock().unwrap(), Status::Connected(_));
-        let own = self.shared.own_calibration.load(Ordering::Relaxed);
+        let state = self.core().calibration();
+        let connected = matches!(self.status(), Status::Connected(_));
+        let own = self.core().own_calibration();
         let busy = matches!(state, CalState::Start | CalState::Gain(..) | CalState::Reset | CalState::Running(_));
         let (mut ask, mut close) = (None, false);
         let pal = self.ui_pal();
@@ -107,11 +107,11 @@ impl OscApp {
             });
         });
         if let Some(state) = ask {
-            *self.shared.calibration.lock().unwrap() = state;
+            self.core().send(Command::Calibrate(state));
         }
         // A click beside the window must not stop a running calibration.
         if close || (modal.should_close() && !busy) {
-            *self.shared.calibration.lock().unwrap() = CalState::Idle;
+            self.core().send(Command::Calibrate(CalState::Idle));
             self.calibration_open = false;
         }
     }

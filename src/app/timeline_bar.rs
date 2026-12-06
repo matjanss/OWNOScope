@@ -2,7 +2,6 @@
 //! scope goes on, with the captures marked on it, and what the screen then shows:
 //! a capture, or a stretch of the signal between them.
 
-use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use super::trend::span_text;
@@ -44,9 +43,9 @@ fn text_width(ui: &Ui, text: &str, font: egui::FontId) -> f32 {
 impl OscApp {
     /// Look at the signal around time `at`. The scope goes on.
     pub(super) fn scroll_to(&mut self, at: f64) {
-        let Some((oldest, newest)) = self.shared.timeline.lock().unwrap().span() else { return };
+        let Some((oldest, newest)) = self.core().timeline().read().span() else { return };
         let at = at.clamp(oldest, newest);
-        let mark = self.shared.timeline.lock().unwrap().mark_at(at);
+        let mark = self.core().timeline().read().mark_at(at);
         match mark {
             Some(i) => self.show_mark(i),
             None => self.look_at(at, None),
@@ -56,7 +55,7 @@ impl OscApp {
     /// Put capture `i` on screen, counted from the oldest.
     pub(super) fn show_mark(&mut self, i: usize) {
         let found = {
-            let timeline = self.shared.timeline.lock().unwrap();
+            let timeline = self.core().timeline().read();
             let i = i.min(timeline.marks().len().saturating_sub(1));
             timeline.marks().get(i).map(|m| (m.start + m.len as f64 * m.dt / 2.0, m.seq))
         };
@@ -67,18 +66,18 @@ impl OscApp {
 
     /// Put the capture numbered `seq` on screen, if it is still there.
     pub(super) fn show_seq(&mut self, seq: u64) -> bool {
-        let at = self.shared.timeline.lock().unwrap().position(seq);
+        let at = self.core().timeline().read().position(seq);
         at.inspect(|&i| self.show_mark(i)).is_some()
     }
 
     pub(super) fn look_at(&mut self, at: f64, capture: Option<u64>) {
-        let Some((oldest, newest)) = self.shared.timeline.lock().unwrap().span() else { return };
+        let Some((oldest, newest)) = self.core().timeline().read().span() else { return };
         if self.scroll.is_none() {
             self.cancel_auto_set();
             self.history.clear();
             let live = match self.opened {
                 Some(_) => self.frame.clone(),
-                None => self.shared.latest.lock().unwrap().clone().or_else(|| self.frame.clone()),
+                None => self.core().latest().or_else(|| self.frame.clone()),
             };
             let ran = self.st().running;
             self.scroll = Some(Scroll { at, end: newest, live, ran, made_for: None, capture: None });
@@ -101,14 +100,14 @@ impl OscApp {
             Some(scroll) => scroll.capture?,
             None => self.frame.as_ref().filter(|_| !self.st().running)?.seq,
         };
-        let timeline = self.shared.timeline.lock().unwrap();
+        let timeline = self.core().timeline().read();
         Some((timeline.position(seq)?, timeline.marks().len()))
     }
 
     /// One or more captures back (negative) or forth from what is on screen. Where
     /// nothing is marked, half a screen.
     pub(super) fn step_capture(&mut self, by: isize) {
-        let n = self.shared.timeline.lock().unwrap().marks().len();
+        let n = self.core().timeline().read().marks().len();
         if n == 0 {
             return self.step_scroll(by.signum() as f64);
         }
@@ -116,7 +115,7 @@ impl OscApp {
             (Some((i, _)), _) => i as isize,
             // Between two captures: the next one that way is one step.
             (None, Some(scroll)) => {
-                let after = self.shared.timeline.lock().unwrap().marks_between(f64::MIN, scroll.at).end as isize;
+                let after = self.core().timeline().read().marks_between(f64::MIN, scroll.at).end as isize;
                 if by < 0 { after } else { after - 1 }
             }
             // From the newest, which is on screen.
@@ -153,8 +152,8 @@ impl OscApp {
 
     /// Forget everything there is to look back at.
     pub(super) fn clear_looking_back(&mut self) {
-        self.shared.timeline.lock().unwrap().clear();
-        self.shared.recent.lock().unwrap().clear();
+        self.core().send(Command::ClearTimeline);
+        self.core().send(Command::ClearRecent);
         (self.scroll, self.playing) = (None, None);
     }
 
@@ -170,7 +169,7 @@ impl OscApp {
     /// How far back the screen is, in seconds.
     pub(super) fn scrolled_back(&self) -> Option<f64> {
         let at = self.scroll.as_ref()?.at;
-        let (_, newest) = self.shared.timeline.lock().unwrap().span()?;
+        let (_, newest) = self.core().timeline().read().span()?;
         Some((newest - at).max(0.0))
     }
 
@@ -184,7 +183,7 @@ impl OscApp {
             && self.auto.is_none()
             && self.selftest.running.is_none()
             && self.bode.running.is_none()
-            && !self.shared.timeline.lock().unwrap().is_empty();
+            && !self.core().timeline().read().is_empty();
         if wanted {
             self.show_scrolled();
         } else {
@@ -205,14 +204,14 @@ impl OscApp {
         }
         let frame = match capture {
             Some(seq) => {
-                let timeline = self.shared.timeline.lock().unwrap();
+                let timeline = self.core().timeline().read();
                 // One that has left the memory meanwhile stays on screen.
                 timeline.position(seq).and_then(|i| timeline.capture(i))
             }
             None => {
                 let seconds = HDIVS * settings.tdiv();
                 // The screen's middle is `hpos` away from the trigger point.
-                let view = self.shared.timeline.lock().unwrap().view(at, seconds, MOST_SHOWN);
+                let view = self.core().timeline().read().view(at, seconds, MOST_SHOWN);
                 view.map(|view| {
                     self.scrolled_frames += 1;
                     self.frame_of(view, at, &settings)
@@ -272,7 +271,7 @@ impl OscApp {
     pub(super) fn step_scroll(&mut self, way: f64) {
         let half = HDIVS * self.st().tdiv() / 2.0;
         let at = {
-            let timeline = self.shared.timeline.lock().unwrap();
+            let timeline = self.core().timeline().read();
             let Some((_, newest)) = timeline.span() else { return };
             let from = self.scroll.as_ref().map_or(newest - half, |s| s.at);
             timeline.step(from, way * half)
@@ -282,13 +281,13 @@ impl OscApp {
 
     /// The strip under the screen.
     pub(super) fn timeline_bar(&mut self, ui: &mut Ui) {
-        let file = self.shared.timeline.lock().unwrap().loaded();
+        let file = self.core().timeline().read().loaded();
         // A single opened capture has nothing to look back at.
         if self.opened.is_some() && file.is_none() {
             return;
         }
-        let Some((oldest, newest)) = self.shared.timeline.lock().unwrap().span() else { return };
-        let n = self.shared.timeline.lock().unwrap().marks().len();
+        let Some((oldest, newest)) = self.core().timeline().read().span() else { return };
+        let n = self.core().timeline().read().marks().len();
         let place = self.mark_place();
         let pal = self.ui_pal();
         let mut step = None;
@@ -398,7 +397,7 @@ impl OscApp {
             text.push(fill(tr("{} kept"), &[&span_text(newest - oldest)]));
         }
         let place = self.mark_place();
-        let timeline = self.shared.timeline.lock().unwrap();
+        let timeline = self.core().timeline().read();
         if timed
             && let Some((i, _)) = place
             && i > 0
@@ -425,7 +424,7 @@ impl OscApp {
 
     /// The times at the two ends of the strip.
     pub(super) fn strip_range(&self) -> Option<(f64, f64)> {
-        let (oldest, newest) = self.shared.timeline.lock().unwrap().span()?;
+        let (oldest, newest) = self.core().timeline().read().span()?;
         let right = self.scroll.as_ref().map_or(newest, |s| s.end);
         Some((right - self.strip_span(newest - oldest), right + 1e-3))
     }
@@ -433,7 +432,7 @@ impl OscApp {
     /// The captures that are saved: all, or those the strip shows.
     fn series_range(&self, all: bool) -> std::ops::Range<usize> {
         let Some((from, to)) = self.strip_range() else { return 0..0 };
-        let timeline = self.shared.timeline.lock().unwrap();
+        let timeline = self.core().timeline().read();
         match all {
             true => 0..timeline.marks().len(),
             false => timeline.marks_between(from, to),
@@ -447,7 +446,7 @@ impl OscApp {
         let chosen = self.series_range(all);
         // A line of text for each sample, of about twenty characters.
         let bytes: usize = {
-            let timeline = self.shared.timeline.lock().unwrap();
+            let timeline = self.core().timeline().read();
             timeline.marks().range(chosen.clone()).map(|m| m.len * 20).sum()
         };
         let (mut save, mut cancel) = (false, false);
@@ -471,7 +470,7 @@ impl OscApp {
         if save {
             let chosen = self.series_range(all);
             let text = {
-                let timeline = self.shared.timeline.lock().unwrap();
+                let timeline = self.core().timeline().read();
                 let frames: Vec<Frame> = chosen.filter_map(|i| timeline.capture(i)).collect();
                 export::to_series(frames.iter())
             };
@@ -499,7 +498,7 @@ impl OscApp {
             if !st.ch[c].on {
                 continue;
             }
-            let seen = self.shared.timeline.lock().unwrap().envelope(c, left, right, columns);
+            let seen = self.core().timeline().read().envelope(c, left, right, columns);
             let cs = &st.ch[c];
             let y = |v: f32| {
                 let divisions = (v as f64 / cs.vdiv() + cs.offset_div) as f32;
@@ -516,7 +515,7 @@ impl OscApp {
         }
         // Captures that failed the mask or that the software trigger caught.
         {
-            let timeline = self.shared.timeline.lock().unwrap();
+            let timeline = self.core().timeline().read();
             for m in timeline.marks().range(timeline.marks_between(left, right)) {
                 let colour = match (m.flags.failed, m.flags.matched) {
                     (true, _) => pal.stop,
@@ -589,7 +588,7 @@ impl OscApp {
             let name = |&mb: &usize| if mb < 1024 { format!("{mb} MB") } else { format!("{} GB", mb / 1024) };
             ui_kit::pick(ui, "memory_mb", 100.0, &mut self.s.memory_mb, &MEGABYTES, name);
         });
-        let bytes = self.shared.timeline.lock().unwrap().bytes();
+        let bytes = self.core().timeline().read().bytes();
         ui.horizontal(|ui| {
             ui.label(fill(tr("{} MB in use"), &[&format!("{:.1}", bytes as f64 / 1e6)]));
             if ui.add_enabled(bytes > 0, egui::Button::new(tr("Clear"))).clicked() {
@@ -601,9 +600,8 @@ impl OscApp {
 
     /// Pass the preference on to the capture thread.
     pub(super) fn push_scrollback(&mut self) {
-        let on = self.s.scrollback;
-        if self.shared.scrollback.swap(on, Ordering::Relaxed) != on {
-            self.shared.generation.fetch_add(1, Ordering::Release);
+        if self.core().scrollback() != self.s.scrollback {
+            self.core().send(Command::Scrollback(self.s.scrollback));
         }
     }
 }

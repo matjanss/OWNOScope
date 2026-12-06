@@ -45,30 +45,30 @@ impl OscApp {
             self.message = Some(format!("CH{} has nothing on screen to make a mask from.", setup.channel + 1));
             return;
         };
-        let mut test = self.shared.mask.lock().unwrap();
-        test.mask.envelopes.retain(|e| e.channel != setup.channel);
-        test.mask.envelopes.push(envelope);
-        test.reset_counts();
+        let mut mask = self.core().mask().read().mask.clone();
+        mask.envelopes.retain(|e| e.channel != setup.channel);
+        mask.envelopes.push(envelope);
+        self.core().send(Command::Mask(MaskCommand::Set(mask)));
     }
 
     /// An area dragged on the screen that the trace has to stay out of.
     pub(super) fn add_zone(&mut self, time: [f64; 2], level: [f64; 2]) {
         let order = |[a, b]: [f64; 2]| [a.min(b), a.max(b)];
-        let mut test = self.shared.mask.lock().unwrap();
-        test.mask.zones.push(Zone { channel: self.s.mask.channel, time: order(time), level: order(level) });
-        test.reset_counts();
+        let mut mask = self.core().mask().read().mask.clone();
+        mask.zones.push(Zone { channel: self.s.mask.channel, time: order(time), level: order(level) });
+        self.core().send(Command::Mask(MaskCommand::Set(mask)));
         self.drawing_zone = false;
     }
 
     /// A failure that stops the test also stops the scope, on the capture that failed.
     pub(super) fn check_mask(&mut self) {
-        let failed = self.shared.mask.lock().unwrap().halted.clone();
+        let failed = self.core().mask().read().halted.clone();
         let Some(f) = failed else { return };
         self.cancel_auto_set();
         self.s.settings.running = false;
         // Before the capture thread is let go again, it has to know that it is stopped.
         self.push_settings();
-        self.shared.mask.lock().unwrap().halted = None;
+        self.core().send(Command::Mask(MaskCommand::Seen));
         self.show_seq(f.seq);
         if self.scroll.is_none() {
             self.frame = Some(f);
@@ -80,7 +80,7 @@ impl OscApp {
 
     /// The failing captures still on the timeline, as places among its marks.
     pub(super) fn failures(&self) -> Vec<usize> {
-        let timeline = self.shared.timeline.lock().unwrap();
+        let timeline = self.core().timeline().read();
         timeline.marks().iter().enumerate().filter(|(_, m)| m.flags.failed).map(|(i, _)| i).collect()
     }
 
@@ -102,7 +102,7 @@ impl OscApp {
         t_to_x: &dyn Fn(f64) -> f32,
         v_to_y: &dyn Fn(usize, f64) -> f32,
     ) {
-        let test = self.shared.mask.lock().unwrap();
+        let test = self.core().mask().read();
         if !(self.show_mask || test.running) {
             return;
         }
@@ -180,8 +180,7 @@ impl OscApp {
                         self.drawing_trigger_zone = false;
                     }
                 });
-                let mut test = self.shared.mask.lock().unwrap();
-                let mut changed = false;
+                let test = self.core().mask().read().clone();
                 let mut remove = None;
                 for (i, z) in test.mask.zones.iter().enumerate() {
                     ui.horizontal(|ui| {
@@ -203,38 +202,39 @@ impl OscApp {
                     });
                 }
                 if let Some(i) = remove {
-                    test.mask.zones.remove(i);
-                    changed = true;
+                    let mut mask = test.mask.clone();
+                    mask.zones.remove(i);
+                    self.core().send(Command::Mask(MaskCommand::Set(mask)));
                 }
                 for e in &test.mask.envelopes {
                     ui.label(RichText::new(fill(tr("Limits on CH{}"), &[&(e.channel + 1)])).small());
                 }
                 if !test.mask.is_empty() && ui.button(tr("Remove the mask")).clicked() {
-                    test.mask = Default::default();
-                    test.running = false;
-                    changed = true;
-                }
-                if changed {
-                    test.reset_counts();
+                    self.core().send(Command::Mask(MaskCommand::Running(false)));
+                    self.core().send(Command::Mask(MaskCommand::Set(Default::default())));
                 }
             };
             ui_kit::group(ui, ui_pal, limits);
             let results = |ui: &mut Ui| {
-                let mut test = self.shared.mask.lock().unwrap();
-                ui_kit::toggle_row(ui, ui_pal, &mut test.stop_on_fail, tr("Stop on a failure"));
-                ui_kit::toggle_row(ui, ui_pal, &mut test.beep, tr("Beep on a failure"));
+                let mut test = self.core().mask().read().clone();
+                let core = self.core().clone();
+                if ui_kit::toggle_row(ui, ui_pal, &mut test.stop_on_fail, tr("Stop on a failure")).changed() {
+                    core.send(Command::Mask(MaskCommand::StopOnFail(test.stop_on_fail)));
+                }
+                if ui_kit::toggle_row(ui, ui_pal, &mut test.beep, tr("Beep on a failure")).changed() {
+                    core.send(Command::Mask(MaskCommand::Beep(test.beep)));
+                }
                 ui.horizontal(|ui| {
                     if test.running {
                         if ui.button(tr("■ Stop test")).clicked() {
-                            test.running = false;
+                            core.send(Command::Mask(MaskCommand::Running(false)));
                         }
                     } else if ui.add_enabled(!test.mask.is_empty(), egui::Button::new(tr("▶ Start test"))).clicked() {
-                        test.reset_counts();
-                        test.running = true;
+                        core.send(Command::Mask(MaskCommand::Running(true)));
                         self.s.settings.running = true;
                     }
                     if ui.button(tr("Reset counts")).clicked() {
-                        test.reset_counts();
+                        core.send(Command::Mask(MaskCommand::ResetCounts));
                     }
                 });
                 let total = test.passed + test.failed;

@@ -8,14 +8,14 @@ impl OscApp {
     pub(super) fn pick_firmware(&mut self) {
         if let Some(p) = rfd::FileDialog::new().add_filter("FPGA bitstream", &["bin"]).pick_file() {
             self.s.firmware_override = Some(p);
-            *self.shared.firmware.lock().unwrap() = self.s.firmware_override.clone();
+            self.core().send(Command::Firmware(self.s.firmware_override.clone()));
         }
     }
 
     pub(super) fn start_download(&mut self, request: firmware::Request, ctx: &egui::Context) {
         let (tx, rx) = mpsc::channel();
         let ctx = ctx.clone();
-        self.shared.log(format!("downloading {} from {}", request.name, request.url));
+        self.core().log(format!("downloading {} from {}", request.name, request.url));
         std::thread::spawn(move || {
             let _ = tx.send(firmware::download(&request));
             ctx.request_repaint();
@@ -34,9 +34,9 @@ impl OscApp {
         self.download = None;
         match result {
             // The acquisition thread notices the file and connects by itself.
-            Ok(path) => self.shared.log(format!("firmware saved to {}", path.display())),
+            Ok(path) => self.core().log(format!("firmware saved to {}", path.display())),
             Err(e) => {
-                self.shared.log(e.clone());
+                self.core().log(e.clone());
                 self.download_error = Some(e);
             }
         }
@@ -45,7 +45,7 @@ impl OscApp {
     /// Ask before downloading anything.
     pub(super) fn firmware_dialog(&mut self, ctx: &egui::Context) {
         self.poll_download();
-        let Status::NeedFirmware(request) = self.shared.status.lock().unwrap().clone() else {
+        let Status::NeedFirmware(request) = self.status() else {
             self.firmware_dismissed = false;
             self.download_error = None;
             return;
