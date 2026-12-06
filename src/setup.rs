@@ -9,20 +9,52 @@
 //! differ from what `setup` makes of the settings are written, so settings that went
 //! through unchanged stay exactly as they were.
 
-// The capture thread goes through it from run 46 on; until then only tests do.
-#![cfg_attr(not(test), allow(dead_code))]
-
-use ownoscope_instruments::scope::Setup;
 use ownoscope_instruments::scope::capabilities::nearest;
 use ownoscope_instruments::scope::setup::{
     Channel, Condition, Coupling as C, Kind, Slope as S, Sweep, Trigger, TriggerOn, Video, VideoStandard as VS,
     VideoSync as VY, WidthIs as W,
 };
+use ownoscope_instruments::scope::{Acquisition, Setup};
 
 use crate::settings::{
-    Acquire, ChannelSettings, Coupling, Settings, Slope, TDIV, TrigKind, TrigMode, TriggerSettings, VDIV,
+    Acquire, ChannelSettings, Coupling, MultiOut, Settings, Slope, TDIV, TrigKind, TrigMode, TriggerSettings, VDIV,
     VideoStandard, VideoSync, WidthIs,
 };
+use crate::vds1022::{PortUse, Vds1022};
+
+/// How the scope captures for these settings: in roll mode at the slow timebases.
+pub fn acquisition(s: &Settings) -> Acquisition {
+    if s.roll() { Acquisition::Roll } else { Acquisition::Triggered }
+}
+
+/// What the scope is set to for streaming: the trigger is not used, so it is the
+/// source channel's edge in auto; peak detect as asked.
+pub fn streaming(s: &Settings, peak: bool) -> Setup {
+    let mut s = *s;
+    (s.acquire, s.trigger.mode) = (if peak { Acquire::Peak } else { Acquire::Sample }, TrigMode::Auto);
+    (s.trigger.kind, s.trigger.alternate, s.trigger.external) = (TrigKind::Edge, false, false);
+    setup(&s)
+}
+
+/// What the VDS1022's multi port puts out when it is not the trigger input.
+pub fn multi_port(s: &Settings) -> PortUse {
+    match s.multi {
+        MultiOut::Trigger => PortUse::TriggerOut,
+        MultiOut::PassFail | MultiOut::Level => PortUse::Level,
+    }
+}
+
+/// Set the VDS1022 up for these settings.
+pub fn configure(d: &mut Vds1022, s: &Settings) -> Result<(), String> {
+    d.set_multi_output(multi_port(s));
+    d.configure(&setup(s), acquisition(s))
+}
+
+/// Set the VDS1022 up to stream at the rate of these settings.
+pub fn configure_stream(d: &mut Vds1022, s: &Settings, peak: bool) -> Result<(), String> {
+    d.set_multi_output(multi_port(s));
+    d.configure(&streaming(s, peak), Acquisition::Stream)
+}
 
 /// What the scope is to be set to for these settings.
 pub fn setup(s: &Settings) -> Setup {
@@ -82,6 +114,8 @@ fn condition(s: &Settings) -> Condition {
 
 /// Take into `s` what differs in `got` from `setup(s)`: what the scope took, or what
 /// was changed on the scope itself.
+// Used once the capture thread goes through `Scope` (run 48); until then only tests do.
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn take(s: &mut Settings, got: &Setup) {
     let mine = setup(s);
     if mine == *got {
@@ -276,7 +310,31 @@ fn sync(v: VideoSync) -> VY {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::settings::{COUNTS_PER_DIV, PROBES};
+    use crate::settings::{COUNTS_PER_DIV, PROBES, ROLL_BELOW};
+    use crate::vds1022;
+
+    #[test]
+    fn the_driver_has_the_programs_lists() {
+        assert_eq!(vds1022::VOLTS_PER_DIV, VDIV);
+        assert_eq!(vds1022::COUNTS_PER_DIV, COUNTS_PER_DIV);
+        assert_eq!(vds1022::ROLL_BELOW, ROLL_BELOW);
+    }
+
+    #[test]
+    fn streaming_triggers_on_the_source_channels_edge_in_auto() {
+        let mut s = Settings::default();
+        (s.trigger.alternate, s.trigger.kind, s.trigger.mode) = (true, TrigKind::Pulse, TrigMode::Normal);
+        let got = streaming(&s, true);
+        assert_eq!(got.trigger.sweep, Sweep::Auto);
+        assert!(got.peak_detect);
+        assert!(matches!(
+            got.trigger.on,
+            TriggerOn::Channel { channel: 0, condition: Condition { kind: Kind::Edge, .. } }
+        ));
+        assert_eq!(acquisition(&s), Acquisition::Triggered);
+        s.tdiv_idx = crate::settings::nearest_tdiv(1.0);
+        assert_eq!(acquisition(&s), Acquisition::Roll);
+    }
 
     /// Settings covering what `setup` distinguishes.
     fn variety() -> Vec<Settings> {

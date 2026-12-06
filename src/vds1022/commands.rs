@@ -12,9 +12,14 @@ use std::time::Duration;
 
 use super::*;
 use crate::calibration;
-use crate::settings::{TDIV, nearest_tdiv};
+use crate::settings::{
+    Acquire, Coupling, MultiOut, Settings, TDIV, TrigKind, TrigMode, VDIV, VideoStandard, VideoSync, WidthIs,
+    nearest_tdiv,
+};
+use crate::setup::{configure, configure_stream};
 use ownoscope_instruments::clock::Stepping;
 use ownoscope_instruments::link::fake::{Answer, Fake, Sent};
+use ownoscope_instruments::owon_vds::firmware::Bitstream;
 
 const FILE: &str = "tests/data/commands.txt";
 
@@ -447,7 +452,7 @@ fn lists() -> String {
 
     for (name, base) in bases() {
         let _ = writeln!(out, "\n# {name}");
-        d.configure(&base).unwrap();
+        configure(&mut d, &base).unwrap();
         let first = taken(&wrote);
         first.iter().for_each(|l| {
             let _ = writeln!(out, "{l}");
@@ -457,27 +462,26 @@ fn lists() -> String {
         for (what, f) in changes() {
             let mut s = base;
             f(&mut s);
-            d.configure(&s).unwrap();
+            configure(&mut d, &s).unwrap();
             write_case(&mut out, what.as_str(), &first, &taken(&wrote));
             // The older FPGA sets the width of pulse and slope triggers its own way.
             if matches!(s.trigger.kind, TrigKind::Pulse | TrigKind::Slope) && !s.roll() {
-                d2.0.configure(&s).unwrap();
+                configure(&mut d2.0, &s).unwrap();
                 write_case(&mut out, &format!("{what}, FPGA generation 2"), &first, &taken(&d2.1));
             }
         }
         for peak in [false, true] {
-            d.configure_stream(&base, peak).unwrap();
+            configure_stream(&mut d, &base, peak).unwrap();
             write_case(&mut out, &format!("streaming, peak {peak}"), &first, &taken(&wrote));
         }
     }
 
     let _ = writeln!(out, "\n# The multi port's level");
-    let s = Settings { multi: MultiOut::Level, ..Settings::default() };
+    d.set_multi_output(PortUse::Level);
     for high in [true, true, false, true] {
-        d.set_multi_level(&s, high).unwrap();
+        d.set_multi_level(high).unwrap();
     }
-    let s = Settings { multi: MultiOut::PassFail, ..Settings::default() };
-    d.set_multi_level(&s, false).unwrap();
+    d.set_multi_level(false).unwrap();
     taken(&wrote).iter().for_each(|l| {
         let _ = writeln!(out, "{l}");
     });

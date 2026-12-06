@@ -10,9 +10,11 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use super::*;
-use crate::settings::nearest_tdiv;
+use crate::settings::{Settings, TrigMode, nearest_tdiv};
 use ownoscope_instruments::clock::Stepping;
+use ownoscope_instruments::clock::{self, Clock};
 use ownoscope_instruments::link::fake::{self, Exchange, Recorder, Replay, Tape};
+use ownoscope_instruments::usb;
 
 /// What the generator puts out while they are recorded.
 const SIGNAL: [&str; 2] = ["square 1 1000", "square 2 250 duty=25"];
@@ -89,12 +91,12 @@ fn packet_of(cmd: Cmd, value: u32) -> Vec<u8> {
 
 /// What the recording does, on the real scope or played back.
 fn steps(d: &mut Vds1022) -> Captured {
-    let clock = d.clock.clone();
+    let clock = d.clock().clone();
     // A triggered capture in Normal mode.
     let mut s = Settings { tdiv_idx: nearest_tdiv(200e-6), ..Settings::default() };
     s.trigger.mode = TrigMode::Normal;
     s.ch[1].offset_div = -1.0;
-    d.configure(&s).unwrap();
+    crate::setup::configure(d, &s).unwrap();
     let mut polls = 0;
     while !d.capture_ready().unwrap() {
         polls += 1;
@@ -105,13 +107,13 @@ fn steps(d: &mut Vds1022) -> Captured {
 
     // Roll mode, a second and a half after the settings.
     let s = Settings { tdiv_idx: nearest_tdiv(1.0), ..Settings::default() };
-    d.configure(&s).unwrap();
+    crate::setup::configure(d, &s).unwrap();
     clock.sleep(Duration::from_millis(1500));
     let roll = d.get_data([true, true]).unwrap().expect("roll mode always answers");
 
     // Streaming at 5 ms/div: two blocks a little apart.
     let s = Settings { tdiv_idx: nearest_tdiv(5e-3), ..Settings::default() };
-    d.configure_stream(&s, false).unwrap();
+    crate::setup::configure_stream(d, &s, false).unwrap();
     clock.sleep(Duration::from_millis(200));
     let mut streamed = Vec::new();
     for _ in 0..2 {

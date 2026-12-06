@@ -428,7 +428,7 @@ fn probe(download: bool) {
         Ok(mut d) => {
             println!("OK: board {} serial {}", d.dev.version, d.dev.serial);
             let st = settings::Settings::default();
-            if let Err(e) = d.configure(&st) {
+            if let Err(e) = crate::setup::configure(&mut d, &st) {
                 println!("configure failed: {e}");
                 return;
             }
