@@ -590,6 +590,8 @@ pub struct OscApp {
     download_error: Option<String>,
     updates: update_notice::Updates,
     fps: f64,
+    /// The status pill's text width, kept for the source it was measured for.
+    pill_width: (String, f32),
     /// Seconds between the last two captures, and the count and time of the last.
     capture_every: f64,
     frame_seen: (u64, Option<Instant>),
@@ -902,6 +904,7 @@ impl OscApp {
             download_error: None,
             updates: Default::default(),
             fps: 0.0,
+            pill_width: (String::new(), 0.0),
             capture_every: 0.0,
             frame_seen: (0, None),
             fps_count: 0,

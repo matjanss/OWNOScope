@@ -44,7 +44,7 @@ Runs 43 to 57 (the layered rebuild, phases 0 to 6) are done
 into `main` is the user's to say; until then run 58 is done on `multi` too.
 
 ### Run 58: steadier and handier window (all without the user's input)
-- [ ] The status pill one fixed width (that of its longest text), the text centred in
+- [x] The status pill one fixed width (that of its longest text), the text centred in
       it; the notices on the screen and other texts that change keep their place
       (fixed widths or padding where they move about)
 - [ ] Drop-down boxes easier to open: a larger target than the bare arrow

@@ -494,13 +494,16 @@ impl OscApp {
         // The timebase, and the time at the middle of the screen from the trigger.
         let mut right = vec![
             (format!("{}/div{how}", fmt_knob(st.tdiv(), "s")), pal.ink2),
-            (fmt_si((st.t_left() + st.t_right()) / 2.0, "s"), pal.ink2),
+            (fmt_steady((st.t_left() + st.t_right()) / 2.0, "s"), pal.ink2),
         ];
+        // Numbers that change are padded (monospace), so that the boxes to their left
+        // stay put while they do.
         if let Some((i, n)) = self.mark_place().filter(|_| self.scroll.is_some() || !st.running) {
-            right.insert(0, (fill(tr("Capture {} of {}"), &[&(i + 1), &n]), pal.demo));
+            let width = n.to_string().len();
+            right.insert(0, (fill(tr("Capture {} of {}"), &[&format!("{:>width$}", i + 1), &n]), pal.demo));
         }
         if let Some(back) = self.scrolled_back() {
-            right.insert(0, (fill(tr("{} back"), &[&super::trend::span_text(back)]), pal.demo));
+            right.insert(0, (fill(tr("{} back"), &[&format!("{:>8}", super::trend::span_text(back))]), pal.demo));
         }
 
         let room = painter.with_clip_rect(plot);
