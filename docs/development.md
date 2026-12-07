@@ -158,7 +158,8 @@ bits and the edge trigger. Optional groups say what else it has:
 ### Finding and starting a device
 
 - A `Driver` is one family of scopes. It is shown what a search found (`Scan`: USB
-  devices for now) and claims `Candidate`s, each with a connection string such as
+  devices, and instruments reached by messages that answered `*IDN?`) and claims
+  `Candidate`s, each with a connection string such as
   `owon-vds:usb` or `mock:0`. A candidate is `unique` when its string names that one
   device. Every VDS1022 gives "VDS1022" as its USB serial number, so its candidates are
   `owon-vds:usb`, and the serial number (from its flash) is known once it is open:
@@ -166,7 +167,13 @@ bits and the edge trigger. Optional groups say what else it has:
 - The registry (`registry.rs`) goes through the drivers. A saved connection string fits
   a candidate when they are the same, when the saved one is shorter (`owon-vds` is any
   VDS1022), or when the candidate is not `unique` and the rest is a serial number that
-  is checked once open (`Fit::Serial`). In the core, `crates/core/src/devices.rs` opens through it
+  is checked once open (`Fit::Serial`). An address (`scpi:tcp:host:5025`, a VISA name;
+  `registry::address`) is the connection string of the instrument there, in whichever
+  form it was typed: nothing can be found at an address without asking, so the search
+  asks the one wanted for `*IDN?` (`registry::identify`, `devices::search`) and the
+  drivers claim it by its answer (`Scan::scpi`). One that does not answer, or that no
+  driver claims (`Registry::unclaimed`), is the session's error, asked again every
+  1.5 s. In the core, `crates/core/src/devices.rs` opens through it
   with the firmware and the device store, for the session and `--probe`.
 - The session looks again when `usb::changes()` moves on (plug-in events from `nusb`),
   every 10 s in case one was missed, and every 1.5 s while a device is there that did
@@ -196,6 +203,37 @@ DC and AC only, edge and (untrusted) pulse triggers, an external input, roll mod
 edge at the trigger, takes Normal, Auto, Single and Force as a scope does, and can
 need firmware first (`FIRMWARE`). Its `Panel` changes the setting as a hand on the
 scope would, for `refresh`, and shows the multi port.
+
+### The mock SCPI scope and its reference driver
+
+Since run 56 the same scope can be reached over the network, for development only
+(ARCHITECTURE.md, decision 5):
+
+- `mock_scpi/server.rs` (feature `fake`) puts the mock scope behind a SCPI command set
+  and serves it over a raw socket and VXI-11 (`vxi11::server`). Its commands are listed
+  at the top of the file: long and short forms, several in one message with `;` (a
+  header without its colon is taken below the one before, as SCPI says), answers joined
+  likewise, an error queue (-113, -221 for what the scope has not got, -224, -230),
+  `:SINGle` and a capture held until it is read (`:TRIGger:STATus?` says `STOP`), each
+  channel's `:WAVeform:PREamble?` and `:DATA?` as a block of signed bytes. What it is
+  sent is rounded by the mock scope itself, whole, so it rounds as `scope::mock` does.
+  `MockScpiScope::panel` changes it as a hand on the front panel would;
+  `Options::delay` and `rate` make it slow.
+- `cargo build --release --features mock` gives `--mock-scpi-scope` (`src/mock_scope.rs`):
+  `--port` (5025), `--portmap` (111, a free port without root), `--delay <ms>`,
+  `--rate <bytes/s>`, `--allow-network` (else this computer only). Lines typed into it
+  are carried out as on its front panel (`:CHAN2:SCAL 1`). Without the feature the
+  option says how to build it; release packages do not have it.
+- `mock_scpi.rs` is its driver (`mock-scpi`, in the standard registry, claiming only an
+  instrument whose `*IDN?` is `OWNO,Mock SCPI scope`), written as one for a real SCPI
+  scope would be: capabilities from a table for the model; a setup checked against them
+  before anything is sent, then sent in one message, the error queue read and the
+  settings read back in one message; a capture is a `:SINGle`, `:TRIGger:STATus?` until
+  `STOP`, then each channel's preamble and block (one capture, its number checked);
+  changes made on the scope are found by reading the settings again once a second. No
+  roll mode, no streaming.
+- VXI-11 addresses may name the port mapper's port: `scpi:vxi11:host:1111:inst0`
+  (written only where it is not 111).
 
 ### The VDS1022 behind `Scope`
 
@@ -265,7 +303,7 @@ Since run 53 the instrument layer reaches message-based instruments through
 unplugged: `reconnect` may help) or `Failed`.
 
 - `link::stream::StreamLink` makes messages of a byte stream: a line feed ends one (a
-  CR before it is dropped), except inside an IEEE 488.2 block (`#<n><length>`), whose
+  CR before it is dropped, unless it is a block's last byte: fixed in run 56), except inside an IEEE 488.2 block (`#<n><length>`), whose
   bytes are counted. `#0` blocks end at the line feed. It waits by its `Clock`, so
   tests run on a `Stepping` one. What it sends ends with `end` (`\n`; the JDS6600
   wants `\r\n`).
@@ -306,7 +344,7 @@ take one off an answer outside a block (`link::stream::without_line_end`).
 this computer that answer through a closure; the VXI-11 one has its port mapper on
 ports of its own (`Vxi11Link::open_at`), as 111 needs root.
 
-`transport::Address` also reads `scpi:vxi11:host[:device]`,
+`transport::Address` also reads `scpi:vxi11:host[:portmap][:device]`,
 `scpi:hislip:host[:port][:device]`, `scpi:usbtmc:vendor:product[:serial][@interface]`
 and VISA resource names (`TCPIP…::INSTR`, `…::SOCKET`, `ASRL…::INSTR`,
 `USB…::vendor::product::serial[::interface]::INSTR`; `GPIB…` is refused).
@@ -342,7 +380,10 @@ machines may have no multicast.
 (`--scpi`, add `--allow-network` to reach it from another computer). From a test
 machine (CLAUDE.md, "Package test machines"), the computer is `10.0.2.2`; to reach a
 server in the machine, forward a port through its monitor socket
-(`hostfwd_add tcp:127.0.0.1:5026-:5025`).
+(`hostfwd_add tcp:127.0.0.1:5026-:5025`). For VXI-11 forward the port mapper and the
+core channel's port under its own number (`ss -tlnp` in the machine), as the port
+mapper names it: `hostfwd_add tcp:127.0.0.1:1111-:111`,
+`hostfwd_add tcp:127.0.0.1:40813-:40813`, then `scpi:vxi11:127.0.0.1:1111:inst0`.
 
 ## The core's API
 
@@ -427,6 +468,7 @@ still to be tried by hand are in [TESTPLAN.md](../TESTPLAN.md); planned work is 
 | `crates/instruments/src/usb.rs` | The USB transfers: `nusb`, or the system's libusb on FreeBSD |
 | `crates/instruments/src/clock.rs` | The clock the capture thread and the driver go by |
 | `crates/instruments/src/scope.rs`, `scope/`, `driver.rs` | The instrument interface (`Scope`, `Setup`, `Capabilities`, `Driver`) and the mock scope; see "The instrument interface" |
+| `crates/instruments/src/mock_scpi.rs`, `mock_scpi/server.rs`, `src/mock_scope.rs` | The reference SCPI scope driver; the mock SCPI scope it reaches (feature `fake`; `--mock-scpi-scope` with the app's `mock` feature) |
 | `crates/core/src/setup.rs` | The settings as a `Setup` and back; the driver set up from them |
 | `crates/core/src/acquisition.rs` | Capture thread: the session, then the engine, each step; software trigger |
 | `crates/core/src/acquisition/api.rs` | The core's API: commands, events, stores to read (see "The core's API") |

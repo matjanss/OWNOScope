@@ -465,6 +465,12 @@ mod tests {
         assert!(shared.frames.load(Ordering::Relaxed) >= 3, "status {:?}", shared.status.lock().unwrap());
         assert_eq!(shared.device.lock().unwrap().clone(), Some(want));
         assert!(mock.captures() >= 3);
+        // And stays open.
+        let more = Instant::now();
+        while more.elapsed() < Duration::from_secs(1) {
+            r.step();
+        }
+        assert!(matches!(*shared.status.lock().unwrap(), Status::Connected(_)), "{:?}", shared.log.lock().unwrap());
 
         // An address where nothing answers is said so.
         let s = Settings { source: SourcePref::parse("scpi:tcp:127.0.0.1:1").unwrap(), ..Settings::default() };

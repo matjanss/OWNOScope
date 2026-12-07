@@ -19,6 +19,7 @@ and those that need you, the scope and some signals (section "Your tests").
 | --- | --- | --- |
 | 2026-11-29 | `cargo test`: 54 tests (measurements, trigger, auto set on simulated signals, filter, FFT, UART, CSV, setups, drawing every view without a display) | Pass |
 | 2026-11-29 | `cargo test -- --ignored`: all five firmware images download and match their SHA-256 | Pass |
+| 2026-12-07 | Run 56: the mock SCPI scope and its reference driver: `cargo test --workspace`, clippy (also `--features mock`), fmt; the new tests also unoptimised on two cores. End to end through the registry over a raw socket and VXI-11 on this computer: rounding the same as the in-program mock scope, captures with the edge at the trigger, Normal waiting until forced, Single, a channel off, a change on the front panel read back within a second, a slow instrument (20 ms, 20 kB/s, 256-byte VXI-11 pieces), a dropped VXI-11 link, another make left unclaimed, an address where nothing answers; the capture thread opening it from a `scpi:tcp:` source. Over the test machine's network (Ubuntu 26.04): the mock in the machine (port mapper on 111, 20 ms answers) reached from this computer by `--probe` and the window over both transports; the mock here reached from the machine by `--probe` over both. Found and fixed: a block whose last byte is a carriage return (sample step 13) lost it on the raw socket and VXI-11 | Pass |
 | 2026-12-06 | Run 54: `cargo test --workspace` (577), clippy, fmt; the instrument tests 20 times over and unoptimised on two cores; the mDNS test (ignored by default) on this computer | Pass |
 | 2026-11-29 | `cargo clippy --all-targets`, `cargo fmt --check` | Clean |
 | 2026-11-29 | Demo CH1 rise time, 400 ns sample spacing, Average 16 | Bug confirmed: 649 ns against 320 ns without. After the fix: 336 ns |
@@ -496,6 +497,16 @@ not wait for it.
 ## Your tests
 
 <!-- added per feature below -->
+
+### The mock SCPI scope (run 56, 2026-12-07)
+Tried: everything in the automated tests and over the test machine's network (see the
+table above). For development only; nothing for users to test. Seen and left for
+run 57 (TODO.md): the window works out time from the rate its own timebase asked for,
+not the one the scope took, and shows a 1000-sample record over a fifth of the screen.
+- [ ] Optional, on a real LAN: `cargo build --release --features mock`, then on one
+      computer `ownoscope --mock-scpi-scope --allow-network` (as root for VXI-11's
+      port 111) and on another `ownoscope --probe scpi:tcp:<host>:5025` and
+      `--probe scpi:vxi11:<host>:inst0`
 
 ### USBTMC (run 55, 2026-12-07)
 Tried: the protocol against a simulated instrument in the automated tests (headers

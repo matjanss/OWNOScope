@@ -598,7 +598,7 @@ mod tests {
     use super::server::{MockScpiScope, Options};
     use crate::driver::MemoryStore;
     use crate::registry::{self, Fit, Registry};
-    use crate::scope::mock::MockDriver;
+    use crate::scope::mock::{MockDriver, Wave};
 
     fn env() -> Env {
         Env { log: Box::new(|_| {}), store: Box::new(MemoryStore::default()), clock: crate::clock::system() }
@@ -718,6 +718,26 @@ mod tests {
             assert!(c.channels[1].is_none());
             assert_eq!(capture(&mut scope, 0.2), None);
             scope.stop().unwrap();
+        }
+    }
+
+    /// Samples that are a carriage return or a line feed come through, also as the
+    /// block's last byte.
+    #[test]
+    fn samples_that_look_like_line_ends_come_through() {
+        // Steps of 20 mV at 0.5 V/div: CH1 at step 13 (CR), CH2 at step 10 (LF).
+        let steady = |volts| Wave { frequency: 0.0, amplitude: 0.0, dc: volts };
+        let waves = vec![steady(0.26), steady(0.2)];
+        let mock = MockScpiScope::start(Options { waves, ..Options::default() }).unwrap();
+        for connection in addresses(&mock) {
+            let mut scope = open(&connection);
+            scope.apply(&with_trigger(Sweep::Auto, 0.0)).unwrap();
+            scope.start(Acquisition::Triggered).unwrap();
+            let c = capture(&mut scope, 5.0).expect("a capture");
+            for (n, step) in [13, 10].into_iter().enumerate() {
+                let raw = &c.channels[n].as_ref().unwrap().raw;
+                assert_eq!((raw.len(), raw[RECORD - 1]), (RECORD, step), "{connection} CH{}", n + 1);
+            }
         }
     }
 
