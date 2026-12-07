@@ -216,6 +216,25 @@ them); reversed 2026-12-06: runs 43 to 57 make the program ready for them
 at hand. Phase 7 there (more channels, lists from the device, wider samples) comes with
 it.
 
+### The second scope: Siglent SDS1204X-E (named by the user, 2026-12-07)
+4 channels, 200 MHz, 8 bits, LAN and USB (USBTMC). Waits until it is plugged in; needs
+its exact `*IDN?` answer and Siglent's programming guide for its firmware (the driver is
+written from that guide and recorded answers, nothing from other projects). Steps:
+1. First contact: `--list-devices --network`, `--scpi-query <ip> "*IDN?"`, or USBTMC
+   (the kernel's `usbtmc` driver detached): the first real test of the SCPI client,
+   VXI-11/HiSLIP, the LAN search and USBTMC; expect fixes
+2. Driver (`crates/instruments`, like `mock_scpi.rs`): claims it by `*IDN?`; its
+   capabilities; settings to its commands (`C1:VDIV`, `TDIV`, trigger); Run, Stop,
+   Single, Force; reading a screen's worth of points (not the whole deep memory) as a
+   binary block, scaled from V/div and offset; tests on recorded answers
+3. A first working version within today's limits: CH1 and CH2, the fixed lists mapped
+   to the nearest of its 1-2-5 steps
+4. Phase 7 as this scope needs it: four channels (settings, frames, core, inspector,
+   readings, colours, math, decoders, exports, SCPI server, MCP); controls greyed by
+   capability (no gapless streaming, multi port, calibration or firmware); a capture
+   rate of a few a second over LAN; its own auto set or ours with its lists
+5. Bench cases with the test generator on its inputs; facts in CLAUDE.md, the manual
+
 ## Not planned (decided 2026-12-02)
 Writing CAP or OWON's other formats: their files are read, but there is no backward
 compatibility with OWON's software.
