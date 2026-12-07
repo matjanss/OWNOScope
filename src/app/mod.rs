@@ -1642,7 +1642,7 @@ mod tests {
         let mut app = draw(Saved { parts, ..Default::default() }, [1360.0, 820.0]);
         app.s.settings.running = false;
         let ctx = egui::Context::default();
-        let mut wheel = |app: &mut OscApp, y: f32, modifiers: egui::Modifiers, notches: f32| {
+        let wheel = |app: &mut OscApp, y: f32, modifiers: egui::Modifiers, notches: f32| {
             let at = pos2(680.0, y);
             let turn = egui::Event::MouseWheel {
                 unit: egui::MouseWheelUnit::Line,
