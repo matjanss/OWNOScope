@@ -505,6 +505,10 @@ driver", order); the window with nothing USBTMC plugged in (nothing new listed).
 "probe corners" (bench): edges cut off at the record's ends are left out, the bench
 judges the samples on the screen as the window does: 10 of 10 passed alone (2 of 10
 failed in run 50); a failing capture is kept as `shots/bench/<case>-<time>.csv`.
+Peak detect timing: cause found on the scope (the pair at a falling edge read −0.32 V,
+then 1.68 V, just over the middle at 1.64 V: an extra rising edge); new bench case
+"peak detect timing" (100 kHz, 30 % and 50 %, 10 µs/div) failed 3 of 3 before, passed
+5 of 5 after; "auto set", "square" and "pulse" cases all passed.
 Still unverified, for want of an instrument:
 - [ ] A USBTMC instrument plugged in while the window is open: within a second it is
       in Preferences → Scope connection's list as maker and model (with Linux's

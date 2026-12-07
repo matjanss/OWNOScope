@@ -49,7 +49,7 @@ pub fn analyze(f: &Frame, t_left: f64, t_right: f64, ds: &DelaySettings, math: M
         let r = f.range(t_left, t_right, d.len());
         let t0 = f.t0 + r.start as f64 * f.dt;
         let d = &d[r];
-        a.meas[c] = measure::measure(d, t0, f.dt, min_swing(s, c));
+        a.meas[c] = measure::measure_pairs(d, t0, f.dt, min_swing(s, c), s.peak());
         a.clipped[c] = overloaded(f, c, t_left, t_right);
     }
     if let [Some(x), Some(y)] = &f.ch

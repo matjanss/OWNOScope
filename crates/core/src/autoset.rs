@@ -135,7 +135,7 @@ impl AutoSet {
         let read: [Option<ChanMeas>; 2] = std::array::from_fn(|c| {
             let d = f.ch[c].as_ref()?;
             let r = f.range(s.t_left(), s.t_right(), d.len());
-            measure::measure(&d[r], 0.0, f.dt, min_swing(&s, c))
+            measure::measure_pairs(&d[r], 0.0, f.dt, min_swing(&s, c), f.settings.peak())
         });
         // A fast signal looks smaller than it is while it is sampled slowly: a channel
         // that turns out to leave its range gets a wider one, and the step is repeated.
