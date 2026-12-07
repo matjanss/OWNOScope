@@ -217,6 +217,31 @@ switch it to WinUSB once with [Zadig](https://zadig.akeo.ie): choose the device 
 USB ID 5345:1234, choose WinUSB, and replace the driver. OWON's own software will no
 longer find the scope until its driver is put back.
 
+### USB instruments (USBTMC)
+
+Other instruments that take SCPI over USB (USBTMC, see
+[Remote control](advanced/remote-control.md#usb-instruments)) need the same kind of
+access as the scope. Their USB ID is shown by `lsusb` on Linux, and by
+`ownoscope --list-devices` once the program may open them.
+
+- **macOS**: nothing to install.
+- **Linux**: a rule like the scope's, with the instrument's USB ID (here a Rigol
+  DS1000Z, 1ab1:04ce), in a file of its own such as
+  `/etc/udev/rules.d/70-usbtmc.rules`:
+
+      SUBSYSTEM=="usb", ATTRS{idVendor}=="1ab1", ATTRS{idProduct}=="04ce", MODE="0666"
+
+  then `sudo udevadm control --reload-rules` and plug it in again. The kernel's
+  `usbtmc` driver is detached while the program uses the instrument, and comes back
+  when it is plugged in again. To go through that driver instead, give `/dev/usbtmc0`
+  as the address (the device file needs its own permission).
+- **FreeBSD**: a `devd` entry like the scope's, with the instrument's vendor and
+  product.
+- **Windows**: Windows has no USBTMC driver of its own; the drivers that come with
+  VISA (NI-VISA, Keysight IO Libraries) can only be reached through VISA. Switch the
+  instrument to WinUSB with Zadig, as for the scope (choose its USB ID). VISA programs
+  will not find it until its driver is put back.
+
 ## New versions
 
 When the program first starts it asks whether it may check for new versions. If you
@@ -312,7 +337,9 @@ firmware images belong to OWON and are **not part of this program or repository*
 - The download is checked against a known checksum (SHA-256) and kept on your computer.
   After that no internet connection is needed.
 - If you already have the file, choose it in the same question, or under
-  **Preferences → Scope connection** → "Use other file…".
+  **Preferences → Scope connection** → "Use other file…". It must be OWON's image for
+  your board, byte for byte (the same checksum): any other file is refused, so that
+  nothing unknown is loaded into the scope.
 - Without the window: `ownoscope --probe --download-firmware`.
 
 The images are kept here:
@@ -330,8 +357,9 @@ The images are kept here:
     ownoscope --probe
 
 This opens the scope without a window, loads the firmware if needed, takes one capture
-and prints the conversation with the device. A line starting with `OK: board` means all
-is well. If not, see [Troubleshooting](troubleshooting.md).
+and prints the conversation with the device. A line starting with `OK: OWON VDS1022` and
+then one line for each channel mean all is well. `ownoscope --list-devices` lists the
+scopes found. If not, see [Troubleshooting](troubleshooting.md).
 
 Only one program can use the scope at a time: close OWON's software, and any other
 OWNO Scope window, first.

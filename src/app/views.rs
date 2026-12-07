@@ -625,7 +625,9 @@ impl OscApp {
             (plot, None)
         };
         let bottom = phases.map_or(plot.bottom(), |p| p.bottom());
-        pal.grid(&painter, plot, HDIVS as usize, DB_DIVS, self.s.grid);
+        let log = self.s.fft_log;
+        // A logarithmic axis draws its own lines, at 1, 2 and 5 of each decade.
+        pal.grid(&painter, plot, if log { 1 } else { HDIVS as usize }, DB_DIVS, self.s.grid);
         let colours = self.screen_colours();
         let source = self.s.fft_source;
         let colour = colours.ch(source.min(1));
@@ -653,7 +655,18 @@ impl OscApp {
         let top = self.s.fft_ref.unwrap_or(follows);
         // Per division on the linear scale, which starts at zero.
         let per_div = nice_step((spectrum::linear(strongest) / DB_DIVS as f64).max(1e-6));
-        let x_of = |hz: f64| plot.left() + ((hz - from) / span) as f32 * plot.width();
+        // On a logarithmic axis the left edge is at least the first bin above zero.
+        let low = if log { from.max(spec.bin_hz) } else { from };
+        let decades = (until / low).max(1.0 + 1e-9).ln();
+        let x_of = |hz: f64| {
+            let part = if log { (hz.max(low * 1e-3) / low).ln() / decades } else { (hz - from) / span };
+            plot.left() + part as f32 * plot.width()
+        };
+        // The frequency at a place across the plot.
+        let hz_of = |x: f32| {
+            let part = ((x - plot.left()) / plot.width()) as f64;
+            if log { low * (part * decades).exp() } else { from + part * span }
+        };
         let y_of = |db: f64| {
             let down = if linear {
                 1.0 - spectrum::linear(db) / (per_div * DB_DIVS as f64)
@@ -685,7 +698,24 @@ impl OscApp {
             let at = |(i, &v): (usize, &f32)| pos2(x_of(z.from + i as f64 * z.step), y_of(v as f64).min(plot.bottom()));
             pts = z.db.iter().enumerate().map(at).collect();
         }
-        while zoomed.is_none() && (at as usize) < bins {
+        // Logarithmic: column by column, each bin at most once, so that the few bins
+        // of the lowest decades are not drawn as steps.
+        if log && zoomed.is_none() {
+            let mut last = usize::MAX;
+            for col in 0..columns {
+                let x = plot.left() + col as f32;
+                let a = ((hz_of(x) / spec.bin_hz).round() as usize).max(1);
+                let b = ((hz_of(x + 1.0) / spec.bin_hz).round() as usize).clamp(a + 1, bins.max(a + 1));
+                if a >= bins || a == last {
+                    continue;
+                }
+                last = a;
+                let (i, v) =
+                    (a..b.min(bins)).map(|i| (i, spec.db[i])).max_by(|x, y| x.1.total_cmp(&y.1)).unwrap_or((a, 0.0));
+                pts.push(pos2(x_of(i as f64 * spec.bin_hz), y_of(v as f64).min(plot.bottom())));
+            }
+        }
+        while !log && zoomed.is_none() && (at as usize) < bins {
             let a = at as usize;
             let b = ((at + per) as usize).clamp(a + 1, bins);
             let (i, v) = (a..b).map(|i| (i, spec.db[i])).max_by(|x, y| x.1.total_cmp(&y.1)).unwrap_or((a, 0.0));
@@ -708,9 +738,31 @@ impl OscApp {
             let pos = pos2(x, bottom + 3.0);
             painter.text(pos, align, fmt_si(hz, "Hz"), FontId::monospace(11.0), pal.label);
         };
-        below(plot.left(), Align2::LEFT_TOP, from);
-        below(plot.center().x, Align2::CENTER_TOP, from + span / 2.0);
-        below(plot.right(), Align2::RIGHT_TOP, until);
+        if log {
+            // Lines at 1, 2 and 5 of each decade, the decades named where there is room.
+            let stroke = Stroke::new(1.0, pal.grid.gamma_multiply(self.s.grid.min(1.0)));
+            let mut named = f32::MIN;
+            let mut decade = 10f64.powf(low.log10().floor());
+            while decade <= until {
+                for (k, step) in [1.0, 2.0, 5.0].into_iter().enumerate() {
+                    let hz = decade * step;
+                    if hz < low || hz > until {
+                        continue;
+                    }
+                    let x = x_of(hz);
+                    clip.line_segment([pos2(x, plot.top()), pos2(x, plot.bottom())], stroke);
+                    if k == 0 && x - named > 48.0 && plot.right() - x > 24.0 {
+                        below(x, Align2::CENTER_TOP, hz);
+                        named = x;
+                    }
+                }
+                decade *= 10.0;
+            }
+        } else {
+            below(plot.left(), Align2::LEFT_TOP, from);
+            below(plot.center().x, Align2::CENTER_TOP, from + span / 2.0);
+            below(plot.right(), Align2::RIGHT_TOP, until);
+        }
 
         let scale = match (linear, db_name.as_str()) {
             (true, _) => format!("{unit} RMS"),
@@ -745,6 +797,19 @@ impl OscApp {
         let beside_title = title_top == 6.0 && title_size.x + quality_size.x + ICON_ROOM + 18.0 <= plot.width();
         let (quality_left, quality_top) = if beside_title { (6.0 + ICON_ROOM, 6.0) } else { (6.0, below_title) };
         let marked = spec.markable(COMPONENTS, self.s.fft_excursion);
+        if self.s.fft_noise_floor
+            && let Some(floor) = spec.noise_floor()
+        {
+            let y = y_of(floor as f64);
+            if y > plot.top() && y < plot.bottom() {
+                let colour = pal.label.gamma_multiply(0.8);
+                let line = [pos2(plot.left(), y), pos2(plot.right(), y)];
+                clip.add(egui::Shape::dashed_line(&line, Stroke::new(1.0, colour), 2.0, 4.0));
+                let font = FontId::monospace(10.0);
+                let text = fill(tr("noise floor {}"), &[&levels.text(floor)]);
+                clip.text(pos2(plot.left() + 4.0, y - 1.0), Align2::LEFT_BOTTOM, text, font, colour);
+            }
+        }
         if let Some(strongest) = marked.first() {
             if self.s.fft_limit_line {
                 let y = y_of((strongest.db - spectrum::RELIABLE_DB) as f64);
@@ -813,9 +878,18 @@ impl OscApp {
             let at = plot.right_top() + vec2(-6.0, top);
             pal.overlay_box(&clip, at, Align2::RIGHT_TOP, &text, pal.delay);
         }
-        if let Some(text) = &quality {
-            let at = plot.left_top() + vec2(quality_left, quality_top);
-            pal.overlay_box(&clip, at, Align2::LEFT_TOP, text, pal.text);
+        // The readings' box where it was dragged to, else in its own place.
+        let quality_box = quality.as_ref().map(|_| {
+            let at = match self.s.fft_quality_at {
+                Some([x, y]) => plot.min + vec2(x * plot.width(), y * plot.height()),
+                None => plot.left_top() + vec2(quality_left, quality_top),
+            };
+            let room = (plot.size() - quality_size).max(egui::Vec2::ZERO);
+            let at = plot.min + (at - plot.min).clamp(egui::Vec2::ZERO, room);
+            Rect::from_min_size(at, quality_size)
+        });
+        if let (Some(text), Some(r)) = (&quality, quality_box) {
+            pal.overlay_box(&clip, r.min, Align2::LEFT_TOP, text, pal.text);
         }
         pal.overlay_box(&clip, plot.right_top() + vec2(-6.0, title_top), Align2::RIGHT_TOP, &title, colour);
 
@@ -845,6 +919,7 @@ impl OscApp {
         }
 
         // Grab a cursor where the button went down: the pointer has moved on since.
+        let on_readings = |p: Pos2| quality_box.is_some_and(|r| r.contains(p));
         if resp.drag_started() {
             let pressed = ui.input(|i| i.pointer.press_origin());
             self.drag = pressed.filter(|_| self.s.fft_cursors).and_then(|p| {
@@ -852,10 +927,26 @@ impl OscApp {
                 let i = if distance(0) <= distance(1) { 0 } else { 1 };
                 (distance(i) < 8.0).then_some(Drag::CursorF(i))
             });
-            // Anywhere else the spectrum itself is moved sideways.
-            if self.drag.is_none() {
+            // The readings' box is taken out of the way.
+            if let (Some(p), Some(r)) = (pressed, quality_box)
+                && r.contains(p)
+            {
+                self.drag = Some(Drag::Readings(p - r.min));
+            }
+            // Anywhere else the spectrum itself is moved sideways (on a linear axis).
+            if self.drag.is_none() && !log {
                 self.drag = Some(Drag::Spectrum(from));
             }
+        }
+        if resp.dragged()
+            && let (Some(Drag::Readings(grip)), Some(p)) = (self.drag, resp.interact_pointer_pos())
+        {
+            let at = p - grip - plot.min;
+            self.s.fft_quality_at = Some([at.x / plot.width(), at.y / plot.height()]);
+        }
+        // A double click puts it back.
+        if resp.double_clicked() && resp.interact_pointer_pos().is_some_and(on_readings) {
+            self.s.fft_quality_at = None;
         }
         if resp.dragged()
             && let (Some(Drag::Spectrum(began)), Some(p), Some(origin)) =
@@ -866,18 +957,17 @@ impl OscApp {
         }
         // A click puts the marker there, or on a peak close by.
         if resp.clicked()
-            && let Some(p) = resp.interact_pointer_pos().filter(|p| plot.contains(*p))
+            && let Some(p) = resp.interact_pointer_pos().filter(|p| plot.contains(*p) && !on_readings(*p))
         {
             let all = spec.markable(usize::MAX, self.s.fft_excursion);
             let near = all.iter().find(|c| (x_of(c.hz) - p.x).abs() < 8.0);
-            let hz = near.map_or(from + ((p.x - plot.left()) / plot.width()) as f64 * span, |c| c.hz);
+            let hz = near.map_or(hz_of(p.x), |c| c.hz);
             self.s.fft_marker = Some(hz);
         }
         if resp.dragged()
             && let (Some(Drag::CursorF(i)), Some(p)) = (self.drag, resp.interact_pointer_pos())
         {
-            let part = ((p.x - plot.left()) / plot.width()).clamp(0.0, 1.0);
-            self.s.fft_cursor[i] = from + part as f64 * span;
+            self.s.fft_cursor[i] = hz_of(p.x.clamp(plot.left(), plot.right()));
         }
         if resp.drag_stopped() {
             self.drag = None;
@@ -887,6 +977,8 @@ impl OscApp {
         };
         if matches!(self.drag, Some(Drag::CursorF(_))) || resp.hover_pos().is_some_and(near_cursor) {
             ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
+        } else if matches!(self.drag, Some(Drag::Readings(_))) || resp.hover_pos().is_some_and(on_readings) {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
         }
 
         let mut taken_below = 0.0;
@@ -898,7 +990,7 @@ impl OscApp {
 
         // Reading under the mouse pointer.
         if let Some(p) = resp.hover_pos().filter(|p| plot.contains(*p)) {
-            let hz = from + ((p.x - plot.left()) / plot.width()) as f64 * span;
+            let hz = hz_of(p.x);
             let bin = ((hz / spec.bin_hz).round() as usize).min(spec.db.len() - 1);
             let (hz, level) = match &zoomed {
                 Some(_) => (hz, level_at(hz)),

@@ -5,22 +5,38 @@ Targets macOS (Apple silicon), Linux, Windows and FreeBSD. No Java/Mono; no libu
 on FreeBSD.
 
 ## Commands
-- Build: `cargo build --release` (binary: `target/release/ownoscope`)
-- USB check without the window: `./target/release/ownoscope --probe`
+- Build: `cargo build --release` (binary: `target/release/ownoscope`). A Cargo
+  workspace: the app at the root, its layers in `crates/` (plain `cargo build` and
+  `cargo test` take them all; CI says `--workspace`)
+- USB check without the window: `./target/release/ownoscope --probe [connection]`
+  (`--list-devices` gives the connection strings; `--probe demo` needs no scope)
 - Only one program can use the scope: OWON's own (`com.owon.vds.tiny.Main`) or a window
   left open makes it "busy". Do not end the user's programs; ask
 - Picture of the window: `--screenshot shots/now.png` (uses the demo signal;
   set `OWNOSCOPE_LIVE=1` to use the real scope).
-- Before committing: `cargo fmt`, `cargo clippy --all-targets`, `cargo test`
+- Before committing: `cargo fmt --all`, `cargo clippy --workspace --all-targets`,
+  `cargo test --workspace`
   (includes headless drawing of the whole window)
 - After changing a decoder or the VCD / `.sr` export: `cargo test sigrok -- --ignored`
   (needs `sigrok-cli`)
+- The layered rebuild must not change the commands sent or what comes out of recorded
+  sessions: `tests/data/` (`commands.txt`, `blocks.bin.gz`, `sessions/`), checked by
+  `cargo test`. A deliberate change: `OWNOSCOPE_BLESS=1 cargo test --
+  vds1022::commands sessions` (the data stays at the root; the tests are the core's),
+  then read the diff. Recording anew needs the scope and generator and
+  `OWNOSCOPE_RECORD=1` (docs/development.md, "What stays the same")
 - On the scope without the window: `--autoset`, `--selftest`, `--scpi`, `--mcp`,
   `--trigger-check`, `--calibrate`, `--calibrate-gain <ch> <volts>`
   (both change the user's calibration files; the first needs the inputs disconnected,
   the second a known voltage: ask first)
 - With the signal generator wired up: `--bench [name]`, `--siggen "<commands>"`
-- Screenshots need an unblanked screen; they give up after 60 s
+- A mock SCPI scope on the network (development only; `cargo build --release
+  --features mock`): `--mock-scpi-scope [--allow-network] [--delay ms] [--rate B/s]`,
+  then `--probe scpi:tcp:127.0.0.1:5025` (docs/development.md, "The mock SCPI scope")
+- SCPI client: `--scpi-query <address> <command>…` (try it against `--scpi --demo`)
+- Screenshots need an unblanked screen; they give up after 60 s. `OWNOSCOPE_SOURCE=<address>`
+  (with `OWNOSCOPE_LIVE=1`) takes a picture on that source, `OWNOSCOPE_SHOT_FRAMES=900`
+  waits longer (default 120 frames) for a slow instrument
 - A screenshot takes the window size saved in `XDG_DATA_HOME`: for `tools/docshots.py`
   set `DOCSHOTS_DATA` to a folder holding only a copy of the calibration files
 - `OWNOSCOPE_VIEWS=fft,spectrogram,trend` opens views at the start (for measuring the
@@ -38,84 +54,191 @@ on FreeBSD.
   look before removing anything). `packaging/install.sh` is the one-line install script
   of the release (`docs/development.md` says how to try it)
 
+- Never `pkill -f "ownoscope --mock…"`: the pattern matches the shell running it and
+  ends the command; stop a process by its pid or `pkill -x ownoscope`
+
+## Other projects' code
+Nothing is copied from projects read for ideas (sigrok, scopehal, pyvisa-py, FlorentBR
+and the like), whatever their licence, MIT and BSD included: they are read to learn how
+things work, and our code is written by us. Copying needs the user's explicit approval,
+asked for first, naming the code, its source, its licence and why (user, 2026-12-06).
+Using crates as dependencies is fine, if their licence lets the program stay MIT (no
+GPL).
+
+## Architecture
+The program is being rebuilt in layers (runs 43 to 57): front ends on a core without a
+window, the core reaching scopes only through an instrument layer. Plan, target and
+rules: ARCHITECTURE.md. Since run 52 the three crates stand (layout below); phase 6
+(runs 53 to 57) adds the SCPI transports and network instruments.
+
+### Branch `multi`
+Runs 43 to 61 were done on the long-lived branch `multi`, kept apart so that it could be
+thrown away (user, 2026-12-06). The user had it merged into `main` on 2026-12-07, ahead
+of release 0.6.0: since then runs start from `main` and are merged into it again, as
+"Working through the list" says; `multi` is not used any more.
+
 ## Layout
-- `src/vds1022.rs` USB protocol, flash/calibration parsing, FPGA upload, data frames;
-  `src/usb.rs` the bulk transfers under it (`nusb`; the system's libusb on FreeBSD and
-  with the `libusb` feature)
-- `src/acquisition.rs` capture thread, software trigger, demo/scope switching
-- `src/analysis.rs` everything derived from one capture (pure, tested)
-- `src/autoset.rs` auto set state machine; `src/headless.rs` runs it without a window
-  (`--autoset [--demo]`); `src/processing.rs` filter/averaging/high resolution;
-  `src/calibration.rs` self-calibration (zero values, and gain from a known voltage; per
-  scope, in the user folder); `src/export.rs` capture files
-  (CSV with a settings line; `from_csv` also reads files without one);
-  `src/spectrum.rs` FFT, held spectra, quality; `src/decode.rs` logic thresholds and
-  UART, `src/decode/` I2C, SPI, CAN (also FD), LIN, 1-Wire, K-line, smartcard, USB,
-  infrared, magnetic stripe, PN532 frames (from CAN on they share `events.rs`) and
-  `split.rs` (one wire seen from both ends), `quadrature.rs`, `ps2.rs`, `wiegand.rs`, `stack.rs` (Modbus, NMEA, AT and MIDI
-  messages read from the UART's characters); `src/levels.rs` the signal's two levels,
-  for thresholds and trigger levels (a spike must not move them);
-  `src/persistence.rs` counts behind persistence
-- `src/stream.rs` gapless recording (joining roll blocks, the file; the capture thread
-  drives it); `src/timeline.rs` the only store for looking back: samples, and captures as
-  marks on them (pure) and
-  `src/acquisition/live.rs`, which reads without gaps for it up to 100 kS/s and triggers
-  in the program (`Shared::scrollback`: only the window switches it on);
-  `src/app/timeline_bar.rs` its strip; `src/counter.rs`, `src/correction.rs` frequency counter, probe correction
-- `src/search.rs`, `src/timeline_search.rs` (search over the timeline, in a thread), `src/recent.rs` (a short
-  queue of new captures), `src/mask.rs`, `src/logger.rs`, `src/charge.rs` (charge counting; the
-  capture thread feeds it every sample where it reads without gaps) pure parts of those
-  features; the capture thread feeds timeline, mask test and logger so none misses a
-  capture while the window is idle; `src/capture.rs` `--capture`; `src/awake.rs`,
-  `src/beep.rs`
-- `src/softtrig.rs` triggers made in software (the capture thread drops captures that
-  do not match; in roll mode it gives the trigger places; its `tokens` are the decoded fields, shared with
-  the search for decoded frames), `src/autorange.rs` ranges and
-  level that follow the signal
-- `src/scpi.rs` remote commands on the capture thread's shared state (no files touched),
-  `src/server.rs` the TCP port (this computer only unless allowed; web requests cut
-  off), `src/app/remote.rs`; `src/mcp.rs` `--mcp`, tools made of those commands (nothing
-  but protocol messages may go to its standard output)
-- `src/selftest.rs` zero and noise of every range (a state machine like auto set)
-- `src/formula.rs` math expressions (`MathOp::Formula`, kept `Copy` in a fixed buffer),
-  `src/picture.rs` SVG of a whole capture
-- `src/signal_files.rs` WAV and `.oszi`, `src/sound.rs` the sound input, `src/edit.rs`
-  cutting captures, `src/phosphor.rs` (`src/app/replay.rs`, and the scope screen's digital phosphor in
-  `src/app/digital.rs`), `src/convert.rs` export formats, `src/report.rs` the HTML report (filled in by
-  `src/app/report_gather.rs`), `src/vendor.rs` OWON's BIN / CAP / CSV (layout learnt
-  from Oszi Waveform Analyzer, GPL: no code or samples from it here),
-  `src/probecomp.rs`
-- `src/bode.rs` frequency response (pure), `src/sweep.rs` its stepped sweep (a state
-  machine like auto set), `src/stimulus.rs` the sources a sweep sets
-  (only the test generator tried on hardware); `src/generator.rs` the signal generator over serial (used by
-  the sweep and the bench)
-- `src/measure.rs` measurements and delay between edges (with statistics)
-- `src/surface.rs` the spectrogram in three dimensions (pure: camera, back-to-front
-  order, triangles; `src/app/spectrogram_window.rs` draws axes and cursor)
-- `src/spectrogram.rs`, `src/eye.rs` (bit clock recovery), `src/jitter.rs`,
-  `src/power.rs` pure parts of the analysis windows (zoom FFT is in `spectrum.rs`).
-  The record's first samples, left of the screen, can be junk: take
-  `Frame::on_screen`
-- `src/app/` window: `screen.rs` plot, `panes.rs` how a split screen is shared out, `controls.rs` side panel, `corner.rs` (the icons
-  and popups of settings in the corners of the screen and views; `OWNOSCOPE_POPUP=name`
-  opens one for a picture), `spectrum_settings.rs`, `readouts.rs`, `decoding.rs`, `toolbar.rs`, `display.rs`, `references.rs`,
-  `trend.rs`, `timeline_bar.rs` (the one strip for looking back), `search_window.rs`, `mask_window.rs`, `logger_window.rs`,
-  `spectrogram_window.rs`, `eye_window.rs`, `jitter_window.rs`, `power_window.rs`,
-  `tool_window.rs` (views as system windows drawn by themselves, reaching the program
-  through the `Shell`'s lock; inside the main window in tests),
-  `spectrum_cache.rs`,
-  `theme.rs` (dark and light palettes, settings window; draw colours come from here);
-  `src/lang.rs` German and French (`assets/lang/`): every text the window shows goes
+Three crates, each layer depending only on the one below (ARCHITECTURE.md): the
+instruments in `crates/instruments` (`ownoscope-instruments`), the core in
+`crates/core` (`ownoscope-core`, no egui) and the app at the root (`ownoscope`: the
+window and the other front ends). Paths below are given in full.
+
+### Instruments (`crates/instruments/src/`)
+- `owon_vds.rs` the VDS1022 driver: USB protocol, flash/calibration parsing, FPGA
+  upload, data frames, talking through the `Link` trait; `configure(&Setup,
+  Acquisition)` (roll mode and streaming are asked for, the multi port's output is the
+  driver's state); `owon_vds/` the calibration procedures and values, the FPGA image
+  table and its checks, the joining of streamed blocks; `owon_vds/device.rs` the
+  VDS1022 behind `Scope` and its `Driver` (opening, firmware request, captures and
+  chunks, calibration and multi port extras; the capture thread reaches the scope only
+  through it since run 48)
+- `link.rs` the `Link` trait (test fakes, recorder and replay in `link/fake.rs`,
+  feature `fake`, which the core's and the app's dev-dependencies turn on); `usb.rs` the
+  bulk transfers under it (`nusb`; the system's libusb on FreeBSD and with the `libusb`
+  feature, which the app passes on), listing devices and `changes()` (plug-in events;
+  none on FreeBSD); `registry.rs` the drivers, what they claim and connection strings
+  (`owon-vds:usb:<serial>`; the VDS1022's USB serial is always "VDS1022", so its
+  serial is the flash's, known once open); `hex`
+- `clock.rs`: the capture thread and the driver take their time and pauses from a
+  `Clock` (a stepping one in tests); do not call `Instant::now`, `elapsed` or
+  `thread::sleep` there
+- `scope.rs`, `scope/` (`setup.rs`, `capabilities.rs`, `mock.rs` with feature `fake`)
+  and `driver.rs`: the instrument interface (docs/development.md, "The instrument
+  interface"); `mock_scpi.rs` the reference SCPI scope driver (claims only the mock by
+  `*IDN?`), `mock_scpi/server.rs` the mock SCPI scope (feature `fake`; the app's
+  `mock` feature gives `--mock-scpi-scope`, `src/mock_scope.rs`). An address in a
+  connection string (`scpi:…`, VISA) is asked `*IDN?` (`registry::identify`) and the
+  drivers claim it from `Scan::scpi`
+- `link.rs` also has `MessageLink` (whole messages, `Fault`: timeout, lost, failed);
+  `link/stream.rs` messages over a byte stream (line feed, blocks counted);
+  `transport.rs` raw sockets, serial lines, device files and their addresses
+  (`scpi:tcp:host:port`, `scpi:vxi11:host[:portmap]:inst0`, `scpi:hislip:host:hislip0`, VISA
+  resource names read too); `vxi11.rs` (`vxi11/rpc.rs` ONC RPC and the port mapper)
+  and `hislip.rs` the LAN instrument protocols, each with a small `server` for tests
+  (feature `fake`); `lan.rs` finding instruments (mDNS, VXI-11 broadcast, LXI page;
+  `--list-devices --network`); `usbtmc.rs` USBTMC/USB488 over a `Bus`
+  (`usbtmc/fake.rs` the device side for tests, feature `fake`; `usb/tmc.rs` the bus on
+  `nusb` or libusb, listing, detaching Linux's `usbtmc` driver; `scpi:usbtmc:vid:pid[:serial]`,
+  VISA `USB0::…::INSTR`); `scpi.rs` the SCPI client (blocks, `*IDN?`, `*OPC?`,
+  error queue, reconnecting, quirks; docs/development.md, "SCPI instruments")
+- `generators.rs`, `generators/`: the test generator (`siggen.rs`, serial; the app
+  names it `crate::generator`), Siglent SDG (SCPI), JDS6600 (serial), behind `Source`
+  (only the test generator tried on hardware)
+
+### Core (`crates/core/src/`)
+The app names each of its modules at its own root (`use ownoscope_core::{…}` in
+`src/main.rs`), so the app's code says `crate::settings` as before. Items the app's
+tests need beyond the API (`Store::lock`, `testutil`, the I2C test bus
+`decode::i2c::testing`, `Raster::hits`) are behind the core's `testing` feature, which
+only the app's dev-dependency turns on: give a new one `cfg(any(test, feature =
+"testing"))`, not `cfg(test)`. Tests that read `tests/data/` find it at the
+workspace's root (`vds1022::blocks::data`).
+- `data_folder.rs` the user's data folder (calibration, firmware): the front end names
+  it once at the start (`data_folder::set(eframe::storage_dir("OWNOScope"))` in
+  `main`); unset in tests, so they touch no user files
+- `vds1022.rs` re-exports the driver and holds the tests of its commands and recorded
+  sessions (they start from `Settings`); `setup.rs` turns `Settings` into a `Setup`
+  and back, and has `setup::configure` (for `--trigger-check` and the tests of the
+  command lists); `devices.rs` the registry for the session and `--probe` (opening
+  with firmware and the device store), what is typed into the source picker
+  (`typed`: a host alone becomes `scpi:lan:host`, tried over HiSLIP, VXI-11 and a raw
+  socket) and the LAN search's list (`on_lan`, `Command::SearchLan`)
+- `acquisition.rs` the capture thread (`Runner`: each step the session, then the
+  engine), `Frame`, `Shared` (private to it), the software trigger's crossing search;
+  `acquisition/api.rs` the core's API (run 51): `Core::send(Command)` (a `Change` per
+  setting, `Load`, Run/Stop/Single/Force, the stores' commands), `subscribe` (an event
+  queue per front end with a wake-up call), `Store::read`. Front ends use only it
+  (docs/development.md, "The core's API"); a window's server gets `Core::another`;
+  `acquisition/session.rs` having a device (finding the scope, opening it through the
+  driver, or the demo or the sound input, firmware, status, calibration requests;
+  nothing while the engine captures, unless it fails or a request needs the scope;
+  an address is asked `*IDN?` in a thread of its own, so nothing waits on the network);
+  `acquisition/engine.rs` capturing from the open `Scope` (triggered, roll, recording;
+  frames, averaging, feeding the stores), whichever device it is: the demo signal
+  (`demo/scope.rs`) and the sound input (`sound/scope.rs`) are opened by the session as
+  devices since run 49
+- `analysis.rs` everything derived from one capture (pure, tested)
+- `autoset.rs` auto set state machine; `processing.rs` filter/averaging/high
+  resolution; `calibration.rs` where self-calibration (zero values, and gain from a
+  known voltage; the procedures are the driver's) is kept: per scope, in the data
+  folder; `export.rs` capture files (CSV with a settings line; `from_csv` also reads
+  files without one); `spectrum.rs` FFT, held spectra, quality; `decode.rs` logic
+  thresholds and UART, `decode/` I2C, SPI, CAN (also FD), LIN, 1-Wire, K-line,
+  smartcard, USB, infrared, magnetic stripe, PN532 frames (from CAN on they share
+  `events.rs`) and `split.rs` (one wire seen from both ends), `quadrature.rs`,
+  `ps2.rs`, `wiegand.rs`, `stack.rs` (Modbus, NMEA, AT and MIDI messages read from the
+  UART's characters); `levels.rs` the signal's two levels, for thresholds and trigger
+  levels (a spike must not move them); `persistence.rs` counts behind persistence
+- `stream.rs` gapless recording (the file; the joining of roll blocks is the driver's;
+  the capture thread drives it); `timeline.rs` the only store for looking back:
+  samples, and captures as marks on them (pure) and `acquisition/live.rs`, which reads
+  without gaps for it up to 100 kS/s and triggers in the program
+  (`Command::Scrollback`: only the window switches it on); `counter.rs`,
+  `correction.rs` frequency counter, probe correction
+- `search.rs`, `timeline_search.rs` (search over the timeline, in a thread),
+  `recent.rs` (a short queue of new captures), `mask.rs`, `logger.rs`, `charge.rs`
+  (charge counting; the capture thread feeds it every sample where it reads without
+  gaps) pure parts of those features; the capture thread feeds timeline, mask test and
+  logger so none misses a capture while the window is idle; `beep.rs`
+- `softtrig.rs` triggers made in software (the capture thread drops captures that do
+  not match; in roll mode it gives the trigger places; its `tokens` are the decoded
+  fields, shared with the search for decoded frames), `autorange.rs` ranges and level
+  that follow the signal
+- `selftest.rs` zero and noise of every range (a state machine like auto set)
+- `formula.rs` math expressions (`MathOp::Formula`, kept `Copy` in a fixed buffer),
+  `picture.rs` SVG of a whole capture
+- `signal_files.rs` WAV and `.oszi`, `sound.rs` the sound input, `edit.rs` cutting
+  captures, `phosphor.rs` (used by `src/app/replay.rs`, and the scope screen's digital
+  phosphor in `src/app/digital.rs`), `convert.rs` export formats, `report.rs` the HTML
+  report (filled in by `src/app/report_gather.rs`), `vendor.rs` OWON's BIN / CAP / CSV
+  (layout learnt from Oszi Waveform Analyzer, GPL: no code or samples from it here),
+  `probecomp.rs`
+- `bode.rs` frequency response (pure), `sweep.rs` its stepped sweep (a state machine
+  like auto set), `stimulus.rs` the sources a sweep sets (the generators are the
+  instruments'; the sound output is here)
+- `measure.rs` measurements and delay between edges (with statistics)
+- `surface.rs` the spectrogram in three dimensions (pure: camera, back-to-front order,
+  triangles; `src/app/spectrogram_window.rs` draws axes and cursor)
+- `spectrogram.rs`, `eye.rs` (bit clock recovery), `jitter.rs`, `power.rs` pure parts
+  of the analysis windows (zoom FFT is in `spectrum.rs`). The record's first samples,
+  left of the screen, can be junk: take `Frame::on_screen`
+- `settings.rs` settings; `demo.rs` demo signal (`src/app/demo_scene.rs`: the signal
+  and settings a window gets without a scope; only on in `OscApp::new`)
+- `firmware.rs` fetches the firmware a driver asks for (`driver::Request`: for the
+  VDS1022 OWON's FPGA images V1..V5) after asking the user and caches it under its name
+  in the data folder (which images and their checks:
+  `crates/instruments/src/owon_vds/firmware.rs`). `OWNOSCOPE_DIALOG=firmware` shows
+  the dialog in a screenshot. Never commit the images to this repository.
+
+### App (`src/`)
+- `main.rs` the command line and the start of the window; names the data folder;
+  `scpi_query.rs` `--scpi-query`;
+  `output.rs` `println!` that does not panic when the reader has gone
+- `headless.rs` runs auto set without a window (`--autoset [--demo]`); `capture.rs`
+  `--capture`; `awake.rs` keeps the computer awake
+- `scpi.rs` remote commands through the core's API (no files touched), `server.rs` the
+  TCP port (this computer only unless allowed; web requests cut off),
+  `app/remote.rs`; `mcp.rs` `--mcp`, tools made of those commands (nothing but
+  protocol messages may go to its standard output)
+- `bench/` bench tests (`cases.rs`)
+- `updates.rs` the latest release number on GitHub, `app/update_notice.rs` the
+  first-start question and the notice (only after the user agreed; nothing is
+  downloaded)
+- `app/` window: `screen.rs` plot (and the wheel over it), `layout.rs` the parts of
+  the window that can be hidden, `panes.rs` how a split screen is shared out,
+  `controls.rs` side panel, `corner.rs` (the icons and popups of settings in the
+  corners of the screen and views; `OWNOSCOPE_POPUP=name` opens one for a picture),
+  `spectrum_settings.rs`, `readouts.rs`, `decoding.rs`, `toolbar.rs`, `display.rs`,
+  `references.rs`, `trend.rs`, `timeline_bar.rs` (the one strip for looking back),
+  `search_window.rs`, `mask_window.rs`, `logger_window.rs`, `spectrogram_window.rs`,
+  `eye_window.rs`, `jitter_window.rs`, `power_window.rs`, `tool_window.rs` (views as
+  system windows drawn by themselves, reaching the program through the `Shell`'s lock;
+  inside the main window in tests; their pin keeps one on top, which Wayland ignores), `spectrum_cache.rs`, `theme.rs` (dark and light
+  palettes, settings window; draw colours come from here)
+- `lang.rs` German and French (`assets/lang/`): every text the window shows goes
   through `tr` or `fill(tr("… {} …"), …)` and needs a line in both files
-  (`src/app/translations.rs` tests it; names shown through `tr(x.label())` must be
-  listed there);
-  `src/settings.rs` settings; `src/demo.rs` demo signal (`src/app/demo_scene.rs`: the
-  signal and settings a window gets without a scope; only on in `OscApp::new`)
-- `src/bench/` bench tests (`cases.rs`)
-- `src/updates.rs` the latest release number on GitHub, `src/app/update_notice.rs` the
-  first-start question and the notice (only after the user agreed; nothing is downloaded)
-- `src/firmware.rs` fetches OWON's FPGA images (V1..V5) after asking the user, checks
-  and caches them. Never commit the images to this repository.
+  (`app/translations.rs` tests it; names shown through `tr(x.label())` must be listed
+  there)
 
 ## UI standard
 What belongs to one graph or view is set in the popup of its corner icon (`corner.rs`),
@@ -143,7 +266,7 @@ commands over USB serial; commands in its README. In that folder: `pio test -e n
   belong to the PSRAM.
 - Uploaded and checked 2026-11-29; uploaded again 2026-11-30 with the `can`, `lin` and
   `onewire` commands, and on 2026-12-03 with room for patterns of 4000 changes.
-- `--bench` has 164 tests (about 10 min; all passed after runs 40 and 41 on 2026-12-05. Before that
+- `--bench` has 166 tests (about 10 min; all passed after runs 40 and 41 on 2026-12-05. Before that
   161 of 162, "probe corners" failed once and passed alone. On 2026-12-04 one failure was the
   "ps2" case's own expected text, fixed and passed alone). "scpi over tcp" (CH2 Vpp) and
   once "auto ranging" are marginal.
@@ -174,7 +297,7 @@ saved data or needs a generator upload.
 - Linux needs a udev rule (see docs/installation.md); the app detaches the kernel serial driver.
 - Triggers: edge, pulse width, slope, holdoff and levels to ±5 divisions work. The slope
   mode bit and the negative-pulse condition codes differ from FlorentBR's description
-  (`trigger_word` in `src/vds1022.rs`): verify protocol facts from there on the scope.
+  (`trigger_word` in `crates/instruments/src/owon_vds.rs`): verify protocol facts from there on the scope.
   An arming level of -128 never arms; the driver keeps it within ±126.
 - Roll mode (500 ms/div and slower): `GET_DATA` always answers with the newest samples,
   the latest at the end, moving on by single samples; the first three are junk. The
@@ -199,7 +322,7 @@ saved data or needs a generator upload.
   2 µs delay comes out as 0, so use the delay in its answer. Its sine is far from the
   frequency asked for (127 Hz for 200).
 
-- Streaming (`configure_stream`): for about 15 ms after it (13 samples at 1 kS/s) the
+- Streaming (`Acquisition::Stream`): for about 15 ms after it (13 samples at 1 kS/s) the
   memory holds samples never written, beyond the 8 old ones; peak detect streams too,
   and the cursor and the joining work down to 500 S/s.
 - OWON's files (program 1.1.5-cf19): 20 divisions per record, trigger position in
@@ -240,7 +363,7 @@ saved data or needs a generator upload.
 
 - FreeBSD 15.1 (virtual machine, scope passed through, 2026-12-01): no kernel driver
   takes the scope; nodes are root-only; a libusb claim with automatic driver detach is
-  refused to other users, so `src/usb.rs` claims plainly first. The FPGA upload works.
+  refused to other users, so `crates/instruments/src/usb.rs` claims plainly first. The FPGA upload works.
 - Short pulses in Normal mode at 5 and 50 ms/div (2026-12-05, 200 ns to 300 µs): with
   peak detect the scope's and the program's trigger (scrollback) caught every one, edge
   and pulse-width. Without it, pulses shorter than a sample (10 and 100 µs there) are
@@ -254,6 +377,16 @@ saved data or needs a generator upload.
 - FreeBSD on a real desktop.
 - USB access on Windows (WinUSB via Zadig). It builds in CI.
 - Video trigger (built as OWON's program sends it; sync-like pulses did not trigger).
+- The SCPI client against a real instrument (LAN or serial); tried only against our own
+  server and the mock SCPI scope (also from a test machine, runs 56 and 57). The
+  window's LAN search against a real instrument.
+- VXI-11 and HiSLIP against a real instrument; tried only against the small servers in
+  the tests. Finding instruments on a real LAN (mDNS, the VXI-11 broadcast, an LXI
+  page): mDNS only against an announcement on this computer, nothing on the LAN here
+  answers. The Siglent SDG and JDS6600 as sweep sources (fakes only).
+- USBTMC against a real instrument (on any system); tested only against the fake
+  instrument in the tests (`usbtmc/fake.rs`): there is no USBTMC device or test board
+  (user, 2026-12-06). Not tried with Windows' WinUSB either.
 - External trigger with a signal on the multi port; the port's output levels
   (`SET_MULTI` b8 is from FlorentBR only).
 
@@ -274,7 +407,7 @@ a command in it, `vmssh poweroff` ends it. The login key goes in as a systemd cr
 packages need this computer's glibc, so they install only on such new systems.
 
 ## Type checks for the other systems
-`cargo clippy --all-targets --target x86_64-pc-windows-gnu` (or `aarch64-apple-darwin`)
+`cargo clippy --workspace --all-targets --target x86_64-pc-windows-gnu` (or `aarch64-apple-darwin`)
 (also `x86_64-unknown-freebsd`, with `PKG_CONFIG_ALLOW_CROSS=1`) works with a
 stand-in C compiler: a script that creates the `-o` file, given in
 `CC_<target>`, `CXX_<target>` and `AR_<target>`. Nothing is linked or run.

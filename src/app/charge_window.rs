@@ -70,8 +70,8 @@ fn seen_text(t: &Total) -> String {
 
 impl OscApp {
     pub(super) fn start_count(&mut self) {
-        self.shared.charge_on.store(true, Ordering::Relaxed);
-        self.shared.charge.lock().unwrap().start();
+        self.core().send(Command::Charge(ChargeCommand::On(true)));
+        self.core().send(Command::Charge(ChargeCommand::Start));
         self.charge_awake = match Awake::new(Keep::Computer) {
             Ok(a) => Some(a),
             Err(e) => {
@@ -82,15 +82,18 @@ impl OscApp {
     }
 
     pub(super) fn stop_count(&mut self) {
-        self.shared.charge.lock().unwrap().stop();
+        self.core().send(Command::Charge(ChargeCommand::Stop));
         self.charge_awake = None;
     }
 
     pub(super) fn charge_window(&mut self, ctx: &egui::Context) {
         // Read while the window is open, for the zero, and while counting.
-        let wanted = self.show_charge || self.shared.charge.lock().unwrap().running;
-        if self.shared.charge_on.swap(wanted, Ordering::Relaxed) && !wanted {
-            self.shared.charge.lock().unwrap().pause();
+        let wanted = self.show_charge || self.core().charge().read().running;
+        if self.core().charge_on() && !wanted {
+            self.core().send(Command::Charge(ChargeCommand::Pause));
+        }
+        if self.core().charge_on() != wanted {
+            self.core().send(Command::Charge(ChargeCommand::On(wanted)));
         }
         if !self.show_charge {
             return;
@@ -111,8 +114,8 @@ impl OscApp {
         let sleeping = self.charge_awake.as_mut().is_some_and(|a| !a.holds());
         let mut volts_per_amp = st.ch[0].volts_per_amp;
         let (mut start, mut stop, mut zero, mut clear, mut save) = (false, false, false, false, None);
-        let shared = self.shared.clone();
-        let count = shared.charge.lock().unwrap();
+        let core = self.core().clone();
+        let count = core.charge().read();
         let c: &Charge = &count;
         contents(ui, |ui| {
             ui_kit::group(ui, ui_pal, |ui| {
@@ -228,10 +231,10 @@ impl OscApp {
             self.stop_count();
         }
         if zero {
-            shared.charge.lock().unwrap().set_zero();
+            core.send(Command::Charge(ChargeCommand::SetZero));
         }
         if clear {
-            shared.charge.lock().unwrap().clear_zero();
+            core.send(Command::Charge(ChargeCommand::ClearZero));
         }
         if let Some(text) = save {
             self.save_text(text, "charge.csv");

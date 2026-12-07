@@ -4,71 +4,38 @@
 #[macro_use]
 mod output;
 
-mod acquisition;
-mod analysis;
 mod app;
-mod autorange;
-mod autoset;
 mod awake;
-mod beep;
 mod bench;
-mod bode;
-mod calibration;
 mod capture;
-mod charge;
-mod convert;
-mod correction;
-mod counter;
-mod decode;
-mod demo;
-mod edit;
-mod export;
-mod eye;
-mod firmware;
-mod formula;
-mod generator;
 mod headless;
-mod jitter;
 mod lang;
-mod levels;
-mod logger;
-mod mask;
 mod mcp;
-mod measure;
-mod persistence;
-mod phosphor;
-mod picture;
-mod power;
-mod probecomp;
-mod processing;
-mod recent;
-mod report;
+#[cfg(feature = "mock")]
+mod mock_scope;
 mod scpi;
-mod search;
-mod selftest;
+mod scpi_query;
 mod server;
-mod settings;
-mod signal_files;
-mod softtrig;
-mod sound;
-mod spectrogram;
-mod spectrum;
-mod stimulus;
-mod stream;
-mod surface;
-mod sweep;
-#[cfg(test)]
-mod testutil;
-mod timeline;
-mod timeline_search;
 mod updates;
-mod usb;
-mod vds1022;
-mod vendor;
+
+// The core (crate `ownoscope-core`), named at the root so that `crate::settings` and
+// the like read as before.
+#[cfg(test)]
+use ownoscope_core::testutil;
+use ownoscope_core::{
+    acquisition, analysis, autorange, autoset, bode, calibration, charge, convert, correction, counter, decode, demo,
+    devices, edit, export, eye, firmware, formula, jitter, logger, mask, measure, persistence, phosphor, picture,
+    power, probecomp, report, search, selftest, settings, setup, signal_files, softtrig, spectrogram, spectrum,
+    stimulus, stream, surface, sweep, timeline, timeline_search, vds1022, vendor,
+};
+// The test generator, from the instrument layer since run 53.
+use ownoscope_instruments::generators::siggen as generator;
 
 use std::path::PathBuf;
 
 fn main() -> eframe::Result {
+    // Calibration and firmware are kept where the window keeps its settings.
+    ownoscope_core::data_folder::set(eframe::storage_dir("OWNOScope"));
     let args: Vec<String> = std::env::args().collect();
     if args.len() > 1 {
         attach_console();
@@ -80,12 +47,34 @@ fn main() -> eframe::Result {
     let mut screenshot: Option<PathBuf> = None;
     let mut setup = None;
     let mut open = None;
-    if args.iter().any(|a| a == "--probe") {
-        probe(args.iter().any(|a| a == "--download-firmware"));
+    if args.iter().any(|a| a == "--list-devices") {
+        list_devices();
+        if args.iter().any(|a| a == "--network") {
+            list_network();
+        }
+        return Ok(());
+    }
+    if let Some(at) = args.iter().position(|a| a == "--probe") {
+        let want = args.get(at + 1).filter(|a| !a.starts_with("--")).map(String::as_str);
+        if !probe(want, args.iter().any(|a| a == "--download-firmware")) {
+            std::process::exit(1);
+        }
         return Ok(());
     }
     if args.iter().any(|a| a == "--mcp") {
         if let Err(e) = mcp_command(&args[1..]) {
+            eprintln!("FAILED: {e}");
+            std::process::exit(1);
+        }
+        return Ok(());
+    }
+    if args.iter().any(|a| a == "--mock-scpi-scope") {
+        #[cfg(feature = "mock")]
+        let done = mock_scope::run(&args[1..]);
+        #[cfg(not(feature = "mock"))]
+        let done: Result<(), String> =
+            Err("this build has no mock scope; build it with `cargo build --features mock`".into());
+        if let Err(e) = done {
             eprintln!("FAILED: {e}");
             std::process::exit(1);
         }
@@ -158,6 +147,18 @@ fn main() -> eframe::Result {
         }
         return Ok(());
     }
+    if let Some(at) = args.iter().position(|a| a == "--scpi-query") {
+        let words: Vec<String> = args[at + 1..].iter().take_while(|a| !a.starts_with("--")).cloned().collect();
+        let result = match words.split_first() {
+            Some((address, commands)) if !commands.is_empty() => scpi_query::run(address, commands),
+            _ => Err("--scpi-query needs an address and a command, such as 192.168.1.5 \"*IDN?\"".into()),
+        };
+        if let Err(e) = result {
+            eprintln!("FAILED: {e}");
+            std::process::exit(1);
+        }
+        return Ok(());
+    }
     if let Some(at) = args.iter().position(|a| a == "--bench" || a == "--siggen") {
         // The word after it, unless that is another option.
         let value = args.get(at + 1).filter(|v| !v.starts_with("--")).map(String::as_str);
@@ -213,8 +214,12 @@ fn main() -> eframe::Result {
   --setup <file.json>       start with a setup saved from the window
   --open <capture.csv>      start by showing a saved capture
   --screenshot <file.png>   draw ~120 frames, save the window as PNG and exit
-  --probe                   check the scope over USB without opening the window
-  --download-firmware       with --probe: fetch the scope's FPGA image if missing
+  --list-devices            the scopes and USBTMC instruments found, with their
+                            connection strings; with --network also SCPI
+                            instruments on the LAN
+  --probe [connection]      open a scope (the first found, or the one named, or
+                            \"demo\") without the window and take one capture
+  --download-firmware       with --probe: fetch the firmware the scope needs if missing
   --autoset [--demo]        run auto set without the window and print the result
   --record <file> --seconds <n>
                             every sample to a CSV or WAV file, without gaps; 5 ms/div
@@ -235,6 +240,14 @@ fn main() -> eframe::Result {
   --factory                 with --calibrate: go back to the factory calibration
   --calibrate-gain <ch> <V> with a known steady voltage on channel 1 or 2: set the
                             amplification of the ranges it fits
+  --scpi-query <address> <command>…
+                            send SCPI commands to an instrument (host, host:port,
+                            scpi:vxi11:host, scpi:hislip:host, a VISA name such
+                            as TCPIP0::host::inst0::INSTR or
+                            USB0::0x1AB1::0x04CE::serial::INSTR,
+                            scpi:usbtmc:1ab1:04ce, a serial port such as
+                            /dev/ttyUSB0:9600, /dev/usbtmc0) and print the
+                            answers and its errors
   --bench [name]            with the signal generator on CH1 and CH2: run the bench tests
   --siggen <commands>       send commands to the signal generator, separated by ;
   --port <serial port>      the signal generator, for --bench and --siggen
@@ -397,68 +410,167 @@ fn gain_request(channel: Option<&String>, volts: Option<&String>) -> Option<acqu
     Some(acquisition::CalState::Gain(channel - 1, volts))
 }
 
-/// Headless USB check: open the scope, read its flash, load the FPGA, print the log.
-fn probe(download: bool) {
-    let Some(info) = vds1022::find() else {
-        println!("no VDS1022 found on USB (5345:1234)");
-        return;
-    };
-    println!("found: {:?}", info);
-    let res = vds1022::Vds1022::open(info, Box::new(|l| println!("{l}"))).and_then(|mut d| {
-        d.read_flash()?;
-        if d.fpga_loaded()? {
-            println!("FPGA firmware already loaded");
-        } else {
-            let generation = d.dev.fpga_gen;
-            let mut bitstream = firmware::load(generation, None)?;
-            if bitstream.is_none() && download {
-                let path = firmware::download(generation)?;
-                println!("firmware saved to {}", path.display());
-                bitstream = firmware::load(generation, None)?;
+/// Print the scopes found and their connection strings.
+fn list_devices() {
+    let all = devices::scopes();
+    if all.is_empty() {
+        println!("no scope found");
+    }
+    for c in &all {
+        let which = if c.unique { "" } else { " (any of them; add :<serial> for one)" };
+        println!("{}  {}{which}", c.connection, c.label);
+    }
+    println!("demo  the demo signal");
+    println!("sound  the sound input");
+    for f in ownoscope_instruments::usb::tmc::list() {
+        let kind = if f.usb488 { "USB488" } else { "USBTMC" };
+        let name = f.name.as_deref().unwrap_or("instrument");
+        let which = if f.target.serial.is_some() { "" } else { " (serial number not read; any with these ids)" };
+        println!("{}  {name} ({kind}){which}", f.target.connection());
+    }
+}
+
+/// Search the LAN for instruments and print their connection strings.
+fn list_network() {
+    use ownoscope_instruments::lan;
+    println!("searching the LAN for {} s (mDNS, VXI-11 broadcast) …", lan::SEARCH.as_secs());
+    let found = lan::search(&lan::Options::lan(lan::SEARCH));
+    if found.is_empty() {
+        println!("no instrument found on the LAN");
+    }
+    for f in &found {
+        let who = match (&f.identity, &f.name) {
+            (Some(id), _) => [id.maker.as_str(), id.model.as_str(), id.serial.as_str()]
+                .iter()
+                .filter(|s| !s.is_empty())
+                .copied()
+                .collect::<Vec<_>>()
+                .join(" "),
+            (None, Some(name)) => name.clone(),
+            (None, None) => "unknown instrument".into(),
+        };
+        println!("{}  {who} ({})", f.address.connection(), f.how.label());
+    }
+}
+
+/// Open a scope through its driver without the window, as the window would, and take
+/// one capture. False when that failed.
+fn probe(want: Option<&str>, download: bool) -> bool {
+    use ownoscope_instruments::registry::{self, Fit};
+    use std::sync::{Arc, Mutex};
+    let clock: Arc<dyn ownoscope_instruments::clock::Clock> = Arc::new(ownoscope_instruments::clock::System);
+    if want == Some("demo") {
+        let scene = Arc::new(Mutex::new(demo::Scene::default()));
+        return take_one(Box::new(demo::scope::DemoScope::new(scene, clock)));
+    }
+    let (found, trouble) = devices::search(want, clock.clone());
+    if let Some(why) = trouble {
+        println!("FAILED: {why}");
+        return false;
+    }
+    let all = devices::registry().candidates(&found);
+    let fitting: Vec<_> = all
+        .into_iter()
+        .map(|c| {
+            let fit = want.map_or(Fit::Yes, |w| registry::fit(w, &c));
+            (c, fit)
+        })
+        .filter(|(_, fit)| *fit != Fit::No)
+        .collect();
+    if fitting.is_empty() {
+        println!("no scope found{}", want.map(|w| format!(" for {w}")).unwrap_or_default());
+        return false;
+    }
+    for (candidate, fit) in fitting {
+        println!("found: {} ({})", candidate.label, candidate.connection);
+        let open = || devices::open(candidate.clone(), devices::env(|l| println!("{l}"), clock.clone()), None);
+        let mut got = open();
+        if let Ok(devices::Got::NeedFirmware(request)) = &got {
+            if !download {
+                println!(
+                    "{} needs {}, not downloaded yet; add --download-firmware to fetch it from {}",
+                    candidate.label, request.name, request.url
+                );
+                return false;
             }
-            let bitstream = bitstream.ok_or(
-                "the FPGA firmware has not been downloaded yet; add --download-firmware \
-                 to fetch OWON's image from github.com/florentbr/OWON-VDS1022",
-            )?;
-            d.upload_fpga(&bitstream)?;
-        }
-        Ok(d)
-    });
-    match res {
-        Ok(mut d) => {
-            println!("OK: board {} serial {}", d.dev.version, d.dev.serial);
-            let st = settings::Settings::default();
-            if let Err(e) = d.configure(&st) {
-                println!("configure failed: {e}");
-                return;
-            }
-            d.verbose = false;
-            for n in 0..40 {
-                std::thread::sleep(std::time::Duration::from_millis(60));
-                match d.get_data([true, true]) {
-                    Ok(Some(b)) => {
-                        for (c, blk) in b.iter().enumerate() {
-                            if let Some(blk) = blk {
-                                let mn = blk.samples.iter().min().unwrap();
-                                let mx = blk.samples.iter().max().unwrap();
-                                println!(
-                                    "try {n}: CH{} {} samples min {mn} max {mx} hwfreq {:?}",
-                                    c + 1,
-                                    blk.samples.len(),
-                                    blk.freq
-                                );
-                            }
-                        }
-                        break;
-                    }
-                    Ok(None) => {}
-                    Err(e) => {
-                        println!("get_data error: {e}");
-                        break;
-                    }
+            match firmware::download(request) {
+                Ok(path) => println!("firmware saved to {}", path.display()),
+                Err(e) => {
+                    println!("FAILED: {e}");
+                    return false;
                 }
             }
+            got = open();
         }
-        Err(e) => println!("FAILED: {e}"),
+        match got {
+            Ok(devices::Got::Ready(scope)) => {
+                let id = scope.identity();
+                if let Fit::Serial(serial) = &fit
+                    && id.serial != *serial
+                {
+                    println!("{} is not the scope asked for", registry::named(&candidate, &id.serial));
+                    continue;
+                }
+                println!("connection: {}", registry::named(&candidate, &id.serial));
+                return take_one(scope);
+            }
+            Ok(devices::Got::NeedFirmware(request)) => println!("FAILED: {} is still missing", request.name),
+            Ok(devices::Got::Reconnect(back, _)) => {
+                println!("the scope restarts as {:04x}:{:04x}; probe again", back.vendor, back.product)
+            }
+            Err(e) => println!("FAILED: {e}"),
+        }
+        return false;
     }
+    false
+}
+
+/// Set an open scope up as the window starts and print one capture.
+fn take_one(mut scope: Box<dyn ownoscope_instruments::scope::Scope>) -> bool {
+    use ownoscope_instruments::scope::{Acquisition, Event};
+    let id = scope.identity().clone();
+    let parts = [("serial ", &id.serial), ("board ", &id.hardware), ("firmware ", &id.firmware)];
+    let known = parts.iter().filter(|(_, v)| !v.is_empty()).map(|(k, v)| format!(" · {k}{v}"));
+    println!("OK: {} {}{}", id.maker, id.model, known.collect::<String>());
+    let st = settings::Settings::default();
+    let started = scope.apply(&setup::setup(&st)).and_then(|_| scope.start(Acquisition::Triggered));
+    if let Err(e) = started {
+        println!("setting up failed: {e}");
+        return false;
+    }
+    for _ in 0..40 {
+        match scope.poll(std::time::Duration::from_millis(60)) {
+            Ok(Event::Capture(c)) => {
+                println!(
+                    "capture at {}S/s, trigger at sample {:.0}",
+                    settings::fmt_si(c.sample_rate, ""),
+                    c.trigger_at
+                );
+                for (n, samples) in c.channels.iter().enumerate() {
+                    let Some(samples) = samples else { continue };
+                    let (lo, hi) = samples.raw.iter().fold((i16::MAX, i16::MIN), |(a, b), &x| (a.min(x), b.max(x)));
+                    let count = c.frequency.get(n).copied().flatten();
+                    println!(
+                        "CH{}: {} samples, {} to {} ({} to {}){}",
+                        n + 1,
+                        samples.len(),
+                        lo,
+                        hi,
+                        settings::fmt_si(lo as f64 * samples.volts_per_step + samples.volts_at_zero, "V"),
+                        settings::fmt_si(hi as f64 * samples.volts_per_step + samples.volts_at_zero, "V"),
+                        count.map(|f| format!(", counter {}", settings::fmt_si(f, "Hz"))).unwrap_or_default()
+                    );
+                }
+                let _ = scope.stop();
+                return true;
+            }
+            Ok(_) => {}
+            Err(e) => {
+                println!("capture failed: {e}");
+                return false;
+            }
+        }
+    }
+    println!("no capture within the time");
+    false
 }

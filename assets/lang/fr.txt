@@ -259,8 +259,8 @@ Annuler
 Cancel auto set
 Annuler le réglage auto
 
-Capture history: one back / forth
-Historique : reculer / avancer
+Scrollback: one capture back / forth
+Retour en arrière : une acquisition en arrière / en avant
 
 Capture now without waiting for the trigger (F)
 Acquérir maintenant sans attendre le déclenchement (F)
@@ -315,9 +315,6 @@ Effacer toutes les statistiques
 
 Close
 Fermer
-
-Close and reopen the USB connection
-Fermer et rouvrir la liaison USB
 
 Close the {}
 Fermer : {}
@@ -916,8 +913,6 @@ Moyenne, minimum et maximum de chaque mesure sur les acquisitions de chaque lign
 Measure between them
 Mesurer entre eux
 
-Middle of the signal
-Milieu du signal
 
 Middle of the signal on screen
 Milieu du signal à l'écran
@@ -1045,8 +1040,8 @@ Trames impaires
 Of the loudest the program can play; the system's volume comes on top
 Du plus fort que le programme peut jouer ; le volume du système s'y ajoute
 
-Of the strongest tone in the capture on screen
-De la raie la plus forte de l'acquisition à l'écran
+Of the strongest tone in the capture on screen. Drag its box out of the way; a double click puts it back
+De la raie la plus forte de l'acquisition à l'écran. Son cadre se déplace en le faisant glisser ; un double clic le remet en place
 
 Off
 Arrêt
@@ -1621,8 +1616,8 @@ L'oscilloscope est arrêté.
 The scope is stopped: nothing is logged.
 L'oscilloscope est arrêté : rien n'est enregistré.
 
-The scope needs an FPGA firmware image each time it is powered on. The image is OWON's and is not included in OWNO Scope. It can be downloaded once from FlorentBR's OWON-VDS1022 repository on GitHub and is then kept on this computer.
-L'oscilloscope a besoin d'une image de micrologiciel FPGA à chaque mise sous tension. L'image appartient à OWON et n'est pas incluse dans OWNO Scope. Elle peut être téléchargée une fois du dépôt OWON-VDS1022 de FlorentBR sur GitHub et reste ensuite sur cet ordinateur.
+The scope needs a firmware file that is not included in OWNO Scope: it belongs to the scope's maker. It can be downloaded once from the address below and is then kept on this computer.
+L'oscilloscope a besoin d'un fichier de micrologiciel qui n'est pas inclus dans OWNO Scope : il appartient au fabricant de l'oscilloscope. Il peut être téléchargé une fois depuis l'adresse ci-dessous et reste ensuite sur cet ordinateur.
 
 The screen is dark already
 L'écran est déjà sombre
@@ -2306,8 +2301,8 @@ The system's choice
 Le choix du système
 Theme
 Thème
-Theme, accent colour, density, size, language and folder
-Thème, couleur d'accent, densité, taille, langue et dossier
+Theme, accent colour, density, size, language, folder and the parts shown
+Thème, couleur d'accent, densité, taille, langue, dossier et parties affichées
 Tools
 Outils
 Use the system's choice
@@ -2576,14 +2571,12 @@ Glisser pour tourner, Maj-glisser ou bouton droit pour déplacer, molette pour z
 All
 Tout
 
-Always-on scrollback
-Retour en arrière permanent
 
 Back to live
 Revenir au direct
 
-Drag along the strip to look back; the scope goes on
-Faire glisser sur la bande pour revenir en arrière ; l’oscilloscope continue
+Drag along the strip to look back; the scope goes on. Shift+drag or drag with the right button to zoom in on a stretch
+Faire glisser sur la bande pour revenir en arrière ; l’oscilloscope continue. Maj + glisser ou glisser avec le bouton droit pour zoomer sur un tronçon
 
 Looking back
 Retour
@@ -2756,8 +2749,6 @@ Chercher des fronts, impulsions, runts ou mesures inhabituelles dans ce qui est 
 First capture
 Première acquisition
 
-Keeps the signal between captures too. At 5 ms/div and slower it is then read without gaps and triggered by the program, and the multi port gives no trigger pulses. Off: only captures are kept.
-Garde aussi le signal entre les acquisitions. À 5 ms/div et plus lent, il est alors lu sans interruption et déclenché par le programme, et le port multi ne donne pas d’impulsions de déclenchement. Désactivé : seules les acquisitions sont gardées.
 
 Last capture
 Dernière acquisition
@@ -2824,3 +2815,204 @@ Des courbes lisses entre les échantillons. Sur les fronts très rapides, elles 
 
 Straight lines from sample to sample
 Des droites d’un échantillon à l’autre
+
+Any scope
+N'importe quel oscilloscope
+
+The scope's record fills {} % of the screen
+L'enregistrement de l'oscilloscope remplit {} % de l'écran
+
+{} · no driver
+{} · pas de pilote
+
+Which scope to open. Type an address and press Enter: a host on the LAN (its transport is tried), host:port for a raw socket, a VISA name or a connection string; or pick one from the list
+Quel oscilloscope ouvrir. Tapez une adresse et appuyez sur Entrée : un hôte du réseau local (son transport est essayé), hôte:port pour un socket brut, un nom VISA ou une chaîne de connexion ; ou choisissez-en un dans la liste
+
+That address is too long to keep.
+Cette adresse est trop longue pour être gardée.
+
+Looking on the LAN…
+Recherche sur le réseau local…
+
+Search the LAN
+Chercher sur le réseau local
+
+Look for instruments that announce themselves (mDNS, VXI-11, LXI)
+Chercher les instruments qui s'annoncent (mDNS, VXI-11, LXI)
+
+Nothing found: type its address
+Rien trouvé : tapez son adresse
+
+{} found, in the list
+{} trouvé(s), dans la liste
+
+Close the connection to the scope and open it again
+Fermer la connexion à l'oscilloscope et la rouvrir
+
+slow: {} s per capture
+lent : {} s par acquisition
+
+Connecting to {}…
+Connexion à {}…
+
+Sliders
+Curseurs
+Follow the pointer
+Suivent le pointeur
+Half speed
+Demi-vitesse
+Fine
+Fin
+Level on the signal, in per cent of its swing from the middle (±100 % at its two levels): 50 %, then 0 % (the middle), then −50 %
+Niveau sur le signal, en pour cent de son amplitude depuis le milieu (±100 % à ses deux niveaux) : 50 %, puis 0 % (le milieu), puis −50 %
+Ctrl ← →
+Ctrl ← →
+Without time cursors: trigger position
+Sans curseurs de temps : position du déclenchement
+Ctrl PgUp PgDn
+Ctrl PgPréc PgSuiv
+Trigger level up / down; with Shift ten times as far
+Niveau de déclenchement plus haut / plus bas ; avec Maj dix fois plus loin
+Ctrl 1  2
+Ctrl 1  2
+Trigger source CH1 / CH2
+Source de déclenchement CH1 / CH2
+The frequency counter, over a gate of 1 s
+Le fréquencemètre, sur une porte de 1 s
+
+Logarithmic frequency axis
+Axe des fréquences logarithmique
+Decades of equal width, from the first frequency above zero
+Décades de même largeur, depuis la première fréquence au-dessus de zéro
+
+Noise floor line
+Ligne du plancher de bruit
+
+The level of a frequency that holds only noise in the spectrum shown: the middle of all levels
+Le niveau d'une fréquence qui ne contient que du bruit dans le spectre affiché : le milieu de tous les niveaux
+
+noise floor {}
+plancher de bruit {}
+
+Labels
+Étiquettes
+
+The value in hexadecimal
+La valeur en hexadécimal
+
+The character, where it is one
+Le caractère, quand c'en est un
+
+Settings panel
+Panneau des réglages
+
+Channels, timebase and trigger at the right
+Voies, base de temps et déclenchement à droite
+
+Tool icons
+Icônes des outils
+
+The column of tools at the left; the Tools menu has them too
+La colonne d'outils à gauche ; le menu Outils les a aussi
+
+Measurements
+Mesures
+
+The readings and the delay below the screen
+Les mesures et le retard sous l'écran
+
+Scrollback strip
+Bande du retour en arrière
+
+Hidden, the scrollback still keeps what it is set to
+Masquée, le retour en arrière garde toujours ce qui est réglé
+
+Readout at the pointer
+Valeurs au pointeur
+
+Time and levels beside the mouse pointer
+Temps et niveaux à côté du pointeur
+
+The top bar stays: its Tools menu and Settings bring back what is hidden.
+La barre du haut reste : son menu Outils et les Préférences rendent ce qui est masqué.
+
+Parts of the window
+Parties de la fenêtre
+
+Keep
+Garder
+
+Captures only
+Acquisitions seulement
+
+Nothing
+Rien
+
+The signal between captures too, and the moving trace of roll mode. At 5 ms/div and slower it is read without gaps and triggered by the program, and the multi port gives no trigger pulses.
+Aussi le signal entre les acquisitions, et la trace du mode défilant. À 5 ms/div et plus lent, il est lu sans interruption et déclenché par le programme, et le port multi ne donne pas d’impulsions de déclenchement.
+
+Only the captures: the trace of roll mode, which is no capture, is not kept. The scope's own trigger and the multi port's pulses at every speed.
+Seulement les acquisitions : la trace du mode défilant, qui n’en est pas une, n’est pas gardée. Le déclenchement de l’oscilloscope et les impulsions du port multi à toute vitesse.
+
+No scrollback: no strip, nothing to step back through or search, no memory taken. The mask test, logger and statistics still count every capture.
+Pas de retour en arrière : pas de bande, rien à parcourir ni à chercher, aucune mémoire prise. Le test de masque, l’enregistreur et les statistiques comptent toujours chaque acquisition.
+
+The moving trace of roll mode is not kept: the scrollback keeps captures only.
+La trace du mode défilant n’est pas gardée : le retour en arrière ne garde que les acquisitions.
+
+Keep everything
+Tout garder
+
+Preferences → Scrollback
+Préférences → Retour en arrière
+
+Wheel
+Molette
+
+Shift wheel
+Maj molette
+
+Ctrl wheel
+Ctrl molette
+
+Over the screen: time/div
+Sur l’écran : temps/div
+
+Over the screen: volts/div of the trace nearest the pointer
+Sur l’écran : volts/div de la trace la plus proche du pointeur
+
+Over the screen: trigger position
+Sur l’écran : position du déclenchement
+
+Shift PgUp PgDn
+Maj Page préc. suiv.
+
+Scrollback: a screen's width back / forth
+Retour en arrière : une largeur d’écran en arrière / en avant
+
+End
+Fin
+
+Scrollback: to the oldest kept
+Retour en arrière : au plus ancien gardé
+
+Home  Esc
+Origine  Échap
+
+Home or Esc
+Origine ou Échap
+
+Always on top: keep this window above the others
+Toujours au premier plan : garder cette fenêtre au-dessus des autres
+
+Wayland does not let a program keep its window on top: use the window's own menu (Alt+Space)
+Wayland ne laisse pas un programme garder sa fenêtre au premier plan : utilisez le menu de la fenêtre (Alt+Espace)
+
+Run and auto set
+Marche et réglage auto
+
+Run starts in Auto
+Marche passe en Auto
+
+Run (its button or the space bar) sets the trigger mode to Auto, so that it is seen that captures come. Switched off, Run keeps Normal or Single.
+Marche (son bouton ou la barre d'espace) met le mode de déclenchement sur Auto, pour qu'on voie que les acquisitions arrivent. Désactivé, Marche garde Normal ou Monocoup.

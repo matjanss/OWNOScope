@@ -8,16 +8,16 @@ impl OscApp {
     pub(super) fn pick_firmware(&mut self) {
         if let Some(p) = rfd::FileDialog::new().add_filter("FPGA bitstream", &["bin"]).pick_file() {
             self.s.firmware_override = Some(p);
-            *self.shared.firmware.lock().unwrap() = self.s.firmware_override.clone();
+            self.core().send(Command::Firmware(self.s.firmware_override.clone()));
         }
     }
 
-    pub(super) fn start_download(&mut self, generation: u32, ctx: &egui::Context) {
+    pub(super) fn start_download(&mut self, request: firmware::Request, ctx: &egui::Context) {
         let (tx, rx) = mpsc::channel();
         let ctx = ctx.clone();
-        self.shared.log(format!("downloading the firmware for board generation {generation}"));
+        self.core().log(format!("downloading {} from {}", request.name, request.url));
         std::thread::spawn(move || {
-            let _ = tx.send(firmware::download(generation));
+            let _ = tx.send(firmware::download(&request));
             ctx.request_repaint();
         });
         self.download = Some(rx);
@@ -34,9 +34,9 @@ impl OscApp {
         self.download = None;
         match result {
             // The acquisition thread notices the file and connects by itself.
-            Ok(path) => self.shared.log(format!("firmware saved to {}", path.display())),
+            Ok(path) => self.core().log(format!("firmware saved to {}", path.display())),
             Err(e) => {
-                self.shared.log(e.clone());
+                self.core().log(e.clone());
                 self.download_error = Some(e);
             }
         }
@@ -45,7 +45,7 @@ impl OscApp {
     /// Ask before downloading anything.
     pub(super) fn firmware_dialog(&mut self, ctx: &egui::Context) {
         self.poll_download();
-        let Status::NeedFirmware(generation) = *self.shared.status.lock().unwrap() else {
+        let Status::NeedFirmware(request) = self.status() else {
             self.firmware_dismissed = false;
             self.download_error = None;
             return;
@@ -53,23 +53,22 @@ impl OscApp {
         if self.firmware_dismissed {
             return;
         }
-        let Some(img) = firmware::image(generation) else { return };
         let busy = self.download.is_some();
         let (mut download, mut choose, mut cancel) = (false, false, false);
         let pal = self.ui_pal();
         let modal =
             ui_kit::dialog(ctx, egui::Id::unique("firmware"), 520.0, tr("Download the scope's firmware?"), |ui| {
-                ui.label(tr("The scope needs an FPGA firmware image each time it is powered on. The image is \
-                 OWON's and is not included in OWNO Scope. It can be downloaded once from \
-                 FlorentBR's OWON-VDS1022 repository on GitHub and is then kept on this computer."));
+                ui.label(tr("The scope needs a firmware file that is not included in OWNO Scope: it belongs to \
+                 the scope's maker. It can be downloaded once from the address below and is then kept on \
+                 this computer."));
                 ui.add_space(6.0);
                 ui_kit::group(ui, pal, |ui| {
                     ui_kit::form(ui, "fwinfo", |ui| {
                         ui_kit::name(ui, pal, tr("File"));
-                        ui.label(format!("{} ({} kB)", img.name, img.size.div_ceil(1000)));
+                        ui.label(format!("{} ({} kB)", request.name, request.size.div_ceil(1000)));
                         ui.end_row();
                         ui_kit::name(ui, pal, tr("From"));
-                        ui.hyperlink_to("github.com/florentbr/OWON-VDS1022", img.url()).on_hover_text(img.url());
+                        ui.hyperlink_to(short_address(&request.url), &request.url).on_hover_text(&request.url);
                         ui.end_row();
                         if let Some(dir) = firmware::cache_dir() {
                             ui_kit::name(ui, pal, tr("Saved in"));
@@ -99,7 +98,7 @@ impl OscApp {
                 });
             });
         if download {
-            self.start_download(generation, ctx);
+            self.start_download(request, ctx);
         }
         if choose {
             self.pick_firmware();
@@ -107,5 +106,24 @@ impl OscApp {
         if cancel || modal.should_close() {
             self.firmware_dismissed = true;
         }
+    }
+}
+
+/// The start of an address, as far as it says whose it is:
+/// `raw.githubusercontent.com/florentbr/OWON-VDS1022` for a file deep in that repository.
+fn short_address(url: &str) -> String {
+    let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
+    rest.split('/').take(3).collect::<Vec<_>>().join("/")
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn addresses_are_shortened_to_whose_they_are() {
+        assert_eq!(
+            super::short_address("https://raw.githubusercontent.com/florentbr/OWON-VDS1022/a21cee/fwr/V5.bin"),
+            "raw.githubusercontent.com/florentbr/OWON-VDS1022"
+        );
+        assert_eq!(super::short_address("https://example.com/x.bin"), "example.com/x.bin");
     }
 }

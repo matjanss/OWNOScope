@@ -71,7 +71,7 @@ impl OscApp {
         let moving = matches!(self.drag, Some(Drag::Zoom(_) | Drag::Area(_)));
         // Not in a saved picture of the window, wherever the pointer happens to rest.
         let pointed = resp.hover_pos().filter(|p| !moving && plot.contains(*p));
-        if let Some(p) = pointed.filter(|_| self.screenshot.is_none()) {
+        if let Some(p) = pointed.filter(|_| self.screenshot.is_none() && self.s.parts.pointer) {
             let pane = &panes[panes::at(&panes, p)];
             let t = x_to_t(pane, p.x);
             // How far down from the centre, in divisions.
@@ -103,10 +103,13 @@ impl OscApp {
         {
             // A level belongs to its channel's pane, and reaches a division beyond
             // the pane's top and bottom.
+            // Markers move in steps of a tenth of a division.
+            let tenth = |div: f64| (div * 10.0).round() / 10.0;
             let level = |c: usize| {
                 let pane = &panes[panes::of_channel(&panes, c)];
                 let y = p.y.clamp(pane.plot.top() - pane.div_h(), pane.plot.bottom() + pane.div_h());
-                y_to_v(pane, c, y)
+                let per_div = st.ch[c].vdiv();
+                tenth(y_to_v(pane, c, y) / per_div) * per_div
             };
             let ts = st.trigger.source;
             let cy = held.plot.center().y;
@@ -114,13 +117,15 @@ impl OscApp {
             match d {
                 Drag::Offset(c) => {
                     let pane = &panes[panes::of_channel(&panes, c)];
-                    st.ch[c].offset_div = (((pane.plot.center().y - p.y) / pane.div_h()) as f64).clamp(-4.0, 4.0);
+                    st.ch[c].offset_div = tenth(((pane.plot.center().y - p.y) / pane.div_h()) as f64).clamp(-4.0, 4.0);
                 }
                 Drag::TrigLevel => st.trigger.level = level(ts),
                 Drag::TrigLevel2 => st.trigger.level2 = level(ts),
                 Drag::TrigSecond => st.trigger.second.level = level(1 - ts),
                 Drag::TrigPos => {
-                    st.hpos = (((p.x - held.plot.left()) / held.plot.width()) as f64).clamp(0.0, 1.0);
+                    // A hundredth of the width is a tenth of a division.
+                    let at = ((p.x - held.plot.left()) / held.plot.width()) as f64;
+                    st.hpos = ((at * 100.0).round() / 100.0).clamp(0.0, 1.0);
                 }
                 Drag::Zoom(from_middle) => {
                     let middle = p - from_middle;
@@ -143,7 +148,7 @@ impl OscApp {
                         (((pane.plot.center().y - y) / pane.div_h()) as f64 - cursor_offset) * cursor_per_div;
                 }
                 // Dragged on the spectrum, never on this screen.
-                Drag::CursorF(_) | Drag::Spectrum(_) => {}
+                Drag::CursorF(_) | Drag::Spectrum(_) | Drag::Readings(_) => {}
             }
         }
         if resp.drag_stopped() {
@@ -185,17 +190,56 @@ impl OscApp {
             if let Some(icon) = icon {
                 ui.ctx().set_cursor_icon(icon);
             }
-            // Mouse wheel over the screen changes time/div.
-            let dy = ui.input(|i| i.smooth_scroll_delta().y);
-            self.scroll_acc += dy;
-            if self.scroll_acc.abs() > 40.0 {
-                let st = &mut self.s.settings;
-                if self.scroll_acc > 0.0 && st.tdiv_idx > 0 {
-                    st.tdiv_idx -= 1;
-                } else if self.scroll_acc < 0.0 && st.tdiv_idx + 1 < TDIV.len() {
-                    st.tdiv_idx += 1;
+            // The wheel over the screen: time/div; with Shift the volts/div of the
+            // trace nearest the pointer; with Ctrl (⌘) the trigger position.
+            if let Some((turn, held)) = ui_kit::wheel_turn(ui) {
+                let k = panes::at(&panes, p);
+                let pane = &panes[k];
+                let wheel = match (held.shift, held.command) {
+                    (true, _) => Wheel::Volts(self.nearest_trace(pane, x_to_t(pane, p.x), p.y, &v_to_y)),
+                    (false, true) => Wheel::Position,
+                    (false, false) => Wheel::Time,
+                };
+                self.turn_wheel(wheel, turn);
+            }
+        }
+    }
+
+    /// The channel whose trace passes nearest the pointer at time `t` in a pane (its
+    /// zero line where there is no trace); CH1 when neither is on there.
+    fn nearest_trace(&self, pane: &Pane, t: f64, y: f32, v_to_y: &dyn Fn(&Pane, usize, f64) -> f32) -> usize {
+        let st = self.st();
+        let distance = |c: usize| {
+            let level = self.frame.as_ref().and_then(|f| f.value_at(f.ch[c].as_ref()?, t)).unwrap_or(0.0);
+            (v_to_y(pane, c, level) - y).abs()
+        };
+        (0..2).filter(|&c| st.ch[c].on && pane.ch[c]).min_by(|&a, &b| distance(a).total_cmp(&distance(b))).unwrap_or(0)
+    }
+
+    /// Whole notches of the wheel, gathered while the same thing is turned.
+    fn turn_wheel(&mut self, wheel: Wheel, turn: f32) {
+        if self.wheel.0 != wheel {
+            self.wheel = (wheel, 0.0);
+        }
+        self.wheel.1 += turn;
+        // A touchpad's small nudges add up to a notch.
+        while self.wheel.1.abs() >= 1.0 {
+            let way = self.wheel.1.signum();
+            self.wheel.1 -= way;
+            // Turned away from the user: faster time/div, a larger trace, the trigger
+            // point to the right.
+            let st = &mut self.s.settings;
+            match wheel {
+                Wheel::Time => st.tdiv_idx = st.tdiv_idx.saturating_add_signed(-way as isize).min(TDIV.len() - 1),
+                Wheel::Volts(c) => {
+                    let ch = &mut st.ch[c];
+                    ch.vdiv_idx = ch.vdiv_idx.saturating_add_signed(-way as isize).min(VDIV.len() - 1);
                 }
-                self.scroll_acc = 0.0;
+                Wheel::Position => {
+                    // In hundredths of the width, as the trigger position is set.
+                    let hundredths = (st.hpos * 100.0).round() + 2.0 * way as f64;
+                    st.hpos = (hundredths / 100.0).clamp(0.0, 1.0);
+                }
             }
         }
     }
@@ -494,13 +538,16 @@ impl OscApp {
         // The timebase, and the time at the middle of the screen from the trigger.
         let mut right = vec![
             (format!("{}/div{how}", fmt_knob(st.tdiv(), "s")), pal.ink2),
-            (fmt_si((st.t_left() + st.t_right()) / 2.0, "s"), pal.ink2),
+            (fmt_steady((st.t_left() + st.t_right()) / 2.0, "s"), pal.ink2),
         ];
+        // Numbers that change are padded (monospace), so that the boxes to their left
+        // stay put while they do.
         if let Some((i, n)) = self.mark_place().filter(|_| self.scroll.is_some() || !st.running) {
-            right.insert(0, (fill(tr("Capture {} of {}"), &[&(i + 1), &n]), pal.demo));
+            let width = n.to_string().len();
+            right.insert(0, (fill(tr("Capture {} of {}"), &[&format!("{:>width$}", i + 1), &n]), pal.demo));
         }
         if let Some(back) = self.scrolled_back() {
-            right.insert(0, (fill(tr("{} back"), &[&super::trend::span_text(back)]), pal.demo));
+            right.insert(0, (fill(tr("{} back"), &[&format!("{:>8}", super::trend::span_text(back))]), pal.demo));
         }
 
         let room = painter.with_clip_rect(plot);
@@ -543,6 +590,15 @@ impl OscApp {
         };
         if self.frame.as_ref().is_some_and(|f| f.source == SourceKind::Demo) {
             warn(tr("DEMO SIGNAL"), pal.demo, pal.marker_text);
+        }
+        // A scope whose record is shorter than the screen leaves part of it empty.
+        if let Some(f) = self.frame.as_ref().filter(|f| f.source == SourceKind::Scope && !f.rolling) {
+            let covered = f.screen_covered();
+            if covered < 0.95 {
+                let text =
+                    fill(tr("The scope's record fills {} % of the screen"), &[&format!("{:.0}", covered * 100.0)]);
+                warn(&text, pal.demo, pal.marker_text);
+            }
         }
         for c in 0..2 {
             if self.analysis.clipped[c] {
@@ -1131,4 +1187,15 @@ mod readout_tests {
         assert_eq!(steady(Some(-0.00001), 1.0, "V", false), "  0.000 V");
         assert_eq!(steady(Some(0.5), 0.2, "V", true), " +500.0 mV");
     }
+}
+
+/// What the wheel over the screen changes.
+#[derive(Clone, Copy, PartialEq, Debug, Default)]
+pub(super) enum Wheel {
+    #[default]
+    Time,
+    /// The volts/div of a channel.
+    Volts(usize),
+    /// The trigger position, a fifth of a division a notch.
+    Position,
 }

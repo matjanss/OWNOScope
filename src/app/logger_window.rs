@@ -24,7 +24,7 @@ impl OscApp {
         match Logger::start(&self.s.log, self.s.math, file) {
             Ok(log) => {
                 self.log_shown = 0;
-                *self.shared.logger.lock().unwrap() = Some(log);
+                self.core().send(Command::Logger(LoggerCommand::Start(Box::new(log))));
                 self.logging = true;
                 self.awake = match Awake::new(Keep::Computer) {
                     Ok(a) => Some(a),
@@ -42,15 +42,12 @@ impl OscApp {
     pub(super) fn record_to(&mut self, path: PathBuf) {
         // The capture thread must have the settings shown.
         self.push_settings();
-        *self.shared.record.lock().unwrap() = RecordState::Start(path, None);
+        self.core().send(Command::Record(RecordState::Start(path, None)));
     }
 
     /// Whether every sample is being recorded.
     pub(super) fn recording(&self) -> bool {
-        matches!(
-            *self.shared.record.lock().unwrap(),
-            RecordState::Start(..) | RecordState::Running(_) | RecordState::Stop
-        )
+        matches!(self.core().record(), RecordState::Start(..) | RecordState::Running(_) | RecordState::Stop)
     }
 
     /// Keep the computer awake while a recording runs.
@@ -64,21 +61,16 @@ impl OscApp {
 
     /// End the log; its rows stay to be looked at and saved.
     pub(super) fn stop_log(&mut self) {
-        if let Some(log) = self.shared.logger.lock().unwrap().as_mut() {
-            log.close();
-        }
+        self.core().send(Command::Logger(LoggerCommand::Close));
         self.logging = false;
-        self.shared.log_running.store(false, Ordering::Relaxed);
         self.awake = None;
     }
 
     pub(super) fn logger_window(&mut self, ctx: &egui::Context) {
-        self.shared.log_running.store(self.logging, Ordering::Relaxed);
+        self.core().send(Command::Logger(LoggerCommand::Running(self.logging)));
         let gate = self.gate().map(|_| self.span());
-        if self.logging
-            && let Some(log) = self.shared.logger.lock().unwrap().as_mut()
-        {
-            log.span = gate;
+        if self.logging && self.core().logger().read().as_ref().is_some_and(|log| log.span != gate) {
+            self.core().send(Command::Logger(LoggerCommand::Span(gate)));
         }
         if !self.show_logger {
             return;
@@ -97,7 +89,7 @@ impl OscApp {
         let pal = self.screen_pal();
         let ui_pal = self.ui_pal();
         let sleeping = self.logging && self.awake.as_mut().is_none_or(|a| !a.holds());
-        let record = self.shared.record.lock().unwrap().clone();
+        let record = self.core().record();
         let rate = self.s.settings.sample_rate();
         let running = self.s.settings.running && self.opened.is_none();
         let (mut tape, mut end_tape) = (false, false);
@@ -191,7 +183,8 @@ impl OscApp {
                 });
             };
             ui_kit::group(ui, ui_pal, what);
-            let guard = self.shared.logger.lock().unwrap();
+            let core = self.core().clone();
+            let guard = core.logger().read();
             let Some(log) = guard.as_ref() else {
                 ui.label(
                     RichText::new(tr("Mean, lowest and highest of each reading over the captures of every row. \
@@ -282,7 +275,7 @@ impl OscApp {
             self.record_to(path);
         }
         if end_tape {
-            *self.shared.record.lock().unwrap() = RecordState::Stop;
+            self.core().send(Command::Record(RecordState::Stop));
         }
     }
 }

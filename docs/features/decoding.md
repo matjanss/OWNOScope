@@ -46,6 +46,13 @@ changed, which keeps noise from making extra edges. **Show logic trace** draws w
 decoder sees, with the thresholds as dashed lines: look at it first when results are
 wrong.
 
+**Labels** says how the boxes on the trace show a byte: **Hex**, **Text** (the
+character; `\r`, `\n`, and `\xA5` for one that is not printable) or **Both** (the
+default). With both, UART and SPI boxes show the character below the hex, the others
+(I2C, CAN, LIN, 1-Wire and the like, whose second line holds the acknowledge or a note)
+`41 A` on one line. Bytes that are not characters stay in hex. The list and the CSV
+always have both columns.
+
 ## UART
 
 !["Hello!" at 9600 baud, 8N1, from the test generator.](../images/decode-uart.png)

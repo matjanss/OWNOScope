@@ -26,7 +26,8 @@ that talks to the scope.
 
 | Option | Effect |
 | --- | --- |
-| `--probe` | Open the scope, load its firmware, take one capture and print the USB conversation. Add `--download-firmware` to fetch the firmware if it is missing |
+| `--list-devices` | The scopes found, each with its connection string (`owon-vds:usb` for any VDS1022; add `:<serial>` for one of them), and `demo` and `sound`. With `--network` also the SCPI instruments [found on the LAN](remote-control.md#finding-instruments-on-the-lan) |
+| `--probe [connection]` | Open the scope (the first found, or the one the connection string names, or `demo`) as the window would, load its firmware, take one capture and print it with the conversation with the device. Add `--download-firmware` to fetch the firmware if it is missing. Fails with exit code 1 |
 | `--capture <file.csv>` | [Capture and print readings](#capture) |
 | `--record <file> --seconds <n>` | Write [every sample](../features/recording.md#recording-every-sample) to CSV or WAV; takes `--setup` and `--demo` |
 | `--autoset` | Run auto set and print the result; takes `--demo` |
@@ -36,6 +37,7 @@ that talks to the scope.
 | `--trigger-check` | With a signal on CH1: test the trigger at every timebase |
 | `--calibrate` | With nothing on the inputs: [calibrate the zero line](../features/maintenance.md#self-calibration). With `--factory`: go back to the factory values |
 | `--calibrate-gain <1\|2> <volts>` | With a known steady voltage on that channel: [set its amplification](../features/maintenance.md#amplification-from-a-known-voltage) |
+| `--scpi-query <address> <command>…` | Send SCPI commands to an instrument and print the answers, then its error queue ([details](remote-control.md#asking-another-instrument)) |
 | `--bench [name]` | Run the [bench tests](test-generator.md#bench-tests) |
 | `--siggen "<commands>"` | Send commands to the [test generator](test-generator.md), separated by `;` |
 | `--port <port>` | The test generator's serial port, for `--bench` and `--siggen` |

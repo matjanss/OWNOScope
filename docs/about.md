@@ -71,7 +71,16 @@ reports are welcome in the [issue tracker](https://github.com/matjanss/OWNOScope
 
 | Function | What is missing |
 | --- | --- |
+| [Choosing the scope](overview.md#the-status-pill) | One scope picked by its connection string opened, and another serial number refused. Noticing a scope being plugged in **not yet tried by unplugging it**; never tried with two scopes |
 | [Scrollback](features/history-testing.md#scrollback) | Reading without gaps checked with the test generator at 5, 20 and 200 ms/div and 1 s/div. Dragging the strip tried with simulated input only, and not run long enough to fill its memory with the scope |
+| [What the scrollback keeps](features/history-testing.md#what-is-kept) (everything, captures only, nothing) | Checked by automated tests (also that nothing is put on the timeline at all); the scrollback and roll bench cases passed with the scope keeping everything |
+| [Moving about the scrollback](features/history-testing.md#moving-about) with the keys (Shift+PgUp/PgDn, End, Home, Esc) | Checked by automated tests on the demo signal; not yet tried by hand |
+| [Parts of the window hidden](overview.md#showing-less) | The window checked by automated tests with every part hidden; the preferences page looked at in a picture |
+| [The mouse wheel with Shift and Ctrl](overview.md#mouse) | Checked by automated tests with simulated wheel events; not yet with a real mouse or touchpad |
+| [Always on top](overview.md#windows-of-their-own) | Checked by automated tests (the pin's switch). **Not seen working**: this computer runs Wayland, where it cannot work. Not tried on macOS, Windows or X11. The pin's place at the top right of a view's own window not yet looked at (pictures show the views inside the main window) |
+| [Run starting in Auto](features/triggers.md#basics) | Checked by automated tests (also switched off, and that Single is not affected); not yet tried by hand with the scope |
+| [The rail's strip and measurements icons](overview.md#showing-less) | Seen in a picture of the window; the switches are those of Preferences, checked by automated tests |
+| [Zooming the scrollback strip on a stretch](features/history-testing.md#scrollback) | Checked by automated tests; picking the stretch by dragging not yet tried by hand |
 | [Search over the scrollback](features/history-testing.md#search) | Checked by automated tests; not yet searched by hand over a long recording with the scope |
 | [Searching decoded frames](features/history-testing.md#decoded-frames) | With the scope and the test generator: a UART byte over a continuous recording and an I2C address in captures. The other decoders over stretches by automated tests of the protocol trigger and UART only |
 | [Charge counting](features/recording.md#charge-counting) | Checked against the test generator's voltages (165 mA through an imagined 10 Ω, within 1 %). Not tried with a real shunt, battery or meter, nor over hours |
@@ -89,6 +98,9 @@ reports are welcome in the [issue tracker](https://github.com/matjanss/OWNOScope
 | [Multi port outputs](features/triggers.md#multi-port) "Pass / fail" and "Level" | Output voltages not measured |
 | [Amplification calibration](features/maintenance.md#amplification-from-a-known-voltage) | Not checked against a meter |
 | [Sweep generators](features/bode.md#sweep-generators) Siglent SDG, JDS6600, sound output | Not tried with the devices; only the test generator is proven |
+| [SCPI client](advanced/remote-control.md#asking-another-instrument): raw socket, VXI-11, HiSLIP, [USBTMC](advanced/remote-control.md#usb-instruments); [finding instruments on the LAN](advanced/remote-control.md#finding-instruments-on-the-lan) | The raw socket tried against our own server, here and from a virtual machine; the raw socket and VXI-11 against a mock scope over a virtual machine's network, both ways (waveform blocks included). VXI-11, HiSLIP, the VXI-11 broadcast and the LXI page only against small servers in the automated tests, mDNS against an announcement on this computer; USBTMC only against a simulated instrument in the automated tests (its listing in the source picker only from made-up answers); **no real VXI-11, HiSLIP or USBTMC instrument tried** |
+| [Scopes on the network](advanced/network-instruments.md): the address box, the LAN search, the status | The mock SCPI scope opened from the window by its host alone (raw socket found after HiSLIP and VXI-11 refused), here and over a virtual machine's network both ways; a slow one (400 ms per answer) shown as slow; a host that does not answer, an unknown name and a refused port reported. Frequencies from the rate the scope took. **The LAN search from the window not tried against a real instrument** (none here answers) |
+| [Trigger keys](overview.md#keyboard), [slider speed](features/display.md#appearance-and-language), [logarithmic spectrum axis](features/spectrum.md#reading-the-spectrum) | Keys by automated tests, the axis seen in a picture with the demo signal; not yet tried by hand on the scope |
 | [Capture on the generator's sync](features/bode.md#options) | Not tried with a sync signal |
 | [CAN FD](features/decoding.md#can-and-can-fd) | Checked on a recorded capture of a real bus, not captured with this scope |
 | [USB full speed](features/decoding.md#usb) | Checked on a recorded capture of a real bus, not captured with this scope |

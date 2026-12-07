@@ -1,6 +1,7 @@
 //! The jitter window: the timing of one signal's edges over captures.
 
 use super::controls::channel_options;
+use super::counter_window::{Counted, VIEW_GATE};
 use super::tool_window::contents;
 use super::trend::histogram_chart;
 use super::*;
@@ -17,6 +18,8 @@ pub(super) struct JitterView {
     seen: u64,
     made_with: Option<(analysis::Comparable, usize, Slope)>,
     problem: Option<&'static str>,
+    /// The channel's frequency, counted over the same captures.
+    counted: Counted,
 }
 
 impl Default for JitterView {
@@ -29,6 +32,7 @@ impl Default for JitterView {
             seen: 0,
             made_with: None,
             problem: None,
+            counted: Counted::default(),
         }
     }
 }
@@ -56,7 +60,8 @@ impl OscApp {
             v.made_with = Some(with);
             v.restart();
         }
-        for f in new_captures(&self.shared, &newest, &mut self.jitter.seen) {
+        self.jitter.counted.collect(self.core.core(), Some(&newest), c, VIEW_GATE);
+        for f in new_captures(self.core.core(), &newest, &mut self.jitter.seen) {
             let v = &mut self.jitter;
             v.problem = match f.on_screen(c) {
                 Some((t0, d)) => v.jitter.add(d, t0, f.dt, v.slope, analysis::min_swing(&f.settings, c)).err(),
@@ -69,6 +74,7 @@ impl OscApp {
         if !self.show_jitter {
             self.jitter.restart();
             self.jitter.made_with = None;
+            self.jitter.counted.forget();
             return;
         }
         self.collect_jitter();
@@ -113,6 +119,10 @@ impl OscApp {
             if let Some(why) = v.problem {
                 ui.label(RichText::new(why).color(warning));
             }
+            ui.horizontal(|ui| {
+                ui_kit::name(ui, ui_pal, tr("Frequency"));
+                ui.monospace(v.counted.line()).on_hover_text(tr("The frequency counter, over a gate of 1 s"));
+            });
             ui_kit::group(ui, ui_pal, |ui| {
                 egui::Grid::new("jitter readings").num_columns(6).striped(true).spacing([12.0, 3.0]).show(ui, |ui| {
                     for title in ["", tr("Mean"), tr("RMS jitter"), tr("Peak to peak"), tr("Lowest"), tr("Count")] {

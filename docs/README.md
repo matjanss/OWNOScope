@@ -38,6 +38,7 @@ New to the program? Read [Installation](installation.md), then
 | --- | --- |
 | [Command line](advanced/command-line.md) | Every option, and working without the window |
 | [Remote control (SCPI)](advanced/remote-control.md) | Driving the scope from your own programs |
+| [Scopes on the network](advanced/network-instruments.md) | Opening a scope by its address on the LAN, a serial line or USBTMC; what the status says |
 | [AI agents (MCP)](advanced/mcp.md) | Letting an AI agent use the scope |
 | [Test signal generator](advanced/test-generator.md) | An ESP32 as a signal source, and the bench tests |
 

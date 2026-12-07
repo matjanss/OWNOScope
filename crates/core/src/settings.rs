@@ -1,0 +1,1265 @@
+//! Scope settings shared between the UI and the acquisition thread.
+
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+/// Volts per division the front end supports (with a x1 probe).
+pub const VDIV: [f64; 10] = [0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1.0, 2.0, 5.0];
+
+/// Seconds per division offered on the horizontal knob. From 500 ms/div on the
+/// scope runs in roll mode (`Settings::roll`).
+pub const TDIV: [f64; 32] = [
+    5e-9, 10e-9, 20e-9, 50e-9, 100e-9, 200e-9, 500e-9, 1e-6, 2e-6, 5e-6, 10e-6, 20e-6, 50e-6, 100e-6, 200e-6, 500e-6,
+    1e-3, 2e-3, 5e-3, 10e-3, 20e-3, 50e-3, 100e-3, 200e-3, 500e-3, 1.0, 2.0, 5.0, 10.0, 20.0, 50.0, 100.0,
+];
+/// Below this sample rate a capture takes so long that the scope runs in roll mode:
+/// it hands out the newest samples all the time.
+pub const ROLL_BELOW: f64 = 2500.0;
+
+pub const HDIVS: f64 = 10.0;
+pub const VDIVS: f64 = 8.0;
+/// ADC counts per vertical division (8-bit ADC, +-4 divisions on screen).
+pub const COUNTS_PER_DIV: f64 = 25.0;
+/// Samples per channel shown across the screen at slow timebases.
+pub const SCREEN_SAMPLES: usize = 5000;
+/// Fastest real-time sample rate of the scope.
+pub const MAX_RATE: f64 = 100e6;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum Coupling {
+    DC,
+    AC,
+    GND,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum Slope {
+    Rising,
+    Falling,
+}
+
+impl Slope {
+    pub fn symbol(self) -> &'static str {
+        match self {
+            Slope::Rising => "↑",
+            Slope::Falling => "↓",
+        }
+    }
+
+    pub fn other(self) -> Slope {
+        match self {
+            Slope::Rising => Slope::Falling,
+            Slope::Falling => Slope::Rising,
+        }
+    }
+}
+
+/// What the trigger waits for.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub enum TrigKind {
+    /// The signal crossing a level.
+    #[default]
+    Edge,
+    /// A pulse of a certain width, at its end.
+    Pulse,
+    /// An edge that takes a certain time from one level to another, at the second.
+    Slope,
+    /// The synchronisation of an analog video signal, on CH1.
+    Video,
+}
+
+/// The television standard of a video signal.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub enum VideoStandard {
+    #[default]
+    Ntsc,
+    Pal,
+    Secam,
+}
+
+impl VideoStandard {
+    pub const ALL: [VideoStandard; 3] = [VideoStandard::Ntsc, VideoStandard::Pal, VideoStandard::Secam];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            VideoStandard::Ntsc => "NTSC",
+            VideoStandard::Pal => "PAL",
+            VideoStandard::Secam => "SECAM",
+        }
+    }
+
+    /// Lines in a picture.
+    pub fn lines(self) -> u32 {
+        match self {
+            VideoStandard::Ntsc => 525,
+            VideoStandard::Pal | VideoStandard::Secam => 625,
+        }
+    }
+}
+
+/// What of a video signal the trigger waits for.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub enum VideoSync {
+    /// The start of any line.
+    #[default]
+    Line,
+    /// The start of either field.
+    Field,
+    Odd,
+    Even,
+    /// The start of one line, by its number.
+    LineNumber,
+}
+
+impl VideoSync {
+    pub const ALL: [VideoSync; 5] =
+        [VideoSync::Line, VideoSync::Field, VideoSync::Odd, VideoSync::Even, VideoSync::LineNumber];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            VideoSync::Line => "Every line",
+            VideoSync::Field => "Every field",
+            VideoSync::Odd => "Odd fields",
+            VideoSync::Even => "Even fields",
+            VideoSync::LineNumber => "One line",
+        }
+    }
+}
+
+/// How the time measured by a pulse or slope trigger compares with the one set.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub enum WidthIs {
+    #[default]
+    Longer,
+    Equal,
+    Shorter,
+}
+
+impl WidthIs {
+    pub fn symbol(self) -> &'static str {
+        match self {
+            WidthIs::Longer => ">",
+            WidthIs::Equal => "≈",
+            WidthIs::Shorter => "<",
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum TrigMode {
+    Auto,
+    Normal,
+    Single,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+pub enum MathOp {
+    Off,
+    Add,
+    Sub,
+    Mul,
+    Div,
+    Inv1,
+    Inv2,
+    /// An expression over the channels.
+    Formula(crate::formula::Formula),
+}
+
+impl MathOp {
+    /// Which channels the math trace is made from.
+    pub fn sources(self) -> [bool; 2] {
+        match self {
+            MathOp::Off => [false, false],
+            MathOp::Inv1 => [true, false],
+            MathOp::Inv2 => [false, true],
+            MathOp::Formula(f) => f.sources(),
+            _ => [true, true],
+        }
+    }
+}
+
+/// Where the signal comes from. Saved as a connection string: `auto`, `scope`, `demo`,
+/// `sound` or one device's (`owon-vds:usb:<serial>`); versions up to run 49 saved
+/// `Auto`, `Scope`, `Demo` or `Sound`, which are read the same.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum SourcePref {
+    /// Use a scope when one is plugged in, otherwise show the demo signal.
+    Auto,
+    /// Any real scope, and nothing until one is found.
+    Scope,
+    /// This one device, and nothing until it is found.
+    Device(Connection),
+    /// Only the built-in demo signal.
+    Demo,
+    /// The computer's sound input.
+    Sound,
+}
+
+impl SourcePref {
+    /// Its connection string.
+    pub fn text(&self) -> &str {
+        match self {
+            SourcePref::Auto => "auto",
+            SourcePref::Scope => "scope",
+            SourcePref::Device(c) => c.text(),
+            SourcePref::Demo => "demo",
+            SourcePref::Sound => "sound",
+        }
+    }
+
+    /// From a connection string; `None` for an empty one or one too long to keep.
+    pub fn parse(text: &str) -> Option<SourcePref> {
+        let text = text.trim();
+        Some(match text.to_ascii_lowercase().as_str() {
+            "auto" => SourcePref::Auto,
+            "scope" => SourcePref::Scope,
+            "demo" => SourcePref::Demo,
+            "sound" => SourcePref::Sound,
+            "" => return None,
+            _ => SourcePref::Device(Connection::new(text)?),
+        })
+    }
+
+    /// The device a connection string asks for; `None` for any scope.
+    pub fn device(&self) -> Option<&str> {
+        match self {
+            SourcePref::Device(c) => Some(c.text()),
+            _ => None,
+        }
+    }
+
+    /// Only a real scope, never the demo signal in its place.
+    pub fn scope_only(&self) -> bool {
+        matches!(self, SourcePref::Scope | SourcePref::Device(_))
+    }
+}
+
+impl Serialize for SourcePref {
+    fn serialize<S: Serializer>(&self, out: S) -> Result<S::Ok, S::Error> {
+        out.serialize_str(self.text())
+    }
+}
+
+impl<'de> Deserialize<'de> for SourcePref {
+    fn deserialize<D: Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Saved {
+            Text(String),
+            Other(serde::de::IgnoredAny),
+        }
+        // One that cannot be read leaves the choice to the program.
+        Ok(match Saved::deserialize(from)? {
+            Saved::Text(t) => SourcePref::parse(&t).unwrap_or(SourcePref::Auto),
+            Saved::Other(_) => SourcePref::Auto,
+        })
+    }
+}
+
+/// A device's connection string, kept in place so that the settings stay a plain
+/// value that is cheap to copy.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct Connection {
+    bytes: [u8; Connection::BYTES],
+    len: u8,
+}
+
+impl Connection {
+    /// Longest connection string, in bytes.
+    pub const BYTES: usize = 96;
+
+    /// `None` when it does not fit, or holds spaces or control characters.
+    pub fn new(text: &str) -> Option<Connection> {
+        if text.is_empty() || text.len() > Self::BYTES || text.chars().any(|c| c.is_control() || c.is_whitespace()) {
+            return None;
+        }
+        let mut c = Connection { bytes: [0; Self::BYTES], len: text.len() as u8 };
+        c.bytes[..text.len()].copy_from_slice(text.as_bytes());
+        Some(c)
+    }
+
+    pub fn text(&self) -> &str {
+        std::str::from_utf8(&self.bytes[..self.len as usize]).unwrap_or_default()
+    }
+}
+
+impl std::fmt::Debug for Connection {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{:?}", self.text())
+    }
+}
+
+/// How the samples of a capture are made.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub enum Acquire {
+    /// One converter reading for each sample.
+    #[default]
+    Sample,
+    /// The scope keeps the highest and the lowest reading of each pair of samples, so
+    /// that pulses between them show.
+    Peak,
+    /// Each sample is the mean of its neighbours: less noise and finer steps, less
+    /// bandwidth.
+    HighRes,
+}
+
+impl Acquire {
+    pub const ALL: [Acquire; 3] = [Acquire::Sample, Acquire::Peak, Acquire::HighRes];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Acquire::Sample => "Sample",
+            Acquire::Peak => "Peak detect",
+            Acquire::HighRes => "High resolution",
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum CursorMode {
+    Off,
+    Time,
+    Volts,
+}
+
+/// Longest name of a channel, in bytes.
+pub const NAME_BYTES: usize = 24;
+
+/// What the user calls a channel; empty when it has no name. Kept in place, so that
+/// the settings stay a plain value that is cheap to copy.
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+pub struct Name {
+    bytes: [u8; NAME_BYTES],
+    len: u8,
+}
+
+impl Name {
+    /// As much of a text as fits, without line breaks.
+    pub fn new(text: &str) -> Name {
+        let mut name = Name::default();
+        for c in text.chars().filter(|c| !c.is_control()) {
+            let at = name.len as usize;
+            if at + c.len_utf8() > NAME_BYTES {
+                break;
+            }
+            c.encode_utf8(&mut name.bytes[at..]);
+            name.len += c.len_utf8() as u8;
+        }
+        name
+    }
+
+    pub fn as_str(&self) -> &str {
+        std::str::from_utf8(&self.bytes[..self.len as usize]).unwrap_or_default()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+}
+
+impl std::fmt::Debug for Name {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.as_str().fmt(f)
+    }
+}
+
+impl Serialize for Name {
+    fn serialize<S: Serializer>(&self, out: S) -> Result<S::Ok, S::Error> {
+        out.serialize_str(self.as_str())
+    }
+}
+
+impl<'de> Deserialize<'de> for Name {
+    fn deserialize<D: Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
+        Ok(Name::new(&String::deserialize(from)?))
+    }
+}
+
+/// What the software filter of a channel keeps.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub enum Filter {
+    #[default]
+    LowPass,
+    HighPass,
+    BandPass,
+    BandStop,
+}
+
+impl Filter {
+    pub const ALL: [Filter; 4] = [Filter::LowPass, Filter::HighPass, Filter::BandPass, Filter::BandStop];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Filter::LowPass => "Low-pass",
+            Filter::HighPass => "High-pass",
+            Filter::BandPass => "Band-pass",
+            Filter::BandStop => "Band-stop",
+        }
+    }
+
+    /// Whether it lies between two frequencies.
+    pub fn is_band(self) -> bool {
+        matches!(self, Filter::BandPass | Filter::BandStop)
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ChannelSettings {
+    pub name: Name,
+    pub on: bool,
+    pub vdiv_idx: usize,
+    pub coupling: Coupling,
+    /// Probe attenuation, within `PROBE_RANGE`.
+    pub probe: f64,
+    /// Position of the 0 V line in divisions from the centre (+ is up).
+    pub offset_div: f64,
+    /// Cut-off of the software filter in hertz, the lower edge of a band; 0 is off.
+    /// The name is from when there was only the low-pass.
+    pub low_pass: f64,
+    pub filter: Filter,
+    /// The upper edge of a band-pass or band-stop filter.
+    pub upper: f64,
+    /// Show and measure the channel upside down.
+    pub invert: bool,
+    /// The input carries a current: show amps instead of volts.
+    pub current: bool,
+    /// Volts at the probe tip for one amp: the resistance of a shunt in ohms, or the
+    /// sensitivity of a current probe.
+    pub volts_per_amp: f64,
+}
+
+impl Default for ChannelSettings {
+    fn default() -> Self {
+        ChannelSettings {
+            name: Name::default(),
+            on: true,
+            vdiv_idx: 7,
+            coupling: Coupling::DC,
+            probe: 1.0,
+            offset_div: 0.0,
+            low_pass: 0.0,
+            filter: Filter::LowPass,
+            upper: 10e3,
+            invert: false,
+            current: false,
+            volts_per_amp: 0.1,
+        }
+    }
+}
+
+impl Default for TriggerSettings {
+    fn default() -> Self {
+        TriggerSettings {
+            kind: TrigKind::Edge,
+            level2: 0.8,
+            width_is: WidthIs::Longer,
+            width: 1e-6,
+            source: 0,
+            slope: Slope::Rising,
+            mode: TrigMode::Auto,
+            level: 1.6,
+            holdoff: *HOLDOFF_RANGE.start(),
+            external: false,
+            standard: VideoStandard::default(),
+            sync: VideoSync::default(),
+            line: 1,
+            alternate: false,
+            // Spelled out: its default is taken from here.
+            second: Condition {
+                kind: TrigKind::Edge,
+                slope: Slope::Rising,
+                level: 1.6,
+                level2: 0.8,
+                width_is: WidthIs::Longer,
+                width: 1e-6,
+                holdoff: *HOLDOFF_RANGE.start(),
+            },
+        }
+    }
+}
+
+impl ChannelSettings {
+    /// Voltage range the 8-bit converter can show right now: (lowest, highest).
+    pub fn adc_range(&self) -> (f64, f64) {
+        let (a, b) = (self.volts(-128.0), self.volts(127.0));
+        (a.min(b), a.max(b))
+    }
+
+    /// -1 for an inverted channel, otherwise 1.
+    pub fn sign(&self) -> f64 {
+        if self.invert { -1.0 } else { 1.0 }
+    }
+
+    /// Position the converter's input stage must use. For an inverted channel it is
+    /// mirrored, so that the part on screen is also the part the converter can see.
+    pub fn hardware_offset_div(&self) -> f64 {
+        self.sign() * self.offset_div
+    }
+
+    /// The value at the probe tip, in `unit`, with inversion applied, for a converter
+    /// reading.
+    pub fn volts(&self, counts: f64) -> f64 {
+        (self.sign() * counts - self.offset_div * COUNTS_PER_DIV) * self.vdiv() / COUNTS_PER_DIV
+    }
+
+    /// The converter reading that `volts` turns into this value.
+    pub fn counts(&self, volts: f64) -> i8 {
+        let counts = self.sign() * (volts * COUNTS_PER_DIV / self.vdiv() + self.offset_div * COUNTS_PER_DIV);
+        counts.round().clamp(-128.0, 127.0) as i8
+    }
+
+    /// What the channel's values are in: volts, or amps with the current display.
+    pub fn unit(&self) -> &'static str {
+        if self.current { "A" } else { "V" }
+    }
+
+    /// Displayed units for one volt at the probe tip.
+    pub fn units_per_volt(&self) -> f64 {
+        if self.current { 1.0 / self.volts_per_amp } else { 1.0 }
+    }
+
+    /// Displayed units for one volt at the scope's input.
+    pub fn scale(&self) -> f64 {
+        self.probe * self.units_per_volt()
+    }
+
+    /// Effective volts (or amps) per division.
+    pub fn vdiv(&self) -> f64 {
+        VDIV[self.vdiv_idx] * self.scale()
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TriggerSettings {
+    pub kind: TrigKind,
+    pub source: usize,
+    /// The edge: rising or falling. For a pulse trigger, a positive or negative pulse.
+    pub slope: Slope,
+    pub mode: TrigMode,
+    /// Trigger level at the probe tip, in the unit of the source channel.
+    pub level: f64,
+    /// The other level of the slope trigger.
+    pub level2: f64,
+    /// The pulse width or edge time compared with, in seconds.
+    pub width_is: WidthIs,
+    pub width: f64,
+    /// Time after a trigger during which the scope ignores the next, in seconds.
+    pub holdoff: f64,
+    /// Trigger on the multi port instead of a channel: an edge only.
+    pub external: bool,
+    /// What a video trigger waits for, also when it is the second condition's.
+    pub standard: VideoStandard,
+    pub sync: VideoSync,
+    /// The line of `VideoSync::LineNumber`, from 1.
+    pub line: u32,
+    /// Alternate trigger: each channel waits for a trigger of its own. The fields
+    /// above are for channel `source`, `second` for the other one.
+    pub alternate: bool,
+    pub second: Condition,
+}
+
+/// What one channel waits for: the trigger of the second channel when alternating.
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Condition {
+    pub kind: TrigKind,
+    pub slope: Slope,
+    pub level: f64,
+    pub level2: f64,
+    pub width_is: WidthIs,
+    pub width: f64,
+    pub holdoff: f64,
+}
+
+impl Default for Condition {
+    fn default() -> Self {
+        let t = TriggerSettings::default();
+        Condition {
+            kind: t.kind,
+            slope: t.slope,
+            level: t.level,
+            level2: t.level2,
+            width_is: t.width_is,
+            width: t.width,
+            holdoff: t.holdoff,
+        }
+    }
+}
+
+/// What the multi port puts out. With the external trigger it is an input instead.
+#[derive(Clone, Copy, PartialEq, Eq, Default, Debug, Serialize, Deserialize)]
+pub enum MultiOut {
+    /// A pulse at every trigger.
+    #[default]
+    Trigger,
+    /// The mask test's result: high after a capture that failed.
+    PassFail,
+    /// A level set by hand or by a remote command.
+    Level,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Settings {
+    pub ch: [ChannelSettings; 2],
+    /// Place in `TDIV`. Saved as seconds per division, so that the list can change.
+    #[serde(rename = "tdiv", with = "as_seconds")]
+    pub tdiv_idx: usize,
+    /// How versions up to run E saved the timebase: a place in a list that began at
+    /// 20 ns. `sanitize` converts it.
+    #[serde(rename = "tdiv_idx", skip_serializing)]
+    pub old_tdiv_idx: usize,
+    /// Where the trigger point sits on screen, 0 = left edge, 1 = right edge.
+    pub hpos: f64,
+    pub trigger: TriggerSettings,
+    pub running: bool,
+    pub source: SourcePref,
+    pub acquire: Acquire,
+    /// Number of triggered captures to average; 1 is off.
+    pub average: u16,
+    pub multi: MultiOut,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings {
+            ch: [
+                ChannelSettings { offset_div: 0.5, ..ChannelSettings::default() },
+                ChannelSettings { offset_div: -3.5, ..ChannelSettings::default() },
+            ],
+            tdiv_idx: 14, // 200 us/div
+            old_tdiv_idx: NOT_SAVED,
+            hpos: 0.15,
+            trigger: TriggerSettings::default(),
+            running: true,
+            source: SourcePref::Auto,
+            acquire: Acquire::Sample,
+            average: 1,
+            multi: MultiOut::Trigger,
+        }
+    }
+}
+
+impl Settings {
+    /// "CH1", followed by the channel's name when it has one.
+    pub fn channel_label(&self, c: usize) -> String {
+        let name = self.ch[c].name;
+        match name.is_empty() {
+            true => format!("CH{}", c + 1),
+            false => format!("CH{} {}", c + 1, name.as_str()),
+        }
+    }
+
+    /// Pull values from a file or an old version into the ranges the program supports.
+    pub fn sanitize(&mut self) {
+        for c in &mut self.ch {
+            c.vdiv_idx = c.vdiv_idx.min(VDIV.len() - 1);
+            if !c.probe.is_finite() {
+                c.probe = 1.0;
+            }
+            c.probe = c.probe.clamp(*PROBE_RANGE.start(), *PROBE_RANGE.end());
+            c.offset_div = c.offset_div.clamp(-4.0, 4.0);
+            if !c.volts_per_amp.is_finite() {
+                c.volts_per_amp = ChannelSettings::default().volts_per_amp;
+            }
+            c.volts_per_amp = c.volts_per_amp.clamp(*SENSITIVITY_RANGE.start(), *SENSITIVITY_RANGE.end());
+        }
+        let old = std::mem::replace(&mut self.old_tdiv_idx, NOT_SAVED);
+        if old != NOT_SAVED {
+            self.tdiv_idx = old.saturating_add(OLD_TDIV_FIRST);
+        }
+        self.tdiv_idx = self.tdiv_idx.min(TDIV.len() - 1);
+        self.hpos = self.hpos.clamp(0.0, 1.0);
+        self.trigger.source = self.trigger.source.min(1);
+        // A channel that is switched off cannot trigger: move to the other one.
+        let source = self.trigger.source;
+        if !self.ch[source].on && self.ch[1 - source].on {
+            self.trigger.source = 1 - source;
+        }
+        for c in &mut self.ch {
+            if !(c.low_pass.is_finite() && c.low_pass >= 0.0) {
+                c.low_pass = 0.0;
+            }
+            if !(c.upper.is_finite() && c.upper > 0.0) {
+                c.upper = ChannelSettings::default().upper;
+            }
+            // A band needs room between its edges.
+            if c.filter.is_band() && c.low_pass > 0.0 && c.upper <= c.low_pass {
+                c.upper = c.low_pass * 10.0;
+            }
+        }
+        self.average = self.average.clamp(1, 64);
+        if !self.trigger.level.is_finite() {
+            self.trigger.level = 0.0;
+        }
+        if !self.trigger.level2.is_finite() {
+            self.trigger.level2 = 0.0;
+        }
+        self.trigger.holdoff = within(self.trigger.holdoff, HOLDOFF_RANGE);
+        self.trigger.width = within(self.trigger.width, WIDTH_RANGE);
+        let second = &mut self.trigger.second;
+        for level in [&mut second.level, &mut second.level2] {
+            if !level.is_finite() {
+                *level = 0.0;
+            }
+        }
+        second.holdoff = within(second.holdoff, HOLDOFF_RANGE);
+        second.width = within(second.width, WIDTH_RANGE);
+        // One or the other.
+        self.trigger.alternate &= !self.trigger.external;
+        self.trigger.line = self.trigger.line.clamp(1, self.trigger.standard.lines());
+        // Only CH1 can wait for video.
+        if self.trigger.kind == TrigKind::Video && self.trigger.source != 0 {
+            match self.ch[0].on && !self.trigger.alternate {
+                true => self.trigger.source = 0,
+                false => self.trigger.kind = TrigKind::Edge,
+            }
+        }
+        if self.trigger.second.kind == TrigKind::Video && self.trigger.source == 0 {
+            self.trigger.second.kind = TrigKind::Edge;
+        }
+    }
+
+    /// Whether each channel has its own trigger now: both have to be on, and a rolling
+    /// trace has no captures to trigger.
+    pub fn alternating(&self) -> bool {
+        let t = &self.trigger;
+        t.alternate && !t.external && self.ch[0].on && self.ch[1].on && !self.roll()
+    }
+
+    /// Make `c` the trigger channel. Alternating, each channel keeps its own settings.
+    pub fn set_trigger_source(&mut self, c: usize) {
+        if self.trigger.alternate && c != self.trigger.source {
+            let mine = self.triggering_on(self.trigger.source).trigger;
+            let t = self.triggering_on(c).trigger;
+            self.trigger = TriggerSettings {
+                second: Condition {
+                    kind: mine.kind,
+                    slope: mine.slope,
+                    level: mine.level,
+                    level2: mine.level2,
+                    width_is: mine.width_is,
+                    width: mine.width,
+                    holdoff: mine.holdoff,
+                },
+                ..t
+            };
+        }
+        self.trigger.source = c;
+    }
+
+    /// Change what channel `c` waits for, as `triggering_on` shows it.
+    pub fn edit_trigger_of<R>(&mut self, c: usize, edit: impl FnOnce(&mut TriggerSettings) -> R) -> R {
+        if c == self.trigger.source {
+            return edit(&mut self.trigger);
+        }
+        let mut t = self.triggering_on(c).trigger;
+        let result = edit(&mut t);
+        // What a video trigger waits for is kept once for both.
+        (self.trigger.standard, self.trigger.sync, self.trigger.line) = (t.standard, t.sync, t.line);
+        self.trigger.second = Condition {
+            kind: t.kind,
+            slope: t.slope,
+            level: t.level,
+            level2: t.level2,
+            width_is: t.width_is,
+            width: t.width,
+            holdoff: t.holdoff,
+        };
+        result
+    }
+
+    /// These settings as channel `c` triggers: itself the source, with its condition.
+    pub fn triggering_on(&self, c: usize) -> Settings {
+        let mut s = *self;
+        if c != self.trigger.source {
+            let o = self.trigger.second;
+            let t = &mut s.trigger;
+            (t.source, t.kind, t.slope, t.level, t.level2) = (c, o.kind, o.slope, o.level, o.level2);
+            (t.width_is, t.width, t.holdoff) = (o.width_is, o.width, o.holdoff);
+        }
+        s
+    }
+
+    pub fn tdiv(&self) -> f64 {
+        TDIV[self.tdiv_idx]
+    }
+
+    /// Sample rate used for the current timebase.
+    pub fn sample_rate(&self) -> f64 {
+        (SCREEN_SAMPLES as f64 / (HDIVS * self.tdiv())).min(MAX_RATE)
+    }
+
+    /// Whether the timebase is so slow that the trace scrolls in as it is sampled.
+    pub fn roll(&self) -> bool {
+        self.sample_rate() < ROLL_BELOW
+    }
+
+    /// Whether the scope detects peaks. At the full sample rate no reading is left
+    /// out between two samples.
+    pub fn peak(&self) -> bool {
+        self.acquire == Acquire::Peak && self.sample_rate() < MAX_RATE
+    }
+
+    /// Samples that high resolution takes the mean of, 1 for none: up to 16, as long
+    /// as the screen keeps 300 stretches of that length.
+    pub fn smoothing(&self) -> usize {
+        match self.acquire {
+            Acquire::HighRes => (self.screen_samples() / MIN_SMOOTH_STRETCHES).clamp(1, MAX_SMOOTHING),
+            _ => 1,
+        }
+    }
+
+    /// Number of captures that are averaged, 1 for none. Roll mode has no captures,
+    /// and an average would take the peaks out again. Alternating channels have no
+    /// common trigger to line captures up with.
+    pub fn averaged(&self) -> u16 {
+        if self.roll() || self.peak() || self.alternating() { 1 } else { self.average }
+    }
+
+    /// Number of samples that span the screen.
+    pub fn screen_samples(&self) -> usize {
+        ((self.sample_rate() * HDIVS * self.tdiv()).round() as usize).clamp(2, SCREEN_SAMPLES)
+    }
+
+    /// Time of the left screen edge relative to the trigger point.
+    pub fn t_left(&self) -> f64 {
+        -self.hpos * HDIVS * self.tdiv()
+    }
+
+    pub fn t_right(&self) -> f64 {
+        (1.0 - self.hpos) * HDIVS * self.tdiv()
+    }
+
+    /// Trigger hysteresis in volts (keeps noise from re-triggering).
+    pub fn trigger_hysteresis(&self) -> f64 {
+        let ch = &self.ch[self.trigger.source];
+        // Near an end of the converter's range the signal cannot go far beyond the
+        // level to arm the trigger: leave it one count to do so.
+        let (bottom, top) = ch.adc_range();
+        let (level, slope) = self.trigger.point();
+        let room = match slope {
+            Slope::Rising => level - bottom,
+            Slope::Falling => top - level,
+        };
+        (0.15 * ch.vdiv()).min((room - 1.5 * ch.vdiv() / COUNTS_PER_DIV).max(0.0))
+    }
+}
+
+/// Holdoff times the program sets, in seconds; the shortest is the usual one. On a
+/// VDS1022 the longest gave a first trigger after just that time. The scope takes
+/// numbers up to 102 s.
+pub const HOLDOFF_RANGE: std::ops::RangeInclusive<f64> = 100e-9..=30.0;
+
+/// Pulse widths and edge times the trigger takes, in seconds.
+pub const WIDTH_RANGE: std::ops::RangeInclusive<f64> = 30e-9..=10.0;
+
+impl TriggerSettings {
+    /// The lower and upper level of the slope trigger.
+    pub fn slope_levels(&self) -> (f64, f64) {
+        (self.level.min(self.level2), self.level.max(self.level2))
+    }
+
+    /// The level the signal crosses at the trigger point, and in which direction.
+    pub fn point(&self) -> (f64, Slope) {
+        match self.kind {
+            // The samples do not say where a video trigger was: the level is shown.
+            TrigKind::Edge | TrigKind::Video => (self.level, self.slope),
+            // The end of the pulse.
+            TrigKind::Pulse => (self.level, self.slope.other()),
+            TrigKind::Slope => {
+                let (low, high) = self.slope_levels();
+                (if self.slope == Slope::Rising { high } else { low }, self.slope)
+            }
+        }
+    }
+}
+
+/// Most samples high resolution takes the mean of: two more bits.
+const MAX_SMOOTHING: usize = 16;
+/// Stretches of that many samples a screen has at least.
+const MIN_SMOOTH_STRETCHES: usize = 300;
+
+/// `v` kept inside a range; the start of the range if it is no number.
+fn within(v: f64, range: std::ops::RangeInclusive<f64>) -> f64 {
+    if v.is_nan() { *range.start() } else { v.clamp(*range.start(), *range.end()) }
+}
+
+/// A time typed by hand: a number with `ns`, `us`, `µs`, `ms` or `s`; without a unit
+/// the one given.
+pub fn parse_time(text: &str, unit: f64) -> Option<f64> {
+    let text = text.trim();
+    let split = text.find(|c: char| c.is_alphabetic() && c != 'e').unwrap_or(text.len());
+    let number: f64 = text[..split].trim().parse().ok()?;
+    let unit = match text[split..].trim() {
+        "" => unit,
+        "ns" | "n" => 1e-9,
+        "us" | "µs" | "u" | "µ" => 1e-6,
+        "ms" | "m" => 1e-3,
+        "s" => 1.0,
+        _ => return None,
+    };
+    Some(number * unit)
+}
+
+/// `Settings::old_tdiv_idx` of settings that did not come from an old version.
+const NOT_SAVED: usize = usize::MAX;
+/// Where the old list of timebases begins in `TDIV`.
+const OLD_TDIV_FIRST: usize = 2;
+
+/// A place in `TDIV` stored as its seconds per division.
+mod as_seconds {
+    use super::*;
+
+    pub fn serialize<S: Serializer>(idx: &usize, out: S) -> Result<S::Ok, S::Error> {
+        TDIV[(*idx).min(TDIV.len() - 1)].serialize(out)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(from: D) -> Result<usize, D::Error> {
+        Ok(nearest_tdiv(f64::deserialize(from)?))
+    }
+}
+
+/// The place in `TDIV` of the timebase closest to `seconds` per division.
+pub fn nearest_tdiv(seconds: f64) -> usize {
+    let seconds = if seconds > 0.0 { seconds } else { Settings::default().tdiv() };
+    let far = |i: &usize| (TDIV[*i] / seconds).ln().abs();
+    (0..TDIV.len()).min_by(|a, b| far(a).total_cmp(&far(b))).unwrap_or(0)
+}
+
+/// Sensitivities on offer for the current display, in volts per amp.
+pub const SENSITIVITIES: [f64; 7] = [0.001, 0.01, 0.05, 0.1, 0.5, 1.0, 10.0];
+/// Limits of a freely entered sensitivity.
+pub const SENSITIVITY_RANGE: std::ops::RangeInclusive<f64> = 1e-6..=1e4;
+
+/// Probe attenuations on offer.
+pub const PROBES: [f64; 7] = [1.0, 10.0, 20.0, 50.0, 100.0, 500.0, 1000.0];
+/// Probe ratios that can be typed in: from an amplifier to a high-voltage probe.
+pub const PROBE_RANGE: std::ops::RangeInclusive<f64> = 0.001..=100_000.0;
+
+/// Choices for averaging and the low-pass filter.
+pub const AVERAGES: [u16; 7] = [1, 2, 4, 8, 16, 32, 64];
+pub const LOW_PASS: [f64; 7] = [0.0, 1e6, 100e3, 10e3, 1e3, 100.0, 20.0];
+
+/// Format a value with an SI prefix, e.g. 0.0012 s -> "1.20 ms".
+pub fn fmt_si(v: f64, unit: &str) -> String {
+    if !v.is_finite() {
+        return format!("-- {unit}");
+    }
+    // Nudge so 999.97e-6 reads as "1.000 m" rather than "1000.0 µ".
+    let a = v.abs() * 1.00005;
+    let (scale, prefix) = if a == 0.0 {
+        (1.0, "")
+    } else if a < 1e-9 {
+        (1e12, "p")
+    } else if a < 1e-6 {
+        (1e9, "n")
+    } else if a < 1e-3 {
+        (1e6, "µ")
+    } else if a < 1.0 {
+        (1e3, "m")
+    } else if a < 1e3 {
+        (1.0, "")
+    } else if a < 1e6 {
+        (1e-3, "k")
+    } else {
+        (1e-6, "M")
+    };
+    let x = v * scale;
+    let digits = if x.abs() >= 100.0 {
+        1
+    } else if x.abs() >= 10.0 {
+        2
+    } else {
+        3
+    };
+    format!("{:.*} {prefix}{unit}", digits, x)
+}
+
+/// `fmt_unit` for a readout that changes while it is looked at: always the same number
+/// of characters, with room for a sign and for a prefix, so that in a fixed-width font
+/// nothing moves with the value.
+pub fn fmt_steady(v: f64, unit: &str) -> String {
+    if !has_prefix(unit) {
+        let text = fmt_unit(v, "");
+        return format!("{text:>9} {unit}").trim_end().to_string();
+    }
+    let text = if v.is_finite() { fmt_si(v, unit) } else { format!("-- {unit}") };
+    let (number, rest) = text.split_once(' ').unwrap_or((&text, ""));
+    // The unit with room for its prefix.
+    let width = unit.chars().count() + 1;
+    format!("{number:>6} {rest:<width$}")
+}
+
+/// Format a value of a trace. Squared units and ratios get no SI prefix: a
+/// "mV²" would be read as a thousandth of a V², which it is not.
+pub fn fmt_unit(v: f64, unit: &str) -> String {
+    if has_prefix(unit) {
+        return fmt_si(v, unit);
+    }
+    if !v.is_finite() {
+        return format!("-- {unit}").trim_end().to_string();
+    }
+    // Four significant digits.
+    let digits = if v == 0.0 { 0 } else { (3 - v.abs().log10().floor() as i32).clamp(0, 9) as usize };
+    let mut text = format!("{v:.digits$}");
+    if text.contains('.') {
+        text = text.trim_end_matches('0').trim_end_matches('.').to_string();
+    }
+    format!("{text} {unit}").trim_end().to_string()
+}
+
+/// Whether values in this unit are written with an SI prefix.
+pub fn has_prefix(unit: &str) -> bool {
+    !unit.is_empty() && !unit.ends_with('²')
+}
+
+/// Short label for a knob setting, e.g. 0.5 -> "500 mV", 1e-4 -> "100 µs".
+pub fn fmt_knob(v: f64, unit: &str) -> String {
+    let s = fmt_si(v, unit);
+    // Strip trailing zeros of knob values ("100.0 µs" -> "100 µs").
+    if let Some((num, rest)) = s.split_once(' ') {
+        let num = if num.contains('.') { num.trim_end_matches('0').trim_end_matches('.') } else { num };
+        format!("{num} {rest}")
+    } else {
+        s
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_source_is_kept_as_a_connection_string() {
+        // As versions up to run 49 saved it.
+        for (old, now) in [
+            ("Auto", SourcePref::Auto),
+            ("Scope", SourcePref::Scope),
+            ("Demo", SourcePref::Demo),
+            ("Sound", SourcePref::Sound),
+        ] {
+            let read: SourcePref = serde_json::from_str(&format!("\"{old}\"")).unwrap();
+            assert_eq!(read, now);
+            let again: SourcePref = serde_json::from_str(&serde_json::to_string(&now).unwrap()).unwrap();
+            assert_eq!(again, now);
+        }
+        let device = SourcePref::parse("owon-vds:usb:ABC").unwrap();
+        assert_eq!(device.device(), Some("owon-vds:usb:ABC"));
+        assert!(device.scope_only() && SourcePref::Scope.scope_only() && !SourcePref::Auto.scope_only());
+        assert_eq!(serde_json::to_string(&device).unwrap(), "\"owon-vds:usb:ABC\"");
+        assert_eq!(serde_json::from_str::<SourcePref>("\"owon-vds:usb:ABC\"").unwrap(), device);
+        // What cannot be read leaves the choice to the program.
+        for bad in ["\"\"", "5", "{}", "\"has space\""] {
+            assert_eq!(serde_json::from_str::<SourcePref>(bad).unwrap(), SourcePref::Auto, "{bad}");
+        }
+        assert!(Connection::new(&"x".repeat(Connection::BYTES + 1)).is_none());
+        let old = r#"{"source":"Scope"}"#;
+        assert_eq!(serde_json::from_str::<Settings>(old).unwrap().source, SourcePref::Scope);
+        let odd = r#"{"source":{"a":1},"running":false}"#;
+        let read = serde_json::from_str::<Settings>(odd).unwrap();
+        assert!(read.source == SourcePref::Auto && !read.running);
+    }
+
+    #[test]
+    fn a_steady_value_keeps_its_length() {
+        for unit in ["V", "s", "Hz", "V²", ""] {
+            let length = fmt_steady(1.0, unit).chars().count();
+            for v in [0.0, -1.0, 999.9, -999.9e-6, 12.34e6, -5e-12, f64::NAN] {
+                let text = fmt_steady(v, unit);
+                if has_prefix(unit) || v.abs() < 1e4 && v.abs() > 1e-3 {
+                    assert_eq!(text.chars().count(), length, "{v} {unit}: {text:?}");
+                }
+            }
+        }
+        assert_eq!(fmt_steady(-0.02, "V").trim(), "-20.00 mV");
+    }
+
+    #[test]
+    fn video_triggers_on_ch1_only() {
+        let mut s = Settings::default();
+        (s.trigger.kind, s.trigger.source, s.trigger.line) = (TrigKind::Video, 1, 700);
+        s.sanitize();
+        assert_eq!((s.trigger.source, s.trigger.kind, s.trigger.line), (0, TrigKind::Video, 525));
+        (s.trigger.standard, s.trigger.line) = (VideoStandard::Pal, 0);
+        s.sanitize();
+        assert_eq!(s.trigger.line, 1);
+        s.ch[0].on = false;
+        s.sanitize();
+        assert_eq!((s.trigger.source, s.trigger.kind), (1, TrigKind::Edge));
+        // Alternating, CH1 may wait for video whichever of the two it is.
+        let mut s = Settings::default();
+        (s.trigger.alternate, s.trigger.source, s.trigger.second.kind) = (true, 1, TrigKind::Video);
+        s.sanitize();
+        assert_eq!(s.trigger.second.kind, TrigKind::Video);
+        s.trigger.source = 0;
+        s.sanitize();
+        assert_eq!(s.trigger.second.kind, TrigKind::Edge);
+    }
+
+    #[test]
+    fn inverted_channel_range_follows_the_screen() {
+        let mut c = ChannelSettings { offset_div: 2.0, ..ChannelSettings::default() };
+        let (lo, hi) = c.adc_range();
+        c.invert = true;
+        let (ilo, ihi) = c.adc_range();
+        // Same place on screen, apart from the converter's one extra negative count.
+        assert!((ilo - lo).abs() < 0.05 && (ihi - hi).abs() < 0.05, "{ilo} {ihi} / {lo} {hi}");
+        assert_eq!(c.hardware_offset_div(), -2.0);
+        // A reading at the hardware zero is 0 V; above it is now negative.
+        let zero = c.hardware_offset_div() * COUNTS_PER_DIV;
+        assert_eq!(c.volts(zero), 0.0);
+        assert!(c.volts(zero + 25.0) < -0.99);
+    }
+
+    #[test]
+    fn current_display_converts_volts_to_amps() {
+        // A 0.1 ohm shunt behind a x10 probe: 1 V/div at the input is 100 A/div.
+        let mut c = ChannelSettings { probe: 10.0, vdiv_idx: 7, ..ChannelSettings::default() };
+        assert_eq!((c.vdiv(), c.unit()), (10.0, "V"));
+        c.current = true;
+        assert_eq!(c.unit(), "A");
+        assert!((c.vdiv() - 100.0).abs() < 1e-9);
+        assert!((c.volts(25.0) - 100.0).abs() < 1e-9);
+        assert_eq!(fmt_unit(0.002, "A²"), "0.002 A²");
+        assert_eq!(fmt_unit(0.002, "W"), "2.000 mW");
+    }
+
+    #[test]
+    fn units_without_prefixes() {
+        assert_eq!(fmt_unit(0.002, "V"), "2.000 mV");
+        assert_eq!(fmt_unit(0.002, "V²"), "0.002 V²");
+        assert_eq!(fmt_unit(12.5, "V²"), "12.5 V²");
+        assert_eq!(fmt_unit(0.5, ""), "0.5");
+        assert_eq!(fmt_unit(f64::NAN, ""), "--");
+    }
+
+    #[test]
+    fn the_hysteresis_shrinks_at_the_ends_of_the_range() {
+        let mut s = Settings::default();
+        s.ch[0].offset_div = 0.0;
+        assert!((s.trigger_hysteresis() - 0.15).abs() < 1e-9);
+        // Five divisions down, rising: the signal can go only 3 counts lower.
+        s.trigger.level = -5.0;
+        assert!(s.trigger_hysteresis() > 0.0 && s.trigger_hysteresis() < 0.12 - 0.039);
+        s.trigger.slope = Slope::Falling;
+        assert!((s.trigger_hysteresis() - 0.15).abs() < 1e-9);
+        s.trigger.level = 5.0;
+        assert!(s.trigger_hysteresis() < 0.04);
+    }
+
+    #[test]
+    fn typed_times() {
+        let near = |text: &str, want: f64| (parse_time(text, 1e-6).unwrap() - want).abs() < want * 1e-9;
+        assert!(near("150ns", 150e-9) && near(" 20 µs ", 20e-6) && near("20us", 20e-6));
+        assert!(near("2.5 ms", 2.5e-3) && near("1 s", 1.0) && near("7", 7e-6) && near("1e3 ns", 1e-6));
+        assert_eq!((parse_time("fast", 1.0), parse_time("3 Hz", 1.0)), (None, None));
+        let mut s = Settings::default();
+        s.trigger.holdoff = f64::NAN;
+        s.sanitize();
+        assert_eq!(s.trigger.holdoff, 100e-9);
+    }
+
+    #[test]
+    fn old_settings_keep_their_timebase() {
+        // Index 3 of the list that began at 20 ns was 200 ns.
+        let mut s: Settings = serde_json::from_str(r#"{"tdiv_idx": 3}"#).unwrap();
+        s.sanitize();
+        assert_eq!(s.tdiv(), 200e-9);
+        // Saved again, it is in seconds and stays put.
+        let text = serde_json::to_string(&s).unwrap();
+        assert!(text.contains("\"tdiv\":") && !text.contains("tdiv_idx"), "{text}");
+        let mut back: Settings = serde_json::from_str(&text).unwrap();
+        back.sanitize();
+        assert_eq!(back, s);
+        for t in TDIV {
+            assert_eq!(TDIV[nearest_tdiv(t)], t);
+        }
+        assert_eq!(nearest_tdiv(f64::NAN), Settings::default().tdiv_idx);
+    }
+
+    #[test]
+    fn the_fastest_timebases_show_few_samples() {
+        let screen = |tdiv: f64| Settings { tdiv_idx: nearest_tdiv(tdiv), ..Settings::default() }.screen_samples();
+        assert_eq!((screen(5e-9), screen(10e-9), screen(20e-9)), (5, 10, 20));
+        assert_eq!(screen(200e-6), SCREEN_SAMPLES);
+    }
+
+    #[test]
+    fn peak_detect_needs_samples_to_spare_and_does_not_average() {
+        let mut s = Settings { acquire: Acquire::Peak, average: 16, ..Settings::default() };
+        assert!(s.peak());
+        assert_eq!(s.averaged(), 1);
+        // At 5 µs/div the converter's every reading is a sample.
+        s.tdiv_idx = nearest_tdiv(5e-6);
+        assert!(!s.peak());
+        assert_eq!(s.averaged(), 16);
+        s.tdiv_idx = nearest_tdiv(10e-6);
+        assert!(s.peak());
+        s.acquire = Acquire::Sample;
+        s.tdiv_idx = nearest_tdiv(1.0);
+        assert_eq!(s.averaged(), 1);
+        // Settings saved before there was a choice.
+        let old: Settings = serde_json::from_str("{}").unwrap();
+        assert_eq!(old.acquire, Acquire::Sample);
+    }
+
+    #[test]
+    fn high_resolution_smooths_less_when_the_screen_holds_few_samples() {
+        let width = |tdiv: f64| {
+            Settings { acquire: Acquire::HighRes, tdiv_idx: nearest_tdiv(tdiv), ..Settings::default() }.smoothing()
+        };
+        assert_eq!(
+            (width(1e-3), width(5e-6), width(2e-6), width(1e-6), width(500e-9), width(5e-9)),
+            (16, 16, 6, 3, 1, 1)
+        );
+        assert_eq!(width(10.0), 16);
+        assert_eq!(Settings::default().smoothing(), 1);
+    }
+
+    #[test]
+    fn si_format() {
+        assert_eq!(fmt_si(999.97e-6, "s"), "1.000 ms");
+        assert_eq!(fmt_si(242.9e-6, "s"), "242.9 µs");
+        assert_eq!(fmt_knob(0.5, "V"), "500 mV");
+        assert_eq!(fmt_knob(1e-4, "s"), "100 µs");
+    }
+
+    #[test]
+    fn channel_names_are_cut_to_fit_and_stored_as_text() {
+        assert!(Name::default().is_empty());
+        assert_eq!(Name::new("Clock\n").as_str(), "Clock");
+        // Never cut inside a character.
+        let long = Name::new(&"µ".repeat(40));
+        assert_eq!(long.as_str(), "µ".repeat(NAME_BYTES / 2));
+        let odd = Name::new(&format!("a{}", "µ".repeat(40)));
+        assert_eq!(odd.as_str().len(), NAME_BYTES - 1);
+        let mut s = Settings::default();
+        s.ch[1].name = Name::new("Data \"in\", 3V3");
+        let text = serde_json::to_string(&s).unwrap();
+        let back: Settings = serde_json::from_str(&text).unwrap();
+        assert!(back.ch[1].name == s.ch[1].name && back.ch[0].name.is_empty());
+        assert_eq!(back.channel_label(0), "CH1");
+        assert_eq!(back.channel_label(1), "CH2 Data \"in\", 3V3");
+    }
+
+    #[test]
+    fn each_channel_keeps_its_trigger_when_the_source_changes() {
+        let mut s = Settings::default();
+        s.trigger.alternate = true;
+        (s.trigger.level, s.trigger.second.level) = (1.0, 2.0);
+        s.edit_trigger_of(1, |t| t.kind = TrigKind::Pulse);
+        assert_eq!((s.trigger.kind, s.trigger.second.kind), (TrigKind::Edge, TrigKind::Pulse));
+        s.set_trigger_source(1);
+        assert_eq!((s.trigger.source, s.trigger.level, s.trigger.second.level), (1, 2.0, 1.0));
+        assert_eq!(s.triggering_on(0).trigger.level, 1.0);
+        assert!(s.alternating());
+        s.ch[0].on = false;
+        assert!(!s.alternating());
+        // External and alternate exclude each other.
+        s.trigger.external = true;
+        s.sanitize();
+        assert!(!s.trigger.alternate);
+    }
+}

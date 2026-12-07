@@ -25,16 +25,24 @@ Tags: **Yes** = the spec says the scope supports it · **SW** = software only ·
 **Discuss a run's items with the user before starting it** (user, 2026-12-04): "do the
 next run" starts with that discussion.
 
-No run is planned. The user picks the next items from the Backlog.
+Runs 43 to 57 rebuild the program in layers: front ends on a core without a window,
+the core reaching scopes only through an instrument layer. Why and how:
+[ARCHITECTURE.md](ARCHITECTURE.md) (planned and decided with the user 2026-12-06).
+Code is moved, not rewritten; nothing is copied from projects read for ideas. It was
+done on the branch `multi`, merged into `main` on 2026-12-07 (CLAUDE.md, "Branch
+`multi`"). From run 43 on, the commands sent to the scope must stay
+identical and the recorded sessions must play back as they did (`tests/data/`, checked
+by `cargo test`; run 43 in DONE.md), and the bench is compared case by case with run
+43's baseline (TESTPLAN.md).
 
-Virtual machines for trying packages may be downloaded (Ubuntu, Fedora); give them little
-memory, as the FreeBSD one has (see "FreeBSD notes"), or the computer runs out. The
-Ubuntu and Fedora images (`~/.cache/ownoscope-vms/`, 1.4 GB) have served their purpose:
-delete them if the user agrees, and `target/` if wanted.
+Phase 6 is tested over a real network as well: our own SCPI server (`--scpi
+--network`) or the mock scope run in one of the test machines (CLAUDE.md, "Package
+test machines"), reached from this computer.
 
-A bug that turns out to be a single freak occurrence is closed, not chased: move it to
-"Closed without a fix" in DONE.md. If it comes back, it gets a new item (decided
-2026-12-02).
+Runs 43 to 57 (the layered rebuild, phases 0 to 6) are done (DONE.md), and so are runs
+58 to 61: no run is planned yet; the next one is put together from the Backlog. Phase 7
+waits for a second scope (ARCHITECTURE.md). `multi` went into `main` on 2026-12-07;
+release 0.6.0 follows once the user has tried it.
 
 ## Blocked
 Not to be built, and not part of "the next run", until the user says there is a valid
@@ -50,15 +58,23 @@ spoil the factory values.
 ## Backlog
 Not in a run. The user picks from here (2026-12-04).
 
-### To check later
-- [ ] **Bug** Peak detect can give a wrong frequency, period and duty on a fast-edged
-      square: 100 kHz at 10 µs/div read 141 or 153 kHz in 3 of 4 captures (duty up to
-      99.7 %), sample mode right in 4 of 4 (scope and generator, 2026-12-06). Likely, not
-      checked: the (minimum, maximum) pair at a falling edge comes out as low then high,
-      an extra crossing (OWON's CAP files show the same, `src/vendor.rs`)
-- [ ] Roll mode (500 ms/div and slower) in Auto with the scrollback off keeps nothing:
-      the moving trace cannot be looked back at. Decide whether it should be kept anyway
-      (user, 2026-12-05; found reading the code, not tried on the scope)
+### Ideas
+- [ ] A `visa` transport that loads an installed VISA library (NI-VISA, Keysight IO
+      Libraries) at run time: on Windows the only way to instruments that keep their
+      vendor's USBTMC driver instead of WinUSB (run 55, 2026-12-07). Needs a licence
+      check of whatever binding is used, and a machine with VISA to try it
+
+### Asked for by the user (2026-12-07)
+- [ ] Probe compensation another way, as an option: from the phase relations of the
+      odd harmonics of the 1 kHz square (the user's note: "Ik denk dat de probe
+      afregel software naar de fase verhoudingen kijkt van de oneven harmonischen van
+      de aangeboden 1KHz blokgolf"). Today `crates/core/src/probecomp.rs` looks at the
+      corners in time. Would let faster scopes and probes be compensated with it once
+      other scopes are supported
+- [ ] macOS: no "Window" menu in the menu bar listing the open windows (views)
+- [ ] Updating itself from the update check? **Think it through with the user
+      first**: today the program never downloads anything (`src/updates.rs`, the
+      first-start question), and this would break that rule
 
 ### From the brainstorm
 Imported on 2026-12-04 from "Useful engineering stuff" in the artifact "OWNOScope —
@@ -73,7 +89,7 @@ Working with decoded data:
 - [ ] Bus statistics: frames, errors, frames a second, bus load, over time in the
       Trend window [7]
 
-Logs and correlation (uses the timeline of `src/timeline.rs`, run 36):
+Logs and correlation (uses the timeline of `crates/core/src/timeline.rs`, run 36):
 - [ ] Show a timestamped firmware or serial log along the capture timeline [8]. The
       matching of the two clocks is the thing to discuss
 - [ ] Mains brownout logging: gapless log and a capture on a sag, to compare with
@@ -84,8 +100,6 @@ Timing checks and pass/fail:
       the readings [7]
 - [ ] Setup and hold check between clock and data [6]. 10 ns a sample at best; builds
       on Delay A→B. Needed for the setup and hold limits above
-- [ ] Pass/fail over SCPI for go/no-go testing [6]. The mask test drives the multi
-      port, but `src/scpi.rs` has no query for its result
 
 Rare events and special measurements:
 - [ ] Unattended trigger hunt: tries levels and holdoff until a rare glitch is caught
@@ -134,7 +148,7 @@ the rule; USB access from its sandbox is awkward). Distribution repositories and
 FreeBSD ports maybe later. Update `docs/installation.md` with the packages.
 
 ### FreeBSD notes (built 2026-12-01)
-`nusb` has no FreeBSD support, so `src/usb.rs` uses the system's libusb there. Results
+`nusb` has no FreeBSD support, so `crates/instruments/src/usb.rs` uses the system's libusb there. Results
 and what is still to try are in TESTPLAN.md ("Other platforms").
 - The generator's port is not searched for on FreeBSD (`--port /dev/cuaU0`).
 - Keeping the computer awake works only under GNOME; the screen also through `xset`.
@@ -195,10 +209,12 @@ Where to look:
 Left out on purpose: transfer from other makes of scope, and the VDS2052 (this program
 is for the VDS1022).
 
-## Not planned (decided 2026-12-01)
-Other makes of scope as live scopes (the Siglent SDS1204X-E was looked into, and SCPI
-scopes in general): ngscopeclient already covers them, and this program is not going to
-compete with it. The Siglent SDG generator in Bode sweeps stays.
+## Later (decided 2026-12-06)
+Other makes of scope as live scopes. Decided 2026-12-01 not to (ngscopeclient covers
+them); reversed 2026-12-06: runs 43 to 57 make the program ready for them
+([ARCHITECTURE.md](ARCHITECTURE.md)), and a driver for one waits until such a scope is
+at hand. Phase 7 there (more channels, lists from the device, wider samples) comes with
+it.
 
 ## Not planned (decided 2026-12-02)
 Writing CAP or OWON's other formats: their files are read, but there is no backward

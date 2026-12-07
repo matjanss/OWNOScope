@@ -81,6 +81,9 @@ meter; without one, leave this alone.
    23 V).
 5. Run the zero line calibration again.
 
+The result says how far the furthest-off of those ranges was before and after; the
+**Device log** has a line for each range.
+
 A reading more than 15 % off to begin with is refused. The values are kept in your user
 folder (`gain-calibration-<serial number>.json`); nothing is written to the scope.
 

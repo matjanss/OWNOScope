@@ -1,17 +1,18 @@
-//! Remote control in the style of SCPI: a line of text in, answers out. It works on
-//! the capture thread's shared state, so it drives the window and a scope without one
-//! alike. It sets the scope and reads captures; it never touches files.
+//! Remote control in the style of SCPI: a line of text in, answers out. It is a front
+//! end on the core's API, so it drives the window and a scope without one alike. It
+//! sets the scope and reads captures; it never touches files.
 
 use std::collections::VecDeque;
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use serde_json::json;
 
-use crate::acquisition::{Frame, Shared, Status};
+use crate::acquisition::api::{self, ChannelChange as Ch, TriggerChange as Tr};
+use crate::acquisition::{Change, Command, Core, Frame, Status};
 use crate::analysis;
 use crate::autoset::{AutoSet, Step};
+use crate::mask::Envelope;
 use crate::measure::{DelaySettings, Metric};
 use crate::selftest::{self, SelfTest};
 use crate::settings::*;
@@ -26,7 +27,7 @@ const MOST_ERRORS: usize = 20;
 pub const NOT_A_NUMBER: &str = "9.9E37";
 
 /// The words of the commands, with the short form in capitals.
-const WORDS: [&str; 49] = [
+const WORDS: [&str; 55] = [
     "RUN",
     "STOP",
     "SINGle",
@@ -76,6 +77,12 @@ const WORDS: [&str; 49] = [
     "STANdard",
     "SYNC",
     "LNUMber",
+    "MASK",
+    "CREate",
+    "STATe",
+    "CLEar",
+    "COUNt",
+    "RESult",
 ];
 
 /// The names of the readings in `:MEASure:<name>?`.
@@ -212,22 +219,9 @@ fn value(v: f64) -> Reply {
     Reply::Text(format!("{v:e}"))
 }
 
-/// Stop on the capture that ended a single shot. The window does this too, but not
-/// while it is minimised, and without a window nothing else does.
-pub fn mind_single(shared: &Shared, ctx: &egui::Context) {
-    if shared.single_done.swap(false, Ordering::Relaxed) {
-        shared.settings.lock().unwrap().running = false;
-        shared.generation.fetch_add(1, Ordering::Release);
-        shared.remote_changed.store(true, Ordering::Release);
-        crate::acquisition::redraw(ctx);
-    }
-}
-
 /// One client's view of the scope.
 pub struct Instrument {
-    shared: Arc<Shared>,
-    /// Asks the window, if there is one, to look at the changed settings.
-    ctx: egui::Context,
+    core: Core,
     errors: VecDeque<String>,
     /// Binary waveform data instead of text.
     binary: bool,
@@ -240,10 +234,9 @@ pub struct Instrument {
 }
 
 impl Instrument {
-    pub fn new(shared: Arc<Shared>, ctx: egui::Context) -> Instrument {
+    pub fn new(core: Core) -> Instrument {
         Instrument {
-            shared,
-            ctx,
+            core,
             errors: VecDeque::new(),
             binary: false,
             source: 0,
@@ -254,23 +247,15 @@ impl Instrument {
     }
 
     fn settings(&self) -> Settings {
-        *self.shared.settings.lock().unwrap()
+        self.core.settings()
     }
 
-    /// Change the settings as the window would.
-    fn change(&mut self, edit: impl FnOnce(&mut Settings)) {
-        let (before, after) = {
-            let mut s = self.shared.settings.lock().unwrap();
-            let before = *s;
-            edit(&mut s);
-            s.sanitize();
-            (before, *s)
-        };
-        self.shared.single_done.store(false, Ordering::Relaxed);
-        self.shared.generation.fetch_add(1, Ordering::Release);
-        self.shared.remote_changed.store(true, Ordering::Release);
-        crate::acquisition::redraw(&self.ctx);
+    /// Ask the core, and wait for the change to show in what is read afterwards.
+    fn send(&mut self, command: Command) {
+        let before = self.settings();
+        self.core.send(command);
         self.held = None;
+        let after = self.settings();
         if before != after {
             let relays = if before.ch != after.ch { RELAYS } else { 0.0 };
             let wait = Duration::from_secs_f64((HDIVS * after.tdiv() + 0.05 + relays).min(30.0));
@@ -278,9 +263,27 @@ impl Instrument {
         }
     }
 
+    /// Change settings, as the core checks them.
+    fn change(&mut self, changes: impl IntoIterator<Item = Change>) {
+        self.send(Command::Checked(changes.into_iter().collect()));
+    }
+
+    /// Change settings that hang together as `edit` does them.
+    fn edit(&mut self, edit: impl FnOnce(&mut Settings)) {
+        let before = self.settings();
+        let mut after = before;
+        edit(&mut after);
+        for command in api::diff(&before, &after) {
+            self.send(match command {
+                Command::Change(changes) => Command::Checked(changes),
+                other => other,
+            });
+        }
+    }
+
     /// Why no capture can come, if something is wrong.
     fn trouble(&self) -> Result<(), String> {
-        match &*self.shared.status.lock().unwrap() {
+        match &self.core.status() {
             Status::Error(e) => Err(e.clone()),
             Status::NeedFirmware(_) => Err("the scope needs its FPGA firmware".into()),
             _ => Ok(()),
@@ -295,7 +298,7 @@ impl Instrument {
     }
 
     fn latest(&self) -> Option<Arc<Frame>> {
-        self.shared.latest.lock().unwrap().clone()
+        self.core.latest()
     }
 
     /// A new capture made with the settings as they are; the last one when stopped.
@@ -336,19 +339,51 @@ impl Instrument {
         }
     }
 
+    /// `:MASK:CREate CH1[,time,level]`: limits around a fresh capture of the channel,
+    /// with room to either side and above and below in divisions (0.2 and 0.4 unless
+    /// given), in place of that channel's limits.
+    fn make_mask(&mut self, args: &[&str]) -> Result<(), String> {
+        let c = channel(args.first().ok_or(":MASK:CREate needs a channel")?)?;
+        let room = |i: usize, usual: f64| -> Result<f64, String> {
+            let v = args.get(i).map_or(Ok(usual), |a| number(a))?;
+            if (0.0..=5.0).contains(&v) { Ok(v) } else { Err("the room goes from 0 to 5 divisions".into()) }
+        };
+        let (time, level) = (room(1, 0.2)?, room(2, 0.4)?);
+        // Only triggered captures are judged: one that ran free in Auto mode lies
+        // anywhere in time.
+        let began = Instant::now();
+        let f = loop {
+            let f = self.capture()?;
+            if f.triggered {
+                break f;
+            }
+            if self.held.is_some() || !self.settings().running || began.elapsed().as_secs_f64() > self.timeout {
+                return Err("the capture was not triggered: a mask is made from a triggered one".into());
+            }
+        };
+        let s = &f.settings;
+        let envelope = Envelope::around(&f, c, s.t_left(), s.t_right(), time * s.tdiv(), level * s.ch[c].vdiv())
+            .ok_or_else(|| format!("CH{} has nothing on screen to make a mask from", c + 1))?;
+        let mut mask = self.core.mask().read().mask.clone();
+        mask.envelopes.retain(|e| e.channel != c);
+        mask.envelopes.push(envelope);
+        self.core.send(Command::Mask(api::MaskCommand::Set(mask)));
+        Ok(())
+    }
+
     fn auto_set(&mut self) -> Result<String, String> {
         let start = Instant::now();
         let mut auto = AutoSet::start(self.settings(), Duration::ZERO);
-        auto.ignore_crosstalk = self.shared.ignore_crosstalk.load(Ordering::Relaxed);
+        auto.ignore_crosstalk = self.core.ignore_crosstalk();
         let mut seen = self.latest().map_or(0, |f| f.seq);
         let wanted = auto.wanted;
-        self.change(|s| *s = wanted);
+        self.send(Command::Load(wanted));
         let mut wanted = self.settings();
         loop {
             self.trouble()?;
             if start.elapsed() > auto.deadline() {
                 let original = auto.original;
-                self.change(|s| *s = original);
+                self.send(Command::Load(original));
                 return Err("auto set gave up: no captures arrived".into());
             }
             if self.settings() != wanted {
@@ -362,11 +397,11 @@ impl Instrument {
             match auto.frame(&f, start.elapsed()) {
                 Step::Wait => {}
                 Step::Apply(s) => {
-                    self.change(|now| *now = s);
+                    self.send(Command::Load(s));
                     wanted = self.settings();
                 }
                 Step::Done(s, text) => {
-                    self.change(|now| *now = s);
+                    self.send(Command::Load(s));
                     return Ok(text);
                 }
             }
@@ -375,7 +410,7 @@ impl Instrument {
 
     /// Run the self-test: the verdict, then each range, between semicolons.
     fn self_test(&mut self) -> Result<String, String> {
-        if self.shared.soft.lock().unwrap().condition.is_some() {
+        if self.core.soft_trigger().read().condition.is_some() {
             return Err("switch the software trigger off first".into());
         }
         let start = Instant::now();
@@ -383,7 +418,7 @@ impl Instrument {
         let mut test = SelfTest::start(from, Duration::ZERO);
         let first = test.wanted;
         let mut seen = self.latest().map_or(0, |f| f.seq);
-        self.change(|s| *s = first);
+        self.send(Command::Load(first));
         let mut wanted = self.settings();
         let result = loop {
             if let Err(e) = self.trouble() {
@@ -403,13 +438,13 @@ impl Instrument {
             match test.frame(&f, start.elapsed()) {
                 selftest::Step::Wait => {}
                 selftest::Step::Apply(s) => {
-                    self.change(|now| *now = s);
+                    self.send(Command::Load(s));
                     wanted = self.settings();
                 }
                 selftest::Step::Done(_, report) => break Ok(report),
             }
         };
-        self.change(|s| *s = from);
+        self.send(Command::Load(from));
         let report = result?;
         let rows: Vec<String> = report.rows.iter().map(|r| r.text()).collect();
         Ok(format!("{}; {}", report.verdict(), rows.join("; ")))
@@ -418,7 +453,7 @@ impl Instrument {
     /// Everything about the scope's settings, as JSON.
     fn settings_json(&self) -> String {
         let s = self.settings();
-        let status = match &*self.shared.status.lock().unwrap() {
+        let status = match &self.core.status() {
             Status::Connected(info) => info.clone(),
             Status::Demo => "demo signal, no scope".into(),
             Status::Sound => "sound input, no scope".into(),
@@ -477,13 +512,13 @@ impl Instrument {
             },
             "acquire": s.acquire.label(),
             "average": s.average,
-            "software_trigger": self.shared.soft.lock().unwrap().condition.is_some(),
+            "software_trigger": self.core.soft_trigger().read().condition.is_some(),
         })
         .to_string()
     }
 
     fn identity(&self) -> String {
-        let serial = match &*self.shared.status.lock().unwrap() {
+        let serial = match &self.core.status() {
             Status::Connected(info) => info.split(" · ").nth(1).unwrap_or("0").to_string(),
             Status::Demo => "DEMO".into(),
             _ => "0".into(),
@@ -562,7 +597,7 @@ impl Instrument {
                 text("1")
             }
             (["RST"], false) => {
-                self.change(|s| *s = Settings { source: s.source, ..Settings::default() });
+                self.send(Command::Load(Settings { source: s.source, ..Settings::default() }));
                 None
             }
             (["SYST", "ERR"], true) => Some(Reply::Text(match self.errors.pop_front() {
@@ -572,22 +607,22 @@ impl Instrument {
             (["SYST", "SETT"], true) => Some(Reply::Text(self.settings_json())),
             (["SELF"], true) => Some(Reply::Text(self.self_test()?)),
             (["RUN"], false) => {
-                self.change(|s| s.running = true);
+                self.send(Command::Run);
                 None
             }
             (["STOP"], false) => {
-                self.change(|s| s.running = false);
+                self.send(Command::Stop);
                 None
             }
             (["SING"], false) => {
-                self.change(|s| (s.running, s.trigger.mode) = (true, TrigMode::Single));
+                self.send(Command::Single);
                 None
             }
             (["FORC"], false) => {
                 if !s.running || s.trigger.mode == TrigMode::Auto {
                     return Err("force is for Normal and Single mode while running".into());
                 }
-                self.shared.force.store(true, Ordering::Release);
+                self.core.send(Command::Force);
                 None
             }
             (["AUT"], false) => {
@@ -598,7 +633,7 @@ impl Instrument {
             (["AUT"], true) => Some(Reply::Text(self.auto_set()?)),
             (["ACQ", "MODE"], false) => {
                 let mode = Acquire::ALL[choice(arg()?, &["SAMPle", "PEAK", "HRESolution"])?];
-                self.change(|s| s.acquire = mode);
+                self.change([Change::Acquire(mode)]);
                 None
             }
             (["ACQ", "MODE"], true) => text(["SAMP", "PEAK", "HRES"][s.acquire as usize]),
@@ -607,7 +642,7 @@ impl Instrument {
                 if !(1.0..=64.0).contains(&n) {
                     return Err("averaging takes 1 to 64 captures".into());
                 }
-                self.change(|s| s.average = n as u16);
+                self.change([Change::Average(n as u16)]);
                 None
             }
             (["ACQ", "AVER"], true) => text(&s.average.to_string()),
@@ -618,7 +653,7 @@ impl Instrument {
                     ("DISP", true) => Some(flag(ch.on)),
                     ("DISP", false) => {
                         let on = switch(arg()?)?;
-                        self.change(|s| s.ch[c].on = on);
+                        self.change([Change::Channel(c, Ch::On(on))]);
                         None
                     }
                     ("SCAL", true) => Some(value(ch.vdiv())),
@@ -630,19 +665,19 @@ impl Instrument {
                         // The nearest range, as ratios go.
                         let apart = |i: &usize| (VDIV[*i] * ch.scale() / v).ln().abs();
                         let idx = (0..VDIV.len()).min_by(|a, b| apart(a).total_cmp(&apart(b))).unwrap_or(0);
-                        self.change(|s| s.ch[c].vdiv_idx = idx);
+                        self.change([Change::Channel(c, Ch::Range(idx))]);
                         None
                     }
                     ("POS", true) => Some(value(ch.offset_div)),
                     ("POS", false) => {
                         let v = number(arg()?)?;
-                        self.change(|s| s.ch[c].offset_div = v);
+                        self.change([Change::Channel(c, Ch::Offset(v))]);
                         None
                     }
                     ("COUP", true) => text(&format!("{:?}", ch.coupling)),
                     ("COUP", false) => {
                         let way = [Coupling::DC, Coupling::AC, Coupling::GND][choice(arg()?, &["DC", "AC", "GND"])?];
-                        self.change(|s| s.ch[c].coupling = way);
+                        self.change([Change::Channel(c, Ch::Coupling(way))]);
                         None
                     }
                     ("PROB", true) => Some(value(ch.probe)),
@@ -651,13 +686,13 @@ impl Instrument {
                         if !PROBE_RANGE.contains(&v) {
                             return Err("the probe ratio is out of range".into());
                         }
-                        self.change(|s| s.ch[c].probe = v);
+                        self.change([Change::Channel(c, Ch::Probe(v))]);
                         None
                     }
                     ("INV", true) => Some(flag(ch.invert)),
                     ("INV", false) => {
                         let on = switch(arg()?)?;
-                        self.change(|s| s.ch[c].invert = on);
+                        self.change([Change::Channel(c, Ch::Invert(on))]);
                         None
                     }
                     _ => return Err(format!("unknown command {command:?}")),
@@ -669,7 +704,7 @@ impl Instrument {
                 if v <= 0.0 {
                     return Err("a time per division is above zero".into());
                 }
-                self.change(|s| s.tdiv_idx = nearest_tdiv(v));
+                self.change([Change::Timebase(nearest_tdiv(v))]);
                 None
             }
             (["TIM", "POS"], true) => Some(value(s.hpos)),
@@ -678,7 +713,7 @@ impl Instrument {
                 if !(0.0..=1.0).contains(&v) {
                     return Err("the trigger position goes from 0 (left) to 1 (right)".into());
                 }
-                self.change(|s| s.hpos = v);
+                self.change([Change::Position(v)]);
                 None
             }
             (["TRIG", "SOUR"], true) => match s.trigger.external {
@@ -688,14 +723,14 @@ impl Instrument {
             (["TRIG", "SOUR"], false) => {
                 let name = arg()?;
                 if is_word(name, "EXTernal") {
-                    self.change(|s| (s.trigger.external, s.trigger.alternate) = (true, false));
+                    self.change([Change::Trigger(Tr::External(true)), Change::Trigger(Tr::Alternate(false))]);
                 } else {
                     // Alternating, this chooses whose trigger the other commands set.
                     let c = channel(name)?;
                     if !s.ch[c].on {
                         return Err(format!("CH{} is off", c + 1));
                     }
-                    self.change(|s| {
+                    self.edit(|s| {
                         s.set_trigger_source(c);
                         s.trigger.external = false;
                     });
@@ -705,27 +740,26 @@ impl Instrument {
             (["TRIG", "ALT"], true) => text(if s.trigger.alternate { "1" } else { "0" }),
             (["TRIG", "ALT"], false) => {
                 let on = switch(arg()?)?;
-                self.change(|s| {
-                    s.trigger.alternate = on;
-                    s.trigger.external &= !on;
-                });
+                // Alternating, the multi port is no trigger input.
+                let external = on.then_some(Change::Trigger(Tr::External(false)));
+                self.change([Change::Trigger(Tr::Alternate(on))].into_iter().chain(external));
                 None
             }
             (["MULT", "MODE"], true) => text(["TRIG", "PFA", "LEV"][s.multi as usize]),
             (["MULT", "MODE"], false) => {
                 let uses = [MultiOut::Trigger, MultiOut::PassFail, MultiOut::Level];
                 let multi = uses[choice(arg()?, &["TRIGger", "PFAil", "LEVel"])?];
-                self.shared.multi_high.store(false, Ordering::Relaxed);
-                self.change(|s| s.multi = multi);
+                self.core.send(Command::MultiHigh(false));
+                self.change([Change::Multi(multi)]);
                 None
             }
-            (["MULT", "LEV"], true) => text(if self.shared.multi_high.load(Ordering::Relaxed) { "1" } else { "0" }),
+            (["MULT", "LEV"], true) => text(if self.core.multi_high() { "1" } else { "0" }),
             (["MULT", "LEV"], false) => {
                 let high = switch(arg()?)?;
                 if s.multi != MultiOut::Level || s.trigger.external {
                     return Err("the multi port puts out a level only with :MULTi:MODE LEVel".into());
                 }
-                self.shared.multi_high.store(high, Ordering::Relaxed);
+                self.core.send(Command::MultiHigh(high));
                 None
             }
             (["TRIG", "MODE"], true) => text(
@@ -738,26 +772,26 @@ impl Instrument {
             (["TRIG", "MODE"], false) => {
                 let modes = [TrigMode::Auto, TrigMode::Normal, TrigMode::Single];
                 let mode = modes[choice(arg()?, &["AUTO", "NORMal", "SINGle"])?];
-                self.change(|s| s.trigger.mode = mode);
+                self.change([Change::Trigger(Tr::Mode(mode))]);
                 None
             }
             (["TRIG", "TYPE"], true) => text(["EDGE", "PULS", "SLOP", "VID"][s.trigger.kind as usize]),
             (["TRIG", "TYPE"], false) => {
                 let kinds = [TrigKind::Edge, TrigKind::Pulse, TrigKind::Slope, TrigKind::Video];
                 let kind = kinds[choice(arg()?, &["EDGE", "PULSe", "SLOPe", "VIDeo"])?];
-                self.change(|s| s.trigger.kind = kind);
+                self.change([Change::Trigger(Tr::Kind(kind))]);
                 None
             }
             (["TRIG", "VID", "STAN"], true) => text(["NTSC", "PAL", "SEC"][s.trigger.standard as usize]),
             (["TRIG", "VID", "STAN"], false) => {
                 let standard = VideoStandard::ALL[choice(arg()?, &["NTSC", "PAL", "SECam"])?];
-                self.change(|s| s.trigger.standard = standard);
+                self.change([Change::Trigger(Tr::Standard(standard))]);
                 None
             }
             (["TRIG", "VID", "SYNC"], true) => text(["LINE", "FIEL", "ODD", "EVEN", "LNUM"][s.trigger.sync as usize]),
             (["TRIG", "VID", "SYNC"], false) => {
                 let sync = VideoSync::ALL[choice(arg()?, &["LINE", "FIELd", "ODD", "EVEN", "LNUMber"])?];
-                self.change(|s| s.trigger.sync = sync);
+                self.change([Change::Trigger(Tr::Sync(sync))]);
                 None
             }
             (["TRIG", "VID", "LNUM"], true) => Some(value(s.trigger.line as f64)),
@@ -766,13 +800,13 @@ impl Instrument {
                 if v.fract() != 0.0 || v < 1.0 || v > s.trigger.standard.lines() as f64 {
                     return Err("there is no such line in the standard".into());
                 }
-                self.change(|s| s.trigger.line = v as u32);
+                self.change([Change::Trigger(Tr::Line(v as u32))]);
                 None
             }
             (["TRIG", "SLOP"], true) => text(if s.trigger.slope == Slope::Rising { "POS" } else { "NEG" }),
             (["TRIG", "SLOP"], false) => {
                 let way = [Slope::Rising, Slope::Falling][choice(arg()?, &["POSitive", "NEGative"])?];
-                self.change(|s| s.trigger.slope = way);
+                self.change([Change::Trigger(Tr::Slope(way))]);
                 None
             }
             (["TRIG", "LEV"], true) => Some(value(s.trigger.level)),
@@ -780,10 +814,9 @@ impl Instrument {
                 let v = number(arg()?)?;
                 // A second value is the other level of the slope trigger.
                 let other = args.get(1).map(|a| number(a)).transpose()?;
-                self.change(|s| {
-                    s.trigger.level = v;
-                    s.trigger.level2 = other.unwrap_or(s.trigger.level2);
-                });
+                self.change(
+                    [Change::Trigger(Tr::Level(v))].into_iter().chain(other.map(|o| Change::Trigger(Tr::Level2(o)))),
+                );
                 None
             }
             (["TRIG", "WIDT"], true) => Some(value(s.trigger.width)),
@@ -792,14 +825,14 @@ impl Instrument {
                 if !WIDTH_RANGE.contains(&v) {
                     return Err("the width is out of range".into());
                 }
-                self.change(|s| s.trigger.width = v);
+                self.change([Change::Trigger(Tr::Width(v))]);
                 None
             }
             (["TRIG", "WHEN"], true) => text(["LONG", "EQU", "SHOR"][s.trigger.width_is as usize]),
             (["TRIG", "WHEN"], false) => {
                 let ways = [WidthIs::Longer, WidthIs::Equal, WidthIs::Shorter];
                 let is = ways[choice(arg()?, &["LONGer", "EQUal", "SHORter"])?];
-                self.change(|s| s.trigger.width_is = is);
+                self.change([Change::Trigger(Tr::WidthIs(is))]);
                 None
             }
             (["TRIG", "HOLD"], true) => Some(value(s.trigger.holdoff)),
@@ -808,12 +841,12 @@ impl Instrument {
                 if !HOLDOFF_RANGE.contains(&v) {
                     return Err("the holdoff is out of range".into());
                 }
-                self.change(|s| s.trigger.holdoff = v);
+                self.change([Change::Trigger(Tr::Holdoff(v))]);
                 None
             }
-            (["TRIG", "STAT"], true) => text(if !s.running || self.shared.single_done.load(Ordering::Relaxed) {
+            (["TRIG", "STAT"], true) => text(if !s.running {
                 "STOP"
-            } else if self.shared.waiting.load(Ordering::Relaxed) {
+            } else if self.core.waiting() {
                 "WAIT"
             } else {
                 "RUN"
@@ -829,6 +862,35 @@ impl Instrument {
             (["CAPT", "REL"], false) => {
                 self.held = None;
                 None
+            }
+            (["MASK", "CRE"], false) => {
+                self.make_mask(&args)?;
+                None
+            }
+            (["MASK", "STAT"], true) => Some(flag(self.core.mask().read().running)),
+            (["MASK", "STAT"], false) => {
+                let on = switch(arg()?)?;
+                if on && self.core.mask().read().mask.is_empty() {
+                    return Err("there is no mask: make one with :MASK:CREate or in the window".into());
+                }
+                self.core.send(Command::Mask(api::MaskCommand::Running(on)));
+                None
+            }
+            (["MASK", "CLE"], false) => {
+                self.core.send(Command::Mask(api::MaskCommand::ResetCounts));
+                None
+            }
+            (["MASK", "COUN"], true) => {
+                let test = self.core.mask().read();
+                text(&format!("{},{}", test.passed, test.failed))
+            }
+            (["MASK", "RES"], true) => {
+                let test = self.core.mask().read();
+                text(match test.last {
+                    Some(true) => "FAIL",
+                    Some(false) => "PASS",
+                    None => "NONE",
+                })
             }
             (["MEAS", name], true) => Some(self.measure(name, &args)?),
             (["WAV", "SOUR"], true) => text(&format!("CH{}", self.source + 1)),
@@ -889,7 +951,7 @@ mod tests {
 
     fn demo() -> (Session, Instrument) {
         let session = Session::start(Settings { source: SourcePref::Demo, ..Settings::default() });
-        let instrument = Instrument::new(session.shared.clone(), egui::Context::default());
+        let instrument = Instrument::new(session.core.clone());
         (session, instrument)
     }
 
@@ -918,6 +980,7 @@ mod tests {
     #[test]
     fn settings_are_set_and_asked_in_short_and_long_form() {
         let (session, mut i) = demo();
+        let window = session.core.subscribe(|_| {});
         for (set, query, answer) in [
             (":CHANnel1:SCALe 0.5", "CHAN1:SCAL?", "5e-1"),
             ("chan2:disp off", "CHANnel2:DISPlay?", "0"),
@@ -940,14 +1003,12 @@ mod tests {
             assert_eq!(ask(&mut i, query), answer, "{set}");
         }
         no_error(&mut i);
-        let s = *session.shared.settings.lock().unwrap();
+        let s = session.core.settings();
         assert_eq!((s.ch[0].vdiv(), s.trigger.width, s.running), (0.5, 1e-5, false));
-        assert!(session.shared.remote_changed.load(Ordering::Relaxed));
+        // A window would take them over.
+        assert!(window.events().contains(&crate::acquisition::Event::Settings));
         i.line("*RST");
-        assert_eq!(
-            *session.shared.settings.lock().unwrap(),
-            Settings { source: SourcePref::Demo, ..Default::default() }
-        );
+        assert_eq!(session.core.settings(), Settings { source: SourcePref::Demo, ..Default::default() });
         assert!(ask(&mut i, "*IDN?").starts_with("OWNO,Scope VDS1022,"));
         assert!(ask(&mut i, ":SYSTem:SETTings?").contains("\"time_per_div_s\":0.0002"));
     }
@@ -962,6 +1023,47 @@ mod tests {
             assert!(error.starts_with("-100,") && error.contains(part), "{error} / {part}");
         }
         no_error(&mut i);
+    }
+
+    #[test]
+    fn the_mask_test_says_pass_or_fail() {
+        let (_session, mut i) = demo();
+        assert_eq!(ask(&mut i, ":CAPT? 10"), "1");
+        assert_eq!(ask(&mut i, ":MASK:RESult?"), "NONE");
+        assert_eq!(ask(&mut i, ":MASK:STAT?"), "0");
+        // Nothing to test against yet.
+        i.line(":MASK:STATe ON");
+        assert!(ask(&mut i, ":SYST:ERR?").contains("no mask"));
+        i.line(":MASK:CREate CH1,0.2,0.5");
+        i.line(":MASK:STAT ON");
+        no_error(&mut i);
+        assert_eq!(ask(&mut i, ":MASK:STAT?"), "1");
+        for _ in 0..3 {
+            assert_eq!(ask(&mut i, ":CAPT? 10"), "1");
+        }
+        assert_eq!(ask(&mut i, ":MASK:RES?"), "PASS");
+        let counts = ask(&mut i, ":MASK:COUNt?");
+        let (passed, failed) = counts.split_once(',').unwrap();
+        assert!(passed.parse::<u64>().unwrap() >= 2 && failed == "0", "{counts}");
+        // Triggered on the other edge, the square is half a period off the mask.
+        i.line(":TRIG:SLOP NEG");
+        no_error(&mut i);
+        for _ in 0..3 {
+            assert_eq!(ask(&mut i, ":CAPT? 10"), "1");
+        }
+        assert_eq!(ask(&mut i, ":MASK:RES?"), "FAIL");
+        assert_ne!(ask(&mut i, ":MASK:COUN?").split_once(',').unwrap().1, "0");
+        i.line(":MASK:STAT OFF");
+        i.line(":MASK:CLEar");
+        // The core takes the commands in its own time.
+        let began = Instant::now();
+        while (ask(&mut i, ":MASK:COUN?"), ask(&mut i, ":MASK:RES?")) != ("0,0".into(), "NONE".into()) {
+            assert!(began.elapsed().as_secs() < 5);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(ask(&mut i, ":MASK:STAT?"), "0");
+        no_error(&mut i);
+        assert!(i.line(":MASK:CRE CH3").is_empty() && ask(&mut i, ":SYST:ERR?").contains("no channel"));
     }
 
     #[test]
@@ -996,11 +1098,11 @@ mod tests {
     #[test]
     fn the_self_test_runs_from_a_command_and_puts_the_settings_back() {
         let (session, mut i) = demo();
-        let before = *session.shared.settings.lock().unwrap();
+        let before = session.core.settings();
         let answer = ask(&mut i, ":SELFtest?");
         // The demo signal is no input held at 0 V.
         assert!(answer.starts_with("FAIL") && answer.split("; ").count() == 21, "{answer}");
-        assert_eq!(*session.shared.settings.lock().unwrap(), before);
+        assert_eq!(session.core.settings(), before);
     }
 
     #[test]
@@ -1009,6 +1111,6 @@ mod tests {
         i.line(":TIM:SCAL 100ms");
         let found = ask(&mut i, ":AUToset?");
         assert!(found.contains("1.000 kHz"), "{found}");
-        assert!(session.shared.settings.lock().unwrap().tdiv() < 1e-3);
+        assert!(session.core.settings().tdiv() < 1e-3);
     }
 }

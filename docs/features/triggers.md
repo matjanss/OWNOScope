@@ -18,7 +18,7 @@ is" or "Trigger on an edge whose time is", then the comparison and the time):
 | Source | Which signal is watched: CH1, CH2 or [Ext/Multi](#external) (a channel that is off is greyed); for both at once see [Alternate](#alternate) |
 | Mode | **Auto**, **Normal** or **Single**, see below |
 | Type | What to look for: Edge, Pulse, Slope or Video |
-| Level | The voltage the signal has to cross. Drag the orange marker right of the screen, or press H for half way between the signal's two levels (a spike does not move it). Up to five divisions from the centre |
+| Level | The voltage the signal has to cross. Drag the orange marker right of the screen (it moves in tenths of a division), or press H for half way between the signal's two levels (a spike does not move it). The button beside the level steps through 50 %, 0 % and −50 % of the signal's swing from its middle (0 % is the middle, ±100 % its two levels), press after press; a level set by hand starts it again at 50 %. Ctrl (⌘) PgUp / PgDn move the level a tenth of a division, Ctrl (⌘) 1 / 2 pick the source. Up to five divisions from the centre |
 | Holdoff | How long to ignore further triggers after one |
 
 | Mode | What happens | Use it for |
@@ -28,6 +28,11 @@ is" or "Trigger on an edge whose time is", then the comparison and the time):
 | Single | One capture, then stop | A one-time event, such as a power-up |
 
 In Normal and Single mode, **Force** (F) captures without waiting.
+
+**Run** (its button or the space bar) after Stop sets the mode to Auto, so that you see
+captures coming even when nothing would trigger. To keep Normal or Single, switch off
+**Preferences → Run and auto set → Run starts in Auto**. **Single** and Run sent by
+[remote control](../advanced/remote-control.md) leave the mode as it is.
 
 **Holdoff** (100 ns to 30 s, done by the scope; the demo signal ignores it) helps with
 signals that come in bursts, such as serial data: set it a little longer than a burst,
@@ -88,10 +93,10 @@ on every line, every field, odd or even fields, or one line by its number.
 pulses imitating sync from the test generator did not trigger it. If you try it, use
 Normal mode, and please report what happens.
 
-**Short pulses:** switch on [peak detect](acquisition.md#acquisition-modes) first.
+**Short pulses:** switch on [peak detect](acquisition.md#sample-peak-detect-high-resolution) first.
 Without it a pulse shorter than a sample shows by chance only, and at 5 ms/div and slower
 the [scrollback's trigger](history-testing.md#the-scopes-trigger-and-the-programs) cannot
-catch it reliably, while the scope's own pulse width trigger can (scrollback off).
+catch it reliably, while the scope's own pulse width trigger can (scrollback keeping captures only).
 
 ## External
 
@@ -177,8 +182,8 @@ output. "Multi port" under the trigger controls says what it puts out:
 | Level | High or low by the **High** switch, or from a script: `:MULTi:MODE LEVel`, then `:MULTi:LEVel ON` |
 
 **Trigger out gives no pulses at 5 ms/div and slower while the
-[scrollback](history-testing.md#scrollback) is on**, because the program triggers then.
-Switch the scrollback off (Preferences → Scrollback) to have them; at 500 ms/div and
+[scrollback](history-testing.md#what-is-kept) keeps everything**, because the program triggers then.
+Set the scrollback to keep captures only or nothing (Preferences → Scrollback) to have them; at 500 ms/div and
 slower (roll mode) there are none either way.
 
 **The output voltages of the last two have not been measured**; how to set them is known

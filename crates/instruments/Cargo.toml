@@ -1,0 +1,47 @@
+[package]
+name = "ownoscope-instruments"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "What OWNO Scope reaches instruments through: USB, links, the clock"
+repository.workspace = true
+publish = false
+
+[dependencies]
+# The VDS1022's calibration values are kept as JSON by the program.
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1"
+# Checking the VDS1022's FPGA images.
+sha2 = "0.11"
+# Serial lines: SCPI instruments and signal generators.
+serialport = { version = "4.10.1", default-features = false }
+# Finding instruments on the LAN: mDNS, and each interface's broadcast address for
+# the VXI-11 search.
+mdns-sd = { version = "0.22", default-features = false }
+if-addrs = "0.15"
+# Only for the recordings of the fake links.
+flate2 = { version = "1", optional = true }
+
+# USB: `nusb` where it runs, the system's libusb elsewhere (see `src/usb.rs`).
+[target.'cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))'.dependencies]
+nusb = "0.2"
+# Waiting on `nusb`'s plug-in events.
+futures-core = "0.3"
+
+[target.'cfg(not(target_os = "freebsd"))'.dependencies]
+rusb = { version = "0.9", optional = true }
+
+[target.'cfg(target_os = "freebsd")'.dependencies]
+rusb = "0.9"
+
+[dev-dependencies]
+flate2 = "1"
+
+[features]
+# Use the system's libusb on Linux, as FreeBSD does, to try that code without it.
+libusb = ["dep:rusb"]
+# The links and the clock tests use (`link::fake`, `clock::Stepping`).
+fake = ["dep:flate2"]
+
+[lints]
+workspace = true

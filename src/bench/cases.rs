@@ -2,10 +2,10 @@
 
 use std::io::{BufRead, BufReader, Write};
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
-use crate::acquisition::Frame;
+use crate::acquisition::api::{ChargeCommand, LoggerCommand, MaskCommand};
+use crate::acquisition::{Command, Frame};
 use crate::analysis::{self, Analysis};
 use crate::autorange::{AutoRange, Follow};
 use crate::bode;
@@ -338,10 +338,10 @@ fn capture_history(rig: &mut Rig) -> Check {
     rig.signal(&["clear", "pulse 1 100us 100us", "run period=200ms"])?;
     let mut s = base(100e-6);
     (s.trigger.mode, s.hpos) = (TrigMode::Normal, 0.3);
-    rig.scope.shared.timeline.lock().unwrap().clear();
+    rig.scope.core.send(Command::ClearTimeline);
     rig.capture(s, 10)?;
     let kept: Vec<Arc<Frame>> = {
-        let timeline = rig.scope.shared.timeline.lock().unwrap();
+        let timeline = rig.scope.core.timeline().read();
         let own: Vec<usize> = (0..timeline.marks().len()).filter(|&i| timeline.marks()[i].made.settings == s).collect();
         let newest = &own[own.len().saturating_sub(8)..];
         newest.iter().filter_map(|&i| timeline.capture(i)).map(Arc::new).collect()
@@ -408,14 +408,15 @@ fn slow_log(rig: &mut Rig) -> Check {
     s.trigger.mode = TrigMode::Auto;
     rig.capture(s, 1)?;
     let setup = logger::Setup { interval: 0.5, traces: [true, false, false], metrics: vec![Metric::Mean] };
-    *rig.scope.shared.logger.lock().unwrap() = Some(Logger::start(&setup, MathOp::Off, None)?);
-    rig.scope.shared.log_running.store(true, Ordering::Relaxed);
+    let log = Logger::start(&setup, MathOp::Off, None)?;
+    rig.scope.core.send(Command::Logger(LoggerCommand::Start(Box::new(log))));
+    rig.scope.core.send(Command::Logger(LoggerCommand::Running(true)));
     std::thread::sleep(Duration::from_millis(1700));
     rig.signal(&["dc 1 2.5"])?;
     std::thread::sleep(Duration::from_millis(1700));
-    rig.scope.shared.log_running.store(false, Ordering::Relaxed);
-    let mut log = rig.scope.shared.logger.lock().unwrap().take().ok_or("the log is gone")?;
-    log.close();
+    rig.scope.core.send(Command::Logger(LoggerCommand::Close));
+    let log = rig.scope.core.logger().read();
+    let log = log.as_ref().ok_or("the log is gone")?;
     if !(6..=8).contains(&log.rows.len()) {
         return Err(format!("{} rows in 3.4 s", log.rows.len()));
     }
@@ -436,13 +437,13 @@ fn charge_count(rig: &mut Rig) -> Check {
         s.ch[0].volts_per_amp = 10.0;
         s.ch[1].offset_div = 0.0;
         s.trigger.mode = TrigMode::Auto;
-        rig.scope.shared.scrollback.store(gapless, Ordering::Relaxed);
+        rig.scope.core.send(Command::Scrollback(gapless));
         rig.capture(s, 1)?;
-        rig.scope.shared.charge.lock().unwrap().start();
-        rig.scope.shared.charge_on.store(true, Ordering::Relaxed);
+        rig.scope.core.send(Command::Charge(ChargeCommand::Start));
+        rig.scope.core.send(Command::Charge(ChargeCommand::On(true)));
         std::thread::sleep(Duration::from_secs(6));
-        rig.scope.shared.charge_on.store(false, Ordering::Relaxed);
-        let total = rig.scope.shared.charge.lock().unwrap().total();
+        rig.scope.core.send(Command::Charge(ChargeCommand::On(false)));
+        let total = rig.scope.core.charge().read().total();
         let watt_hours = total.watt_hours.ok_or("no energy")?;
         let amps = total.amp_hours * 3600.0 / total.time;
         near("seconds counted", total.time, 6.0, 0.8)?;
@@ -457,8 +458,8 @@ fn charge_count(rig: &mut Rig) -> Check {
     };
     let whole = count(rig, 0.1, true);
     let estimate = whole.as_ref().ok().map(|_| count(rig, 0.01, false));
-    rig.scope.shared.scrollback.store(false, Ordering::Relaxed);
-    rig.scope.shared.timeline.lock().unwrap().clear();
+    rig.scope.core.send(Command::Scrollback(false));
+    rig.scope.core.send(Command::ClearTimeline);
     let (whole, estimate) = (whole?, estimate.ok_or("not run")??);
     Ok(format!("every sample: {whole}; captures: {estimate}"))
 }
@@ -472,22 +473,18 @@ fn mask_test(rig: &mut Rig) -> Check {
     let envelope =
         Envelope::around(&first[0], 0, s.t_left(), s.t_right(), 0.2 * s.tdiv(), 0.4 * vdiv).ok_or("no mask")?;
     let run = |rig: &mut Rig| -> Result<(u64, u64), String> {
-        {
-            let mut t = rig.scope.shared.mask.lock().unwrap();
-            t.reset_counts();
-            t.running = true;
-        }
+        rig.scope.core.send(Command::Mask(MaskCommand::Running(true)));
         std::thread::sleep(Duration::from_millis(1500));
-        let mut t = rig.scope.shared.mask.lock().unwrap();
-        t.running = false;
+        rig.scope.core.send(Command::Mask(MaskCommand::Running(false)));
+        let t = rig.scope.core.mask().read();
         Ok((t.passed, t.failed))
     };
-    rig.scope.shared.mask.lock().unwrap().mask = Mask { envelopes: vec![envelope], zones: Vec::new() };
+    rig.scope.core.send(Command::Mask(MaskCommand::Set(Mask { envelopes: vec![envelope], zones: Vec::new() })));
     let good = run(rig)?;
     rig.signal(&["square 1 1000 duty=30"])?;
     std::thread::sleep(Duration::from_millis(300));
     let bad = run(rig)?;
-    rig.scope.shared.mask.lock().unwrap().mask = Mask::default();
+    rig.scope.core.send(Command::Mask(MaskCommand::Set(Mask::default())));
     if good.0 < 20 || good.1 > 0 {
         return Err(format!("the same signal: {} passed, {} failed", good.0, good.1));
     }
@@ -593,10 +590,10 @@ fn gapless_recording(rig: &mut Rig) -> Check {
 /// stretch in which every period of a square is as long as it was sent, the program's
 /// trigger puts the edge at 0, and Normal mode shows what does not trigger.
 fn scrollback(rig: &mut Rig) -> Check {
-    rig.scope.shared.scrollback.store(true, Ordering::Relaxed);
+    rig.scope.core.send(Command::Scrollback(true));
     let result = scrollback_at(rig);
-    rig.scope.shared.scrollback.store(false, Ordering::Relaxed);
-    rig.scope.shared.timeline.lock().unwrap().clear();
+    rig.scope.core.send(Command::Scrollback(false));
+    rig.scope.core.send(Command::ClearTimeline);
     result
 }
 
@@ -604,20 +601,20 @@ fn scrollback(rig: &mut Rig) -> Check {
 /// continuous stretch finds every one, with the scope going on.
 fn timeline_search(rig: &mut Rig) -> Check {
     rig.signal(&["clear", "pulse 1 200us 200us", "pulse 1 40us 200us", "run period=200ms"])?;
-    rig.scope.shared.scrollback.store(true, Ordering::Relaxed);
-    rig.scope.shared.timeline.lock().unwrap().clear();
+    rig.scope.core.send(Command::Scrollback(true));
+    rig.scope.core.send(Command::ClearTimeline);
     rig.scope.push(base(5e-3));
     std::thread::sleep(Duration::from_secs(6));
-    let timeline = &rig.scope.shared.timeline;
-    let span = timeline.lock().unwrap().span();
+    let timeline = rig.scope.core.timeline();
+    let span = timeline.read().span();
     let q =
         search::Query { what: search::What::Pulse, width_is: WidthIs::Shorter, width: 100e-6, ..Default::default() };
     let found = span.and_then(|(_, newest)| {
         let progress = Default::default();
         timeline_search::search(timeline, &q, &Default::default(), newest - 4.0, newest, &progress)
     });
-    rig.scope.shared.scrollback.store(false, Ordering::Relaxed);
-    rig.scope.shared.timeline.lock().unwrap().clear();
+    rig.scope.core.send(Command::Scrollback(false));
+    rig.scope.core.send(Command::ClearTimeline);
     let found = found.ok_or("nothing on the timeline")?;
     let n = found.hits.len();
     if !(19..=21).contains(&n) {
@@ -633,8 +630,8 @@ fn timeline_search(rig: &mut Rig) -> Check {
 /// stretch, and an I2C address in kept captures.
 fn frame_search(rig: &mut Rig) -> Check {
     rig.signal(&["clear", "uart 1 9600 8N1 31 5a 33", "run period=200ms"])?;
-    rig.scope.shared.scrollback.store(true, Ordering::Relaxed);
-    rig.scope.shared.timeline.lock().unwrap().clear();
+    rig.scope.core.send(Command::Scrollback(true));
+    rig.scope.core.send(Command::ClearTimeline);
     let mut s = base(5e-3);
     s.trigger.slope = Slope::Falling;
     rig.scope.push(s);
@@ -643,14 +640,14 @@ fn frame_search(rig: &mut Rig) -> Check {
     let mut decoding = Decoding::default();
     decoding.uart.baud = 9600;
     let find = |rig: &Rig, q: &search::Query, d: &Decoding, seconds: f64| {
-        let timeline = &rig.scope.shared.timeline;
-        let newest = timeline.lock().unwrap().span().map_or(0.0, |s| s.1);
+        let timeline = rig.scope.core.timeline();
+        let newest = timeline.read().span().map_or(0.0, |s| s.1);
         timeline_search::search(timeline, q, d, newest - seconds, newest, &Default::default())
     };
     let found = find(rig, &q, &decoding, 4.0);
     let faults = find(rig, &search::Query { wanted: search::Wanted::Error, ..q }, &decoding, 4.0);
-    rig.scope.shared.scrollback.store(false, Ordering::Relaxed);
-    rig.scope.shared.timeline.lock().unwrap().clear();
+    rig.scope.core.send(Command::Scrollback(false));
+    rig.scope.core.send(Command::ClearTimeline);
     let (found, faults) = found.zip(faults).ok_or("the search was cancelled")?;
     let n = found.hits.len();
     if !(19..=21).contains(&n) || !faults.hits.is_empty() {
@@ -664,11 +661,11 @@ fn frame_search(rig: &mut Rig) -> Check {
     let mut s = base(50e-6);
     (s.trigger.slope, s.trigger.source, s.trigger.mode, s.hpos) = (Slope::Falling, 1, TrigMode::Normal, 0.1);
     rig.capture(s, 3)?;
-    rig.scope.shared.timeline.lock().unwrap().clear();
+    rig.scope.core.send(Command::ClearTimeline);
     rig.capture(s, 10)?;
     let q = search::Query { wanted: search::Wanted::Address, value: 0x50, read: Some(false), ..q };
     let decoding = Decoding { protocol: Protocol::I2c, ..Decoding::default() };
-    let marks = rig.scope.shared.timeline.lock().unwrap().marks().len();
+    let marks = rig.scope.core.timeline().read().marks().len();
     let writes = find(rig, &q, &decoding, 60.0).ok_or("cancelled")?.hits.len();
     let reads = find(rig, &search::Query { read: Some(true), ..q }, &decoding, 60.0).ok_or("cancelled")?.hits.len();
     // One triggered on an edge within a transfer holds no address, and a capture may
@@ -681,7 +678,7 @@ fn frame_search(rig: &mut Rig) -> Check {
 
 /// The periods of CH1 in the `seconds` that ended a moment ago, in samples.
 fn kept_periods(rig: &Rig, seconds: f64) -> Result<Vec<f64>, String> {
-    let timeline = rig.scope.shared.timeline.lock().unwrap();
+    let timeline = rig.scope.core.timeline().read();
     let (_, newest) = timeline.span().ok_or("nothing on the timeline")?;
     let view = timeline.view(newest - seconds / 2.0, seconds, 1_000_000).ok_or("no view")?;
     let cs = &view.made.settings.ch[0];
@@ -1624,7 +1621,7 @@ fn single(rig: &mut Rig) -> Check {
         s.trigger.mode = TrigMode::Single;
         rig.scope.push(s);
         let start = Instant::now();
-        while !rig.scope.shared.single_done.load(Ordering::Relaxed) {
+        while rig.scope.core.settings().running {
             if start.elapsed() > Duration::from_secs(5) {
                 return Err("Single never finished".into());
             }
@@ -1650,7 +1647,7 @@ fn force(rig: &mut Rig) -> Check {
     if rig.scope.next(&s, before, Duration::from_secs(1))?.is_some() {
         return Err("a capture arrived without a trigger".into());
     }
-    rig.scope.shared.force.store(true, Ordering::Release);
+    rig.scope.core.send(Command::Force);
     let f = rig.scope.next(&s, before, Duration::from_secs(3))?.ok_or("force gave no capture")?;
     if rig.scope.next(&s, f.seq, Duration::from_secs(1))?.is_some() {
         return Err("force gave more than one capture".into());
@@ -1938,7 +1935,7 @@ fn external_trigger(rig: &mut Rig) -> Check {
     if arrives(rig, s)?.is_some() {
         return Err("a capture arrived: is something wired to the multi port?".into());
     }
-    rig.scope.shared.force.store(true, Ordering::Release);
+    rig.scope.core.send(Command::Force);
     let before = rig.scope.seq();
     rig.scope.next(&s, before, Duration::from_secs(3))?.ok_or("force gave no capture")?;
     s.trigger.mode = TrigMode::Auto;
@@ -1961,11 +1958,11 @@ fn multi_port(rig: &mut Rig) -> Check {
     for multi in [MultiOut::Level, MultiOut::PassFail, MultiOut::Trigger] {
         s.multi = multi;
         for high in [true, false, true] {
-            rig.scope.shared.multi_high.store(high, Ordering::Relaxed);
+            rig.scope.core.send(Command::MultiHigh(high));
             rig.capture(s, 2)?;
         }
     }
-    rig.scope.shared.multi_high.store(false, Ordering::Relaxed);
+    rig.scope.core.send(Command::MultiHigh(false));
     Ok("captures go on with each use of the port and both levels (level not measured)".into())
 }
 
@@ -2426,7 +2423,6 @@ fn roll_triggers(rig: &mut Rig) -> Check {
     near("seconds between captures", between, 7.0, 0.5)?;
 
     s.trigger.mode = TrigMode::Single;
-    rig.scope.shared.single_done.store(false, Ordering::Relaxed);
     let chosen = Instant::now();
     let (single, took) = roll_until(rig, s, 15.0, |f| f.triggered)?;
     check(&single)?;
@@ -2434,14 +2430,14 @@ fn roll_triggers(rig: &mut Rig) -> Check {
     if chosen.elapsed().as_secs_f64() < 3.9 {
         return Err(format!("Single stopped after {took:.1} s, on a pulse from before"));
     }
-    if !rig.scope.shared.single_done.load(Ordering::Relaxed) {
+    if rig.scope.core.settings().running {
         return Err("Single did not stop".into());
     }
     // Out of reach: nothing but the moving trace, until a force.
     s.trigger.mode = TrigMode::Normal;
     s.trigger.level = 5.0;
     roll_until(rig, s, 3.0, |f| f.rolling)?;
-    rig.scope.shared.force.store(true, Ordering::Release);
+    rig.scope.core.send(Command::Force);
     let (forced, took) = roll_until(rig, s, 2.0, |f| !f.rolling)?;
     if forced.triggered {
         return Err("a forced capture reads as triggered".into());
@@ -2810,8 +2806,11 @@ fn probe_corners(rig: &mut Rig) -> Check {
     rig.signal(&["square 1 1000", "square 2 1000"])?;
     let mut worst = [0.0f64; 2];
     for f in rig.capture(base(200e-6), CAPTURES)? {
+        // The one that fails is the one kept.
+        rig.last = Some(f.clone());
         for c in 0..2 {
-            let d = f.ch[c].as_ref().ok_or("a channel is off")?;
+            // As the window judges it: the samples on the screen.
+            let (_, d) = f.on_screen(c).ok_or("a channel is off")?;
             let error = probecomp::corner_error(d, 0.3)?;
             if error.abs() > worst[c].abs() {
                 worst[c] = error;
@@ -2824,14 +2823,51 @@ fn probe_corners(rig: &mut Rig) -> Check {
     Ok(format!("corners off by {:+.2} % and {:+.2} % at most", worst[0] * 100.0, worst[1] * 100.0))
 }
 
+/// Peak detect on a fast-edged square: each pair of samples is a lowest and a highest
+/// reading in either order, so a pair at an edge must not count as two more edges.
+fn peak_timing(rig: &mut Rig) -> Check {
+    let answer = rig.signal(&["square 1 100000 duty=30", "square 2 100000"])?;
+    let hz = field(&answer, "hz")?;
+    let mut s = base(10e-6);
+    s.acquire = Acquire::Peak;
+    let frames = rig.capture(s, CAPTURES)?;
+    if !frames.iter().all(|f| f.settings.peak()) {
+        return Err("peak detect is not on at 10 µs/div".into());
+    }
+    let mut worst = [(0.0f64, 0.0f64); 2];
+    for f in &frames {
+        rig.last = Some(f.clone());
+        let a = analyses(std::slice::from_ref(f));
+        let duty = [0.3, 0.5];
+        for c in 0..2 {
+            let m = a[0].meas[c].ok_or("a channel is off")?;
+            let got = m.freq.ok_or(format!("CH{} has no frequency", c + 1))?;
+            near(&format!("CH{} frequency", c + 1), got, hz, hz * 0.01)?;
+            let d = m.duty.ok_or(format!("CH{} has no duty", c + 1))?;
+            near(&format!("CH{} duty", c + 1), d, duty[c], 0.03)?;
+            worst[c].0 = worst[c].0.max((got / hz - 1.0).abs());
+            worst[c].1 = worst[c].1.max((d - duty[c]).abs());
+        }
+    }
+    Ok(format!(
+        "frequency off by {:.2} % and {:.2} %, duty by {:.1} and {:.1} points at most",
+        worst[0].0 * 100.0,
+        worst[1].0 * 100.0,
+        worst[0].1 * 100.0,
+        worst[1].1 * 100.0
+    ))
+}
+
 /// Captures a software trigger keeps.
 fn soft_capture(rig: &mut Rig, s: Settings, c: &Condition, count: usize) -> Result<Vec<Arc<Frame>>, String> {
-    rig.scope.shared.soft.lock().unwrap().set(Some(c.clone()));
+    rig.scope.core.send(Command::SoftTrigger(Some(c.clone())));
     let frames = rig.capture(s, count);
     let counts = {
-        let mut soft = rig.scope.shared.soft.lock().unwrap();
-        let counts = (soft.looked, soft.kept);
-        soft.set(None);
+        let counts = {
+            let soft = rig.scope.core.soft_trigger().read();
+            (soft.looked, soft.kept)
+        };
+        rig.scope.core.send(Command::SoftTrigger(None));
         counts
     };
     let frames = frames.map_err(|e| format!("{e} ({} looked at, {} kept)", counts.0, counts.1))?;
@@ -2849,13 +2885,14 @@ fn soft_nothing(rig: &mut Rig, s: Settings, c: &Condition) -> Result<u64, String
     // Let the signal settle before counting.
     rig.scope.push(s);
     std::thread::sleep(Duration::from_secs_f64(0.3 + 20.0 * s.tdiv()));
-    rig.scope.shared.soft.lock().unwrap().set(Some(c.clone()));
+    rig.scope.core.send(Command::SoftTrigger(Some(c.clone())));
     rig.scope.push(s);
     std::thread::sleep(Duration::from_millis(1500));
-    let mut soft = rig.scope.shared.soft.lock().unwrap();
-    let (looked, kept) = (soft.looked, soft.kept);
-    soft.set(None);
-    drop(soft);
+    let (looked, kept) = {
+        let soft = rig.scope.core.soft_trigger().read();
+        (soft.looked, soft.kept)
+    };
+    rig.scope.core.send(Command::SoftTrigger(None));
     if kept > 0 || looked < 5 {
         return Err(format!("{kept} of {looked} captures kept, expected none of several"));
     }
@@ -2913,17 +2950,17 @@ fn soft_timeout_rolling(rig: &mut Rig) -> Check {
     let mut s = base(500e-3);
     // Half the screen before the trigger point, so that the edge before it is in sight.
     (s.trigger.mode, s.hpos) = (TrigMode::Single, 0.5);
-    rig.scope.shared.soft.lock().unwrap().set(Some(c));
+    rig.scope.core.send(Command::SoftTrigger(Some(c)));
     let result = (|| {
         rig.scope.push(s);
         // The trace rolls and nothing is caught while the signal runs.
         std::thread::sleep(Duration::from_secs(4));
-        if rig.scope.shared.single_done.load(Ordering::Relaxed) {
+        if !rig.scope.core.settings().running {
             return Err("caught a timeout while the signal ran".to_string());
         }
         rig.signal(&["off"])?;
         let stopped = Instant::now();
-        while !rig.scope.shared.single_done.load(Ordering::Relaxed) {
+        while rig.scope.core.settings().running {
             if stopped.elapsed() > Duration::from_secs(12) {
                 return Err("the stop of the signal was not caught".into());
             }
@@ -2942,7 +2979,7 @@ fn soft_timeout_rolling(rig: &mut Rig) -> Check {
             -last
         ))
     })();
-    rig.scope.shared.soft.lock().unwrap().set(None);
+    rig.scope.core.send(Command::SoftTrigger(None));
     result
 }
 
@@ -3076,8 +3113,7 @@ fn auto_ranging(rig: &mut Rig) -> Check {
 /// The scope set and read through the TCP port.
 fn scpi_over_tcp(rig: &mut Rig) -> Check {
     rig.signal(&["square 1 1000", "square 2 5000"])?;
-    let shared = rig.scope.shared.clone();
-    let server = Server::start(shared, egui::Context::default(), 0, false)?;
+    let server = Server::start(rig.scope.core.clone(), 0, false)?;
     let mut out = std::net::TcpStream::connect(server.address).map_err(|e| e.to_string())?;
     out.set_read_timeout(Some(Duration::from_secs(40))).map_err(|e| e.to_string())?;
     let mut lines = BufReader::new(out.try_clone().map_err(|e| e.to_string())?).lines();
@@ -3115,10 +3151,56 @@ fn scpi_over_tcp(rig: &mut Rig) -> Check {
     Ok(format!("{found} {}; {points} samples", text.join(", ")))
 }
 
+/// Go/no-go over remote control: a mask made from a good signal, then a single shot
+/// of the good one passes and of another frequency fails.
+fn scpi_pass_fail(rig: &mut Rig) -> Check {
+    rig.signal(&["square 1 1000"])?;
+    let server = Server::start(rig.scope.core.clone(), 0, false)?;
+    let mut out = std::net::TcpStream::connect(server.address).map_err(|e| e.to_string())?;
+    out.set_read_timeout(Some(Duration::from_secs(20))).map_err(|e| e.to_string())?;
+    let mut lines = BufReader::new(out.try_clone().map_err(|e| e.to_string())?).lines();
+    let mut ask = |line: &str| -> Result<String, String> {
+        out.write_all(format!("{line}\n").as_bytes()).map_err(|e| e.to_string())?;
+        if !line.ends_with('?') && !line.contains("? ") {
+            return Ok(String::new());
+        }
+        lines.next().ok_or("the connection closed")?.map_err(|e| e.to_string())
+    };
+    ask(":TIM:SCAL 200us;:CHAN1:SCAL 1;:TRIG:SOUR CH1;:TRIG:LEV 1.6;:TRIG:MODE AUTO;:RUN")?;
+    ask(":CAPTure? 10")?;
+    ask(":CAPTure:RELease")?;
+    // A division above and below: the fast edge's overshoot is caught by a sample in
+    // some captures and not in others (up to 0.3 V more, seen with the generator).
+    ask(":MASK:CREate CH1,0.2,1")?;
+    let made = ask(":WAVeform:PREamble? CH1")?;
+    ask(":MASK:STATe ON")?;
+    let shot = |ask: &mut dyn FnMut(&str) -> Result<String, String>| -> Result<String, String> {
+        ask(":SINGle")?;
+        ask(":CAPTure? 5")?;
+        ask(":MASK:RESult?")
+    };
+    let mut seen = Vec::new();
+    for _ in 0..3 {
+        seen.push(shot(&mut ask)?);
+    }
+    rig.signal(&["square 1 1300"])?;
+    for _ in 0..3 {
+        seen.push(shot(&mut ask)?);
+    }
+    let counts = ask(":MASK:COUNt?")?;
+    let error = ask(":SYSTem:ERRor?")?;
+    ask(":MASK:STATe OFF;:MASK:CLEar;:TRIG:MODE AUTO;:RUN")?;
+    let want = ["PASS", "PASS", "PASS", "FAIL", "FAIL", "FAIL"];
+    if seen != want || counts != "3,3" || !error.starts_with("0,") {
+        return Err(format!("{seen:?}, counted {counts}, {error}; mask made at {made}"));
+    }
+    Ok(format!("{} then {}; counted {counts}", seen[0], seen[3]))
+}
+
 /// An agent's tools, over the TCP port to the scope.
 fn mcp_tools(rig: &mut Rig) -> Check {
     rig.signal(&["square 1 1000", "square 2 1000"])?;
-    let server = Server::start(rig.scope.shared.clone(), egui::Context::default(), 0, false)?;
+    let server = Server::start(rig.scope.core.clone(), 0, false)?;
     let link = mcp::Link::there(&server.address.to_string())?;
     let calls = [
         ("scope_control", json!({ "action": "auto_set" })),
@@ -3260,6 +3342,7 @@ pub(super) fn all() -> Vec<Case> {
     cases.push(case("filters", filters));
     cases.push(case("xy phase", xy_view_phase));
     cases.push(case("probe corners", probe_corners));
+    cases.push(case("peak detect timing", peak_timing));
     cases.push(case("software runt trigger", soft_runt));
     cases.push(case("software window trigger", soft_window));
     cases.push(case("software timeout trigger", soft_timeout));
@@ -3271,6 +3354,7 @@ pub(super) fn all() -> Vec<Case> {
     cases.push(case("software can trigger", soft_protocol_can));
     cases.push(case("auto ranging", auto_ranging));
     cases.push(case("scpi over tcp", scpi_over_tcp));
+    cases.push(case("scpi pass fail", scpi_pass_fail));
     cases.push(case("mcp tools", mcp_tools));
     cases.push(case("self-test", self_test));
     cases.push(case("alternate trigger", alternate_trigger));

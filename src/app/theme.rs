@@ -7,7 +7,7 @@ use super::icons;
 use super::tool_window::contents;
 use super::ui_kit;
 use super::*;
-use crate::lang::tr;
+use crate::lang::{fill, tr};
 
 /// Whether the window is dark or light.
 #[derive(Clone, Copy, PartialEq, Debug, Default, Serialize, Deserialize)]
@@ -249,6 +249,38 @@ impl Density {
     }
 }
 
+/// How far a slider's knob moves for the pointer's movement.
+#[derive(Clone, Copy, PartialEq, Debug, Default, Serialize, Deserialize)]
+pub enum SliderFeel {
+    /// The knob goes where the pointer is.
+    #[default]
+    Direct,
+    /// Half as far as the pointer.
+    Slower,
+    /// A fifth as far as the pointer.
+    Fine,
+}
+
+impl SliderFeel {
+    pub(super) const ALL: [SliderFeel; 3] = [SliderFeel::Direct, SliderFeel::Slower, SliderFeel::Fine];
+
+    pub(super) fn label(self) -> &'static str {
+        match self {
+            SliderFeel::Direct => "Follow the pointer",
+            SliderFeel::Slower => "Half speed",
+            SliderFeel::Fine => "Fine",
+        }
+    }
+
+    pub(super) fn factor(self) -> f64 {
+        match self {
+            SliderFeel::Direct => 1.0,
+            SliderFeel::Slower => 0.5,
+            SliderFeel::Fine => 0.2,
+        }
+    }
+}
+
 macro_rules! with_accent {
     ($base:ident, $accent:expr, $soft:expr, $on:expr) => {
         Palette { accent: $accent, accent_soft: $soft, on_accent: $on, ..$base }
@@ -396,6 +428,7 @@ impl OscApp {
 
     /// Restyle the window when the accent, density or scale changed.
     pub(super) fn apply_look(&mut self, ctx: &egui::Context) {
+        ui_kit::set_slider_feel(ctx, self.s.slider_feel.factor());
         let now = (self.s.accent, self.s.density, self.s.ui_scale);
         if self.looked == Some(now) {
             return;
@@ -465,6 +498,106 @@ impl OscApp {
         });
     }
 
+    /// Any scope, or one of those found: the one open, the one asked for before, those
+    /// that name one device (`devices::Found::unique`), the USBTMC instruments plugged
+    /// in and those found on the LAN; or an address typed in (`devices::typed`).
+    fn which_scope(&mut self, ui: &mut Ui) {
+        let mut all: Vec<(SourcePref, String)> = vec![(SourcePref::Scope, tr("Any scope").to_string())];
+        let add = |all: &mut Vec<(SourcePref, String)>, connection: &str, label: String| {
+            if let Some(c) = SourcePref::parse(connection)
+                && !all.iter().any(|(p, _)| *p == c)
+            {
+                all.push((c, label));
+            }
+        };
+        let open = self.core().device();
+        let found = self.core().devices();
+        for connection in open.iter() {
+            add(&mut all, connection, connection.clone());
+        }
+        for f in found.iter().filter(|f| f.unique) {
+            add(&mut all, &f.connection, format!("{} · {}", f.label, f.connection));
+        }
+        let usb_and_open = all.len();
+        let lan = self.core().lan();
+        for f in self.core().usbtmc().iter().chain(&lan.found) {
+            let label = match f.claimed {
+                Some(false) => fill(tr("{} · no driver"), &[&f.label]),
+                _ => f.label.clone(),
+            };
+            add(&mut all, &f.connection, format!("{label} · {}", f.connection));
+        }
+        let source = self.s.settings.source;
+        if !all.iter().any(|(p, _)| *p == source) {
+            all.push((source, source.text().to_string()));
+        }
+        let shown = match source.device() {
+            Some(connection) => connection.to_string(),
+            None => tr("Any scope").to_string(),
+        };
+        let width = ui.available_width().min(260.0);
+        let (mut typed, mut picked) = (None, source);
+        ui_kit::type_or_pick(
+            ui,
+            "which scope",
+            width,
+            &shown,
+            |text| typed = Some(crate::devices::typed(text)),
+            |ui| {
+                for (i, (p, label)) in all.iter().enumerate() {
+                    if i == usb_and_open {
+                        ui.separator();
+                    }
+                    ui.selectable_value(&mut picked, *p, label);
+                }
+            },
+        )
+        .on_hover_text(tr(
+            "Which scope to open. Type an address and press Enter: a host on the LAN (its transport is tried), \
+             host:port for a raw socket, a VISA name or a connection string; or pick one from the list",
+        ));
+        match typed {
+            Some(Ok(text)) => match SourcePref::parse(&text) {
+                Some(p) => {
+                    self.s.settings.source = p;
+                    self.address_error = None;
+                }
+                None => self.address_error = Some(tr("That address is too long to keep.").into()),
+            },
+            Some(Err(e)) => self.address_error = Some(e),
+            None if picked != source => {
+                self.s.settings.source = picked;
+                self.address_error = None;
+            }
+            None => {}
+        }
+        if let Some(e) = &self.address_error {
+            ui.label(RichText::new(e).color(self.ui_pal().error).small());
+        }
+        ui.horizontal_wrapped(|ui| {
+            if lan.searching {
+                ui.spinner();
+                ui.label(RichText::new(tr("Looking on the LAN…")).weak().small());
+                ui.ctx().request_repaint_after(std::time::Duration::from_millis(250));
+            } else {
+                if ui
+                    .button(tr("Search the LAN"))
+                    .on_hover_text(tr("Look for instruments that announce themselves (mDNS, VXI-11, LXI)"))
+                    .clicked()
+                {
+                    self.core().send(Command::SearchLan);
+                }
+                if lan.done {
+                    let text = match lan.found.len() {
+                        0 => tr("Nothing found: type its address").to_string(),
+                        n => fill(tr("{} found, in the list"), &[&n]),
+                    };
+                    ui.label(RichText::new(text).weak().small());
+                }
+            }
+        });
+    }
+
     /// Where the signals come from, and what the scope needs.
     fn connection_rows(&mut self, ui: &mut Ui) {
         let pal = self.ui_pal();
@@ -480,9 +613,17 @@ impl OscApp {
             "",
             tr("Record from the computer's sound input: left is CH1, right CH2"),
         ];
-        ui_kit::choose(ui, pal, "source", &mut self.s.settings.source, &sources, &hints);
-        if ui.button(tr("Reconnect")).on_hover_text(tr("Close and reopen the USB connection")).clicked() {
-            self.shared.reconnect.store(true, Ordering::Relaxed);
+        // A scope picked from the list counts as "Scope only" here.
+        let mut kind = if self.s.settings.source.scope_only() { SourcePref::Scope } else { self.s.settings.source };
+        if ui_kit::choose(ui, pal, "source", &mut kind, &sources, &hints) {
+            self.s.settings.source = kind;
+        }
+        if self.s.settings.source.scope_only() {
+            self.which_scope(ui);
+        }
+        if ui.button(tr("Reconnect")).on_hover_text(tr("Close the connection to the scope and open it again")).clicked()
+        {
+            self.core().send(Command::Reconnect);
             self.firmware_dismissed = false;
         }
         if ui
@@ -510,7 +651,7 @@ impl OscApp {
             }
             if self.s.firmware_override.is_some() && ui.button(tr("Use the standard one")).clicked() {
                 self.s.firmware_override = None;
-                *self.shared.firmware.lock().unwrap() = None;
+                self.core().send(Command::Firmware(None));
             }
         });
     }
@@ -538,6 +679,14 @@ impl OscApp {
                     pal,
                     &mut self.s.density,
                     &Density::ALL.map(|d| (d, RichText::new(tr(d.label())))),
+                );
+                ui.add_space(6.0);
+                ui.label(tr("Sliders"));
+                ui_kit::segmented(
+                    ui,
+                    pal,
+                    &mut self.s.slider_feel,
+                    &SliderFeel::ALL.map(|f| (f, RichText::new(tr(f.label())))),
                 );
                 ui.add_space(6.0);
                 ui.label(tr("Size of the window"));
@@ -585,6 +734,13 @@ impl OscApp {
                 });
             }
             Section::AutoSet => {
+                ui_kit::toggle_row(ui, pal, &mut self.s.run_in_auto, tr("Run starts in Auto"));
+                ui.label(
+                    RichText::new(tr("Run (its button or the space bar) sets the trigger mode to Auto, so that \
+                                      it is seen that captures come. Switched off, Run keeps Normal or Single."))
+                    .weak(),
+                );
+                ui.add_space(10.0);
                 ui_kit::toggle_row(ui, pal, &mut self.s.ignore_crosstalk, tr("Ignore crosstalk on an idle channel"));
                 ui.label(
                     RichText::new(tr("A trace that rests nearly all the time and is under a fifth of the other \
@@ -594,6 +750,7 @@ impl OscApp {
                 );
             }
             Section::Connection => self.connection_rows(ui),
+            Section::Layout => self.parts_rows(ui),
             Section::Scrollback => self.scrollback_rows(ui),
             Section::Computer => {
                 ui_kit::toggle_row(
@@ -624,17 +781,19 @@ impl OscApp {
                 ui.add_space(10.0);
                 if ui
                     .button(tr("Reset the window preferences"))
-                    .on_hover_text(tr("Theme, accent colour, density, size, language and folder"))
+                    .on_hover_text(tr("Theme, accent colour, density, size, language, folder and the parts shown"))
                     .clicked()
                 {
                     let d = Saved::default();
                     self.s.appearance = d.appearance;
                     self.s.accent = d.accent;
                     self.s.density = d.density;
+                    self.s.slider_feel = d.slider_feel;
                     self.s.ui_scale = d.ui_scale;
                     self.s.language = d.language;
                     self.s.folder = None;
                     self.s.dark_screen = d.dark_screen;
+                    self.s.parts = d.parts;
                 }
             }
         }
@@ -662,7 +821,7 @@ fn scale_slider(ui: &mut Ui, pal: &Palette, scale: &mut u32, pending: &mut Optio
             *pending = Some((now.saturating_sub(1) / STEP * STEP).max(80));
         }
         ui.spacing_mut().slider_width = (ui.available_width() - BUTTON - BOX - 14.0).clamp(30.0, 220.0);
-        let slider = ui.add(egui::Slider::new(&mut percent, 80.0..=150.0).show_value(false));
+        let slider = ui_kit::slide(ui, &mut percent, 80.0..=150.0);
         let more = step(ui, icons::PLUS, "+");
         if more.clicked() {
             *pending = Some(((now / STEP + 1) * STEP).min(150));
@@ -688,6 +847,7 @@ fn scale_slider(ui: &mut Ui, pal: &Palette, scale: &mut u32, pending: &mut Optio
 pub(super) enum Section {
     #[default]
     Appearance,
+    Layout,
     Language,
     Files,
     Connection,
@@ -698,8 +858,9 @@ pub(super) enum Section {
 }
 
 impl Section {
-    pub(super) const ALL: [Section; 8] = [
+    pub(super) const ALL: [Section; 9] = [
         Section::Appearance,
+        Section::Layout,
         Section::Language,
         Section::Files,
         Section::Connection,
@@ -712,10 +873,11 @@ impl Section {
     pub(super) fn label(self) -> &'static str {
         match self {
             Section::Appearance => "Appearance",
+            Section::Layout => "Parts of the window",
             Section::Language => "Language",
             Section::Files => "Files",
             Section::Connection => "Scope connection",
-            Section::AutoSet => "Auto set",
+            Section::AutoSet => "Run and auto set",
             Section::Scrollback => "Scrollback",
             Section::Computer => "Computer & remote",
             Section::About => "About OWNO Scope",
@@ -725,12 +887,17 @@ impl Section {
     /// Words that find the section besides its name.
     fn words(self) -> &'static str {
         match self {
-            Section::Appearance => "theme dark light accent colour color density compact size scale zoom screen",
+            Section::Appearance => {
+                "theme dark light accent colour color density compact size scale zoom screen slider sensitive"
+            }
+            Section::Layout => {
+                "show hide panel inspector measurements readings readout pointer strip scrollback tools rail layout"
+            }
             Section::Language => "language deutsch german français french english",
             Section::Files => "folder directory captures screenshots reports dialog",
             Section::Connection => "usb source demo sound input reconnect calibration fpga firmware",
             Section::Scrollback => "scrollback history timeline look back memory live gapless rewind",
-            Section::AutoSet => "auto set crosstalk cross-talk idle channel trigger pulses",
+            Section::AutoSet => "run stop auto normal single mode set crosstalk cross-talk idle channel trigger pulses",
             Section::Computer => "awake sleep screen remote scpi tcp port network",
             Section::About => "version licence license credits reset update release new download github network",
         }

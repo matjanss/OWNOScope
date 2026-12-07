@@ -3,6 +3,448 @@
 Finished runs and items, moved here from [TODO.md](TODO.md), which explains the tags.
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 
+## Run 61: tidying run 60's parts, and Run starting in Auto (2026-12-07, branch `feature/run61`, merged into `multi`)
+Asked for by the user (2026-12-07). The pin now floats over the right end of a view's
+first row (the views' first cards leave it free) instead of a strip of its own. The rail
+has a fourth group, the parts of the window (film strip: the scrollback strip; table: the
+measurements, whose switch already hid the whole card). Run from Stop sets Auto only
+from the window (button and space bar, `toggle_run`); Single, and Run from remote
+control, keep the mode. The switch is `Saved::run_in_auto` (on by default), in
+Preferences' section renamed "Run and auto set".
+- [x] The pin of a view's own window (run 60, `tool_window.rs`) sits in a strip of its
+      own above the view's contents and takes room for nothing: put it in the view's own
+      top panel instead, at its right
+- [x] A "film roll" icon in the tool rail (left) that shows and hides the scrollback
+      strip (`layout::Parts::strip`), lit while shown
+- [x] A "table" icon in the tool rail that shows and hides the whole measurements panel
+      under the screen (`layout::Parts::measurements`): the two-line channel readings
+      as well as the detailed statistics and the delay, lit while shown
+- [x] Run (from Stop) sets the trigger mode to Auto, so that it is seen that captures
+      come. A switch in the preferences turns this off: the mode then stays as it was
+      (Normal, Single). Decide whether Single (S) and remote control's Run are
+      affected (recommended: only Run from the window and the space bar)
+
+## Run 60: what the window shows, the wheel, and moving about the history (2026-12-07, branch `feature/run60`, merged into `multi`)
+Picked from the Backlog by Claude at the user's request; the recommendations taken.
+Found on the way: the old scrollback switch only turned the gapless reading off (captures
+were still kept), so "off" became a third choice, **Nothing**, which feeds the timeline
+nothing (`Command::KeepCaptures` in the core). The parts that can be hidden are the
+inspector, the tool rail, the measurements, the strip and the pointer readout; the top
+bar stays. The view windows' setting is a pin at their top left (a toggle, no popup);
+Wayland has no "always on top" for programs (winit ignores it), so there it is greyed
+and points to the window's own menu. Ctrl+wheel moves the trigger point a fifth of a
+division a notch; the wheel is read from egui's raw events, which keep Shift and Ctrl.
+- [x] Parts of the window shown or hidden, all in one place and alike: one "Show" group
+      (switches, `ui_kit::toggle_row`) in the Display settings, kept in the settings,
+      also in the View menu if there is one. Recommended parts: the measurements panel
+      below the screen, the readout at the mouse pointer, the scrollback strip, the
+      toolbar and the inspector (hiding the inspector gives the screen the room). A
+      look through the window during the run may add others; keyboard and menus stay
+      the way back to anything hidden
+- [x] Scrollback: both options. "Hide the strip" is the switch above (still kept and
+      gapless, PgUp/PgDn and the search still work). "Scrollback off" (Display
+      settings, `Command::Scrollback(false)`): nothing kept, no gapless reading, the
+      strip and its shortcuts gone, the capture history (`recent.rs`) still there.
+      Docs say what each leaves working
+- [x] Roll mode in Auto with the scrollback off (from "To check later"): recommended:
+      keep nothing more; the manual says that looking back at a roll trace needs the
+      scrollback on, and the strip offers to switch it on when the trace rolls
+- [x] Mouse wheel on the screen: today it changes time/div (`screen.rs`). Recommended:
+      plain wheel time/div as now; Shift + wheel volts/div of the channel nearest the
+      pointer (the selected one if no trace is near); Ctrl/Cmd + wheel moves the trigger
+      position (or zooms the strip when over it, as now). Views keep their own wheel.
+      Listed in the shortcuts help (F1) and the manual
+- [x] Moving about the history, thought through and written down in the manual first
+      (one page saying what can be done: captures, the strip, zoom, search, live),
+      then the keys: PgUp / PgDn a capture back / forward as now; Shift + PgUp / PgDn
+      a screen's width back / forward in the scrollback; End to the oldest sample kept,
+      Home back to live (as the user wrote them); Esc also back to live. In the F1
+      help
+- [x] Views in windows of their own: "always on top" (`egui::WindowLevel::AlwaysOnTop`)
+      as a switch in a settings icon at the view window's top left (the corner popup
+      of `corner.rs`), kept per view
+
+## Run 59: USBTMC in the source picker, and backlog items needing no input (2026-12-07, branch `feature/run59`, merged into `multi`)
+Chosen at the start (recommended and taken): USBTMC instruments are asked `*IDN?` once
+when plugged in, only by a plain claim (Linux's `usbtmc` driver is never detached to
+ask; such an instrument is listed by its USB name and asked when chosen), never the
+one open or chosen; edges cut off at a record's end are left out of the probe
+corners with the edge beside them; with peak detect a sample that goes straight back
+over the level after a crossing is the pair's other reading (found on the scope: the
+pair at a falling edge read the low level, then a reading part-way down just over
+the middle); the noise floor is the median level of the spectrum shown; decoder
+labels Hex / Text / Both in the Decode tab (Both as before for UART and SPI, `41 A`
+on one line for the others, bytes that are no characters in hex); the strip's zoom by
+Shift+drag or a right-button drag, at least a screen's worth, until another span is
+picked; SCPI `:MASK:CREate/STATe/RESult?/COUNt?/CLEar`, no MCP tool.
+- [x] USBTMC instruments plugged in are listed in the source picker, as the LAN
+      search's are: maker and model (USB descriptor, or `*IDN?` asked once when it is
+      plugged in), marked "no driver" where no driver takes it, so that their
+      connection string need not be typed. Today only `--list-devices` shows them
+      (`usb::tmc::list`); the session's search lists only what a driver claims
+      (user, 2026-12-07)
+- [x] **Bug** "probe corners" (bench) fails now and then with "Too few samples between
+      edges" (run 50: once in the full bench, 2 of 10 alone; 0 of 4 on the build before).
+      Likely, not proved: an edge cut off at the start or end of the record counts as
+      two edges close together (one passing capture had an edge at sample 8). Fix:
+      `probecomp::corner_error` ignores edges within a few samples of the record's ends
+      (also helps the probe compensation in the window); the bench keeps a failing
+      capture under a name of its own instead of overwriting it on the next run. Also
+      seen: CH2 undershoots to −0.38 V where CH1 reaches −0.12 V (the probe the user
+      knows to be a bit off, or its ground clip)
+- [x] **Bug** Peak detect can give a wrong frequency, period and duty on a fast-edged
+      square: 100 kHz at 10 µs/div read 141 or 153 kHz in 3 of 4 captures (duty up to
+      99.7 %), sample mode right in 4 of 4 (scope and generator, 2026-12-06). Likely, not
+      checked: the (minimum, maximum) pair at a falling edge comes out as low then high,
+      an extra crossing (OWON's CAP files show the same, `crates/core/src/vendor.rs`)
+- [x] FFT window: besides the line where 8-bit data stops being reliable, the noise
+      floor of the spectrum shown, as a setting (off by default)
+- [x] Decoding: the labels on the trace in hex, as text or both, for the decoders of
+      bytes (I2C, SPI, CAN and the like; the UART's already show text). Today only the
+      Decode tab's list and the CSV have the text column
+- [x] The scrollback strip: select a range and zoom in on it
+- [x] Pass/fail over SCPI for go/no-go testing [6]. The mask test drives the multi
+      port, but `src/scpi.rs` has no query for its result
+
+## Run 58: steadier and handier window (2026-12-07, branch `feature/run58-window`, merged into `multi`)
+Chosen at the start (recommended and taken): the status pill as wide as the longest
+text its source shows (kept per source, never narrower); the arrow of a typed box
+24 points wide and lit in the accent colour (`pick` and `choose` already open from the
+whole box); slider speed in Preferences → Appearance → Sliders (follow the pointer,
+half speed, fine: then the knob moves by part of the pointer's movement and a click no
+longer jumps it); the level button's steps are per cent of the signal's half swing
+from its middle (50 % is three quarters of the way up, 0 % the middle, −50 % a
+quarter); Ctrl+← → move the trigger position only without time cursors (they keep
+those keys otherwise); the counter lines in jitter and trend count over 1 s; on a
+logarithmic axis the spectrum is not dragged sideways.
+- [x] The status pill one fixed width (that of its longest text), the text centred in
+      it; the notices on the screen and other texts that change keep their place
+      (fixed widths or padding where they move about)
+- [x] Drop-down boxes easier to open: a larger target than the bare arrow
+      (`ui_kit::type_or_pick`, `pick`, `choose`), and the arrow's hover colour the
+      theme's highlight colour
+- [x] Offset and trigger markers on the screen dragged in steps of 0.1 instead of
+      0.01; Preferences: how sensitive sliders are (some find them too sensitive)
+- [x] The trigger level's 50 % button: each press goes on to the next of 50 % → 0 %
+      → −50 % → 50 %; back to 50 % once the level is changed by hand
+- [x] Keyboard shortcuts for the trigger: Ctrl+PgUp / Ctrl+PgDn the level, Ctrl+1,
+      Ctrl+2 (3, 4 … where a scope has them) the source, Ctrl+← / Ctrl+→ the
+      position; listed in the manual's keyboard table
+- [x] A frequency counter in the jitter view and the trend view
+- [x] FFT window: a logarithmic frequency axis as a setting in its corner popup (off
+      by default; the spectrogram has one, `crates/core/src/surface.rs`); the box of
+      readings (SINAD, THD …) dragged out of the way, its place kept
+
+## Run 57: connecting to a network instrument from the window, phase 6 (2026-12-07, branch `feature/run57-network-window`, merged into `multi`)
+Chosen at the start (recommended and taken, as the user asked on 2026-12-07): one
+box to type into or pick from (`ui_kit::type_or_pick`) with the scopes found and the
+instruments of a LAN search (`Command::SearchLan`, in a thread of its own); a host
+alone is saved as `scpi:lan:host` and asked over HiSLIP, VXI-11 and a raw socket at
+once, the best that answers taken; `host:port` is a raw socket. The session asks an
+address in a thread of its own, so the capture thread, the window and quitting never
+wait on the network. Time goes by the rate the scope took.
+- [x] The source picker lists instruments found on the LAN and takes an address
+      (`host`, `host:port`, the transport chosen or tried); saved as a connection
+      string (`src/app/theme.rs` `which_scope`, `devices::typed`, `devices::on_lan`,
+      `transport::Address::Lan`, `registry::identify`, `fit`)
+- [x] Status and errors of a network connection shown (unreachable, refused, slow);
+      the window keeps working while a connection waits (`session.rs` `look`,
+      `transport::unreached`, `registry::lan_failure`; "Connecting to <address>…",
+      "slow: N s per capture" in the status pill)
+- [x] Tried with the mock scope in a test machine; the manual's page on connecting
+      (`docs/advanced/network-instruments.md`; Ubuntu test machine both ways, a slow
+      one at 400 ms per answer)
+- [x] The engine works out time from the rate the scope took (`engine::taken`, the
+      capture's and the chunk's `sample_rate`); a record shorter than the screen is
+      said on the screen (`Frame::screen_covered`). The mock's 1 kHz now reads 1.000 kHz
+
+## Run 56: a mock SCPI scope over the LAN, phase 6 (2026-12-07, branch `feature/run56-mock-scpi-scope`, merged into `multi`)
+Chosen at the start (recommended and taken, as the user asked on 2026-12-07): the mock
+is the in-program mock scope behind a SCPI command set, served over a raw socket and
+VXI-11, only in builds with the app's `mock` feature; the reference driver is in every
+build but claims only the mock by `*IDN?`; it works as one for any SCPI scope would
+(capabilities from a model table, one message to set, errors read, settings read
+back, `:SINGle` per capture, settings read again once a second for changes on the
+scope); an address in a connection string is asked `*IDN?` and the drivers claim it
+by the answer; VXI-11 addresses may name the port mapper's port.
+- [x] A mock SCPI scope, served over a raw socket and VXI-11 (`--mock-scpi-scope`, for
+      development only): identification, block transfer, rounded settings, changes made
+      on the scope itself, a slow network (`crates/instruments/src/mock_scpi/server.rs`,
+      `src/mock_scope.rs`)
+- [x] A reference driver for it, through the registry, tested end to end on this
+      computer and from a test machine (`crates/instruments/src/mock_scpi.rs`,
+      `registry::identify`, `devices::search`; both ways over the Ubuntu test
+      machine's network, `--probe` and the window). Found on the way and fixed: a
+      block whose last byte is a carriage return lost it (`link/stream.rs`). Found and
+      left for run 57: the engine's time from the asked rate, not the one taken
+
+## Run 55: USBTMC, phase 6 (2026-12-07, branch `feature/run55-usbtmc`, merged into `multi`)
+Decided with the user at the start (2026-12-07): our own USBTMC on `nusb` (the crates
+are old or on another USB library); Linux's `usbtmc` kernel driver is detached so every
+system runs the same tested code, with `/dev/usbtmc*` kept as an address of its own (to
+be made the default on Linux again if ours acts up); listing in `--list-devices`, clear
+and abort, USB488's status byte. A `visa` transport for Windows' vendor drivers went to
+the backlog.
+- [x] A crate for it if one holds up (licence fitting MIT); otherwise USBTMC on `nusb`
+      (Linux's `/dev/usbtmc*` kept as another way), udev and Windows notes: our own
+      (`crates/instruments/src/usbtmc.rs`, `usb/tmc.rs` on `nusb` and libusb),
+      `scpi:usbtmc:vid:pid[:serial]` and VISA `USB…::INSTR` addresses,
+      `MessageLink::status_byte` for VXI-11, HiSLIP and USB488; notes in
+      docs/installation.md and docs/advanced/remote-control.md
+- [x] Tested against a fake only (`usbtmc/fake.rs`): there is no USBTMC device or test
+      board (user, 2026-12-06). Added to "Not yet verified" in CLAUDE.md (also
+      TESTPLAN.md, "Your tests")
+
+## Run 54: VXI-11, HiSLIP and finding instruments on the LAN, phase 6 (2026-12-06, branch `feature/run54-vxi11-hislip`, merged into `multi`)
+Decided with the user at the start (2026-12-06): VXI-11 and HiSLIP written here (no
+crate); `mdns-sd` for mDNS; `--list-devices --network` searches the LAN; VISA resource
+names are taken as addresses (saved as our connection strings).
+- [x] VXI-11 (ONC RPC, port mapper; a crate if one holds up): our own
+      (`crates/instruments/src/vxi11.rs`, `vxi11/rpc.rs`; no crate held up, see
+      ARCHITECTURE.md), with VISA resource names as addresses
+- [x] HiSLIP (synchronous and asynchronous channel, port 4880; a crate if one holds up):
+      our own (`crates/instruments/src/hislip.rs`), synchronized mode, device clear and
+      status byte on the asynchronous channel
+- [x] Finding instruments: mDNS (`_scpi-raw._tcp`, `_lxi._tcp`, `_hislip._tcp`) and the
+      VXI-11 broadcast; the LXI identification page for maker and model
+      (`crates/instruments/src/lan.rs`, `--list-devices --network`; `*IDN?` where
+      neither gives a name)
+- [x] Tested against small servers in the tests; no real VXI-11 or HiSLIP instrument
+      is at hand: add them to "Not yet verified" in CLAUDE.md (done; also TESTPLAN.md,
+      "Your tests")
+
+## Run 53: SCPI over LAN with a raw socket, and serial, phase 6 (2026-12-06, branch `feature/run53-scpi-client`, merged into `multi`)
+Decided with the user at the start (2026-12-06): our own client, no crate (ARCHITECTURE.md
+says why); `--scpi-query` for trying it from a test machine; the generators into the
+instrument layer.
+- [x] First look for crates with a licence fitting MIT (try omariglol's core, see
+      ARCHITECTURE.md); use one where it holds up (none did: ARCHITECTURE.md)
+- [x] SCPI client: queries, IEEE 488.2 blocks, `*IDN?`, `*OPC?`, error queue, timeouts,
+      reconnecting after the network drops, quirks (`crates/instruments/src/scpi.rs`, framing
+      in `link/stream.rs`)
+- [x] Raw socket transport (SCPI over TCP, port 5025 and others) and serial line
+      (`crates/instruments/src/transport.rs`; `--scpi-query` tries them)
+- [x] The Siglent SDG, the JDS6600 and the test generator moved onto them; tests against
+      our own SCPI server, on this computer and from a test machine; the bench's
+      generator cases (`crates/instruments/src/generators/`; `--scpi-query` against
+      `--scpi`, here and with an Ubuntu test machine both ways; bench 164 of 164)
+
+## Run 52: the core crate, phase 5 of the layered rebuild (2026-12-06, branch `feature/run52-core-crate`, merged into `multi`)
+Decided with the user at the start (2026-12-06): the app names the data folder for the
+core (no folder lookup of the core's own); `Store::lock` and other test helpers behind
+a `testing` feature of the core; the serial generator in the core until run 53; phase 6
+follows without a stop.
+- [x] `crates/core` (`ownoscope-core`) without egui: session, engine, stores,
+      procedures, settings, virtual devices, the signal toolkit. The app keeps the
+      window, the SCPI server, MCP, the command line and the bench, and names the
+      core's modules at its root (`crate::settings` as before). `data_folder::set` in
+      `main`; tests leave it unset. The recorded-data tests read `tests/data/` at the
+      root
+- [x] CLAUDE.md's layout rewritten for the three crates (also docs/development.md and
+      ARCHITECTURE.md; the bless command corrected to `cargo test -- vds1022::commands
+      sessions`); bench 164 of 164; the window on the scope
+- [x] Phase 6 follows now (user, 2026-12-06)
+
+## Run 51: the core API, phase 5 of the layered rebuild (2026-12-06, branch `feature/run51-core-api`, merged into `multi`)
+Decided with the user (2026-12-06): each front end subscribes and gets its own queue
+of events (new frame, status, settings changed remotely, calibration and recording
+progress, log lines) with a wake-up callback (the window's asks egui to redraw, so the
+capture thread takes no `egui::Context`); the stores are read through read access the
+core hands out (lock guards), written only by commands.
+
+Settings, confirmed with the user at the start of run 51 (2026-12-06):
+1. The core's API is per setting: a `Change` enum with one variant for every field
+   of `Settings` (channel range, coupling, offset, timebase, trigger level, …), plus
+   one `Load(Settings)` for what really is a whole setup (a setup file, auto set's
+   result, the defaults).
+2. The window keeps its local copy for its widgets (they write into `&mut` fields);
+   one function compares it before and after each frame and sends the `Change`s,
+   tested on its own (it must cover every field). Controls can send their command
+   directly later, one at a time.
+3. SCPI, MCP, the headless commands and the bench send `Change`s directly.
+4. Run, Stop, Single and Force are commands; Single finishing comes back as an event.
+   `running` stays in the saved `Settings`.
+5. Order, a commit each: the API module and the capture thread behind it; the
+   window; SCPI and MCP; the headless commands and the bench; `Shared` private.
+- [x] Commands, state and events in place of `Shared`; a new frame is an event, not an
+      egui redraw (`src/acquisition/api.rs`; docs/development.md, "The core's API").
+      The core stops a single shot itself; `Load` takes a setup as given, `Checked`
+      (SCPI) passes changes through `Settings::sanitize`
+- [x] The window, SCPI server, MCP, the headless commands and the bench use only it;
+      `Shared` is private to `src/acquisition`. A window's SCPI server gets
+      `Core::another`, so the window hears what comes in
+- [x] Bench 164 of 164; the window on the scope
+
+## Run 50: finding devices, phase 4 of the layered rebuild (2026-12-06, branch `feature/run50-registry`, merged into `multi`)
+Decided with the user (2026-12-06): the saved source is a connection string (`auto`,
+`scope`, `demo`, `sound` or one device's; old values read as before), and the
+preferences list the open scope to pin it; `--probe` goes through the registry and
+`Scope` and takes `demo`. Every VDS1022 gives "VDS1022" as its USB serial number, so
+its candidates are `owon-vds:usb` and the flash serial is checked once open.
+- [x] Registry (`crates/instruments/src/registry.rs`), plug-in events from `nusb`
+      (`usb::changes`; every 1.5 s on FreeBSD), connection strings; the saved source
+      setting carried over
+- [x] A firmware dialog for any driver's request (`Status::NeedFirmware(Request)`,
+      cached under the request's name, so downloaded images still count)
+- [x] `--list-devices`, `--probe [connection]`
+- [x] Bench 163 of 164: "probe corners" failed (two edges too close in one capture),
+      then passed 8 of 10 alone (the build before run 50: 4 of 4); marginal as noted
+      before. The window opened the scope pinned by its serial
+
+## Run 49: demo and sound input as devices, phase 4 of the layered rebuild (2026-12-06, branch `feature/run49-virtual-devices`, merged into `multi`)
+Decided with the user (2026-12-06): the sound input keeps today's behaviour (no
+streaming, so no gapless scrollback and no recording to a file).
+- [x] Demo and sound input implement `Scope` (`demo::scope::DemoScope`,
+      `sound::scope::SoundScope`); the session opens them (Demo, Sound, or Auto without
+      a scope); the engine's separate paths for them in capturing, gapless reading and
+      recording are gone. Samples become values by their own scale. The demo is at the
+      scope's input (the probe setting acts on it), takes its time from the clock, and
+      keeps its long records (2 × 5000 + 64) for its random phase
+- [x] Tests; screenshots compared with before (the same); bench 164 of 164
+
+## Run 48: the capture thread on the trait, phase 4 of the layered rebuild (2026-12-06, branch `feature/run48-capture-engine`, merged into `multi`)
+Decided with the user (2026-12-06): the session and the engine are two parts of the
+one capture thread, the session acting only when there is no scope, it failed, or a
+request needs the whole scope; waiting for firmware the scope is let go of and opened
+again (the driver's `Resume` is used only when the image is at hand). From run 47:
+all 5100 samples with `trigger_at`, chunks with `end`, a stream's unsettled start left
+out (recordings too, blessed here), raw counts turned into values with the settings,
+`apply` then `start`, no `stop` when the user stops.
+- [x] The capture thread split into a session (`acquisition/session.rs`: finding,
+      opening through `owon_vds::device` with the calibration folder as device store,
+      firmware, status, retries, calibration through the `Calibration` extra) and an
+      engine (`acquisition/engine.rs`, `live.rs`: triggered, roll, gapless and
+      recording through `apply`, `start`, `poll`, force and the multi port; frames,
+      averaging, software trigger, stores); the VDS1022 reached only through `Scope`.
+      `Scope::cancel_force` added (a force the user no longer wants); the driver counts
+      any bit for the external trigger; the app's own calibration file code removed
+- [x] Bench 164 of 164 as in the run 43 baseline; the window on the scope (34
+      captures a second, triggered 1 kHz square); `--autoset` on the scope. What needs
+      hands is under "Your tests" in TESTPLAN.md
+
+## Run 47: the OWON driver behind `Scope`, phase 3 of the layered rebuild (2026-12-06, branch `feature/run47-owon-scope`, merged into `multi`)
+Decided with the user (2026-12-06): a capture holds all 5100 samples, the trigger at
+50 + position × 5000; a `Chunk` says its `end` (samples counted since `start`), roll
+chunks overlap; the driver always leaves out a stream's unsettled start (recordings
+too, from run 48); the capture thread stays on `Vds1022` until run 48 and calls the
+same quirk functions.
+- [x] `Scope` for the VDS1022 (`owon_vds::device`): `OwonVdsDriver` (USB 5345:1234,
+      `owon-vds:usb[:<serial>]`), opening with the device store's zero and gain files
+      (the names the program uses) and `NeedsFirmware` with the image's name, size,
+      SHA-256 and URL; `apply` rounds to the ranges and the clock's dividers, a setup
+      taken while capturing goes with the next `poll` or `start`; `poll` for triggered
+      captures (the questions the capture thread asks), roll and stream chunks; force;
+      calibration and multi port extras. `Capture::triggered` is `None` where the
+      scope was not asked; `Chunk` has `end` and the counted frequencies;
+      `Calibration::own_values`
+- [x] The quirks are the driver's: `trigger_place`, `roll_fresh`, `stream::unsettled`,
+      used by `Scope` and by the capture thread; the calibration file names
+      (`calibration::zeros_file`, `gains_file`)
+- [x] Tests: on a made-up scope in the crate (opening, firmware request, rounding,
+      Normal, Auto, force, roll, stream, multi port); every case of the command lists
+      sends through `Scope` what `configure` sends; calibration through the extra
+      sends what the procedures send and is kept in the device store; the recorded
+      blocks of the real scope through `Scope`; on the scope with the generator
+      (`the_scope_interface_on_the_scope`, `OWNOSCOPE_LIVE=1`): a triggered capture,
+      force, roll mode and half a second streamed without a gap. Bench 164 of 164, as
+      the run 43 baseline
+
+## Run 46: the OWON driver takes `Setup` and moves, phase 3 of the layered rebuild (2026-12-06, branch `feature/run46-driver-setup`, merged into `multi`)
+Decided with the user (2026-12-06): `configure(&Setup, Acquisition)`, the core asking
+for roll mode and streaming (what any other scope needs; the VDS1022's 2.5 kS/s stays
+inside the driver); the multi port's output is the driver's own state; calibration
+procedures and data move, their file paths stay in the app until the device store;
+from `stream.rs` only the block joining moves.
+- [x] `configure` and `configure_stream` take `Setup`: `configure(&Setup, Acquisition)`
+      (`configure_stream` is `Acquisition::Stream`), `set_multi_output`; the app's
+      glue in `src/setup.rs`. Command lists identical but for two deliberate changes
+      (blessed): a trigger level exactly halfway between two converter steps now
+      rounds away from zero (`Channel::steps`, run 45; before, floating point noise
+      decided), and self-calibration keeps the multi port's mode instead of switching
+      it to trigger out
+- [x] Into `ownoscope-instruments` as `owon_vds`: `vds1022.rs`, the flash, the FPGA
+      image table and its checks (downloading stays in the app), the calibration
+      procedures, block joining from `stream.rs`. Command lists and sessions
+      unchanged by the move; the app's modules re-export what moved
+
+## Run 45: the interfaces, phase 2 of the layered rebuild (2026-12-06, branch `feature/run45-interfaces`, merged into `multi`)
+Discussed with the user on 2026-12-06: a channel's position is an offset in volts at
+the input (the voltage at the centre line), samples are `i16` with a scale and offset,
+the time setting is the sample rate and the trigger's place in the record. Reviewed and
+merged by the user the same day. Described in docs/development.md, "The instrument
+interface".
+- [x] `Driver`, `Opening`, `Scope`, `Capabilities` (base and optional groups), `Setup`,
+      `Capture`, `Chunk`, `Event`, `Identity`, the device store (`FolderStore`,
+      `MemoryStore`), `MessageLink`; extras as `calibration()` and `multi_port()`
+- [x] A mock scope in the crate (`scope::mock`, feature `fake`), with tests
+- [x] `Setup` from `Settings` and back in the app (`src/setup.rs`), with tests.
+      `Channel::steps` takes a level exactly between two counts away from zero; today
+      float noise decides, so such a level may differ by one count: run 46's command
+      lists will show whether `tests/data/` meets one
+- [x] The design in `docs/development.md`
+- [x] Stop: the user reviewed the interfaces
+
+## Run 44: workspace, phase 1 of the layered rebuild (2026-12-06, branch `feature/run44-workspace`, merged into `multi`)
+Discussed with the user on 2026-12-06: the fake links and the clock move now as well
+(the driver needs them in run 46), the app imports from the crate directly (no
+re-exports), and CI is changed in `release.yml` and tried locally (no push, no run).
+- [x] Cargo workspace, the app at the root; `crates/instruments`
+      (`ownoscope-instruments`) with `usb` (nusb and libusb, the `libusb` feature
+      passed on) and `Link`. With them `link::fake` (feature `fake`, turned on by the
+      app's dev-dependency), `clock` (`Stepping` under the same feature) and `hex`.
+      `default-members` holds all crates, so plain `cargo build` and `cargo test` take
+      them all; one version in `[workspace.package]` (`packaging/version.sh` reads it)
+- [x] CI with `--workspace`; the type checks for Windows, macOS and FreeBSD; a
+      packaging dry run (`packaging/package.sh`, `native.sh`); CLAUDE.md's commands.
+      `cargo-deb` 3.8.0 and `cargo-generate-rpm` 0.21.1 installed here for it
+
+## Run 43: safety net, phase 0 of the layered rebuild (2026-12-06, branch `feature/run43-safety-net`, merged into `multi`)
+Discussed and agreed with the user on 2026-12-06 (no further discussion needed):
+- recorded sessions are kept in the repository as test data, compressed with `flate2`
+  (a few hundred kB of our own scope data)
+- the clock is a small trait the capture thread is given: the system's in the program,
+  a stepping one in tests; timing behaviour must not change
+- command lists: each setting varied on its own around a few base setups, plus the
+  combinations that interact (alternate × trigger kind, roll × peak detect, inverted ×
+  trigger level), not every combination
+- [x] Bench baseline, every case's result, into TESTPLAN.md (164 of 164)
+- [x] The driver talks through a `Link` trait; `usb::Link` implements it
+- [x] A fake link that records commands and plays back answers. Tests that record every
+      command `configure`, `configure_stream`, the flash read, the FPGA upload and both
+      calibrations send, for a large set of settings (every trigger kind and mode,
+      alternate, external, holdoff, roll, peak detect, inverted channels, every range)
+- [x] A few real data blocks from the scope (triggered, roll, streaming) as test data
+- [x] A clock the capture thread is given instead of reading the system's (47 places
+      in `acquisition.rs` and `live.rs` use time or pauses), so tests can run it on a
+      fake clock
+- [x] Recorded sessions from the scope, each block with the time it was fetched:
+      Normal and Single captures, roll mode, gapless reading (scrollback) and a
+      recording, at a few rates. Replay tests on the fake clock that pin down what
+      comes out now (frames, trigger places, samples joined, gaps), so phases 3 to 5
+      are checked against it, not only against the bench
+
+How it was done (docs/development.md, "What stays the same"):
+- `tests/data/commands.txt` lists each of four base setups in full and each of about
+  300 changes as the commands it adds and drops; times come from a stepping clock, so
+  the pauses of both calibrations are in it too
+- the made-up scope behind the command lists (`src/vds1022/commands.rs`) answers like a
+  VDS1022: its zero line follows the offsets and gains sent, so both calibrations run
+  their full course and find its true values
+- a replay moves the stepping clock on to the time each USB exchange was recorded at;
+  every command must be the recorded one, and the steps must use up the recording
+
+Chosen without asking (change if wrong):
+- The scope is opened for the recordings as the flash has it, without the user's own
+  calibration (the replays must not depend on files on this computer); its serial
+  number is replaced by `TEST…` in the recorded flash
+- A single shot in a session is ended by `scpi::mind_single` after the step, as without
+  a window; the "single" session was recorded again for it
+- A pause made longer or shorter alone does not change a replay, whose time follows the
+  recording; what the capture thread computes from the time (samples taken, trigger
+  places, gaps) does: a roll lag one sample longer changed three sessions
+- The demo signal keeps its own clock for its slow changes (run 49 makes it a device);
+  the log's time stamps stay the computer's
+
 ## Run 42: linear interpolation (2026-12-06, branch `feature/linear-interpolation`)
 Discussed and agreed with the user on 2026-12-06. What to try: run 42 under "Your tests"
 in TESTPLAN.md.

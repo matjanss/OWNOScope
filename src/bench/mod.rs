@@ -18,7 +18,7 @@ const FAILED_DIR: &str = "shots/bench";
 
 /// The generator, the scope and the last capture looked at.
 struct Rig {
-    generator: Generator<Box<dyn serialport::SerialPort>>,
+    generator: Generator,
     scope: Session,
     last: Option<Arc<Frame>>,
 }
@@ -100,7 +100,10 @@ pub fn run(port: Option<&str>, only: Option<&str>) -> Result<(), String> {
             Err(why) => {
                 println!("FAIL  {:<22} {why}", case.name);
                 if let Some(f) = &rig.last {
-                    let path = format!("{FAILED_DIR}/{}.csv", case.name.replace([' ', '/'], "_"));
+                    // A name of its own each time, so that the next run keeps it.
+                    let when =
+                        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+                    let path = format!("{FAILED_DIR}/{}-{when}.csv", case.name.replace([' ', '/'], "_"));
                     let saved = std::fs::create_dir_all(FAILED_DIR)
                         .and_then(|_| std::fs::write(&path, export::to_csv(f, &f.settings)));
                     if saved.is_ok() {

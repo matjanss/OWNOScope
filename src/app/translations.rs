@@ -61,6 +61,7 @@ fn from_lists(found: &mut BTreeSet<String>) {
     };
     measure::Metric::ALL.into_iter().for_each(|m| add(m.label()));
     crate::decode::stack::ReadAs::ALL.into_iter().for_each(|v| add(v.label()));
+    super::decoding::LabelAs::ALL.into_iter().for_each(|v| add(v.label()));
     crate::decode::stack::LIST_HEADS.into_iter().for_each(&mut add);
     VideoStandard::ALL.into_iter().for_each(|v| add(v.label()));
     VideoSync::ALL.into_iter().for_each(|v| add(v.label()));
@@ -91,6 +92,7 @@ fn from_lists(found: &mut BTreeSet<String>) {
     theme::Appearance::ALL.into_iter().for_each(|a| add(a.label()));
     theme::Accent::ALL.into_iter().for_each(|a| add(a.label()));
     theme::Density::ALL.into_iter().for_each(|a| add(a.label()));
+    theme::SliderFeel::ALL.into_iter().for_each(|a| add(a.label()));
     theme::Section::ALL.into_iter().for_each(|a| add(a.label()));
     [MultiOut::Trigger, MultiOut::PassFail, MultiOut::Level].map(controls::multi_label).into_iter().for_each(&mut add);
     controls::FORMULAS.iter().for_each(|f| add(f.0));

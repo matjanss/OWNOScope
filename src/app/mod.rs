@@ -12,7 +12,8 @@ use egui::{
 };
 use serde::{Deserialize, Serialize};
 
-use crate::acquisition::{self, CalState, Corrections, Frame, Shared, SourceKind, Status};
+use crate::acquisition::api::{ChargeCommand, LoggerCommand, MaskCommand};
+use crate::acquisition::{self, CalState, Command, Core, Corrections, Event, Frame, SourceKind, Status};
 use crate::analysis::{self, Analysis};
 use crate::autoset::{self, AutoSet};
 use crate::correction::Correction;
@@ -45,6 +46,7 @@ mod eye_window;
 mod firmware_dialog;
 mod jitter_window;
 mod keys;
+mod layout;
 mod logger_window;
 mod mask_window;
 mod panes;
@@ -131,6 +133,8 @@ pub struct Saved {
     appearance: theme::Appearance,
     accent: theme::Accent,
     density: theme::Density,
+    /// How far sliders move for the pointer's movement.
+    slider_feel: theme::SliderFeel,
     /// Size of the window's text and controls in per cent; 0 follows the system.
     ui_scale: u32,
     /// Where file dialogs start.
@@ -141,11 +145,17 @@ pub struct Saved {
     keep_screen_on: bool,
     /// Auto set takes small spiky traces beside a much larger signal for crosstalk.
     ignore_crosstalk: bool,
+    /// Run from Stop in the window sets the trigger mode to Auto.
+    run_in_auto: bool,
     /// Readings shown in the table.
     metrics: Vec<Metric>,
     statistics: bool,
     /// Show the delay measurement below the screen.
     delay_shown: bool,
+    /// The parts of the window shown.
+    parts: layout::Parts,
+    /// The windows of their own kept above the others, by title.
+    on_top: std::collections::BTreeSet<String>,
     /// Plot CH1 against CH2 instead of against time.
     xy: bool,
     zoom: bool,
@@ -196,6 +206,8 @@ pub struct Saved {
     fft_excursion: f32,
     /// Draw the line below which 8 bits cannot be believed.
     fft_limit_line: bool,
+    /// Draw the level of the noise in the spectrum shown.
+    fft_noise_floor: bool,
     /// Draw a narrow span in finer steps than the record's transform has.
     fft_zoom: bool,
     fft_channel: spectrum::ChannelSetup,
@@ -205,6 +217,11 @@ pub struct Saved {
     fft_quality: bool,
     /// Spectrum in RMS volts or amps instead of dB.
     fft_linear: bool,
+    /// A logarithmic frequency axis.
+    fft_log: bool,
+    /// Where the box of quality readings was dragged to: its top left corner, in parts
+    /// of the plot's width and height; `None` in its own place.
+    fft_quality_at: Option<[f32; 2]>,
     fft_db_unit: spectrum::DbUnit,
     /// The level at the top of the dB scale; `None` follows the signal.
     fft_ref: Option<f64>,
@@ -234,6 +251,8 @@ pub struct Saved {
     logic: [Threshold; 2],
     /// Draw the logic levels and thresholds the decoder works from.
     logic_trace: bool,
+    /// How the boxes on the trace show decoded values.
+    decode_labels: decoding::LabelAs,
     /// The list of decoded results shows the bytes of a line read as messages.
     list_bytes: bool,
     /// What the trend window shows.
@@ -243,6 +262,8 @@ pub struct Saved {
     memory_mb: usize,
     /// Keep everything seen, to drag back through while the scope goes on.
     scrollback: bool,
+    /// Keep the captures at least; off, the scrollback keeps nothing at all.
+    keep_captures: bool,
     /// How much time the scrollback's strip shows.
     scroll_span: usize,
     search: crate::search::Query,
@@ -294,14 +315,18 @@ impl Default for Saved {
             appearance: Default::default(),
             accent: Default::default(),
             density: Default::default(),
+            slider_feel: Default::default(),
             ui_scale: 0,
             folder: None,
             dark_screen: true,
             keep_screen_on: true,
             ignore_crosstalk: true,
+            run_in_auto: true,
             metrics: Metric::defaults(),
             statistics: false,
             delay_shown: true,
+            parts: Default::default(),
+            on_top: Default::default(),
             xy: false,
             zoom: false,
             graph_heights: None,
@@ -332,11 +357,14 @@ impl Default for Saved {
             fft_reference: None,
             fft_excursion: 6.0,
             fft_limit_line: true,
+            fft_noise_floor: false,
             fft_zoom: true,
             fft_channel: Default::default(),
             fft_phase: false,
             fft_quality: false,
             fft_linear: false,
+            fft_log: false,
+            fft_quality_at: None,
             fft_db_unit: Default::default(),
             fft_ref: None,
             fft_cursors: false,
@@ -360,10 +388,12 @@ impl Default for Saved {
             onewire: Default::default(),
             logic: Default::default(),
             logic_trace: true,
+            decode_labels: Default::default(),
             list_bytes: false,
             trend: Default::default(),
             memory_mb: crate::timeline::USUAL_MEGABYTES,
             scrollback: true,
+            keep_captures: true,
             scroll_span: 0,
             search: Default::default(),
             search_place: Default::default(),
@@ -512,6 +542,8 @@ enum Drag {
     CursorF(usize),
     /// Moving the spectrum sideways; the frequency that was at its left edge.
     Spectrum(f64),
+    /// Moving the spectrum's box of readings; where it was taken hold of in it.
+    Readings(egui::Vec2),
     /// Moving the zoom window; where it was taken hold of, from its middle.
     Zoom(egui::Vec2),
     /// Selecting an area to zoom into, from this corner.
@@ -537,7 +569,10 @@ pub struct ScreenshotJob {
 
 pub struct OscApp {
     s: Saved,
-    shared: Arc<Shared>,
+    /// The core, and the events it has for the window.
+    core: acquisition::Subscription,
+    /// What the status is shown as, in place of the core's: for a picture.
+    pretend_status: Option<Status>,
     frame: Option<Arc<Frame>>,
     analysis: Analysis,
     /// What `analysis` was calculated for: visible window, delay setup and math trace.
@@ -556,6 +591,8 @@ pub struct OscApp {
     /// The pane of the split screen the drag began in.
     drag_pane: usize,
     scroll_acc: f32,
+    /// What the wheel over the screen turns, and the part of a notch turned so far.
+    wheel: (screen::Wheel, f32),
     show_log: bool,
     tab: inspector::Tab,
     looked: Option<(theme::Accent, theme::Density, u32)>,
@@ -575,6 +612,8 @@ pub struct OscApp {
     open_popup: Option<corner::Corner>,
     /// The user closed the firmware question without answering it.
     firmware_dismissed: bool,
+    /// Why the address typed into the source picker could not be taken.
+    address_error: Option<String>,
     calibration_open: bool,
     /// What the calibration window's amplification part is set to.
     gain_channel: usize,
@@ -584,6 +623,11 @@ pub struct OscApp {
     download_error: Option<String>,
     updates: update_notice::Updates,
     fps: f64,
+    /// The status pill's text width, kept for the source it was measured for.
+    pill_width: (String, f32),
+    /// Seconds between the last two captures, and the count and time of the last.
+    capture_every: f64,
+    frame_seen: (u64, Option<Instant>),
     fps_count: u32,
     fps_t: Instant,
     last_frames: u64,
@@ -610,6 +654,9 @@ pub struct OscApp {
     save_series: Option<bool>,
     /// When the last step of playing the captures was taken.
     playing: Option<Instant>,
+    /// A stretch being picked on the scrollback strip to zoom in on: where the drag
+    /// began and where it is, in seconds.
+    strip_select: Option<(f64, f64)>,
     /// Captures played per second.
     play_rate: f64,
     show_search: bool,
@@ -654,6 +701,8 @@ pub struct OscApp {
     wordmark: brand::Wordmark,
     show_counter: bool,
     counter: counter_window::CounterView,
+    /// The frequency counter line of the trend window.
+    trend_counted: counter_window::Counted,
     probe_help: probe_window::ProbeHelp,
     bode: bode_window::BodeState,
     /// The spectrum over many captures, and the number of the last one in it.
@@ -745,6 +794,16 @@ fn install_font(ctx: &egui::Context) {
 }
 
 impl OscApp {
+    /// The core, sending as the window.
+    fn core(&self) -> &Core {
+        self.core.core()
+    }
+
+    /// The core's status, or what a picture pretends it is.
+    fn status(&self) -> Status {
+        self.pretend_status.clone().unwrap_or_else(|| self.core().status())
+    }
+
     pub fn new(
         cc: &eframe::CreationContext<'_>,
         screenshot: Option<PathBuf>,
@@ -763,6 +822,13 @@ impl OscApp {
         };
         if screenshot.is_some() && std::env::var_os("OWNOSCOPE_LIVE").is_none() {
             s.settings.source = SourcePref::Demo;
+        }
+        // A picture of the window on a source of its own (an address, `demo`).
+        if screenshot.is_some()
+            && let Ok(wanted) = std::env::var("OWNOSCOPE_SOURCE")
+            && let Some(source) = crate::devices::typed(&wanted).ok().and_then(|t| SourcePref::parse(&t))
+        {
+            s.settings.source = source;
         }
         // A picture holds the main window only: the views open inside it.
         if screenshot.is_some() {
@@ -794,6 +860,19 @@ impl OscApp {
                 app.prefs_section = section;
             }
             app.open_popup = std::env::var("OWNOSCOPE_POPUP").ok().and_then(|n| corner::Corner::named(&n));
+            // The firmware dialog as a scope of board generation 5 asks for it.
+            if std::env::var("OWNOSCOPE_DIALOG").as_deref() == Ok("firmware")
+                && let Some(img) = ownoscope_instruments::owon_vds::firmware::image(5)
+            {
+                let request = firmware::Request {
+                    name: img.name.into(),
+                    size: img.size,
+                    sha256: img.sha256().into(),
+                    url: img.url(),
+                    why: String::new(),
+                };
+                app.pretend_status = Some(Status::NeedFirmware(request));
+            }
         }
         if let Some(path) = open {
             app.open_file(&path);
@@ -809,11 +888,24 @@ impl OscApp {
         theme::install_style(egui_ctx, s.accent, s.density);
         egui_ctx.set_theme(s.appearance.preference());
 
-        let shared = Shared::new(s.settings, s.firmware_override.clone());
-        let acquisition = acquisition::spawn(shared.clone(), egui_ctx.clone());
+        let core = acquisition::Core::new(s.settings, s.firmware_override.clone());
+        let acquisition = core.spawn();
+        let ctx = egui_ctx.clone();
+        let core = core.subscribe(move |e| match e {
+            // Not drawn for: the log window looks when it is drawn.
+            acquisition::Event::Log(_) => {}
+            // The window shows how many have been looked at; not that often.
+            acquisition::Event::Looked => {
+                ctx.request_repaint_after_for(std::time::Duration::from_millis(200), egui::ViewportId::ROOT)
+            }
+            // Once: `request_repaint` would draw twice, and could be taken for a
+            // request of the view being drawn just then.
+            _ => ctx.request_repaint_after_for(std::time::Duration::from_millis(1), egui::ViewportId::ROOT),
+        });
         OscApp {
             s,
-            shared,
+            core,
+            pretend_status: None,
             frame: None,
             analysis: Analysis::default(),
             analyzed: None,
@@ -830,6 +922,7 @@ impl OscApp {
             drag: None,
             drag_pane: 0,
             scroll_acc: 0.0,
+            wheel: Default::default(),
             show_log: false,
             tab: Default::default(),
             looked: None,
@@ -841,6 +934,7 @@ impl OscApp {
             show_components: false,
             show_decoded: false,
             firmware_dismissed: false,
+            address_error: None,
             calibration_open: false,
             gain_channel: 0,
             gain_volts: 3.3,
@@ -849,6 +943,9 @@ impl OscApp {
             download_error: None,
             updates: Default::default(),
             fps: 0.0,
+            pill_width: (String::new(), 0.0),
+            capture_every: 0.0,
+            frame_seen: (0, None),
             fps_count: 0,
             fps_t: Instant::now(),
             last_frames: 0,
@@ -863,6 +960,7 @@ impl OscApp {
             scrolled_frames: 0,
             save_series: None,
             playing: None,
+            strip_select: None,
             play_rate: 10.0,
             show_search: false,
             trigger_soft: false,
@@ -895,6 +993,7 @@ impl OscApp {
             wordmark: Default::default(),
             show_counter: false,
             counter: Default::default(),
+            trend_counted: Default::default(),
             probe_help: Default::default(),
             bode: Default::default(),
             spectrum_hold: Default::default(),
@@ -975,15 +1074,11 @@ impl OscApp {
     fn push_settings(&mut self) {
         self.s.settings.sanitize();
         self.push_scrollback();
-        self.shared.timeline.lock().unwrap().set_limit(self.s.memory_mb << 20);
-        let corrections_changed = {
-            let mut shared = self.shared.corrections.lock().unwrap();
-            let changed = *shared != self.s.correction;
-            if changed {
-                shared.clone_from(&self.s.correction);
-            }
-            changed
-        };
+        self.core().send(Command::TimelineLimit(self.s.memory_mb << 20));
+        let corrections_changed = self.core().corrections() != self.s.correction;
+        if corrections_changed {
+            self.core().send(Command::Corrections(self.s.correction.clone()));
+        }
         // The other channel's captures must not join those of this one, wherever it
         // was chosen: the spectrum's settings, the spectrogram or a remote command.
         if self.held_source != self.s.fft_source {
@@ -995,11 +1090,12 @@ impl OscApp {
             self.reset_statistics();
             self.clear_spectrum_hold();
             self.bode.transfer.clear();
-            self.shared.generation.fetch_add(1, Ordering::Release);
         }
         if self.pushed != Some(self.s.settings) {
-            *self.shared.settings.lock().unwrap() = self.s.settings;
-            self.shared.generation.fetch_add(1, Ordering::Release);
+            let before = self.pushed.unwrap_or_else(|| self.core().settings());
+            for command in acquisition::api::diff(&before, &self.s.settings) {
+                self.core().send(command);
+            }
             self.pushed = Some(self.s.settings);
         }
     }
@@ -1009,13 +1105,10 @@ impl OscApp {
         if self.opened.is_some() {
             return;
         }
-        if self.shared.single_done.swap(false, Ordering::Relaxed) {
-            self.s.settings.running = false;
-        }
         if self.keep_scroll() {
             return;
         }
-        let latest = self.shared.latest.lock().unwrap().clone();
+        let latest = self.core().latest();
         let new = latest.filter(|f| self.frame.as_ref().is_none_or(|old| old.seq != f.seq || old.source != f.source));
         if let Some(f) = new {
             // Statistics and afterglow of different ranges or sources don't mix.
@@ -1057,7 +1150,7 @@ impl OscApp {
             return;
         }
         // Everything the history has, so that a peak between two pictures counts too.
-        let mut frames = self.shared.recent.lock().unwrap().newer_than(self.held_up_to);
+        let mut frames = self.core().recent().read().newer_than(self.held_up_to);
         if self.held_up_to == 0 || !frames.iter().any(|f| f.seq == newest.seq) {
             frames = vec![newest.clone()];
         }
@@ -1121,13 +1214,13 @@ impl OscApp {
 
     /// Hold off screen blanking while the scope is watched.
     fn keep_screen_on(&mut self) {
-        let connected = matches!(*self.shared.status.lock().unwrap(), Status::Connected(_));
+        let connected = matches!(self.status(), Status::Connected(_));
         let wanted = self.s.keep_screen_on && connected && self.st().running && self.screenshot.is_none();
         match (wanted, self.screen_awake.is_some()) {
             (true, false) => {
                 let held = crate::awake::Awake::new(crate::awake::Keep::Screen);
                 if let Err(e) = &held {
-                    self.shared.log(format!("the screen may blank: {e}"));
+                    self.core().log(format!("the screen may blank: {e}"));
                 }
                 self.screen_awake = Some(held.ok());
             }
@@ -1199,7 +1292,7 @@ impl OscApp {
     /// Stop the capture thread and the scope.
     fn close(&mut self) {
         self.server = None;
-        self.shared.quit.store(true, Ordering::Relaxed);
+        self.core().send(Command::Quit);
         // Wait for the capture thread, so it can stop the scope before we leave.
         if let Some(t) = self.acquisition.take() {
             let _ = t.join();
@@ -1222,8 +1315,10 @@ impl OscApp {
         if let Some(problem) = self.report_outcome.lock().unwrap().take() {
             self.message = Some(problem);
         }
-        self.take_remote_settings();
-        self.shared.ignore_crosstalk.store(self.s.ignore_crosstalk, Ordering::Relaxed);
+        self.take_events();
+        if self.core().ignore_crosstalk() != self.s.ignore_crosstalk {
+            self.core().send(Command::IgnoreCrosstalk(self.s.ignore_crosstalk));
+        }
         self.sync_demo_scene();
         self.handle_keys(&ctx);
         self.check_auto_set();
@@ -1242,10 +1337,17 @@ impl OscApp {
         self.update_persistence(&ctx);
         self.update_digital(&ctx);
 
-        // fps of acquired frames
+        // fps of acquired frames, and the time each takes where they come slowly.
+        let frames = self.core().frames();
+        if frames != self.frame_seen.0 {
+            if let Some(t) = self.frame_seen.1 {
+                self.capture_every = t.elapsed().as_secs_f64() / frames.saturating_sub(self.frame_seen.0).max(1) as f64;
+            }
+            self.frame_seen = (frames, Some(Instant::now()));
+        }
         self.fps_count += 1;
         if self.fps_t.elapsed().as_secs_f64() > 0.5 {
-            let frames = self.shared.frames.load(Ordering::Relaxed);
+            let frames = self.core().frames();
             self.fps = (frames - self.last_frames) as f64 / self.fps_t.elapsed().as_secs_f64();
             self.last_frames = frames;
             self.fps_t = Instant::now();
@@ -1257,16 +1359,18 @@ impl OscApp {
             self.top_bar(ui);
             ui.add_space(2.0);
         });
-        egui::Panel::left("rail").resizable(false).exact_size(52.0).show(ui, |ui| {
-            self.tool_rail(ui);
-        });
+        if self.s.parts.rail {
+            egui::Panel::left("rail").resizable(false).exact_size(52.0).show(ui, |ui| {
+                self.tool_rail(ui);
+            });
+        }
         // The side panel's border is dragged with the same short handle as those
         // between the graphs, in place of egui's line along the whole height.
         let style = ui.style().clone();
         let widgets = &mut ui.style_mut().visuals.widgets;
         (widgets.hovered.fg_stroke, widgets.active.fg_stroke) = (Stroke::NONE, Stroke::NONE);
         // A new name, so that the width an older version saved does not keep it wide.
-        let inspector =
+        let inspector = self.s.parts.inspector.then(|| {
             egui::Panel::right(INSPECTOR).resizable(true).default_size(336.0).min_size(320.0).max_size(700.0).show(
                 ui,
                 |content| {
@@ -1274,7 +1378,8 @@ impl OscApp {
                     content.add_space(4.0);
                     self.inspector(content);
                 },
-            );
+            )
+        });
         ui.set_style(style);
         let side = ui.scope_id().with_salt(egui::IdSalt::new(INSPECTOR)).with("__resize");
         #[cfg(test)]
@@ -1286,7 +1391,9 @@ impl OscApp {
             bottom: 8,
         });
         egui::Panel::bottom("bottom").frame(under).show_separator_line(false).show(ui, |ui| {
-            self.timeline_bar(ui);
+            if self.s.parts.strip {
+                self.timeline_bar(ui);
+            }
             self.bottom_panel(ui);
         });
         // The screen and the views under it are rounded blocks on the window.
@@ -1295,7 +1402,9 @@ impl OscApp {
             self.central(ui);
         });
         // Drawn after the panels, so that the one next to it does not cover it.
-        if ctx.read_response(side).is_some_and(|r| r.hovered() || r.dragged()) {
+        if let Some(inspector) = inspector
+            && ctx.read_response(side).is_some_and(|r| r.hovered() || r.dragged())
+        {
             let edge = inspector.response.rect.left_center();
             views::drag_handle(ui.painter(), edge, true, self.ui_pal().accent);
         }
@@ -1333,11 +1442,11 @@ const INSPECTOR: &str = "inspector";
 /// The captures like the one on screen that are newer than `seen`, which moves on to
 /// it: for what collects over captures. The capture thread keeps them, so none is
 /// missed while the window is not drawn. At first, only the one on screen.
-fn new_captures(shared: &Shared, newest: &Arc<Frame>, seen: &mut u64) -> Vec<Arc<Frame>> {
+fn new_captures(core: &Core, newest: &Arc<Frame>, seen: &mut u64) -> Vec<Arc<Frame>> {
     if *seen == newest.seq {
         return Vec::new();
     }
-    let mut frames = shared.recent.lock().unwrap().newer_than(*seen);
+    let mut frames = core.recent().read().newer_than(*seen);
     if *seen == 0 || !frames.iter().any(|f| f.seq == newest.seq) {
         frames = vec![newest.clone()];
     }
@@ -1470,15 +1579,15 @@ mod tests {
             CalState::Done("done".into()),
             CalState::Failed("a signal".into()),
         ] {
-            *app.shared.calibration.lock().unwrap() = state;
+            app.core().send(Command::Calibrate(state));
             let mut output = ctx.run_ui(egui::RawInput::default(), |ui| app.draw(ui));
             assert!(!output.shapes.is_empty());
             output.textures_delta.clear();
         }
         // Without a scope a request is turned down.
-        *app.shared.calibration.lock().unwrap() = CalState::Start;
+        app.core().send(Command::Calibrate(CalState::Start));
         let started = Instant::now();
-        while !matches!(*app.shared.calibration.lock().unwrap(), CalState::Failed(_)) {
+        while !matches!(app.core().calibration(), CalState::Failed(_)) {
             assert!(started.elapsed().as_secs() < 5, "no answer to the request");
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
@@ -1500,6 +1609,83 @@ mod tests {
                 assert!(missing.is_empty(), "missing in {:?}: {missing}", font.family);
             }
         });
+    }
+
+    #[test]
+    fn the_window_draws_and_measures_with_its_parts_hidden() {
+        let parts = layout::Parts { measurements: false, pointer: false, strip: false, inspector: false, rail: false };
+        let app = draw(Saved { parts, ..Default::default() }, [900.0, 560.0]);
+        assert!((app.analysis.meas[0].unwrap().freq.unwrap() - 1000.0).abs() < 5.0);
+    }
+
+    #[test]
+    fn roll_mode_with_captures_only_offers_to_keep_its_trace() {
+        let mut s = Saved { scrollback: false, ..Default::default() };
+        s.settings.tdiv_idx = nearest_tdiv(500e-3);
+        let ctx = egui::Context::default();
+        s.settings.source = SourcePref::Demo;
+        let mut app = OscApp::build(&ctx, s, None);
+        let started = Instant::now();
+        while !app.frame.as_ref().is_some_and(|f| f.rolling) {
+            assert!(started.elapsed().as_secs() < 20, "no moving trace");
+            run_frames(&mut app, &ctx, [1360.0, 820.0], 1);
+        }
+        assert!(app.roll_not_kept());
+        assert!(app.core().timeline().read().is_empty());
+        app.set_keeping(timeline_bar::Keep::Everything);
+        assert!(!app.roll_not_kept());
+        let started = Instant::now();
+        while app.core().timeline().read().is_empty() {
+            assert!(started.elapsed().as_secs() < 20, "the trace is not kept");
+            run_frames(&mut app, &ctx, [1360.0, 820.0], 1);
+        }
+        app.close();
+    }
+
+    #[test]
+    fn the_wheel_over_the_screen_changes_time_volts_and_trigger_position() {
+        let parts = layout::Parts { measurements: false, pointer: false, strip: false, inspector: false, rail: false };
+        let mut app = draw(Saved { parts, ..Default::default() }, [1360.0, 820.0]);
+        app.s.settings.running = false;
+        let ctx = egui::Context::default();
+        let wheel = |app: &mut OscApp, y: f32, modifiers: egui::Modifiers, notches: f32| {
+            let at = pos2(680.0, y);
+            let turn = egui::Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Line,
+                delta: vec2(0.0, notches),
+                phase: egui::TouchPhase::Move,
+                source: egui::MouseWheelSource::Unknown,
+                modifiers,
+            };
+            for events in [vec![egui::Event::PointerMoved(at)], vec![turn], vec![]] {
+                let input = egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1360.0, 820.0))),
+                    events,
+                    ..Default::default()
+                };
+                let mut output = ctx.run_ui(input, |ui| app.draw(ui));
+                output.textures_delta.clear();
+            }
+        };
+        let before = app.s.settings;
+        wheel(&mut app, 400.0, egui::Modifiers::NONE, 1.0);
+        assert_eq!(app.s.settings.tdiv_idx + 1, before.tdiv_idx);
+        // Half a notch at a time, as a touchpad gives them.
+        wheel(&mut app, 400.0, egui::Modifiers::NONE, -0.5);
+        wheel(&mut app, 400.0, egui::Modifiers::NONE, -0.5);
+        assert_eq!(app.s.settings.tdiv_idx, before.tdiv_idx);
+        // CH1's trace is in the upper part of the screen, CH2's in the lower.
+        wheel(&mut app, 790.0, egui::Modifiers::SHIFT, -1.0);
+        assert_eq!(
+            (app.s.settings.ch[0].vdiv_idx, app.s.settings.ch[1].vdiv_idx),
+            (before.ch[0].vdiv_idx, before.ch[1].vdiv_idx + 1)
+        );
+        wheel(&mut app, 80.0, egui::Modifiers::SHIFT, 1.0);
+        assert_eq!(app.s.settings.ch[0].vdiv_idx + 1, before.ch[0].vdiv_idx);
+        wheel(&mut app, 400.0, egui::Modifiers::COMMAND, 2.0);
+        assert!((app.s.settings.hpos - before.hpos - 0.04).abs() < 1e-9, "{}", app.s.settings.hpos);
+        assert_eq!(app.s.settings.tdiv_idx, before.tdiv_idx);
+        app.close();
     }
 
     #[test]
@@ -1675,7 +1861,8 @@ mod tests {
         let s = Saved { statistics: true, math: MathOp::Sub, ..Saved::default() };
         let app = draw(s, [1360.0, 820.0]);
         {
-            let mut mask = app.shared.mask.lock().unwrap();
+            // Counts as a test would leave them.
+            let mut mask = app.core().mask().lock().unwrap();
             (mask.passed, mask.failed) = (99, 1);
         }
         let r = app.report();
@@ -1719,7 +1906,7 @@ mod tests {
         let mut app = OscApp::build(&ctx, s, None);
         app.s.settings.running = false;
         // One transfer on a 1 µs grid, starting at the trigger point.
-        let mut bus = crate::decode::i2c::tests::Bus::new();
+        let mut bus = crate::decode::i2c::testing::Bus::new();
         bus.start().byte(0xA0, true).byte(0x5A, false).stop();
         let volts = |l: &[bool]| l.iter().map(|&h| if h { 3.3f32 } else { 0.0 }).collect::<Vec<f32>>();
         let settings = Settings { tdiv_idx: nearest_tdiv(50e-6), hpos: 0.0, ..*app.st() };
@@ -2377,13 +2564,13 @@ mod tests {
         let mut app = OscApp::build(&ctx, s, None);
         app.show_counter = true;
         let started = Instant::now();
-        while app.counter.counter.total().is_none_or(|t| t.captures < 3) {
+        while app.counter.counted.counter.total().is_none_or(|t| t.captures < 3) {
             assert!(started.elapsed().as_secs() < 20, "no reading");
             let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
             output.textures_delta.clear();
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
-        let t = app.counter.counter.total().unwrap();
+        let t = app.counter.counted.counter.total().unwrap();
         assert!((t.hz - 1000.0).abs() < 1.0, "{t:?}");
         app.close();
     }
@@ -2429,7 +2616,7 @@ mod tests {
         pass(&mut app);
         app.record_to(path.clone());
         let started = Instant::now();
-        let samples = |app: &OscApp| match &*app.shared.record.lock().unwrap() {
+        let samples = |app: &OscApp| match &app.core().record() {
             crate::acquisition::RecordState::Running(p) => p.samples,
             _ => 0,
         };
@@ -2443,7 +2630,7 @@ mod tests {
             assert!(started.elapsed().as_secs() < 20, "it went on");
             pass(&mut app);
         }
-        let crate::acquisition::RecordState::Done(text) = app.shared.record.lock().unwrap().clone() else {
+        let crate::acquisition::RecordState::Done(text) = app.core().record() else {
             panic!("no summary");
         };
         assert!(text.contains("timebase") && text.contains("no gaps"), "{text}");
@@ -2561,11 +2748,11 @@ mod tests {
             let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
             output.textures_delta.clear();
         };
-        let kept = |app: &OscApp| app.shared.timeline.lock().unwrap().span().map_or(0.0, |(a, b)| b - a);
+        let kept = |app: &OscApp| app.core().timeline().read().span().map_or(0.0, |(a, b)| b - a);
         // Captures made before the first drawing switched the scrollback on may lie
         // before the stretch read without gaps: that is what is looked at.
         let stretch = |app: &OscApp| {
-            let runs = app.shared.timeline.lock().unwrap().runs(f64::MIN, f64::MAX);
+            let runs = app.core().timeline().read().runs(f64::MIN, f64::MAX);
             runs.iter().find(|r| !r.capture && r.len as f64 * r.dt > 0.15).map(|r| r.start + 0.075)
         };
         let started = Instant::now();
@@ -2574,7 +2761,7 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(10));
             pass(&mut app);
         }
-        let (oldest, _) = app.shared.timeline.lock().unwrap().span().unwrap();
+        let (oldest, _) = app.core().timeline().read().span().unwrap();
         let at = stretch(&app).unwrap();
         app.scroll_to(at);
         pass(&mut app);
@@ -2600,6 +2787,23 @@ mod tests {
         app.step_scroll(-1.0);
         pass(&mut app);
         assert!(app.scrolled_back().unwrap() > 0.0);
+        // Zoomed in on a stretch, the strip shows it and the screen its middle.
+        app.zoom_strip(oldest + 0.1, oldest + 0.4);
+        pass(&mut app);
+        let (left, right) = app.strip_range().unwrap();
+        assert!((right - 1e-3 - left - 0.3).abs() < 1e-6 && (left - (oldest + 0.1)).abs() < 1e-6, "{left} {right}");
+        let at = app.scroll.as_ref().unwrap().at;
+        assert!(at > left && at < right);
+        // No less than a screen's worth.
+        app.zoom_strip(at, at + 1e-4);
+        let (left, right) = app.strip_range().unwrap();
+        assert!((right - 1e-3 - left - HDIVS * app.st().tdiv()).abs() < 1e-6);
+        app.back_to_live();
+        pass(&mut app);
+        app.scroll_to(at);
+        // Back to live forgets the zoom.
+        let (left, right) = app.strip_range().unwrap();
+        assert!((right - 1e-3 - left - 10.0).abs() < 1e-6);
         app.back_to_live();
         pass(&mut app);
         assert!(app.scroll.is_none() && app.frame.as_ref().unwrap().seq < 1 << 62);
@@ -2612,12 +2816,13 @@ mod tests {
         app.toggle_run();
         pass(&mut app);
         assert!(app.scroll.is_none());
-        // Switched off, only captures are kept: there is still something to look at.
-        app.s.scrollback = false;
+        // Captures only: there is still something to look at.
+        app.set_keeping(timeline_bar::Keep::Captures);
+        assert!(app.s.keep_captures && !app.s.scrollback);
         pass(&mut app);
         app.clear_looking_back();
         let started = Instant::now();
-        while app.shared.timeline.lock().unwrap().marks().len() < 3 {
+        while app.core().timeline().read().marks().len() < 3 {
             assert!(started.elapsed().as_secs() < 20);
             std::thread::sleep(std::time::Duration::from_millis(10));
             pass(&mut app);
@@ -2625,6 +2830,20 @@ mod tests {
         app.step_capture(-1);
         pass(&mut app);
         assert!(app.mark_place().is_some());
+        // Nothing: what there was is let go, and nothing more comes; the window goes on.
+        app.set_keeping(timeline_bar::Keep::Nothing);
+        assert!(app.scroll.is_none());
+        let seen = app.core().frames();
+        let started = Instant::now();
+        while app.core().frames() < seen + 5 {
+            assert!(started.elapsed().as_secs() < 20);
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            pass(&mut app);
+        }
+        assert!(app.core().timeline().read().is_empty() && !app.core().keep_captures());
+        app.step_capture(-1);
+        pass(&mut app);
+        assert!(app.scroll.is_none());
         app.close();
     }
 
@@ -2639,13 +2858,13 @@ mod tests {
         app.s.settings.running = false;
         pass(&mut app);
         std::thread::sleep(std::time::Duration::from_millis(100));
-        let n = app.shared.timeline.lock().unwrap().marks().len();
+        let n = app.core().timeline().read().marks().len();
         assert!(n >= 3, "{n}");
         let counted = app.stats.n;
         app.step_capture(-1);
         pass(&mut app);
         assert_eq!(app.mark_place(), Some((n - 2, n)));
-        let seq = |app: &OscApp, i: usize| app.shared.timeline.lock().unwrap().marks()[i].seq;
+        let seq = |app: &OscApp, i: usize| app.core().timeline().read().marks()[i].seq;
         assert_eq!(app.frame.as_ref().unwrap().seq, seq(&app, n - 2));
         app.step_capture(-1000);
         pass(&mut app);
@@ -2654,7 +2873,7 @@ mod tests {
         assert_eq!(app.stats.n, counted);
         // Between two captures, one step goes to the next that way.
         let between = {
-            let t = app.shared.timeline.lock().unwrap();
+            let t = app.core().timeline().read();
             (t.marks()[1].trigger() + t.marks()[2].trigger()) / 2.0
         };
         app.look_at(between, None);
@@ -2676,7 +2895,7 @@ mod tests {
 
         // All of it into a file and back.
         let (text, times) = {
-            let t = app.shared.timeline.lock().unwrap();
+            let t = app.core().timeline().read();
             let frames: Vec<Frame> = (0..n).filter_map(|i| t.capture(i)).collect();
             (export::to_series(frames.iter()), frames.iter().map(|f| f.time).collect::<Vec<_>>())
         };
@@ -2693,12 +2912,12 @@ mod tests {
         // Less memory does not shorten a file's captures.
         app.s.memory_mb = 64;
         pass(&mut app);
-        assert_eq!(app.shared.timeline.lock().unwrap().marks().len(), n);
+        assert_eq!(app.core().timeline().read().marks().len(), n);
         // Run leaves the file and its captures behind.
         app.toggle_run();
         pass(&mut app);
-        assert!(app.scroll.is_none() && app.shared.timeline.lock().unwrap().loaded().is_none());
-        assert!(app.shared.timeline.lock().unwrap().marks().iter().all(|m| m.made.source == SourceKind::Demo));
+        assert!(app.scroll.is_none() && app.core().timeline().read().loaded().is_none());
+        assert!(app.core().timeline().read().marks().iter().all(|m| m.made.source == SourceKind::Demo));
         app.close();
     }
 
@@ -2726,7 +2945,7 @@ mod tests {
         pass(&mut app);
         std::thread::sleep(std::time::Duration::from_millis(100));
         search(&mut app);
-        let captures = app.shared.timeline.lock().unwrap().marks().len();
+        let captures = app.core().timeline().read().marks().len();
         // The demo's 1 kHz square wave rises once or twice on a 2 ms screen.
         let n = app.found.hits.len();
         assert!(n >= captures, "{n} in {captures}");
@@ -2778,16 +2997,16 @@ mod tests {
         pass(&mut app);
         app.start_log(None);
         let started = Instant::now();
-        while app.shared.logger.lock().unwrap().as_ref().unwrap().rows.len() < 3 {
+        while app.core().logger().read().as_ref().unwrap().rows.len() < 3 {
             assert!(started.elapsed().as_secs() < 20);
             std::thread::sleep(std::time::Duration::from_millis(20));
             pass(&mut app);
         }
         app.stop_log();
         pass(&mut app);
-        let rows = app.shared.logger.lock().unwrap().as_ref().unwrap().rows.len();
+        let rows = app.core().logger().read().as_ref().unwrap().rows.len();
         std::thread::sleep(std::time::Duration::from_millis(150));
-        let guard = app.shared.logger.lock().unwrap();
+        let guard = app.core().logger().read();
         let log = guard.as_ref().unwrap();
         // Ended: nothing more is added. CH1's frequency is the demo's.
         assert_eq!(log.rows.len(), rows);
@@ -2811,33 +3030,34 @@ mod tests {
                 output.textures_delta.clear();
                 std::thread::sleep(std::time::Duration::from_millis(10));
             };
-            app.shared.scrollback.store(true, Ordering::Relaxed);
+            app.core().send(Command::Scrollback(true));
             app.show_charge = true;
             pass(&mut app);
             app.start_count();
             let started = Instant::now();
-            while app.shared.charge.lock().unwrap().total().time < 1.5 {
+            while app.core().charge().read().total().time < 1.5 {
                 assert!(started.elapsed().as_secs() < 20, "nothing counted at {tdiv}");
                 pass(&mut app);
             }
-            assert!(app.shared.charge.lock().unwrap().set_zero());
+            app.core().send(Command::Charge(ChargeCommand::SetZero));
+            assert!(app.core().charge().read().zero().is_some());
             pass(&mut app);
             // Counting goes on with the window closed.
             app.show_charge = false;
-            let before = app.shared.charge.lock().unwrap().total().time;
+            let before = app.core().charge().read().total().time;
             let started = Instant::now();
-            while app.shared.charge.lock().unwrap().total().time <= before {
+            while app.core().charge().read().total().time <= before {
                 assert!(started.elapsed().as_secs() < 20);
                 pass(&mut app);
             }
             app.stop_count();
             pass(&mut app);
-            let count = app.shared.charge.lock().unwrap();
+            let count = app.core().charge().read();
             let total = count.total();
             assert!(!count.running && !count.is_empty() && total.watt_hours.is_some(), "{total:?}");
             assert_eq!(total.is_estimate(), !every_sample, "{total:?}");
             drop(count);
-            assert!(!app.shared.charge_on.load(Ordering::Relaxed));
+            assert!(!app.core().charge_on());
             app.close();
         }
     }
@@ -2859,9 +3079,9 @@ mod tests {
         app.show_mask = true;
         pass(&mut app);
         app.make_mask();
-        app.shared.mask.lock().unwrap().running = true;
+        app.core().send(Command::Mask(MaskCommand::Running(true)));
         let tested = |app: &OscApp| {
-            let t = app.shared.mask.lock().unwrap();
+            let t = app.core().mask().read();
             (t.passed, t.failed)
         };
         let started = Instant::now();
@@ -2871,10 +3091,10 @@ mod tests {
         }
         assert_eq!(tested(&app).1, 0);
         // A zone across the high level of CH1: the next capture fails and stops it all.
-        app.shared.mask.lock().unwrap().stop_on_fail = true;
+        app.core().send(Command::Mask(MaskCommand::StopOnFail(true)));
         app.s.mask.channel = 0;
         app.add_zone([1e-3, 0.0], [10.0, 2.0]);
-        assert_eq!(app.shared.mask.lock().unwrap().mask.zones[0].time, [0.0, 1e-3]);
+        assert_eq!(app.core().mask().read().mask.zones[0].time, [0.0, 1e-3]);
         let started = Instant::now();
         while app.st().running {
             assert!(started.elapsed().as_secs() < 20);
@@ -2886,7 +3106,7 @@ mod tests {
         assert_eq!(tested(&app), (0, 1));
         let failures = app.failures();
         assert_eq!(failures.len(), 1);
-        let failed = app.shared.timeline.lock().unwrap().marks()[failures[0]].seq;
+        let failed = app.core().timeline().read().marks()[failures[0]].seq;
         assert_eq!(app.frame.as_ref().unwrap().seq, failed);
         assert_eq!(app.mark_place().unwrap().0, failures[0]);
         app.step_capture(-1);
@@ -3419,8 +3639,8 @@ mod tests {
         // The demo signal has no runt between these: nothing is kept.
         (app.s.soft.kind, app.s.soft.low, app.s.soft.high) = (Kind::Runt, 50.0, 60.0);
         app.soft_on = true;
-        draw_until(&mut app, &ctx, "captures looked at", |a| a.shared.soft.lock().unwrap().looked > 5);
-        assert_eq!(app.shared.soft.lock().unwrap().kept, 0);
+        draw_until(&mut app, &ctx, "captures looked at", |a| a.core().soft_trigger().read().looked > 5);
+        assert_eq!(app.core().soft_trigger().read().kept, 0);
         let shown = app.frame.as_ref().unwrap().seq;
         // Its edges pass through a band around 1.5 V: every capture is kept.
         (app.s.soft.kind, app.s.soft.low, app.s.soft.high) = (Kind::Window, 1.0, 2.0);
@@ -3457,7 +3677,7 @@ mod tests {
         assert!(!app.soft_spans().is_empty());
         app.soft_on = false;
         app.toggle_run();
-        draw_until(&mut app, &ctx, "the trigger off", |a| a.shared.soft.lock().unwrap().condition.is_none());
+        draw_until(&mut app, &ctx, "the trigger off", |a| a.core().soft_trigger().read().condition.is_none());
         app.close();
     }
 

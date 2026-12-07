@@ -166,8 +166,14 @@ impl OscApp {
         ));
         ui_kit::toggle_row(ui, pal, &mut s.fft_limit_line, tr("8-bit limit line"))
             .on_hover_text(tr("45 dB below the strongest: what lies lower may be the converter's own doing"));
+        ui_kit::toggle_row(ui, pal, &mut s.fft_noise_floor, tr("Noise floor line")).on_hover_text(tr(
+            "The level of a frequency that holds only noise in the spectrum shown: the middle of all levels",
+        ));
         ui_kit::toggle_row(ui, pal, &mut s.fft_quality, tr("Quality: THD, SNR, SINAD, SFDR, ENOB"))
-            .on_hover_text(tr("Of the strongest tone in the capture on screen"));
+            .on_hover_text(tr("Of the strongest tone in the capture on screen. Drag its box out of the way; \
+                               a double click puts it back"));
+        ui_kit::toggle_row(ui, pal, &mut s.fft_log, tr("Logarithmic frequency axis"))
+            .on_hover_text(tr("Decades of equal width, from the first frequency above zero"));
         ui.horizontal(|ui| {
             let toggled = ui_kit::toggle_row(ui, pal, &mut s.fft_cursors, tr("Cursors")).changed();
             let from = s.fft_from.min(full - width);

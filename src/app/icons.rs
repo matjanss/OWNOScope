@@ -27,8 +27,11 @@ pub const WAVE_SQUARE: &str = "\u{ea9e}";
 pub const FILE_TEXT: &str = "\u{e23a}";
 pub const TIMER: &str = "\u{e492}";
 pub const CLOCK: &str = "\u{e19a}";
+pub const FILM_STRIP: &str = "\u{e792}";
+pub const TABLE: &str = "\u{e476}";
 pub const LINE_SEGMENTS: &str = "\u{e6d4}";
 pub const BATTERY: &str = "\u{e0ba}";
+pub const PUSH_PIN: &str = "\u{e3e2}";
 
 /// The family that holds only the icons: Inter has pictures of its own on some of the
 /// same private-use characters, so the icons are drawn in a family of their own.

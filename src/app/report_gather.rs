@@ -74,7 +74,7 @@ impl OscApp {
             }
         }
         let source = match self.frame.as_ref().map(|f| f.source) {
-            Some(SourceKind::Scope) => match &*self.shared.status.lock().unwrap() {
+            Some(SourceKind::Scope) => match &self.status() {
                 Status::Connected(info) => info.clone(),
                 _ => "scope".into(),
             },
@@ -177,7 +177,7 @@ impl OscApp {
             });
         }
 
-        let mask = self.shared.mask.lock().unwrap();
+        let mask = self.core().mask().read();
         if mask.passed + mask.failed > 0 {
             let total = mask.passed + mask.failed;
             let mut rows = vec![

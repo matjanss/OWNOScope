@@ -12,6 +12,19 @@ const GATES: [f64; 4] = [0.1, 1.0, 10.0, 100.0];
 pub(super) struct CounterView {
     channel: usize,
     gate: f64,
+    pub(super) counted: Counted,
+}
+
+impl Default for CounterView {
+    fn default() -> Self {
+        CounterView { channel: 0, gate: 1.0, counted: Counted::default() }
+    }
+}
+
+/// The counter of one channel over the captures, as the counter window and the views
+/// that show a frequency keep it.
+#[derive(Default)]
+pub(super) struct Counted {
     pub(super) counter: Counter,
     /// What the readings belong to, and the newest capture taken in.
     made_with: Option<(analysis::Comparable, usize, u64)>,
@@ -19,50 +32,66 @@ pub(super) struct CounterView {
     problem: Option<&'static str>,
 }
 
-impl Default for CounterView {
-    fn default() -> Self {
-        CounterView { channel: 0, gate: 1.0, counter: Counter::default(), made_with: None, seen: 0, problem: None }
-    }
-}
-
-impl OscApp {
-    /// Count the captures not counted yet.
-    fn collect_counter(&mut self) {
-        let Some(newest) = self.frame.clone() else { return };
-        let v = &mut self.counter;
-        let c = v.channel;
-        let with = (analysis::comparable(&newest), c, v.gate.to_bits());
-        if v.made_with != Some(with) {
-            v.made_with = Some(with);
-            v.counter.clear();
-            v.seen = 0;
+impl Counted {
+    /// Count the captures not counted yet, of channel `c` over `gate` seconds.
+    pub(super) fn collect(&mut self, core: &Core, newest: Option<&Arc<Frame>>, c: usize, gate: f64) {
+        let Some(newest) = newest else { return };
+        let with = (analysis::comparable(newest), c, gate.to_bits());
+        if self.made_with != Some(with) {
+            self.made_with = Some(with);
+            self.counter.clear();
+            self.seen = 0;
         }
         if newest.rolling {
-            v.problem = Some(tr("Roll mode: choose a faster timebase."));
+            self.problem = Some(tr("Roll mode: choose a faster timebase."));
             return;
         }
-        for f in new_captures(&self.shared, &newest, &mut v.seen) {
+        for f in new_captures(core, newest, &mut self.seen) {
             let Some((_, d)) = f.on_screen(c) else {
-                v.problem = Some(tr("The channel is off."));
+                self.problem = Some(tr("The channel is off."));
                 continue;
             };
             match counter::count(d, f.dt, analysis::min_swing(&f.settings, c)) {
                 Ok(r) => {
-                    v.problem = None;
-                    v.counter.add(f.time, r, v.gate);
+                    self.problem = None;
+                    self.counter.add(f.time, r, gate);
                 }
                 Err(why) => {
-                    v.problem = Some(why);
-                    v.counter.clear();
+                    self.problem = Some(why);
+                    self.counter.clear();
                 }
             }
         }
     }
 
+    /// Nothing kept while nothing shows it.
+    pub(super) fn forget(&mut self) {
+        self.made_with = None;
+    }
+
+    /// The frequency in a line: the count and its scatter, or why there is none.
+    pub(super) fn line(&self) -> String {
+        match self.counter.total() {
+            Some(t) => format!("{}  ± {}", counter::text(t.hz, t.sigma), fmt_steady(t.sigma, "Hz").trim_start()),
+            None => self.problem.unwrap_or("--").to_string(),
+        }
+    }
+}
+
+/// The gate of the counter lines in other views.
+pub(super) const VIEW_GATE: f64 = 1.0;
+
+impl OscApp {
+    /// Count the captures not counted yet.
+    fn collect_counter(&mut self) {
+        let v = &mut self.counter;
+        v.counted.collect(self.core.core(), self.frame.as_ref(), v.channel, v.gate);
+    }
+
     pub(super) fn counter_window(&mut self, ctx: &egui::Context) {
         if !self.show_counter {
             // Nothing is kept for a closed window.
-            self.counter.made_with = None;
+            self.counter.counted.forget();
             return;
         }
         self.collect_counter();
@@ -79,6 +108,7 @@ impl OscApp {
         let channels = channel_options(&self.s.settings, self.ui_colours());
         contents(ui, |ui| {
             let v = &mut self.counter;
+            let c = &mut v.counted;
             ui_kit::group(ui, pal, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     ui_kit::field(ui, pal, "channel", "", |ui| {
@@ -91,7 +121,7 @@ impl OscApp {
                 });
             });
             ui_kit::group(ui, pal, |ui| {
-                let total = v.counter.total();
+                let total = c.counter.total();
                 // The unit stays where it is when the number of decimals changes.
                 let main = total.map_or("--".into(), |t| {
                     let text = counter::text(t.hz, t.sigma);
@@ -108,11 +138,11 @@ impl OscApp {
                     )),
                     None => ui.label(""),
                 };
-                if let Some(why) = v.problem {
+                if let Some(why) = c.problem {
                     ui.label(RichText::new(why).color(pal.overload));
                 }
                 if ui.button(tr("Reset")).clicked() {
-                    v.counter.clear();
+                    c.counter.clear();
                 }
             });
             ui.label(

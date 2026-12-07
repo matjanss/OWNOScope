@@ -108,7 +108,7 @@ the program. A current flowing the other way counts as negative.
 | How the signal is read | What is counted |
 | --- | --- |
 | 5 ms/div or slower, [scrollback](history-testing.md#scrollback) on (or while recording every sample) | **Every sample.** The window says "every sample" |
-| Faster, or scrollback off | An **estimate**: the mean of each capture stands for the time since the one before. The window says what share of the time was seen |
+| Faster, or the scrollback keeping captures only or nothing | An **estimate**: the mean of each capture stands for the time since the one before. The window says what share of the time was seen |
 
 - For loads that come and go (a radio that wakes now and then) count every sample. An
   estimate is only as good as the captures are typical.

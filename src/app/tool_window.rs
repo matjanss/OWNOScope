@@ -10,9 +10,9 @@
 use std::sync::{Mutex, Weak};
 use std::time::{Duration, Instant};
 
-use egui::{Context, Event, Ui, ViewportBuilder, ViewportId, vec2};
+use egui::{Context, Event, Ui, ViewportBuilder, ViewportId, WindowLevel, vec2};
 
-use super::OscApp;
+use super::{OscApp, icons, ui_kit};
 use crate::lang::{self, tr};
 
 /// The shortest time between two pictures of a window that nobody is using.
@@ -91,13 +91,16 @@ impl ToolWindow {
             }
             return;
         }
+        let level = if app.s.on_top.contains(self.title) { WindowLevel::AlwaysOnTop } else { WindowLevel::Normal };
         let builder = ViewportBuilder::default()
             .with_title(format!("{} — OWNO Scope", tr(self.title)))
             // The same as the main window's, so that one desktop entry fits both.
             .with_app_id("OWNOScope")
             .with_icon(super::brand::icon())
             .with_inner_size(self.size)
-            .with_min_inner_size(vec2(280.0, 160.0));
+            .with_min_inner_size(vec2(280.0, 160.0))
+            .with_window_level(level);
+        let title = self.title;
         let id = ViewportId::from_hash_of(self.title);
         let shared = app.windows.app.clone();
         ctx.show_viewport_deferred(id, builder, move |ui, _| {
@@ -111,7 +114,11 @@ impl ToolWindow {
             app.windows.drawn.insert(id, Instant::now());
             lang::choose(app.s.language);
             egui::CentralPanel::default().show(ui, |ui| {
+                let corner = pin_place(ui.max_rect());
                 egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| body(&mut app, ui));
+                // Over the right end of the view's top row, which takes no room of its own;
+                // added last, so that it is the one clicked.
+                ui.scope_builder(egui::UiBuilder::new().max_rect(corner), |ui| app.pin_button(ui, title, !wayland()));
             });
             if ui.input(|i| i.viewport().close_requested()) {
                 *open(&mut app) = false;
@@ -127,8 +134,86 @@ impl ToolWindow {
     }
 }
 
+impl OscApp {
+    /// The pin at a window's top right: keep it above the other windows.
+    /// `allowed` where the system lets a program keep a window on top.
+    fn pin_button(&mut self, ui: &mut Ui, title: &str, allowed: bool) -> egui::Rect {
+        let pal = self.ui_pal();
+        let on = self.s.on_top.contains(title);
+        let tip = match allowed {
+            true => tr("Always on top: keep this window above the others"),
+            false => tr("Wayland does not let a program keep its window on top: use the window's own menu (Alt+Space)"),
+        };
+        let pin = ui.add_enabled_ui(allowed, |ui| ui_kit::square_button(ui, pal, icons::PUSH_PIN, tip, on, PIN, 14.0));
+        let pin = pin.inner.on_disabled_hover_text(tip);
+        if pin.clicked() {
+            if on {
+                self.s.on_top.remove(title);
+            } else {
+                self.s.on_top.insert(title.into());
+            }
+        }
+        pin.rect
+    }
+}
+
+/// Where the pin goes in a window whose contents fill `inside`: its top right corner.
+fn pin_place(inside: egui::Rect) -> egui::Rect {
+    egui::Rect::from_min_size(inside.right_top() + vec2(-PIN, 0.0), vec2(PIN, PIN))
+}
+
+/// The pin's side.
+const PIN: f32 = 24.0;
+
+/// Whether the windows are Wayland's, which keeps no window on top for a program.
+fn wayland() -> bool {
+    cfg!(any(target_os = "linux", target_os = "freebsd")) && std::env::var_os("WAYLAND_DISPLAY").is_some()
+}
+
 /// Whether anything was done in a window: more than the pointer passing over it.
 fn used(input: &egui::InputState) -> bool {
     let passing = |e: &Event| matches!(e, Event::PointerMoved(_) | Event::MouseMoved(_) | Event::PointerGone);
     input.pointer.any_down() || !input.events.iter().all(passing)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::settings::SourcePref;
+    use egui::{PointerButton, Pos2};
+
+    #[test]
+    fn the_pin_keeps_a_window_on_top_where_the_system_lets_it() {
+        let ctx = Context::default();
+        let mut s = super::super::Saved::default();
+        s.settings.source = SourcePref::Demo;
+        let mut app = OscApp::build(&ctx, s, None);
+        let mut rect = egui::Rect::NOTHING;
+        let frame = |app: &mut OscApp, allowed: bool, rect: &mut egui::Rect, events: Vec<Event>| {
+            let screen = egui::Rect::from_min_size(Pos2::ZERO, vec2(300.0, 100.0));
+            let input = egui::RawInput { screen_rect: Some(screen), events, ..Default::default() };
+            let mut out = ctx.run_ui(input, |ui| *rect = app.pin_button(ui, "Trend", allowed));
+            out.textures_delta.clear();
+        };
+        let click = |app: &mut OscApp, allowed: bool, rect: &mut egui::Rect| {
+            frame(app, allowed, rect, vec![]);
+            let at = rect.center();
+            let button = |pressed| Event::PointerButton {
+                pos: at,
+                button: PointerButton::Primary,
+                pressed,
+                modifiers: Default::default(),
+            };
+            for events in [vec![Event::PointerMoved(at), button(true)], vec![button(false)], vec![]] {
+                frame(app, allowed, rect, events);
+            }
+        };
+        click(&mut app, true, &mut rect);
+        assert!(app.s.on_top.contains("Trend"));
+        click(&mut app, false, &mut rect);
+        assert!(app.s.on_top.contains("Trend"), "a pin that cannot work changed");
+        click(&mut app, true, &mut rect);
+        assert!(app.s.on_top.is_empty());
+        app.close();
+    }
 }

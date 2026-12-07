@@ -1,0 +1,393 @@
+//! A SCPI client on any `MessageLink`: commands and queries, IEEE 488.2 blocks,
+//! `*IDN?`, `*OPC?`, the error queue, timeouts, opening the connection again when it
+//! drops, and the quirks of instruments that do not follow the standard all the way.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use crate::clock::Clock;
+use crate::link::{Fault, MessageLink};
+use crate::scope::Identity;
+
+/// Where instruments differ from the standard.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Quirks {
+    /// It answers `*OPC?` (some generators never do).
+    pub opc: bool,
+    /// It has an error queue to read with `SYST:ERR?`.
+    pub error_queue: bool,
+    /// A pause after each command, for instruments that lose commands sent too soon
+    /// after another.
+    pub pause: Duration,
+}
+
+impl Default for Quirks {
+    fn default() -> Self {
+        Quirks { opc: true, error_queue: true, pause: Duration::ZERO }
+    }
+}
+
+/// An error from the instrument's queue: its number and its text.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DeviceError {
+    pub code: i32,
+    pub text: String,
+}
+
+impl std::fmt::Display for DeviceError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} ({})", self.text, self.code)
+    }
+}
+
+/// The most errors read from the queue at one time; a queue that never empties is not
+/// read forever.
+const MOST_ERRORS: usize = 32;
+/// How long answers left over from a query that timed out are waited for.
+const LEFTOVERS: Duration = Duration::from_millis(100);
+
+pub struct Scpi<L> {
+    link: L,
+    clock: Arc<dyn Clock>,
+    /// How long an answer may take.
+    pub timeout: Duration,
+    pub quirks: Quirks,
+    /// A query timed out, so its answer may still come and must not be taken for the
+    /// next one's.
+    stale: bool,
+}
+
+impl<L: MessageLink> Scpi<L> {
+    pub fn new(link: L, clock: Arc<dyn Clock>) -> Self {
+        Scpi { link, clock, timeout: Duration::from_secs(2), quirks: Quirks::default(), stale: false }
+    }
+
+    pub fn with_quirks(mut self, quirks: Quirks) -> Self {
+        self.quirks = quirks;
+        self
+    }
+
+    pub fn link(&mut self) -> &mut L {
+        &mut self.link
+    }
+
+    pub fn describe(&self) -> String {
+        self.link.describe()
+    }
+
+    /// Send a command that has no answer.
+    pub fn write(&mut self, command: &str) -> Result<(), Fault> {
+        self.again_if_lost(|me| me.send(command))
+    }
+
+    /// Ask, and give the answer as text without its end.
+    pub fn query(&mut self, question: &str) -> Result<String, Fault> {
+        let answer = self.query_bytes(question)?;
+        Ok(String::from_utf8_lossy(&answer).trim().to_string())
+    }
+
+    /// Ask, and give the answer as it came.
+    pub fn query_bytes(&mut self, question: &str) -> Result<Vec<u8>, Fault> {
+        self.again_if_lost(|me| {
+            me.drop_leftovers()?;
+            me.send(question)?;
+            match me.link.receive(me.timeout) {
+                Err(Fault::Timeout) => {
+                    me.stale = true;
+                    Err(Fault::Timeout)
+                }
+                other => other,
+            }
+        })
+    }
+
+    /// Ask for an IEEE 488.2 block (`#<n><length><bytes>`, or `#0<bytes>`) and give its
+    /// bytes.
+    pub fn query_block(&mut self, question: &str) -> Result<Vec<u8>, Fault> {
+        let answer = self.query_bytes(question)?;
+        block(&answer).map(<[u8]>::to_vec)
+    }
+
+    /// The status byte, asked aside where the transport can (VXI-11, HiSLIP, USB488),
+    /// else with `*STB?`.
+    pub fn status_byte(&mut self) -> Result<u8, Fault> {
+        match self.link.status_byte() {
+            Ok(b) => Ok(b),
+            Err(Fault::Failed(_)) => {
+                let n = self.query_number("*STB?")?;
+                Ok(n as u8)
+            }
+            Err(e) => Err(e),
+        }
+    }
+
+    /// Ask a question whose answer is a number.
+    pub fn query_number(&mut self, question: &str) -> Result<f64, Fault> {
+        let answer = self.query(question)?;
+        number(&answer).ok_or_else(|| Fault::Failed(format!("\"{question}\" answered \"{answer}\", not a number")))
+    }
+
+    /// `*IDN?`: maker, model, serial number and firmware.
+    pub fn identify(&mut self) -> Result<Identity, Fault> {
+        let answer = self.query("*IDN?")?;
+        identity(&answer).ok_or_else(|| Fault::Failed(format!("\"*IDN?\" answered \"{answer}\"")))
+    }
+
+    /// Wait until the commands sent have been carried out (`*OPC?`), as long as
+    /// `patience`. Without `*OPC?` it can only trust them.
+    pub fn wait(&mut self, patience: Duration) -> Result<(), Fault> {
+        if !self.quirks.opc {
+            return Ok(());
+        }
+        let usual = std::mem::replace(&mut self.timeout, patience);
+        let answer = self.query("*OPC?");
+        self.timeout = usual;
+        match answer?.as_str() {
+            "1" | "+1" => Ok(()),
+            other => Err(Fault::Failed(format!("\"*OPC?\" answered \"{other}\""))),
+        }
+    }
+
+    /// Empty the error queue and give what was in it.
+    pub fn errors(&mut self) -> Result<Vec<DeviceError>, Fault> {
+        let mut found = Vec::new();
+        if !self.quirks.error_queue {
+            return Ok(found);
+        }
+        for _ in 0..MOST_ERRORS {
+            let answer = self.query("SYST:ERR?")?;
+            let error =
+                device_error(&answer).ok_or_else(|| Fault::Failed(format!("\"SYST:ERR?\" answered \"{answer}\"")))?;
+            if error.code == 0 {
+                break;
+            }
+            found.push(error);
+        }
+        Ok(found)
+    }
+
+    /// Fail with what is in the error queue, if anything.
+    pub fn check(&mut self) -> Result<(), Fault> {
+        match self.errors()?.as_slice() {
+            [] => Ok(()),
+            errors => Err(Fault::Failed(errors.iter().map(ToString::to_string).collect::<Vec<_>>().join("; "))),
+        }
+    }
+
+    fn send(&mut self, message: &str) -> Result<(), Fault> {
+        self.link.send(message.as_bytes(), self.timeout)?;
+        if !self.quirks.pause.is_zero() {
+            self.clock.sleep(self.quirks.pause);
+        }
+        Ok(())
+    }
+
+    /// Answers to a query that timed out, which came late.
+    fn drop_leftovers(&mut self) -> Result<(), Fault> {
+        if std::mem::take(&mut self.stale) {
+            self.link.clear()?;
+            loop {
+                match self.link.receive(LEFTOVERS) {
+                    Ok(_) => continue,
+                    Err(Fault::Timeout) => break,
+                    Err(e) => return Err(e),
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Do it, and once more on a new connection if the old one was lost.
+    fn again_if_lost<T>(&mut self, mut what: impl FnMut(&mut Self) -> Result<T, Fault>) -> Result<T, Fault> {
+        match what(self) {
+            Err(Fault::Lost(why)) => {
+                self.link.reconnect().map_err(|e| Fault::Lost(format!("{why}; opening it again: {e}")))?;
+                self.stale = false;
+                what(self)
+            }
+            other => other,
+        }
+    }
+}
+
+/// The bytes of an IEEE 488.2 block, which may follow a header (`CURV #14abcd`).
+pub fn block(answer: &[u8]) -> Result<&[u8], Fault> {
+    let bad = |why: &str| Fault::Failed(format!("not a block: {why}"));
+    let start = answer.iter().position(|&b| b == b'#').ok_or_else(|| bad("no #"))?;
+    let rest = &answer[start + 1..];
+    let digits = match rest.first() {
+        Some(b'0') => return Ok(&rest[1..]),
+        Some(d @ b'1'..=b'9') => (d - b'0') as usize,
+        _ => return Err(bad("no length")),
+    };
+    let length = rest.get(1..1 + digits).ok_or_else(|| bad("its length is cut off"))?;
+    let length: usize = std::str::from_utf8(length)
+        .ok()
+        .and_then(|l| l.parse().ok())
+        .ok_or_else(|| bad("its length is not a number"))?;
+    rest.get(1 + digits..1 + digits + length)
+        .ok_or_else(|| bad(&format!("{} of {length} bytes", rest.len().saturating_sub(1 + digits))))
+}
+
+/// A block's header and bytes, as an instrument sends them.
+pub fn make_block(bytes: &[u8]) -> Vec<u8> {
+    let length = bytes.len().to_string();
+    let mut out = format!("#{}{length}", length.len()).into_bytes();
+    out.extend_from_slice(bytes);
+    out
+}
+
+/// A number in an answer, with or without a header or unit (`C1:FRQ 1000HZ`).
+pub fn number(answer: &str) -> Option<f64> {
+    let word = answer.split_whitespace().last()?;
+    let end = word.rfind(|c: char| c.is_ascii_digit()).map_or(0, |i| i + 1);
+    word[..end].parse().ok()
+}
+
+/// The four fields of an answer to `*IDN?`.
+pub fn identity(answer: &str) -> Option<Identity> {
+    let mut fields = answer.split(',').map(|f| f.trim().to_string());
+    let maker = fields.next().filter(|m| !m.is_empty())?;
+    let model = fields.next().unwrap_or_default();
+    let serial = fields.next().unwrap_or_default();
+    let firmware = fields.collect::<Vec<_>>().join(",");
+    Some(Identity { maker, model, serial, firmware, hardware: String::new() })
+}
+
+/// `-113,"Undefined header"`; some instruments leave out the quotes or the text.
+pub fn device_error(answer: &str) -> Option<DeviceError> {
+    let (code, text) = answer.split_once(',').unwrap_or((answer, ""));
+    let code = code.trim().trim_start_matches('+').parse().ok()?;
+    Some(DeviceError { code, text: text.trim().trim_matches('"').to_string() })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::clock::Stepping;
+    use std::collections::VecDeque;
+
+    /// An instrument that answers each message from a list; `None` stands for a
+    /// connection that drops.
+    #[derive(Default)]
+    struct Fake {
+        answers: VecDeque<(&'static str, Option<&'static [u8]>)>,
+        waiting: VecDeque<Vec<u8>>,
+        sent: Vec<String>,
+        reconnects: usize,
+        late: bool,
+    }
+
+    impl MessageLink for Fake {
+        fn send(&mut self, message: &[u8], _: Duration) -> Result<(), Fault> {
+            let message = String::from_utf8(message.to_vec()).unwrap();
+            self.sent.push(message.clone());
+            if !message.contains('?') {
+                return Ok(());
+            }
+            let (asked, answer) = self.answers.pop_front().expect("an answer prepared");
+            assert_eq!(asked, message);
+            match answer {
+                Some(a) => self.waiting.push_back(a.to_vec()),
+                None => return Err(Fault::Lost("reset".into())),
+            }
+            Ok(())
+        }
+        fn receive(&mut self, _: Duration) -> Result<Vec<u8>, Fault> {
+            if self.late {
+                // The answer arrives only after the client gave up on it.
+                self.late = false;
+                return Err(Fault::Timeout);
+            }
+            self.waiting.pop_front().ok_or(Fault::Timeout)
+        }
+        fn reconnect(&mut self) -> Result<(), Fault> {
+            self.reconnects += 1;
+            Ok(())
+        }
+        fn describe(&self) -> String {
+            "fake".into()
+        }
+    }
+
+    fn scpi(answers: &[(&'static str, Option<&'static [u8]>)]) -> Scpi<Fake> {
+        let fake = Fake { answers: answers.iter().copied().collect(), ..Fake::default() };
+        Scpi::new(fake, Stepping::new(0.0))
+    }
+
+    #[test]
+    fn identity_numbers_and_blocks_are_read() {
+        let mut s = scpi(&[
+            ("*IDN?", Some(b"Siglent Technologies,SDG1032X,SDG1XABC123,1.01.01.33R1\n")),
+            ("C1:FRQ?", Some(b"C1:FRQ 1000HZ")),
+            ("CURV?", Some(b"CURV #15a\nb\rc")),
+        ]);
+        let id = s.identify().unwrap();
+        assert_eq!((id.maker.as_str(), id.model.as_str()), ("Siglent Technologies", "SDG1032X"));
+        assert_eq!((id.serial.as_str(), id.firmware.as_str()), ("SDG1XABC123", "1.01.01.33R1"));
+        assert_eq!(s.query_number("C1:FRQ?").unwrap(), 1000.0);
+        assert_eq!(s.query_block("CURV?").unwrap(), b"a\nb\rc");
+    }
+
+    #[test]
+    fn blocks_are_checked() {
+        assert_eq!(block(b"#0abc").unwrap(), b"abc");
+        assert_eq!(block(&make_block(&[7; 300])).unwrap(), &[7; 300]);
+        assert!(block(b"#15abc").is_err());
+        assert!(block(b"#").is_err());
+        assert!(block(b"12").is_err());
+        assert_eq!(number("-1.5E-3"), Some(-1.5e-3));
+        assert_eq!(number("+1"), Some(1.0));
+        assert_eq!(number("ON"), None);
+    }
+
+    #[test]
+    fn the_error_queue_is_emptied() {
+        let mut s = scpi(&[
+            ("SYST:ERR?", Some(b"-113,\"Undefined header\"")),
+            ("SYST:ERR?", Some(b"+0,\"No error\"")),
+            ("SYST:ERR?", Some(b"0,No error")),
+        ]);
+        assert_eq!(s.check().unwrap_err(), Fault::Failed("Undefined header (-113)".into()));
+        assert_eq!(s.errors().unwrap(), []);
+        s.quirks.error_queue = false;
+        assert_eq!(s.errors().unwrap(), []);
+    }
+
+    #[test]
+    fn opc_waits_unless_the_instrument_has_none() {
+        let mut s = scpi(&[("*OPC?", Some(b"1"))]);
+        s.write("C1:OUTP ON").unwrap();
+        s.wait(Duration::from_secs(10)).unwrap();
+        s.quirks.opc = false;
+        s.wait(Duration::from_secs(10)).unwrap();
+        assert_eq!(s.link().sent, ["C1:OUTP ON", "*OPC?"]);
+        assert_eq!(s.timeout, Duration::from_secs(2));
+    }
+
+    #[test]
+    fn a_lost_connection_is_opened_again_and_the_question_asked_again() {
+        let mut s = scpi(&[("*IDN?", None), ("*IDN?", Some(b"A,B,C,D"))]);
+        assert_eq!(s.identify().unwrap().model, "B");
+        assert_eq!(s.link().reconnects, 1);
+    }
+
+    #[test]
+    fn a_late_answer_is_not_taken_for_the_next_one() {
+        let mut s = scpi(&[("A?", Some(b"a")), ("B?", Some(b"b"))]);
+        s.link().late = true;
+        assert_eq!(s.query("A?"), Err(Fault::Timeout));
+        // "a" arrives now and is thrown away.
+        assert_eq!(s.query("B?").unwrap(), "b");
+    }
+
+    #[test]
+    fn a_pause_follows_each_command() {
+        let clock = Stepping::new(0.0);
+        let mut s = Scpi::new(Fake::default(), clock.clone())
+            .with_quirks(Quirks { pause: Duration::from_millis(30), ..Quirks::default() });
+        s.write("A").unwrap();
+        s.write("B").unwrap();
+        assert_eq!(clock.passed(), Duration::from_millis(60));
+    }
+}
