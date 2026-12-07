@@ -30,6 +30,14 @@ What it finds goes into the box's list, below a line, those with a driver first;
 others are marked "no driver". An instrument that does not announce itself is still
 opened by typing its address.
 
+USBTMC instruments plugged in (SCPI over USB, see
+[USB instruments](remote-control.md#usb-instruments)) are in the list by themselves, below
+the same line, by maker and model: each is asked `*IDN?` once when it is plugged in, and
+marked "no driver" where the program has none for it. Where the system's own driver or
+another program holds the instrument, it is not taken from them just to ask: it is
+listed by the name it gives on the USB bus, and asked when it is chosen. Neither the
+instrument that is open nor the one chosen is asked behind its back.
+
 ## What the status says
 
 | Status | Meaning |

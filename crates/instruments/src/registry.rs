@@ -143,6 +143,21 @@ fn lan_failure(host: &str, why: &[String]) -> String {
     }
 }
 
+/// Ask a USBTMC instrument plugged in what it is, only if its interface is free:
+/// nothing is taken from a driver of the system (another program may be using the
+/// instrument through it), and nothing is reopened. For listing what is there.
+pub fn identify_usbtmc(
+    target: &crate::usbtmc::Target,
+    clock: Arc<dyn Clock>,
+) -> std::result::Result<ScpiFound, String> {
+    let bus = crate::usb::tmc::open_if_free(target)?;
+    let link = crate::usbtmc::UsbtmcLink::new(bus, clock.clone(), target.connection());
+    let mut scpi = Scpi::new(link, clock);
+    scpi.timeout = IDENTIFY;
+    let identity = scpi.identify().map_err(|e| format!("{}: {e}", target.connection()))?;
+    Ok(ScpiFound { address: Address::Usbtmc(target.clone()), identity })
+}
+
 /// Ask the instrument at this one address what it is.
 fn identify_at(address: &Address, clock: Arc<dyn Clock>) -> std::result::Result<ScpiFound, String> {
     let link = address.open(clock.clone())?;

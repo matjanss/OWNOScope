@@ -416,7 +416,7 @@ pub struct LanSearch {
     pub searching: bool,
     /// A search has finished, so `found` says what is there.
     pub done: bool,
-    pub found: Vec<crate::devices::OnLan>,
+    pub found: Vec<crate::devices::Instrument>,
 }
 
 /// A store of the core: read by anyone, written by the core only.
@@ -762,6 +762,12 @@ impl Core {
     /// The instruments the last search of the LAN found (`Command::SearchLan`).
     pub fn lan(&self) -> LanSearch {
         self.shared.lan.lock().unwrap().clone()
+    }
+
+    /// The USBTMC instruments plugged in (asked `*IDN?` once where their interface
+    /// was free), kept up to date as they are plugged in and out.
+    pub fn usbtmc(&self) -> Vec<crate::devices::Instrument> {
+        self.shared.usbtmc.lock().unwrap().clone()
     }
 
     /// The connection string of the scope that is open.

@@ -499,6 +499,15 @@ not wait for it.
 
 <!-- added per feature below -->
 
+### USBTMC in the source picker and backlog items (run 59, 2026-12-07)
+Tried: tests with made-up USB descriptors and answers (the list's labels, "no
+driver", order); the window with nothing USBTMC plugged in (nothing new listed).
+Still unverified, for want of an instrument:
+- [ ] A USBTMC instrument plugged in while the window is open: within a second it is
+      in Preferences → Scope connection's list as maker and model (with Linux's
+      `usbtmc` driver loaded, by its USB name, as the driver is not displaced to ask
+      it), marked "no driver"; `/dev/usbtmc0` stays usable meanwhile
+
 ### A steadier and handier window (run 58, 2026-12-07)
 Tried: tests (keys, translations, the inspector's width), pictures with the demo
 signal and the scope (status pill, jitter and trend windows, logarithmic spectrum).

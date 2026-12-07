@@ -237,6 +237,8 @@ struct Shared {
     pub device: Mutex<Option<String>>,
     /// The last search of the LAN for instruments (`Command::SearchLan`).
     pub lan: Mutex<api::LanSearch>,
+    /// The USBTMC instruments plugged in, for the source picker (the session keeps it).
+    pub usbtmc: Mutex<Vec<crate::devices::Instrument>>,
     pub calibration: Mutex<CalState>,
     pub record: Mutex<RecordState>,
     /// The connected scope uses the user's own calibration.
@@ -275,6 +277,7 @@ impl Shared {
             devices: Mutex::new(Vec::new()),
             device: Mutex::new(None),
             lan: Mutex::new(api::LanSearch::default()),
+            usbtmc: Mutex::new(Vec::new()),
             record: Default::default(),
             calibration: Mutex::new(CalState::Idle),
             own_calibration: AtomicBool::new(false),

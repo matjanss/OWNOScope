@@ -44,7 +44,7 @@ Runs 43 to 57 (the layered rebuild, phases 0 to 6) are done
 into `main` is the user's to say; until then runs 58 and on are done on `multi` too.
 
 ### Run 59: USBTMC in the source picker, and backlog items needing no input
-- [ ] USBTMC instruments plugged in are listed in the source picker, as the LAN
+- [x] USBTMC instruments plugged in are listed in the source picker, as the LAN
       search's are: maker and model (USB descriptor, or `*IDN?` asked once when it is
       plugged in), marked "no driver" where no driver takes it, so that their
       connection string need not be typed. Today only `--list-devices` shows them

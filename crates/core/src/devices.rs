@@ -4,6 +4,7 @@
 //! through its driver, with the firmware it asks for (`firmware.rs`) and its own files
 //! kept beside the settings.
 
+use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
@@ -16,6 +17,7 @@ use ownoscope_instruments::lan;
 use ownoscope_instruments::registry::{self, Registry};
 use ownoscope_instruments::scope::{self, Scope};
 use ownoscope_instruments::transport::Address;
+use ownoscope_instruments::usbtmc;
 
 use crate::{calibration, firmware};
 
@@ -34,9 +36,10 @@ impl From<&Candidate> for Found {
     }
 }
 
-/// An instrument found on the LAN, as the source picker lists it.
+/// An instrument found on the LAN or plugged in by USBTMC, as the source picker lists
+/// it.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct OnLan {
+pub struct Instrument {
     pub connection: String,
     /// Maker and model where known, how it was found.
     pub label: String,
@@ -47,28 +50,75 @@ pub struct OnLan {
 
 /// Look for instruments on the LAN (mDNS, the VXI-11 broadcast, LXI pages): this
 /// takes some seconds. Those a driver takes come first.
-pub fn search_lan() -> Vec<OnLan> {
+pub fn search_lan() -> Vec<Instrument> {
     on_lan(lan::search(&lan::Options::lan(lan::SEARCH)))
 }
 
+/// Whether a driver of the program takes the instrument that answered so.
+fn claimed(found: &ScpiFound) -> bool {
+    let scan = Scan { scpi: vec![found.clone()], ..Scan::default() };
+    !registry().candidates(&scan).is_empty()
+}
+
+/// What the source picker lists of the USBTMC instruments plugged in: by what they
+/// answered to `*IDN?` where they were asked (`asked`, by connection string), else by
+/// the name in their USB descriptor. Those a driver takes come first.
+pub fn on_usb(found: &[usbtmc::Found], asked: &HashMap<String, ScpiFound>) -> Vec<Instrument> {
+    let mut all: Vec<Instrument> = found
+        .iter()
+        .map(|f| {
+            let connection = f.target.connection();
+            let answer = asked.get(&connection);
+            let what = match (answer, &f.name) {
+                (Some(a), _) => format!("{} {}", a.identity.maker, a.identity.model),
+                (None, Some(name)) => name.clone(),
+                (None, None) => format!("{:04x}:{:04x}", f.target.vendor, f.target.product),
+            };
+            let kind = if f.usb488 { "USB488" } else { "USBTMC" };
+            Instrument { connection, label: format!("{what} ({kind})"), claimed: answer.map(claimed) }
+        })
+        .collect();
+    all.sort_by_key(|f| f.claimed != Some(true));
+    all
+}
+
+/// The USBTMC instruments plugged in, each asked `*IDN?` once (`asked` keeps the
+/// answers) unless it is in `leave` (the one open or being opened) or its interface
+/// is held by a driver of the system or another program.
+pub fn search_usb(
+    asked: &mut HashMap<String, Option<ScpiFound>>,
+    leave: &[String],
+    clock: Arc<dyn Clock>,
+) -> Vec<Instrument> {
+    let found = ownoscope_instruments::usb::tmc::list();
+    for f in &found {
+        let connection = f.target.connection();
+        if asked.contains_key(&connection)
+            || leave.iter().any(|l| registry::address(l).is_some_and(|a| a.connection() == connection))
+        {
+            continue;
+        }
+        asked.insert(connection, registry::identify_usbtmc(&f.target, clock.clone()).ok());
+    }
+    // Asked again once plugged in again.
+    asked.retain(|c, _| found.iter().any(|f| f.target.connection() == *c));
+    let answers = asked.iter().filter_map(|(c, a)| Some((c.clone(), a.clone()?))).collect();
+    on_usb(&found, &answers)
+}
+
 /// What the source picker lists of the instruments found.
-pub fn on_lan(found: Vec<lan::Found>) -> Vec<OnLan> {
-    let mut all: Vec<OnLan> = found
+pub fn on_lan(found: Vec<lan::Found>) -> Vec<Instrument> {
+    let mut all: Vec<Instrument> = found
         .into_iter()
         .map(|f| {
-            let claimed = f.identity.as_ref().map(|id| {
-                let scan = Scan {
-                    scpi: vec![ScpiFound { address: f.address.clone(), identity: id.clone() }],
-                    ..Scan::default()
-                };
-                !registry().candidates(&scan).is_empty()
-            });
+            let claimed =
+                f.identity.as_ref().map(|id| claimed(&ScpiFound { address: f.address.clone(), identity: id.clone() }));
             let what = match (&f.identity, &f.name) {
                 (Some(id), _) => format!("{} {}", id.maker, id.model),
                 (None, Some(name)) => name.clone(),
                 (None, None) => f.host.to_string(),
             };
-            OnLan { connection: f.address.connection(), label: format!("{what} ({})", f.how.label()), claimed }
+            Instrument { connection: f.address.connection(), label: format!("{what} ({})", f.how.label()), claimed }
         })
         .collect();
     all.sort_by_key(|f| f.claimed != Some(true));
@@ -217,6 +267,44 @@ mod tests {
         assert_eq!(t("/dev/ttyUSB0"), "scpi:serial:/dev/ttyUSB0:9600");
         assert!(typed("host:port").is_err());
         assert!(typed("scpi:lan:host:5025").is_err());
+    }
+
+    #[test]
+    fn usbtmc_instruments_are_listed_by_their_answer_or_their_descriptor() {
+        let id = |maker: &str, model: &str| Identity {
+            maker: maker.into(),
+            model: model.into(),
+            serial: "1".into(),
+            hardware: String::new(),
+            firmware: String::new(),
+        };
+        let at = |product: u16, serial: Option<&str>, name: Option<&str>, usb488: bool| usbtmc::Found {
+            target: usbtmc::Target { vendor: 0x1ab1, product, serial: serial.map(str::to_string), interface: None },
+            name: name.map(str::to_string),
+            usb488,
+        };
+        let found = vec![
+            at(0x04ce, Some("DS1"), Some("Rigol DS1054Z"), true),
+            at(0x0001, Some("M1"), None, true),
+            at(0x0002, None, None, false),
+            at(0x0003, Some("K1"), Some("Keysight"), true),
+        ];
+        let answer = |f: &usbtmc::Found, id: Identity| {
+            (f.target.connection(), ScpiFound { address: Address::Usbtmc(f.target.clone()), identity: id })
+        };
+        let asked = HashMap::from([
+            answer(&found[1], id(ownoscope_instruments::mock_scpi::MAKER, ownoscope_instruments::mock_scpi::MODEL)),
+            answer(&found[3], id("Keysight", "DSOX1204G")),
+        ]);
+        let listed = on_usb(&found, &asked);
+        let rows: Vec<(&str, &str, Option<bool>)> =
+            listed.iter().map(|f| (f.connection.as_str(), f.label.as_str(), f.claimed)).collect();
+        // The one a driver takes first, then in the order found.
+        assert_eq!(rows[0].0, "scpi:usbtmc:1ab1:0001:M1");
+        assert_eq!(rows[0].2, Some(true));
+        assert_eq!(rows[1], ("scpi:usbtmc:1ab1:04ce:DS1", "Rigol DS1054Z (USB488)", None));
+        assert_eq!(rows[2], ("scpi:usbtmc:1ab1:0002", "1ab1:0002 (USBTMC)", None));
+        assert_eq!(rows[3], ("scpi:usbtmc:1ab1:0003:K1", "Keysight DSOX1204G (USB488)", Some(false)));
     }
 
     #[test]
