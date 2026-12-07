@@ -41,26 +41,7 @@ test machines"), reached from this computer.
 
 Runs 43 to 57 (the layered rebuild, phases 0 to 6) are done
 (DONE.md). Phase 7 waits for a second scope (ARCHITECTURE.md). Whether `multi` goes
-into `main` is the user's to say; until then run 58 is done on `multi` too.
-
-### Run 58: steadier and handier window (all without the user's input)
-- [x] The status pill one fixed width (that of its longest text), the text centred in
-      it; the notices on the screen and other texts that change keep their place
-      (fixed widths or padding where they move about)
-- [x] Drop-down boxes easier to open: a larger target than the bare arrow
-      (`ui_kit::type_or_pick`, `pick`, `choose`), and the arrow's hover colour the
-      theme's highlight colour
-- [x] Offset and trigger markers on the screen dragged in steps of 0.1 instead of
-      0.01; Preferences: how sensitive sliders are (some find them too sensitive)
-- [x] The trigger level's 50 % button: each press goes on to the next of 50 % → 0 %
-      → −50 % → 50 %; back to 50 % once the level is changed by hand
-- [x] Keyboard shortcuts for the trigger: Ctrl+PgUp / Ctrl+PgDn the level, Ctrl+1,
-      Ctrl+2 (3, 4 … where a scope has them) the source, Ctrl+← / Ctrl+→ the
-      position; listed in the manual's keyboard table
-- [x] A frequency counter in the jitter view and the trend view
-- [x] FFT window: a logarithmic frequency axis as a setting in its corner popup (off
-      by default; the spectrogram has one, `crates/core/src/surface.rs`); the box of
-      readings (SINAD, THD …) dragged out of the way, its place kept
+into `main` is the user's to say; until then runs 58 and on are done on `multi` too.
 
 ### Run 59: USBTMC in the source picker, and backlog items needing no input
 - [ ] USBTMC instruments plugged in are listed in the source picker, as the LAN
