@@ -11,6 +11,8 @@ mod capture;
 mod headless;
 mod lang;
 mod mcp;
+#[cfg(feature = "mock")]
+mod mock_scope;
 mod scpi;
 mod scpi_query;
 mod server;
@@ -61,6 +63,18 @@ fn main() -> eframe::Result {
     }
     if args.iter().any(|a| a == "--mcp") {
         if let Err(e) = mcp_command(&args[1..]) {
+            eprintln!("FAILED: {e}");
+            std::process::exit(1);
+        }
+        return Ok(());
+    }
+    if args.iter().any(|a| a == "--mock-scpi-scope") {
+        #[cfg(feature = "mock")]
+        let done = mock_scope::run(&args[1..]);
+        #[cfg(not(feature = "mock"))]
+        let done: Result<(), String> =
+            Err("this build has no mock scope; build it with `cargo build --features mock`".into());
+        if let Err(e) = done {
             eprintln!("FAILED: {e}");
             std::process::exit(1);
         }
@@ -449,7 +463,12 @@ fn probe(want: Option<&str>, download: bool) -> bool {
         let scene = Arc::new(Mutex::new(demo::Scene::default()));
         return take_one(Box::new(demo::scope::DemoScope::new(scene, clock)));
     }
-    let all = devices::scopes();
+    let (found, trouble) = devices::search(want, clock.clone());
+    if let Some(why) = trouble {
+        println!("FAILED: {why}");
+        return false;
+    }
+    let all = devices::registry().candidates(&found);
     let fitting: Vec<_> = all
         .into_iter()
         .map(|c| {

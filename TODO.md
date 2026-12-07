@@ -40,7 +40,7 @@ Phase 6 is tested over a real network as well: our own SCPI server (`--scpi
 test machines"), reached from this computer.
 
 ### Run 56: a mock SCPI scope over the LAN (phase 6)
-- [ ] A mock SCPI scope, served over a raw socket and VXI-11 (`--mock-scpi-scope`, for
+- [x] A mock SCPI scope, served over a raw socket and VXI-11 (`--mock-scpi-scope`, for
       development only): identification, block transfer, rounded settings, changes made
       on the scope itself, a slow network
 - [ ] A reference driver for it, through the registry, tested end to end on this

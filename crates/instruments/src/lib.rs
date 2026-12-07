@@ -1,6 +1,7 @@
 //! The instrument layer of OWNO Scope: what the program reaches scopes through
 //! (ARCHITECTURE.md): the `Scope` interface and how drivers are found and started,
-//! the transports and the time they go by; and the drivers (`owon_vds`).
+//! the transports and the time they go by; and the drivers (`owon_vds`, and
+//! `mock_scpi` for the mock SCPI scope).
 
 pub mod clock;
 pub mod driver;
@@ -8,6 +9,7 @@ pub mod generators;
 pub mod hislip;
 pub mod lan;
 pub mod link;
+pub mod mock_scpi;
 pub mod owon_vds;
 pub mod registry;
 pub mod scope;

@@ -314,7 +314,7 @@ fn the_scope_interface_on_the_scope() {
     }
     let clock = clock::system();
     let device = UsbDevice { vendor: VID, product: PID, serial: None, found: find() };
-    let candidate = OwonVdsDriver.scan(&Scan { usb: vec![device] }).remove(0);
+    let candidate = OwonVdsDriver.scan(&Scan { usb: vec![device], ..Scan::default() }).remove(0);
     assert!(candidate.connection.starts_with("owon-vds:usb"));
     let env = Env { log: Box::new(|_| {}), store: Box::new(MemoryStore::default()), clock: clock.clone() };
     let mut scope = match OwonVdsDriver.open(candidate, env).unwrap() {

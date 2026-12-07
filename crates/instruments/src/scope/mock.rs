@@ -9,8 +9,8 @@ use std::f64::consts::TAU;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use super::capabilities::{KindOffered, Rates, Roll, Streaming, Triggering};
-use super::setup::{Condition, Coupling, Kind, Slope, Sweep, TriggerKind, TriggerOn};
+use super::capabilities::{Roll, Streaming};
+use super::setup::{Condition, Coupling, Kind, Slope, Sweep, TriggerOn};
 use super::{
     Acquisition, Capabilities, Capture, Chunk, Error, Event, Identity, MultiPort, PortOut, Result, Samples, Scope,
     Setup,
@@ -22,7 +22,7 @@ use crate::driver::{Candidate, Driver, Env, Opening, Port, Request, Scan};
 pub const FIRMWARE: &[u8] = b"mock firmware";
 const FIRMWARE_SHA256: &str = "cc7fd59874c9e2b486cf43277883dc638ff4c72b2585cb61bb41dc63b10276ad";
 /// Samples of a capture.
-pub const RECORD: usize = 1000;
+pub const RECORD: usize = crate::mock_scpi::RECORD;
 /// Converter steps in a division.
 const STEPS_PER_DIV: f64 = 25.0;
 /// Most samples one chunk holds; more are counted as missed.
@@ -154,41 +154,13 @@ impl Driver for MockDriver {
     }
 }
 
-/// What the mock scope can do.
+/// What the mock scope can do: the mock SCPI scope's lists (`mock_scpi`), with roll
+/// mode and streaming.
 pub fn capabilities() -> Capabilities {
-    let volts_per_div = vec![0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1.0, 2.0, 5.0, 10.0];
-    let offset_limit = volts_per_div.iter().map(|&v| if v < 0.1 { 1.0 } else { 10.0 }).collect();
-    let mut rates = Vec::new();
-    for decade in 3..9 {
-        for m in [1.0, 2.0, 5.0] {
-            rates.push(m * 10f64.powi(decade));
-        }
-    }
-    rates.push(1e9);
     Capabilities {
-        channels: 2,
-        volts_per_div,
-        offset_limit,
-        couplings: vec![Coupling::DC, Coupling::AC],
-        sample_rates: Rates::List(rates),
-        record: RECORD,
-        bits: 8,
-        trigger: Triggering {
-            kinds: vec![
-                KindOffered { kind: TriggerKind::Edge, trusted: true },
-                KindOffered { kind: TriggerKind::Pulse, trusted: false },
-            ],
-            video_channels: vec![],
-            external: true,
-            alternate: false,
-            holdoff: 100e-9..=10.0,
-            width: 10e-9..=10.0,
-            level_divisions: 5.0,
-        },
-        peak_detect: false,
         roll: Some(Roll { below: 10e3 }),
         streaming: Some(Streaming { up_to: 100e3 }),
-        counter: false,
+        ..crate::mock_scpi::capabilities()
     }
 }
 
@@ -231,7 +203,7 @@ pub struct MockScope {
 }
 
 impl MockScope {
-    fn new(waves: Vec<Wave>, panel: Panel, clock: Arc<dyn Clock>) -> MockScope {
+    pub(crate) fn new(waves: Vec<Wave>, panel: Panel, clock: Arc<dyn Clock>) -> MockScope {
         let now = clock.now();
         MockScope {
             identity: Identity {

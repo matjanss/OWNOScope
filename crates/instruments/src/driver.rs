@@ -25,6 +25,15 @@ pub trait Driver: Sync {
 #[derive(Clone, Debug, Default)]
 pub struct Scan {
     pub usb: Vec<UsbDevice>,
+    /// Instruments reached by messages (SCPI over the LAN, USBTMC, a serial line) that
+    /// answered `*IDN?`: drivers claim them by what they answered.
+    pub scpi: Vec<ScpiFound>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct ScpiFound {
+    pub address: crate::transport::Address,
+    pub identity: crate::scope::Identity,
 }
 
 #[derive(Clone, Debug)]

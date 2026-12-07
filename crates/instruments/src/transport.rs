@@ -18,6 +18,8 @@ use crate::link::stream::StreamLink;
 
 /// The port instruments take SCPI on over a raw socket.
 pub const SCPI_PORT: u16 = 5025;
+/// Where a VXI-11 instrument's port mapper is.
+pub const VXI11_PORTMAP: u16 = crate::vxi11::rpc::PORTMAP;
 /// A serial line's speed when none is given.
 pub const BAUD: u32 = 9600;
 /// How long reaching a host may take.
@@ -35,9 +37,11 @@ pub enum Address {
         path: String,
         baud: u32,
     },
-    /// A device of a VXI-11 instrument (`inst0`).
+    /// A device of a VXI-11 instrument (`inst0`), whose port mapper is on `portmap`
+    /// (111 on instruments).
     Vxi11 {
         host: String,
+        portmap: u16,
         device: String,
     },
     /// A device of a HiSLIP instrument (`hislip0`, port 4880).
@@ -68,8 +72,16 @@ impl Address {
             return address;
         }
         if let Some(rest) = text.strip_prefix("vxi11:") {
-            let (host, device) = host_and_rest(rest)?;
-            return Ok(Address::Vxi11 { host, device: device.unwrap_or(crate::vxi11::DEVICE).to_string() });
+            let (host, rest) = host_and_rest(rest)?;
+            // `host:1111:inst0`: a port mapper on another port.
+            let (portmap, device) = match rest.map(|r| r.split_once(':').unwrap_or((r, ""))) {
+                Some((p, d)) if !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()) => {
+                    (p.parse().map_err(|_| format!("{text}: the port is not a number"))?, d)
+                }
+                _ => (VXI11_PORTMAP, rest.unwrap_or("")),
+            };
+            let device = if device.is_empty() { crate::vxi11::DEVICE } else { device };
+            return Ok(Address::Vxi11 { host, portmap, device: device.to_string() });
         }
         if let Some(rest) = text.strip_prefix("hislip:") {
             let (host, rest) = host_and_rest(rest)?;
@@ -107,7 +119,7 @@ impl Address {
             Address::Tcp { host, port } if host.contains(':') => format!("scpi:tcp:[{host}]:{port}"),
             Address::Tcp { host, port } => format!("scpi:tcp:{host}:{port}"),
             Address::Serial { path, baud } => format!("scpi:serial:{path}:{baud}"),
-            Address::Vxi11 { host, device } => crate::vxi11::connection(host, device),
+            Address::Vxi11 { host, portmap, device } => crate::vxi11::connection(host, *portmap, device),
             Address::Hislip { host, port, device } => crate::hislip::connection(host, *port, device),
             Address::Usbtmc(target) => target.connection(),
             Address::File(path) => format!("scpi:{path}"),
@@ -119,7 +131,9 @@ impl Address {
         Ok(match self {
             Address::Tcp { host, port } => Box::new(open_tcp(host, *port, clock)?),
             Address::Serial { path, baud } => Box::new(open_serial(path, *baud, false, clock)?),
-            Address::Vxi11 { host, device } => Box::new(crate::vxi11::Vxi11Link::open(host, device, clock)?),
+            Address::Vxi11 { host, portmap, device } => {
+                Box::new(crate::vxi11::Vxi11Link::open_at(host, *portmap, device, clock)?)
+            }
             Address::Hislip { host, port, device } => {
                 Box::new(crate::hislip::HislipLink::open(host, *port, device, clock)?)
             }
@@ -176,7 +190,9 @@ fn visa(text: &str) -> Option<Result<Address, String>> {
                 Ok(port) => Ok(Address::Tcp { host: host.into(), port }),
                 Err(_) => Err(format!("{text}: the port is not a number")),
             },
-            ("INSTR", [_]) => Ok(Address::Vxi11 { host: host.into(), device: crate::vxi11::DEVICE.into() }),
+            ("INSTR", [_]) => {
+                Ok(Address::Vxi11 { host: host.into(), portmap: VXI11_PORTMAP, device: crate::vxi11::DEVICE.into() })
+            }
             ("INSTR", [device, _]) if device.to_ascii_lowercase().starts_with("hislip") => {
                 let (device, port) = device.split_once(',').unwrap_or((device, ""));
                 match port {
@@ -185,7 +201,9 @@ fn visa(text: &str) -> Option<Result<Address, String>> {
                 }
                 .map(|port| Address::Hislip { host: host.into(), port, device: device.to_string() })
             }
-            ("INSTR", [device, _]) => Ok(Address::Vxi11 { host: host.into(), device: device.to_string() }),
+            ("INSTR", [device, _]) => {
+                Ok(Address::Vxi11 { host: host.into(), portmap: VXI11_PORTMAP, device: device.to_string() })
+            }
             _ => Err(format!("{text}: not a TCPIP resource this program knows")),
         });
     }
@@ -323,10 +341,13 @@ mod tests {
         assert_eq!(parse("/dev/ttyUSB0:115200"), Address::Serial { path: "/dev/ttyUSB0".into(), baud: 115_200 });
         assert_eq!(parse("COM3"), Address::Serial { path: "COM3".into(), baud: 9600 });
         assert_eq!(parse("/dev/usbtmc0"), Address::File("/dev/usbtmc0".into()));
-        assert_eq!(parse("scpi:vxi11:10.0.0.7"), Address::Vxi11 { host: "10.0.0.7".into(), device: "inst0".into() });
+        assert_eq!(
+            parse("scpi:vxi11:10.0.0.7"),
+            Address::Vxi11 { host: "10.0.0.7".into(), portmap: 111, device: "inst0".into() }
+        );
         assert_eq!(
             parse("scpi:vxi11:[fe80::1]:gpib0,5"),
-            Address::Vxi11 { host: "fe80::1".into(), device: "gpib0,5".into() }
+            Address::Vxi11 { host: "fe80::1".into(), portmap: 111, device: "gpib0,5".into() }
         );
         assert!(Address::parse("host:port", 5025).is_err());
         assert!(Address::parse("scpi:vxi11:", 5025).is_err());
@@ -343,6 +364,7 @@ mod tests {
             "scpi:/dev/usbtmc0",
             "scpi:vxi11:scope.lan:inst0",
             "scpi:vxi11:[::1]:inst1",
+            "scpi:vxi11:host:1111:inst0",
             "scpi:hislip:scope.lan:hislip0",
             "scpi:hislip:[::1]:4881:hislip0",
             "scpi:usbtmc:1ab1:04ce",
@@ -355,7 +377,7 @@ mod tests {
 
     #[test]
     fn visa_resource_names_are_read() {
-        let vxi = |h: &str, d: &str| Address::Vxi11 { host: h.into(), device: d.into() };
+        let vxi = |h: &str, d: &str| Address::Vxi11 { host: h.into(), portmap: 111, device: d.into() };
         assert_eq!(parse("TCPIP0::192.168.1.5::inst0::INSTR"), vxi("192.168.1.5", "inst0"));
         assert_eq!(parse("tcpip::scope.lan::INSTR"), vxi("scope.lan", "inst0"));
         assert_eq!(parse("TCPIP::10.1.1.1::gpib0,5::INSTR"), vxi("10.1.1.1", "gpib0,5"));
