@@ -132,6 +132,26 @@ pub(super) fn tools() -> [Vec<Tool>; 3] {
     [views, analysis, tests]
 }
 
+/// The parts of the main window that the rail shows and hides (the Tools menu has them
+/// under its parts' switches).
+fn rail_parts() -> Vec<Tool> {
+    use super::icons as i;
+    vec![
+        Tool {
+            icon: i::FILM_STRIP,
+            label: tr("Scrollback strip"),
+            hint: tr("Hidden, the scrollback still keeps what it is set to"),
+            shown: |a| &mut a.s.parts.strip,
+        },
+        Tool {
+            icon: i::TABLE,
+            label: tr("Measurements"),
+            hint: tr("The readings and the delay below the screen"),
+            shown: |a| &mut a.s.parts.measurements,
+        },
+    ]
+}
+
 impl OscApp {
     /// The slim strip of icons for the tools.
     pub(super) fn tool_rail(&mut self, ui: &mut Ui) {
@@ -143,7 +163,8 @@ impl OscApp {
                 ui.add_space(8.0);
                 ui.vertical_centered(|ui| {
                     ui.spacing_mut().item_spacing.y = 4.0;
-                    for (i, group) in tools().into_iter().enumerate() {
+                    let [views, analysis, tests] = tools();
+                    for (i, group) in [views, rail_parts(), analysis, tests].into_iter().enumerate() {
                         if i > 0 {
                             ui_kit::rail_separator(ui, pal);
                         }

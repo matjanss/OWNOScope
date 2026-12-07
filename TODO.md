@@ -48,9 +48,9 @@ Asked for by the user (2026-12-07).
 - [x] The pin of a view's own window (run 60, `tool_window.rs`) sits in a strip of its
       own above the view's contents and takes room for nothing: put it in the view's own
       top panel instead, at its right
-- [ ] A "film roll" icon in the tool rail (left) that shows and hides the scrollback
+- [x] A "film roll" icon in the tool rail (left) that shows and hides the scrollback
       strip (`layout::Parts::strip`), lit while shown
-- [ ] A "table" icon in the tool rail that shows and hides the whole measurements panel
+- [x] A "table" icon in the tool rail that shows and hides the whole measurements panel
       under the screen (`layout::Parts::measurements`): the two-line channel readings
       as well as the detailed statistics and the delay, lit while shown
 - [ ] Run (from Stop) sets the trigger mode to Auto, so that it is seen that captures
