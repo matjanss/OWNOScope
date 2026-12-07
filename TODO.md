@@ -45,7 +45,7 @@ Runs 43 to 57 (the layered rebuild, phases 0 to 6) are done (DONE.md), and so ar
 
 ### Run 61: tidying run 60's parts, and Run starting in Auto
 Asked for by the user (2026-12-07).
-- [ ] The pin of a view's own window (run 60, `tool_window.rs`) sits in a strip of its
+- [x] The pin of a view's own window (run 60, `tool_window.rs`) sits in a strip of its
       own above the view's contents and takes room for nothing: put it in the view's own
       top panel instead, at its right
 - [ ] A "film roll" icon in the tool rail (left) that shows and hides the scrollback
