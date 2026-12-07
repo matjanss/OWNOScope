@@ -2965,3 +2965,21 @@ Tout garder
 
 Preferences → Scrollback
 Préférences → Retour en arrière
+
+Wheel
+Molette
+
+Shift wheel
+Maj molette
+
+Ctrl wheel
+Ctrl molette
+
+Over the screen: time/div
+Sur l’écran : temps/div
+
+Over the screen: volts/div of the trace nearest the pointer
+Sur l’écran : volts/div de la trace la plus proche du pointeur
+
+Over the screen: trigger position
+Sur l’écran : position du déclenchement

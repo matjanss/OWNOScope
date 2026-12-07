@@ -162,7 +162,9 @@ The other decoders have no demo signal.
 | Drag a coloured marker on the left | Moves that channel up or down |
 | Drag the orange marker on the right | Sets the trigger level |
 | Drag the triangle on top | Moves the trigger point left or right |
-| Turn the wheel over the screen | Changes time/div |
+| Turn the wheel over the screen | Changes time/div (away from you: faster) |
+| Shift + wheel over the screen | Changes volts/div of the trace nearest the pointer (away from you: a larger trace). With no trace there, of the channel whose zero line is nearest |
+| Ctrl (⌘) + wheel over the screen | Moves the trigger point, a fifth of a division a notch (away from you: to the right) |
 | Drag over an area of the screen | [Zooms](features/display.md#zoom) into it (a flat drag zooms in time only) |
 | Double click | Goes back one zoom step |
 | Drag a cursor line | Moves the cursor |
@@ -193,7 +195,7 @@ F1, or **Help** → **Keyboard shortcuts**, shows this list.
 | Ctrl (⌘) 1 2 | Trigger source CH1 / CH2 |
 | PgUp PgDn | Scrollback: one capture back / forth |
 | N / Shift N | Search: next / previous match |
-| F1 | The list of keys |
+| F1 | The list of keys, and what the mouse wheel does |
 
 Keys are ignored while a control has the keyboard focus, for example while you type a
 number.

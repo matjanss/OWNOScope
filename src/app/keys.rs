@@ -81,7 +81,7 @@ const KEYS: [(Key, Modifiers, Action); 42] = [
     (Key::PageDown, Modifiers::NONE, Action::Capture(1)),
 ];
 
-pub(super) const HELP: [(&str, &str); 19] = [
+pub(super) const HELP: [(&str, &str); 22] = [
     ("Space", "Run / Stop"),
     ("S", "Single capture"),
     ("F", "Force trigger (Normal and Single)"),
@@ -100,6 +100,9 @@ pub(super) const HELP: [(&str, &str); 19] = [
     ("Alt arrows", "Move the second cursor"),
     ("PgUp PgDn", "Capture history: one back / forth"),
     ("N / Shift N", "Search: next / previous match"),
+    ("Wheel", "Over the screen: time/div"),
+    ("Shift wheel", "Over the screen: volts/div of the trace nearest the pointer"),
+    ("Ctrl wheel", "Over the screen: trigger position"),
     ("F1", "This list"),
 ];
 
@@ -204,7 +207,7 @@ impl OscApp {
     }
 
     pub(super) fn keys_window(&mut self, ctx: &egui::Context) {
-        tool_window("Keyboard shortcuts").fixed([400.0, 540.0]).show(
+        tool_window("Keyboard shortcuts").fixed([440.0, 600.0]).show(
             self,
             ctx,
             |app| &mut app.show_keys,

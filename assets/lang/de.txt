@@ -2965,3 +2965,21 @@ Alles behalten
 
 Preferences → Scrollback
 Einstellungen → Rücklauf
+
+Wheel
+Mausrad
+
+Shift wheel
+Umschalt Mausrad
+
+Ctrl wheel
+Strg Mausrad
+
+Over the screen: time/div
+Über dem Bildschirm: Zeit/div
+
+Over the screen: volts/div of the trace nearest the pointer
+Über dem Bildschirm: Volt/div der Spur, die dem Mauszeiger am nächsten ist
+
+Over the screen: trigger position
+Über dem Bildschirm: Triggerposition

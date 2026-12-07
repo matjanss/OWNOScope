@@ -190,17 +190,56 @@ impl OscApp {
             if let Some(icon) = icon {
                 ui.ctx().set_cursor_icon(icon);
             }
-            // Mouse wheel over the screen changes time/div.
-            let dy = ui.input(|i| i.smooth_scroll_delta().y);
-            self.scroll_acc += dy;
-            if self.scroll_acc.abs() > 40.0 {
-                let st = &mut self.s.settings;
-                if self.scroll_acc > 0.0 && st.tdiv_idx > 0 {
-                    st.tdiv_idx -= 1;
-                } else if self.scroll_acc < 0.0 && st.tdiv_idx + 1 < TDIV.len() {
-                    st.tdiv_idx += 1;
+            // The wheel over the screen: time/div; with Shift the volts/div of the
+            // trace nearest the pointer; with Ctrl (⌘) the trigger position.
+            if let Some((turn, held)) = ui_kit::wheel_turn(ui) {
+                let k = panes::at(&panes, p);
+                let pane = &panes[k];
+                let wheel = match (held.shift, held.command) {
+                    (true, _) => Wheel::Volts(self.nearest_trace(pane, x_to_t(pane, p.x), p.y, &v_to_y)),
+                    (false, true) => Wheel::Position,
+                    (false, false) => Wheel::Time,
+                };
+                self.turn_wheel(wheel, turn);
+            }
+        }
+    }
+
+    /// The channel whose trace passes nearest the pointer at time `t` in a pane (its
+    /// zero line where there is no trace); CH1 when neither is on there.
+    fn nearest_trace(&self, pane: &Pane, t: f64, y: f32, v_to_y: &dyn Fn(&Pane, usize, f64) -> f32) -> usize {
+        let st = self.st();
+        let distance = |c: usize| {
+            let level = self.frame.as_ref().and_then(|f| f.value_at(f.ch[c].as_ref()?, t)).unwrap_or(0.0);
+            (v_to_y(pane, c, level) - y).abs()
+        };
+        (0..2).filter(|&c| st.ch[c].on && pane.ch[c]).min_by(|&a, &b| distance(a).total_cmp(&distance(b))).unwrap_or(0)
+    }
+
+    /// Whole notches of the wheel, gathered while the same thing is turned.
+    fn turn_wheel(&mut self, wheel: Wheel, turn: f32) {
+        if self.wheel.0 != wheel {
+            self.wheel = (wheel, 0.0);
+        }
+        self.wheel.1 += turn;
+        // A touchpad's small nudges add up to a notch.
+        while self.wheel.1.abs() >= 1.0 {
+            let way = self.wheel.1.signum();
+            self.wheel.1 -= way;
+            // Turned away from the user: faster time/div, a larger trace, the trigger
+            // point to the right.
+            let st = &mut self.s.settings;
+            match wheel {
+                Wheel::Time => st.tdiv_idx = st.tdiv_idx.saturating_add_signed(-way as isize).min(TDIV.len() - 1),
+                Wheel::Volts(c) => {
+                    let ch = &mut st.ch[c];
+                    ch.vdiv_idx = ch.vdiv_idx.saturating_add_signed(-way as isize).min(VDIV.len() - 1);
                 }
-                self.scroll_acc = 0.0;
+                Wheel::Position => {
+                    // In hundredths of the width, as the trigger position is set.
+                    let hundredths = (st.hpos * 100.0).round() + 2.0 * way as f64;
+                    st.hpos = (hundredths / 100.0).clamp(0.0, 1.0);
+                }
             }
         }
     }
@@ -1148,4 +1187,15 @@ mod readout_tests {
         assert_eq!(steady(Some(-0.00001), 1.0, "V", false), "  0.000 V");
         assert_eq!(steady(Some(0.5), 0.2, "V", true), " +500.0 mV");
     }
+}
+
+/// What the wheel over the screen changes.
+#[derive(Clone, Copy, PartialEq, Debug, Default)]
+pub(super) enum Wheel {
+    #[default]
+    Time,
+    /// The volts/div of a channel.
+    Volts(usize),
+    /// The trigger position, a fifth of a division a notch.
+    Position,
 }

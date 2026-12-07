@@ -24,6 +24,29 @@ pub(super) const BAR_ROOM: f32 = (POPUP_MARGIN - BAR_MARGIN) as f32;
 const LIST_MARGIN: i8 = 10;
 
 /// The title of a dialog, notice or section.
+/// How far the mouse wheel was turned in this frame, in notches (away from the user is
+/// positive), with the modifiers held. Read from the wheel's own events: egui makes a
+/// sideways scroll of Shift and the wheel, and a zoom of Ctrl and the wheel.
+pub(super) fn wheel_turn(ui: &Ui) -> Option<(f32, egui::Modifiers)> {
+    ui.input(|i| {
+        let mut turned: Option<(f32, egui::Modifiers)> = None;
+        for event in &i.events {
+            if let egui::Event::MouseWheel { unit, delta, modifiers, .. } = event {
+                // Some systems turn Shift and the wheel into a sideways turn themselves.
+                let d = if delta.y == 0.0 && modifiers.shift { delta.x } else { delta.y };
+                let notches = match unit {
+                    egui::MouseWheelUnit::Point => d / 50.0,
+                    egui::MouseWheelUnit::Line => d,
+                    egui::MouseWheelUnit::Page => d * 3.0,
+                };
+                let (sum, held) = turned.get_or_insert((0.0, *modifiers));
+                (*sum, *held) = (*sum + notches, *modifiers);
+            }
+        }
+        turned.filter(|(sum, _)| *sum != 0.0)
+    })
+}
+
 pub(super) fn title(ui: &mut Ui, text: &str) {
     ui.label(RichText::new(text).semibold().size(TITLE));
     ui.add_space(4.0);

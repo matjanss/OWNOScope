@@ -62,7 +62,7 @@ the user says otherwise at the start of the run.
 - [x] Roll mode in Auto with the scrollback off (from "To check later"): recommended:
       keep nothing more; the manual says that looking back at a roll trace needs the
       scrollback on, and the strip offers to switch it on when the trace rolls
-- [ ] Mouse wheel on the screen: today it changes time/div (`screen.rs`). Recommended:
+- [x] Mouse wheel on the screen: today it changes time/div (`screen.rs`). Recommended:
       plain wheel time/div as now; Shift + wheel volts/div of the channel nearest the
       pointer (the selected one if no trace is near); Ctrl/Cmd + wheel moves the trigger
       position (or zooms the strip when over it, as now). Views keep their own wheel.

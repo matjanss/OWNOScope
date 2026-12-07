@@ -585,6 +585,8 @@ pub struct OscApp {
     /// The pane of the split screen the drag began in.
     drag_pane: usize,
     scroll_acc: f32,
+    /// What the wheel over the screen turns, and the part of a notch turned so far.
+    wheel: (screen::Wheel, f32),
     show_log: bool,
     tab: inspector::Tab,
     looked: Option<(theme::Accent, theme::Density, u32)>,
@@ -914,6 +916,7 @@ impl OscApp {
             drag: None,
             drag_pane: 0,
             scroll_acc: 0.0,
+            wheel: Default::default(),
             show_log: false,
             tab: Default::default(),
             looked: None,
@@ -1630,6 +1633,52 @@ mod tests {
             assert!(started.elapsed().as_secs() < 20, "the trace is not kept");
             run_frames(&mut app, &ctx, [1360.0, 820.0], 1);
         }
+        app.close();
+    }
+
+    #[test]
+    fn the_wheel_over_the_screen_changes_time_volts_and_trigger_position() {
+        let parts = layout::Parts { measurements: false, pointer: false, strip: false, inspector: false, rail: false };
+        let mut app = draw(Saved { parts, ..Default::default() }, [1360.0, 820.0]);
+        app.s.settings.running = false;
+        let ctx = egui::Context::default();
+        let mut wheel = |app: &mut OscApp, y: f32, modifiers: egui::Modifiers, notches: f32| {
+            let at = pos2(680.0, y);
+            let turn = egui::Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Line,
+                delta: vec2(0.0, notches),
+                phase: egui::TouchPhase::Move,
+                source: egui::MouseWheelSource::Unknown,
+                modifiers,
+            };
+            for events in [vec![egui::Event::PointerMoved(at)], vec![turn], vec![]] {
+                let input = egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1360.0, 820.0))),
+                    events,
+                    ..Default::default()
+                };
+                let mut output = ctx.run_ui(input, |ui| app.draw(ui));
+                output.textures_delta.clear();
+            }
+        };
+        let before = app.s.settings;
+        wheel(&mut app, 400.0, egui::Modifiers::NONE, 1.0);
+        assert_eq!(app.s.settings.tdiv_idx + 1, before.tdiv_idx);
+        // Half a notch at a time, as a touchpad gives them.
+        wheel(&mut app, 400.0, egui::Modifiers::NONE, -0.5);
+        wheel(&mut app, 400.0, egui::Modifiers::NONE, -0.5);
+        assert_eq!(app.s.settings.tdiv_idx, before.tdiv_idx);
+        // CH1's trace is in the upper part of the screen, CH2's in the lower.
+        wheel(&mut app, 790.0, egui::Modifiers::SHIFT, -1.0);
+        assert_eq!(
+            (app.s.settings.ch[0].vdiv_idx, app.s.settings.ch[1].vdiv_idx),
+            (before.ch[0].vdiv_idx, before.ch[1].vdiv_idx + 1)
+        );
+        wheel(&mut app, 80.0, egui::Modifiers::SHIFT, 1.0);
+        assert_eq!(app.s.settings.ch[0].vdiv_idx + 1, before.ch[0].vdiv_idx);
+        wheel(&mut app, 400.0, egui::Modifiers::COMMAND, 2.0);
+        assert!((app.s.settings.hpos - before.hpos - 0.04).abs() < 1e-9, "{}", app.s.settings.hpos);
+        assert_eq!(app.s.settings.tdiv_idx, before.tdiv_idx);
         app.close();
     }
 
