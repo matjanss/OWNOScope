@@ -3,6 +3,27 @@
 Finished runs and items, moved here from [TODO.md](TODO.md), which explains the tags.
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 
+## Run 61: tidying run 60's parts, and Run starting in Auto (2026-12-07, branch `feature/run61`, merged into `multi`)
+Asked for by the user (2026-12-07). The pin now floats over the right end of a view's
+first row (the views' first cards leave it free) instead of a strip of its own. The rail
+has a fourth group, the parts of the window (film strip: the scrollback strip; table: the
+measurements, whose switch already hid the whole card). Run from Stop sets Auto only
+from the window (button and space bar, `toggle_run`); Single, and Run from remote
+control, keep the mode. The switch is `Saved::run_in_auto` (on by default), in
+Preferences' section renamed "Run and auto set".
+- [x] The pin of a view's own window (run 60, `tool_window.rs`) sits in a strip of its
+      own above the view's contents and takes room for nothing: put it in the view's own
+      top panel instead, at its right
+- [x] A "film roll" icon in the tool rail (left) that shows and hides the scrollback
+      strip (`layout::Parts::strip`), lit while shown
+- [x] A "table" icon in the tool rail that shows and hides the whole measurements panel
+      under the screen (`layout::Parts::measurements`): the two-line channel readings
+      as well as the detailed statistics and the delay, lit while shown
+- [x] Run (from Stop) sets the trigger mode to Auto, so that it is seen that captures
+      come. A switch in the preferences turns this off: the mode then stays as it was
+      (Normal, Single). Decide whether Single (S) and remote control's Run are
+      affected (recommended: only Run from the window and the space bar)
+
 ## Run 60: what the window shows, the wheel, and moving about the history (2026-12-07, branch `feature/run60`, merged into `multi`)
 Picked from the Backlog by Claude at the user's request; the recommendations taken.
 Found on the way: the old scrollback switch only turned the gapless reading off (captures

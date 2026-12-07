@@ -734,6 +734,13 @@ impl OscApp {
                 });
             }
             Section::AutoSet => {
+                ui_kit::toggle_row(ui, pal, &mut self.s.run_in_auto, tr("Run starts in Auto"));
+                ui.label(
+                    RichText::new(tr("Run (its button or the space bar) sets the trigger mode to Auto, so that \
+                                      it is seen that captures come. Switched off, Run keeps Normal or Single."))
+                    .weak(),
+                );
+                ui.add_space(10.0);
                 ui_kit::toggle_row(ui, pal, &mut self.s.ignore_crosstalk, tr("Ignore crosstalk on an idle channel"));
                 ui.label(
                     RichText::new(tr("A trace that rests nearly all the time and is under a fifth of the other \
@@ -870,7 +877,7 @@ impl Section {
             Section::Language => "Language",
             Section::Files => "Files",
             Section::Connection => "Scope connection",
-            Section::AutoSet => "Auto set",
+            Section::AutoSet => "Run and auto set",
             Section::Scrollback => "Scrollback",
             Section::Computer => "Computer & remote",
             Section::About => "About OWNO Scope",
@@ -890,7 +897,7 @@ impl Section {
             Section::Files => "folder directory captures screenshots reports dialog",
             Section::Connection => "usb source demo sound input reconnect calibration fpga firmware",
             Section::Scrollback => "scrollback history timeline look back memory live gapless rewind",
-            Section::AutoSet => "auto set crosstalk cross-talk idle channel trigger pulses",
+            Section::AutoSet => "run stop auto normal single mode set crosstalk cross-talk idle channel trigger pulses",
             Section::Computer => "awake sleep screen remote scpi tcp port network",
             Section::About => "version licence license credits reset update release new download github network",
         }

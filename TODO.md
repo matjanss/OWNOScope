@@ -40,7 +40,7 @@ Phase 6 is tested over a real network as well: our own SCPI server (`--scpi
 test machines"), reached from this computer.
 
 Runs 43 to 57 (the layered rebuild, phases 0 to 6) are done (DONE.md), and so are runs
-58 to 60: no run is planned yet; the next one is put together from the Backlog. Phase 7
+58 to 61: no run is planned yet; the next one is put together from the Backlog. Phase 7
 waits for a second scope (ARCHITECTURE.md). Whether `multi` goes into `main` is the
 user's to say; until then runs 58 and on are done on `multi` too.
 

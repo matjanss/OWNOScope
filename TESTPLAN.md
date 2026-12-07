@@ -499,6 +499,19 @@ not wait for it.
 
 <!-- added per feature below -->
 
+### Run 61: the pin's place, the rail's two parts, Run starting in Auto (2026-12-07)
+Tried: automated tests (Run from Stop gives Auto, Stop and Single leave the mode, the
+switch off keeps Single); pictures of the rail and of Preferences → Run and auto set.
+Still to do by hand:
+- [ ] A view in its own window (trend, Bode plot, logger…): the pin at the top right
+      sits on the first card without covering anything, and still works (X11, macOS,
+      Windows; greyed on Wayland)
+- [ ] The film strip and table icons in the rail hide and show the strip and the
+      measurements, lit while shown
+- [ ] With the scope: Normal mode, Stop, then Run (button and space bar): Auto, traces
+      come with no signal; with the switch off Run keeps Normal; Single still takes one
+      capture
+
 ### What the window shows, the wheel, moving about the history (run 60, 2026-12-07)
 Tried: automated tests for each item (the window with every part hidden; the three
 choices of what the scrollback keeps, Nothing putting nothing on the timeline; the roll

@@ -290,10 +290,47 @@ impl OscApp {
         }
     }
 
+    /// Run or Stop from the window (its button and the space bar). Run from Stop sets
+    /// the trigger to Auto, so that it is seen that captures come, unless Preferences
+    /// say otherwise; remote control's Run and Single leave the mode as it is.
     pub(super) fn toggle_run(&mut self) {
         // On an opened capture the button always means Run.
         let r = self.opened.is_some() || !self.s.settings.running;
+        if r && !self.s.settings.running && self.s.run_in_auto {
+            self.s.settings.trigger.mode = TrigMode::Auto;
+        }
         self.close_capture();
         self.s.settings.running = r;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::settings::SourcePref;
+
+    #[test]
+    fn run_from_stop_starts_in_auto_unless_preferences_say_otherwise() {
+        let ctx = egui::Context::default();
+        let mut s = super::super::Saved::default();
+        s.settings.source = SourcePref::Demo;
+        let mut app = OscApp::build(&ctx, s, None);
+        app.s.settings.running = false;
+        app.s.settings.trigger.mode = TrigMode::Normal;
+        app.toggle_run();
+        assert!(app.st().running && app.st().trigger.mode == TrigMode::Auto);
+        // Stop leaves the mode, and so does Run while running (there is none).
+        app.s.settings.trigger.mode = TrigMode::Normal;
+        app.toggle_run();
+        assert!(!app.st().running && app.st().trigger.mode == TrigMode::Normal);
+        // Single is not Run.
+        app.single();
+        assert_eq!(app.st().trigger.mode, TrigMode::Single);
+        // Switched off in Preferences, Run keeps the mode it finds.
+        app.s.settings.running = false;
+        app.s.run_in_auto = false;
+        app.toggle_run();
+        assert!(app.st().running && app.st().trigger.mode == TrigMode::Single);
+        app.close();
     }
 }
