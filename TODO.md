@@ -39,39 +39,10 @@ Phase 6 is tested over a real network as well: our own SCPI server (`--scpi
 --network`) or the mock scope run in one of the test machines (CLAUDE.md, "Package
 test machines"), reached from this computer.
 
-Runs 43 to 57 (the layered rebuild, phases 0 to 6) are done
-(DONE.md). Phase 7 waits for a second scope (ARCHITECTURE.md). Whether `multi` goes
-into `main` is the user's to say; until then runs 58 and on are done on `multi` too.
-
-### Run 59: USBTMC in the source picker, and backlog items needing no input
-- [x] USBTMC instruments plugged in are listed in the source picker, as the LAN
-      search's are: maker and model (USB descriptor, or `*IDN?` asked once when it is
-      plugged in), marked "no driver" where no driver takes it, so that their
-      connection string need not be typed. Today only `--list-devices` shows them
-      (`usb::tmc::list`); the session's search lists only what a driver claims
-      (user, 2026-12-07)
-- [x] **Bug** "probe corners" (bench) fails now and then with "Too few samples between
-      edges" (run 50: once in the full bench, 2 of 10 alone; 0 of 4 on the build before).
-      Likely, not proved: an edge cut off at the start or end of the record counts as
-      two edges close together (one passing capture had an edge at sample 8). Fix:
-      `probecomp::corner_error` ignores edges within a few samples of the record's ends
-      (also helps the probe compensation in the window); the bench keeps a failing
-      capture under a name of its own instead of overwriting it on the next run. Also
-      seen: CH2 undershoots to −0.38 V where CH1 reaches −0.12 V (the probe the user
-      knows to be a bit off, or its ground clip)
-- [x] **Bug** Peak detect can give a wrong frequency, period and duty on a fast-edged
-      square: 100 kHz at 10 µs/div read 141 or 153 kHz in 3 of 4 captures (duty up to
-      99.7 %), sample mode right in 4 of 4 (scope and generator, 2026-12-06). Likely, not
-      checked: the (minimum, maximum) pair at a falling edge comes out as low then high,
-      an extra crossing (OWON's CAP files show the same, `crates/core/src/vendor.rs`)
-- [x] FFT window: besides the line where 8-bit data stops being reliable, the noise
-      floor of the spectrum shown, as a setting (off by default)
-- [x] Decoding: the labels on the trace in hex, as text or both, for the decoders of
-      bytes (I2C, SPI, CAN and the like; the UART's already show text). Today only the
-      Decode tab's list and the CSV have the text column
-- [x] The scrollback strip: select a range and zoom in on it
-- [x] Pass/fail over SCPI for go/no-go testing [6]. The mask test drives the multi
-      port, but `src/scpi.rs` has no query for its result
+Runs 43 to 57 (the layered rebuild, phases 0 to 6) are done (DONE.md), and so are runs
+58 and 59: no run is planned yet; the next one is put together from the Backlog with
+the user. Phase 7 waits for a second scope (ARCHITECTURE.md). Whether `multi` goes into
+`main` is the user's to say; until then runs 58 and on are done on `multi` too.
 
 Virtual machines for trying packages may be downloaded (Ubuntu, Fedora); give them little
 memory, as the FreeBSD one has (see "FreeBSD notes"), or the computer runs out. The
