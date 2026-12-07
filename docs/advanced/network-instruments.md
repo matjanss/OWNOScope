@@ -1,0 +1,63 @@
+# Scopes on the network
+
+Besides the VDS1022 on USB, the window can open a scope that is reached by SCPI
+messages: over the LAN (a raw socket, VXI-11 or HiSLIP), a serial line or USBTMC. Each
+make needs a driver in the program. **Today only the VDS1022 (USB) and the program's
+own mock SCPI scope (for development) have one**, so this page is mostly for trying
+connections and for later drivers. An instrument without a driver is reached and asked
+what it is, and the status says that there is no driver for it.
+
+## Choosing it
+
+**Preferences → Scope connection → Scope only.** The box below it says which scope to
+open. Type into it and press Enter, or pick from the list behind its arrow:
+
+| Typed | Opens |
+| --- | --- |
+| `192.168.1.20`, `scope.lan` | That host, by whichever way it answers: HiSLIP, VXI-11, then a raw socket on port 5025 (all three are asked at once; saved as `scpi:lan:192.168.1.20`) |
+| `192.168.1.20:5555` | A raw socket on that port |
+| `scpi:hislip:192.168.1.20`, `scpi:vxi11:192.168.1.20`, `TCPIP0::192.168.1.20::inst0::INSTR` | Exactly this transport; every address of [Asking another instrument](remote-control.md#asking-another-instrument) is taken |
+| `/dev/ttyUSB0:115200`, `COM3` | A serial line |
+| empty | Any scope |
+
+The setting is saved as a connection string, so the program opens the same instrument
+again when it starts.
+
+**Search the LAN** looks for three seconds for instruments that announce themselves
+(mDNS, the VXI-11 broadcast, their LXI page; see
+[Finding instruments on the LAN](remote-control.md#finding-instruments-on-the-lan)).
+What it finds goes into the box's list, below a line, those with a driver first; the
+others are marked "no driver". An instrument that does not announce itself is still
+opened by typing its address.
+
+## What the status says
+
+| Status | Meaning |
+| --- | --- |
+| Connecting to scpi:lan:192.168.1.20… | It is being asked what it is (`*IDN?`). This can take a few seconds; the window works on meanwhile, and choosing another source or quitting does not wait |
+| … no such host on the network | The name is not known: check the spelling, or type its number |
+| … did not answer: wrong address, switched off, or a firewall in the way | Nothing answered within 3 s |
+| … refused the connection / is there, but takes none of HiSLIP (4880), VXI-11 or a raw socket (5025): give its port | The host is there, but nothing listens on those ports: type the address with its port or transport |
+| … is a *maker model*, which this program has no driver for | It answered, but the program cannot drive it |
+| Mock SCPI scope 2.000 MS/s … slow: 2.4 s per capture | Connected; over a slow network or line each capture takes this long (shown in Auto mode, where the wait is not for a trigger) |
+
+An address that failed is asked again every 1.5 s, so a scope that is switched on
+later is found by itself. **Reconnect** closes the connection and opens it again.
+
+## The rate and the record
+
+A scope may round the sample rate asked for to one of its own: the status shows the
+rate it took, and times and frequencies go by it. Where its record is shorter than the
+screen at the timebase chosen, the screen says how much of it the record fills
+("The scope's record fills 25 % of the screen"); the rest stays empty. Record lengths
+and the timebase list from the scope itself are planned.
+
+## Trying it without an instrument
+
+A development build has a mock SCPI scope (`cargo build --release --features mock`,
+see [Development](../development.md#the-mock-scpi-scope-and-its-reference-driver)):
+
+    ownoscope --mock-scpi-scope --allow-network --delay 400
+
+On another computer, type the first one's address into the box. `--delay` makes it a
+slow instrument.

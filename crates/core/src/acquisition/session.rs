@@ -8,9 +8,10 @@
 
 use super::*;
 use crate::devices::{self, Got};
-use ownoscope_instruments::driver::{Candidate, Match};
+use ownoscope_instruments::driver::{Candidate, Match, Scan};
 use ownoscope_instruments::registry::{self, Fit};
 use ownoscope_instruments::scope::{self, Calibrated, Scope};
+use std::sync::mpsc;
 
 /// How often in a row opening the scope is tried again before its error is shown.
 /// Straight after another program used the scope, the first try can fail while the
@@ -47,6 +48,9 @@ impl Opening {
     }
 }
 
+/// What a look for devices found, and why the one wanted cannot be used.
+type Looked = (Scan, Option<String>);
+
 pub(super) struct Session {
     shared: Arc<Shared>,
     clock: Arc<dyn Clock>,
@@ -66,6 +70,9 @@ pub(super) struct Session {
     opening: Opening,
     /// When the sound input last failed to start.
     sound_failed: Option<Instant>,
+    /// An instrument reached by messages being asked what it is, in a thread of its
+    /// own: the address, and the answer when it comes.
+    asking: Option<(String, mpsc::Receiver<Looked>)>,
 }
 
 impl Session {
@@ -82,6 +89,7 @@ impl Session {
             seen: None,
             opening: Opening::default(),
             sound_failed: None,
+            asking: None,
         }
     }
 
@@ -209,10 +217,7 @@ impl Session {
     /// Look for a scope and open the first that fits `want` (any scope when `None`).
     /// True when one is ready.
     fn try_connect(&mut self, want: Option<&str>) -> bool {
-        if !self.time_to_look() {
-            return false;
-        }
-        let (found, trouble) = devices::search(want, self.clock.clone());
+        let Some((found, trouble)) = self.look(want) else { return false };
         let all = devices::registry().candidates(&found);
         let listed: Vec<devices::Found> = all.iter().map(devices::Found::from).collect();
         let changed = *self.shared.devices.lock().unwrap() != listed;
@@ -298,6 +303,51 @@ impl Session {
             self.shared.set_status(Status::Searching);
         }
         false
+    }
+
+    /// What is there to open, when it is time to look. An address on the network or
+    /// a serial line is asked what it is in a thread of its own, as that can take
+    /// seconds: meanwhile the status says it is being connected to, and quitting or
+    /// choosing another source does not wait for it.
+    fn look(&mut self, want: Option<&str>) -> Option<Looked> {
+        let Some(address) = want.filter(|w| registry::address(w).is_some()) else {
+            self.asking = None;
+            return self.time_to_look().then(|| devices::search(want, self.clock.clone()));
+        };
+        if let Some((asked, answer)) = &self.asking
+            && asked == address
+        {
+            return match answer.try_recv() {
+                Ok(found) => {
+                    self.asking = None;
+                    // The next question after the usual pause from now.
+                    self.last_search = Some(self.clock.now());
+                    Some(found)
+                }
+                Err(mpsc::TryRecvError::Empty) => None,
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    self.asking = None;
+                    None
+                }
+            };
+        }
+        // Another address is wanted now: the old question is left to end alone.
+        self.asking = None;
+        if !self.time_to_look() {
+            return None;
+        }
+        let st = self.shared.status.lock().unwrap().clone();
+        if !matches!(st, Status::Error(_) | Status::Connecting) {
+            self.shared.log(format!("asking {address} what it is"));
+            self.shared.set_status(Status::Connecting);
+        }
+        let (tell, answer) = mpsc::channel();
+        let (wanted, clock) = (address.to_string(), self.clock.clone());
+        std::thread::spawn(move || {
+            let _ = tell.send(devices::search(Some(&wanted), clock));
+        });
+        self.asking = Some((address.to_string(), answer));
+        None
     }
 
     /// Take what opening came to. True when the scope is ready.
@@ -475,8 +525,19 @@ mod tests {
         // An address where nothing answers is said so.
         let s = Settings { source: SourcePref::parse("scpi:tcp:127.0.0.1:1").unwrap(), ..Settings::default() };
         let shared = Shared::new(s, None);
-        Runner::new(shared.clone()).step();
+        let mut r = Runner::new(shared.clone());
+        // The capture thread does not wait for the answer.
+        let asked = Instant::now();
+        r.step();
+        assert_eq!(*shared.status.lock().unwrap(), Status::Connecting);
+        assert!(asked.elapsed() < Duration::from_secs(1));
+        while !matches!(*shared.status.lock().unwrap(), Status::Error(_)) && asked.elapsed() < Duration::from_secs(10) {
+            r.step();
+        }
         let status = shared.status.lock().unwrap().clone();
-        assert!(matches!(&status, Status::Error(e) if e.contains("127.0.0.1:1")), "{status:?}");
+        assert!(
+            matches!(&status, Status::Error(e) if e.contains("127.0.0.1:1") && e.contains("refused")),
+            "{status:?}"
+        );
     }
 }

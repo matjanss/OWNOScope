@@ -109,6 +109,17 @@ impl Frame {
         Some(f)
     }
 
+    /// How much of the screen the record covers, from 0 to 1. A scope whose record is
+    /// shorter than the screen at this timebase leaves the rest empty (until record
+    /// lengths come from the scope's capabilities, phase 7).
+    pub fn screen_covered(&self) -> f64 {
+        let Some(len) = self.ch.iter().flatten().map(Vec::len).max() else { return 0.0 };
+        let (left, right) = (self.settings.t_left(), self.settings.t_right());
+        let from = self.t0.max(left);
+        let to = (self.t0 + len.saturating_sub(1) as f64 * self.dt).min(right);
+        ((to - from) / (right - left)).clamp(0.0, 1.0)
+    }
+
     /// The value of a trace `d` of this capture at a time, between two samples by a
     /// straight line. `None` outside the record and in gaps.
     /// Channel `c`'s samples across the screen the capture was made for, and the time
@@ -224,6 +235,8 @@ struct Shared {
     pub devices: Mutex<Vec<crate::devices::Found>>,
     /// The connection string of the scope that is open.
     pub device: Mutex<Option<String>>,
+    /// The last search of the LAN for instruments (`Command::SearchLan`).
+    pub lan: Mutex<api::LanSearch>,
     pub calibration: Mutex<CalState>,
     pub record: Mutex<RecordState>,
     /// The connected scope uses the user's own calibration.
@@ -261,6 +274,7 @@ impl Shared {
             reconnect: AtomicBool::new(false),
             devices: Mutex::new(Vec::new()),
             device: Mutex::new(None),
+            lan: Mutex::new(api::LanSearch::default()),
             record: Default::default(),
             calibration: Mutex::new(CalState::Idle),
             own_calibration: AtomicBool::new(false),
@@ -565,7 +579,7 @@ mod tests {
         shared.soft.lock().unwrap().set(Some(condition));
         runner.engine.roll = Some(engine::Roll::new(&s, Instant::now()));
         let flat = || [Some(vec![0.0; 2000]), None];
-        let f = runner.engine.roll_frame(&s, flat(), 2.0, SourceKind::Demo).unwrap();
+        let f = runner.engine.roll_frame(&s, s.sample_rate(), flat(), 2.0, SourceKind::Demo).unwrap();
         assert!(f.rolling);
         runner.engine.publish(f);
         assert!(!shared.single_done.load(Ordering::Relaxed));
@@ -579,11 +593,11 @@ mod tests {
             enters: true,
             ..Default::default()
         }));
-        runner.engine.roll_frame(&s, flat(), 2.0, SourceKind::Demo);
+        runner.engine.roll_frame(&s, s.sample_rate(), flat(), 2.0, SourceKind::Demo);
         let mut caught = None;
         // The catch waits for the screen right of it to fill.
         d.resize(5000, 55.0);
-        if let Some(f) = runner.engine.roll_frame(&s, [Some(d), None], 20.0, SourceKind::Demo) {
+        if let Some(f) = runner.engine.roll_frame(&s, s.sample_rate(), [Some(d), None], 20.0, SourceKind::Demo) {
             caught = Some(f.rolling);
             runner.engine.publish(f);
         }
@@ -611,7 +625,7 @@ mod tests {
         let mut caught = None;
         for step in 0..100 {
             let now = 8.0 + step as f64 * 0.1;
-            if let Some(f) = runner.engine.roll_frame(&s, samples(now), now, SourceKind::Demo)
+            if let Some(f) = runner.engine.roll_frame(&s, s.sample_rate(), samples(now), now, SourceKind::Demo)
                 && !f.rolling
             {
                 caught = Some((now, f.t0));
@@ -755,7 +769,10 @@ mod tests {
             let mut r = Runner::new(shared.clone());
             let n = s.screen_samples();
             let [a, b] = Demo::new().shown(&s, n * 2 + 64, Scene::Standard, 0.0);
-            let old = r.engine.make_frame(&s, [Some(a), Some(b)], n as f64 * 0.5, SourceKind::Demo, None).unwrap();
+            let old = r
+                .engine
+                .make_frame(&s, s.sample_rate(), [Some(a), Some(b)], n as f64 * 0.5, SourceKind::Demo, None)
+                .unwrap();
             // Single is pressed while that capture is on its way.
             shared.settings.lock().unwrap().trigger.mode = TrigMode::Single;
             r.engine.publish(old);
@@ -783,8 +800,11 @@ mod tests {
         let s = slow(TrigMode::Auto);
         let mut r = Runner::new(Shared::new(s, None));
         r.engine.roll = Some(engine::Roll::new(&s, Instant::now()));
-        assert!(r.engine.roll_frame(&s, [Some(vec![0.0]), None], 0.0, SourceKind::Demo).is_none());
-        let f = r.engine.roll_frame(&s, [Some(vec![0.0; 100]), Some(vec![0.0; 100])], 0.1, SourceKind::Demo).unwrap();
+        assert!(r.engine.roll_frame(&s, s.sample_rate(), [Some(vec![0.0]), None], 0.0, SourceKind::Demo).is_none());
+        let f = r
+            .engine
+            .roll_frame(&s, s.sample_rate(), [Some(vec![0.0; 100]), Some(vec![0.0; 100])], 0.1, SourceKind::Demo)
+            .unwrap();
         assert!(f.rolling && !f.triggered);
         assert!((f.t0 + 99.0 * f.dt - s.t_right()).abs() < 1e-9);
     }
@@ -817,7 +837,7 @@ mod tests {
         let d = (taken - len..taken)
             .map(|i| if edges.iter().any(|&e| (0.0..0.1).contains(&(i as f64 / 1000.0 - e))) { 3.0 } else { 0.0 })
             .collect();
-        r.engine.roll_frame(s, [Some(d), None], now, SourceKind::Demo)
+        r.engine.roll_frame(s, s.sample_rate(), [Some(d), None], now, SourceKind::Demo)
     }
 
     /// 5 s across the screen, the trigger point 1 s from its left edge.
@@ -943,7 +963,10 @@ mod tests {
         let (mut last, mut demo) = (None, Demo::new());
         for _ in 0..64 {
             let [a, b] = demo.shown(&s, n * 2 + 64, Scene::Standard, 0.0);
-            last = r.engine.make_frame(&s, [Some(a), Some(b)], n as f64 * 0.5, SourceKind::Demo, None).or(last);
+            last = r
+                .engine
+                .make_frame(&s, s.sample_rate(), [Some(a), Some(b)], n as f64 * 0.5, SourceKind::Demo, None)
+                .or(last);
         }
         let f = last.unwrap();
         let end = f.t0 + n as f64 * 2.0 * f.dt;
@@ -971,7 +994,7 @@ mod tests {
             // A 20 sample ramp that crosses 0.5 at sample 500 + a fraction.
             let at = 500.0 + (k as f64 * 0.37).fract();
             let d = (0..1000).map(|i| ((i as f64 - at) / 20.0 + 0.5).clamp(0.0, 1.0) as f32).collect();
-            let f = r.engine.make_frame(&s, [Some(d), None], 500.0, SourceKind::Demo, None).unwrap();
+            let f = r.engine.make_frame(&s, s.sample_rate(), [Some(d), None], 500.0, SourceKind::Demo, None).unwrap();
             let d = f.ch[0].as_ref().unwrap();
             let x = -f.t0 / f.dt;
             let (i, frac) = (x as usize, x.fract() as f32);
@@ -996,7 +1019,7 @@ mod tests {
         (s.trigger.level, s.trigger.second.level) = (1.5, 1.5);
         s.trigger.second.slope = Slope::Falling;
         let ch = [Some(square_from(510)), Some(square_from(30))];
-        let f = r.engine.make_frame(&s, ch, 500.0, SourceKind::Scope, Some(3)).unwrap();
+        let f = r.engine.make_frame(&s, s.sample_rate(), ch, 500.0, SourceKind::Scope, Some(3)).unwrap();
         // CH1 rises at 509.5, CH2 falls 100 samples after each of its rises.
         assert!(f.triggered && (f.t0 / f.dt + 509.5).abs() < 1e-6, "{}", f.t0 / f.dt);
         let at = |c: usize, i: usize| f.ch[c].as_ref().unwrap()[i];
@@ -1008,9 +1031,9 @@ mod tests {
         // A single shot waits until both channels show their trigger.
         s.trigger.mode = TrigMode::Single;
         let one = [Some(square_from(510)), Some(vec![0.0; 1000])];
-        assert!(r.engine.make_frame(&s, one.clone(), 500.0, SourceKind::Scope, Some(1)).is_none());
+        assert!(r.engine.make_frame(&s, s.sample_rate(), one.clone(), 500.0, SourceKind::Scope, Some(1)).is_none());
         s.trigger.mode = TrigMode::Normal;
-        assert!(r.engine.make_frame(&s, one, 500.0, SourceKind::Scope, Some(1)).unwrap().triggered);
+        assert!(r.engine.make_frame(&s, s.sample_rate(), one, 500.0, SourceKind::Scope, Some(1)).unwrap().triggered);
     }
 
     #[test]
@@ -1020,12 +1043,12 @@ mod tests {
         let mut s = Settings::default();
         (s.trigger.external, s.trigger.level) = (true, 1.5);
         let ch = || [Some(square_from(510)), None];
-        let f = r.engine.make_frame(&s, ch(), 503.0, SourceKind::Scope, Some(1)).unwrap();
+        let f = r.engine.make_frame(&s, s.sample_rate(), ch(), 503.0, SourceKind::Scope, Some(1)).unwrap();
         // No channel moves the trigger point.
         assert!(f.triggered && (f.t0 / f.dt + 503.0).abs() < 1e-6);
-        assert!(!r.engine.make_frame(&s, ch(), 503.0, SourceKind::Scope, Some(0)).unwrap().triggered);
+        assert!(!r.engine.make_frame(&s, s.sample_rate(), ch(), 503.0, SourceKind::Scope, Some(0)).unwrap().triggered);
         s.trigger.mode = TrigMode::Normal;
-        assert!(r.engine.make_frame(&s, ch(), 503.0, SourceKind::Demo, None).is_none());
+        assert!(r.engine.make_frame(&s, s.sample_rate(), ch(), 503.0, SourceKind::Demo, None).is_none());
         assert!(trigger_places(&square_from(10), &s, 1e-6).is_empty());
     }
 }

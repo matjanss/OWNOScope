@@ -171,11 +171,21 @@ impl OscApp {
                 (pal.ink2, fill(tr("File {} — Run goes back to the live signal"), &[&o.name]), vec![], String::new())
             }
             Status::Connected(info) => {
-                let mut more = vec![fmt_si(self.sample_rate(), "S/s")];
+                // The rate the scope took, which may not be the one asked for.
+                let rate = self.frame.as_ref().map_or(self.sample_rate(), |f| 1.0 / f.dt);
+                let mut more = vec![fmt_si(rate, "S/s")];
                 if let Some(d) = self.frame.as_ref().and_then(|f| f.ch.iter().flatten().next()) {
                     more.push(format!("{:.1} kpts", d.len() as f64 / 1000.0));
                 }
-                more.push(format!("{:>2.0} fps", self.fps));
+                // An instrument on a slow network or line: the time each capture takes.
+                // Only in Auto mode: otherwise the wait may be for the trigger.
+                let by_messages = self.core().device().is_some_and(|d| d.starts_with("scpi:"));
+                let auto = self.st().trigger.mode == TrigMode::Auto && self.st().running;
+                if by_messages && auto && self.capture_every >= 1.0 {
+                    more.push(fill(tr("slow: {} s per capture"), &[&format!("{:.1}", self.capture_every)]));
+                } else {
+                    more.push(format!("{:>2.0} fps", self.fps));
+                }
                 let model = info.split(" · ").next().unwrap_or(info).to_string();
                 if waiting && self.st().running {
                     let what = if self.soft_on { tr("software trigger") } else { tr("trigger") };
@@ -188,15 +198,18 @@ impl OscApp {
             Status::Sound => {
                 (pal.demo, tr("Sound input · 1 V is full scale, not calibrated").into(), vec![], String::new())
             }
-            Status::Connecting => (pal.trigger, tr("Connecting to the scope…").into(), vec![], String::new()),
+            Status::Connecting => match self.st().source.device() {
+                Some(d) => (pal.trigger, fill(tr("Connecting to {}…"), &[&d]), vec![], String::new()),
+                None => (pal.trigger, tr("Connecting to the scope…").into(), vec![], String::new()),
+            },
             Status::NeedFirmware(_) => {
                 let hint = if self.firmware_dismissed { tr(" (Preferences → Reconnect)") } else { "" };
                 (pal.trigger, fill(tr("Scope found — it needs its firmware{}"), &[&hint]), vec![], String::new())
             }
-            Status::Searching | Status::Starting if self.st().source == SourcePref::Scope => {
+            Status::Searching | Status::Starting if self.st().source.scope_only() => {
                 (pal.trigger, tr("Looking for the scope… plug it in").into(), vec![], String::new())
             }
-            _ if source == Some(SourceKind::Demo) || self.st().source != SourcePref::Scope => {
+            _ if source == Some(SourceKind::Demo) || !self.st().source.scope_only() => {
                 let more = vec![format!("{:>2.0} fps", self.fps)];
                 (pal.demo, tr("DEMO SIGNAL — no scope connected").into(), more, String::new())
             }

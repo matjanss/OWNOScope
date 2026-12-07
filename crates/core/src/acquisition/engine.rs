@@ -118,6 +118,13 @@ pub(super) struct Engine {
 
 /// A channel's samples as the scope gave them, as values at the probe tip: the
 /// samples' own scale, then the probe, the current display and the inversion.
+/// The rate a capture was taken at, as the scope says; the one asked for where it
+/// does not say. Time on screen and every reading go by it: a scope may round the rate
+/// asked for to one of its own.
+pub(super) fn taken(s: &Settings, rate: f64) -> f64 {
+    if rate.is_finite() && rate > 0.0 { rate } else { s.sample_rate() }
+}
+
 pub(super) fn values(s: &Settings, channels: &[Option<Samples>]) -> [Option<Vec<f32>>; 2] {
     std::array::from_fn(|c| {
         let d = channels.get(c)?.as_ref()?;
@@ -393,12 +400,13 @@ impl Engine {
     pub(super) fn make_frame(
         &mut self,
         s: &Settings,
+        rate: f64,
         mut ch: [Option<Vec<f32>>; 2],
         expected: f64,
         source: SourceKind,
         seen: Option<u32>,
     ) -> Option<Frame> {
-        let dt = 1.0 / s.sample_rate();
+        let dt = 1.0 / rate;
         let mut unprocessed: [Option<Vec<f32>>; 2] = [None, None];
         let corrections = self.shared.corrections.lock().unwrap().clone();
         filter(s, &corrections, dt, &mut ch, &mut unprocessed);
@@ -506,11 +514,12 @@ impl Engine {
     pub(super) fn roll_frame(
         &mut self,
         s: &Settings,
+        rate: f64,
         mut ch: [Option<Vec<f32>>; 2],
         now: f64,
         source: SourceKind,
     ) -> Option<Frame> {
-        let dt = 1.0 / s.sample_rate();
+        let dt = 1.0 / rate;
         let len = ch.iter().flatten().map(Vec::len).max()?;
         if len < 2 {
             return None;
@@ -842,7 +851,7 @@ impl Engine {
         let ch = values(s, &chunk.channels);
         // The last sample is the one just taken.
         let (_, now) = self.roll.as_ref().unwrap().progress(s, self.clock.now());
-        if let Some(f) = self.roll_frame(s, ch, now, self.source) {
+        if let Some(f) = self.roll_frame(s, taken(s, chunk.sample_rate), ch, now, self.source) {
             self.publish(f);
         }
         self.clock.sleep(roll_pause(s));
@@ -887,7 +896,7 @@ impl Engine {
             .map(|t| t.iter().enumerate().fold(0, |bits, (c, &on)| bits | (on as u32) << c));
         let ch = values(s, &capture.channels);
         let hw_freq = std::array::from_fn(|c| capture.frequency.get(c).copied().flatten());
-        match self.make_frame(s, ch, capture.trigger_at, self.source, seen) {
+        match self.make_frame(s, taken(s, capture.sample_rate), ch, capture.trigger_at, self.source, seen) {
             Some(mut f) => {
                 f.hw_freq = hw_freq;
                 self.shared.waiting.store(false, Ordering::Relaxed);

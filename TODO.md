@@ -39,18 +39,36 @@ Phase 6 is tested over a real network as well: our own SCPI server (`--scpi
 --network`) or the mock scope run in one of the test machines (CLAUDE.md, "Package
 test machines"), reached from this computer.
 
-### Run 57: connecting to a network instrument from the window (phase 6)
-- [ ] The source picker lists instruments found on the LAN and takes an address
-      (`host`, `host:port`, the transport chosen or tried); saved as a connection string
-- [ ] Status and errors of a network connection shown (unreachable, refused, slow);
-      the window keeps working while a connection waits
-- [ ] Tried with the mock scope in a test machine; the manual's page on connecting
-- [ ] The engine works out time from the rate the scope took (`Capture::sample_rate`,
-      the `Setup` `apply` gave back), not the one the timebase list asked for: with
-      the mock SCPI scope (2 MS/s taken for 2.5 MS/s) frequencies read 1.25 times too
-      high (found in run 56). Its 1000-sample record covers a fifth of the screen:
-      record length from capabilities is phase 7, but say so rather than leave the
-      rest empty
+Runs 43 to 57 (the layered rebuild, phases 0 to 6) are done
+(DONE.md). Phase 7 waits for a second scope (ARCHITECTURE.md). Whether `multi` goes
+into `main` is the user's to say; until then run 58 is done on `multi` too.
+
+### Run 58: steadier and handier window (all without the user's input)
+- [ ] The status pill one fixed width (that of its longest text), the text centred in
+      it; the notices on the screen and other texts that change keep their place
+      (fixed widths or padding where they move about)
+- [ ] Drop-down boxes easier to open: a larger target than the bare arrow
+      (`ui_kit::type_or_pick`, `pick`, `choose`), and the arrow's hover colour the
+      theme's highlight colour
+- [ ] Offset and trigger markers on the screen dragged in steps of 0.1 instead of
+      0.01; Preferences: how sensitive sliders are (some find them too sensitive)
+- [ ] The trigger level's 50 % button: each press goes on to the next of 50 % → 0 %
+      → −50 % → 50 %; back to 50 % once the level is changed by hand
+- [ ] Keyboard shortcuts for the trigger: Ctrl+PgUp / Ctrl+PgDn the level, Ctrl+1,
+      Ctrl+2 (3, 4 … where a scope has them) the source, Ctrl+← / Ctrl+→ the
+      position; listed in the manual's keyboard table
+- [ ] A frequency counter in the jitter view and the trend view
+- [ ] FFT window: a logarithmic frequency axis as a setting in its corner popup (off
+      by default; the spectrogram has one, `crates/core/src/surface.rs`); the box of
+      readings (SINAD, THD …) dragged out of the way, its place kept
+
+### Run 59
+- [ ] USBTMC instruments plugged in are listed in the source picker, as the LAN
+      search's are: maker and model (USB descriptor, or `*IDN?` asked once when it is
+      plugged in), marked "no driver" where no driver takes it, so that their
+      connection string need not be typed. Today only `--list-devices` shows them
+      (`usb::tmc::list`); the session's search lists only what a driver claims
+      (user, 2026-12-07)
 
 Virtual machines for trying packages may be downloaded (Ubuntu, Fedora); give them little
 memory, as the FreeBSD one has (see "FreeBSD notes"), or the computer runs out. The
@@ -101,13 +119,8 @@ Not in a run. The user picks from here (2026-12-04).
       (user, 2026-12-05; found reading the code, not tried on the scope)
 
 ### Asked for by the user (2026-12-06)
-- [ ] FFT window: a logarithmic frequency axis, as a setting in its corner popup (off by
-      default). The spectrogram has one already (`crates/core/src/surface.rs`, run with the 3D view)
 - [ ] FFT window: besides the line where 8-bit data stops being reliable, the noise
       floor of the spectrum shown, as a setting (off by default)
-- [ ] FFT window: the white box of readings on the spectrum (SINAD, THD and the like)
-      can be dragged out of the way, so that it does not hide the signals that matter;
-      its place is kept
 - [ ] Decoding: the labels on the trace in hex, as text or both, for the decoders of
       bytes (I2C, SPI, CAN and the like; the UART's already show text). Today only the
       Decode tab's list and the CSV have the text column
@@ -127,15 +140,23 @@ Not in a run. The user picks from here (2026-12-04).
       de aangeboden 1KHz blokgolf"). Today `crates/core/src/probecomp.rs` looks at the
       corners in time. Would let faster scopes and probes be compensated with it once
       other scopes are supported
-- [ ] Preferences: a setting for how sensitive sliders are (some people find them too
-      sensitive)
-- [ ] Offset and trigger markers on the scope screen: dragging moves them in steps of
-      0.01; make it 0.1
-- [ ] The trigger level's 50 % button: each press goes on to the next of 50 % → 0 % →
-      −50 % → 50 %; back to 50 % once the level is changed by hand
 - [ ] Mouse wheel on the screen changes the timebase, Shift + wheel the vertical
       scale? **Discuss first** (what the wheel does now, which channel, Ctrl, the
       views)
+- [ ] Views in windows of their own (3D spectrogram and the others): a setting
+      "always on top", perhaps in a settings icon at the window's top left.
+      **Discuss first**
+- [ ] macOS: no "Window" menu in the menu bar listing the open windows (views)
+- [ ] Keyboard shortcuts for the scrollback: PgUp / PgDn back and forward, Home back
+      to live, End to the oldest sample kept (as the user wrote them; Home and End
+      may be meant the other way round). With the item below on moving about the
+      history (the trigger shortcuts are in run 58)
+- [ ] Moving about the scrollback / history is unclear: what can and cannot be done.
+      **Think it through with the user first** (with the keyboard shortcuts above)
+- [ ] The scrollback strip: select a range and zoom in on it
+- [ ] Updating itself from the update check? **Think it through with the user
+      first**: today the program never downloads anything (`src/updates.rs`, the
+      first-start question), and this would break that rule
 
 ### From the brainstorm
 Imported on 2026-12-04 from "Useful engineering stuff" in the artifact "OWNOScope —

@@ -34,7 +34,9 @@ on FreeBSD.
   --features mock`): `--mock-scpi-scope [--allow-network] [--delay ms] [--rate B/s]`,
   then `--probe scpi:tcp:127.0.0.1:5025` (docs/development.md, "The mock SCPI scope")
 - SCPI client: `--scpi-query <address> <command>…` (try it against `--scpi --demo`)
-- Screenshots need an unblanked screen; they give up after 60 s
+- Screenshots need an unblanked screen; they give up after 60 s. `OWNOSCOPE_SOURCE=<address>`
+  (with `OWNOSCOPE_LIVE=1`) takes a picture on that source, `OWNOSCOPE_SHOT_FRAMES=900`
+  waits longer (default 120 frames) for a slow instrument
 - A screenshot takes the window size saved in `XDG_DATA_HOME`: for `tools/docshots.py`
   set `DOCSHOTS_DATA` to a folder holding only a copy of the calibration files
 - `OWNOSCOPE_VIEWS=fft,spectrogram,trend` opens views at the start (for measuring the
@@ -51,6 +53,9 @@ on FreeBSD.
   `packaging/native.sh <platform>`, into `dist/` (`dist/` may hold the user's own builds:
   look before removing anything). `packaging/install.sh` is the one-line install script
   of the release (`docs/development.md` says how to try it)
+
+- Never `pkill -f "ownoscope --mock…"`: the pattern matches the shell running it and
+  ends the command; stop a process by its pid or `pkill -x ownoscope`
 
 ## Other projects' code
 Nothing is copied from projects read for ideas (sigrok, scopehal, pyvisa-py, FlorentBR
@@ -139,7 +144,9 @@ workspace's root (`vds1022::blocks::data`).
   sessions (they start from `Settings`); `setup.rs` turns `Settings` into a `Setup`
   and back, and has `setup::configure` (for `--trigger-check` and the tests of the
   command lists); `devices.rs` the registry for the session and `--probe` (opening
-  with firmware and the device store)
+  with firmware and the device store), what is typed into the source picker
+  (`typed`: a host alone becomes `scpi:lan:host`, tried over HiSLIP, VXI-11 and a raw
+  socket) and the LAN search's list (`on_lan`, `Command::SearchLan`)
 - `acquisition.rs` the capture thread (`Runner`: each step the session, then the
   engine), `Frame`, `Shared` (private to it), the software trigger's crossing search;
   `acquisition/api.rs` the core's API (run 51): `Core::send(Command)` (a `Change` per
@@ -148,7 +155,8 @@ workspace's root (`vds1022::blocks::data`).
   (docs/development.md, "The core's API"); a window's server gets `Core::another`;
   `acquisition/session.rs` having a device (finding the scope, opening it through the
   driver, or the demo or the sound input, firmware, status, calibration requests;
-  nothing while the engine captures, unless it fails or a request needs the scope);
+  nothing while the engine captures, unless it fails or a request needs the scope;
+  an address is asked `*IDN?` in a thread of its own, so nothing waits on the network);
   `acquisition/engine.rs` capturing from the open `Scope` (triggered, roll, recording;
   frames, averaging, feeding the stores), whichever device it is: the demo signal
   (`demo/scope.rs`) and the sound input (`sound/scope.rs`) are opened by the session as
@@ -373,7 +381,8 @@ saved data or needs a generator upload.
 - USB access on Windows (WinUSB via Zadig). It builds in CI.
 - Video trigger (built as OWON's program sends it; sync-like pulses did not trigger).
 - The SCPI client against a real instrument (LAN or serial); tried only against our own
-  server and the mock SCPI scope (also from a test machine, run 56).
+  server and the mock SCPI scope (also from a test machine, runs 56 and 57). The
+  window's LAN search against a real instrument.
 - VXI-11 and HiSLIP against a real instrument; tried only against the small servers in
   the tests. Finding instruments on a real LAN (mDNS, the VXI-11 broadcast, an LXI
   page): mDNS only against an announcement on this computer, nothing on the LAN here

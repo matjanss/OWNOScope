@@ -544,6 +544,15 @@ impl OscApp {
         if self.frame.as_ref().is_some_and(|f| f.source == SourceKind::Demo) {
             warn(tr("DEMO SIGNAL"), pal.demo, pal.marker_text);
         }
+        // A scope whose record is shorter than the screen leaves part of it empty.
+        if let Some(f) = self.frame.as_ref().filter(|f| f.source == SourceKind::Scope && !f.rolling) {
+            let covered = f.screen_covered();
+            if covered < 0.95 {
+                let text =
+                    fill(tr("The scope's record fills {} % of the screen"), &[&format!("{:.0}", covered * 100.0)]);
+                warn(&text, pal.demo, pal.marker_text);
+            }
+        }
         for c in 0..2 {
             if self.analysis.clipped[c] {
                 let text = fill(tr("{} OVERLOAD – signal exceeds the screen range"), &[&st.channel_label(c)]);

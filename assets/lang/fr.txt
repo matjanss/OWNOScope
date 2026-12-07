@@ -316,9 +316,6 @@ Effacer toutes les statistiques
 Close
 Fermer
 
-Close and reopen the USB connection
-Fermer et rouvrir la liaison USB
-
 Close the {}
 Fermer : {}
 
@@ -2828,5 +2825,38 @@ Des droites d’un échantillon à l’autre
 Any scope
 N'importe quel oscilloscope
 
-Which scope to open, by its connection string
-Quel oscilloscope ouvrir, d'après sa chaîne de connexion
+The scope's record fills {} % of the screen
+L'enregistrement de l'oscilloscope remplit {} % de l'écran
+
+{} · no driver
+{} · pas de pilote
+
+Which scope to open. Type an address and press Enter: a host on the LAN (its transport is tried), host:port for a raw socket, a VISA name or a connection string; or pick one from the list
+Quel oscilloscope ouvrir. Tapez une adresse et appuyez sur Entrée : un hôte du réseau local (son transport est essayé), hôte:port pour un socket brut, un nom VISA ou une chaîne de connexion ; ou choisissez-en un dans la liste
+
+That address is too long to keep.
+Cette adresse est trop longue pour être gardée.
+
+Looking on the LAN…
+Recherche sur le réseau local…
+
+Search the LAN
+Chercher sur le réseau local
+
+Look for instruments that announce themselves (mDNS, VXI-11, LXI)
+Chercher les instruments qui s'annoncent (mDNS, VXI-11, LXI)
+
+Nothing found: type its address
+Rien trouvé : tapez son adresse
+
+{} found, in the list
+{} trouvé(s), dans la liste
+
+Close the connection to the scope and open it again
+Fermer la connexion à l'oscilloscope et la rouvrir
+
+slow: {} s per capture
+lent : {} s par acquisition
+
+Connecting to {}…
+Connexion à {}…

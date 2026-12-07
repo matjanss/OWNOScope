@@ -19,6 +19,7 @@ and those that need you, the scope and some signals (section "Your tests").
 | --- | --- | --- |
 | 2026-11-29 | `cargo test`: 54 tests (measurements, trigger, auto set on simulated signals, filter, FFT, UART, CSV, setups, drawing every view without a display) | Pass |
 | 2026-11-29 | `cargo test -- --ignored`: all five firmware images download and match their SHA-256 | Pass |
+| 2026-12-07 | Run 57: connecting to network instruments from the window: `cargo test --workspace`, clippy (also `--features mock`), fmt; the new session, devices, registry and transport tests also unoptimised on two cores. The mock by host alone (`scpi:lan:`) here and over the Ubuntu test machine's network both ways (`--probe` and the window); a slow one (400 ms per answer) shown as "slow: 2.4 s per capture"; a host that does not answer, an unknown name and a refused port each said in one sentence; the capture thread not waiting for the answer (test). The mock's 1 kHz reads 1.000 kHz (was 1.25 kHz); the VDS1022 on the window unchanged (full screen, 36 fps), command lists and recorded sessions unchanged; `--bench` 164 of 164 in 573 s | Pass |
 | 2026-12-07 | Run 56: the mock SCPI scope and its reference driver: `cargo test --workspace`, clippy (also `--features mock`), fmt; the new tests also unoptimised on two cores. End to end through the registry over a raw socket and VXI-11 on this computer: rounding the same as the in-program mock scope, captures with the edge at the trigger, Normal waiting until forced, Single, a channel off, a change on the front panel read back within a second, a slow instrument (20 ms, 20 kB/s, 256-byte VXI-11 pieces), a dropped VXI-11 link, another make left unclaimed, an address where nothing answers; the capture thread opening it from a `scpi:tcp:` source. Over the test machine's network (Ubuntu 26.04): the mock in the machine (port mapper on 111, 20 ms answers) reached from this computer by `--probe` and the window over both transports; the mock here reached from the machine by `--probe` over both. Found and fixed: a block whose last byte is a carriage return (sample step 13) lost it on the raw socket and VXI-11 | Pass |
 | 2026-12-06 | Run 54: `cargo test --workspace` (577), clippy, fmt; the instrument tests 20 times over and unoptimised on two cores; the mDNS test (ignored by default) on this computer | Pass |
 | 2026-11-29 | `cargo clippy --all-targets`, `cargo fmt --check` | Clean |
@@ -497,6 +498,16 @@ not wait for it.
 ## Your tests
 
 <!-- added per feature below -->
+
+### Scopes on the network from the window (run 57, 2026-12-07)
+Tried: see the table above. Still unverified, for want of an instrument on the LAN:
+- [ ] Preferences → Scope connection → Search the LAN with a real LXI instrument on
+      the network: it is listed (marked "no driver" unless it is the mock), and
+      picking it says that there is no driver for it
+- [ ] Optional: the mock on another computer of the LAN (`--mock-scpi-scope
+      --allow-network`, as root for VXI-11), its address typed into the box here; pull
+      the network cable while it captures and put it back: the status says so and it
+      comes back by itself
 
 ### The mock SCPI scope (run 56, 2026-12-07)
 Tried: everything in the automated tests and over the test machine's network (see the

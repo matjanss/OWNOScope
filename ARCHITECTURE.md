@@ -1,6 +1,6 @@
 # Architecture: front ends, core and instruments
 
-**Status: plan, agreed with the user on 2026-12-06. Phase 0 (run 43) and phase 1 (run 44) done on 2026-12-06; phase 2 (run 45) done and reviewed on 2026-12-06; phases 3 and 4 (runs 46 to 50) and phase 5 (runs 51 and 52: the core API, the core crate) done on 2026-12-06.** The work is runs 43
+**Status: plan, agreed with the user on 2026-12-06. Phase 0 (run 43) and phase 1 (run 44) done on 2026-12-06; phase 2 (run 45) done and reviewed on 2026-12-06; phases 3 and 4 (runs 46 to 50) and phase 5 (runs 51 and 52: the core API, the core crate) done on 2026-12-06; phase 6 (runs 53 to 57: SCPI transports, network instruments) done on 2026-12-07.** The work is runs 43
 to 57 in [TODO.md](TODO.md); this file says what they build towards and why. The
 decisions taken are listed at the end.
 
@@ -249,6 +249,10 @@ pub trait MessageLink: Send { /* messages with an end: raw socket, USBTMC, VXI-1
   raw sockets, serial lines and their addresses, and a SCPI client
   (docs/development.md, "SCPI instruments"); the generators (test generator, Siglent
   SDG, JDS6600) moved onto them, into `crates/instruments/src/generators/`.
+- Since run 57 the window opens an instrument by its address (a host alone is tried
+  over HiSLIP, VXI-11 and a raw socket) or from a search of the LAN; the session asks
+  an address in a thread of its own; time goes by the rate the scope took, and a
+  record shorter than the screen is said on the screen. Phase 6 is done.
 - Two channels, the range and timebase lists, 5000-sample records and 8-bit samples are
   assumed in about 50 files. That stays until phase 7.
 - The signal toolkit is already pure.

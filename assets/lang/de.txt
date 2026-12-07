@@ -316,9 +316,6 @@ Alle Statistiken löschen
 Close
 Schließen
 
-Close and reopen the USB connection
-USB-Verbindung schließen und neu öffnen
-
 Close the {}
 {} schließen
 
@@ -2828,5 +2825,38 @@ Gerade Linien von Abtastwert zu Abtastwert
 Any scope
 Jedes Oszilloskop
 
-Which scope to open, by its connection string
-Welches Oszilloskop geöffnet wird, nach seiner Verbindungsangabe
+The scope's record fills {} % of the screen
+Die Aufzeichnung des Oszilloskops füllt {} % des Bildschirms
+
+{} · no driver
+{} · kein Treiber
+
+Which scope to open. Type an address and press Enter: a host on the LAN (its transport is tried), host:port for a raw socket, a VISA name or a connection string; or pick one from the list
+Welches Oszilloskop geöffnet wird. Eine Adresse eingeben und Enter drücken: ein Rechner im LAN (die Übertragungsart wird ausprobiert), host:port für einen Raw-Socket, ein VISA-Name oder eine Verbindungsangabe; oder eines aus der Liste wählen
+
+That address is too long to keep.
+Diese Adresse ist zu lang zum Speichern.
+
+Looking on the LAN…
+Suche im LAN…
+
+Search the LAN
+Im LAN suchen
+
+Look for instruments that announce themselves (mDNS, VXI-11, LXI)
+Nach Geräten suchen, die sich ankündigen (mDNS, VXI-11, LXI)
+
+Nothing found: type its address
+Nichts gefunden: die Adresse eingeben
+
+{} found, in the list
+{} gefunden, in der Liste
+
+Close the connection to the scope and open it again
+Die Verbindung zum Oszilloskop schließen und neu öffnen
+
+slow: {} s per capture
+langsam: {} s je Erfassung
+
+Connecting to {}…
+Verbinde mit {}…

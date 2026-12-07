@@ -356,7 +356,9 @@ impl OscApp {
             return;
         }
         job.frames += 1;
-        if job.frames >= 120 && !job.requested {
+        // Later where asked: a slow instrument takes seconds for its first captures.
+        let wait = std::env::var("OWNOSCOPE_SHOT_FRAMES").ok().and_then(|f| f.parse().ok()).unwrap_or(120);
+        if job.frames >= wait && !job.requested {
             job.requested = true;
             request_image(ctx, job.path.clone(), Some(job.done.clone()));
         }

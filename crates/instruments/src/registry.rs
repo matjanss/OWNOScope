@@ -41,6 +41,11 @@ impl Registry {
         Registry { drivers }
     }
 
+    /// The drivers' names, which begin their connection strings.
+    pub fn names(&self) -> impl Iterator<Item = &'static str> + '_ {
+        self.drivers.iter().map(|d| d.name())
+    }
+
     /// What is plugged in now.
     pub fn search() -> Scan {
         Scan { usb: crate::usb::list(), ..Scan::default() }
@@ -99,8 +104,47 @@ pub fn address(wanted: &str) -> Option<Address> {
     }
 }
 
-/// Ask the instrument at `address` what it is.
+/// Ask the instrument at `address` what it is. A host whose transport is not known
+/// (`scpi:lan:host`) is asked over each at once; the best that answered is taken.
 pub fn identify(address: &Address, clock: Arc<dyn Clock>) -> std::result::Result<ScpiFound, String> {
+    let choices = address.choices();
+    if choices.len() == 1 {
+        return identify_at(address, clock);
+    }
+    let asking: Vec<_> = choices
+        .into_iter()
+        .map(|a| {
+            let clock = clock.clone();
+            std::thread::spawn(move || identify_at(&a, clock))
+        })
+        .collect();
+    let answers: Vec<_> = asking.into_iter().map(|t| t.join().unwrap_or_else(|_| Err("failed".into()))).collect();
+    let mut why = Vec::new();
+    for answer in answers {
+        match answer {
+            Ok(found) => return Ok(found),
+            Err(e) => why.push(e),
+        }
+    }
+    Err(lan_failure(address.host().unwrap_or_default(), &why))
+}
+
+/// Why no transport reached a host, in one sentence where all failed alike.
+fn lan_failure(host: &str, why: &[String]) -> String {
+    let all = |words: &[&str]| why.iter().all(|e| words.iter().any(|w| e.contains(w)));
+    if all(&["no such host", "lookup"]) {
+        format!("{host}: no such host on the network")
+    } else if all(&["did not answer", "no answer", "timed out"]) {
+        format!("{host} did not answer: wrong address, switched off, or a firewall in the way")
+    } else if all(&["refused"]) {
+        format!("{host} is there, but takes none of HiSLIP (4880), VXI-11 or a raw socket (5025): give its port")
+    } else {
+        format!("{host} did not answer over HiSLIP, VXI-11 or a raw socket ({})", why.join("; "))
+    }
+}
+
+/// Ask the instrument at this one address what it is.
+fn identify_at(address: &Address, clock: Arc<dyn Clock>) -> std::result::Result<ScpiFound, String> {
     let link = address.open(clock.clone())?;
     let mut scpi = Scpi::new(link, clock);
     scpi.timeout = IDENTIFY;
@@ -125,6 +169,12 @@ pub fn fit(wanted_text: &str, candidate: &Candidate) -> Fit {
     let have = candidate.connection.as_str();
     // The same, or what is wanted is a part of it ("any VDS1022").
     if have == wanted || have.strip_prefix(wanted).is_some_and(|rest| rest.starts_with(':')) {
+        return Fit::Yes;
+    }
+    // A host whose transport was left open: any way it was reached.
+    if let Some(Address::Lan { host }) = address(wanted_text)
+        && address(have).as_ref().and_then(Address::host) == Some(host.as_str())
+    {
         return Fit::Yes;
     }
     // The candidate does not say which device it is; the rest is its serial number.
@@ -232,6 +282,16 @@ mod tests {
         // The same address written another way.
         assert_eq!(fit("scpi:host", &tcp), Fit::Yes);
         assert_eq!(fit("TCPIP0::host::5025::SOCKET", &tcp), Fit::Yes);
+        // A host whose transport was left open fits any way to it.
+        assert_eq!(fit("scpi:lan:host", &tcp), Fit::Yes);
+        assert_eq!(fit("scpi:lan:other", &tcp), Fit::No);
+        let vxi = Candidate { connection: "scpi:vxi11:host:inst0".into(), ..tcp.clone() };
+        assert_eq!(fit("scpi:lan:host", &vxi), Fit::Yes);
+        let said = lan_failure("h", &["h:4880 refused the connection".into(), "connection refused".into()]);
+        assert!(said.contains("give its port"), "{said}");
+        let said = lan_failure("h", &["h:4880 did not answer within 3 s".into(), "no answer in time".into()]);
+        assert!(said.starts_with("h did not answer: wrong"), "{said}");
+        assert!(lan_failure("h", &["x".into(), "refused".into()]).contains("(x; refused)"));
         assert_eq!(address("owon-vds:usb"), None);
         assert_eq!(address("mock:0"), None);
         assert!(address("TCPIP0::host::inst0::INSTR").is_some());

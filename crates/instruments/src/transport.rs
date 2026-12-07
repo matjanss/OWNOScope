@@ -50,6 +50,11 @@ pub enum Address {
         port: u16,
         device: String,
     },
+    /// A host on the LAN whose transport is not known: HiSLIP, VXI-11 and the raw
+    /// socket are tried in turn (`scpi:lan:host`; `choices`).
+    Lan {
+        host: String,
+    },
     /// A USBTMC instrument by its USB ids and serial number.
     Usbtmc(crate::usbtmc::Target),
     /// A device file that carries whole messages (`/dev/usbtmc0`).
@@ -94,6 +99,13 @@ impl Address {
             let device = if device.is_empty() { crate::hislip::DEVICE } else { device };
             return Ok(Address::Hislip { host, port, device: device.to_string() });
         }
+        if let Some(rest) = text.strip_prefix("lan:") {
+            let (host, rest) = host_and_rest(rest)?;
+            if let Some(rest) = rest {
+                return Err(format!("{text}: {rest} after the host; give the transport to name a port"));
+            }
+            return Ok(Address::Lan { host });
+        }
         if let Some(rest) = text.strip_prefix("usbtmc:") {
             return crate::usbtmc::Target::parse(rest).map(Address::Usbtmc);
         }
@@ -121,8 +133,34 @@ impl Address {
             Address::Serial { path, baud } => format!("scpi:serial:{path}:{baud}"),
             Address::Vxi11 { host, portmap, device } => crate::vxi11::connection(host, *portmap, device),
             Address::Hislip { host, port, device } => crate::hislip::connection(host, *port, device),
+            Address::Lan { host } if host.contains(':') => format!("scpi:lan:[{host}]"),
+            Address::Lan { host } => format!("scpi:lan:{host}"),
             Address::Usbtmc(target) => target.connection(),
             Address::File(path) => format!("scpi:{path}"),
+        }
+    }
+
+    /// The addresses to try for it, the best first: for a host on the LAN HiSLIP,
+    /// VXI-11 and the raw socket at their usual ports; any other is itself.
+    pub fn choices(&self) -> Vec<Address> {
+        match self {
+            Address::Lan { host } => vec![
+                Address::Hislip { host: host.clone(), port: crate::hislip::PORT, device: crate::hislip::DEVICE.into() },
+                Address::Vxi11 { host: host.clone(), portmap: VXI11_PORTMAP, device: crate::vxi11::DEVICE.into() },
+                Address::Tcp { host: host.clone(), port: SCPI_PORT },
+            ],
+            other => vec![other.clone()],
+        }
+    }
+
+    /// The host it is on, for one on the network.
+    pub fn host(&self) -> Option<&str> {
+        match self {
+            Address::Tcp { host, .. }
+            | Address::Vxi11 { host, .. }
+            | Address::Hislip { host, .. }
+            | Address::Lan { host } => Some(host),
+            _ => None,
         }
     }
 
@@ -136,6 +174,16 @@ impl Address {
             }
             Address::Hislip { host, port, device } => {
                 Box::new(crate::hislip::HislipLink::open(host, *port, device, clock)?)
+            }
+            Address::Lan { .. } => {
+                let mut why = Vec::new();
+                for a in self.choices() {
+                    match a.open(clock.clone()) {
+                        Ok(link) => return Ok(link),
+                        Err(e) => why.push(e),
+                    }
+                }
+                return Err(why.join("; "));
             }
             Address::Usbtmc(target) => Box::new(open_usbtmc(target, clock)?),
             Address::File(path) => {
@@ -257,7 +305,8 @@ fn tcp(text: &str, port: u16) -> Result<Address, String> {
 
 pub(crate) fn reach(host: &str, port: u16) -> Result<TcpStream, String> {
     let name = if host.contains(':') { format!("[{host}]:{port}") } else { format!("{host}:{port}") };
-    let found: Vec<SocketAddr> = (host, port).to_socket_addrs().map_err(|e| format!("{name}: {e}"))?.collect();
+    let found: Vec<SocketAddr> =
+        (host, port).to_socket_addrs().map_err(|e| format!("{host}: no such host on the network ({e})"))?.collect();
     let mut why = format!("{name}: no such address");
     for address in found {
         match TcpStream::connect_timeout(&address, CONNECT) {
@@ -268,10 +317,26 @@ pub(crate) fn reach(host: &str, port: u16) -> Result<TcpStream, String> {
                 let _ = stream.set_nodelay(true);
                 return Ok(stream);
             }
-            Err(e) => why = format!("could not reach {name}: {e}"),
+            Err(e) => why = unreached(&name, &e),
         }
     }
     Err(why)
+}
+
+/// Why a host could not be reached, in words that say what to look at.
+pub(crate) fn unreached(name: &str, e: &std::io::Error) -> String {
+    use std::io::ErrorKind::*;
+    match e.kind() {
+        ConnectionRefused => {
+            format!("{name} refused the connection: the host is there, but nothing takes it at that port")
+        }
+        TimedOut | WouldBlock => format!(
+            "{name} did not answer within {} s: wrong address, switched off, or a firewall in the way",
+            CONNECT.as_secs()
+        ),
+        HostUnreachable | NetworkUnreachable => format!("{name} cannot be reached from this computer ({e})"),
+        _ => format!("could not reach {name}: {e}"),
+    }
 }
 
 /// A raw socket to `host` on `port`.
@@ -350,6 +415,11 @@ mod tests {
             Address::Vxi11 { host: "fe80::1".into(), portmap: 111, device: "gpib0,5".into() }
         );
         assert!(Address::parse("host:port", 5025).is_err());
+        assert_eq!(parse("scpi:lan:10.0.0.7"), Address::Lan { host: "10.0.0.7".into() });
+        assert_eq!(parse("scpi:lan:[fe80::1]").connection(), "scpi:lan:[fe80::1]");
+        assert!(Address::parse("scpi:lan:10.0.0.7:5025", 5025).is_err());
+        let tried: Vec<String> = parse("scpi:lan:h").choices().iter().map(Address::connection).collect();
+        assert_eq!(tried, ["scpi:hislip:h:hislip0", "scpi:vxi11:h:inst0", "scpi:tcp:h:5025"]);
         assert!(Address::parse("scpi:vxi11:", 5025).is_err());
         let hislip = |h: &str, p, d: &str| Address::Hislip { host: h.into(), port: p, device: d.into() };
         assert_eq!(parse("scpi:hislip:10.0.0.7"), hislip("10.0.0.7", 4880, "hislip0"));
@@ -446,6 +516,6 @@ mod tests {
     fn a_closed_port_is_refused() {
         let free = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
         let e = open_tcp("127.0.0.1", free, crate::clock::system()).err().unwrap();
-        assert!(e.contains("could not reach"), "{e}");
+        assert!(e.contains("refused the connection"), "{e}");
     }
 }

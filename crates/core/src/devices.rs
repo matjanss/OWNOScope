@@ -9,9 +9,13 @@ use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use ownoscope_instruments::clock::Clock;
-use ownoscope_instruments::driver::{Candidate, DeviceStore, Env, FolderStore, Match, Opening, Request, Scan};
+use ownoscope_instruments::driver::{
+    Candidate, DeviceStore, Env, FolderStore, Match, Opening, Request, Scan, ScpiFound,
+};
+use ownoscope_instruments::lan;
 use ownoscope_instruments::registry::{self, Registry};
 use ownoscope_instruments::scope::{self, Scope};
+use ownoscope_instruments::transport::Address;
 
 use crate::{calibration, firmware};
 
@@ -27,6 +31,76 @@ pub struct Found {
 impl From<&Candidate> for Found {
     fn from(c: &Candidate) -> Found {
         Found { connection: c.connection.clone(), label: c.label.clone(), unique: c.unique }
+    }
+}
+
+/// An instrument found on the LAN, as the source picker lists it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OnLan {
+    pub connection: String,
+    /// Maker and model where known, how it was found.
+    pub label: String,
+    /// Whether a driver of the program takes it. Not known for one that did not say
+    /// what it is: it is asked when chosen.
+    pub claimed: Option<bool>,
+}
+
+/// Look for instruments on the LAN (mDNS, the VXI-11 broadcast, LXI pages): this
+/// takes some seconds. Those a driver takes come first.
+pub fn search_lan() -> Vec<OnLan> {
+    on_lan(lan::search(&lan::Options::lan(lan::SEARCH)))
+}
+
+/// What the source picker lists of the instruments found.
+pub fn on_lan(found: Vec<lan::Found>) -> Vec<OnLan> {
+    let mut all: Vec<OnLan> = found
+        .into_iter()
+        .map(|f| {
+            let claimed = f.identity.as_ref().map(|id| {
+                let scan = Scan {
+                    scpi: vec![ScpiFound { address: f.address.clone(), identity: id.clone() }],
+                    ..Scan::default()
+                };
+                !registry().candidates(&scan).is_empty()
+            });
+            let what = match (&f.identity, &f.name) {
+                (Some(id), _) => format!("{} {}", id.maker, id.model),
+                (None, Some(name)) => name.clone(),
+                (None, None) => f.host.to_string(),
+            };
+            OnLan { connection: f.address.connection(), label: format!("{what} ({})", f.how.label()), claimed }
+        })
+        .collect();
+    all.sort_by_key(|f| f.claimed != Some(true));
+    all
+}
+
+/// The connection string for what was typed into the source picker: a connection
+/// string or VISA name as it is, `host:port` a raw socket, a serial line by its name,
+/// and a host alone with its transport left open (`scpi:lan:host`: HiSLIP, VXI-11 and
+/// the raw socket are tried). Empty is any scope.
+pub fn typed(text: &str) -> Result<String, String> {
+    let text = text.trim();
+    let lower = text.to_ascii_lowercase();
+    if text.is_empty() {
+        return Ok("scope".into());
+    }
+    if ["auto", "scope", "demo", "sound"].contains(&lower.as_str()) {
+        return Ok(lower);
+    }
+    if registry().names().any(|n| lower == n || lower.starts_with(&format!("{n}:"))) {
+        return Ok(text.into());
+    }
+    if let Some(address) = registry::address(text) {
+        return Ok(address.connection());
+    }
+    if text.starts_with("scpi:") {
+        return Address::parse(text, 0).map(|a| a.connection());
+    }
+    // Parsed without a port, a host alone has port 0.
+    match Address::parse(text, 0)? {
+        Address::Tcp { host, port: 0 } => Ok(Address::Lan { host }.connection()),
+        other => Ok(other.connection()),
     }
 }
 
@@ -117,5 +191,73 @@ impl DeviceStore for NoFolder {
 
     fn remove(&mut self, _: &str) -> scope::Result<()> {
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ownoscope_instruments::scope::Identity;
+
+    #[test]
+    fn what_is_typed_becomes_a_connection_string() {
+        let t = |text: &str| typed(text).unwrap();
+        assert_eq!(t(""), "scope");
+        assert_eq!(t(" Demo "), "demo");
+        assert_eq!(t("owon-vds:usb:ABC"), "owon-vds:usb:ABC");
+        // A host alone: its transport is tried.
+        assert_eq!(t("192.168.1.5"), "scpi:lan:192.168.1.5");
+        assert_eq!(t("scope.lan"), "scpi:lan:scope.lan");
+        assert_eq!(t("fe80::1"), "scpi:lan:[fe80::1]");
+        // With a port, a raw socket.
+        assert_eq!(t("192.168.1.5:5555"), "scpi:tcp:192.168.1.5:5555");
+        assert_eq!(t("scpi:tcp:host"), "scpi:tcp:host:5025");
+        assert_eq!(t("scpi:vxi11:host"), "scpi:vxi11:host:inst0");
+        assert_eq!(t("TCPIP0::10.0.0.7::hislip0::INSTR"), "scpi:hislip:10.0.0.7:hislip0");
+        assert_eq!(t("/dev/ttyUSB0"), "scpi:serial:/dev/ttyUSB0:9600");
+        assert!(typed("host:port").is_err());
+        assert!(typed("scpi:lan:host:5025").is_err());
+    }
+
+    #[test]
+    fn instruments_on_the_lan_are_listed_those_with_a_driver_first() {
+        let id = |maker: &str, model: &str| Identity {
+            maker: maker.into(),
+            model: model.into(),
+            serial: "1".into(),
+            firmware: String::new(),
+            hardware: String::new(),
+        };
+        let at = |host: &str| Address::Tcp { host: host.into(), port: 5025 };
+        let found = vec![
+            lan::Found {
+                address: at("10.0.0.2"),
+                host: "10.0.0.2".parse().unwrap(),
+                name: None,
+                identity: Some(id("Keysight", "34465A")),
+                how: lan::How::Mdns,
+            },
+            lan::Found {
+                address: at("10.0.0.3"),
+                host: "10.0.0.3".parse().unwrap(),
+                name: Some("bench".into()),
+                identity: None,
+                how: lan::How::Broadcast,
+            },
+            lan::Found {
+                address: at("10.0.0.4"),
+                host: "10.0.0.4".parse().unwrap(),
+                name: None,
+                identity: Some(id(ownoscope_instruments::mock_scpi::MAKER, ownoscope_instruments::mock_scpi::MODEL)),
+                how: lan::How::LxiPage,
+            },
+        ];
+        let listed = on_lan(found);
+        let rows: Vec<(&str, &str, Option<bool>)> =
+            listed.iter().map(|f| (f.connection.as_str(), f.label.as_str(), f.claimed)).collect();
+        assert_eq!(rows[0].0, "scpi:tcp:10.0.0.4:5025");
+        assert_eq!(rows[0].2, Some(true));
+        assert_eq!(rows[1], ("scpi:tcp:10.0.0.2:5025", "Keysight 34465A (mDNS)", Some(false)));
+        assert_eq!(rows[2], ("scpi:tcp:10.0.0.3:5025", "bench (VXI-11 broadcast)", None));
     }
 }
