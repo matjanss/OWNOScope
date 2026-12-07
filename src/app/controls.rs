@@ -96,13 +96,29 @@ fn level_button(ui: &mut Ui, t: &mut TriggerSettings, meas: Option<ChanMeas>) {
     let (name, part) = LEVEL_STEPS[next];
     let hint = tr("Level on the signal, in per cent of its swing from the middle (±100 % at its two levels): \
                    50 %, then 0 % (the middle), then −50 %");
-    if ui.small_button(name).on_hover_text(hint).clicked()
+    // As wide as the widest name, so that the panel keeps its width from press to press.
+    let button = egui::Button::new(name).small().min_size(vec2(level_button_width(ui, t.kind), 0.0));
+    if ui.add(button).on_hover_text(hint).clicked()
         && let Some(m) = meas
     {
         let (low, high) = m.states;
         t.level = (high + low) / 2.0 + part * (high - low) / 2.0;
         ui.data_mut(|d| d.insert_temp(id, (next, t.level)));
     }
+}
+
+/// The width of the level's button: that of its widest name, padding included.
+fn level_button_width(ui: &Ui, kind: TrigKind) -> f32 {
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    let names: &[&str] = match kind {
+        TrigKind::Slope => &["20/80 %"],
+        _ => &LEVEL_STEPS.map(|(n, _)| n),
+    };
+    let widest = names
+        .iter()
+        .map(|n| ui.fonts_mut(|f| f.layout_no_wrap(n.to_string(), font.clone(), Color32::PLACEHOLDER).size().x))
+        .fold(0.0, f32::max);
+    widest + 2.0 * ui.spacing().button_padding.x
 }
 
 /// What the trigger level's button sets, press after press: part of the signal's half
@@ -864,7 +880,6 @@ impl OscApp {
             let channel = st.ch[source];
             let (vd, unit) = (channel.vdiv(), channel.unit());
             let slope = st.trigger.kind == TrigKind::Slope;
-            let button = if slope { 62.0 } else { 42.0 };
             for second in [false, true] {
                 if second && !slope {
                     break;
@@ -876,6 +891,7 @@ impl OscApp {
                     // The second row keeps its sliders under the first.
                     ui.label(word.color(if second { egui::Color32::TRANSPARENT } else { pal.ink2 }));
                     let t = &mut st.trigger;
+                    let button = level_button_width(ui, t.kind);
                     ui.spacing_mut().slider_width = (ui.available_width() - LEVEL_BOX - button - 12.0).max(30.0);
                     let level = if second { &mut t.level2 } else { &mut t.level };
                     ui_kit::slide(ui, level, -5.0 * vd..=5.0 * vd);
@@ -1243,5 +1259,33 @@ mod wheel_tests {
             out.textures_delta.clear();
             assert_eq!(idx, want, "{pointer:?} {scroll}");
         }
+    }
+}
+
+#[cfg(test)]
+mod level_button_tests {
+    use super::*;
+
+    /// "−50 %" is wider than "50 %": the button keeps one width, so the panel does too.
+    #[test]
+    fn the_level_button_keeps_its_width_from_step_to_step() {
+        let ctx = egui::Context::default();
+        let mut t = TriggerSettings::default();
+        let mut widths = vec![];
+        for last in 0..LEVEL_STEPS.len() {
+            let mut width = 0.0;
+            for _ in 0..2 {
+                let mut out = ctx.run_ui(Default::default(), |ui| {
+                    let inner = ui.horizontal(|ui| {
+                        ui.data_mut(|d| d.insert_temp(ui.scope_id().with("level steps"), (last, t.level)));
+                        level_button(ui, &mut t, None);
+                    });
+                    width = inner.response.rect.width();
+                });
+                out.textures_delta.clear();
+            }
+            widths.push(width);
+        }
+        assert!(widths.iter().all(|w| (w - widths[0]).abs() < 0.01 && *w > 0.0), "{widths:?}");
     }
 }
