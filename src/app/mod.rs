@@ -2445,13 +2445,13 @@ mod tests {
         let mut app = OscApp::build(&ctx, s, None);
         app.show_counter = true;
         let started = Instant::now();
-        while app.counter.counter.total().is_none_or(|t| t.captures < 3) {
+        while app.counter.counted.counter.total().is_none_or(|t| t.captures < 3) {
             assert!(started.elapsed().as_secs() < 20, "no reading");
             let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
             output.textures_delta.clear();
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
-        let t = app.counter.counter.total().unwrap();
+        let t = app.counter.counted.counter.total().unwrap();
         assert!((t.hz - 1000.0).abs() < 1.0, "{t:?}");
         app.close();
     }
