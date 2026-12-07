@@ -40,55 +40,9 @@ Phase 6 is tested over a real network as well: our own SCPI server (`--scpi
 test machines"), reached from this computer.
 
 Runs 43 to 57 (the layered rebuild, phases 0 to 6) are done (DONE.md), and so are runs
-58 and 59. Phase 7 waits for a second scope (ARCHITECTURE.md). Whether `multi` goes into
-`main` is the user's to say; until then runs 58 and on are done on `multi` too.
-
-### Run 60: what the window shows, the wheel, and moving about the history
-Picked from the Backlog on 2026-12-07 (Claude's pick, at the user's request). The
-"discuss first" items carry a recommendation; per the standing rule it is taken unless
-the user says otherwise at the start of the run.
-- [x] Parts of the window shown or hidden, all in one place and alike: one "Show" group
-      (switches, `ui_kit::toggle_row`) in the Display settings, kept in the settings,
-      also in the View menu if there is one. Recommended parts: the measurements panel
-      below the screen, the readout at the mouse pointer, the scrollback strip, the
-      toolbar and the inspector (hiding the inspector gives the screen the room). A
-      look through the window during the run may add others; keyboard and menus stay
-      the way back to anything hidden
-- [x] Scrollback: both options. "Hide the strip" is the switch above (still kept and
-      gapless, PgUp/PgDn and the search still work). "Scrollback off" (Display
-      settings, `Command::Scrollback(false)`): nothing kept, no gapless reading, the
-      strip and its shortcuts gone, the capture history (`recent.rs`) still there.
-      Docs say what each leaves working
-- [x] Roll mode in Auto with the scrollback off (from "To check later"): recommended:
-      keep nothing more; the manual says that looking back at a roll trace needs the
-      scrollback on, and the strip offers to switch it on when the trace rolls
-- [x] Mouse wheel on the screen: today it changes time/div (`screen.rs`). Recommended:
-      plain wheel time/div as now; Shift + wheel volts/div of the channel nearest the
-      pointer (the selected one if no trace is near); Ctrl/Cmd + wheel moves the trigger
-      position (or zooms the strip when over it, as now). Views keep their own wheel.
-      Listed in the shortcuts help (F1) and the manual
-- [x] Moving about the history, thought through and written down in the manual first
-      (one page saying what can be done: captures, the strip, zoom, search, live),
-      then the keys: PgUp / PgDn a capture back / forward as now; Shift + PgUp / PgDn
-      a screen's width back / forward in the scrollback; End to the oldest sample kept,
-      Home back to live (as the user wrote them); Esc also back to live. In the F1
-      help
-- [x] Views in windows of their own: "always on top" (`egui::WindowLevel::AlwaysOnTop`)
-      as a switch in a settings icon at the view window's top left (the corner popup
-      of `corner.rs`), kept per view
-
-Left for later runs: probe compensation from the harmonics (an analysis run of its
-own), the macOS "Window" menu (needs native menus and a Mac to try), updating itself,
-and the brainstorm items.
-
-Virtual machines for trying packages may be downloaded (Ubuntu, Fedora); give them little
-memory, as the FreeBSD one has (see "FreeBSD notes"), or the computer runs out. The
-Ubuntu and Fedora images (`~/.cache/ownoscope-vms/`, 1.4 GB) are kept for testing SCPI
-over a real network in phase 6; `target/` may be deleted if wanted.
-
-A bug that turns out to be a single freak occurrence is closed, not chased: move it to
-"Closed without a fix" in DONE.md. If it comes back, it gets a new item (decided
-2026-12-02).
+58 to 60: no run is planned yet; the next one is put together from the Backlog. Phase 7
+waits for a second scope (ARCHITECTURE.md). Whether `multi` goes into `main` is the
+user's to say; until then runs 58 and on are done on `multi` too.
 
 ## Blocked
 Not to be built, and not part of "the next run", until the user says there is a valid

@@ -73,6 +73,11 @@ reports are welcome in the [issue tracker](https://github.com/matjanss/OWNOScope
 | --- | --- |
 | [Choosing the scope](overview.md#the-status-pill) | One scope picked by its connection string opened, and another serial number refused. Noticing a scope being plugged in **not yet tried by unplugging it**; never tried with two scopes |
 | [Scrollback](features/history-testing.md#scrollback) | Reading without gaps checked with the test generator at 5, 20 and 200 ms/div and 1 s/div. Dragging the strip tried with simulated input only, and not run long enough to fill its memory with the scope |
+| [What the scrollback keeps](features/history-testing.md#what-is-kept) (everything, captures only, nothing) | Checked by automated tests (also that nothing is put on the timeline at all); the scrollback and roll bench cases passed with the scope keeping everything |
+| [Moving about the scrollback](features/history-testing.md#moving-about) with the keys (Shift+PgUp/PgDn, End, Home, Esc) | Checked by automated tests on the demo signal; not yet tried by hand |
+| [Parts of the window hidden](overview.md#showing-less) | The window checked by automated tests with every part hidden; the preferences page looked at in a picture |
+| [The mouse wheel with Shift and Ctrl](overview.md#mouse) | Checked by automated tests with simulated wheel events; not yet with a real mouse or touchpad |
+| [Always on top](overview.md#windows-of-their-own) | Checked by automated tests (the pin's switch). **Not seen working**: this computer runs Wayland, where it cannot work. Not tried on macOS, Windows or X11 |
 | [Zooming the scrollback strip on a stretch](features/history-testing.md#scrollback) | Checked by automated tests; picking the stretch by dragging not yet tried by hand |
 | [Search over the scrollback](features/history-testing.md#search) | Checked by automated tests; not yet searched by hand over a long recording with the scope |
 | [Searching decoded frames](features/history-testing.md#decoded-frames) | With the scope and the test generator: a UART byte over a continuous recording and an I2C address in captures. The other decoders over stretches by automated tests of the protocol trigger and UART only |

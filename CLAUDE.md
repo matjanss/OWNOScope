@@ -228,7 +228,8 @@ workspace's root (`vds1022::blocks::data`).
 - `updates.rs` the latest release number on GitHub, `app/update_notice.rs` the
   first-start question and the notice (only after the user agreed; nothing is
   downloaded)
-- `app/` window: `screen.rs` plot, `panes.rs` how a split screen is shared out,
+- `app/` window: `screen.rs` plot (and the wheel over it), `layout.rs` the parts of
+  the window that can be hidden, `panes.rs` how a split screen is shared out,
   `controls.rs` side panel, `corner.rs` (the icons and popups of settings in the
   corners of the screen and views; `OWNOSCOPE_POPUP=name` opens one for a picture),
   `spectrum_settings.rs`, `readouts.rs`, `decoding.rs`, `toolbar.rs`, `display.rs`,
@@ -236,7 +237,7 @@ workspace's root (`vds1022::blocks::data`).
   `search_window.rs`, `mask_window.rs`, `logger_window.rs`, `spectrogram_window.rs`,
   `eye_window.rs`, `jitter_window.rs`, `power_window.rs`, `tool_window.rs` (views as
   system windows drawn by themselves, reaching the program through the `Shell`'s lock;
-  inside the main window in tests), `spectrum_cache.rs`, `theme.rs` (dark and light
+  inside the main window in tests; their pin keeps one on top, which Wayland ignores), `spectrum_cache.rs`, `theme.rs` (dark and light
   palettes, settings window; draw colours come from here)
 - `lang.rs` German and French (`assets/lang/`): every text the window shows goes
   through `tr` or `fill(tr("… {} …"), …)` and needs a line in both files

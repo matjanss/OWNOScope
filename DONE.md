@@ -3,6 +3,46 @@
 Finished runs and items, moved here from [TODO.md](TODO.md), which explains the tags.
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 
+## Run 60: what the window shows, the wheel, and moving about the history (2026-12-07, branch `feature/run60`, merged into `multi`)
+Picked from the Backlog by Claude at the user's request; the recommendations taken.
+Found on the way: the old scrollback switch only turned the gapless reading off (captures
+were still kept), so "off" became a third choice, **Nothing**, which feeds the timeline
+nothing (`Command::KeepCaptures` in the core). The parts that can be hidden are the
+inspector, the tool rail, the measurements, the strip and the pointer readout; the top
+bar stays. The view windows' setting is a pin at their top left (a toggle, no popup);
+Wayland has no "always on top" for programs (winit ignores it), so there it is greyed
+and points to the window's own menu. Ctrl+wheel moves the trigger point a fifth of a
+division a notch; the wheel is read from egui's raw events, which keep Shift and Ctrl.
+- [x] Parts of the window shown or hidden, all in one place and alike: one "Show" group
+      (switches, `ui_kit::toggle_row`) in the Display settings, kept in the settings,
+      also in the View menu if there is one. Recommended parts: the measurements panel
+      below the screen, the readout at the mouse pointer, the scrollback strip, the
+      toolbar and the inspector (hiding the inspector gives the screen the room). A
+      look through the window during the run may add others; keyboard and menus stay
+      the way back to anything hidden
+- [x] Scrollback: both options. "Hide the strip" is the switch above (still kept and
+      gapless, PgUp/PgDn and the search still work). "Scrollback off" (Display
+      settings, `Command::Scrollback(false)`): nothing kept, no gapless reading, the
+      strip and its shortcuts gone, the capture history (`recent.rs`) still there.
+      Docs say what each leaves working
+- [x] Roll mode in Auto with the scrollback off (from "To check later"): recommended:
+      keep nothing more; the manual says that looking back at a roll trace needs the
+      scrollback on, and the strip offers to switch it on when the trace rolls
+- [x] Mouse wheel on the screen: today it changes time/div (`screen.rs`). Recommended:
+      plain wheel time/div as now; Shift + wheel volts/div of the channel nearest the
+      pointer (the selected one if no trace is near); Ctrl/Cmd + wheel moves the trigger
+      position (or zooms the strip when over it, as now). Views keep their own wheel.
+      Listed in the shortcuts help (F1) and the manual
+- [x] Moving about the history, thought through and written down in the manual first
+      (one page saying what can be done: captures, the strip, zoom, search, live),
+      then the keys: PgUp / PgDn a capture back / forward as now; Shift + PgUp / PgDn
+      a screen's width back / forward in the scrollback; End to the oldest sample kept,
+      Home back to live (as the user wrote them); Esc also back to live. In the F1
+      help
+- [x] Views in windows of their own: "always on top" (`egui::WindowLevel::AlwaysOnTop`)
+      as a switch in a settings icon at the view window's top left (the corner popup
+      of `corner.rs`), kept per view
+
 ## Run 59: USBTMC in the source picker, and backlog items needing no input (2026-12-07, branch `feature/run59`, merged into `multi`)
 Chosen at the start (recommended and taken): USBTMC instruments are asked `*IDN?` once
 when plugged in, only by a plain claim (Linux's `usbtmc` driver is never detached to
