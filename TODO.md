@@ -58,6 +58,83 @@ spoil the factory values.
 ## Backlog
 Not in a run. The user picks from here (2026-12-04).
 
+### Auto ranging bugs (reported by the user with a video, 2026-12-07)
+Video of the reported behaviour: https://youtu.be/CD1GEzHWRrs (clearest around 0:40:
+signal removed → range stays at 2 V/div instead of becoming more sensitive; signal
+reapplied → downranges to 100 mV/div, overloads, recovers through a few seconds of
+increasing ranges and a different final offset each time the test is repeated).
+
+- [ ] **Bug:** `crates/core/src/autorange.rs`'s `fit()` always recentres `offset_div`
+      from `(low + high) / 2` of whatever capture it is given ("as near to where it
+      was as possible"). During an overload the captured `low`/`high` are clamped at
+      the *current* range's ADC rails, not the signal's true extremes, so `middle` is
+      a biased guess that depends on which slice of the signal happened to still be
+      in range — a different slice each time the clipped-escape path (`fit()` called
+      again from the `clipped` branch of `frame()`, widening by up to two ranges a
+      frame) runs, which is why the final offset is not reproducible. The same
+      mechanism, gentler, explains a sine's offset "floating" even with no clipping:
+      the zoom-in branch feeds `fit()` the `seen.low`/`seen.high` accumulated over the
+      last settle window (`SMALL_FOR`/`SMALL_CAPTURES`), which shifts a little from
+      window to window. Fix to build, per the user: stop recentring on every range
+      change — only move `offset_div` when the signal would otherwise go off screen
+      at the chosen range, and leave it exactly where the operator set it the rest of
+      the time.
+- [ ] **Bug:** a channel whose swing stays under `SMALLEST_SIGNAL` (30 mV at the
+      input) is left exactly where it was — the `swing >= SMALLEST_SIGNAL *
+      ch.scale()` guard in `frame()` is a hard veto, not "wait and see". Reported:
+      turning a signal off leaves the range at whatever it was (1–2 V/div); most
+      scopes instead autorange down to the most sensitive range on a quiet input, to
+      show the noise floor. Needs a decision with the user on the wanted behaviour
+      before building it (the guard also exists on purpose, to stop idle-channel
+      noise from being chased — simply removing it would reintroduce that).
+- [ ] **Bug:** the zoom-in decision's `seen.low`/`seen.high` only ever grow
+      (`.min()`/`.max()`) within a `SMALL_CAPTURES`/`SMALL_FOR` window and reset only
+      once a full window completes, so the decision always uses the largest swing
+      seen anywhere in that window, never the signal's current size. For a
+      continuously shrinking signal (reported: a sine turned down by hand) this
+      delays downranging well past the point the `TOO_SMALL` (2.5-division)
+      threshold alone suggests, because an older/larger reading keeps "poisoning"
+      each window's decision. Worth trying a trailing estimate instead of a monotone
+      union within the window.
+- [ ] Low priority, same family: the clipped-escape path can take several
+      overloaded frames to reach a safe range when a signal reappears much larger
+      than the current (too-fine) range, each of those frames also feeding `fit()`'s
+      centring math (see the first bug above). Fixing the offset bug removes most of
+      the visible symptom; escalating harder in one step (straight to the range the
+      clipped span implies, rather than always +2) is a smaller follow-up worth
+      trying once the offset fix is in and tried on hardware.
+
+### Ideas from dekajoule's OOS (code review, 2026-12-07; see "Reference: dekajoule's
+OOS" near the end of this file)
+- [ ] SW: `crates/core/src/measure.rs`'s period/frequency (built from `up.len() >= 2`
+      rising edges, then a plain average of their spacing) accepts a period from as
+      few as two edges and never checks that the gaps between edges actually agree
+      with each other. A noisy, jittery or genuinely non-periodic signal (two mixed
+      tones, a burst, a near-threshold amplitude) can still produce a plausible-
+      looking averaged period. OOS's equivalent (`periodic()`, `oos-ui`'s
+      `wave/levels.rs`) requires at least 3 edges and rejects the reading unless
+      `max_gap <= min_gap * 1.3 + 1`. The same kind of steadiness gate here would make
+      `autoset.rs`'s `Phase::Search` (which reads this same period to pick a
+      timebase) less likely to lock onto a bogus one, and would make the
+      frequency/period/duty-cycle readouts elsewhere in the app more honest about
+      when they do not actually know the period
+- [ ] SW: `crates/core/src/persistence.rs`'s `Raster::count()` walks every row a span
+      covers to add or remove a hit (`for row in s.low..=s.high`), up to 400 writes
+      for one column of one capture with a steep (near-full-height) edge. OOS's
+      renderer (`dsp/src/columns/fold.rs`) uses a difference-array trick instead:
+      write `+weight` at a span's top row and `-weight` just past its bottom (two
+      writes, whatever the span's height), batch many captures' worth of these, then
+      do one cumulative-sum sweep per column to get the actual pixel counts. Worth
+      adopting for `Raster::count`/`expire` if persistence or colour-grading ever
+      shows a real cost at high capture rates; not urgent at today's 5000-sample
+      record depth and capture rates, but a clean, self-contained change
+- [ ] SW, low priority: a live "captures a second" / "% of the time captured"
+      readout while running free, the way OOS's top bar shows it
+      (`ui/src/ui/capture_rate.rs`: counts frames reaching the screen over at least a
+      second, and the record span's share of that). Nothing like it exists here
+      today. Small, and would give real numbers the next time capture throughput is
+      in question
+
 ### Ideas
 - [ ] A `visa` transport that loads an installed VISA library (NI-VISA, Keysight IO
       Libraries) at run time: on Windows the only way to instruments that keep their
@@ -208,6 +285,31 @@ Where to look:
 
 Left out on purpose: transfer from other makes of scope, and the VDS2052 (this program
 is for the VDS1022).
+
+## Reference: dekajoule's OOS
+github.com/dekajoule/oos (checked 2026-12-07). An experimental OS for the Rigol
+DHO800/DHO900 scopes: replaces the stock software with a Linux 6.12 kernel and a new
+scope application in Rust, including a platform-independent `dsp` crate of pure signal
+processing (edges, triggers, measurements, spectrum, protocol decoders) and a UI crate
+with the rendering pipeline. License **GPL-2.0-or-later**, ours is MIT: use it to learn
+and write our own code; do not copy code. Different hardware target (Rigol, not OWON),
+but its auto set-up, measurement and rendering code reads as mature and is worth
+comparing against ours from time to time.
+
+Where to look (for the items in the Backlog above and later comparisons):
+- `dsp/src/lib.rs`: the crate's own index of what each module does
+- `ui/src/wave/levels.rs`: `periodic()`, `mid_level()`, `flat_noise()`, the auto set-up
+  built on them (`autoset`, `place`)
+- `ui/src/ui/autoset.rs`: the hardware auto set-up state machine (fast-to-slow
+  timebase search, the fixed timebase used for levels, settle/give-up timing)
+- `dsp/src/columns.rs`, `dsp/src/columns/fold.rs`: the renderer's per-pixel-column
+  min/max projection straight from ADC codes, and the difference-array fold used for
+  persistence/colour-grading
+- `dsp/src/kernels.rs`: the `Kernels` table pattern for hot per-sample loops (a
+  portable reference implementation, a board fills in faster versions, held to the
+  reference by a test)
+- `ui/src/ui/capture_rate.rs`: the waveforms-a-second / duty-cycle readout in the top
+  bar
 
 ## Later (decided 2026-12-06)
 Other makes of scope as live scopes. Decided 2026-12-01 not to (ngscopeclient covers
