@@ -40,29 +40,27 @@ Phase 6 is tested over a real network as well: our own SCPI server (`--scpi
 test machines"), reached from this computer.
 
 Runs 43 to 57 (the layered rebuild, phases 0 to 6) are done (DONE.md), and so are runs
-58 to 61: no run is planned yet; the next one is put together from the Backlog. Phase 7
-waits for a second scope (ARCHITECTURE.md). `multi` went into `main` on 2026-12-07;
-release 0.6.0 follows once the user has tried it.
+58 to 61. Phase 7 waits for a second scope (ARCHITECTURE.md). `multi` went into `main`
+on 2026-12-07 and release 0.6.0 followed (2026-12-08).
 
-## Blocked
-Not to be built, and not part of "the next run", until the user says there is a valid
-reason (decided 2026-11-30).
-
-### Run 17: writing calibration data to the scope (USB)
-Calibration is applied on the fly from the files in the user folder, so nothing needs to
-be written. It would be the only thing that writes the scope's flash, and a mistake could
-spoil the factory values.
-- [ ] Writing calibration data to the scope (§14; reading it from flash already works;
-      a mistake could spoil the factory values)
-
-## Backlog
-Not in a run. The user picks from here (2026-12-04).
-
-### Auto ranging bugs (reported by the user with a video, 2026-12-07)
-Video of the reported behaviour: https://youtu.be/CD1GEzHWRrs (clearest around 0:40:
-signal removed → range stays at 2 V/div instead of becoming more sensitive; signal
-reapplied → downranges to 100 mV/div, overloads, recovers through a few seconds of
-increasing ranges and a different final offset each time the test is repeated).
+### Run 62: auto ranging, and a lighter link for big captures
+Picked from the Backlog by Claude (2026-12-08) at the user's request. Recommended
+choices, taken unless the user says otherwise:
+- Auto ranging first: reported by the user with a video, wrong on the scope today, and
+  the fixes are small and testable (`crates/core/src/autorange.rs`). Try it on the
+  scope with the generator (a sine turned down and up, a signal removed and applied).
+  Bugs 1 and 3 and the follow-up as written; for bug 2 the recommendation is: a channel
+  that has stayed quiet (under the smallest signal) for several seconds goes to the most
+  sensitive range once, to show its noise floor, and stays there (the idle-channel
+  guard of auto set is separate and stays); it is left alone again once the user sets
+  its range by hand
+- `receive()` in `link/stream.rs`: small and self-contained, and written right while the
+  networked instruments are fresh; no change to what the scopes get or send
+- The capture rate also where the strip is hidden: small, from the same wish
+- Left in the Backlog on purpose: the raw-codes `Frame` (foundational but large, touches
+  every consumer: its own run, before a deep-memory driver), the steadiness gate of
+  the period (changes readings: discuss), and everything that needs another scope, a
+  machine or a decision first
 
 - [ ] **Bug:** `crates/core/src/autorange.rs`'s `fit()` always recentres `offset_div`
       from `(low + high) / 2` of whatever capture it is given ("as near to where it
@@ -103,6 +101,53 @@ increasing ranges and a different final offset each time the test is repeated).
       the visible symptom; escalating harder in one step (straight to the range the
       clipped span implies, rather than always +2) is a smaller follow-up worth
       trying once the offset fix is in and tried on hardware.
+- [ ] **High priority, foundational.** `crates/instruments/src/link/stream.rs`'s
+      `receive()` does more full-buffer copying than a multi-megabyte capture over
+      LAN/USBTMC should cost: it reads in fixed 4096-byte chunks
+      (`let mut chunk = [0u8; 4096]`) — thousands of `read()` syscalls for a
+      multi-megabyte block where a handful at 64 KB-256 KB would do; it never
+      `reserve()`s `self.received` against the length the IEEE-488.2 block header
+      already declares (`#<n><length>`), so the buffer grows only through `Vec`'s own
+      amortised doubling as the chunks dribble in; and once a message is complete,
+      `self.received.drain(..=end).collect()` both shifts any trailing bytes down in
+      place *and* copies the whole message into a brand-new `Vec` — a full extra copy
+      of the entire capture, every time. (The terminator scan in `ends()` is fine as
+      it stands — once it sees the block header it jumps the scan cursor forward by
+      the declared length in one step rather than walking the payload byte by byte,
+      so it is not the quadratic cost it might look like.) None of this matters at
+      today's ~10 KB VDS1022 captures; at tens of megabytes per capture it is real,
+      avoidable memory bandwidth, and this is exactly the part of the stack being
+      written right now for the networked instruments (phase 6), so worth getting
+      right while it is being touched rather than retrofitted onto a working SCPI
+      scope driver later.
+- [ ] SW, low priority: a live "captures a second" / "% of the time captured"
+      readout while running free, the way OOS's top bar shows it
+      (`ui/src/ui/capture_rate.rs`: counts frames reaching the screen over at least a
+      second, and the record span's share of that). Note (checked 2026-12-08): the
+      scrollback strip already shows it ("38.6 captures a second, 16 % of the time
+      seen", `src/app/timeline_bar.rs`); what is missing is only a place for it when
+      the strip is hidden or the scrollback keeps nothing
+
+## Blocked
+Not to be built, and not part of "the next run", until the user says there is a valid
+reason (decided 2026-11-30).
+
+### Run 17: writing calibration data to the scope (USB)
+Calibration is applied on the fly from the files in the user folder, so nothing needs to
+be written. It would be the only thing that writes the scope's flash, and a mistake could
+spoil the factory values.
+- [ ] Writing calibration data to the scope (§14; reading it from flash already works;
+      a mistake could spoil the factory values)
+
+## Backlog
+Not in a run. The user picks from here (2026-12-04).
+
+### Auto ranging bugs (reported by the user with a video, 2026-12-07)
+Video of the reported behaviour: https://youtu.be/CD1GEzHWRrs (clearest around 0:40:
+signal removed → range stays at 2 V/div instead of becoming more sensitive; signal
+reapplied → downranges to 100 mV/div, overloads, recovers through a few seconds of
+increasing ranges and a different final offset each time the test is repeated).
+
 
 ### Performance for deep memory and networked scopes (discussed 2026-12-07; not placed
 in a run; towards an "industrial spec" the open system in ARCHITECTURE.md's phase 7
@@ -149,25 +194,6 @@ everything downstream (`Frame`, measure, decode, export) is built on top of them
       but at deep memory and high capture rates it's allocator churn worth avoiding
       the same way — have `volts_in` write into a buffer handed back by a small pool
       instead of a fresh `Vec` every time.
-- [ ] **High priority, foundational.** `crates/instruments/src/link/stream.rs`'s
-      `receive()` does more full-buffer copying than a multi-megabyte capture over
-      LAN/USBTMC should cost: it reads in fixed 4096-byte chunks
-      (`let mut chunk = [0u8; 4096]`) — thousands of `read()` syscalls for a
-      multi-megabyte block where a handful at 64 KB-256 KB would do; it never
-      `reserve()`s `self.received` against the length the IEEE-488.2 block header
-      already declares (`#<n><length>`), so the buffer grows only through `Vec`'s own
-      amortised doubling as the chunks dribble in; and once a message is complete,
-      `self.received.drain(..=end).collect()` both shifts any trailing bytes down in
-      place *and* copies the whole message into a brand-new `Vec` — a full extra copy
-      of the entire capture, every time. (The terminator scan in `ends()` is fine as
-      it stands — once it sees the block header it jumps the scan cursor forward by
-      the declared length in one step rather than walking the payload byte by byte,
-      so it is not the quadratic cost it might look like.) None of this matters at
-      today's ~10 KB VDS1022 captures; at tens of megabytes per capture it is real,
-      avoidable memory bandwidth, and this is exactly the part of the stack being
-      written right now for the networked instruments (phase 6), so worth getting
-      right while it is being touched rather than retrofitted onto a working SCPI
-      scope driver later.
 - [ ] Priority raised from the review below, for the same reason: the persistence
       raster's `for row in s.low..=s.high` fill (next item down) and a full-record
       edge search for trigger refinement (not yet in `softtrig.rs` — check whether a
@@ -202,13 +228,6 @@ OOS" near the end of this file)
       Worth adopting for `Raster::count`/`expire` if persistence or colour-grading
       ever shows a real cost at high capture rates; not urgent at today's 5000-sample
       record depth and capture rates, but a clean, self-contained change
-- [ ] SW, low priority: a live "captures a second" / "% of the time captured"
-      readout while running free, the way OOS's top bar shows it
-      (`ui/src/ui/capture_rate.rs`: counts frames reaching the screen over at least a
-      second, and the record span's share of that). Note (checked 2026-12-08): the
-      scrollback strip already shows it ("38.6 captures a second, 16 % of the time
-      seen", `src/app/timeline_bar.rs`); what is missing is only a place for it when
-      the strip is hidden or the scrollback keeps nothing
 
 ### Equivalent-time folding (idea, not placed in a run; discuss first, 2026-12-07) —
 **high priority among the OOS ideas**
