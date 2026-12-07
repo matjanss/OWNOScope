@@ -46,6 +46,7 @@ mod eye_window;
 mod firmware_dialog;
 mod jitter_window;
 mod keys;
+mod layout;
 mod logger_window;
 mod mask_window;
 mod panes;
@@ -149,6 +150,8 @@ pub struct Saved {
     statistics: bool,
     /// Show the delay measurement below the screen.
     delay_shown: bool,
+    /// The parts of the window shown.
+    parts: layout::Parts,
     /// Plot CH1 against CH2 instead of against time.
     xy: bool,
     zoom: bool,
@@ -315,6 +318,7 @@ impl Default for Saved {
             metrics: Metric::defaults(),
             statistics: false,
             delay_shown: true,
+            parts: Default::default(),
             xy: false,
             zoom: false,
             graph_heights: None,
@@ -1343,16 +1347,18 @@ impl OscApp {
             self.top_bar(ui);
             ui.add_space(2.0);
         });
-        egui::Panel::left("rail").resizable(false).exact_size(52.0).show(ui, |ui| {
-            self.tool_rail(ui);
-        });
+        if self.s.parts.rail {
+            egui::Panel::left("rail").resizable(false).exact_size(52.0).show(ui, |ui| {
+                self.tool_rail(ui);
+            });
+        }
         // The side panel's border is dragged with the same short handle as those
         // between the graphs, in place of egui's line along the whole height.
         let style = ui.style().clone();
         let widgets = &mut ui.style_mut().visuals.widgets;
         (widgets.hovered.fg_stroke, widgets.active.fg_stroke) = (Stroke::NONE, Stroke::NONE);
         // A new name, so that the width an older version saved does not keep it wide.
-        let inspector =
+        let inspector = self.s.parts.inspector.then(|| {
             egui::Panel::right(INSPECTOR).resizable(true).default_size(336.0).min_size(320.0).max_size(700.0).show(
                 ui,
                 |content| {
@@ -1360,7 +1366,8 @@ impl OscApp {
                     content.add_space(4.0);
                     self.inspector(content);
                 },
-            );
+            )
+        });
         ui.set_style(style);
         let side = ui.scope_id().with_salt(egui::IdSalt::new(INSPECTOR)).with("__resize");
         #[cfg(test)]
@@ -1372,7 +1379,9 @@ impl OscApp {
             bottom: 8,
         });
         egui::Panel::bottom("bottom").frame(under).show_separator_line(false).show(ui, |ui| {
-            self.timeline_bar(ui);
+            if self.s.parts.strip {
+                self.timeline_bar(ui);
+            }
             self.bottom_panel(ui);
         });
         // The screen and the views under it are rounded blocks on the window.
@@ -1381,7 +1390,9 @@ impl OscApp {
             self.central(ui);
         });
         // Drawn after the panels, so that the one next to it does not cover it.
-        if ctx.read_response(side).is_some_and(|r| r.hovered() || r.dragged()) {
+        if let Some(inspector) = inspector
+            && ctx.read_response(side).is_some_and(|r| r.hovered() || r.dragged())
+        {
             let edge = inspector.response.rect.left_center();
             views::drag_handle(ui.painter(), edge, true, self.ui_pal().accent);
         }
@@ -1586,6 +1597,13 @@ mod tests {
                 assert!(missing.is_empty(), "missing in {:?}: {missing}", font.family);
             }
         });
+    }
+
+    #[test]
+    fn the_window_draws_and_measures_with_its_parts_hidden() {
+        let parts = layout::Parts { measurements: false, pointer: false, strip: false, inspector: false, rail: false };
+        let app = draw(Saved { parts, ..Default::default() }, [900.0, 560.0]);
+        assert!((app.analysis.meas[0].unwrap().freq.unwrap() - 1000.0).abs() < 5.0);
     }
 
     #[test]

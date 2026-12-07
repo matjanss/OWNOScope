@@ -47,7 +47,7 @@ Runs 43 to 57 (the layered rebuild, phases 0 to 6) are done (DONE.md), and so ar
 Picked from the Backlog on 2026-12-07 (Claude's pick, at the user's request). The
 "discuss first" items carry a recommendation; per the standing rule it is taken unless
 the user says otherwise at the start of the run.
-- [ ] Parts of the window shown or hidden, all in one place and alike: one "Show" group
+- [x] Parts of the window shown or hidden, all in one place and alike: one "Show" group
       (switches, `ui_kit::toggle_row`) in the Display settings, kept in the settings,
       also in the View menu if there is one. Recommended parts: the measurements panel
       below the screen, the readout at the mouse pointer, the scrollback strip, the

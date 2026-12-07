@@ -2301,8 +2301,8 @@ The system's choice
 Le choix du système
 Theme
 Thème
-Theme, accent colour, density, size, language and folder
-Thème, couleur d'accent, densité, taille, langue et dossier
+Theme, accent colour, density, size, language, folder and the parts shown
+Thème, couleur d'accent, densité, taille, langue, dossier et parties affichées
 Tools
 Outils
 Use the system's choice
@@ -2906,3 +2906,39 @@ La valeur en hexadécimal
 
 The character, where it is one
 Le caractère, quand c'en est un
+
+Settings panel
+Panneau des réglages
+
+Channels, timebase and trigger at the right
+Voies, base de temps et déclenchement à droite
+
+Tool icons
+Icônes des outils
+
+The column of tools at the left; the Tools menu has them too
+La colonne d'outils à gauche ; le menu Outils les a aussi
+
+Measurements
+Mesures
+
+The readings and the delay below the screen
+Les mesures et le retard sous l'écran
+
+Scrollback strip
+Bande du retour en arrière
+
+Hidden, the scrollback still keeps what it is set to
+Masquée, le retour en arrière garde toujours ce qui est réglé
+
+Readout at the pointer
+Valeurs au pointeur
+
+Time and levels beside the mouse pointer
+Temps et niveaux à côté du pointeur
+
+The top bar stays: its Tools menu and Settings bring back what is hidden.
+La barre du haut reste : son menu Outils et les Préférences rendent ce qui est masqué.
+
+Parts of the window
+Parties de la fenêtre

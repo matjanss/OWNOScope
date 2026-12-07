@@ -62,6 +62,18 @@ so. In a low window the inspector scrolls.
 Drag the left edge of the inspector to make it wider. Turn the mouse wheel over a
 V/div or time/div control, or over the trigger level, to change it.
 
+### Showing less
+
+**Preferences → Parts of the window**, or **Tools → Show**, hides parts of the window to
+give the screen more room: the settings panel (inspector), the tool icons, the
+measurements, the scrollback strip and the readout at the mouse pointer. The top bar
+always stays, so its **Tools** menu and **Preferences** bring them back; the keyboard
+shortcuts work with the parts hidden. Hiding the scrollback strip does not stop the
+scrollback: it keeps what [it is set to](features/history-testing.md#scrollback), and
+PgUp, PgDn and the search still reach it. A message the program has for you still shows
+under the screen with the measurements hidden. **Preferences → About → Reset the window
+preferences** shows every part again.
+
 ### Windows of their own
 
 The mask test, logger, charge counter, trend, Bode plot, spectrogram, settings and the other tools open

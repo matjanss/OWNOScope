@@ -71,7 +71,7 @@ impl OscApp {
         let moving = matches!(self.drag, Some(Drag::Zoom(_) | Drag::Area(_)));
         // Not in a saved picture of the window, wherever the pointer happens to rest.
         let pointed = resp.hover_pos().filter(|p| !moving && plot.contains(*p));
-        if let Some(p) = pointed.filter(|_| self.screenshot.is_none()) {
+        if let Some(p) = pointed.filter(|_| self.screenshot.is_none() && self.s.parts.pointer) {
             let pane = &panes[panes::at(&panes, p)];
             let t = x_to_t(pane, p.x);
             // How far down from the centre, in divisions.

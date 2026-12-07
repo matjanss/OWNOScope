@@ -114,6 +114,13 @@ impl OscApp {
     /// The card under the screen: the readings, and the delay between edges.
     pub(super) fn bottom_panel(&mut self, ui: &mut Ui) {
         let pal = self.ui_pal();
+        if !self.s.parts.measurements {
+            // Hidden: only a message, when there is one.
+            if let Some(m) = &self.message {
+                ui.add(egui::Label::new(RichText::new(m).color(pal.ink2).size(12.0)).truncate());
+            }
+            return;
+        }
         ui_kit::plain_card(ui, pal, false, 0.0, |ui| {
             ui.spacing_mut().item_spacing.y = 4.0;
             self.measurement_table(ui);
