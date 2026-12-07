@@ -499,6 +499,25 @@ not wait for it.
 
 <!-- added per feature below -->
 
+### A steadier and handier window (run 58, 2026-12-07)
+Tried: tests (keys, translations, the inspector's width), pictures with the demo
+signal and the scope (status pill, jitter and trend windows, logarithmic spectrum).
+Still to be looked at by hand:
+- [ ] The status pill and the time chips at the top right of the screen stay put while
+      the scope runs, stops, waits for the trigger and while scrolling back
+- [ ] Drop-down arrows: the arrow part of a typed box (Probe, volts/div) is easy to hit
+      and lights in the accent colour; the arrow of the other drop-downs lights too
+- [ ] Preferences → Appearance → Sliders "Half speed" and "Fine": the position and
+      level sliders move slower than the pointer; is "Fine" fine enough?
+- [ ] Dragging the offset and trigger markers on the screen steps by 0.1 division
+- [ ] The level button: 50 %, 0 %, −50 % in turn on a square from the generator; the
+      meaning chosen (per cent of the half swing from the middle) is what was wanted
+- [ ] Ctrl+PgUp / PgDn, Ctrl+1 / 2, Ctrl+← → on the scope; on macOS with ⌘
+- [ ] The counter lines in the jitter and trend windows with the generator's square
+      at a timebase with several periods on screen
+- [ ] Spectrum: the logarithmic axis on a sweep; the quality box dragged aside, kept
+      after a restart, a double click puts it back
+
 ### Scopes on the network from the window (run 57, 2026-12-07)
 Tried: see the table above. Still unverified, for want of an instrument on the LAN:
 - [ ] Preferences → Scope connection → Search the LAN with a real LXI instrument on

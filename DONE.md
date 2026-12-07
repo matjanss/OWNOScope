@@ -3,6 +3,35 @@
 Finished runs and items, moved here from [TODO.md](TODO.md), which explains the tags.
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 
+## Run 58: steadier and handier window (2026-12-07, branch `feature/run58-window`, merged into `multi`)
+Chosen at the start (recommended and taken): the status pill as wide as the longest
+text its source shows (kept per source, never narrower); the arrow of a typed box
+24 points wide and lit in the accent colour (`pick` and `choose` already open from the
+whole box); slider speed in Preferences → Appearance → Sliders (follow the pointer,
+half speed, fine: then the knob moves by part of the pointer's movement and a click no
+longer jumps it); the level button's steps are per cent of the signal's half swing
+from its middle (50 % is three quarters of the way up, 0 % the middle, −50 % a
+quarter); Ctrl+← → move the trigger position only without time cursors (they keep
+those keys otherwise); the counter lines in jitter and trend count over 1 s; on a
+logarithmic axis the spectrum is not dragged sideways.
+- [x] The status pill one fixed width (that of its longest text), the text centred in
+      it; the notices on the screen and other texts that change keep their place
+      (fixed widths or padding where they move about)
+- [x] Drop-down boxes easier to open: a larger target than the bare arrow
+      (`ui_kit::type_or_pick`, `pick`, `choose`), and the arrow's hover colour the
+      theme's highlight colour
+- [x] Offset and trigger markers on the screen dragged in steps of 0.1 instead of
+      0.01; Preferences: how sensitive sliders are (some find them too sensitive)
+- [x] The trigger level's 50 % button: each press goes on to the next of 50 % → 0 %
+      → −50 % → 50 %; back to 50 % once the level is changed by hand
+- [x] Keyboard shortcuts for the trigger: Ctrl+PgUp / Ctrl+PgDn the level, Ctrl+1,
+      Ctrl+2 (3, 4 … where a scope has them) the source, Ctrl+← / Ctrl+→ the
+      position; listed in the manual's keyboard table
+- [x] A frequency counter in the jitter view and the trend view
+- [x] FFT window: a logarithmic frequency axis as a setting in its corner popup (off
+      by default; the spectrogram has one, `crates/core/src/surface.rs`); the box of
+      readings (SINAD, THD …) dragged out of the way, its place kept
+
 ## Run 57: connecting to a network instrument from the window, phase 6 (2026-12-07, branch `feature/run57-network-window`, merged into `multi`)
 Chosen at the start (recommended and taken, as the user asked on 2026-12-07): one
 box to type into or pick from (`ui_kit::type_or_pick`) with the scopes found and the

@@ -173,16 +173,17 @@ impl OscApp {
             Status::Connected(info) => {
                 // The rate the scope took, which may not be the one asked for.
                 let rate = self.frame.as_ref().map_or(self.sample_rate(), |f| 1.0 / f.dt);
-                let mut more = vec![fmt_si(rate, "S/s")];
+                // Numbers padded, so that the words around them stay put.
+                let mut more = vec![crate::settings::fmt_steady(rate, "S/s")];
                 if let Some(d) = self.frame.as_ref().and_then(|f| f.ch.iter().flatten().next()) {
-                    more.push(format!("{:.1} kpts", d.len() as f64 / 1000.0));
+                    more.push(format!("{:>5.1} kpts", d.len() as f64 / 1000.0));
                 }
                 // An instrument on a slow network or line: the time each capture takes.
                 // Only in Auto mode: otherwise the wait may be for the trigger.
                 let by_messages = self.core().device().is_some_and(|d| d.starts_with("scpi:"));
                 let auto = self.st().trigger.mode == TrigMode::Auto && self.st().running;
                 if by_messages && auto && self.capture_every >= 1.0 {
-                    more.push(fill(tr("slow: {} s per capture"), &[&format!("{:.1}", self.capture_every)]));
+                    more.push(fill(tr("slow: {} s per capture"), &[&format!("{:>4.1}", self.capture_every)]));
                 } else {
                     more.push(format!("{:>2.0} fps", self.fps));
                 }
@@ -222,22 +223,41 @@ impl OscApp {
         }
         let words = std::iter::once(main.clone()).chain(more.iter().cloned()).collect::<Vec<_>>().join("  ");
         let colour = if matches!(status, Status::Error(_)) { pal.error } else { pal.ink };
-        let mut job = egui::text::LayoutJob::default();
         let font = egui::FontId::monospace(12.0);
-        job.append(&main, 0.0, egui::TextFormat::simple(font.clone(), colour));
-        for m in &more {
-            job.append(m, 12.0, egui::TextFormat::simple(font.clone(), pal.ink2));
-        }
+        let layout = |main: &str, more: &[String], wrap: f32| {
+            let mut job = egui::text::LayoutJob::default();
+            job.append(main, 0.0, egui::TextFormat::simple(font.clone(), colour));
+            for m in more {
+                job.append(m, 12.0, egui::TextFormat::simple(font.clone(), pal.ink2));
+            }
+            job.wrap = egui::text::TextWrapping::truncate_at_width(wrap);
+            ui.painter().layout_job(job)
+        };
         // Dot and margins take 38 points; a longer text is cut off.
-        job.wrap = egui::text::TextWrapping::truncate_at_width((room.width() - 38.0).max(10.0));
-        let galley = ui.painter().layout_job(job);
-        let width = galley.size().x + 38.0;
+        let most = (room.width() - 38.0).max(10.0);
+        let galley = layout(&main, &more, most);
+        // One width, that of the longest text this source has shown or will show
+        // while it runs, so that the pill does not change size with what it says.
+        let key = format!("{:?}", self.st().source);
+        if self.pill_width.0 != key {
+            self.pill_width = (key, 0.0);
+        }
+        let steady = [tr("Waiting for {}"), tr("Looking for the scope…")]
+            .iter()
+            .map(|t| fill(t, &[&tr("software trigger")]))
+            .map(|t| layout(&t, &more, most).size().x)
+            .fold(galley.size().x, f32::max);
+        self.pill_width.1 = self.pill_width.1.max(steady);
+        let text = self.pill_width.1.min(most);
+        let width = text + 38.0;
         let left = (middle - width / 2.0).min(room.right() - width).max(room.left());
         let pill = egui::Rect::from_min_size(egui::pos2(left, room.center().y - 14.0), vec2(width, 28.0));
         let painter = ui.painter();
         painter.rect(pill, 14.0, pal.well, egui::Stroke::new(1.0, pal.line), egui::StrokeKind::Inside);
         painter.circle_filled(egui::pos2(pill.left() + 16.0, pill.center().y), 3.5, dot);
-        painter.galley(egui::pos2(pill.left() + 26.0, pill.center().y - galley.size().y / 2.0), galley, colour);
+        // The text centred in what the dot leaves.
+        let x = pill.left() + 26.0 + (text - galley.size().x) / 2.0;
+        painter.galley(egui::pos2(x, pill.center().y - galley.size().y / 2.0), galley, colour);
         response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &words));
         if !tip.is_empty() && response.hover_pos().is_some_and(|p| pill.contains(p)) {
             response.on_hover_text(tip);

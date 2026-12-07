@@ -469,11 +469,48 @@ pub(super) fn slider(
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
         ui.spacing_mut().slider_width = (ui.available_width() - width - 8.0).clamp(30.0, 220.0);
-        let slider = ui.add(egui::Slider::new(number, range).show_value(false));
+        let slider = slide(ui, number, range);
         let boxed = value_box(ui, width, value(number));
         slider.union(boxed)
     })
     .inner
+}
+
+/// Where the window keeps how far a slider's knob moves for the pointer's movement.
+fn feel_id() -> egui::Id {
+    egui::Id::unique("ui_kit::slider_feel")
+}
+
+/// Sets how far a slider's knob moves for the pointer's movement: 1 follows the
+/// pointer, less moves it by that part of the pointer's movement (the preference).
+pub(super) fn set_slider_feel(ctx: &egui::Context, factor: f64) {
+    ctx.data_mut(|d| d.insert_temp(feel_id(), factor));
+}
+
+/// A slider over `range` without its value, of the style's slider width. Slowed down
+/// as `set_slider_feel` says: then the knob is not put where the pointer goes down,
+/// but moved by part of how far it then goes.
+pub(super) fn slide(ui: &mut Ui, number: &mut f64, range: std::ops::RangeInclusive<f64>) -> Response {
+    let before = *number;
+    let mut response = ui.add(egui::Slider::new(number, range.clone()).show_value(false));
+    let factor = ui.ctx().data(|d| d.get_temp::<f64>(feel_id())).unwrap_or(1.0);
+    if factor < 1.0 {
+        let start_id = response.id.with("feel");
+        if response.is_pointer_button_down_on() {
+            let start = ui.data_mut(|d| *d.get_temp_mut_or(start_id, before));
+            let moved = ui.input(|i| i.pointer.interact_pos().zip(i.pointer.press_origin()).map(|(p, o)| p.x - o.x));
+            let span = range.end() - range.start();
+            let width = response.rect.width().max(1.0) as f64;
+            let new = (start + moved.unwrap_or(0.0) as f64 / width * span * factor).clamp(*range.start(), *range.end());
+            *number = new;
+            if new != before {
+                response.mark_changed();
+            }
+        } else {
+            ui.data_mut(|d| d.remove::<f64>(start_id));
+        }
+    }
+    response
 }
 
 /// A list this long gets a box to search it.
@@ -627,6 +664,11 @@ fn text_size(ui: &Ui) -> f32 {
     style.override_font_id.as_ref().map_or_else(|| egui::TextStyle::Button.resolve(style).size, |f| f.size)
 }
 
+/// The theme's highlight colour, for what the pointer is on.
+fn highlight(ui: &Ui) -> Color32 {
+    ui.visuals().selection.stroke.color
+}
+
 /// A button of `width` with its text and a down arrow in the middle, that opens a list of
 /// choices. A long text gets smaller before it loses the end.
 pub(super) fn choice_button(ui: &mut Ui, width: f32, text: &str) -> Response {
@@ -638,15 +680,19 @@ pub(super) fn choice_button(ui: &mut Ui, width: f32, text: &str) -> Response {
     while size > 11.0 && wide(size) + ARROW + 6.0 > width {
         size -= 0.5;
     }
-    let mut job = egui::text::LayoutJob::default();
-    job.append(text, 0.0, egui::TextFormat::simple(FontId::proportional(size), ink));
-    let gap = if text.is_empty() { 0.0 } else { 3.0 };
-    let mut format = egui::TextFormat::simple(arrow, ink);
-    format.valign = egui::Align::Center;
-    job.append(icons::CARET_DOWN, gap, format);
     let response = ui
         .scope(|ui| {
             ui.spacing_mut().button_padding.x = 1.0;
+            // The arrow in the highlight colour while the pointer is on the button
+            // (as it was a frame ago: the button is made after its words).
+            let hovered = ui.ctx().read_response(ui.next_auto_id()).is_some_and(|r| r.hovered());
+            let arrow_ink = if hovered { highlight(ui) } else { ink };
+            let mut job = egui::text::LayoutJob::default();
+            job.append(text, 0.0, egui::TextFormat::simple(FontId::proportional(size), ink));
+            let gap = if text.is_empty() { 0.0 } else { 3.0 };
+            let mut format = egui::TextFormat::simple(arrow, arrow_ink);
+            format.valign = egui::Align::Center;
+            job.append(icons::CARET_DOWN, gap, format);
             ui.add_sized(vec2(width, HEIGHT - 4.0), egui::Button::new(job).truncate())
         })
         .inner;
@@ -670,7 +716,8 @@ pub(super) fn type_or_pick(
     typed: impl FnOnce(&str),
     list: impl FnOnce(&mut Ui),
 ) -> Response {
-    const ARROW: f32 = 15.0;
+    // The arrow's part: wide enough to hit without aiming.
+    const ARROW: f32 = 24.0;
     let id = ui.make_persistent_id(id);
     let (rect, whole) = ui.allocate_exact_size(vec2(width, HEIGHT - 4.0), Sense::hover());
     let look = ui.visuals().widgets.inactive;
@@ -716,8 +763,12 @@ pub(super) fn type_or_pick(
     }
 
     let arrow = ui.interact(end, id.with("arrow"), Sense::click());
-    let colour =
-        if arrow.hovered() || arrow.has_focus() { ui.visuals().strong_text_color() } else { look.text_color() };
+    let lit = arrow.hovered() || arrow.has_focus();
+    let colour = if lit { highlight(ui) } else { look.text_color() };
+    if lit {
+        let round = egui::CornerRadius { nw: 0, sw: 0, ..look.corner_radius };
+        ui.painter().rect_filled(end, round, ui.visuals().selection.bg_fill.gamma_multiply(0.6));
+    }
     ui.painter().text(
         end.center(),
         Align2::CENTER_CENTER,

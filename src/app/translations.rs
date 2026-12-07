@@ -91,6 +91,7 @@ fn from_lists(found: &mut BTreeSet<String>) {
     theme::Appearance::ALL.into_iter().for_each(|a| add(a.label()));
     theme::Accent::ALL.into_iter().for_each(|a| add(a.label()));
     theme::Density::ALL.into_iter().for_each(|a| add(a.label()));
+    theme::SliderFeel::ALL.into_iter().for_each(|a| add(a.label()));
     theme::Section::ALL.into_iter().for_each(|a| add(a.label()));
     [MultiOut::Trigger, MultiOut::PassFail, MultiOut::Level].map(controls::multi_label).into_iter().for_each(&mut add);
     controls::FORMULAS.iter().for_each(|f| add(f.0));

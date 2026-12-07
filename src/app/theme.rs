@@ -249,6 +249,38 @@ impl Density {
     }
 }
 
+/// How far a slider's knob moves for the pointer's movement.
+#[derive(Clone, Copy, PartialEq, Debug, Default, Serialize, Deserialize)]
+pub enum SliderFeel {
+    /// The knob goes where the pointer is.
+    #[default]
+    Direct,
+    /// Half as far as the pointer.
+    Slower,
+    /// A fifth as far as the pointer.
+    Fine,
+}
+
+impl SliderFeel {
+    pub(super) const ALL: [SliderFeel; 3] = [SliderFeel::Direct, SliderFeel::Slower, SliderFeel::Fine];
+
+    pub(super) fn label(self) -> &'static str {
+        match self {
+            SliderFeel::Direct => "Follow the pointer",
+            SliderFeel::Slower => "Half speed",
+            SliderFeel::Fine => "Fine",
+        }
+    }
+
+    pub(super) fn factor(self) -> f64 {
+        match self {
+            SliderFeel::Direct => 1.0,
+            SliderFeel::Slower => 0.5,
+            SliderFeel::Fine => 0.2,
+        }
+    }
+}
+
 macro_rules! with_accent {
     ($base:ident, $accent:expr, $soft:expr, $on:expr) => {
         Palette { accent: $accent, accent_soft: $soft, on_accent: $on, ..$base }
@@ -396,6 +428,7 @@ impl OscApp {
 
     /// Restyle the window when the accent, density or scale changed.
     pub(super) fn apply_look(&mut self, ctx: &egui::Context) {
+        ui_kit::set_slider_feel(ctx, self.s.slider_feel.factor());
         let now = (self.s.accent, self.s.density, self.s.ui_scale);
         if self.looked == Some(now) {
             return;
@@ -648,6 +681,14 @@ impl OscApp {
                     &Density::ALL.map(|d| (d, RichText::new(tr(d.label())))),
                 );
                 ui.add_space(6.0);
+                ui.label(tr("Sliders"));
+                ui_kit::segmented(
+                    ui,
+                    pal,
+                    &mut self.s.slider_feel,
+                    &SliderFeel::ALL.map(|f| (f, RichText::new(tr(f.label())))),
+                );
+                ui.add_space(6.0);
                 ui.label(tr("Size of the window"));
                 ui.horizontal(|ui| {
                     let mut auto = self.s.ui_scale == 0;
@@ -739,6 +780,7 @@ impl OscApp {
                     self.s.appearance = d.appearance;
                     self.s.accent = d.accent;
                     self.s.density = d.density;
+                    self.s.slider_feel = d.slider_feel;
                     self.s.ui_scale = d.ui_scale;
                     self.s.language = d.language;
                     self.s.folder = None;
@@ -770,7 +812,7 @@ fn scale_slider(ui: &mut Ui, pal: &Palette, scale: &mut u32, pending: &mut Optio
             *pending = Some((now.saturating_sub(1) / STEP * STEP).max(80));
         }
         ui.spacing_mut().slider_width = (ui.available_width() - BUTTON - BOX - 14.0).clamp(30.0, 220.0);
-        let slider = ui.add(egui::Slider::new(&mut percent, 80.0..=150.0).show_value(false));
+        let slider = ui_kit::slide(ui, &mut percent, 80.0..=150.0);
         let more = step(ui, icons::PLUS, "+");
         if more.clicked() {
             *pending = Some(((now / STEP + 1) * STEP).min(150));
@@ -833,7 +875,9 @@ impl Section {
     /// Words that find the section besides its name.
     fn words(self) -> &'static str {
         match self {
-            Section::Appearance => "theme dark light accent colour color density compact size scale zoom screen",
+            Section::Appearance => {
+                "theme dark light accent colour color density compact size scale zoom screen slider sensitive"
+            }
             Section::Language => "language deutsch german français french english",
             Section::Files => "folder directory captures screenshots reports dialog",
             Section::Connection => "usb source demo sound input reconnect calibration fpga firmware",

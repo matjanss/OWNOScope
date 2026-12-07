@@ -176,6 +176,9 @@ F1, or **Help** → **Keyboard shortcuts**, shows this list.
 | C | Cursors: off / time / level |
 | Ctrl (⌘) arrows | Move the first cursor; with Shift ten times as far |
 | Alt arrows | Move the second cursor |
+| Ctrl (⌘) ← → | Without time cursors: trigger position, a tenth of a division; with Shift ten times as far |
+| Ctrl (⌘) PgUp PgDn | Trigger level up / down a tenth of a division; with Shift ten times as far |
+| Ctrl (⌘) 1 2 | Trigger source CH1 / CH2 |
 | PgUp PgDn | Scrollback: one capture back / forth |
 | N / Shift N | Search: next / previous match |
 | F1 | The list of keys |

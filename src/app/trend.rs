@@ -191,6 +191,12 @@ impl OscApp {
     }
 
     pub(super) fn trend_window(&mut self, ctx: &egui::Context) {
+        if !self.show_trend || self.s.trend.trace > 1 {
+            self.trend_counted.forget();
+        } else {
+            let c = self.s.trend.trace;
+            self.trend_counted.collect(self.core.core(), self.frame.as_ref(), c, super::counter_window::VIEW_GATE);
+        }
         if !self.show_trend {
             return;
         }
@@ -248,6 +254,13 @@ impl OscApp {
                 ))
                 .monospace(),
             );
+            if of.trace <= 1 {
+                ui.horizontal(|ui| {
+                    ui_kit::name(ui, ui_pal, tr("Frequency"));
+                    ui.monospace(self.trend_counted.line())
+                        .on_hover_text(tr("The frequency counter, over a gate of 1 s"));
+                });
+            }
             let color = match of.trace {
                 DELAY => pal.delay,
                 MATH_CURSOR => colours.math(),

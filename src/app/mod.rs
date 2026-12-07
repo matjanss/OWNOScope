@@ -132,6 +132,8 @@ pub struct Saved {
     appearance: theme::Appearance,
     accent: theme::Accent,
     density: theme::Density,
+    /// How far sliders move for the pointer's movement.
+    slider_feel: theme::SliderFeel,
     /// Size of the window's text and controls in per cent; 0 follows the system.
     ui_scale: u32,
     /// Where file dialogs start.
@@ -206,6 +208,11 @@ pub struct Saved {
     fft_quality: bool,
     /// Spectrum in RMS volts or amps instead of dB.
     fft_linear: bool,
+    /// A logarithmic frequency axis.
+    fft_log: bool,
+    /// Where the box of quality readings was dragged to: its top left corner, in parts
+    /// of the plot's width and height; `None` in its own place.
+    fft_quality_at: Option<[f32; 2]>,
     fft_db_unit: spectrum::DbUnit,
     /// The level at the top of the dB scale; `None` follows the signal.
     fft_ref: Option<f64>,
@@ -295,6 +302,7 @@ impl Default for Saved {
             appearance: Default::default(),
             accent: Default::default(),
             density: Default::default(),
+            slider_feel: Default::default(),
             ui_scale: 0,
             folder: None,
             dark_screen: true,
@@ -338,6 +346,8 @@ impl Default for Saved {
             fft_phase: false,
             fft_quality: false,
             fft_linear: false,
+            fft_log: false,
+            fft_quality_at: None,
             fft_db_unit: Default::default(),
             fft_ref: None,
             fft_cursors: false,
@@ -513,6 +523,8 @@ enum Drag {
     CursorF(usize),
     /// Moving the spectrum sideways; the frequency that was at its left edge.
     Spectrum(f64),
+    /// Moving the spectrum's box of readings; where it was taken hold of in it.
+    Readings(egui::Vec2),
     /// Moving the zoom window; where it was taken hold of, from its middle.
     Zoom(egui::Vec2),
     /// Selecting an area to zoom into, from this corner.
@@ -590,6 +602,8 @@ pub struct OscApp {
     download_error: Option<String>,
     updates: update_notice::Updates,
     fps: f64,
+    /// The status pill's text width, kept for the source it was measured for.
+    pill_width: (String, f32),
     /// Seconds between the last two captures, and the count and time of the last.
     capture_every: f64,
     frame_seen: (u64, Option<Instant>),
@@ -663,6 +677,8 @@ pub struct OscApp {
     wordmark: brand::Wordmark,
     show_counter: bool,
     counter: counter_window::CounterView,
+    /// The frequency counter line of the trend window.
+    trend_counted: counter_window::Counted,
     probe_help: probe_window::ProbeHelp,
     bode: bode_window::BodeState,
     /// The spectrum over many captures, and the number of the last one in it.
@@ -902,6 +918,7 @@ impl OscApp {
             download_error: None,
             updates: Default::default(),
             fps: 0.0,
+            pill_width: (String::new(), 0.0),
             capture_every: 0.0,
             frame_seen: (0, None),
             fps_count: 0,
@@ -950,6 +967,7 @@ impl OscApp {
             wordmark: Default::default(),
             show_counter: false,
             counter: Default::default(),
+            trend_counted: Default::default(),
             probe_help: Default::default(),
             bode: Default::default(),
             spectrum_hold: Default::default(),
@@ -2436,13 +2454,13 @@ mod tests {
         let mut app = OscApp::build(&ctx, s, None);
         app.show_counter = true;
         let started = Instant::now();
-        while app.counter.counter.total().is_none_or(|t| t.captures < 3) {
+        while app.counter.counted.counter.total().is_none_or(|t| t.captures < 3) {
             assert!(started.elapsed().as_secs() < 20, "no reading");
             let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
             output.textures_delta.clear();
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
-        let t = app.counter.counter.total().unwrap();
+        let t = app.counter.counted.counter.total().unwrap();
         assert!((t.hz - 1000.0).abs() < 1.0, "{t:?}");
         app.close();
     }
