@@ -53,7 +53,7 @@ Asked for by the user (2026-12-07).
 - [x] A "table" icon in the tool rail that shows and hides the whole measurements panel
       under the screen (`layout::Parts::measurements`): the two-line channel readings
       as well as the detailed statistics and the delay, lit while shown
-- [ ] Run (from Stop) sets the trigger mode to Auto, so that it is seen that captures
+- [x] Run (from Stop) sets the trigger mode to Auto, so that it is seen that captures
       come. A switch in the preferences turns this off: the mode then stays as it was
       (Normal, Single). Decide whether Single (S) and remote control's Run are
       affected (recommended: only Run from the window and the space bar)

@@ -3007,3 +3007,12 @@ Toujours au premier plan : garder cette fenêtre au-dessus des autres
 
 Wayland does not let a program keep its window on top: use the window's own menu (Alt+Space)
 Wayland ne laisse pas un programme garder sa fenêtre au premier plan : utilisez le menu de la fenêtre (Alt+Espace)
+
+Run and auto set
+Marche et réglage auto
+
+Run starts in Auto
+Marche passe en Auto
+
+Run (its button or the space bar) sets the trigger mode to Auto, so that it is seen that captures come. Switched off, Run keeps Normal or Single.
+Marche (son bouton ou la barre d'espace) met le mode de déclenchement sur Auto, pour qu'on voie que les acquisitions arrivent. Désactivé, Marche garde Normal ou Monocoup.

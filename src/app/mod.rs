@@ -145,6 +145,8 @@ pub struct Saved {
     keep_screen_on: bool,
     /// Auto set takes small spiky traces beside a much larger signal for crosstalk.
     ignore_crosstalk: bool,
+    /// Run from Stop in the window sets the trigger mode to Auto.
+    run_in_auto: bool,
     /// Readings shown in the table.
     metrics: Vec<Metric>,
     statistics: bool,
@@ -319,6 +321,7 @@ impl Default for Saved {
             dark_screen: true,
             keep_screen_on: true,
             ignore_crosstalk: true,
+            run_in_auto: true,
             metrics: Metric::defaults(),
             statistics: false,
             delay_shown: true,

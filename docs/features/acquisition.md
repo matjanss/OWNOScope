@@ -198,8 +198,8 @@ The sizes are compared at the scope's inputs, after the probes. A 0.8 V signal t
 narrow pulses of that kind are ignored too. Overshoot and ringing count towards the
 size of the large signal.
 
-To measure small, narrow pulses beside a large signal, switch off **Preferences → Auto
-set → Ignore crosstalk on an idle channel**, or set that channel's range and the trigger
+To measure small, narrow pulses beside a large signal, switch off **Preferences → Run and
+auto set → Ignore crosstalk on an idle channel**, or set that channel's range and the trigger
 by hand: only auto set is affected. With the switch off, auto set may fit and trigger on
 crosstalk. The switch also applies to auto set asked for by
 [remote control](../advanced/remote-control.md) of the window; `--autoset` and `--mcp`

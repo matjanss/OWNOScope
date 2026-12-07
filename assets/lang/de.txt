@@ -3007,3 +3007,12 @@ Immer im Vordergrund: dieses Fenster über den anderen halten
 
 Wayland does not let a program keep its window on top: use the window's own menu (Alt+Space)
 Wayland lässt ein Programm sein Fenster nicht im Vordergrund halten: das Fenstermenü benutzen (Alt+Leertaste)
+
+Run and auto set
+Start und Autoset
+
+Run starts in Auto
+Start schaltet auf Auto
+
+Run (its button or the space bar) sets the trigger mode to Auto, so that it is seen that captures come. Switched off, Run keeps Normal or Single.
+Start (die Schaltfläche oder die Leertaste) stellt den Triggermodus auf Auto, damit zu sehen ist, dass Aufnahmen kommen. Ausgeschaltet behält Start Normal oder Single bei.
