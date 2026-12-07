@@ -59,7 +59,9 @@ roll-mode trace are not counted.
 **Trend** (in the tool rail or the Tools menu) draws one reading (or the delay) against time, with a histogram of how often
 each value came. Use it to see drift, steps and outliers: for instance whether a supply
 voltage sags now and then. Point at the chart to read single values. "Save values…" and
-"Save histogram…" write CSV files. The most recent 10 000 values are kept.
+"Save histogram…" write CSV files. The most recent 10 000 values are kept. For a
+channel's reading the line "Frequency" gives the frequency counter of that channel, over
+a gate of 1 s.
 
 For recording over hours, use the [logger](recording.md#slow-logger).
 

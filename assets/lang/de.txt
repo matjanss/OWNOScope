@@ -2881,3 +2881,5 @@ Ctrl 1  2
 Strg 1  2
 Trigger source CH1 / CH2
 Triggerquelle CH1 / CH2
+The frequency counter, over a gate of 1 s
+Der Frequenzzähler, mit einer Torzeit von 1 s

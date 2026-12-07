@@ -51,7 +51,9 @@ or pulse train is.
 | High and low widths | Length of the pulses and gaps |
 
 Each has mean, RMS and peak-to-peak jitter and a histogram. Choose rising or falling
-edges; "Save values…" writes all of them as CSV.
+edges; "Save values…" writes all of them as CSV. The line "Frequency" is the
+[frequency counter](measurements.md#frequency-counter) of the same channel, over a gate
+of 1 s.
 
 Edges are placed between samples, but for an edge faster than the sample spacing this is
 only good to about a sample, and noise on a slow edge adds jitter too. **Measure a clean

@@ -668,6 +668,8 @@ pub struct OscApp {
     wordmark: brand::Wordmark,
     show_counter: bool,
     counter: counter_window::CounterView,
+    /// The frequency counter line of the trend window.
+    trend_counted: counter_window::Counted,
     probe_help: probe_window::ProbeHelp,
     bode: bode_window::BodeState,
     /// The spectrum over many captures, and the number of the last one in it.
@@ -956,6 +958,7 @@ impl OscApp {
             wordmark: Default::default(),
             show_counter: false,
             counter: Default::default(),
+            trend_counted: Default::default(),
             probe_help: Default::default(),
             bode: Default::default(),
             spectrum_hold: Default::default(),
