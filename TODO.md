@@ -135,6 +135,36 @@ OOS" near the end of this file)
       today. Small, and would give real numbers the next time capture throughput is
       in question
 
+### Auto-identify: "what is this signal" (idea, not placed in a run; discuss first,
+2026-12-07)
+A bigger idea than the three above, from the same review of dekajoule's OOS
+(`dsp/src/identify.rs`): point it at one or more unknown channels with no decoder or
+trigger set up yet, and have it name what is on each one, instead of the user picking
+a decoder and its parameters first. OOS's `identify(channels, dt) -> Vec<Finding>`
+sorts a channel into flat (DC) / two-level (logic) / analog from its stats and
+histogram levels, then: a logic signal with a regular period becomes clock / PWM /
+pulse train (with glitch or missing-pulse anomalies found along the way); an irregular
+one gets a unit interval from the edge spacing, snapped to standard baud rates within
+±3 %, and the guess is only kept once it is confirmed by actually running the matching
+decoder (CAN's CRC, LIN's parity/checksum, UART's stop bits) — never offered on the
+unit-interval match alone. An analog signal is sorted into sine / mains hum / triangle
+/ sawtooth / noise by its harmonics and noise floor, with envelope and per-cycle
+frequency giving AM/FM, gaps in activity giving bursts, and sync-pulse rate giving
+composite video. Across channels it looks for I2C and SPI as a *group* (I2C: both
+lines idle high, SDA only changes while SCL is low except start/stop; SPI: a bursty
+regular clock, data next to its edges, an optional chip select), each confirmed by
+decoding it, and keeps a note of which channels a found bus has already claimed so
+they are not also reported as standalone logic. A `TriggerHint` comes with each
+finding, so the result is not just a label but a trigger and decoder to offer.
+
+We already have the pieces this would be built from — decoders for all of these buses
+(`crates/core/src/decode.rs`, `decode/`), `crate::levels` and the edge-spacing/unit-
+interval logic `detect_baud` already uses for UART, and `spectrum.rs` for harmonics.
+What is missing is the layer above them: the per-channel/per-group classification, and
+the orchestration that tries each hypothesis and keeps it only once confirmed. Worth
+discussing as its own, larger run once picked up — not a quick addition like the three
+above.
+
 ### Ideas
 - [ ] A `visa` transport that loads an installed VISA library (NI-VISA, Keysight IO
       Libraries) at run time: on Windows the only way to instruments that keep their
