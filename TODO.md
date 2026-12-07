@@ -40,23 +40,9 @@ Phase 6 is tested over a real network as well: our own SCPI server (`--scpi
 test machines"), reached from this computer.
 
 Runs 43 to 57 (the layered rebuild, phases 0 to 6) are done (DONE.md), and so are runs
-58 to 60. Phase 7 waits for a second scope (ARCHITECTURE.md). Whether `multi` goes into
-`main` is the user's to say; until then runs 58 and on are done on `multi` too.
-
-### Run 61: tidying run 60's parts, and Run starting in Auto
-Asked for by the user (2026-12-07).
-- [x] The pin of a view's own window (run 60, `tool_window.rs`) sits in a strip of its
-      own above the view's contents and takes room for nothing: put it in the view's own
-      top panel instead, at its right
-- [x] A "film roll" icon in the tool rail (left) that shows and hides the scrollback
-      strip (`layout::Parts::strip`), lit while shown
-- [x] A "table" icon in the tool rail that shows and hides the whole measurements panel
-      under the screen (`layout::Parts::measurements`): the two-line channel readings
-      as well as the detailed statistics and the delay, lit while shown
-- [x] Run (from Stop) sets the trigger mode to Auto, so that it is seen that captures
-      come. A switch in the preferences turns this off: the mode then stays as it was
-      (Normal, Single). Decide whether Single (S) and remote control's Run are
-      affected (recommended: only Run from the window and the space bar)
+58 to 61: no run is planned yet; the next one is put together from the Backlog. Phase 7
+waits for a second scope (ARCHITECTURE.md). Whether `multi` goes into `main` is the
+user's to say; until then runs 58 and on are done on `multi` too.
 
 ## Blocked
 Not to be built, and not part of "the next run", until the user says there is a valid
