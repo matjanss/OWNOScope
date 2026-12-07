@@ -707,6 +707,8 @@ impl OscApp {
     pub(super) fn set_keeping(&mut self, keep: Keep) {
         (self.s.keep_captures, self.s.scrollback) = (keep != Keep::Nothing, keep == Keep::Everything);
         if keep == Keep::Nothing {
+            // The core stops first, so that no capture comes after the clearing.
+            self.push_scrollback();
             // What there was is let go: the memory is given back.
             self.back_to_live();
             self.clear_looking_back();

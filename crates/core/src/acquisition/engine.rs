@@ -362,12 +362,17 @@ impl Engine {
     /// which scrollback keeps of those the software trigger did not want too.
     pub(super) fn keep(&mut self, frame: &Frame, flags: Option<Flags>) {
         // A moving trace is no capture, and a recording's samples are kept already.
-        if frame.rolling || self.taping.is_some() || !self.shared.keep_captures.load(Ordering::Relaxed) {
+        if frame.rolling || self.taping.is_some() {
             return;
         }
         let corrections = self.shared.corrections.lock().unwrap().clone();
         let scrollback = self.shared.scrollback.load(Ordering::Relaxed);
         let mut timeline = self.shared.timeline.lock().unwrap();
+        // Read under the timeline's lock, which `Command::KeepCaptures` takes too: once
+        // switched off, no capture comes onto it, not even one on its way.
+        if !self.shared.keep_captures.load(Ordering::Relaxed) {
+            return;
+        }
         if self.live.is_some() {
             // Its samples are on the timeline: it only has to be marked.
             if let Some(flags) = flags {

@@ -134,7 +134,13 @@ impl Engine {
             self.shared.charge.lock().unwrap().add_stream(s, source, values, lost, self.clock.unix());
         }
         let corrections = self.shared.corrections.lock().unwrap().clone();
-        self.shared.timeline.lock().unwrap().add_stream(s, source, &corrections, new, lost, self.clock.unix());
+        let mut timeline = self.shared.timeline.lock().unwrap();
+        // Read under the timeline's lock, which `Command::KeepCaptures` takes too: once
+        // switched off, nothing more comes onto it.
+        if self.shared.keep_captures.load(Ordering::Relaxed) {
+            timeline.add_stream(s, source, &corrections, new, lost, self.clock.unix());
+        }
+        drop(timeline);
 
         if s.roll() {
             let len = live.len().min(ROLL_SAMPLES);

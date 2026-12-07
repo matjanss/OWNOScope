@@ -576,7 +576,11 @@ impl Core {
                     shared.generation.fetch_add(1, Ordering::Release);
                 }
             }
-            Command::KeepCaptures(on) => shared.keep_captures.store(on, Ordering::Relaxed),
+            Command::KeepCaptures(on) => {
+                // Under the timeline's lock, which the capture thread holds while it adds.
+                let _timeline = shared.timeline.lock().unwrap();
+                shared.keep_captures.store(on, Ordering::Relaxed);
+            }
             Command::ClearTimeline => shared.timeline.lock().unwrap().clear(),
             Command::LoadTimeline(frames) => shared.timeline.lock().unwrap().load(&frames),
             Command::TimelineLimit(bytes) => shared.timeline.lock().unwrap().set_limit(bytes),
