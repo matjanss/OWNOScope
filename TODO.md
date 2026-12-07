@@ -59,7 +59,7 @@ the user says otherwise at the start of the run.
       settings, `Command::Scrollback(false)`): nothing kept, no gapless reading, the
       strip and its shortcuts gone, the capture history (`recent.rs`) still there.
       Docs say what each leaves working
-- [ ] Roll mode in Auto with the scrollback off (from "To check later"): recommended:
+- [x] Roll mode in Auto with the scrollback off (from "To check later"): recommended:
       keep nothing more; the manual says that looking back at a roll trace needs the
       scrollback on, and the strip offers to switch it on when the trace rolls
 - [ ] Mouse wheel on the screen: today it changes time/div (`screen.rs`). Recommended:

@@ -80,7 +80,7 @@ With the [trigger mode](triggers.md) on **Auto**, the strip gets:
 | --- | --- | --- |
 | Faster than 5 ms | Captures, with the time between them empty | The same |
 | 5 to 200 ms | The whole signal without gaps, with captures marked on it | Captures, with the time between them empty |
-| 500 ms and slower (roll mode) | The whole signal without gaps, no marks | **Nothing**: the trace moves across the screen but cannot be looked back at |
+| 500 ms and slower (roll mode) | The whole signal without gaps, no marks | **Nothing**: the trace moves across the screen but cannot be looked back at. Above the strip a line says so, with a button **Keep everything** |
 
 With **Nothing** kept, the strip is not there in any mode.
 

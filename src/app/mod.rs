@@ -1610,6 +1610,30 @@ mod tests {
     }
 
     #[test]
+    fn roll_mode_with_captures_only_offers_to_keep_its_trace() {
+        let mut s = Saved { scrollback: false, ..Default::default() };
+        s.settings.tdiv_idx = nearest_tdiv(500e-3);
+        let ctx = egui::Context::default();
+        s.settings.source = SourcePref::Demo;
+        let mut app = OscApp::build(&ctx, s, None);
+        let started = Instant::now();
+        while !app.frame.as_ref().is_some_and(|f| f.rolling) {
+            assert!(started.elapsed().as_secs() < 20, "no moving trace");
+            run_frames(&mut app, &ctx, [1360.0, 820.0], 1);
+        }
+        assert!(app.roll_not_kept());
+        assert!(app.core().timeline().read().is_empty());
+        app.set_keeping(timeline_bar::Keep::Everything);
+        assert!(!app.roll_not_kept());
+        let started = Instant::now();
+        while app.core().timeline().read().is_empty() {
+            assert!(started.elapsed().as_secs() < 20, "the trace is not kept");
+            run_frames(&mut app, &ctx, [1360.0, 820.0], 1);
+        }
+        app.close();
+    }
+
+    #[test]
     fn the_standard_window_draws_and_measures() {
         for size in [[1360.0, 820.0], [900.0, 560.0]] {
             let app = draw(Saved::default(), size);

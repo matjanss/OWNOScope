@@ -2956,3 +2956,12 @@ Seulement les acquisitions : la trace du mode défilant, qui n’en est pas une,
 
 No scrollback: no strip, nothing to step back through or search, no memory taken. The mask test, logger and statistics still count every capture.
 Pas de retour en arrière : pas de bande, rien à parcourir ni à chercher, aucune mémoire prise. Le test de masque, l’enregistreur et les statistiques comptent toujours chaque acquisition.
+
+The moving trace of roll mode is not kept: the scrollback keeps captures only.
+La trace du mode défilant n’est pas gardée : le retour en arrière ne garde que les acquisitions.
+
+Keep everything
+Tout garder
+
+Preferences → Scrollback
+Préférences → Retour en arrière

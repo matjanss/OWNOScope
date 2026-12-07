@@ -311,6 +311,7 @@ impl OscApp {
 
     /// The strip under the screen.
     pub(super) fn timeline_bar(&mut self, ui: &mut Ui) {
+        self.roll_notice(ui);
         let file = self.core().timeline().read().loaded();
         // A single opened capture has nothing to look back at.
         if self.opened.is_some() && file.is_none() {
@@ -422,6 +423,31 @@ impl OscApp {
             ui.ctx().request_repaint_after(Duration::from_millis(100));
         }
         ui.separator();
+    }
+
+    /// Says that a moving trace of roll mode is not kept with captures only, and
+    /// offers to keep it.
+    fn roll_notice(&mut self, ui: &mut Ui) {
+        if !self.roll_not_kept() {
+            return;
+        }
+        let pal = self.ui_pal();
+        ui.horizontal_wrapped(|ui| {
+            ui.label(
+                RichText::new(tr("The moving trace of roll mode is not kept: the scrollback keeps captures only."))
+                    .color(pal.ink2),
+            );
+            if ui.button(tr("Keep everything")).on_hover_text(tr("Preferences → Scrollback")).clicked() {
+                self.set_keeping(Keep::Everything);
+            }
+        });
+    }
+
+    /// A moving trace is on screen that the scrollback does not keep, though it keeps
+    /// captures.
+    pub(super) fn roll_not_kept(&self) -> bool {
+        let rolling = self.frame.as_ref().is_some_and(|f| f.rolling);
+        rolling && self.scroll.is_none() && self.opened.is_none() && self.keeping() == Keep::Captures
     }
 
     /// The line above the strip: where the screen is, and how much of the time the

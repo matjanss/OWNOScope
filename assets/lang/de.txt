@@ -2956,3 +2956,12 @@ Nur die Aufnahmen: die Spur des Rollmodus, die keine Aufnahme ist, wird nicht be
 
 No scrollback: no strip, nothing to step back through or search, no memory taken. The mask test, logger and statistics still count every capture.
 Kein Rücklauf: keine Leiste, nichts zum Zurückblättern oder Durchsuchen, kein Speicher belegt. Maskentest, Logger und Statistik zählen weiter jede Aufnahme.
+
+The moving trace of roll mode is not kept: the scrollback keeps captures only.
+Die laufende Spur des Rollmodus wird nicht behalten: der Rücklauf behält nur Aufnahmen.
+
+Keep everything
+Alles behalten
+
+Preferences → Scrollback
+Einstellungen → Rücklauf
