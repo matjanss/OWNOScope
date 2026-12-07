@@ -257,7 +257,7 @@ fn at_host(address: Address, host: IpAddr) -> Address {
     let host = host.to_string();
     match address {
         Address::Tcp { port, .. } => Address::Tcp { host, port },
-        Address::Vxi11 { device, .. } => Address::Vxi11 { host, device },
+        Address::Vxi11 { portmap, device, .. } => Address::Vxi11 { host, portmap, device },
         Address::Hislip { port, device, .. } => Address::Hislip { host, port, device },
         other => other,
     }
@@ -265,7 +265,7 @@ fn at_host(address: Address, host: IpAddr) -> Address {
 
 fn open(address: &Address, options: &Options, clock: Arc<dyn Clock>) -> Result<Box<dyn MessageLink>, String> {
     match address {
-        Address::Vxi11 { host, device } => {
+        Address::Vxi11 { host, device, .. } => {
             Ok(Box::new(vxi11::Vxi11Link::open_at(host, options.portmap, device, clock)?))
         }
         a => a.open(clock),
@@ -336,7 +336,7 @@ pub fn gather(sightings: Vec<Sighting>, answered: Vec<(IpAddr, u16)>, options: &
     }
     for (host, _port) in answered {
         hosts.entry(host).or_insert(options.http);
-        let address = Address::Vxi11 { host: host.to_string(), device: vxi11::DEVICE.into() };
+        let address = Address::Vxi11 { host: host.to_string(), portmap: options.portmap, device: vxi11::DEVICE.into() };
         add(Found { address, host, name: None, identity: None, how: How::Broadcast });
     }
 
@@ -485,7 +485,8 @@ mod tests {
         options.broadcast = vec![SocketAddr::from(([127, 0, 0, 1], server.portmap_udp))];
         let found = search(&options);
         assert_eq!(found.len(), 1, "{found:?}");
-        assert_eq!(found[0].address.connection(), "scpi:vxi11:127.0.0.1:inst0");
+        // Its port mapper is where it was found.
+        assert_eq!(found[0].address.connection(), format!("scpi:vxi11:127.0.0.1:{}:inst0", server.portmap));
         assert_eq!(found[0].how, How::Broadcast);
         assert_eq!(found[0].identity.as_ref().unwrap().model, "Bench VXI");
     }

@@ -83,9 +83,14 @@ fn millis(d: Duration) -> u32 {
     d.as_millis().min(u32::MAX as u128) as u32
 }
 
-/// The name a VXI-11 instrument is saved under.
-pub fn connection(host: &str, device: &str) -> String {
-    if host.contains(':') { format!("scpi:vxi11:[{host}]:{device}") } else { format!("scpi:vxi11:{host}:{device}") }
+/// The name a VXI-11 instrument is saved under; the port mapper's port is written only
+/// where it is not the usual 111.
+pub fn connection(host: &str, portmap: u16, device: &str) -> String {
+    let host = if host.contains(':') { format!("[{host}]") } else { host.to_string() };
+    match portmap {
+        rpc::PORTMAP => format!("scpi:vxi11:{host}:{device}"),
+        port => format!("scpi:vxi11:{host}:{port}:{device}"),
+    }
 }
 
 /// A link to one device of a VXI-11 instrument.
@@ -106,9 +111,9 @@ impl Vxi11Link {
         Vxi11Link::open_at(host, rpc::PORTMAP, device, clock)
     }
 
-    /// As `open`, with the port mapper on another port (tests).
+    /// As `open`, with the port mapper on another port.
     pub fn open_at(host: &str, portmap: u16, device: &str, clock: Arc<dyn Clock>) -> Result<Vxi11Link, String> {
-        let name = connection(host, device);
+        let name = connection(host, portmap, device);
         let port = rpc::getport(host, portmap, CORE, VERSION, clock.clone(), SETUP)
             .map_err(|e| format!("{name}: no VXI-11 core channel: {e}"))?;
         let mut rpc = Client::connect(host, port, clock.clone()).map_err(|e| format!("{name}: {e}"))?;
@@ -201,7 +206,7 @@ impl MessageLink for Vxi11Link {
     }
 
     fn describe(&self) -> String {
-        connection(&self.host, &self.device)
+        connection(&self.host, self.portmap, &self.device)
     }
 }
 
@@ -241,7 +246,7 @@ mod tests {
     fn messages_go_both_ways_in_pieces_the_instrument_takes() {
         let server = Server::start(answer, 1024);
         let mut link = Vxi11Link::open_at("127.0.0.1", server.portmap, DEVICE, clock::system()).unwrap();
-        assert_eq!(link.describe(), "scpi:vxi11:127.0.0.1:inst0");
+        assert_eq!(link.describe(), format!("scpi:vxi11:127.0.0.1:{}:inst0", server.portmap));
         link.send(b"*IDN?", WAIT).unwrap();
         assert_eq!(link.receive(WAIT).unwrap(), b"OWNO,VXI test,1,0.1");
         // Longer than the instrument takes in one write; answered in reads of 1024.

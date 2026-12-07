@@ -49,12 +49,19 @@ impl<S: Read + Write + Send> StreamLink<S> {
 
 /// Where the message in `bytes` ends (the index of its line feed), if it is complete.
 pub fn message_end(bytes: &[u8]) -> Option<usize> {
+    ends(bytes).map(|(end, _)| end)
+}
+
+/// The index of the message's line feed, and where its last block ends: a carriage
+/// return before that is a block's byte, not part of the message's end.
+fn ends(bytes: &[u8]) -> Option<(usize, usize)> {
     // At the start of a value, where a block may begin.
     let mut at_start = true;
+    let mut after_block = 0;
     let mut i = 0;
     while i < bytes.len() {
         match bytes[i] {
-            b'\n' => return Some(i),
+            b'\n' => return Some((i, after_block)),
             b'#' if at_start => match bytes.get(i + 1)? {
                 // `#0`: a block of unknown length; on a stream it ends at the line feed.
                 b'0' => {
@@ -67,6 +74,7 @@ pub fn message_end(bytes: &[u8]) -> Option<usize> {
                     let length = bytes.get(i + 2..i + 2 + digits)?;
                     let length: usize = std::str::from_utf8(length).ok()?.parse().ok()?;
                     i += 2 + digits + length;
+                    after_block = i;
                     at_start = false;
                     continue;
                 }
@@ -86,13 +94,20 @@ pub fn message_end(bytes: &[u8]) -> Option<usize> {
 /// without the line feed instruments still put after it (and a CR before that). A line
 /// feed that is a block's last byte stays.
 pub fn without_line_end(mut message: Vec<u8>) -> Vec<u8> {
-    if message.last() == Some(&b'\n') && message_end(&message).is_some() {
+    if message.last() == Some(&b'\n')
+        && let Some((_, kept)) = ends(&message)
+    {
         message.pop();
-        if message.last() == Some(&b'\r') {
-            message.pop();
-        }
+        drop_return(&mut message, kept);
     }
     message
+}
+
+/// A carriage return at the end, unless it is a block's last byte (before `kept`).
+fn drop_return(message: &mut Vec<u8>, kept: usize) {
+    if message.len() > kept && message.last() == Some(&b'\r') {
+        message.pop();
+    }
 }
 
 pub(crate) fn lost(e: std::io::Error) -> Fault {
@@ -120,12 +135,10 @@ impl<S: Read + Write + Send> MessageLink for StreamLink<S> {
         let start = self.clock.now();
         let mut chunk = [0u8; 4096];
         loop {
-            if let Some(end) = message_end(&self.received) {
+            if let Some((end, kept)) = ends(&self.received) {
                 let mut message: Vec<u8> = self.received.drain(..=end).collect();
                 message.pop();
-                if message.last() == Some(&b'\r') {
-                    message.pop();
-                }
+                drop_return(&mut message, kept);
                 return Ok(message);
             }
             if self.clock.since(start) >= timeout {
@@ -187,6 +200,9 @@ mod tests {
         assert_eq!(without_line_end(b"1.5".to_vec()), b"1.5");
         assert_eq!(without_line_end(b"#11\n".to_vec()), b"#11\n");
         assert_eq!(without_line_end(b"#11\n\n".to_vec()), b"#11\n");
+        // A block's last byte may be a carriage return.
+        assert_eq!(without_line_end(b"#12a\r\n".to_vec()), b"#12a\r");
+        assert_eq!(without_line_end(b"#12a\r\r\n".to_vec()), b"#12a\r");
     }
 
     /// Bytes that arrive in pieces of three.
@@ -215,12 +231,15 @@ mod tests {
     #[test]
     fn messages_are_put_together_and_time_out_on_the_clock() {
         let clock = Stepping::new(0.0);
-        let mut link = StreamLink::new(Pieces(b"one\r\n#15\n\n\n\n\n\n".to_vec(), vec![]), clock.clone(), "test")
-            .with_end(b"\r\n");
+        let mut link =
+            StreamLink::new(Pieces(b"one\r\n#15\n\n\n\n\n\n#12a\r\n".to_vec(), vec![]), clock.clone(), "test")
+                .with_end(b"\r\n");
         link.send(b"*IDN?", Duration::from_secs(1)).unwrap();
         assert_eq!(link.stream().1, b"*IDN?\r\n");
         assert_eq!(link.receive(Duration::from_secs(1)).unwrap(), b"one");
         assert_eq!(link.receive(Duration::from_secs(1)).unwrap(), b"#15\n\n\n\n\n");
+        // Its last byte a carriage return, kept.
+        assert_eq!(link.receive(Duration::from_secs(1)).unwrap(), b"#12a\r");
         assert_eq!(link.receive(Duration::from_secs(1)), Err(Fault::Timeout));
         assert!(clock.passed() >= Duration::from_secs(1));
         assert!(matches!(link.reconnect(), Err(Fault::Failed(_))));

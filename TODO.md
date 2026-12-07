@@ -39,19 +39,18 @@ Phase 6 is tested over a real network as well: our own SCPI server (`--scpi
 --network`) or the mock scope run in one of the test machines (CLAUDE.md, "Package
 test machines"), reached from this computer.
 
-### Run 56: a mock SCPI scope over the LAN (phase 6)
-- [ ] A mock SCPI scope, served over a raw socket and VXI-11 (`--mock-scpi-scope`, for
-      development only): identification, block transfer, rounded settings, changes made
-      on the scope itself, a slow network
-- [ ] A reference driver for it, through the registry, tested end to end on this
-      computer and from a test machine
-
 ### Run 57: connecting to a network instrument from the window (phase 6)
 - [ ] The source picker lists instruments found on the LAN and takes an address
       (`host`, `host:port`, the transport chosen or tried); saved as a connection string
 - [ ] Status and errors of a network connection shown (unreachable, refused, slow);
       the window keeps working while a connection waits
 - [ ] Tried with the mock scope in a test machine; the manual's page on connecting
+- [ ] The engine works out time from the rate the scope took (`Capture::sample_rate`,
+      the `Setup` `apply` gave back), not the one the timebase list asked for: with
+      the mock SCPI scope (2 MS/s taken for 2.5 MS/s) frequencies read 1.25 times too
+      high (found in run 56). Its 1000-sample record covers a fifth of the screen:
+      record length from capabilities is phase 7, but say so rather than leave the
+      rest empty
 
 Virtual machines for trying packages may be downloaded (Ubuntu, Fedora); give them little
 memory, as the FreeBSD one has (see "FreeBSD notes"), or the computer runs out. The

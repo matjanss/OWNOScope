@@ -30,6 +30,9 @@ on FreeBSD.
   (both change the user's calibration files; the first needs the inputs disconnected,
   the second a known voltage: ask first)
 - With the signal generator wired up: `--bench [name]`, `--siggen "<commands>"`
+- A mock SCPI scope on the network (development only; `cargo build --release
+  --features mock`): `--mock-scpi-scope [--allow-network] [--delay ms] [--rate B/s]`,
+  then `--probe scpi:tcp:127.0.0.1:5025` (docs/development.md, "The mock SCPI scope")
 - SCPI client: `--scpi-query <address> <command>…` (try it against `--scpi --demo`)
 - Screenshots need an unblanked screen; they give up after 60 s
 - A screenshot takes the window size saved in `XDG_DATA_HOME`: for `tools/docshots.py`
@@ -100,11 +103,15 @@ window and the other front ends). Paths below are given in full.
   `thread::sleep` there
 - `scope.rs`, `scope/` (`setup.rs`, `capabilities.rs`, `mock.rs` with feature `fake`)
   and `driver.rs`: the instrument interface (docs/development.md, "The instrument
-  interface")
+  interface"); `mock_scpi.rs` the reference SCPI scope driver (claims only the mock by
+  `*IDN?`), `mock_scpi/server.rs` the mock SCPI scope (feature `fake`; the app's
+  `mock` feature gives `--mock-scpi-scope`, `src/mock_scope.rs`). An address in a
+  connection string (`scpi:…`, VISA) is asked `*IDN?` (`registry::identify`) and the
+  drivers claim it from `Scan::scpi`
 - `link.rs` also has `MessageLink` (whole messages, `Fault`: timeout, lost, failed);
   `link/stream.rs` messages over a byte stream (line feed, blocks counted);
   `transport.rs` raw sockets, serial lines, device files and their addresses
-  (`scpi:tcp:host:port`, `scpi:vxi11:host:inst0`, `scpi:hislip:host:hislip0`, VISA
+  (`scpi:tcp:host:port`, `scpi:vxi11:host[:portmap]:inst0`, `scpi:hislip:host:hislip0`, VISA
   resource names read too); `vxi11.rs` (`vxi11/rpc.rs` ONC RPC and the port mapper)
   and `hislip.rs` the LAN instrument protocols, each with a small `server` for tests
   (feature `fake`); `lan.rs` finding instruments (mDNS, VXI-11 broadcast, LXI page;
@@ -366,7 +373,7 @@ saved data or needs a generator upload.
 - USB access on Windows (WinUSB via Zadig). It builds in CI.
 - Video trigger (built as OWON's program sends it; sync-like pulses did not trigger).
 - The SCPI client against a real instrument (LAN or serial); tried only against our own
-  server.
+  server and the mock SCPI scope (also from a test machine, run 56).
 - VXI-11 and HiSLIP against a real instrument; tried only against the small servers in
   the tests. Finding instruments on a real LAN (mDNS, the VXI-11 broadcast, an LXI
   page): mDNS only against an announcement on this computer, nothing on the LAN here

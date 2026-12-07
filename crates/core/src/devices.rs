@@ -9,8 +9,8 @@ use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use ownoscope_instruments::clock::Clock;
-use ownoscope_instruments::driver::{Candidate, DeviceStore, Env, FolderStore, Match, Opening, Request};
-use ownoscope_instruments::registry::Registry;
+use ownoscope_instruments::driver::{Candidate, DeviceStore, Env, FolderStore, Match, Opening, Request, Scan};
+use ownoscope_instruments::registry::{self, Registry};
 use ownoscope_instruments::scope::{self, Scope};
 
 use crate::{calibration, firmware};
@@ -39,6 +39,22 @@ pub fn registry() -> &'static Registry {
 /// The scopes plugged in now.
 pub fn scopes() -> Vec<Candidate> {
     registry().candidates(&Registry::search())
+}
+
+/// What is plugged in now and, where `want` is the address of an instrument reached by
+/// messages (`scpi:tcp:host:5025`), what it says it is; with why it cannot be used if
+/// it did not answer or no driver claims it.
+pub fn search(want: Option<&str>, clock: Arc<dyn Clock>) -> (Scan, Option<String>) {
+    let mut found = Registry::search();
+    let Some(address) = want.and_then(registry::address) else { return (found, None) };
+    match registry::identify(&address, clock) {
+        Ok(instrument) => {
+            let trouble = registry().unclaimed(&instrument);
+            found.scpi.push(instrument);
+            (found, trouble)
+        }
+        Err(e) => (found, Some(e)),
+    }
 }
 
 /// What opening came to.

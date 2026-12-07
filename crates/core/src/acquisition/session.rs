@@ -9,7 +9,7 @@
 use super::*;
 use crate::devices::{self, Got};
 use ownoscope_instruments::driver::{Candidate, Match};
-use ownoscope_instruments::registry::{self, Fit, Registry};
+use ownoscope_instruments::registry::{self, Fit};
 use ownoscope_instruments::scope::{self, Calibrated, Scope};
 
 /// How often in a row opening the scope is tried again before its error is shown.
@@ -212,7 +212,7 @@ impl Session {
         if !self.time_to_look() {
             return false;
         }
-        let found = Registry::search();
+        let (found, trouble) = devices::search(want, self.clock.clone());
         let all = devices::registry().candidates(&found);
         let listed: Vec<devices::Found> = all.iter().map(devices::Found::from).collect();
         let changed = *self.shared.devices.lock().unwrap() != listed;
@@ -246,6 +246,16 @@ impl Session {
             self.need_firmware = None;
             self.opening = Opening::default();
             let st = self.shared.status.lock().unwrap().clone();
+            if let Some(why) = trouble {
+                // An address that does not answer, or answers as something else: asked
+                // again after the usual pause, as no plug-in event says when it is back.
+                self.next_look = SEARCH_EVERY;
+                if st != Status::Error(why.clone()) {
+                    self.shared.log(why.clone());
+                    self.shared.set_status(Status::Error(why));
+                }
+                return false;
+            }
             // Includes errors: once the scope is gone, its last error no longer applies.
             if !matches!(st, Status::Demo | Status::Searching) {
                 self.shared.set_status(Status::Searching);
@@ -436,5 +446,37 @@ mod tests {
         o.opened = Some(start);
         assert!(!o.again(start + Duration::from_secs(60)));
         assert!(o.again(start + Duration::from_secs(61)));
+    }
+
+    /// The capture thread asked for an address on the network: the mock SCPI scope
+    /// served on this computer.
+    #[test]
+    fn a_scope_on_the_network_is_found_at_its_address_and_captures() {
+        use ownoscope_instruments::mock_scpi::server::{MockScpiScope, Options};
+        let mock = MockScpiScope::start(Options::default()).unwrap();
+        let want = format!("scpi:tcp:127.0.0.1:{}", mock.tcp);
+        let s = Settings { source: SourcePref::parse(&want).unwrap(), ..Settings::default() };
+        let shared = Shared::new(s, None);
+        let mut r = Runner::new(shared.clone());
+        let start = Instant::now();
+        while shared.frames.load(Ordering::Relaxed) < 3 && start.elapsed() < Duration::from_secs(20) {
+            r.step();
+        }
+        assert!(shared.frames.load(Ordering::Relaxed) >= 3, "status {:?}", shared.status.lock().unwrap());
+        assert_eq!(shared.device.lock().unwrap().clone(), Some(want));
+        assert!(mock.captures() >= 3);
+        // And stays open.
+        let more = Instant::now();
+        while more.elapsed() < Duration::from_secs(1) {
+            r.step();
+        }
+        assert!(matches!(*shared.status.lock().unwrap(), Status::Connected(_)), "{:?}", shared.log.lock().unwrap());
+
+        // An address where nothing answers is said so.
+        let s = Settings { source: SourcePref::parse("scpi:tcp:127.0.0.1:1").unwrap(), ..Settings::default() };
+        let shared = Shared::new(s, None);
+        Runner::new(shared.clone()).step();
+        let status = shared.status.lock().unwrap().clone();
+        assert!(matches!(&status, Status::Error(e) if e.contains("127.0.0.1:1")), "{status:?}");
     }
 }

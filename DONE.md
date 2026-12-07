@@ -3,6 +3,26 @@
 Finished runs and items, moved here from [TODO.md](TODO.md), which explains the tags.
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 
+## Run 56: a mock SCPI scope over the LAN, phase 6 (2026-12-07, branch `feature/run56-mock-scpi-scope`, merged into `multi`)
+Chosen at the start (recommended and taken, as the user asked on 2026-12-07): the mock
+is the in-program mock scope behind a SCPI command set, served over a raw socket and
+VXI-11, only in builds with the app's `mock` feature; the reference driver is in every
+build but claims only the mock by `*IDN?`; it works as one for any SCPI scope would
+(capabilities from a model table, one message to set, errors read, settings read
+back, `:SINGle` per capture, settings read again once a second for changes on the
+scope); an address in a connection string is asked `*IDN?` and the drivers claim it
+by the answer; VXI-11 addresses may name the port mapper's port.
+- [x] A mock SCPI scope, served over a raw socket and VXI-11 (`--mock-scpi-scope`, for
+      development only): identification, block transfer, rounded settings, changes made
+      on the scope itself, a slow network (`crates/instruments/src/mock_scpi/server.rs`,
+      `src/mock_scope.rs`)
+- [x] A reference driver for it, through the registry, tested end to end on this
+      computer and from a test machine (`crates/instruments/src/mock_scpi.rs`,
+      `registry::identify`, `devices::search`; both ways over the Ubuntu test
+      machine's network, `--probe` and the window). Found on the way and fixed: a
+      block whose last byte is a carriage return lost it (`link/stream.rs`). Found and
+      left for run 57: the engine's time from the asked rate, not the one taken
+
 ## Run 55: USBTMC, phase 6 (2026-12-07, branch `feature/run55-usbtmc`, merged into `multi`)
 Decided with the user at the start (2026-12-07): our own USBTMC on `nusb` (the crates
 are old or on another USB library); Linux's `usbtmc` kernel driver is detached so every

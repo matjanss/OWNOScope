@@ -131,7 +131,7 @@ The address is one of these:
 | Address | How |
 | --- | --- |
 | `192.168.1.20`, `scope.lan:5555`, `scpi:tcp:192.168.1.20:5025` | A raw socket (port 5025 unless another is given) |
-| `scpi:vxi11:192.168.1.20` (device `inst0`), `scpi:vxi11:192.168.1.20:gpib0,5` | VXI-11 |
+| `scpi:vxi11:192.168.1.20` (device `inst0`), `scpi:vxi11:192.168.1.20:gpib0,5`; `scpi:vxi11:192.168.1.20:1111:inst0` where its port mapper is not on port 111 | VXI-11 |
 | `scpi:hislip:192.168.1.20` (device `hislip0`, port 4880), `scpi:hislip:host:4881:hislip0` | HiSLIP |
 | `/dev/ttyUSB0:9600`, `COM3` | A serial port with its speed (9600 without one) |
 | `scpi:usbtmc:1ab1:04ce` (any with these USB ids), `scpi:usbtmc:1ab1:04ce:DS1ZA0000000` (with its serial number) | An instrument plugged in by USB (USBTMC); see [USB instruments](#usb-instruments) |
