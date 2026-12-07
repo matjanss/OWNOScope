@@ -91,7 +91,7 @@ Normal mode, and please report what happens.
 **Short pulses:** switch on [peak detect](acquisition.md#acquisition-modes) first.
 Without it a pulse shorter than a sample shows by chance only, and at 5 ms/div and slower
 the [scrollback's trigger](history-testing.md#the-scopes-trigger-and-the-programs) cannot
-catch it reliably, while the scope's own pulse width trigger can (scrollback off).
+catch it reliably, while the scope's own pulse width trigger can (scrollback keeping captures only).
 
 ## External
 
@@ -177,8 +177,8 @@ output. "Multi port" under the trigger controls says what it puts out:
 | Level | High or low by the **High** switch, or from a script: `:MULTi:MODE LEVel`, then `:MULTi:LEVel ON` |
 
 **Trigger out gives no pulses at 5 ms/div and slower while the
-[scrollback](history-testing.md#scrollback) is on**, because the program triggers then.
-Switch the scrollback off (Preferences → Scrollback) to have them; at 500 ms/div and
+[scrollback](history-testing.md#what-is-kept) keeps everything**, because the program triggers then.
+Set the scrollback to keep captures only or nothing (Preferences → Scrollback) to have them; at 500 ms/div and
 slower (roll mode) there are none either way.
 
 **The output voltages of the last two have not been measured**; how to set them is known

@@ -293,6 +293,9 @@ pub enum Command {
     Corrections(Corrections),
     /// Feed the timeline, and read without gaps where that can be done.
     Scrollback(bool),
+    /// Put captures on the timeline (as they are by default); off, nothing goes on it,
+    /// whatever `Scrollback` says.
+    KeepCaptures(bool),
     ClearTimeline,
     /// Saved captures on the timeline, in place of what it holds.
     LoadTimeline(Vec<Arc<Frame>>),
@@ -573,6 +576,7 @@ impl Core {
                     shared.generation.fetch_add(1, Ordering::Release);
                 }
             }
+            Command::KeepCaptures(on) => shared.keep_captures.store(on, Ordering::Relaxed),
             Command::ClearTimeline => shared.timeline.lock().unwrap().clear(),
             Command::LoadTimeline(frames) => shared.timeline.lock().unwrap().load(&frames),
             Command::TimelineLimit(bytes) => shared.timeline.lock().unwrap().set_limit(bytes),
@@ -739,6 +743,11 @@ impl Core {
 
     pub fn scrollback(&self) -> bool {
         self.shared.scrollback.load(Ordering::Relaxed)
+    }
+
+    /// Whether captures go on the timeline (`Command::KeepCaptures`).
+    pub fn keep_captures(&self) -> bool {
+        self.shared.keep_captures.load(Ordering::Relaxed)
     }
 
     pub fn multi_high(&self) -> bool {

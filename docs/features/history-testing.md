@@ -18,7 +18,7 @@ series files all work from it.
   without gaps, so the strip is a continuous trace, also while nothing triggers in Normal
   mode. The captures are marks on it. The program then triggers, not the scope:
   [see what that changes](#the-scopes-trigger-and-the-programs).
-- **With the scrollback switched off, captures are still kept.** There is no separate
+- **With Captures only** (see [What is kept](#what-is-kept)) there is no separate
   history: every capture the screen is given goes on the same strip, and you can step
   through them, play, search and save them as a series, up to the same memory limit. Only
   the signal between them is not kept, so that time is empty. The moving trace of roll
@@ -76,11 +76,13 @@ failed the [mask test](#mask-test) (red) and those the
 
 With the [trigger mode](triggers.md) on **Auto**, the strip gets:
 
-| Time/div | Scrollback on | Scrollback off |
+| Time/div | Everything | Captures only |
 | --- | --- | --- |
 | Faster than 5 ms | Captures, with the time between them empty | The same |
 | 5 to 200 ms | The whole signal without gaps, with captures marked on it | Captures, with the time between them empty |
 | 500 ms and slower (roll mode) | The whole signal without gaps, no marks | **Nothing**: the trace moves across the screen but cannot be looked back at |
+
+With **Nothing** kept, the strip is not there in any mode.
 
 - When nothing triggers, Auto takes a capture all the same, and it is kept like any
   other.
@@ -90,17 +92,29 @@ With the [trigger mode](triggers.md) on **Auto**, the strip gets:
   the same, and [search](#search) finds it. Normal mode marks each in turn that is a
   screen's record apart.
 - With the external, video or alternate trigger, 5 to 200 ms/div gives captures only,
-  as with the scrollback off.
+  as with **Captures only**.
 
-**Preferences → Scrollback** switches it off (captures are still kept, see above), sets
-the memory, shows how much is in use and clears it.
+### What is kept
+
+**Preferences → Scrollback → Keep** chooses; there too the memory is set, and how much is
+in use is shown and cleared.
+
+| Keep | What it does | What still works |
+| --- | --- | --- |
+| **Everything** (the usual) | Captures, and the signal between them and the trace of roll mode, read without gaps at 5 ms/div and slower | All of it; the program triggers at 5 ms/div and slower ([what that changes](#the-scopes-trigger-and-the-programs)) |
+| **Captures only** | The captures, with the time between them empty | The strip, stepping, playing, search, series; the scope's own trigger and the multi port's pulses down to 200 ms/div |
+| **Nothing** | No scrollback at all: nothing is kept, no memory is taken, and what there was is let go | The screen, readings and statistics, the mask test, logger, charge counter and recording count every capture as before. There is no strip, PgUp and PgDn have nothing to step through, and the search has only the capture on screen. **Open → Open capture…** still reads a series file onto the strip |
+
+Hiding the strip (**Tools → Show**) is another thing: the scrollback then keeps what it
+is set to, out of sight.
 
 ## The scope's trigger and the program's
 
 Faster than 5 ms/div the scope triggers, as in any oscilloscope. At 5 ms/div and slower
 the scrollback makes the program read every sample and look for the trigger itself. Each
-is better at some things. **Switching the scrollback off** gives the scope's trigger back
-at every timebase down to 200 ms/div. Captures are still kept on the strip.
+is better at some things. **Keep: Captures only** (or Nothing) gives the scope's trigger
+back at every timebase down to 200 ms/div. With Captures only they are still kept on the
+strip.
 
 | | The scope's trigger | The program's trigger (scrollback, 5 ms/div and slower) |
 | --- | --- | --- |
@@ -115,11 +129,11 @@ at every timebase down to 200 ms/div. Captures are still kept on the strip.
 
 **For short pulses, first switch on [peak detect](acquisition.md#acquisition-modes).**
 With it both triggers caught every pulse down to 200 ns (measured at 5 and 50 ms/div).
-Switch the scrollback off if you cannot use peak detect (it does not average) and must
+Keep captures only if you cannot use peak detect (it does not average) and must
 catch pulses shorter than a sample, or if you need the multi port's trigger pulses.
 
 - The external trigger, the video trigger and alternate trigger are the scope's own: with
-  them it is used as with the scrollback off, and the strip holds captures with gaps.
+  them it is used as with **Captures only**, and the strip holds captures with gaps.
 - At 500 ms/div and slower (roll mode) the program triggers either way, and the scope
   gives no trigger pulses.
 - Edge, pulse width, slope and holdoff work with both, down to what one sample can show.

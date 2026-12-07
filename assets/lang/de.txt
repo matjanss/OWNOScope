@@ -2571,8 +2571,6 @@ Ziehen dreht, mit Umschalt oder rechter Taste verschiebt, das Rad zoomt, Doppelk
 All
 Alles
 
-Always-on scrollback
-Durchgehender Rücklauf
 
 Back to live
 Zurück zum Live-Signal
@@ -2751,8 +2749,6 @@ Flanken, Pulse, Runts oder ungewöhnliche Messwerte im Gespeicherten suchen
 First capture
 Erste Aufnahme
 
-Keeps the signal between captures too. At 5 ms/div and slower it is then read without gaps and triggered by the program, and the multi port gives no trigger pulses. Off: only captures are kept.
-Behält auch das Signal zwischen den Aufnahmen. Bei 5 ms/div und langsamer wird es dann lückenlos gelesen und vom Programm getriggert, und der Multi-Anschluss gibt keine Triggerpulse. Aus: nur Aufnahmen werden behalten.
 
 Last capture
 Letzte Aufnahme
@@ -2942,3 +2938,21 @@ Die obere Leiste bleibt: ihr Menü Werkzeuge und die Einstellungen holen Ausgebl
 
 Parts of the window
 Teile des Fensters
+
+Keep
+Behalten
+
+Captures only
+Nur Aufnahmen
+
+Nothing
+Nichts
+
+The signal between captures too, and the moving trace of roll mode. At 5 ms/div and slower it is read without gaps and triggered by the program, and the multi port gives no trigger pulses.
+Auch das Signal zwischen den Aufnahmen und die laufende Spur des Rollmodus. Bei 5 ms/div und langsamer wird es lückenlos gelesen und vom Programm getriggert, und der Multi-Anschluss gibt keine Triggerpulse.
+
+Only the captures: the trace of roll mode, which is no capture, is not kept. The scope's own trigger and the multi port's pulses at every speed.
+Nur die Aufnahmen: die Spur des Rollmodus, die keine Aufnahme ist, wird nicht behalten. Der eigene Trigger des Oszilloskops und die Pulse des Multi-Anschlusses bei jeder Geschwindigkeit.
+
+No scrollback: no strip, nothing to step back through or search, no memory taken. The mask test, logger and statistics still count every capture.
+Kein Rücklauf: keine Leiste, nichts zum Zurückblättern oder Durchsuchen, kein Speicher belegt. Maskentest, Logger und Statistik zählen weiter jede Aufnahme.

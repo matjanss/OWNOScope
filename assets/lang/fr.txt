@@ -2571,8 +2571,6 @@ Glisser pour tourner, Maj-glisser ou bouton droit pour déplacer, molette pour z
 All
 Tout
 
-Always-on scrollback
-Retour en arrière permanent
 
 Back to live
 Revenir au direct
@@ -2751,8 +2749,6 @@ Chercher des fronts, impulsions, runts ou mesures inhabituelles dans ce qui est 
 First capture
 Première acquisition
 
-Keeps the signal between captures too. At 5 ms/div and slower it is then read without gaps and triggered by the program, and the multi port gives no trigger pulses. Off: only captures are kept.
-Garde aussi le signal entre les acquisitions. À 5 ms/div et plus lent, il est alors lu sans interruption et déclenché par le programme, et le port multi ne donne pas d’impulsions de déclenchement. Désactivé : seules les acquisitions sont gardées.
 
 Last capture
 Dernière acquisition
@@ -2942,3 +2938,21 @@ La barre du haut reste : son menu Outils et les Préférences rendent ce qui est
 
 Parts of the window
 Parties de la fenêtre
+
+Keep
+Garder
+
+Captures only
+Acquisitions seulement
+
+Nothing
+Rien
+
+The signal between captures too, and the moving trace of roll mode. At 5 ms/div and slower it is read without gaps and triggered by the program, and the multi port gives no trigger pulses.
+Aussi le signal entre les acquisitions, et la trace du mode défilant. À 5 ms/div et plus lent, il est lu sans interruption et déclenché par le programme, et le port multi ne donne pas d’impulsions de déclenchement.
+
+Only the captures: the trace of roll mode, which is no capture, is not kept. The scope's own trigger and the multi port's pulses at every speed.
+Seulement les acquisitions : la trace du mode défilant, qui n’en est pas une, n’est pas gardée. Le déclenchement de l’oscilloscope et les impulsions du port multi à toute vitesse.
+
+No scrollback: no strip, nothing to step back through or search, no memory taken. The mask test, logger and statistics still count every capture.
+Pas de retour en arrière : pas de bande, rien à parcourir ni à chercher, aucune mémoire prise. Le test de masque, l’enregistreur et les statistiques comptent toujours chaque acquisition.

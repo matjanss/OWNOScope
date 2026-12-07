@@ -258,6 +258,8 @@ pub struct Saved {
     memory_mb: usize,
     /// Keep everything seen, to drag back through while the scope goes on.
     scrollback: bool,
+    /// Keep the captures at least; off, the scrollback keeps nothing at all.
+    keep_captures: bool,
     /// How much time the scrollback's strip shows.
     scroll_span: usize,
     search: crate::search::Query,
@@ -385,6 +387,7 @@ impl Default for Saved {
             trend: Default::default(),
             memory_mb: crate::timeline::USUAL_MEGABYTES,
             scrollback: true,
+            keep_captures: true,
             scroll_span: 0,
             search: Default::default(),
             search_place: Default::default(),
@@ -2734,8 +2737,9 @@ mod tests {
         app.toggle_run();
         pass(&mut app);
         assert!(app.scroll.is_none());
-        // Switched off, only captures are kept: there is still something to look at.
-        app.s.scrollback = false;
+        // Captures only: there is still something to look at.
+        app.set_keeping(timeline_bar::Keep::Captures);
+        assert!(app.s.keep_captures && !app.s.scrollback);
         pass(&mut app);
         app.clear_looking_back();
         let started = Instant::now();
@@ -2747,6 +2751,20 @@ mod tests {
         app.step_capture(-1);
         pass(&mut app);
         assert!(app.mark_place().is_some());
+        // Nothing: what there was is let go, and nothing more comes; the window goes on.
+        app.set_keeping(timeline_bar::Keep::Nothing);
+        assert!(app.scroll.is_none());
+        let seen = app.core().frames();
+        let started = Instant::now();
+        while app.core().frames() < seen + 5 {
+            assert!(started.elapsed().as_secs() < 20);
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            pass(&mut app);
+        }
+        assert!(app.core().timeline().read().is_empty() && !app.core().keep_captures());
+        app.step_capture(-1);
+        pass(&mut app);
+        assert!(app.scroll.is_none());
         app.close();
     }
 

@@ -54,7 +54,7 @@ the user says otherwise at the start of the run.
       toolbar and the inspector (hiding the inspector gives the screen the room). A
       look through the window during the run may add others; keyboard and menus stay
       the way back to anything hidden
-- [ ] Scrollback: both options. "Hide the strip" is the switch above (still kept and
+- [x] Scrollback: both options. "Hide the strip" is the switch above (still kept and
       gapless, PgUp/PgDn and the search still work). "Scrollback off" (Display
       settings, `Command::Scrollback(false)`): nothing kept, no gapless reading, the
       strip and its shortcuts gone, the capture history (`recent.rs`) still there.
