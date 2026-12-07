@@ -104,6 +104,68 @@ increasing ranges and a different final offset each time the test is repeated).
       clipped span implies, rather than always +2) is a smaller follow-up worth
       trying once the offset fix is in and tried on hardware.
 
+### Performance for deep memory and networked scopes (discussed 2026-12-07; not placed
+in a run; towards an "industrial spec" the open system in ARCHITECTURE.md's phase 7
+should be built on, not a quick fix)
+Everything below assumes records stay near the VDS1022's 5100-sample ceiling. Phase 7
+of [ARCHITECTURE.md](ARCHITECTURE.md) opens the door to other makes of scope — 16-bit,
+500 MHz-to-GHz, deep memory into the millions of points, reached over USB/LAN. Two
+things in today's code would become the actual bottleneck at that scale, not the UI or
+the DSP (the on-screen rendering already decimates to screen width regardless of record
+length: `src/app/screen.rs`'s `trace_points`, min/max per pixel column when dense).
+Both are foundational — worth doing before a deep-memory driver is written, since
+everything downstream (`Frame`, measure, decode, export) is built on top of them.
+
+- [ ] **High priority, foundational.** `crates/core/src/acquisition/engine.rs:132`
+      converts the *entire* record from raw codes to volts
+      (`d.raw.iter().map(|&x| ((x as f64 * d.volts_per_step + d.volts_at_zero) *
+      scale) as f32).collect()`) on every single capture, unconditionally, into
+      `Frame.ch: [Option<Vec<f32>>; 2]` — the shared contract every consumer
+      (`trace_points`, `measure`, `decode`, `export`, …) treats as the full picture.
+      At 5100 samples this is free. At the depths real benches have (hundreds of
+      thousands of points routine, multi-million common, some instruments go into the
+      tens of millions), converting the whole thing on every capture when
+      `trace_points` alone already knows the exact range it needs
+      (`f.range(tl, right, d.len())`) before touching any data becomes the dominant
+      per-capture cost — paid in full even when the view is zoomed into a sliver of
+      the record. The instrument-side type is already in good shape for this:
+      `Samples { raw: Vec<i16>, volts_per_step, volts_at_zero }` in
+      `crates/instruments/src/scope.rs` is already a generic 16-bit linear-ADC model,
+      not VDS1022-specific, so a 16-bit instrument slots into it with no change
+      there. The fix is downstream: keep `raw` and the scale on `Frame` instead of
+      converting it away immediately, and give the few places that need actual volts
+      a `Frame::volts_in(c, range)` that converts only the asked-for range. The same
+      "stay in raw codes, convert at the edge" shape as dekajoule's `codes.rs`/
+      `columns.rs` (seen in the earlier review), reached independently here from the
+      deep-memory angle rather than the rendering angle.
+- [ ] **High priority, foundational.** `crates/instruments/src/link/stream.rs`'s
+      `receive()` does more full-buffer copying than a multi-megabyte capture over
+      LAN/USBTMC should cost: it reads in fixed 4096-byte chunks
+      (`let mut chunk = [0u8; 4096]`) — thousands of `read()` syscalls for a
+      multi-megabyte block where a handful at 64 KB-256 KB would do; it never
+      `reserve()`s `self.received` against the length the IEEE-488.2 block header
+      already declares (`#<n><length>`), so the buffer grows only through `Vec`'s own
+      amortised doubling as the chunks dribble in; and once a message is complete,
+      `self.received.drain(..=end).collect()` both shifts any trailing bytes down in
+      place *and* copies the whole message into a brand-new `Vec` — a full extra copy
+      of the entire capture, every time. (The terminator scan in `ends()` is fine as
+      it stands — once it sees the block header it jumps the scan cursor forward by
+      the declared length in one step rather than walking the payload byte by byte,
+      so it is not the quadratic cost it might look like.) None of this matters at
+      today's ~10 KB VDS1022 captures; at tens of megabytes per capture it is real,
+      avoidable memory bandwidth, and this is exactly the part of the stack being
+      written right now for the networked instruments (phase 6), so worth getting
+      right while it is being touched rather than retrofitted onto a working SCPI
+      scope driver later.
+- [ ] Priority raised from the review below, for the same reason: the persistence
+      raster's `for row in s.low..=s.high` fill (next item down) and a full-record
+      edge search for trigger refinement (not yet in `softtrig.rs` — check whether a
+      narrow window around the hardware trigger point is searched first, the way
+      dekajoule's `codes::refine_lane` does, before falling back to the whole record)
+      both scale with record length and capture rate. Both stay "nice to have" at
+      5100 samples; both become real costs at deep memory, for the same reason as the
+      two items above.
+
 ### Ideas from dekajoule's OOS (code review, 2026-12-07; see "Reference: dekajoule's
 OOS" near the end of this file)
 - [ ] SW: `crates/core/src/measure.rs`'s period/frequency (built from `up.len() >= 2`
@@ -118,15 +180,16 @@ OOS" near the end of this file)
       timebase) less likely to lock onto a bogus one, and would make the
       frequency/period/duty-cycle readouts elsewhere in the app more honest about
       when they do not actually know the period
-- [ ] SW: `crates/core/src/persistence.rs`'s `Raster::count()` walks every row a span
-      covers to add or remove a hit (`for row in s.low..=s.high`), up to 400 writes
-      for one column of one capture with a steep (near-full-height) edge. OOS's
-      renderer (`dsp/src/columns/fold.rs`) uses a difference-array trick instead:
-      write `+weight` at a span's top row and `-weight` just past its bottom (two
-      writes, whatever the span's height), batch many captures' worth of these, then
-      do one cumulative-sum sweep per column to get the actual pixel counts. Worth
-      adopting for `Raster::count`/`expire` if persistence or colour-grading ever
-      shows a real cost at high capture rates; not urgent at today's 5000-sample
+- [ ] SW, **priority raised** (see "Performance for deep memory and networked
+      scopes" above): `crates/core/src/persistence.rs`'s `Raster::count()` walks
+      every row a span covers to add or remove a hit (`for row in s.low..=s.high`),
+      up to 400 writes for one column of one capture with a steep (near-full-height)
+      edge. OOS's renderer (`dsp/src/columns/fold.rs`) uses a difference-array trick
+      instead: write `+weight` at a span's top row and `-weight` just past its bottom
+      (two writes, whatever the span's height), batch many captures' worth of these,
+      then do one cumulative-sum sweep per column to get the actual pixel counts.
+      Worth adopting for `Raster::count`/`expire` if persistence or colour-grading
+      ever shows a real cost at high capture rates; not urgent at today's 5000-sample
       record depth and capture rates, but a clean, self-contained change
 - [ ] SW, low priority: a live "captures a second" / "% of the time captured"
       readout while running free, the way OOS's top bar shows it
