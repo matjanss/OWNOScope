@@ -913,8 +913,6 @@ Mittel-, Kleinst- und Größtwert jedes Messwerts über die Erfassungen jeder Ze
 Measure between them
 Nur dazwischen messen
 
-Middle of the signal
-Mitte des Signals
 
 Middle of the signal on screen
 Mitte des Signals auf dem Bildschirm
@@ -2869,3 +2867,5 @@ Half speed
 Halbe Geschwindigkeit
 Fine
 Fein
+Level on the signal, in per cent of its swing from the middle (±100 % at its two levels): 50 %, then 0 % (the middle), then −50 %
+Pegel auf dem Signal, in Prozent seines Hubs von der Mitte aus (±100 % an seinen beiden Pegeln): 50 %, dann 0 % (die Mitte), dann −50 %

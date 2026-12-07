@@ -80,17 +80,34 @@ fn level_field(ui: &mut Ui, level: &mut f64, vd: f64, unit: &'static str) -> egu
 
 /// The button that puts the level (or the two of a slope) where the signal is.
 fn level_button(ui: &mut Ui, t: &mut TriggerSettings, meas: Option<ChanMeas>) {
-    let (name, hint) = if t.kind == TrigKind::Slope {
-        ("20/80 %", tr("20 % and 80 % of the signal"))
-    } else {
-        ("50 %", tr("Middle of the signal"))
-    };
+    if t.kind == TrigKind::Slope {
+        if ui.small_button("20/80 %").on_hover_text(tr("20 % and 80 % of the signal")).clicked()
+            && let Some(m) = meas
+        {
+            level_to_signal(t, m.states.0, m.states.1);
+        }
+        return;
+    }
+    // Each press goes on to the next step, as long as the level is still the one the
+    // last press set; a level changed by hand starts again at the first.
+    let id = ui.scope_id().with("level steps");
+    let (last, level) = ui.data(|d| d.get_temp::<(usize, f64)>(id)).unwrap_or((LEVEL_STEPS.len() - 1, f64::NAN));
+    let next = if t.level == level { (last + 1) % LEVEL_STEPS.len() } else { 0 };
+    let (name, part) = LEVEL_STEPS[next];
+    let hint = tr("Level on the signal, in per cent of its swing from the middle (±100 % at its two levels): \
+                   50 %, then 0 % (the middle), then −50 %");
     if ui.small_button(name).on_hover_text(hint).clicked()
         && let Some(m) = meas
     {
-        level_to_signal(t, m.states.0, m.states.1);
+        let (low, high) = m.states;
+        t.level = (high + low) / 2.0 + part * (high - low) / 2.0;
+        ui.data_mut(|d| d.insert_temp(id, (next, t.level)));
     }
 }
+
+/// What the trigger level's button sets, press after press: part of the signal's half
+/// swing above its middle.
+const LEVEL_STEPS: [(&str, f64); 3] = [("50 %", 0.5), ("0 %", 0.0), ("−50 %", -0.5)];
 
 /// One channel's trigger in a column of the Alternate tab.
 fn condition_column(ui: &mut Ui, c: usize, t: &mut TriggerSettings, channel: &ChannelSettings, meas: Option<ChanMeas>) {

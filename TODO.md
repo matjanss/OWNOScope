@@ -52,7 +52,7 @@ into `main` is the user's to say; until then run 58 is done on `multi` too.
       theme's highlight colour
 - [x] Offset and trigger markers on the screen dragged in steps of 0.1 instead of
       0.01; Preferences: how sensitive sliders are (some find them too sensitive)
-- [ ] The trigger level's 50 % button: each press goes on to the next of 50 % → 0 %
+- [x] The trigger level's 50 % button: each press goes on to the next of 50 % → 0 %
       → −50 % → 50 %; back to 50 % once the level is changed by hand
 - [ ] Keyboard shortcuts for the trigger: Ctrl+PgUp / Ctrl+PgDn the level, Ctrl+1,
       Ctrl+2 (3, 4 … where a scope has them) the source, Ctrl+← / Ctrl+→ the
