@@ -3,6 +3,23 @@
 Finished runs and items, moved here from [TODO.md](TODO.md), which explains the tags.
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 
+## Run 55: USBTMC, phase 6 (2026-12-07, branch `feature/run55-usbtmc`, merged into `multi`)
+Decided with the user at the start (2026-12-07): our own USBTMC on `nusb` (the crates
+are old or on another USB library); Linux's `usbtmc` kernel driver is detached so every
+system runs the same tested code, with `/dev/usbtmc*` kept as an address of its own (to
+be made the default on Linux again if ours acts up); listing in `--list-devices`, clear
+and abort, USB488's status byte. A `visa` transport for Windows' vendor drivers went to
+the backlog.
+- [x] A crate for it if one holds up (licence fitting MIT); otherwise USBTMC on `nusb`
+      (Linux's `/dev/usbtmc*` kept as another way), udev and Windows notes: our own
+      (`crates/instruments/src/usbtmc.rs`, `usb/tmc.rs` on `nusb` and libusb),
+      `scpi:usbtmc:vid:pid[:serial]` and VISA `USB…::INSTR` addresses,
+      `MessageLink::status_byte` for VXI-11, HiSLIP and USB488; notes in
+      docs/installation.md and docs/advanced/remote-control.md
+- [x] Tested against a fake only (`usbtmc/fake.rs`): there is no USBTMC device or test
+      board (user, 2026-12-06). Added to "Not yet verified" in CLAUDE.md (also
+      TESTPLAN.md, "Your tests")
+
 ## Run 54: VXI-11, HiSLIP and finding instruments on the LAN, phase 6 (2026-12-06, branch `feature/run54-vxi11-hislip`, merged into `multi`)
 Decided with the user at the start (2026-12-06): VXI-11 and HiSLIP written here (no
 crate); `mdns-sd` for mDNS; `--list-devices --network` searches the LAN; VISA resource

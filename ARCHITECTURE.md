@@ -143,6 +143,16 @@ old `mdns-sd`) would sit beside `MessageLink` rather than under it; `onc-rpc` (B
 gives only the RPC framing, a small part of VXI-11. VXI-11 and HiSLIP are written here;
 mDNS uses `mdns-sd` (MIT or Apache-2.0, widely used, no async runtime).
 
+Run 55 looked again (2026-12-07): `rust-usbtmc`/`usbtmc` (MIT or Apache-2.0, 2021) and
+`tmc` (Unlicense, 2021) are on `rusb` 0.8, `rscpi` (MIT, 2024) on `nusb` 0.1 with one
+release and no repository, `rs-usbtmc` has a non-standard licence. USBTMC is written here
+on our `usb` layer (`nusb`, libusb on FreeBSD). Decided with the user: the program
+detaches Linux's `usbtmc` kernel driver and talks to the interface itself, so every
+system runs the same tested code; `/dev/usbtmc*` stays an address of its own, and the
+kernel driver can become the default on Linux again if ours acts up. A `visa` transport
+loading an installed VISA library (the only way to the vendors' USBTMC drivers on
+Windows) is in the backlog.
+
 1. **Native drivers in the program** (sigrok), not bridge programs (scopehal): the
    VDS1022 is the main device, and a bridge is a second program to manage.
 2. **A typed interface** (scopehal, IVI), not key–value settings (sigrok). Capabilities

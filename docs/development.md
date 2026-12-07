@@ -307,8 +307,28 @@ this computer that answer through a closure; the VXI-11 one has its port mapper 
 ports of its own (`Vxi11Link::open_at`), as 111 needs root.
 
 `transport::Address` also reads `scpi:vxi11:host[:device]`,
-`scpi:hislip:host[:port][:device]` and VISA resource names (`TCPIP…::INSTR`,
-`…::SOCKET`, `ASRL…::INSTR`; `USB…` and `GPIB…` are refused).
+`scpi:hislip:host[:port][:device]`, `scpi:usbtmc:vendor:product[:serial][@interface]`
+and VISA resource names (`TCPIP…::INSTR`, `…::SOCKET`, `ASRL…::INSTR`,
+`USB…::vendor::product::serial[::interface]::INSTR`; `GPIB…` is refused).
+
+Since run 55, `usbtmc` (USBTMC 1.0 with USB488, written here from the class
+specification: the crates found were old or on another USB library, ARCHITECTURE.md)
+is the third. `UsbtmcLink` works on a `usbtmc::Bus` (bulk out and in, interrupt in, the
+class requests, clearing a halt): `usb::tmc::TmcBus` on `nusb`, or libusb on FreeBSD,
+claims the interface of class 0xFE subclass 3 (detaching Linux's `usbtmc` driver) and
+`usb::tmc::list` finds them for `--list-devices`. Each message goes out with a 12-byte
+header and a tag (1 to 255), split at 64 KiB with EOM on the last; an answer is asked
+for with `REQUEST_DEV_DEP_MSG_IN` (up to 1 MiB) and read until its length is reached,
+asking again until EOM. Answers with an old tag and empty transfers are passed over. A
+read that times out is aborted (`INITIATE_ABORT_BULK_IN`, the rest read away,
+`CHECK_ABORT_BULK_IN_STATUS`), a write likewise; a stall clears the endpoint's halt.
+`clear` is `INITIATE_CLEAR`, `CHECK_CLEAR_STATUS` until done, then the OUT endpoint's
+halt cleared. The status byte is USB488's `READ_STATUS_BYTE` (tags 2 to 127), from the
+interrupt endpoint where the instrument has one. `MessageLink::status_byte` gives it for
+VXI-11, HiSLIP and USB488 alike, and `Scpi::status_byte` falls back to `*STB?`.
+`usbtmc::fake::FakeTmc` (tests and feature `fake`) is the device side: answers cut into
+several, held answers, stalls, an old answer, unplugging. There is no USBTMC device here:
+it is tested against that fake only (CLAUDE.md, "Not yet verified").
 
 `lan.rs` finds instruments on the LAN (`--list-devices --network`): mDNS through the
 `mdns-sd` crate, the VXI-11 broadcast to every IPv4 interface's broadcast address
@@ -421,6 +441,7 @@ still to be tried by hand are in [TESTPLAN.md](../TESTPLAN.md); planned work is 
 | `crates/core/src/bode.rs`, `crates/core/src/sweep.rs` | Frequency response and the stepped sweep |
 | `crates/instruments/src/link/stream.rs`, `transport.rs` | Messages over a byte stream (a line feed ends them; blocks are counted); raw sockets, serial lines, device files and their addresses |
 | `crates/instruments/src/scpi.rs` | The SCPI client (see "SCPI instruments") |
+| `crates/instruments/src/usbtmc.rs`, `usbtmc/fake.rs`, `crates/instruments/src/usb/tmc.rs` | USBTMC: the protocol, a fake instrument, the interface on the bus |
 | `crates/instruments/src/generators.rs`, `generators/` | The test generator on its serial port, the Siglent SDG and the JDS6600 |
 | `crates/core/src/stimulus.rs` | The sources a sweep can set: the generators, and the sound output |
 | `src/scpi_query.rs` | `--scpi-query` |

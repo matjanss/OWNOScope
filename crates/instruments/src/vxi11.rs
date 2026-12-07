@@ -196,6 +196,10 @@ impl MessageLink for Vxi11Link {
         Ok(())
     }
 
+    fn status_byte(&mut self) -> Result<u8, Fault> {
+        Vxi11Link::status_byte(self, SETUP)
+    }
+
     fn describe(&self) -> String {
         connection(&self.host, &self.device)
     }

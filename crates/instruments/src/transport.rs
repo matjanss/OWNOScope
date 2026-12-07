@@ -1,10 +1,12 @@
 //! Where a message-based instrument is reached: a raw socket on the LAN (SCPI over
-//! TCP, port 5025 unless another is given), VXI-11, HiSLIP, a serial line, or a device file
-//! (Linux's `/dev/usbtmc*`). An address is written as the user types it
+//! TCP, port 5025 unless another is given), VXI-11, HiSLIP, a serial line, USBTMC
+//! (`usbtmc`), or a device file (Linux's `/dev/usbtmc*`, the kernel's own USBTMC
+//! driver). An address is written as the user types it
 //! (`192.168.1.5`, `scope.lan:5555`, `/dev/ttyUSB0:9600`, `COM3`), as a VISA resource
 //! name as instruments show it (`TCPIP0::192.168.1.5::inst0::INSTR`) or as a connection
 //! string (`scpi:tcp:192.168.1.5:5025`, `scpi:vxi11:192.168.1.5:inst0`,
-//! `scpi:hislip:192.168.1.5:hislip0`, `scpi:serial:/dev/ttyUSB0:9600`).
+//! `scpi:hislip:192.168.1.5:hislip0`, `scpi:serial:/dev/ttyUSB0:9600`,
+//! `scpi:usbtmc:1ab1:04ce:DS1ZA1234`; VISA's `USB0::0x1AB1::0x04CE::DS1ZA1234::INSTR`).
 
 use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
 use std::sync::Arc;
@@ -44,6 +46,8 @@ pub enum Address {
         port: u16,
         device: String,
     },
+    /// A USBTMC instrument by its USB ids and serial number.
+    Usbtmc(crate::usbtmc::Target),
     /// A device file that carries whole messages (`/dev/usbtmc0`).
     File(String),
 }
@@ -78,6 +82,9 @@ impl Address {
             let device = if device.is_empty() { crate::hislip::DEVICE } else { device };
             return Ok(Address::Hislip { host, port, device: device.to_string() });
         }
+        if let Some(rest) = text.strip_prefix("usbtmc:") {
+            return crate::usbtmc::Target::parse(rest).map(Address::Usbtmc);
+        }
         if let Some(rest) = text.strip_prefix("serial:") {
             return Ok(serial(rest));
         }
@@ -102,6 +109,7 @@ impl Address {
             Address::Serial { path, baud } => format!("scpi:serial:{path}:{baud}"),
             Address::Vxi11 { host, device } => crate::vxi11::connection(host, device),
             Address::Hislip { host, port, device } => crate::hislip::connection(host, *port, device),
+            Address::Usbtmc(target) => target.connection(),
             Address::File(path) => format!("scpi:{path}"),
         }
     }
@@ -115,6 +123,7 @@ impl Address {
             Address::Hislip { host, port, device } => {
                 Box::new(crate::hislip::HislipLink::open(host, *port, device, clock)?)
             }
+            Address::Usbtmc(target) => Box::new(open_usbtmc(target, clock)?),
             Address::File(path) => {
                 let file = std::fs::OpenOptions::new().read(true).write(true).open(path);
                 let file = file.map_err(|e| format!("could not open {path}: {e}"))?;
@@ -192,7 +201,13 @@ fn visa(text: &str) -> Option<Result<Address, String>> {
         };
         return Some(Ok(Address::Serial { path, baud: BAUD }));
     }
-    if board("USB").is_some() || board("GPIB").is_some() || board("VXI").is_some() || board("PXI").is_some() {
+    if board("USB").is_some() {
+        let parts: Vec<&str> = rest.split("::").collect();
+        return Some(crate::usbtmc::Target::from_visa(&parts).map(Address::Usbtmc).ok_or_else(|| {
+            format!("{text}: not a USB resource this program knows (USB<n>::vendor::product::serial::INSTR)")
+        }));
+    }
+    if board("GPIB").is_some() || board("VXI").is_some() || board("PXI").is_some() {
         return Some(Err(format!("{text}: {kind} instruments are not supported yet")));
     }
     None
@@ -246,6 +261,17 @@ pub fn open_tcp(host: &str, port: u16, clock: Arc<dyn Clock>) -> Result<StreamLi
     let stream = reach(host, port)?;
     let (h, name) = (host.to_string(), Address::Tcp { host: host.into(), port }.connection());
     Ok(StreamLink::new(stream, clock, name).reopen_with(Box::new(move || reach(&h, port))))
+}
+
+/// A USBTMC instrument; when it is unplugged and plugged in again it is opened anew.
+pub fn open_usbtmc(
+    target: &crate::usbtmc::Target,
+    clock: Arc<dyn Clock>,
+) -> Result<crate::usbtmc::UsbtmcLink<crate::usb::tmc::TmcBus>, String> {
+    let bus = crate::usb::tmc::open(target)?;
+    let again = target.clone();
+    let link = crate::usbtmc::UsbtmcLink::new(bus, clock, target.connection());
+    Ok(link.reopen_with(Box::new(move || crate::usb::tmc::open(&again))))
 }
 
 pub type SerialPort = Box<dyn serialport::SerialPort>;
@@ -319,6 +345,9 @@ mod tests {
             "scpi:vxi11:[::1]:inst1",
             "scpi:hislip:scope.lan:hislip0",
             "scpi:hislip:[::1]:4881:hislip0",
+            "scpi:usbtmc:1ab1:04ce",
+            "scpi:usbtmc:1ab1:04ce:DS1ZA1234",
+            "scpi:usbtmc:0957:1755:MY123@1",
         ] {
             assert_eq!(parse(a).connection(), a);
         }
@@ -338,8 +367,14 @@ mod tests {
         assert_eq!(parse("ASRL/dev/ttyUSB0::INSTR"), Address::Serial { path: "/dev/ttyUSB0".into(), baud: 9600 });
         let first = if cfg!(windows) { "COM1" } else { "/dev/ttyS0" };
         assert_eq!(parse("ASRL1::INSTR"), Address::Serial { path: first.into(), baud: 9600 });
+        let usb = |v, p, s: &str, i| {
+            Address::Usbtmc(crate::usbtmc::Target { vendor: v, product: p, serial: Some(s.into()), interface: i })
+        };
+        assert_eq!(parse("USB0::0x1AB1::0x04CE::DS1ZA1234::INSTR"), usb(0x1ab1, 0x04ce, "DS1ZA1234", None));
+        assert_eq!(parse("usb::1689::872::C012345::0::INSTR"), usb(0x0699, 0x0368, "C012345", Some(0)));
         for bad in [
-            "USB0::0x1AB1::0x04CE::DS1Z::INSTR",
+            "USB0::0x1AB1::0x04CE::DS1Z::RAW",
+            "USB0::0x1AB1::INSTR",
             "GPIB0::5::INSTR",
             "TCPIP0::host::port::SOCKET",
             "TCPIP0::host::a::b::INSTR",

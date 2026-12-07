@@ -200,8 +200,9 @@ fn main() -> eframe::Result {
   --setup <file.json>       start with a setup saved from the window
   --open <capture.csv>      start by showing a saved capture
   --screenshot <file.png>   draw ~120 frames, save the window as PNG and exit
-  --list-devices            the scopes found, with their connection strings; with
-                            --network also SCPI instruments on the LAN
+  --list-devices            the scopes and USBTMC instruments found, with their
+                            connection strings; with --network also SCPI
+                            instruments on the LAN
   --probe [connection]      open a scope (the first found, or the one named, or
                             \"demo\") without the window and take one capture
   --download-firmware       with --probe: fetch the firmware the scope needs if missing
@@ -228,7 +229,9 @@ fn main() -> eframe::Result {
   --scpi-query <address> <command>…
                             send SCPI commands to an instrument (host, host:port,
                             scpi:vxi11:host, scpi:hislip:host, a VISA name such
-                            as TCPIP0::host::inst0::INSTR, a serial port such as
+                            as TCPIP0::host::inst0::INSTR or
+                            USB0::0x1AB1::0x04CE::serial::INSTR,
+                            scpi:usbtmc:1ab1:04ce, a serial port such as
                             /dev/ttyUSB0:9600, /dev/usbtmc0) and print the
                             answers and its errors
   --bench [name]            with the signal generator on CH1 and CH2: run the bench tests
@@ -405,6 +408,12 @@ fn list_devices() {
     }
     println!("demo  the demo signal");
     println!("sound  the sound input");
+    for f in ownoscope_instruments::usb::tmc::list() {
+        let kind = if f.usb488 { "USB488" } else { "USBTMC" };
+        let name = f.name.as_deref().unwrap_or("instrument");
+        let which = if f.target.serial.is_some() { "" } else { " (serial number not read; any with these ids)" };
+        println!("{}  {name} ({kind}){which}", f.target.connection());
+    }
 }
 
 /// Search the LAN for instruments and print their connection strings.

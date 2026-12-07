@@ -108,7 +108,10 @@ window and the other front ends). Paths below are given in full.
   resource names read too); `vxi11.rs` (`vxi11/rpc.rs` ONC RPC and the port mapper)
   and `hislip.rs` the LAN instrument protocols, each with a small `server` for tests
   (feature `fake`); `lan.rs` finding instruments (mDNS, VXI-11 broadcast, LXI page;
-  `--list-devices --network`); `scpi.rs` the SCPI client (blocks, `*IDN?`, `*OPC?`,
+  `--list-devices --network`); `usbtmc.rs` USBTMC/USB488 over a `Bus`
+  (`usbtmc/fake.rs` the device side for tests, feature `fake`; `usb/tmc.rs` the bus on
+  `nusb` or libusb, listing, detaching Linux's `usbtmc` driver; `scpi:usbtmc:vid:pid[:serial]`,
+  VISA `USB0::…::INSTR`); `scpi.rs` the SCPI client (blocks, `*IDN?`, `*OPC?`,
   error queue, reconnecting, quirks; docs/development.md, "SCPI instruments")
 - `generators.rs`, `generators/`: the test generator (`siggen.rs`, serial; the app
   names it `crate::generator`), Siglent SDG (SCPI), JDS6600 (serial), behind `Source`
@@ -368,6 +371,9 @@ saved data or needs a generator upload.
   the tests. Finding instruments on a real LAN (mDNS, the VXI-11 broadcast, an LXI
   page): mDNS only against an announcement on this computer, nothing on the LAN here
   answers. The Siglent SDG and JDS6600 as sweep sources (fakes only).
+- USBTMC against a real instrument (on any system); tested only against the fake
+  instrument in the tests (`usbtmc/fake.rs`): there is no USBTMC device or test board
+  (user, 2026-12-06). Not tried with Windows' WinUSB either.
 - External trigger with a signal on the multi port; the port's output levels
   (`SET_MULTI` b8 is from FlorentBR only).
 
