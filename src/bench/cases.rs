@@ -3168,7 +3168,11 @@ fn scpi_pass_fail(rig: &mut Rig) -> Check {
     };
     ask(":TIM:SCAL 200us;:CHAN1:SCAL 1;:TRIG:SOUR CH1;:TRIG:LEV 1.6;:TRIG:MODE AUTO;:RUN")?;
     ask(":CAPTure? 10")?;
-    ask(":MASK:CREate CH1")?;
+    ask(":CAPTure:RELease")?;
+    // A division above and below: the fast edge's overshoot is caught by a sample in
+    // some captures and not in others (up to 0.3 V more, seen with the generator).
+    ask(":MASK:CREate CH1,0.2,1")?;
+    let made = ask(":WAVeform:PREamble? CH1")?;
     ask(":MASK:STATe ON")?;
     let shot = |ask: &mut dyn FnMut(&str) -> Result<String, String>| -> Result<String, String> {
         ask(":SINGle")?;
@@ -3188,7 +3192,7 @@ fn scpi_pass_fail(rig: &mut Rig) -> Check {
     ask(":MASK:STATe OFF;:MASK:CLEar;:TRIG:MODE AUTO;:RUN")?;
     let want = ["PASS", "PASS", "PASS", "FAIL", "FAIL", "FAIL"];
     if seen != want || counts != "3,3" || !error.starts_with("0,") {
-        return Err(format!("{seen:?}, counted {counts}, {error}"));
+        return Err(format!("{seen:?}, counted {counts}, {error}; mask made at {made}"));
     }
     Ok(format!("{} then {}; counted {counts}", seen[0], seen[3]))
 }

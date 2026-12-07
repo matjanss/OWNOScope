@@ -124,7 +124,10 @@ Only triggered captures are judged. For go/no-go testing of one board at a time:
     :CAPTure? 5
     :MASK:RESult?
 
-With `:MULTi:MODE PFAil` the multi port goes high on a failure too.
+With `:MULTi:MODE PFAil` the multi port goes high on a failure too. On fast edges that
+ring, give the mask more room above and below (`:MASK:CREate CH1,0.2,1`): the overshoot
+falls on a sample in some captures and between samples in others, and a tight mask then
+fails good boards now and then.
 
 ## From Python
 

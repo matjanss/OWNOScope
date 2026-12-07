@@ -517,7 +517,13 @@ at least a screen, gone after Back to live); the drag itself not tried.
 Pass/fail over SCPI (`:MASK:CREate`, `STATe`, `RESult?`, `COUNt?`, `CLEar`): a test with
 the demo signal; on the scope through `--scpi` and `--scpi-query` with the generator
 (1 kHz passed, 1.3 kHz failed, counts and clearing right); new bench case "scpi pass
-fail" passed 3 of 3.
+fail" passed 3 of 3 alone, but failed in the full bench (165 of 166 passed; the rest
+all passed, "probe corners" and "peak detect timing" included): good single shots
+failed now and then 0.2 µs after the trigger, where the 1 kHz square's overshoot was
+caught by a sample (3.47 and 3.66 V against 3.35 V). The mask makes no mistake there:
+the case's mask now has a division of room, 8 of 8 passed after "scpi over tcp"; the
+manual advises more room on ringing edges. `:MASK:CREate` now also waits for a
+triggered capture.
 Still unverified, for want of an instrument:
 - [ ] A USBTMC instrument plugged in while the window is open: within a second it is
       in Preferences → Scope connection's list as maker and model (with Linux's

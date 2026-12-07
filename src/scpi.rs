@@ -349,7 +349,18 @@ impl Instrument {
             if (0.0..=5.0).contains(&v) { Ok(v) } else { Err("the room goes from 0 to 5 divisions".into()) }
         };
         let (time, level) = (room(1, 0.2)?, room(2, 0.4)?);
-        let f = self.capture()?;
+        // Only triggered captures are judged: one that ran free in Auto mode lies
+        // anywhere in time.
+        let began = Instant::now();
+        let f = loop {
+            let f = self.capture()?;
+            if f.triggered {
+                break f;
+            }
+            if self.held.is_some() || !self.settings().running || began.elapsed().as_secs_f64() > self.timeout {
+                return Err("the capture was not triggered: a mask is made from a triggered one".into());
+            }
+        };
         let s = &f.settings;
         let envelope = Envelope::around(&f, c, s.t_left(), s.t_right(), time * s.tdiv(), level * s.ch[c].vdiv())
             .ok_or_else(|| format!("CH{} has nothing on screen to make a mask from", c + 1))?;
