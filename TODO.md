@@ -136,6 +136,19 @@ Not in a run. The user picks from here (2026-12-04).
 - [ ] Mouse wheel on the screen changes the timebase, Shift + wheel the vertical
       scale? **Discuss first** (what the wheel does now, which channel, Ctrl, the
       views)
+- [ ] Views in windows of their own (3D spectrogram and the others): a setting
+      "always on top", perhaps in a settings icon at the window's top left.
+      **Discuss first**
+- [ ] macOS: no "Window" menu in the menu bar listing the open windows (views)
+- [ ] Drop-down boxes are hard to open: the arrow has to be hit exactly. Give it
+      more room / a more forgiving target (`ui_kit::type_or_pick`, `pick`)
+- [ ] The hover colour of drop-down arrows: the highlight colour chosen in the theme
+- [ ] Keyboard shortcuts: in scrollback PgUp / PgDn back and forward, Home back to
+      live, End to the oldest sample kept; Ctrl+PgUp / Ctrl+PgDn the trigger level;
+      Ctrl+1, Ctrl+2 (3, 4 …) trigger on CH1, CH2 …; Ctrl+← / Ctrl+→ the trigger
+      position
+- [ ] Texts and status notices must not move about as their contents change: fixed
+      widths or padding where needed (the status pill, readouts, notices)
 
 ### From the brainstorm
 Imported on 2026-12-04 from "Useful engineering stuff" in the artifact "OWNOScope —
