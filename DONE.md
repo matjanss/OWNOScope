@@ -3,6 +3,29 @@
 Finished runs and items, moved here from [TODO.md](TODO.md), which explains the tags.
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 
+## Run 57: connecting to a network instrument from the window, phase 6 (2026-12-07, branch `feature/run57-network-window`, merged into `multi`)
+Chosen at the start (recommended and taken, as the user asked on 2026-12-07): one
+box to type into or pick from (`ui_kit::type_or_pick`) with the scopes found and the
+instruments of a LAN search (`Command::SearchLan`, in a thread of its own); a host
+alone is saved as `scpi:lan:host` and asked over HiSLIP, VXI-11 and a raw socket at
+once, the best that answers taken; `host:port` is a raw socket. The session asks an
+address in a thread of its own, so the capture thread, the window and quitting never
+wait on the network. Time goes by the rate the scope took.
+- [x] The source picker lists instruments found on the LAN and takes an address
+      (`host`, `host:port`, the transport chosen or tried); saved as a connection
+      string (`src/app/theme.rs` `which_scope`, `devices::typed`, `devices::on_lan`,
+      `transport::Address::Lan`, `registry::identify`, `fit`)
+- [x] Status and errors of a network connection shown (unreachable, refused, slow);
+      the window keeps working while a connection waits (`session.rs` `look`,
+      `transport::unreached`, `registry::lan_failure`; "Connecting to <address>…",
+      "slow: N s per capture" in the status pill)
+- [x] Tried with the mock scope in a test machine; the manual's page on connecting
+      (`docs/advanced/network-instruments.md`; Ubuntu test machine both ways, a slow
+      one at 400 ms per answer)
+- [x] The engine works out time from the rate the scope took (`engine::taken`, the
+      capture's and the chunk's `sample_rate`); a record shorter than the screen is
+      said on the screen (`Frame::screen_covered`). The mock's 1 kHz now reads 1.000 kHz
+
 ## Run 56: a mock SCPI scope over the LAN, phase 6 (2026-12-07, branch `feature/run56-mock-scpi-scope`, merged into `multi`)
 Chosen at the start (recommended and taken, as the user asked on 2026-12-07): the mock
 is the in-program mock scope behind a SCPI command set, served over a raw socket and

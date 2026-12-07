@@ -293,7 +293,7 @@ mod tests {
         let hz = g.set(2000.0, true, 1.6).unwrap();
         assert!((1000.0..=3000.0).contains(&hz), "{hz}");
         g.off().unwrap();
-        assert!(open(Kind::Siglent, "127.0.0.1:1", false).err().unwrap().contains("could not reach"));
+        assert!(open(Kind::Siglent, "127.0.0.1:1", false).err().unwrap().contains("refused the connection"));
     }
 
     #[test]

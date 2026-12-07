@@ -445,7 +445,7 @@ over USB"; F5 starts the debugger.
 | `ownoscope --probe [connection]` | Open a scope through the registry and its driver, load its firmware, take one capture through `Scope` and print it with the USB conversation (`demo` for the demo signal) |
 | `ownoscope --trigger-check` | Test the trigger at every timebase, with a signal on CH1 |
 | `ownoscope --bench` | The [bench tests](advanced/test-generator.md#bench-tests) with the signal generator |
-| `ownoscope --screenshot shots/now.png` | A picture of the window (`shots/` is ignored by git); `OWNOSCOPE_LIVE=1` uses the real scope |
+| `ownoscope --screenshot shots/now.png` | A picture of the window (`shots/` is ignored by git); `OWNOSCOPE_LIVE=1` uses the real scope, `OWNOSCOPE_SOURCE=<address>` with it another source (an address, `scpi:lan:host`), `OWNOSCOPE_SHOT_FRAMES=900` waits longer than 120 frames (a slow instrument) |
 
 `OWNOSCOPE_VIEWS=fft,spectrogram,trend` opens views at the start.
 `OWNOSCOPE_DIALOG=firmware` shows the firmware dialog in a screenshot, as a scope of

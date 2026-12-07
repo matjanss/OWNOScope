@@ -579,6 +579,8 @@ pub struct OscApp {
     open_popup: Option<corner::Corner>,
     /// The user closed the firmware question without answering it.
     firmware_dismissed: bool,
+    /// Why the address typed into the source picker could not be taken.
+    address_error: Option<String>,
     calibration_open: bool,
     /// What the calibration window's amplification part is set to.
     gain_channel: usize,
@@ -588,6 +590,9 @@ pub struct OscApp {
     download_error: Option<String>,
     updates: update_notice::Updates,
     fps: f64,
+    /// Seconds between the last two captures, and the count and time of the last.
+    capture_every: f64,
+    frame_seen: (u64, Option<Instant>),
     fps_count: u32,
     fps_t: Instant,
     last_frames: u64,
@@ -778,6 +783,13 @@ impl OscApp {
         if screenshot.is_some() && std::env::var_os("OWNOSCOPE_LIVE").is_none() {
             s.settings.source = SourcePref::Demo;
         }
+        // A picture of the window on a source of its own (an address, `demo`).
+        if screenshot.is_some()
+            && let Ok(wanted) = std::env::var("OWNOSCOPE_SOURCE")
+            && let Some(source) = crate::devices::typed(&wanted).ok().and_then(|t| SourcePref::parse(&t))
+        {
+            s.settings.source = source;
+        }
         // A picture holds the main window only: the views open inside it.
         if screenshot.is_some() {
             cc.egui_ctx.set_embed_viewports(true);
@@ -881,6 +893,7 @@ impl OscApp {
             show_components: false,
             show_decoded: false,
             firmware_dismissed: false,
+            address_error: None,
             calibration_open: false,
             gain_channel: 0,
             gain_volts: 3.3,
@@ -889,6 +902,8 @@ impl OscApp {
             download_error: None,
             updates: Default::default(),
             fps: 0.0,
+            capture_every: 0.0,
+            frame_seen: (0, None),
             fps_count: 0,
             fps_t: Instant::now(),
             last_frames: 0,
@@ -1278,7 +1293,14 @@ impl OscApp {
         self.update_persistence(&ctx);
         self.update_digital(&ctx);
 
-        // fps of acquired frames
+        // fps of acquired frames, and the time each takes where they come slowly.
+        let frames = self.core().frames();
+        if frames != self.frame_seen.0 {
+            if let Some(t) = self.frame_seen.1 {
+                self.capture_every = t.elapsed().as_secs_f64() / frames.saturating_sub(self.frame_seen.0).max(1) as f64;
+            }
+            self.frame_seen = (frames, Some(Instant::now()));
+        }
         self.fps_count += 1;
         if self.fps_t.elapsed().as_secs_f64() > 0.5 {
             let frames = self.core().frames();

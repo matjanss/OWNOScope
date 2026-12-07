@@ -95,7 +95,7 @@ so that a repeating signal stands still. See [Triggers](features/triggers.md).
 | --- | --- |
 | VDS1022 | The scope is in use (green dot); the sample rate, the record length and the captures per second follow. Point at it for the serial number and board version |
 | Waiting for trigger | No capture has met the trigger yet (orange dot) |
-| Connecting to the scope… | It was found and is being set up |
+| Connecting to the scope… | It was found and is being set up (with an address: [Scopes on the network](advanced/network-instruments.md#what-the-status-says)) |
 | Scope found — it needs its firmware | See [FPGA firmware](installation.md#fpga-firmware) |
 | Looking for the scope… | None found yet; plug it in |
 | DEMO SIGNAL — no scope connected | The screen shows made-up signals |
@@ -107,7 +107,9 @@ from: **Auto** (the scope when plugged in, otherwise the demo signal), **Scope o
 **Demo** or **Sound input**. With **Scope only**, the list below it says which scope:
 **Any scope**, or the one now open, by its connection string (such as
 `owon-vds:usb:VDS1022I25070527`, the serial number on its label). With several scopes
-plugged in, that opens only this one. The program notices a scope being plugged in at
+plugged in, that opens only this one. An address can be typed into it too, and
+**Search the LAN** lists the instruments found there: see
+[Scopes on the network](advanced/network-instruments.md). The program notices a scope being plugged in at
 once (on FreeBSD within 1.5 s).
 
 ## Trying it without a scope

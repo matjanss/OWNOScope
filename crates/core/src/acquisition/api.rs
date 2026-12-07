@@ -319,6 +319,9 @@ pub enum Command {
     Firmware(Option<PathBuf>),
     /// Close the scope and open it again.
     Reconnect,
+    /// Look for instruments on the LAN, in a thread of its own: `Event::Devices` when
+    /// done, then `Core::lan`.
+    SearchLan,
     /// Self-calibration: `Start`, `Gain` or `Reset` asks for one; anything else stops
     /// one that runs, or forgets how the last one ended.
     Calibrate(CalState),
@@ -405,6 +408,15 @@ impl Event {
         !matches!(self, Event::Log(_) | Event::SingleDone)
             && std::mem::discriminant(self) == std::mem::discriminant(other)
     }
+}
+
+/// Where the search of the LAN stands.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct LanSearch {
+    pub searching: bool,
+    /// A search has finished, so `found` says what is there.
+    pub done: bool,
+    pub found: Vec<crate::devices::OnLan>,
 }
 
 /// A store of the core: read by anyone, written by the core only.
@@ -621,6 +633,19 @@ impl Core {
             Command::DemoScene(scene) => *shared.demo_scene.lock().unwrap() = scene,
             Command::Firmware(path) => *shared.firmware.lock().unwrap() = path,
             Command::Reconnect => shared.reconnect.store(true, Ordering::Relaxed),
+            Command::SearchLan => {
+                let mut lan = shared.lan.lock().unwrap();
+                if !lan.searching {
+                    lan.searching = true;
+                    let shared = shared.clone();
+                    std::thread::spawn(move || {
+                        let found = crate::devices::search_lan();
+                        shared.log(format!("found {} instruments on the LAN", found.len()));
+                        *shared.lan.lock().unwrap() = LanSearch { searching: false, done: true, found };
+                        shared.emit(Event::Devices);
+                    });
+                }
+            }
             Command::Calibrate(state) => *shared.calibration.lock().unwrap() = state,
             Command::Record(state) => *shared.record.lock().unwrap() = state,
             Command::ClearLog => shared.log.lock().unwrap().clear(),
@@ -732,6 +757,11 @@ impl Core {
     /// The scopes found at the last look, for the source picker.
     pub fn devices(&self) -> Vec<crate::devices::Found> {
         self.shared.devices.lock().unwrap().clone()
+    }
+
+    /// The instruments the last search of the LAN found (`Command::SearchLan`).
+    pub fn lan(&self) -> LanSearch {
+        self.shared.lan.lock().unwrap().clone()
     }
 
     /// The connection string of the scope that is open.

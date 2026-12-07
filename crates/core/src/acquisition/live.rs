@@ -141,7 +141,7 @@ impl Engine {
             let values = live.values(s, live.len() - len, live.len());
             (self.back, self.shifted) = (len, 0);
             let now = live.end as f64 / rate;
-            if let Some(f) = self.roll_frame(s, values, now, source) {
+            if let Some(f) = self.roll_frame(s, rate, values, now, source) {
                 self.publish(f);
             }
             self.clock.sleep(engine::roll_pause(s));
@@ -226,7 +226,7 @@ impl Engine {
         live.last = live.end;
         self.back = (live.end - from) as usize;
         let hw_freq = live.hw_freq;
-        if let Some(mut f) = self.make_frame(s, values, expected, source, None) {
+        if let Some(mut f) = self.make_frame(s, rate, values, expected, source, None) {
             f.hw_freq = hw_freq;
             if let Some(live) = &mut self.live {
                 live.held = !auto;

@@ -7,7 +7,7 @@ use super::icons;
 use super::tool_window::contents;
 use super::ui_kit;
 use super::*;
-use crate::lang::tr;
+use crate::lang::{fill, tr};
 
 /// Whether the window is dark or light.
 #[derive(Clone, Copy, PartialEq, Debug, Default, Serialize, Deserialize)]
@@ -465,30 +465,104 @@ impl OscApp {
         });
     }
 
-    /// Any scope, or one of those found: the one open, the one asked for before, and
-    /// those that name one device (`devices::Found::unique`).
+    /// Any scope, or one of those found: the one open, the one asked for before, those
+    /// that name one device (`devices::Found::unique`) and the instruments found on
+    /// the LAN; or an address typed in (`devices::typed`).
     fn which_scope(&mut self, ui: &mut Ui) {
-        let mut all = vec![SourcePref::Scope];
+        let mut all: Vec<(SourcePref, String)> = vec![(SourcePref::Scope, tr("Any scope").to_string())];
+        let add = |all: &mut Vec<(SourcePref, String)>, connection: &str, label: String| {
+            if let Some(c) = SourcePref::parse(connection)
+                && !all.iter().any(|(p, _)| *p == c)
+            {
+                all.push((c, label));
+            }
+        };
         let open = self.core().device();
         let found = self.core().devices();
-        let named = found.iter().filter(|f| f.unique).map(|f| f.connection.clone());
-        for connection in open.into_iter().chain(named) {
-            if let Some(c) = SourcePref::parse(&connection)
-                && !all.contains(&c)
-            {
-                all.push(c);
-            }
+        for connection in open.iter() {
+            add(&mut all, connection, connection.clone());
         }
-        if !all.contains(&self.s.settings.source) {
-            all.push(self.s.settings.source);
+        for f in found.iter().filter(|f| f.unique) {
+            add(&mut all, &f.connection, format!("{} · {}", f.label, f.connection));
         }
-        let name = |p: &SourcePref| match p.device() {
+        let usb_and_open = all.len();
+        let lan = self.core().lan();
+        for f in &lan.found {
+            let label = match f.claimed {
+                Some(false) => fill(tr("{} · no driver"), &[&f.label]),
+                _ => f.label.clone(),
+            };
+            add(&mut all, &f.connection, format!("{label} · {}", f.connection));
+        }
+        let source = self.s.settings.source;
+        if !all.iter().any(|(p, _)| *p == source) {
+            all.push((source, source.text().to_string()));
+        }
+        let shown = match source.device() {
             Some(connection) => connection.to_string(),
             None => tr("Any scope").to_string(),
         };
         let width = ui.available_width().min(260.0);
-        ui_kit::pick(ui, "which scope", width, &mut self.s.settings.source, &all, name)
-            .on_hover_text(tr("Which scope to open, by its connection string"));
+        let (mut typed, mut picked) = (None, source);
+        ui_kit::type_or_pick(
+            ui,
+            "which scope",
+            width,
+            &shown,
+            |text| typed = Some(crate::devices::typed(text)),
+            |ui| {
+                for (i, (p, label)) in all.iter().enumerate() {
+                    if i == usb_and_open {
+                        ui.separator();
+                    }
+                    ui.selectable_value(&mut picked, *p, label);
+                }
+            },
+        )
+        .on_hover_text(tr(
+            "Which scope to open. Type an address and press Enter: a host on the LAN (its transport is tried), \
+             host:port for a raw socket, a VISA name or a connection string; or pick one from the list",
+        ));
+        match typed {
+            Some(Ok(text)) => match SourcePref::parse(&text) {
+                Some(p) => {
+                    self.s.settings.source = p;
+                    self.address_error = None;
+                }
+                None => self.address_error = Some(tr("That address is too long to keep.").into()),
+            },
+            Some(Err(e)) => self.address_error = Some(e),
+            None if picked != source => {
+                self.s.settings.source = picked;
+                self.address_error = None;
+            }
+            None => {}
+        }
+        if let Some(e) = &self.address_error {
+            ui.label(RichText::new(e).color(self.ui_pal().error).small());
+        }
+        ui.horizontal_wrapped(|ui| {
+            if lan.searching {
+                ui.spinner();
+                ui.label(RichText::new(tr("Looking on the LAN…")).weak().small());
+                ui.ctx().request_repaint_after(std::time::Duration::from_millis(250));
+            } else {
+                if ui
+                    .button(tr("Search the LAN"))
+                    .on_hover_text(tr("Look for instruments that announce themselves (mDNS, VXI-11, LXI)"))
+                    .clicked()
+                {
+                    self.core().send(Command::SearchLan);
+                }
+                if lan.done {
+                    let text = match lan.found.len() {
+                        0 => tr("Nothing found: type its address").to_string(),
+                        n => fill(tr("{} found, in the list"), &[&n]),
+                    };
+                    ui.label(RichText::new(text).weak().small());
+                }
+            }
+        });
     }
 
     /// Where the signals come from, and what the scope needs.
@@ -514,7 +588,8 @@ impl OscApp {
         if self.s.settings.source.scope_only() {
             self.which_scope(ui);
         }
-        if ui.button(tr("Reconnect")).on_hover_text(tr("Close and reopen the USB connection")).clicked() {
+        if ui.button(tr("Reconnect")).on_hover_text(tr("Close the connection to the scope and open it again")).clicked()
+        {
             self.core().send(Command::Reconnect);
             self.firmware_dismissed = false;
         }

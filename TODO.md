@@ -39,18 +39,9 @@ Phase 6 is tested over a real network as well: our own SCPI server (`--scpi
 --network`) or the mock scope run in one of the test machines (CLAUDE.md, "Package
 test machines"), reached from this computer.
 
-### Run 57: connecting to a network instrument from the window (phase 6)
-- [ ] The source picker lists instruments found on the LAN and takes an address
-      (`host`, `host:port`, the transport chosen or tried); saved as a connection string
-- [ ] Status and errors of a network connection shown (unreachable, refused, slow);
-      the window keeps working while a connection waits
-- [ ] Tried with the mock scope in a test machine; the manual's page on connecting
-- [ ] The engine works out time from the rate the scope took (`Capture::sample_rate`,
-      the `Setup` `apply` gave back), not the one the timebase list asked for: with
-      the mock SCPI scope (2 MS/s taken for 2.5 MS/s) frequencies read 1.25 times too
-      high (found in run 56). Its 1000-sample record covers a fifth of the screen:
-      record length from capabilities is phase 7, but say so rather than leave the
-      rest empty
+No run is planned yet: runs 43 to 57 (the layered rebuild, phases 0 to 6) are done
+(DONE.md). Phase 7 waits for a second scope (ARCHITECTURE.md). The next run is to be
+put together from the backlog with the user, as is whether `multi` goes into `main`.
 
 Virtual machines for trying packages may be downloaded (Ubuntu, Fedora); give them little
 memory, as the FreeBSD one has (see "FreeBSD notes"), or the computer runs out. The
@@ -148,7 +139,16 @@ Not in a run. The user picks from here (2026-12-04).
       Ctrl+1, Ctrl+2 (3, 4 …) trigger on CH1, CH2 …; Ctrl+← / Ctrl+→ the trigger
       position
 - [ ] Texts and status notices must not move about as their contents change: fixed
-      widths or padding where needed (the status pill, readouts, notices)
+      widths or padding where needed (the status pill, readouts, notices). The status
+      pill above all: one fixed width (that of its longest text), the text centred in
+      it, its size not following the words
+- [ ] A frequency counter in the jitter view and the trend view
+- [ ] Moving about the scrollback / history is unclear: what can and cannot be done.
+      **Think it through with the user first** (with the keyboard shortcuts above)
+- [ ] The scrollback strip: select a range and zoom in on it
+- [ ] Updating itself from the update check? **Think it through with the user
+      first**: today the program never downloads anything (`src/updates.rs`, the
+      first-start question), and this would break that rule
 
 ### From the brainstorm
 Imported on 2026-12-04 from "Useful engineering stuff" in the artifact "OWNOScope —
