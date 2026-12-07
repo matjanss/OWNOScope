@@ -137,7 +137,18 @@ everything downstream (`Frame`, measure, decode, export) is built on top of them
       a `Frame::volts_in(c, range)` that converts only the asked-for range. The same
       "stay in raw codes, convert at the edge" shape as dekajoule's `codes.rs`/
       `columns.rs` (seen in the earlier review), reached independently here from the
-      deep-memory angle rather than the rendering angle.
+      deep-memory angle rather than the rendering angle. A wider look across the
+      field (2026-12-07) confirms the shape rather than changing it: ngscopeclient's
+      `scopehal` solves the same problem with `AcceleratorBuffer<T>`, a buffer that
+      tracks "CPU copy is stale"/"GPU copy is stale" flags separately and only
+      converts or copies when something actually asks for that side — `volts_in` is
+      the same idea without the GPU half. Worth going one step further while this is
+      being built: their captured waveforms also come from a `WaveformPool` rather
+      than a fresh allocation per capture (`FreeWaveformPools` to let one go); at
+      today's 5100 samples a fresh `Vec<f32>` per channel per capture costs nothing,
+      but at deep memory and high capture rates it's allocator churn worth avoiding
+      the same way — have `volts_in` write into a buffer handed back by a small pool
+      instead of a fresh `Vec` every time.
 - [ ] **High priority, foundational.** `crates/instruments/src/link/stream.rs`'s
       `receive()` does more full-buffer copying than a multi-megabyte capture over
       LAN/USBTMC should cost: it reads in fixed 4096-byte chunks
@@ -275,6 +286,16 @@ What is missing is the layer above them: the per-channel/per-group classificatio
 the orchestration that tries each hypothesis and keeps it only once confirmed. Worth
 discussing as its own, larger run once picked up — not a quick addition like the three
 above.
+
+### Ideas from a wider look across the field (ngscopeclient/scopehal and
+OpenHantek6022, code review, 2026-12-07; see the reference sections near the end of
+this file)
+- [ ] Low priority. OpenHantek6022 (same class of budget 8-bit USB scope as ours) has
+      a named "trade sample rate for resolution/SNR" mode: box-car-average the native
+      rate down by a user-chosen factor (up to 200x) to get effective bits back from
+      the 8-bit ADC. We already have the primitive (`crates/core/src/processing.rs`'s
+      `smooth`), just not wired up as its own user-facing mode with an effective-
+      bits/rate readout the way theirs is.
 
 ### Ideas
 - [ ] A `visa` transport that loads an installed VISA library (NI-VISA, Keysight IO
@@ -452,6 +473,50 @@ Where to look (for the items in the Backlog above and later comparisons):
 - `ui/src/ui/capture_rate.rs`: the waveforms-a-second / duty-cycle readout in the top
   bar
 
+## Reference: ngscopeclient / scopehal
+github.com/ngscopeclient/scopehal and scopehal-apps (checked 2026-12-07). A GPU-
+accelerated (Vulkan) multi-vendor scope and protocol-analysis application: dozens of
+SCPI/LAN/USBTMC/VXI-11/HiSLIP drivers (Agilent, Keysight, Rigol, Siglent, LeCroy,
+Tektronix and more), deep-memory waveforms into the hundreds of megapoints, protocol
+decoders and eye-diagram/jitter analysis. License **BSD-3-Clause** (`scopehal-apps`;
+check each driver/submodule individually, they are not all the same project): a
+permissive licence like ours, but still read to learn and write our own code, not to
+copy — a licence that allows copying is not by itself permission to (see "Other
+projects' code" in CLAUDE.md). The closest thing in the open-source world to where
+phase 7 of [ARCHITECTURE.md](ARCHITECTURE.md) is taking us: many vendors, SCPI/LAN
+transports, and memory depths far past the VDS1022's.
+
+Where to look:
+- `scopehal/Oscilloscope.h`: the driver interface every vendor implements (channels,
+  timebase, sample depth, triggering); waveforms are queued (`m_pendingWaveforms`,
+  `HasPendingWaveforms`/`PopPendingWaveform`) rather than returned in one call,
+  closer to our own capture-thread-plus-event-queue shape than to a blocking read
+- `scopehal/SCPIOscilloscope.h`: a thin layer over `Oscilloscope` for real
+  instruments; the SCPI transport details live one level further down
+  (`SCPIInstrument`, not yet read)
+- `scopehal/AcceleratorBuffer.h`: lazy, dirty-tracked CPU/GPU-mirrored sample
+  storage — the pattern behind the "lazy raw-to-volts conversion" item in the
+  Backlog above
+- `scopehal-docs` (hansemro.github.io/scopehal-docs), "Oscilloscope Drivers": a
+  waveforms-per-second table per driver, measured at different channel counts and
+  memory depths on real hardware — the habit noted in "The second scope" below
+
+## Reference: OpenHantek6022
+github.com/OpenHantek/OpenHantek6022 (checked 2026-12-07). Software for the Hantek
+6022BE/BL and compatible (Voltcraft/Darkwire/Protek/Acetech) USB scopes: the closest
+peer to the VDS1022 of anything looked at so far — a similarly cheap 8-bit USB-bulk
+scope with volatile firmware pushed at every power-up. License **GPL-3.0**, ours is
+MIT: use it to learn and write our own code; do not copy code.
+
+Where to look:
+- `README.md`: the downsampling-for-resolution mode (the "Ideas from a wider look
+  across the field" item above), automatic input gain, and its calibration approach
+  (short both inputs, step through ranges at a slow timebase, save to EEPROM/.ini —
+  close to our own `--calibrate`)
+- Its own notes on hardware limits (48 MS/s dropped for unstable USB streaming, two
+  channels capped below 30 MS/s) are a useful sanity check when tuning our own USB
+  transfer sizes and rates, even though the VDS1022's limits are different
+
 ## Later (decided 2026-12-06)
 Other makes of scope as live scopes. Decided 2026-12-01 not to (ngscopeclient covers
 them); reversed 2026-12-06: runs 43 to 57 make the program ready for them
@@ -476,7 +541,12 @@ written from that guide and recorded answers, nothing from other projects). Step
    readings, colours, math, decoders, exports, SCPI server, MCP); controls greyed by
    capability (no gapless streaming, multi port, calibration or firmware); a capture
    rate of a few a second over LAN; its own auto set or ours with its lists
-5. Bench cases with the test generator on its inputs; facts in CLAUDE.md, the manual
+5. Bench cases with the test generator on its inputs; facts in CLAUDE.md, the manual.
+   Worth adopting a habit from ngscopeclient's `scopehal` docs here: a small table of
+   channels × memory depth → waveforms/second, measured on the real instrument, next
+   to the facts for the scope in CLAUDE.md — the kind of thing that's free to check
+   while this driver is being written and genuinely useful once a second or third
+   make of scope makes comparison possible
 
 ## Not planned (decided 2026-12-02)
 Writing CAP or OWON's other formats: their files are read, but there is no backward
