@@ -469,11 +469,48 @@ pub(super) fn slider(
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
         ui.spacing_mut().slider_width = (ui.available_width() - width - 8.0).clamp(30.0, 220.0);
-        let slider = ui.add(egui::Slider::new(number, range).show_value(false));
+        let slider = slide(ui, number, range);
         let boxed = value_box(ui, width, value(number));
         slider.union(boxed)
     })
     .inner
+}
+
+/// Where the window keeps how far a slider's knob moves for the pointer's movement.
+fn feel_id() -> egui::Id {
+    egui::Id::unique("ui_kit::slider_feel")
+}
+
+/// Sets how far a slider's knob moves for the pointer's movement: 1 follows the
+/// pointer, less moves it by that part of the pointer's movement (the preference).
+pub(super) fn set_slider_feel(ctx: &egui::Context, factor: f64) {
+    ctx.data_mut(|d| d.insert_temp(feel_id(), factor));
+}
+
+/// A slider over `range` without its value, of the style's slider width. Slowed down
+/// as `set_slider_feel` says: then the knob is not put where the pointer goes down,
+/// but moved by part of how far it then goes.
+pub(super) fn slide(ui: &mut Ui, number: &mut f64, range: std::ops::RangeInclusive<f64>) -> Response {
+    let before = *number;
+    let mut response = ui.add(egui::Slider::new(number, range.clone()).show_value(false));
+    let factor = ui.ctx().data(|d| d.get_temp::<f64>(feel_id())).unwrap_or(1.0);
+    if factor < 1.0 {
+        let start_id = response.id.with("feel");
+        if response.is_pointer_button_down_on() {
+            let start = ui.data_mut(|d| *d.get_temp_mut_or(start_id, before));
+            let moved = ui.input(|i| i.pointer.interact_pos().zip(i.pointer.press_origin()).map(|(p, o)| p.x - o.x));
+            let span = range.end() - range.start();
+            let width = response.rect.width().max(1.0) as f64;
+            let new = (start + moved.unwrap_or(0.0) as f64 / width * span * factor).clamp(*range.start(), *range.end());
+            *number = new;
+            if new != before {
+                response.mark_changed();
+            }
+        } else {
+            ui.data_mut(|d| d.remove::<f64>(start_id));
+        }
+    }
+    response
 }
 
 /// A list this long gets a box to search it.

@@ -103,10 +103,13 @@ impl OscApp {
         {
             // A level belongs to its channel's pane, and reaches a division beyond
             // the pane's top and bottom.
+            // Markers move in steps of a tenth of a division.
+            let tenth = |div: f64| (div * 10.0).round() / 10.0;
             let level = |c: usize| {
                 let pane = &panes[panes::of_channel(&panes, c)];
                 let y = p.y.clamp(pane.plot.top() - pane.div_h(), pane.plot.bottom() + pane.div_h());
-                y_to_v(pane, c, y)
+                let per_div = st.ch[c].vdiv();
+                tenth(y_to_v(pane, c, y) / per_div) * per_div
             };
             let ts = st.trigger.source;
             let cy = held.plot.center().y;
@@ -114,13 +117,15 @@ impl OscApp {
             match d {
                 Drag::Offset(c) => {
                     let pane = &panes[panes::of_channel(&panes, c)];
-                    st.ch[c].offset_div = (((pane.plot.center().y - p.y) / pane.div_h()) as f64).clamp(-4.0, 4.0);
+                    st.ch[c].offset_div = tenth(((pane.plot.center().y - p.y) / pane.div_h()) as f64).clamp(-4.0, 4.0);
                 }
                 Drag::TrigLevel => st.trigger.level = level(ts),
                 Drag::TrigLevel2 => st.trigger.level2 = level(ts),
                 Drag::TrigSecond => st.trigger.second.level = level(1 - ts),
                 Drag::TrigPos => {
-                    st.hpos = (((p.x - held.plot.left()) / held.plot.width()) as f64).clamp(0.0, 1.0);
+                    // A hundredth of the width is a tenth of a division.
+                    let at = ((p.x - held.plot.left()) / held.plot.width()) as f64;
+                    st.hpos = ((at * 100.0).round() / 100.0).clamp(0.0, 1.0);
                 }
                 Drag::Zoom(from_middle) => {
                     let middle = p - from_middle;

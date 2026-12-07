@@ -2860,3 +2860,12 @@ lent : {} s par acquisition
 
 Connecting to {}…
 Connexion à {}…
+
+Sliders
+Curseurs
+Follow the pointer
+Suivent le pointeur
+Half speed
+Demi-vitesse
+Fine
+Fin

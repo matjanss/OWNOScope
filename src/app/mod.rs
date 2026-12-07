@@ -132,6 +132,8 @@ pub struct Saved {
     appearance: theme::Appearance,
     accent: theme::Accent,
     density: theme::Density,
+    /// How far sliders move for the pointer's movement.
+    slider_feel: theme::SliderFeel,
     /// Size of the window's text and controls in per cent; 0 follows the system.
     ui_scale: u32,
     /// Where file dialogs start.
@@ -295,6 +297,7 @@ impl Default for Saved {
             appearance: Default::default(),
             accent: Default::default(),
             density: Default::default(),
+            slider_feel: Default::default(),
             ui_scale: 0,
             folder: None,
             dark_screen: true,

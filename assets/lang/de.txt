@@ -2860,3 +2860,12 @@ langsam: {} s je Erfassung
 
 Connecting to {}…
 Verbinde mit {}…
+
+Sliders
+Schieberegler
+Follow the pointer
+Folgen dem Zeiger
+Half speed
+Halbe Geschwindigkeit
+Fine
+Fein

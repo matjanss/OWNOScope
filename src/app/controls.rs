@@ -477,7 +477,7 @@ impl OscApp {
                     });
                 });
                 ui.spacing_mut().slider_width = ui.available_width();
-                ui.add(egui::Slider::new(&mut ch.offset_div, -4.0..=4.0).show_value(false));
+                ui_kit::slide(ui, &mut ch.offset_div, -4.0..=4.0);
             });
         });
         self.follow_scale(c, before);
@@ -616,7 +616,7 @@ impl OscApp {
                 ui.label(RichText::new(tr("Pos")).size(12.5).color(pal.ink2));
                 let mut pct = st.hpos * 100.0;
                 ui.spacing_mut().slider_width = (ui.available_width() - 54.0).max(24.0);
-                let mut changed = ui.add(egui::Slider::new(&mut pct, 0.0..=100.0).show_value(false)).changed();
+                let mut changed = ui_kit::slide(ui, &mut pct, 0.0..=100.0).changed();
                 let value = egui::DragValue::new(&mut pct).range(0.0..=100.0).speed(0.4).fixed_decimals(0).suffix(" %");
                 changed |= ui_kit::value_box(ui, 48.0, value).changed();
                 if changed {
@@ -861,7 +861,7 @@ impl OscApp {
                     let t = &mut st.trigger;
                     ui.spacing_mut().slider_width = (ui.available_width() - LEVEL_BOX - button - 12.0).max(30.0);
                     let level = if second { &mut t.level2 } else { &mut t.level };
-                    ui.add(egui::Slider::new(level, -5.0 * vd..=5.0 * vd).show_value(false));
+                    ui_kit::slide(ui, level, -5.0 * vd..=5.0 * vd);
                     level_field(ui, level, vd, unit);
                     if !second {
                         level_button(ui, t, meas[source]);
