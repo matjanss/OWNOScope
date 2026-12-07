@@ -152,12 +152,14 @@ pub struct MaskTest {
     pub halted: Option<Arc<Frame>>,
     /// Make a sound for a failure.
     pub beep: bool,
+    /// Whether the last capture judged failed; `None` before one is.
+    pub last: Option<bool>,
 }
 
 impl MaskTest {
     pub fn reset_counts(&mut self) {
         (self.passed, self.failed) = (0, 0);
-        self.halted = None;
+        (self.halted, self.last) = (None, None);
     }
 
     /// Judge one capture. Only finished, triggered captures say anything. True if
@@ -170,10 +172,12 @@ impl MaskTest {
             None => false,
             Some(None) => {
                 self.passed += 1;
+                self.last = Some(false);
                 false
             }
             Some(Some(_)) => {
                 self.failed += 1;
+                self.last = Some(true);
                 if self.stop_on_fail {
                     self.halted = Some(f.clone());
                 }

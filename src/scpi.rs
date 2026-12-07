@@ -12,6 +12,7 @@ use crate::acquisition::api::{self, ChannelChange as Ch, TriggerChange as Tr};
 use crate::acquisition::{Change, Command, Core, Frame, Status};
 use crate::analysis;
 use crate::autoset::{AutoSet, Step};
+use crate::mask::Envelope;
 use crate::measure::{DelaySettings, Metric};
 use crate::selftest::{self, SelfTest};
 use crate::settings::*;
@@ -26,7 +27,7 @@ const MOST_ERRORS: usize = 20;
 pub const NOT_A_NUMBER: &str = "9.9E37";
 
 /// The words of the commands, with the short form in capitals.
-const WORDS: [&str; 49] = [
+const WORDS: [&str; 55] = [
     "RUN",
     "STOP",
     "SINGle",
@@ -76,6 +77,12 @@ const WORDS: [&str; 49] = [
     "STANdard",
     "SYNC",
     "LNUMber",
+    "MASK",
+    "CREate",
+    "STATe",
+    "CLEar",
+    "COUNt",
+    "RESult",
 ];
 
 /// The names of the readings in `:MEASure:<name>?`.
@@ -330,6 +337,27 @@ impl Instrument {
             Some(f) => Ok(f.clone()),
             None => self.fresh(self.timeout),
         }
+    }
+
+    /// `:MASK:CREate CH1[,time,level]`: limits around a fresh capture of the channel,
+    /// with room to either side and above and below in divisions (0.2 and 0.4 unless
+    /// given), in place of that channel's limits.
+    fn make_mask(&mut self, args: &[&str]) -> Result<(), String> {
+        let c = channel(args.first().ok_or(":MASK:CREate needs a channel")?)?;
+        let room = |i: usize, usual: f64| -> Result<f64, String> {
+            let v = args.get(i).map_or(Ok(usual), |a| number(a))?;
+            if (0.0..=5.0).contains(&v) { Ok(v) } else { Err("the room goes from 0 to 5 divisions".into()) }
+        };
+        let (time, level) = (room(1, 0.2)?, room(2, 0.4)?);
+        let f = self.capture()?;
+        let s = &f.settings;
+        let envelope = Envelope::around(&f, c, s.t_left(), s.t_right(), time * s.tdiv(), level * s.ch[c].vdiv())
+            .ok_or_else(|| format!("CH{} has nothing on screen to make a mask from", c + 1))?;
+        let mut mask = self.core.mask().read().mask.clone();
+        mask.envelopes.retain(|e| e.channel != c);
+        mask.envelopes.push(envelope);
+        self.core.send(Command::Mask(api::MaskCommand::Set(mask)));
+        Ok(())
     }
 
     fn auto_set(&mut self) -> Result<String, String> {
@@ -824,6 +852,35 @@ impl Instrument {
                 self.held = None;
                 None
             }
+            (["MASK", "CRE"], false) => {
+                self.make_mask(&args)?;
+                None
+            }
+            (["MASK", "STAT"], true) => Some(flag(self.core.mask().read().running)),
+            (["MASK", "STAT"], false) => {
+                let on = switch(arg()?)?;
+                if on && self.core.mask().read().mask.is_empty() {
+                    return Err("there is no mask: make one with :MASK:CREate or in the window".into());
+                }
+                self.core.send(Command::Mask(api::MaskCommand::Running(on)));
+                None
+            }
+            (["MASK", "CLE"], false) => {
+                self.core.send(Command::Mask(api::MaskCommand::ResetCounts));
+                None
+            }
+            (["MASK", "COUN"], true) => {
+                let test = self.core.mask().read();
+                text(&format!("{},{}", test.passed, test.failed))
+            }
+            (["MASK", "RES"], true) => {
+                let test = self.core.mask().read();
+                text(match test.last {
+                    Some(true) => "FAIL",
+                    Some(false) => "PASS",
+                    None => "NONE",
+                })
+            }
             (["MEAS", name], true) => Some(self.measure(name, &args)?),
             (["WAV", "SOUR"], true) => text(&format!("CH{}", self.source + 1)),
             (["WAV", "SOUR"], false) => {
@@ -955,6 +1012,47 @@ mod tests {
             assert!(error.starts_with("-100,") && error.contains(part), "{error} / {part}");
         }
         no_error(&mut i);
+    }
+
+    #[test]
+    fn the_mask_test_says_pass_or_fail() {
+        let (_session, mut i) = demo();
+        assert_eq!(ask(&mut i, ":CAPT? 10"), "1");
+        assert_eq!(ask(&mut i, ":MASK:RESult?"), "NONE");
+        assert_eq!(ask(&mut i, ":MASK:STAT?"), "0");
+        // Nothing to test against yet.
+        i.line(":MASK:STATe ON");
+        assert!(ask(&mut i, ":SYST:ERR?").contains("no mask"));
+        i.line(":MASK:CREate CH1,0.2,0.5");
+        i.line(":MASK:STAT ON");
+        no_error(&mut i);
+        assert_eq!(ask(&mut i, ":MASK:STAT?"), "1");
+        for _ in 0..3 {
+            assert_eq!(ask(&mut i, ":CAPT? 10"), "1");
+        }
+        assert_eq!(ask(&mut i, ":MASK:RES?"), "PASS");
+        let counts = ask(&mut i, ":MASK:COUNt?");
+        let (passed, failed) = counts.split_once(',').unwrap();
+        assert!(passed.parse::<u64>().unwrap() >= 2 && failed == "0", "{counts}");
+        // Triggered on the other edge, the square is half a period off the mask.
+        i.line(":TRIG:SLOP NEG");
+        no_error(&mut i);
+        for _ in 0..3 {
+            assert_eq!(ask(&mut i, ":CAPT? 10"), "1");
+        }
+        assert_eq!(ask(&mut i, ":MASK:RES?"), "FAIL");
+        assert_ne!(ask(&mut i, ":MASK:COUN?").split_once(',').unwrap().1, "0");
+        i.line(":MASK:STAT OFF");
+        i.line(":MASK:CLEar");
+        // The core takes the commands in its own time.
+        let began = Instant::now();
+        while (ask(&mut i, ":MASK:COUN?"), ask(&mut i, ":MASK:RES?")) != ("0,0".into(), "NONE".into()) {
+            assert!(began.elapsed().as_secs() < 5);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(ask(&mut i, ":MASK:STAT?"), "0");
+        no_error(&mut i);
+        assert!(i.line(":MASK:CRE CH3").is_empty() && ask(&mut i, ":SYST:ERR?").contains("no channel"));
     }
 
     #[test]

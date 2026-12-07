@@ -3151,6 +3151,48 @@ fn scpi_over_tcp(rig: &mut Rig) -> Check {
     Ok(format!("{found} {}; {points} samples", text.join(", ")))
 }
 
+/// Go/no-go over remote control: a mask made from a good signal, then a single shot
+/// of the good one passes and of another frequency fails.
+fn scpi_pass_fail(rig: &mut Rig) -> Check {
+    rig.signal(&["square 1 1000"])?;
+    let server = Server::start(rig.scope.core.clone(), 0, false)?;
+    let mut out = std::net::TcpStream::connect(server.address).map_err(|e| e.to_string())?;
+    out.set_read_timeout(Some(Duration::from_secs(20))).map_err(|e| e.to_string())?;
+    let mut lines = BufReader::new(out.try_clone().map_err(|e| e.to_string())?).lines();
+    let mut ask = |line: &str| -> Result<String, String> {
+        out.write_all(format!("{line}\n").as_bytes()).map_err(|e| e.to_string())?;
+        if !line.ends_with('?') && !line.contains("? ") {
+            return Ok(String::new());
+        }
+        lines.next().ok_or("the connection closed")?.map_err(|e| e.to_string())
+    };
+    ask(":TIM:SCAL 200us;:CHAN1:SCAL 1;:TRIG:SOUR CH1;:TRIG:LEV 1.6;:TRIG:MODE AUTO;:RUN")?;
+    ask(":CAPTure? 10")?;
+    ask(":MASK:CREate CH1")?;
+    ask(":MASK:STATe ON")?;
+    let shot = |ask: &mut dyn FnMut(&str) -> Result<String, String>| -> Result<String, String> {
+        ask(":SINGle")?;
+        ask(":CAPTure? 5")?;
+        ask(":MASK:RESult?")
+    };
+    let mut seen = Vec::new();
+    for _ in 0..3 {
+        seen.push(shot(&mut ask)?);
+    }
+    rig.signal(&["square 1 1300"])?;
+    for _ in 0..3 {
+        seen.push(shot(&mut ask)?);
+    }
+    let counts = ask(":MASK:COUNt?")?;
+    let error = ask(":SYSTem:ERRor?")?;
+    ask(":MASK:STATe OFF;:MASK:CLEar;:TRIG:MODE AUTO;:RUN")?;
+    let want = ["PASS", "PASS", "PASS", "FAIL", "FAIL", "FAIL"];
+    if seen != want || counts != "3,3" || !error.starts_with("0,") {
+        return Err(format!("{seen:?}, counted {counts}, {error}"));
+    }
+    Ok(format!("{} then {}; counted {counts}", seen[0], seen[3]))
+}
+
 /// An agent's tools, over the TCP port to the scope.
 fn mcp_tools(rig: &mut Rig) -> Check {
     rig.signal(&["square 1 1000", "square 2 1000"])?;
@@ -3308,6 +3350,7 @@ pub(super) fn all() -> Vec<Case> {
     cases.push(case("software can trigger", soft_protocol_can));
     cases.push(case("auto ranging", auto_ranging));
     cases.push(case("scpi over tcp", scpi_over_tcp));
+    cases.push(case("scpi pass fail", scpi_pass_fail));
     cases.push(case("mcp tools", mcp_tools));
     cases.push(case("self-test", self_test));
     cases.push(case("alternate trigger", alternate_trigger));

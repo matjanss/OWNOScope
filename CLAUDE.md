@@ -269,7 +269,7 @@ commands over USB serial; commands in its README. In that folder: `pio test -e n
   belong to the PSRAM.
 - Uploaded and checked 2026-11-29; uploaded again 2026-11-30 with the `can`, `lin` and
   `onewire` commands, and on 2026-12-03 with room for patterns of 4000 changes.
-- `--bench` has 165 tests (about 10 min; all passed after runs 40 and 41 on 2026-12-05. Before that
+- `--bench` has 166 tests (about 10 min; all passed after runs 40 and 41 on 2026-12-05. Before that
   161 of 162, "probe corners" failed once and passed alone. On 2026-12-04 one failure was the
   "ps2" case's own expected text, fixed and passed alone). "scpi over tcp" (CH2 Vpp) and
   once "auto ranging" are marginal.

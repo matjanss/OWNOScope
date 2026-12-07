@@ -106,6 +106,26 @@ Without a held capture, each query waits for a new capture made with the setting
 they are (or reads the last one when stopped). **To read several values or both
 channels from the same capture, send `:CAPTure?` first.**
 
+### Pass or fail (the mask test)
+
+| Command | |
+| --- | --- |
+| `:MASK:CREate CH<n>[,<time>,<level>]` | Limits around a new capture of that channel, with room to either side and above and below in divisions (0.2 and 0.4 unless given), in place of that channel's limits. A mask made in the [mask test](../features/history-testing.md#mask-test) window counts the same |
+| `:MASK:STATe ON\|OFF` | Judge captures, counted afresh; an error when there is no mask |
+| `:MASK:STATe?` | `1` while captures are judged |
+| `:MASK:RESult?` | `PASS` or `FAIL` for the last capture judged, `NONE` before one |
+| `:MASK:COUNt?` | Passed and failed captures, as `12,0` |
+| `:MASK:CLEar` | Counts back to zero |
+
+Only triggered captures are judged. For go/no-go testing of one board at a time:
+
+    :MASK:STATe ON
+    :SINGle
+    :CAPTure? 5
+    :MASK:RESult?
+
+With `:MULTi:MODE PFAil` the multi port goes high on a failure too.
+
 ## From Python
 
 [examples/remote.py](../../examples/remote.py) shows both remote control and

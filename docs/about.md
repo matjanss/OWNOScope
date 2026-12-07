@@ -73,6 +73,7 @@ reports are welcome in the [issue tracker](https://github.com/matjanss/OWNOScope
 | --- | --- |
 | [Choosing the scope](overview.md#the-status-pill) | One scope picked by its connection string opened, and another serial number refused. Noticing a scope being plugged in **not yet tried by unplugging it**; never tried with two scopes |
 | [Scrollback](features/history-testing.md#scrollback) | Reading without gaps checked with the test generator at 5, 20 and 200 ms/div and 1 s/div. Dragging the strip tried with simulated input only, and not run long enough to fill its memory with the scope |
+| [Zooming the scrollback strip on a stretch](features/history-testing.md#scrollback) | Checked by automated tests; picking the stretch by dragging not yet tried by hand |
 | [Search over the scrollback](features/history-testing.md#search) | Checked by automated tests; not yet searched by hand over a long recording with the scope |
 | [Searching decoded frames](features/history-testing.md#decoded-frames) | With the scope and the test generator: a UART byte over a continuous recording and an I2C address in captures. The other decoders over stretches by automated tests of the protocol trigger and UART only |
 | [Charge counting](features/recording.md#charge-counting) | Checked against the test generator's voltages (165 mA through an imagined 10 Ω, within 1 %). Not tried with a real shunt, battery or meter, nor over hours |

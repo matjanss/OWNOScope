@@ -514,6 +514,10 @@ move it); a picture with the demo signal.
 Decoder labels: tests of the three forms; a picture of the demo's I2C as text.
 Scrollback zoom: the app's scrollback test zooms on a stretch (strip's span and place,
 at least a screen, gone after Back to live); the drag itself not tried.
+Pass/fail over SCPI (`:MASK:CREate`, `STATe`, `RESult?`, `COUNt?`, `CLEar`): a test with
+the demo signal; on the scope through `--scpi` and `--scpi-query` with the generator
+(1 kHz passed, 1.3 kHz failed, counts and clearing right); new bench case "scpi pass
+fail" passed 3 of 3.
 Still unverified, for want of an instrument:
 - [ ] A USBTMC instrument plugged in while the window is open: within a second it is
       in Preferences → Scope connection's list as maker and model (with Linux's
