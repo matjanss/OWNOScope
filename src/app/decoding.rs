@@ -49,6 +49,48 @@ impl Fields {
     }
 }
 
+/// How the boxes on the trace show a decoded value.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, serde::Serialize, serde::Deserialize)]
+pub enum LabelAs {
+    Hex,
+    Text,
+    #[default]
+    Both,
+}
+
+impl LabelAs {
+    pub const ALL: [LabelAs; 3] = [LabelAs::Hex, LabelAs::Text, LabelAs::Both];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            LabelAs::Hex => "Hex",
+            LabelAs::Text => "Text",
+            LabelAs::Both => "Both",
+        }
+    }
+
+    /// A value on one line: its hex, its text (the hex where it has none), or both.
+    fn one_line(self, hex: String, text: String) -> String {
+        match self {
+            _ if text.is_empty() => hex,
+            LabelAs::Hex => hex,
+            // Not a character: its escape would only repeat the hex.
+            LabelAs::Both if text.starts_with("\\x") => hex,
+            LabelAs::Text => text,
+            LabelAs::Both => format!("{hex} {text}"),
+        }
+    }
+
+    /// A value on two lines where the second is free: the text below the hex when
+    /// both are asked for.
+    fn two_lines(self, hex: String, text: String) -> (String, String) {
+        match self {
+            LabelAs::Both => (hex, text),
+            other => (other.one_line(hex, text), String::new()),
+        }
+    }
+}
+
 /// A box drawn over a stretch of the signal.
 struct Packet {
     t_start: f64,
@@ -122,6 +164,7 @@ fn name_column(ui: &Ui) -> f32 {
         tr("Read as"),
         tr("Line A"),
         tr("Pulses per turn"),
+        tr("Labels"),
     ];
     ui_kit::column(ui, &words)
 }
@@ -141,13 +184,13 @@ impl Reading {
                         Ok(d) => {
                             let boxes = d.characters.iter().map(|ch| {
                                 let text = decode::as_text(std::slice::from_ref(ch));
-                                Packet {
-                                    t_start: ch.t_start,
-                                    t_end: ch.t_end,
-                                    top: decode::hex(ch.value as u32, s.uart.data_bits),
-                                    bottom: if text.len() == 1 { text } else { String::new() },
-                                    error: ch.error.is_some(),
-                                }
+                                let hex = decode::hex(ch.value as u32, s.uart.data_bits);
+                                let (top, bottom) = match s.decode_labels {
+                                    // Characters that are not one letter only in their own form.
+                                    LabelAs::Both if text.len() != 1 => (hex, String::new()),
+                                    labels => labels.two_lines(hex, text),
+                                };
+                                Packet { t_start: ch.t_start, t_end: ch.t_end, top, bottom, error: ch.error.is_some() }
                             });
                             let errors = d.characters.iter().filter(|c| c.error.is_some()).count();
                             let errors = if errors > 0 { format!(", {errors} with errors") } else { String::new() };
@@ -171,7 +214,7 @@ impl Reading {
             Reading::I2c(result) => {
                 let (boxes, status) = match result {
                     Ok(items) => {
-                        let boxes = items.iter().map(i2c_box).collect();
+                        let boxes = items.iter().map(|i| i2c_box(i, s.decode_labels)).collect();
                         let starts = items.iter().filter(|i| i.kind == i2c::Kind::Start).count();
                         let bytes = items.iter().filter(|i| i.ack().is_some()).count();
                         let transfers = count(starts, "start");
@@ -187,19 +230,13 @@ impl Reading {
                     Ok(d) => {
                         let boxes = d.words.iter().map(|w| {
                             let text = decode::char_text(w.value);
-                            Packet {
-                                t_start: w.t_start,
-                                t_end: w.t_end,
-                                top: decode::hex(w.value, s.spi.bits),
-                                bottom: if w.short {
-                                    format!("{} bit", w.bits)
-                                } else if text.len() == 1 {
-                                    text
-                                } else {
-                                    String::new()
-                                },
-                                error: w.short,
-                            }
+                            let hex = decode::hex(w.value, s.spi.bits);
+                            let (top, bottom) = match s.decode_labels {
+                                _ if w.short => (hex, format!("{} bit", w.bits)),
+                                LabelAs::Both if text.len() != 1 => (hex, String::new()),
+                                labels => labels.two_lines(hex, text),
+                            };
+                            Packet { t_start: w.t_start, t_end: w.t_end, top, bottom, error: w.short }
                         });
                         let short = d.words.iter().filter(|w| w.short).count();
                         let short = if short > 0 { format!(", {short} short") } else { String::new() };
@@ -214,7 +251,10 @@ impl Reading {
             }
             Reading::Fields(f) => {
                 let boxes = f.events().iter().map(|e| {
-                    let (top, bottom) = e.label();
+                    let (mut top, bottom) = e.label();
+                    if e.name == "data" {
+                        top = s.decode_labels.one_line(top, e.text());
+                    }
                     Packet { t_start: e.t_start, t_end: e.t_end, top, bottom, error: e.error }
                 });
                 let status = match &f.result {
@@ -357,7 +397,7 @@ fn message_row((c, m): &(usize, stack::Message)) -> Row {
     Row { channel: *c, cells, error: m.error }
 }
 
-fn i2c_box(i: &i2c::Item) -> Packet {
+fn i2c_box(i: &i2c::Item, labels: LabelAs) -> Packet {
     use i2c::Kind;
     let (top, bottom) = match i.kind {
         Kind::Start => ("S".into(), String::new()),
@@ -367,7 +407,10 @@ fn i2c_box(i: &i2c::Item) -> Packet {
         Kind::Address { read, ack } => {
             (format!("{} {:02X}", if read { "R" } else { "W" }, i.value), if ack { "ack" } else { "nak" }.into())
         }
-        Kind::Data { ack } => (format!("{:02X}", i.value), if ack { "ack" } else { "nak" }.into()),
+        Kind::Data { ack } => {
+            let value = labels.one_line(format!("{:02X}", i.value), decode::char_text(i.value as u32));
+            (value, if ack { "ack" } else { "nak" }.into())
+        }
     };
     Packet { t_start: i.t_start, t_end: i.t_end, top, bottom, error: i.kind == Kind::Broken }
 }
@@ -999,6 +1042,12 @@ impl OscApp {
             for c in channels {
                 self.threshold_rows(ui, c);
             }
+            let column = name_column(ui);
+            ui_kit::line(ui, pal, column, tr("Labels"), |ui| {
+                let shown = LabelAs::ALL.map(|l| (l, RichText::new(tr(l.label()))));
+                let hints = [tr("The value in hexadecimal"), tr("The character, where it is one"), tr("Both")];
+                ui_kit::choose(ui, pal, "decode labels", &mut self.s.decode_labels, &shown, &hints);
+            });
             ui_kit::toggle_row(ui, pal, &mut self.s.logic_trace, tr("Show logic trace"))
                 .on_hover_text(tr("The levels the decoder reads, with its thresholds as dashed lines"));
             ui_kit::chip(ui, pal, &mut self.show_decoded, tr("List"))
@@ -1198,5 +1247,25 @@ fn boxes(
                 painter.text(at, Align2::CENTER_BOTTOM, bottom, font.clone(), edge);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod label_tests {
+    use super::LabelAs;
+
+    #[test]
+    fn labels_show_hex_text_or_both() {
+        let hex = || "41".to_string();
+        let text = || "A".to_string();
+        let one = |l: LabelAs| l.one_line(hex(), text());
+        assert_eq!([one(LabelAs::Hex), one(LabelAs::Text), one(LabelAs::Both)], ["41", "A", "41 A"]);
+        // A value without text shows its hex in every case.
+        assert!(LabelAs::ALL.iter().all(|l| l.one_line(hex(), String::new()) == "41"));
+        assert_eq!(LabelAs::Both.two_lines(hex(), text()), ("41".into(), "A".into()));
+        assert_eq!(LabelAs::Both.one_line("A5".into(), "\\xA5".into()), "A5");
+        assert_eq!(LabelAs::Text.one_line("A5".into(), "\\xA5".into()), "\\xA5");
+        assert_eq!(LabelAs::Text.two_lines(hex(), text()), ("A".into(), String::new()));
+        assert_eq!(LabelAs::Hex.two_lines(hex(), text()), ("41".into(), String::new()));
     }
 }

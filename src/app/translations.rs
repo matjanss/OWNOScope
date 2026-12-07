@@ -61,6 +61,7 @@ fn from_lists(found: &mut BTreeSet<String>) {
     };
     measure::Metric::ALL.into_iter().for_each(|m| add(m.label()));
     crate::decode::stack::ReadAs::ALL.into_iter().for_each(|v| add(v.label()));
+    super::decoding::LabelAs::ALL.into_iter().for_each(|v| add(v.label()));
     crate::decode::stack::LIST_HEADS.into_iter().for_each(&mut add);
     VideoStandard::ALL.into_iter().for_each(|v| add(v.label()));
     VideoSync::ALL.into_iter().for_each(|v| add(v.label()));

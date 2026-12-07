@@ -66,7 +66,7 @@ into `main` is the user's to say; until then runs 58 and on are done on `multi` 
       an extra crossing (OWON's CAP files show the same, `crates/core/src/vendor.rs`)
 - [x] FFT window: besides the line where 8-bit data stops being reliable, the noise
       floor of the spectrum shown, as a setting (off by default)
-- [ ] Decoding: the labels on the trace in hex, as text or both, for the decoders of
+- [x] Decoding: the labels on the trace in hex, as text or both, for the decoders of
       bytes (I2C, SPI, CAN and the like; the UART's already show text). Today only the
       Decode tab's list and the CSV have the text column
 - [ ] The scrollback strip: select a range and zoom in on it

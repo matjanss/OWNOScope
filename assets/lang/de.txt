@@ -2897,3 +2897,12 @@ Der Pegel einer Frequenz, die nur Rauschen enthält, im gezeigten Spektrum: die 
 
 noise floor {}
 Rauschgrund {}
+
+Labels
+Beschriftung
+
+The value in hexadecimal
+Der Wert hexadezimal
+
+The character, where it is one
+Das Zeichen, wo es eines ist

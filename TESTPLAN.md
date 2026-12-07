@@ -511,11 +511,14 @@ then 1.68 V, just over the middle at 1.64 V: an extra rising edge); new bench ca
 5 of 5 after; "auto set", "square" and "pulse" cases all passed.
 Noise floor line: tests (ten times the noise is 20 dB higher, the tone's size does not
 move it); a picture with the demo signal.
+Decoder labels: tests of the three forms; a picture of the demo's I2C as text.
 Still unverified, for want of an instrument:
 - [ ] A USBTMC instrument plugged in while the window is open: within a second it is
       in Preferences → Scope connection's list as maker and model (with Linux's
       `usbtmc` driver loaded, by its USB name, as the driver is not displaced to ask
       it), marked "no driver"; `/dev/usbtmc0` stays usable meanwhile
+- [ ] Decode → Labels on the generator's UART ("Hello!") and I2C: Hex, Text and Both
+      read as expected, and the boxes are wide enough for "41 A" at the usual timebase
 - [ ] Spectrum → Noise floor line on the scope with the generator's sine: the line lies
       on the grass between the harmonics, and drops to the scope's own noise when the
       generator is switched off

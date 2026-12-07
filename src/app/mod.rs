@@ -244,6 +244,8 @@ pub struct Saved {
     logic: [Threshold; 2],
     /// Draw the logic levels and thresholds the decoder works from.
     logic_trace: bool,
+    /// How the boxes on the trace show decoded values.
+    decode_labels: decoding::LabelAs,
     /// The list of decoded results shows the bytes of a line read as messages.
     list_bytes: bool,
     /// What the trend window shows.
@@ -374,6 +376,7 @@ impl Default for Saved {
             onewire: Default::default(),
             logic: Default::default(),
             logic_trace: true,
+            decode_labels: Default::default(),
             list_bytes: false,
             trend: Default::default(),
             memory_mb: crate::timeline::USUAL_MEGABYTES,

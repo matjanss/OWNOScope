@@ -2897,3 +2897,12 @@ Le niveau d'une fréquence qui ne contient que du bruit dans le spectre affiché
 
 noise floor {}
 plancher de bruit {}
+
+Labels
+Étiquettes
+
+The value in hexadecimal
+La valeur en hexadécimal
+
+The character, where it is one
+Le caractère, quand c'en est un
