@@ -2888,3 +2888,12 @@ Logarithmic frequency axis
 Axe des fréquences logarithmique
 Decades of equal width, from the first frequency above zero
 Décades de même largeur, depuis la première fréquence au-dessus de zéro
+
+Noise floor line
+Ligne du plancher de bruit
+
+The level of a frequency that holds only noise in the spectrum shown: the middle of all levels
+Le niveau d'une fréquence qui ne contient que du bruit dans le spectre affiché : le milieu de tous les niveaux
+
+noise floor {}
+plancher de bruit {}

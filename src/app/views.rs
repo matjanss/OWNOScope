@@ -797,6 +797,19 @@ impl OscApp {
         let beside_title = title_top == 6.0 && title_size.x + quality_size.x + ICON_ROOM + 18.0 <= plot.width();
         let (quality_left, quality_top) = if beside_title { (6.0 + ICON_ROOM, 6.0) } else { (6.0, below_title) };
         let marked = spec.markable(COMPONENTS, self.s.fft_excursion);
+        if self.s.fft_noise_floor
+            && let Some(floor) = spec.noise_floor()
+        {
+            let y = y_of(floor as f64);
+            if y > plot.top() && y < plot.bottom() {
+                let colour = pal.label.gamma_multiply(0.8);
+                let line = [pos2(plot.left(), y), pos2(plot.right(), y)];
+                clip.add(egui::Shape::dashed_line(&line, Stroke::new(1.0, colour), 2.0, 4.0));
+                let font = FontId::monospace(10.0);
+                let text = fill(tr("noise floor {}"), &[&levels.text(floor)]);
+                clip.text(pos2(plot.left() + 4.0, y - 1.0), Align2::LEFT_BOTTOM, text, font, colour);
+            }
+        }
         if let Some(strongest) = marked.first() {
             if self.s.fft_limit_line {
                 let y = y_of((strongest.db - spectrum::RELIABLE_DB) as f64);

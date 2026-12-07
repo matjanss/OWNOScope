@@ -199,6 +199,8 @@ pub struct Saved {
     fft_excursion: f32,
     /// Draw the line below which 8 bits cannot be believed.
     fft_limit_line: bool,
+    /// Draw the level of the noise in the spectrum shown.
+    fft_noise_floor: bool,
     /// Draw a narrow span in finer steps than the record's transform has.
     fft_zoom: bool,
     fft_channel: spectrum::ChannelSetup,
@@ -341,6 +343,7 @@ impl Default for Saved {
             fft_reference: None,
             fft_excursion: 6.0,
             fft_limit_line: true,
+            fft_noise_floor: false,
             fft_zoom: true,
             fft_channel: Default::default(),
             fft_phase: false,

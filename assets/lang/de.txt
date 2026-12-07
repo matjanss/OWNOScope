@@ -2888,3 +2888,12 @@ Logarithmic frequency axis
 Logarithmische Frequenzachse
 Decades of equal width, from the first frequency above zero
 Dekaden gleicher Breite, ab der ersten Frequenz über null
+
+Noise floor line
+Rauschgrund-Linie
+
+The level of a frequency that holds only noise in the spectrum shown: the middle of all levels
+Der Pegel einer Frequenz, die nur Rauschen enthält, im gezeigten Spektrum: die Mitte aller Pegel
+
+noise floor {}
+Rauschgrund {}

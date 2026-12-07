@@ -509,11 +509,16 @@ Peak detect timing: cause found on the scope (the pair at a falling edge read �
 then 1.68 V, just over the middle at 1.64 V: an extra rising edge); new bench case
 "peak detect timing" (100 kHz, 30 % and 50 %, 10 µs/div) failed 3 of 3 before, passed
 5 of 5 after; "auto set", "square" and "pulse" cases all passed.
+Noise floor line: tests (ten times the noise is 20 dB higher, the tone's size does not
+move it); a picture with the demo signal.
 Still unverified, for want of an instrument:
 - [ ] A USBTMC instrument plugged in while the window is open: within a second it is
       in Preferences → Scope connection's list as maker and model (with Linux's
       `usbtmc` driver loaded, by its USB name, as the driver is not displaced to ask
       it), marked "no driver"; `/dev/usbtmc0` stays usable meanwhile
+- [ ] Spectrum → Noise floor line on the scope with the generator's sine: the line lies
+      on the grass between the harmonics, and drops to the scope's own noise when the
+      generator is switched off
 
 ### A steadier and handier window (run 58, 2026-12-07)
 Tried: tests (keys, translations, the inspector's width), pictures with the demo

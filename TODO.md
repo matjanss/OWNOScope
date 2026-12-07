@@ -64,7 +64,7 @@ into `main` is the user's to say; until then runs 58 and on are done on `multi` 
       99.7 %), sample mode right in 4 of 4 (scope and generator, 2026-12-06). Likely, not
       checked: the (minimum, maximum) pair at a falling edge comes out as low then high,
       an extra crossing (OWON's CAP files show the same, `crates/core/src/vendor.rs`)
-- [ ] FFT window: besides the line where 8-bit data stops being reliable, the noise
+- [x] FFT window: besides the line where 8-bit data stops being reliable, the noise
       floor of the spectrum shown, as a setting (off by default)
 - [ ] Decoding: the labels on the trace in hex, as text or both, for the decoders of
       bytes (I2C, SPI, CAN and the like; the UART's already show text). Today only the
