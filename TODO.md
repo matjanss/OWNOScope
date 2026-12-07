@@ -47,7 +47,7 @@ into `main` is the user's to say; until then run 58 is done on `multi` too.
 - [x] The status pill one fixed width (that of its longest text), the text centred in
       it; the notices on the screen and other texts that change keep their place
       (fixed widths or padding where they move about)
-- [ ] Drop-down boxes easier to open: a larger target than the bare arrow
+- [x] Drop-down boxes easier to open: a larger target than the bare arrow
       (`ui_kit::type_or_pick`, `pick`, `choose`), and the arrow's hover colour the
       theme's highlight colour
 - [ ] Offset and trigger markers on the screen dragged in steps of 0.1 instead of

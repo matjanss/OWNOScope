@@ -627,6 +627,11 @@ fn text_size(ui: &Ui) -> f32 {
     style.override_font_id.as_ref().map_or_else(|| egui::TextStyle::Button.resolve(style).size, |f| f.size)
 }
 
+/// The theme's highlight colour, for what the pointer is on.
+fn highlight(ui: &Ui) -> Color32 {
+    ui.visuals().selection.stroke.color
+}
+
 /// A button of `width` with its text and a down arrow in the middle, that opens a list of
 /// choices. A long text gets smaller before it loses the end.
 pub(super) fn choice_button(ui: &mut Ui, width: f32, text: &str) -> Response {
@@ -638,15 +643,19 @@ pub(super) fn choice_button(ui: &mut Ui, width: f32, text: &str) -> Response {
     while size > 11.0 && wide(size) + ARROW + 6.0 > width {
         size -= 0.5;
     }
-    let mut job = egui::text::LayoutJob::default();
-    job.append(text, 0.0, egui::TextFormat::simple(FontId::proportional(size), ink));
-    let gap = if text.is_empty() { 0.0 } else { 3.0 };
-    let mut format = egui::TextFormat::simple(arrow, ink);
-    format.valign = egui::Align::Center;
-    job.append(icons::CARET_DOWN, gap, format);
     let response = ui
         .scope(|ui| {
             ui.spacing_mut().button_padding.x = 1.0;
+            // The arrow in the highlight colour while the pointer is on the button
+            // (as it was a frame ago: the button is made after its words).
+            let hovered = ui.ctx().read_response(ui.next_auto_id()).is_some_and(|r| r.hovered());
+            let arrow_ink = if hovered { highlight(ui) } else { ink };
+            let mut job = egui::text::LayoutJob::default();
+            job.append(text, 0.0, egui::TextFormat::simple(FontId::proportional(size), ink));
+            let gap = if text.is_empty() { 0.0 } else { 3.0 };
+            let mut format = egui::TextFormat::simple(arrow, arrow_ink);
+            format.valign = egui::Align::Center;
+            job.append(icons::CARET_DOWN, gap, format);
             ui.add_sized(vec2(width, HEIGHT - 4.0), egui::Button::new(job).truncate())
         })
         .inner;
@@ -670,7 +679,8 @@ pub(super) fn type_or_pick(
     typed: impl FnOnce(&str),
     list: impl FnOnce(&mut Ui),
 ) -> Response {
-    const ARROW: f32 = 15.0;
+    // The arrow's part: wide enough to hit without aiming.
+    const ARROW: f32 = 24.0;
     let id = ui.make_persistent_id(id);
     let (rect, whole) = ui.allocate_exact_size(vec2(width, HEIGHT - 4.0), Sense::hover());
     let look = ui.visuals().widgets.inactive;
@@ -716,8 +726,12 @@ pub(super) fn type_or_pick(
     }
 
     let arrow = ui.interact(end, id.with("arrow"), Sense::click());
-    let colour =
-        if arrow.hovered() || arrow.has_focus() { ui.visuals().strong_text_color() } else { look.text_color() };
+    let lit = arrow.hovered() || arrow.has_focus();
+    let colour = if lit { highlight(ui) } else { look.text_color() };
+    if lit {
+        let round = egui::CornerRadius { nw: 0, sw: 0, ..look.corner_radius };
+        ui.painter().rect_filled(end, round, ui.visuals().selection.bg_fill.gamma_multiply(0.6));
+    }
     ui.painter().text(
         end.center(),
         Align2::CENTER_CENTER,
