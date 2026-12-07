@@ -120,6 +120,23 @@ Not in a run. The user picks from here (2026-12-04).
 - [ ] The readout at the mouse pointer: an option to show or hide it (one of the parts
       of the item above)
 
+### Asked for by the user (2026-12-07)
+- [ ] Probe compensation another way, as an option: from the phase relations of the
+      odd harmonics of the 1 kHz square (the user's note: "Ik denk dat de probe
+      afregel software naar de fase verhoudingen kijkt van de oneven harmonischen van
+      de aangeboden 1KHz blokgolf"). Today `crates/core/src/probecomp.rs` looks at the
+      corners in time. Would let faster scopes and probes be compensated with it once
+      other scopes are supported
+- [ ] Preferences: a setting for how sensitive sliders are (some people find them too
+      sensitive)
+- [ ] Offset and trigger markers on the scope screen: dragging moves them in steps of
+      0.01; make it 0.1
+- [ ] The trigger level's 50 % button: each press goes on to the next of 50 % → 0 % →
+      −50 % → 50 %; back to 50 % once the level is changed by hand
+- [ ] Mouse wheel on the screen changes the timebase, Shift + wheel the vertical
+      scale? **Discuss first** (what the wheel does now, which channel, Ctrl, the
+      views)
+
 ### From the brainstorm
 Imported on 2026-12-04 from "Useful engineering stuff" in the artifact "OWNOScope —
 feature brainstorm backlog"
