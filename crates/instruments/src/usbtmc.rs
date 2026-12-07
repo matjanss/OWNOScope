@@ -756,6 +756,27 @@ mod tests {
     }
 
     #[test]
+    fn a_service_request_before_the_status_byte_is_passed_over() {
+        let fake = FakeTmc::new().with_interrupt(true);
+        fake.set_status_byte(0x40);
+        fake.notify(&[0x81, 0x60]);
+        assert_eq!(link(&fake).status_byte().unwrap(), 0x40);
+    }
+
+    #[test]
+    fn the_client_opens_an_unplugged_instrument_again_and_asks_once_more() {
+        let fake = FakeTmc::new();
+        let again = fake.clone();
+        let link = link(&fake).reopen_with(Box::new(move || {
+            again.plug_in();
+            Ok(again.clone())
+        }));
+        let mut scpi = Scpi::new(link, clock::Stepping::new(0.0));
+        fake.unplug();
+        assert_eq!(scpi.query("*IDN?").unwrap(), "FAKE,TMC1,0001,1.0");
+    }
+
+    #[test]
     fn an_unplugged_instrument_is_lost_and_opened_again() {
         let fake = FakeTmc::new();
         let again = fake.clone();

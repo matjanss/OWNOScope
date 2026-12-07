@@ -126,6 +126,12 @@ impl FakeTmc {
         self.state().extra.push_back(Vec::new());
     }
 
+    /// A notification on the interrupt endpoint (a service request: 0x81, then the
+    /// status byte).
+    pub fn notify(&self, bytes: &[u8]) {
+        self.state().notifications.push_back(bytes.to_vec());
+    }
+
     pub fn unplug(&self) {
         self.state().plugged = false;
     }

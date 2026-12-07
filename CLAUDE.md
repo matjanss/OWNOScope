@@ -371,6 +371,9 @@ saved data or needs a generator upload.
   the tests. Finding instruments on a real LAN (mDNS, the VXI-11 broadcast, an LXI
   page): mDNS only against an announcement on this computer, nothing on the LAN here
   answers. The Siglent SDG and JDS6600 as sweep sources (fakes only).
+- USBTMC against a real instrument (on any system); tested only against the fake
+  instrument in the tests (`usbtmc/fake.rs`): there is no USBTMC device or test board
+  (user, 2026-12-06). Not tried with Windows' WinUSB either.
 - External trigger with a signal on the multi port; the port's output levels
   (`SET_MULTI` b8 is from FlorentBR only).
 

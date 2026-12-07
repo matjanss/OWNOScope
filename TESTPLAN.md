@@ -497,6 +497,24 @@ not wait for it.
 
 <!-- added per feature below -->
 
+### USBTMC (run 55, 2026-12-07)
+Tried: the protocol against a simulated instrument in the automated tests (headers
+as the class lays them out, answers in pieces at 64- and 512-byte packets, messages
+over 64 KiB, an old answer and an empty transfer passed over, a held answer aborted,
+a stall cleared, device clear, the status byte with and without an interrupt endpoint,
+unplugging and opening again); `--list-devices` on this computer (no USBTMC device
+here, none listed); `--scpi-query scpi:usbtmc:1ab1:04ce` and a VISA `USB0::…::INSTR`
+name with nothing plugged in (a clear message); type checks for Windows, macOS and
+FreeBSD. Still unverified, for want of an instrument (none here, user 2026-12-06):
+- [ ] A real USBTMC instrument on Linux with a udev rule (docs/installation.md):
+      `ownoscope --list-devices` lists it with its serial number;
+      `ownoscope --scpi-query <its connection string> "*IDN?" "SYST:ERR?"` answers,
+      also a long block (a scope's waveform query); `/dev/usbtmc0` is gone while the
+      program holds it and comes back after plugging in again
+- [ ] The same instrument through the kernel's driver: `--scpi-query /dev/usbtmc0 "*IDN?"`
+- [ ] Unplug it during a long query and plug it back: the next command opens it again
+- [ ] On macOS (nothing to install) and on Windows with WinUSB (Zadig)
+
 ### VXI-11, HiSLIP and finding instruments on the LAN (run 54, 2026-12-06)
 Tried: both protocols against small servers in the automated tests (messages in
 pieces, blocks, timeouts, device clear, status byte, dropped connections opened again,
