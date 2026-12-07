@@ -7,6 +7,9 @@ What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 - [x] Release of the layered rebuild (runs 43 to 57: core, instrument layer, SCPI
       transports) and runs 58 to 61, after `multi` was merged into `main` and tried by
       the user with the generator (sine and square, I2C)
+      Done: a build-only run (47824750086) built all five systems before the tag; the
+      tag's run (47827112239) published the packages, `install.sh` and `SHA256SUMS`
+      after its macOS job was re-run (GitHub had no macOS runner the first time)
 
 ## Run 61: tidying run 60's parts, and Run starting in Auto (2026-12-07, branch `feature/run61`, merged into `multi`)
 Asked for by the user (2026-12-07). The pin now floats over the right end of a view's
