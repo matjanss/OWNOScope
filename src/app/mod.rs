@@ -199,6 +199,8 @@ pub struct Saved {
     fft_excursion: f32,
     /// Draw the line below which 8 bits cannot be believed.
     fft_limit_line: bool,
+    /// Draw the level of the noise in the spectrum shown.
+    fft_noise_floor: bool,
     /// Draw a narrow span in finer steps than the record's transform has.
     fft_zoom: bool,
     fft_channel: spectrum::ChannelSetup,
@@ -242,6 +244,8 @@ pub struct Saved {
     logic: [Threshold; 2],
     /// Draw the logic levels and thresholds the decoder works from.
     logic_trace: bool,
+    /// How the boxes on the trace show decoded values.
+    decode_labels: decoding::LabelAs,
     /// The list of decoded results shows the bytes of a line read as messages.
     list_bytes: bool,
     /// What the trend window shows.
@@ -341,6 +345,7 @@ impl Default for Saved {
             fft_reference: None,
             fft_excursion: 6.0,
             fft_limit_line: true,
+            fft_noise_floor: false,
             fft_zoom: true,
             fft_channel: Default::default(),
             fft_phase: false,
@@ -371,6 +376,7 @@ impl Default for Saved {
             onewire: Default::default(),
             logic: Default::default(),
             logic_trace: true,
+            decode_labels: Default::default(),
             list_bytes: false,
             trend: Default::default(),
             memory_mb: crate::timeline::USUAL_MEGABYTES,
@@ -633,6 +639,9 @@ pub struct OscApp {
     save_series: Option<bool>,
     /// When the last step of playing the captures was taken.
     playing: Option<Instant>,
+    /// A stretch being picked on the scrollback strip to zoom in on: where the drag
+    /// began and where it is, in seconds.
+    strip_select: Option<(f64, f64)>,
     /// Captures played per second.
     play_rate: f64,
     show_search: bool,
@@ -935,6 +944,7 @@ impl OscApp {
             scrolled_frames: 0,
             save_series: None,
             playing: None,
+            strip_select: None,
             play_rate: 10.0,
             show_search: false,
             trigger_soft: false,
@@ -2677,6 +2687,23 @@ mod tests {
         app.step_scroll(-1.0);
         pass(&mut app);
         assert!(app.scrolled_back().unwrap() > 0.0);
+        // Zoomed in on a stretch, the strip shows it and the screen its middle.
+        app.zoom_strip(oldest + 0.1, oldest + 0.4);
+        pass(&mut app);
+        let (left, right) = app.strip_range().unwrap();
+        assert!((right - 1e-3 - left - 0.3).abs() < 1e-6 && (left - (oldest + 0.1)).abs() < 1e-6, "{left} {right}");
+        let at = app.scroll.as_ref().unwrap().at;
+        assert!(at > left && at < right);
+        // No less than a screen's worth.
+        app.zoom_strip(at, at + 1e-4);
+        let (left, right) = app.strip_range().unwrap();
+        assert!((right - 1e-3 - left - HDIVS * app.st().tdiv()).abs() < 1e-6);
+        app.back_to_live();
+        pass(&mut app);
+        app.scroll_to(at);
+        // Back to live forgets the zoom.
+        let (left, right) = app.strip_range().unwrap();
+        assert!((right - 1e-3 - left - 10.0).abs() < 1e-6);
         app.back_to_live();
         pass(&mut app);
         assert!(app.scroll.is_none() && app.frame.as_ref().unwrap().seq < 1 << 62);

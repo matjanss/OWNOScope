@@ -499,8 +499,8 @@ impl OscApp {
     }
 
     /// Any scope, or one of those found: the one open, the one asked for before, those
-    /// that name one device (`devices::Found::unique`) and the instruments found on
-    /// the LAN; or an address typed in (`devices::typed`).
+    /// that name one device (`devices::Found::unique`), the USBTMC instruments plugged
+    /// in and those found on the LAN; or an address typed in (`devices::typed`).
     fn which_scope(&mut self, ui: &mut Ui) {
         let mut all: Vec<(SourcePref, String)> = vec![(SourcePref::Scope, tr("Any scope").to_string())];
         let add = |all: &mut Vec<(SourcePref, String)>, connection: &str, label: String| {
@@ -520,7 +520,7 @@ impl OscApp {
         }
         let usb_and_open = all.len();
         let lan = self.core().lan();
-        for f in &lan.found {
+        for f in self.core().usbtmc().iter().chain(&lan.found) {
             let label = match f.claimed {
                 Some(false) => fill(tr("{} · no driver"), &[&f.label]),
                 _ => f.label.clone(),

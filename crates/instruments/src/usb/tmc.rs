@@ -7,11 +7,23 @@
 //! WinUSB driver (Zadig), which takes it from the VISA vendors' own drivers.
 
 #[cfg(any(target_os = "freebsd", feature = "libusb"))]
-pub use libusb::{TmcBus, list, open};
+pub use libusb::{TmcBus, list, open_with};
 #[cfg(not(any(target_os = "freebsd", feature = "libusb")))]
-pub use native::{TmcBus, list, open};
+pub use native::{TmcBus, list, open_with};
 
 use crate::usbtmc::{self, Endpoints, Found, Target, UsbFault};
+
+/// Open the instrument and claim its USBTMC interface, taking it from the kernel's
+/// driver where one has it.
+pub fn open(target: &Target) -> Result<TmcBus, String> {
+    open_with(target, true)
+}
+
+/// Open the instrument only if its interface is free: nothing is taken from a driver
+/// of the system (the program only wants to ask it what it is).
+pub fn open_if_free(target: &Target) -> Result<TmcBus, String> {
+    open_with(target, false)
+}
 
 /// One interface's numbers as the descriptors give them.
 struct Interface {
@@ -148,9 +160,9 @@ mod native {
         endpoints: Endpoints,
     }
 
-    /// Open the instrument and claim its USBTMC interface, taking it from the
-    /// kernel's driver where one has it.
-    pub fn open(target: &Target) -> Result<TmcBus, String> {
+    /// Open the instrument and claim its USBTMC interface; with `detach`, taking it
+    /// from the kernel's driver where one has it.
+    pub fn open_with(target: &Target, detach: bool) -> Result<TmcBus, String> {
         let devices = nusb::list_devices().wait().map_err(|e| format!("could not list USB devices: {e}"))?;
         let info = devices
             .into_iter()
@@ -160,10 +172,10 @@ mod native {
         let config = dev.active_configuration().map_err(|e| format!("could not read its USB setup: {e}"))?;
         let endpoints = choose(&interfaces(&config), target.interface)?;
         let number = endpoints.interface;
-        let intf = dev
-            .detach_and_claim_interface(number)
-            .wait()
-            .or_else(|_| dev.claim_interface(number).wait())
+        let claimed = if detach { dev.detach_and_claim_interface(number).wait().ok() } else { None };
+        let intf = claimed
+            .map(Ok)
+            .unwrap_or_else(|| dev.claim_interface(number).wait())
             .map_err(|e| format!("could not claim the instrument's USBTMC interface: {e}"))?;
         let out_ep = intf.endpoint::<Bulk, Out>(endpoints.bulk_out).map_err(|e| format!("bulk OUT: {e}"))?;
         let in_ep = intf.endpoint::<Bulk, In>(endpoints.bulk_in).map_err(|e| format!("bulk IN: {e}"))?;
@@ -287,7 +299,7 @@ mod libusb {
         endpoints: Endpoints,
     }
 
-    pub fn open(target: &Target) -> Result<TmcBus, String> {
+    pub fn open_with(target: &Target, detach: bool) -> Result<TmcBus, String> {
         let devices = rusb::devices().map_err(|e| format!("could not list USB devices: {e}"))?;
         let mut why = format!("{}: no such instrument plugged in", target.connection());
         for device in devices.iter() {
@@ -313,7 +325,10 @@ mod libusb {
             // detach a driver to all but root.
             handle
                 .claim_interface(number)
-                .or_else(|_| {
+                .or_else(|e| {
+                    if !detach {
+                        return Err(e);
+                    }
                     let _ = handle.set_auto_detach_kernel_driver(true);
                     handle.claim_interface(number)
                 })

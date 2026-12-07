@@ -208,8 +208,31 @@ pub fn edges(d: &[f32], t0: f64, dt: f64, level: f64, hyst: f64, slope: Slope) -
     places.filter_map(|(i, &v)| found.push(v, level, hyst, slope).map(|f| t0 + (i as f64 - 1.0 + f) * dt)).collect()
 }
 
+/// Peak detect's samples come in pairs, a lowest and a highest reading in either order.
+/// A pair at an edge can hold the new level and then a reading taken on the way
+/// there, just over the middle again: that is not two more edges. A sample that goes
+/// straight back over `level` after a crossing is taken as the pair's other reading
+/// and held at the new side; a pulse shorter than a pair stays, one sample wider.
+pub fn pairs_settled(d: &[f32], level: f64) -> Vec<f32> {
+    let level = level as f32;
+    let mut out = d.to_vec();
+    for i in 1..out.len().saturating_sub(1) {
+        let (a, b, c) = (out[i - 1], out[i], out[i + 1]);
+        if (a >= level) != (b >= level) && (c >= level) == (a >= level) {
+            out[i + 1] = b;
+        }
+    }
+    out
+}
+
 /// Voltage readings always; timing readings only when the swing reaches `min_swing`.
 pub fn measure(d: &[f32], t0: f64, dt: f64, min_swing: f64) -> Option<ChanMeas> {
+    measure_pairs(d, t0, dt, min_swing, false)
+}
+
+/// As `measure`; with `pairs`, the samples are peak detect's pairs (`pairs_settled`):
+/// levels from the samples as they are, times from the pairs settled.
+pub fn measure_pairs(d: &[f32], t0: f64, dt: f64, min_swing: f64, pairs: bool) -> Option<ChanMeas> {
     if d.len() < 2 {
         return None;
     }
@@ -235,6 +258,13 @@ pub fn measure(d: &[f32], t0: f64, dt: f64, min_swing: f64) -> Option<ChanMeas> 
     if m.vpp >= min_swing.max(1e-9) {
         let mid = (m.vmax + m.vmin) / 2.0;
         let hyst = m.vpp * 0.1;
+        let settled;
+        let d = if pairs {
+            settled = pairs_settled(d, mid);
+            &settled[..]
+        } else {
+            d
+        };
         let up = edges(d, t0, dt, mid, hyst, Slope::Rising);
         let down = edges(d, t0, dt, mid, hyst, Slope::Falling);
         if up.len() >= 2 {
@@ -475,6 +505,37 @@ pub fn xy_phase(a: &[f32], b: &[f32], dt: f64, min_swing: [f64; 2]) -> Option<Xy
 
 #[cfg(test)]
 mod tests {
+    /// A 30 % square of 500 samples a period as peak detect gives it (as seen on the
+    /// scope): the pair at each edge holds the new level, then a reading taken on the
+    /// way, just over the middle again.
+    fn peak_square() -> Vec<f32> {
+        let level = |i: usize| if (i + 60) % 500 < 150 { 3.3 } else { 0.0 };
+        let mut d: Vec<f32> = (0..5000).map(level).collect();
+        for i in (2..4998).step_by(2) {
+            if level(i) != level(i - 1) {
+                d[i + 1] = if level(i) > 1.0 { 1.6 } else { 1.7 };
+            }
+        }
+        d
+    }
+
+    #[test]
+    fn peak_pairs_at_an_edge_are_not_two_more_edges() {
+        let d = peak_square();
+        let wrong = super::measure(&d, 0.0, 1.0, 0.1).unwrap();
+        assert!((wrong.period.unwrap() - 500.0).abs() > 50.0, "the test signal shows the fault");
+        let m = super::measure_pairs(&d, 0.0, 1.0, 0.1, true).unwrap();
+        assert!((m.period.unwrap() - 500.0).abs() < 0.5, "{:?}", m.period);
+        assert!((m.duty.unwrap() - 0.3).abs() < 0.005, "{:?}", m.duty);
+        // Levels are the samples' own.
+        assert_eq!((m.vmax, m.vmin), (wrong.vmax, wrong.vmin));
+        // A pulse of one sample stays, one sample wider.
+        let mut pulse = vec![0.0f32; 100];
+        pulse[50] = 3.3;
+        let settled = super::pairs_settled(&pulse, 1.65);
+        assert_eq!(settled.iter().filter(|&&v| v > 1.65).count(), 2);
+    }
+
     #[test]
     fn the_phase_of_the_xy_figure() {
         use super::{XyPhase, xy_phase};

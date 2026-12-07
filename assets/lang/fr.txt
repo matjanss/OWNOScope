@@ -2577,8 +2577,8 @@ Retour en arrière permanent
 Back to live
 Revenir au direct
 
-Drag along the strip to look back; the scope goes on
-Faire glisser sur la bande pour revenir en arrière ; l’oscilloscope continue
+Drag along the strip to look back; the scope goes on. Shift+drag or drag with the right button to zoom in on a stretch
+Faire glisser sur la bande pour revenir en arrière ; l’oscilloscope continue. Maj + glisser ou glisser avec le bouton droit pour zoomer sur un tronçon
 
 Looking back
 Retour
@@ -2888,3 +2888,21 @@ Logarithmic frequency axis
 Axe des fréquences logarithmique
 Decades of equal width, from the first frequency above zero
 Décades de même largeur, depuis la première fréquence au-dessus de zéro
+
+Noise floor line
+Ligne du plancher de bruit
+
+The level of a frequency that holds only noise in the spectrum shown: the middle of all levels
+Le niveau d'une fréquence qui ne contient que du bruit dans le spectre affiché : le milieu de tous les niveaux
+
+noise floor {}
+plancher de bruit {}
+
+Labels
+Étiquettes
+
+The value in hexadecimal
+La valeur en hexadécimal
+
+The character, where it is one
+Le caractère, quand c'en est un

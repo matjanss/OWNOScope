@@ -8,9 +8,10 @@
 
 use super::*;
 use crate::devices::{self, Got};
-use ownoscope_instruments::driver::{Candidate, Match, Scan};
+use ownoscope_instruments::driver::{Candidate, Match, Scan, ScpiFound};
 use ownoscope_instruments::registry::{self, Fit};
 use ownoscope_instruments::scope::{self, Calibrated, Scope};
+use std::collections::HashMap;
 use std::sync::mpsc;
 
 /// How often in a row opening the scope is tried again before its error is shown.
@@ -73,6 +74,20 @@ pub(super) struct Session {
     /// An instrument reached by messages being asked what it is, in a thread of its
     /// own: the address, and the answer when it comes.
     asking: Option<(String, mpsc::Receiver<Looked>)>,
+    /// The USBTMC instruments for the source picker: the count of plug-in events and
+    /// the time when last listed, the listing under way in a thread of its own, and
+    /// the instruments' answers to `*IDN?` (asked once each).
+    usbtmc: UsbtmcWatch,
+}
+
+type Asked = HashMap<String, Option<ScpiFound>>;
+
+#[derive(Default)]
+struct UsbtmcWatch {
+    seen: Option<Option<u64>>,
+    when: Option<Instant>,
+    listing: Option<mpsc::Receiver<(Vec<devices::Instrument>, Asked)>>,
+    asked: Asked,
 }
 
 impl Session {
@@ -90,6 +105,7 @@ impl Session {
             opening: Opening::default(),
             sound_failed: None,
             asking: None,
+            usbtmc: UsbtmcWatch::default(),
         }
     }
 
@@ -109,6 +125,7 @@ impl Session {
             self.coming_back = None;
             self.last_search = None;
         }
+        self.watch_usbtmc(s);
         match s.source {
             SourcePref::Demo => {
                 self.need_firmware = None;
@@ -127,6 +144,49 @@ impl Session {
             // The scope when there is one, otherwise the demo signal.
             SourcePref::Auto => !self.has_scope() && (self.try_connect(None) || self.demo()),
         }
+    }
+
+    /// Keep the list of USBTMC instruments up to date: listed again in a thread of its
+    /// own when a device is plugged in or out (where the system does not say, from
+    /// time to time), never asking the one open or the one the settings name.
+    fn watch_usbtmc(&mut self, s: &Settings) {
+        let w = &mut self.usbtmc;
+        if let Some(listing) = &w.listing {
+            match listing.try_recv() {
+                Ok((listed, asked)) => {
+                    w.asked = asked;
+                    w.listing = None;
+                    let mut have = self.shared.usbtmc.lock().unwrap();
+                    if *have != listed {
+                        *have = listed;
+                        drop(have);
+                        self.shared.emit(Event::Devices);
+                    }
+                }
+                Err(mpsc::TryRecvError::Empty) => {}
+                Err(mpsc::TryRecvError::Disconnected) => w.listing = None,
+            }
+            return;
+        }
+        let changes = usb::changes();
+        let due = match (w.seen, w.when) {
+            (Some(seen), _) if changes.is_some() => seen != changes,
+            (Some(_), Some(when)) => self.clock.since(when) >= LOOK_ANYWAY,
+            _ => true,
+        };
+        if !due {
+            return;
+        }
+        (w.seen, w.when) = (Some(changes), Some(self.clock.now()));
+        let mut leave: Vec<String> = self.shared.device.lock().unwrap().iter().cloned().collect();
+        leave.extend(s.source.device().map(str::to_string));
+        let (tell, listing) = mpsc::channel();
+        let (mut asked, clock) = (w.asked.clone(), self.clock.clone());
+        std::thread::spawn(move || {
+            let listed = devices::search_usb(&mut asked, &leave, clock);
+            let _ = tell.send((listed, asked));
+        });
+        w.listing = Some(listing);
     }
 
     /// Show the demo signal. True when it was opened now.

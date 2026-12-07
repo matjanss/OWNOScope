@@ -100,7 +100,9 @@ implausible, try a faster timebase.
 **Peak detect.** A pulse far shorter than the sample interval still shows (150 ns pulses
 do at every timebase, roll mode included). The price: the noise's extremes show too, so
 an idle input looks about twice as noisy, and the smallest signal that gets a frequency
-is twice as large. Averaging is off. At 5 µs/div and faster every reading is a sample
+is twice as large. Times (frequency, period, duty, widths) are read with each pair
+taken as one: the pair at an edge holds the new level and a reading on the way, which
+is not counted as two more edges. Averaging is off. At 5 µs/div and faster every reading is a sample
 anyway, so nothing changes. The spectrum gains noise at its upper end. The demo signal
 ignores this mode.
 

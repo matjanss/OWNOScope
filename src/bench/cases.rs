@@ -2806,8 +2806,11 @@ fn probe_corners(rig: &mut Rig) -> Check {
     rig.signal(&["square 1 1000", "square 2 1000"])?;
     let mut worst = [0.0f64; 2];
     for f in rig.capture(base(200e-6), CAPTURES)? {
+        // The one that fails is the one kept.
+        rig.last = Some(f.clone());
         for c in 0..2 {
-            let d = f.ch[c].as_ref().ok_or("a channel is off")?;
+            // As the window judges it: the samples on the screen.
+            let (_, d) = f.on_screen(c).ok_or("a channel is off")?;
             let error = probecomp::corner_error(d, 0.3)?;
             if error.abs() > worst[c].abs() {
                 worst[c] = error;
@@ -2818,6 +2821,41 @@ fn probe_corners(rig: &mut Rig) -> Check {
         near(&format!("CH{} corner error", c + 1), worst[c], 0.0, 0.02)?;
     }
     Ok(format!("corners off by {:+.2} % and {:+.2} % at most", worst[0] * 100.0, worst[1] * 100.0))
+}
+
+/// Peak detect on a fast-edged square: each pair of samples is a lowest and a highest
+/// reading in either order, so a pair at an edge must not count as two more edges.
+fn peak_timing(rig: &mut Rig) -> Check {
+    let answer = rig.signal(&["square 1 100000 duty=30", "square 2 100000"])?;
+    let hz = field(&answer, "hz")?;
+    let mut s = base(10e-6);
+    s.acquire = Acquire::Peak;
+    let frames = rig.capture(s, CAPTURES)?;
+    if !frames.iter().all(|f| f.settings.peak()) {
+        return Err("peak detect is not on at 10 µs/div".into());
+    }
+    let mut worst = [(0.0f64, 0.0f64); 2];
+    for f in &frames {
+        rig.last = Some(f.clone());
+        let a = analyses(std::slice::from_ref(f));
+        let duty = [0.3, 0.5];
+        for c in 0..2 {
+            let m = a[0].meas[c].ok_or("a channel is off")?;
+            let got = m.freq.ok_or(format!("CH{} has no frequency", c + 1))?;
+            near(&format!("CH{} frequency", c + 1), got, hz, hz * 0.01)?;
+            let d = m.duty.ok_or(format!("CH{} has no duty", c + 1))?;
+            near(&format!("CH{} duty", c + 1), d, duty[c], 0.03)?;
+            worst[c].0 = worst[c].0.max((got / hz - 1.0).abs());
+            worst[c].1 = worst[c].1.max((d - duty[c]).abs());
+        }
+    }
+    Ok(format!(
+        "frequency off by {:.2} % and {:.2} %, duty by {:.1} and {:.1} points at most",
+        worst[0].0 * 100.0,
+        worst[1].0 * 100.0,
+        worst[0].1 * 100.0,
+        worst[1].1 * 100.0
+    ))
 }
 
 /// Captures a software trigger keeps.
@@ -3113,6 +3151,52 @@ fn scpi_over_tcp(rig: &mut Rig) -> Check {
     Ok(format!("{found} {}; {points} samples", text.join(", ")))
 }
 
+/// Go/no-go over remote control: a mask made from a good signal, then a single shot
+/// of the good one passes and of another frequency fails.
+fn scpi_pass_fail(rig: &mut Rig) -> Check {
+    rig.signal(&["square 1 1000"])?;
+    let server = Server::start(rig.scope.core.clone(), 0, false)?;
+    let mut out = std::net::TcpStream::connect(server.address).map_err(|e| e.to_string())?;
+    out.set_read_timeout(Some(Duration::from_secs(20))).map_err(|e| e.to_string())?;
+    let mut lines = BufReader::new(out.try_clone().map_err(|e| e.to_string())?).lines();
+    let mut ask = |line: &str| -> Result<String, String> {
+        out.write_all(format!("{line}\n").as_bytes()).map_err(|e| e.to_string())?;
+        if !line.ends_with('?') && !line.contains("? ") {
+            return Ok(String::new());
+        }
+        lines.next().ok_or("the connection closed")?.map_err(|e| e.to_string())
+    };
+    ask(":TIM:SCAL 200us;:CHAN1:SCAL 1;:TRIG:SOUR CH1;:TRIG:LEV 1.6;:TRIG:MODE AUTO;:RUN")?;
+    ask(":CAPTure? 10")?;
+    ask(":CAPTure:RELease")?;
+    // A division above and below: the fast edge's overshoot is caught by a sample in
+    // some captures and not in others (up to 0.3 V more, seen with the generator).
+    ask(":MASK:CREate CH1,0.2,1")?;
+    let made = ask(":WAVeform:PREamble? CH1")?;
+    ask(":MASK:STATe ON")?;
+    let shot = |ask: &mut dyn FnMut(&str) -> Result<String, String>| -> Result<String, String> {
+        ask(":SINGle")?;
+        ask(":CAPTure? 5")?;
+        ask(":MASK:RESult?")
+    };
+    let mut seen = Vec::new();
+    for _ in 0..3 {
+        seen.push(shot(&mut ask)?);
+    }
+    rig.signal(&["square 1 1300"])?;
+    for _ in 0..3 {
+        seen.push(shot(&mut ask)?);
+    }
+    let counts = ask(":MASK:COUNt?")?;
+    let error = ask(":SYSTem:ERRor?")?;
+    ask(":MASK:STATe OFF;:MASK:CLEar;:TRIG:MODE AUTO;:RUN")?;
+    let want = ["PASS", "PASS", "PASS", "FAIL", "FAIL", "FAIL"];
+    if seen != want || counts != "3,3" || !error.starts_with("0,") {
+        return Err(format!("{seen:?}, counted {counts}, {error}; mask made at {made}"));
+    }
+    Ok(format!("{} then {}; counted {counts}", seen[0], seen[3]))
+}
+
 /// An agent's tools, over the TCP port to the scope.
 fn mcp_tools(rig: &mut Rig) -> Check {
     rig.signal(&["square 1 1000", "square 2 1000"])?;
@@ -3258,6 +3342,7 @@ pub(super) fn all() -> Vec<Case> {
     cases.push(case("filters", filters));
     cases.push(case("xy phase", xy_view_phase));
     cases.push(case("probe corners", probe_corners));
+    cases.push(case("peak detect timing", peak_timing));
     cases.push(case("software runt trigger", soft_runt));
     cases.push(case("software window trigger", soft_window));
     cases.push(case("software timeout trigger", soft_timeout));
@@ -3269,6 +3354,7 @@ pub(super) fn all() -> Vec<Case> {
     cases.push(case("software can trigger", soft_protocol_can));
     cases.push(case("auto ranging", auto_ranging));
     cases.push(case("scpi over tcp", scpi_over_tcp));
+    cases.push(case("scpi pass fail", scpi_pass_fail));
     cases.push(case("mcp tools", mcp_tools));
     cases.push(case("self-test", self_test));
     cases.push(case("alternate trigger", alternate_trigger));

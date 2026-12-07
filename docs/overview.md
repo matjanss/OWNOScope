@@ -107,8 +107,8 @@ from: **Auto** (the scope when plugged in, otherwise the demo signal), **Scope o
 **Demo** or **Sound input**. With **Scope only**, the list below it says which scope:
 **Any scope**, or the one now open, by its connection string (such as
 `owon-vds:usb:VDS1022I25070527`, the serial number on its label). With several scopes
-plugged in, that opens only this one. An address can be typed into it too, and
-**Search the LAN** lists the instruments found there: see
+plugged in, that opens only this one. An address can be typed into it too; USBTMC instruments
+plugged in are listed, and **Search the LAN** lists the instruments found there: see
 [Scopes on the network](advanced/network-instruments.md). The program notices a scope being plugged in at
 once (on FreeBSD within 1.5 s).
 

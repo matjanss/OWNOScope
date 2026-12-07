@@ -2577,8 +2577,8 @@ Durchgehender Rücklauf
 Back to live
 Zurück zum Live-Signal
 
-Drag along the strip to look back; the scope goes on
-Am Streifen entlangziehen, um zurückzublicken; das Oszilloskop läuft weiter
+Drag along the strip to look back; the scope goes on. Shift+drag or drag with the right button to zoom in on a stretch
+Am Streifen entlangziehen, um zurückzublicken; das Oszilloskop läuft weiter. Mit Umschalt oder der rechten Taste ziehen, um einen Abschnitt zu vergrößern
 
 Looking back
 Rückblick
@@ -2888,3 +2888,21 @@ Logarithmic frequency axis
 Logarithmische Frequenzachse
 Decades of equal width, from the first frequency above zero
 Dekaden gleicher Breite, ab der ersten Frequenz über null
+
+Noise floor line
+Rauschgrund-Linie
+
+The level of a frequency that holds only noise in the spectrum shown: the middle of all levels
+Der Pegel einer Frequenz, die nur Rauschen enthält, im gezeigten Spektrum: die Mitte aller Pegel
+
+noise floor {}
+Rauschgrund {}
+
+Labels
+Beschriftung
+
+The value in hexadecimal
+Der Wert hexadezimal
+
+The character, where it is one
+Das Zeichen, wo es eines ist

@@ -3,6 +3,48 @@
 Finished runs and items, moved here from [TODO.md](TODO.md), which explains the tags.
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 
+## Run 59: USBTMC in the source picker, and backlog items needing no input (2026-12-07, branch `feature/run59`, merged into `multi`)
+Chosen at the start (recommended and taken): USBTMC instruments are asked `*IDN?` once
+when plugged in, only by a plain claim (Linux's `usbtmc` driver is never detached to
+ask; such an instrument is listed by its USB name and asked when chosen), never the
+one open or chosen; edges cut off at a record's end are left out of the probe
+corners with the edge beside them; with peak detect a sample that goes straight back
+over the level after a crossing is the pair's other reading (found on the scope: the
+pair at a falling edge read the low level, then a reading part-way down just over
+the middle); the noise floor is the median level of the spectrum shown; decoder
+labels Hex / Text / Both in the Decode tab (Both as before for UART and SPI, `41 A`
+on one line for the others, bytes that are no characters in hex); the strip's zoom by
+Shift+drag or a right-button drag, at least a screen's worth, until another span is
+picked; SCPI `:MASK:CREate/STATe/RESult?/COUNt?/CLEar`, no MCP tool.
+- [x] USBTMC instruments plugged in are listed in the source picker, as the LAN
+      search's are: maker and model (USB descriptor, or `*IDN?` asked once when it is
+      plugged in), marked "no driver" where no driver takes it, so that their
+      connection string need not be typed. Today only `--list-devices` shows them
+      (`usb::tmc::list`); the session's search lists only what a driver claims
+      (user, 2026-12-07)
+- [x] **Bug** "probe corners" (bench) fails now and then with "Too few samples between
+      edges" (run 50: once in the full bench, 2 of 10 alone; 0 of 4 on the build before).
+      Likely, not proved: an edge cut off at the start or end of the record counts as
+      two edges close together (one passing capture had an edge at sample 8). Fix:
+      `probecomp::corner_error` ignores edges within a few samples of the record's ends
+      (also helps the probe compensation in the window); the bench keeps a failing
+      capture under a name of its own instead of overwriting it on the next run. Also
+      seen: CH2 undershoots to −0.38 V where CH1 reaches −0.12 V (the probe the user
+      knows to be a bit off, or its ground clip)
+- [x] **Bug** Peak detect can give a wrong frequency, period and duty on a fast-edged
+      square: 100 kHz at 10 µs/div read 141 or 153 kHz in 3 of 4 captures (duty up to
+      99.7 %), sample mode right in 4 of 4 (scope and generator, 2026-12-06). Likely, not
+      checked: the (minimum, maximum) pair at a falling edge comes out as low then high,
+      an extra crossing (OWON's CAP files show the same, `crates/core/src/vendor.rs`)
+- [x] FFT window: besides the line where 8-bit data stops being reliable, the noise
+      floor of the spectrum shown, as a setting (off by default)
+- [x] Decoding: the labels on the trace in hex, as text or both, for the decoders of
+      bytes (I2C, SPI, CAN and the like; the UART's already show text). Today only the
+      Decode tab's list and the CSV have the text column
+- [x] The scrollback strip: select a range and zoom in on it
+- [x] Pass/fail over SCPI for go/no-go testing [6]. The mask test drives the multi
+      port, but `src/scpi.rs` has no query for its result
+
 ## Run 58: steadier and handier window (2026-12-07, branch `feature/run58-window`, merged into `multi`)
 Chosen at the start (recommended and taken): the status pill as wide as the longest
 text its source shows (kept per source, never narrower); the arrow of a typed box

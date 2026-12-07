@@ -29,6 +29,12 @@ series files all work from it.
 measuring (press **Stop** if it should not). The screen, with its readings, cursors,
 zoom, spectrum and decoding, then shows that moment. **Back to live** returns.
 
+**To zoom in on a stretch,** drag across it on the strip with **Shift** held, or with the
+right mouse button. The strip then shows only that stretch (at least one screen's worth),
+the screen goes to its middle, and the list at the left names its length. Pick a length
+from the list, turn the mouse wheel over the strip, or go **Back to live** to see the
+usual spans again.
+
 | On the strip's line | Does |
 | --- | --- |
 | The list at the left | How much time the strip shows: 10 s, 1 min, 5 min or all. The mouse wheel over the strip changes it too; a sideways wheel moves along |

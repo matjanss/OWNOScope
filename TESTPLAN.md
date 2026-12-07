@@ -499,6 +499,45 @@ not wait for it.
 
 <!-- added per feature below -->
 
+### USBTMC in the source picker and backlog items (run 59, 2026-12-07)
+Tried: tests with made-up USB descriptors and answers (the list's labels, "no
+driver", order); the window with nothing USBTMC plugged in (nothing new listed).
+"probe corners" (bench): edges cut off at the record's ends are left out, the bench
+judges the samples on the screen as the window does: 10 of 10 passed alone (2 of 10
+failed in run 50); a failing capture is kept as `shots/bench/<case>-<time>.csv`.
+Peak detect timing: cause found on the scope (the pair at a falling edge read −0.32 V,
+then 1.68 V, just over the middle at 1.64 V: an extra rising edge); new bench case
+"peak detect timing" (100 kHz, 30 % and 50 %, 10 µs/div) failed 3 of 3 before, passed
+5 of 5 after; "auto set", "square" and "pulse" cases all passed.
+Noise floor line: tests (ten times the noise is 20 dB higher, the tone's size does not
+move it); a picture with the demo signal.
+Decoder labels: tests of the three forms; a picture of the demo's I2C as text.
+Scrollback zoom: the app's scrollback test zooms on a stretch (strip's span and place,
+at least a screen, gone after Back to live); the drag itself not tried.
+Pass/fail over SCPI (`:MASK:CREate`, `STATe`, `RESult?`, `COUNt?`, `CLEar`): a test with
+the demo signal; on the scope through `--scpi` and `--scpi-query` with the generator
+(1 kHz passed, 1.3 kHz failed, counts and clearing right); new bench case "scpi pass
+fail" passed 3 of 3 alone, but failed in the full bench (165 of 166 passed; the rest
+all passed, "probe corners" and "peak detect timing" included): good single shots
+failed now and then 0.2 µs after the trigger, where the 1 kHz square's overshoot was
+caught by a sample (3.47 and 3.66 V against 3.35 V). The mask makes no mistake there:
+the case's mask now has a division of room, 8 of 8 passed after "scpi over tcp"; the
+manual advises more room on ringing edges. `:MASK:CREate` now also waits for a
+triggered capture.
+Still unverified, for want of an instrument:
+- [ ] A USBTMC instrument plugged in while the window is open: within a second it is
+      in Preferences → Scope connection's list as maker and model (with Linux's
+      `usbtmc` driver loaded, by its USB name, as the driver is not displaced to ask
+      it), marked "no driver"; `/dev/usbtmc0` stays usable meanwhile
+- [ ] Decode → Labels on the generator's UART ("Hello!") and I2C: Hex, Text and Both
+      read as expected, and the boxes are wide enough for "41 A" at the usual timebase
+- [ ] Scrollback strip: Shift+drag and right-button drag across it pick a stretch
+      (drawn while dragging); on release the strip shows only it and the list names its
+      length; plain dragging still scrubs; the wheel or picking 10 s goes back
+- [ ] Spectrum → Noise floor line on the scope with the generator's sine: the line lies
+      on the grass between the harmonics, and drops to the scope's own noise when the
+      generator is switched off
+
 ### A steadier and handier window (run 58, 2026-12-07)
 Tried: tests (keys, translations, the inspector's width), pictures with the demo
 signal and the scope (status pill, jitter and trend windows, logarithmic spectrum).

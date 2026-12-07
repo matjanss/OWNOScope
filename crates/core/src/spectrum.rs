@@ -210,6 +210,23 @@ impl Spectrum {
         (i as f64 + shift) * self.bin_hz
     }
 
+    /// The first bin clear of 0 Hz's main lobe.
+    fn first_bin(&self) -> usize {
+        (self.window.lobe() * self.padding).ceil() as usize
+    }
+
+    /// The level of a bin that holds only noise, in the spectrum's dB: the median
+    /// above 0 Hz's main lobe, as most bins hold only noise.
+    pub fn noise_floor(&self) -> Option<f32> {
+        let first = self.first_bin();
+        if first + 1 >= self.db.len() {
+            return None;
+        }
+        let mut sorted = self.db[first..].to_vec();
+        let middle = sorted.len() / 2;
+        Some(*sorted.select_nth_unstable_by(middle, f32::total_cmp).1)
+    }
+
     /// Up to `most` separate frequencies, strongest first, without 0 Hz. Left out are
     /// peaks that the window could have made from a stronger one, peaks close to the
     /// noise and anything more than `RANGE_DB` below the strongest.
@@ -217,14 +234,8 @@ impl Spectrum {
         const RANGE_DB: f32 = 60.0;
         const ABOVE_NOISE_DB: f32 = 15.0;
         let lobe = self.window.lobe();
-        let first = (lobe * self.padding).ceil() as usize;
-        if first + 1 >= self.db.len() {
-            return Vec::new();
-        }
-        // Most bins hold only noise, so the median is the noise level.
-        let mut sorted = self.db[first..].to_vec();
-        let middle = sorted.len() / 2;
-        let noise = *sorted.select_nth_unstable_by(middle, f32::total_cmp).1;
+        let first = self.first_bin();
+        let Some(noise) = self.noise_floor() else { return Vec::new() };
         let strongest = self.db[first..].iter().copied().fold(f32::MIN, f32::max);
         let least = (strongest - RANGE_DB).max(noise + ABOVE_NOISE_DB);
         let mut peaks: Vec<usize> = (first..self.db.len())
@@ -788,6 +799,36 @@ mod tests {
 
     fn tone(n: usize, freq: f64, amplitude: f64, offset: f64) -> Vec<f32> {
         (0..n).map(|i| (offset + amplitude * (TAU * freq * i as f64 * DT).sin()) as f32).collect()
+    }
+
+    #[test]
+    fn the_noise_floor_follows_the_noise_not_the_tone() {
+        // Noise of a known size, the same each time.
+        let mut seed = 12345u32;
+        let mut noise = || {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (seed >> 8) as f64 / (1u32 << 24) as f64 - 0.5
+        };
+        let shake: Vec<f64> = (0..5000).map(|_| noise()).collect();
+        let floor = |size: f64, tone: f64| {
+            let d: Vec<f32> = tone_plus(&shake, size, tone);
+            spectrum(&d, DT, Window::Hann).unwrap().noise_floor().unwrap()
+        };
+        let quiet = floor(0.001, 1.0);
+        // Ten times the noise is 20 dB higher; the tone's size does not move it.
+        assert!((floor(0.01, 1.0) - quiet - 20.0).abs() < 1.0, "{} {quiet}", floor(0.01, 1.0));
+        assert!((floor(0.001, 0.1) - quiet).abs() < 1.0);
+        let s = spectrum(&tone_plus(&shake, 0.001, 1.0), DT, Window::Hann).unwrap();
+        assert!(s.peak().unwrap().1 - quiet > 50.0);
+        assert!(spectrum(&[0.0; 4], DT, Window::Hann).is_none_or(|s| s.noise_floor().is_none()));
+    }
+
+    fn tone_plus(shake: &[f64], size: f64, amplitude: f64) -> Vec<f32> {
+        shake
+            .iter()
+            .enumerate()
+            .map(|(i, n)| (amplitude * (TAU * 12_345.0 * i as f64 * DT).sin() + size * n) as f32)
+            .collect()
     }
 
     #[test]

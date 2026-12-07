@@ -69,6 +69,10 @@ neighbours. A window softens the ends to limit that, trading sharpness against l
   the differences. "Put on screen" fetches them back.
 - **8-bit limit line**: a dashed line 45 dB below the strongest frequency. What lies
   below it may be made by the converter itself; do not trust it.
+- **Noise floor line**: a dotted line at the level of a frequency that holds only noise,
+  in the spectrum shown (the middle of all its levels), with that level written on it.
+  Off by default. It moves with the window, the record's length and the averaging; a
+  peak only a few dB above it may be noise.
 - **Logarithmic frequency axis**: every decade the same width, from the first
   frequency above zero, with lines at 1, 2 and 5 of each decade. Off by default; the
   spectrum is then not dragged sideways.
