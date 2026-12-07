@@ -204,7 +204,7 @@ impl OscApp {
     }
 
     pub(super) fn keys_window(&mut self, ctx: &egui::Context) {
-        tool_window("Keyboard shortcuts").fixed([380.0, 460.0]).show(
+        tool_window("Keyboard shortcuts").fixed([400.0, 540.0]).show(
             self,
             ctx,
             |app| &mut app.show_keys,
