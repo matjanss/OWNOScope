@@ -46,6 +46,7 @@ mod eye_window;
 mod firmware_dialog;
 mod jitter_window;
 mod keys;
+mod layout;
 mod logger_window;
 mod mask_window;
 mod panes;
@@ -149,6 +150,10 @@ pub struct Saved {
     statistics: bool,
     /// Show the delay measurement below the screen.
     delay_shown: bool,
+    /// The parts of the window shown.
+    parts: layout::Parts,
+    /// The windows of their own kept above the others, by title.
+    on_top: std::collections::BTreeSet<String>,
     /// Plot CH1 against CH2 instead of against time.
     xy: bool,
     zoom: bool,
@@ -255,6 +260,8 @@ pub struct Saved {
     memory_mb: usize,
     /// Keep everything seen, to drag back through while the scope goes on.
     scrollback: bool,
+    /// Keep the captures at least; off, the scrollback keeps nothing at all.
+    keep_captures: bool,
     /// How much time the scrollback's strip shows.
     scroll_span: usize,
     search: crate::search::Query,
@@ -315,6 +322,8 @@ impl Default for Saved {
             metrics: Metric::defaults(),
             statistics: false,
             delay_shown: true,
+            parts: Default::default(),
+            on_top: Default::default(),
             xy: false,
             zoom: false,
             graph_heights: None,
@@ -381,6 +390,7 @@ impl Default for Saved {
             trend: Default::default(),
             memory_mb: crate::timeline::USUAL_MEGABYTES,
             scrollback: true,
+            keep_captures: true,
             scroll_span: 0,
             search: Default::default(),
             search_place: Default::default(),
@@ -578,6 +588,8 @@ pub struct OscApp {
     /// The pane of the split screen the drag began in.
     drag_pane: usize,
     scroll_acc: f32,
+    /// What the wheel over the screen turns, and the part of a notch turned so far.
+    wheel: (screen::Wheel, f32),
     show_log: bool,
     tab: inspector::Tab,
     looked: Option<(theme::Accent, theme::Density, u32)>,
@@ -907,6 +919,7 @@ impl OscApp {
             drag: None,
             drag_pane: 0,
             scroll_acc: 0.0,
+            wheel: Default::default(),
             show_log: false,
             tab: Default::default(),
             looked: None,
@@ -1343,16 +1356,18 @@ impl OscApp {
             self.top_bar(ui);
             ui.add_space(2.0);
         });
-        egui::Panel::left("rail").resizable(false).exact_size(52.0).show(ui, |ui| {
-            self.tool_rail(ui);
-        });
+        if self.s.parts.rail {
+            egui::Panel::left("rail").resizable(false).exact_size(52.0).show(ui, |ui| {
+                self.tool_rail(ui);
+            });
+        }
         // The side panel's border is dragged with the same short handle as those
         // between the graphs, in place of egui's line along the whole height.
         let style = ui.style().clone();
         let widgets = &mut ui.style_mut().visuals.widgets;
         (widgets.hovered.fg_stroke, widgets.active.fg_stroke) = (Stroke::NONE, Stroke::NONE);
         // A new name, so that the width an older version saved does not keep it wide.
-        let inspector =
+        let inspector = self.s.parts.inspector.then(|| {
             egui::Panel::right(INSPECTOR).resizable(true).default_size(336.0).min_size(320.0).max_size(700.0).show(
                 ui,
                 |content| {
@@ -1360,7 +1375,8 @@ impl OscApp {
                     content.add_space(4.0);
                     self.inspector(content);
                 },
-            );
+            )
+        });
         ui.set_style(style);
         let side = ui.scope_id().with_salt(egui::IdSalt::new(INSPECTOR)).with("__resize");
         #[cfg(test)]
@@ -1372,7 +1388,9 @@ impl OscApp {
             bottom: 8,
         });
         egui::Panel::bottom("bottom").frame(under).show_separator_line(false).show(ui, |ui| {
-            self.timeline_bar(ui);
+            if self.s.parts.strip {
+                self.timeline_bar(ui);
+            }
             self.bottom_panel(ui);
         });
         // The screen and the views under it are rounded blocks on the window.
@@ -1381,7 +1399,9 @@ impl OscApp {
             self.central(ui);
         });
         // Drawn after the panels, so that the one next to it does not cover it.
-        if ctx.read_response(side).is_some_and(|r| r.hovered() || r.dragged()) {
+        if let Some(inspector) = inspector
+            && ctx.read_response(side).is_some_and(|r| r.hovered() || r.dragged())
+        {
             let edge = inspector.response.rect.left_center();
             views::drag_handle(ui.painter(), edge, true, self.ui_pal().accent);
         }
@@ -1586,6 +1606,83 @@ mod tests {
                 assert!(missing.is_empty(), "missing in {:?}: {missing}", font.family);
             }
         });
+    }
+
+    #[test]
+    fn the_window_draws_and_measures_with_its_parts_hidden() {
+        let parts = layout::Parts { measurements: false, pointer: false, strip: false, inspector: false, rail: false };
+        let app = draw(Saved { parts, ..Default::default() }, [900.0, 560.0]);
+        assert!((app.analysis.meas[0].unwrap().freq.unwrap() - 1000.0).abs() < 5.0);
+    }
+
+    #[test]
+    fn roll_mode_with_captures_only_offers_to_keep_its_trace() {
+        let mut s = Saved { scrollback: false, ..Default::default() };
+        s.settings.tdiv_idx = nearest_tdiv(500e-3);
+        let ctx = egui::Context::default();
+        s.settings.source = SourcePref::Demo;
+        let mut app = OscApp::build(&ctx, s, None);
+        let started = Instant::now();
+        while !app.frame.as_ref().is_some_and(|f| f.rolling) {
+            assert!(started.elapsed().as_secs() < 20, "no moving trace");
+            run_frames(&mut app, &ctx, [1360.0, 820.0], 1);
+        }
+        assert!(app.roll_not_kept());
+        assert!(app.core().timeline().read().is_empty());
+        app.set_keeping(timeline_bar::Keep::Everything);
+        assert!(!app.roll_not_kept());
+        let started = Instant::now();
+        while app.core().timeline().read().is_empty() {
+            assert!(started.elapsed().as_secs() < 20, "the trace is not kept");
+            run_frames(&mut app, &ctx, [1360.0, 820.0], 1);
+        }
+        app.close();
+    }
+
+    #[test]
+    fn the_wheel_over_the_screen_changes_time_volts_and_trigger_position() {
+        let parts = layout::Parts { measurements: false, pointer: false, strip: false, inspector: false, rail: false };
+        let mut app = draw(Saved { parts, ..Default::default() }, [1360.0, 820.0]);
+        app.s.settings.running = false;
+        let ctx = egui::Context::default();
+        let wheel = |app: &mut OscApp, y: f32, modifiers: egui::Modifiers, notches: f32| {
+            let at = pos2(680.0, y);
+            let turn = egui::Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Line,
+                delta: vec2(0.0, notches),
+                phase: egui::TouchPhase::Move,
+                source: egui::MouseWheelSource::Unknown,
+                modifiers,
+            };
+            for events in [vec![egui::Event::PointerMoved(at)], vec![turn], vec![]] {
+                let input = egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1360.0, 820.0))),
+                    events,
+                    ..Default::default()
+                };
+                let mut output = ctx.run_ui(input, |ui| app.draw(ui));
+                output.textures_delta.clear();
+            }
+        };
+        let before = app.s.settings;
+        wheel(&mut app, 400.0, egui::Modifiers::NONE, 1.0);
+        assert_eq!(app.s.settings.tdiv_idx + 1, before.tdiv_idx);
+        // Half a notch at a time, as a touchpad gives them.
+        wheel(&mut app, 400.0, egui::Modifiers::NONE, -0.5);
+        wheel(&mut app, 400.0, egui::Modifiers::NONE, -0.5);
+        assert_eq!(app.s.settings.tdiv_idx, before.tdiv_idx);
+        // CH1's trace is in the upper part of the screen, CH2's in the lower.
+        wheel(&mut app, 790.0, egui::Modifiers::SHIFT, -1.0);
+        assert_eq!(
+            (app.s.settings.ch[0].vdiv_idx, app.s.settings.ch[1].vdiv_idx),
+            (before.ch[0].vdiv_idx, before.ch[1].vdiv_idx + 1)
+        );
+        wheel(&mut app, 80.0, egui::Modifiers::SHIFT, 1.0);
+        assert_eq!(app.s.settings.ch[0].vdiv_idx + 1, before.ch[0].vdiv_idx);
+        wheel(&mut app, 400.0, egui::Modifiers::COMMAND, 2.0);
+        assert!((app.s.settings.hpos - before.hpos - 0.04).abs() < 1e-9, "{}", app.s.settings.hpos);
+        assert_eq!(app.s.settings.tdiv_idx, before.tdiv_idx);
+        app.close();
     }
 
     #[test]
@@ -2716,8 +2813,9 @@ mod tests {
         app.toggle_run();
         pass(&mut app);
         assert!(app.scroll.is_none());
-        // Switched off, only captures are kept: there is still something to look at.
-        app.s.scrollback = false;
+        // Captures only: there is still something to look at.
+        app.set_keeping(timeline_bar::Keep::Captures);
+        assert!(app.s.keep_captures && !app.s.scrollback);
         pass(&mut app);
         app.clear_looking_back();
         let started = Instant::now();
@@ -2729,6 +2827,20 @@ mod tests {
         app.step_capture(-1);
         pass(&mut app);
         assert!(app.mark_place().is_some());
+        // Nothing: what there was is let go, and nothing more comes; the window goes on.
+        app.set_keeping(timeline_bar::Keep::Nothing);
+        assert!(app.scroll.is_none());
+        let seen = app.core().frames();
+        let started = Instant::now();
+        while app.core().frames() < seen + 5 {
+            assert!(started.elapsed().as_secs() < 20);
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            pass(&mut app);
+        }
+        assert!(app.core().timeline().read().is_empty() && !app.core().keep_captures());
+        app.step_capture(-1);
+        pass(&mut app);
+        assert!(app.scroll.is_none());
         app.close();
     }
 

@@ -299,18 +299,33 @@ impl OscApp {
 
     /// A step back (-1) or forth (1): half a screen, or to the next capture.
     pub(super) fn step_scroll(&mut self, way: f64) {
-        let half = HDIVS * self.st().tdiv() / 2.0;
+        self.step_screens(way * 0.5);
+    }
+
+    /// Back (negative) or forth by screens' widths of time, at least to the next
+    /// capture. From the live signal, from the newest screen's worth.
+    pub(super) fn step_screens(&mut self, screens: f64) {
+        let screen = HDIVS * self.st().tdiv();
         let at = {
             let timeline = self.core().timeline().read();
             let Some((_, newest)) = timeline.span() else { return };
-            let from = self.scroll.as_ref().map_or(newest - half, |s| s.at);
-            timeline.step(from, way * half)
+            let from = self.scroll.as_ref().map_or(newest - screen / 2.0, |s| s.at);
+            timeline.step(from, screens * screen)
         };
+        self.playing = None;
         self.scroll_to(at);
+    }
+
+    /// To the oldest that is kept: its first capture, or the start of the signal.
+    pub(super) fn go_to_oldest(&mut self) {
+        let Some((oldest, _)) = self.core().timeline().read().span() else { return };
+        self.playing = None;
+        self.scroll_to(oldest + HDIVS * self.st().tdiv() / 2.0);
     }
 
     /// The strip under the screen.
     pub(super) fn timeline_bar(&mut self, ui: &mut Ui) {
+        self.roll_notice(ui);
         let file = self.core().timeline().read().loaded();
         // A single opened capture has nothing to look back at.
         if self.opened.is_some() && file.is_none() {
@@ -379,7 +394,10 @@ impl OscApp {
             open = ui.button(tr("Open series…")).clicked();
             clear = ui.button(tr("Clear")).clicked();
             if self.opened.is_none() {
-                live = ui.add_enabled(looking, egui::Button::new(tr("Back to live"))).clicked();
+                live = ui
+                    .add_enabled(looking, egui::Button::new(tr("Back to live")))
+                    .on_hover_text(tr("Home or Esc"))
+                    .clicked();
             }
         });
         let text = self.strip_text(oldest, newest, file);
@@ -422,6 +440,31 @@ impl OscApp {
             ui.ctx().request_repaint_after(Duration::from_millis(100));
         }
         ui.separator();
+    }
+
+    /// Says that a moving trace of roll mode is not kept with captures only, and
+    /// offers to keep it.
+    fn roll_notice(&mut self, ui: &mut Ui) {
+        if !self.roll_not_kept() {
+            return;
+        }
+        let pal = self.ui_pal();
+        ui.horizontal_wrapped(|ui| {
+            ui.label(
+                RichText::new(tr("The moving trace of roll mode is not kept: the scrollback keeps captures only."))
+                    .color(pal.ink2),
+            );
+            if ui.button(tr("Keep everything")).on_hover_text(tr("Preferences → Scrollback")).clicked() {
+                self.set_keeping(Keep::Everything);
+            }
+        });
+    }
+
+    /// A moving trace is on screen that the scrollback does not keep, though it keeps
+    /// captures.
+    pub(super) fn roll_not_kept(&self) -> bool {
+        let rolling = self.frame.as_ref().is_some_and(|f| f.rolling);
+        rolling && self.scroll.is_none() && self.opened.is_none() && self.keeping() == Keep::Captures
     }
 
     /// The line above the strip: where the screen is, and how much of the time the
@@ -652,16 +695,34 @@ impl OscApp {
         (response.clicked() || response.dragged()).then(|| OnStrip::Go(t_of(pointer.x)))
     }
 
+    /// What the scrollback keeps, as the preferences offer it.
+    pub(super) fn keeping(&self) -> Keep {
+        match (self.s.keep_captures, self.s.scrollback) {
+            (false, _) => Keep::Nothing,
+            (true, false) => Keep::Captures,
+            (true, true) => Keep::Everything,
+        }
+    }
+
+    pub(super) fn set_keeping(&mut self, keep: Keep) {
+        (self.s.keep_captures, self.s.scrollback) = (keep != Keep::Nothing, keep == Keep::Everything);
+        if keep == Keep::Nothing {
+            // What there was is let go: the memory is given back.
+            self.back_to_live();
+            self.clear_looking_back();
+        }
+    }
+
     /// The rows of the preferences.
     pub(super) fn scrollback_rows(&mut self, ui: &mut Ui) {
         let pal = self.ui_pal();
-        ui_kit::toggle_row(ui, pal, &mut self.s.scrollback, tr("Always-on scrollback"));
-        ui.label(
-            RichText::new(tr("Keeps the signal between captures too. At 5 ms/div and slower it is then read \
-                              without gaps and triggered by the program, and the multi port gives no trigger \
-                              pulses. Off: only captures are kept."))
-            .weak(),
-        );
+        ui.label(tr("Keep"));
+        let mut keep = self.keeping();
+        let options = Keep::ALL.map(|k| (k, RichText::new(k.label())));
+        if ui_kit::segmented(ui, pal, &mut keep, &options) {
+            self.set_keeping(keep);
+        }
+        ui.label(RichText::new(keep.explained()).weak());
         ui.add_space(6.0);
         ui_kit::line(ui, pal, 0.0, tr("Memory"), |ui| {
             let name = |&mb: &usize| if mb < 1024 { format!("{mb} MB") } else { format!("{} GB", mb / 1024) };
@@ -679,8 +740,49 @@ impl OscApp {
 
     /// Pass the preference on to the capture thread.
     pub(super) fn push_scrollback(&mut self) {
+        if self.core().keep_captures() != self.s.keep_captures {
+            self.core().send(Command::KeepCaptures(self.s.keep_captures));
+        }
         if self.core().scrollback() != self.s.scrollback {
             self.core().send(Command::Scrollback(self.s.scrollback));
+        }
+    }
+}
+
+/// What the scrollback keeps.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum Keep {
+    /// The signal between captures too, read without gaps where that can be done.
+    Everything,
+    Captures,
+    Nothing,
+}
+
+impl Keep {
+    pub(super) const ALL: [Keep; 3] = [Keep::Everything, Keep::Captures, Keep::Nothing];
+
+    pub(super) fn label(self) -> &'static str {
+        match self {
+            Keep::Everything => tr("Everything"),
+            Keep::Captures => tr("Captures only"),
+            Keep::Nothing => tr("Nothing"),
+        }
+    }
+
+    fn explained(self) -> &'static str {
+        match self {
+            Keep::Everything => {
+                tr("The signal between captures too, and the moving trace of roll mode. At 5 ms/div and slower it \
+                 is read without gaps and triggered by the program, and the multi port gives no trigger pulses.")
+            }
+            Keep::Captures => {
+                tr("Only the captures: the trace of roll mode, which is no capture, is not kept. The scope's own \
+                 trigger and the multi port's pulses at every speed.")
+            }
+            Keep::Nothing => {
+                tr("No scrollback: no strip, nothing to step back through or search, no memory taken. The mask \
+                 test, logger and statistics still count every capture.")
+            }
         }
     }
 }

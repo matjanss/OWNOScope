@@ -62,6 +62,18 @@ so. In a low window the inspector scrolls.
 Drag the left edge of the inspector to make it wider. Turn the mouse wheel over a
 V/div or time/div control, or over the trigger level, to change it.
 
+### Showing less
+
+**Preferences → Parts of the window**, or **Tools → Show**, hides parts of the window to
+give the screen more room: the settings panel (inspector), the tool icons, the
+measurements, the scrollback strip and the readout at the mouse pointer. The top bar
+always stays, so its **Tools** menu and **Preferences** bring them back; the keyboard
+shortcuts work with the parts hidden. Hiding the scrollback strip does not stop the
+scrollback: it keeps what [it is set to](features/history-testing.md#scrollback), and
+PgUp, PgDn and the search still reach it. A message the program has for you still shows
+under the screen with the measurements hidden. **Preferences → About → Reset the window
+preferences** shows every part again.
+
 ### Windows of their own
 
 The mask test, logger, charge counter, trend, Bode plot, spectrogram, settings and the other tools open
@@ -69,6 +81,12 @@ as separate windows. Put them beside the main window or on another monitor. Keyb
 shortcuts work in the main window. A separate window is redrawn up to ten times a
 second, and when you use it, so open windows add little to the processor load (the
 frequency list adds the most, for its phases).
+
+The pin at the top left of such a window keeps it above the other windows (**always on
+top**), also above the main window; each window remembers it. Wayland (the usual Linux
+desktop today) does not let a program do this, so there the pin is greyed: the window's
+own menu does it instead (Alt+Space → **Always on Top** in GNOME, or right-click the
+title bar).
 
 ## Run, Stop and trigger modes
 
@@ -150,7 +168,9 @@ The other decoders have no demo signal.
 | Drag a coloured marker on the left | Moves that channel up or down |
 | Drag the orange marker on the right | Sets the trigger level |
 | Drag the triangle on top | Moves the trigger point left or right |
-| Turn the wheel over the screen | Changes time/div |
+| Turn the wheel over the screen | Changes time/div (away from you: faster) |
+| Shift + wheel over the screen | Changes volts/div of the trace nearest the pointer (away from you: a larger trace). With no trace there, of the channel whose zero line is nearest |
+| Ctrl (⌘) + wheel over the screen | Moves the trigger point, a fifth of a division a notch (away from you: to the right) |
 | Drag over an area of the screen | [Zooms](features/display.md#zoom) into it (a flat drag zooms in time only) |
 | Double click | Goes back one zoom step |
 | Drag a cursor line | Moves the cursor |
@@ -180,8 +200,11 @@ F1, or **Help** → **Keyboard shortcuts**, shows this list.
 | Ctrl (⌘) PgUp PgDn | Trigger level up / down a tenth of a division; with Shift ten times as far |
 | Ctrl (⌘) 1 2 | Trigger source CH1 / CH2 |
 | PgUp PgDn | Scrollback: one capture back / forth |
+| Shift PgUp PgDn | Scrollback: a screen's width back / forth |
+| End | Scrollback: to the oldest kept |
+| Home, Esc | Back to the live signal ([moving about the scrollback](features/history-testing.md#moving-about)) |
 | N / Shift N | Search: next / previous match |
-| F1 | The list of keys |
+| F1 | The list of keys, and what the mouse wheel does |
 
 Keys are ignored while a control has the keyboard focus, for example while you type a
 number.

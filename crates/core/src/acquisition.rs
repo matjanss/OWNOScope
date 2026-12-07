@@ -207,6 +207,8 @@ struct Shared {
     pub timeline: Store<Timeline>,
     /// Feed the timeline, and read without gaps where that can be done.
     pub scrollback: AtomicBool,
+    /// Put captures on the timeline; off, it is fed nothing at all.
+    pub keep_captures: AtomicBool,
     /// The slow log, kept after it ends until the next one starts.
     pub logger: Store<Option<Logger>>,
     /// Captures go into the log.
@@ -249,6 +251,11 @@ struct Shared {
 }
 
 impl Shared {
+    /// The scrollback keeps the signal between captures as well.
+    pub fn gapless(&self) -> bool {
+        self.scrollback.load(Ordering::Relaxed) && self.keep_captures.load(Ordering::Relaxed)
+    }
+
     pub fn new(settings: Settings, firmware: Option<PathBuf>) -> Arc<Self> {
         Arc::new(Shared {
             settings: Mutex::new(settings),
@@ -258,6 +265,7 @@ impl Shared {
             recent: Default::default(),
             timeline: Default::default(),
             scrollback: AtomicBool::new(false),
+            keep_captures: AtomicBool::new(true),
             logger: Store::new(None),
             log_running: AtomicBool::new(false),
             charge: Default::default(),

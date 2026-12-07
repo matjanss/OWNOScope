@@ -1,0 +1,79 @@
+//! Which parts of the window are shown: the screen always, and the top bar, which
+//! holds the way back to everything else; the rest can be hidden to give the screen
+//! the room.
+
+use serde::{Deserialize, Serialize};
+
+use super::*;
+use crate::lang::tr;
+
+/// The parts of the window that can be hidden, all shown at first.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub(super) struct Parts {
+    /// The card of readings and the delay below the screen.
+    pub measurements: bool,
+    /// The readout of time and levels beside the mouse pointer.
+    pub pointer: bool,
+    /// The scrollback's strip and its buttons.
+    pub strip: bool,
+    /// The panel of channel, timebase and trigger settings at the right.
+    pub inspector: bool,
+    /// The column of tool icons at the left.
+    pub rail: bool,
+}
+
+impl Default for Parts {
+    fn default() -> Self {
+        Parts { measurements: true, pointer: true, strip: true, inspector: true, rail: true }
+    }
+}
+
+impl Parts {
+    /// Each part with its name and what it is, for the switches.
+    fn all(&mut self) -> [(&mut bool, &'static str, &'static str); 5] {
+        [
+            (&mut self.inspector, tr("Settings panel"), tr("Channels, timebase and trigger at the right")),
+            (&mut self.rail, tr("Tool icons"), tr("The column of tools at the left; the Tools menu has them too")),
+            (&mut self.measurements, tr("Measurements"), tr("The readings and the delay below the screen")),
+            (&mut self.strip, tr("Scrollback strip"), tr("Hidden, the scrollback still keeps what it is set to")),
+            (&mut self.pointer, tr("Readout at the pointer"), tr("Time and levels beside the mouse pointer")),
+        ]
+    }
+}
+
+impl OscApp {
+    /// The switches of the preferences.
+    pub(super) fn parts_rows(&mut self, ui: &mut Ui) {
+        let pal = self.ui_pal();
+        for (on, name, hint) in self.s.parts.all() {
+            ui_kit::toggle_row(ui, pal, on, name).on_hover_text(hint);
+        }
+        ui.label(RichText::new(tr("The top bar stays: its Tools menu and Settings bring back what is hidden.")).weak());
+    }
+
+    /// The same, in the Tools menu.
+    pub(super) fn parts_menu(&mut self, ui: &mut Ui) {
+        ui.menu_button(tr("Show"), |ui| {
+            for (on, name, hint) in self.s.parts.all() {
+                ui.checkbox(on, name).on_hover_text(hint);
+            }
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn older_settings_show_every_part_and_hidden_ones_stay_hidden() {
+        let s: Saved = serde_json::from_str("{}").unwrap();
+        assert_eq!(s.parts, Parts::default());
+        let mut s = Saved::default();
+        s.parts.measurements = false;
+        s.parts.inspector = false;
+        let back: Saved = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
+        assert_eq!(back.parts, Parts { measurements: false, inspector: false, ..Default::default() });
+    }
+}

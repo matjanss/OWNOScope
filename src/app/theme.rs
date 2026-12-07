@@ -743,6 +743,7 @@ impl OscApp {
                 );
             }
             Section::Connection => self.connection_rows(ui),
+            Section::Layout => self.parts_rows(ui),
             Section::Scrollback => self.scrollback_rows(ui),
             Section::Computer => {
                 ui_kit::toggle_row(
@@ -773,7 +774,7 @@ impl OscApp {
                 ui.add_space(10.0);
                 if ui
                     .button(tr("Reset the window preferences"))
-                    .on_hover_text(tr("Theme, accent colour, density, size, language and folder"))
+                    .on_hover_text(tr("Theme, accent colour, density, size, language, folder and the parts shown"))
                     .clicked()
                 {
                     let d = Saved::default();
@@ -785,6 +786,7 @@ impl OscApp {
                     self.s.language = d.language;
                     self.s.folder = None;
                     self.s.dark_screen = d.dark_screen;
+                    self.s.parts = d.parts;
                 }
             }
         }
@@ -838,6 +840,7 @@ fn scale_slider(ui: &mut Ui, pal: &Palette, scale: &mut u32, pending: &mut Optio
 pub(super) enum Section {
     #[default]
     Appearance,
+    Layout,
     Language,
     Files,
     Connection,
@@ -848,8 +851,9 @@ pub(super) enum Section {
 }
 
 impl Section {
-    pub(super) const ALL: [Section; 8] = [
+    pub(super) const ALL: [Section; 9] = [
         Section::Appearance,
+        Section::Layout,
         Section::Language,
         Section::Files,
         Section::Connection,
@@ -862,6 +866,7 @@ impl Section {
     pub(super) fn label(self) -> &'static str {
         match self {
             Section::Appearance => "Appearance",
+            Section::Layout => "Parts of the window",
             Section::Language => "Language",
             Section::Files => "Files",
             Section::Connection => "Scope connection",
@@ -877,6 +882,9 @@ impl Section {
         match self {
             Section::Appearance => {
                 "theme dark light accent colour color density compact size scale zoom screen slider sensitive"
+            }
+            Section::Layout => {
+                "show hide panel inspector measurements readings readout pointer strip scrollback tools rail layout"
             }
             Section::Language => "language deutsch german français french english",
             Section::Files => "folder directory captures screenshots reports dialog",

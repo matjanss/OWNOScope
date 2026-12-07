@@ -40,18 +40,9 @@ Phase 6 is tested over a real network as well: our own SCPI server (`--scpi
 test machines"), reached from this computer.
 
 Runs 43 to 57 (the layered rebuild, phases 0 to 6) are done (DONE.md), and so are runs
-58 and 59: no run is planned yet; the next one is put together from the Backlog with
-the user. Phase 7 waits for a second scope (ARCHITECTURE.md). Whether `multi` goes into
-`main` is the user's to say; until then runs 58 and on are done on `multi` too.
-
-Virtual machines for trying packages may be downloaded (Ubuntu, Fedora); give them little
-memory, as the FreeBSD one has (see "FreeBSD notes"), or the computer runs out. The
-Ubuntu and Fedora images (`~/.cache/ownoscope-vms/`, 1.4 GB) are kept for testing SCPI
-over a real network in phase 6; `target/` may be deleted if wanted.
-
-A bug that turns out to be a single freak occurrence is closed, not chased: move it to
-"Closed without a fix" in DONE.md. If it comes back, it gets a new item (decided
-2026-12-02).
+58 to 60: no run is planned yet; the next one is put together from the Backlog. Phase 7
+waits for a second scope (ARCHITECTURE.md). Whether `multi` goes into `main` is the
+user's to say; until then runs 58 and on are done on `multi` too.
 
 ## Blocked
 Not to be built, and not part of "the next run", until the user says there is a valid
@@ -73,21 +64,6 @@ Not in a run. The user picks from here (2026-12-04).
       vendor's USBTMC driver instead of WinUSB (run 55, 2026-12-07). Needs a licence
       check of whatever binding is used, and a machine with VISA to try it
 
-### To check later
-- [ ] Roll mode (500 ms/div and slower) in Auto with the scrollback off keeps nothing:
-      the moving trace cannot be looked back at. Decide whether it should be kept anyway
-      (user, 2026-12-05; found reading the code, not tried on the scope)
-
-### Asked for by the user (2026-12-06)
-- [ ] Scrollback: an option to hide its strip, or to switch it off altogether (nothing
-      kept, no gapless reading). Which of the two, or both, and what each leaves
-      working: **discuss when we get to it**
-- [ ] The measurements panel below the screen: an option to show or hide it. **Discuss
-      first** which other parts of the window need the same option (there are probably
-      more), so they are done together and alike
-- [ ] The readout at the mouse pointer: an option to show or hide it (one of the parts
-      of the item above)
-
 ### Asked for by the user (2026-12-07)
 - [ ] Probe compensation another way, as an option: from the phase relations of the
       odd harmonics of the 1 kHz square (the user's note: "Ik denk dat de probe
@@ -95,19 +71,7 @@ Not in a run. The user picks from here (2026-12-04).
       de aangeboden 1KHz blokgolf"). Today `crates/core/src/probecomp.rs` looks at the
       corners in time. Would let faster scopes and probes be compensated with it once
       other scopes are supported
-- [ ] Mouse wheel on the screen changes the timebase, Shift + wheel the vertical
-      scale? **Discuss first** (what the wheel does now, which channel, Ctrl, the
-      views)
-- [ ] Views in windows of their own (3D spectrogram and the others): a setting
-      "always on top", perhaps in a settings icon at the window's top left.
-      **Discuss first**
 - [ ] macOS: no "Window" menu in the menu bar listing the open windows (views)
-- [ ] Keyboard shortcuts for the scrollback: PgUp / PgDn back and forward, Home back
-      to live, End to the oldest sample kept (as the user wrote them; Home and End
-      may be meant the other way round). With the item below on moving about the
-      history (the trigger shortcuts are in run 58)
-- [ ] Moving about the scrollback / history is unclear: what can and cannot be done.
-      **Think it through with the user first** (with the keyboard shortcuts above)
 - [ ] Updating itself from the update check? **Think it through with the user
       first**: today the program never downloads anything (`src/updates.rs`, the
       first-start question), and this would break that rule

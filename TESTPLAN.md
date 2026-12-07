@@ -499,6 +499,26 @@ not wait for it.
 
 <!-- added per feature below -->
 
+### What the window shows, the wheel, moving about the history (run 60, 2026-12-07)
+Tried: automated tests for each item (the window with every part hidden; the three
+choices of what the scrollback keeps, Nothing putting nothing on the timeline; the roll
+notice; wheel events with Shift and Ctrl; the scrollback keys; the pin). On the scope the
+bench cases "scrollback", "roll" (5), "roll triggers" and "gapless recording" passed
+(the full bench was not run). Still to do by hand:
+- [ ] Preferences → Parts of the window: hide each part, then all; the screen takes the
+      room, nothing overlaps; Tools → Show brings them back
+- [ ] Preferences → Scrollback → Keep: **Nothing** with the scope: the strip goes, memory
+      in use drops to 0 MB, mask test and logger still count; **Captures only** at
+      1 s/div in Auto: the line above the strip, and **Keep everything** works
+- [ ] A real mouse: Shift+wheel over each trace changes that channel's V/div; Ctrl+wheel
+      moves the trigger point; on a touchpad the steps are not too fast. On macOS
+      Shift+wheel (the system turns it sideways) and ⌘+wheel
+- [ ] Keys while looking back: End, PgUp/PgDn, Shift+PgUp/PgDn at 5 ms/div (a continuous
+      trace: a screen's width) and at 200 µs/div (captures), Home and Esc; Esc with a
+      menu open only closes the menu
+- [ ] The pin of a view's own window on macOS, Windows or an X11 desktop (here, on
+      Wayland, it is greyed with its tooltip); also after a restart
+
 ### USBTMC in the source picker and backlog items (run 59, 2026-12-07)
 Tried: tests with made-up USB descriptors and answers (the list's labels, "no
 driver", order); the window with nothing USBTMC plugged in (nothing new listed).

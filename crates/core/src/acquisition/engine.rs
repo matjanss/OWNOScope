@@ -246,7 +246,7 @@ impl Engine {
 
     /// Whether to read without gaps now. Leaving it, the scope is set up afresh.
     pub(super) fn live_wanted(&mut self, s: &Settings, scope: &dyn Scope) -> bool {
-        let live = self.shared.scrollback.load(Ordering::Relaxed) && live::can(s, scope.capabilities());
+        let live = self.shared.gapless() && live::can(s, scope.capabilities());
         if !live && self.live.take().is_some() {
             (self.scope_gen, self.roll) = (0, None);
         }
@@ -362,7 +362,7 @@ impl Engine {
     /// which scrollback keeps of those the software trigger did not want too.
     pub(super) fn keep(&mut self, frame: &Frame, flags: Option<Flags>) {
         // A moving trace is no capture, and a recording's samples are kept already.
-        if frame.rolling || self.taping.is_some() {
+        if frame.rolling || self.taping.is_some() || !self.shared.keep_captures.load(Ordering::Relaxed) {
             return;
         }
         let corrections = self.shared.corrections.lock().unwrap().clone();
@@ -733,7 +733,7 @@ impl Engine {
         // Not beyond the length asked for.
         let left = t.limit.map(|l| l.saturating_sub(t.recording.progress.samples + t.recording.progress.lost));
         let take = left.map_or(new as u64, |l| l.saturating_sub(lost).min(new as u64)) as usize;
-        if self.shared.scrollback.load(Ordering::Relaxed) {
+        if self.shared.gapless() {
             let counts: [Option<Vec<i8>>; 2] = std::array::from_fn(|c| {
                 let d = seen[c].as_ref()?;
                 Some(d[d.len().saturating_sub(new)..].iter().map(|&v| s.ch[c].counts(v as f64)).collect())
@@ -1103,6 +1103,25 @@ mod tests {
         *shared.calibration.lock().unwrap() = CalState::Start;
         r.step();
         assert_eq!(*shared.calibration.lock().unwrap(), CalState::Failed("no scope is connected".into()));
+    }
+
+    #[test]
+    fn the_timeline_is_fed_nothing_when_captures_are_not_kept() {
+        // Captures only, then the signal between them too at 5 ms/div, read without
+        // gaps; neither when nothing is to be kept.
+        for (scrollback, keep, tdiv) in [(false, true, 200e-6), (true, true, 5e-3), (true, false, 5e-3)] {
+            let (shared, mut r, _) = with_demo(settings(tdiv, TrigMode::Auto));
+            shared.scrollback.store(scrollback, Ordering::Relaxed);
+            shared.keep_captures.store(keep, Ordering::Relaxed);
+            steps(&mut r, 40);
+            assert!(latest(&shared).is_some());
+            assert_eq!(r.engine.live.is_some(), scrollback && keep);
+            let timeline = shared.timeline.lock().unwrap();
+            assert_eq!(!timeline.is_empty(), keep, "{scrollback} {keep}");
+            if keep {
+                assert!(!timeline.marks().is_empty());
+            }
+        }
     }
 
     #[test]

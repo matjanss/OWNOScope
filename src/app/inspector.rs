@@ -188,6 +188,8 @@ impl OscApp {
             }
         }
         ui.separator();
+        self.parts_menu(ui);
+        ui.separator();
         if ui.button(tr("Self-test…")).on_hover_text(tr("Zero line and noise of every range")).clicked() {
             self.selftest.open = true;
         }
