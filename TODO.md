@@ -62,6 +62,14 @@ into `main` is the user's to say; until then run 58 is done on `multi` too.
       by default; the spectrogram has one, `crates/core/src/surface.rs`); the box of
       readings (SINAD, THD …) dragged out of the way, its place kept
 
+### Run 59
+- [ ] USBTMC instruments plugged in are listed in the source picker, as the LAN
+      search's are: maker and model (USB descriptor, or `*IDN?` asked once when it is
+      plugged in), marked "no driver" where no driver takes it, so that their
+      connection string need not be typed. Today only `--list-devices` shows them
+      (`usb::tmc::list`); the session's search lists only what a driver claims
+      (user, 2026-12-07)
+
 Virtual machines for trying packages may be downloaded (Ubuntu, Fedora); give them little
 memory, as the FreeBSD one has (see "FreeBSD notes"), or the computer runs out. The
 Ubuntu and Fedora images (`~/.cache/ownoscope-vms/`, 1.4 GB) are kept for testing SCPI
