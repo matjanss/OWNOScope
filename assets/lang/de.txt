@@ -3001,3 +3001,9 @@ Pos1  Esc
 
 Home or Esc
 Pos1 oder Esc
+
+Always on top: keep this window above the others
+Immer im Vordergrund: dieses Fenster über den anderen halten
+
+Wayland does not let a program keep its window on top: use the window's own menu (Alt+Space)
+Wayland lässt ein Programm sein Fenster nicht im Vordergrund halten: das Fenstermenü benutzen (Alt+Leertaste)

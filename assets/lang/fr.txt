@@ -3001,3 +3001,9 @@ Origine  Échap
 
 Home or Esc
 Origine ou Échap
+
+Always on top: keep this window above the others
+Toujours au premier plan : garder cette fenêtre au-dessus des autres
+
+Wayland does not let a program keep its window on top: use the window's own menu (Alt+Space)
+Wayland ne laisse pas un programme garder sa fenêtre au premier plan : utilisez le menu de la fenêtre (Alt+Espace)

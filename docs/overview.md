@@ -82,6 +82,12 @@ shortcuts work in the main window. A separate window is redrawn up to ten times 
 second, and when you use it, so open windows add little to the processor load (the
 frequency list adds the most, for its phases).
 
+The pin at the top left of such a window keeps it above the other windows (**always on
+top**), also above the main window; each window remembers it. Wayland (the usual Linux
+desktop today) does not let a program do this, so there the pin is greyed: the window's
+own menu does it instead (Alt+Space → **Always on Top** in GNOME, or right-click the
+title bar).
+
 ## Run, Stop and trigger modes
 
 The scope records a stretch of signal, called a **capture**, shows it, and records the

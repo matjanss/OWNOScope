@@ -73,7 +73,7 @@ the user says otherwise at the start of the run.
       a screen's width back / forward in the scrollback; End to the oldest sample kept,
       Home back to live (as the user wrote them); Esc also back to live. In the F1
       help
-- [ ] Views in windows of their own: "always on top" (`egui::WindowLevel::AlwaysOnTop`)
+- [x] Views in windows of their own: "always on top" (`egui::WindowLevel::AlwaysOnTop`)
       as a switch in a settings icon at the view window's top left (the corner popup
       of `corner.rs`), kept per view
 
