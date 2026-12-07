@@ -28,9 +28,9 @@ next run" starts with that discussion.
 Runs 43 to 57 rebuild the program in layers: front ends on a core without a window,
 the core reaching scopes only through an instrument layer. Why and how:
 [ARCHITECTURE.md](ARCHITECTURE.md) (planned and decided with the user 2026-12-06).
-Code is moved, not rewritten; nothing is copied from projects read for ideas. All of
-it is done on the branch `multi`, never merged into `main` unless the user says so
-(CLAUDE.md, "Branch `multi`"). From run 43 on, the commands sent to the scope must stay
+Code is moved, not rewritten; nothing is copied from projects read for ideas. It was
+done on the branch `multi`, merged into `main` on 2026-12-07 (CLAUDE.md, "Branch
+`multi`"). From run 43 on, the commands sent to the scope must stay
 identical and the recorded sessions must play back as they did (`tests/data/`, checked
 by `cargo test`; run 43 in DONE.md), and the bench is compared case by case with run
 43's baseline (TESTPLAN.md).
@@ -41,8 +41,8 @@ test machines"), reached from this computer.
 
 Runs 43 to 57 (the layered rebuild, phases 0 to 6) are done (DONE.md), and so are runs
 58 to 61: no run is planned yet; the next one is put together from the Backlog. Phase 7
-waits for a second scope (ARCHITECTURE.md). Whether `multi` goes into `main` is the
-user's to say; until then runs 58 and on are done on `multi` too.
+waits for a second scope (ARCHITECTURE.md). `multi` went into `main` on 2026-12-07;
+release 0.6.0 follows once the user has tried it.
 
 ## Blocked
 Not to be built, and not part of "the next run", until the user says there is a valid

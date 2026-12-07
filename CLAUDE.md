@@ -72,14 +72,10 @@ rules: ARCHITECTURE.md. Since run 52 the three crates stand (layout below); phas
 (runs 53 to 57) adds the SCPI transports and network instruments.
 
 ### Branch `multi`
-All work on the layered architecture happens on the long-lived branch `multi`, so that
-it can be thrown away and `main` stays the VDS1022-only program (user, 2026-12-06):
-- each run's feature branch starts from `multi` and is merged back into `multi`, never
-  into `main`; check out `multi` before starting such a run
-- fixes and small changes to the VDS1022-only program go to `main` as before (their
-  own feature branch, merged into `main`); `main` is then merged into `multi`
-- `multi` is merged into `main` only when the user says so
-- push only when asked, as always
+Runs 43 to 61 were done on the long-lived branch `multi`, kept apart so that it could be
+thrown away (user, 2026-12-06). The user had it merged into `main` on 2026-12-07, ahead
+of release 0.6.0: since then runs start from `main` and are merged into it again, as
+"Working through the list" says; `multi` is not used any more.
 
 ## Layout
 Three crates, each layer depending only on the one below (ARCHITECTURE.md): the
@@ -429,8 +425,7 @@ unfinished run under **Next up** in TODO.md:
 - commit each item on the run's feature branch as soon as it works, and tick it off in
   TODO.md in that commit, so a session that is cut short loses little
 - finished runs and items then move from TODO.md to DONE.md; TODO.md holds open work only
-- when the run is done, merge into `main`; push only when asked. Runs 43 to 57 (the
-  layered architecture) are the exception: see "Branch `multi`"
+- when the run is done, merge into `main`; push only when asked
 - add results and bench tests to TESTPLAN.md, update the manual in docs/
 - anything a later session needs goes into these files, not only into the chat
 - finish by saying it is a good moment to type `/clear`
