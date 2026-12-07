@@ -108,6 +108,19 @@ impl<L: MessageLink> Scpi<L> {
         block(&answer).map(<[u8]>::to_vec)
     }
 
+    /// The status byte, asked aside where the transport can (VXI-11, HiSLIP, USB488),
+    /// else with `*STB?`.
+    pub fn status_byte(&mut self) -> Result<u8, Fault> {
+        match self.link.status_byte() {
+            Ok(b) => Ok(b),
+            Err(Fault::Failed(_)) => {
+                let n = self.query_number("*STB?")?;
+                Ok(n as u8)
+            }
+            Err(e) => Err(e),
+        }
+    }
+
     /// Ask a question whose answer is a number.
     pub fn query_number(&mut self, question: &str) -> Result<f64, Fault> {
         let answer = self.query(question)?;

@@ -40,7 +40,7 @@ Phase 6 is tested over a real network as well: our own SCPI server (`--scpi
 test machines"), reached from this computer.
 
 ### Run 55: USBTMC (phase 6)
-- [ ] A crate for it if one holds up (licence fitting MIT); otherwise USBTMC on `nusb`
+- [x] A crate for it if one holds up (licence fitting MIT); otherwise USBTMC on `nusb`
       (Linux's `/dev/usbtmc*` kept as another way), udev and Windows notes
 - [ ] Tested against a fake only: there is no USBTMC device or test board (user,
       2026-12-06). Add it to "Not yet verified" in CLAUDE.md
@@ -81,6 +81,12 @@ spoil the factory values.
 
 ## Backlog
 Not in a run. The user picks from here (2026-12-04).
+
+### Ideas
+- [ ] A `visa` transport that loads an installed VISA library (NI-VISA, Keysight IO
+      Libraries) at run time: on Windows the only way to instruments that keep their
+      vendor's USBTMC driver instead of WinUSB (run 55, 2026-12-07). Needs a licence
+      check of whatever binding is used, and a machine with VISA to try it
 
 ### To check later
 - [ ] **Bug** "probe corners" (bench) fails now and then with "Too few samples between

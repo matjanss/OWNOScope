@@ -65,6 +65,11 @@ pub trait MessageLink: Send {
     fn reconnect(&mut self) -> Result<(), Fault> {
         Err(Fault::Failed("this connection cannot be opened again".into()))
     }
+    /// The status byte without a message (`*STB?` asked aside), where the transport
+    /// has a way: VXI-11, HiSLIP, USB488.
+    fn status_byte(&mut self) -> Result<u8, Fault> {
+        Err(Fault::Failed("this connection has no status byte of its own; ask *STB?".into()))
+    }
     /// What to say about it in the log when it is opened.
     fn describe(&self) -> String;
 }
@@ -81,6 +86,9 @@ impl<L: MessageLink + ?Sized> MessageLink for Box<L> {
     }
     fn reconnect(&mut self) -> Result<(), Fault> {
         (**self).reconnect()
+    }
+    fn status_byte(&mut self) -> Result<u8, Fault> {
+        (**self).status_byte()
     }
     fn describe(&self) -> String {
         (**self).describe()

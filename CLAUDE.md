@@ -108,7 +108,10 @@ window and the other front ends). Paths below are given in full.
   resource names read too); `vxi11.rs` (`vxi11/rpc.rs` ONC RPC and the port mapper)
   and `hislip.rs` the LAN instrument protocols, each with a small `server` for tests
   (feature `fake`); `lan.rs` finding instruments (mDNS, VXI-11 broadcast, LXI page;
-  `--list-devices --network`); `scpi.rs` the SCPI client (blocks, `*IDN?`, `*OPC?`,
+  `--list-devices --network`); `usbtmc.rs` USBTMC/USB488 over a `Bus`
+  (`usbtmc/fake.rs` the device side for tests, feature `fake`; `usb/tmc.rs` the bus on
+  `nusb` or libusb, listing, detaching Linux's `usbtmc` driver; `scpi:usbtmc:vid:pid[:serial]`,
+  VISA `USB0::…::INSTR`); `scpi.rs` the SCPI client (blocks, `*IDN?`, `*OPC?`,
   error queue, reconnecting, quirks; docs/development.md, "SCPI instruments")
 - `generators.rs`, `generators/`: the test generator (`siggen.rs`, serial; the app
   names it `crate::generator`), Siglent SDG (SCPI), JDS6600 (serial), behind `Source`

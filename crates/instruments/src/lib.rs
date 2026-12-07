@@ -14,6 +14,7 @@ pub mod scope;
 pub mod scpi;
 pub mod transport;
 pub mod usb;
+pub mod usbtmc;
 pub mod vxi11;
 
 /// Bytes as hexadecimal pairs, for the log and for messages.

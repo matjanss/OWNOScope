@@ -6,6 +6,8 @@
 //! has no FreeBSD support, so FreeBSD goes through the system's libusb (`rusb`). The
 //! `libusb` feature selects that on the other systems too, to try it without FreeBSD.
 
+pub mod tmc;
+
 #[cfg(any(target_os = "freebsd", feature = "libusb"))]
 pub use libusb::{Found, Link, changes, find, list};
 #[cfg(not(any(target_os = "freebsd", feature = "libusb")))]

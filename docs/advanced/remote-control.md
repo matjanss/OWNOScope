@@ -124,6 +124,7 @@ prints what comes back, for trying a connection:
     ownoscope --scpi-query scpi:hislip:192.168.1.20 "*IDN?"
     ownoscope --scpi-query TCPIP0::192.168.1.20::inst0::INSTR "*IDN?"
     ownoscope --scpi-query /dev/ttyUSB0:9600 "*IDN?"
+    ownoscope --scpi-query USB0::0x1AB1::0x04CE::DS1ZA0000000::INSTR "*IDN?"
 
 The address is one of these:
 
@@ -133,13 +134,31 @@ The address is one of these:
 | `scpi:vxi11:192.168.1.20` (device `inst0`), `scpi:vxi11:192.168.1.20:gpib0,5` | VXI-11 |
 | `scpi:hislip:192.168.1.20` (device `hislip0`, port 4880), `scpi:hislip:host:4881:hislip0` | HiSLIP |
 | `/dev/ttyUSB0:9600`, `COM3` | A serial port with its speed (9600 without one) |
-| `/dev/usbtmc0` | On Linux, a USBTMC device file |
+| `scpi:usbtmc:1ab1:04ce` (any with these USB ids), `scpi:usbtmc:1ab1:04ce:DS1ZA0000000` (with its serial number) | An instrument plugged in by USB (USBTMC); see [USB instruments](#usb-instruments) |
+| `/dev/usbtmc0` | On Linux, a USBTMC device file of the kernel's own driver |
 
 VISA resource names, as instruments show them on their LAN page or screen, are taken
 too: `TCPIP0::192.168.1.20::inst0::INSTR` (VXI-11),
 `TCPIP0::192.168.1.20::hislip0::INSTR` (HiSLIP), `TCPIP0::192.168.1.20::5025::SOCKET`
-(raw socket), `ASRL/dev/ttyUSB0::INSTR` (serial). An IPv6 address stands in brackets:
+(raw socket), `ASRL/dev/ttyUSB0::INSTR` (serial),
+`USB0::0x1AB1::0x04CE::DS1ZA0000000::INSTR` (USBTMC). An IPv6 address stands in brackets:
 `[fe80::1]:5025`, `scpi:vxi11:[fe80::1]`.
+
+## USB instruments
+
+Instruments that take SCPI over USB use the USB Test and Measurement Class (USBTMC).
+`ownoscope --list-devices` lists those plugged in, with their connection strings:
+
+    scpi:usbtmc:1ab1:04ce:DS1ZA0000000  Rigol Technologies DS1000Z Series (USB488)
+
+The program talks to them itself, on every system; no VISA library is needed. What each
+system asks for first is in [Installation](../installation.md#usb-instruments-usbtmc):
+on Linux a udev rule for the instrument (the kernel's own `usbtmc` driver is set aside
+while the program holds it; `/dev/usbtmc0` still works as an address of its own, through
+that driver), on Windows the WinUSB driver.
+
+USBTMC has been tried only against a simulated instrument in the automated tests, not
+yet against a real one.
 
 ## Finding instruments on the LAN
 

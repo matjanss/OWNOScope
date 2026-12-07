@@ -308,6 +308,10 @@ impl MessageLink for HislipLink {
         Ok(())
     }
 
+    fn status_byte(&mut self) -> Result<u8, Fault> {
+        HislipLink::status_byte(self)
+    }
+
     fn describe(&self) -> String {
         connection(&self.host, self.port, &self.device)
     }
