@@ -2869,3 +2869,15 @@ Fine
 Fin
 Level on the signal, in per cent of its swing from the middle (±100 % at its two levels): 50 %, then 0 % (the middle), then −50 %
 Niveau sur le signal, en pour cent de son amplitude depuis le milieu (±100 % à ses deux niveaux) : 50 %, puis 0 % (le milieu), puis −50 %
+Ctrl ← →
+Ctrl ← →
+Without time cursors: trigger position
+Sans curseurs de temps : position du déclenchement
+Ctrl PgUp PgDn
+Ctrl PgPréc PgSuiv
+Trigger level up / down; with Shift ten times as far
+Niveau de déclenchement plus haut / plus bas ; avec Maj dix fois plus loin
+Ctrl 1  2
+Ctrl 1  2
+Trigger source CH1 / CH2
+Source de déclenchement CH1 / CH2

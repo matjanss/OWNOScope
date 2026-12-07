@@ -54,7 +54,7 @@ into `main` is the user's to say; until then run 58 is done on `multi` too.
       0.01; Preferences: how sensitive sliders are (some find them too sensitive)
 - [x] The trigger level's 50 % button: each press goes on to the next of 50 % → 0 %
       → −50 % → 50 %; back to 50 % once the level is changed by hand
-- [ ] Keyboard shortcuts for the trigger: Ctrl+PgUp / Ctrl+PgDn the level, Ctrl+1,
+- [x] Keyboard shortcuts for the trigger: Ctrl+PgUp / Ctrl+PgDn the level, Ctrl+1,
       Ctrl+2 (3, 4 … where a scope has them) the source, Ctrl+← / Ctrl+→ the
       position; listed in the manual's keyboard table
 - [ ] A frequency counter in the jitter view and the trend view

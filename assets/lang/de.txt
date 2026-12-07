@@ -2869,3 +2869,15 @@ Fine
 Fein
 Level on the signal, in per cent of its swing from the middle (±100 % at its two levels): 50 %, then 0 % (the middle), then −50 %
 Pegel auf dem Signal, in Prozent seines Hubs von der Mitte aus (±100 % an seinen beiden Pegeln): 50 %, dann 0 % (die Mitte), dann −50 %
+Ctrl ← →
+Strg ← →
+Without time cursors: trigger position
+Ohne Zeitcursor: Triggerposition
+Ctrl PgUp PgDn
+Strg Bild↑ Bild↓
+Trigger level up / down; with Shift ten times as far
+Triggerpegel hoch / runter; mit Umschalt zehnmal so weit
+Ctrl 1  2
+Strg 1  2
+Trigger source CH1 / CH2
+Triggerquelle CH1 / CH2

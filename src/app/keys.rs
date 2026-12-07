@@ -28,11 +28,21 @@ enum Action {
     Capture(isize),
     /// The next or previous match of the search.
     Match(isize),
+    /// The trigger level up or down by tenths of a division.
+    Level(i32),
+    /// The trigger's source channel.
+    Source(usize),
 }
 
 /// Key, the modifiers held, what it does. Patterns with more modifiers come first: a
 /// pattern without Shift or Alt also matches with them.
-const KEYS: [(Key, Modifiers, Action); 36] = [
+const KEYS: [(Key, Modifiers, Action); 42] = [
+    (Key::PageUp, Modifiers::COMMAND.plus(Modifiers::SHIFT), Action::Level(10)),
+    (Key::PageUp, Modifiers::COMMAND, Action::Level(1)),
+    (Key::PageDown, Modifiers::COMMAND.plus(Modifiers::SHIFT), Action::Level(-10)),
+    (Key::PageDown, Modifiers::COMMAND, Action::Level(-1)),
+    (Key::Num1, Modifiers::COMMAND, Action::Source(0)),
+    (Key::Num2, Modifiers::COMMAND, Action::Source(1)),
     (Key::ArrowLeft, Modifiers::COMMAND.plus(Modifiers::SHIFT), Action::Nudge(0, -10, false)),
     (Key::ArrowLeft, Modifiers::COMMAND, Action::Nudge(0, -1, false)),
     (Key::ArrowRight, Modifiers::COMMAND.plus(Modifiers::SHIFT), Action::Nudge(0, 10, false)),
@@ -71,7 +81,7 @@ const KEYS: [(Key, Modifiers, Action); 36] = [
     (Key::PageDown, Modifiers::NONE, Action::Capture(1)),
 ];
 
-pub(super) const HELP: [(&str, &str); 16] = [
+pub(super) const HELP: [(&str, &str); 19] = [
     ("Space", "Run / Stop"),
     ("S", "Single capture"),
     ("F", "Force trigger (Normal and Single)"),
@@ -84,6 +94,9 @@ pub(super) const HELP: [(&str, &str); 16] = [
     ("H", "Trigger level to half of the signal"),
     ("C", "Cursors: off / time / level"),
     ("Ctrl arrows", "Move the first cursor; with Shift ten times as far"),
+    ("Ctrl ← →", "Without time cursors: trigger position"),
+    ("Ctrl PgUp PgDn", "Trigger level up / down; with Shift ten times as far"),
+    ("Ctrl 1  2", "Trigger source CH1 / CH2"),
     ("Alt arrows", "Move the second cursor"),
     ("PgUp PgDn", "Capture history: one back / forth"),
     ("N / Shift N", "Search: next / previous match"),
@@ -150,13 +163,34 @@ impl OscApp {
             Action::Nudge(cursor, steps, vertical) => self.nudge_cursor(cursor, steps, vertical),
             Action::Capture(by) => self.step_capture(by),
             Action::Match(by) => self.step_match(by),
+            Action::Level(by) => {
+                // The level of the channel the trigger's settings show.
+                let c = st.trigger.source;
+                let per_div = st.ch[c].vdiv();
+                let level = ((st.trigger.level / per_div * 10.0).round() + by as f64) / 10.0;
+                // Within five divisions of the screen's middle.
+                let offset = st.ch[c].offset_div;
+                st.trigger.level = level.clamp(-5.0 - offset, 5.0 - offset) * per_div;
+            }
+            Action::Source(c) => {
+                if c < st.ch.len() {
+                    st.trigger.source = c;
+                    st.trigger.external = false;
+                }
+            }
         }
     }
 
     /// Move a cursor by a thousandth of the screen's width or height per step. The
     /// arrows across the cursor's direction do nothing.
+    /// Without time cursors the first cursor's sideways keys move the trigger position
+    /// instead, a tenth of a division a step.
     pub(super) fn nudge_cursor(&mut self, cursor: usize, steps: i32, vertical: bool) {
         match (self.s.cursor_mode, vertical) {
+            (CursorMode::Off | CursorMode::Volts, false) if cursor == 0 => {
+                let st = &mut self.s.settings;
+                st.hpos = (((st.hpos * 100.0).round() + steps as f64) / 100.0).clamp(0.0, 1.0);
+            }
             (CursorMode::Time, false) => {
                 let st = self.st();
                 self.s.cursor_t[cursor] += steps as f64 * (st.t_right() - st.t_left()) / 1000.0;
@@ -252,6 +286,40 @@ mod tests {
         // Ctrl+S and the like are not ours.
         press(&mut app, Key::Space, Modifiers::CTRL);
         assert!(app.st().running);
+        app.close();
+    }
+
+    #[test]
+    fn keys_move_the_trigger() {
+        let ctx = egui::Context::default();
+        let mut s = Saved::default();
+        s.settings.source = SourcePref::Demo;
+        s.settings.trigger.level = 0.0;
+        s.settings.hpos = 0.5;
+        let mut app = OscApp::build(&ctx, s, None);
+        let per_div = app.st().ch[0].vdiv();
+        press(&mut app, Key::PageUp, Modifiers::COMMAND);
+        assert!((app.st().trigger.level - 0.1 * per_div).abs() < 1e-9);
+        press(&mut app, Key::PageDown, Modifiers::COMMAND.plus(Modifiers::SHIFT));
+        assert!((app.st().trigger.level + 0.9 * per_div).abs() < 1e-9);
+        // Never beyond five divisions from the middle of the screen.
+        for _ in 0..10 {
+            press(&mut app, Key::PageDown, Modifiers::COMMAND.plus(Modifiers::SHIFT));
+        }
+        let lowest = (-5.0 - app.st().ch[0].offset_div) * per_div;
+        assert!((app.st().trigger.level - lowest).abs() < 1e-9);
+        press(&mut app, Key::Num2, Modifiers::COMMAND);
+        assert_eq!(app.st().trigger.source, 1);
+        // Showing CH2 is the 2 key alone.
+        assert!(app.st().ch[1].on);
+        press(&mut app, Key::Num1, Modifiers::COMMAND);
+        assert_eq!(app.st().trigger.source, 0);
+        // The position, without time cursors, a hundredth of the width a step.
+        app.s.cursor_mode = CursorMode::Off;
+        press(&mut app, Key::ArrowRight, Modifiers::COMMAND);
+        assert!((app.st().hpos - 0.51).abs() < 1e-9);
+        press(&mut app, Key::ArrowLeft, Modifiers::COMMAND.plus(Modifiers::SHIFT));
+        assert!((app.st().hpos - 0.41).abs() < 1e-9);
         app.close();
     }
 
