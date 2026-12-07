@@ -135,6 +135,54 @@ OOS" near the end of this file)
       today. Small, and would give real numbers the next time capture throughput is
       in question
 
+### Equivalent-time folding (idea, not placed in a run; discuss first, 2026-12-07) —
+**high priority among the OOS ideas**
+From the same review: `dsp/src/bandwidth.rs` reconstructs a repetitive signal at a far
+finer effective time step than the real sample rate, in software, with no hardware
+help. It finds the signal's true period (FFT peak over a long stretch, refined by the
+phase drift between sine fits on two halves of the record — `tone`/`unalias`), then
+sorts every sample by its phase `t mod period` into many bins; because the sample rate
+and the signal's period are never exactly commensurate, successive cycles land at
+different phases and the bins fill in a picture finer than one real sample interval —
+this also undoes aliasing for a periodic signal above Nyquist, given a rough frequency
+hint. This is **equivalent-time sampling that does not need hardware retriggering at a
+sub-sample delay** — unlike the kind `CLAUDE.md`'s "Facts verified on real hardware"
+rules out ("there is no trigger time finer than a sample: equivalent-time sampling is
+not built"), which is about the VDS1022's own hardware trigger. OOS's version only
+needs a long run of ordinary real-time samples of a repetitive signal, which on our
+5100-sample-per-record hardware would mean folding samples from *many successive
+captures* of the same periodic signal into the same phase bins — the same "accumulate
+across many captures" shape persistence/colour-grading already uses. Marked high
+priority because it reopens a conclusion `CLAUDE.md` states as settled fact, and
+because it would give real headroom on rise-time/overshoot/ringing measurements of
+repetitive fast edges (a clock, a crystal, a switching edge) well past what one 100
+MS/s capture alone can show.
+
+### Jitter decomposition (idea, not placed in a run; discuss first, 2026-12-07) —
+**medium priority among the OOS ideas**
+`crates/core/src/jitter.rs` already gives raw time-interval-error (`time_errors`) and
+`eye.rs` already recovers a clock and overlays bits; what is missing is turning that
+TIE sequence into an actual diagnosis. OOS's `dsp/src/eye.rs` separates total jitter
+into random and deterministic components with a dual-Dirac tail fit on the TIE
+histogram (RJ/DJ), pulls duty-cycle distortion and data-dependent jitter from
+conditional means (odd/even or rising/falling edges), and finds periodic jitter
+(coupling from a nearby switching supply, say) as a peak in the FFT of the TIE
+sequence itself. Without this, a user sees "jitter is large" with no way to tell
+whether it is random, a duty-cycle problem, or a coupled tone — which is usually the
+actual question. Builds on data we already compute (`jitter::time_errors`), so this is
+mostly new analysis on an existing signal, not a new acquisition path.
+
+### Power-measurement limits and operating points (idea, not placed in a run; discuss
+first, 2026-12-07) — **low priority among the OOS ideas**
+`crates/core/src/power.rs` already gives ripple, mains harmonics and real/apparent
+power from a voltage and a current channel. OOS's `dsp/src/power.rs` computes the same
+kind of raw quantities but also checks current harmonics against the **IEC 61000-3-2
+class A** limits (an actual pass/fail against a standard, not just the harmonics
+themselves), and adds switching loss, inrush-current detection, efficiency, safe
+operating area, and a PWM duty-cycle trend over time. Lower priority than the two
+above because it's aimed at power-electronics/motor-drive bench work, which has not
+been this project's focus so far — worth it mainly if that becomes a real use case.
+
 ### Auto-identify: "what is this signal" (idea, not placed in a run; discuss first,
 2026-12-07)
 A bigger idea than the three above, from the same review of dekajoule's OOS
