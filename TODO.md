@@ -58,7 +58,7 @@ into `main` is the user's to say; until then run 58 is done on `multi` too.
       Ctrl+2 (3, 4 … where a scope has them) the source, Ctrl+← / Ctrl+→ the
       position; listed in the manual's keyboard table
 - [x] A frequency counter in the jitter view and the trend view
-- [ ] FFT window: a logarithmic frequency axis as a setting in its corner popup (off
+- [x] FFT window: a logarithmic frequency axis as a setting in its corner popup (off
       by default; the spectrogram has one, `crates/core/src/surface.rs`); the box of
       readings (SINAD, THD …) dragged out of the way, its place kept
 

@@ -69,6 +69,9 @@ neighbours. A window softens the ends to limit that, trading sharpness against l
   the differences. "Put on screen" fetches them back.
 - **8-bit limit line**: a dashed line 45 dB below the strongest frequency. What lies
   below it may be made by the converter itself; do not trust it.
+- **Logarithmic frequency axis**: every decade the same width, from the first
+  frequency above zero, with lines at 1, 2 and 5 of each decade. Off by default; the
+  spectrum is then not dragged sideways.
 - **Phase of each frequency**: drawn below the spectrum, for the capture on screen. 0° is
   a cosine at its peak at the trigger; a sine rising there reads −90°.
 
@@ -99,7 +102,8 @@ The number of captures is shown; **Reset** starts again.
 ![A 891 Hz sine from the test generator with THD, SNR and the other quality readings.](../images/spectrum-sine.png)
 
 Switch on **Quality: THD, SNR, SINAD, SFDR, ENOB** to judge the strongest tone in the capture
-on screen:
+on screen. Where its box hides something, drag it elsewhere: it stays there, also after
+a restart; a double click on it puts it back.
 
 | Reading | Meaning |
 | --- | --- |

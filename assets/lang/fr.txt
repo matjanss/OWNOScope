@@ -1040,8 +1040,8 @@ Trames impaires
 Of the loudest the program can play; the system's volume comes on top
 Du plus fort que le programme peut jouer ; le volume du système s'y ajoute
 
-Of the strongest tone in the capture on screen
-De la raie la plus forte de l'acquisition à l'écran
+Of the strongest tone in the capture on screen. Drag its box out of the way; a double click puts it back
+De la raie la plus forte de l'acquisition à l'écran. Son cadre se déplace en le faisant glisser ; un double clic le remet en place
 
 Off
 Arrêt
@@ -2883,3 +2883,8 @@ Trigger source CH1 / CH2
 Source de déclenchement CH1 / CH2
 The frequency counter, over a gate of 1 s
 Le fréquencemètre, sur une porte de 1 s
+
+Logarithmic frequency axis
+Axe des fréquences logarithmique
+Decades of equal width, from the first frequency above zero
+Décades de même largeur, depuis la première fréquence au-dessus de zéro

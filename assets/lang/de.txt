@@ -1040,8 +1040,8 @@ Ungerade Halbbilder
 Of the loudest the program can play; the system's volume comes on top
 Vom Lautesten, was das Programm abspielen kann; die Systemlautstärke kommt dazu
 
-Of the strongest tone in the capture on screen
-Vom stärksten Ton der Erfassung auf dem Bildschirm
+Of the strongest tone in the capture on screen. Drag its box out of the way; a double click puts it back
+Vom stärksten Ton der Erfassung auf dem Bildschirm. Sein Kasten lässt sich beiseiteziehen; ein Doppelklick setzt ihn zurück
 
 Off
 Aus
@@ -2883,3 +2883,8 @@ Trigger source CH1 / CH2
 Triggerquelle CH1 / CH2
 The frequency counter, over a gate of 1 s
 Der Frequenzzähler, mit einer Torzeit von 1 s
+
+Logarithmic frequency axis
+Logarithmische Frequenzachse
+Decades of equal width, from the first frequency above zero
+Dekaden gleicher Breite, ab der ersten Frequenz über null

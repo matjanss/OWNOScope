@@ -208,6 +208,11 @@ pub struct Saved {
     fft_quality: bool,
     /// Spectrum in RMS volts or amps instead of dB.
     fft_linear: bool,
+    /// A logarithmic frequency axis.
+    fft_log: bool,
+    /// Where the box of quality readings was dragged to: its top left corner, in parts
+    /// of the plot's width and height; `None` in its own place.
+    fft_quality_at: Option<[f32; 2]>,
     fft_db_unit: spectrum::DbUnit,
     /// The level at the top of the dB scale; `None` follows the signal.
     fft_ref: Option<f64>,
@@ -341,6 +346,8 @@ impl Default for Saved {
             fft_phase: false,
             fft_quality: false,
             fft_linear: false,
+            fft_log: false,
+            fft_quality_at: None,
             fft_db_unit: Default::default(),
             fft_ref: None,
             fft_cursors: false,
@@ -516,6 +523,8 @@ enum Drag {
     CursorF(usize),
     /// Moving the spectrum sideways; the frequency that was at its left edge.
     Spectrum(f64),
+    /// Moving the spectrum's box of readings; where it was taken hold of in it.
+    Readings(egui::Vec2),
     /// Moving the zoom window; where it was taken hold of, from its middle.
     Zoom(egui::Vec2),
     /// Selecting an area to zoom into, from this corner.
