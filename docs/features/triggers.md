@@ -93,7 +93,7 @@ on every line, every field, odd or even fields, or one line by its number.
 pulses imitating sync from the test generator did not trigger it. If you try it, use
 Normal mode, and please report what happens.
 
-**Short pulses:** switch on [peak detect](acquisition.md#acquisition-modes) first.
+**Short pulses:** switch on [peak detect](acquisition.md#sample-peak-detect-high-resolution) first.
 Without it a pulse shorter than a sample shows by chance only, and at 5 ms/div and slower
 the [scrollback's trigger](history-testing.md#the-scopes-trigger-and-the-programs) cannot
 catch it reliably, while the scope's own pulse width trigger can (scrollback keeping captures only).

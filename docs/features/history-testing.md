@@ -153,7 +153,7 @@ strip.
 | After changing ranges or timebase | At once | The screen needs its own length of time to fill again |
 | A slow or busy computer | Fewer captures a second | Gaps in the strip, where the samples cannot be fetched in time (about 35 ms at 100 kS/s) |
 
-**For short pulses, first switch on [peak detect](acquisition.md#acquisition-modes).**
+**For short pulses, first switch on [peak detect](acquisition.md#sample-peak-detect-high-resolution).**
 With it both triggers caught every pulse down to 200 ns (measured at 5 and 50 ms/div).
 Keep captures only if you cannot use peak detect (it does not average) and must
 catch pulses shorter than a sample, or if you need the multi port's trigger pulses.

@@ -65,7 +65,7 @@ in again.
 | --- | --- |
 | The trace jumps about | The trigger is not firing or is on the wrong channel. Check source and level, or press H or **Auto set**. See [Triggers](features/triggers.md#basics) |
 | Nothing updates | Stopped (press Run), or Normal / Single mode waiting for a trigger (choose Auto, or press Force) |
-| Short pulses are missed | Switch on [peak detect](features/acquisition.md#acquisition-modes). If you cannot, set the scrollback to keep captures only (Preferences → Scrollback) and use the pulse width trigger: [why](features/history-testing.md#the-scopes-trigger-and-the-programs) |
+| Short pulses are missed | Switch on [peak detect](features/acquisition.md#sample-peak-detect-high-resolution). If you cannot, set the scrollback to keep captures only (Preferences → Scrollback) and use the pulse width trigger: [why](features/history-testing.md#the-scopes-trigger-and-the-programs) |
 | No pulses on the multi port at 5 ms/div or slower | Switch the [scrollback](features/history-testing.md#scrollback) off (Preferences → Scrollback): while it is on the program triggers, not the scope. In roll mode (500 ms/div and slower) there are none either way |
 | A flat line | Coupling on GND, channel off, probe not connected, or the range far too wide |
 | "OVERLOAD" | The signal leaves the range: choose more volts/div, move the position, or use a ×10 probe |
