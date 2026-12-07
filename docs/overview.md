@@ -194,6 +194,9 @@ F1, or **Help** → **Keyboard shortcuts**, shows this list.
 | Ctrl (⌘) PgUp PgDn | Trigger level up / down a tenth of a division; with Shift ten times as far |
 | Ctrl (⌘) 1 2 | Trigger source CH1 / CH2 |
 | PgUp PgDn | Scrollback: one capture back / forth |
+| Shift PgUp PgDn | Scrollback: a screen's width back / forth |
+| End | Scrollback: to the oldest kept |
+| Home, Esc | Back to the live signal ([moving about the scrollback](features/history-testing.md#moving-about)) |
 | N / Shift N | Search: next / previous match |
 | F1 | The list of keys, and what the mouse wheel does |
 

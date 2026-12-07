@@ -67,7 +67,7 @@ the user says otherwise at the start of the run.
       pointer (the selected one if no trace is near); Ctrl/Cmd + wheel moves the trigger
       position (or zooms the strip when over it, as now). Views keep their own wheel.
       Listed in the shortcuts help (F1) and the manual
-- [ ] Moving about the history, thought through and written down in the manual first
+- [x] Moving about the history, thought through and written down in the manual first
       (one page saying what can be done: captures, the strip, zoom, search, live),
       then the keys: PgUp / PgDn a capture back / forward as now; Shift + PgUp / PgDn
       a screen's width back / forward in the scrollback; End to the oldest sample kept,

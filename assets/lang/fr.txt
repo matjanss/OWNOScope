@@ -259,8 +259,8 @@ Annuler
 Cancel auto set
 Annuler le réglage auto
 
-Capture history: one back / forth
-Historique : reculer / avancer
+Scrollback: one capture back / forth
+Retour en arrière : une acquisition en arrière / en avant
 
 Capture now without waiting for the trigger (F)
 Acquérir maintenant sans attendre le déclenchement (F)
@@ -2983,3 +2983,21 @@ Sur l’écran : volts/div de la trace la plus proche du pointeur
 
 Over the screen: trigger position
 Sur l’écran : position du déclenchement
+
+Shift PgUp PgDn
+Maj Page préc. suiv.
+
+Scrollback: a screen's width back / forth
+Retour en arrière : une largeur d’écran en arrière / en avant
+
+End
+Fin
+
+Scrollback: to the oldest kept
+Retour en arrière : au plus ancien gardé
+
+Home  Esc
+Origine  Échap
+
+Home or Esc
+Origine ou Échap

@@ -259,8 +259,8 @@ Abbrechen
 Cancel auto set
 Autoset abbrechen
 
-Capture history: one back / forth
-Verlauf: eins zurück / vor
+Scrollback: one capture back / forth
+Rücklauf: eine Aufnahme zurück / vor
 
 Capture now without waiting for the trigger (F)
 Jetzt erfassen, ohne auf den Trigger zu warten (F)
@@ -2983,3 +2983,21 @@ Over the screen: volts/div of the trace nearest the pointer
 
 Over the screen: trigger position
 Über dem Bildschirm: Triggerposition
+
+Shift PgUp PgDn
+Umschalt Bild-Tasten
+
+Scrollback: a screen's width back / forth
+Rücklauf: eine Bildschirmbreite zurück / vor
+
+End
+Ende
+
+Scrollback: to the oldest kept
+Rücklauf: zum Ältesten, das behalten ist
+
+Home  Esc
+Pos1  Esc
+
+Home or Esc
+Pos1 oder Esc

@@ -299,14 +299,28 @@ impl OscApp {
 
     /// A step back (-1) or forth (1): half a screen, or to the next capture.
     pub(super) fn step_scroll(&mut self, way: f64) {
-        let half = HDIVS * self.st().tdiv() / 2.0;
+        self.step_screens(way * 0.5);
+    }
+
+    /// Back (negative) or forth by screens' widths of time, at least to the next
+    /// capture. From the live signal, from the newest screen's worth.
+    pub(super) fn step_screens(&mut self, screens: f64) {
+        let screen = HDIVS * self.st().tdiv();
         let at = {
             let timeline = self.core().timeline().read();
             let Some((_, newest)) = timeline.span() else { return };
-            let from = self.scroll.as_ref().map_or(newest - half, |s| s.at);
-            timeline.step(from, way * half)
+            let from = self.scroll.as_ref().map_or(newest - screen / 2.0, |s| s.at);
+            timeline.step(from, screens * screen)
         };
+        self.playing = None;
         self.scroll_to(at);
+    }
+
+    /// To the oldest that is kept: its first capture, or the start of the signal.
+    pub(super) fn go_to_oldest(&mut self) {
+        let Some((oldest, _)) = self.core().timeline().read().span() else { return };
+        self.playing = None;
+        self.scroll_to(oldest + HDIVS * self.st().tdiv() / 2.0);
     }
 
     /// The strip under the screen.
@@ -380,7 +394,10 @@ impl OscApp {
             open = ui.button(tr("Open series…")).clicked();
             clear = ui.button(tr("Clear")).clicked();
             if self.opened.is_none() {
-                live = ui.add_enabled(looking, egui::Button::new(tr("Back to live"))).clicked();
+                live = ui
+                    .add_enabled(looking, egui::Button::new(tr("Back to live")))
+                    .on_hover_text(tr("Home or Esc"))
+                    .clicked();
             }
         });
         let text = self.strip_text(oldest, newest, file);

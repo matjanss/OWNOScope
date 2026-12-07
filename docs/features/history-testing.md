@@ -29,6 +29,32 @@ series files all work from it.
 measuring (press **Stop** if it should not). The screen, with its readings, cursors,
 zoom, spectrum and decoding, then shows that moment. **Back to live** returns.
 
+### Moving about
+
+What is on screen while looking back is one of two things: **a capture**, shown as it
+was taken (its time/div and ranges), or **a stretch** of the signal between captures,
+cut to the time/div set now. The frame on the strip shows which stretch it is. The scope
+goes on capturing behind it in both cases, unless it is stopped.
+
+| To | Mouse | Keys |
+| --- | --- | --- |
+| Look at a moment | Click or drag on the strip | |
+| Go one capture back / forth | ◀ ▶ | PgUp / PgDn |
+| Go a screen's width back / forth | | Shift + PgUp / PgDn (at least to the next capture) |
+| Go to the first / last capture | \|◀ / ▶\| | |
+| Go to the oldest that is kept | | End (the first capture, or the start of the signal) |
+| See more or less of the strip | The list at its left; the wheel over it; sideways wheel moves along | |
+| Zoom in on a stretch of the strip | Shift + drag, or drag with the right button | |
+| Go through the captures one by one | Play (2 to 30 a second) | |
+| Find something | Search… ([below](#search)) | N / Shift + N: next / previous match |
+| Back to the live signal | **Back to live** | Home, or Esc |
+
+While looking back, everything on the screen works on what is shown: readings, cursors,
+zoom, spectrum, decoding, saving the capture. Changing time/div changes how a stretch is
+cut, not a capture. **Run**, auto set, self-test and a Bode sweep go back to live, and
+so does opening a file. Keys need the keyboard focus to be free (click on the screen
+first if a box has it); Esc closes an open menu or dialog first.
+
 **To zoom in on a stretch,** drag across it on the strip with **Shift** held, or with the
 right mouse button. The strip then shows only that stretch (at least one screen's worth),
 the screen goes to its middle, and the list at the left names its length. Pick a length
