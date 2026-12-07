@@ -2806,8 +2806,11 @@ fn probe_corners(rig: &mut Rig) -> Check {
     rig.signal(&["square 1 1000", "square 2 1000"])?;
     let mut worst = [0.0f64; 2];
     for f in rig.capture(base(200e-6), CAPTURES)? {
+        // The one that fails is the one kept.
+        rig.last = Some(f.clone());
         for c in 0..2 {
-            let d = f.ch[c].as_ref().ok_or("a channel is off")?;
+            // As the window judges it: the samples on the screen.
+            let (_, d) = f.on_screen(c).ok_or("a channel is off")?;
             let error = probecomp::corner_error(d, 0.3)?;
             if error.abs() > worst[c].abs() {
                 worst[c] = error;

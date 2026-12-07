@@ -52,6 +52,19 @@ pub fn corner_error(d: &[f32], min_swing: f64) -> Result<f64, &'static str> {
         .flat_map(|&(slope, up)| measure::edges(d, 0.0, 1.0, mid, swing * 0.1, slope).into_iter().map(move |t| (t, up)))
         .collect();
     edges.sort_by(|a, b| a.0.total_cmp(&b.0));
+    // An edge cut off by the record's start or end (or junk before the first good
+    // sample) looks like two edges close together: one that close to an end is left
+    // out with the edge beside it, as the stretch between them says nothing.
+    let cut = |a: f64, b: f64, at_end: f64| (b - a) < FEWEST && at_end < FEWEST;
+    while edges.len() >= 2 && cut(edges[0].0, edges[1].0, edges[0].0) {
+        edges.remove(0);
+    }
+    while edges.len() >= 2 && {
+        let n = edges.len();
+        cut(edges[n - 2].0, edges[n - 1].0, d.len() as f64 - edges[n - 1].0)
+    } {
+        edges.pop();
+    }
     if edges.len() < 3 {
         return Err(TOO_FEW);
     }
@@ -173,6 +186,19 @@ mod tests {
         assert!(corner_error(&vec![1.0; 5000], 0.1).unwrap_err().contains("No signal"));
         assert!(corner_error(&probe(0.0, 10.0, 8000), 0.1).unwrap_err().contains("periods"));
         assert!(corner_error(&probe(0.0, 10.0, 100), 0.1).unwrap_err().contains("faster"));
+    }
+
+    #[test]
+    fn an_edge_cut_off_at_an_end_is_left_out() {
+        // A few samples of the other level at either end, as junk or a cut edge.
+        // Edges 30 samples from either end.
+        let mut d = probe(0.0, 60.0, 1000)[440..].to_vec();
+        let n = d.len();
+        let other = |v: f32| if v > 1.5 { 0.0 } else { 3.0 };
+        let (first, last) = (other(d[0]), other(d[n - 1]));
+        d[..5].fill(first);
+        d[n - 5..].fill(last);
+        assert!(corner_error(&d, 0.1).unwrap().abs() < 0.002);
     }
 
     #[test]

@@ -502,6 +502,9 @@ not wait for it.
 ### USBTMC in the source picker and backlog items (run 59, 2026-12-07)
 Tried: tests with made-up USB descriptors and answers (the list's labels, "no
 driver", order); the window with nothing USBTMC plugged in (nothing new listed).
+"probe corners" (bench): edges cut off at the record's ends are left out, the bench
+judges the samples on the screen as the window does: 10 of 10 passed alone (2 of 10
+failed in run 50); a failing capture is kept as `shots/bench/<case>-<time>.csv`.
 Still unverified, for want of an instrument:
 - [ ] A USBTMC instrument plugged in while the window is open: within a second it is
       in Preferences → Scope connection's list as maker and model (with Linux's

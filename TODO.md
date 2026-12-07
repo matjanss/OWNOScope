@@ -50,7 +50,7 @@ into `main` is the user's to say; until then runs 58 and on are done on `multi` 
       connection string need not be typed. Today only `--list-devices` shows them
       (`usb::tmc::list`); the session's search lists only what a driver claims
       (user, 2026-12-07)
-- [ ] **Bug** "probe corners" (bench) fails now and then with "Too few samples between
+- [x] **Bug** "probe corners" (bench) fails now and then with "Too few samples between
       edges" (run 50: once in the full bench, 2 of 10 alone; 0 of 4 on the build before).
       Likely, not proved: an edge cut off at the start or end of the record counts as
       two edges close together (one passing capture had an edge at sample 8). Fix:
