@@ -69,7 +69,7 @@ into `main` is the user's to say; until then runs 58 and on are done on `multi` 
 - [x] Decoding: the labels on the trace in hex, as text or both, for the decoders of
       bytes (I2C, SPI, CAN and the like; the UART's already show text). Today only the
       Decode tab's list and the CSV have the text column
-- [ ] The scrollback strip: select a range and zoom in on it
+- [x] The scrollback strip: select a range and zoom in on it
 - [ ] Pass/fail over SCPI for go/no-go testing [6]. The mask test drives the multi
       port, but `src/scpi.rs` has no query for its result
 

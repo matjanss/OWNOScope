@@ -2577,8 +2577,8 @@ Durchgehender Rücklauf
 Back to live
 Zurück zum Live-Signal
 
-Drag along the strip to look back; the scope goes on
-Am Streifen entlangziehen, um zurückzublicken; das Oszilloskop läuft weiter
+Drag along the strip to look back; the scope goes on. Shift+drag or drag with the right button to zoom in on a stretch
+Am Streifen entlangziehen, um zurückzublicken; das Oszilloskop läuft weiter. Mit Umschalt oder der rechten Taste ziehen, um einen Abschnitt zu vergrößern
 
 Looking back
 Rückblick

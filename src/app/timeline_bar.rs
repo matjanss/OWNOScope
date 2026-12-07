@@ -34,6 +34,17 @@ pub(super) struct Scroll {
     made_for: Option<(f64, Settings)>,
     /// The number of the capture on screen, where it is one.
     pub(super) capture: Option<u64>,
+    /// Seconds the strip shows after zooming in on a stretch of it, instead of one of
+    /// the spans to pick.
+    zoom: Option<f64>,
+}
+
+/// What was done on the strip.
+enum OnStrip {
+    /// Clicked or dragged to this time.
+    Go(f64),
+    /// A stretch picked to zoom in on.
+    Zoom(f64, f64),
 }
 
 fn text_width(ui: &Ui, text: &str, font: egui::FontId) -> f32 {
@@ -80,7 +91,7 @@ impl OscApp {
                 None => self.core().latest().or_else(|| self.frame.clone()),
             };
             let ran = self.st().running;
-            self.scroll = Some(Scroll { at, end: newest, live, ran, made_for: None, capture: None });
+            self.scroll = Some(Scroll { at, end: newest, live, ran, made_for: None, capture: None, zoom: None });
         }
         let span = self.strip_span(newest - oldest);
         let Some(scroll) = &mut self.scroll else { return };
@@ -261,9 +272,28 @@ impl OscApp {
 
     /// Seconds from one end of the strip to the other, of `all` that there are.
     fn strip_span(&self, all: f64) -> f64 {
+        if let Some(zoom) = self.scroll.as_ref().and_then(|s| s.zoom) {
+            return zoom;
+        }
         match SPANS[self.s.scroll_span.min(SPANS.len() - 1)] {
             0.0 => all.max(1.0),
             span => span,
+        }
+    }
+
+    /// Let the strip show the stretch from `a` to `b` (at least a screen's worth), and
+    /// the screen its middle.
+    pub(super) fn zoom_strip(&mut self, a: f64, b: f64) {
+        let Some((oldest, newest)) = self.core().timeline().read().span() else { return };
+        let screen = HDIVS * self.st().tdiv();
+        let (a, b) = (a.max(oldest), b.min(newest));
+        let middle = (a + b) / 2.0;
+        let span = (b - a).max(screen);
+        self.playing = None;
+        self.scroll_to(middle);
+        if let Some(scroll) = &mut self.scroll {
+            scroll.zoom = Some(span);
+            scroll.end = (middle + span / 2.0).min(newest);
         }
     }
 
@@ -295,12 +325,26 @@ impl OscApp {
         let (mut live, mut play, mut save, mut clear, mut open) = (false, false, false, false, false);
         let looking = self.scroll.is_some();
         ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new(tr("Scrollback")).semibold())
-                .on_hover_text(tr("Drag along the strip to look back; the scope goes on"));
+            ui.label(RichText::new(tr("Scrollback")).semibold()).on_hover_text(tr(
+                "Drag along the strip to look back; the scope goes on. Shift+drag or drag with the right \
+                 button to zoom in on a stretch",
+            ));
             let names = [tr("10 s"), tr("1 min"), tr("5 min"), tr("All")];
-            ui_kit::pick(ui, "scroll_span", 64.0, &mut self.s.scroll_span, &[0, 1, 2, 3], |&i| {
-                names[i.min(3)].to_string()
+            // Zoomed in on a stretch, the span is its own until another is picked.
+            let zoomed = self.scroll.as_ref().and_then(|s| s.zoom);
+            let before = if zoomed.is_some() { SPANS.len() } else { self.s.scroll_span };
+            let mut span = before;
+            ui_kit::pick(ui, "scroll_span", 64.0, &mut span, &[0, 1, 2, 3], |&i| match (names.get(i), zoomed) {
+                (Some(name), _) => name.to_string(),
+                (None, Some(zoom)) => span_text(zoom),
+                (None, None) => String::new(),
             });
+            if span != before {
+                self.s.scroll_span = span.min(SPANS.len() - 1);
+                if let Some(scroll) = &mut self.scroll {
+                    scroll.zoom = None;
+                }
+            }
             if ui.button("|◀").on_hover_text(tr("First capture")).clicked() {
                 go = Some(0);
             }
@@ -341,7 +385,15 @@ impl OscApp {
         let text = self.strip_text(oldest, newest, file);
         ui.add(egui::Label::new(RichText::new(text).weak().small()).truncate())
             .on_hover_text(tr("Between two captures the scope does not look: that is the dead time"));
-        let to = self.strip(ui, oldest, newest);
+        let on_strip = self.strip(ui, oldest, newest);
+        let to = match on_strip {
+            Some(OnStrip::Go(at)) => Some(at),
+            Some(OnStrip::Zoom(a, b)) => {
+                self.zoom_strip(a, b);
+                None
+            }
+            None => None,
+        };
         if live {
             self.back_to_live();
         } else if clear {
@@ -479,8 +531,8 @@ impl OscApp {
     }
 
     /// The signal over time, and where the screen is on it. Returns the time clicked
-    /// or dragged to.
-    fn strip(&mut self, ui: &mut Ui, oldest: f64, newest: f64) -> Option<f64> {
+    /// or dragged to, or the stretch picked with Shift or the right button.
+    fn strip(&mut self, ui: &mut Ui, oldest: f64, newest: f64) -> Option<OnStrip> {
         let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), HEIGHT), Sense::click_and_drag());
         let pal = self.screen_pal();
         let painter = ui.painter_at(rect);
@@ -563,14 +615,41 @@ impl OscApp {
                     })
                 });
                 if let Some(turn) = notch {
+                    // Out of a zoom, to the spans to pick.
+                    if let Some(scroll) = &mut self.scroll {
+                        scroll.zoom = None;
+                    }
                     let i = self.s.scroll_span.min(SPANS.len() - 1);
                     self.s.scroll_span = if turn < 0.0 { (i + 1).min(SPANS.len() - 1) } else { i.saturating_sub(1) };
                 }
             }
         }
-        let pointer = response.interact_pointer_pos()?;
-        (response.clicked() || response.dragged())
-            .then(|| left + ((pointer.x - rect.left()) / rect.width()).clamp(0.0, 1.0) as f64 * span)
+        let t_of = |x: f32| left + ((x - rect.left()) / rect.width()).clamp(0.0, 1.0) as f64 * span;
+        let pointer = response.interact_pointer_pos();
+        let picks = ui.input(|i| i.modifiers.shift) || response.dragged_by(egui::PointerButton::Secondary);
+        if response.drag_started()
+            && picks
+            && let Some(p) = pointer
+        {
+            self.strip_select = Some((t_of(p.x), t_of(p.x)));
+        }
+        if let Some((from, to)) = &mut self.strip_select {
+            if let Some(p) = pointer.filter(|_| response.dragged()) {
+                *to = t_of(p.x);
+            }
+            let (a, b) = (from.min(*to), from.max(*to));
+            let picked = Rect::from_x_y_ranges(x_of(a)..=x_of(b), rect.y_range());
+            painter.rect_filled(picked, 1.0, pal.cursor.gamma_multiply(0.2));
+            painter.rect_stroke(picked, 1.0, Stroke::new(1.0, pal.cursor), egui::StrokeKind::Inside);
+            if !response.dragged() {
+                self.strip_select = None;
+                // A stretch too narrow to see was a slip.
+                return (x_of(b) - x_of(a) >= 4.0).then_some(OnStrip::Zoom(a, b));
+            }
+            return None;
+        }
+        let pointer = pointer?;
+        (response.clicked() || response.dragged()).then(|| OnStrip::Go(t_of(pointer.x)))
     }
 
     /// The rows of the preferences.
