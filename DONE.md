@@ -3,6 +3,11 @@
 Finished runs and items, moved here from [TODO.md](TODO.md), which explains the tags.
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 
+## Release 0.6.0 (2026-12-07)
+- [x] Release of the layered rebuild (runs 43 to 57: core, instrument layer, SCPI
+      transports) and runs 58 to 61, after `multi` was merged into `main` and tried by
+      the user with the generator (sine and square, I2C)
+
 ## Run 61: tidying run 60's parts, and Run starting in Auto (2026-12-07, branch `feature/run61`, merged into `multi`)
 Asked for by the user (2026-12-07). The pin now floats over the right end of a view's
 first row (the views' first cards leave it free) instead of a strip of its own. The rail
