@@ -40,9 +40,46 @@ Phase 6 is tested over a real network as well: our own SCPI server (`--scpi
 test machines"), reached from this computer.
 
 Runs 43 to 57 (the layered rebuild, phases 0 to 6) are done (DONE.md), and so are runs
-58 and 59: no run is planned yet; the next one is put together from the Backlog with
-the user. Phase 7 waits for a second scope (ARCHITECTURE.md). Whether `multi` goes into
+58 and 59. Phase 7 waits for a second scope (ARCHITECTURE.md). Whether `multi` goes into
 `main` is the user's to say; until then runs 58 and on are done on `multi` too.
+
+### Run 60: what the window shows, the wheel, and moving about the history
+Picked from the Backlog on 2026-12-07 (Claude's pick, at the user's request). The
+"discuss first" items carry a recommendation; per the standing rule it is taken unless
+the user says otherwise at the start of the run.
+- [ ] Parts of the window shown or hidden, all in one place and alike: one "Show" group
+      (switches, `ui_kit::toggle_row`) in the Display settings, kept in the settings,
+      also in the View menu if there is one. Recommended parts: the measurements panel
+      below the screen, the readout at the mouse pointer, the scrollback strip, the
+      toolbar and the inspector (hiding the inspector gives the screen the room). A
+      look through the window during the run may add others; keyboard and menus stay
+      the way back to anything hidden
+- [ ] Scrollback: both options. "Hide the strip" is the switch above (still kept and
+      gapless, PgUp/PgDn and the search still work). "Scrollback off" (Display
+      settings, `Command::Scrollback(false)`): nothing kept, no gapless reading, the
+      strip and its shortcuts gone, the capture history (`recent.rs`) still there.
+      Docs say what each leaves working
+- [ ] Roll mode in Auto with the scrollback off (from "To check later"): recommended:
+      keep nothing more; the manual says that looking back at a roll trace needs the
+      scrollback on, and the strip offers to switch it on when the trace rolls
+- [ ] Mouse wheel on the screen: today it changes time/div (`screen.rs`). Recommended:
+      plain wheel time/div as now; Shift + wheel volts/div of the channel nearest the
+      pointer (the selected one if no trace is near); Ctrl/Cmd + wheel moves the trigger
+      position (or zooms the strip when over it, as now). Views keep their own wheel.
+      Listed in the shortcuts help (F1) and the manual
+- [ ] Moving about the history, thought through and written down in the manual first
+      (one page saying what can be done: captures, the strip, zoom, search, live),
+      then the keys: PgUp / PgDn a capture back / forward as now; Shift + PgUp / PgDn
+      a screen's width back / forward in the scrollback; End to the oldest sample kept,
+      Home back to live (as the user wrote them); Esc also back to live. In the F1
+      help
+- [ ] Views in windows of their own: "always on top" (`egui::WindowLevel::AlwaysOnTop`)
+      as a switch in a settings icon at the view window's top left (the corner popup
+      of `corner.rs`), kept per view
+
+Left for later runs: probe compensation from the harmonics (an analysis run of its
+own), the macOS "Window" menu (needs native menus and a Mac to try), updating itself,
+and the brainstorm items.
 
 Virtual machines for trying packages may be downloaded (Ubuntu, Fedora); give them little
 memory, as the FreeBSD one has (see "FreeBSD notes"), or the computer runs out. The
@@ -73,21 +110,6 @@ Not in a run. The user picks from here (2026-12-04).
       vendor's USBTMC driver instead of WinUSB (run 55, 2026-12-07). Needs a licence
       check of whatever binding is used, and a machine with VISA to try it
 
-### To check later
-- [ ] Roll mode (500 ms/div and slower) in Auto with the scrollback off keeps nothing:
-      the moving trace cannot be looked back at. Decide whether it should be kept anyway
-      (user, 2026-12-05; found reading the code, not tried on the scope)
-
-### Asked for by the user (2026-12-06)
-- [ ] Scrollback: an option to hide its strip, or to switch it off altogether (nothing
-      kept, no gapless reading). Which of the two, or both, and what each leaves
-      working: **discuss when we get to it**
-- [ ] The measurements panel below the screen: an option to show or hide it. **Discuss
-      first** which other parts of the window need the same option (there are probably
-      more), so they are done together and alike
-- [ ] The readout at the mouse pointer: an option to show or hide it (one of the parts
-      of the item above)
-
 ### Asked for by the user (2026-12-07)
 - [ ] Probe compensation another way, as an option: from the phase relations of the
       odd harmonics of the 1 kHz square (the user's note: "Ik denk dat de probe
@@ -95,19 +117,7 @@ Not in a run. The user picks from here (2026-12-04).
       de aangeboden 1KHz blokgolf"). Today `crates/core/src/probecomp.rs` looks at the
       corners in time. Would let faster scopes and probes be compensated with it once
       other scopes are supported
-- [ ] Mouse wheel on the screen changes the timebase, Shift + wheel the vertical
-      scale? **Discuss first** (what the wheel does now, which channel, Ctrl, the
-      views)
-- [ ] Views in windows of their own (3D spectrogram and the others): a setting
-      "always on top", perhaps in a settings icon at the window's top left.
-      **Discuss first**
 - [ ] macOS: no "Window" menu in the menu bar listing the open windows (views)
-- [ ] Keyboard shortcuts for the scrollback: PgUp / PgDn back and forward, Home back
-      to live, End to the oldest sample kept (as the user wrote them; Home and End
-      may be meant the other way round). With the item below on moving about the
-      history (the trigger shortcuts are in run 58)
-- [ ] Moving about the scrollback / history is unclear: what can and cannot be done.
-      **Think it through with the user first** (with the keyboard shortcuts above)
 - [ ] Updating itself from the update check? **Think it through with the user
       first**: today the program never downloads anything (`src/updates.rs`, the
       first-start question), and this would break that rule
