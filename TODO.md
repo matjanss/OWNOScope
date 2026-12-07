@@ -62,13 +62,35 @@ into `main` is the user's to say; until then run 58 is done on `multi` too.
       by default; the spectrogram has one, `crates/core/src/surface.rs`); the box of
       readings (SINAD, THD …) dragged out of the way, its place kept
 
-### Run 59
+### Run 59: USBTMC in the source picker, and backlog items needing no input
 - [ ] USBTMC instruments plugged in are listed in the source picker, as the LAN
       search's are: maker and model (USB descriptor, or `*IDN?` asked once when it is
       plugged in), marked "no driver" where no driver takes it, so that their
       connection string need not be typed. Today only `--list-devices` shows them
       (`usb::tmc::list`); the session's search lists only what a driver claims
       (user, 2026-12-07)
+- [ ] **Bug** "probe corners" (bench) fails now and then with "Too few samples between
+      edges" (run 50: once in the full bench, 2 of 10 alone; 0 of 4 on the build before).
+      Likely, not proved: an edge cut off at the start or end of the record counts as
+      two edges close together (one passing capture had an edge at sample 8). Fix:
+      `probecomp::corner_error` ignores edges within a few samples of the record's ends
+      (also helps the probe compensation in the window); the bench keeps a failing
+      capture under a name of its own instead of overwriting it on the next run. Also
+      seen: CH2 undershoots to −0.38 V where CH1 reaches −0.12 V (the probe the user
+      knows to be a bit off, or its ground clip)
+- [ ] **Bug** Peak detect can give a wrong frequency, period and duty on a fast-edged
+      square: 100 kHz at 10 µs/div read 141 or 153 kHz in 3 of 4 captures (duty up to
+      99.7 %), sample mode right in 4 of 4 (scope and generator, 2026-12-06). Likely, not
+      checked: the (minimum, maximum) pair at a falling edge comes out as low then high,
+      an extra crossing (OWON's CAP files show the same, `crates/core/src/vendor.rs`)
+- [ ] FFT window: besides the line where 8-bit data stops being reliable, the noise
+      floor of the spectrum shown, as a setting (off by default)
+- [ ] Decoding: the labels on the trace in hex, as text or both, for the decoders of
+      bytes (I2C, SPI, CAN and the like; the UART's already show text). Today only the
+      Decode tab's list and the CSV have the text column
+- [ ] The scrollback strip: select a range and zoom in on it
+- [ ] Pass/fail over SCPI for go/no-go testing [6]. The mask test drives the multi
+      port, but `src/scpi.rs` has no query for its result
 
 Virtual machines for trying packages may be downloaded (Ubuntu, Fedora); give them little
 memory, as the FreeBSD one has (see "FreeBSD notes"), or the computer runs out. The
@@ -100,30 +122,11 @@ Not in a run. The user picks from here (2026-12-04).
       check of whatever binding is used, and a machine with VISA to try it
 
 ### To check later
-- [ ] **Bug** "probe corners" (bench) fails now and then with "Too few samples between
-      edges" (run 50: once in the full bench, 2 of 10 alone; 0 of 4 on the build before).
-      Likely, not proved: an edge cut off at the start or end of the record counts as
-      two edges close together (one passing capture had an edge at sample 8). Fix:
-      `probecomp::corner_error` ignores edges within a few samples of the record's ends
-      (also helps the probe compensation in the window); the bench keeps a failing
-      capture under a name of its own instead of overwriting it on the next run. Also
-      seen: CH2 undershoots to −0.38 V where CH1 reaches −0.12 V (the probe the user
-      knows to be a bit off, or its ground clip)
-- [ ] **Bug** Peak detect can give a wrong frequency, period and duty on a fast-edged
-      square: 100 kHz at 10 µs/div read 141 or 153 kHz in 3 of 4 captures (duty up to
-      99.7 %), sample mode right in 4 of 4 (scope and generator, 2026-12-06). Likely, not
-      checked: the (minimum, maximum) pair at a falling edge comes out as low then high,
-      an extra crossing (OWON's CAP files show the same, `crates/core/src/vendor.rs`)
 - [ ] Roll mode (500 ms/div and slower) in Auto with the scrollback off keeps nothing:
       the moving trace cannot be looked back at. Decide whether it should be kept anyway
       (user, 2026-12-05; found reading the code, not tried on the scope)
 
 ### Asked for by the user (2026-12-06)
-- [ ] FFT window: besides the line where 8-bit data stops being reliable, the noise
-      floor of the spectrum shown, as a setting (off by default)
-- [ ] Decoding: the labels on the trace in hex, as text or both, for the decoders of
-      bytes (I2C, SPI, CAN and the like; the UART's already show text). Today only the
-      Decode tab's list and the CSV have the text column
 - [ ] Scrollback: an option to hide its strip, or to switch it off altogether (nothing
       kept, no gapless reading). Which of the two, or both, and what each leaves
       working: **discuss when we get to it**
@@ -153,7 +156,6 @@ Not in a run. The user picks from here (2026-12-04).
       history (the trigger shortcuts are in run 58)
 - [ ] Moving about the scrollback / history is unclear: what can and cannot be done.
       **Think it through with the user first** (with the keyboard shortcuts above)
-- [ ] The scrollback strip: select a range and zoom in on it
 - [ ] Updating itself from the update check? **Think it through with the user
       first**: today the program never downloads anything (`src/updates.rs`, the
       first-start question), and this would break that rule
@@ -182,8 +184,6 @@ Timing checks and pass/fail:
       the readings [7]
 - [ ] Setup and hold check between clock and data [6]. 10 ns a sample at best; builds
       on Delay A→B. Needed for the setup and hold limits above
-- [ ] Pass/fail over SCPI for go/no-go testing [6]. The mask test drives the multi
-      port, but `src/scpi.rs` has no query for its result
 
 Rare events and special measurements:
 - [ ] Unattended trigger hunt: tries levels and holdoff until a rare glitch is caught
