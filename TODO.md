@@ -205,9 +205,10 @@ OOS" near the end of this file)
 - [ ] SW, low priority: a live "captures a second" / "% of the time captured"
       readout while running free, the way OOS's top bar shows it
       (`ui/src/ui/capture_rate.rs`: counts frames reaching the screen over at least a
-      second, and the record span's share of that). Nothing like it exists here
-      today. Small, and would give real numbers the next time capture throughput is
-      in question
+      second, and the record span's share of that). Note (checked 2026-12-08): the
+      scrollback strip already shows it ("38.6 captures a second, 16 % of the time
+      seen", `src/app/timeline_bar.rs`); what is missing is only a place for it when
+      the strip is hidden or the scrollback keeps nothing
 
 ### Equivalent-time folding (idea, not placed in a run; discuss first, 2026-12-07) —
 **high priority among the OOS ideas**
@@ -295,7 +296,10 @@ this file)
       rate down by a user-chosen factor (up to 200x) to get effective bits back from
       the 8-bit ADC. We already have the primitive (`crates/core/src/processing.rs`'s
       `smooth`), just not wired up as its own user-facing mode with an effective-
-      bits/rate readout the way theirs is.
+      bits/rate readout the way theirs is. Note (checked 2026-12-08): Acquire → **High
+      resolution** already exists (each sample the mean of up to 16 neighbours,
+      `docs/features/acquisition.md`); what is new is the chosen factor (beyond 16)
+      and the effective bits and rate shown
 
 ### Ideas
 - [ ] A `visa` transport that loads an installed VISA library (NI-VISA, Keysight IO
