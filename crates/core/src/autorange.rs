@@ -2,6 +2,7 @@
 //! this changes one thing at a time, leaves the timebase alone, and moves a range or a
 //! level only when the signal has clearly left it. Pure: captures in, settings out.
 
+use std::collections::VecDeque;
 use std::time::Duration;
 
 use crate::acquisition::Frame;
@@ -36,12 +37,44 @@ const SMALL_FOR: f64 = 1.2;
 const SMALL_CAPTURES: u32 = 5;
 /// Smallest swing in volts at the input that is followed: less is noise.
 const SMALLEST_SIGNAL: f64 = 0.03;
+/// How long, and over how many captures, a channel has to stay under the smallest
+/// signal before it is given its finest range, to show its noise.
+const QUIET_FOR: f64 = 3.0;
+const QUIET_CAPTURES: u32 = 8;
+/// Divisions from the middle that a followed signal may reach, and how far the
+/// position knob goes.
+const REACH: f64 = VDIVS / 2.0 - 0.1;
+const KNOB: f64 = 4.0;
 
-/// What a channel has done since the settings last changed.
-#[derive(Clone, Copy)]
+/// What a channel has done since the settings last changed: the extremes of each
+/// capture of the last `SMALL_FOR` seconds, so that the decision is about how big the
+/// signal is now and an older, larger stretch does not hold it back.
+#[derive(Clone, Default)]
 struct Seen {
-    low: f64,
-    high: f64,
+    since: Duration,
+    captures: u32,
+    trail: VecDeque<(Duration, f64, f64)>,
+}
+
+impl Seen {
+    fn add(&mut self, now: Duration, low: f64, high: f64) {
+        self.captures += 1;
+        self.trail.push_back((now, low, high));
+        let window = Duration::from_secs_f64(SMALL_FOR);
+        while self.trail.front().is_some_and(|&(t, ..)| now.saturating_sub(t) > window) {
+            self.trail.pop_front();
+        }
+    }
+
+    /// The lowest and highest value over the trail.
+    fn span(&self) -> (f64, f64) {
+        self.trail.iter().fold((f64::MAX, f64::MIN), |(a, b), &(_, l, h)| (a.min(l), b.max(h)))
+    }
+}
+
+/// A channel under the smallest signal.
+#[derive(Clone, Copy)]
+struct Quiet {
     since: Duration,
     captures: u32,
 }
@@ -54,6 +87,13 @@ pub struct AutoRange {
     /// The ranges changed with those settings.
     changed: bool,
     seen: [Option<Seen>; 2],
+    /// Since when each channel has had nothing to show, and whether that has been
+    /// answered: the finest range is asked for once, then the channel is left as it
+    /// is (also if the operator picks another range) until a signal has come.
+    quiet: [Option<Quiet>; 2],
+    quiet_answered: [bool; 2],
+    /// Captures in a row that ran the converter out of range, for each channel.
+    clipped: [u32; 2],
 }
 
 /// The lowest and highest value of a channel as captured, and whether the converter
@@ -72,24 +112,20 @@ fn extremes(f: &Frame, c: usize) -> Option<(f64, f64, bool)> {
 }
 
 /// Give a channel the range `idx` or the next wider one at which the signal from
-/// `low` to `high` can be on screen, as near to where it was as possible.
+/// `low` to `high` can be on screen. The position stays where the operator put it and
+/// moves only as far as the signal needs to be on screen.
 fn fit(s: &mut Settings, c: usize, idx: usize, low: f64, high: f64) {
     let ch = &mut s.ch[c];
-    let middle = (low + high) / 2.0;
-    let was = middle / ch.vdiv() + ch.offset_div;
+    let kept = ch.offset_div;
     for i in idx..VDIV.len() {
         ch.vdiv_idx = i;
-        let half = (high - low) / ch.vdiv() / 2.0;
-        let room = (VDIVS / 2.0 - 0.1 - half).max(0.0);
-        let level = middle / ch.vdiv();
-        // On screen, and within reach of the position knob.
-        let (from, to) = ((level - 4.0).max(-room), (level + 4.0).min(room));
+        let (from, to) = ((-REACH - low / ch.vdiv()).max(-KNOB), (REACH - high / ch.vdiv()).min(KNOB));
         if from <= to {
-            ch.offset_div = (was.clamp(from, to) - level).clamp(-4.0, 4.0);
+            ch.offset_div = kept.clamp(from, to);
             return;
         }
     }
-    ch.offset_div = (-middle / ch.vdiv()).clamp(-4.0, 4.0);
+    ch.offset_div = (-(low + high) / 2.0 / ch.vdiv()).clamp(-KNOB, KNOB);
 }
 
 /// The finest range at which `swing` takes at most `FITTED` divisions.
@@ -99,6 +135,18 @@ fn range_for(s: &Settings, c: usize, swing: f64) -> usize {
 }
 
 impl AutoRange {
+    /// A channel has nothing to show: after a while it gets its finest range, once, to
+    /// show what its input holds. The position stays.
+    fn rest(&mut self, wanted: &mut Settings, c: usize, now: Duration) {
+        let quiet = self.quiet[c].get_or_insert(Quiet { since: now, captures: 0 });
+        quiet.captures += 1;
+        let long = now.saturating_sub(quiet.since) >= Duration::from_secs_f64(QUIET_FOR);
+        if quiet.captures >= QUIET_CAPTURES && long && !self.quiet_answered[c] {
+            self.quiet_answered[c] = true;
+            wanted.ch[c].vdiv_idx = 0;
+        }
+    }
+
     /// Look at a capture made with `current`; the settings to change to, if any.
     pub fn frame(&mut self, f: &Frame, current: &Settings, follow: Follow, now: Duration) -> Option<Settings> {
         if f.rolling || f.settings != *current || !follow.any() {
@@ -110,7 +158,7 @@ impl AutoRange {
             self.skip = if ranges { SKIP } else { 0 };
             self.changed = ranges;
             self.settings = Some((*current, now));
-            self.seen = [None; 2];
+            self.seen = [None, None];
         }
         if self.skip > 0 {
             self.skip -= 1;
@@ -130,12 +178,25 @@ impl AutoRange {
             let swing = high - low;
             let divisions = swing / ch.vdiv();
             if clipped {
-                // How far past the end it goes cannot be told: two ranges wider.
-                let wider = (ch.vdiv_idx + 2).min(VDIV.len() - 1).max(range_for(current, c, swing));
+                // How far past the end it goes cannot be told: two ranges wider, and
+                // one more each time it is still too much.
+                let steps = (2 + self.clipped[c] as usize).min(3);
+                self.clipped[c] += 1;
+                let wider = (ch.vdiv_idx + steps).min(VDIV.len() - 1).max(range_for(current, c, swing));
                 fit(&mut wanted, c, wider, low, high);
+                self.seen[c] = None;
+                self.quiet[c] = None;
+                self.quiet_answered[c] = false;
+                continue;
+            }
+            self.clipped[c] = 0;
+            if swing < SMALLEST_SIGNAL * ch.scale() {
+                self.rest(&mut wanted, c, now);
                 self.seen[c] = None;
                 continue;
             }
+            self.quiet[c] = None;
+            self.quiet_answered[c] = false;
             let (bottom, top) = (low / ch.vdiv() + ch.offset_div, high / ch.vdiv() + ch.offset_div);
             if divisions > TOO_TALL {
                 fit(&mut wanted, c, range_for(current, c, swing), low, high);
@@ -148,19 +209,19 @@ impl AutoRange {
                 continue;
             }
             // Zooming in waits: one capture can show a small part of a slow signal.
-            let seen = self.seen[c].get_or_insert(Seen { low, high, since: now, captures: 0 });
-            (seen.low, seen.high, seen.captures) = (seen.low.min(low), seen.high.max(high), seen.captures + 1);
-            let seen = *seen;
+            let seen = self.seen[c].get_or_insert_with(|| Seen { since: now, ..Default::default() });
+            seen.add(now, low, high);
             if seen.captures < SMALL_CAPTURES || now.saturating_sub(seen.since) < Duration::from_secs_f64(SMALL_FOR) {
                 continue;
             }
-            let swing = seen.high - seen.low;
+            // Of the last stretch only: a signal that is turned down is followed soon.
+            let (seen_low, seen_high) = seen.span();
+            let swing = seen_high - seen_low;
             let finer = range_for(current, c, swing);
             if swing / ch.vdiv() < TOO_SMALL && swing >= SMALLEST_SIGNAL * ch.scale() && finer < ch.vdiv_idx {
-                fit(&mut wanted, c, finer, seen.low, seen.high);
+                fit(&mut wanted, c, finer, seen_low, seen_high);
+                self.seen[c] = None;
             }
-            // Whatever was decided, the next look is a fresh one.
-            self.seen[c] = None;
         }
         // Not while a range is about to change: the level is measured afterwards.
         let t = current.trigger;
@@ -242,7 +303,10 @@ mod tests {
         assert_eq!((found.ch[0].vdiv_idx, changes), (4, 1));
         let (bottom, top) = on_screen(&found, 0.0, 0.5);
         assert!(bottom >= -4.0 && top <= 4.0, "{bottom} {top}");
-        assert_eq!(settle(s, RANGES, 0.0, 0.02).1, 0);
+        // Noise is not followed up or down, but a channel that has had nothing else
+        // goes to its finest range once, to show it, and stays there.
+        let (quiet, changes) = settle(s, RANGES, 0.0, 0.02);
+        assert_eq!((quiet.ch[0].vdiv_idx, changes), (0, 1));
         // Overshoot that takes a square wave past two divisions does not keep it there.
         s.ch[0].vdiv_idx = 8;
         assert_eq!(settle(s, RANGES, -0.4, 3.9).0.ch[0].vdiv_idx, 7);
@@ -275,5 +339,94 @@ mod tests {
         slope.trigger.kind = TrigKind::Slope;
         let (found, _) = settle(slope, follow, 3.0, 4.0);
         assert!((found.trigger.slope_levels().0 - 3.2).abs() < 1e-6);
+    }
+
+    /// The offset the operator set is not recentred by a change of range.
+    #[test]
+    fn the_position_stays_where_it_was_put() {
+        let mut s = Settings::default();
+        (s.ch[0].vdiv_idx, s.ch[0].offset_div) = (9, -1.5); // 5 V/div
+        // A signal about 0 V: a finer range, and the position as it was.
+        let (found, _) = settle(s, RANGES, -0.4, 0.4);
+        assert!(found.ch[0].vdiv_idx < 9);
+        assert_eq!(found.ch[0].offset_div, -1.5);
+        // One that would leave the screen there moves only as far as it must.
+        s.ch[0].offset_div = 3.0;
+        let (found, _) = settle(s, RANGES, -0.4, 0.4);
+        let (bottom, top) = on_screen(&found, -0.4, 0.4);
+        assert!(found.ch[0].vdiv_idx < 9 && bottom >= -4.0 && top <= 4.0 && top > 3.8, "{bottom} {top}");
+    }
+
+    /// The finer range is decided by the signal's size now, not by the largest it had.
+    #[test]
+    fn a_signal_turned_down_is_followed_soon() {
+        let mut s = Settings::default();
+        (s.ch[0].vdiv_idx, s.ch[0].offset_div) = (7, 0.0); // 1 V/div
+        let mut auto = AutoRange::default();
+        let mut at = 0;
+        let mut feed = |s: &mut Settings, swing: f64, seconds: u64| {
+            for _ in 0..seconds * 10 {
+                at += 100;
+                let now = Duration::from_millis(at);
+                if let Some(next) = auto.frame(&capture(s, 0.0, swing), s, RANGES, now) {
+                    *s = next;
+                }
+            }
+        };
+        feed(&mut s, 3.0, 3); // fits, stays
+        assert_eq!(s.ch[0].vdiv_idx, 7);
+        feed(&mut s, 0.4, 2); // turned down: finer within a window and a bit
+        assert!(s.ch[0].vdiv_idx < 7, "{}", s.ch[0].vdiv_idx);
+    }
+
+    /// A channel with nothing on it goes to its finest range once, then is left alone.
+    #[test]
+    fn a_quiet_channel_shows_its_noise_once() {
+        let mut s = Settings::default();
+        (s.ch[0].vdiv_idx, s.ch[0].offset_div) = (7, 0.5);
+        let mut auto = AutoRange::default();
+        let mut got = vec![];
+        for n in 0..100u64 {
+            let now = Duration::from_millis(100 + n * 100);
+            if let Some(next) = auto.frame(&capture(&s, 0.0, 0.01), &s, RANGES, now) {
+                s = next;
+                got.push((n, s.ch[0].vdiv_idx, s.ch[0].offset_div));
+            }
+            if n == 60 {
+                s.ch[0].vdiv_idx = 6; // the operator picks a range by hand
+            }
+        }
+        // Once, after the wait, and the position as it was.
+        assert_eq!(got.len(), 1, "{got:?}");
+        assert!(got[0].0 >= 29 && got[0].1 == 0 && got[0].2 == 0.5, "{got:?}");
+        assert_eq!(s.ch[0].vdiv_idx, 6);
+        // A signal and then none again: asked again.
+        for n in 100..200u64 {
+            let now = Duration::from_millis(100 + n * 100);
+            let (low, high) = if n < 110 { (0.0, 1.0) } else { (0.0, 0.01) };
+            if let Some(next) = auto.frame(&capture(&s, low, high), &s, RANGES, now) {
+                s = next;
+            }
+        }
+        assert_eq!(s.ch[0].vdiv_idx, 0);
+    }
+
+    /// Overloaded again and again, the range widens faster each time.
+    #[test]
+    fn a_signal_that_overloads_again_widens_the_range_faster() {
+        let mut s = Settings::default();
+        (s.ch[0].vdiv_idx, s.ch[0].offset_div) = (0, 0.0); // 5 mV/div
+        let mut auto = AutoRange::default();
+        let mut idx = vec![];
+        for n in 0..40u64 {
+            let now = Duration::from_millis(100 + n * 400);
+            if let Some(next) = auto.frame(&capture(&s, 0.0, 3.3), &s, RANGES, now) {
+                s = next;
+                idx.push(s.ch[0].vdiv_idx);
+            }
+        }
+        // From 5 mV/div in steps of 2, 3 and 3 ranges, then back to 1 V/div (index 7,
+        // where 3.3 V fits); steps of 2 would take one more.
+        assert_eq!(idx, [2, 5, 8, 7], "{idx:?}");
     }
 }

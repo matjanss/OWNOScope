@@ -500,6 +500,14 @@ not wait for it.
 
 <!-- added per feature below -->
 
+### Auto ranging (run 62, first part, 2026-12-08)
+Tried: automated tests with simulated captures (position kept, a turned-down signal
+followed, the quiet channel once, faster widening); bench "auto ranging" with its new
+step, 4 of 4 passed. Still to do by hand:
+- [ ] A sine from a signal source turned down by hand, then up: the range follows soon,
+      the position does not wander, and the range after an overload is the same each time
+- [ ] The signal taken off an input: the finest range after about 3 s (more if the
+      input picks up more than 30 mV), and picking another range by hand is not undone
 ### Release 0.6.0 (2026-12-07)
 - [ ] macOS: the 0.6.0 `.zip` starts and reads the scope
 - [ ] The new-version notice from a 0.5.1 build, and the one-liner updating to 0.6.0
