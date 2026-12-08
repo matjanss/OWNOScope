@@ -3107,7 +3107,27 @@ fn auto_ranging(rig: &mut Rig) -> Check {
         return Err(format!("{again} changes to settings that fitted"));
     }
     let [a, b] = back.ch.map(|c| c.vdiv());
-    Ok(format!("{zoomed} changes in, {widened} out, then steady at {a} and {b} V/div"))
+    // Nothing on the inputs: after a few seconds the finest range, once, and the
+    // position as it was; then the signal returns and is found again.
+    rig.signal(&["off"])?;
+    // (What was on the inputs dies away first, and may be followed down on the way.)
+    let (quiet, asked) = follow(rig, back, 20.0)?;
+    // A channel that keeps picking up more than 30 mV is not quiet, and is followed to
+    // where that fills its screen; the other goes to the finest range.
+    let finest = quiet.ch.iter().any(|c| c.vdiv_idx == 0);
+    if !finest
+        || quiet.ch.iter().any(|c| c.vdiv_idx > 2)
+        || asked > 6
+        || quiet.ch[0].offset_div != back.ch[0].offset_div
+    {
+        return Err(format!("quiet inputs at {:?}, {asked} changes", quiet.ch.map(|c| c.vdiv_idx)));
+    }
+    rig.signal(&["square 1 1000", "square 2 5000"])?;
+    let (again, _) = follow(rig, quiet, 10.0)?;
+    fits(&again)?;
+    Ok(format!(
+        "{zoomed} changes in, {widened} out, then steady at {a} and {b} V/div; quiet inputs to the finest range and back"
+    ))
 }
 
 /// The scope set and read through the TCP port.

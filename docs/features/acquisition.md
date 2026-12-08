@@ -209,11 +209,16 @@ without a window always ignore crosstalk.
 
 Unlike auto set, which runs once, these keep looking while the scope runs.
 
-- **Auto range** (**Auto** on each channel's card) changes volts/div and position: wider as soon
-  as the signal clips or outgrows the screen, back on screen when it has left it, and
-  finer once it has been lower than two and a half divisions for over a second (and
-  fits the finer range). It leaves the timebase alone, and ignores swings under 30 mV at
-  the input, which are noise.
+- **Auto range** (**Auto** on each channel's card) changes volts/div: wider as soon
+  as the signal clips or outgrows the screen (when it still clips, each step is a range
+  wider than the one before, up to three), and finer once the last second and a bit
+  of it was lower than two and a half divisions (and fits the finer range), so a signal
+  you turn down is followed soon. The position stays where you put it: it moves only as
+  far as the signal needs to be on screen. A channel whose swing stays under 30 mV
+  at the input, which is noise, is not followed up or down; but when it has had nothing
+  else for three seconds it goes once to the finest range, to show its noise, and stays
+  there (also if you pick another range by hand) until a signal has come and gone. Auto
+  range leaves the timebase alone.
 - **Keep on the signal** (the dots of the Trigger card, Regular tab) moves the trigger level half way between the two
   trigger channel's signal once it is well away from it; for the slope trigger, both
   levels. In Normal mode a capture is forced every two seconds while none arrives.

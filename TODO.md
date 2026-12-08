@@ -46,14 +46,8 @@ on 2026-12-07 and release 0.6.0 followed (2026-12-08).
 ### Run 62: auto ranging, and a lighter link for big captures
 Picked from the Backlog by Claude (2026-12-08) at the user's request. Recommended
 choices, taken unless the user says otherwise:
-- Auto ranging first: reported by the user with a video, wrong on the scope today, and
-  the fixes are small and testable (`crates/core/src/autorange.rs`). Try it on the
-  scope with the generator (a sine turned down and up, a signal removed and applied).
-  Bugs 1 and 3 and the follow-up as written; for bug 2 the recommendation is: a channel
-  that has stayed quiet (under the smallest signal) for several seconds goes to the most
-  sensitive range once, to show its noise floor, and stays there (the idle-channel
-  guard of auto set is separate and stays); it is left alone again once the user sets
-  its range by hand
+- Auto ranging: done (2026-12-08, see DONE.md, "Run 62, first part"); the user asked for
+  item 1 only, so the other two are still open
 - `receive()` in `link/stream.rs`: small and self-contained, and written right while the
   networked instruments are fresh; no change to what the scopes get or send
 - The capture rate also where the strip is hidden: small, from the same wish
@@ -62,45 +56,6 @@ choices, taken unless the user says otherwise:
   the period (changes readings: discuss), and everything that needs another scope, a
   machine or a decision first
 
-- [ ] **Bug:** `crates/core/src/autorange.rs`'s `fit()` always recentres `offset_div`
-      from `(low + high) / 2` of whatever capture it is given ("as near to where it
-      was as possible"). During an overload the captured `low`/`high` are clamped at
-      the *current* range's ADC rails, not the signal's true extremes, so `middle` is
-      a biased guess that depends on which slice of the signal happened to still be
-      in range — a different slice each time the clipped-escape path (`fit()` called
-      again from the `clipped` branch of `frame()`, widening by up to two ranges a
-      frame) runs, which is why the final offset is not reproducible. The same
-      mechanism, gentler, explains a sine's offset "floating" even with no clipping:
-      the zoom-in branch feeds `fit()` the `seen.low`/`seen.high` accumulated over the
-      last settle window (`SMALL_FOR`/`SMALL_CAPTURES`), which shifts a little from
-      window to window. Fix to build, per the user: stop recentring on every range
-      change — only move `offset_div` when the signal would otherwise go off screen
-      at the chosen range, and leave it exactly where the operator set it the rest of
-      the time.
-- [ ] **Bug:** a channel whose swing stays under `SMALLEST_SIGNAL` (30 mV at the
-      input) is left exactly where it was — the `swing >= SMALLEST_SIGNAL *
-      ch.scale()` guard in `frame()` is a hard veto, not "wait and see". Reported:
-      turning a signal off leaves the range at whatever it was (1–2 V/div); most
-      scopes instead autorange down to the most sensitive range on a quiet input, to
-      show the noise floor. Needs a decision with the user on the wanted behaviour
-      before building it (the guard also exists on purpose, to stop idle-channel
-      noise from being chased — simply removing it would reintroduce that).
-- [ ] **Bug:** the zoom-in decision's `seen.low`/`seen.high` only ever grow
-      (`.min()`/`.max()`) within a `SMALL_CAPTURES`/`SMALL_FOR` window and reset only
-      once a full window completes, so the decision always uses the largest swing
-      seen anywhere in that window, never the signal's current size. For a
-      continuously shrinking signal (reported: a sine turned down by hand) this
-      delays downranging well past the point the `TOO_SMALL` (2.5-division)
-      threshold alone suggests, because an older/larger reading keeps "poisoning"
-      each window's decision. Worth trying a trailing estimate instead of a monotone
-      union within the window.
-- [ ] Low priority, same family: the clipped-escape path can take several
-      overloaded frames to reach a safe range when a signal reappears much larger
-      than the current (too-fine) range, each of those frames also feeding `fit()`'s
-      centring math (see the first bug above). Fixing the offset bug removes most of
-      the visible symptom; escalating harder in one step (straight to the range the
-      clipped span implies, rather than always +2) is a smaller follow-up worth
-      trying once the offset fix is in and tried on hardware.
 - [ ] **High priority, foundational.** `crates/instruments/src/link/stream.rs`'s
       `receive()` does more full-buffer copying than a multi-megabyte capture over
       LAN/USBTMC should cost: it reads in fixed 4096-byte chunks

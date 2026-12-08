@@ -3,6 +3,58 @@
 Finished runs and items, moved here from [TODO.md](TODO.md), which explains the tags.
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 
+## Run 62, first part: auto ranging (2026-12-08, branch `feature/run62`)
+Asked for by the user: item 1 of the run only; `receive()` and the capture rate stay in
+TODO.md. Recommended choices taken. `crates/core/src/autorange.rs`: `fit()` keeps the
+operator's position and moves it only as far as the signal needs to be on screen (the
+recentring from the clamped extremes of an overload is gone); the zoom-in decision uses
+the last `SMALL_FOR` seconds' extremes (a trail), not a union that only grows; after
+overloads each step is wider (2, then 3, at most 3 ranges); a channel under the
+smallest signal for 3 s goes once to the finest range (`quiet_answered`: left alone,
+also if the operator picks a range, until a signal has come). Bench "auto ranging" has a
+step with the inputs off and the signal back (passed 4 of 4: CH1 to the finest range;
+CH2 picked up 40 to 60 mV for a while and was followed down to 10 to 20 mV/div, not
+"quiet").
+- [x] **Bug:** `crates/core/src/autorange.rs`'s `fit()` always recentres `offset_div`
+      from `(low + high) / 2` of whatever capture it is given ("as near to where it
+      was as possible"). During an overload the captured `low`/`high` are clamped at
+      the *current* range's ADC rails, not the signal's true extremes, so `middle` is
+      a biased guess that depends on which slice of the signal happened to still be
+      in range — a different slice each time the clipped-escape path (`fit()` called
+      again from the `clipped` branch of `frame()`, widening by up to two ranges a
+      frame) runs, which is why the final offset is not reproducible. The same
+      mechanism, gentler, explains a sine's offset "floating" even with no clipping:
+      the zoom-in branch feeds `fit()` the `seen.low`/`seen.high` accumulated over the
+      last settle window (`SMALL_FOR`/`SMALL_CAPTURES`), which shifts a little from
+      window to window. Fix to build, per the user: stop recentring on every range
+      change — only move `offset_div` when the signal would otherwise go off screen
+      at the chosen range, and leave it exactly where the operator set it the rest of
+      the time.
+- [x] **Bug:** a channel whose swing stays under `SMALLEST_SIGNAL` (30 mV at the
+      input) is left exactly where it was — the `swing >= SMALLEST_SIGNAL *
+      ch.scale()` guard in `frame()` is a hard veto, not "wait and see". Reported:
+      turning a signal off leaves the range at whatever it was (1–2 V/div); most
+      scopes instead autorange down to the most sensitive range on a quiet input, to
+      show the noise floor. Needs a decision with the user on the wanted behaviour
+      before building it (the guard also exists on purpose, to stop idle-channel
+      noise from being chased — simply removing it would reintroduce that).
+- [x] **Bug:** the zoom-in decision's `seen.low`/`seen.high` only ever grow
+      (`.min()`/`.max()`) within a `SMALL_CAPTURES`/`SMALL_FOR` window and reset only
+      once a full window completes, so the decision always uses the largest swing
+      seen anywhere in that window, never the signal's current size. For a
+      continuously shrinking signal (reported: a sine turned down by hand) this
+      delays downranging well past the point the `TOO_SMALL` (2.5-division)
+      threshold alone suggests, because an older/larger reading keeps "poisoning"
+      each window's decision. Worth trying a trailing estimate instead of a monotone
+      union within the window.
+- [x] Low priority, same family: the clipped-escape path can take several
+      overloaded frames to reach a safe range when a signal reappears much larger
+      than the current (too-fine) range, each of those frames also feeding `fit()`'s
+      centring math (see the first bug above). Fixing the offset bug removes most of
+      the visible symptom; escalating harder in one step (straight to the range the
+      clipped span implies, rather than always +2) is a smaller follow-up worth
+      trying once the offset fix is in and tried on hardware.
+
 ## Release 0.6.0 (2026-12-07)
 - [x] Release of the layered rebuild (runs 43 to 57: core, instrument layer, SCPI
       transports) and runs 58 to 61, after `multi` was merged into `main` and tried by
