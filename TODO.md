@@ -47,7 +47,7 @@ on 2026-12-07 and release 0.6.0 followed (2026-12-08).
 second scope is on the bench ("The second scope" below).
 
 ### Run 63: before phase 7 (SW; picked 2026-12-08)
-- [ ] Time what a long record costs: 1M and 10M samples a channel through the conversion
+- [x] Time what a long record costs: 1M and 10M samples a channel through the conversion
       from codes to volts (`values()` in `crates/core/src/acquisition/engine.rs`),
       filters and the software trigger (`make_frame`), the measurements, the persistence
       fill and the trace's points (`trace_points`), each step timed in a release build,
@@ -90,7 +90,19 @@ length: `src/app/screen.rs`'s `trace_points`, min/max per pixel column when dens
 Both are foundational — worth doing before a deep-memory driver is written, since
 everything downstream (`Frame`, measure, decode, export) is built on top of them.
 
-- [ ] **High priority, foundational.** `crates/core/src/acquisition/engine.rs:132`
+Timed in run 63 (TESTPLAN.md, "What a long record costs"): the conversion is not what
+costs most. The analysis comes first, then these:
+- [ ] **First for deep memory.** `crates/core/src/measure.rs`: `mean_width` and `phase`
+      search an edge list from its start for every edge (27 s for the analysis of 10M
+      samples with 100,000 periods): walk the two lists together. `delay` measures both
+      channels again; hand it what `analyze` has. And `analyze` runs in the window's
+      thread (`src/app/mod.rs`)
+- [ ] Filters and high resolution in `make_frame` (180-250 ms at 10M, in the capture
+      thread)
+- Not worth it for speed (run 63): the raw-codes `Frame` below (memory is still a
+  reason), the difference-array fill. A buffer pool: small, with multi-million records
+
+- [ ] Foundational, for memory (speed measured in run 63: not first). `crates/core/src/acquisition/engine.rs:132`
       converts the *entire* record from raw codes to volts
       (`d.raw.iter().map(|&x| ((x as f64 * d.volts_per_step + d.volts_at_zero) *
       scale) as f32).collect()`) on every single capture, unconditionally, into
