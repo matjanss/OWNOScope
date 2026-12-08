@@ -93,6 +93,14 @@ impl Seen {
         self.trail.iter().fold((f64::MAX, f64::MIN), |(a, b), &(_, l, h)| (a.min(l), b.max(h)))
     }
 
+    /// The same, but an end that a single capture holds far from all the others (by
+    /// more than a quarter of their swing) is left out: one capture can be disturbed.
+    fn span_without_odd(&self) -> (f64, f64) {
+        let ((low, high), (a, b)) = (self.span(), self.steady_span());
+        let far = (b - a) / 4.0;
+        (if a - low > far { a } else { low }, if high - b > far { b } else { high })
+    }
+
     /// The same without the most extreme capture at each end: one spike is not a signal.
     fn steady_span(&self) -> (f64, f64) {
         let second = |mut v: Vec<f64>| {
@@ -340,7 +348,7 @@ impl AutoRange {
         if !ch_state.seen.full(now, if ch_state.looking { LOOK_FOR } else { SMALL_FOR }) {
             return None;
         }
-        let (low, high) = ch_state.seen.span();
+        let (low, high) = ch_state.seen.span_without_odd();
         let swing = high - low;
         // Rounding to the converter's steps and noise add about two. A signal that
         // has been there has also to have become clearly less, or one at the very
@@ -615,6 +623,21 @@ mod tests {
         }
         // 80 mV is four divisions at 20 mV/div.
         assert!(s.ch[0].vdiv_idx == 2 && last <= 3000, "{had:?}");
+    }
+
+    /// One capture disturbed on the way (a relay of the other channel), though still on
+    /// screen, does not choose the range.
+    #[test]
+    fn one_odd_capture_does_not_choose_the_range() {
+        let mut s = Settings::default();
+        (s.ch[0].vdiv_idx, s.ch[0].offset_div) = (7, -3.5); // 1 V/div
+        let mut auto = AutoRange::default();
+        for n in 0..100u64 {
+            let (low, high) = if n == 20 { (-0.45, 4.9) } else { (0.0, 3.3) };
+            let now = Duration::from_millis(100 + n * 30);
+            let next = auto.frame(&capture(&s, low, high), &s, RANGES, now);
+            assert_eq!(next, None, "at {n}");
+        }
     }
 
     #[test]
