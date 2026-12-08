@@ -320,7 +320,9 @@ impl AutoRange {
             if clipped || tall {
                 ch_state.settled = false;
                 ch_state.quiet = false;
-                ch_state.looking = false;
+                // A closer look that went too far is still one: the channel has been
+                // watched, so what is found after widening is measured briefly.
+                ch_state.looking &= clipped;
             }
             return Some(why);
         }
@@ -592,6 +594,27 @@ mod tests {
         }
         // 40 mV is two divisions: finer 1.2 s after the start, not after the move.
         assert_eq!(s.ch[0].vdiv_idx, 1);
+    }
+
+    /// As seen on the bench: at 5 V/div 80 mV of hum reads as three converter steps
+    /// around 0 V, the closer look goes to 10 mV/div and clips. Still done in time.
+    #[test]
+    fn a_closer_look_that_clips_is_recovered_from_in_time() {
+        let mut s = Settings::default();
+        (s.ch[0].vdiv_idx, s.ch[0].offset_div) = (9, -3.5);
+        let mut auto = AutoRange::default();
+        let (mut last, mut had) = (0, vec![]);
+        for n in 0..200u64 {
+            let at = n * 60; // 2 ms/div
+            let swing = if s.ch[0].vdiv_idx == 9 { 0.3 } else { 0.04 };
+            if let Some(next) = auto.frame(&capture(&s, -swing, swing), &s, RANGES, Duration::from_millis(100 + at)) {
+                s = next;
+                last = at;
+                had.push((at, s.ch[0].vdiv_idx, s.ch[0].offset_div));
+            }
+        }
+        // 80 mV is four divisions at 20 mV/div.
+        assert!(s.ch[0].vdiv_idx == 2 && last <= 3000, "{had:?}");
     }
 
     #[test]
