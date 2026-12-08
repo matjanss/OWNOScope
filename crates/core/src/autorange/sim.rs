@@ -125,9 +125,10 @@ fn capture(s: &Settings, signals: [Signal; 2], t: f64, since_change: f64, noise:
         let ch = s.ch[c];
         ch.on.then(|| {
             let raw: Vec<f64> = (0..SAMPLES).map(|i| signals[c](t + phase + i as f64 * DT)).collect();
-            // AC coupling takes the mean away; a second of the signal tells it.
+            // AC coupling takes the mean away; a second of the signal tells it (in steps
+            // that do not fall in with a signal of a round frequency).
             let mean = match ch.coupling {
-                Coupling::AC => (0..1000).map(|i| signals[c](t + i as f64 * 1e-3)).sum::<f64>() / 1000.0,
+                Coupling::AC => (0..1000).map(|i| signals[c](t + i as f64 * 0.997e-3)).sum::<f64>() / 1000.0,
                 _ => 0.0,
             };
             let sigma = (NOISE_VOLTS * ch.scale()).max(NOISE_COUNTS * ch.vdiv() / COUNTS_PER_DIV);

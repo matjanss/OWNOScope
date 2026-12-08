@@ -48,6 +48,8 @@ the second scope is on the bench ("The second scope" below).
 
 ### Run 65: auto ranging, until it works (only this; planned 2026-12-08)
 `crates/core/src/autorange.rs`. **Ask the user at every choice; assume nothing.**
+From 2026-12-08, after step 2, the user said **no more questions for this run**: choose,
+write the choice and its reason down, and loosen no agreed limit.
 
 **Reported** (user): a wrong or slow range; the position or level moves; and what run 62
 was to fix (DONE.md, "Run 62, first part": position recentred, a signal turned off or
@@ -126,12 +128,14 @@ Checked in every scenario:
       Reproduce each reported symptom and both bench failures on the scope; say for each
       suspect whether it is real. Report before fixing
       Done 2026-12-08: TESTPLAN.md, "Run 65, step 2"; `OWNOSCOPE_AUTORANGE_LOG=1`
-- [ ] 3. **Simulated converter** and the scenarios and checks above, in the core's tests.
-      Expected: they fail now. List which, and against which suspect
-      Written 2026-12-08, not ticked: `crates/core/src/autorange/sim.rs`, 20 scenarios;
-      16 fail with the code as it is (ignored until fixed:
-      `cargo test autorange::sim -- --ignored`). Still to do: check that each failure is
-      the code's and not the model's, and name it against a suspect
+- [x] 3. **Simulated converter** and the scenarios and checks above, in the core's tests.
+      Done 2026-12-08: `crates/core/src/autorange/sim.rs`, 20 scenarios, 16 failed. One
+      fault was the model's (the AC mean fell in with a 1 kHz square). The code's: no
+      best range on switching on or after widening (not suspected before); position
+      moved from coarse or clipped extremes (4); quiet goes to 5 mV/div where pickup
+      then clips (1); no 30/40 mV hysteresis, one capture restarts the quiet wait (2);
+      the other channel and the level empty what was seen (3); one capture widens (5);
+      the level follows noise and flat captures
 - [ ] 4. **Generator firmware** (`tools/siggen`): new commands, the old ones unchanged:
       a wave of chosen size and offset, steps and ramps of the size in time, added noise
       and spikes, a pickup-like hum, and the output left floating (the nearest to a
