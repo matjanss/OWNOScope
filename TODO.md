@@ -43,25 +43,8 @@ Runs 43 to 57 (the layered rebuild, phases 0 to 6) are done (DONE.md), and so ar
 58 to 61. Phase 7 waits for a second scope (ARCHITECTURE.md). `multi` went into `main`
 on 2026-12-07 and release 0.6.0 followed (2026-12-08).
 
-(Runs 62 and 63, picked on 2026-12-08, are done.) After run 64 no run is planned until
-the second scope is on the bench ("The second scope" below).
-
-### Run 64: the analysis and filters of long records (SW; picked 2026-12-08)
-Run 63 found the analysis by far the slowest step at depth: 121 ms at 1M samples with
-few edges, 27 s at 10M with 100,000 periods (TESTPLAN.md, "What a long record costs").
-No scope is needed to build it; bench afterwards. Readings and filtered samples must
-not change; time before and after with `cargo test --release timing_of -- --ignored
---nocapture`, and write the new figures beside the old.
-- [x] `crates/core/src/measure.rs`: `mean_width` and the nearest edge in `phase` search
-      an edge list from its start for every edge, so they grow with the square of the
-      edge count: walk the two lists together
-- [x] `delay` measures both channels again: hand it what `analyze` already has
-- [x] Filters and high resolution in `make_frame` (`crates/core/src/acquisition.rs`,
-      `filter`; `processing.rs`), in the capture thread: 180-250 ms at 10M samples a
-      channel, 15-25 ms at 1M. The same results as before
-- [ ] `analyze` runs in the window's thread (`OscApp::analyze`, `src/app/mod.rs`). Time
-      it again after the items above and say whether moving it out is still worth it;
-      discuss before building that
+(Runs 62 to 64, picked on 2026-12-08, are done.) No run is planned until the second
+scope is on the bench ("The second scope" below).
 
 ## Blocked
 Not to be built, and not part of "the next run", until the user says there is a valid
@@ -77,12 +60,21 @@ spoil the factory values.
 ## Backlog
 Not in a run. The user picks from here (2026-12-04).
 
+- [ ] **Bug**: the bench case "auto ranging" fails most of the time at its "quiet
+      inputs" step (2026-12-08, also on `main` before run 64): with the generator off the
+      ranges end at [0, 2] or [7, 7] instead of the finest, after up to 180 changes. Not
+      known whether it is the wiring, the case or auto ranging
+
 ### Deep memory: the raw-codes `Frame` (discussed 2026-12-07, timed in run 63; waits for
 the second scope)
 Phase 7 of [ARCHITECTURE.md](ARCHITECTURE.md) opens the door to scopes with millions of
 points. Run 63 timed what that costs (TESTPLAN.md, "What a long record costs"): the
-analysis and the filters come first (run 64), not the conversion from codes to volts.
-The second scope will show how deep records really are.
+analysis and the filters came first (run 64, done), not the conversion from codes to
+volts. The second scope will show how deep records really are.
+
+- [ ] Move `analyze` out of the window's thread (`OscApp::analyze`, `src/app/mod.rs`),
+      if records are long enough to matter: after run 64 it takes 0.2 ms at 5,000
+      samples, 40 ms at 1M and 0.4 s at 10M (user, 2026-12-08: wait for the second scope)
 
 - [ ] Keep the codes on `Frame` and convert where volts are needed, **for memory**, not
       speed (the conversion is 48 ms of a 10M capture). Today `values()`

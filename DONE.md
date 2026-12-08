@@ -3,6 +3,21 @@
 Finished runs and items, moved here from [TODO.md](TODO.md), which explains the tags.
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 
+## Run 64: the analysis and filters of long records (2026-12-08, branch `feature/run64`)
+Readings and filtered samples are as before; figures before and after are in
+TESTPLAN.md ("What a long record costs"). At 10M samples the analysis went from up to
+27 s to 0.4 s.
+- [x] `mean_width` and the nearest edge in `phase` walk the two edge lists together
+- [x] `delay` takes the readings `analyze` has made instead of measuring again
+- [x] Filters and high resolution: a thread a channel from 100,000 samples
+      (`acquisition.rs`, `A_THREAD_EACH`), `smooth` without bounds checks and a second
+      copy, the second mean of high-pass and band filters summed during the first pass
+      (user: threads and tighter loops)
+- [x] Added by the user: rise and fall time stop at the first pair of edges, and
+      `measure` works the levels out once where it can (`levels::find_after`)
+- [x] `analyze` timed again. It stays in the window's thread until the second scope
+      shows how long records are (user; in TODO.md's Backlog)
+
 ## Run 63: before phase 7 (2026-12-08, branch `feature/run63`)
 - [x] **What a long record costs**, timed at 5k, 1M and 10M samples without a scope
       (TESTPLAN.md has the figures; `cargo test --release timing_of -- --ignored
