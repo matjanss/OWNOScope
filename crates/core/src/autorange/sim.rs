@@ -269,19 +269,16 @@ fn quiet(signal: Signal, reach: f64) {
 }
 
 #[test]
-#[ignore = "run 65: fails until step 5"]
 fn a_steady_square() {
     steady(&square(0.0, 3.3, 1000.0), 0.0, 3.3, |_| {});
 }
 
 #[test]
-#[ignore = "run 65: fails until step 5"]
 fn a_steady_sine() {
     steady(&sine(0.0, 1.5, 1000.0), -0.75, 0.75, |_| {});
 }
 
 #[test]
-#[ignore = "run 65: fails until step 5"]
 fn a_small_square() {
     steady(&square(-0.06, 0.06, 1000.0), -0.06, 0.06, |_| {});
 }
@@ -301,13 +298,11 @@ fn an_offset_far_from_zero() {
 }
 
 #[test]
-#[ignore = "run 65: fails until step 5"]
 fn a_ten_times_probe() {
     steady(&square(0.0, 33.0, 1000.0), 0.0, 33.0, |s| s.ch[0].probe = 10.0);
 }
 
 #[test]
-#[ignore = "run 65: fails until step 5"]
 fn an_inverted_channel() {
     // The signal as shown is upside down.
     let mut faults = Faults::default();
@@ -323,7 +318,6 @@ fn an_inverted_channel() {
 }
 
 #[test]
-#[ignore = "run 65: fails until step 5"]
 fn ac_coupling() {
     steady(&square(5.0, 6.5, 1000.0), -0.75, 0.75, |s| s.ch[0].coupling = Coupling::AC);
 }
@@ -367,7 +361,6 @@ fn turned_down_slowly() {
 }
 
 #[test]
-#[ignore = "run 65: fails until step 5"]
 fn vanishing_and_returning() {
     let signal = |t: f64| if (8.0..16.0).contains(&t) { 0.0 } else { square(0.0, 3.3, 1000.0)(t) };
     let mut faults = Faults::default();
@@ -385,19 +378,16 @@ fn vanishing_and_returning() {
 }
 
 #[test]
-#[ignore = "run 65: fails until step 5"]
 fn noise_only() {
     quiet(&nothing, 0.0);
 }
 
 #[test]
-#[ignore = "run 65: fails until step 5"]
 fn mains_pickup_of_20_mv() {
     quiet(&sine(0.0, 0.02, 50.0), 0.01);
 }
 
 #[test]
-#[ignore = "run 65: fails until step 5"]
 fn mains_pickup_of_40_to_100_mv() {
     // Over the no-signal value: followed as a signal, and steady.
     let mut faults = Faults::default();
@@ -413,7 +403,6 @@ fn mains_pickup_of_40_to_100_mv() {
 }
 
 #[test]
-#[ignore = "run 65: fails until step 5"]
 fn a_swing_about_the_no_signal_value() {
     let mut faults = Faults::default();
     for swing in [0.8 * NO_SIGNAL, NO_SIGNAL, 1.2 * NO_SIGNAL] {
@@ -428,7 +417,6 @@ fn a_swing_about_the_no_signal_value() {
 }
 
 #[test]
-#[ignore = "run 65: fails until step 5"]
 fn a_single_spike_changes_nothing() {
     // 3.3 V that fits, and once a spike far over the screen, in one capture.
     let signal = |t: f64| square(0.0, 3.3, 1000.0)(t) + if (8.0..8.0 + 0.5 / RATE).contains(&t) { 20.0 } else { 0.0 };
@@ -441,7 +429,6 @@ fn a_single_spike_changes_nothing() {
 }
 
 #[test]
-#[ignore = "run 65: fails until step 5"]
 fn slow_but_within_the_wait() {
     // 1 Hz: each capture is flat, the wait of 1.2 s holds a period.
     let mut faults = Faults::default();
@@ -455,7 +442,6 @@ fn slow_but_within_the_wait() {
 }
 
 #[test]
-#[ignore = "run 65: fails until step 5"]
 fn both_channels_at_once() {
     let mut faults = Faults::default();
     for mut s in starts() {
@@ -485,7 +471,6 @@ fn the_level_goes_to_the_middle_once() {
 }
 
 #[test]
-#[ignore = "run 65: fails until step 5"]
 fn the_level_stays_with_noise() {
     let mut faults = Faults::default();
     for s in starts() {
@@ -497,7 +482,6 @@ fn the_level_stays_with_noise() {
 }
 
 #[test]
-#[ignore = "run 65: fails until step 5"]
 fn the_level_stays_with_a_slow_signal() {
     // 0.5 Hz at a fast timebase: only the rare capture with an edge shows both levels.
     let mut s = Settings::default();
