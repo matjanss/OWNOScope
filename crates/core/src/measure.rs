@@ -428,8 +428,17 @@ impl DelayHit {
 }
 
 /// Time from an edge on one channel to the next edge on the other (50 % levels).
-/// The reference edge is the one closest to the trigger point.
-pub fn delay(frame: &Frame, ds: &DelaySettings, t_left: f64, t_right: f64, min_swing: [f64; 2]) -> Option<DelayHit> {
+/// The reference edge is the one closest to the trigger point. `meas` are the readings
+/// of the two channels between the same two times (`measure` or `measure_pairs`: only
+/// the levels are used, which both take from the samples as they are).
+pub fn delay(
+    frame: &Frame,
+    ds: &DelaySettings,
+    t_left: f64,
+    t_right: f64,
+    min_swing: [f64; 2],
+    meas: &[Option<ChanMeas>; 2],
+) -> Option<DelayHit> {
     let get = |c: usize| -> Option<(&[f32], f64)> {
         let d = frame.ch[c].as_ref()?;
         let r = frame.range(t_left, t_right, d.len());
@@ -438,8 +447,7 @@ pub fn delay(frame: &Frame, ds: &DelaySettings, t_left: f64, t_right: f64, min_s
     };
     let (a, ta0) = get(ds.from_ch)?;
     let (b, tb0) = get(ds.to_ch)?;
-    let ma = measure(a, ta0, frame.dt, min_swing[ds.from_ch])?;
-    let mb = measure(b, tb0, frame.dt, min_swing[ds.to_ch])?;
+    let (ma, mb) = (meas[ds.from_ch]?, meas[ds.to_ch]?);
     if ma.vpp < min_swing[ds.from_ch] || mb.vpp < min_swing[ds.to_ch] {
         return None;
     }
@@ -675,14 +683,16 @@ mod tests {
             [Some(square(5000, 1000, 100, 0.0, 3.0)), Some(square(5000, 1000, 330, 0.0, 2.0))],
         );
         let ds = DelaySettings::default();
-        let h = delay(&f, &ds, 0.0, 1.0, [0.1; 2]).unwrap();
+        let meas = [0, 1].map(|c| measure(f.ch[c].as_ref().unwrap(), 0.0, DT, 0.1));
+        let delay = |ds| super::delay(&f, ds, 0.0, 1.0, [0.1; 2], &meas);
+        let h = delay(&ds).unwrap();
         assert!((h.delay() - 230.0 * DT).abs() < 1e-12);
         // Rising to the next rising edge of the same channel is the period.
         let same = DelaySettings { to_ch: 0, ..ds };
-        assert!((delay(&f, &same, 0.0, 1.0, [0.1; 2]).unwrap().delay() - 1000.0 * DT).abs() < 1e-12);
+        assert!((delay(&same).unwrap().delay() - 1000.0 * DT).abs() < 1e-12);
         // Rising to falling is the high time.
         let width = DelaySettings { to_ch: 0, to_slope: Slope::Falling, ..ds };
-        assert!((delay(&f, &width, 0.0, 1.0, [0.1; 2]).unwrap().delay() - 500.0 * DT).abs() < 1e-12);
+        assert!((delay(&width).unwrap().delay() - 500.0 * DT).abs() < 1e-12);
     }
 
     #[test]

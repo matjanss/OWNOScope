@@ -55,7 +55,7 @@ not change; time before and after with `cargo test --release timing_of -- --igno
 - [x] `crates/core/src/measure.rs`: `mean_width` and the nearest edge in `phase` search
       an edge list from its start for every edge, so they grow with the square of the
       edge count: walk the two lists together
-- [ ] `delay` measures both channels again: hand it what `analyze` already has
+- [x] `delay` measures both channels again: hand it what `analyze` already has
 - [ ] Filters and high resolution in `make_frame` (`crates/core/src/acquisition.rs`,
       `filter`; `processing.rs`), in the capture thread: 180-250 ms at 10M samples a
       channel, 15-25 ms at 1M. The same results as before

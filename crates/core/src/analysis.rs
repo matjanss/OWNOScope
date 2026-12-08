@@ -82,7 +82,7 @@ pub fn analyze(f: &Frame, t_left: f64, t_right: f64, ds: &DelaySettings, math: M
         }
     }
     if !(s.alternating() && ds.from_ch != ds.to_ch) {
-        a.delay = measure::delay(f, ds, t_left, t_right, [min_swing(s, 0), min_swing(s, 1)]);
+        a.delay = measure::delay(f, ds, t_left, t_right, [min_swing(s, 0), min_swing(s, 1)], &a.meas);
     }
     if let Some(m) = math_trace(math, f) {
         let r = f.range(t_left, t_right, m.data.len());
