@@ -43,8 +43,95 @@ Runs 43 to 57 (the layered rebuild, phases 0 to 6) are done (DONE.md), and so ar
 58 to 61. Phase 7 waits for a second scope (ARCHITECTURE.md). `multi` went into `main`
 on 2026-12-07 and release 0.6.0 followed (2026-12-08).
 
-(Runs 62 to 64, picked on 2026-12-08, are done.) No run is planned until the second
-scope is on the bench ("The second scope" below).
+(Runs 62 to 64, picked on 2026-12-08, are done.) After run 65 no run is planned until
+the second scope is on the bench ("The second scope" below).
+
+### Run 65: auto ranging, until it works (only this; planned 2026-12-08)
+`crates/core/src/autorange.rs`. **Ask the user at every choice; assume nothing.**
+
+**Reported** (user): a wrong or slow range; the position or level moves; and what run 62
+was to fix (DONE.md, "Run 62, first part": position recentred, a signal turned off or
+under 30 mV, a sine turned down; video https://youtu.be/CD1GEzHWRrs around 0:40). Taken
+as still open. That list came from a Claude chat this repository's sessions cannot see:
+ask the user to paste anything from it that is not in DONE.md.
+
+**Agreed** (user, 2026-12-08):
+- A channel with no signal goes once, after the wait, to the **finest range at which its
+  noise or pickup stays on screen**, then holds.
+- Done when **both**: the simulated tests pass, and the auto ranging bench cases pass
+  **20 times in a row** on the scope.
+- The signal generator may be rewritten as the tests need; at most 3.3 V.
+
+**Seen on the bench** (2026-12-08, "quiet inputs" step, also on `main` before run 64):
+ranges end at [0, 2] after 10 to 48 changes (the ranges pass, more than 6 changes do
+not), or stay at [7, 7] after over 100 changes. Neither is explained.
+
+**Suspects from reading the code, none verified:**
+1. The finest range holds about 50 mV: pickup of 40 to 60 mV clips there, which widens
+   by 2 or 3 ranges, then follows down again, round and round
+2. One capture over 30 mV restarts the quiet wait and allows the finest range to be
+   asked for again, which can undo a range picked by hand
+3. Any change of settings, a trigger level that follows noise too, empties what was
+   seen, so a finer range is put off for as long as the level keeps moving
+4. `fit()` is given clipped extremes after an overload; a position moved then stays
+5. One clipped capture widens at once, and steps of 2 or 3 can overshoot and come back
+6. A signal slower than the 1.2 s window looks small: zoom in, clip, widen
+
+**Test strategy**, four layers, each catching what the one below cannot:
+
+| Layer | Catches | Limits |
+| --- | --- | --- |
+| Rule tests (as now) | One rule at a time | Ideal square waves, no feedback from a converter |
+| Simulated converter, closed loop | Hunting, drift, slowness, history dependence | Only the faults the model holds |
+| Generator on the bench | Real noise, relays, settling, timing | 3.3 V at most; DAC steps of about 13 mV |
+| By hand (TESTPLAN.md, not a condition) | How it feels, a probe really pulled off | Needs the user |
+
+The simulated converter clips at the range's ends as set by range and position, rounds to
+counts, adds noise, pickup and spikes, spoils the first captures after a range change,
+and takes captures at the real rate. Every scenario starts from all 10 ranges and several
+positions, and runs long after it should have settled. Scenarios: steady square and
+sine; turned down and up, in steps and slowly; vanishing and returning; noise only;
+mains pickup of 20 to 100 mV; swings just under, at and over 30 mV; single spikes; an
+offset far from 0 V; slower than the window; ×1 and ×10 probes; both channels at once;
+inverted; AC coupling; the operator picking a range or position by hand meanwhile.
+
+Checked in every scenario:
+- it settles within the agreed time, and then **nothing changes at all**
+- no setting is visited a second time on the way (no round trips)
+- the final range is in the agreed band, the same from every starting range
+- the position and the trigger level move only where the agreed rules say so
+
+**Steps, in this order:**
+- [ ] 1. **Behaviour in numbers, agreed with the user**, written into
+      `docs/features/acquisition.md` before any code. To ask: how many divisions a signal
+      may take (now: finer under 2.5, wider over 7.2, at most 5 after a change); how
+      soon wider, finer and quiet may come (now: 1 capture; 1.2 s and 5 captures; 3 s
+      and 8); how slow a signal must still be followed; when the position may move and
+      whether it goes back afterwards; when the level may move; when a range picked by
+      hand may be changed again
+- [ ] 2. **See what it does**: record each decision with its reason (channel, capture's
+      extremes, clipped, range, position, level, time) from the window and the bench.
+      Reproduce each reported symptom and both bench failures on the scope; say for each
+      suspect whether it is real. Report before fixing
+- [ ] 3. **Simulated converter** and the scenarios and checks above, in the core's tests.
+      Expected: they fail now. List which, and against which suspect
+- [ ] 4. **Generator firmware** (`tools/siggen`): new commands, the old ones unchanged:
+      a wave of chosen size and offset, steps and ramps of the size in time, added noise
+      and spikes, a pickup-like hum, and the output left floating (the nearest to a
+      probe pulled off that needs no hands; check on the scope how near). `pio test -e
+      native`, `pio run`, upload, measure what it really gives
+- [ ] 5. **Fix**, one fault at a time, each with a test that failed before it, committed
+      on its own. If the rules in `frame()` cannot meet step 1, say so and discuss a
+      redesign before writing one
+- [ ] 6. **Bench cases**: the one "auto ranging" case split into several (coarse to
+      fit, overload, steady, turned down, quiet, pickup, return, position and level),
+      each reporting its decisions when it fails. No limit is loosened without asking.
+      Then all of them 20 times in a row, and the whole bench once
+- [ ] 7. Manual, `docs/about.md`'s table, TESTPLAN.md (results, and a short checklist by
+      hand under "Your tests"), DONE.md, merge
+
+Likely more than one session: after any step the state is in the commits, the ticks
+here and TESTPLAN.md.
 
 ## Blocked
 Not to be built, and not part of "the next run", until the user says there is a valid
@@ -59,11 +146,6 @@ spoil the factory values.
 
 ## Backlog
 Not in a run. The user picks from here (2026-12-04).
-
-- [ ] **Bug**: the bench case "auto ranging" fails most of the time at its "quiet
-      inputs" step (2026-12-08, also on `main` before run 64): with the generator off the
-      ranges end at [0, 2] or [7, 7] instead of the finest, after up to 180 changes. Not
-      known whether it is the wiring, the case or auto ranging
 
 ### Deep memory: the raw-codes `Frame` (discussed 2026-12-07, timed in run 63; waits for
 the second scope)
