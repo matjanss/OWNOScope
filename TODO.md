@@ -52,7 +52,7 @@ few edges, 27 s at 10M with 100,000 periods (TESTPLAN.md, "What a long record co
 No scope is needed to build it; bench afterwards. Readings and filtered samples must
 not change; time before and after with `cargo test --release timing_of -- --ignored
 --nocapture`, and write the new figures beside the old.
-- [ ] `crates/core/src/measure.rs`: `mean_width` and the nearest edge in `phase` search
+- [x] `crates/core/src/measure.rs`: `mean_width` and the nearest edge in `phase` search
       an edge list from its start for every edge, so they grow with the square of the
       edge count: walk the two lists together
 - [ ] `delay` measures both channels again: hand it what `analyze` already has

@@ -326,10 +326,32 @@ fn transition(
     limit.is_none_or(|l| b - a < l).then_some(b - a)
 }
 
-/// Average time from each edge in `from` to the next one in `to`.
+/// Average time from each edge in `from` to the next one in `to`. Both in the order
+/// of time, so the two are walked together.
 fn mean_width(from: &[f64], to: &[f64]) -> Option<f64> {
-    let widths: Vec<f64> = from.iter().filter_map(|&a| to.iter().find(|&&b| b > a).map(|&b| b - a)).collect();
-    (!widths.is_empty()).then(|| widths.iter().sum::<f64>() / widths.len() as f64)
+    let (mut sum, mut n, mut later) = (0.0, 0u32, 0);
+    for &a in from {
+        while to.get(later).is_some_and(|&b| b <= a) {
+            later += 1;
+        }
+        let Some(&b) = to.get(later) else { break };
+        sum += b - a;
+        n += 1;
+    }
+    (n > 0).then(|| sum / n as f64)
+}
+
+/// The edge of `edges` nearest to `t`, the earlier of two as near. `next` is where the
+/// last call, for an earlier `t`, got to.
+fn nearest(edges: &[f64], next: &mut usize, t: f64) -> Option<f64> {
+    while edges.get(*next).is_some_and(|&e| e < t) {
+        *next += 1;
+    }
+    let before = next.checked_sub(1).map(|i| edges[i]);
+    match (before, edges.get(*next).copied()) {
+        (Some(a), Some(b)) => Some(if (t - b).abs() < (t - a).abs() { b } else { a }),
+        (a, b) => a.or(b),
+    }
 }
 
 /// Phase of `b` relative to `a` in degrees, positive when `b` lags, using the rising
@@ -344,8 +366,9 @@ pub fn phase(a: &[f32], b: &[f32], t0: f64, dt: f64, ma: &ChanMeas, mb: &ChanMea
     let (ea, eb) = (rising(a, ma), rising(b, mb));
     // Average on the circle, so that values around ±180° don't cancel.
     let (mut x, mut y) = (0.0, 0.0);
+    let mut next = 0;
     for &t in &eb {
-        let nearest = ea.iter().min_by(|p, q| (t - **p).abs().total_cmp(&(t - **q).abs()))?;
+        let nearest = nearest(&ea, &mut next, t)?;
         let angle = (t - nearest) / period * std::f64::consts::TAU;
         x += angle.cos();
         y += angle.sin();
@@ -725,6 +748,35 @@ mod tests {
         let other = square(5000, 700, 0, 0.0, 1.0);
         let (ma, mb) = (measure(&a, 0.0, DT, 0.1).unwrap(), measure(&other, 0.0, DT, 0.1).unwrap());
         assert!(phase(&a, &other, 0.0, DT, &ma, &mb).is_none());
+    }
+
+    /// Walking two lists of edges together gives what searching a list from its
+    /// start for every edge gave.
+    #[test]
+    fn edges_are_matched_as_by_a_search_from_the_start() {
+        let mut seed = 7u32;
+        // Rising times on a coarse grid: equal times and equal distances happen.
+        let mut times = |n: usize| {
+            let mut t = 0.0;
+            (0..n)
+                .map(|_| {
+                    seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                    t += (1 + (seed >> 29)) as f64 * 0.5;
+                    t
+                })
+                .collect::<Vec<f64>>()
+        };
+        for (a, b) in [(0, 5), (5, 0), (1, 40), (40, 1), (300, 300), (500, 70), (70, 500)] {
+            let (from, to) = (times(a), times(b));
+            let widths: Vec<f64> = from.iter().filter_map(|&a| to.iter().find(|&&b| b > a).map(|&b| b - a)).collect();
+            let mean = (!widths.is_empty()).then(|| widths.iter().sum::<f64>() / widths.len() as f64);
+            assert_eq!(mean_width(&from, &to), mean, "{a} {b}");
+            let mut next = 0;
+            for &t in &to {
+                let searched = from.iter().min_by(|p, q| (t - **p).abs().total_cmp(&(t - **q).abs()));
+                assert_eq!(nearest(&from, &mut next, t), searched.copied(), "{a} {b} at {t}");
+            }
+        }
     }
 
     #[test]
