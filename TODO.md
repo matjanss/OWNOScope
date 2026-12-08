@@ -43,8 +43,8 @@ Runs 43 to 57 (the layered rebuild, phases 0 to 6) are done (DONE.md), and so ar
 58 to 61. Phase 7 waits for a second scope (ARCHITECTURE.md). `multi` went into `main`
 on 2026-12-07 and release 0.6.0 followed (2026-12-08).
 
-(Runs 62 to 64, picked on 2026-12-08, are done.) No run is planned until the second
-scope is on the bench ("The second scope" below).
+(Runs 62 to 65, of 2026-12-08, are done.) No run is planned until the second scope is on
+the bench ("The second scope" below).
 
 ## Blocked
 Not to be built, and not part of "the next run", until the user says there is a valid
@@ -59,11 +59,6 @@ spoil the factory values.
 
 ## Backlog
 Not in a run. The user picks from here (2026-12-04).
-
-- [ ] **Bug**: the bench case "auto ranging" fails most of the time at its "quiet
-      inputs" step (2026-12-08, also on `main` before run 64): with the generator off the
-      ranges end at [0, 2] or [7, 7] instead of the finest, after up to 180 changes. Not
-      known whether it is the wiring, the case or auto ranging
 
 ### Deep memory: the raw-codes `Frame` (discussed 2026-12-07, timed in run 63; waits for
 the second scope)

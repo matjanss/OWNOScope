@@ -9,6 +9,7 @@
 #include "driver/gpio.h"
 #include "driver/ledc.h"
 #include "driver/rtc_io.h"
+#include "waves.h"
 
 namespace outputs {
 namespace {
@@ -84,6 +85,7 @@ void begin() {
 }
 
 void release(int ch) {
+    waves::stop(ch);
     if (mode[ch] == Mode::Timer) ledc_stop(LEDC_HIGH_SPEED_MODE, LEDC[ch], 0);
     if (cosine[ch]) {
         dac_cosine_stop(cosine[ch]);
@@ -122,6 +124,32 @@ std::string dc(int ch, double volts) {
     if (e != ESP_OK) return failed("dac", e);
     return format("OK CH%d dc code=%u nominal=%.3fV", ch + 1, code, code * 3.3 / 255);
 }
+
+std::string wave(int ch, const siggen::Wave& w) {
+    release(ch);
+    dac_oneshot_config_t c = {};
+    c.chan_id = DAC[ch];
+    const esp_err_t e = dac_oneshot_new_channel(&c, &oneshot[ch]);
+    if (e != ESP_OK) return failed("dac", e);
+    mode[ch] = Mode::Dac;
+    waves::start(ch, w);
+    return format("OK CH%d wave hz=%.2f vpp=%.3f offset=%.3f", ch + 1, w.hz, w.vpp, w.offset);
+}
+
+std::string ramp(int ch, float vpp, float seconds) {
+    if (!waves::ramp(ch, vpp, seconds)) return "ERR no wave on that channel";
+    return format("OK CH%d ramp to vpp=%.3f over %.3fs", ch + 1, vpp, seconds);
+}
+
+std::string floating(int ch) {
+    release(ch);
+    const gpio_num_t pin = static_cast<gpio_num_t>(PIN[ch]);
+    gpio_set_direction(pin, GPIO_MODE_DISABLE);
+    gpio_set_pull_mode(pin, GPIO_FLOATING);
+    return format("OK CH%d floating", ch + 1);
+}
+
+void dacWrite(int ch, uint8_t code) { dac_oneshot_output_voltage(oneshot[ch], code); }
 
 std::string square(int ch, uint32_t hz, double duty) {
     siggen::LedcPlan plan;

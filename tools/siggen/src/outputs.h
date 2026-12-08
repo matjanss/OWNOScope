@@ -5,6 +5,8 @@
 #include <cstdint>
 #include <string>
 
+#include "wave.h"
+
 namespace outputs {
 
 constexpr int PIN[2] = {25, 26};
@@ -22,5 +24,13 @@ std::string square(int ch, uint32_t hz, double duty);
 std::string pair(uint32_t hz, double duty, uint64_t delayNs);
 // `attenuation` in dB: 0, 6, 12 or 18. Both channels share the frequency.
 std::string sine(int ch, uint32_t hz, int attenuation, bool inverted);
+
+// A wave made sample by sample (see wave.h), and its size changed while it runs.
+std::string wave(int ch, const siggen::Wave& w);
+std::string ramp(int ch, float vpp, float seconds);
+// Let go of the pin altogether: neither driven nor pulled.
+std::string floating(int ch);
+// For the wave task only.
+void dacWrite(int ch, uint8_t code);
 
 }  // namespace outputs

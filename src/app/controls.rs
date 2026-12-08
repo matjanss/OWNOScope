@@ -477,7 +477,7 @@ impl OscApp {
                     });
                     ui_kit::chip(ui, pal, auto, word).on_hover_text(tr(
                         "Auto range: while running, change volts/div and position when the signal outgrows the screen, \
-                     leaves it, or stays much smaller",
+                     leaves it, or stays much smaller. Setting either yourself switches it off",
                     ));
                     rect
                 });
@@ -982,7 +982,8 @@ impl OscApp {
             }
             holdoff_row(ui, &mut t.holdoff);
             ui_kit::toggle_row(ui, pal, auto_level, tr("Keep on the signal")).on_hover_text(tr(
-                "While running, move the level back to the middle of the signal when it has left it",
+                "While running, move the level back to the middle of the signal when it has left it. \
+                 Setting the level yourself switches it off",
             ));
         }
         ui.label(RichText::new(tr("Tip: drag the orange marker on the right edge of the screen.")).weak().small());

@@ -663,6 +663,8 @@ pub struct OscApp {
     /// The Software tab of the Trigger card is open.
     trigger_soft: bool,
     follow: crate::autorange::AutoRange,
+    /// The settings as last seen, to tell what the operator has changed since.
+    ours: Option<Settings>,
     /// The remote control port as asked for, and how opening it went.
     server: Option<(remote::RemoteSetup, Result<crate::server::Server, String>)>,
     /// When the last capture came, or one was forced to have one to look at.
@@ -965,6 +967,7 @@ impl OscApp {
             show_search: false,
             trigger_soft: false,
             follow: Default::default(),
+            ours: None,
             server: None,
             followed: Instant::now(),
             soft_on: false,
@@ -1319,7 +1322,13 @@ impl OscApp {
         if self.core().ignore_crosstalk() != self.s.ignore_crosstalk {
             self.core().send(Command::IgnoreCrosstalk(self.s.ignore_crosstalk));
         }
+        self.give_way();
+        let before = self.s.settings;
         self.sync_demo_scene();
+        // The demo scene's own settings are not the operator's.
+        if self.s.settings != before {
+            self.ours = Some(self.s.settings);
+        }
         self.handle_keys(&ctx);
         self.check_auto_set();
         self.check_mask();
@@ -3715,6 +3724,28 @@ mod tests {
             a.st().ch[0].vdiv_idx < 9 && a.st().trigger.level < 5.0
         });
         assert_eq!(app.st().ch[1].vdiv_idx, Settings::default().ch[1].vdiv_idx);
+        app.close();
+    }
+
+    #[test]
+    fn a_range_or_level_set_by_hand_stops_following_it() {
+        let ctx = egui::Context::default();
+        let mut s = Saved::default();
+        s.settings.source = SourcePref::Demo;
+        (s.auto_range, s.auto_level) = ([true, true], true);
+        let mut app = OscApp::build(&ctx, s, None);
+        draw_until(&mut app, &ctx, "a capture", |a| a.frame.is_some());
+        app.s.settings.ch[0].vdiv_idx += 1;
+        app.give_way();
+        assert_eq!((app.s.auto_range, app.s.auto_level), ([false, true], true));
+        app.s.settings.ch[1].offset_div += 0.5;
+        app.s.settings.trigger.level += 0.3;
+        app.give_way();
+        assert_eq!((app.s.auto_range, app.s.auto_level), ([false, false], false));
+        // Auto set takes all of them over.
+        (app.s.auto_range, app.s.auto_level) = ([true, true], true);
+        app.auto_set();
+        assert_eq!((app.s.auto_range, app.s.auto_level), ([false, false], false));
         app.close();
     }
 

@@ -51,6 +51,25 @@ The answer gives the frequency, duty and delay actually set. Measured on the sco
 those are good to 0.03 % or better. The sine generator is coarse and runs from an
 internal oscillator (891 Hz for 1000), and DAC levels are off by up to 0.1 V.
 
+### Waves of a chosen size
+
+Made sample by sample through the DAC, 20,000 a second, each channel its own. They act
+at once and stop a running pattern.
+
+| Command | Output |
+| --- | --- |
+| `wave <ch> <square\|sine\|flat> <hz> <vpp> [offset=1.65]` | 0.05 Hz to 5 kHz, `vpp` volts from lowest to highest around `offset`. Options `noise=<volts either way>`, `hum=<vpp>` with `humhz=50`, `spike=<volts>` with `every=1s` |
+| `ramp <ch> <vpp> [time=0ms]` | change a running wave's size, at once or evenly over `time` |
+| `float <ch>` | the pin neither driven nor pulled: the nearest to a probe pulled off |
+
+The DAC steps in 13 mV and its output stays within 0 to 3.3 V, so a wave cannot swing
+around 0 V: give it an offset of at least half its size.
+
+Measured on the scope: sizes within a few percent, the middle up to 0.1 V out, and the
+lowest the DAC goes is about 0.08 V. A floating pin with the probe on it looks like one
+held low (about 5 mV of noise, no pickup: the probe holds it down). For something like
+pickup use `wave <ch> flat 1 0 hum=0.05 offset=0.5` and AC coupling.
+
 ### Patterns
 
 Build a pattern, then play it over and over. Channel 1 is 0 s at the start of each

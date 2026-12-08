@@ -7,6 +7,8 @@
 #include "command.h"
 #include "outputs.h"
 #include "player.h"
+#include "wave.h"
+#include "waves.h"
 
 namespace {
 
@@ -24,6 +26,9 @@ const char* HELP =
     "square <ch> <hz> [duty=50]\n"
     "pair <hz> [duty=50] [delay=0ns]\n"
     "sine <ch> <hz> [atten=0|6|12|18] [phase=0|180]\n"
+    "wave <ch> <square|sine|flat> <hz> <vpp> [offset=1.65] [noise=0] [hum=0] [humhz=50] [spike=0] [every=1s]\n"
+    "ramp <ch> <vpp> [time=0ms]\n"
+    "float <ch>\n"
     "clear\n"
     "uart <ch> <baud> <format> <hex>... [order=lsb|msb] [idle=high|low] [gap=bits] [fault=parity|stop] [word=n] [at=t]\n"
     "i2c <address> <w|r> <hex>... [rate=100k] [stop=0|1] [nack=n] [at=t]\n"
@@ -132,6 +137,24 @@ std::string handle(const siggen::Command& c) {
         takePins();
         return outputs::sine(ch, static_cast<uint32_t>(std::llround(hz)), static_cast<int>(atten), phase == "180");
     }
+    if (c.name == "wave") {
+        Wave w;
+        const std::string error = parseWave(c, ch, w);
+        if (!error.empty()) return "ERR " + error;
+        takePins();
+        return outputs::wave(ch, w);
+    }
+    if (c.name == "ramp") {
+        float vpp = 0, seconds = 0;
+        const std::string error = parseRamp(c, ch, vpp, seconds);
+        if (!error.empty()) return "ERR " + error;
+        return outputs::ramp(ch, vpp, seconds);
+    }
+    if (c.name == "float") {
+        if (a.size() != 1 || !parseChannel(a[0], ch) || !c.options.empty()) return "ERR use: float <1|2>";
+        takePins();
+        return outputs::floating(ch);
+    }
     if (c.name == "run") {
         if (!(bad = options({"period"})).empty()) return bad;
         uint64_t period = 0;
@@ -152,6 +175,7 @@ std::string handle(const siggen::Command& c) {
 void setup() {
     outputs::begin();
     player::begin(outputs::PIN[0], outputs::PIN[1]);
+    waves::begin();
     Serial.setRxBufferSize(2048);
     Serial.begin(115200);
     Serial.printf("\nREADY %s\n", NAME);

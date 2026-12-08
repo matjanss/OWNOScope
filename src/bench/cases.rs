@@ -3077,75 +3077,279 @@ fn soft_protocol_can(rig: &mut Rig) -> Check {
     Ok(format!("identifier 123 kept, {looked} with another refused"))
 }
 
-/// Let ranges and level follow the signal for a while; the settings arrived at, and
-/// how many changes it took.
-fn follow(rig: &mut Rig, mut s: Settings, seconds: f64) -> Result<(Settings, usize), String> {
-    let wanted = Follow { ranges: [true, true], level: true };
-    let mut auto = AutoRange::default();
-    let (began, mut changes) = (Instant::now(), 0);
-    rig.scope.push(s);
-    let mut seen = rig.scope.seq();
-    while began.elapsed().as_secs_f64() < seconds {
-        let f = rig.scope.next(&s, seen, Duration::from_secs(5))?.ok_or("no capture")?;
-        seen = f.seq;
-        rig.last = Some(f.clone());
-        if let Some(next) = auto.frame(&f, &s, wanted, began.elapsed()) {
-            (s, changes) = (next, changes + 1);
-            rig.scope.push(s);
-        }
-    }
-    Ok((s, changes))
+/// Whether auto range says why it does what it does (`OWNOSCOPE_AUTORANGE_LOG`).
+fn logging() -> bool {
+    std::env::var_os("OWNOSCOPE_AUTORANGE_LOG").is_some()
 }
 
-fn auto_ranging(rig: &mut Rig) -> Check {
-    rig.signal(&["square 1 1000", "square 2 5000"])?;
-    // Both far too coarse, and the level above the signal.
-    let mut s = base(200e-6);
-    (s.ch[0].vdiv_idx, s.ch[1].vdiv_idx, s.trigger.level) = (9, 9, 8.0);
-    let (found, zoomed) = follow(rig, s, 8.0)?;
-    let fits = |s: &Settings| -> Result<(), String> {
-        for c in 0..2 {
-            let ch = s.ch[c];
-            let (bottom, top) = (ch.offset_div, HIGH / ch.vdiv() + ch.offset_div);
-            if !(bottom >= -4.1 && top <= 4.1 && top - bottom >= 2.0) {
-                return Err(format!("CH{} takes {bottom:.1} to {top:.1} divisions", c + 1));
+fn step(name: &str) {
+    if logging() {
+        eprintln!("-- {name}");
+    }
+}
+
+/// Auto range and "Keep on the signal" at work on the scope, as in the window: one
+/// follower from when it is switched on, and what it did, for a case that fails.
+struct Follower {
+    auto: AutoRange,
+    s: Settings,
+    began: Instant,
+    notes: Vec<String>,
+}
+
+/// One stretch of following: how many changes, and when the last of them was made.
+struct Stretch {
+    changes: usize,
+    last: f64,
+}
+
+impl Follower {
+    fn new(s: Settings) -> Follower {
+        Follower { auto: AutoRange::default(), s, began: Instant::now(), notes: Vec::new() }
+    }
+
+    fn run(&mut self, rig: &mut Rig, seconds: f64) -> Result<Stretch, String> {
+        let wanted = Follow { ranges: [true, true], level: true };
+        let from = Instant::now();
+        let mut stretch = Stretch { changes: 0, last: 0.0 };
+        rig.scope.push(self.s);
+        let mut seen = rig.scope.seq();
+        while from.elapsed().as_secs_f64() < seconds {
+            let f = rig.scope.next(&self.s, seen, Duration::from_secs(5))?.ok_or("no capture")?;
+            seen = f.seq;
+            rig.last = Some(f.clone());
+            let next = self.auto.frame(&f, &self.s, wanted, self.began.elapsed());
+            for note in self.auto.take_notes() {
+                if logging() {
+                    eprintln!("{note}");
+                }
+                self.notes.push(note.to_string());
+            }
+            if let Some(next) = next {
+                self.s = next;
+                stretch = Stretch { changes: stretch.changes + 1, last: from.elapsed().as_secs_f64() };
+                rig.scope.push(self.s);
             }
         }
-        near("trigger level", s.trigger.level, HIGH / 2.0, 0.4)
-    };
-    fits(&found)?;
-    // Now far too fine: the signal clips.
-    let mut s = found;
-    (s.ch[0].vdiv_idx, s.ch[1].vdiv_idx) = (4, 4);
-    let (back, widened) = follow(rig, s, 8.0)?;
-    fits(&back)?;
-    // And left alone once it fits.
-    let (_, again) = follow(rig, back, 4.0)?;
-    if again > 0 {
-        return Err(format!("{again} changes to settings that fitted"));
+        Ok(stretch)
     }
-    let [a, b] = back.ch.map(|c| c.vdiv());
-    // Nothing on the inputs: after a few seconds the finest range, once, and the
-    // position as it was; then the signal returns and is found again.
+
+    /// A failure with the last decisions that led to it.
+    fn why(&self, what: String) -> String {
+        let from = self.notes.len().saturating_sub(12);
+        format!("{what}\n{}", self.notes[from..].join("\n"))
+    }
+
+    /// Follow, then hold it to the 3 s it has to settle in and to changing nothing
+    /// for a while afterwards.
+    fn settles(&mut self, rig: &mut Rig, what: &str) -> Result<usize, String> {
+        step(what);
+        let first = self.run(rig, 6.0)?;
+        if first.last > SETTLED_WITHIN {
+            return Err(self.why(format!("{what}: still changing after {:.1} s", first.last)));
+        }
+        let after = self.run(rig, 4.0)?;
+        if after.changes > 0 {
+            return Err(self.why(format!("{what}: {} changes after it had settled", after.changes)));
+        }
+        Ok(first.changes)
+    }
+}
+
+/// Seconds auto range has to be finished in.
+const SETTLED_WITHIN: f64 = 3.0;
+const SQUARES: [&str; 2] = ["square 1 1000", "square 2 5000"];
+
+/// Both squares from 0 to 3.3 V on screen and tall enough, and the level on CH1's.
+fn fits(s: &Settings) -> Result<(), String> {
+    for c in 0..2 {
+        let ch = s.ch[c];
+        let (bottom, top) = (ch.offset_div, HIGH / ch.vdiv() + ch.offset_div);
+        if !(bottom >= -4.1 && top <= 4.1 && top - bottom >= 2.0) {
+            return Err(format!("CH{} takes {bottom:.1} to {top:.1} divisions", c + 1));
+        }
+    }
+    near("trigger level", s.trigger.level, HIGH / 2.0, 0.4)
+}
+
+fn ranges(s: &Settings) -> String {
+    format!("{} and {} V/div", s.ch[0].vdiv(), s.ch[1].vdiv())
+}
+
+/// Both channels at one range, and the level above the signal.
+fn started_at(idx: usize) -> Settings {
+    let mut s = base(200e-6);
+    (s.ch[0].vdiv_idx, s.ch[1].vdiv_idx, s.trigger.level) = (idx, idx, 8.0);
+    s
+}
+
+fn from_range(rig: &mut Rig, idx: usize, what: &str) -> Result<(Follower, usize), String> {
+    rig.signal(&SQUARES)?;
+    let mut f = Follower::new(started_at(idx));
+    let changes = f.settles(rig, what)?;
+    fits(&f.s).map_err(|e| f.why(e))?;
+    Ok((f, changes))
+}
+
+fn ranging_coarse(rig: &mut Rig) -> Check {
+    let (f, changes) = from_range(rig, 9, "coarse")?;
+    Ok(format!("{changes} changes to {}", ranges(&f.s)))
+}
+
+fn ranging_overload(rig: &mut Rig) -> Check {
+    let (a, _) = from_range(rig, 4, "clipping at 0.1 V/div")?;
+    let (b, _) = from_range(rig, 0, "clipping at 5 mV/div")?;
+    Ok(format!("{} and {}", ranges(&a.s), ranges(&b.s)))
+}
+
+fn ranging_steady(rig: &mut Rig) -> Check {
+    let mut got = Vec::new();
+    for idx in [2, 6, 9] {
+        let (f, _) = from_range(rig, idx, "steady")?;
+        got.push((f.s.ch[0].vdiv_idx, f.s.ch[1].vdiv_idx));
+    }
+    if got.iter().any(|&g| g != got[0]) {
+        return Err(format!("the same signal gave ranges {got:?}"));
+    }
+    Ok(format!("ranges {:?} from every start", got[0]))
+}
+
+/// AC coupled, so that a small wave on the generator's offset can be brought on screen.
+fn ac(idx: usize) -> Settings {
+    let mut s = started_at(idx);
+    (s.ch[0].coupling, s.ch[1].coupling, s.trigger.level) = (Coupling::AC, Coupling::AC, 0.0);
+    s
+}
+
+/// The coupling capacitors take a moment after being switched in.
+fn ac_follower(rig: &mut Rig, s: Settings) -> Result<Follower, String> {
+    rig.scope.push(s);
+    let began = Instant::now();
+    let mut seen = rig.scope.seq();
+    while began.elapsed().as_secs_f64() < 1.5 {
+        seen = rig.scope.next(&s, seen, Duration::from_secs(5))?.ok_or("no capture")?.seq;
+    }
+    Ok(Follower::new(s))
+}
+
+/// Each channel's wave of `vpp` takes a fair part of the screen and no more.
+fn sized(f: &Follower, vpp: f64) -> Result<(), String> {
+    for c in 0..2 {
+        let divisions = vpp / f.s.ch[c].vdiv();
+        if !(2.0..=7.2).contains(&divisions) {
+            return Err(f.why(format!("CH{}: {vpp} V takes {divisions:.1} divisions", c + 1)));
+        }
+    }
+    Ok(())
+}
+
+fn ranging_turned_down(rig: &mut Rig) -> Check {
+    rig.signal(&["wave 1 square 1000 1.8", "wave 2 sine 500 1.8"])?;
+    let mut f = ac_follower(rig, ac(7))?;
+    f.settles(rig, "1.8 V")?;
+    sized(&f, 1.8)?;
+    let mut got = vec![ranges(&f.s)];
+    for vpp in [0.35, 1.8] {
+        rig.signal(&[&format!("ramp 1 {vpp}"), &format!("ramp 2 {vpp}")])?;
+        f.settles(rig, &format!("stepped to {vpp} V"))?;
+        sized(&f, vpp)?;
+        got.push(ranges(&f.s));
+    }
+    // Turned down slowly: ever finer, never wider again.
+    step("ramped down");
+    rig.signal(&["ramp 1 0.2 time=8s", "ramp 2 0.2 time=8s"])?;
+    let mut had = f.s;
+    for _ in 0..12 {
+        f.run(rig, 1.0)?;
+        if (0..2).any(|c| f.s.ch[c].vdiv_idx > had.ch[c].vdiv_idx) {
+            return Err(f.why("widened while the signal was ramped down".into()));
+        }
+        had = f.s;
+    }
+    sized(&f, 0.2)?;
+    got.push(ranges(&f.s));
+    Ok(got.join(", then "))
+}
+
+/// The inputs with nothing on them: the finest range (or near it, where what the
+/// input picks up needs it), the position as it was, then nothing more.
+fn goes_quiet(rig: &mut Rig, f: &mut Follower) -> Result<usize, String> {
+    let back = f.s;
     rig.signal(&["off"])?;
-    // (What was on the inputs dies away first, and may be followed down on the way.)
-    let (quiet, asked) = follow(rig, back, 20.0)?;
+    step("quiet");
+    // What was on the inputs dies away first, and may be followed down on the way.
+    let first = f.run(rig, 12.0)?;
+    let after = f.run(rig, 8.0)?;
+    let quiet = f.s.ch.map(|c| c.vdiv_idx);
+    let moved = (0..2).any(|c| f.s.ch[c].offset_div != back.ch[c].offset_div);
     // A channel that keeps picking up more than 30 mV is not quiet, and is followed to
     // where that fills its screen; the other goes to the finest range.
-    let finest = quiet.ch.iter().any(|c| c.vdiv_idx == 0);
-    if !finest
-        || quiet.ch.iter().any(|c| c.vdiv_idx > 2)
-        || asked > 6
-        || quiet.ch[0].offset_div != back.ch[0].offset_div
-    {
-        return Err(format!("quiet inputs at {:?}, {asked} changes", quiet.ch.map(|c| c.vdiv_idx)));
+    if !quiet.contains(&0) || quiet.iter().any(|&i| i > 2) || first.changes > 6 || moved {
+        let what = format!("quiet inputs at {quiet:?}, {} changes, position moved: {moved}", first.changes);
+        return Err(f.why(what));
     }
-    rig.signal(&["square 1 1000", "square 2 5000"])?;
-    let (again, _) = follow(rig, quiet, 10.0)?;
-    fits(&again)?;
-    Ok(format!(
-        "{zoomed} changes in, {widened} out, then steady at {a} and {b} V/div; quiet inputs to the finest range and back"
-    ))
+    if first.last > SETTLED_WITHIN || after.changes > 0 {
+        let what = format!("quiet: last change at {:.1} s, {} more later", first.last, after.changes);
+        return Err(f.why(what));
+    }
+    Ok(first.changes)
+}
+
+fn ranging_quiet(rig: &mut Rig) -> Check {
+    let (mut f, _) = from_range(rig, 7, "before")?;
+    let changes = goes_quiet(rig, &mut f)?;
+    Ok(format!("{changes} changes to {}", ranges(&f.s)))
+}
+
+fn ranging_return(rig: &mut Rig) -> Check {
+    let (mut f, _) = from_range(rig, 7, "before")?;
+    goes_quiet(rig, &mut f)?;
+    rig.signal(&SQUARES)?;
+    let changes = f.settles(rig, "signal back")?;
+    fits(&f.s).map_err(|e| f.why(e))?;
+    Ok(format!("{changes} changes back to {}", ranges(&f.s)))
+}
+
+/// A hum like mains pickup: under the no-signal value on CH1, well over it on CH2.
+fn ranging_pickup(rig: &mut Rig) -> Check {
+    rig.signal(&["wave 1 flat 1 0 offset=0.5 hum=0.015", "wave 2 flat 1 0 offset=0.5 hum=0.08"])?;
+    let mut got = Vec::new();
+    for idx in [0, 5, 9] {
+        // A capture long enough to hold the hum's whole period: a shorter one shows the
+        // part the trigger happens to fall on.
+        let s = Settings { tdiv_idx: nearest_tdiv(2e-3), ..ac(idx) };
+        let mut f = ac_follower(rig, s)?;
+        f.settles(rig, "pickup")?;
+        let (a, b) = (f.s.ch[0].vdiv_idx, 0.08 / f.s.ch[1].vdiv());
+        if a > 2 || !(2.0..=7.2).contains(&b) || f.s.ch[0].offset_div != 0.0 {
+            let what = format!("from {idx}: CH1 at range {a}, CH2's hum takes {b:.1} divisions");
+            return Err(f.why(what));
+        }
+        got.push(ranges(&f.s));
+    }
+    Ok(got.join("; "))
+}
+
+/// The position stays where it was put while the signal fits there; the level goes
+/// to the middle of the signal, and stays when the signal goes.
+fn ranging_position_and_level(rig: &mut Rig) -> Check {
+    rig.signal(&SQUARES)?;
+    let mut s = started_at(9);
+    (s.ch[0].offset_div, s.ch[1].offset_div) = (-2.0, -3.0);
+    let mut f = Follower::new(s);
+    f.settles(rig, "position")?;
+    fits(&f.s).map_err(|e| f.why(e))?;
+    let kept = [f.s.ch[0].offset_div, f.s.ch[1].offset_div];
+    if kept != [-2.0, -3.0] {
+        return Err(f.why(format!("positions moved to {kept:?} though the signals fitted")));
+    }
+    let level = f.s.trigger.level;
+    rig.signal(&["float 1", "float 2"])?;
+    f.run(rig, 8.0)?;
+    if f.s.trigger.level != level {
+        return Err(f.why(format!("the level followed the noise to {}", f.s.trigger.level)));
+    }
+    Ok(format!("positions kept, level {level:.2} V and left there"))
 }
 
 /// The scope set and read through the TCP port.
@@ -3391,7 +3595,18 @@ pub(super) fn all() -> Vec<Case> {
     cases.push(case("software uart trigger", soft_protocol_uart));
     cases.push(case("software i2c trigger", soft_protocol_i2c));
     cases.push(case("software can trigger", soft_protocol_can));
-    cases.push(case("auto ranging", auto_ranging));
+    for (name, run) in [
+        ("coarse", ranging_coarse as fn(&mut Rig) -> Check),
+        ("overload", ranging_overload),
+        ("steady", ranging_steady),
+        ("turned down", ranging_turned_down),
+        ("quiet", ranging_quiet),
+        ("return", ranging_return),
+        ("pickup", ranging_pickup),
+        ("position and level", ranging_position_and_level),
+    ] {
+        cases.push(case(format!("auto ranging: {name}"), run));
+    }
     cases.push(case("scpi over tcp", scpi_over_tcp));
     cases.push(case("scpi pass fail", scpi_pass_fail));
     cases.push(case("mcp tools", mcp_tools));
