@@ -48,33 +48,13 @@ Picked from the Backlog by Claude (2026-12-08) at the user's request. Recommende
 choices, taken unless the user says otherwise:
 - Auto ranging: done (2026-12-08, see DONE.md, "Run 62, first part"); the user asked for
   item 1 only, so the other two are still open
-- `receive()` in `link/stream.rs`: small and self-contained, and written right while the
-  networked instruments are fresh; no change to what the scopes get or send
+- `receive()`: done (2026-12-08, see DONE.md)
 - The capture rate also where the strip is hidden: small, from the same wish
 - Left in the Backlog on purpose: the raw-codes `Frame` (foundational but large, touches
   every consumer: its own run, before a deep-memory driver), the steadiness gate of
   the period (changes readings: discuss), and everything that needs another scope, a
   machine or a decision first
 
-- [ ] **High priority, foundational.** `crates/instruments/src/link/stream.rs`'s
-      `receive()` does more full-buffer copying than a multi-megabyte capture over
-      LAN/USBTMC should cost: it reads in fixed 4096-byte chunks
-      (`let mut chunk = [0u8; 4096]`) — thousands of `read()` syscalls for a
-      multi-megabyte block where a handful at 64 KB-256 KB would do; it never
-      `reserve()`s `self.received` against the length the IEEE-488.2 block header
-      already declares (`#<n><length>`), so the buffer grows only through `Vec`'s own
-      amortised doubling as the chunks dribble in; and once a message is complete,
-      `self.received.drain(..=end).collect()` both shifts any trailing bytes down in
-      place *and* copies the whole message into a brand-new `Vec` — a full extra copy
-      of the entire capture, every time. (The terminator scan in `ends()` is fine as
-      it stands — once it sees the block header it jumps the scan cursor forward by
-      the declared length in one step rather than walking the payload byte by byte,
-      so it is not the quadratic cost it might look like.) None of this matters at
-      today's ~10 KB VDS1022 captures; at tens of megabytes per capture it is real,
-      avoidable memory bandwidth, and this is exactly the part of the stack being
-      written right now for the networked instruments (phase 6), so worth getting
-      right while it is being touched rather than retrofitted onto a working SCPI
-      scope driver later.
 - [ ] SW, low priority: a live "captures a second" / "% of the time captured"
       readout while running free, the way OOS's top bar shows it
       (`ui/src/ui/capture_rate.rs`: counts frames reaching the screen over at least a

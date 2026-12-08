@@ -3,6 +3,16 @@
 Finished runs and items, moved here from [TODO.md](TODO.md), which explains the tags.
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 
+## Run 62, the rest (2026-12-08, branch `feature/run62-rest`)
+- [x] **The stream link's `receive()`** (`crates/instruments/src/link/stream.rs`): reads
+      straight into the message's buffer, from 4 KB up to 256 KB a read (was a 4 KB
+      scratch copied on); a block's header makes the room for it once (up to 64 MB);
+      the finished message is given that buffer, only what came after it is copied;
+      the search for the end resumes where it stopped (a long answer of comma-separated
+      numbers was looked through from the start after every read). A 10 MB block: under
+      50 reads, no spare room, no second copy. Tried over TCP against the mock SCPI
+      scope; no real instrument.
+
 ## Run 62, first part: auto ranging (2026-12-08, branch `feature/run62`)
 Asked for by the user: item 1 of the run only; `receive()` and the capture rate stay in
 TODO.md. Recommended choices taken. `crates/core/src/autorange.rs`: `fit()` keeps the
