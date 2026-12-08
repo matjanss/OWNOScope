@@ -3077,6 +3077,17 @@ fn soft_protocol_can(rig: &mut Rig) -> Check {
     Ok(format!("identifier 123 kept, {looked} with another refused"))
 }
 
+/// Whether auto range says why it does what it does (`OWNOSCOPE_AUTORANGE_LOG`).
+fn logging() -> bool {
+    std::env::var_os("OWNOSCOPE_AUTORANGE_LOG").is_some()
+}
+
+fn step(name: &str) {
+    if logging() {
+        eprintln!("-- {name}");
+    }
+}
+
 /// Let ranges and level follow the signal for a while; the settings arrived at, and
 /// how many changes it took.
 fn follow(rig: &mut Rig, mut s: Settings, seconds: f64) -> Result<(Settings, usize), String> {
@@ -3089,7 +3100,13 @@ fn follow(rig: &mut Rig, mut s: Settings, seconds: f64) -> Result<(Settings, usi
         let f = rig.scope.next(&s, seen, Duration::from_secs(5))?.ok_or("no capture")?;
         seen = f.seq;
         rig.last = Some(f.clone());
-        if let Some(next) = auto.frame(&f, &s, wanted, began.elapsed()) {
+        let next = auto.frame(&f, &s, wanted, began.elapsed());
+        for note in auto.take_notes() {
+            if logging() {
+                eprintln!("{note}");
+            }
+        }
+        if let Some(next) = next {
             (s, changes) = (next, changes + 1);
             rig.scope.push(s);
         }
@@ -3098,6 +3115,7 @@ fn follow(rig: &mut Rig, mut s: Settings, seconds: f64) -> Result<(Settings, usi
 }
 
 fn auto_ranging(rig: &mut Rig) -> Check {
+    step("coarse");
     rig.signal(&["square 1 1000", "square 2 5000"])?;
     // Both far too coarse, and the level above the signal.
     let mut s = base(200e-6);
@@ -3114,17 +3132,20 @@ fn auto_ranging(rig: &mut Rig) -> Check {
         near("trigger level", s.trigger.level, HIGH / 2.0, 0.4)
     };
     fits(&found)?;
+    step("too fine");
     // Now far too fine: the signal clips.
     let mut s = found;
     (s.ch[0].vdiv_idx, s.ch[1].vdiv_idx) = (4, 4);
     let (back, widened) = follow(rig, s, 8.0)?;
     fits(&back)?;
+    step("left alone");
     // And left alone once it fits.
     let (_, again) = follow(rig, back, 4.0)?;
     if again > 0 {
         return Err(format!("{again} changes to settings that fitted"));
     }
     let [a, b] = back.ch.map(|c| c.vdiv());
+    step("quiet");
     // Nothing on the inputs: after a few seconds the finest range, once, and the
     // position as it was; then the signal returns and is found again.
     rig.signal(&["off"])?;
@@ -3140,6 +3161,7 @@ fn auto_ranging(rig: &mut Rig) -> Check {
     {
         return Err(format!("quiet inputs at {:?}, {asked} changes", quiet.ch.map(|c| c.vdiv_idx)));
     }
+    step("signal back");
     rig.signal(&["square 1 1000", "square 2 5000"])?;
     let (again, _) = follow(rig, quiet, 10.0)?;
     fits(&again)?;

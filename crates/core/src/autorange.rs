@@ -79,8 +79,50 @@ struct Quiet {
     captures: u32,
 }
 
+/// One thing auto range did, or one thing that made it start over, and what it saw
+/// then: for finding out why a range is what it is.
+#[derive(Clone, Debug)]
+pub struct Note {
+    pub at: Duration,
+    /// The channel it is about; the trigger level's note has the source's.
+    pub channel: usize,
+    pub why: &'static str,
+    /// The capture's lowest and highest value, and whether it clipped.
+    pub low: f64,
+    pub high: f64,
+    pub clipped: bool,
+    /// Range and position before and after, and the trigger level after.
+    pub range: (usize, usize),
+    pub position: (f64, f64),
+    pub level: f64,
+}
+
+impl std::fmt::Display for Note {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "{:8.3} s CH{} {:<28} saw {:+.4} to {:+.4} V{}; {} -> {} V/div, position {:+.2} -> {:+.2}, level {:+.3} V",
+            self.at.as_secs_f64(),
+            self.channel + 1,
+            self.why,
+            self.low,
+            self.high,
+            if self.clipped { " clipped" } else { "" },
+            VDIV[self.range.0],
+            VDIV[self.range.1],
+            self.position.0,
+            self.position.1,
+            self.level,
+        )
+    }
+}
+
+/// Notes kept for a caller that does not take them.
+const NOTES: usize = 1000;
+
 #[derive(Default)]
 pub struct AutoRange {
+    notes: VecDeque<Note>,
     /// The settings the captures are expected with, and since when.
     settings: Option<(Settings, Duration)>,
     skip: u32,
@@ -135,16 +177,41 @@ fn range_for(s: &Settings, c: usize, swing: f64) -> usize {
 }
 
 impl AutoRange {
+    /// What has been noted since the last time.
+    pub fn take_notes(&mut self) -> Vec<Note> {
+        self.notes.drain(..).collect()
+    }
+
+    fn note(&mut self, why: &'static str, c: usize, now: Duration, f: &Frame, before: &Settings, after: &Settings) {
+        let Some((low, high, clipped)) = extremes(f, c) else { return };
+        if self.notes.len() == NOTES {
+            self.notes.pop_front();
+        }
+        self.notes.push_back(Note {
+            at: now,
+            channel: c,
+            why,
+            low,
+            high,
+            clipped,
+            range: (before.ch[c].vdiv_idx, after.ch[c].vdiv_idx),
+            position: (before.ch[c].offset_div, after.ch[c].offset_div),
+            level: after.trigger.level,
+        });
+    }
+
     /// A channel has nothing to show: after a while it gets its finest range, once, to
     /// show what its input holds. The position stays.
-    fn rest(&mut self, wanted: &mut Settings, c: usize, now: Duration) {
+    fn rest(&mut self, wanted: &mut Settings, c: usize, now: Duration) -> bool {
         let quiet = self.quiet[c].get_or_insert(Quiet { since: now, captures: 0 });
         quiet.captures += 1;
         let long = now.saturating_sub(quiet.since) >= Duration::from_secs_f64(QUIET_FOR);
         if quiet.captures >= QUIET_CAPTURES && long && !self.quiet_answered[c] {
             self.quiet_answered[c] = true;
             wanted.ch[c].vdiv_idx = 0;
+            return true;
         }
+        false
     }
 
     /// Look at a capture made with `current`; the settings to change to, if any.
@@ -157,6 +224,14 @@ impl AutoRange {
             let ranges = self.settings.is_some_and(|(s, _)| s.ch != current.ch);
             self.skip = if ranges { SKIP } else { 0 };
             self.changed = ranges;
+            // What was seen is thrown away, also when only the level moved.
+            if !ranges {
+                for c in 0..2 {
+                    if self.seen[c].is_some() {
+                        self.note("settings changed, forgot", c, now, f, current, current);
+                    }
+                }
+            }
             self.settings = Some((*current, now));
             self.seen = [None, None];
         }
@@ -184,6 +259,7 @@ impl AutoRange {
                 self.clipped[c] += 1;
                 let wider = (ch.vdiv_idx + steps).min(VDIV.len() - 1).max(range_for(current, c, swing));
                 fit(&mut wanted, c, wider, low, high);
+                self.note("clipped: wider", c, now, f, current, &wanted);
                 self.seen[c] = None;
                 self.quiet[c] = None;
                 self.quiet_answered[c] = false;
@@ -191,20 +267,27 @@ impl AutoRange {
             }
             self.clipped[c] = 0;
             if swing < SMALLEST_SIGNAL * ch.scale() {
-                self.rest(&mut wanted, c, now);
+                if self.rest(&mut wanted, c, now) {
+                    self.note("quiet: finest", c, now, f, current, &wanted);
+                }
                 self.seen[c] = None;
                 continue;
+            }
+            if self.quiet[c].is_some() {
+                self.note("not quiet any more", c, now, f, current, current);
             }
             self.quiet[c] = None;
             self.quiet_answered[c] = false;
             let (bottom, top) = (low / ch.vdiv() + ch.offset_div, high / ch.vdiv() + ch.offset_div);
             if divisions > TOO_TALL {
                 fit(&mut wanted, c, range_for(current, c, swing), low, high);
+                self.note("too tall: wider", c, now, f, current, &wanted);
                 self.seen[c] = None;
                 continue;
             }
             if bottom < -VDIVS / 2.0 || top > VDIVS / 2.0 {
                 fit(&mut wanted, c, ch.vdiv_idx, low, high);
+                self.note("off screen: moved", c, now, f, current, &wanted);
                 self.seen[c] = None;
                 continue;
             }
@@ -220,6 +303,7 @@ impl AutoRange {
             let finer = range_for(current, c, swing);
             if swing / ch.vdiv() < TOO_SMALL && swing >= SMALLEST_SIGNAL * ch.scale() && finer < ch.vdiv_idx {
                 fit(&mut wanted, c, finer, seen_low, seen_high);
+                self.note("small: finer", c, now, f, current, &wanted);
                 self.seen[c] = None;
             }
         }
@@ -247,6 +331,9 @@ impl AutoRange {
                     wanted.trigger.level = (low + high) / 2.0;
                 }
             }
+        }
+        if wanted.trigger != current.trigger {
+            self.note("level moved", t.source, now, f, current, &wanted);
         }
         (wanted != *current).then_some(wanted)
     }

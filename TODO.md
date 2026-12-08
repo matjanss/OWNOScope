@@ -113,10 +113,11 @@ Checked in every scenario:
       as the trigger source's channel does. Best range = at most 5 divisions, picked
       on switching Auto on, on a signal's return and after widening; position never
       moved back
-- [ ] 2. **See what it does**: record each decision with its reason (channel, capture's
+- [x] 2. **See what it does**: record each decision with its reason (channel, capture's
       extremes, clipped, range, position, level, time) from the window and the bench.
       Reproduce each reported symptom and both bench failures on the scope; say for each
       suspect whether it is real. Report before fixing
+      Done 2026-12-08: TESTPLAN.md, "Run 65, step 2"; `OWNOSCOPE_AUTORANGE_LOG=1`
 - [ ] 3. **Simulated converter** and the scenarios and checks above, in the core's tests.
       Expected: they fail now. List which, and against which suspect
 - [ ] 4. **Generator firmware** (`tools/siggen`): new commands, the old ones unchanged:

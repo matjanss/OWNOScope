@@ -568,6 +568,37 @@ step, 4 of 4 passed. Still to do by hand:
       the position does not wander, and the range after an overload is the same each time
 - [ ] The signal taken off an input: the finest range after about 3 s (more if the
       input picks up more than 30 mV), and picking another range by hand is not undone
+### Run 65, step 2: why auto ranging does what it does (2026-12-08, on the scope)
+`OWNOSCOPE_AUTORANGE_LOG=1` makes the window and the bench say why, on standard error.
+Bench "auto ranging" alone: 1 of 8 passed. "Quiet inputs" failed at [7, 7] (5 runs,
+148 to 184 changes), at [0, 2] with 10 changes and at [0, 0] with 42. Also, with a
+throwaway case: a square from each of the 10 ranges, a sine turned down and up in 6 dB
+steps, a slow square.
+
+Found:
+- **Noise is a signal at 1 V/div and coarser.** One converter step is 40 mV there, over
+  the 30 mV threshold. "Keep on the signal" moves the level after that noise, between
+  two values a few times a second
+- **Every move of the level empties what was seen** (suspect 3, real), so the range never
+  gets finer: [7, 7]. With fewer level moves it gets there, but the count of changes
+  fails the case ([0, 2], [0, 0])
+- **Overshoot** (suspect 5, real): from 100 mV/div a 3.3 V square goes to 0.5, 5, then
+  1 V/div; from 5 mV/div it took 3.6 s
+- **A slow square** (1 and 0.5 Hz at 200 µs/div): the level jumps between the low part,
+  the high part and the middle (39 and 42 changes in 12 s)
+- Going finer on noise moves the position (CH2 from -3.40 to -1.05 divisions), which
+  then stays
+- A sine around 1.65 V turned down stays at 0.5 V/div: at a finer range the position knob
+  (±4 divisions) cannot bring it on screen. A limit, not a fault; auto range asks again
+  every 1.2 s and gets the same range
+- Turned up again, CH1 ended at 1 V/div and CH2 at 0.5 V/div for the same signal
+  (6.4 divisions, within the band)
+
+Not seen: suspect 1 (pickup looping at the finest range: needs the generator's hum of
+step 4), 2 (a capture over 30 mV restarting the quiet wait), 4 (a position moved by
+clipped extremes), 6 (a slow signal zoomed in: the moving level may have hidden it).
+Not tried in the window by hand.
+
 ### Release 0.6.0 (2026-12-07)
 - [ ] macOS: the 0.6.0 `.zip` starts and reads the scope
 - [ ] The new-version notice from a 0.5.1 build, and the one-liner updating to 0.6.0

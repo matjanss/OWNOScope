@@ -66,7 +66,15 @@ impl OscApp {
         if self.drag.is_some() {
             return;
         }
-        if let Some(s) = self.follow.frame(f, &self.s.settings, follow, now) {
+        let next = self.follow.frame(f, &self.s.settings, follow, now);
+        // Why each change was made, for finding faults.
+        let log = std::env::var_os("OWNOSCOPE_AUTORANGE_LOG").is_some();
+        for note in self.follow.take_notes() {
+            if log {
+                eprintln!("{note}");
+            }
+        }
+        if let Some(s) = next {
             self.s.settings = s;
         }
     }
