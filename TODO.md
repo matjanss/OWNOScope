@@ -124,6 +124,10 @@ Checked in every scenario:
       Done 2026-12-08: TESTPLAN.md, "Run 65, step 2"; `OWNOSCOPE_AUTORANGE_LOG=1`
 - [ ] 3. **Simulated converter** and the scenarios and checks above, in the core's tests.
       Expected: they fail now. List which, and against which suspect
+      Written 2026-12-08, not ticked: `crates/core/src/autorange/sim.rs`, 20 scenarios,
+      Normal only; 16 fail with the code as it is (ignored until fixed:
+      `cargo test autorange::sim -- --ignored`). Still to do: check that each failure is
+      the code's and not the model's, and name it against a suspect
 - [ ] 4. **Generator firmware** (`tools/siggen`): new commands, the old ones unchanged:
       a wave of chosen size and offset, steps and ramps of the size in time, added noise
       and spikes, a pickup-like hum, and the output left floating (the nearest to a

@@ -340,6 +340,9 @@ impl AutoRange {
 }
 
 #[cfg(test)]
+mod sim;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::testutil::frame;
