@@ -1778,8 +1778,8 @@ Quand il
 Where
 Où
 
-While running, move the level back to the middle of the signal when it has left it
-En marche, ramener le niveau au milieu du signal quand il l'a quitté
+While running, move the level back to the middle of the signal when it has left it. Setting the level yourself switches it off
+En marche, ramener le niveau au milieu du signal quand il l'a quitté. Régler soi-même le niveau désactive ce suivi
 
 While the scope is connected and not stopped
 Tant que l'oscilloscope est connecté et non arrêté
@@ -2396,8 +2396,8 @@ Limité
 Documentation (GitHub)
 Documentation (GitHub)
 
-Auto range: while running, change volts/div and position when the signal outgrows the screen, leaves it, or stays much smaller
-Gamme automatique : en marche, changer les volts/div et la position quand le signal dépasse l'écran, le quitte ou reste beaucoup plus petit
+Auto range: while running, change volts/div and position when the signal outgrows the screen, leaves it, or stays much smaller. Setting either yourself switches it off
+Gamme automatique : en marche, changer les volts/div et la position quand le signal dépasse l'écran, le quitte ou reste beaucoup plus petit. Régler soi-même l'un ou l'autre la désactive
 
 Measurement settings
 Réglage des mesures

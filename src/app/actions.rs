@@ -14,6 +14,8 @@ impl OscApp {
             self.close_capture();
             self.s.settings.running = true;
         }
+        // The operator's choice of ranges: nothing follows the signal over it.
+        (self.s.auto_range, self.s.auto_level) = ([false; 2], false);
         let mut auto = AutoSet::start(self.s.settings, self.started.elapsed());
         auto.ignore_crosstalk = self.s.ignore_crosstalk;
         self.s.settings = auto.wanted;
@@ -41,24 +43,47 @@ impl OscApp {
         }
     }
 
-    /// What is to follow the signal now: nothing while something else sets the scope
-    /// up or relies on how it is set.
-    fn following(&self) -> Follow {
-        let busy = self.auto.is_some()
+    /// Whether something else sets the scope up or relies on how it is set, so that
+    /// nothing is to follow the signal now.
+    fn follow_paused(&self) -> bool {
+        self.auto.is_some()
             || self.selftest.running.is_some()
             || self.bode.running.is_some()
             || !self.st().running
             || self.st().trigger.mode == TrigMode::Single
-            || self.core().mask().read().running;
-        match busy {
-            true => Follow::default(),
-            false => Follow { ranges: self.s.auto_range, level: self.s.auto_level },
+            || self.core().mask().read().running
+    }
+
+    /// Your hand wins: volts/div, position or level set by anything but the following
+    /// itself (a control, a key, remote control) switches that follower off.
+    pub(super) fn give_way(&mut self) {
+        // These put the settings back afterwards.
+        if self.opened.is_some() || self.selftest.running.is_some() || self.bode.running.is_some() {
+            return;
+        }
+        let now = self.s.settings;
+        let Some(was) = self.ours.replace(now) else { return };
+        for c in 0..2 {
+            let (a, b) = (was.ch[c], now.ch[c]);
+            if a.vdiv_idx != b.vdiv_idx || a.offset_div != b.offset_div {
+                self.s.auto_range[c] = false;
+            }
+        }
+        let (a, b) = (was.trigger, now.trigger);
+        // Not when it only moved along with the probe ratio.
+        let same_scale = a.source == b.source && was.ch[a.source].scale() == now.ch[b.source].scale();
+        if same_scale && (a.level != b.level || a.level2 != b.level2) {
+            self.s.auto_level = false;
         }
     }
 
     /// Move ranges and trigger level after the signal on screen.
     pub(super) fn follow_signal(&mut self) {
-        let follow = self.following();
+        let follow = Follow { ranges: self.s.auto_range, level: self.s.auto_level };
+        if self.follow_paused() {
+            self.follow.rest(follow);
+            return;
+        }
         let now = self.started.elapsed();
         let Some(f) = &self.frame else { return };
         self.followed = Instant::now();
@@ -76,13 +101,15 @@ impl OscApp {
         }
         if let Some(s) = next {
             self.s.settings = s;
+            self.ours = Some(s);
         }
     }
 
     /// In Normal mode a level beside the signal brings no captures to see that in:
     /// force one now and then.
     pub(super) fn force_for_level(&mut self) {
-        if self.following().level && self.can_force() && self.followed.elapsed().as_secs_f64() > 2.0 {
+        if self.s.auto_level && !self.follow_paused() && self.can_force() && self.followed.elapsed().as_secs_f64() > 2.0
+        {
             self.followed = Instant::now();
             self.force_trigger();
         }

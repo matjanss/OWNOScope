@@ -1778,8 +1778,8 @@ Wenn es
 Where
 Wo
 
-While running, move the level back to the middle of the signal when it has left it
-Im Lauf den Pegel zur Signalmitte zurücksetzen, wenn er das Signal verlassen hat
+While running, move the level back to the middle of the signal when it has left it. Setting the level yourself switches it off
+Im Lauf den Pegel zur Signalmitte zurücksetzen, wenn er das Signal verlassen hat. Wer den Pegel selbst einstellt, schaltet dies aus
 
 While the scope is connected and not stopped
 Solange das Oszilloskop verbunden und nicht angehalten ist
@@ -2396,8 +2396,8 @@ Begrenzt
 Documentation (GitHub)
 Dokumentation (GitHub)
 
-Auto range: while running, change volts/div and position when the signal outgrows the screen, leaves it, or stays much smaller
-Automatischer Bereich: im laufenden Betrieb Volt/Div und Position ändern, wenn das Signal über den Bildschirm hinauswächst, ihn verlässt oder viel kleiner bleibt
+Auto range: while running, change volts/div and position when the signal outgrows the screen, leaves it, or stays much smaller. Setting either yourself switches it off
+Automatischer Bereich: im laufenden Betrieb Volt/Div und Position ändern, wenn das Signal über den Bildschirm hinauswächst, ihn verlässt oder viel kleiner bleibt. Wer eines davon selbst einstellt, schaltet ihn aus
 
 Measurement settings
 Messwerte einstellen
