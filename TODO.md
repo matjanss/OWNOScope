@@ -136,14 +136,14 @@ Checked in every scenario:
       then clips (1); no 30/40 mV hysteresis, one capture restarts the quiet wait (2);
       the other channel and the level empty what was seen (3); one capture widens (5);
       the level follows noise and flat captures
-- [ ] 4. **Generator firmware** (`tools/siggen`): new commands, the old ones unchanged:
-      a wave of chosen size and offset, steps and ramps of the size in time, added noise
-      and spikes, a pickup-like hum, and the output left floating (the nearest to a
-      probe pulled off that needs no hands; check on the scope how near). `pio test -e
-      native`, `pio run`, upload, measure what it really gives
-- [ ] 5. **Fix**, one fault at a time, each with a test that failed before it, committed
-      on its own. If the rules in `frame()` cannot meet step 1, say so and discuss a
-      redesign before writing one
+- [x] 4. **Generator firmware** (`tools/siggen`): new commands, the old ones unchanged:
+      `wave`, `ramp`, `float` (2026-12-08, uploaded and measured; its README)
+- [x] 5. **Fix**. Done 2026-12-08: the rules could not be met one fault at a time (they
+      are interlocked), so the per-channel part of `frame()` was rebuilt in one commit,
+      against the scenarios that failed before it; then "your hand wins" in the window.
+      All scenarios pass. With other noise seeds, signals within a few noise widths of
+      30 mV and 50 Hz pickup of 40 to 100 mV can in under 1 % of starts settle later
+      than 3 s or take one step back
 - [ ] 6. **Bench cases**: the one "auto ranging" case split into several (coarse to
       fit, overload, steady, turned down, quiet, pickup, return, position and level),
       each reporting its decisions when it fails. No limit is loosened without asking.

@@ -6,6 +6,7 @@
 
 #include "command.h"
 #include "pattern.h"
+#include "wave.h"
 
 using namespace siggen;
 
@@ -262,6 +263,57 @@ static void ledc_hits_the_test_frequencies() {
     TEST_ASSERT_FALSE(planLedc(30000000, plan));
 }
 
+static float volts(uint8_t code) { return code * 3.3f / 255; }
+
+// The lowest and highest sample over so many seconds.
+static void extremes(const Wave& w, WaveState& s, float seconds, float& low, float& high) {
+    low = 10;
+    high = -10;
+    for (int i = 0; i < static_cast<int>(seconds / 50e-6f); i++) {
+        const float v = volts(nextSample(w, s, 50e-6f));
+        low = v < low ? v : low;
+        high = v > high ? v : high;
+    }
+}
+
+static void waves_have_their_size_offset_and_additions() {
+    Wave w;
+    int ch = 0;
+    TEST_ASSERT_EQUAL_STRING("", parseWave(parseCommand("wave 2 square 1k 1.0 offset=1.5"), ch, w).c_str());
+    TEST_ASSERT_EQUAL(1, ch);
+    WaveState s = startWave(w);
+    float low, high;
+    extremes(w, s, 0.01f, low, high);
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 1.0f, low);
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 2.0f, high);
+    // Stepped, then ramped half of the way in half of the time.
+    rampWave(s, 0.2f, 0);
+    extremes(w, s, 0.01f, low, high);
+    TEST_ASSERT_FLOAT_WITHIN(0.02f, 0.2f, high - low);
+    rampWave(s, 1.2f, 1.0f);
+    extremes(w, s, 0.5f, low, high);
+    TEST_ASSERT_FLOAT_WITHIN(0.03f, 0.7f, s.vpp);
+    extremes(w, s, 1.0f, low, high);
+    TEST_ASSERT_FLOAT_WITHIN(0.001f, 1.2f, s.vpp);
+
+    TEST_ASSERT_EQUAL_STRING("", parseWave(parseCommand("wave 1 flat 1 0 hum=0.1 noise=0.02"), ch, w).c_str());
+    s = startWave(w);
+    extremes(w, s, 0.1f, low, high);
+    TEST_ASSERT_FLOAT_WITHIN(0.03f, 0.14f, high - low);
+
+    TEST_ASSERT_EQUAL_STRING("", parseWave(parseCommand("wave 1 flat 1 0 spike=1 every=10ms"), ch, w).c_str());
+    s = startWave(w);
+    int spikes = 0;
+    for (int i = 0; i < 2000; i++) spikes += volts(nextSample(w, s, 50e-6f)) > 2.5f;
+    TEST_ASSERT_INT_WITHIN(1, 10, spikes);
+
+    TEST_ASSERT_TRUE(!parseWave(parseCommand("wave 1 square 1k 4"), ch, w).empty());
+    TEST_ASSERT_TRUE(!parseWave(parseCommand("wave 1 triangle 1k 1"), ch, w).empty());
+    float vpp, seconds;
+    TEST_ASSERT_EQUAL_STRING("", parseRamp(parseCommand("ramp 1 0.5 time=2s"), ch, vpp, seconds).c_str());
+    TEST_ASSERT_FLOAT_WITHIN(0.001f, 2.0f, seconds);
+}
+
 int main() {
     UNITY_BEGIN();
     RUN_TEST(uart_bits_lie_where_the_baud_rate_puts_them);
@@ -279,5 +331,6 @@ int main() {
     RUN_TEST(mistakes_in_commands_are_refused);
     RUN_TEST(numbers_with_units);
     RUN_TEST(ledc_hits_the_test_frequencies);
+    RUN_TEST(waves_have_their_size_offset_and_additions);
     return UNITY_END();
 }
