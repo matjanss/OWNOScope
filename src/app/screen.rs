@@ -1100,6 +1100,60 @@ mod tests {
     use super::*;
     use crate::settings::Acquire;
 
+    /// What the window pays for a long record (run 63; figures in TESTPLAN.md, the
+    /// rest in the core's test of the same name). It only prints:
+    /// `cargo test --release -p ownoscope timing -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn timing_of_long_records() {
+        use crate::persistence::{self, COLS, Persist, ROWS, Raster};
+        use std::hint::black_box;
+        let time = |name: &str, step: &mut dyn FnMut()| {
+            let best = (0..5)
+                .map(|_| {
+                    let start = std::time::Instant::now();
+                    step();
+                    start.elapsed().as_secs_f64() * 1e3
+                })
+                .fold(f64::INFINITY, f64::min);
+            println!("  {name:<44}{best:>10.2} ms");
+        };
+        let area = Rect::from_min_size(Pos2::ZERO, vec2(COLS as f32, ROWS as f32));
+        for len in [5_000usize, 1_000_000, 10_000_000] {
+            // A slow sine, and one whose every pixel column spans its whole height.
+            for period in [len / 10, 100] {
+                println!("\n{len} samples, one channel, a period of {period} samples");
+                let d: Vec<f32> =
+                    (0..len).map(|i| 150.0 * (i as f32 / period as f32 * std::f32::consts::TAU).sin()).collect();
+                let mut f = crate::testutil::frame(Settings::default(), [Some(d), None]);
+                f.dt = 1e-3 / len as f64;
+                let d = f.ch[0].as_ref().unwrap();
+                let t_to_x = |t: f64| (t / 1e-3) as f32 * COLS as f32;
+                let v_to_y = |v: f64| ROWS as f32 / 2.0 - v as f32;
+                let points = || trace_points(&f, d, TraceStyle::Linear, (0.0, 1e-3), area, &t_to_x, v_to_y);
+                time("trace points (1000 pixels across)", &mut || {
+                    black_box(points());
+                });
+                let drawn = points();
+                let spans = || persistence::line_spans(drawn.iter().map(|p| (p.x, p.y)));
+                time("persistence: the cells a trace covers", &mut || {
+                    black_box(spans());
+                });
+                let one = spans();
+                let cells: usize = one.iter().map(|s| (s.high - s.low) as usize + 1).sum();
+                let mut raster = Raster::default();
+                // With the last ten kept, each capture adds one and takes one out.
+                for i in 0..persistence::RECENT {
+                    raster.add([one.clone(), Vec::new()], i as f64, Persist::Recent);
+                }
+                time("persistence: counting them in and out", &mut || {
+                    raster.add([one.clone(), Vec::new()], 100.0, Persist::Recent);
+                });
+                println!("  ({} points, {cells} cells)", drawn.len());
+            }
+        }
+    }
+
     /// The line drawn for eight samples of a clean step on a wide plot: how far it
     /// goes beyond the samples' own values, and its number of points.
     fn step(style: TraceStyle, settings: Settings) -> (f32, usize) {

@@ -69,14 +69,16 @@ pub fn analyze(f: &Frame, t_left: f64, t_right: f64, ds: &DelaySettings, math: M
         let phase = if s.alternating() { None } else { measure::phase(x, y, t0, f.dt, &mx, &my) };
         a.meas[1] = Some(ChanMeas { phase, power_factor, ..my });
     }
-    // The hardware frequency counter helps when the screen holds less than a period.
+    // The hardware frequency counter helps when the screen holds less than a period;
+    // not where the edges that are there disagree.
     for c in 0..2 {
         if let (Some(m), Some(hz)) = (&mut a.meas[c], f.hw_freq[c])
-            && m.freq.is_none()
+            && m.spacing.is_none()
             && m.vpp >= min_swing(s, c)
         {
             m.freq = Some(hz);
             m.period = Some(1.0 / hz);
+            m.spacing = m.period;
         }
     }
     if !(s.alternating() && ds.from_ch != ds.to_ch) {
@@ -475,5 +477,20 @@ mod tests {
         assert_eq!(comparable(&a), comparable(&frame(s2, [None, None])));
         s2.tdiv_idx += 1;
         assert_ne!(comparable(&a), comparable(&frame(s2, [None, None])));
+    }
+
+    #[test]
+    fn the_counter_fills_in_for_too_few_edges_not_for_unsteady_ones() {
+        let read = |starts: &[usize]| {
+            let mut d = vec![0.0f32; 1000];
+            for &at in starts {
+                d[at..at + 10].fill(2.0);
+            }
+            let mut f = crate::testutil::frame(Settings::default(), [Some(d), None]);
+            f.hw_freq[0] = Some(50.0);
+            analyze(&f, 0.0, 1.0, &DelaySettings::default(), MathOp::Off).meas[0].unwrap()
+        };
+        assert_eq!(read(&[100]).freq, Some(50.0));
+        assert_eq!(read(&[100, 150, 700]).freq, None);
     }
 }

@@ -187,7 +187,9 @@ impl AutoSet {
                 let src = s.trigger.source;
                 let full = self.swing[src].unwrap_or_default();
                 // Noise on a flat stretch must not count as periods.
-                let period = read[src].filter(|m| m.vpp >= full.vpp * 0.5).and_then(|m| m.period);
+                // The average spacing, steady or not (agreed 2026-12-08): only a rough time
+                // scale is wanted, and serial data has no steady period at any timebase.
+                let period = read[src].filter(|m| m.vpp >= full.vpp * 0.5).and_then(|m| m.spacing);
                 if let Some(p) = period {
                     // About three periods across the screen.
                     self.wanted.tdiv_idx = tdiv_at_least((3.0 * p / HDIVS).min(LAST_TDIV));

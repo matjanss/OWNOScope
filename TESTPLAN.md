@@ -23,6 +23,7 @@ and those that need you, the scope and some signals (section "Your tests").
 | 2026-12-07 | Run 56: the mock SCPI scope and its reference driver: `cargo test --workspace`, clippy (also `--features mock`), fmt; the new tests also unoptimised on two cores. End to end through the registry over a raw socket and VXI-11 on this computer: rounding the same as the in-program mock scope, captures with the edge at the trigger, Normal waiting until forced, Single, a channel off, a change on the front panel read back within a second, a slow instrument (20 ms, 20 kB/s, 256-byte VXI-11 pieces), a dropped VXI-11 link, another make left unclaimed, an address where nothing answers; the capture thread opening it from a `scpi:tcp:` source. Over the test machine's network (Ubuntu 26.04): the mock in the machine (port mapper on 111, 20 ms answers) reached from this computer by `--probe` and the window over both transports; the mock here reached from the machine by `--probe` over both. Found and fixed: a block whose last byte is a carriage return (sample step 13) lost it on the raw socket and VXI-11 | Pass |
 | 2026-12-06 | Run 54: `cargo test --workspace` (577), clippy, fmt; the instrument tests 20 times over and unoptimised on two cores; the mDNS test (ignored by default) on this computer | Pass |
 | 2026-12-08 | Run 62, the rest: `cargo test --workspace`, clippy, fmt. A 10 MB block through the stream link in under 50 reads with no spare room; `--probe` of the mock SCPI scope over TCP. "% seen" in the pill on the scope with the strip hidden: 6.9 % at 200 µs/div, 34 captures a second, as the strip says | Pass |
+| 2026-12-08 | Run 63, period only where the gaps between rising edges agree: `cargo test --workspace`, clippy, fmt. Bench on the scope 165 of 167: the new "no period of serial data" read the tail of a message (two edges), fixed with a holdoff, then 3 of 3 alone; "auto ranging" ("quiet inputs" not at the finest range) failed, then passed 2 of 3 alone | Pass; "auto ranging" is flaky |
 | 2026-11-29 | `cargo clippy --all-targets`, `cargo fmt --check` | Clean |
 | 2026-11-29 | Demo CH1 rise time, 400 ns sample spacing, Average 16 | Bug confirmed: 649 ns against 320 ns without. After the fix: 336 ns |
 | 2026-11-29 | `cargo test`: 56 tests, including rise time and trigger position with averaging | Pass |
@@ -355,6 +356,53 @@ found: every capture drew the main window twice, each separate window was drawn 
 and the spectrogram rebuilt its whole picture. Drawing the traces does not dominate (8 %
 with the window alone), so no GPU shaders were written.
 
+### What a long record costs (run 63, 2026-12-08)
+Release build, AMD Ryzen 5 PRO 4650G, no scope, made-up sines; best of up to five runs.
+Timed again with `cargo test --release timing_of -- --ignored --nocapture` (core:
+`acquisition/timing.rs`; window: `app/screen.rs`). "Few" is 10 periods in the record,
+"many" a period of 100 samples. Milliseconds; both channels where a step says so, and
+5,000 samples is what the VDS1022 gives:
+
+| Step | 5k | 1M few | 1M many | 10M few | 10M many |
+|---|---|---|---|---|---|
+| Codes to volts (`values`, both) | <0.01 | 0.9 | 0.9 | 48 | 48 |
+| the same into buffers used again | <0.01 | 0.9 | 0.9 | 9 | 9 |
+| A copy of the volts (both) | <0.01 | 0.6 | 0.6 | 44 | 44 |
+| `make_frame`, no filter (with that copy) | 0.01 | 1.4 | 1.4 | 52 | 53 |
+| `make_frame`, low-pass | 0.06 | 16 | 11 | 185 | 186 |
+| `make_frame`, band-pass | 0.08 | 25 | 17 | 248 | 245 |
+| `make_frame`, high resolution | 0.03 | 15 | 15 | 186 | 179 |
+| `make_frame`, average of 16 | 0.05 | 13 | 13 | not averaged | 275 |
+| Software trigger (runt), one channel | 0.01 | 1.6 | 1.7 | 17 | 18 |
+| Onto the timeline (both) | 0.04 | 9 | 9 | 105 | 101 |
+| `levels::find`, one channel | 0.04 | 9 | 9 | 88 | 88 |
+| Measurements, one channel | 0.14 | 28 | 66 | 278 | 4,200 |
+| Analysis (both, with phase and delay) | 0.6 | 121 | 377 | 1,207 | 27,000 |
+| of it the phase | 0.02 | 4 | 108 | 40 | 10,500 |
+| of it the delay | 0.3 | 60 | 137 | 600 | 8,500 |
+| Trace points, one channel, 1000 pixels | 0.02 | 1.1 | 1.1 | 10 | 11 |
+| Persistence: cells of a trace | 0.03 | 0.03 | 0.03 | 0.03 | 0.03 |
+| Persistence: counting in and out | 0.02-0.06 | 0.02 | 0.5 | 0.02 | 0.5 |
+
+("Not averaged": the noise on so slow an edge put the trigger outside its window.)
+
+What follows from them:
+- **At 5,000 samples nothing matters**: all of a capture's work is under 1 ms.
+- **The analysis is by far the slowest, and it runs in the window's thread**
+  (`OscApp::analyze`). Two loops in `measure.rs` grow with the square of the number of
+  edges (`mean_width`, and the nearest edge in `phase`), and `delay` measures both
+  channels again. This comes before anything else for a deep-memory scope.
+- **Raw-codes `Frame`: not for speed.** The conversion is 48 ms of a 10M capture whose
+  filters cost 180-250 ms and whose analysis seconds. What it would still give is
+  memory: 80 MB of volts for two channels against 40 MB of codes (`i16`; 20 MB as bytes) for
+  every capture kept.
+- **Buffer pool: small, later.** At 10M, 39 of the 48 ms of a conversion are the system
+  giving fresh memory; at 1M buffers are already used again. Worth doing with a
+  multi-million record, not before.
+- **Difference-array persistence fill: no.** 0.5 ms at the very worst, and bounded by
+  the screen's cells, not by the record.
+- Not timed: the spectrum, math traces, decoders and the transfer from the instrument.
+
 ## Looked at in screenshots (demo signal)
 
 Measurement table with statistics, math division, averaging, low-pass, zoom, spectrum
@@ -500,6 +548,13 @@ not wait for it.
 ## Your tests
 
 <!-- added per feature below -->
+
+### No period of an unsteady signal (run 63, 2026-12-08)
+Tried: automated tests, bench "no period of serial data", auto set simulated on serial
+data, bursts and two tones. Still to do by hand:
+- [ ] A noisy or weak signal from a real circuit: the frequency is there when the trace
+      looks steady, and does not blink in and out
+- [ ] Auto set on a serial line: a timebase that shows the data, "Set up for the signal"
 
 ### Auto ranging (run 62, first part, 2026-12-08)
 Tried: automated tests with simulated captures (position kept, a turned-down signal

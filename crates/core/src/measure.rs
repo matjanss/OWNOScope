@@ -18,8 +18,12 @@ pub struct ChanMeas {
     /// Flat high and low levels of a pulse; the extremes for other shapes.
     pub top: f64,
     pub base: f64,
+    /// Only of a signal that repeats steadily (`steady`).
     pub freq: Option<f64>,
     pub period: Option<f64>,
+    /// The average time from one rising edge to the next, steady or not. None with
+    /// fewer than two of them.
+    pub spacing: Option<f64>,
     pub duty: Option<f64>,
     pub pos_width: Option<f64>,
     pub neg_width: Option<f64>,
@@ -270,8 +274,9 @@ pub fn measure_pairs(d: &[f32], t0: f64, dt: f64, min_swing: f64, pairs: bool) -
         if up.len() >= 2 {
             let p = (up[up.len() - 1] - up[0]) / (up.len() - 1) as f64;
             if p > 0.0 {
-                m.period = Some(p);
-                m.freq = Some(1.0 / p);
+                m.spacing = Some(p);
+                m.period = steady(&up, dt).then_some(p);
+                m.freq = m.period.map(|p| 1.0 / p);
             }
         }
         m.pos_width = mean_width(&up, &down);
@@ -282,7 +287,7 @@ pub fn measure_pairs(d: &[f32], t0: f64, dt: f64, min_swing: f64, pairs: bool) -
             let lo = m.base + 0.1 * amp;
             let hi = m.base + 0.9 * amp;
             // 10 % .. 90 % of the first complete edge in each direction.
-            let limit = m.period.map(|p| p / 2.0);
+            let limit = m.spacing.map(|p| p / 2.0);
             m.rise = transition(d, t0, dt, [lo, hi], hyst * 0.5, Slope::Rising, limit);
             m.fall = transition(d, t0, dt, [hi, lo], hyst * 0.5, Slope::Falling, limit);
             m.overshoot = Some(((m.vmax - m.top) / amp).max(0.0));
@@ -290,6 +295,18 @@ pub fn measure_pairs(d: &[f32], t0: f64, dt: f64, min_swing: f64, pairs: bool) -
         }
     }
     Some(m)
+}
+
+/// How far the longest gap between edges may exceed the shortest, besides a sample.
+const UNSTEADY: f64 = 1.3;
+
+/// Whether the gaps between edges agree well enough for their average to be a period:
+/// noise, mixed tones, bursts and serial data have none. One gap, from two edges, has
+/// nothing to disagree with.
+fn steady(edges: &[f64], dt: f64) -> bool {
+    let gaps = edges.windows(2).map(|w| w[1] - w[0]);
+    let (low, high) = gaps.fold((f64::INFINITY, 0.0f64), |(low, high), g| (low.min(g), high.max(g)));
+    high <= low * UNSTEADY + dt
 }
 
 /// Time from crossing `levels[0]` to the following crossing of `levels[1]`.
@@ -523,7 +540,7 @@ mod tests {
     fn peak_pairs_at_an_edge_are_not_two_more_edges() {
         let d = peak_square();
         let wrong = super::measure(&d, 0.0, 1.0, 0.1).unwrap();
-        assert!((wrong.period.unwrap() - 500.0).abs() > 50.0, "the test signal shows the fault");
+        assert!((wrong.spacing.unwrap() - 500.0).abs() > 50.0, "the test signal shows the fault");
         let m = super::measure_pairs(&d, 0.0, 1.0, 0.1, true).unwrap();
         assert!((m.period.unwrap() - 500.0).abs() < 0.5, "{:?}", m.period);
         assert!((m.duty.unwrap() - 0.3).abs() < 0.005, "{:?}", m.duty);
@@ -585,6 +602,32 @@ mod tests {
         let m = measure(&d, 0.0, DT, 0.1).unwrap();
         assert!((m.rise.unwrap() - 80.0 * DT).abs() < DT * 0.01);
         assert!(m.freq.is_none());
+    }
+
+    #[test]
+    fn no_period_where_the_gaps_between_edges_disagree() {
+        // Pulses of 10 samples starting at these places.
+        let pulses = |starts: &[usize]| {
+            let mut d = vec![0.0f32; 1000];
+            for &at in starts {
+                d[at..at + 10].fill(1.0);
+            }
+            measure(&d, 0.0, 1.0, 0.1).unwrap()
+        };
+        let steady = pulses(&[100, 200, 301, 400]);
+        assert!((steady.period.unwrap() - 100.0).abs() < 1.0 && steady.duty.is_some(), "{steady:?}");
+        // A glitch, a missing pulse and a burst: the average is still known.
+        for starts in [&[100, 200, 230, 300, 400][..], &[100, 200, 400, 500], &[100, 130, 160, 700, 730]] {
+            let m = pulses(starts);
+            assert!(m.period.is_none() && m.freq.is_none() && m.duty.is_none(), "{starts:?}: {m:?}");
+            assert!(m.spacing.is_some() && m.pos_width.is_some(), "{starts:?}: {m:?}");
+        }
+        // Two edges are one gap.
+        assert!((pulses(&[100, 600]).period.unwrap() - 500.0).abs() < 1e-6);
+        assert!(pulses(&[100]).spacing.is_none());
+        // Few samples a period: a sample more or less is not unsteadiness.
+        let fast: Vec<f32> = (0..1000).map(|i| (i as f32 / 3.3 * std::f32::consts::TAU).sin()).collect();
+        assert!(measure(&fast, 0.0, 1.0, 0.1).unwrap().period.is_some());
     }
 
     #[test]

@@ -16,7 +16,7 @@ see below).
 
 | Reading | Meaning |
 | --- | --- |
-| Frequency, Period | From the rising edges through the middle of the signal, averaged over the screen |
+| Frequency, Period | From the rising edges through the middle of the signal, averaged over the screen; only where the signal [repeats steadily](#when-there-is-no-frequency) |
 | Vpp | Highest minus lowest value (peak to peak) |
 | Max, Min | The extremes |
 | Mean | Average value: the DC part |
@@ -38,12 +38,25 @@ see below).
   times.
 - **Show the right number of periods.** Frequency and period need at least two rising
   edges on screen; a few periods give good values. With hundreds, edge times become
-  coarse, because the samples are far apart compared with an edge.
+  coarse, because the samples are far apart compared with an edge. With less than a
+  period on screen, the frequency is the one the scope counts itself.
 - **Rise and fall times** need a timebase fast enough that the edge spans several
   samples.
 - **Watch for OVERLOAD.** A clipped signal gives wrong readings.
 - For a frequency with more digits, use the
   [frequency counter](#frequency-counter).
+
+### When there is no frequency
+
+With three or more rising edges on screen, the longest time from one to the next must
+not exceed 1.3 times the shortest (a sample more is allowed). Otherwise there is no
+frequency or period, and so no duty cycle, phase or power factor either: noise, two
+tones of similar size, bursts and serial data have no one period, and an average of
+their gaps would only look like one. A single glitch or a missing pulse in a square
+wave does the same. The +Width and −Width readings stay.
+
+[Auto set](acquisition.md#auto-set) still picks a timebase for such signals, from the average
+time between edges.
 
 ## Statistics
 

@@ -34,6 +34,8 @@ mod live;
 mod session;
 #[cfg(test)]
 mod sessions;
+#[cfg(test)]
+mod timing;
 
 use api::Hub;
 pub use api::{Change, Command, Core, Event, Store, Subscription};

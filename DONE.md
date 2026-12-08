@@ -3,6 +3,21 @@
 Finished runs and items, moved here from [TODO.md](TODO.md), which explains the tags.
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 
+## Run 63: before phase 7 (2026-12-08, branch `feature/run63`)
+- [x] **What a long record costs**, timed at 5k, 1M and 10M samples without a scope
+      (TESTPLAN.md has the figures; `cargo test --release timing_of -- --ignored
+      --nocapture`). Nothing matters at 5,000 samples. At depth the analysis is by far
+      the slowest (27 s at worst: two loops grow with the square of the edge count) and
+      comes first in the Backlog. The raw-codes `Frame` and the difference-array fill
+      are not worth it for speed; a buffer pool only with multi-million records.
+- [x] **No period where the gaps between rising edges disagree** (`measure.rs`,
+      `steady`): the longest at most 1.3 × the shortest and a sample. Agreed with the
+      user: two edges still give a reading; one glitch or missing pulse removes it; the
+      scope's counter fills in only with fewer than two edges; auto set goes on using the
+      average (`ChanMeas::spacing`): gated, it mostly gave up on serial data in a
+      simulation. Duty, phase and power factor go with the period. Bench "no period of
+      serial data".
+
 ## Run 62, the rest (2026-12-08, branch `feature/run62-rest`)
 - [x] **The stream link's `receive()`** (`crates/instruments/src/link/stream.rs`): reads
       straight into the message's buffer, from 4 KB up to 256 KB a read (was a 4 KB

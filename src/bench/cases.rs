@@ -2032,6 +2032,24 @@ fn zoom_spectrum(rig: &mut Rig) -> Check {
     Ok(format!("{hz} Hz found within {worst:.2} Hz, bins 25 Hz apart"))
 }
 
+/// Serial data has no period: no frequency from the samples, nor from the scope's
+/// counter.
+fn no_period_of_data(rig: &mut Rig) -> Check {
+    rig.signal(&["clear", "uart 1 9600 8N1 48 65 6c 6c 6f", "run period=20ms"])?;
+    let mut s = base(500e-6);
+    // Held off past the message, so that every capture begins where it does: of its end
+    // alone, two edges, a period would be read.
+    (s.trigger.slope, s.trigger.mode, s.hpos, s.trigger.holdoff) = (Slope::Falling, TrigMode::Normal, 0.05, 10e-3);
+    let all = analyses(&rig.capture(s, CAPTURES)?);
+    for m in all.iter().map(|a| a.meas[0].ok_or("no CH1")) {
+        let m = m?;
+        if m.freq.is_some() || m.duty.is_some() || m.spacing.is_none() {
+            return Err(format!("frequency {:?}, duty {:?}, edge spacing {:?}", m.freq, m.duty, m.spacing));
+        }
+    }
+    Ok(format!("no frequency in {} captures", all.len()))
+}
+
 /// The eye of a serial line: its bit rate is recovered and the eye is open.
 fn eye_diagram(rig: &mut Rig) -> Check {
     let words: Vec<String> = (0..60u32).map(|i| format!("{:x}", (i * 97 + 0x35) % 256)).collect();
@@ -3322,6 +3340,7 @@ pub(super) fn all() -> Vec<Case> {
     cases.push(case("linear spectrum", linear_spectrum));
     cases.push(case("averaging", averaging));
     cases.push(case("uart wrong settings", serial_wrong_settings));
+    cases.push(case("no period of serial data", no_period_of_data));
     cases.push(case("saved capture", saved_capture));
     for hz in [2.0, 50.0, 1e3, 100e3, 1e6, 10e6] {
         cases.push(case(format!("auto set {hz} Hz"), move |rig| auto_set(rig, 0, hz)));
