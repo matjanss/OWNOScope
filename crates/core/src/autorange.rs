@@ -6,7 +6,7 @@ use std::collections::VecDeque;
 use std::time::Duration;
 
 use crate::acquisition::Frame;
-use crate::settings::{COUNTS_PER_DIV, Coupling, Settings, TrigKind, VDIV, VDIVS};
+use crate::settings::{COUNTS_PER_DIV, ChannelSettings, Coupling, Settings, TrigKind, VDIV, VDIVS};
 
 /// Which of the settings follow the signal.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -62,7 +62,7 @@ const REACH: f64 = EDGE - 0.18;
 const KNOB: f64 = 4.0;
 
 /// The extremes of each capture of a channel over the last `SMALL_FOR` seconds, since
-/// its range or position last changed.
+/// its range last changed.
 #[derive(Clone, Default)]
 struct Seen {
     since: Duration,
@@ -433,11 +433,12 @@ impl AutoRange {
             let ranges = self.settings.is_some_and(|(s, _)| s.ch != current.ch);
             self.skip = if ranges { SKIP } else { 0 };
             self.changed = ranges;
-            // What a channel has been seen to do holds only for its own range and
-            // position, and for the timebase; not for the level or the other channel.
+            // What a channel has been seen to do, in volts, holds for its own range and
+            // the timebase; the position, the level and the other channel leave it be.
             if let Some((before, _)) = self.settings {
                 for c in 0..2 {
-                    if (before.ch[c] != current.ch[c] || before.tdiv_idx != current.tdiv_idx)
+                    let moved = ChannelSettings { offset_div: before.ch[c].offset_div, ..current.ch[c] };
+                    if (before.ch[c] != moved || before.tdiv_idx != current.tdiv_idx)
                         && let Some(state) = &mut self.channels[c]
                     {
                         state.seen = Seen::default();
@@ -572,6 +573,25 @@ mod tests {
         s.ch[0].vdiv_idx = 7;
         assert_eq!(settle(s, RANGES, 0.0, 3.3).1, 0);
         assert_eq!(settle(s, Follow::default(), -20.0, 20.0).1, 0);
+    }
+
+    /// What was measured in volts still holds after only the position moved.
+    #[test]
+    fn a_moved_position_does_not_start_the_wait_again() {
+        let mut s = Settings::default();
+        (s.ch[0].vdiv_idx, s.ch[0].offset_div) = (2, -2.0); // 20 mV/div
+        let mut auto = AutoRange::default();
+        for n in 0..60u64 {
+            if n == 30 {
+                s.ch[0].offset_div = -1.8;
+            }
+            let now = Duration::from_millis(100 + n * 30);
+            if let Some(next) = auto.frame(&capture(&s, -0.022, 0.018), &s, RANGES, now) {
+                s = next;
+            }
+        }
+        // 40 mV is two divisions: finer 1.2 s after the start, not after the move.
+        assert_eq!(s.ch[0].vdiv_idx, 1);
     }
 
     #[test]
