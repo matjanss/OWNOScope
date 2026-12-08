@@ -43,11 +43,26 @@ Runs 43 to 57 (the layered rebuild, phases 0 to 6) are done (DONE.md), and so ar
 58 to 61. Phase 7 waits for a second scope (ARCHITECTURE.md). `multi` went into `main`
 on 2026-12-07 and release 0.6.0 followed (2026-12-08).
 
-No run is planned: the next one is picked from the **Backlog**. (Run 62, picked on
-2026-12-08, is done. Left in the Backlog on purpose then: the raw-codes `Frame`
-(foundational but large, touches every consumer: its own run, before a deep-memory
-driver), the steadiness gate of the period (changes readings: discuss), and everything
-that needs another scope, a machine or a decision first.)
+(Run 62, picked on 2026-12-08, is done.) After run 63 no run is planned until the
+second scope is on the bench ("The second scope" below).
+
+### Run 63: before phase 7 (SW; picked 2026-12-08)
+- [ ] Time what a long record costs: 1M and 10M samples a channel through the conversion
+      from codes to volts (`values()` in `crates/core/src/acquisition/engine.rs`),
+      filters and the software trigger (`make_frame`), the measurements, the persistence
+      fill and the trace's points (`trace_points`), each step timed in a release build,
+      without a scope. Write the figures to TESTPLAN.md and from them say whether the
+      raw-codes `Frame`, the buffer pool or the difference-array fill (Backlog) is worth
+      building, or something else is slower. Build none of them in this run
+- [ ] Steadiness gate for the period (`crates/core/src/measure.rs`): no period or
+      frequency where the gaps between edges disagree. **Agree the rule first**, as it
+      changes readings. Starting point: at least 3 rising edges and
+      `max_gap <= min_gap * 1.3 + 1` samples. To settle: a slow signal with only two
+      edges on screen (one period would no longer be read), and bursts or serial data.
+      Check what auto set (`autoset.rs`'s `Phase::Search` picks the timebase from this
+      period) and the bench make of it. From dekajoule's OOS review (`periodic()`; see
+      the reference section below): today two edges are enough and the gaps are only
+      averaged, so noise, mixed tones or a burst still give a plausible period
 
 ## Blocked
 Not to be built, and not part of "the next run", until the user says there is a valid
@@ -119,18 +134,6 @@ everything downstream (`Frame`, measure, decode, export) is built on top of them
 
 ### Ideas from dekajoule's OOS (code review, 2026-12-07; see "Reference: dekajoule's
 OOS" near the end of this file)
-- [ ] SW: `crates/core/src/measure.rs`'s period/frequency (built from `up.len() >= 2`
-      rising edges, then a plain average of their spacing) accepts a period from as
-      few as two edges and never checks that the gaps between edges actually agree
-      with each other. A noisy, jittery or genuinely non-periodic signal (two mixed
-      tones, a burst, a near-threshold amplitude) can still produce a plausible-
-      looking averaged period. OOS's equivalent (`periodic()`, `oos-ui`'s
-      `wave/levels.rs`) requires at least 3 edges and rejects the reading unless
-      `max_gap <= min_gap * 1.3 + 1`. The same kind of steadiness gate here would make
-      `autoset.rs`'s `Phase::Search` (which reads this same period to pick a
-      timebase) less likely to lock onto a bogus one, and would make the
-      frequency/period/duty-cycle readouts elsewhere in the app more honest about
-      when they do not actually know the period
 - [ ] SW, **priority raised** (see "Performance for deep memory and networked
       scopes" above): `crates/core/src/persistence.rs`'s `Raster::count()` walks
       every row a span covers to add or remove a hit (`for row in s.low..=s.high`),
