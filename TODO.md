@@ -54,7 +54,11 @@ second scope is on the bench ("The second scope" below).
       without a scope. Write the figures to TESTPLAN.md and from them say whether the
       raw-codes `Frame`, the buffer pool or the difference-array fill (Backlog) is worth
       building, or something else is slower. Build none of them in this run
-- [ ] Steadiness gate for the period (`crates/core/src/measure.rs`): no period or
+- [ ] Steadiness gate for the period. **Built on `feature/run63`, agreed 2026-12-08:**
+      two edges still read, the strict rule, the scope's counter only with too few
+      edges. **Open:** whether auto set keeps the average (`ChanMeas::spacing`, as built
+      and recommended; gated, it mostly gives up on serial data) or takes the gated
+      period. Then tick, move the run to DONE.md and merge. The item as picked: (`crates/core/src/measure.rs`): no period or
       frequency where the gaps between edges disagree. **Agree the rule first**, as it
       changes readings. Starting point: at least 3 rising edges and
       `max_gap <= min_gap * 1.3 + 1` samples. To settle: a slow signal with only two
