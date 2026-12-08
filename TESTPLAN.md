@@ -399,8 +399,10 @@ What follows from them:
 - **Buffer pool: small, later.** At 10M, 39 of the 48 ms of a conversion are the system
   giving fresh memory; at 1M buffers are already used again. Worth doing with a
   multi-million record, not before.
-- **Difference-array persistence fill: no.** 0.5 ms at the very worst, and bounded by
-  the screen's cells, not by the record.
+- **Difference-array persistence fill: little to gain here.** 0.5 ms at the very worst,
+  and bounded by the screen's cells, not by the record. Kept in TODO.md all the same,
+  with the narrow-window trigger search (not timed by itself): neither has been tried
+  with a real scope (user, 2026-12-08).
 - Not timed: the spectrum, math traces, decoders and the transfer from the instrument.
 
 ## Looked at in screenshots (demo signal)

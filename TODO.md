@@ -43,8 +43,25 @@ Runs 43 to 57 (the layered rebuild, phases 0 to 6) are done (DONE.md), and so ar
 58 to 61. Phase 7 waits for a second scope (ARCHITECTURE.md). `multi` went into `main`
 on 2026-12-07 and release 0.6.0 followed (2026-12-08).
 
-(Runs 62 and 63, picked on 2026-12-08, are done.) No run is planned until the second
-scope is on the bench ("The second scope" below).
+(Runs 62 and 63, picked on 2026-12-08, are done.) After run 64 no run is planned until
+the second scope is on the bench ("The second scope" below).
+
+### Run 64: the analysis and filters of long records (SW; picked 2026-12-08)
+Run 63 found the analysis by far the slowest step at depth: 121 ms at 1M samples with
+few edges, 27 s at 10M with 100,000 periods (TESTPLAN.md, "What a long record costs").
+No scope is needed to build it; bench afterwards. Readings and filtered samples must
+not change; time before and after with `cargo test --release timing_of -- --ignored
+--nocapture`, and write the new figures beside the old.
+- [ ] `crates/core/src/measure.rs`: `mean_width` and the nearest edge in `phase` search
+      an edge list from its start for every edge, so they grow with the square of the
+      edge count: walk the two lists together
+- [ ] `delay` measures both channels again: hand it what `analyze` already has
+- [ ] Filters and high resolution in `make_frame` (`crates/core/src/acquisition.rs`,
+      `filter`; `processing.rs`), in the capture thread: 180-250 ms at 10M samples a
+      channel, 15-25 ms at 1M. The same results as before
+- [ ] `analyze` runs in the window's thread (`OscApp::analyze`, `src/app/mod.rs`). Time
+      it again after the items above and say whether moving it out is still worth it;
+      discuss before building that
 
 ## Blocked
 Not to be built, and not part of "the next run", until the user says there is a valid
@@ -60,63 +77,27 @@ spoil the factory values.
 ## Backlog
 Not in a run. The user picks from here (2026-12-04).
 
-### Performance for deep memory and networked scopes (discussed 2026-12-07; not placed
-in a run; towards an "industrial spec" the open system in ARCHITECTURE.md's phase 7
-should be built on, not a quick fix)
-Everything below assumes records stay near the VDS1022's 5100-sample ceiling. Phase 7
-of [ARCHITECTURE.md](ARCHITECTURE.md) opens the door to other makes of scope — 16-bit,
-500 MHz-to-GHz, deep memory into the millions of points, reached over USB/LAN. Two
-things in today's code would become the actual bottleneck at that scale, not the UI or
-the DSP (the on-screen rendering already decimates to screen width regardless of record
-length: `src/app/screen.rs`'s `trace_points`, min/max per pixel column when dense).
-Both are foundational — worth doing before a deep-memory driver is written, since
-everything downstream (`Frame`, measure, decode, export) is built on top of them.
+### Deep memory: the raw-codes `Frame` (discussed 2026-12-07, timed in run 63; waits for
+the second scope)
+Phase 7 of [ARCHITECTURE.md](ARCHITECTURE.md) opens the door to scopes with millions of
+points. Run 63 timed what that costs (TESTPLAN.md, "What a long record costs"): the
+analysis and the filters come first (run 64), not the conversion from codes to volts.
+The second scope will show how deep records really are.
 
-Timed in run 63 (TESTPLAN.md, "What a long record costs"): the conversion is not what
-costs most. The analysis comes first, then these:
-- [ ] **First for deep memory.** `crates/core/src/measure.rs`: `mean_width` and `phase`
-      search an edge list from its start for every edge (27 s for the analysis of 10M
-      samples with 100,000 periods): walk the two lists together. `delay` measures both
-      channels again; hand it what `analyze` has. And `analyze` runs in the window's
-      thread (`src/app/mod.rs`)
-- [ ] Filters and high resolution in `make_frame` (180-250 ms at 10M, in the capture
-      thread)
-- Not worth it for speed (run 63): the raw-codes `Frame` below (memory is still a
-  reason), the difference-array fill. A buffer pool: small, with multi-million records
+- [ ] Keep the codes on `Frame` and convert where volts are needed, **for memory**, not
+      speed (the conversion is 48 ms of a 10M capture). Today `values()`
+      (`crates/core/src/acquisition/engine.rs`) turns the whole record into
+      `Frame.ch: [Option<Vec<f32>>; 2]`, 80 MB for two channels of 10M against 40 MB of
+      codes, for every capture kept. `Samples { raw: Vec<i16>, volts_per_step,
+      volts_at_zero }` (`crates/instruments/src/scope.rs`) is already generic: keep it
+      and the scale on `Frame`, with a `Frame::volts_in(c, range)` for those that need
+      volts (`trace_points` knows its range already). Touches every consumer: a run of
+      its own. As in dekajoule's `codes.rs`/`columns.rs` and scopehal's
+      `AcceleratorBuffer` (see the references below)
+- [ ] With it, if records are several million points: buffers used again from a small
+      pool (as scopehal's `WaveformPool`). A fresh 10M conversion is 48 ms, 9 ms into a
+      buffer used again; at 1M the allocator already does this
 
-- [ ] Foundational, for memory (speed measured in run 63: not first). `crates/core/src/acquisition/engine.rs:132`
-      converts the *entire* record from raw codes to volts
-      (`d.raw.iter().map(|&x| ((x as f64 * d.volts_per_step + d.volts_at_zero) *
-      scale) as f32).collect()`) on every single capture, unconditionally, into
-      `Frame.ch: [Option<Vec<f32>>; 2]` — the shared contract every consumer
-      (`trace_points`, `measure`, `decode`, `export`, …) treats as the full picture.
-      At 5100 samples this is free. At the depths real benches have (hundreds of
-      thousands of points routine, multi-million common, some instruments go into the
-      tens of millions), converting the whole thing on every capture when
-      `trace_points` alone already knows the exact range it needs
-      (`f.range(tl, right, d.len())`) before touching any data becomes the dominant
-      per-capture cost — paid in full even when the view is zoomed into a sliver of
-      the record. The instrument-side type is already in good shape for this:
-      `Samples { raw: Vec<i16>, volts_per_step, volts_at_zero }` in
-      `crates/instruments/src/scope.rs` is already a generic 16-bit linear-ADC model,
-      not VDS1022-specific, so a 16-bit instrument slots into it with no change
-      there. The fix is downstream: keep `raw` and the scale on `Frame` instead of
-      converting it away immediately, and give the few places that need actual volts
-      a `Frame::volts_in(c, range)` that converts only the asked-for range. The same
-      "stay in raw codes, convert at the edge" shape as dekajoule's `codes.rs`/
-      `columns.rs` (seen in the earlier review), reached independently here from the
-      deep-memory angle rather than the rendering angle. A wider look across the
-      field (2026-12-07) confirms the shape rather than changing it: ngscopeclient's
-      `scopehal` solves the same problem with `AcceleratorBuffer<T>`, a buffer that
-      tracks "CPU copy is stale"/"GPU copy is stale" flags separately and only
-      converts or copies when something actually asks for that side — `volts_in` is
-      the same idea without the GPU half. Worth going one step further while this is
-      being built: their captured waveforms also come from a `WaveformPool` rather
-      than a fresh allocation per capture (`FreeWaveformPools` to let one go); at
-      today's 5100 samples a fresh `Vec<f32>` per channel per capture costs nothing,
-      but at deep memory and high capture rates it's allocator churn worth avoiding
-      the same way — have `volts_in` write into a buffer handed back by a small pool
-      instead of a fresh `Vec` every time.
 - [ ] Priority raised from the review below, for the same reason: the persistence
       raster's `for row in s.low..=s.high` fill (next item down) and a full-record
       edge search for trigger refinement (not yet in `softtrig.rs` — check whether a
@@ -125,11 +106,13 @@ costs most. The analysis comes first, then these:
       both scale with record length and capture rate. Both stay "nice to have" at
       5100 samples; both become real costs at deep memory, for the same reason as the
       two items above.
+      Run 63, without a scope: the fill as below; the narrow window was not timed by
+      itself (`make_frame` without filters is 52 ms at 10M, most of it the timing test's
+      copy). **Not tried with a real scope** (user, 2026-12-08: keep it)
 
 ### Ideas from dekajoule's OOS (code review, 2026-12-07; see "Reference: dekajoule's
 OOS" near the end of this file)
-- [ ] SW, **priority raised** (see "Performance for deep memory and networked
-      scopes" above): `crates/core/src/persistence.rs`'s `Raster::count()` walks
+- [ ] SW, **priority raised** (see "Deep memory" above): `crates/core/src/persistence.rs`'s `Raster::count()` walks
       every row a span covers to add or remove a hit (`for row in s.low..=s.high`),
       up to 400 writes for one column of one capture with a steep (near-full-height)
       edge. OOS's renderer (`dsp/src/columns/fold.rs`) uses a difference-array trick
@@ -138,7 +121,9 @@ OOS" near the end of this file)
       then do one cumulative-sum sweep per column to get the actual pixel counts.
       Worth adopting for `Raster::count`/`expire` if persistence or colour-grading
       ever shows a real cost at high capture rates; not urgent at today's 5000-sample
-      record depth and capture rates, but a clean, self-contained change
+      record depth and capture rates, but a clean, self-contained change.
+      Run 63, without a scope: 0.5 ms at worst for one capture of one channel on made-up
+      sines; **not tried with a real scope** (user, 2026-12-08: keep it)
 
 ### Equivalent-time folding (idea, not placed in a run; discuss first, 2026-12-07) —
 **high priority among the OOS ideas**
