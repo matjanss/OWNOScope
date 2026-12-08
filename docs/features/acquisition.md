@@ -235,6 +235,14 @@ A single spike changes nothing.
   back above 40 mV. A channel that has had none for 1.2 s goes once to the finest range at which
   its noise or pickup stays on screen **where your position puts it**, and stays there:
   without a signal the position is never moved, so a signal comes back where it was.
+- **Coarse ranges.** There the converter's steps are so large that noise can look like a
+  small signal. Auto range then takes a closer look at a finer range or two first, leaving
+  the position where it is, before it treats what it finds as a signal.
+- **What is on screen counts.** At a fast timebase a capture of mains hum or another slow
+  signal shows only part of its period, and if the trigger falls on the same part every
+  time, that part is what is followed. A slower timebase shows all of it.
+- **Near the limits** (a swing about 30 mV, or one that would be just five divisions) it
+  may take an extra step, or once in a while more than 3 s.
 - **Slow signals.** A signal is followed properly from about 1 Hz up. A slower one may be
   zoomed in and widened again: set its range by hand. In roll mode (500 ms/div and
   slower) auto range does nothing.

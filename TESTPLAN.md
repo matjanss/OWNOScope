@@ -25,6 +25,7 @@ and those that need you, the scope and some signals (section "Your tests").
 | 2026-12-08 | Run 62, the rest: `cargo test --workspace`, clippy, fmt. A 10 MB block through the stream link in under 50 reads with no spare room; `--probe` of the mock SCPI scope over TCP. "% seen" in the pill on the scope with the strip hidden: 6.9 % at 200 µs/div, 34 captures a second, as the strip says | Pass |
 | 2026-12-08 | Run 63, period only where the gaps between rising edges agree: `cargo test --workspace`, clippy, fmt. Bench on the scope 165 of 167: the new "no period of serial data" read the tail of a message (two edges), fixed with a holdoff, then 3 of 3 alone; "auto ranging" ("quiet inputs" not at the finest range) failed, then passed 2 of 3 alone | Pass; "auto ranging" is flaky |
 | 2026-12-08 | Run 64, analysis and filters of long records: `cargo test --workspace`, clippy, fmt; the new loops compared with the old ones in tests. Bench on the scope 166 of 167: "auto ranging" ("quiet inputs") failed, and then in all of 8 runs alone; `main`, built without run 64, failed it the same way in 3 of 4 (ranges [7, 7] or [0, 2]). Old and new `levels::find`, which auto ranging calls, gave the same on 200,000 made-up records | Pass; "auto ranging" fails with or without this run |
+| 2026-12-08 | Run 65, auto ranging: `cargo test --workspace`, clippy, fmt. On the scope the eight "auto ranging" cases 20 times in a row (160 of 160), then the whole bench 174 of 174 in 789 s. Details under "Run 65: the results" | Pass |
 | 2026-11-29 | `cargo clippy --all-targets`, `cargo fmt --check` | Clean |
 | 2026-11-29 | Demo CH1 rise time, 400 ns sample spacing, Average 16 | Bug confirmed: 649 ns against 320 ns without. After the fix: 336 ns |
 | 2026-11-29 | `cargo test`: 56 tests, including rise time and trigger position with averaging | Pass |
@@ -560,14 +561,37 @@ data, bursts and two tones. Still to do by hand:
       looks steady, and does not blink in and out
 - [ ] Auto set on a serial line: a timebase that shows the data, "Set up for the signal"
 
-### Auto ranging (run 62, first part, 2026-12-08)
-Tried: automated tests with simulated captures (position kept, a turned-down signal
-followed, the quiet channel once, faster widening); bench "auto ranging" with its new
-step, 4 of 4 passed. Still to do by hand:
-- [ ] A sine from a signal source turned down by hand, then up: the range follows soon,
-      the position does not wander, and the range after an overload is the same each time
-- [ ] The signal taken off an input: the finest range after about 3 s (more if the
-      input picks up more than 30 mV), and picking another range by hand is not undone
+### Auto ranging (run 65, 2026-12-08)
+Tried: simulated converter (`crates/core/src/autorange/sim.rs`), the eight
+`--bench "auto ranging"` cases with the generator's waves (results under "Run 65"). This
+replaces the checks of run 62. Still to do by hand, in the window:
+- [ ] **Auto** on, a signal from a real source turned down and up by hand: the range
+      follows within about 3 s, the position does not wander, no going back and forth
+- [ ] A probe really pulled off a circuit and put back (the generator can only let its pin
+      float, which the probe then holds quiet): one move to a fine range, position kept,
+      and the right range again on return
+- [ ] Mains hum on an open probe tip, at 200 µs/div and at 5 ms/div: it comes to rest
+- [ ] Turn volts/div, drag the position, drag the level, press Auto set: the matching
+      "Auto" or "Keep on the signal" switches off, and stays off
+- [ ] Stop and Run with Auto on: nothing changes if the signal has not
+- [ ] A slow signal (2 Hz), and a signal of a few tens of millivolts
+
+### Run 65: the results (2026-12-08, on the scope)
+Eight `--bench "auto ranging"` cases (about 227 s together), with the generator's `wave`,
+`ramp` and `float`: coarse, overload, steady, turned down, quiet, return, pickup,
+position and level. "Settled" there is: within 3 s, and nothing changes for 4 s after.
+- First 20-round attempt: stopped in round 15. "pickup" still changed after 3.3 s: a
+  closer look that clipped was no longer treated as a look. Fixed, with a test
+- Second attempt: stopped in round 12. "overload" took 4.2 s, CH2 going 1, 2, 1 V/div.
+  One odd capture had chosen the range (inferred from the log; the cause of the odd
+  capture, perhaps the other channel's relay, is not confirmed). Fixed, with a test
+- Third attempt: 20 of 20 rounds, 160 of 160 cases. Whole bench on the same program:
+  174 of 174 in 789 s
+- Simulated converter: every scenario passes with its fixed noise seed. With 30 other
+  seeds, under 1 % of starts settled later than 3 s or took one step back, all of them
+  mains pickup of 40 to 100 mV or a swing about the "no signal" value
+- Not tried: the window by hand ("Your tests", "Auto ranging")
+
 ### Run 65, step 2: why auto ranging does what it does (2026-12-08, on the scope)
 `OWNOSCOPE_AUTORANGE_LOG=1` makes the window and the bench say why, on standard error.
 Bench "auto ranging" alone: 1 of 8 passed. "Quiet inputs" failed at [7, 7] (5 runs,
@@ -1535,8 +1559,6 @@ not read. What is left is capturing such signals with this scope.
       shown?
 - [ ] Real signals: a runt from a loaded logic output, a window around a supply rail, a
       timeout on a sensor that stops.
-- [ ] "Auto range" and "Keep on the signal" in use: turn the knobs against them, unplug
-      and replug the probe, a slow signal (2 Hz), a signal of a few tens of millivolts.
 
 ### Automation and remote control (run 5)
 - [ ] Settings → remote control: tick it, change the port, tick "Let other computers

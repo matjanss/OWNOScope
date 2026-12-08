@@ -3,6 +3,32 @@
 Finished runs and items, moved here from [TODO.md](TODO.md), which explains the tags.
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 
+## Run 65: auto ranging, until it works (2026-12-08, branch `feature/run65`)
+The behaviour in numbers was agreed with the user and is in the manual ("Following the
+signal"): fixed numbers, no new settings. Results are in TESTPLAN.md ("Run 65: the
+results", and "step 2" for the causes found).
+- [x] Decisions recorded with their reasons (`OWNOSCOPE_AUTORANGE_LOG=1`)
+- [x] Simulated converter and its scenarios (`crates/core/src/autorange/sim.rs`)
+- [x] Generator commands `wave`, `ramp`, `float`
+- [x] The per-channel part of `autorange.rs` rebuilt; a range, position or level set by
+      hand, by auto set or remotely switches its following off
+- [x] The one "auto ranging" bench case split into eight: 20 rounds in a row, then the
+      whole bench, 174 of 174
+
+After step 2 the user asked for no more questions, so these were chosen without asking
+(the agreed limits are unchanged):
+- The rules are interlocked, so the fix is one rebuild, not one change per fault
+- A coarse range gets a closer look before noise there counts as a signal; settling
+  after a range change went from 0.3 to 0.15 s, with looks of 0.3 and 0.6 s, to stay
+  within 3 s
+- One capture far from the others does not choose the range
+- A unit test now allows up to three changes where it asked for exactly one (0.5 V seen
+  from 5 V/div, the closer look)
+- Bench: pickup is tried at 2 ms/div with 80 mV of hum; "turned down" uses 1.8 and
+  0.35 V and waits for AC coupling to settle
+- The manual names the limits: slow signals cut by a fast timebase, and swings near
+  30 mV or five divisions
+
 ## Run 64: the analysis and filters of long records (2026-12-08, branch `feature/run64`)
 Readings and filtered samples are as before; figures before and after are in
 TESTPLAN.md ("What a long record costs"). At 10M samples the analysis went from up to

@@ -183,7 +183,8 @@ workspace's root (`vds1022::blocks::data`).
 - `softtrig.rs` triggers made in software (the capture thread drops captures that do
   not match; in roll mode it gives the trigger places; its `tokens` are the decoded
   fields, shared with the search for decoded frames), `autorange.rs` ranges and level
-  that follow the signal
+  that follow the signal (the numbers are agreed: docs/features/acquisition.md,
+  "Following the signal"; `autorange/sim.rs` tests it against a simulated converter)
 - `selftest.rs` zero and noise of every range (a state machine like auto set)
 - `formula.rs` math expressions (`MathOp::Formula`, kept `Copy` in a fixed buffer),
   `picture.rs` SVG of a whole capture
@@ -267,11 +268,10 @@ commands over USB serial; commands in its README. In that folder: `pio test -e n
 - Uploaded and checked 2026-11-29; uploaded again 2026-11-30 with the `can`, `lin` and
   `onewire` commands, on 2026-12-03 with room for patterns of 4000 changes, and on
   2026-12-08 with `wave`, `ramp` and `float`.
-- `--bench` has 167 tests (about 10 min; all passed after runs 40 and 41 on 2026-12-05. Before that
-  161 of 162, "probe corners" failed once and passed alone. On 2026-12-04 one failure was the
-  "ps2" case's own expected text, fixed and passed alone). "scpi over tcp" (CH2 Vpp) and
-  "auto ranging" (also 2026-12-08, its quiet inputs, 2 of 4 runs; later that day most runs,
-on `main` too) are marginal.
+- `--bench` has 174 tests (about 13 min; all passed after run 65 on 2026-12-08).
+  "scpi over tcp" (CH2 Vpp) and "probe corners" are marginal. The eight "auto ranging"
+  cases passed 20 times in a row then: a failure of one is a fault to look into
+  (`--bench "auto ranging"` runs them alone; `OWNOSCOPE_AUTORANGE_LOG=1` says why).
   With a probe off the generator (once on the probe compensation output) the cases of
   that channel and the serial cases fail, and so do the Bode cases.
   If many cases read the other channel, the probes are swapped; if only fast squares
