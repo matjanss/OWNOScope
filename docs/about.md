@@ -90,6 +90,7 @@ reports are welcome in the [issue tracker](https://github.com/matjanss/OWNOScope
 | [3D spectrogram](features/spectrum.md#in-three-dimensions) | Seen with the demo signal and tried with simulated mouse input. Not yet with the scope, nor by hand |
 | [Updating](installation.md#updating) | Not yet from one real release to the next |
 | [Auto range](features/acquisition.md#following-the-signal): position kept, a turned-down signal followed, a quiet channel to its finest range, faster widening after overloads | Checked by automated tests with simulated captures; **not yet tried on the scope** |
+| [No frequency of an unsteady signal](features/measurements.md#when-there-is-no-frequency) | Automated tests; serial data with the scope and the test generator. Not yet with a noisy signal from a real circuit |
 | [Auto set's crosstalk switch](features/acquisition.md#crosstalk-between-the-channels) | Switching it off was checked by automated tests only |
 | [Modbus, NMEA, AT and MIDI messages](features/decoding.md#messages-modbus-nmea-at-midi) | Checked by automated tests; not yet captured with the scope, nor with a real device |
 | [Automatic thresholds](features/decoding.md#thresholds) with spikes | Checked on simulated signals only |

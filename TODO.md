@@ -43,30 +43,8 @@ Runs 43 to 57 (the layered rebuild, phases 0 to 6) are done (DONE.md), and so ar
 58 to 61. Phase 7 waits for a second scope (ARCHITECTURE.md). `multi` went into `main`
 on 2026-12-07 and release 0.6.0 followed (2026-12-08).
 
-(Run 62, picked on 2026-12-08, is done.) After run 63 no run is planned until the
-second scope is on the bench ("The second scope" below).
-
-### Run 63: before phase 7 (SW; picked 2026-12-08)
-- [x] Time what a long record costs: 1M and 10M samples a channel through the conversion
-      from codes to volts (`values()` in `crates/core/src/acquisition/engine.rs`),
-      filters and the software trigger (`make_frame`), the measurements, the persistence
-      fill and the trace's points (`trace_points`), each step timed in a release build,
-      without a scope. Write the figures to TESTPLAN.md and from them say whether the
-      raw-codes `Frame`, the buffer pool or the difference-array fill (Backlog) is worth
-      building, or something else is slower. Build none of them in this run
-- [ ] Steadiness gate for the period. **Built on `feature/run63`, agreed 2026-12-08:**
-      two edges still read, the strict rule, the scope's counter only with too few
-      edges. **Open:** whether auto set keeps the average (`ChanMeas::spacing`, as built
-      and recommended; gated, it mostly gives up on serial data) or takes the gated
-      period. Then tick, move the run to DONE.md and merge. The item as picked: (`crates/core/src/measure.rs`): no period or
-      frequency where the gaps between edges disagree. **Agree the rule first**, as it
-      changes readings. Starting point: at least 3 rising edges and
-      `max_gap <= min_gap * 1.3 + 1` samples. To settle: a slow signal with only two
-      edges on screen (one period would no longer be read), and bursts or serial data.
-      Check what auto set (`autoset.rs`'s `Phase::Search` picks the timebase from this
-      period) and the bench make of it. From dekajoule's OOS review (`periodic()`; see
-      the reference section below): today two edges are enough and the gaps are only
-      averaged, so noise, mixed tones or a burst still give a plausible period
+(Runs 62 and 63, picked on 2026-12-08, are done.) No run is planned until the second
+scope is on the bench ("The second scope" below).
 
 ## Blocked
 Not to be built, and not part of "the next run", until the user says there is a valid

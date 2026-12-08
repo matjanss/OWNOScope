@@ -549,6 +549,13 @@ not wait for it.
 
 <!-- added per feature below -->
 
+### No period of an unsteady signal (run 63, 2026-12-08)
+Tried: automated tests, bench "no period of serial data", auto set simulated on serial
+data, bursts and two tones. Still to do by hand:
+- [ ] A noisy or weak signal from a real circuit: the frequency is there when the trace
+      looks steady, and does not blink in and out
+- [ ] Auto set on a serial line: a timebase that shows the data, "Set up for the signal"
+
 ### Auto ranging (run 62, first part, 2026-12-08)
 Tried: automated tests with simulated captures (position kept, a turned-down signal
 followed, the quiet channel once, faster widening); bench "auto ranging" with its new
