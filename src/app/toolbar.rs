@@ -157,6 +157,10 @@ impl OscApp {
         }
     }
 
+    fn seen_words(&self) -> Option<String> {
+        self.seen_unsaid().map(|percent| fill(tr("{} % seen"), &[&format!("{percent:>3}")]))
+    }
+
     /// A pill with a dot and what the program is connected to, in the middle of the
     /// bar (at `middle`) where there is room, else in what is left of it.
     fn status_pill(&mut self, ui: &mut Ui, middle: f32) {
@@ -186,6 +190,7 @@ impl OscApp {
                     more.push(fill(tr("slow: {} s per capture"), &[&format!("{:>4.1}", self.capture_every)]));
                 } else {
                     more.push(format!("{:>2.0} fps", self.fps));
+                    more.extend(self.seen_words());
                 }
                 let model = info.split(" · ").next().unwrap_or(info).to_string();
                 if waiting && self.st().running {
@@ -211,7 +216,8 @@ impl OscApp {
                 (pal.trigger, tr("Looking for the scope… plug it in").into(), vec![], String::new())
             }
             _ if source == Some(SourceKind::Demo) || !self.st().source.scope_only() => {
-                let more = vec![format!("{:>2.0} fps", self.fps)];
+                let mut more = vec![format!("{:>2.0} fps", self.fps)];
+                more.extend(self.seen_words());
                 (pal.demo, tr("DEMO SIGNAL — no scope connected").into(), more, String::new())
             }
             _ => (pal.trigger, tr("Looking for the scope…").into(), vec![], String::new()),

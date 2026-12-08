@@ -2844,6 +2844,26 @@ mod tests {
         app.step_capture(-1);
         pass(&mut app);
         assert!(app.scroll.is_none());
+        // With no strip to say it, the status pill takes the share of the time seen:
+        // from the rate where nothing is kept, else from what the scrollback has.
+        app.fps = 20.0;
+        let f = app.frame.clone().unwrap();
+        let samples = f.ch.iter().flatten().map(Vec::len).max().unwrap();
+        let share = (20.0 * samples as f64 * f.dt).min(1.0) * 100.0;
+        let said: f64 = app.seen_unsaid().unwrap().parse().unwrap();
+        assert!((said - share).abs() <= 0.5, "{said} {share}");
+        app.set_keeping(timeline_bar::Keep::Captures);
+        app.s.parts.strip = true;
+        assert_eq!(app.seen_unsaid(), None);
+        app.s.parts.strip = false;
+        let started = Instant::now();
+        while app.seen_unsaid().is_none() {
+            assert!(started.elapsed().as_secs() < 20);
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            pass(&mut app);
+        }
+        app.s.settings.running = false;
+        assert_eq!(app.seen_unsaid(), None);
         app.close();
     }
 

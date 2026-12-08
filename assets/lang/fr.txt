@@ -2780,6 +2780,9 @@ Ce que montre la bande
 {} captures a second, {} % of the time seen
 {} acquisitions par seconde, {} % du temps vu
 
+{} % seen
+{} % vu
+
 {} captures, in one CSV file of about {} MB; Open capture reads it.
 {} acquisitions dans un fichier CSV d’environ {} Mo ; Ouvrir une acquisition le lit.
 

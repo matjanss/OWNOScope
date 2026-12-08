@@ -2780,6 +2780,9 @@ Was der Streifen zeigt
 {} captures a second, {} % of the time seen
 {} Aufnahmen je Sekunde, {} % der Zeit gesehen
 
+{} % seen
+{} % gesehen
+
 {} captures, in one CSV file of about {} MB; Open capture reads it.
 {} Aufnahmen in einer CSV-Datei von etwa {} MB; Aufnahme öffnen liest sie.
 

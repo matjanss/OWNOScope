@@ -112,7 +112,7 @@ so that a repeating signal stands still. See [Triggers](features/triggers.md).
 
 | It says | Meaning |
 | --- | --- |
-| VDS1022 | The scope is in use (green dot); the sample rate, the record length and the captures per second follow. Point at it for the serial number and board version |
+| VDS1022 | The scope is in use (green dot); the sample rate, the record length and the captures per second ("fps") follow. Where the [scrollback strip](features/history-testing.md#scrollback) is hidden, or keeps nothing, the share of the time those captures see comes after them ("% seen"). Point at the pill for the serial number and board version |
 | Waiting for trigger | No capture has met the trigger yet (orange dot) |
 | Connecting to the scope… | It was found and is being set up (with an address: [Scopes on the network](advanced/network-instruments.md#what-the-status-says)) |
 | Scope found — it needs its firmware | See [FPGA firmware](installation.md#fpga-firmware) |

@@ -15,6 +15,10 @@ const SPANS: [f64; 4] = [10.0, 60.0, 300.0, 0.0];
 /// Most samples of a channel put on screen at once.
 const MOST_SHOWN: usize = 200_000;
 const HEIGHT: f32 = 40.0;
+/// Seconds back over which the status pill's share of the time is taken, and the
+/// least there must be of them.
+const SEEN_OVER: f64 = 10.0;
+const SEEN_LEAST: f64 = 1.0;
 /// Numbers for the frames made here, clear of those of captures.
 const NUMBERS: u64 = 1 << 62;
 /// Speeds to play at, in captures per second.
@@ -505,16 +509,48 @@ impl OscApp {
         let left = (right - self.strip_span(newest - oldest)).max(oldest);
         let marks = timeline.marks_between(left, right).len();
         if timed && marks > 1 && right > left {
-            let seen = (timeline.seen(left, right) / (right - left)).min(1.0);
-            let percent = match seen * 100.0 {
-                p if p < 1.0 => format!("{p:.3}"),
-                p if p < 10.0 => format!("{p:.1}"),
-                p => format!("{p:.0}"),
-            };
+            let percent = percent_text(timeline.seen(left, right) / (right - left));
             let rate = format!("{:.1}", marks as f64 / (right - left));
             text.push(fill(tr("{} captures a second, {} % of the time seen"), &[&rate, &percent]));
         }
         text.join("   ")
+    }
+
+    /// The share of the time the captures see, for the status pill where the strip
+    /// does not say it: hidden, or with nothing kept. `None` also while stopped and
+    /// where there is no telling.
+    pub(super) fn seen_unsaid(&self) -> Option<String> {
+        let keep = self.keeping();
+        if (self.s.parts.strip && keep != Keep::Nothing) || !self.st().running {
+            return None;
+        }
+        let frame = self.frame.as_ref()?;
+        let share = match keep {
+            // Nothing to count it from but the rate. Roll mode and a recording read
+            // without gaps, and the captures do not say how much.
+            Keep::Nothing => {
+                if frame.rolling
+                    || matches!(self.core().record(), acquisition::RecordState::Running(_))
+                    || self.fps <= 0.0
+                {
+                    return None;
+                }
+                let samples = frame.ch.iter().flatten().map(Vec::len).max()?;
+                self.fps * samples as f64 * frame.dt
+            }
+            _ if self.roll_not_kept() => return None,
+            // As the strip counts it, over the last seconds.
+            _ => {
+                let timeline = self.core().timeline().read();
+                let (oldest, newest) = timeline.span()?;
+                let left = (newest - SEEN_OVER).max(oldest);
+                if newest - left < SEEN_LEAST {
+                    return None;
+                }
+                timeline.seen(left, newest) / (newest - left)
+            }
+        };
+        Some(percent_text(share))
     }
 
     /// The times at the two ends of the strip.
@@ -748,6 +784,15 @@ impl OscApp {
         if self.core().scrollback() != self.s.scrollback {
             self.core().send(Command::Scrollback(self.s.scrollback));
         }
+    }
+}
+
+/// A share of the time (1 is all of it) in percent, with the digits it needs.
+fn percent_text(share: f64) -> String {
+    match share.min(1.0) * 100.0 {
+        p if p < 1.0 => format!("{p:.3}"),
+        p if p < 10.0 => format!("{p:.1}"),
+        p => format!("{p:.0}"),
     }
 }
 
