@@ -43,25 +43,11 @@ Runs 43 to 57 (the layered rebuild, phases 0 to 6) are done (DONE.md), and so ar
 58 to 61. Phase 7 waits for a second scope (ARCHITECTURE.md). `multi` went into `main`
 on 2026-12-07 and release 0.6.0 followed (2026-12-08).
 
-### Run 62: auto ranging, and a lighter link for big captures
-Picked from the Backlog by Claude (2026-12-08) at the user's request. Recommended
-choices, taken unless the user says otherwise:
-- Auto ranging: done (2026-12-08, see DONE.md, "Run 62, first part"); the user asked for
-  item 1 only, so the other two are still open
-- `receive()`: done (2026-12-08, see DONE.md)
-- The capture rate also where the strip is hidden: small, from the same wish
-- Left in the Backlog on purpose: the raw-codes `Frame` (foundational but large, touches
-  every consumer: its own run, before a deep-memory driver), the steadiness gate of
-  the period (changes readings: discuss), and everything that needs another scope, a
-  machine or a decision first
-
-- [ ] SW, low priority: a live "captures a second" / "% of the time captured"
-      readout while running free, the way OOS's top bar shows it
-      (`ui/src/ui/capture_rate.rs`: counts frames reaching the screen over at least a
-      second, and the record span's share of that). Note (checked 2026-12-08): the
-      scrollback strip already shows it ("38.6 captures a second, 16 % of the time
-      seen", `src/app/timeline_bar.rs`); what is missing is only a place for it when
-      the strip is hidden or the scrollback keeps nothing
+No run is planned: the next one is picked from the **Backlog**. (Run 62, picked on
+2026-12-08, is done. Left in the Backlog on purpose then: the raw-codes `Frame`
+(foundational but large, touches every consumer: its own run, before a deep-memory
+driver), the steadiness gate of the period (changes readings: discuss), and everything
+that needs another scope, a machine or a decision first.)
 
 ## Blocked
 Not to be built, and not part of "the next run", until the user says there is a valid
@@ -76,13 +62,6 @@ spoil the factory values.
 
 ## Backlog
 Not in a run. The user picks from here (2026-12-04).
-
-### Auto ranging bugs (reported by the user with a video, 2026-12-07)
-Video of the reported behaviour: https://youtu.be/CD1GEzHWRrs (clearest around 0:40:
-signal removed → range stays at 2 V/div instead of becoming more sensitive; signal
-reapplied → downranges to 100 mV/div, overloads, recovers through a few seconds of
-increasing ranges and a different final offset each time the test is repeated).
-
 
 ### Performance for deep memory and networked scopes (discussed 2026-12-07; not placed
 in a run; towards an "industrial spec" the open system in ARCHITECTURE.md's phase 7

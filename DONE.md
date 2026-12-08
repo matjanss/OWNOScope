@@ -12,8 +12,15 @@ What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
       numbers was looked through from the start after every read). A 10 MB block: under
       50 reads, no spare room, no second copy. Tried over TCP against the mock SCPI
       scope; no real instrument.
+- [x] **The share of the time captured where the strip does not say it.** The status
+      pill's "fps" already was the captures a second; with the strip hidden, or the
+      scrollback keeping nothing, it now adds "N % seen": from the scrollback's last 10 s
+      as the strip counts it, else captures a second × record length (not in roll mode or
+      while recording). On the scope with the strip hidden: 6.9 % at 200 µs/div, as the
+      strip said.
 
 ## Run 62, first part: auto ranging (2026-12-08, branch `feature/run62`)
+The user's video of the behaviour: https://youtu.be/CD1GEzHWRrs (around 0:40).
 Asked for by the user: item 1 of the run only; `receive()` and the capture rate stay in
 TODO.md. Recommended choices taken. `crates/core/src/autorange.rs`: `fit()` keeps the
 operator's position and moves it only as far as the signal needs to be on screen (the

@@ -132,7 +132,9 @@ in use is shown and cleared.
 | **Nothing** | No scrollback at all: nothing is kept, no memory is taken, and what there was is let go | The screen, readings and statistics, the mask test, logger, charge counter and recording count every capture as before. There is no strip, PgUp and PgDn have nothing to step through, and the search has only the capture on screen. **Open → Open capture…** still reads a series file onto the strip |
 
 Hiding the strip (**Tools → Show**) is another thing: the scrollback then keeps what it
-is set to, out of sight.
+is set to, out of sight. The [status pill](../overview.md#the-status-pill) at the top
+then says what share of the time the captures see ("6.9 % seen"), as it does when nothing
+is kept.
 
 ## The scope's trigger and the program's
 
