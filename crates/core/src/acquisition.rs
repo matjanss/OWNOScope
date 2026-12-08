@@ -480,25 +480,47 @@ pub fn filter(
     unprocessed: &mut [Option<Vec<f32>>; 2],
 ) {
     let width = s.smoothing();
-    for c in 0..2 {
+    let one = |c: usize, d: &mut Vec<f32>, kept: &mut Option<Vec<f32>>| {
         let ChannelSettings { low_pass: cutoff, filter, upper, .. } = s.ch[c];
-        if let Some(d) = &mut ch[c]
-            && (width > 1 || cutoff > 0.0 || corrections[c].is_some())
-        {
-            unprocessed[c] = Some(d.clone());
-            if let Some(correction) = &corrections[c] {
+        let raw = kept.insert(d.clone());
+        match &corrections[c] {
+            Some(correction) => {
                 correction.apply(d, dt);
+                processing::smooth(d, width);
             }
-            processing::smooth(d, width);
-            match filter {
-                Filter::LowPass => processing::low_pass(d, dt, cutoff),
-                Filter::HighPass => processing::high_pass(d, dt, cutoff),
-                Filter::BandPass => processing::band(d, dt, cutoff, upper, Band::Pass),
-                Filter::BandStop => processing::band(d, dt, cutoff, upper, Band::Stop),
+            None => processing::smooth_from(raw, d, width),
+        }
+        match filter {
+            Filter::LowPass => processing::low_pass(d, dt, cutoff),
+            Filter::HighPass => processing::high_pass(d, dt, cutoff),
+            Filter::BandPass => processing::band(d, dt, cutoff, upper, Band::Pass),
+            Filter::BandStop => processing::band(d, dt, cutoff, upper, Band::Stop),
+        }
+    };
+    let [first, second] = ch;
+    let [kept_first, kept_second] = unprocessed;
+    let wanted = |c: usize| width > 1 || s.ch[c].low_pass > 0.0 || corrections[c].is_some();
+    let first = first.as_mut().filter(|_| wanted(0));
+    let second = second.as_mut().filter(|_| wanted(1));
+    match (first, second) {
+        // Long records: a thread for each channel.
+        (Some(a), Some(b)) if a.len().min(b.len()) >= A_THREAD_EACH => thread::scope(|scope| {
+            scope.spawn(|| one(0, a, kept_first));
+            one(1, b, kept_second);
+        }),
+        (a, b) => {
+            if let Some(d) = a {
+                one(0, d, kept_first);
+            }
+            if let Some(d) = b {
+                one(1, d, kept_second);
             }
         }
     }
 }
+
+/// From this many samples a channel, `filter` is worth a second thread.
+const A_THREAD_EACH: usize = 100_000;
 
 fn spawn(shared: Arc<Shared>) -> thread::JoinHandle<()> {
     thread::Builder::new().name("acquisition".into()).spawn(move || run(shared)).expect("spawn acquisition thread")
@@ -577,6 +599,29 @@ mod tests {
     fn pulses() -> Vec<f32> {
         // Rising crossings of 0.5 at 9.5, 29.5, 49.5.
         (0..60).map(|i| if i % 20 >= 10 { 1.0 } else { 0.0 }).collect()
+    }
+
+    /// Long records are filtered on a thread a channel: the samples are those of one
+    /// channel at a time.
+    #[test]
+    fn a_thread_a_channel_filters_the_same() {
+        let mut s = Settings::default();
+        s.ch[0].low_pass = 1000.0;
+        s.ch[1].low_pass = 2000.0;
+        s.ch[1].filter = Filter::HighPass;
+        let wave = |c: usize| (0..A_THREAD_EACH).map(|i| ((i * (c + 3)) % 997) as f32).collect::<Vec<_>>();
+        let run = |channels: [bool; 2]| {
+            let mut ch = std::array::from_fn(|c| channels[c].then(|| wave(c)));
+            let mut kept = [None, None];
+            filter(&s, &Default::default(), 1e-6, &mut ch, &mut kept);
+            (ch, kept)
+        };
+        let (both, kept) = run([true, true]);
+        for c in 0..2 {
+            let (alone, alone_kept) = run([c == 0, c == 1]);
+            assert!(both[c] == alone[c] && kept[c] == alone_kept[c], "channel {c}");
+            assert!(kept[c] == Some(wave(c)) && both[c] != kept[c], "channel {c}");
+        }
     }
 
     #[test]
