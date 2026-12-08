@@ -21,10 +21,10 @@ const NOISE_COUNTS: f64 = 0.7;
 const SETTLING: f64 = 0.08;
 const KICK_DIVS: f64 = 2.0;
 
-/// The "Normal" limits of the manual's table.
+/// The limits the manual gives.
 const SETTLED_WITHIN: f64 = 3.0;
 const BEST: f64 = 5.0;
-const TOO_TALL_NORMAL: f64 = 7.2;
+const WIDER_OVER: f64 = 7.2;
 const NO_SIGNAL: f64 = 0.03;
 
 /// How long each scenario runs, long after it should have settled.
@@ -340,7 +340,7 @@ fn turned_down_and_up_in_steps() {
             calm(&mut faults, &r, 0, 6.0 * i as f64);
             let ch = r.end().ch[0];
             let divisions = swing / ch.vdiv();
-            faults.check(divisions <= TOO_TALL_NORMAL && ch.vdiv_idx <= best(&s, 0, swing) + 1, || {
+            faults.check(divisions <= WIDER_OVER && ch.vdiv_idx <= best(&s, 0, swing) + 1, || {
                 format!("{}: {swing} V is {divisions:.1} div", r.from())
             });
         }
@@ -405,7 +405,7 @@ fn mains_pickup_of_40_to_100_mv() {
             let r = run(s, CH1, [&sine(0.0, swing, 50.0), &nothing], LONG);
             calm(&mut faults, &r, 0, 0.0);
             let divisions = swing / r.end().ch[0].vdiv();
-            faults.check(divisions <= TOO_TALL_NORMAL, || format!("{}: {swing} V is {divisions:.1} div", r.from()));
+            faults.check(divisions <= WIDER_OVER, || format!("{}: {swing} V is {divisions:.1} div", r.from()));
         }
     }
     faults.done();
@@ -420,7 +420,7 @@ fn a_swing_about_the_no_signal_value() {
             let r = run(s, CH1, [&square(-swing / 2.0, swing / 2.0, 1000.0), &nothing], LONG);
             calm(&mut faults, &r, 0, 0.0);
             let divisions = swing / r.end().ch[0].vdiv();
-            faults.check(divisions <= TOO_TALL_NORMAL, || format!("{}: {swing} V is {divisions:.1} div", r.from()));
+            faults.check(divisions <= WIDER_OVER, || format!("{}: {swing} V is {divisions:.1} div", r.from()));
         }
     }
     faults.done();

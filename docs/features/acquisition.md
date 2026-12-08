@@ -214,35 +214,29 @@ Unlike auto set, which runs once, these keep looking while the scope runs.
 **Auto** on each channel's card changes that channel's volts/div. It leaves the timebase
 alone.
 
-How soon it acts is set per channel, beside **Auto**: **Calm**, **Normal** (the default)
-or **Quick**. Sizes are in divisions of the screen's eight, from the signal's lowest to
-its highest point.
+Sizes are in divisions of the screen's eight, from the signal's lowest to its highest
+point.
 
-| | Calm | Normal | Quick |
-| --- | --- | --- | --- |
-| Finer when lower than | 2 | 2.5 | 2.5 |
-| ... for at least | 3 s | 1.2 s | 0.5 s |
-| Wider when taller than | 7.5 | 7.2 | 6.5 |
-| ... or clipping or off screen, for | 0.3 s | 2 captures | 2 captures |
-| Finished with a steady signal within | 6 s | 3 s | 2 s |
+- **Wider** when the signal is taller than 7.2 divisions, clips or is off screen, for two
+  captures in a row.
+- **Finer** when it has been lower than 2.5 divisions for 1.2 s and at least five
+  captures.
+- With a steady signal it is finished within 3 s.
 
-Going finer also takes at least five captures, so it is slower where captures are few. A
-single spike changes nothing.
+A single spike changes nothing.
 
 - **The best range** is the finest one at which the signal takes at most five divisions.
   It is picked when you switch **Auto** on, when a signal returns to a channel that had
   none, and after the range had to be widened. After that it holds, until the signal
-  leaves the sizes in the table. The same signal gives the same range wherever it started.
+  leaves the sizes above. The same signal gives the same range wherever it started.
 - **Position.** It stays where you put it, and moves only as far as the signal needs to be
   on screen. It is not moved back afterwards.
-- **No signal.** A swing under 30 mV at the input counts as none (**Preferences → Run and
-  auto set** sets the value). A signal counts as back above a third more (40 mV). A
-  channel that has had none for the "finer" time goes once to the finest range at which
+- **No signal.** A swing under 30 mV at the input counts as none, and a signal counts as
+  back above 40 mV. A channel that has had none for 1.2 s goes once to the finest range at which
   its noise or pickup stays on screen **where your position puts it**, and stays there:
   without a signal the position is never moved, so a signal comes back where it was.
-- **Slow signals.** A signal is followed properly if one period fits in the "finer" time:
-  from about 0.3 Hz (Calm), 1 Hz (Normal) or 2 Hz (Quick). A slower one may be zoomed in
-  and widened again: use **Calm**, or set the range by hand. In roll mode (500 ms/div and
+- **Slow signals.** A signal is followed properly from about 1 Hz up. A slower one may be
+  zoomed in and widened again: set its range by hand. In roll mode (500 ms/div and
   slower) auto range does nothing.
 - **Your hand wins.** Setting volts/div or the position yourself, running auto set, or
   setting either by [remote control](../advanced/remote-control.md) switches that
@@ -252,11 +246,9 @@ single spike changes nothing.
 
 **Keep on the signal** (the dots of the Trigger card, Regular tab) moves the trigger level
 half way between the signal's two levels once it is more than 20 % of the swing away from
-there; for the slope trigger, both levels. It waits as long as the trigger channel's auto
-range waits before widening. It goes only by captures that themselves show both levels,
+there; for the slope trigger, both levels. It waits for two captures. It goes only by captures that themselves show both levels,
 so a signal slow enough to look flat in one capture does not move it, and it leaves the
-level alone while the signal is under half a division (or under the no-signal value
-above). Setting the level yourself, by hand, auto set or remote
+level alone while the signal is under half a division (or under 30 mV). Setting the level yourself, by hand, auto set or remote
 control, switches it off. In Normal mode a capture is forced every two seconds while none
 arrives.
 

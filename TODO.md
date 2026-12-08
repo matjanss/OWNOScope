@@ -105,18 +105,22 @@ Checked in every scenario:
 - [x] 1. **Behaviour in numbers, agreed with the user** (2026-12-08): written in
       `docs/features/acquisition.md`, "Following the signal" (the manual is ahead of the
       code until step 5 is done). Nothing from the other chat is missing beyond DONE.md
-      (user). New with it, for steps 3, 5 and 6: Calm / Normal / Quick per channel beside
-      **Auto** (stored in the settings); a preference for the no-signal threshold
-      (30 mV; back at a third more); hand, auto set and remote changes of volts/div or
-      position switch that channel's Auto off, and of the level "Keep on the signal"
-      (so "a range picked by hand" scenarios check that it goes off); the level waits
-      as the trigger source's channel does. Best range = at most 5 divisions, picked
-      on switching Auto on, on a signal's return and after widening; position never
-      moved back
-      After step 2 (user, 2026-12-08): the level is left alone while the signal is under
-      half a division, and goes only by captures that themselves show both levels (not
-      the wait window); a channel without a signal never has its position moved, also
-      on the way down from a coarse range where its noise still looks like a signal
+      (user). **Fixed numbers, no new settings** (user, same day, after looking at
+      OpenHantek6022, ngscopeclient and OOS: none has continuous auto ranging, and they
+      keep numbers fixed): no Calm / Normal / Quick and no threshold preference, which
+      had been agreed first. For steps 3, 5 and 6: finer under 2.5 div after 1.2 s and
+      5 captures; wider over 7.2 div, clipped or off screen after 2 captures; settled in
+      3 s; no signal under 30 mV, back above 40 mV, answered after 1.2 s; best range =
+      at most 5 div, picked on switching Auto on, on a signal's return and after
+      widening; position moved only as far as needed and never back; hand, auto set and
+      remote changes of volts/div or position switch that channel's Auto off, and of the
+      level "Keep on the signal" (so "a range picked by hand" scenarios check that it
+      goes off)
+      After step 2 (user, 2026-12-08): the level waits 2 captures, is left alone while
+      the signal is under half a division, and goes only by captures that themselves
+      show both levels (not the wait window); a channel without a signal never has its
+      position moved, also on the way down from a coarse range where its noise still
+      looks like a signal
 - [x] 2. **See what it does**: record each decision with its reason (channel, capture's
       extremes, clipped, range, position, level, time) from the window and the bench.
       Reproduce each reported symptom and both bench failures on the scope; say for each
@@ -124,8 +128,8 @@ Checked in every scenario:
       Done 2026-12-08: TESTPLAN.md, "Run 65, step 2"; `OWNOSCOPE_AUTORANGE_LOG=1`
 - [ ] 3. **Simulated converter** and the scenarios and checks above, in the core's tests.
       Expected: they fail now. List which, and against which suspect
-      Written 2026-12-08, not ticked: `crates/core/src/autorange/sim.rs`, 20 scenarios,
-      Normal only; 16 fail with the code as it is (ignored until fixed:
+      Written 2026-12-08, not ticked: `crates/core/src/autorange/sim.rs`, 20 scenarios;
+      16 fail with the code as it is (ignored until fixed:
       `cargo test autorange::sim -- --ignored`). Still to do: check that each failure is
       the code's and not the model's, and name it against a suspect
 - [ ] 4. **Generator firmware** (`tools/siggen`): new commands, the old ones unchanged:
