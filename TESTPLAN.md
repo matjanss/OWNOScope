@@ -24,6 +24,7 @@ and those that need you, the scope and some signals (section "Your tests").
 | 2026-12-06 | Run 54: `cargo test --workspace` (577), clippy, fmt; the instrument tests 20 times over and unoptimised on two cores; the mDNS test (ignored by default) on this computer | Pass |
 | 2026-12-08 | Run 62, the rest: `cargo test --workspace`, clippy, fmt. A 10 MB block through the stream link in under 50 reads with no spare room; `--probe` of the mock SCPI scope over TCP. "% seen" in the pill on the scope with the strip hidden: 6.9 % at 200 µs/div, 34 captures a second, as the strip says | Pass |
 | 2026-12-08 | Run 63, period only where the gaps between rising edges agree: `cargo test --workspace`, clippy, fmt. Bench on the scope 165 of 167: the new "no period of serial data" read the tail of a message (two edges), fixed with a holdoff, then 3 of 3 alone; "auto ranging" ("quiet inputs" not at the finest range) failed, then passed 2 of 3 alone | Pass; "auto ranging" is flaky |
+| 2026-12-08 | Run 64, analysis and filters of long records: `cargo test --workspace`, clippy, fmt; the new loops compared with the old ones in tests. Bench on the scope 166 of 167: "auto ranging" ("quiet inputs") failed, and then in all of 8 runs alone; `main`, built without run 64, failed it the same way in 3 of 4 (ranges [7, 7] or [0, 2]). Old and new `levels::find`, which auto ranging calls, gave the same on 200,000 made-up records | Pass; "auto ranging" fails with or without this run |
 | 2026-11-29 | `cargo clippy --all-targets`, `cargo fmt --check` | Clean |
 | 2026-11-29 | Demo CH1 rise time, 400 ns sample spacing, Average 16 | Bug confirmed: 649 ns against 320 ns without. After the fix: 336 ns |
 | 2026-11-29 | `cargo test`: 56 tests, including rise time and trigger position with averaging | Pass |
@@ -361,7 +362,8 @@ Release build, AMD Ryzen 5 PRO 4650G, no scope, made-up sines; best of up to fiv
 Timed again with `cargo test --release timing_of -- --ignored --nocapture` (core:
 `acquisition/timing.rs`; window: `app/screen.rs`). "Few" is 10 periods in the record,
 "many" a period of 100 samples. Milliseconds; both channels where a step says so, and
-5,000 samples is what the VDS1022 gives:
+5,000 samples is what the VDS1022 gives. Where run 64 changed a step the cell reads
+"before → after" (12 hardware threads; long records are filtered on a thread a channel):
 
 | Step | 5k | 1M few | 1M many | 10M few | 10M many |
 |---|---|---|---|---|---|
@@ -369,17 +371,17 @@ Timed again with `cargo test --release timing_of -- --ignored --nocapture` (core
 | the same into buffers used again | <0.01 | 0.9 | 0.9 | 9 | 9 |
 | A copy of the volts (both) | <0.01 | 0.6 | 0.6 | 44 | 44 |
 | `make_frame`, no filter (with that copy) | 0.01 | 1.4 | 1.4 | 52 | 53 |
-| `make_frame`, low-pass | 0.06 | 16 | 11 | 185 | 186 |
-| `make_frame`, band-pass | 0.08 | 25 | 17 | 248 | 245 |
-| `make_frame`, high resolution | 0.03 | 15 | 15 | 186 | 179 |
+| `make_frame`, low-pass | 0.06 → 0.05 | 16 → 12 | 11 → 6 | 185 → 124 | 186 → 125 |
+| `make_frame`, band-pass | 0.08 → 0.07 | 25 → 15 | 17 → 8 | 248 → 150 | 245 → 145 |
+| `make_frame`, high resolution | 0.03 → 0.02 | 15 → 4 | 15 → 4 | 186 → 98 | 179 → 97 |
 | `make_frame`, average of 16 | 0.05 | 13 | 13 | not averaged | 275 |
 | Software trigger (runt), one channel | 0.01 | 1.6 | 1.7 | 17 | 18 |
 | Onto the timeline (both) | 0.04 | 9 | 9 | 105 | 101 |
-| `levels::find`, one channel | 0.04 | 9 | 9 | 88 | 88 |
-| Measurements, one channel | 0.14 | 28 | 66 | 278 | 4,200 |
-| Analysis (both, with phase and delay) | 0.6 | 121 | 377 | 1,207 | 27,000 |
-| of it the phase | 0.02 | 4 | 108 | 40 | 10,500 |
-| of it the delay | 0.3 | 60 | 137 | 600 | 8,500 |
+| `levels::find`, one channel | 0.04 | 9 → 8 | 9 → 8 | 88 → 77 | 88 → 77 |
+| Measurements, one channel | 0.14 → 0.08 | 28 → 17 | 66 → 17 | 278 → 172 | 4,200 → 170 |
+| Analysis (both, with phase and delay) | 0.6 → 0.2 | 121 → 40 | 377 → 40 | 1,207 → 395 | 27,000 → 399 |
+| of it the phase | 0.02 → 0.01 | 4 → 2 | 108 → 2 | 40 → 23 | 10,500 → 25 |
+| of it the delay | 0.3 → 0.01 | 60 → 2 | 137 → 2 | 600 → 23 | 8,500 → 23 |
 | Trace points, one channel, 1000 pixels | 0.02 | 1.1 | 1.1 | 10 | 11 |
 | Persistence: cells of a trace | 0.03 | 0.03 | 0.03 | 0.03 | 0.03 |
 | Persistence: counting in and out | 0.02-0.06 | 0.02 | 0.5 | 0.02 | 0.5 |
@@ -388,19 +390,21 @@ Timed again with `cargo test --release timing_of -- --ignored --nocapture` (core
 
 What follows from them:
 - **At 5,000 samples nothing matters**: all of a capture's work is under 1 ms.
-- **The analysis is by far the slowest, and it runs in the window's thread**
-  (`OscApp::analyze`). Two loops in `measure.rs` grow with the square of the number of
-  edges (`mean_width`, and the nearest edge in `phase`), and `delay` measures both
-  channels again. This comes before anything else for a deep-memory scope.
+- **The analysis was by far the slowest** (run 63), and it runs in the window's thread
+  (`OscApp::analyze`). Run 64 took out the two loops that grew with the square of the
+  number of edges, and the second measuring in `delay`: it now grows with the record
+  alone, about 40 ms at 1M and 0.4 s at 10M.
 - **Raw-codes `Frame`: not for speed.** The conversion is 48 ms of a 10M capture whose
-  filters cost 180-250 ms and whose analysis seconds. What it would still give is
+  filters cost 100-150 ms and whose analysis 0.4 s. What it would still give is
   memory: 80 MB of volts for two channels against 40 MB of codes (`i16`; 20 MB as bytes) for
   every capture kept.
 - **Buffer pool: small, later.** At 10M, 39 of the 48 ms of a conversion are the system
   giving fresh memory; at 1M buffers are already used again. Worth doing with a
   multi-million record, not before.
-- **Difference-array persistence fill: no.** 0.5 ms at the very worst, and bounded by
-  the screen's cells, not by the record.
+- **Difference-array persistence fill: little to gain here.** 0.5 ms at the very worst,
+  and bounded by the screen's cells, not by the record. Kept in TODO.md all the same,
+  with the narrow-window trigger search (not timed by itself): neither has been tried
+  with a real scope (user, 2026-12-08).
 - Not timed: the spectrum, math traces, decoders and the transfer from the instrument.
 
 ## Looked at in screenshots (demo signal)

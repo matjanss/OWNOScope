@@ -269,7 +269,8 @@ commands over USB serial; commands in its README. In that folder: `pio test -e n
 - `--bench` has 167 tests (about 10 min; all passed after runs 40 and 41 on 2026-12-05. Before that
   161 of 162, "probe corners" failed once and passed alone. On 2026-12-04 one failure was the
   "ps2" case's own expected text, fixed and passed alone). "scpi over tcp" (CH2 Vpp) and
-  "auto ranging" (also 2026-12-08, its quiet inputs, 2 of 4 runs) are marginal.
+  "auto ranging" (also 2026-12-08, its quiet inputs, 2 of 4 runs; later that day most runs,
+on `main` too) are marginal.
   With a probe off the generator (once on the probe compensation output) the cases of
   that channel and the serial cases fail, and so do the Bode cases.
   If many cases read the other channel, the probes are swapped; if only fast squares

@@ -34,11 +34,14 @@ pub fn high_pass(d: &mut [f32], dt: f64, cutoff_hz: f64) {
     // Each pass takes away what a low-pass would keep. It starts at the record's mean,
     // the best guess at what came before: a single sample could be anywhere in a swing.
     let mut low = mean(d);
+    // The mean for the way back, summed on the way there.
+    let mut sum = 0.0;
     for x in d.iter_mut() {
         low += a * (*x as f64 - low);
         *x = (*x as f64 - low) as f32;
+        sum += *x as f64;
     }
-    let mut low = mean(d);
+    let mut low = sum / d.len() as f64;
     for x in d.iter_mut().rev() {
         low += a * (*x as f64 - low);
         *x = (*x as f64 - low) as f32;
@@ -82,38 +85,80 @@ pub fn band(d: &mut [f32], dt: f64, from_hz: f64, to_hz: f64, keep: Band) {
     // What a steady level comes to: each pass starts as if it had always seen the
     // record's mean.
     let level = (b[0] + b[1] + b[2]) / (1.0 + a1 + a2);
-    let pass = |samples: &mut dyn Iterator<Item = &mut f32>, before: f64| {
-        let (mut z1, mut z2) = ((level - b[0]) * before, (b[2] - a2 * level) * before);
-        for x in samples {
-            let v = *x as f64;
-            let y = b[0] * v + z1;
-            (z1, z2) = (b[1] * v - a1 * y + z2, b[2] * v - a2 * y);
-            *x = y as f32;
-        }
+    let start = |before: f64| ((level - b[0]) * before, (b[2] - a2 * level) * before);
+    let step = |x: &mut f32, (z1, z2): &mut (f64, f64)| {
+        let v = *x as f64;
+        let y = b[0] * v + *z1;
+        (*z1, *z2) = (b[1] * v - a1 * y + *z2, b[2] * v - a2 * y);
+        *x = y as f32;
     };
-    let before = mean(d);
-    pass(&mut d.iter_mut(), before);
-    let before = mean(d);
-    pass(&mut d.iter_mut().rev(), before);
+    let mut z = start(mean(d));
+    // The mean for the way back, summed on the way there.
+    let mut sum = 0.0;
+    for x in d.iter_mut() {
+        step(x, &mut z);
+        sum += *x as f64;
+    }
+    let mut z = start(sum / d.len() as f64);
+    for x in d.iter_mut().rev() {
+        step(x, &mut z);
+    }
 }
 
 /// The mean of `width` neighbouring samples, centred on each, so edges stay where
 /// they are. An even width counts the two outermost samples half. Beyond either end
 /// the nearest sample is held.
 pub fn smooth(d: &mut [f32], width: usize) {
+    if width > 1 {
+        let raw = d.to_vec();
+        smooth_from(&raw, d, width);
+    }
+}
+
+/// `smooth` of `raw` into `d`, which is as long: for a caller that keeps the samples
+/// as they were anyway.
+pub fn smooth_from(raw: &[f32], d: &mut [f32], width: usize) {
     if d.is_empty() || width < 2 {
         return;
     }
-    let half = (width / 2) as isize;
-    let raw = d.to_vec();
-    let last = raw.len() as isize - 1;
+    let half = width / 2;
+    let (n, even) = (d.len(), width.is_multiple_of(2));
+    let last = n as isize - 1;
     let at = |i: isize| raw[i.clamp(0, last) as usize] as f64;
     // The sum of the samples from half before to half after.
-    let mut sum: f64 = (-half..=half).map(at).sum();
-    for (i, out) in (0..).zip(d.iter_mut()) {
-        let ends = if width.is_multiple_of(2) { 0.5 * (at(i - half) + at(i + half)) } else { 0.0 };
-        *out = ((sum - ends) / width as f64) as f32;
-        sum += at(i + half + 1) - at(i - half);
+    let mut sum: f64 = (-(half as isize)..=half as isize).map(at).sum();
+    // The mean at a sample whose window starts with `first` and ends with `end`, and
+    // the sum moved on to the next, which takes in `next`.
+    let mut one = |first: f64, end: f64, next: f64| {
+        let ends = if even { 0.5 * (first + end) } else { 0.0 };
+        let mean = ((sum - ends) / width as f64) as f32;
+        sum += next - first;
+        mean
+    };
+    // From `from` to `to` the window and the sample after it lie inside the record.
+    let from = half.min(n);
+    let to = n.saturating_sub(half + 1).max(from);
+    let (head, rest) = d.split_at_mut(from);
+    let (body, tail) = rest.split_at_mut(to - from);
+    let mut clamped = |i: usize| {
+        let (i, half) = (i as isize, half as isize);
+        one(at(i - half), at(i + half), at(i + half + 1))
+    };
+    for (i, out) in head.iter_mut().enumerate() {
+        *out = clamped(i);
+    }
+    if !body.is_empty() {
+        let windows = raw[from - half..].iter().zip(&raw[from + half..]).zip(&raw[from + half + 1..]);
+        for (out, ((&first, &end), &next)) in body.iter_mut().zip(windows) {
+            *out = one(first as f64, end as f64, next as f64);
+        }
+    }
+    let mut clamped = |i: usize| {
+        let (i, half) = (i as isize, half as isize);
+        one(at(i - half), at(i + half), at(i + half + 1))
+    };
+    for (i, out) in tail.iter_mut().enumerate() {
+        *out = clamped(to + i);
     }
 }
 
@@ -257,6 +302,60 @@ mod tests {
         let mut d: Vec<f32> = (0..1000).map(|i| if i < 500 { 0.0 } else { 1.0 }).collect();
         low_pass(&mut d, 1e-6, 10_000.0);
         assert!((d[499] + d[500] - 1.0).abs() < 0.01, "{} {}", d[499], d[500]);
+    }
+
+    /// Noise that looks random, about 0.5.
+    fn rough(n: usize) -> Vec<f32> {
+        let noise = |i: u64| (i.wrapping_mul(0x9E3779B97F4A7C15) >> 40) as f32 / (1 << 24) as f32;
+        (0..n as u64).map(noise).collect()
+    }
+
+    fn bits(d: &[f32]) -> Vec<u32> {
+        d.iter().map(|v| v.to_bits()).collect()
+    }
+
+    /// The faster loops give the same samples, to the last bit, as the plain ones they
+    /// replaced.
+    #[test]
+    fn faster_loops_change_no_sample() {
+        for n in [1, 2, 3, 7, 16, 17, 18, 500] {
+            for width in [2, 3, 4, 15, 16, 33, 1000] {
+                let raw = rough(n);
+                let half = (width / 2) as isize;
+                let at = |i: isize| raw[i.clamp(0, n as isize - 1) as usize] as f64;
+                let mut sum: f64 = (-half..=half).map(at).sum();
+                let plain: Vec<f32> = (0..n as isize)
+                    .map(|i| {
+                        let ends = if width % 2 == 0 { 0.5 * (at(i - half) + at(i + half)) } else { 0.0 };
+                        let out = ((sum - ends) / width as f64) as f32;
+                        sum += at(i + half + 1) - at(i - half);
+                        out
+                    })
+                    .collect();
+                let mut d = raw.clone();
+                smooth(&mut d, width);
+                assert_eq!(bits(&d), bits(&plain), "{n} samples, width {width}");
+            }
+        }
+        // The mean for the way back is that of the samples after the way there.
+        let dt = 1e-6;
+        let single = 3000.0 * (std::f64::consts::SQRT_2 - 1.0).sqrt();
+        let a = 1.0 - (-std::f64::consts::TAU * single * dt).exp();
+        let mut plain = rough(10_000);
+        for way in 0..2 {
+            let mut low = mean(&plain);
+            let mut step = |x: &mut f32| {
+                low += a * (*x as f64 - low);
+                *x = (*x as f64 - low) as f32;
+            };
+            match way {
+                0 => plain.iter_mut().for_each(&mut step),
+                _ => plain.iter_mut().rev().for_each(&mut step),
+            }
+        }
+        let mut d = rough(10_000);
+        high_pass(&mut d, dt, 3000.0);
+        assert_eq!(bits(&d), bits(&plain));
     }
 
     #[test]

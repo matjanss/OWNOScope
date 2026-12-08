@@ -206,10 +206,15 @@ impl Crossings {
 
 /// Times (relative to the trigger) of crossings of `level` with hysteresis.
 pub fn edges(d: &[f32], t0: f64, dt: f64, level: f64, hyst: f64, slope: Slope) -> Vec<f64> {
+    crossings(d, t0, dt, level, hyst, slope).collect()
+}
+
+/// `edges` one at a time, for those that need only the first few.
+fn crossings(d: &[f32], t0: f64, dt: f64, level: f64, hyst: f64, slope: Slope) -> impl Iterator<Item = f64> {
     let (level, hyst) = (level as f32, hyst as f32);
     let mut found = Crossings::default();
     let places = d.iter().enumerate();
-    places.filter_map(|(i, &v)| found.push(v, level, hyst, slope).map(|f| t0 + (i as f64 - 1.0 + f) * dt)).collect()
+    places.filter_map(move |(i, &v)| found.push(v, level, hyst, slope).map(|f| t0 + (i as f64 - 1.0 + f) * dt))
 }
 
 /// Peak detect's samples come in pairs, a lowest and a highest reading in either order.
@@ -258,7 +263,8 @@ pub fn measure_pairs(d: &[f32], t0: f64, dt: f64, min_swing: f64, pairs: bool) -
     // Of noise around zero it would say nothing.
     m.crest = (m.rms > 0.0 && peak >= min_swing).then(|| peak / m.rms);
     (m.base, m.top) = crate::levels::common(d, m.vmin, m.vmax);
-    m.states = crate::levels::find(d, min_swing).unwrap_or((m.vmin, m.vmax));
+    let done = ((m.vmin, m.vmax), (m.base, m.top));
+    m.states = crate::levels::find_after(d, min_swing, Some(done)).unwrap_or((m.vmin, m.vmax));
     if m.vpp >= min_swing.max(1e-9) {
         let mid = (m.vmax + m.vmin) / 2.0;
         let hyst = m.vpp * 0.1;
@@ -319,17 +325,37 @@ fn transition(
     slope: Slope,
     limit: Option<f64>,
 ) -> Option<f64> {
-    let start = edges(d, t0, dt, levels[0], hyst, slope);
-    let end = edges(d, t0, dt, levels[1], hyst, slope);
-    let a = *start.first()?;
-    let b = *end.iter().find(|&&t| t >= a)?;
+    let a = crossings(d, t0, dt, levels[0], hyst, slope).next()?;
+    let b = crossings(d, t0, dt, levels[1], hyst, slope).find(|&t| t >= a)?;
     limit.is_none_or(|l| b - a < l).then_some(b - a)
 }
 
-/// Average time from each edge in `from` to the next one in `to`.
+/// Average time from each edge in `from` to the next one in `to`. Both in the order
+/// of time, so the two are walked together.
 fn mean_width(from: &[f64], to: &[f64]) -> Option<f64> {
-    let widths: Vec<f64> = from.iter().filter_map(|&a| to.iter().find(|&&b| b > a).map(|&b| b - a)).collect();
-    (!widths.is_empty()).then(|| widths.iter().sum::<f64>() / widths.len() as f64)
+    let (mut sum, mut n, mut later) = (0.0, 0u32, 0);
+    for &a in from {
+        while to.get(later).is_some_and(|&b| b <= a) {
+            later += 1;
+        }
+        let Some(&b) = to.get(later) else { break };
+        sum += b - a;
+        n += 1;
+    }
+    (n > 0).then(|| sum / n as f64)
+}
+
+/// The edge of `edges` nearest to `t`, the earlier of two as near. `next` is where the
+/// last call, for an earlier `t`, got to.
+fn nearest(edges: &[f64], next: &mut usize, t: f64) -> Option<f64> {
+    while edges.get(*next).is_some_and(|&e| e < t) {
+        *next += 1;
+    }
+    let before = next.checked_sub(1).map(|i| edges[i]);
+    match (before, edges.get(*next).copied()) {
+        (Some(a), Some(b)) => Some(if (t - b).abs() < (t - a).abs() { b } else { a }),
+        (a, b) => a.or(b),
+    }
 }
 
 /// Phase of `b` relative to `a` in degrees, positive when `b` lags, using the rising
@@ -344,8 +370,9 @@ pub fn phase(a: &[f32], b: &[f32], t0: f64, dt: f64, ma: &ChanMeas, mb: &ChanMea
     let (ea, eb) = (rising(a, ma), rising(b, mb));
     // Average on the circle, so that values around ±180° don't cancel.
     let (mut x, mut y) = (0.0, 0.0);
+    let mut next = 0;
     for &t in &eb {
-        let nearest = ea.iter().min_by(|p, q| (t - **p).abs().total_cmp(&(t - **q).abs()))?;
+        let nearest = nearest(&ea, &mut next, t)?;
         let angle = (t - nearest) / period * std::f64::consts::TAU;
         x += angle.cos();
         y += angle.sin();
@@ -405,8 +432,17 @@ impl DelayHit {
 }
 
 /// Time from an edge on one channel to the next edge on the other (50 % levels).
-/// The reference edge is the one closest to the trigger point.
-pub fn delay(frame: &Frame, ds: &DelaySettings, t_left: f64, t_right: f64, min_swing: [f64; 2]) -> Option<DelayHit> {
+/// The reference edge is the one closest to the trigger point. `meas` are the readings
+/// of the two channels between the same two times (`measure` or `measure_pairs`: only
+/// the levels are used, which both take from the samples as they are).
+pub fn delay(
+    frame: &Frame,
+    ds: &DelaySettings,
+    t_left: f64,
+    t_right: f64,
+    min_swing: [f64; 2],
+    meas: &[Option<ChanMeas>; 2],
+) -> Option<DelayHit> {
     let get = |c: usize| -> Option<(&[f32], f64)> {
         let d = frame.ch[c].as_ref()?;
         let r = frame.range(t_left, t_right, d.len());
@@ -415,8 +451,7 @@ pub fn delay(frame: &Frame, ds: &DelaySettings, t_left: f64, t_right: f64, min_s
     };
     let (a, ta0) = get(ds.from_ch)?;
     let (b, tb0) = get(ds.to_ch)?;
-    let ma = measure(a, ta0, frame.dt, min_swing[ds.from_ch])?;
-    let mb = measure(b, tb0, frame.dt, min_swing[ds.to_ch])?;
+    let (ma, mb) = (meas[ds.from_ch]?, meas[ds.to_ch]?);
     if ma.vpp < min_swing[ds.from_ch] || mb.vpp < min_swing[ds.to_ch] {
         return None;
     }
@@ -652,14 +687,16 @@ mod tests {
             [Some(square(5000, 1000, 100, 0.0, 3.0)), Some(square(5000, 1000, 330, 0.0, 2.0))],
         );
         let ds = DelaySettings::default();
-        let h = delay(&f, &ds, 0.0, 1.0, [0.1; 2]).unwrap();
+        let meas = [0, 1].map(|c| measure(f.ch[c].as_ref().unwrap(), 0.0, DT, 0.1));
+        let delay = |ds| super::delay(&f, ds, 0.0, 1.0, [0.1; 2], &meas);
+        let h = delay(&ds).unwrap();
         assert!((h.delay() - 230.0 * DT).abs() < 1e-12);
         // Rising to the next rising edge of the same channel is the period.
         let same = DelaySettings { to_ch: 0, ..ds };
-        assert!((delay(&f, &same, 0.0, 1.0, [0.1; 2]).unwrap().delay() - 1000.0 * DT).abs() < 1e-12);
+        assert!((delay(&same).unwrap().delay() - 1000.0 * DT).abs() < 1e-12);
         // Rising to falling is the high time.
         let width = DelaySettings { to_ch: 0, to_slope: Slope::Falling, ..ds };
-        assert!((delay(&f, &width, 0.0, 1.0, [0.1; 2]).unwrap().delay() - 500.0 * DT).abs() < 1e-12);
+        assert!((delay(&width).unwrap().delay() - 500.0 * DT).abs() < 1e-12);
     }
 
     #[test]
@@ -725,6 +762,35 @@ mod tests {
         let other = square(5000, 700, 0, 0.0, 1.0);
         let (ma, mb) = (measure(&a, 0.0, DT, 0.1).unwrap(), measure(&other, 0.0, DT, 0.1).unwrap());
         assert!(phase(&a, &other, 0.0, DT, &ma, &mb).is_none());
+    }
+
+    /// Walking two lists of edges together gives what searching a list from its
+    /// start for every edge gave.
+    #[test]
+    fn edges_are_matched_as_by_a_search_from_the_start() {
+        let mut seed = 7u32;
+        // Rising times on a coarse grid: equal times and equal distances happen.
+        let mut times = |n: usize| {
+            let mut t = 0.0;
+            (0..n)
+                .map(|_| {
+                    seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                    t += (1 + (seed >> 29)) as f64 * 0.5;
+                    t
+                })
+                .collect::<Vec<f64>>()
+        };
+        for (a, b) in [(0, 5), (5, 0), (1, 40), (40, 1), (300, 300), (500, 70), (70, 500)] {
+            let (from, to) = (times(a), times(b));
+            let widths: Vec<f64> = from.iter().filter_map(|&a| to.iter().find(|&&b| b > a).map(|&b| b - a)).collect();
+            let mean = (!widths.is_empty()).then(|| widths.iter().sum::<f64>() / widths.len() as f64);
+            assert_eq!(mean_width(&from, &to), mean, "{a} {b}");
+            let mut next = 0;
+            for &t in &to {
+                let searched = from.iter().min_by(|p, q| (t - **p).abs().total_cmp(&(t - **q).abs()));
+                assert_eq!(nearest(&from, &mut next, t), searched.copied(), "{a} {b} at {t}");
+            }
+        }
     }
 
     #[test]
