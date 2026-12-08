@@ -102,13 +102,17 @@ Checked in every scenario:
 - the position and the trigger level move only where the agreed rules say so
 
 **Steps, in this order:**
-- [ ] 1. **Behaviour in numbers, agreed with the user**, written into
-      `docs/features/acquisition.md` before any code. To ask: how many divisions a signal
-      may take (now: finer under 2.5, wider over 7.2, at most 5 after a change); how
-      soon wider, finer and quiet may come (now: 1 capture; 1.2 s and 5 captures; 3 s
-      and 8); how slow a signal must still be followed; when the position may move and
-      whether it goes back afterwards; when the level may move; when a range picked by
-      hand may be changed again
+- [x] 1. **Behaviour in numbers, agreed with the user** (2026-12-08): written in
+      `docs/features/acquisition.md`, "Following the signal" (the manual is ahead of the
+      code until step 5 is done). Nothing from the other chat is missing beyond DONE.md
+      (user). New with it, for steps 3, 5 and 6: Calm / Normal / Quick per channel beside
+      **Auto** (stored in the settings); a preference for the no-signal threshold
+      (30 mV; back at a third more); hand, auto set and remote changes of volts/div or
+      position switch that channel's Auto off, and of the level "Keep on the signal"
+      (so "a range picked by hand" scenarios check that it goes off); the level waits
+      as the trigger source's channel does. Best range = at most 5 divisions, picked
+      on switching Auto on, on a signal's return and after widening; position never
+      moved back
 - [ ] 2. **See what it does**: record each decision with its reason (channel, capture's
       extremes, clipped, range, position, level, time) from the window and the bench.
       Reproduce each reported symptom and both bench failures on the scope; say for each

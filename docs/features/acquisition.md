@@ -209,18 +209,51 @@ without a window always ignore crosstalk.
 
 Unlike auto set, which runs once, these keep looking while the scope runs.
 
-- **Auto range** (**Auto** on each channel's card) changes volts/div: wider as soon
-  as the signal clips or outgrows the screen (when it still clips, each step is a range
-  wider than the one before, up to three), and finer once the last second and a bit
-  of it was lower than two and a half divisions (and fits the finer range), so a signal
-  you turn down is followed soon. The position stays where you put it: it moves only as
-  far as the signal needs to be on screen. A channel whose swing stays under 30 mV
-  at the input, which is noise, is not followed up or down; but when it has had nothing
-  else for three seconds it goes once to the finest range, to show its noise, and stays
-  there (also if you pick another range by hand) until a signal has come and gone. Auto
-  range leaves the timebase alone.
-- **Keep on the signal** (the dots of the Trigger card, Regular tab) moves the trigger level half way between the two
-  trigger channel's signal once it is well away from it; for the slope trigger, both
-  levels. In Normal mode a capture is forced every two seconds while none arrives.
+### Auto range
 
-Both rest during Single, a mask test, auto set and a Bode sweep.
+**Auto** on each channel's card changes that channel's volts/div. It leaves the timebase
+alone.
+
+How soon it acts is set per channel, beside **Auto**: **Calm**, **Normal** (the default)
+or **Quick**. Sizes are in divisions of the screen's eight, from the signal's lowest to
+its highest point.
+
+| | Calm | Normal | Quick |
+| --- | --- | --- | --- |
+| Finer when lower than | 2 | 2.5 | 2.5 |
+| ... for at least | 3 s | 1.2 s | 0.5 s |
+| Wider when taller than | 7.5 | 7.2 | 6.5 |
+| ... or clipping or off screen, for | 0.3 s | 2 captures | 2 captures |
+| Finished with a steady signal within | 6 s | 3 s | 2 s |
+
+Going finer also takes at least five captures, so it is slower where captures are few. A
+single spike changes nothing.
+
+- **The best range** is the finest one at which the signal takes at most five divisions.
+  It is picked when you switch **Auto** on, when a signal returns to a channel that had
+  none, and after the range had to be widened. After that it holds, until the signal
+  leaves the sizes in the table. The same signal gives the same range wherever it started.
+- **Position.** It stays where you put it, and moves only as far as the signal needs to be
+  on screen. It is not moved back afterwards.
+- **No signal.** A swing under 30 mV at the input counts as none (**Preferences → Run and
+  auto set** sets the value). A signal counts as back above a third more (40 mV). A
+  channel that has had none for the "finer" time goes once to the finest range at which
+  its noise or pickup stays on screen, and stays there.
+- **Slow signals.** A signal is followed properly if one period fits in the "finer" time:
+  from about 0.3 Hz (Calm), 1 Hz (Normal) or 2 Hz (Quick). A slower one may be zoomed in
+  and widened again: use **Calm**, or set the range by hand. In roll mode (500 ms/div and
+  slower) auto range does nothing.
+- **Your hand wins.** Setting volts/div or the position yourself, running auto set, or
+  setting either by [remote control](../advanced/remote-control.md) switches that
+  channel's **Auto** off.
+
+### Keep on the signal
+
+**Keep on the signal** (the dots of the Trigger card, Regular tab) moves the trigger level
+half way between the signal's two levels once it is more than 20 % of the swing away from
+there; for the slope trigger, both levels. It waits as long as the trigger channel's auto
+range waits before widening. Setting the level yourself, by hand, auto set or remote
+control, switches it off. In Normal mode a capture is forced every two seconds while none
+arrives.
+
+Both rest during Single, a mask test and a Bode sweep.
