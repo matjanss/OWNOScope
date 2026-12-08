@@ -113,6 +113,10 @@ Checked in every scenario:
       as the trigger source's channel does. Best range = at most 5 divisions, picked
       on switching Auto on, on a signal's return and after widening; position never
       moved back
+      After step 2 (user, 2026-12-08): the level is left alone while the signal is under
+      half a division, and goes only by captures that themselves show both levels (not
+      the wait window); a channel without a signal never has its position moved, also
+      on the way down from a coarse range where its noise still looks like a signal
 - [x] 2. **See what it does**: record each decision with its reason (channel, capture's
       extremes, clipped, range, position, level, time) from the window and the bench.
       Reproduce each reported symptom and both bench failures on the scope; say for each

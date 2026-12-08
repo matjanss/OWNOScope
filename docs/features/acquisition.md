@@ -238,7 +238,8 @@ single spike changes nothing.
 - **No signal.** A swing under 30 mV at the input counts as none (**Preferences → Run and
   auto set** sets the value). A signal counts as back above a third more (40 mV). A
   channel that has had none for the "finer" time goes once to the finest range at which
-  its noise or pickup stays on screen, and stays there.
+  its noise or pickup stays on screen **where your position puts it**, and stays there:
+  without a signal the position is never moved, so a signal comes back where it was.
 - **Slow signals.** A signal is followed properly if one period fits in the "finer" time:
   from about 0.3 Hz (Calm), 1 Hz (Normal) or 2 Hz (Quick). A slower one may be zoomed in
   and widened again: use **Calm**, or set the range by hand. In roll mode (500 ms/div and
@@ -252,7 +253,10 @@ single spike changes nothing.
 **Keep on the signal** (the dots of the Trigger card, Regular tab) moves the trigger level
 half way between the signal's two levels once it is more than 20 % of the swing away from
 there; for the slope trigger, both levels. It waits as long as the trigger channel's auto
-range waits before widening. Setting the level yourself, by hand, auto set or remote
+range waits before widening. It goes only by captures that themselves show both levels,
+so a signal slow enough to look flat in one capture does not move it, and it leaves the
+level alone while the signal is under half a division (or under the no-signal value
+above). Setting the level yourself, by hand, auto set or remote
 control, switches it off. In Normal mode a capture is forced every two seconds while none
 arrives.
 
