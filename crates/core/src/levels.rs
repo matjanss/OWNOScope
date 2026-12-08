@@ -13,20 +13,33 @@ const SPIKES: f64 = 0.01;
 /// signal: with less than that between the levels held, whatever sticks out is taken
 /// to be the signal, however short. None without a finite sample.
 pub fn find(d: &[f32], min_swing: f64) -> Option<(f64, f64)> {
-    let (min, max) = d.iter().filter(|v| v.is_finite()).fold((f32::MAX, f32::MIN), |(a, b), &v| (a.min(v), b.max(v)));
-    if min > max {
-        return None;
+    find_after(d, min_swing, None)
+}
+
+/// `find` for a caller that has `common` of the record already: `done` is its two ends
+/// and what it gave, used again where `find` comes to the same ends.
+pub fn find_after(d: &[f32], min_swing: f64, done: Option<((f64, f64), (f64, f64))>) -> Option<(f64, f64)> {
+    let held = held(d).filter(|&(low, high)| high - low >= min_swing && high > low).filter(|&(low, high)| {
+        let margin = 0.25 * (high - low);
+        let outside = d.iter().filter(|&&v| (v as f64) < low - margin || v as f64 > high + margin).count();
+        outside as f64 <= (d.len() as f64 * SPIKES).max(HELD as f64)
+    });
+    // The lowest and highest sample are only looked for where no held levels will do.
+    let ends = match held {
+        Some(ends) => ends,
+        None => {
+            let finite = d.iter().filter(|v| v.is_finite());
+            let (min, max) = finite.fold((f32::MAX, f32::MIN), |(a, b), &v| (a.min(v), b.max(v)));
+            if min > max {
+                return None;
+            }
+            (min as f64, max as f64)
+        }
+    };
+    match done {
+        Some((had, levels)) if had == ends => Some(levels),
+        _ => Some(common(d, ends.0, ends.1)),
     }
-    let (min, max) = (min as f64, max as f64);
-    let (low, high) = held(d)
-        .filter(|&(low, high)| high - low >= min_swing && high > low)
-        .filter(|&(low, high)| {
-            let margin = 0.25 * (high - low);
-            let outside = d.iter().filter(|&&v| (v as f64) < low - margin || v as f64 > high + margin).count();
-            outside as f64 <= (d.len() as f64 * SPIKES).max(HELD as f64)
-        })
-        .unwrap_or((min, max));
-    Some(common(d, low, high))
 }
 
 /// The lowest and highest value the signal holds for `HELD` samples. None for a
@@ -120,6 +133,18 @@ mod tests {
         d.extend([f32::NAN; 20]);
         near(find(&d, 0.3), 0.0, 3.3);
         assert_eq!(find(&[f32::NAN; 100], 0.3), None);
+    }
+
+    #[test]
+    fn levels_worked_out_already_change_nothing() {
+        let sine: Vec<f32> = (0..1000).map(|i| 1.0 + 2.0 * (i as f32 * 0.05).sin()).collect();
+        let mut spiked = square(50, 2000);
+        spiked[70] = 12.0;
+        for d in [square(50, 2000), sine, spiked, vec![1.0, 5.0], vec![2.0; 500]] {
+            let ends = d.iter().fold((f64::MAX, f64::MIN), |(a, b), &v| (a.min(v as f64), b.max(v as f64)));
+            let done = Some((ends, common(&d, ends.0, ends.1)));
+            assert_eq!(find_after(&d, 0.3, done), find(&d, 0.3));
+        }
     }
 
     #[test]

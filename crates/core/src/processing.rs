@@ -110,7 +110,8 @@ pub fn band(d: &mut [f32], dt: f64, from_hz: f64, to_hz: f64, keep: Band) {
 /// the nearest sample is held.
 pub fn smooth(d: &mut [f32], width: usize) {
     if width > 1 {
-        smooth_from(&d.to_vec(), d, width);
+        let raw = d.to_vec();
+        smooth_from(&raw, d, width);
     }
 }
 

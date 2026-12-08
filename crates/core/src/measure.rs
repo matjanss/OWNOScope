@@ -206,10 +206,15 @@ impl Crossings {
 
 /// Times (relative to the trigger) of crossings of `level` with hysteresis.
 pub fn edges(d: &[f32], t0: f64, dt: f64, level: f64, hyst: f64, slope: Slope) -> Vec<f64> {
+    crossings(d, t0, dt, level, hyst, slope).collect()
+}
+
+/// `edges` one at a time, for those that need only the first few.
+fn crossings(d: &[f32], t0: f64, dt: f64, level: f64, hyst: f64, slope: Slope) -> impl Iterator<Item = f64> {
     let (level, hyst) = (level as f32, hyst as f32);
     let mut found = Crossings::default();
     let places = d.iter().enumerate();
-    places.filter_map(|(i, &v)| found.push(v, level, hyst, slope).map(|f| t0 + (i as f64 - 1.0 + f) * dt)).collect()
+    places.filter_map(move |(i, &v)| found.push(v, level, hyst, slope).map(|f| t0 + (i as f64 - 1.0 + f) * dt))
 }
 
 /// Peak detect's samples come in pairs, a lowest and a highest reading in either order.
@@ -258,7 +263,8 @@ pub fn measure_pairs(d: &[f32], t0: f64, dt: f64, min_swing: f64, pairs: bool) -
     // Of noise around zero it would say nothing.
     m.crest = (m.rms > 0.0 && peak >= min_swing).then(|| peak / m.rms);
     (m.base, m.top) = crate::levels::common(d, m.vmin, m.vmax);
-    m.states = crate::levels::find(d, min_swing).unwrap_or((m.vmin, m.vmax));
+    let done = ((m.vmin, m.vmax), (m.base, m.top));
+    m.states = crate::levels::find_after(d, min_swing, Some(done)).unwrap_or((m.vmin, m.vmax));
     if m.vpp >= min_swing.max(1e-9) {
         let mid = (m.vmax + m.vmin) / 2.0;
         let hyst = m.vpp * 0.1;
@@ -319,10 +325,8 @@ fn transition(
     slope: Slope,
     limit: Option<f64>,
 ) -> Option<f64> {
-    let start = edges(d, t0, dt, levels[0], hyst, slope);
-    let end = edges(d, t0, dt, levels[1], hyst, slope);
-    let a = *start.first()?;
-    let b = *end.iter().find(|&&t| t >= a)?;
+    let a = crossings(d, t0, dt, levels[0], hyst, slope).next()?;
+    let b = crossings(d, t0, dt, levels[1], hyst, slope).find(|&t| t >= a)?;
     limit.is_none_or(|l| b - a < l).then_some(b - a)
 }
 
