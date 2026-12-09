@@ -657,10 +657,52 @@ impl OscApp {
                 }
             });
             Self::acquire_line(ui, pal, st, roll);
+            Self::hires_line(ui, pal, st, rate);
         });
     }
 
     /// How the captures are taken and averaged: the timebase card's second line.
+    /// With High resolution: how many samples each mean takes, and what that gives.
+    fn hires_line(ui: &mut Ui, pal: &theme::Palette, st: &mut Settings, rate: f64) {
+        if st.acquire != Acquire::HighRes {
+            return;
+        }
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(tr("Mean of")).size(12.5).color(pal.ink2));
+            let name = |n: u16| if n == 0 { tr("Auto").to_string() } else { n.to_string() };
+            let (mut typed, mut picked) = (None, st.hires);
+            let most = crate::settings::MOST_HIRES;
+            let hint = tr("Samples in each mean. The noise falls with their square root: half a bit more for each \
+                           doubling, if the noise is about one step. The bandwidth falls with it. Auto takes as \
+                           many as the screen allows, up to 16.");
+            ui_kit::type_or_pick(
+                ui,
+                "hires samples",
+                70.0,
+                &name(st.hires),
+                |text| {
+                    let text = text.trim();
+                    typed = if text.eq_ignore_ascii_case("auto") || text == "0" {
+                        Some(0)
+                    } else {
+                        text.parse::<u16>().ok().filter(|n| (2..=most).contains(n))
+                    };
+                },
+                |ui| {
+                    for n in [0, 2, 4, 8, 16, 32, 64, 100, most] {
+                        ui.selectable_value(&mut picked, n, name(n));
+                    }
+                },
+            )
+            .on_hover_text(hint);
+            st.hires = typed.unwrap_or(picked);
+            let width = st.smoothing();
+            let bits = format!("{:.1}", st.effective_bits());
+            let text = fill(tr("≈ {} bits at {}"), &[&bits, &fmt_si(rate / width as f64, "S/s")]);
+            ui.add(egui::Label::new(RichText::new(text).size(12.0).color(pal.ink2)).truncate());
+        });
+    }
+
     fn acquire_line(ui: &mut Ui, pal: &theme::Palette, st: &mut Settings, roll: bool) {
         let label = |ui: &mut Ui, text: &str| ui.label(RichText::new(text).size(12.5).color(pal.ink2));
         // One line, or two where the words are too long for that.

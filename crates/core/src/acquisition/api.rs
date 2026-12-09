@@ -42,6 +42,8 @@ pub enum Change {
     Source(SourcePref),
     Acquire(Acquire),
     Average(u16),
+    /// Samples of High resolution's mean; 0 for as many as the screen allows.
+    HighRes(u16),
     Multi(MultiOut),
 }
 
@@ -102,6 +104,7 @@ impl Change {
             Change::Source(v) => s.source = v,
             Change::Acquire(v) => s.acquire = v,
             Change::Average(v) => s.average = v,
+            Change::HighRes(v) => s.hires = v,
             Change::Multi(v) => s.multi = v,
         }
     }
@@ -173,7 +176,8 @@ pub fn diff(a: &Settings, b: &Settings) -> Vec<Command> {
             out.borrow_mut().push(c);
         }
     };
-    let Settings { ch, tdiv_idx, old_tdiv_idx: _, hpos, trigger, running: _, source, acquire, average, multi } = b;
+    let Settings { ch, tdiv_idx, old_tdiv_idx: _, hpos, trigger, running: _, source, acquire, average, hires, multi } =
+        b;
     for (c, (x, y)) in a.ch.iter().zip(ch).enumerate() {
         let ChannelSettings {
             name,
@@ -256,6 +260,7 @@ pub fn diff(a: &Settings, b: &Settings) -> Vec<Command> {
     put(a.source != *source, Change::Source(*source));
     put(a.acquire != *acquire, Change::Acquire(*acquire));
     put(a.average != *average, Change::Average(*average));
+    put(a.hires != *hires, Change::HighRes(*hires));
     put(a.multi != *multi, Change::Multi(*multi));
     let out = out.into_inner();
     let mut commands = Vec::new();
@@ -920,6 +925,7 @@ mod tests {
         s.source = if s.source == SourcePref::Demo { SourcePref::Scope } else { SourcePref::Demo };
         s.acquire = if s.acquire == Acquire::Sample { Acquire::Peak } else { Acquire::Sample };
         s.average += 3;
+        s.hires += 40;
         s.multi = if s.multi == MultiOut::Level { MultiOut::Trigger } else { MultiOut::Level };
         s
     }

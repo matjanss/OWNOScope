@@ -3334,3 +3334,9 @@ Octets bruts
 JSON lines
 Lignes JSON
 
+≈ {} bits at {}
+≈ {} bits à {}
+
+Samples in each mean. The noise falls with their square root: half a bit more for each doubling, if the noise is about one step. The bandwidth falls with it. Auto takes as many as the screen allows, up to 16.
+Échantillons de chaque moyenne. Le bruit baisse comme leur racine carrée : un demi-bit de plus à chaque doublement, si le bruit vaut environ un pas. La bande passante baisse avec. Auto en prend autant que l'écran le permet, jusqu'à 16.
+

@@ -95,7 +95,7 @@ implausible, try a faster timebase.
 | --- | --- | --- |
 | Sample | One reading for each sample | See the signal as it is. The normal choice |
 | Peak detect | The scope keeps the highest and the lowest reading of every pair of samples | Catch short spikes at slow timebases, and notice aliasing |
-| High resolution | Each sample is the mean of up to 16 neighbours | Look at slow, small signals with less noise |
+| High resolution | Each sample is the mean of up to 16 neighbours, or of up to 200 if you choose | Look at slow, small signals with less noise |
 
 **Peak detect.** A pulse far shorter than the sample interval still shows (150 ns pulses
 do at every timebase, roll mode included). The price: the noise's extremes show too, so
@@ -111,6 +111,16 @@ roughly 2 bits finer steps. The bandwidth falls with it, to about 1/36 of the sa
 rate; the Timebase card shows it. The program does the averaging itself, so at fast
 timebases, where a screen holds few samples, the mean covers fewer, and none from
 500 ns/div on. It needs a little noise to work, and does not make levels more accurate.
+
+**Mean of.** With High resolution chosen, a box under Acquire says how many samples
+each mean takes: **Auto** (as many as the screen allows, up to 16) or a number from 2 to
+200, picked from the list or typed. Beside it stand the effective resolution and the
+rate that is left: a mean of 64 samples at 100 kS/s reads **≈ 11.0 bits at 1.56 kS/s**,
+because the converter's 8 bits gain half a bit for each doubling. That holds only where
+noise of about one step moves the readings: a steady, noiseless level gains nothing, and
+the converter's own faults (its uneven steps) stay. The bandwidth falls to about 0.44 of
+the rate left. A chosen mean is kept to a quarter of the screen's samples, so the
+fastest timebases take fewer than asked; the Timebase card says how many.
 
 Auto set looks with plain samples and then returns to your choice.
 

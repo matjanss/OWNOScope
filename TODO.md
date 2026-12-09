@@ -76,7 +76,7 @@ on 2026-12-07 and release 0.6.0 followed (2026-12-08).
       serial line within a stop bit), and `decode/stack.rs`'s message reader works on
       the characters. Also open: whether messages cut at the file's start are dropped,
       and searching messages as well (the manual says they cannot be searched yet)
-- [ ] **Trade sample rate for resolution** (user: from scopehal; the idea was first
+- [x] **Trade sample rate for resolution** (user: from scopehal; the idea was first
       noted from OpenHantek6022): box-car-average the native rate down by a chosen
       factor (up to 200x; decided 2026-12-09: extend the High resolution control with a
       typed factor, and show the effective bits and rate) to get effective bits back from the 8-bit converter. We have

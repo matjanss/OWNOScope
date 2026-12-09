@@ -3334,3 +3334,9 @@ Rohe Bytes
 JSON lines
 JSON-Zeilen
 
+≈ {} bits at {}
+≈ {} Bit bei {}
+
+Samples in each mean. The noise falls with their square root: half a bit more for each doubling, if the noise is about one step. The bandwidth falls with it. Auto takes as many as the screen allows, up to 16.
+Abtastwerte je Mittelwert. Das Rauschen sinkt mit ihrer Quadratwurzel: ein halbes Bit mehr je Verdopplung, wenn das Rauschen etwa einen Schritt beträgt. Die Bandbreite sinkt mit. Auto nimmt so viele, wie der Bildschirm erlaubt, bis 16.
+

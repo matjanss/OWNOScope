@@ -68,6 +68,7 @@ connection, such as `nc 127.0.0.1 5025`:
 | `:TIMebase:POSition <0 to 1>` | Where the trigger sits on screen |
 | `:ACQuire:MODE SAMPle\|PEAK\|HRESolution` | |
 | `:ACQuire:AVERage <n>` | |
+| `:ACQuire:HRESolution <n>` | Samples in High resolution's mean: 0 for automatic (up to 16), or 2 to 200 |
 
 ### Trigger
 

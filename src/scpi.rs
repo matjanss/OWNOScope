@@ -27,7 +27,7 @@ const MOST_ERRORS: usize = 20;
 pub const NOT_A_NUMBER: &str = "9.9E37";
 
 /// The words of the commands, with the short form in capitals.
-const WORDS: [&str; 55] = [
+const WORDS: [&str; 56] = [
     "RUN",
     "STOP",
     "SINGle",
@@ -36,6 +36,7 @@ const WORDS: [&str; 55] = [
     "ACQuire",
     "MODE",
     "AVERage",
+    "HRESolution",
     "CHANnel",
     "DISPlay",
     "SCALe",
@@ -512,6 +513,7 @@ impl Instrument {
             },
             "acquire": s.acquire.label(),
             "average": s.average,
+            "high_resolution_samples": s.hires,
             "software_trigger": self.core.soft_trigger().read().condition.is_some(),
         })
         .to_string()
@@ -646,6 +648,19 @@ impl Instrument {
                 None
             }
             (["ACQ", "AVER"], true) => text(&s.average.to_string()),
+            // The mean of High resolution: 0 lets the screen decide (up to 16).
+            (["ACQ", "HRES"], false) => {
+                let n = number(arg()?)?;
+                if n != 0.0 && !(2.0..=crate::settings::MOST_HIRES as f64).contains(&n) {
+                    return Err(format!(
+                        "the mean takes 0 (automatic) or 2 to {} samples",
+                        crate::settings::MOST_HIRES
+                    ));
+                }
+                self.change([Change::HighRes(n as u16)]);
+                None
+            }
+            (["ACQ", "HRES"], true) => text(&s.hires.to_string()),
             (["CHAN", what], _) => {
                 let c = numbered()?;
                 let ch = s.ch[c];
