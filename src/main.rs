@@ -10,6 +10,8 @@ mod bench;
 mod capture;
 mod headless;
 mod lang;
+#[cfg(target_os = "macos")]
+mod macos_menu;
 mod mcp;
 #[cfg(feature = "mock")]
 mod mock_scope;
@@ -332,7 +334,11 @@ fn main() -> eframe::Result {
         // Not shown: it names the folder the settings are kept in.
         "OWNOScope",
         options,
-        Box::new(move |cc| Ok(Box::new(app::Shell::new(app::OscApp::new(cc, screenshot, setup, open))))),
+        Box::new(move |cc| {
+            #[cfg(target_os = "macos")]
+            macos_menu::add_window_menu();
+            Ok(Box::new(app::Shell::new(app::OscApp::new(cc, screenshot, setup, open))))
+        }),
     )
 }
 

@@ -89,6 +89,10 @@ desktop today) does not let a program do this, so there the pin is greyed: the w
 own menu does it instead (Alt+Space → **Always on Top** in GNOME, or right-click the
 title bar).
 
+On macOS the menu bar has a **Window** menu: it lists every open window, the minimized
+ones too, so a view hidden behind the others can be brought forward; it also has
+**Minimize**, **Zoom** and **Bring All to Front**.
+
 ## Run, Stop and trigger modes
 
 The scope records a stretch of signal, called a **capture**, shows it, and records the

@@ -3186,6 +3186,44 @@ fn soft_value(rig: &mut Rig, other: &str, commands: &str, s: Settings, c: &Condi
     Ok(looked)
 }
 
+/// NMEA sentences every 500 ms, followed for 5 s at 100 kS/s and written to a file: each
+/// sentence once, its checksum right, 500 ms apart by the scope's clock.
+fn decoded_log(rig: &mut Rig) -> Check {
+    let sentence = b"$GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*47\r\n";
+    let hex: Vec<String> = sentence.iter().map(|b| format!("{b:02x}")).collect();
+    rig.signal(&["clear", &format!("uart 1 9600 8N1 {}", hex.join(" ")), "run period=500ms"])?;
+    rig.scope.push(base(5e-3));
+    std::thread::sleep(Duration::from_millis(500));
+    let path = std::env::temp_dir().join(format!("ownoscope-bench-declog-{}.csv", std::process::id()));
+    let log = crate::declog::DecodedLog::start(crate::declog::Setup::default(), Some(path.clone()))?;
+    rig.scope.core.send(Command::DecodedLog(crate::acquisition::api::DecodedLogCommand::Start(Box::new(log))));
+    std::thread::sleep(Duration::from_secs(5));
+    rig.scope.core.send(Command::DecodedLog(crate::acquisition::api::DecodedLogCommand::Stop));
+    std::thread::sleep(Duration::from_millis(200));
+    let guard = rig.scope.core.declog().read();
+    let log = guard.as_ref().ok_or("no log")?;
+    let entries: Vec<&crate::declog::Entry> = log.entries().collect();
+    let n = entries.len();
+    let file = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+    let _ = std::fs::remove_file(&path);
+    // The first or last may be cut off by the log's ends.
+    let whole: Vec<&&crate::declog::Entry> = entries.iter().filter(|e| !e.partial).collect();
+    if !(9..=11).contains(&n) || whole.len() + 2 < n || file.lines().count() != n + 1 {
+        return Err(format!(
+            "{n} messages ({} whole) in 5 s, not 10; {} lines in the file",
+            whole.len(),
+            file.lines().count()
+        ));
+    }
+    if let Some(e) = whole.iter().find(|e| e.note != "checksum ok") {
+        return Err(format!("a sentence with the note {:?}", e.note));
+    }
+    for pair in whole.windows(2) {
+        near("time from one sentence to the next", pair[1].seconds - pair[0].seconds, 0.5, 0.003)?;
+    }
+    Ok(format!("{n} sentences in 5 s, every one with its checksum right, 500 ms apart"))
+}
+
 fn soft_protocol_uart(rig: &mut Rig) -> Check {
     let mut c = Condition { kind: SoftKind::Protocol, value: 0x5A, ..Condition::default() };
     c.decoding.uart.baud = 9600;
@@ -3732,6 +3770,7 @@ pub(super) fn all() -> Vec<Case> {
     cases.push(case("software pattern trigger", soft_pattern));
     cases.push(case("software zone trigger", soft_zone));
     cases.push(case("software uart trigger", soft_protocol_uart));
+    cases.push(case("decoded log", decoded_log));
     cases.push(case("software i2c trigger", soft_protocol_i2c));
     cases.push(case("software can trigger", soft_protocol_can));
     for (name, run) in [
