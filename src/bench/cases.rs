@@ -20,6 +20,7 @@ use crate::decode::{
 use crate::export;
 use crate::eye::Eye;
 use crate::formula::Formula;
+use crate::jitter::breakdown::{Breakdown, Parts, Signal, Verdict};
 use crate::jitter::{Jitter, Quantity};
 use crate::logger::{self, Logger};
 use crate::mask::{Envelope, Mask, Zone};
@@ -2120,6 +2121,144 @@ fn edge_jitter(rig: &mut Rig) -> Check {
     Ok(format!("square: period jitter {} RMS; 200 and 204 µs in turn: {} RMS", fmt_si(s.std, "s"), fmt_si(p.std, "s")))
 }
 
+/// The jitter breakdown of CH1's signal as it is now.
+fn broken_down(rig: &mut Rig, signal: Signal) -> Result<Parts, String> {
+    let mut found = Breakdown::default();
+    for f in rig.capture(base(20e-6), 150)? {
+        let (t0, d) = f.on_screen(0).ok_or("no CH1")?;
+        // Captures that begin where the pattern does would show the same stretch of it
+        // time after time, and what repeats then looks like a tone. A pause within a
+        // capture is refused by itself.
+        if d[..d.len() / 20].iter().any(|&v| (v as f64) > HIGH / 2.0) {
+            let _ = found.add(d, t0, f.dt, signal, 0.2);
+        }
+    }
+    let parts = found.parts().filter(|_| found.captures >= 20);
+    parts.ok_or_else(|| format!("only {} captures could be used", found.captures))
+}
+
+/// 500 periods of 4 µs, each edge moved by what `moved` says for its time and whether
+/// it rises, in nanoseconds.
+fn jittered(rig: &mut Rig, mut moved: impl FnMut(f64, bool) -> f64) -> Result<(), String> {
+    rig.signal(&["clear"])?;
+    for k in 0..500 {
+        let up = 1000.0 + 4000.0 * k as f64;
+        let (rise, fall) = (up + moved(up, true), up + 2000.0 + moved(up + 2000.0, false));
+        rig.signal(&[&format!("pulse 1 {:.0}ns 200ns at={rise:.0}ns", fall - rise)])?;
+    }
+    rig.signal(&["run period=4ms"])?;
+    Ok(())
+}
+
+/// A number of a Gaussian spread of 1, the same each time for the same `k`.
+fn scattered(k: u64) -> f64 {
+    let mixed = |x: u64| {
+        let x = x.wrapping_add(0x9e37_79b9_7f4a_7c15).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        let x = (x ^ (x >> 29)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        ((x ^ (x >> 32)) >> 11) as f64 / (1u64 << 53) as f64
+    };
+    (-2.0 * (1.0 - mixed(2 * k)).ln()).sqrt() * (std::f64::consts::TAU * mixed(2 * k + 1)).cos()
+}
+
+/// Jitter of a known kind is put into a signal and has to come out as that kind, and a
+/// steady signal must be given none.
+fn jitter_parts(rig: &mut Rig) -> Check {
+    const CLOCK: Signal = Signal::Clock { duty: 0.5 };
+    let tones = |p: &Parts| p.tones.iter().filter(|t| !t.from_sampling).copied().collect::<Vec<_>>();
+    let ns = |v: f64| fmt_si(v, "s");
+    let mut text = Vec::new();
+    let mut say = |what: &str, p: &Parts| {
+        let line = format!(
+            "{what}: {:?}, rest {}, duty {}{}, tones {:?}, pattern {:?}",
+            p.verdict,
+            ns(p.rest),
+            ns(p.distortion),
+            if p.distortion_found { "" } else { " (not claimed)" },
+            tones(p).iter().map(|t| format!("{} {}", fmt_si(t.hz, "Hz"), ns(t.peak_to_peak))).collect::<Vec<_>>(),
+            p.pattern.map(ns),
+        );
+        println!("      {line}");
+        text.push(line);
+    };
+
+    rig.signal(&["square 1 250000"])?;
+    let square = broken_down(rig, CLOCK)?;
+    say("hardware square", &square);
+
+    // The pattern player is steady but for a cycle of three edges of its own, 6 µs long.
+    jittered(rig, |_, _| 0.0)?;
+    let steady = broken_down(rig, CLOCK)?;
+    say("steady pattern", &steady);
+    // Tones that are not the player's.
+    let others = |p: &Parts| {
+        let own = |hz: f64| (hz * 12e-6 - (hz * 12e-6).round()).abs() / 12e-6 < 2e3;
+        tones(p).into_iter().filter(|t| !own(t.hz)).collect::<Vec<_>>()
+    };
+
+    jittered(rig, |t, _| 80.0 * (std::f64::consts::TAU * 40e3 * t * 1e-9).sin())?;
+    let toned = broken_down(rig, CLOCK)?;
+    say("tone", &toned);
+
+    jittered(rig, |_, rising| if rising { 0.0 } else { 200.0 })?;
+    let wide = broken_down(rig, CLOCK)?;
+    say("duty", &wide);
+
+    let mut k = 0;
+    jittered(rig, |_, _| {
+        k += 1;
+        60.0 * scattered(k)
+    })?;
+    let noisy = broken_down(rig, CLOCK)?;
+    say("random", &noisy);
+
+    // Bits of 2 µs, with and without the edges after a single bit coming late.
+    let mut data = Vec::new();
+    for late in [0.0, 150.0] {
+        rig.signal(&["clear"])?;
+        let (mut up, mut run, mut level) = (0.0, 0, false);
+        for k in 0..900u64 {
+            let bit = scattered(k + 10_000) > 0.0 && k < 899;
+            run += 1;
+            if bit != level {
+                let t = 1000.0 + 2000.0 * k as f64 + if run == 1 { late } else { 0.0 };
+                if bit {
+                    up = t;
+                } else {
+                    rig.signal(&[&format!("pulse 1 {:.0}ns 200ns at={up:.0}ns", t - up)])?;
+                }
+                (level, run) = (bit, 0);
+            }
+        }
+        rig.signal(&["run period=4ms"])?;
+        data.push(broken_down(rig, Signal::Data { rate: Some(500e3) })?);
+        say(if late > 0.0 { "data, late singles" } else { "data" }, &data[data.len() - 1]);
+    }
+
+    if !tones(&square).is_empty() || square.distortion.abs() > 10e-9 || square.rest > 3e-9 {
+        return Err("a part in a hardware square wave".into());
+    }
+    if !others(&steady).is_empty() {
+        return Err("a tone in the steady pattern that is not the player's".into());
+    }
+    let found = tones(&toned);
+    let tone = found.first().ok_or("the tone was not found")?;
+    near("tone frequency", tone.hz, 40e3, 2e3)?;
+    near("tone size", tone.peak_to_peak, 160e-9, 30e-9)?;
+    if !matches!(toned.verdict, Verdict::Periodic(_)) {
+        return Err(format!("the tone's verdict is {:?}", toned.verdict));
+    }
+    near("distortion added", wide.distortion - steady.distortion, 200e-9, 25e-9)?;
+    if !others(&wide).is_empty() || !others(&noisy).is_empty() {
+        return Err("a tone where none was put".into());
+    }
+    near("random jitter", noisy.rest, (60e-9f64.powi(2) + steady.rest.powi(2)).sqrt(), 12e-9)?;
+    if data[0].pattern.is_some_and(|p| p > 40e-9) || !tones(&data[0]).is_empty() {
+        return Err("a part in steady data".into());
+    }
+    near("pattern", data[1].pattern.ok_or("no pattern found")?, 150e-9, 40e-9)?;
+    Ok(text.join("; "))
+}
+
 /// A 50 Hz square wave as voltage and, on CH2 shown as amps, as a current that comes
 /// later: its harmonics are known, and so is the power.
 fn power_readings(rig: &mut Rig) -> Check {
@@ -3619,6 +3758,7 @@ pub(super) fn all() -> Vec<Case> {
     cases.push(case("zoom spectrum", zoom_spectrum));
     cases.push(case("eye diagram", eye_diagram));
     cases.push(case("jitter", edge_jitter));
+    cases.push(case("jitter parts", jitter_parts));
     cases.push(case("power readings", power_readings));
     cases
 }
