@@ -59,9 +59,10 @@ on 2026-12-07 and release 0.6.0 followed (2026-12-08).
       text lines (time and the sentence as received), raw bytes with timestamps (any
       protocol, also those without a message reader) and JSON lines. Each message is
       stamped with wall-clock time (date and time of the computer) and the seconds from
-      the start of the log. Still open: a command-line form, what happens at a message
-      cut at the file's start, a very long run (a new file after a size or a time), and
-      searching messages
+      the start of the log. **Also decided 2026-12-09:** a command-line form
+      `--log-decoded` (no window, same formats); a message cut at the file's start is
+      kept and marked partial; one file with no size or time limit (warn when the disk
+      is nearly full); searching = a filter box over the live list only
       What exists (checked 2026-12-09): "Read as → NMEA 0183" (and Modbus, AT, MIDI) on
       the capture on screen, with the checksum; List → Save CSV… for what is on screen;
       recording every sample to WAV or CSV up to 100 kS/s (plenty for 4800 or 9600
@@ -76,18 +77,22 @@ on 2026-12-07 and release 0.6.0 followed (2026-12-08).
       and searching messages as well (the manual says they cannot be searched yet)
 - [ ] **Trade sample rate for resolution** (user: from scopehal; the idea was first
       noted from OpenHantek6022): box-car-average the native rate down by a chosen
-      factor (up to 200x) to get effective bits back from the 8-bit converter. We have
+      factor (up to 200x; decided 2026-12-09: extend the High resolution control with a
+      typed factor, and show the effective bits and rate) to get effective bits back from the 8-bit converter. We have
       the primitive (`crates/core/src/processing.rs`'s `smooth`). Acquire → **High
       resolution** already exists (each sample the mean of up to 16 neighbours,
       `docs/features/acquisition.md`); new is the chosen factor beyond 16 and the
       effective bits and rate shown
 - [ ] **macOS "Window" menu** in the menu bar, listing the open windows (views and the
       main window), so that minimized windows and windows hidden behind others can be
-      found and brought forward. Only macOS can show it; it can be type-checked for the
+      found and brought forward (decided 2026-12-09: build and type-check it, the user
+      tries it on a Mac; note it under "Your tests"). Only macOS can show it; it can be type-checked for the
       target here (CLAUDE.md, "Type checks for the other systems") but only tried by
       the user on a Mac
 - [ ] **Unattended trigger hunt** [7]: tries levels and holdoff until a rare glitch is
-      caught. What counts as caught is to be defined (to discuss)
+      caught. Decided 2026-12-09: caught = a trigger fires (the capture is kept, the user
+      told); the hunt steps the level across a range for each holdoff in a list, waiting a
+      set time at each step, and stops when caught or at the end
 
 No further run is planned until the second scope is on the bench ("The second scope"
 below).
