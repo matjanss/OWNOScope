@@ -240,7 +240,7 @@ pub fn digitize(d: &[f32], th: &Threshold, min_swing: f64) -> Option<Logic> {
 }
 
 /// Bit rate from the shortest pulse between two changes.
-fn detect_baud(levels: &[bool], dt: f64) -> Option<f64> {
+pub(crate) fn detect_baud(levels: &[bool], dt: f64) -> Option<f64> {
     let changes: Vec<usize> = (1..levels.len()).filter(|&i| levels[i] != levels[i - 1]).collect();
     let pulses = || changes.windows(2).map(|w| w[1] - w[0]);
     let shortest = pulses().filter(|&n| n >= 2).min()?;

@@ -3163,3 +3163,111 @@ Nicht zu sagen: zu wenig, um nach jedem Anteil zu suchen. Mehr Flanken zeigen
 
 The edges are faster than the samples: they alone give about {} RMS. Choose a faster timebase.
 Die Flanken sind schneller als die Abtastung: allein das ergibt etwa {} effektiv. Schnellere Zeitbasis wählen.
+
+# Identify
+
+(line rests low)
+(Leitung ruht auf Low)
+
+A single falling edge, {} to {}
+Eine einzelne fallende Flanke, {} bis {}
+
+A single rising edge, {} to {}
+Eine einzelne steigende Flanke, {} bis {}
+
+Apply
+Übernehmen
+
+Auto set also identifies the signals
+Autoset erkennt auch die Signale
+
+CAN {}, {} frames with a good CRC
+CAN {}, {} Frames mit gültiger CRC
+
+Clock {}, duty {} %, {} to {}
+Takt {}, Tastgrad {} %, {} bis {}
+
+Decoder: {}
+Dekoder: {}
+
+Digital signal, no pattern found: {} edges per second, {} to {}
+Digitalsignal, kein Muster gefunden: {} Flanken pro Sekunde, {} bis {}
+
+I2C {}, {} addresses (SDA CH{}, SCL CH{})
+I2C {}, {} Adressen (SDA CH{}, SCL CH{})
+
+Identify
+Erkennen
+
+Identify again
+Erneut erkennen
+
+Identify signals
+Signale erkennen
+
+LIN {} baud, {} frames
+LIN {} Baud, {} Frames
+
+Mains {}, {} RMS
+Netz {}, {} Effektivwert
+
+Name what is on the inputs and offer the trigger and decoder for it
+Benennt, was an den Eingängen anliegt, und bietet Trigger und Dekoder dafür an
+
+Noise, {} RMS
+Rauschen, {} Effektivwert
+
+Nothing found: no signal on the inputs.
+Nichts gefunden: kein Signal an den Eingängen.
+
+PWM {}, duty {} to {} %
+PWM {}, Tastgrad {} bis {} %
+
+Periodic signal {}, distortion {} %
+Periodisches Signal {}, Verzerrung {} %
+
+Press Identify to name what is on the inputs.
+Mit „Erkennen“ wird benannt, was an den Eingängen anliegt.
+
+Pulse train {}, {} wide
+Impulsfolge {}, {} breit
+
+Pulse train {}, {} wide, {} odd or missing pulses
+Impulsfolge {}, {} breit, {} abweichende oder fehlende Impulse
+
+SPI mode {} {}, {} bits, {} words (clock CH{}, data CH{})
+SPI-Modus {} {}, {} Bit, {} Wörter (Takt CH{}, Daten CH{})
+
+Sawtooth {} ({}), {} peak
+Sägezahn {} ({}), {} Spitze
+
+Set the trigger and the decoder as shown
+Trigger und Dekoder wie angezeigt einstellen
+
+Set up: {}
+Eingestellt: {}
+
+Sine {}, {} peak
+Sinus {}, {} Spitze
+
+Triangle {}, {} peak
+Dreieck {}, {} Spitze
+
+Trigger: CH{} {} edge at {}
+Trigger: CH{} {} Flanke bei {}
+
+UART {} baud {}, {} characters read
+UART {} Baud {}, {} Zeichen gelesen
+
+When auto set is done, the Identify window opens with what is on the inputs and the trigger and decoder that go with it. Nothing is changed until you press Apply.
+Nach dem Autoset öffnet sich das Fenster „Signale erkennen“ mit dem, was an den Eingängen anliegt, und Trigger und Dekoder dazu. Nichts wird geändert, bis Sie „Übernehmen“ drücken.
+
+falling
+fallend
+
+rising
+steigend
+
+{} % sure
+{} % sicher
+

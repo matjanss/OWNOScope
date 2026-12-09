@@ -205,6 +205,44 @@ crosstalk. The switch also applies to auto set asked for by
 [remote control](../advanced/remote-control.md) of the window; `--autoset` and `--mcp`
 without a window always ignore crosstalk.
 
+## Identify
+
+**Identify** (next to Auto set) names what is on the inputs, for an unknown signal
+where you would otherwise have to guess the decoder and its settings first. It looks at
+the capture on the screen and opens a window with one card per input:
+
+- **Flat or steady:** DC level; a single edge.
+- **Two levels** (a logic signal): a **clock**, **PWM** or a **pulse train** when the
+  rising edges come regularly (with the number of odd or missing pulses among them);
+  otherwise serial data, but only once a decoder reads it cleanly: **CAN** with good
+  CRCs, **LIN** with a correct identifier, or **UART** with the stop bits where they
+  belong (8N1, and 8 or 7 bits with even or odd parity, also on a line that rests low).
+  A bit rate that merely fits is not enough, and one character repeated over and over is a
+  pulse train, not a message. What matches nothing is called a digital signal without a
+  pattern.
+- **Both inputs together:** **I2C** (the clock rests high, the data changes while it is
+  high only for starts and stops, and the decoder finds addresses) and **SPI** without a
+  chip select (a clock that runs in bursts, data changing next to its edges; the mode
+  and the word length are worked out). A bus takes both inputs; they are then not
+  named again alone.
+- **Analog:** **sine**, **mains** (45 to 65 Hz), **triangle**, **sawtooth** (rising or
+  falling) from the sizes of the harmonics; **periodic** for another repeating shape;
+  **noise** when nothing repeats.
+
+Each card says how sure Identify is. Where there is something to set, **Apply** sets
+the trigger (an edge on the right input, at the right level and slope) and switches the
+decoder on with its settings. Nothing changes until you press it, and the ranges and
+the timebase stay as they are. With one or two periods on the screen the answer is
+given, but with less certainty: widen the timebase for a surer one.
+
+**Preferences → Run and auto set → Auto set also identifies the signals** opens the
+window by itself when auto set is done (off by default).
+
+Limits: a signal needs at least about four samples per bit or clock period to be named,
+and a record that holds only a part of a message names it less surely. CAN FD, 1-Wire,
+Manchester, AM, FM and video are not named; the decoders of the window still read them
+when you pick them.
+
 ## Following the signal
 
 Unlike auto set, which runs once, these keep looking while the scope runs.

@@ -741,6 +741,19 @@ impl OscApp {
                     .weak(),
                 );
                 ui.add_space(10.0);
+                ui_kit::toggle_row(
+                    ui,
+                    pal,
+                    &mut self.s.identify_with_auto_set,
+                    tr("Auto set also identifies the signals"),
+                );
+                ui.label(
+                    RichText::new(tr("When auto set is done, the Identify window opens with what is on the inputs \
+                                      and the trigger and decoder that go with it. Nothing is changed until you \
+                                      press Apply."))
+                    .weak(),
+                );
+                ui.add_space(10.0);
                 ui_kit::toggle_row(ui, pal, &mut self.s.ignore_crosstalk, tr("Ignore crosstalk on an idle channel"));
                 ui.label(
                     RichText::new(tr("A trace that rests nearly all the time and is under a fifth of the other \

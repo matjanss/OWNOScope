@@ -3163,3 +3163,111 @@ Impossible à dire : trop peu pour chercher chaque part. Montrez plus de fronts
 
 The edges are faster than the samples: they alone give about {} RMS. Choose a faster timebase.
 Les fronts sont plus rapides que l'échantillonnage : cela seul donne environ {} efficaces. Choisissez une base de temps plus rapide.
+
+# Identify
+
+(line rests low)
+(ligne au repos à l'état bas)
+
+A single falling edge, {} to {}
+Un seul front descendant, {} à {}
+
+A single rising edge, {} to {}
+Un seul front montant, {} à {}
+
+Apply
+Appliquer
+
+Auto set also identifies the signals
+Le réglage auto identifie aussi les signaux
+
+CAN {}, {} frames with a good CRC
+CAN {}, {} trames avec un CRC correct
+
+Clock {}, duty {} %, {} to {}
+Horloge {}, rapport cyclique {} %, {} à {}
+
+Decoder: {}
+Décodeur : {}
+
+Digital signal, no pattern found: {} edges per second, {} to {}
+Signal numérique, aucun motif trouvé : {} fronts par seconde, {} à {}
+
+I2C {}, {} addresses (SDA CH{}, SCL CH{})
+I2C {}, {} adresses (SDA CH{}, SCL CH{})
+
+Identify
+Identifier
+
+Identify again
+Identifier à nouveau
+
+Identify signals
+Identifier les signaux
+
+LIN {} baud, {} frames
+LIN {} bauds, {} trames
+
+Mains {}, {} RMS
+Secteur {}, {} efficace
+
+Name what is on the inputs and offer the trigger and decoder for it
+Nomme ce qui est sur les entrées et propose le déclenchement et le décodeur
+
+Noise, {} RMS
+Bruit, {} efficace
+
+Nothing found: no signal on the inputs.
+Rien trouvé : pas de signal sur les entrées.
+
+PWM {}, duty {} to {} %
+MLI {}, rapport cyclique {} à {} %
+
+Periodic signal {}, distortion {} %
+Signal périodique {}, distorsion {} %
+
+Press Identify to name what is on the inputs.
+Appuyez sur Identifier pour nommer ce qui est sur les entrées.
+
+Pulse train {}, {} wide
+Train d'impulsions {}, {} de large
+
+Pulse train {}, {} wide, {} odd or missing pulses
+Train d'impulsions {}, {} de large, {} impulsions anormales ou manquantes
+
+SPI mode {} {}, {} bits, {} words (clock CH{}, data CH{})
+SPI mode {} {}, {} bits, {} mots (horloge CH{}, données CH{})
+
+Sawtooth {} ({}), {} peak
+Dent de scie {} ({}), {} crête
+
+Set the trigger and the decoder as shown
+Régler le déclenchement et le décodeur comme indiqué
+
+Set up: {}
+Réglé : {}
+
+Sine {}, {} peak
+Sinus {}, {} crête
+
+Triangle {}, {} peak
+Triangle {}, {} crête
+
+Trigger: CH{} {} edge at {}
+Déclenchement : CH{} front {} à {}
+
+UART {} baud {}, {} characters read
+UART {} bauds {}, {} caractères lus
+
+When auto set is done, the Identify window opens with what is on the inputs and the trigger and decoder that go with it. Nothing is changed until you press Apply.
+Une fois le réglage auto terminé, la fenêtre Identifier s'ouvre avec ce qui est sur les entrées, et le déclenchement et le décodeur correspondants. Rien ne change avant d'appuyer sur Appliquer.
+
+falling
+descendant
+
+rising
+montant
+
+{} % sure
+{} % sûr
+

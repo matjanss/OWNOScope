@@ -125,6 +125,7 @@ impl OscApp {
                 self.s.settings = s;
                 self.message = Some(text);
                 self.auto = None;
+                self.identify_after_auto_set();
                 self.reset_statistics();
             }
         }

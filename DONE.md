@@ -3,6 +3,20 @@
 Finished runs and items, moved here from [TODO.md](TODO.md), which explains the tags.
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 
+## Auto-identify (2026-12-09, branch `feature/auto-identify`)
+Not a numbered run; discussed with the user first (scope: single channels, logic and
+analog, and I2C/SPI as a group; a button right of Auto set; a preference for auto set
+to identify too; Apply offers decoder and trigger). The method follows the ideas of
+dekajoule's OOS (`dsp/src/identify.rs`, read for ideas only, nothing copied: GPL).
+- [x] `crates/core/src/identify.rs`: DC, step, clock, PWM, pulse train (odd or missing
+      pulses), UART, CAN, LIN (each confirmed by decoding), I2C and SPI over both
+      channels, sine, mains, triangle, sawtooth, periodic, noise; each with its trigger
+      and decoder
+- [x] The Identify button and window (`src/app/identify_window.rs`), Apply, and
+      Preferences → "Auto set also identifies the signals"; German and French; manual
+- [ ] Not built (OOS has them): 1-Wire, Manchester, AM, FM, bursts, composite video,
+      pulse-width trigger hints, SPI chip select (two inputs only), CAN FD
+
 ## Jitter breakdown (2026-12-09, branch `feature/jitter-decomposition`)
 Not a numbered run; asked for and discussed with the user first.
 - [x] The jitter window has a "Breakdown" tab: tones, duty-cycle distortion (against an

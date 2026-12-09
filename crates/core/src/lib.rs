@@ -24,6 +24,7 @@ pub mod export;
 pub mod eye;
 pub mod firmware;
 pub mod formula;
+pub mod identify;
 pub mod jitter;
 pub mod levels;
 pub mod logger;
