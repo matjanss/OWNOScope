@@ -57,6 +57,12 @@ impl OscApp {
             {
                 self.toggle_auto_set();
             }
+            if ui_kit::text_button(ui, pal, Some(icons::MAGNIFYING_GLASS), tr("Identify"), None)
+                .on_hover_text(tr("Name what is on the inputs and offer the trigger and decoder for it"))
+                .clicked()
+            {
+                self.identify_now();
+            }
 
             // From the right: help, preferences, tools, save, open; the status in
             // what is left between them and the run controls.

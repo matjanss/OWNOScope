@@ -44,6 +44,7 @@ mod display;
 mod editing;
 mod eye_window;
 mod firmware_dialog;
+mod identify_window;
 mod jitter_breakdown;
 mod jitter_window;
 mod keys;
@@ -148,6 +149,8 @@ pub struct Saved {
     ignore_crosstalk: bool,
     /// Run from Stop in the window sets the trigger mode to Auto.
     run_in_auto: bool,
+    /// Auto set also names what it found on the inputs, in the Identify window.
+    identify_with_auto_set: bool,
     /// Readings shown in the table.
     metrics: Vec<Metric>,
     statistics: bool,
@@ -323,6 +326,7 @@ impl Default for Saved {
             keep_screen_on: true,
             ignore_crosstalk: true,
             run_in_auto: true,
+            identify_with_auto_set: false,
             metrics: Metric::defaults(),
             statistics: false,
             delay_shown: true,
@@ -609,6 +613,9 @@ pub struct OscApp {
     show_decoded: bool,
     show_keys: bool,
     show_settings: bool,
+    /// The window that names the signals, and what it found.
+    show_identify: bool,
+    identified: identify_window::Identified,
     /// A popup of settings to open at the next frame, for pictures.
     open_popup: Option<corner::Corner>,
     /// The user closed the firmware question without answering it.
@@ -921,6 +928,8 @@ impl OscApp {
             math_stats: Default::default(),
             show_keys: false,
             show_settings: false,
+            show_identify: false,
+            identified: Default::default(),
             open_popup: None,
             drag: None,
             drag_pane: 0,
@@ -1057,6 +1066,12 @@ impl OscApp {
                 "power" => &mut self.show_power,
                 "spectrogram" => &mut self.show_spectrogram,
                 "counter" => &mut self.show_counter,
+                // Opens its window and names the first capture that comes.
+                "identify" => {
+                    self.show_identify = true;
+                    self.identified.due = Some(std::time::Duration::ZERO);
+                    continue;
+                }
                 "" => continue,
                 other => {
                     eprintln!("OWNOSCOPE_VIEWS: no view called {other}");
@@ -1143,6 +1158,7 @@ impl OscApp {
             }
             self.analyze();
             self.auto_set_frame();
+            self.identify_frame();
             self.follow_signal();
             self.selftest_frame();
             self.bode_frame();
@@ -1440,6 +1456,7 @@ impl OscApp {
         self.components_window(&ctx);
         self.decoded_window(&ctx);
         self.keys_window(&ctx);
+        self.identify_window(&ctx);
         self.settings_window(&ctx);
         self.firmware_dialog(&ctx);
         self.update_notice(&ctx);
