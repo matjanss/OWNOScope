@@ -3,6 +3,18 @@
 Finished runs and items, moved here from [TODO.md](TODO.md), which explains the tags.
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 
+## Jitter breakdown (2026-12-09, branch `feature/jitter-decomposition`)
+Not a numbered run; asked for and discussed with the user first.
+- [x] The jitter window has a "Breakdown" tab: tones, duty-cycle distortion (against an
+      intended duty, typed or picked), data-dependent jitter and the rest, for clock and
+      data signals, with a verdict in words and four charts
+      (`crates/core/src/jitter/breakdown.rs`, `src/app/jitter_breakdown.rs`)
+- [x] The user's condition: "make sure we can back what we say". Parts are claimed only
+      when they stand out from their scatter and from what sampling can fake; "cannot
+      tell" otherwise. No total jitter at a bit error rate, no bathtub curve, and no
+      dual-Dirac tail fit (it gave 1 σ of deterministic jitter on pure Gaussian noise)
+- [x] Bench case "jitter parts"; manual and pictures
+
 ## Run 65: auto ranging, until it works (2026-12-08, branch `feature/run65`)
 The behaviour in numbers was agreed with the user and is in the manual ("Following the
 signal"): fixed numbers, no new settings. Results are in TESTPLAN.md ("Run 65: the

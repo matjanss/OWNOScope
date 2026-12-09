@@ -135,20 +135,6 @@ because it would give real headroom on rise-time/overshoot/ringing measurements 
 repetitive fast edges (a clock, a crystal, a switching edge) well past what one 100
 MS/s capture alone can show.
 
-### Jitter decomposition (idea, not placed in a run; discuss first, 2026-12-07) —
-**medium priority among the OOS ideas**
-`crates/core/src/jitter.rs` already gives raw time-interval-error (`time_errors`) and
-`eye.rs` already recovers a clock and overlays bits; what is missing is turning that
-TIE sequence into an actual diagnosis. OOS's `dsp/src/eye.rs` separates total jitter
-into random and deterministic components with a dual-Dirac tail fit on the TIE
-histogram (RJ/DJ), pulls duty-cycle distortion and data-dependent jitter from
-conditional means (odd/even or rising/falling edges), and finds periodic jitter
-(coupling from a nearby switching supply, say) as a peak in the FFT of the TIE
-sequence itself. Without this, a user sees "jitter is large" with no way to tell
-whether it is random, a duty-cycle problem, or a coupled tone — which is usually the
-actual question. Builds on data we already compute (`jitter::time_errors`), so this is
-mostly new analysis on an existing signal, not a new acquisition path.
-
 ### Power-measurement limits and operating points (idea, not placed in a run; discuss
 first, 2026-12-07) — **low priority among the OOS ideas**
 `crates/core/src/power.rs` already gives ripple, mains harmonics and real/apparent
