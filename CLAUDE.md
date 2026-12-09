@@ -175,6 +175,11 @@ workspace's root (`vds1022::blocks::data`).
   without gaps for it up to 100 kS/s and triggers in the program
   (`Command::Scrollback`: only the window switches it on); `counter.rs`,
   `correction.rs` frequency counter, probe correction
+- `declog.rs` the decoded log: one channel read without gaps (`Live::add` feeds it in
+  `acquisition/live.rs`, as it feeds the charge count; `Shared::declog_on` makes the
+  engine read without gaps even with the scrollback off), cut into characters and
+  messages, written as CSV, text, raw bytes or JSON lines; `hunt.rs` the trigger hunt
+  (a state machine like the sweep, driven by `src/app/hunt_window.rs`)
 - `search.rs`, `timeline_search.rs` (search over the timeline, in a thread),
   `recent.rs` (a short queue of new captures), `mask.rs`, `logger.rs`, `charge.rs`
   (charge counting; the capture thread feeds it every sample where it reads without
@@ -225,6 +230,8 @@ workspace's root (`vds1022::blocks::data`).
   `app/remote.rs`; `mcp.rs` `--mcp`, tools made of those commands (nothing but
   protocol messages may go to its standard output)
 - `bench/` bench tests (`cases.rs`)
+- `macos_menu.rs` the "Window" menu of macOS (the system lists the windows in it; only
+  type-checked here: the user tries it on a Mac); `capture.rs` also `--log-decoded`
 - `updates.rs` the latest release number on GitHub, `app/update_notice.rs` the
   first-start question and the notice (only after the user agreed; nothing is
   downloaded)
@@ -271,8 +278,8 @@ commands over USB serial; commands in its README. In that folder: `pio test -e n
 - Uploaded and checked 2026-11-29; uploaded again 2026-11-30 with the `can`, `lin` and
   `onewire` commands, on 2026-12-03 with room for patterns of 4000 changes, and on
   2026-12-08 with `wave`, `ramp` and `float`.
-- `--bench` has 175 tests (about 14 min; all passed after run 65 on 2026-12-08, and
-  "jitter parts", added since, on 2026-12-09).
+- `--bench` has 177 tests (about 14 min; all passed after run 65 on 2026-12-08, and
+  "jitter parts", "decoded log" and "trigger hunt", added since, on 2026-12-09).
   "scpi over tcp" (CH2 Vpp) and "probe corners" are marginal. The eight "auto ranging"
   cases passed 20 times in a row then: a failure of one is a fault to look into
   (`--bench "auto ranging"` runs them alone; `OWNOSCOPE_AUTORANGE_LOG=1` says why).

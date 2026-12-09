@@ -1,0 +1,214 @@
+//! The decoded log's window: follow a serial line, show its messages as they come and
+//! write them to a file for as long as wanted.
+
+use super::tool_window::contents;
+use super::trend::span_text;
+use super::*;
+use crate::acquisition::api::DecodedLogCommand;
+use crate::awake::{Awake, Keep};
+use crate::declog::{DecodedLog, Format};
+use crate::decode::{BAUD_RATES, Parity, stack::ReadAs};
+use crate::lang::{fill, tr};
+use crate::stream;
+
+impl OscApp {
+    /// Start logging to `path`.
+    pub(super) fn start_declog(&mut self, path: PathBuf) {
+        // The capture thread must have the settings shown.
+        self.push_settings();
+        match DecodedLog::start(self.s.declog, Some(path)) {
+            Ok(log) => self.core().send(Command::DecodedLog(DecodedLogCommand::Start(Box::new(log)))),
+            Err(e) => self.message = Some(format!("Could not start the log: {e}")),
+        }
+    }
+
+    pub(super) fn declog_window(&mut self, ctx: &egui::Context) {
+        let running = self.core().declog().read().as_ref().is_some_and(|l| l.running);
+        // Hold off sleep while it runs.
+        match (running, self.declog_awake.is_some()) {
+            (true, false) => self.declog_awake = Some(Awake::new(Keep::Computer).ok()),
+            (false, true) => self.declog_awake = None,
+            _ => {}
+        }
+        if !self.show_declog {
+            return;
+        }
+        tool_window("Decoded log").default_size([620.0, 520.0]).show(
+            self,
+            ctx,
+            |app| &mut app.show_declog,
+            Self::declog_body,
+        );
+    }
+
+    fn declog_body(&mut self, ui: &mut Ui) {
+        let mut setup = self.s.declog;
+        let colours = self.ui_colours();
+        let pal = self.screen_pal();
+        let ui_pal = self.ui_pal();
+        let core = self.core().clone();
+        let running = core.declog().read().as_ref().is_some_and(|l| l.running);
+        let rate = self.s.settings.sample_rate();
+        let follows = DecodedLog::start(setup, None).is_ok_and(|l| l.follows(rate)) && rate <= stream::MOST_RATE;
+        let sleeping = running && self.declog_awake.as_mut().and_then(Option::as_mut).is_some_and(|a| !a.holds());
+        let (mut start, mut stop) = (false, false);
+        contents(ui, |ui| {
+            ui_kit::group(ui, ui_pal, |ui| {
+                ui.add_enabled_ui(!running, |ui| {
+                    let words = [
+                        tr("Channel"),
+                        tr("Baud rate"),
+                        tr("Data bits"),
+                        tr("Parity"),
+                        tr("Stop bits"),
+                        tr("Idle level"),
+                        tr("Read as"),
+                        tr("File format"),
+                    ];
+                    let column = ui_kit::column(ui, &words);
+                    let u = &mut setup.uart;
+                    ui_kit::line(ui, ui_pal, column, tr("Channel"), |ui| {
+                        let channels = [
+                            (0, RichText::new("CH1").color(colours.ch(0))),
+                            (1, RichText::new("CH2").color(colours.ch(1))),
+                        ];
+                        ui_kit::segmented(ui, ui_pal, &mut setup.channel, &channels);
+                    });
+                    ui_kit::line(ui, ui_pal, column, tr("Baud rate"), |ui| {
+                        let (mut typed, mut picked) = (None, u.baud);
+                        ui_kit::type_or_pick(
+                            ui,
+                            "declog baud",
+                            110.0,
+                            &u.baud.to_string(),
+                            |text| typed = text.trim().parse::<u32>().ok().filter(|b| (50..=2_000_000).contains(b)),
+                            |ui| {
+                                for b in BAUD_RATES {
+                                    ui.selectable_value(&mut picked, b, b.to_string());
+                                }
+                            },
+                        );
+                        u.baud = typed.unwrap_or(picked);
+                    });
+                    ui_kit::line(ui, ui_pal, column, tr("Data bits"), |ui| {
+                        let bits = [5, 6, 7, 8, 9].map(|b| (b, RichText::new(b.to_string())));
+                        ui_kit::choose(ui, ui_pal, "declog data bits", &mut u.data_bits, &bits, &[]);
+                    });
+                    ui_kit::line(ui, ui_pal, column, tr("Parity"), |ui| {
+                        let parities = [
+                            (Parity::None, RichText::new(tr("None"))),
+                            (Parity::Even, RichText::new(tr("Even"))),
+                            (Parity::Odd, RichText::new(tr("Odd"))),
+                        ];
+                        ui_kit::choose(ui, ui_pal, "declog parity", &mut u.parity, &parities, &[]);
+                    });
+                    ui_kit::line(ui, ui_pal, column, tr("Stop bits"), |ui| {
+                        let bits = [(1, RichText::new("1")), (2, RichText::new("2"))];
+                        ui_kit::choose(ui, ui_pal, "declog stop bits", &mut u.stop_bits, &bits, &[]);
+                    });
+                    ui_kit::line(ui, ui_pal, column, tr("Idle level"), |ui| {
+                        let levels = [(false, RichText::new(tr("High"))), (true, RichText::new(tr("Low")))];
+                        let hints = [tr("Logic-level serial"), tr("RS-232 levels")];
+                        ui_kit::choose(ui, ui_pal, "declog idle", &mut u.inverted, &levels, &hints);
+                    });
+                    ui_kit::line(ui, ui_pal, column, tr("Read as"), |ui| {
+                        let mut kind = u.read_as;
+                        let name = |k: &ReadAs| tr(k.label()).to_string();
+                        ui_kit::pick(ui, "declog read as", 140.0, &mut kind, &ReadAs::ALL, name);
+                        if kind != u.read_as {
+                            u.read_as(kind);
+                        }
+                    });
+                    ui_kit::line(ui, ui_pal, column, tr("File format"), |ui| {
+                        let name = |f: &Format| tr(f.label()).to_string();
+                        ui_kit::pick(ui, "declog format", 140.0, &mut setup.format, &Format::ALL, name);
+                    });
+                });
+                ui.horizontal_wrapped(|ui| {
+                    if running {
+                        stop = ui.button(tr("■ Stop log")).clicked();
+                    } else {
+                        let go = ui
+                            .add_enabled(follows && self.s.settings.running, egui::Button::new(tr("▶ Log to a file…")))
+                            .on_hover_text(tr("Each message is written as soon as it is complete"));
+                        start = go.clicked();
+                        if !self.s.settings.running {
+                            ui.label(tr("The scope is stopped."));
+                        } else if rate > stream::MOST_RATE {
+                            ui.label(tr("Choose 5 ms/div or slower."));
+                        } else if !follows {
+                            ui.label(tr(
+                                "The baud rate needs 4 samples a bit: choose a slower baud rate or a faster timebase.",
+                            ));
+                        }
+                    }
+                });
+            });
+            let guard = core.declog().read();
+            let Some(log) = guard.as_ref() else {
+                ui.label(
+                    RichText::new(tr("Follows one serial line without gaps (up to 100 kS/s) and writes each \
+                         message to a file with its time. The computer is kept awake."))
+                    .weak()
+                    .small(),
+                );
+                return;
+            };
+            let state = if log.running { tr("Logging") } else { tr("Ended") };
+            ui.label(fill(tr("{}: {} messages over {}"), &[&state, &log.count(), &span_text(log.elapsed())]));
+            if let Some(path) = log.file() {
+                ui.label(RichText::new(path.display().to_string()).weak().small());
+            }
+            if !log.note.is_empty() {
+                ui.label(RichText::new(&log.note).color(pal.error));
+            }
+            if sleeping {
+                ui.label(RichText::new(tr("The computer is not being kept awake.")).color(pal.overload));
+            }
+            ui.add(egui::TextEdit::singleline(&mut self.declog_filter).hint_text(tr("Filter the list")));
+            let filter = self.declog_filter.trim().to_lowercase();
+            let shown: Vec<&crate::declog::Entry> = log
+                .entries()
+                .filter(|e| {
+                    filter.is_empty()
+                        || [&e.name, &e.content, &e.note, &e.raw].iter().any(|t| t.to_lowercase().contains(&filter))
+                })
+                .collect();
+            let height = ui.text_style_height(&egui::TextStyle::Monospace);
+            egui::ScrollArea::vertical().auto_shrink([false, false]).stick_to_bottom(true).show_rows(
+                ui,
+                height,
+                shown.len(),
+                |ui, rows| {
+                    for e in &shown[rows] {
+                        let colour = if e.error { pal.error } else { ui.visuals().text_color() };
+                        let partial = if e.partial { format!(" [{}]", tr("partial")) } else { String::new() };
+                        let text = format!(
+                            "{}  {:>9.3} s  {}  {}  {}{partial}",
+                            crate::acquisition::clock_text(e.unix),
+                            e.seconds,
+                            e.name,
+                            e.content,
+                            e.note
+                        );
+                        ui.add(egui::Label::new(RichText::new(text).monospace().color(colour)).truncate());
+                    }
+                },
+            );
+        });
+        self.s.declog = setup;
+        if start {
+            let format = self.s.declog.format;
+            let file = rfd::FileDialog::new()
+                .add_filter(format.label(), &[format.extension()])
+                .set_file_name(format!("decoded.{}", format.extension()))
+                .save_file();
+            if let Some(path) = file {
+                self.start_declog(path);
+            }
+        }
+        if stop {
+            self.core().send(Command::DecodedLog(DecodedLogCommand::Stop));
+        }
+    }
+}

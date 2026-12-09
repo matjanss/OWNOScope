@@ -37,6 +37,7 @@ mod charge_window;
 mod controls;
 mod corner;
 mod counter_window;
+mod declog_window;
 mod decoding;
 mod demo_scene;
 mod digital;
@@ -44,6 +45,7 @@ mod display;
 mod editing;
 mod eye_window;
 mod firmware_dialog;
+mod hunt_window;
 mod identify_window;
 mod jitter_breakdown;
 mod jitter_window;
@@ -274,6 +276,8 @@ pub struct Saved {
     /// Search the capture history, not only the capture on screen.
     search_place: crate::search::Place,
     log: crate::logger::Setup,
+    declog: crate::declog::Setup,
+    hunt: crate::hunt::Setup,
     mask: mask_window::MaskSetup,
     bode: bode_window::BodeSetup,
     /// Ranges that follow the signal, per channel, and a trigger level that does.
@@ -403,6 +407,8 @@ impl Default for Saved {
             search: Default::default(),
             search_place: Default::default(),
             log: Default::default(),
+            declog: Default::default(),
+            hunt: Default::default(),
             mask: Default::default(),
             bode: Default::default(),
             correction: Default::default(),
@@ -685,6 +691,10 @@ pub struct OscApp {
     zone_pass: bool,
     found: search_window::Found,
     show_logger: bool,
+    show_declog: bool,
+    /// Holds off sleep while a decoded log runs.
+    declog_awake: Option<Option<crate::awake::Awake>>,
+    declog_filter: String,
     show_charge: bool,
     /// Holds off sleep while charge is counted.
     charge_awake: Option<crate::awake::Awake>,
@@ -699,6 +709,8 @@ pub struct OscApp {
     log_shown: usize,
     show_mask: bool,
     show_bode: bool,
+    show_hunt: bool,
+    hunt: hunt_window::HuntState,
     show_probe: bool,
     show_eye: bool,
     eye: eye_window::EyeView,
@@ -985,6 +997,9 @@ impl OscApp {
             zone_pass: true,
             found: Default::default(),
             show_logger: false,
+            show_declog: false,
+            declog_awake: None,
+            declog_filter: String::new(),
             show_charge: false,
             charge_awake: None,
             logging: false,
@@ -994,6 +1009,8 @@ impl OscApp {
             log_shown: 0,
             show_mask: false,
             show_bode: false,
+            show_hunt: false,
+            hunt: Default::default(),
             show_probe: false,
             show_eye: false,
             eye: Default::default(),
@@ -1047,6 +1064,7 @@ impl OscApp {
                 // Not a view: the Software tab of the Trigger card.
                 "softtrig" => &mut self.trigger_soft,
                 "logger" => &mut self.show_logger,
+                "declog" => &mut self.show_declog,
                 "charge" => &mut self.show_charge,
                 // Not a view: a charge count running from the start.
                 "count" => {
@@ -1055,6 +1073,7 @@ impl OscApp {
                 }
                 "mask" => &mut self.show_mask,
                 "bode" => &mut self.show_bode,
+                "hunt" => &mut self.show_hunt,
                 "probe" => &mut self.show_probe,
                 "eye" => &mut self.show_eye,
                 "jitter" => &mut self.show_jitter,
@@ -1358,6 +1377,7 @@ impl OscApp {
         self.keep_screen_on();
         self.keep_awake_for_recording();
         self.check_sweep();
+        self.check_hunt();
         self.take_frame();
         self.force_for_level();
         self.rescale_frame();
@@ -1444,6 +1464,8 @@ impl OscApp {
         self.search_window(&ctx);
         self.soft_repaint(&ctx);
         self.logger_window(&ctx);
+        self.declog_window(&ctx);
+        self.hunt_window(&ctx);
         self.charge_window(&ctx);
         self.mask_window(&ctx);
         self.bode_window(&ctx);
@@ -3083,6 +3105,78 @@ mod tests {
         let freq = log.columns.iter().position(|c| c.metric == Metric::Frequency).unwrap();
         assert!((log.rows[0].cells[freq].unwrap().mean - 1000.0).abs() < 5.0);
         drop(guard);
+        app.close();
+    }
+
+    #[test]
+    fn the_decoded_log_follows_the_line_and_draws() {
+        let ctx = egui::Context::default();
+        let mut s = Saved::default();
+        s.settings.source = SourcePref::Demo;
+        s.settings.tdiv_idx = nearest_tdiv(5e-3);
+        s.declog.uart.read_as(crate::decode::stack::ReadAs::Bytes);
+        let mut app = OscApp::build(&ctx, s, None);
+        let pass = |app: &mut OscApp| {
+            let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
+            output.textures_delta.clear();
+        };
+        app.show_declog = true;
+        pass(&mut app);
+        let path = std::env::temp_dir().join(format!("ownoscope-declog-window-{}.csv", std::process::id()));
+        app.start_declog(path.clone());
+        let started = Instant::now();
+        while app.core().declog().read().as_ref().is_none_or(|l| l.elapsed() < 0.8) {
+            assert!(started.elapsed().as_secs() < 20);
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            pass(&mut app);
+        }
+        app.declog_filter = "bytes".into();
+        pass(&mut app);
+        app.core().send(Command::DecodedLog(crate::acquisition::api::DecodedLogCommand::Stop));
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        pass(&mut app);
+        assert!(!app.core().declog().read().as_ref().unwrap().running);
+        assert!(std::fs::read_to_string(&path).unwrap().starts_with("time,elapsed_s,message"));
+        std::fs::remove_file(&path).unwrap();
+        app.close();
+    }
+
+    #[test]
+    fn the_hunt_ends_on_a_trigger_or_at_the_end_of_its_list() {
+        let ctx = egui::Context::default();
+        let mut s = Saved::default();
+        s.settings.source = SourcePref::Demo;
+        s.hunt = crate::hunt::Setup { from: 3.8, to: 4.4, steps: 2, dwell: 0.2, passes: 1, ..Default::default() };
+        let mut app = OscApp::build(&ctx, s, None);
+        let pass = |app: &mut OscApp| {
+            let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
+            output.textures_delta.clear();
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        };
+        app.show_hunt = true;
+        pass(&mut app);
+        let original = app.s.settings;
+        // Far above the demo signal: nothing triggers, and the settings come back.
+        app.start_hunt();
+        assert!(app.hunt.running.is_some() && app.s.settings.trigger.level == 3.8);
+        let started = Instant::now();
+        while app.hunt.running.is_some() {
+            assert!(started.elapsed().as_secs() < 20, "the hunt did not end");
+            pass(&mut app);
+        }
+        assert!(app.hunt.note.contains("Nothing triggered in 2 tries"), "{}", app.hunt.note);
+        assert_eq!(app.s.settings.trigger, original.trigger);
+        // Across the signal: the first level triggers, and the scope stops on the capture.
+        app.s.hunt = crate::hunt::Setup { from: 1.0, to: 2.0, steps: 2, dwell: 5.0, passes: 1, ..Default::default() };
+        app.start_hunt();
+        let started = Instant::now();
+        while app.hunt.running.is_some() {
+            assert!(started.elapsed().as_secs() < 20, "nothing was caught");
+            pass(&mut app);
+        }
+        assert!(app.hunt.note.starts_with("Caught at"), "{}", app.hunt.note);
+        assert!(!app.s.settings.running);
+        assert!(app.frame.as_ref().is_some_and(|f| f.triggered));
         app.close();
     }
 

@@ -3295,3 +3295,108 @@ plus courte que
 No signal: only picks up {} from the other input
 Pas de signal : capte seulement {} de l'autre entrée
 
+Decoded log
+Journal décodé
+
+Decoded log…
+Journal décodé…
+
+Each message is written as soon as it is complete
+Chaque message est écrit dès qu'il est complet
+
+File format
+Format de fichier
+
+Filter the list
+Filtrer la liste
+
+Follow a serial line and write its messages (NMEA, Modbus…) to a file
+Suivre une ligne série et écrire ses messages (NMEA, Modbus…) dans un fichier
+
+Follows one serial line without gaps (up to 100 kS/s) and writes each message to a file with its time. The computer is kept awake.
+Suit une ligne série sans lacune (jusqu'à 100 kS/s) et écrit chaque message dans un fichier avec son heure. L'ordinateur reste éveillé.
+
+The baud rate needs 4 samples a bit: choose a slower baud rate or a faster timebase.
+Le débit demande 4 échantillons par bit : choisir un débit plus lent ou une base de temps plus rapide.
+
+partial
+partiel
+
+{}: {} messages over {}
+{} : {} messages sur {}
+
+Text lines
+Lignes de texte
+
+Raw bytes
+Octets bruts
+
+JSON lines
+Lignes JSON
+
+≈ {} bits at {}
+≈ {} bits à {}
+
+Samples in each mean. The noise falls with their square root: half a bit more for each doubling, if the noise is about one step. The bandwidth falls with it. Auto takes as many as the screen allows, up to 16.
+Échantillons de chaque moyenne. Le bruit baisse comme leur racine carrée : un demi-bit de plus à chaque doublement, si le bruit vaut environ un pas. La bande passante baisse avec. Auto en prend autant que l'écran le permet, jusqu'à 16.
+
+ steps
+ pas
+
+Caught at {} with a holdoff of {}, after {} tries. The scope is stopped on the capture.
+Capturé à {} avec un holdoff de {}, après {} essais. L'oscilloscope est arrêté sur la capture.
+
+Choose levels beyond the swing of the ordinary signal, or its first edge ends the hunt; levels beyond five divisions of the screen are left out. The scope is put in Normal mode and set back when the hunt ends; it stops on the capture that triggered.
+Choisir des niveaux au-delà de l'excursion du signal ordinaire, sinon son premier front termine la chasse ; les niveaux au-delà de cinq divisions de l'écran sont écartés. L'oscilloscope passe en mode Normal et revient à son état à la fin ; il s'arrête sur la capture qui a déclenché.
+
+Holdoffs
+Holdoffs
+
+Hunt stopped.
+Chasse arrêtée.
+
+Hunt stopped: the settings were changed.
+Chasse arrêtée : les réglages ont été modifiés.
+
+Normal mode, one level after the other, until the scope triggers
+Mode Normal, un niveau après l'autre, jusqu'au déclenchement
+
+Not a holdoff between 100 ns and 30 s: {}
+Pas un holdoff entre 100 ns et 30 s : {}
+
+Passes
+Passes
+
+Step the trigger level and holdoff, unattended, until a rare glitch triggers the scope
+Parcourir niveau et holdoff de déclenchement sans surveillance jusqu'à ce qu'un parasite rare déclenche
+
+Step {} of {}, pass {}: {} with a holdoff of {}; {} s so far
+Pas {} sur {}, passe {} : {} avec un holdoff de {} ; {} s écoulées
+
+Trigger hunt
+Chasse au déclenchement
+
+Trigger hunt…
+Chasse au déclenchement…
+
+Triggers on CH{}
+Déclenche sur CH{}
+
+Until caught
+Jusqu'à la capture
+
+Wait at each step
+Attente à chaque pas
+
+as set, or a list: 100 ns, 2 ms, 1 s
+comme réglé, ou une liste : 100 ns, 2 ms, 1 s
+
+in
+en
+
+■ Stop hunt
+■ Arrêter la chasse
+
+▶ Start hunt
+▶ Lancer la chasse
+

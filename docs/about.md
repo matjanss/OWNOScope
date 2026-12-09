@@ -84,6 +84,7 @@ reports are welcome in the [issue tracker](https://github.com/matjanss/OWNOScope
 | [Zooming the scrollback strip on a stretch](features/history-testing.md#scrollback) | Checked by automated tests; picking the stretch by dragging not yet tried by hand |
 | [Search over the scrollback](features/history-testing.md#search) | Checked by automated tests; not yet searched by hand over a long recording with the scope |
 | [Searching decoded frames](features/history-testing.md#decoded-frames) | With the scope and the test generator: a UART byte over a continuous recording and an I2C address in captures. The other decoders over stretches by automated tests of the protocol trigger and UART only |
+| [Decoded log](features/recording.md#decoded-log) | With the scope and the test generator: NMEA sentences at 9600 baud, 10 in 5 s, in all four formats. Not tried with a real GPS, over hours, or with other protocols than by automated tests |
 | [Charge counting](features/recording.md#charge-counting) | Checked against the test generator's voltages (165 mA through an imagined 10 Ω, within 1 %). Not tried with a real shunt, battery or meter, nor over hours |
 | [Linear traces and sample marks](features/display.md#sinxx-linear-and-dots) | Seen with the scope and the test generator on fast edges |
 | [Split screen](features/display.md#split-screen) | Seen with the scope and the test generator. Dragging in the panes tried with simulated mouse input only |
@@ -97,6 +98,7 @@ reports are welcome in the [issue tracker](https://github.com/matjanss/OWNOScope
 | [Automatic thresholds](features/decoding.md#thresholds) with spikes | Checked on simulated signals only |
 | [Quadrature](features/decoding.md#quadrature-encoder), [PS/2](features/decoding.md#ps2), [Wiegand](features/decoding.md#wiegand) | Checked by automated tests (PS/2 and Wiegand also against sigrok's decoders, on made-up signals); not yet captured with the scope, nor with a real device. PS/2 from the computer to the device only by our own tests |
 | [VCD and sigrok export](features/files.md#export) | `.sr` read by `sigrok-cli` 0.7.2; neither opened in PulseView or GTKWave |
+| [Trigger hunt](features/triggers.md#trigger-hunt) | With the scope and the test generator: a 1 V spike once a second on a steady 1 V is not found above 2.4 V and is caught at 1.5 V on the first step. Not left running for hours on a real fault |
 | [Video trigger](features/triggers.md#video) | Never tried with a video signal; imitation sync pulses did not trigger it |
 | [External trigger](features/triggers.md#external) | Not tried with a signal on the multi port |
 | [Multi port outputs](features/triggers.md#multi-port) "Pass / fail" and "Level" | Output voltages not measured |

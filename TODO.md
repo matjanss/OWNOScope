@@ -43,56 +43,7 @@ Runs 43 to 57 (the layered rebuild, phases 0 to 6) are done (DONE.md), and so ar
 58 to 61. Phase 7 waits for a second scope (ARCHITECTURE.md). `multi` went into `main`
 on 2026-12-07 and release 0.6.0 followed (2026-12-08).
 
-(Runs 62 to 65, of 2026-12-08, are done.) The next run, asked for by the user on
-2026-12-09 (discuss each item with them before building it):
-
-### Run 66: logging decoded streams, resolution for rate, a Window menu, the trigger hunt
-- [ ] **Decoded-stream logger.** Follow a serial line (the user's example: NMEA 0183
-      from a GPS over UART) for as long as wanted and write the decoded messages to a
-      file in a readable form, one line per message with a timestamp. **To discuss with
-      the user first: how the results are displayed and exported** (a window with a
-      live list, file formats, what a line holds, a command-line form).
-      **Decided with the user 2026-12-09:** its own window ("Decoded log", beside the
-      slow logger, not part of it) with Start/Stop, a live scrolling list (time,
-      sentence, named fields, checksum ok or bad), the file chosen up front and a line
-      count. Four file formats, picked in the window: CSV (one row per message), plain
-      text lines (time and the sentence as received), raw bytes with timestamps (any
-      protocol, also those without a message reader) and JSON lines. Each message is
-      stamped with wall-clock time (date and time of the computer) and the seconds from
-      the start of the log. **Also decided 2026-12-09:** a command-line form
-      `--log-decoded` (no window, same formats); a message cut at the file's start is
-      kept and marked partial; one file with no size or time limit (warn when the disk
-      is nearly full); searching = a filter box over the live list only
-      What exists (checked 2026-12-09): "Read as → NMEA 0183" (and Modbus, AT, MIDI) on
-      the capture on screen, with the checksum; List → Save CSV… for what is on screen;
-      recording every sample to WAV or CSV up to 100 kS/s (plenty for 4800 or 9600
-      baud); the scrollback and the search over decoded frames, which finds UART bytes
-      but not messages. Missing: nothing runs the decoder and the message reader over
-      the gapless stream (`timeline.rs`, `acquisition/live.rs`, read without gaps up to
-      100 kS/s) and appends each message to a file while the scope runs. Likely shape:
-      the capture thread feeds it like it feeds the logger and the mask test
-      (`logger.rs`), the stream is cut between frames as the search already does (a
-      serial line within a stop bit), and `decode/stack.rs`'s message reader works on
-      the characters. Also open: whether messages cut at the file's start are dropped,
-      and searching messages as well (the manual says they cannot be searched yet)
-- [ ] **Trade sample rate for resolution** (user: from scopehal; the idea was first
-      noted from OpenHantek6022): box-car-average the native rate down by a chosen
-      factor (up to 200x; decided 2026-12-09: extend the High resolution control with a
-      typed factor, and show the effective bits and rate) to get effective bits back from the 8-bit converter. We have
-      the primitive (`crates/core/src/processing.rs`'s `smooth`). Acquire → **High
-      resolution** already exists (each sample the mean of up to 16 neighbours,
-      `docs/features/acquisition.md`); new is the chosen factor beyond 16 and the
-      effective bits and rate shown
-- [ ] **macOS "Window" menu** in the menu bar, listing the open windows (views and the
-      main window), so that minimized windows and windows hidden behind others can be
-      found and brought forward (decided 2026-12-09: build and type-check it, the user
-      tries it on a Mac; note it under "Your tests"). Only macOS can show it; it can be type-checked for the
-      target here (CLAUDE.md, "Type checks for the other systems") but only tried by
-      the user on a Mac
-- [ ] **Unattended trigger hunt** [7]: tries levels and holdoff until a rare glitch is
-      caught. Decided 2026-12-09: caught = a trigger fires (the capture is kept, the user
-      told); the hunt steps the level across a range for each holdoff in a list, waiting a
-      set time at each step, and stops when caught or at the end
+(Runs 62 to 66, of 2026-12-08 and 2026-12-09, are done.)
 
 No further run is planned until the second scope is on the bench ("The second scope"
 below).

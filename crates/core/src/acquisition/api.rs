@@ -15,6 +15,7 @@ use std::sync::{Arc, LockResult, Mutex, MutexGuard};
 
 use super::{CalState, Corrections, Frame, RecordState, Shared, Status};
 use crate::charge::Charge;
+use crate::declog::DecodedLog;
 use crate::demo::Scene;
 use crate::logger::Logger;
 use crate::mask::{Mask, MaskTest};
@@ -41,6 +42,8 @@ pub enum Change {
     Source(SourcePref),
     Acquire(Acquire),
     Average(u16),
+    /// Samples of High resolution's mean; 0 for as many as the screen allows.
+    HighRes(u16),
     Multi(MultiOut),
 }
 
@@ -101,6 +104,7 @@ impl Change {
             Change::Source(v) => s.source = v,
             Change::Acquire(v) => s.acquire = v,
             Change::Average(v) => s.average = v,
+            Change::HighRes(v) => s.hires = v,
             Change::Multi(v) => s.multi = v,
         }
     }
@@ -172,7 +176,8 @@ pub fn diff(a: &Settings, b: &Settings) -> Vec<Command> {
             out.borrow_mut().push(c);
         }
     };
-    let Settings { ch, tdiv_idx, old_tdiv_idx: _, hpos, trigger, running: _, source, acquire, average, multi } = b;
+    let Settings { ch, tdiv_idx, old_tdiv_idx: _, hpos, trigger, running: _, source, acquire, average, hires, multi } =
+        b;
     for (c, (x, y)) in a.ch.iter().zip(ch).enumerate() {
         let ChannelSettings {
             name,
@@ -255,6 +260,7 @@ pub fn diff(a: &Settings, b: &Settings) -> Vec<Command> {
     put(a.source != *source, Change::Source(*source));
     put(a.acquire != *acquire, Change::Acquire(*acquire));
     put(a.average != *average, Change::Average(*average));
+    put(a.hires != *hires, Change::HighRes(*hires));
     put(a.multi != *multi, Change::Multi(*multi));
     let out = out.into_inner();
     let mut commands = Vec::new();
@@ -309,6 +315,7 @@ pub enum Command {
     ClearLatest,
     Logger(LoggerCommand),
     Charge(ChargeCommand),
+    DecodedLog(DecodedLogCommand),
     Mask(MaskCommand),
     /// What the software trigger waits for; `None` keeps every capture.
     SoftTrigger(Option<softtrig::Condition>),
@@ -353,6 +360,22 @@ impl std::fmt::Debug for LoggerCommand {
             LoggerCommand::Running(on) => write!(f, "Running({on})"),
             LoggerCommand::Span(span) => write!(f, "Span({span:?})"),
             LoggerCommand::Close => write!(f, "Close"),
+        }
+    }
+}
+
+pub enum DecodedLogCommand {
+    /// A new log in place of the last one; the signal is read without gaps for it.
+    Start(Box<DecodedLog>),
+    /// End it: what is left is written and the file closed; the list stays to be read.
+    Stop,
+}
+
+impl std::fmt::Debug for DecodedLogCommand {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            DecodedLogCommand::Start(_) => write!(f, "Start"),
+            DecodedLogCommand::Stop => write!(f, "Stop"),
         }
     }
 }
@@ -599,6 +622,20 @@ impl Core {
                     }
                 }
             }
+            Command::DecodedLog(c) => {
+                let mut log = shared.declog.lock().unwrap();
+                match c {
+                    DecodedLogCommand::Start(new) => {
+                        log.iter_mut().for_each(DecodedLog::stop);
+                        *log = Some(*new);
+                        shared.declog_on.store(true, Ordering::Relaxed);
+                    }
+                    DecodedLogCommand::Stop => {
+                        shared.declog_on.store(false, Ordering::Relaxed);
+                        log.iter_mut().for_each(DecodedLog::stop);
+                    }
+                }
+            }
             Command::Charge(c) => {
                 let mut charge = shared.charge.lock().unwrap();
                 match c {
@@ -721,6 +758,11 @@ impl Core {
     /// The slow log, kept after it ends until the next one starts.
     pub fn logger(&self) -> &Store<Option<Logger>> {
         &self.shared.logger
+    }
+
+    /// The decoded serial line being logged; kept after it ends until the next one.
+    pub fn declog(&self) -> &Store<Option<DecodedLog>> {
+        &self.shared.declog
     }
 
     pub fn charge(&self) -> &Store<Charge> {
@@ -883,6 +925,7 @@ mod tests {
         s.source = if s.source == SourcePref::Demo { SourcePref::Scope } else { SourcePref::Demo };
         s.acquire = if s.acquire == Acquire::Sample { Acquire::Peak } else { Acquire::Sample };
         s.average += 3;
+        s.hires += 40;
         s.multi = if s.multi == MultiOut::Level { MultiOut::Trigger } else { MultiOut::Level };
         s
     }
@@ -914,8 +957,8 @@ mod tests {
             let Command::Change(one) = &diff(&a, &s)[0] else { panic!() };
             assert_eq!(one, &[*c]);
         }
-        // 12 for each channel, 14 + 7 for the trigger, 6 more; running is Run or Stop.
-        assert_eq!(changes.len(), 2 * 12 + 14 + 7 + 6);
+        // 12 for each channel, 14 + 7 for the trigger, 7 more; running is Run or Stop.
+        assert_eq!(changes.len(), 2 * 12 + 14 + 7 + 7);
         assert!(matches!(all[1], Command::Run | Command::Stop));
     }
 

@@ -30,6 +30,7 @@ that talks to the scope.
 | `--probe [connection]` | Open the scope (the first found, or the one the connection string names, or `demo`) as the window would, load its firmware, take one capture and print it with the conversation with the device. Add `--download-firmware` to fetch the firmware if it is missing. Fails with exit code 1 |
 | `--capture <file.csv>` | [Capture and print readings](#capture) |
 | `--record <file> --seconds <n>` | Write [every sample](../features/recording.md#recording-every-sample) to CSV or WAV; takes `--setup` and `--demo` |
+| `--log-decoded <file>` | Follow a serial line and write its [messages](../features/recording.md#decoded-log) to a file, for `--seconds <n>` or until interrupted; takes `--channel`, `--baud`, `--data-bits`, `--parity`, `--stop-bits`, `--inverted`, `--read-as`, `--format`, `--setup` and `--demo` |
 | `--autoset` | Run auto set and print the result; takes `--demo` |
 | `--scpi [port]` | [Remote control](remote-control.md) over TCP |
 | `--mcp` | Tools for an [AI agent](mcp.md) |

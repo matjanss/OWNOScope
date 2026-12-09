@@ -247,6 +247,14 @@ impl Engine {
     /// Whether to read without gaps now. Leaving it, the scope is set up afresh.
     pub(super) fn live_wanted(&mut self, s: &Settings, scope: &dyn Scope) -> bool {
         let live = self.shared.gapless() && live::can(s, scope.capabilities());
+        if !live
+            && self.shared.declog_on.load(Ordering::Relaxed)
+            && let Some(log) = self.shared.declog.lock().unwrap().as_mut()
+        {
+            log.note = "the signal cannot be read without gaps here: choose a timebase of 5 ms/div or slower, \
+                        or a device that streams"
+                .into();
+        }
         if !live && self.live.take().is_some() {
             (self.scope_gen, self.roll) = (0, None);
         }

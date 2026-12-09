@@ -618,6 +618,9 @@ pub struct Settings {
     pub acquire: Acquire,
     /// Number of triggered captures to average; 1 is off.
     pub average: u16,
+    /// Samples that High resolution takes the mean of: 0 for as many as the screen
+    /// allows (up to 16), or the number chosen, up to 200.
+    pub hires: u16,
     pub multi: MultiOut,
 }
 
@@ -636,6 +639,7 @@ impl Default for Settings {
             source: SourcePref::Auto,
             acquire: Acquire::Sample,
             average: 1,
+            hires: 0,
             multi: MultiOut::Trigger,
         }
     }
@@ -690,6 +694,9 @@ impl Settings {
             }
         }
         self.average = self.average.clamp(1, 64);
+        if self.hires > 0 {
+            self.hires = self.hires.clamp(2, MOST_HIRES);
+        }
         if !self.trigger.level.is_finite() {
             self.trigger.level = 0.0;
         }
@@ -803,12 +810,23 @@ impl Settings {
     }
 
     /// Samples that high resolution takes the mean of, 1 for none: up to 16, as long
-    /// as the screen keeps 300 stretches of that length.
+    /// as the screen keeps 300 stretches of that length; or the number chosen, as long
+    /// as the screen keeps a few stretches of that length.
     pub fn smoothing(&self) -> usize {
         match self.acquire {
+            Acquire::HighRes if self.hires > 0 => {
+                (self.hires as usize).min(self.screen_samples() / MIN_CHOSEN_STRETCHES).max(1)
+            }
             Acquire::HighRes => (self.screen_samples() / MIN_SMOOTH_STRETCHES).clamp(1, MAX_SMOOTHING),
             _ => 1,
         }
+    }
+
+    /// What the mean of High resolution makes of the converter's 8 bits: each doubling
+    /// of the samples taken gives half a bit, as long as noise of about a step moves the
+    /// readings (a steady level without noise gains nothing).
+    pub fn effective_bits(&self) -> f64 {
+        8.0 + 0.5 * (self.smoothing() as f64).log2()
     }
 
     /// Number of captures that are averaged, 1 for none. Roll mode has no captures,
@@ -878,6 +896,10 @@ impl TriggerSettings {
 
 /// Most samples high resolution takes the mean of: two more bits.
 const MAX_SMOOTHING: usize = 16;
+/// The most samples a chosen High resolution takes the mean of.
+pub const MOST_HIRES: u16 = 200;
+/// A chosen mean needs this many stretches of its length on the screen.
+const MIN_CHOSEN_STRETCHES: usize = 4;
 /// Stretches of that many samples a screen has at least.
 const MIN_SMOOTH_STRETCHES: usize = 300;
 
@@ -1203,6 +1225,30 @@ mod tests {
         // Settings saved before there was a choice.
         let old: Settings = serde_json::from_str("{}").unwrap();
         assert_eq!(old.acquire, Acquire::Sample);
+    }
+
+    #[test]
+    fn a_chosen_mean_goes_beyond_16_as_far_as_the_screen_allows() {
+        let hires = |tdiv: f64, n: u16| Settings {
+            acquire: Acquire::HighRes,
+            hires: n,
+            tdiv_idx: nearest_tdiv(tdiv),
+            ..Settings::default()
+        };
+        // At 5 ms/div (100 kS/s) the screen holds 5000 samples, 4 stretches of 1250.
+        assert_eq!(hires(5e-3, 200).smoothing(), 200);
+        assert_eq!(hires(5e-3, 0).smoothing(), 16);
+        // The screen of a faster timebase holds fewer: the mean is kept to a part of it.
+        assert!(hires(100e-9, 200).smoothing() < 200);
+        let mut s = hires(5e-3, 1000);
+        s.sanitize();
+        assert_eq!(s.hires, MOST_HIRES);
+        s.hires = 1;
+        s.sanitize();
+        assert_eq!(s.hires, 2);
+        // Half a bit for each doubling; none when it is off.
+        assert!((hires(5e-3, 64).effective_bits() - 11.0).abs() < 1e-9);
+        assert_eq!(Settings::default().effective_bits(), 8.0);
     }
 
     #[test]

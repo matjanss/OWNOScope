@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 
 use crate::charge::Charge;
 use crate::correction::Correction;
+use crate::declog::DecodedLog;
 use crate::demo::Scene;
 use crate::firmware;
 use crate::logger::Logger;
@@ -216,6 +217,10 @@ struct Shared {
     /// Captures go into the log.
     pub log_running: AtomicBool,
     pub charge: Store<Charge>,
+    /// The decoded serial line being logged, kept after it ends until the next one.
+    pub declog: Store<Option<DecodedLog>>,
+    /// The decoded log runs: the signal is read without gaps for it.
+    pub declog_on: AtomicBool,
     /// The signal goes into the charge count.
     pub charge_on: AtomicBool,
     pub mask: Store<MaskTest>,
@@ -256,6 +261,7 @@ impl Shared {
     /// The scrollback keeps the signal between captures as well.
     pub fn gapless(&self) -> bool {
         self.scrollback.load(Ordering::Relaxed) && self.keep_captures.load(Ordering::Relaxed)
+            || self.declog_on.load(Ordering::Relaxed)
     }
 
     pub fn new(settings: Settings, firmware: Option<PathBuf>) -> Arc<Self> {
@@ -272,6 +278,8 @@ impl Shared {
             log_running: AtomicBool::new(false),
             charge: Default::default(),
             charge_on: AtomicBool::new(false),
+            declog: Store::new(None),
+            declog_on: AtomicBool::new(false),
             mask: Default::default(),
             soft: Default::default(),
             status: Mutex::new(Status::Starting),
@@ -591,6 +599,23 @@ impl Runner {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn a_chosen_mean_of_64_takes_the_noise_down_to_an_eighth() {
+        let noise = |i: u64| (i.wrapping_mul(0x9E3779B97F4A7C15) >> 40) as f32 / (1 << 24) as f32 - 0.5;
+        let rms = |d: &[f32]| (d.iter().map(|x| x * x).sum::<f32>() / d.len() as f32).sqrt();
+        let raw: Vec<f32> = (0..5000).map(noise).collect();
+        let s = Settings {
+            acquire: crate::settings::Acquire::HighRes,
+            hires: 64,
+            tdiv_idx: nearest_tdiv(5e-3),
+            ..Settings::default()
+        };
+        let mut ch = [Some(raw.clone()), None];
+        filter(&s, &Default::default(), 1e-5, &mut ch, &mut [None, None]);
+        let ratio = rms(ch[0].as_ref().unwrap()) / rms(&raw);
+        assert!(ratio < 0.2, "{ratio}");
+    }
     use super::*;
 
     use crate::demo::Demo;

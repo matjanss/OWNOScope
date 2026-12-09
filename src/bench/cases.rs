@@ -3186,6 +3186,91 @@ fn soft_value(rig: &mut Rig, other: &str, commands: &str, s: Settings, c: &Condi
     Ok(looked)
 }
 
+/// NMEA sentences every 500 ms, followed for 5 s at 100 kS/s and written to a file: each
+/// sentence once, its checksum right, 500 ms apart by the scope's clock.
+fn decoded_log(rig: &mut Rig) -> Check {
+    let sentence = b"$GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*47\r\n";
+    let hex: Vec<String> = sentence.iter().map(|b| format!("{b:02x}")).collect();
+    rig.signal(&["clear", &format!("uart 1 9600 8N1 {}", hex.join(" ")), "run period=500ms"])?;
+    rig.scope.push(base(5e-3));
+    std::thread::sleep(Duration::from_millis(500));
+    let path = std::env::temp_dir().join(format!("ownoscope-bench-declog-{}.csv", std::process::id()));
+    let log = crate::declog::DecodedLog::start(crate::declog::Setup::default(), Some(path.clone()))?;
+    rig.scope.core.send(Command::DecodedLog(crate::acquisition::api::DecodedLogCommand::Start(Box::new(log))));
+    std::thread::sleep(Duration::from_secs(5));
+    rig.scope.core.send(Command::DecodedLog(crate::acquisition::api::DecodedLogCommand::Stop));
+    std::thread::sleep(Duration::from_millis(200));
+    let guard = rig.scope.core.declog().read();
+    let log = guard.as_ref().ok_or("no log")?;
+    let entries: Vec<&crate::declog::Entry> = log.entries().collect();
+    let n = entries.len();
+    let file = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+    let _ = std::fs::remove_file(&path);
+    // The first or last may be cut off by the log's ends.
+    let whole: Vec<&&crate::declog::Entry> = entries.iter().filter(|e| !e.partial).collect();
+    if !(9..=11).contains(&n) || whole.len() + 2 < n || file.lines().count() != n + 1 {
+        return Err(format!(
+            "{n} messages ({} whole) in 5 s, not 10; {} lines in the file",
+            whole.len(),
+            file.lines().count()
+        ));
+    }
+    if let Some(e) = whole.iter().find(|e| e.note != "checksum ok") {
+        return Err(format!("a sentence with the note {:?}", e.note));
+    }
+    for pair in whole.windows(2) {
+        near("time from one sentence to the next", pair[1].seconds - pair[0].seconds, 0.5, 0.003)?;
+    }
+    Ok(format!("{n} sentences in 5 s, every one with its checksum right, 500 ms apart"))
+}
+
+/// A rare spike (1 V up for an instant, once a second) on a steady 1 V: levels above it
+/// are tried without a trigger, and the hunt ends on the first level it crosses.
+fn trigger_hunt(rig: &mut Rig) -> Check {
+    use crate::hunt::{Hunt, Setup, Step};
+    rig.signal(&["wave 1 flat 1 0 offset=1.0 spike=1.0 every=1s", "wave 2 flat 1 0 offset=1.0"])?;
+    let mut s = base(5e-3);
+    s.ch[0].offset_div = 0.0;
+    rig.scope.core.send(Command::KeepRecent(32));
+    let run = |rig: &mut Rig, setup: Setup| -> Result<Step, String> {
+        let began = Instant::now();
+        let (mut hunt, first) = Hunt::start(&setup, s, began.elapsed());
+        let Step::Apply(applied) = first else { return Err("no first step".into()) };
+        rig.scope.push(applied);
+        let mut seen = rig.scope.core.latest().map_or(0, |f| f.seq);
+        loop {
+            if began.elapsed().as_secs() > 60 {
+                return Err("the hunt did not end".into());
+            }
+            for f in rig.scope.core.recent().read().newer_than(seen) {
+                seen = seen.max(f.seq);
+                if let step @ Step::Caught { .. } = hunt.frame(&f) {
+                    return Ok(step);
+                }
+            }
+            match hunt.tick(began.elapsed()) {
+                Step::Wait => std::thread::sleep(Duration::from_millis(20)),
+                Step::Apply(next) => rig.scope.push(next),
+                done => return Ok(done),
+            }
+        }
+    };
+    // Above the spike: nothing triggers.
+    let above = Setup { from: 2.4, to: 2.8, steps: 2, dwell: 2.5, passes: 1, ..Setup::default() };
+    match run(rig, above)? {
+        Step::Done(text) if text.contains("2 tries") => {}
+        other => return Err(format!("above the spike: {other:?}")),
+    }
+    // Across it: the first level catches it.
+    let across = Setup { from: 1.5, to: 1.8, steps: 2, dwell: 4.0, passes: 1, ..Setup::default() };
+    match run(rig, across)? {
+        Step::Caught { level, tries, .. } if (level - 1.5).abs() < 1e-9 && tries == 1 => {
+            Ok("nothing above the 2 V spike in 2 tries; caught at 1.5 V on the first".into())
+        }
+        other => Err(format!("across the spike: {other:?}")),
+    }
+}
+
 fn soft_protocol_uart(rig: &mut Rig) -> Check {
     let mut c = Condition { kind: SoftKind::Protocol, value: 0x5A, ..Condition::default() };
     c.decoding.uart.baud = 9600;
@@ -3732,6 +3817,8 @@ pub(super) fn all() -> Vec<Case> {
     cases.push(case("software pattern trigger", soft_pattern));
     cases.push(case("software zone trigger", soft_zone));
     cases.push(case("software uart trigger", soft_protocol_uart));
+    cases.push(case("decoded log", decoded_log));
+    cases.push(case("trigger hunt", trigger_hunt));
     cases.push(case("software i2c trigger", soft_protocol_i2c));
     cases.push(case("software can trigger", soft_protocol_can));
     for (name, run) in [

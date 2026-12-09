@@ -131,6 +131,7 @@ fn tools() -> Value {
                 "trigger": trigger,
                 "acquire": one_of(&["sample", "peak", "high_resolution"]),
                 "average": number("captures averaged, 1 to 64"),
+                "high_resolution_samples": number("samples that high_resolution takes the mean of: 0 as many as the screen allows (up to 16), or 2 to 200"),
             }), &[]),
         ),
         tool(
@@ -185,7 +186,10 @@ fn text_of(v: &Value) -> Result<String, String> {
 
 /// The commands that make the changes asked of `scope_configure`.
 fn configure_commands(args: &Map<String, Value>) -> Result<Vec<String>, String> {
-    check(&["channels", "time_per_div_s", "trigger_position", "trigger", "acquire", "average"], args)?;
+    check(
+        &["channels", "time_per_div_s", "trigger_position", "trigger", "acquire", "average", "high_resolution_samples"],
+        args,
+    )?;
     let mut out = Vec::new();
     for ch in args.get("channels").and_then(Value::as_array).into_iter().flatten() {
         let ch = ch.as_object().ok_or("a channel is an object")?;
@@ -244,6 +248,9 @@ fn configure_commands(args: &Map<String, Value>) -> Result<Vec<String>, String> 
             _ => return Err("acquire is sample, peak or high_resolution".into()),
         };
         out.push(format!(":ACQuire:MODE {mode}"));
+    }
+    if let Some(v) = args.get("high_resolution_samples") {
+        out.push(format!(":ACQuire:HRESolution {}", text_of(v)?));
     }
     if let Some(v) = args.get("average") {
         out.push(format!(":ACQuire:AVERage {}", text_of(v)?));

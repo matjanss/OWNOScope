@@ -47,6 +47,10 @@ winresource = "0.1"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 winit = "0.30"
+# The "Window" menu (`src/macos_menu.rs`): the versions winit 0.30 already uses.
+objc2 = "0.5"
+objc2-app-kit = { version = "0.2", default-features = false, features = ["std", "NSApplication", "NSMenu", "NSMenuItem", "NSResponder"] }
+objc2-foundation = { version = "0.2", default-features = false, features = ["std", "NSString"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_System_Console", "Win32_System_Power"] }

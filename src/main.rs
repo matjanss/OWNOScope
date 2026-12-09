@@ -10,6 +10,8 @@ mod bench;
 mod capture;
 mod headless;
 mod lang;
+#[cfg(target_os = "macos")]
+mod macos_menu;
 mod mcp;
 #[cfg(feature = "mock")]
 mod mock_scope;
@@ -23,10 +25,10 @@ mod updates;
 #[cfg(test)]
 use ownoscope_core::testutil;
 use ownoscope_core::{
-    acquisition, analysis, autorange, autoset, bode, calibration, charge, convert, correction, counter, decode, demo,
-    devices, edit, export, eye, firmware, formula, identify, jitter, levels, logger, mask, measure, persistence,
-    phosphor, picture, power, probecomp, report, search, selftest, settings, setup, signal_files, softtrig,
-    spectrogram, spectrum, stimulus, stream, surface, sweep, timeline, timeline_search, vds1022, vendor,
+    acquisition, analysis, autorange, autoset, bode, calibration, charge, convert, correction, counter, declog, decode,
+    demo, devices, edit, export, eye, firmware, formula, hunt, identify, jitter, levels, logger, mask, measure,
+    persistence, phosphor, picture, power, probecomp, report, search, selftest, settings, setup, signal_files,
+    softtrig, spectrogram, spectrum, stimulus, stream, surface, sweep, timeline, timeline_search, vds1022, vendor,
 };
 // The test generator, from the instrument layer since run 53.
 use ownoscope_instruments::generators::siggen as generator;
@@ -83,6 +85,14 @@ fn main() -> eframe::Result {
     if args.iter().any(|a| a == "--scpi") {
         if let Err(e) = scpi_command(&args[1..]) {
             eprintln!("FAILED: {e}");
+            std::process::exit(1);
+        }
+        return Ok(());
+    }
+    if args.iter().any(|a| a == "--log-decoded") {
+        attach_console();
+        if let Err(e) = log_decoded_command(&args[1..]) {
+            eprintln!("logging failed: {e}");
             std::process::exit(1);
         }
         return Ok(());
@@ -224,6 +234,12 @@ fn main() -> eframe::Result {
   --record <file> --seconds <n>
                             every sample to a CSV or WAV file, without gaps; 5 ms/div
                             (100 kS/s) or slower; takes --setup <file.json>, --demo
+  --log-decoded <file>      follow a serial line and write its messages to a file,
+                            for --seconds <n> or until interrupted; takes --channel
+                            1|2, --baud, --data-bits, --parity none|even|odd,
+                            --stop-bits, --inverted, --read-as nmea|bytes|at|midi|
+                            modbus-rtu|modbus-ascii, --format csv|text|raw|json,
+                            --setup <file.json> (5 ms/div or slower), --demo
   --capture <file.csv>      capture without the window, print the readings; takes
                             --setup <file.json>, --autoset, --count <n>, --json,
                             --timeout <seconds> and --demo
@@ -318,7 +334,11 @@ fn main() -> eframe::Result {
         // Not shown: it names the folder the settings are kept in.
         "OWNOScope",
         options,
-        Box::new(move |cc| Ok(Box::new(app::Shell::new(app::OscApp::new(cc, screenshot, setup, open))))),
+        Box::new(move |cc| {
+            #[cfg(target_os = "macos")]
+            macos_menu::add_window_menu();
+            Ok(Box::new(app::Shell::new(app::OscApp::new(cc, screenshot, setup, open))))
+        }),
     )
 }
 
@@ -388,6 +408,23 @@ fn record_command(args: &[String]) -> Result<(), String> {
         settings.tdiv_idx = settings::nearest_tdiv(5e-3);
     }
     let out = capture::record(&o, settings)?;
+    let _ = std::io::Write::write_all(&mut std::io::stdout(), format!("{out}\n").as_bytes());
+    Ok(())
+}
+
+/// `--log-decoded`: the messages of a serial line to a file, without the window. Without
+/// a setup it takes the defaults and 5 ms/div (100 kS/s).
+fn log_decoded_command(args: &[String]) -> Result<(), String> {
+    let o = capture::LogDecoded::parse(args)?;
+    let saved = match &o.setup {
+        Some(path) => app::Saved::read(path).map_err(|e| format!("could not load {}: {e}", path.display()))?,
+        None => app::Saved::default(),
+    };
+    let mut settings = saved.for_capture().0;
+    if o.setup.is_none() {
+        settings.tdiv_idx = settings::nearest_tdiv(5e-3);
+    }
+    let out = capture::log_decoded(&o, settings)?;
     let _ = std::io::Write::write_all(&mut std::io::stdout(), format!("{out}\n").as_bytes());
     Ok(())
 }
