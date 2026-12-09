@@ -957,8 +957,8 @@ mod tests {
             let Command::Change(one) = &diff(&a, &s)[0] else { panic!() };
             assert_eq!(one, &[*c]);
         }
-        // 12 for each channel, 14 + 7 for the trigger, 6 more; running is Run or Stop.
-        assert_eq!(changes.len(), 2 * 12 + 14 + 7 + 6);
+        // 12 for each channel, 14 + 7 for the trigger, 7 more; running is Run or Stop.
+        assert_eq!(changes.len(), 2 * 12 + 14 + 7 + 7);
         assert!(matches!(all[1], Command::Run | Command::Stop));
     }
 

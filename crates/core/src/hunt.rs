@@ -250,7 +250,12 @@ mod tests {
     fn levels_stay_within_the_screen_of_the_source_channel() {
         // 1 V/div: five divisions either side of the middle.
         let setup = Setup { from: 4.0, to: 9.0, steps: 6, ..Setup::default() };
-        assert_eq!(setup.levels_for(&Settings::default()), [4.0, 5.0]);
+        let mut s = Settings::default();
+        s.ch[0].offset_div = 0.0;
+        assert_eq!(setup.levels_for(&s), [4.0, 5.0]);
+        // The zero line half a division up leaves half a division less above it.
+        s.ch[0].offset_div = 0.5;
+        assert_eq!(setup.levels_for(&s), [4.0, 4.5]);
     }
 
     #[test]
