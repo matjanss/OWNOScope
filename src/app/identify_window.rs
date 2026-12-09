@@ -9,7 +9,7 @@ use super::*;
 use crate::decode::Parity;
 use crate::identify::{self, Decoder, Finding, Kind};
 use crate::lang::{fill, tr};
-use crate::settings::{Slope, TrigKind, fmt_si};
+use crate::settings::{Slope, TrigKind, WidthIs, fmt_si};
 
 /// What Identify has found, and what it waits for.
 #[derive(Default)]
@@ -74,8 +74,15 @@ fn describe(f: &Finding) -> String {
             }
             text
         }
-        Kind::Can { rate, frames } => {
+        Kind::Can { rate, fd: false, frames, .. } => {
             fill(tr("CAN {}, {} frames with a good CRC"), &[&fmt_si(*rate, "bit/s"), &frames.to_string()])
+        }
+        Kind::Can { rate, data_rate, frames, .. } => fill(
+            tr("CAN FD {}, data at {}, {} frames with a good CRC"),
+            &[&fmt_si(*rate, "bit/s"), &fmt_si(data_rate.unwrap_or(*rate), "bit/s"), &frames.to_string()],
+        ),
+        Kind::OneWire { resets, bytes } => {
+            fill(tr("1-Wire, {} resets, {} bytes read"), &[&resets.to_string(), &bytes.to_string()])
         }
         Kind::Lin { baud, frames } => fill(tr("LIN {} baud, {} frames"), &[&format!("{baud:.0}"), &frames.to_string()]),
         Kind::I2c { rate, addresses } => fill(
@@ -109,6 +116,7 @@ fn decoder_protocol(d: &Decoder) -> Protocol {
         Decoder::Spi(_) => Protocol::Spi,
         Decoder::Can(_) => Protocol::Can,
         Decoder::Lin(_) => Protocol::Lin,
+        Decoder::OneWire(_) => Protocol::OneWire,
     }
 }
 
@@ -116,11 +124,21 @@ fn decoder_protocol(d: &Decoder) -> Protocol {
 fn offer(f: &Finding) -> Option<String> {
     let mut parts = Vec::new();
     if let Some(t) = f.trigger {
-        let slope = if t.slope == Slope::Rising { tr("rising") } else { tr("falling") };
-        parts.push(fill(
-            tr("Trigger: CH{} {} edge at {}"),
-            &[&(t.source + 1).to_string(), &slope, &fmt_si(t.level, "V")],
-        ));
+        let source = (t.source + 1).to_string();
+        parts.push(match t.width {
+            None => {
+                let slope = if t.slope == Slope::Rising { tr("rising") } else { tr("falling") };
+                fill(tr("Trigger: CH{} {} edge at {}"), &[&source, &slope, &fmt_si(t.level, "V")])
+            }
+            Some((is, seconds)) => {
+                let polarity = if t.slope == Slope::Rising { tr("positive") } else { tr("negative") };
+                let than = if is == WidthIs::Shorter { tr("shorter than") } else { tr("longer than") };
+                fill(
+                    tr("Trigger: CH{} {} pulse {} {} at {}"),
+                    &[&source, &polarity, &than, &fmt_si(seconds, "s"), &fmt_si(t.level, "V")],
+                )
+            }
+        });
     }
     if let Some(d) = &f.decoder {
         parts.push(fill(tr("Decoder: {}"), &[&tr(decoder_protocol(d).label())]));
@@ -169,7 +187,10 @@ impl OscApp {
     pub(super) fn apply_finding(&mut self, f: &Finding) {
         if let Some(t) = f.trigger {
             let trigger = &mut self.s.settings.trigger;
-            trigger.kind = TrigKind::Edge;
+            trigger.kind = if t.width.is_some() { TrigKind::Pulse } else { TrigKind::Edge };
+            if let Some((is, seconds)) = t.width {
+                (trigger.width_is, trigger.width) = (is, seconds);
+            }
             trigger.external = false;
             trigger.alternate = false;
             trigger.source = t.source.min(1);
@@ -185,6 +206,7 @@ impl OscApp {
             Decoder::Spi(s) => self.s.spi = s,
             Decoder::Can(c) => self.s.can = c,
             Decoder::Lin(l) => self.s.lin = l,
+            Decoder::OneWire(o) => self.s.onewire = o,
         }
         self.message = Some(fill(tr("Set up: {}"), &[&offer(f).unwrap_or_default()]));
     }
@@ -267,7 +289,7 @@ mod tests {
             channels: vec![1, 0],
             kind: Kind::I2c { rate: 100_000.0, addresses: 2 },
             confidence: 0.9,
-            trigger: Some(Trigger { source: 1, level: 1.65, slope: Slope::Falling }),
+            trigger: Some(Trigger { source: 1, level: 1.65, slope: Slope::Falling, width: None }),
             decoder: Some(Decoder::I2c(I2cSettings { scl: 0 })),
         };
         assert!(!app.s.decode_on, "nothing is decoded before the click");
@@ -277,6 +299,31 @@ mod tests {
         assert!(app.s.decode_on && app.s.protocol == Protocol::I2c && app.s.i2c.scl == 0);
         // The ranges and the timebase are the operator's.
         assert_eq!((app.st().tdiv_idx, app.st().ch), (before.tdiv_idx, before.ch));
+        app.close();
+    }
+
+    #[test]
+    fn a_pulse_width_trigger_is_set_as_one() {
+        let mut app = app();
+        let found = Finding {
+            channels: vec![0],
+            kind: Kind::OneWire { resets: 1, bytes: 9 },
+            confidence: 0.85,
+            trigger: Some(Trigger {
+                source: 0,
+                level: 1.65,
+                slope: Slope::Falling,
+                width: Some((WidthIs::Longer, 400e-6)),
+            }),
+            decoder: Some(Decoder::OneWire(crate::decode::onewire::OneWireSettings { channel: 0 })),
+        };
+        let text = offer(&found).unwrap();
+        assert!(text.contains("negative pulse longer than 400.0 µs"), "{text}");
+        app.apply_finding(&found);
+        let t = app.st().trigger;
+        assert!(t.kind == TrigKind::Pulse && t.slope == Slope::Falling && t.width_is == WidthIs::Longer);
+        assert!((t.width - 400e-6).abs() < 1e-9);
+        assert!(app.s.protocol == Protocol::OneWire && app.s.decode_on);
         app.close();
     }
 

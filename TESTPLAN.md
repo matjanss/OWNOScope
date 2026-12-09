@@ -18,6 +18,7 @@ and those that need you, the scope and some signals (section "Your tests").
 | Date | Check | Result |
 | --- | --- | --- |
 | 2026-12-09 | Identify (`crates/core/src/identify.rs`, `src/app/identify_window.rs`): `cargo test --workspace`, clippy, fmt; simulated signals of every kind it names, a missing pulse not read as a UART, random edges named no protocol, two clocks not read as SPI, the demo signal in a screenshot; on the scope with the generator: CH1 1 kHz square named a clock (50 %), CH2 sine named a sine at 892 Hz (the scope itself reads 890 Hz; found and fixed: a sine of a period and a half was called noise) | Pass |
+| 2026-12-09 | Identify, second part: 1-Wire (reset, presence, ROM command), CAN FD with a faster data rate (and classic frames not called FD), pulse-width triggers for a narrow and a missing pulse, applying a pulse trigger in the window; `cargo test --workspace`, clippy, fmt. On simulated lines only | Pass |
 | 2026-11-29 | `cargo test`: 54 tests (measurements, trigger, auto set on simulated signals, filter, FFT, UART, CSV, setups, drawing every view without a display) | Pass |
 | 2026-11-29 | `cargo test -- --ignored`: all five firmware images download and match their SHA-256 | Pass |
 | 2026-12-07 | Run 57: connecting to network instruments from the window: `cargo test --workspace`, clippy (also `--features mock`), fmt; the new session, devices, registry and transport tests also unoptimised on two cores. The mock by host alone (`scpi:lan:`) here and over the Ubuntu test machine's network both ways (`--probe` and the window); a slow one (400 ms per answer) shown as "slow: 2.4 s per capture"; a host that does not answer, an unknown name and a refused port each said in one sentence; the capture thread not waiting for the answer (test). The mock's 1 kHz reads 1.000 kHz (was 1.25 kHz); the VDS1022 on the window unchanged (full screen, 36 fps), command lists and recorded sessions unchanged; `--bench` 164 of 164 in 573 s | Pass |
@@ -559,6 +560,7 @@ not wait for it.
 - [ ] The Identify button on real signals: the generator's UART, I2C, CAN, LIN, pulse
       trains and sines; a real bus from a board (UART of an Arduino, I2C of a sensor,
       SPI of a display). Is the name right, and does Apply give a readable decoding?
+- [ ] The pulse-width triggers Identify offers (missing pulse, narrow pulse, 1-Wire reset, LIN break): do they catch the thing on the scope? Not tried on the scope.
 - [ ] Two probes on the same bus line, or one input open: what does it say?
 - [ ] Preferences → Run and auto set → "Auto set also identifies the signals": the
       window opens when auto set is done, and not when the switch is off.

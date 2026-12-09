@@ -3271,3 +3271,24 @@ steigend
 {} % sure
 {} % sicher
 
+CAN FD {}, data at {}, {} frames with a good CRC
+CAN FD {}, Daten mit {}, {} Frames mit gültiger CRC
+
+1-Wire, {} resets, {} bytes read
+1-Wire, {} Resets, {} Bytes gelesen
+
+Trigger: CH{} {} pulse {} {} at {}
+Trigger: CH{} {} Impuls {} {} bei {}
+
+positive
+positiv
+
+negative
+negativ
+
+longer than
+länger als
+
+shorter than
+kürzer als
+

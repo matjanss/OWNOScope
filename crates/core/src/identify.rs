@@ -17,9 +17,10 @@ use crate::decode::{
     can::CanSettings,
     i2c::{self, I2cSettings},
     lin::LinSettings,
+    onewire::{self, OneWireSettings},
     spi::{self, SpiSettings},
 };
-use crate::settings::Slope;
+use crate::settings::{Slope, WidthIs};
 
 /// A channel is logic when this share of its samples lie near one of its two levels,
 /// "near" being this share of the swing.
@@ -69,9 +70,16 @@ pub enum Kind {
         parity: Parity,
         characters: usize,
     },
+    /// `data_rate`: of the data of FD frames that switch to a faster rate.
     Can {
         rate: f64,
+        fd: bool,
+        data_rate: Option<f64>,
         frames: usize,
+    },
+    OneWire {
+        resets: usize,
+        bytes: usize,
     },
     Lin {
         baud: f64,
@@ -121,12 +129,15 @@ pub enum Kind {
     },
 }
 
-/// An edge trigger that goes with a finding.
+/// A trigger that goes with a finding: an edge, or with `width` a pulse that is longer
+/// or shorter than a time. For a pulse `slope` says which: rising is a positive pulse
+/// (high), falling a negative one.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Trigger {
     pub source: usize,
     pub level: f64,
     pub slope: Slope,
+    pub width: Option<(WidthIs, f64)>,
 }
 
 /// A decoder, with the settings that read the finding.
@@ -137,6 +148,7 @@ pub enum Decoder {
     Spi(SpiSettings),
     Can(CanSettings),
     Lin(LinSettings),
+    OneWire(OneWireSettings),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -251,7 +263,15 @@ impl<'a> Chan<'a> {
     }
 
     fn trigger(&self, slope: Slope) -> Option<Trigger> {
-        Some(Trigger { source: self.idx, level: self.level(), slope })
+        Some(Trigger { source: self.idx, level: self.level(), slope, width: None })
+    }
+
+    /// A pulse of the level it rests at the other side of, longer or shorter than
+    /// `seconds`. The scope takes widths from 30 ns on.
+    fn pulse_trigger(&self, positive: bool, is: WidthIs, seconds: f64) -> Option<Trigger> {
+        let slope = if positive { Slope::Rising } else { Slope::Falling };
+        let seconds = seconds.clamp(*crate::settings::WIDTH_RANGE.start(), *crate::settings::WIDTH_RANGE.end());
+        Some(Trigger { width: Some((is, seconds)), ..self.trigger(slope)? })
     }
 
     /// Whether the line rests high: the level of the longest stretch, the ones before
@@ -316,6 +336,9 @@ fn single(c: &Chan) -> Option<Finding> {
     if let Some(f) = serial(c) {
         return Some(f);
     }
+    if let Some(f) = one_wire(c) {
+        return Some(f);
+    }
     if let Some(f) = periodic {
         return Some(f);
     }
@@ -375,7 +398,15 @@ fn periodic_logic(c: &Chan) -> Option<Finding> {
     if like_typical as f64 >= 0.7 * duty.len() as f64 && (glitches > 0 || anomalies > 0) {
         anomalies += glitches;
         let slope = if positive { Slope::Rising } else { Slope::Falling };
-        return Some(make(Kind::PulseTrain { freq, width, positive, anomalies }, 0.8, slope));
+        let mut found = make(Kind::PulseTrain { freq, width, positive, anomalies }, 0.8, slope);
+        // The odd one out is what to catch: a pulse much narrower than the rest, or
+        // else a rest much longer than between the others.
+        found.trigger = if glitches > 0 {
+            c.pulse_trigger(positive, WidthIs::Shorter, 0.5 * width)
+        } else {
+            c.pulse_trigger(!positive, WidthIs::Longer, 1.5 * (p * c.dt - width))
+        };
+        return Some(found);
     }
     if dmax - dmin > 0.05 {
         return Some(make(Kind::Pwm { freq, duty_min: dmin, duty_max: dmax }, 0.85, Slope::Rising));
@@ -415,14 +446,18 @@ fn serial(c: &Chan) -> Option<Finding> {
         trigger: c.trigger(start),
         decoder: Some(decoder),
     };
-    // CAN: the CRCs must be right.
-    let can =
-        CanSettings { channel: c.idx, rate: baud.round() as u32, dominant_high: !idle_high, ..Default::default() };
-    if let Ok(d) = decode::can::decode(logic, 0.0, c.dt, &can) {
+    // CAN: the CRCs must be right. Classic frames at the rate found first; failing
+    // that, FD frames, whose data may go faster than the rate they begin at: the
+    // decoder finds both.
+    for rate in [baud.round() as u32, 0] {
+        let can = CanSettings { channel: c.idx, rate, dominant_high: !idle_high, ..Default::default() };
+        let Ok(d) = decode::can::decode(logic, 0.0, c.dt, &can) else { continue };
         let crcs = d.events.iter().filter(|e| e.name == "CRC").count();
         let good = d.events.iter().filter(|e| e.name == "CRC" && !e.error).count();
         if good >= 1 && 2 * good >= crcs {
-            return Some(make(Kind::Can { rate: baud, frames: good }, 0.95, Decoder::Can(can)));
+            let fd = d.events.iter().any(|e| e.name == "identifier" && e.note.contains("FD"));
+            let kind = Kind::Can { rate: d.rate, fd, data_rate: d.data_rate.filter(|_| fd), frames: good };
+            return Some(make(kind, 0.95, Decoder::Can(can)));
         }
     }
     // LIN: a break, and an identifier whose parity is right.
@@ -431,7 +466,10 @@ fn serial(c: &Chan) -> Option<Finding> {
         if let Ok(d) = decode::lin::decode(logic, 0.0, c.dt, &lin) {
             let ids = d.events.iter().filter(|e| e.name == "identifier" && !e.error).count();
             if ids >= 1 && d.events.iter().any(|e| e.name == "break") {
-                return Some(make(Kind::Lin { baud, frames: ids }, 0.95, Decoder::Lin(lin)));
+                let mut found = make(Kind::Lin { baud, frames: ids }, 0.95, Decoder::Lin(lin));
+                // A break is low for at least ten bit times: no data byte is.
+                found.trigger = c.pulse_trigger(false, WidthIs::Longer, 10.0 / baud);
+                return Some(found);
             }
         }
     }
@@ -460,6 +498,36 @@ fn serial(c: &Chan) -> Option<Finding> {
         }
     }
     None
+}
+
+/// 1-Wire: a line that rests high, a reset pulse (low for 400 µs to 1 ms) and short low
+/// pulses for the bits, which the decoder reads as ROM commands.
+fn one_wire(c: &Chan) -> Option<Finding> {
+    let logic = c.logic.as_ref()?;
+    // The line rests high: the record begins or ends so (the reset is its longest low).
+    if !(logic.levels[0] || logic.levels[logic.levels.len() - 1]) || c.dt > 5e-6 {
+        return None;
+    }
+    let lows: Vec<f64> = c.edges.windows(2).filter(|w| !w[0].1).map(|w| (w[1].0 - w[0].0) as f64 * c.dt).collect();
+    let resets = lows.iter().filter(|&&w| (400e-6..1e-3).contains(&w)).count();
+    let slots = lows.iter().filter(|&&w| w < 150e-6).count();
+    if resets == 0 || slots < 4 {
+        return None;
+    }
+    let events = onewire::decode(logic, 0.0, c.dt).ok()?;
+    let commands = events.iter().filter(|e| e.name == "ROM command" && !e.error).count();
+    let bytes = events.iter().filter(|e| matches!(e.name, "ROM command" | "ROM byte" | "data") && !e.error).count();
+    if commands == 0 {
+        return None;
+    }
+    Some(Finding {
+        channels: vec![c.idx],
+        kind: Kind::OneWire { resets, bytes },
+        confidence: 0.85,
+        // The reset is the one pulse of that length.
+        trigger: c.pulse_trigger(false, WidthIs::Longer, 400e-6),
+        decoder: Some(Decoder::OneWire(OneWireSettings { channel: c.idx })),
+    })
 }
 
 /// The rate a clock runs at, from the middle rising-to-rising spacing, to a standard
@@ -938,6 +1006,84 @@ mod tests {
         let f = one(&d);
         assert!(matches!(f[0].kind, Kind::Can { frames: 3, .. }), "{f:?}");
         assert!(matches!(f[0].decoder, Some(Decoder::Can(c)) if !c.dominant_high));
+    }
+
+    /// Stretches of (level, seconds) as volts, one sample every `dt`.
+    fn stretched(list: &[(bool, f64)], dt: f64) -> Vec<f32> {
+        let mut d = Vec::new();
+        let mut t = 0.0;
+        for &(level, seconds) in list {
+            t += seconds;
+            while (d.len() as f64) * dt < t {
+                d.push(if level { 3.3 } else { 0.0 });
+            }
+        }
+        d
+    }
+
+    #[test]
+    fn can_fd_frames_that_switch_rates_are_can_fd() {
+        use crate::decode::can::fd_line;
+        let mut list = vec![(true, 30e-6)];
+        for (id, data) in [(0x123, &[0xDE, 0xAD, 0, 0, 0, 0xFF][..]), (0x2A5, &[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])]
+        {
+            list.extend(fd_line(id, false, true, data, (500e3, 2e6)));
+            list.push((true, 30e-6));
+        }
+        let f = identify([Some(&stretched(&list, 1e-7)), None], 1e-7, SWING);
+        let Kind::Can { rate, fd, data_rate, frames } = f[0].kind else { panic!("{f:?}") };
+        assert!(
+            fd && frames == 2 && (rate - 500e3).abs() < 5e3 && data_rate.is_some_and(|r| (r - 2e6).abs() < 2e4),
+            "{f:?}"
+        );
+        // Classic frames are not called FD.
+        let mut bits = vec![true; 12];
+        bits.extend(crate::decode::can::line_bits(0x55, false, false, &[1, 2], true, false));
+        bits.extend([true; 12]);
+        let d: Vec<f32> = bits.iter().flat_map(|&b| std::iter::repeat_n(if b { 3.3 } else { 0.0 }, 10)).collect();
+        assert!(matches!(one(&d)[0].kind, Kind::Can { fd: false, data_rate: None, .. }));
+    }
+
+    #[test]
+    fn a_1_wire_line_is_found_and_triggers_on_the_reset() {
+        let mut list = vec![(true, 100e-6)];
+        for byte in [0xCCu8, 0x44] {
+            // The reset and the presence pulse, once, before the first byte.
+            if byte == 0xCC {
+                list.extend([(false, 500e-6), (true, 30e-6), (false, 120e-6), (true, 330e-6)]);
+            }
+            for k in 0..8 {
+                let low = if byte >> k & 1 == 1 { 6e-6 } else { 60e-6 };
+                list.extend([(false, low), (true, 70e-6 - low)]);
+            }
+        }
+        list.push((true, 200e-6));
+        let f = identify([Some(&stretched(&list, 1e-6)), None], 1e-6, SWING);
+        assert!(matches!(f[0].kind, Kind::OneWire { resets: 1, bytes: 2 }), "{f:?}");
+        assert!(matches!(f[0].decoder, Some(Decoder::OneWire(OneWireSettings { channel: 0 }))));
+        let t = f[0].trigger.unwrap();
+        assert_eq!((t.slope, t.width), (Slope::Falling, Some((WidthIs::Longer, 400e-6))), "{t:?}");
+    }
+
+    #[test]
+    fn a_missing_or_narrow_pulse_gets_a_pulse_width_trigger() {
+        // A missing pulse: wait for a rest longer than between the others.
+        let mut d = square(200, 20, 4000);
+        d[1400..1420].fill(0.0);
+        let t = one(&d)[0].trigger.unwrap();
+        let (is, seconds) = t.width.unwrap();
+        assert!(t.slope == Slope::Falling && is == WidthIs::Longer, "{t:?}");
+        assert!((seconds - 1.5 * 180e-6).abs() < 20e-6, "{seconds}");
+        // A glitch: a pulse shorter than half the usual.
+        let mut d = square(200, 20, 4000);
+        d[1000..1020].fill(0.0);
+        d[1005..1008].fill(3.3);
+        let f = one(&d);
+        let Kind::PulseTrain { anomalies: 1.., .. } = f[0].kind else { panic!("{f:?}") };
+        let (is, seconds) = f[0].trigger.unwrap().width.unwrap();
+        assert!(is == WidthIs::Shorter && (seconds - 10e-6).abs() < 1e-6, "{is:?} {seconds}");
+        // An edge trigger has no width.
+        assert!(one(&square(100, 50, 5000))[0].trigger.unwrap().width.is_none());
     }
 
     #[test]

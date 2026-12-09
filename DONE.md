@@ -14,8 +14,11 @@ dekajoule's OOS (`dsp/src/identify.rs`, read for ideas only, nothing copied: GPL
       and decoder
 - [x] The Identify button and window (`src/app/identify_window.rs`), Apply, and
       Preferences → "Auto set also identifies the signals"; German and French; manual
-- [ ] Not built (OOS has them): 1-Wire, Manchester, AM, FM, bursts, composite video,
-      pulse-width trigger hints, SPI chip select (two inputs only), CAN FD
+- [x] Added after the first version (asked for by the user): 1-Wire, CAN FD (the data
+      rate found too) and pulse-width trigger hints (a narrow or missing pulse of a
+      pulse train, the 1-Wire reset, the LIN break)
+- [ ] Not built (OOS has them): Manchester, AM, FM, bursts, composite video; SPI chip
+      select (two inputs only)
 
 ## Jitter breakdown (2026-12-09, branch `feature/jitter-decomposition`)
 Not a numbered run; asked for and discussed with the user first.
