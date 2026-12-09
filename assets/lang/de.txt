@@ -3019,3 +3019,147 @@ Start schaltet auf Auto
 
 Run (its button or the space bar) sets the trigger mode to Auto, so that it is seen that captures come. Switched off, Run keeps Normal or Single.
 Start (die Schaltfläche oder die Leertaste) stellt den Triggermodus auf Auto, damit zu sehen ist, dass Aufnahmen kommen. Ausgeschaltet behält Start Normal oder Single bei.
+
+Bars: the time errors. Line: what the parts above would give.
+Balken: die Zeitfehler. Linie: was die Anteile oben ergäben.
+
+Bits before
+Bits davor
+
+Breakdown
+Zerlegung
+
+By edge
+Nach Flanke
+
+Collecting: {} of {} captures
+Sammelt: {} von {} Aufnahmen
+
+Data
+Daten
+
+Data-dependent
+Datenabhängig
+
+Duty-cycle distortion
+Tastverhältnisfehler
+
+Each edge of the newest capture. Rising edges filled, falling edges as rings.
+Jede Flanke der neuesten Aufnahme. Steigende gefüllt, fallende als Ringe.
+
+Filled bars: rising edges. Outlined bars: falling edges.
+Gefüllte Balken: steigende Flanken. Umrandete: fallende.
+
+Histogram
+Histogramm
+
+Includes the noise and timing of this scope and its probes: measure a clean source to learn the floor.
+Enthält Rauschen und Zeitfehler dieses Oszilloskops und der Tastköpfe: eine saubere Quelle messen, um die Untergrenze zu kennen.
+
+Intended duty
+Soll-Tastverhältnis
+
+Little jitter: at or near what can be measured here
+Wenig Jitter: an oder nahe der hier messbaren Grenze
+
+Mean time error after runs of 1, 2, 3 and 4 or more bits.
+Mittlerer Zeitfehler nach 1, 2, 3 und 4 oder mehr gleichen Bits.
+
+Mixed: no one part is the larger half
+Gemischt: kein Anteil macht mehr als die Hälfte aus
+
+Mostly data-dependent: it follows the bits before each edge
+Vorwiegend datenabhängig: folgt den Bits vor jeder Flanke
+
+Mostly duty-cycle distortion
+Vorwiegend Tastverhältnisfehler
+
+Mostly periodic: a tone at {}
+Vorwiegend periodisch: ein Ton bei {}
+
+Mostly random: little of it is a tone, a duty error or follows the bits
+Vorwiegend zufällig: wenig davon ist Ton, Tastverhältnisfehler oder folgt den Bits
+
+Not explained: the histogram does not have the shape these parts would give
+Nicht erklärt: das Histogramm hat nicht die Form, die diese Anteile ergäben
+
+Over time
+Über die Zeit
+
+Parts found, peak to peak
+Gefundene Anteile, Spitze-Spitze
+
+Rest, RMS
+Rest, effektiv
+
+Size of a tone in the time errors. A tone is counted where it rises above the line.
+Größe eines Tons in den Zeitfehlern. Gezählt wird ein Ton, der über die Linie ragt.
+
+Spectrum
+Spektrum
+
+Timing
+Zeiten
+
+Tone at {}
+Ton bei {}
+
+Tones
+Töne
+
+Total, peak to peak
+Gesamt, Spitze-Spitze
+
+Waiting for captures.
+Wartet auf Aufnahmen.
+
+at most
+höchstens
+
+high pulses against whole bits
+High-Pulse gegen ganze Bits
+
+looked from {} to {}
+gesucht von {} bis {}
+
+may be sampling: not counted
+evtl. Abtastung: nicht gezählt
+
+measured duty {} %
+gemessen {} %
+
+none found
+keiner gefunden
+
+random and unexplained
+zufällig und unerklärt
+
+too few edges to look
+zu wenige Flanken zum Suchen
+
+too few run lengths to compare
+zu wenige Folgenlängen zum Vergleich
+
+{} edges
+{} Flanken
+
+no signal large enough
+kein ausreichend großes Signal
+
+too few edges: show more periods
+zu wenige Flanken: mehr Perioden zeigen
+
+the edges keep no steady clock
+die Flanken halten keinen festen Takt
+
+under 6 samples a bit: choose a faster timebase
+unter 6 Abtastwerte je Bit: schnellere Zeitbasis wählen
+
+Collecting: {} of {} edges
+Sammelt: {} von {} Flanken
+
+Cannot tell: too little to look for every part. Show more edges
+Nicht zu sagen: zu wenig, um nach jedem Anteil zu suchen. Mehr Flanken zeigen
+
+The edges are faster than the samples: they alone give about {} RMS. Choose a faster timebase.
+Die Flanken sind schneller als die Abtastung: allein das ergibt etwa {} effektiv. Schnellere Zeitbasis wählen.

@@ -447,7 +447,8 @@ over USB"; F5 starts the debugger.
 | `ownoscope --bench` | The [bench tests](advanced/test-generator.md#bench-tests) with the signal generator |
 | `ownoscope --screenshot shots/now.png` | A picture of the window (`shots/` is ignored by git); `OWNOSCOPE_LIVE=1` uses the real scope, `OWNOSCOPE_SOURCE=<address>` with it another source (an address, `scpi:lan:host`), `OWNOSCOPE_SHOT_FRAMES=900` waits longer than 120 frames (a slow instrument) |
 
-`OWNOSCOPE_VIEWS=fft,spectrogram,trend` opens views at the start.
+`OWNOSCOPE_VIEWS=fft,spectrogram,trend` opens views at the start (`breakdown` opens the
+jitter window on that tab).
 `OWNOSCOPE_DIALOG=firmware` shows the firmware dialog in a screenshot, as a scope of
 board generation 5 asks for it.
 

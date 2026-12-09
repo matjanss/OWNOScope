@@ -201,7 +201,10 @@ workspace's root (`vds1022::blocks::data`).
 - `surface.rs` the spectrogram in three dimensions (pure: camera, back-to-front order,
   triangles; `src/app/spectrogram_window.rs` draws axes and cursor)
 - `spectrogram.rs`, `eye.rs` (bit clock recovery), `jitter.rs`, `power.rs` pure parts
-  of the analysis windows (zoom FFT is in `spectrum.rs`). The record's first samples,
+  of the analysis windows (zoom FFT is in `spectrum.rs`); `jitter/breakdown.rs` the
+  jitter's parts (a part is claimed only when it stands out: after a change to that,
+  `cargo test breakdown -- --ignored` tries many signals that must get none; no
+  dual-Dirac fit, which invents jitter in pure noise). The record's first samples,
   left of the screen, can be junk: take `Frame::on_screen`
 - `settings.rs` settings; `demo.rs` demo signal (`src/app/demo_scene.rs`: the signal
   and settings a window gets without a scope; only on in `OscApp::new`)
@@ -232,7 +235,7 @@ workspace's root (`vds1022::blocks::data`).
   `spectrum_settings.rs`, `readouts.rs`, `decoding.rs`, `toolbar.rs`, `display.rs`,
   `references.rs`, `trend.rs`, `timeline_bar.rs` (the one strip for looking back),
   `search_window.rs`, `mask_window.rs`, `logger_window.rs`, `spectrogram_window.rs`,
-  `eye_window.rs`, `jitter_window.rs`, `power_window.rs`, `tool_window.rs` (views as
+  `eye_window.rs`, `jitter_window.rs` (`jitter_breakdown.rs`), `power_window.rs`, `tool_window.rs` (views as
   system windows drawn by themselves, reaching the program through the `Shell`'s lock;
   inside the main window in tests; their pin keeps one on top, which Wayland ignores), `spectrum_cache.rs`, `theme.rs` (dark and light
   palettes, settings window; draw colours come from here)
@@ -268,7 +271,8 @@ commands over USB serial; commands in its README. In that folder: `pio test -e n
 - Uploaded and checked 2026-11-29; uploaded again 2026-11-30 with the `can`, `lin` and
   `onewire` commands, on 2026-12-03 with room for patterns of 4000 changes, and on
   2026-12-08 with `wave`, `ramp` and `float`.
-- `--bench` has 174 tests (about 13 min; all passed after run 65 on 2026-12-08).
+- `--bench` has 175 tests (about 14 min; all passed after run 65 on 2026-12-08, and
+  "jitter parts", added since, on 2026-12-09).
   "scpi over tcp" (CH2 Vpp) and "probe corners" are marginal. The eight "auto ranging"
   cases passed 20 times in a row then: a failure of one is a fault to look into
   (`--bench "auto ranging"` runs them alone; `OWNOSCOPE_AUTORANGE_LOG=1` says why).

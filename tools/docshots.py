@@ -12,6 +12,7 @@ the part of the 1360 x 820 window to keep. `moves` change the generator while th
 picture is being taken (for things that need time: trend, spectrogram).
 """
 import json
+import math
 import os
 import subprocess
 import sys
@@ -203,7 +204,14 @@ shot(
 shot("counter", ["square 1 12.5k"], {"settings": {"tdiv": 5e-5}}, views="counter", crop=(515, 75, 890, 378))
 
 # ---- Analysis and spectrum ----
-shot("jitter", ["square 1 20k"], {"settings": {"tdiv": 2e-5}}, views="jitter", crop=(592, 68, 1158, 580))
+shot("jitter", ["square 1 20k"], {"settings": {"tdiv": 2e-5}}, views="jitter", crop=(592, 68, 1166, 714))
+# 250 kHz whose edges swing 80 ns early and late 40 000 times a second.
+TONE = ["clear"]
+for k in range(500):
+    up, down = (t + 80 * math.sin(2 * math.pi * 40e3 * t * 1e-9) for t in (1000 + 4000 * k, 3000 + 4000 * k))
+    TONE.append(f"pulse 1 {down - up:.0f}ns 200ns at={up:.0f}ns")
+TONE.append("run period=4ms")
+shot("jitter-breakdown", TONE, {"settings": {"tdiv": 2e-5}}, views="breakdown", crop=(592, 68, 1166, 714))
 shot("power", ["pair 50 delay=2ms"], {"settings": {"tdiv": 2e-2}}, views="power", crop=(612, 50, 1108, 674))
 shot(
     "spectrum-peakhold",

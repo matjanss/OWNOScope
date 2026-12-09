@@ -44,6 +44,7 @@ mod display;
 mod editing;
 mod eye_window;
 mod firmware_dialog;
+mod jitter_breakdown;
 mod jitter_window;
 mod keys;
 mod layout;
@@ -1048,6 +1049,11 @@ impl OscApp {
                 "probe" => &mut self.show_probe,
                 "eye" => &mut self.show_eye,
                 "jitter" => &mut self.show_jitter,
+                // The jitter window on its "Breakdown" tab.
+                "breakdown" => {
+                    self.jitter.open_breakdown();
+                    &mut self.show_jitter
+                }
                 "power" => &mut self.show_power,
                 "spectrogram" => &mut self.show_spectrogram,
                 "counter" => &mut self.show_counter,
@@ -2401,6 +2407,24 @@ mod tests {
             let mut output = ctx.run_ui(egui::RawInput::default(), |ui| app.draw(ui));
             output.textures_delta.clear();
             std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        // The breakdown, with each of its charts, as a clock and as data.
+        use jitter_breakdown::Chart;
+        for data in [false, true] {
+            for chart in [Chart::Histogram, Chart::OverTime, Chart::Spectrum, Chart::ByEdge] {
+                app.jitter.show_breakdown(data, chart);
+                let started = Instant::now();
+                // A few frames after the first capture, so that the chart has something.
+                let mut drawn = 0;
+                while drawn < 3 {
+                    assert!(started.elapsed().as_secs() < 20, "nothing broken down");
+                    let mut output = ctx.run_ui(egui::RawInput::default(), |ui| app.draw(ui));
+                    output.textures_delta.clear();
+                    std::thread::sleep(std::time::Duration::from_millis(5));
+                    // The demo's square wave keeps no bit clock worth the name.
+                    drawn += u32::from(data || app.jitter.broken_down() > 0);
+                }
+            }
         }
         app.close();
     }

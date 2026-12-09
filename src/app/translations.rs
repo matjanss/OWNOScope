@@ -68,6 +68,7 @@ fn from_lists(found: &mut BTreeSet<String>) {
     Filter::ALL.into_iter().for_each(|v| add(v.label()));
     Acquire::ALL.into_iter().for_each(|v| add(v.label()));
     jitter::Quantity::ALL.into_iter().for_each(|v| add(v.label()));
+    jitter::breakdown::PROBLEMS.into_iter().for_each(&mut add);
     search::What::ALL.into_iter().for_each(|v| add(v.label()));
     search::Wanted::of(crate::decode::Protocol::Uart).into_iter().for_each(|v| add(v.label()));
     spectrum::Window::ALL.into_iter().for_each(|v| add(v.label()));

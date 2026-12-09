@@ -3019,3 +3019,147 @@ Marche passe en Auto
 
 Run (its button or the space bar) sets the trigger mode to Auto, so that it is seen that captures come. Switched off, Run keeps Normal or Single.
 Marche (son bouton ou la barre d'espace) met le mode de déclenchement sur Auto, pour qu'on voie que les acquisitions arrivent. Désactivé, Marche garde Normal ou Monocoup.
+
+Bars: the time errors. Line: what the parts above would give.
+Barres : les erreurs de temps. Courbe : ce que donneraient les parts ci-dessus.
+
+Bits before
+Bits avant
+
+Breakdown
+Décomposition
+
+By edge
+Par front
+
+Collecting: {} of {} captures
+Collecte : {} acquisitions sur {}
+
+Data
+Données
+
+Data-dependent
+Dépendant des données
+
+Duty-cycle distortion
+Distorsion du rapport cyclique
+
+Each edge of the newest capture. Rising edges filled, falling edges as rings.
+Chaque front de la dernière acquisition. Montants pleins, descendants en anneaux.
+
+Filled bars: rising edges. Outlined bars: falling edges.
+Barres pleines : fronts montants. Barres en contour : descendants.
+
+Histogram
+Histogramme
+
+Includes the noise and timing of this scope and its probes: measure a clean source to learn the floor.
+Comprend le bruit et la précision temporelle de cet oscilloscope et de ses sondes : mesurez une source propre pour connaître le plancher.
+
+Intended duty
+Rapport cyclique voulu
+
+Little jitter: at or near what can be measured here
+Peu de gigue : à la limite de ce qui est mesurable ici, ou presque
+
+Mean time error after runs of 1, 2, 3 and 4 or more bits.
+Erreur de temps moyenne après des suites de 1, 2, 3, 4 bits ou plus.
+
+Mixed: no one part is the larger half
+Mélange : aucune part ne dépasse la moitié
+
+Mostly data-dependent: it follows the bits before each edge
+Surtout dépendante des données : elle suit les bits avant chaque front
+
+Mostly duty-cycle distortion
+Surtout une distorsion du rapport cyclique
+
+Mostly periodic: a tone at {}
+Surtout périodique : une raie à {}
+
+Mostly random: little of it is a tone, a duty error or follows the bits
+Surtout aléatoire : peu vient d'une raie, du rapport cyclique ou des bits
+
+Not explained: the histogram does not have the shape these parts would give
+Non expliquée : l'histogramme n'a pas la forme que donneraient ces parts
+
+Over time
+Dans le temps
+
+Parts found, peak to peak
+Parts trouvées, crête à crête
+
+Rest, RMS
+Reste, efficace
+
+Size of a tone in the time errors. A tone is counted where it rises above the line.
+Taille d'une raie dans les erreurs de temps. Une raie compte quand elle dépasse la ligne.
+
+Spectrum
+Spectre
+
+Timing
+Durées
+
+Tone at {}
+Raie à {}
+
+Tones
+Raies
+
+Total, peak to peak
+Total, crête à crête
+
+Waiting for captures.
+En attente d'acquisitions.
+
+at most
+au plus
+
+high pulses against whole bits
+impulsions hautes par rapport à des bits entiers
+
+looked from {} to {}
+cherché de {} à {}
+
+may be sampling: not counted
+peut-être l'échantillonnage : non compté
+
+measured duty {} %
+mesuré {} %
+
+none found
+rien trouvé
+
+random and unexplained
+aléatoire et inexpliqué
+
+too few edges to look
+trop peu de fronts pour chercher
+
+too few run lengths to compare
+trop peu de longueurs de suite à comparer
+
+{} edges
+{} fronts
+
+no signal large enough
+aucun signal assez grand
+
+too few edges: show more periods
+trop peu de fronts : montrez plus de périodes
+
+the edges keep no steady clock
+les fronts ne suivent pas une horloge stable
+
+under 6 samples a bit: choose a faster timebase
+moins de 6 échantillons par bit : choisissez une base de temps plus rapide
+
+Collecting: {} of {} edges
+Collecte : {} fronts sur {}
+
+Cannot tell: too little to look for every part. Show more edges
+Impossible à dire : trop peu pour chercher chaque part. Montrez plus de fronts
+
+The edges are faster than the samples: they alone give about {} RMS. Choose a faster timebase.
+Les fronts sont plus rapides que l'échantillonnage : cela seul donne environ {} efficaces. Choisissez une base de temps plus rapide.

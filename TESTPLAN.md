@@ -80,6 +80,8 @@ and those that need you, the scope and some signals (section "Your tests").
 | 2026-12-06 | Run 46: the VDS1022 driver takes `configure(&Setup, Acquisition)` and is `owon_vds` in `ownoscope-instruments`: `cargo test --workspace` (468 + 3 + 36), the nine sessions unchanged; command lists unchanged but for two deliberate changes (blessed: a level exactly halfway between two steps rounds away from zero; self-calibration keeps the multi port's mode); clippy with `-D warnings` for Linux (nusb and `--features libusb`), Windows (after boxing `Port::Usb`), macOS and FreeBSD; `--probe` and `--autoset` on the scope with the generator. Bench not run (planned after run 47) | Pass |
 | 2026-12-05 | Release 0.5.1: `cargo test` unoptimised on two cores, `cargo test sigrok -- --ignored`. Two tests depended on the first drawing being quick (the scrollback one here, the roll mode one only on the Windows runner, build-only run 47537401121); fixed, build-only run 47539083021 and the tag's run 47540654857 built all five systems. `--bench`, the one-liner and the packages were not tried for this release | Pass |
 | 2026-12-07 | Release 0.6.0: `cargo test` unoptimised on two cores found a capture kept after "Keep: Nothing" (it came between the clearing and the core being told); fixed in the core (the switch and the adding both under the timeline's lock) and the window (told before clearing), then the slow and normal runs passed. `cargo test sigrok -- --ignored`; clippy for Windows, macOS and FreeBSD with a stand-in compiler. `--bench` was not run for this release | Pass |
+| 2026-12-09 | Jitter breakdown: `cargo test` (known tone, duty error, pattern and noise on simulated 100 MS/s captures) and `cargo test breakdown -- --ignored`: no part claimed in 600 clock and 450 data signals without any (periods, edge speeds, noise, 8 to 500 captures); slow wander gave a false tone in at most 2 of 60 | Pass |
+| 2026-12-09 | Jitter breakdown on the scope, `--bench jitter`: hardware square 0.54 ns RMS, nothing claimed; put in: tone 160 ns at 40 kHz read 156 ns, duty 200 ns read 213 ns, random 60 ns read 58 and 66 ns in two runs, late edges 150 ns read 144 ns | Pass |
 
 | 2026-11-29 | `cargo test`: 65 tests, including force trigger, inverted channel range, math readings and noise, negative duty, keyboard shortcuts | Pass |
 | 2026-11-29 | `cargo test`: 70 tests, including conversion to amps, math units, a capture following a new sensitivity, amps in CSV, window with a current channel | Pass |
@@ -551,6 +553,17 @@ was sent. Above a few MHz the ×1 probes limit what amplitudes say.
 not wait for it.
 
 ## Your tests
+
+### Jitter breakdown (2026-12-09)
+- [ ] The "Breakdown" tab in the window, dark and light, narrow too: the controls, the
+      card and all four charts; type an intended duty and a bit rate.
+- [ ] A clock of your own (a crystal oscillator): what floor does it show at several
+      time bases?
+- [ ] A signal with interference you know (next to a switching supply): is the tone at
+      the supply's rate?
+- [ ] Plain generator data claimed a data-dependent part of 9 to 12 ns (2026-12-09). It
+      is not known whether the generator's player really does that: try a clean serial
+      source.
 
 <!-- added per feature below -->
 
