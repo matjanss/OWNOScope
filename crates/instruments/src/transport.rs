@@ -514,8 +514,18 @@ mod tests {
 
     #[test]
     fn a_closed_port_is_refused() {
-        let free = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
-        let e = open_tcp("127.0.0.1", free, crate::clock::system()).err().unwrap();
-        assert!(e.contains("refused the connection"), "{e}");
+        // Another test's server may take the freed port at once (seen on FreeBSD), so
+        // a few ports are tried.
+        let refused = (0..20).any(|_| {
+            let free = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+            match open_tcp("127.0.0.1", free, crate::clock::system()) {
+                Err(e) => {
+                    assert!(e.contains("refused the connection"), "{e}");
+                    true
+                }
+                Ok(_) => false,
+            }
+        });
+        assert!(refused, "no closed port was refused");
     }
 }
