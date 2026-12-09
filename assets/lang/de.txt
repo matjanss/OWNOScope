@@ -3295,3 +3295,42 @@ kürzer als
 No signal: only picks up {} from the other input
 Kein Signal: nimmt nur {} vom anderen Eingang auf
 
+Decoded log
+Dekodiertes Log
+
+Decoded log…
+Dekodiertes Log…
+
+Each message is written as soon as it is complete
+Jede Nachricht wird geschrieben, sobald sie vollständig ist
+
+File format
+Dateiformat
+
+Filter the list
+Liste filtern
+
+Follow a serial line and write its messages (NMEA, Modbus…) to a file
+Eine serielle Leitung verfolgen und ihre Nachrichten (NMEA, Modbus …) in eine Datei schreiben
+
+Follows one serial line without gaps (up to 100 kS/s) and writes each message to a file with its time. The computer is kept awake.
+Verfolgt eine serielle Leitung lückenlos (bis 100 kS/s) und schreibt jede Nachricht mit ihrer Zeit in eine Datei. Der Computer wird wach gehalten.
+
+The baud rate needs 4 samples a bit: choose a slower baud rate or a faster timebase.
+Die Baudrate braucht 4 Abtastwerte je Bit: eine langsamere Baudrate oder eine schnellere Zeitbasis wählen.
+
+partial
+unvollständig
+
+{}: {} messages over {}
+{}: {} Nachrichten in {}
+
+Text lines
+Textzeilen
+
+Raw bytes
+Rohe Bytes
+
+JSON lines
+JSON-Zeilen
+

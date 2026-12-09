@@ -3,7 +3,7 @@
 [Manual](../README.md) › Logging and recording
 
 Two ways to follow a signal over a long time, both under **Logger…** (tool rail or Tools
-menu). [Charge counting](#charge-counting), under **Charge…**, adds up the current
+menu); a [decoded log](#decoded-log) follows a serial line's messages. [Charge counting](#charge-counting), under **Charge…**, adds up the current
 through a shunt.
 
 | | Slow logger | Recording every sample |
@@ -65,6 +65,58 @@ Without the window:
 
     ownoscope --record signal.wav --seconds 60            # 100 kS/s, default settings
     ownoscope --record signal.csv --seconds 600 --setup setup.json
+
+## Decoded log
+
+**Decoded log…** (tool rail or Tools menu) follows one serial line for as long as you
+like and writes its messages to a file, for example the NMEA 0183 sentences of a GPS
+receiver. The signal is read without gaps, so no message is missed between captures.
+
+1. Put the line on CH1 or CH2 and set the timebase to **5 ms/div or slower** (100 kS/s;
+   a baud rate needs four samples a bit, so 9600 baud is fine, 19 200 is the highest standard rate that fits).
+2. Choose the channel, baud rate, data bits, parity, stop bits and idle level, what to
+   **Read as** (NMEA 0183, Modbus, AT commands, MIDI or plain bytes) and the **File
+   format**.
+3. Press **Log to a file…** and name the file. Press **Stop log** to end it.
+
+The list shows each message as it comes: the time, how long after the start, what it is,
+what it says (NMEA sentences with their fields named) and the note, such as "checksum
+ok" or "checksum wrong" (in red). The box above the list filters it by text; the file
+is not filtered. The list keeps the newest 5000 messages; the file keeps all of them.
+
+| Format | One line holds |
+| --- | --- |
+| CSV | `time,elapsed_s,message,content,note,partial` for each message |
+| Text lines | the time and the sentence as it came |
+| Raw bytes | each byte received (`time,elapsed_s,byte,text,error`), whatever the protocol |
+| JSON lines | an object for each message, with the raw text as well |
+
+Each message carries the date and time of the computer (UTC, at the first sample plus
+the scope's own time, so it does not drift with the computer's load) and the seconds
+from the start of the log.
+
+- A message cut off at the start (the log began in the middle of a sentence, or samples
+  were missing) is kept and marked **partial**.
+- With bytes read as plain bytes, a message is a run of characters ended by a pause of
+  three characters, at most 32 bytes a line.
+- If the computer cannot fetch samples in time, the gap counts in the time and the line
+  is cut there.
+- Changing the timebase while it runs cuts the line too; a timebase too fast to read
+  without gaps is said in red.
+- The computer is kept awake while the log runs. There is no limit on the file's
+  length: the disk is the limit, and a write that fails ends the log with the reason.
+- Messages cannot be searched over the timeline yet; use the filter, or search the file.
+
+Without the window (every message to the file; stop with Ctrl-C, the file is flushed
+four times a second):
+
+    ownoscope --log-decoded gps.csv --baud 9600 --read-as nmea --seconds 3600
+    ownoscope --log-decoded gps.txt --format text --channel 2 --setup setup.json
+
+The options are `--channel 1|2`, `--baud`, `--data-bits`, `--parity none|even|odd`,
+`--stop-bits`, `--inverted` (idle low, RS-232 levels), `--read-as
+nmea|bytes|at|midi|modbus-rtu|modbus-ascii`, `--format csv|text|raw|json`, `--setup`
+(for the timebase; without it 5 ms/div), `--seconds` and `--demo`.
 
 ## Charge counting
 

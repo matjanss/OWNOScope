@@ -47,7 +47,7 @@ on 2026-12-07 and release 0.6.0 followed (2026-12-08).
 2026-12-09 (discuss each item with them before building it):
 
 ### Run 66: logging decoded streams, resolution for rate, a Window menu, the trigger hunt
-- [ ] **Decoded-stream logger.** Follow a serial line (the user's example: NMEA 0183
+- [x] **Decoded-stream logger.** Follow a serial line (the user's example: NMEA 0183
       from a GPS over UART) for as long as wanted and write the decoded messages to a
       file in a readable form, one line per message with a timestamp. **To discuss with
       the user first: how the results are displayed and exported** (a window with a
@@ -62,7 +62,8 @@ on 2026-12-07 and release 0.6.0 followed (2026-12-08).
       the start of the log. **Also decided 2026-12-09:** a command-line form
       `--log-decoded` (no window, same formats); a message cut at the file's start is
       kept and marked partial; one file with no size or time limit (warn when the disk
-      is nearly full); searching = a filter box over the live list only
+      is nearly full: not built, a failing write ends the log with its reason); searching = a
+      filter box over the live list only
       What exists (checked 2026-12-09): "Read as → NMEA 0183" (and Modbus, AT, MIDI) on
       the capture on screen, with the checksum; List → Save CSV… for what is on screen;
       recording every sample to WAV or CSV up to 100 kS/s (plenty for 4800 or 9600

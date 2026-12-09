@@ -111,6 +111,12 @@ pub(super) fn tools() -> [Vec<Tool>; 3] {
             shown: |a| &mut a.show_logger,
         },
         Tool {
+            icon: i::TABLE,
+            label: tr("Decoded log…"),
+            hint: tr("Follow a serial line and write its messages (NMEA, Modbus…) to a file"),
+            shown: |a| &mut a.show_declog,
+        },
+        Tool {
             icon: i::BATTERY,
             label: tr("Charge…"),
             hint: tr("Count mAh and mWh through a shunt, with a discharge curve"),

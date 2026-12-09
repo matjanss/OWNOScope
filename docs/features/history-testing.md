@@ -221,7 +221,7 @@ To find the next write to address 0x50, or every byte with a parity error:
 - The signal must be sampled fast enough for the decoder: a stretch recorded at 5 ms/div
   (100 000 samples a second) decodes up to about 19 200 baud.
 - Messages read on top of a protocol (Modbus, NMEA, AT, MIDI, PN532) cannot be searched
-  for yet.
+  for yet (the [decoded log](recording.md#decoded-log) filters them as they come).
 
 **Tip:** if you do not know what the fault looks like, search for the rarest values of
 the period, width or Vpp.
