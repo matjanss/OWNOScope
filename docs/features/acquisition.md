@@ -214,8 +214,9 @@ the capture on the screen and opens a window with one card per input:
 - **Flat or steady:** DC level; a single edge.
 - **Two levels** (a logic signal): a **clock**, **PWM** or a **pulse train** when the
   rising edges come regularly (with the number of odd or missing pulses among them);
-  otherwise serial data, but only once a decoder reads it cleanly: **CAN** with good
-  CRCs, **LIN** with a correct identifier, or **UART** with the stop bits where they
+  otherwise serial data, but only once a decoder reads it cleanly: **CAN** (also
+  **CAN FD**, with the rate its data switches to) with good CRCs, **1-Wire** (a reset
+  pulse and bytes the decoder reads), **LIN** with a correct identifier, or **UART** with the stop bits where they
   belong (8N1, and 8 or 7 bits with even or odd parity, also on a line that rests low).
   A bit rate that merely fits is not enough, and one character repeated over and over is a
   pulse train, not a message. What matches nothing is called a digital signal without a
@@ -230,7 +231,9 @@ the capture on the screen and opens a window with one card per input:
   **noise** when nothing repeats.
 
 Each card says how sure Identify is. Where there is something to set, **Apply** sets
-the trigger (an edge on the right input, at the right level and slope) and switches the
+the trigger (an edge on the right input, at the right level and slope; or a pulse-width
+trigger where one catches the thing better: a narrow pulse or a missing one in a pulse
+train, the reset of a 1-Wire line, the break of a LIN frame) and switches the
 decoder on with its settings. Nothing changes until you press it, and the ranges and
 the timebase stay as they are. With one or two periods on the screen the answer is
 given, but with less certainty: widen the timebase for a surer one.
@@ -239,8 +242,8 @@ given, but with less certainty: widen the timebase for a surer one.
 window by itself when auto set is done (off by default).
 
 Limits: a signal needs at least about four samples per bit or clock period to be named,
-and a record that holds only a part of a message names it less surely. CAN FD, 1-Wire,
-Manchester, AM, FM and video are not named; the decoders of the window still read them
+and a record that holds only a part of a message names it less surely. Manchester, AM, FM and
+video are not named; the decoders of the window still read them
 when you pick them.
 
 ## Following the signal

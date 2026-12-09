@@ -3271,3 +3271,24 @@ montant
 {} % sure
 {} % sûr
 
+CAN FD {}, data at {}, {} frames with a good CRC
+CAN FD {}, données à {}, {} trames avec un CRC correct
+
+1-Wire, {} resets, {} bytes read
+1-Wire, {} resets, {} octets lus
+
+Trigger: CH{} {} pulse {} {} at {}
+Déclenchement : CH{} impulsion {} {} {} à {}
+
+positive
+positive
+
+negative
+négative
+
+longer than
+plus longue que
+
+shorter than
+plus courte que
+
