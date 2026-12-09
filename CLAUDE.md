@@ -423,6 +423,16 @@ a command in it, `vmssh poweroff` ends it. The login key goes in as a systemd cr
 (the seed disk's cloud-init files arrive garbled). One machine at a time. Locally built
 packages need this computer's glibc, so they install only on such new systems.
 
+FreeBSD 15.1 machine: `~/.cache/ownoscope-freebsd/` (`start.sh [scope]`, `vmssh`, login
+key, `seed/`); its disks were deleted 2026-12-03. To make it again: download
+`FreeBSD-15.1-RELEASE-amd64-BASIC-CLOUDINIT-ufs.qcow2.xz`, unpack as `vm.qcow2`, grow it
+(`qemu-img resize`), copy `/usr/share/OVMF/OVMF_VARS_4M.fd` to `vars.fd`. Give it 2 GB
+and 4 GB of swap in a memory-capped scope (a 4 GB machine ran the computer out of
+memory). Build with `-j3`; source to `/root/ownoscope` (`git archive`). Never cut it off
+while it first boots (make `vm.qcow2` again if it hangs); if SSH refuses the key after
+that, run `seed/user-data` in it from the console (login `root`, no password). USB
+devices go in with `device_add usb-host,...` on `monitor.sock`; `vmssh poweroff` ends it.
+
 ## Type checks for the other systems
 `cargo clippy --workspace --all-targets --target x86_64-pc-windows-gnu` (or `aarch64-apple-darwin`)
 (also `x86_64-unknown-freebsd`, with `PKG_CONFIG_ALLOW_CROSS=1`) works with a
@@ -431,8 +441,8 @@ stand-in C compiler: a script that creates the `-o` file, given in
 
 ## Working through the list
 The user is on a Pro plan and clears the session between runs to save usage.
-"Do the next run" (or "the next items") means every unticked item of the first
-unfinished run under **Next up** in TODO.md:
+"Do the next run" (or "the next items") means the items of the Backlog in TODO.md that
+the user picks (no run is planned in advance since run 66):
 - build only that run's items, one after the other, with tests; no subagents unless asked
 - run the checks above; try it on the scope if it is plugged in
 - do not wait for the user: build and try what the present wiring allows, and put what
