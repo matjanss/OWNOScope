@@ -148,6 +148,63 @@ operating area, and a PWM duty-cycle trend over time. Lower priority than the tw
 above because it's aimed at power-electronics/motor-drive bench work, which has not
 been this project's focus so far — worth it mainly if that becomes a real use case.
 
+### FFT on a Math trace (idea, not placed in a run; discuss first, 2026-12-10)
+Today `fft_source` (`src/app/mod.rs`) is a bare `usize` clamped to 0/1 — the spectrum
+and spectrogram views can only look at raw CH1 or CH2
+(`f.ch[self.s.fft_source.min(1)]` in `src/app/views.rs` and
+`src/app/spectrogram_window.rs`). A Math trace (`analysis::math_trace`,
+`crates/core/src/analysis.rs`) is already computed fresh per frame as a plain sample
+array at the capture's own `dt`, purely for display — nothing stops feeding that into
+the spectrum engine instead of a raw channel.
+
+Why: FFT of CH1−CH2 (differential/common-mode spectrum) and of CH1×CH2 (power
+spectrum, ties into `power.rs`) are standard vendor features, not reproducible by
+FFT-ing either channel alone. FFT of a `diff(ch1)`/`int(ch1)` formula is also
+well-defined (acts like a jω / 1/jω filter in the frequency domain, not "the same
+FFT, differentiated").
+
+- [ ] SW. Turn `fft_source` into a small enum (CH1 / CH2 / Math) instead of a clamped
+      `usize`. Call sites assuming it's a channel index, as of the clone taken
+      2026-12-09 (HEAD past `56d9248`): `src/app/mod.rs` (183, 348, 462, 1132-1133,
+      2575, 3596), `src/app/views.rs` (473, 486, 508, 575, 632),
+      `src/app/spectrogram_window.rs` (146, 215, 358, 408), `src/app/spectrum_settings.rs`
+      (54). The unit-lookup sites (`settings.ch[idx].unit()`) need to switch to Math's
+      own `unit()` function (already exists for the Math display) instead of assuming
+      a channel's unit applies
+- [ ] A hover-tip for the FFT source control: non-linear (`Mul`/`Div`) and logic
+      (`xor` etc.) math ops produce real spectral mixing products or edge harmonics in
+      their FFT — correct, but easy for a user to misread as noise if undocumented
+
+### SCPI client against our own server with a real VDS1022i (idea, not placed in a
+run; discuss first, 2026-12-10)
+"Not yet verified" above already flags the gap: the SCPI client has only been tried
+against our own server with the **mock** scope behind it (runs 56 and 57), never a
+real instrument — server+mock or client+test-server, never both ends real.
+
+The idea: write a small driver, the same shape as `mock_scpi.rs` (the reference SCPI
+driver, `crates/instruments`), that claims an OWNOScope SCPI server by its own
+`*IDN?` (confirmed in `src/scpi.rs` tests: replies starting `"OWNO,Scope
+VDS1022,..."`) and maps its existing SCPI dialect — `:CHANnel:SCALe`/`COUPling`,
+`:TRIGger:LEVel`/`SLOPe`/`MODE`/`TYPE`, `:ACQuire:MODE`/`AVERage`,
+`:WAVeform:PREamble?`/`DATA?`, `RUN`/`STOP` — onto `Setup` and the `Scope` trait
+(`crates/instruments/src/scope.rs`). That's the same shape "the second scope"
+(Siglent) driver will need, but pointed at ourselves.
+
+Then: machine A runs OWNOScope with a real VDS1022i attached, in SCPI server mode
+(`--scpi`); machine B runs OWNOScope with this new driver pointed at machine A's
+address over LAN. First real-hardware, two-machine test of the whole server+client
+round trip, ahead of the Siglent actually arriving — exercising the general
+multi-vendor `Scope`-trait machinery (phase 7, ARCHITECTURE.md) end-to-end with real
+USB-sourced data over a real network link, not fakes on both ends.
+
+- [ ] USB (well, LAN). Settle first whether the existing SCPI dialect
+      (`:WAVeform:DATA?` et al.) already exposes everything the `Scope` trait needs
+      (both channels' live samples, trigger state, capability negotiation), or
+      whether driving ourselves surfaces a gap in the server's own SCPI coverage that
+      a third-party scope wouldn't hit the same way
+- [ ] The driver itself, tested against the mock server first (as the existing SCPI
+      client tests do), then against a real server + real VDS1022i across two
+      machines (needs a second machine on the same network, and the scope wired up)
 
 ### Ideas
 - [ ] A `visa` transport that loads an installed VISA library (NI-VISA, Keysight IO
