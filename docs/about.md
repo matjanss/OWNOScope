@@ -98,6 +98,7 @@ reports are welcome in the [issue tracker](https://github.com/matjanss/OWNOScope
 | [Automatic thresholds](features/decoding.md#thresholds) with spikes | Checked on simulated signals only |
 | [Quadrature](features/decoding.md#quadrature-encoder), [PS/2](features/decoding.md#ps2), [Wiegand](features/decoding.md#wiegand) | Checked by automated tests (PS/2 and Wiegand also against sigrok's decoders, on made-up signals); not yet captured with the scope, nor with a real device. PS/2 from the computer to the device only by our own tests |
 | [VCD and sigrok export](features/files.md#export) | `.sr` read by `sigrok-cli` 0.7.2; neither opened in PulseView or GTKWave |
+| [Trigger hunt](features/triggers.md#trigger-hunt) | With the scope and the test generator: a 1 V spike once a second on a steady 1 V is not found above 2.4 V and is caught at 1.5 V on the first step. Not left running for hours on a real fault |
 | [Video trigger](features/triggers.md#video) | Never tried with a video signal; imitation sync pulses did not trigger it |
 | [External trigger](features/triggers.md#external) | Not tried with a signal on the multi port |
 | [Multi port outputs](features/triggers.md#multi-port) "Pass / fail" and "Level" | Output voltages not measured |

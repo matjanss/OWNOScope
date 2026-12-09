@@ -170,6 +170,37 @@ The zones stay on the screen while the Software tab is open or the software trig
 To search what you already have instead, see
 [Search](history-testing.md#search).
 
+## Trigger hunt
+
+**Trigger hunt…** (tool rail or Tools menu) looks for a rare glitch without you at the
+screen. It puts the scope in Normal mode and tries trigger levels one after the other,
+at each of a list of holdoffs, waiting at every step for the scope to trigger. It stops
+on the first capture that triggers, with the scope stopped on that capture and the level
+and holdoff that caught it in the window.
+
+- **Levels:** the first and last level in volts and how many steps lie between them,
+  evenly. They belong to the channel the trigger is set to. Levels beyond five divisions
+  of the screen's middle (at the range now set) cannot be asked of the scope and are
+  left out.
+- **Holdoffs:** empty keeps the holdoff that is set. Otherwise a list such as
+  `100 ns, 2 ms, 1 s` (each between 100 ns and 30 s); every level is tried at the first
+  holdoff, then at the next. A holdoff that is no time is refused.
+- **Wait at each step:** seconds to wait for a trigger, 0.1 s to an hour. A glitch that
+  comes once a second needs a few seconds at least.
+- **Passes:** times through the whole list, or **Until caught**.
+
+Choose levels beyond the swing of the ordinary signal: at a level the signal crosses, its
+first edge is the trigger and the hunt ends at once. For a glitch above the signal that
+means levels above its high level, down to the glitch's expected height; for one below,
+the opposite. If nothing triggers, the hunt ends after the last pass and says how many
+tries it made.
+
+The scope's own settings come back when the hunt ends without a catch; touching any
+setting, starting auto set or closing the window ends it too. Ranges and trigger level that
+follow the signal are paused meanwhile. It only looks for a trigger: for a
+glitch that must also be told from ordinary captures, set a [software
+trigger](#software-triggers) or the [mask test](history-testing.md#mask-test) first.
+
 ## Multi port
 
 The multi port on the scope is an input for the external trigger, and otherwise an

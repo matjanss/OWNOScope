@@ -562,6 +562,9 @@ not wait for it.
       only): is it in the menu bar next to the app's, does it list the main window and the
       open views (also a minimized one), and does choosing one bring it forward? Does
       Minimize (Cmd+M) work?
+- [ ] The Trigger hunt window by hand (dark, light, German, French): Start, the progress
+      line, Stop, "Until caught", a holdoff list; leave it running for an hour on a real
+      intermittent fault and see whether it catches it.
 - [ ] The Decoded log window by hand (dark, light, German, French): the controls, a
       live list with the generator's NMEA sentences (`clear`, `uart 1 9600 8N1 <hex>`,
       `run period=500ms`), the filter box, Stop and a second log in a new file.

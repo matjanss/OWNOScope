@@ -3,6 +3,61 @@
 Finished runs and items, moved here from [TODO.md](TODO.md), which explains the tags.
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 
+## Run 66 (2026-12-09, branch `feature/run-66`)
+- [x] **Decoded-stream logger** (`crates/core/src/declog.rs`, the "Decoded log" window, `--log-decoded`, bench case "decoded log"). Follow a serial line (the user's example: NMEA 0183
+      from a GPS over UART) for as long as wanted and write the decoded messages to a
+      file in a readable form, one line per message with a timestamp. **To discuss with
+      the user first: how the results are displayed and exported** (a window with a
+      live list, file formats, what a line holds, a command-line form).
+      **Decided with the user 2026-12-09:** its own window ("Decoded log", beside the
+      slow logger, not part of it) with Start/Stop, a live scrolling list (time,
+      sentence, named fields, checksum ok or bad), the file chosen up front and a line
+      count. Four file formats, picked in the window: CSV (one row per message), plain
+      text lines (time and the sentence as received), raw bytes with timestamps (any
+      protocol, also those without a message reader) and JSON lines. Each message is
+      stamped with wall-clock time (date and time of the computer) and the seconds from
+      the start of the log. **Also decided 2026-12-09:** a command-line form
+      `--log-decoded` (no window, same formats); a message cut at the file's start is
+      kept and marked partial; one file with no size or time limit (warn when the disk
+      is nearly full: not built, a failing write ends the log with its reason); searching = a
+      filter box over the live list only
+      What exists (checked 2026-12-09): "Read as → NMEA 0183" (and Modbus, AT, MIDI) on
+      the capture on screen, with the checksum; List → Save CSV… for what is on screen;
+      recording every sample to WAV or CSV up to 100 kS/s (plenty for 4800 or 9600
+      baud); the scrollback and the search over decoded frames, which finds UART bytes
+      but not messages. Missing: nothing runs the decoder and the message reader over
+      the gapless stream (`timeline.rs`, `acquisition/live.rs`, read without gaps up to
+      100 kS/s) and appends each message to a file while the scope runs. Likely shape:
+      the capture thread feeds it like it feeds the logger and the mask test
+      (`logger.rs`), the stream is cut between frames as the search already does (a
+      serial line within a stop bit), and `decode/stack.rs`'s message reader works on
+      the characters. Also open: whether messages cut at the file's start are dropped,
+      and searching messages as well (the manual says they cannot be searched yet)
+- [x] **Trade sample rate for resolution** (user: from scopehal; the idea was first
+      noted from OpenHantek6022): box-car-average the native rate down by a chosen
+      factor (up to 200x; decided 2026-12-09: extend the High resolution control with a
+      typed factor, and show the effective bits and rate) to get effective bits back from the 8-bit converter. We have
+      the primitive (`crates/core/src/processing.rs`'s `smooth`). Acquire → **High
+      resolution** already exists (each sample the mean of up to 16 neighbours,
+      `docs/features/acquisition.md`); new is the chosen factor beyond 16 and the
+      effective bits and rate shown
+- [x] **macOS "Window" menu** in the menu bar, listing the open windows (views and the
+      main window), so that minimized windows and windows hidden behind others can be
+      found and brought forward (decided 2026-12-09: build and type-check it, the user
+      tries it on a Mac; note it under "Your tests"). Only macOS can show it; it can be type-checked for the
+      target here (CLAUDE.md, "Type checks for the other systems") but only tried by
+      the user on a Mac
+- [x] **Unattended trigger hunt** [7]: tries levels and holdoff until a rare glitch is
+      caught. Decided 2026-12-09: caught = a trigger fires (the capture is kept, the user
+      told); the hunt steps the level across a range for each holdoff in a list, waiting a
+      set time at each step, and stops when caught or at the end
+
+      Built as decided; the disk-nearly-full warning is not built (a failing write ends the
+      log with its reason).
+- Added besides: bench cases "decoded log" and "trigger hunt" (`--bench` has 177 tests
+  now); the hunt is `crates/core/src/hunt.rs` and `src/app/hunt_window.rs`; the Window
+  menu is `src/macos_menu.rs` (the system lists the windows in it).
+
 ## Auto-identify (2026-12-09, branch `feature/auto-identify`)
 Not a numbered run; discussed with the user first (scope: single channels, logic and
 analog, and I2C/SPI as a group; a button right of Auto set; a preference for auto set

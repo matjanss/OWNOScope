@@ -117,6 +117,12 @@ pub(super) fn tools() -> [Vec<Tool>; 3] {
             shown: |a| &mut a.show_declog,
         },
         Tool {
+            icon: i::TARGET,
+            label: tr("Trigger hunt…"),
+            hint: tr("Step the trigger level and holdoff, unattended, until a rare glitch triggers the scope"),
+            shown: |a| &mut a.show_hunt,
+        },
+        Tool {
             icon: i::BATTERY,
             label: tr("Charge…"),
             hint: tr("Count mAh and mWh through a shunt, with a discharge curve"),

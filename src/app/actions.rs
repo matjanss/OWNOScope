@@ -49,6 +49,7 @@ impl OscApp {
         self.auto.is_some()
             || self.selftest.running.is_some()
             || self.bode.running.is_some()
+            || self.hunt.running.is_some()
             || !self.st().running
             || self.st().trigger.mode == TrigMode::Single
             || self.core().mask().read().running
@@ -58,7 +59,11 @@ impl OscApp {
     /// itself (a control, a key, remote control) switches that follower off.
     pub(super) fn give_way(&mut self) {
         // These put the settings back afterwards.
-        if self.opened.is_some() || self.selftest.running.is_some() || self.bode.running.is_some() {
+        if self.opened.is_some()
+            || self.selftest.running.is_some()
+            || self.bode.running.is_some()
+            || self.hunt.running.is_some()
+        {
             return;
         }
         let now = self.s.settings;
