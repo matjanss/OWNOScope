@@ -214,6 +214,14 @@ CH2 picked up 40 to 60 mV for a while and was followed down to 10 to 20 mV/div, 
       clipped span implies, rather than always +2) is a smaller follow-up worth
       trying once the offset fix is in and tried on hardware.
 
+## Release 0.6.1 (2026-12-09)
+- [x] Development release (tag `v0.6.1`, published as a GitHub pre-release): runs 62 to 66
+      plus auto-identify and the jitter breakdown. Policy (user, 2026-12-09): every
+      release that raises the last digit is an unstable development release whose new
+      functions still need polishing and whose usability has to improve; the
+      "sort of stable and usable" ones are the minor releases (0.6.0). The notes say so.
+      The packages come from `gh workflow run release -f tag=v0.6.1`
+
 ## Release 0.6.0 (2026-12-07)
 - [x] Release of the layered rebuild (runs 43 to 57: core, instrument layer, SCPI
       transports) and runs 58 to 61, after `multi` was merged into `main` and tried by

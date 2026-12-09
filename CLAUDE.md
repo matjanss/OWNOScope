@@ -44,6 +44,10 @@ on FreeBSD.
 - A terminal inside the VSCodium snap sets `XDG_DATA_HOME` to the snap's folder: set
   it to `~/.local/share` to use the settings, firmware and calibration of the app as
   the user starts it
+- Release numbering (user, 2026-12-09): a last-digit release (0.6.1) is an unstable
+  development release, published as a pre-release with notes saying the new functions
+  need polishing and the usability must improve; a minor release (0.6.0) is the "sort of
+  stable and usable" one
 - Release packages: built only for version tags (`.github/workflows/release.yml`; the
   repository is public, so the CI minutes cost nothing). The workflow runs the tests
   unoptimised on slow runners: tests must not depend on speed (try with
