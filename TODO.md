@@ -212,6 +212,17 @@ USB-sourced data over a real network link, not fakes on both ends.
       vendor's USBTMC driver instead of WinUSB (run 55, 2026-12-07). Needs a licence
       check of whatever binding is used, and a machine with VISA to try it
 
+### Asked for by the user (2026-12-10)
+- [ ] **Check the AC / DC / GND coupling behaviour: "something weird is going on"**
+      (the user, 2026-12-10; no details yet). Ask the user what they saw before
+      digging (which scope, range, signal, which coupling, what was expected). Start
+      from: the coupling bits in the channel word (`owon_vds.rs`: AC 0, DC 1, GND 2),
+      the zero values and calibration per coupling, how the program shows GND (zero
+      line, offset, readings), auto ranging and auto set with GND or AC, and the
+      trigger on AC. On the scope with the generator: DC level (`dc <ch> <volts>`) and
+      a `wave` with offset in each coupling, and compare readings and trace; add a
+      bench case once the fault is found
+
 ### Asked for by the user (2026-12-07)
 - [ ] Probe compensation another way, as an option: from the phase relations of the
       odd harmonics of the 1 kHz square (the user's note: "Ik denk dat de probe
