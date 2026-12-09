@@ -1,6 +1,8 @@
 //! Timing of one signal's edges over captures: periods, the change from one period to
 //! the next, time interval error against a steady clock, and pulse widths.
 
+pub mod breakdown;
+
 use std::collections::VecDeque;
 
 use crate::measure;
