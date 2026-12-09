@@ -3400,3 +3400,33 @@ en
 ▶ Start hunt
 ▶ Lancer la chasse
 
+All of it
+Tout
+
+Could not decode the scrollback
+Impossible de décoder l'historique
+
+Decode the scrollback
+Décoder l'historique
+
+Decode to a file…
+Décoder vers un fichier…
+
+Decoding…
+Décodage…
+
+Reads the signal kept on the timeline, with the settings above, and writes its messages like a log
+Lit le signal gardé sur la chronologie avec les réglages ci-dessus et écrit ses messages comme un journal
+
+The scrollback is empty.
+L'historique est vide.
+
+The scrollback was decoded to {}.
+L'historique a été décodé vers {}.
+
+day
+jour
+
+■ Cancel
+■ Annuler
+

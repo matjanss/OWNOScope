@@ -105,6 +105,12 @@ from the start of the log.
   without gaps is said in red.
 - The computer is kept awake while the log runs. There is no limit on the file's
   length: the disk is the limit, and a write that fails ends the log with the reason.
+- **Decode the scrollback** reads what the [timeline](history-testing.md) has kept (last
+  10 s to a day, or all of it) with the same settings and writes the messages to a file
+  in the chosen format, with the wall-clock time the signal was taken. Stretches that
+  were not read without gaps are joined with the missing time counted; stretches too slow
+  for the baud rate or with the channel off are left out and said so. It runs while the
+  scope goes on, and can be cancelled.
 - Messages cannot be searched over the timeline yet; use the filter, or search the file.
 
 Without the window (every message to the file; stop with Ctrl-C, the file is flushed

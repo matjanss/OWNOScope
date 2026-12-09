@@ -695,6 +695,9 @@ pub struct OscApp {
     /// Holds off sleep while a decoded log runs.
     declog_awake: Option<Option<crate::awake::Awake>>,
     declog_filter: String,
+    /// Decoding the scrollback in a thread, and how far back it reaches.
+    declog_job: Option<declog_window::Job>,
+    declog_back: f64,
     show_charge: bool,
     /// Holds off sleep while charge is counted.
     charge_awake: Option<crate::awake::Awake>,
@@ -1000,6 +1003,8 @@ impl OscApp {
             show_declog: false,
             declog_awake: None,
             declog_filter: String::new(),
+            declog_job: None,
+            declog_back: 60.0,
             show_charge: false,
             charge_awake: None,
             logging: false,
