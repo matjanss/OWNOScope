@@ -222,6 +222,13 @@ impl BreakdownView {
                 row(ui, tr("Data-dependent").into(), value, note.into(), p.pattern);
             }
         });
+        if let Some(floor) = p.placed_to {
+            let text = fill(
+                tr("The edges are faster than the samples: they alone give about {} RMS. Choose a faster timebase."),
+                &[&fmt_si(floor, "s")],
+            );
+            ui.add(egui::Label::new(RichText::new(text).small().color(pal.overload)).wrap());
+        }
         ui.label(
             RichText::new(tr(
                 "Includes the noise and timing of this scope and its probes: measure a clean source to learn the floor.",

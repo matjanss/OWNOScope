@@ -3160,3 +3160,6 @@ Collecte : {} fronts sur {}
 
 Cannot tell: too little to look for every part. Show more edges
 Impossible à dire : trop peu pour chercher chaque part. Montrez plus de fronts
+
+The edges are faster than the samples: they alone give about {} RMS. Choose a faster timebase.
+Les fronts sont plus rapides que l'échantillonnage : cela seul donne environ {} efficaces. Choisissez une base de temps plus rapide.

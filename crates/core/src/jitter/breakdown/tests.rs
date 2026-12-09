@@ -75,6 +75,7 @@ fn random_jitter_is_called_random_and_nothing_else() {
         assert!(p.tones.iter().all(|t| t.from_sampling), "seed {seed}: {p:?}");
         assert!(!p.distortion_found, "seed {seed}: {p:?}");
         assert!((p.rest - 5e-9).abs() < 0.4e-9, "seed {seed}: {p:?}");
+        assert!(p.placed_to.is_none(), "seed {seed}: {p:?}");
         assert_eq!(p.verdict, Verdict::Random, "seed {seed}: {p:?}");
     }
 }
@@ -137,6 +138,7 @@ fn sampling_alone_gives_no_tone() {
         assert!(p.tones.iter().all(|t| t.from_sampling), "{period}: {:?}", p.tones);
         assert!(!matches!(p.verdict, Verdict::Periodic(_) | Verdict::Duty), "{period}: {p:?}");
         assert!(p.rest < DT, "{period}: {p:?}");
+        assert!(p.placed_to.is_some(), "{period}: {p:?}");
     }
 }
 

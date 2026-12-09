@@ -3160,3 +3160,6 @@ Sammelt: {} von {} Flanken
 
 Cannot tell: too little to look for every part. Show more edges
 Nicht zu sagen: zu wenig, um nach jedem Anteil zu suchen. Mehr Flanken zeigen
+
+The edges are faster than the samples: they alone give about {} RMS. Choose a faster timebase.
+Die Flanken sind schneller als die Abtastung: allein das ergibt etwa {} effektiv. Schnellere Zeitbasis wählen.

@@ -50,6 +50,9 @@ const MEAN_SIGMAS: f64 = 4.0;
 const MOST_TONES: usize = 3;
 /// Values before the histogram's shape is compared with the parts found.
 pub const SHAPE_VALUES: usize = 1000;
+/// With fewer samples than this on the way up or down (between 20 and 80 % of the
+/// swing), on average, an edge is placed only to a part of the sample spacing.
+const SHARP: f64 = 0.6;
 /// The share of the values that may lie elsewhere than the parts found put them.
 const SHAPE_MISMATCH: f64 = 0.15;
 
@@ -108,6 +111,9 @@ pub struct Parts {
     pub pattern: Option<f64>,
     /// Data: whether run lengths could be compared at all.
     pub pattern_looked: bool,
+    /// The edges are faster than the samples: the RMS error that alone gives, which is
+    /// part of `rest`.
+    pub placed_to: Option<f64>,
     pub tones: Vec<Tone>,
     /// The slowest and fastest tone that can be seen; `None`: too few edges to look.
     pub tone_range: Option<(f64, f64)>,
@@ -133,6 +139,9 @@ pub struct Breakdown {
     groups: [Running; GROUPS],
     squares: f64,
     freedom: f64,
+    /// Samples seen on the way between the levels.
+    on_the_way: u64,
+    edges_seen: u64,
     lines: Lines,
     /// Time error and group of each edge.
     values: VecDeque<(f32, u8)>,
@@ -183,6 +192,9 @@ impl Breakdown {
                 data(&rising, &falling, rate, dt)?
             }
         };
+        let (from, to) = ((low + 0.2 * (high - low)) as f32, (high - 0.2 * (high - low)) as f32);
+        self.on_the_way += d.iter().filter(|&&v| v > from && v < to).count() as u64;
+        self.edges_seen += (rising.len() + falling.len()) as u64;
         self.dt = dt;
         self.data = matches!(signal, Signal::Data { .. });
         self.captures += 1;
@@ -385,6 +397,8 @@ impl Breakdown {
             distortion_found,
             pattern,
             pattern_looked,
+            // Anywhere between two samples: a sample spacing over the root of 12.
+            placed_to: ((self.on_the_way as f64) < SHARP * self.edges_seen as f64).then_some(self.dt / 12f64.sqrt()),
             tones,
             tone_range: (self.lines.captures > 0)
                 .then_some((self.lines.lowest, self.lines.power.len() as f64 * self.lines.step)),
@@ -402,7 +416,8 @@ impl Breakdown {
         ];
         let sum: f64 = shares.iter().map(|s| s.0).sum();
         let largest = shares.into_iter().max_by(|a, b| a.0.total_cmp(&b.0))?;
-        parts.verdict = if sum.sqrt() < 0.3 * self.dt {
+        let little = if parts.placed_to.is_some() { 0.4 } else { 0.3 };
+        parts.verdict = if sum.sqrt() < little * self.dt {
             Verdict::Little
         } else if self.values.len() < SHAPE_VALUES {
             Verdict::Collecting
