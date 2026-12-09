@@ -15,6 +15,7 @@ use std::sync::{Arc, LockResult, Mutex, MutexGuard};
 
 use super::{CalState, Corrections, Frame, RecordState, Shared, Status};
 use crate::charge::Charge;
+use crate::declog::DecodedLog;
 use crate::demo::Scene;
 use crate::logger::Logger;
 use crate::mask::{Mask, MaskTest};
@@ -309,6 +310,7 @@ pub enum Command {
     ClearLatest,
     Logger(LoggerCommand),
     Charge(ChargeCommand),
+    DecodedLog(DecodedLogCommand),
     Mask(MaskCommand),
     /// What the software trigger waits for; `None` keeps every capture.
     SoftTrigger(Option<softtrig::Condition>),
@@ -353,6 +355,22 @@ impl std::fmt::Debug for LoggerCommand {
             LoggerCommand::Running(on) => write!(f, "Running({on})"),
             LoggerCommand::Span(span) => write!(f, "Span({span:?})"),
             LoggerCommand::Close => write!(f, "Close"),
+        }
+    }
+}
+
+pub enum DecodedLogCommand {
+    /// A new log in place of the last one; the signal is read without gaps for it.
+    Start(Box<DecodedLog>),
+    /// End it: what is left is written and the file closed; the list stays to be read.
+    Stop,
+}
+
+impl std::fmt::Debug for DecodedLogCommand {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            DecodedLogCommand::Start(_) => write!(f, "Start"),
+            DecodedLogCommand::Stop => write!(f, "Stop"),
         }
     }
 }
@@ -599,6 +617,20 @@ impl Core {
                     }
                 }
             }
+            Command::DecodedLog(c) => {
+                let mut log = shared.declog.lock().unwrap();
+                match c {
+                    DecodedLogCommand::Start(new) => {
+                        log.iter_mut().for_each(DecodedLog::stop);
+                        *log = Some(*new);
+                        shared.declog_on.store(true, Ordering::Relaxed);
+                    }
+                    DecodedLogCommand::Stop => {
+                        shared.declog_on.store(false, Ordering::Relaxed);
+                        log.iter_mut().for_each(DecodedLog::stop);
+                    }
+                }
+            }
             Command::Charge(c) => {
                 let mut charge = shared.charge.lock().unwrap();
                 match c {
@@ -721,6 +753,11 @@ impl Core {
     /// The slow log, kept after it ends until the next one starts.
     pub fn logger(&self) -> &Store<Option<Logger>> {
         &self.shared.logger
+    }
+
+    /// The decoded serial line being logged; kept after it ends until the next one.
+    pub fn declog(&self) -> &Store<Option<DecodedLog>> {
+        &self.shared.declog
     }
 
     pub fn charge(&self) -> &Store<Charge> {

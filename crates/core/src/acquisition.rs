@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 
 use crate::charge::Charge;
 use crate::correction::Correction;
+use crate::declog::DecodedLog;
 use crate::demo::Scene;
 use crate::firmware;
 use crate::logger::Logger;
@@ -216,6 +217,10 @@ struct Shared {
     /// Captures go into the log.
     pub log_running: AtomicBool,
     pub charge: Store<Charge>,
+    /// The decoded serial line being logged, kept after it ends until the next one.
+    pub declog: Store<Option<DecodedLog>>,
+    /// The decoded log runs: the signal is read without gaps for it.
+    pub declog_on: AtomicBool,
     /// The signal goes into the charge count.
     pub charge_on: AtomicBool,
     pub mask: Store<MaskTest>,
@@ -256,6 +261,7 @@ impl Shared {
     /// The scrollback keeps the signal between captures as well.
     pub fn gapless(&self) -> bool {
         self.scrollback.load(Ordering::Relaxed) && self.keep_captures.load(Ordering::Relaxed)
+            || self.declog_on.load(Ordering::Relaxed)
     }
 
     pub fn new(settings: Settings, firmware: Option<PathBuf>) -> Arc<Self> {
@@ -272,6 +278,8 @@ impl Shared {
             log_running: AtomicBool::new(false),
             charge: Default::default(),
             charge_on: AtomicBool::new(false),
+            declog: Store::new(None),
+            declog_on: AtomicBool::new(false),
             mask: Default::default(),
             soft: Default::default(),
             status: Mutex::new(Status::Starting),

@@ -16,6 +16,7 @@ pub mod convert;
 pub mod correction;
 pub mod counter;
 pub mod data_folder;
+pub mod declog;
 pub mod decode;
 pub mod demo;
 pub mod devices;

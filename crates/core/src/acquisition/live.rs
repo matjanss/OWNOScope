@@ -133,6 +133,15 @@ impl Engine {
             let values = values.each_ref().map(Option::as_deref);
             self.shared.charge.lock().unwrap().add_stream(s, source, values, lost, self.clock.unix());
         }
+        if self.shared.declog_on.load(Ordering::Relaxed)
+            && let Some(log) = self.shared.declog.lock().unwrap().as_mut()
+        {
+            let c = log.setup.channel.min(1);
+            match new[c] {
+                Some(d) => log.feed(s, &to_values(s, c, d), lost, self.clock.unix()),
+                None => log.note = format!("CH{} is switched off", c + 1),
+            }
+        }
         let corrections = self.shared.corrections.lock().unwrap().clone();
         let mut timeline = self.shared.timeline.lock().unwrap();
         // Read under the timeline's lock, which `Command::KeepCaptures` takes too: once
@@ -339,6 +348,32 @@ mod tests {
         assert!(f.rolling && !f.triggered);
         assert!(shared.waiting.load(Ordering::Relaxed));
         assert!(shared.timeline.lock().unwrap().marks().is_empty());
+    }
+
+    #[test]
+    fn the_decoded_log_reads_without_gaps_though_the_scrollback_is_off() {
+        let s = demo(5e-3, TrigMode::Auto, 1.65);
+        let shared = Shared::new(s, None);
+        let log = crate::declog::DecodedLog::start(crate::declog::Setup::default(), None).unwrap();
+        *shared.declog.lock().unwrap() = Some(log);
+        shared.declog_on.store(true, Ordering::Relaxed);
+        let clock = ownoscope_instruments::clock::Stepping::new(1.8e9);
+        let mut runner = Runner::with_clock(shared.clone(), clock.clone());
+        while clock.passed() < Duration::from_millis(900) {
+            runner.step();
+        }
+        assert!(runner.engine.live.is_some());
+        let elapsed = shared.declog.lock().unwrap().as_ref().unwrap().elapsed();
+        assert!(elapsed > 0.5, "{elapsed}");
+        // A timebase too fast to read without gaps says so.
+        let mut fast = demo(200e-6, TrigMode::Auto, 1.65);
+        fast.tdiv_idx = nearest_tdiv(200e-6);
+        *shared.settings.lock().unwrap() = fast;
+        shared.generation.fetch_add(1, Ordering::Relaxed);
+        for _ in 0..50 {
+            runner.step();
+        }
+        assert!(shared.declog.lock().unwrap().as_ref().unwrap().note.contains("without gaps"));
     }
 
     #[test]

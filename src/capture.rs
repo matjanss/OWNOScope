@@ -126,6 +126,138 @@ pub fn record(o: &Record, from: Settings) -> Result<String, String> {
     Session::start(s).record(&s, o.file.clone(), o.seconds)
 }
 
+/// What `--log-decoded` is asked to do.
+#[derive(Debug, PartialEq)]
+pub struct LogDecoded {
+    pub file: PathBuf,
+    pub setup: Option<PathBuf>,
+    /// 0 for CH1, 1 for CH2.
+    pub log: crate::declog::Setup,
+    /// Zero: until interrupted.
+    pub seconds: f64,
+    pub demo: bool,
+}
+
+impl LogDecoded {
+    pub fn parse(args: &[String]) -> Result<LogDecoded, String> {
+        use crate::decode::Parity;
+        use crate::decode::stack::ReadAs;
+        let mut o = LogDecoded {
+            file: PathBuf::new(),
+            setup: None,
+            log: crate::declog::Setup::default(),
+            seconds: 0.0,
+            demo: false,
+        };
+        let mut rest = args.iter();
+        while let Some(a) = rest.next() {
+            let mut value = || rest.next().filter(|v| !v.starts_with("--")).ok_or_else(|| format!("{a} needs a value"));
+            let number = |v: &str, what: &str| v.parse::<u32>().map_err(|_| format!("{a} takes {what}"));
+            match a.as_str() {
+                "--log-decoded" => o.file = value()?.into(),
+                "--setup" => o.setup = Some(value()?.into()),
+                "--seconds" => {
+                    o.seconds = value()?
+                        .parse()
+                        .ok()
+                        .filter(|t: &f64| t.is_finite() && *t > 0.0)
+                        .ok_or("--seconds takes a number of seconds")?;
+                }
+                "--channel" => {
+                    o.log.channel = match value()?.as_str() {
+                        "1" => 0,
+                        "2" => 1,
+                        _ => return Err("--channel takes 1 or 2".into()),
+                    }
+                }
+                "--baud" => o.log.uart.baud = number(value()?, "a bit rate")?.max(1),
+                "--data-bits" => {
+                    o.log.uart.data_bits = number(value()?, "5 to 9")?.clamp(5, 9) as u8;
+                }
+                "--stop-bits" => {
+                    o.log.uart.stop_bits = number(value()?, "1 or 2")?.clamp(1, 2) as u8;
+                }
+                "--parity" => {
+                    o.log.uart.parity = match value()?.as_str() {
+                        "none" => Parity::None,
+                        "even" => Parity::Even,
+                        "odd" => Parity::Odd,
+                        _ => return Err("--parity takes none, even or odd".into()),
+                    }
+                }
+                "--inverted" => o.log.uart.inverted = true,
+                "--read-as" => {
+                    let kind = match value()?.to_ascii_lowercase().as_str() {
+                        "bytes" => ReadAs::Bytes,
+                        "nmea" => ReadAs::Nmea,
+                        "at" => ReadAs::At,
+                        "midi" => ReadAs::Midi,
+                        "modbus-rtu" => ReadAs::ModbusRtu,
+                        "modbus-ascii" => ReadAs::ModbusAscii,
+                        _ => return Err("--read-as takes bytes, nmea, at, midi, modbus-rtu or modbus-ascii".into()),
+                    };
+                    o.log.uart.read_as(kind);
+                }
+                "--format" => {
+                    o.log.format =
+                        crate::declog::Format::named(value()?).ok_or("--format takes csv, text, raw or json")?;
+                }
+                "--demo" => o.demo = true,
+                other => return Err(format!("--log-decoded does not take {other:?}")),
+            }
+        }
+        if o.file.as_os_str().is_empty() {
+            return Err("--log-decoded needs a file name".into());
+        }
+        Ok(o)
+    }
+}
+
+/// Follow a serial line and write its messages to the file, for `seconds` or until
+/// interrupted (what was written by then stays: the file is flushed every quarter second).
+pub fn log_decoded(o: &LogDecoded, from: Settings) -> Result<String, String> {
+    let mut s = from;
+    s.source = if o.demo { SourcePref::Demo } else { SourcePref::Scope };
+    s.running = true;
+    s.sanitize();
+    let log = crate::declog::DecodedLog::start(o.log, Some(o.file.clone()))?;
+    if !log.follows(s.sample_rate()) {
+        return Err(format!(
+            "{} baud cannot be read at {} S/s: it takes 4 samples a bit, and reading without gaps stops at 100 kS/s",
+            o.log.uart.baud,
+            s.sample_rate()
+        ));
+    }
+    let session = Session::start(s);
+    session.next(&s, 0, Duration::from_secs(15))?.ok_or("no capture arrived")?;
+    session.core.send(crate::acquisition::Command::DecodedLog(crate::acquisition::api::DecodedLogCommand::Start(
+        Box::new(log),
+    )));
+    let began = Instant::now();
+    let mut told = Instant::now();
+    loop {
+        std::thread::sleep(Duration::from_millis(50));
+        if let Some(log) = session.core.declog().read().as_ref() {
+            if !log.running {
+                return Err(log.note.clone());
+            }
+            if told.elapsed() >= Duration::from_secs(10) {
+                told = Instant::now();
+                let note = if log.note.is_empty() { String::new() } else { format!(" ({})", log.note) };
+                eprintln!("{} s, {} written{note}", log.elapsed().round(), log.count());
+            }
+        }
+        if o.seconds > 0.0 && began.elapsed().as_secs_f64() >= o.seconds {
+            break;
+        }
+    }
+    session.core.send(crate::acquisition::Command::DecodedLog(crate::acquisition::api::DecodedLogCommand::Stop));
+    std::thread::sleep(Duration::from_millis(100));
+    let log = session.core.declog().read();
+    let log = log.as_ref().ok_or("no log")?;
+    Ok(format!("{} written to {}", log.count(), o.file.display()))
+}
+
 /// Take the captures, write the file and return what goes to standard output.
 /// `from` are the settings of the setup, `metrics` the readings chosen in it.
 pub fn run(
