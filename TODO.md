@@ -52,6 +52,16 @@ on 2026-12-07 and release 0.6.0 followed (2026-12-08).
       file in a readable form, one line per message with a timestamp. **To discuss with
       the user first: how the results are displayed and exported** (a window with a
       live list, file formats, what a line holds, a command-line form).
+      **Decided with the user 2026-12-09:** its own window ("Decoded log", beside the
+      slow logger, not part of it) with Start/Stop, a live scrolling list (time,
+      sentence, named fields, checksum ok or bad), the file chosen up front and a line
+      count. Four file formats, picked in the window: CSV (one row per message), plain
+      text lines (time and the sentence as received), raw bytes with timestamps (any
+      protocol, also those without a message reader) and JSON lines. Each message is
+      stamped with wall-clock time (date and time of the computer) and the seconds from
+      the start of the log. Still open: a command-line form, what happens at a message
+      cut at the file's start, a very long run (a new file after a size or a time), and
+      searching messages
       What exists (checked 2026-12-09): "Read as → NMEA 0183" (and Modbus, AT, MIDI) on
       the capture on screen, with the checksum; List → Save CSV… for what is on screen;
       recording every sample to WAV or CSV up to 100 kS/s (plenty for 4800 or 9600
