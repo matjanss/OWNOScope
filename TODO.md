@@ -43,8 +43,44 @@ Runs 43 to 57 (the layered rebuild, phases 0 to 6) are done (DONE.md), and so ar
 58 to 61. Phase 7 waits for a second scope (ARCHITECTURE.md). `multi` went into `main`
 on 2026-12-07 and release 0.6.0 followed (2026-12-08).
 
-(Runs 62 to 65, of 2026-12-08, are done.) No run is planned until the second scope is on
-the bench ("The second scope" below).
+(Runs 62 to 65, of 2026-12-08, are done.) The next run, asked for by the user on
+2026-12-09 (discuss each item with them before building it):
+
+### Run 66: logging decoded streams, resolution for rate, a Window menu, the trigger hunt
+- [ ] **Decoded-stream logger.** Follow a serial line (the user's example: NMEA 0183
+      from a GPS over UART) for as long as wanted and write the decoded messages to a
+      file in a readable form, one line per message with a timestamp. **To discuss with
+      the user first: how the results are displayed and exported** (a window with a
+      live list, file formats, what a line holds, a command-line form).
+      What exists (checked 2026-12-09): "Read as → NMEA 0183" (and Modbus, AT, MIDI) on
+      the capture on screen, with the checksum; List → Save CSV… for what is on screen;
+      recording every sample to WAV or CSV up to 100 kS/s (plenty for 4800 or 9600
+      baud); the scrollback and the search over decoded frames, which finds UART bytes
+      but not messages. Missing: nothing runs the decoder and the message reader over
+      the gapless stream (`timeline.rs`, `acquisition/live.rs`, read without gaps up to
+      100 kS/s) and appends each message to a file while the scope runs. Likely shape:
+      the capture thread feeds it like it feeds the logger and the mask test
+      (`logger.rs`), the stream is cut between frames as the search already does (a
+      serial line within a stop bit), and `decode/stack.rs`'s message reader works on
+      the characters. Also open: whether messages cut at the file's start are dropped,
+      and searching messages as well (the manual says they cannot be searched yet)
+- [ ] **Trade sample rate for resolution** (user: from scopehal; the idea was first
+      noted from OpenHantek6022): box-car-average the native rate down by a chosen
+      factor (up to 200x) to get effective bits back from the 8-bit converter. We have
+      the primitive (`crates/core/src/processing.rs`'s `smooth`). Acquire → **High
+      resolution** already exists (each sample the mean of up to 16 neighbours,
+      `docs/features/acquisition.md`); new is the chosen factor beyond 16 and the
+      effective bits and rate shown
+- [ ] **macOS "Window" menu** in the menu bar, listing the open windows (views and the
+      main window), so that minimized windows and windows hidden behind others can be
+      found and brought forward. Only macOS can show it; it can be type-checked for the
+      target here (CLAUDE.md, "Type checks for the other systems") but only tried by
+      the user on a Mac
+- [ ] **Unattended trigger hunt** [7]: tries levels and holdoff until a rare glitch is
+      caught. What counts as caught is to be defined (to discuss)
+
+No further run is planned until the second scope is on the bench ("The second scope"
+below).
 
 ## Blocked
 Not to be built, and not part of "the next run", until the user says there is a valid
@@ -146,45 +182,12 @@ operating area, and a PWM duty-cycle trend over time. Lower priority than the tw
 above because it's aimed at power-electronics/motor-drive bench work, which has not
 been this project's focus so far — worth it mainly if that becomes a real use case.
 
-### Ideas from a wider look across the field (ngscopeclient/scopehal and
-OpenHantek6022, code review, 2026-12-07; see the reference sections near the end of
-this file)
-- [ ] Low priority. OpenHantek6022 (same class of budget 8-bit USB scope as ours) has
-      a named "trade sample rate for resolution/SNR" mode: box-car-average the native
-      rate down by a user-chosen factor (up to 200x) to get effective bits back from
-      the 8-bit ADC. We already have the primitive (`crates/core/src/processing.rs`'s
-      `smooth`), just not wired up as its own user-facing mode with an effective-
-      bits/rate readout the way theirs is. Note (checked 2026-12-08): Acquire → **High
-      resolution** already exists (each sample the mean of up to 16 neighbours,
-      `docs/features/acquisition.md`); what is new is the chosen factor (beyond 16)
-      and the effective bits and rate shown
 
 ### Ideas
 - [ ] A `visa` transport that loads an installed VISA library (NI-VISA, Keysight IO
       Libraries) at run time: on Windows the only way to instruments that keep their
       vendor's USBTMC driver instead of WinUSB (run 55, 2026-12-07). Needs a licence
       check of whatever binding is used, and a machine with VISA to try it
-
-### Asked for by the user (2026-12-09)
-- [ ] A **data logger for decoded streams**: follow a serial line (the user's example:
-      NMEA 0183 from a GPS over UART) for as long as wanted and write the decoded
-      messages to a file in a readable form, one line per message with a timestamp.
-      What exists (checked 2026-12-09): "Read as → NMEA 0183" (and Modbus, AT, MIDI) on
-      the capture on screen, with the checksum; List → Save CSV… for what is on screen;
-      recording every sample to WAV or CSV up to 100 kS/s (plenty for 4800 or 9600
-      baud); the scrollback and the search over decoded frames, which finds UART bytes
-      but not messages. What is missing: nothing runs the decoder and the message
-      reader over the gapless stream (`timeline.rs`, `acquisition/live.rs`, read
-      without gaps up to 100 kS/s) and appends each message to a file while the scope
-      runs. Likely shape: the capture thread feeds it like it feeds the logger and the
-      mask test (`logger.rs`), the stream is cut between frames as the search already
-      does (a serial line within a stop bit), and `decode/stack.rs`'s message reader
-      works on the characters; a CSV or plain text line per message (time, raw
-      sentence, named fields, checksum ok), with a switch in the decoder's popup or a
-      window of its own, and a command-line form (`--log-decoded`) like `--record`.
-      Open for discussion: its place (a part of the slow logger or its own), the file
-      formats, whether messages cut at the file's start are dropped, and searching
-      messages as well (the manual says they cannot be searched yet)
 
 ### Asked for by the user (2026-12-07)
 - [ ] Probe compensation another way, as an option: from the phase relations of the
@@ -193,7 +196,6 @@ this file)
       de aangeboden 1KHz blokgolf"). Today `crates/core/src/probecomp.rs` looks at the
       corners in time. Would let faster scopes and probes be compensated with it once
       other scopes are supported
-- [ ] macOS: no "Window" menu in the menu bar listing the open windows (views)
 - [ ] Updating itself from the update check? **Think it through with the user
       first**: today the program never downloads anything (`src/updates.rs`, the
       first-start question), and this would break that rule
@@ -224,8 +226,6 @@ Timing checks and pass/fail:
       on Delay A→B. Needed for the setup and hold limits above
 
 Rare events and special measurements:
-- [ ] Unattended trigger hunt: tries levels and holdoff until a rare glitch is caught
-      [7]. What counts as caught is to be defined
 - [ ] Score a capture against saved reference traces (rise time, overshoot, ringing,
       spectrum) [6]
 - [ ] Stitch captures of a repeating event into a timeline of more than two rails [6].
