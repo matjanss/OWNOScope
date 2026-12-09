@@ -3400,3 +3400,33 @@ in
 ▶ Start hunt
 ▶ Suche starten
 
+All of it
+Alles
+
+Could not decode the scrollback
+Der Scrollback konnte nicht dekodiert werden
+
+Decode the scrollback
+Scrollback dekodieren
+
+Decode to a file…
+In eine Datei dekodieren…
+
+Decoding…
+Dekodiere…
+
+Reads the signal kept on the timeline, with the settings above, and writes its messages like a log
+Liest das auf der Zeitleiste gespeicherte Signal mit den obigen Einstellungen und schreibt seine Nachrichten wie ein Log
+
+The scrollback is empty.
+Der Scrollback ist leer.
+
+The scrollback was decoded to {}.
+Der Scrollback wurde nach {} dekodiert.
+
+day
+Tag
+
+■ Cancel
+■ Abbrechen
+

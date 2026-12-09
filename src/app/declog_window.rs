@@ -11,7 +11,47 @@ use crate::decode::{BAUD_RATES, Parity, stack::ReadAs};
 use crate::lang::{fill, tr};
 use crate::stream;
 
+/// A decoding of the scrollback in a thread of its own.
+pub(super) struct Job {
+    done: std::sync::mpsc::Receiver<Result<(), String>>,
+    cancel: Arc<std::sync::atomic::AtomicBool>,
+    path: PathBuf,
+}
+
+/// How far back from the newest sample the scrollback can be decoded, in seconds; 0 is
+/// all of it.
+const BACK: [f64; 6] = [10.0, 60.0, 600.0, 3600.0, 86_400.0, 0.0];
+
+fn back_name(seconds: f64) -> String {
+    match seconds {
+        0.0 => tr("All of it").into(),
+        s if s < 60.0 => format!("{s} s"),
+        s if s < 3600.0 => format!("{} min", s / 60.0),
+        s if s < 86_400.0 => format!("{} h", s / 3600.0),
+        _ => format!("1 {}", tr("day")),
+    }
+}
+
 impl OscApp {
+    /// Decode what the scrollback holds, in a thread, to `path`; the messages then show
+    /// in the list.
+    pub(super) fn decode_scrollback(&mut self, path: PathBuf) {
+        let Some((first, last)) = self.core().timeline().read().span() else {
+            self.message = Some(tr("The scrollback is empty.").into());
+            return;
+        };
+        let from = if self.declog_back > 0.0 { (last - self.declog_back).max(first) } else { first };
+        let (setup, core) = (self.s.declog, self.core().another());
+        let cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let (send, done) = std::sync::mpsc::channel();
+        let (stop, file) = (cancel.clone(), path.clone());
+        std::thread::spawn(move || {
+            let made = crate::declog::from_timeline(setup, Some(file), core.timeline(), (from, last), &stop);
+            let _ = send.send(made.map(|log| core.send(Command::DecodedLog(DecodedLogCommand::Show(Box::new(log))))));
+        });
+        self.declog_job = Some(Job { done, cancel, path });
+    }
+
     /// Start logging to `path`.
     pub(super) fn start_declog(&mut self, path: PathBuf) {
         // The capture thread must have the settings shown.
@@ -29,6 +69,19 @@ impl OscApp {
             (true, false) => self.declog_awake = Some(Awake::new(Keep::Computer).ok()),
             (false, true) => self.declog_awake = None,
             _ => {}
+        }
+        if let Some(job) = &self.declog_job
+            && let Ok(result) = job.done.try_recv()
+        {
+            let path = job.path.display();
+            self.message = Some(match result {
+                Ok(()) => fill(tr("The scrollback was decoded to {}."), &[&path]),
+                Err(e) => format!("{}: {e}", tr("Could not decode the scrollback")),
+            });
+            self.declog_job = None;
+        }
+        if self.declog_job.is_some() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(200));
         }
         if !self.show_declog {
             return;
@@ -51,7 +104,9 @@ impl OscApp {
         let rate = self.s.settings.sample_rate();
         let follows = DecodedLog::start(setup, None).is_ok_and(|l| l.follows(rate)) && rate <= stream::MOST_RATE;
         let sleeping = running && self.declog_awake.as_mut().and_then(Option::as_mut).is_some_and(|a| !a.holds());
-        let (mut start, mut stop) = (false, false);
+        let (mut start, mut stop, mut from_scrollback, mut cancel_job) = (false, false, false, false);
+        let deciding = self.declog_job.is_some();
+        let mut back = self.declog_back;
         contents(ui, |ui| {
             ui_kit::group(ui, ui_pal, |ui| {
                 ui.add_enabled_ui(!running, |ui| {
@@ -144,6 +199,25 @@ impl OscApp {
                     }
                 });
             });
+            ui_kit::group(ui, ui_pal, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui_kit::field(ui, ui_pal, "back", tr("Decode the scrollback"), |ui| {
+                        ui.add_enabled_ui(!deciding, |ui| {
+                            let name = |s: &f64| back_name(*s);
+                            ui_kit::pick(ui, "declog back", 110.0, &mut back, &BACK, name);
+                        });
+                    });
+                    if deciding {
+                        cancel_job = ui.button(tr("■ Cancel")).clicked();
+                        ui.label(tr("Decoding…"));
+                    } else {
+                        from_scrollback = ui
+                            .add_enabled(!running, egui::Button::new(tr("Decode to a file…")))
+                            .on_hover_text(tr("Reads the signal kept on the timeline, with the settings above, and writes its messages like a log"))
+                            .clicked();
+                    }
+                });
+            });
             let guard = core.declog().read();
             let Some(log) = guard.as_ref() else {
                 ui.label(
@@ -197,6 +271,20 @@ impl OscApp {
             );
         });
         self.s.declog = setup;
+        self.declog_back = back;
+        if cancel_job && let Some(job) = &self.declog_job {
+            job.cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+        if from_scrollback {
+            let format = self.s.declog.format;
+            let file = rfd::FileDialog::new()
+                .add_filter(format.label(), &[format.extension()])
+                .set_file_name(format!("decoded.{}", format.extension()))
+                .save_file();
+            if let Some(path) = file {
+                self.decode_scrollback(path);
+            }
+        }
         if start {
             let format = self.s.declog.format;
             let file = rfd::FileDialog::new()

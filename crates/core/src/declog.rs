@@ -15,9 +15,11 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::acquisition::Store;
 use crate::acquisition::{clock_text, date_text};
 use crate::decode::{self, Character, Threshold, UartSettings, stack};
 use crate::settings::Settings;
+use crate::timeline::Timeline;
 
 /// Messages kept for the list; the file keeps them all.
 const KEPT: usize = 5000;
@@ -220,10 +222,14 @@ impl DecodedLog {
     /// Samples of the channel, `lost` missing ones before them; `now` is the computer's
     /// time at their end.
     pub fn feed(&mut self, s: &Settings, values: &[f32], lost: u64, now: f64) {
+        self.feed_at(s.sample_rate(), values, lost, now);
+    }
+
+    /// `feed` for samples at `rate` a second.
+    pub fn feed_at(&mut self, rate: f64, values: &[f32], lost: u64, now: f64) {
         if !self.running {
             return;
         }
-        let rate = s.sample_rate();
         if rate != self.rate && self.rate > 0.0 {
             // The timebase changed: what was gathered cannot be read with the new one.
             self.process(true);
@@ -450,6 +456,63 @@ impl DecodedLog {
     }
 }
 
+/// Decode what the timeline holds from `from` to `to` (seconds since 1970) as the log
+/// would have, written to `file` if given. Stretches that cannot be read (too slow for
+/// the baud rate, the channel off) are left out and counted in the note. `cancel` ends it
+/// early; what was read stays. The timeline is locked only while a second of samples is
+/// copied.
+pub fn from_timeline(
+    setup: Setup,
+    file: Option<PathBuf>,
+    timeline: &Store<Timeline>,
+    (from, to): (f64, f64),
+    cancel: &std::sync::atomic::AtomicBool,
+) -> Result<DecodedLog, String> {
+    use std::sync::atomic::Ordering;
+    let mut log = DecodedLog::start(setup, file)?;
+    let c = setup.channel.min(1);
+    let runs = timeline.read().runs(from, to);
+    let (mut skipped, mut previous): (usize, Option<f64>) = (0, None);
+    for run in runs {
+        let rate = 1.0 / run.dt;
+        let (start, end) = (run.start.max(from), (run.start + run.len as f64 * run.dt).min(to));
+        if end <= start {
+            continue;
+        }
+        if !log.follows(rate) || !run.made.settings.ch[c].on {
+            skipped += 1;
+            continue;
+        }
+        // Samples missing since the last stretch read.
+        let mut lost = previous.map_or(0, |p| ((start - p) / run.dt).round().max(0.0) as u64);
+        let (mut at, chunk) = (start, (rate as usize).max(1));
+        while at < end - run.dt / 2.0 {
+            if cancel.load(Ordering::Relaxed) {
+                log.stop();
+                return Ok(log);
+            }
+            let len = (((end - at) / run.dt).round() as usize).clamp(1, chunk);
+            let counts = timeline.read().samples(at, len)[c].take();
+            let Some(counts) = counts.filter(|d| !d.is_empty()) else {
+                // A hole in what is kept: the rest of this stretch cannot be read from here.
+                lost += len as u64;
+                at += len as f64 * run.dt;
+                continue;
+            };
+            let values: Vec<f32> = counts.iter().map(|&x| run.made.settings.ch[c].volts(x as f64) as f32).collect();
+            at += values.len() as f64 * run.dt;
+            log.feed_at(rate, &values, std::mem::take(&mut lost), at);
+        }
+        previous = Some(at);
+    }
+    log.stop();
+    if skipped > 0 {
+        log.note =
+            format!("{skipped} stretches left out: too slow for {} baud, or the channel was off", setup.uart.baud);
+    }
+    Ok(log)
+}
+
 /// Whether messages of this kind end at a line feed.
 fn line_based(kind: stack::ReadAs) -> bool {
     matches!(kind, stack::ReadAs::Nmea | stack::ReadAs::At)
@@ -465,6 +528,7 @@ mod tests {
     use super::*;
     use crate::decode::stack::ReadAs;
     use crate::settings::nearest_tdiv;
+    use crate::timeline::Timeline;
 
     const RATE: f64 = 100_000.0;
     const BAUD: f64 = 9600.0;
@@ -618,6 +682,49 @@ mod tests {
         assert_eq!(json.len(), 2);
         assert_eq!(json[1]["raw"], "$PX,1");
         assert_eq!(json[0]["partial"], false);
+    }
+
+    #[test]
+    fn the_timeline_is_decoded_like_a_live_line_with_the_hole_between_stretches() {
+        use crate::acquisition::SourceKind;
+        let s = settings();
+        let counts = |v: &[f32]| -> Vec<i8> { v.iter().map(|&x| s.ch[0].counts(x as f64)).collect() };
+        let mut first = line(GGA, 0.3);
+        first.extend(vec![3.3; 5000]);
+        let mut second = line(GGA, 0.2);
+        second.extend(vec![3.3; 20_000]);
+        let mut timeline = Timeline::default();
+        let t0 = 1.8e9;
+        let (a, b) = (counts(&first), counts(&second));
+        timeline.add_stream(
+            &s,
+            SourceKind::Scope,
+            &Default::default(),
+            [Some(&a), None],
+            0,
+            t0 + a.len() as f64 / RATE,
+        );
+        // 3 s missing between them.
+        let gap = 300_000;
+        let at = t0 + (a.len() + gap + b.len()) as f64 / RATE;
+        timeline.add_stream(&s, SourceKind::Scope, &Default::default(), [Some(&b), None], gap as u64, at);
+        let store = Store::new(timeline);
+        let cancel = std::sync::atomic::AtomicBool::new(false);
+        let (from, to) = (t0 - 1.0, at + 1.0);
+        let log = from_timeline(Setup::default(), None, &store, (from, to), &cancel).unwrap();
+        let got: Vec<&Entry> = log.entries().collect();
+        assert_eq!(got.len(), 2, "{got:?} {}", log.note);
+        assert!(got.iter().all(|e| e.name == "GPGGA fix" && e.note == "checksum ok"));
+        // The wall-clock time is the capture's own, and the 3 s hole counts.
+        assert!((got[0].unix - (t0 + 0.3)).abs() < 0.01, "{}", got[0].unix - t0);
+        let apart = got[1].unix - got[0].unix;
+        assert!((apart - (first.len() as f64 / RATE - 0.3 + 3.0 + 0.2)).abs() < 0.01, "{apart}");
+        // Only part of it: the second sentence.
+        let late = from_timeline(Setup::default(), None, &store, (t0 + 3.5, to), &cancel).unwrap();
+        assert_eq!(late.entries().count(), 1);
+        // Cancelled before it begins: nothing.
+        cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+        assert_eq!(from_timeline(Setup::default(), None, &store, (from, to), &cancel).unwrap().entries().count(), 0);
     }
 
     #[test]

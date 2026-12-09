@@ -369,6 +369,8 @@ pub enum DecodedLogCommand {
     Start(Box<DecodedLog>),
     /// End it: what is left is written and the file closed; the list stays to be read.
     Stop,
+    /// Show a log that was made elsewhere (from the timeline), in place of the last one.
+    Show(Box<DecodedLog>),
 }
 
 impl std::fmt::Debug for DecodedLogCommand {
@@ -376,6 +378,7 @@ impl std::fmt::Debug for DecodedLogCommand {
         match self {
             DecodedLogCommand::Start(_) => write!(f, "Start"),
             DecodedLogCommand::Stop => write!(f, "Stop"),
+            DecodedLogCommand::Show(_) => write!(f, "Show"),
         }
     }
 }
@@ -629,6 +632,11 @@ impl Core {
                         log.iter_mut().for_each(DecodedLog::stop);
                         *log = Some(*new);
                         shared.declog_on.store(true, Ordering::Relaxed);
+                    }
+                    DecodedLogCommand::Show(new) => {
+                        shared.declog_on.store(false, Ordering::Relaxed);
+                        log.iter_mut().for_each(DecodedLog::stop);
+                        *log = Some(*new);
                     }
                     DecodedLogCommand::Stop => {
                         shared.declog_on.store(false, Ordering::Relaxed);
