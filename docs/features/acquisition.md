@@ -230,7 +230,11 @@ the capture on the screen and opens a window with one card per input:
   falling) from the sizes of the harmonics; **periodic** for another repeating shape;
   **noise** when nothing repeats.
 
-Each card says how sure Identify is. Where there is something to set, **Apply** sets
+Each card says how sure Identify is. An input that only picks up what is on the other
+one (spikes at its edges, under a fifth of the other's size at the inputs, after the
+probes) is called **No signal**, not noise or a pulse train; the switch of
+[crosstalk](#crosstalk-between-the-channels) in Preferences decides this too, and a
+clean signal of its own on that input (a sine, a clock, a bus) stays what it is. Where there is something to set, **Apply** sets
 the trigger (an edge on the right input, at the right level and slope; or a pulse-width
 trigger where one catches the thing better: a narrow pulse or a missing one in a pulse
 train, the reset of a 1-Wire line, the break of a LIN frame) and switches the

@@ -3292,3 +3292,6 @@ länger als
 shorter than
 kürzer als
 
+No signal: only picks up {} from the other input
+Kein Signal: nimmt nur {} vom anderen Eingang auf
+

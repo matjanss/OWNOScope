@@ -97,6 +97,9 @@ fn describe(f: &Finding) -> String {
             tr("Digital signal, no pattern found: {} edges per second, {} to {}"),
             &[&format!("{edge_rate:.0}"), &v(*low), &v(*high)],
         ),
+        Kind::NoSignal { swing } => {
+            fill(tr("No signal: only picks up {} from the other input"), &[&fmt_si(*swing, "V")])
+        }
         Kind::Sine { freq, amp } => fill(tr("Sine {}, {} peak"), &[&hz(*freq), &v(*amp)]),
         Kind::Mains { freq, vrms } => fill(tr("Mains {}, {} RMS"), &[&hz(*freq), &v(*vrms)]),
         Kind::Triangle { freq, amp } => fill(tr("Triangle {}, {} peak"), &[&hz(*freq), &v(*amp)]),
@@ -153,7 +156,7 @@ impl OscApp {
             self.message = Some(tr("Nothing captured yet.").into());
             return;
         };
-        self.identified.findings = identify::identify_frame(&f);
+        self.identified.findings = identify::identify_frame(&f, self.s.ignore_crosstalk);
         self.identified.asked = true;
         self.identified.due = None;
         self.show_identify = true;

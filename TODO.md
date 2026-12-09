@@ -165,6 +165,27 @@ this file)
       vendor's USBTMC driver instead of WinUSB (run 55, 2026-12-07). Needs a licence
       check of whatever binding is used, and a machine with VISA to try it
 
+### Asked for by the user (2026-12-09)
+- [ ] A **data logger for decoded streams**: follow a serial line (the user's example:
+      NMEA 0183 from a GPS over UART) for as long as wanted and write the decoded
+      messages to a file in a readable form, one line per message with a timestamp.
+      What exists (checked 2026-12-09): "Read as → NMEA 0183" (and Modbus, AT, MIDI) on
+      the capture on screen, with the checksum; List → Save CSV… for what is on screen;
+      recording every sample to WAV or CSV up to 100 kS/s (plenty for 4800 or 9600
+      baud); the scrollback and the search over decoded frames, which finds UART bytes
+      but not messages. What is missing: nothing runs the decoder and the message
+      reader over the gapless stream (`timeline.rs`, `acquisition/live.rs`, read
+      without gaps up to 100 kS/s) and appends each message to a file while the scope
+      runs. Likely shape: the capture thread feeds it like it feeds the logger and the
+      mask test (`logger.rs`), the stream is cut between frames as the search already
+      does (a serial line within a stop bit), and `decode/stack.rs`'s message reader
+      works on the characters; a CSV or plain text line per message (time, raw
+      sentence, named fields, checksum ok), with a switch in the decoder's popup or a
+      window of its own, and a command-line form (`--log-decoded`) like `--record`.
+      Open for discussion: its place (a part of the slow logger or its own), the file
+      formats, whether messages cut at the file's start are dropped, and searching
+      messages as well (the manual says they cannot be searched yet)
+
 ### Asked for by the user (2026-12-07)
 - [ ] Probe compensation another way, as an option: from the phase relations of the
       odd harmonics of the 1 kHz square (the user's note: "Ik denk dat de probe

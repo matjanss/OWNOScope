@@ -329,7 +329,7 @@ const CROSSTALK_SIZE: f64 = 0.2;
 
 /// Whether the trace rests nearly all the time: but for one sample in twenty at each
 /// end it stays within a part of its swing.
-fn spiky(d: &[f32], vpp: f64) -> bool {
+pub(crate) fn spiky(d: &[f32], vpp: f64) -> bool {
     let mut sorted = d.to_vec();
     sorted.sort_by(f32::total_cmp);
     let edge = sorted.len() / 20;

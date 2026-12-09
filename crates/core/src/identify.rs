@@ -101,6 +101,10 @@ pub enum Kind {
         low: f64,
         high: f64,
     },
+    /// A trace that only picks up what is on the other input: `swing` peak to peak.
+    NoSignal {
+        swing: f64,
+    },
     /// `amp` is the peak value.
     Sine {
         freq: f64,
@@ -163,18 +167,35 @@ pub struct Finding {
 }
 
 /// The findings for the capture's visible samples, the most sure first.
-pub fn identify_frame(f: &Frame) -> Vec<Finding> {
+/// `ignore_crosstalk` is auto set's switch of the same name: a trace beside a much
+/// larger signal that only picks it up is no signal of its own.
+pub fn identify_frame(f: &Frame, ignore_crosstalk: bool) -> Vec<Finding> {
     let s = |c: usize| f.on_screen(c).map(|(_, d)| d).filter(|d| !d.is_empty());
-    identify(
-        [s(0), s(1)],
-        f.dt,
-        [crate::analysis::min_swing(&f.settings, 0), crate::analysis::min_swing(&f.settings, 1)],
-    )
+    let scale = [f.settings.ch[0].scale(), f.settings.ch[1].scale()];
+    let min_swing = [crate::analysis::min_swing(&f.settings, 0), crate::analysis::min_swing(&f.settings, 1)];
+    identify_with([s(0), s(1)], f.dt, min_swing, Crosstalk { scale, ignored: ignore_crosstalk })
 }
+
+/// What it takes to tell crosstalk from a signal: sizes are compared at the inputs,
+/// after the probes, so each channel's display units per volt are needed.
+#[derive(Clone, Copy, Debug)]
+pub struct Crosstalk {
+    pub scale: [f64; 2],
+    pub ignored: bool,
+}
+
+/// A trace this much smaller than the other channel's, resting nearly all the time,
+/// is taken to be crosstalk from it.
+const CROSSTALK_SIZE: f64 = 0.2;
 
 /// Identify the signals on up to two channels taken `dt` seconds apart. `min_swing` is
 /// the smallest difference of levels that is a signal, per channel.
 pub fn identify(ch: [Option<&[f32]>; 2], dt: f64, min_swing: [f64; 2]) -> Vec<Finding> {
+    identify_with(ch, dt, min_swing, Crosstalk { scale: [1.0; 2], ignored: true })
+}
+
+/// `identify` with the sizes and the switch that tell crosstalk from a signal.
+pub fn identify_with(ch: [Option<&[f32]>; 2], dt: f64, min_swing: [f64; 2], crosstalk: Crosstalk) -> Vec<Finding> {
     if !(dt > 0.0 && dt.is_finite()) {
         return Vec::new();
     }
@@ -191,6 +212,38 @@ pub fn identify(ch: [Option<&[f32]>; 2], dt: f64, min_swing: [f64; 2]) -> Vec<Fi
             && let Some(f) = single(c)
         {
             out.push(f);
+        }
+    }
+    if crosstalk.ignored {
+        for c in &chans {
+            let Some(other) = chans.iter().find(|o| o.idx != c.idx) else { continue };
+            let size = |x: &Chan| (x.max - x.min) / crosstalk.scale[x.idx];
+            let small = size(c) < size(other) * CROSSTALK_SIZE;
+            // What it picks up is spikes at the other's edges, which may even come in a
+            // regular train; a trace that is a clean something of its own (a clock,
+            // a sine, a decoded bus) stays what it was found to be.
+            let weak = |f: &Finding| {
+                matches!(
+                    f.kind,
+                    Kind::Noise { .. } | Kind::Irregular { .. } | Kind::Step { .. } | Kind::PulseTrain { .. }
+                )
+            };
+            let spiky = crate::autoset::spiky(c.d, c.max - c.min);
+            let other_is_signal =
+                out.iter().any(|f| f.channels.contains(&other.idx) && !matches!(f.kind, Kind::Noise { .. }));
+            if let Some(f) = out.iter_mut().find(|f| f.channels == [c.idx] && weak(f))
+                && small
+                && spiky
+                && other_is_signal
+            {
+                *f = Finding {
+                    channels: vec![c.idx],
+                    kind: Kind::NoSignal { swing: c.max - c.min },
+                    confidence: 0.6,
+                    trigger: None,
+                    decoder: None,
+                };
+            }
         }
     }
     out.sort_by(|a, b| b.confidence.total_cmp(&a.confidence));
@@ -1084,6 +1137,30 @@ mod tests {
         assert!(is == WidthIs::Shorter && (seconds - 10e-6).abs() < 1e-6, "{is:?} {seconds}");
         // An edge trigger has no width.
         assert!(one(&square(100, 50, 5000))[0].trigger.unwrap().width.is_none());
+    }
+
+    #[test]
+    fn an_idle_input_beside_a_signal_is_no_signal_and_not_noise() {
+        // CH1 a 3.3 V clock; CH2 picks up spikes of 0.4 V at its edges.
+        let clock = square(100, 50, 5000);
+        let spikes: Vec<f32> = (0..5000).map(|i| if i % 50 < 2 { 0.4 } else { 0.0 }).collect();
+        let f = identify([Some(&clock), Some(&spikes)], DT, SWING);
+        assert!(matches!(f[0].kind, Kind::Clock { .. }));
+        assert!(matches!(f[1].kind, Kind::NoSignal { swing } if (swing - 0.4).abs() < 0.01), "{f:?}");
+        assert!(f[1].trigger.is_none() && f[1].decoder.is_none());
+        // With the switch off, it stays what it looks like.
+        let off =
+            identify_with([Some(&clock), Some(&spikes)], DT, SWING, Crosstalk { scale: [1.0; 2], ignored: false });
+        assert!(!off.iter().any(|f| matches!(f.kind, Kind::NoSignal { .. })), "{off:?}");
+        // A small signal of its own, a clean sine a fifth the size, is not crosstalk.
+        let small: Vec<f32> = (0..5000).map(|i| 0.3 * (i as f32 / 17.0).sin()).collect();
+        let f = identify([Some(&clock), Some(&small)], DT, SWING);
+        assert!(f.iter().any(|f| f.channels == [1] && matches!(f.kind, Kind::Sine { .. })), "{f:?}");
+        // Sizes are compared at the inputs: through a ×10 probe CH1's 3.3 V is 0.33 V there,
+        // so CH2's 0.4 V is the larger.
+        let both =
+            identify_with([Some(&clock), Some(&spikes)], DT, SWING, Crosstalk { scale: [10.0, 1.0], ignored: true });
+        assert!(!both.iter().any(|f| matches!(f.kind, Kind::NoSignal { .. })), "{both:?}");
     }
 
     #[test]

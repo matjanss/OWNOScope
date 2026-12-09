@@ -3292,3 +3292,6 @@ plus longue que
 shorter than
 plus courte que
 
+No signal: only picks up {} from the other input
+Pas de signal : capte seulement {} de l'autre entrée
+

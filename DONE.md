@@ -17,6 +17,8 @@ dekajoule's OOS (`dsp/src/identify.rs`, read for ideas only, nothing copied: GPL
 - [x] Added after the first version (asked for by the user): 1-Wire, CAN FD (the data
       rate found too) and pulse-width trigger hints (a narrow or missing pulse of a
       pulse train, the 1-Wire reset, the LIN break)
+- [x] An idle input beside a signal reads "No signal: only picks up … from the other
+      input" (auto set's crosstalk rule and switch), after the user found it said "noise"
 - [ ] Not built (OOS has them): Manchester, AM, FM, bursts, composite video; SPI chip
       select (two inputs only)
 
