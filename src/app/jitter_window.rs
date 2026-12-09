@@ -1,7 +1,11 @@
-//! The jitter window: the timing of one signal's edges over captures.
+//! The jitter window: the timing of one signal's edges over captures, and the parts its
+//! jitter is made of (`jitter_breakdown.rs`).
 
 use super::controls::channel_options;
 use super::counter_window::{Counted, VIEW_GATE};
+use super::jitter_breakdown::BreakdownView;
+#[cfg(test)]
+use super::jitter_breakdown::Chart;
 use super::tool_window::contents;
 use super::trend::histogram_chart;
 use super::*;
@@ -9,7 +13,15 @@ use crate::jitter::{Jitter, Quantity};
 use crate::lang::tr;
 use crate::settings::Slope;
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Tab {
+    Timing,
+    Breakdown,
+}
+
 pub(super) struct JitterView {
+    tab: Tab,
+    breakdown: BreakdownView,
     channel: usize,
     slope: Slope,
     /// Whose histogram is shown.
@@ -25,6 +37,8 @@ pub(super) struct JitterView {
 impl Default for JitterView {
     fn default() -> Self {
         JitterView {
+            tab: Tab::Timing,
+            breakdown: BreakdownView::default(),
             channel: 0,
             slope: Slope::Rising,
             shown: Quantity::Period,
@@ -38,8 +52,13 @@ impl Default for JitterView {
 }
 
 impl JitterView {
+    pub(super) fn open_breakdown(&mut self) {
+        self.tab = Tab::Breakdown;
+    }
+
     fn restart(&mut self) {
         self.jitter = Jitter::default();
+        self.breakdown.restart();
         self.seen = 0;
         self.problem = None;
     }
@@ -47,6 +66,18 @@ impl JitterView {
     #[cfg(test)]
     pub(super) fn captures(&self) -> u32 {
         self.jitter.captures
+    }
+
+    #[cfg(test)]
+    pub(super) fn show_breakdown(&mut self, data: bool, chart: Chart) {
+        self.tab = Tab::Breakdown;
+        self.breakdown.set(data, chart);
+        self.restart();
+    }
+
+    #[cfg(test)]
+    pub(super) fn broken_down(&self) -> u32 {
+        self.breakdown.found.captures
     }
 }
 
@@ -63,9 +94,24 @@ impl OscApp {
         self.jitter.counted.collect(self.core.core(), Some(&newest), c, VIEW_GATE);
         for f in new_captures(self.core.core(), &newest, &mut self.jitter.seen) {
             let v = &mut self.jitter;
-            v.problem = match f.on_screen(c) {
-                Some((t0, d)) => v.jitter.add(d, t0, f.dt, v.slope, analysis::min_swing(&f.settings, c)).err(),
-                None => Some(tr("the channel is off")),
+            let Some((t0, d)) = f.on_screen(c) else {
+                v.problem = Some(tr("the channel is off"));
+                continue;
+            };
+            let min = analysis::min_swing(&f.settings, c);
+            // Peak detect's pairs hold edges that are none.
+            let settled;
+            let d = if f.settings.peak() {
+                let level = crate::levels::find(d, min).map_or(0.0, |(low, high)| (low + high) / 2.0);
+                settled = measure::pairs_settled(d, level);
+                &settled[..]
+            } else {
+                d
+            };
+            // The breakdown costs more: only while it is looked at.
+            v.problem = match v.tab {
+                Tab::Timing => v.jitter.add(d, t0, f.dt, v.slope, min).err(),
+                Tab::Breakdown => v.breakdown.found.add(d, t0, f.dt, v.breakdown.signal(), min).err().map(tr),
             };
         }
     }
@@ -78,7 +124,7 @@ impl OscApp {
             return;
         }
         self.collect_jitter();
-        tool_window("Jitter").default_pos([600.0, 80.0]).default_size([520.0, 500.0]).show(
+        tool_window("Jitter").default_pos([600.0, 80.0]).default_size([560.0, 640.0]).show(
             self,
             ctx,
             |app| &mut app.show_jitter,
@@ -98,26 +144,46 @@ impl OscApp {
             let v = &mut self.jitter;
             ui_kit::group(ui, ui_pal, |ui| {
                 ui.horizontal_wrapped(|ui| {
+                    ui_kit::field(ui, ui_pal, "tab", "", |ui| {
+                        let tabs = [
+                            (Tab::Timing, RichText::new(tr("Timing"))),
+                            (Tab::Breakdown, RichText::new(tr("Breakdown"))),
+                        ];
+                        if ui_kit::segmented(ui, ui_pal, &mut v.tab, &tabs) {
+                            v.problem = None;
+                        }
+                    });
                     ui_kit::field(ui, ui_pal, "channel", "", |ui| {
                         ui_kit::segmented(ui, ui_pal, &mut v.channel, &channels);
                     });
-                    ui_kit::field(ui, ui_pal, "slope", "", |ui| {
-                        let edges = [
-                            (Slope::Rising, RichText::new(tr("↑ Rising"))),
-                            (Slope::Falling, RichText::new(tr("↓ Falling"))),
-                        ];
-                        ui_kit::segmented(ui, ui_pal, &mut v.slope, &edges);
-                    });
+                    if v.tab == Tab::Timing {
+                        ui_kit::field(ui, ui_pal, "slope", "", |ui| {
+                            let edges = [
+                                (Slope::Rising, RichText::new(tr("↑ Rising"))),
+                                (Slope::Falling, RichText::new(tr("↓ Falling"))),
+                            ];
+                            ui_kit::segmented(ui, ui_pal, &mut v.slope, &edges);
+                        });
+                    } else {
+                        v.breakdown.controls(ui, ui_pal);
+                    }
                     if ui.button(tr("Reset")).clicked() {
                         v.restart();
                     }
                     if ui.button(tr("Save values…")).clicked() {
-                        save = Some(v.jitter.to_csv());
+                        save = Some(match v.tab {
+                            Tab::Timing => v.jitter.to_csv(),
+                            Tab::Breakdown => v.breakdown.found.to_csv(),
+                        });
                     }
                 });
             });
             if let Some(why) = v.problem {
                 ui.label(RichText::new(why).color(warning));
+            }
+            if v.tab == Tab::Breakdown {
+                v.breakdown.body(ui, pal, ui_pal, colours.ch(v.channel.min(1)));
+                return;
             }
             ui.horizontal(|ui| {
                 ui_kit::name(ui, ui_pal, tr("Frequency"));

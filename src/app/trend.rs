@@ -8,7 +8,7 @@ use crate::lang::{fill, tr};
 
 /// `TrendOf::trace` for the delay between edges; 0 and 1 are the channels.
 pub(super) const DELAY: usize = MATH_CURSOR + 1;
-const BINS: usize = 60;
+pub(super) const BINS: usize = 60;
 
 /// The reading whose trend is looked at.
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]

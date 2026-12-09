@@ -24,9 +24,9 @@ mod updates;
 use ownoscope_core::testutil;
 use ownoscope_core::{
     acquisition, analysis, autorange, autoset, bode, calibration, charge, convert, correction, counter, decode, demo,
-    devices, edit, export, eye, firmware, formula, jitter, logger, mask, measure, persistence, phosphor, picture,
-    power, probecomp, report, search, selftest, settings, setup, signal_files, softtrig, spectrogram, spectrum,
-    stimulus, stream, surface, sweep, timeline, timeline_search, vds1022, vendor,
+    devices, edit, export, eye, firmware, formula, jitter, levels, logger, mask, measure, persistence, phosphor,
+    picture, power, probecomp, report, search, selftest, settings, setup, signal_files, softtrig, spectrogram,
+    spectrum, stimulus, stream, surface, sweep, timeline, timeline_search, vds1022, vendor,
 };
 // The test generator, from the instrument layer since run 53.
 use ownoscope_instruments::generators::siggen as generator;

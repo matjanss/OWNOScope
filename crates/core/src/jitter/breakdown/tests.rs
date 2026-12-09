@@ -154,6 +154,17 @@ fn little_is_claimed_from_little() {
 }
 
 #[test]
+fn random_is_not_claimed_without_having_looked_for_tones() {
+    // Twelve edges a capture: too few for a spectrum.
+    let b = clocked(100, 8e-6, RISE, &mut Random(6), |_, _, r| 20e-9 * r.gauss());
+    let p = b.parts().unwrap();
+    assert!(p.tone_range.is_none() && p.edges >= SHAPE_VALUES, "{p:?}");
+    assert_eq!(p.verdict, Verdict::CannotTell, "{p:?}");
+    let few = clocked(10, 8e-6, RISE, &mut Random(6), |_, _, r| 20e-9 * r.gauss()).parts().unwrap();
+    assert_eq!(few.verdict, Verdict::Collecting, "{few:?}");
+}
+
+#[test]
 fn a_scatter_that_is_no_part_is_called_unexplained() {
     // Every edge is early or late by 20 ns by chance: no tone, no pattern.
     let b = clocked(40, PERIOD, RISE, &mut Random(21), |_, _, r| if r.next() < 0.5 { 20e-9 } else { -20e-9 });

@@ -49,7 +49,7 @@ const LEAST_ABOVE: f64 = 2.0;
 const MEAN_SIGMAS: f64 = 4.0;
 const MOST_TONES: usize = 3;
 /// Values before the histogram's shape is compared with the parts found.
-const SHAPE_VALUES: usize = 1000;
+pub const SHAPE_VALUES: usize = 1000;
 /// The share of the values that may lie elsewhere than the parts found put them.
 const SHAPE_MISMATCH: f64 = 0.15;
 
@@ -83,6 +83,8 @@ pub enum Verdict {
     Mixed,
     /// The parts found do not give the histogram its shape.
     Unexplained,
+    /// No part found, but not all could be looked for: nothing is said about the rest.
+    CannotTell,
 }
 
 /// What the captures so far say.
@@ -385,7 +387,7 @@ impl Breakdown {
             pattern_looked,
             tones,
             tone_range: (self.lines.captures > 0)
-                .then(|| (self.lines.lowest, self.lines.power.len() as f64 * self.lines.step)),
+                .then_some((self.lines.lowest, self.lines.power.len() as f64 * self.lines.step)),
         };
         if !enough {
             return Some(parts);
@@ -402,8 +404,12 @@ impl Breakdown {
         let largest = shares.into_iter().max_by(|a, b| a.0.total_cmp(&b.0))?;
         parts.verdict = if sum.sqrt() < 0.3 * self.dt {
             Verdict::Little
+        } else if self.values.len() < SHAPE_VALUES {
+            Verdict::Collecting
         } else if !self.explains(&parts) {
             Verdict::Unexplained
+        } else if largest.1 == Verdict::Random && (parts.tone_range.is_none() || self.data && !parts.pattern_looked) {
+            Verdict::CannotTell
         } else if largest.0 > 0.5 * sum {
             largest.1
         } else {
@@ -415,9 +421,6 @@ impl Breakdown {
     /// Whether the values lie where the parts found would put them.
     fn explains(&self, parts: &Parts) -> bool {
         let values = self.values.len();
-        if values < SHAPE_VALUES {
-            return true;
-        }
         const BINS: usize = 40;
         let Some((low, high, count)) = measure::histogram(self.errors(None), BINS) else { return true };
         let width = (high - low) / BINS as f64;
