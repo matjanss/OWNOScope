@@ -1468,6 +1468,8 @@ impl OscApp {
                 self.tool_rail(ui);
             });
         }
+        // Where the side panel starts, shown or not.
+        let side_top = ui.available_rect_before_wrap().top();
         // The side panel's border is dragged with the same short handle as those
         // between the graphs, in place of egui's line along the whole height.
         let style = ui.style().clone();
@@ -1507,12 +1509,16 @@ impl OscApp {
             self.central(ui);
         });
         // Drawn after the panels, so that the one next to it does not cover it.
-        if let Some(inspector) = inspector
+        if let Some(inspector) = &inspector
             && ctx.read_response(side).is_some_and(|r| r.hovered() || r.dragged())
         {
             let edge = inspector.response.rect.left_center();
             views::drag_handle(ui.painter(), edge, true, self.ui_pal().accent);
         }
+        let arrow_x = inspector
+            .as_ref()
+            .map_or(ctx.content_rect().right() - layout::ARROW.x, |i| i.response.rect.left() - layout::ARROW.x / 2.0);
+        self.panel_arrow(ui, pos2(arrow_x, side_top + 12.0));
         self.log_window(&ctx);
         self.trend_window(&ctx);
         self.search_window(&ctx);
@@ -3589,6 +3595,25 @@ mod tests {
         ui.click(&mut app, "Decode settings");
         assert!(app.s.decode_on && app.show_decode);
         assert!(!ui.at("Show logic trace").is_empty());
+        app.close();
+    }
+
+    #[test]
+    fn the_arrow_on_its_edge_hides_and_shows_the_panel() {
+        let ctx = egui::Context::default();
+        let mut s = Saved::default();
+        s.settings.source = SourcePref::Demo;
+        let mut app = OscApp::build(&ctx, s, None);
+        let mut ui = Clicker::new(ctx);
+        for _ in 0..4 {
+            ui.frame(&mut app, Vec::new());
+        }
+        ui.click_nth(&mut app, "Hide the settings panel", 0);
+        assert!(!app.s.parts.inspector);
+        assert!(ui.at("Timebase").is_empty());
+        ui.click_nth(&mut app, "Show the settings panel", 0);
+        assert!(app.s.parts.inspector);
+        assert!(!ui.at("Timebase").is_empty());
         app.close();
     }
 

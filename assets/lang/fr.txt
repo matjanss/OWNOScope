@@ -3483,3 +3483,9 @@ Le décodeur, ses voies, son débit et ses seuils
 
 It, its channels, bit rate and thresholds are set under Decode
 Lui, ses voies, son débit et ses seuils se règlent sous Décoder
+
+Hide the settings panel
+Masquer le panneau des réglages
+
+Show the settings panel
+Afficher le panneau des réglages

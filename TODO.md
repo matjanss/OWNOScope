@@ -56,8 +56,12 @@ Four cards, with four channels and a signal generator to come, do not fit (user,
       has moved to its corner icon: opens that popup and switches Decode on)
 - [ ] Tests (nothing widens the panel; it fits a 1360×820 window), manual and pictures
 
-To settle at the start: a collapse arrow on the panel's edge to hide and bring back the
-whole panel (proposed).
+- [x] A collapse arrow on the panel's edge hides and brings back the whole panel (agreed
+      at the start of the run)
+
+Agreed at the start (2026-12-10): Auto range is in the opened channel's part; the folding
+cards are folded by hand and are open at first; the two popups are small floating windows
+with a title and a ×, both can be open, and the other corner popups stay as they were.
 
 ### Run 70: an icon rail of your own
 - [ ] Preferences > Appearance gets two tabs, **Look** and **Icon rail** (user's choice,
