@@ -41,10 +41,10 @@ Left over from run 70:
       and generator): only the overview, zoom and spectrum ones show the new panels
 
 ### Run 71: an icon rail of your own
-- [ ] Preferences > Appearance gets two tabs, **Look** and **Icon rail** (user's choice,
+- [x] Preferences > Appearance gets two tabs, **Look** and **Icon rail** (user's choice,
       2026-12-10). In the second: add and remove shortcuts, put them in order, back to
       the standard rail; saved with the settings
-- [ ] Everything that can have a shortcut in one table (icon, name, hint, action), used
+- [x] Everything that can have a shortcut in one table (icon, name, hint, action), used
       by the rail, the tab and the Tools menu: today's views and tool windows, every
       part of the window that can be hidden (the readout at the pointer too), the
       Preferences window, every item of the Open (File) menu and of the Save menu (the

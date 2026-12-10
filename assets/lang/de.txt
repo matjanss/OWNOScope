@@ -3499,3 +3499,24 @@ Messwerte
 
 scrollback
 Rücklauf
+
+Look
+Aussehen
+Icon rail
+Symbolleiste
+On the rail
+Auf der Leiste
+Available
+Verfügbar
+Separator
+Trennlinie
+Move up
+Nach oben
+Move down
+Nach unten
+Standard rail
+Standardleiste
+The icons of a first start, in their order
+Die Symbole des ersten Starts, in ihrer Reihenfolge
+Add {}
+{} hinzufügen

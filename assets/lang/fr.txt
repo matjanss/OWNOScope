@@ -3499,3 +3499,24 @@ mesures
 
 scrollback
 retour en arrière
+
+Look
+Apparence
+Icon rail
+Barre d'icônes
+On the rail
+Sur la barre
+Available
+Disponibles
+Separator
+Séparateur
+Move up
+Monter
+Move down
+Descendre
+Standard rail
+Barre standard
+The icons of a first start, in their order
+Les icônes du premier démarrage, dans leur ordre
+Add {}
+Ajouter {}

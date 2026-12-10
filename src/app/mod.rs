@@ -57,6 +57,7 @@ mod mask_window;
 mod panes;
 mod power_window;
 mod probe_window;
+mod rail_settings;
 mod readouts;
 mod references;
 mod remote;
@@ -642,6 +643,8 @@ pub struct OscApp {
     scenes: demo_scene::Scenes,
     prefs_section: theme::Section,
     prefs_search: String,
+    /// The tab of the Appearance settings that is shown.
+    appearance_tab: theme::AppearanceTab,
     /// A size of the window picked on the slider that is still held.
     scale_pending: Option<u32>,
     show_trend: bool,
@@ -927,6 +930,10 @@ impl OscApp {
             if let Some(section) = theme::Section::ALL.into_iter().find(|s| Some(s.label()) == prefs.as_deref()) {
                 app.prefs_section = section;
             }
+            // The second tab of Appearance.
+            if prefs.as_deref() == Some("Icon rail") {
+                app.appearance_tab = theme::AppearanceTab::Rail;
+            }
             match std::env::var("OWNOSCOPE_POPUP").ok().and_then(|n| corner::Corner::named(&n)) {
                 Some(corner::Corner::Math) => app.show_math = true,
                 Some(corner::Corner::Decode) => app.show_decode = true,
@@ -1004,6 +1011,7 @@ impl OscApp {
             scenes: Default::default(),
             prefs_section: Default::default(),
             prefs_search: String::new(),
+            appearance_tab: Default::default(),
             scale_pending: None,
             show_trend: false,
             show_components: false,
@@ -3792,6 +3800,35 @@ mod tests {
         }
         assert!(!app.s.zoom && !app.s.fft && !app.s.parts.measurements && !app.s.parts.strip);
         assert!(ui.at("Scrollback settings").is_empty() && ui.at("Measurement settings").is_empty());
+        app.close();
+    }
+
+    /// The settings' tab of the rail: entries come off it, go back on it, move with
+    /// the arrows and by dragging, and the first rail comes back.
+    #[test]
+    fn the_rail_is_put_together_in_the_settings() {
+        let ctx = egui::Context::default();
+        let mut s = Saved { rail: ["spectrum", "xy", "zoom"].map(String::from).to_vec(), ..Saved::default() };
+        s.settings.source = SourcePref::Demo;
+        let mut app = OscApp::build(&ctx, s, None);
+        let mut ui = Clicker::new(ctx);
+        (app.show_settings, app.appearance_tab) = (true, theme::AppearanceTab::Rail);
+        settle(&mut ui, &mut app);
+        ui.click_nth(&mut app, "Remove", 0);
+        assert_eq!(app.s.rail, ["xy", "zoom"]);
+        ui.click_nth(&mut app, "Add Separator", 0);
+        ui.click_nth(&mut app, "Add Spectrum (FFT)", 0);
+        assert_eq!(app.s.rail, ["xy", "zoom", "-", "spectrum"]);
+        ui.click_nth(&mut app, "Move up", 3);
+        assert_eq!(app.s.rail, ["xy", "zoom", "spectrum", "-"]);
+        // The rows of the list, not the rail's own tiles, are right of the rail.
+        let row = |ui: &Clicker, words: &str| ui.at(words).into_iter().find(|r| r.center().x > 100.0).unwrap();
+        let (from, to) = (row(&ui, "XY plot").center(), row(&ui, "Separator").center() + vec2(0.0, 6.0));
+        drag_over(&mut ui, &mut app, from, to);
+        settle(&mut ui, &mut app);
+        assert_eq!(app.s.rail, ["zoom", "spectrum", "-", "xy"]);
+        ui.click_nth(&mut app, "Standard rail", 0);
+        assert_eq!(app.s.rail, shortcuts::standard_rail());
         app.close();
     }
 

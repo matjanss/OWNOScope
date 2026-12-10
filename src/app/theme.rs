@@ -416,7 +416,7 @@ impl OscApp {
 
     /// Choices about the program rather than the measurement.
     pub(super) fn settings_window(&mut self, ctx: &egui::Context) {
-        tool_window("Preferences").fixed([600.0, 480.0]).show(
+        tool_window("Preferences").fixed([700.0, 520.0]).show(
             self,
             ctx,
             |app| &mut app.show_settings,
@@ -447,6 +447,8 @@ impl OscApp {
 
     fn settings_body(&mut self, ui: &mut Ui) {
         let pal = self.ui_pal();
+        // Inside the main window it would be only as tall as what it first held.
+        ui.set_min_height(460.0);
         ui.horizontal(|ui| {
             ui.label(icons::text(icons::MAGNIFYING_GLASS, 15.0).color(pal.ink2));
             ui.add(
@@ -658,6 +660,20 @@ impl OscApp {
         let pal = self.ui_pal();
         match section {
             Section::Appearance => {
+                ui_kit::segmented(
+                    ui,
+                    pal,
+                    &mut self.appearance_tab,
+                    &[
+                        (AppearanceTab::Look, RichText::new(tr("Look"))),
+                        (AppearanceTab::Rail, RichText::new(tr("Icon rail"))),
+                    ],
+                );
+                ui.add_space(6.0);
+                if self.appearance_tab == AppearanceTab::Rail {
+                    self.rail_rows(ui);
+                    return;
+                }
                 ui.label(tr("Theme"));
                 ui_kit::segmented(
                     ui,
@@ -846,6 +862,14 @@ fn scale_slider(ui: &mut Ui, pal: &Palette, scale: &mut u32, pending: &mut Optio
     set
 }
 
+/// The two tabs of the Appearance settings.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub(super) enum AppearanceTab {
+    #[default]
+    Look,
+    Rail,
+}
+
 /// The sections of the preferences.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub(super) enum Section {
@@ -889,7 +913,7 @@ impl Section {
     fn words(self) -> &'static str {
         match self {
             Section::Appearance => {
-                "theme dark light accent colour color density compact size scale zoom screen slider sensitive"
+                "theme dark light accent colour color density compact size scale zoom screen slider sensitive icon rail shortcut"
             }
             Section::Layout => {
                 "show hide panel inspector measurements readings readout pointer strip scrollback tools rail layout"
