@@ -58,9 +58,10 @@ shot(
         "decode_on": True,
         "protocol": "I2c",
         "logic_trace": True,
-        "settings": {"tdiv": 5e-5, "trigger": {"slope": "Falling", "holdoff": 0.0015}},
+        # The message left of the decoder's window.
+        "settings": {"tdiv": 1e-4, "hpos": 0.02, "trigger": {"slope": "Falling", "holdoff": 0.0015}},
     },
-    env={"OWNOSCOPE_TAB": "decode"},
+    env={"OWNOSCOPE_POPUP": "decode"},
 )
 shot("filter", ["pair 1k"], PAIR_FILTER, crop=SCREEN)
 shot(

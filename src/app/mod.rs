@@ -161,6 +161,7 @@ pub struct Saved {
     delay_shown: bool,
     /// The parts of the window shown.
     parts: layout::Parts,
+    panel: layout::PanelState,
     /// The windows of their own kept above the others, by title.
     on_top: std::collections::BTreeSet<String>,
     /// Plot CH1 against CH2 instead of against time.
@@ -346,6 +347,7 @@ impl Default for Saved {
             statistics: false,
             delay_shown: true,
             parts: Default::default(),
+            panel: Default::default(),
             on_top: Default::default(),
             xy: false,
             zoom: false,
@@ -629,7 +631,9 @@ pub struct OscApp {
     /// What the wheel over the screen turns, and the part of a notch turned so far.
     wheel: (screen::Wheel, f32),
     show_log: bool,
-    tab: inspector::Tab,
+    /// The windows of cursors and math and of decoding, opened from the screen.
+    show_math: bool,
+    show_decode: bool,
     looked: Option<(theme::Accent, theme::Density, u32)>,
     scenes: demo_scene::Scenes,
     prefs_section: theme::Section,
@@ -656,7 +660,6 @@ pub struct OscApp {
     /// Under which egui keeps the inspector's width.
     inspector_id: egui::Id,
     /// The decode settings are to be scrolled into view.
-    show_decode_settings: bool,
     confirm_reset_setup: bool,
     calibration_open: bool,
     /// What the calibration window's amplification part is set to.
@@ -913,18 +916,18 @@ impl OscApp {
         if let Ok(views) = std::env::var("OWNOSCOPE_VIEWS") {
             app.open_views(&views);
         }
-        // Pictures of the inspector's tabs and of the preferences.
+        // Pictures of the preferences and popups.
         if screenshot_wanted {
-            app.tab = match std::env::var("OWNOSCOPE_TAB").as_deref() {
-                Ok("decode") => inspector::Tab::Decode,
-                _ => inspector::Tab::Math,
-            };
             let prefs = std::env::var("OWNOSCOPE_PREFS").ok();
             app.show_settings = prefs.is_some();
             if let Some(section) = theme::Section::ALL.into_iter().find(|s| Some(s.label()) == prefs.as_deref()) {
                 app.prefs_section = section;
             }
-            app.open_popup = std::env::var("OWNOSCOPE_POPUP").ok().and_then(|n| corner::Corner::named(&n));
+            match std::env::var("OWNOSCOPE_POPUP").ok().and_then(|n| corner::Corner::named(&n)) {
+                Some(corner::Corner::Math) => app.show_math = true,
+                Some(corner::Corner::Decode) => app.show_decode = true,
+                which => app.open_popup = which,
+            }
             // The firmware dialog as a scope of board generation 5 asks for it.
             if std::env::var("OWNOSCOPE_DIALOG").as_deref() == Ok("firmware")
                 && let Some(img) = ownoscope_instruments::owon_vds::firmware::image(5)
@@ -991,7 +994,8 @@ impl OscApp {
             scroll_acc: 0.0,
             wheel: Default::default(),
             show_log: false,
-            tab: Default::default(),
+            show_math: false,
+            show_decode: false,
             looked: None,
             scenes: Default::default(),
             prefs_section: Default::default(),
@@ -1003,7 +1007,6 @@ impl OscApp {
             firmware_dismissed: false,
             address_error: None,
             inspector_id: egui::Id::NULL,
-            show_decode_settings: false,
             confirm_reset_setup: false,
             calibration_open: false,
             gain_channel: 0,
@@ -1465,6 +1468,8 @@ impl OscApp {
                 self.tool_rail(ui);
             });
         }
+        // Where the side panel starts, shown or not.
+        let side_top = ui.available_rect_before_wrap().top();
         // The side panel's border is dragged with the same short handle as those
         // between the graphs, in place of egui's line along the whole height.
         let style = ui.style().clone();
@@ -1504,12 +1509,16 @@ impl OscApp {
             self.central(ui);
         });
         // Drawn after the panels, so that the one next to it does not cover it.
-        if let Some(inspector) = inspector
+        if let Some(inspector) = &inspector
             && ctx.read_response(side).is_some_and(|r| r.hovered() || r.dragged())
         {
             let edge = inspector.response.rect.left_center();
             views::drag_handle(ui.painter(), edge, true, self.ui_pal().accent);
         }
+        let arrow_x = inspector
+            .as_ref()
+            .map_or(ctx.content_rect().right() - layout::ARROW.x, |i| i.response.rect.left() - layout::ARROW.x / 2.0);
+        self.panel_arrow(ui, pos2(arrow_x, side_top + 12.0));
         self.log_window(&ctx);
         self.trend_window(&ctx);
         self.search_window(&ctx);
@@ -1526,6 +1535,7 @@ impl OscApp {
         self.eye_window(&ctx);
         self.jitter_window(&ctx);
         self.power_window(&ctx);
+        self.floating_windows(&ctx);
         self.components_window(&ctx);
         self.decoded_window(&ctx);
         self.keys_window(&ctx);
@@ -1620,7 +1630,7 @@ mod tests {
     }
 
     #[test]
-    fn every_tab_and_preference_section_draws_in_every_look() {
+    fn every_popup_and_preference_section_draws_in_every_look() {
         use theme::{Accent, Density, Section};
         let ctx = egui::Context::default();
         let mut s = Saved::default();
@@ -1635,8 +1645,8 @@ mod tests {
             (app.s.accent, app.s.density, app.s.ui_scale) = (accent, density, scale);
             app.show_settings = true;
             for size in [[1360.0, 820.0], [1366.0, 768.0], [900.0, 560.0]] {
-                for tab in inspector::Tab::ALL {
-                    app.tab = tab;
+                for open in [false, true] {
+                    (app.show_math, app.show_decode) = (open, open);
                     for section in Section::ALL {
                         app.prefs_section = section;
                         run_frames(&mut app, &ctx, size, 2);
@@ -3390,7 +3400,7 @@ mod tests {
             for _ in 0..3 {
                 let screen = Rect::from_min_size(Pos2::ZERO, vec2(ROOM, 1600.0));
                 let input = egui::RawInput { screen_rect: Some(screen), ..Default::default() };
-                let mut output = ctx.run_ui(input, |ui| width = app.inspector(ui));
+                let mut output = ctx.run_ui(input, |ui| width = app.inspector(ui).x);
                 output.textures_delta.clear();
             }
             assert!(width <= ROOM + 0.5, "{what}: {width} points wide");
@@ -3441,28 +3451,74 @@ mod tests {
             app.s.protocol = Protocol::Uart;
             app.soft_on = false;
         }
-        // The tabs below the cards, their cards filled out.
-        app.trigger_soft = false;
-        app.s.settings.trigger.alternate = false;
-        app.s.settings.trigger.kind = TrigKind::Edge;
-        app.s.cursor_mode = CursorMode::Volts;
-        app.s.math = MathOp::Formula(app.s.formula);
-        (app.s.fft, app.s.zoom, app.s.decode_on) = (true, true, true);
+        // The cards folded.
         for language in [Language::English, Language::German, Language::French] {
             app.s.language = language;
             crate::lang::choose(language);
-            for tab in inspector::Tab::ALL {
-                app.tab = tab;
-                for protocol in Protocol::ALL {
-                    app.s.protocol = protocol;
-                    widest(&mut app, &format!("{language:?} {tab:?} {protocol:?}"));
-                    if tab != inspector::Tab::Decode {
-                        break;
-                    }
+            app.s.panel.channels_folded = true;
+            widest(&mut app, &format!("{language:?} folded channels"));
+            (app.s.panel.timebase_folded, app.s.panel.trigger_folded) = (true, true);
+            for kind in [TrigKind::Edge, TrigKind::Pulse, TrigKind::Slope, TrigKind::Video] {
+                app.s.settings.trigger.kind = kind;
+                widest(&mut app, &format!("{language:?} folded {kind:?}"));
+            }
+            app.s.settings.trigger.kind = TrigKind::Edge;
+            (app.s.panel.timebase_folded, app.s.panel.trigger_folded) = (false, false);
+            app.s.panel.channels_folded = false;
+        }
+        crate::lang::choose(Language::English);
+        app.close();
+    }
+
+    /// The panel needs no scrolling in a window of 1360 by 820, which leaves it some
+    /// 770 points under the top bar.
+    #[test]
+    fn the_panel_fits_the_window() {
+        use crate::lang::Language;
+        const ROOM: egui::Vec2 = vec2(320.0, 770.0);
+        let ctx = egui::Context::default();
+        let mut s = Saved::default();
+        s.settings.source = SourcePref::Demo;
+        let mut app = OscApp::build(&ctx, s, None);
+        draw_until(&mut app, &ctx, "a capture", |a| a.frame.is_some());
+        for language in [Language::English, Language::German, Language::French] {
+            app.s.language = language;
+            crate::lang::choose(language);
+            for kind in [TrigKind::Edge, TrigKind::Pulse, TrigKind::Slope] {
+                app.s.settings.trigger.kind = kind;
+                let mut height = 0.0;
+                for _ in 0..3 {
+                    let screen = Rect::from_min_size(Pos2::ZERO, ROOM);
+                    let input = egui::RawInput { screen_rect: Some(screen), ..Default::default() };
+                    let mut output = ctx.run_ui(input, |ui| height = app.inspector(ui).y);
+                    output.textures_delta.clear();
                 }
+                assert!(height <= ROOM.y, "{language:?} {kind:?}: {height} points high");
             }
         }
         crate::lang::choose(Language::English);
+        app.close();
+    }
+
+    /// The arrow under either channel folds both cards, and unfolds them.
+    #[test]
+    fn a_channel_cards_arrow_folds_both_of_them() {
+        let ctx = egui::Context::default();
+        let mut s = Saved::default();
+        s.settings.source = SourcePref::Demo;
+        let mut app = OscApp::build(&ctx, s, None);
+        draw_until(&mut app, &ctx, "a capture", |a| a.frame.is_some());
+        let mut ui = Clicker::new(ctx);
+        ui.frame(&mut app, Vec::new());
+        ui.frame(&mut app, Vec::new());
+        assert!(!ui.at("Probe").is_empty());
+        ui.click_nth(&mut app, "Show less of the channels", 1);
+        ui.frame(&mut app, Vec::new());
+        assert!(app.s.panel.channels_folded);
+        assert!(ui.at("Probe").is_empty());
+        assert_eq!(ui.at("AC").len(), 2);
+        ui.click_nth(&mut app, "Show more of the channels", 0);
+        assert!(!app.s.panel.channels_folded);
         app.close();
     }
 
@@ -3562,6 +3618,70 @@ mod tests {
             let n = self.at(words).iter().position(|r| r.center().x > 1000.0);
             self.click_nth(app, words, n.unwrap_or(0));
         }
+    }
+
+    #[test]
+    fn the_windows_of_cursors_and_decoding_stay_open_until_closed() {
+        let ctx = egui::Context::default();
+        let mut s = Saved::default();
+        s.settings.source = SourcePref::Demo;
+        let mut app = OscApp::build(&ctx, s, None);
+        let mut ui = Clicker::new(ctx);
+        for _ in 0..4 {
+            ui.frame(&mut app, Vec::new());
+        }
+        ui.click_nth(&mut app, "Math & cursors", 0);
+        ui.click_nth(&mut app, "Serial decode", 0);
+        assert!(app.show_math && app.show_decode);
+        assert!(!ui.at("Math trace").is_empty() && !ui.at("Decode").is_empty());
+        // A click on the graph away from them closes neither.
+        ui.click_at(&mut app, pos2(900.0, 400.0));
+        assert!(app.show_math && app.show_decode);
+        ui.click_nth(&mut app, "Close", 0);
+        ui.click_nth(&mut app, "Close", 0);
+        assert!(!app.show_math && !app.show_decode);
+        app.close();
+    }
+
+    /// With Decode switched off the button must still lead to the decoder's settings.
+    #[test]
+    fn decode_settings_opens_them_and_switches_decode_on() {
+        let ctx = egui::Context::default();
+        let mut s = Saved::default();
+        s.settings.source = SourcePref::Demo;
+        s.parts.inspector = true;
+        let mut app = OscApp::build(&ctx, s, None);
+        app.choose_trigger_tab(controls::TriggerTab::Software);
+        app.soft_on = true;
+        app.s.soft.kind = crate::softtrig::Kind::Protocol;
+        let mut ui = Clicker::new(ctx);
+        for _ in 0..4 {
+            ui.frame(&mut app, Vec::new());
+        }
+        assert!(!app.s.decode_on && !app.show_decode);
+        ui.click(&mut app, "Decode settings");
+        assert!(app.s.decode_on && app.show_decode);
+        assert!(!ui.at("Show logic trace").is_empty());
+        app.close();
+    }
+
+    #[test]
+    fn the_arrow_on_its_edge_hides_and_shows_the_panel() {
+        let ctx = egui::Context::default();
+        let mut s = Saved::default();
+        s.settings.source = SourcePref::Demo;
+        let mut app = OscApp::build(&ctx, s, None);
+        let mut ui = Clicker::new(ctx);
+        for _ in 0..4 {
+            ui.frame(&mut app, Vec::new());
+        }
+        ui.click_nth(&mut app, "Hide the settings panel", 0);
+        assert!(!app.s.parts.inspector);
+        assert!(ui.at("Timebase").is_empty());
+        ui.click_nth(&mut app, "Show the settings panel", 0);
+        assert!(app.s.parts.inspector);
+        assert!(!ui.at("Timebase").is_empty());
+        app.close();
     }
 
     #[test]
@@ -3778,9 +3898,28 @@ mod tests {
         (app.s.fft_span, app.s.fft_ref, app.s.fft_marker) = (3, Some(-123.0), Some(12_345.0));
         (app.s.fft_mode, app.s.fft_channel.on, app.s.fft_cursors) = (spectrum::TraceMode::PeakHold, true, true);
         (app.s.zoom_height, app.s.persist) = (12.5, crate::persistence::Persist::Infinite);
+        (app.s.cursor_mode, app.s.math) = (CursorMode::Volts, MathOp::Formula(app.s.formula));
+        app.s.decode_on = true;
         for language in Language::ALL {
             app.s.language = language;
             crate::lang::choose(language);
+            for protocol in Protocol::ALL {
+                app.s.protocol = protocol;
+                let mut width = 0.0;
+                for _ in 0..3 {
+                    let screen = Rect::from_min_size(Pos2::ZERO, vec2(600.0, 2000.0));
+                    let input = egui::RawInput { screen_rect: Some(screen), ..Default::default() };
+                    let mut output = ctx.run_ui(input, |ui| {
+                        ui.vertical(|ui| {
+                            ui.set_width(corner::WIDTH);
+                            app.corner_body(ui, corner::Corner::Decode);
+                            width = ui.min_rect().width();
+                        });
+                    });
+                    output.textures_delta.clear();
+                }
+                assert!(width <= corner::WIDTH + 0.5, "{language:?} {protocol:?}: {width} points wide");
+            }
             for which in corner::Corner::ALL {
                 for on in [false, true] {
                     (app.s.dpo, app.s.xy_phosphor, app.s.fft_linear) = (on, on, on);

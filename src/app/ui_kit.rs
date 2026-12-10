@@ -1002,56 +1002,6 @@ pub(super) fn plain_card<R>(
         .inner
 }
 
-/// Tabs as text with a line under the chosen one, over a hairline.
-pub(super) fn tabs<T: PartialEq + Copy>(ui: &mut Ui, pal: &Palette, value: &mut T, options: &[(T, String)]) {
-    // Long words move closer together, and then get smaller, before they widen the
-    // panel.
-    let words = |size: f32| -> f32 {
-        let width =
-            |text: &str| ui.painter().layout_no_wrap(text.to_string(), FontId::proportional(size), pal.ink).size().x;
-        options.iter().map(|(_, text)| width(text)).sum()
-    };
-    let gaps = (options.len() as f32 - 1.0).max(1.0);
-    let mut size = 13.5;
-    while size > 11.0 && words(size) + 8.0 * gaps > ui.available_width() {
-        size -= 0.5;
-    }
-    let gap = ((ui.available_width() - words(size)) / gaps).clamp(4.0, 16.0).floor();
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = gap;
-        for (v, text) in options {
-            let chosen = *value == *v;
-            let colour = if chosen { pal.accent } else { pal.ink2 };
-            let galley = ui.painter().layout_no_wrap(text.clone(), FontId::proportional(size), colour);
-            let (rect, response) = ui.allocate_exact_size(vec2(galley.size().x, HEIGHT + 2.0), Sense::click());
-            let colour = if chosen {
-                pal.accent
-            } else if response.hovered() {
-                pal.ink
-            } else {
-                pal.ink2
-            };
-            ui.painter().text(rect.center(), Align2::CENTER_CENTER, text, FontId::proportional(size), colour);
-            if chosen {
-                let y = rect.bottom() + 2.0;
-                ui.painter().line_segment(
-                    [egui::pos2(rect.left(), y), egui::pos2(rect.right(), y)],
-                    Stroke::new(2.0, pal.accent),
-                );
-            }
-            response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, chosen, text));
-            if response.clicked() {
-                *value = *v;
-            }
-            response.on_hover_cursor(egui::CursorIcon::PointingHand);
-        }
-    });
-    // The hairline under all tabs, below the chosen one's line.
-    let y = ui.cursor().top() + 3.0;
-    ui.painter().hline(ui.max_rect().x_range(), y, Stroke::new(1.0, pal.line));
-    ui.add_space(8.0);
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

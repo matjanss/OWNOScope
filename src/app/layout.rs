@@ -29,6 +29,20 @@ impl Default for Parts {
     }
 }
 
+/// How the cards of the panel stand.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub(super) struct PanelState {
+    /// The channel cards without probe, filter and position.
+    pub channels_folded: bool,
+    /// The Timebase and Trigger cards as one line.
+    pub timebase_folded: bool,
+    pub trigger_folded: bool,
+}
+
+/// Size of the arrow that hides and shows the settings panel.
+pub(super) const ARROW: egui::Vec2 = vec2(12.0, 40.0);
+
 impl Parts {
     /// Each part with its name and what it is, for the switches.
     fn all(&mut self) -> [(&mut bool, &'static str, &'static str); 5] {
@@ -43,6 +57,28 @@ impl Parts {
 }
 
 impl OscApp {
+    /// The arrow on the settings panel's edge that hides it, and at the window's edge
+    /// brings it back: the preferences' switch, close at hand. `at` is its top left
+    /// corner.
+    pub(super) fn panel_arrow(&mut self, ui: &mut Ui, at: Pos2) {
+        let pal = self.ui_pal();
+        let shown = self.s.parts.inspector;
+        let rect = Rect::from_min_size(at, ARROW);
+        let button = ui.interact(rect, egui::Id::unique("panel arrow"), Sense::click());
+        let lit = button.hovered() || button.has_focus();
+        let edge = Stroke::new(1.0, if lit { pal.accent } else { pal.line });
+        ui.painter().rect(rect, egui::CornerRadius::same(6), pal.card, edge, egui::StrokeKind::Inside);
+        let icon = if shown { icons::CARET_RIGHT } else { icons::CARET_LEFT };
+        let font = egui::FontId::new(10.0, icons::family());
+        let colour = if lit { pal.ink } else { pal.ink2 };
+        ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, icon, font, colour);
+        let words = if shown { tr("Hide the settings panel") } else { tr("Show the settings panel") };
+        button.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, words));
+        if button.on_hover_text(words).clicked() {
+            self.s.parts.inspector = !shown;
+        }
+    }
+
     /// The switches of the preferences.
     pub(super) fn parts_rows(&mut self, ui: &mut Ui) {
         let pal = self.ui_pal();

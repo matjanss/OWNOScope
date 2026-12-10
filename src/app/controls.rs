@@ -363,6 +363,38 @@ fn filter_rows(ui: &mut Ui, pal: &theme::Palette, c: usize, ch: &mut ChannelSett
     }
 }
 
+/// The arrow, mark and name of a card that folds to one line; a click turns it.
+fn fold_head(ui: &mut Ui, pal: &theme::Palette, folded: &mut bool, mark: impl FnOnce(&mut Ui), title: &str) {
+    let head = ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 4.0;
+        let caret = if *folded { icons::CARET_RIGHT } else { icons::CARET_DOWN };
+        ui.label(icons::text(caret, 12.0).color(pal.ink2));
+        mark(ui);
+        ui.add(egui::Label::new(RichText::new(title).semibold()).selectable(false));
+    });
+    let click = ui.interact(head.response.rect, ui.scope_id().with(("fold", title)), Sense::click());
+    click.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, title));
+    if click.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+        *folded = !*folded;
+    }
+}
+
+/// The arrow at the bottom of a channel's card; true when clicked.
+fn fold_arrow(ui: &mut Ui, pal: &theme::Palette, folded: bool) -> bool {
+    let (icon, words) = match folded {
+        true => (icons::CARET_DOWN, tr("Show more of the channels")),
+        false => (icons::CARET_UP, tr("Show less of the channels")),
+    };
+    // Drawn by hand: a button is as high as a control, which wastes room here.
+    let width = ui.available_width();
+    let arrow = ui.vertical_centered(|ui| ui.allocate_exact_size(vec2(width.min(40.0), 12.0), Sense::click()).1).inner;
+    let ink = if arrow.hovered() || arrow.has_focus() { pal.ink } else { pal.ink2 };
+    let font = egui::FontId::new(12.0, icons::family());
+    ui.painter().text(arrow.rect.center(), egui::Align2::CENTER_CENTER, icon, font, ink);
+    arrow.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, words));
+    arrow.on_hover_text(words).clicked()
+}
+
 /// A line of words with a switch at its right end.
 fn toggle_line(ui: &mut Ui, pal: &theme::Palette, text: &str, on: &mut bool) -> egui::Response {
     ui.horizontal(|ui| {
@@ -372,8 +404,6 @@ fn toggle_line(ui: &mut Ui, pal: &theme::Palette, text: &str, on: &mut bool) -> 
     .inner
 }
 
-/// Height of the two channel cards, so that they line up.
-const CARD_HEIGHT: f32 = 209.0;
 /// Widths of the boxes that hold a level and a position: fixed, so that no value moves
 /// anything or makes the panel wider.
 const LEVEL_BOX: f32 = 76.0;
@@ -453,6 +483,8 @@ pub(super) fn sensitivity_box(ui: &mut Ui, c: usize, volts_per_amp: &mut f64) {
 }
 
 impl OscApp {
+    /// The card of one channel. Folded, only its number, volts/div and coupling stay;
+    /// the cards of a row fold together.
     pub(super) fn channel_box(&mut self, ui: &mut Ui, c: usize) {
         let pal = self.ui_pal();
         let color = self.ui_colours().ch(c);
@@ -461,7 +493,9 @@ impl OscApp {
         let selected = !t.external && !t.alternate && t.source == c;
         let before = self.s.settings.ch[c];
         let mut load = false;
-        ui_kit::plain_card(ui, pal, selected, CARD_HEIGHT, |ui| {
+        let folded = self.s.panel.channels_folded;
+        let mut fold = false;
+        ui_kit::plain_card(ui, pal, selected, 0.0, |ui| {
             let ch = &mut self.s.settings.ch[c];
             ui.horizontal(|ui| {
                 ui_kit::badge(ui, &(c + 1).to_string(), if ch.on { color } else { pal.ink2 });
@@ -505,30 +539,34 @@ impl OscApp {
                     pal,
                     &mut ch.coupling,
                     &[
-                        (Coupling::DC, RichText::new(tr("DC"))),
                         (Coupling::AC, RichText::new(tr("AC"))),
+                        (Coupling::DC, RichText::new(tr("DC"))),
                         (Coupling::GND, RichText::new(tr("GND"))),
                     ],
                 );
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(tr("Probe")).size(12.5).color(pal.ink2));
-                    probe_choice(ui, c, &mut ch.probe);
-                });
-                filter_rows(ui, pal, c, ch, cut_rows);
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(tr("Pos")).size(12.5).color(pal.ink2));
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let zero = egui::Button::new("0").min_size(vec2(22.0, 22.0));
-                        if ui.add(zero).on_hover_text(tr("Centre the 0 V line")).clicked() {
-                            ch.offset_div = 0.0;
-                        }
-                        ui_kit::value_box(ui, POS_BOX, offset_value(&mut ch.offset_div));
+                if !folded {
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new(tr("Probe")).size(12.5).color(pal.ink2));
+                        probe_choice(ui, c, &mut ch.probe);
                     });
-                });
-                ui.spacing_mut().slider_width = ui.available_width();
-                ui_kit::slide(ui, &mut ch.offset_div, -4.0..=4.0);
+                    filter_rows(ui, pal, c, ch, cut_rows);
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new(tr("Pos")).size(12.5).color(pal.ink2));
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            let zero = egui::Button::new("0").min_size(vec2(22.0, 22.0));
+                            if ui.add(zero).on_hover_text(tr("Centre the 0 V line")).clicked() {
+                                ch.offset_div = 0.0;
+                            }
+                            ui_kit::value_box(ui, POS_BOX, offset_value(&mut ch.offset_div));
+                        });
+                    });
+                    ui.spacing_mut().slider_width = ui.available_width();
+                    ui_kit::slide(ui, &mut ch.offset_div, -4.0..=4.0);
+                }
             });
+            fold = fold_arrow(ui, pal, folded);
         });
+        self.s.panel.channels_folded ^= fold;
         self.follow_scale(c, before);
         if load {
             self.load_correction(c);
@@ -628,9 +666,12 @@ impl OscApp {
         let live = self.opened.is_none();
         ui_kit::plain_card(ui, pal, false, 0.0, |ui| {
             let st = &mut self.s.settings;
+            let folded = &mut self.s.panel.timebase_folded;
             ui.horizontal(|ui| {
-                ui.label(icons::text(icons::CLOCK, 15.0).color(pal.ink2));
-                ui.label(RichText::new(tr("Timebase")).semibold());
+                let clock = |ui: &mut Ui| {
+                    ui.label(icons::text(icons::CLOCK, 15.0).color(pal.ink2));
+                };
+                fold_head(ui, pal, folded, clock, tr("Timebase"));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let mut how = fmt_si(rate, "S/s");
                     let mut about = None;
@@ -650,12 +691,18 @@ impl OscApp {
                                       timebases, allows less.");
                         about = Some(format!("{} {long}\n{why}", tr("Mean of")));
                     }
+                    if *folded {
+                        how = format!("{} · {how}", fmt_knob(TDIV[st.tdiv_idx], "s"));
+                    }
                     let shown = ui.add(egui::Label::new(RichText::new(how).size(12.0).color(pal.ink2)).truncate());
                     if let Some(about) = about {
                         shown.on_hover_text(about);
                     }
                 });
             });
+            if *folded {
+                return;
+            }
             ui.horizontal(|ui| {
                 let rect =
                     ui_kit::stepper(ui, pal, "tdiv", 136.0, &mut st.tdiv_idx, TDIV.len(), |i| fmt_knob(TDIV[i], "s"));
@@ -844,16 +891,45 @@ impl OscApp {
         }
     }
 
+    /// How the trigger stands, in a few words: for its folded card.
+    fn trigger_summary(&self) -> String {
+        let st = self.st();
+        let t = &st.trigger;
+        let mode = tr(match t.mode {
+            TrigMode::Auto => "Auto",
+            TrigMode::Normal => "Normal",
+            TrigMode::Single => "Single",
+        });
+        let arrow = if t.slope == Slope::Rising { "↑" } else { "↓" };
+        if self.trigger_tab() == TriggerTab::Alternate {
+            return format!("{} · {mode}", tr("Alternate"));
+        }
+        if t.external {
+            return format!("{} {arrow} · {mode}", tr("Ext/Multi"));
+        }
+        let channel = format!("CH{}", t.source + 1);
+        let level = fmt_si(t.level, st.ch[t.source].unit());
+        match t.kind {
+            TrigKind::Edge => format!("{channel} {arrow} {level} · {mode}"),
+            TrigKind::Pulse => format!("{channel} {} {arrow} {level} · {mode}", tr("Pulse")),
+            TrigKind::Slope => format!("{channel} {} {arrow} · {mode}", tr("Slope")),
+            TrigKind::Video => format!("{channel} {} · {mode}", tr("Video")),
+        }
+    }
+
     pub(super) fn trigger_box(&mut self, ui: &mut Ui) {
         let pal = self.ui_pal();
         ui_kit::plain_card(ui, pal, false, 0.0, |ui| {
             let meas = self.analysis.meas;
+            let mut folded = self.s.panel.trigger_folded;
             ui.horizontal(|ui| {
-                ui_kit::badge(ui, "T", pal.trigger);
-                ui.label(RichText::new(tr("Trigger")).semibold());
+                let badge = |ui: &mut Ui| ui_kit::badge(ui, "T", pal.trigger);
+                fold_head(ui, pal, &mut folded, badge, tr("Trigger"));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let dots = ui_kit::dots_button(ui, pal, tr("More settings"));
-                    ui_kit::popup(&dots, |ui| self.trigger_more(ui));
+                    if !folded {
+                        let dots = ui_kit::dots_button(ui, pal, tr("More settings"));
+                        ui_kit::popup(&dots, |ui| self.trigger_more(ui));
+                    }
                     let (word, long) = self.trigger_state();
                     let (mut text, mut tip) = (word.to_string(), long.to_string());
                     if self.soft_on {
@@ -862,8 +938,16 @@ impl OscApp {
                     }
                     tip = format!("{tip}\n{}", trigger_text(self.st()));
                     ui_kit::state_chip(ui, pal, &text, pal.trigger).on_hover_text(tip);
+                    if folded {
+                        let summary = RichText::new(self.trigger_summary()).size(12.0).color(pal.ink2);
+                        ui.add(egui::Label::new(summary).truncate());
+                    }
                 });
             });
+            self.s.panel.trigger_folded = folded;
+            if folded {
+                return;
+            }
             let mut tab = self.trigger_tab();
             let tabs = [
                 (TriggerTab::Regular, RichText::new(tr("Regular"))),
@@ -1180,11 +1264,11 @@ impl OscApp {
         self.s.math = MathOp::Formula(formula);
     }
 
-    pub(super) fn math_cursor_box(&mut self, ui: &mut Ui) {
+    pub(super) fn math_cursor_rows(&mut self, ui: &mut Ui) {
         let mut editing = false;
         let colours = self.ui_colours();
         let pal = self.ui_pal();
-        ui_kit::card(ui, pal, "Math & cursors", RichText::new(tr("Math & cursors")).semibold(), true, |ui| {
+        {
             // Long words must still fit the panel.
             ui.spacing_mut().button_padding.x = 3.0;
             let words = [tr("Math trace"), tr("Formula"), tr("Scale"), tr("Cursors"), tr("Cursor channel")];
@@ -1255,7 +1339,7 @@ impl OscApp {
             if editing {
                 self.editing_rows(ui);
             }
-        });
+        }
     }
 }
 

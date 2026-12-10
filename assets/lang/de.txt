@@ -2277,8 +2277,6 @@ Accent colour
 Akzentfarbe
 Choose…
 Wählen…
-Cursors & Math
-Cursor & Mathe
 Density
 Dichte
 Folder where file dialogs start
@@ -3485,3 +3483,13 @@ Der Dekoder, seine Kanäle, Bitrate und Schwellen
 
 It, its channels, bit rate and thresholds are set under Decode
 Er, seine Kanäle, Bitrate und Schwellen werden unter Dekodieren eingestellt
+
+Hide the settings panel
+Einstellungsleiste ausblenden
+
+Show the settings panel
+Einstellungsleiste einblenden
+Show more of the channels
+Mehr von den Kanälen zeigen
+Show less of the channels
+Weniger von den Kanälen zeigen

@@ -29,6 +29,7 @@ const LAYOUT: &[&str] = &[
     "ui_scale",
     "dark_screen",
     "parts",
+    "panel",
     "on_top",
     "xy",
     "zoom",
@@ -67,7 +68,7 @@ const PREFERENCES: &[&str] = &[
 const LAYOUT_MARK: &str = "ownoscope_layout";
 
 /// The windows a layout keeps open or closed.
-const WINDOWS: usize = 16;
+const WINDOWS: usize = 18;
 
 fn object(s: &Saved) -> Map<String, Value> {
     match serde_json::to_value(s) {
@@ -140,6 +141,8 @@ impl OscApp {
             ("probe", &mut self.show_probe),
             ("components", &mut self.show_components),
             ("decoded", &mut self.show_decoded),
+            ("cursors", &mut self.show_math),
+            ("decoding", &mut self.show_decode),
         ]
     }
 

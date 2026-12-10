@@ -36,28 +36,40 @@ which also go into "UI standard" in CLAUDE.md:
   looks, or steers that feature, goes in the popup of its corner icon
 
 ### Run 69: the right panel
+**Built, waiting for the user to try it** (branch `feature/run69`, not merged; what to
+try: "Your tests" in TESTPLAN.md). Merge with `--no-ff` once agreed, then move to DONE.md.
+
 Four cards, with four channels and a signal generator to come, do not fit (user,
 2026-12-10; agreed the same day).
 
-- [ ] One **Channels** card, a row per channel (switch, number, V/div, coupling, "…"),
+- [x] One **Channels** card, a row per channel (switch, number, V/div, coupling, "…"),
       only the selected one opened (probe, filter, position). Built for four rows, two
       shown now
-- [ ] The Timebase and Trigger cards fold to one line that still says how they stand
+- [x] The Timebase and Trigger cards fold to one line that still says how they stand
       ("200 µs · 2.5 MS/s", "CH1 ↑ 1.60 V · Auto"); the generator's card will too, when
       it comes
-- [ ] Cursors and math move out of the panel into a corner icon of the scope graph (a
+- [x] Cursors and math move out of the panel into a corner icon of the scope graph (a
       function sign), decoding into another; each lit while its feature is on. Their
       popups can be dragged aside and stay open until closed, as thresholds are set
       while watching the trace. The decoded **List** stays a window of its own, opened
       from the decode popup. The tabs "Cursors & Math" and "Decode" go
-- [ ] Bug in run 68 (found by the user, 2026-12-10): **Decode settings** in the software
+- [x] Bug in run 68 (found by the user, 2026-12-10): **Decode settings** in the software
       trigger and in Search does nothing when Decode is switched off. The user's
       suggestion: the button folds the panel open and switches Decode on (once decoding
       has moved to its corner icon: opens that popup and switches Decode on)
-- [ ] Tests (nothing widens the panel; it fits a 1360×820 window), manual and pictures
+- [x] Tests (nothing widens the panel; it fits a 1360×820 window), manual and pictures
 
-To settle at the start: a collapse arrow on the panel's edge to hide and bring back the
-whole panel (proposed).
+- [x] A collapse arrow on the panel's edge hides and brings back the whole panel (agreed
+      at the start of the run)
+
+Changed after the user tried it (2026-12-10): the one Channels card was not liked. The two
+channel cards are back as before, coupling in the order AC, DC, GND, with an arrow at the
+bottom that folds both to switch, V/div and coupling. With four channels, each row of two
+cards is to fold by itself.
+
+Agreed at the start (2026-12-10): the folding
+cards are folded by hand and are open at first; the two popups are small floating windows
+with a title and a ×, both can be open, and the other corner popups stay as they were.
 
 ### Run 70: an icon rail of your own
 - [ ] Preferences > Appearance gets two tabs, **Look** and **Icon rail** (user's choice,
@@ -75,6 +87,9 @@ whole panel (proposed).
       share the target, Decoded log and Measurements the table)
 - [ ] One name, "Settings", for the window called "Preferences" and its button
       "Settings…" (user, 2026-12-10): window, manual and translations
+- [ ] **Readout at the pointer** (user, 2026-12-10): its switch moves from the settings to
+      the popup of the scope graph's corner icon (screen settings), and is changed only
+      there (a rail shortcut is not a second place)
 - [ ] Manual page and pictures
 
 To settle at the start: separators on the rail as entries that can be added and moved

@@ -33,33 +33,40 @@ a handy first signal.
 | --- | --- |
 | Top bar | On the left **Run** / **Stop**, **Single**, **Force** and **Auto set**; in the middle the [status pill](#the-status-pill); on the right **Open** (the folder), **Save and export** (the arrow), the **Tools** menu, **Preferences** (the sliders) and **Help** (the question mark: this manual on GitHub, keyboard shortcuts, the device log, About) |
 | Tool rail (left) | Icons in four groups. Views of the screen: spectrum (FFT), spectrogram, XY plot, zoom window, trend. Parts of the window: the scrollback strip (film strip) and the measurements under the screen (table). Analysis windows: eye diagram, jitter, power, Bode plot, counter. Testing and collecting: mask test, logger, charge, search, probe compensation. Point at an icon for its name; a lit tile means it is open. The **Tools** menu lists the same with their names |
-| Screen (centre) | The traces: 10 divisions wide, 8 high. Spectrum, zoom and XY views share this area when switched on. The buttons in the top left corner set [how the screen looks](features/display.md#screen-settings) and hold the [reference traces](features/display.md#reference-traces); each view has [its settings](features/display.md) in its own corner. The labels along its top give each trace's volts per division (and coupling, probe or invert where they are not the plain case), on the right the time per division and the time at the middle of the screen, counted from the trigger. The tabs at the edges are each channel's zero level (left) and the trigger level (right): drag them; the triangle at the top is the trigger moment |
+| Screen (centre) | The traces: 10 divisions wide, 8 high. Spectrum, zoom and XY views share this area when switched on. The buttons in the top left corner set [how the screen looks](features/display.md#screen-settings), hold the [reference traces](features/display.md#reference-traces), and open [cursors and math](features/measurements.md#cursors) (ƒ) and [serial decoding](features/decoding.md) (01/10); these two are lit while what they set is on. Each view has [its settings](features/display.md) in its own corner. The labels along its top give each trace's volts per division (and coupling, probe or invert where they are not the plain case), on the right the time per division and the time at the middle of the screen, counted from the trigger. The tabs at the edges are each channel's zero level (left) and the trigger level (right): drag them; the triangle at the top is the trigger moment |
 | Under the screen | The measurements table with [its settings button](features/measurements.md), delay results, decoder list, the [scrollback strip](features/history-testing.md#scrollback) with the captures |
-| Inspector (right) | Cards for **CH1** and **CH2**, **Timebase** and **Trigger**, which stay in view, and tabs below them |
+| Inspector (right) | Cards for **CH1** and **CH2**, **Timebase** and **Trigger** |
 
 The channel cards hold volts per division (with **Auto**, auto range, beside it),
-coupling, the probe's ratio, the software filter with its cut-off (both typed into their
-box, or picked from its list), and the position of the 0 V line (**0** centres it). A
-channel that is switched off keeps its card, greyed. The name you give a channel shows on
-the screen, not on its card. The card of the trigger's source channel has an accent
-outline. The **Timebase** card holds time per division, the place of the trigger point,
-the acquire mode and averaging. The **Trigger** card has three tabs:
+coupling (AC, DC or GND), the probe's ratio, the software filter with its cut-off (both
+typed into their box, or picked from its list), and the position of the 0 V line (**0**
+centres it). The arrow at the bottom of a card folds both cards: the switch, volts per
+division and coupling stay. A channel that is switched off keeps its card, greyed. The
+name you give a channel shows on the screen, not on its card. The card of the trigger's
+source channel has an accent outline. The
+**Timebase** card holds time per division, the place of the trigger point, the acquire
+mode and averaging. The **Trigger** card has three tabs:
 [Regular](features/triggers.md), [Alternate](features/triggers.md#alternate) and
-[Software](features/triggers.md#software-triggers).
+[Software](features/triggers.md#software-triggers). Click the title of the Timebase or
+the Trigger card to fold it to one line that still says how it stands, such as
+"200 µs · 2.500 MS/s" or "CH1 ↑ 1.600 V · Auto".
 
-The three dots (**…**) on a card open a menu with the settings needed less often: a
-channel's name, invert, correction and current display; the trigger's pulse width, edge
-time, video settings, holdoff and the multi port. The tabs under the cards:
+The three dots (**…**) open a menu with the settings needed less often: a channel's name,
+invert, correction and current display; the trigger's pulse width, edge time, video
+settings, holdoff and the multi port.
 
-| Tab | Holds |
-| --- | --- |
-| Cursors & Math | **Math & cursors** |
-| Decode | **Serial decode**: the protocol from a drop-down and its settings |
+### Cursors, math and decoding
+
+The **ƒ** and **01/10** buttons in the screen's top left corner open **Math & cursors**
+and **Serial decode** as small windows over the graph. They stay open while you work, both
+at once if you like: drag one aside by any empty place in it, and close it with its **×**
+or its button. The window you moved is put back where you left it.
 
 While something is being recorded, logged or mask-tested, a red line under the cards says
 so. In a low window the inspector scrolls.
 
-Drag the left edge of the inspector to make it wider. Turn the mouse wheel over a
+Drag the left edge of the inspector to make it wider. The arrow on that edge hides the
+panel; the same arrow, at the window's right edge, brings it back. Turn the mouse wheel over a
 V/div or time/div control, or over the trigger level, to change it.
 
 ### Showing less
@@ -67,7 +74,8 @@ V/div or time/div control, or over the trigger level, to change it.
 **Preferences → Parts of the window** hides parts of the window to
 give the screen more room: the settings panel (inspector), the tool icons, the
 measurements, the scrollback strip and the readout at the mouse pointer. The film strip
-and table icons in the tool rail show and hide the scrollback strip and the measurements. The top bar
+and table icons in the tool rail show and hide the scrollback strip and the measurements,
+and the arrow on the inspector's edge the inspector. The top bar
 always stays, so its **Preferences** button brings them back; the keyboard
 shortcuts work with the parts hidden. Hiding the scrollback strip does not stop the
 scrollback: it keeps what [it is set to](features/history-testing.md#scrollback), and
