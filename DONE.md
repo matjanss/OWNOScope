@@ -3,6 +3,20 @@
 Finished runs and items, moved here from [TODO.md](TODO.md), which explains the tags.
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 
+## Run 70 (2026-12-10, branch `feature/run70`; merged as the user found it)
+Panels that look alike.
+- [x] Each graph is its own rounded panel (the graph is the panel, no box around it);
+      the scrollback and the measurements are cards of the same width
+- [x] Every panel but the scope graph's closes with an × in its top right corner
+- [x] A graph's settings icon is in the same place on every one
+- [x] The spectrum's axis numbers are inside the graph
+- [x] Zoom, spectrum and the scrollback strip share the scope grid's edges; XY stays
+      square, centred (user's choices, 2026-12-10)
+- [x] Manual page; the overview, zoom and spectrum pictures (the rest are still to be
+      retaken, TODO.md)
+
+Seen in tests and pictures of the demo signal, not on the scope.
+
 ## Run 69 (2026-12-10, branch `feature/run69`; tried by the user, merged)
 The right panel.
 - [x] The channel cards fold together, by an arrow at the bottom, to switch, V/div and

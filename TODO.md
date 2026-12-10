@@ -26,8 +26,8 @@ Release numbering (user, 2026-12-09): a last-digit release (0.6.1) is an unstabl
 development release; a minor release (0.6.0) is the "sort of stable and usable" one.
 
 ## Tidying the interface: runs 68 to 72
-Runs 68 (every setting in one place) and 69 (the right panel) are done and merged
-([DONE.md](DONE.md)).
+Runs 68 (every setting in one place), 69 (the right panel) and 70 (panels that look
+alike) are done and merged ([DONE.md](DONE.md)).
 The interface is getting messy and is to be restructured (user, 2026-12-10). The rules,
 which also go into "UI standard" in CLAUDE.md:
 
@@ -36,25 +36,9 @@ which also go into "UI standard" in CLAUDE.md:
 - General behaviour of the program goes in Preferences; what changes how a graph or view
   looks, or steers that feature, goes in the popup of its corner icon
 
-### Run 70: panels that look alike
-- [x] **One panel look** (user, 2026-12-10): scope graph, zoom, FFT, measurements and
-      scrollback all sit in the same kind of panel, and every graph has the rounded
-      corners the scope graph has today. Today the scope graph has them but no panel
-      (it looks like the panel itself), the zoom and FFT graphs are square inside their
-      panels, and the scrollback lies bare in the black space between the graph and the
-      measurements: it gets a panel too
-- [x] Every panel but the scope graph's closes with an X in its top right corner, the
-      measurements and scrollback panels too (user, 2026-12-10)
-- [x] The settings icon is in the same place on every graph's panel (user, 2026-12-10)
-- [x] The FFT's axis labels go inside the graph (user, 2026-12-10)
-- [x] All graphs have the same width, their left and right edges in line (user,
-      2026-12-10: unequal widths look bad)
-- [x] Manual page and pictures (only the overview, zoom and spectrum pictures are
-      retaken: a window of the user's had the scope)
-- [ ] After the user has tried the run: retake the other pictures with
-      `tools/docshots.py` (scope and generator), merge with `--no-ff`, move to DONE.md.
-      Built on branch `feature/run70` (agreed 2026-12-10: the graph is the panel, XY
-      stays square, all graphs and the strip share the scope grid's edges)
+Left over from run 70:
+- [ ] Retake the manual's pictures that need the scope, with `tools/docshots.py` (scope
+      and generator): only the overview, zoom and spectrum ones show the new panels
 
 ### Run 71: an icon rail of your own
 - [ ] Preferences > Appearance gets two tabs, **Look** and **Icon rail** (user's choice,
