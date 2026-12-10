@@ -59,6 +59,15 @@ so far. Tags: **SW** = software only · **USB** = needs protocol work first.
       the whole record (as OOS's `codes::refine_lane` does); a full-record edge search
       scales with record length and capture rate. `make_frame` without filters is 52 ms
       at 10M samples, most of it the timing test's copy. Not tried with a real scope
+- [ ] SW: scroll to zoom the FFT's bandwidth (asked for by the user, 2026-12-10). The
+      scroll wheel over the scope graph changes the timebase, zooming in and out of the
+      signal in time; the wheel over the FFT panel should do the same for its frequency
+      span, widening and narrowing the band shown. Builds on the spectrum's span setting
+      and [zoom FFT](docs/features/spectrum.md#zoom-fft). With it (user, 2026-12-10):
+      drag the FFT view left and right when the bandwidth allows it, to move through the
+      band and pick out peaks in a busy view: zoomed in to say 1 MHz where the timebase
+      allows 10 MHz, the 1 MHz shown can be dragged anywhere within the 10 MHz. Priority
+      not yet given
 - [ ] Deep memory, for the second scope (run 63, 2026-12-07; the second scope will
       show how deep records really are): keep the codes on `Frame` and convert to volts
       where needed, **for memory**, not speed (the conversion is 48 ms of a 10M capture).
