@@ -269,6 +269,13 @@ impl Engine {
         generation: u64,
         live: bool,
     ) -> Result<(), String> {
+        // What was changed on the scope itself, once it has what was asked of it.
+        if self.scope_gen == generation
+            && let Some(got) = scope.refresh().map_err(text).inspect_err(|e| self.shared.log(format!("error: {e}")))?
+        {
+            self.shared.take_setup(&got);
+            return Ok(());
+        }
         let done = match live {
             true => self.live_step(s, generation, scope),
             false => self.scope_step(scope, s, generation),
@@ -875,7 +882,8 @@ impl Engine {
         if std::mem::take(&mut self.cancel_force) {
             scope.cancel_force();
         }
-        if s.roll() {
+        // A scope without roll mode is captured as at any other timebase.
+        if s.roll() && scope.capabilities().roll.is_some() {
             return self.scope_roll_step(scope, s, generation);
         }
         if self.scope_gen != generation {

@@ -20,6 +20,8 @@ use crate::demo::Scene;
 use crate::logger::Logger;
 use crate::mask::{Mask, MaskTest};
 use crate::recent::Recent;
+use ownoscope_instruments::scope::Setup;
+
 use crate::settings::{
     Acquire, ChannelSettings, Condition, Coupling, Filter, MultiOut, Name, Settings, Slope, SourcePref, TrigKind,
     TrigMode, TriggerSettings, VideoStandard, VideoSync, WidthIs,
@@ -545,6 +547,24 @@ pub struct Core {
     pub(super) shared: Arc<Shared>,
     /// Who sends: its own settings changes are not told back to it.
     origin: u64,
+}
+
+impl Shared {
+    /// Take into the settings what was changed on the scope itself (`Scope::refresh`),
+    /// and tell every front end.
+    pub(super) fn take_setup(&self, got: &Setup) {
+        let changed = {
+            let mut s = self.settings.lock().unwrap();
+            let before = *s;
+            crate::setup::take(&mut s, got);
+            s.sanitize();
+            *s != before
+        };
+        if changed {
+            self.generation.fetch_add(1, Ordering::Release);
+            self.hub.emit(Event::Settings, NOBODY);
+        }
+    }
 }
 
 impl Core {

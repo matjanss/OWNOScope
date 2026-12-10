@@ -2,10 +2,31 @@
 
 Besides the VDS1022 on USB, the window can open a scope that is reached by SCPI
 messages: over the LAN (a raw socket, VXI-11 or HiSLIP), a serial line or USBTMC. Each
-make needs a driver in the program. **Today only the VDS1022 (USB) and the program's
-own mock SCPI scope (for development) have one**, so this page is mostly for trying
-connections and for later drivers. An instrument without a driver is reached and asked
+make needs a driver in the program. **Today the VDS1022 (USB), [another OWNO Scope with
+one](#another-computers-vds1022) and the program's own mock SCPI scope (for development)
+have one**; for other instruments this page is for trying connections. An instrument without a driver is reached and asked
 what it is, and the status says that there is no driver for it.
+
+## Another computer's VDS1022
+
+The scope plugged into one computer can be worked from another.
+
+1. On the computer with the scope, switch on remote control that lets other computers
+   in: Preferences → **Computer & remote**, or `ownoscope --scpi --allow-network`.
+2. On the other computer, type the first one's address into the box (below).
+
+Both need version 0.6.2 or later. From then on:
+
+- Ranges, positions, coupling, timebase, trigger (every kind), Run, Single and Force
+  act on the scope there. A change made there shows here within a second.
+- The probe factor, inversion, current display, filters, averaging, math, readings and
+  decoders are each computer's own: samples cross the network as the inputs saw them.
+- **Stop** only stops this side; the scope there is left running.
+- There is no roll mode, gapless recording or scrollback, frequency counter, multi port
+  or calibration over the network, and captures come as fast as the network carries
+  them.
+
+> There is no password: do this only on a network you trust.
 
 ## Choosing it
 

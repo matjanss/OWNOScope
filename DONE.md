@@ -3,6 +3,19 @@
 Finished runs and items, moved here from [TODO.md](TODO.md), which explains the tags.
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 
+## Run 67 (2026-12-10, branch `run67`; release 0.6.2)
+- [x] **One OWNO Scope drives another's VDS1022 over the network**
+      (`crates/instruments/src/owno_scpi.rs`; the server's `:SETup` and `:CAPTure:NEXT?`).
+      Discussed 2026-12-10: full control, commands added to our server rather than
+      mapped from the existing ones, tested here and with a test machine as the second
+      computer. Also fixed on the way: a scope without roll mode was asked for it at
+      slow timebases, and settings changed on a scope that is reached by SCPI were never
+      read back by the core (`Scope::refresh` was not called). Not tried with the real
+      scope on the server (the user's window held it)
+- [x] **FFT on a Math trace**: Math as a third source of the spectrum and spectrogram.
+      Discussed 2026-12-10: THD, SNR, SINAD and SFDR for it; no ENOB, share of the range
+      or 8-bit limit line
+
 ## Run 66 (2026-12-09, branch `feature/run-66`)
 - [x] **Decoded-stream logger** (`crates/core/src/declog.rs`, the "Decoded log" window, `--log-decoded`, bench case "decoded log"). Follow a serial line (the user's example: NMEA 0183
       from a GPS over UART) for as long as wanted and write the decoded messages to a

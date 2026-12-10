@@ -125,9 +125,6 @@ fn condition(s: &Settings) -> Condition {
 
 /// Take into `s` what differs in `got` from `setup(s)`: what the scope took, or what
 /// was changed on the scope itself.
-// The VDS1022 takes every setting the program makes as it is: used once settings come
-// back from scopes that round them, or are changed on the scope (run 51 on).
-#[cfg_attr(not(test), allow(dead_code))]
 pub fn take(s: &mut Settings, got: &Setup) {
     let mine = setup(s);
     if mine == *got {

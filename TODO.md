@@ -11,7 +11,7 @@ goes with the wiring as it is, then written under "Your tests" in TESTPLAN.md, s
 what is still unverified. Such an item is ticked off, with that note.
 
 ## Next up
-Runs 43 to 66 are done (the layered rebuild of [ARCHITECTURE.md](ARCHITECTURE.md) up to
+Runs 43 to 67 are done (the layered rebuild of [ARCHITECTURE.md](ARCHITECTURE.md) up to
 phase 6, then auto ranging, long records, auto-identify, the jitter breakdown, the
 decoded log and the trigger hunt). Phase 7 of the architecture (more channels, lists
 from the device, wider samples) waits for a second scope. Before it (user, 2026-12-10):
@@ -23,38 +23,6 @@ next run" starts with that discussion.
 
 Release numbering (user, 2026-12-09): a last-digit release (0.6.1) is an unstable
 development release; a minor release (0.6.0) is the "sort of stable and usable" one.
-
-### Next run (67)
-Picked by the user, 2026-12-10; not started.
-
-- [ ] USB (well, LAN): **a SCPI client against our own server with a real VDS1022i**
-      (idea, not placed in a run; discuss first; from a chat with the user, 2026-12-10).
-      The SCPI client has only been tried against our own server with the mock scope
-      behind it (runs 56 and 57), never a real instrument. Write a small driver, the same
-      shape as `mock_scpi.rs`, that claims an OWNOScope SCPI server by its `*IDN?`
-      (replies starting `"OWNO,Scope VDS1022,..."`, `src/scpi.rs`) and maps its dialect
-      (`:CHANnel:SCALe`/`COUPling`, `:TRIGger:LEVel`/`SLOPe`/`MODE`/`TYPE`,
-      `:ACQuire:MODE`/`AVERage`, `:WAVeform:PREamble?`/`DATA?`, `RUN`/`STOP`) onto `Setup`
-      and the `Scope` trait. Then machine A runs OWNOScope with a real VDS1022i in SCPI
-      server mode (`--scpi`), machine B runs OWNOScope with the new driver pointed at it
-      over the LAN: the first two-machine, real-data test of server and client, ahead of
-      the Siglent. First settle whether the dialect already gives everything the `Scope`
-      trait needs (both channels' live samples, trigger state, capabilities) or whether
-      driving ourselves shows a gap in the server's coverage. Tested against the mock
-      server first, then across two machines (needs a second machine on the network)
-- [x] SW: **FFT on a Math trace** (discussed 2026-12-10: tone readings only for Math; from a chat with the user,
-      2026-12-10). `fft_source` (`src/app/mod.rs`) is a `usize` clamped to
-      0/1, so the spectrum and spectrogram views only look at raw CH1 or CH2
-      (`f.ch[self.s.fft_source.min(1)]` in `src/app/views.rs` and
-      `src/app/spectrogram_window.rs`). A Math trace (`analysis::math_trace`) is already
-      a plain sample array at the capture's `dt`. FFT of CH1−CH2 (differential and
-      common-mode spectrum) and of CH1×CH2 (ties into `power.rs`) are standard vendor
-      features that FFT-ing a channel cannot give. Turn `fft_source` into an enum (CH1,
-      CH2, Math); the unit lookups (`settings.ch[idx].unit()`) switch to Math's own
-      `unit()`. Call sites as of 2026-12-09: `src/app/mod.rs`, `src/app/views.rs`,
-      `src/app/spectrogram_window.rs`, `src/app/spectrum_settings.rs`. Add a hover tip:
-      products, quotients and logic ops give real mixing products or edge harmonics that
-      are easy to misread as noise
 
 ## Backlog
 Not in a run; the user picks from here (2026-12-04). Highest priority first, as agreed
