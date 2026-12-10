@@ -35,14 +35,15 @@ a handy first signal.
 | Tool rail (left) | Icons in four groups. Views of the screen: spectrum (FFT), spectrogram, XY plot, zoom window, trend. Parts of the window: the scrollback strip (film strip) and the measurements under the screen (table). Analysis windows: eye diagram, jitter, power, Bode plot, counter. Testing and collecting: mask test, logger, charge, search, probe compensation. Point at an icon for its name; a lit tile means it is open. The **Tools** menu lists the same with their names |
 | Screen (centre) | The traces: 10 divisions wide, 8 high. Spectrum, zoom and XY views share this area when switched on. The buttons in the top left corner set [how the screen looks](features/display.md#screen-settings), hold the [reference traces](features/display.md#reference-traces), and open [cursors and math](features/measurements.md#cursors) (ƒ) and [serial decoding](features/decoding.md) (01/10); these two are lit while what they set is on. Each view has [its settings](features/display.md) in its own corner. The labels along its top give each trace's volts per division (and coupling, probe or invert where they are not the plain case), on the right the time per division and the time at the middle of the screen, counted from the trigger. The tabs at the edges are each channel's zero level (left) and the trigger level (right): drag them; the triangle at the top is the trigger moment |
 | Under the screen | The measurements table with [its settings button](features/measurements.md), delay results, decoder list, the [scrollback strip](features/history-testing.md#scrollback) with the captures |
-| Inspector (right) | The **Channels**, **Timebase** and **Trigger** cards |
+| Inspector (right) | Cards for **CH1** and **CH2**, **Timebase** and **Trigger** |
 
-The **Channels** card has a row for each channel: its switch, number, volts per division,
-coupling and **…**. Click the number to open a channel: under its row are the probe's
-ratio, **Auto** (auto range), the software filter with its cut-off (both typed into their
-box, or picked from its list) and the position of the 0 V line (**0** centres it). One
-channel is open at a time. A channel that is switched off keeps its row, greyed. The name
-you give a channel shows on the screen; point at its number to see it here. The
+The channel cards hold volts per division (with **Auto**, auto range, beside it),
+coupling (AC, DC or GND), the probe's ratio, the software filter with its cut-off (both
+typed into their box, or picked from its list), and the position of the 0 V line (**0**
+centres it). The arrow at the bottom of a card folds both cards: the switch, volts per
+division and coupling stay. A channel that is switched off keeps its card, greyed. The
+name you give a channel shows on the screen, not on its card. The card of the trigger's
+source channel has an accent outline. The
 **Timebase** card holds time per division, the place of the trigger point, the acquire
 mode and averaging. The **Trigger** card has three tabs:
 [Regular](features/triggers.md), [Alternate](features/triggers.md#alternate) and
