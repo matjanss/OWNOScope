@@ -560,8 +560,9 @@ not wait for it.
 
 ## Your tests
 
-### Run 68 (2026-12-10): every setting in one place (branch `feature/run68`)
-To try before it is merged. Close other OWNO Scope windows first.
+### Run 68 (2026-12-10): every setting in one place
+The user found the run OK and had it merged (2026-12-10); which of these were tried was
+not said. Close other OWNO Scope windows first.
 - [ ] Preferences: parts of the window, the dark screen switch; no Scrollback section,
       no Tools > Show
 - [ ] The sliders button on the scrollback strip; Keep = Nothing and back; hide the strip,

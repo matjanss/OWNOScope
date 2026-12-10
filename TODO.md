@@ -26,8 +26,7 @@ Release numbering (user, 2026-12-09): a last-digit release (0.6.1) is an unstabl
 development release; a minor release (0.6.0) is the "sort of stable and usable" one.
 
 ## Tidying the interface: runs 68 to 71
-Run 68 (every setting in one place) is built on `feature/run68` and waits for the user to
-try it before it is merged ([DONE.md](DONE.md), "Your tests" in TESTPLAN.md).
+Run 68 (every setting in one place) is done and merged ([DONE.md](DONE.md)).
 The interface is getting messy and is to be restructured (user, 2026-12-10). The rules,
 which also go into "UI standard" in CLAUDE.md:
 

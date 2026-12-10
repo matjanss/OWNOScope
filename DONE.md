@@ -3,7 +3,7 @@
 Finished runs and items, moved here from [TODO.md](TODO.md), which explains the tags.
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 
-## Run 68 (2026-12-10, branch `feature/run68`, not merged until the user has tried it)
+## Run 68 (2026-12-10, branch `feature/run68`; tried and accepted by the user, merged)
 Every setting in one place. The two rules are in CLAUDE.md ("UI standard"); a test
 (`src/app/files.rs`) fails when two files of the window edit the same setting.
 - [x] Parts of the window are switched in Preferences only; Tools > Show is gone
