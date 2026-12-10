@@ -33,7 +33,7 @@ which also go into "UI standard" in CLAUDE.md:
 
 - **An option or setting is changed in one place only.** Shortcuts to it (rail icons,
   keys, a menu item that opens or shows something) are not a second place
-- General behaviour of the program goes in Preferences; what changes how a graph or view
+- General behaviour of the program goes in Settings; what changes how a graph or view
   looks, or steers that feature, goes in the popup of its corner icon
 
 Left over from run 70:
@@ -54,7 +54,7 @@ Left over from run 70:
 - [x] Icons (user, 2026-12-10): a gear for the program's settings (today the same sliders
       as the graphs' corner icons); an own icon for each tool (Mask test and Trigger hunt
       share the target, Decoded log and Measurements the table)
-- [ ] One name, "Settings", for the window called "Preferences" and its button
+- [x] One name, "Settings", for the window called "Preferences" and its button
       "Settings…" (user, 2026-12-10): window, manual and translations
 - [ ] **Readout at the pointer** (user, 2026-12-10): its switch moves from the settings to
       the popup of the scope graph's corner icon (screen settings), and is changed only

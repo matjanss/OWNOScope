@@ -31,7 +31,7 @@ In Normal and Single mode, **Force** (F) captures without waiting.
 
 **Run** (its button or the space bar) after Stop sets the mode to Auto, so that you see
 captures coming even when nothing would trigger. To keep Normal or Single, switch off
-**Preferences → Run and auto set → Run starts in Auto**. **Single** and Run sent by
+**Settings → Run and auto set → Run starts in Auto**. **Single** and Run sent by
 [remote control](../advanced/remote-control.md) leave the mode as it is.
 
 **Holdoff** (100 ns to 30 s, done by the scope; the demo signal ignores it) helps with

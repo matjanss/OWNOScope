@@ -250,12 +250,12 @@ newer than the one running, a card in the top right corner says so, with a link 
 release's page. **Nothing is downloaded or updated by the program**:
 [update it](#updating) yourself.
 
-The answer is saved and can be changed under Preferences → **About OWNO Scope** →
+The answer is saved and can be changed under Settings → **About OWNO Scope** →
 "Check for new versions at startup". Closing the question without answering asks again
 at the next start. A setup file does not change the answer. The request carries the
 program's name and nothing about you or your computer, though GitHub sees your network
 address, as with any visit. A check that fails is noted in the device log and in
-Preferences.
+Settings.
 
 Releases up to 0.4.0 do not check; watch the
 [releases page](https://github.com/matjanss/OWNOScope/releases) there.
@@ -263,7 +263,7 @@ Releases up to 0.4.0 do not check; watch the
 ## Updating
 
 Close OWNO Scope, then update the same way you installed it. The version you have is
-shown under Preferences → **About OWNO Scope**. Files are on the
+shown under Settings → **About OWNO Scope**. Files are on the
 [releases page](https://github.com/matjanss/OWNOScope/releases).
 
 | Installed with | To update |
@@ -337,7 +337,7 @@ firmware images belong to OWON and are **not part of this program or repository*
 - The download is checked against a known checksum (SHA-256) and kept on your computer.
   After that no internet connection is needed.
 - If you already have the file, choose it in the same question, or under
-  **Preferences → Scope connection** → "Use other file…". It must be OWON's image for
+  **Settings → Scope connection** → "Use other file…". It must be OWON's image for
   your board, byte for byte (the same checksum): any other file is refused, so that
   nothing unknown is loaded into the scope.
 - Without the window: `ownoscope --probe --download-firmware`.

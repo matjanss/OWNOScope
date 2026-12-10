@@ -226,7 +226,7 @@ pub(super) fn all() -> Vec<Shortcut> {
             tr("Time and levels beside the mouse pointer"),
             Show(|a| &mut a.s.parts.pointer),
         ),
-        s("settings", i::GEAR, tr("Preferences"), "", Show(|a| &mut a.show_settings)),
+        s("settings", i::GEAR, tr("Settings"), "", Show(|a| &mut a.show_settings)),
         // The top bar's actions.
         s("run", i::PLAY, tr("Run"), tr("Start or stop live capture (space bar)"), Do(|a, _| a.toggle_run())),
         s("single", i::CAMERA, tr("Single"), tr("Capture one triggered frame, then stop (S)"), Do(|a, _| a.single())),

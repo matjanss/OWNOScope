@@ -182,7 +182,7 @@ and how much of it leaves the room set in the
 
 ![The same window in German.](../images/language-german.png)
 
-The sliders button in the top bar (not the one on the screen) opens **Preferences**: a list of sections on the left, a search
+The gear button in the top bar opens **Settings**: a list of sections on the left, a search
 box on top (typing finds the sections that mention a word):
 
 - **Appearance**: theme (dark, light or following the system); keep the scope screen dark

@@ -265,7 +265,7 @@ workspace's root (`vds1022::blocks::data`).
 An option or setting is changed in one place only. Shortcuts to it (rail icons, keys, a
 menu item or button that opens or shows something) are not a second place (user,
 2026-12-10).
-General behaviour of the program goes in Preferences; what changes how a graph or view
+General behaviour of the program goes in the Settings window; what changes how a graph or view
 looks, or steers that feature, goes in the popup of its corner icon (`corner.rs`), not
 in the inspector (user, 2026-12-04 and 2026-12-10).
 A value that can be picked from a list and also set by hand is one box that is typed

@@ -162,7 +162,7 @@ impl OscApp {
         self.show_identify = true;
     }
 
-    /// After auto set, when asked for in Preferences: look once the first capture made
+    /// After auto set, when asked for in Settings: look once the first capture made
     /// with the new settings has come.
     pub(super) fn identify_after_auto_set(&mut self) {
         if self.s.identify_with_auto_set {

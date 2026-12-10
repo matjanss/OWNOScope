@@ -406,7 +406,7 @@ impl OscApp {
         if self.screen_pal().dark { self.s.colours } else { self.s.light_colours }
     }
 
-    /// The switch for a dark scope screen in a light window, in Preferences and in
+    /// The switch for a dark scope screen in a light window, in Settings and in
     /// the screen's own settings.
     pub(super) fn dark_screen_row(&mut self, ui: &mut Ui) {
         let pal = self.ui_pal();
@@ -416,7 +416,7 @@ impl OscApp {
 
     /// Choices about the program rather than the measurement.
     pub(super) fn settings_window(&mut self, ctx: &egui::Context) {
-        tool_window("Preferences").fixed([700.0, 520.0]).show(
+        tool_window("Settings").fixed([700.0, 520.0]).show(
             self,
             ctx,
             |app| &mut app.show_settings,
@@ -436,7 +436,7 @@ impl OscApp {
         ctx.set_zoom_factor(if now.2 == 0 { 1.0 } else { now.2 as f32 / 100.0 });
     }
 
-    /// A file dialog that starts in the folder chosen in Preferences.
+    /// A file dialog that starts in the folder chosen in Settings.
     pub(super) fn dialog(&self) -> rfd::FileDialog {
         let dialog = rfd::FileDialog::new();
         match &self.s.folder {
@@ -453,7 +453,7 @@ impl OscApp {
             ui.label(icons::text(icons::MAGNIFYING_GLASS, 15.0).color(pal.ink2));
             ui.add(
                 egui::TextEdit::singleline(&mut self.prefs_search)
-                    .hint_text(tr("Search the preferences"))
+                    .hint_text(tr("Search the settings"))
                     .desired_width(f32::INFINITY),
             );
         });
@@ -870,7 +870,7 @@ pub(super) enum AppearanceTab {
     Rail,
 }
 
-/// The sections of the preferences.
+/// The sections of the settings.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub(super) enum Section {
     #[default]

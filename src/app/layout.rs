@@ -58,7 +58,7 @@ impl Parts {
 
 impl OscApp {
     /// The arrow on the settings panel's edge that hides it, and at the window's edge
-    /// brings it back: the preferences' switch, close at hand. `at` is its top left
+    /// brings it back: the settings' switch, close at hand. `at` is its top left
     /// corner.
     pub(super) fn panel_arrow(&mut self, ui: &mut Ui, at: Pos2) {
         let pal = self.ui_pal();
@@ -79,7 +79,7 @@ impl OscApp {
         }
     }
 
-    /// The switches of the preferences.
+    /// The switches of the settings.
     pub(super) fn parts_rows(&mut self, ui: &mut Ui) {
         let pal = self.ui_pal();
         for (on, name, hint) in self.s.parts.all() {

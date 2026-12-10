@@ -3729,7 +3729,7 @@ mod tests {
         assert!(!ui.at("Persistence").is_empty());
         ui.click_nth(&mut app, "Dots", 0);
         assert_eq!(app.s.traces, display::TraceStyle::Dots);
-        // Preferences alone has the switch for a dark screen in a light window.
+        // Settings alone has the switch for a dark screen in a light window.
         assert!(ui.at("Keep the scope screen dark when light").is_empty());
         // The button closes it again.
         ui.click_at(&mut app, button.center());

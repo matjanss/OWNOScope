@@ -29,7 +29,7 @@ Start with the status pill at the top of the window, **Help** → **Device log**
 The program finds no scope.
 
 - Check the cable and try another USB port, directly on the computer rather than a hub.
-- Under **Preferences → Scope connection**, choose **Auto** or **Scope
+- Under **Settings → Scope connection**, choose **Auto** or **Scope
   only**, and press **Reconnect**.
 - **FreeBSD**: without the [devd rule](installation.md#freebsd-1) an ordinary user sees
   no scope. After installing the `.pkg` by hand, run `service devd restart` as root and
@@ -51,7 +51,7 @@ any other OWNO Scope window, also a minimised one, and any running `--scpi`, `--
 ### "Scope found — it needs its firmware"
 
 The program needs OWON's [FPGA image](installation.md#fpga-firmware). Allow the
-download in the question, or choose a file you have under **Preferences → Scope
+download in the question, or choose a file you have under **Settings → Scope
 connection** → "Use other file…". Without the window: `ownoscope --probe --download-firmware`.
 
 ### It stopped working after unplugging or sleep
@@ -90,7 +90,7 @@ in again.
 
 Open an [issue](https://github.com/matjanss/OWNOScope/issues) and include:
 
-- your system, how you installed the program, and its version (Preferences → **About
+- your system, how you installed the program, and its version (Settings → **About
   OWNO Scope**);
 - the scope's model and board version (shown when pointing at the status pill);
 - the text of the **Device log** ("Copy all");

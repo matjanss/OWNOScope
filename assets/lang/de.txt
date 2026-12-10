@@ -13,7 +13,7 @@
  % of the power
  % der Leistung
 
- (Preferences → Reconnect)
+ (Settings → Reconnect)
  (Einstellungen → Neu verbinden)
 
 +Duty
@@ -1388,8 +1388,8 @@ Tastkopf auf ×10 stellen, an den Kalibrierausgang des Oszilloskops (oder ein an
 Sets where 0 V appears, for every range of both channels and wherever the trace is moved. It takes under a minute. The result is kept on this computer; nothing is written to the scope.
 Legt fest, wo 0 V erscheint, für jeden Bereich beider Kanäle und jede Position der Kurve. Dauert unter einer Minute. Das Ergebnis bleibt auf diesem Computer; nichts wird ins Oszilloskop geschrieben.
 
-Settings…
-Einstellungen…
+Settings
+Einstellungen
 
 Shift ↑ ↓
 Umschalt ↑ ↓
@@ -2260,7 +2260,7 @@ Nothing matches.
 Nichts passt.
 Run
 Start
-Search the preferences
+Search the settings
 Einstellungen durchsuchen
 Size of the window
 Größe des Fensters
@@ -2405,9 +2405,6 @@ Logger
 Decoded list
 Dekodierte Liste
 
-Preferences
-Einstellungen
-
 Ext/Multi
 Ext/Multi
 
@@ -2429,7 +2426,7 @@ OWNO Scope kann bei jedem Start bei GitHub nachfragen, ob eine neuere Version er
 Nothing is downloaded or updated by the program. To get a new version, visit:
 Das Programm lädt nichts herunter und aktualisiert nichts. Eine neue Version gibt es hier:
 
-You can change this later under Preferences → About OWNO Scope.
+You can change this later under Settings → About OWNO Scope.
 Später änderbar unter Einstellungen → Über OWNO Scope.
 
 Check at startup

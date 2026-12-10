@@ -209,7 +209,7 @@ The sizes are compared at the scope's inputs, after the probes. A 0.8 V signal t
 narrow pulses of that kind are ignored too. Overshoot and ringing count towards the
 size of the large signal.
 
-To measure small, narrow pulses beside a large signal, switch off **Preferences → Run and
+To measure small, narrow pulses beside a large signal, switch off **Settings → Run and
 auto set → Ignore crosstalk on an idle channel**, or set that channel's range and the trigger
 by hand: only auto set is affected. With the switch off, auto set may fit and trigger on
 crosstalk. The switch also applies to auto set asked for by
@@ -244,7 +244,7 @@ the capture on the screen and opens a window with one card per input:
 Each card says how sure Identify is. An input that only picks up what is on the other
 one (spikes at its edges, under a fifth of the other's size at the inputs, after the
 probes) is called **No signal**, not noise or a pulse train; the switch of
-[crosstalk](#crosstalk-between-the-channels) in Preferences decides this too, and a
+[crosstalk](#crosstalk-between-the-channels) in Settings decides this too, and a
 clean signal of its own on that input (a sine, a clock, a bus) stays what it is. Where there is something to set, **Apply** sets
 the trigger (an edge on the right input, at the right level and slope; or a pulse-width
 trigger where one catches the thing better: a narrow pulse or a missing one in a pulse
@@ -253,7 +253,7 @@ decoder on with its settings. Nothing changes until you press it, and the ranges
 the timebase stay as they are. With one or two periods on the screen the answer is
 given, but with less certainty: widen the timebase for a surer one.
 
-**Preferences → Run and auto set → Auto set also identifies the signals** opens the
+**Settings → Run and auto set → Auto set also identifies the signals** opens the
 window by itself when auto set is done (off by default).
 
 Limits: a signal needs at least about four samples per bit or clock period to be named,

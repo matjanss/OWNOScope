@@ -75,12 +75,12 @@ reports are welcome in the [issue tracker](https://github.com/matjanss/OWNOScope
 | [Scrollback](features/history-testing.md#scrollback) | Reading without gaps checked with the test generator at 5, 20 and 200 ms/div and 1 s/div. Dragging the strip tried with simulated input only, and not run long enough to fill its memory with the scope |
 | [What the scrollback keeps](features/history-testing.md#what-is-kept) (everything, captures only, nothing) | Checked by automated tests (also that nothing is put on the timeline at all); the scrollback and roll bench cases passed with the scope keeping everything |
 | [Moving about the scrollback](features/history-testing.md#moving-about) with the keys (Shift+PgUp/PgDn, End, Home, Esc) | Checked by automated tests on the demo signal; not yet tried by hand |
-| [Parts of the window hidden](overview.md#showing-less) | The window checked by automated tests with every part hidden; the preferences page looked at in a picture |
+| [Parts of the window hidden](overview.md#showing-less) | The window checked by automated tests with every part hidden; the settings window looked at in a picture |
 | [The mouse wheel with Shift and Ctrl](overview.md#mouse) | Checked by automated tests with simulated wheel events; not yet with a real mouse or touchpad |
 | [Panels of the main window](features/display.md): one width, the × on each, the spectrum's numbers inside the graph | Checked by automated tests and seen in pictures with the demo signal; not yet tried on the scope |
 | [Always on top](overview.md#windows-of-their-own) | Checked by automated tests (the pin's switch). **Not seen working**: this computer runs Wayland, where it cannot work. Not tried on macOS, Windows or X11. The pin's place at the top right of a view's own window not yet looked at (pictures show the views inside the main window) |
 | [Run starting in Auto](features/triggers.md#basics) | Checked by automated tests (also switched off, and that Single is not affected); not yet tried by hand with the scope |
-| [The rail's strip and measurements icons](overview.md#showing-less) | Seen in a picture of the window; the switches are those of Preferences, checked by automated tests |
+| [The rail's strip and measurements icons](overview.md#showing-less) | Seen in a picture of the window; the switches are those of Settings, checked by automated tests |
 | ["% seen" in the status pill](overview.md#the-status-pill) | Checked by an automated test; with the scope and the strip hidden it read as the strip does (6.9 % at 200 µs/div). With the scrollback keeping nothing, not compared on the scope |
 | [Zooming the scrollback strip on a stretch](features/history-testing.md#scrollback) | Checked by automated tests; picking the stretch by dragging not yet tried by hand |
 | [Search over the scrollback](features/history-testing.md#search) | Checked by automated tests; not yet searched by hand over a long recording with the scope |

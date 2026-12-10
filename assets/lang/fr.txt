@@ -13,8 +13,8 @@
  % of the power
  % de la puissance
 
- (Preferences → Reconnect)
- (Préférences → Reconnecter)
+ (Settings → Reconnect)
+ (Réglages → Reconnecter)
 
 +Duty
 +Rapport
@@ -1388,8 +1388,8 @@ Mettez la sonde sur ×10, accrochez-la à la sortie de compensation de l'oscillo
 Sets where 0 V appears, for every range of both channels and wherever the trace is moved. It takes under a minute. The result is kept on this computer; nothing is written to the scope.
 Fixe où apparaît 0 V, pour chaque calibre des deux voies et toute position de la trace. Dure moins d'une minute. Le résultat reste sur cet ordinateur ; rien n'est écrit dans l'oscilloscope.
 
-Settings…
-Réglages…
+Settings
+Réglages
 
 Shift ↑ ↓
 Maj ↑ ↓
@@ -2260,8 +2260,8 @@ Nothing matches.
 Rien ne correspond.
 Run
 Marche
-Search the preferences
-Chercher dans les préférences
+Search the settings
+Chercher dans les réglages
 Size of the window
 Taille de la fenêtre
 Stop
@@ -2405,9 +2405,6 @@ Enregistreur
 Decoded list
 Liste décodée
 
-Preferences
-Préférences
-
 Ext/Multi
 Ext/Multi
 
@@ -2429,8 +2426,8 @@ OWNO Scope peut demander à GitHub, à chaque démarrage, si une version plus r�
 Nothing is downloaded or updated by the program. To get a new version, visit:
 Le programme ne télécharge et ne met rien à jour. Pour obtenir une nouvelle version, allez à :
 
-You can change this later under Preferences → About OWNO Scope.
-Modifiable plus tard sous Préférences → À propos d’OWNO Scope.
+You can change this later under Settings → About OWNO Scope.
+Modifiable plus tard sous Réglages → À propos d’OWNO Scope.
 
 Check at startup
 Rechercher au démarrage
@@ -3374,7 +3371,7 @@ jour
 ■ Annuler
 
 The top bar stays: its Settings button brings back what is hidden.
-La barre du haut reste : son bouton des préférences rend ce qui est masqué.
+La barre du haut reste : son bouton des réglages rend ce qui est masqué.
 
 The last 10 captures faintly behind the newest
 Les 10 dernières captures, estompées derrière la plus récente

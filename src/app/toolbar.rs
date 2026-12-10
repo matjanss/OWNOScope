@@ -61,7 +61,7 @@ impl OscApp {
                 self.identify_now();
             }
 
-            // From the right: help, preferences, tools, save, open; the status in
+            // From the right: help, settings, tools, save, open; the status in
             // what is left between them and the run controls.
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let help = icon_button(ui, pal, icons::QUESTION, tr("Help"), false);
@@ -70,7 +70,7 @@ impl OscApp {
                         self.menu_entry(ui, id);
                     }
                 });
-                if icon_button(ui, pal, icons::GEAR, tr("Settings…"), self.show_settings).clicked() {
+                if icon_button(ui, pal, icons::GEAR, tr("Settings"), self.show_settings).clicked() {
                     self.show_settings = !self.show_settings;
                 }
                 let tools = ui_kit::menu_text_button(ui, pal, tr("Tools"));
@@ -157,7 +157,7 @@ impl OscApp {
                 None => (pal.trigger, tr("Connecting to the scope…").into(), vec![], String::new()),
             },
             Status::NeedFirmware(_) => {
-                let hint = if self.firmware_dismissed { tr(" (Preferences → Reconnect)") } else { "" };
+                let hint = if self.firmware_dismissed { tr(" (Settings → Reconnect)") } else { "" };
                 (pal.trigger, fill(tr("Scope found — it needs its firmware{}"), &[&hint]), vec![], String::new())
             }
             Status::Searching | Status::Starting if self.st().source.scope_only() => {
@@ -280,7 +280,7 @@ mod tests {
         // Single is not Run.
         app.single();
         assert_eq!(app.st().trigger.mode, TrigMode::Single);
-        // Switched off in Preferences, Run keeps the mode it finds.
+        // Switched off in Settings, Run keeps the mode it finds.
         app.s.settings.running = false;
         app.s.run_in_auto = false;
         app.toggle_run();
