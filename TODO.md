@@ -13,16 +13,120 @@ what is still unverified. Such an item is ticked off, with that note.
 ## Next up
 Runs 43 to 67 are done (the layered rebuild of [ARCHITECTURE.md](ARCHITECTURE.md) up to
 phase 6, then auto ranging, long records, auto-identify, the jitter breakdown, the
-decoded log and the trigger hunt). Phase 7 of the architecture (more channels, lists
-from the device, wider samples) waits for a second scope. Before it (user, 2026-12-10):
-a few runs with additional functionality and probably many with smaller bug fixes, taken
-from the Backlog.
+decoded log and the trigger hunt). Next: **other scopes over the LAN** (asked for by
+the user, 2026-12-10): runs 68 and 69 for a first test, further makes, then the rest of
+phase 7 of the architecture (runs 70 to 73).
+The Backlog's other items can go between them; the user picks.
 
 **Discuss a run's items with the user before starting it** (user, 2026-12-04): "do the
 next run" starts with that discussion.
 
 Release numbering (user, 2026-12-09): a last-digit release (0.6.1) is an unstable
 development release; a minor release (0.6.0) is the "sort of stable and usable" one.
+
+## Other scopes over the LAN (proposed 2026-12-10, not yet agreed in detail)
+Users run [the scripts in tools/lanscope](tools/lanscope/README.md) and send their
+reports. **LAN only** at first: raw socket, VXI-11 and HiSLIP, no USBTMC. The order of
+the makes follows the reports that come in; the first one wanted is a Siglent SDS2104X.
+We have none of these scopes: a driver is written from the maker's programming guide
+and the recorded answers (nothing from other projects), and tried by its owner. None can
+be tried here: the Siglent SDS1204X-E named earlier (user, 2026-12-07) is not at hand
+(user, 2026-12-10); the user is looking for a LAN scope to try.
+
+Proposed shape (idea from chat, 2026-12-10): one SCPI scope driver, built like
+`mock_scpi.rs`, with a part per command set (Siglent's old, Siglent's new, Rigol, …); a
+bespoke `Scope` only for an instrument that speaks no SCPI.
+
+**The first connectivity and functionality test uses the app's interface as it is**
+(user, 2026-12-10): CH1 and CH2, today's lists, no new controls. What a scope does not
+have is refused with a message. Adapting the interface is the rest of phase 7.
+
+### Run 68: first contact and working at a distance
+- [ ] Read the reports: a table of make, model, firmware, open ports, transports that
+      answered and command set; fetch each maker's programming guide; fix what the
+      scripts got wrong (the PowerShell one has never been run)
+- [ ] Fix what real instruments show up in the SCPI client, VXI-11, HiSLIP and the LAN
+      search: none has met a real one
+- [ ] Finding and opening them: the raw ports other than 5025 (5555, 4000, 3000), and
+      what to do when a scope announces nothing (an address typed in, as now)
+- [ ] A log of the SCPI traffic to a file (a switch in the window and on the command
+      line), so that a tester can send what happened
+- [ ] A fake scope that answers from a report or log, for tests without the instrument
+- [ ] A second round for the testers, once the guides are read: what the reports cannot
+      show. A known signal (the probe compensation output) on CH1, then the settings and
+      a whole waveform, to check scaling, offset and trigger place. It sets things, so it
+      says so and puts them back
+
+### Run 69: the SCPI scope driver and the first make
+- [ ] The shared driver: claims by `*IDN?`, a table of capabilities per model, settings
+      to commands, read back as the scope rounded them, changes made on the scope itself,
+      the error queue where it has one
+- [ ] Capture: Run, Stop, Single, Force; a screen's worth of points (not the whole deep
+      memory) as a binary block, scaled to volts; edge trigger
+- [ ] The first command set (SDS2104X) behind the standard interface: CH1 and CH2, its
+      steps mapped to the nearest of the program's lists; tests on its recorded answers
+- [ ] A development release for the testers, with the manual's page on LAN scopes saying
+      what is untried
+
+### Further makes, as reports come in
+After run 69, behind the same standard interface. One command set a run, or two small
+ones, in the order the reports ask for:
+- [ ] Siglent's other command set (old or new, whichever run 69 did not do)
+- [ ] Rigol
+- [ ] Keysight / Agilent
+- [ ] Tektronix
+- [ ] Rohde & Schwarz / Hameg, LeCroy, others: only with a report from an owner
+
+Each with: recorded answers as tests, its auto set quirks, a development release for its
+owner, and a line in `docs/about.md` saying who tried what.
+
+### The rest of phase 7: runs 70 to 73
+The interface and the core adapting to what a scope has.
+
+#### Run 70: lists and controls from the scope
+- [ ] Volts per division, timebases, record length and offset limits from
+      `Capabilities` instead of the fixed lists (`VDIV`, `TDIV` in
+      `crates/core/src/settings.rs`); saved settings of one scope taken sensibly to another
+- [ ] Controls greyed or hidden by capability (gapless streaming, roll, peak detect,
+      multi port, calibration, firmware, trigger kinds); auto set and auto ranging with
+      the scope's own lists, switched off where the capture rate cannot carry them
+- [ ] SW: the OWNO Scope server reports its capabilities (asked for by the user,
+      2026-12-10, from a review of run 67). Today `crates/instruments/src/owno_scpi.rs`
+      assumes the VDS1022's (a fixed copy, and claims only `OWNO,Scope VDS1022,…`), so
+      another scope behind an OWNO Scope's server would not work. With a query for them
+      the driver becomes "whatever scope is behind that server", and a second scope
+      driver needs nothing new there
+
+#### Run 71: more than two channels, core and instruments
+- [ ] As many channels as `Capabilities` says (four first) in settings, setups, frames,
+      the engine, stores, analysis, trigger, math, decoders and files; saved settings and
+      captures of two channels still read; the recorded command lists and sessions
+      unchanged
+
+#### Run 72: more than two channels, window and other front ends
+- [ ] Inspector, screen, split panes, readings, colours, views, SCPI server, MCP,
+      command line, exports and report; translations; pictures of the window
+
+#### Run 73: deep records and finer converters
+- [ ] Fetching more than a screen's worth, where wanted, and how long it may take
+- [ ] Samples of more than 8 bits (SDS HD and X Plus, Rigol DHO) through timeline,
+      persistence and files
+- [ ] Deep memory, for the second scope (run 63, 2026-12-07; the second scope will
+      show how deep records really are): keep the codes on `Frame` and convert to volts
+      where needed, **for memory**, not speed (the conversion is 48 ms of a 10M capture).
+      Today `values()` (`crates/core/src/acquisition/engine.rs`) turns the whole record
+      into `Frame.ch: [Option<Vec<f32>>; 2]`: 80 MB for two channels of 10M against 40 MB
+      of codes, for every capture kept. `Samples { raw: Vec<i16>, volts_per_step,
+      volts_at_zero }` (`crates/instruments/src/scope.rs`) is already generic: keep it and
+      the scale on `Frame`, with a `Frame::volts_in(c, range)` for those that need volts.
+      Touches every consumer: a run of its own. With it, if records reach several million
+      points: buffers used again from a small pool (a fresh 10M conversion is 48 ms, 9 ms
+      into a reused buffer). Ideas read in scopehal's `AcceleratorBuffer` and
+      `WaveformPool` and in OOS's `codes.rs`/`columns.rs`
+- [ ] Deep memory, for the second scope (user, 2026-12-08: wait for it): move `analyze`
+      out of the window's thread (`OscApp::analyze`, `src/app/mod.rs`) if records are
+      long enough to matter: after run 64 it takes 0.2 ms at 5,000 samples, 40 ms at 1M
+      and 0.4 s at 10M
 
 ## Backlog
 Not in a run; the user picks from here (2026-12-04). Highest priority first, as agreed
@@ -68,63 +172,6 @@ so far. Tags: **SW** = software only · **USB** = needs protocol work first.
       band and pick out peaks in a busy view: zoomed in to say 1 MHz where the timebase
       allows 10 MHz, the 1 MHz shown can be dragged anywhere within the 10 MHz. Priority
       not yet given
-- [ ] Deep memory, for the second scope (run 63, 2026-12-07; the second scope will
-      show how deep records really are): keep the codes on `Frame` and convert to volts
-      where needed, **for memory**, not speed (the conversion is 48 ms of a 10M capture).
-      Today `values()` (`crates/core/src/acquisition/engine.rs`) turns the whole record
-      into `Frame.ch: [Option<Vec<f32>>; 2]`: 80 MB for two channels of 10M against 40 MB
-      of codes, for every capture kept. `Samples { raw: Vec<i16>, volts_per_step,
-      volts_at_zero }` (`crates/instruments/src/scope.rs`) is already generic: keep it and
-      the scale on `Frame`, with a `Frame::volts_in(c, range)` for those that need volts.
-      Touches every consumer: a run of its own. With it, if records reach several million
-      points: buffers used again from a small pool (a fresh 10M conversion is 48 ms, 9 ms
-      into a reused buffer). Ideas read in scopehal's `AcceleratorBuffer` and
-      `WaveformPool` and in OOS's `codes.rs`/`columns.rs`
-- [ ] Deep memory, for the second scope (user, 2026-12-08: wait for it): move `analyze`
-      out of the window's thread (`OscApp::analyze`, `src/app/mod.rs`) if records are
-      long enough to matter: after run 64 it takes 0.2 ms at 5,000 samples, 40 ms at 1M
-      and 0.4 s at 10M
-- [ ] **The second scope: Siglent SDS1204X-E** (named by the user, 2026-12-07; reversed
-      the earlier decision of 2026-12-01 not to support other makes; waits until it is
-      plugged in). 4 channels, 200 MHz, 8 bits, LAN and USB (USBTMC). Needs its exact
-      `*IDN?` answer and Siglent's programming guide for its firmware (the driver is
-      written from that guide and recorded answers, nothing from other projects). Steps:
-      1. First contact: `--list-devices --network`, `--scpi-query <ip> "*IDN?"`, or
-         USBTMC (the kernel's `usbtmc` driver detached): the first real test of the SCPI
-         client, VXI-11/HiSLIP, the LAN search and USBTMC; expect fixes
-      2. Driver (`crates/instruments`, like `mock_scpi.rs`): claims it by `*IDN?`; its
-         capabilities; settings to its commands (`C1:VDIV`, `TDIV`, trigger); Run, Stop,
-         Single, Force; reading a screen's worth of points (not the whole deep memory) as
-         a binary block, scaled from V/div and offset; tests on recorded answers
-      3. A first working version within today's limits: CH1 and CH2, the fixed lists
-         mapped to the nearest of its 1-2-5 steps
-      4. Phase 7 as this scope needs it: four channels (settings, frames, core,
-         inspector, readings, colours, math, decoders, exports, SCPI server, MCP);
-         controls greyed by capability (no gapless streaming, multi port, calibration or
-         firmware); a capture rate of a few a second over LAN; its own auto set or ours
-         with its lists
-      5. Bench cases with the test generator on its inputs; facts in CLAUDE.md, the
-         manual; a small table of channels × memory depth → waveforms a second measured
-         on the real instrument (a habit from scopehal's driver docs)
-- [ ] SW: the OWNO Scope server reports its capabilities (asked for by the user,
-      2026-12-10, from a review of run 67). Today `crates/instruments/src/owno_scpi.rs`
-      assumes the VDS1022's (a fixed copy, and claims only `OWNO,Scope VDS1022,…`), so
-      another scope behind an OWNO Scope's server would not work. With a query for them
-      the driver becomes "whatever scope is behind that server", and a second scope
-      driver needs nothing new there
-- [ ] **Driver architecture: default to SCPI, drop to a bespoke driver only when
-      needed** (idea from chat, 2026-12-10; first glance only — still to discuss and
-      finalize with the user before building). Proposed shape for the `Scope` trait as
-      more vendors are added, beyond the Siglent above: SCPI over LAN (VXI-11/HiSLIP/raw
-      socket) as the default for a new instrument, since it needs no USB code and no
-      Windows driver step at all; SCPI over USBTMC (`usbtmc.rs`) as the fallback for
-      USB-only instruments, paying the WinUSB/Zadig driver-replacement cost per VID/PID
-      that the VDS1022 driver already pays on Windows; a fully bespoke `Scope`
-      implementation (like `owon_vds.rs`) as the exception, kept only for instruments that
-      speak neither SCPI dialect over either transport. Still open: whether USBTMC should
-      stay this project's own implementation in every case, or fall back to the `visa`
-      transport item below on Windows for instruments whose vendor driver won't yield to
-      WinUSB
 - [ ] Probe compensation another way, as an option (asked for by the user, 2026-12-07):
       from the phase relations of the odd harmonics of the 1 kHz square (the user's note:
       "Ik denk dat de probe afregel software naar de fase verhoudingen kijkt van de

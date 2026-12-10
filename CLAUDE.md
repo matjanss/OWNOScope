@@ -448,8 +448,8 @@ stand-in C compiler: a script that creates the `-o` file, given in
 
 ## Working through the list
 The user is on a Pro plan and clears the session between runs to save usage.
-"Do the next run" (or "the next items") means the items of the Backlog in TODO.md that
-the user picks (no run is planned in advance since run 66):
+"Do the next run" (or "the next items") means the next run planned in TODO.md (68 on:
+other scopes over the LAN), or the items of its Backlog that the user picks:
 - build only that run's items, one after the other, with tests; no subagents unless asked
 - run the checks above; try it on the scope if it is plugged in
 - do not wait for the user: build and try what the present wiring allows, and put what
