@@ -79,10 +79,9 @@ bar's actions (Run, Single, Auto set, Identify) get entries too.
       levels, to its scale (user, 2026-12-10)
 - [ ] The Settings section **Parts of the window** goes (user, 2026-12-11): the switches
       for the settings panel and the tool icons move to **Appearance** (the **Look** tab of
-      run 71); those for the measurements and the scrollback strip are removed. To settle
-      at the start: with those two gone, only the × on each panel and the rail's icons
-      show and hide them, and a rail of your own may lack the icons (put them in the
-      Tools menu?)
+      run 71); those for the measurements and the scrollback strip are removed, and both get
+      a switch in the **Tools** menu instead, so that they can be brought back whatever is
+      on the rail (user, 2026-12-11)
 - [ ] Tests, manual page
 
 ## Other scopes over the LAN (proposed 2026-12-10, not yet agreed in detail)
