@@ -1,8 +1,9 @@
 # Architecture: front ends, core and instruments
 
-**Status: plan, agreed with the user on 2026-12-06. Phase 0 (run 43) and phase 1 (run 44) done on 2026-12-06; phase 2 (run 45) done and reviewed on 2026-12-06; phases 3 and 4 (runs 46 to 50) and phase 5 (runs 51 and 52: the core API, the core crate) done on 2026-12-06; phase 6 (runs 53 to 57: SCPI transports, network instruments) done on 2026-12-07.** The work is runs 43
-to 57 in [TODO.md](TODO.md); this file says what they build towards and why. The
-decisions taken are listed at the end.
+**Status: plan, agreed with the user on 2026-12-06. Phase 0 (run 43) and phase 1 (run 44) done on 2026-12-06; phase 2 (run 45) done and reviewed on 2026-12-06; phases 3 and 4 (runs 46 to 50) and phase 5 (runs 51 and 52: the core API, the core crate) done on 2026-12-06; phase 6 (runs 53 to 57: SCPI transports, network instruments) done on 2026-12-07.** The work was runs 43
+to 57, recorded in [DONE.md](DONE.md); this file says what they built towards and why.
+Phase 7 is still to come ([TODO.md](TODO.md)). The decisions taken are listed at the
+end.
 
 ## Goal
 
@@ -277,9 +278,10 @@ pub trait MessageLink: Send { /* messages with an end: raw socket, USBTMC, VXI-1
 After run 52 the structure is the one drawn above, with one real device; that is the
 place to stop and decide on phase 6.
 
-All of it is done on the branch `multi`: each run on its own branch from `multi`,
-merged back into `multi`. `main` stays the VDS1022-only program and takes `multi` only
-when the user decides; if the work fails, `multi` is thrown away.
+Phases 0 to 6 were done on the branch `multi`, kept apart so that it could be thrown
+away if the work failed: each run on its own branch from `multi`, merged back into it.
+The user had `multi` merged into `main` on 2026-12-07, ahead of release 0.6.0. Runs
+now start from `main` and are merged into it; `multi` is not used any more.
 
 Every run ends with a working program and a commit. The command lists must stay
 identical from run 43 on, and so must what the replay tests on the fake clock get out
