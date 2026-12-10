@@ -11,7 +11,8 @@ What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
       computer. Also fixed on the way: a scope without roll mode was asked for it at
       slow timebases, and settings changed on a scope that is reached by SCPI were never
       read back by the core (`Scope::refresh` was not called). Not tried with the real
-      scope on the server (the user's window held it)
+      scope on the server then (the user's window held it); the user found it working with
+      the scope later the same day
 - [x] **FFT on a Math trace**: Math as a third source of the spectrum and spectrogram.
       Discussed 2026-12-10: THD, SNR, SINAD and SFDR for it; no ENOB, share of the range
       or 8-bit limit line

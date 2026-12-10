@@ -106,6 +106,12 @@ so far. Tags: **SW** = software only · **USB** = needs protocol work first.
       5. Bench cases with the test generator on its inputs; facts in CLAUDE.md, the
          manual; a small table of channels × memory depth → waveforms a second measured
          on the real instrument (a habit from scopehal's driver docs)
+- [ ] SW: the OWNO Scope server reports its capabilities (asked for by the user,
+      2026-12-10, from a review of run 67). Today `crates/instruments/src/owno_scpi.rs`
+      assumes the VDS1022's (a fixed copy, and claims only `OWNO,Scope VDS1022,…`), so
+      another scope behind an OWNO Scope's server would not work. With a query for them
+      the driver becomes "whatever scope is behind that server", and a second scope
+      driver needs nothing new there
 - [ ] Probe compensation another way, as an option (asked for by the user, 2026-12-07):
       from the phase relations of the odd harmonics of the 1 kHz square (the user's note:
       "Ik denk dat de probe afregel software naar de fase verhoudingen kijkt van de

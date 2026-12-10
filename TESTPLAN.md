@@ -562,7 +562,8 @@ not wait for it.
 Done here: both in the automated tests; one program driving a second one's demo signal
 over TCP, here and from an Ubuntu 26.04 test machine (a trigger level set from it showed
 on the server); the client's window connected at 39 captures a second.
-- [ ] With the real scope: close every OWNO Scope window, run
+- [x] With the real scope on the server: it works (by the user, 2026-12-10; which of the
+      settings below were tried was not said). The steps: close every OWNO Scope window, run
       `ownoscope --scpi 5025 --allow-network` on the computer with the scope, and type
       its address into the source box on a second computer. Try ranges, timebase (also
       500 ms/div), trigger types, Single, Force, inversion and probe on each side, and
