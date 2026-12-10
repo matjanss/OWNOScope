@@ -562,8 +562,8 @@ not wait for it.
 ## Your tests
 
 ### Run 71 (2026-12-11): an icon rail of your own
-On branch `feature/run71`; merged only after you have tried it. Close other OWNO Scope
-windows first. No scope was plugged in: seen here with the demo signal, in pictures and
+The user had it merged (2026-12-11); which of these were tried was not said. Close other
+OWNO Scope windows first. No scope was plugged in: seen here with the demo signal, in pictures and
 automated tests.
 - [ ] **Settings → Appearance → Icon rail**: drag entries up and down (also past the
       bottom of the list: does it scroll along?), the arrows, **×**, **+**, a separator,

@@ -3,6 +3,22 @@
 Finished runs and items, moved here from [TODO.md](TODO.md), which explains the tags.
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 
+## Run 71 (2026-12-11, branch `feature/run71`; merged at the user's word)
+An icon rail of your own.
+- [x] Settings > Appearance has two tabs, **Look** and **Icon rail**: add and remove
+      shortcuts, drag them or move them with arrows, **Standard rail**; part of the layout
+- [x] One table of everything that can have a shortcut (`src/app/shortcuts.rs`), used by
+      the rail, the tab and the Tools, Open, Save and Help menus; the top bar's actions
+      and the Help items too; separators are entries; one **Export** entry
+- [x] The Tools menu in groups by what the tools are for, names without "…"
+- [x] A gear for the program's settings; an own icon for each tool
+- [x] "Preferences" is now called "Settings"
+- [x] The readout at the pointer is switched in the screen settings popup only
+- [x] Manual page; the overview, spectrum, zoom and icon-rail pictures
+
+Seen in tests and pictures of the demo signal, not on the scope; which of "Your tests"
+the user went through was not said.
+
 ## Run 70 (2026-12-10, branch `feature/run70`; merged as the user found it)
 Panels that look alike.
 - [x] Each graph is its own rounded panel (the graph is the panel, no box around it);

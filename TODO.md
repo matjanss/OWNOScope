@@ -26,8 +26,8 @@ Release numbering (user, 2026-12-09): a last-digit release (0.6.1) is an unstabl
 development release; a minor release (0.6.0) is the "sort of stable and usable" one.
 
 ## Tidying the interface: runs 68 to 72
-Runs 68 (every setting in one place), 69 (the right panel) and 70 (panels that look
-alike) are done and merged ([DONE.md](DONE.md)).
+Runs 68 (every setting in one place), 69 (the right panel), 70 (panels that look
+alike) and 71 (an icon rail of your own) are done and merged ([DONE.md](DONE.md)).
 The interface is getting messy and is to be restructured (user, 2026-12-10). The rules,
 which also go into "UI standard" in CLAUDE.md:
 
@@ -40,33 +40,6 @@ Left over from run 70:
 - [ ] Retake the manual's pictures that need the scope, with `tools/docshots.py` (scope
       and generator): only the overview, zoom, spectrum and icon-rail ones show the new
       panels and the gear of run 71
-
-### Run 71: an icon rail of your own
-- [x] Preferences > Appearance gets two tabs, **Look** and **Icon rail** (user's choice,
-      2026-12-10). In the second: add and remove shortcuts, put them in order, back to
-      the standard rail; saved with the settings
-- [x] Everything that can have a shortcut in one table (icon, name, hint, action), used
-      by the rail, the tab and the Tools menu: today's views and tool windows, every
-      part of the window that can be hidden (the readout at the pointer too), the
-      Preferences window, every item of the Open (File) menu and of the Save menu (the
-      user's list, 2026-12-10), Self-test and Calibration; a fitting icon for each
-- [x] The Tools menu in logical groups (user, 2026-12-10: Claude chooses them), and no
-      "…" after the name of a view, window or feature there (translations too)
-- [x] Icons (user, 2026-12-10): a gear for the program's settings (today the same sliders
-      as the graphs' corner icons); an own icon for each tool (Mask test and Trigger hunt
-      share the target, Decoded log and Measurements the table)
-- [x] One name, "Settings", for the window called "Preferences" and its button
-      "Settings…" (user, 2026-12-10): window, manual and translations
-- [x] **Readout at the pointer** (user, 2026-12-10): its switch moves from the settings to
-      the popup of the scope graph's corner icon (screen settings), and is changed only
-      there (a rail shortcut is not a second place)
-- [x] Manual page and pictures
-
-Built on branch `feature/run71`, **not merged until the user has tried it**. Settled with
-the user (2026-12-10): separators are entries that are placed like the rest; the Help
-menu's items and the top bar's actions have entries too; the tab has two lists, with
-dragging and arrow buttons; the rail is part of the layout; one **Export** entry, which
-opens the list of formats.
 
 ### Run 72: movable text on the graphs
 - [ ] Every box of text on a graph that can be switched on and off, of any colour, can be
