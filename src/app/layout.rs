@@ -35,6 +35,9 @@ impl Default for Parts {
 pub(super) struct PanelState {
     /// The channel whose settings are open.
     pub channel: usize,
+    /// The Timebase and Trigger cards as one line.
+    pub timebase_folded: bool,
+    pub trigger_folded: bool,
 }
 
 impl Parts {

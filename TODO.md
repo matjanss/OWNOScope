@@ -42,7 +42,7 @@ Four cards, with four channels and a signal generator to come, do not fit (user,
 - [x] One **Channels** card, a row per channel (switch, number, V/div, coupling, "…"),
       only the selected one opened (probe, filter, position). Built for four rows, two
       shown now
-- [ ] The Timebase and Trigger cards fold to one line that still says how they stand
+- [x] The Timebase and Trigger cards fold to one line that still says how they stand
       ("200 µs · 2.5 MS/s", "CH1 ↑ 1.60 V · Auto"); the generator's card will too, when
       it comes
 - [ ] Cursors and math move out of the panel into a corner icon of the scope graph (a
