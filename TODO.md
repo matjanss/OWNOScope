@@ -70,7 +70,7 @@ which also go into "UI standard" in CLAUDE.md:
       sit on the wrong side of the second rule (seen: source and window are shared by
       the spectrum's popup and the spectrogram; "Calibration…" is in Tools and in
       Preferences > Scope connection); show the user the list before changing those
-- [ ] Settings inside view windows (user, 2026-12-10): in the Spectrogram only Flat/3D
+- [x] Settings inside view windows (user, 2026-12-10): in the Spectrogram only Flat/3D
       and the channel stay above the picture, the rest moves into its corner popup. The
       other view windows get the same check: show the user what would stay in each
 - [ ] A test that holds the rule where it can; manual pages and pictures

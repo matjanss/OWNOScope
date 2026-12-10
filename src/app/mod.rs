@@ -3776,6 +3776,11 @@ mod tests {
             for which in corner::Corner::ALL {
                 for on in [false, true] {
                     (app.s.dpo, app.s.xy_phosphor, app.s.fft_linear) = (on, on, on);
+                    app.spectrogram.within = on;
+                    // Bode's popup with the most rows: a sweep, a second level among them.
+                    app.s.bode.source = if on { bode_window::Source::Sweep } else { bode_window::Source::Captures };
+                    app.s.bode.sine = on;
+                    app.s.bode.bands = vec![crate::stimulus::Band { from: 1000.0, level: 1.0 }];
                     let mut width = 0.0;
                     for _ in 0..3 {
                         let screen = Rect::from_min_size(Pos2::ZERO, vec2(600.0, 2000.0));

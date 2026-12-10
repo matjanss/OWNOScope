@@ -3479,3 +3479,6 @@ Lignes
 
 Segment
 Segment
+
+Bode settings
+Réglages de Bode

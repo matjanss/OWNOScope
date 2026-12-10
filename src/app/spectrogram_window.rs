@@ -18,7 +18,7 @@ type MadeWith = (analysis::Comparable, (usize, Option<MathOp>), Window, bool, us
 
 pub(super) struct Spectrogram {
     /// Of the capture on screen instead of over captures.
-    within: bool,
+    pub(super) within: bool,
     segment: usize,
     /// How far down from the strongest the colours reach, in dB.
     range: f64,
@@ -98,7 +98,7 @@ struct Solid {
     axis: Axis,
     top: u64,
     range: u64,
-    within: bool,
+    pub(super) within: bool,
     colours: Scheme,
     style: Style,
     view: View,

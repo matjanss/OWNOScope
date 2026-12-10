@@ -24,11 +24,13 @@ pub(super) enum Corner {
     Zoom,
     Spectrogram,
     Scrollback,
+    Bode,
 }
 
 impl Corner {
-    pub(super) const ALL: [Corner; 7] = [
+    pub(super) const ALL: [Corner; 8] = [
         Corner::Scrollback,
+        Corner::Bode,
         Corner::Screen,
         Corner::References,
         Corner::Spectrum,
@@ -47,6 +49,7 @@ impl Corner {
             Corner::Zoom => "zoom",
             Corner::Spectrogram => "spectrogram",
             Corner::Scrollback => "scrollback",
+            Corner::Bode => "bode",
         }
     }
 
@@ -70,6 +73,7 @@ impl Corner {
             Corner::Zoom => tr("Zoom settings"),
             Corner::Spectrogram => tr("Spectrogram settings"),
             Corner::Scrollback => tr("Scrollback settings"),
+            Corner::Bode => tr("Bode settings"),
         }
     }
 
@@ -139,6 +143,7 @@ impl OscApp {
             Corner::Zoom => self.zoom_rows(ui),
             Corner::Spectrogram => self.spectrogram_rows(ui),
             Corner::Scrollback => self.scrollback_rows(ui),
+            Corner::Bode => self.bode_rows(ui),
         }
     }
 }

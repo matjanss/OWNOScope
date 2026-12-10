@@ -3479,3 +3479,6 @@ Zeilen
 
 Segment
 Abschnitt
+
+Bode settings
+Bode-Einstellungen
