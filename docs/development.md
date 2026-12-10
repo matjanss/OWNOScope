@@ -385,6 +385,12 @@ core channel's port under its own number (`ss -tlnp` in the machine), as the por
 mapper names it: `hostfwd_add tcp:127.0.0.1:1111-:111`,
 `hostfwd_add tcp:127.0.0.1:40813-:40813`, then `scpi:vxi11:127.0.0.1:1111:inst0`.
 
+`tools/lanscope/` has `scope-info.sh` and `scope-info.ps1`, initial scripts that a user
+with a scope we do not have runs to gather what a driver needs into a text file: the LAN
+search, `*IDN?` over each transport, and the answers to queries of the larger makers'
+command sets. They need only release 0.6.2 and the system's tools; see
+[their README](../tools/lanscope/README.md). The PowerShell one has not been run yet.
+
 ## The core's API
 
 Since run 51 the front ends (the window, the SCPI server, MCP, the headless commands,
