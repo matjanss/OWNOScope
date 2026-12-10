@@ -3400,7 +3400,7 @@ mod tests {
             for _ in 0..3 {
                 let screen = Rect::from_min_size(Pos2::ZERO, vec2(ROOM, 1600.0));
                 let input = egui::RawInput { screen_rect: Some(screen), ..Default::default() };
-                let mut output = ctx.run_ui(input, |ui| width = app.inspector(ui));
+                let mut output = ctx.run_ui(input, |ui| width = app.inspector(ui).x);
                 output.textures_delta.clear();
             }
             assert!(width <= ROOM + 0.5, "{what}: {width} points wide");
@@ -3450,6 +3450,50 @@ mod tests {
             }
             app.s.protocol = Protocol::Uart;
             app.soft_on = false;
+        }
+        // The other channel open, and the cards folded to their lines.
+        for language in [Language::English, Language::German, Language::French] {
+            app.s.language = language;
+            crate::lang::choose(language);
+            app.s.panel.channel = 1;
+            widest(&mut app, &format!("{language:?} second channel"));
+            (app.s.panel.timebase_folded, app.s.panel.trigger_folded) = (true, true);
+            for kind in [TrigKind::Edge, TrigKind::Pulse, TrigKind::Slope, TrigKind::Video] {
+                app.s.settings.trigger.kind = kind;
+                widest(&mut app, &format!("{language:?} folded {kind:?}"));
+            }
+            app.s.settings.trigger.kind = TrigKind::Edge;
+            (app.s.panel.timebase_folded, app.s.panel.trigger_folded) = (false, false);
+        }
+        crate::lang::choose(Language::English);
+        app.close();
+    }
+
+    /// The panel needs no scrolling in a window of 1360 by 820, which leaves it some
+    /// 770 points under the top bar.
+    #[test]
+    fn the_panel_fits_the_window() {
+        use crate::lang::Language;
+        const ROOM: egui::Vec2 = vec2(320.0, 770.0);
+        let ctx = egui::Context::default();
+        let mut s = Saved::default();
+        s.settings.source = SourcePref::Demo;
+        let mut app = OscApp::build(&ctx, s, None);
+        draw_until(&mut app, &ctx, "a capture", |a| a.frame.is_some());
+        for language in [Language::English, Language::German, Language::French] {
+            app.s.language = language;
+            crate::lang::choose(language);
+            for kind in [TrigKind::Edge, TrigKind::Pulse, TrigKind::Slope] {
+                app.s.settings.trigger.kind = kind;
+                let mut height = 0.0;
+                for _ in 0..3 {
+                    let screen = Rect::from_min_size(Pos2::ZERO, ROOM);
+                    let input = egui::RawInput { screen_rect: Some(screen), ..Default::default() };
+                    let mut output = ctx.run_ui(input, |ui| height = app.inspector(ui).y);
+                    output.textures_delta.clear();
+                }
+                assert!(height <= ROOM.y, "{language:?} {kind:?}: {height} points high");
+            }
         }
         crate::lang::choose(Language::English);
         app.close();

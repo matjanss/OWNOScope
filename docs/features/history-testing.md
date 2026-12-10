@@ -206,7 +206,7 @@ marked on the screen; step through them with N and Shift N. Up to 10 000 are lis
 
 To find the next write to address 0x50, or every byte with a parity error:
 
-1. Set up the decoder under **Decode** in the side panel (protocol, channels, bit rate,
+1. Set up the decoder in **Serial decode** (the **01/10** button on the screen; **Decode settings** leads there) (protocol, channels, bit rate,
    thresholds), and see that it reads the signal.
 2. In Search choose **Decoded frame**; it names the decoder in use, with **Decode
    settings** to change it. Then choose the **field** and its value in

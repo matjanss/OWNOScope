@@ -19,18 +19,19 @@ readings are then wrong and are left out of the statistics.
 
 ## Channel settings
 
-Each channel has its own card in the inspector (**CH1**, **CH2**). A channel that is off
-keeps its card, greyed.
+Each channel has a row in the **Channels** card of the inspector (**1**, **2**); click its
+number to open the rest of its settings under it. A channel that is off keeps its row,
+greyed.
 
 | Setting | What it does |
 | --- | --- |
 | Channel on | Switches the channel off altogether, in the scope too. With one channel off, captures come about a third faster; the highest sample rate stays 100 MS/s. Keys 1 and 2 |
-| Name | Behind the card's dots. Shown on the screen and saved with captures and setups |
+| Name | Behind the row's dots. Shown on the screen and saved with captures and setups |
 | Volts/div | 5 mV to 5 V per division at the input; the probe ratio multiplies this |
 | Auto | The button beside volts/div: lets the range [follow the signal](#following-the-signal) |
 | Coupling | **DC** shows the whole signal. **AC** removes the steady part, to look closely at ripple on a high level. **GND** shows where 0 V is. The VDS1022 cannot ground its inputs, so for GND the program draws the zero line itself (as OWON's program does): it does not show an error of the scope's own zero |
 | Pos | Moves the 0 V line up or down; you can also drag the marker left of the screen. **0** beside the value centres it |
-| Invert | Behind the card's dots, as are Name, Shows and Correction. Shows the signal upside down. The trigger, readings, math and export all follow |
+| Invert | Behind the row's dots, as are Name, Shows and Correction. Shows the signal upside down. The trigger, readings, math and export all follow |
 | Probe | The attenuation of the probe: ×1, ×10 and other common ratios from the list, or any from ×0.001 to ×100000: click the box and type it (Enter takes it, Escape does not), or pick one from the list behind its arrow |
 | Shows | Volts, or [amps](#measuring-current) |
 | Filter | A [software filter](#software-filter): its kind (**LP** low-pass, **HP** high-pass, **BP** band-pass, **BS** band-stop) and beside it the cut-off, which works like the probe's box: type it (such as 3k) or pick one. A band has its upper end on a second line, **To** |
@@ -266,7 +267,7 @@ Unlike auto set, which runs once, these keep looking while the scope runs.
 
 ### Auto range
 
-**Auto** on each channel's card changes that channel's volts/div. It leaves the timebase
+**Auto**, in each open channel, changes that channel's volts/div. It leaves the timebase
 alone.
 
 Sizes are in divisions of the screen's eight, from the signal's lowest to its highest

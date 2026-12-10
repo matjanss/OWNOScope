@@ -82,8 +82,8 @@ For recording over hours, use the [logger](recording.md#slow-logger).
 
 ![Time cursors: the distance and its reciprocal frequency are written at the bottom.](../images/cursors.png)
 
-Cursors are two lines you place yourself. Choose them in **Math & cursors**, or cycle
-with the C key.
+Cursors are two lines you place yourself. Choose them in **Math & cursors** (the **ƒ**
+button in the screen's top left corner), or cycle with the C key.
 
 - **Time** cursors are vertical: they read two times, the difference between them and
   its inverse (the frequency of one period that long).
@@ -138,8 +138,8 @@ over the captures of the **gate** time (0.1 to 100 s).
 
 ![CH1 minus CH2 as a math trace (pink).](../images/math.png)
 
-A third trace computed from the channels. Choose it under **Math & cursors** → **Math
-trace**: CH1 + CH2, CH1 − CH2, CH1 × CH2, CH1 ÷ CH2, inverted CH1 or CH2, or a formula.
+A third trace computed from the channels. Choose it under **Math & cursors** (**ƒ**) →
+**Math trace**: CH1 + CH2, CH1 − CH2, CH1 × CH2, CH1 ÷ CH2, inverted CH1 or CH2, or a formula.
 It has its own readings, statistics and level cursors.
 
 Typical uses:

@@ -119,7 +119,7 @@ as it was before a probe, cable or adapter changed it.
 1. Measure a Bode plot with CH1 on the signal itself and CH2 behind the probe or cable,
    over the frequencies that matter.
 2. Press "Correct CH2 by this" (or CH1) for the channel the probe or cable will be used
-   on. Or save the CSV, and later "Load…" it next to **Correction**, behind the dots of the channel card.
+   on. Or save the CSV, and later "Load…" it next to **Correction**, behind the dots of the channel's row.
 3. "Off" forgets it.
 
 - The gain at the lowest frequency measured counts as right: setting the probe ratio is

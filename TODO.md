@@ -36,6 +36,9 @@ which also go into "UI standard" in CLAUDE.md:
   looks, or steers that feature, goes in the popup of its corner icon
 
 ### Run 69: the right panel
+**Built, waiting for the user to try it** (branch `feature/run69`, not merged; what to
+try: "Your tests" in TESTPLAN.md). Merge with `--no-ff` once agreed, then move to DONE.md.
+
 Four cards, with four channels and a signal generator to come, do not fit (user,
 2026-12-10; agreed the same day).
 
@@ -54,7 +57,7 @@ Four cards, with four channels and a signal generator to come, do not fit (user,
       trigger and in Search does nothing when Decode is switched off. The user's
       suggestion: the button folds the panel open and switches Decode on (once decoding
       has moved to its corner icon: opens that popup and switches Decode on)
-- [ ] Tests (nothing widens the panel; it fits a 1360×820 window), manual and pictures
+- [x] Tests (nothing widens the panel; it fits a 1360×820 window), manual and pictures
 
 - [x] A collapse arrow on the panel's edge hides and brings back the whole panel (agreed
       at the start of the run)

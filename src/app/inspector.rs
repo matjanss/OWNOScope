@@ -222,8 +222,8 @@ impl OscApp {
     }
 
     /// A card each for the channels, the timebase and the trigger.
-    /// Returns how wide its content came out.
-    pub(super) fn inspector(&mut self, ui: &mut Ui) -> f32 {
+    /// Returns the size its content came out.
+    pub(super) fn inspector(&mut self, ui: &mut Ui) -> egui::Vec2 {
         let shown = egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             // Content wider than the panel overflows instead of widening the panel.
             ui.set_max_width(ui.available_width());
@@ -233,7 +233,7 @@ impl OscApp {
             self.trigger_box(ui);
             self.capture_status(ui);
         });
-        shown.content_size.x
+        shown.content_size
     }
 
     /// What is being recorded or tested at the moment.

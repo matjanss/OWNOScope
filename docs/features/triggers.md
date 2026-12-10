@@ -154,8 +154,9 @@ The tab says how many it looked at and kept.
 To use one: choose what to **look for**, set its levels or values ("From signal" fills
 in levels from what is on screen), and switch on "Keep only the captures that match".
 For a zone, press "Draw a zone" and drag over the screen. For a protocol trigger, choose
-the protocol and set its channels, bit rate and thresholds under "Serial decode" first;
-the trigger names the decoder in use, and **Decode settings** beside it goes there.
+the protocol and set its channels, bit rate and thresholds in **Serial decode** first;
+the trigger names the decoder in use, and **Decode settings** beside it opens that window
+and switches **Decode** on.
 The zones stay on the screen while the Software tab is open or the software trigger on.
 
 - Only what is on screen is looked at; what matched is marked there.

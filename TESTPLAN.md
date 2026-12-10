@@ -560,6 +560,22 @@ not wait for it.
 
 ## Your tests
 
+### Run 69 (2026-12-10): the right panel — try it before it is merged
+On branch `feature/run69`, not merged. Built and tried in tests, with the demo signal and
+in the manual's pictures on the scope; nobody has clicked through it yet. Run
+`cargo build --release` on that branch and close other OWNO Scope windows first.
+- [ ] Channels card: open channel 2 and back; switch a channel off and on; the wheel over
+      V/div; probe, filter, position and **Auto** in the opened part; the **…** menu
+- [ ] Fold Timebase and Trigger; are the lines enough? Still folded after a restart
+- [ ] **ƒ** and **01/10** on the screen: open both, drag them aside, set thresholds and
+      cursors while watching; **×** and the icon close; the place is kept after a restart;
+      the icons are lit while math, cursors or Decode are on
+- [ ] Switch Decode off, then **Decode settings** in the software trigger and in Search
+      (from the Search window the main window should come to the front: Wayland may not
+      allow that)
+- [ ] The arrow on the panel's edge, both ways; dragging the edge still resizes
+- [ ] A window as small as 900×560, and the German or French interface
+
 ### Run 68 (2026-12-10): every setting in one place
 The user found the run OK and had it merged (2026-12-10); which of these were tried was
 not said. Close other OWNO Scope windows first.
