@@ -74,8 +74,8 @@ V/div or time/div control, or over the trigger level, to change it.
 **Preferences → Parts of the window** hides parts of the window to
 give the screen more room: the settings panel (inspector), the tool icons, the
 measurements, the scrollback strip and the readout at the mouse pointer. The film strip
-and table icons in the tool rail show and hide the scrollback strip and the measurements,
-and the arrow on the inspector's edge the inspector. The top bar
+and table icons in the tool rail show and hide the scrollback strip and the measurements
+(each also closes with the × in the top right corner of its panel), and the arrow on the inspector's edge the inspector. The top bar
 always stays, so its **Preferences** button brings them back; the keyboard
 shortcuts work with the parts hidden. Hiding the scrollback strip does not stop the
 scrollback: it keeps what [it is set to](features/history-testing.md#scrollback), and

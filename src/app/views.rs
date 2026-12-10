@@ -4,6 +4,7 @@ use std::borrow::Cow;
 
 use super::corner::{self, Corner};
 use super::display::draw_dots;
+use super::screen::FLAG;
 use super::screen::draw_trace;
 use super::spectrum_cache::Of;
 use super::tool_window::contents;
@@ -136,18 +137,24 @@ fn nice_step(v: f64) -> f64 {
     [1.0, 2.0, 5.0, 10.0].into_iter().map(|m| m * ten).find(|&s| s >= v * 0.999).unwrap_or(ten * 10.0)
 }
 
-/// Room an icon in the top left corner of a view takes from what is written there.
-const ICON_ROOM: f32 = corner::SIZE.x + 6.0;
+/// Where on a graph the text beside its icon starts, from the left edge of its block.
+const BESIDE_ICON: f32 = FLAG.x + 9.0 + corner::SIZE.x + 6.0;
+
+/// How far down a graph the icon's row starts.
+const ICON_TOP: f32 = 12.0;
 
 /// Side of the button that closes a view.
 const CLOSE: f32 = 18.0;
+/// What the button takes from the right end of the panel's first row.
+pub(super) const CLOSE_ROOM: f32 = CLOSE + 12.0;
 /// What the close buttons close.
 #[cfg(test)]
-pub(super) const CLOSABLE: [&str; 3] = ["XY plot", "zoom window", "spectrum"];
+pub(super) const CLOSABLE: [&str; 5] = ["XY plot", "zoom window", "spectrum", "measurements", "scrollback"];
 
-/// A × in the top right corner of the view in `rect`; true when clicked.
+/// A × in the top right corner of the graph in `rect`, level with its icon; true when
+/// clicked.
 fn close_button(ui: &Ui, pal: &theme::Palette, rect: Rect, name: &'static str) -> bool {
-    let at = Rect::from_min_size(pos2(rect.right() - CLOSE - 3.0, rect.top() + 3.0), vec2(CLOSE, CLOSE));
+    let at = Rect::from_min_size(pos2(rect.right() - CLOSE - 9.0, rect.top() + 15.0), vec2(CLOSE, CLOSE));
     // Made after the view, so that it is on top of it.
     let resp = ui.interact(at, ui.scope_id().with(("close", name)), Sense::click());
     let resp = resp.on_hover_text(fill(tr("Close the {}"), &[&tr(name)]));
@@ -160,17 +167,30 @@ fn close_button(ui: &Ui, pal: &theme::Palette, rect: Rect, name: &'static str) -
     resp.clicked()
 }
 
-/// A plot area with a margin for labels.
-fn plot_area(ui: &mut Ui, pal: &theme::Palette, margin: egui::Vec2) -> Option<(egui::Painter, Rect, egui::Response)> {
+/// The × of a card, its top right corner `at`; true when clicked.
+pub(super) fn card_close(ui: &mut Ui, pal: &theme::Palette, at: Pos2, name: &'static str) -> bool {
+    let rect = Rect::from_min_size(at - vec2(CLOSE + 2.0, 0.0), vec2(CLOSE + 2.0, CLOSE + 2.0));
+    let words = fill(tr("Close the {}"), &[&tr(name)]);
+    // Its own place, so that nothing under it moves.
+    let mut over = ui.new_child(egui::UiBuilder::new().max_rect(rect));
+    ui_kit::square_button(&mut over, pal, icons::CLOSE, &words, false, CLOSE + 2.0, 12.0).clicked()
+}
+
+/// A graph that fills what is left: its block, the plot in it and what the pointer
+/// does there.
+fn plot_area(ui: &mut Ui, pal: &theme::Palette) -> Option<(egui::Painter, Rect, Rect, egui::Response)> {
     let (rect, resp) = ui.allocate_exact_size(ui.available_size(), Sense::click_and_drag());
     let painter = ui.painter_at(rect);
-    pal.screen_block(&painter, rect);
-    let plot = Rect::from_min_max(rect.min + margin, rect.max - vec2(margin.x, 6.0));
-    if plot.width() < 50.0 || plot.height() < 30.0 {
-        return None;
-    }
-    painter.rect_filled(plot, 2.0, pal.background);
-    Some((painter, plot, resp))
+    let plot = pal.graph_block(&painter, rect);
+    (plot.width() >= 50.0 && plot.height() >= 30.0).then_some((painter, rect, plot, resp))
+}
+
+/// A number of an axis, written on the graph itself.
+fn axis_label(painter: &egui::Painter, pal: &theme::Palette, at: Pos2, align: Align2, text: String, colour: Color32) {
+    let galley = painter.layout_no_wrap(text, FontId::monospace(10.0), colour);
+    let place = align.anchor_size(at, galley.size());
+    painter.rect_filled(place.expand2(vec2(2.0, 0.0)), 2.0, pal.backdrop(150));
+    painter.galley(place.min, galley, colour);
 }
 
 /// The lowest a graph can be dragged, as long as the window has room for it.
@@ -332,10 +352,11 @@ impl OscApp {
 
     pub(super) fn zoom_view(&mut self, ui: &mut Ui) {
         let pal = self.screen_pal();
-        let Some((painter, plot, resp)) = plot_area(ui, pal, vec2(30.0, 6.0)) else { return };
+        let Some((painter, block, plot, resp)) = plot_area(ui, pal) else { return };
         let st = *self.st();
         let (tl, t_right) = self.zoom_range();
-        pal.grid(&painter, plot, HDIVS as usize, VDIVS as usize, self.s.grid);
+        // Without the outermost lines: the block has its own border.
+        pal.grid(&painter.with_clip_rect(plot.shrink(2.0)), plot, HDIVS as usize, VDIVS as usize, self.s.grid);
         let colours = self.screen_colours();
         let clip = ui.painter_at(plot);
         let t_to_x = |t: f64| plot.left() + ((t - tl) / (t_right - tl)) as f32 * plot.width();
@@ -365,8 +386,8 @@ impl OscApp {
                 label.push_str(&format!("   {name} {}/div", fmt_si(cs.vdiv() / height, cs.unit())));
             }
         }
-        pal.overlay_box(&clip, plot.left_top() + vec2(6.0 + ICON_ROOM, 6.0), Align2::LEFT_TOP, &label, pal.text);
-        self.corner_button(ui, plot.left_top() + vec2(6.0, 6.0), Corner::Zoom);
+        pal.overlay_box(&clip, block.min + vec2(BESIDE_ICON, ICON_TOP), Align2::LEFT_TOP, &label, pal.text);
+        self.corner_button(ui, corner::on_graph(block), Corner::Zoom);
 
         // Drag to pan, wheel to change the factor, double click to go back.
         if resp.dragged() {
@@ -436,7 +457,8 @@ impl OscApp {
         let (rect, _) = ui.allocate_exact_size(ui.available_size(), Sense::hover());
         let painter = ui.painter_at(rect);
         let pal = self.screen_pal();
-        pal.screen_block(&painter, rect);
+        pal.graph_block(&painter, rect);
+        // Square, so that equal steps of the two channels look equal.
         let side = (rect.width().min(rect.height()) - 20.0).max(50.0);
         let plot = Rect::from_center_size(rect.center(), vec2(side, side));
         painter.rect_filled(plot, 2.0, pal.background);
@@ -483,13 +505,12 @@ impl OscApp {
         };
         // The icon is in the view's corner; where the figure reaches there, its name
         // moves aside.
-        let icon = rect.min + vec2(8.0, 8.0);
-        let left = (plot.left() + 6.0).max(icon.x + ICON_ROOM);
-        pal.overlay_box(&painter, pos2(left, plot.top() + 6.0), Align2::LEFT_TOP, &label, pal.text);
+        let left = (plot.left() + 6.0).max(rect.left() + BESIDE_ICON);
+        pal.overlay_box(&painter, pos2(left, rect.top() + ICON_TOP), Align2::LEFT_TOP, &label, pal.text);
         if let Some(text) = self.frame.as_ref().and_then(|f| xy_phase_text(f, self.span())) {
             pal.overlay_box(&clip, plot.left_bottom() + vec2(6.0, -6.0), Align2::LEFT_BOTTOM, &text, pal.text);
         }
-        self.corner_button(ui, icon, Corner::Xy);
+        self.corner_button(ui, corner::on_graph(rect), Corner::Xy);
     }
 
     /// What the spectrum is of: a channel (0 or 1), or the math trace (`MATH_CURSOR`).
@@ -684,12 +705,11 @@ impl OscApp {
     /// The spectrum itself. Returns the place of its icon.
     fn spectrum_plot(&mut self, ui: &mut Ui) -> Option<Pos2> {
         let linear = self.s.fft_linear;
-        // Linear labels such as "500 mV" need more room.
-        let margin = if linear { 54.0 } else { 42.0 };
+        // The column of the level axis; linear labels such as "500 mV" need more room.
+        let column = if linear { 56.0 } else { 34.0 };
         let pal = self.screen_pal();
-        let (painter, plot, resp) = plot_area(ui, pal, vec2(margin, 6.0))?;
-        let icon = plot.left_top() + vec2(6.0, 6.0);
-        let plot = Rect::from_min_max(plot.min, plot.max - vec2(0.0, 14.0));
+        let (painter, block, plot, resp) = plot_area(ui, pal)?;
+        let icon = corner::on_graph(block);
         // The phases get the lower part, over the same frequencies.
         let (plot, phases) = if self.s.fft_phase && plot.height() > 120.0 {
             let split = plot.bottom() - (plot.height() * 0.3).floor();
@@ -701,7 +721,8 @@ impl OscApp {
         let bottom = phases.map_or(plot.bottom(), |p| p.bottom());
         let log = self.s.fft_log;
         // A logarithmic axis draws its own lines, at 1, 2 and 5 of each decade.
-        pal.grid(&painter, plot, if log { 1 } else { HDIVS as usize }, DB_DIVS, self.s.grid);
+        let inside = painter.with_clip_rect(plot.shrink(2.0));
+        pal.grid(&inside, plot, if log { 1 } else { HDIVS as usize }, DB_DIVS, self.s.grid);
         let colours = self.screen_colours();
         let colour = self.spectrum_colour(colours);
         let Some((spec, unit)) = self.spectrum() else {
@@ -797,6 +818,9 @@ impl OscApp {
         }
         draw_trace(&clip, pts, Stroke::new(1.2, colour));
 
+        // Both axes' numbers are inside the graph. The levels stand at its left edge,
+        // beside the icon where they would be under it.
+        let under = Rect::from_min_size(icon, corner::SIZE).expand(4.0);
         for i in 0..=DB_DIVS {
             let y = plot.top() + plot.height() * i as f32 / DB_DIVS as f32;
             let text = if linear {
@@ -804,13 +828,18 @@ impl OscApp {
             } else {
                 format!("{:.0}", top - i as f64 * DB_PER_DIV)
             };
-            let align = if i == 0 { Align2::RIGHT_TOP } else { Align2::RIGHT_CENTER };
-            painter.text(pos2(plot.left() - 4.0, y), align, text, FontId::monospace(10.0), pal.grid_axis);
+            // The first and last stand clear of the rounded corners.
+            let left = plot.left() + if i == 0 || i == DB_DIVS { 7.0 } else { 3.0 };
+            let x = if y + 6.0 > under.top() && y - 6.0 < under.bottom() { under.right() } else { left };
+            let (y, align) = match i {
+                0 => (y + 1.0, Align2::LEFT_TOP),
+                DB_DIVS => (y - 1.0, Align2::LEFT_BOTTOM),
+                _ => (y, Align2::LEFT_CENTER),
+            };
+            axis_label(&painter, pal, pos2(x, y), align, text, pal.grid_axis);
         }
-        let below = |x: f32, align: Align2, hz: f64| {
-            let pos = pos2(x, bottom + 3.0);
-            painter.text(pos, align, fmt_si(hz, "Hz"), FontId::monospace(11.0), pal.label);
-        };
+        // The frequencies stand along the bottom, written once the phases are drawn.
+        let mut frequencies: Vec<(f32, Align2, f64)> = Vec::new();
         if log {
             // Lines at 1, 2 and 5 of each decade, the decades named where there is room.
             let stroke = Stroke::new(1.0, pal.grid.gamma_multiply(self.s.grid.min(1.0)));
@@ -824,17 +853,20 @@ impl OscApp {
                     }
                     let x = x_of(hz);
                     clip.line_segment([pos2(x, plot.top()), pos2(x, plot.bottom())], stroke);
-                    if k == 0 && x - named > 48.0 && plot.right() - x > 24.0 {
-                        below(x, Align2::CENTER_TOP, hz);
+                    let clear = x > plot.left() + column + 16.0 && plot.right() - x > 24.0;
+                    if k == 0 && x - named > 48.0 && clear {
+                        frequencies.push((x, Align2::CENTER_BOTTOM, hz));
                         named = x;
                     }
                 }
                 decade *= 10.0;
             }
         } else {
-            below(plot.left(), Align2::LEFT_TOP, from);
-            below(plot.center().x, Align2::CENTER_TOP, from + span / 2.0);
-            below(plot.right(), Align2::RIGHT_TOP, until);
+            frequencies = vec![
+                (plot.left() + column, Align2::LEFT_BOTTOM, from),
+                (plot.center().x, Align2::CENTER_BOTTOM, from + span / 2.0),
+                (plot.right() - 6.0, Align2::RIGHT_BOTTOM, until),
+            ];
         }
 
         let scale = match (linear, db_name.as_str()) {
@@ -865,13 +897,18 @@ impl OscApp {
         let quality = self.s.fft_quality.then(|| self.quality_text()).flatten();
         let title_size = pal.overlay_size(&clip, &title);
         let quality_size = quality.as_ref().map_or(egui::Vec2::ZERO, |t| pal.overlay_size(&clip, t));
-        // The icon is top left: a title that reaches there goes under it.
-        let under_icon = 6.0 + corner::SIZE.y + 3.0;
-        let title_top = if title_size.x + ICON_ROOM + 12.0 <= plot.width() { 6.0 } else { under_icon };
+        // The icon is top left and the × top right: a title that would reach the one
+        // goes under them.
+        let beside_icon = BESIDE_ICON + column;
+        let under_icon = ICON_TOP + corner::SIZE.y + 4.0;
+        let title_top =
+            if title_size.x + BESIDE_ICON + CLOSE_ROOM + 6.0 <= plot.width() { ICON_TOP } else { under_icon };
         let below_title = (title_top + title_size.y + 3.0).max(under_icon);
         // Beside the title and the icon where there is room.
-        let beside_title = title_top == 6.0 && title_size.x + quality_size.x + ICON_ROOM + 18.0 <= plot.width();
-        let (quality_left, quality_top) = if beside_title { (6.0 + ICON_ROOM, 6.0) } else { (6.0, below_title) };
+        let beside_title =
+            title_top == ICON_TOP && title_size.x + quality_size.x + beside_icon + CLOSE_ROOM + 12.0 <= plot.width();
+        let (quality_left, quality_top) =
+            if beside_title { (beside_icon, ICON_TOP) } else { (column + 4.0, below_title) };
         let marked = spec.markable(COMPONENTS, self.s.fft_excursion);
         if self.s.fft_noise_floor
             && let Some(floor) = spec.noise_floor()
@@ -883,7 +920,7 @@ impl OscApp {
                 clip.add(egui::Shape::dashed_line(&line, Stroke::new(1.0, colour), 2.0, 4.0));
                 let font = FontId::monospace(10.0);
                 let text = fill(tr("noise floor {}"), &[&levels.text(floor)]);
-                clip.text(pos2(plot.left() + 4.0, y - 1.0), Align2::LEFT_BOTTOM, text, font, colour);
+                clip.text(pos2(plot.left() + column + 4.0, y - 1.0), Align2::LEFT_BOTTOM, text, font, colour);
             }
         }
         if let Some(strongest) = marked.first() {
@@ -917,6 +954,9 @@ impl OscApp {
                 .filter_map(|c| Some((c.hz, self.phase_of(c.hz)?)))
                 .collect();
             self.phase_strip(ui, lower, &in_view, &x_of, colour);
+        }
+        for (x, align, hz) in frequencies {
+            axis_label(&painter, pal, pos2(x, bottom - 2.0), align, fmt_si(hz, "Hz"), pal.label);
         }
         if let Some(hz) = self.s.fft_marker {
             let level = level_at(hz);
@@ -968,7 +1008,8 @@ impl OscApp {
         if let (Some(text), Some(r)) = (&quality, quality_box) {
             pal.overlay_box(&clip, r.min, Align2::LEFT_TOP, text, pal.text);
         }
-        pal.overlay_box(&clip, plot.right_top() + vec2(-6.0, title_top), Align2::RIGHT_TOP, &title, colour);
+        let right = if title_top == ICON_TOP { CLOSE_ROOM } else { 6.0 };
+        pal.overlay_box(&clip, plot.right_top() + vec2(-right, title_top), Align2::RIGHT_TOP, &title, colour);
 
         if self.s.fft_cursors {
             let hz = self.s.fft_cursor;
@@ -992,7 +1033,9 @@ impl OscApp {
                 levels.text(db[1]),
                 fmt_steady(hz[1] - hz[0], "Hz"),
             );
-            pal.overlay_box(&clip, plot.left_bottom() + vec2(6.0, -6.0), Align2::LEFT_BOTTOM, &text, pal.cursor);
+            // Above the frequencies and beside the levels.
+            let at = plot.left_bottom() + vec2(column + 4.0, -18.0);
+            pal.overlay_box(&clip, at, Align2::LEFT_BOTTOM, &text, pal.cursor);
         }
 
         // Grab a cursor where the button went down: the pointer has moved on since.
@@ -1062,7 +1105,7 @@ impl OscApp {
         if channel.on {
             let text = channel_text(&spec, &channel, (from, until), levels);
             taken_below = pal.overlay_size(&clip, &text).y + 3.0;
-            pal.overlay_box(&clip, plot.right_bottom() - vec2(6.0, 6.0), Align2::RIGHT_BOTTOM, &text, pal.text);
+            pal.overlay_box(&clip, plot.right_bottom() - vec2(6.0, 18.0), Align2::RIGHT_BOTTOM, &text, pal.text);
         }
 
         // Reading under the mouse pointer.
@@ -1075,7 +1118,7 @@ impl OscApp {
             };
             clip.line_segment([pos2(p.x, plot.top()), pos2(p.x, plot.bottom())], Stroke::new(1.0, pal.cursor));
             let text = format!("{}  {}", fmt_steady(hz, "Hz"), levels.text(level));
-            let at = plot.right_bottom() - vec2(6.0, 18.0_f32.max(taken_below + 6.0));
+            let at = plot.right_bottom() - vec2(6.0, 18.0 + taken_below);
             pal.overlay_box(&clip, at, Align2::RIGHT_BOTTOM, &text, pal.cursor);
         }
         Some(icon)
@@ -1084,12 +1127,12 @@ impl OscApp {
     /// The phase of each frequency found, as a stem from 0°.
     fn phase_strip(&self, ui: &Ui, rect: Rect, found: &[(f64, f64)], x_of: &dyn Fn(f64) -> f32, colour: Color32) {
         let pal = self.screen_pal();
-        let painter = ui.painter_at(rect.expand2(vec2(60.0, 6.0)));
+        let painter = ui.painter_at(rect);
         painter.rect_filled(rect, 2.0, pal.background);
         pal.grid(&painter, rect, HDIVS as usize, 4, self.s.grid);
         let y_of = |deg: f64| rect.center().y - (deg / 360.0) as f32 * rect.height();
-        for (deg, align) in [(180.0, Align2::RIGHT_TOP), (0.0, Align2::RIGHT_CENTER), (-180.0, Align2::RIGHT_BOTTOM)] {
-            let at = pos2(rect.left() - 4.0, y_of(deg));
+        for (deg, align) in [(180.0, Align2::LEFT_TOP), (0.0, Align2::LEFT_CENTER), (-180.0, Align2::LEFT_BOTTOM)] {
+            let at = pos2(rect.left() + 3.0, y_of(deg));
             painter.text(at, align, format!("{deg:.0}°"), FontId::monospace(10.0), pal.grid_axis);
         }
         let clip = ui.painter_at(rect);

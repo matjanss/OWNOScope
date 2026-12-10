@@ -560,6 +560,18 @@ not wait for it.
 
 ## Your tests
 
+### Run 70 (2026-12-10): panels that look alike
+Branch `feature/run70`, not merged: try it first. Seen only in pictures of the demo signal
+(dark, light, German), not on the scope. Build with `cargo build --release`.
+- [ ] Zoom window, spectrum and XY plot: edges in line with the scope screen, the settings
+      icon in the same place, and **×** closes each
+- [ ] **×** on the measurements and on the scrollback strip; the tool rail's icons bring
+      them back
+- [ ] The spectrum's axis numbers, now inside the graph: still readable with the phases,
+      the logarithmic axis, linear scale and cursors, and with all three graphs open
+- [ ] Dragging the borders between the graphs; the strip's drag and wheel
+- [ ] A window as small as 900×560
+
 ### Run 69 (2026-12-10): the right panel
 The user had it merged (2026-12-10); which of these were tried was not said. Close other
 OWNO Scope windows first.

@@ -77,6 +77,7 @@ reports are welcome in the [issue tracker](https://github.com/matjanss/OWNOScope
 | [Moving about the scrollback](features/history-testing.md#moving-about) with the keys (Shift+PgUp/PgDn, End, Home, Esc) | Checked by automated tests on the demo signal; not yet tried by hand |
 | [Parts of the window hidden](overview.md#showing-less) | The window checked by automated tests with every part hidden; the preferences page looked at in a picture |
 | [The mouse wheel with Shift and Ctrl](overview.md#mouse) | Checked by automated tests with simulated wheel events; not yet with a real mouse or touchpad |
+| [Panels of the main window](features/display.md): one width, the × on each, the spectrum's numbers inside the graph | Checked by automated tests and seen in pictures with the demo signal; not yet tried on the scope |
 | [Always on top](overview.md#windows-of-their-own) | Checked by automated tests (the pin's switch). **Not seen working**: this computer runs Wayland, where it cannot work. Not tried on macOS, Windows or X11. The pin's place at the top right of a view's own window not yet looked at (pictures show the views inside the main window) |
 | [Run starting in Auto](features/triggers.md#basics) | Checked by automated tests (also switched off, and that Single is not affected); not yet tried by hand with the scope |
 | [The rail's strip and measurements icons](overview.md#showing-less) | Seen in a picture of the window; the switches are those of Preferences, checked by automated tests |
