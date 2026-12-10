@@ -911,7 +911,9 @@ impl OscApp {
             .on_hover_text(tr("The decoder, its channels, bit rate and thresholds"))
             .clicked()
         {
-            self.show_decode = true;
+            (self.show_decode, self.s.decode_on) = (true, true);
+            // The button may be in a window of its own: the settings are in the main one.
+            ui.ctx().send_viewport_cmd_to(egui::ViewportId::ROOT, egui::ViewportCommand::Focus);
         }
     }
 

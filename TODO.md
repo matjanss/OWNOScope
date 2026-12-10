@@ -50,7 +50,7 @@ Four cards, with four channels and a signal generator to come, do not fit (user,
       popups can be dragged aside and stay open until closed, as thresholds are set
       while watching the trace. The decoded **List** stays a window of its own, opened
       from the decode popup. The tabs "Cursors & Math" and "Decode" go
-- [ ] Bug in run 68 (found by the user, 2026-12-10): **Decode settings** in the software
+- [x] Bug in run 68 (found by the user, 2026-12-10): **Decode settings** in the software
       trigger and in Search does nothing when Decode is switched off. The user's
       suggestion: the button folds the panel open and switches Decode on (once decoding
       has moved to its corner icon: opens that popup and switches Decode on)

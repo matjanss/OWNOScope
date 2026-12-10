@@ -3570,6 +3570,28 @@ mod tests {
         app.close();
     }
 
+    /// With Decode switched off the button must still lead to the decoder's settings.
+    #[test]
+    fn decode_settings_opens_them_and_switches_decode_on() {
+        let ctx = egui::Context::default();
+        let mut s = Saved::default();
+        s.settings.source = SourcePref::Demo;
+        s.parts.inspector = true;
+        let mut app = OscApp::build(&ctx, s, None);
+        app.choose_trigger_tab(controls::TriggerTab::Software);
+        app.soft_on = true;
+        app.s.soft.kind = crate::softtrig::Kind::Protocol;
+        let mut ui = Clicker::new(ctx);
+        for _ in 0..4 {
+            ui.frame(&mut app, Vec::new());
+        }
+        assert!(!app.s.decode_on && !app.show_decode);
+        ui.click(&mut app, "Decode settings");
+        assert!(app.s.decode_on && app.show_decode);
+        assert!(!ui.at("Show logic trace").is_empty());
+        app.close();
+    }
+
     #[test]
     fn the_screens_settings_open_from_its_corner() {
         let ctx = egui::Context::default();
