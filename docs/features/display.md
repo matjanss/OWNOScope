@@ -74,7 +74,6 @@ In the [screen settings](#screen-settings) (persistence is off while the
 | Colour by rate | Colours each place by how often the signal passes it: blue rarely, red every time |
 | Grid | Brightness of the grid, 0 to 200 % |
 | Colours | The colours of CH1, CH2 and math; "Standard" puts them back |
-| Keep the scope screen dark when light | A dark screen in a light window; also in Preferences → Appearance |
 | Clear | Starts persistence again |
 
 **Persistence** shows how a signal varies: jitter appears as a thick edge, and an
@@ -83,7 +82,7 @@ captures**, **0.5 to 30 s**, or **infinite**. Colour grading helps to tell the u
 path from the rare one.
 
 Persistence starts again when ranges, timebase or trigger point change and holds still
-while stopped. The XY view has its own: the last 10 captures, faintly.
+while stopped. The [XY view](#xy-view) has a persistence of its own.
 
 ### Sin(x)/x, linear and dots
 
@@ -106,8 +105,7 @@ between the marks was drawn in.
 Captures made with [peak detect](acquisition.md#sample-peak-detect-high-resolution) are
 always joined by straight lines: their samples are the lowest and highest of a stretch,
 not points of a curve. The setting counts for references, the zoom window, persistence
-and the digital phosphor too. XY joins its points by straight lines with either of the
-first two.
+and the digital phosphor too. The XY view has its own choice: lines or dots.
 
 ## Digital phosphor
 
@@ -140,10 +138,9 @@ processor, so it needs no graphics acceleration.
 
 Switch on the **XY plot** to draw CH1 across and CH2 up, with no time axis, in place of
 the scope screen. Both channels must be on. The sliders button in its top left corner
-has traces as lines or dots, the grid, the colours, the
-[phosphor screen](#phosphor-screen) and persistence (in XY every choice but Off shows
-the last 10 captures faintly); all but the phosphor screen are the same settings as the
-scope screen's. Uses:
+has the view's own settings, apart from the scope screen's: traces as lines or dots,
+the grid, the figure's colour, the [phosphor screen](#phosphor-screen) and
+**Persistence** (the last 10 captures faintly behind the newest). Uses:
 
 - the **phase** between two sine waves of the same frequency (a line means in phase, a
   circle 90°); the view also states by how much CH2 lags or leads CH1;

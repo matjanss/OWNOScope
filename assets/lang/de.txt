@@ -280,9 +280,6 @@ Selbsttest mit beiden Ausgängen
 Spectrum settings
 Einstellungen des Spektrums
 
-The XY view shows the last 10 captures faintly, whichever is chosen.
-Die XY-Darstellung zeigt bei jeder Wahl die letzten 10 Aufnahmen schwach.
-
 The test generator drives its second output like the first: with that one on CH2 the sweep should read 0 dB and 0° at every frequency
 Der Testgenerator gibt auf seinem zweiten Ausgang dasselbe aus wie auf dem ersten: liegt dieser an CH2, sollte der Sweep bei jeder Frequenz 0 dB und 0° messen
 
@@ -3435,3 +3432,6 @@ Tag
 
 The top bar stays: its Settings button brings back what is hidden.
 Die obere Leiste bleibt: ihr Knopf für die Einstellungen holt Ausgeblendetes zurück.
+
+The last 10 captures faintly behind the newest
+Die letzten 10 Aufnahmen schwach hinter der neuesten

@@ -204,6 +204,10 @@ pub struct Saved {
     xy_glow: f64,
     xy_bright: f32,
     xy_speed: f64,
+    /// Its traces, grid and colour. Missing in settings from before it had its own:
+    /// `tidy` takes the screen's then.
+    #[serde(default)]
+    xy_look: Option<display::XyLook>,
     fft_mode: spectrum::TraceMode,
     /// The frequency marker, when set, and the one it is compared with.
     fft_marker: Option<f64>,
@@ -361,6 +365,7 @@ impl Default for Saved {
             xy_glow: 0.15,
             xy_bright: 1.0,
             xy_speed: 1.0,
+            xy_look: Some(Default::default()),
             fft_mode: Default::default(),
             fft_marker: None,
             fft_reference: None,
@@ -508,6 +513,11 @@ impl Saved {
         s.xy_glow = within(s.xy_glow, 0.01, 10.0, 0.15);
         s.xy_bright = within(s.xy_bright.into(), 0.1, 10.0, 1.0) as f32;
         s.xy_speed = within(s.xy_speed, 1e-4, 1.0, 1.0);
+        let look = s.xy_look.get_or_insert_with(|| {
+            let dots = s.traces == display::TraceStyle::Dots;
+            display::XyLook::like(dots, s.grid, &s.colours, &s.light_colours, s.persist != Persist::Off)
+        });
+        look.grid = if look.grid.is_finite() { look.grid.clamp(0.0, 2.0) } else { 1.0 };
         let frequency = |hz: f64| (hz.is_finite() && hz >= 0.0).then_some(hz);
         s.fft_from = frequency(s.fft_from).unwrap_or(0.0);
         s.spectrogram_from = frequency(s.spectrogram_from).unwrap_or(0.0);
@@ -820,6 +830,10 @@ fn install_font(ctx: &egui::Context) {
 
 impl OscApp {
     /// The core, sending as the window.
+    fn xy_look(&self) -> display::XyLook {
+        self.s.xy_look.unwrap_or_default()
+    }
+
     fn core(&self) -> &Core {
         self.core.core()
     }
@@ -2209,6 +2223,19 @@ mod tests {
     }
 
     #[test]
+    fn the_xy_view_starts_from_the_screens_look_and_then_keeps_its_own() {
+        let old = r#"{"traces": "Dots", "grid": 0.5, "persistence": true}"#;
+        let mut s: Saved = serde_json::from_str(old).unwrap();
+        s.tidy();
+        let look = s.xy_look.unwrap();
+        assert!(look.samples_only && look.trail && look.grid == 0.5, "{look:?}");
+        s.grid = 2.0;
+        let mut back: Saved = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
+        back.tidy();
+        assert_eq!(back.xy_look, Some(look));
+    }
+
+    #[test]
     fn the_old_persistence_switch_is_carried_over() {
         let mut s: Saved = serde_json::from_str(r#"{"persistence": true}"#).unwrap();
         s.tidy();
@@ -3539,13 +3566,8 @@ mod tests {
         assert!(!ui.at("Persistence").is_empty());
         ui.click_nth(&mut app, "Dots", 0);
         assert_eq!(app.s.traces, display::TraceStyle::Dots);
-        let dark = app.s.dark_screen;
-        app.s.appearance = theme::Appearance::Light;
-        for _ in 0..3 {
-            ui.frame(&mut app, Vec::new());
-        }
-        ui.click_nth(&mut app, "Keep the scope screen dark when light", 0);
-        assert_eq!(app.s.dark_screen, !dark);
+        // Preferences alone has the switch for a dark screen in a light window.
+        assert!(ui.at("Keep the scope screen dark when light").is_empty());
         // The button closes it again.
         ui.click_at(&mut app, button.center());
         assert!(ui.at("Persistence").is_empty());
@@ -3666,8 +3688,10 @@ mod tests {
         ui.click_nth(&mut app, "Phosphor screen", 0);
         assert!(app.s.xy_phosphor);
         assert!(!ui.at("Afterglow").is_empty());
+        // Its traces are its own: the screen's stay.
         ui.click_nth(&mut app, "Dots", 0);
-        assert_eq!(app.s.traces, display::TraceStyle::Dots);
+        assert!(app.xy_look().samples_only);
+        assert_eq!(app.s.traces, display::TraceStyle::Sinc);
         app.close();
     }
 

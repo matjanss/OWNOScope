@@ -85,7 +85,8 @@ impl OscApp {
     pub(super) fn paint_phosphor(&mut self, ui: &Ui, plot: Rect) {
         let st = *self.st();
         let pal = self.screen_pal();
-        let lit = self.screen_colours().math();
+        let look = self.xy_look();
+        let lit = look.colour(pal.dark);
         let Some(f) = self.frame.clone() else { return };
         let (Some(a), Some(b)) = (&f.ch[0], &f.ch[1]) else { return };
         let len = a.len().min(b.len());
@@ -138,6 +139,6 @@ impl OscApp {
             let uv = Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0));
             ui.painter_at(plot).image(t.id(), plot, uv, Color32::WHITE);
         }
-        pal.grid(&ui.painter_at(plot), plot, VDIVS as usize, VDIVS as usize, self.s.grid * 0.6);
+        pal.grid(&ui.painter_at(plot), plot, VDIVS as usize, VDIVS as usize, look.grid * 0.6);
     }
 }

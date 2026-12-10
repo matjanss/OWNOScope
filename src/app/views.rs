@@ -3,7 +3,7 @@
 use std::borrow::Cow;
 
 use super::corner::{self, Corner};
-use super::display::{TraceStyle, draw_dots};
+use super::display::draw_dots;
 use super::screen::draw_trace;
 use super::spectrum_cache::Of;
 use super::tool_window::contents;
@@ -416,17 +416,18 @@ impl OscApp {
 
     /// What the popup of the XY view holds.
     pub(super) fn xy_rows(&mut self, ui: &mut Ui) {
-        let words = [tr("Traces"), tr("Persistence"), tr("Grid"), tr("Colours")];
+        let pal = self.ui_pal();
+        let words = [tr("Traces"), tr("Grid"), tr("Colours")];
         let column = ui_kit::column(ui, &words);
-        self.look_rows(ui, column);
+        self.xy_look_rows(ui, column);
         ui.separator();
         self.phosphor_rows(ui);
         // The phosphor screen has its own afterglow.
         if !self.s.xy_phosphor {
             ui.separator();
-            self.persistence_row(ui, column);
-            let note = tr("The XY view shows the last 10 captures faintly, whichever is chosen.");
-            ui.label(RichText::new(note).weak().small());
+            let look = self.s.xy_look.get_or_insert_default();
+            ui_kit::toggle_row(ui, pal, &mut look.trail, tr("Persistence"))
+                .on_hover_text(tr("The last 10 captures faintly behind the newest"));
         }
     }
 
@@ -439,8 +440,9 @@ impl OscApp {
         let side = (rect.width().min(rect.height()) - 20.0).max(50.0);
         let plot = Rect::from_center_size(rect.center(), vec2(side, side));
         painter.rect_filled(plot, 2.0, pal.background);
-        pal.grid(&painter, plot, VDIVS as usize, VDIVS as usize, self.s.grid);
-        let colours = self.screen_colours();
+        let look = self.xy_look();
+        pal.grid(&painter, plot, VDIVS as usize, VDIVS as usize, look.grid);
+        let colour = look.colour(pal.dark);
         let clip = ui.painter_at(plot);
         let st = *self.st();
         let div = side / VDIVS as f32;
@@ -453,12 +455,12 @@ impl OscApp {
         };
         if self.s.xy_phosphor {
             self.paint_phosphor(ui, plot);
-        } else if self.s.persist != Persist::Off {
+        } else if look.trail {
             let n = self.history.len();
             for (k, old) in self.history.iter().take(n.saturating_sub(1)).enumerate() {
                 let fade = (k as f32 + 1.0) / n as f32;
                 if let Some(pts) = trace(old) {
-                    draw_trace(&clip, pts, Stroke::new(1.0, colours.math().gamma_multiply(0.05 + 0.3 * fade)));
+                    draw_trace(&clip, pts, Stroke::new(1.0, colour.gamma_multiply(0.05 + 0.3 * fade)));
                 }
             }
         }
@@ -466,10 +468,10 @@ impl OscApp {
             Some(pts) => {
                 if self.s.xy_phosphor {
                     // Painted already.
-                } else if self.s.traces == TraceStyle::Dots {
-                    draw_dots(&clip, &pts, colours.math());
+                } else if look.samples_only {
+                    draw_dots(&clip, &pts, colour);
                 } else {
-                    draw_trace(&clip, pts, Stroke::new(1.2, colours.math()));
+                    draw_trace(&clip, pts, Stroke::new(1.2, colour));
                 }
                 format!(
                     "XY   → CH1 {}/div   ↑ CH2 {}/div",

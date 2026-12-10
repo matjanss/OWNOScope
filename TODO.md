@@ -39,7 +39,7 @@ which also go into "UI standard" in CLAUDE.md:
 - [x] Parts of the window (inspector, rail, measurements, scrollback strip, readout at
       the pointer) are switched in Preferences only; Tools > Show goes (user's choice,
       2026-12-10). The rail icons stay, as shortcuts
-- [ ] The XY view gets its own traces, grid, colours and persistence, in its own popup,
+- [x] The XY view gets its own traces, grid, colours and persistence, in its own popup,
       starting from the screen's values for saved settings (user's choice, 2026-12-10).
       "Keep the scope screen dark when light" is in Preferences > Appearance only
 - [ ] The scrollback panel gets a corner icon at its top left, like the screen, zoom and
