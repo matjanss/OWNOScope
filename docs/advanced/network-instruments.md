@@ -12,7 +12,7 @@ what it is, and the status says that there is no driver for it.
 The scope plugged into one computer can be worked from another.
 
 1. On the computer with the scope, switch on remote control that lets other computers
-   in: Preferences → **Computer & remote**, or `ownoscope --scpi --allow-network`.
+   in: Settings → **Computer & remote**, or `ownoscope --scpi --allow-network`.
 2. On the other computer, type the first one's address into the box (below).
 
 Both need version 0.6.2 or later. From then on:
@@ -30,7 +30,7 @@ Both need version 0.6.2 or later. From then on:
 
 ## Choosing it
 
-**Preferences → Scope connection → Scope only.** The box below it says which scope to
+**Settings → Scope connection → Scope only.** The box below it says which scope to
 open. Type into it and press Enter, or pick from the list behind its arrow:
 
 | Typed | Opens |

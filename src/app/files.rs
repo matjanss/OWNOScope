@@ -30,6 +30,7 @@ const LAYOUT: &[&str] = &[
     "dark_screen",
     "parts",
     "panel",
+    "rail",
     "on_top",
     "xy",
     "zoom",
@@ -394,15 +395,24 @@ mod tests {
         assert!(app.s.grid == 0.5 && app.s.xy && app.show_trend && app.s.math == MathOp::Add);
         assert_eq!(egui::PanelState::load(&ctx, panel).unwrap().size().x, 400.0);
         assert!(app.apply_layout(&ctx, &app.s.setup_text().unwrap()).is_err());
-        // Every tool of the rail is a view or a window that a layout keeps.
-        for tool in inspector::tools().into_iter().flatten() {
+        // Every view and tool window of the rail is one that a layout keeps.
+        for tool in shortcuts::standard_rail().iter().filter_map(|id| shortcuts::find(id)) {
+            let shortcuts::Act::Show(shown) = tool.act else { panic!("{} shows nothing", tool.id) };
             app.reset_ui(&ctx);
-            *(tool.shown)(&mut app) = true;
+            let on = !*shown(&mut app);
+            *shown(&mut app) = on;
             let held = app.layout_text(&ctx).unwrap();
             app.reset_ui(&ctx);
             app.apply_layout(&ctx, &held).unwrap();
-            assert!(*(tool.shown)(&mut app), "{}", tool.label);
+            assert_eq!(*shown(&mut app), on, "{}", tool.label);
         }
+        // The rail is part of the layout.
+        app.s.rail = vec!["run".into(), "-".into(), "gone".into()];
+        let held = app.layout_text(&ctx).unwrap();
+        app.reset_ui(&ctx);
+        assert_eq!(app.s.rail, shortcuts::standard_rail());
+        app.apply_layout(&ctx, &held).unwrap();
+        assert_eq!(app.s.rail, ["run", "-", "gone"]);
         app.close();
     }
 }

@@ -31,8 +31,8 @@ a handy first signal.
 
 | Part | What it holds |
 | --- | --- |
-| Top bar | On the left **Run** / **Stop**, **Single**, **Force** and **Auto set**; in the middle the [status pill](#the-status-pill); on the right **Open** (the folder), **Save and export** (the arrow), the **Tools** menu, **Preferences** (the sliders) and **Help** (the question mark: this manual on GitHub, keyboard shortcuts, the device log, About) |
-| Tool rail (left) | Icons in four groups. Views of the screen: spectrum (FFT), spectrogram, XY plot, zoom window, trend. Parts of the window: the scrollback strip (film strip) and the measurements under the screen (table). Analysis windows: eye diagram, jitter, power, Bode plot, counter. Testing and collecting: mask test, logger, charge, search, probe compensation. Point at an icon for its name; a lit tile means it is open. The **Tools** menu lists the same with their names |
+| Top bar | On the left **Run** / **Stop**, **Single**, **Force** and **Auto set**; in the middle the [status pill](#the-status-pill); on the right **Open** (the folder), **Save and export** (the arrow), the **Tools** menu, **Settings** (the gear) and **Help** (the question mark: this manual on GitHub, keyboard shortcuts, the device log, About) |
+| Icon rail (left) | Shortcuts, at first: the views of the screen (spectrum (FFT), spectrogram, XY plot, zoom window, trend), the scrollback strip (film strip) and the measurements under the screen (table), the analysis windows (eye diagram, jitter, power, Bode plot, counter) and testing and collecting (mask test, logger, decoded log, trigger hunt, charge, search, probe compensation). Point at an icon for its name; a lit tile means it is open. You can [choose your own](#the-icon-rail) |
 | Screen (centre) | The traces: 10 divisions wide, 8 high. Spectrum, zoom and XY views share this area when switched on. The buttons in the top left corner set [how the screen looks](features/display.md#screen-settings), hold the [reference traces](features/display.md#reference-traces), and open [cursors and math](features/measurements.md#cursors) (ƒ) and [serial decoding](features/decoding.md) (01/10); these two are lit while what they set is on. Each view has [its settings](features/display.md) in its own corner. The labels along its top give each trace's volts per division (and coupling, probe or invert where they are not the plain case), on the right the time per division and the time at the middle of the screen, counted from the trigger. The tabs at the edges are each channel's zero level (left) and the trigger level (right): drag them; the triangle at the top is the trigger moment |
 | Under the screen | The measurements table with [its settings button](features/measurements.md), delay results, decoder list, the [scrollback strip](features/history-testing.md#scrollback) with the captures |
 | Inspector (right) | Cards for **CH1** and **CH2**, **Timebase** and **Trigger** |
@@ -69,18 +69,43 @@ Drag the left edge of the inspector to make it wider. The arrow on that edge hid
 panel; the same arrow, at the window's right edge, brings it back. Turn the mouse wheel over a
 V/div or time/div control, or over the trigger level, to change it.
 
+### The icon rail
+
+**Settings → Appearance → Icon rail** puts the rail together. **On the rail** lists what it
+holds, from top to bottom: drag a row to move it (or use its arrows), and take it off with
+**×**. **Available** lists everything else that can go on it; **+** adds it at the bottom:
+
+- every view and tool window;
+- every part of the window that can be hidden, the readout at the pointer too, and the
+  Settings window;
+- **Run**, **Single**, **Force**, **Auto set** and **Identify**;
+- every item of the **Open** and **Save and export** menus (**Export** opens its list of
+  formats);
+- the scrollback settings, the self-test and calibration, and the items of the **Help** menu;
+- a **Separator**, a line between two groups, as many as you like.
+
+![The Settings window's Icon rail tab: the entries on the rail at the left, the available ones at the right.](images/icon-rail.png)
+
+**Standard rail** brings back the rail of a first start. The rail is part of the
+[layout](features/files.md): layout files keep it, and **Reset UI** restores it.
+
+The **Tools** menu lists the views, tool windows, self-test and calibration by name, in
+groups: views of the screen; analysis of a signal; serial lines and events; what runs for a
+long time; the scope and its probes.
+
 ### Showing less
 
-**Preferences → Parts of the window** hides parts of the window to
+**Settings → Parts of the window** hides parts of the window to
 give the screen more room: the settings panel (inspector), the tool icons, the
-measurements, the scrollback strip and the readout at the mouse pointer. The film strip
-and table icons in the tool rail show and hide the scrollback strip and the measurements
+measurements and the scrollback strip. The readout at the mouse pointer is switched in the
+screen's own [settings popup](features/display.md#pointer-readout). The film strip
+and table icons in the icon rail show and hide the scrollback strip and the measurements
 (each also closes with the × in the top right corner of its panel), and the arrow on the inspector's edge the inspector. The top bar
-always stays, so its **Preferences** button brings them back; the keyboard
+always stays, so its **Settings** button brings them back; the keyboard
 shortcuts work with the parts hidden. Hiding the scrollback strip does not stop the
 scrollback: it keeps what [it is set to](features/history-testing.md#scrollback), and
 PgUp, PgDn and the search still reach it. A message the program has for you still shows
-under the screen with the measurements hidden. **Preferences → About → Reset UI** shows
+under the screen with the measurements hidden. **Settings → About → Reset UI** shows
 every part again.
 
 ### Windows of their own
@@ -133,7 +158,7 @@ so that a repeating signal stands still. See [Triggers](features/triggers.md).
 | Sound input | Signals come from the computer's [sound input](features/files.md#sound-input) |
 | File … | A saved capture is shown; Run goes back to the live signal |
 
-Under **Preferences → Scope connection** you choose where signals come
+Under **Settings → Scope connection** you choose where signals come
 from: **Auto** (the scope when plugged in, otherwise the demo signal), **Scope only**,
 **Demo** or **Sound input**. With **Scope only**, the list below it says which scope:
 **Any scope**, or the one now open, by its connection string (such as

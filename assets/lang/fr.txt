@@ -13,8 +13,8 @@
  % of the power
  % de la puissance
 
- (Preferences → Reconnect)
- (Préférences → Reconnecter)
+ (Settings → Reconnect)
+ (Réglages → Reconnecter)
 
 +Duty
 +Rapport
@@ -220,9 +220,6 @@ Bits
 Blackman-Harris
 Blackman-Harris
 
-Bode plot…
-Diagramme de Bode…
-
 Both channels have to be on.
 Les deux voies doivent être actives.
 
@@ -367,8 +364,8 @@ Nombre
 Count the captures that leave limits made from a good one
 Compter les acquisitions qui sortent de limites tirées d'une bonne
 
-Counter…
-Fréquencemètre…
+Counter
+Fréquencemètre
 
 Crest factor
 Facteur de crête
@@ -507,9 +504,6 @@ Chaque échantillon, sans trous
 
 Export
 Exporter
-
-Eye diagram…
-Diagramme de l'œil…
 
 Eye height
 Hauteur de l'œil
@@ -721,9 +715,6 @@ Gigue efficace
 Jitter peak to peak
 Gigue crête à crête
 
-Jitter…
-Gigue…
-
 Judge a square wave while turning a probe's screw
 Juger un signal carré en tournant la vis d'une sonde
 
@@ -814,9 +805,6 @@ Charger des réglages…
 Load…
 Charger…
 
-Logger…
-Enregistreur…
-
 Logging
 Journal en cours
 
@@ -876,9 +864,6 @@ Créer d'après cette acquisition
 
 Marker
 Marqueur
-
-Mask test…
-Test de masque…
 
 Math
 Calcul
@@ -1169,9 +1154,6 @@ Facteur de puissance
 Power in a channel and in the one on either side, and the width that holds most of the power on screen
 La puissance dans un canal et dans ses deux voisins, et la largeur qui contient l'essentiel de la puissance à l'écran
 
-Power…
-Puissance…
-
 Preshoot
 Pré-dépassement
 
@@ -1183,9 +1165,6 @@ Imprimer le rapport…
 
 Probe
 Sonde
-
-Probe compensation…
-Compensation de sonde…
 
 Programs and scripts can set the scope and read captures; see the manual
 Programmes et scripts peuvent régler l'oscilloscope et lire les acquisitions ; voir le manuel
@@ -1388,9 +1367,6 @@ Rechercher…
 Self-test
 Autotest
 
-Self-test…
-Autotest…
-
 Send this text along when something with the scope doesn't work.
 Joignez ce texte quand quelque chose ne marche pas avec l'oscilloscope.
 
@@ -1412,8 +1388,8 @@ Mettez la sonde sur ×10, accrochez-la à la sortie de compensation de l'oscillo
 Sets where 0 V appears, for every range of both channels and wherever the trace is moved. It takes under a minute. The result is kept on this computer; nothing is written to the scope.
 Fixe où apparaît 0 V, pour chaque calibre des deux voies et toute position de la trace. Dure moins d'une minute. Le résultat reste sur cet ordinateur ; rien n'est écrit dans l'oscilloscope.
 
-Settings…
-Réglages…
+Settings
+Réglages
 
 Shift ↑ ↓
 Maj ↑ ↓
@@ -1474,9 +1450,6 @@ Plage
 
 Spectra over time, as a waterfall picture
 Les spectres au fil du temps, en cascade
-
-Spectrogram…
-Spectrogramme…
 
 Spectrum (FFT)
 Spectre (FFT)
@@ -2287,8 +2260,8 @@ Nothing matches.
 Rien ne correspond.
 Run
 Marche
-Search the preferences
-Chercher dans les préférences
+Search the settings
+Chercher dans les réglages
 Size of the window
 Taille de la fenêtre
 Stop
@@ -2372,9 +2345,6 @@ Le spectre sous l’écran
 CH1 against CH2
 CH1 en fonction de CH2
 
-Trend…
-Tendance…
-
  Hi-res
  Haute rés.
 
@@ -2435,9 +2405,6 @@ Enregistreur
 Decoded list
 Liste décodée
 
-Preferences
-Préférences
-
 Ext/Multi
 Ext/Multi
 
@@ -2459,8 +2426,8 @@ OWNO Scope peut demander à GitHub, à chaque démarrage, si une version plus r�
 Nothing is downloaded or updated by the program. To get a new version, visit:
 Le programme ne télécharge et ne met rien à jour. Pour obtenir une nouvelle version, allez à :
 
-You can change this later under Preferences → About OWNO Scope.
-Modifiable plus tard sous Préférences → À propos d’OWNO Scope.
+You can change this later under Settings → About OWNO Scope.
+Modifiable plus tard sous Réglages → À propos d’OWNO Scope.
 
 Check at startup
 Rechercher au démarrage
@@ -2670,9 +2637,6 @@ Charge
 
 Charge counted
 Charge comptée
-
-Charge…
-Charge…
 
 Clear zero
 Effacer le zéro
@@ -3280,9 +3244,6 @@ Pas de signal : capte seulement {} de l'autre entrée
 Decoded log
 Journal décodé
 
-Decoded log…
-Journal décodé…
-
 Each message is written as soon as it is complete
 Chaque message est écrit dès qu'il est complet
 
@@ -3358,9 +3319,6 @@ Pas {} sur {}, passe {} : {} avec un holdoff de {} ; {} s écoulées
 Trigger hunt
 Chasse au déclenchement
 
-Trigger hunt…
-Chasse au déclenchement…
-
 Triggers on CH{}
 Déclenche sur CH{}
 
@@ -3413,7 +3371,7 @@ jour
 ■ Annuler
 
 The top bar stays: its Settings button brings back what is hidden.
-La barre du haut reste : son bouton des préférences rend ce qui est masqué.
+La barre du haut reste : son bouton des réglages rend ce qui est masqué.
 
 The last 10 captures faintly behind the newest
 Les 10 dernières captures, estompées derrière la plus récente
@@ -3499,3 +3457,24 @@ mesures
 
 scrollback
 retour en arrière
+
+Look
+Aspect
+Icon rail
+Barre d'icônes
+On the rail
+Sur la barre
+Available
+Disponibles
+Separator
+Séparateur
+Move up
+Monter
+Move down
+Descendre
+Standard rail
+Barre standard
+The icons of a first start, in their order
+Les icônes du premier démarrage, dans leur ordre
+Add {}
+Ajouter {}

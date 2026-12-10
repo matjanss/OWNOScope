@@ -15,6 +15,9 @@ them. The scope screen has a second button beside it for
 
 ## Pointer readout
 
+Switched on and off with **Readout at the pointer** in the **Screen settings** popup (the
+icon at the top left of the scope screen).
+
 Point at the screen to read the time from the trigger and, for each trace, the level at
 the pointer's height and the signal at that time. With [cursors](measurements.md#cursors)
 on, it also shows the distance from both. Often this is all the measuring you need.
@@ -182,10 +185,11 @@ and how much of it leaves the room set in the
 
 ![The same window in German.](../images/language-german.png)
 
-The sliders button in the top bar (not the one on the screen) opens **Preferences**: a list of sections on the left, a search
+The gear button in the top bar opens **Settings**: a list of sections on the left, a search
 box on top (typing finds the sections that mention a word):
 
-- **Appearance**: theme (dark, light or following the system); keep the scope screen dark
+- **Appearance**, in two tabs: [**Icon rail**](../overview.md#the-icon-rail), what the
+  column of icons at the left holds, and **Look**: theme (dark, light or following the system); keep the scope screen dark
   when the theme is light; the **accent colour** for selection and focus (Lime, Blue,
   Orange, Grey; each has a tuned dark and light version); **density** (Compact or
   Comfortable); **sliders**: follow the pointer, or move at half speed or finely (a

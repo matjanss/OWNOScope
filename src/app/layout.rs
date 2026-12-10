@@ -44,21 +44,21 @@ pub(super) struct PanelState {
 pub(super) const ARROW: egui::Vec2 = vec2(12.0, 40.0);
 
 impl Parts {
-    /// Each part with its name and what it is, for the switches.
-    fn all(&mut self) -> [(&mut bool, &'static str, &'static str); 5] {
+    /// Each part with its name and what it is, for the switches. The readout at the
+    /// pointer is switched in the popup of the scope screen.
+    fn all(&mut self) -> [(&mut bool, &'static str, &'static str); 4] {
         [
             (&mut self.inspector, tr("Settings panel"), tr("Channels, timebase and trigger at the right")),
             (&mut self.rail, tr("Tool icons"), tr("The column of tools at the left; the Tools menu has them too")),
             (&mut self.measurements, tr("Measurements"), tr("The readings and the delay below the screen")),
             (&mut self.strip, tr("Scrollback strip"), tr("Hidden, the scrollback still keeps what it is set to")),
-            (&mut self.pointer, tr("Readout at the pointer"), tr("Time and levels beside the mouse pointer")),
         ]
     }
 }
 
 impl OscApp {
     /// The arrow on the settings panel's edge that hides it, and at the window's edge
-    /// brings it back: the preferences' switch, close at hand. `at` is its top left
+    /// brings it back: the settings' switch, close at hand. `at` is its top left
     /// corner.
     pub(super) fn panel_arrow(&mut self, ui: &mut Ui, at: Pos2) {
         let pal = self.ui_pal();
@@ -79,7 +79,7 @@ impl OscApp {
         }
     }
 
-    /// The switches of the preferences.
+    /// The switches of the settings.
     pub(super) fn parts_rows(&mut self, ui: &mut Ui) {
         let pal = self.ui_pal();
         for (on, name, hint) in self.s.parts.all() {

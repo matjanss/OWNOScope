@@ -38,7 +38,7 @@ from **Open**:
 | | Holds | Put back to the first start by |
 | --- | --- | --- |
 | **Setup** (**Save setup…**, **Load setup…**) | The measurement: channels, timebase, trigger, cursors, math, decoders, measurements and the settings of the analysis tools | **Reset setup…**, in the same menus; it asks first |
-| **Layout** (**Save layout…**, **Load layout…**) | How the interface looks and where things are: theme and sizes, the parts of the window shown, the width of the settings panel, the look of the graphs (traces, grid, colours, persistence, split screen, XY view, spectrogram colours and 3D view), and which views and tool windows are open | **Preferences → About → Reset UI** |
+| **Layout** (**Save layout…**, **Load layout…**) | How the interface looks and where things are: theme and sizes, the parts of the window shown, [the icon rail](../overview.md#the-icon-rail), the width of the settings panel, the look of the graphs (traces, grid, colours, persistence, split screen, XY view, spectrogram colours and 3D view), and which views and tool windows are open | **Settings → About → Reset UI** |
 
 Neither file changes the other kind's settings, nor how the program behaves (language,
 folder, Run starts in Auto, the scrollback's keep and memory and the like). Neither
@@ -108,7 +108,7 @@ pictures, see the [phosphor screen](display.md#phosphor-screen).
 
 ## Sound input
 
-**Preferences → Scope connection** → **Sound input** records from the computer's sound input in place of
+**Settings → Scope connection** → **Sound input** records from the computer's sound input in place of
 the scope (left is CH1, right CH2), at 48 kS/s, shown at the rate of the timebase. 1 V
 stands for full scale; nothing says what voltage that really is.
 

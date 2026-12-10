@@ -50,6 +50,7 @@ DEMO = {"OWNOSCOPE_NOLIVE": "1"}
 shot("overview", env=DEMO)
 shot("spectrum", setup={"fft": True}, env=DEMO)
 shot("zoom", setup={"zoom": True, "settings": {"tdiv": 2e-3}}, env=DEMO)
+shot("icon-rail", crop=(41, 61, 740, 593), env={**DEMO, "OWNOSCOPE_PREFS": "Icon rail"})
 shot(
     "decoding",
     ["clear", "i2c 50 w 00 a5 ff", "run period=2ms"],

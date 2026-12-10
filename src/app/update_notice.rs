@@ -112,7 +112,7 @@ impl OscApp {
                 ui.label(tr("Nothing is downloaded or updated by the program. To get a new version, visit:"));
                 ui.hyperlink(updates::RELEASES);
                 ui.add_space(6.0);
-                ui.label(RichText::new(tr("You can change this later under Preferences → About OWNO Scope.")).weak());
+                ui.label(RichText::new(tr("You can change this later under Settings → About OWNO Scope.")).weak());
                 ui.add_space(10.0);
                 ui.horizontal(|ui| {
                     if ui.button(RichText::new(tr("Check at startup")).semibold()).clicked() {
@@ -154,7 +154,7 @@ impl OscApp {
         self.updates.seen |= close;
     }
 
-    /// The rows in Preferences.
+    /// The rows in Settings.
     pub(super) fn update_rows(&mut self, ui: &mut Ui) {
         let pal = self.ui_pal();
         let mut on = self.s.check_updates == Some(true);

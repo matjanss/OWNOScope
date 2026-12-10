@@ -406,7 +406,7 @@ impl OscApp {
         if self.screen_pal().dark { self.s.colours } else { self.s.light_colours }
     }
 
-    /// The switch for a dark scope screen in a light window, in Preferences and in
+    /// The switch for a dark scope screen in a light window, in Settings and in
     /// the screen's own settings.
     pub(super) fn dark_screen_row(&mut self, ui: &mut Ui) {
         let pal = self.ui_pal();
@@ -416,7 +416,7 @@ impl OscApp {
 
     /// Choices about the program rather than the measurement.
     pub(super) fn settings_window(&mut self, ctx: &egui::Context) {
-        tool_window("Preferences").fixed([600.0, 480.0]).show(
+        tool_window("Settings").fixed([700.0, 520.0]).show(
             self,
             ctx,
             |app| &mut app.show_settings,
@@ -436,7 +436,7 @@ impl OscApp {
         ctx.set_zoom_factor(if now.2 == 0 { 1.0 } else { now.2 as f32 / 100.0 });
     }
 
-    /// A file dialog that starts in the folder chosen in Preferences.
+    /// A file dialog that starts in the folder chosen in Settings.
     pub(super) fn dialog(&self) -> rfd::FileDialog {
         let dialog = rfd::FileDialog::new();
         match &self.s.folder {
@@ -447,11 +447,13 @@ impl OscApp {
 
     fn settings_body(&mut self, ui: &mut Ui) {
         let pal = self.ui_pal();
+        // Inside the main window it would be only as tall as what it first held.
+        ui.set_min_height(460.0);
         ui.horizontal(|ui| {
             ui.label(icons::text(icons::MAGNIFYING_GLASS, 15.0).color(pal.ink2));
             ui.add(
                 egui::TextEdit::singleline(&mut self.prefs_search)
-                    .hint_text(tr("Search the preferences"))
+                    .hint_text(tr("Search the settings"))
                     .desired_width(f32::INFINITY),
             );
         });
@@ -658,6 +660,20 @@ impl OscApp {
         let pal = self.ui_pal();
         match section {
             Section::Appearance => {
+                ui_kit::segmented(
+                    ui,
+                    pal,
+                    &mut self.appearance_tab,
+                    &[
+                        (AppearanceTab::Look, RichText::new(tr("Look"))),
+                        (AppearanceTab::Rail, RichText::new(tr("Icon rail"))),
+                    ],
+                );
+                ui.add_space(6.0);
+                if self.appearance_tab == AppearanceTab::Rail {
+                    self.rail_rows(ui);
+                    return;
+                }
                 ui.label(tr("Theme"));
                 ui_kit::segmented(
                     ui,
@@ -846,7 +862,15 @@ fn scale_slider(ui: &mut Ui, pal: &Palette, scale: &mut u32, pending: &mut Optio
     set
 }
 
-/// The sections of the preferences.
+/// The two tabs of the Appearance settings.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub(super) enum AppearanceTab {
+    #[default]
+    Look,
+    Rail,
+}
+
+/// The sections of the settings.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub(super) enum Section {
     #[default]
@@ -889,11 +913,9 @@ impl Section {
     fn words(self) -> &'static str {
         match self {
             Section::Appearance => {
-                "theme dark light accent colour color density compact size scale zoom screen slider sensitive"
+                "theme dark light accent colour color density compact size scale zoom screen slider sensitive icon rail shortcut"
             }
-            Section::Layout => {
-                "show hide panel inspector measurements readings readout pointer strip scrollback tools rail layout"
-            }
+            Section::Layout => "show hide panel inspector measurements readings strip scrollback tools rail layout",
             Section::Language => "language deutsch german français french english",
             Section::Files => "folder directory captures screenshots reports dialog",
             Section::Connection => "usb source demo sound input reconnect calibration fpga firmware",
