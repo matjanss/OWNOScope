@@ -241,6 +241,8 @@ workspace's root (`vds1022::blocks::data`).
 - `updates.rs` the latest release number on GitHub, `app/update_notice.rs` the
   first-start question and the notice (only after the user agreed; nothing is
   downloaded)
+- `app/files.rs` setup and layout files, Reset setup and Reset UI: every saved setting
+  is listed there as layout, setup or preference (a new one too: a test says so)
 - `app/` window: `screen.rs` plot (and the wheel over it), `layout.rs` the parts of
   the window that can be hidden, `panes.rs` how a split screen is shared out,
   `controls.rs` side panel, `corner.rs` (the icons and popups of settings in the

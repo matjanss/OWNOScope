@@ -17,6 +17,7 @@ and those that need you, the scope and some signals (section "Your tests").
 
 | Date | Check | Result |
 | --- | --- | --- |
+| 2026-12-10 | Run 68, every setting in one place: `cargo test --workspace`, clippy, fmt (new: layout, setup and preference lists, layout files and both resets, the scrollback popup from the strip and the Tools menu, popup widths with Bode and scrollback, one place per setting); pictures of the scrollback, spectrogram and Bode popups with the demo signal. Not on the scope: another window held it | Pass |
 | 2026-12-09 | Identify (`crates/core/src/identify.rs`, `src/app/identify_window.rs`): `cargo test --workspace`, clippy, fmt; simulated signals of every kind it names, a missing pulse not read as a UART, random edges named no protocol, two clocks not read as SPI, the demo signal in a screenshot; on the scope with the generator: CH1 1 kHz square named a clock (50 %), CH2 sine named a sine at 892 Hz (the scope itself reads 890 Hz; found and fixed: a sine of a period and a half was called noise) | Pass |
 | 2026-12-09 | Identify, second part: 1-Wire (reset, presence, ROM command), CAN FD with a faster data rate (and classic frames not called FD), pulse-width triggers for a narrow and a missing pulse, applying a pulse trigger in the window; `cargo test --workspace`, clippy, fmt. On simulated lines only | Pass |
 | 2026-12-09 | Identify, tried by the user on the scope with the generator: sine and square (clock), a CAN frame (DE AD BE EF read), SPI mode 3 (read right, 510 kHz for the 500 kHz sent: the generator's timing). The idle input read "noise": now "No signal" beside a signal (automated test; cases: a clean small sine stays a sine, the switch off, probes ×1 and ×10) | Pass |
@@ -557,6 +558,23 @@ was sent. Above a few MHz the ×1 probes limit what amplitudes say.
 not wait for it.
 
 ## Your tests
+
+### Run 68 (2026-12-10): every setting in one place (branch `feature/run68`)
+To try before it is merged. Close other OWNO Scope windows first.
+- [ ] Preferences: parts of the window, the dark screen switch; no Scrollback section,
+      no Tools > Show
+- [ ] The sliders button on the scrollback strip; Keep = Nothing and back; hide the strip,
+      then Tools > Scrollback settings. In roll mode with "Captures only" the notice's
+      button opens the same
+- [ ] XY view: its own traces, grid, colour, persistence; the screen's stay
+- [ ] Spectrogram on the other channel than the spectrum; its popup. Bode's popup in all
+      three ways, with a sweep on the generator
+- [ ] Software trigger and Search on "Protocol": the decoder's name and "Decode
+      settings"
+- [ ] Save layout, change things, Reset UI, Load layout. Save setup, Reset setup, Load
+      setup. An old setup file of yours changes the measurement and not the look
+- [ ] With the generator: `tools/docshots.py screen-settings spectrogram spectrogram-3d
+      bode xy` (the other pictures show the old strip without its icon: all of them)
 
 ### Run 67 (2026-12-10): another computer's scope, and the FFT of the math trace
 Done here: both in the automated tests; one program driving a second one's demo signal
