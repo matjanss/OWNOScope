@@ -45,7 +45,7 @@ which also go into "UI standard" in CLAUDE.md:
 - [x] The scrollback panel gets a corner icon at its top left, like the screen, zoom and
       spectrum, and the Preferences section "Scrollback" (keep, memory, clear) moves
       into its popup (user, 2026-12-10)
-- [ ] Delay (user, 2026-12-10): the switch in the measurements popup is the only one.
+- [x] Delay (user, 2026-12-10): the switch in the measurements popup is the only one.
       Off, the delay section of the panel below the screen is gone altogether; the switch
       before "Delay" there goes, and the lone "Delay" switch shown while it is off
       (`bottom_panel` and `delay_line`, `src/app/readouts.rs`)
