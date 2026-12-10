@@ -264,12 +264,7 @@ impl OscApp {
     /// What the protocol trigger looks for. The decoder itself is set up in the
     /// side panel.
     fn protocol_rows(&mut self, ui: &mut Ui) {
-        line(ui, tr("Decoder"), |ui| {
-            let name = |p: &Protocol| tr(p.label()).to_string();
-            ui_kit::pick(ui, "soft_protocol", 100.0, &mut self.s.protocol, &Protocol::ALL, name);
-            ui.checkbox(&mut self.s.decode_on, tr("Show"))
-                .on_hover_text(tr("Its channels, bit rate and thresholds are set under Decode in the side panel"));
-        });
+        line(ui, tr("Decoder"), |ui| self.decoder_in_use(ui));
         self.s.soft.decoding.protocol = self.s.protocol;
         let field = self.s.soft.field_in_use();
         line(ui, tr("Field"), |ui| {

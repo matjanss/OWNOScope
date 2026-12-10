@@ -153,8 +153,9 @@ The tab says how many it looked at and kept.
 
 To use one: choose what to **look for**, set its levels or values ("From signal" fills
 in levels from what is on screen), and switch on "Keep only the captures that match".
-For a zone, press "Draw a zone" and drag over the screen. For a protocol trigger, set up
-the decoder's channels, bit rate and thresholds under "Serial decode" first.
+For a zone, press "Draw a zone" and drag over the screen. For a protocol trigger, choose
+the protocol and set its channels, bit rate and thresholds under "Serial decode" first;
+the trigger names the decoder in use, and **Decode settings** beside it goes there.
 The zones stay on the screen while the Software tab is open or the software trigger on.
 
 - Only what is on screen is looked at; what matched is marked there.
@@ -214,7 +215,7 @@ output. "Multi port" under the trigger controls says what it puts out:
 
 **Trigger out gives no pulses at 5 ms/div and slower while the
 [scrollback](history-testing.md#what-is-kept) keeps everything**, because the program triggers then.
-Set the scrollback to keep captures only or nothing (Preferences → Scrollback) to have them; at 500 ms/div and
+Set the scrollback to keep captures only or nothing ([scrollback settings](history-testing.md#what-is-kept)) to have them; at 500 ms/div and
 slower (roll mode) there are none either way.
 
 **The output voltages of the last two have not been measured**; how to set them is known

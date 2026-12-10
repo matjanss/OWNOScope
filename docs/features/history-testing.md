@@ -85,7 +85,7 @@ failed the [mask test](#mask-test) (red) and those the
   shown as it was taken. The scope follows that choice too.
 - The samples are kept as taken, 8 bits each, and filters and high resolution are applied
   again when you look back. An averaged capture keeps its average beside the samples.
-- **Memory:** 256 MB unless you choose otherwise (**Preferences → Scrollback**: 64 MB to
+- **Memory:** 256 MB unless you choose otherwise ([its settings](#what-is-kept): 64 MB to
   2 GB). When it is full the oldest leaves. 256 MB hold about 20 minutes of two channels
   read without gaps at 100 kS/s, or some 20 000 fast captures. Averaged captures take
   about twice as much.
@@ -106,9 +106,9 @@ With the [trigger mode](triggers.md) on **Auto**, the strip gets:
 | --- | --- | --- |
 | Faster than 5 ms | Captures, with the time between them empty | The same |
 | 5 to 200 ms | The whole signal without gaps, with captures marked on it | Captures, with the time between them empty |
-| 500 ms and slower (roll mode) | The whole signal without gaps, no marks | **Nothing**: the trace moves across the screen but cannot be looked back at. Above the strip a line says so, with a button **Keep everything** |
+| 500 ms and slower (roll mode) | The whole signal without gaps, no marks | **Nothing**: the trace moves across the screen but cannot be looked back at. Above the strip a line says so, with a button **Scrollback settings** |
 
-With **Nothing** kept, the strip is not there in any mode.
+With **Nothing** kept, there is no strip in any mode.
 
 - When nothing triggers, Auto takes a capture all the same, and it is kept like any
   other.
@@ -122,16 +122,19 @@ With **Nothing** kept, the strip is not there in any mode.
 
 ### What is kept
 
-**Preferences → Scrollback → Keep** chooses; there too the memory is set, and how much is
-in use is shown and cleared.
+The sliders button at the strip's top left corner opens the **scrollback settings**:
+**Keep** chooses, and there too the memory is set, and how much is in use is shown and
+cleared. With **Nothing** kept, a thin line with that button and "Scrollback off" stays
+where the strip was. While the strip is hidden, **Tools → Scrollback settings** shows it
+and opens them.
 
 | Keep | What it does | What still works |
 | --- | --- | --- |
 | **Everything** (the usual) | Captures, and the signal between them and the trace of roll mode, read without gaps at 5 ms/div and slower | All of it; the program triggers at 5 ms/div and slower ([what that changes](#the-scopes-trigger-and-the-programs)) |
 | **Captures only** | The captures, with the time between them empty | The strip, stepping, playing, search, series; the scope's own trigger and the multi port's pulses down to 200 ms/div |
-| **Nothing** | No scrollback at all: nothing is kept, no memory is taken, and what there was is let go | The screen, readings and statistics, the mask test, logger, charge counter and recording count every capture as before. There is no strip, PgUp and PgDn have nothing to step through, and the search has only the capture on screen. **Open → Open capture…** still reads a series file onto the strip |
+| **Nothing** | No scrollback at all: nothing is kept, no memory is taken, and what there was is let go | The screen, readings and statistics, the mask test, logger, charge counter and recording count every capture as before. There is no strip but its button, PgUp and PgDn have nothing to step through, and the search has only the capture on screen. **Open → Open capture…** still reads a series file onto the strip |
 
-Hiding the strip (**Tools → Show**) is another thing: the scrollback then keeps what it
+Hiding the strip (**Preferences → Parts of the window**) is another thing: the scrollback then keeps what it
 is set to, out of sight. The [status pill](../overview.md#the-status-pill) at the top
 then says what share of the time the captures see ("6.9 % seen"), as it does when nothing
 is kept.
@@ -203,9 +206,10 @@ marked on the screen; step through them with N and Shift N. Up to 10 000 are lis
 
 To find the next write to address 0x50, or every byte with a parity error:
 
-1. Set up the decoder under **Decode** in the side panel (channels, bit rate,
+1. Set up the decoder under **Decode** in the side panel (protocol, channels, bit rate,
    thresholds), and see that it reads the signal.
-2. In Search choose **Decoded frame**, the **decoder**, the **field** and its value in
+2. In Search choose **Decoded frame**; it names the decoder in use, with **Decode
+   settings** to change it. Then choose the **field** and its value in
    hexadecimal. The fields are a data byte; for I2C also the address, as read, write or
    either; for CAN and LIN also the identifier. **Errors** finds everything the decoder
    marks as wrong or cut short, and needs no value.

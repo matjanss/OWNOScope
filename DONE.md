@@ -3,6 +3,29 @@
 Finished runs and items, moved here from [TODO.md](TODO.md), which explains the tags.
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 
+## Run 68 (2026-12-10, branch `feature/run68`; tried and accepted by the user, merged)
+Every setting in one place. The two rules are in CLAUDE.md ("UI standard"); a test
+(`src/app/files.rs`) fails when two files of the window edit the same setting.
+- [x] Parts of the window are switched in Preferences only; Tools > Show is gone
+- [x] The XY view has its own traces, grid, colour and persistence (saved settings
+      start from the screen's); the dark screen switch is in Preferences only
+- [x] The scrollback's settings are in a corner icon on its strip; the Preferences
+      section is gone. With nothing kept a thin line keeps the icon; Tools has
+      "Scrollback settings"; the roll mode notice opens them too
+- [x] The delay is switched in the measurements popup only
+- [x] Reset UI, Save/Load layout apart from Save/Load setup, and Reset setup (asks
+      first). Every saved setting is listed as layout, setup or preference
+- [x] The Spectrogram has its own channel and window function; all but Flat/3D and the
+      channel are in its popup
+- [x] Bode's sweep setup is in a popup on the gain chart
+- [x] The decoder protocol is picked in the Decode settings only; the software trigger
+      and Search name it and open them. The trigger's "Show" box (a second Decode
+      switch) is gone
+
+Choices were the user's (2026-12-10). "Calibration…" stays in both Tools and
+Preferences: it only opens a window. Tried in tests, with the demo signal and on the
+scope (bench 178 of 178; clicking through it is under "Your tests").
+
 ## Run 67 (2026-12-10, branch `run67`; release 0.6.2)
 - [x] **One OWNO Scope drives another's VDS1022 over the network**
       (`crates/instruments/src/owno_scpi.rs`; the server's `:SETup` and `:CAPTure:NEXT?`).

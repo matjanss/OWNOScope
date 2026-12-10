@@ -280,9 +280,6 @@ Autotest sur les deux sorties
 Spectrum settings
 Réglages du spectre
 
-The XY view shows the last 10 captures faintly, whichever is chosen.
-La vue XY montre faiblement les 10 dernières acquisitions, quel que soit le choix.
-
 The test generator drives its second output like the first: with that one on CH2 the sweep should read 0 dB and 0° at every frequency
 Le générateur de test sort sur sa seconde sortie le même signal que sur la première : reliée à CH2, le balayage doit lire 0 dB et 0° à chaque fréquence
 
@@ -705,9 +702,6 @@ Inverser CH1
 
 Invert CH2
 Inverser CH2
-
-Its channels, bit rate and thresholds are set under Decode in the side panel
-Ses voies, son débit et ses seuils se règlent sous Décodage dans le panneau latéral
 
 Its fundamental is measured: any frequency, exactly
 Sa fondamentale est mesurée : toute fréquence, exactement
@@ -2293,8 +2287,6 @@ Keyboard shortcuts
 Raccourcis clavier
 Nothing matches.
 Rien ne correspond.
-Reset the window preferences
-Réinitialiser les préférences de la fenêtre
 Run
 Marche
 Search the preferences
@@ -2307,8 +2299,6 @@ The system's choice
 Le choix du système
 Theme
 Thème
-Theme, accent colour, density, size, language, folder and the parts shown
-Thème, couleur d'accent, densité, taille, langue, dossier et parties affichées
 Tools
 Outils
 Use the system's choice
@@ -2810,9 +2800,6 @@ Cet écran
 {} left out: the range there is too coarse for these levels, or does not reach them.
 {} laissées de côté : le calibre y est trop grossier pour ces niveaux, ou ne les atteint pas.
 
-Channels, bit rate and thresholds are set under Decode
-Les voies, le débit et les seuils se règlent sous Décodage
-
 Decoded frame
 Valeur décodée
 
@@ -2942,9 +2929,6 @@ Valeurs au pointeur
 Time and levels beside the mouse pointer
 Temps et niveaux à côté du pointeur
 
-The top bar stays: its Tools menu and Settings bring back what is hidden.
-La barre du haut reste : son menu Outils et les Préférences rendent ce qui est masqué.
-
 Parts of the window
 Parties de la fenêtre
 
@@ -2968,12 +2952,6 @@ Pas de retour en arrière : pas de bande, rien à parcourir ni à chercher, aucu
 
 The moving trace of roll mode is not kept: the scrollback keeps captures only.
 La trace du mode défilant n’est pas gardée : le retour en arrière ne garde que les acquisitions.
-
-Keep everything
-Tout garder
-
-Preferences → Scrollback
-Préférences → Retour en arrière
 
 Wheel
 Molette
@@ -3435,3 +3413,75 @@ jour
 
 ■ Cancel
 ■ Annuler
+
+The top bar stays: its Settings button brings back what is hidden.
+La barre du haut reste : son bouton des préférences rend ce qui est masqué.
+
+The last 10 captures faintly behind the newest
+Les 10 dernières captures, estompées derrière la plus récente
+
+What is kept for looking back, and how much
+Ce qui est gardé pour revenir en arrière, et combien
+
+Scrollback settings
+Réglages du retour en arrière
+
+Scrollback off
+Retour en arrière désactivé
+
+The setup is back to its start.
+La configuration est réinitialisée.
+
+Reset setup
+Réinitialiser la configuration
+
+Channels, timebase, trigger, cursors, math, decoders, measurements and the settings of the analysis tools go back to how they were at the first start.
+Voies, base de temps, déclenchement, curseurs, math, décodeurs, mesures et réglages des outils d’analyse reviennent à leur état du premier démarrage.
+
+The look of the window, calibration, firmware, source and saved files stay.
+L’apparence de la fenêtre, l’étalonnage, le micrologiciel, la source et les fichiers enregistrés restent.
+
+Layout loaded from {}
+Disposition chargée depuis {}
+
+The measurement's settings
+Les réglages de la mesure
+
+How the window looks and where things are
+L’apparence de la fenêtre et la place des éléments
+
+Load layout…
+Charger la disposition…
+
+Save layout…
+Enregistrer la disposition…
+
+Reset setup…
+Réinitialiser la configuration…
+
+The measurement's settings as at the first start; asks first
+Les réglages de la mesure comme au premier démarrage ; demande confirmation
+
+Reset UI
+Réinitialiser l’interface
+
+The look of the window and where things are, as at the first start. Not the measurement, the scope, calibration, language or folder
+L’apparence de la fenêtre et la place des éléments comme au premier démarrage. Ni la mesure, ni l’oscilloscope, l’étalonnage, la langue ou le dossier
+
+Rows
+Lignes
+
+Segment
+Segment
+
+Bode settings
+Réglages de Bode
+
+Decode settings
+Réglages du décodeur
+
+The decoder, its channels, bit rate and thresholds
+Le décodeur, ses voies, son débit et ses seuils
+
+It, its channels, bit rate and thresholds are set under Decode
+Lui, ses voies, son débit et ses seuils se règlent sous Décoder

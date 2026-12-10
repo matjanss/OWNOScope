@@ -49,16 +49,7 @@ impl OscApp {
         for (on, name, hint) in self.s.parts.all() {
             ui_kit::toggle_row(ui, pal, on, name).on_hover_text(hint);
         }
-        ui.label(RichText::new(tr("The top bar stays: its Tools menu and Settings bring back what is hidden.")).weak());
-    }
-
-    /// The same, in the Tools menu.
-    pub(super) fn parts_menu(&mut self, ui: &mut Ui) {
-        ui.menu_button(tr("Show"), |ui| {
-            for (on, name, hint) in self.s.parts.all() {
-                ui.checkbox(on, name).on_hover_text(hint);
-            }
-        });
+        ui.label(RichText::new(tr("The top bar stays: its Settings button brings back what is hidden.")).weak());
     }
 }
 

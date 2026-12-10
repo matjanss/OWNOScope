@@ -13,6 +13,14 @@ Connect **CH1 to the input** of the thing under test (together with the signal s
 and **CH2 to its output**. Use equal probes. Both channels must be on. Then open
 "Bode plot…" in the tool rail or the Tools menu.
 
+## Settings
+
+The source (**From captures**, **Sweep** or **By hand**) and the Sweep, Stop, Clear and
+Reset buttons are above the graphs. Everything about how the points are made (points per
+decade, least coherence, the generator and where it is, the frequency range, the wave and
+the levels) is under the settings icon in the gain chart's top left corner; during a
+sweep it is greyed out.
+
 ## Three ways to get the points
 
 | Way | You need | Good for |

@@ -230,8 +230,7 @@ impl OscApp {
                         });
                     } else {
                         ui_kit::row(ui, pal, tr("Decoder"), |ui| {
-                            let name = |p: &Protocol| tr(p.label()).to_string();
-                            ui_kit::pick(ui, "search_protocol", 180.0, &mut self.s.protocol, &Protocol::ALL, name);
+                            self.decoder_in_use(ui);
                         });
                         let protocol = self.s.protocol;
                         let mut wanted = q.wanted_of(protocol);
@@ -257,7 +256,7 @@ impl OscApp {
                         }
                         ui.label("");
                         ui.add(egui::Label::new(
-                            RichText::new(tr("Channels, bit rate and thresholds are set under Decode")).weak(),
+                            RichText::new(tr("It, its channels, bit rate and thresholds are set under Decode")).weak(),
                         ));
                         ui.end_row();
                     }

@@ -58,6 +58,54 @@ impl Colours {
     }
 }
 
+/// How the XY view looks: its own, apart from the screen's.
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct XyLook {
+    /// The samples alone instead of lines between them.
+    pub samples_only: bool,
+    /// Brightness of the grid, 1 as designed.
+    pub grid: f32,
+    /// The figure's colour on a dark screen, and on a light one.
+    colour: [u8; 3],
+    light_colour: [u8; 3],
+    /// The last captures faintly behind the newest.
+    pub trail: bool,
+}
+
+impl Default for XyLook {
+    fn default() -> Self {
+        XyLook::like(false, 1.0, &Colours::default(), &Colours::light(), false)
+    }
+}
+
+impl XyLook {
+    /// As the screen is set: what saved settings from before the view had its own take.
+    pub fn like(dots: bool, grid: f32, colours: &Colours, light_colours: &Colours, trail: bool) -> Self {
+        XyLook { samples_only: dots, grid, colour: colours.math, light_colour: light_colours.math, trail }
+    }
+
+    pub fn colour(&self, dark: bool) -> Color32 {
+        let [r, g, b] = if dark { self.colour } else { self.light_colour };
+        Color32::from_rgb(r, g, b)
+    }
+
+    fn colour_mut(&mut self, dark: bool) -> &mut [u8; 3] {
+        if dark { &mut self.colour } else { &mut self.light_colour }
+    }
+}
+
+/// The brightness of a grid, in per cent of how it is designed.
+fn grid_slider(ui: &mut Ui, grid: &mut f32) {
+    let mut percent = (*grid * 100.0) as f64;
+    fn value(v: &mut f64) -> egui::DragValue<'_> {
+        egui::DragValue::new(v).range(0.0..=200.0).fixed_decimals(0).suffix(" %")
+    }
+    if ui_kit::slider(ui, &mut percent, 0.0..=200.0, 56.0, value).changed() {
+        *grid = percent as f32 / 100.0;
+    }
+}
+
 /// What the persistence or digital phosphor picture was drawn for. Any change starts
 /// it again.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -409,8 +457,8 @@ impl OscApp {
         });
     }
 
-    /// How traces are drawn, the grid and the colours: what the screen and the XY view share.
-    pub(super) fn look_rows(&mut self, ui: &mut Ui, column: f32) {
+    /// How the screen's traces are drawn, its grid and its colours.
+    fn look_rows(&mut self, ui: &mut Ui, column: f32) {
         let pal = self.ui_pal();
         ui_kit::line(ui, pal, column, tr("Traces"), |ui| {
             let kinds = [
@@ -425,15 +473,7 @@ impl OscApp {
             ];
             ui_kit::choose(ui, pal, "traces", &mut self.s.traces, &kinds, &hints);
         });
-        ui_kit::line(ui, pal, column, tr("Grid"), |ui| {
-            let mut percent = (self.s.grid * 100.0) as f64;
-            fn value(v: &mut f64) -> egui::DragValue<'_> {
-                egui::DragValue::new(v).range(0.0..=200.0).fixed_decimals(0).suffix(" %")
-            }
-            if ui_kit::slider(ui, &mut percent, 0.0..=200.0, 56.0, value).changed() {
-                self.s.grid = percent as f32 / 100.0;
-            }
-        });
+        ui_kit::line(ui, pal, column, tr("Grid"), |ui| grid_slider(ui, &mut self.s.grid));
         // Those of the screen as it is now: dark and light each have a set.
         let dark = self.screen_pal().dark;
         let standard = if dark { Colours::default() } else { Colours::light() };
@@ -449,6 +489,27 @@ impl OscApp {
                 *colours = standard;
             }
         });
-        ui.add_enabled_ui(self.s.appearance != theme::Appearance::Dark, |ui| self.dark_screen_row(ui));
+    }
+
+    /// The XY view's own traces, grid and colour.
+    pub(super) fn xy_look_rows(&mut self, ui: &mut Ui, column: f32) {
+        let pal = self.ui_pal();
+        let dark = self.screen_pal().dark;
+        let look = self.s.xy_look.get_or_insert_default();
+        ui_kit::line(ui, pal, column, tr("Traces"), |ui| {
+            let kinds = [(false, RichText::new(tr("Linear"))), (true, RichText::new(tr("Dots")))];
+            let hints =
+                [tr("Straight lines from sample to sample"), tr("Only the samples, with nothing drawn between them")];
+            ui_kit::choose(ui, pal, "xy traces", &mut look.samples_only, &kinds, &hints);
+        });
+        ui_kit::line(ui, pal, column, tr("Grid"), |ui| grid_slider(ui, &mut look.grid));
+        ui_kit::line(ui, pal, column, tr("Colours"), |ui| {
+            ui.spacing_mut().item_spacing.x = 3.0;
+            ui.spacing_mut().button_padding.x = 4.0;
+            ui.color_edit_button_srgb(look.colour_mut(dark));
+            if ui.small_button(tr("Standard")).clicked() {
+                *look.colour_mut(dark) = *XyLook::default().colour_mut(dark);
+            }
+        });
     }
 }

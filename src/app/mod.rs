@@ -44,6 +44,7 @@ mod digital;
 mod display;
 mod editing;
 mod eye_window;
+mod files;
 mod firmware_dialog;
 mod hunt_window;
 mod identify_window;
@@ -189,6 +190,12 @@ pub struct Saved {
     /// The spectrogram's own span, an index into `views::SPANS`, and its left edge.
     spectrogram_span: usize,
     spectrogram_from: f64,
+    /// What it is of and its window function. Missing in settings from before it had
+    /// its own: `tidy` takes the spectrum's then.
+    #[serde(default)]
+    spectrogram_source: Option<usize>,
+    #[serde(default)]
+    spectrogram_window: Option<Window>,
     /// The spectrogram as a surface in three dimensions, seen from `spectrogram_view`.
     spectrogram_3d: bool,
     spectrogram_view: crate::surface::View,
@@ -204,6 +211,10 @@ pub struct Saved {
     xy_glow: f64,
     xy_bright: f32,
     xy_speed: f64,
+    /// Its traces, grid and colour. Missing in settings from before it had its own:
+    /// `tidy` takes the screen's then.
+    #[serde(default)]
+    xy_look: Option<display::XyLook>,
     fft_mode: spectrum::TraceMode,
     /// The frequency marker, when set, and the one it is compared with.
     fft_marker: Option<f64>,
@@ -351,6 +362,8 @@ impl Default for Saved {
             fft_from: 0.0,
             spectrogram_span: 0,
             spectrogram_from: 0.0,
+            spectrogram_source: Some(0),
+            spectrogram_window: Some(Default::default()),
             spectrogram_3d: false,
             spectrogram_view: Default::default(),
             spectrogram_style: Default::default(),
@@ -361,6 +374,7 @@ impl Default for Saved {
             xy_glow: 0.15,
             xy_bright: 1.0,
             xy_speed: 1.0,
+            xy_look: Some(Default::default()),
             fft_mode: Default::default(),
             fft_marker: None,
             fft_reference: None,
@@ -425,6 +439,9 @@ impl Saved {
     /// Read a setup file written by "Save setup". Missing entries get their defaults.
     pub fn read(path: &std::path::Path) -> Result<Saved, String> {
         let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+        if text.contains("\"ownoscope_layout\"") {
+            return Err("a layout file: load it with Load layout".into());
+        }
         let mut s: Saved = serde_json::from_str(&text).map_err(|e| e.to_string())?;
         // A file does not get to open this computer to remote control.
         s.remote = Default::default();
@@ -460,6 +477,8 @@ impl Saved {
         s.dpo_bright = if s.dpo_bright.is_finite() { s.dpo_bright.clamp(0.1, 10.0) } else { 1.0 };
         s.grid = if s.grid.is_finite() { s.grid.clamp(0.0, 2.0) } else { 1.0 };
         s.fft_source = s.fft_source.min(MATH_CURSOR);
+        s.spectrogram_source = Some(s.spectrogram_source.unwrap_or(s.fft_source).min(MATH_CURSOR));
+        s.spectrogram_window.get_or_insert(s.fft_window);
         s.graph_heights = s.graph_heights.filter(|h| h.iter().all(|v| v.is_finite() && *v > 0.0));
         s.uart.channel = s.uart.channel.min(decode::SPLIT);
         s.kline.channel = match s.kline.channel {
@@ -508,6 +527,11 @@ impl Saved {
         s.xy_glow = within(s.xy_glow, 0.01, 10.0, 0.15);
         s.xy_bright = within(s.xy_bright.into(), 0.1, 10.0, 1.0) as f32;
         s.xy_speed = within(s.xy_speed, 1e-4, 1.0, 1.0);
+        let look = s.xy_look.get_or_insert_with(|| {
+            let dots = s.traces == display::TraceStyle::Dots;
+            display::XyLook::like(dots, s.grid, &s.colours, &s.light_colours, s.persist != Persist::Off)
+        });
+        look.grid = if look.grid.is_finite() { look.grid.clamp(0.0, 2.0) } else { 1.0 };
         let frequency = |hz: f64| (hz.is_finite() && hz >= 0.0).then_some(hz);
         s.fft_from = frequency(s.fft_from).unwrap_or(0.0);
         s.spectrogram_from = frequency(s.spectrogram_from).unwrap_or(0.0);
@@ -628,6 +652,12 @@ pub struct OscApp {
     firmware_dismissed: bool,
     /// Why the address typed into the source picker could not be taken.
     address_error: Option<String>,
+    /// Whether "Reset setup" waits for a yes.
+    /// Under which egui keeps the inspector's width.
+    inspector_id: egui::Id,
+    /// The decode settings are to be scrolled into view.
+    show_decode_settings: bool,
+    confirm_reset_setup: bool,
     calibration_open: bool,
     /// What the calibration window's amplification part is set to.
     gain_channel: usize,
@@ -820,6 +850,10 @@ fn install_font(ctx: &egui::Context) {
 
 impl OscApp {
     /// The core, sending as the window.
+    fn xy_look(&self) -> display::XyLook {
+        self.s.xy_look.unwrap_or_default()
+    }
+
     fn core(&self) -> &Core {
         self.core.core()
     }
@@ -836,10 +870,16 @@ impl OscApp {
         open: Option<PathBuf>,
     ) -> Self {
         let stored = || -> Option<Saved> { cc.storage.and_then(|st| eframe::get_value(st, SETTINGS_KEY)) };
-        let mut s: Saved = if let Some(mut setup) = setup {
-            // The answer about new releases is this computer's, not the setup's.
-            setup.check_updates = stored().and_then(|s| s.check_updates);
-            setup
+        let mut s: Saved = if let Some(setup) = setup {
+            if screenshot.is_none() {
+                // The measurement is the setup's; how the program looks and behaves
+                // is this computer's.
+                stored().unwrap_or_default().with_setup(&setup)
+            } else {
+                // A picture starts from a fresh window, and its file says everything
+                // about it, the views and the look too (`tools/docshots.py`).
+                setup
+            }
         } else if screenshot.is_none() {
             stored().unwrap_or_default()
         } else {
@@ -962,6 +1002,9 @@ impl OscApp {
             show_decoded: false,
             firmware_dismissed: false,
             address_error: None,
+            inspector_id: egui::Id::NULL,
+            show_decode_settings: false,
+            confirm_reset_setup: false,
             calibration_open: false,
             gain_channel: 0,
             gain_volts: 3.3,
@@ -1389,6 +1432,7 @@ impl OscApp {
         self.rescale_frame();
         self.play_captures(&ctx);
         self.poll_search(&ctx);
+        self.reset_setup_dialog(&ctx);
         self.save_series_dialog(&ctx);
         self.analyze();
         self.update_persistence(&ctx);
@@ -1428,6 +1472,7 @@ impl OscApp {
         (widgets.hovered.fg_stroke, widgets.active.fg_stroke) = (Stroke::NONE, Stroke::NONE);
         // A new name, so that the width an older version saved does not keep it wide.
         let inspector = self.s.parts.inspector.then(|| {
+            self.inspector_id = ui.scope_id().with_salt(egui::IdSalt::new(INSPECTOR));
             egui::Panel::right(INSPECTOR).resizable(true).default_size(336.0).min_size(320.0).max_size(700.0).show(
                 ui,
                 |content| {
@@ -2206,6 +2251,19 @@ mod tests {
         let mut back: Saved = serde_json::from_str(&text).unwrap();
         back.tidy();
         assert_eq!(back.traces, TraceStyle::Linear);
+    }
+
+    #[test]
+    fn the_xy_view_starts_from_the_screens_look_and_then_keeps_its_own() {
+        let old = r#"{"traces": "Dots", "grid": 0.5, "persistence": true}"#;
+        let mut s: Saved = serde_json::from_str(old).unwrap();
+        s.tidy();
+        let look = s.xy_look.unwrap();
+        assert!(look.samples_only && look.trail && look.grid == 0.5, "{look:?}");
+        s.grid = 2.0;
+        let mut back: Saved = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
+        back.tidy();
+        assert_eq!(back.xy_look, Some(look));
     }
 
     #[test]
@@ -3539,16 +3597,46 @@ mod tests {
         assert!(!ui.at("Persistence").is_empty());
         ui.click_nth(&mut app, "Dots", 0);
         assert_eq!(app.s.traces, display::TraceStyle::Dots);
-        let dark = app.s.dark_screen;
-        app.s.appearance = theme::Appearance::Light;
-        for _ in 0..3 {
-            ui.frame(&mut app, Vec::new());
-        }
-        ui.click_nth(&mut app, "Keep the scope screen dark when light", 0);
-        assert_eq!(app.s.dark_screen, !dark);
+        // Preferences alone has the switch for a dark screen in a light window.
+        assert!(ui.at("Keep the scope screen dark when light").is_empty());
         // The button closes it again.
         ui.click_at(&mut app, button.center());
         assert!(ui.at("Persistence").is_empty());
+        app.close();
+    }
+
+    /// The scrollback is set from its corner icon, also while there is no strip: with
+    /// nothing kept, and from the Tools menu while it is hidden.
+    #[test]
+    fn the_scrollbacks_settings_open_from_the_strip_and_the_tools_menu() {
+        let ctx = egui::Context::default();
+        let mut s = Saved::default();
+        s.settings.source = SourcePref::Demo;
+        s.keep_captures = false;
+        let mut app = OscApp::build(&ctx, s, None);
+        let mut ui = Clicker::new(ctx);
+        let settle = |ui: &mut Clicker, app: &mut OscApp| {
+            for _ in 0..4 {
+                ui.frame(app, Vec::new());
+            }
+        };
+        settle(&mut ui, &mut app);
+        assert!(!ui.at("Scrollback off").is_empty());
+        let icon = ui.at("Scrollback settings")[0].center();
+        ui.click_at(&mut app, icon);
+        ui.click_nth(&mut app, "Captures only", 0);
+        assert!(app.s.keep_captures && !app.s.scrollback);
+        ui.click_at(&mut app, icon);
+        app.s.parts.strip = false;
+        settle(&mut ui, &mut app);
+        assert!(ui.at("Scrollback settings").is_empty());
+        // The menu's button has an arrow after its name.
+        let tools = ui.seen.iter().find(|s| s.0.starts_with("Tools")).map(|s| s.1).unwrap();
+        ui.click_at(&mut app, tools.center());
+        ui.click_nth(&mut app, "Scrollback settings", 0);
+        settle(&mut ui, &mut app);
+        assert!(app.s.parts.strip);
+        assert!(!ui.at("Everything").is_empty(), "its popup is open");
         app.close();
     }
 
@@ -3666,8 +3754,10 @@ mod tests {
         ui.click_nth(&mut app, "Phosphor screen", 0);
         assert!(app.s.xy_phosphor);
         assert!(!ui.at("Afterglow").is_empty());
+        // Its traces are its own: the screen's stay.
         ui.click_nth(&mut app, "Dots", 0);
-        assert_eq!(app.s.traces, display::TraceStyle::Dots);
+        assert!(app.xy_look().samples_only);
+        assert_eq!(app.s.traces, display::TraceStyle::Sinc);
         app.close();
     }
 
@@ -3694,6 +3784,11 @@ mod tests {
             for which in corner::Corner::ALL {
                 for on in [false, true] {
                     (app.s.dpo, app.s.xy_phosphor, app.s.fft_linear) = (on, on, on);
+                    app.spectrogram.within = on;
+                    // Bode's popup with the most rows: a sweep, a second level among them.
+                    app.s.bode.source = if on { bode_window::Source::Sweep } else { bode_window::Source::Captures };
+                    app.s.bode.sine = on;
+                    app.s.bode.bands = vec![crate::stimulus::Band { from: 1000.0, level: 1.0 }];
                     let mut width = 0.0;
                     for _ in 0..3 {
                         let screen = Rect::from_min_size(Pos2::ZERO, vec2(600.0, 2000.0));

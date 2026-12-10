@@ -4,6 +4,7 @@
 use std::sync::mpsc::{self, Receiver, Sender};
 
 use super::controls::channel_options;
+use super::corner::Corner;
 use super::tool_window::contents;
 use super::*;
 use crate::bode::{self, Point, Steady, Tone, Transfer};
@@ -335,6 +336,51 @@ impl OscApp {
         );
     }
 
+    /// What the popup on the gain chart holds: how the points are made.
+    pub(super) fn bode_rows(&mut self, ui: &mut Ui) {
+        let pal = self.ui_pal();
+        let column = ui_kit::column(ui, &popup_words());
+        let sweeping = self.bode.running.is_some();
+        let setup = &mut self.s.bode;
+        ui.add_enabled_ui(!sweeping, |ui| {
+            ui_kit::line(ui, pal, column, tr("Points per decade"), |ui| {
+                let drag = egui::DragValue::new(&mut setup.per_decade).speed(0.2).range(1..=100);
+                ui_kit::value_box(ui, 48.0, drag);
+            });
+            match setup.source {
+                Source::Captures => {
+                    ui_kit::line(ui, pal, column, tr("Least coherence"), |ui| {
+                        let drag = egui::DragValue::new(&mut setup.min_coherence).speed(0.005).range(0.0..=1.0);
+                        ui_kit::value_box(ui, 56.0, drag).on_hover_text(tr(
+                            "1 where CH2 follows from CH1 alone; points below this are hidden (needs two \
+                             captures)",
+                        ));
+                    });
+                }
+                Source::Sweep => {
+                    generator_rows(ui, pal, column, setup);
+                    ui_kit::line(ui, pal, column, tr("From"), |ui| {
+                        ui_kit::value_box(ui, 80.0, frequency_field(&mut setup.from));
+                    });
+                    ui_kit::line(ui, pal, column, tr("To"), |ui| {
+                        ui_kit::value_box(ui, 80.0, frequency_field(&mut setup.to));
+                    });
+                    if !setup.generator.sine_only() {
+                        let kinds = [(false, RichText::new(tr("Square"))), (true, RichText::new(tr("Sine")))];
+                        let hints = [
+                            tr("Its fundamental is measured: any frequency, exactly"),
+                            tr("On the test generator: its DAC's sine, 130 Hz to 100 kHz in coarse steps"),
+                        ];
+                        ui_kit::segmented_hints(ui, pal, &mut setup.sine, &kinds, &hints);
+                    }
+                    level_rows(ui, pal, column, setup);
+                }
+                Source::Manual => {}
+            }
+        });
+        setup.sanitize();
+    }
+
     fn bode_body(&mut self, ui: &mut Ui) {
         let mut setup = self.s.bode.clone();
         let pal = self.screen_pal();
@@ -366,10 +412,6 @@ impl OscApp {
                                 ],
                             );
                         });
-                        ui_kit::field(ui, ui_pal, "per decade", tr("Points per decade"), |ui| {
-                            let drag = egui::DragValue::new(&mut setup.per_decade).speed(0.2).range(1..=100);
-                            ui_kit::value_box(ui, 48.0, drag);
-                        });
                     });
                 });
                 ui.label(
@@ -380,44 +422,11 @@ impl OscApp {
                 match setup.source {
                     Source::Captures => {
                         ui.horizontal_wrapped(|ui| {
-                            ui_kit::field(ui, ui_pal, "coherence", tr("Least coherence"), |ui| {
-                                let drag = egui::DragValue::new(&mut setup.min_coherence).speed(0.005).range(0.0..=1.0);
-                                ui_kit::value_box(ui, 56.0, drag).on_hover_text(tr(
-                                    "1 where CH2 follows from CH1 alone; points below this are hidden (needs two \
-                                 captures)",
-                                ));
-                            });
                             reset = ui.button(tr("Reset")).clicked();
                             ui.monospace(fill(tr("{} captures"), &[&format!("{:>5}", self.bode.transfer.count)]));
                         });
                     }
                     Source::Sweep => {
-                        ui.add_enabled_ui(!sweeping, |ui| {
-                            generator_rows(ui, ui_pal, &mut setup);
-                            ui.horizontal_wrapped(|ui| {
-                                ui_kit::field(ui, ui_pal, "from", tr("From"), |ui| {
-                                    ui_kit::value_box(ui, 80.0, frequency_field(&mut setup.from));
-                                    ui_kit::name(ui, ui_pal, tr("to"));
-                                    ui_kit::value_box(ui, 80.0, frequency_field(&mut setup.to));
-                                });
-                                if !setup.generator.sine_only() {
-                                    ui_kit::field(ui, ui_pal, "wave", "", |ui| {
-                                        ui_kit::segmented_hints(
-                                            ui,
-                                            ui_pal,
-                                            &mut setup.sine,
-                                            &[(false, RichText::new(tr("Square"))), (true, RichText::new(tr("Sine")))],
-                                            &[
-                                                tr("Its fundamental is measured: any frequency, exactly"),
-                                                tr("On the test generator: its DAC's sine, 130 Hz to 100 kHz in \
-                                                coarse steps"),
-                                            ],
-                                        );
-                                    });
-                                }
-                            });
-                            level_rows(ui, ui_pal, &mut setup);
-                        });
                         ui.horizontal_wrapped(|ui| {
                             if let Some(sweep) = &self.bode.running {
                                 stop = ui.button(tr("■ Stop sweep")).clicked();
@@ -518,7 +527,9 @@ impl OscApp {
                 level: margins.phase.map(|_| 0.0),
                 mark: margins.gain.map(|(hz, _)| (hz, pal.trigger)),
             };
-            gain.draw(ui, pal, size, &gains, range, colours.ch(1));
+            let chart = gain.draw(ui, pal, size, &gains, range, colours.ch(1));
+            // Inside the plot, right of the scale's numbers.
+            self.corner_button(ui, chart.min + vec2(50.0, 8.0), Corner::Bode);
             let phase = Chart {
                 name: tr("Phase"),
                 unit: "°",
@@ -548,12 +559,12 @@ impl OscApp {
                 }
             });
         });
+        // The rest of the setup is the popup's.
         if setup.source != self.s.bode.source {
             self.bode.steady.clear();
             self.bode.held_up_to = 0;
+            self.s.bode.source = setup.source;
         }
-        setup.sanitize();
-        self.s.bode = setup;
         if let Some((c, Some(curve))) = correct {
             self.s.correction[c] = Some(Arc::new(curve));
         }
@@ -572,43 +583,6 @@ impl OscApp {
     }
 }
 
-/// Which generator the sweep sets, and where it is.
-fn generator_rows(ui: &mut Ui, pal: &theme::Palette, setup: &mut BodeSetup) {
-    ui.horizontal_wrapped(|ui| {
-        ui_kit::field(ui, pal, "generator", tr("Generator"), |ui| {
-            let mut kind = setup.generator;
-            let name = |k: &Kind| tr(k.label()).to_string();
-            let hint = |k: &Kind| tr(k.port_help().1);
-            if ui_kit::pick_hints(ui, "generator", 170.0, &mut kind, &Kind::ALL, name, hint).changed() {
-                // Another unit, another place.
-                (setup.generator, setup.level) = (kind, kind.default_level());
-                setup.bands.clear();
-                setup.port.clear();
-            }
-        });
-        let (hint, help) = setup.generator.port_help();
-        let place = if setup.generator == Kind::Sound { tr("Device") } else { tr("Where") };
-        ui_kit::field(ui, pal, "port", place, |ui| {
-            let edit = egui::TextEdit::singleline(&mut setup.port).desired_width(180.0).hint_text(tr(hint));
-            ui.add(edit).on_hover_text(tr(help));
-        });
-        ui_kit::field(ui, pal, "sync", "", |ui| {
-            ui_kit::toggle_row(ui, pal, &mut setup.sync, tr("Capture on its sync")).on_hover_text(tr(
-                "Wire the generator's sync output (3.3 or 5 V logic) to the scope's multi port: each capture then \
-                 starts on it. Not yet tried with a sync signal",
-            ));
-        });
-        if setup.generator == Kind::TestGenerator {
-            ui_kit::field(ui, pal, "both", "", |ui| {
-                ui_kit::toggle_row(ui, pal, &mut setup.both, tr("Self-test on both outputs")).on_hover_text(tr(
-                    "The test generator drives its second output like the first: with that one on CH2 the sweep \
-                     should read 0 dB and 0° at every frequency",
-                ));
-            });
-        }
-    });
-}
-
 /// A field for a level, in the unit of the generator.
 fn level_field(value: &mut f64, kind: Kind) -> egui::DragValue<'_> {
     let (unit, range) = kind.level();
@@ -616,39 +590,75 @@ fn level_field(value: &mut f64, kind: Kind) -> egui::DragValue<'_> {
     egui::DragValue::new(value).speed(speed).range(range).suffix(format!(" {unit}"))
 }
 
+/// The names of the popup's rows, for the width of their column.
+fn popup_words() -> [&'static str; 8] {
+    [
+        tr("Points per decade"),
+        tr("Least coherence"),
+        tr("Generator"),
+        tr("Device"),
+        tr("From"),
+        tr("To"),
+        tr("Level"),
+        tr("Where"),
+    ]
+}
+
+/// Which generator the sweep sets, and where it is.
+fn generator_rows(ui: &mut Ui, pal: &theme::Palette, column: f32, setup: &mut BodeSetup) {
+    ui_kit::line(ui, pal, column, tr("Generator"), |ui| {
+        let mut kind = setup.generator;
+        let name = |k: &Kind| tr(k.label()).to_string();
+        let hint = |k: &Kind| tr(k.port_help().1);
+        let width = ui.available_width().min(170.0);
+        if ui_kit::pick_hints(ui, "generator", width, &mut kind, &Kind::ALL, name, hint).changed() {
+            // Another unit, another place.
+            (setup.generator, setup.level) = (kind, kind.default_level());
+            setup.bands.clear();
+            setup.port.clear();
+        }
+    });
+    let (hint, help) = setup.generator.port_help();
+    let place = if setup.generator == Kind::Sound { tr("Device") } else { tr("Where") };
+    ui_kit::line(ui, pal, column, place, |ui| {
+        let width = (ui.available_width() - 8.0).min(170.0);
+        let edit = egui::TextEdit::singleline(&mut setup.port).desired_width(width).hint_text(tr(hint));
+        ui.add(edit).on_hover_text(tr(help));
+    });
+    ui_kit::toggle_row(ui, pal, &mut setup.sync, tr("Capture on its sync")).on_hover_text(tr(
+        "Wire the generator's sync output (3.3 or 5 V logic) to the scope's multi port: each capture then \
+         starts on it. Not yet tried with a sync signal",
+    ));
+    if setup.generator == Kind::TestGenerator {
+        ui_kit::toggle_row(ui, pal, &mut setup.both, tr("Self-test on both outputs")).on_hover_text(tr(
+            "The test generator drives its second output like the first: with that one on CH2 the sweep \
+             should read 0 dB and 0° at every frequency",
+        ));
+    }
+}
+
 /// The level of the sweep, and where it changes.
-fn level_rows(ui: &mut Ui, pal: &theme::Palette, setup: &mut BodeSetup) {
+fn level_rows(ui: &mut Ui, pal: &theme::Palette, column: f32, setup: &mut BodeSetup) {
     let kind = setup.generator;
     let tested = kind == Kind::TestGenerator;
     if tested && !setup.sine {
         // A square wave from it has one level.
         return;
     }
-    ui.horizontal_wrapped(|ui| {
-        let hint = match kind {
-            Kind::TestGenerator => tr("About: the DAC's sine can only be halved, in three steps"),
-            Kind::Sound => tr("Of the loudest the program can play; the system's volume comes on top"),
-            _ => tr("Peak to peak, as the generator sets it into its load"),
-        };
-        ui_kit::field(ui, pal, "level", tr("Level"), |ui| {
-            ui_kit::value_box(ui, 80.0, level_field(&mut setup.level, kind)).on_hover_text(hint);
-        });
-        let more = setup.bands.len() < MOST_BANDS;
-        if ui
-            .add_enabled(more, egui::Button::new(tr("Another from…")))
-            .on_hover_text(tr("Another level higher up"))
-            .clicked()
-        {
-            let from = setup.bands.last().map_or((setup.from * setup.to).sqrt(), |b| (b.from * 10.0).min(setup.to));
-            setup.bands.push(Band { from, level: setup.level });
-        }
+    let hint = match kind {
+        Kind::TestGenerator => tr("About: the DAC's sine can only be halved, in three steps"),
+        Kind::Sound => tr("Of the loudest the program can play; the system's volume comes on top"),
+        _ => tr("Peak to peak, as the generator sets it into its load"),
+    };
+    ui_kit::line(ui, pal, column, tr("Level"), |ui| {
+        ui_kit::value_box(ui, 80.0, level_field(&mut setup.level, kind)).on_hover_text(hint);
     });
     let mut gone = None;
     for (i, band) in setup.bands.iter_mut().enumerate() {
-        ui.horizontal(|ui| {
-            ui_kit::name(ui, pal, tr("From"));
-            ui_kit::value_box(ui, 80.0, frequency_field(&mut band.from));
-            ui_kit::value_box(ui, 80.0, level_field(&mut band.level, kind));
+        ui_kit::line(ui, pal, column, tr("From"), |ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            ui_kit::value_box(ui, 64.0, frequency_field(&mut band.from));
+            ui_kit::value_box(ui, 54.0, level_field(&mut band.level, kind));
             if ui.small_button("×").on_hover_text(tr("Remove")).clicked() {
                 gone = Some(i);
             }
@@ -656,6 +666,15 @@ fn level_rows(ui: &mut Ui, pal: &theme::Palette, setup: &mut BodeSetup) {
     }
     if let Some(i) = gone {
         setup.bands.remove(i);
+    }
+    let more = setup.bands.len() < MOST_BANDS;
+    if ui
+        .add_enabled(more, egui::Button::new(tr("Another from…")))
+        .on_hover_text(tr("Another level higher up"))
+        .clicked()
+    {
+        let from = setup.bands.last().map_or((setup.from * setup.to).sqrt(), |b| (b.from * 10.0).min(setup.to));
+        setup.bands.push(Band { from, level: setup.level });
     }
 }
 
@@ -725,14 +744,14 @@ impl Chart<'_> {
         curve: &[(f64, f64)],
         range: Option<(f64, f64)>,
         color: Color32,
-    ) {
+    ) -> Rect {
         let (rect, resp) = ui.allocate_exact_size(size, Sense::hover());
         let p = ui.painter_at(rect);
         p.rect_filled(rect, 3.0, pal.background);
         let font = FontId::monospace(11.0);
         p.text(rect.right_top() + vec2(-6.0, 3.0), Align2::RIGHT_TOP, self.name, font.clone(), pal.label);
         if curve.is_empty() {
-            return;
+            return rect;
         }
         // Frequencies: the sweep's range, or the points' with a little room.
         let first = curve.first().map_or(1.0, |p| p.0);
@@ -754,7 +773,7 @@ impl Chart<'_> {
         }
         let plot = Rect::from_min_max(rect.min + vec2(46.0, 6.0), rect.max - vec2(8.0, 16.0));
         if plot.width() < 40.0 || plot.height() < 30.0 {
-            return;
+            return rect;
         }
         let span = (to / from).log10();
         let x_of = |hz: f64| plot.left() + ((hz / from).log10() / span) as f32 * plot.width();
@@ -820,6 +839,7 @@ impl Chart<'_> {
                 resp.on_hover_text_at_pointer(format!("{}\n{v:.2} {}", fmt_si(hz, "Hz"), self.unit));
             }
         }
+        rect
     }
 }
 

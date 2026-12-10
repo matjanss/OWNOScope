@@ -26,6 +26,7 @@ Release numbering (user, 2026-12-09): a last-digit release (0.6.1) is an unstabl
 development release; a minor release (0.6.0) is the "sort of stable and usable" one.
 
 ## Tidying the interface: runs 68 to 71
+Run 68 (every setting in one place) is done and merged ([DONE.md](DONE.md)).
 The interface is getting messy and is to be restructured (user, 2026-12-10). The rules,
 which also go into "UI standard" in CLAUDE.md:
 
@@ -33,50 +34,6 @@ which also go into "UI standard" in CLAUDE.md:
   keys, a menu item that opens or shows something) are not a second place
 - General behaviour of the program goes in Preferences; what changes how a graph or view
   looks, or steers that feature, goes in the popup of its corner icon
-
-### Run 68: every setting in one place
-- [ ] The two rules above into CLAUDE.md ("UI standard")
-- [ ] Parts of the window (inspector, rail, measurements, scrollback strip, readout at
-      the pointer) are switched in Preferences only; Tools > Show goes (user's choice,
-      2026-12-10). The rail icons stay, as shortcuts
-- [ ] The XY view gets its own traces, grid, colours and persistence, in its own popup,
-      starting from the screen's values for saved settings (user's choice, 2026-12-10).
-      "Keep the scope screen dark when light" is in Preferences > Appearance only
-- [ ] The scrollback panel gets a corner icon at its top left, like the screen, zoom and
-      spectrum, and the Preferences section "Scrollback" (keep, memory, clear) moves
-      into its popup (user, 2026-12-10)
-- [ ] Delay (user, 2026-12-10): the switch in the measurements popup is the only one.
-      Off, the delay section of the panel below the screen is gone altogether; the switch
-      before "Delay" there goes, and the lone "Delay" switch shown while it is off
-      (`bottom_panel` and `delay_line`, `src/app/readouts.rs`)
-- [ ] A **Reset UI** button in Preferences that puts every setting of the interface back
-      to its default, the places of dragged readout boxes among them (user, 2026-12-10). Only the
-      interface: how the program looks and where things are, not the scope's settings,
-      calibration, firmware or the source (confirmed by the user).
-      It takes the place of "Reset the window preferences" in About. Run 71's boxes and
-      run 70's rail join it as they are built
-- [ ] **Layout files apart from setup files** (user, 2026-12-10). **Save layout…** (Save
-      menu) and **Load layout…** (Open menu): everything about how the interface looks and
-      where things are, the same set Reset UI puts back (theme and open tool windows too,
-      which a setup does not carry today). **Save setup… / Load setup…** keep only the
-      measurement settings and leave the layout alone, also when reading older setup files
-      that hold one. Run 70's rail and run 71's box places join the layout as built
-- [ ] **Reset setup** (user, 2026-12-10), the counterpart of Reset UI: everything a setup
-      file holds back to its default (channels, timebase, trigger, cursors, math,
-      decoders, measurements, the analysis tools' settings); the layout, calibration,
-      firmware, source and saved files stay. In the menus next to Save setup… and Load
-      setup…, not in Preferences; asks to confirm first. An entry for run 70's rail
-- [ ] Go through every control for other settings that can be changed in two places or
-      sit on the wrong side of the second rule (seen: source and window are shared by
-      the spectrum's popup and the spectrogram; "Calibration…" is in Tools and in
-      Preferences > Scope connection); show the user the list before changing those
-- [ ] Settings inside view windows (user, 2026-12-10): in the Spectrogram only Flat/3D
-      and the channel stay above the picture, the rest moves into its corner popup. The
-      other view windows get the same check: show the user what would stay in each
-- [ ] A test that holds the rule where it can; manual pages and pictures
-
-To settle at the start: where the scrollback's settings are reached while its strip is
-hidden.
 
 ### Run 69: the right panel
 Four cards, with four channels and a signal generator to come, do not fit (user,
@@ -93,6 +50,10 @@ Four cards, with four channels and a signal generator to come, do not fit (user,
       popups can be dragged aside and stay open until closed, as thresholds are set
       while watching the trace. The decoded **List** stays a window of its own, opened
       from the decode popup. The tabs "Cursors & Math" and "Decode" go
+- [ ] Bug in run 68 (found by the user, 2026-12-10): **Decode settings** in the software
+      trigger and in Search does nothing when Decode is switched off. The user's
+      suggestion: the button folds the panel open and switches Decode on (once decoding
+      has moved to its corner icon: opens that popup and switches Decode on)
 - [ ] Tests (nothing widens the panel; it fits a 1360×820 window), manual and pictures
 
 To settle at the start: a collapse arrow on the panel's edge to hide and bring back the

@@ -280,9 +280,6 @@ Selbsttest mit beiden Ausgängen
 Spectrum settings
 Einstellungen des Spektrums
 
-The XY view shows the last 10 captures faintly, whichever is chosen.
-Die XY-Darstellung zeigt bei jeder Wahl die letzten 10 Aufnahmen schwach.
-
 The test generator drives its second output like the first: with that one on CH2 the sweep should read 0 dB and 0° at every frequency
 Der Testgenerator gibt auf seinem zweiten Ausgang dasselbe aus wie auf dem ersten: liegt dieser an CH2, sollte der Sweep bei jeder Frequenz 0 dB und 0° messen
 
@@ -705,9 +702,6 @@ CH1 invertieren
 
 Invert CH2
 CH2 invertieren
-
-Its channels, bit rate and thresholds are set under Decode in the side panel
-Kanäle, Bitrate und Schwellen werden unter Dekodieren in der Seitenleiste eingestellt
 
 Its fundamental is measured: any frequency, exactly
 Die Grundschwingung wird gemessen: jede Frequenz, exakt
@@ -2293,8 +2287,6 @@ Keyboard shortcuts
 Tastenkürzel
 Nothing matches.
 Nichts passt.
-Reset the window preferences
-Fenster-Einstellungen zurücksetzen
 Run
 Start
 Search the preferences
@@ -2307,8 +2299,6 @@ The system's choice
 Die Wahl des Systems
 Theme
 Erscheinungsbild
-Theme, accent colour, density, size, language, folder and the parts shown
-Erscheinungsbild, Akzentfarbe, Dichte, Größe, Sprache, Ordner und die angezeigten Teile
 Tools
 Werkzeuge
 Use the system's choice
@@ -2810,9 +2800,6 @@ Dieser Bildschirm
 {} left out: the range there is too coarse for these levels, or does not reach them.
 {} ausgelassen: Der Bereich dort ist für diese Pegel zu grob oder erreicht sie nicht.
 
-Channels, bit rate and thresholds are set under Decode
-Kanäle, Bitrate und Schwellen werden unter Dekodieren eingestellt
-
 Decoded frame
 Dekodierter Wert
 
@@ -2942,9 +2929,6 @@ Anzeige am Mauszeiger
 Time and levels beside the mouse pointer
 Zeit und Pegel neben dem Mauszeiger
 
-The top bar stays: its Tools menu and Settings bring back what is hidden.
-Die obere Leiste bleibt: ihr Menü Werkzeuge und die Einstellungen holen Ausgeblendetes zurück.
-
 Parts of the window
 Teile des Fensters
 
@@ -2968,12 +2952,6 @@ Kein Rücklauf: keine Leiste, nichts zum Zurückblättern oder Durchsuchen, kein
 
 The moving trace of roll mode is not kept: the scrollback keeps captures only.
 Die laufende Spur des Rollmodus wird nicht behalten: der Rücklauf behält nur Aufnahmen.
-
-Keep everything
-Alles behalten
-
-Preferences → Scrollback
-Einstellungen → Rücklauf
 
 Wheel
 Mausrad
@@ -3435,3 +3413,75 @@ Tag
 
 ■ Cancel
 ■ Abbrechen
+
+The top bar stays: its Settings button brings back what is hidden.
+Die obere Leiste bleibt: ihr Knopf für die Einstellungen holt Ausgeblendetes zurück.
+
+The last 10 captures faintly behind the newest
+Die letzten 10 Aufnahmen schwach hinter der neuesten
+
+What is kept for looking back, and how much
+Was zum Zurückschauen behalten wird, und wie viel
+
+Scrollback settings
+Einstellungen des Rücklaufs
+
+Scrollback off
+Rücklauf aus
+
+The setup is back to its start.
+Die Messeinstellungen sind zurückgesetzt.
+
+Reset setup
+Messeinstellungen zurücksetzen
+
+Channels, timebase, trigger, cursors, math, decoders, measurements and the settings of the analysis tools go back to how they were at the first start.
+Kanäle, Zeitbasis, Trigger, Cursor, Mathematik, Dekoder, Messungen und die Einstellungen der Analysewerkzeuge werden wie beim ersten Start.
+
+The look of the window, calibration, firmware, source and saved files stay.
+Aussehen des Fensters, Kalibrierung, Firmware, Quelle und gespeicherte Dateien bleiben.
+
+Layout loaded from {}
+Layout aus {} geladen
+
+The measurement's settings
+Die Einstellungen der Messung
+
+How the window looks and where things are
+Wie das Fenster aussieht und wo alles liegt
+
+Load layout…
+Layout laden…
+
+Save layout…
+Layout speichern…
+
+Reset setup…
+Messeinstellungen zurücksetzen…
+
+The measurement's settings as at the first start; asks first
+Die Einstellungen der Messung wie beim ersten Start; fragt vorher
+
+Reset UI
+Oberfläche zurücksetzen
+
+The look of the window and where things are, as at the first start. Not the measurement, the scope, calibration, language or folder
+Aussehen des Fensters und Lage aller Teile wie beim ersten Start. Nicht die Messung, das Oszilloskop, die Kalibrierung, die Sprache oder der Ordner
+
+Rows
+Zeilen
+
+Segment
+Abschnitt
+
+Bode settings
+Bode-Einstellungen
+
+Decode settings
+Dekoder-Einstellungen
+
+The decoder, its channels, bit rate and thresholds
+Der Dekoder, seine Kanäle, Bitrate und Schwellen
+
+It, its channels, bit rate and thresholds are set under Decode
+Er, seine Kanäle, Bitrate und Schwellen werden unter Dekodieren eingestellt

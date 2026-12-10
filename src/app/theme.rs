@@ -764,7 +764,6 @@ impl OscApp {
             }
             Section::Connection => self.connection_rows(ui),
             Section::Layout => self.parts_rows(ui),
-            Section::Scrollback => self.scrollback_rows(ui),
             Section::Computer => {
                 ui_kit::toggle_row(
                     ui,
@@ -793,20 +792,14 @@ impl OscApp {
                 self.update_rows(ui);
                 ui.add_space(10.0);
                 if ui
-                    .button(tr("Reset the window preferences"))
-                    .on_hover_text(tr("Theme, accent colour, density, size, language, folder and the parts shown"))
+                    .button(tr("Reset UI"))
+                    .on_hover_text(tr("The look of the window and where things are, as at the first start. Not the \
+                                       measurement, the scope, calibration, language or folder"))
                     .clicked()
                 {
-                    let d = Saved::default();
-                    self.s.appearance = d.appearance;
-                    self.s.accent = d.accent;
-                    self.s.density = d.density;
-                    self.s.slider_feel = d.slider_feel;
-                    self.s.ui_scale = d.ui_scale;
-                    self.s.language = d.language;
-                    self.s.folder = None;
-                    self.s.dark_screen = d.dark_screen;
-                    self.s.parts = d.parts;
+                    self.reset_ui(ui.ctx());
+                    // The window this button is in stays.
+                    self.show_settings = true;
                 }
             }
         }
@@ -865,20 +858,18 @@ pub(super) enum Section {
     Files,
     Connection,
     AutoSet,
-    Scrollback,
     Computer,
     About,
 }
 
 impl Section {
-    pub(super) const ALL: [Section; 9] = [
+    pub(super) const ALL: [Section; 8] = [
         Section::Appearance,
         Section::Layout,
         Section::Language,
         Section::Files,
         Section::Connection,
         Section::AutoSet,
-        Section::Scrollback,
         Section::Computer,
         Section::About,
     ];
@@ -891,7 +882,6 @@ impl Section {
             Section::Files => "Files",
             Section::Connection => "Scope connection",
             Section::AutoSet => "Run and auto set",
-            Section::Scrollback => "Scrollback",
             Section::Computer => "Computer & remote",
             Section::About => "About OWNO Scope",
         }
@@ -909,7 +899,6 @@ impl Section {
             Section::Language => "language deutsch german français french english",
             Section::Files => "folder directory captures screenshots reports dialog",
             Section::Connection => "usb source demo sound input reconnect calibration fpga firmware",
-            Section::Scrollback => "scrollback history timeline look back memory live gapless rewind",
             Section::AutoSet => "run stop auto normal single mode set crosstalk cross-talk idle channel trigger pulses",
             Section::Computer => "awake sleep screen remote scpi tcp port network",
             Section::About => "version licence license credits reset update release new download github network",

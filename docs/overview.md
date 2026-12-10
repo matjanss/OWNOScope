@@ -64,16 +64,16 @@ V/div or time/div control, or over the trigger level, to change it.
 
 ### Showing less
 
-**Preferences → Parts of the window**, or **Tools → Show**, hides parts of the window to
+**Preferences → Parts of the window** hides parts of the window to
 give the screen more room: the settings panel (inspector), the tool icons, the
 measurements, the scrollback strip and the readout at the mouse pointer. The film strip
 and table icons in the tool rail show and hide the scrollback strip and the measurements. The top bar
-always stays, so its **Tools** menu and **Preferences** bring them back; the keyboard
+always stays, so its **Preferences** button brings them back; the keyboard
 shortcuts work with the parts hidden. Hiding the scrollback strip does not stop the
 scrollback: it keeps what [it is set to](features/history-testing.md#scrollback), and
 PgUp, PgDn and the search still reach it. A message the program has for you still shows
-under the screen with the measurements hidden. **Preferences → About → Reset the window
-preferences** shows every part again.
+under the screen with the measurements hidden. **Preferences → About → Reset UI** shows
+every part again.
 
 ### Windows of their own
 
@@ -216,9 +216,8 @@ number.
 
 ## What is remembered
 
-Settings are kept between starts. To keep several arrangements, use **Save and export** →
-**Save setup…** and **Open** → **Load setup…**; a setup file also serves the
-[command line tools](advanced/command-line.md). Reference traces and
+Settings are kept between starts. To keep several arrangements, save them as files
+([setups and layouts](features/files.md#setups-and-layouts)). Reference traces and
 the scrollback are gone when the program closes unless you save them.
 
 ## If something goes wrong
