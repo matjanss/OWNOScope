@@ -240,7 +240,7 @@ impl OscApp {
         }
     }
 
-    /// Cards for the channels, the timebase and the trigger, tabs under them.
+    /// A card each for the channels, the timebase and the trigger, tabs under them.
     /// Returns how wide its content came out.
     pub(super) fn inspector(&mut self, ui: &mut Ui) -> f32 {
         let pal = self.ui_pal();
@@ -248,10 +248,7 @@ impl OscApp {
             // Content wider than the panel overflows instead of widening the panel.
             ui.set_max_width(ui.available_width());
             ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
-            ui.columns(2, |c| {
-                self.channel_box(&mut c[0], 0);
-                self.channel_box(&mut c[1], 1);
-            });
+            self.channels_box(ui);
             self.horizontal_box(ui);
             self.trigger_box(ui);
             self.capture_status(ui);

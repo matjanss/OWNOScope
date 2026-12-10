@@ -39,7 +39,7 @@ which also go into "UI standard" in CLAUDE.md:
 Four cards, with four channels and a signal generator to come, do not fit (user,
 2026-12-10; agreed the same day).
 
-- [ ] One **Channels** card, a row per channel (switch, number, V/div, coupling, "…"),
+- [x] One **Channels** card, a row per channel (switch, number, V/div, coupling, "…"),
       only the selected one opened (probe, filter, position). Built for four rows, two
       shown now
 - [ ] The Timebase and Trigger cards fold to one line that still says how they stand

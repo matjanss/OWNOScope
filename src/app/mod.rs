@@ -161,6 +161,7 @@ pub struct Saved {
     delay_shown: bool,
     /// The parts of the window shown.
     parts: layout::Parts,
+    panel: layout::PanelState,
     /// The windows of their own kept above the others, by title.
     on_top: std::collections::BTreeSet<String>,
     /// Plot CH1 against CH2 instead of against time.
@@ -346,6 +347,7 @@ impl Default for Saved {
             statistics: false,
             delay_shown: true,
             parts: Default::default(),
+            panel: Default::default(),
             on_top: Default::default(),
             xy: false,
             zoom: false,

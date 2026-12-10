@@ -29,6 +29,14 @@ impl Default for Parts {
     }
 }
 
+/// How the cards of the panel stand.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub(super) struct PanelState {
+    /// The channel whose settings are open.
+    pub channel: usize,
+}
+
 impl Parts {
     /// Each part with its name and what it is, for the switches.
     fn all(&mut self) -> [(&mut bool, &'static str, &'static str); 5] {

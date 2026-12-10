@@ -326,9 +326,8 @@ fn filter_letters(filter: Filter) -> &'static str {
 }
 
 /// The software filter of a channel and its cut-off on one line; a band has its upper
-/// one on a second. `rows` says how many lines to leave room for, so that the two cards
-/// line up.
-fn filter_rows(ui: &mut Ui, pal: &theme::Palette, c: usize, ch: &mut ChannelSettings, rows: usize) {
+/// one on a second.
+fn filter_rows(ui: &mut Ui, pal: &theme::Palette, c: usize, ch: &mut ChannelSettings) {
     const KIND: f32 = 36.0;
     let label = |ui: &mut Ui, text: &str| ui.label(RichText::new(text).size(12.5).color(pal.ink2));
     let mut width = 0.0;
@@ -358,8 +357,6 @@ fn filter_rows(ui: &mut Ui, pal: &theme::Palette, c: usize, ch: &mut ChannelSett
                 label(ui, tr("To"));
             });
         });
-    } else if rows > 1 {
-        ui.allocate_space(vec2(0.0, ui_kit::HEIGHT - 2.0));
     }
 }
 
@@ -372,8 +369,11 @@ fn toggle_line(ui: &mut Ui, pal: &theme::Palette, text: &str, on: &mut bool) -> 
     .inner
 }
 
-/// Height of the two channel cards, so that they line up.
-const CARD_HEIGHT: f32 = 209.0;
+/// Widths of a channel row's volts/div, with its steps, and coupling.
+const VDIV_WIDTH: f32 = 116.0;
+const COUPLING_WIDTH: f32 = 58.0;
+/// Width of a channel's probe box.
+const PROBE_WIDTH: f32 = 110.0;
 /// Widths of the boxes that hold a level and a position: fixed, so that no value moves
 /// anything or makes the panel wider.
 const LEVEL_BOX: f32 = 76.0;
@@ -402,14 +402,14 @@ fn parse_ratio(text: &str) -> Option<f64> {
 }
 
 /// The probe's ratio: typed into its box or picked from the box's list.
-fn probe_choice(ui: &mut Ui, c: usize, probe: &mut f64) {
+fn probe_choice(ui: &mut Ui, c: usize, width: f32, probe: &mut f64) {
     let name = |p: f64| format!("×{}", (p * 1e4).round() / 1e4);
     let shown = name(*probe);
     let (mut typed, mut picked) = (None, *probe);
     ui_kit::type_or_pick(
         ui,
         ("probe", c),
-        ui.available_width().floor(),
+        width,
         &shown,
         |text| typed = parse_ratio(text),
         |ui| {
@@ -453,82 +453,110 @@ pub(super) fn sensitivity_box(ui: &mut Ui, c: usize, volts_per_amp: &mut f64) {
 }
 
 impl OscApp {
-    pub(super) fn channel_box(&mut self, ui: &mut Ui, c: usize) {
+    /// The card of the channels: a row for each, and the rest of the chosen one under
+    /// its row.
+    pub(super) fn channels_box(&mut self, ui: &mut Ui) {
+        let pal = self.ui_pal();
+        let count = self.s.settings.ch.len();
+        let chosen = self.s.panel.channel.min(count - 1);
+        ui_kit::group(ui, pal, |ui| {
+            for c in 0..count {
+                if c > 0 {
+                    ui.separator();
+                }
+                self.channel_rows(ui, c, c == chosen);
+            }
+        });
+    }
+
+    /// One channel: switch, number, volts/div, coupling and "..." in a row, and when it
+    /// is open the probe, auto range, filter and position under it.
+    fn channel_rows(&mut self, ui: &mut Ui, c: usize, open: bool) {
         let pal = self.ui_pal();
         let color = self.ui_colours().ch(c);
-        let cut_rows = if self.st().ch.iter().any(|ch| ch.filter.is_band()) { 2 } else { 1 };
-        let t = &self.st().trigger;
-        let selected = !t.external && !t.alternate && t.source == c;
         let before = self.s.settings.ch[c];
         let mut load = false;
-        ui_kit::plain_card(ui, pal, selected, CARD_HEIGHT, |ui| {
-            let ch = &mut self.s.settings.ch[c];
-            ui.horizontal(|ui| {
+        let mut chosen = false;
+        let ch = &mut self.s.settings.ch[c];
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            ui_kit::toggle(ui, pal, &mut ch.on)
+                .on_hover_text(tr("Off: the scope stops sampling this channel and nothing of it is shown or measured"));
+            // The number and the arrow open the channel.
+            let head = ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 2.0;
                 ui_kit::badge(ui, &(c + 1).to_string(), if ch.on { color } else { pal.ink2 });
-                let title = format!("CH{}", c + 1);
-                ui.label(RichText::new(title).semibold().color(if ch.on { pal.ink } else { pal.ink2 }));
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui_kit::toggle(ui, pal, &mut ch.on).on_hover_text(tr(
-                        "Off: the scope stops sampling this channel and nothing of it is shown or measured",
-                    ));
-                    let dots = ui_kit::dots_button(ui, pal, tr("More settings"));
-                    ui_kit::popup(&dots, |ui| {
-                        Self::channel_more(ui, pal, c, ch, &mut load, &mut self.s.correction[c]);
-                    });
-                });
+                let caret = if open { icons::CARET_DOWN } else { icons::CARET_RIGHT };
+                ui.label(icons::text(caret, 12.0).color(pal.ink2));
             });
+            let title = format!("CH{}", c + 1);
+            let head = ui.interact(head.response.rect, ui.scope_id().with(("channel", c)), Sense::click());
+            head.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &title));
+            let name = match ch.name.as_str() {
+                "" => title.clone(),
+                name => format!("{title} {name}"),
+            };
+            chosen = head.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(name).clicked();
             // Off: all stays in sight, greyed.
             ui.add_enabled_ui(ch.on, |ui| {
                 let (scale, unit) = (ch.scale(), ch.unit());
-                let auto = &mut self.s.auto_range[c];
-                let rect = ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 3.0;
-                    ui.spacing_mut().button_padding.x = 4.0;
-                    let word = tr("Auto");
-                    let font = egui::FontId::proportional(13.0);
-                    let chip = ui.painter().layout_no_wrap(word.into(), font, pal.ink).size().x + 8.0;
-                    let width = ui.available_width() - chip - 3.0;
-                    let rect = ui_kit::stepper(ui, pal, ("vdiv", c), width, &mut ch.vdiv_idx, VDIV.len(), |i| {
-                        fmt_knob(VDIV[i] * scale, unit)
-                    });
-                    ui_kit::chip(ui, pal, auto, word).on_hover_text(tr(
-                        "Auto range: while running, change volts/div and position when the signal outgrows the screen, \
-                     leaves it, or stays much smaller. Setting either yourself switches it off",
-                    ));
-                    rect
+                let rect = ui_kit::stepper(ui, pal, ("vdiv", c), VDIV_WIDTH, &mut ch.vdiv_idx, VDIV.len(), |i| {
+                    fmt_knob(VDIV[i] * scale, unit)
                 });
                 if ch.on {
-                    wheel_index(ui, rect.inner, &mut ch.vdiv_idx, VDIV.len());
+                    wheel_index(ui, rect, &mut ch.vdiv_idx, VDIV.len());
                 }
-                ui_kit::segmented_wide(
-                    ui,
-                    pal,
-                    &mut ch.coupling,
-                    &[
-                        (Coupling::DC, RichText::new(tr("DC"))),
-                        (Coupling::AC, RichText::new(tr("AC"))),
-                        (Coupling::GND, RichText::new(tr("GND"))),
-                    ],
-                );
+                let all = [Coupling::DC, Coupling::AC, Coupling::GND];
+                let word = |k: &Coupling| {
+                    tr(match k {
+                        Coupling::DC => "DC",
+                        Coupling::AC => "AC",
+                        Coupling::GND => "GND",
+                    })
+                    .to_string()
+                };
+                ui_kit::pick(ui, ("coupling", c), COUPLING_WIDTH, &mut ch.coupling, &all, word);
+            });
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let dots = ui_kit::dots_button(ui, pal, tr("More settings"));
+                ui_kit::popup(&dots, |ui| {
+                    Self::channel_more(ui, pal, c, ch, &mut load, &mut self.s.correction[c]);
+                });
+            });
+        });
+        if open {
+            let auto = &mut self.s.auto_range[c];
+            ui.add_enabled_ui(ch.on, |ui| {
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(tr("Probe")).size(12.5).color(pal.ink2));
-                    probe_choice(ui, c, &mut ch.probe);
+                    probe_choice(ui, c, PROBE_WIDTH, &mut ch.probe);
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui_kit::chip(ui, pal, auto, tr("Auto")).on_hover_text(tr(
+                            "Auto range: while running, change volts/div and position when the signal outgrows the \
+                             screen, leaves it, or stays much smaller. Setting either yourself switches it off",
+                        ));
+                    });
                 });
-                filter_rows(ui, pal, c, ch, cut_rows);
+                filter_rows(ui, pal, c, ch);
                 ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 6.0;
                     ui.label(RichText::new(tr("Pos")).size(12.5).color(pal.ink2));
+                    // From the right, so that the slider gets what the others leave.
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let zero = egui::Button::new("0").min_size(vec2(22.0, 22.0));
                         if ui.add(zero).on_hover_text(tr("Centre the 0 V line")).clicked() {
                             ch.offset_div = 0.0;
                         }
                         ui_kit::value_box(ui, POS_BOX, offset_value(&mut ch.offset_div));
+                        ui.spacing_mut().slider_width = (ui.available_width() - 6.0).max(30.0);
+                        ui_kit::slide(ui, &mut ch.offset_div, -4.0..=4.0);
                     });
                 });
-                ui.spacing_mut().slider_width = ui.available_width();
-                ui_kit::slide(ui, &mut ch.offset_div, -4.0..=4.0);
             });
-        });
+        }
+        if chosen {
+            self.s.panel.channel = c;
+        }
         self.follow_scale(c, before);
         if load {
             self.load_correction(c);

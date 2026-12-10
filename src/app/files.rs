@@ -29,6 +29,7 @@ const LAYOUT: &[&str] = &[
     "ui_scale",
     "dark_screen",
     "parts",
+    "panel",
     "on_top",
     "xy",
     "zoom",
