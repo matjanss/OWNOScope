@@ -112,6 +112,19 @@ so far. Tags: **SW** = software only · **USB** = needs protocol work first.
       another scope behind an OWNO Scope's server would not work. With a query for them
       the driver becomes "whatever scope is behind that server", and a second scope
       driver needs nothing new there
+- [ ] **Driver architecture: default to SCPI, drop to a bespoke driver only when
+      needed** (idea from chat, 2026-12-10; first glance only — still to discuss and
+      finalize with the user before building). Proposed shape for the `Scope` trait as
+      more vendors are added, beyond the Siglent above: SCPI over LAN (VXI-11/HiSLIP/raw
+      socket) as the default for a new instrument, since it needs no USB code and no
+      Windows driver step at all; SCPI over USBTMC (`usbtmc.rs`) as the fallback for
+      USB-only instruments, paying the WinUSB/Zadig driver-replacement cost per VID/PID
+      that the VDS1022 driver already pays on Windows; a fully bespoke `Scope`
+      implementation (like `owon_vds.rs`) as the exception, kept only for instruments that
+      speak neither SCPI dialect over either transport. Still open: whether USBTMC should
+      stay this project's own implementation in every case, or fall back to the `visa`
+      transport item below on Windows for instruments whose vendor driver won't yield to
+      WinUSB
 - [ ] Probe compensation another way, as an option (asked for by the user, 2026-12-07):
       from the phase relations of the odd harmonics of the 1 kHz square (the user's note:
       "Ik denk dat de probe afregel software naar de fase verhoudingen kijkt van de
