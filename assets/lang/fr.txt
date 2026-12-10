@@ -3473,3 +3473,9 @@ Réinitialiser l’interface
 
 The look of the window and where things are, as at the first start. Not the measurement, the scope, calibration, language or folder
 L’apparence de la fenêtre et la place des éléments comme au premier démarrage. Ni la mesure, ni l’oscilloscope, l’étalonnage, la langue ou le dossier
+
+Rows
+Lignes
+
+Segment
+Segment

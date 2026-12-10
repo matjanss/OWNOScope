@@ -3473,3 +3473,9 @@ Oberfläche zurücksetzen
 
 The look of the window and where things are, as at the first start. Not the measurement, the scope, calibration, language or folder
 Aussehen des Fensters und Lage aller Teile wie beim ersten Start. Nicht die Messung, das Oszilloskop, die Kalibrierung, die Sprache oder der Ordner
+
+Rows
+Zeilen
+
+Segment
+Abschnitt

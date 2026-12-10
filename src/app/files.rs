@@ -302,6 +302,8 @@ mod tests {
             "fft_mode",
             "spectrogram_span",
             "spectrogram_from",
+            "spectrogram_source",
+            "spectrogram_window",
             "spectrogram_log",
             "metrics",
             "statistics",

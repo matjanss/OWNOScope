@@ -668,10 +668,6 @@ impl OscApp {
     }
 
     /// The unit of the spectrum's source in the capture on screen.
-    pub(super) fn shown_spectrum_unit(&self) -> &'static str {
-        self.frame.as_ref().map_or("", |f| self.spectrum_unit(f))
-    }
-
     pub(super) fn spectrum_colour(&self, colours: display::Colours) -> Color32 {
         match self.spectrum_source() {
             MATH_CURSOR => colours.math(),

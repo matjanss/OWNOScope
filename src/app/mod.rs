@@ -190,6 +190,12 @@ pub struct Saved {
     /// The spectrogram's own span, an index into `views::SPANS`, and its left edge.
     spectrogram_span: usize,
     spectrogram_from: f64,
+    /// What it is of and its window function. Missing in settings from before it had
+    /// its own: `tidy` takes the spectrum's then.
+    #[serde(default)]
+    spectrogram_source: Option<usize>,
+    #[serde(default)]
+    spectrogram_window: Option<Window>,
     /// The spectrogram as a surface in three dimensions, seen from `spectrogram_view`.
     spectrogram_3d: bool,
     spectrogram_view: crate::surface::View,
@@ -356,6 +362,8 @@ impl Default for Saved {
             fft_from: 0.0,
             spectrogram_span: 0,
             spectrogram_from: 0.0,
+            spectrogram_source: Some(0),
+            spectrogram_window: Some(Default::default()),
             spectrogram_3d: false,
             spectrogram_view: Default::default(),
             spectrogram_style: Default::default(),
@@ -469,6 +477,8 @@ impl Saved {
         s.dpo_bright = if s.dpo_bright.is_finite() { s.dpo_bright.clamp(0.1, 10.0) } else { 1.0 };
         s.grid = if s.grid.is_finite() { s.grid.clamp(0.0, 2.0) } else { 1.0 };
         s.fft_source = s.fft_source.min(MATH_CURSOR);
+        s.spectrogram_source = Some(s.spectrogram_source.unwrap_or(s.fft_source).min(MATH_CURSOR));
+        s.spectrogram_window.get_or_insert(s.fft_window);
         s.graph_heights = s.graph_heights.filter(|h| h.iter().all(|v| v.is_finite() && *v > 0.0));
         s.uart.channel = s.uart.channel.min(decode::SPLIT);
         s.kline.channel = match s.kline.channel {
