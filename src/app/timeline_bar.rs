@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use super::trend::span_text;
 use super::ui_kit;
+use super::corner::{self, Corner};
 use super::*;
 use crate::lang::{fill, tr};
 use crate::timeline::{Loaded, MEGABYTES, View};
@@ -331,11 +332,14 @@ impl OscApp {
     pub(super) fn timeline_bar(&mut self, ui: &mut Ui) {
         self.roll_notice(ui);
         let file = self.core().timeline().read().loaded();
-        // A single opened capture has nothing to look back at.
-        if self.opened.is_some() && file.is_none() {
+        let span = self.core().timeline().read().span();
+        // A single opened capture has nothing to look back at, and with nothing kept
+        // only an opened series does.
+        let nothing = file.is_none() && (self.opened.is_some() || self.keeping() == Keep::Nothing);
+        let Some((oldest, newest)) = span.filter(|_| !nothing) else {
+            self.scrollback_stub(ui);
             return;
-        }
-        let Some((oldest, newest)) = self.core().timeline().read().span() else { return };
+        };
         let n = self.core().timeline().read().marks().len();
         let place = self.mark_place();
         let pal = self.ui_pal();
@@ -344,6 +348,7 @@ impl OscApp {
         let (mut live, mut play, mut save, mut clear, mut open) = (false, false, false, false, false);
         let looking = self.scroll.is_some();
         ui.horizontal_wrapped(|ui| {
+            self.scrollback_corner(ui);
             ui.label(RichText::new(tr("Scrollback")).semibold()).on_hover_text(tr(
                 "Drag along the strip to look back; the scope goes on. Shift+drag or drag with the right \
                  button to zoom in on a stretch",
@@ -446,8 +451,34 @@ impl OscApp {
         ui.separator();
     }
 
+    /// The icon of the scrollback's settings, at the strip's left.
+    fn scrollback_corner(&mut self, ui: &mut Ui) {
+        let (rect, _) = ui.allocate_exact_size(corner::SIZE, Sense::hover());
+        self.corner_button(ui, rect.min, Corner::Scrollback);
+    }
+
+    /// What is left of the strip while there is nothing to look back at: its settings
+    /// are still reached.
+    fn scrollback_stub(&mut self, ui: &mut Ui) {
+        ui.horizontal(|ui| {
+            self.scrollback_corner(ui);
+            let words = match self.keeping() {
+                Keep::Nothing => tr("Scrollback off"),
+                _ => tr("Scrollback"),
+            };
+            ui.label(RichText::new(words).weak());
+        });
+        ui.separator();
+    }
+
+    /// Show the strip and open its settings.
+    pub(super) fn open_scrollback_settings(&mut self) {
+        self.s.parts.strip = true;
+        self.open_popup = Some(Corner::Scrollback);
+    }
+
     /// Says that a moving trace of roll mode is not kept with captures only, and
-    /// offers to keep it.
+    /// points at the setting that would.
     fn roll_notice(&mut self, ui: &mut Ui) {
         if !self.roll_not_kept() {
             return;
@@ -458,8 +489,8 @@ impl OscApp {
                 RichText::new(tr("The moving trace of roll mode is not kept: the scrollback keeps captures only."))
                     .color(pal.ink2),
             );
-            if ui.button(tr("Keep everything")).on_hover_text(tr("Preferences → Scrollback")).clicked() {
-                self.set_keeping(Keep::Everything);
+            if ui.button(tr("Scrollback settings")).clicked() {
+                self.open_scrollback_settings();
             }
         });
     }
@@ -731,7 +762,7 @@ impl OscApp {
         (response.clicked() || response.dragged()).then(|| OnStrip::Go(t_of(pointer.x)))
     }
 
-    /// What the scrollback keeps, as the preferences offer it.
+    /// What the scrollback keeps, as its settings offer it.
     pub(super) fn keeping(&self) -> Keep {
         match (self.s.keep_captures, self.s.scrollback) {
             (false, _) => Keep::Nothing,
@@ -751,7 +782,7 @@ impl OscApp {
         }
     }
 
-    /// The rows of the preferences.
+    /// The rows of the scrollback's popup.
     pub(super) fn scrollback_rows(&mut self, ui: &mut Ui) {
         let pal = self.ui_pal();
         ui.label(tr("Keep"));

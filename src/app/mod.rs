@@ -3574,6 +3574,41 @@ mod tests {
         app.close();
     }
 
+    /// The scrollback is set from its corner icon, also while there is no strip: with
+    /// nothing kept, and from the Tools menu while it is hidden.
+    #[test]
+    fn the_scrollbacks_settings_open_from_the_strip_and_the_tools_menu() {
+        let ctx = egui::Context::default();
+        let mut s = Saved::default();
+        s.settings.source = SourcePref::Demo;
+        s.keep_captures = false;
+        let mut app = OscApp::build(&ctx, s, None);
+        let mut ui = Clicker::new(ctx);
+        let settle = |ui: &mut Clicker, app: &mut OscApp| {
+            for _ in 0..4 {
+                ui.frame(app, Vec::new());
+            }
+        };
+        settle(&mut ui, &mut app);
+        assert!(!ui.at("Scrollback off").is_empty());
+        let icon = ui.at("Scrollback settings")[0].center();
+        ui.click_at(&mut app, icon);
+        ui.click_nth(&mut app, "Captures only", 0);
+        assert!(app.s.keep_captures && !app.s.scrollback);
+        ui.click_at(&mut app, icon);
+        app.s.parts.strip = false;
+        settle(&mut ui, &mut app);
+        assert!(ui.at("Scrollback settings").is_empty());
+        // The menu's button has an arrow after its name.
+        let tools = ui.seen.iter().find(|s| s.0.starts_with("Tools")).map(|s| s.1).unwrap();
+        ui.click_at(&mut app, tools.center());
+        ui.click_nth(&mut app, "Scrollback settings", 0);
+        settle(&mut ui, &mut app);
+        assert!(app.s.parts.strip);
+        assert!(!ui.at("Everything").is_empty(), "its popup is open");
+        app.close();
+    }
+
     /// A button held down at one place, moved over the others and let go.
     fn drag_over(ui: &mut Clicker, app: &mut OscApp, from: Pos2, to: Pos2) {
         let held = |at: Pos2, pressed| {

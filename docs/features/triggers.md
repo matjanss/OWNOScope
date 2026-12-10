@@ -214,7 +214,7 @@ output. "Multi port" under the trigger controls says what it puts out:
 
 **Trigger out gives no pulses at 5 ms/div and slower while the
 [scrollback](history-testing.md#what-is-kept) keeps everything**, because the program triggers then.
-Set the scrollback to keep captures only or nothing (Preferences → Scrollback) to have them; at 500 ms/div and
+Set the scrollback to keep captures only or nothing ([scrollback settings](history-testing.md#what-is-kept)) to have them; at 500 ms/div and
 slower (roll mode) there are none either way.
 
 **The output voltages of the last two have not been measured**; how to set them is known

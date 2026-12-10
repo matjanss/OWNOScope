@@ -2963,12 +2963,6 @@ Pas de retour en arrière : pas de bande, rien à parcourir ni à chercher, aucu
 The moving trace of roll mode is not kept: the scrollback keeps captures only.
 La trace du mode défilant n’est pas gardée : le retour en arrière ne garde que les acquisitions.
 
-Keep everything
-Tout garder
-
-Preferences → Scrollback
-Préférences → Retour en arrière
-
 Wheel
 Molette
 
@@ -3435,3 +3429,12 @@ La barre du haut reste : son bouton des préférences rend ce qui est masqué.
 
 The last 10 captures faintly behind the newest
 Les 10 dernières captures, estompées derrière la plus récente
+
+What is kept for looking back, and how much
+Ce qui est gardé pour revenir en arrière, et combien
+
+Scrollback settings
+Réglages du retour en arrière
+
+Scrollback off
+Retour en arrière désactivé

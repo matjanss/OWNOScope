@@ -2963,12 +2963,6 @@ Kein Rücklauf: keine Leiste, nichts zum Zurückblättern oder Durchsuchen, kein
 The moving trace of roll mode is not kept: the scrollback keeps captures only.
 Die laufende Spur des Rollmodus wird nicht behalten: der Rücklauf behält nur Aufnahmen.
 
-Keep everything
-Alles behalten
-
-Preferences → Scrollback
-Einstellungen → Rücklauf
-
 Wheel
 Mausrad
 
@@ -3435,3 +3429,12 @@ Die obere Leiste bleibt: ihr Knopf für die Einstellungen holt Ausgeblendetes zu
 
 The last 10 captures faintly behind the newest
 Die letzten 10 Aufnahmen schwach hinter der neuesten
+
+What is kept for looking back, and how much
+Was zum Zurückschauen behalten wird, und wie viel
+
+Scrollback settings
+Einstellungen des Rücklaufs
+
+Scrollback off
+Rücklauf aus

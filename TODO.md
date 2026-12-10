@@ -42,7 +42,7 @@ which also go into "UI standard" in CLAUDE.md:
 - [x] The XY view gets its own traces, grid, colours and persistence, in its own popup,
       starting from the screen's values for saved settings (user's choice, 2026-12-10).
       "Keep the scope screen dark when light" is in Preferences > Appearance only
-- [ ] The scrollback panel gets a corner icon at its top left, like the screen, zoom and
+- [x] The scrollback panel gets a corner icon at its top left, like the screen, zoom and
       spectrum, and the Preferences section "Scrollback" (keep, memory, clear) moves
       into its popup (user, 2026-12-10)
 - [ ] Delay (user, 2026-12-10): the switch in the measurements popup is the only one.

@@ -764,7 +764,6 @@ impl OscApp {
             }
             Section::Connection => self.connection_rows(ui),
             Section::Layout => self.parts_rows(ui),
-            Section::Scrollback => self.scrollback_rows(ui),
             Section::Computer => {
                 ui_kit::toggle_row(
                     ui,
@@ -865,20 +864,18 @@ pub(super) enum Section {
     Files,
     Connection,
     AutoSet,
-    Scrollback,
     Computer,
     About,
 }
 
 impl Section {
-    pub(super) const ALL: [Section; 9] = [
+    pub(super) const ALL: [Section; 8] = [
         Section::Appearance,
         Section::Layout,
         Section::Language,
         Section::Files,
         Section::Connection,
         Section::AutoSet,
-        Section::Scrollback,
         Section::Computer,
         Section::About,
     ];
@@ -891,7 +888,6 @@ impl Section {
             Section::Files => "Files",
             Section::Connection => "Scope connection",
             Section::AutoSet => "Run and auto set",
-            Section::Scrollback => "Scrollback",
             Section::Computer => "Computer & remote",
             Section::About => "About OWNO Scope",
         }
@@ -909,7 +905,6 @@ impl Section {
             Section::Language => "language deutsch german français french english",
             Section::Files => "folder directory captures screenshots reports dialog",
             Section::Connection => "usb source demo sound input reconnect calibration fpga firmware",
-            Section::Scrollback => "scrollback history timeline look back memory live gapless rewind",
             Section::AutoSet => "run stop auto normal single mode set crosstalk cross-talk idle channel trigger pulses",
             Section::Computer => "awake sleep screen remote scpi tcp port network",
             Section::About => "version licence license credits reset update release new download github network",

@@ -23,11 +23,13 @@ pub(super) enum Corner {
     Xy,
     Zoom,
     Spectrogram,
+    Scrollback,
 }
 
 impl Corner {
-    pub(super) const ALL: [Corner; 6] =
-        [Corner::Screen, Corner::References, Corner::Spectrum, Corner::Xy, Corner::Zoom, Corner::Spectrogram];
+    pub(super) const ALL: [Corner; 7] = [
+        Corner::Scrollback,
+        Corner::Screen, Corner::References, Corner::Spectrum, Corner::Xy, Corner::Zoom, Corner::Spectrogram];
 
     /// Its name in `OWNOSCOPE_POPUP`, which opens it for a picture.
     fn name(self) -> &'static str {
@@ -38,6 +40,7 @@ impl Corner {
             Corner::Xy => "xy",
             Corner::Zoom => "zoom",
             Corner::Spectrogram => "spectrogram",
+            Corner::Scrollback => "scrollback",
         }
     }
 
@@ -60,13 +63,14 @@ impl Corner {
             Corner::Xy => tr("XY settings"),
             Corner::Zoom => tr("Zoom settings"),
             Corner::Spectrogram => tr("Spectrogram settings"),
+            Corner::Scrollback => tr("Scrollback settings"),
         }
     }
 
     /// Whether the popup opens over its icon: for the views under the screen, so that
     /// it covers as little of them as it can.
     fn opens_upwards(self) -> bool {
-        matches!(self, Corner::Spectrum | Corner::Zoom)
+        matches!(self, Corner::Spectrum | Corner::Zoom | Corner::Scrollback)
     }
 }
 
@@ -74,7 +78,8 @@ impl OscApp {
     /// The icon with its top left corner `at`, and the popup it opens. Draw it after
     /// what it lies on, so that it takes the clicks there.
     pub(super) fn corner_button(&mut self, ui: &mut Ui, at: Pos2, which: Corner) {
-        let pal = self.screen_pal();
+        // The scrollback's strip is a panel, the others lie on a graph.
+        let pal = if which == Corner::Scrollback { self.ui_pal() } else { self.screen_pal() };
         let rect = Rect::from_min_size(at, SIZE);
         // Drags too, so that one starting here does not take hold of something behind.
         let button = ui.interact(rect, ui.scope_id().with(("corner", which.name())), Sense::click_and_drag());
@@ -86,7 +91,11 @@ impl OscApp {
         let words = which.words();
         button.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, words));
         let button = button.on_hover_text(words);
-        if self.open_popup == Some(which) {
+        // Not in the frame of a click, such as on the menu item that asked for it: the
+        // popup would take that for a click beside it and close.
+        if self.open_popup == Some(which) && ui.input(|i| i.pointer.any_click()) {
+            ui.ctx().request_repaint();
+        } else if self.open_popup == Some(which) {
             self.open_popup = None;
             ui_kit::open_menu(&button);
         }
@@ -123,6 +132,7 @@ impl OscApp {
             Corner::Xy => self.xy_rows(ui),
             Corner::Zoom => self.zoom_rows(ui),
             Corner::Spectrogram => self.spectrogram_rows(ui),
+            Corner::Scrollback => self.scrollback_rows(ui),
         }
     }
 }
