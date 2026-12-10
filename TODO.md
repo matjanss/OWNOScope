@@ -77,6 +77,12 @@ bar's actions (Run, Single, Auto set, Identify) get entries too.
       cursor, trigger or trace under it
 - [ ] Cursors set on the scope graph show in the zoom window too, at the same times and
       levels, to its scale (user, 2026-12-10)
+- [ ] The Settings section **Parts of the window** goes (user, 2026-12-11): the switches
+      for the settings panel and the tool icons move to **Appearance** (the **Look** tab of
+      run 71); those for the measurements and the scrollback strip are removed. To settle
+      at the start: with those two gone, only the × on each panel and the rail's icons
+      show and hide them, and a rail of your own may lack the icons (put them in the
+      Tools menu?)
 - [ ] Tests, manual page
 
 ## Other scopes over the LAN (proposed 2026-12-10, not yet agreed in detail)
