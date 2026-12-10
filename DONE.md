@@ -23,8 +23,8 @@ Every setting in one place. The two rules are in CLAUDE.md ("UI standard"); a te
       switch) is gone
 
 Choices were the user's (2026-12-10). "Calibration…" stays in both Tools and
-Preferences: it only opens a window. Tried in tests and with the demo signal; not on the
-scope (another window held it).
+Preferences: it only opens a window. Tried in tests, with the demo signal and on the
+scope (bench 178 of 178; clicking through it is under "Your tests").
 
 ## Run 67 (2026-12-10, branch `run67`; release 0.6.2)
 - [x] **One OWNO Scope drives another's VDS1022 over the network**
