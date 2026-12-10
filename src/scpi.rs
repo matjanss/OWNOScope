@@ -6,6 +6,8 @@ use std::collections::VecDeque;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use ownoscope_instruments::owno_scpi;
+use ownoscope_instruments::scope::Samples;
 use serde_json::json;
 
 use crate::acquisition::api::{self, ChannelChange as Ch, TriggerChange as Tr};
@@ -16,6 +18,7 @@ use crate::mask::Envelope;
 use crate::measure::{DelaySettings, Metric};
 use crate::selftest::{self, SelfTest};
 use crate::settings::*;
+use crate::setup;
 
 /// How long a query waits for a capture unless told otherwise.
 const TIMEOUT: f64 = 10.0;
@@ -27,7 +30,7 @@ const MOST_ERRORS: usize = 20;
 pub const NOT_A_NUMBER: &str = "9.9E37";
 
 /// The words of the commands, with the short form in capitals.
-const WORDS: [&str; 56] = [
+const WORDS: [&str; 58] = [
     "RUN",
     "STOP",
     "SINGle",
@@ -84,6 +87,8 @@ const WORDS: [&str; 56] = [
     "CLEar",
     "COUNt",
     "RESult",
+    "SETup",
+    "NEXT",
 ];
 
 /// The names of the readings in `:MEASure:<name>?`.
@@ -539,6 +544,36 @@ impl Instrument {
         Ok((f, t0, d))
     }
 
+    /// The newest capture made with the settings as they are, as another OWNO Scope
+    /// takes it, unless it is number `have`: in volts at the input, as captured.
+    fn next_block(&self, have: u64) -> Option<owno_scpi::Block> {
+        let f = self.latest()?;
+        let want = setup::setup(&self.settings());
+        let made_with = setup::setup(&f.settings);
+        if f.seq == have || made_with != want {
+            return None;
+        }
+        let t = &f.settings.trigger;
+        let any = t.external || f.settings.alternating();
+        let channels = std::array::from_fn(|c| {
+            let data = f.unprocessed[c].as_ref().or(f.ch[c].as_ref())?;
+            let ch = &f.settings.ch[c];
+            let to_input = (ch.sign() * ch.scale()).recip();
+            // Fine enough for what averaging gives, wide enough for the whole range.
+            let volts_per_step = made_with.channels[c].volts_per_div / COUNTS_PER_DIV / 16.0;
+            let volts_at_zero = made_with.channels[c].offset;
+            let raw = data.iter().map(|&v| ((v as f64 * to_input - volts_at_zero) / volts_per_step).round() as i16);
+            Some(Samples { raw: raw.collect(), volts_per_step, volts_at_zero })
+        });
+        Some(owno_scpi::Block {
+            number: f.seq,
+            sample_rate: 1.0 / f.dt,
+            trigger_at: -f.t0 / f.dt,
+            triggered: std::array::from_fn(|c| f.triggered && (any || t.source == c)),
+            channels,
+        })
+    }
+
     fn measure(&mut self, name: &str, args: &[&str]) -> Result<Reply, String> {
         let f = self.capture()?;
         let s = &f.settings;
@@ -878,6 +913,19 @@ impl Instrument {
                 self.held = None;
                 None
             }
+            (["CAPT", "NEXT"], true) => {
+                let have: u64 = arg()?.parse().map_err(|_| "a capture's number is needed".to_string())?;
+                Some(Reply::Block(self.next_block(have).map_or_else(Vec::new, |b| b.bytes())))
+            }
+            (["SET"], true) => Some(Reply::Text(owno_scpi::setup_text(&setup::setup(&s)))),
+            (["SET"], false) => {
+                let want = owno_scpi::parse_setup(rest.trim())?;
+                let mut wanted = s;
+                setup::take(&mut wanted, &want);
+                wanted.sanitize();
+                self.send(Command::Load(wanted));
+                None
+            }
             (["MASK", "CRE"], false) => {
                 self.make_mask(&args)?;
                 None
@@ -963,6 +1011,7 @@ impl Instrument {
 mod tests {
     use super::*;
     use crate::headless::Session;
+    use crate::server::Server;
 
     fn demo() -> (Session, Instrument) {
         let session = Session::start(Settings { source: SourcePref::Demo, ..Settings::default() });
@@ -1026,6 +1075,51 @@ mod tests {
         assert_eq!(session.core.settings(), Settings { source: SourcePref::Demo, ..Default::default() });
         assert!(ask(&mut i, "*IDN?").starts_with("OWNO,Scope VDS1022,"));
         assert!(ask(&mut i, ":SYSTem:SETTings?").contains("\"time_per_div_s\":0.0002"));
+    }
+
+    /// A second program drives the first one's scope over the network.
+    #[test]
+    fn another_ownoscope_drives_it_over_the_network() {
+        let (there, _) = demo();
+        let server = Server::start(there.core.clone(), 0, false).unwrap();
+        let source = SourcePref::parse(&format!("scpi:tcp:127.0.0.1:{}", server.address.port())).unwrap();
+        let here = Session::start(Settings { source, ..Settings::default() });
+        let wait = |what: &str, holds: &dyn Fn() -> bool| {
+            let began = Instant::now();
+            while !holds() {
+                let status = here.core.status();
+                assert!(began.elapsed().as_secs_f64() < 20.0, "no {what}: {status:?}");
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        };
+        wait("capture", &|| here.core.latest().is_some_and(|f| f.ch[0].is_some() && f.ch[1].is_some()));
+        // A range, the trigger and an inverted channel chosen here arrive there.
+        here.core.send(Command::Change(vec![
+            Change::Channel(0, Ch::Range(9)),
+            Change::Channel(1, Ch::Invert(true)),
+            Change::Trigger(Tr::Level(1.0)),
+        ]));
+        wait("change there", &|| {
+            let s = there.core.settings();
+            s.ch[0].vdiv_idx == 9 && s.trigger.level == 1.0
+        });
+        // Each side keeps its own inversion.
+        assert!(!there.core.settings().ch[1].invert);
+        wait("inverted capture", &|| {
+            here.core.latest().is_some_and(|f| {
+                f.settings.ch[1].invert && f.ch[1].as_ref().is_some_and(|d| d.iter().sum::<f32>() < 0.0)
+            })
+        });
+        // A change made there comes back.
+        there.core.send(Command::Change(vec![Change::Trigger(Tr::Slope(Slope::Falling))]));
+        wait("change from there", &|| here.core.settings().trigger.slope == Slope::Falling);
+        // A timebase that rolls on a scope at hand, which the network has no mode for.
+        here.core.send(Command::Change(vec![Change::Timebase(nearest_tdiv(1.0))]));
+        assert!(here.core.settings().roll());
+        wait("slow timebase there", &|| there.core.settings().roll());
+        let seen = here.core.latest().map_or(0, |f| f.seq);
+        wait("slow capture", &|| here.core.latest().is_some_and(|f| f.seq > seen));
+        assert!(!matches!(here.core.status(), Status::Error(_)));
     }
 
     #[test]

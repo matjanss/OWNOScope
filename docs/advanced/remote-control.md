@@ -102,6 +102,8 @@ connection, such as `nc 127.0.0.1 5025`:
 | `:WAVeform:FORMat ASCii\|REAL` | |
 | `:WAVeform:PREamble? [CH<n>]` | Samples, seconds between them, time of the first, unit, triggered (0 or 1) |
 | `:WAVeform:DATA? [CH<n>]` | The samples on screen: numbers with commas, or with `REAL` a definite-length block of little-endian 32-bit floats |
+| `:CAPTure:NEXT? <number>` | For [another OWNO Scope](network-instruments.md#another-computers-vds1022): the newest capture unless it is that number, as one block with both channels (empty otherwise); does not wait |
+| `:SETup?`, `:SETup <setup>` | For the same: the scope's whole setup as one word, in volts at the input |
 
 Without a held capture, each query waits for a new capture made with the settings as
 they are (or reads the last one when stopped). **To read several values or both

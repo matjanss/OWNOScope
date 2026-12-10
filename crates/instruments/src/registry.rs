@@ -34,7 +34,11 @@ pub struct Registry {
 impl Registry {
     /// Every driver of the program.
     pub fn standard() -> Registry {
-        Registry::new(vec![&crate::owon_vds::device::OwonVdsDriver, &crate::mock_scpi::MockScpiDriver])
+        Registry::new(vec![
+            &crate::owon_vds::device::OwonVdsDriver,
+            &crate::owno_scpi::OwnoScpiDriver,
+            &crate::mock_scpi::MockScpiDriver,
+        ])
     }
 
     pub fn new(drivers: Vec<&'static dyn Driver>) -> Registry {

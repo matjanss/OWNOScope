@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::acquisition::Frame;
+use crate::settings::MathOp;
 use crate::spectrum::{Spectrum, TraceMode, Window, Zoomed};
 
 /// What a kept result was worked out from. Anything else, and it is worked out again.
@@ -14,6 +15,8 @@ pub(super) struct Of {
     /// Held on to, so that no other capture can come to lie at the same address.
     pub frame: Arc<Frame>,
     pub source: usize,
+    /// The math operation, when `source` is the math trace.
+    pub math: Option<MathOp>,
     pub window: Window,
     /// The stretch between the cursors, when only that is transformed.
     pub gate: Option<(f64, f64)>,
@@ -22,7 +25,7 @@ pub(super) struct Of {
 impl Of {
     fn same(&self, other: &Of) -> bool {
         Arc::ptr_eq(&self.frame, &other.frame)
-            && (self.source, self.window, self.gate) == (other.source, other.window, other.gate)
+            && (self.source, self.math, self.window, self.gate) == (other.source, other.math, other.window, other.gate)
     }
 }
 

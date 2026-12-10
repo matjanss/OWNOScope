@@ -36,7 +36,7 @@ beside them, the button again or Esc closes them. Source and window are shared w
 
 | Setting | What it does |
 | --- | --- |
-| Source | The channel the spectrum is of |
+| Source | What the spectrum is of: a channel, or [the math trace](#spectrum-of-the-math-trace) |
 | Window | How the ends of the record are treated, see below |
 | Scale | **dB** (logarithmic, to see weak and strong together) or **Linear** RMS volts or amps |
 | Unit | **dBV** (against 1 V RMS), **dBm** (power into 50 Ω; voltages only) or **dBu** (against 0.775 V; voltages only) |
@@ -57,6 +57,20 @@ neighbours. A window softens the ends to limit that, trading sharpness against l
 | Kaiser | Anything between: a higher β leaks less and widens the peaks |
 | Hamming, Blackman-Harris | Alternatives with narrower, or much lower-leaking, peaks |
 | Rectangular | Bursts that start and end at zero, or signals that fit the record exactly |
+
+## Spectrum of the math trace
+
+While a [math trace](measurements.md#math-trace) is on, **Math** is a third source, for the spectrum
+and the spectrogram alike. **CH1 − CH2** gives the spectrum of the difference between the
+two probes, **CH1 + CH2** of what they have in common, and **CH1 × CH2** of instantaneous
+power.
+
+- A product, a quotient or a logic operation makes frequencies that neither channel
+  holds (sums and differences, harmonics of sharp edges). They are real parts of the
+  computed trace, and easy to mistake for noise.
+- Where a quotient has no value (the divisor is at zero), the mean of the rest stands in.
+- The quality readings are THD, SNR, SINAD and SFDR. ENOB, the share of the range and
+  the 8-bit limit line belong to the converter and are left out.
 
 ## Reading the spectrum
 

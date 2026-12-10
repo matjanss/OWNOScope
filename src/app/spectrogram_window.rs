@@ -3,14 +3,18 @@
 
 use std::sync::Arc;
 
-use super::controls::channel_options;
+use super::controls::{channel_options, spectrum_sources};
 use super::corner::Corner;
 use super::tool_window::contents;
-use super::views::SPANS;
+use super::views::{SPANS, source_samples};
 use super::*;
 use crate::lang::{fill, tr};
 use crate::spectrogram::{self, Axis, Painted, SEGMENTS, Scheme, Waterfall};
 use crate::surface::{self, Camera, Grid, Style, View};
+
+/// What the rows were made from: the captures' ranges, the source, the window,
+/// whether they are within one capture, its segment and that capture.
+type MadeWith = (analysis::Comparable, (usize, Option<MathOp>), Window, bool, usize, u64);
 
 pub(super) struct Spectrogram {
     /// Of the capture on screen instead of over captures.
@@ -24,7 +28,7 @@ pub(super) struct Spectrogram {
     wheel: f32,
     /// Newest capture taken in, and what the rows were made with.
     seen: u64,
-    made_with: Option<(analysis::Comparable, usize, Window, bool, usize, u64)>,
+    made_with: Option<MadeWith>,
     /// The picture, and what it was made from.
     texture: Option<(Flat, egui::TextureHandle)>,
     /// The surface, and what it was made from.
@@ -143,12 +147,13 @@ impl OscApp {
     /// Take in what is new since the last look.
     fn collect_spectrogram(&mut self) {
         let Some(newest) = self.frame.clone() else { return };
-        let c = self.s.fft_source.min(1);
+        let c = self.spectrum_source();
+        let math = self.s.math;
         let window = self.s.fft_window;
         let (within, segment) = (self.spectrogram.within, self.spectrogram.segment);
         // Within one capture the rows are that capture's; over captures they go on.
         let which = if within { newest.seq } else { 0 };
-        let with = (analysis::comparable(&newest), c, window, within, segment, which);
+        let with = (analysis::comparable(&newest), (c, self.spectrum_math()), window, within, segment, which);
         let g = &mut self.spectrogram;
         if g.made_with.as_ref() != Some(&with) {
             g.made_with = Some(with);
@@ -159,9 +164,9 @@ impl OscApp {
             return;
         }
         if within {
-            if let Some(d) = &newest.ch[c] {
+            if let Some(d) = source_samples(&newest, c, math) {
                 let changes = g.waterfall.changes;
-                g.waterfall = spectrogram::within(d, newest.t0, newest.dt, window, segment);
+                g.waterfall = spectrogram::within(&d, newest.t0, newest.dt, window, segment);
                 g.waterfall.changes += changes;
             }
             return;
@@ -173,8 +178,8 @@ impl OscApp {
         g.seen = newest.seq;
         for f in frames {
             if analysis::comparable(&f) == analysis::comparable(&newest)
-                && let Some(d) = &f.ch[c]
-                && let Some(s) = spectrum::spectrum(d, f.dt, window)
+                && let Some(d) = source_samples(&f, c, math)
+                && let Some(s) = spectrum::spectrum(&d, f.dt, window)
             {
                 self.spectrogram.waterfall.push(f.time, s);
             }
@@ -212,7 +217,10 @@ impl OscApp {
                         ui_kit::segmented(ui, ui_pal, &mut self.s.spectrogram_3d, &kinds);
                     });
                     ui_kit::field(ui, ui_pal, "channel", "", |ui| {
-                        ui_kit::segmented(ui, ui_pal, &mut self.s.fft_source, &channels);
+                        let colours = self.ui_colours();
+                        let (options, hints) =
+                            spectrum_sources(channels.clone(), colours, self.s.math, self.s.fft_source);
+                        ui_kit::segmented_hints(ui, ui_pal, &mut self.s.fft_source, &options, &hints);
                     });
                     ui_kit::field(ui, ui_pal, "within", "", |ui| {
                         ui_kit::segmented_hints(
@@ -297,6 +305,7 @@ impl OscApp {
         let Shown { rect, axis, top, pal } = shown;
         let (from, until) = (self.s.spectrogram_from, self.s.spectrogram_from + max_hz * self.span_part());
         let colours = self.s.spectrogram_colours;
+        let unit = self.shown_spectrum_unit();
         let g = &mut self.spectrogram;
         let rows = g.waterfall.rows.len();
         let key = (g.waterfall.changes, axis, g.range.to_bits(), top.to_bits(), colours);
@@ -355,7 +364,6 @@ impl OscApp {
             let hz = axis.at(((at.x - rect.left()) / rect.width()) as f64);
             let row = (((at.y - picture.top()) / picture.height()) * rows as f32) as usize;
             if let Some(r) = g.waterfall.rows.get(row.min(rows - 1)) {
-                let unit = self.s.settings.ch[self.s.fft_source.min(1)].unit();
                 let (offset, name) = self.s.fft_db_unit.scale(unit);
                 let level = r.spectrum.level_at(hz) as f64 + offset;
                 let time = when(within, newest, r.time);
@@ -405,7 +413,7 @@ impl OscApp {
         let Shown { rect, axis, top, pal } = shown;
         self.move_view(ui, resp, rect);
         let (view, style, colours) = (self.s.spectrogram_view, self.s.spectrogram_style, self.s.spectrogram_colours);
-        let unit = self.s.settings.ch[self.s.fft_source.min(1)].unit();
+        let unit = self.shown_spectrum_unit();
         let (offset, db_name) = self.s.fft_db_unit.scale(unit);
         let space = [rect.left(), rect.top(), (rect.width() - SCALE_WIDTH).max(60.0), rect.height()];
         let camera = Camera::new(view, space);

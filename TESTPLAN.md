@@ -558,6 +558,17 @@ not wait for it.
 
 ## Your tests
 
+### Run 67 (2026-12-10): another computer's scope, and the FFT of the math trace
+Done here: both in the automated tests; one program driving a second one's demo signal
+over TCP, here and from an Ubuntu 26.04 test machine (a trigger level set from it showed
+on the server); the client's window connected at 39 captures a second.
+- [ ] With the real scope: close every OWNO Scope window, run
+      `ownoscope --scpi 5025 --allow-network` on the computer with the scope, and type
+      its address into the source box on a second computer. Try ranges, timebase (also
+      500 ms/div), trigger types, Single, Force, inversion and probe on each side, and
+      unplugging the scope. Both need 0.6.2.
+- [ ] FFT of CH1 − CH2 and CH1 × CH2 with the generator on both inputs.
+
 ### GND coupling (2026-12-10)
 - [x] In the window: GND is a flat line on the zero marker on both channels, below and
       above 5 ms/div, and AC and DC come back as before. (By the user, 2026-12-10.)

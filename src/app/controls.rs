@@ -28,6 +28,22 @@ pub(super) fn channel_options(settings: &Settings, colours: display::Colours) ->
     [0, 1].map(|c| (c, RichText::new(settings.channel_label(c)).color(colours.ch(c))))
 }
 
+/// The channels and, while there is one (or it is chosen), the math trace, as sources
+/// of a spectrum; with a hint for each.
+pub(super) fn spectrum_sources(
+    channels: [(usize, RichText); 2],
+    colours: display::Colours,
+    math: MathOp,
+    chosen: usize,
+) -> (Vec<(usize, RichText)>, [&'static str; 3]) {
+    let mut options = Vec::from(channels);
+    if math != MathOp::Off || chosen == MATH_CURSOR {
+        options.push((MATH_CURSOR, RichText::new(tr("Math")).color(colours.math())));
+    }
+    let hint = tr("Products, quotients and logic give mixing products and edge harmonics, easy to mistake for noise");
+    (options, ["", "", hint])
+}
+
 /// A label and its choices in a line that wraps where the words are long.
 pub(super) fn line(ui: &mut Ui, label: impl Into<egui::WidgetText>, choices: impl FnOnce(&mut Ui)) {
     ui.horizontal_wrapped(|ui| {

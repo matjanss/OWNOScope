@@ -259,6 +259,12 @@ Abbrechen
 Cancel auto set
 Autoset abbrechen
 
+Products, quotients and logic give mixing products and edge harmonics, easy to mistake for noise
+Produkte, Quotienten und Logik erzeugen Mischprodukte und Flankenoberwellen, die leicht wie Rauschen aussehen
+
+Quality: the math trace is too small to judge
+Güte: die Mathekurve ist zu klein zum Beurteilen
+
 Scrollback: one capture back / forth
 Rücklauf: eine Aufnahme zurück / vor
 
@@ -3429,4 +3435,3 @@ Tag
 
 ■ Cancel
 ■ Abbrechen
-

@@ -109,7 +109,9 @@ window and the other front ends). Paths below are given in full.
 - `scope.rs`, `scope/` (`setup.rs`, `capabilities.rs`, `mock.rs` with feature `fake`)
   and `driver.rs`: the instrument interface (docs/development.md, "The instrument
   interface"); `mock_scpi.rs` the reference SCPI scope driver (claims only the mock by
-  `*IDN?`), `mock_scpi/server.rs` the mock SCPI scope (feature `fake`; the app's
+  `*IDN?`), `owno_scpi.rs` another OWNO Scope's SCPI server with its VDS1022 (`:SETup`
+  carries a whole `Setup` in volts at the input, `:CAPTure:NEXT?` a capture; both sides
+  of the text are there, the server's half is in `src/scpi.rs`), `mock_scpi/server.rs` the mock SCPI scope (feature `fake`; the app's
   `mock` feature gives `--mock-scpi-scope`, `src/mock_scope.rs`). An address in a
   connection string (`scpi:…`, VISA) is asked `*IDN?` (`registry::identify`) and the
   drivers claim it from `Scan::scpi`
