@@ -631,7 +631,9 @@ pub struct OscApp {
     /// What the wheel over the screen turns, and the part of a notch turned so far.
     wheel: (screen::Wheel, f32),
     show_log: bool,
-    tab: inspector::Tab,
+    /// The windows of cursors and math and of decoding, opened from the screen.
+    show_math: bool,
+    show_decode: bool,
     looked: Option<(theme::Accent, theme::Density, u32)>,
     scenes: demo_scene::Scenes,
     prefs_section: theme::Section,
@@ -658,7 +660,6 @@ pub struct OscApp {
     /// Under which egui keeps the inspector's width.
     inspector_id: egui::Id,
     /// The decode settings are to be scrolled into view.
-    show_decode_settings: bool,
     confirm_reset_setup: bool,
     calibration_open: bool,
     /// What the calibration window's amplification part is set to.
@@ -915,18 +916,18 @@ impl OscApp {
         if let Ok(views) = std::env::var("OWNOSCOPE_VIEWS") {
             app.open_views(&views);
         }
-        // Pictures of the inspector's tabs and of the preferences.
+        // Pictures of the preferences and popups.
         if screenshot_wanted {
-            app.tab = match std::env::var("OWNOSCOPE_TAB").as_deref() {
-                Ok("decode") => inspector::Tab::Decode,
-                _ => inspector::Tab::Math,
-            };
             let prefs = std::env::var("OWNOSCOPE_PREFS").ok();
             app.show_settings = prefs.is_some();
             if let Some(section) = theme::Section::ALL.into_iter().find(|s| Some(s.label()) == prefs.as_deref()) {
                 app.prefs_section = section;
             }
-            app.open_popup = std::env::var("OWNOSCOPE_POPUP").ok().and_then(|n| corner::Corner::named(&n));
+            match std::env::var("OWNOSCOPE_POPUP").ok().and_then(|n| corner::Corner::named(&n)) {
+                Some(corner::Corner::Math) => app.show_math = true,
+                Some(corner::Corner::Decode) => app.show_decode = true,
+                which => app.open_popup = which,
+            }
             // The firmware dialog as a scope of board generation 5 asks for it.
             if std::env::var("OWNOSCOPE_DIALOG").as_deref() == Ok("firmware")
                 && let Some(img) = ownoscope_instruments::owon_vds::firmware::image(5)
@@ -993,7 +994,8 @@ impl OscApp {
             scroll_acc: 0.0,
             wheel: Default::default(),
             show_log: false,
-            tab: Default::default(),
+            show_math: false,
+            show_decode: false,
             looked: None,
             scenes: Default::default(),
             prefs_section: Default::default(),
@@ -1005,7 +1007,6 @@ impl OscApp {
             firmware_dismissed: false,
             address_error: None,
             inspector_id: egui::Id::NULL,
-            show_decode_settings: false,
             confirm_reset_setup: false,
             calibration_open: false,
             gain_channel: 0,
@@ -1528,6 +1529,7 @@ impl OscApp {
         self.eye_window(&ctx);
         self.jitter_window(&ctx);
         self.power_window(&ctx);
+        self.floating_windows(&ctx);
         self.components_window(&ctx);
         self.decoded_window(&ctx);
         self.keys_window(&ctx);
@@ -1622,7 +1624,7 @@ mod tests {
     }
 
     #[test]
-    fn every_tab_and_preference_section_draws_in_every_look() {
+    fn every_popup_and_preference_section_draws_in_every_look() {
         use theme::{Accent, Density, Section};
         let ctx = egui::Context::default();
         let mut s = Saved::default();
@@ -1637,8 +1639,8 @@ mod tests {
             (app.s.accent, app.s.density, app.s.ui_scale) = (accent, density, scale);
             app.show_settings = true;
             for size in [[1360.0, 820.0], [1366.0, 768.0], [900.0, 560.0]] {
-                for tab in inspector::Tab::ALL {
-                    app.tab = tab;
+                for open in [false, true] {
+                    (app.show_math, app.show_decode) = (open, open);
                     for section in Section::ALL {
                         app.prefs_section = section;
                         run_frames(&mut app, &ctx, size, 2);
@@ -3443,27 +3445,6 @@ mod tests {
             app.s.protocol = Protocol::Uart;
             app.soft_on = false;
         }
-        // The tabs below the cards, their cards filled out.
-        app.trigger_soft = false;
-        app.s.settings.trigger.alternate = false;
-        app.s.settings.trigger.kind = TrigKind::Edge;
-        app.s.cursor_mode = CursorMode::Volts;
-        app.s.math = MathOp::Formula(app.s.formula);
-        (app.s.fft, app.s.zoom, app.s.decode_on) = (true, true, true);
-        for language in [Language::English, Language::German, Language::French] {
-            app.s.language = language;
-            crate::lang::choose(language);
-            for tab in inspector::Tab::ALL {
-                app.tab = tab;
-                for protocol in Protocol::ALL {
-                    app.s.protocol = protocol;
-                    widest(&mut app, &format!("{language:?} {tab:?} {protocol:?}"));
-                    if tab != inspector::Tab::Decode {
-                        break;
-                    }
-                }
-            }
-        }
         crate::lang::choose(Language::English);
         app.close();
     }
@@ -3564,6 +3545,29 @@ mod tests {
             let n = self.at(words).iter().position(|r| r.center().x > 1000.0);
             self.click_nth(app, words, n.unwrap_or(0));
         }
+    }
+
+    #[test]
+    fn the_windows_of_cursors_and_decoding_stay_open_until_closed() {
+        let ctx = egui::Context::default();
+        let mut s = Saved::default();
+        s.settings.source = SourcePref::Demo;
+        let mut app = OscApp::build(&ctx, s, None);
+        let mut ui = Clicker::new(ctx);
+        for _ in 0..4 {
+            ui.frame(&mut app, Vec::new());
+        }
+        ui.click_nth(&mut app, "Math & cursors", 0);
+        ui.click_nth(&mut app, "Serial decode", 0);
+        assert!(app.show_math && app.show_decode);
+        assert!(!ui.at("Math trace").is_empty() && !ui.at("Decode").is_empty());
+        // A click on the graph away from them closes neither.
+        ui.click_at(&mut app, pos2(900.0, 400.0));
+        assert!(app.show_math && app.show_decode);
+        ui.click_nth(&mut app, "Close", 0);
+        ui.click_nth(&mut app, "Close", 0);
+        assert!(!app.show_math && !app.show_decode);
+        app.close();
     }
 
     #[test]
@@ -3780,9 +3784,28 @@ mod tests {
         (app.s.fft_span, app.s.fft_ref, app.s.fft_marker) = (3, Some(-123.0), Some(12_345.0));
         (app.s.fft_mode, app.s.fft_channel.on, app.s.fft_cursors) = (spectrum::TraceMode::PeakHold, true, true);
         (app.s.zoom_height, app.s.persist) = (12.5, crate::persistence::Persist::Infinite);
+        (app.s.cursor_mode, app.s.math) = (CursorMode::Volts, MathOp::Formula(app.s.formula));
+        app.s.decode_on = true;
         for language in Language::ALL {
             app.s.language = language;
             crate::lang::choose(language);
+            for protocol in Protocol::ALL {
+                app.s.protocol = protocol;
+                let mut width = 0.0;
+                for _ in 0..3 {
+                    let screen = Rect::from_min_size(Pos2::ZERO, vec2(600.0, 2000.0));
+                    let input = egui::RawInput { screen_rect: Some(screen), ..Default::default() };
+                    let mut output = ctx.run_ui(input, |ui| {
+                        ui.vertical(|ui| {
+                            ui.set_width(corner::WIDTH);
+                            app.corner_body(ui, corner::Corner::Decode);
+                            width = ui.min_rect().width();
+                        });
+                    });
+                    output.textures_delta.clear();
+                }
+                assert!(width <= corner::WIDTH + 0.5, "{language:?} {protocol:?}: {width} points wide");
+            }
             for which in corner::Corner::ALL {
                 for on in [false, true] {
                     (app.s.dpo, app.s.xy_phosphor, app.s.fft_linear) = (on, on, on);

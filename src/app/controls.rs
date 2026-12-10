@@ -1270,11 +1270,11 @@ impl OscApp {
         self.s.math = MathOp::Formula(formula);
     }
 
-    pub(super) fn math_cursor_box(&mut self, ui: &mut Ui) {
+    pub(super) fn math_cursor_rows(&mut self, ui: &mut Ui) {
         let mut editing = false;
         let colours = self.ui_colours();
         let pal = self.ui_pal();
-        ui_kit::card(ui, pal, "Math & cursors", RichText::new(tr("Math & cursors")).semibold(), true, |ui| {
+        {
             // Long words must still fit the panel.
             ui.spacing_mut().button_padding.x = 3.0;
             let words = [tr("Math trace"), tr("Formula"), tr("Scale"), tr("Cursors"), tr("Cursor channel")];
@@ -1345,7 +1345,7 @@ impl OscApp {
             if editing {
                 self.editing_rows(ui);
             }
-        });
+        }
     }
 }
 

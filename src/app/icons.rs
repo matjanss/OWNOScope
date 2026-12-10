@@ -31,6 +31,9 @@ pub const FILM_STRIP: &str = "\u{e792}";
 pub const TABLE: &str = "\u{e476}";
 pub const LINE_SEGMENTS: &str = "\u{e6d4}";
 pub const BATTERY: &str = "\u{e0ba}";
+pub const FUNCTION: &str = "\u{ebe4}";
+pub const BINARY: &str = "\u{ee60}";
+pub const CLOSE: &str = "\u{e4f6}";
 pub const PUSH_PIN: &str = "\u{e3e2}";
 
 /// The family that holds only the icons: Inter has pictures of its own on some of the

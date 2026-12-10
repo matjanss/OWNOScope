@@ -45,7 +45,7 @@ Four cards, with four channels and a signal generator to come, do not fit (user,
 - [x] The Timebase and Trigger cards fold to one line that still says how they stand
       ("200 µs · 2.5 MS/s", "CH1 ↑ 1.60 V · Auto"); the generator's card will too, when
       it comes
-- [ ] Cursors and math move out of the panel into a corner icon of the scope graph (a
+- [x] Cursors and math move out of the panel into a corner icon of the scope graph (a
       function sign), decoding into another; each lit while its feature is on. Their
       popups can be dragged aside and stay open until closed, as thresholds are set
       while watching the trace. The decoded **List** stays a window of its own, opened

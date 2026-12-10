@@ -1,28 +1,9 @@
-//! The right-hand inspector (channel, timebase and trigger cards, then tabs) and the
+//! The right-hand inspector (channel, timebase and trigger cards) and the
 //! left rail with the analysis tools (UI.md, layout A').
 
 use super::ui_kit;
 use super::*;
 use crate::lang::tr;
-
-/// What the tabs under the cards show.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
-pub(super) enum Tab {
-    #[default]
-    Math,
-    Decode,
-}
-
-impl Tab {
-    pub(super) const ALL: [Tab; 2] = [Tab::Math, Tab::Decode];
-
-    fn label(self) -> &'static str {
-        match self {
-            Tab::Math => tr("Cursors & Math"),
-            Tab::Decode => tr("Decode"),
-        }
-    }
-}
 
 /// One tool window or view: its icon, name, hint and the switch that shows it.
 pub(super) struct Tool {
@@ -240,10 +221,9 @@ impl OscApp {
         }
     }
 
-    /// A card each for the channels, the timebase and the trigger, tabs under them.
+    /// A card each for the channels, the timebase and the trigger.
     /// Returns how wide its content came out.
     pub(super) fn inspector(&mut self, ui: &mut Ui) -> f32 {
-        let pal = self.ui_pal();
         let shown = egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             // Content wider than the panel overflows instead of widening the panel.
             ui.set_max_width(ui.available_width());
@@ -252,14 +232,6 @@ impl OscApp {
             self.horizontal_box(ui);
             self.trigger_box(ui);
             self.capture_status(ui);
-            let mut tab = self.tab;
-            let options: Vec<_> = Tab::ALL.iter().map(|t| (*t, t.label().to_string())).collect();
-            ui_kit::tabs(ui, pal, &mut tab, &options);
-            self.tab = tab;
-            match tab {
-                Tab::Math => self.math_cursor_box(ui),
-                Tab::Decode => self.decode_box(ui),
-            }
         });
         shown.content_size.x
     }

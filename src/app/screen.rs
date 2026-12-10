@@ -43,7 +43,10 @@ impl OscApp {
         let beside = corner + vec2(corner::SIZE.x + 4.0, 0.0);
         self.corner_button(ui, corner, Corner::Screen);
         self.corner_button(ui, beside, Corner::References);
-        self.screen_chips(&clip, plot, &panes, beside.x - corner.x + corner::SIZE.x + 6.0);
+        let step = vec2(corner::SIZE.x + 4.0, 0.0);
+        self.corner_button(ui, beside + step, Corner::Math);
+        self.corner_button(ui, beside + step * 2.0, Corner::Decode);
+        self.screen_chips(&clip, plot, &panes, step.x * 3.0 + corner::SIZE.x + 6.0);
 
         // Places on the screen, within one pane.
         let (tl, t_right) = (st.t_left(), st.t_right());

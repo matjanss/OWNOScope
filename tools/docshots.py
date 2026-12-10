@@ -60,7 +60,7 @@ shot(
         "logic_trace": True,
         "settings": {"tdiv": 5e-5, "trigger": {"slope": "Falling", "holdoff": 0.0015}},
     },
-    env={"OWNOSCOPE_TAB": "decode"},
+    env={"OWNOSCOPE_POPUP": "decode"},
 )
 shot("filter", ["pair 1k"], PAIR_FILTER, crop=SCREEN)
 shot(

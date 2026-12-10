@@ -911,20 +911,15 @@ impl OscApp {
             .on_hover_text(tr("The decoder, its channels, bit rate and thresholds"))
             .clicked()
         {
-            self.s.parts.inspector = true;
-            self.tab = inspector::Tab::Decode;
-            self.show_decode_settings = true;
+            self.show_decode = true;
         }
     }
 
-    pub(super) fn decode_box(&mut self, ui: &mut Ui) {
+    pub(super) fn decode_rows(&mut self, ui: &mut Ui) {
         let colours = self.ui_colours();
         let pal = self.ui_pal();
-        ui_kit::card(ui, pal, "Serial decode", RichText::new(tr("Serial decode")).semibold(), true, |ui| {
-            let switch = ui_kit::toggle_row(ui, pal, &mut self.s.decode_on, tr("Decode"));
-            if std::mem::take(&mut self.show_decode_settings) {
-                switch.scroll_to_me(Some(Align::TOP));
-            }
+        {
+            ui_kit::toggle_row(ui, pal, &mut self.s.decode_on, tr("Decode"));
             let mut i = Protocol::ALL.iter().position(|&p| p == self.s.protocol).unwrap_or(0);
             ui_kit::select(ui, "protocol", ui.available_width(), &mut i, Protocol::ALL.len(), |i| {
                 tr(Protocol::ALL[i].label()).to_string()
@@ -1079,7 +1074,7 @@ impl OscApp {
                 ui.add(egui::Label::new(RichText::new(text).monospace().small().color(colours.ch(c))).wrap());
             }
             ui.label(RichText::new(tr("Decodes what is on screen. Stop to read it at leisure.")).weak().small());
-        });
+        }
     }
 
     fn uart_rows(&mut self, ui: &mut Ui) {
