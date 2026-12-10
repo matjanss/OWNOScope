@@ -703,9 +703,6 @@ Inverser CH1
 Invert CH2
 Inverser CH2
 
-Its channels, bit rate and thresholds are set under Decode in the side panel
-Ses voies, son débit et ses seuils se règlent sous Décodage dans le panneau latéral
-
 Its fundamental is measured: any frequency, exactly
 Sa fondamentale est mesurée : toute fréquence, exactement
 
@@ -2803,9 +2800,6 @@ Cet écran
 {} left out: the range there is too coarse for these levels, or does not reach them.
 {} laissées de côté : le calibre y est trop grossier pour ces niveaux, ou ne les atteint pas.
 
-Channels, bit rate and thresholds are set under Decode
-Les voies, le débit et les seuils se règlent sous Décodage
-
 Decoded frame
 Valeur décodée
 
@@ -3482,3 +3476,12 @@ Segment
 
 Bode settings
 Réglages de Bode
+
+Decode settings
+Réglages du décodeur
+
+The decoder, its channels, bit rate and thresholds
+Le décodeur, ses voies, son débit et ses seuils
+
+It, its channels, bit rate and thresholds are set under Decode
+Lui, ses voies, son débit et ses seuils se règlent sous Décoder

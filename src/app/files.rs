@@ -403,3 +403,38 @@ mod tests {
         app.close();
     }
 }
+
+#[cfg(test)]
+mod one_place {
+    use std::collections::{BTreeMap, BTreeSet};
+
+    /// A setting is changed in one place only: no two files of the window hand the
+    /// same one to a control. This sees what is edited as `&mut self.s.name` or
+    /// `&mut s.name`, not what goes through another name.
+    #[test]
+    fn no_setting_is_edited_from_two_files() {
+        // Not controls of one setting: the measurement as a whole (each card edits its
+        // own part), and a correction that Bode's result and the channel card give and
+        // take away.
+        const ALLOWED: &[&str] = &["settings", "correction"];
+        let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/app");
+        let mut edited: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        for entry in std::fs::read_dir(folder).unwrap() {
+            let path = entry.unwrap().path();
+            let text = std::fs::read_to_string(&path).unwrap();
+            let code = text.split("#[cfg(test)]\nmod ").next().unwrap_or_default();
+            for start in ["&mut self.s.", "&mut app.s.", "&mut s."] {
+                for (at, found) in code.match_indices(start) {
+                    let name: String =
+                        code[at + found.len()..].chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
+                    let file = path.file_name().unwrap().to_string_lossy().into_owned();
+                    edited.entry(name).or_default().insert(file);
+                }
+            }
+        }
+        assert!(edited.contains_key("grid"), "the search finds nothing");
+        let twice: Vec<_> =
+            edited.iter().filter(|(name, files)| files.len() > 1 && !ALLOWED.contains(&name.as_str())).collect();
+        assert!(twice.is_empty(), "edited in two places: {twice:?}");
+    }
+}

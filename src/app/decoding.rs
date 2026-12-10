@@ -902,19 +902,39 @@ impl OscApp {
         }
     }
 
+    /// The decoder the trigger or the search goes by: its name, and the way to where
+    /// it is picked.
+    pub(super) fn decoder_in_use(&mut self, ui: &mut Ui) {
+        ui.label(tr(self.s.protocol.label()));
+        if ui
+            .small_button(tr("Decode settings"))
+            .on_hover_text(tr("The decoder, its channels, bit rate and thresholds"))
+            .clicked()
+        {
+            self.s.parts.inspector = true;
+            self.tab = inspector::Tab::Decode;
+            self.show_decode_settings = true;
+        }
+    }
+
     pub(super) fn decode_box(&mut self, ui: &mut Ui) {
         let colours = self.ui_colours();
         let pal = self.ui_pal();
         ui_kit::card(ui, pal, "Serial decode", RichText::new(tr("Serial decode")).semibold(), true, |ui| {
-            ui_kit::toggle_row(ui, pal, &mut self.s.decode_on, tr("Decode"));
-            if !self.s.decode_on {
-                return;
+            let switch = ui_kit::toggle_row(ui, pal, &mut self.s.decode_on, tr("Decode"));
+            if std::mem::take(&mut self.show_decode_settings) {
+                switch.scroll_to_me(Some(Align::TOP));
             }
             let mut i = Protocol::ALL.iter().position(|&p| p == self.s.protocol).unwrap_or(0);
             ui_kit::select(ui, "protocol", ui.available_width(), &mut i, Protocol::ALL.len(), |i| {
                 tr(Protocol::ALL[i].label()).to_string()
             });
             self.s.protocol = Protocol::ALL[i];
+            // The decoder is also the trigger's and the search's: picked here whether
+            // it is shown or not.
+            if !self.s.decode_on {
+                return;
+            }
             let column = name_column(ui);
             let channels: Vec<usize> = match self.s.protocol {
                 Protocol::Uart => {

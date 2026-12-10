@@ -655,6 +655,8 @@ pub struct OscApp {
     /// Whether "Reset setup" waits for a yes.
     /// Under which egui keeps the inspector's width.
     inspector_id: egui::Id,
+    /// The decode settings are to be scrolled into view.
+    show_decode_settings: bool,
     confirm_reset_setup: bool,
     calibration_open: bool,
     /// What the calibration window's amplification part is set to.
@@ -996,6 +998,7 @@ impl OscApp {
             firmware_dismissed: false,
             address_error: None,
             inspector_id: egui::Id::NULL,
+            show_decode_settings: false,
             confirm_reset_setup: false,
             calibration_open: false,
             gain_channel: 0,

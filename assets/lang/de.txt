@@ -703,9 +703,6 @@ CH1 invertieren
 Invert CH2
 CH2 invertieren
 
-Its channels, bit rate and thresholds are set under Decode in the side panel
-Kanäle, Bitrate und Schwellen werden unter Dekodieren in der Seitenleiste eingestellt
-
 Its fundamental is measured: any frequency, exactly
 Die Grundschwingung wird gemessen: jede Frequenz, exakt
 
@@ -2803,9 +2800,6 @@ Dieser Bildschirm
 {} left out: the range there is too coarse for these levels, or does not reach them.
 {} ausgelassen: Der Bereich dort ist für diese Pegel zu grob oder erreicht sie nicht.
 
-Channels, bit rate and thresholds are set under Decode
-Kanäle, Bitrate und Schwellen werden unter Dekodieren eingestellt
-
 Decoded frame
 Dekodierter Wert
 
@@ -3482,3 +3476,12 @@ Abschnitt
 
 Bode settings
 Bode-Einstellungen
+
+Decode settings
+Dekoder-Einstellungen
+
+The decoder, its channels, bit rate and thresholds
+Der Dekoder, seine Kanäle, Bitrate und Schwellen
+
+It, its channels, bit rate and thresholds are set under Decode
+Er, seine Kanäle, Bitrate und Schwellen werden unter Dekodieren eingestellt
