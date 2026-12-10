@@ -245,7 +245,7 @@ workspace's root (`vds1022::blocks::data`).
   is listed there as layout, setup or preference (a new one too: a test says so)
 - `app/` window: `screen.rs` plot (and the wheel over it), `layout.rs` the parts of
   the window that can be hidden, `panes.rs` how a split screen is shared out,
-  `controls.rs` side panel (`inspector.rs`: Channels, Timebase and Trigger cards, the
+  `controls.rs` side panel (`inspector.rs`: channel, Timebase and Trigger cards, the
   tool rail), `corner.rs` (the icons and popups of settings in the corners of the screen
   and views; those of cursors and math and of decoding are floating windows that stay
   open; `OWNOSCOPE_POPUP=name` opens one for a picture),

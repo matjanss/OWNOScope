@@ -228,7 +228,10 @@ impl OscApp {
             // Content wider than the panel overflows instead of widening the panel.
             ui.set_max_width(ui.available_width());
             ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
-            self.channels_box(ui);
+            ui.columns(2, |c| {
+                self.channel_box(&mut c[0], 0);
+                self.channel_box(&mut c[1], 1);
+            });
             self.horizontal_box(ui);
             self.trigger_box(ui);
             self.capture_status(ui);

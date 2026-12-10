@@ -33,8 +33,8 @@ impl Default for Parts {
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub(super) struct PanelState {
-    /// The channel whose settings are open.
-    pub channel: usize,
+    /// The channel cards without probe, filter and position.
+    pub channels_folded: bool,
     /// The Timebase and Trigger cards as one line.
     pub timebase_folded: bool,
     pub trigger_folded: bool,

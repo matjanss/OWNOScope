@@ -3451,12 +3451,12 @@ mod tests {
             app.s.protocol = Protocol::Uart;
             app.soft_on = false;
         }
-        // The other channel open, and the cards folded to their lines.
+        // The cards folded.
         for language in [Language::English, Language::German, Language::French] {
             app.s.language = language;
             crate::lang::choose(language);
-            app.s.panel.channel = 1;
-            widest(&mut app, &format!("{language:?} second channel"));
+            app.s.panel.channels_folded = true;
+            widest(&mut app, &format!("{language:?} folded channels"));
             (app.s.panel.timebase_folded, app.s.panel.trigger_folded) = (true, true);
             for kind in [TrigKind::Edge, TrigKind::Pulse, TrigKind::Slope, TrigKind::Video] {
                 app.s.settings.trigger.kind = kind;
@@ -3464,6 +3464,7 @@ mod tests {
             }
             app.s.settings.trigger.kind = TrigKind::Edge;
             (app.s.panel.timebase_folded, app.s.panel.trigger_folded) = (false, false);
+            app.s.panel.channels_folded = false;
         }
         crate::lang::choose(Language::English);
         app.close();
@@ -3496,6 +3497,28 @@ mod tests {
             }
         }
         crate::lang::choose(Language::English);
+        app.close();
+    }
+
+    /// The arrow under either channel folds both cards, and unfolds them.
+    #[test]
+    fn a_channel_cards_arrow_folds_both_of_them() {
+        let ctx = egui::Context::default();
+        let mut s = Saved::default();
+        s.settings.source = SourcePref::Demo;
+        let mut app = OscApp::build(&ctx, s, None);
+        draw_until(&mut app, &ctx, "a capture", |a| a.frame.is_some());
+        let mut ui = Clicker::new(ctx);
+        ui.frame(&mut app, Vec::new());
+        ui.frame(&mut app, Vec::new());
+        assert!(!ui.at("Probe").is_empty());
+        ui.click_nth(&mut app, "Show less of the channels", 1);
+        ui.frame(&mut app, Vec::new());
+        assert!(app.s.panel.channels_folded);
+        assert!(ui.at("Probe").is_empty());
+        assert_eq!(ui.at("AC").len(), 2);
+        ui.click_nth(&mut app, "Show more of the channels", 0);
+        assert!(!app.s.panel.channels_folded);
         app.close();
     }
 

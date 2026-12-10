@@ -564,8 +564,8 @@ not wait for it.
 On branch `feature/run69`, not merged. Built and tried in tests, with the demo signal and
 in the manual's pictures on the scope; nobody has clicked through it yet. Run
 `cargo build --release` on that branch and close other OWNO Scope windows first.
-- [ ] Channels card: open channel 2 and back; switch a channel off and on; the wheel over
-      V/div; probe, filter, position and **Auto** in the opened part; the **…** menu
+- [ ] Channel cards: the arrow under either folds and unfolds both; still folded after a
+      restart; coupling reads AC, DC, GND
 - [ ] Fold Timebase and Trigger; are the lines enough? Still folded after a restart
 - [ ] **ƒ** and **01/10** on the screen: open both, drag them aside, set thresholds and
       cursors while watching; **×** and the icon close; the place is kept after a restart;

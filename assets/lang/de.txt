@@ -3489,3 +3489,7 @@ Einstellungsleiste ausblenden
 
 Show the settings panel
 Einstellungsleiste einblenden
+Show more of the channels
+Mehr von den Kanälen zeigen
+Show less of the channels
+Weniger von den Kanälen zeigen

@@ -18,6 +18,7 @@ pub const MAGNIFYING_GLASS: &str = "\u{e30c}";
 pub const CHART_LINE: &str = "\u{e154}";
 pub const CARET_DOWN: &str = "\u{e136}";
 pub const CARET_LEFT: &str = "\u{e138}";
+pub const CARET_UP: &str = "\u{e13c}";
 pub const CARET_RIGHT: &str = "\u{e13a}";
 pub const PLUS: &str = "\u{e3d4}";
 pub const MINUS: &str = "\u{e32a}";

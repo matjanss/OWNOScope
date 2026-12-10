@@ -62,7 +62,12 @@ Four cards, with four channels and a signal generator to come, do not fit (user,
 - [x] A collapse arrow on the panel's edge hides and brings back the whole panel (agreed
       at the start of the run)
 
-Agreed at the start (2026-12-10): Auto range is in the opened channel's part; the folding
+Changed after the user tried it (2026-12-10): the one Channels card was not liked. The two
+channel cards are back as before, coupling in the order AC, DC, GND, with an arrow at the
+bottom that folds both to switch, V/div and coupling. With four channels, each row of two
+cards is to fold by itself.
+
+Agreed at the start (2026-12-10): the folding
 cards are folded by hand and are open at first; the two popups are small floating windows
 with a title and a ×, both can be open, and the other corner popups stay as they were.
 

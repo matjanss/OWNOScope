@@ -3489,3 +3489,7 @@ Masquer le panneau des réglages
 
 Show the settings panel
 Afficher le panneau des réglages
+Show more of the channels
+Montrer plus des voies
+Show less of the channels
+Montrer moins des voies
