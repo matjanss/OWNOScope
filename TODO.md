@@ -49,7 +49,7 @@ Left over from run 70:
       part of the window that can be hidden (the readout at the pointer too), the
       Preferences window, every item of the Open (File) menu and of the Save menu (the
       user's list, 2026-12-10), Self-test and Calibration; a fitting icon for each
-- [ ] The Tools menu in logical groups (user, 2026-12-10: Claude chooses them), and no
+- [x] The Tools menu in logical groups (user, 2026-12-10: Claude chooses them), and no
       "…" after the name of a view, window or feature there (translations too)
 - [ ] Icons (user, 2026-12-10): a gear for the program's settings (today the same sliders
       as the graphs' corner icons); an own icon for each tool (Mask test and Trigger hunt

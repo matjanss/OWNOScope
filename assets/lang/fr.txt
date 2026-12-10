@@ -220,9 +220,6 @@ Bits
 Blackman-Harris
 Blackman-Harris
 
-Bode plot…
-Diagramme de Bode…
-
 Both channels have to be on.
 Les deux voies doivent être actives.
 
@@ -367,8 +364,8 @@ Nombre
 Count the captures that leave limits made from a good one
 Compter les acquisitions qui sortent de limites tirées d'une bonne
 
-Counter…
-Fréquencemètre…
+Counter
+Fréquencemètre
 
 Crest factor
 Facteur de crête
@@ -507,9 +504,6 @@ Chaque échantillon, sans trous
 
 Export
 Exporter
-
-Eye diagram…
-Diagramme de l'œil…
 
 Eye height
 Hauteur de l'œil
@@ -721,9 +715,6 @@ Gigue efficace
 Jitter peak to peak
 Gigue crête à crête
 
-Jitter…
-Gigue…
-
 Judge a square wave while turning a probe's screw
 Juger un signal carré en tournant la vis d'une sonde
 
@@ -814,9 +805,6 @@ Charger des réglages…
 Load…
 Charger…
 
-Logger…
-Enregistreur…
-
 Logging
 Journal en cours
 
@@ -876,9 +864,6 @@ Créer d'après cette acquisition
 
 Marker
 Marqueur
-
-Mask test…
-Test de masque…
 
 Math
 Calcul
@@ -1169,9 +1154,6 @@ Facteur de puissance
 Power in a channel and in the one on either side, and the width that holds most of the power on screen
 La puissance dans un canal et dans ses deux voisins, et la largeur qui contient l'essentiel de la puissance à l'écran
 
-Power…
-Puissance…
-
 Preshoot
 Pré-dépassement
 
@@ -1183,9 +1165,6 @@ Imprimer le rapport…
 
 Probe
 Sonde
-
-Probe compensation…
-Compensation de sonde…
 
 Programs and scripts can set the scope and read captures; see the manual
 Programmes et scripts peuvent régler l'oscilloscope et lire les acquisitions ; voir le manuel
@@ -1388,9 +1367,6 @@ Rechercher…
 Self-test
 Autotest
 
-Self-test…
-Autotest…
-
 Send this text along when something with the scope doesn't work.
 Joignez ce texte quand quelque chose ne marche pas avec l'oscilloscope.
 
@@ -1474,9 +1450,6 @@ Plage
 
 Spectra over time, as a waterfall picture
 Les spectres au fil du temps, en cascade
-
-Spectrogram…
-Spectrogramme…
 
 Spectrum (FFT)
 Spectre (FFT)
@@ -2372,9 +2345,6 @@ Le spectre sous l’écran
 CH1 against CH2
 CH1 en fonction de CH2
 
-Trend…
-Tendance…
-
  Hi-res
  Haute rés.
 
@@ -2670,9 +2640,6 @@ Charge
 
 Charge counted
 Charge comptée
-
-Charge…
-Charge…
 
 Clear zero
 Effacer le zéro
@@ -3280,9 +3247,6 @@ Pas de signal : capte seulement {} de l'autre entrée
 Decoded log
 Journal décodé
 
-Decoded log…
-Journal décodé…
-
 Each message is written as soon as it is complete
 Chaque message est écrit dès qu'il est complet
 
@@ -3357,9 +3321,6 @@ Pas {} sur {}, passe {} : {} avec un holdoff de {} ; {} s écoulées
 
 Trigger hunt
 Chasse au déclenchement
-
-Trigger hunt…
-Chasse au déclenchement…
 
 Triggers on CH{}
 Déclenche sur CH{}

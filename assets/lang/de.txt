@@ -220,9 +220,6 @@ Bits
 Blackman-Harris
 Blackman-Harris
 
-Bode plot…
-Bode-Diagramm…
-
 Both channels have to be on.
 Beide Kanäle müssen eingeschaltet sein.
 
@@ -367,8 +364,8 @@ Anzahl
 Count the captures that leave limits made from a good one
 Erfassungen zählen, die Grenzen verlassen, die aus einer guten erstellt wurden
 
-Counter…
-Zähler…
+Counter
+Zähler
 
 Crest factor
 Scheitelfaktor
@@ -507,9 +504,6 @@ Jeder Abtastwert, ohne Lücken
 
 Export
 Exportieren
-
-Eye diagram…
-Augendiagramm…
 
 Eye height
 Augenhöhe
@@ -721,9 +715,6 @@ Jitter effektiv
 Jitter peak to peak
 Jitter Spitze-Spitze
 
-Jitter…
-Jitter…
-
 Judge a square wave while turning a probe's screw
 Ein Rechteck beurteilen, während die Tastkopfschraube gedreht wird
 
@@ -814,9 +805,6 @@ Einstellungen laden…
 Load…
 Laden…
 
-Logger…
-Logger…
-
 Logging
 Loggt
 
@@ -876,9 +864,6 @@ Aus dieser Erfassung erstellen
 
 Marker
 Marker
-
-Mask test…
-Maskentest…
 
 Math
 Math
@@ -1169,9 +1154,6 @@ Leistungsfaktor
 Power in a channel and in the one on either side, and the width that holds most of the power on screen
 Leistung in einem Kanal und in den beiden Nachbarkanälen, und die Breite, die den größten Teil der Leistung auf dem Bildschirm enthält
 
-Power…
-Leistung…
-
 Preshoot
 Vorschwingen
 
@@ -1183,9 +1165,6 @@ Bericht drucken…
 
 Probe
 Tastkopf
-
-Probe compensation…
-Tastkopfabgleich…
 
 Programs and scripts can set the scope and read captures; see the manual
 Programme und Skripte können das Oszilloskop einstellen und Erfassungen lesen; siehe Handbuch
@@ -1388,9 +1367,6 @@ Suchen…
 Self-test
 Selbsttest
 
-Self-test…
-Selbsttest…
-
 Send this text along when something with the scope doesn't work.
 Diesen Text mitschicken, wenn etwas mit dem Oszilloskop nicht geht.
 
@@ -1474,9 +1450,6 @@ Bereich
 
 Spectra over time, as a waterfall picture
 Spektren über der Zeit, als Wasserfallbild
-
-Spectrogram…
-Spektrogramm…
 
 Spectrum (FFT)
 Spektrum (FFT)
@@ -2372,9 +2345,6 @@ Das Spektrum unter dem Bildschirm
 CH1 against CH2
 CH1 gegen CH2
 
-Trend…
-Trend…
-
  Hi-res
  Hi-Res
 
@@ -2670,9 +2640,6 @@ Ladung
 
 Charge counted
 Gezählte Ladung
-
-Charge…
-Ladung…
 
 Clear zero
 Nullung löschen
@@ -3280,9 +3247,6 @@ Kein Signal: nimmt nur {} vom anderen Eingang auf
 Decoded log
 Dekodiertes Log
 
-Decoded log…
-Dekodiertes Log…
-
 Each message is written as soon as it is complete
 Jede Nachricht wird geschrieben, sobald sie vollständig ist
 
@@ -3357,9 +3321,6 @@ Schritt {} von {}, Durchgang {}: {} mit Holdoff {}; bisher {} s
 
 Trigger hunt
 Trigger-Jagd
-
-Trigger hunt…
-Trigger-Jagd…
 
 Triggers on CH{}
 Triggert auf CH{}
