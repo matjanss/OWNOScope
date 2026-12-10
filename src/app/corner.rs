@@ -3,11 +3,18 @@
 //! windows that stay open and can be dragged aside, as they are used while watching
 //! the trace.
 
+use super::screen::FLAG;
 use super::*;
 use crate::lang::tr;
 
 /// Size of such an icon.
 pub(super) const SIZE: egui::Vec2 = vec2(24.0, 22.0);
+
+/// Where the icon of the graph in `block` goes: the same place on every graph, clear
+/// of the channels' flags at the scope graph's left edge.
+pub(super) fn on_graph(block: Rect) -> Pos2 {
+    block.min + vec2(FLAG.x + 9.0, 13.0)
+}
 
 /// Width of what a popup holds.
 pub(super) const WIDTH: f32 = 300.0;

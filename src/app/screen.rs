@@ -3,7 +3,6 @@
 use super::corner::{self, Corner};
 use super::display::TraceStyle;
 use super::panes::{self, Pane};
-use super::theme::RADIUS_CARD;
 use super::*;
 use crate::lang::{fill, tr};
 
@@ -19,9 +18,8 @@ impl OscApp {
         let (rect, resp) = ui.allocate_exact_size(ui.available_size(), Sense::click_and_drag());
         let painter = ui.painter_at(rect);
         let pal = self.screen_pal();
-        painter.rect(rect, RADIUS_CARD, pal.background, Stroke::new(1.0, pal.line), StrokeKind::Inside);
         // The grid fills the block; the markers lie on it, inside its edges.
-        let plot = rect.shrink(1.0);
+        let plot = pal.graph_block(&painter, rect);
         if plot.width() < 50.0 || plot.height() < 50.0 {
             return;
         }
@@ -39,7 +37,7 @@ impl OscApp {
         }
 
         let clip = ui.painter_at(plot);
-        let corner = pos2(plot.left() + FLAG.x + 8.0, plot.top() + 12.0);
+        let corner = corner::on_graph(rect);
         let beside = corner + vec2(corner::SIZE.x + 4.0, 0.0);
         self.corner_button(ui, corner, Corner::Screen);
         self.corner_button(ui, beside, Corner::References);
@@ -1096,7 +1094,7 @@ impl theme::Palette {
 const OVERLAY_PADDING: egui::Vec2 = vec2(16.0, 5.0);
 
 /// The size of a marker on the screen's edge.
-const FLAG: egui::Vec2 = vec2(20.0, 18.0);
+pub(super) const FLAG: egui::Vec2 = vec2(20.0, 18.0);
 
 #[cfg(test)]
 mod tests {

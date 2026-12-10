@@ -28,6 +28,9 @@ and show up where they do not belong.
 
 ## Controls
 
+The levels are written inside the graph along its left edge, the frequencies along its
+bottom.
+
 The sliders button in the top left corner of the spectrum opens its settings. A click
 beside them, the button again or Esc closes them. Source and window are shared with the
 [spectrogram](#spectrogram).

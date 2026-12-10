@@ -9,7 +9,8 @@ impl OscApp {
     /// The readings in equal, right-aligned columns that fill the card; where they
     /// would get too narrow, the table scrolls sideways.
     fn measurement_table(&mut self, ui: &mut Ui) {
-        let room = ui.available_width() - NAME_WIDTH;
+        // The last column ends before the card's ×.
+        let room = ui.available_width() - NAME_WIDTH - views::CLOSE_ROOM;
         let columns = self.s.metrics.len().max(1) as f32;
         let width = (room / columns - GAP).max(NARROWEST);
         egui::ScrollArea::horizontal().id_salt("meas_scroll").auto_shrink([false, true]).show(ui, |ui| {
@@ -122,6 +123,7 @@ impl OscApp {
             return;
         }
         ui_kit::plain_card(ui, pal, false, 0.0, |ui| {
+            let corner = ui.max_rect().right_top();
             ui.spacing_mut().item_spacing.y = 4.0;
             self.measurement_table(ui);
             if let Some((a, b)) = self.gate() {
@@ -137,6 +139,9 @@ impl OscApp {
             }
             if let Some(m) = &self.message {
                 ui.add(egui::Label::new(RichText::new(m).color(pal.ink2).size(12.0)).truncate());
+            }
+            if views::card_close(ui, pal, corner, "measurements") {
+                self.s.parts.measurements = false;
             }
         });
     }

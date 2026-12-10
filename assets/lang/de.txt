@@ -3493,3 +3493,9 @@ Show more of the channels
 Mehr von den Kanälen zeigen
 Show less of the channels
 Weniger von den Kanälen zeigen
+
+measurements
+Messwerte
+
+scrollback
+Rücklauf

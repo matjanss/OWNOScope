@@ -328,9 +328,39 @@ impl OscApp {
         self.scroll_to(oldest + HDIVS * self.st().tdiv() / 2.0);
     }
 
-    /// The strip under the screen.
+    /// The strip under the screen, in a card of its own.
     pub(super) fn timeline_bar(&mut self, ui: &mut Ui) {
-        self.roll_notice(ui);
+        let pal = self.ui_pal();
+        // No margin at the sides and below: the strip fills the card, its ends in line
+        // with the graphs' edges.
+        let card = egui::Frame::NONE
+            .fill(pal.card)
+            .stroke(Stroke::new(1.0, pal.line))
+            .corner_radius(CornerRadius::same(theme::RADIUS_CARD));
+        card.show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            let corner = ui.max_rect().right_top() + vec2(-6.0, 8.0);
+            self.scrollback_body(ui);
+            if views::card_close(ui, pal, corner, "scrollback") {
+                self.s.parts.strip = false;
+            }
+        });
+    }
+
+    /// The rows of the card beside its strip.
+    fn scrollback_head<R>(ui: &mut Ui, below: i8, body: impl FnOnce(&mut Ui) -> R) -> R {
+        let margin = egui::Margin { left: 8, right: 8, top: 8, bottom: below };
+        egui::Frame::NONE
+            .inner_margin(margin)
+            .show(ui, |ui| {
+                // The first row ends before the card's ×.
+                ui.set_max_width(ui.available_width() - views::CLOSE_ROOM);
+                body(ui)
+            })
+            .inner
+    }
+
+    fn scrollback_body(&mut self, ui: &mut Ui) {
         let file = self.core().timeline().read().loaded();
         let span = self.core().timeline().read().span();
         // A single opened capture has nothing to look back at, and with nothing kept
@@ -347,71 +377,79 @@ impl OscApp {
         let mut go = None;
         let (mut live, mut play, mut save, mut clear, mut open) = (false, false, false, false, false);
         let looking = self.scroll.is_some();
-        ui.horizontal_wrapped(|ui| {
-            self.scrollback_corner(ui);
-            ui.label(RichText::new(tr("Scrollback")).semibold()).on_hover_text(tr(
-                "Drag along the strip to look back; the scope goes on. Shift+drag or drag with the right \
+        Self::scrollback_head(ui, 0, |ui| {
+            self.roll_notice(ui);
+            ui.horizontal_wrapped(|ui| {
+                self.scrollback_corner(ui);
+                ui.label(RichText::new(tr("Scrollback")).semibold()).on_hover_text(tr(
+                    "Drag along the strip to look back; the scope goes on. Shift+drag or drag with the right \
                  button to zoom in on a stretch",
-            ));
-            let names = [tr("10 s"), tr("1 min"), tr("5 min"), tr("All")];
-            // Zoomed in on a stretch, the span is its own until another is picked.
-            let zoomed = self.scroll.as_ref().and_then(|s| s.zoom);
-            let before = if zoomed.is_some() { SPANS.len() } else { self.s.scroll_span };
-            let mut span = before;
-            ui_kit::pick(ui, "scroll_span", 64.0, &mut span, &[0, 1, 2, 3], |&i| match (names.get(i), zoomed) {
-                (Some(name), _) => name.to_string(),
-                (None, Some(zoom)) => span_text(zoom),
-                (None, None) => String::new(),
-            });
-            if span != before {
-                self.s.scroll_span = span.min(SPANS.len() - 1);
-                if let Some(scroll) = &mut self.scroll {
-                    scroll.zoom = None;
+                ));
+                let names = [tr("10 s"), tr("1 min"), tr("5 min"), tr("All")];
+                // Zoomed in on a stretch, the span is its own until another is picked.
+                let zoomed = self.scroll.as_ref().and_then(|s| s.zoom);
+                let before = if zoomed.is_some() { SPANS.len() } else { self.s.scroll_span };
+                let mut span = before;
+                ui_kit::pick(ui, "scroll_span", 64.0, &mut span, &[0, 1, 2, 3], |&i| match (names.get(i), zoomed) {
+                    (Some(name), _) => name.to_string(),
+                    (None, Some(zoom)) => span_text(zoom),
+                    (None, None) => String::new(),
+                });
+                if span != before {
+                    self.s.scroll_span = span.min(SPANS.len() - 1);
+                    if let Some(scroll) = &mut self.scroll {
+                        scroll.zoom = None;
+                    }
                 }
-            }
-            if ui.button("|◀").on_hover_text(tr("First capture")).clicked() {
-                go = Some(0);
-            }
-            if ui.button("◀").on_hover_text(tr("Capture before (PgUp)")).clicked() {
-                step = Some(-1);
-            }
-            if ui.add_enabled(looking, egui::Button::new("▶")).on_hover_text(tr("Capture after (PgDn)")).clicked() {
-                step = Some(1);
-            }
-            if ui.add_enabled(n > 0, egui::Button::new("▶|")).on_hover_text(tr("Last capture")).clicked() {
-                go = Some(n.saturating_sub(1));
-            }
-            // Digits differ in width: the room is that of the widest number, so that the
-            // buttons after it do not move while stepping or while captures come in.
-            let number = place.map_or("–".into(), |p| (p.0 + 1).to_string());
-            let digits = n.to_string().len().max(4);
-            let widest = ["0", "8"].map(|d| fill(tr("{} of {}"), &[&d.repeat(digits), &d.repeat(digits)]));
-            let room =
-                widest.iter().map(|t| text_width(ui, t, egui::TextStyle::Body.resolve(ui.style()))).fold(0.0, f32::max);
-            let label = egui::Label::new(fill(tr("{} of {}"), &[&number, &n])).extend();
-            ui.add_sized([room, ui.spacing().interact_size.y], label);
-            let mut playing = self.playing.is_some();
-            let word = if playing { tr("■ Stop") } else { tr("▶ Play") };
-            let words = [tr("■ Stop"), tr("▶ Play")];
-            let wide = words.iter().map(|w| text_width(ui, w, egui::FontId::proportional(13.0))).fold(0.0, f32::max)
-                + 2.0 * ui.spacing().button_padding.x;
-            play = ui.add_enabled_ui(n > 1, |ui| ui_kit::chip_wide(ui, pal, &mut playing, word, wide).changed()).inner;
-            ui_kit::pick(ui, "play_rate", 58.0, &mut self.play_rate, &PLAY_RATES, |r| format!("{r}/s"));
-            ui_kit::chip(ui, pal, &mut self.show_search, tr("Search…"))
-                .on_hover_text(tr("Find edges, pulses, runts or unusual readings in what is kept"));
-            save = ui.add_enabled(n > 0, egui::Button::new(tr("Save series…"))).clicked();
-            open = ui.button(tr("Open series…")).clicked();
-            clear = ui.button(tr("Clear")).clicked();
-            if self.opened.is_none() {
-                live = ui
-                    .add_enabled(looking, egui::Button::new(tr("Back to live")))
-                    .on_hover_text(tr("Home or Esc"))
-                    .clicked();
-            }
+                if ui.button("|◀").on_hover_text(tr("First capture")).clicked() {
+                    go = Some(0);
+                }
+                if ui.button("◀").on_hover_text(tr("Capture before (PgUp)")).clicked() {
+                    step = Some(-1);
+                }
+                if ui.add_enabled(looking, egui::Button::new("▶")).on_hover_text(tr("Capture after (PgDn)")).clicked()
+                {
+                    step = Some(1);
+                }
+                if ui.add_enabled(n > 0, egui::Button::new("▶|")).on_hover_text(tr("Last capture")).clicked() {
+                    go = Some(n.saturating_sub(1));
+                }
+                // Digits differ in width: the room is that of the widest number, so that the
+                // buttons after it do not move while stepping or while captures come in.
+                let number = place.map_or("–".into(), |p| (p.0 + 1).to_string());
+                let digits = n.to_string().len().max(4);
+                let widest = ["0", "8"].map(|d| fill(tr("{} of {}"), &[&d.repeat(digits), &d.repeat(digits)]));
+                let room = widest
+                    .iter()
+                    .map(|t| text_width(ui, t, egui::TextStyle::Body.resolve(ui.style())))
+                    .fold(0.0, f32::max);
+                let label = egui::Label::new(fill(tr("{} of {}"), &[&number, &n])).extend();
+                ui.add_sized([room, ui.spacing().interact_size.y], label);
+                let mut playing = self.playing.is_some();
+                let word = if playing { tr("■ Stop") } else { tr("▶ Play") };
+                let words = [tr("■ Stop"), tr("▶ Play")];
+                let wide =
+                    words.iter().map(|w| text_width(ui, w, egui::FontId::proportional(13.0))).fold(0.0, f32::max)
+                        + 2.0 * ui.spacing().button_padding.x;
+                play =
+                    ui.add_enabled_ui(n > 1, |ui| ui_kit::chip_wide(ui, pal, &mut playing, word, wide).changed()).inner;
+                ui_kit::pick(ui, "play_rate", 58.0, &mut self.play_rate, &PLAY_RATES, |r| format!("{r}/s"));
+                ui_kit::chip(ui, pal, &mut self.show_search, tr("Search…"))
+                    .on_hover_text(tr("Find edges, pulses, runts or unusual readings in what is kept"));
+                save = ui.add_enabled(n > 0, egui::Button::new(tr("Save series…"))).clicked();
+                open = ui.button(tr("Open series…")).clicked();
+                clear = ui.button(tr("Clear")).clicked();
+                if self.opened.is_none() {
+                    live = ui
+                        .add_enabled(looking, egui::Button::new(tr("Back to live")))
+                        .on_hover_text(tr("Home or Esc"))
+                        .clicked();
+                }
+            });
+            let text = self.strip_text(oldest, newest, file);
+            ui.add(egui::Label::new(RichText::new(text).weak().small()).truncate())
+                .on_hover_text(tr("Between two captures the scope does not look: that is the dead time"));
         });
-        let text = self.strip_text(oldest, newest, file);
-        ui.add(egui::Label::new(RichText::new(text).weak().small()).truncate())
-            .on_hover_text(tr("Between two captures the scope does not look: that is the dead time"));
         let on_strip = self.strip(ui, oldest, newest);
         let to = match on_strip {
             Some(OnStrip::Go(at)) => Some(at),
@@ -448,7 +486,6 @@ impl OscApp {
         if self.st().running {
             ui.ctx().request_repaint_after(Duration::from_millis(100));
         }
-        ui.separator();
     }
 
     /// The icon of the scrollback's settings, at the strip's left.
@@ -460,15 +497,17 @@ impl OscApp {
     /// What is left of the strip while there is nothing to look back at: its settings
     /// are still reached.
     fn scrollback_stub(&mut self, ui: &mut Ui) {
-        ui.horizontal(|ui| {
-            self.scrollback_corner(ui);
-            let words = match self.keeping() {
-                Keep::Nothing => tr("Scrollback off"),
-                _ => tr("Scrollback"),
-            };
-            ui.label(RichText::new(words).weak());
+        Self::scrollback_head(ui, 8, |ui| {
+            self.roll_notice(ui);
+            ui.horizontal(|ui| {
+                self.scrollback_corner(ui);
+                let words = match self.keeping() {
+                    Keep::Nothing => tr("Scrollback off"),
+                    _ => tr("Scrollback"),
+                };
+                ui.label(RichText::new(words).weak());
+            });
         });
-        ui.separator();
     }
 
     /// Show the strip and open its settings.
@@ -646,7 +685,9 @@ impl OscApp {
         let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), HEIGHT), Sense::click_and_drag());
         let pal = self.screen_pal();
         let painter = ui.painter_at(rect);
-        painter.rect_filled(rect, 3.0, pal.background);
+        // The card's lower corners are the strip's.
+        let round = theme::RADIUS_CARD - 1;
+        painter.rect_filled(rect, CornerRadius { nw: 0, ne: 0, sw: round, se: round }, pal.background);
         let span = self.strip_span(newest - oldest);
         let right = self.scroll.as_ref().map_or(newest, |s| s.end);
         let left = right - span;

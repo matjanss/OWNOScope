@@ -271,6 +271,9 @@ in the inspector (user, 2026-12-04 and 2026-12-10).
 A value that can be picked from a list and also set by hand is one box that is typed
 into, with an arrow for the list (`ui_kit::type_or_pick`; user's choice, 2026-12-02):
 never a field with a list or a second box beside it.
+In the main window every graph is its own rounded panel (`Palette::graph_block`), the
+cards under them share its width, a graph's corner icon is at `corner::on_graph`, and
+every panel but the scope screen's has an × top right (user, 2026-12-10).
 Windows, tabs and dialogs are built with `ui_kit`: `group` cards, `segmented` for a few
 choices, `pick` for lists, switches (`toggle_row`) instead of tick boxes, `value_box`
 for numbers; in the narrow inspector `line` for a name and its control and `choose`

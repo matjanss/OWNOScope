@@ -64,8 +64,6 @@ pub(super) struct Palette {
     /// The only two filled buttons.
     pub run: Color32,
     pub stop: Color32,
-    /// Around a plot.
-    pub surround: Color32,
     pub background: Color32,
     pub grid: Color32,
     pub grid_axis: Color32,
@@ -104,7 +102,6 @@ pub(super) const DARK: Palette = Palette {
     accent_soft: Color32::from_rgb(0x2a, 0x3c, 0x26),
     run: Color32::from_rgb(0x23, 0x84, 0x4a),
     stop: Color32::from_rgb(0xc8, 0x45, 0x3f),
-    surround: Color32::from_rgb(0x17, 0x1a, 0x1e),
     background: Color32::from_rgb(0x12, 0x14, 0x18),
     grid: Color32::from_rgb(0x26, 0x2b, 0x32),
     grid_axis: Color32::from_rgb(0x3a, 0x41, 0x4b),
@@ -146,7 +143,6 @@ pub(super) const LIGHT: Palette = Palette {
     accent_soft: Color32::from_rgb(0xdc, 0xec, 0xd8),
     run: Color32::from_rgb(0x23, 0x84, 0x4a),
     stop: Color32::from_rgb(0xc0, 0x39, 0x2f),
-    surround: Color32::from_rgb(0xf7, 0xf8, 0xf9),
     background: Color32::from_rgb(253, 253, 254),
     grid: Color32::from_rgb(214, 220, 228),
     grid_axis: Color32::from_rgb(160, 170, 184),
@@ -173,10 +169,12 @@ pub(super) const LIGHT: Palette = Palette {
 };
 
 impl Palette {
-    /// The rounded block a plot and its labels sit on.
-    pub fn screen_block(&self, painter: &egui::Painter, rect: egui::Rect) {
+    /// A graph that is its own panel: one rounded surface, edge to edge. Returns the
+    /// plot inside its border; the graphs of the main window share those edges.
+    pub fn graph_block(&self, painter: &egui::Painter, rect: egui::Rect) -> egui::Rect {
         let stroke = egui::Stroke::new(1.0, self.line);
-        painter.rect(rect, RADIUS_CARD, self.surround, stroke, egui::StrokeKind::Inside);
+        painter.rect(rect, RADIUS_CARD, self.background, stroke, egui::StrokeKind::Inside);
+        rect.shrink(1.0)
     }
 
     /// A see-through patch behind text, so that traces do not run through it.

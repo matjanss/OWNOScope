@@ -3760,6 +3760,37 @@ mod tests {
         app.close();
     }
 
+    /// One look for the panels under the top bar: the graphs and the scrollback's strip
+    /// have the same left and right edges, and all but the scope's screen close with
+    /// an × in their corner.
+    #[test]
+    fn the_panels_line_up_and_close_from_their_corners() {
+        let ctx = egui::Context::default();
+        let mut s = Saved { fft: true, zoom: true, ..Saved::default() };
+        s.settings.source = SourcePref::Demo;
+        let mut app = OscApp::build(&ctx, s, None);
+        let mut ui = Clicker::new(ctx);
+        draw_until(&mut app, &ui.ctx.clone(), "a capture", |a| a.frame.is_some());
+        settle(&mut ui, &mut app);
+
+        // The icon of each graph is as far from the left as the others.
+        let icons = ["Screen settings", "Zoom settings", "Spectrum settings"].map(|w| ui.at(w)[0]);
+        assert!(icons.iter().all(|i| (i.left() - icons[0].left()).abs() < 0.1), "{icons:?}");
+        // Every × is in one column on the graphs, and one on the cards.
+        let at = |ui: &Clicker, name: &str| ui.at(&format!("Close the {name}"))[0];
+        let graphs = [at(&ui, "zoom window"), at(&ui, "spectrum")];
+        assert!((graphs[0].right() - graphs[1].right()).abs() < 0.1, "{graphs:?}");
+
+        for name in ["zoom window", "spectrum", "measurements", "scrollback"] {
+            let close = at(&ui, name);
+            ui.click_at(&mut app, close.center());
+            settle(&mut ui, &mut app);
+        }
+        assert!(!app.s.zoom && !app.s.fft && !app.s.parts.measurements && !app.s.parts.strip);
+        assert!(ui.at("Scrollback settings").is_empty() && ui.at("Measurement settings").is_empty());
+        app.close();
+    }
+
     /// A button held down at one place, moved over the others and let go.
     fn drag_over(ui: &mut Clicker, app: &mut OscApp, from: Pos2, to: Pos2) {
         let held = |at: Pos2, pressed| {
@@ -4645,7 +4676,7 @@ mod tests {
         mouse.pass(&mut app, Vec::new());
         // In a window 402 points high the screen takes 184 and each view 104, with 5
         // between them. With one view left the screen takes 233.
-        let corner = |top: f32| pos2(Mouse::SIZE.x - 12.0, top + 12.0);
+        let corner = |top: f32| pos2(Mouse::SIZE.x - 18.0, top + 24.0);
         mouse.click(&mut app, corner(189.0));
         assert!(!app.s.zoom && app.s.fft);
         mouse.click(&mut app, corner(238.0));

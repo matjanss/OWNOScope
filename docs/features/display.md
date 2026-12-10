@@ -4,8 +4,11 @@
 
 Ways of looking at a capture, and of setting up how the screen looks. Switch the zoom
 window, XY plot and [spectrum](spectrum.md) on with the tool rail on the left or the
-**Tools** menu; each also closes with the × in its top right corner. What belongs to the
-screen or to one of these views is set with the icon in **its top left corner**: the
+**Tools** menu. The scope screen, the views, the scrollback strip and the measurements
+each have a rounded panel of the same width, so that the graphs' left and right edges
+are in line. Each panel but the scope screen's closes with the × in its top right
+corner. What belongs to the screen or to one of these views is set with the icon in
+**its top left corner**, in the same place on every graph: the
 sliders button opens its settings. A click beside them, the button again or Esc closes
 them. The scope screen has a second button beside it for
 [reference traces](#reference-traces).

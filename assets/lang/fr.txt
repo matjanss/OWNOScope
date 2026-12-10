@@ -3493,3 +3493,9 @@ Show more of the channels
 Montrer plus des voies
 Show less of the channels
 Montrer moins des voies
+
+measurements
+mesures
+
+scrollback
+retour en arrière
