@@ -4,9 +4,6 @@ use super::ui_kit::{self, icon_button};
 use super::*;
 use crate::lang::{fill, tr};
 
-/// The manual, for the Help menu.
-const DOCS: &str = "https://github.com/matjanss/OWNOScope/tree/main/docs";
-
 impl OscApp {
     pub(super) fn top_bar(&mut self, ui: &mut Ui) {
         let pal = self.ui_pal();
@@ -69,18 +66,8 @@ impl OscApp {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let help = icon_button(ui, pal, icons::QUESTION, tr("Help"), false);
                 ui_kit::drop_menu(&help).show(|ui| {
-                    if ui.button(tr("Documentation (GitHub)")).on_hover_text(DOCS).clicked() {
-                        ui.ctx().open_url(egui::OpenUrl::new_tab(DOCS));
-                    }
-                    if ui.button(tr("Keyboard shortcuts")).on_hover_text(tr("Keyboard shortcuts (F1)")).clicked() {
-                        self.show_keys = !self.show_keys;
-                    }
-                    if ui.button(tr("Device log")).clicked() {
-                        self.show_log = !self.show_log;
-                    }
-                    if ui.button(tr("About OWNO Scope")).clicked() {
-                        self.show_settings = true;
-                        self.prefs_section = theme::Section::About;
+                    for id in ["documentation", "shortcuts", "device-log", "about"] {
+                        self.menu_entry(ui, id);
                     }
                 });
                 if icon_button(ui, pal, icons::SLIDERS, tr("Settings…"), self.show_settings).clicked() {
@@ -99,86 +86,22 @@ impl OscApp {
 
     /// What can be read from files.
     fn open_menu(&mut self, ui: &mut Ui) {
-        if ui
-            .button(tr("Open capture…"))
-            .on_hover_text(tr(
-                "Look at a saved capture (CSV, or a BIN or CAP file of OWON's software): zoom, cursors, \
-                 readings, spectrum, decoding",
-            ))
-            .clicked()
-        {
-            self.open_capture();
-        }
-        if ui
-            .button(tr("Load references…"))
-            .on_hover_text(tr("Show saved CSV captures behind the traces, up to eight"))
-            .clicked()
-        {
-            self.load_references();
-        }
+        self.menu_entry(ui, "open-capture");
+        self.menu_entry(ui, "load-references");
         ui.separator();
-        if ui.button(tr("Load setup…")).on_hover_text(tr("The measurement's settings")).clicked() {
-            self.load_setup();
-        }
-        self.reset_setup_entry(ui);
-        if ui.button(tr("Load layout…")).on_hover_text(tr("How the window looks and where things are")).clicked() {
-            self.load_layout(ui.ctx());
+        for id in ["load-setup", "reset-setup", "load-layout"] {
+            self.menu_entry(ui, id);
         }
     }
 
     /// What can be written to files.
     fn save_menu(&mut self, ui: &mut Ui) {
-        if ui.button(tr("Save CSV…")).on_hover_text(tr("Save the frame on screen as a spreadsheet file")).clicked() {
-            self.save_csv();
-        }
-        ui_kit::roomy_submenus(ui);
-        ui.menu_button(tr("Export"), |ui| {
-            for (format, ending, name) in crate::convert::FORMATS {
-                if ui.button(format!("{name} (.{ending})…")).clicked() {
-                    self.export_as(format);
-                }
-            }
-        })
-        .response
-        .on_hover_text(tr("The frame on screen for other programs"));
-        if ui
-            .button(tr("Test report…"))
-            .on_hover_text(tr("A web page with a picture of the window, the settings, readings and mask counts"))
-            .clicked()
-        {
-            self.test_report(false);
-        }
-        if ui.button(tr("Print report…")).on_hover_text(tr("The same report, opened in the browser to print")).clicked()
-        {
-            self.test_report(true);
-        }
-        if ui.button(tr("Save image…")).on_hover_text(tr("Save a picture of the window")).clicked() {
-            self.save_image();
-        }
-        if ui
-            .button(tr("Save whole capture as image…"))
-            .on_hover_text(tr("Every sample of the record, also beside the screen, as an SVG drawing"))
-            .clicked()
-        {
-            self.save_picture();
+        for id in ["save-csv", "export", "test-report", "print-report", "save-image", "save-picture"] {
+            self.menu_entry(ui, id);
         }
         ui.separator();
-        if ui.button(tr("Save setup…")).on_hover_text(tr("The measurement's settings")).clicked() {
-            self.save_setup();
-        }
-        self.reset_setup_entry(ui);
-        if ui.button(tr("Save layout…")).on_hover_text(tr("How the window looks and where things are")).clicked() {
-            self.save_layout(ui.ctx());
-        }
-    }
-
-    fn reset_setup_entry(&mut self, ui: &mut Ui) {
-        if ui
-            .button(tr("Reset setup…"))
-            .on_hover_text(tr("The measurement's settings as at the first start; asks first"))
-            .clicked()
-        {
-            self.confirm_reset_setup = true;
+        for id in ["save-setup", "reset-setup", "save-layout"] {
+            self.menu_entry(ui, id);
         }
     }
 

@@ -65,6 +65,7 @@ mod report_gather;
 mod screen;
 mod search_window;
 mod selftest_dialog;
+mod shortcuts;
 mod softtrig_pane;
 mod spectrogram_window;
 mod spectrum_cache;
@@ -162,6 +163,8 @@ pub struct Saved {
     /// The parts of the window shown.
     parts: layout::Parts,
     panel: layout::PanelState,
+    /// What is on the icon rail, in order: the ids of `shortcuts`, and `-` for a line.
+    rail: Vec<String>,
     /// The windows of their own kept above the others, by title.
     on_top: std::collections::BTreeSet<String>,
     /// Plot CH1 against CH2 instead of against time.
@@ -348,6 +351,7 @@ impl Default for Saved {
             delay_shown: true,
             parts: Default::default(),
             panel: Default::default(),
+            rail: shortcuts::standard_rail(),
             on_top: Default::default(),
             xy: false,
             zoom: false,
