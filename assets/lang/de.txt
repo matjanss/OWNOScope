@@ -2942,9 +2942,6 @@ Anzeige am Mauszeiger
 Time and levels beside the mouse pointer
 Zeit und Pegel neben dem Mauszeiger
 
-The top bar stays: its Tools menu and Settings bring back what is hidden.
-Die obere Leiste bleibt: ihr Menü Werkzeuge und die Einstellungen holen Ausgeblendetes zurück.
-
 Parts of the window
 Teile des Fensters
 
@@ -3435,3 +3432,6 @@ Tag
 
 ■ Cancel
 ■ Abbrechen
+
+The top bar stays: its Settings button brings back what is hidden.
+Die obere Leiste bleibt: ihr Knopf für die Einstellungen holt Ausgeblendetes zurück.

@@ -36,7 +36,7 @@ which also go into "UI standard" in CLAUDE.md:
 
 ### Run 68: every setting in one place
 - [x] The two rules above into CLAUDE.md ("UI standard")
-- [ ] Parts of the window (inspector, rail, measurements, scrollback strip, readout at
+- [x] Parts of the window (inspector, rail, measurements, scrollback strip, readout at
       the pointer) are switched in Preferences only; Tools > Show goes (user's choice,
       2026-12-10). The rail icons stay, as shortcuts
 - [ ] The XY view gets its own traces, grid, colours and persistence, in its own popup,

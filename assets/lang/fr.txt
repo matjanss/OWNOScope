@@ -2942,9 +2942,6 @@ Valeurs au pointeur
 Time and levels beside the mouse pointer
 Temps et niveaux à côté du pointeur
 
-The top bar stays: its Tools menu and Settings bring back what is hidden.
-La barre du haut reste : son menu Outils et les Préférences rendent ce qui est masqué.
-
 Parts of the window
 Parties de la fenêtre
 
@@ -3435,3 +3432,6 @@ jour
 
 ■ Cancel
 ■ Annuler
+
+The top bar stays: its Settings button brings back what is hidden.
+La barre du haut reste : son bouton des préférences rend ce qui est masqué.
