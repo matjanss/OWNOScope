@@ -26,7 +26,8 @@ Release numbering (user, 2026-12-09): a last-digit release (0.6.1) is an unstabl
 development release; a minor release (0.6.0) is the "sort of stable and usable" one.
 
 ## Tidying the interface: runs 68 to 71
-Run 68 (every setting in one place) is done and merged ([DONE.md](DONE.md)).
+Runs 68 (every setting in one place) and 69 (the right panel) are done and merged
+([DONE.md](DONE.md)).
 The interface is getting messy and is to be restructured (user, 2026-12-10). The rules,
 which also go into "UI standard" in CLAUDE.md:
 
@@ -34,42 +35,6 @@ which also go into "UI standard" in CLAUDE.md:
   keys, a menu item that opens or shows something) are not a second place
 - General behaviour of the program goes in Preferences; what changes how a graph or view
   looks, or steers that feature, goes in the popup of its corner icon
-
-### Run 69: the right panel
-**Built, waiting for the user to try it** (branch `feature/run69`, not merged; what to
-try: "Your tests" in TESTPLAN.md). Merge with `--no-ff` once agreed, then move to DONE.md.
-
-Four cards, with four channels and a signal generator to come, do not fit (user,
-2026-12-10; agreed the same day).
-
-- [x] One **Channels** card, a row per channel (switch, number, V/div, coupling, "…"),
-      only the selected one opened (probe, filter, position). Built for four rows, two
-      shown now
-- [x] The Timebase and Trigger cards fold to one line that still says how they stand
-      ("200 µs · 2.5 MS/s", "CH1 ↑ 1.60 V · Auto"); the generator's card will too, when
-      it comes
-- [x] Cursors and math move out of the panel into a corner icon of the scope graph (a
-      function sign), decoding into another; each lit while its feature is on. Their
-      popups can be dragged aside and stay open until closed, as thresholds are set
-      while watching the trace. The decoded **List** stays a window of its own, opened
-      from the decode popup. The tabs "Cursors & Math" and "Decode" go
-- [x] Bug in run 68 (found by the user, 2026-12-10): **Decode settings** in the software
-      trigger and in Search does nothing when Decode is switched off. The user's
-      suggestion: the button folds the panel open and switches Decode on (once decoding
-      has moved to its corner icon: opens that popup and switches Decode on)
-- [x] Tests (nothing widens the panel; it fits a 1360×820 window), manual and pictures
-
-- [x] A collapse arrow on the panel's edge hides and brings back the whole panel (agreed
-      at the start of the run)
-
-Changed after the user tried it (2026-12-10): the one Channels card was not liked. The two
-channel cards are back as before, coupling in the order AC, DC, GND, with an arrow at the
-bottom that folds both to switch, V/div and coupling. With four channels, each row of two
-cards is to fold by itself.
-
-Agreed at the start (2026-12-10): the folding
-cards are folded by hand and are open at first; the two popups are small floating windows
-with a title and a ×, both can be open, and the other corner popups stay as they were.
 
 ### Run 70: an icon rail of your own
 - [ ] Preferences > Appearance gets two tabs, **Look** and **Icon rail** (user's choice,

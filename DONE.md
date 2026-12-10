@@ -3,6 +3,22 @@
 Finished runs and items, moved here from [TODO.md](TODO.md), which explains the tags.
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 
+## Run 69 (2026-12-10, branch `feature/run69`; tried by the user, merged)
+The right panel.
+- [x] The channel cards fold together, by an arrow at the bottom, to switch, V/div and
+      coupling (AC, DC, GND). With four channels, each row of two cards is to fold by
+      itself. A single Channels card with a row per channel was built first and not
+      liked (user, 2026-12-10)
+- [x] The Timebase and Trigger cards fold to one line that still says how they stand
+- [x] Cursors and math, and decoding, are small floating windows opened from corner
+      icons of the scope graph, lit while their feature is on; the panel's tabs are gone
+- [x] Fixed from run 68: **Decode settings** did nothing with Decode switched off
+- [x] An arrow on the panel's edge hides and brings back the whole panel
+
+Folding is by hand and open at first; the other corner popups stayed as they were
+(user's choices, 2026-12-10). Tried in tests, with the demo signal and in the manual's
+pictures on the scope; which of "Your tests" the user went through was not said.
+
 ## Run 68 (2026-12-10, branch `feature/run68`; tried and accepted by the user, merged)
 Every setting in one place. The two rules are in CLAUDE.md ("UI standard"); a test
 (`src/app/files.rs`) fails when two files of the window edit the same setting.

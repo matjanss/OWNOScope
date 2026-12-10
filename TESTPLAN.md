@@ -560,10 +560,9 @@ not wait for it.
 
 ## Your tests
 
-### Run 69 (2026-12-10): the right panel — try it before it is merged
-On branch `feature/run69`, not merged. Built and tried in tests, with the demo signal and
-in the manual's pictures on the scope; nobody has clicked through it yet. Run
-`cargo build --release` on that branch and close other OWNO Scope windows first.
+### Run 69 (2026-12-10): the right panel
+The user had it merged (2026-12-10); which of these were tried was not said. Close other
+OWNO Scope windows first.
 - [ ] Channel cards: the arrow under either folds and unfolds both; still folded after a
       restart; coupling reads AC, DC, GND
 - [ ] Fold Timebase and Trigger; are the lines enough? Still folded after a restart
