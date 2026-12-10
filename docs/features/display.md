@@ -188,7 +188,8 @@ and how much of it leaves the room set in the
 The gear button in the top bar opens **Settings**: a list of sections on the left, a search
 box on top (typing finds the sections that mention a word):
 
-- **Appearance**: theme (dark, light or following the system); keep the scope screen dark
+- **Appearance**, in two tabs: [**Icon rail**](../overview.md#the-icon-rail), what the
+  column of icons at the left holds, and **Look**: theme (dark, light or following the system); keep the scope screen dark
   when the theme is light; the **accent colour** for selection and focus (Lime, Blue,
   Orange, Grey; each has a tuned dark and light version); **density** (Compact or
   Comfortable); **sliders**: follow the pointer, or move at half speed or finely (a

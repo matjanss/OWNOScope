@@ -17,6 +17,7 @@ and those that need you, the scope and some signals (section "Your tests").
 
 | Date | Check | Result |
 | --- | --- | --- |
+| 2026-12-11 | Run 71, an icon rail of your own: `cargo test --workspace`, clippy, fmt (new: ids and icons of the shortcuts unique, the rail put together in the settings with clicks and a drag, the rail in a layout file, the pointer readout's switch); pictures of the tab, the screen popup and the main window with the demo signal. No scope plugged in | Pass |
 | 2026-12-10 | Run 68, every setting in one place: `cargo test --workspace`, clippy, fmt (new: layout, setup and preference lists, layout files and both resets, the scrollback popup from the strip and the Tools menu, popup widths with Bode and scrollback, one place per setting); pictures of the scrollback, spectrogram and Bode popups with the demo signal. Not on the scope: another window held it | Pass |
 | 2026-12-10 | Run 68 on the scope with the generator, after the user closed their window: `--bench` 178 of 178 in 854 s; all manual pictures retaken (`tools/docshots.py`); live pictures of Bode's sweep popup, the roll mode notice with its "Scrollback settings", the XY view with its own look and the spectrogram on CH2. Found and fixed: a screenshot's `--setup` file no longer opened views or set looks | Pass |
 | 2026-12-09 | Identify (`crates/core/src/identify.rs`, `src/app/identify_window.rs`): `cargo test --workspace`, clippy, fmt; simulated signals of every kind it names, a missing pulse not read as a UART, random edges named no protocol, two clocks not read as SPI, the demo signal in a screenshot; on the scope with the generator: CH1 1 kHz square named a clock (50 %), CH2 sine named a sine at 892 Hz (the scope itself reads 890 Hz; found and fixed: a sine of a period and a half was called noise) | Pass |
@@ -559,6 +560,23 @@ was sent. Above a few MHz the ×1 probes limit what amplitudes say.
 not wait for it.
 
 ## Your tests
+
+### Run 71 (2026-12-11): an icon rail of your own
+On branch `feature/run71`; merged only after you have tried it. Close other OWNO Scope
+windows first. No scope was plugged in: seen here with the demo signal, in pictures and
+automated tests.
+- [ ] **Settings → Appearance → Icon rail**: drag entries up and down (also past the
+      bottom of the list: does it scroll along?), the arrows, **×**, **+**, a separator,
+      **Standard rail**; the rail still yours after a restart
+- [ ] Put on the rail **Run**, **Single**, **Force**, **Auto set**, **Export** (its list
+      opens beside the icon), a few of Open and Save, **Settings**: each does what the
+      button or menu item does
+- [ ] A layout saved with your rail, loaded again; **Reset UI** brings the standard one
+- [ ] The **Tools** menu's groups and the new icons (gear, Mask test, Trigger hunt,
+      Decoded log, Power, Search): to your liking?
+- [ ] **Readout at the pointer** in the scope screen's settings popup switches it
+- [ ] The Icon rail tab in German or French: names cut short show whole on hovering
+- [ ] The window of its own: is **Standard rail** visible without scrolling?
 
 ### Run 70 (2026-12-10): panels that look alike
 The user had it merged (2026-12-10); which of these were tried was not said. Seen here

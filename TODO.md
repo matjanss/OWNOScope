@@ -38,7 +38,8 @@ which also go into "UI standard" in CLAUDE.md:
 
 Left over from run 70:
 - [ ] Retake the manual's pictures that need the scope, with `tools/docshots.py` (scope
-      and generator): only the overview, zoom and spectrum ones show the new panels
+      and generator): only the overview, zoom, spectrum and icon-rail ones show the new
+      panels and the gear of run 71
 
 ### Run 71: an icon rail of your own
 - [x] Preferences > Appearance gets two tabs, **Look** and **Icon rail** (user's choice,
@@ -59,11 +60,13 @@ Left over from run 70:
 - [x] **Readout at the pointer** (user, 2026-12-10): its switch moves from the settings to
       the popup of the scope graph's corner icon (screen settings), and is changed only
       there (a rail shortcut is not a second place)
-- [ ] Manual page and pictures
+- [x] Manual page and pictures
 
-To settle at the start: separators on the rail as entries that can be added and moved
-(today's groups have lines between them); whether the Help menu's items and the top
-bar's actions (Run, Single, Auto set, Identify) get entries too.
+Built on branch `feature/run71`, **not merged until the user has tried it**. Settled with
+the user (2026-12-10): separators are entries that are placed like the rest; the Help
+menu's items and the top bar's actions have entries too; the tab has two lists, with
+dragging and arrow buttons; the rail is part of the layout; one **Export** entry, which
+opens the list of formats.
 
 ### Run 72: movable text on the graphs
 - [ ] Every box of text on a graph that can be switched on and off, of any colour, can be

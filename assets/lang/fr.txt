@@ -3459,7 +3459,7 @@ scrollback
 retour en arrière
 
 Look
-Apparence
+Aspect
 Icon rail
 Barre d'icônes
 On the rail
