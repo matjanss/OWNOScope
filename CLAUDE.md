@@ -282,8 +282,9 @@ commands over USB serial; commands in its README. In that folder: `pio test -e n
 - Uploaded and checked 2026-11-29; uploaded again 2026-11-30 with the `can`, `lin` and
   `onewire` commands, on 2026-12-03 with room for patterns of 4000 changes, and on
   2026-12-08 with `wave`, `ramp` and `float`.
-- `--bench` has 177 tests (about 14 min; all passed after run 65 on 2026-12-08, and
-  "jitter parts", "decoded log" and "trigger hunt", added since, on 2026-12-09).
+- `--bench` has 178 tests (about 14 min; all passed after run 65 on 2026-12-08,
+  "jitter parts", "decoded log" and "trigger hunt", added since, on 2026-12-09, and
+  "couplings" on 2026-12-10).
   "scpi over tcp" (CH2 Vpp) and "probe corners" are marginal. The eight "auto ranging"
   cases passed 20 times in a row then: a failure of one is a fault to look into
   (`--bench "auto ranging"` runs them alone; `OWNOSCOPE_AUTORANGE_LOG=1` says why).
@@ -331,6 +332,10 @@ saved data or needs a generator upload.
 
 - macOS (Apple silicon): the user confirmed the 0.1.0 release package working
   (2026-11-29).
+
+- GND coupling grounds nothing (2026-12-10): coupling codes 2 (GND) and 3 read as AC.
+  OWON's program overwrites a grounded channel's samples with its zero position; our
+  driver does the same (`owon_vds/device.rs`).
 
 - One channel switched off: the highest sample rate stays 100 MS/s (timebase divider 1;
   with 0 no capture arrives), but captures come about a third faster (45/s against 34/s).

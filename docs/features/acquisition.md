@@ -28,7 +28,7 @@ keeps its card, greyed.
 | Name | Behind the card's dots. Shown on the screen and saved with captures and setups |
 | Volts/div | 5 mV to 5 V per division at the input; the probe ratio multiplies this |
 | Auto | The button beside volts/div: lets the range [follow the signal](#following-the-signal) |
-| Coupling | **DC** shows the whole signal. **AC** removes the steady part, to look closely at ripple on a high level. **GND** shows where 0 V is |
+| Coupling | **DC** shows the whole signal. **AC** removes the steady part, to look closely at ripple on a high level. **GND** shows where 0 V is. The VDS1022 cannot ground its inputs, so for GND the program draws the zero line itself (as OWON's program does): it does not show an error of the scope's own zero |
 | Pos | Moves the 0 V line up or down; you can also drag the marker left of the screen. **0** beside the value centres it |
 | Invert | Behind the card's dots, as are Name, Shows and Correction. Shows the signal upside down. The trigger, readings, math and export all follow |
 | Probe | The attenuation of the probe: ×1, ×10 and other common ratios from the list, or any from ×0.001 to ×100000: click the box and type it (Enter takes it, Escape does not), or pick one from the list behind its arrow |
