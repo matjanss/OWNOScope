@@ -792,20 +792,14 @@ impl OscApp {
                 self.update_rows(ui);
                 ui.add_space(10.0);
                 if ui
-                    .button(tr("Reset the window preferences"))
-                    .on_hover_text(tr("Theme, accent colour, density, size, language, folder and the parts shown"))
+                    .button(tr("Reset UI"))
+                    .on_hover_text(tr("The look of the window and where things are, as at the first start. Not the \
+                                       measurement, the scope, calibration, language or folder"))
                     .clicked()
                 {
-                    let d = Saved::default();
-                    self.s.appearance = d.appearance;
-                    self.s.accent = d.accent;
-                    self.s.density = d.density;
-                    self.s.slider_feel = d.slider_feel;
-                    self.s.ui_scale = d.ui_scale;
-                    self.s.language = d.language;
-                    self.s.folder = None;
-                    self.s.dark_screen = d.dark_screen;
-                    self.s.parts = d.parts;
+                    self.reset_ui(ui.ctx());
+                    // The window this button is in stays.
+                    self.show_settings = true;
                 }
             }
         }

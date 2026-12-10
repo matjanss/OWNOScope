@@ -44,6 +44,7 @@ mod digital;
 mod display;
 mod editing;
 mod eye_window;
+mod files;
 mod firmware_dialog;
 mod hunt_window;
 mod identify_window;
@@ -430,6 +431,9 @@ impl Saved {
     /// Read a setup file written by "Save setup". Missing entries get their defaults.
     pub fn read(path: &std::path::Path) -> Result<Saved, String> {
         let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+        if text.contains("\"ownoscope_layout\"") {
+            return Err("a layout file: load it with Load layout".into());
+        }
         let mut s: Saved = serde_json::from_str(&text).map_err(|e| e.to_string())?;
         // A file does not get to open this computer to remote control.
         s.remote = Default::default();
@@ -638,6 +642,10 @@ pub struct OscApp {
     firmware_dismissed: bool,
     /// Why the address typed into the source picker could not be taken.
     address_error: Option<String>,
+    /// Whether "Reset setup" waits for a yes.
+    /// Under which egui keeps the inspector's width.
+    inspector_id: egui::Id,
+    confirm_reset_setup: bool,
     calibration_open: bool,
     /// What the calibration window's amplification part is set to.
     gain_channel: usize,
@@ -850,10 +858,11 @@ impl OscApp {
         open: Option<PathBuf>,
     ) -> Self {
         let stored = || -> Option<Saved> { cc.storage.and_then(|st| eframe::get_value(st, SETTINGS_KEY)) };
-        let mut s: Saved = if let Some(mut setup) = setup {
-            // The answer about new releases is this computer's, not the setup's.
-            setup.check_updates = stored().and_then(|s| s.check_updates);
-            setup
+        let mut s: Saved = if let Some(setup) = setup {
+            // The measurement is the setup's; how the program looks and behaves is
+            // this computer's.
+            let mine = if screenshot.is_none() { stored().unwrap_or_default() } else { Saved::default() };
+            mine.with_setup(&setup)
         } else if screenshot.is_none() {
             stored().unwrap_or_default()
         } else {
@@ -976,6 +985,8 @@ impl OscApp {
             show_decoded: false,
             firmware_dismissed: false,
             address_error: None,
+            inspector_id: egui::Id::NULL,
+            confirm_reset_setup: false,
             calibration_open: false,
             gain_channel: 0,
             gain_volts: 3.3,
@@ -1403,6 +1414,7 @@ impl OscApp {
         self.rescale_frame();
         self.play_captures(&ctx);
         self.poll_search(&ctx);
+        self.reset_setup_dialog(&ctx);
         self.save_series_dialog(&ctx);
         self.analyze();
         self.update_persistence(&ctx);
@@ -1442,6 +1454,7 @@ impl OscApp {
         (widgets.hovered.fg_stroke, widgets.active.fg_stroke) = (Stroke::NONE, Stroke::NONE);
         // A new name, so that the width an older version saved does not keep it wide.
         let inspector = self.s.parts.inspector.then(|| {
+            self.inspector_id = ui.scope_id().with_salt(egui::IdSalt::new(INSPECTOR));
             egui::Panel::right(INSPECTOR).resizable(true).default_size(336.0).min_size(320.0).max_size(700.0).show(
                 ui,
                 |content| {

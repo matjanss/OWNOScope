@@ -51,7 +51,6 @@ impl OscApp {
         }
         ui.label(RichText::new(tr("The top bar stays: its Settings button brings back what is hidden.")).weak());
     }
-
 }
 
 #[cfg(test)]

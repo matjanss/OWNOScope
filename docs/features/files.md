@@ -10,7 +10,7 @@ Everything here is behind two buttons in the top bar: **Open** (the folder) read
 | You want to | Use |
 | --- | --- |
 | Look at this capture again later, in this program | [Save CSV](#capture-files) |
-| Keep your settings | Save setup |
+| Keep your measurement settings, or the look of the window | [Save setup, Save layout](#setups-and-layouts) |
 | Put a picture in a document | [Save image](#pictures) |
 | Work on the data in another program | [Export](#export) |
 | Hand someone a test result | [Test report](#test-report) |
@@ -30,11 +30,23 @@ current channel). A [series](history-testing.md#scrollback) saved from the scrol
 such block after the other. Files without the first line open too, with timebase and
 scales chosen to show the whole signal.
 
-## Setups
+## Setups and layouts
 
-**Save setup…** and **Load setup…** keep and restore the settings, as a JSON file. Handy
-for jobs you do repeatedly, and used by the
-[command line](../advanced/command-line.md) with `--setup`.
+Two kinds of JSON file keep your settings, saved from **Save and export** and loaded
+from **Open**:
+
+| | Holds | Put back to the first start by |
+| --- | --- | --- |
+| **Setup** (**Save setup…**, **Load setup…**) | The measurement: channels, timebase, trigger, cursors, math, decoders, measurements and the settings of the analysis tools | **Reset setup…**, in the same menus; it asks first |
+| **Layout** (**Save layout…**, **Load layout…**) | How the interface looks and where things are: theme and sizes, the parts of the window shown, the width of the settings panel, the look of the graphs (traces, grid, colours, persistence, split screen, XY view, spectrogram colours and 3D view), and which views and tool windows are open | **Preferences → About → Reset UI** |
+
+Neither file changes the other kind's settings, nor how the program behaves (language,
+folder, Run starts in Auto, the scrollback's keep and memory and the like). Neither
+reset touches calibration, firmware or saved files; Reset setup keeps the source.
+
+A setup is handy for jobs you do repeatedly, and is used by the
+[command line](../advanced/command-line.md) with `--setup`. A setup saved by an older
+version holds a layout as well, which is no longer taken from it.
 
 ## Pictures
 

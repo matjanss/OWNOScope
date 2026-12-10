@@ -49,19 +49,19 @@ which also go into "UI standard" in CLAUDE.md:
       Off, the delay section of the panel below the screen is gone altogether; the switch
       before "Delay" there goes, and the lone "Delay" switch shown while it is off
       (`bottom_panel` and `delay_line`, `src/app/readouts.rs`)
-- [ ] A **Reset UI** button in Preferences that puts every setting of the interface back
+- [x] A **Reset UI** button in Preferences that puts every setting of the interface back
       to its default, the places of dragged readout boxes among them (user, 2026-12-10). Only the
       interface: how the program looks and where things are, not the scope's settings,
       calibration, firmware or the source (confirmed by the user).
       It takes the place of "Reset the window preferences" in About. Run 71's boxes and
       run 70's rail join it as they are built
-- [ ] **Layout files apart from setup files** (user, 2026-12-10). **Save layout…** (Save
+- [x] **Layout files apart from setup files** (user, 2026-12-10). **Save layout…** (Save
       menu) and **Load layout…** (Open menu): everything about how the interface looks and
       where things are, the same set Reset UI puts back (theme and open tool windows too,
       which a setup does not carry today). **Save setup… / Load setup…** keep only the
       measurement settings and leave the layout alone, also when reading older setup files
       that hold one. Run 70's rail and run 71's box places join the layout as built
-- [ ] **Reset setup** (user, 2026-12-10), the counterpart of Reset UI: everything a setup
+- [x] **Reset setup** (user, 2026-12-10), the counterpart of Reset UI: everything a setup
       file holds back to its default (channels, timebase, trigger, cursors, math,
       decoders, measurements, the analysis tools' settings); the layout, calibration,
       firmware, source and saved files stay. In the menus next to Save setup… and Load

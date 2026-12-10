@@ -29,7 +29,13 @@ pub(super) enum Corner {
 impl Corner {
     pub(super) const ALL: [Corner; 7] = [
         Corner::Scrollback,
-        Corner::Screen, Corner::References, Corner::Spectrum, Corner::Xy, Corner::Zoom, Corner::Spectrogram];
+        Corner::Screen,
+        Corner::References,
+        Corner::Spectrum,
+        Corner::Xy,
+        Corner::Zoom,
+        Corner::Spectrogram,
+    ];
 
     /// Its name in `OWNOSCOPE_POPUP`, which opens it for a picture.
     fn name(self) -> &'static str {

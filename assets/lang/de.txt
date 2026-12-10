@@ -2290,8 +2290,6 @@ Keyboard shortcuts
 Tastenkürzel
 Nothing matches.
 Nichts passt.
-Reset the window preferences
-Fenster-Einstellungen zurücksetzen
 Run
 Start
 Search the preferences
@@ -2304,8 +2302,6 @@ The system's choice
 Die Wahl des Systems
 Theme
 Erscheinungsbild
-Theme, accent colour, density, size, language, folder and the parts shown
-Erscheinungsbild, Akzentfarbe, Dichte, Größe, Sprache, Ordner und die angezeigten Teile
 Tools
 Werkzeuge
 Use the system's choice
@@ -3438,3 +3434,42 @@ Einstellungen des Rücklaufs
 
 Scrollback off
 Rücklauf aus
+
+The setup is back to its start.
+Die Messeinstellungen sind zurückgesetzt.
+
+Reset setup
+Messeinstellungen zurücksetzen
+
+Channels, timebase, trigger, cursors, math, decoders, measurements and the settings of the analysis tools go back to how they were at the first start.
+Kanäle, Zeitbasis, Trigger, Cursor, Mathematik, Dekoder, Messungen und die Einstellungen der Analysewerkzeuge werden wie beim ersten Start.
+
+The look of the window, calibration, firmware, source and saved files stay.
+Aussehen des Fensters, Kalibrierung, Firmware, Quelle und gespeicherte Dateien bleiben.
+
+Layout loaded from {}
+Layout aus {} geladen
+
+The measurement's settings
+Die Einstellungen der Messung
+
+How the window looks and where things are
+Wie das Fenster aussieht und wo alles liegt
+
+Load layout…
+Layout laden…
+
+Save layout…
+Layout speichern…
+
+Reset setup…
+Messeinstellungen zurücksetzen…
+
+The measurement's settings as at the first start; asks first
+Die Einstellungen der Messung wie beim ersten Start; fragt vorher
+
+Reset UI
+Oberfläche zurücksetzen
+
+The look of the window and where things are, as at the first start. Not the measurement, the scope, calibration, language or folder
+Aussehen des Fensters und Lage aller Teile wie beim ersten Start. Nicht die Messung, das Oszilloskop, die Kalibrierung, die Sprache oder der Ordner

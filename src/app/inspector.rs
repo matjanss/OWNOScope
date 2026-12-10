@@ -221,7 +221,11 @@ impl OscApp {
             }
         }
         ui.separator();
-        if ui.button(tr("Scrollback settings")).on_hover_text(tr("What is kept for looking back, and how much")).clicked() {
+        if ui
+            .button(tr("Scrollback settings"))
+            .on_hover_text(tr("What is kept for looking back, and how much"))
+            .clicked()
+        {
             self.open_scrollback_settings();
         }
         if ui.button(tr("Self-test…")).on_hover_text(tr("Zero line and noise of every range")).clicked() {

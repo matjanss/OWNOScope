@@ -4,9 +4,9 @@
 
 use std::time::Duration;
 
+use super::corner::{self, Corner};
 use super::trend::span_text;
 use super::ui_kit;
-use super::corner::{self, Corner};
 use super::*;
 use crate::lang::{fill, tr};
 use crate::timeline::{Loaded, MEGABYTES, View};

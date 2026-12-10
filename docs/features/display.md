@@ -206,6 +206,7 @@ box on top (typing finds the sections that mention a word):
   [remote control](../advanced/remote-control.md).
 - **About OWNO Scope**: the version, a link to the project's page on GitHub,
   [whether to check for new versions at startup](../installation.md#new-versions), a link
-  to the download page, and a button that puts the window preferences back.
+  to the download page, and **Reset UI**,
+  which puts the [layout](files.md#setups-and-layouts) back to how it first was.
 
 Adding a language is described in [Development](../development.md#translations).

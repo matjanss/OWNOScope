@@ -116,8 +116,13 @@ impl OscApp {
         {
             self.load_references();
         }
-        if ui.button(tr("Load setup…")).clicked() {
+        ui.separator();
+        if ui.button(tr("Load setup…")).on_hover_text(tr("The measurement's settings")).clicked() {
             self.load_setup();
+        }
+        self.reset_setup_entry(ui);
+        if ui.button(tr("Load layout…")).on_hover_text(tr("How the window looks and where things are")).clicked() {
+            self.load_layout(ui.ctx());
         }
     }
 
@@ -158,8 +163,22 @@ impl OscApp {
             self.save_picture();
         }
         ui.separator();
-        if ui.button(tr("Save setup…")).clicked() {
+        if ui.button(tr("Save setup…")).on_hover_text(tr("The measurement's settings")).clicked() {
             self.save_setup();
+        }
+        self.reset_setup_entry(ui);
+        if ui.button(tr("Save layout…")).on_hover_text(tr("How the window looks and where things are")).clicked() {
+            self.save_layout(ui.ctx());
+        }
+    }
+
+    fn reset_setup_entry(&mut self, ui: &mut Ui) {
+        if ui
+            .button(tr("Reset setup…"))
+            .on_hover_text(tr("The measurement's settings as at the first start; asks first"))
+            .clicked()
+        {
+            self.confirm_reset_setup = true;
         }
     }
 

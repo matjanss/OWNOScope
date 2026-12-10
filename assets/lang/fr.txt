@@ -2290,8 +2290,6 @@ Keyboard shortcuts
 Raccourcis clavier
 Nothing matches.
 Rien ne correspond.
-Reset the window preferences
-Réinitialiser les préférences de la fenêtre
 Run
 Marche
 Search the preferences
@@ -2304,8 +2302,6 @@ The system's choice
 Le choix du système
 Theme
 Thème
-Theme, accent colour, density, size, language, folder and the parts shown
-Thème, couleur d'accent, densité, taille, langue, dossier et parties affichées
 Tools
 Outils
 Use the system's choice
@@ -3438,3 +3434,42 @@ Réglages du retour en arrière
 
 Scrollback off
 Retour en arrière désactivé
+
+The setup is back to its start.
+La configuration est réinitialisée.
+
+Reset setup
+Réinitialiser la configuration
+
+Channels, timebase, trigger, cursors, math, decoders, measurements and the settings of the analysis tools go back to how they were at the first start.
+Voies, base de temps, déclenchement, curseurs, math, décodeurs, mesures et réglages des outils d’analyse reviennent à leur état du premier démarrage.
+
+The look of the window, calibration, firmware, source and saved files stay.
+L’apparence de la fenêtre, l’étalonnage, le micrologiciel, la source et les fichiers enregistrés restent.
+
+Layout loaded from {}
+Disposition chargée depuis {}
+
+The measurement's settings
+Les réglages de la mesure
+
+How the window looks and where things are
+L’apparence de la fenêtre et la place des éléments
+
+Load layout…
+Charger la disposition…
+
+Save layout…
+Enregistrer la disposition…
+
+Reset setup…
+Réinitialiser la configuration…
+
+The measurement's settings as at the first start; asks first
+Les réglages de la mesure comme au premier démarrage ; demande confirmation
+
+Reset UI
+Réinitialiser l’interface
+
+The look of the window and where things are, as at the first start. Not the measurement, the scope, calibration, language or folder
+L’apparence de la fenêtre et la place des éléments comme au premier démarrage. Ni la mesure, ni l’oscilloscope, l’étalonnage, la langue ou le dossier

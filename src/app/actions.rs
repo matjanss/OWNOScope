@@ -308,10 +308,7 @@ impl OscApp {
         let Some(path) = self.dialog().add_filter("Setup", &["json"]).set_file_name("setup.json").save_file() else {
             return;
         };
-        // The firmware file belongs to this computer, not to the measurement setup.
-        let setup = Saved { firmware_override: None, ..self.s.clone() };
-        let result =
-            serde_json::to_string_pretty(&setup).map_err(std::io::Error::from).and_then(|t| std::fs::write(&path, t));
+        let result = self.s.setup_text().map_err(std::io::Error::other).and_then(|t| std::fs::write(&path, t));
         self.report_saved(&path, result);
     }
 
@@ -320,21 +317,22 @@ impl OscApp {
             return;
         };
         match Saved::read(&path) {
-            Ok(mut setup) => {
-                setup.firmware_override = self.s.firmware_override.clone();
-                // How the program looks is this computer's choice, not the setup's.
-                (setup.appearance, setup.dark_screen) = (self.s.appearance, self.s.dark_screen);
-                setup.remote = self.s.remote;
-                setup.check_updates = self.s.check_updates;
-                setup.settings.running = true;
-                self.close_capture();
-                self.s = setup;
-                self.zoom_back.clear();
-                self.reset_statistics();
+            Ok(setup) => {
+                let mut s = self.s.with_setup(&setup);
+                s.settings.running = true;
+                self.take_setup(s);
                 self.message = Some(format!("Setup loaded from {}", path.display()));
             }
             Err(e) => self.message = Some(format!("Could not load {}: {e}", path.display())),
         }
+    }
+
+    /// Go on with another measurement.
+    pub(super) fn take_setup(&mut self, s: Saved) {
+        self.close_capture();
+        self.s = s;
+        self.zoom_back.clear();
+        self.reset_statistics();
     }
 
     pub(super) fn save_image(&mut self) {
