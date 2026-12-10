@@ -232,7 +232,7 @@ pub(super) fn all() -> Vec<Shortcut> {
         s("single", i::CAMERA, tr("Single"), tr("Capture one triggered frame, then stop (S)"), Do(|a, _| a.single())),
         s(
             "force",
-            i::SKIP_FORWARD,
+            i::LIGHTNING,
             tr("Force"),
             tr("Capture now without waiting for the trigger (F)"),
             Do(|a, _| a.force_trigger()),

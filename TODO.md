@@ -51,7 +51,7 @@ Left over from run 70:
       user's list, 2026-12-10), Self-test and Calibration; a fitting icon for each
 - [x] The Tools menu in logical groups (user, 2026-12-10: Claude chooses them), and no
       "…" after the name of a view, window or feature there (translations too)
-- [ ] Icons (user, 2026-12-10): a gear for the program's settings (today the same sliders
+- [x] Icons (user, 2026-12-10): a gear for the program's settings (today the same sliders
       as the graphs' corner icons); an own icon for each tool (Mask test and Trigger hunt
       share the target, Decoded log and Measurements the table)
 - [ ] One name, "Settings", for the window called "Preferences" and its button

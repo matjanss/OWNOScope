@@ -70,7 +70,7 @@ impl OscApp {
                         self.menu_entry(ui, id);
                     }
                 });
-                if icon_button(ui, pal, icons::SLIDERS, tr("Settings…"), self.show_settings).clicked() {
+                if icon_button(ui, pal, icons::GEAR, tr("Settings…"), self.show_settings).clicked() {
                     self.show_settings = !self.show_settings;
                 }
                 let tools = ui_kit::menu_text_button(ui, pal, tr("Tools"));

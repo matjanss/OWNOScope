@@ -64,7 +64,6 @@ pub const BOOK: &str = "\u{e0e6}";
 pub const KEYBOARD: &str = "\u{e2d8}";
 pub const TERMINAL: &str = "\u{eae8}";
 pub const INFO: &str = "\u{e2ce}";
-pub const SKIP_FORWARD: &str = "\u{e5a6}";
 
 /// The family that holds only the icons: Inter has pictures of its own on some of the
 /// same private-use characters, so the icons are drawn in a family of their own.
