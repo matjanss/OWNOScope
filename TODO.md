@@ -35,7 +35,7 @@ which also go into "UI standard" in CLAUDE.md:
   looks, or steers that feature, goes in the popup of its corner icon
 
 ### Run 68: every setting in one place
-- [ ] The two rules above into CLAUDE.md ("UI standard")
+- [x] The two rules above into CLAUDE.md ("UI standard")
 - [ ] Parts of the window (inspector, rail, measurements, scrollback strip, readout at
       the pointer) are switched in Preferences only; Tools > Show goes (user's choice,
       2026-12-10). The rail icons stay, as shortcuts
@@ -75,8 +75,23 @@ which also go into "UI standard" in CLAUDE.md:
       other view windows get the same check: show the user what would stay in each
 - [ ] A test that holds the rule where it can; manual pages and pictures
 
-To settle at the start: where the scrollback's settings are reached while its strip is
-hidden.
+Settled with the user at the start (2026-12-10), on branch `feature/run68`:
+- Scrollback settings while there is no strip: **Scrollback settings** in Tools shows
+  the strip and opens its popup; with Keep = Nothing the strip is a thin line with the
+  icon and "Scrollback off"
+- The Spectrogram gets its own channel and window function (saved settings start from
+  the spectrum's)
+- The decoder protocol is picked in the Decode settings only; the software trigger and
+  Search show its name and a button that opens them
+- Of the other view windows only Bode changes: source, Sweep/Stop/Clear stay above the
+  graph, the rest goes to a corner popup
+- The roll mode notice's "Keep everything" becomes **Scrollback settings**, opening the
+  popup
+- Layout (Save layout, Reset UI): the graphs' look (traces, grid, colours, persistence,
+  split, spectrogram colours and 3D view) and what is open (FFT, XY, zoom, tool
+  windows). Analysis settings are setup. Behaviour (Run starts in Auto, identify,
+  crosstalk, keep awake, scrollback keep and memory), language and folder are in
+  neither file, and Reset UI leaves them
 
 ### Run 69: the right panel
 Four cards, with four channels and a signal generator to come, do not fit (user,
