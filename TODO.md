@@ -13,9 +13,10 @@ what is still unverified. Such an item is ticked off, with that note.
 ## Next up
 Runs 43 to 67 are done (the layered rebuild of [ARCHITECTURE.md](ARCHITECTURE.md) up to
 phase 6, then auto ranging, long records, auto-identify, the jitter breakdown, the
-decoded log and the trigger hunt). Next: **other scopes over the LAN** (asked for by
-the user, 2026-12-10): runs 68 and 69 for a first test, further makes, then the rest of
-phase 7 of the architecture (runs 70 to 73).
+decoded log and the trigger hunt). Next: **tidying the interface** (runs 68 to 71, asked
+for by the user, 2026-12-10), which goes before **other scopes over the LAN** (runs 72
+and 73 for a first test, further makes, then the rest of phase 7 of the architecture,
+runs 74 to 77).
 The Backlog's other items can go between them; the user picks.
 
 **Discuss a run's items with the user before starting it** (user, 2026-12-04): "do the
@@ -23,6 +24,115 @@ next run" starts with that discussion.
 
 Release numbering (user, 2026-12-09): a last-digit release (0.6.1) is an unstable
 development release; a minor release (0.6.0) is the "sort of stable and usable" one.
+
+## Tidying the interface: runs 68 to 71
+The interface is getting messy and is to be restructured (user, 2026-12-10). The rules,
+which also go into "UI standard" in CLAUDE.md:
+
+- **An option or setting is changed in one place only.** Shortcuts to it (rail icons,
+  keys, a menu item that opens or shows something) are not a second place
+- General behaviour of the program goes in Preferences; what changes how a graph or view
+  looks, or steers that feature, goes in the popup of its corner icon
+
+### Run 68: every setting in one place
+- [ ] The two rules above into CLAUDE.md ("UI standard")
+- [ ] Parts of the window (inspector, rail, measurements, scrollback strip, readout at
+      the pointer) are switched in Preferences only; Tools > Show goes (user's choice,
+      2026-12-10). The rail icons stay, as shortcuts
+- [ ] The XY view gets its own traces, grid, colours and persistence, in its own popup,
+      starting from the screen's values for saved settings (user's choice, 2026-12-10).
+      "Keep the scope screen dark when light" is in Preferences > Appearance only
+- [ ] The scrollback panel gets a corner icon at its top left, like the screen, zoom and
+      spectrum, and the Preferences section "Scrollback" (keep, memory, clear) moves
+      into its popup (user, 2026-12-10)
+- [ ] Delay (user, 2026-12-10): the switch in the measurements popup is the only one.
+      Off, the delay section of the panel below the screen is gone altogether; the switch
+      before "Delay" there goes, and the lone "Delay" switch shown while it is off
+      (`bottom_panel` and `delay_line`, `src/app/readouts.rs`)
+- [ ] A **Reset UI** button in Preferences that puts every setting of the interface back
+      to its default, the places of dragged readout boxes among them (user, 2026-12-10). Only the
+      interface: how the program looks and where things are, not the scope's settings,
+      calibration, firmware or the source (confirmed by the user).
+      It takes the place of "Reset the window preferences" in About. Run 71's boxes and
+      run 70's rail join it as they are built
+- [ ] **Layout files apart from setup files** (user, 2026-12-10). **Save layout…** (Save
+      menu) and **Load layout…** (Open menu): everything about how the interface looks and
+      where things are, the same set Reset UI puts back (theme and open tool windows too,
+      which a setup does not carry today). **Save setup… / Load setup…** keep only the
+      measurement settings and leave the layout alone, also when reading older setup files
+      that hold one. Run 70's rail and run 71's box places join the layout as built
+- [ ] **Reset setup** (user, 2026-12-10), the counterpart of Reset UI: everything a setup
+      file holds back to its default (channels, timebase, trigger, cursors, math,
+      decoders, measurements, the analysis tools' settings); the layout, calibration,
+      firmware, source and saved files stay. In the menus next to Save setup… and Load
+      setup…, not in Preferences; asks to confirm first. An entry for run 70's rail
+- [ ] Go through every control for other settings that can be changed in two places or
+      sit on the wrong side of the second rule (seen: source and window are shared by
+      the spectrum's popup and the spectrogram; "Calibration…" is in Tools and in
+      Preferences > Scope connection); show the user the list before changing those
+- [ ] Settings inside view windows (user, 2026-12-10): in the Spectrogram only Flat/3D
+      and the channel stay above the picture, the rest moves into its corner popup. The
+      other view windows get the same check: show the user what would stay in each
+- [ ] A test that holds the rule where it can; manual pages and pictures
+
+To settle at the start: where the scrollback's settings are reached while its strip is
+hidden.
+
+### Run 69: the right panel
+Four cards, with four channels and a signal generator to come, do not fit (user,
+2026-12-10; agreed the same day).
+
+- [ ] One **Channels** card, a row per channel (switch, number, V/div, coupling, "…"),
+      only the selected one opened (probe, filter, position). Built for four rows, two
+      shown now
+- [ ] The Timebase and Trigger cards fold to one line that still says how they stand
+      ("200 µs · 2.5 MS/s", "CH1 ↑ 1.60 V · Auto"); the generator's card will too, when
+      it comes
+- [ ] Cursors and math move out of the panel into a corner icon of the scope graph (a
+      function sign), decoding into another; each lit while its feature is on. Their
+      popups can be dragged aside and stay open until closed, as thresholds are set
+      while watching the trace. The decoded **List** stays a window of its own, opened
+      from the decode popup. The tabs "Cursors & Math" and "Decode" go
+- [ ] Tests (nothing widens the panel; it fits a 1360×820 window), manual and pictures
+
+To settle at the start: a collapse arrow on the panel's edge to hide and bring back the
+whole panel (proposed).
+
+### Run 70: an icon rail of your own
+- [ ] Preferences > Appearance gets two tabs, **Look** and **Icon rail** (user's choice,
+      2026-12-10). In the second: add and remove shortcuts, put them in order, back to
+      the standard rail; saved with the settings
+- [ ] Everything that can have a shortcut in one table (icon, name, hint, action), used
+      by the rail, the tab and the Tools menu: today's views and tool windows, every
+      part of the window that can be hidden (the readout at the pointer too), the
+      Preferences window, every item of the Open (File) menu and of the Save menu (the
+      user's list, 2026-12-10), Self-test and Calibration; a fitting icon for each
+- [ ] The Tools menu in logical groups (user, 2026-12-10: Claude chooses them), and no
+      "…" after the name of a view, window or feature there (translations too)
+- [ ] Icons (user, 2026-12-10): a gear for the program's settings (today the same sliders
+      as the graphs' corner icons); an own icon for each tool (Mask test and Trigger hunt
+      share the target, Decoded log and Measurements the table)
+- [ ] One name, "Settings", for the window called "Preferences" and its button
+      "Settings…" (user, 2026-12-10): window, manual and translations
+- [ ] Manual page and pictures
+
+To settle at the start: separators on the rail as entries that can be added and moved
+(today's groups have lines between them); whether the Help menu's items and the top
+bar's actions (Run, Single, Auto set, Identify) get entries too.
+
+### Run 71: movable text on the graphs
+- [ ] Every box of text on a graph that can be switched on and off, of any colour, can be
+      dragged elsewhere: scope screen, zoom, XY, spectrum, scrollback strip and the
+      views in their own windows (user, 2026-12-10; coloured boxes and the DEMO and
+      warning tags included). Not graph markers, axis numbers or grid labels. Like
+      today's spectrum quality box: the place is kept as parts of the graph's size, a
+      double click puts it back, and a box stays inside its graph
+- [ ] One piece in `ui_kit` or beside `overlay_box` (`src/app/screen.rs`) for all of
+      them; "put all text back" in each graph's popup; dragging a box must not move a
+      cursor, trigger or trace under it
+- [ ] Cursors set on the scope graph show in the zoom window too, at the same times and
+      levels, to its scale (user, 2026-12-10)
+- [ ] Tests, manual page
 
 ## Other scopes over the LAN (proposed 2026-12-10, not yet agreed in detail)
 Users run [the scripts in tools/lanscope](tools/lanscope/README.md) and send their
@@ -41,7 +151,7 @@ bespoke `Scope` only for an instrument that speaks no SCPI.
 (user, 2026-12-10): CH1 and CH2, today's lists, no new controls. What a scope does not
 have is refused with a message. Adapting the interface is the rest of phase 7.
 
-### Run 68: first contact and working at a distance
+### Run 72: first contact and working at a distance
 - [ ] Read the reports: a table of make, model, firmware, open ports, transports that
       answered and command set; fetch each maker's programming guide; fix what the
       scripts got wrong (the PowerShell one has never been run)
@@ -57,7 +167,7 @@ have is refused with a message. Adapting the interface is the rest of phase 7.
       a whole waveform, to check scaling, offset and trigger place. It sets things, so it
       says so and puts them back
 
-### Run 69: the SCPI scope driver and the first make
+### Run 73: the SCPI scope driver and the first make
 - [ ] The shared driver: claims by `*IDN?`, a table of capabilities per model, settings
       to commands, read back as the scope rounded them, changes made on the scope itself,
       the error queue where it has one
@@ -69,9 +179,9 @@ have is refused with a message. Adapting the interface is the rest of phase 7.
       what is untried
 
 ### Further makes, as reports come in
-After run 69, behind the same standard interface. One command set a run, or two small
+After run 73, behind the same standard interface. One command set a run, or two small
 ones, in the order the reports ask for:
-- [ ] Siglent's other command set (old or new, whichever run 69 did not do)
+- [ ] Siglent's other command set (old or new, whichever run 73 did not do)
 - [ ] Rigol
 - [ ] Keysight / Agilent
 - [ ] Tektronix
@@ -80,10 +190,10 @@ ones, in the order the reports ask for:
 Each with: recorded answers as tests, its auto set quirks, a development release for its
 owner, and a line in `docs/about.md` saying who tried what.
 
-### The rest of phase 7: runs 70 to 73
+### The rest of phase 7: runs 74 to 77
 The interface and the core adapting to what a scope has.
 
-#### Run 70: lists and controls from the scope
+#### Run 74: lists and controls from the scope
 - [ ] Volts per division, timebases, record length and offset limits from
       `Capabilities` instead of the fixed lists (`VDIV`, `TDIV` in
       `crates/core/src/settings.rs`); saved settings of one scope taken sensibly to another
@@ -97,17 +207,17 @@ The interface and the core adapting to what a scope has.
       the driver becomes "whatever scope is behind that server", and a second scope
       driver needs nothing new there
 
-#### Run 71: more than two channels, core and instruments
+#### Run 75: more than two channels, core and instruments
 - [ ] As many channels as `Capabilities` says (four first) in settings, setups, frames,
       the engine, stores, analysis, trigger, math, decoders and files; saved settings and
       captures of two channels still read; the recorded command lists and sessions
       unchanged
 
-#### Run 72: more than two channels, window and other front ends
+#### Run 76: more than two channels, window and other front ends
 - [ ] Inspector, screen, split panes, readings, colours, views, SCPI server, MCP,
       command line, exports and report; translations; pictures of the window
 
-#### Run 73: deep records and finer converters
+#### Run 77: deep records and finer converters
 - [ ] Fetching more than a screen's worth, where wanted, and how long it may take
 - [ ] Samples of more than 8 bits (SDS HD and X Plus, Rigol DHO) through timeline,
       persistence and files
