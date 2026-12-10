@@ -1,5 +1,6 @@
 //! What the popup of the spectrum holds.
 
+use super::controls::spectrum_sources;
 use super::views::{SPANS, window_choice};
 use super::*;
 use crate::lang::{fill, tr};
@@ -51,7 +52,8 @@ impl OscApp {
                 (0, RichText::new(tr("CH1")).color(colours.ch(0))),
                 (1, RichText::new(tr("CH2")).color(colours.ch(1))),
             ];
-            ui_kit::segmented(ui, pal, &mut s.fft_source, &channels);
+            let (options, hints) = spectrum_sources(channels, colours, s.math, s.fft_source);
+            ui_kit::segmented_hints(ui, pal, &mut s.fft_source, &options, &hints);
         });
         ui_kit::line(ui, pal, column, tr("Window"), |ui| window_choice(ui, "fftw", &mut s.fft_window));
         ui_kit::line(ui, pal, column, tr("Scale"), |ui| {

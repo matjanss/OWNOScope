@@ -259,6 +259,12 @@ Annuler
 Cancel auto set
 Annuler le réglage auto
 
+Products, quotients and logic give mixing products and edge harmonics, easy to mistake for noise
+Les produits, quotients et la logique donnent des produits de mélange et des harmoniques de fronts, faciles à prendre pour du bruit
+
+Quality: the math trace is too small to judge
+Qualité : la trace calculée est trop petite pour juger
+
 Scrollback: one capture back / forth
 Retour en arrière : une acquisition en arrière / en avant
 
@@ -3429,4 +3435,3 @@ jour
 
 ■ Cancel
 ■ Annuler
-

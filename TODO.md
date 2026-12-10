@@ -42,7 +42,7 @@ Picked by the user, 2026-12-10; not started.
       trait needs (both channels' live samples, trigger state, capabilities) or whether
       driving ourselves shows a gap in the server's coverage. Tested against the mock
       server first, then across two machines (needs a second machine on the network)
-- [ ] SW: **FFT on a Math trace** (next run; discuss first; from a chat with the user,
+- [x] SW: **FFT on a Math trace** (discussed 2026-12-10: tone readings only for Math; from a chat with the user,
       2026-12-10). `fft_source` (`src/app/mod.rs`) is a `usize` clamped to
       0/1, so the spectrum and spectrogram views only look at raw CH1 or CH2
       (`f.ch[self.s.fft_source.min(1)]` in `src/app/views.rs` and

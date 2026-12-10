@@ -459,7 +459,7 @@ impl Saved {
         s.dpo_decay = if s.dpo_decay.is_finite() { s.dpo_decay.clamp(0.05, 30.0) } else { 0.5 };
         s.dpo_bright = if s.dpo_bright.is_finite() { s.dpo_bright.clamp(0.1, 10.0) } else { 1.0 };
         s.grid = if s.grid.is_finite() { s.grid.clamp(0.0, 2.0) } else { 1.0 };
-        s.fft_source = s.fft_source.min(1);
+        s.fft_source = s.fft_source.min(MATH_CURSOR);
         s.graph_heights = s.graph_heights.filter(|h| h.iter().all(|v| v.is_finite() && *v > 0.0));
         s.uart.channel = s.uart.channel.min(decode::SPLIT);
         s.kline.channel = match s.kline.channel {
@@ -735,7 +735,7 @@ pub struct OscApp {
     spectra: spectrum_cache::SpectrumCache,
     held_up_to: u64,
     /// The channel the held spectrum is of.
-    held_source: usize,
+    held_source: (usize, Option<MathOp>),
     /// The next drag over the screen makes a mask zone.
     drawing_zone: bool,
     screen: display::Screen,
@@ -1034,7 +1034,7 @@ impl OscApp {
             spectrum_hold: Default::default(),
             spectra: Default::default(),
             held_up_to: 0,
-            held_source: 0,
+            held_source: (0, None),
             drawing_zone: false,
             screen: Default::default(),
             digital: Default::default(),
@@ -1127,10 +1127,11 @@ impl OscApp {
         if corrections_changed {
             self.core().send(Command::Corrections(self.s.correction.clone()));
         }
-        // The other channel's captures must not join those of this one, wherever it
+        // Another source's captures must not join those of this one, wherever it
         // was chosen: the spectrum's settings, the spectrogram or a remote command.
-        if self.held_source != self.s.fft_source {
-            self.held_source = self.s.fft_source;
+        let source = (self.spectrum_source(), self.spectrum_math());
+        if self.held_source != source {
+            self.held_source = source;
             self.clear_spectrum_hold();
         }
         if corrections_changed {
@@ -2563,6 +2564,23 @@ mod tests {
         assert!(!text.contains("\"on\":true,\"channel\":1"), "{text}");
         let back: Saved = serde_json::from_str(&text).unwrap();
         assert!(back.decode_on);
+    }
+
+    #[test]
+    fn the_spectrum_can_be_of_the_math_trace() {
+        let mut s =
+            Saved { fft: true, fft_source: MATH_CURSOR, math: MathOp::Mul, fft_quality: true, ..Saved::default() };
+        let app = draw(s.clone(), [1360.0, 820.0]);
+        let (spec, unit) = app.spectrum().expect("a spectrum of CH1 × CH2");
+        assert_eq!(unit, "V²");
+        assert!(spec.peak().is_some());
+        assert_eq!(app.held_source, (MATH_CURSOR, Some(MathOp::Mul)));
+        // A computed trace has no converter, so no bits of it are claimed.
+        let text = app.quality_text().expect("quality readings");
+        assert!(!text.contains("ENOB") && !text.contains("of range"), "{text}");
+        // Without a math trace there is nothing to transform.
+        s.math = MathOp::Off;
+        assert!(draw(s, [1360.0, 820.0]).spectrum().is_none());
     }
 
     #[test]

@@ -1,5 +1,7 @@
 //! The extra views: XY plot, zoom window and spectrum.
 
+use std::borrow::Cow;
+
 use super::corner::{self, Corner};
 use super::display::{TraceStyle, draw_dots};
 use super::screen::draw_trace;
@@ -230,6 +232,26 @@ fn dragged_heights(
 
 /// The least part of the converter's range a signal spans for quality readings.
 const SMALLEST_FILL: f64 = 0.03;
+
+/// The record of a source of the spectrum: a channel's samples, or the math trace
+/// worked out from them. Where the math trace has no value (a division by nearly
+/// zero) its mean stands in, so that the rest can still be transformed.
+pub(super) fn source_samples(f: &Frame, source: usize, math: MathOp) -> Option<Cow<'_, [f32]>> {
+    if source != MATH_CURSOR {
+        return Some(Cow::Borrowed(f.ch.get(source)?.as_deref()?));
+    }
+    let mut data = analysis::math_trace(math, f)?.data;
+    let finite = || data.iter().copied().filter(|v| v.is_finite());
+    let count = finite().count();
+    if count == 0 {
+        return None;
+    }
+    if count < data.len() {
+        let mean = (finite().map(f64::from).sum::<f64>() / count as f64) as f32;
+        data.iter_mut().filter(|v| !v.is_finite()).for_each(|v| *v = mean);
+    }
+    Some(Cow::Owned(data))
+}
 
 impl OscApp {
     /// The visible part of the zoom window: (left, right) in seconds.
@@ -468,22 +490,51 @@ impl OscApp {
         self.corner_button(ui, icon, Corner::Xy);
     }
 
-    /// The part of a capture's chosen channel that the spectrum is about.
-    fn spectrum_samples<'a>(&self, f: &'a Frame) -> Option<&'a [f32]> {
-        let mut d = &f.ch[self.s.fft_source.min(1)].as_ref()?[..];
+    /// What the spectrum is of: a channel (0 or 1), or the math trace (`MATH_CURSOR`).
+    pub(super) fn spectrum_source(&self) -> usize {
+        self.s.fft_source.min(MATH_CURSOR)
+    }
+
+    /// The operation behind the math trace, when the spectrum is of it: another one
+    /// makes another spectrum.
+    pub(super) fn spectrum_math(&self) -> Option<MathOp> {
+        (self.spectrum_source() == MATH_CURSOR).then_some(self.s.math)
+    }
+
+    /// The samples of the chosen source that the spectrum is about, and where in the
+    /// record the first of them lies.
+    pub(super) fn spectrum_samples<'a>(&self, f: &'a Frame) -> Option<(usize, Cow<'a, [f32]>)> {
+        let d = source_samples(f, self.spectrum_source(), self.s.math)?;
         // Without a gate the whole record, also the part beside the screen.
-        if self.gate().is_some() {
-            let (from, to) = self.span();
-            d = &d[f.range(from, to, d.len())];
+        if self.gate().is_none() {
+            return Some((0, d));
         }
-        Some(d)
+        let (from, to) = self.span();
+        let r = f.range(from, to, d.len());
+        let first = r.start;
+        Some((
+            first,
+            match d {
+                Cow::Borrowed(d) => Cow::Borrowed(&d[r]),
+                Cow::Owned(d) => Cow::Owned(d[r].to_vec()),
+            },
+        ))
+    }
+
+    /// The unit of the spectrum's source in a capture.
+    pub(super) fn spectrum_unit(&self, f: &Frame) -> &'static str {
+        match self.spectrum_source() {
+            MATH_CURSOR => analysis::math_trace(self.s.math, f).map_or("", |m| m.unit),
+            c => f.settings.ch[c].unit(),
+        }
     }
 
     /// What the kept results of the capture on screen are worked out from.
     fn spectrum_key(&self) -> Option<Of> {
         Some(Of {
             frame: self.frame.clone()?,
-            source: self.s.fft_source.min(1),
+            source: self.spectrum_source(),
+            math: self.spectrum_math(),
             window: self.s.fft_window,
             gate: self.gate().map(|_| self.span()),
         })
@@ -494,18 +545,16 @@ impl OscApp {
         let of = self.spectrum_key()?;
         self.spectra.phase(&of, hz, || {
             let f = &of.frame;
-            let d = self.spectrum_samples(f)?;
-            let whole = f.ch[of.source].as_ref()?;
             // The samples may be a stretch out of the record.
-            let first = (d.as_ptr() as usize - whole.as_ptr() as usize) / std::mem::size_of::<f32>();
-            spectrum::phase_at(d, f.t0 + first as f64 * f.dt, f.dt, of.window, hz)
+            let (first, d) = self.spectrum_samples(f)?;
+            spectrum::phase_at(&d, f.t0 + first as f64 * f.dt, f.dt, of.window, hz)
         })
     }
 
-    /// The spectrum of one capture, and the unit of the channel.
+    /// The spectrum of one capture, and the unit of the source.
     pub(super) fn spectrum_of(&self, f: &Frame) -> Option<(spectrum::Spectrum, &'static str)> {
-        let s = spectrum::spectrum(self.spectrum_samples(f)?, f.dt, self.s.fft_window)?;
-        Some((s, f.settings.ch[self.s.fft_source.min(1)].unit()))
+        let s = spectrum::spectrum(&self.spectrum_samples(f)?.1, f.dt, self.s.fft_window)?;
+        Some((s, self.spectrum_unit(f)))
     }
 
     /// The spectrum shown: that of the capture on screen, or the one held over many.
@@ -514,7 +563,7 @@ impl OscApp {
         let live = self.spectra.live(&of, || self.spectrum_of(&of.frame).map(|s| s.0))?;
         let key = (self.s.fft_mode, self.spectrum_hold.count);
         let held = self.spectra.held(key, || self.spectrum_hold.result(self.s.fft_mode));
-        let unit = of.frame.settings.ch[of.source].unit();
+        let unit = self.spectrum_unit(&of.frame);
         Some((held.filter(|h| h.bin_hz == live.bin_hz).unwrap_or(live), unit))
     }
 
@@ -529,7 +578,7 @@ impl OscApp {
         let of = self.spectrum_key()?;
         self.spectra.zoom(&of, (from.to_bits(), until.to_bits(), places), || {
             let f = &of.frame;
-            spectrum::zoom(self.spectrum_samples(f)?, f.dt, of.window, from, until, places)
+            spectrum::zoom(&self.spectrum_samples(f)?.1, f.dt, of.window, from, until, places)
         })
     }
 
@@ -572,33 +621,60 @@ impl OscApp {
     }
 
     fn judge_quality(&self, f: &Frame) -> Option<String> {
-        let c = self.s.fft_source.min(1);
-        let d = self.spectrum_samples(f)?;
+        let d = &self.spectrum_samples(f)?.1;
         let (lo, hi) = d.iter().fold((f32::MAX, f32::MIN), |(a, b), &v| (a.min(v), b.max(v)));
-        let (bottom, top) = f.settings.ch[c].adc_range();
-        let fill = ((hi - lo) as f64 / (top - bottom)).clamp(1e-3, 1.0);
+        // The share of the converter's range the signal fills; a computed trace has
+        // no converter.
+        let (fill, noise) = match self.spectrum_source() {
+            MATH_CURSOR => (None, ((hi - lo) as f64) < analysis::math_trace(self.s.math, f)?.min_swing),
+            c => {
+                let (bottom, top) = f.settings.ch[c].adc_range();
+                let fill = ((hi - lo) as f64 / (top - bottom)).clamp(1e-3, 1.0);
+                (Some(fill), fill < SMALLEST_FILL)
+            }
+        };
         // A few steps of the converter are noise, whatever tone is strongest in it.
-        if fill < SMALLEST_FILL {
-            return Some(tr("Quality: the signal is too small to judge\n(use a lower volts/div)").into());
+        if noise {
+            return Some(match fill {
+                Some(_) => tr("Quality: the signal is too small to judge\n(use a lower volts/div)").into(),
+                None => tr("Quality: the math trace is too small to judge").into(),
+            });
         }
         let Some(q) = spectrum::quality(d, f.dt) else {
             return Some(tr("Quality: no tone with enough periods on screen\n(choose a slower timebase)").into());
         };
-        Some(format!(
-            "Tone {}   THD {:>7.3} % ({:>6.1} dB)   SNR {:>5.1} dB\nSINAD {:>5.1} dB   SFDR {:>5.1} dB   ENOB {:>4.1} bits\n\
-             {:>3.0} % of range: ideal 8-bit SNR {:>2.0} dB, THD below {:>5.2} % not measurable",
+        let mut text = format!(
+            "Tone {}   THD {:>7.3} % ({:>6.1} dB)   SNR {:>5.1} dB\nSINAD {:>5.1} dB   SFDR {:>5.1} dB",
             fmt_steady(q.fundamental, "Hz"),
             q.thd * 100.0,
             20.0 * q.thd.max(1e-9).log10(),
             q.snr,
             q.sinad,
             q.sfdr,
-            spectrum::enob(q.sinad, fill),
-            fill * 100.0,
-            spectrum::ideal_snr(fill),
-            // Where the converter's own distortion lies, some 45 dB down at full swing.
-            100.0 * 10f64.powf(-(spectrum::RELIABLE_DB as f64) / 20.0) / fill,
-        ))
+        );
+        if let Some(fill) = fill {
+            text += &format!(
+                "   ENOB {:>4.1} bits\n{:>3.0} % of range: ideal 8-bit SNR {:>2.0} dB, THD below {:>5.2} % not measurable",
+                spectrum::enob(q.sinad, fill),
+                fill * 100.0,
+                spectrum::ideal_snr(fill),
+                // Where the converter's own distortion lies, some 45 dB down at full swing.
+                100.0 * 10f64.powf(-(spectrum::RELIABLE_DB as f64) / 20.0) / fill,
+            );
+        }
+        Some(text)
+    }
+
+    /// The unit of the spectrum's source in the capture on screen.
+    pub(super) fn shown_spectrum_unit(&self) -> &'static str {
+        self.frame.as_ref().map_or("", |f| self.spectrum_unit(f))
+    }
+
+    pub(super) fn spectrum_colour(&self, colours: display::Colours) -> Color32 {
+        match self.spectrum_source() {
+            MATH_CURSOR => colours.math(),
+            c => colours.ch(c),
+        }
     }
 
     pub(super) fn spectrum_view(&mut self, ui: &mut Ui) {
@@ -629,8 +705,7 @@ impl OscApp {
         // A logarithmic axis draws its own lines, at 1, 2 and 5 of each decade.
         pal.grid(&painter, plot, if log { 1 } else { HDIVS as usize }, DB_DIVS, self.s.grid);
         let colours = self.screen_colours();
-        let source = self.s.fft_source;
-        let colour = colours.ch(source.min(1));
+        let colour = self.spectrum_colour(colours);
         let Some((spec, unit)) = self.spectrum() else {
             pal.overlay_box(&painter, plot.center(), Align2::CENTER_CENTER, tr("No signal for the spectrum"), colour);
             // Another source may have one.
@@ -769,7 +844,10 @@ impl OscApp {
             (false, "dBm") => tr("dBm into 50 Ω").into(),
             (false, name) => name.into(),
         };
-        let name = self.st().channel_label(source.min(1));
+        let name = match self.spectrum_source() {
+            MATH_CURSOR => tr("Math").to_string(),
+            c => self.st().channel_label(c),
+        };
         let mut title = format!("FFT {name} · {} · {scale}", self.s.fft_window.label());
         if zoomed.is_some() {
             title.push_str(" · zoom");
@@ -811,7 +889,8 @@ impl OscApp {
             }
         }
         if let Some(strongest) = marked.first() {
-            if self.s.fft_limit_line {
+            // The converter's limit says nothing about a computed trace.
+            if self.s.fft_limit_line && self.spectrum_source() != MATH_CURSOR {
                 let y = y_of((strongest.db - spectrum::RELIABLE_DB) as f64);
                 if y < plot.bottom() {
                     let line = [pos2(plot.left(), y), pos2(plot.right(), y)];
