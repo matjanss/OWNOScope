@@ -915,9 +915,7 @@ impl Section {
             Section::Appearance => {
                 "theme dark light accent colour color density compact size scale zoom screen slider sensitive icon rail shortcut"
             }
-            Section::Layout => {
-                "show hide panel inspector measurements readings readout pointer strip scrollback tools rail layout"
-            }
+            Section::Layout => "show hide panel inspector measurements readings strip scrollback tools rail layout",
             Section::Language => "language deutsch german français french english",
             Section::Files => "folder directory captures screenshots reports dialog",
             Section::Connection => "usb source demo sound input reconnect calibration fpga firmware",

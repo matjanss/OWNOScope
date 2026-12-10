@@ -44,14 +44,14 @@ pub(super) struct PanelState {
 pub(super) const ARROW: egui::Vec2 = vec2(12.0, 40.0);
 
 impl Parts {
-    /// Each part with its name and what it is, for the switches.
-    fn all(&mut self) -> [(&mut bool, &'static str, &'static str); 5] {
+    /// Each part with its name and what it is, for the switches. The readout at the
+    /// pointer is switched in the popup of the scope screen.
+    fn all(&mut self) -> [(&mut bool, &'static str, &'static str); 4] {
         [
             (&mut self.inspector, tr("Settings panel"), tr("Channels, timebase and trigger at the right")),
             (&mut self.rail, tr("Tool icons"), tr("The column of tools at the left; the Tools menu has them too")),
             (&mut self.measurements, tr("Measurements"), tr("The readings and the delay below the screen")),
             (&mut self.strip, tr("Scrollback strip"), tr("Hidden, the scrollback still keeps what it is set to")),
-            (&mut self.pointer, tr("Readout at the pointer"), tr("Time and levels beside the mouse pointer")),
         ]
     }
 }

@@ -15,6 +15,9 @@ them. The scope screen has a second button beside it for
 
 ## Pointer readout
 
+Switched on and off with **Readout at the pointer** in the **Screen settings** popup (the
+icon at the top left of the scope screen).
+
 Point at the screen to read the time from the trigger and, for each trace, the level at
 the pointer's height and the signal at that time. With [cursors](measurements.md#cursors)
 on, it also shows the distance from both. Often this is all the measuring you need.

@@ -3803,6 +3803,26 @@ mod tests {
         app.close();
     }
 
+    /// The readout at the pointer is switched in the screen's popup, not in the
+    /// settings.
+    #[test]
+    fn the_pointer_readout_is_switched_in_the_screens_popup() {
+        let ctx = egui::Context::default();
+        let mut s = Saved::default();
+        s.settings.source = SourcePref::Demo;
+        let mut app = OscApp::build(&ctx, s, None);
+        let mut ui = Clicker::new(ctx);
+        (app.show_settings, app.prefs_section) = (true, theme::Section::Layout);
+        settle(&mut ui, &mut app);
+        assert!(!ui.at("Tool icons").is_empty() && ui.at("Readout at the pointer").is_empty());
+        app.show_settings = false;
+        app.open_popup = Some(corner::Corner::Screen);
+        settle(&mut ui, &mut app);
+        ui.click_nth(&mut app, "Readout at the pointer", 0);
+        assert!(!app.s.parts.pointer);
+        app.close();
+    }
+
     /// The settings' tab of the rail: entries come off it, go back on it, move with
     /// the arrows and by dragging, and the first rail comes back.
     #[test]

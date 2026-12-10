@@ -56,7 +56,7 @@ Left over from run 70:
       share the target, Decoded log and Measurements the table)
 - [x] One name, "Settings", for the window called "Preferences" and its button
       "Settings…" (user, 2026-12-10): window, manual and translations
-- [ ] **Readout at the pointer** (user, 2026-12-10): its switch moves from the settings to
+- [x] **Readout at the pointer** (user, 2026-12-10): its switch moves from the settings to
       the popup of the scope graph's corner icon (screen settings), and is changed only
       there (a rail shortcut is not a second place)
 - [ ] Manual page and pictures
