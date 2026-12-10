@@ -28,6 +28,15 @@ development release; a minor release (0.6.0) is the "sort of stable and usable" 
 Not in a run; the user picks from here (2026-12-04). Highest priority first, as agreed
 so far. Tags: **SW** = software only · **USB** = needs protocol work first.
 
+- [ ] **Bug: check the AC / DC / GND coupling behaviour, "something weird is going on"**
+      (reported by the user, 2026-12-10; no details yet). Ask the user what they saw
+      before digging (which scope, range, signal, coupling, what was expected). Start
+      from: the coupling bits in the channel word (`owon_vds.rs`: AC 0, DC 1, GND 2),
+      the zero values and calibration per coupling, how the program shows GND (zero
+      line, offset, readings), auto ranging and auto set with GND or AC, and the trigger
+      on AC. On the scope with the generator: a `dc <ch> <volts>` level and a `wave`
+      with an offset in each coupling, comparing readings and trace; add a bench case
+      once the fault is found
 - [ ] **Equivalent-time folding** (idea, not placed in a run; discuss first;
       **high priority**; from the review of dekajoule's OOS, 2026-12-07, read for ideas
       only: GPL, nothing copied; its `dsp/src/bandwidth.rs`). Reconstruct a repetitive
