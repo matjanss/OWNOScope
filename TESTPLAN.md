@@ -559,8 +559,8 @@ not wait for it.
 ## Your tests
 
 ### GND coupling (2026-12-10)
-- [ ] In the window: GND is a flat line on the zero marker on both channels, below and
-      above 5 ms/div, and AC and DC come back as before.
+- [x] In the window: GND is a flat line on the zero marker on both channels, below and
+      above 5 ms/div, and AC and DC come back as before. (By the user, 2026-12-10.)
 
 ### Run 66 (2026-12-09)
 - [ ] The macOS **Window** menu, on a Mac (built and type-checked for aarch64-apple-darwin
