@@ -20,6 +20,7 @@ and those that need you, the scope and some signals (section "Your tests").
 | 2026-12-09 | Identify (`crates/core/src/identify.rs`, `src/app/identify_window.rs`): `cargo test --workspace`, clippy, fmt; simulated signals of every kind it names, a missing pulse not read as a UART, random edges named no protocol, two clocks not read as SPI, the demo signal in a screenshot; on the scope with the generator: CH1 1 kHz square named a clock (50 %), CH2 sine named a sine at 892 Hz (the scope itself reads 890 Hz; found and fixed: a sine of a period and a half was called noise) | Pass |
 | 2026-12-09 | Identify, second part: 1-Wire (reset, presence, ROM command), CAN FD with a faster data rate (and classic frames not called FD), pulse-width triggers for a narrow and a missing pulse, applying a pulse trigger in the window; `cargo test --workspace`, clippy, fmt. On simulated lines only | Pass |
 | 2026-12-09 | Identify, tried by the user on the scope with the generator: sine and square (clock), a CAN frame (DE AD BE EF read), SPI mode 3 (read right, 510 kHz for the 500 kHz sent: the generator's timing). The idle input read "noise": now "No signal" beside a signal (automated test; cases: a clean small sine stays a sine, the switch off, probes ×1 and ×10) | Pass |
+| 2026-12-10 | GND coupling showed the signal (user report). On the scope with the generator (offset waves on both channels): coupling codes 2 and 3 read as AC. The driver now puts a grounded channel at 0 V in triggered, roll and gapless capture, without a frequency count; `cargo test --workspace`, clippy, fmt; `--bench couplings` and "dc levels" | Pass |
 | 2026-11-29 | `cargo test`: 54 tests (measurements, trigger, auto set on simulated signals, filter, FFT, UART, CSV, setups, drawing every view without a display) | Pass |
 | 2026-11-29 | `cargo test -- --ignored`: all five firmware images download and match their SHA-256 | Pass |
 | 2026-12-07 | Run 57: connecting to network instruments from the window: `cargo test --workspace`, clippy (also `--features mock`), fmt; the new session, devices, registry and transport tests also unoptimised on two cores. The mock by host alone (`scpi:lan:`) here and over the Ubuntu test machine's network both ways (`--probe` and the window); a slow one (400 ms per answer) shown as "slow: 2.4 s per capture"; a host that does not answer, an unknown name and a refused port each said in one sentence; the capture thread not waiting for the answer (test). The mock's 1 kHz reads 1.000 kHz (was 1.25 kHz); the VDS1022 on the window unchanged (full screen, 36 fps), command lists and recorded sessions unchanged; `--bench` 164 of 164 in 573 s | Pass |
@@ -556,6 +557,10 @@ was sent. Above a few MHz the ×1 probes limit what amplitudes say.
 not wait for it.
 
 ## Your tests
+
+### GND coupling (2026-12-10)
+- [ ] In the window: GND is a flat line on the zero marker on both channels, below and
+      above 5 ms/div, and AC and DC come back as before.
 
 ### Run 66 (2026-12-09)
 - [ ] The macOS **Window** menu, on a Mac (built and type-checked for aarch64-apple-darwin

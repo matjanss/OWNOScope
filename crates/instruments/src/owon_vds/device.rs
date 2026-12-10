@@ -34,7 +34,7 @@ use crate::clock::Clock;
 use crate::driver::{Candidate, DeviceStore, Driver, Env, Opening, Port, Request, Scan};
 use crate::link::Link;
 use crate::scope::capabilities::{KindOffered, Rates, Roll, Streaming, Triggering};
-use crate::scope::setup::{Kind, Setup, Sweep, TriggerKind, TriggerOn};
+use crate::scope::setup::{Coupling, Kind, Setup, Sweep, TriggerKind, TriggerOn};
 use crate::scope::{
     Acquisition, Calibrated, Calibration, Capabilities, Capture, Chunk, Error, Event, Identity, MultiPort, PortOut,
     Progress, Result, Samples, Scope,
@@ -316,6 +316,10 @@ impl OwonVds {
     }
 
     /// The last `len` samples of each block, with what turns them into volts.
+    ///
+    /// The scope does not ground the input of a channel set to Ground: its samples
+    /// go on showing the signal, AC coupled. OWON's program overwrites them with the
+    /// zero position, and so does this.
     fn samples(&self, blocks: &[Option<Block>; 2], len: usize) -> Vec<Option<Samples>> {
         let s = self.setup.as_ref().expect("a setup while capturing");
         blocks
@@ -323,9 +327,25 @@ impl OwonVds {
             .zip(&s.channels)
             .map(|(b, c)| {
                 let b = b.as_ref()?;
-                let raw = b.samples[b.samples.len() - len.min(b.samples.len())..].iter().map(|&x| x as i16).collect();
+                let newest = &b.samples[b.samples.len() - len.min(b.samples.len())..];
+                if c.coupling == Coupling::Ground {
+                    let volts_per_step = c.volts_per_div / COUNTS_PER_DIV;
+                    return Some(Samples { raw: vec![0; newest.len()], volts_per_step, volts_at_zero: 0.0 });
+                }
+                let raw = newest.iter().map(|&x| x as i16).collect();
                 Some(Samples { raw, volts_per_step: c.volts_per_div / COUNTS_PER_DIV, volts_at_zero: c.offset })
             })
+            .collect()
+    }
+
+    /// The hardware counter's result for each channel; none for a grounded one, as
+    /// it counts on what the input still sees.
+    fn frequencies(&self, blocks: &[Option<Block>; 2]) -> Vec<Option<f64>> {
+        let s = self.setup.as_ref().expect("a setup while capturing");
+        blocks
+            .iter()
+            .zip(&s.channels)
+            .map(|(b, c)| b.as_ref().and_then(|b| b.freq).filter(|_| c.coupling != Coupling::Ground))
             .collect()
     }
 
@@ -375,7 +395,7 @@ impl OwonVds {
             sample_rate: setup.sample_rate,
             trigger_at: trigger_place(setup.trigger_at),
             triggered,
-            frequency: blocks.iter().map(|b| b.as_ref().and_then(|b| b.freq)).collect(),
+            frequency: self.frequencies(&blocks),
         }))
     }
 
@@ -391,7 +411,7 @@ impl OwonVds {
             channels: self.samples(&blocks, len),
             sample_rate: rate,
             end,
-            frequency: blocks.iter().map(|b| b.as_ref().and_then(|b| b.freq)).collect(),
+            frequency: self.frequencies(&blocks),
         }))
     }
 
@@ -415,7 +435,7 @@ impl OwonVds {
             channels: self.samples(&blocks, new),
             sample_rate: rate,
             end: self.end,
-            frequency: blocks.iter().map(|b| b.as_ref().and_then(|b| b.freq)).collect(),
+            frequency: self.frequencies(&blocks),
         }))
     }
 
@@ -601,7 +621,7 @@ mod tests {
     use crate::clock::Stepping;
     use crate::driver::MemoryStore;
     use crate::link::fake::{Fake, Sent};
-    use crate::scope::setup::{Channel, Condition, Coupling, Slope, Trigger};
+    use crate::scope::setup::{Channel, Condition, Slope, Trigger};
 
     /// A made-up flash: board V5.0.1, serial TEST0001.
     fn flash() -> Vec<u8> {
@@ -843,6 +863,34 @@ mod tests {
         state.lock().unwrap().triggered = vec![4, 4];
         let Event::Capture(c) = scope.poll(Duration::ZERO).unwrap() else { panic!("no capture") };
         assert_eq!(c.triggered, Some(vec![true, true]));
+    }
+
+    #[test]
+    fn a_grounded_channel_is_flat_at_zero_volts() {
+        for how in [Acquisition::Triggered, Acquisition::Roll, Acquisition::Stream] {
+            let (mut scope, _, _, clock) = open();
+            let mut want = setup(if how == Acquisition::Roll { 50.0 } else { 10e3 }, Sweep::Auto);
+            want.channels[0].coupling = Coupling::Ground;
+            scope.apply(&want).unwrap();
+            scope.start(how).unwrap();
+            // A stream's first block only says where to go on from.
+            let mut event = Event::Idle;
+            for _ in 0..3 {
+                clock.sleep(Duration::from_secs(1));
+                event = scope.poll(Duration::ZERO).unwrap();
+            }
+            let (channels, frequency) = match event {
+                Event::Capture(c) => (c.channels, c.frequency),
+                Event::Chunk(c) => (c.channels, c.frequency),
+                _ => panic!("nothing in {how:?}"),
+            };
+            let [ground, dc] = [0, 1].map(|c| channels[c].as_ref().unwrap());
+            assert!(!ground.is_empty() && ground.len() == dc.len(), "{how:?}");
+            assert!((0..ground.len()).all(|i| ground.volts(i) == 0.0), "{how:?}");
+            assert!((0..dc.len()).any(|i| dc.volts(i) != 0.0), "{how:?}");
+            assert_eq!(frequency[0], None, "{how:?}");
+            assert!(frequency[1].is_some(), "{how:?}");
+        }
     }
 
     #[test]

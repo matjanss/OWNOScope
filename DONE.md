@@ -1609,6 +1609,13 @@ on another program's captures of real signals (TESTPLAN.md), which led to fixes.
       Read all of that program's sample files; a file of ours has not been opened in
       it (Windows program).
 
+## GND coupling (2026-12-10)
+
+- [x] Bug (reported by the user, 2026-12-10): GND looked the same as AC. The VDS1022
+      grounds nothing (coupling codes 2 and 3 read as AC, tried on the scope); OWON's
+      program draws the zero line itself, and the driver now does the same. Bench case
+      "couplings"; auto set and auto ranging already left a grounded channel alone
+
 ## Closed without a fix
 Seen once and not again (closed 2026-12-02). If one comes back, it gets a new item in
 TODO.md.

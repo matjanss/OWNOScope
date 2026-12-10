@@ -124,6 +124,35 @@ fn dc_levels(rig: &mut Rig) -> Check {
     Ok(format!("read {} V", seen.join(", ")))
 }
 
+/// A square with an offset in each coupling. The VDS1022 does not ground an input
+/// itself: the driver puts a grounded channel at 0 V.
+fn couplings(rig: &mut Rig) -> Check {
+    rig.signal(&["wave 1 square 1000 1 offset=2", "wave 2 square 1000 1 offset=1"])?;
+    let mut seen = Vec::new();
+    for (coupling, means, swing) in
+        [(Coupling::DC, [2.0, 1.0], 1.0), (Coupling::AC, [0.0, 0.0], 1.0), (Coupling::GND, [0.0, 0.0], 0.0)]
+    {
+        let mut s = base(1e-3);
+        s.trigger.mode = TrigMode::Auto;
+        for c in &mut s.ch {
+            c.coupling = coupling;
+            c.offset_div = -1.0;
+        }
+        let all = analyses(&rig.capture(s, CAPTURES)?);
+        for (c, want) in means.into_iter().enumerate() {
+            let mean = reading(&all, c, "mean", |m| Some(m.mean))?;
+            let vpp = reading(&all, c, "Vpp", |m| Some(m.vpp))?;
+            let what = format!("CH{} {coupling:?}", c + 1);
+            // The DAC is no voltage reference; ground is exact.
+            let within = if coupling == Coupling::GND { 0.0 } else { 0.25 };
+            near(&format!("{what} mean"), mean, want, within)?;
+            near(&format!("{what} swing"), vpp, swing, if swing == 0.0 { 0.0 } else { 0.3 })?;
+            seen.push(format!("{what} {mean:.2} V {vpp:.2} Vpp"));
+        }
+    }
+    Ok(seen.join(", "))
+}
+
 /// What both channels read of one signal at several sensitivities: the swing in
 /// volts, which must not depend on the range.
 fn sensitivities(
@@ -3727,7 +3756,7 @@ fn self_test(rig: &mut Rig) -> Check {
 }
 
 pub(super) fn all() -> Vec<Case> {
-    let mut cases = vec![case("dc levels", dc_levels)];
+    let mut cases = vec![case("dc levels", dc_levels), case("couplings", couplings)];
     for (hz, duty) in [(50.0, 50.0), (1e3, 20.0), (100e3, 50.0), (1e6, 50.0), (10e6, 50.0)] {
         cases.push(case(format!("square {hz} Hz"), move |rig| square(rig, [hz; 2], [duty, 100.0 - duty])));
     }
