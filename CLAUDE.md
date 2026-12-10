@@ -457,7 +457,7 @@ stand-in C compiler: a script that creates the `-o` file, given in
 ## Working through the list
 The user is on a Pro plan and clears the session between runs to save usage.
 "Do the next run" (or "the next items") means the next run planned in TODO.md (68 to
-71: tidying the interface; 72 on: other scopes over the LAN), or the items of its Backlog that the user picks:
+72: tidying the interface; 73 on: other scopes over the LAN), or the items of its Backlog that the user picks:
 - build only that run's items, one after the other, with tests; no subagents unless asked
 - run the checks above; try it on the scope if it is plugged in
 - do not wait for the user: build and try what the present wiring allows, and put what
@@ -472,6 +472,6 @@ The user is on a Pro plan and clears the session between runs to save usage.
 - anything a later session needs goes into these files, not only into the chat
 - finish by saying it is a good moment to type `/clear`
 - do not start the cross-platform build unless asked
-- the interface runs (68 to 71) are to be easy to undo (user, 2026-12-10): a branch per
+- the interface runs (68 to 72) are to be easy to undo (user, 2026-12-10): a branch per
   run, a commit per item, and no merge into `main` until the user has tried the run and
   agreed; merge with `--no-ff`, so that a whole run can be reverted

@@ -13,10 +13,10 @@ what is still unverified. Such an item is ticked off, with that note.
 ## Next up
 Runs 43 to 67 are done (the layered rebuild of [ARCHITECTURE.md](ARCHITECTURE.md) up to
 phase 6, then auto ranging, long records, auto-identify, the jitter breakdown, the
-decoded log and the trigger hunt). Next: **tidying the interface** (runs 68 to 71, asked
-for by the user, 2026-12-10), which goes before **other scopes over the LAN** (runs 72
-and 73 for a first test, further makes, then the rest of phase 7 of the architecture,
-runs 74 to 77).
+decoded log and the trigger hunt). Next: **tidying the interface** (runs 68 to 72, asked
+for by the user, 2026-12-10), which goes before **other scopes over the LAN** (runs 73
+and 74 for a first test, further makes, then the rest of phase 7 of the architecture,
+runs 75 to 78).
 The Backlog's other items can go between them; the user picks.
 
 **Discuss a run's items with the user before starting it** (user, 2026-12-04): "do the
@@ -25,7 +25,7 @@ next run" starts with that discussion.
 Release numbering (user, 2026-12-09): a last-digit release (0.6.1) is an unstable
 development release; a minor release (0.6.0) is the "sort of stable and usable" one.
 
-## Tidying the interface: runs 68 to 71
+## Tidying the interface: runs 68 to 72
 Runs 68 (every setting in one place) and 69 (the right panel) are done and merged
 ([DONE.md](DONE.md)).
 The interface is getting messy and is to be restructured (user, 2026-12-10). The rules,
@@ -36,7 +36,22 @@ which also go into "UI standard" in CLAUDE.md:
 - General behaviour of the program goes in Preferences; what changes how a graph or view
   looks, or steers that feature, goes in the popup of its corner icon
 
-### Run 70: an icon rail of your own
+### Run 70: panels that look alike
+- [ ] **One panel look** (user, 2026-12-10): scope graph, zoom, FFT, measurements and
+      scrollback all sit in the same kind of panel, and every graph has the rounded
+      corners the scope graph has today. Today the scope graph has them but no panel
+      (it looks like the panel itself), the zoom and FFT graphs are square inside their
+      panels, and the scrollback lies bare in the black space between the graph and the
+      measurements: it gets a panel too
+- [ ] Every panel but the scope graph's closes with an X in its top right corner, the
+      measurements and scrollback panels too (user, 2026-12-10)
+- [ ] The settings icon is in the same place on every graph's panel (user, 2026-12-10)
+- [ ] The FFT's axis labels go inside the graph (user, 2026-12-10)
+- [ ] All graphs have the same width, their left and right edges in line (user,
+      2026-12-10: unequal widths look bad)
+- [ ] Manual page and pictures
+
+### Run 71: an icon rail of your own
 - [ ] Preferences > Appearance gets two tabs, **Look** and **Icon rail** (user's choice,
       2026-12-10). In the second: add and remove shortcuts, put them in order, back to
       the standard rail; saved with the settings
@@ -61,7 +76,7 @@ To settle at the start: separators on the rail as entries that can be added and 
 (today's groups have lines between them); whether the Help menu's items and the top
 bar's actions (Run, Single, Auto set, Identify) get entries too.
 
-### Run 71: movable text on the graphs
+### Run 72: movable text on the graphs
 - [ ] Every box of text on a graph that can be switched on and off, of any colour, can be
       dragged elsewhere: scope screen, zoom, XY, spectrum, scrollback strip and the
       views in their own windows (user, 2026-12-10; coloured boxes and the DEMO and
@@ -92,7 +107,7 @@ bespoke `Scope` only for an instrument that speaks no SCPI.
 (user, 2026-12-10): CH1 and CH2, today's lists, no new controls. What a scope does not
 have is refused with a message. Adapting the interface is the rest of phase 7.
 
-### Run 72: first contact and working at a distance
+### Run 73: first contact and working at a distance
 - [ ] Read the reports: a table of make, model, firmware, open ports, transports that
       answered and command set; fetch each maker's programming guide; fix what the
       scripts got wrong (the PowerShell one has never been run)
@@ -108,7 +123,7 @@ have is refused with a message. Adapting the interface is the rest of phase 7.
       a whole waveform, to check scaling, offset and trigger place. It sets things, so it
       says so and puts them back
 
-### Run 73: the SCPI scope driver and the first make
+### Run 74: the SCPI scope driver and the first make
 - [ ] The shared driver: claims by `*IDN?`, a table of capabilities per model, settings
       to commands, read back as the scope rounded them, changes made on the scope itself,
       the error queue where it has one
@@ -120,9 +135,9 @@ have is refused with a message. Adapting the interface is the rest of phase 7.
       what is untried
 
 ### Further makes, as reports come in
-After run 73, behind the same standard interface. One command set a run, or two small
+After run 74, behind the same standard interface. One command set a run, or two small
 ones, in the order the reports ask for:
-- [ ] Siglent's other command set (old or new, whichever run 73 did not do)
+- [ ] Siglent's other command set (old or new, whichever run 74 did not do)
 - [ ] Rigol
 - [ ] Keysight / Agilent
 - [ ] Tektronix
@@ -131,10 +146,10 @@ ones, in the order the reports ask for:
 Each with: recorded answers as tests, its auto set quirks, a development release for its
 owner, and a line in `docs/about.md` saying who tried what.
 
-### The rest of phase 7: runs 74 to 77
+### The rest of phase 7: runs 75 to 78
 The interface and the core adapting to what a scope has.
 
-#### Run 74: lists and controls from the scope
+#### Run 75: lists and controls from the scope
 - [ ] Volts per division, timebases, record length and offset limits from
       `Capabilities` instead of the fixed lists (`VDIV`, `TDIV` in
       `crates/core/src/settings.rs`); saved settings of one scope taken sensibly to another
@@ -148,17 +163,17 @@ The interface and the core adapting to what a scope has.
       the driver becomes "whatever scope is behind that server", and a second scope
       driver needs nothing new there
 
-#### Run 75: more than two channels, core and instruments
+#### Run 76: more than two channels, core and instruments
 - [ ] As many channels as `Capabilities` says (four first) in settings, setups, frames,
       the engine, stores, analysis, trigger, math, decoders and files; saved settings and
       captures of two channels still read; the recorded command lists and sessions
       unchanged
 
-#### Run 76: more than two channels, window and other front ends
+#### Run 77: more than two channels, window and other front ends
 - [ ] Inspector, screen, split panes, readings, colours, views, SCPI server, MCP,
       command line, exports and report; translations; pictures of the window
 
-#### Run 77: deep records and finer converters
+#### Run 78: deep records and finer converters
 - [ ] Fetching more than a screen's worth, where wanted, and how long it may take
 - [ ] Samples of more than 8 bits (SDS HD and X Plus, Rigol DHO) through timeline,
       persistence and files
