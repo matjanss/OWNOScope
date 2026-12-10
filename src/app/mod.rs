@@ -871,10 +871,15 @@ impl OscApp {
     ) -> Self {
         let stored = || -> Option<Saved> { cc.storage.and_then(|st| eframe::get_value(st, SETTINGS_KEY)) };
         let mut s: Saved = if let Some(setup) = setup {
-            // The measurement is the setup's; how the program looks and behaves is
-            // this computer's.
-            let mine = if screenshot.is_none() { stored().unwrap_or_default() } else { Saved::default() };
-            mine.with_setup(&setup)
+            if screenshot.is_none() {
+                // The measurement is the setup's; how the program looks and behaves
+                // is this computer's.
+                stored().unwrap_or_default().with_setup(&setup)
+            } else {
+                // A picture starts from a fresh window, and its file says everything
+                // about it, the views and the look too (`tools/docshots.py`).
+                setup
+            }
         } else if screenshot.is_none() {
             stored().unwrap_or_default()
         } else {

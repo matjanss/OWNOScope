@@ -46,7 +46,8 @@ reset touches calibration, firmware or saved files; Reset setup keeps the source
 
 A setup is handy for jobs you do repeatedly, and is used by the
 [command line](../advanced/command-line.md) with `--setup`. A setup saved by an older
-version holds a layout as well, which is no longer taken from it.
+version holds a layout as well, which is no longer taken from it. (A
+`--screenshot` takes a whole file as written: it starts from a fresh window.)
 
 ## Pictures
 
