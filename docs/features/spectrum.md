@@ -123,8 +123,8 @@ The number of captures is shown; **Reset** starts again.
 ![A 891 Hz sine from the test generator with THD, SNR and the other quality readings.](../images/spectrum-sine.png)
 
 Switch on **Quality: THD, SNR, SINAD, SFDR, ENOB** to judge the strongest tone in the capture
-on screen. Where its box hides something, drag it elsewhere: it stays there, also after
-a restart; a double click on it puts it back.
+on screen. Where its box hides something, drag it elsewhere, like the other
+[boxes of text](display.md#moving-the-boxes-of-text); a double click on it puts it back.
 
 | Reading | Meaning |
 | --- | --- |

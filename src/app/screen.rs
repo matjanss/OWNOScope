@@ -803,7 +803,7 @@ const MOST_RASTER_LINES: f64 = 200.0;
 
 /// The times between `from` and `to` that lie a whole number of cursor distances from
 /// the first cursor, each with that number; without the two cursors themselves.
-fn raster_lines([a, b]: [f64; 2], from: f64, to: f64) -> impl Iterator<Item = (f64, i64)> {
+pub(super) fn raster_lines([a, b]: [f64; 2], from: f64, to: f64) -> impl Iterator<Item = (f64, i64)> {
     let step = b - a;
     let usable = step.is_finite() && step.abs() * MOST_RASTER_LINES >= to - from && step != 0.0;
     let (mut first, mut last) = (0, -1);

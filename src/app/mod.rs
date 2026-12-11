@@ -3881,6 +3881,70 @@ mod tests {
         }
     }
 
+    /// A box of text is dragged elsewhere without moving the cursor under it, and a
+    /// double click puts it back; the scope screen's cursors also move in the zoom
+    /// window.
+    #[test]
+    fn boxes_of_text_move_and_cursors_move_in_the_zoom_window_too() {
+        let ctx = egui::Context::default();
+        let mut s = Saved { zoom: true, cursor_mode: CursorMode::Time, ..Saved::default() };
+        s.settings.source = SourcePref::Demo;
+        let mut app = OscApp::build(&ctx, s, None);
+        let mut ui = Clicker::new(ctx);
+        draw_until(&mut app, &ui.ctx.clone(), "a capture", |a| a.frame.is_some());
+        settle(&mut ui, &mut app);
+        let find = |ui: &Clicker, start: &str| ui.seen.iter().find(|s| s.0.starts_with(start)).map(|s| s.1).unwrap();
+
+        // A time cursor under the box of the cursors' figures.
+        let home = find(&ui, "ΔT ");
+        let st = *app.st();
+        app.s.cursor_t = [st.t_left(), st.t_right()];
+        let cursors = app.s.cursor_t;
+        let to = home.center() - vec2(200.0, 100.0);
+        drag_over(&mut ui, &mut app, home.center(), to);
+        settle(&mut ui, &mut app);
+        assert!(app.s.text_at.get("screen/cursor-t").is_some());
+        assert_eq!((app.s.cursor_t, app.s.zoom), (cursors, true));
+        let moved = find(&ui, "ΔT ");
+        assert!((moved.center() - to).length() < 2.0, "{moved:?} {to:?}");
+
+        // Far enough apart in time not to be a third click.
+        for _ in 0..40 {
+            ui.frame(&mut app, Vec::new());
+        }
+        ui.click_at(&mut app, moved.center());
+        ui.click_at(&mut app, moved.center());
+        settle(&mut ui, &mut app);
+        assert_eq!(app.s.text_at.get("screen/cursor-t"), None);
+        assert_eq!(find(&ui, "ΔT "), home);
+
+        // The first cursor, taken in the zoom window.
+        let (from, until) = app.zoom_range();
+        app.s.cursor_t = [(from + until) / 2.0, until + 1.0];
+        settle(&mut ui, &mut app);
+        let title = find(&ui, "ZOOM ");
+        let icon = find(&ui, "Zoom settings");
+        // The grid starts left of the icon and ends right of the ×.
+        let close = find(&ui, "Close the zoom window");
+        let middle = (icon.left() - 28.0 + close.right() + 8.0) / 2.0;
+        let at = pos2(middle, title.bottom() + 60.0);
+        let to = at + vec2(100.0, 0.0);
+        let button = |pos, pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Default::default(),
+        };
+        ui.frame(&mut app, vec![egui::Event::PointerMoved(at), button(at, true)]);
+        ui.frame(&mut app, vec![egui::Event::PointerMoved(to)]);
+        assert_eq!(app.drag, Some(Drag::CursorT(0)));
+        ui.frame(&mut app, vec![button(to, false)]);
+        assert_eq!(app.drag, None);
+        assert!(app.s.cursor_t[0] > (from + until) / 2.0, "{:?}", app.s.cursor_t);
+        assert_eq!(app.zoom_range(), (from, until), "the window was not moved along");
+        app.close();
+    }
+
     #[test]
     fn the_spectrum_and_the_zoom_window_are_set_from_their_corners() {
         let ctx = egui::Context::default();

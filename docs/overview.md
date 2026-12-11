@@ -95,18 +95,22 @@ long time; the scope and its probes.
 
 ### Showing less
 
-**Settings → Parts of the window** hides parts of the window to
-give the screen more room: the settings panel (inspector), the tool icons, the
-measurements and the scrollback strip. The readout at the mouse pointer is switched in the
-screen's own [settings popup](features/display.md#pointer-readout). The film strip
-and table icons in the icon rail show and hide the scrollback strip and the measurements
-(each also closes with the × in the top right corner of its panel), and the arrow on the inspector's edge the inspector. The top bar
-always stays, so its **Settings** button brings them back; the keyboard
-shortcuts work with the parts hidden. Hiding the scrollback strip does not stop the
-scrollback: it keeps what [it is set to](features/history-testing.md#scrollback), and
-PgUp, PgDn and the search still reach it. A message the program has for you still shows
-under the screen with the measurements hidden. **Settings → About → Reset UI** shows
-every part again.
+Parts of the window can be hidden to give the screen more room:
+
+| Part | Switched in | Also |
+| --- | --- | --- |
+| Settings panel (inspector) | **Settings → Appearance → Look** | The arrow on its edge |
+| Tool icons | **Settings → Appearance → Look** | |
+| Measurements | **Tools** menu | The table icon on the rail; the × on its panel |
+| Scrollback strip | **Tools** menu | The film strip icon on the rail; the × on its panel |
+| Readout at the pointer | The screen's [settings popup](features/display.md#pointer-readout) | |
+
+The top bar always stays, so its **Tools** menu and **Settings** button bring everything
+back; the keyboard shortcuts work with the parts hidden. Hiding the scrollback strip does
+not stop the scrollback: it keeps what
+[it is set to](features/history-testing.md#scrollback), and PgUp, PgDn and the search
+still reach it. A message the program has for you still shows under the screen with the
+measurements hidden. **Settings → About → Reset UI** shows every part again.
 
 ### Windows of their own
 
@@ -211,7 +215,8 @@ The other decoders have no demo signal.
 | Ctrl (⌘) + wheel over the screen | Moves the trigger point, a fifth of a division a notch (away from you: to the right) |
 | Drag over an area of the screen | [Zooms](features/display.md#zoom) into it (a flat drag zooms in time only) |
 | Double click | Goes back one zoom step |
-| Drag a cursor line | Moves the cursor |
+| Drag a cursor line | Moves the cursor, on the scope screen or in the zoom window |
+| Drag a box of text on a graph | [Moves it](features/display.md#moving-the-boxes-of-text) out of the way; a double click on it puts it back |
 | Drag the border between the screen and the zoom window or spectrum below it | Gives the one more height and the other less; the program remembers it |
 | Double click that border | The usual heights again |
 

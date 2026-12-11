@@ -373,6 +373,10 @@ impl OscApp {
                 }
             }
         }
+        // The scope screen's cursors, at the same times and levels.
+        let (per_div, offset, unit) = self.cursor_scale(self.cursor_channel());
+        let level_y = |v: f64| plot.center().y - ((v / per_div + offset - middle) * height) as f32 * div_h;
+        self.zoom_cursors(&clip, plot, (tl, t_right), unit, &level_y);
         let mut label = format!(
             "ZOOM {}   {}/div   centre {}",
             factor_text(self.s.zoom_factor),
@@ -391,11 +395,42 @@ impl OscApp {
         pal.movable_box(ui, &ui.painter_at(block), place, home, &label, pal.text);
         self.corner_button(ui, corner::on_graph(block), Corner::Zoom);
 
-        // Drag to pan, wheel to change the factor, double click to go back.
-        if resp.dragged() {
+        // Drag a cursor, or elsewhere to pan; wheel to change the factor, double click
+        // to go back.
+        let near = |p: Pos2| match self.s.cursor_mode {
+            CursorMode::Time => (0..2).find(|&i| (t_to_x(self.s.cursor_t[i]) - p.x).abs() < 6.0).map(Drag::CursorT),
+            CursorMode::Volts => (0..2).find(|&i| (level_y(self.s.cursor_v[i]) - p.y).abs() < 6.0).map(Drag::CursorV),
+            CursorMode::Off => None,
+        };
+        let hovered = resp.hover_pos().and_then(near);
+        if resp.drag_started() {
+            self.drag = ui.input(|i| i.pointer.press_origin()).and_then(near);
+        }
+        let held = self.drag.filter(|d| resp.dragged() && matches!(d, Drag::CursorT(_) | Drag::CursorV(_)));
+        match held.or(hovered) {
+            Some(Drag::CursorT(_)) => ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal),
+            Some(Drag::CursorV(_)) => ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeVertical),
+            _ => {}
+        }
+        if let (Some(d), Some(p)) = (held, resp.interact_pointer_pos()) {
+            let p = p.clamp(plot.min, plot.max);
+            match d {
+                Drag::CursorT(i) => {
+                    self.s.cursor_t[i] = tl + ((p.x - plot.left()) / plot.width()) as f64 * (t_right - tl);
+                }
+                Drag::CursorV(i) => {
+                    let div = ((plot.center().y - p.y) / div_h) as f64 / height + middle;
+                    self.s.cursor_v[i] = (div - offset) * per_div;
+                }
+                _ => {}
+            }
+        } else if resp.dragged() {
             let delta = resp.drag_delta();
             self.s.zoom_centre = (tl + t_right) / 2.0 - delta.x as f64 / plot.width() as f64 * (t_right - tl);
             self.s.zoom_middle = middle + (delta.y / div_h) as f64 / height;
+        }
+        if resp.drag_stopped() {
+            self.drag = None;
         }
         if resp.double_clicked() {
             self.zoom_out();
@@ -412,6 +447,47 @@ impl OscApp {
                 self.s.zoom_factor = next.unwrap_or(now);
                 self.scroll_acc = 0.0;
             }
+        }
+    }
+
+    /// The cursor lines in the zoom window. `level_y` places a level of the voltage
+    /// cursors.
+    fn zoom_cursors(
+        &self,
+        clip: &egui::Painter,
+        plot: Rect,
+        (tl, t_right): (f64, f64),
+        unit: &str,
+        level_y: &dyn Fn(f64) -> f32,
+    ) {
+        let pal = self.screen_pal();
+        let line = Stroke::new(1.2, pal.cursor);
+        let font = FontId::monospace(12.0);
+        let t_to_x = |t: f64| plot.left() + ((t - tl) / (t_right - tl)) as f32 * plot.width();
+        match self.s.cursor_mode {
+            CursorMode::Time => {
+                if self.s.raster {
+                    let faint = Stroke::new(1.0, pal.cursor.gamma_multiply(0.4));
+                    for (t, _) in screen::raster_lines(self.s.cursor_t, tl, t_right) {
+                        clip.line_segment([pos2(t_to_x(t), plot.top()), pos2(t_to_x(t), plot.bottom())], faint);
+                    }
+                }
+                for (i, &t) in self.s.cursor_t.iter().enumerate() {
+                    let x = t_to_x(t);
+                    clip.line_segment([pos2(x, plot.top()), pos2(x, plot.bottom())], line);
+                    let at = pos2(x + 3.0, plot.bottom() - 4.0);
+                    clip.text(at, Align2::LEFT_BOTTOM, format!("T{}", i + 1), font.clone(), pal.cursor);
+                }
+            }
+            CursorMode::Volts => {
+                for (i, &v) in self.s.cursor_v.iter().enumerate() {
+                    let y = level_y(v);
+                    clip.line_segment([pos2(plot.left(), y), pos2(plot.right(), y)], line);
+                    let text = format!("V{} {}", i + 1, fmt_unit(v, unit));
+                    clip.text(pos2(plot.left() + 4.0, y - 2.0), Align2::LEFT_BOTTOM, text, font.clone(), pal.cursor);
+                }
+            }
+            CursorMode::Off => {}
         }
     }
 

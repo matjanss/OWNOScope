@@ -17,6 +17,7 @@ and those that need you, the scope and some signals (section "Your tests").
 
 | Date | Check | Result |
 | --- | --- | --- |
+| 2026-12-11 | Run 72, movable text: `cargo test --workspace`, clippy, fmt (new: a moved box stays in its graph and is put back; with the demo signal, a box dragged off a cursor without moving it, a double click back, a cursor dragged in the zoom window); pictures of the Appearance settings and the zoom popup | Pass |
 | 2026-12-11 | Run 71, an icon rail of your own: `cargo test --workspace`, clippy, fmt (new: ids and icons of the shortcuts unique, the rail put together in the settings with clicks and a drag, the rail in a layout file, the pointer readout's switch); pictures of the tab, the screen popup and the main window with the demo signal. No scope plugged in | Pass |
 | 2026-12-10 | Run 68, every setting in one place: `cargo test --workspace`, clippy, fmt (new: layout, setup and preference lists, layout files and both resets, the scrollback popup from the strip and the Tools menu, popup widths with Bode and scrollback, one place per setting); pictures of the scrollback, spectrogram and Bode popups with the demo signal. Not on the scope: another window held it | Pass |
 | 2026-12-10 | Run 68 on the scope with the generator, after the user closed their window: `--bench` 178 of 178 in 854 s; all manual pictures retaken (`tools/docshots.py`); live pictures of Bode's sweep popup, the roll mode notice with its "Scrollback settings", the XY view with its own look and the spectrogram on CH2. Found and fixed: a screenshot's `--setup` file no longer opened views or set looks | Pass |
@@ -560,6 +561,21 @@ was sent. Above a few MHz the ×1 probes limit what amplitudes say.
 not wait for it.
 
 ## Your tests
+
+### Run 72 (2026-12-11): movable text on the graphs
+On branch `feature/run72`, **not merged** until you have tried it and agreed.
+- [ ] Drag the boxes: cursor ΔT and ΔV, reference differences, decoder status, zoom and
+      XY titles, the spectrum's title, marker, quality, cursor, channel and pointer boxes,
+      the spectrogram's readout. A double click puts one back; nothing under it moves
+- [ ] Split screen, stacked and side by side: a moved box stays in its pane
+- [ ] **Put all text back** in each graph's popup; the places still there after a restart
+- [ ] Cursors in the zoom window: time and level, dragged there, with the zoomed area
+      also zoomed in height
+- [ ] **Settings → Appearance → Look**: the two switches; **Tools → Measurements** and
+      **Scrollback strip**
+- [ ] Fixed in place, as you chose: channel scales, time/div, time, capture number, DEMO
+      and warning tags, axis labels (also the scrollback strip's two times, the
+      spectrogram's and the eye diagram's). Anything of these you want to move after all?
 
 ### Run 71 (2026-12-11): an icon rail of your own
 The user had it merged (2026-12-11); which of these were tried was not said. Close other
