@@ -16,7 +16,7 @@ param(
     [switch]$All
 )
 
-$ScriptVersion = 2
+$ScriptVersion = 3
 $ErrorActionPreference = 'Continue'
 
 if (-not $Ownoscope) {
@@ -262,7 +262,9 @@ function Restore-Settings {
     Write-Host '... putting the settings back'
     Add-Line
     Add-Line '[settings put back]'
-    foreach ($command in @($saved.Values)) { Invoke-Command2 $command }
+    foreach ($command in @($saved.Values)) {
+        if ($command -like 'C1:TRLV *') { Set-SiglentLevel (($command -split ' ')[-1]) } else { Invoke-Command2 $command }
+    }
     if ($script:runAgain) { Invoke-Command2 $script:runAgain }
     $saved.Clear()
     $script:runAgain = ''
@@ -276,6 +278,86 @@ function Get-Every([string]$Answer) {
     return [int][Math]::Max(1, [Math]::Floor($count / 1400))
 }
 
+# The trigger level. Some firmware multiplies what it is sent by the probe factor, and
+# answers with the product: then it is sent divided by it.
+function Get-Value([string]$Question) {
+    $answer = Get-Text $target $Question
+    if (($answer -split ' ')[-1] -notmatch '^[0-9.+-]+([eE][+-]?[0-9]+)?') { return $null }
+    return [double]::Parse($Matches[0], [Globalization.CultureInfo]::InvariantCulture)
+}
+
+function Set-SiglentLevel([string]$Level) {
+    Set-Value 'C1:TRLV' $Level
+    Add-Said 'C1:TRLV?'
+    $culture = [Globalization.CultureInfo]::InvariantCulture
+    $want = [double]::Parse($Level.TrimEnd('V'), $culture)
+    $got = Get-Value 'C1:TRLV?'
+    $factor = Get-Value 'C1:ATTN?'
+    # Off by more than a tenth of a division: not what was sent.
+    if ($null -ne $got -and $factor -gt 0 -and [Math]::Abs($got - $want) -gt 0.1 * (Get-Value 'C1:VDIV?')) {
+        Invoke-Command2 "C1:TRLV $(($want / $factor).ToString('0.####E+0', $culture))V"
+        Add-Said 'C1:TRLV?'
+    }
+}
+
+# What the scope says it is doing. SAST? can stay unanswered once it has stopped.
+function Add-SiglentState {
+    $mode = Get-Text $target 'TRMD?'
+    Add-Line "TRMD? -> $(if ($mode) { $mode } else { '(no answer)' })"
+    Add-Said 'INR?'
+    if ($mode -notlike '*STOP*') { Add-Said 'SAST?' }
+}
+
+function Add-SiglentStep([string]$Command, [int]$Seconds) {
+    Invoke-Command2 $Command
+    Add-SiglentState
+    Start-Sleep -Seconds $Seconds
+    Add-SiglentState
+}
+
+# How it arms, forces and stops: first with the level above the signal, then in it.
+function Add-SiglentStates([bool]$New) {
+    Add-Line
+    Add-Line 'states: no trigger comes'
+    Set-Value 'C1:OFST' '-1V'
+    Set-Value 'TRDL' '0S'
+    Set-Value 'C1:TRSL' 'POS'
+    Set-SiglentLevel '4.8V'
+    Add-SiglentStep 'STOP' 0
+    Add-SiglentStep 'TRMD SINGLE' 1
+    Add-SiglentStep 'FRTR' 1
+    Add-SiglentStep 'STOP' 0
+    Add-SiglentStep 'ARM' 1
+    Add-SiglentStep 'FRTR' 1
+    Add-SiglentStep 'ARM' 1
+    Add-SiglentStep 'TRMD AUTO' 1
+    Add-SiglentStep 'STOP' 0
+    if ($New) {
+        foreach ($command in ':TRIGger:MODE SINGle', ':TRIGger:MODE FTRIG', ':TRIGger:MODE AUTO', ':TRIGger:STOP') {
+            Invoke-Command2 $command
+            Add-Said ':TRIGger:STATus?'
+            Start-Sleep -Seconds 1
+            Add-Said ':TRIGger:STATus?'
+        }
+    }
+    Add-Line
+    Add-Line 'states: the signal triggers'
+    Set-SiglentLevel '1.5V'
+    Add-SiglentStep 'STOP' 0
+    Add-SiglentStep 'TRMD SINGLE' 1
+    Add-Line
+    Add-Line 'channels: both off, then a setting of one that is off'
+    Set-Value 'C2:TRA' 'OFF'
+    Set-Value 'C1:TRA' 'OFF'
+    Add-Said 'C1:TRA?'
+    Add-Said 'C2:TRA?'
+    Set-Value 'C1:TRA' 'ON'
+    Set-Value 'C2:TRA' 'OFF'
+    Add-Said 'C2:TRA?'
+    Set-Value 'C2:CPL' 'D1M'
+    Add-Said 'C2:TRA?'
+}
+
 function Add-SiglentCapture([bool]$New) {
     foreach ($q in 'SAST?', 'C1:ATTN?', 'C1:VDIV?', 'C1:OFST?', 'TDIV?', 'TRDL?', 'C1:TRLV?', 'C1:TRSL?', 'SARA?', 'SANU? C1') {
         Add-Said $q
@@ -286,6 +368,7 @@ function Add-SiglentCapture([bool]$New) {
     Add-Said 'WFSU?'
     Add-Block $target 'C1:WF? DAT2' 90 12000
     if ($New) {
+        foreach ($q in ':TIMebase:DELay?', ':TRIGger:EDGE:LEVel?', ':ACQuire:MDEPth?') { Add-Said $q }
         Set-Value ':WAVeform:SOURce' 'C1'
         Set-Value ':WAVeform:STARt' '0'
         Set-Value ':WAVeform:INTerval' "$every"
@@ -309,7 +392,7 @@ function Invoke-SiglentRound {
     Set-Value 'TDIV' '500US'
     Set-Value 'TRDL' '0S'
     Set-Value 'TRSE' 'EDGE,SR,C1,HT,OFF'
-    Set-Value 'C1:TRLV' '1.5V'
+    Set-SiglentLevel '1.5V'
     Set-Value 'C1:TRSL' 'POS'
     Set-Value 'TRMD' 'AUTO'
     Start-Sleep -Seconds 2
@@ -321,10 +404,13 @@ function Invoke-SiglentRound {
     Set-Value 'C1:OFST' '0V'
     Set-Value 'TRDL' '1MS'
     Set-Value 'C1:TRSL' 'NEG'
+    # A second command to arm would stop it.
+    Invoke-Command2 'STOP'
     Set-Value 'TRMD' 'SINGLE'
-    Invoke-Command2 'ARM'
     Start-Sleep -Seconds 2
     Add-SiglentCapture $new
+    Add-SiglentStates $new
+    $script:runAgain = 'TRMD AUTO'
 }
 
 function Add-RigolCapture {
