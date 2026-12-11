@@ -19,6 +19,7 @@ Start with the status pill at the top of the window, **Help** → **Device log**
 | No icon, or a plain one, on Wayland | Install a package, or run `./install-desktop-entry.sh`: see [Linux](installation.md#linux) |
 | The window does not open after installing the `.tar.gz` | A library is missing: start `ownoscope` in a terminal to see which, or use a native package |
 | Windows or macOS refuses to start it | The program is unsigned. See [Windows](installation.md#windows) or [macOS](installation.md#macos) |
+| On Windows, it crashes on start with an `igvk64.dll` / `0xc0000005` error in the Windows event log | A bug in Intel's own Vulkan graphics driver. Workaround until it's fixed: open a command prompt in the program's folder and run `set WGPU_BACKEND=dx12 && ownoscope.exe` |
 
 ## The scope
 

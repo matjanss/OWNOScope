@@ -25,6 +25,31 @@ next run" starts with that discussion.
 Release numbering (user, 2026-12-09): a last-digit release (0.6.1) is an unstable
 development release; a minor release (0.6.0) is the "sort of stable and usable" one.
 
+## Windows crash in Intel's Vulkan driver (`igvk64.dll`) — bug hunting run (reported 2026-12-11)
+Two users report OWNOScope not starting on Windows: an access violation (`0xc0000005`) inside
+`igvk64.dll` (Intel's own Vulkan driver), on 0.6.0 and 0.6.4, with Intel graphics driver
+versions 31.0.101.2140 and .2141 — adjacent releases, pointing at Intel's driver rather than
+something of ours. **Both have a workaround: forcing the DX12 backend**
+(`WGPU_BACKEND=dx12` before starting `ownoscope.exe`); not yet fixed so it works without that.
+
+Nothing in the code picks a backend today (`src/main.rs:326`, `eframe::NativeOptions::default()`):
+whichever adapter eframe/wgpu tries first is what runs, and "Graphics acceleration" in
+development.md says that is Vulkan, then OpenGL — DX12 is only used if asked for.
+
+- [ ] Add the workaround to troubleshooting.md and the Windows install page now, so affected
+      users aren't stuck meanwhile
+- [ ] Ask the two reporters: their GPU model, whether it crashes every single time, and whether
+      `WGPU_BACKEND=gl` also avoids it (tells us whether this is Vulkan-specific or any
+      non-DX12 backend would do)
+- [ ] An access violation is not a Rust panic: our own code cannot catch it and fall back, so
+      the backend has to be chosen before the adapter is touched. Find out whether eframe/wgpu
+      lets us set that in code (`NativeOptions`'s `wgpu_options.supported_backends`, or similar)
+      instead of relying on the user's environment
+- [ ] Check Intel's driver release notes / known issues for `igvk64.dll` and this fault at this
+      offset, and whether another driver version avoids it
+- [ ] Decide the default once the above is known: prefer DX12 on Windows outright, or skip
+      Vulkan only for this Intel driver and keep it the default elsewhere
+
 ## Tidying the interface: runs 68 to 72
 Runs 68 (every setting in one place), 69 (the right panel), 70 (panels that look
 alike), 71 (an icon rail of your own) and 72 (movable text on the graphs) are done and
