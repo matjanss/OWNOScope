@@ -108,6 +108,19 @@ impl Io {
             .ok_or_else(|| Error::Failed(format!("{}: \"{question}\" answered \"{answer}\"", self.maker)))
     }
 
+    /// The probe factor channel `n` is set to on the scope; `before` is what it was.
+    fn probe_factor(&mut self, n: usize, question: &str, before: f64) -> Result<f64> {
+        let attn = self.number(question)?;
+        if attn <= 0.0 {
+            return Err(Error::Failed(format!("{}: \"{question}\" answered {attn}", self.maker)));
+        }
+        if attn != before && attn != 1.0 {
+            // The program keeps its own, and takes the scope's out.
+            (self.say)(format!("CH{n} has a probe factor of {attn} on the scope: set CH{n}'s Probe here to the same"));
+        }
+        Ok(attn)
+    }
+
     /// Set the trigger level, `level` volts at the input of a channel with the scope's
     /// probe factor `attn`, and see that it was taken to within `within` volts. The
     /// makers do not say whether the factor is to be in the value sent: `scaled` is

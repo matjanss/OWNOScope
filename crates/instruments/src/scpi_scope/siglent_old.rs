@@ -120,8 +120,8 @@ impl CommandSet for SiglentOld {
         io.write("TRMD AUTO")?;
         for (c, ch) in want.channels.iter().enumerate() {
             let n = c + 1;
-            self.attn[c] = io.number(&format!("C{n}:ATTN?"))?;
-            let attn = self.attn[c];
+            let attn = io.probe_factor(n, &format!("C{n}:ATTN?"), self.attn[c])?;
+            self.attn[c] = attn;
             let coupling = match ch.coupling {
                 Coupling::DC => "D1M",
                 Coupling::AC => "A1M",

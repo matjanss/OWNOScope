@@ -134,8 +134,8 @@ impl CommandSet for SiglentNew {
         io.write(":TRIGger:MODE AUTO")?;
         for (c, ch) in want.channels.iter().enumerate() {
             let n = c + 1;
-            self.attn[c] = io.number(&format!(":CHANnel{n}:PROBe?"))?;
-            let attn = self.attn[c];
+            let attn = io.probe_factor(n, &format!(":CHANnel{n}:PROBe?"), self.attn[c])?;
+            self.attn[c] = attn;
             let coupling = match ch.coupling {
                 Coupling::DC => "DC",
                 Coupling::AC => "AC",
