@@ -73,8 +73,8 @@ the X-E logs an error for `*OPT?`. None holds waveform samples.
 - [x] Second round in the scripts (`--signal`, `-Signal`), tried against a pretend scope
       only (PowerShell 7 on Linux, not Windows' 5.1)
 - [ ] Ask the owners to run it, and read what comes back
-      answered and command set; fetch each maker's programming guide; fix what the
-      scripts got wrong (the PowerShell one has never been run)
+- [ ] Read the reports: a table of make, model, firmware, open ports, transports that
+      answered and command set; fetch each maker's programming guide
 - [ ] Fix what real instruments show up in the SCPI client, VXI-11, HiSLIP and the LAN
       search: none has met a real one
 - [ ] Finding and opening them: the raw ports other than 5025 (5555, 4000, 3000), and
@@ -82,10 +82,6 @@ the X-E logs an error for `*OPT?`. None holds waveform samples.
 - [ ] A log of the SCPI traffic to a file (a switch in the window and on the command
       line), so that a tester can send what happened
 - [ ] A fake scope that answers from a report or log, for tests without the instrument
-- [ ] A second round for the testers, once the guides are read: what the reports cannot
-      show. A known signal (the probe compensation output) on CH1, then the settings and
-      a whole waveform, to check scaling, offset and trigger place. It sets things, so it
-      says so and puts them back
 
 ### Run 74: the SCPI scope driver and the first make
 - [ ] The shared driver: claims by `*IDN?`, a table of capabilities per model, settings
