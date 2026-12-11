@@ -3481,3 +3481,9 @@ Remettre tous les textes
 
 Drag a box of text on the graph to move it; a double click puts it back
 Faites glisser un cadre de texte sur le graphique pour le déplacer ; un double clic le remet
+
+Log what is said to network instruments
+Journaliser les échanges avec les instruments du réseau
+
+To report a scope that does not work: send the file with the report. It holds the scope's serial number and network address.
+Pour signaler un oscilloscope qui ne fonctionne pas : envoyez le fichier avec le signalement. Il contient son numéro de série et son adresse réseau.

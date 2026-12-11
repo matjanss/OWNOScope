@@ -61,6 +61,7 @@ bespoke `Scope` only for an instrument that speaks no SCPI.
 have is refused with a message. Adapting the interface is the rest of phase 7.
 
 ### Runs 73 and 74: a pre-alpha for the testers
+Run 73 is done (2026-12-11, [DONE.md](DONE.md)); run 74 is next.
 **Changed by the user (2026-12-11):** do not wait for the second round. Split the shared
 SCPI part out, write drivers for the scopes the reports allow, and give the owners a
 first pre-alpha, to show progress and keep them involved. It need not be perfect. No
@@ -98,22 +99,6 @@ BSD-3). Being listed does not say it works with today's firmware:
 - Also looked at: lxi-tools (BSD-3; screenshots only, knows Siglent, Rigol and
   HMO/RTB by `*IDN?`) and python-ivi (MIT, old; Agilent, Tektronix, Rigol supplies, no
   Siglent), perhaps of use for Keysight and Tektronix
-
-#### Run 73: the shared driver, Rigol and Hameg
-- [ ] Split what every SCPI scope needs out of the experimental Siglent driver
-      (`crates/instruments/src/siglent_sds.rs`, branch `fun/siglent-sds`, not merged)
-      into one shared driver with a part per command set: claims by `*IDN?`,
-      capabilities per model, settings to commands and read back as the scope rounded
-      them, Run, Stop, Single, Force, a screen's worth of points scaled to volts, edge
-      trigger, CH1 and CH2. The Siglent SDS1000X-E becomes its first part, its tests
-      still passing
-- [ ] A log of the SCPI traffic to a file (a switch in the window and on the command
-      line), so that a tester can send what happened. In before the first pre-alpha:
-      without it a failure tells us nothing
-- [ ] Rigol DS1104Z: raw socket on port 5555; no false port 5025 from the LAN search
-- [ ] Hameg HMO3054
-- [ ] A fake scope per command set, answering as the reports do, for the tests (the
-      samples are the programming guide's format, not a real scope's)
 
 #### Run 74: the newer Siglents and the pre-alpha
 - [ ] Siglent's new command set: SDS2504X Plus, and SDS814X HD (partial report; samples

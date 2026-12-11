@@ -152,6 +152,8 @@ pub struct Saved {
     dark_screen: bool,
     /// Keep the computer's screen on while the scope is connected and running.
     keep_screen_on: bool,
+    /// Write what is said to network instruments to a file (`scpi_log`).
+    scpi_log: bool,
     /// Auto set takes small spiky traces beside a much larger signal for crosstalk.
     ignore_crosstalk: bool,
     /// Run from Stop in the window sets the trigger mode to Auto.
@@ -348,6 +350,7 @@ impl Default for Saved {
             folder: None,
             dark_screen: true,
             keep_screen_on: true,
+            scpi_log: false,
             ignore_crosstalk: true,
             run_in_auto: true,
             identify_with_auto_set: false,
@@ -974,6 +977,8 @@ impl OscApp {
         theme::install_style(egui_ctx, s.accent, s.density);
         egui_ctx.set_theme(s.appearance.preference());
 
+        // Before the core connects, so that what it says first is in it.
+        let log_failed = (s.scpi_log && screenshot.is_none()).then(crate::scpi_log::start_in_data_folder);
         let core = acquisition::Core::new(s.settings, s.firmware_override.clone());
         let acquisition = core.spawn();
         let ctx = egui_ctx.clone();
@@ -1042,7 +1047,7 @@ impl OscApp {
             fps_t: Instant::now(),
             last_frames: 0,
             pushed: None,
-            message: None,
+            message: log_failed.and_then(Result::err),
             references: Vec::new(),
             compare: None,
             opened: None,

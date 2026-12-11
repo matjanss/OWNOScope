@@ -654,6 +654,34 @@ impl OscApp {
                 self.core().send(Command::Firmware(None));
             }
         });
+        self.scpi_log_rows(ui);
+    }
+
+    /// The switch for the log of what is said to network instruments.
+    fn scpi_log_rows(&mut self, ui: &mut Ui) {
+        let pal = self.ui_pal();
+        ui.add_space(4.0);
+        // On also for the command line's log (`--scpi-log`).
+        let was = ownoscope_instruments::link::log::path().is_some();
+        let mut on = was;
+        ui_kit::toggle_row(ui, pal, &mut on, tr("Log what is said to network instruments"))
+            .on_hover_text(tr("To report a scope that does not work: send the file with the report. \
+                               It holds the scope's serial number and network address."));
+        if was != on {
+            self.s.scpi_log = on;
+            match on {
+                true => {
+                    if let Err(e) = crate::scpi_log::start_in_data_folder() {
+                        self.s.scpi_log = false;
+                        self.message = Some(e);
+                    }
+                }
+                false => ownoscope_instruments::link::log::stop(),
+            }
+        }
+        if let Some(path) = ownoscope_instruments::link::log::path() {
+            ui.label(RichText::new(path.display().to_string()).monospace().small());
+        }
     }
 
     fn section_rows(&mut self, ui: &mut Ui, section: Section) {
@@ -915,7 +943,7 @@ impl Section {
             }
             Section::Language => "language deutsch german français french english",
             Section::Files => "folder directory captures screenshots reports dialog",
-            Section::Connection => "usb source demo sound input reconnect calibration fpga firmware",
+            Section::Connection => "usb source demo sound input reconnect calibration fpga firmware log network scpi",
             Section::AutoSet => "run stop auto normal single mode set crosstalk cross-talk idle channel trigger pulses",
             Section::Computer => "awake sleep screen remote scpi tcp port network",
             Section::About => "version licence license credits reset update release new download github network",

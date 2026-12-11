@@ -16,6 +16,7 @@ mod mcp;
 #[cfg(feature = "mock")]
 mod mock_scope;
 mod scpi;
+mod scpi_log;
 mod scpi_query;
 mod server;
 mod updates;
@@ -38,9 +39,21 @@ use std::path::PathBuf;
 fn main() -> eframe::Result {
     // Calibration and firmware are kept where the window keeps its settings.
     ownoscope_core::data_folder::set(eframe::storage_dir("OWNOScope"));
-    let args: Vec<String> = std::env::args().collect();
+    let mut args: Vec<String> = std::env::args().collect();
     if args.len() > 1 {
         attach_console();
+    }
+    // Goes with whatever else is asked for, so it is taken out first.
+    if let Some(at) = args.iter().position(|a| a == "--scpi-log") {
+        let started = match args.get(at + 1) {
+            Some(file) if !file.starts_with("--") => scpi_log::start(std::path::Path::new(file)),
+            _ => Err("--scpi-log needs a file".into()),
+        };
+        if let Err(e) = started {
+            eprintln!("FAILED: {e}");
+            std::process::exit(2);
+        }
+        args.drain(at..at + 2);
     }
     if args.iter().any(|a| a == "--version" || a == "-V") {
         println!("ownoscope {}", env!("CARGO_PKG_VERSION"));
@@ -267,6 +280,9 @@ fn main() -> eframe::Result {
   --bench [name]            with the signal generator on CH1 and CH2: run the bench tests
   --siggen <commands>       send commands to the signal generator, separated by ;
   --port <serial port>      the signal generator, for --bench and --siggen
+  --scpi-log <file>         with any of the above: write what is said to network
+                            instruments to a file, to report a scope that does
+                            not work
   --version, -V             print the version
   --help, -h                print this list"
                 );

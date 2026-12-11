@@ -3481,3 +3481,9 @@ Allen Text zurücksetzen
 
 Drag a box of text on the graph to move it; a double click puts it back
 Ein Textfeld auf dem Graphen lässt sich verschieben; ein Doppelklick setzt es zurück
+
+Log what is said to network instruments
+Mitschreiben, was mit Netzwerkgeräten gesprochen wird
+
+To report a scope that does not work: send the file with the report. It holds the scope's serial number and network address.
+Um ein Oszilloskop zu melden, das nicht funktioniert: die Datei mit der Meldung schicken. Sie enthält Seriennummer und Netzwerkadresse des Oszilloskops.

@@ -3,6 +3,19 @@
 Finished runs and items, moved here from [TODO.md](TODO.md), which explains the tags.
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 
+## Run 73: the shared SCPI scope driver, Rigol and Hameg (2026-12-11)
+Agreed with the user before it: as listed; the log with the first few waveforms in full;
+the Rigol's screen points rather than its deep memory; the owner's settings are
+overwritten, with a warning. **No real scope has been tried.**
+- [x] One driver for other makes (`crates/instruments/src/scpi_scope.rs`) with a command
+      set per family; the Siglent experiment is its first. A setting a scope has not got
+      is named in the status and the scope kept (before, it was opened again and again)
+- [x] The traffic log (**Settings → Scope connection**, `--scpi-log`)
+- [x] Rigol DS1000Z / MSO1000Z; the LAN search no longer offers a port 5025 from a bare
+      address on an LXI page
+- [x] Hameg / R&S HMO
+- [x] A fake scope per command set, from the owners' reports
+
 ## Run 72 (2026-12-11, branch `feature/run72`; merged at the user's word)
 
 Movable text on the graphs.

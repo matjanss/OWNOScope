@@ -112,7 +112,11 @@ window and the other front ends). Paths below are given in full.
   `*IDN?`), `owno_scpi.rs` another OWNO Scope's SCPI server with its VDS1022 (`:SETup`
   carries a whole `Setup` in volts at the input, `:CAPTure:NEXT?` a capture; both sides
   of the text are there, the server's half is in `src/scpi.rs`), `mock_scpi/server.rs` the mock SCPI scope (feature `fake`; the app's
-  `mock` feature gives `--mock-scpi-scope`, `src/mock_scope.rs`). An address in a
+  `mock` feature gives `--mock-scpi-scope`, `src/mock_scope.rs`). `scpi_scope.rs` other
+  makes' oscilloscopes over SCPI (run 73; Siglent SDS1000X-E, Rigol DS1000Z, Hameg HMO,
+  a `CommandSet` each in `scpi_scope/`, fakes from `tests/data/scopes/`; **none tried on
+  a real scope**); `link/log.rs` the traffic log testers send (`--scpi-log`,
+  `src/scpi_log.rs`). An address in a
   connection string (`scpi:…`, VISA) is asked `*IDN?` (`registry::identify`) and the
   drivers claim it from `Scan::scpi`
 - `link.rs` also has `MessageLink` (whole messages, `Fault`: timeout, lost, failed);

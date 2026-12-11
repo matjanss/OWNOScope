@@ -376,6 +376,17 @@ name. `lan::gather` takes what was seen, so tests feed it without multicast; the
 test is ignored (`cargo test -p ownoscope-instruments -- --ignored lan`), as test
 machines may have no multicast.
 
+`scpi_scope.rs` is the one driver for other makes' oscilloscopes: finding, claiming by
+`*IDN?`, arming a single shot and forcing it in Auto, reading the settings back and
+snapping them to those asked for. Each family of commands is a `CommandSet` in
+`scpi_scope/` (`siglent_old.rs`, `rigol.rs`, `hameg.rs`); `scpi_scope/fake.rs` is the
+fake scope they are tested against, which answers as an owner's report did
+(`tests/data/scopes/`) while each test adds the waveform as the programming guide
+describes it. Adding a make: a command set, a line in `Family`, a test.
+
+`link/log.rs` is the traffic log (`--scpi-log`, or the switch in Settings): every link
+`Address::open` gives passes through it.
+
 `--scpi-query` tries the client against an instrument, or against our own server
 (`--scpi`, add `--allow-network` to reach it from another computer). From a test
 machine (CLAUDE.md, "Package test machines"), the computer is `10.0.2.2`; to reach a

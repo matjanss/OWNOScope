@@ -17,6 +17,8 @@ and those that need you, the scope and some signals (section "Your tests").
 
 | Date | Check | Result |
 | --- | --- | --- |
+| 2026-12-11 | Run 73 on the VDS1022: `--probe`, and `--bench trigger` (30 cases) | Passed |
+| 2026-12-11 | Run 73: command sets against fake scopes; `--probe` against a pretend Rigol and Hameg on a TCP socket, with `--scpi-log` | Passed (tells that the program agrees with the guides as read, nothing about real scopes) |
 | 2026-12-11 | Run 72, movable text: `cargo test --workspace`, clippy, fmt (new: a moved box stays in its graph and is put back; with the demo signal, a box dragged off a cursor without moving it, a double click back, a cursor dragged in the zoom window); pictures of the Appearance settings and the zoom popup, and one on the scope (inputs idle; no bench run: capture is untouched) | Pass |
 | 2026-12-11 | Run 71, an icon rail of your own: `cargo test --workspace`, clippy, fmt (new: ids and icons of the shortcuts unique, the rail put together in the settings with clicks and a drag, the rail in a layout file, the pointer readout's switch); pictures of the tab, the screen popup and the main window with the demo signal. No scope plugged in | Pass |
 | 2026-12-10 | Run 68, every setting in one place: `cargo test --workspace`, clippy, fmt (new: layout, setup and preference lists, layout files and both resets, the scrollback popup from the strip and the Tools menu, popup widths with Bode and scrollback, one place per setting); pictures of the scrollback, spectrogram and Bode popups with the demo signal. Not on the scope: another window held it | Pass |
@@ -561,6 +563,18 @@ was sent. Above a few MHz the ×1 probes limit what amplitudes say.
 not wait for it.
 
 ## Your tests
+
+### Run 73 (2026-12-11): other makes' scopes (nobody here has one)
+Nothing was tried on a real instrument; all of this is for the owners, with the log on.
+- [ ] Each make: found by **Search the LAN** and by its address, connects, shows CH1
+      and CH2; volts, time and trigger place agree with the scope's own screen
+- [ ] Ranges, offset, coupling, timebase, trigger level, slope and position follow
+- [ ] Rigol: only the port that answers is offered (no 5025)
+- [ ] Hameg: moving the trigger position goes the right way (`TIMebase:POSition` is a
+      guess); an HZ355 probe recognised by the scope reads right
+- [ ] Rigol and Hameg: how soon `STOP` is said after arming, and whether Auto's forced
+      capture comes
+- [ ] **Settings → Scope connection**: the log switch and the path under it, by eye
 
 ### Run 72 (2026-12-11): movable text on the graphs
 The user had it merged (2026-12-11); which of these were tried was not said.
