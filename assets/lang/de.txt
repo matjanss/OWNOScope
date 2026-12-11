@@ -2891,9 +2891,6 @@ Anzeige am Mauszeiger
 Time and levels beside the mouse pointer
 Zeit und Pegel neben dem Mauszeiger
 
-Parts of the window
-Teile des Fensters
-
 Keep
 Behalten
 

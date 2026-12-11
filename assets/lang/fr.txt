@@ -2891,9 +2891,6 @@ Valeurs au pointeur
 Time and levels beside the mouse pointer
 Temps et niveaux à côté du pointeur
 
-Parts of the window
-Parties de la fenêtre
-
 Keep
 Garder
 

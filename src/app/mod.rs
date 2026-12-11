@@ -3812,7 +3812,7 @@ mod tests {
         s.settings.source = SourcePref::Demo;
         let mut app = OscApp::build(&ctx, s, None);
         let mut ui = Clicker::new(ctx);
-        (app.show_settings, app.prefs_section) = (true, theme::Section::Layout);
+        (app.show_settings, app.prefs_section) = (true, theme::Section::Appearance);
         settle(&mut ui, &mut app);
         assert!(!ui.at("Tool icons").is_empty() && ui.at("Readout at the pointer").is_empty());
         app.show_settings = false;
