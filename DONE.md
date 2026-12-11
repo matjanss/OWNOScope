@@ -3,6 +3,23 @@
 Finished runs and items, moved here from [TODO.md](TODO.md), which explains the tags.
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 
+## Run 72 (2026-12-11, branch `feature/run72`; merged at the user's word)
+
+Movable text on the graphs.
+
+- [x] Boxes of text on the graphs can be dragged elsewhere (user, 2026-12-10), kept as
+      parts of the graph's (on a split screen the pane's) size, a double click puts one
+      back. Agreed 2026-12-11: **all boxes except the rows along the top of the scope
+      screen** (scales, time/div, time, capture number, DEMO and warning tags) and axis
+      labels
+- [x] One piece for all of them (`src/app/text_boxes.rs`); "Put all text back" in each
+      graph's popup; dragging a box moves nothing under it
+- [x] Cursors of the scope graph also in the zoom window, movable there too (agreed
+      2026-12-11)
+- [x] **Parts of the window** is gone: settings panel and tool icons under Appearance →
+      Look, measurements and scrollback strip in the Tools menu (user, 2026-12-11)
+- [x] Tests, manual page
+
 ## Run 71 (2026-12-11, branch `feature/run71`; merged at the user's word)
 An icon rail of your own.
 - [x] Settings > Appearance has two tabs, **Look** and **Icon rail**: add and remove

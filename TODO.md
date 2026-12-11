@@ -13,8 +13,8 @@ what is still unverified. Such an item is ticked off, with that note.
 ## Next up
 Runs 43 to 67 are done (the layered rebuild of [ARCHITECTURE.md](ARCHITECTURE.md) up to
 phase 6, then auto ranging, long records, auto-identify, the jitter breakdown, the
-decoded log and the trigger hunt). Next: **tidying the interface** (runs 68 to 72, asked
-for by the user, 2026-12-10), which goes before **other scopes over the LAN** (runs 73
+decoded log and the trigger hunt). The interface was tidied in runs 68 to 72. Next:
+**other scopes over the LAN** (runs 73
 and 74 for a first test, further makes, then the rest of phase 7 of the architecture,
 runs 75 to 78).
 The Backlog's other items can go between them; the user picks.
@@ -27,9 +27,9 @@ development release; a minor release (0.6.0) is the "sort of stable and usable" 
 
 ## Tidying the interface: runs 68 to 72
 Runs 68 (every setting in one place), 69 (the right panel), 70 (panels that look
-alike) and 71 (an icon rail of your own) are done and merged ([DONE.md](DONE.md)).
-The interface is getting messy and is to be restructured (user, 2026-12-10). The rules,
-which also go into "UI standard" in CLAUDE.md:
+alike), 71 (an icon rail of your own) and 72 (movable text on the graphs) are done and
+merged ([DONE.md](DONE.md)). The interface was getting messy and was restructured
+(user, 2026-12-10) by these rules, which are also in "UI standard" in CLAUDE.md:
 
 - **An option or setting is changed in one place only.** Shortcuts to it (rail icons,
   keys, a menu item that opens or shows something) are not a second place
@@ -40,21 +40,6 @@ Left over from run 70:
 - [ ] Retake the manual's pictures that need the scope, with `tools/docshots.py` (scope
       and generator): only the overview, zoom, spectrum and icon-rail ones show the new
       panels and the gear of run 71
-
-### Run 72: movable text on the graphs
-On branch `feature/run72`; merged only when the user has tried it and agreed.
-- [x] Boxes of text on the graphs can be dragged elsewhere (user, 2026-12-10), kept as
-      parts of the graph's (on a split screen the pane's) size, a double click puts one
-      back. Agreed 2026-12-11: **all boxes except the rows along the top of the scope
-      screen** (scales, time/div, time, capture number, DEMO and warning tags) and axis
-      labels
-- [x] One piece for all of them (`src/app/text_boxes.rs`); "Put all text back" in each
-      graph's popup; dragging a box moves nothing under it
-- [x] Cursors of the scope graph also in the zoom window, movable there too (agreed
-      2026-12-11)
-- [x] **Parts of the window** is gone: settings panel and tool icons under Appearance →
-      Look, measurements and scrollback strip in the Tools menu (user, 2026-12-11)
-- [x] Tests, manual page
 
 ## Other scopes over the LAN (proposed 2026-12-10, not yet agreed in detail)
 Users run [the scripts in tools/lanscope](tools/lanscope/README.md) and send their

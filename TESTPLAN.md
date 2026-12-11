@@ -563,7 +563,7 @@ not wait for it.
 ## Your tests
 
 ### Run 72 (2026-12-11): movable text on the graphs
-On branch `feature/run72`, **not merged** until you have tried it and agreed.
+The user had it merged (2026-12-11); which of these were tried was not said.
 - [ ] Drag the boxes: cursor ΔT and ΔV, reference differences, decoder status, zoom and
       XY titles, the spectrum's title, marker, quality, cursor, channel and pointer boxes,
       the spectrogram's readout. A double click puts one back; nothing under it moves
