@@ -10,26 +10,28 @@ it.
 
 ## Scopes of other makes
 
-> **Experimental, and not yet tried on a single real scope.** The drivers are written
-> from the makers' programming guides and from what owners' scopes answered. Expect
-> something to be wrong, and do not trust a reading before you have compared it with
-> the scope's own screen.
+> **Experimental.** The drivers are written from the makers' programming guides and from
+> what owners' scopes answered. Two owners of a Siglent SDS1000X-E tried version 0.6.4:
+> it connected and fetched samples, but then stalled. 0.6.5 is corrected from their logs
+> and **has not been tried on a real scope since**. Expect something to be wrong, and do
+> not trust a reading before you have compared it with the scope's own screen.
 >
 > **The program overwrites the scope's settings** with its own when it connects. Save
 > your setup on the scope first.
 
 | Scope | Heard from an owner | Notes |
 | --- | --- | --- |
-| Siglent SDS1000X-E (SDS1104X-E, SDS1202X-E, …) | SDS1104X-E | |
-| Siglent SDS2000X without "Plus" or "HD" (SDS2104X, …) | none | Taken to speak as the SDS1000X-E does, which is a guess |
-| Siglent SDS2000X Plus | SDS2504X Plus | A capture takes about a second: these lose commands sent faster |
-| Siglent SDS800X HD | SDS814X HD (no waveform in the report) | 8 of its 12 bits are fetched |
+| Siglent SDS1000X-E (SDS1104X-E, SDS1202X-E, …) | SDS1104X-E, SDS1204X-E (both with 0.6.4) | |
+| Siglent SDS1000X, X+, X-C, X-U, SDS2000X, SDS2000X-E | none | The same commands by the programming guide |
+| Siglent SDS2000X Plus | SDS2504X Plus | Needs firmware 1.3.5R3 or later |
+| Siglent SDS800X HD | SDS814X HD (no waveform in the report) | |
 | Siglent SDS1000X HD, SDS2000X HD, SDS3000X HD, SDS5000X, SDS6000, SDS7000 | none | By the programming guide only |
 | Rigol DS1000Z and MSO1000Z (DS1104Z, DS1054Z, …) | DS1104Z | A raw socket is on port 5555; VXI-11 works too |
 | Hameg / Rohde & Schwarz HMO (HMO3054, …) | HMO3054 | Which way the trigger position counts is a guess from the manual |
 
-**None of these has been tried with the program.** "Heard from" means that an owner sent
-what the scope answers to questions.
+"Heard from" means that an owner sent what the scope answers to questions, or where it
+says so, the log of the program trying to use it. The older Siglents (SDS1000CML+, CNL+,
+DL+, CFL and the first SDS2000) have no driver: their screens and waveforms differ.
 
 What the drivers do: CH1 and CH2 with the program's volts per division and timebases
 (down to 5 µs/div), DC, AC and ground coupling, the edge trigger, Auto, Normal, Single
@@ -37,11 +39,27 @@ and Force. Not yet: CH3 and CH4, other triggers, holdoff, peak detect (set the
 acquisition to Sample), roll mode, recording, and changes made on the scope's own panel.
 A setting the driver has not got is named in the status; choose another and it goes on.
 
-On the newer Siglents (the rows from SDS2000X Plus to SDS7000) the program also sets the
-**memory depth** to 10k points, so that a screen is quickly fetched, switches sequence
-mode and channel inversion off and the units to volts. Where a model has no 10k depth,
-it keeps its own and the program takes every so many points of it. If the trigger
-position moves the wrong way there, report it: which way it counts is a guess.
+### Siglent
+
+- **Probe factor**: the scope has one for each channel, and the program has its own. The
+  program leaves the scope's alone and reckons with the volts at the input: for a 10×
+  probe set the channel's **Probe** here to 10× too. The log says so when the scope has a
+  factor other than 1.
+- **One channel stays on** with the SDS1000X and SDS2000X series (not the Plus and HD
+  models): the two scopes logged did not let both be off. Switching both off in the
+  program leaves one on.
+- **Trigger position**: the guides and other programs disagree about which way it counts.
+  The program looks at the first five triggered captures with the trigger off the centre,
+  and turns it round if their edge is on the other side. Until then the trace can be in
+  the wrong place. If it stays wrong, report it.
+- **Auto** waits for a trigger for two screens and 0.3 s, then has the scope take a
+  capture without one. Expect about one capture a second then: most Siglents lose
+  commands sent close together, so the program leaves 50 ms after each.
+- The program switches channel inversion off. On the newer ones (the rows from SDS2000X
+  Plus to SDS7000) it also sets the **memory depth** to 10k or 20k points, so that a
+  screen is quickly fetched, switches sequence mode off and sets the units to volts.
+  Where a model has neither depth, it keeps its own and the program takes every so many
+  points of it.
 
 ## Reporting a scope that does not work
 

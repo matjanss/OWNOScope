@@ -113,9 +113,10 @@ window and the other front ends). Paths below are given in full.
   carries a whole `Setup` in volts at the input, `:CAPTure:NEXT?` a capture; both sides
   of the text are there, the server's half is in `src/scpi.rs`), `mock_scpi/server.rs` the mock SCPI scope (feature `fake`; the app's
   `mock` feature gives `--mock-scpi-scope`, `src/mock_scope.rs`). `scpi_scope.rs` other
-  makes' oscilloscopes over SCPI (runs 73 and 74; Siglent by the old commands and by the
+  makes' oscilloscopes over SCPI (runs 73 to 75; Siglent by the old commands and by the
   new ones, Rigol DS1000Z, Hameg HMO, a `CommandSet` each in `scpi_scope/`, fakes from
-  `tests/data/scopes/`; **none tried on a real scope**; `Scope::untried` has the window
+  `tests/data/scopes/`; **none seen working on a real scope**: two SDS1000X-E stalled
+  with 0.6.4, corrected since ("What the Siglent logs show"); `Scope::untried` has the window
   offer the log); `link/log.rs` the traffic log testers send (`--scpi-log`,
   `src/scpi_log.rs`). An address in a
   connection string (`scpi:…`, VISA) is asked `*IDN?` (`registry::identify`) and the
@@ -418,15 +419,28 @@ saved data or needs a generator upload.
   drops captures whose edge is not in the samples (`make_frame`, `trusted`), so that
   case says nothing about the scope's comparator.
 
+## What the Siglent logs show (two SDS1000X-E, run 75; logs in `tests/data/scopes/`)
+- `TRLV` is multiplied by the probe factor (`ATTN`) and answered with it: it is sent
+  without the factor and read back. With it, the level was off the screen and nothing
+  ever triggered.
+- `ARM` or a second `TRMD SINGLE` while waiting stops the scope, and `SAST?` may then not
+  answer; `TRMD?` does (lab-mcp, on hardware). `FRTR` brought no capture in thousands of
+  tries (the level was off the screen): forcing is `TRMD AUTO`, then `STOP`.
+- `WF?` while still acquiring gives an empty block. Both channels cannot be off.
+- 25 codes a division, 14 divisions across: right in the real samples.
+- Sign of `TRDL` and `:TIMebase:DELay`: the sources disagree; the first triggered
+  captures decide it (`see_delay`). No log has a triggered capture yet.
+
 ## Not yet verified
 - The ARM Linux package on a Raspberry Pi.
 - FreeBSD on a real desktop.
 - USB access on Windows (WinUSB via Zadig). It builds in CI.
 - Video trigger (built as OWON's program sends it; sync-like pulses did not trigger).
-- The SCPI client against a real instrument (LAN or serial); tried only against our own
-  server and the mock SCPI scope (also from a test machine, runs 56 and 57). The
+- The SCPI client against a real instrument from here (owners' logs of 0.6.4 show it
+  working over VXI-11 with two Siglents, and a Rigol over a raw socket); tried here only
+  against our own server and the mock SCPI scope (also from a test machine, runs 56 and 57). The
   window's LAN search against a real instrument.
-- VXI-11 and HiSLIP against a real instrument; tried only against the small servers in
+- HiSLIP against a real instrument, and VXI-11 from here; tried only against the small servers in
   the tests. Finding instruments on a real LAN (mDNS, the VXI-11 broadcast, an LXI
   page): mDNS only against an announcement on this computer, nothing on the LAN here
   answers. The Siglent SDG and JDS6600 as sweep sources (fakes only).
