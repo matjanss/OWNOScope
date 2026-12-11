@@ -16,7 +16,7 @@ param(
     [switch]$All
 )
 
-$ScriptVersion = 3
+$ScriptVersion = 4
 $ErrorActionPreference = 'Continue'
 
 if (-not $Ownoscope) {
@@ -167,7 +167,10 @@ $questionsFor = [ordered]@{
         ':ACQuire:MDEPth?', ':ACQuire:TYPE?', ':TRIGger:STATus?', ':TRIGger:SWEep?',
         ':TRIGger:MODE?', ':TRIGger:EDGe:SOURce?', ':TRIGger:EDGe:LEVel?',
         ':TRIGger:EDGe:SLOPe?', ':WAVeform:SOURce?', ':WAVeform:MODE?',
-        ':WAVeform:FORMat?', ':WAVeform:POINts?', ':WAVeform:PREamble?' )
+        ':WAVeform:FORMat?', ':WAVeform:POINts?', ':WAVeform:PREamble?',
+        ':WAVeform:STARt?', ':WAVeform:STOP?', ':CHANnel1:UNITs?', ':CHANnel1:VERNier?',
+        ':TIMebase:MODE?', ':TIMebase:DELay:ENABle?', ':TRIGger:COUPling?',
+        ':TRIGger:HOLDoff?', ':TRIGger:NREJect?', ':FUNCtion:WRECord:ENABle?' )
     keysight = @(':CHANnel1:DISPlay?', ':CHANnel1:SCALe?', ':CHANnel1:OFFSet?',
         ':CHANnel1:COUPling?', ':CHANnel1:PROBe?', ':CHANnel2:DISPlay?',
         ':CHANnel3:DISPlay?', ':CHANnel4:DISPlay?', ':TIMebase:SCALe?',
@@ -187,7 +190,13 @@ $questionsFor = [ordered]@{
         'CHANnel1:COUPling?', 'CHANnel2:STATe?', 'TIMebase:SCALe?',
         'ACQuire:POINts?', 'ACQuire:SRATe?', 'ACQuire:STATe?', 'TRIGger:A:MODE?',
         'TRIGger:A:SOURce?', 'TRIGger:A:LEVel1?', 'FORMat:DATA?',
-        'CHANnel1:DATA:HEADer?' )
+        'CHANnel1:DATA:HEADer?', 'TIMebase:POSition?', 'TIMebase:REFerence?',
+        'TIMebase:ZOOM:STATe?', 'TIMebase:ROLL:ENABle?', 'PROBe1:SETup:TYPE?',
+        'PROBe1:SETup:ATTenuation?', 'PROBe1:SETup:ATTenuation:MANual?',
+        'CHANnel1:POLarity?', 'CHANnel1:TYPE?', 'CHANnel1:ARIThmetics?',
+        'ACQuire:PEAKdetect?', 'ACQuire:HRESolution?', 'ACQuire:SEGMented:STATe?',
+        'CHANnel1:DATA:POINts?', 'CHANnel1:DATA:YINCrement?', 'CHANnel1:DATA:YORigin?',
+        'SYSTem:ERRor?' )
     lecroy = @('CHDR?', 'SAST?', 'TDIV?', 'TRDL?', 'SARA?', 'MSIZ?', 'TRMD?', 'TRSE?', 'ACQW?',
         'BWL?', 'WFSU?', 'C1:TRA?', 'C2:TRA?', 'C3:TRA?', 'C4:TRA?', 'C1:VDIV?',
         'C1:OFST?', 'C1:CPL?', 'C1:ATTN?', 'C1:INVS?', 'C1:UNIT?', 'C1:SKEW?',
@@ -223,6 +232,7 @@ function Get-Family([string]$Idn) {
 # read, and every changed one is put back at the end, also after Ctrl-C.
 $saved = [ordered]@{}
 $script:runAgain = ''
+$script:round = ''
 $target = ''
 
 function Add-Said([string]$Question) {
@@ -235,6 +245,9 @@ function Invoke-Command2([string]$Command) {
     Add-Line "> $Command"
     $null = Read-Answer $target "$Command`n*OPC?" $false 8
     Start-Sleep -Milliseconds 300
+    # A DS1104Z did not answer this after a trigger level off the screen, and a question
+    # without an answer can leave its LAN port dead until it is switched off.
+    if ($script:round -eq 'rigol') { return }
     foreach ($n in 1..8) {
         $answer = Get-Text $target 'SYSTem:ERRor?'
         if (-not $answer -or $answer -match '^\+?0') { break }
@@ -457,6 +470,55 @@ function Invoke-RigolRound {
     Invoke-Command2 ':SINGle'
     Start-Sleep -Seconds 2
     Add-RigolCapture
+    Add-RigolStates
+}
+
+# The state at once, and a few times as it goes on.
+function Add-States([string]$Question, [string]$Command) {
+    Invoke-Command2 $Command
+    foreach ($n in 1..4) {
+        Add-Said $Question
+        Start-Sleep -Milliseconds 300
+    }
+}
+
+# How it arms and forces: first with the level above the signal, then in it.
+function Add-RigolStates {
+    $state = ':TRIGger:STATus?'
+    Add-Line
+    Add-Line 'states: no trigger comes (offset 0 V, level 4.5 V, the signal 0 to 3 V)'
+    Set-Value ':CHANnel1:OFFSet' '0'
+    Set-Value ':TIMebase:MAIN:OFFSet' '0'
+    Set-Value ':TRIGger:EDGe:SLOPe' 'POSitive'
+    Set-Value ':TRIGger:EDGe:LEVel' '4.5'
+    Add-Said ':TRIGger:EDGe:LEVel?'
+    foreach ($command in ':SINGle', ':TFORce', ':SINGle', ':STOP') { Add-States $state $command }
+    Add-Line
+    Add-Line 'states: the signal triggers'
+    Set-Value ':TRIGger:EDGe:LEVel' '1.5'
+    Add-States $state ':SINGle'
+    Add-Line
+    Add-Line 'a trigger on a hidden channel, and one hidden afterwards'
+    Set-Value ':CHANnel2:DISPlay' '0'
+    Set-Value ':TRIGger:EDGe:SOURce' 'CHANnel2'
+    Add-Said ':TRIGger:EDGe:SOURce?'
+    Set-Value ':CHANnel2:DISPlay' '1'
+    Set-Value ':TRIGger:EDGe:SOURce' 'CHANnel2'
+    Set-Value ':CHANnel2:DISPlay' '0'
+    Add-Said ':TRIGger:EDGe:SOURce?'
+    Set-Value ':TRIGger:EDGe:SOURce' 'CHANnel1'
+    # Shown, so that a trigger that was on it can be put back.
+    Set-Value ':CHANnel2:DISPlay' '1'
+    Add-Line
+    Add-Line 'capture C: 200 ms/div, forced before the screen was filled'
+    Set-Value ':TIMebase:MAIN:SCALe' '0.2'
+    Set-Value ':TRIGger:EDGe:LEVel' '4.5'
+    foreach ($command in ':SINGle', ':TFORce', ':STOP') { Add-States $state $command }
+    Add-Said ':WAVeform:STARt?'
+    Add-Said ':WAVeform:POINts?'
+    Add-RigolCapture
+    Set-Value ':TIMebase:MAIN:SCALe' '0.0005'
+    Set-Value ':TRIGger:EDGe:LEVel' '1.5'
 }
 
 function Add-RohdeCapture {
@@ -467,6 +529,38 @@ function Add-RohdeCapture {
         Add-Said $q
     }
     Add-Block $target 'CHANnel1:DATA?' 90 12000
+}
+
+# What STOP, COMPlete and BREak stand for, and which way the offset counts.
+function Add-RohdeStates {
+    $state = 'ACQuire:STATe?'
+    Add-Line
+    Add-Line 'states: no trigger comes (level 4.5 V, the signal 0 to 3 V)'
+    Set-Value 'TRIGger:A:EDGE:SLOPe' 'POSitive'
+    Set-Value 'TRIGger:A:MODE' 'NORMal'
+    Set-Value 'TRIGger:A:LEVel1' '4.5'
+    Add-Said 'TRIGger:A:LEVel1?'
+    foreach ($command in 'SINGle', '*TRG', 'SINGle', 'ACQuire:STATe BREak', 'SINGle', 'ACQuire:STATe STOP', 'STOP') {
+        Add-States $state $command
+    }
+    Add-Line
+    Add-Line 'states: the signal triggers'
+    Set-Value 'TRIGger:A:LEVel1' '1.5'
+    Add-States $state 'SINGle'
+    Add-Line
+    Add-Line 'capture C: position 0, offset 1 V, delay 0, rising edge'
+    Set-Value 'CHANnel1:OFFSet' '1'
+    Set-Value 'TIMebase:POSition' '0'
+    Invoke-Command2 'SINGle'
+    Start-Sleep -Seconds 2
+    Add-RohdeCapture
+    Add-Line
+    Add-Line 'a trigger on a channel that is off'
+    Set-Value 'CHANnel2:STATe' '0'
+    Set-Value 'TRIGger:A:SOURce' 'CH2'
+    Add-Said 'TRIGger:A:SOURce?'
+    Add-Said 'CHANnel2:STATe?'
+    Set-Value 'TRIGger:A:SOURce' 'CH1'
 }
 
 function Invoke-RohdeRound {
@@ -501,10 +595,12 @@ function Invoke-RohdeRound {
     Invoke-Command2 'SINGle'
     Start-Sleep -Seconds 2
     Add-RohdeCapture
+    Add-RohdeStates
 }
 
 function Invoke-SecondRound([string]$HostName, [string]$Family) {
     $script:target = $HostName
+    $script:round = $Family
     Add-Sub 'second round'
     if ('siglent', 'rigol', 'rohde' -notcontains $Family) { Add-Line 'not written for this make yet'; return }
     Write-Host ''
@@ -518,6 +614,7 @@ function Invoke-SecondRound([string]$HostName, [string]$Family) {
         else { Invoke-RohdeRound }
     } finally {
         Restore-Settings
+        $script:round = ''
         Save-Report
     }
 }

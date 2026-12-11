@@ -11,9 +11,10 @@ it.
 ## Scopes of other makes
 
 > **Experimental.** The drivers are written from the makers' programming guides and from
-> what owners' scopes answered. Two owners of a Siglent SDS1000X-E tried version 0.6.4:
-> it connected and fetched samples, but then stalled. 0.6.5 is corrected from their logs
-> and **has not been tried on a real scope since**. Expect something to be wrong, and do
+> what owners' scopes answered. Three owners tried version 0.6.4. Two Siglents of the
+> SDS1000X-E series connected and gave samples, but then stalled. A Rigol DS1104Z
+> captured for minutes over its raw socket and stalled now and then over VXI-11. 0.6.5 is
+> corrected from their logs and **has not been tried on a real scope since**. Expect something to be wrong, and do
 > not trust a reading before you have compared it with the scope's own screen.
 >
 > **The program overwrites the scope's settings** with its own when it connects. Save
@@ -26,8 +27,8 @@ it.
 | Siglent SDS2000X Plus | SDS2504X Plus | Needs firmware 1.3.5R3 or later |
 | Siglent SDS800X HD | SDS814X HD (no waveform in the report) | |
 | Siglent SDS1000X HD, SDS2000X HD, SDS3000X HD, SDS5000X, SDS6000, SDS7000 | none | By the programming guide only |
-| Rigol DS1000Z and MSO1000Z (DS1104Z, DS1054Z, …) | DS1104Z | A raw socket is on port 5555; VXI-11 works too |
-| Hameg / Rohde & Schwarz HMO (HMO3054, …) | HMO3054 | Which way the trigger position counts is a guess from the manual |
+| Rigol DS1000Z and MSO1000Z (DS1104Z, DS1054Z, …) | DS1104Z (with 0.6.4) | Use the raw socket, port 5555; VXI-11 is slower |
+| Hameg / Rohde & Schwarz HMO (HMO3054, …) | HMO3054 (answers only, no capture) | By the programming guide |
 
 "Heard from" means that an owner sent what the scope answers to questions, or where it
 says so, the log of the program trying to use it. The older Siglents (SDS1000CML+, CNL+,
@@ -60,6 +61,31 @@ A setting the driver has not got is named in the status; choose another and it g
   screen is quickly fetched, switches sequence mode off and sets the units to volts.
   Where a model has neither depth, it keeps its own and the program takes every so many
   points of it.
+
+### Rigol
+
+- **Raw socket, port 5555**: the program picks it when you search the LAN or type the
+  scope's address alone. An address saved before as `scpi:vxi11:…` stays VXI-11: choose
+  the scope anew. After a stall over VXI-11 the program opens a new connection and goes on.
+- **If the scope stops answering on the network** altogether, switch it off and on:
+  owners report that its LAN port can hang. Do not let two programs use it at a time.
+- **Probe factor**: as for the Siglents above.
+- **Trigger level and position of a channel** stay within what the scope has: the level
+  within 5 divisions of the screen's centre, the position within ±2 V below 500 mV/div
+  and ±100 V from there up (at the input). A value beyond that moves to the limit.
+- A capture takes about half a second with two channels on.
+- The program switches channel inversion, the delayed sweep and waveform recording off,
+  and sets the units of CH1 and CH2 to volts.
+
+### Hameg and Rohde & Schwarz HMO
+
+- **Probe factor**: the program sets the factor typed in on the scope to 1, and takes out
+  that of a probe the scope recognises. Set the channel's **Probe** here to your probe's.
+- Position limits: ±1 V up to 50 mV/div, ±20 V above (at the input).
+- The program switches off the zoom, roll mode, segmented memory, averaging, envelope,
+  peak detect, high resolution and inversion.
+- The manuals leave open which way the trigger position and the offset count. The
+  program reads that from the first capture and corrects itself.
 
 ## Reporting a scope that does not work
 

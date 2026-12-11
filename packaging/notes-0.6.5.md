@@ -1,12 +1,14 @@
 ## ⚠️ Pre-alpha for owners of LAN scopes
 
-0.6.5 is a **development release**, for owners of Siglent oscilloscopes. Two of you tried 0.6.4 on an SDS1104X-E and an SDS1204X-E and sent logs. Thank you: they showed why it stalled. This version is corrected from them, but **has not been tried on a real scope since**. Compare readings with the scope's own screen before you trust them.
+0.6.5 is a **development release**, for owners of Siglent, Rigol DS1000Z and Hameg HMO oscilloscopes. Three of you tried 0.6.4, on a Siglent SDS1104X-E, an SDS1204X-E and a Rigol DS1104Z, and sent logs. Thank you: they showed why it stalled. This version is corrected from them, but **has not been tried on a real scope since**. Compare readings with the scope's own screen before you trust them.
 
 **The program overwrites the scope's settings** when it connects. Save your setup on the scope first.
 
 For the VDS1022 nothing has changed since 0.6.4.
 
 ## What was wrong, and what changed
+
+### Siglent
 - The trigger level was ten times too high with a 10X probe factor, so nothing triggered, and the program kept forcing the scope until it stalled. The level is now checked after it is set, and forcing is limited.
 - A capture that comes back empty is tried again instead of ending the connection.
 - Switching both channels off, which the scopes do not allow, leaves one on.
@@ -15,11 +17,21 @@ For the VDS1022 nothing has changed since 0.6.4.
 - SDS2000X Plus: firmware 1.3.5R3 or later is needed, and the program says so.
 - Also accepted now, by the programming guide only: SDS1000X, X+, X-C, X-U and SDS2000X-E.
 
-The Rigol and Hameg drivers share some of these corrections; their own commands are as in 0.6.4.
+### Rigol DS1000Z
+- The log shows the readings right: volts, time, trigger level and the trigger's place. Over the raw socket 0.6.4 captured without a fault.
+- The stalls came over VXI-11, mostly after a trigger level beyond the screen. The level now stays within what the scope takes. The program also uses the raw socket (port 5555) when the scope offers it, and gets going again by itself after a stall. **If you saved the scope in 0.6.4, choose it anew**: a saved VXI-11 address stays as it is.
+- A trigger on a channel that is switched off works.
+- A capture is no longer shown twice when the scope missed the command to take a new one.
+
+### Hameg HMO
+No Hameg has captured with this program yet, as far as we know. From the manuals:
+- It waits until a capture is complete, not merely stopping.
+- Averaging, peak detect, segmented memory, zoom and roll mode are switched off, as they change what is sent.
+- It finds out from the first capture which way the trigger position and the offset count.
 
 ## How you can help
 1. On the scope, put CH1's probe on the probe compensation output.
-2. In the program: **Settings → Scope connection → Scope only**, then **Search the LAN** or type the scope's address. Set CH1's **Probe** to the same factor as on the scope.
+2. In the program: **Settings → Scope connection → Scope only**, then **Search the LAN** or type the scope's address. Set CH1's **Probe** to the same factor as on the scope (on a Hameg: your probe's).
 3. When asked whether to log the scope's traffic, choose **Log it**.
 4. Let it capture for a minute. Move the trigger level and the trigger position, try Normal and Single, and compare with the scope's screen.
 5. Open an issue with the log, your model and firmware, and what you saw. The log holds the serial number and network address: remove them if you would rather not send them.
