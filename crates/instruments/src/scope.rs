@@ -183,6 +183,10 @@ pub trait Scope: Send {
     /// stopped, or chose Auto, before it came.
     fn cancel_force(&mut self);
     fn stop(&mut self) -> Result<()>;
+    /// The program's driver for it has not been tried on a real one.
+    fn untried(&self) -> bool {
+        false
+    }
     /// What the scope can do besides capturing, where it has it.
     fn calibration(&mut self) -> Option<&mut dyn Calibration> {
         None

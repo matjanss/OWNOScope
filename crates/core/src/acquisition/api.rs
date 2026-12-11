@@ -833,6 +833,10 @@ impl Core {
     }
 
     /// The connected scope uses the user's own calibration.
+    pub fn untried_driver(&self) -> bool {
+        self.shared.untried.load(Ordering::Relaxed)
+    }
+
     pub fn own_calibration(&self) -> bool {
         self.shared.own_calibration.load(Ordering::Relaxed)
     }

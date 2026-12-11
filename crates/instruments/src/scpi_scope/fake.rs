@@ -127,7 +127,10 @@ fn each_make_claims_its_own() {
     assert_eq!(of("RIGOL TECHNOLOGIES", "DS1104Z"), Some(Family::Rigol));
     assert_eq!(of("RIGOL TECHNOLOGIES", "DS1054Z"), Some(Family::Rigol));
     assert_eq!(of("HAMEG", "HMO3054"), Some(Family::Hameg));
-    assert_eq!(of("Siglent Technologies", "SDS2504X Plus"), None);
-    assert_eq!(of("Siglent Technologies", "SDS814X HD"), None);
+    for model in ["SDS2504X Plus", "SDS814X HD", "SDS1204X HD", "SDS2354X HD", "SDS5104X", "SDS6104 H12 Pro"] {
+        assert_eq!(of("Siglent Technologies", model), Some(Family::SiglentNew), "{model}");
+    }
+    assert_eq!(of("Siglent Technologies", "SDS2104X"), Some(Family::SiglentOld));
+    assert_eq!(of("Siglent Technologies", "SDS1104CML+"), None);
     assert_eq!(of("RIGOL TECHNOLOGIES", "DS2072A"), None);
 }

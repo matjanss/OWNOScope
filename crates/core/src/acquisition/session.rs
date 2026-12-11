@@ -425,6 +425,7 @@ impl Session {
                 *self.shared.device.lock().unwrap() = Some(name);
                 let own = scope.calibration().is_some_and(|c| c.own_values());
                 self.shared.own_calibration.store(own, Ordering::Relaxed);
+                self.shared.untried.store(scope.untried(), Ordering::Relaxed);
                 self.opening.opened = Some(self.clock.now());
                 (self.scope, self.kind) = (Some(scope), SourceKind::Scope);
                 self.need_firmware = None;

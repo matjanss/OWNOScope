@@ -3487,3 +3487,21 @@ Mitschreiben, was mit Netzwerkgeräten gesprochen wird
 
 To report a scope that does not work: send the file with the report. It holds the scope's serial number and network address.
 Um ein Oszilloskop zu melden, das nicht funktioniert: die Datei mit der Meldung schicken. Sie enthält Seriennummer und Netzwerkadresse des Oszilloskops.
+
+Log this scope's traffic?
+Den Verkehr mit diesem Oszilloskop mitschreiben?
+
+The driver for this scope has not been tried on a real one, so something may be wrong. A log of what is said to the scope shows what, if you report it.
+Der Treiber für dieses Oszilloskop wurde noch an keinem echten erprobt, es kann also etwas nicht stimmen. Ein Protokoll dessen, was mit dem Oszilloskop gesprochen wird, zeigt was, wenn Sie es melden.
+
+The log is a file on this computer; nothing is sent anywhere. It holds the scope's serial number and network address.
+Das Protokoll ist eine Datei auf diesem Rechner; nichts wird verschickt. Es enthält Seriennummer und Netzwerkadresse des Oszilloskops.
+
+You can change this later under Settings → Scope connection.
+Später lässt sich das unter Einstellungen → Oszilloskop-Verbindung ändern.
+
+Log it
+Mitschreiben
+
+Do not log
+Nicht mitschreiben

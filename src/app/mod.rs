@@ -52,6 +52,7 @@ mod jitter_breakdown;
 mod jitter_window;
 mod keys;
 mod layout;
+mod log_question;
 mod logger_window;
 mod mask_window;
 mod panes;
@@ -154,6 +155,8 @@ pub struct Saved {
     keep_screen_on: bool,
     /// Write what is said to network instruments to a file (`scpi_log`).
     scpi_log: bool,
+    /// The question about that log, for an untried driver, has been answered.
+    scpi_log_asked: bool,
     /// Auto set takes small spiky traces beside a much larger signal for crosstalk.
     ignore_crosstalk: bool,
     /// Run from Stop in the window sets the trigger mode to Auto.
@@ -351,6 +354,7 @@ impl Default for Saved {
             dark_screen: true,
             keep_screen_on: true,
             scpi_log: false,
+            scpi_log_asked: false,
             ignore_crosstalk: true,
             run_in_auto: true,
             identify_with_auto_set: false,
@@ -686,6 +690,10 @@ pub struct OscApp {
     download: Option<mpsc::Receiver<Result<PathBuf, String>>>,
     download_error: Option<String>,
     updates: update_notice::Updates,
+    /// The log question was closed without an answer: ask again at the next start.
+    log_question_later: bool,
+    /// A picture of that question (`OWNOSCOPE_DIALOG=log`).
+    dialog_log: bool,
     fps: f64,
     /// The status pill's text width, kept for the source it was measured for.
     pill_width: (String, f32),
@@ -962,6 +970,8 @@ impl OscApp {
                 };
                 app.pretend_status = Some(Status::NeedFirmware(request));
             }
+            // The question about the log of an untried driver.
+            app.dialog_log = std::env::var("OWNOSCOPE_DIALOG").as_deref() == Ok("log");
         }
         if let Some(path) = open {
             app.open_file(&path);
@@ -1039,6 +1049,8 @@ impl OscApp {
             download: None,
             download_error: None,
             updates: Default::default(),
+            log_question_later: false,
+            dialog_log: false,
             fps: 0.0,
             pill_width: (String::new(), 0.0),
             capture_every: 0.0,
@@ -1567,6 +1579,7 @@ impl OscApp {
         self.settings_window(&ctx);
         self.firmware_dialog(&ctx);
         self.update_notice(&ctx);
+        self.log_question(&ctx);
         self.calibration_dialog(&ctx);
         self.selftest_dialog(&ctx);
         self.sync_soft();
