@@ -18,7 +18,7 @@ driver, Toronto's muon script. **No real scope has been tried since.**
 - [x] The new set: arming, forcing, 16-bit samples on HD models, depth 10k or 20k, the X
       Plus from firmware 1.3.5R3; which models speak which set
 - [x] `tools/lanscope` version 3: states around arming and forcing, level, channels (the
-      PowerShell one not run)
+      PowerShell one tried with PowerShell 7 on Linux)
 - [x] Manual, test plan, version 0.6.5 (not published yet)
 
 ## Run 74: the newer Siglents and the pre-alpha, release 0.6.4 (2026-12-11)

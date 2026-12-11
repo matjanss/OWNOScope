@@ -108,8 +108,8 @@ Rigol's) are in `~/.cache/ownoscope-manuals/`, the testers' logs in
 `~/Downloads/scpi logs/` (`scpi-log-0.txt` is the Rigol's).
 - [ ] Publish 0.6.5 as a pre-release (at the user's word): tag `v0.6.5`, then the notes in
       [packaging/notes-0.6.5.md](packaging/notes-0.6.5.md); remove that file afterwards
-- [ ] Run `scope-info.ps1` version 3 under PowerShell against a pretend scope, or have an
-      owner with Windows try it: not run at all
+- [x] `scope-info.ps1` version 3 run against a pretend SDS1104X-E and SDS2504X Plus
+      (PowerShell 7 on Linux, not Windows' 5.1)
 
 ### After the pre-alpha, as reports and logs come in
 - [x] Second round in the scripts (`--signal`, `-Signal`), tried against a pretend scope

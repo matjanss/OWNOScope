@@ -404,8 +404,8 @@ with a scope we do not have runs to gather what a driver needs into a text file:
 search, `*IDN?` over each transport, and the answers to queries of the larger makers'
 command sets. They need only release 0.6.2 and the system's tools; see
 [their README](../tools/lanscope/README.md). Their third round (version 3) was run
-against a pretend SDS1104X-E with the shell script only; the PowerShell one of that
-version has not been run.
+against a pretend SDS1104X-E and SDS2504X Plus, both scripts sending the same (PowerShell
+7 on Linux, not Windows' 5.1).
 
 ## The core's API
 

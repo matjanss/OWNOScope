@@ -24,7 +24,7 @@ The Rigol and Hameg drivers share some of these corrections; their own commands 
 4. Let it capture for a minute. Move the trigger level and the trigger position, try Normal and Single, and compare with the scope's screen.
 5. Open an issue with the log, your model and firmware, and what you saw. The log holds the serial number and network address: remove them if you would rather not send them.
 
-If you have ten minutes more, the script in [tools/lanscope](https://github.com/matjanss/OWNOScope/tree/v0.6.5/tools/lanscope) with `--signal` (Windows: `-Signal`) asks the scope what we still have to guess. The Windows version of this round has not been run yet; if it stops with an error, send that too.
+If you have ten minutes more, the script in [tools/lanscope](https://github.com/matjanss/OWNOScope/tree/v0.6.5/tools/lanscope) with `--signal` (Windows: `-Signal`) asks the scope what we still have to guess. The Windows version has been tried with PowerShell 7 only, not the 5.1 that comes with Windows; if it stops with an error, send that too.
 
 ## Installing
 Download the package for your system from this page (macOS on Apple silicon, Linux x86-64 and ARM, Windows, FreeBSD). As this is a pre-release, the one-line install script of the latest release does not fetch it.

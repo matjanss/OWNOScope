@@ -86,8 +86,8 @@ before.
 | `--all` | `-All` | ask every maker's questions, whatever the instrument says it is (slow) |
 
 The questions of the first round have been answered by six owners' scopes (Siglent, Rigol,
-Hameg); the second round by none yet. Version 3 of the Windows script has not been run at
-all: if it stops with an error, send that too. An instrument that is not a scope (a generator, a meter) is asked too and
+Hameg); the second round by none yet. The Windows script
+was tried with PowerShell 7 on Linux, not with the 5.1 that comes with Windows: if it stops with an error, send that too. An instrument that is not a scope (a generator, a meter) is asked too and
 leaves most of them unanswered.
 
 ## What is in the report
