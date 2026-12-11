@@ -53,6 +53,18 @@ or on Windows
 
 It waits for Enter before it touches anything.
 
+Before you start it:
+
+- **Save your setup** on the scope (its Save / Recall menu), so that you can recall it
+  afterwards. The script puts settings back itself, but it has never run on a real
+  instrument, and a lost connection or a closed window stops it from doing so.
+- **Save any trace you want to keep.** New captures replace what is on the screen, also
+  when the scope was stopped, and that is not put back.
+
+It changes CH1 (on, DC, 1 V/div, probe factor 10X on Siglent and Rigol, offset), the
+timebase and delay, an edge trigger on CH1, and how samples are sent. CH2 to CH4 are not
+set, but the timebase and trigger are theirs too.
+
 ## Options
 
 | Linux | Windows | |
