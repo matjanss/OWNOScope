@@ -70,10 +70,9 @@ a bare address under a maker's own interface); the X-E has no LXI page and Sigle
 newer ones list `inst0::SOCKET`; the X Plus answers `TDIV?` without the `TDIV` in front;
 the X-E logs an error for `*OPT?`. None holds waveform samples.
 
-- [ ] Second round in `scope-info.ps1` (`-Signal`): written 2026-12-11 but not committed,
-      as it has not been run in PowerShell (Claude was not permitted to). `scope-info.sh
-      --signal` is done and tried against a pretend scope only
-- [ ] Read the reports: a table of make, model, firmware, open ports, transports that
+- [x] Second round in the scripts (`--signal`, `-Signal`), tried against a pretend scope
+      only (PowerShell 7 on Linux, not Windows' 5.1)
+- [ ] Ask the owners to run it, and read what comes back
       answered and command set; fetch each maker's programming guide; fix what the
       scripts got wrong (the PowerShell one has never been run)
 - [ ] Fix what real instruments show up in the SCPI client, VXI-11, HiSLIP and the LAN

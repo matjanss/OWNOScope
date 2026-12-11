@@ -36,7 +36,7 @@ Put your scope's address in place of `192.168.1.50`. Without an address the scri
 searches the network, and many scopes do not announce themselves. It takes a few
 minutes: each question the scope does not know is waited for.
 
-## Second round: a known signal (Linux)
+## Second round: a known signal
 
 This one **changes settings**, and puts back every one it changed, also when stopped with
 Ctrl-C. A setting whose value it cannot read is left alone. Written for Siglent, Rigol
@@ -46,6 +46,10 @@ Connect CH1's probe, switched to 10X, to the scope's probe compensation output (
 Hameg, also set CH1's probe factor to 10X), then:
 
     bash scope-info.sh --signal 192.168.1.50
+
+or on Windows
+
+    powershell -ExecutionPolicy Bypass -File .\scope-info.ps1 -Signal 192.168.1.50
 
 It waits for Enter before it touches anything.
 
@@ -57,7 +61,7 @@ It waits for Enter before it touches anything.
 | `--out FILE` | `-Out FILE` | the report's name (default `scope-info-<date>-<time>.txt`) |
 | `--waveform` | `-Waveform` | also fetch CH1's samples; run this once too, with a signal on CH1 |
 | `--sweep` | `-Sweep` | also try ports 111, 5025, 5555, 4000 and 3000 of every address in this computer's /24 networks; only on your own network or with its owner's permission |
-| `--signal` | not yet | the second round above |
+| `--signal` | `-Signal` | the second round above |
 | `--all` | `-All` | ask every maker's questions, whatever the instrument says it is (slow) |
 
 Only the Siglent has been the aim so far; none of the questions has been tried on a real

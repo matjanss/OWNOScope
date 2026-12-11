@@ -1,5 +1,6 @@
 # Gathers information on oscilloscopes (and other SCPI instruments) on the LAN into one
-# text file, for writing a driver. It only asks questions: no setting is changed.
+# text file, for writing a driver. It only asks questions, except with -Signal, which
+# changes settings and puts them back.
 # See README.md next to this file. For Windows PowerShell 5.1 and PowerShell 7.
 # Keep this file ASCII: Windows PowerShell reads it as the system's code page.
 #
@@ -11,10 +12,11 @@ param(
     [string]$Out = '',
     [switch]$Sweep,
     [switch]$Waveform,
+    [switch]$Signal,
     [switch]$All
 )
 
-$ScriptVersion = 1
+$ScriptVersion = 2
 $ErrorActionPreference = 'Continue'
 
 if (-not $Ownoscope) {
@@ -216,6 +218,224 @@ function Get-Family([string]$Idn) {
     return 'unknown'
 }
 
+# --- The second round (-Signal) ----------------------------------------------------
+# The only part that sets anything. A setting is changed only after its value was
+# read, and every changed one is put back at the end, also after Ctrl-C.
+$saved = [ordered]@{}
+$script:runAgain = ''
+$target = ''
+
+function Add-Said([string]$Question) {
+    $answer = Get-Text $target $Question
+    Add-Line "$Question -> $(if ($answer) { $answer } else { '(no answer)' })"
+}
+
+# A command that is not a question; waited for with *OPC? on the same connection.
+function Invoke-Command2([string]$Command) {
+    Add-Line "> $Command"
+    $null = Read-Answer $target "$Command`n*OPC?" $false 8
+    Start-Sleep -Milliseconds 300
+    foreach ($n in 1..8) {
+        $answer = Get-Text $target 'SYSTem:ERRor?'
+        if (-not $answer -or $answer -match '^\+?0') { break }
+        Add-Line "    error: $answer"
+    }
+}
+
+function Set-Value([string]$Header, [string]$Value) {
+    if (-not $saved.Contains($Header)) {
+        $original = Get-Text $target "${Header}?"
+        Add-Line "was: ${Header}? -> $(if ($original) { $original } else { '(no answer)' })"
+        if (-not $original) {
+            Add-Line '    not changed: its value could not be read'
+            return
+        }
+        # Some answers are the whole command, others only the value.
+        if (-not $original.StartsWith("$Header ")) { $original = "$Header $original" }
+        $saved[$Header] = $original
+    }
+    Invoke-Command2 "$Header $Value"
+}
+
+function Restore-Settings {
+    if ($saved.Count -eq 0 -and -not $script:runAgain) { return }
+    Write-Host '... putting the settings back'
+    Add-Line
+    Add-Line '[settings put back]'
+    foreach ($command in @($saved.Values)) { Invoke-Command2 $command }
+    if ($script:runAgain) { Invoke-Command2 $script:runAgain }
+    $saved.Clear()
+    $script:runAgain = ''
+}
+
+# Every n-th sample, so that about 1400 cover the whole record.
+function Get-Every([string]$Answer) {
+    if (($Answer -split ' ')[-1] -notmatch '^([0-9.eE+-]+)\s*([kKM]?)') { return 1 }
+    $count = [double]::Parse($Matches[1], [Globalization.CultureInfo]::InvariantCulture)
+    if ($Matches[2] -ceq 'M') { $count *= 1000000 } elseif ($Matches[2]) { $count *= 1000 }
+    return [int][Math]::Max(1, [Math]::Floor($count / 1400))
+}
+
+function Add-SiglentCapture([bool]$New) {
+    foreach ($q in 'SAST?', 'C1:ATTN?', 'C1:VDIV?', 'C1:OFST?', 'TDIV?', 'TRDL?', 'C1:TRLV?', 'C1:TRSL?', 'SARA?', 'SANU? C1') {
+        Add-Said $q
+    }
+    $every = Get-Every (Get-Text $target 'SANU? C1')
+    Add-Block $target 'C1:WF? DESC' 20 400
+    Set-Value 'WFSU' "SP,$every,NP,1400,FP,0"
+    Add-Said 'WFSU?'
+    Add-Block $target 'C1:WF? DAT2' 90 12000
+    if ($New) {
+        Set-Value ':WAVeform:SOURce' 'C1'
+        Set-Value ':WAVeform:STARt' '0'
+        Set-Value ':WAVeform:INTerval' "$every"
+        Set-Value ':WAVeform:POINt' '1400'
+        Add-Block $target ':WAVeform:PREamble?' 20 400
+        Add-Block $target ':WAVeform:DATA?' 90 12000
+    }
+}
+
+function Invoke-SiglentRound {
+    $new = [bool](Get-Text $target ':ACQuire:SRATe?')
+    Set-Value 'C1:TRA' 'ON'
+    Set-Value 'C1:ATTN' '10'
+    Set-Value 'C1:VDIV' '1.3V'
+    Add-Said 'C1:VDIV?'
+    Set-Value 'C1:VDIV' '1V'
+    Set-Value 'C1:OFST' '-1V'
+    Set-Value 'C1:CPL' 'D1M'
+    Set-Value 'TDIV' '300US'
+    Add-Said 'TDIV?'
+    Set-Value 'TDIV' '500US'
+    Set-Value 'TRDL' '0S'
+    Set-Value 'TRSE' 'EDGE,SR,C1,HT,OFF'
+    Set-Value 'C1:TRLV' '1.5V'
+    Set-Value 'C1:TRSL' 'POS'
+    Set-Value 'TRMD' 'AUTO'
+    Start-Sleep -Seconds 2
+    Add-Line
+    Add-Line 'capture A: running, offset -1 V, delay 0'
+    Add-SiglentCapture $new
+    Add-Line
+    Add-Line 'capture B: single, offset 0 V, delay 1 ms, falling edge'
+    Set-Value 'C1:OFST' '0V'
+    Set-Value 'TRDL' '1MS'
+    Set-Value 'C1:TRSL' 'NEG'
+    Set-Value 'TRMD' 'SINGLE'
+    Invoke-Command2 'ARM'
+    Start-Sleep -Seconds 2
+    Add-SiglentCapture $new
+}
+
+function Add-RigolCapture {
+    foreach ($q in ':TRIGger:STATus?', ':CHANnel1:SCALe?', ':CHANnel1:OFFSet?', ':TIMebase:MAIN:SCALe?',
+        ':TIMebase:MAIN:OFFSet?', ':TRIGger:EDGe:LEVel?', ':ACQuire:SRATe?', ':ACQuire:MDEPth?') {
+        Add-Said $q
+    }
+    Add-Block $target ':WAVeform:PREamble?' 20 400
+    Add-Block $target ':WAVeform:DATA?' 90 12000
+}
+
+function Invoke-RigolRound {
+    $status = Get-Text $target ':TRIGger:STATus?'
+    if ($status) { $script:runAgain = $(if ($status -eq 'STOP') { ':STOP' } else { ':RUN' }) }
+    Set-Value ':CHANnel1:DISPlay' '1'
+    Set-Value ':CHANnel1:PROBe' '10'
+    Set-Value ':CHANnel1:SCALe' '1.3'
+    Add-Said ':CHANnel1:SCALe?'
+    Set-Value ':CHANnel1:SCALe' '1'
+    Set-Value ':CHANnel1:OFFSet' '-1'
+    Set-Value ':CHANnel1:COUPling' 'DC'
+    Set-Value ':TIMebase:MAIN:SCALe' '0.0003'
+    Add-Said ':TIMebase:MAIN:SCALe?'
+    Set-Value ':TIMebase:MAIN:SCALe' '0.0005'
+    Set-Value ':TIMebase:MAIN:OFFSet' '0'
+    Set-Value ':TRIGger:MODE' 'EDGE'
+    Set-Value ':TRIGger:EDGe:SOURce' 'CHANnel1'
+    Set-Value ':TRIGger:EDGe:LEVel' '1.5'
+    Set-Value ':TRIGger:EDGe:SLOPe' 'POSitive'
+    Set-Value ':TRIGger:SWEep' 'AUTO'
+    Set-Value ':WAVeform:SOURce' 'CHANnel1'
+    Set-Value ':WAVeform:MODE' 'NORMal'
+    Set-Value ':WAVeform:FORMat' 'BYTE'
+    Invoke-Command2 ':RUN'
+    Start-Sleep -Seconds 2
+    Add-Line
+    Add-Line 'capture A: running, offset -1 V, delay 0'
+    Add-RigolCapture
+    Add-Line
+    Add-Line 'capture B: single, offset 0 V, delay 1 ms, falling edge'
+    Set-Value ':CHANnel1:OFFSet' '0'
+    Set-Value ':TIMebase:MAIN:OFFSet' '0.001'
+    Set-Value ':TRIGger:EDGe:SLOPe' 'NEGative'
+    Invoke-Command2 ':SINGle'
+    Start-Sleep -Seconds 2
+    Add-RigolCapture
+}
+
+function Add-RohdeCapture {
+    foreach ($q in 'ACQuire:STATe?', 'CHANnel1:SCALe?', 'CHANnel1:OFFSet?', 'CHANnel1:POSition?', 'TIMebase:SCALe?',
+        'TIMebase:POSition?', 'TRIGger:A:LEVel1?', 'ACQuire:SRATe?', 'CHANnel1:DATA:HEADer?',
+        'CHANnel1:DATA:XORigin?', 'CHANnel1:DATA:XINCrement?', 'CHANnel1:DATA:YORigin?',
+        'CHANnel1:DATA:YINCrement?', 'CHANnel1:DATA:YRESolution?') {
+        Add-Said $q
+    }
+    Add-Block $target 'CHANnel1:DATA?' 90 12000
+}
+
+function Invoke-RohdeRound {
+    $state = Get-Text $target 'ACQuire:STATe?'
+    if ($state) { $script:runAgain = $(if ($state -match '^(STOP|COMP|BRE)') { 'STOP' } else { 'RUN' }) }
+    Set-Value 'CHANnel1:STATe' '1'
+    Set-Value 'CHANnel1:SCALe' '1.3'
+    Add-Said 'CHANnel1:SCALe?'
+    Set-Value 'CHANnel1:SCALe' '1'
+    Set-Value 'CHANnel1:OFFSet' '0'
+    Set-Value 'CHANnel1:POSition' '-1'
+    Set-Value 'CHANnel1:COUPling' 'DCLimit'
+    Set-Value 'TIMebase:SCALe' '3E-4'
+    Add-Said 'TIMebase:SCALe?'
+    Set-Value 'TIMebase:SCALe' '5E-4'
+    Set-Value 'TIMebase:POSition' '0'
+    Set-Value 'TRIGger:A:SOURce' 'CH1'
+    Set-Value 'TRIGger:A:LEVel1' '1.5'
+    Set-Value 'TRIGger:A:EDGE:SLOPe' 'POSitive'
+    Set-Value 'TRIGger:A:MODE' 'AUTO'
+    Set-Value 'FORMat:DATA' 'UINT,8'
+    Invoke-Command2 'RUN'
+    Start-Sleep -Seconds 2
+    Add-Line
+    Add-Line 'capture A: running, position -1 div, delay 0'
+    Add-RohdeCapture
+    Add-Line
+    Add-Line 'capture B: single, position 0, delay 1 ms, falling edge'
+    Set-Value 'CHANnel1:POSition' '0'
+    Set-Value 'TIMebase:POSition' '1E-3'
+    Set-Value 'TRIGger:A:EDGE:SLOPe' 'NEGative'
+    Invoke-Command2 'SINGle'
+    Start-Sleep -Seconds 2
+    Add-RohdeCapture
+}
+
+function Invoke-SecondRound([string]$HostName, [string]$Family) {
+    $script:target = $HostName
+    Add-Sub 'second round'
+    if ('siglent', 'rigol', 'rohde' -notcontains $Family) { Add-Line 'not written for this make yet'; return }
+    Write-Host ''
+    Write-Host "Second round on ${HostName}: it changes settings and puts them back at the end."
+    Write-Host "Connect CH1's probe, switched to 10X, to the probe compensation output."
+    if ($Family -eq 'rohde') { Write-Host "Set CH1's probe factor on the scope to 10X too (this script cannot)." }
+    $null = Read-Host 'Press Enter when ready, or Ctrl-C to stop'
+    try {
+        if ($Family -eq 'siglent') { Invoke-SiglentRound }
+        elseif ($Family -eq 'rigol') { Invoke-RigolRound }
+        else { Invoke-RohdeRound }
+    } finally {
+        Restore-Settings
+        Save-Report
+    }
+}
+
 Add-Line 'OWNO Scope: instruments on the LAN, report format 1'
 Add-Line "script: scope-info.ps1 $ScriptVersion"
 Add-Line ('date: {0:yyyy-MM-dd HH:mm:ss} UTC' -f [DateTime]::UtcNow)
@@ -357,6 +577,7 @@ foreach ($instrument in $hosts) {
             if ($question -match 'DESC$|PREamble\?$') { Add-Block $instrument $question 20 400 }
             else { Add-Block $instrument $question 90 4096 }
         }
+        if ($Signal -and $idn) { Invoke-SecondRound $instrument $family }
     } elseif ($Ownoscope -and $idn) {
         Add-Line 'no raw socket answered: over VXI-11 with ownoscope'
         foreach ($question in $questions) {
