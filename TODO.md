@@ -16,7 +16,7 @@ phase 6, then auto ranging, long records, auto-identify, the jitter breakdown, t
 decoded log and the trigger hunt). The interface was tidied in runs 68 to 72. Next:
 **other scopes over the LAN** (the
 pre-alpha of runs 73 and 74 is out, and run 75 corrected the Siglent drivers from the
-testers' logs: 0.6.5 is to be published; **next is run 76, the Rigol and Hameg drivers**
+testers' logs: 0.6.5 waits to be published with the next run or two; **next is run 76, the Rigol and Hameg drivers**
 (user, 2026-12-12); then further makes, then the rest of phase 7 of the architecture,
 runs 77 to 80).
 The Backlog's other items can go between them; the user picks.
@@ -107,8 +107,10 @@ Done (2026-12-11, [DONE.md](DONE.md)), version 0.6.5. Facts for later runs are i
 CLAUDE.md, "What the Siglent logs show". The guides used (Siglent EN02E, EN11D, EN11G,
 Rigol's) are in `~/.cache/ownoscope-manuals/`, the testers' logs in
 `~/Downloads/scpi logs/` (`scpi-log-0.txt` is the Rigol's).
-- [ ] Publish 0.6.5 as a pre-release (at the user's word): tag `v0.6.5`, then the notes in
-      [packaging/notes-0.6.5.md](packaging/notes-0.6.5.md); remove that file afterwards
+- [ ] Publish 0.6.5 as a pre-release **after run 76 or 77, at the user's word** (user,
+      2026-12-12): tag `v0.6.5`, then the notes in
+      [packaging/notes-0.6.5.md](packaging/notes-0.6.5.md), which each run until then
+      adds to; remove that file afterwards
 - [x] `scope-info.ps1` version 3 run against a pretend SDS1104X-E and SDS2504X Plus
       (PowerShell 7 on Linux, not Windows' 5.1)
 
@@ -147,7 +149,7 @@ Hameg (a report only, no log: what is changed stays untried):
 
 Both:
 - [ ] Further questions for their owners in `tools/lanscope`; manual, `docs/about.md`,
-      TESTPLAN.md; a development release
+      TESTPLAN.md; the notes of 0.6.5 (no new version number)
 
 ### After the pre-alpha, as reports and logs come in
 - [x] Second round in the scripts (`--signal`, `-Signal`), tried against a pretend scope
