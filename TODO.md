@@ -16,8 +16,9 @@ phase 6, then auto ranging, long records, auto-identify, the jitter breakdown, t
 decoded log and the trigger hunt). The interface was tidied in runs 68 to 72. Next:
 **other scopes over the LAN** (the
 pre-alpha of runs 73 and 74 is out, and run 75 corrected the Siglent drivers from the
-testers' logs: 0.6.5 is to be published; then further makes, then the rest of phase 7 of
-the architecture, runs 76 to 79).
+testers' logs: 0.6.5 is to be published; **next is run 76, the Rigol and Hameg drivers**
+(user, 2026-12-12); then further makes, then the rest of phase 7 of the architecture,
+runs 77 to 80).
 The Backlog's other items can go between them; the user picks.
 
 **Discuss a run's items with the user before starting it** (user, 2026-12-04): "do the
@@ -111,6 +112,43 @@ Rigol's) are in `~/.cache/ownoscope-manuals/`, the testers' logs in
 - [x] `scope-info.ps1` version 3 run against a pretend SDS1104X-E and SDS2504X Plus
       (PowerShell 7 on Linux, not Windows' 5.1)
 
+### Run 76: the Rigol DS1000Z and Hameg HMO drivers
+**Next up** (user, 2026-12-12), done as run 75 was: every source read, for facts only.
+Already there from run 75's shared loop (`scpi_scope.rs`): forcing at most three times,
+then arming anew; timeouts and empty blocks tried again.
+
+What is known of the Rigol (`~/Downloads/scpi logs/scpi-log-0.txt`, DS1104Z fw
+00.04.04.SP3, raw socket 5555 and VXI-11; the guide is in `~/.cache/ownoscope-manuals/`):
+- Over the raw socket the capture cycle (`:SINGle`, `:TRIGger:STATus?` RUN then WAIT,
+  `:TFORce`, 1,200 screen points a channel) worked without a fault
+- Over VXI-11 five 5 s timeouts, each on the question right after `*OPC?` (`SYST:ERR?`)
+  or `:TFORce` (`:TRIGger:STATus?`), then a reconnect. Users: VXI-11 is far slower
+- GPIB-MCP issue 186 (DS1104Z fw SP2, VXI-11): a read that times out can leave the link
+  dead; a new link then answers one question late (a stale reply) until a device clear;
+  do not resend the command
+- The guide: RAW reads only after `:STOP`, at most 250,000 bytes a transfer. The necobit
+  project: an out-of-range `:WAV:STAR` hangs SP3 until a power cycle
+
+Rigol:
+- [ ] The log, anonymized, into `tests/data/scopes/`; volts, time and trigger place
+      checked against its samples; the trigger level and the probe factor (what stalled
+      the Siglents)
+- [ ] The raw port 5555 preferred when it answers
+- [ ] VXI-11: a new link and a device clear after a timeout, late replies dropped,
+      nothing resent (with a fake link that gives a stale reply)
+- [ ] Pauses after `*OPC?` and `:TFORce`
+- [ ] A screen only partly filled; RAW reads prepared for run 80
+
+Hameg (a report only, no log: what is changed stays untried):
+- [ ] `hameg.rs` against the manual and the report for what run 75 found: level and
+      probe factor, arming and forcing, empty blocks, both channels off, which way
+      `TIMebase:POSition` counts (`see_delay` can tell)
+- [ ] `scpi.rs` and `vxi11.rs` the same way: deadlines, stale replies after a reconnect
+
+Both:
+- [ ] Further questions for their owners in `tools/lanscope`; manual, `docs/about.md`,
+      TESTPLAN.md; a development release
+
 ### After the pre-alpha, as reports and logs come in
 - [x] Second round in the scripts (`--signal`, `-Signal`), tried against a pretend scope
       only (PowerShell 7 on Linux, not Windows' 5.1)
@@ -130,10 +168,10 @@ Behind the same shared driver, only with a report from an owner:
 Each with: recorded answers as tests, its auto set quirks, a development release for its
 owner, and a line in `docs/about.md` saying who tried what.
 
-### The rest of phase 7: runs 76 to 79
+### The rest of phase 7: runs 77 to 80
 The interface and the core adapting to what a scope has.
 
-#### Run 76: lists and controls from the scope
+#### Run 77: lists and controls from the scope
 - [ ] Volts per division, timebases, record length and offset limits from
       `Capabilities` instead of the fixed lists (`VDIV`, `TDIV` in
       `crates/core/src/settings.rs`); saved settings of one scope taken sensibly to another
@@ -147,17 +185,17 @@ The interface and the core adapting to what a scope has.
       the driver becomes "whatever scope is behind that server", and a second scope
       driver needs nothing new there
 
-#### Run 77: more than two channels, core and instruments
+#### Run 78: more than two channels, core and instruments
 - [ ] As many channels as `Capabilities` says (four first) in settings, setups, frames,
       the engine, stores, analysis, trigger, math, decoders and files; saved settings and
       captures of two channels still read; the recorded command lists and sessions
       unchanged
 
-#### Run 78: more than two channels, window and other front ends
+#### Run 79: more than two channels, window and other front ends
 - [ ] Inspector, screen, split panes, readings, colours, views, SCPI server, MCP,
       command line, exports and report; translations; pictures of the window
 
-#### Run 79: deep records and finer converters
+#### Run 80: deep records and finer converters
 - [ ] Fetching more than a screen's worth, where wanted, and how long it may take
 - [ ] Samples of more than 8 bits (SDS HD and X Plus, Rigol DHO) through timeline,
       persistence and files
@@ -181,26 +219,6 @@ The interface and the core adapting to what a scope has.
 ## Backlog
 Not in a run; the user picks from here (2026-12-04). Highest priority first, as agreed
 so far. Tags: **SW** = software only · **USB** = needs protocol work first.
-
-- [ ] **The Rigol DS1000Z driver from its tester's log** (planned 2026-12-11, after run
-      75; `scpi-log-0.txt`, DS1104Z fw 00.04.04.SP3, raw
-      socket 5555 and VXI-11). The log: the capture cycle (`:SINGle`, `:TRIGger:STATus?`
-      RUN then WAIT, `:TFORce`, 1,200 screen points a channel) worked over the raw socket
-      without a fault; over VXI-11 five 5 s timeouts, each on the question right after
-      `*OPC?` (`SYST:ERR?`) or `:TFORce` (`:TRIGger:STATus?`), then a reconnect.
-      GPIB-MCP issue 186 (DS1104Z fw SP2, VXI-11): a read that times out can leave the
-      link dead; a new link then answers one question late (a stale reply) until a
-      device clear; do not resend the command. Users: VXI-11 is far slower than the raw
-      socket. Rigol's guide: RAW reads only after `:STOP`, at most 250,000 bytes a
-      transfer; the necobit project: an out-of-range `:WAV:STAR` hangs SP3 until a power
-      cycle. To do: prefer the raw port 5555 when it answers; on VXI-11 a new link and a
-      device clear after a timeout, late replies dropped, nothing resent (with a fake
-      link that gives a stale reply); pace after `*OPC?` and `:TFORce`; a partly filled
-      screen; RAW reads prepared for run 79
-- [ ] **Review of the other SCPI drivers** (planned 2026-12-11): `hameg.rs`, `scpi.rs`
-      and `vxi11.rs` against the guides and reports, for what run 75 finds (forcing once,
-      deadlines, empty blocks, stale replies after a reconnect). No logs of these yet:
-      what is changed stays untried
 
 - [ ] **Equivalent-time folding** (idea, not placed in a run; discuss first;
       **high priority**; from the review of dekajoule's OOS, 2026-12-07, read for ideas
