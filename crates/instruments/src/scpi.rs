@@ -146,14 +146,16 @@ impl<L: MessageLink> Scpi<L> {
         number(&answer).ok_or_else(|| Fault::Failed(format!("\"{question}\" answered \"{answer}\", not a number")))
     }
 
-    /// `*IDN?`: maker, model, serial number and firmware. An answer of one field is
-    /// taken for a late one, to a question asked over an earlier connection (a Rigol
-    /// gives those), and asked again.
+    /// `*IDN?`: maker, model, serial number and firmware. An answer of one field, or one
+    /// that starts with a number, is taken for a late one, to a question asked over an
+    /// earlier connection (a Rigol gives those), and asked again.
     pub fn identify(&mut self) -> Result<Identity, Fault> {
         let mut answer = String::new();
         for _ in 0..IDENTIFY {
             answer = self.query("*IDN?")?;
-            if let Some(id) = identity(&answer).filter(|id| !id.model.is_empty()) {
+            if let Some(id) =
+                identity(&answer).filter(|id| !id.model.is_empty() && id.maker.contains(char::is_alphabetic))
+            {
                 self.known = Some(id.clone());
                 return Ok(id);
             }
@@ -520,8 +522,10 @@ mod tests {
 
     #[test]
     fn a_late_answer_is_not_taken_for_the_instruments_name() {
-        let mut s = scpi(&[("*IDN?", Some(b"STOP")), ("*IDN?", Some(b"RIGOL,DS1104Z,SN,1"))]);
-        assert_eq!(s.identify().unwrap().model, "DS1104Z");
+        for late in [b"STOP".as_slice(), b"0,\"No error\""] {
+            let mut s = scpi(&[("*IDN?", Some(late)), ("*IDN?", Some(b"RIGOL,DS1104Z,SN,1"))]);
+            assert_eq!(s.identify().unwrap().model, "DS1104Z");
+        }
         // One that gives its maker only is taken at its word in the end.
         let mut s = scpi(&[("*IDN?", Some(b"Bench".as_slice())); 3]);
         assert_eq!(s.identify().unwrap().maker, "Bench");

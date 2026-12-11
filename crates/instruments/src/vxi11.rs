@@ -105,6 +105,8 @@ pub struct Vxi11Link {
     link: i32,
     /// The most bytes the instrument takes in one write.
     most: usize,
+    /// What became of the device clear when the link was last made anew.
+    cleared: Result<(), Fault>,
 }
 
 impl Vxi11Link {
@@ -132,7 +134,7 @@ impl Vxi11Link {
         let (link, most) = created.map_err(|e| format!("{name}: {e}"))?;
         // At least 1024, says the standard; 0 would never send anything.
         let most = if most == 0 { 1024 } else { most as usize };
-        Ok(Vxi11Link { host: host.into(), device: device.into(), portmap, clock, rpc, link, most })
+        Ok(Vxi11Link { host: host.into(), device: device.into(), portmap, clock, rpc, link, most, cleared: Ok(()) })
     }
 
     /// The parameters most calls take: link, flags, lock and I/O timeouts.
@@ -206,7 +208,7 @@ impl MessageLink for Vxi11Link {
     /// issue 186, tried there on a scope).
     fn recover(&mut self) -> Result<(), Fault> {
         self.reconnect()?;
-        match self.clear() {
+        match self.cleared.clone() {
             // An instrument without a device clear: what comes late has to be told from
             // what is asked for (`Scpi`).
             Ok(()) | Err(Fault::Failed(_)) => Ok(()),
@@ -225,8 +227,10 @@ impl MessageLink for Vxi11Link {
             self.close();
             open(self)
         });
-        // The old link is closed as it is dropped.
+        // The old link is closed as it is dropped. Its answers may still come over the new
+        // one; whether the clear worked shows in what is asked next.
         drop(std::mem::replace(self, fresh.map_err(Fault::Lost)?));
+        self.cleared = self.clear();
         Ok(())
     }
 

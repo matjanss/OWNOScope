@@ -182,6 +182,28 @@ struct Read {
     slope: Slope,
 }
 
+/// Told apart here: a new capture whose running state was too short to be seen, and the
+/// one before, given again because the scope was not armed.
+#[derive(Default)]
+struct Repeats {
+    last: Vec<Vec<i16>>,
+    refused: bool,
+}
+
+impl Repeats {
+    /// An error if these are the samples of the capture before, where the scope was not
+    /// seen `busy` with a new one. Once only: a flat line can well come twice.
+    fn check(&mut self, busy: bool, channels: &[Option<crate::scope::Samples>]) -> Result<()> {
+        let codes: Vec<Vec<i16>> = channels.iter().flatten().map(|s| s.raw.clone()).collect();
+        if !busy && !self.refused && !codes.is_empty() && codes == self.last {
+            self.refused = true;
+            return Err(Error::Failed("the samples are those of the capture before: it was not armed".into()));
+        }
+        (self.refused, self.last) = (false, codes);
+        Ok(())
+    }
+}
+
 /// The commands of one family of scopes.
 trait CommandSet: Send {
     fn capabilities(&self) -> Capabilities;

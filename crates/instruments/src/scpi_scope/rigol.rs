@@ -48,14 +48,12 @@ pub(super) struct Rigol {
     busy: bool,
     /// It has been told which samples to give.
     reading: bool,
-    /// The codes fetched last, and that they were refused once for coming again.
-    last: Vec<Vec<i16>>,
-    doubted: bool,
+    repeats: Repeats,
 }
 
 impl Default for Rigol {
     fn default() -> Self {
-        Rigol { attn: [1.0; 2], busy: false, reading: false, last: Vec::new(), doubted: false }
+        Rigol { attn: [1.0; 2], busy: false, reading: false, repeats: Repeats::default() }
     }
 }
 
@@ -266,13 +264,7 @@ impl CommandSet for Rigol {
                 volts_at_zero: p.zero / self.attn[c],
             }));
         }
-        let codes: Vec<Vec<i16>> = channels.iter().flatten().map(|s| s.raw.clone()).collect();
-        // A flat line can well come twice: it is refused once only.
-        if !self.busy && !self.doubted && !codes.is_empty() && codes == self.last {
-            self.doubted = true;
-            return Err(Error::Failed("Rigol: the samples are the capture's before: it was not armed".into()));
-        }
-        (self.doubted, self.last) = (false, codes);
+        self.repeats.check(self.busy, &channels)?;
         // With both channels off there is no preamble: say what was set.
         let (sample_rate, trigger_at, _) = times.unwrap_or((setup.sample_rate, 0.0, 0));
         Ok(Capture { frequency: vec![None; channels.len()], channels, sample_rate, trigger_at, triggered: None })

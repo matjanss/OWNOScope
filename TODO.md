@@ -135,17 +135,17 @@ Rigol:
 - [x] The log, anonymized, into `tests/data/scopes/`; volts, time and trigger place
       checked against its samples; the trigger level and the probe factor (what stalled
       the Siglents)
-- [ ] The raw port 5555 preferred when it answers
+- [x] The raw port 5555 preferred when it answers
 - [x] VXI-11: a new link and a device clear after a timeout, late replies dropped,
       nothing resent (with a fake link that gives a stale reply)
 - [x] Pauses after `*OPC?` and `:TFORce`
 - [x] A screen only partly filled; RAW reads prepared for run 80
 
 Hameg (a report only, no log: what is changed stays untried):
-- [ ] `hameg.rs` against the manual and the report for what run 75 found: level and
+- [x] `hameg.rs` against the manual and the report for what run 75 found: level and
       probe factor, arming and forcing, empty blocks, both channels off, which way
       `TIMebase:POSition` counts (`see_delay` can tell)
-- [ ] `scpi.rs` and `vxi11.rs` the same way: deadlines, stale replies after a reconnect
+- [x] `scpi.rs` and `vxi11.rs` the same way: deadlines, stale replies after a reconnect
 
 Both:
 - [ ] Further questions for their owners in `tools/lanscope`; manual, `docs/about.md`,
