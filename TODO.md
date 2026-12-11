@@ -14,8 +14,8 @@ what is still unverified. Such an item is ticked off, with that note.
 Runs 43 to 67 are done (the layered rebuild of [ARCHITECTURE.md](ARCHITECTURE.md) up to
 phase 6, then auto ranging, long records, auto-identify, the jitter breakdown, the
 decoded log and the trigger hunt). The interface was tidied in runs 68 to 72. Next:
-**other scopes over the LAN** (runs 73
-and 74 for a pre-alpha, what the testers report, further makes, then the rest of phase 7 of the architecture,
+**other scopes over the LAN** (the
+pre-alpha of runs 73 and 74 is out: what the testers report, further makes, then the rest of phase 7 of the architecture,
 runs 75 to 78).
 The Backlog's other items can go between them; the user picks.
 
@@ -61,7 +61,7 @@ bespoke `Scope` only for an instrument that speaks no SCPI.
 have is refused with a message. Adapting the interface is the rest of phase 7.
 
 ### Runs 73 and 74: a pre-alpha for the testers
-Run 73 is done (2026-12-11, [DONE.md](DONE.md)); run 74 is next.
+Done (2026-12-11, [DONE.md](DONE.md)), released as 0.6.4.
 **Changed by the user (2026-12-11):** do not wait for the second round. Split the shared
 SCPI part out, write drivers for the scopes the reports allow, and give the owners a
 first pre-alpha, to show progress and keep them involved. It need not be perfect. No
@@ -99,16 +99,6 @@ BSD-3). Being listed does not say it works with today's firmware:
 - Also looked at: lxi-tools (BSD-3; screenshots only, knows Siglent, Rigol and
   HMO/RTB by `*IDN?`) and python-ivi (MIT, old; Agilent, Tektronix, Rigol supplies, no
   Siglent), perhaps of use for Keysight and Tektronix
-
-#### Run 74: the newer Siglents and the pre-alpha
-- [ ] Siglent's new command set: SDS2504X Plus, and SDS814X HD (partial report; samples
-      fetched as bytes for now)
-- [ ] SDS2104X, the first one wanted: no report, claimed by the old set on libsigrok's
-      word, marked as a guess
-- [ ] The manual's page on LAN scopes: which models, what is untried, how to switch the
-      log on and send it; the same in `docs/about.md`
-- [ ] Merge, and a development release (last-digit number, published as a pre-release).
-      If run 74 is far off, release after run 73 with what is there
 
 ### After the pre-alpha, as reports and logs come in
 - [x] Second round in the scripts (`--signal`, `-Signal`), tried against a pretend scope

@@ -3,6 +3,17 @@
 Finished runs and items, moved here from [TODO.md](TODO.md), which explains the tags.
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 
+## Run 74: the newer Siglents and the pre-alpha, release 0.6.4 (2026-12-11)
+Agreed with the user before it: the SDS2000X Plus and SDS800X HD **and the other models
+with the new commands**; memory depth set small; the window asks about the log the first
+time an untried driver connects; merge and publish. The user was away for the rest.
+**No real scope has been tried.**
+- [x] Siglent's new command set (`scpi_scope/siglent_new.rs`), scaled by the waveform's
+      description; 12 bits fetched as bytes; 50 ms between commands but on HD models
+- [x] SDS2104X and other SDS2000X by the old set, a guess
+- [x] `Scope::untried` and the question about the traffic log (`app/log_question.rs`)
+- [x] Manual, `about.md`, development release
+
 ## Run 73: the shared SCPI scope driver, Rigol and Hameg (2026-12-11)
 Agreed with the user before it: as listed; the log with the first few waveforms in full;
 the Rigol's screen points rather than its deep memory; the owner's settings are

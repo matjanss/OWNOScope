@@ -17,6 +17,7 @@ and those that need you, the scope and some signals (section "Your tests").
 
 | Date | Check | Result |
 | --- | --- | --- |
+| 2026-12-11 | Run 74, Siglent's new command set: `cargo test --workspace`, clippy, fmt (the description's scaling against the real one in an SDS2504X Plus's report); `--probe --scpi-log` and the window against a pretend SDS2504X Plus on a TCP socket (square read right through a 10× probe, 1.1 s a capture with the 50 ms spacing); picture of the log question. No scope plugged in | Pass (nothing about real scopes) |
 | 2026-12-11 | Run 73 on the VDS1022: `--probe`, and `--bench trigger` (30 cases) | Passed |
 | 2026-12-11 | Run 73: command sets against fake scopes; `--probe` against a pretend Rigol and Hameg on a TCP socket, with `--scpi-log` | Passed (tells that the program agrees with the guides as read, nothing about real scopes) |
 | 2026-12-11 | Run 72, movable text: `cargo test --workspace`, clippy, fmt (new: a moved box stays in its graph and is put back; with the demo signal, a box dragged off a cursor without moving it, a double click back, a cursor dragged in the zoom window); pictures of the Appearance settings and the zoom popup, and one on the scope (inputs idle; no bench run: capture is untouched) | Pass |
@@ -563,6 +564,18 @@ was sent. Above a few MHz the ×1 probes limit what amplitudes say.
 not wait for it.
 
 ## Your tests
+
+### Run 74 (2026-12-11): the newer Siglents (nobody here has one)
+All of this is for the owners, with the log on.
+- [ ] SDS2504X Plus, SDS814X HD (and any other newer model): connects, CH1 and CH2; volts,
+      time and trigger place agree with the scope's own screen
+- [ ] Moving the trigger position goes the right way (`:TIMebase:DELay`'s sign is a guess)
+- [ ] The offset's sign and size, with a position well off the middle
+- [ ] The depth went to 10k, or what the log says the scope did not take
+- [ ] Single and Force; whether `FTRIG` ends in `Stop` by itself
+- [ ] How long a capture takes; whether less than 50 ms between commands loses any
+- [ ] SDS2104X (old set, a guess): the same as for the SDS1000X-E
+- [ ] The question about the log, by eye, the first time one is connected
 
 ### Run 73 (2026-12-11): other makes' scopes (nobody here has one)
 Nothing was tried on a real instrument; all of this is for the owners, with the log on.

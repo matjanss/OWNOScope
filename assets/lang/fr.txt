@@ -3487,3 +3487,21 @@ Journaliser les échanges avec les instruments du réseau
 
 To report a scope that does not work: send the file with the report. It holds the scope's serial number and network address.
 Pour signaler un oscilloscope qui ne fonctionne pas : envoyez le fichier avec le signalement. Il contient son numéro de série et son adresse réseau.
+
+Log this scope's traffic?
+Journaliser les échanges avec cet oscilloscope ?
+
+The driver for this scope has not been tried on a real one, so something may be wrong. A log of what is said to the scope shows what, if you report it.
+Le pilote de cet oscilloscope n'a pas été essayé sur un appareil réel : quelque chose peut ne pas fonctionner. Un journal des échanges avec l'oscilloscope montre quoi, si vous le signalez.
+
+The log is a file on this computer; nothing is sent anywhere. It holds the scope's serial number and network address.
+Le journal est un fichier sur cet ordinateur ; rien n'est envoyé. Il contient le numéro de série et l'adresse réseau de l'oscilloscope.
+
+You can change this later under Settings → Scope connection.
+Vous pourrez modifier cela plus tard dans Réglages → Liaison avec l'oscilloscope.
+
+Log it
+Journaliser
+
+Do not log
+Ne pas journaliser

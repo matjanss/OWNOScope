@@ -252,6 +252,8 @@ struct Shared {
     pub record: Mutex<RecordState>,
     /// The connected scope uses the user's own calibration.
     pub own_calibration: AtomicBool,
+    /// The open scope's driver is untried on a real one.
+    pub untried: AtomicBool,
     pub quit: AtomicBool,
     pub frames: AtomicU64,
     hub: Hub,
@@ -299,6 +301,7 @@ impl Shared {
             record: Default::default(),
             calibration: Mutex::new(CalState::Idle),
             own_calibration: AtomicBool::new(false),
+            untried: AtomicBool::new(false),
             quit: AtomicBool::new(false),
             frames: AtomicU64::new(0),
             hub: Hub::default(),

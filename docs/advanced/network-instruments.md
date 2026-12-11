@@ -18,22 +18,37 @@ it.
 > **The program overwrites the scope's settings** with its own when it connects. Save
 > your setup on the scope first.
 
-| Scope | Notes |
-| --- | --- |
-| Siglent SDS1000X-E (SDS1104X-E, SDS1202X-E, …) | |
-| Rigol DS1000Z and MSO1000Z (DS1104Z, DS1054Z, …) | A raw socket is on port 5555; VXI-11 works too |
-| Hameg / Rohde & Schwarz HMO (HMO3054, …) | Which way the trigger position counts is a guess from the manual |
+| Scope | Heard from an owner | Notes |
+| --- | --- | --- |
+| Siglent SDS1000X-E (SDS1104X-E, SDS1202X-E, …) | SDS1104X-E | |
+| Siglent SDS2000X without "Plus" or "HD" (SDS2104X, …) | none | Taken to speak as the SDS1000X-E does, which is a guess |
+| Siglent SDS2000X Plus | SDS2504X Plus | A capture takes about a second: these lose commands sent faster |
+| Siglent SDS800X HD | SDS814X HD (no waveform in the report) | 8 of its 12 bits are fetched |
+| Siglent SDS1000X HD, SDS2000X HD, SDS3000X HD, SDS5000X, SDS6000, SDS7000 | none | By the programming guide only |
+| Rigol DS1000Z and MSO1000Z (DS1104Z, DS1054Z, …) | DS1104Z | A raw socket is on port 5555; VXI-11 works too |
+| Hameg / Rohde & Schwarz HMO (HMO3054, …) | HMO3054 | Which way the trigger position counts is a guess from the manual |
 
-What they do: CH1 and CH2 with the program's volts per division and timebases (down to
-5 µs/div), DC, AC and ground coupling, the edge trigger, Auto, Normal, Single and Force.
-Not yet: CH3 and CH4, other triggers, holdoff, peak detect (set the acquisition to
-Sample), roll mode, recording, and changes made on the scope's own panel. A setting the
-driver has not got is named in the status; choose another and it goes on.
+**None of these has been tried with the program.** "Heard from" means that an owner sent
+what the scope answers to questions.
+
+What the drivers do: CH1 and CH2 with the program's volts per division and timebases
+(down to 5 µs/div), DC, AC and ground coupling, the edge trigger, Auto, Normal, Single
+and Force. Not yet: CH3 and CH4, other triggers, holdoff, peak detect (set the
+acquisition to Sample), roll mode, recording, and changes made on the scope's own panel.
+A setting the driver has not got is named in the status; choose another and it goes on.
+
+On the newer Siglents (the rows from SDS2000X Plus to SDS7000) the program also sets the
+**memory depth** to 10k points, so that a screen is quickly fetched, switches sequence
+mode and channel inversion off and the units to volts. Where a model has no 10k depth,
+it keeps its own and the program takes every so many points of it. If the trigger
+position moves the wrong way there, report it: which way it counts is a guess.
 
 ## Reporting a scope that does not work
 
-Switch on **Settings → Scope connection → Log what is said to network instruments**
-(or start with `--scpi-log file.txt`), connect, change a setting or two, let it capture
+The first time one of these scopes is connected, the program asks whether to log what is
+said to it. **Log it** switches the log on and connects again, so that it holds
+everything. Later, switch on **Settings → Scope connection → Log what is said to network
+instruments** (or start with `--scpi-log file.txt`), connect, change a setting or two, let it capture
 for a few seconds, and send the file with your report: the maker, model and firmware,
 what you did, and what the program and the scope's screen showed. The file's path is
 shown under the switch.

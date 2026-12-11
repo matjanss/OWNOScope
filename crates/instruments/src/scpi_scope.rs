@@ -1,6 +1,7 @@
 //! Oscilloscopes of other makes, reached by SCPI over the LAN. What every one of them
 //! needs is here; the commands of each family are a `CommandSet` of their own
-//! (`siglent_old`, `rigol`, `hameg`). All of them are written from programming guides
+//! (`siglent_old`, `siglent_new`,
+//! `rigol`, `hameg`). All of them are written from programming guides
 //! and what owners' scopes answered (`tests/data/scopes/`), and tried only against the
 //! fakes in their tests: no waveform of a real one has been seen.
 //!
@@ -16,6 +17,7 @@
 mod fake;
 mod hameg;
 mod rigol;
+mod siglent_new;
 mod siglent_old;
 
 use std::sync::Arc;
@@ -141,8 +143,10 @@ trait CommandSet: Send {
 /// The families the program has a driver for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Family {
-    /// Siglent's SDS1000X-E, by the old commands.
+    /// Siglent's SDS1000X-E and SDS2000X, by the old commands.
     SiglentOld,
+    /// Siglent's SDS2000X Plus, HD and larger models, by the new ones.
+    SiglentNew,
     /// Rigol's DS1000Z and MSO1000Z.
     Rigol,
     /// Hameg's (and Rohde & Schwarz's) HMO.
@@ -153,7 +157,17 @@ impl Family {
     fn of(identity: &Identity) -> Option<Family> {
         let maker = identity.maker.to_ascii_uppercase();
         let model = identity.model.as_str();
-        if maker.starts_with("SIGLENT") && model.starts_with("SDS1") && model.ends_with("X-E") {
+        let siglent = maker.starts_with("SIGLENT") && model.starts_with("SDS");
+        let newer = model.ends_with("HD")
+            || model.ends_with(" Plus")
+            || ["SDS5", "SDS6", "SDS7"].iter().any(|m| model.starts_with(m));
+        if siglent && newer {
+            Some(Family::SiglentNew)
+        } else if siglent
+            && ((model.starts_with("SDS1") && model.ends_with("X-E"))
+                // The SDS2104X and its like: no report, on libsigrok's word.
+                || (model.starts_with("SDS2") && model.ends_with('X')))
+        {
             Some(Family::SiglentOld)
         } else if maker.starts_with("RIGOL")
             && (model.starts_with("DS1") || model.starts_with("MSO1"))
@@ -169,7 +183,7 @@ impl Family {
 
     fn maker(self) -> &'static str {
         match self {
-            Family::SiglentOld => "Siglent",
+            Family::SiglentOld | Family::SiglentNew => "Siglent",
             Family::Rigol => "Rigol",
             Family::Hameg => "Hameg",
         }
@@ -178,16 +192,21 @@ impl Family {
     fn commands(self) -> Box<dyn CommandSet> {
         match self {
             Family::SiglentOld => Box::new(siglent_old::SiglentOld::default()),
+            Family::SiglentNew => Box::new(siglent_new::SiglentNew::default()),
             Family::Rigol => Box::new(rigol::Rigol::default()),
             Family::Hameg => Box::new(hameg::Hameg::default()),
         }
     }
 
-    fn quirks(self) -> scpi::Quirks {
+    fn quirks(self, model: &str) -> scpi::Quirks {
         match self {
             // The old Siglents lose commands sent sooner (scopehal spaces them so), and
             // have neither `*OPC?` as we want it nor an error queue.
             Family::SiglentOld => scpi::Quirks { opc: false, error_queue: false, pause: Duration::from_millis(50) },
+            // So are the newer ones but the HD models.
+            Family::SiglentNew if !model.ends_with("HD") => {
+                scpi::Quirks { pause: Duration::from_millis(50), ..scpi::Quirks::default() }
+            }
             _ => scpi::Quirks { pause: Duration::from_millis(5), ..scpi::Quirks::default() },
         }
     }
@@ -298,7 +317,7 @@ impl ScpiScope {
                 identity.model
             )));
         };
-        scpi.quirks = family.quirks();
+        scpi.quirks = family.quirks(&identity.model);
         log::note(&format!(
             "{} {} firmware {}: the {} commands",
             identity.maker,
@@ -375,6 +394,10 @@ fn fault(f: Fault) -> Error {
 }
 
 impl Scope for ScpiScope {
+    fn untried(&self) -> bool {
+        true
+    }
+
     fn identity(&self) -> &Identity {
         &self.identity
     }
