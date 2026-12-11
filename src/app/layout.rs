@@ -44,14 +44,13 @@ pub(super) struct PanelState {
 pub(super) const ARROW: egui::Vec2 = vec2(12.0, 40.0);
 
 impl Parts {
-    /// Each part with its name and what it is, for the switches. The readout at the
-    /// pointer is switched in the popup of the scope screen.
-    fn all(&mut self) -> [(&mut bool, &'static str, &'static str); 4] {
+    /// The parts switched in the Appearance settings, each with its name and what it
+    /// is. The measurements and the scrollback strip are switched in the Tools menu,
+    /// the readout at the pointer in the popup of the scope screen.
+    fn in_settings(&mut self) -> [(&mut bool, &'static str, &'static str); 2] {
         [
             (&mut self.inspector, tr("Settings panel"), tr("Channels, timebase and trigger at the right")),
             (&mut self.rail, tr("Tool icons"), tr("The column of tools at the left; the Tools menu has them too")),
-            (&mut self.measurements, tr("Measurements"), tr("The readings and the delay below the screen")),
-            (&mut self.strip, tr("Scrollback strip"), tr("Hidden, the scrollback still keeps what it is set to")),
         ]
     }
 }
@@ -79,10 +78,10 @@ impl OscApp {
         }
     }
 
-    /// The switches of the settings.
+    /// The switches of the Appearance settings.
     pub(super) fn parts_rows(&mut self, ui: &mut Ui) {
         let pal = self.ui_pal();
-        for (on, name, hint) in self.s.parts.all() {
+        for (on, name, hint) in self.s.parts.in_settings() {
             ui_kit::toggle_row(ui, pal, on, name).on_hover_text(hint);
         }
         ui.label(RichText::new(tr("The top bar stays: its Settings button brings back what is hidden.")).weak());

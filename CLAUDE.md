@@ -245,7 +245,7 @@ workspace's root (`vds1022::blocks::data`).
   is listed there as layout, setup or preference (a new one too: a test says so)
 - `app/` window: `screen.rs` plot (and the wheel over it), `layout.rs` the parts of
   the window that can be hidden, `panes.rs` how a split screen is shared out,
-  `controls.rs` side panel (`inspector.rs`: channel, Timebase and Trigger cards),
+  `text_boxes.rs` (boxes of text that can be dragged), `controls.rs` side panel (`inspector.rs`: channel, Timebase and Trigger cards),
   `shortcuts.rs` (the icon rail, the Tools menu and the one table of everything that can
   have a shortcut: a new window or Open, Save or Help item goes there;
   `rail_settings.rs` its tab in Settings), `corner.rs` (the icons and popups of settings in the corners of the screen
@@ -276,6 +276,10 @@ never a field with a list or a second box beside it.
 In the main window every graph is its own rounded panel (`Palette::graph_block`), the
 cards under them share its width, a graph's corner icon is at `corner::on_graph`, and
 every panel but the scope screen's has an × top right (user, 2026-12-10).
+A box of text on a graph is drawn with `Palette::movable_box` (`src/app/text_boxes.rs`),
+after the graph's own `allocate`, under a name that starts with its graph's
+("spectrum/marker"); the rows along the top of the scope screen and axis labels stay
+fixed (user, 2026-12-11).
 Windows, tabs and dialogs are built with `ui_kit`: `group` cards, `segmented` for a few
 choices, `pick` for lists, switches (`toggle_row`) instead of tick boxes, `value_box`
 for numbers; in the narrow inspector `line` for a name and its control and `choose`

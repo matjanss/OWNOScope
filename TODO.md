@@ -42,23 +42,19 @@ Left over from run 70:
       panels and the gear of run 71
 
 ### Run 72: movable text on the graphs
-- [ ] Every box of text on a graph that can be switched on and off, of any colour, can be
-      dragged elsewhere: scope screen, zoom, XY, spectrum, scrollback strip and the
-      views in their own windows (user, 2026-12-10; coloured boxes and the DEMO and
-      warning tags included). Not graph markers, axis numbers or grid labels. Like
-      today's spectrum quality box: the place is kept as parts of the graph's size, a
-      double click puts it back, and a box stays inside its graph
-- [ ] One piece in `ui_kit` or beside `overlay_box` (`src/app/screen.rs`) for all of
-      them; "put all text back" in each graph's popup; dragging a box must not move a
-      cursor, trigger or trace under it
-- [ ] Cursors set on the scope graph show in the zoom window too, at the same times and
-      levels, to its scale (user, 2026-12-10)
-- [ ] The Settings section **Parts of the window** goes (user, 2026-12-11): the switches
-      for the settings panel and the tool icons move to **Appearance** (the **Look** tab of
-      run 71); those for the measurements and the scrollback strip are removed, and both get
-      a switch in the **Tools** menu instead, so that they can be brought back whatever is
-      on the rail (user, 2026-12-11)
-- [ ] Tests, manual page
+On branch `feature/run72`; merged only when the user has tried it and agreed.
+- [x] Boxes of text on the graphs can be dragged elsewhere (user, 2026-12-10), kept as
+      parts of the graph's (on a split screen the pane's) size, a double click puts one
+      back. Agreed 2026-12-11: **all boxes except the rows along the top of the scope
+      screen** (scales, time/div, time, capture number, DEMO and warning tags) and axis
+      labels
+- [x] One piece for all of them (`src/app/text_boxes.rs`); "Put all text back" in each
+      graph's popup; dragging a box moves nothing under it
+- [x] Cursors of the scope graph also in the zoom window, movable there too (agreed
+      2026-12-11)
+- [x] **Parts of the window** is gone: settings panel and tool icons under Appearance →
+      Look, measurements and scrollback strip in the Tools menu (user, 2026-12-11)
+- [x] Tests, manual page
 
 ## Other scopes over the LAN (proposed 2026-12-10, not yet agreed in detail)
 Users run [the scripts in tools/lanscope](tools/lanscope/README.md) and send their

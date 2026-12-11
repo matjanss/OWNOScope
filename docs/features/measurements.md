@@ -90,7 +90,7 @@ button in the screen's top left corner), or cycle with the C key.
 - **Level** cursors are horizontal: two levels and their difference, for CH1, CH2 or the
   math trace.
 
-Drag the lines, or move them with Ctrl (⌘) and the arrow keys (first cursor) or Alt and
+Drag the lines (also in the [zoom window](display.md#zoom)), or move them with Ctrl (⌘) and the arrow keys (first cursor) or Alt and
 the arrows (second); Shift with Ctrl goes ten times as far. "Put cursors on screen"
 fetches them back when they are out of view.
 

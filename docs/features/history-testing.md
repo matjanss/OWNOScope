@@ -134,7 +134,7 @@ and opens them.
 | **Captures only** | The captures, with the time between them empty | The strip, stepping, playing, search, series; the scope's own trigger and the multi port's pulses down to 200 ms/div |
 | **Nothing** | No scrollback at all: nothing is kept, no memory is taken, and what there was is let go | The screen, readings and statistics, the mask test, logger, charge counter and recording count every capture as before. There is no strip but its button, PgUp and PgDn have nothing to step through, and the search has only the capture on screen. **Open → Open capture…** still reads a series file onto the strip |
 
-Hiding the strip (**Settings → Parts of the window**) is another thing: the scrollback then keeps what it
+Hiding the strip (**Tools → Scrollback strip**) is another thing: the scrollback then keeps what it
 is set to, out of sight. The [status pill](../overview.md#the-status-pill) at the top
 then says what share of the time the captures see ("6.9 % seen"), as it does when nothing
 is kept.

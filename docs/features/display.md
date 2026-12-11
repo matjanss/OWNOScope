@@ -33,6 +33,9 @@ dragging the shaded part of the main screen, or the zoom window itself; the mous
 over the zoom window changes the factor. The sliders button in its top left corner has
 the **Factor** (×2 to ×200) and the height, where "Whole height" undoes a zoom in height.
 
+The scope screen's [cursors](measurements.md#cursors) show in the zoom window too, at the
+same times and levels, to its scale. Drag them there for finer placing; they move on both.
+
 Zooming shows the samples already taken; it does not sample faster. It is most useful
 on a stopped capture.
 
@@ -44,6 +47,19 @@ The sliders button in the top left corner of the scope screen opens everything a
 the screen looks.
 
 ![The screen settings, opened from the corner of the scope screen.](../images/screen-settings.png)
+
+## Moving the boxes of text
+
+A box of text on a graph that hides something can be dragged elsewhere: the cursors'
+figures, the reference differences and decoder status on the scope screen, the titles of
+the zoom window and XY plot, the spectrum's title and readings, and the spectrogram's
+readout. It stays inside its graph (on a split screen, inside its pane), keeps its place
+relative to it when the window is resized, and is remembered, also in layout files. A
+double click on it puts it back; **Put all text back** in a graph's settings popup does
+that for all of its boxes.
+
+Fixed in their places are the rows along the top of the scope screen (channel scales,
+time/div, time, capture number and the DEMO and warning tags) and the labels of axes.
 
 ## Split screen
 

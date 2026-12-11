@@ -674,6 +674,8 @@ impl OscApp {
                     self.rail_rows(ui);
                     return;
                 }
+                self.parts_rows(ui);
+                ui.add_space(6.0);
                 ui.label(tr("Theme"));
                 ui_kit::segmented(
                     ui,
@@ -777,7 +779,6 @@ impl OscApp {
                 );
             }
             Section::Connection => self.connection_rows(ui),
-            Section::Layout => self.parts_rows(ui),
             Section::Computer => {
                 ui_kit::toggle_row(
                     ui,
@@ -875,7 +876,6 @@ pub(super) enum AppearanceTab {
 pub(super) enum Section {
     #[default]
     Appearance,
-    Layout,
     Language,
     Files,
     Connection,
@@ -885,9 +885,8 @@ pub(super) enum Section {
 }
 
 impl Section {
-    pub(super) const ALL: [Section; 8] = [
+    pub(super) const ALL: [Section; 7] = [
         Section::Appearance,
-        Section::Layout,
         Section::Language,
         Section::Files,
         Section::Connection,
@@ -899,7 +898,6 @@ impl Section {
     pub(super) fn label(self) -> &'static str {
         match self {
             Section::Appearance => "Appearance",
-            Section::Layout => "Parts of the window",
             Section::Language => "Language",
             Section::Files => "Files",
             Section::Connection => "Scope connection",
@@ -913,9 +911,8 @@ impl Section {
     fn words(self) -> &'static str {
         match self {
             Section::Appearance => {
-                "theme dark light accent colour color density compact size scale zoom screen slider sensitive icon rail shortcut"
+                "theme dark light accent colour color density compact size scale zoom screen slider sensitive icon rail shortcut show hide panel inspector tools layout"
             }
-            Section::Layout => "show hide panel inspector measurements readings strip scrollback tools rail layout",
             Section::Language => "language deutsch german français french english",
             Section::Files => "folder directory captures screenshots reports dialog",
             Section::Connection => "usb source demo sound input reconnect calibration fpga firmware",

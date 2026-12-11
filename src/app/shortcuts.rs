@@ -386,7 +386,7 @@ pub(super) fn find(id: &str) -> Option<Shortcut> {
 /// analysis of a signal, what follows a serial line or looks for an event, what runs
 /// for a long time, and what looks after the scope and its probes.
 const TOOLS_MENU: &[&[&str]] = &[
-    &["spectrum", "spectrogram", "xy", "zoom", "trend"],
+    &["spectrum", "spectrogram", "xy", "zoom", "trend", "measurements", "strip"],
     &["eye", "jitter", "power", "bode", "counter"],
     &["declog", "search", "hunt"],
     &["mask", "logger", "charge"],
