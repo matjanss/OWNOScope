@@ -3475,3 +3475,9 @@ The icons of a first start, in their order
 Die Symbole des ersten Starts, in ihrer Reihenfolge
 Add {}
 {} hinzufügen
+
+Put all text back
+Allen Text zurücksetzen
+
+Drag a box of text on the graph to move it; a double click puts it back
+Ein Textfeld auf dem Graphen lässt sich verschieben; ein Doppelklick setzt es zurück

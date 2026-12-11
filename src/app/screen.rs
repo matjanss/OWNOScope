@@ -30,7 +30,7 @@ impl OscApp {
             self.draw_pane(ui, &painter, &panes, k);
         }
         if self.s.decode_on {
-            self.decode_annotations(&ui.painter_at(plot), &panes);
+            self.decode_annotations(ui, &ui.painter_at(plot), &panes);
         }
         for k in 0..panes.len() {
             self.draw_marks(ui, &painter, plot, &panes, k);
@@ -149,7 +149,7 @@ impl OscApp {
                         (((pane.plot.center().y - y) / pane.div_h()) as f64 - cursor_offset) * cursor_per_div;
                 }
                 // Dragged on the spectrum, never on this screen.
-                Drag::CursorF(_) | Drag::Spectrum(_) | Drag::Readings(_) => {}
+                Drag::CursorF(_) | Drag::Spectrum(_) => {}
             }
         }
         if resp.drag_stopped() {
@@ -176,6 +176,7 @@ impl OscApp {
         if resp.double_clicked() && ptr.is_some_and(|p| plot.contains(p)) {
             self.zoom_out();
         }
+        let over = ui.input(|i| i.pointer.hover_pos()).filter(|_| resp.contains_pointer());
         if let Some(p) = resp.hover_pos() {
             let hovered = pick(self, panes::at(&panes, p), p);
             let icon = match self.drag.or(hovered) {
@@ -191,6 +192,8 @@ impl OscApp {
             if let Some(icon) = icon {
                 ui.ctx().set_cursor_icon(icon);
             }
+        }
+        if let Some(p) = over {
             // The wheel over the screen: time/div; with Shift the volts/div of the
             // trace nearest the pointer; with Ctrl (⌘) the trigger position.
             if let Some((turn, held)) = ui_kit::wheel_turn(ui) {
@@ -306,7 +309,7 @@ impl OscApp {
 
         self.draw_mask(&clip, pane.ch, &t_to_x, &v_to_y);
         self.draw_trigger_zones(&clip, pane.ch, &t_to_x, &v_to_y);
-        self.draw_differences(&clip, &pane, k == 0, &t_to_x);
+        self.draw_differences(ui, &clip, &pane, k == 0, &t_to_x);
 
         // What the software trigger kept the capture for
         for (from, to) in self.soft_spans() {
@@ -408,7 +411,9 @@ impl OscApp {
                     let dt = self.s.cursor_t[1] - self.s.cursor_t[0];
                     let txt =
                         format!("ΔT {}   1/ΔT {}", fmt_steady(dt, "s"), fmt_steady(1.0 / dt.abs().max(1e-15), "Hz"));
-                    pal.overlay_box(&ui.painter_at(whole), box_at, Align2::RIGHT_BOTTOM, &txt, pal.cursor);
+                    let place = Movable { places: &self.s.text_at, graph: whole, name: "screen/cursor-t" };
+                    let home = (box_at, Align2::RIGHT_BOTTOM);
+                    pal.movable_box(ui, &ui.painter_at(whole), place, home, &txt, pal.cursor);
                 }
             }
             CursorMode::Volts if k == cursor_pane(panes, self.cursor_channel()) => {
@@ -429,7 +434,8 @@ impl OscApp {
                 let name = if cursor_ch == MATH_CURSOR { tr("Math").into() } else { st.channel_label(cursor_ch) };
                 let txt = format!("{name} Δ {}", fmt_steady(dv, unit));
                 let corner = pos2(plot.right() - 8.0, plot.bottom() - 8.0);
-                pal.overlay_box(&clip, corner, Align2::RIGHT_BOTTOM, &txt, pal.cursor);
+                let place = Movable { places: &self.s.text_at, graph: plot, name: "screen/cursor-v" };
+                pal.movable_box(ui, &clip, place, (corner, Align2::RIGHT_BOTTOM), &txt, pal.cursor);
             }
             CursorMode::Volts | CursorMode::Off => {}
         }

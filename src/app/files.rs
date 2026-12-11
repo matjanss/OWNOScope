@@ -47,6 +47,7 @@ const LAYOUT: &[&str] = &[
     "spectrogram_style",
     "spectrogram_colours",
     "fft_quality_at",
+    "text_at",
 ];
 
 /// How the program behaves on this computer.

@@ -20,6 +20,8 @@ impl OscApp {
                 self.s.fft_channel.centre = hz;
             }
         }
+        ui.separator();
+        self.text_back_row(ui, "spectrum");
     }
 
     /// The settings of the spectrum. `marker` and `centre` get what is to be done with

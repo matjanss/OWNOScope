@@ -56,6 +56,7 @@ impl OscApp {
     /// scale, and their figures.
     pub(super) fn draw_differences(
         &self,
+        ui: &Ui,
         painter: &egui::Painter,
         pane: &Pane,
         first: bool,
@@ -89,13 +90,17 @@ impl OscApp {
                 d.outside * 100.0
             );
             let at = pos2(plot.left() + 28.0, y);
-            self.screen_pal().overlay_box(painter, at, Align2::LEFT_BOTTOM, &text, colours.ch(c));
+            let name = format!("screen/difference-{c}");
+            let place = Movable { places: &self.s.text_at, graph: plot, name: &name };
+            self.screen_pal().movable_box(ui, painter, place, (at, Align2::LEFT_BOTTOM), &text, colours.ch(c));
             y -= 24.0;
         }
         if !any && first {
             let text = format!("{}: no channel to compare", r.name);
             let at = pos2(plot.left() + 28.0, y);
-            self.screen_pal().overlay_box(painter, at, Align2::LEFT_BOTTOM, &text, self.screen_pal().text);
+            let place = Movable { places: &self.s.text_at, graph: plot, name: "screen/difference" };
+            let pal = self.screen_pal();
+            pal.movable_box(ui, painter, place, (at, Align2::LEFT_BOTTOM), &text, pal.text);
         }
     }
 

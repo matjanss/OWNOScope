@@ -403,6 +403,7 @@ impl OscApp {
         self.look_rows(ui, column);
         ui_kit::toggle_row(ui, pal, &mut self.s.parts.pointer, tr("Readout at the pointer"))
             .on_hover_text(tr("Time and levels beside the mouse pointer"));
+        self.text_back_row(ui, "screen");
         ui.separator();
         self.digital_rows(ui, column);
         ui.separator();

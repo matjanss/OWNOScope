@@ -280,7 +280,7 @@ impl OscApp {
             let moved = (resp.drag_delta().x / rect.width()) as f64 * (until - from);
             self.s.spectrogram_from = (from - moved).clamp(0.0, (max_hz - (until - from)).max(0.0));
         }
-        if let Some(p) = resp.hover_pos() {
+        if let Some(p) = ui.input(|i| i.pointer.hover_pos()).filter(|_| resp.contains_pointer()) {
             g.wheel += ui.input(|i| i.smooth_scroll_delta().y);
             if g.wheel.abs() > 40.0 {
                 let now = self.s.spectrogram_span;
@@ -348,7 +348,7 @@ impl OscApp {
         } else if resp.dragged() {
             view.turn(by.x, by.y);
         }
-        if let Some(p) = resp.hover_pos() {
+        if let Some(p) = ui.input(|i| i.pointer.hover_pos()).filter(|_| resp.contains_pointer()) {
             // The wheel and a pinch; the window itself does not scroll then.
             let wheel = ui.input_mut(|i| std::mem::take(&mut i.smooth_scroll_delta.y));
             let factor = (wheel / 300.0).exp() * ui.input(|i| i.zoom_delta());
@@ -540,7 +540,11 @@ impl OscApp {
         }
 
         // The cursor: held, or under the pointer; lines along both axes through it.
-        let pointed = resp.hover_pos().filter(|_| !resp.dragged()).and_then(|q| drawn.pick([q.x, q.y], 14.0));
+        let pointed = ui
+            .input(|i| i.pointer.hover_pos())
+            .filter(|_| resp.contains_pointer())
+            .filter(|_| !resp.dragged())
+            .and_then(|q| drawn.pick([q.x, q.y], 14.0));
         let column_of = |hz: f64| ((axis.part(hz) * COLUMNS as f64).floor().max(0.0) as usize).min(COLUMNS - 1);
         let hz_of = |column: usize| axis.at((column as f64 + 0.5) / COLUMNS as f64);
         if resp.clicked() && !resp.double_clicked() {
@@ -564,7 +568,8 @@ impl OscApp {
             let hz = g.held.map_or(hz_of(column), |h| h.0);
             let level = r.spectrum.level_at(hz) as f64 + offset;
             let text = format!("{}  {level:.1} {db_name}  {}", fmt_si(hz, "Hz"), when(within, newest, r.time));
-            pal.overlay_box(&p, rect.left_top() + vec2(36.0, 8.0), Align2::LEFT_TOP, &text, pal.text);
+            let place = Movable { places: &self.s.text_at, graph: rect, name: "spectrogram/cursor" };
+            pal.movable_box(ui, &p, place, (rect.left_top() + vec2(36.0, 8.0), Align2::LEFT_TOP), &text, pal.text);
         }
     }
 
@@ -657,6 +662,8 @@ impl OscApp {
             let kinds = [(false, RichText::new(tr("Linear"))), (true, RichText::new(tr("Logarithmic")))];
             ui_kit::choose(ui, pal, "waterfall axis", &mut s.spectrogram_log, &kinds, &["", ""]);
         });
+        self.text_back_row(ui, "spectrogram");
+        let s = &mut self.s;
         if !solid {
             return;
         }

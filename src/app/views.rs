@@ -386,7 +386,9 @@ impl OscApp {
                 label.push_str(&format!("   {name} {}/div", fmt_si(cs.vdiv() / height, cs.unit())));
             }
         }
-        pal.overlay_box(&clip, block.min + vec2(BESIDE_ICON, ICON_TOP), Align2::LEFT_TOP, &label, pal.text);
+        let place = Movable { places: &self.s.text_at, graph: block, name: "zoom/title" };
+        let home = (block.min + vec2(BESIDE_ICON, ICON_TOP), Align2::LEFT_TOP);
+        pal.movable_box(ui, &ui.painter_at(block), place, home, &label, pal.text);
         self.corner_button(ui, corner::on_graph(block), Corner::Zoom);
 
         // Drag to pan, wheel to change the factor, double click to go back.
@@ -398,7 +400,7 @@ impl OscApp {
         if resp.double_clicked() {
             self.zoom_out();
         }
-        if resp.hovered() {
+        if resp.contains_pointer() {
             self.scroll_acc += ui.input(|i| i.smooth_scroll_delta().y);
             if self.scroll_acc.abs() > 40.0 {
                 let now = self.s.zoom_factor;
@@ -433,6 +435,7 @@ impl OscApp {
         ] {
             ui.label(RichText::new(hint).weak().small());
         }
+        self.text_back_row(ui, "zoom");
     }
 
     /// What the popup of the XY view holds.
@@ -450,6 +453,8 @@ impl OscApp {
             ui_kit::toggle_row(ui, pal, &mut look.trail, tr("Persistence"))
                 .on_hover_text(tr("The last 10 captures faintly behind the newest"));
         }
+        ui.separator();
+        self.text_back_row(ui, "xy");
     }
 
     /// CH1 horizontally against CH2 vertically.
@@ -506,9 +511,12 @@ impl OscApp {
         // The icon is in the view's corner; where the figure reaches there, its name
         // moves aside.
         let left = (plot.left() + 6.0).max(rect.left() + BESIDE_ICON);
-        pal.overlay_box(&painter, pos2(left, rect.top() + ICON_TOP), Align2::LEFT_TOP, &label, pal.text);
+        let place = Movable { places: &self.s.text_at, graph: rect, name: "xy/title" };
+        pal.movable_box(ui, &painter, place, (pos2(left, rect.top() + ICON_TOP), Align2::LEFT_TOP), &label, pal.text);
         if let Some(text) = self.frame.as_ref().and_then(|f| xy_phase_text(f, self.span())) {
-            pal.overlay_box(&clip, plot.left_bottom() + vec2(6.0, -6.0), Align2::LEFT_BOTTOM, &text, pal.text);
+            let place = Movable { places: &self.s.text_at, graph: rect, name: "xy/phase" };
+            let home = (plot.left_bottom() + vec2(6.0, -6.0), Align2::LEFT_BOTTOM);
+            pal.movable_box(ui, &painter, place, home, &text, pal.text);
         }
         self.corner_button(ui, corner::on_graph(rect), Corner::Xy);
     }
@@ -726,7 +734,9 @@ impl OscApp {
         let colours = self.screen_colours();
         let colour = self.spectrum_colour(colours);
         let Some((spec, unit)) = self.spectrum() else {
-            pal.overlay_box(&painter, plot.center(), Align2::CENTER_CENTER, tr("No signal for the spectrum"), colour);
+            let place = Movable { places: &self.s.text_at, graph: plot, name: "spectrum/none" };
+            let home = (plot.center(), Align2::CENTER_CENTER);
+            pal.movable_box(ui, &painter, place, home, tr("No signal for the spectrum"), colour);
             // Another source may have one.
             return Some(icon);
         };
@@ -958,6 +968,8 @@ impl OscApp {
         for (x, align, hz) in frequencies {
             axis_label(&painter, pal, pos2(x, bottom - 2.0), align, fmt_si(hz, "Hz"), pal.label);
         }
+        // The boxes of text, drawn after the graph's own interaction: they lie on it.
+        let mut marker_box = None;
         if let Some(hz) = self.s.fft_marker {
             let level = level_at(hz);
             let mut text = format!("M {}  {}", fmt_steady(hz, "Hz"), levels.text(level));
@@ -993,24 +1005,12 @@ impl OscApp {
             let beside = pal.overlay_size(&clip, &text).x + quality_size.x + 18.0 <= plot.width();
             let top = if beside { below_title } else { below_title.max(quality_top + quality_size.y + 3.0) };
             let at = plot.right_top() + vec2(-6.0, top);
-            pal.overlay_box(&clip, at, Align2::RIGHT_TOP, &text, pal.delay);
-        }
-        // The readings' box where it was dragged to, else in its own place.
-        let quality_box = quality.as_ref().map(|_| {
-            let at = match self.s.fft_quality_at {
-                Some([x, y]) => plot.min + vec2(x * plot.width(), y * plot.height()),
-                None => plot.left_top() + vec2(quality_left, quality_top),
-            };
-            let room = (plot.size() - quality_size).max(egui::Vec2::ZERO);
-            let at = plot.min + (at - plot.min).clamp(egui::Vec2::ZERO, room);
-            Rect::from_min_size(at, quality_size)
-        });
-        if let (Some(text), Some(r)) = (&quality, quality_box) {
-            pal.overlay_box(&clip, r.min, Align2::LEFT_TOP, text, pal.text);
+            marker_box = Some((at, text));
         }
         let right = if title_top == ICON_TOP { CLOSE_ROOM } else { 6.0 };
-        pal.overlay_box(&clip, plot.right_top() + vec2(-right, title_top), Align2::RIGHT_TOP, &title, colour);
+        let title_at = plot.right_top() + vec2(-right, title_top);
 
+        let mut cursor_box = None;
         if self.s.fft_cursors {
             let hz = self.s.fft_cursor;
             for (i, &f) in hz.iter().enumerate().filter(|(_, f)| **f >= from && **f <= until) {
@@ -1034,12 +1034,10 @@ impl OscApp {
                 fmt_steady(hz[1] - hz[0], "Hz"),
             );
             // Above the frequencies and beside the levels.
-            let at = plot.left_bottom() + vec2(column + 4.0, -18.0);
-            pal.overlay_box(&clip, at, Align2::LEFT_BOTTOM, &text, pal.cursor);
+            cursor_box = Some((plot.left_bottom() + vec2(column + 4.0, -18.0), text));
         }
 
         // Grab a cursor where the button went down: the pointer has moved on since.
-        let on_readings = |p: Pos2| quality_box.is_some_and(|r| r.contains(p));
         if resp.drag_started() {
             let pressed = ui.input(|i| i.pointer.press_origin());
             self.drag = pressed.filter(|_| self.s.fft_cursors).and_then(|p| {
@@ -1047,26 +1045,10 @@ impl OscApp {
                 let i = if distance(0) <= distance(1) { 0 } else { 1 };
                 (distance(i) < 8.0).then_some(Drag::CursorF(i))
             });
-            // The readings' box is taken out of the way.
-            if let (Some(p), Some(r)) = (pressed, quality_box)
-                && r.contains(p)
-            {
-                self.drag = Some(Drag::Readings(p - r.min));
-            }
             // Anywhere else the spectrum itself is moved sideways (on a linear axis).
             if self.drag.is_none() && !log {
                 self.drag = Some(Drag::Spectrum(from));
             }
-        }
-        if resp.dragged()
-            && let (Some(Drag::Readings(grip)), Some(p)) = (self.drag, resp.interact_pointer_pos())
-        {
-            let at = p - grip - plot.min;
-            self.s.fft_quality_at = Some([at.x / plot.width(), at.y / plot.height()]);
-        }
-        // A double click puts it back.
-        if resp.double_clicked() && resp.interact_pointer_pos().is_some_and(on_readings) {
-            self.s.fft_quality_at = None;
         }
         if resp.dragged()
             && let (Some(Drag::Spectrum(began)), Some(p), Some(origin)) =
@@ -1077,7 +1059,7 @@ impl OscApp {
         }
         // A click puts the marker there, or on a peak close by.
         if resp.clicked()
-            && let Some(p) = resp.interact_pointer_pos().filter(|p| plot.contains(*p) && !on_readings(*p))
+            && let Some(p) = resp.interact_pointer_pos().filter(|p| plot.contains(*p))
         {
             let all = spec.markable(usize::MAX, self.s.fft_excursion);
             let near = all.iter().find(|c| (x_of(c.hz) - p.x).abs() < 8.0);
@@ -1097,19 +1079,32 @@ impl OscApp {
         };
         if matches!(self.drag, Some(Drag::CursorF(_))) || resp.hover_pos().is_some_and(near_cursor) {
             ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
-        } else if matches!(self.drag, Some(Drag::Readings(_))) || resp.hover_pos().is_some_and(on_readings) {
-            ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
         }
 
+        let places = &self.s.text_at;
+        let place = |name| Movable { places, graph: plot, name };
+        if let Some((at, text)) = &marker_box {
+            pal.movable_box(ui, &clip, place("spectrum/marker"), (*at, Align2::RIGHT_TOP), text, pal.delay);
+        }
+        if let Some(text) = &quality {
+            let home = (plot.left_top() + vec2(quality_left, quality_top), Align2::LEFT_TOP);
+            pal.movable_box(ui, &clip, place("spectrum/quality"), home, text, pal.text);
+        }
+        pal.movable_box(ui, &clip, place("spectrum/title"), (title_at, Align2::RIGHT_TOP), &title, colour);
+        if let Some((at, text)) = &cursor_box {
+            pal.movable_box(ui, &clip, place("spectrum/cursors"), (*at, Align2::LEFT_BOTTOM), text, pal.cursor);
+        }
         let mut taken_below = 0.0;
         if channel.on {
             let text = channel_text(&spec, &channel, (from, until), levels);
             taken_below = pal.overlay_size(&clip, &text).y + 3.0;
-            pal.overlay_box(&clip, plot.right_bottom() - vec2(6.0, 18.0), Align2::RIGHT_BOTTOM, &text, pal.text);
+            let home = (plot.right_bottom() - vec2(6.0, 18.0), Align2::RIGHT_BOTTOM);
+            pal.movable_box(ui, &clip, place("spectrum/channel"), home, &text, pal.text);
         }
 
         // Reading under the mouse pointer.
-        if let Some(p) = resp.hover_pos().filter(|p| plot.contains(*p)) {
+        let over = ui.input(|i| i.pointer.hover_pos()).filter(|_| resp.contains_pointer());
+        if let Some(p) = over.filter(|p| plot.contains(*p)) {
             let hz = hz_of(p.x);
             let bin = ((hz / spec.bin_hz).round() as usize).min(spec.db.len() - 1);
             let (hz, level) = match &zoomed {
@@ -1119,7 +1114,7 @@ impl OscApp {
             clip.line_segment([pos2(p.x, plot.top()), pos2(p.x, plot.bottom())], Stroke::new(1.0, pal.cursor));
             let text = format!("{}  {}", fmt_steady(hz, "Hz"), levels.text(level));
             let at = plot.right_bottom() - vec2(6.0, 18.0 + taken_below);
-            pal.overlay_box(&clip, at, Align2::RIGHT_BOTTOM, &text, pal.cursor);
+            pal.movable_box(ui, &clip, place("spectrum/pointer"), (at, Align2::RIGHT_BOTTOM), &text, pal.cursor);
         }
         Some(icon)
     }

@@ -3475,3 +3475,9 @@ The icons of a first start, in their order
 Les icônes du premier démarrage, dans leur ordre
 Add {}
 Ajouter {}
+
+Put all text back
+Remettre tous les textes
+
+Drag a box of text on the graph to move it; a double click puts it back
+Faites glisser un cadre de texte sur le graphique pour le déplacer ; un double clic le remet

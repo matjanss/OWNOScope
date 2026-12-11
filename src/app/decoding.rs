@@ -715,7 +715,7 @@ impl OscApp {
 
     /// The logic traces and thresholds, and a box for everything decoded along the
     /// bottom of the screen.
-    pub(super) fn decode_annotations(&self, painter: &egui::Painter, panes: &[Pane]) {
+    pub(super) fn decode_annotations(&self, ui: &Ui, painter: &egui::Painter, panes: &[Pane]) {
         let st = *self.st();
         let (tl, t_right) = (st.t_left(), st.t_right());
         let colours = self.screen_colours();
@@ -782,7 +782,9 @@ impl OscApp {
             }
             for (k, lane) in here.iter().rev().enumerate() {
                 let at = pos2(plot.left() + 28.0, plot.bottom() - 8.0 - STATUS_HEIGHT * k as f32);
-                pal.overlay_box(painter, at, Align2::LEFT_BOTTOM, &lane.status, colours.ch(lane.channel));
+                let name = format!("screen/decode-{}-{k}", lane.channel);
+                let place = Movable { places: &self.s.text_at, graph: plot, name: &name };
+                pal.movable_box(ui, painter, place, (at, Align2::LEFT_BOTTOM), &lane.status, colours.ch(lane.channel));
             }
         }
     }
