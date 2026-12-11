@@ -6,8 +6,8 @@ Rigol, Keysight/Agilent, Tektronix, Rohde & Schwarz/Hameg and LeCroy; an instrum
 another maker gets a few that tell which kind of commands it knows. Run it on a computer in the
 same network as the scope and send back the text file it writes.
 
-It uses OWNO Scope 0.6.2 and what Linux or Windows has already. It **only asks
-questions**: no setting of the instrument is changed. A scope may show a remote-control
+It uses OWNO Scope 0.6.2 or later and what Linux or Windows has already. It **only asks
+questions**, except in the second round below: no setting of the instrument is changed. A scope may show a remote-control
 mark or a note about an unknown command while it runs.
 
 ## Before you start
@@ -36,6 +36,19 @@ Put your scope's address in place of `192.168.1.50`. Without an address the scri
 searches the network, and many scopes do not announce themselves. It takes a few
 minutes: each question the scope does not know is waited for.
 
+## Second round: a known signal (Linux)
+
+This one **changes settings**, and puts back every one it changed, also when stopped with
+Ctrl-C. A setting whose value it cannot read is left alone. Written for Siglent, Rigol
+and Hameg / Rohde & Schwarz; not tried on a real instrument yet.
+
+Connect CH1's probe, switched to 10X, to the scope's probe compensation output (on a
+Hameg, also set CH1's probe factor to 10X), then:
+
+    bash scope-info.sh --signal 192.168.1.50
+
+It waits for Enter before it touches anything.
+
 ## Options
 
 | Linux | Windows | |
@@ -44,6 +57,7 @@ minutes: each question the scope does not know is waited for.
 | `--out FILE` | `-Out FILE` | the report's name (default `scope-info-<date>-<time>.txt`) |
 | `--waveform` | `-Waveform` | also fetch CH1's samples; run this once too, with a signal on CH1 |
 | `--sweep` | `-Sweep` | also try ports 111, 5025, 5555, 4000 and 3000 of every address in this computer's /24 networks; only on your own network or with its owner's permission |
+| `--signal` | not yet | the second round above |
 | `--all` | `-All` | ask every maker's questions, whatever the instrument says it is (slow) |
 
 Only the Siglent has been the aim so far; none of the questions has been tried on a real

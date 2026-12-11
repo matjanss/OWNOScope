@@ -1,0 +1,122 @@
+OWNO Scope: instruments on the LAN, report format 1
+script: scope-info.ps1 1
+date: 2026-12-10 16:36:29 UTC
+system: Microsoft Windows NT 10.0.26300.0, PowerShell 5.1.26100.10248
+ownoscope: not found (only the standard tools were used)
+
+== network of this computer ==
+    Ethernet 2: 192.168.0.10 mask 255.255.255.0
+
+instruments: 1 (only the scope kept; other hosts of the sweep removed)
+
+== instrument 192.168.0.10 ==
+mac address: 00-00-00-00-00-00
+
+[ports]
+80: open
+111: open
+4880: closed or filtered
+5024: open
+5025: open
+5555: closed or filtered
+4000: closed or filtered
+3000: closed or filtered
+
+[identification]
+raw socket, port 5025: *IDN? -> Siglent Technologies,SDS1104X-E,SDSMM000000000,8.1.6.1.33
+
+[LXI identification page]
+(none)
+
+[questions]
+command set: siglent
+over the raw socket, port 5025
+*IDN? -> Siglent Technologies,SDS1104X-E,SDSMM000000000,8.1.6.1.33
+*OPT? -> (no answer)
+CHDR? -> CHDR SHORT
+SAST? -> SAST Arm
+TDIV? -> TDIV 1.00E-02S
+TRDL? -> TRDL -0.00E+00S
+SARA? -> SARA 1.00E+07Sa/s
+MSIZ? -> MSIZ 1.4M
+TRMD? -> TRMD AUTO
+TRSE? -> TRSE EDGE,SR,C1,HT,OFF
+ACQW? -> ACQW SAMPLING
+BWL? -> BWL C1,OFF,C2,OFF,C3,OFF,C4,OFF
+WFSU? -> WFSU SP,1,NP,0,FP,0
+C1:TRA? -> C1:TRA ON
+C2:TRA? -> C2:TRA OFF
+C3:TRA? -> C3:TRA ON
+C4:TRA? -> C4:TRA OFF
+C1:VDIV? -> C1:VDIV 5.00E+00V
+C1:OFST? -> C1:OFST 0.00E+00V
+C1:CPL? -> C1:CPL D1M
+C1:ATTN? -> C1:ATTN 10
+C1:INVS? -> C1:INVS OFF
+C1:UNIT? -> C1:UNIT V
+C1:SKEW? -> C1:SKEW 0.00E+00S
+C2:VDIV? -> C2:VDIV 1.00E+01V
+C2:OFST? -> C2:OFST 0.00E+00V
+C2:CPL? -> C2:CPL D1M
+C1:TRLV? -> C1:TRLV 0.00E+00V
+C1:TRCP? -> C1:TRCP DC
+C1:TRSL? -> C1:TRSL POS
+SANU? C1 -> SANU 1.40E+06pts
+:TIMebase:SCALe? -> (no answer)
+:TIMebase:DELay? -> (no answer)
+:ACQuire:SRATe? -> (no answer)
+:ACQuire:MDEPth? -> (no answer)
+:ACQuire:POINts? -> (no answer)
+:ACQuire:TYPE? -> (no answer)
+:TRIGger:STATus? -> (no answer)
+:TRIGger:MODE? -> (no answer)
+:TRIGger:TYPE? -> (no answer)
+:TRIGger:EDGE:SOURce? -> (no answer)
+:TRIGger:EDGE:LEVel? -> (no answer)
+:TRIGger:EDGE:SLOPe? -> (no answer)
+:CHANnel1:SWITch? -> (no answer)
+:CHANnel1:SCALe? -> (no answer)
+:CHANnel1:OFFSet? -> (no answer)
+:CHANnel1:COUPling? -> (no answer)
+:CHANnel1:PROBe? -> (no answer)
+:CHANnel1:BWLimit? -> (no answer)
+:CHANnel2:SWITch? -> (no answer)
+:CHANnel2:SCALe? -> (no answer)
+:WAVeform:SOURce? -> (no answer)
+:WAVeform:STARt? -> (no answer)
+:WAVeform:POINt? -> (no answer)
+:WAVeform:MAXPoint? -> (no answer)
+:WAVeform:INTerval? -> (no answer)
+:WAVeform:WIDTh? -> (no answer)
+SYSTem:ERRor? -> -113,"Undefined header;*OPT?"
+
+[blocks]
+C1:WF? DESC -> 369 bytes
+    start as text: C1:WF DESC,#9000000346WAVEDESC........WAVEACE.....PA?6....Z.....
+    43 31 3a 57 46 20 44 45 53 43 2c 23 39 30 30 30
+    30 30 30 33 34 36 57 41 56 45 44 45 53 43 00 00
+    00 00 11 00 00 00 57 41 56 45 41 43 45 00 01 00
+    00 00 50 41 c8 36 00 00 01 00 5a 01 00 00 00 00
+    00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+    00 00 c0 5c 15 00 00 00 00 00 00 00 00 00 00 00
+    00 00 53 69 67 6c 65 6e 74 20 53 44 53 00 00 00
+    00 00 ab cd 00 00 03 00 00 00 00 40 b5 36 18 36
+    01 03 0e 00 00 00 c0 5c 15 00 c0 5c 15 00 be 5c
+    15 00 00 00 00 00 bf 5c 15 00 00 00 00 00 01 00
+    00 00 01 00 00 00 00 00 00 00 01 00 00 00 00 00
+    00 00 00 00 00 3f 00 00 00 00 00 00 fe 42 00 00
+    00 c3 08 00 01 00 95 bf d6 33 00 00 00 00 00 00
+    00 00 00 00 00 00 00 00 00 00 56 00 00 00 03 00
+    00 00 00 40 b5 36 00 50 cc 36 a0 eb 1d 36 01 00
+    00 00 50 41 c8 36 03 03 00 00 00 00 00 00 60 52
+    b5 36 60 52 b5 36 01 00 00 00 53 00 0c 00 8c 43
+    f4 36 34 36 01 03 24 f5 06 03 19 00 00 00 04 00
+    00 00 00 40 b5 36 00 50 cc 36 01 00 00 00 34 36
+    01 03 34 36 01 03 34 36 01 23 5f 70 89 30 00 00
+    00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+    00 00 00 00 00 00 00 00 01 00 17 00 00 00 00 00
+    20 41 09 00 00 00 00 00 80 3f 00 00 00 00 00 00
+    0a
+:WAVeform:PREamble? -> 0 bytes
+
+== end ==

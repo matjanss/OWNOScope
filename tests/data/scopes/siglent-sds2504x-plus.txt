@@ -1,0 +1,190 @@
+OWNO Scope: instruments on the LAN, report format 1
+script: scope-info.ps1 1
+date: 2026-12-10 UTC
+system: Microsoft Windows NT 10.0.26200.0, PowerShell 5.1.26100.9818
+ownoscope: ownoscope 0.6.2 (C:\Users\user\Desktop\ownoscope-0.6.2-windows-x86_64\ownoscope.exe)
+
+== network of this computer ==
+    Wi-Fi: 192.168.0.10 mask 255.255.255.0
+
+== search: ownoscope ==
+$ ownoscope --list-devices --network
+    owon-vds:usb  OWON VDS1022 (any of them; add :<serial> for one)
+    demo  the demo signal
+    sound  the sound input
+    searching the LAN for 3 s (mDNS, VXI-11 broadcast) ...
+    scpi:vxi11:192.168.0.10:inst0  Siglent Technologies SDS2504X Plus SDS2PEE0000000 (VXI-11 broadcast)
+    scpi:tcp:192.168.0.10:5025  Siglent Technologies SDS2504X Plus SDS2PEE0000000 (mDNS)
+
+instruments: 1
+
+== instrument 192.168.0.10 ==
+mac address: 00-00-00-00-00-00
+
+[ports]
+80: open
+111: open
+4880: closed or filtered
+5024: open
+5025: open
+5555: closed or filtered
+4000: closed or filtered
+3000: closed or filtered
+
+[identification]
+raw socket, port 5025: *IDN? -> Siglent Technologies,SDS2504X Plus,SDS2PEE0000000,5.4.0.1.6.2R5
+$ ownoscope --scpi-query scpi:vxi11:192.168.0.10:inst0 *IDN?
+    scpi:vxi11:192.168.0.10:inst0
+    *IDN? -> Siglent Technologies,SDS2504X Plus,SDS2PEE0000000,5.4.0.1.6.2R5
+$ ownoscope --scpi-query scpi:tcp:192.168.0.10:5025 *IDN?
+    scpi:tcp:192.168.0.10:5025
+    *IDN? -> Siglent Technologies,SDS2504X Plus,SDS2PEE0000000,5.4.0.1.6.2R5
+$ ownoscope --scpi-query scpi:hislip:192.168.0.10:4880:hislip0 *IDN?
+    FAILED: scpi:hislip:192.168.0.10:hislip0: 192.168.0.10:4880 refused the connection: the host is there, but nothing takes it at that port
+    (exit status 1)
+
+[LXI identification page]
+    <?xml version="1.0" encoding="UTF-8"?>
+    <LXIDevice xmlns="http://www.lxistandard.org/InstrumentIdentification/1.0"
+                xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                xsi:schemaLocation="http://www.lxistandard.org/InstrumentIdentification/1.0
+                http://192.168.0.10/lxi/identificationSchema">   <Manufacturer>Siglent</Manufacturer>
+       <Model>SDS2504X Plus</Model> 
+       <SerialNumber>00000000</SerialNumber> 
+       <FirmwareRevision>5.4.0.1.6.2R5</FirmwareRevision> 
+       <ManufacturerDescription>Siglent Technologies Oscilloscope  - SDS2PEE0000000</ManufacturerDescription> 
+       <HomepageURL>http://www.Siglent.com</HomepageURL> 
+       <DriverURL>http://www.Siglent.com</DriverURL> 
+       <UserDescription>Siglent Technologies Oscilloscope  - SDS2PEE0000000</UserDescription> 
+       <IdentificationURL>http://192.168.0.10/lxi/identification</IdentificationURL> 
+       <Interface xsi:type="NetworkInformation" InterfaceType="LXI" IPType="IPv4" InterfaceName="et0"> 
+           <InstrumentAddressString>TCPIP::192.168.0.10::inst0::INSTR</InstrumentAddressString> 
+           <InstrumentAddressString>TCPIP::192.168.0.10::inst0::SOCKET</InstrumentAddressString> 
+           <Hostname>SDS2504XPlus</Hostname> 
+           <IPAddress>192.168.0.10</IPAddress> 
+           <SubnetMask>255.255.255.0</SubnetMask> 
+           <MACAddress>00-00-00-00-00-00</MACAddress> 
+           <Gateway>192.168.0.10</Gateway> 
+           <DHCPEnabled>false</DHCPEnabled> 
+           <AutoIPEnabled>false</AutoIPEnabled> 
+       </Interface> 
+       <IVISoftwareModuleName>SDS2PEE0000000</IVISoftwareModuleName> 
+       <LXIVersion>1.5 LXI Device Specification 2016</LXIVersion> 
+    </LXIDevice>
+
+[questions]
+command set: siglent
+over the raw socket, port 5025
+*IDN? -> Siglent Technologies,SDS2504X Plus,SDS2PEE0000000,5.4.0.1.6.2R5
+*OPT? -> FG,0,0,I2S,0,PA,0,0,0
+CHDR? -> CHDR SHORT
+SAST? -> SAST Auto
+TDIV? -> 1.00E-04S
+TRDL? -> TRDL -0.00E+00S
+SARA? -> SARA 1.00E+09Sa/s
+MSIZ? -> MSIZ 1M
+TRMD? -> TRMD AUTO
+TRSE? -> TRSE EDGE,SR,C2,HT,OFF
+ACQW? -> ACQW SAMPLING
+BWL? -> BWL C1,ON,C2,ON,C3,OFF,C4,OFF
+WFSU? -> WFSU SP,1,NP,0,FP,0
+C1:TRA? -> C1:TRA ON
+C2:TRA? -> C2:TRA ON
+C3:TRA? -> C3:TRA OFF
+C4:TRA? -> C4:TRA OFF
+C1:VDIV? -> C1:VDIV 1.00E+00V
+C1:OFST? -> C1:OFST 0.00E+00V
+C1:CPL? -> C1:CPL D1M
+C1:ATTN? -> C1:ATTN 1.00E+00
+C1:INVS? -> C1:INVS OFF
+C1:UNIT? -> C1:UNIT V
+C1:SKEW? -> C1:SKEW 0.00E+00S
+C2:VDIV? -> C2:VDIV 5.00E-01V
+C2:OFST? -> C2:OFST -2.33E-01V
+C2:CPL? -> C2:CPL A1M
+C1:TRLV? -> C1:TRLV 6.92E-01V
+C1:TRCP? -> C1:TRCP DC
+C1:TRSL? -> C1:TRSL POSitive
+SANU? C1 -> SANU 1.00E+06pts
+:TIMebase:SCALe? -> 1.00E-04
+:TIMebase:DELay? -> 0.00E+00
+:ACQuire:SRATe? -> 1.00E+09
+:ACQuire:MDEPth? -> 1M
+:ACQuire:POINts? -> 1.00E+06
+:ACQuire:TYPE? -> NORMal
+:TRIGger:STATus? -> Auto
+:TRIGger:MODE? -> AUTO
+:TRIGger:TYPE? -> EDGE
+:TRIGger:EDGE:SOURce? -> C2
+:TRIGger:EDGE:LEVel? -> 6.92E-01
+:TRIGger:EDGE:SLOPe? -> RISing
+:CHANnel1:SWITch? -> ON
+:CHANnel1:SCALe? -> 1.00E+00
+:CHANnel1:OFFSet? -> 0.00E+00
+:CHANnel1:COUPling? -> DC
+:CHANnel1:PROBe? -> 1.00E+00
+:CHANnel1:BWLimit? -> 20M
+:CHANnel2:SWITch? -> ON
+:CHANnel2:SCALe? -> 5.00E-01
+:WAVeform:SOURce? -> C1
+:WAVeform:STARt? -> 0
+:WAVeform:POINt? -> 0
+:WAVeform:MAXPoint? -> 5000000
+:WAVeform:INTerval? -> 1
+:WAVeform:WIDTh? -> BYTE
+SYSTem:ERRor? -> -108,"Parameter not allowed"
+
+[blocks]
+C1:WF? DESC -> 369 bytes
+    start as text: C1:WF DESC,#9000000346WAVEDESC........WAVEACE.............Z.....
+    43 31 3a 57 46 20 44 45 53 43 2c 23 39 30 30 30
+    30 30 30 33 34 36 57 41 56 45 44 45 53 43 00 00
+    00 00 00 00 00 00 57 41 56 45 41 43 45 00 00 00
+    00 00 00 00 00 00 00 00 00 00 5a 01 00 00 00 00
+    00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+    00 00 40 42 0f 00 00 00 00 00 00 00 00 00 00 00
+    00 00 53 69 67 6c 65 6e 74 20 53 44 53 00 00 00
+    00 00 ab cd 00 00 00 00 00 00 00 00 00 00 00 00
+    00 00 00 00 00 00 40 42 0f 00 40 42 0f 00 3e 42
+    0f 00 00 00 00 00 3f 42 0f 00 00 00 00 00 01 00
+    00 00 ff ff ff ff 40 4b 4c 00 01 00 00 00 00 00
+    00 00 00 00 80 3f 00 00 00 00 00 00 f0 45 00 00
+    00 00 10 00 ff ff 5f 70 89 30 00 00 00 00 00 00
+    00 80 00 00 00 00 00 00 00 00 56 00 00 00 00 00
+    00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+    00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+    00 00 00 00 00 00 00 00 00 00 53 00 00 00 00 00
+    00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+    00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+    00 00 00 00 00 00 00 00 00 00 5f 70 89 30 00 00
+    00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+    00 00 00 00 01 00 08 00 01 00 11 00 00 00 00 00
+    80 3f 11 00 01 00 00 00 80 3f 00 00 00 00 00 00
+    0a
+:WAVeform:PREamble? -> 358 bytes
+    start as text: #9000000346WAVEDESC........WAVEACE.............Z................
+    23 39 30 30 30 30 30 30 33 34 36 57 41 56 45 44
+    45 53 43 00 00 00 00 00 00 00 00 57 41 56 45 41
+    43 45 00 00 00 00 00 00 00 00 00 00 00 00 00 5a
+    01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+    00 00 00 00 00 00 00 40 42 0f 00 00 00 00 00 00
+    00 00 00 00 00 00 00 53 69 67 6c 65 6e 74 20 53
+    44 53 00 00 00 00 00 ab cd 00 00 00 00 00 00 00
+    00 00 00 00 00 00 00 00 00 00 00 40 42 0f 00 40
+    42 0f 00 3e 42 0f 00 00 00 00 00 3f 42 0f 00 00
+    00 00 00 01 00 00 00 ff ff ff ff 00 00 00 00 01
+    00 00 00 00 00 00 00 00 00 80 3f 00 00 00 00 00
+    00 f0 45 00 00 00 00 10 00 ff ff 5f 70 89 30 00
+    00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 56
+    00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+    00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+    00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 53
+    00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+    00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+    00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 5f
+    70 89 30 00 00 00 00 00 00 00 00 00 00 00 00 00
+    00 00 00 00 00 00 00 00 00 00 00 00 00 01 00 11
+    00 00 00 00 00 80 3f 11 00 01 00 00 00 80 3f 00
+    00 00 00 00 00 0a
+
+== end ==

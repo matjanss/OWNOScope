@@ -1,0 +1,157 @@
+OWNO Scope: instruments on the LAN, report format 1
+script: scope-info.sh 1
+date: 2026-12-10 16:05:43 UTC
+system: Linux 6.8.0-138-generic x86_64
+distribution: Ubuntu 24.04.5 LTS
+ownoscope: ownoscope 0.6.2 (/usr/bin/ownoscope)
+
+
+== search: ownoscope ==
+$ ownoscope --list-devices --network
+    no scope found
+    demo  the demo signal
+    sound  the sound input
+    searching the LAN for 3 s (mDNS, VXI-11 broadcast) ...
+    scpi:vxi11:192.168.0.10:inst0  Siglent Technologies SDS1104X-E SDSMM00000000 (VXI-11 broadcast)
+
+== search: mDNS (avahi-browse) ==
+
+[_lxi._tcp]
+
+[_scpi-raw._tcp]
+
+[_scpi-telnet._tcp]
+
+[_hislip._tcp]
+
+[_vxi-11._tcp]
+
+instruments: 2
+
+== instrument 192.168.0.10 ==
+mac address: 00-00-00-00-00-00
+
+[ports]
+80: open
+111: open
+4880: closed or filtered
+5024: open
+5025: open
+5555: closed or filtered
+4000: closed or filtered
+3000: closed or filtered
+
+[identification]
+raw socket, port 5025: *IDN? -> Siglent Technologies,SDS1104X-E,SDSMM00000000,8.1.6.1.35R2
+$ ownoscope --scpi-query scpi:tcp:192.168.0.10:5025 *IDN?
+    scpi:tcp:192.168.0.10:5025
+    *IDN? ... Siglent Technologies,SDS1104X-E,SDSMM00000000,8.1.6.1.35R2
+$ ownoscope --scpi-query scpi:vxi11:192.168.0.10:inst0 *IDN?
+    scpi:vxi11:192.168.0.10:inst0
+    *IDN? ... Siglent Technologies,SDS1104X-E,SDSMM00000000,8.1.6.1.35R2
+$ ownoscope --scpi-query scpi:hislip:192.168.0.10:4880:hislip0 *IDN?
+    FAILED: scpi:hislip:192.168.0.10:hislip0: 192.168.0.10:4880 refused the connection: the host is there, but nothing takes it at that port
+    (exit status 1)
+
+[LXI identification page]
+    <?xml version="1.0" encoding="iso-8859-1"?>
+    <!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN"
+             "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+    <html xmlns="http://www.w3.org/1999/xhtml" xml:lang="en" lang="en">
+     <head>
+      <title>404 - Not Found</title>
+     </head>
+     <body>
+      <h1>404 - Not Found</h1>
+     </body>
+    </html>
+
+[questions]
+command set: siglent
+over the raw socket, port 5025
+*IDN? -> Siglent Technologies,SDS1104X-E,SDSMM00000000,8.1.6.1.35R2
+*OPT? -> (no answer)
+CHDR? -> CHDR SHORT
+SAST? -> SAST Trig'd
+TDIV? -> TDIV 1.00E-04S
+TRDL? -> TRDL -1.03E-04S
+SARA? -> SARA 1.00E+09Sa/s
+MSIZ? -> MSIZ 14M
+TRMD? -> TRMD AUTO
+TRSE? -> TRSE EDGE,SR,C1,HT,OFF
+ACQW? -> ACQW SAMPLING
+BWL? -> BWL C1,OFF,C2,OFF,C3,OFF,C4,OFF
+WFSU? -> WFSU SP,1,NP,0,FP,0
+C1:TRA? -> C1:TRA ON
+C2:TRA? -> C2:TRA OFF
+C3:TRA? -> C3:TRA OFF
+C4:TRA? -> C4:TRA OFF
+C1:VDIV? -> C1:VDIV 1.00E+00V
+C1:OFST? -> C1:OFST -3.08E+00V
+C1:CPL? -> C1:CPL D1M
+C1:ATTN? -> C1:ATTN 10
+C1:INVS? -> C1:INVS OFF
+C1:UNIT? -> C1:UNIT V
+C1:SKEW? -> C1:SKEW 0.00E+00S
+C2:VDIV? -> C2:VDIV 1.00E+01V
+C2:OFST? -> C2:OFST 0.00E+00V
+C2:CPL? -> C2:CPL D1M
+C1:TRLV? -> C1:TRLV 1.42E+00V
+C1:TRCP? -> C1:TRCP DC
+C1:TRSL? -> C1:TRSL POS
+SANU? C1 -> SANU 1.40E+06pts
+:TIMebase:SCALe? -> (no answer)
+:TIMebase:DELay? -> (no answer)
+:ACQuire:SRATe? -> (no answer)
+:ACQuire:MDEPth? -> (no answer)
+:ACQuire:POINts? -> (no answer)
+:ACQuire:TYPE? -> (no answer)
+:TRIGger:STATus? -> (no answer)
+:TRIGger:MODE? -> (no answer)
+:TRIGger:TYPE? -> (no answer)
+:TRIGger:EDGE:SOURce? -> (no answer)
+:TRIGger:EDGE:LEVel? -> (no answer)
+:TRIGger:EDGE:SLOPe? -> (no answer)
+:CHANnel1:SWITch? -> (no answer)
+:CHANnel1:SCALe? -> (no answer)
+:CHANnel1:OFFSet? -> (no answer)
+:CHANnel1:COUPling? -> (no answer)
+:CHANnel1:PROBe? -> (no answer)
+:CHANnel1:BWLimit? -> (no answer)
+:CHANnel2:SWITch? -> (no answer)
+:CHANnel2:SCALe? -> (no answer)
+:WAVeform:SOURce? -> (no answer)
+:WAVeform:STARt? -> (no answer)
+:WAVeform:POINt? -> (no answer)
+:WAVeform:MAXPoint? -> (no answer)
+:WAVeform:INTerval? -> (no answer)
+:WAVeform:WIDTh? -> (no answer)
+SYSTem:ERRor? -> -113,"Undefined header;*OPT?"
+[blocks]
+C1:WF? DESC -> 369 bytes
+    start as text: C1:WF DESC,#9000000346WAVEDESC...6....WAVEACE.............Z.....
+    43 31 3a 57 46 20 44 45 53 43 2c 23 39 30 30 30
+    30 30 30 33 34 36 57 41 56 45 44 45 53 43 00 80
+    cf 36 08 c5 00 03 57 41 56 45 41 43 45 00 01 00
+    00 00 11 00 00 00 00 00 01 00 5a 01 00 00 00 00
+    00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+    00 00 c0 5c 15 00 00 00 00 00 00 00 00 00 00 00
+    00 00 53 69 67 6c 65 6e 74 20 53 44 53 00 00 00
+    00 00 ab cd 00 00 f0 00 00 00 bc 83 cb 36 00 80
+    cf 36 0e 00 00 00 c0 5c 15 00 c0 5c 15 00 be 5c
+    15 00 00 00 00 00 bf 5c 15 00 00 00 00 00 01 00
+    00 00 01 00 00 00 00 00 00 00 01 00 00 00 00 00
+    00 00 cd cc cc 3d 2d b2 9d be 00 00 fe 42 00 00
+    00 c3 08 00 01 00 5f 70 89 30 a8 28 f2 7f a2 0d
+    1b 3f a8 28 f2 7f a2 0d 1b 3f 56 00 00 00 00 80
+    cf 36 08 c5 00 03 7c 1b 21 36 0e 00 00 00 03 00
+    00 00 00 70 b8 36 00 80 cf 36 a0 1b 21 36 02 00
+    00 00 50 71 cb 36 fd 02 00 00 53 00 00 00 60 82
+    b8 36 60 82 b8 36 01 00 00 00 94 c6 0c 00 8c 73
+    f7 36 c4 16 fb 02 0c 05 0d 03 19 00 00 00 04 00
+    00 00 00 70 b8 36 00 80 cf 36 5f 70 89 30 00 00
+    00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+    00 00 00 00 00 00 00 00 01 00 11 00 00 00 00 00
+    20 41 07 00 00 00 00 00 80 3f 2d b2 9d be 00 00
+    0a
+:WAVeform:PREamble? -> 0 bytes

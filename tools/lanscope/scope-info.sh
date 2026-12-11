@@ -1,16 +1,18 @@
 #!/usr/bin/env bash
 # Gathers information on oscilloscopes (and other SCPI instruments) on the LAN into one
-# text file, for writing a driver. It only asks questions: no setting is changed.
+# text file, for writing a driver. It only asks questions, except with --signal, which
+# changes settings and puts them back.
 # See README.md next to this file.
 #
 #   ./scope-info.sh [options] [address…]
 set -u
 
-script_version=1
+script_version=2
 ownoscope=""
 outfile=""
 sweep=0
 waveform=0
+signal=0
 all=0
 hosts=()
 
@@ -25,6 +27,8 @@ Usage: ./scope-info.sh [options] [address…]
   --sweep            also try ports 111 and 5025 of every address of this computer's
                      /24 networks (ask whoever runs the network first)
   --waveform         also fetch CH1's samples (may take a while)
+  --signal           second round: with the probe compensation signal on CH1, set
+                     known values, fetch the samples and put the settings back
   --all              ask every maker's questions, whatever the instrument says it is
 END
 }
@@ -35,6 +39,7 @@ while [ $# -gt 0 ]; do
         --out) outfile=${2:?--out needs a file}; shift ;;
         --sweep) sweep=1 ;;
         --waveform) waveform=1 ;;
+        --signal) signal=1 ;;
         --all) all=1 ;;
         -h | --help) usage; exit 0 ;;
         -*) echo "unknown option $1" >&2; usage >&2; exit 2 ;;
@@ -206,6 +211,260 @@ family_of() { # *IDN? answer
     esac
 }
 
+# --- The second round (--signal) ---------------------------------------------------
+# The only part that sets anything. A setting is changed only after its value was
+# read, and every changed one is put back at the end, also after Ctrl-C.
+
+# A command that is not a question; waited for with *OPC? on the same connection.
+send() { # host command
+    timeout 8 bash -c '
+        exec 3<>"/dev/tcp/$1/$3" || exit 1
+        printf "%s\n*OPC?\n" "$2" >&3
+        IFS= read -r -t 6 line <&3
+    ' _ "$1" "$2" "$rawport" 2>/dev/null
+    sleep 0.3
+}
+
+said() { # command: ask and write down
+    local answer
+    answer=$(ask "$target" "$1")
+    out "$1 -> ${answer:-(no answer)}"
+}
+
+errors() {
+    local answer n
+    for n in 1 2 3 4 5 6 7 8; do
+        answer=$(ask "$target" "SYSTem:ERRor?")
+        case $answer in '' | 0* | +0*) break ;; esac
+        out "    error: $answer"
+    done
+}
+
+do_it() { # command
+    out "> $1"
+    send "$target" "$1"
+    errors
+}
+
+saved_headers=()
+saved=()
+run_again=""
+
+change() { # header value
+    local header=$1 original known i
+    known=0
+    for i in ${saved_headers[@]+"${saved_headers[@]}"}; do
+        [ "$i" = "$header" ] && known=1
+    done
+    if [ "$known" -eq 0 ]; then
+        original=$(ask "$target" "$header?")
+        out "was: $header? -> ${original:-(no answer)}"
+        if [ -z "$original" ]; then
+            out "    not changed: its value could not be read"
+            return
+        fi
+        # Some answers are the whole command, others only the value.
+        case $original in
+            "$header "*) ;;
+            *) original="$header $original" ;;
+        esac
+        saved_headers+=("$header")
+        saved+=("$original")
+    fi
+    do_it "$header $2"
+}
+
+restore() {
+    local command
+    [ ${#saved[@]} -gt 0 ] || [ -n "$run_again" ] || return 0
+    echo "… putting the settings back"
+    out ""
+    out "[settings put back]"
+    for command in ${saved[@]+"${saved[@]}"}; do do_it "$command"; done
+    [ -n "$run_again" ] && do_it "$run_again"
+    saved_headers=()
+    saved=()
+    run_again=""
+}
+
+# Every n-th sample, so that about 1400 cover the whole record.
+every() { # the answer that tells the number of samples
+    printf '%s' "$1" | awk '{
+        v = $NF; n = v + 0
+        if (v ~ /[kK]/) n *= 1000
+        if (v ~ /M/) n *= 1000000
+        s = int(n / 1400); print (s < 1 ? 1 : s)
+    }'
+}
+
+siglent_capture() { # new-commands(0/1)
+    local q s
+    for q in "SAST?" "C1:ATTN?" "C1:VDIV?" "C1:OFST?" "TDIV?" "TRDL?" "C1:TRLV?" "C1:TRSL?" "SARA?" "SANU? C1"; do
+        said "$q"
+    done
+    s=$(every "$(ask "$target" "SANU? C1")")
+    ask_block "$target" "C1:WF? DESC" 20 400
+    change WFSU "SP,$s,NP,1400,FP,0"
+    said "WFSU?"
+    ask_block "$target" "C1:WF? DAT2" 90 12000
+    if [ "$1" -eq 1 ]; then
+        change :WAVeform:SOURce C1
+        change :WAVeform:STARt 0
+        change :WAVeform:INTerval "$s"
+        change :WAVeform:POINt 1400
+        ask_block "$target" ":WAVeform:PREamble?" 20 400
+        ask_block "$target" ":WAVeform:DATA?" 90 12000
+    fi
+}
+
+siglent_round() {
+    local new=0
+    [ -n "$(ask "$target" ":ACQuire:SRATe?")" ] && new=1
+    change C1:TRA ON
+    change C1:ATTN 10
+    change C1:VDIV 1.3V
+    said "C1:VDIV?"
+    change C1:VDIV 1V
+    change C1:OFST -1V
+    change C1:CPL D1M
+    change TDIV 300US
+    said "TDIV?"
+    change TDIV 500US
+    change TRDL 0S
+    change TRSE EDGE,SR,C1,HT,OFF
+    change C1:TRLV 1.5V
+    change C1:TRSL POS
+    change TRMD AUTO
+    sleep 2
+    out ""
+    out "capture A: running, offset -1 V, delay 0"
+    siglent_capture "$new"
+    out ""
+    out "capture B: single, offset 0 V, delay 1 ms, falling edge"
+    change C1:OFST 0V
+    change TRDL 1MS
+    change C1:TRSL NEG
+    change TRMD SINGLE
+    do_it ARM
+    sleep 2
+    siglent_capture "$new"
+}
+
+rigol_capture() {
+    local q
+    for q in ":TRIGger:STATus?" ":CHANnel1:SCALe?" ":CHANnel1:OFFSet?" ":TIMebase:MAIN:SCALe?" \
+        ":TIMebase:MAIN:OFFSet?" ":TRIGger:EDGe:LEVel?" ":ACQuire:SRATe?" ":ACQuire:MDEPth?"; do
+        said "$q"
+    done
+    ask_block "$target" ":WAVeform:PREamble?" 20 400
+    ask_block "$target" ":WAVeform:DATA?" 90 12000
+}
+
+rigol_round() {
+    case $(ask "$target" ":TRIGger:STATus?") in
+        STOP) run_again=":STOP" ;;
+        ?*) run_again=":RUN" ;;
+    esac
+    change :CHANnel1:DISPlay 1
+    change :CHANnel1:PROBe 10
+    change :CHANnel1:SCALe 1.3
+    said ":CHANnel1:SCALe?"
+    change :CHANnel1:SCALe 1
+    change :CHANnel1:OFFSet -1
+    change :CHANnel1:COUPling DC
+    change :TIMebase:MAIN:SCALe 0.0003
+    said ":TIMebase:MAIN:SCALe?"
+    change :TIMebase:MAIN:SCALe 0.0005
+    change :TIMebase:MAIN:OFFSet 0
+    change :TRIGger:MODE EDGE
+    change :TRIGger:EDGe:SOURce CHANnel1
+    change :TRIGger:EDGe:LEVel 1.5
+    change :TRIGger:EDGe:SLOPe POSitive
+    change :TRIGger:SWEep AUTO
+    change :WAVeform:SOURce CHANnel1
+    change :WAVeform:MODE NORMal
+    change :WAVeform:FORMat BYTE
+    do_it :RUN
+    sleep 2
+    out ""
+    out "capture A: running, offset -1 V, delay 0"
+    rigol_capture
+    out ""
+    out "capture B: single, offset 0 V, delay 1 ms, falling edge"
+    change :CHANnel1:OFFSet 0
+    change :TIMebase:MAIN:OFFSet 0.001
+    change :TRIGger:EDGe:SLOPe NEGative
+    do_it :SINGle
+    sleep 2
+    rigol_capture
+}
+
+rohde_capture() {
+    local q
+    for q in "ACQuire:STATe?" "CHANnel1:SCALe?" "CHANnel1:OFFSet?" "CHANnel1:POSition?" "TIMebase:SCALe?" \
+        "TIMebase:POSition?" "TRIGger:A:LEVel1?" "ACQuire:SRATe?" "CHANnel1:DATA:HEADer?" \
+        "CHANnel1:DATA:XORigin?" "CHANnel1:DATA:XINCrement?" "CHANnel1:DATA:YORigin?" \
+        "CHANnel1:DATA:YINCrement?" "CHANnel1:DATA:YRESolution?"; do
+        said "$q"
+    done
+    ask_block "$target" "CHANnel1:DATA?" 90 12000
+}
+
+rohde_round() {
+    case $(ask "$target" "ACQuire:STATe?") in
+        STOP* | COMP* | BRE*) run_again="STOP" ;;
+        ?*) run_again="RUN" ;;
+    esac
+    change CHANnel1:STATe 1
+    change CHANnel1:SCALe 1.3
+    said "CHANnel1:SCALe?"
+    change CHANnel1:SCALe 1
+    change CHANnel1:OFFSet 0
+    change CHANnel1:POSition -1
+    change CHANnel1:COUPling DCLimit
+    change TIMebase:SCALe 3E-4
+    said "TIMebase:SCALe?"
+    change TIMebase:SCALe 5E-4
+    change TIMebase:POSition 0
+    change TRIGger:A:SOURce CH1
+    change TRIGger:A:LEVel1 1.5
+    change TRIGger:A:EDGE:SLOPe POSitive
+    change TRIGger:A:MODE AUTO
+    change FORMat:DATA UINT,8
+    do_it RUN
+    sleep 2
+    out ""
+    out "capture A: running, position -1 div, delay 0"
+    rohde_capture
+    out ""
+    out "capture B: single, position 0, delay 1 ms, falling edge"
+    change CHANnel1:POSition 0
+    change TIMebase:POSition 1E-3
+    change TRIGger:A:EDGE:SLOPe NEGative
+    do_it SINGle
+    sleep 2
+    rohde_capture
+}
+
+second_round() { # host family
+    target=$1
+    sub "second round"
+    case $2 in
+        siglent | rigol | rohde) ;;
+        *) out "not written for this make yet"; return ;;
+    esac
+    echo
+    echo "Second round on $1: it changes settings and puts them back at the end."
+    echo "Connect CH1's probe, switched to 10X, to the probe compensation output."
+    [ "$2" = rohde ] && echo "Set CH1's probe factor on the scope to 10X too (this script cannot)."
+    echo "Press Enter when ready, or Ctrl-C to stop."
+    read -r _
+    trap 'restore; exit 130' INT TERM
+    "$2_round"
+    restore
+    trap - INT TERM
+}
+
 out "OWNO Scope: instruments on the LAN, report format 1"
 out "script: scope-info.sh $script_version"
 out "date: $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
@@ -361,6 +620,7 @@ for host in ${hosts[@]+"${hosts[@]}"}; do
                 *) ask_block "$host" "$question" 90 4096 ;;
             esac
         done
+        [ "$signal" -eq 1 ] && [ -n "$idn" ] && second_round "$host" "$family"
     elif [ -n "$ownoscope" ] && [ -n "$idn" ]; then
         out "no raw socket answered: over VXI-11 with ownoscope"
         for question in "${questions[@]}"; do

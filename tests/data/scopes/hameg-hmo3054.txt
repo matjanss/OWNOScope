@@ -1,0 +1,73 @@
+OWNO Scope: instruments on the LAN, report format 1
+script: scope-info.ps1 1
+date: 2026-12-10 17:31:15 UTC
+system: Microsoft Windows NT 10.0.26200.0, PowerShell 5.1.26100.9818
+ownoscope: ownoscope 0.6.2 (C:\Users\user\Desktop\ownoscope-0.6.2-windows-x86_64\ownoscope.exe)
+
+== network of this computer ==
+    Wi-Fi: 192.168.0.10 mask 255.255.255.0
+
+== search: ownoscope ==
+$ ownoscope --list-devices --network
+    owon-vds:usb  OWON VDS1022 (any of them; add :<serial> for one)
+    demo  the demo signal
+    sound  the sound input
+    searching the LAN for 3 s (mDNS, VXI-11 broadcast) ...
+    scpi:vxi11:192.168.0.10:inst0  Hameg HMO3054 000000000 (VXI-11 broadcast)
+    scpi:tcp:192.168.0.10:5025  Hameg HMO3054 000000000 (LXI page)
+
+instruments: 1
+
+== instrument 192.168.0.10 ==
+mac address: 00-00-00-00-00-00
+
+[ports]
+80: open
+111: open
+4880: closed or filtered
+5024: closed or filtered
+5025: open
+5555: closed or filtered
+4000: closed or filtered
+3000: closed or filtered
+
+[identification]
+raw socket, port 5025: *IDN? -> HAMEG,HMO3054,000000000,06.005
+$ ownoscope --scpi-query scpi:vxi11:192.168.0.10:inst0 *IDN?
+    scpi:vxi11:192.168.0.10:inst0
+    *IDN? -> HAMEG,HMO3054,000000000,06.005
+$ ownoscope --scpi-query scpi:tcp:192.168.0.10:5025 *IDN?
+    scpi:tcp:192.168.0.10:5025
+    *IDN? -> HAMEG,HMO3054,000000000,06.005
+$ ownoscope --scpi-query scpi:hislip:192.168.0.10:4880:hislip0 *IDN?
+    FAILED: scpi:hislip:192.168.0.10:hislip0: 192.168.0.10:4880 refused the connection: the host is there, but nothing takes it at that port
+    (exit status 1)
+
+[LXI identification page]
+    <?xml version="1.0" encoding="UTF-8"?><Device xmlns="http://www.lxistandard.org/InstrumentIdentification/1.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.lxistandard.org/InstrumentIdentification/1.0"><Manufacturer>Hameg</Manufacturer><Model>HMO3054</Model><SerialNumber>00000000</SerialNumber><FirmwareRevision>06.005</FirmwareRevision><ManufacturerDescription>HAMEG Instruments GmbH</ManufacturerDescription><HomepageURL>www.hameg.com</HomepageURL><DriverURL>www.hameg.com</DriverURL><UserDescription>Hameg Device / HMO3054 / 000000000</UserDescription><IdentificationURL>http://192.168.0.10/lxi/identifcation</IdentificationURL><Interface xsi:type="NetworkInformation" InterfaceType="VXI" IPType="IPv4" InterfaceName="eth0"><InstrumentAddressString>TCPIP::192.168.0.10::INSTR</InstrumentAddressString><InstrumentAddressString>TCPIP::192.168.0.10::5025::SOCKET</InstrumentAddressString><Hostname>192.168.0.10</Hostname><IPAddress>192.168.0.10</IPAddress><SubnetMask>255.255.255.0</SubnetMask><MACAddress>00-00-00-00-00-00</MACAddress><Gateway>192.168.0.10</Gateway><DHCPEnabled>false</DHCPEnabled><AutoIPEnabled>false</AutoIPEnabled></Interface></Device>
+
+[questions]
+command set: rohde
+over the raw socket, port 5025
+*IDN? -> HAMEG,HMO3054,000000000,06.005
+*OPT? -> HOO10,HOO12,HOO11,HOO14,HOO344,HOO454
+CHANnel1:STATe? -> 1
+CHANnel1:SCALe? -> 1.00E+01
+CHANnel1:OFFSet? -> 0.00E+00
+CHANnel1:POSition? -> 0.00E+00
+CHANnel1:COUPling? -> DCL
+CHANnel2:STATe? -> 0
+TIMebase:SCALe? -> 1.00E-07
+ACQuire:POINts? -> 1000000
+ACQuire:SRATe? -> 4.000000000000E+09
+ACQuire:STATe? -> RUN
+TRIGger:A:MODE? -> AUTO
+TRIGger:A:SOURce? -> CH1
+TRIGger:A:LEVel1? -> 2.900E+00
+FORMat:DATA? -> UINT,8
+CHANnel1:DATA:HEADer? -> -5.9800E-07,6.0175E-07,4800,1
+SYSTem:ERRor? -> 0,"No error"
+
+[blocks]
+
+== end ==

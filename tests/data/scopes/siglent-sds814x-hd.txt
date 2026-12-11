@@ -1,0 +1,90 @@
+[LXI identification page]
+<?xml version="1.0" encoding="UTF-8"?>
+<LXIDevice xmlns="http://www.lxistandard.org/InstrumentIdentification/1.0"
+xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+xsi:schemaLocation="http://www.lxistandard.org/InstrumentIdentification/1.0
+http://192.168.0.10/lxi/identificationSchema"> <Manufacturer>Siglent</Manufacturer>
+<Model>SDS814X HD</Model>
+<SerialNumber>00000000</SerialNumber>
+<FirmwareRevision>3.8.12.1.1.3.8</FirmwareRevision>
+<ManufacturerDescription>Siglent Technologies Oscilloscope - 0123456789</ManufacturerDescription>
+<HomepageURL>http://www.Siglent.com</HomepageURL>
+<DriverURL>http://www.Siglent.com</DriverURL>
+<UserDescription>Siglent Technologies Oscilloscope - 0123456789</UserDescription>
+<IdentificationURL>http://192.168.0.10/lxi/identification</IdentificationURL>
+<Interface xsi:type="NetworkInformation" InterfaceType="LXI" IPType="IPv4" InterfaceName="et0">
+<InstrumentAddressString>TCPIP::192.168.0.10::inst0::INSTR</InstrumentAddressString>
+<InstrumentAddressString>TCPIP::192.168.0.10::inst0::SOCKET</InstrumentAddressString>
+<Hostname>SDS824XHD</Hostname>
+<IPAddress>192.168.0.10</IPAddress>
+<SubnetMask>255.255.254.0</SubnetMask>
+<MACAddress>00-00-00-00-00-00</MACAddress>
+<Gateway>192.168.0.1</Gateway>
+<DHCPEnabled>true</DHCPEnabled>
+<AutoIPEnabled>true</AutoIPEnabled>
+</Interface>
+<IVISoftwareModuleName>SDS08A0D000000</IVISoftwareModuleName>
+<LXIVersion>1.5 LXI Device Specification 2016</LXIVersion>
+</LXIDevice>
+
+[questions]
+command set: siglent
+over the raw socket, port 5025
+*IDN? -> Siglent Technologies,SDS814X HD,SDS08A0D00000,3.8.12.1.1.3.8
+*OPT? -> 0
+CHDR? -> CHDR SHORT
+SAST? -> SAST Auto
+TDIV? -> 2.00E-05S
+TRDL? -> TRDL -0.00E+00S
+SARA? -> SARA 1.00E+09Sa/s
+MSIZ? -> MSIZ 10M
+TRMD? -> TRMD AUTO
+TRSE? -> TRSE EDGE,SR,C1,HT,OFF
+ACQW? -> ACQW SAMPLING
+BWL? -> BWL C1,OFF,C2,OFF,C3,OFF,C4,OFF
+WFSU? -> WFSU SP,1,NP,0,FP,0
+C1:TRA? -> C1:TRA ON
+C2:TRA? -> C2:TRA ON
+C3:TRA? -> C3:TRA OFF
+C4:TRA? -> C4:TRA OFF
+C1:VDIV? -> C1:VDIV 1.00E+00V
+C1:OFST? -> C1:OFST 0.00E+00V
+C1:CPL? -> C1:CPL A1M
+C1:ATTN? -> C1:ATTN 1
+C1:INVS? -> C1:INVS OFF
+C1:UNIT? -> C1:UNIT V
+C1:SKEW? -> C1:SKEW 0.00E+00S
+C2:VDIV? -> C2:VDIV 1.00E+00V
+C2:OFST? -> C2:OFST 0.00E+00V
+C2:CPL? -> C2:CPL D1M
+C1:TRLV? -> C1:TRLV 0.00E+00V
+C1:TRCP? -> C1:TRCP DC
+C1:TRSL? -> C1:TRSL POSitive
+SANU? C1 -> SANU 2.00E+05pts
+:TIMebase:SCALe? -> 2.00E-05
+:TIMebase:DELay? -> 0.00E+00
+:ACQuire:SRATe? -> 1.00E+09
+:ACQuire:MDEPth? -> 10M
+:ACQuire:POINts? -> 2.00E+05
+:ACQuire:TYPE? -> NORMal
+:TRIGger:STATus? -> Auto
+:TRIGger:MODE? -> AUTO
+:TRIGger:TYPE? -> EDGE
+:TRIGger:EDGE:SOURce? -> C1
+:TRIGger:EDGE:LEVel? -> 0.00E+00
+:TRIGger:EDGE:SLOPe? -> RISing
+:CHANnel1:SWITch? -> ON
+:CHANnel1:SCALe? -> 1.00E+00
+:CHANnel1:OFFSet? -> 0.00E+00
+:CHANnel1:COUPling? -> AC
+:CHANnel1:PROBe? -> 1.00E+00
+:CHANnel1:BWLimit? -> FULL
+:CHANnel2:SWITch? -> ON
+:CHANnel2:SCALe? -> 1.00E+00
+:WAVeform:SOURce? -> C1
+:WAVeform:STARt? -> 0
+:WAVeform:POINt? -> 0
+:WAVeform:MAXPoint? -> 5000000
+:WAVeform:INTerval? -> 1
+:WAVeform:WIDTh? -> BYTE
+SYSTem:ERRor? -> -108,"Parameter not allowed"

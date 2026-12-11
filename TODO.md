@@ -59,6 +59,20 @@ bespoke `Scope` only for an instrument that speaks no SCPI.
 have is refused with a message. Adapting the interface is the rest of phase 7.
 
 ### Run 73: first contact and working at a distance
+Six reports came in (2026-12-10), anonymized in [tests/data/scopes](tests/data/scopes/README.md):
+Siglent SDS1104X-E (two), SDS2504X Plus, SDS814X HD, Rigol DS1104Z, Hameg HMO3054.
+**Decided with the user (2026-12-11):** Siglent first, its **old** command set (the only
+one the X-E answers); a second round from all the owners, to see what comes back; the
+traffic log is wanted.
+
+Found in them: the LAN search offers a false port 5025 for the Rigol (its LXI page lists
+a bare address under a maker's own interface); the X-E has no LXI page and Siglent's
+newer ones list `inst0::SOCKET`; the X Plus answers `TDIV?` without the `TDIV` in front;
+the X-E logs an error for `*OPT?`. None holds waveform samples.
+
+- [ ] Second round in `scope-info.ps1` (`-Signal`): written 2026-12-11 but not committed,
+      as it has not been run in PowerShell (Claude was not permitted to). `scope-info.sh
+      --signal` is done and tried against a pretend scope only
 - [ ] Read the reports: a table of make, model, firmware, open ports, transports that
       answered and command set; fetch each maker's programming guide; fix what the
       scripts got wrong (the PowerShell one has never been run)

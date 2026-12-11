@@ -1,0 +1,115 @@
+OWNO Scope: instruments on the LAN, report format 1
+script: scope-info.ps1 1
+date: 2026-12-10 21:36:04 UTC
+system: Microsoft Windows NT 10.0.26300.0, PowerShell 5.1.26100.10248
+ownoscope: ownoscope 0.6.2 (C:\OWNOscope\ownoscope-0.6.2-windows-x86_64\ownoscope-0.6.2-windows-x86_64\ownoscope.exe)
+
+== network of this computer ==
+    Ethernet 2: 192.168.0.10 mask 255.255.255.0
+
+== search: ownoscope ==
+$ ownoscope --list-devices --network
+    no scope found
+    demo  the demo signal
+    sound  the sound input
+    searching the LAN for 3 s (mDNS, VXI-11 broadcast) ...
+    scpi:vxi11:192.168.0.10:inst0  RIGOL TECHNOLOGIES DS1104Z DS1ZA000000000 (VXI-11 broadcast)
+    scpi:tcp:192.168.0.10:5555  RIGOL TECHNOLOGIES DS1104Z DS1ZA000000000 (LXI page)
+    scpi:tcp:192.168.0.10:5025  RIGOL TECHNOLOGIES DS1104Z DS1ZA000000000 (LXI page)
+
+instruments: 1
+
+== instrument 192.168.0.10 ==
+mac address: 00-00-00-00-00-00
+
+[ports]
+80: open
+111: open
+4880: closed or filtered
+5024: closed or filtered
+5025: closed or filtered
+5555: open
+4000: closed or filtered
+3000: closed or filtered
+
+[identification]
+raw socket, port 5555: *IDN? -> RIGOL TECHNOLOGIES,DS1104Z,DS1ZA000000000,00.04.04.SP4
+$ ownoscope --scpi-query scpi:vxi11:192.168.0.10:inst0 *IDN?
+    scpi:vxi11:192.168.0.10:inst0
+    *IDN? -> RIGOL TECHNOLOGIES,DS1104Z,DS1ZA000000000,00.04.04.SP4
+$ ownoscope --scpi-query scpi:tcp:192.168.0.10:5555 *IDN?
+    scpi:tcp:192.168.0.10:5555
+    *IDN? -> RIGOL TECHNOLOGIES,DS1104Z,DS1ZA000000000,00.04.04.SP4
+$ ownoscope --scpi-query scpi:tcp:192.168.0.10:5025 *IDN?
+    FAILED: 192.168.0.10:5025 refused the connection: the host is there, but nothing takes it at that port
+    (exit status 1)
+$ ownoscope --scpi-query scpi:hislip:192.168.0.10:4880:hislip0 *IDN?
+    FAILED: scpi:hislip:192.168.0.10:hislip0: 192.168.0.10:4880 refused the connection: the host is there, but nothing takes it at that port
+    (exit status 1)
+
+[LXI identification page]
+    <?xml version="1.0" encoding="UTF-8"?>
+    <LXIDevice xmlns="http://www.lxistandard.org/InstrumentIdentification/1.0"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.lxistandard.org/InstrumentIdentification/1.0
+    http://192.168.0.10/lxi/identification/LXIIdentification.xsd">
+    <Manufacturer>RIGOL TECHNOLOGIES</Manufacturer>
+    <Model>DS1104Z</Model>
+    <SerialNumber>00000000</SerialNumber>
+    <FirmwareRevision>00-00</FirmwareRevision>
+    <ManufacturerDescription>Rigol</ManufacturerDescription>
+    <HomepageURL>http://www.rigol.com</HomepageURL>
+    <DriverURL>http://www.rigol.com</DriverURL>
+    <UserDescription>RGLAN Identification Schema</UserDescription>
+    <IdentificationURL>http://192.168.0.10/lxi/identification</IdentificationURL>
+    <Interface xsi:type="NetworkInformation" InterfaceType="LXI" IPType="IPv4" InterfaceName="eth0">
+    <InstrumentAddressString>TCPIP0::192.168.0.10::INSTR</InstrumentAddressString>
+    <InstrumentAddressString>TCPIP0::192.168.0.10::5555::SOCKET</InstrumentAddressString>
+    <Hostname>192.168.0.10</Hostname>
+    <IPAddress>192.168.0.10</IPAddress>
+    <SubnetMask>255.255.255.0</SubnetMask>
+    <MACAddress>00-00-00-00-00-00</MACAddress>
+    <Gateway>192.168.0.1</Gateway>
+    <DHCPEnabled>true</DHCPEnabled>
+    <AutoIPEnabled>false</AutoIPEnabled>
+    </Interface>
+    <Interface InterfaceType="Rigol Custom Network Interface" InterfaceName="LAN">
+    <InstrumentAddressString>192.168.0.10</InstrumentAddressString>
+    </Interface>
+    <IVISoftwareModuleName>RGLAN</IVISoftwareModuleName><Domain>1</Domain><LXIVersion>1.4</LXIVersion></LXIDevice>
+
+[questions]
+command set: rigol
+over the raw socket, port 5555
+*IDN? -> RIGOL TECHNOLOGIES,DS1104Z,DS1ZA000000000,00.04.04.SP4
+*OPT? -> Command error
+:CHANnel1:DISPlay? -> 1
+:CHANnel1:SCALe? -> 1.400000e+00
+:CHANnel1:OFFSet? -> 5.600000e-02
+:CHANnel1:COUPling? -> AC
+:CHANnel1:PROBe? -> 1.000000e+00
+:CHANnel1:BWLimit? -> OFF
+:CHANnel2:DISPlay? -> 0
+:CHANnel3:DISPlay? -> 0
+:CHANnel4:DISPlay? -> 0
+:TIMebase:MAIN:SCALe? -> 1.0000000e-01
+:TIMebase:MAIN:OFFSet? -> 2.0000000e-05
+:ACQuire:SRATe? -> 1.000000e+05
+:ACQuire:MDEPth? -> 120000
+:ACQuire:TYPE? -> NORM
+:TRIGger:STATus? -> STOP
+:TRIGger:SWEep? -> AUTO
+:TRIGger:MODE? -> EDGE
+:TRIGger:EDGe:SOURce? -> CHAN1
+:TRIGger:EDGe:LEVel? -> 4.480000e-01
+:TRIGger:EDGe:SLOPe? -> POS
+:WAVeform:SOURce? -> CHAN1
+:WAVeform:MODE? -> RAW
+:WAVeform:FORMat? -> BYTE
+:WAVeform:POINts? -> 120000
+:WAVeform:PREamble? -> 0,2,120000,1,1.000000e-05,-5.999799e-01,0,8.356250e-02,0,85
+SYSTem:ERRor? -> 0,"No error"
+
+[blocks]
+
+== end ==
