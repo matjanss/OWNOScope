@@ -17,8 +17,12 @@ paths are `user`. Do the same to every report added here, before it is committed
 | `hameg-hmo3054.txt` | Rohde & Schwarz style commands |
 | `siglent-sds1104x-e.log` | traffic log of version 0.6.4, firmware 8.1.6.1.35R2, VXI-11, from Linux; CH1 on the probe signal |
 | `siglent-sds1204x-e.log` | the same, firmware 8.1.6.1.26, from Windows |
+| `rigol-ds1104z.log` | the same, firmware 00.04.04.SP3, from Linux: raw socket, then VXI-11; CH1 on the probe signal through a probe of 10 |
 
 The `.log` files are the program's own traffic logs (`--scpi-log`), the only ones with
-waveform samples. Long runs of the same poll (`FRTR`, `INR?`, 0) are cut out, with a line
-saying how many. In both, the trigger level went to the top of its range, so nothing
-triggered: the waveforms say nothing about the trigger's place.
+waveform samples. What is cut out (long runs of the same poll, more of the same) has a line
+saying how much. In both Siglent ones the trigger level went to the top of its range, so
+nothing triggered: the waveforms say nothing about the trigger's place. The Rigol's has
+forced captures, triggered ones (2 ms and 1 ms/div), a capture whose running state was
+never seen, and over VXI-11 the two kinds of stall: `SYST:ERR?` after a trigger level off
+the screen, and `:TRIGger:STATus?` after `:TFORce`.

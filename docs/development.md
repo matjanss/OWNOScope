@@ -310,12 +310,18 @@ unplugged: `reconnect` may help) or `Failed`.
 - `transport::Address` reads what a user types (`host`, `host:port`, `[::1]:5025`,
   `/dev/ttyUSB0:9600`, `COM3`, `/dev/usbtmc0`) and connection strings
   (`scpi:tcp:host:port`, `scpi:serial:path:baud`), and opens it. Sockets and serial
-  lines know how to open themselves again; reads wait 20 ms at a time.
+  lines know how to open themselves again; reads wait 20 ms at a time. A socket whose
+  question was not answered is closed with a reset, which a Rigol needs to take another.
+  `rank` says which of an instrument's addresses is the best.
 - `scpi::Scpi` is the client: `write`, `query`, `query_bytes`, `query_block`,
   `query_number`, `identify` (`*IDN?` as an `Identity`), `wait` (`*OPC?`), `errors`
   and `check` (`SYST:ERR?` until it is empty, at most 32). A query whose connection
-  was lost is opened again and asked once more; after a timeout, a late answer is
-  thrown away before the next question. `Quirks` says what an instrument lacks
+  was lost is opened again and asked once more. After a timeout nothing is sent again:
+  before the next message `MessageLink::recover` makes the link fit for use (VXI-11 takes
+  a new link and clears the device on it), then `*IDN?` is asked and every answer before
+  the instrument's own name is dropped as a late one; one that does not answer that is
+  taken to be lost. `identify` asks again when the answer looks like another question's.
+  `Quirks` says what an instrument lacks
   (`*OPC?`, an error queue) and a pause it needs after each command.
 - The generators (`generators/`) are on it: the test generator and the JDS6600 on
   `StreamLink` over a serial line, the Siglent on `Scpi`. `generators::Source` is what
@@ -383,9 +389,11 @@ snapping them to those asked for. Each family of commands is a `CommandSet` in
 fake scope they are tested against, which answers as an owner's report did
 (`tests/data/scopes/`) while each test adds the waveform as the programming guide
 describes it. The old Siglent set is also tested against a simulation of an SDS1104X-E
-that behaves as the two owners' logs show, and its scaling against their samples. What
-those logs and the guides told is in the comments of `siglent_old.rs` and
-`siglent_new.rs`. Adding a make: a command set, a line in `Family`, a test.
+that behaves as the two owners' logs show, and its scaling against their samples; the
+Rigol likewise against a DS1104Z's log. What those logs and the guides told is in the
+comments of each set's file. Offsets and the trigger level are brought within the
+`Capabilities` before a set sees them (`within_reach`). `Repeats` tells a new capture
+whose running state was too short to be seen from the old one given again. Adding a make: a command set, a line in `Family`, a test.
 
 `link/log.rs` is the traffic log (`--scpi-log`, or the switch in Settings): every link
 `Address::open` gives passes through it.

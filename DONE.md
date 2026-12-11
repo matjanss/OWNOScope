@@ -3,6 +3,29 @@
 Finished runs and items, moved here from [TODO.md](TODO.md), which explains the tags.
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 
+## Run 76: the Rigol DS1000Z and Hameg HMO drivers (2026-12-12, branch `run-76`)
+Asked by the user: use every source, ask nothing. Read for facts only: Rigol's and Hameg's
+programming guides, the HMO3000 user manual, libsigrok, scopehal, `ds1054z`, necobit's
+DS1054Z notes, three MCP servers for the DS1000Z, GPIB-MCP's issues 181 and 186, a QCoDeS
+HMO3524 driver. **No real scope has been tried since.**
+- [x] The owner's DS1104Z log, anonymized and cut down, as tests: volts, time, trigger level
+      (with the probe factor) and the trigger's place were right in 0.6.4
+- [x] Why it stalled over VXI-11: `SYST:ERR?` after a trigger level off the screen (4 of 4,
+      against 0 of 9 within it). Levels and offsets are kept within range for every make,
+      and the Rigol is not asked for errors. A fifth stall, after `:TFORce`, has no cause
+- [x] After a timeout: a new VXI-11 link with a device clear, late answers dropped up to the
+      instrument's own name, nothing sent again; a raw socket is closed with a reset
+- [x] Port 5555 tried for an address alone, and a Rigol's raw socket before VXI-11
+- [x] Rigol: trigger on a hidden channel, samples given twice, partly filled screens, rests
+      after settings, `*OPC?` and `:TFORce`; what RAW reads need is noted at run 80
+- [x] Hameg: `COMPlete` is finished, `STOP` is not yet; `BREak` before arming anew; options
+      that change the samples off; offset limits; a recognised probe's trigger level; the
+      signs of position and offset read from the first capture
+- [x] `tools/lanscope` version 4: the same questions for the Rigol and the Hameg; both
+      scripts tried against pretend scopes (PowerShell 7 on Linux)
+- [x] The whole program against a pretend DS1104Z that leaves a question unanswered; manual,
+      test plan, notes of 0.6.5
+
 ## Run 75: the Siglent SDS1000 and SDS2000 series, from the testers' logs (2026-12-11, branch `run-75`)
 Asked by the user: use every source, decide alone. Read for facts only: Siglent's guides
 EN02E (old commands), EN11D and EN11G (new ones), scopehal, libsigrok, the lab-mcp

@@ -19,6 +19,8 @@ serialport = { version = "4.10.1", default-features = false }
 # the VXI-11 search.
 mdns-sd = { version = "0.22", default-features = false }
 if-addrs = "0.15"
+# Ending a connection with a reset, which the standard library cannot yet ask for.
+socket2 = "0.6"
 # Only for the recordings of the fake links.
 flate2 = { version = "1", optional = true }
 

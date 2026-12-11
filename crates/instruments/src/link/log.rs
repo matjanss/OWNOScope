@@ -145,7 +145,11 @@ impl MessageLink for Logged {
         answer
     }
     fn clear(&mut self) -> Result<(), Fault> {
-        self.link.clear()
+        self.link.clear().inspect_err(|f| self.wrong("clear", f))
+    }
+    fn recover(&mut self) -> Result<(), Fault> {
+        note("an answer did not come: dropping it if it still does");
+        self.link.recover().inspect_err(|f| self.wrong("recover", f))
     }
     fn reconnect(&mut self) -> Result<(), Fault> {
         note("opening the connection again");

@@ -47,6 +47,8 @@ const MARGIN: Duration = Duration::from_secs(1);
 const SETUP: Duration = Duration::from_secs(3);
 /// How long closing a link may take.
 const CLOSING: Duration = Duration::from_millis(500);
+/// The device's error when it has no more links to give.
+const OUT_OF_RESOURCES: i32 = 9;
 
 /// What the device's error codes mean.
 pub fn error_text(code: i32) -> &'static str {
@@ -103,6 +105,8 @@ pub struct Vxi11Link {
     link: i32,
     /// The most bytes the instrument takes in one write.
     most: usize,
+    /// What became of the device clear when the link was last made anew.
+    cleared: Result<(), Fault>,
 }
 
 impl Vxi11Link {
@@ -130,12 +134,17 @@ impl Vxi11Link {
         let (link, most) = created.map_err(|e| format!("{name}: {e}"))?;
         // At least 1024, says the standard; 0 would never send anything.
         let most = if most == 0 { 1024 } else { most as usize };
-        Ok(Vxi11Link { host: host.into(), device: device.into(), portmap, clock, rpc, link, most })
+        Ok(Vxi11Link { host: host.into(), device: device.into(), portmap, clock, rpc, link, most, cleared: Ok(()) })
     }
 
     /// The parameters most calls take: link, flags, lock and I/O timeouts.
     fn generic(&self, timeout: Duration) -> Vec<u8> {
         Xdr::new().i32(self.link).u32(0).u32(0).u32(millis(timeout)).0
+    }
+
+    /// Give the link back.
+    fn close(&mut self) {
+        let _ = self.rpc.call(CORE, VERSION, DESTROY_LINK, &Xdr::new().i32(self.link).0, CLOSING);
     }
 
     /// The status byte (`*STB?` without a message).
@@ -193,11 +202,35 @@ impl MessageLink for Vxi11Link {
         check(Reader::new(&answer).i32()?)
     }
 
+    /// A new link and a device clear on it. After an answer that did not come a Rigol
+    /// DS1000Z takes nothing more over the link, not even the clear; and on a new one it
+    /// answers the next question with the late answer, unless cleared first (GPIB-MCP's
+    /// issue 186, tried there on a scope).
+    fn recover(&mut self) -> Result<(), Fault> {
+        self.reconnect()?;
+        match self.cleared.clone() {
+            // An instrument without a device clear: what comes late has to be told from
+            // what is asked for (`Scpi`).
+            Ok(()) | Err(Fault::Failed(_)) => Ok(()),
+            Err(Fault::Timeout) => Err(Fault::Lost("VXI-11: no answer to a device clear".into())),
+            Err(lost) => Err(lost),
+        }
+    }
+
     fn reconnect(&mut self) -> Result<(), Fault> {
-        let fresh =
-            Vxi11Link::open_at(&self.host, self.portmap, &self.device, self.clock.clone()).map_err(Fault::Lost)?;
-        // The old link is closed as it is dropped.
-        drop(std::mem::replace(self, fresh));
+        let open = |me: &Self| Vxi11Link::open_at(&me.host, me.portmap, &me.device, me.clock.clone());
+        let fresh = open(self).or_else(|e| {
+            // An instrument with one link to give has to have the old one back first.
+            if !e.contains(error_text(OUT_OF_RESOURCES)) {
+                return Err(e);
+            }
+            self.close();
+            open(self)
+        });
+        // The old link is closed as it is dropped. Its answers may still come over the new
+        // one; whether the clear worked shows in what is asked next.
+        drop(std::mem::replace(self, fresh.map_err(Fault::Lost)?));
+        self.cleared = self.clear();
         Ok(())
     }
 
@@ -212,7 +245,7 @@ impl MessageLink for Vxi11Link {
 
 impl Drop for Vxi11Link {
     fn drop(&mut self) {
-        let _ = self.rpc.call(CORE, VERSION, DESTROY_LINK, &Xdr::new().i32(self.link).0, CLOSING);
+        self.close();
     }
 }
 
@@ -288,6 +321,31 @@ mod tests {
         // The client finds the connection gone, opens a new link and asks again.
         assert_eq!(scpi.query("ABC?").unwrap(), "4");
         assert_eq!(server.links_opened(), 2);
+    }
+
+    /// What a Rigol DS1000Z does (GPIB-MCP's issue 186): a new link and a device clear,
+    /// then nothing is asked twice and no late answer is taken for another.
+    #[test]
+    fn a_link_dead_after_a_timeout_is_replaced_and_its_late_answer_dropped() {
+        let heard = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let h = heard.clone();
+        let server = Server::start(
+            move |m| {
+                h.lock().unwrap().push(String::from_utf8_lossy(m).trim_end().to_string());
+                answer(m)
+            },
+            1024,
+        );
+        let link = Vxi11Link::open_at("127.0.0.1", server.portmap, DEVICE, clock::system()).unwrap();
+        let mut scpi = Scpi::new(link, clock::system());
+        scpi.identify().unwrap();
+        server.answer_late(b"STOP\n");
+        scpi.timeout = Duration::from_millis(100);
+        assert_eq!(scpi.query("SLEEP?"), Err(Fault::Timeout));
+        scpi.timeout = WAIT;
+        assert_eq!(scpi.query("ABC?").unwrap(), "4");
+        assert_eq!((server.links_opened(), server.clears()), (2, 1));
+        assert_eq!(*heard.lock().unwrap(), ["*IDN?", "SLEEP?", "*IDN?", "ABC?"]);
     }
 
     #[test]

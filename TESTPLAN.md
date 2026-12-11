@@ -566,6 +566,23 @@ not wait for it.
 
 ## Your tests
 
+### Run 76 (2026-12-12): the Rigol and the Hameg (nobody here has one)
+For the owners, 0.6.5 with the log on, CH1 on the probe compensation signal.
+- [ ] Rigol DS1104Z: **Search the LAN** and the address alone both open port 5555; it
+      captures for minutes in Auto, Normal and Single, with the level in the signal and
+      off it; Force
+- [ ] Rigol, trigger level moved to the top and the bottom: it stops at 5 divisions from the
+      centre, and nothing stalls; the same over `scpi:vxi11:<address>:inst0`
+- [ ] Rigol, trigger on CH2 with CH2 switched off in the program: still triggers
+- [ ] Rigol at 100 ms/div and slower, forced: the trace is at the right place, or the log's
+      "samples of 1200" line says what came
+- [ ] Rigol: pulling the network cable and putting it back; the program goes on
+- [ ] Hameg: connects and captures at all; volts, time, trigger level and place agree with
+      the scope's screen; Auto, Normal, Single, Force; a recognised probe
+- [ ] Hameg: the log's "counts the other way" line, if there is one, and its first
+      `at the start:` lines (what the model does not know)
+- [ ] `scope-info.sh --signal` or `scope-info.ps1 -Signal` (version 4) from both owners
+
 ### Run 75 (2026-12-11): the Siglents, corrected from the logs (nobody here has one)
 For the owners, 0.6.5 with the log on, CH1 on the probe compensation signal.
 - [ ] SDS1104X-E, SDS1204X-E: keeps capturing for minutes, in Auto with the level in the

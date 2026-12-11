@@ -113,10 +113,11 @@ window and the other front ends). Paths below are given in full.
   carries a whole `Setup` in volts at the input, `:CAPTure:NEXT?` a capture; both sides
   of the text are there, the server's half is in `src/scpi.rs`), `mock_scpi/server.rs` the mock SCPI scope (feature `fake`; the app's
   `mock` feature gives `--mock-scpi-scope`, `src/mock_scope.rs`). `scpi_scope.rs` other
-  makes' oscilloscopes over SCPI (runs 73 to 75; Siglent by the old commands and by the
+  makes' oscilloscopes over SCPI (runs 73 to 76; Siglent by the old commands and by the
   new ones, Rigol DS1000Z, Hameg HMO, a `CommandSet` each in `scpi_scope/`, fakes from
-  `tests/data/scopes/`; **none seen working on a real scope**: two SDS1000X-E stalled
-  with 0.6.4, corrected since ("What the Siglent logs show"); `Scope::untried` has the window
+  `tests/data/scopes/`; **none tried since it was corrected**: two SDS1000X-E stalled
+  with 0.6.4, a DS1104Z captured with it ("What the Siglent logs show", "What the Rigol
+  log shows"); `Scope::untried` has the window
   offer the log); `link/log.rs` the traffic log testers send (`--scpi-log`,
   `src/scpi_log.rs`). An address in a
   connection string (`scpi:…`, VISA) is asked `*IDN?` (`registry::identify`) and the
@@ -430,6 +431,17 @@ saved data or needs a generator upload.
 - 25 codes a division, 14 divisions across: right in the real samples.
 - Sign of `TRDL` and `:TIMebase:DELay`: the sources disagree; the first triggered
   captures decide it (`see_delay`). No log has a triggered capture yet.
+
+## What the Rigol log shows (DS1104Z fw SP3, run 76; `tests/data/scopes/rigol-ds1104z.log`)
+- Right as they were: scaling by the preamble, the level with the probe factor, the sign
+  of `:TIMebase:MAIN:OFFSet`; a triggered edge is on the sample the preamble gives.
+- `SYST:ERR?` is not answered after a trigger level beyond ±5 divisions of the centre.
+  Ask a Rigol nothing its firmware may not know: an unanswered question can leave the LAN
+  port dead until it is switched off (others' reports).
+- After `:SINGle` the state says `STOP` for 80 to 200 ms, and the whole `RUN` can pass
+  unseen: then only the samples tell a new capture from the old one.
+- Each setting takes about 50 ms; a capture of two channels 0.5 s, mostly `PREamble?`.
+- Hameg: the report has answers only, no capture. All of `hameg.rs` is from manuals.
 
 ## Not yet verified
 - The ARM Linux package on a Raspberry Pi.

@@ -7,7 +7,7 @@
 #   ./scope-info.sh [options] [address…]
 set -u
 
-script_version=3
+script_version=4
 ownoscope=""
 outfile=""
 sweep=0
@@ -148,7 +148,11 @@ questions_for() { # family
                 ":TRIGger:STATus?" ":TRIGger:SWEep?" ":TRIGger:MODE?"
                 ":TRIGger:EDGe:SOURce?" ":TRIGger:EDGe:LEVel?"
                 ":TRIGger:EDGe:SLOPe?" ":WAVeform:SOURce?" ":WAVeform:MODE?"
-                ":WAVeform:FORMat?" ":WAVeform:POINts?" ":WAVeform:PREamble?") ;;
+                ":WAVeform:FORMat?" ":WAVeform:POINts?" ":WAVeform:PREamble?"
+                ":WAVeform:STARt?" ":WAVeform:STOP?" ":CHANnel1:UNITs?"
+                ":CHANnel1:VERNier?" ":TIMebase:MODE?" ":TIMebase:DELay:ENABle?"
+                ":TRIGger:COUPling?" ":TRIGger:HOLDoff?" ":TRIGger:NREJect?"
+                ":FUNCtion:WRECord:ENABle?") ;;
         keysight)
             questions=(":CHANnel1:DISPlay?" ":CHANnel1:SCALe?" ":CHANnel1:OFFSet?"
                 ":CHANnel1:COUPling?" ":CHANnel1:PROBe?" ":CHANnel2:DISPlay?"
@@ -173,7 +177,15 @@ questions_for() { # family
                 "CHANnel1:COUPling?" "CHANnel2:STATe?" "TIMebase:SCALe?"
                 "ACQuire:POINts?" "ACQuire:SRATe?" "ACQuire:STATe?"
                 "TRIGger:A:MODE?" "TRIGger:A:SOURce?" "TRIGger:A:LEVel1?"
-                "FORMat:DATA?" "CHANnel1:DATA:HEADer?") ;;
+                "FORMat:DATA?" "CHANnel1:DATA:HEADer?"
+                "TIMebase:POSition?" "TIMebase:REFerence?" "TIMebase:ZOOM:STATe?"
+                "TIMebase:ROLL:ENABle?" "PROBe1:SETup:TYPE?"
+                "PROBe1:SETup:ATTenuation?" "PROBe1:SETup:ATTenuation:MANual?"
+                "CHANnel1:POLarity?" "CHANnel1:TYPE?" "CHANnel1:ARIThmetics?"
+                "ACQuire:PEAKdetect?" "ACQuire:HRESolution?"
+                "ACQuire:SEGMented:STATe?" "CHANnel1:DATA:POINts?"
+                "CHANnel1:DATA:YINCrement?" "CHANnel1:DATA:YORigin?"
+                "SYSTem:ERRor?") ;;
         lecroy)
             questions=("CHDR?" "SAST?" "TDIV?" "TRDL?" "SARA?" "MSIZ?" "TRMD?" "TRSE?" "ACQW?" "BWL?"
                 "WFSU?" "C1:TRA?" "C2:TRA?" "C3:TRA?" "C4:TRA?" "C1:VDIV?"
@@ -233,6 +245,9 @@ said() { # command: ask and write down
 
 errors() {
     local answer n
+    # A DS1104Z did not answer this after a trigger level off the screen, and a question
+    # without an answer can leave its LAN port dead until it is switched off.
+    [ "$round" = rigol ] && return
     for n in 1 2 3 4 5 6 7 8; do
         answer=$(ask "$target" "SYSTem:ERRor?")
         case $answer in '' | 0* | +0*) break ;; esac
@@ -249,6 +264,7 @@ do_it() { # command
 saved_headers=()
 saved=()
 run_again=""
+round=""
 
 change() { # header value
     local header=$1 original known i
@@ -487,6 +503,60 @@ rigol_round() {
     do_it :SINGle
     sleep 2
     rigol_capture
+    rigol_states
+}
+
+# The state at once, and a few times as it goes on.
+states() { # question command
+    local n
+    do_it "$2"
+    for n in 1 2 3 4; do
+        said "$1"
+        sleep 0.3
+    done
+}
+
+# How it arms and forces: first with the level above the signal, then in it.
+rigol_states() {
+    out ""
+    out "states: no trigger comes (offset 0 V, level 4.5 V, the signal 0 to 3 V)"
+    change :CHANnel1:OFFSet 0
+    change :TIMebase:MAIN:OFFSet 0
+    change :TRIGger:EDGe:SLOPe POSitive
+    change :TRIGger:EDGe:LEVel 4.5
+    said ":TRIGger:EDGe:LEVel?"
+    states ":TRIGger:STATus?" :SINGle
+    states ":TRIGger:STATus?" :TFORce
+    states ":TRIGger:STATus?" :SINGle
+    states ":TRIGger:STATus?" :STOP
+    out ""
+    out "states: the signal triggers"
+    change :TRIGger:EDGe:LEVel 1.5
+    states ":TRIGger:STATus?" :SINGle
+    out ""
+    out "a trigger on a hidden channel, and one hidden afterwards"
+    change :CHANnel2:DISPlay 0
+    change :TRIGger:EDGe:SOURce CHANnel2
+    said ":TRIGger:EDGe:SOURce?"
+    change :CHANnel2:DISPlay 1
+    change :TRIGger:EDGe:SOURce CHANnel2
+    change :CHANnel2:DISPlay 0
+    said ":TRIGger:EDGe:SOURce?"
+    change :TRIGger:EDGe:SOURce CHANnel1
+    # Shown, so that a trigger that was on it can be put back.
+    change :CHANnel2:DISPlay 1
+    out ""
+    out "capture C: 200 ms/div, forced before the screen was filled"
+    change :TIMebase:MAIN:SCALe 0.2
+    change :TRIGger:EDGe:LEVel 4.5
+    states ":TRIGger:STATus?" :SINGle
+    states ":TRIGger:STATus?" :TFORce
+    states ":TRIGger:STATus?" :STOP
+    said ":WAVeform:STARt?"
+    said ":WAVeform:POINts?"
+    rigol_capture
+    change :TIMebase:MAIN:SCALe 0.0005
+    change :TRIGger:EDGe:LEVel 1.5
 }
 
 rohde_capture() {
@@ -498,6 +568,41 @@ rohde_capture() {
         said "$q"
     done
     ask_block "$target" "CHANnel1:DATA?" 90 12000
+}
+
+# What STOP, COMPlete and BREak stand for, and which way the offset counts.
+rohde_states() {
+    out ""
+    out "states: no trigger comes (level 4.5 V, the signal 0 to 3 V)"
+    change TRIGger:A:EDGE:SLOPe POSitive
+    change TRIGger:A:MODE NORMal
+    change TRIGger:A:LEVel1 4.5
+    said "TRIGger:A:LEVel1?"
+    states "ACQuire:STATe?" SINGle
+    states "ACQuire:STATe?" "*TRG"
+    states "ACQuire:STATe?" SINGle
+    states "ACQuire:STATe?" "ACQuire:STATe BREak"
+    states "ACQuire:STATe?" SINGle
+    states "ACQuire:STATe?" "ACQuire:STATe STOP"
+    states "ACQuire:STATe?" STOP
+    out ""
+    out "states: the signal triggers"
+    change TRIGger:A:LEVel1 1.5
+    states "ACQuire:STATe?" SINGle
+    out ""
+    out "capture C: position 0, offset 1 V, delay 0, rising edge"
+    change CHANnel1:OFFSet 1
+    change TIMebase:POSition 0
+    do_it SINGle
+    sleep 2
+    rohde_capture
+    out ""
+    out "a trigger on a channel that is off"
+    change CHANnel2:STATe 0
+    change TRIGger:A:SOURce CH2
+    said "TRIGger:A:SOURce?"
+    said "CHANnel2:STATe?"
+    change TRIGger:A:SOURce CH1
 }
 
 rohde_round() {
@@ -534,6 +639,7 @@ rohde_round() {
     do_it SINGle
     sleep 2
     rohde_capture
+    rohde_states
 }
 
 second_round() { # host family
@@ -550,8 +656,10 @@ second_round() { # host family
     echo "Press Enter when ready, or Ctrl-C to stop."
     read -r _
     trap 'restore; exit 130' INT TERM
+    round=$2
     "$2_round"
     restore
+    round=""
     trap - INT TERM
 }
 

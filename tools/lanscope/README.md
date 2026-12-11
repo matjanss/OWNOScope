@@ -42,12 +42,19 @@ This one **changes settings**, and puts back every one it changed, also when sto
 Ctrl-C. A setting whose value it cannot read is left alone. Written for Siglent, Rigol
 and Hameg / Rohde & Schwarz; not tried on a real instrument yet.
 
-**Siglent owners, this is the round that helps most now** (script version 3, said at the
-top of the report). Two logs showed how an SDS1104X-E and an SDS1204X-E stalled. The
-script now also asks what the scope says it is doing while it is armed, forced and
-stopped, once with no trigger and once with one, whether it multiplies the trigger level
-by the probe factor, and whether it lets both channels be off. Expect the trace to stop,
-start and go blank for a moment. It takes a few minutes.
+**This is the round that helps most now** (script version 4, said at the top of the
+report). It asks what the scope says it is doing while it is armed, forced and stopped,
+once with no trigger and once with one. Besides that:
+
+- **Siglent**: whether it multiplies the trigger level by the probe factor, and whether it
+  lets both channels be off. Two logs showed how an SDS1104X-E and an SDS1204X-E stalled.
+- **Rigol**: whether it takes a trigger on a channel that is hidden, and what it sends of a
+  screen that was only partly filled (at 200 ms/div). It is not asked for its errors: a
+  DS1104Z stopped answering after that.
+- **Hameg / Rohde & Schwarz**: what `STOP`, `COMPlete` and `BREak` stand for, and which way
+  the offset counts. No program of ours has had a capture from one yet.
+
+Expect the trace to stop, start and go blank for a moment. It takes a few minutes.
 
 Connect CH1's probe, switched to 10X, to the scope's probe compensation output (on a
 Hameg, also set CH1's probe factor to 10X), then:
@@ -69,8 +76,9 @@ Before you start it:
   when the scope was stopped, and that is not put back.
 
 It changes CH1 (on, DC, 1 V/div, probe factor 10X on Siglent and Rigol, offset), the
-timebase and delay, an edge trigger on CH1, and how samples are sent. On a Siglent, CH2
-is also switched off and on and its coupling set. The other channels are not set, but the
+timebase and delay, an edge trigger on CH1, and how samples are sent. CH2 is also switched
+off and on, and is the trigger's source for a moment on a Rigol or Hameg; on a Siglent its
+coupling is set. The other channels are not set, but the
 timebase and trigger are theirs too. A Siglent is left running in Auto, whatever it did
 before.
 
@@ -83,7 +91,7 @@ before.
 | `--waveform` | `-Waveform` | also fetch CH1's samples; run this once too, with a signal on CH1 |
 | `--sweep` | `-Sweep` | also try ports 111, 5025, 5555, 4000 and 3000 of every address in this computer's /24 networks; only on your own network or with its owner's permission |
 | `--signal` | `-Signal` | the second round above |
-| `--all` | `-All` | ask every maker's questions, whatever the instrument says it is (slow) |
+| `--all` | `-All` | ask every maker's questions, whatever the instrument says it is (slow; not on a Rigol, whose network port can hang after a question it does not know) |
 
 The questions of the first round have been answered by six owners' scopes (Siglent, Rigol,
 Hameg); the second round by none yet. The Windows script

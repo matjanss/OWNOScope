@@ -15,9 +15,12 @@ use std::time::Duration;
 use crate::clock::Clock;
 use crate::link::MessageLink;
 use crate::link::stream::StreamLink;
+use crate::scope::Identity;
 
 /// The port instruments take SCPI on over a raw socket.
 pub const SCPI_PORT: u16 = 5025;
+/// The port Rigol's instruments take SCPI at.
+pub const RIGOL_PORT: u16 = 5555;
 /// Where a VXI-11 instrument's port mapper is.
 pub const VXI11_PORTMAP: u16 = crate::vxi11::rpc::PORTMAP;
 /// A serial line's speed when none is given.
@@ -141,15 +144,29 @@ impl Address {
     }
 
     /// The addresses to try for it, the best first: for a host on the LAN HiSLIP,
-    /// VXI-11 and the raw socket at their usual ports; any other is itself.
+    /// VXI-11 and the raw socket at its usual ports; any other is itself.
     pub fn choices(&self) -> Vec<Address> {
         match self {
             Address::Lan { host } => vec![
                 Address::Hislip { host: host.clone(), port: crate::hislip::PORT, device: crate::hislip::DEVICE.into() },
                 Address::Vxi11 { host: host.clone(), portmap: VXI11_PORTMAP, device: crate::vxi11::DEVICE.into() },
                 Address::Tcp { host: host.clone(), port: SCPI_PORT },
+                Address::Tcp { host: host.clone(), port: RIGOL_PORT },
             ],
             other => vec![other.clone()],
+        }
+    }
+
+    /// How well an instrument is reached by it, the best first (0): HiSLIP, VXI-11,
+    /// then the raw socket. A Rigol's raw socket comes first: over VXI-11 its owner's log
+    /// has every answer slower and all the stalls, over the socket none.
+    pub fn rank(&self, identity: Option<&Identity>) -> u8 {
+        let rigol = identity.is_some_and(|id| id.maker.to_ascii_uppercase().starts_with("RIGOL"));
+        match self {
+            Address::Tcp { .. } if rigol => 0,
+            Address::Hislip { .. } => 1,
+            Address::Vxi11 { .. } => 2,
+            _ => 3,
         }
     }
 
@@ -342,11 +359,20 @@ pub(crate) fn unreached(name: &str, e: &std::io::Error) -> String {
     }
 }
 
+/// Have the socket end with a reset, not by waiting for the other side. After a question
+/// that was not answered a Rigol DS1000Z keeps its one raw connection, and takes no
+/// other until it is switched off, when that one is closed the ordinary way; a reset
+/// frees it (ds1104z-plus-mcp, tried there on a scope).
+fn end_with_reset(stream: &TcpStream) {
+    let _ = socket2::SockRef::from(stream).set_linger(Some(Duration::ZERO));
+}
+
 /// A raw socket to `host` on `port`.
 pub fn open_tcp(host: &str, port: u16, clock: Arc<dyn Clock>) -> Result<StreamLink<TcpStream>, String> {
     let stream = reach(host, port)?;
     let (h, name) = (host.to_string(), Address::Tcp { host: host.into(), port }.connection());
-    Ok(StreamLink::new(stream, clock, name).reopen_with(Box::new(move || reach(&h, port))))
+    let link = StreamLink::new(stream, clock, name).on_timeout(end_with_reset);
+    Ok(link.reopen_with(Box::new(move || reach(&h, port))))
 }
 
 /// A USBTMC instrument; when it is unplugged and plugged in again it is opened anew.
@@ -422,7 +448,15 @@ mod tests {
         assert_eq!(parse("scpi:lan:[fe80::1]").connection(), "scpi:lan:[fe80::1]");
         assert!(Address::parse("scpi:lan:10.0.0.7:5025", 5025).is_err());
         let tried: Vec<String> = parse("scpi:lan:h").choices().iter().map(Address::connection).collect();
-        assert_eq!(tried, ["scpi:hislip:h:hislip0", "scpi:vxi11:h:inst0", "scpi:tcp:h:5025"]);
+        assert_eq!(tried, ["scpi:hislip:h:hislip0", "scpi:vxi11:h:inst0", "scpi:tcp:h:5025", "scpi:tcp:h:5555"]);
+        // A Rigol is better reached over its raw socket.
+        let rigol = Identity { maker: "RIGOL TECHNOLOGIES".into(), ..Identity::default() };
+        let mut ranked = parse("scpi:lan:h").choices();
+        ranked.sort_by_key(|a| a.rank(Some(&rigol)));
+        assert_eq!(ranked[0].connection(), "scpi:tcp:h:5025");
+        assert_eq!(ranked[1].connection(), "scpi:tcp:h:5555");
+        ranked.sort_by_key(|a| a.rank(None));
+        assert_eq!(ranked[0].connection(), "scpi:hislip:h:hislip0");
         assert!(Address::parse("scpi:vxi11:", 5025).is_err());
         let hislip = |h: &str, p, d: &str| Address::Hislip { host: h.into(), port: p, device: d.into() };
         assert_eq!(parse("scpi:hislip:10.0.0.7"), hislip("10.0.0.7", 4880, "hislip0"));
@@ -513,6 +547,28 @@ mod tests {
         link.reconnect().unwrap();
         link.send(b"two", wait).unwrap();
         assert_eq!(link.receive(wait).unwrap(), b"TWO");
+    }
+
+    #[test]
+    fn a_socket_whose_question_was_not_answered_ends_with_a_reset() {
+        use std::io::Read;
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        for wait in [Some(Duration::from_millis(50)), None] {
+            let mut link = open_tcp("127.0.0.1", port, crate::clock::system()).unwrap();
+            let (mut stream, _) = listener.accept().unwrap();
+            link.send(b"A?", Duration::from_secs(1)).unwrap();
+            stream.read_exact(&mut [0; 3]).unwrap();
+            if let Some(wait) = wait {
+                assert_eq!(link.receive(wait), Err(Fault::Timeout));
+            }
+            drop(link);
+            let end = stream.read(&mut [0]).map_err(|e| e.kind());
+            match wait {
+                Some(_) => assert_eq!(end, Err(std::io::ErrorKind::ConnectionReset)),
+                None => assert_eq!(end, Ok(0)),
+            }
+        }
     }
 
     #[test]

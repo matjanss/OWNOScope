@@ -115,47 +115,16 @@ Rigol's) are in `~/.cache/ownoscope-manuals/`, the testers' logs in
       (PowerShell 7 on Linux, not Windows' 5.1)
 
 ### Run 76: the Rigol DS1000Z and Hameg HMO drivers
-**Next up** (user, 2026-12-12), done as run 75 was: every source read, for facts only.
-Already there from run 75's shared loop (`scpi_scope.rs`): forcing at most three times,
-then arming anew; timeouts and empty blocks tried again.
-
-What is known of the Rigol (`~/Downloads/scpi logs/scpi-log-0.txt`, DS1104Z fw
-00.04.04.SP3, raw socket 5555 and VXI-11; the guide is in `~/.cache/ownoscope-manuals/`):
-- Over the raw socket the capture cycle (`:SINGle`, `:TRIGger:STATus?` RUN then WAIT,
-  `:TFORce`, 1,200 screen points a channel) worked without a fault
-- Over VXI-11 five 5 s timeouts, each on the question right after `*OPC?` (`SYST:ERR?`)
-  or `:TFORce` (`:TRIGger:STATus?`), then a reconnect. Users: VXI-11 is far slower
-- GPIB-MCP issue 186 (DS1104Z fw SP2, VXI-11): a read that times out can leave the link
-  dead; a new link then answers one question late (a stale reply) until a device clear;
-  do not resend the command
-- The guide: RAW reads only after `:STOP`, at most 250,000 bytes a transfer. The necobit
-  project: an out-of-range `:WAV:STAR` hangs SP3 until a power cycle
-
-Rigol:
-- [ ] The log, anonymized, into `tests/data/scopes/`; volts, time and trigger place
-      checked against its samples; the trigger level and the probe factor (what stalled
-      the Siglents)
-- [ ] The raw port 5555 preferred when it answers
-- [ ] VXI-11: a new link and a device clear after a timeout, late replies dropped,
-      nothing resent (with a fake link that gives a stale reply)
-- [ ] Pauses after `*OPC?` and `:TFORce`
-- [ ] A screen only partly filled; RAW reads prepared for run 80
-
-Hameg (a report only, no log: what is changed stays untried):
-- [ ] `hameg.rs` against the manual and the report for what run 75 found: level and
-      probe factor, arming and forcing, empty blocks, both channels off, which way
-      `TIMebase:POSition` counts (`see_delay` can tell)
-- [ ] `scpi.rs` and `vxi11.rs` the same way: deadlines, stale replies after a reconnect
-
-Both:
-- [ ] Further questions for their owners in `tools/lanscope`; manual, `docs/about.md`,
-      TESTPLAN.md; the notes of 0.6.5 (no new version number)
+Done (2026-12-12, [DONE.md](DONE.md)), still version 0.6.5. Facts for later runs are in
+CLAUDE.md, "What the Rigol log shows". The Hameg manuals are in
+`~/.cache/ownoscope-manuals/` too.
 
 ### After the pre-alpha, as reports and logs come in
 - [x] Second round in the scripts (`--signal`, `-Signal`), tried against a pretend scope
       only (PowerShell 7 on Linux, not Windows' 5.1)
 - [ ] Ask the owners to try 0.6.5 with its log on, and to run the second round again
-      (script version 3)
+      (script version 4). From the Hameg's owner anything helps: no capture of one is
+      known yet
 - [ ] Fix what they show up: sample scaling and trigger timing first, then the SCPI
       client, VXI-11, HiSLIP and the LAN search, none of which has met a real scope
 - [ ] Finding and opening them: the raw ports other than 5025 (5555, 4000, 3000), and
@@ -199,6 +168,13 @@ The interface and the core adapting to what a scope has.
 
 #### Run 80: deep records and finer converters
 - [ ] Fetching more than a screen's worth, where wanted, and how long it may take
+      Rigol DS1000Z (run 76; none of it tried by us): only after `:STOP`, in
+      `:WAVeform:MODE RAW`, whose preamble may still say 0 points just after the stop;
+      250,000 bytes a transfer by the guide, up to 1,000,000 by necobit's notes (more
+      comes back empty). `:WAVeform:STARt` out of range hangs firmware SP3 until it is
+      switched off: send `STARt 1` first, then `STOP`, then the new `STARt`, never with
+      the start beyond the stop, and 1 to 1200 again before `MODE NORMal`
+      (`read_the_screen` in `rigol.rs`). The y reference differs from the screen's
 - [ ] Samples of more than 8 bits (SDS HD and X Plus, Rigol DHO) through timeline,
       persistence and files
 - [ ] Deep memory, for the second scope (run 63, 2026-12-07; the second scope will
