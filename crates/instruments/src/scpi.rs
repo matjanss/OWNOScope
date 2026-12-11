@@ -17,7 +17,8 @@ pub struct Quirks {
     /// It has an error queue to read with `SYST:ERR?`.
     pub error_queue: bool,
     /// A pause after each command, for instruments that lose commands sent too soon
-    /// after another.
+    /// after another. After an answer it is `AFTER_ANSWER` at most: the instrument has
+    /// shown that it is done with what came before.
     pub pause: Duration,
 }
 
@@ -45,6 +46,9 @@ impl std::fmt::Display for DeviceError {
 const MOST_ERRORS: usize = 32;
 /// How long answers left over from a query that timed out are waited for.
 const LEFTOVERS: Duration = Duration::from_millis(100);
+
+/// The longest pause after an answer, for instruments that need one after commands.
+const AFTER_ANSWER: Duration = Duration::from_millis(10);
 
 pub struct Scpi<L> {
     link: L,
@@ -77,7 +81,11 @@ impl<L: MessageLink> Scpi<L> {
 
     /// Send a command that has no answer.
     pub fn write(&mut self, command: &str) -> Result<(), Fault> {
-        self.again_if_lost(|me| me.send(command))
+        self.again_if_lost(|me| {
+            me.link.send(command.as_bytes(), me.timeout)?;
+            me.rest(me.quirks.pause);
+            Ok(())
+        })
     }
 
     /// Ask, and give the answer as text without its end.
@@ -90,13 +98,16 @@ impl<L: MessageLink> Scpi<L> {
     pub fn query_bytes(&mut self, question: &str) -> Result<Vec<u8>, Fault> {
         self.again_if_lost(|me| {
             me.drop_leftovers()?;
-            me.send(question)?;
+            me.link.send(question.as_bytes(), me.timeout)?;
             match me.link.receive(me.timeout) {
                 Err(Fault::Timeout) => {
                     me.stale = true;
                     Err(Fault::Timeout)
                 }
-                other => other,
+                other => {
+                    me.rest(me.quirks.pause.min(AFTER_ANSWER));
+                    other
+                }
             }
         })
     }
@@ -174,12 +185,10 @@ impl<L: MessageLink> Scpi<L> {
         }
     }
 
-    fn send(&mut self, message: &str) -> Result<(), Fault> {
-        self.link.send(message.as_bytes(), self.timeout)?;
-        if !self.quirks.pause.is_zero() {
-            self.clock.sleep(self.quirks.pause);
+    fn rest(&self, pause: Duration) {
+        if !pause.is_zero() {
+            self.clock.sleep(pause);
         }
-        Ok(())
     }
 
     /// Answers to a query that timed out, which came late.
@@ -242,6 +251,33 @@ pub fn number(answer: &str) -> Option<f64> {
     let word = answer.split_whitespace().last()?;
     let end = word.rfind(|c: char| c.is_ascii_digit()).map_or(0, |i| i + 1);
     word[..end].parse().ok()
+}
+
+/// A number in an answer that may be given with a prefix to its unit, as some scopes
+/// do whatever they are asked (`1.00GSa/s`, `28Mpts`, `3.58 ns`, `C1:VDIV 500mV`).
+pub fn quantity(answer: &str) -> Option<f64> {
+    let starts = |i: usize| {
+        let sign = usize::from(matches!(answer.as_bytes()[i], b'+' | b'-'));
+        let after_word = i == 0 || answer.as_bytes()[i - 1].is_ascii_whitespace();
+        after_word && answer.as_bytes().get(i + sign).is_some_and(|b| b.is_ascii_digit() || *b == b'.')
+    };
+    let rest = &answer[answer.char_indices().map(|(i, _)| i).find(|&i| starts(i))?..];
+    let numeric = rest.bytes().take_while(|b| matches!(b, b'0'..=b'9' | b'+' | b'-' | b'.' | b'e' | b'E')).count();
+    let (value, end) = (1..=numeric).rev().find_map(|end| Some((rest[..end].parse::<f64>().ok()?, end)))?;
+    let mut unit = rest[end..].trim().chars();
+    let prefix = unit.next();
+    let unit = unit.as_str();
+    let factor = match prefix {
+        Some('G') => 1e9,
+        Some('M') => 1e6,
+        Some('k' | 'K') => 1e3,
+        Some('m') if !unit.is_empty() => 1e-3,
+        Some('u' | 'µ') if !unit.is_empty() => 1e-6,
+        Some('n') if !unit.is_empty() => 1e-9,
+        Some('p') if !unit.is_empty() && unit != "ts" => 1e-12,
+        _ => 1.0,
+    };
+    Some(value * factor)
 }
 
 /// The four fields of an answer to `*IDN?`.
@@ -342,6 +378,31 @@ mod tests {
     }
 
     #[test]
+    fn units_with_a_prefix_are_read() {
+        for (text, want) in [
+            ("1.00GSa/s", 1e9),
+            ("1.00 GSa/s", 1e9),
+            ("SARA 5.00E+08Sa/s", 5e8),
+            ("28Mpts", 28e6),
+            ("1.40E+06pts", 1.4e6),
+            ("1600pts", 1600.0),
+            ("3.58 ns", 3.58e-9),
+            ("C1:VDIV 500mV", 0.5),
+            ("C1:OFST -2.5E-01V", -0.25),
+            ("TDIV 1.00E-04S", 1e-4),
+            ("10k", 1e4),
+            ("10", 10.0),
+            ("1.400000e+00", 1.4),
+        ] {
+            let got = quantity(text).unwrap();
+            assert!((got / want - 1.0).abs() < 1e-12, "{text}: {got}");
+        }
+        assert_eq!(quantity("ON"), None);
+        assert_eq!(quantity("****"), None);
+        assert_eq!(quantity(""), None);
+    }
+
+    #[test]
     fn the_error_queue_is_emptied() {
         let mut s = scpi(&[
             ("SYST:ERR?", Some(b"-113,\"Undefined header\"")),
@@ -389,5 +450,9 @@ mod tests {
         s.write("A").unwrap();
         s.write("B").unwrap();
         assert_eq!(clock.passed(), Duration::from_millis(60));
+        // An answer shows that the instrument is ready again.
+        s.link().answers.push_back(("C?", Some(b"1")));
+        s.query("C?").unwrap();
+        assert_eq!(clock.passed(), Duration::from_millis(70));
     }
 }

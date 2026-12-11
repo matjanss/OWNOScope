@@ -379,10 +379,13 @@ machines may have no multicast.
 `scpi_scope.rs` is the one driver for other makes' oscilloscopes: finding, claiming by
 `*IDN?`, arming a single shot and forcing it in Auto, reading the settings back and
 snapping them to those asked for. Each family of commands is a `CommandSet` in
-`scpi_scope/` (`siglent_old.rs`, `rigol.rs`, `hameg.rs`); `scpi_scope/fake.rs` is the
+`scpi_scope/` (`siglent_old.rs`, `siglent_new.rs`, `rigol.rs`, `hameg.rs`); `scpi_scope/fake.rs` is the
 fake scope they are tested against, which answers as an owner's report did
 (`tests/data/scopes/`) while each test adds the waveform as the programming guide
-describes it. Adding a make: a command set, a line in `Family`, a test.
+describes it. The old Siglent set is also tested against a simulation of an SDS1104X-E
+that behaves as the two owners' logs show, and its scaling against their samples. What
+those logs and the guides told is in the comments of `siglent_old.rs` and
+`siglent_new.rs`. Adding a make: a command set, a line in `Family`, a test.
 
 `link/log.rs` is the traffic log (`--scpi-log`, or the switch in Settings): every link
 `Address::open` gives passes through it.
@@ -400,7 +403,9 @@ mapper names it: `hostfwd_add tcp:127.0.0.1:1111-:111`,
 with a scope we do not have runs to gather what a driver needs into a text file: the LAN
 search, `*IDN?` over each transport, and the answers to queries of the larger makers'
 command sets. They need only release 0.6.2 and the system's tools; see
-[their README](../tools/lanscope/README.md). The PowerShell one has not been run yet.
+[their README](../tools/lanscope/README.md). Their third round (version 3) was run
+against a pretend SDS1104X-E with the shell script only; the PowerShell one of that
+version has not been run.
 
 ## The core's API
 

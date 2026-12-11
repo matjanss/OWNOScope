@@ -3,11 +3,14 @@
 //! (`siglent_old`, `siglent_new`,
 //! `rigol`, `hameg`). All of them are written from programming guides
 //! and what owners' scopes answered (`tests/data/scopes/`), and tried only against the
-//! fakes in their tests: no waveform of a real one has been seen.
+//! fakes in their tests. Two owners' logs of the first version are there too; what they
+//! showed is put right, and not tried since.
 //!
 //! How a capture goes: the scope is armed for a single shot, so that the channels are
 //! of one trigger; in the Auto sweep it is forced when none comes; once it stopped,
-//! each channel's samples are fetched, a screen's worth of them.
+//! each channel's samples are fetched, a screen's worth of them. Nothing is waited for
+//! without end: a force that brings nothing is tried again, then the scope is armed
+//! anew, and a capture that cannot be read is dropped a few times before it is an error.
 //!
 //! What this does not do yet, for any make: more than CH1 and CH2, triggers but the
 //! edge, holdoff (the scope's own stays), peak detect, and changes made on the scope
@@ -41,6 +44,14 @@ const MAX_RATE: f64 = 100e6;
 const TIMEOUT: Duration = Duration::from_secs(5);
 /// How long a question is given that a firmware may not know.
 const TRY: Duration = Duration::from_secs(1);
+/// How long past three screens a forced capture is waited for, and how often it is forced
+/// before the scope is armed anew.
+const FORCE_WAIT: f64 = 1.0;
+const FORCES: u32 = 3;
+/// Captures that may fail to arrive one after the other before it is an error.
+const FAILURES: u32 = 3;
+/// How many captures have to agree on which way the trigger delay counts.
+const AGREE: i32 = 5;
 /// In the Auto sweep, how long past two screens a trigger is waited for.
 const AUTO_WAIT: f64 = 0.3;
 
@@ -50,6 +61,13 @@ struct Io {
     /// Lines for the program's log.
     say: Box<dyn FnMut(String) + Send>,
     maker: &'static str,
+    clock: Arc<dyn Clock>,
+}
+
+/// A number as it is sent: no more digits than the scopes keep.
+fn text(value: f64) -> String {
+    let rounded: f64 = format!("{value:.4E}").parse().expect("a number");
+    format!("{rounded:E}")
 }
 
 impl Io {
@@ -85,8 +103,51 @@ impl Io {
     }
 
     fn read_number(&self, question: &str, answer: &str) -> Result<f64> {
-        scpi::number(answer)
+        scpi::quantity(answer)
+            .or_else(|| scpi::number(answer))
             .ok_or_else(|| Error::Failed(format!("{}: \"{question}\" answered \"{answer}\"", self.maker)))
+    }
+
+    /// The probe factor channel `n` is set to on the scope; `before` is what it was.
+    fn probe_factor(&mut self, n: usize, question: &str, before: f64) -> Result<f64> {
+        let attn = self.number(question)?;
+        if attn <= 0.0 {
+            return Err(Error::Failed(format!("{}: \"{question}\" answered {attn}", self.maker)));
+        }
+        if attn != before && attn != 1.0 {
+            // The program keeps its own, and takes the scope's out.
+            (self.say)(format!("CH{n} has a probe factor of {attn} on the scope: set CH{n}'s Probe here to the same"));
+        }
+        Ok(attn)
+    }
+
+    /// Set the trigger level, `level` volts at the input of a channel with the scope's
+    /// probe factor `attn`, and see that it was taken to within `within` volts. The
+    /// makers do not say whether the factor is to be in the value sent: `scaled` is
+    /// what is tried first, and what worked afterwards. The answer always has it.
+    /// `command` is what comes before the value, `unit` after it.
+    fn set_level(
+        &mut self,
+        (command, unit, question): (&str, &str, &str),
+        (level, attn, within): (f64, f64, f64),
+        scaled: &mut bool,
+    ) -> Result<()> {
+        let value = |scaled: bool| text(level * if scaled { attn } else { 1.0 });
+        self.write(&format!("{command} {}{unit}", value(*scaled)))?;
+        if attn == 1.0 || (self.number(question)? / attn - level).abs() <= within {
+            return Ok(());
+        }
+        self.write(&format!("{command} {}{unit}", value(!*scaled)))?;
+        if (self.number(question)? / attn - level).abs() <= within {
+            *scaled = !*scaled;
+            log::note(&format!(
+                "the trigger level is sent {} the probe factor",
+                if *scaled { "with" } else { "without" }
+            ));
+            return Ok(());
+        }
+        // Neither was: the first is as good.
+        self.write(&format!("{command} {}{unit}", value(*scaled)))
     }
 
     /// The bytes of the block a question is answered with.
@@ -138,12 +199,17 @@ trait CommandSet: Send {
     fn stop(&mut self, io: &mut Io) -> Result<()>;
     /// The capture the stopped scope holds, set up as `setup`.
     fn fetch(&mut self, io: &mut Io, setup: &Setup) -> Result<Capture>;
+    /// The captures show the trigger on the other side of the screen's centre: take the
+    /// trigger delay to count the other way. False where that cannot be.
+    fn turn_delay(&mut self) -> bool {
+        false
+    }
 }
 
 /// The families the program has a driver for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Family {
-    /// Siglent's SDS1000X-E and SDS2000X, by the old commands.
+    /// Siglent's SDS1000X, X+, X-E, X-C, X-U and SDS2000X, X-E, by the old commands.
     SiglentOld,
     /// Siglent's SDS2000X Plus, HD and larger models, by the new ones.
     SiglentNew,
@@ -154,24 +220,27 @@ enum Family {
 }
 
 impl Family {
+    /// Siglent's by the programming guides: "SDS1000 Series, SDS2000X, SDS2000X-E"
+    /// (EN02E) for the old commands and "SDS Series" (EN11G) for the new ones. Left out
+    /// of the old ones are the SDS1000CML+, CNL+, DL+, A, CFL, E+ and F+, whose
+    /// screen and waveforms differ, and the first SDS2000, of which only the guide speaks.
     fn of(identity: &Identity) -> Option<Family> {
         let maker = identity.maker.to_ascii_uppercase();
-        let model = identity.model.as_str();
-        let siglent = maker.starts_with("SIGLENT") && model.starts_with("SDS");
-        let newer = model.ends_with("HD")
-            || model.ends_with(" Plus")
-            || ["SDS5", "SDS6", "SDS7"].iter().any(|m| model.starts_with(m));
-        if siglent && newer {
-            Some(Family::SiglentNew)
-        } else if siglent
-            && ((model.starts_with("SDS1") && model.ends_with("X-E"))
-                // The SDS2104X and its like: no report, on libsigrok's word.
-                || (model.starts_with("SDS2") && model.ends_with('X')))
-        {
-            Some(Family::SiglentOld)
-        } else if maker.starts_with("RIGOL")
-            && (model.starts_with("DS1") || model.starts_with("MSO1"))
-            && model.contains('Z')
+        let model = identity.model.to_ascii_uppercase().replace(' ', "");
+        let siglent = maker.starts_with("SIGLENT");
+        // What follows the series' letters and the number: "SDS1104" and "X-E".
+        let kind = model.strip_prefix("SDS").map(|m| m.trim_start_matches(|c: char| c.is_ascii_digit()));
+        let first = model.as_bytes().get(3).copied();
+        if siglent && let (Some(kind), Some(first)) = (kind, first) {
+            return match (first, kind) {
+                (b'5'..=b'7', _) => Some(Family::SiglentNew),
+                (_, kind) if kind.ends_with("HD") => Some(Family::SiglentNew),
+                (b'2', "XPLUS" | "X+") => Some(Family::SiglentNew),
+                (b'1', "X" | "X+" | "X-E" | "X-C" | "X-U") | (b'2', "X" | "X-E") => Some(Family::SiglentOld),
+                _ => None,
+            };
+        }
+        if maker.starts_with("RIGOL") && (model.starts_with("DS1") || model.starts_with("MSO1")) && model.contains('Z')
         {
             Some(Family::Rigol)
         } else if (maker.starts_with("HAMEG") || maker.starts_with("ROHDE")) && model.starts_with("HMO") {
@@ -179,6 +248,19 @@ impl Family {
         } else {
             None
         }
+    }
+
+    /// Why this scope cannot be used although its family can.
+    fn refuses(self, identity: &Identity) -> Option<String> {
+        let plus = identity.model.starts_with("SDS2") && !identity.model.ends_with("HD");
+        // Before that the SDS2000X Plus has not got the new commands (guide EN11G).
+        let old = plus && version(&identity.firmware).is_some_and(|v| v < [1, 3, 5, 3]);
+        (self == Family::SiglentNew && old).then(|| {
+            format!(
+                "the {} needs firmware 1.3.5R3 or later for this program; it has {}",
+                identity.model, identity.firmware
+            )
+        })
     }
 
     fn maker(self) -> &'static str {
@@ -189,10 +271,13 @@ impl Family {
         }
     }
 
-    fn commands(self) -> Box<dyn CommandSet> {
+    fn commands(self, model: &str) -> Box<dyn CommandSet> {
         match self {
             Family::SiglentOld => Box::new(siglent_old::SiglentOld::default()),
-            Family::SiglentNew => Box::new(siglent_new::SiglentNew::default()),
+            Family::SiglentNew => {
+                // Converters of more than 8 bits: the HDs, "SDS6104 H12 Pro" and the like.
+                Box::new(siglent_new::SiglentNew::new(model.ends_with("HD") || model.contains(" H1")))
+            }
             Family::Rigol => Box::new(rigol::Rigol::default()),
             Family::Hameg => Box::new(hameg::Hameg::default()),
         }
@@ -210,6 +295,13 @@ impl Family {
             _ => scpi::Quirks { pause: Duration::from_millis(5), ..scpi::Quirks::default() },
         }
     }
+}
+
+/// The version at the end of a Siglent's firmware: 1.6.2R5 of "5.4.0.1.6.2R5".
+fn version(firmware: &str) -> Option<[u32; 4]> {
+    let numbers: Vec<u32> = firmware.split(['.', 'R']).map(|n| n.parse().ok()).collect::<Option<_>>()?;
+    let last = numbers.len().checked_sub(4)?;
+    firmware.contains('R').then(|| numbers[last..].try_into().expect("four"))
 }
 
 /// What these scopes have in common, as far as the program asks for it. `offset_limit`
@@ -297,7 +389,16 @@ struct ScpiScope {
     running: bool,
     /// When the scope was armed for the capture awaited.
     armed: Option<Instant>,
+    /// The user asked for a capture whether triggered or not.
     force: bool,
+    /// When that capture was last forced, and how often.
+    forced: Option<Instant>,
+    forces: u32,
+    /// Captures that failed since the last good one.
+    failures: u32,
+    /// Captures that showed the trigger where it was taken to be, or, below 0, only as
+    /// far on the other side of the centre; `None` once `AGREE` have agreed.
+    delay_seen: Option<i32>,
 }
 
 impl ScpiScope {
@@ -317,6 +418,9 @@ impl ScpiScope {
                 identity.model
             )));
         };
+        if let Some(why) = family.refuses(&identity) {
+            return Err(Error::Failed(why));
+        }
         scpi.quirks = family.quirks(&identity.model);
         log::note(&format!(
             "{} {} firmware {}: the {} commands",
@@ -325,11 +429,108 @@ impl ScpiScope {
             identity.firmware,
             family.maker()
         ));
-        let mut io = Io { scpi, say, maker: family.maker() };
-        let mut set = family.commands();
+        let mut io = Io { scpi, say, maker: family.maker(), clock: clock.clone() };
+        let mut set = family.commands(&identity.model);
         set.greet(&mut io)?;
         let capabilities = set.capabilities();
-        Ok(ScpiScope { io, set, identity, capabilities, clock, setup: None, running: false, armed: None, force: false })
+        Ok(ScpiScope {
+            io,
+            set,
+            identity,
+            capabilities,
+            clock,
+            setup: None,
+            running: false,
+            armed: None,
+            force: false,
+            forced: None,
+            forces: 0,
+            failures: 0,
+            delay_seen: Some(0),
+        })
+    }
+
+    /// Arm anew at the next poll.
+    fn disarm(&mut self) {
+        (self.armed, self.forced, self.forces) = (None, None, 0);
+    }
+
+    /// Wait for the armed capture until `wait` has passed, forcing it where the sweep or
+    /// the user wants that, and fetch it.
+    fn capture(&mut self, wait: Duration) -> Result<Option<Capture>> {
+        let setup = self.setup.clone().ok_or_else(|| Error::Failed("not set up".into()))?;
+        let tdiv = tdiv_of(setup.sample_rate);
+        // The widest screen of these scopes is 14 divisions.
+        let screens = 2.0 * 14.0 * tdiv;
+        let start = self.clock.now();
+        let armed = match self.armed {
+            Some(at) => at,
+            None => {
+                self.set.arm(&mut self.io)?;
+                *self.armed.insert(self.clock.now())
+            }
+        };
+        loop {
+            let since = self.clock.since(armed).as_secs_f64();
+            let force = match self.forced {
+                // As it was asked for and brought nothing: again, but not at every poll.
+                // One scope was sent 4,000 in eight minutes, and never triggered.
+                Some(at) => self.clock.since(at).as_secs_f64() > FORCE_WAIT + 1.5 * screens,
+                None => setup.trigger.sweep == Sweep::Auto && since > AUTO_WAIT + screens,
+            };
+            if std::mem::take(&mut self.force) || force {
+                if self.forces == FORCES {
+                    log::note("forcing a capture brought none: arming again");
+                    self.disarm();
+                    return Ok(None);
+                }
+                self.forces += 1;
+                self.set.force(&mut self.io)?;
+                self.forced = Some(self.clock.now());
+            }
+            if self.set.done(&mut self.io, since, tdiv)? {
+                let capture = self.set.fetch(&mut self.io, &setup)?;
+                if self.forced.is_none() {
+                    self.see_delay(&capture, &setup)?;
+                }
+                self.disarm();
+                return Ok(Some(capture));
+            }
+            if self.clock.since(start) >= wait {
+                return Ok(None);
+            }
+            // Not so often that the scope does nothing but answer.
+            self.clock.sleep(Duration::from_millis(30));
+        }
+    }
+
+    /// Siglent's guides and other programs disagree on which way the trigger delay
+    /// counts. A triggered capture shows it: its edge is where the trigger was taken to
+    /// be, or only as far on the other side of the screen's centre.
+    fn see_delay(&mut self, capture: &Capture, setup: &Setup) -> Result<()> {
+        let Some(seen) = self.delay_seen else { return Ok(()) };
+        let TriggerOn::Channel { channel, condition } = setup.trigger.on else { return Ok(()) };
+        let Some(samples) = &capture.channels[channel] else { return Ok(()) };
+        let mirrored = samples.len() as f64 - capture.trigger_at;
+        if (mirrored - capture.trigger_at).abs() < 20.0 {
+            return Ok(());
+        }
+        let seen = match (edge_at(samples, capture.trigger_at, &condition), edge_at(samples, mirrored, &condition)) {
+            (true, false) => seen.max(0) + 1,
+            (false, true) => seen.min(0) - 1,
+            _ => seen,
+        };
+        self.delay_seen = (seen.abs() < AGREE).then_some(seen);
+        if self.delay_seen.is_none() {
+            log::note(&format!(
+                "{AGREE} captures show the trigger delay {}",
+                if seen > 0 { "as taken" } else { "turned" }
+            ));
+            if seen < 0 && self.set.turn_delay() {
+                self.set.set(&mut self.io, setup)?;
+            }
+        }
+        Ok(())
     }
 
     fn check(&self, want: &Setup) -> Result<()> {
@@ -350,6 +551,19 @@ impl ScpiScope {
 
 fn tdiv_of(sample_rate: f64) -> f64 {
     RECORD as f64 / (DIVS * sample_rate)
+}
+
+/// Whether the samples cross the level at `at` the way the trigger waits for, with a few
+/// samples on either side clearly below and above it.
+fn edge_at(samples: &crate::scope::Samples, at: f64, condition: &Condition) -> bool {
+    let at = at.round();
+    if at < 6.0 || at + 6.0 >= samples.len() as f64 {
+        return false;
+    }
+    let sign = if condition.slope == Slope::Rising { 1.0 } else { -1.0 };
+    let above = |i: usize| sign * (samples.volts(i) - condition.level) > 0.0;
+    let at = at as usize;
+    (at - 6..at - 2).all(|i| !above(i)) && (at + 3..at + 7).all(above)
 }
 
 /// What the scope took, with a value as good as the one wanted given as wanted, so that
@@ -415,7 +629,11 @@ impl Scope for ScpiScope {
         let took = snap(read, want, &self.capabilities.sample_rates);
         self.setup = Some(took.clone());
         // What was armed is of the old setting.
-        self.armed = None;
+        self.disarm();
+        if !self.running {
+            // The settings are taken by a running scope.
+            self.set.stop(&mut self.io)?;
+        }
         Ok(took)
     }
 
@@ -423,7 +641,8 @@ impl Scope for ScpiScope {
         if how != Acquisition::Triggered {
             return Err(Error::Unsupported(format!("this driver has no {how:?} mode")));
         }
-        (self.running, self.armed, self.force) = (true, None, false);
+        self.disarm();
+        (self.running, self.force, self.failures) = (true, false, 0);
         Ok(())
     }
 
@@ -432,41 +651,24 @@ impl Scope for ScpiScope {
             self.clock.sleep(wait);
             return Ok(Event::Idle);
         }
-        let setup = self.setup.as_ref().ok_or_else(|| Error::Failed("not set up".into()))?;
-        let sweep = setup.trigger.sweep;
-        let tdiv = tdiv_of(setup.sample_rate);
-        // The widest screen of these scopes is 14 divisions.
-        let auto_after = AUTO_WAIT + 2.0 * 14.0 * tdiv;
-        let start = self.clock.now();
-        let armed = match self.armed {
-            Some(at) => at,
-            None => {
-                self.set.arm(&mut self.io)?;
-                let at = self.clock.now();
-                self.armed = Some(at);
-                at
-            }
-        };
-        loop {
-            if std::mem::take(&mut self.force)
-                || (sweep == Sweep::Auto && self.clock.since(armed).as_secs_f64() > auto_after)
-            {
-                self.set.force(&mut self.io)?;
-            }
-            if self.set.done(&mut self.io, self.clock.since(armed).as_secs_f64(), tdiv)? {
-                self.armed = None;
-                let setup = self.setup.as_ref().expect("set up above");
-                let capture = self.set.fetch(&mut self.io, setup)?;
-                if sweep == Sweep::Single {
+        match self.capture(wait) {
+            Ok(None) => Ok(Event::Idle),
+            Ok(Some(capture)) => {
+                self.failures = 0;
+                if self.setup.as_ref().is_some_and(|s| s.trigger.sweep == Sweep::Single) {
                     self.running = false;
                 }
-                return Ok(Event::Capture(capture));
+                Ok(Event::Capture(capture))
             }
-            if self.clock.since(start) >= wait {
-                return Ok(Event::Idle);
+            // An empty waveform, an answer cut off or late: try with a new capture.
+            Err(Error::Timeout(why) | Error::Failed(why)) if self.failures < FAILURES => {
+                self.failures += 1;
+                log::note(&format!("no capture: {why}; arming again"));
+                self.disarm();
+                self.clock.sleep(Duration::from_millis(100));
+                Ok(Event::Idle)
             }
-            // Not so often that the scope does nothing but answer.
-            self.clock.sleep(Duration::from_millis(30));
+            Err(e) => Err(e),
         }
     }
 
@@ -480,7 +682,8 @@ impl Scope for ScpiScope {
     }
 
     fn stop(&mut self) -> Result<()> {
-        (self.running, self.armed, self.force) = (false, None, false);
+        self.disarm();
+        (self.running, self.force) = (false, false);
         self.set.stop(&mut self.io)
     }
 }

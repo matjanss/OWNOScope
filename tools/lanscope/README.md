@@ -14,7 +14,7 @@ mark or a note about an unknown command while it runs.
 
 - Switch the scope on, with its network cable in.
 - Look up its IP address on the scope (Utility menu, I/O or LAN) and note it.
-- Have OWNO Scope 0.6.2. The script finds it if it is installed, or if the program
+- Have OWNO Scope 0.6.2 or later. The script finds it if it is installed, or if the program
   (`ownoscope`, `ownoscope.exe`) is in the folder with the script. The script still works
   without it, with less to tell.
 - Close other programs that talk to the scope (EasyScopeX, a web page of the scope).
@@ -42,6 +42,13 @@ This one **changes settings**, and puts back every one it changed, also when sto
 Ctrl-C. A setting whose value it cannot read is left alone. Written for Siglent, Rigol
 and Hameg / Rohde & Schwarz; not tried on a real instrument yet.
 
+**Siglent owners, this is the round that helps most now** (script version 3, said at the
+top of the report). Two logs showed how an SDS1104X-E and an SDS1204X-E stalled. The
+script now also asks what the scope says it is doing while it is armed, forced and
+stopped, once with no trigger and once with one, whether it multiplies the trigger level
+by the probe factor, and whether it lets both channels be off. Expect the trace to stop,
+start and go blank for a moment. It takes a few minutes.
+
 Connect CH1's probe, switched to 10X, to the scope's probe compensation output (on a
 Hameg, also set CH1's probe factor to 10X), then:
 
@@ -62,8 +69,10 @@ Before you start it:
   when the scope was stopped, and that is not put back.
 
 It changes CH1 (on, DC, 1 V/div, probe factor 10X on Siglent and Rigol, offset), the
-timebase and delay, an edge trigger on CH1, and how samples are sent. CH2 to CH4 are not
-set, but the timebase and trigger are theirs too.
+timebase and delay, an edge trigger on CH1, and how samples are sent. On a Siglent, CH2
+is also switched off and on and its coupling set. The other channels are not set, but the
+timebase and trigger are theirs too. A Siglent is left running in Auto, whatever it did
+before.
 
 ## Options
 
@@ -76,8 +85,9 @@ set, but the timebase and trigger are theirs too.
 | `--signal` | `-Signal` | the second round above |
 | `--all` | `-All` | ask every maker's questions, whatever the instrument says it is (slow) |
 
-Only the Siglent has been the aim so far; none of the questions has been tried on a real
-instrument. An instrument that is not a scope (a generator, a meter) is asked too and
+The questions of the first round have been answered by six owners' scopes (Siglent, Rigol,
+Hameg); the second round by none yet. Version 3 of the Windows script has not been run at
+all: if it stops with an error, send that too. An instrument that is not a scope (a generator, a meter) is asked too and
 leaves most of them unanswered.
 
 ## What is in the report

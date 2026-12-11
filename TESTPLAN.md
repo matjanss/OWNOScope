@@ -17,6 +17,7 @@ and those that need you, the scope and some signals (section "Your tests").
 
 | Date | Check | Result |
 | --- | --- | --- |
+| 2026-12-11 | Run 75, the Siglent drivers from two owners' logs: `cargo test --workspace`, clippy, fmt (the logs' samples scaled; a simulated SDS1000X-E that multiplies the level, stops at a second arming and gives empty blocks); `--probe --scpi-log` and the window against a pretend SDS1104X-E on a TCP socket (17 captures, each forced, about 1.2/s); `scope-info.sh --signal` against it. `scope-info.ps1` version 3 not run. No scope plugged in | Pass (nothing about real scopes) |
 | 2026-12-11 | Run 74, Siglent's new command set: `cargo test --workspace`, clippy, fmt (the description's scaling against the real one in an SDS2504X Plus's report); `--probe --scpi-log` and the window against a pretend SDS2504X Plus on a TCP socket (square read right through a 10× probe, 1.1 s a capture with the 50 ms spacing); picture of the log question. No scope plugged in | Pass (nothing about real scopes) |
 | 2026-12-11 | Run 73 on the VDS1022: `--probe`, and `--bench trigger` (30 cases) | Passed |
 | 2026-12-11 | Run 73: command sets against fake scopes; `--probe` against a pretend Rigol and Hameg on a TCP socket, with `--scpi-log` | Passed (tells that the program agrees with the guides as read, nothing about real scopes) |
@@ -564,6 +565,21 @@ was sent. Above a few MHz the ×1 probes limit what amplitudes say.
 not wait for it.
 
 ## Your tests
+
+### Run 75 (2026-12-11): the Siglents, corrected from the logs (nobody here has one)
+For the owners, 0.6.5 with the log on, CH1 on the probe compensation signal.
+- [ ] SDS1104X-E, SDS1204X-E: keeps capturing for minutes, in Auto with the level in the
+      signal and off it, and in Normal and Single; Force
+- [ ] The trigger level on the scope's screen is where the program has it, with the
+      scope's probe factor at 10X and at 1X
+- [ ] Trigger position at a quarter and three quarters: the edge is there after a few
+      captures (the log says whether the delay was "as taken" or "turned")
+- [ ] Volts and time agree with the scope's screen, also with the position moved
+- [ ] Both channels off in the program: one stays on, nothing stalls
+- [ ] SDS2504X Plus and HD models: the same; HD ones show more than 8 bits
+- [ ] `scope-info.sh --signal` (version 3) sent back; `scope-info.ps1 -Signal` runs at all
+      on Windows
+- [ ] The window's message when the scope has a probe factor of its own, by eye
 
 ### Run 74 (2026-12-11): the newer Siglents (nobody here has one)
 All of this is for the owners, with the log on.

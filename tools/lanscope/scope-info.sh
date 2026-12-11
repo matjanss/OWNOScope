@@ -7,7 +7,7 @@
 #   ./scope-info.sh [options] [address…]
 set -u
 
-script_version=2
+script_version=3
 ownoscope=""
 outfile=""
 sweep=0
@@ -280,7 +280,12 @@ restore() {
     echo "… putting the settings back"
     out ""
     out "[settings put back]"
-    for command in ${saved[@]+"${saved[@]}"}; do do_it "$command"; done
+    for command in ${saved[@]+"${saved[@]}"}; do
+        case $command in
+            C1:TRLV\ *) siglent_level "${command#* }" ;;
+            *) do_it "$command" ;;
+        esac
+    done
     [ -n "$run_again" ] && do_it "$run_again"
     saved_headers=()
     saved=()
@@ -297,6 +302,85 @@ every() { # the answer that tells the number of samples
     }'
 }
 
+# The trigger level. Some firmware multiplies what it is sent by the probe factor, and
+# answers with the product: then it is sent divided by it.
+siglent_level() { # volts at the probe's tip
+    local got attn vdiv
+    change C1:TRLV "$1"
+    said "C1:TRLV?"
+    got=$(ask "$target" "C1:TRLV?")
+    attn=$(ask "$target" "C1:ATTN?")
+    vdiv=$(ask "$target" "C1:VDIV?")
+    # Off by more than a tenth of a division: not what was sent.
+    got=$(awk -v want="${1%V}" -v got="${got##* }" -v attn="${attn##* }" -v vdiv="${vdiv##* }" 'BEGIN {
+        d = got - want; if (d < 0) d = -d
+        if (attn + 0 > 0 && d > 0.1 * vdiv) printf "%.4E", want / attn
+    }')
+    if [ -n "$got" ]; then
+        do_it "C1:TRLV ${got}V"
+        said "C1:TRLV?"
+    fi
+}
+
+# What the scope says it is doing. SAST? can stay unanswered once it has stopped.
+siglent_state() {
+    local mode
+    mode=$(ask "$target" "TRMD?")
+    out "TRMD? -> ${mode:-(no answer)}"
+    said "INR?"
+    case $mode in *STOP*) ;; *) said "SAST?" ;; esac
+}
+
+siglent_step() { # command seconds
+    do_it "$1"
+    siglent_state
+    sleep "$2"
+    siglent_state
+}
+
+# How it arms, forces and stops: first with the level above the signal, then in it.
+siglent_states() { # new-commands(0/1)
+    out ""
+    out "states: no trigger comes"
+    change C1:OFST -1V
+    change TRDL 0S
+    change C1:TRSL POS
+    siglent_level 4.8V
+    siglent_step STOP 0
+    siglent_step "TRMD SINGLE" 1
+    siglent_step FRTR 1
+    siglent_step STOP 0
+    siglent_step ARM 1
+    siglent_step FRTR 1
+    siglent_step ARM 1
+    siglent_step "TRMD AUTO" 1
+    siglent_step STOP 0
+    if [ "$1" -eq 1 ]; then
+        for command in ":TRIGger:MODE SINGle" ":TRIGger:MODE FTRIG" ":TRIGger:MODE AUTO" ":TRIGger:STOP"; do
+            do_it "$command"
+            said ":TRIGger:STATus?"
+            sleep 1
+            said ":TRIGger:STATus?"
+        done
+    fi
+    out ""
+    out "states: the signal triggers"
+    siglent_level 1.5V
+    siglent_step STOP 0
+    siglent_step "TRMD SINGLE" 1
+    out ""
+    out "channels: both off, then a setting of one that is off"
+    change C2:TRA OFF
+    change C1:TRA OFF
+    said "C1:TRA?"
+    said "C2:TRA?"
+    change C1:TRA ON
+    change C2:TRA OFF
+    said "C2:TRA?"
+    change C2:CPL D1M
+    said "C2:TRA?"
+}
+
 siglent_capture() { # new-commands(0/1)
     local q s
     for q in "SAST?" "C1:ATTN?" "C1:VDIV?" "C1:OFST?" "TDIV?" "TRDL?" "C1:TRLV?" "C1:TRSL?" "SARA?" "SANU? C1"; do
@@ -308,6 +392,9 @@ siglent_capture() { # new-commands(0/1)
     said "WFSU?"
     ask_block "$target" "C1:WF? DAT2" 90 12000
     if [ "$1" -eq 1 ]; then
+        said ":TIMebase:DELay?"
+        said ":TRIGger:EDGE:LEVel?"
+        said ":ACQuire:MDEPth?"
         change :WAVeform:SOURce C1
         change :WAVeform:STARt 0
         change :WAVeform:INTerval "$s"
@@ -332,7 +419,7 @@ siglent_round() {
     change TDIV 500US
     change TRDL 0S
     change TRSE EDGE,SR,C1,HT,OFF
-    change C1:TRLV 1.5V
+    siglent_level 1.5V
     change C1:TRSL POS
     change TRMD AUTO
     sleep 2
@@ -344,10 +431,13 @@ siglent_round() {
     change C1:OFST 0V
     change TRDL 1MS
     change C1:TRSL NEG
+    # A second command to arm would stop it.
+    do_it STOP
     change TRMD SINGLE
-    do_it ARM
     sleep 2
     siglent_capture "$new"
+    siglent_states "$new"
+    run_again="TRMD AUTO"
 }
 
 rigol_capture() {

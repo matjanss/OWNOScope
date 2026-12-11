@@ -15,9 +15,9 @@ Runs 43 to 67 are done (the layered rebuild of [ARCHITECTURE.md](ARCHITECTURE.md
 phase 6, then auto ranging, long records, auto-identify, the jitter breakdown, the
 decoded log and the trigger hunt). The interface was tidied in runs 68 to 72. Next:
 **other scopes over the LAN** (the
-pre-alpha of runs 73 and 74 is out: **run 75, the Siglent drivers made right from the
-testers' logs, comes first** (user, 2026-12-11), then further makes, then the rest of phase 7 of the architecture,
-runs 76 to 79).
+pre-alpha of runs 73 and 74 is out, and run 75 corrected the Siglent drivers from the
+testers' logs: 0.6.5 is to be published; then further makes, then the rest of phase 7 of
+the architecture, runs 76 to 79).
 The Backlog's other items can go between them; the user picks.
 
 **Discuss a run's items with the user before starting it** (user, 2026-12-04): "do the
@@ -102,110 +102,20 @@ BSD-3). Being listed does not say it works with today's firmware:
   Siglent), perhaps of use for Keysight and Tektronix
 
 ### Run 75: the Siglent SDS1000 and SDS2000 series, from the testers' logs
-**Next up, ahead of everything else** (user, 2026-12-11). Covers **the whole SDS1000 and
-SDS2000 series** (user, 2026-12-11: "the 1000 and 2000 series", not only the models in
-the reports), whichever command set each speaks. **The tested ones come first** (user,
-2026-12-11: "at least the scopes we had people test"): SDS1104X-E (two reports and
-`scpi-log-1.txt`), SDS1204X-E (`scpi-log-2.txt`), SDS2504X Plus (a report, old and new
-set answered, no log), and with it the SDS814X HD (800 series, but the same new set; a
-partial report). The rest of the two series after them: the old set (`siglent_old.rs`; today
-`Family::of` takes only SDS1…X-E and SDS2…X) and the new one (`siglent_new.rs`). First
-make the list of the models, their firmware generations and which set, divisions
-across, converter bits and channel counts each has. The ones known so far: SDS1000X,
-SDS1000X+, SDS1000X-S, SDS1000X-E, SDS1000X-U, SDS1000CML/CML+/CNL/CNL+/DL/DL+ (libsigrok: 18
-divisions across, a different "non-SPO" protocol), SDS1000X HD (12-bit, check), SDS2000,
-SDS2000X, SDS2000X-E, SDS2000X Plus, SDS2000X HD. Some have 2 channels, some 4, and some
-16 digital (MSO): only CH1 and CH2 for now. Where a model has no report and no log, it
-is claimed only when the guide and other projects agree on its command set, and it is
-called untried. The user's words: "Do a deep study and try
-really hard to make the siglent 1000 and 2000 drivers as good as you can. Use any and
-all sources of information. **Make your own decisions, don't ask me.**" So this run is
-not discussed item by item first: study, decide, build, and write down why.
-
-Sources, all for facts only (nothing copied; CLAUDE.md "Other projects' code"):
-- **The testers' logs** (traffic logs of 0.6.4, `--scpi-log`), in `~/Downloads/scpi logs/`
-  (not in the repository yet: item 1 anonymizes them into `tests/data/scopes/`):
-  `scpi-log-1.txt` SDS1104X-E fw 8.1.6.1.35R2 over VXI-11 from Linux (13,543 lines,
-  514 s); `scpi-log-2.txt` SDS1204X-E fw 8.1.6.1.26 over VXI-11 from Windows (2,433
-  lines). (`scpi-log-0.txt` is a Rigol DS1104Z, for the Rigol run in the Backlog.)
-- **Programming guides**, downloaded with their text (`pdftotext -layout`) to
-  `~/.cache/ownoscope-manuals/` (outside the repository: Siglent's and Rigol's copyright):
-  Siglent's "Digital Oscilloscopes Series Programming Guide" RC01020-E01C (old set,
-  names SDS1000X-E and SDS2000X). Still to fetch: Siglent's newer "SDS Series
-  Programming Guide" (EN11, the new set, about 757 pages), and the SDS1000X-E/SDS2000X-E
-  specific guide if one exists in English
-- scopehal `SiglentSCPIOscilloscope.cpp` (BSD-3), libsigrok `siglent-sds` (GPL-3),
-  pyvisa-py `tcpip.py` (MIT), the lab-mcp SDS1104X-E driver (risqyy/lab-mcp PR 22, tried
-  on real hardware), dannas' SDS1104X-E gist, Toronto's `siglent_muon_read_times.py`;
-  search further (EEVblog threads, Siglent's application notes, other Python drivers)
-
-What the logs show (2026-12-11):
-- Both ran the Auto sweep: `INR?`, `ARM`, then `INR?` every ~60 ms; once the Auto wait
-  passed, `FRTR` **before every poll** (every ~110 ms). After `ARM` the first `INR?`
-  gives 8192 (bit 13, trigger ready); a real trigger then gives 8193 at once. With no
-  trigger (the level was off the signal), `FRTR` sent 95 to 260 times gave nothing
-  for 12 to 30 s; then 8192 came again and 8193 just after. Not understood: whether
-  `FRTR` is ignored in that state, or each one restarts the acquisition so it never
-  gets ready. log-1 ended stuck for 470 s on 0s, then "send: no answer in time"
-- After a stale 8193 (read straight after `ARM`), `C1:WF? DAT2` answered
-  `DAT2,#9000000000` and a line feed: an empty block, which our driver takes as fatal
-- log-2 sent `C1:TRA OFF` and `C2:TRA OFF` (both off) and read both back ON: the scope
-  seems to keep one channel on, or refuses both off
-- Waveforms themselves came: `WFSU SP,500,NP,5000,FP,500000` then 5,017-byte blocks
-  (`DAT2,#9000005000`, samples, two line feeds); `SANU? C1` 3.5E6 at 500 µs/div and 1.4E6
-  at 200 µs/div; `SARA?` 5.00E+08. These are the first real samples: check the scaling
-  (25 codes a division) and the trigger position against them
-- Each command or question took ~50 ms (our 50 ms pause plus VXI-11): an apply is ~1 s
-
-What the other sources say:
-- The guide: `ARM` changes the acquisition state from "stopped" to "single"; `FRTR`
-  "causes the instrument to make one acquisition", examples `TRMD SINGLE;ARM;FRTR` and
-  `TRMD STOP;ARM;FRTR`; `INR?` reads and clears, only bits 0 (new signal acquired) and
-  13 (trigger is ready) supported; `SAST?` answers e.g. `SAST Trig'd`; `WAIT` waits for
-  the trigger after `ARM`; `MSIZ` 7K…14M ("suitable for SPO models"); `TRA`
-- scopehal (old set): `STOP` then `TRIG_MODE SINGLE` to arm, `SAMPLE_STATUS?` to poll
-  ("Arm"/"Ready" running; "Stop"/"FStop" after arming = triggered), forces with
-  `TRIG_MODE SINGLE` again, never `ARM`/`INR?`/`FRTR`; reads `C<n>:WF? DAT2` and then
-  the two trailing line feeds; memory set to 14K ("less data on the network"), and
-  "we can not change memory size in Run/Stop mode" (`TRIG_MODE AUTO` first); spaces
-  commands 50 ms on the X-E and X Plus. New set: `:TRIGGER:STOP`, `:TRIGGER:MODE SINGLE`,
-  `:TRIGGER:STATUS?`, paging with `:WAV:MAXP?`/`:WAVEFORM:START`; X Plus firmware up to
-  1.3.9R6 gives the block length in samples, not bytes; "`:ACQUIRE:MDEPTH` can
-  sometimes return incorrect values"
-- lab-mcp (SDS1104X-E fw 8.3.6.1.37R17, USB, on hardware): `ARM` starts a single
-  acquisition; after `STOP`, `TRMD?` says STOP; **a second `TRMD SINGLE` stops the
-  acquisition and `SAST?` then gets no answer**: send SINGLE once, read `TRMD?` before
-  `SAST?`. Waveforms beyond the screen give codes of about ±120. Trigger delays within
-  one sample. Closes the connection after a timeout or a broken block
-- libsigrok: `CHDR OFF`, `WFSU SP,0,TYPE,1`, `ACQW SAMPLING`; 14 divisions across
-- So scopehal's way of forcing contradicts lab-mcp's finding: do not depend on either
-  firmware's behaviour; find a cycle that works whichever is true, and log enough
-  (`TRMD?`, `SAST?` at each step) that the next log settles it
-
-Items (commit each; the run's branch `run-75`):
-- [ ] The two Siglent logs, anonymized like the reports (address, serial), into
-      `tests/data/scopes/`; a fake that replays them, and tests that show today's
-      faults (the force storm, the stall, the empty block, both channels off)
-- [ ] The capture cycle of the old set rewritten from the study: arming, the trigger
-      state, forcing (once, and only when ready), a deadline that re-arms rather than
-      waits for ever, an empty or broken block retried, stale state cleared; the same
-      care in the shared loop (`scpi_scope.rs` `poll`) for every family
-- [ ] Channels, scaling and timing checked against the real samples in the logs (codes,
-      offset, the screen's 14 divisions, `TRDL`, `WFSU`); at least one channel kept on,
-      and the window shown what the scope took
-- [ ] The SDS2000X Plus (new set) reviewed and corrected the same way, from the guide, the
-      report `siglent-sds2504x-plus.txt` and scopehal's facts (status strings, paging,
-      the block length quirk)
-- [ ] Questions for the owners: a third round in `tools/lanscope` (or `--scpi-query`
-      lines) asking `TRMD?`, `SAST?`, `INR?` around `ARM` and `FRTR`, so that what this
-      run decided is checked on their firmware
-- [ ] Manual, `docs/about.md`, TESTPLAN.md; release 0.6.5 as a pre-release for the
-      owners
+Done (2026-12-11, [DONE.md](DONE.md)), version 0.6.5. Facts for later runs are in
+CLAUDE.md, "What the Siglent logs show". The guides used (Siglent EN02E, EN11D, EN11G,
+Rigol's) are in `~/.cache/ownoscope-manuals/`, the testers' logs in
+`~/Downloads/scpi logs/` (`scpi-log-0.txt` is the Rigol's).
+- [ ] Publish 0.6.5 as a pre-release (at the user's word): tag `v0.6.5`, then the notes in
+      [packaging/notes-0.6.5.md](packaging/notes-0.6.5.md); remove that file afterwards
+- [ ] Run `scope-info.ps1` version 3 under PowerShell against a pretend scope, or have an
+      owner with Windows try it: not run at all
 
 ### After the pre-alpha, as reports and logs come in
 - [x] Second round in the scripts (`--signal`, `-Signal`), tried against a pretend scope
       only (PowerShell 7 on Linux, not Windows' 5.1)
-- [ ] Ask the owners to try the pre-alpha with its log on, and to run the second round
+- [ ] Ask the owners to try 0.6.5 with its log on, and to run the second round again
+      (script version 3)
 - [ ] Fix what they show up: sample scaling and trigger timing first, then the SCPI
       client, VXI-11, HiSLIP and the LAN search, none of which has met a real scope
 - [ ] Finding and opening them: the raw ports other than 5025 (5555, 4000, 3000), and
@@ -273,7 +183,7 @@ Not in a run; the user picks from here (2026-12-04). Highest priority first, as 
 so far. Tags: **SW** = software only · **USB** = needs protocol work first.
 
 - [ ] **The Rigol DS1000Z driver from its tester's log** (planned 2026-12-11, after run
-      75; sources as listed there, plus `scpi-log-0.txt`, DS1104Z fw 00.04.04.SP3, raw
+      75; `scpi-log-0.txt`, DS1104Z fw 00.04.04.SP3, raw
       socket 5555 and VXI-11). The log: the capture cycle (`:SINGle`, `:TRIGger:STATus?`
       RUN then WAIT, `:TFORce`, 1,200 screen points a channel) worked over the raw socket
       without a fault; over VXI-11 five 5 s timeouts, each on the question right after

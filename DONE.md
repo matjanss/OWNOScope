@@ -3,6 +3,24 @@
 Finished runs and items, moved here from [TODO.md](TODO.md), which explains the tags.
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 
+## Run 75: the Siglent SDS1000 and SDS2000 series, from the testers' logs (2026-12-11, branch `run-75`)
+Asked by the user: use every source, decide alone. Read for facts only: Siglent's guides
+EN02E (old commands), EN11D and EN11G (new ones), scopehal, libsigrok, the lab-mcp
+driver, Toronto's muon script. **No real scope has been tried since.**
+- [x] Two owners' logs (SDS1104X-E, SDS1204X-E), anonymized; a simulated X-E with their
+      faults in the tests
+- [x] Why they stalled: the trigger level was sent times the probe factor, which the scope
+      multiplies again, so it was off the screen; then `FRTR` at every poll. The level is
+      read back now; a force is `TRMD AUTO`, at most three times before arming anew; empty
+      blocks and timeouts are tried again
+- [x] Samples scaled as in the logs; one channel stays on; the way the trigger delay
+      counts is told from the first triggered captures
+- [x] The new set: arming, forcing, 16-bit samples on HD models, depth 10k or 20k, the X
+      Plus from firmware 1.3.5R3; which models speak which set
+- [x] `tools/lanscope` version 3: states around arming and forcing, level, channels (the
+      PowerShell one not run)
+- [x] Manual, test plan, version 0.6.5 (not published yet)
+
 ## Run 74: the newer Siglents and the pre-alpha, release 0.6.4 (2026-12-11)
 Agreed with the user before it: the SDS2000X Plus and SDS800X HD **and the other models
 with the new commands**; memory depth set small; the window asks about the log the first
