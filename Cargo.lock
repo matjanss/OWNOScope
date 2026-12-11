@@ -2671,6 +2671,7 @@ dependencies = [
  "serde_json",
  "serialport",
  "sha2",
+ "socket2",
 ]
 
 [[package]]

@@ -34,6 +34,8 @@ pub struct StreamLink<S> {
     /// How far the search for the message's end has got.
     search: Search,
     reopen: Option<Reopen<S>>,
+    /// Called on the stream when an answer did not come in time.
+    on_timeout: Option<fn(&S)>,
     name: String,
 }
 
@@ -47,6 +49,7 @@ impl<S: Read + Write + Send> StreamLink<S> {
             filled: 0,
             search: Search::default(),
             reopen: None,
+            on_timeout: None,
             name: name.into(),
         }
     }
@@ -54,6 +57,12 @@ impl<S: Read + Write + Send> StreamLink<S> {
     /// How to open the stream again when it is lost.
     pub fn reopen_with(mut self, reopen: Reopen<S>) -> Self {
         self.reopen = Some(reopen);
+        self
+    }
+
+    /// What to do to the stream when an answer does not come in time.
+    pub fn on_timeout(mut self, act: fn(&S)) -> Self {
+        self.on_timeout = Some(act);
         self
     }
 
@@ -233,6 +242,9 @@ impl<S: Read + Write + Send> MessageLink for StreamLink<S> {
                 return Ok(message);
             }
             if self.clock.since(start) >= timeout {
+                if let Some(act) = self.on_timeout {
+                    act(&self.stream);
+                }
                 return Err(Fault::Timeout);
             }
             self.make_room();
@@ -249,6 +261,12 @@ impl<S: Read + Write + Send> MessageLink for StreamLink<S> {
 
     fn clear(&mut self) -> Result<(), Fault> {
         self.empty();
+        Ok(())
+    }
+
+    /// Nothing: what has arrived of a late answer is kept, so that the rest of it is
+    /// not taken for messages of its own.
+    fn recover(&mut self) -> Result<(), Fault> {
         Ok(())
     }
 

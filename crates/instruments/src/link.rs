@@ -62,6 +62,12 @@ pub trait MessageLink: Send {
     fn clear(&mut self) -> Result<(), Fault> {
         Ok(())
     }
+    /// Make the connection fit for use after an answer did not come: drop it if it
+    /// still comes, as far as the transport can. The message it was for is not sent
+    /// again.
+    fn recover(&mut self) -> Result<(), Fault> {
+        self.clear()
+    }
     /// Open the connection again after it was lost.
     fn reconnect(&mut self) -> Result<(), Fault> {
         Err(Fault::Failed("this connection cannot be opened again".into()))
@@ -84,6 +90,9 @@ impl<L: MessageLink + ?Sized> MessageLink for Box<L> {
     }
     fn clear(&mut self) -> Result<(), Fault> {
         (**self).clear()
+    }
+    fn recover(&mut self) -> Result<(), Fault> {
+        (**self).recover()
     }
     fn reconnect(&mut self) -> Result<(), Fault> {
         (**self).reconnect()

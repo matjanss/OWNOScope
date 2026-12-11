@@ -136,7 +136,7 @@ Rigol:
       checked against its samples; the trigger level and the probe factor (what stalled
       the Siglents)
 - [ ] The raw port 5555 preferred when it answers
-- [ ] VXI-11: a new link and a device clear after a timeout, late replies dropped,
+- [x] VXI-11: a new link and a device clear after a timeout, late replies dropped,
       nothing resent (with a fake link that gives a stale reply)
 - [ ] Pauses after `*OPC?` and `:TFORce`
 - [ ] A screen only partly filled; RAW reads prepared for run 80

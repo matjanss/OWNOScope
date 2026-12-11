@@ -44,8 +44,11 @@ impl std::fmt::Display for DeviceError {
 /// The most errors read from the queue at one time; a queue that never empties is not
 /// read forever.
 const MOST_ERRORS: usize = 32;
-/// How long answers left over from a query that timed out are waited for.
+/// How long answers left over from a query that timed out are waited for, where the
+/// instrument's own name is not known to tell them by.
 const LEFTOVERS: Duration = Duration::from_millis(100);
+/// Times `*IDN?` is asked when something else comes back.
+const IDENTIFY: usize = 3;
 
 /// The longest pause after an answer, for instruments that need one after commands.
 const AFTER_ANSWER: Duration = Duration::from_millis(10);
@@ -59,11 +62,13 @@ pub struct Scpi<L> {
     /// A query timed out, so its answer may still come and must not be taken for the
     /// next one's.
     stale: bool,
+    /// What it said it is, to tell its answer to `*IDN?` from late ones.
+    known: Option<Identity>,
 }
 
 impl<L: MessageLink> Scpi<L> {
     pub fn new(link: L, clock: Arc<dyn Clock>) -> Self {
-        Scpi { link, clock, timeout: Duration::from_secs(2), quirks: Quirks::default(), stale: false }
+        Scpi { link, clock, timeout: Duration::from_secs(2), quirks: Quirks::default(), stale: false, known: None }
     }
 
     pub fn with_quirks(mut self, quirks: Quirks) -> Self {
@@ -82,7 +87,10 @@ impl<L: MessageLink> Scpi<L> {
     /// Send a command that has no answer.
     pub fn write(&mut self, command: &str) -> Result<(), Fault> {
         self.again_if_lost(|me| {
-            me.link.send(command.as_bytes(), me.timeout)?;
+            me.recover()?;
+            let sent = me.link.send(command.as_bytes(), me.timeout);
+            me.stale |= sent == Err(Fault::Timeout);
+            sent?;
             me.rest(me.quirks.pause);
             Ok(())
         })
@@ -97,9 +105,9 @@ impl<L: MessageLink> Scpi<L> {
     /// Ask, and give the answer as it came.
     pub fn query_bytes(&mut self, question: &str) -> Result<Vec<u8>, Fault> {
         self.again_if_lost(|me| {
-            me.drop_leftovers()?;
-            me.link.send(question.as_bytes(), me.timeout)?;
-            match me.link.receive(me.timeout) {
+            me.recover()?;
+            let sent = me.link.send(question.as_bytes(), me.timeout);
+            match sent.and_then(|()| me.link.receive(me.timeout)) {
                 Err(Fault::Timeout) => {
                     me.stale = true;
                     Err(Fault::Timeout)
@@ -138,9 +146,19 @@ impl<L: MessageLink> Scpi<L> {
         number(&answer).ok_or_else(|| Fault::Failed(format!("\"{question}\" answered \"{answer}\", not a number")))
     }
 
-    /// `*IDN?`: maker, model, serial number and firmware.
+    /// `*IDN?`: maker, model, serial number and firmware. An answer of one field is
+    /// taken for a late one, to a question asked over an earlier connection (a Rigol
+    /// gives those), and asked again.
     pub fn identify(&mut self) -> Result<Identity, Fault> {
-        let answer = self.query("*IDN?")?;
+        let mut answer = String::new();
+        for _ in 0..IDENTIFY {
+            answer = self.query("*IDN?")?;
+            if let Some(id) = identity(&answer).filter(|id| !id.model.is_empty()) {
+                self.known = Some(id.clone());
+                return Ok(id);
+            }
+            self.stale = true;
+        }
         identity(&answer).ok_or_else(|| Fault::Failed(format!("\"*IDN?\" answered \"{answer}\"")))
     }
 
@@ -191,19 +209,50 @@ impl<L: MessageLink> Scpi<L> {
         }
     }
 
-    /// Answers to a query that timed out, which came late.
-    fn drop_leftovers(&mut self) -> Result<(), Fault> {
-        if std::mem::take(&mut self.stale) {
-            self.link.clear()?;
+    /// After a query that timed out: see that its answer, if it still comes, is not
+    /// taken for the next one's. The instrument is asked who it is, and what comes
+    /// before that answer is dropped; one that does not say is taken to be lost. What
+    /// timed out is not sent again here: whether it was carried out is not known.
+    fn recover(&mut self) -> Result<(), Fault> {
+        if !std::mem::take(&mut self.stale) {
+            return Ok(());
+        }
+        match self.link.recover() {
+            // It has no such thing.
+            Ok(()) | Err(Fault::Failed(_)) => {}
+            Err(Fault::Timeout) => return Err(Fault::Lost("it stopped answering".into())),
+            Err(lost) => return Err(lost),
+        }
+        let Some(known) = self.known.clone() else {
             loop {
                 match self.link.receive(LEFTOVERS) {
                     Ok(_) => continue,
-                    Err(Fault::Timeout) => break,
+                    Err(Fault::Timeout) => return Ok(()),
                     Err(e) => return Err(e),
                 }
             }
+        };
+        let start = self.clock.now();
+        let silent = || Fault::Lost("it stopped answering".into());
+        self.link.send(b"*IDN?", self.timeout).map_err(|e| if e == Fault::Timeout { silent() } else { e })?;
+        loop {
+            let left = self.timeout.saturating_sub(self.clock.since(start));
+            match self.link.receive(left) {
+                Ok(answer) => {
+                    // The maker's field may have a header, by a setting sent since.
+                    let id = identity(&String::from_utf8_lossy(&answer));
+                    if id.is_some_and(|id| (id.model, id.serial) == (known.model.clone(), known.serial.clone())) {
+                        self.rest(self.quirks.pause.min(AFTER_ANSWER));
+                        return Ok(());
+                    }
+                    if left.is_zero() {
+                        return Err(silent());
+                    }
+                }
+                Err(Fault::Timeout) => return Err(silent()),
+                Err(e) => return Err(e),
+            }
         }
-        Ok(())
     }
 
     /// Do it, and once more on a new connection if the old one was lost.
@@ -440,6 +489,42 @@ mod tests {
         assert_eq!(s.query("A?"), Err(Fault::Timeout));
         // "a" arrives now and is thrown away.
         assert_eq!(s.query("B?").unwrap(), "b");
+    }
+
+    /// Once the instrument's name is known, however late the answer comes; and a
+    /// command waits for that too.
+    #[test]
+    fn late_answers_are_dropped_up_to_the_instruments_name() {
+        let idn = Some(b"RIGOL,DS1,SN,1\n".as_slice());
+        let mut s = scpi(&[("*IDN?", idn), ("A?", Some(b"a")), ("*IDN?", idn), ("B?", Some(b"b"))]);
+        s.identify().unwrap();
+        s.link().late = true;
+        assert_eq!(s.query("A?"), Err(Fault::Timeout));
+        s.write("C").unwrap();
+        assert_eq!(s.query("B?").unwrap(), "b");
+        // Nothing is asked twice.
+        assert_eq!(s.link().sent, ["*IDN?", "A?", "*IDN?", "C", "B?"]);
+        assert_eq!(s.link().reconnects, 0);
+    }
+
+    #[test]
+    fn an_instrument_that_stops_answering_gets_a_new_connection() {
+        let idn = Some(b"RIGOL,DS1,SN,1".as_slice());
+        let mut s = scpi(&[("*IDN?", idn), ("A?", Some(b"a")), ("*IDN?", Some(b"0")), ("B?", Some(b"b"))]);
+        s.identify().unwrap();
+        s.link().late = true;
+        assert_eq!(s.query("A?"), Err(Fault::Timeout));
+        assert_eq!(s.query("B?").unwrap(), "b");
+        assert_eq!(s.link().reconnects, 1);
+    }
+
+    #[test]
+    fn a_late_answer_is_not_taken_for_the_instruments_name() {
+        let mut s = scpi(&[("*IDN?", Some(b"STOP")), ("*IDN?", Some(b"RIGOL,DS1104Z,SN,1"))]);
+        assert_eq!(s.identify().unwrap().model, "DS1104Z");
+        // One that gives its maker only is taken at its word in the end.
+        let mut s = scpi(&[("*IDN?", Some(b"Bench".as_slice())); 3]);
+        assert_eq!(s.identify().unwrap().maker, "Bench");
     }
 
     #[test]
