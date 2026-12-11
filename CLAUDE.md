@@ -113,9 +113,10 @@ window and the other front ends). Paths below are given in full.
   carries a whole `Setup` in volts at the input, `:CAPTure:NEXT?` a capture; both sides
   of the text are there, the server's half is in `src/scpi.rs`), `mock_scpi/server.rs` the mock SCPI scope (feature `fake`; the app's
   `mock` feature gives `--mock-scpi-scope`, `src/mock_scope.rs`). `scpi_scope.rs` other
-  makes' oscilloscopes over SCPI (run 73; Siglent SDS1000X-E, Rigol DS1000Z, Hameg HMO,
-  a `CommandSet` each in `scpi_scope/`, fakes from `tests/data/scopes/`; **none tried on
-  a real scope**); `link/log.rs` the traffic log testers send (`--scpi-log`,
+  makes' oscilloscopes over SCPI (runs 73 and 74; Siglent by the old commands and by the
+  new ones, Rigol DS1000Z, Hameg HMO, a `CommandSet` each in `scpi_scope/`, fakes from
+  `tests/data/scopes/`; **none tried on a real scope**; `Scope::untried` has the window
+  offer the log); `link/log.rs` the traffic log testers send (`--scpi-log`,
   `src/scpi_log.rs`). An address in a
   connection string (`scpi:…`, VISA) is asked `*IDN?` (`registry::identify`) and the
   drivers claim it from `Scan::scpi`
