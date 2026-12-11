@@ -104,7 +104,11 @@ BSD-3). Being listed does not say it works with today's firmware:
 ### Run 75: the Siglent SDS1000 and SDS2000 series, from the testers' logs
 **Next up, ahead of everything else** (user, 2026-12-11). Covers **the whole SDS1000 and
 SDS2000 series** (user, 2026-12-11: "the 1000 and 2000 series", not only the models in
-the reports), whichever command set each speaks: the old set (`siglent_old.rs`; today
+the reports), whichever command set each speaks. **The tested ones come first** (user,
+2026-12-11: "at least the scopes we had people test"): SDS1104X-E (two reports and
+`scpi-log-1.txt`), SDS1204X-E (`scpi-log-2.txt`), SDS2504X Plus (a report, old and new
+set answered, no log), and with it the SDS814X HD (800 series, but the same new set; a
+partial report). The rest of the two series after them: the old set (`siglent_old.rs`; today
 `Family::of` takes only SDS1…X-E and SDS2…X) and the new one (`siglent_new.rs`). First
 make the list of the models, their firmware generations and which set, divisions
 across, converter bits and channel counts each has. The ones known so far: SDS1000X,
