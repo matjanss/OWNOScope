@@ -15,7 +15,7 @@ Runs 43 to 67 are done (the layered rebuild of [ARCHITECTURE.md](ARCHITECTURE.md
 phase 6, then auto ranging, long records, auto-identify, the jitter breakdown, the
 decoded log and the trigger hunt). The interface was tidied in runs 68 to 72. Next:
 **other scopes over the LAN** (runs 73
-and 74 for a first test, further makes, then the rest of phase 7 of the architecture,
+and 74 for a pre-alpha, what the testers report, further makes, then the rest of phase 7 of the architecture,
 runs 75 to 78).
 The Backlog's other items can go between them; the user picks.
 
@@ -41,12 +41,14 @@ Left over from run 70:
       and generator): only the overview, zoom, spectrum and icon-rail ones show the new
       panels and the gear of run 71
 
-## Other scopes over the LAN (proposed 2026-12-10, not yet agreed in detail)
+## Other scopes over the LAN (proposed 2026-12-10)
 Users run [the scripts in tools/lanscope](tools/lanscope/README.md) and send their
 reports. **LAN only** at first: raw socket, VXI-11 and HiSLIP, no USBTMC. The order of
 the makes follows the reports that come in; the first one wanted is a Siglent SDS2104X.
 We have none of these scopes: a driver is written from the maker's programming guide
-and the recorded answers (nothing from other projects), and tried by its owner. None can
+and the recorded answers, and tried by its owner. Other projects may be read for facts,
+checked against the guide and the reports; nothing is copied from them (user,
+2026-12-11). None can
 be tried here: the Siglent SDS1204X-E named earlier (user, 2026-12-07) is not at hand
 (user, 2026-12-10); the user is looking for a LAN scope to try.
 
@@ -58,7 +60,12 @@ bespoke `Scope` only for an instrument that speaks no SCPI.
 (user, 2026-12-10): CH1 and CH2, today's lists, no new controls. What a scope does not
 have is refused with a message. Adapting the interface is the rest of phase 7.
 
-### Run 73: first contact and working at a distance
+### Runs 73 and 74: a pre-alpha for the testers
+**Changed by the user (2026-12-11):** do not wait for the second round. Split the shared
+SCPI part out, write drivers for the scopes the reports allow, and give the owners a
+first pre-alpha, to show progress and keep them involved. It need not be perfect. No
+driver has seen a waveform sample: what cannot be checked is said to be untried.
+
 Six reports came in (2026-12-10), anonymized in [tests/data/scopes](tests/data/scopes/README.md):
 Siglent SDS1104X-E (two), SDS2504X Plus, SDS814X HD, Rigol DS1104Z, Hameg HMO3054.
 **Decided with the user (2026-12-11):** Siglent first, its **old** command set (the only
@@ -70,38 +77,68 @@ a bare address under a maker's own interface); the X-E has no LXI page and Sigle
 newer ones list `inst0::SOCKET`; the X Plus answers `TDIV?` without the `TDIV` in front;
 the X-E logs an error for `*OPT?`. None holds waveform samples.
 
+Looked up in other projects (2026-12-11, facts only; libsigrok is GPL-3, scopehal
+BSD-3). Being listed does not say it works with today's firmware:
+- libsigrok lists the SDS1104X-E, SDS2104X (its `siglent-sds` driver, old command set),
+  DS1104Z (`rigol-ds`) and HMO3054 (`hameg-hmo`); not the SDS2504X Plus or SDS814X HD
+- scopehal's Siglent driver has families for the SDS2000X+ and SDS800X HD and names the
+  SDS1104X-E; read it for the newer Siglents. Its Rigol and R&S drivers were not checked
+- libsigrok's Siglent driver sends `CHDR OFF` on connecting (answers without the command
+  name in front): probably why the X Plus answers `TDIV?` differently. Our driver should
+  set it, not rely on how the owner left it
+- Siglent, in scopehal: the X-E is on the old set; the X Plus and HD models are driven
+  with the new set (`:WAVEFORM:…`, `:TRIGGER:STATUS?`). Commands are spaced 50 ms apart on
+  the X-E and X Plus, 5 ms on the HD ones. X Plus firmware up to 1.3.9R6 reports block
+  sizes wrongly (a workaround in the driver). The old set asks `SAMPLE_STATUS?` for the
+  trigger's state
+- Rigol DS1000Z (scopehal; the `ds1054z` Python package, GPL): raw socket on port 5555.
+  `:WAV:MODE NORM` gives the screen, 1200 points; `:WAV:PRE?` gives ten values with the
+  scaling. A screen that is only partly filled gives fewer points, and which side is
+  missing has to be found by moving `:WAV:STAR`
+- Also looked at: lxi-tools (BSD-3; screenshots only, knows Siglent, Rigol and
+  HMO/RTB by `*IDN?`) and python-ivi (MIT, old; Agilent, Tektronix, Rigol supplies, no
+  Siglent), perhaps of use for Keysight and Tektronix
+
+#### Run 73: the shared driver, Rigol and Hameg
+- [ ] Split what every SCPI scope needs out of the experimental Siglent driver
+      (`crates/instruments/src/siglent_sds.rs`, branch `fun/siglent-sds`, not merged)
+      into one shared driver with a part per command set: claims by `*IDN?`,
+      capabilities per model, settings to commands and read back as the scope rounded
+      them, Run, Stop, Single, Force, a screen's worth of points scaled to volts, edge
+      trigger, CH1 and CH2. The Siglent SDS1000X-E becomes its first part, its tests
+      still passing
+- [ ] A log of the SCPI traffic to a file (a switch in the window and on the command
+      line), so that a tester can send what happened. In before the first pre-alpha:
+      without it a failure tells us nothing
+- [ ] Rigol DS1104Z: raw socket on port 5555; no false port 5025 from the LAN search
+- [ ] Hameg HMO3054
+- [ ] A fake scope per command set, answering as the reports do, for the tests (the
+      samples are the programming guide's format, not a real scope's)
+
+#### Run 74: the newer Siglents and the pre-alpha
+- [ ] Siglent's new command set: SDS2504X Plus, and SDS814X HD (partial report; samples
+      fetched as bytes for now)
+- [ ] SDS2104X, the first one wanted: no report, claimed by the old set on libsigrok's
+      word, marked as a guess
+- [ ] The manual's page on LAN scopes: which models, what is untried, how to switch the
+      log on and send it; the same in `docs/about.md`
+- [ ] Merge, and a development release (last-digit number, published as a pre-release).
+      If run 74 is far off, release after run 73 with what is there
+
+### After the pre-alpha, as reports and logs come in
 - [x] Second round in the scripts (`--signal`, `-Signal`), tried against a pretend scope
       only (PowerShell 7 on Linux, not Windows' 5.1)
-- [ ] Ask the owners to run it, and read what comes back
-- [ ] Read the reports: a table of make, model, firmware, open ports, transports that
-      answered and command set; fetch each maker's programming guide
-- [ ] Fix what real instruments show up in the SCPI client, VXI-11, HiSLIP and the LAN
-      search: none has met a real one
+- [ ] Ask the owners to try the pre-alpha with its log on, and to run the second round
+- [ ] Fix what they show up: sample scaling and trigger timing first, then the SCPI
+      client, VXI-11, HiSLIP and the LAN search, none of which has met a real scope
 - [ ] Finding and opening them: the raw ports other than 5025 (5555, 4000, 3000), and
       what to do when a scope announces nothing (an address typed in, as now)
-- [ ] A log of the SCPI traffic to a file (a switch in the window and on the command
-      line), so that a tester can send what happened
-- [ ] A fake scope that answers from a report or log, for tests without the instrument
 
-### Run 74: the SCPI scope driver and the first make
-- [ ] The shared driver: claims by `*IDN?`, a table of capabilities per model, settings
-      to commands, read back as the scope rounded them, changes made on the scope itself,
-      the error queue where it has one
-- [ ] Capture: Run, Stop, Single, Force; a screen's worth of points (not the whole deep
-      memory) as a binary block, scaled to volts; edge trigger
-- [ ] The first command set (SDS2104X) behind the standard interface: CH1 and CH2, its
-      steps mapped to the nearest of the program's lists; tests on its recorded answers
-- [ ] A development release for the testers, with the manual's page on LAN scopes saying
-      what is untried
-
-### Further makes, as reports come in
-After run 74, behind the same standard interface. One command set a run, or two small
-ones, in the order the reports ask for:
-- [ ] Siglent's other command set (old or new, whichever run 74 did not do)
-- [ ] Rigol
+### Further makes
+Behind the same shared driver, only with a report from an owner:
 - [ ] Keysight / Agilent
 - [ ] Tektronix
-- [ ] Rohde & Schwarz / Hameg, LeCroy, others: only with a report from an owner
+- [ ] Rohde & Schwarz (others than the HMO3054), LeCroy, others
 
 Each with: recorded answers as tests, its auto set quirks, a development release for its
 owner, and a line in `docs/about.md` saying who tried what.
