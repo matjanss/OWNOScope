@@ -3,8 +3,8 @@
 //! (`siglent_old`, `siglent_new`,
 //! `rigol`, `hameg`). All of them are written from programming guides
 //! and what owners' scopes answered (`tests/data/scopes/`), and tried only against the
-//! fakes in their tests. Two owners' logs of the first version are there too; what they
-//! showed is put right, and not tried since.
+//! fakes in their tests. Three owners' logs of the first version are there too (two
+//! Siglents, a Rigol); what they showed is put right, and not tried since.
 //!
 //! How a capture goes: the scope is armed for a single shot, so that the channels are
 //! of one trigger; in the Auto sweep it is forced when none comes; once it stopped,
@@ -44,8 +44,8 @@ const MAX_RATE: f64 = 100e6;
 const TIMEOUT: Duration = Duration::from_secs(5);
 /// How long a question is given that a firmware may not know.
 const TRY: Duration = Duration::from_secs(1);
-/// How long past three screens a forced capture is waited for, and how often it is forced
-/// before the scope is armed anew.
+/// How long past three screens a forced capture is waited for (unless the make says
+/// another), and how often it is forced before the scope is armed anew.
 const FORCE_WAIT: f64 = 1.0;
 const FORCES: u32 = 3;
 /// Captures that may fail to arrive one after the other before it is an error.
@@ -196,6 +196,10 @@ trait CommandSet: Send {
     /// the timebase.
     fn done(&mut self, io: &mut Io, since: f64, tdiv: f64) -> Result<bool>;
     fn force(&mut self, io: &mut Io) -> Result<()>;
+    /// Seconds past three screens after which it is forced again.
+    fn force_wait(&self) -> f64 {
+        FORCE_WAIT
+    }
     fn stop(&mut self, io: &mut Io) -> Result<()>;
     /// The capture the stopped scope holds, set up as `setup`.
     fn fetch(&mut self, io: &mut Io, setup: &Setup) -> Result<Capture>;
@@ -292,7 +296,15 @@ impl Family {
             Family::SiglentNew if !model.ends_with("HD") => {
                 scpi::Quirks { pause: Duration::from_millis(50), ..scpi::Quirks::default() }
             }
-            _ => scpi::Quirks { pause: Duration::from_millis(5), ..scpi::Quirks::default() },
+            // Its error queue is not read: after a value out of range the DS1104Z never
+            // answered `SYST:ERR?` (4 times of 4, and 0 of 9 without one), and a question
+            // without an answer can leave its LAN port dead. The settings are read back.
+            Family::Rigol => {
+                scpi::Quirks { error_queue: false, pause: Duration::from_millis(5), ..scpi::Quirks::default() }
+            }
+            Family::SiglentNew | Family::Hameg => {
+                scpi::Quirks { pause: Duration::from_millis(5), ..scpi::Quirks::default() }
+            }
         }
     }
 }
@@ -450,6 +462,11 @@ impl ScpiScope {
         })
     }
 
+    fn set_and_read(&mut self, want: &Setup, trigger: usize) -> Result<Read> {
+        self.set.set(&mut self.io, want)?;
+        self.set.read(&mut self.io, trigger)
+    }
+
     /// Arm anew at the next poll.
     fn disarm(&mut self) {
         (self.armed, self.forced, self.forces) = (None, None, 0);
@@ -475,7 +492,7 @@ impl ScpiScope {
             let force = match self.forced {
                 // As it was asked for and brought nothing: again, but not at every poll.
                 // One scope was sent 4,000 in eight minutes, and never triggered.
-                Some(at) => self.clock.since(at).as_secs_f64() > FORCE_WAIT + 1.5 * screens,
+                Some(at) => self.clock.since(at).as_secs_f64() > self.set.force_wait() + 1.5 * screens,
                 None => setup.trigger.sweep == Sweep::Auto && since > AUTO_WAIT + screens,
             };
             if std::mem::take(&mut self.force) || force {
@@ -553,6 +570,25 @@ fn tdiv_of(sample_rate: f64) -> f64 {
     RECORD as f64 / (DIVS * sample_rate)
 }
 
+/// The setup with its offsets and its trigger level brought to what the scope has: what
+/// one does with a value out of range differs, and a Rigol can stop answering. The level
+/// stays a converter's step inside, as at the very end it can be rounded to outside.
+fn within_reach(want: &Setup, has: &Capabilities) -> Setup {
+    let mut want = want.clone();
+    for ch in &mut want.channels {
+        let range = has.volts_per_div.iter().position(|&v| v >= ch.volts_per_div * 0.99);
+        if let Some(&limit) = range.and_then(|i| has.offset_limit.get(i)) {
+            ch.offset = ch.offset.clamp(-limit, limit);
+        }
+    }
+    if let TriggerOn::Channel { channel, condition } = &mut want.trigger.on {
+        let ch = &want.channels[*channel];
+        let reach = (has.trigger.level_divisions - 0.03) * ch.volts_per_div;
+        condition.level = condition.level.clamp(ch.offset - reach, ch.offset + reach);
+    }
+    want
+}
+
 /// Whether the samples cross the level at `at` the way the trigger waits for, with a few
 /// samples on either side clearly below and above it.
 fn edge_at(samples: &crate::scope::Samples, at: f64, condition: &Condition) -> bool {
@@ -624,8 +660,15 @@ impl Scope for ScpiScope {
         self.check(want)?;
         let TriggerOn::Channel { channel, .. } = want.trigger.on else { unreachable!("checked") };
         log::settings_changed();
-        self.set.set(&mut self.io, want)?;
-        let read = self.set.read(&mut self.io, channel)?;
+        let send = within_reach(want, &self.capabilities);
+        let read = match self.set_and_read(&send, channel) {
+            // The whole setting again: what the silent question left undone is not known.
+            Err(Error::Timeout(why)) => {
+                log::note(&format!("setting it up: {why}; once more"));
+                self.set_and_read(&send, channel)?
+            }
+            other => other?,
+        };
         let took = snap(read, want, &self.capabilities.sample_rates);
         self.setup = Some(took.clone());
         // What was armed is of the old setting.

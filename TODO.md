@@ -132,14 +132,14 @@ What is known of the Rigol (`~/Downloads/scpi logs/scpi-log-0.txt`, DS1104Z fw
   project: an out-of-range `:WAV:STAR` hangs SP3 until a power cycle
 
 Rigol:
-- [ ] The log, anonymized, into `tests/data/scopes/`; volts, time and trigger place
+- [x] The log, anonymized, into `tests/data/scopes/`; volts, time and trigger place
       checked against its samples; the trigger level and the probe factor (what stalled
       the Siglents)
 - [ ] The raw port 5555 preferred when it answers
 - [x] VXI-11: a new link and a device clear after a timeout, late replies dropped,
       nothing resent (with a fake link that gives a stale reply)
-- [ ] Pauses after `*OPC?` and `:TFORce`
-- [ ] A screen only partly filled; RAW reads prepared for run 80
+- [x] Pauses after `*OPC?` and `:TFORce`
+- [x] A screen only partly filled; RAW reads prepared for run 80
 
 Hameg (a report only, no log: what is changed stays untried):
 - [ ] `hameg.rs` against the manual and the report for what run 75 found: level and
@@ -199,6 +199,13 @@ The interface and the core adapting to what a scope has.
 
 #### Run 80: deep records and finer converters
 - [ ] Fetching more than a screen's worth, where wanted, and how long it may take
+      Rigol DS1000Z (run 76; none of it tried by us): only after `:STOP`, in
+      `:WAVeform:MODE RAW`, whose preamble may still say 0 points just after the stop;
+      250,000 bytes a transfer by the guide, up to 1,000,000 by necobit's notes (more
+      comes back empty). `:WAVeform:STARt` out of range hangs firmware SP3 until it is
+      switched off: send `STARt 1` first, then `STOP`, then the new `STARt`, never with
+      the start beyond the stop, and 1 to 1200 again before `MODE NORMal`
+      (`read_the_screen` in `rigol.rs`). The y reference differs from the screen's
 - [ ] Samples of more than 8 bits (SDS HD and X Plus, Rigol DHO) through timeline,
       persistence and files
 - [ ] Deep memory, for the second scope (run 63, 2026-12-07; the second scope will
