@@ -104,7 +104,7 @@ open. Type into it and press Enter, or pick from the list behind its arrow:
 
 | Typed | Opens |
 | --- | --- |
-| `192.168.1.20`, `scope.lan` | That host, by whichever way it answers: HiSLIP, VXI-11, then a raw socket on port 5025 (all three are asked at once; saved as `scpi:lan:192.168.1.20`) |
+| `192.168.1.20`, `scope.lan` | That host, by whichever way it answers: HiSLIP, VXI-11, then a raw socket on port 5025 or 5555 (all are asked at once; a Rigol's raw socket comes first, as its VXI-11 stalls; saved as `scpi:lan:192.168.1.20`) |
 | `192.168.1.20:5555` | A raw socket on that port |
 | `scpi:hislip:192.168.1.20`, `scpi:vxi11:192.168.1.20`, `TCPIP0::192.168.1.20::inst0::INSTR` | Exactly this transport; every address of [Asking another instrument](remote-control.md#asking-another-instrument) is taken |
 | `/dev/ttyUSB0:115200`, `COM3` | A serial line |
@@ -135,7 +135,7 @@ instrument that is open nor the one chosen is asked behind its back.
 | Connecting to scpi:lan:192.168.1.20… | It is being asked what it is (`*IDN?`). This can take a few seconds; the window works on meanwhile, and choosing another source or quitting does not wait |
 | … no such host on the network | The name is not known: check the spelling, or type its number |
 | … did not answer: wrong address, switched off, or a firewall in the way | Nothing answered within 3 s |
-| … refused the connection / is there, but takes none of HiSLIP (4880), VXI-11 or a raw socket (5025): give its port | The host is there, but nothing listens on those ports: type the address with its port or transport |
+| … refused the connection / is there, but takes none of HiSLIP (4880), VXI-11 or a raw socket (5025, 5555): give its port | The host is there, but nothing listens on those ports: type the address with its port or transport |
 | … is a *maker model*, which this program has no driver for | It answered, but the program cannot drive it |
 | Mock SCPI scope 2.000 MS/s … slow: 2.4 s per capture | Connected; over a slow network or line each capture takes this long (shown in Auto mode, where the wait is not for a trigger) |
 

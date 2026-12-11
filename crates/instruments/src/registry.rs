@@ -124,14 +124,10 @@ pub fn identify(address: &Address, clock: Arc<dyn Clock>) -> std::result::Result
         })
         .collect();
     let answers: Vec<_> = asking.into_iter().map(|t| t.join().unwrap_or_else(|_| Err("failed".into()))).collect();
-    let mut why = Vec::new();
-    for answer in answers {
-        match answer {
-            Ok(found) => return Ok(found),
-            Err(e) => why.push(e),
-        }
-    }
-    Err(lan_failure(address.host().unwrap_or_default(), &why))
+    let (found, why): (Vec<_>, Vec<_>) = answers.into_iter().partition(|a| a.is_ok());
+    let best = found.into_iter().flatten().min_by_key(|f| f.address.rank(Some(&f.identity)));
+    let why: Vec<String> = why.into_iter().filter_map(|a| a.err()).collect();
+    best.ok_or_else(|| lan_failure(address.host().unwrap_or_default(), &why))
 }
 
 /// Why no transport reached a host, in one sentence where all failed alike.
@@ -142,7 +138,7 @@ fn lan_failure(host: &str, why: &[String]) -> String {
     } else if all(&["did not answer", "no answer", "timed out"]) {
         format!("{host} did not answer: wrong address, switched off, or a firewall in the way")
     } else if all(&["refused"]) {
-        format!("{host} is there, but takes none of HiSLIP (4880), VXI-11 or a raw socket (5025): give its port")
+        format!("{host} is there, but takes none of HiSLIP (4880), VXI-11 or a raw socket (5025, 5555): give its port")
     } else {
         format!("{host} did not answer over HiSLIP, VXI-11 or a raw socket ({})", why.join("; "))
     }

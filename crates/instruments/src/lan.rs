@@ -285,15 +285,6 @@ fn ask_identity(addresses: &[Address], options: &Options) -> Option<Identity> {
     None
 }
 
-/// Which transport to try first: HiSLIP, then VXI-11, then the raw socket.
-fn preference(a: &Address) -> u8 {
-    match a {
-        Address::Hislip { .. } => 0,
-        Address::Vxi11 { .. } => 1,
-        _ => 2,
-    }
-}
-
 /// Search the LAN.
 pub fn search(options: &Options) -> Vec<Found> {
     let wait = options.wait;
@@ -373,7 +364,7 @@ pub fn gather(sightings: Vec<Sighting>, answered: Vec<(IpAddr, u16)>, options: &
             .map(|&host| {
                 let mut addresses: Vec<Address> =
                     found.iter().filter(|f| f.host == host).map(|f| f.address.clone()).collect();
-                addresses.sort_by_key(preference);
+                addresses.sort_by_key(|a| a.rank(None));
                 let options = options.clone();
                 (host, std::thread::spawn(move || ask_identity(&addresses, &options)))
             })
@@ -391,7 +382,7 @@ pub fn gather(sightings: Vec<Sighting>, answered: Vec<(IpAddr, u16)>, options: &
             f.identity = identity.clone();
         }
     }
-    found.sort_by_key(|f| (f.host, preference(&f.address), f.how));
+    found.sort_by_key(|f| (f.host, f.address.rank(f.identity.as_ref()), f.how));
     found
 }
 
@@ -529,6 +520,23 @@ mod tests {
         );
         assert!(found.iter().all(|f| f.identity.as_ref().unwrap().maker == "OWNO & Co"));
         assert_eq!(found[0].name.as_deref(), Some("Test Scope 100 SN42"));
+    }
+
+    #[test]
+    fn a_rigols_raw_socket_comes_first() {
+        let page = "<LXIDevice><Manufacturer>RIGOL TECHNOLOGIES</Manufacturer><InstrumentAddressString>\
+                    TCPIP::10.0.0.9::INSTR</InstrumentAddressString><InstrumentAddressString>\
+                    TCPIP::10.0.0.9::5555::SOCKET</InstrumentAddressString></LXIDevice>";
+        let seen = vec![Sighting {
+            service: "_lxi._tcp.local.".into(),
+            instance: "x".into(),
+            host: [127, 0, 0, 1].into(),
+            port: web(page, "200 OK"),
+            identity: None,
+        }];
+        let found = gather(seen, Vec::new(), &quiet(1, 1));
+        let names: Vec<String> = found.iter().map(|f| f.address.connection()).collect();
+        assert_eq!(names, ["scpi:tcp:127.0.0.1:5555", "scpi:vxi11:127.0.0.1:inst0"]);
     }
 
     #[test]
