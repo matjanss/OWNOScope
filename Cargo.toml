@@ -14,7 +14,7 @@ default-members = [".", "crates/instruments", "crates/core"]
 
 # One version for all of them: `packaging/version.sh` reads it here.
 [workspace.package]
-version = "0.6.2"
+version = "0.6.3"
 edition = "2024"
 license = "MIT"
 repository = "https://github.com/matjanss/OWNOScope"

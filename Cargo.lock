@@ -2626,7 +2626,7 @@ dependencies = [
 
 [[package]]
 name = "ownoscope"
-version = "0.6.2"
+version = "0.6.3"
 dependencies = [
  "eframe",
  "egui",
@@ -2647,7 +2647,7 @@ dependencies = [
 
 [[package]]
 name = "ownoscope-core"
-version = "0.6.2"
+version = "0.6.3"
 dependencies = [
  "flate2",
  "ownoscope-instruments",
@@ -2659,7 +2659,7 @@ dependencies = [
 
 [[package]]
 name = "ownoscope-instruments"
-version = "0.6.2"
+version = "0.6.3"
 dependencies = [
  "flate2",
  "futures-core",
