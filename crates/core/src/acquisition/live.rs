@@ -105,7 +105,8 @@ impl Engine {
         let key = Key { roll: engine::RollKey::of(s), multi: s.multi, source };
         // A scope set up for something else meanwhile has to be set up again.
         if self.scope_gen == 0 || self.live.as_ref().is_none_or(|l| l.key != key) {
-            self.set_up(scope, s, &crate::setup::streaming(s, s.peak()), Acquisition::Stream)?;
+            self.set_up(scope, s, &crate::setup::streaming(s, s.peak()), Acquisition::Stream)
+                .map_err(super::session::text)?;
             self.shared.timeline.lock().unwrap().cut();
             self.live = Some(Box::new(Live::new(key)));
             self.roll = s.roll().then(|| engine::Roll::new(s, self.clock.now()));

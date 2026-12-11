@@ -415,7 +415,10 @@ impl Session {
         match opened {
             Ok(Got::Ready(mut scope)) => {
                 let id = scope.identity();
-                let info = format!("{} · {} · board {}", id.model, id.serial, id.hardware);
+                let mut info = format!("{} · {}", id.model, id.serial);
+                if !id.hardware.is_empty() {
+                    info = format!("{info} · board {}", id.hardware);
+                }
                 let name = registry::named(candidate, &id.serial);
                 self.shared.log(format!("ready: {info} ({name})"));
                 self.shared.set_status(Status::Connected(info));

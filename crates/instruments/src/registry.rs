@@ -37,7 +37,7 @@ impl Registry {
         Registry::new(vec![
             &crate::owon_vds::device::OwonVdsDriver,
             &crate::owno_scpi::OwnoScpiDriver,
-            &crate::siglent_sds::SiglentSdsDriver,
+            &crate::scpi_scope::ScpiScopeDriver,
             &crate::mock_scpi::MockScpiDriver,
         ])
     }

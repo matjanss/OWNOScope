@@ -266,7 +266,7 @@ fn at_host(address: Address, host: IpAddr) -> Address {
 fn open(address: &Address, options: &Options, clock: Arc<dyn Clock>) -> Result<Box<dyn MessageLink>, String> {
     match address {
         Address::Vxi11 { host, device, .. } => {
-            Ok(Box::new(vxi11::Vxi11Link::open_at(host, options.portmap, device, clock)?))
+            Ok(crate::link::log::wrap(Box::new(vxi11::Vxi11Link::open_at(host, options.portmap, device, clock)?)))
         }
         a => a.open(clock),
     }
@@ -352,7 +352,11 @@ pub fn gather(sightings: Vec<Sighting>, answered: Vec<(IpAddr, u16)>, options: &
             name.1.get_or_insert(identity);
         }
         for text in page.addresses {
-            if let Ok(address) = Address::parse(&text, SCPI_PORT) {
+            // Only resource names: a bare address (Rigol lists one under an interface
+            // of its own) would pass for a raw socket on port 5025.
+            if text.contains("::")
+                && let Ok(address) = Address::parse(&text, SCPI_PORT)
+            {
                 let address = at_host(address, host);
                 if matches!(address, Address::Tcp { .. } | Address::Vxi11 { .. } | Address::Hislip { .. }) {
                     add(Found { address, host, name: None, identity: None, how: How::LxiPage });
@@ -408,6 +412,7 @@ mod tests {
     <InstrumentAddressString>TCPIP::scope.lan::hislip0::INSTR</InstrumentAddressString>
     <InstrumentAddressString>TCPIP::scope.lan::5025::SOCKET</InstrumentAddressString>
     <InstrumentAddressString>USB0::0x1234::0x5678::SN42::INSTR</InstrumentAddressString>
+    <InstrumentAddressString>127.0.0.1</InstrumentAddressString>
     <Hostname/>
   </Interface>
 </LXIDevice>"#;
@@ -418,7 +423,7 @@ mod tests {
         let id = page.identity.unwrap();
         assert_eq!((id.maker.as_str(), id.model.as_str(), id.serial.as_str()), ("OWNO & Co", "Test Scope 100", "SN42"));
         assert_eq!(id.firmware, "1.2.3");
-        assert_eq!(page.addresses.len(), 4);
+        assert_eq!(page.addresses.len(), 5);
         assert_eq!(xml_values("<a:Model x='1'>M</a:Model><Model/>", "Model"), vec!["M"]);
         assert_eq!(read_lxi_page("<html>not it</html>"), LxiPage::default());
     }
@@ -524,6 +529,20 @@ mod tests {
         );
         assert!(found.iter().all(|f| f.identity.as_ref().unwrap().maker == "OWNO & Co"));
         assert_eq!(found[0].name.as_deref(), Some("Test Scope 100 SN42"));
+    }
+
+    #[test]
+    fn a_bare_address_on_the_page_is_no_socket() {
+        let page = "<LXIDevice><Manufacturer>R</Manufacturer><InstrumentAddressString>127.0.0.1\
+                    </InstrumentAddressString></LXIDevice>";
+        let seen = vec![Sighting {
+            service: "_lxi._tcp.local.".into(),
+            instance: "x".into(),
+            host: [127, 0, 0, 1].into(),
+            port: web(page, "200 OK"),
+            identity: None,
+        }];
+        assert_eq!(gather(seen, Vec::new(), &quiet(1, 1)), []);
     }
 
     /// mDNS needs multicast, which a test machine may not have: `cargo test -- --ignored lan`.

@@ -5,7 +5,7 @@
 //! are devices too (`demo::scope`, `sound::scope`).
 
 use super::*;
-use ownoscope_instruments::scope::{Acquisition, Event, PortOut, Samples, Scope, Setup};
+use ownoscope_instruments::scope::{Acquisition, Error, Event, PortOut, Samples, Scope, Setup};
 use session::text;
 
 /// What decides the samples roll mode collects: the timebase, and for each channel
@@ -110,6 +110,9 @@ pub(super) struct Engine {
     pub(super) beeped: Option<Instant>,
     /// The recording being written.
     pub(super) taping: Option<Box<Taping>>,
+    /// The settings the scope refused (their generation), and the status to give back
+    /// once it takes some.
+    refused: Option<(u64, Status)>,
     /// A recording failed in a way that means the scope is to be opened again.
     pub(super) scope_failed: bool,
     /// Reading without gaps, for the scrollback.
@@ -158,6 +161,7 @@ impl Engine {
             roll: None,
             beeped: None,
             taping: None,
+            refused: None,
             scope_failed: false,
             live: None,
         }
@@ -193,6 +197,7 @@ impl Engine {
     /// The session has opened a device: it is set up afresh.
     pub(super) fn opened(&mut self, source: SourceKind) {
         (self.scope_gen, self.roll, self.port_high, self.source) = (0, None, false, source);
+        self.refused = None;
     }
 
     /// The session has had the whole scope (a calibration): it is set up afresh, and
@@ -294,17 +299,28 @@ impl Engine {
         s: &Settings,
         setup: &Setup,
         how: Acquisition,
-    ) -> Result<(), String> {
+    ) -> Result<(), Error> {
         if let Some(port) = scope.multi_port() {
             let out = match s.multi {
                 MultiOut::Trigger => PortOut::Trigger,
                 // As it is: only `port_level` changes it.
                 MultiOut::PassFail | MultiOut::Level => PortOut::Level(self.port_high),
             };
-            port.output(out).map_err(text)?;
+            port.output(out)?;
         }
-        scope.apply(setup).map_err(text)?;
-        scope.start(how).map_err(text)
+        scope.apply(setup)?;
+        scope.start(how)
+    }
+
+    fn refuse(&mut self, generation: u64, why: String) {
+        self.shared.log(format!("not possible on this scope: {why}"));
+        let before = match self.refused.take() {
+            Some((_, before)) => before,
+            None => self.shared.status.lock().unwrap().clone(),
+        };
+        self.refused = Some((generation, before));
+        self.shared.set_status(Status::Error(why));
+        self.scope_gen = 0;
     }
 
     /// Run `count` on the charge count, while it is wanted.
@@ -711,7 +727,7 @@ impl Engine {
         let columns: Vec<String> =
             (0..2).filter(|&c| s.ch[c].on).map(|c| format!("ch{}_{}", c + 1, s.ch[c].unit())).collect();
         let recording = stream::Recording::create(path, rate, &columns)?;
-        self.set_up(scope, s, &crate::setup::streaming(s, false), Acquisition::Stream)?;
+        self.set_up(scope, s, &crate::setup::streaming(s, false), Acquisition::Stream).map_err(text)?;
         self.shared.log(format!("recording every sample to {}", path.display()));
         Ok(Taping {
             recording,
@@ -858,7 +874,7 @@ impl Engine {
         // Setting the scope up again would disturb the trace: only when it has to be.
         let key = RollKey::of(s);
         if self.scope_gen == 0 || self.roll.as_ref().is_none_or(|r| r.key != key) {
-            self.set_up(scope, s, &crate::setup::setup(s), Acquisition::Roll)?;
+            self.set_up(scope, s, &crate::setup::setup(s), Acquisition::Roll).map_err(text)?;
             // From when `start` returned, as the scope's own count of the trace.
             self.roll = Some(Roll::new(s, self.clock.now()));
         }
@@ -886,6 +902,10 @@ impl Engine {
         if s.roll() && scope.capabilities().roll.is_some() {
             return self.scope_roll_step(scope, s, generation);
         }
+        if self.refused.as_ref().is_some_and(|(refused, _)| *refused == generation) {
+            self.clock.sleep(Duration::from_millis(50));
+            return Ok(());
+        }
         if self.scope_gen != generation {
             let mut wanted = *s;
             // One capture and no more would leave the software trigger with one to
@@ -894,7 +914,18 @@ impl Engine {
                 wanted.trigger.mode = TrigMode::Normal;
             }
             // A force not handed out yet is asked for again after it (the driver's).
-            self.set_up(scope, &wanted, &crate::setup::setup(&wanted), Acquisition::Triggered)?;
+            match self.set_up(scope, &wanted, &crate::setup::setup(&wanted), Acquisition::Triggered) {
+                // The scope has not got what was asked: say so and wait for another
+                // setting, rather than opening it again and again.
+                Err(Error::Unsupported(why)) => {
+                    self.refuse(generation, why);
+                    return Ok(());
+                }
+                done => done.map_err(text)?,
+            }
+            if let Some((_, before)) = self.refused.take() {
+                self.shared.set_status(before);
+            }
             self.scope_gen = generation;
         }
         let normal = s.trigger.mode != TrigMode::Auto;
@@ -938,6 +969,7 @@ mod tests {
     use ownoscope_instruments::clock::Stepping;
     use ownoscope_instruments::driver::{Driver, Env, MemoryStore, Opening, Scan};
     use ownoscope_instruments::scope::mock::MockDriver;
+    use ownoscope_instruments::scope::setup::TriggerOn;
 
     /// The capture thread with the mock scope open: a 1 kHz sine of 1 V on CH1.
     fn with_mock(s: Settings) -> (Arc<Shared>, Runner) {
@@ -1062,6 +1094,67 @@ mod tests {
         steps(&mut r, 2);
         assert_eq!(*asked.lock().unwrap(), ["force", "cancel"]);
         assert!(latest(&shared).is_none());
+    }
+
+    /// A scope that takes no trigger on a falling edge.
+    struct Picky(Box<dyn Scope>);
+
+    impl Scope for Picky {
+        fn identity(&self) -> &ownoscope_instruments::scope::Identity {
+            self.0.identity()
+        }
+        fn capabilities(&self) -> &ownoscope_instruments::scope::Capabilities {
+            self.0.capabilities()
+        }
+        fn apply(&mut self, want: &Setup) -> ownoscope_instruments::scope::Result<Setup> {
+            match &want.trigger.on {
+                TriggerOn::Channel { condition, .. }
+                    if condition.slope == ownoscope_instruments::scope::setup::Slope::Falling =>
+                {
+                    Err(Error::Unsupported("no falling edge here".into()))
+                }
+                _ => self.0.apply(want),
+            }
+        }
+        fn start(&mut self, how: Acquisition) -> ownoscope_instruments::scope::Result<()> {
+            self.0.start(how)
+        }
+        fn poll(&mut self, wait: Duration) -> ownoscope_instruments::scope::Result<Event> {
+            self.0.poll(wait)
+        }
+        fn force_trigger(&mut self) -> ownoscope_instruments::scope::Result<()> {
+            self.0.force_trigger()
+        }
+        fn cancel_force(&mut self) {
+            self.0.cancel_force()
+        }
+        fn stop(&mut self) -> ownoscope_instruments::scope::Result<()> {
+            self.0.stop()
+        }
+    }
+
+    #[test]
+    fn a_setting_the_scope_has_not_got_is_said_and_the_scope_kept() {
+        let (shared, mut r) = with_mock(settings(200e-6, TrigMode::Auto));
+        let inner = r.session.scope.take().unwrap();
+        r.session.scope = Some(Box::new(Picky(inner)));
+        let slope = |slope| {
+            shared.settings.lock().unwrap().trigger.slope = slope;
+            shared.generation.fetch_add(1, Ordering::Release);
+        };
+        steps(&mut r, 3);
+        let status = shared.status.lock().unwrap().clone();
+        slope(crate::settings::Slope::Falling);
+        steps(&mut r, 5);
+        assert_eq!(*shared.status.lock().unwrap(), Status::Error("no falling edge here".into()));
+        assert!(r.session.scope.is_some());
+        let said = shared.log.lock().unwrap().iter().filter(|l| l.contains("no falling edge")).count();
+        assert_eq!(said, 1);
+        let seen = shared.frames.load(Ordering::Relaxed);
+        slope(crate::settings::Slope::Rising);
+        steps(&mut r, 5);
+        assert_eq!(*shared.status.lock().unwrap(), status);
+        assert!(shared.frames.load(Ordering::Relaxed) > seen);
     }
 
     #[test]

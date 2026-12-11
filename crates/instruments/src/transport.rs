@@ -165,8 +165,9 @@ impl Address {
     }
 
     /// Open it; a lost connection of a socket or a serial line can be opened again.
+    /// What is said over it goes in the traffic log, while there is one.
     pub fn open(&self, clock: Arc<dyn Clock>) -> Result<Box<dyn MessageLink>, String> {
-        Ok(match self {
+        let link: Box<dyn MessageLink> = match self {
             Address::Tcp { host, port } => Box::new(open_tcp(host, *port, clock)?),
             Address::Serial { path, baud } => Box::new(open_serial(path, *baud, false, clock)?),
             Address::Vxi11 { host, portmap, device } => {
@@ -179,6 +180,7 @@ impl Address {
                 let mut why = Vec::new();
                 for a in self.choices() {
                     match a.open(clock.clone()) {
+                        // Logged already.
                         Ok(link) => return Ok(link),
                         Err(e) => why.push(e),
                     }
@@ -191,7 +193,8 @@ impl Address {
                 let file = file.map_err(|e| format!("could not open {path}: {e}"))?;
                 Box::new(StreamLink::new(file, clock, path.clone()))
             }
-        })
+        };
+        Ok(crate::link::log::wrap(link))
     }
 }
 

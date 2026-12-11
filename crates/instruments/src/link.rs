@@ -5,6 +5,7 @@ use std::time::Duration;
 
 #[cfg(any(test, feature = "fake"))]
 pub mod fake;
+pub mod log;
 pub mod stream;
 
 /// A connection that carries bytes both ways, as USB bulk endpoints do.
