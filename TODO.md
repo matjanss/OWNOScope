@@ -101,10 +101,19 @@ BSD-3). Being listed does not say it works with today's firmware:
   HMO/RTB by `*IDN?`) and python-ivi (MIT, old; Agilent, Tektronix, Rigol supplies, no
   Siglent), perhaps of use for Keysight and Tektronix
 
-### Run 75: the Siglent SDS1000 and SDS2000 drivers, from the testers' logs
-**Next up, ahead of everything else** (user, 2026-12-11). Covers the old command set
-(`siglent_old.rs`: SDS1000X-E, SDS2000X, SDS2000X-E) and the new one as far as the
-SDS2000X Plus uses it (`siglent_new.rs`). The user's words: "Do a deep study and try
+### Run 75: the Siglent SDS1000 and SDS2000 series, from the testers' logs
+**Next up, ahead of everything else** (user, 2026-12-11). Covers **the whole SDS1000 and
+SDS2000 series** (user, 2026-12-11: "the 1000 and 2000 series", not only the models in
+the reports), whichever command set each speaks: the old set (`siglent_old.rs`; today
+`Family::of` takes only SDS1…X-E and SDS2…X) and the new one (`siglent_new.rs`). First
+make the list of the models, their firmware generations and which set, divisions
+across, converter bits and channel counts each has. The ones known so far: SDS1000X,
+SDS1000X+, SDS1000X-S, SDS1000X-E, SDS1000X-U, SDS1000CML/CML+/CNL/CNL+/DL/DL+ (libsigrok: 18
+divisions across, a different "non-SPO" protocol), SDS1000X HD (12-bit, check), SDS2000,
+SDS2000X, SDS2000X-E, SDS2000X Plus, SDS2000X HD. Some have 2 channels, some 4, and some
+16 digital (MSO): only CH1 and CH2 for now. Where a model has no report and no log, it
+is claimed only when the guide and other projects agree on its command set, and it is
+called untried. The user's words: "Do a deep study and try
 really hard to make the siglent 1000 and 2000 drivers as good as you can. Use any and
 all sources of information. **Make your own decisions, don't ask me.**" So this run is
 not discussed item by item first: study, decide, build, and write down why.
