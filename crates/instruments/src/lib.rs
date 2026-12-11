@@ -15,6 +15,7 @@ pub mod owon_vds;
 pub mod registry;
 pub mod scope;
 pub mod scpi;
+pub mod siglent_sds;
 pub mod transport;
 pub mod usb;
 pub mod usbtmc;
