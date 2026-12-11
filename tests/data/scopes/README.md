@@ -15,5 +15,10 @@ paths are `user`. Do the same to every report added here, before it is committed
 | `siglent-sds814x-hd.txt` | 12-bit; the report is partial (page and questions only) |
 | `rigol-ds1104z.txt` | raw socket on port 5555 |
 | `hameg-hmo3054.txt` | Rohde & Schwarz style commands |
+| `siglent-sds1104x-e.log` | traffic log of version 0.6.4, firmware 8.1.6.1.35R2, VXI-11, from Linux; CH1 on the probe signal |
+| `siglent-sds1204x-e.log` | the same, firmware 8.1.6.1.26, from Windows |
 
-No report holds waveform samples yet.
+The `.log` files are the program's own traffic logs (`--scpi-log`), the only ones with
+waveform samples. Long runs of the same poll (`FRTR`, `INR?`, 0) are cut out, with a line
+saying how many. In both, the trigger level went to the top of its range, so nothing
+triggered: the waveforms say nothing about the trigger's place.
