@@ -1370,4 +1370,24 @@ mod tests {
         s.sanitize();
         assert!(!s.trigger.alternate);
     }
+
+    #[test]
+    fn files_of_two_channels_still_read_and_longer_ones_are_cut() {
+        let json = serde_json::to_value(Settings::default()).unwrap();
+        let mut two = json.clone();
+        let ch = two["ch"].as_array_mut().unwrap();
+        ch.truncate(2);
+        ch[1]["volts_per_div"] = 0.5.into();
+        let s: Settings = serde_json::from_value(two).unwrap();
+        assert_eq!(s.ch[1].volts_per_div, 0.5);
+        assert!(!s.ch[2].on && !s.ch[3].on, "the others are as by default");
+        assert_eq!(s.ch[2], Settings::default().ch[2]);
+        let mut many = json;
+        let ch = many["ch"].as_array_mut().unwrap();
+        ch.extend(ch.clone());
+        assert!(serde_json::from_value::<Settings>(many).is_ok());
+        // Lists of other things in a file.
+        let flags: [bool; MAX_CHANNELS] = padded(serde_json::json!([true, true])).unwrap();
+        assert_eq!(flags, [true, true, false, false]);
+    }
 }

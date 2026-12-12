@@ -1,11 +1,11 @@
 //! Auto set, files, device log and screenshot mode.
 
-use crate::settings::MAX_CHANNELS;
 use super::tool_window::contents;
 use super::*;
 use crate::autorange::Follow;
 use crate::convert::{FORMATS, Format};
 use crate::lang::{fill, tr};
+use crate::settings::MAX_CHANNELS;
 
 impl OscApp {
     pub(super) fn auto_set(&mut self) {

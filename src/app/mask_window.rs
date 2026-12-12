@@ -1,11 +1,11 @@
 //! The mask test's window, its drawing on the screen, and what a failure does.
 
-use crate::settings::MAX_CHANNELS;
 use super::controls::channel_options;
 use super::tool_window::contents;
 use super::*;
 use crate::lang::{fill, tr};
 use crate::mask::{Envelope, Zone};
+use crate::settings::MAX_CHANNELS;
 
 /// How the next mask is made.
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]

@@ -1,9 +1,9 @@
 //! A picture of a whole capture as an SVG drawing: every sample of the record, also
 //! what lies beside the screen, with the screen's scales. Pure, tested.
 
-use crate::settings::MAX_CHANNELS;
 use crate::acquisition::{self, Frame};
 use crate::analysis;
+use crate::settings::MAX_CHANNELS;
 use crate::settings::{MathOp, Settings, VDIVS, fmt_knob, fmt_si};
 
 /// Height of the plot and the margins around it, in the drawing's units.

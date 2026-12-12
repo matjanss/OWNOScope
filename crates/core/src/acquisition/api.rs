@@ -304,6 +304,9 @@ fn differ(a: f64, b: f64) -> bool {
 
 /// What a front end asks of the core.
 #[derive(Debug)]
+// Settings, with a place for four channels, are the largest of them, and commands are
+// few and short-lived.
+#[allow(clippy::large_enum_variant)]
 pub enum Command {
     /// Settings, taken as they are, together; while running, what the scope has not
     /// got becomes the nearest it has (`Settings::fit`), as for every command here.

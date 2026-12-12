@@ -9,9 +9,9 @@
 //! middle: taken as samples they show spikes at every falling edge, and wrong
 //! frequencies.
 
-use crate::settings::MAX_CHANNELS;
 use crate::acquisition::{Frame, SourceKind};
 use crate::export::{self, Capture};
+use crate::settings::MAX_CHANNELS;
 use crate::settings::{Acquire, COUNTS_PER_DIV, Settings, TDIV, VDIV, VDIVS, nearest_tdiv};
 
 /// How binary files begin.

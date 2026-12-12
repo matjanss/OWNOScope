@@ -1,12 +1,12 @@
 //! The power window: ripple, mains harmonics, and real and apparent power of the
 //! capture on screen.
 
-use crate::settings::MAX_CHANNELS;
 use super::controls::channel_options;
 use super::tool_window::contents;
 use super::*;
 use crate::lang::tr;
 use crate::power::{self, Harmonics};
+use crate::settings::MAX_CHANNELS;
 
 #[derive(Default)]
 pub(super) struct PowerView {

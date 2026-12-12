@@ -1,7 +1,6 @@
 //! The jitter window: the timing of one signal's edges over captures, and the parts its
 //! jitter is made of (`jitter_breakdown.rs`).
 
-use crate::settings::MAX_CHANNELS;
 use super::controls::channel_options;
 use super::counter_window::{Counted, VIEW_GATE};
 use super::jitter_breakdown::BreakdownView;
@@ -12,6 +11,7 @@ use super::trend::histogram_chart;
 use super::*;
 use crate::jitter::{Jitter, Quantity};
 use crate::lang::tr;
+use crate::settings::MAX_CHANNELS;
 use crate::settings::Slope;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

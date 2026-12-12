@@ -1,10 +1,10 @@
 //! What goes into a test report, taken from the window as it is, and saving it with
 //! a picture of the window.
 
-use crate::settings::MAX_CHANNELS;
 use super::screen::{math_label, trigger_text};
 use super::*;
 use crate::report::{self, Report, Section};
+use crate::settings::MAX_CHANNELS;
 
 /// A report asked for: where it goes, and whether to open it afterwards.
 pub(super) struct ReportRequest {

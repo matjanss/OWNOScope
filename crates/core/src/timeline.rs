@@ -483,7 +483,8 @@ impl Timeline {
         let there = |p: &&Piece| p.start <= start + p.dt / 2.0;
         let Some(first) = self.pieces.get(i).filter(there) else { return Default::default() };
         let mut skip = ((start - first.start) / first.dt).round().max(0.0) as usize;
-        let mut out: [Option<Vec<i8>>; MAX_CHANNELS] = std::array::from_fn(|c| first.ch[c].as_ref().map(|_| Vec::new()));
+        let mut out: [Option<Vec<i8>>; MAX_CHANNELS] =
+            std::array::from_fn(|c| first.ch[c].as_ref().map(|_| Vec::new()));
         let mut left = len;
         while left > 0
             && let Some(p) = self.pieces.get(i)
@@ -514,7 +515,8 @@ impl Timeline {
         }
         let settings = m.made.settings;
         let raw = self.samples(m.start, m.len);
-        let mut ch: [Option<Vec<f32>>; MAX_CHANNELS] = std::array::from_fn(|c| raw[c].as_ref().map(|d| values(&settings, c, d)));
+        let mut ch: [Option<Vec<f32>>; MAX_CHANNELS] =
+            std::array::from_fn(|c| raw[c].as_ref().map(|d| values(&settings, c, d)));
         let mut unprocessed: [Option<Vec<f32>>; MAX_CHANNELS] = Default::default();
         match &m.average {
             Some(average) => {

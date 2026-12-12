@@ -946,6 +946,16 @@ impl OscApp {
         if let Ok(views) = std::env::var("OWNOSCOPE_VIEWS") {
             app.open_views(&views);
         }
+        // For trying more inputs than the VDS1022 has: the demo scope has them (see
+        // `OWNOSCOPE_DEMO_CHANNELS`), and they are switched on, one band of the screen each.
+        if let Some(n) = std::env::var("OWNOSCOPE_DEMO_CHANNELS").ok().and_then(|n| n.parse::<usize>().ok()) {
+            let st = &mut app.s.settings;
+            for c in 0..n.min(MAX_CHANNELS) {
+                st.ch[c].on = true;
+                st.ch[c].volts_per_div = 1.0;
+                st.ch[c].offset_div = [2.5, 0.5, -1.5, -3.5][c];
+            }
+        }
         // Pictures of the preferences and popups.
         if screenshot_wanted {
             let prefs = std::env::var("OWNOSCOPE_PREFS").ok();

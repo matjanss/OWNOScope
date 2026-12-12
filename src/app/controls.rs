@@ -1,12 +1,12 @@
 //! Side panel with the instrument controls.
 
-use crate::settings::MAX_CHANNELS;
 use super::screen::{math_label, trigger_text};
 use super::ui_kit;
 use super::*;
 use crate::lang::{fill, tr};
 use crate::limits::Limits;
 use crate::measure::ChanMeas;
+use crate::settings::MAX_CHANNELS;
 
 /// Put the trigger levels where they usually belong on a signal.
 pub(super) fn level_to_signal(t: &mut TriggerSettings, low: f64, high: f64) {
@@ -1007,17 +1007,20 @@ impl OscApp {
         let colours = self.ui_colours();
         let st = &mut self.s.settings;
         // Row 1: the source. A channel that is off cannot trigger.
-        let mut src = if st.trigger.external { 2 } else { st.trigger.source };
-        let options = [
-            (0, RichText::new("CH1").color(colours.ch(0))),
-            (1, RichText::new("CH2").color(colours.ch(1))),
-            (2, RichText::new(external_label(&st.limits))),
-        ];
-        let offered = [st.ch[0].on, st.ch[1].on, st.limits.trigger.external || st.trigger.external];
-        let hints = ["", "", if offered[2] { "" } else { not_here() }];
+        const EXTERNAL: usize = MAX_CHANNELS;
+        let mut src = if st.trigger.external { EXTERNAL } else { st.trigger.source };
+        let mut options: Vec<(usize, RichText)> =
+            (0..st.channels()).map(|c| (c, RichText::new(format!("CH{}", c + 1)).color(colours.ch(c)))).collect();
+        options.push((EXTERNAL, RichText::new(external_label(&st.limits))));
+        let mut offered: Vec<bool> = (0..st.channels()).map(|c| st.ch[c].on).collect();
+        offered.push(st.limits.trigger.external || st.trigger.external);
+        let mut hints = vec![""; options.len()];
+        if !offered[offered.len() - 1] {
+            hints[options.len() - 1] = not_here();
+        }
         if ui_kit::segmented_wide_offered(ui, pal, &mut src, &options, &hints, &offered) {
             match src {
-                2 => st.trigger.external = true,
+                EXTERNAL => st.trigger.external = true,
                 c => {
                     st.set_trigger_source(c);
                     st.trigger.external = false;
@@ -1219,15 +1222,7 @@ impl OscApp {
             {
                 ui.label(RichText::new(label).color(pal.ink2));
                 ui.horizontal(|ui| {
-                    ui_kit::segmented(
-                        ui,
-                        pal,
-                        ch,
-                        &[
-                            (0, RichText::new(tr("CH1")).color(colours.ch(0))),
-                            (1, RichText::new(tr("CH2")).color(colours.ch(1))),
-                        ],
-                    );
+                    ui_kit::segmented(ui, pal, ch, &channel_options(&self.s.settings, colours));
                     ui_kit::segmented(
                         ui,
                         pal,

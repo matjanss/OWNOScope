@@ -1,11 +1,11 @@
 //! The scope screen: grid, traces, markers and mouse handling.
 
-use crate::settings::MAX_CHANNELS;
 use super::corner::{self, Corner};
 use super::display::TraceStyle;
 use super::panes::{self, Pane};
 use super::*;
 use crate::lang::{fill, tr};
+use crate::settings::MAX_CHANNELS;
 
 impl OscApp {
     /// The panes the screen is shared out into.
@@ -220,7 +220,10 @@ impl OscApp {
             let level = self.frame.as_ref().and_then(|f| f.value_at(f.ch[c].as_ref()?, t)).unwrap_or(0.0);
             (v_to_y(pane, c, level) - y).abs()
         };
-        (0..MAX_CHANNELS).filter(|&c| st.ch[c].on && pane.ch[c]).min_by(|&a, &b| distance(a).total_cmp(&distance(b))).unwrap_or(0)
+        (0..MAX_CHANNELS)
+            .filter(|&c| st.ch[c].on && pane.ch[c])
+            .min_by(|&a, &b| distance(a).total_cmp(&distance(b)))
+            .unwrap_or(0)
     }
 
     /// Whole notches of the wheel, gathered while the same thing is turned.

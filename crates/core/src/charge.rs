@@ -5,8 +5,8 @@
 //! the mean of each one stands for the time since the one before, and the share of
 //! that time which was really seen is kept.
 
-use crate::settings::MAX_CHANNELS;
 use crate::acquisition::{Frame, SourceKind, clock_text};
+use crate::settings::MAX_CHANNELS;
 use crate::settings::{ChannelSettings, Coupling, Settings};
 
 /// Seconds from one point of the curves to the next, to begin with.
@@ -218,7 +218,14 @@ impl Charge {
 
     /// Samples read without gaps, with `lost` missing before them. `at` is when they
     /// arrived.
-    pub fn add_stream(&mut self, s: &Settings, source: SourceKind, ch: [Option<&[f32]>; MAX_CHANNELS], lost: u64, at: f64) {
+    pub fn add_stream(
+        &mut self,
+        s: &Settings,
+        source: SourceKind,
+        ch: [Option<&[f32]>; MAX_CHANNELS],
+        lost: u64,
+        at: f64,
+    ) {
         let rate = s.sample_rate();
         let n = ch[0].map_or(0, <[f32]>::len);
         self.owed += lost as f64 / rate;

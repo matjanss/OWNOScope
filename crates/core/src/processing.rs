@@ -207,7 +207,9 @@ impl Averager {
 
     /// Add a capture and return the mean of up to `count` of them.
     pub fn add(&mut self, ch: [Option<Vec<f32>>; MAX_CHANNELS], count: usize) -> [Option<Vec<f32>>; MAX_CHANNELS] {
-        let shape = |c: &[Option<Vec<f32>>; MAX_CHANNELS]| std::array::from_fn::<_, MAX_CHANNELS, _>(|i| c[i].as_ref().map(Vec::len));
+        let shape = |c: &[Option<Vec<f32>>; MAX_CHANNELS]| {
+            std::array::from_fn::<_, MAX_CHANNELS, _>(|i| c[i].as_ref().map(Vec::len))
+        };
         if self.window.back().is_some_and(|old| shape(old) != shape(&ch)) {
             self.reset();
         }

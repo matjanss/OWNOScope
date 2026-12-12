@@ -1,13 +1,13 @@
 //! The software tab of the Trigger card, what the software trigger marks on the
 //! screen, and keeping the capture thread told.
 
-use crate::settings::MAX_CHANNELS;
 use super::controls::{line, time_value};
 use super::screen::trigger_text;
 use super::ui_kit;
 use super::*;
 use crate::lang::{fill, tr};
 use crate::mask::Zone;
+use crate::settings::MAX_CHANNELS;
 use crate::softtrig::{self, Condition, Decoding, Field, Kind, Lasts, MAX_ZONES, Quiet, TIMES, TrigZone, Want};
 
 /// What the tab says about every software trigger.

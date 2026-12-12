@@ -198,14 +198,15 @@ fn switch(text: &str) -> Result<bool, String> {
     }
 }
 
-/// A channel named as `CH1`, `CHAN2`, `1` or `2`.
-fn channel(text: &str) -> Result<usize, String> {
+/// A channel named as `CH1`, `CHAN2`, `1` or `2`, of the `have` the scope has.
+fn channel(text: &str, have: usize) -> Result<usize, String> {
     let digits = text.trim_start_matches(|c: char| c.is_ascii_alphabetic());
     let name = &text[..text.len() - digits.len()];
     let named = name.is_empty() || name.eq_ignore_ascii_case("CH") || is_word(name, "CHANnel");
     match digits.parse::<usize>() {
-        Ok(n @ 1..=2) if named => Ok(n - 1),
-        _ => Err(format!("{text:?} is no channel: CH1 or CH2")),
+        Ok(n) if named && (1..=have).contains(&n) => Ok(n - 1),
+        _ if have < 2 => Err(format!("{text:?} is no channel: CH1")),
+        _ => Err(format!("{text:?} is no channel: CH1 to CH{have}")),
     }
 }
 
@@ -355,7 +356,7 @@ impl Instrument {
     /// with room to either side and above and below in divisions (0.2 and 0.4 unless
     /// given), in place of that channel's limits.
     fn make_mask(&mut self, args: &[&str]) -> Result<(), String> {
-        let c = channel(args.first().ok_or(":MASK:CREate needs a channel")?)?;
+        let c = channel(args.first().ok_or(":MASK:CREate needs a channel")?, self.settings().channels())?;
         let room = |i: usize, usual: f64| -> Result<f64, String> {
             let v = args.get(i).map_or(Ok(usual), |a| number(a))?;
             if (0.0..=5.0).contains(&v) { Ok(v) } else { Err("the room goes from 0 to 5 divisions".into()) }
@@ -561,7 +562,7 @@ impl Instrument {
         }
         let t = &f.settings.trigger;
         let any = t.external || f.settings.alternating();
-        let channels = std::array::from_fn(|c| {
+        let channels = (0..made_with.channels.len()).map(|c| {
             let data = f.unprocessed[c].as_ref().or(f.ch[c].as_ref())?;
             let ch = &f.settings.ch[c];
             let to_input = (ch.sign() * ch.scale()).recip();
@@ -571,11 +572,12 @@ impl Instrument {
             let raw = data.iter().map(|&v| ((v as f64 * to_input - volts_at_zero) / volts_per_step).round() as i16);
             Some(Samples { raw: raw.collect(), volts_per_step, volts_at_zero })
         });
+        let channels: Vec<_> = channels.collect();
         Some(owno_scpi::Block {
             number: f.seq,
             sample_rate: 1.0 / f.dt,
             trigger_at: -f.t0 / f.dt,
-            triggered: std::array::from_fn(|c| f.triggered && (any || t.source == c)),
+            triggered: (0..channels.len()).map(|c| f.triggered && (any || t.source == c)).collect(),
             channels,
         })
     }
@@ -591,7 +593,7 @@ impl Instrument {
             });
         }
         let c = match args.first() {
-            Some(a) => channel(a)?,
+            Some(a) => channel(a, s.channels())?,
             None => self.source,
         };
         let m = a.meas[c].ok_or_else(|| format!("CH{} is off", c + 1))?;
@@ -629,7 +631,7 @@ impl Instrument {
         let text = |t: &str| Some(Reply::Text(t.to_string()));
         // The channel in the header, as in CHANnel2.
         let numbered = || match nodes.first().and_then(|n| n.1) {
-            Some(n @ 1..=2) => Ok(n - 1),
+            Some(n) if (1..=s.channels()).contains(&n) => Ok(n - 1),
             None => Ok(0),
             Some(n) => Err(format!("there is no channel {n}")),
         };
@@ -785,7 +787,7 @@ impl Instrument {
                     self.change([Change::Trigger(Tr::External(true)), Change::Trigger(Tr::Alternate(false))]);
                 } else {
                     // Alternating, this chooses whose trigger the other commands set.
-                    let c = channel(name)?;
+                    let c = channel(name, s.channels())?;
                     if !s.ch[c].on {
                         return Err(format!("CH{} is off", c + 1));
                     }
@@ -971,7 +973,7 @@ impl Instrument {
             (["MEAS", name], true) => Some(self.measure(name, &args)?),
             (["WAV", "SOUR"], true) => text(&format!("CH{}", self.source + 1)),
             (["WAV", "SOUR"], false) => {
-                self.source = channel(arg()?)?;
+                self.source = channel(arg()?, s.channels())?;
                 None
             }
             (["WAV", "FORM"], true) => text(if self.binary { "REAL" } else { "ASC" }),
@@ -980,13 +982,13 @@ impl Instrument {
                 None
             }
             (["WAV", "PRE"], true) => {
-                let c = args.first().map(|a| channel(a)).transpose()?.unwrap_or(self.source);
+                let c = args.first().map(|a| channel(a, s.channels())).transpose()?.unwrap_or(self.source);
                 let (f, t0, d) = self.trace(c)?;
                 let unit = f.settings.ch[c].unit();
                 Some(Reply::Text(format!("{},{:e},{t0:e},{unit},{}", d.len(), f.dt, u8::from(f.triggered))))
             }
             (["WAV", "DATA"], true) => {
-                let c = args.first().map(|a| channel(a)).transpose()?.unwrap_or(self.source);
+                let c = args.first().map(|a| channel(a, s.channels())).transpose()?.unwrap_or(self.source);
                 let (_, _, d) = self.trace(c)?;
                 Some(if self.binary {
                     Reply::Block(d.iter().flat_map(|v| v.to_le_bytes()).collect())
@@ -1050,8 +1052,8 @@ mod tests {
             assert!((number(text).unwrap() - v).abs() < 1e-12 * v, "{text}: {:?}", number(text));
         }
         assert!(number("V").is_err() && number("two").is_err() && number("inf").is_err());
-        assert!(channel("CH2") == Ok(1) && channel("chan1") == Ok(0) && channel("2") == Ok(1));
-        assert!(channel("CH3").is_err() && channel("X1").is_err());
+        assert!(channel("CH2", 2) == Ok(1) && channel("chan1", 2) == Ok(0) && channel("2", 2) == Ok(1));
+        assert!(channel("CH3", 2).is_err() && channel("X1", 4).is_err() && channel("CH4", 4) == Ok(3));
     }
 
     #[test]

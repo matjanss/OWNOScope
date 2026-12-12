@@ -1,11 +1,11 @@
 //! Everything derived from one capture: measurements, overload, delay and the math
 //! trace. Pure functions, so they can be re-run while stopped and tested.
 
-use crate::settings::MAX_CHANNELS;
 use crate::acquisition::Frame;
 use crate::formula::{self, Formula};
 use crate::mask::Envelope;
 use crate::measure::{self, ChanMeas, DelayHit, DelaySettings};
+use crate::settings::MAX_CHANNELS;
 use crate::settings::{Acquire, COUNTS_PER_DIV, Coupling, Filter, MathOp, Settings};
 
 /// A signal must swing at least this many ADC counts before it has a frequency,

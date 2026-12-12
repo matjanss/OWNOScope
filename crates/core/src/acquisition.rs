@@ -510,7 +510,9 @@ pub fn filter(
         }
     };
     let wanted = |c: usize| width > 1 || s.ch[c].low_pass > 0.0 || corrections[c].is_some();
-    let mut work: Vec<(usize, &mut Vec<f32>, &mut Option<Vec<f32>>)> = ch
+    /// A channel to filter, and where its unprocessed samples are kept.
+    type Work<'a> = (usize, &'a mut Vec<f32>, &'a mut Option<Vec<f32>>);
+    let mut work: Vec<Work> = ch
         .iter_mut()
         .zip(unprocessed.iter_mut())
         .enumerate()

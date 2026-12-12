@@ -1,12 +1,12 @@
 //! Reference traces: up to eight named captures shown behind the live ones. They are
 //! kept in memory; each can be saved as a capture file and loaded again.
 
-use crate::settings::MAX_CHANNELS;
 use super::panes::Pane;
 use super::screen::{draw_trace, trace_points};
 use super::ui_kit;
 use super::*;
 use crate::lang::{fill, tr};
+use crate::settings::MAX_CHANNELS;
 
 pub(super) const MAX: usize = 8;
 

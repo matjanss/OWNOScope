@@ -194,4 +194,17 @@ mod tests {
         assert_eq!((at(&p, pos2(5.0, 201.0)), at(&p, pos2(5.0, 900.0))), (1, 1));
         assert_eq!((of_channel(&p, 1), of_channel(&p, 0), of_math(&p)), (1, 0, 0));
     }
+
+    #[test]
+    fn four_channels_get_four_panes_and_the_math_goes_with_any_of_them() {
+        let p = layout(screen(), Split::Stacked, MathPane::Own, [true; MAX_CHANNELS], false);
+        assert_eq!(p.len(), 4);
+        assert!(p.iter().enumerate().all(|(k, pane)| pane.ch.iter().enumerate().all(|(c, &on)| on == (c == k))));
+        assert_eq!((of_channel(&p, 2), of_channel(&p, 3)), (2, 3));
+        let p = layout(screen(), Split::SideBySide, MathPane::Ch4, [true; MAX_CHANNELS], true);
+        assert_eq!((p.len(), p[3].math, p[0].math), (4, true, false));
+        // CH3 off: three panes, in order.
+        let p = layout(screen(), Split::Stacked, MathPane::Own, [true, true, false, true], false);
+        assert_eq!((p.len(), of_channel(&p, 3)), (3, 2));
+    }
 }

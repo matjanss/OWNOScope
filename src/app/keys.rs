@@ -42,13 +42,15 @@ enum Action {
 
 /// Key, the modifiers held, what it does. Patterns with more modifiers come first: a
 /// pattern without Shift or Alt also matches with them.
-const KEYS: [(Key, Modifiers, Action); 47] = [
+const KEYS: [(Key, Modifiers, Action); 51] = [
     (Key::PageUp, Modifiers::COMMAND.plus(Modifiers::SHIFT), Action::Level(10)),
     (Key::PageUp, Modifiers::COMMAND, Action::Level(1)),
     (Key::PageDown, Modifiers::COMMAND.plus(Modifiers::SHIFT), Action::Level(-10)),
     (Key::PageDown, Modifiers::COMMAND, Action::Level(-1)),
     (Key::Num1, Modifiers::COMMAND, Action::Source(0)),
     (Key::Num2, Modifiers::COMMAND, Action::Source(1)),
+    (Key::Num3, Modifiers::COMMAND, Action::Source(2)),
+    (Key::Num4, Modifiers::COMMAND, Action::Source(3)),
     (Key::ArrowLeft, Modifiers::COMMAND.plus(Modifiers::SHIFT), Action::Nudge(0, -10, false)),
     (Key::ArrowLeft, Modifiers::COMMAND, Action::Nudge(0, -1, false)),
     (Key::ArrowRight, Modifiers::COMMAND.plus(Modifiers::SHIFT), Action::Nudge(0, 10, false)),
@@ -79,6 +81,8 @@ const KEYS: [(Key, Modifiers, Action); 47] = [
     (Key::ArrowDown, Modifiers::NONE, Action::Volts(0, 1)),
     (Key::Num1, Modifiers::NONE, Action::Show(0)),
     (Key::Num2, Modifiers::NONE, Action::Show(1)),
+    (Key::Num3, Modifiers::NONE, Action::Show(2)),
+    (Key::Num4, Modifiers::NONE, Action::Show(3)),
     (Key::E, Modifiers::NONE, Action::Slope),
     (Key::H, Modifiers::NONE, Action::HalfLevel),
     (Key::C, Modifiers::NONE, Action::Cursors),
@@ -100,14 +104,14 @@ pub(super) const HELP: [(&str, &str); 25] = [
     ("← →", "Time/div: faster / slower"),
     ("↑ ↓", "CH1 trace larger / smaller (volts/div)"),
     ("Shift ↑ ↓", "CH2 trace larger / smaller"),
-    ("1  2", "Switch CH1 / CH2 on or off"),
+    ("1  2  3  4", "Switch CH1 to CH4 on or off"),
     ("E", "Trigger edge: rising / falling"),
     ("H", "Trigger level to half of the signal"),
     ("C", "Cursors: off / time / level"),
     ("Ctrl arrows", "Move the first cursor; with Shift ten times as far"),
     ("Ctrl ← →", "Without time cursors: trigger position"),
     ("Ctrl PgUp PgDn", "Trigger level up / down; with Shift ten times as far"),
-    ("Ctrl 1  2", "Trigger source CH1 / CH2"),
+    ("Ctrl 1  2  3  4", "Trigger source CH1 to CH4"),
     ("Alt arrows", "Move the second cursor"),
     ("PgUp PgDn", "Scrollback: one capture back / forth"),
     ("Shift PgUp PgDn", "Scrollback: a screen's width back / forth"),
@@ -150,7 +154,11 @@ impl OscApp {
             Action::AutoSet => self.toggle_auto_set(),
             Action::Time(by) => st.step_time(by),
             Action::Volts(c, by) => st.step_volts(c, by),
-            Action::Show(c) => st.ch[c].on = !st.ch[c].on,
+            Action::Show(c) => {
+                if c < st.channels() {
+                    st.ch[c].on = !st.ch[c].on;
+                }
+            }
             Action::Slope => {
                 st.trigger.slope = match st.trigger.slope {
                     Slope::Rising => Slope::Falling,
@@ -195,7 +203,7 @@ impl OscApp {
                 st.trigger.level = level.clamp(-5.0 - offset, 5.0 - offset) * per_div;
             }
             Action::Source(c) => {
-                if c < st.ch.len() {
+                if c < st.channels() {
                     st.trigger.source = c;
                     st.trigger.external = false;
                 }

@@ -206,7 +206,9 @@ mod tests {
         for n in 1..1000 {
             let count = s.ch[0].vdiv() / COUNTS_PER_DIV;
             let ch: [Option<Vec<f32>>; MAX_CHANNELS] = std::array::from_fn(|c| {
-                (c < 2).then(|| (0..100).map(|i| ((zero[c] + if i % 2 == 0 { noise } else { -noise }) * count) as f32).collect())
+                (c < 2).then(|| {
+                    (0..100).map(|i| ((zero[c] + if i % 2 == 0 { noise } else { -noise }) * count) as f32).collect()
+                })
             });
             match test.frame(&frame(s, ch), Duration::from_millis(n * 100)) {
                 Step::Wait => {}

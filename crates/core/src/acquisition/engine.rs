@@ -4,8 +4,8 @@
 //! how the scope was found or which make it is: the demo signal and the sound input
 //! are devices too (`demo::scope`, `sound::scope`).
 
-use crate::settings::MAX_CHANNELS;
 use super::*;
+use crate::settings::MAX_CHANNELS;
 use ownoscope_instruments::scope::{Acquisition, Error, Event, PortOut, Samples, Scope, Setup};
 use session::text;
 
@@ -768,7 +768,8 @@ impl Engine {
             kept.extend(d.unwrap_or_default());
             kept.drain(..kept.len().saturating_sub(ROLL_SAMPLES));
         }
-        let seen: [Option<Vec<f32>>; MAX_CHANNELS] = std::array::from_fn(|c| s.ch[c].on.then(|| to_values(&s, c, &t.newest[c])));
+        let seen: [Option<Vec<f32>>; MAX_CHANNELS] =
+            std::array::from_fn(|c| s.ch[c].on.then(|| to_values(&s, c, &t.newest[c])));
         // Not beyond the length asked for.
         let left = t.limit.map(|l| l.saturating_sub(t.recording.progress.samples + t.recording.progress.lost));
         let take = left.map_or(new as u64, |l| l.saturating_sub(lost).min(new as u64)) as usize;
@@ -1014,7 +1015,13 @@ mod tests {
         steps(&mut r, 20);
         let f = latest(&shared).expect("a capture");
         assert_eq!(f.settings.channels(), 4);
-        let peak = |c: usize| f.ch[c].as_ref().unwrap_or_else(|| panic!("CH{} has no samples", c + 1)).iter().fold(0.0f32, |m, v| m.max(v.abs()));
+        let peak = |c: usize| {
+            f.ch[c]
+                .as_ref()
+                .unwrap_or_else(|| panic!("CH{} has no samples", c + 1))
+                .iter()
+                .fold(0.0f32, |m, v| m.max(v.abs()))
+        };
         // Their own amplitudes: 1 V, 0.7 V (0.2 on 0.5), 0.5 V and 0.4 V (0.1 on 0.3).
         for (c, want) in [1.0, 0.7, 0.5, 0.4].into_iter().enumerate() {
             assert!((f64::from(peak(c)) - want).abs() < 0.08, "CH{}: {} V", c + 1, peak(c));

@@ -4,8 +4,8 @@
 //! that nothing is lost where two parts meet. Takes the timeline's lock only to copy
 //! samples out, so that the scope goes on meanwhile.
 
-use crate::settings::MAX_CHANNELS;
 use crate::acquisition::Store;
+use crate::settings::MAX_CHANNELS;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use crate::acquisition::{self, Frame};

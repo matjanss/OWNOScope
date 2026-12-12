@@ -2,9 +2,9 @@
 //! a recording, the blocks are joined, and what the screen shows is made from the
 //! joined samples, triggered by the program.
 
-use crate::settings::MAX_CHANNELS;
 use super::engine::Engine;
 use super::*;
+use crate::settings::MAX_CHANNELS;
 use ownoscope_instruments::scope::{Acquisition, Capabilities, Event, Scope};
 
 /// Samples kept for making what the screen shows.

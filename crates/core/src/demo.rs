@@ -173,12 +173,20 @@ impl Volts {
     /// What the converter of channel `c` reads of them, set up as `ch`: eight bits,
     /// 25 steps a division, as the VDS1022 does.
     pub fn steps(&self, c: usize, ch: &setup::Channel) -> Vec<i16> {
-        self.volts[c]
-            .iter()
-            .map(|&v| {
+        // The demo has two signals. A third and a fourth input, for trying the window
+        // with more channels (`OWNOSCOPE_DEMO_CHANNELS`), see them again, later and smaller.
+        let (from, shift, gain) = match c {
+            0 | 1 => (c, 0, 1.0),
+            2 => (0, self.volts[0].len() / 7, 0.6),
+            _ => (1, self.volts[1].len() / 9, 0.5),
+        };
+        let own = &self.volts[from];
+        (0..own.len())
+            .map(|i| gain * own[(i + shift) % own.len()])
+            .map(|v| {
                 let v = match ch.coupling {
                     Coupling::DC => v,
-                    Coupling::AC => v - self.mean[c],
+                    Coupling::AC => v - self.mean[from] * gain,
                     Coupling::Ground => 0.0,
                 };
                 (ch.divisions(v) * STEPS_PER_DIV).round().clamp(-127.0, 127.0) as i16

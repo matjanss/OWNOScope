@@ -1,11 +1,11 @@
 //! One reading over many captures: a chart of its value against time and a histogram
 //! of how often each value came.
 
-use crate::settings::MAX_CHANNELS;
 use super::controls::channel_options;
 use super::tool_window::contents;
 use super::*;
 use crate::lang::{fill, tr};
+use crate::settings::MAX_CHANNELS;
 
 /// `TrendOf::trace` for the delay between edges; 0 and 1 are the channels.
 pub(super) const DELAY: usize = MATH_CURSOR + 1;
@@ -211,7 +211,7 @@ impl OscApp {
         let pal = self.screen_pal();
         let ui_pal = self.ui_pal();
         let ui_colours = self.ui_colours();
-        let mut traces: Vec<(usize, RichText)> = channel_options(self.st(), ui_colours).into();
+        let mut traces: Vec<(usize, RichText)> = channel_options(self.st(), ui_colours);
         if self.s.math != MathOp::Off {
             traces.push((MATH_CURSOR, RichText::new(tr("Math")).color(ui_colours.math())));
         }

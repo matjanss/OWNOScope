@@ -237,21 +237,18 @@ pub struct Block {
     pub number: u64,
     pub sample_rate: f64,
     pub trigger_at: f64,
-    pub triggered: [bool; 2],
-    pub channels: [Option<Samples>; 2],
+    /// For each channel the scope has (two, or more where it has them).
+    pub triggered: Vec<bool>,
+    pub channels: Vec<Option<Samples>>,
 }
 
 impl Block {
     /// A line of text, then each channel's samples as little-endian 16-bit numbers.
     pub fn bytes(&self) -> Vec<u8> {
-        let mut head = format!(
-            "{},{},{},{},{}",
-            self.number,
-            self.sample_rate,
-            self.trigger_at,
-            u8::from(self.triggered[0]),
-            u8::from(self.triggered[1])
-        );
+        let mut head = format!("{},{},{}", self.number, self.sample_rate, self.trigger_at);
+        for t in &self.triggered {
+            let _ = write!(head, ",{}", u8::from(*t));
+        }
         for c in &self.channels {
             match c {
                 Some(s) => {
@@ -271,27 +268,34 @@ impl Block {
     pub fn parse(bytes: &[u8]) -> Option<Block> {
         let end = bytes.iter().position(|&b| b == b'\n')?;
         let head: Vec<&str> = std::str::from_utf8(&bytes[..end]).ok()?.split(',').collect();
-        let [number, rate, at, t1, t2, n1, s1, z1, n2, s2, z2] = head[..] else { return None };
+        // Three numbers, then a flag and three numbers for each channel: the same as
+        // before there were more than two, which sent just that.
+        let n = head.len().checked_sub(3)? / 4;
+        if n == 0 || head.len() != 3 + 4 * n {
+            return None;
+        }
         let mut rest = &bytes[end + 1..];
-        let mut channel = |n: &str, step: &str, zero: &str| -> Option<Option<Samples>> {
-            let n: usize = n.parse().ok()?;
-            if n == 0 {
-                return Some(None);
+        let mut channels = Vec::new();
+        for c in 0..n {
+            let [count, step, zero] = [0, 1, 2].map(|k| head[3 + n + 3 * c + k]);
+            let count: usize = count.parse().ok()?;
+            if count == 0 {
+                channels.push(None);
+                continue;
             }
-            let data = rest.get(..n.checked_mul(2)?)?;
-            rest = &rest[n * 2..];
-            Some(Some(Samples {
+            let data = rest.get(..count.checked_mul(2)?)?;
+            rest = &rest[count * 2..];
+            channels.push(Some(Samples {
                 raw: data.as_chunks::<2>().0.iter().map(|&b| i16::from_le_bytes(b)).collect(),
                 volts_per_step: step.parse().ok()?,
                 volts_at_zero: zero.parse().ok()?,
-            }))
-        };
-        let channels = [channel(n1, s1, z1)?, channel(n2, s2, z2)?];
+            }));
+        }
         Some(Block {
-            number: number.parse().ok()?,
-            sample_rate: rate.parse().ok().filter(|r: &f64| *r > 0.0)?,
-            trigger_at: at.parse().ok()?,
-            triggered: [t1 == "1", t2 == "1"],
+            number: head[0].parse().ok()?,
+            sample_rate: head[1].parse().ok().filter(|r: &f64| *r > 0.0)?,
+            trigger_at: head[2].parse().ok()?,
+            triggered: (0..n).map(|c| head[3 + c] == "1").collect(),
             channels,
         })
     }
@@ -356,16 +360,9 @@ impl ServerScope {
         // Errors left from before are not this program's.
         scpi.errors().map_err(fault)?;
         let setup = read_setup(&mut scpi)?;
-        Ok(ServerScope {
-            scpi,
-            identity,
-            capabilities: capabilities(),
-            read_at: clock.now(),
-            clock,
-            setup,
-            running: false,
-            last: 0,
-        })
+        // As many channels as the server's scope has: its setting says.
+        let capabilities = Capabilities { channels: setup.channels.len(), ..capabilities() };
+        Ok(ServerScope { scpi, identity, capabilities, read_at: clock.now(), clock, setup, running: false, last: 0 })
     }
 
     fn read(&mut self) -> Result<Setup> {
@@ -459,11 +456,11 @@ impl Scope for ServerScope {
                     self.running = false;
                 }
                 return Ok(Event::Capture(Capture {
-                    channels: b.channels.into(),
+                    frequency: vec![None; b.channels.len()],
+                    channels: b.channels,
                     sample_rate: b.sample_rate,
                     trigger_at: b.trigger_at,
-                    triggered: Some(b.triggered.into()),
-                    frequency: vec![None; 2],
+                    triggered: Some(b.triggered),
                 }));
             }
             if self.clock.since(start) + ASK_EVERY > wait {
@@ -532,11 +529,34 @@ mod tests {
             number: 7,
             sample_rate: 2.5e6,
             trigger_at: 12.5,
-            triggered: [false, true],
-            channels: [None, Some(Samples { raw: vec![-400, 10, 13], volts_per_step: 0.00125, volts_at_zero: -1.0 })],
+            triggered: vec![false, true],
+            channels: vec![
+                None,
+                Some(Samples { raw: vec![-400, 10, 13], volts_per_step: 0.00125, volts_at_zero: -1.0 }),
+            ],
         };
         let bytes = b.bytes();
         assert_eq!(Block::parse(&bytes), Some(b));
         assert_eq!(Block::parse(&bytes[..bytes.len() - 1]), None);
+    }
+
+    #[test]
+    fn blocks_of_four_channels_and_of_two_as_older_versions_wrote_them() {
+        let samples = |n: i16| Some(Samples { raw: vec![n, -n], volts_per_step: 0.01, volts_at_zero: 0.5 });
+        let four = Block {
+            number: 9,
+            sample_rate: 1e6,
+            trigger_at: 3.0,
+            triggered: vec![true, false, false, true],
+            channels: vec![samples(1), None, samples(3), samples(4)],
+        };
+        assert_eq!(Block::parse(&four.bytes()), Some(four));
+        // What 0.6.4 sent: two flags, two groups of three numbers.
+        let mut old = b"7,1000000,2,1,0,2,0.01,0.5,0,0,0\n".to_vec();
+        old.extend([1, 0, 255, 255]);
+        let two = Block::parse(&old).expect("two channels");
+        assert_eq!((two.triggered.clone(), two.channels.len()), (vec![true, false], 2));
+        assert_eq!(two.channels[0].as_ref().unwrap().raw, vec![1, -1]);
+        assert!(two.channels[1].is_none());
     }
 }

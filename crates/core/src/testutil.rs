@@ -1,7 +1,7 @@
 //! Signals for the tests.
 
-use crate::settings::MAX_CHANNELS;
 use crate::acquisition::{Frame, SourceKind};
+use crate::settings::MAX_CHANNELS;
 use crate::settings::Settings;
 
 /// Sample interval of the test frames.

@@ -47,10 +47,7 @@ fn colours_from_file<'de, D: serde::Deserializer<'de>>(d: D) -> Result<[[u8; 3];
 
 impl Default for Colours {
     fn default() -> Self {
-        Colours {
-            channels: [[245, 212, 66], [62, 199, 240], [120, 226, 110], [255, 128, 96]],
-            math: [232, 106, 216],
-        }
+        Colours { channels: [[245, 212, 66], [62, 199, 240], [120, 226, 110], [255, 128, 96]], math: [232, 106, 216] }
     }
 }
 
@@ -460,7 +457,8 @@ impl OscApp {
             ui_kit::line(ui, pal, column, tr("Math"), |ui| {
                 let width = ui.available_width().min(150.0);
                 let channels = self.st().channels();
-                let all: Vec<MathPane> = MathPane::ALL.into_iter().filter(|m| m.channel().is_none_or(|c| c < channels)).collect();
+                let all: Vec<MathPane> =
+                    MathPane::ALL.into_iter().filter(|m| m.channel().is_none_or(|c| c < channels)).collect();
                 ui_kit::pick(ui, "math pane", width, &mut self.s.math_pane, &all, |m| tr(m.label()).into());
             });
         }

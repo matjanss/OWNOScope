@@ -1,11 +1,11 @@
 //! The eye diagram window.
 
-use crate::settings::MAX_CHANNELS;
 use super::controls::channel_options;
 use super::tool_window::contents;
 use super::*;
 use crate::eye::{COLS, Eye, ROWS};
 use crate::lang::tr;
+use crate::settings::MAX_CHANNELS;
 use crate::spectrogram::Scheme;
 
 #[derive(Default)]

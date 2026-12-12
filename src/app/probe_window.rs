@@ -1,12 +1,12 @@
 //! The probe compensation helper: a judgement of the square wave on one channel,
 //! updated while the probe's screw is turned.
 
-use crate::settings::MAX_CHANNELS;
 use super::controls::channel_options;
 use super::tool_window::contents;
 use super::*;
 use crate::lang::tr;
 use crate::probecomp::{self, Coach, Trend, Verdict};
+use crate::settings::MAX_CHANNELS;
 
 #[derive(Default)]
 pub(super) struct ProbeHelp {
