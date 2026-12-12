@@ -16,9 +16,10 @@ phase 6, then auto ranging, long records, auto-identify, the jitter breakdown, t
 decoded log and the trigger hunt). The interface was tidied in runs 68 to 72. The
 pre-alpha for other scopes over the LAN (runs 73 and 74) is out, runs 75 and 76 corrected
 the drivers from the testers' logs, run 77 made lists and controls go by the scope, and
-runs 78 and 79 (more than two channels) went out in 0.6.5. **Next are runs 80 and 81, the
-first in the list** (user, 2026-12-12): a new driver for the Siglent SDS1104X-E,
-written from a survey over the internet, then deep records and finer converters; both right below. Then further makes.
+runs 78 and 79 (more than two channels) went out in 0.6.5. **Next are runs 80 to 84, the first in the list** (user, 2026-12-12):
+a new SCPI scope driver, written from a survey of a friend's Siglent SDS1104X-E over the
+internet and without the old code; then run 85, deep records and finer converters. All
+right below. Then further makes.
 The Backlog's other items can go between them; the user picks.
 
 **Discuss a run's items with the user before starting it** (user, 2026-12-04): "do the
@@ -27,7 +28,7 @@ next run" starts with that discussion.
 Release numbering (user, 2026-12-09): a last-digit release (0.6.1) is an unstable
 development release; a minor release (0.6.0) is the "sort of stable and usable" one.
 
-## The first runs: 80 and 81 (user, 2026-12-12)
+## The first runs: 80 to 84, then 85 (user, 2026-12-12)
 The interface and the core adapting to what a scope has.
 
 ### Left over from runs 78 and 79: more than two channels
@@ -40,51 +41,98 @@ below.
       CH3 and CH4
 - [ ] CH3 and CH4 on a real scope (Siglent, Rigol, Hameg): nothing of them tried
 
-### Run 80: a new driver for the Siglent SDS1104X-E, from a survey (user, 2026-12-12)
+### Runs 80 to 84: a new SCPI scope driver, from a survey (user, 2026-12-12)
 The Siglent code (runs 75 and 76: `siglent_old.rs`, from manuals and two stalled logs) is
-"partly working but generally useless" (user): version 0.6.4 is the last that worked, for
-one scope. So: **record first, then write the driver from the recording** (greenfield;
-nothing is patched). A friend of the user owns the scope and will forward its port 5025 over
-the internet; the owner is away for now, so the sessions wait for them. The plan for the
-owner is [SDS1104X-E-remote-test-plan.md](SDS1104X-E-remote-test-plan.md).
+"partly working but generally useless" (user): 0.6.4 is the last version that worked, for
+one scope. So: **record first, by hand and without our code, then write everything anew**
+(greenfield; nothing is patched). The first scope is a friend's SDS1104X-E, its port 5025
+forwarded over the internet; the owner is away for now, so the sessions wait for them. The
+plan for the owner is [SDS1104X-E-remote-test-plan.md](SDS1104X-E-remote-test-plan.md).
+Nothing is started before the user says so.
+
+**What is kept and what is assumed scope-specific** (user, 2026-12-12): of `scpi.rs` only
+the transports and IEEE 488.2 stay (raw socket, VXI-11, HiSLIP, USBTMC, serial; the
+`#<n><length>` / `#0` block parser, the `*IDN?` split, numbers with units). Everything
+else is assumed to belong to the scope until a survey shows it is generic: recovery from
+late answers, the three-times `*IDN?`, pauses, `*OPC?` waits, the error queue, the
+per-make values of `Family::quirks`. The old client stays as it is, **legacy** (not for
+scopes), for what uses it and is no scope of another make: the Siglent SDG generator, the
+OWNO-to-OWNO driver, the mock SCPI scope and the registry's identify; later runs move what
+those need into the instrument layer, apart from SCPI. The old Siglent, Rigol and Hameg
+drivers, the generic loop (`scpi_scope.rs`) and their fake go to `archive/` only when the
+new driver passes its live check; Rigol and Hameg then have no support until they are
+surveyed (the release notes say so).
+
+#### Run 80: the survey
 Raw socket (`scpi:tcp:`): VXI-11 does not cross a plain port forward. No `CAL`, `*RST`,
 firmware, network, storage or deliberately wrong values; a command without an answer is
 not repeated, the script stops there and can go on after a power-cycle (stalls: "What the
-Siglent logs show" in CLAUDE.md). Nothing is started before the user says so.
+Siglent logs show" in CLAUDE.md). No code of this repository is used for it.
 - [ ] Owner prepared (forward limited to the user's address, or a VPN; socket server on;
       nothing else using the scope; probe on the compensation output); `*IDN?` answers
-- [ ] The survey script, tried against the fake scope first: commands from least to most
-      risky, each answer and its time logged, stops at the first silence, resumable;
-      a script, not a tool (`--scpi-survey` only if this run delivers: Backlog)
+- [ ] The survey script: Python, standard library, one file in `tools/survey/`, nothing from
+      the Rust code. Commands from least to most risky, every byte sent and received logged
+      with its time, a timeout for each, stops at the first silence, resumable. Tried first
+      against a small fake of its own (also one that goes silent), and against the mock SCPI
+      scope with `--delay` and `--rate` for the internet's delay: this tests the script,
+      not the scope. The survey as a tool: Backlog
+- [ ] **Session 0 (15 to 30 minutes, the owner at the scope):** by hand with `nc`: `*IDN?`,
+      some queries that only read, one `WF?`; the framing, line ends and answers as they are.
+      Then the first steps of the script (one setting set to its present value, read back)
 - [ ] **Session 1, the survey (2 to 3 hours):** identity and options; every read-only query;
       one raw CH1 waveform; each setting alone with read-back and the error queue (what is
-      accepted, rounded, how long to settle); run, stop, single, auto, normal with the state
-      polled and timed (how a new capture is told from the old), raw waveforms at several
-      timebases and depths; trigger level against the edge's place in the samples, **the sign
-      of `TRDL` and `:TIMebase:DELay`** (needs a look at the screen from the owner), holdoff,
+      accepted, rounded, how long to settle); whether `*OPC?` and `SYST:ERR?` are answered
+      and what a pause changes; run, stop, single, auto, normal with the state polled and
+      timed (how a new capture is told from the old); raw waveforms at several timebases
+      and depths; trigger level against the edge's place in the samples, **the sign of
+      `TRDL` and `:TIMebase:DELay`** (needs a look at the screen from the owner), holdoff,
       force; round-trip times and captures a second; CH2 to CH4 with the probe moved; the
       settings put back
-- [ ] Clean the log (address, serial number), show the owner, keep it in
-      `tests/data/scopes/` with a line in its README
-- [ ] Decide **where the stalls came from**: the Siglent command set, or the generic loop of
-      `scpi_scope.rs` that also drives the Rigol (a DS1104Z captured with it) and the Hameg.
-      Read the loop against the survey; write the result here. Not decided yet
-- [ ] The new driver for the SDS1000X-E, its own file, written from the survey: on the
-      generic loop (`CommandSet`) if it fits what the survey shows, else on its own; claims
-      only the model that was surveyed. Built beside the old one, so that the program keeps
-      working in between
-- [ ] A fake scope from the recording, and tests of the driver against it (captures,
-      settings, triggers, four channels, the stalls that happened)
-- [ ] **Session 2, the check (about 30 minutes):** a few settings, triggered captures, four
-      channels, the window and `--autoset` on it, a stretch of continuous captures over the
-      internet's delay (timeouts)
-- [ ] Switch the registry to the new driver; move the old Siglent command set (and what only
-      it used) to `archive/` outside the build, with a README saying "partly working but
-      generally useless" and why; the logs in `tests/data/scopes/` stay
-- [ ] Update CLAUDE.md ("What the Siglent logs show"), `docs/about.md`, TESTPLAN.md; whether
-      the plan file stays in the repository: decide then
+- [ ] Clean the logs (address, serial number), show the owner, keep them in
+      `tests/data/scopes/` with a line in the README there
 
-### Run 81: deep records and finer converters
+#### Run 81: the recording read, and a second round
+- [ ] Write what the scope does as a plain document (framing, line ends, every setting's
+      values and rounding, how a capture goes and how a new one is told from an old one, the
+      delay's sign, times, what stalls and why), each statement with the place in the log
+      that shows it. Where the old Siglent code or logs disagree, the recording decides
+- [ ] Gaps and doubts → a second round of the survey (a short session), and again until
+      nothing is missing for a driver. Read the two stalled logs of 0.6.4 once more against
+      the document: what they say of `*OPC?`, the pause and the error queue
+- [ ] Say where the stalls came from (the Siglent commands, the generic loop, or the
+      client's recovery and pauses), and write it in CLAUDE.md
+
+#### Run 82: the thin client and the new driver, against a fake
+- [ ] A new, thin client for scopes in a new file: the transports and IEEE 488.2 only,
+      nothing assumed of any instrument; the old `scpi.rs` is not touched
+- [ ] The SDS1104X-E driver beside the old code (the program keeps working in between),
+      with every command and rule from the recording in the driver; it claims only the
+      surveyed model. On a trait of its own if the old `CommandSet` does not fit the
+      recording
+- [ ] A fake scope from the cleaned recording (answers, timing, stalls that happened), and
+      tests of settings, captures, triggers, four channels
+
+#### Run 83: the loop on the real scope
+Short remote sessions with the owner: test, read the log, change, test.
+- [ ] Settings, triggered captures (delay sign), the window, `--autoset`, four channels, a
+      stretch of continuous captures over the internet's delay (timeouts)
+- [ ] Each session's log into the fake's data; the driver and its tests follow what the
+      scope does, never the manual
+- [ ] Done when it passes a live check of everything the window does on a Siglent
+
+#### Run 84: the old ones out
+Only when run 83 is done.
+- [ ] Old Siglent, Rigol and Hameg drivers, `scpi_scope.rs`, its fake and the scope-facing
+      recovery and quirks to `archive/`, with a README: "partly working but generally
+      useless", and why; their logs in `tests/data/scopes/` stay
+- [ ] `scpi.rs` marked legacy; what the generators, the OWNO-to-OWNO driver and the mock
+      scope need of it goes into the instrument layer where it belongs, not bundled with
+      SCPI (can be a run of its own)
+- [ ] Release notes: Rigol and Hameg unsupported until surveyed (items under "Further
+      makes"); CLAUDE.md ("What the Siglent logs show", "What the Rigol log shows", the
+      layout), `docs/about.md`, TESTPLAN.md; whether the plan file stays in the repository
+
+### Run 85: deep records and finer converters
 - [ ] Fetching more than a screen's worth, where wanted, and how long it may take
       Rigol DS1000Z (run 76; none of it tried by us): only after `:STOP`, in
       `:WAVeform:MODE RAW`, whose preamble may still say 0 points just after the stop;
@@ -229,6 +277,8 @@ CLAUDE.md, "What the Rigol log shows". The Hameg manuals are in
 `~/.cache/ownoscope-manuals/` too.
 
 ### After the pre-alpha, as reports and logs come in
+Superseded for the Siglent, Rigol and Hameg drivers by runs 80 to 84 (user, 2026-12-12):
+nothing is fixed in the old drivers; the items below that say "fix" wait for a new one.
 - [x] Second round in the scripts (`--signal`, `-Signal`), tried against a pretend scope
       only (PowerShell 7 on Linux, not Windows' 5.1)
 - [ ] Ask the owners to try 0.6.5 with its log on, and to run the second round again
@@ -240,7 +290,9 @@ CLAUDE.md, "What the Rigol log shows". The Hameg manuals are in
       what to do when a scope announces nothing (an address typed in, as now)
 
 ### Further makes
-Behind the same shared driver, only with a report from an owner:
+After run 84 each make needs a survey of its own, like run 80, with an owner (user,
+2026-12-12): Rigol DS1000Z and Hameg HMO first, which have no support after run 84.
+Only with a report from an owner:
 - [ ] Keysight / Agilent
 - [ ] Tektronix
 - [ ] Rohde & Schwarz (others than the HMO3054), LeCroy, others

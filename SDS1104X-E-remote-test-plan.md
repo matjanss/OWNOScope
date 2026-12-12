@@ -12,9 +12,11 @@ and how to stop at any time.
 
 ## In short
 
-- **Two sessions, on different days.** Session 1, the survey: about 2 to 3 hours, almost all
-  of it waiting. You need to be near the scope for the first 10 minutes and again at the
-  end. Session 2, a check of the finished driver: about 30 minutes, days or weeks later.
+- **Several sessions, on different days.** Session 0, a first look: 15 to 30 minutes with you at
+  the scope. Session 1, the survey: about 2 to 3 hours, almost all of it waiting; you need to
+  be near the scope for the first 10 minutes and again at the end. Then short sessions of
+  about 30 minutes, now and then over some weeks, to try the driver as it is built and to ask
+  what the survey left open.
 - **What we do:** talk to the scope over the network with ordinary SCPI text commands (the
   kind any lab software sends), read its state, change its settings one at a time, and fetch
   waveforms, writing down every answer and how long it took.
@@ -44,6 +46,13 @@ and how to stop at any time.
    System > System Info).
 6. **For the four channels (end of the survey):** a probe that can be moved from CH1 to CH2,
    CH3 and CH4 in turn when we ask, or a probe on each.
+
+## Session 0: a first look
+
+The assistant types a few commands by hand (with the plain `nc` program, no OWNO Scope
+software): who the scope is, a few questions that only read, and one waveform. We look at how
+the scope answers, line by line. Then one setting is sent with the value it already has, and
+read back. If anything is odd we stop here.
 
 ## Session 1: the survey
 
@@ -94,21 +103,22 @@ photo or a description, and you can answer later. Nothing waits on it.
 
 ## Between the sessions
 
-Matti and the assistant write the driver for the SDS1104X-E from the recorded answers, and test
-it against a pretend scope made from your scope's recording. The scope is not used then.
+Matti and the assistant study the recording and, where it leaves gaps, ask for a second short
+session. Then they write the driver for the SDS1104X-E from the recorded answers, and test it
+against a pretend scope made from your scope's recording. The scope is not used then.
 
-## Session 2: the check
+## The check sessions
 
-A short session to try the finished driver on your scope: a few settings, triggered captures,
+Short sessions to try the driver on your scope, as it grows, and a last one when it is finished: a few settings, triggered captures,
 the four channels, and OWNO Scope's own window showing the signal. Anything the survey left
 unclear is settled here.
 
 ## How the work is done and judged
 
-- **Tools.** Only a script and OWNO Scope's own command line, run on Matti's computer, over
-  the raw socket (`scpi:tcp:<address>:<port>`). Every command and answer is written to a log
+- **Tools.** For the survey only `nc` and a small stand-alone script, run on Matti's computer,
+  over the raw socket. Later, OWNO Scope itself (`scpi:tcp:<address>:<port>`). Every command and answer is written to a log
   file with its time. No other software touches the scope.
-- **Pass or fail (session 2).** A setting passes when the scope reads back what was sent. A
+- **Pass or fail (the check sessions).** A setting passes when the scope reads back what was sent. A
   waveform passes when its scale, frequency and size agree with the probe compensation signal
   and with what the scope itself measures.
 - **Afterwards.** The log is cleaned (address and serial number removed) and kept as a test

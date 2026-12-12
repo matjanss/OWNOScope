@@ -53,7 +53,7 @@ HMO3524 driver. **No real scope has been tried since.**
       instrument's own name, nothing sent again; a raw socket is closed with a reset
 - [x] Port 5555 tried for an address alone, and a Rigol's raw socket before VXI-11
 - [x] Rigol: trigger on a hidden channel, samples given twice, partly filled screens, rests
-      after settings, `*OPC?` and `:TFORce`; what RAW reads need is noted at run 81
+      after settings, `*OPC?` and `:TFORce`; what RAW reads need is noted at run 85
 - [x] Hameg: `COMPlete` is finished, `STOP` is not yet; `BREak` before arming anew; options
       that change the samples off; offset limits; a recognised probe's trigger level; the
       signs of position and offset read from the first capture
