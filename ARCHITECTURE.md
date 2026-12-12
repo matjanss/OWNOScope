@@ -254,8 +254,9 @@ pub trait MessageLink: Send { /* messages with an end: raw socket, USBTMC, VXI-1
   over HiSLIP, VXI-11 and a raw socket) or from a search of the LAN; the session asks
   an address in a thread of its own; time goes by the rate the scope took, and a
   record shorter than the screen is said on the screen. Phase 6 is done.
-- Two channels, the range and timebase lists, 5000-sample records and 8-bit samples are
-  assumed in about 50 files. That stays until phase 7.
+- 5000-sample records and 8-bit samples are assumed in about 50 files. That stays until
+  run 80. Two channels and the range and timebase lists were, until runs 77 to 79: room for
+  four channels is `MAX_CHANNELS`, the scope's own number is `Capabilities::channels`.
 - The signal toolkit is already pure.
 - Since run 43: the driver talks through `Link`, the capture thread and the driver go
   by a `Clock` (both in `crates/instruments` since run 44, with `usb`), and `tests/data/` holds the command lists,
@@ -273,7 +274,7 @@ pub trait MessageLink: Send { /* messages with an end: raw socket, USBTMC, VXI-1
 | 4. Engine | 48, 49, 50 | capture thread split into session and engine on the trait; demo and sound as devices; registry | replay tests, bench, window on the scope, screenshots |
 | 5. Core API | 51, 52 | commands and events in place of `Shared`; front ends moved; `ownoscope-core` crate without egui | bench, tests, window |
 | 6. SCPI backends | 53–57 | SCPI client over a raw socket (LAN) and serial, generators moved onto it; VXI-11, HiSLIP and finding instruments on the LAN; USBTMC; a mock SCPI scope served over the LAN with a reference driver; connecting to a network instrument from the window | own SCPI server and the mock scope, on this computer and from a test machine over a real network; test generator; fakes |
-| 7. Generic app | 77–80 | lists and controls from the capabilities (done, run 77); more channels; deep records and wider samples | sized when a second scope is at hand |
+| 7. Generic app | 77–80 | lists and controls from the capabilities (done, run 77); more channels (done, runs 78 and 79); deep records and wider samples | sized when a second scope is at hand |
 
 After run 52 the structure is the one drawn above, with one real device; that is the
 place to stop and decide on phase 6.

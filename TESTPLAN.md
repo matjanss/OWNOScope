@@ -17,6 +17,7 @@ and those that need you, the scope and some signals (section "Your tests").
 
 | Date | Check | Result |
 | --- | --- | --- |
+| 2026-12-12 | Runs 78 and 79, four channels: `cargo test --workspace`, clippy, fmt (new: a mock scope of four inputs through the capture thread, files of two channels read, the OWNO block of four, panes of four, auto set and self test by the scope's channels; recorded commands and sessions unchanged); a picture of the window with `OWNOSCOPE_DEMO_CHANNELS=4`; on the VDS1022 `--probe`, `--selftest`, `--autoset` (bench not run) | Pass on the mock and the demo; nothing on real four-channel scopes |
 | 2026-12-12 | Run 77, lists and controls from the scope: `cargo test --workspace`, clippy, fmt (new: the window, auto set and captures on the mock SCPI scope; greyed and hidden controls clicked; auto range off on a slow mock; old saved settings read; recorded commands and sessions unchanged); a picture of the window on the mock; on the scope with the generator `--bench` 175 of 178 in 866 s: the three "delay at" cases asked for 300 µs/div, which the bench no longer rounded; corrected, they pass (3 of 3), as do auto set and auto ranging run again. "scpi over tcp" read CH2 at 4.0 Vpp in one run of its own (marginal, as before) | Pass on the VDS1022 and the mock (nothing about real scopes of other makes) |
 | 2026-12-11 | Run 75, the Siglent drivers from two owners' logs: `cargo test --workspace`, clippy, fmt (the logs' samples scaled; a simulated SDS1000X-E that multiplies the level, stops at a second arming and gives empty blocks); `--probe --scpi-log` and the window against a pretend SDS1104X-E on a TCP socket (17 captures, each forced, about 1.2/s); `scope-info.sh --signal` and `scope-info.ps1 -Signal` against it and a pretend SDS2504X Plus: the same commands sent, settings put back (PowerShell 7.5.1 on Linux, not Windows' 5.1). No scope plugged in | Pass (nothing about real scopes) |
 | 2026-12-11 | Run 74, Siglent's new command set: `cargo test --workspace`, clippy, fmt (the description's scaling against the real one in an SDS2504X Plus's report); `--probe --scpi-log` and the window against a pretend SDS2504X Plus on a TCP socket (square read right through a 10× probe, 1.1 s a capture with the 50 ms spacing); picture of the log question. No scope plugged in | Pass (nothing about real scopes) |
@@ -566,6 +567,13 @@ was sent. Above a few MHz the ×1 probes limit what amplitudes say.
 not wait for it.
 
 ## Your tests
+
+### Runs 78 and 79 (2026-12-12): four channels
+None of this has met a real scope with four inputs:
+- [ ] Siglent SDS1104X-E / SDS1204X-E: CH3 and CH4 on, probe compensation on each in turn; volts, offset and trigger on CH3 and CH4 agree with the scope's screen; Auto set
+- [ ] Rigol DS1104Z: the same; four channels on at once and the capture time
+- [ ] Hameg HMO3054: any capture at all, then the four
+- [ ] VDS1022: the window is as before (two cards, keys 1 and 2, saved settings from 0.6.4 open)
 
 ### Run 77 (2026-12-12): lists and controls from the scope
 On the VDS1022, a look at the window (the automated tests and the bench say the same):
