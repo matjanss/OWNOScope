@@ -1165,7 +1165,7 @@ mod tests {
 
     #[test]
     fn nothing_without_samples_or_time() {
-        assert!(identify([None, None], DT, SWING).is_empty());
+        assert!(identify(Default::default(), DT, SWING).is_empty());
         assert!(identify([Some(&[1.0, 2.0]), None], 0.0, SWING).is_empty());
     }
 }

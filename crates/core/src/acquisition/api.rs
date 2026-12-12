@@ -8,6 +8,7 @@
 //! - The stores are read through `Store::read`; only the capture thread and the
 //!   commands write them.
 
+use crate::settings::MAX_CHANNELS;
 use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -99,7 +100,7 @@ pub enum ConditionChange {
 impl Change {
     pub fn apply(self, s: &mut Settings) {
         match self {
-            Change::Channel(c, change) => change.apply(&mut s.ch[c.min(1)]),
+            Change::Channel(c, change) => change.apply(&mut s.ch[c.min(MAX_CHANNELS - 1)]),
             Change::Timebase(v) => s.time_per_div = v,
             Change::Position(v) => s.hpos = v,
             Change::Trigger(change) => change.apply(&mut s.trigger),
@@ -303,6 +304,9 @@ fn differ(a: f64, b: f64) -> bool {
 
 /// What a front end asks of the core.
 #[derive(Debug)]
+// Settings, with a place for four channels, are the largest of them, and commands are
+// few and short-lived.
+#[allow(clippy::large_enum_variant)]
 pub enum Command {
     /// Settings, taken as they are, together; while running, what the scope has not
     /// got becomes the nearest it has (`Settings::fit`), as for every command here.
@@ -954,7 +958,8 @@ mod tests {
     /// Settings in which every field differs from the defaults.
     fn everything_else() -> Settings {
         let mut s = Settings::default();
-        for (i, c) in s.ch.iter_mut().enumerate() {
+        // Only the channels of the scope the settings are for (the VDS1022's two).
+        for (i, c) in s.ch.iter_mut().enumerate().take(2) {
             let k = i as f64 + 1.0;
             *c = ChannelSettings {
                 name: Name::new("x"),

@@ -2,6 +2,7 @@
 //! scope goes on, with the captures marked on it, and what the screen then shows:
 //! a capture, or a stretch of the signal between them.
 
+use crate::settings::MAX_CHANNELS;
 use std::time::Duration;
 
 use super::corner::{self, Corner};
@@ -245,10 +246,10 @@ impl OscApp {
     /// A stretch of the timeline as a capture, filtered as its settings ask.
     fn frame_of(&self, view: View, at: f64, now: &Settings) -> Frame {
         let mut settings = view.made.settings;
-        let mut ch: [Option<Vec<f32>>; 2] = std::array::from_fn(|c| {
+        let mut ch: [Option<Vec<f32>>; MAX_CHANNELS] = std::array::from_fn(|c| {
             view.ch[c].as_ref().map(|d| d.iter().map(|&x| settings.ch[c].volts(x as f64) as f32).collect())
         });
-        let mut unprocessed = [None, None];
+        let mut unprocessed = Default::default();
         acquisition::filter(&settings, &view.made.corrections, view.dt, &mut ch, &mut unprocessed);
         let len = ch.iter().flatten().map(Vec::len).max().unwrap_or(0);
         let (t0, triggered) = match view.capture {
@@ -263,7 +264,7 @@ impl OscApp {
             dt: view.dt,
             t0,
             ch,
-            hw_freq: [None, None],
+            hw_freq: Default::default(),
             triggered,
             rolling: false,
             source: view.made.source,
@@ -271,7 +272,7 @@ impl OscApp {
             time: view.start + len as f64 * view.dt,
             settings,
             unprocessed,
-            overload: [false; 2],
+            overload: [false; MAX_CHANNELS],
         }
     }
 
@@ -549,7 +550,7 @@ impl OscApp {
         if let Some(scroll) = &self.scroll {
             let how = self.frame.as_ref().map_or(String::new(), |f| {
                 let s = &f.settings;
-                let mut how: Vec<String> = (0..2)
+                let mut how: Vec<String> = (0..MAX_CHANNELS)
                     .filter(|&c| s.ch[c].on)
                     .map(|c| format!("CH{} {}/div", c + 1, fmt_knob(s.ch[c].vdiv(), s.ch[c].unit())))
                     .collect();
@@ -697,7 +698,7 @@ impl OscApp {
         let columns = rect.width().max(1.0) as usize;
         let st = *self.st();
         let div = rect.height() / VDIVS as f32;
-        for c in 0..2 {
+        for c in 0..MAX_CHANNELS {
             if !st.ch[c].on {
                 continue;
             }

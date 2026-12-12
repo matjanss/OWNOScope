@@ -6,6 +6,7 @@ use super::*;
 use crate::lang::{fill, tr};
 use crate::limits::Limits;
 use crate::measure::ChanMeas;
+use crate::settings::MAX_CHANNELS;
 
 /// Put the trigger levels where they usually belong on a signal.
 pub(super) fn level_to_signal(t: &mut TriggerSettings, low: f64, high: f64) {
@@ -24,20 +25,20 @@ pub(super) fn multi_label(m: MultiOut) -> &'static str {
     }
 }
 
-/// CH1 and CH2 as choices, in their colours.
-pub(super) fn channel_options(settings: &Settings, colours: display::Colours) -> [(usize, RichText); 2] {
-    [0, 1].map(|c| (c, RichText::new(settings.channel_label(c)).color(colours.ch(c))))
+/// The scope's channels as choices, in their colours.
+pub(super) fn channel_options(settings: &Settings, colours: display::Colours) -> Vec<(usize, RichText)> {
+    (0..settings.channels()).map(|c| (c, RichText::new(settings.channel_label(c)).color(colours.ch(c)))).collect()
 }
 
 /// The channels and, while there is one (or it is chosen), the math trace, as sources
 /// of a spectrum; with a hint for each.
 pub(super) fn spectrum_sources(
-    channels: [(usize, RichText); 2],
+    channels: Vec<(usize, RichText)>,
     colours: display::Colours,
     math: MathOp,
     chosen: usize,
 ) -> (Vec<(usize, RichText)>, [&'static str; 3]) {
-    let mut options = Vec::from(channels);
+    let mut options = channels;
     if math != MathOp::Off || chosen == MATH_CURSOR {
         options.push((MATH_CURSOR, RichText::new(tr("Math")).color(colours.math())));
     }
@@ -1001,22 +1002,25 @@ impl OscApp {
     }
 
     /// Source, type, edge, mode and level.
-    fn regular_trigger(&mut self, ui: &mut Ui, meas: [Option<ChanMeas>; 2]) {
+    fn regular_trigger(&mut self, ui: &mut Ui, meas: [Option<ChanMeas>; MAX_CHANNELS]) {
         let pal = self.ui_pal();
         let colours = self.ui_colours();
         let st = &mut self.s.settings;
         // Row 1: the source. A channel that is off cannot trigger.
-        let mut src = if st.trigger.external { 2 } else { st.trigger.source };
-        let options = [
-            (0, RichText::new("CH1").color(colours.ch(0))),
-            (1, RichText::new("CH2").color(colours.ch(1))),
-            (2, RichText::new(external_label(&st.limits))),
-        ];
-        let offered = [st.ch[0].on, st.ch[1].on, st.limits.trigger.external || st.trigger.external];
-        let hints = ["", "", if offered[2] { "" } else { not_here() }];
+        const EXTERNAL: usize = MAX_CHANNELS;
+        let mut src = if st.trigger.external { EXTERNAL } else { st.trigger.source };
+        let mut options: Vec<(usize, RichText)> =
+            (0..st.channels()).map(|c| (c, RichText::new(format!("CH{}", c + 1)).color(colours.ch(c)))).collect();
+        options.push((EXTERNAL, RichText::new(external_label(&st.limits))));
+        let mut offered: Vec<bool> = (0..st.channels()).map(|c| st.ch[c].on).collect();
+        offered.push(st.limits.trigger.external || st.trigger.external);
+        let mut hints = vec![""; options.len()];
+        if !offered[offered.len() - 1] {
+            hints[options.len() - 1] = not_here();
+        }
         if ui_kit::segmented_wide_offered(ui, pal, &mut src, &options, &hints, &offered) {
             match src {
-                2 => st.trigger.external = true,
+                EXTERNAL => st.trigger.external = true,
                 c => {
                     st.set_trigger_source(c);
                     st.trigger.external = false;
@@ -1101,7 +1105,7 @@ impl OscApp {
     }
 
     /// The mode, and what each channel waits for.
-    fn alternate_trigger(&mut self, ui: &mut Ui, meas: [Option<ChanMeas>; 2]) {
+    fn alternate_trigger(&mut self, ui: &mut Ui, meas: [Option<ChanMeas>; MAX_CHANNELS]) {
         let pal = self.ui_pal();
         let colours = self.ui_colours();
         let small = |text: &str| RichText::new(text).size(12.0).color(pal.ink2);
@@ -1218,15 +1222,7 @@ impl OscApp {
             {
                 ui.label(RichText::new(label).color(pal.ink2));
                 ui.horizontal(|ui| {
-                    ui_kit::segmented(
-                        ui,
-                        pal,
-                        ch,
-                        &[
-                            (0, RichText::new(tr("CH1")).color(colours.ch(0))),
-                            (1, RichText::new(tr("CH2")).color(colours.ch(1))),
-                        ],
-                    );
+                    ui_kit::segmented(ui, pal, ch, &channel_options(&self.s.settings, colours));
                     ui_kit::segmented(
                         ui,
                         pal,

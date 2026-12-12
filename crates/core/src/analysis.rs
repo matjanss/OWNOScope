@@ -5,6 +5,7 @@ use crate::acquisition::Frame;
 use crate::formula::{self, Formula};
 use crate::mask::Envelope;
 use crate::measure::{self, ChanMeas, DelayHit, DelaySettings};
+use crate::settings::MAX_CHANNELS;
 use crate::settings::{Acquire, COUNTS_PER_DIV, Coupling, Filter, MathOp, Settings};
 
 /// A signal must swing at least this many ADC counts before it has a frequency,
@@ -16,9 +17,9 @@ const MIN_SWING_COUNTS_PEAK: f64 = 16.0;
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Analysis {
-    pub meas: [Option<ChanMeas>; 2],
+    pub meas: [Option<ChanMeas>; MAX_CHANNELS],
     /// The signal ran into the edge of the converter range: readings are wrong.
-    pub clipped: [bool; 2],
+    pub clipped: [bool; MAX_CHANNELS],
     pub delay: Option<DelayHit>,
     /// Readings of the math trace, when it is on.
     pub math: Option<ChanMeas>,
@@ -44,7 +45,7 @@ pub fn min_swing(s: &Settings, ch: usize) -> f64 {
 pub fn analyze(f: &Frame, t_left: f64, t_right: f64, ds: &DelaySettings, math: MathOp) -> Analysis {
     let s = &f.settings;
     let mut a = Analysis::default();
-    for c in 0..2 {
+    for c in 0..MAX_CHANNELS {
         let Some(d) = &f.ch[c] else { continue };
         let r = f.range(t_left, t_right, d.len());
         let t0 = f.t0 + r.start as f64 * f.dt;
@@ -52,8 +53,8 @@ pub fn analyze(f: &Frame, t_left: f64, t_right: f64, ds: &DelaySettings, math: M
         a.meas[c] = measure::measure_pairs(d, t0, f.dt, min_swing(s, c), s.peak());
         a.clipped[c] = overloaded(f, c, t_left, t_right);
     }
-    if let [Some(x), Some(y)] = &f.ch
-        && let [Some(mx), Some(my)] = a.meas
+    if let [Some(x), Some(y), ..] = &f.ch
+        && let [Some(mx), Some(my), ..] = a.meas
     {
         let len = x.len().min(y.len());
         let r = f.range(t_left, t_right, len);
@@ -71,7 +72,7 @@ pub fn analyze(f: &Frame, t_left: f64, t_right: f64, ds: &DelaySettings, math: M
     }
     // The hardware frequency counter helps when the screen holds less than a period;
     // not where the edges that are there disagree.
-    for c in 0..2 {
+    for c in 0..MAX_CHANNELS {
         if let (Some(m), Some(hz)) = (&mut a.meas[c], f.hw_freq[c])
             && m.spacing.is_none()
             && m.vpp >= min_swing(s, c)
@@ -171,7 +172,7 @@ pub struct MathTrace {
 
 pub fn math_trace(op: MathOp, f: &Frame) -> Option<MathTrace> {
     let s = &f.settings;
-    let [a, b] = &f.ch;
+    let [a, b, ..] = &f.ch;
     let both = |g: &dyn Fn(f32, f32) -> f32| -> Option<Vec<f32>> {
         Some(a.as_ref()?.iter().zip(b.as_ref()?).map(|(&x, &y)| g(x, y)).collect())
     };
@@ -271,13 +272,13 @@ pub fn round_up(v: f64) -> f64 {
 pub struct Comparable {
     source: crate::acquisition::SourceKind,
     tdiv: f64,
-    channels: [(bool, f64, Coupling, u64); 2],
-    filters: [(Filter, u64); 2],
+    channels: [(bool, f64, Coupling, u64); MAX_CHANNELS],
+    filters: [(Filter, u64); MAX_CHANNELS],
     /// Current display and size of one unit.
-    scales: [(bool, u64); 2],
+    scales: [(bool, u64); MAX_CHANNELS],
     average: u16,
     acquire: Acquire,
-    inverted: [bool; 2],
+    inverted: [bool; MAX_CHANNELS],
 }
 
 pub fn comparable(f: &Frame) -> Comparable {
@@ -346,12 +347,12 @@ mod tests {
         let ds = DelaySettings::default();
         let ok = frame(s, [Some(square(5000, 500, 0, 0.0, 3.0)), Some(square(5000, 500, 100, 0.0, 3.0))]);
         let a = analyze(&ok, 0.0, 1.0, &ds, MathOp::Off);
-        assert_eq!(a.clipped, [false, false]);
+        assert_eq!(a.clipped, [false, false, false, false]);
         assert!(a.delay_is_valid(&ds));
         // 1 V/div around the centre only reaches +5.08 V.
         let over = frame(s, [Some(square(5000, 500, 0, 0.0, 5.08)), Some(square(5000, 500, 100, 0.0, 3.0))]);
         let a = analyze(&over, 0.0, 1.0, &ds, MathOp::Add);
-        assert_eq!(a.clipped, [true, false]);
+        assert_eq!(a.clipped, [true, false, false, false]);
         assert!(a.delay.is_some() && !a.delay_is_valid(&ds));
         assert!(a.math_clipped);
     }
@@ -437,19 +438,19 @@ mod tests {
 
     #[test]
     fn math_units_follow_the_channels() {
-        let unit = |current: [bool; 2], op| {
+        let unit = |current: [bool; MAX_CHANNELS], op| {
             let mut s = Settings::default();
             (s.ch[0].current, s.ch[1].current) = (current[0], current[1]);
             math_trace(op, &frame(s, [Some(vec![1.0]), Some(vec![2.0])])).unwrap().unit
         };
-        assert_eq!(unit([false, true], MathOp::Mul), "W");
-        assert_eq!(unit([true, true], MathOp::Mul), "A²");
-        assert_eq!(unit([false, true], MathOp::Div), "Ω");
-        assert_eq!(unit([true, false], MathOp::Div), "S");
-        assert_eq!(unit([true, true], MathOp::Div), "");
-        assert_eq!(unit([true, true], MathOp::Sub), "A");
-        assert_eq!(unit([false, true], MathOp::Add), "");
-        assert_eq!(unit([false, true], MathOp::Inv2), "A");
+        assert_eq!(unit([false, true, false, false], MathOp::Mul), "W");
+        assert_eq!(unit([true, true, false, false], MathOp::Mul), "A²");
+        assert_eq!(unit([false, true, false, false], MathOp::Div), "Ω");
+        assert_eq!(unit([true, false, false, false], MathOp::Div), "S");
+        assert_eq!(unit([true, true, false, false], MathOp::Div), "");
+        assert_eq!(unit([true, true, false, false], MathOp::Sub), "A");
+        assert_eq!(unit([false, true, false, false], MathOp::Add), "");
+        assert_eq!(unit([false, true, false, false], MathOp::Inv2), "A");
     }
 
     #[test]
@@ -461,7 +462,7 @@ mod tests {
         now.ch[0].current = true;
         now.ch[0].volts_per_amp = 0.05;
         let g = f.rescaled(&now).unwrap();
-        assert_eq!(g.ch, [Some(vec![10.0, -10.0]), Some(vec![1.0])]);
+        assert_eq!(g.ch, [Some(vec![10.0, -10.0]), Some(vec![1.0]), None, None]);
         assert!((g.settings.trigger.level - s.trigger.level * 20.0).abs() < 1e-9);
         assert_ne!(comparable(&f), comparable(&g));
         // And back again.
@@ -471,12 +472,12 @@ mod tests {
     #[test]
     fn changing_the_range_starts_new_statistics() {
         let s = Settings::default();
-        let a = frame(s, [None, None]);
+        let a = frame(s, []);
         let mut s2 = s;
         s2.trigger.level += 0.1;
-        assert_eq!(comparable(&a), comparable(&frame(s2, [None, None])));
+        assert_eq!(comparable(&a), comparable(&frame(s2, [])));
         s2.step_time(1);
-        assert_ne!(comparable(&a), comparable(&frame(s2, [None, None])));
+        assert_ne!(comparable(&a), comparable(&frame(s2, [])));
     }
 
     #[test]

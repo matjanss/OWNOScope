@@ -6,6 +6,7 @@ use super::tool_window::contents;
 use super::*;
 use crate::lang::tr;
 use crate::power::{self, Harmonics};
+use crate::settings::MAX_CHANNELS;
 
 #[derive(Default)]
 pub(super) struct PowerView {
@@ -203,7 +204,7 @@ impl OscApp {
                     ui.label(RichText::new(tr("Harmonics")).semibold());
                     ui_kit::segmented(ui, ui_pal, &mut v.channel, &channels);
                 });
-                let c = v.channel.min(1);
+                let c = v.channel.min(MAX_CHANNELS - 1);
                 let found = hz.zip(shown[c]).and_then(|(hz, d)| power::harmonics(d, f.dt, hz));
                 let Some(h) = found else {
                     ui.label(tr(

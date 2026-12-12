@@ -68,6 +68,22 @@ The filter works on the captured samples, without shifting the signal in time, a
 3 dB down at the cut-offs. Its slopes are gentle, and a narrow filter has not settled
 at the two ends of a record.
 
+## More than two channels
+A scope with four inputs (a Siglent SDS1104X-E, a Rigol DS1104Z, a Hameg HMO3054) gets
+four channel cards in the inspector, two to a row, with CH3 and CH4 in their own colours
+(Settings → Appearance changes them). The screen, the split panes, the readings, the
+spectrum, the persistence and phosphor, the scrollback, auto set, auto range, the self-test,
+the exports (CSV, the report, `.oszi` with the first two channels that carry data) and the
+SCPI commands (`:CHANnel3…`) all go by the number of channels the scope has. The keys
+**3** and **4** switch CH3 and CH4, **Ctrl 3** and **Ctrl 4** choose them as the trigger
+source. A scope with two inputs looks as before.
+
+**Not yet for the third and fourth channel:** the decoders, the logic and pattern
+triggers, the math trace (CH1 and CH2), XY, the Bode plot, the logger and the mask test
+keep to CH1 and CH2. The measurement of the delay between edges takes any two channels.
+**CH3 and CH4 have not been tried on a real scope**: the program is tested against a mock
+scope of four inputs and a demo of four (`OWNOSCOPE_DEMO_CHANNELS=4`).
+
 ## Timebase
 
 | Setting | What it does |

@@ -60,6 +60,11 @@ impl Limits {
         &self.of.time_per_div
     }
 
+    /// How many channels the scope has (at most `MAX_CHANNELS`, at least one).
+    pub fn channels(&self) -> usize {
+        self.of.channels.clamp(1, ownoscope_instruments::scope::MAX_CHANNELS)
+    }
+
     pub fn widest(&self) -> f64 {
         self.volts().last().copied().unwrap_or(1.0)
     }
@@ -187,7 +192,10 @@ impl Settings {
         if !has.known {
             return;
         }
-        for ch in &mut self.ch {
+        for (c, ch) in self.ch.iter_mut().enumerate() {
+            if c >= has.channels() {
+                ch.on = false;
+            }
             ch.volts_per_div = snapped(has.volts(), ch.volts_per_div);
             let reach = has.position(ch.volts_per_div);
             ch.offset_div = ch.offset_div.clamp(-reach, reach);
@@ -201,6 +209,7 @@ impl Settings {
         }
         let (holdoff, width) = (has.holdoff(), has.width());
         let t = &mut self.trigger;
+        t.source = t.source.min(has.channels() - 1);
         t.external &= has.trigger.external;
         t.alternate &= has.trigger.alternate;
         for kind in [&mut t.kind, &mut t.second.kind] {

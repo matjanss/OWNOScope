@@ -11,10 +11,16 @@ impl OscApp {
             // Content wider than the panel overflows instead of widening the panel.
             ui.set_max_width(ui.available_width());
             ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
-            ui.columns(2, |c| {
-                self.channel_box(&mut c[0], 0);
-                self.channel_box(&mut c[1], 1);
-            });
+            // Two cards side by side, a row for each pair of channels.
+            let channels = self.st().channels();
+            for first in (0..channels).step_by(2) {
+                ui.columns(2, |c| {
+                    self.channel_box(&mut c[0], first);
+                    if first + 1 < channels {
+                        self.channel_box(&mut c[1], first + 1);
+                    }
+                });
+            }
             self.horizontal_box(ui);
             self.trigger_box(ui);
             self.capture_status(ui);

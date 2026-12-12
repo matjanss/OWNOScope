@@ -1,5 +1,6 @@
 //! The window: scope screen, controls and measurements.
 
+use crate::settings::MAX_CHANNELS;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -306,12 +307,14 @@ pub struct Saved {
     mask: mask_window::MaskSetup,
     bode: bode_window::BodeSetup,
     /// Ranges that follow the signal, per channel, and a trigger level that does.
-    auto_range: [bool; 2],
+    #[serde(deserialize_with = "crate::settings::padded")]
+    auto_range: [bool; MAX_CHANNELS],
     auto_level: bool,
     remote: remote::RemoteSetup,
     /// Look for a newer release at startup; `None` until the user has been asked.
     check_updates: Option<bool>,
     /// The probe or cable response taken out of each channel.
+    #[serde(deserialize_with = "crate::settings::padded")]
     correction: Corrections,
     /// What the software trigger looks for. Whether it is on is not kept.
     soft: crate::softtrig::Condition,
@@ -446,7 +449,7 @@ impl Default for Saved {
             bode: Default::default(),
             correction: Default::default(),
             soft: Default::default(),
-            auto_range: [false; 2],
+            auto_range: [false; MAX_CHANNELS],
             auto_level: false,
             remote: Default::default(),
             check_updates: None,
@@ -570,9 +573,9 @@ impl Saved {
             s.zoom_centre = 0.0;
         }
         s.fft_cursor = s.fft_cursor.map(|hz| if hz.is_finite() { hz.max(0.0) } else { 0.0 });
-        s.delay.from_ch = s.delay.from_ch.min(1);
-        s.delay.to_ch = s.delay.to_ch.min(1);
-        s.search.channel = s.search.channel.min(1);
+        s.delay.from_ch = s.delay.from_ch.min(MAX_CHANNELS - 1);
+        s.delay.to_ch = s.delay.to_ch.min(MAX_CHANNELS - 1);
+        s.search.channel = s.search.channel.min(MAX_CHANNELS - 1);
         s.mask.sanitize();
         s.bode.sanitize();
         s.soft.sanitize();
@@ -641,7 +644,7 @@ pub struct OscApp {
     started: Instant,
     stats: Stats,
     /// Statistics per channel and reading, in the order of `Metric::ALL`.
-    meas_stats: [[Stats; Metric::ALL.len()]; 2],
+    meas_stats: [[Stats; Metric::ALL.len()]; MAX_CHANNELS],
     math_stats: [Stats; Metric::ALL.len()],
     drag: Option<Drag>,
     /// The pane of the split screen the drag began in.
@@ -942,6 +945,16 @@ impl OscApp {
         // For measuring the load and for pictures: views to open from the start.
         if let Ok(views) = std::env::var("OWNOSCOPE_VIEWS") {
             app.open_views(&views);
+        }
+        // For trying more inputs than the VDS1022 has: the demo scope has them (see
+        // `OWNOSCOPE_DEMO_CHANNELS`), and they are switched on, one band of the screen each.
+        if let Some(n) = std::env::var("OWNOSCOPE_DEMO_CHANNELS").ok().and_then(|n| n.parse::<usize>().ok()) {
+            let st = &mut app.s.settings;
+            for c in 0..n.min(MAX_CHANNELS) {
+                st.ch[c].on = true;
+                st.ch[c].volts_per_div = 1.0;
+                st.ch[c].offset_div = [2.5, 0.5, -1.5, -3.5][c];
+            }
         }
         // Pictures of the preferences and popups.
         if screenshot_wanted {
@@ -1332,7 +1345,7 @@ impl OscApp {
         if wanted && self.analysis.delay_is_valid(&self.s.delay) {
             self.stats.add(self.analysis.delay.unwrap().delay(), time);
         }
-        for c in 0..2 {
+        for c in 0..MAX_CHANNELS {
             let Some(mut m) = self.analysis.meas[c].filter(|_| !self.analysis.clipped[c]) else { continue };
             // Readings made from both channels are wrong if either one is overloaded.
             if self.analysis.clipped.contains(&true) {
@@ -3671,7 +3684,7 @@ mod tests {
         let ctx = egui::Context::default();
         let mut s = Saved::default();
         s.settings.source = SourcePref::parse(&format!("scpi:tcp:127.0.0.1:{}", mock.tcp)).unwrap();
-        (s.parts.inspector, s.auto_range) = (true, [true, true]);
+        (s.parts.inspector, s.auto_range) = (true, [true, true, false, false]);
         let mut app = OscApp::build(&ctx, s, None);
         draw_until(&mut app, &ctx, "a capture", |a| a.frame.is_some());
         let mut ui = Clicker::new(ctx.clone());
@@ -3691,7 +3704,7 @@ mod tests {
         ui.click_nth(&mut app, "Timebase", 0);
         ui.click_nth(&mut app, "Tools\u{e136}", 0);
         assert!(!ui.at("Self-test").is_empty() && ui.at("Calibration").is_empty());
-        draw_until(&mut app, &ctx, "auto range off", |a| a.s.auto_range == [false; 2]);
+        draw_until(&mut app, &ctx, "auto range off", |a| a.s.auto_range == [false; MAX_CHANNELS]);
         assert!(app.message.as_ref().is_some_and(|m| m.contains("captures a second")), "{:?}", app.message);
         app.close();
     }
@@ -4330,7 +4343,7 @@ mod tests {
         // CH1 far too coarse, and the level above the signal.
         s.settings.ch[0].volts_per_div = 5.0;
         s.settings.trigger.level = 20.0;
-        (s.auto_range, s.auto_level) = ([true, false], true);
+        (s.auto_range, s.auto_level) = ([true, false, false, false], true);
         let mut app = OscApp::build(&ctx, s, None);
         draw_until(&mut app, &ctx, "a finer range and a level on the signal", |a| {
             a.st().ch[0].volts_per_div < 5.0 && a.st().trigger.level < 5.0
@@ -4351,7 +4364,7 @@ mod tests {
         s.settings.time_per_div = 5.0;
         (s.settings.ch[0].volts_per_div, s.settings.ch[0].coupling) = (0.005, Coupling::GND);
         (s.settings.trigger.kind, s.settings.acquire) = (TrigKind::Slope, Acquire::Peak);
-        s.auto_range = [true, false];
+        s.auto_range = [true, false, false, false];
         let mut app = OscApp::build(&ctx, s, None);
         draw_until(&mut app, &ctx, "a capture", |a| a.frame.is_some());
         let st = *app.st();
@@ -4379,20 +4392,20 @@ mod tests {
         let ctx = egui::Context::default();
         let mut s = Saved::default();
         s.settings.source = SourcePref::Demo;
-        (s.auto_range, s.auto_level) = ([true, true], true);
+        (s.auto_range, s.auto_level) = ([true, true, false, false], true);
         let mut app = OscApp::build(&ctx, s, None);
         draw_until(&mut app, &ctx, "a capture", |a| a.frame.is_some());
         app.s.settings.step_volts(0, 1);
         app.give_way();
-        assert_eq!((app.s.auto_range, app.s.auto_level), ([false, true], true));
+        assert_eq!((app.s.auto_range, app.s.auto_level), ([false, true, false, false], true));
         app.s.settings.ch[1].offset_div += 0.5;
         app.s.settings.trigger.level += 0.3;
         app.give_way();
-        assert_eq!((app.s.auto_range, app.s.auto_level), ([false, false], false));
+        assert_eq!((app.s.auto_range, app.s.auto_level), ([false, false, false, false], false));
         // Auto set takes all of them over.
-        (app.s.auto_range, app.s.auto_level) = ([true, true], true);
+        (app.s.auto_range, app.s.auto_level) = ([true, true, false, false], true);
         app.auto_set();
-        assert_eq!((app.s.auto_range, app.s.auto_level), ([false, false], false));
+        assert_eq!((app.s.auto_range, app.s.auto_level), ([false, false, false, false], false));
         app.close();
     }
 

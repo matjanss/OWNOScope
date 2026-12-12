@@ -11,6 +11,7 @@
 
 use crate::acquisition::{Frame, SourceKind};
 use crate::export::{self, Capture};
+use crate::settings::MAX_CHANNELS;
 use crate::settings::{Acquire, COUNTS_PER_DIV, Settings, TDIV, VDIV, VDIVS, nearest_tdiv};
 
 /// How binary files begin.
@@ -126,8 +127,8 @@ fn capture(channels: &[Stored], timebase: i32, trigger: i32, fallback: Settings)
     let span = tdiv * VENDOR_HDIVS;
     let dt = span / samples as f64;
     let mut s = fallback;
-    let mut ch = [None, None];
-    let mut overload = [false; 2];
+    let mut ch: [Option<Vec<f32>>; MAX_CHANNELS] = Default::default();
+    let mut overload = [false; MAX_CHANNELS];
     for c in &mut s.ch {
         c.on = false;
     }
@@ -158,14 +159,14 @@ fn capture(channels: &[Stored], timebase: i32, trigger: i32, fallback: Settings)
         dt,
         t0,
         ch,
-        hw_freq: [None, None],
+        hw_freq: Default::default(),
         triggered: true,
         rolling: false,
         source: SourceKind::File,
         seq: 0,
         time: 0.0,
         settings: s,
-        unprocessed: [None, None],
+        unprocessed: Default::default(),
         overload,
     };
     Ok(Capture { frame, view: s })
@@ -293,7 +294,7 @@ fn csv(text: &str, fallback: Settings) -> Result<Capture, String> {
         })
         .collect::<Result<Vec<(usize, f64)>, String>>()?;
     let mut times = Vec::new();
-    let mut data: [Vec<f32>; 2] = Default::default();
+    let mut data: [Vec<f32>; MAX_CHANNELS] = Default::default();
     for (n, line) in lines.enumerate() {
         let bad = || format!("row {} is not a row of numbers", n + 1);
         let mut cells = line.split(',').map(str::trim).skip(1);
@@ -312,13 +313,13 @@ fn csv(text: &str, fallback: Settings) -> Result<Capture, String> {
     if !(dt > 0.0 && dt.is_finite()) {
         return Err("the time column does not run one way".into());
     }
-    let mut ch = [None, None];
+    let mut ch: [Option<Vec<f32>>; MAX_CHANNELS] = Default::default();
     let mut s = fallback;
     for &(c, _) in &channels {
         s.ch[c].current = false;
         ch[c] = Some(std::mem::take(&mut data[c]));
     }
-    for c in 0..2 {
+    for c in 0..MAX_CHANNELS {
         s.ch[c].on = ch[c].is_some();
     }
     export::fit(&mut s, &ch, t0, span);
@@ -327,15 +328,15 @@ fn csv(text: &str, fallback: Settings) -> Result<Capture, String> {
         dt,
         t0,
         ch,
-        hw_freq: [None, None],
+        hw_freq: Default::default(),
         triggered: true,
         rolling: false,
         source: SourceKind::File,
         seq: 0,
         time: 0.0,
         settings: s,
-        unprocessed: [None, None],
-        overload: [false; 2],
+        unprocessed: Default::default(),
+        overload: [false; MAX_CHANNELS],
     };
     Ok(Capture { frame, view: s })
 }
@@ -400,11 +401,11 @@ mod tests {
         // 25 counts are a division; the zero line is at -50 counts.
         assert_eq!(c.frame.ch[0].as_deref().unwrap(), [0.0, 1.0, 2.0, 3.0]);
         assert_eq!(c.frame.ch[1].as_deref().unwrap(), [0.0, 5.0, 10.0, 15.0]);
-        assert_eq!(c.frame.overload, [false, false]);
+        assert_eq!(c.frame.overload, [false, false, false, false]);
         // A sample at the end of the converter's range.
         let mut loud = data.clone();
         loud[31] = (-125i8) as u8;
-        assert_eq!(read(&loud, Settings::default()).unwrap()[0].frame.overload, [true, false]);
+        assert_eq!(read(&loud, Settings::default()).unwrap()[0].frame.overload, [true, false, false, false]);
         assert_eq!(c.view.ch[0].offset_div, -2.0);
         assert_eq!((c.view.ch[1].probe, c.view.ch[1].volts_per_div), (10.0, 0.5));
         // 20 divisions of 1 ms, shown on 10 of 2 ms. The trigger lies 400 fiftieths

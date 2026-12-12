@@ -5,11 +5,12 @@ use super::display::TraceStyle;
 use super::panes::{self, Pane};
 use super::*;
 use crate::lang::{fill, tr};
+use crate::settings::MAX_CHANNELS;
 
 impl OscApp {
     /// The panes the screen is shared out into.
     pub(super) fn panes(&self, plot: Rect) -> Vec<Pane> {
-        let on = [self.st().ch[0].on, self.st().ch[1].on];
+        let on: [bool; MAX_CHANNELS] = std::array::from_fn(|c| self.st().ch[c].on);
         let math = self.s.math != MathOp::Off;
         panes::layout(plot, self.s.split, self.s.math_pane, on, math)
     }
@@ -94,7 +95,7 @@ impl OscApp {
             if (self.drawing_zone || self.drawing_trigger_zone) && panes[k].plot.contains(p) {
                 let c = if self.drawing_trigger_zone { self.s.soft.channel } else { self.s.mask.channel };
                 // On a split screen only where its channel is.
-                self.drag = (panes.len() == 1 || panes[k].ch[c.min(1)]).then_some(Drag::Zone(p));
+                self.drag = (panes.len() == 1 || panes[k].ch[c.min(MAX_CHANNELS - 1)]).then_some(Drag::Zone(p));
             }
         }
         // The pane the drag began in.
@@ -219,7 +220,10 @@ impl OscApp {
             let level = self.frame.as_ref().and_then(|f| f.value_at(f.ch[c].as_ref()?, t)).unwrap_or(0.0);
             (v_to_y(pane, c, level) - y).abs()
         };
-        (0..2).filter(|&c| st.ch[c].on && pane.ch[c]).min_by(|&a, &b| distance(a).total_cmp(&distance(b))).unwrap_or(0)
+        (0..MAX_CHANNELS)
+            .filter(|&c| st.ch[c].on && pane.ch[c])
+            .min_by(|&a, &b| distance(a).total_cmp(&distance(b)))
+            .unwrap_or(0)
     }
 
     /// Whole notches of the wheel, gathered while the same thing is turned.
@@ -277,7 +281,7 @@ impl OscApp {
 
         // Traces
         if let Some(f) = self.frame.clone() {
-            for c in 0..2 {
+            for c in 0..MAX_CHANNELS {
                 // Colour-graded persistence and the digital phosphor already hold
                 // the newest capture.
                 if !pane.ch[c] || !st.ch[c].on || self.graded_screen() || self.shows_digital() {
@@ -441,7 +445,7 @@ impl OscApp {
 
         // Channel 0 V markers on the left edge
         let on_edge = |y: f32| y.clamp(plot.top() + FLAG.y / 2.0, plot.bottom() - FLAG.y / 2.0);
-        for c in 0..2 {
+        for c in 0..MAX_CHANNELS {
             if !st.ch[c].on || !pane.ch[c] {
                 continue;
             }
@@ -505,7 +509,7 @@ impl OscApp {
         let pal = self.screen_pal();
         // Of each trace, with the pane it is in.
         let mut scales = Vec::new();
-        for c in 0..2 {
+        for c in 0..MAX_CHANNELS {
             if st.ch[c].on {
                 let cs = &st.ch[c];
                 let coupling = match cs.coupling {
@@ -606,7 +610,7 @@ impl OscApp {
                 warn(&text, pal.demo, pal.marker_text);
             }
         }
-        for c in 0..2 {
+        for c in 0..MAX_CHANNELS {
             if self.analysis.clipped[c] {
                 let text = fill(tr("{} OVERLOAD – signal exceeds the screen range"), &[&st.channel_label(c)]);
                 warn(&text, pal.stop, Color32::WHITE);
@@ -652,7 +656,7 @@ impl OscApp {
             text.push_str(&fill(tr("  signal {}"), &[&steady(signal, per_div, unit, false)]));
             lines.push((text, color));
         };
-        for c in 0..2 {
+        for c in 0..MAX_CHANNELS {
             let cs = &st.ch[c];
             if cs.on && pane.ch[c] {
                 let signal = self.frame.as_ref().and_then(|f| f.value_at(f.ch[c].as_ref()?, t));
@@ -713,7 +717,7 @@ impl OscApp {
         if p.x < plot.left() + FLAG.x {
             // Nearest visible channel marker
             let mut best: Option<(usize, f32)> = None;
-            for c in 0..2 {
+            for c in 0..MAX_CHANNELS {
                 if st.ch[c].on && pane.ch[c] {
                     let y = v_to_y(c, 0.0).clamp(plot.top(), plot.bottom());
                     let d = (y - p.y).abs();
@@ -1150,10 +1154,10 @@ mod tests {
                 let mut raster = Raster::default();
                 // With the last ten kept, each capture adds one and takes one out.
                 for i in 0..persistence::RECENT {
-                    raster.add([one.clone(), Vec::new()], i as f64, Persist::Recent);
+                    raster.add([one.clone(), Vec::new(), Vec::new(), Vec::new()], i as f64, Persist::Recent);
                 }
                 time("persistence: counting them in and out", &mut || {
-                    raster.add([one.clone(), Vec::new()], 100.0, Persist::Recent);
+                    raster.add([one.clone(), Vec::new(), Vec::new(), Vec::new()], 100.0, Persist::Recent);
                 });
                 println!("  ({} points, {cells} cells)", drawn.len());
             }
@@ -1167,16 +1171,16 @@ mod tests {
         let f = Frame {
             dt: 10e-9,
             t0: 0.0,
-            ch: [Some(d.clone()), None],
-            hw_freq: [None, None],
+            ch: [Some(d.clone()), None, None, None],
+            hw_freq: Default::default(),
             triggered: true,
             rolling: false,
             source: SourceKind::Demo,
             seq: 0,
             time: 0.0,
             settings,
-            unprocessed: [None, None],
-            overload: [false; 2],
+            unprocessed: Default::default(),
+            overload: [false; MAX_CHANNELS],
         };
         let plot = Rect::from_min_size(Pos2::ZERO, vec2(800.0, 400.0));
         let pts = trace_points(&f, &d, style, (0.0, 70e-9), plot, &|t| (t / 70e-9) as f32 * 800.0, |v| v as f32);

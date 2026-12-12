@@ -4,6 +4,7 @@
 use super::screen::{math_label, trigger_text};
 use super::*;
 use crate::report::{self, Report, Section};
+use crate::settings::MAX_CHANNELS;
 
 /// A report asked for: where it goes, and whether to open it afterwards.
 pub(super) struct ReportRequest {
@@ -68,7 +69,7 @@ impl OscApp {
         if taken > 0.0 {
             r.when.push_str(&format!("; capture taken {}", day(taken)));
         }
-        for c in 0..2 {
+        for c in 0..MAX_CHANNELS {
             if self.analysis.clipped[c] {
                 r.warnings.push(format!("{} is overloaded: its readings are not to be trusted.", st.channel_label(c)));
             }

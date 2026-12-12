@@ -1,5 +1,6 @@
 //! The search window: what to look for, the matches, and stepping through them.
 
+use crate::settings::MAX_CHANNELS;
 use std::sync::atomic::Ordering;
 use std::sync::mpsc;
 use std::time::Duration;
@@ -217,7 +218,7 @@ impl OscApp {
         let channels = channel_options(&self.s.settings, self.ui_colours());
         let (mut go, mut step, mut show, mut cancel) = (false, 0, None, false);
         contents(ui, |ui| {
-            let unit = self.frame.as_ref().map_or("V", |f| f.settings.ch[q.channel.min(1)].unit());
+            let unit = self.frame.as_ref().map_or("V", |f| f.settings.ch[q.channel.min(MAX_CHANNELS - 1)].unit());
             let question = |ui: &mut Ui| {
                 ui_kit::form(ui, "search_grid", |ui| {
                     ui_kit::row(ui, pal, tr("Look for"), |ui| {
@@ -315,7 +316,7 @@ impl OscApp {
                     }
                     if q.what == What::Reading {
                         // Typed in the reading's own unit: Hz, s, V; percent as a fraction.
-                        let stats = &self.meas_stats[q.channel.min(1)][q.metric as usize];
+                        let stats = &self.meas_stats[q.channel.min(MAX_CHANNELS - 1)][q.metric as usize];
                         for (name, limit, usual) in [
                             (tr("Below"), &mut q.min, stats.mean() - 3.0 * stats.std()),
                             (tr("Above"), &mut q.max, stats.mean() + 3.0 * stats.std()),

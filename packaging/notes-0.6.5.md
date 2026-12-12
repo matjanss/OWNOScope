@@ -29,6 +29,11 @@ No Hameg has captured with this program yet, as far as we know. From the manuals
 - Averaging, peak detect, segmented memory, zoom and roll mode are switched off, as they change what is sent.
 - It finds out from the first capture which way the trigger position and the offset count.
 
+### Four channels
+- A scope with four inputs now has four: channel cards, traces, readings, spectrum, auto set, exports and the SCPI commands all go by the scope's own number of channels. The model's number tells (the last digit: SDS1104X-E, DS1104Z, HMO3054 have four). **CH3 and CH4 have not been tried on a real scope**, only on test scopes made for it: tell us what you see.
+- Still on CH1 and CH2 only: the decoders, logic and pattern triggers, the math trace, XY, Bode, the logger and the mask test.
+- Saved settings, setups and captures of two channels still open. Another OWNO Scope's server now hands out as many channels as its scope has, in a block older versions (0.6.4 and before) cannot read for more than two.
+
 ### All of them
 - Volts per division and timebases are now your scope's own (a Siglent from 500 µV/div, a Rigol from 1 mV/div and 5 ns/div), no longer the VDS1022's list. These too come from the makers' guides.
 - What a scope does not have is grey or not shown: other triggers, peak detect, calibration.

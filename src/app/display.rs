@@ -1,5 +1,6 @@
 //! How the screen looks: how traces are drawn, persistence and its picture, colours and the grid.
 
+use crate::settings::MAX_CHANNELS;
 use std::time::Instant;
 
 use super::panes::{MathPane, Split};
@@ -31,24 +32,33 @@ pub enum TraceStyle {
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Colours {
-    channels: [[u8; 3]; 2],
+    #[serde(deserialize_with = "colours_from_file")]
+    channels: [[u8; 3]; MAX_CHANNELS],
     math: [u8; 3],
+}
+
+/// Files from when there were two channels still read: the others have their own colours.
+fn colours_from_file<'de, D: serde::Deserializer<'de>>(d: D) -> Result<[[u8; 3]; MAX_CHANNELS], D::Error> {
+    // What a file of two holds is read as a prefix: the others keep their own colours.
+    let mut out = Colours::default().channels;
+    crate::settings::read_list(d, &mut out)?;
+    Ok(out)
 }
 
 impl Default for Colours {
     fn default() -> Self {
-        Colours { channels: [[245, 212, 66], [62, 199, 240]], math: [232, 106, 216] }
+        Colours { channels: [[245, 212, 66], [62, 199, 240], [120, 226, 110], [255, 128, 96]], math: [232, 106, 216] }
     }
 }
 
 impl Colours {
     /// Dark enough to read on a light background.
     pub fn light() -> Self {
-        Colours { channels: [[130, 90, 0], [0, 98, 158]], math: [172, 30, 156] }
+        Colours { channels: [[130, 90, 0], [0, 98, 158], [26, 120, 40], [172, 48, 18]], math: [172, 30, 156] }
     }
 
     pub fn ch(&self, c: usize) -> Color32 {
-        let [r, g, b] = self.channels[c.min(1)];
+        let [r, g, b] = self.channels[c.min(MAX_CHANNELS - 1)];
         Color32::from_rgb(r, g, b)
     }
 
@@ -110,7 +120,7 @@ fn grid_slider(ui: &mut Ui, grid: &mut f32) {
 /// it again.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(super) struct View {
-    ch: [ChannelSettings; 2],
+    ch: [ChannelSettings; MAX_CHANNELS],
     time_per_div: f64,
     hpos: f64,
     traces: TraceStyle,
@@ -119,7 +129,7 @@ pub(super) struct View {
 }
 
 /// Colour by rate, the colours, a dark screen and the channels shown.
-type Look = (bool, Colours, bool, [bool; 2]);
+type Look = (bool, Colours, bool, [bool; MAX_CHANNELS]);
 
 /// The persistence picture and what is needed to keep it up to date.
 pub(super) struct Screen {
@@ -131,9 +141,9 @@ pub(super) struct Screen {
     clock: f64,
     ticked: Instant,
     /// One picture for the whole screen or CH1's pane, one for CH2's.
-    texture: [Option<egui::TextureHandle>; 2],
+    texture: [Option<egui::TextureHandle>; MAX_CHANNELS],
     /// What each texture was made with, to know when to make it again.
-    painted: [Option<Look>; 2],
+    painted: [Option<Look>; MAX_CHANNELS],
 }
 
 impl Default for Screen {
@@ -144,8 +154,8 @@ impl Default for Screen {
             added: None,
             clock: 0.0,
             ticked: Instant::now(),
-            texture: [None, None],
-            painted: [None; 2],
+            texture: Default::default(),
+            painted: [None; MAX_CHANNELS],
         }
     }
 }
@@ -286,10 +296,10 @@ impl OscApp {
             });
             self.screen.raster.add(spans, self.screen.clock, self.s.persist);
             self.screen.added = Some(f.seq);
-            self.screen.painted = [None; 2];
+            self.screen.painted = [None; MAX_CHANNELS];
         }
         if self.screen.raster.expire(self.screen.clock, self.s.persist) {
-            self.screen.painted = [None; 2];
+            self.screen.painted = [None; MAX_CHANNELS];
         }
         // Old captures leave even when no new ones arrive.
         if st.running && matches!(self.s.persist, Persist::Seconds(_)) {
@@ -339,17 +349,17 @@ impl OscApp {
     pub(super) fn clear_persistence(&mut self) {
         self.screen.raster.clear();
         self.screen.added = None;
-        self.screen.painted = [None; 2];
+        self.screen.painted = [None; MAX_CHANNELS];
         self.history.clear();
     }
 
     /// Draw the persistence picture of the channels `here` over a plot.
-    pub(super) fn draw_persistence(&mut self, painter: &egui::Painter, plot: Rect, here: [bool; 2]) {
-        if here == [false; 2] {
+    pub(super) fn draw_persistence(&mut self, painter: &egui::Painter, plot: Rect, here: [bool; MAX_CHANNELS]) {
+        if here == [false; MAX_CHANNELS] {
             return;
         }
-        let on = [0, 1].map(|c| here[c] && self.st().ch[c].on);
-        let slot = usize::from(!here[0]);
+        let on: [bool; MAX_CHANNELS] = std::array::from_fn(|c| here[c] && self.st().ch[c].on);
+        let slot = here.iter().position(|&h| h).unwrap_or(0);
         let look = (self.s.graded, self.screen_colours(), self.screen_pal().dark, on);
         if self.screen.painted[slot] != Some(look) {
             let image = self.persistence_image(on);
@@ -366,13 +376,13 @@ impl OscApp {
         }
     }
 
-    fn persistence_image(&self, on: [bool; 2]) -> egui::ColorImage {
+    fn persistence_image(&self, on: [bool; MAX_CHANNELS]) -> egui::ColorImage {
         let raster = &self.screen.raster;
         let captures = raster.captures();
         let mut pixels = vec![Color32::TRANSPARENT; COLS * ROWS];
         if self.s.graded {
             // The more frequent of the two channels decides a shared place.
-            let counts = [0, 1].map(|c| if on[c] { raster.channel(c) } else { &[] });
+            let counts: [&[u32]; MAX_CHANNELS] = std::array::from_fn(|c| if on[c] { raster.channel(c) } else { &[] });
             for (i, p) in pixels.iter_mut().enumerate() {
                 let hits = counts.iter().filter_map(|c| c.get(i)).copied().max().unwrap_or(0);
                 if hits > 0 {
@@ -382,7 +392,7 @@ impl OscApp {
                 }
             }
         } else {
-            for c in (0..2).filter(|&c| on[c]) {
+            for c in (0..MAX_CHANNELS).filter(|&c| on[c]) {
                 let colour = self.screen_colours().ch(c).gamma_multiply(0.4);
                 for (p, &hits) in pixels.iter_mut().zip(raster.channel(c)) {
                     if hits > 0 {
@@ -446,7 +456,10 @@ impl OscApp {
         if self.s.split != Split::Off && self.s.math != MathOp::Off {
             ui_kit::line(ui, pal, column, tr("Math"), |ui| {
                 let width = ui.available_width().min(150.0);
-                ui_kit::pick(ui, "math pane", width, &mut self.s.math_pane, &MathPane::ALL, |m| tr(m.label()).into());
+                let channels = self.st().channels();
+                let all: Vec<MathPane> =
+                    MathPane::ALL.into_iter().filter(|m| m.channel().is_none_or(|c| c < channels)).collect();
+                ui_kit::pick(ui, "math pane", width, &mut self.s.math_pane, &all, |m| tr(m.label()).into());
             });
         }
     }
@@ -481,11 +494,12 @@ impl OscApp {
         // Those of the screen as it is now: dark and light each have a set.
         let dark = self.screen_pal().dark;
         let standard = if dark { Colours::default() } else { Colours::light() };
+        let channels = self.st().channels();
         ui_kit::line(ui, pal, column, tr("Colours"), |ui| {
             let colours = if dark { &mut self.s.colours } else { &mut self.s.light_colours };
             ui.spacing_mut().item_spacing.x = 3.0;
             ui.spacing_mut().button_padding.x = 4.0;
-            for c in 0..2 {
+            for c in 0..channels {
                 ui.color_edit_button_srgb(&mut colours.channels[c]).on_hover_text(format!("CH{}", c + 1));
             }
             ui.color_edit_button_srgb(&mut colours.math).on_hover_text(tr("Math"));

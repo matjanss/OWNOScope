@@ -1,25 +1,30 @@
 //! Signals for the tests.
 
 use crate::acquisition::{Frame, SourceKind};
+use crate::settings::MAX_CHANNELS;
 use crate::settings::Settings;
 
 /// Sample interval of the test frames.
 pub const DT: f64 = 1e-6;
 
-pub fn frame(settings: Settings, ch: [Option<Vec<f32>>; 2]) -> Frame {
+/// Channels beyond the ones given are empty.
+pub use crate::settings::pad;
+
+pub fn frame<const N: usize>(settings: Settings, ch: [Option<Vec<f32>>; N]) -> Frame {
+    let ch = pad(ch);
     Frame {
         dt: DT,
         t0: 0.0,
         ch,
-        hw_freq: [None, None],
+        hw_freq: Default::default(),
         triggered: true,
         rolling: false,
         source: SourceKind::Demo,
         seq: 1,
         time: 0.0,
         settings,
-        unprocessed: [None, None],
-        overload: [false; 2],
+        unprocessed: Default::default(),
+        overload: [false; MAX_CHANNELS],
     }
 }
 

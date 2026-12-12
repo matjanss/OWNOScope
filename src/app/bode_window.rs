@@ -210,7 +210,7 @@ impl OscApp {
             if analysis::comparable(&f) != comparable || (0..2).any(|c| analysis::overloaded(&f, c, from, to)) {
                 continue;
             }
-            if let [Some(x), Some(y)] = &f.ch {
+            if let [Some(x), Some(y), ..] = &f.ch {
                 let r = f.range(from, to, x.len().min(y.len()));
                 self.bode.transfer.add(&x[r.clone()], &y[r], f.dt);
             }
@@ -683,7 +683,7 @@ fn level_rows(ui: &mut Ui, pal: &theme::Palette, column: f32, setup: &mut BodeSe
 
 /// Gain and phase of the strongest frequency on CH1, if the capture can give them.
 fn manual_reading(f: &Frame, from: f64, to: f64) -> Result<Tone, &'static str> {
-    let [Some(x), Some(y)] = &f.ch else { return Err(tr("Both channels must be on.")) };
+    let [Some(x), Some(y), ..] = &f.ch else { return Err(tr("Both channels must be on.")) };
     if (0..2).any(|c| analysis::overloaded(f, c, from, to)) {
         return Err(tr("A channel is overloaded: choose a wider range."));
     }

@@ -6,6 +6,7 @@ use super::tool_window::contents;
 use super::*;
 use crate::lang::tr;
 use crate::probecomp::{self, Coach, Trend, Verdict};
+use crate::settings::MAX_CHANNELS;
 
 #[derive(Default)]
 pub(super) struct ProbeHelp {
@@ -20,7 +21,7 @@ pub(super) struct ProbeHelp {
 impl OscApp {
     fn judge_probe(&mut self) {
         let Some(f) = self.frame.clone() else { return };
-        let c = self.probe_help.channel.min(1);
+        let c = self.probe_help.channel.min(MAX_CHANNELS - 1);
         let help = &mut self.probe_help;
         if help.seen == Some((f.seq, c)) {
             return;
@@ -64,7 +65,7 @@ impl OscApp {
 
     fn probe_body(&mut self, ui: &mut Ui) {
         let pal = self.ui_pal();
-        let mut channel = self.probe_help.channel.min(1);
+        let mut channel = self.probe_help.channel.min(MAX_CHANNELS - 1);
         let mut auto = false;
         let channels = channel_options(self.st(), self.ui_colours());
         contents(ui, |ui| {

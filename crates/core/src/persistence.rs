@@ -1,6 +1,7 @@
 //! How often the traces of recent captures went through each place on the screen:
 //! the picture behind timed, infinite and colour-graded persistence.
 
+use crate::settings::MAX_CHANNELS;
 use std::collections::VecDeque;
 
 use serde::{Deserialize, Serialize};
@@ -107,13 +108,13 @@ pub fn dot_spans(points: impl IntoIterator<Item = (f32, f32)>) -> Vec<Span> {
 
 struct Capture {
     at: f64,
-    channels: [Vec<Span>; 2],
+    channels: [Vec<Span>; MAX_CHANNELS],
 }
 
 /// Per channel and cell, the number of captures that went through it.
 #[derive(Default)]
 pub struct Raster {
-    hits: [Vec<u32>; 2],
+    hits: [Vec<u32>; MAX_CHANNELS],
     captures: u32,
     /// What has to be taken out again; empty for infinite persistence.
     kept: VecDeque<Capture>,
@@ -139,7 +140,7 @@ impl Raster {
         &self.hits[c]
     }
 
-    fn count(&mut self, channels: &[Vec<Span>; 2], add: bool) {
+    fn count(&mut self, channels: &[Vec<Span>; MAX_CHANNELS], add: bool) {
         for (hits, spans) in self.hits.iter_mut().zip(channels) {
             if spans.is_empty() {
                 continue;
@@ -155,7 +156,7 @@ impl Raster {
     }
 
     /// Add a capture made at `now`, a clock in seconds that stands while stopped.
-    pub fn add(&mut self, channels: [Vec<Span>; 2], now: f64, keep: Persist) {
+    pub fn add(&mut self, channels: [Vec<Span>; MAX_CHANNELS], now: f64, keep: Persist) {
         self.count(&channels, true);
         self.captures += 1;
         if keep != Persist::Infinite {
@@ -222,7 +223,7 @@ mod tests {
 
     #[test]
     fn captures_leave_after_their_time() {
-        let at = |row: u16| [vec![span(0, row, row)], Vec::new()];
+        let at = |row: u16| [vec![span(0, row, row)], Vec::new(), Vec::new(), Vec::new()];
         let mut r = Raster::default();
         let keep = Persist::Seconds(1.0);
         r.add(at(1), 0.0, keep);
@@ -243,7 +244,7 @@ mod tests {
         for (keep, left) in [(Persist::Recent, RECENT as u32), (Persist::Infinite, 25)] {
             let mut r = Raster::default();
             for k in 0..25 {
-                r.add([Vec::new(), vec![span(3, 7, 8)]], k as f64 * 1000.0, keep);
+                r.add([Vec::new(), vec![span(3, 7, 8)], Vec::new(), Vec::new()], k as f64 * 1000.0, keep);
             }
             assert_eq!((r.captures(), r.hits(1, 3, 8), r.hits(0, 3, 8)), (left, left, 0), "{keep:?}");
         }

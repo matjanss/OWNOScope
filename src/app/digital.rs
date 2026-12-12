@@ -2,6 +2,7 @@
 //! long, and fading. The captures light a `Phosphor` of each channel, shown as one
 //! picture over the grid; all of it is computed here, without shaders.
 
+use crate::settings::MAX_CHANNELS;
 use std::time::{Duration, Instant};
 
 use super::display::TraceStyle;
@@ -37,7 +38,7 @@ impl Scheme {
 }
 
 /// What the picture was made with, to know when to make it again.
-type Look = (f32, Scheme, display::Colours, bool, [bool; 2]);
+type Look = (f32, Scheme, display::Colours, bool, [bool; MAX_CHANNELS]);
 
 pub(super) struct Digital {
     /// The light of each channel; empty while the phosphor is off.
@@ -48,8 +49,8 @@ pub(super) struct Digital {
     /// When the light last faded.
     faded: Instant,
     /// One picture for the whole screen or CH1's pane, one for CH2's.
-    texture: [Option<egui::TextureHandle>; 2],
-    painted: [Option<Look>; 2],
+    texture: [Option<egui::TextureHandle>; MAX_CHANNELS],
+    painted: [Option<Look>; MAX_CHANNELS],
 }
 
 impl Default for Digital {
@@ -59,8 +60,8 @@ impl Default for Digital {
             view: None,
             added: None,
             faded: Instant::now(),
-            texture: [None, None],
-            painted: [None; 2],
+            texture: Default::default(),
+            painted: [None; MAX_CHANNELS],
         }
     }
 }
@@ -70,7 +71,7 @@ impl Digital {
     pub(super) fn clear(&mut self) {
         self.channels.clear();
         self.added = None;
-        self.painted = [None; 2];
+        self.painted = [None; MAX_CHANNELS];
     }
 
     /// All the light there is.
@@ -115,21 +116,21 @@ impl OscApp {
                 lit |= p.fade(part);
             }
             if lit {
-                self.digital.painted = [None; 2];
+                self.digital.painted = [None; MAX_CHANNELS];
             }
         }
         if self.digital.added != Some(f.seq) && self.has_its_place(&f) {
             if self.digital.channels.is_empty() {
-                self.digital.channels = vec![Phosphor::new(COLS, ROWS), Phosphor::new(COLS, ROWS)];
+                self.digital.channels = (0..MAX_CHANNELS).map(|_| Phosphor::new(COLS, ROWS)).collect();
             }
-            for c in 0..2 {
+            for c in 0..MAX_CHANNELS {
                 if let (true, Some(d)) = (self.st().ch[c].on, &f.ch[c]) {
                     let st = *self.st();
                     expose(&mut self.digital.channels[c], &f, d, &st, c, self.s.traces);
                 }
             }
             self.digital.added = Some(f.seq);
-            self.digital.painted = [None; 2];
+            self.digital.painted = [None; MAX_CHANNELS];
             lit = true;
         }
         // The light goes on fading when no captures come.
@@ -139,12 +140,12 @@ impl OscApp {
     }
 
     /// Draw the phosphor of the channels `here` over a plot.
-    pub(super) fn draw_digital(&mut self, painter: &egui::Painter, plot: Rect, here: [bool; 2]) {
-        if self.digital.channels.is_empty() || here == [false; 2] {
+    pub(super) fn draw_digital(&mut self, painter: &egui::Painter, plot: Rect, here: [bool; MAX_CHANNELS]) {
+        if self.digital.channels.is_empty() || here == [false; MAX_CHANNELS] {
             return;
         }
-        let on = [0, 1].map(|c| here[c] && self.st().ch[c].on);
-        let slot = usize::from(!here[0]);
+        let on: [bool; MAX_CHANNELS] = std::array::from_fn(|c| here[c] && self.st().ch[c].on);
+        let slot = here.iter().position(|&h| h).unwrap_or(0);
         let dark = self.screen_pal().dark;
         let look = (self.s.dpo_bright, self.s.dpo_scheme, self.screen_colours(), dark, on);
         if self.digital.painted[slot] != Some(look) {
@@ -164,16 +165,16 @@ impl OscApp {
         }
     }
 
-    fn digital_image(&self, on: [bool; 2]) -> egui::ColorImage {
+    fn digital_image(&self, on: [bool; MAX_CHANNELS]) -> egui::ColorImage {
         let gain = self.s.dpo_bright;
         let dark = self.screen_pal().dark;
         // Deeper on a light screen.
         let deep = |c: Color32| if dark { c } else { c.lerp_to_gamma(Color32::BLACK, 0.2) };
         let mut pixels = vec![Color32::TRANSPARENT; COLS * ROWS];
-        let [a, b] = [0, 1].map(|c| self.digital.channels[c].glow());
+        let glows: Vec<&[f32]> = self.digital.channels.iter().map(|p| p.glow()).collect();
         match self.s.dpo_scheme {
             Scheme::Trace => {
-                for (c, glow) in [a, b].into_iter().enumerate() {
+                for (c, &glow) in glows.iter().enumerate() {
                     if !on[c] {
                         continue;
                     }
@@ -187,9 +188,9 @@ impl OscApp {
             }
             scheme => {
                 let green = deep(Color32::from_rgb(90, 255, 130));
-                for ((p, &x), &y) in pixels.iter_mut().zip(a).zip(b) {
-                    // The brighter channel decides a shared place.
-                    let light = if on[0] { x } else { 0.0 }.max(if on[1] { y } else { 0.0 });
+                for (i, p) in pixels.iter_mut().enumerate() {
+                    // The brightest channel decides a shared place.
+                    let light = (0..MAX_CHANNELS).filter(|&c| on[c]).map(|c| glows[c][i]).fold(0.0f32, f32::max);
                     if light <= 0.0 {
                         continue;
                     }

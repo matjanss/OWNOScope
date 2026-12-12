@@ -1,5 +1,6 @@
 //! The bench tests: what the generator sends and what the scope must then read.
 
+use crate::settings::MAX_CHANNELS;
 use std::io::{BufRead, BufReader, Write};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -161,8 +162,8 @@ fn sensitivities(
     ranges: &[f64],
     what: &str,
     get: impl Fn(&ChanMeas) -> f64,
-) -> Result<[Vec<f64>; 2], String> {
-    let mut read: [Vec<f64>; 2] = Default::default();
+) -> Result<[Vec<f64>; MAX_CHANNELS], String> {
+    let mut read: [Vec<f64>; MAX_CHANNELS] = Default::default();
     for &volts in ranges {
         let mut s = from;
         let range = VDIV.into_iter().find(|&v| v >= volts * 0.999).ok_or("no such range")?;
@@ -181,7 +182,7 @@ fn sensitivities(
 }
 
 /// Each reading against the one at the last, widest range.
-fn agree(read: &[Vec<f64>; 2], ranges: &[f64], part: f64) -> Check {
+fn agree(read: &[Vec<f64>; MAX_CHANNELS], ranges: &[f64], part: f64) -> Check {
     let mut text = Vec::new();
     for (c, read) in read.iter().enumerate() {
         let last = *read.last().ok_or("nothing read")?;
@@ -870,7 +871,7 @@ fn probe_correction(rig: &mut Rig) -> Check {
     let s = base(1e-3);
     let plain = analyses(&rig.capture(s, CAPTURES)?);
     let before = reading(&plain, 0, "amplitude", |m| Some(m.top - m.base))?;
-    rig.scope.correct(&[Some(Arc::new(curve)), None]);
+    rig.scope.correct(&[Some(Arc::new(curve)), None, None, None]);
     let frames = rig.capture(s, CAPTURES);
     rig.scope.correct(&Default::default());
     let frames = frames?;
@@ -2866,7 +2867,7 @@ fn bode_from_captures(rig: &mut Rig) -> Check {
     rig.signal(&[&format!("pair 1000 delay={:.0}ns", DELAY * 1e9)])?;
     let mut transfer = bode::Transfer::default();
     for f in rig.capture(base(500e-6), 2 * CAPTURES)? {
-        if let [Some(x), Some(y)] = &f.ch {
+        if let [Some(x), Some(y), ..] = &f.ch {
             transfer.add(x, y, f.dt);
         }
     }
@@ -2890,7 +2891,7 @@ fn bode_by_hand(rig: &mut Rig) -> Check {
     for hz in [1000.0, 2500.0, 4000.0] {
         rig.signal(&[&format!("pair {hz} delay=5000ns")])?;
         for f in rig.capture(base(500e-6), CAPTURES)? {
-            if let [Some(x), Some(y)] = &f.ch
+            if let [Some(x), Some(y), ..] = &f.ch
                 && let Some(p) = bode::tone(x, y, f.dt, None).and_then(|t| steady.push(t))
             {
                 bode::insert(&mut points, p);
@@ -3362,7 +3363,7 @@ impl Follower {
     }
 
     fn run(&mut self, rig: &mut Rig, seconds: f64) -> Result<Stretch, String> {
-        let wanted = Follow { ranges: [true, true], level: true };
+        let wanted = Follow { ranges: [true, true, true, true], level: true };
         let from = Instant::now();
         let mut stretch = Stretch { changes: 0, last: 0.0 };
         rig.scope.push(self.s);

@@ -448,6 +448,17 @@ saved data or needs a generator upload.
 - Each setting takes about 50 ms; a capture of two channels 0.5 s, mostly `PREamble?`.
 - Hameg: the report has answers only, no capture. All of `hameg.rs` is from manuals.
 
+## More than two channels (runs 78 and 79)
+- `MAX_CHANNELS` (4, `ownoscope_instruments::scope`, also `crate::settings::MAX_CHANNELS`)
+  is the room, `Settings::channels()` what the scope has: arrays of a channel's things are
+  `[T; MAX_CHANNELS]`, loops over `0..MAX_CHANNELS` skip what is off or `None`. Something
+  saved per channel needs `settings::padded` or `read_list` so that files of two read
+  (RON writes the array as a tuple: test with a stored `Saved`, not only JSON)
+- Still on CH1 and CH2 (TODO.md): decoders, logic and pattern triggers, math, XY, Bode,
+  logger, mask. **CH3 and CH4 on real scopes: nothing tried.**
+- `OWNOSCOPE_DEMO_CHANNELS=4` gives the demo four inputs, for pictures (`--screenshot`)
+- A `.min(1)` on a channel number is a hidden two-channel limit: look for them
+
 ## Not yet verified
 - The ARM Linux package on a Raspberry Pi.
 - FreeBSD on a real desktop.

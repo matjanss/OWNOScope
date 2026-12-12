@@ -5,6 +5,7 @@
 use crate::acquisition::Frame;
 use crate::analysis;
 use crate::decode::{self, Threshold};
+use crate::settings::MAX_CHANNELS;
 use crate::settings::Settings;
 use crate::signal_files;
 
@@ -87,12 +88,13 @@ struct Signal<'a> {
 
 fn signals<'a>(t: &'a Table, f: &Frame, logic: &[Threshold; 2]) -> Vec<Signal<'a>> {
     let mut columns = t.columns[1..].iter();
-    (0..2)
+    (0..MAX_CHANNELS)
         .filter(|&c| f.ch[c].is_some())
         .filter_map(|c| {
             let values = columns.next()?;
             let samples: Vec<f32> = values.iter().map(|&v| v as f32).collect();
-            let levels = decode::digitize(&samples, &logic[c], analysis::min_swing(&f.settings, c)).map(|l| l.levels);
+            let levels =
+                decode::digitize(&samples, &logic[c.min(1)], analysis::min_swing(&f.settings, c)).map(|l| l.levels);
             Some(Signal { name: format!("CH{}", c + 1), unit: f.settings.ch[c].unit(), values, levels })
         })
         .collect()
@@ -174,11 +176,18 @@ fn sigrok(signals: &[Signal], dt: f64) -> Result<Vec<u8>, String> {
 
 /// The channels as an .oszi file, with the names they have.
 fn oszi(t: &Table, f: &Frame) -> Result<Vec<u8>, String> {
-    let mut signal = signal_files::Signal { dt: f.dt, ch: [None, None], names: Default::default(), centred: false };
+    let mut signal =
+        signal_files::Signal { dt: f.dt, ch: Default::default(), names: Default::default(), centred: false };
     let mut columns = t.columns[1..].iter();
-    for c in (0..2).filter(|&c| f.ch[c].is_some()) {
-        signal.ch[c] = columns.next().map(|d| d.iter().map(|&v| v as f32).collect());
-        signal.names[c] = f.settings.channel_label(c).to_string();
+    // The file holds two signals: the first two channels with data.
+    let mut kept = 0;
+    for c in (0..MAX_CHANNELS).filter(|&c| f.ch[c].is_some()) {
+        let data = columns.next().map(|d| d.iter().map(|&v| v as f32).collect());
+        if kept < 2 {
+            signal.ch[kept] = data;
+            signal.names[kept] = f.settings.channel_label(c).to_string();
+            kept += 1;
+        }
     }
     signal_files::write_oszi(&signal)
 }
@@ -570,6 +579,6 @@ mod tests {
     #[test]
     fn nothing_is_not_exported() {
         let s = Settings::default();
-        assert!(convert(&frame(s, [None, None]), &s, &Default::default(), Format::Text).is_err());
+        assert!(convert(&frame(s, []), &s, &Default::default(), Format::Text).is_err());
     }
 }

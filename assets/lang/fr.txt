@@ -1511,8 +1511,8 @@ Balayage arrêté : les réglages ont changé.
 Sweeping…
 Balayage…
 
-Switch CH1 / CH2 on or off
-Activer ou couper CH1 / CH2
+Switch CH1 to CH4 on or off
+Activer ou couper CH1 à CH4
 
 Sync
 Synchro
@@ -2616,6 +2616,10 @@ With CH1
 Avec CH1
 With CH2
 Avec CH2
+With CH3
+Avec CH3
+With CH4
+Avec CH4
 
 Begins again from zero
 Repart de zéro
@@ -2831,10 +2835,10 @@ Ctrl PgUp PgDn
 Ctrl PgPréc PgSuiv
 Trigger level up / down; with Shift ten times as far
 Niveau de déclenchement plus haut / plus bas ; avec Maj dix fois plus loin
-Ctrl 1  2
-Ctrl 1  2
-Trigger source CH1 / CH2
-Source de déclenchement CH1 / CH2
+Ctrl 1  2  3  4
+Ctrl 1  2  3  4
+Trigger source CH1 to CH4
+Source de déclenchement CH1 à CH4
 The frequency counter, over a gate of 1 s
 Le fréquencemètre, sur une porte de 1 s
 

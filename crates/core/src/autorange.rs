@@ -2,6 +2,7 @@
 //! this changes one thing at a time, leaves the timebase alone, and moves a range or a
 //! level only when the signal has clearly left it. Pure: captures in, settings out.
 
+use crate::settings::MAX_CHANNELS;
 use std::collections::VecDeque;
 use std::time::Duration;
 
@@ -13,13 +14,13 @@ use crate::settings::{COUNTS_PER_DIV, ChannelSettings, Coupling, HDIVS, Settings
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct Follow {
     /// Volts per division and position, per channel.
-    pub ranges: [bool; 2],
+    pub ranges: [bool; MAX_CHANNELS],
     pub level: bool,
 }
 
 impl Follow {
     pub fn any(self) -> bool {
-        self.ranges != [false; 2] || self.level
+        self.ranges != [false; MAX_CHANNELS] || self.level
     }
 }
 
@@ -186,7 +187,7 @@ pub struct AutoRange {
     /// The ranges changed with those settings.
     changed: bool,
     /// A channel is here while it is followed.
-    channels: [Option<Channel>; 2],
+    channels: [Option<Channel>; MAX_CHANNELS],
     /// Captures in a row that wanted the trigger level elsewhere.
     level: u32,
 }
@@ -472,7 +473,7 @@ impl AutoRange {
     /// Look at a capture made with `current`; the settings to change to, if any.
     pub fn frame(&mut self, f: &Frame, current: &Settings, follow: Follow, now: Duration) -> Option<Settings> {
         // A channel that is not followed is forgotten: switched on again, it starts anew.
-        for c in 0..2 {
+        for c in 0..MAX_CHANNELS {
             let ch = current.ch[c];
             if !follow.ranges[c] || !ch.on || ch.coupling == Coupling::GND {
                 self.channels[c] = None;
@@ -489,7 +490,7 @@ impl AutoRange {
             // What a channel has been seen to do, in volts, holds for its own range and
             // the timebase; the position, the level and the other channel leave it be.
             if let Some((before, _)) = self.settings {
-                for c in 0..2 {
+                for c in 0..MAX_CHANNELS {
                     let moved = ChannelSettings { offset_div: before.ch[c].offset_div, ..current.ch[c] };
                     if (before.ch[c] != moved || before.time_per_div != current.time_per_div)
                         && let Some(state) = &mut self.channels[c]
@@ -510,7 +511,7 @@ impl AutoRange {
             return None;
         }
         let mut wanted = *current;
-        for c in 0..2 {
+        for c in 0..MAX_CHANNELS {
             let ch = current.ch[c];
             if !follow.ranges[c] || !ch.on || ch.coupling == Coupling::GND {
                 continue;
@@ -588,7 +589,7 @@ mod tests {
         (s, changes)
     }
 
-    const RANGES: Follow = Follow { ranges: [true, true], level: false };
+    const RANGES: Follow = Follow { ranges: [true, true, false, false], level: false };
 
     fn on_screen(s: &Settings, low: f64, high: f64) -> (f64, f64) {
         let ch = &s.ch[0];
@@ -725,7 +726,7 @@ mod tests {
 
     #[test]
     fn the_trigger_level_follows_the_signal() {
-        let follow = Follow { ranges: [false; 2], level: true };
+        let follow = Follow { ranges: [false; MAX_CHANNELS], level: true };
         let s = Settings::default();
         // The usual 1.6 V is far from a signal around -2 V.
         let (found, changes) = settle(s, follow, -3.0, -1.0);

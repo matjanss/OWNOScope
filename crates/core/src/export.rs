@@ -4,6 +4,7 @@
 //! the rest is plain CSV. Files without it (older versions) load too, with scales
 //! chosen to show the whole signal.
 
+use crate::settings::MAX_CHANNELS;
 use serde::{Deserialize, Serialize};
 
 use crate::acquisition::{Frame, SourceKind};
@@ -27,10 +28,12 @@ struct Info {
     settings: Settings,
     view: View,
     triggered: bool,
-    hw_freq: [Option<f64>; 2],
+    #[serde(deserialize_with = "crate::settings::padded")]
+    hw_freq: [Option<f64>; MAX_CHANNELS],
     /// The signal ran off the converter's range. Filtered or averaged samples in the
     /// file may not show that any more.
-    overload: [bool; 2],
+    #[serde(deserialize_with = "crate::settings::padded")]
+    overload: [bool; MAX_CHANNELS],
     /// When the capture was taken, in seconds since 1970.
     #[serde(default)]
     time: f64,
@@ -58,11 +61,11 @@ fn csv(f: &Frame, view: &Settings, whole: bool) -> String {
         view: View { tdiv: view.tdiv(), hpos: view.hpos },
         triggered: f.triggered,
         hw_freq: f.hw_freq,
-        overload: [0, 1].map(|c| analysis::overloaded(f, c, t_left, t_right)),
+        overload: [0, 1, 2, 3].map(|c| analysis::overloaded(f, c, t_left, t_right)),
         time: f.time,
     };
     let mut out = format!("{MARK}{}\ntime_s", serde_json::to_string(&info).unwrap_or_default());
-    for c in 0..2 {
+    for c in 0..MAX_CHANNELS {
         if f.ch[c].is_some() {
             out.push_str(&format!(",ch{}_{}", c + 1, f.settings.ch[c].unit()));
         }
@@ -116,7 +119,7 @@ pub fn from_csv(text: &str, fallback: Settings) -> Result<Capture, String> {
         })
         .collect::<Result<Vec<usize>, String>>()?;
     let mut times = Vec::new();
-    let mut data: [Vec<f32>; 2] = Default::default();
+    let mut data: [Vec<f32>; MAX_CHANNELS] = Default::default();
     for (n, line) in lines {
         let bad = || format!("line {} is not a row of numbers", n + 1);
         let mut cells = line.split(',').map(str::trim);
@@ -134,11 +137,11 @@ pub fn from_csv(text: &str, fallback: Settings) -> Result<Capture, String> {
     if dt <= 0.0 || !dt.is_finite() || !t0.is_finite() {
         return Err("the time column does not increase".into());
     }
-    let mut ch = [None, None];
+    let mut ch: [Option<Vec<f32>>; MAX_CHANNELS] = Default::default();
     for &c in &channels {
         ch[c] = Some(std::mem::take(&mut data[c]));
     }
-    for c in 0..2 {
+    for c in 0..MAX_CHANNELS {
         settings.ch[c].on = ch[c].is_some();
     }
     if info.is_none() {
@@ -158,14 +161,14 @@ pub fn from_csv(text: &str, fallback: Settings) -> Result<Capture, String> {
         dt,
         t0,
         ch,
-        hw_freq: info.as_ref().map_or([None, None], |(i, _)| i.hw_freq),
+        hw_freq: info.as_ref().map_or(Default::default(), |(i, _)| i.hw_freq),
         triggered: info.as_ref().is_none_or(|(i, _)| i.triggered),
         source: SourceKind::File,
         seq: 0,
         time: info.as_ref().map_or(0.0, |(i, _)| i.time),
         settings,
-        unprocessed: [None, None],
-        overload: info.as_ref().map_or([false; 2], |(i, _)| i.overload),
+        unprocessed: Default::default(),
+        overload: info.as_ref().map_or([false; MAX_CHANNELS], |(i, _)| i.overload),
     };
     Ok(Capture { frame, view })
 }
@@ -197,10 +200,10 @@ pub fn from_series(text: &str, fallback: Settings) -> Result<Vec<Capture>, Strin
 }
 
 /// Choose timebase, trigger point and vertical scales that show a whole record.
-pub(crate) fn fit(s: &mut Settings, ch: &[Option<Vec<f32>>; 2], t0: f64, span: f64) {
+pub(crate) fn fit(s: &mut Settings, ch: &[Option<Vec<f32>>; MAX_CHANNELS], t0: f64, span: f64) {
     s.time_per_div = TDIV.into_iter().find(|&t| HDIVS * t >= span * 0.999).unwrap_or(TDIV[TDIV.len() - 1]);
     s.hpos = (-t0 / (HDIVS * s.tdiv())).clamp(0.0, 1.0);
-    for c in 0..2 {
+    for c in 0..MAX_CHANNELS {
         let Some(d) = &ch[c] else { continue };
         let (lo, hi) = d
             .iter()
@@ -251,7 +254,7 @@ mod tests {
         s.trigger.level = 0.7;
         let mut f = frame(s, [Some(square(100, 20, 0, 0.0, 3.0)), Some(square(100, 20, 5, -1.0, 1.0))]);
         f.t0 = -50e-6;
-        f.hw_freq = [Some(50e3), None];
+        f.hw_freq = [Some(50e3), None, None, None];
         f.triggered = false;
         // Saved while zoomed in on the stopped trace.
         let view = Settings { time_per_div: 1e-6, hpos: 0.5, ..s };
@@ -277,7 +280,7 @@ mod tests {
         // Averaging hid it: only the raw samples reach the end of the range.
         f.unprocessed[1] = Some(vec![50.0; 10]);
         let g = from_csv(&to_csv(&f, &wide()), Settings::default()).unwrap().frame;
-        assert_eq!(g.overload, [false, true]);
+        assert_eq!(g.overload, [false, true, false, false]);
         assert!(analysis::overloaded(&g, 1, 0.0, 1.0) && !analysis::overloaded(&g, 0, 0.0, 1.0));
     }
 
@@ -326,7 +329,7 @@ mod tests {
         assert!(text.contains("\ntime_s,ch1_V,ch2_A\n"), "{text}");
         // Read while both channels show volts.
         let g = from_csv(&text, Settings::default()).unwrap().frame;
-        assert_eq!(g.settings.ch.map(|c| c.current), [false, true]);
+        assert_eq!(g.settings.ch.map(|c| c.current), [false, true, false, false]);
         assert_eq!(g.ch, f.ch);
     }
 

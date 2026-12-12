@@ -5,6 +5,7 @@ use super::tool_window::contents;
 use super::*;
 use crate::lang::{fill, tr};
 use crate::mask::{Envelope, Zone};
+use crate::settings::MAX_CHANNELS;
 
 /// How the next mask is made.
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
@@ -25,7 +26,7 @@ impl Default for MaskSetup {
 
 impl MaskSetup {
     pub fn sanitize(&mut self) {
-        self.channel = self.channel.min(1);
+        self.channel = self.channel.min(MAX_CHANNELS - 1);
         let within = |v: f64, usual: f64| if v.is_finite() { v.clamp(0.0, 5.0) } else { usual };
         self.time = within(self.time, 0.2);
         self.level = within(self.level, 0.4);
@@ -98,7 +99,7 @@ impl OscApp {
     pub(super) fn draw_mask(
         &self,
         painter: &egui::Painter,
-        here: [bool; 2],
+        here: [bool; MAX_CHANNELS],
         t_to_x: &dyn Fn(f64) -> f32,
         v_to_y: &dyn Fn(usize, f64) -> f32,
     ) {

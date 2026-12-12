@@ -441,7 +441,7 @@ pub fn delay(
     t_left: f64,
     t_right: f64,
     min_swing: [f64; 2],
-    meas: &[Option<ChanMeas>; 2],
+    meas: &[Option<ChanMeas>],
 ) -> Option<DelayHit> {
     let get = |c: usize| -> Option<(&[f32], f64)> {
         let d = frame.ch[c].as_ref()?;

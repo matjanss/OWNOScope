@@ -1511,8 +1511,8 @@ Sweep angehalten: die Einstellungen wurden geändert.
 Sweeping…
 Sweep läuft…
 
-Switch CH1 / CH2 on or off
-CH1 / CH2 ein- oder ausschalten
+Switch CH1 to CH4 on or off
+CH1 bis CH4 ein- oder ausschalten
 
 Sync
 Sync
@@ -2616,6 +2616,10 @@ With CH1
 Bei CH1
 With CH2
 Bei CH2
+With CH3
+Bei CH3
+With CH4
+Bei CH4
 
 Begins again from zero
 Beginnt wieder bei null
@@ -2831,10 +2835,10 @@ Ctrl PgUp PgDn
 Strg Bild↑ Bild↓
 Trigger level up / down; with Shift ten times as far
 Triggerpegel hoch / runter; mit Umschalt zehnmal so weit
-Ctrl 1  2
-Strg 1  2
-Trigger source CH1 / CH2
-Triggerquelle CH1 / CH2
+Ctrl 1  2  3  4
+Strg 1  2  3  4
+Trigger source CH1 to CH4
+Triggerquelle CH1 bis CH4
 The frequency counter, over a gate of 1 s
 Der Frequenzzähler, mit einer Torzeit von 1 s
 

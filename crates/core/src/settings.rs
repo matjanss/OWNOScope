@@ -3,6 +3,13 @@
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::limits::Limits;
+pub use ownoscope_instruments::scope::MAX_CHANNELS;
+
+/// A list of the first few channels' things, with the rest left empty.
+pub fn pad<T: Default, const N: usize>(few: [T; N]) -> [T; MAX_CHANNELS] {
+    let mut few = few.into_iter();
+    std::array::from_fn(|_| few.next().unwrap_or_default())
+}
 
 /// The VDS1022's volts and seconds per division: for files that say neither, and OWON's
 /// own files. What the scope in use has is in `Settings::limits`.
@@ -596,7 +603,8 @@ pub enum MultiOut {
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
-    pub ch: [ChannelSettings; 2],
+    #[serde(deserialize_with = "channels_from_file")]
+    pub ch: [ChannelSettings; MAX_CHANNELS],
     /// Seconds per division, one of `Limits::times`.
     #[serde(rename = "tdiv")]
     pub time_per_div: f64,
@@ -621,12 +629,65 @@ pub struct Settings {
     pub limits: Limits,
 }
 
+/// Reads a list of a channel's things from a file with fewer of them than there are
+/// channels now (files from when there were two): `first` is how many there are in the
+/// file at most, the rest are left as `out` has them.
+pub fn read_list<'de, D, T, const N: usize>(d: D, out: &mut [T; N]) -> Result<(), D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    struct List<'a, T, const N: usize>(&'a mut [T; N]);
+    impl<'de, T: Deserialize<'de>, const N: usize> serde::de::Visitor<'de> for List<'_, T, N> {
+        type Value = ();
+        fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+            write!(f, "a list of up to {N}")
+        }
+        fn visit_seq<A: serde::de::SeqAccess<'de>>(self, mut seq: A) -> Result<(), A::Error> {
+            let mut at = 0;
+            while let Some(one) = seq.next_element::<T>()? {
+                // More than there is room for: the rest is read and dropped.
+                if let Some(slot) = self.0.get_mut(at) {
+                    *slot = one;
+                }
+                at += 1;
+            }
+            Ok(())
+        }
+    }
+    // A tuple for the formats that write a fixed-size list as one; where the file holds
+    // fewer, the list ends early.
+    d.deserialize_tuple(N, List(out))
+}
+
+/// For a list with a place for each channel in a saved file: files from when there were
+/// two channels still read, the other channels taking their defaults.
+pub fn padded<'de, D, T, const N: usize>(d: D) -> Result<[T; N], D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de> + Default,
+{
+    let mut out: [T; N] = std::array::from_fn(|_| T::default());
+    read_list(d, &mut out)?;
+    Ok(out)
+}
+
+/// Files of two channels still read: the others take their defaults; a longer list
+/// than the program holds is cut.
+fn channels_from_file<'de, D: Deserializer<'de>>(d: D) -> Result<[ChannelSettings; MAX_CHANNELS], D::Error> {
+    let mut out = Settings::default().ch;
+    read_list(d, &mut out)?;
+    Ok(out)
+}
+
 impl Default for Settings {
     fn default() -> Self {
         Settings {
             ch: [
                 ChannelSettings { offset_div: 0.5, ..ChannelSettings::default() },
                 ChannelSettings { offset_div: -3.5, ..ChannelSettings::default() },
+                ChannelSettings { offset_div: 2.5, on: false, ..ChannelSettings::default() },
+                ChannelSettings { offset_div: -1.5, on: false, ..ChannelSettings::default() },
             ],
             time_per_div: 200e-6,
             old_tdiv_idx: NOT_SAVED,
@@ -644,6 +705,11 @@ impl Default for Settings {
 }
 
 impl Settings {
+    /// How many channels the scope these are for has.
+    pub fn channels(&self) -> usize {
+        self.limits.channels()
+    }
+
     /// "CH1", followed by the channel's name when it has one.
     pub fn channel_label(&self, c: usize) -> String {
         let name = self.ch[c].name;
@@ -682,11 +748,12 @@ impl Settings {
             self.time_per_div = Settings::default().time_per_div;
         }
         self.hpos = self.hpos.clamp(0.0, 1.0);
-        self.trigger.source = self.trigger.source.min(1);
-        // A channel that is switched off cannot trigger: move to the other one.
-        let source = self.trigger.source;
-        if !self.ch[source].on && self.ch[1 - source].on {
-            self.trigger.source = 1 - source;
+        self.trigger.source = self.trigger.source.min(MAX_CHANNELS - 1);
+        // A channel that is switched off cannot trigger: move to one that is on.
+        if !self.ch[self.trigger.source].on
+            && let Some(on) = self.ch.iter().position(|c| c.on)
+        {
+            self.trigger.source = on;
         }
         for c in &mut self.ch {
             if !(c.low_pass.is_finite() && c.low_pass >= 0.0) {
@@ -1302,5 +1369,25 @@ mod tests {
         s.trigger.external = true;
         s.sanitize();
         assert!(!s.trigger.alternate);
+    }
+
+    #[test]
+    fn files_of_two_channels_still_read_and_longer_ones_are_cut() {
+        let json = serde_json::to_value(Settings::default()).unwrap();
+        let mut two = json.clone();
+        let ch = two["ch"].as_array_mut().unwrap();
+        ch.truncate(2);
+        ch[1]["volts_per_div"] = 0.5.into();
+        let s: Settings = serde_json::from_value(two).unwrap();
+        assert_eq!(s.ch[1].volts_per_div, 0.5);
+        assert!(!s.ch[2].on && !s.ch[3].on, "the others are as by default");
+        assert_eq!(s.ch[2], Settings::default().ch[2]);
+        let mut many = json;
+        let ch = many["ch"].as_array_mut().unwrap();
+        ch.extend(ch.clone());
+        assert!(serde_json::from_value::<Settings>(many).is_ok());
+        // Lists of other things in a file.
+        let flags: [bool; MAX_CHANNELS] = padded(serde_json::json!([true, true])).unwrap();
+        assert_eq!(flags, [true, true, false, false]);
     }
 }

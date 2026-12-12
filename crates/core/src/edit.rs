@@ -1,6 +1,7 @@
 //! Cutting stretches out of a capture, keeping only them, and putting copied ones in.
 //! Pure, tested.
 
+use crate::settings::MAX_CHANNELS;
 use std::ops::Range;
 
 use crate::acquisition::Frame;
@@ -9,7 +10,7 @@ use crate::acquisition::Frame;
 #[derive(Clone)]
 pub struct Clip {
     pub dt: f64,
-    pub ch: [Option<Vec<f32>>; 2],
+    pub ch: [Option<Vec<f32>>; MAX_CHANNELS],
 }
 
 impl Clip {
@@ -36,9 +37,9 @@ pub fn copy(f: &Frame, r: Range<usize>) -> Clip {
 fn changed(f: &Frame, change: impl Fn(usize, &[f32]) -> Vec<f32>) -> Result<Frame, String> {
     let mut out = f.clone();
     out.ch = std::array::from_fn(|c| f.ch[c].as_ref().map(|d| change(c, d)));
-    out.unprocessed = [None, None];
+    out.unprocessed = Default::default();
     // A frequency counted on the whole record says nothing of the edited one.
-    out.hw_freq = [None, None];
+    out.hw_freq = Default::default();
     if length(&out) < 2 {
         return Err("nothing would be left of the capture".into());
     }

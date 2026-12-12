@@ -354,6 +354,17 @@ struct Lists {
     level: f64,
 }
 
+/// How many inputs a model has: the last digit of the number in its name says (SDS1104X-E,
+/// DS1054Z and HMO3054 have four, SDS1202X-E, DS1102Z and HMO1002 two). Two where it does
+/// not say.
+fn channels_of(model: &str) -> usize {
+    let number: String = model.chars().skip_while(|c| !c.is_ascii_digit()).take_while(char::is_ascii_digit).collect();
+    match number.chars().last() {
+        Some('4') if number.len() >= 3 => 4,
+        _ => 2,
+    }
+}
+
 /// What these scopes have in common, as far as the program asks for it.
 fn base_capabilities(has: Lists) -> Capabilities {
     let volts_per_div = one_two_five(has.volts.0, has.volts.1);
@@ -479,7 +490,8 @@ impl ScpiScope {
         let mut io = Io { scpi, say, maker: family.maker(), clock: clock.clone() };
         let mut set = family.commands(&identity.model);
         set.greet(&mut io)?;
-        let capabilities = set.capabilities();
+        let mut capabilities = set.capabilities();
+        capabilities.channels = channels_of(&identity.model);
         Ok(ScpiScope {
             io,
             set,
@@ -758,5 +770,30 @@ impl Scope for ScpiScope {
         self.disarm();
         (self.running, self.force) = (false, false);
         self.set.stop(&mut self.io)
+    }
+}
+
+#[cfg(test)]
+mod channel_tests {
+    use super::channels_of;
+
+    #[test]
+    fn the_model_number_says_how_many_inputs() {
+        for (model, n) in [
+            ("SDS1104X-E", 4),
+            ("SDS1202X-E", 2),
+            ("SDS2504X Plus", 4),
+            ("SDS804X HD", 4),
+            ("SDS802X HD", 2),
+            ("DS1104Z", 4),
+            ("DS1054Z", 4),
+            ("DS1102Z-E", 2),
+            ("HMO3054", 4),
+            ("HMO1002", 2),
+            ("Mock scope", 2),
+            ("", 2),
+        ] {
+            assert_eq!(channels_of(model), n, "{model}");
+        }
     }
 }

@@ -5,6 +5,7 @@ use super::*;
 use crate::autorange::Follow;
 use crate::convert::{FORMATS, Format};
 use crate::lang::{fill, tr};
+use crate::settings::MAX_CHANNELS;
 
 impl OscApp {
     pub(super) fn auto_set(&mut self) {
@@ -15,7 +16,7 @@ impl OscApp {
             self.s.settings.running = true;
         }
         // The operator's choice of ranges: nothing follows the signal over it.
-        (self.s.auto_range, self.s.auto_level) = ([false; 2], false);
+        (self.s.auto_range, self.s.auto_level) = ([false; MAX_CHANNELS], false);
         let mut auto = AutoSet::start(self.s.settings, self.started.elapsed());
         auto.ignore_crosstalk = self.s.ignore_crosstalk;
         self.s.settings = auto.wanted;
@@ -68,7 +69,7 @@ impl OscApp {
         }
         let now = self.s.settings;
         let Some(was) = self.ours.replace(now) else { return };
-        for c in 0..2 {
+        for c in 0..MAX_CHANNELS {
             let (a, b) = (was.ch[c], now.ch[c]);
             if a.volts_per_div != b.volts_per_div || a.offset_div != b.offset_div {
                 self.s.auto_range[c] = false;
@@ -93,9 +94,9 @@ impl OscApp {
         let now = self.started.elapsed();
         let Some(f) = &self.frame else { return };
         // The level alone may take its time.
-        let slow = self.pace.frame(f, now).filter(|_| follow.ranges != [false; 2]);
+        let slow = self.pace.frame(f, now).filter(|_| follow.ranges != [false; MAX_CHANNELS]);
         if let Some(rate) = slow {
-            self.s.auto_range = [false; 2];
+            self.s.auto_range = [false; MAX_CHANNELS];
             self.pace = Default::default();
             let text = tr("Auto range switched off: this scope hands over only {} captures a second, too few to \
                            follow a signal.");

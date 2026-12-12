@@ -699,14 +699,14 @@ mod tests {
             &s,
             SourceKind::Scope,
             &Default::default(),
-            [Some(&a), None],
+            [Some(&a), None, None, None],
             0,
             t0 + a.len() as f64 / RATE,
         );
         // 3 s missing between them.
         let gap = 300_000;
         let at = t0 + (a.len() + gap + b.len()) as f64 / RATE;
-        timeline.add_stream(&s, SourceKind::Scope, &Default::default(), [Some(&b), None], gap as u64, at);
+        timeline.add_stream(&s, SourceKind::Scope, &Default::default(), [Some(&b), None, None, None], gap as u64, at);
         let store = Store::new(timeline);
         let cancel = std::sync::atomic::AtomicBool::new(false);
         let (from, to) = (t0 - 1.0, at + 1.0);

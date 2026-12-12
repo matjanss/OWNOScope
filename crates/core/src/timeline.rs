@@ -9,6 +9,7 @@
 //! capture is cut out of them when it is wanted. It is the only store for looking
 //! back. The capture thread adds, the window reads.
 
+use crate::settings::MAX_CHANNELS;
 use std::collections::VecDeque;
 use std::sync::Arc;
 
@@ -54,11 +55,11 @@ pub struct Mark {
     pub triggered: bool,
     pub flags: Flags,
     /// The frequencies of the scope's hardware counter.
-    pub hw_freq: [Option<f64>; 2],
-    pub overload: [bool; 2],
+    pub hw_freq: [Option<f64>; MAX_CHANNELS],
+    pub overload: [bool; MAX_CHANNELS],
     pub made: Arc<Made>,
     /// The averaged result, as converter readings: the samples are the single ones.
-    average: Option<Box<[Option<Vec<i8>>; 2]>>,
+    average: Option<Box<[Option<Vec<i8>>; MAX_CHANNELS]>>,
     /// A capture whose values are finer than the converter's, from a file or the
     /// sound input: kept as it was.
     kept: Option<Arc<Frame>>,
@@ -98,9 +99,9 @@ struct Piece {
     start: f64,
     dt: f64,
     made: Arc<Made>,
-    ch: [Option<Vec<i8>>; 2],
+    ch: [Option<Vec<i8>>; MAX_CHANNELS],
     /// Lowest and highest of every full block.
-    blocks: [Vec<(i8, i8)>; 2],
+    blocks: [Vec<(i8, i8)>; MAX_CHANNELS],
     /// For a capture: its `t0`, and whether it was triggered. `None`: read without gaps.
     capture: Option<(f64, bool)>,
     /// Goes on from the piece before without a sample missing.
@@ -123,7 +124,7 @@ impl Piece {
             + self.blocks.iter().map(|b| b.len() * size_of::<(i8, i8)>()).sum::<usize>()
     }
 
-    fn append(&mut self, ch: [Option<&[i8]>; 2]) {
+    fn append(&mut self, ch: [Option<&[i8]>; MAX_CHANNELS]) {
         for (c, new) in ch.into_iter().enumerate() {
             let (Some(d), Some(new)) = (&mut self.ch[c], new) else { continue };
             d.extend_from_slice(new);
@@ -161,7 +162,7 @@ pub struct View {
     /// When the first sample was taken.
     pub start: f64,
     /// Converter readings of the channels that were on.
-    pub ch: [Option<Vec<i8>>; 2],
+    pub ch: [Option<Vec<i8>>; MAX_CHANNELS],
     /// For a capture: its `t0`, and whether it was triggered.
     pub capture: Option<(f64, bool)>,
 }
@@ -296,7 +297,7 @@ impl Timeline {
         if self.loaded.is_some() {
             return;
         }
-        let ch: [Option<Vec<i8>>; 2] = std::array::from_fn(|c| {
+        let ch: [Option<Vec<i8>>; MAX_CHANNELS] = std::array::from_fn(|c| {
             let d = f.unprocessed[c].as_ref().or(f.ch[c].as_ref())?;
             Some(readings(&f.settings, c, d))
         });
@@ -317,7 +318,7 @@ impl Timeline {
                     start: end,
                     dt: f.dt,
                     made: made.clone(),
-                    ch: [ch[0].as_ref().map(|_| Vec::new()), ch[1].as_ref().map(|_| Vec::new())],
+                    ch: std::array::from_fn(|c| ch[c].as_ref().map(|_| Vec::new())),
                     blocks: Default::default(),
                     capture: None,
                     joined: true,
@@ -335,12 +336,12 @@ impl Timeline {
             start,
             dt: f.dt,
             made: made.clone(),
-            ch: [ch[0].as_ref().map(|_| Vec::new()), ch[1].as_ref().map(|_| Vec::new())],
+            ch: std::array::from_fn(|c| ch[c].as_ref().map(|_| Vec::new())),
             blocks: Default::default(),
             capture: Some((f.t0, f.triggered)),
             joined: false,
         };
-        piece.append([ch[0].as_deref(), ch[1].as_deref()]);
+        piece.append(std::array::from_fn(|c| ch[c].as_deref()));
         self.broken = true;
         self.push(piece);
         if let Some(flags) = flags {
@@ -476,19 +477,20 @@ impl Timeline {
 
     /// Converter readings of `len` samples from time `start` on, across the pieces of
     /// one stretch.
-    pub fn samples(&self, start: f64, len: usize) -> [Option<Vec<i8>>; 2] {
+    pub fn samples(&self, start: f64, len: usize) -> [Option<Vec<i8>>; MAX_CHANNELS] {
         let mut i = self.first_after(start);
         // Nothing, where the first of them has left the memory meanwhile.
         let there = |p: &&Piece| p.start <= start + p.dt / 2.0;
         let Some(first) = self.pieces.get(i).filter(there) else { return Default::default() };
         let mut skip = ((start - first.start) / first.dt).round().max(0.0) as usize;
-        let mut out: [Option<Vec<i8>>; 2] = std::array::from_fn(|c| first.ch[c].as_ref().map(|_| Vec::new()));
+        let mut out: [Option<Vec<i8>>; MAX_CHANNELS] =
+            std::array::from_fn(|c| first.ch[c].as_ref().map(|_| Vec::new()));
         let mut left = len;
         while left > 0
             && let Some(p) = self.pieces.get(i)
         {
             let take = p.len().saturating_sub(skip).min(left);
-            for c in 0..2 {
+            for c in 0..MAX_CHANNELS {
                 if let (Some(out), Some(d)) = (&mut out[c], &p.ch[c]) {
                     let a = skip.min(d.len());
                     out.extend_from_slice(&d[a..(a + take).min(d.len())]);
@@ -513,11 +515,12 @@ impl Timeline {
         }
         let settings = m.made.settings;
         let raw = self.samples(m.start, m.len);
-        let mut ch: [Option<Vec<f32>>; 2] = std::array::from_fn(|c| raw[c].as_ref().map(|d| values(&settings, c, d)));
-        let mut unprocessed = [None, None];
+        let mut ch: [Option<Vec<f32>>; MAX_CHANNELS] =
+            std::array::from_fn(|c| raw[c].as_ref().map(|d| values(&settings, c, d)));
+        let mut unprocessed: [Option<Vec<f32>>; MAX_CHANNELS] = Default::default();
         match &m.average {
             Some(average) => {
-                for c in 0..2 {
+                for c in 0..MAX_CHANNELS {
                     if let Some(a) = &average[c] {
                         unprocessed[c] = ch[c].replace(values(&settings, c, a));
                     }
@@ -554,7 +557,7 @@ impl Timeline {
         settings: &Settings,
         source: SourceKind,
         corrections: &Corrections,
-        ch: [Option<&[i8]>; 2],
+        ch: [Option<&[i8]>; MAX_CHANNELS],
         lost: u64,
         now: f64,
     ) {
@@ -602,7 +605,7 @@ impl Timeline {
             start,
             dt,
             made: made.unwrap_or_else(|| self.made(settings, source, corrections)),
-            ch: [ch[0].map(|_| Vec::new()), ch[1].map(|_| Vec::new())],
+            ch: std::array::from_fn(|c| ch[c].map(|_| Vec::new())),
             blocks: Default::default(),
             capture: None,
             joined: goes_on && lost == 0,
@@ -728,7 +731,7 @@ mod tests {
 
     fn feed(t: &mut Timeline, s: &Settings, from: usize, n: usize, lost: u64, now: f64) {
         let d: Vec<i8> = (from..from + n).map(|i| (i % 100) as i8).collect();
-        t.add_stream(s, SourceKind::Demo, &Default::default(), [Some(&d), None], lost, now);
+        t.add_stream(s, SourceKind::Demo, &Default::default(), [Some(&d), None, None, None], lost, now);
     }
 
     #[test]
@@ -853,7 +856,7 @@ mod tests {
         let d: Vec<i8> = (0..200_000).map(|i| (i % 100) as i8).collect();
         // Over the end of a piece.
         for part in d.chunks(30_000) {
-            t.add_stream(&s, SourceKind::Demo, &corrections, [Some(part), None], 0, 50.0);
+            t.add_stream(&s, SourceKind::Demo, &corrections, [Some(part), None, None, None], 0, 50.0);
         }
         let mut f = frame(s, [Some(vec![0.0; 5000]), None]);
         (f.seq, f.t0, f.dt) = (7, -0.01, 1e-5);

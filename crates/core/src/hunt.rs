@@ -5,6 +5,7 @@
 //! hunt. A state machine like auto set and the sweep, so the window and the bench tests
 //! drive it the same way. Pure, tested.
 
+use crate::settings::MAX_CHANNELS;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -58,7 +59,7 @@ impl Setup {
     /// (five divisions either side of the middle): beyond that the scope cannot be
     /// asked, so a level there is left out unless it is the nearest the scope can do.
     pub fn levels_for(&self, s: &Settings) -> Vec<f64> {
-        let ch = &s.ch[s.trigger.source.min(1)];
+        let ch = &s.ch[s.trigger.source.min(MAX_CHANNELS - 1)];
         let (per_div, offset) = (ch.vdiv(), ch.offset_div);
         let (a, b) = ((-5.0 - offset) * per_div, (5.0 - offset) * per_div);
         let (lo, hi) = (a.min(b), a.max(b));

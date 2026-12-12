@@ -60,7 +60,7 @@ connection, such as `nc 127.0.0.1 5025`:
 
 | Command | |
 | --- | --- |
-| `:CHANnel<n>:DISPlay ON\|OFF` | Channel on or off |
+| `:CHANnel<n>:DISPlay ON\|OFF` | Channel on or off; `<n>` is 1 to the number of channels the scope has (four on some scopes of other makes) |
 | `:CHANnel<n>:SCALe <per div>` | The nearest range is used |
 | `:CHANnel<n>:POSition <divisions>` | Place of the 0 V line |
 | `:CHANnel<n>:COUPling DC\|AC\|GND` | |
@@ -76,7 +76,7 @@ connection, such as `nc 127.0.0.1 5025`:
 
 | Command | |
 | --- | --- |
-| `:TRIGger:SOURce CH1\|CH2\|EXTernal` | With alternate on, says whose settings the commands below change |
+| `:TRIGger:SOURce CH1\|CH2\|CH3\|CH4\|EXTernal` | With alternate on, says whose settings the commands below change |
 | `:TRIGger:ALTernate ON\|OFF` | Each channel its own trigger |
 | `:TRIGger:MODE AUTO\|NORMal\|SINGle` | |
 | `:TRIGger:TYPE EDGE\|PULSe\|SLOPe\|VIDeo` | |
@@ -104,7 +104,7 @@ connection, such as `nc 127.0.0.1 5025`:
 | `:WAVeform:FORMat ASCii\|REAL` | |
 | `:WAVeform:PREamble? [CH<n>]` | Samples, seconds between them, time of the first, unit, triggered (0 or 1) |
 | `:WAVeform:DATA? [CH<n>]` | The samples on screen: numbers with commas, or with `REAL` a definite-length block of little-endian 32-bit floats |
-| `:CAPTure:NEXT? <number>` | For [another OWNO Scope](network-instruments.md#another-computers-vds1022): the newest capture unless it is that number, as one block with both channels (empty otherwise); does not wait |
+| `:CAPTure:NEXT? <number>` | For [another OWNO Scope](network-instruments.md#another-computers-vds1022): the newest capture unless it is that number, as one block with all the channels (empty otherwise; up to 0.6.4 the block held two); does not wait |
 | `:SETup?`, `:SETup <setup>` | For the same: the scope's whole setup as one word, in volts at the input |
 
 Without a held capture, each query waits for a new capture made with the settings as

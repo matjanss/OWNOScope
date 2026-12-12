@@ -174,9 +174,9 @@ fn starts() -> Vec<Settings> {
     all
 }
 
-const CH1: Follow = Follow { ranges: [true, false], level: false };
-const BOTH: Follow = Follow { ranges: [true, true], level: false };
-const WITH_LEVEL: Follow = Follow { ranges: [true, false], level: true };
+const CH1: Follow = Follow { ranges: [true, false, false, false], level: false };
+const BOTH: Follow = Follow { ranges: [true, true, false, false], level: false };
+const WITH_LEVEL: Follow = Follow { ranges: [true, false, false, false], level: true };
 
 /// Collects what is wrong, so that one run of a scenario says all of it.
 #[derive(Default)]

@@ -4,6 +4,7 @@
 
 use super::engine::Engine;
 use super::*;
+use crate::settings::MAX_CHANNELS;
 use ownoscope_instruments::scope::{Acquisition, Capabilities, Event, Scope};
 
 /// Samples kept for making what the screen shows.
@@ -34,11 +35,11 @@ struct Key {
 pub(super) struct Live {
     key: Key,
     /// The newest converter readings.
-    ring: [Vec<i8>; 2],
+    ring: [Vec<i8>; MAX_CHANNELS],
     /// Samples counted since the beginning, missing ones too; the ring ends here.
     end: u64,
     /// The frequencies of the scope's hardware counter, from the newest blocks.
-    hw_freq: [Option<f64>; 2],
+    hw_freq: [Option<f64>; MAX_CHANNELS],
     /// The trigger and its place on screen that the following was set up for.
     watching: Option<(TriggerSettings, f64)>,
     /// First sample a trigger may be at.
@@ -57,7 +58,7 @@ impl Live {
             key,
             ring: Default::default(),
             end: 0,
-            hw_freq: [None, None],
+            hw_freq: Default::default(),
             watching: None,
             armed: 0,
             held: false,
@@ -71,7 +72,7 @@ impl Live {
     }
 
     /// Take `lost` missing samples and then these.
-    fn add(&mut self, ch: [Option<&[i8]>; 2], lost: u64) {
+    fn add(&mut self, ch: [Option<&[i8]>; MAX_CHANNELS], lost: u64) {
         if lost > 0 {
             self.ring.iter_mut().for_each(Vec::clear);
             self.end += lost;
@@ -86,7 +87,7 @@ impl Live {
     }
 
     /// Samples `from..to` of the ring, as values.
-    fn values(&self, s: &Settings, from: usize, to: usize) -> [Option<Vec<f32>>; 2] {
+    fn values(&self, s: &Settings, from: usize, to: usize) -> [Option<Vec<f32>>; MAX_CHANNELS] {
         std::array::from_fn(|c| {
             let d = &self.ring[c];
             (!d.is_empty()).then(|| to_values(s, c, &d[from.min(d.len())..to.min(d.len())]))
@@ -127,10 +128,10 @@ impl Engine {
         // Samples the scope missed lie between the end of the last chunk and this one.
         let lost = chunk.start().saturating_sub(live.end);
         let ch = engine::counts(&chunk.channels);
-        let new = [ch[0].as_deref(), ch[1].as_deref()];
+        let new: [Option<&[i8]>; MAX_CHANNELS] = std::array::from_fn(|c| ch[c].as_deref());
         live.add(new, lost);
         if self.shared.charge_on.load(Ordering::Relaxed) {
-            let values: [Option<Vec<f32>>; 2] = std::array::from_fn(|c| new[c].map(|d| to_values(s, c, d)));
+            let values: [Option<Vec<f32>>; MAX_CHANNELS] = std::array::from_fn(|c| new[c].map(|d| to_values(s, c, d)));
             let values = values.each_ref().map(Option::as_deref);
             self.shared.charge.lock().unwrap().add_stream(s, source, values, lost, self.clock.unix());
         }
@@ -203,7 +204,7 @@ impl Engine {
         let mut found = None;
         if full && !forcing && lowest <= highest {
             let mut values = live.values(s, 0, have);
-            filter(s, &corrections, dt, &mut values, &mut [None, None]);
+            filter(s, &corrections, dt, &mut values, &mut Default::default());
             if let Some(d) = &values[t.source] {
                 let mut places = trigger_places(d, s, dt)
                     .into_iter()
@@ -253,10 +254,10 @@ impl Engine {
     }
 
     /// The newest samples as a moving trace, the last at the right edge.
-    fn moving(&mut self, s: &Settings, mut ch: [Option<Vec<f32>>; 2], source: SourceKind) -> Option<Frame> {
+    fn moving(&mut self, s: &Settings, mut ch: [Option<Vec<f32>>; MAX_CHANNELS], source: SourceKind) -> Option<Frame> {
         let len = ch.iter().flatten().map(Vec::len).max().filter(|&n| n >= 2)?;
         let dt = 1.0 / s.sample_rate();
-        let mut unprocessed = [None, None];
+        let mut unprocessed = Default::default();
         let corrections = self.shared.corrections.lock().unwrap().clone();
         filter(s, &corrections, dt, &mut ch, &mut unprocessed);
         self.seq += 1;
@@ -264,7 +265,7 @@ impl Engine {
             dt,
             t0: s.t_right() - (len - 1) as f64 * dt,
             ch,
-            hw_freq: [None, None],
+            hw_freq: Default::default(),
             triggered: false,
             rolling: true,
             source,
@@ -272,7 +273,7 @@ impl Engine {
             time: self.clock.unix(),
             settings: *s,
             unprocessed,
-            overload: [false; 2],
+            overload: [false; MAX_CHANNELS],
         })
     }
 }

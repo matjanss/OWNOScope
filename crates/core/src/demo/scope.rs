@@ -60,6 +60,10 @@ impl DemoScope {
         // The rest stays the VDS1022's, whose place this takes while it is unplugged:
         // its settings are to come through that unchanged, and the window as it was.
         capabilities.counter = false;
+        // For trying the window with more inputs than the VDS1022 has.
+        if let Some(n) = std::env::var("OWNOSCOPE_DEMO_CHANNELS").ok().and_then(|n| n.parse::<usize>().ok()) {
+            capabilities.channels = n.clamp(1, ownoscope_instruments::scope::MAX_CHANNELS);
+        }
         DemoScope {
             demo: Demo::new(),
             scene,
@@ -123,7 +127,7 @@ impl DemoScope {
             sample_rate: rate,
             trigger_at,
             triggered: None,
-            frequency: vec![None; 2],
+            frequency: vec![None; self.capabilities.channels],
         })
     }
 
@@ -153,7 +157,12 @@ impl DemoScope {
     }
 
     fn chunk(&self, volts: &Volts, end: u64) -> Event {
-        Event::Chunk(Chunk { channels: self.samples(volts), sample_rate: self.rate(), end, frequency: vec![None; 2] })
+        Event::Chunk(Chunk {
+            channels: self.samples(volts),
+            sample_rate: self.rate(),
+            end,
+            frequency: vec![None; self.capabilities.channels],
+        })
     }
 }
 

@@ -1,6 +1,7 @@
 //! Software processing of captures before they are shown: low-pass filter and
 //! averaging.
 
+use crate::settings::MAX_CHANNELS;
 use std::collections::VecDeque;
 
 /// Low-pass filter without phase shift: one first-order filter run forwards and
@@ -185,8 +186,8 @@ pub fn slide(d: &[f32], by: f64) -> Vec<f32> {
 /// Mean of the last captures, which must already be aligned on the trigger.
 #[derive(Default)]
 pub struct Averager {
-    window: VecDeque<[Option<Vec<f32>>; 2]>,
-    sum: [Vec<f64>; 2],
+    window: VecDeque<[Option<Vec<f32>>; MAX_CHANNELS]>,
+    sum: [Vec<f64>; MAX_CHANNELS],
 }
 
 impl Averager {
@@ -205,12 +206,14 @@ impl Averager {
     }
 
     /// Add a capture and return the mean of up to `count` of them.
-    pub fn add(&mut self, ch: [Option<Vec<f32>>; 2], count: usize) -> [Option<Vec<f32>>; 2] {
-        let shape = |c: &[Option<Vec<f32>>; 2]| [c[0].as_ref().map(Vec::len), c[1].as_ref().map(Vec::len)];
+    pub fn add(&mut self, ch: [Option<Vec<f32>>; MAX_CHANNELS], count: usize) -> [Option<Vec<f32>>; MAX_CHANNELS] {
+        let shape = |c: &[Option<Vec<f32>>; MAX_CHANNELS]| {
+            std::array::from_fn::<_, MAX_CHANNELS, _>(|i| c[i].as_ref().map(Vec::len))
+        };
         if self.window.back().is_some_and(|old| shape(old) != shape(&ch)) {
             self.reset();
         }
-        for c in 0..2 {
+        for c in 0..MAX_CHANNELS {
             if let Some(d) = &ch[c] {
                 self.sum[c].resize(d.len(), 0.0);
                 self.sum[c].iter_mut().zip(d).for_each(|(s, &x)| *s += x as f64);
@@ -219,14 +222,14 @@ impl Averager {
         self.window.push_back(ch);
         while self.window.len() > count.max(1) {
             let old = self.window.pop_front().unwrap_or_default();
-            for c in 0..2 {
+            for c in 0..MAX_CHANNELS {
                 if let Some(d) = &old[c] {
                     self.sum[c].iter_mut().zip(d).for_each(|(s, &x)| *s -= x as f64);
                 }
             }
         }
         let n = self.window.len() as f64;
-        let newest = self.window.back().map(shape).unwrap_or_default();
+        let newest: [Option<usize>; MAX_CHANNELS] = self.window.back().map(shape).unwrap_or_default();
         std::array::from_fn(|c| newest[c].map(|_| self.sum[c].iter().map(|&s| (s / n) as f32).collect()))
     }
 }
@@ -396,11 +399,11 @@ mod tests {
     #[test]
     fn average_uses_a_sliding_window() {
         let mut a = Averager::default();
-        let one = |v: f32| [Some(vec![v; 3]), None];
+        let one = |v: f32| [Some(vec![v; 3]), None, None, None];
         assert_eq!(a.add(one(1.0), 2)[0], Some(vec![1.0; 3]));
         assert_eq!(a.add(one(3.0), 2)[0], Some(vec![2.0; 3]));
         assert_eq!(a.add(one(5.0), 2)[0], Some(vec![4.0; 3]));
         // A different record length starts over.
-        assert_eq!(a.add([Some(vec![7.0; 2]), None], 2)[0], Some(vec![7.0; 2]));
+        assert_eq!(a.add([Some(vec![7.0; 2]), None, None, None], 2)[0], Some(vec![7.0; 2]));
     }
 }

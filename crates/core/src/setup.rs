@@ -77,14 +77,14 @@ pub fn setup(s: &Settings) -> Setup {
         TrigMode::Single => Sweep::Single,
     };
     let on = if s.alternating() {
-        TriggerOn::Alternate((0..s.ch.len()).map(|c| condition(&s.triggering_on(c))).collect())
+        TriggerOn::Alternate((0..s.channels()).map(|c| condition(&s.triggering_on(c))).collect())
     } else if t.external {
         TriggerOn::External { slope: slope(t.slope), holdoff: t.holdoff }
     } else {
         TriggerOn::Channel { channel: t.source, condition: condition(s) }
     };
     Setup {
-        channels: s.ch.iter().map(channel).collect(),
+        channels: s.ch.iter().take(s.channels()).map(channel).collect(),
         time_per_div: s.tdiv(),
         sample_rate: s.sample_rate(),
         trigger_at: s.hpos,
@@ -160,7 +160,7 @@ pub fn take(s: &mut Settings, got: &Setup) {
                 _ => vec![None; want.len()],
             };
             (s.trigger.alternate, s.trigger.external) = (true, false);
-            for (c, (want, now)) in want.iter().zip(now).enumerate().take(s.ch.len()) {
+            for (c, (want, now)) in want.iter().zip(now).enumerate().take(s.channels()) {
                 let ch = s.ch[c];
                 s.edit_trigger_of(c, |t| take_condition(t, &ch, now, want));
             }
@@ -174,7 +174,7 @@ pub fn take(s: &mut Settings, got: &Setup) {
                 s.trigger.alternate = false;
             }
             s.trigger.external = false;
-            let c = (*channel).min(s.ch.len() - 1);
+            let c = (*channel).min(s.channels() - 1);
             let now = match now {
                 TriggerOn::Channel { channel, condition } if *channel == c => Some(condition),
                 _ => None,

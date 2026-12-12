@@ -3,6 +3,26 @@
 Finished runs and items, moved here from [TODO.md](TODO.md), which explains the tags.
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 
+## Runs 78 and 79: more than two channels (2026-12-12, branch `run-78`)
+Asked by the user: do both, choose what is recommended, release 0.6.5 after.
+`MAX_CHANNELS` (4, in `ownoscope-instruments`) gives room; the scope's `Capabilities`
+say how many are in use (`Settings::channels()`, `Limits::channels()`).
+- [x] Core: `Settings::ch`, `Frame`, timeline, live reading, persistence, averaging,
+      filters (a thread for each long channel), analysis, auto set (crosstalk from the
+      biggest other channel), auto range, self-test, search, export, files; saved settings,
+      captures and setups of two channels still read (`settings::read_list`, `padded`);
+      recorded commands and sessions unchanged
+- [x] Instruments: the mock scope with four inputs (`MockDriver::four_channels`), channel
+      count of Siglent, Rigol and Hameg from the model number; the OWNO server's block holds
+      any number of channels, the old two-channel one still parses
+- [x] Window: channel cards two to a row, four colours (light and dark), panes for each
+      channel and the math beside any of them, readings, persistence and phosphor per
+      channel, trigger source row, keys 3 and 4, spectrum and other views' source pickers,
+      translations
+- [x] SCPI server `:CHANnel3` and up, channel names checked against the scope's count; the
+      command line and the report go by the channels there are
+- [x] `OWNOSCOPE_DEMO_CHANNELS=4`: the demo with four inputs, for pictures and for trying
+
 ## Run 77: lists and controls from the scope (2026-12-12, branch `run-77`)
 Agreed with the user before it: whole features a scope lacks are hidden, single choices
 greyed with the reason; another scope gets the nearest it has; our own auto set

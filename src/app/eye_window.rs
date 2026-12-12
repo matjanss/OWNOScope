@@ -5,6 +5,7 @@ use super::tool_window::contents;
 use super::*;
 use crate::eye::{COLS, Eye, ROWS};
 use crate::lang::tr;
+use crate::settings::MAX_CHANNELS;
 use crate::spectrogram::Scheme;
 
 #[derive(Default)]
@@ -35,7 +36,7 @@ impl OscApp {
         let Some(newest) = self.frame.clone() else { return };
         let v = &mut self.eye;
         let rate = (v.typed && v.rate > 0.0).then_some(v.rate);
-        let c = v.channel.min(1);
+        let c = v.channel.min(MAX_CHANNELS - 1);
         let with = (analysis::comparable(&newest), c, rate.map(f64::to_bits));
         if v.made_with.as_ref() != Some(&with) {
             v.made_with = Some(with);
@@ -105,7 +106,7 @@ impl OscApp {
                 ui.label(tr("Collects bits from a serial data signal. Show some tens of bits on the screen."));
                 return;
             }
-            let c = v.channel.min(1);
+            let c = v.channel.min(MAX_CHANNELS - 1);
             let unit = self.s.settings.ch[c].unit();
             let e = &v.eye;
             let or_dash = |v: Option<f64>, unit: &str| fmt_steady(v.unwrap_or(f64::NAN), unit);
