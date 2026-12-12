@@ -34,9 +34,11 @@ it.
 says so, the log of the program trying to use it. The older Siglents (SDS1000CML+, CNL+,
 DL+, CFL and the first SDS2000) have no driver: their screens and waveforms differ.
 
-What the drivers do: CH1 and CH2, DC, AC and ground coupling, the edge trigger, Auto,
-Normal, Single and Force. Not yet: CH3 and CH4, other triggers, holdoff, peak detect,
-roll mode, recording, and changes made on the scope's own panel.
+What the drivers do: all the scope's channels (four on a model whose number ends in 4,
+such as the SDS1104X-E, the DS1104Z and the HMO3054; two otherwise), DC, AC and ground
+coupling, the edge trigger, Auto, Normal, Single and Force. **CH3 and CH4 have not been
+tried on a real scope.** Not yet: other triggers, holdoff, peak detect, roll mode,
+recording, and changes made on the scope's own panel.
 
 Volts per division, timebases and the reach of the position are the scope's own:
 

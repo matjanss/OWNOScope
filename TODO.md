@@ -108,8 +108,7 @@ Done (2026-12-11, [DONE.md](DONE.md)), version 0.6.5. Facts for later runs are i
 CLAUDE.md, "What the Siglent logs show". The guides used (Siglent EN02E, EN11D, EN11G,
 Rigol's) are in `~/.cache/ownoscope-manuals/`, the testers' logs in
 `~/Downloads/scpi logs/` (`scpi-log-0.txt` is the Rigol's).
-- [ ] Publish 0.6.5 as a pre-release **at the user's word, runs 76 and 77 being done** (user,
-      2026-12-12): tag `v0.6.5`, then the notes in
+- [x] Publish 0.6.5 as a pre-release (the user's word, 2026-12-12: after runs 78 and 79): tag `v0.6.5`, then the notes in
       [packaging/notes-0.6.5.md](packaging/notes-0.6.5.md), which each run until then
       adds to; remove that file afterwards
 - [x] `scope-info.ps1` version 3 run against a pretend SDS1104X-E and SDS2504X Plus
@@ -143,15 +142,15 @@ owner, and a line in `docs/about.md` saying who tried what.
 ### The rest of phase 7: runs 78 to 80
 The interface and the core adapting to what a scope has.
 
-#### Run 78: more than two channels, core and instruments
-- [ ] As many channels as `Capabilities` says (four first) in settings, setups, frames,
-      the engine, stores, analysis, trigger, math, decoders and files; saved settings and
-      captures of two channels still read; the recorded command lists and sessions
-      unchanged
-
-#### Run 79: more than two channels, window and other front ends
-- [ ] Inspector, screen, split panes, readings, colours, views, SCPI server, MCP,
-      command line, exports and report; translations; pictures of the window
+#### Runs 78 and 79: more than two channels
+Done (2026-12-12, [DONE.md](DONE.md)), version 0.6.5. What stays on CH1 and CH2 is open
+below.
+- [ ] Decoders, logic and pattern triggers (`Decoding::channels`, `Condition::pattern`,
+      `logic: [Threshold; 2]`), the math trace (`MathOp`, `Formula` sources), XY, Bode, the
+      logger (`units: [String; 3]`) and the mask test on CH3 and CH4
+- [ ] Alternate trigger on any two channels (`Settings::alternating`), volts/div keys for
+      CH3 and CH4
+- [ ] CH3 and CH4 on a real scope (Siglent, Rigol, Hameg): nothing of them tried
 
 #### Run 80: deep records and finer converters
 - [ ] Fetching more than a screen's worth, where wanted, and how long it may take
