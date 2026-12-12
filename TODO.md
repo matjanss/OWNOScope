@@ -106,6 +106,12 @@ logged. A command without an answer is not repeated.
         kept so that it can be put back; a `--restore` mode puts back everything
         from the log
       - a level, not the whole table, runs at a time
+- [~] **Session 0 started 2026-12-13** (`tools/survey/survey.py HOST:PORT ask '…'`, logs in
+      `tools/survey/logs/`, not committed). Scope answers: `*IDN?` = `Siglent Technologies,SDS1104X-E,<serial>,8.1.6.1.35R2`
+      in 8 ms (raw socket, line feed ends the answer, no stray bytes); `*OPC?` = `1`;
+      `CHDR?` = `CHDR SHORT`; **`COMM_HEADER?` (the manual's long form) got no answer in 5 s**,
+      and the scope answered `*IDN?` normally afterwards on a new connection. Still to do:
+      the simplest settings, then the command table and the script's table-driven levels
 - [ ] **Session 0 (run by me, through `survey.py ask`, from the manual's list only):** the
       framing, line ends and headers as they are (`COMM_HEADER?` and what it changes
       only after reading it), the answers of `*IDN?`, `*OPC?` (the manual says it holds the
