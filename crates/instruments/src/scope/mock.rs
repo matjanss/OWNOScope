@@ -99,6 +99,16 @@ pub struct MockDriver {
     pub panel: Panel,
 }
 
+impl MockDriver {
+    /// A mock scope of four inputs: the two waves of the default and two more.
+    pub fn four_channels() -> MockDriver {
+        let mut driver = MockDriver::default();
+        driver.waves.push(Wave { frequency: 2e3, amplitude: 0.5, dc: 0.0 });
+        driver.waves.push(Wave { frequency: 5e3, amplitude: 0.1, dc: -0.3 });
+        driver
+    }
+}
+
 impl Default for MockDriver {
     fn default() -> Self {
         MockDriver {
@@ -157,7 +167,13 @@ impl Driver for MockDriver {
 /// What the mock scope can do: the mock SCPI scope's lists (`mock_scpi`), with roll
 /// mode and streaming.
 pub fn capabilities() -> Capabilities {
+    capabilities_of(2)
+}
+
+/// `capabilities` with `channels` inputs.
+pub fn capabilities_of(channels: usize) -> Capabilities {
     Capabilities {
+        channels,
         time_per_div: one_two_five(1e-9, 10.0),
         multi_port: true,
         roll: Some(Roll { below: 10e3 }),
@@ -169,9 +185,14 @@ pub fn capabilities() -> Capabilities {
 /// A setup the mock scope takes as it is: both channels on at 0.5 V/div, 1 MS/s, an
 /// edge trigger on CH1 at 0 V in the middle of the record.
 pub fn default_setup() -> Setup {
+    setup_of(2)
+}
+
+/// `default_setup` of a scope with `channels` inputs.
+pub fn setup_of(channels: usize) -> Setup {
     let channel = super::setup::Channel { on: true, coupling: Coupling::DC, volts_per_div: 0.5, offset: 0.0 };
     Setup {
-        channels: vec![channel; 2],
+        channels: vec![channel; channels],
         time_per_div: 100e-6,
         sample_rate: 1e6,
         trigger_at: 0.5,
@@ -208,6 +229,7 @@ pub struct MockScope {
 impl MockScope {
     pub(crate) fn new(waves: Vec<Wave>, panel: Panel, clock: Arc<dyn Clock>) -> MockScope {
         let now = clock.now();
+        let inputs = waves.len().max(2);
         MockScope {
             identity: Identity {
                 maker: "OWNO".into(),
@@ -216,8 +238,8 @@ impl MockScope {
                 firmware: "1.0".into(),
                 hardware: String::new(),
             },
-            capabilities: capabilities(),
-            setup: default_setup(),
+            capabilities: capabilities_of(inputs),
+            setup: setup_of(inputs),
             waves,
             panel,
             clock,

@@ -975,13 +975,17 @@ mod tests {
 
     /// The capture thread with the mock scope open: a 1 kHz sine of 1 V on CH1.
     fn with_mock(s: Settings) -> (Arc<Shared>, Runner) {
+        with_driver(s, MockDriver::default())
+    }
+
+    fn with_driver(s: Settings, driver: MockDriver) -> (Arc<Shared>, Runner) {
         let clock = Stepping::new(0.0);
         let shared = Shared::new(Settings { source: SourcePref::Scope, ..s }, None);
         let mut r = Runner::with_clock(shared.clone(), clock.clone());
-        let driver = MockDriver::default();
         let found = driver.scan(&Scan::default()).remove(0);
         let env = Env { log: Box::new(|_| {}), store: Box::new(MemoryStore::default()), clock };
         let Opening::Ready(scope) = driver.open(found, env).unwrap() else { panic!("the mock scope is ready") };
+        shared.on_scope(scope.capabilities());
         r.session.scope = Some(scope);
         (shared, r)
     }
@@ -1000,6 +1004,27 @@ mod tests {
 
     fn latest(shared: &Shared) -> Option<Arc<Frame>> {
         shared.latest.lock().unwrap().clone()
+    }
+
+    #[test]
+    fn four_channels_are_captured_and_shown_each_by_its_own_settings() {
+        let mut s = settings(200e-6, TrigMode::Auto);
+        s.ch.iter_mut().for_each(|c| c.on = true);
+        let (shared, mut r) = with_driver(s, MockDriver::four_channels());
+        steps(&mut r, 20);
+        let f = latest(&shared).expect("a capture");
+        assert_eq!(f.settings.channels(), 4);
+        let peak = |c: usize| f.ch[c].as_ref().unwrap_or_else(|| panic!("CH{} has no samples", c + 1)).iter().fold(0.0f32, |m, v| m.max(v.abs()));
+        // Their own amplitudes: 1 V, 0.7 V (0.2 on 0.5), 0.5 V and 0.4 V (0.1 on 0.3).
+        for (c, want) in [1.0, 0.7, 0.5, 0.4].into_iter().enumerate() {
+            assert!((f64::from(peak(c)) - want).abs() < 0.08, "CH{}: {} V", c + 1, peak(c));
+        }
+        // One of them off: no samples, and the others as before.
+        shared.settings.lock().unwrap().ch[2].on = false;
+        shared.generation.fetch_add(1, Ordering::Release);
+        steps(&mut r, 20);
+        let f = latest(&shared).unwrap();
+        assert!(f.ch[2].is_none() && f.ch[3].is_some() && f.ch[0].is_some());
     }
 
     #[test]
