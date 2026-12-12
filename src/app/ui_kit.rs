@@ -146,18 +146,6 @@ pub(super) fn segmented_hints<T: PartialEq + Copy>(
     segmented_in(ui, pal, value, options, hints, &[], false)
 }
 
-/// `segmented_wide` where `offered` says which choices can be taken: the others are
-/// greyed.
-pub(super) fn segmented_wide_offered<T: PartialEq + Copy>(
-    ui: &mut Ui,
-    pal: &Palette,
-    value: &mut T,
-    options: &[(T, RichText)],
-    offered: &[bool],
-) -> bool {
-    segmented_in(ui, pal, value, options, &[], offered, true)
-}
-
 /// Like `segmented`, over the whole width, the choices equally wide.
 pub(super) fn segmented_wide<T: PartialEq + Copy>(
     ui: &mut Ui,
@@ -168,15 +156,17 @@ pub(super) fn segmented_wide<T: PartialEq + Copy>(
     segmented_in(ui, pal, value, options, &[], &[], true)
 }
 
-/// `segmented_wide` with a tooltip for each choice.
-pub(super) fn segmented_wide_hints<T: PartialEq + Copy>(
+/// `segmented_wide` with a tooltip for each choice (an empty one for none), where
+/// `offered` says which can be taken: the others are greyed, and their tooltip says why.
+pub(super) fn segmented_wide_offered<T: PartialEq + Copy>(
     ui: &mut Ui,
     pal: &Palette,
     value: &mut T,
     options: &[(T, RichText)],
     hints: &[&str],
+    offered: &[bool],
 ) -> bool {
-    segmented_in(ui, pal, value, options, hints, &[], true)
+    segmented_in(ui, pal, value, options, hints, offered, true)
 }
 
 fn segmented_in<T: PartialEq + Copy>(
@@ -224,7 +214,7 @@ fn segmented_in<T: PartialEq + Copy>(
                         .min_size(vec2(each, HEIGHT - 8.0));
                     let mut response = ui.add_enabled(there, button);
                     if let Some(hint) = hints.get(i).filter(|h| !h.is_empty()) {
-                        response = response.on_hover_text(*hint);
+                        response = response.on_hover_text(*hint).on_disabled_hover_text(*hint);
                     }
                     if response.clicked() && !chosen {
                         *value = *v;

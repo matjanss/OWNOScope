@@ -64,7 +64,7 @@ impl SoundScope {
         capabilities.trigger.kinds.retain(|k| k.kind != ownoscope_instruments::scope::setup::TriggerKind::Video);
         capabilities.trigger.kinds.iter_mut().for_each(|k| k.trusted = false);
         (capabilities.trigger.external, capabilities.counter) = (false, false);
-        (capabilities.calibration, capabilities.multi_port) = (false, false);
+        (capabilities.calibration, capabilities.firmware, capabilities.multi_port) = (false, false, false);
         capabilities.trigger.video_channels.clear();
         (capabilities.peak_detect, capabilities.streaming) = (false, None);
         let next = clock.now();

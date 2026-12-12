@@ -41,6 +41,7 @@ pub fn capabilities() -> Capabilities {
         streaming: None,
         counter: false,
         calibration: false,
+        firmware: false,
         multi_port: false,
         ..crate::owon_vds::device::capabilities(3)
     }

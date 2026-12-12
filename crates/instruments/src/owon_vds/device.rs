@@ -194,6 +194,7 @@ pub fn capabilities(fpga_gen: u32) -> Capabilities {
         streaming: Some(Streaming { up_to: stream::MOST_RATE }),
         counter: true,
         calibration: true,
+        firmware: true,
         multi_port: true,
     }
 }

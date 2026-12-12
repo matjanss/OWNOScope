@@ -92,6 +92,7 @@ impl OscApp {
         let record = self.core().record();
         let rate = self.s.settings.sample_rate();
         let running = self.s.settings.running && self.opened.is_none();
+        let streams = self.st().limits.streaming.is_some();
         let (mut tape, mut end_tape) = (false, false);
         let (mut start, mut stop, mut save) = (None, false, None);
         contents(ui, |ui| {
@@ -103,13 +104,15 @@ impl OscApp {
                         end_tape = ui.button(tr("■ Stop recording")).clicked();
                     }
                     _ => {
-                        let fits = running && rate <= stream::MOST_RATE;
+                        let fits = running && streams && rate <= stream::MOST_RATE;
                         tape = ui
                             .add_enabled(fits, egui::Button::new(tr("● Record to a file…")))
                             .on_hover_text(tr("CSV, or a WAV file of 32-bit numbers if the name ends in .wav"))
                             .clicked();
                         if fits {
                             ui.label(format!("at {}", fmt_si(rate, "S/s")));
+                        } else if !streams {
+                            ui.label(controls::no_stream());
                         } else if running {
                             ui.label(tr("Choose 5 ms/div or slower."));
                         } else {

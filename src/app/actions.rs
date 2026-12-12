@@ -85,12 +85,23 @@ impl OscApp {
     /// Move ranges and trigger level after the signal on screen.
     pub(super) fn follow_signal(&mut self) {
         let follow = Follow { ranges: self.s.auto_range, level: self.s.auto_level };
-        if self.follow_paused() {
+        if self.follow_paused() || !follow.any() {
             self.follow.rest(follow);
+            self.pace = Default::default();
             return;
         }
         let now = self.started.elapsed();
         let Some(f) = &self.frame else { return };
+        // The level alone may take its time.
+        let slow = self.pace.frame(f, now).filter(|_| follow.ranges != [false; 2]);
+        if let Some(rate) = slow {
+            self.s.auto_range = [false; 2];
+            self.pace = Default::default();
+            let text = tr("Auto range switched off: this scope hands over only {} captures a second, too few to \
+                           follow a signal.");
+            self.message = Some(fill(text, &[&format!("{rate:.1}")]));
+            return;
+        }
         self.followed = Instant::now();
         // A level the user is holding stays where it is held.
         if self.drag.is_some() {

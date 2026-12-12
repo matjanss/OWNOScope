@@ -118,7 +118,9 @@ impl OscApp {
             match d {
                 Drag::Offset(c) => {
                     let pane = &panes[panes::of_channel(&panes, c)];
-                    st.ch[c].offset_div = tenth(((pane.plot.center().y - p.y) / pane.div_h()) as f64).clamp(-4.0, 4.0);
+                    let reach = st.limits.position(st.ch[c].volts_per_div);
+                    st.ch[c].offset_div =
+                        tenth(((pane.plot.center().y - p.y) / pane.div_h()) as f64).clamp(-reach, reach);
                 }
                 Drag::TrigLevel => st.trigger.level = level(ts),
                 Drag::TrigLevel2 => st.trigger.level2 = level(ts),

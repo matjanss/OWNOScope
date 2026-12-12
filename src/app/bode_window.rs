@@ -341,6 +341,7 @@ impl OscApp {
         let pal = self.ui_pal();
         let column = ui_kit::column(ui, &popup_words());
         let sweeping = self.bode.running.is_some();
+        let external = self.st().limits.trigger.external;
         let setup = &mut self.s.bode;
         ui.add_enabled_ui(!sweeping, |ui| {
             ui_kit::line(ui, pal, column, tr("Points per decade"), |ui| {
@@ -358,7 +359,7 @@ impl OscApp {
                     });
                 }
                 Source::Sweep => {
-                    generator_rows(ui, pal, column, setup);
+                    generator_rows(ui, pal, column, setup, external);
                     ui_kit::line(ui, pal, column, tr("From"), |ui| {
                         ui_kit::value_box(ui, 80.0, frequency_field(&mut setup.from));
                     });
@@ -605,7 +606,7 @@ fn popup_words() -> [&'static str; 8] {
 }
 
 /// Which generator the sweep sets, and where it is.
-fn generator_rows(ui: &mut Ui, pal: &theme::Palette, column: f32, setup: &mut BodeSetup) {
+fn generator_rows(ui: &mut Ui, pal: &theme::Palette, column: f32, setup: &mut BodeSetup, external: bool) {
     ui_kit::line(ui, pal, column, tr("Generator"), |ui| {
         let mut kind = setup.generator;
         let name = |k: &Kind| tr(k.label()).to_string();
@@ -625,10 +626,12 @@ fn generator_rows(ui: &mut Ui, pal: &theme::Palette, column: f32, setup: &mut Bo
         let edit = egui::TextEdit::singleline(&mut setup.port).desired_width(width).hint_text(tr(hint));
         ui.add(edit).on_hover_text(tr(help));
     });
-    ui_kit::toggle_row(ui, pal, &mut setup.sync, tr("Capture on its sync")).on_hover_text(tr(
-        "Wire the generator's sync output (3.3 or 5 V logic) to the scope's multi port: each capture then \
-         starts on it. Not yet tried with a sync signal",
-    ));
+    if external {
+        ui_kit::toggle_row(ui, pal, &mut setup.sync, tr("Capture on its sync")).on_hover_text(tr(
+            "Wire the generator's sync output (3.3 or 5 V logic) to the scope's multi port: each capture then \
+             starts on it. Not yet tried with a sync signal",
+        ));
+    }
     if setup.generator == Kind::TestGenerator {
         ui_kit::toggle_row(ui, pal, &mut setup.both, tr("Self-test on both outputs")).on_hover_text(tr(
             "The test generator drives its second output like the first: with that one on CH2 the sweep \

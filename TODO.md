@@ -146,7 +146,7 @@ The interface and the core adapting to what a scope has.
 - [x] Volts per division, timebases, record length and offset limits from
       `Capabilities` instead of the fixed lists (`VDIV`, `TDIV` in
       `crates/core/src/settings.rs`); saved settings of one scope taken sensibly to another
-- [ ] Controls greyed or hidden by capability (gapless streaming, roll, peak detect,
+- [x] Controls greyed or hidden by capability (gapless streaming, roll, peak detect,
       multi port, calibration, firmware, trigger kinds); auto set and auto ranging with
       the scope's own lists, switched off where the capture rate cannot carry them
 

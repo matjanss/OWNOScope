@@ -833,6 +833,9 @@ impl OscApp {
             self.set_keeping(keep);
         }
         ui.label(RichText::new(keep.explained()).weak());
+        if keep == Keep::Everything && self.st().limits.streaming.is_none() {
+            ui.label(fill(tr("{} Only its captures are kept."), &[&controls::no_stream()]));
+        }
         ui.add_space(6.0);
         ui_kit::line(ui, pal, 0.0, tr("Memory"), |ui| {
             let name = |&mb: &usize| if mb < 1024 { format!("{mb} MB") } else { format!("{} GB", mb / 1024) };

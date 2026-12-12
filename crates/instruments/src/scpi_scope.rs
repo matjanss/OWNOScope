@@ -386,6 +386,7 @@ fn base_capabilities(has: Lists) -> Capabilities {
         streaming: None,
         counter: false,
         calibration: false,
+        firmware: false,
         multi_port: false,
     }
 }

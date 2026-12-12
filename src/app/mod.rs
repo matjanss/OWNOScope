@@ -735,6 +735,8 @@ pub struct OscApp {
     /// The Software tab of the Trigger card is open.
     trigger_soft: bool,
     follow: crate::autorange::AutoRange,
+    /// How fast the captures it goes by come.
+    pace: crate::autorange::Pace,
     /// The settings as last seen, to tell what the operator has changed since.
     ours: Option<Settings>,
     /// The remote control port as asked for, and how opening it went.
@@ -1074,6 +1076,7 @@ impl OscApp {
             show_search: false,
             trigger_soft: false,
             follow: Default::default(),
+            pace: Default::default(),
             ours: None,
             server: None,
             followed: Instant::now(),
@@ -3656,6 +3659,41 @@ mod tests {
             let n = self.at(words).iter().position(|r| r.center().x > 1000.0);
             self.click_nth(app, words, n.unwrap_or(0));
         }
+    }
+
+    /// What a scope has not got is greyed, or not there at all; and one that is too slow
+    /// for it has auto range switched off.
+    #[test]
+    fn controls_go_by_what_the_scope_has() {
+        use ownoscope_instruments::mock_scpi::server;
+        let options = server::Options { delay: std::time::Duration::from_millis(80), ..Default::default() };
+        let mock = server::MockScpiScope::start(options).unwrap();
+        let ctx = egui::Context::default();
+        let mut s = Saved::default();
+        s.settings.source = SourcePref::parse(&format!("scpi:tcp:127.0.0.1:{}", mock.tcp)).unwrap();
+        (s.parts.inspector, s.auto_range) = (true, [true, true]);
+        let mut app = OscApp::build(&ctx, s, None);
+        draw_until(&mut app, &ctx, "a capture", |a| a.frame.is_some());
+        let mut ui = Clicker::new(ctx.clone());
+        for _ in 0..3 {
+            ui.frame(&mut app, Vec::new());
+        }
+        // The mock has pulses, an external input called just that, and no more.
+        for word in ["GND", "Slope", "Video", "Alternate", "Pulse", "Ext"] {
+            ui.click_lowest(&mut app, word);
+        }
+        let st = *app.st();
+        assert_eq!((st.ch[0].coupling, st.ch[1].coupling), (Coupling::DC, Coupling::DC));
+        assert_eq!((st.trigger.kind, st.trigger.alternate, st.trigger.external), (TrigKind::Pulse, false, true));
+        assert!(ui.at("Ext/Multi").is_empty());
+        ui.click_nth(&mut app, "More settings", 2);
+        assert!(!ui.at("Holdoff").is_empty() && ui.at("Multi port").is_empty());
+        ui.click_nth(&mut app, "Timebase", 0);
+        ui.click_nth(&mut app, "Tools\u{e136}", 0);
+        assert!(!ui.at("Self-test").is_empty() && ui.at("Calibration").is_empty());
+        draw_until(&mut app, &ctx, "auto range off", |a| a.s.auto_range == [false; 2]);
+        assert!(app.message.as_ref().is_some_and(|m| m.contains("captures a second")), "{:?}", app.message);
+        app.close();
     }
 
     #[test]

@@ -4,6 +4,7 @@ use super::screen::{math_label, trigger_text};
 use super::ui_kit;
 use super::*;
 use crate::lang::{fill, tr};
+use crate::limits::Limits;
 use crate::measure::ChanMeas;
 
 /// Put the trigger levels where they usually belong on a signal.
@@ -52,8 +53,19 @@ pub(super) fn line(ui: &mut Ui, label: impl Into<egui::WidgetText>, choices: imp
     });
 }
 
-/// What a trigger can wait for, with a hint for each; video only where it is to be had.
-fn trigger_kinds(video: bool) -> Vec<(TrigKind, &'static str, &'static str)> {
+/// Why a choice is greyed: the scope that is open has no such thing.
+pub(super) fn not_here() -> &'static str {
+    tr("Not on this scope.")
+}
+
+/// Why nothing that needs every sample can be done with this scope.
+pub(super) fn no_stream() -> &'static str {
+    tr("This scope does not hand out every sample without gaps.")
+}
+
+/// What a trigger can wait for, with a hint for each and whether the scope has it;
+/// video only where `video` says that its channel can be had.
+fn trigger_kinds(limits: &Limits, video: bool) -> Vec<(TrigKind, &'static str, &'static str, bool)> {
     let mut kinds = vec![
         (TrigKind::Edge, tr("Edge"), ""),
         (TrigKind::Pulse, tr("Pulse"), tr("A pulse of a certain width; triggers at its end")),
@@ -63,11 +75,20 @@ fn trigger_kinds(video: bool) -> Vec<(TrigKind, &'static str, &'static str)> {
             tr("An edge that takes a certain time between two levels; triggers at the second"),
         ),
     ];
-    if video {
+    if video || !limits.offers(TrigKind::Video) {
         let hint = tr("The sync of an analog video signal on CH1. Not yet tried with one");
         kinds.push((TrigKind::Video, tr("Video"), hint));
     }
-    kinds
+    let offered = |(kind, name, hint)| match limits.offers(kind) {
+        true => (kind, name, hint, true),
+        false => (kind, name, not_here(), false),
+    };
+    kinds.into_iter().map(offered).collect()
+}
+
+/// The trigger input that is not a channel: on the VDS1022 a port with other uses too.
+fn external_label(limits: &Limits) -> &'static str {
+    if limits.multi_port { tr("Ext/Multi") } else { tr("Ext") }
 }
 
 /// The names of the two edges, or of the two polarities of a pulse.
@@ -142,7 +163,8 @@ fn level_button_width(ui: &Ui, kind: TrigKind) -> f32 {
 const LEVEL_STEPS: [(&str, f64); 3] = [("50 %", 0.5), ("0 %", 0.0), ("−50 %", -0.5)];
 
 /// One channel's trigger in a column of the Alternate tab.
-fn condition_column(ui: &mut Ui, c: usize, t: &mut TriggerSettings, channel: &ChannelSettings, meas: Option<ChanMeas>) {
+fn condition_column(ui: &mut Ui, c: usize, t: &mut TriggerSettings, st: &Settings, meas: Option<ChanMeas>) {
+    let (channel, limits) = (&st.ch[c], &st.limits);
     let pal_label = |ui: &mut Ui, text: &str| ui.label(RichText::new(text).size(12.5));
     // Smaller than elsewhere: two columns share the card.
     ui.style_mut().override_font_id = Some(egui::FontId::proportional(12.5));
@@ -153,13 +175,13 @@ fn condition_column(ui: &mut Ui, c: usize, t: &mut TriggerSettings, channel: &Ch
     egui::Grid::new(("alt", c)).num_columns(2).spacing([gap, 6.0]).min_col_width(0.0).show(ui, |ui| {
         pal_label(ui, tr("Type"));
         // Only CH1 can wait for video.
-        let kinds = trigger_kinds(c == 0);
+        let kinds = trigger_kinds(limits, c == 0);
         let chosen = kinds.iter().find(|k| k.0 == t.kind).map_or("", |k| k.1);
         drop_down(ui, "type", chosen, |ui| {
-            for (kind, name, hint) in kinds {
-                let r = ui.selectable_value(&mut t.kind, kind, name);
+            for (kind, name, hint, offered) in kinds {
+                let r = ui.add_enabled_ui(offered, |ui| ui.selectable_value(&mut t.kind, kind, name)).inner;
                 if !hint.is_empty() {
-                    r.on_hover_text(hint);
+                    r.on_hover_text(hint).on_disabled_hover_text(hint);
                 }
             }
         });
@@ -185,7 +207,7 @@ fn condition_column(ui: &mut Ui, c: usize, t: &mut TriggerSettings, channel: &Ch
                 });
                 ui.end_row();
                 ui.label("");
-                ui_kit::value_box(ui, COLUMN_BOX, time_value(&mut t.width, WIDTH_RANGE));
+                ui_kit::value_box(ui, COLUMN_BOX, time_value(&mut t.width, limits.width()));
                 ui.end_row();
             }
 
@@ -204,7 +226,7 @@ fn condition_column(ui: &mut Ui, c: usize, t: &mut TriggerSettings, channel: &Ch
         }
 
         pal_label(ui, tr("Holdoff"));
-        holdoff_field(ui, &mut t.holdoff);
+        holdoff_field(ui, &mut t.holdoff, limits);
         ui.end_row();
     });
 }
@@ -241,14 +263,14 @@ fn video_rows(ui: &mut Ui, t: &mut TriggerSettings) {
     ui.end_row();
 }
 
-fn holdoff_field(ui: &mut Ui, holdoff: &mut f64) {
-    ui_kit::value_box(ui, COLUMN_BOX, time_value(holdoff, HOLDOFF_RANGE))
+fn holdoff_field(ui: &mut Ui, holdoff: &mut f64, limits: &Limits) {
+    ui_kit::value_box(ui, COLUMN_BOX, time_value(holdoff, limits.holdoff()))
         .on_hover_text(tr("After a trigger the scope ignores the next for this long: set it longer than a \
          burst to trigger on its first edge. Drag, or type such as 200 us"));
 }
 
-fn holdoff_row(ui: &mut Ui, holdoff: &mut f64) {
-    line(ui, tr("Holdoff"), |ui| holdoff_field(ui, holdoff));
+fn holdoff_row(ui: &mut Ui, holdoff: &mut f64, limits: &Limits) {
+    line(ui, tr("Holdoff"), |ui| holdoff_field(ui, holdoff, limits));
 }
 
 /// A time that can be dragged or typed with its unit.
@@ -420,8 +442,8 @@ pub(super) enum TriggerTab {
 }
 
 /// Position of a channel's zero line, in divisions from the middle.
-fn offset_value(div: &mut f64) -> egui::DragValue<'_> {
-    egui::DragValue::new(div).range(-4.0..=4.0).speed(0.03).fixed_decimals(2).suffix(" div")
+fn offset_value(div: &mut f64, reach: f64) -> egui::DragValue<'_> {
+    egui::DragValue::new(div).range(-reach..=reach).speed(0.03).fixed_decimals(2).suffix(" div")
 }
 
 /// A typed probe ratio, such as "10", "×2,5" or "x100"; `None` if it is not one.
@@ -538,16 +560,12 @@ impl OscApp {
                 if at != place {
                     ch.volts_per_div = volts[at];
                 }
-                ui_kit::segmented_wide(
-                    ui,
-                    pal,
-                    &mut ch.coupling,
-                    &[
-                        (Coupling::AC, RichText::new(tr("AC"))),
-                        (Coupling::DC, RichText::new(tr("DC"))),
-                        (Coupling::GND, RichText::new(tr("GND"))),
-                    ],
-                );
+                let couplings = [(Coupling::AC, tr("AC")), (Coupling::DC, tr("DC")), (Coupling::GND, tr("GND"))];
+                let offered = couplings.map(|(way, _)| limits.couples(way));
+                let hints = offered.map(|there| if there { "" } else { not_here() });
+                let options = couplings.map(|(way, name)| (way, RichText::new(name)));
+                ui_kit::segmented_wide_offered(ui, pal, &mut ch.coupling, &options, &hints, &offered);
+                let reach = limits.position(ch.volts_per_div);
                 if !folded {
                     ui.horizontal(|ui| {
                         ui.label(RichText::new(tr("Probe")).size(12.5).color(pal.ink2));
@@ -561,11 +579,11 @@ impl OscApp {
                             if ui.add(zero).on_hover_text(tr("Centre the 0 V line")).clicked() {
                                 ch.offset_div = 0.0;
                             }
-                            ui_kit::value_box(ui, POS_BOX, offset_value(&mut ch.offset_div));
+                            ui_kit::value_box(ui, POS_BOX, offset_value(&mut ch.offset_div, reach));
                         });
                     });
                     ui.spacing_mut().slider_width = ui.available_width();
-                    ui_kit::slide(ui, &mut ch.offset_div, -4.0..=4.0);
+                    ui_kit::slide(ui, &mut ch.offset_div, -reach..=reach);
                 }
             });
             fold = fold_arrow(ui, pal, folded);
@@ -804,7 +822,11 @@ impl OscApp {
                                      steps, but fast changes are rounded off. Done by this program.")
                             }
                         };
-                        ui.selectable_value(&mut st.acquire, a, tr(a.label())).on_hover_text(hint);
+                        let there = a != Acquire::Peak || st.limits.peak_detect;
+                        ui.add_enabled_ui(there, |ui| ui.selectable_value(&mut st.acquire, a, tr(a.label())))
+                            .inner
+                            .on_hover_text(hint)
+                            .on_disabled_hover_text(not_here());
                     }
                 });
             });
@@ -915,7 +937,7 @@ impl OscApp {
             return format!("{} · {mode}", tr("Alternate"));
         }
         if t.external {
-            return format!("{} {arrow} · {mode}", tr("Ext/Multi"));
+            return format!("{} {arrow} · {mode}", external_label(&st.limits));
         }
         let channel = format!("CH{}", t.source + 1);
         let level = fmt_si(t.level, st.ch[t.source].unit());
@@ -964,7 +986,10 @@ impl OscApp {
                 (TriggerTab::Alternate, RichText::new(tr("Alternate"))),
                 (TriggerTab::Software, RichText::new(tr("Software"))),
             ];
-            if ui_kit::segmented_wide(ui, pal, &mut tab, &tabs) {
+            // Set from a file it is there even so, until the scope runs.
+            let offered = [true, self.st().limits.trigger.alternate || self.st().trigger.alternate, true];
+            let hints = offered.map(|there| if there { "" } else { not_here() });
+            if ui_kit::segmented_wide_offered(ui, pal, &mut tab, &tabs, &hints, &offered) {
                 self.choose_trigger_tab(tab);
             }
             match tab {
@@ -985,10 +1010,11 @@ impl OscApp {
         let options = [
             (0, RichText::new("CH1").color(colours.ch(0))),
             (1, RichText::new("CH2").color(colours.ch(1))),
-            (2, RichText::new(tr("Ext/Multi"))),
+            (2, RichText::new(external_label(&st.limits))),
         ];
-        let offered = [st.ch[0].on, st.ch[1].on, true];
-        if ui_kit::segmented_wide_offered(ui, pal, &mut src, &options, &offered) {
+        let offered = [st.ch[0].on, st.ch[1].on, st.limits.trigger.external || st.trigger.external];
+        let hints = ["", "", if offered[2] { "" } else { not_here() }];
+        if ui_kit::segmented_wide_offered(ui, pal, &mut src, &options, &hints, &offered) {
             match src {
                 2 => st.trigger.external = true,
                 c => {
@@ -1004,11 +1030,12 @@ impl OscApp {
             let mut kind = TrigKind::Edge;
             ui_kit::segmented_wide(ui, pal, &mut kind, &[(TrigKind::Edge, RichText::new(tr("Edge")))]);
         } else {
-            let offered = trigger_kinds(st.ch[0].on);
-            let hints: Vec<_> = offered.iter().map(|k| k.2).collect();
-            let kinds: Vec<_> = offered.into_iter().map(|(kind, name, _)| (kind, RichText::new(name))).collect();
+            let all = trigger_kinds(&st.limits, st.ch[0].on);
+            let hints: Vec<_> = all.iter().map(|k| k.2).collect();
+            let offered: Vec<_> = all.iter().map(|k| k.3).collect();
+            let kinds: Vec<_> = all.into_iter().map(|k| (k.0, RichText::new(k.1))).collect();
             // Choosing video moves the source to CH1.
-            ui_kit::segmented_wide_hints(ui, pal, &mut st.trigger.kind, &kinds, &hints);
+            ui_kit::segmented_wide_offered(ui, pal, &mut st.trigger.kind, &kinds, &hints, &offered);
         }
         // Row 3: the edge (or the polarity of a pulse).
         let video = st.trigger.kind == TrigKind::Video && !external;
@@ -1091,7 +1118,8 @@ impl OscApp {
                 let colour = if channel.on { colours.ch(c) } else { pal.ink2 };
                 ui.label(RichText::new(format!("CH{}", c + 1)).color(colour).semibold());
                 ui.add_enabled_ui(channel.on, |ui| {
-                    st.edit_trigger_of(c, |t| ui.push_id(c, |ui| condition_column(ui, c, t, &channel, meas[c])));
+                    let now = *st;
+                    st.edit_trigger_of(c, |t| ui.push_id(c, |ui| condition_column(ui, c, t, &now, meas[c])));
                 });
             }
         });
@@ -1106,10 +1134,12 @@ impl OscApp {
         ui.set_max_width(300.0);
         let auto_level = &mut self.s.auto_level;
         if regular && st.trigger.external {
-            holdoff_row(ui, &mut st.trigger.holdoff);
-            ui.label(
-                RichText::new(tr("The multi port is the trigger input. Not tried with a signal on it.")).weak().small(),
-            );
+            holdoff_row(ui, &mut st.trigger.holdoff, &st.limits);
+            let what = match st.limits.multi_port {
+                true => tr("The multi port is the trigger input. Not tried with a signal on it."),
+                false => tr("The scope's own external trigger input."),
+            };
+            ui.label(RichText::new(what).weak().small());
         } else if regular {
             let t = &mut st.trigger;
             if t.kind == TrigKind::Video {
@@ -1129,18 +1159,20 @@ impl OscApp {
                     ];
                     ui_kit::segmented(ui, pal, &mut t.width_is, &is);
                 });
-                ui_kit::value_box(ui, LEVEL_BOX, time_value(&mut t.width, WIDTH_RANGE));
+                ui_kit::value_box(ui, LEVEL_BOX, time_value(&mut t.width, st.limits.width()));
                 ui.separator();
             }
-            holdoff_row(ui, &mut t.holdoff);
+            holdoff_row(ui, &mut t.holdoff, &st.limits);
             ui_kit::toggle_row(ui, pal, auto_level, tr("Keep on the signal")).on_hover_text(tr(
                 "While running, move the level back to the middle of the signal when it has left it. \
                  Setting the level yourself switches it off",
             ));
         }
         ui.label(RichText::new(tr("Tip: drag the orange marker on the right edge of the screen.")).weak().small());
-        ui.separator();
-        self.multi_row(ui);
+        if self.st().limits.multi_port {
+            ui.separator();
+            self.multi_row(ui);
+        }
     }
 
     /// Which readings to show, statistics, and the delay measurement: the menu of the

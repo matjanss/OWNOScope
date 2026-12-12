@@ -33,6 +33,8 @@ pub struct Capabilities {
     pub counter: bool,
     /// It sets its own zero and gain (`Scope::calibration`).
     pub calibration: bool,
+    /// It needs firmware from a file before it captures (`driver::Request`).
+    pub firmware: bool,
     /// A connector that puts out the trigger or a level (`Scope::multi_port`).
     pub multi_port: bool,
 }

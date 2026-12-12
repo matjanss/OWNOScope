@@ -3505,3 +3505,21 @@ Mitschreiben
 
 Do not log
 Nicht mitschreiben
+
+Not on this scope.
+Bei diesem Oszilloskop nicht vorhanden.
+
+This scope does not hand out every sample without gaps.
+Dieses Oszilloskop gibt nicht jeden Abtastwert lückenlos heraus.
+
+{} Only its captures are kept.
+{} Nur seine Aufnahmen werden behalten.
+
+The scope's own external trigger input.
+Der eigene externe Triggereingang des Oszilloskops.
+
+Ext
+Ext
+
+Auto range switched off: this scope hands over only {} captures a second, too few to follow a signal.
+Automatischer Bereich ausgeschaltet: Dieses Oszilloskop liefert nur {} Aufnahmen je Sekunde, zu wenige, um einem Signal zu folgen.

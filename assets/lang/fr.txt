@@ -3505,3 +3505,21 @@ Journaliser
 
 Do not log
 Ne pas journaliser
+
+Not on this scope.
+Absent de cet oscilloscope.
+
+This scope does not hand out every sample without gaps.
+Cet oscilloscope ne fournit pas tous les échantillons sans interruption.
+
+{} Only its captures are kept.
+{} Seules ses acquisitions sont conservées.
+
+The scope's own external trigger input.
+L'entrée de déclenchement externe de l'oscilloscope.
+
+Ext
+Ext
+
+Auto range switched off: this scope hands over only {} captures a second, too few to follow a signal.
+Gamme automatique désactivée : cet oscilloscope ne fournit que {} acquisitions par seconde, trop peu pour suivre un signal.

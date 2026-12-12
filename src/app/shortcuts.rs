@@ -417,7 +417,15 @@ impl OscApp {
         );
     }
 
+    /// Whether a shortcut does anything with the scope that is open.
+    fn is_here(&self, s: &Shortcut) -> bool {
+        s.id != "calibration" || self.st().limits.calibration
+    }
+
     fn rail_entry(&mut self, ui: &mut Ui, s: &Shortcut) {
+        if !self.is_here(s) {
+            return;
+        }
         let pal = self.ui_pal();
         let (mut icon, mut tip, mut lit, mut enabled) = (s.icon, s.tip(), false, true);
         match s.id {
@@ -463,7 +471,7 @@ impl OscApp {
 
     /// A shortcut as a menu item: a switch for what is shown, a button for the rest.
     pub(super) fn menu_entry(&mut self, ui: &mut Ui, id: &str) {
-        let Some(s) = find(id) else { return };
+        let Some(s) = find(id).filter(|s| self.is_here(s)) else { return };
         let (changed, on) = match s.act {
             // The Help menu's windows are asked for, not switched.
             Act::Show(shown) if matches!(s.id, "shortcuts" | "device-log") => {

@@ -27,7 +27,7 @@ mod updates;
 use ownoscope_core::testutil;
 use ownoscope_core::{
     acquisition, analysis, autorange, autoset, bode, calibration, charge, convert, correction, counter, declog, decode,
-    demo, devices, edit, export, eye, firmware, formula, hunt, identify, jitter, levels, logger, mask, measure,
+    demo, devices, edit, export, eye, firmware, formula, hunt, identify, jitter, levels, limits, logger, mask, measure,
     persistence, phosphor, picture, power, probecomp, report, search, selftest, settings, setup, signal_files,
     softtrig, spectrogram, spectrum, stimulus, stream, surface, sweep, timeline, timeline_search, vds1022, vendor,
 };

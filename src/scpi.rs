@@ -209,6 +209,11 @@ fn channel(text: &str) -> Result<usize, String> {
     }
 }
 
+/// An error where the scope that is open has no such thing: it would be put back.
+fn has(there: bool, what: &str) -> Result<(), String> {
+    if there { Ok(()) } else { Err(format!("this scope has no {what}")) }
+}
+
 /// One of some words, as their place in the list.
 fn choice(text: &str, words: &[&str]) -> Result<usize, String> {
     words.iter().position(|w| is_word(text, w)).ok_or_else(|| format!("{text:?} is not one of {}", words.join(", ")))
@@ -671,6 +676,7 @@ impl Instrument {
             (["AUT"], true) => Some(Reply::Text(self.auto_set()?)),
             (["ACQ", "MODE"], false) => {
                 let mode = Acquire::ALL[choice(arg()?, &["SAMPle", "PEAK", "HRESolution"])?];
+                has(mode != Acquire::Peak || s.limits.peak_detect, "peak detect")?;
                 self.change([Change::Acquire(mode)]);
                 None
             }
@@ -727,6 +733,7 @@ impl Instrument {
                     ("COUP", true) => text(&format!("{:?}", ch.coupling)),
                     ("COUP", false) => {
                         let way = [Coupling::DC, Coupling::AC, Coupling::GND][choice(arg()?, &["DC", "AC", "GND"])?];
+                        has(s.limits.couples(way), "such coupling")?;
                         self.change([Change::Channel(c, Ch::Coupling(way))]);
                         None
                     }
@@ -774,6 +781,7 @@ impl Instrument {
             (["TRIG", "SOUR"], false) => {
                 let name = arg()?;
                 if is_word(name, "EXTernal") {
+                    has(s.limits.trigger.external, "external trigger")?;
                     self.change([Change::Trigger(Tr::External(true)), Change::Trigger(Tr::Alternate(false))]);
                 } else {
                     // Alternating, this chooses whose trigger the other commands set.
@@ -791,6 +799,7 @@ impl Instrument {
             (["TRIG", "ALT"], true) => text(if s.trigger.alternate { "1" } else { "0" }),
             (["TRIG", "ALT"], false) => {
                 let on = switch(arg()?)?;
+                has(!on || s.limits.trigger.alternate, "alternate trigger")?;
                 // Alternating, the multi port is no trigger input.
                 let external = on.then_some(Change::Trigger(Tr::External(false)));
                 self.change([Change::Trigger(Tr::Alternate(on))].into_iter().chain(external));
@@ -800,6 +809,7 @@ impl Instrument {
             (["MULT", "MODE"], false) => {
                 let uses = [MultiOut::Trigger, MultiOut::PassFail, MultiOut::Level];
                 let multi = uses[choice(arg()?, &["TRIGger", "PFAil", "LEVel"])?];
+                has(s.limits.multi_port, "multi port")?;
                 self.core.send(Command::MultiHigh(false));
                 self.change([Change::Multi(multi)]);
                 None
@@ -807,6 +817,7 @@ impl Instrument {
             (["MULT", "LEV"], true) => text(if self.core.multi_high() { "1" } else { "0" }),
             (["MULT", "LEV"], false) => {
                 let high = switch(arg()?)?;
+                has(s.limits.multi_port, "multi port")?;
                 if s.multi != MultiOut::Level || s.trigger.external {
                     return Err("the multi port puts out a level only with :MULTi:MODE LEVel".into());
                 }
@@ -830,6 +841,7 @@ impl Instrument {
             (["TRIG", "TYPE"], false) => {
                 let kinds = [TrigKind::Edge, TrigKind::Pulse, TrigKind::Slope, TrigKind::Video];
                 let kind = kinds[choice(arg()?, &["EDGE", "PULSe", "SLOPe", "VIDeo"])?];
+                has(s.limits.offers(kind), "such trigger")?;
                 self.change([Change::Trigger(Tr::Kind(kind))]);
                 None
             }

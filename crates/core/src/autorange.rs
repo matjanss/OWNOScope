@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use crate::acquisition::Frame;
 use crate::limits::KNOB;
-use crate::settings::{COUNTS_PER_DIV, ChannelSettings, Coupling, Settings, TrigKind, VDIVS};
+use crate::settings::{COUNTS_PER_DIV, ChannelSettings, Coupling, HDIVS, Settings, TrigKind, TrigMode, VDIVS};
 
 /// Which of the settings follow the signal.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -248,6 +248,43 @@ fn range_showing(s: &Settings, c: usize, low: f64, high: f64) -> Option<usize> {
         let v = v * ch.scale();
         low / v + ch.offset_div >= -REACH && high / v + ch.offset_div <= REACH
     })
+}
+
+/// Captures a second under which auto range cannot keep up with a signal: each change
+/// takes several captures to judge.
+const LEAST_PACE: f64 = 5.0;
+/// Captures in a row that came too slowly before that is said.
+const SLOW_IN_A_ROW: u32 = 5;
+
+/// How fast the scope hands over its captures, where nothing but the scope holds them up.
+#[derive(Default)]
+pub struct Pace {
+    last: Option<(u64, Duration)>,
+    /// Intervals in a row that were too long, their captures and seconds.
+    slow: (u32, u64, f64),
+}
+
+impl Pace {
+    /// A new capture. Captures a second, where they come too slowly for auto range: not
+    /// counted are the time the screen takes to fill, the holdoff, and waiting for a
+    /// trigger (Normal mode), which are the signal's and the user's doing.
+    pub fn frame(&mut self, f: &Frame, now: Duration) -> Option<f64> {
+        let s = &f.settings;
+        if f.rolling || s.trigger.mode != TrigMode::Auto {
+            *self = Pace::default();
+            return None;
+        }
+        let (seq, at) = self.last.replace((f.seq, now))?;
+        let (captures, seconds) = (f.seq.checked_sub(seq).filter(|&n| n > 0)?, now.saturating_sub(at).as_secs_f64());
+        let busy = 3.0 * HDIVS * s.tdiv() + s.trigger.holdoff;
+        if seconds <= captures as f64 * (1.0 / LEAST_PACE + busy) {
+            self.slow = Default::default();
+            return None;
+        }
+        let (times, n, sum) = &mut self.slow;
+        (*times, *n, *sum) = (*times + 1, *n + captures, *sum + seconds);
+        (*times >= SLOW_IN_A_ROW).then(|| *n as f64 / *sum)
+    }
 }
 
 impl AutoRange {
@@ -556,6 +593,35 @@ mod tests {
     fn on_screen(s: &Settings, low: f64, high: f64) -> (f64, f64) {
         let ch = &s.ch[0];
         (low / ch.vdiv() + ch.offset_div, high / ch.vdiv() + ch.offset_div)
+    }
+
+    /// The captures a second that `Pace` gives for captures that come every `seconds`.
+    fn pace(mut s: Settings, seconds: f64, each: u64) -> Option<f64> {
+        let mut pace = Pace::default();
+        s.sanitize();
+        (0..20).find_map(|i| {
+            let f = Frame { seq: 100 + i * each, ..capture(&s, 0.0, 1.0) };
+            pace.frame(&f, Duration::from_secs_f64(i as f64 * seconds))
+        })
+    }
+
+    #[test]
+    fn only_a_scope_that_is_slow_itself_is_called_slow() {
+        let s = Settings::default();
+        // The VDS1022, and a Rigol DS1000Z with two channels.
+        assert_eq!(pace(s, 1.0 / 34.0, 1), None);
+        let slow = pace(s, 0.5, 1).unwrap();
+        assert!((slow - 2.0).abs() < 1e-6, "{slow}");
+        // Captures the window did not get to draw were made all the same.
+        assert_eq!(pace(s, 0.5, 10), None);
+        // A screen that takes a second to fill, a holdoff, and waiting for a trigger.
+        assert_eq!(pace(Settings { time_per_div: 0.1, ..s }, 1.5, 1), None);
+        let mut waiting = s;
+        waiting.trigger.holdoff = 1.0;
+        assert_eq!(pace(waiting, 1.1, 1), None);
+        waiting = s;
+        waiting.trigger.mode = TrigMode::Normal;
+        assert_eq!(pace(waiting, 5.0, 1), None);
     }
 
     #[test]
