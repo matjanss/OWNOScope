@@ -172,6 +172,32 @@ logged. A command without an answer is not repeated.
       - Averaging mode ACQW → SAMPLING and back taken at once; `AVGA` 4 and 16 taken
       - Put back: everything except CH3's trigger level (was 0.48 V at the tip, now 0.40,
         one step of that range; CH3 is unused)
+- [x] **Level 5 (2026-12-13): acquisition** (`survey.py HOST level5`, a script of its own, not table
+      rows; everything put back and read back equal at the end)
+      - `SAST?` answers `Trig'd` (running, triggered), `Stop`, `Arm` (waiting; seen with
+        NORM, and at 100 ms/div and slower while the screen fills). `INR?` read 8193 every
+        time, also straight after being read: **it cannot tell a new capture from an old
+        one** (bit 0 is set again at once while running)
+      - `STOP` → `SAST Stop`, and `TRMD?` then answers `TRMD STOP`. `ARM` after `STOP` did
+        nothing (still `Stop` after 1 s). `TRMD SINGLE` with a triggering signal went to `Stop`
+        within 0.6 s (two waveforms after it identical) and `TRMD?` then says `TRMD STOP`, not
+        `SINGLE`. `TRMD NORM` `Arm` → `Trig'd` in 1 s; `TRMD AUTO` `Trig'd`
+      - Two waveforms of a stopped scope in average mode (16) were not identical; after a
+        single in `SAMPLING` they were: a stopped average capture is not fixed
+      - Waveforms while running: two fetches differ (0.2 and 0.28 s each, 700000 points
+        = 700024 bytes). `WFSU NP,1000` gives 1000 points as 1024 bytes (head 22 + 1000 + 2),
+        in 0.08 s; `FP,5000` and `SP,10` set but the number stays 1000 (`SP,10` keeps
+        NP 1000: points = NP, not NP/SP); `WFSU SP,1,NP,0,FP,0` is all points again
+      - **Memory depth with CH1 and CH2 on: only 7K, 70K, 700K are taken.** `MSIZ 7M`, `14K`,
+        `140K`, `1.4M`, `14M` were not applied (`MSIZ?` stayed 700K), no error, no
+        silence. The sample rate follows depth and time base: 7K at 500 µs/div = 1 MSa/s,
+        70K = 10 MSa/s, 700K = 100 MSa/s; `SANU?` is depth, in the cases seen
+      - Time bases at 700K: 1 to 100 µs/div 500 MSa/s (`SANU` 7000, 70000, 700000 points);
+        1 ms 50 MSa/s, 10 ms 5, 50 ms 1 MSa/s, 100 ms 500 kSa/s, 500 ms 100 kSa/s, 1 s
+        50 kSa/s; `WF?` at all of them 700000 points in 0.2 to 0.5 s even while `SAST` says
+        `Arm` (is the end of the record real data? not shown yet)
+      - Not yet: CH2 to CH4 and the roll question (level 7), the delay's sign and the trigger
+        level against the edge's place (level 6, needs the owner at the screen)
 - [ ] **Levels** (each ends with the scope still answering and the state as it was):
       0. identity, `*OPC?`, the communication header
       1. every query of the table that only reads, in the manual's order: the whole present
