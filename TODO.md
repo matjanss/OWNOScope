@@ -15,10 +15,11 @@ Runs 43 to 67 are done (the layered rebuild of [ARCHITECTURE.md](ARCHITECTURE.md
 phase 6, then auto ranging, long records, auto-identify, the jitter breakdown, the
 decoded log and the trigger hunt). The interface was tidied in runs 68 to 72. Next:
 **other scopes over the LAN** (the
-pre-alpha of runs 73 and 74 is out, and run 75 corrected the Siglent drivers from the
-testers' logs: 0.6.5 waits to be published with the next run or two; **next is run 76, the Rigol and Hameg drivers**
-(user, 2026-12-12); then further makes, then the rest of phase 7 of the architecture,
-runs 77 to 80).
+pre-alpha of runs 73 and 74 is out; runs 75 and 76 corrected the drivers from the
+testers' logs, and run 77 made lists and controls go by the scope: 0.6.5 waits to be
+published). **Next are runs 78 and 79, done together** (user, 2026-12-12): at most four
+channels (the digital ones of an MSO left out), CH3 and CH4 off at the start, the mock
+SCPI scope and the demo with four. Then further makes and run 80.
 The Backlog's other items can go between them; the user picks.
 
 **Discuss a run's items with the user before starting it** (user, 2026-12-04): "do the
@@ -107,7 +108,7 @@ Done (2026-12-11, [DONE.md](DONE.md)), version 0.6.5. Facts for later runs are i
 CLAUDE.md, "What the Siglent logs show". The guides used (Siglent EN02E, EN11D, EN11G,
 Rigol's) are in `~/.cache/ownoscope-manuals/`, the testers' logs in
 `~/Downloads/scpi logs/` (`scpi-log-0.txt` is the Rigol's).
-- [ ] Publish 0.6.5 as a pre-release **after run 76 or 77, at the user's word** (user,
+- [ ] Publish 0.6.5 as a pre-release **at the user's word, runs 76 and 77 being done** (user,
       2026-12-12): tag `v0.6.5`, then the notes in
       [packaging/notes-0.6.5.md](packaging/notes-0.6.5.md), which each run until then
       adds to; remove that file afterwards
@@ -139,22 +140,8 @@ Behind the same shared driver, only with a report from an owner:
 Each with: recorded answers as tests, its auto set quirks, a development release for its
 owner, and a line in `docs/about.md` saying who tried what.
 
-### The rest of phase 7: runs 77 to 80
+### The rest of phase 7: runs 78 to 80
 The interface and the core adapting to what a scope has.
-
-#### Run 77: lists and controls from the scope
-- [ ] Volts per division, timebases, record length and offset limits from
-      `Capabilities` instead of the fixed lists (`VDIV`, `TDIV` in
-      `crates/core/src/settings.rs`); saved settings of one scope taken sensibly to another
-- [ ] Controls greyed or hidden by capability (gapless streaming, roll, peak detect,
-      multi port, calibration, firmware, trigger kinds); auto set and auto ranging with
-      the scope's own lists, switched off where the capture rate cannot carry them
-- [ ] SW: the OWNO Scope server reports its capabilities (asked for by the user,
-      2026-12-10, from a review of run 67). Today `crates/instruments/src/owno_scpi.rs`
-      assumes the VDS1022's (a fixed copy, and claims only `OWNO,Scope VDS1022,…`), so
-      another scope behind an OWNO Scope's server would not work. With a query for them
-      the driver becomes "whatever scope is behind that server", and a second scope
-      driver needs nothing new there
 
 #### Run 78: more than two channels, core and instruments
 - [ ] As many channels as `Capabilities` says (four first) in settings, setups, frames,
@@ -284,6 +271,13 @@ so far. Tags: **SW** = software only · **USB** = needs protocol work first.
       answered); claim only what was tried. Keeping the computer awake works only under
       GNOME (the screen also through `xset`); the generator's port is not searched for
       there (`--port /dev/cuaU0`)
+- [ ] SW: the OWNO Scope server reports its capabilities (asked for by the user,
+      2026-12-10, from a review of run 67; taken out of run 77 by the user, 2026-12-12:
+      a scope on the LAN is reached directly). Today `crates/instruments/src/owno_scpi.rs`
+      assumes the VDS1022's (a fixed copy, and claims only `OWNO,Scope VDS1022,…`), so
+      another scope behind an OWNO Scope's server would not work. With a query for them
+      the driver becomes "whatever scope is behind that server", and a second scope
+      driver needs nothing new there
 
 ## Low priority
 - [ ] Power-measurement limits and operating points (idea, not placed in a run; discuss

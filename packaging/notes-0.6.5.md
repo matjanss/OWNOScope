@@ -4,7 +4,7 @@
 
 **The program overwrites the scope's settings** when it connects. Save your setup on the scope first.
 
-For the VDS1022 nothing has changed since 0.6.4.
+For the VDS1022 nothing should look different from 0.6.4. The inner workings of its settings did change, so if something is off there, please report it.
 
 ## What was wrong, and what changed
 
@@ -28,6 +28,12 @@ No Hameg has captured with this program yet, as far as we know. From the manuals
 - It waits until a capture is complete, not merely stopping.
 - Averaging, peak detect, segmented memory, zoom and roll mode are switched off, as they change what is sent.
 - It finds out from the first capture which way the trigger position and the offset count.
+
+### All of them
+- Volts per division and timebases are now your scope's own (a Siglent from 500 µV/div, a Rigol from 1 mV/div and 5 ns/div), no longer the VDS1022's list. These too come from the makers' guides.
+- What a scope does not have is grey or not shown: other triggers, peak detect, calibration.
+- Changing from one scope to another keeps your settings, at the nearest the new one has.
+- **Auto** (auto range) switches itself off on a scope that gives fewer than five captures a second, and says so.
 
 ## How you can help
 1. On the scope, put CH1's probe on the probe compensation output.

@@ -38,6 +38,8 @@ connection, such as `nc 127.0.0.1 5025`:
 - Numbers may carry a prefix and a unit (`2ms`, `500mV`).
 - A command with `?` answers with one line. If it fails, the line is empty and
   `:SYSTem:ERRor?` says why.
+- A scale takes the nearest the scope has. What it has not got (a kind of trigger, a
+  coupling, peak detect, the multi port) is refused with an error.
 
 ## Commands
 

@@ -14,7 +14,6 @@ use super::*;
 use crate::calibration;
 use crate::settings::{
     Acquire, Coupling, MultiOut, Settings, TDIV, TrigKind, TrigMode, VDIV, VideoStandard, VideoSync, WidthIs,
-    nearest_tdiv,
 };
 use crate::setup::{acquisition, configure, configure_stream, multi_port, setup, streaming};
 use ownoscope_instruments::clock::Stepping;
@@ -291,12 +290,12 @@ fn change(name: impl Into<String>, f: impl Fn(&mut Settings) + 'static) -> Chang
 fn changes() -> Vec<Change> {
     use TrigKind::*;
     let mut v = Vec::new();
-    for (i, t) in TDIV.iter().enumerate() {
-        v.push(change(format!("tdiv {t:e}"), move |s| s.tdiv_idx = i));
+    for t in TDIV {
+        v.push(change(format!("tdiv {t:e}"), move |s| s.time_per_div = t));
     }
     for c in 0..2 {
         for vb in 0..VDIV.len() {
-            v.push(change(format!("CH{} {} V/div", c + 1, VDIV[vb]), move |s| s.ch[c].vdiv_idx = vb));
+            v.push(change(format!("CH{} {} V/div", c + 1, VDIV[vb]), move |s| s.ch[c].volts_per_div = VDIV[vb]));
         }
         for coupling in [Coupling::AC, Coupling::DC, Coupling::GND] {
             v.push(change(format!("CH{} {coupling:?}", c + 1), move |s| s.ch[c].coupling = coupling));
@@ -403,10 +402,10 @@ fn changes() -> Vec<Change> {
     }
     for tdiv in [0.5, 2.0, 100.0] {
         v.push(change(format!("roll {tdiv} s/div, peak"), move |s| {
-            (s.tdiv_idx, s.acquire) = (nearest_tdiv(tdiv), Acquire::Peak)
+            (s.time_per_div, s.acquire) = (tdiv, Acquire::Peak)
         }));
         v.push(change(format!("roll {tdiv} s/div, Normal Pulse"), move |s| {
-            (s.tdiv_idx, s.trigger.mode, s.trigger.kind) = (nearest_tdiv(tdiv), TrigMode::Normal, Pulse)
+            (s.time_per_div, s.trigger.mode, s.trigger.kind) = (tdiv, TrigMode::Normal, Pulse)
         }));
     }
     v
@@ -414,12 +413,12 @@ fn changes() -> Vec<Change> {
 
 /// The setups the changes are made to.
 fn bases() -> Vec<(&'static str, Settings)> {
-    let mut normal = Settings { tdiv_idx: nearest_tdiv(1e-3), ..Settings::default() };
+    let mut normal = Settings { time_per_div: 1e-3, ..Settings::default() };
     normal.trigger.mode = TrigMode::Normal;
-    normal.ch[0].vdiv_idx = 7;
-    normal.ch[1].vdiv_idx = 3;
-    let fast = Settings { tdiv_idx: 0, ..Settings::default() };
-    let roll = Settings { tdiv_idx: nearest_tdiv(1.0), ..Settings::default() };
+    normal.ch[0].volts_per_div = 1.0;
+    normal.ch[1].volts_per_div = 0.05;
+    let fast = Settings { time_per_div: 5e-9, ..Settings::default() };
+    let roll = Settings { time_per_div: 1.0, ..Settings::default() };
     vec![("default", Settings::default()), ("Normal 1 ms/div", normal), ("5 ns/div", fast), ("roll 1 s/div", roll)]
 }
 

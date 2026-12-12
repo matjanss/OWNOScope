@@ -29,18 +29,16 @@ use std::time::{Duration, Instant};
 use crate::clock::Clock;
 use crate::driver::{Candidate, Driver, Env, Opening, Port, Scan};
 use crate::link::{Fault, MessageLink, log};
-use crate::scope::capabilities::{KindOffered, Rates, Triggering};
+use crate::scope::capabilities::{KindOffered, Rates, Triggering, one_two_five};
 use crate::scope::setup::{Channel, Condition, Coupling, Kind, Slope, Sweep, Trigger, TriggerKind, TriggerOn};
 use crate::scope::{Acquisition, Capabilities, Capture, Error, Event, Identity, Result, Scope, Setup};
 use crate::scpi::{self, Scpi};
 use crate::transport::{self, Address};
 
-/// Samples the program takes a screen to hold, and its divisions across: what a
-/// `Setup`'s sample rate means as a timebase.
+/// Samples fetched for a screen where the scope lets the program choose, and the
+/// divisions across of the program's screen.
 const RECORD: usize = 5000;
 const DIVS: f64 = 10.0;
-/// The fastest rate the program asks for.
-const MAX_RATE: f64 = 100e6;
 const TIMEOUT: Duration = Duration::from_secs(5);
 /// How long a question is given that a firmware may not know.
 const TRY: Duration = Duration::from_secs(1);
@@ -338,29 +336,41 @@ fn version(firmware: &str) -> Option<[u32; 4]> {
     firmware.contains('R').then(|| numbers[last..].try_into().expect("four"))
 }
 
-/// What these scopes have in common, as far as the program asks for it. `offset_limit`
-/// is given for the ranges below `split` volts per division and from it up;
-/// `level_divisions` is how far the trigger level reaches.
-fn base_capabilities(split: f64, offset_limit: [f64; 2], level_divisions: f64, record: usize) -> Capabilities {
-    let volts_per_div = vec![0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1.0, 2.0, 5.0];
-    let offset_limit = volts_per_div.iter().map(|&v| offset_limit[usize::from(v >= split)]).collect();
-    // What 5,000 samples over 10 divisions come to, 100 s/div to 5 µs/div.
-    let mut rates = Vec::new();
-    for decade in 0..8 {
-        for m in [5.0, 10.0, 25.0, 50.0] {
-            let r: f64 = m * 10f64.powi(decade);
-            if (5.0..=MAX_RATE).contains(&r) && rates.last() != Some(&r) {
-                rates.push(r);
-            }
-        }
-    }
+/// What differs between these scopes, for `Capabilities`.
+struct Lists {
+    /// Volts per division, from and to.
+    volts: (f64, f64),
+    /// How far the offset reaches, in volts: for ranges below so many volts per
+    /// division, and for the rest.
+    offset: &'static [(f64, f64)],
+    /// Seconds per division, from and to.
+    times: (f64, f64),
+    /// The highest sample rate.
+    rate: f64,
+    /// Samples fetched, and those of them on the program's ten divisions.
+    record: usize,
+    on_screen: usize,
+    /// How far the trigger level reaches, in divisions.
+    level: f64,
+}
+
+/// What these scopes have in common, as far as the program asks for it.
+fn base_capabilities(has: Lists) -> Capabilities {
+    let volts_per_div = one_two_five(has.volts.0, has.volts.1);
+    let offset = |v: f64| has.offset.iter().find(|&&(below, _)| v < below * 0.999).map_or(0.0, |&(_, limit)| limit);
+    let time_per_div = one_two_five(has.times.0, has.times.1);
+    let mut rates: Vec<f64> =
+        time_per_div.iter().rev().map(|t| (has.on_screen as f64 / (DIVS * t)).min(has.rate)).collect();
+    rates.dedup();
     Capabilities {
         channels: 2,
+        offset_limit: volts_per_div.iter().map(|&v| offset(v)).collect(),
         volts_per_div,
-        offset_limit,
         couplings: vec![Coupling::DC, Coupling::AC, Coupling::Ground],
+        time_per_div,
         sample_rates: Rates::List(rates),
-        record,
+        record: has.record,
+        on_screen: has.on_screen,
         bits: 8,
         trigger: Triggering {
             kinds: vec![KindOffered { kind: TriggerKind::Edge, trusted: true }],
@@ -369,12 +379,15 @@ fn base_capabilities(split: f64, offset_limit: [f64; 2], level_divisions: f64, r
             alternate: false,
             holdoff: 100e-9..=1.5,
             width: 10e-9..=1.0,
-            level_divisions,
+            level_divisions: has.level,
         },
         peak_detect: false,
         roll: None,
         streaming: None,
         counter: false,
+        calibration: false,
+        firmware: false,
+        multi_port: false,
     }
 }
 
@@ -498,7 +511,7 @@ impl ScpiScope {
     /// the user wants that, and fetch it.
     fn capture(&mut self, wait: Duration) -> Result<Option<Capture>> {
         let setup = self.setup.clone().ok_or_else(|| Error::Failed("not set up".into()))?;
-        let tdiv = tdiv_of(setup.sample_rate);
+        let tdiv = setup.time_per_div;
         // The widest screen of these scopes is 14 divisions.
         let screens = 2.0 * 14.0 * tdiv;
         let start = self.clock.now();
@@ -588,10 +601,6 @@ impl ScpiScope {
     }
 }
 
-fn tdiv_of(sample_rate: f64) -> f64 {
-    RECORD as f64 / (DIVS * sample_rate)
-}
-
 /// The setup with its offsets and its trigger level brought to what the scope has: what
 /// one does with a value out of range differs, and a Rigol can stop answering. The level
 /// stays a converter's step inside, as at the very end it can be rounded to outside.
@@ -626,7 +635,7 @@ fn edge_at(samples: &crate::scope::Samples, at: f64, condition: &Condition) -> b
 
 /// What the scope took, with a value as good as the one wanted given as wanted, so that
 /// rounding in its text does not move the settings.
-fn snap(read: Read, want: &Setup, rates: &Rates) -> Setup {
+fn snap(read: Read, want: &Setup) -> Setup {
     let near = |got: f64, want: f64, within: f64| if (got - want).abs() <= within { want } else { got };
     let TriggerOn::Channel { channel, condition } = want.trigger.on else { unreachable!("checked") };
     let channels: Vec<Channel> = read
@@ -640,16 +649,15 @@ fn snap(read: Read, want: &Setup, rates: &Rates) -> Setup {
             Channel { volts_per_div, offset, ..*r }
         })
         .collect();
-    let wanted_tdiv = tdiv_of(want.sample_rate);
-    let sample_rate = match (read.tdiv / wanted_tdiv - 1.0).abs() < 0.01 {
-        true => want.sample_rate,
-        false => rates.nearest(RECORD as f64 / (DIVS * read.tdiv)),
-    };
+    let time_per_div = near(read.tdiv, want.time_per_div, want.time_per_div * 0.01);
+    // The rate follows from the timebase; each capture says its own.
+    let sample_rate = want.sample_rate * want.time_per_div / time_per_div;
     let trigger_at = near(0.5 - read.delay / (DIVS * read.tdiv), want.trigger_at, 0.002);
     let level = near(read.level, condition.level, channels[channel].volts_per_div / 25.0);
     let condition = Condition { level, slope: read.slope, ..condition };
     Setup {
         channels,
+        time_per_div,
         sample_rate,
         trigger_at,
         peak_detect: false,
@@ -691,7 +699,7 @@ impl Scope for ScpiScope {
             }
             other => other?,
         };
-        let took = snap(read, want, &self.capabilities.sample_rates);
+        let took = snap(read, want);
         self.setup = Some(took.clone());
         // What was armed is of the old setting.
         self.disarm();

@@ -120,11 +120,6 @@ pub(super) const HELP: [(&str, &str); 25] = [
     ("F1", "This list"),
 ];
 
-/// A list index moved by `by`, staying inside a list of `len`.
-fn step(i: usize, by: isize, len: usize) -> usize {
-    i.saturating_add_signed(by).min(len - 1)
-}
-
 impl OscApp {
     pub(super) fn handle_keys(&mut self, ctx: &egui::Context) {
         // A focused control (a number being typed, a button) keeps its keys.
@@ -153,8 +148,8 @@ impl OscApp {
             Action::Single => self.single(),
             Action::Force => self.force_trigger(),
             Action::AutoSet => self.toggle_auto_set(),
-            Action::Time(by) => st.tdiv_idx = step(st.tdiv_idx, by, TDIV.len()),
-            Action::Volts(c, by) => st.ch[c].vdiv_idx = step(st.ch[c].vdiv_idx, by, VDIV.len()),
+            Action::Time(by) => st.step_time(by),
+            Action::Volts(c, by) => st.step_volts(c, by),
             Action::Show(c) => st.ch[c].on = !st.ch[c].on,
             Action::Slope => {
                 st.trigger.slope = match st.trigger.slope {
@@ -276,13 +271,13 @@ mod tests {
         let start = *app.st();
 
         press(&mut app, Key::ArrowRight, Modifiers::NONE);
-        assert_eq!(app.st().tdiv_idx, start.tdiv_idx + 1);
+        assert_eq!(app.st().timebase(), start.timebase() + 1);
         press(&mut app, Key::ArrowUp, Modifiers::NONE);
-        assert_eq!(app.st().ch[0].vdiv_idx, start.ch[0].vdiv_idx - 1);
+        assert_eq!(app.st().range(0), start.range(0) - 1);
         // With Shift only CH2 moves.
         press(&mut app, Key::ArrowDown, Modifiers::SHIFT);
-        assert_eq!(app.st().ch[0].vdiv_idx, start.ch[0].vdiv_idx - 1);
-        assert_eq!(app.st().ch[1].vdiv_idx, start.ch[1].vdiv_idx + 1);
+        assert_eq!(app.st().range(0), start.range(0) - 1);
+        assert_eq!(app.st().range(1), start.range(1) + 1);
 
         press(&mut app, Key::Num2, Modifiers::NONE);
         assert!(!app.st().ch[1].on);
@@ -297,7 +292,7 @@ mod tests {
         press(&mut app, Key::F1, Modifiers::NONE);
         assert!(app.show_keys);
         // Ctrl (Command on a Mac) and Alt move the two cursors, and nothing else.
-        let (cursors, tdiv, vdiv) = (app.s.cursor_t, app.st().tdiv_idx, app.st().ch[0].vdiv_idx);
+        let (cursors, tdiv, vdiv) = (app.s.cursor_t, app.st().timebase(), app.st().range(0));
         let step = (app.st().t_right() - app.st().t_left()) / 1000.0;
         press(&mut app, Key::ArrowRight, Modifiers::COMMAND);
         press(&mut app, Key::ArrowLeft, Modifiers::ALT);
@@ -305,7 +300,7 @@ mod tests {
         press(&mut app, Key::ArrowUp, Modifiers::COMMAND);
         assert!((app.s.cursor_t[0] - cursors[0] - step).abs() < 1e-12, "{:?}", app.s.cursor_t);
         assert!((app.s.cursor_t[1] - cursors[1] + 11.0 * step).abs() < 1e-12);
-        assert_eq!((app.st().tdiv_idx, app.st().ch[0].vdiv_idx), (tdiv, vdiv));
+        assert_eq!((app.st().timebase(), app.st().range(0)), (tdiv, vdiv));
         app.s.cursor_mode = CursorMode::Volts;
         let level = app.s.cursor_v;
         press(&mut app, Key::ArrowUp, Modifiers::ALT);
@@ -379,12 +374,5 @@ mod tests {
         press(&mut app, Key::ArrowLeft, Modifiers::COMMAND.plus(Modifiers::SHIFT));
         assert!((app.st().hpos - 0.41).abs() < 1e-9);
         app.close();
-    }
-
-    #[test]
-    fn list_steps_stop_at_the_ends() {
-        assert_eq!(step(0, -1, 5), 0);
-        assert_eq!(step(4, 1, 5), 4);
-        assert_eq!(step(2, 1, 5), 3);
     }
 }

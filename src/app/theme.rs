@@ -626,13 +626,22 @@ impl OscApp {
             self.core().send(Command::Reconnect);
             self.firmware_dismissed = false;
         }
-        if ui
-            .button(tr("Calibration…"))
-            .on_hover_text(tr("The zero line, and the amplification from a known voltage"))
-            .clicked()
+        if self.st().limits.calibration
+            && ui
+                .button(tr("Calibration…"))
+                .on_hover_text(tr("The zero line, and the amplification from a known voltage"))
+                .clicked()
         {
             self.open_calibration();
         }
+        if self.st().limits.firmware {
+            self.firmware_rows(ui);
+        }
+        self.scpi_log_rows(ui);
+    }
+
+    /// Which firmware a scope that needs some is given.
+    fn firmware_rows(&mut self, ui: &mut Ui) {
         ui.add_space(4.0);
         ui.label(tr("FPGA firmware"));
         match &self.s.firmware_override {
@@ -654,7 +663,6 @@ impl OscApp {
                 self.core().send(Command::Firmware(None));
             }
         });
-        self.scpi_log_rows(ui);
     }
 
     /// The switch for the log of what is said to network instruments.

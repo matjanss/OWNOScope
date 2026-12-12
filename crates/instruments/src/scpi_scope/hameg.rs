@@ -30,10 +30,9 @@ use crate::scope::Samples;
 /// Time after arming past which a finished state is believed, besides the screen, and
 /// for which `STOP` has to last.
 const SETTLE: f64 = 0.3;
-/// The offset's limits, in volts at the input (the user manual of the HMO3000): up to
-/// 50 mV/div, and above. At 1 and 2 mV/div, which the program does not offer, 0.2 V.
-const OFFSET: [f64; 2] = [1.0, 20.0];
-const SPLIT: f64 = 0.1;
+/// The offset's limits, in volts at the input (the user manual of the HMO3000): at 1 and
+/// 2 mV/div, up to 50 mV/div, and above.
+const OFFSET: [(f64, f64); 3] = [(0.005, 0.2), (0.1, 1.0), (f64::INFINITY, 20.0)];
 
 pub(super) struct Hameg {
     attn: [f64; 2],
@@ -85,7 +84,17 @@ impl Hameg {
 
 impl CommandSet for Hameg {
     fn capabilities(&self) -> Capabilities {
-        base_capabilities(SPLIT, OFFSET, 5.0, 4800)
+        // Ranges and timebases by the manual. The samples are the screen's 4,800 over its
+        // 12 divisions; the HMO3054 takes 4 GS/s.
+        base_capabilities(Lists {
+            volts: (1e-3, 10.0),
+            offset: &OFFSET,
+            times: (1e-9, 50.0),
+            rate: 4e9,
+            record: 4800,
+            on_screen: 4000,
+            level: 5.0,
+        })
     }
 
     fn greet(&mut self, io: &mut Io) -> Result<()> {
@@ -132,7 +141,7 @@ impl CommandSet for Hameg {
             io.write(&format!("CHANnel{n}:OFFSet {}", text(self.offset_sign * ch.offset * attn)))?;
             io.write(&format!("CHANnel{n}:DATA:POINts DEFault"))?;
         }
-        let tdiv = tdiv_of(want.sample_rate);
+        let tdiv = want.time_per_div;
         io.write(&format!("TIMebase:SCALe {}", text(tdiv)))?;
         let delay = (0.5 - want.trigger_at) * DIVS * tdiv;
         io.write(&format!("TIMebase:POSition {}", text(self.delay_sign * delay)))?;
@@ -241,7 +250,7 @@ impl CommandSet for Hameg {
             trigger_at = -first * rate;
             let step = io.number(&format!("CHANnel{n}:DATA:YINCrement?"))? / self.attn[c];
             let zero = io.number(&format!("CHANnel{n}:DATA:YORigin?"))? / self.attn[c];
-            let tdiv = tdiv_of(setup.sample_rate);
+            let tdiv = setup.time_per_div;
             let delay = ((first + last) / 2.0, (0.5 - setup.trigger_at) * DIVS * tdiv, tdiv);
             let offset = (zero + 127.5 * step, ch.offset, ch.volts_per_div);
             let delay_turned = Self::other_way("a trigger position", &mut self.delay_sign, delay);

@@ -102,7 +102,9 @@ impl OscApp {
         let core = self.core().clone();
         let running = core.declog().read().as_ref().is_some_and(|l| l.running);
         let rate = self.s.settings.sample_rate();
-        let follows = DecodedLog::start(setup, None).is_ok_and(|l| l.follows(rate)) && rate <= stream::MOST_RATE;
+        let streams = self.st().limits.streaming.is_some();
+        let follows =
+            streams && DecodedLog::start(setup, None).is_ok_and(|l| l.follows(rate)) && rate <= stream::MOST_RATE;
         let sleeping = running && self.declog_awake.as_mut().and_then(Option::as_mut).is_some_and(|a| !a.holds());
         let (mut start, mut stop, mut from_scrollback, mut cancel_job) = (false, false, false, false);
         let deciding = self.declog_job.is_some();
@@ -187,7 +189,9 @@ impl OscApp {
                             .add_enabled(follows && self.s.settings.running, egui::Button::new(tr("▶ Log to a file…")))
                             .on_hover_text(tr("Each message is written as soon as it is complete"));
                         start = go.clicked();
-                        if !self.s.settings.running {
+                        if !streams {
+                            ui.label(controls::no_stream());
+                        } else if !self.s.settings.running {
                             ui.label(tr("The scope is stopped."));
                         } else if rate > stream::MOST_RATE {
                             ui.label(tr("Choose 5 ms/div or slower."));

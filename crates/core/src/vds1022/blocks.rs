@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use super::*;
-use crate::settings::{Settings, TrigMode, nearest_tdiv};
+use crate::settings::{Settings, TrigMode};
 use ownoscope_instruments::clock::Stepping;
 use ownoscope_instruments::clock::{self, Clock};
 use ownoscope_instruments::link::fake::{self, Exchange, Recorder, Replay, Tape};
@@ -96,7 +96,7 @@ fn packet_of(cmd: Cmd, value: u32) -> Vec<u8> {
 fn steps(d: &mut Vds1022) -> Captured {
     let clock = d.clock().clone();
     // A triggered capture in Normal mode.
-    let mut s = Settings { tdiv_idx: nearest_tdiv(200e-6), ..Settings::default() };
+    let mut s = Settings { time_per_div: 200e-6, ..Settings::default() };
     s.trigger.mode = TrigMode::Normal;
     s.ch[1].offset_div = -1.0;
     crate::setup::configure(d, &s).unwrap();
@@ -109,13 +109,13 @@ fn steps(d: &mut Vds1022) -> Captured {
     let triggered = d.get_data([true, true]).unwrap().expect("a capture");
 
     // Roll mode, a second and a half after the settings.
-    let s = Settings { tdiv_idx: nearest_tdiv(1.0), ..Settings::default() };
+    let s = Settings { time_per_div: 1.0, ..Settings::default() };
     crate::setup::configure(d, &s).unwrap();
     clock.sleep(Duration::from_millis(1500));
     let roll = d.get_data([true, true]).unwrap().expect("roll mode always answers");
 
     // Streaming at 5 ms/div: two blocks a little apart.
-    let s = Settings { tdiv_idx: nearest_tdiv(5e-3), ..Settings::default() };
+    let s = Settings { time_per_div: 5e-3, ..Settings::default() };
     crate::setup::configure_stream(d, &s, false).unwrap();
     clock.sleep(Duration::from_millis(200));
     let mut streamed = Vec::new();
@@ -203,7 +203,7 @@ fn roll_mode_and_streamed_blocks_from_the_scope() {
     assert!(hi as i32 - lo as i32 > 60, "{lo} {hi}");
 
     // The second streamed block joins the first.
-    let rate = Settings { tdiv_idx: nearest_tdiv(5e-3), ..Settings::default() }.sample_rate();
+    let rate = Settings { time_per_div: 5e-3, ..Settings::default() }.sample_rate();
     let mut joiner = stream::Stitcher::new(rate);
     let start = got.streamed[0].0;
     let mut pieces = Vec::new();
@@ -236,7 +236,7 @@ fn the_recorded_blocks_through_the_scope_interface() {
     let poll = |scope: &mut Box<dyn Scope>| scope.poll(Duration::ZERO).unwrap();
 
     // A triggered capture in Normal mode: the same samples as the driver's own.
-    let mut s = Settings { tdiv_idx: nearest_tdiv(200e-6), ..Settings::default() };
+    let mut s = Settings { time_per_div: 200e-6, ..Settings::default() };
     s.trigger.mode = TrigMode::Normal;
     s.ch[1].offset_div = -1.0;
     scope.apply(&setup(&s)).unwrap();
@@ -261,7 +261,7 @@ fn the_recorded_blocks_through_the_scope_interface() {
     assert_eq!(capture.triggered, Some(vec![true, false]));
 
     // Roll mode, a second and a half after the settings: the trace since then.
-    let s = Settings { tdiv_idx: nearest_tdiv(1.0), ..Settings::default() };
+    let s = Settings { time_per_div: 1.0, ..Settings::default() };
     scope.apply(&setup(&s)).unwrap();
     scope.start(Acquisition::Roll).unwrap();
     clock.sleep(Duration::from_millis(1500));
@@ -274,7 +274,7 @@ fn the_recorded_blocks_through_the_scope_interface() {
 
     // Streaming at 5 ms/div: the first block says where to go on from, and what the
     // second adds is all older than the settings or unwritten.
-    let s = Settings { tdiv_idx: nearest_tdiv(5e-3), ..Settings::default() };
+    let s = Settings { time_per_div: 5e-3, ..Settings::default() };
     scope.apply(&streaming(&s, false)).unwrap();
     scope.start(Acquisition::Stream).unwrap();
     clock.sleep(Duration::from_millis(200));
@@ -337,7 +337,7 @@ fn the_scope_interface_on_the_scope() {
     };
 
     // Normal mode, CH1's 1 kHz square: its rising edge at the trigger's place.
-    let mut s = Settings { tdiv_idx: nearest_tdiv(200e-6), ..Settings::default() };
+    let mut s = Settings { time_per_div: 200e-6, ..Settings::default() };
     s.trigger.mode = TrigMode::Normal;
     s.ch[1].offset_div = -1.0;
     scope.apply(&setup(&s)).unwrap();
@@ -363,7 +363,7 @@ fn the_scope_interface_on_the_scope() {
     // Roll mode at 500 S/s, on a 7 Hz square (1 kHz would alias to a level): the trace
     // since the start, ten periods of it.
     generator.command("square 1 7").unwrap();
-    let s = Settings { tdiv_idx: nearest_tdiv(1.0), ..Settings::default() };
+    let s = Settings { time_per_div: 1.0, ..Settings::default() };
     scope.apply(&setup(&s)).unwrap();
     scope.start(Acquisition::Roll).unwrap();
     clock.sleep(Duration::from_millis(1500));
@@ -377,7 +377,7 @@ fn the_scope_interface_on_the_scope() {
     generator.command(SIGNAL[0]).unwrap();
 
     // A stream at 100 kS/s for half a second: every sample, joined.
-    let s = Settings { tdiv_idx: nearest_tdiv(5e-3), ..Settings::default() };
+    let s = Settings { time_per_div: 5e-3, ..Settings::default() };
     scope.apply(&streaming(&s, false)).unwrap();
     scope.start(Acquisition::Stream).unwrap();
     let start = clock.now();

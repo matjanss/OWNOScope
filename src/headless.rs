@@ -63,23 +63,47 @@ impl Session {
         self.latest().map_or(0, |f| f.seq)
     }
 
+    /// An error where waiting for the scope is no use.
+    fn trouble(&self) -> Result<(), String> {
+        match self.core.status() {
+            Status::Error(e) => Err(e),
+            Status::NeedFirmware(_) => Err("the scope needs its FPGA firmware: run --probe --download-firmware".into()),
+            _ => Ok(()),
+        }
+    }
+
+    /// These settings as the core has them for the scope that is open: what it has not
+    /// got has become the nearest it has.
+    pub fn on_scope(&self, s: &Settings) -> Settings {
+        let mut s = Settings { limits: self.core.limits(), ..*s };
+        s.fit();
+        s
+    }
+
+    /// The same, once a scope has been opened.
+    fn opened(&self, s: &Settings) -> Result<Settings, String> {
+        let waiting = Instant::now();
+        while !self.core.limits().known() {
+            self.trouble()?;
+            if waiting.elapsed() > Duration::from_secs(15) {
+                return Err("no scope was opened".into());
+            }
+            std::thread::sleep(Duration::from_millis(3));
+        }
+        Ok(self.on_scope(s))
+    }
+
     /// The first capture newer than `after` that was made with these settings.
     /// `Ok(None)` if none came in time.
     pub fn next(&self, s: &Settings, after: u64, timeout: Duration) -> Result<Option<Arc<Frame>>, String> {
         let waiting = Instant::now();
         let source = if s.source == SourcePref::Demo { SourceKind::Demo } else { SourceKind::Scope };
         loop {
-            match &self.core.status() {
-                Status::Error(e) => return Err(e.clone()),
-                Status::NeedFirmware(_) => {
-                    return Err("the scope needs its FPGA firmware: run --probe --download-firmware".into());
-                }
-                _ => {}
-            }
+            self.trouble()?;
             if let Some(f) = self.latest()
                 && f.seq > after
                 && f.source == source
-                && f.settings == *s
+                && f.settings == self.on_scope(s)
             {
                 return Ok(Some(f));
             }
@@ -94,7 +118,7 @@ impl Session {
     /// are in use again afterwards.
     pub fn self_test(&self, from: Settings, progress: &dyn Fn(f32)) -> Result<selftest::Report, String> {
         let start = Instant::now();
-        let mut test = SelfTest::start(from, Duration::ZERO);
+        let mut test = SelfTest::start(self.opened(&from)?, start.elapsed());
         let mut wanted = test.wanted;
         let mut seen = self.seq();
         self.push(wanted);
@@ -120,7 +144,7 @@ impl Session {
     /// settings it ends with and what it reports; they are in use afterwards.
     pub fn auto_set(&self, from: Settings, progress: &dyn Fn(Settings)) -> Result<(Settings, String), String> {
         let start = Instant::now();
-        let mut auto = AutoSet::start(from, Duration::ZERO);
+        let mut auto = AutoSet::start(self.opened(&from)?, start.elapsed());
         let mut wanted = auto.wanted;
         // Only captures made from now on say anything.
         let mut seen = self.seq();
@@ -285,7 +309,7 @@ pub fn calibrate(wanted: CalState) -> Result<(), String> {
 /// trigger finds the edge and where it is relative to the trigger point.
 pub fn trigger_check() -> Result<(), String> {
     let mut s = Settings { source: SourcePref::Scope, ..Settings::default() };
-    s.ch[0].vdiv_idx = 8;
+    s.ch[0].volts_per_div = 2.0;
     s.ch[0].offset_div = -1.0;
     s.trigger.level = 2.5;
     s.hpos = 0.5;
@@ -293,8 +317,8 @@ pub fn trigger_check() -> Result<(), String> {
     let thread = core.spawn();
     println!("time/div  triggered   edge position in samples: mean  (min .. max)");
     let result = (|| {
-        for tdiv_idx in 0..=crate::settings::nearest_tdiv(2e-3) {
-            s.tdiv_idx = tdiv_idx;
+        for tdiv in crate::settings::TDIV.into_iter().filter(|&t| t <= 2e-3) {
+            s.time_per_div = tdiv;
             core.send(Command::Load(s));
             std::thread::sleep(Duration::from_millis(300) + Duration::from_secs_f64(20.0 * s.tdiv()));
             let (mut seen, mut count, mut hits) = (0, 0, Vec::new());
@@ -327,4 +351,29 @@ pub fn trigger_check() -> Result<(), String> {
     core.send(Command::Quit);
     let _ = thread.join();
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ownoscope_instruments::mock_scpi::{self, server};
+
+    /// On a scope that is not the VDS1022: captures of settings it has not got arrive,
+    /// and auto set ends on its own ranges.
+    #[test]
+    fn another_scope_is_set_by_what_it_has() {
+        let mock = server::MockScpiScope::start(server::Options::default()).unwrap();
+        let source = SourcePref::parse(&format!("scpi:tcp:127.0.0.1:{}", mock.tcp)).unwrap();
+        let mut s =
+            Settings { source, time_per_div: 10.0, acquire: crate::settings::Acquire::Peak, ..Settings::default() };
+        s.trigger.kind = crate::settings::TrigKind::Slope;
+        let session = Session::start(s);
+        let f = session.next(&s, 0, Duration::from_secs(20)).unwrap().expect("a capture");
+        assert_eq!(f.settings.tdiv(), 0.1);
+        let (found, _) = session.auto_set(s, &|_| {}).unwrap();
+        let has = mock_scpi::capabilities();
+        assert!(found.ch.iter().all(|c| has.volts_per_div.contains(&c.volts_per_div)), "{found:?}");
+        // 1 kHz of 2 V and 10 kHz of 0.36 V, which share the screen.
+        assert!((0.5..=1.0).contains(&found.ch[0].volts_per_div) && found.tdiv() <= 500e-6, "{found:?}");
+    }
 }

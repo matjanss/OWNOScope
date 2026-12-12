@@ -572,12 +572,12 @@ mod tests {
     use super::*;
     use crate::acquisition::SourceKind;
     use crate::measure::Metric;
-    use crate::settings::{WidthIs, nearest_tdiv};
+    use crate::settings::WidthIs;
     use crate::testutil::frame;
     use crate::timeline::Flags;
 
     fn settings() -> Settings {
-        Settings { tdiv_idx: nearest_tdiv(5e-3), ..Settings::default() }
+        Settings { time_per_div: 5e-3, ..Settings::default() }
     }
 
     /// 0 V with pulses of 2 V given as (start, length) in samples, at 100 kS/s.

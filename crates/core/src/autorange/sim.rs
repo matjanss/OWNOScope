@@ -7,6 +7,7 @@
 use std::f64::consts::TAU;
 
 use super::*;
+use crate::settings::VDIV;
 use crate::testutil::frame;
 
 /// Captures a second with two channels, samples kept of each and their spacing.
@@ -87,7 +88,7 @@ impl Run {
 
     fn from(&self) -> String {
         let ch = self.start.ch[0];
-        format!("from {} V/div at {:+}", VDIV[ch.vdiv_idx], ch.offset_div)
+        format!("from {} V/div at {:+}", ch.volts_per_div, ch.offset_div)
     }
 
     /// The ranges and positions a channel has had after `since`, one after the other.
@@ -96,9 +97,9 @@ impl Run {
         for s in self.steps.iter().filter(|s| s.at < since) {
             had = s.settings;
         }
-        let mut got = vec![(had.ch[c].vdiv_idx, had.ch[c].offset_div)];
+        let mut got = vec![(had.range(c), had.ch[c].offset_div)];
         for s in self.steps.iter().filter(|s| s.at >= since) {
-            let next = (s.settings.ch[c].vdiv_idx, s.settings.ch[c].offset_div);
+            let next = (s.settings.range(c), s.settings.ch[c].offset_div);
             if got.last() != Some(&next) {
                 got.push(next);
             }
@@ -166,7 +167,7 @@ fn starts() -> Vec<Settings> {
         for position in POSITIONS {
             let mut s = Settings::default();
             s.ch[1].on = false;
-            (s.ch[0].vdiv_idx, s.ch[0].offset_div) = (idx, position);
+            (s.ch[0].volts_per_div, s.ch[0].offset_div) = (VDIV[idx], position);
             all.push(s);
         }
     }
@@ -236,7 +237,7 @@ fn steady(signal: Signal, low: f64, high: f64, change: impl Fn(&mut Settings)) {
         change(&mut s);
         let r = run(s, CH1, [signal, &nothing], LONG);
         calm(&mut faults, &r, 0, 0.0);
-        let (got, want) = (r.end().ch[0].vdiv_idx, best(&s, 0, high - low));
+        let (got, want) = (r.end().range(0), best(&s, 0, high - low));
         faults.check(got == want, || format!("{}: ends at {} V/div, best is {}", r.from(), VDIV[got], VDIV[want]));
         placed(&mut faults, &r, 0, low, high);
     }
@@ -261,8 +262,8 @@ fn quiet(signal: Signal, reach: f64) {
             })
             .unwrap_or(VDIV.len() - 1);
         // A range either way where the noise is near an edge.
-        faults.check(ch.vdiv_idx.abs_diff(want) <= 1, || {
-            format!("{}: ends at {} V/div, finest that shows it is {}", r.from(), VDIV[ch.vdiv_idx], VDIV[want])
+        faults.check(r.end().range(0).abs_diff(want) <= 1, || {
+            format!("{}: ends at {} V/div, finest that shows it is {}", r.from(), ch.volts_per_div, VDIV[want])
         });
     }
     faults.done();
@@ -291,7 +292,7 @@ fn an_offset_far_from_zero() {
         let r = run(s, CH1, [&square(5.0, 7.0, 1000.0), &nothing], LONG);
         calm(&mut faults, &r, 0, 0.0);
         placed(&mut faults, &r, 0, 5.0, 7.0);
-        let got = r.end().ch[0].vdiv_idx;
+        let got = r.end().range(0);
         faults.check(VDIV[got] == 1.0, || format!("{}: ends at {} V/div, not 1", r.from(), VDIV[got]));
     }
     faults.done();
@@ -312,7 +313,7 @@ fn an_inverted_channel() {
         let r = run(s, CH1, [&square(-3.3, 0.0, 1000.0), &nothing], LONG);
         calm(&mut faults, &r, 0, 0.0);
         placed(&mut faults, &r, 0, -3.3, 0.0);
-        faults.check(r.end().ch[0].vdiv_idx == best(&s, 0, 3.3), || format!("{}: wrong range", r.from()));
+        faults.check(r.end().range(0) == best(&s, 0, 3.3), || format!("{}: wrong range", r.from()));
     }
     faults.done();
 }
@@ -335,7 +336,7 @@ fn turned_down_and_up_in_steps() {
             calm(&mut faults, &r, 0, 6.0 * i as f64);
             let ch = r.end().ch[0];
             let divisions = swing / ch.vdiv();
-            faults.check(divisions <= WIDER_OVER && ch.vdiv_idx <= best(&s, 0, swing) + 1, || {
+            faults.check(divisions <= WIDER_OVER && r.end().range(0) <= best(&s, 0, swing) + 1, || {
                 format!("{}: {swing} V is {divisions:.1} div", r.from())
             });
         }
@@ -368,10 +369,12 @@ fn vanishing_and_returning() {
         let gone = run(s, CH1, [&signal, &nothing], 16.0);
         calm(&mut faults, &gone, 0, 8.0);
         let ch = gone.end().ch[0];
-        faults.check(ch.vdiv_idx <= 2, || format!("{}: no signal, left at {} V/div", gone.from(), VDIV[ch.vdiv_idx]));
+        faults.check(ch.volts_per_div <= 0.02, || {
+            format!("{}: no signal, left at {} V/div", gone.from(), ch.volts_per_div)
+        });
         let back = run(s, CH1, [&signal, &nothing], 30.0);
         calm(&mut faults, &back, 0, 16.0);
-        let got = back.end().ch[0].vdiv_idx;
+        let got = back.end().range(0);
         faults.check(got == best(&s, 0, 3.3), || format!("{}: back at {} V/div", back.from(), VDIV[got]));
     }
     faults.done();
@@ -435,7 +438,7 @@ fn slow_but_within_the_wait() {
     for s in starts() {
         let r = run(s, CH1, [&square(0.0, 3.3, 1.0), &nothing], LONG);
         calm(&mut faults, &r, 0, 1.0);
-        let got = r.end().ch[0].vdiv_idx;
+        let got = r.end().range(0);
         faults.check(got == best(&s, 0, 3.3), || format!("{}: ends at {} V/div", r.from(), VDIV[got]));
     }
     faults.done();
@@ -446,11 +449,11 @@ fn both_channels_at_once() {
     let mut faults = Faults::default();
     for mut s in starts() {
         s.ch[1].on = true;
-        s.ch[1].vdiv_idx = VDIV.len() - 1 - s.ch[0].vdiv_idx;
+        s.ch[1].volts_per_div = VDIV[VDIV.len() - 1 - s.range(0)];
         let r = run(s, BOTH, [&square(0.0, 3.3, 1000.0), &sine(0.0, 0.3, 5000.0)], LONG);
         for (c, swing) in [(0, 3.3), (1, 0.3)] {
             calm(&mut faults, &r, c, 0.0);
-            let got = r.end().ch[c].vdiv_idx;
+            let got = r.end().range(c);
             faults.check(got == best(&s, c, swing), || format!("{}: CH{} at {} V/div", r.from(), c + 1, VDIV[got]));
         }
     }

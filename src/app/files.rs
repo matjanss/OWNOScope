@@ -363,7 +363,7 @@ mod tests {
     fn setups_and_resets_keep_to_their_side() {
         let mut mine = Saved { grid: 0.5, math: MathOp::Add, run_in_auto: false, ..Saved::default() };
         mine.settings.source = SourcePref::Demo;
-        mine.settings.tdiv_idx += 2;
+        mine.settings.step_time(2);
         let other = Saved { grid: 2.0, math: MathOp::Sub, memory_mb: 64, ..Saved::default() };
         // An older setup file holds a layout too: it is left alone.
         let read: Saved = serde_json::from_str(&serde_json::to_string(&other).unwrap()).unwrap();
@@ -377,7 +377,7 @@ mod tests {
         let setup = mine.with_standard_setup();
         assert!(setup.math == MathOp::Off && setup.grid == 0.5 && !setup.run_in_auto);
         assert_eq!(setup.settings.source, SourcePref::Demo);
-        assert_eq!(setup.settings.tdiv_idx, Settings::default().tdiv_idx);
+        assert_eq!(setup.settings.time_per_div, Settings::default().time_per_div);
     }
 
     #[test]

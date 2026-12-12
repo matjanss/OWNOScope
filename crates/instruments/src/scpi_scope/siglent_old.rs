@@ -36,6 +36,9 @@ const CODES_PER_DIV: f64 = 25.0;
 const ACROSS: f64 = 14.0;
 /// How far the trigger level reaches from the centre, in divisions.
 const LEVEL_REACH: f64 = 4.5;
+/// How far the offset goes, in volts at the input, below 0.2 V/div and from it up. A
+/// value out of range is brought to the nearest legal one (the guide).
+pub(super) const OFFSET: [(f64, f64); 2] = [(0.2, 2.0), (f64::INFINITY, 20.0)];
 /// How long past a screen a capture is given to be complete once it is said to be there.
 const SETTLE: f64 = 0.2;
 /// How often the trigger mode is asked while a capture is awaited, in seconds.
@@ -103,7 +106,16 @@ impl SiglentOld {
 
 impl CommandSet for SiglentOld {
     fn capabilities(&self) -> Capabilities {
-        base_capabilities(0.2, [2.0, 20.0], 4.0, RECORD)
+        // Ranges and timebases by the guide; models differ, and take the nearest they have.
+        base_capabilities(Lists {
+            volts: (500e-6, 10.0),
+            offset: &OFFSET,
+            times: (1e-9, 100.0),
+            rate: 1e9,
+            record: RECORD,
+            on_screen: RECORD,
+            level: 4.0,
+        })
     }
 
     fn greet(&mut self, io: &mut Io) -> Result<()> {
@@ -131,7 +143,7 @@ impl CommandSet for SiglentOld {
             io.write(&format!("C{n}:VDIV {}V", text(ch.volts_per_div * attn)))?;
             io.write(&format!("C{n}:OFST {}V", text(-ch.offset * attn)))?;
         }
-        let tdiv = tdiv_of(want.sample_rate);
+        let tdiv = want.time_per_div;
         io.write(&format!("TDIV {}S", text(tdiv)))?;
         io.write(&format!("TRDL {}S", text(self.sign * (0.5 - want.trigger_at) * DIVS * tdiv)))?;
         let n = source + 1;

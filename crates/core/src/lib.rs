@@ -29,6 +29,7 @@ pub mod hunt;
 pub mod identify;
 pub mod jitter;
 pub mod levels;
+pub mod limits;
 pub mod logger;
 pub mod mask;
 pub mod measure;

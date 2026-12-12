@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::acquisition::{Frame, SourceKind};
 use crate::analysis;
-use crate::settings::{self, Acquire, HDIVS, PROBES, Settings, TDIV, VDIV};
+use crate::settings::{Acquire, HDIVS, PROBES, Settings, TDIV, VDIV};
 
 /// Start of the line that holds the settings.
 const MARK: &str = "# OWNOScope ";
@@ -149,7 +149,7 @@ pub fn from_csv(text: &str, fallback: Settings) -> Result<Capture, String> {
     settings.sanitize();
     let mut view = settings;
     if let Some((info, _)) = &info {
-        view.tdiv_idx = settings::nearest_tdiv(info.view.tdiv);
+        view.time_per_div = info.view.tdiv;
         view.hpos = info.view.hpos;
         view.sanitize();
     }
@@ -198,7 +198,7 @@ pub fn from_series(text: &str, fallback: Settings) -> Result<Vec<Capture>, Strin
 
 /// Choose timebase, trigger point and vertical scales that show a whole record.
 pub(crate) fn fit(s: &mut Settings, ch: &[Option<Vec<f32>>; 2], t0: f64, span: f64) {
-    s.tdiv_idx = TDIV.iter().position(|&t| HDIVS * t >= span * 0.999).unwrap_or(TDIV.len() - 1);
+    s.time_per_div = TDIV.into_iter().find(|&t| HDIVS * t >= span * 0.999).unwrap_or(TDIV[TDIV.len() - 1]);
     s.hpos = (-t0 / (HDIVS * s.tdiv())).clamp(0.0, 1.0);
     for c in 0..2 {
         let Some(d) = &ch[c] else { continue };
@@ -213,11 +213,11 @@ pub(crate) fn fit(s: &mut Settings, ch: &[Option<Vec<f32>>; 2], t0: f64, span: f
         let cs = &mut s.ch[c];
         // The most sensitive range that holds the signal with a division to spare and
         // can put its 0 V line far enough off centre; a probe ratio only if needed.
-        let found = PROBES.into_iter().flat_map(|p| (0..VDIV.len()).map(move |v| (p, v))).find(|&(p, v)| {
-            (cs.probe, cs.vdiv_idx) = (p, v);
+        let found = PROBES.into_iter().flat_map(|p| VDIV.into_iter().map(move |v| (p, v))).find(|&(p, v)| {
+            (cs.probe, cs.volts_per_div) = (p, v);
             swing <= 7.0 * cs.vdiv() && mid.abs() <= 4.0 * cs.vdiv()
         });
-        (cs.probe, cs.vdiv_idx) = found.unwrap_or((PROBES[PROBES.len() - 1], VDIV.len() - 1));
+        (cs.probe, cs.volts_per_div) = found.unwrap_or((PROBES[PROBES.len() - 1], VDIV[VDIV.len() - 1]));
         let per_div = cs.vdiv();
         cs.offset_div = (-mid / per_div).clamp(-4.0, 4.0);
         if s.trigger.source == c {
@@ -233,7 +233,7 @@ mod tests {
 
     /// A screen wide enough for any of the test records.
     fn wide() -> Settings {
-        Settings { tdiv_idx: TDIV.len() - 1, hpos: 0.5, ..Settings::default() }
+        Settings { time_per_div: 100.0, hpos: 0.5, ..Settings::default() }
     }
 
     /// The file as versions without the settings line wrote it.
@@ -243,8 +243,8 @@ mod tests {
 
     #[test]
     fn the_settings_travel_with_the_file() {
-        let mut s = Settings { tdiv_idx: 11, hpos: 0.4, average: 16, ..Settings::default() };
-        s.ch[0] = crate::settings::ChannelSettings { vdiv_idx: 5, probe: 10.0, invert: true, ..s.ch[0] };
+        let mut s = Settings { time_per_div: 20e-6, hpos: 0.4, average: 16, ..Settings::default() };
+        s.ch[0] = crate::settings::ChannelSettings { volts_per_div: 0.2, probe: 10.0, invert: true, ..s.ch[0] };
         s.ch[1].current = true;
         s.ch[1].volts_per_amp = 0.5;
         s.ch[1].low_pass = 1e3;
@@ -254,11 +254,11 @@ mod tests {
         f.hw_freq = [Some(50e3), None];
         f.triggered = false;
         // Saved while zoomed in on the stopped trace.
-        let view = Settings { tdiv_idx: 7, hpos: 0.5, ..s };
+        let view = Settings { time_per_div: 1e-6, hpos: 0.5, ..s };
         let text = to_csv(&f, &view);
         let g = from_csv(&text, Settings::default()).unwrap();
         assert_eq!(g.frame.settings, s);
-        assert_eq!((g.view.tdiv_idx, g.view.hpos, g.view.ch), (7, 0.5, s.ch));
+        assert_eq!((g.view.tdiv(), g.view.hpos, g.view.ch), (1e-6, 0.5, s.ch));
         assert_eq!((g.frame.hw_freq, g.frame.triggered), (f.hw_freq, false));
         assert_eq!(g.frame.source, SourceKind::File);
         // Only the screen is in the file: 5 us either side of the trigger.

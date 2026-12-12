@@ -64,6 +64,7 @@ impl OscApp {
             }
         }
         if !remote {
+            self.take_limits();
             return;
         }
         // It is about the live signal, and takes over from auto set and self-test.
@@ -75,6 +76,36 @@ impl OscApp {
         let s = self.core().settings();
         self.s.settings = s;
         self.pushed = Some(s);
+    }
+
+    /// Another scope has been opened: the live settings become the nearest it has, as
+    /// the core's have, without that counting as a change made by anyone.
+    fn take_limits(&mut self) {
+        let limits = self.core().limits();
+        if self.s.settings.limits.same(&limits) {
+            return;
+        }
+        let on = |s: &mut Settings| {
+            s.limits = limits;
+            s.fit();
+        };
+        match &mut self.opened {
+            // A file's view stays as it was saved.
+            Some(o) => {
+                self.s.settings.limits = limits;
+                on(&mut o.live);
+            }
+            None => on(&mut self.s.settings),
+        }
+        if let Some(p) = &mut self.pushed {
+            p.limits = limits;
+            if p.running {
+                p.fit();
+            }
+        }
+        if let Some(ours) = &mut self.ours {
+            on(ours);
+        }
     }
 
     /// The part of the settings window about remote control.

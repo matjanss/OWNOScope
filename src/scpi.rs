@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 
 use ownoscope_instruments::owno_scpi;
 use ownoscope_instruments::scope::Samples;
+use ownoscope_instruments::scope::capabilities::nearest;
 use serde_json::json;
 
 use crate::acquisition::api::{self, ChannelChange as Ch, TriggerChange as Tr};
@@ -206,6 +207,11 @@ fn channel(text: &str) -> Result<usize, String> {
         Ok(n @ 1..=2) if named => Ok(n - 1),
         _ => Err(format!("{text:?} is no channel: CH1 or CH2")),
     }
+}
+
+/// An error where the scope that is open has no such thing: it would be put back.
+fn has(there: bool, what: &str) -> Result<(), String> {
+    if there { Ok(()) } else { Err(format!("this scope has no {what}")) }
 }
 
 /// One of some words, as their place in the list.
@@ -670,6 +676,7 @@ impl Instrument {
             (["AUT"], true) => Some(Reply::Text(self.auto_set()?)),
             (["ACQ", "MODE"], false) => {
                 let mode = Acquire::ALL[choice(arg()?, &["SAMPle", "PEAK", "HRESolution"])?];
+                has(mode != Acquire::Peak || s.limits.peak_detect, "peak detect")?;
                 self.change([Change::Acquire(mode)]);
                 None
             }
@@ -712,10 +719,9 @@ impl Instrument {
                         if v <= 0.0 {
                             return Err("a scale is above zero".into());
                         }
-                        // The nearest range, as ratios go.
-                        let apart = |i: &usize| (VDIV[*i] * ch.scale() / v).ln().abs();
-                        let idx = (0..VDIV.len()).min_by(|a, b| apart(a).total_cmp(&apart(b))).unwrap_or(0);
-                        self.change([Change::Channel(c, Ch::Range(idx))]);
+                        // The nearest the scope has, as ratios go.
+                        let range = s.limits.nearest_range(v / ch.scale());
+                        self.change([Change::Channel(c, Ch::Range(s.limits.volts()[range]))]);
                         None
                     }
                     ("POS", true) => Some(value(ch.offset_div)),
@@ -727,6 +733,7 @@ impl Instrument {
                     ("COUP", true) => text(&format!("{:?}", ch.coupling)),
                     ("COUP", false) => {
                         let way = [Coupling::DC, Coupling::AC, Coupling::GND][choice(arg()?, &["DC", "AC", "GND"])?];
+                        has(s.limits.couples(way), "such coupling")?;
                         self.change([Change::Channel(c, Ch::Coupling(way))]);
                         None
                     }
@@ -754,7 +761,8 @@ impl Instrument {
                 if v <= 0.0 {
                     return Err("a time per division is above zero".into());
                 }
-                self.change([Change::Timebase(nearest_tdiv(v))]);
+                let times = s.limits.times();
+                self.change([Change::Timebase(times[nearest(times, v)])]);
                 None
             }
             (["TIM", "POS"], true) => Some(value(s.hpos)),
@@ -773,6 +781,7 @@ impl Instrument {
             (["TRIG", "SOUR"], false) => {
                 let name = arg()?;
                 if is_word(name, "EXTernal") {
+                    has(s.limits.trigger.external, "external trigger")?;
                     self.change([Change::Trigger(Tr::External(true)), Change::Trigger(Tr::Alternate(false))]);
                 } else {
                     // Alternating, this chooses whose trigger the other commands set.
@@ -790,6 +799,7 @@ impl Instrument {
             (["TRIG", "ALT"], true) => text(if s.trigger.alternate { "1" } else { "0" }),
             (["TRIG", "ALT"], false) => {
                 let on = switch(arg()?)?;
+                has(!on || s.limits.trigger.alternate, "alternate trigger")?;
                 // Alternating, the multi port is no trigger input.
                 let external = on.then_some(Change::Trigger(Tr::External(false)));
                 self.change([Change::Trigger(Tr::Alternate(on))].into_iter().chain(external));
@@ -799,6 +809,7 @@ impl Instrument {
             (["MULT", "MODE"], false) => {
                 let uses = [MultiOut::Trigger, MultiOut::PassFail, MultiOut::Level];
                 let multi = uses[choice(arg()?, &["TRIGger", "PFAil", "LEVel"])?];
+                has(s.limits.multi_port, "multi port")?;
                 self.core.send(Command::MultiHigh(false));
                 self.change([Change::Multi(multi)]);
                 None
@@ -806,6 +817,7 @@ impl Instrument {
             (["MULT", "LEV"], true) => text(if self.core.multi_high() { "1" } else { "0" }),
             (["MULT", "LEV"], false) => {
                 let high = switch(arg()?)?;
+                has(s.limits.multi_port, "multi port")?;
                 if s.multi != MultiOut::Level || s.trigger.external {
                     return Err("the multi port puts out a level only with :MULTi:MODE LEVel".into());
                 }
@@ -829,6 +841,7 @@ impl Instrument {
             (["TRIG", "TYPE"], false) => {
                 let kinds = [TrigKind::Edge, TrigKind::Pulse, TrigKind::Slope, TrigKind::Video];
                 let kind = kinds[choice(arg()?, &["EDGE", "PULSe", "SLOPe", "VIDeo"])?];
+                has(s.limits.offers(kind), "such trigger")?;
                 self.change([Change::Trigger(Tr::Kind(kind))]);
                 None
             }
@@ -872,7 +885,7 @@ impl Instrument {
             (["TRIG", "WIDT"], true) => Some(value(s.trigger.width)),
             (["TRIG", "WIDT"], false) => {
                 let v = number(arg()?)?;
-                if !WIDTH_RANGE.contains(&v) {
+                if !s.limits.width().contains(&v) {
                     return Err("the width is out of range".into());
                 }
                 self.change([Change::Trigger(Tr::Width(v))]);
@@ -888,7 +901,7 @@ impl Instrument {
             (["TRIG", "HOLD"], true) => Some(value(s.trigger.holdoff)),
             (["TRIG", "HOLD"], false) => {
                 let v = number(arg()?)?;
-                if !HOLDOFF_RANGE.contains(&v) {
+                if !s.limits.holdoff().contains(&v) {
                     return Err("the holdoff is out of range".into());
                 }
                 self.change([Change::Trigger(Tr::Holdoff(v))]);
@@ -1095,13 +1108,13 @@ mod tests {
         wait("capture", &|| here.core.latest().is_some_and(|f| f.ch[0].is_some() && f.ch[1].is_some()));
         // A range, the trigger and an inverted channel chosen here arrive there.
         here.core.send(Command::Change(vec![
-            Change::Channel(0, Ch::Range(9)),
+            Change::Channel(0, Ch::Range(5.0)),
             Change::Channel(1, Ch::Invert(true)),
             Change::Trigger(Tr::Level(1.0)),
         ]));
         wait("change there", &|| {
             let s = there.core.settings();
-            s.ch[0].vdiv_idx == 9 && s.trigger.level == 1.0
+            s.ch[0].volts_per_div == 5.0 && s.trigger.level == 1.0
         });
         // Each side keeps its own inversion.
         assert!(!there.core.settings().ch[1].invert);
@@ -1113,9 +1126,9 @@ mod tests {
         // A change made there comes back.
         there.core.send(Command::Change(vec![Change::Trigger(Tr::Slope(Slope::Falling))]));
         wait("change from there", &|| here.core.settings().trigger.slope == Slope::Falling);
-        // A timebase that rolls on a scope at hand, which the network has no mode for.
-        here.core.send(Command::Change(vec![Change::Timebase(nearest_tdiv(1.0))]));
-        assert!(here.core.settings().roll());
+        // A timebase that rolls there, which the network has no mode for.
+        here.core.send(Command::Change(vec![Change::Timebase(1.0)]));
+        assert!(!here.core.settings().roll());
         wait("slow timebase there", &|| there.core.settings().roll());
         let seen = here.core.latest().map_or(0, |f| f.seq);
         wait("slow capture", &|| here.core.latest().is_some_and(|f| f.seq > seen));

@@ -180,7 +180,7 @@ impl OscApp {
         }
         let Some(f) = &self.frame else { return };
         // A capture of the ranges that auto set chose.
-        if f.settings.ch != self.s.settings.ch || f.settings.tdiv_idx != self.s.settings.tdiv_idx {
+        if f.settings.ch != self.s.settings.ch || f.settings.time_per_div != self.s.settings.time_per_div {
             return;
         }
         self.identify_now();
@@ -301,7 +301,7 @@ mod tests {
         assert!(t.source == 1 && t.level == 1.65 && t.slope == Slope::Falling && t.kind == TrigKind::Edge);
         assert!(app.s.decode_on && app.s.protocol == Protocol::I2c && app.s.i2c.scl == 0);
         // The ranges and the timebase are the operator's.
-        assert_eq!((app.st().tdiv_idx, app.st().ch), (before.tdiv_idx, before.ch));
+        assert_eq!((app.st().time_per_div, app.st().ch), (before.time_per_div, before.ch));
         app.close();
     }
 

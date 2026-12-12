@@ -17,6 +17,7 @@ use super::{CalState, Corrections, Frame, RecordState, Shared, Status};
 use crate::charge::Charge;
 use crate::declog::DecodedLog;
 use crate::demo::Scene;
+use crate::limits::Limits;
 use crate::logger::Logger;
 use crate::mask::{Mask, MaskTest};
 use crate::recent::Recent;
@@ -34,8 +35,8 @@ use crate::timeline::Timeline;
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Change {
     Channel(usize, ChannelChange),
-    /// Place in `TDIV`.
-    Timebase(usize),
+    /// Seconds per division.
+    Timebase(f64),
     /// Where the trigger point sits on screen, 0 to 1.
     Position(f64),
     Trigger(TriggerChange),
@@ -53,8 +54,8 @@ pub enum Change {
 pub enum ChannelChange {
     Name(Name),
     On(bool),
-    /// Place in `VDIV`.
-    Range(usize),
+    /// Volts per division at the input.
+    Range(f64),
     Coupling(Coupling),
     Probe(f64),
     Offset(f64),
@@ -99,7 +100,7 @@ impl Change {
     pub fn apply(self, s: &mut Settings) {
         match self {
             Change::Channel(c, change) => change.apply(&mut s.ch[c.min(1)]),
-            Change::Timebase(i) => s.tdiv_idx = i,
+            Change::Timebase(v) => s.time_per_div = v,
             Change::Position(v) => s.hpos = v,
             Change::Trigger(change) => change.apply(&mut s.trigger),
             Change::Second(change) => change.apply(&mut s.trigger.second),
@@ -118,7 +119,7 @@ impl ChannelChange {
         match self {
             C::Name(v) => c.name = v,
             C::On(v) => c.on = v,
-            C::Range(v) => c.vdiv_idx = v,
+            C::Range(v) => c.volts_per_div = v,
             C::Coupling(v) => c.coupling = v,
             C::Probe(v) => c.probe = v,
             C::Offset(v) => c.offset_div = v,
@@ -178,13 +179,27 @@ pub fn diff(a: &Settings, b: &Settings) -> Vec<Command> {
             out.borrow_mut().push(c);
         }
     };
-    let Settings { ch, tdiv_idx, old_tdiv_idx: _, hpos, trigger, running: _, source, acquire, average, hires, multi } =
-        b;
+    // The limits are the core's own.
+    let Settings {
+        ch,
+        time_per_div,
+        old_tdiv_idx: _,
+        hpos,
+        trigger,
+        running: _,
+        source,
+        acquire,
+        average,
+        hires,
+        multi,
+        limits: _,
+    } = b;
     for (c, (x, y)) in a.ch.iter().zip(ch).enumerate() {
         let ChannelSettings {
             name,
             on,
-            vdiv_idx,
+            volts_per_div,
+            old_range: _,
             coupling,
             probe,
             offset_div,
@@ -199,7 +214,7 @@ pub fn diff(a: &Settings, b: &Settings) -> Vec<Command> {
         let put = |differs: bool, change: ChannelChange| put(differs, Change::Channel(c, change));
         put(x.name != name, C::Name(name));
         put(x.on != on, C::On(on));
-        put(x.vdiv_idx != vdiv_idx, C::Range(vdiv_idx));
+        put(differ(x.volts_per_div, volts_per_div), C::Range(volts_per_div));
         put(x.coupling != coupling, C::Coupling(coupling));
         put(differ(x.probe, probe), C::Probe(probe));
         put(differ(x.offset_div, offset_div), C::Offset(offset_div));
@@ -210,7 +225,7 @@ pub fn diff(a: &Settings, b: &Settings) -> Vec<Command> {
         put(x.current != current, C::Current(current));
         put(differ(x.volts_per_amp, volts_per_amp), C::VoltsPerAmp(volts_per_amp));
     }
-    put(a.tdiv_idx != *tdiv_idx, Change::Timebase(*tdiv_idx));
+    put(differ(a.time_per_div, *time_per_div), Change::Timebase(*time_per_div));
     put(differ(a.hpos, *hpos), Change::Position(*hpos));
     {
         let TriggerSettings {
@@ -266,11 +281,16 @@ pub fn diff(a: &Settings, b: &Settings) -> Vec<Command> {
     put(a.multi != *multi, Change::Multi(*multi));
     let out = out.into_inner();
     let mut commands = Vec::new();
+    // Stopped first: while running, the settings are brought to what the scope has,
+    // and a file's are to be shown as they are.
+    if a.running && !b.running {
+        commands.push(Command::Stop);
+    }
     if !out.is_empty() {
         commands.push(Command::Change(out));
     }
-    if a.running != b.running {
-        commands.push(if b.running { Command::Run } else { Command::Stop });
+    if b.running && !a.running {
+        commands.push(Command::Run);
     }
     commands
 }
@@ -284,7 +304,8 @@ fn differ(a: f64, b: f64) -> bool {
 /// What a front end asks of the core.
 #[derive(Debug)]
 pub enum Command {
-    /// Settings, taken as they are, together.
+    /// Settings, taken as they are, together; while running, what the scope has not
+    /// got becomes the nearest it has (`Settings::fit`), as for every command here.
     Change(Vec<Change>),
     /// Settings asked for from outside, pulled into the ranges the program supports
     /// (`Settings::sanitize`) together; whatever that moved is told to the sender too.
@@ -550,6 +571,21 @@ pub struct Core {
 }
 
 impl Shared {
+    /// A device has been opened: the settings are now for it, and brought to what it
+    /// has (stopped, once they run: they may be a file's). No `Event::Settings`, which says that someone changed them: a front end that
+    /// keeps its own does the same (`Core::limits`) when it hears of the new status.
+    pub(super) fn on_scope(&self, scope: &ownoscope_instruments::scope::Capabilities) {
+        let limits = Limits::of(scope);
+        let mut s = self.settings.lock().unwrap();
+        if !s.limits.same(&limits) {
+            s.limits = limits;
+            if s.running {
+                s.fit();
+            }
+            self.generation.fetch_add(1, Ordering::Release);
+        }
+    }
+
     /// Take into the settings what was changed on the scope itself (`Scope::refresh`),
     /// and tell every front end.
     pub(super) fn take_setup(&self, got: &Setup) {
@@ -734,9 +770,14 @@ impl Core {
             let mut s = shared.settings.lock().unwrap();
             let before = *s;
             edit(&mut s);
+            s.limits = before.limits;
             let asked = *s;
             if check {
                 s.sanitize();
+            }
+            // What is shown while stopped may be a file's.
+            if s.running {
+                s.fit();
             }
             (before, asked, *s)
         };
@@ -752,6 +793,11 @@ impl Core {
 
     pub fn settings(&self) -> Settings {
         *self.shared.settings.lock().unwrap()
+    }
+
+    /// What the scope opened last can do.
+    pub fn limits(&self) -> Limits {
+        self.shared.settings.lock().unwrap().limits
     }
 
     pub fn latest(&self) -> Option<Arc<Frame>> {
@@ -913,7 +959,8 @@ mod tests {
             *c = ChannelSettings {
                 name: Name::new("x"),
                 on: !c.on,
-                vdiv_idx: c.vdiv_idx + 1,
+                volts_per_div: c.volts_per_div * 2.0,
+                old_range: c.old_range,
                 coupling: if c.coupling == Coupling::DC { Coupling::AC } else { Coupling::DC },
                 probe: c.probe + k,
                 offset_div: c.offset_div + k,
@@ -925,7 +972,7 @@ mod tests {
                 volts_per_amp: c.volts_per_amp + k,
             };
         }
-        s.tdiv_idx += 1;
+        s.step_time(1);
         s.hpos += 0.1;
         let t = &mut s.trigger;
         *t = TriggerSettings {
@@ -980,7 +1027,9 @@ mod tests {
     fn every_field_is_a_change_of_its_own() {
         let (a, b) = (Settings::default(), everything_else());
         let all = diff(&a, &b);
-        let Command::Change(changes) = &all[0] else { panic!("{all:?}") };
+        // Stopped before the changes, started after them.
+        let [Command::Stop, Command::Change(changes)] = &all[..] else { panic!("{all:?}") };
+        assert!(matches!(diff(&b, &a)[..], [Command::Change(_), Command::Run]));
         // Each change alone moves exactly one field: no two of them overlap.
         for c in changes {
             let mut s = a;
@@ -989,9 +1038,8 @@ mod tests {
             let Command::Change(one) = &diff(&a, &s)[0] else { panic!() };
             assert_eq!(one, &[*c]);
         }
-        // 12 for each channel, 14 + 7 for the trigger, 7 more; running is Run or Stop.
+        // 12 for each channel, 14 + 7 for the trigger, 7 more.
         assert_eq!(changes.len(), 2 * 12 + 14 + 7 + 7);
-        assert!(matches!(all[1], Command::Run | Command::Stop));
     }
 
     #[test]
@@ -1003,7 +1051,7 @@ mod tests {
             w.fetch_add(1, Ordering::Relaxed);
         });
         let remote = core.subscribe(|_| {});
-        window.core().send(Command::Change(vec![Change::Timebase(3)]));
+        window.core().send(Command::Change(vec![Change::Timebase(200e-9)]));
         assert!(window.events().is_empty());
         assert_eq!(remote.events(), [Event::Settings]);
         remote.core().send(Command::Stop);
@@ -1021,7 +1069,7 @@ mod tests {
         drop(window);
         remote.core().send(Command::Run);
         assert_eq!(woken.load(Ordering::Relaxed), woken_before);
-        assert_eq!(core.settings().tdiv_idx, 3);
+        assert_eq!(core.settings().tdiv(), 200e-9);
     }
 
     #[test]

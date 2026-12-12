@@ -210,7 +210,7 @@ impl Charge {
     /// offset may be another now.
     pub fn zero_is_stale(&self, ch: &ChannelSettings) -> bool {
         self.zero.is_some_and(|z| {
-            let key = |c: &ChannelSettings| (c.vdiv_idx, c.coupling, c.probe, c.volts_per_amp, c.invert);
+            let key = |c: &ChannelSettings| (c.volts_per_div, c.coupling, c.probe, c.volts_per_amp, c.invert);
             key(&z.ch) != key(ch)
         })
     }
@@ -403,7 +403,7 @@ mod tests {
         s.ch[0].volts_per_amp = 1.0;
         s.ch[0].offset_div = 0.0;
         // 100 ms/div: 1 kS/s.
-        s.tdiv_idx = crate::settings::nearest_tdiv(0.1);
+        s.time_per_div = 0.1;
         s
     }
 
@@ -488,7 +488,7 @@ mod tests {
         assert!(near(c.reading().unwrap().amps, 0.5));
         assert!(!c.zero_is_stale(&s.ch[0]));
         let mut other = s.ch[0];
-        other.vdiv_idx -= 1;
+        other.volts_per_div /= 2.0;
         assert!(c.zero_is_stale(&other));
         c.clear_zero();
         assert!(near(c.total().amp_hours * 3600.0, 0.51));

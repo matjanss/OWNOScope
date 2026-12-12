@@ -307,6 +307,7 @@ fn collect(session: &Session, s: Settings, count: usize, timeout: Duration) -> R
     let first = session.seq();
     session.push(s);
     session.next(&s, first, timeout)?.ok_or_else(|| waiting_failed(&s, 0, count))?;
+    let s = session.on_scope(&s);
     let mut progress = (0, Instant::now());
     loop {
         let all = session.core.recent().read().newer_than(first);

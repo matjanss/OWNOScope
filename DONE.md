@@ -3,6 +3,22 @@
 Finished runs and items, moved here from [TODO.md](TODO.md), which explains the tags.
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 
+## Run 77: lists and controls from the scope (2026-12-12, branch `run-77`)
+Agreed with the user before it: whole features a scope lacks are hidden, single choices
+greyed with the reason; another scope gets the nearest it has; our own auto set
+everywhere; auto range off where captures come too slowly; the VDS1022's lists while no
+scope is there. The server telling its capabilities was taken out by the user (Backlog).
+- [x] Volts and seconds per division are numbers in the settings, with the limits of the
+      scope that is open (`crates/core/src/limits.rs`); files and saved settings of before
+      are read; commands sent to the VDS1022 and recorded sessions unchanged
+- [x] Lists of the Siglents, the Rigol and the Hameg from their guides, instead of the
+      VDS1022's
+- [x] Coupling, trigger kinds, alternate and external trigger, peak detect greyed;
+      calibration, firmware, multi port hidden; recording and the decoded log say why not;
+      SCPI commands for what is not there refused
+- [x] Auto range goes off with a message under five captures a second (`autorange::Pace`)
+- [x] An opened file's view stays as saved, whatever scope is there
+
 ## Run 76: the Rigol DS1000Z and Hameg HMO drivers (2026-12-12, branch `run-76`)
 Asked by the user: use every source, ask nothing. Read for facts only: Rigol's and Hameg's
 programming guides, the HMO3000 user manual, libsigrok, scopehal, `ds1054z`, necobit's

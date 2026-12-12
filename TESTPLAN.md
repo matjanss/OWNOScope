@@ -17,6 +17,7 @@ and those that need you, the scope and some signals (section "Your tests").
 
 | Date | Check | Result |
 | --- | --- | --- |
+| 2026-12-12 | Run 77, lists and controls from the scope: `cargo test --workspace`, clippy, fmt (new: the window, auto set and captures on the mock SCPI scope; greyed and hidden controls clicked; auto range off on a slow mock; old saved settings read; recorded commands and sessions unchanged); a picture of the window on the mock; on the scope with the generator `--bench` 175 of 178 in 866 s: the three "delay at" cases asked for 300 µs/div, which the bench no longer rounded; corrected, they pass (3 of 3), as do auto set and auto ranging run again. "scpi over tcp" read CH2 at 4.0 Vpp in one run of its own (marginal, as before) | Pass on the VDS1022 and the mock (nothing about real scopes of other makes) |
 | 2026-12-11 | Run 75, the Siglent drivers from two owners' logs: `cargo test --workspace`, clippy, fmt (the logs' samples scaled; a simulated SDS1000X-E that multiplies the level, stops at a second arming and gives empty blocks); `--probe --scpi-log` and the window against a pretend SDS1104X-E on a TCP socket (17 captures, each forced, about 1.2/s); `scope-info.sh --signal` and `scope-info.ps1 -Signal` against it and a pretend SDS2504X Plus: the same commands sent, settings put back (PowerShell 7.5.1 on Linux, not Windows' 5.1). No scope plugged in | Pass (nothing about real scopes) |
 | 2026-12-11 | Run 74, Siglent's new command set: `cargo test --workspace`, clippy, fmt (the description's scaling against the real one in an SDS2504X Plus's report); `--probe --scpi-log` and the window against a pretend SDS2504X Plus on a TCP socket (square read right through a 10× probe, 1.1 s a capture with the 50 ms spacing); picture of the log question. No scope plugged in | Pass (nothing about real scopes) |
 | 2026-12-11 | Run 73 on the VDS1022: `--probe`, and `--bench trigger` (30 cases) | Passed |
@@ -565,6 +566,19 @@ was sent. Above a few MHz the ×1 probes limit what amplitudes say.
 not wait for it.
 
 ## Your tests
+
+### Run 77 (2026-12-12): lists and controls from the scope
+On the VDS1022, a look at the window (the automated tests and the bench say the same):
+- [ ] The program starts with the ranges, timebase and trigger you left it with
+- [ ] Volts/div and timebase by the arrows, the list, the wheel and the keys, to both ends
+- [ ] Unplug the scope and plug it in again: the settings stay, the external trigger and
+      video too
+
+For the owners of other scopes, 0.6.5:
+- [ ] Siglent, Rigol, Hameg: the smallest and largest volts/div, the fastest and slowest
+      timebase: what the program shows is what the scope's screen says
+- [ ] Auto set finds the probe compensation signal, and how long it takes
+- [ ] Auto range: goes off on the Rigol after a few captures; on the Siglents too?
 
 ### Run 76 (2026-12-12): the Rigol and the Hameg (nobody here has one)
 For the owners, 0.6.5 with the log on, CH1 on the probe compensation signal.

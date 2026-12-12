@@ -140,7 +140,7 @@ fn capture(channels: &[Stored], timebase: i32, trigger: i32, fallback: Settings)
         cs.on = true;
         cs.current = false;
         cs.invert = false;
-        cs.vdiv_idx = usize::try_from(stored.range).ok().filter(|&i| i < VDIV.len()).ok_or("unknown volts/div")?;
+        cs.volts_per_div = *usize::try_from(stored.range).ok().and_then(|i| VDIV.get(i)).ok_or("unknown volts/div")?;
         cs.probe = *usize::try_from(stored.probe).ok().and_then(|i| PROBES_1022.get(i)).ok_or("unknown probe")?;
         let per_count = cs.vdiv() / COUNTS_PER_DIV;
         let zero = stored.zero as f64;
@@ -149,7 +149,7 @@ fn capture(channels: &[Stored], timebase: i32, trigger: i32, fallback: Settings)
         ch[c] = Some(wave.iter().map(|&v| ((v - zero) * per_count) as f32).collect());
     }
     let t0 = -span / 2.0 + trigger as f64 * tdiv / TRIGGER_PARTS;
-    s.tdiv_idx = nearest_tdiv(span / crate::settings::HDIVS);
+    s.time_per_div = nearest_tdiv(span / crate::settings::HDIVS);
     s.hpos = (-t0 / (crate::settings::HDIVS * s.tdiv())).clamp(0.0, 1.0);
     // One value for each time, whatever the scope is set to now.
     s.acquire = Acquire::Sample;
@@ -406,7 +406,7 @@ mod tests {
         loud[31] = (-125i8) as u8;
         assert_eq!(read(&loud, Settings::default()).unwrap()[0].frame.overload, [true, false]);
         assert_eq!(c.view.ch[0].offset_div, -2.0);
-        assert_eq!((c.view.ch[1].probe, c.view.ch[1].vdiv_idx), (10.0, 6));
+        assert_eq!((c.view.ch[1].probe, c.view.ch[1].volts_per_div), (10.0, 0.5));
         // 20 divisions of 1 ms, shown on 10 of 2 ms. The trigger lies 400 fiftieths
         // of a division left of the middle: 2 ms after the start.
         assert!((c.frame.dt - 5e-3).abs() < 1e-12 && (c.frame.t0 + 2e-3).abs() < 1e-12);

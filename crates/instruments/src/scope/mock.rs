@@ -9,7 +9,7 @@ use std::f64::consts::TAU;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use super::capabilities::{Roll, Streaming};
+use super::capabilities::{Roll, Streaming, one_two_five};
 use super::setup::{Condition, Coupling, Kind, Slope, Sweep, TriggerOn};
 use super::{
     Acquisition, Capabilities, Capture, Chunk, Error, Event, Identity, MultiPort, PortOut, Result, Samples, Scope,
@@ -158,6 +158,8 @@ impl Driver for MockDriver {
 /// mode and streaming.
 pub fn capabilities() -> Capabilities {
     Capabilities {
+        time_per_div: one_two_five(1e-9, 10.0),
+        multi_port: true,
         roll: Some(Roll { below: 10e3 }),
         streaming: Some(Streaming { up_to: 100e3 }),
         ..crate::mock_scpi::capabilities()
@@ -170,6 +172,7 @@ pub fn default_setup() -> Setup {
     let channel = super::setup::Channel { on: true, coupling: Coupling::DC, volts_per_div: 0.5, offset: 0.0 };
     Setup {
         channels: vec![channel; 2],
+        time_per_div: 100e-6,
         sample_rate: 1e6,
         trigger_at: 0.5,
         peak_detect: false,
@@ -248,6 +251,8 @@ impl MockScope {
             c.offset = step(c.offset.clamp(-limit, limit), c.volts_per_div);
         }
         got.sample_rate = caps.sample_rates.nearest(want.sample_rate);
+        // Set by its sample rate: the screen is the record.
+        got.time_per_div = RECORD as f64 / (10.0 * got.sample_rate);
         got.trigger_at = (want.trigger_at.clamp(0.0, 1.0) * RECORD as f64).round() / RECORD as f64;
         let t = &caps.trigger;
         match &mut got.trigger.on {

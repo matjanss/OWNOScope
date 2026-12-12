@@ -255,7 +255,7 @@ impl OscApp {
             Some(capture) => capture,
             // The stretch lies where it was on the timeline.
             None => {
-                (settings.tdiv_idx, settings.hpos) = (now.tdiv_idx, now.hpos);
+                (settings.time_per_div, settings.hpos) = (now.time_per_div, now.hpos);
                 (now.t_left() + (view.start - (at - HDIVS * now.tdiv() / 2.0)), false)
             }
         };
@@ -833,6 +833,9 @@ impl OscApp {
             self.set_keeping(keep);
         }
         ui.label(RichText::new(keep.explained()).weak());
+        if keep == Keep::Everything && self.st().limits.streaming.is_none() {
+            ui.label(fill(tr("{} Only its captures are kept."), &[&controls::no_stream()]));
+        }
         ui.add_space(6.0);
         ui_kit::line(ui, pal, 0.0, tr("Memory"), |ui| {
             let name = |&mb: &usize| if mb < 1024 { format!("{mb} MB") } else { format!("{} GB", mb / 1024) };

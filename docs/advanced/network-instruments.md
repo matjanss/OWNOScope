@@ -34,11 +34,31 @@ it.
 says so, the log of the program trying to use it. The older Siglents (SDS1000CML+, CNL+,
 DL+, CFL and the first SDS2000) have no driver: their screens and waveforms differ.
 
-What the drivers do: CH1 and CH2 with the program's volts per division and timebases
-(down to 5 µs/div), DC, AC and ground coupling, the edge trigger, Auto, Normal, Single
-and Force. Not yet: CH3 and CH4, other triggers, holdoff, peak detect (set the
-acquisition to Sample), roll mode, recording, and changes made on the scope's own panel.
-A setting the driver has not got is named in the status; choose another and it goes on.
+What the drivers do: CH1 and CH2, DC, AC and ground coupling, the edge trigger, Auto,
+Normal, Single and Force. Not yet: CH3 and CH4, other triggers, holdoff, peak detect,
+roll mode, recording, and changes made on the scope's own panel.
+
+Volts per division, timebases and the reach of the position are the scope's own:
+
+| Scope | Volts/div at the input | Timebase |
+| --- | --- | --- |
+| Siglent | 500 µV to 10 V | 1 ns to 100 s |
+| Rigol DS1000Z | 1 mV to 10 V | 5 ns to 50 s |
+| Hameg HMO | 1 mV to 10 V | 1 ns to 50 s |
+
+They are the series' widest, from the makers' guides. A model with less rounds to what it
+has, and the program shows what the scope took.
+
+- **What a scope has not got** is grey, and its tooltip says so: a kind of trigger,
+  alternate triggering, an external input, a coupling, peak detect. Calibration, the
+  firmware file and the multi port are the VDS1022's and are not shown for other scopes.
+- **Changing from one scope to another** keeps your settings. What the new scope has not
+  got becomes the nearest it has: the next volts/div or timebase, a position within its
+  reach, an edge trigger for another kind.
+- **Auto set** is the program's own on every scope, with that scope's ranges. It takes
+  several captures, so half a minute on a slow scope.
+- [Auto range](../features/acquisition.md#auto-range) goes off by itself on a scope that
+  is too slow for it.
 
 ### Siglent
 

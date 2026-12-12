@@ -35,10 +35,8 @@ const BETWEEN: Duration = Duration::from_millis(20);
 const REST: Duration = Duration::from_millis(50);
 /// How far the trigger level goes from the screen's centre, in divisions.
 const LEVEL: f64 = 5.0;
-/// The offset's limits, in volts at the input, below `SPLIT` volts per division and from
-/// it up.
-const OFFSET: [f64; 2] = [2.0, 100.0];
-const SPLIT: f64 = 0.5;
+/// The offset's limits, in volts at the input, below 0.5 V/div and from it up.
+const OFFSET: [(f64, f64); 2] = [(0.5, 2.0), (f64::INFINITY, 100.0)];
 /// Samples of a whole screen.
 const SCREEN: usize = 1200;
 
@@ -126,7 +124,7 @@ impl Rigol {
             io.write(&format!(":CHANnel{n}:SCALe {}", text(ch.volts_per_div * attn)))?;
             io.write(&format!(":CHANnel{n}:OFFSet {}", text(-ch.offset * attn)))?;
         }
-        let tdiv = tdiv_of(want.sample_rate);
+        let tdiv = want.time_per_div;
         io.write(&format!(":TIMebase:MAIN:SCALe {}", text(tdiv)))?;
         io.write(&format!(":TIMebase:MAIN:OFFSet {}", text((0.5 - want.trigger_at) * DIVS * tdiv)))?;
         if let TriggerOn::Channel { channel, condition } = want.trigger.on {
@@ -149,7 +147,16 @@ impl Rigol {
 
 impl CommandSet for Rigol {
     fn capabilities(&self) -> Capabilities {
-        base_capabilities(SPLIT, OFFSET, LEVEL, SCREEN)
+        // Ranges and timebases by the guide.
+        base_capabilities(Lists {
+            volts: (1e-3, 10.0),
+            offset: &OFFSET,
+            times: (5e-9, 50.0),
+            rate: 1e9,
+            record: SCREEN,
+            on_screen: SCREEN / 12 * 10,
+            level: LEVEL,
+        })
     }
 
     fn greet(&mut self, io: &mut Io) -> Result<()> {

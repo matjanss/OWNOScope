@@ -572,7 +572,7 @@ impl Timeline {
             let s = &m.settings;
             m.source == source
                 && s.ch == settings.ch
-                && s.tdiv_idx == settings.tdiv_idx
+                && s.time_per_div == settings.time_per_div
                 && s.peak() == settings.peak()
                 && m.corrections == *corrections
         };
@@ -719,12 +719,11 @@ impl Timeline {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::settings::nearest_tdiv;
     use crate::testutil::frame;
 
     /// 100 kS/s.
     fn settings() -> Settings {
-        Settings { tdiv_idx: nearest_tdiv(5e-3), ..Settings::default() }
+        Settings { time_per_div: 5e-3, ..Settings::default() }
     }
 
     fn feed(t: &mut Timeline, s: &Settings, from: usize, n: usize, lost: u64, now: f64) {
@@ -774,7 +773,7 @@ mod tests {
         let mut s = settings();
         let mut t = Timeline::default();
         feed(&mut t, &s, 0, 1000, 0, 10.0);
-        s.ch[0].vdiv_idx += 1;
+        s.step_volts(0, 1);
         t.cut();
         feed(&mut t, &s, 0, 1000, 0, 20.0);
         let (old, new) = (t.view(9.995, 0.01, 10_000).unwrap(), t.view(19.995, 0.01, 10_000).unwrap());
@@ -830,7 +829,7 @@ mod tests {
 
     #[test]
     fn captures_of_a_rolling_trace_share_their_samples() {
-        let s = Settings { tdiv_idx: crate::settings::nearest_tdiv(1.0), ..Settings::default() };
+        let s = Settings { time_per_div: 1.0, ..Settings::default() };
         let mut t = Timeline::default();
         for k in 0..3u64 {
             // 1000 samples of 1 ms each, taken half a second apart.

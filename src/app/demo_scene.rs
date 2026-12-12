@@ -8,8 +8,8 @@ use crate::lang::tr;
 /// The settings a scene changes.
 #[derive(Clone, Copy, PartialEq, Debug)]
 struct Setup {
-    tdiv_idx: usize,
-    vdiv_idx: [usize; 2],
+    time_per_div: f64,
+    volts_per_div: [f64; 2],
     offset_div: [f64; 2],
     current: bool,
     spectrogram_span: usize,
@@ -19,8 +19,8 @@ impl Setup {
     fn of(s: &Saved) -> Self {
         let ch = &s.settings.ch;
         Setup {
-            tdiv_idx: s.settings.tdiv_idx,
-            vdiv_idx: [ch[0].vdiv_idx, ch[1].vdiv_idx],
+            time_per_div: s.settings.time_per_div,
+            volts_per_div: [ch[0].volts_per_div, ch[1].volts_per_div],
             offset_div: [ch[0].offset_div, ch[1].offset_div],
             current: ch[1].current,
             spectrogram_span: s.spectrogram_span,
@@ -38,14 +38,13 @@ impl Setup {
             Scene::Uart => 1e-3,
             Scene::Bode | Scene::Probe | Scene::Mask | Scene::Search | Scene::Drift => 200e-6,
         };
-        let mut want = Setup { tdiv_idx: nearest_tdiv(tdiv), ..now };
+        let mut want = Setup { time_per_div: tdiv, ..now };
         match scene {
             // Up to 12.5 kHz across the picture, where the tones are.
             Scene::Spectrogram => want.spectrogram_span = 3,
             // The mains swings both ways, and CH2 is a current.
             Scene::Power => {
-                let volt = VDIV.iter().position(|&v| v == 1.0).unwrap_or(now.vdiv_idx[0]);
-                (want.vdiv_idx, want.offset_div, want.current) = ([volt; 2], [2.0, -2.0], true);
+                (want.volts_per_div, want.offset_div, want.current) = ([1.0; 2], [2.0, -2.0], true);
             }
             _ => {}
         }
@@ -56,12 +55,12 @@ impl Setup {
     /// changed since is left alone.
     fn change(s: &mut Saved, from: Setup, to: Setup) {
         let now = Setup::of(s);
-        if now.tdiv_idx == from.tdiv_idx {
-            s.settings.tdiv_idx = to.tdiv_idx;
+        if now.time_per_div == from.time_per_div {
+            s.settings.time_per_div = to.time_per_div;
         }
         for c in 0..2 {
-            if now.vdiv_idx[c] == from.vdiv_idx[c] {
-                s.settings.ch[c].vdiv_idx = to.vdiv_idx[c];
+            if now.volts_per_div[c] == from.volts_per_div[c] {
+                s.settings.ch[c].volts_per_div = to.volts_per_div[c];
             }
             if now.offset_div[c] == from.offset_div[c] {
                 s.settings.ch[c].offset_div = to.offset_div[c];
@@ -284,7 +283,7 @@ mod tests {
         // What the user changes stays.
         app.s.settings.ch[0].offset_div = 1.0;
         app.show_power = false;
-        until(&mut app, &ctx, "back", |a| a.st().tdiv_idx == before.tdiv_idx);
+        until(&mut app, &ctx, "back", |a| a.st().time_per_div == before.time_per_div);
         assert_eq!(app.st().ch[0].offset_div, 1.0);
         assert!(!app.st().ch[1].current);
         app.close();

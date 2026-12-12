@@ -2,27 +2,16 @@
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-/// Volts per division the front end supports (with a x1 probe).
-pub const VDIV: [f64; 10] = [0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1.0, 2.0, 5.0];
+use crate::limits::Limits;
 
-/// Seconds per division offered on the horizontal knob. From 500 ms/div on the
-/// scope runs in roll mode (`Settings::roll`).
-pub const TDIV: [f64; 32] = [
-    5e-9, 10e-9, 20e-9, 50e-9, 100e-9, 200e-9, 500e-9, 1e-6, 2e-6, 5e-6, 10e-6, 20e-6, 50e-6, 100e-6, 200e-6, 500e-6,
-    1e-3, 2e-3, 5e-3, 10e-3, 20e-3, 50e-3, 100e-3, 200e-3, 500e-3, 1.0, 2.0, 5.0, 10.0, 20.0, 50.0, 100.0,
-];
-/// Below this sample rate a capture takes so long that the scope runs in roll mode:
-/// it hands out the newest samples all the time.
-pub const ROLL_BELOW: f64 = 2500.0;
+/// The VDS1022's volts and seconds per division: for files that say neither, and OWON's
+/// own files. What the scope in use has is in `Settings::limits`.
+pub use ownoscope_instruments::owon_vds::{TIME_PER_DIV as TDIV, VOLTS_PER_DIV as VDIV};
 
 pub const HDIVS: f64 = 10.0;
 pub const VDIVS: f64 = 8.0;
 /// ADC counts per vertical division (8-bit ADC, +-4 divisions on screen).
 pub const COUNTS_PER_DIV: f64 = 25.0;
-/// Samples per channel shown across the screen at slow timebases.
-pub const SCREEN_SAMPLES: usize = 5000;
-/// Fastest real-time sample rate of the scope.
-pub const MAX_RATE: f64 = 100e6;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum Coupling {
@@ -407,7 +396,11 @@ impl Filter {
 pub struct ChannelSettings {
     pub name: Name,
     pub on: bool,
-    pub vdiv_idx: usize,
+    /// Volts per division at the input (with a x1 probe), one of `Limits::volts`.
+    pub volts_per_div: f64,
+    /// How versions up to 0.6.5 saved it: a place in `VDIV`. `sanitize` converts it.
+    #[serde(rename = "vdiv_idx", skip_serializing)]
+    pub old_range: usize,
     pub coupling: Coupling,
     /// Probe attenuation, within `PROBE_RANGE`.
     pub probe: f64,
@@ -433,7 +426,8 @@ impl Default for ChannelSettings {
         ChannelSettings {
             name: Name::default(),
             on: true,
-            vdiv_idx: 7,
+            volts_per_div: 1.0,
+            old_range: NOT_SAVED,
             coupling: Coupling::DC,
             probe: 1.0,
             offset_div: 0.0,
@@ -525,7 +519,7 @@ impl ChannelSettings {
 
     /// Effective volts (or amps) per division.
     pub fn vdiv(&self) -> f64 {
-        VDIV[self.vdiv_idx] * self.scale()
+        self.volts_per_div * self.scale()
     }
 }
 
@@ -603,9 +597,9 @@ pub enum MultiOut {
 #[serde(default)]
 pub struct Settings {
     pub ch: [ChannelSettings; 2],
-    /// Place in `TDIV`. Saved as seconds per division, so that the list can change.
-    #[serde(rename = "tdiv", with = "as_seconds")]
-    pub tdiv_idx: usize,
+    /// Seconds per division, one of `Limits::times`.
+    #[serde(rename = "tdiv")]
+    pub time_per_div: f64,
     /// How versions up to run E saved the timebase: a place in a list that began at
     /// 20 ns. `sanitize` converts it.
     #[serde(rename = "tdiv_idx", skip_serializing)]
@@ -622,6 +616,9 @@ pub struct Settings {
     /// allows (up to 16), or the number chosen, up to 200.
     pub hires: u16,
     pub multi: MultiOut,
+    /// What the scope these are for can do. The core's, not the user's: not saved.
+    #[serde(skip)]
+    pub limits: Limits,
 }
 
 impl Default for Settings {
@@ -631,7 +628,7 @@ impl Default for Settings {
                 ChannelSettings { offset_div: 0.5, ..ChannelSettings::default() },
                 ChannelSettings { offset_div: -3.5, ..ChannelSettings::default() },
             ],
-            tdiv_idx: 14, // 200 us/div
+            time_per_div: 200e-6,
             old_tdiv_idx: NOT_SAVED,
             hpos: 0.15,
             trigger: TriggerSettings::default(),
@@ -641,6 +638,7 @@ impl Default for Settings {
             average: 1,
             hires: 0,
             multi: MultiOut::Trigger,
+            limits: Limits::default(),
         }
     }
 }
@@ -656,9 +654,16 @@ impl Settings {
     }
 
     /// Pull values from a file or an old version into the ranges the program supports.
+    /// What the scope has of them is another matter (`fit`).
     pub fn sanitize(&mut self) {
         for c in &mut self.ch {
-            c.vdiv_idx = c.vdiv_idx.min(VDIV.len() - 1);
+            let old = std::mem::replace(&mut c.old_range, NOT_SAVED);
+            if old != NOT_SAVED {
+                c.volts_per_div = VDIV[old.min(VDIV.len() - 1)];
+            }
+            if !(c.volts_per_div.is_finite() && c.volts_per_div > 0.0) {
+                c.volts_per_div = ChannelSettings::default().volts_per_div;
+            }
             if !c.probe.is_finite() {
                 c.probe = 1.0;
             }
@@ -671,9 +676,11 @@ impl Settings {
         }
         let old = std::mem::replace(&mut self.old_tdiv_idx, NOT_SAVED);
         if old != NOT_SAVED {
-            self.tdiv_idx = old.saturating_add(OLD_TDIV_FIRST);
+            self.time_per_div = TDIV[old.saturating_add(OLD_TDIV_FIRST).min(TDIV.len() - 1)];
         }
-        self.tdiv_idx = self.tdiv_idx.min(TDIV.len() - 1);
+        if !(self.time_per_div.is_finite() && self.time_per_div > 0.0) {
+            self.time_per_div = Settings::default().time_per_div;
+        }
         self.hpos = self.hpos.clamp(0.0, 1.0);
         self.trigger.source = self.trigger.source.min(1);
         // A channel that is switched off cannot trigger: move to the other one.
@@ -790,23 +797,26 @@ impl Settings {
     }
 
     pub fn tdiv(&self) -> f64 {
-        TDIV[self.tdiv_idx]
+        self.time_per_div
     }
 
-    /// Sample rate used for the current timebase.
+    /// The sample rate at which this timebase fills the screen, as far as the scope
+    /// goes. What a capture was taken at is its own `dt`.
     pub fn sample_rate(&self) -> f64 {
-        (SCREEN_SAMPLES as f64 / (HDIVS * self.tdiv())).min(MAX_RATE)
+        (self.limits.on_screen as f64 / (HDIVS * self.tdiv())).min(self.limits.sample_rates.max())
     }
 
-    /// Whether the timebase is so slow that the trace scrolls in as it is sampled.
+    /// Whether the timebase is so slow that the trace scrolls in as it is sampled, on
+    /// a scope that has that.
     pub fn roll(&self) -> bool {
-        self.sample_rate() < ROLL_BELOW
+        self.limits.roll.is_some_and(|r| self.sample_rate() < r.below)
     }
 
     /// Whether the scope detects peaks. At the full sample rate no reading is left
     /// out between two samples.
     pub fn peak(&self) -> bool {
-        self.acquire == Acquire::Peak && self.sample_rate() < MAX_RATE
+        let most = self.limits.sample_rates.max();
+        self.acquire == Acquire::Peak && self.limits.peak_detect && self.sample_rate() < most
     }
 
     /// Samples that high resolution takes the mean of, 1 for none: up to 16, as long
@@ -838,7 +848,7 @@ impl Settings {
 
     /// Number of samples that span the screen.
     pub fn screen_samples(&self) -> usize {
-        ((self.sample_rate() * HDIVS * self.tdiv()).round() as usize).clamp(2, SCREEN_SAMPLES)
+        ((self.sample_rate() * HDIVS * self.tdiv()).round() as usize).clamp(2, self.limits.on_screen.max(2))
     }
 
     /// Time of the left screen edge relative to the trigger point.
@@ -930,24 +940,10 @@ const NOT_SAVED: usize = usize::MAX;
 /// Where the old list of timebases begins in `TDIV`.
 const OLD_TDIV_FIRST: usize = 2;
 
-/// A place in `TDIV` stored as its seconds per division.
-mod as_seconds {
-    use super::*;
-
-    pub fn serialize<S: Serializer>(idx: &usize, out: S) -> Result<S::Ok, S::Error> {
-        TDIV[(*idx).min(TDIV.len() - 1)].serialize(out)
-    }
-
-    pub fn deserialize<'de, D: Deserializer<'de>>(from: D) -> Result<usize, D::Error> {
-        Ok(nearest_tdiv(f64::deserialize(from)?))
-    }
-}
-
-/// The place in `TDIV` of the timebase closest to `seconds` per division.
-pub fn nearest_tdiv(seconds: f64) -> usize {
+/// The timebase of `TDIV` closest to `seconds` per division.
+pub fn nearest_tdiv(seconds: f64) -> f64 {
     let seconds = if seconds > 0.0 { seconds } else { Settings::default().tdiv() };
-    let far = |i: &usize| (TDIV[*i] / seconds).ln().abs();
-    (0..TDIV.len()).min_by(|a, b| far(a).total_cmp(&far(b))).unwrap_or(0)
+    TDIV[ownoscope_instruments::scope::capabilities::nearest(&TDIV, seconds)]
 }
 
 /// Sensitivities on offer for the current display, in volts per amp.
@@ -1138,7 +1134,7 @@ mod tests {
     #[test]
     fn current_display_converts_volts_to_amps() {
         // A 0.1 ohm shunt behind a x10 probe: 1 V/div at the input is 100 A/div.
-        let mut c = ChannelSettings { probe: 10.0, vdiv_idx: 7, ..ChannelSettings::default() };
+        let mut c = ChannelSettings { probe: 10.0, volts_per_div: 1.0, ..ChannelSettings::default() };
         assert_eq!((c.vdiv(), c.unit()), (10.0, "V"));
         c.current = true;
         assert_eq!(c.unit(), "A");
@@ -1196,16 +1192,16 @@ mod tests {
         back.sanitize();
         assert_eq!(back, s);
         for t in TDIV {
-            assert_eq!(TDIV[nearest_tdiv(t)], t);
+            assert_eq!(nearest_tdiv(t), t);
         }
-        assert_eq!(nearest_tdiv(f64::NAN), Settings::default().tdiv_idx);
+        assert_eq!(nearest_tdiv(f64::NAN), Settings::default().tdiv());
     }
 
     #[test]
     fn the_fastest_timebases_show_few_samples() {
-        let screen = |tdiv: f64| Settings { tdiv_idx: nearest_tdiv(tdiv), ..Settings::default() }.screen_samples();
+        let screen = |tdiv: f64| Settings { time_per_div: tdiv, ..Settings::default() }.screen_samples();
         assert_eq!((screen(5e-9), screen(10e-9), screen(20e-9)), (5, 10, 20));
-        assert_eq!(screen(200e-6), SCREEN_SAMPLES);
+        assert_eq!(screen(200e-6), 5000);
     }
 
     #[test]
@@ -1214,13 +1210,13 @@ mod tests {
         assert!(s.peak());
         assert_eq!(s.averaged(), 1);
         // At 5 µs/div the converter's every reading is a sample.
-        s.tdiv_idx = nearest_tdiv(5e-6);
+        s.time_per_div = 5e-6;
         assert!(!s.peak());
         assert_eq!(s.averaged(), 16);
-        s.tdiv_idx = nearest_tdiv(10e-6);
+        s.time_per_div = 10e-6;
         assert!(s.peak());
         s.acquire = Acquire::Sample;
-        s.tdiv_idx = nearest_tdiv(1.0);
+        s.time_per_div = 1.0;
         assert_eq!(s.averaged(), 1);
         // Settings saved before there was a choice.
         let old: Settings = serde_json::from_str("{}").unwrap();
@@ -1232,7 +1228,7 @@ mod tests {
         let hires = |tdiv: f64, n: u16| Settings {
             acquire: Acquire::HighRes,
             hires: n,
-            tdiv_idx: nearest_tdiv(tdiv),
+            time_per_div: tdiv,
             ..Settings::default()
         };
         // At 5 ms/div (100 kS/s) the screen holds 5000 samples, 4 stretches of 1250.
@@ -1253,9 +1249,8 @@ mod tests {
 
     #[test]
     fn high_resolution_smooths_less_when_the_screen_holds_few_samples() {
-        let width = |tdiv: f64| {
-            Settings { acquire: Acquire::HighRes, tdiv_idx: nearest_tdiv(tdiv), ..Settings::default() }.smoothing()
-        };
+        let width =
+            |tdiv: f64| Settings { acquire: Acquire::HighRes, time_per_div: tdiv, ..Settings::default() }.smoothing();
         assert_eq!(
             (width(1e-3), width(5e-6), width(2e-6), width(1e-6), width(500e-9), width(5e-9)),
             (16, 16, 6, 3, 1, 1)

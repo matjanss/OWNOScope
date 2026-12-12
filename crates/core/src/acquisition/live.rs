@@ -280,7 +280,6 @@ impl Engine {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::settings::nearest_tdiv;
 
     /// Run the demo signal for this long, by its clock, at this timebase.
     fn run_for(s: Settings, milliseconds: u64) -> (Arc<Shared>, Runner) {
@@ -296,7 +295,7 @@ mod tests {
     }
 
     fn demo(tdiv: f64, mode: TrigMode, level: f64) -> Settings {
-        let mut s = Settings { tdiv_idx: nearest_tdiv(tdiv), source: SourcePref::Demo, ..Settings::default() };
+        let mut s = Settings { time_per_div: tdiv, source: SourcePref::Demo, ..Settings::default() };
         (s.trigger.mode, s.trigger.level) = (mode, level);
         s
     }
@@ -307,13 +306,13 @@ mod tests {
         let can = |s: &Settings, device: &Capabilities| super::can(s, device);
         let mut s = demo(5e-3, TrigMode::Auto, 1.0);
         assert!(can(&s, &device));
-        s.tdiv_idx = nearest_tdiv(2e-3);
+        s.time_per_div = 2e-3;
         assert!(!can(&s, &device));
-        s.tdiv_idx = nearest_tdiv(5e-3);
+        s.time_per_div = 5e-3;
         s.trigger.external = true;
         assert!(!can(&s, &device));
         // Roll mode triggers in the program anyway.
-        s.tdiv_idx = nearest_tdiv(1.0);
+        s.time_per_div = 1.0;
         assert!(can(&s, &device));
         // Not from a device that does not stream, such as the sound input.
         device.streaming = None;
@@ -368,7 +367,7 @@ mod tests {
         assert!(elapsed > 0.5, "{elapsed}");
         // A timebase too fast to read without gaps says so.
         let mut fast = demo(200e-6, TrigMode::Auto, 1.65);
-        fast.tdiv_idx = nearest_tdiv(200e-6);
+        fast.time_per_div = 200e-6;
         *shared.settings.lock().unwrap() = fast;
         shared.generation.fetch_add(1, Ordering::Relaxed);
         for _ in 0..50 {
