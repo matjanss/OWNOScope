@@ -3,6 +3,13 @@
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::limits::Limits;
+pub use ownoscope_instruments::scope::MAX_CHANNELS;
+
+/// A list of the first few channels' things, with the rest left empty.
+pub fn pad<T: Default, const N: usize>(few: [T; N]) -> [T; MAX_CHANNELS] {
+    let mut few = few.into_iter();
+    std::array::from_fn(|_| few.next().unwrap_or_default())
+}
 
 /// The VDS1022's volts and seconds per division: for files that say neither, and OWON's
 /// own files. What the scope in use has is in `Settings::limits`.
@@ -596,7 +603,8 @@ pub enum MultiOut {
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
-    pub ch: [ChannelSettings; 2],
+    #[serde(deserialize_with = "channels_from_file")]
+    pub ch: [ChannelSettings; MAX_CHANNELS],
     /// Seconds per division, one of `Limits::times`.
     #[serde(rename = "tdiv")]
     pub time_per_div: f64,
@@ -621,12 +629,25 @@ pub struct Settings {
     pub limits: Limits,
 }
 
+/// Files of two channels still read: the others take their defaults; a longer list
+/// than the program holds is cut.
+fn channels_from_file<'de, D: Deserializer<'de>>(d: D) -> Result<[ChannelSettings; MAX_CHANNELS], D::Error> {
+    let list = Vec::<ChannelSettings>::deserialize(d)?;
+    let mut out = Settings::default().ch;
+    for (to, from) in out.iter_mut().zip(list) {
+        *to = from;
+    }
+    Ok(out)
+}
+
 impl Default for Settings {
     fn default() -> Self {
         Settings {
             ch: [
                 ChannelSettings { offset_div: 0.5, ..ChannelSettings::default() },
                 ChannelSettings { offset_div: -3.5, ..ChannelSettings::default() },
+                ChannelSettings { offset_div: 2.5, on: false, ..ChannelSettings::default() },
+                ChannelSettings { offset_div: -1.5, on: false, ..ChannelSettings::default() },
             ],
             time_per_div: 200e-6,
             old_tdiv_idx: NOT_SAVED,
@@ -644,6 +665,11 @@ impl Default for Settings {
 }
 
 impl Settings {
+    /// How many channels the scope these are for has.
+    pub fn channels(&self) -> usize {
+        self.limits.channels()
+    }
+
     /// "CH1", followed by the channel's name when it has one.
     pub fn channel_label(&self, c: usize) -> String {
         let name = self.ch[c].name;

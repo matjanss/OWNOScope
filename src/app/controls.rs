@@ -1,5 +1,6 @@
 //! Side panel with the instrument controls.
 
+use crate::settings::MAX_CHANNELS;
 use super::screen::{math_label, trigger_text};
 use super::ui_kit;
 use super::*;
@@ -1001,7 +1002,7 @@ impl OscApp {
     }
 
     /// Source, type, edge, mode and level.
-    fn regular_trigger(&mut self, ui: &mut Ui, meas: [Option<ChanMeas>; 2]) {
+    fn regular_trigger(&mut self, ui: &mut Ui, meas: [Option<ChanMeas>; MAX_CHANNELS]) {
         let pal = self.ui_pal();
         let colours = self.ui_colours();
         let st = &mut self.s.settings;
@@ -1101,7 +1102,7 @@ impl OscApp {
     }
 
     /// The mode, and what each channel waits for.
-    fn alternate_trigger(&mut self, ui: &mut Ui, meas: [Option<ChanMeas>; 2]) {
+    fn alternate_trigger(&mut self, ui: &mut Ui, meas: [Option<ChanMeas>; MAX_CHANNELS]) {
         let pal = self.ui_pal();
         let colours = self.ui_colours();
         let small = |text: &str| RichText::new(text).size(12.0).color(pal.ink2);

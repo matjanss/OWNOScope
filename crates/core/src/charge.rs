@@ -5,6 +5,7 @@
 //! the mean of each one stands for the time since the one before, and the share of
 //! that time which was really seen is kept.
 
+use crate::settings::MAX_CHANNELS;
 use crate::acquisition::{Frame, SourceKind, clock_text};
 use crate::settings::{ChannelSettings, Coupling, Settings};
 
@@ -217,7 +218,7 @@ impl Charge {
 
     /// Samples read without gaps, with `lost` missing before them. `at` is when they
     /// arrived.
-    pub fn add_stream(&mut self, s: &Settings, source: SourceKind, ch: [Option<&[f32]>; 2], lost: u64, at: f64) {
+    pub fn add_stream(&mut self, s: &Settings, source: SourceKind, ch: [Option<&[f32]>; MAX_CHANNELS], lost: u64, at: f64) {
         let rate = s.sample_rate();
         let n = ch[0].map_or(0, <[f32]>::len);
         self.owed += lost as f64 / rate;
@@ -420,14 +421,14 @@ mod tests {
         let mut c = Charge::default();
         c.start();
         for k in 0..3600 {
-            c.add_stream(&s, SourceKind::Scope, [Some(&i), Some(&v)], 0, k as f64);
+            c.add_stream(&s, SourceKind::Scope, [Some(&i), Some(&v), None, None], 0, k as f64);
         }
         let t = c.total();
         assert!(near(t.time, 3600.0) && near(t.amp_hours, 0.5) && near(t.watt_hours.unwrap(), 2.0), "{t:?}");
         assert!(!t.is_estimate() && !t.clipped);
         assert_eq!(c.points().count(), 3600);
         // Missing samples count at the current of those after them, as not seen.
-        c.add_stream(&s, SourceKind::Scope, [Some(&i), Some(&v)], 3600 * n as u64 - n as u64, 3600.0);
+        c.add_stream(&s, SourceKind::Scope, [Some(&i), Some(&v), None, None], 3600 * n as u64 - n as u64, 3600.0);
         let t = c.total();
         assert!(near(t.amp_hours, 1.0) && t.is_estimate() && (t.share() - 0.5).abs() < 0.001, "{t:?}");
     }
@@ -479,10 +480,10 @@ mod tests {
         let (low, i, v) = (vec![0.01f32; n], vec![0.51f32; n], vec![2.0f32; n]);
         let mut c = Charge::default();
         assert!(!c.set_zero());
-        c.add_stream(&s, SourceKind::Scope, [Some(&low), Some(&v)], 0, 0.0);
+        c.add_stream(&s, SourceKind::Scope, [Some(&low), Some(&v), None, None], 0, 0.0);
         assert!(c.set_zero() && near(c.zero().unwrap(), 0.01));
         c.start();
-        c.add_stream(&s, SourceKind::Scope, [Some(&i), Some(&v)], 0, 1.0);
+        c.add_stream(&s, SourceKind::Scope, [Some(&i), Some(&v), None, None], 0, 1.0);
         let t = c.total();
         assert!(near(t.amp_hours * 3600.0, 0.5) && near(t.watt_hours.unwrap() * 3600.0, 1.0), "{t:?}");
         assert!(near(c.reading().unwrap().amps, 0.5));
@@ -512,11 +513,11 @@ mod tests {
         let i = vec![1.0f32; 1000];
         let mut c = Charge::default();
         c.start();
-        c.add_stream(&s, SourceKind::Scope, [Some(&i), None], 0, 0.0);
+        c.add_stream(&s, SourceKind::Scope, [Some(&i), None, None, None], 0, 0.0);
         let one = c.total();
-        c.add_stream(&s, SourceKind::Demo, [Some(&i), None], 0, 1.0);
+        c.add_stream(&s, SourceKind::Demo, [Some(&i), None, None, None], 0, 1.0);
         assert!(c.other_source && c.total() == one);
-        c.add_stream(&s, SourceKind::Scope, [Some(&i), None], 0, 2.0);
+        c.add_stream(&s, SourceKind::Scope, [Some(&i), None, None, None], 0, 2.0);
         assert!(!c.other_source && c.total().time > one.time);
     }
 
@@ -527,7 +528,7 @@ mod tests {
         let mut c = Charge::default();
         c.start();
         for k in 0..MOST_ROWS + 1000 {
-            c.add_stream(&s, SourceKind::Scope, [Some(&i), None], 0, k as f64);
+            c.add_stream(&s, SourceKind::Scope, [Some(&i), None, None, None], 0, k as f64);
         }
         c.stop();
         let last = c.points().last().unwrap();

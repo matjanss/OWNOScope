@@ -4,6 +4,7 @@
 //! how the scope was found or which make it is: the demo signal and the sound input
 //! are devices too (`demo::scope`, `sound::scope`).
 
+use crate::settings::MAX_CHANNELS;
 use super::*;
 use ownoscope_instruments::scope::{Acquisition, Error, Event, PortOut, Samples, Scope, Setup};
 use session::text;
@@ -15,7 +16,7 @@ use session::text;
 pub(super) struct RollKey {
     pub(super) tdiv: f64,
     pub(super) peak: bool,
-    pub(super) ch: [(bool, f64, Coupling, f64); 2],
+    pub(super) ch: [(bool, f64, Coupling, f64); MAX_CHANNELS],
 }
 
 impl RollKey {
@@ -72,7 +73,7 @@ pub(super) struct Taping {
     /// Samples the device has counted so far.
     made: u64,
     /// The scope's newest samples, for the screen; emptied at a gap.
-    newest: [Vec<i8>; 2],
+    newest: [Vec<i8>; MAX_CHANNELS],
     /// Most samples per channel, when a length was asked for.
     limit: Option<u64>,
     /// When the screen was last given a trace.
@@ -128,7 +129,7 @@ pub(super) fn taken(s: &Settings, rate: f64) -> f64 {
     if rate.is_finite() && rate > 0.0 { rate } else { s.sample_rate() }
 }
 
-pub(super) fn values(s: &Settings, channels: &[Option<Samples>]) -> [Option<Vec<f32>>; 2] {
+pub(super) fn values(s: &Settings, channels: &[Option<Samples>]) -> [Option<Vec<f32>>; MAX_CHANNELS] {
     std::array::from_fn(|c| {
         let d = channels.get(c)?.as_ref()?;
         let scale = s.ch[c].sign() * s.ch[c].scale();
@@ -138,7 +139,7 @@ pub(super) fn values(s: &Settings, channels: &[Option<Samples>]) -> [Option<Vec<
 
 /// A channel's samples as the scope gave them, as converter counts (the VDS1022's
 /// eight bits, which the timeline keeps).
-pub(super) fn counts(channels: &[Option<Samples>]) -> [Option<Vec<i8>>; 2] {
+pub(super) fn counts(channels: &[Option<Samples>]) -> [Option<Vec<i8>>; MAX_CHANNELS] {
     std::array::from_fn(|c| Some(channels.get(c)?.as_ref()?.raw.iter().map(|&x| x as i8).collect()))
 }
 
@@ -433,17 +434,18 @@ impl Engine {
     }
 
     /// Build a frame from raw volts: filter, align on the software trigger, average.
-    pub(super) fn make_frame(
+    pub(super) fn make_frame<const N: usize>(
         &mut self,
         s: &Settings,
         rate: f64,
-        mut ch: [Option<Vec<f32>>; 2],
+        ch: [Option<Vec<f32>>; N],
         expected: f64,
         source: SourceKind,
         seen: Option<u32>,
     ) -> Option<Frame> {
+        let mut ch = crate::settings::pad(ch);
         let dt = 1.0 / rate;
-        let mut unprocessed: [Option<Vec<f32>>; 2] = [None, None];
+        let mut unprocessed: [Option<Vec<f32>>; MAX_CHANNELS] = Default::default();
         let corrections = self.shared.corrections.lock().unwrap().clone();
         filter(s, &corrections, dt, &mut ch, &mut unprocessed);
         self.shifted = 0;
@@ -455,7 +457,7 @@ impl Engine {
             cross.filter(|x| !self.forcing && (x - expected).abs() <= trigger_window(s))
         };
         // Alternating, each channel has its own trigger, and with it its own place.
-        let places: [Option<f64>; 2] = match s.alternating() {
+        let places: [Option<f64>; MAX_CHANNELS] = match s.alternating() {
             true => std::array::from_fn(|c| find(&s.triggering_on(c), &ch[c])),
             false => std::array::from_fn(|c| if c == t.source { find(s, &ch[c]) } else { None }),
         };
@@ -481,7 +483,7 @@ impl Engine {
         }
         // Put every channel's trigger where the first channel's is.
         if let Some(c) = cross {
-            for i in 0..2 {
+            for i in 0..MAX_CHANNELS {
                 if let Some(x) = places[i].filter(|&x| x != c)
                     && let Some(d) = &mut ch[i]
                 {
@@ -503,7 +505,7 @@ impl Engine {
             // Put every capture's trigger between the same two samples before adding
             // it up. Whole samples only: resampling would widen fast edges.
             let by = c.ceil() as isize - expected.ceil() as isize;
-            for i in 0..2 {
+            for i in 0..MAX_CHANNELS {
                 if let Some(d) = &mut ch[i] {
                     unprocessed[i].get_or_insert_with(|| d.clone());
                     *d = processing::shift(d, by);
@@ -531,7 +533,7 @@ impl Engine {
             dt,
             t0: -c * dt,
             ch,
-            hw_freq: [None, None],
+            hw_freq: Default::default(),
             triggered,
             rolling: false,
             source,
@@ -539,7 +541,7 @@ impl Engine {
             time: self.clock.unix(),
             settings: *s,
             unprocessed,
-            overload: [false; 2],
+            overload: [false; MAX_CHANNELS],
         })
     }
 
@@ -547,20 +549,21 @@ impl Engine {
     /// newest samples, the last of them at the right edge of the screen. In Normal and
     /// Single mode the program looks for the trigger itself, and a capture is made
     /// once the screen to the right of it has filled. `None`: nothing new to show.
-    pub(super) fn roll_frame(
+    pub(super) fn roll_frame<const N: usize>(
         &mut self,
         s: &Settings,
         rate: f64,
-        mut ch: [Option<Vec<f32>>; 2],
+        ch: [Option<Vec<f32>>; N],
         now: f64,
         source: SourceKind,
     ) -> Option<Frame> {
+        let mut ch = crate::settings::pad(ch);
         let dt = 1.0 / rate;
         let len = ch.iter().flatten().map(Vec::len).max()?;
         if len < 2 {
             return None;
         }
-        let mut unprocessed: [Option<Vec<f32>>; 2] = [None, None];
+        let mut unprocessed: [Option<Vec<f32>>; MAX_CHANNELS] = Default::default();
         let corrections = self.shared.corrections.lock().unwrap().clone();
         filter(s, &corrections, dt, &mut ch, &mut unprocessed);
         // Samples before and after the trigger point on screen.
@@ -630,7 +633,7 @@ impl Engine {
                 None => s.t_right() - (len - 1) as f64 * dt,
             },
             ch,
-            hw_freq: [None, None],
+            hw_freq: Default::default(),
             triggered: found.is_some(),
             rolling: !capture,
             source,
@@ -638,7 +641,7 @@ impl Engine {
             time: self.clock.unix(),
             settings: *s,
             unprocessed,
-            overload: [false; 2],
+            overload: [false; MAX_CHANNELS],
         })
     }
 
@@ -725,7 +728,7 @@ impl Engine {
             return Err("too fast to keep up with: choose 5 ms/div or slower".into());
         }
         let columns: Vec<String> =
-            (0..2).filter(|&c| s.ch[c].on).map(|c| format!("ch{}_{}", c + 1, s.ch[c].unit())).collect();
+            (0..MAX_CHANNELS).filter(|&c| s.ch[c].on).map(|c| format!("ch{}_{}", c + 1, s.ch[c].unit())).collect();
         let recording = stream::Recording::create(path, rate, &columns)?;
         self.set_up(scope, s, &crate::setup::streaming(s, false), Acquisition::Stream).map_err(text)?;
         self.shared.log(format!("recording every sample to {}", path.display()));
@@ -765,16 +768,16 @@ impl Engine {
             kept.extend(d.unwrap_or_default());
             kept.drain(..kept.len().saturating_sub(ROLL_SAMPLES));
         }
-        let seen: [Option<Vec<f32>>; 2] = std::array::from_fn(|c| s.ch[c].on.then(|| to_values(&s, c, &t.newest[c])));
+        let seen: [Option<Vec<f32>>; MAX_CHANNELS] = std::array::from_fn(|c| s.ch[c].on.then(|| to_values(&s, c, &t.newest[c])));
         // Not beyond the length asked for.
         let left = t.limit.map(|l| l.saturating_sub(t.recording.progress.samples + t.recording.progress.lost));
         let take = left.map_or(new as u64, |l| l.saturating_sub(lost).min(new as u64)) as usize;
         if self.shared.gapless() {
-            let counts: [Option<Vec<i8>>; 2] = std::array::from_fn(|c| {
+            let counts: [Option<Vec<i8>>; MAX_CHANNELS] = std::array::from_fn(|c| {
                 let d = seen[c].as_ref()?;
                 Some(d[d.len().saturating_sub(new)..].iter().map(|&v| s.ch[c].counts(v as f64)).collect())
             });
-            let counts = [counts[0].as_deref(), counts[1].as_deref()];
+            let counts: [Option<&[i8]>; MAX_CHANNELS] = std::array::from_fn(|c| counts[c].as_deref());
             let corrections = self.shared.corrections.lock().unwrap().clone();
             self.shared.timeline.lock().unwrap().add_stream(
                 &s,
@@ -819,7 +822,7 @@ impl Engine {
     }
 
     /// The newest of the samples as a rolling trace.
-    pub(super) fn recorded_frame(&mut self, s: &Settings, ch: [Option<Vec<f32>>; 2]) -> Option<Frame> {
+    pub(super) fn recorded_frame(&mut self, s: &Settings, ch: [Option<Vec<f32>>; MAX_CHANNELS]) -> Option<Frame> {
         let keep = s.screen_samples();
         let ch = ch.map(|d| d.map(|d| d[d.len().saturating_sub(keep)..].to_vec()));
         let len = ch.iter().flatten().map(Vec::len).max().filter(|&n| n >= 2)?;
@@ -829,15 +832,15 @@ impl Engine {
             dt,
             t0: s.t_right() - (len - 1) as f64 * dt,
             ch,
-            hw_freq: [None, None],
+            hw_freq: Default::default(),
             triggered: false,
             rolling: true,
             source: self.taping.as_ref().map_or(self.source, |t| t.source),
             seq: self.seq,
             time: self.clock.unix(),
             settings: *s,
-            unprocessed: [None, None],
-            overload: [false; 2],
+            unprocessed: Default::default(),
+            overload: [false; MAX_CHANNELS],
         })
     }
 

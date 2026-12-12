@@ -3,6 +3,7 @@
 //! Every pane is the whole screen drawn smaller: it has all the divisions, one volts
 //! per division as unsplit, and the same time span.
 
+use crate::settings::MAX_CHANNELS;
 use egui::{Rect, pos2};
 use serde::{Deserialize, Serialize};
 
@@ -58,7 +59,7 @@ impl MathPane {
 pub(super) struct Pane {
     pub plot: Rect,
     /// The channels whose traces and markers it holds.
-    pub ch: [bool; 2],
+    pub ch: [bool; MAX_CHANNELS],
     pub math: bool,
 }
 
@@ -76,8 +77,8 @@ impl Pane {
 
 /// The panes of a screen: one for each channel that is on, and one for the math trace
 /// unless it goes with a channel. With fewer than two traces to part, the whole screen.
-pub(super) fn layout(plot: Rect, split: Split, math_pane: MathPane, on: [bool; 2], math: bool) -> Vec<Pane> {
-    let mut held: Vec<([bool; 2], bool)> = (0..2).filter(|&c| on[c]).map(|c| ([c == 0, c == 1], false)).collect();
+pub(super) fn layout(plot: Rect, split: Split, math_pane: MathPane, on: [bool; MAX_CHANNELS], math: bool) -> Vec<Pane> {
+    let mut held: Vec<([bool; MAX_CHANNELS], bool)> = (0..2).filter(|&c| on[c]).map(|c| ([c == 0, c == 1], false)).collect();
     if math {
         let with = match math_pane {
             MathPane::Own => None,
@@ -86,7 +87,7 @@ pub(super) fn layout(plot: Rect, split: Split, math_pane: MathPane, on: [bool; 2
         };
         match with {
             Some(k) => held[k].1 = true,
-            None => held.push(([false; 2], true)),
+            None => held.push(([false; MAX_CHANNELS], true)),
         }
     }
     if split == Split::Off || held.len() < 2 {
@@ -152,13 +153,13 @@ mod tests {
     fn the_math_trace_goes_where_it_is_told() {
         let p = layout(screen(), Split::Stacked, MathPane::Own, [true; 2], true);
         assert_eq!(p.len(), 3);
-        assert_eq!((p[2].ch, p[2].math), ([false; 2], true));
+        assert_eq!((p[2].ch, p[2].math), ([false; MAX_CHANNELS], true));
         let p = layout(screen(), Split::Stacked, MathPane::Ch2, [true; 2], true);
         assert_eq!((p.len(), p[0].math, p[1].math), (2, false, true));
         assert_eq!(of_math(&p), 1);
         // The channel it should go with is off.
         let p = layout(screen(), Split::Stacked, MathPane::Ch2, [true, false], true);
-        assert_eq!((p.len(), p[1].ch, p[1].math), (2, [false; 2], true));
+        assert_eq!((p.len(), p[1].ch, p[1].math), (2, [false; MAX_CHANNELS], true));
     }
 
     #[test]
@@ -166,7 +167,7 @@ mod tests {
         for p in [
             layout(screen(), Split::Off, MathPane::Own, [true; 2], true),
             layout(screen(), Split::Stacked, MathPane::Own, [true, false], false),
-            layout(screen(), Split::Stacked, MathPane::Own, [false; 2], false),
+            layout(screen(), Split::Stacked, MathPane::Own, [false; MAX_CHANNELS], false),
             layout(screen(), Split::SideBySide, MathPane::Ch1, [true, false], true),
         ] {
             assert_eq!(p, vec![Pane::whole(screen())]);

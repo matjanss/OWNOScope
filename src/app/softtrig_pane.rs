@@ -1,6 +1,7 @@
 //! The software tab of the Trigger card, what the software trigger marks on the
 //! screen, and keeping the capture thread told.
 
+use crate::settings::MAX_CHANNELS;
 use super::controls::{line, time_value};
 use super::screen::trigger_text;
 use super::ui_kit;
@@ -97,7 +98,7 @@ impl OscApp {
     pub(super) fn draw_trigger_zones(
         &self,
         painter: &egui::Painter,
-        here: [bool; 2],
+        here: [bool; MAX_CHANNELS],
         t_to_x: &dyn Fn(f64) -> f32,
         v_to_y: &dyn Fn(usize, f64) -> f32,
     ) {

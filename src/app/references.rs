@@ -1,6 +1,7 @@
 //! Reference traces: up to eight named captures shown behind the live ones. They are
 //! kept in memory; each can be saved as a capture file and loaded again.
 
+use crate::settings::MAX_CHANNELS;
 use super::panes::Pane;
 use super::screen::{draw_trace, trace_points};
 use super::ui_kit;
@@ -109,7 +110,7 @@ impl OscApp {
         &self,
         painter: &egui::Painter,
         plot: Rect,
-        here: [bool; 2],
+        here: [bool; MAX_CHANNELS],
         t_to_x: &dyn Fn(f64) -> f32,
         v_to_y: &dyn Fn(usize, f64) -> f32,
     ) {

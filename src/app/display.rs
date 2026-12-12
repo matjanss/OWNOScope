@@ -1,5 +1,6 @@
 //! How the screen looks: how traces are drawn, persistence and its picture, colours and the grid.
 
+use crate::settings::MAX_CHANNELS;
 use std::time::Instant;
 
 use super::panes::{MathPane, Split};
@@ -119,7 +120,7 @@ pub(super) struct View {
 }
 
 /// Colour by rate, the colours, a dark screen and the channels shown.
-type Look = (bool, Colours, bool, [bool; 2]);
+type Look = (bool, Colours, bool, [bool; MAX_CHANNELS]);
 
 /// The persistence picture and what is needed to keep it up to date.
 pub(super) struct Screen {
@@ -144,7 +145,7 @@ impl Default for Screen {
             added: None,
             clock: 0.0,
             ticked: Instant::now(),
-            texture: [None, None],
+            texture: Default::default(),
             painted: [None; 2],
         }
     }
@@ -344,8 +345,8 @@ impl OscApp {
     }
 
     /// Draw the persistence picture of the channels `here` over a plot.
-    pub(super) fn draw_persistence(&mut self, painter: &egui::Painter, plot: Rect, here: [bool; 2]) {
-        if here == [false; 2] {
+    pub(super) fn draw_persistence(&mut self, painter: &egui::Painter, plot: Rect, here: [bool; MAX_CHANNELS]) {
+        if here == [false; MAX_CHANNELS] {
             return;
         }
         let on = [0, 1].map(|c| here[c] && self.st().ch[c].on);
@@ -366,7 +367,7 @@ impl OscApp {
         }
     }
 
-    fn persistence_image(&self, on: [bool; 2]) -> egui::ColorImage {
+    fn persistence_image(&self, on: [bool; MAX_CHANNELS]) -> egui::ColorImage {
         let raster = &self.screen.raster;
         let captures = raster.captures();
         let mut pixels = vec![Color32::TRANSPARENT; COLS * ROWS];

@@ -4,6 +4,7 @@
 //! The generators themselves are in the instrument layer (`generators`); the sound
 //! output is here.
 
+use crate::settings::MAX_CHANNELS;
 use std::io::{Read, Write};
 use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
@@ -177,7 +178,7 @@ struct Sound {
     player: Option<Child>,
     /// Frequency in millihertz and level in thousandths of a percent, for the thread
     /// that feeds `aplay`.
-    wanted: Arc<[AtomicU64; 2]>,
+    wanted: Arc<[AtomicU64; MAX_CHANNELS]>,
     device: String,
 }
 

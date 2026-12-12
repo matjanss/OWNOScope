@@ -1,6 +1,7 @@
 //! Background acquisition: talks to the scope (or the demo signal), applies the
 //! software trigger, and hands finished frames to the UI.
 
+use crate::settings::MAX_CHANNELS;
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -60,9 +61,9 @@ pub struct Frame {
     pub dt: f64,
     /// Time of sample 0 relative to the trigger point.
     pub t0: f64,
-    pub ch: [Option<Vec<f32>>; 2],
+    pub ch: [Option<Vec<f32>>; MAX_CHANNELS],
     /// Frequency from the scope's hardware counter, when it has one.
-    pub hw_freq: [Option<f64>; 2],
+    pub hw_freq: [Option<f64>; MAX_CHANNELS],
     pub triggered: bool,
     /// Roll mode's moving trace: the newest samples, not one finished capture.
     pub rolling: bool,
@@ -73,10 +74,10 @@ pub struct Frame {
     /// The settings this capture was made with.
     pub settings: Settings,
     /// The samples as captured, where filtering or averaging changed them.
-    pub unprocessed: [Option<Vec<f32>>; 2],
+    pub unprocessed: [Option<Vec<f32>>; MAX_CHANNELS],
     /// Channels known to be overloaded, whatever the samples show: a saved capture
     /// remembers it.
-    pub overload: [bool; 2],
+    pub overload: [bool; MAX_CHANNELS],
 }
 
 impl Frame {
@@ -91,7 +92,7 @@ impl Frame {
             return None;
         }
         let mut f = self.clone();
-        for c in 0..2 {
+        for c in 0..MAX_CHANNELS {
             let (old, new) = (self.settings.ch[c], now.ch[c]);
             let factor = new.scale() / old.scale();
             let to = &mut f.settings.ch[c];
@@ -479,7 +480,7 @@ fn to_values(s: &Settings, c: usize, counts: &[i8]) -> Vec<f32> {
 }
 
 /// The probe or cable response to take out of each channel.
-pub type Corrections = [Option<Arc<Correction>>; 2];
+pub type Corrections = [Option<Arc<Correction>>; MAX_CHANNELS];
 
 /// Probe correction, high resolution, and the filter of the channels that ask for
 /// it. The samples as captured are kept where any of them changes them.
@@ -487,8 +488,8 @@ pub fn filter(
     s: &Settings,
     corrections: &Corrections,
     dt: f64,
-    ch: &mut [Option<Vec<f32>>; 2],
-    unprocessed: &mut [Option<Vec<f32>>; 2],
+    ch: &mut [Option<Vec<f32>>; MAX_CHANNELS],
+    unprocessed: &mut [Option<Vec<f32>>; MAX_CHANNELS],
 ) {
     let width = s.smoothing();
     let one = |c: usize, d: &mut Vec<f32>, kept: &mut Option<Vec<f32>>| {
@@ -508,24 +509,25 @@ pub fn filter(
             Filter::BandStop => processing::band(d, dt, cutoff, upper, Band::Stop),
         }
     };
-    let [first, second] = ch;
-    let [kept_first, kept_second] = unprocessed;
     let wanted = |c: usize| width > 1 || s.ch[c].low_pass > 0.0 || corrections[c].is_some();
-    let first = first.as_mut().filter(|_| wanted(0));
-    let second = second.as_mut().filter(|_| wanted(1));
-    match (first, second) {
-        // Long records: a thread for each channel.
-        (Some(a), Some(b)) if a.len().min(b.len()) >= A_THREAD_EACH => thread::scope(|scope| {
-            scope.spawn(|| one(0, a, kept_first));
-            one(1, b, kept_second);
-        }),
-        (a, b) => {
-            if let Some(d) = a {
-                one(0, d, kept_first);
+    let mut work: Vec<(usize, &mut Vec<f32>, &mut Option<Vec<f32>>)> = ch
+        .iter_mut()
+        .zip(unprocessed.iter_mut())
+        .enumerate()
+        .filter_map(|(c, (d, kept))| d.as_mut().filter(|_| wanted(c)).map(|d| (c, d, kept)))
+        .collect();
+    // Long records: a thread for each channel.
+    if work.len() >= 2 && work.iter().all(|(_, d, _)| d.len() >= A_THREAD_EACH) {
+        thread::scope(|scope| {
+            for (c, d, kept) in work.iter_mut() {
+                let one = &one;
+                let c = *c;
+                scope.spawn(move || one(c, d, kept));
             }
-            if let Some(d) = b {
-                one(1, d, kept_second);
-            }
+        });
+    } else {
+        for (c, d, kept) in work {
+            one(c, d, kept);
         }
     }
 }
@@ -619,8 +621,8 @@ mod tests {
             time_per_div: 5e-3,
             ..Settings::default()
         };
-        let mut ch = [Some(raw.clone()), None];
-        filter(&s, &Default::default(), 1e-5, &mut ch, &mut [None, None]);
+        let mut ch = [Some(raw.clone()), None, None, None];
+        filter(&s, &Default::default(), 1e-5, &mut ch, &mut Default::default());
         let ratio = rms(ch[0].as_ref().unwrap()) / rms(&raw);
         assert!(ratio < 0.2, "{ratio}");
     }
@@ -643,15 +645,15 @@ mod tests {
         s.ch[1].low_pass = 2000.0;
         s.ch[1].filter = Filter::HighPass;
         let wave = |c: usize| (0..A_THREAD_EACH).map(|i| ((i * (c + 3)) % 997) as f32).collect::<Vec<_>>();
-        let run = |channels: [bool; 2]| {
+        let run = |channels: [bool; MAX_CHANNELS]| {
             let mut ch = std::array::from_fn(|c| channels[c].then(|| wave(c)));
-            let mut kept = [None, None];
+            let mut kept = Default::default();
             filter(&s, &Default::default(), 1e-6, &mut ch, &mut kept);
             (ch, kept)
         };
-        let (both, kept) = run([true, true]);
+        let (both, kept) = run([true, true, false, false]);
         for c in 0..2 {
-            let (alone, alone_kept) = run([c == 0, c == 1]);
+            let (alone, alone_kept) = run([c == 0, c == 1, false, false]);
             assert!(both[c] == alone[c] && kept[c] == alone_kept[c], "channel {c}");
             assert!(kept[c] == Some(wave(c)) && both[c] != kept[c], "channel {c}");
         }
@@ -747,7 +749,7 @@ mod tests {
 
     #[test]
     fn a_trace_is_read_between_its_samples() {
-        let mut f = crate::testutil::frame(Settings::default(), [None, None]);
+        let mut f = crate::testutil::frame(Settings::default(), []);
         (f.t0, f.dt) = (-1.0, 0.5);
         let d = [0.0, 2.0, f32::NAN, 6.0];
         assert_eq!(f.value_at(&d, -1.0), Some(0.0));

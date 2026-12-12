@@ -1,5 +1,6 @@
 //! The window: scope screen, controls and measurements.
 
+use crate::settings::MAX_CHANNELS;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -306,7 +307,7 @@ pub struct Saved {
     mask: mask_window::MaskSetup,
     bode: bode_window::BodeSetup,
     /// Ranges that follow the signal, per channel, and a trigger level that does.
-    auto_range: [bool; 2],
+    auto_range: [bool; MAX_CHANNELS],
     auto_level: bool,
     remote: remote::RemoteSetup,
     /// Look for a newer release at startup; `None` until the user has been asked.
@@ -446,7 +447,7 @@ impl Default for Saved {
             bode: Default::default(),
             correction: Default::default(),
             soft: Default::default(),
-            auto_range: [false; 2],
+            auto_range: [false; MAX_CHANNELS],
             auto_level: false,
             remote: Default::default(),
             check_updates: None,
@@ -3691,7 +3692,7 @@ mod tests {
         ui.click_nth(&mut app, "Timebase", 0);
         ui.click_nth(&mut app, "Tools\u{e136}", 0);
         assert!(!ui.at("Self-test").is_empty() && ui.at("Calibration").is_empty());
-        draw_until(&mut app, &ctx, "auto range off", |a| a.s.auto_range == [false; 2]);
+        draw_until(&mut app, &ctx, "auto range off", |a| a.s.auto_range == [false; MAX_CHANNELS]);
         assert!(app.message.as_ref().is_some_and(|m| m.contains("captures a second")), "{:?}", app.message);
         app.close();
     }

@@ -1,6 +1,7 @@
 //! A picture of a whole capture as an SVG drawing: every sample of the record, also
 //! what lies beside the screen, with the screen's scales. Pure, tested.
 
+use crate::settings::MAX_CHANNELS;
 use crate::acquisition::{self, Frame};
 use crate::analysis;
 use crate::settings::{MathOp, Settings, VDIVS, fmt_knob, fmt_si};
@@ -105,7 +106,7 @@ pub fn svg(f: &Frame, view: &Settings, math: MathOp) -> String {
         text(out, legend, 46.0, colour, "start", name);
         legend += 9.0 * name.chars().count() as f64 + 30.0;
     };
-    for c in 0..2 {
+    for c in 0..MAX_CHANNELS {
         let cs = view.ch[c];
         if let (true, Some(d)) = (cs.on, &f.ch[c]) {
             let name = format!("{} {}/div", view.channel_label(c), fmt_knob(cs.vdiv(), cs.unit()));
@@ -121,7 +122,7 @@ pub fn svg(f: &Frame, view: &Settings, math: MathOp) -> String {
         trace(&mut out, &m.data, &|v| v / m.per_div, COLOURS[2], &name);
     }
     // Where each channel's zero line is, and the trigger point.
-    for c in 0..2 {
+    for c in 0..MAX_CHANNELS {
         let cs = view.ch[c];
         if cs.on && f.ch[c].is_some() && cs.offset_div.abs() <= VDIVS / 2.0 {
             let at = y(cs.offset_div);
@@ -158,6 +159,6 @@ mod tests {
         let sum = svg(&f, &s, MathOp::Add);
         assert_eq!(sum.matches("<polyline").count(), 3);
         // Nothing captured: still a drawing.
-        assert!(svg(&frame(s, [None, None]), &s, MathOp::Off).contains("</svg>"));
+        assert!(svg(&frame(s, []), &s, MathOp::Off).contains("</svg>"));
     }
 }

@@ -2,6 +2,7 @@
 //! is, with nothing connected to the inputs or with both held at 0 V. A state machine
 //! like auto set: captures in, settings out.
 
+use crate::settings::MAX_CHANNELS;
 use std::time::Duration;
 
 use crate::acquisition::Frame;
@@ -93,7 +94,7 @@ pub struct SelfTest {
     skip: u32,
     taken: usize,
     /// Per channel: sum of means, and the largest RMS and peak to peak so far.
-    sums: [(f64, f64, f64); 2],
+    sums: [(f64, f64, f64); MAX_CHANNELS],
     report: Report,
 }
 
@@ -112,7 +113,12 @@ fn at_range(from: Settings, range: usize) -> Settings {
     (s.hpos, s.acquire, s.average) = (0.5, Acquire::Sample, 1);
     (s.trigger.mode, s.trigger.kind, s.trigger.level) = (TrigMode::Auto, TrigKind::Edge, 0.0);
     let volts_per_div = limits.volts()[range];
-    s.ch = [ChannelSettings { volts_per_div, coupling: Coupling::DC, ..ChannelSettings::default() }; 2];
+    s.ch = std::array::from_fn(|c| ChannelSettings {
+        volts_per_div,
+        coupling: Coupling::DC,
+        on: c < limits.channels(),
+        ..ChannelSettings::default()
+    });
     s.fit();
     s
 }
@@ -133,7 +139,7 @@ impl SelfTest {
 
     /// How far it is, 0 to 1.
     pub fn progress(&self) -> f32 {
-        self.report.rows.len() as f32 / (2 * self.original.limits.volts().len()) as f32
+        self.report.rows.len() as f32 / (self.original.limits.channels() * self.original.limits.volts().len()) as f32
     }
 
     /// When to give up: captures stopped coming.
@@ -152,7 +158,8 @@ impl SelfTest {
         }
         let range = self.wanted.ch[0].volts_per_div;
         let count = range / COUNTS_PER_DIV;
-        for c in 0..2 {
+        let channels = self.wanted.channels();
+        for c in 0..channels {
             let Some(d) = f.ch[c].as_ref().filter(|d| !d.is_empty()) else { return Step::Wait };
             let n = d.len() as f64;
             let mean = d.iter().map(|&v| v as f64).sum::<f64>() / n;
@@ -168,7 +175,7 @@ impl SelfTest {
         if self.taken < CAPTURES {
             return Step::Wait;
         }
-        for (c, (zero, rms, peak_to_peak)) in std::mem::take(&mut self.sums).into_iter().enumerate() {
+        for (c, (zero, rms, peak_to_peak)) in std::mem::take(&mut self.sums).into_iter().enumerate().take(channels) {
             self.report.rows.push(Row { channel: c, range, zero: zero / CAPTURES as f64, rms, peak_to_peak });
         }
         let next = self.wanted.range(0) + 1;
@@ -198,8 +205,8 @@ mod tests {
         let mut s = test.wanted;
         for n in 1..1000 {
             let count = s.ch[0].vdiv() / COUNTS_PER_DIV;
-            let ch = std::array::from_fn(|c| {
-                Some((0..100).map(|i| ((zero[c] + if i % 2 == 0 { noise } else { -noise }) * count) as f32).collect())
+            let ch: [Option<Vec<f32>>; MAX_CHANNELS] = std::array::from_fn(|c| {
+                (c < 2).then(|| (0..100).map(|i| ((zero[c] + if i % 2 == 0 { noise } else { -noise }) * count) as f32).collect())
             });
             match test.frame(&frame(s, ch), Duration::from_millis(n * 100)) {
                 Step::Wait => {}

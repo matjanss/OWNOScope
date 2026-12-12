@@ -1,5 +1,6 @@
 //! The mask test's window, its drawing on the screen, and what a failure does.
 
+use crate::settings::MAX_CHANNELS;
 use super::controls::channel_options;
 use super::tool_window::contents;
 use super::*;
@@ -98,7 +99,7 @@ impl OscApp {
     pub(super) fn draw_mask(
         &self,
         painter: &egui::Painter,
-        here: [bool; 2],
+        here: [bool; MAX_CHANNELS],
         t_to_x: &dyn Fn(f64) -> f32,
         v_to_y: &dyn Fn(usize, f64) -> f32,
     ) {

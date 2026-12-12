@@ -1,5 +1,6 @@
 //! The scope screen: grid, traces, markers and mouse handling.
 
+use crate::settings::MAX_CHANNELS;
 use super::corner::{self, Corner};
 use super::display::TraceStyle;
 use super::panes::{self, Pane};
@@ -1168,15 +1169,15 @@ mod tests {
             dt: 10e-9,
             t0: 0.0,
             ch: [Some(d.clone()), None],
-            hw_freq: [None, None],
+            hw_freq: Default::default(),
             triggered: true,
             rolling: false,
             source: SourceKind::Demo,
             seq: 0,
             time: 0.0,
             settings,
-            unprocessed: [None, None],
-            overload: [false; 2],
+            unprocessed: Default::default(),
+            overload: [false; MAX_CHANNELS],
         };
         let plot = Rect::from_min_size(Pos2::ZERO, vec2(800.0, 400.0));
         let pts = trace_points(&f, &d, style, (0.0, 70e-9), plot, &|t| (t / 70e-9) as f32 * 800.0, |v| v as f32);

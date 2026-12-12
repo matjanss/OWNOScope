@@ -256,7 +256,7 @@ impl Sweep {
         if std::mem::take(&mut self.fresh) {
             return Step::Wait;
         }
-        let [Some(x), Some(y)] = &f.ch else { return Step::Wait };
+        let [Some(x), Some(y), ..] = &f.ch else { return Step::Wait };
         let s = self.wanted;
         let range = f.range(s.t_left(), s.t_right(), x.len().min(y.len()));
         let (x, y) = (&x[range.clone()], &y[range]);

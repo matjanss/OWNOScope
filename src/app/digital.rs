@@ -2,6 +2,7 @@
 //! long, and fading. The captures light a `Phosphor` of each channel, shown as one
 //! picture over the grid; all of it is computed here, without shaders.
 
+use crate::settings::MAX_CHANNELS;
 use std::time::{Duration, Instant};
 
 use super::display::TraceStyle;
@@ -37,7 +38,7 @@ impl Scheme {
 }
 
 /// What the picture was made with, to know when to make it again.
-type Look = (f32, Scheme, display::Colours, bool, [bool; 2]);
+type Look = (f32, Scheme, display::Colours, bool, [bool; MAX_CHANNELS]);
 
 pub(super) struct Digital {
     /// The light of each channel; empty while the phosphor is off.
@@ -59,7 +60,7 @@ impl Default for Digital {
             view: None,
             added: None,
             faded: Instant::now(),
-            texture: [None, None],
+            texture: Default::default(),
             painted: [None; 2],
         }
     }
@@ -139,8 +140,8 @@ impl OscApp {
     }
 
     /// Draw the phosphor of the channels `here` over a plot.
-    pub(super) fn draw_digital(&mut self, painter: &egui::Painter, plot: Rect, here: [bool; 2]) {
-        if self.digital.channels.is_empty() || here == [false; 2] {
+    pub(super) fn draw_digital(&mut self, painter: &egui::Painter, plot: Rect, here: [bool; MAX_CHANNELS]) {
+        if self.digital.channels.is_empty() || here == [false; MAX_CHANNELS] {
             return;
         }
         let on = [0, 1].map(|c| here[c] && self.st().ch[c].on);
@@ -164,7 +165,7 @@ impl OscApp {
         }
     }
 
-    fn digital_image(&self, on: [bool; 2]) -> egui::ColorImage {
+    fn digital_image(&self, on: [bool; MAX_CHANNELS]) -> egui::ColorImage {
         let gain = self.s.dpo_bright;
         let dark = self.screen_pal().dark;
         // Deeper on a light screen.

@@ -954,7 +954,8 @@ mod tests {
     /// Settings in which every field differs from the defaults.
     fn everything_else() -> Settings {
         let mut s = Settings::default();
-        for (i, c) in s.ch.iter_mut().enumerate() {
+        // Only the channels of the scope the settings are for (the VDS1022's two).
+        for (i, c) in s.ch.iter_mut().enumerate().take(2) {
             let k = i as f64 + 1.0;
             *c = ChannelSettings {
                 name: Name::new("x"),

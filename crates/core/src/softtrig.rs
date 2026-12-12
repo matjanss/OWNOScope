@@ -1,6 +1,7 @@
 //! Triggers made in software: the scope captures as it always does, and only the
 //! captures that hold what is looked for are kept. Pure functions over captures.
 
+use crate::settings::MAX_CHANNELS;
 use serde::{Deserialize, Serialize};
 
 use crate::acquisition::{Frame, SourceKind};
@@ -729,20 +730,20 @@ pub fn find(f: &Frame, c: &Condition, from: f64, to: f64) -> Option<Vec<Span>> {
 }
 
 /// Where in a rolling trace the condition is complete, in samples and in order.
-pub fn places(c: &Condition, s: &Settings, dt: f64, ch: &[Option<Vec<f32>>; 2]) -> Vec<f64> {
+pub fn places(c: &Condition, s: &Settings, dt: f64, ch: &[Option<Vec<f32>>; MAX_CHANNELS]) -> Vec<f64> {
     let f = Frame {
         dt,
         t0: 0.0,
         ch: ch.clone(),
-        hw_freq: [None, None],
+        hw_freq: Default::default(),
         triggered: false,
         rolling: true,
         source: SourceKind::Demo,
         seq: 0,
         time: 0.0,
         settings: *s,
-        unprocessed: [None, None],
-        overload: [false; 2],
+        unprocessed: Default::default(),
+        overload: [false; MAX_CHANNELS],
     };
     let mut places: Vec<f64> =
         find(&f, c, 0.0, f64::MAX).unwrap_or_default().iter().map(|s| (s.1 / dt).round()).collect();

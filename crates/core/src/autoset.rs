@@ -6,6 +6,7 @@
 //! 3. Timebases from fast to slow until two periods fit on the screen. Going in that
 //!    direction means a fast signal is never mistaken for a slow (aliased) one.
 
+use crate::settings::MAX_CHANNELS;
 use std::time::Duration;
 
 use crate::acquisition::Frame;
@@ -48,9 +49,9 @@ pub struct AutoSet {
     /// The last change switched input ranges, which takes the relays a moment.
     ranges_changed: bool,
     /// Ranges of the settings applied last.
-    applied: [f64; 2],
+    applied: [f64; MAX_CHANNELS],
     /// Signal size found in `Fine`, per channel.
-    swing: [Option<ChanMeas>; 2],
+    swing: [Option<ChanMeas>; MAX_CHANNELS],
 }
 
 pub enum Step {
@@ -94,9 +95,9 @@ impl AutoSet {
             ignore_crosstalk: true,
             since: now,
             skip: SKIP,
-            swing: [None, None],
+            swing: Default::default(),
             ranges_changed: true,
-            applied: [0.0; 2],
+            applied: [0.0; MAX_CHANNELS],
         };
         auto.widest_ranges();
         auto.wanted.fit();
@@ -129,7 +130,7 @@ impl AutoSet {
             return Step::Wait;
         }
         let s = self.wanted;
-        let read: [Option<ChanMeas>; 2] = std::array::from_fn(|c| {
+        let read: [Option<ChanMeas>; MAX_CHANNELS] = std::array::from_fn(|c| {
             let d = f.ch[c].as_ref()?;
             let r = f.range(s.t_left(), s.t_right(), d.len());
             measure::measure_pairs(&d[r], 0.0, f.dt, min_swing(&s, c), f.settings.peak())
@@ -141,7 +142,7 @@ impl AutoSet {
         }
         match self.phase {
             Phase::Coarse => {
-                self.fit(&read, [false; 2], false);
+                self.fit(&read, [false; MAX_CHANNELS], false);
                 self.next(Phase::Fine, now)
             }
             Phase::Fine => {
@@ -149,13 +150,21 @@ impl AutoSet {
                     read[c].filter(|m| m.vpp >= min_swing(&s, c) && is_signal(m, s.ch[c].scale()))
                 });
                 // What a channel picks up from the other one is not a signal of its own.
-                let picked_up: [bool; 2] = std::array::from_fn(|c| {
-                    let (Some(m), Some(other), Some(d)) = (self.swing[c], self.swing[1 - c], f.ch[c].as_ref()) else {
+                let picked_up: [bool; MAX_CHANNELS] = std::array::from_fn(|c| {
+                    let (Some(m), Some(d)) = (self.swing[c], f.ch[c].as_ref()) else {
                         return false;
                     };
                     let size = |m: ChanMeas, c: usize| m.vpp / s.ch[c].scale();
+                    // The biggest of the other channels is the one that could leak in.
+                    let Some(other) = (0..MAX_CHANNELS)
+                        .filter(|&o| o != c)
+                        .filter_map(|o| self.swing[o].map(|m| size(m, o)))
+                        .max_by(f64::total_cmp)
+                    else {
+                        return false;
+                    };
                     self.ignore_crosstalk
-                        && size(m, c) < size(other, 1 - c) * CROSSTALK_SIZE
+                        && size(m, c) < other * CROSSTALK_SIZE
                         && spiky(&d[f.range(s.t_left(), s.t_right(), d.len())], m.vpp)
                 });
                 self.swing = std::array::from_fn(|c| self.swing[c].filter(|_| !picked_up[c]));
@@ -172,8 +181,10 @@ impl AutoSet {
                     return Step::Done(self.original, "No changing signal found.".into());
                 }
                 let src = self.wanted.trigger.source;
-                if self.swing[src].is_none() {
-                    self.wanted.trigger.source = 1 - src;
+                if self.swing[src].is_none()
+                    && let Some(with) = self.swing.iter().position(Option::is_some)
+                {
+                    self.wanted.trigger.source = with;
                 }
                 let m = self.swing[self.wanted.trigger.source].unwrap_or_default();
                 self.wanted.trigger.level = (m.states.0 + m.states.1) / 2.0;
@@ -212,10 +223,10 @@ impl AutoSet {
     }
 
     /// Move channels that leave their range to a wider one. Says whether any moved.
-    fn widen_clipped(&mut self, f: &Frame, read: &[Option<ChanMeas>; 2]) -> bool {
+    fn widen_clipped(&mut self, f: &Frame, read: &[Option<ChanMeas>; MAX_CHANNELS]) -> bool {
         let s = self.wanted;
         let mut moved = false;
-        for c in 0..2 {
+        for c in 0..MAX_CHANNELS {
             let Some(mut m) = read[c] else { continue };
             // The converter reaches a division further than the screen does.
             let (vdiv, offset) = (s.ch[c].vdiv(), s.ch[c].offset_div);
@@ -242,11 +253,11 @@ impl AutoSet {
 
     /// The channels that are on, and so share the screen.
     fn lanes(&self) -> Vec<usize> {
-        (0..2).filter(|&c| self.wanted.ch[c].on).collect()
+        (0..MAX_CHANNELS).filter(|&c| self.wanted.ch[c].on).collect()
     }
 
     /// Give each channel its own band of the screen and pick the range that fits.
-    fn fit(&mut self, read: &[Option<ChanMeas>; 2], flat: [bool; 2], final_fit: bool) {
+    fn fit(&mut self, read: &[Option<ChanMeas>; MAX_CHANNELS], flat: [bool; MAX_CHANNELS], final_fit: bool) {
         let n = self.lanes().len().max(1) as f64;
         let volts = self.wanted.limits.volts();
         let widest = volts.len() - 1;
@@ -316,7 +327,7 @@ impl AutoSet {
         s.hpos = self.original.hpos;
         s.source = self.original.source;
         s.acquire = self.original.acquire;
-        for c in 0..2 {
+        for c in 0..MAX_CHANNELS {
             s.ch[c].on = self.original.ch[c].on || (!self.original.ch[0].on && !self.original.ch[1].on);
         }
         Step::Done(s, text)
@@ -363,7 +374,7 @@ mod tests {
 
     /// What the scope would capture: a square wave with a little noise, sampled,
     /// offset and clipped by the 8-bit converter.
-    fn capture(s: &Settings, waves: [Option<Wave>; 2], shot: u32) -> Frame {
+    fn capture(s: &Settings, waves: [Option<Wave>; MAX_CHANNELS], shot: u32) -> Frame {
         let dt = 1.0 / s.sample_rate();
         let n = s.screen_samples();
         let ch = std::array::from_fn(|c| {
@@ -388,19 +399,19 @@ mod tests {
             dt,
             t0: s.t_left(),
             ch,
-            hw_freq: [None, None],
+            hw_freq: Default::default(),
             triggered: true,
             rolling: false,
             source: SourceKind::Demo,
             seq: shot as u64,
             time: 0.0,
             settings: *s,
-            unprocessed: [None, None],
-            overload: [false; 2],
+            unprocessed: Default::default(),
+            overload: [false; MAX_CHANNELS],
         }
     }
 
-    fn run(waves: [Option<Wave>; 2], start: Settings) -> (Settings, String, Duration) {
+    fn run(waves: [Option<Wave>; MAX_CHANNELS], start: Settings) -> (Settings, String, Duration) {
         let mut now = Duration::ZERO;
         let mut auto = AutoSet::start(start, now);
         let mut s = auto.wanted;
@@ -430,7 +441,7 @@ mod tests {
     fn locks_from_slow_to_fast_signals() {
         for freq in [2.0, 50.0, 1_000.0, 33_000.0, 1e6, 8e6] {
             let w = Wave { freq, low: 0.0, high: 3.3 };
-            let (s, text, took) = run([Some(w), None], Settings::default());
+            let (s, text, took) = run([Some(w), None, None, None], Settings::default());
             check(&s, 0, w);
             assert!(text.starts_with("Locked to CH1"), "{freq}: {text}");
             assert!(took < Duration::from_secs(20), "{freq} Hz took {took:?}");
@@ -441,7 +452,7 @@ mod tests {
     fn small_large_and_offset_signals() {
         for (low, high) in [(0.0, 0.1), (-12.0, 12.0), (3.0, 3.6), (-5.0, -4.0)] {
             let w = Wave { freq: 1_000.0, low, high };
-            let (s, _, _) = run([Some(w), None], Settings::default());
+            let (s, _, _) = run([Some(w), None, None, None], Settings::default());
             check(&s, 0, w);
         }
     }
@@ -449,7 +460,7 @@ mod tests {
     #[test]
     fn moves_the_trigger_to_the_channel_with_a_signal() {
         let w = Wave { freq: 2_000.0, low: 0.0, high: 2.0 };
-        let (s, text, _) = run([None, Some(w)], Settings::default());
+        let (s, text, _) = run([None, Some(w), None, None], Settings::default());
         assert_eq!(s.trigger.source, 1, "{text}");
         check(&s, 1, w);
     }
@@ -459,7 +470,7 @@ mod tests {
         let start = Settings { acquire: Acquire::Peak, ..Settings::default() };
         assert_eq!(AutoSet::start(start, Duration::ZERO).wanted.acquire, Acquire::Sample);
         let w = Wave { freq: 1_000.0, low: 0.0, high: 3.3 };
-        let (s, _, _) = run([Some(w), None], start);
+        let (s, _, _) = run([Some(w), None, None, None], start);
         assert_eq!(s.acquire, Acquire::Peak);
     }
 
@@ -467,7 +478,7 @@ mod tests {
     fn two_channels_get_their_own_half() {
         let a = Wave { freq: 1_000.0, low: 0.0, high: 3.3 };
         let b = Wave { freq: 1_000.0, low: 0.0, high: 1.0 };
-        let (s, _, _) = run([Some(a), Some(b)], Settings::default());
+        let (s, _, _) = run([Some(a), Some(b), None, None], Settings::default());
         check(&s, 0, a);
         assert!(s.ch[0].offset_div + 1.6 / s.ch[0].vdiv() > s.ch[1].offset_div + 0.5 / s.ch[1].vdiv());
     }
@@ -476,7 +487,7 @@ mod tests {
     fn run_with(
         start: Settings,
         ignore_crosstalk: bool,
-        waves: [Option<Wave>; 2],
+        waves: [Option<Wave>; MAX_CHANNELS],
         change: impl Fn(&Settings, &mut Frame),
     ) -> (Settings, String) {
         let mut now = Duration::ZERO;
@@ -506,7 +517,7 @@ mod tests {
     /// 3.3 V squares on CH2 and short spikes at their edges on CH1.
     fn spikes_beside_a_square(ignore_crosstalk: bool) -> (Settings, String) {
         let w = Wave { freq: 1_000.0, low: 0.0, high: 3.3 };
-        run_with(Settings::default(), ignore_crosstalk, [None, Some(w)], |s, f| {
+        run_with(Settings::default(), ignore_crosstalk, [None, Some(w), None, None], |s, f| {
             let (dt, t0) = (f.dt, f.t0);
             if let Some(d) = &mut f.ch[0] {
                 for (i, v) in d.iter_mut().enumerate() {
@@ -543,7 +554,7 @@ mod tests {
     fn the_manual_s_crosstalk_example() {
         let fitted = |volts: f64, duty: f64| {
             let big = Wave { freq: 1_000.0, low: 0.0, high: 3.0 };
-            let (s, _) = run_with(Settings::default(), true, [None, Some(big)], |s, f| {
+            let (s, _) = run_with(Settings::default(), true, [None, Some(big), None, None], |s, f| {
                 let (dt, t0) = (f.dt, f.t0);
                 if let Some(d) = &mut f.ch[0] {
                     for (i, v) in d.iter_mut().enumerate() {
@@ -563,7 +574,7 @@ mod tests {
     fn a_small_signal_beside_a_large_one_is_still_fitted() {
         let a = Wave { freq: 1_000.0, low: 0.0, high: 0.2 };
         let b = Wave { freq: 1_000.0, low: 0.0, high: 3.3 };
-        let (s, _, _) = run([Some(a), Some(b)], Settings::default());
+        let (s, _, _) = run([Some(a), Some(b), None, None], Settings::default());
         assert_eq!(s.trigger.source, 0);
         check(&s, 0, a);
         assert!(s.ch[1].vdiv() >= 1.0);
@@ -573,7 +584,7 @@ mod tests {
     fn widens_a_channel_that_turns_out_to_clip() {
         let w = Wave { freq: 100_000.0, low: 0.0, high: 3.3 };
         // Sampled slowly, only the lower part of the swing happens to be caught.
-        let (s, _) = run_with(Settings::default(), true, [Some(w), None], |s, f| {
+        let (s, _) = run_with(Settings::default(), true, [Some(w), None, None, None], |s, f| {
             if s.tdiv() >= RANGE_TDIV * 0.99
                 && let Some(d) = &mut f.ch[0]
             {
@@ -587,7 +598,7 @@ mod tests {
 
     #[test]
     fn reports_when_there_is_nothing() {
-        let (s, text, _) = run([None, None], Settings::default());
+        let (s, text, _) = run(Default::default(), Settings::default());
         assert!(text.contains("No changing signal"));
         assert_eq!(s, Settings::default());
     }
@@ -602,7 +613,7 @@ mod tests {
     #[test]
     fn ignores_captures_made_with_other_settings() {
         let mut auto = AutoSet::start(Settings::default(), Duration::ZERO);
-        let old = capture(&Settings::default(), [None, None], 0);
+        let old = capture(&Settings::default(), Default::default(), 0);
         for _ in 0..10 {
             assert!(matches!(auto.frame(&old, Duration::from_secs(60)), Step::Wait));
         }

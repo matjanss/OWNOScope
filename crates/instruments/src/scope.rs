@@ -12,6 +12,9 @@ use std::fmt;
 use std::time::Duration;
 
 pub use capabilities::Capabilities;
+
+/// The most channels the program holds room for (`Capabilities::channels` is at most this).
+pub const MAX_CHANNELS: usize = 4;
 pub use setup::Setup;
 
 /// What went wrong with a device.

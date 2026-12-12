@@ -110,7 +110,7 @@ fn run(len: usize, period: usize) {
     let [ma, mb] = [0, 1].map(|c| measure::measure(f.ch[c].as_ref().unwrap(), f.t0, dt, 0.1).unwrap());
     let other = f.ch[1].as_ref().unwrap();
     time("  of the analysis: phase", || measure::phase(one, other, f.t0, dt, &ma, &mb));
-    time("  of the analysis: delay", || measure::delay(&f, &delay, left, right, [0.1; 2], &[Some(ma), Some(mb)]));
+    time("  of the analysis: delay", || measure::delay(&f, &delay, left, right, [0.1; 2], &[Some(ma), Some(mb), None, None]));
     time("analysis (both channels, phase, delay)", || analysis::analyze(&f, left, right, &delay, MathOp::Off));
     time("clipping check, one channel", || analysis::overloaded(&f, 0, left, right));
     time("onto the timeline (both channels)", || {

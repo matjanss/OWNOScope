@@ -1,5 +1,6 @@
 //! The bench tests: what the generator sends and what the scope must then read.
 
+use crate::settings::MAX_CHANNELS;
 use std::io::{BufRead, BufReader, Write};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -161,8 +162,8 @@ fn sensitivities(
     ranges: &[f64],
     what: &str,
     get: impl Fn(&ChanMeas) -> f64,
-) -> Result<[Vec<f64>; 2], String> {
-    let mut read: [Vec<f64>; 2] = Default::default();
+) -> Result<[Vec<f64>; MAX_CHANNELS], String> {
+    let mut read: [Vec<f64>; MAX_CHANNELS] = Default::default();
     for &volts in ranges {
         let mut s = from;
         let range = VDIV.into_iter().find(|&v| v >= volts * 0.999).ok_or("no such range")?;
@@ -181,7 +182,7 @@ fn sensitivities(
 }
 
 /// Each reading against the one at the last, widest range.
-fn agree(read: &[Vec<f64>; 2], ranges: &[f64], part: f64) -> Check {
+fn agree(read: &[Vec<f64>; MAX_CHANNELS], ranges: &[f64], part: f64) -> Check {
     let mut text = Vec::new();
     for (c, read) in read.iter().enumerate() {
         let last = *read.last().ok_or("nothing read")?;

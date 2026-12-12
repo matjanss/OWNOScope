@@ -4,6 +4,7 @@
 //! that nothing is lost where two parts meet. Takes the timeline's lock only to copy
 //! samples out, so that the scope goes on meanwhile.
 
+use crate::settings::MAX_CHANNELS;
 use crate::acquisition::Store;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
@@ -91,9 +92,9 @@ impl Job<'_> {
         let (first, last) = (a.saturating_sub(margin), (b + margin).min(run.len));
         let start = run.start + first as f64 * run.dt;
         let raw = self.timeline.read().samples(start, last - first);
-        let mut ch = [None, None];
+        let mut ch: [Option<Vec<f32>>; MAX_CHANNELS] = Default::default();
         ch[c] = Some(raw[c].as_ref()?.iter().map(|&x| s.ch[c].volts(x as f64) as f32).collect::<Vec<_>>());
-        acquisition::filter(s, &run.made.corrections, run.dt, &mut ch, &mut [None, None]);
+        acquisition::filter(s, &run.made.corrections, run.dt, &mut ch, &mut Default::default());
         let mut d = ch[c].take()?;
         // Where captures were averaged, the average is what was seen.
         self.timeline.read().put_averages(c, start, run.dt, &mut d);
@@ -184,9 +185,9 @@ impl Job<'_> {
             let mut at = 0;
             while at < run.len {
                 let end = (at + PIECE).min(run.len);
-                let mut ch = [None, None];
+                let mut ch: [Option<Vec<f32>>; MAX_CHANNELS] = Default::default();
                 for (c, ch) in ch.iter_mut().enumerate() {
-                    if used[c] {
+                    if used.get(c).copied().unwrap_or(false) {
                         *ch = self.channel_values(run, c, at, end);
                     }
                 }
@@ -194,15 +195,15 @@ impl Job<'_> {
                     dt: run.dt,
                     t0: 0.0,
                     ch,
-                    hw_freq: [None, None],
+                    hw_freq: Default::default(),
                     triggered: false,
                     rolling: false,
                     source: run.made.source,
                     seq: 0,
                     time: 0.0,
                     settings: s,
-                    unprocessed: [None, None],
-                    overload: [false; 2],
+                    unprocessed: Default::default(),
+                    overload: [false; MAX_CHANNELS],
                 };
                 let mut found = softtrig::tokens(&piece, d, 0.0, end as f64 * run.dt);
                 // Where the next part begins, so that nothing is cut in two; what
@@ -322,21 +323,21 @@ impl Job<'_> {
                     && from <= self.to
                     && let Some(d) = self.values(run, a, b)
                 {
-                    let mut ch = [None, None];
+                    let mut ch: [Option<Vec<f32>>; MAX_CHANNELS] = Default::default();
                     ch[c] = Some(d);
                     let frame = Frame {
                         dt: run.dt,
                         t0: s.t_left(),
                         ch,
-                        hw_freq: [None, None],
+                        hw_freq: Default::default(),
                         triggered: false,
                         rolling: false,
                         source: run.made.source,
                         seq: 0,
                         time: to,
                         settings: s,
-                        unprocessed: [None, None],
-                        overload: [false; 2],
+                        unprocessed: Default::default(),
+                        overload: [false; MAX_CHANNELS],
                     };
                     if let Some((v, unit)) = read(&frame) {
                         all.push((from, to, None, v, unit));
@@ -414,7 +415,7 @@ fn cut(piece: &Frame, d: &Decoding, found: &[softtrig::Token]) -> usize {
     }
     let used = d.channels();
     let mut edges = vec![half, n];
-    for c in 0..2 {
+    for c in 0..MAX_CHANNELS {
         let Some(data) = piece.ch[c].as_ref().filter(|_| used[c]) else { continue };
         let least = analysis::min_swing(&piece.settings, c);
         let Some(logic) = decode::digitize(data, &d.logic[c], least) else { continue };
@@ -593,7 +594,7 @@ mod tests {
     fn timeline(d: &[i8]) -> Store<Timeline> {
         let mut t = Timeline::default();
         for part in d.chunks(5000) {
-            t.add_stream(&settings(), SourceKind::Demo, &Default::default(), [Some(part), None], 0, 100.0);
+            t.add_stream(&settings(), SourceKind::Demo, &Default::default(), [Some(part), None, None, None], 0, 100.0);
         }
         Store::new(t)
     }
