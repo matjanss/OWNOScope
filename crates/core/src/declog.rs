@@ -527,7 +527,6 @@ fn csv(text: &str) -> String {
 mod tests {
     use super::*;
     use crate::decode::stack::ReadAs;
-    use crate::settings::nearest_tdiv;
     use crate::timeline::Timeline;
 
     const RATE: f64 = 100_000.0;
@@ -556,7 +555,7 @@ mod tests {
 
     fn settings() -> Settings {
         // 100 kS/s is a 5 ms/div timebase.
-        let s = Settings { tdiv_idx: nearest_tdiv(5e-3), ..Settings::default() };
+        let s = Settings { time_per_div: 5e-3, ..Settings::default() };
         assert_eq!(s.sample_rate(), RATE);
         s
     }

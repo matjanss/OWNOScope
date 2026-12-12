@@ -55,6 +55,12 @@ pub const TRIGGER_BUF: usize = 100;
 pub const VOLTS_PER_DIV: [f64; 10] = [5e-3, 10e-3, 20e-3, 50e-3, 100e-3, 200e-3, 500e-3, 1.0, 2.0, 5.0];
 /// Converter steps in a division.
 pub const COUNTS_PER_DIV: f64 = 25.0;
+/// Seconds per division offered. Faster than 5 µs/div the trace is drawn between the
+/// samples; from 500 ms/div on the scope runs in roll mode.
+pub const TIME_PER_DIV: [f64; 32] = [
+    5e-9, 10e-9, 20e-9, 50e-9, 100e-9, 200e-9, 500e-9, 1e-6, 2e-6, 5e-6, 10e-6, 20e-6, 50e-6, 100e-6, 200e-6, 500e-6,
+    1e-3, 2e-3, 5e-3, 10e-3, 20e-3, 50e-3, 100e-3, 200e-3, 500e-3, 1.0, 2.0, 5.0, 10.0, 20.0, 50.0, 100.0,
+];
 /// The shortest holdoff, which a channel not triggered on is given.
 const HOLDOFF_MIN: f64 = 100e-9;
 /// Sample rates below this are captured in roll mode.
@@ -716,6 +722,7 @@ fn calibration_setup(vb: usize, couplings: [Coupling; 2]) -> Setup {
     let condition = Condition { kind: Kind::Edge, slope: Slope::Rising, level: 1.6, holdoff: HOLDOFF_MIN };
     Setup {
         channels: couplings.map(channel).to_vec(),
+        time_per_div: SAMPLES as f64 / (10.0 * CAL_RATE),
         sample_rate: CAL_RATE,
         trigger_at: 0.15,
         peak_detect: false,

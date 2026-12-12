@@ -80,7 +80,8 @@ pub(super) fn want() -> Setup {
     let condition = Condition { kind: Kind::Edge, slope: Slope::Rising, level: 0.1, holdoff: 100e-9 };
     Setup {
         channels: vec![ch, Channel { on: false, offset: 0.0, ..ch }],
-        sample_rate: 1e6, // 500 µs/div
+        time_per_div: 500e-6,
+        sample_rate: 1e6,
         trigger_at: 0.2,
         peak_detect: false,
         trigger: Trigger { sweep: Sweep::Auto, on: TriggerOn::Channel { channel: 0, condition } },

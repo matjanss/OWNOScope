@@ -16,6 +16,7 @@ use std::time::{Duration, Instant};
 use crate::clock::Clock;
 use crate::driver::{Candidate, Driver, Env, Opening, Port, Scan};
 use crate::link::{Fault, MessageLink};
+use crate::owon_vds::SAMPLES;
 use crate::scope::setup::{
     Channel, Condition, Coupling, Kind, Slope, Sweep, Trigger, TriggerOn, Video, VideoStandard, VideoSync, WidthIs,
 };
@@ -32,10 +33,17 @@ const REREAD: Duration = Duration::from_secs(1);
 const ASK_EVERY: Duration = Duration::from_millis(15);
 const TIMEOUT: Duration = Duration::from_secs(5);
 
-/// The VDS1022's, without what needs the scope at hand: roll mode, streaming and the
-/// frequency counter.
+/// The VDS1022's, without what needs the scope at hand: roll mode, streaming, the
+/// frequency counter, calibration and the multi port's output.
 pub fn capabilities() -> Capabilities {
-    Capabilities { roll: None, streaming: None, counter: false, ..crate::owon_vds::device::capabilities(3) }
+    Capabilities {
+        roll: None,
+        streaming: None,
+        counter: false,
+        calibration: false,
+        multi_port: false,
+        ..crate::owon_vds::device::capabilities(3)
+    }
 }
 
 fn coupling_word(c: Coupling) -> &'static str {
@@ -196,7 +204,9 @@ pub fn parse_setup(text: &str) -> std::result::Result<Setup, String> {
     }
     match (rate, at, peak, sweep, on) {
         (Some(sample_rate), Some(trigger_at), Some(peak_detect), Some(sweep), Some(on)) if !channels.is_empty() => {
-            Ok(Setup { channels, sample_rate, trigger_at, peak_detect, trigger: Trigger { sweep, on } })
+            // The text has no timebase: at the fast ones this is only what the rate says.
+            let time_per_div = SAMPLES as f64 / (10.0 * sample_rate);
+            Ok(Setup { channels, time_per_div, sample_rate, trigger_at, peak_detect, trigger: Trigger { sweep, on } })
         }
         _ => Err("the setup lacks a part".into()),
     }
@@ -506,7 +516,8 @@ mod tests {
             s.trigger = Trigger { sweep: Sweep::Single, on };
             let text = setup_text(&s);
             assert!(!text.contains([' ', ';']), "{text}");
-            assert_eq!(parse_setup(&text), Ok(s.clone()), "{text}");
+            let time_per_div = 5000.0 / (10.0 * s.sample_rate);
+            assert_eq!(parse_setup(&text), Ok(Setup { time_per_div, ..s.clone() }), "{text}");
             assert!(same(&s, &parse_setup(&text).unwrap()));
         }
         for bad in ["", "ch,1,DC,0.5", "ch,1,DC,0,0/rate,1/at,0/peak,0/sweep,AUTO/ext,R,0", "rate,inf"] {

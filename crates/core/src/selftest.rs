@@ -5,9 +5,7 @@
 use std::time::Duration;
 
 use crate::acquisition::Frame;
-use crate::settings::{
-    Acquire, COUNTS_PER_DIV, ChannelSettings, Coupling, Settings, TrigKind, TrigMode, VDIV, fmt_knob, nearest_tdiv,
-};
+use crate::settings::{Acquire, COUNTS_PER_DIV, ChannelSettings, Coupling, Settings, TrigKind, TrigMode, fmt_knob};
 
 /// The zero line may be this many converter counts from 0 V (25 are a division).
 pub const ZERO_LIMIT: f64 = 3.0;
@@ -17,8 +15,8 @@ pub const NOISE_LIMIT: f64 = 2.0;
 pub const NOISE_FLOOR: f64 = 1.5e-3;
 
 /// The noise a range may have, in counts.
-fn noise_limit(range: usize) -> f64 {
-    (NOISE_FLOOR * COUNTS_PER_DIV / VDIV[range]).max(NOISE_LIMIT)
+fn noise_limit(range: f64) -> f64 {
+    (NOISE_FLOOR * COUNTS_PER_DIV / range).max(NOISE_LIMIT)
 }
 /// Captures measured at each range.
 const CAPTURES: usize = 3;
@@ -32,7 +30,8 @@ const TDIV: f64 = 200e-6;
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Row {
     pub channel: usize,
-    pub range: usize,
+    /// Volts per division.
+    pub range: f64,
     /// The mean, from 0 V.
     pub zero: f64,
     /// The largest RMS about the mean of a capture, and the largest peak to peak.
@@ -47,11 +46,11 @@ impl Row {
 
     pub fn text(&self) -> String {
         // Volts at the input: the test sets the probe to x1.
-        let volts = self.zero * VDIV[self.range] / COUNTS_PER_DIV;
+        let volts = self.zero * self.range / COUNTS_PER_DIV;
         format!(
             "CH{} {}/div: zero {:+.1} counts ({}), noise {:.1} counts RMS, {:.0} peak to peak{}",
             self.channel + 1,
-            fmt_knob(VDIV[self.range], "V"),
+            fmt_knob(self.range, "V"),
             self.zero,
             crate::settings::fmt_si(volts, "V"),
             self.rms,
@@ -105,12 +104,16 @@ pub enum Step {
     Done(Settings, Report),
 }
 
-/// The settings of the test at one range.
+/// The settings of the test at one of the scope's ranges.
 fn at_range(from: Settings, range: usize) -> Settings {
-    let mut s = Settings { source: from.source, tdiv_idx: nearest_tdiv(TDIV), ..Settings::default() };
+    let limits = from.limits;
+    let mut s =
+        Settings { source: from.source, limits, time_per_div: limits.time_at_least(TDIV), ..Settings::default() };
     (s.hpos, s.acquire, s.average) = (0.5, Acquire::Sample, 1);
     (s.trigger.mode, s.trigger.kind, s.trigger.level) = (TrigMode::Auto, TrigKind::Edge, 0.0);
-    s.ch = [ChannelSettings { vdiv_idx: range, coupling: Coupling::DC, ..ChannelSettings::default() }; 2];
+    let volts_per_div = limits.volts()[range];
+    s.ch = [ChannelSettings { volts_per_div, coupling: Coupling::DC, ..ChannelSettings::default() }; 2];
+    s.fit();
     s
 }
 
@@ -130,7 +133,7 @@ impl SelfTest {
 
     /// How far it is, 0 to 1.
     pub fn progress(&self) -> f32 {
-        self.report.rows.len() as f32 / (2 * VDIV.len()) as f32
+        self.report.rows.len() as f32 / (2 * self.original.limits.volts().len()) as f32
     }
 
     /// When to give up: captures stopped coming.
@@ -147,8 +150,8 @@ impl SelfTest {
             self.skip = self.skip.saturating_sub(1);
             return Step::Wait;
         }
-        let range = self.wanted.ch[0].vdiv_idx;
-        let count = VDIV[range] / COUNTS_PER_DIV;
+        let range = self.wanted.ch[0].volts_per_div;
+        let count = range / COUNTS_PER_DIV;
         for c in 0..2 {
             let Some(d) = f.ch[c].as_ref().filter(|d| !d.is_empty()) else { return Step::Wait };
             let n = d.len() as f64;
@@ -168,13 +171,15 @@ impl SelfTest {
         for (c, (zero, rms, peak_to_peak)) in std::mem::take(&mut self.sums).into_iter().enumerate() {
             self.report.rows.push(Row { channel: c, range, zero: zero / CAPTURES as f64, rms, peak_to_peak });
         }
-        if range + 1 == VDIV.len() {
+        let next = self.wanted.range(0) + 1;
+        if next == self.wanted.limits.volts().len() {
             let mut report = std::mem::take(&mut self.report);
-            report.rows.sort_by_key(|r| (r.channel, r.range));
+            // Within a channel they are in order already.
+            report.rows.sort_by_key(|r| r.channel);
             return Step::Done(self.original, report);
         }
         (self.taken, self.skip) = (0, SKIP);
-        self.wanted = at_range(self.original, range + 1);
+        self.wanted = at_range(self.original, next);
         Step::Apply(self.wanted)
     }
 }
@@ -182,6 +187,7 @@ impl SelfTest {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::settings::VDIV;
     use crate::testutil::frame;
 
     /// Run on inputs that read `zero` counts with `noise` counts either way.
@@ -212,9 +218,9 @@ mod tests {
         let (report, last) = run([0.5, -1.0], 1.0);
         assert!(report.passed(), "{}", report.verdict());
         assert_eq!(report.rows.len(), 2 * VDIV.len());
-        assert_eq!((last.ch[0].vdiv_idx, last.ch[1].probe, last.average), (VDIV.len() - 1, 1.0, 1));
+        assert_eq!((last.ch[0].volts_per_div, last.ch[1].probe, last.average), (5.0, 1.0, 1));
         let r = report.rows[VDIV.len() + 3];
-        assert!((r.channel, r.range) == (1, 3));
+        assert!((r.channel, r.range) == (1, 0.05));
         assert!((r.zero + 1.0).abs() < 1e-3 && (r.rms - 1.0).abs() < 1e-3 && (r.peak_to_peak - 2.0).abs() < 1e-3);
         assert!(r.text().starts_with("CH2 50 mV/div: zero -1.0 counts"), "{}", r.text());
     }
@@ -226,8 +232,8 @@ mod tests {
         assert!(report.verdict().starts_with("FAIL (10 of 20)"), "{}", report.verdict());
         // 2.5 counts are within 1.5 mV at 5 and 10 mV/div, and noise beyond that.
         let noisy = run([0.0; 2], 4.5).0;
-        let passed: Vec<usize> = noisy.rows.iter().filter(|r| r.passed()).map(|r| r.range).collect();
-        assert_eq!(passed, [0, 0]);
+        let passed: Vec<f64> = noisy.rows.iter().filter(|r| r.passed()).map(|r| r.range).collect();
+        assert_eq!(passed, [0.005, 0.005]);
         assert!(!Report::default().passed());
     }
 }

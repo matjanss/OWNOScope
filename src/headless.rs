@@ -285,7 +285,7 @@ pub fn calibrate(wanted: CalState) -> Result<(), String> {
 /// trigger finds the edge and where it is relative to the trigger point.
 pub fn trigger_check() -> Result<(), String> {
     let mut s = Settings { source: SourcePref::Scope, ..Settings::default() };
-    s.ch[0].vdiv_idx = 8;
+    s.ch[0].volts_per_div = 2.0;
     s.ch[0].offset_div = -1.0;
     s.trigger.level = 2.5;
     s.hpos = 0.5;
@@ -293,8 +293,8 @@ pub fn trigger_check() -> Result<(), String> {
     let thread = core.spawn();
     println!("time/div  triggered   edge position in samples: mean  (min .. max)");
     let result = (|| {
-        for tdiv_idx in 0..=crate::settings::nearest_tdiv(2e-3) {
-            s.tdiv_idx = tdiv_idx;
+        for tdiv in crate::settings::TDIV.into_iter().filter(|&t| t <= 2e-3) {
+            s.time_per_div = tdiv;
             core.send(Command::Load(s));
             std::thread::sleep(Duration::from_millis(300) + Duration::from_secs_f64(20.0 * s.tdiv()));
             let (mut seen, mut count, mut hits) = (0, 0, Vec::new());

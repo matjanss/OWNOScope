@@ -142,7 +142,7 @@ mod tests {
 
     #[test]
     fn the_whole_record_is_drawn_with_its_scales() {
-        let mut s = Settings { tdiv_idx: crate::settings::nearest_tdiv(100e-6), ..Settings::default() };
+        let mut s = Settings { time_per_div: 100e-6, ..Settings::default() };
         s.ch[0].name = crate::settings::Name::new("a<b");
         let f = frame(s, [Some(square(5100, 500, 0, 0.0, 3.0)), Some(vec![0.0; 5100])]);
         let drawing = svg(&f, &s, MathOp::Div);

@@ -1203,6 +1203,10 @@ impl OscApp {
     /// Send changed settings to the acquisition thread.
     fn push_settings(&mut self) {
         self.s.settings.sanitize();
+        if self.opened.is_none() {
+            // What a loaded setup asks for and the scope has not got.
+            self.s.settings.fit();
+        }
         self.push_scrollback();
         self.core().send(Command::TimelineLimit(self.s.memory_mb << 20));
         let corrections_changed = self.core().corrections() != self.s.correction;
@@ -1773,7 +1777,7 @@ mod tests {
     #[test]
     fn roll_mode_with_captures_only_offers_to_keep_its_trace() {
         let mut s = Saved { scrollback: false, ..Default::default() };
-        s.settings.tdiv_idx = nearest_tdiv(500e-3);
+        s.settings.time_per_div = 500e-3;
         let ctx = egui::Context::default();
         s.settings.source = SourcePref::Demo;
         let mut app = OscApp::build(&ctx, s, None);
@@ -1821,22 +1825,19 @@ mod tests {
         };
         let before = app.s.settings;
         wheel(&mut app, 400.0, egui::Modifiers::NONE, 1.0);
-        assert_eq!(app.s.settings.tdiv_idx + 1, before.tdiv_idx);
+        assert_eq!(app.s.settings.timebase() + 1, before.timebase());
         // Half a notch at a time, as a touchpad gives them.
         wheel(&mut app, 400.0, egui::Modifiers::NONE, -0.5);
         wheel(&mut app, 400.0, egui::Modifiers::NONE, -0.5);
-        assert_eq!(app.s.settings.tdiv_idx, before.tdiv_idx);
+        assert_eq!(app.s.settings.timebase(), before.timebase());
         // CH1's trace is in the upper part of the screen, CH2's in the lower.
         wheel(&mut app, 790.0, egui::Modifiers::SHIFT, -1.0);
-        assert_eq!(
-            (app.s.settings.ch[0].vdiv_idx, app.s.settings.ch[1].vdiv_idx),
-            (before.ch[0].vdiv_idx, before.ch[1].vdiv_idx + 1)
-        );
+        assert_eq!((app.s.settings.range(0), app.s.settings.range(1)), (before.range(0), before.range(1) + 1));
         wheel(&mut app, 80.0, egui::Modifiers::SHIFT, 1.0);
-        assert_eq!(app.s.settings.ch[0].vdiv_idx + 1, before.ch[0].vdiv_idx);
+        assert_eq!(app.s.settings.range(0) + 1, before.range(0));
         wheel(&mut app, 400.0, egui::Modifiers::COMMAND, 2.0);
         assert!((app.s.settings.hpos - before.hpos - 0.04).abs() < 1e-9, "{}", app.s.settings.hpos);
-        assert_eq!(app.s.settings.tdiv_idx, before.tdiv_idx);
+        assert_eq!(app.s.settings.timebase(), before.timebase());
         app.close();
     }
 
@@ -1864,7 +1865,7 @@ mod tests {
         s.decode_on = true;
         s.raster = true;
         // 2 ms/div shows enough of the demo square wave to decode it as serial data.
-        s.settings.tdiv_idx = 17;
+        s.settings.time_per_div = 2e-3;
         s.settings.average = 4;
         s.settings.acquire = Acquire::HighRes;
         s.settings.ch[1].low_pass = 10e3;
@@ -1919,7 +1920,7 @@ mod tests {
         let mut s = Saved::default();
         s.settings.source = SourcePref::Demo;
         // Several periods of the demo's 1 kHz on screen.
-        s.settings.tdiv_idx = nearest_tdiv(1e-3);
+        s.settings.time_per_div = 1e-3;
         let mut app = OscApp::build(&ctx, s, None);
         app.show_bode = true;
         for source in [Source::Captures, Source::Manual, Source::Sweep] {
@@ -2031,7 +2032,7 @@ mod tests {
         let ctx = egui::Context::default();
         let mut s = Saved::default();
         s.settings.source = SourcePref::Demo;
-        s.settings.tdiv_idx = nearest_tdiv(500e-6);
+        s.settings.time_per_div = 500e-6;
         let mut app = OscApp::build(&ctx, s, None);
         app.show_probe = true;
         for channel in [0, 1] {
@@ -2061,7 +2062,7 @@ mod tests {
         let mut bus = crate::decode::i2c::testing::Bus::new();
         bus.start().byte(0xA0, true).byte(0x5A, false).stop();
         let volts = |l: &[bool]| l.iter().map(|&h| if h { 3.3f32 } else { 0.0 }).collect::<Vec<f32>>();
-        let settings = Settings { tdiv_idx: nearest_tdiv(50e-6), hpos: 0.0, ..*app.st() };
+        let settings = Settings { time_per_div: 50e-6, hpos: 0.0, ..*app.st() };
         app.s.settings = settings;
         let frame = crate::testutil::frame(settings, [Some(volts(&bus.scl)), Some(volts(&bus.sda))]);
         app.show_capture(export::Capture { frame, view: settings }, std::path::Path::new("bus.csv"));
@@ -2189,7 +2190,7 @@ mod tests {
     fn roll_mode_draws_a_plain_moving_trace_without_statistics() {
         let ctx = egui::Context::default();
         let mut s = Saved { persist: Persist::Infinite, graded: true, statistics: true, ..Saved::default() };
-        (s.settings.source, s.settings.tdiv_idx) = (SourcePref::Demo, nearest_tdiv(0.5));
+        (s.settings.source, s.settings.time_per_div) = (SourcePref::Demo, 0.5);
         let mut app = OscApp::build(&ctx, s, None);
         let started = Instant::now();
         // Long enough for several looks at the trace; a slow computer may need longer for
@@ -2233,7 +2234,7 @@ mod tests {
         pass(&mut app);
         assert_eq!(app.screen.raster.captures(), held);
         // Another range: only the capture on screen is left.
-        app.s.settings.ch[0].vdiv_idx -= 1;
+        app.s.settings.step_volts(0, -1);
         pass(&mut app);
         assert_eq!(app.screen.raster.captures(), 1);
         app.s.persist = Persist::Off;
@@ -2270,7 +2271,7 @@ mod tests {
             pass(&mut app);
             assert_eq!(app.digital.light(), held);
             // Another range starts it again, with the capture on screen alone.
-            app.s.settings.ch[0].vdiv_idx -= 1;
+            app.s.settings.step_volts(0, -1);
             pass(&mut app);
             assert!(app.digital.light() > 0.0 && app.digital.light() < held);
             app.s.traces = display::TraceStyle::Dots;
@@ -2548,7 +2549,7 @@ mod tests {
         let mut s = Saved::default();
         s.settings.source = SourcePref::Demo;
         // Several periods of the demo's 1 kHz.
-        s.settings.tdiv_idx = nearest_tdiv(500e-6);
+        s.settings.time_per_div = 500e-6;
         let mut app = OscApp::build(&ctx, s, None);
         (app.show_eye, app.show_jitter) = (true, true);
         let started = Instant::now();
@@ -2585,7 +2586,7 @@ mod tests {
             let ctx = egui::Context::default();
             let mut s = Saved::default();
             s.settings.source = SourcePref::Demo;
-            s.settings.tdiv_idx = nearest_tdiv(500e-6);
+            s.settings.time_per_div = 500e-6;
             s.settings.ch[1].current = current;
             let mut app = OscApp::build(&ctx, s, None);
             app.show_power = true;
@@ -2737,7 +2738,7 @@ mod tests {
             fft_marker: Some(1000.0),
             fft_window: Window::Hamming,
             // Enough periods on screen to separate the harmonics.
-            settings: Settings { tdiv_idx: 17, ..Settings::default() },
+            settings: Settings { time_per_div: 2e-3, ..Settings::default() },
             ..Saved::default()
         };
         for size in [[1360.0, 820.0], [900.0, 560.0]] {
@@ -2759,7 +2760,7 @@ mod tests {
     #[test]
     fn the_counter_counts_the_demo_signal() {
         let ctx = egui::Context::default();
-        let mut s = Saved { settings: Settings { tdiv_idx: 17, ..Settings::default() }, ..Saved::default() };
+        let mut s = Saved { settings: Settings { time_per_div: 2e-3, ..Settings::default() }, ..Saved::default() };
         s.settings.source = SourcePref::Demo;
         let mut app = OscApp::build(&ctx, s, None);
         app.show_counter = true;
@@ -2803,7 +2804,7 @@ mod tests {
         let ctx = egui::Context::default();
         // 50 ms/div, 10 kS/s: the samples held span half a second, so that a slow
         // machine does not leave gaps.
-        let mut s = Saved { settings: Settings { tdiv_idx: 21, ..Settings::default() }, ..Saved::default() };
+        let mut s = Saved { settings: Settings { time_per_div: 50e-3, ..Settings::default() }, ..Saved::default() };
         s.settings.source = SourcePref::Demo;
         let mut app = OscApp::build(&ctx, s, None);
         app.show_logger = true;
@@ -2825,7 +2826,7 @@ mod tests {
             pass(&mut app);
         }
         assert!(app.recording() && app.frame.as_ref().is_some_and(|f| f.rolling));
-        app.s.settings.tdiv_idx = 22;
+        app.s.settings.time_per_div = 100e-3;
         while app.recording() {
             assert!(started.elapsed().as_secs() < 20, "it went on");
             pass(&mut app);
@@ -2848,17 +2849,17 @@ mod tests {
 
     #[test]
     fn an_opened_capture_replaces_the_signal_until_run() {
-        let live = Settings { tdiv_idx: 17, ..Settings::default() };
+        let live = Settings { time_per_div: 2e-3, ..Settings::default() };
         let mut app = draw(Saved { settings: live, ..Saved::default() }, [1360.0, 820.0]);
         // Save what is on screen, as if the scope had been on a slower timebase.
         let text = export::to_csv(app.frame.as_ref().unwrap(), app.st());
-        app.s.settings.tdiv_idx = 3;
+        app.s.settings.time_per_div = 50e-9;
         app.s.settings.ch[1].on = false;
         let capture = export::from_csv(&text, *app.st()).unwrap();
         let samples = capture.frame.ch[0].as_ref().unwrap().len();
         app.show_capture(capture, std::path::Path::new("/somewhere/saved.csv"));
         assert_eq!(app.opened.as_ref().unwrap().name, "saved.csv");
-        assert!(!app.st().running && app.st().tdiv_idx == 17 && app.st().ch[1].on);
+        assert!(!app.st().running && app.st().time_per_div == 2e-3 && app.st().ch[1].on);
         assert!((app.analysis.meas[0].unwrap().freq.unwrap() - 1000.0).abs() < 5.0);
         assert!(app.stats.n == 1);
 
@@ -2882,7 +2883,7 @@ mod tests {
         app.show_capture(again, std::path::Path::new("again.csv"));
         app.toggle_run();
         assert!(app.opened.is_none() && app.frame.is_none() && app.st().running);
-        assert!(app.st().tdiv_idx == 3 && !app.st().ch[1].on);
+        assert!(app.st().time_per_div == 50e-9 && !app.st().ch[1].on);
 
         // Single also leaves the file.
         let capture = export::from_csv(&text, *app.st()).unwrap();
@@ -2941,7 +2942,7 @@ mod tests {
     #[test]
     fn the_scrollback_is_looked_through_while_the_scope_goes_on() {
         let mut s = Saved::default();
-        (s.settings.tdiv_idx, s.settings.source) = (nearest_tdiv(5e-3), SourcePref::Demo);
+        (s.settings.time_per_div, s.settings.source) = (5e-3, SourcePref::Demo);
         let ctx = egui::Context::default();
         let mut app = OscApp::build(&ctx, s, None);
         let pass = |app: &mut OscApp| {
@@ -2980,10 +2981,10 @@ mod tests {
         assert!(kept(&app) > before);
         assert_eq!(app.frame.as_ref().unwrap().seq, f.seq);
         // Another range does not change what was seen.
-        app.s.settings.ch[0].vdiv_idx += 1;
+        app.s.settings.step_volts(0, 1);
         pass(&mut app);
         pass(&mut app);
-        assert_ne!(app.frame.as_ref().unwrap().settings.ch[0].vdiv_idx, app.st().ch[0].vdiv_idx);
+        assert_ne!(app.frame.as_ref().unwrap().settings.range(0), app.st().range(0));
         app.step_scroll(-1.0);
         pass(&mut app);
         assert!(app.scrolled_back().unwrap() > 0.0);
@@ -3241,7 +3242,7 @@ mod tests {
         let ctx = egui::Context::default();
         let mut s = Saved::default();
         s.settings.source = SourcePref::Demo;
-        s.settings.tdiv_idx = nearest_tdiv(5e-3);
+        s.settings.time_per_div = 5e-3;
         s.declog.uart.read_as(crate::decode::stack::ReadAs::Bytes);
         let mut app = OscApp::build(&ctx, s, None);
         let pass = |app: &mut OscApp| {
@@ -3315,7 +3316,7 @@ mod tests {
             let ctx = egui::Context::default();
             let mut s = Saved::default();
             s.settings.source = SourcePref::Demo;
-            s.settings.tdiv_idx = nearest_tdiv(tdiv);
+            s.settings.time_per_div = tdiv;
             let mut app = OscApp::build(&ctx, s, None);
             let pass = |app: &mut OscApp| {
                 let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
@@ -3447,7 +3448,7 @@ mod tests {
             crate::lang::choose(language);
             // Values with long names, on both channels.
             for c in &mut app.s.settings.ch {
-                (c.probe, c.vdiv_idx, c.offset_div) = (1000.0, 4, -3.99);
+                (c.probe, c.volts_per_div, c.offset_div) = (1000.0, 0.1, -3.99);
             }
             app.s.settings.trigger.level = -123.456;
             app.s.settings.hpos = 1.0;
@@ -4289,14 +4290,49 @@ mod tests {
         let mut s = Saved::default();
         s.settings.source = SourcePref::Demo;
         // CH1 far too coarse, and the level above the signal.
-        s.settings.ch[0].vdiv_idx = 9;
+        s.settings.ch[0].volts_per_div = 5.0;
         s.settings.trigger.level = 20.0;
         (s.auto_range, s.auto_level) = ([true, false], true);
         let mut app = OscApp::build(&ctx, s, None);
         draw_until(&mut app, &ctx, "a finer range and a level on the signal", |a| {
-            a.st().ch[0].vdiv_idx < 9 && a.st().trigger.level < 5.0
+            a.st().ch[0].volts_per_div < 5.0 && a.st().trigger.level < 5.0
         });
-        assert_eq!(app.st().ch[1].vdiv_idx, Settings::default().ch[1].vdiv_idx);
+        assert_eq!(app.st().range(1), Settings::default().range(1));
+        app.close();
+    }
+
+    /// What was set for one scope becomes the nearest another has, without that counting
+    /// as a change by hand, and a file's view stays what the file says.
+    #[test]
+    fn another_scope_brings_its_own_lists() {
+        use ownoscope_instruments::mock_scpi::{self, server};
+        let mock = server::MockScpiScope::start(server::Options::default()).unwrap();
+        let ctx = egui::Context::default();
+        let mut s = Saved::default();
+        s.settings.source = SourcePref::parse(&format!("scpi:tcp:127.0.0.1:{}", mock.tcp)).unwrap();
+        s.settings.time_per_div = 5.0;
+        (s.settings.ch[0].volts_per_div, s.settings.ch[0].coupling) = (0.005, Coupling::GND);
+        (s.settings.trigger.kind, s.settings.acquire) = (TrigKind::Slope, Acquire::Peak);
+        s.auto_range = [true, false];
+        let mut app = OscApp::build(&ctx, s, None);
+        draw_until(&mut app, &ctx, "a capture", |a| a.frame.is_some());
+        let st = *app.st();
+        assert_eq!(st.limits.volts(), mock_scpi::capabilities().volts_per_div);
+        assert_eq!((st.time_per_div, st.ch[0].coupling), (0.1, Coupling::DC));
+        assert_eq!((st.trigger.kind, st.acquire), (TrigKind::Edge, Acquire::Sample));
+        assert_eq!(app.core().settings().tdiv(), 0.1);
+        assert!(app.s.auto_range[0]);
+        // A capture of another scope, at what this one has not got.
+        let mut f = (**app.frame.as_ref().unwrap()).clone();
+        f.settings = Settings { time_per_div: 20.0, ..f.settings };
+        let capture = export::from_csv(&export::to_csv(&f, &f.settings), st).unwrap();
+        app.show_capture(capture, std::path::Path::new("other.csv"));
+        for _ in 0..3 {
+            ctx.run_ui(Default::default(), |ui| app.draw(ui)).textures_delta.clear();
+        }
+        assert_eq!((app.st().tdiv(), app.core().settings().tdiv()), (20.0, 20.0));
+        app.toggle_run();
+        assert_eq!(app.st().tdiv(), 0.1);
         app.close();
     }
 
@@ -4308,7 +4344,7 @@ mod tests {
         (s.auto_range, s.auto_level) = ([true, true], true);
         let mut app = OscApp::build(&ctx, s, None);
         draw_until(&mut app, &ctx, "a capture", |a| a.frame.is_some());
-        app.s.settings.ch[0].vdiv_idx += 1;
+        app.s.settings.step_volts(0, 1);
         app.give_way();
         assert_eq!((app.s.auto_range, app.s.auto_level), ([false, true], true));
         app.s.settings.ch[1].offset_div += 0.5;
@@ -4362,7 +4398,7 @@ mod tests {
         let before = *app.st();
         app.selftest.open = true;
         app.start_selftest();
-        draw_until(&mut app, &ctx, "the second range", |a| a.st().ch[0].vdiv_idx == 1);
+        draw_until(&mut app, &ctx, "the second range", |a| a.st().ch[0].volts_per_div == 0.01);
         app.selftest.open = false;
         draw_until(&mut app, &ctx, "cancelled", |a| a.selftest.running.is_none());
         assert_eq!(*app.st(), before);
@@ -4384,7 +4420,7 @@ mod tests {
             fft_quality: true,
             fft_span: 3,
             // 2 ms/div, for several periods in the record.
-            settings: Settings { tdiv_idx: 17, ..Settings::default() },
+            settings: Settings { time_per_div: 2e-3, ..Settings::default() },
             ..Saved::default()
         };
         let mut app = draw(s, [1360.0, 820.0]);
@@ -4493,7 +4529,7 @@ mod tests {
     fn packet_protocols_draw_list_and_say_why_nothing_was_read() {
         let mut s = Saved { decode_on: true, ..Saved::default() };
         // 2 ms/div: several periods of the demo's square wave.
-        s.settings.tdiv_idx = 17;
+        s.settings.time_per_div = 2e-3;
         for protocol in Protocol::ALL.into_iter().skip(3) {
             s.protocol = protocol;
             let mut app = draw(s.clone(), [900.0, 560.0]);
@@ -4856,7 +4892,7 @@ mod tests {
         let mut s = s;
         s.tidy();
         assert_eq!(s.settings.tdiv(), 200e-9);
-        assert_eq!(s.settings.ch[0].vdiv_idx, 2);
+        assert_eq!(s.settings.ch[0].volts_per_div, 0.02);
         assert_eq!(s.metrics, Metric::defaults());
     }
 
@@ -4881,7 +4917,7 @@ mod tests {
         let s = Saved {
             persist: Persist::Seconds(2.0),
             decode_on: true,
-            settings: Settings { tdiv_idx: 1, ..Settings::default() },
+            settings: Settings { time_per_div: 10e-9, ..Settings::default() },
             ..Saved::default()
         };
         eframe::set_value(&mut store, "k", &s);
@@ -4912,12 +4948,12 @@ mod tests {
 
     #[test]
     fn out_of_range_values_are_pulled_back() {
-        let mut s = Settings { tdiv_idx: 999, hpos: 7.0, ..Settings::default() };
+        let mut s = Settings { time_per_div: f64::NAN, hpos: 7.0, ..Settings::default() };
         s.ch[0].probe = f64::NAN;
         s.ch[0].volts_per_amp = 0.0;
         s.ch[0].on = false;
         s.sanitize();
-        assert_eq!((s.tdiv_idx, s.hpos, s.ch[0].probe), (TDIV.len() - 1, 1.0, 1.0));
+        assert_eq!((s.tdiv(), s.hpos, s.ch[0].probe), (200e-6, 1.0, 1.0));
         assert_eq!(s.trigger.source, 1);
         assert!(s.ch[0].volts_per_amp > 0.0);
     }

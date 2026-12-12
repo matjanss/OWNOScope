@@ -255,7 +255,7 @@ impl OscApp {
             Some(capture) => capture,
             // The stretch lies where it was on the timeline.
             None => {
-                (settings.tdiv_idx, settings.hpos) = (now.tdiv_idx, now.hpos);
+                (settings.time_per_div, settings.hpos) = (now.time_per_div, now.hpos);
                 (now.t_left() + (view.start - (at - HDIVS * now.tdiv() / 2.0)), false)
             }
         };

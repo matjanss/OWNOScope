@@ -27,8 +27,8 @@ use super::calibration::{self as cal, Gains, Zeros};
 use super::firmware::{self, Bitstream};
 use super::stream::{self, Stitcher};
 use super::{
-    ADC_SIZE, Block, COUNTS_PER_DIV, PID, PortUse, ROLL_BELOW, SET_RUNSTOP, VID, VOLTS_PER_DIV, Vds1022, range_index,
-    roll_fresh, trigger_place,
+    ADC_SIZE, Block, COUNTS_PER_DIV, PID, PortUse, ROLL_BELOW, SAMPLES, SET_RUNSTOP, TIME_PER_DIV, VID, VOLTS_PER_DIV,
+    Vds1022, range_index, roll_fresh, trigger_place,
 };
 use crate::clock::Clock;
 use crate::driver::{Candidate, DeviceStore, Driver, Env, Opening, Port, Request, Scan};
@@ -166,8 +166,10 @@ pub fn capabilities(fpga_gen: u32) -> Capabilities {
             crate::scope::setup::Coupling::AC,
             crate::scope::setup::Coupling::Ground,
         ],
+        time_per_div: TIME_PER_DIV.to_vec(),
         sample_rates: Rates::Divided { clock: CLOCK, max_divider: MAX_DIVIDER },
         record: ADC_SIZE,
+        on_screen: SAMPLES,
         bits: 8,
         trigger: Triggering {
             // The edge is checked against the samples. A pulse can be too short for
@@ -191,6 +193,8 @@ pub fn capabilities(fpga_gen: u32) -> Capabilities {
         roll: Some(Roll { below: ROLL_BELOW }),
         streaming: Some(Streaming { up_to: stream::MOST_RATE }),
         counter: true,
+        calibration: true,
+        multi_port: true,
     }
 }
 
@@ -728,6 +732,7 @@ mod tests {
         let condition = Condition { kind: Kind::Edge, slope: Slope::Rising, level: 0.5, holdoff: 100e-9 };
         Setup {
             channels: vec![channel; 2],
+            time_per_div: 5000.0 / (10.0 * rate),
             sample_rate: rate,
             trigger_at: 0.15,
             peak_detect: false,

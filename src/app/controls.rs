@@ -492,6 +492,7 @@ impl OscApp {
         let t = &self.st().trigger;
         let selected = !t.external && !t.alternate && t.source == c;
         let before = self.s.settings.ch[c];
+        let (limits, place) = (self.s.settings.limits, self.s.settings.range(c));
         let mut load = false;
         let folded = self.s.panel.channels_folded;
         let mut fold = false;
@@ -514,6 +515,7 @@ impl OscApp {
             // Off: all stays in sight, greyed.
             ui.add_enabled_ui(ch.on, |ui| {
                 let (scale, unit) = (ch.scale(), ch.unit());
+                let (volts, set, mut at) = (limits.volts(), ch.volts_per_div, place);
                 let auto = &mut self.s.auto_range[c];
                 let rect = ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 3.0;
@@ -522,9 +524,8 @@ impl OscApp {
                     let font = egui::FontId::proportional(13.0);
                     let chip = ui.painter().layout_no_wrap(word.into(), font, pal.ink).size().x + 8.0;
                     let width = ui.available_width() - chip - 3.0;
-                    let rect = ui_kit::stepper(ui, pal, ("vdiv", c), width, &mut ch.vdiv_idx, VDIV.len(), |i| {
-                        fmt_knob(VDIV[i] * scale, unit)
-                    });
+                    let name = |i: usize| fmt_knob(if i == place { set } else { volts[i] } * scale, unit);
+                    let rect = ui_kit::stepper(ui, pal, ("vdiv", c), width, &mut at, volts.len(), name);
                     ui_kit::chip(ui, pal, auto, word).on_hover_text(tr(
                         "Auto range: while running, change volts/div and position when the signal outgrows the screen, \
                      leaves it, or stays much smaller. Setting either yourself switches it off",
@@ -532,7 +533,10 @@ impl OscApp {
                     rect
                 });
                 if ch.on {
-                    wheel_index(ui, rect.inner, &mut ch.vdiv_idx, VDIV.len());
+                    wheel_index(ui, rect.inner, &mut at, volts.len());
+                }
+                if at != place {
+                    ch.volts_per_div = volts[at];
                 }
                 ui_kit::segmented_wide(
                     ui,
@@ -666,6 +670,7 @@ impl OscApp {
         let live = self.opened.is_none();
         ui_kit::plain_card(ui, pal, false, 0.0, |ui| {
             let st = &mut self.s.settings;
+            let (times, place) = (st.limits.times(), st.timebase());
             let folded = &mut self.s.panel.timebase_folded;
             ui.horizontal(|ui| {
                 let clock = |ui: &mut Ui| {
@@ -692,7 +697,7 @@ impl OscApp {
                         about = Some(format!("{} {long}\n{why}", tr("Mean of")));
                     }
                     if *folded {
-                        how = format!("{} · {how}", fmt_knob(TDIV[st.tdiv_idx], "s"));
+                        how = format!("{} · {how}", fmt_knob(st.tdiv(), "s"));
                     }
                     let shown = ui.add(egui::Label::new(RichText::new(how).size(12.0).color(pal.ink2)).truncate());
                     if let Some(about) = about {
@@ -704,9 +709,14 @@ impl OscApp {
                 return;
             }
             ui.horizontal(|ui| {
-                let rect =
-                    ui_kit::stepper(ui, pal, "tdiv", 136.0, &mut st.tdiv_idx, TDIV.len(), |i| fmt_knob(TDIV[i], "s"));
-                wheel_index(ui, rect, &mut st.tdiv_idx, TDIV.len());
+                let mut at = place;
+                // The place it is at by what is set: a file's need not be in the list.
+                let name = |i: usize| fmt_knob(if i == place { st.tdiv() } else { times[i] }, "s");
+                let rect = ui_kit::stepper(ui, pal, "tdiv", 136.0, &mut at, times.len(), name);
+                wheel_index(ui, rect, &mut at, times.len());
+                if at != place {
+                    st.time_per_div = times[at];
+                }
                 ui.spacing_mut().item_spacing.x = 6.0;
                 ui.add_space(2.0);
                 ui.label(RichText::new(tr("Pos")).size(12.5).color(pal.ink2));

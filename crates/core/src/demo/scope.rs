@@ -57,8 +57,9 @@ impl DemoScope {
         capabilities.record = RECORD;
         // No hardware: the program checks every trigger against the samples.
         capabilities.trigger.kinds.iter_mut().for_each(|k| k.trusted = false);
-        (capabilities.trigger.external, capabilities.trigger.alternate, capabilities.counter) = (false, false, false);
-        capabilities.trigger.video_channels.clear();
+        // The rest stays the VDS1022's, whose place this takes while it is unplugged:
+        // its settings are to come through that unchanged, and the window as it was.
+        capabilities.counter = false;
         DemoScope {
             demo: Demo::new(),
             scene,

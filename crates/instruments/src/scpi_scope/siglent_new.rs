@@ -24,6 +24,7 @@
 //! - scopehal knows SDS2000X Plus firmware up to 1.3.9R6 to count a block's length in
 //!   samples instead of bytes; with the one-byte samples asked for there it is the same.
 
+use super::siglent_old::OFFSET;
 use super::*;
 use crate::scope::Samples;
 
@@ -110,7 +111,17 @@ fn scale(d: &[u8]) -> Option<Scale> {
 
 impl CommandSet for SiglentNew {
     fn capabilities(&self) -> Capabilities {
-        base_capabilities(0.2, [2.0, 20.0], 4.0, RECORD)
+        // The guide leaves the limits to the data sheets: the old commands' ones, with
+        // the fastest converter of the family. A model takes the nearest it has.
+        base_capabilities(Lists {
+            volts: (500e-6, 10.0),
+            offset: &OFFSET,
+            times: (1e-9, 100.0),
+            rate: 5e9,
+            record: RECORD,
+            on_screen: RECORD,
+            level: 4.0,
+        })
     }
 
     fn greet(&mut self, io: &mut Io) -> Result<()> {
@@ -151,7 +162,7 @@ impl CommandSet for SiglentNew {
                 io.write(&format!(":CHANnel{}:SWITch {}", c + 1, if which { "ON" } else { "OFF" }))?;
             }
         }
-        let tdiv = tdiv_of(want.sample_rate);
+        let tdiv = want.time_per_div;
         io.write(&format!(":TIMebase:SCALe {}", text(tdiv)))?;
         io.write(&format!(":TIMebase:DELay {}", text(self.sign * (0.5 - want.trigger_at) * DIVS * tdiv)))?;
         io.write(":TRIGger:TYPE EDGE")?;

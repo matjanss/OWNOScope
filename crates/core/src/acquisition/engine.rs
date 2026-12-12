@@ -13,15 +13,15 @@ use session::text;
 /// anything else leaves the collected samples as they are.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(super) struct RollKey {
-    pub(super) tdiv_idx: usize,
+    pub(super) tdiv: f64,
     pub(super) peak: bool,
-    pub(super) ch: [(bool, usize, Coupling, f64); 2],
+    pub(super) ch: [(bool, f64, Coupling, f64); 2],
 }
 
 impl RollKey {
     pub(super) fn of(s: &Settings) -> Self {
-        let ch = s.ch.map(|c| (c.on, c.vdiv_idx, c.coupling, c.hardware_offset_div()));
-        RollKey { tdiv_idx: s.tdiv_idx, peak: s.peak(), ch }
+        let ch = s.ch.map(|c| (c.on, c.volts_per_div, c.coupling, c.hardware_offset_div()));
+        RollKey { tdiv: s.tdiv(), peak: s.peak(), ch }
     }
 }
 
@@ -965,7 +965,6 @@ impl Engine {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::settings::nearest_tdiv;
     use ownoscope_instruments::clock::Stepping;
     use ownoscope_instruments::driver::{Driver, Env, MemoryStore, Opening, Scan};
     use ownoscope_instruments::scope::mock::MockDriver;
@@ -985,7 +984,7 @@ mod tests {
     }
 
     fn settings(tdiv: f64, mode: TrigMode) -> Settings {
-        let mut s = Settings { tdiv_idx: nearest_tdiv(tdiv), ..Settings::default() };
+        let mut s = Settings { time_per_div: tdiv, ..Settings::default() };
         (s.trigger.mode, s.trigger.level, s.ch[1].on) = (mode, 0.0, false);
         s
     }

@@ -565,9 +565,14 @@ impl Runner {
 
     fn step(&mut self) {
         let Runner { session, engine } = self;
-        let (s, generation) = engine.prepare();
+        let (mut s, mut generation) = engine.prepare();
         if session.step(&s) {
             engine.opened(session.kind);
+            if let Some(scope) = &session.scope {
+                engine.shared.on_scope(scope.capabilities());
+            }
+            // The settings as they are for it.
+            (s, generation) = engine.prepare();
         }
         if session.calibrate() {
             engine.interrupted();
@@ -611,7 +616,7 @@ mod tests {
         let s = Settings {
             acquire: crate::settings::Acquire::HighRes,
             hires: 64,
-            tdiv_idx: nearest_tdiv(5e-3),
+            time_per_div: 5e-3,
             ..Settings::default()
         };
         let mut ch = [Some(raw.clone()), None];
@@ -622,7 +627,7 @@ mod tests {
     use super::*;
 
     use crate::demo::Demo;
-    use crate::settings::{MathOp, nearest_tdiv};
+    use crate::settings::MathOp;
 
     fn pulses() -> Vec<f32> {
         // Rising crossings of 0.5 at 9.5, 29.5, 49.5.
@@ -656,7 +661,7 @@ mod tests {
     fn only_a_catch_ends_a_single_shot_of_a_software_trigger_in_roll_mode() {
         let shared = Shared::new(Settings::default(), None);
         let mut runner = Runner::new(shared.clone());
-        let mut s = Settings { tdiv_idx: nearest_tdiv(500e-3), source: SourcePref::Demo, ..Settings::default() };
+        let mut s = Settings { time_per_div: 500e-3, source: SourcePref::Demo, ..Settings::default() };
         s.trigger.mode = TrigMode::Single;
         *shared.settings.lock().unwrap() = s;
         // Nothing reaches this window, so nothing is caught.
@@ -696,7 +701,7 @@ mod tests {
         let shared = Shared::new(Settings::default(), None);
         let mut runner = Runner::new(shared.clone());
         // 5 s on screen, 0.75 s of it before the trigger point; a timeout of 1 s.
-        let mut s = Settings { tdiv_idx: nearest_tdiv(500e-3), source: SourcePref::Demo, ..Settings::default() };
+        let mut s = Settings { time_per_div: 500e-3, source: SourcePref::Demo, ..Settings::default() };
         s.trigger.mode = TrigMode::Single;
         let kind = softtrig::Kind::Timeout;
         shared.soft.lock().unwrap().set(Some(softtrig::Condition { kind, time: 1.0, ..Default::default() }));
@@ -762,7 +767,7 @@ mod tests {
 
     #[test]
     fn fast_timebases_allow_for_the_hardware_offset() {
-        let s = Settings { tdiv_idx: 0, ..Settings::default() };
+        let s = Settings { time_per_div: 5e-9, ..Settings::default() };
         assert_eq!(s.screen_samples(), 5);
         assert!(trigger_window(&s) >= 20.0);
         assert_eq!(trigger_window(&Settings::default()), 2500.0);
@@ -870,14 +875,14 @@ mod tests {
     }
 
     fn slow(mode: TrigMode) -> Settings {
-        let mut s = Settings { tdiv_idx: nearest_tdiv(0.5), source: SourcePref::Demo, ..Settings::default() };
+        let mut s = Settings { time_per_div: 0.5, source: SourcePref::Demo, ..Settings::default() };
         s.trigger.mode = mode;
         s
     }
 
     #[test]
     fn roll_mode_starts_below_the_slowest_ordinary_timebase() {
-        assert!(!Settings { tdiv_idx: nearest_tdiv(0.2), ..Settings::default() }.roll());
+        assert!(!Settings { time_per_div: 0.2, ..Settings::default() }.roll());
         assert!(slow(TrigMode::Auto).roll());
     }
 
@@ -903,8 +908,8 @@ mod tests {
         (other.ch[0].probe, other.ch[0].low_pass) = (10.0, 100.0);
         assert_eq!(engine::RollKey::of(&s), engine::RollKey::of(&other));
         for change in [
-            |s: &mut Settings| s.tdiv_idx += 1,
-            |s: &mut Settings| s.ch[0].vdiv_idx += 1,
+            |s: &mut Settings| s.step_time(1),
+            |s: &mut Settings| s.step_volts(0, 1),
             |s: &mut Settings| s.ch[1].offset_div += 0.5,
             |s: &mut Settings| s.ch[1].coupling = Coupling::AC,
             |s: &mut Settings| s.ch[1].on = false,

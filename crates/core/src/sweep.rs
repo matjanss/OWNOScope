@@ -8,7 +8,8 @@ use std::time::Duration;
 use crate::acquisition::Frame;
 use crate::analysis;
 use crate::bode::{self, Point, Tone};
-use crate::settings::{Acquire, Coupling, HDIVS, HOLDOFF_RANGE, Settings, Slope, TDIV, TrigKind, TrigMode, VDIV};
+use crate::limits::Limits;
+use crate::settings::{Acquire, Coupling, HDIVS, HOLDOFF_RANGE, Settings, Slope, TrigKind, TrigMode};
 
 /// Captures averaged for each point.
 pub const CAPTURES: usize = 4;
@@ -82,11 +83,9 @@ pub struct Sweep {
     first: bool,
 }
 
-/// The fastest timebase whose screen holds `PERIODS` periods.
-fn timebase(hz: f64) -> usize {
-    let want = PERIODS / hz / HDIVS;
-    let slowest = TDIV.iter().position(|&t| t >= SLOWEST * 0.999).unwrap_or(TDIV.len() - 1);
-    TDIV.iter().position(|&t| t >= want * 0.999).unwrap_or(slowest).min(slowest)
+/// The fastest timebase of the scope whose screen holds `PERIODS` periods.
+fn timebase(hz: f64, limits: &Limits) -> f64 {
+    limits.time_at_least((PERIODS / hz / HDIVS).min(SLOWEST))
 }
 
 /// Whether CH2 holds more of this frequency than it would with nothing connected.
@@ -109,7 +108,7 @@ fn prepared(current: Settings) -> Settings {
         ch.offset_div = 0.0;
         ch.low_pass = 0.0;
         // Room for a 5 V square wave with a x1 probe.
-        ch.vdiv_idx = VDIV.iter().position(|&v| v >= 0.999).unwrap_or(VDIV.len() - 1);
+        ch.volts_per_div = s.limits.volts_at_least(1.0);
     }
     s.trigger.kind = TrigKind::Edge;
     s.trigger.source = 0;
@@ -117,6 +116,7 @@ fn prepared(current: Settings) -> Settings {
     s.trigger.mode = TrigMode::Auto;
     s.trigger.level = 0.0;
     s.trigger.holdoff = *HOLDOFF_RANGE.start();
+    s.fit();
     s
 }
 
@@ -184,7 +184,7 @@ impl Sweep {
     /// The generator now sends `hz`. Returns the settings to use.
     pub fn generated(&mut self, hz: f64, now: Duration) -> Step {
         self.sending = Some(hz);
-        self.wanted.tdiv_idx = timebase(hz);
+        self.wanted.time_per_div = timebase(hz, &self.wanted.limits);
         self.changed(now);
         (self.point_since, self.changes) = (now, 0);
         if std::mem::take(&mut self.first) {
@@ -263,18 +263,17 @@ impl Sweep {
         // Ranges first: an overloaded or tiny signal is measured badly.
         let mut wanted = s;
         for (c, d) in [x, y].into_iter().enumerate() {
-            let idx = s.ch[c].vdiv_idx;
+            let (volts, idx) = (s.limits.volts(), s.range(c));
             let (lo, hi) = d.iter().fold((f32::MAX, f32::MIN), |(a, b), &v| (a.min(v), b.max(v)));
             let divs = (hi - lo) as f64 / s.ch[c].vdiv();
             if analysis::overloaded(f, c, s.t_left(), s.t_right()) {
-                if idx + 1 >= VDIV.len() {
+                if idx + 1 >= volts.len() {
                     return self.skip(&format!("CH{} is overloaded even at the widest range", c + 1));
                 }
-                wanted.ch[c].vdiv_idx = (idx + 2).min(VDIV.len() - 1);
+                wanted.step_volts(c, 2);
             } else if divs < SMALL_DIVS && idx > 0 {
                 let swing = (hi - lo) as f64 / s.ch[c].scale();
-                let fit = VDIV.iter().position(|&v| swing <= FIT_DIVS * v).unwrap_or(VDIV.len() - 1);
-                wanted.ch[c].vdiv_idx = fit.min(idx);
+                wanted.ch[c].volts_per_div = s.limits.volts_at_least(swing / FIT_DIVS).min(volts[idx]);
             }
         }
         if wanted != s {
@@ -355,14 +354,14 @@ mod tests {
             assert!(bode::wrap(p.phase_deg + r.atan().to_degrees()).abs() < 0.5, "{p:?}");
         }
         // The output 40 dB down needed a far lower range than the input.
-        assert!(sweep.wanted.ch[1].vdiv_idx < sweep.wanted.ch[0].vdiv_idx);
+        assert!(sweep.wanted.ch[1].volts_per_div < sweep.wanted.ch[0].volts_per_div);
     }
 
     #[test]
     fn a_signal_too_large_for_the_first_range_widens_it() {
         let sweep = run(vec![1000.0], 12.0, 1e6);
         assert_eq!(sweep.points.len(), 1);
-        assert!(sweep.wanted.ch[0].vdiv_idx > 7);
+        assert!(sweep.wanted.ch[0].volts_per_div > 1.0);
     }
 
     #[test]
@@ -464,8 +463,9 @@ mod tests {
     #[test]
     fn timebases_hold_several_periods() {
         for hz in [5.0, 130.0, 1000.0, 99e3, 5e6] {
-            let screen = HDIVS * TDIV[timebase(hz)];
-            assert!(screen * hz >= PERIODS * 0.99 || TDIV[timebase(hz)] >= SLOWEST * 0.99, "{hz}");
+            let screen = HDIVS * timebase(hz, &Limits::default());
+            let tdiv = screen / HDIVS;
+            assert!(HDIVS * tdiv * hz >= PERIODS * 0.99 || tdiv >= SLOWEST * 0.99, "{hz}");
             assert!(screen * hz < 14.0, "{hz}: {}", screen * hz);
         }
         let (_, step) = Sweep::start(Settings::default(), vec![1.0], Duration::ZERO);

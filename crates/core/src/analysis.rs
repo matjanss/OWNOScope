@@ -270,8 +270,8 @@ pub fn round_up(v: f64) -> f64 {
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Comparable {
     source: crate::acquisition::SourceKind,
-    tdiv_idx: usize,
-    channels: [(bool, usize, Coupling, u64); 2],
+    tdiv: f64,
+    channels: [(bool, f64, Coupling, u64); 2],
     filters: [(Filter, u64); 2],
     /// Current display and size of one unit.
     scales: [(bool, u64); 2],
@@ -284,8 +284,8 @@ pub fn comparable(f: &Frame) -> Comparable {
     let s = &f.settings;
     Comparable {
         source: f.source,
-        tdiv_idx: s.tdiv_idx,
-        channels: s.ch.map(|c| (c.on, c.vdiv_idx, c.coupling, c.low_pass.to_bits())),
+        tdiv: s.tdiv(),
+        channels: s.ch.map(|c| (c.on, c.volts_per_div, c.coupling, c.low_pass.to_bits())),
         // The upper edge means something only with a band.
         filters: s.ch.map(|c| (c.filter, if c.filter.is_band() { c.upper.to_bits() } else { 0 })),
         scales: s.ch.map(|c| (c.current, c.scale().to_bits())),
@@ -475,7 +475,7 @@ mod tests {
         let mut s2 = s;
         s2.trigger.level += 0.1;
         assert_eq!(comparable(&a), comparable(&frame(s2, [None, None])));
-        s2.tdiv_idx += 1;
+        s2.step_time(1);
         assert_ne!(comparable(&a), comparable(&frame(s2, [None, None])));
     }
 

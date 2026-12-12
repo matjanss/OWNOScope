@@ -33,7 +33,7 @@ use crate::search;
 use crate::server::Server;
 use crate::settings::{
     Acquire, COUNTS_PER_DIV, Coupling, Filter, MathOp, MultiOut, Settings, Slope, SourcePref, TDIV, TrigKind, TrigMode,
-    VDIV, WidthIs, fmt_knob, fmt_si, nearest_tdiv,
+    VDIV, WidthIs, fmt_knob, fmt_si,
 };
 use crate::softtrig::{self, Condition, Decoding, Field, Kind as SoftKind, Lasts, TrigZone, Want};
 use crate::spectrogram::{self, Waterfall};
@@ -63,7 +63,7 @@ fn case(name: impl Into<String>, run: impl Fn(&mut Rig) -> Check + 'static) -> C
 
 /// Both channels at 1 V/div, 0 V placed so that 0 to 3.3 V fits, triggered on CH1.
 pub(super) fn base(tdiv: f64) -> Settings {
-    let mut s = Settings { source: SourcePref::Scope, tdiv_idx: nearest_tdiv(tdiv), ..Settings::default() };
+    let mut s = Settings { source: SourcePref::Scope, time_per_div: tdiv, ..Settings::default() };
     s.ch[0].offset_div = 0.0;
     s.ch[1].offset_div = -3.5;
     s.trigger.level = HIGH / 2.0;
@@ -165,9 +165,9 @@ fn sensitivities(
     let mut read: [Vec<f64>; 2] = Default::default();
     for &volts in ranges {
         let mut s = from;
-        let idx = VDIV.iter().position(|&v| v >= volts * 0.999).ok_or("no such range")?;
+        let range = VDIV.into_iter().find(|&v| v >= volts * 0.999).ok_or("no such range")?;
         for c in &mut s.ch {
-            c.vdiv_idx = idx;
+            c.volts_per_div = range;
             // A signal from 0 V up is put around the middle of the screen.
             c.offset_div = if c.coupling == Coupling::AC { 0.0 } else { (-HIGH / 2.0 / volts).max(-4.0) };
         }
@@ -968,8 +968,8 @@ impl Serial {
 }
 
 /// The shortest timebase whose screen holds `seconds`.
-fn timebase_holding(seconds: f64) -> Result<usize, String> {
-    TDIV.iter().position(|&t| 10.0 * t >= seconds).ok_or_else(|| "too long for the slowest timebase".into())
+fn timebase_holding(seconds: f64) -> Result<f64, String> {
+    TDIV.into_iter().find(|&t| 10.0 * t >= seconds).ok_or_else(|| "too long for the slowest timebase".into())
 }
 
 /// Decode the visible part of a channel as the window does.
@@ -994,12 +994,12 @@ fn capture_message(rig: &mut Rig, serial: &Serial, ch: usize) -> Result<Vec<Arc<
         &format!("pulse {} {:.0}ns {:.0}ns", marker + 1, pulse * 1e9, pulse * 1e9),
         &serial.command(ch, 4.0 * pulse),
     ])?;
-    let idx = timebase_holding((length + 4.0 * pulse) * 1.15)?;
+    let tdiv = timebase_holding((length + 4.0 * pulse) * 1.15)?;
     // The next repetition must not begin on the same screen, which the timebase may
     // have made much longer than the message.
     let rest = (length / 2.0).max(5e-3);
-    rig.signal(&[&format!("run period={:.0}ns", (10.0 * TDIV[idx] + rest) * 1e9)])?;
-    let mut s = base(TDIV[idx]);
+    rig.signal(&[&format!("run period={:.0}ns", (10.0 * tdiv + rest) * 1e9)])?;
+    let mut s = base(tdiv);
     s.hpos = 0.05;
     s.trigger.source = marker;
     s.trigger.mode = TrigMode::Normal;
@@ -1151,11 +1151,11 @@ fn capture_bus(rig: &mut Rig, commands: &[String]) -> Result<Vec<Arc<Frame>>, St
         // Each answer gives the length of the pattern so far.
         length = field(&rig.signal(&[c])?, "length")? * 1e-9;
     }
-    let idx = timebase_holding(2.4 * length)?;
+    let tdiv = timebase_holding(2.4 * length)?;
     // The next repetition must stay off the screen where it can.
-    let rest = (10.0 * TDIV[idx]).max(5e-3);
+    let rest = (10.0 * tdiv).max(5e-3);
     rig.signal(&[&format!("run period={:.0}ns", (length + rest) * 1e9)])?;
-    let mut s = base(TDIV[idx]);
+    let mut s = base(tdiv);
     s.hpos = 0.5;
     s.trigger.mode = TrigMode::Normal;
     rig.capture(s, CAPTURES)
@@ -2361,7 +2361,7 @@ fn power_factor(rig: &mut Rig) -> Check {
     for (phase, want) in [(0, 1.0), (180, -1.0)] {
         rig.signal(&["sine 1 1000", &format!("sine 2 1000 phase={phase}")])?;
         let mut s = around_zero(1e-3);
-        (s.ch[1].current, s.ch[1].volts_per_amp, s.ch[1].vdiv_idx) = (true, 1.0, s.ch[0].vdiv_idx);
+        (s.ch[1].current, s.ch[1].volts_per_amp, s.ch[1].volts_per_div) = (true, 1.0, s.ch[0].volts_per_div);
         let all = analyses(&rig.capture(s, CAPTURES)?);
         let got = reading(&all, 1, "power factor", |m| m.power_factor)?;
         near("power factor", got, want, 0.02)?;
@@ -2560,7 +2560,7 @@ fn roll_changes(rig: &mut Rig) -> Check {
     if samples(&kept) < 1250 {
         return Err(format!("the trigger level cut the trace to {} samples", samples(&kept)));
     }
-    s.ch[0].vdiv_idx += 1;
+    s.step_volts(0, 1);
     roll_until(rig, s, 3.0, |f| samples(f) < 500)?;
     let (f, _) = roll_until(rig, s, 8.0, |f| samples(f) >= 1000)?;
     let swing = reading(&analyses(std::slice::from_ref(&f)), 0, "amplitude", |m| Some(m.top - m.base))?;
@@ -3432,7 +3432,7 @@ fn ranges(s: &Settings) -> String {
 /// Both channels at one range, and the level above the signal.
 fn started_at(idx: usize) -> Settings {
     let mut s = base(200e-6);
-    (s.ch[0].vdiv_idx, s.ch[1].vdiv_idx, s.trigger.level) = (idx, idx, 8.0);
+    (s.ch[0].volts_per_div, s.ch[1].volts_per_div, s.trigger.level) = (VDIV[idx], VDIV[idx], 8.0);
     s
 }
 
@@ -3459,7 +3459,7 @@ fn ranging_steady(rig: &mut Rig) -> Check {
     let mut got = Vec::new();
     for idx in [2, 6, 9] {
         let (f, _) = from_range(rig, idx, "steady")?;
-        got.push((f.s.ch[0].vdiv_idx, f.s.ch[1].vdiv_idx));
+        got.push((f.s.range(0), f.s.range(1)));
     }
     if got.iter().any(|&g| g != got[0]) {
         return Err(format!("the same signal gave ranges {got:?}"));
@@ -3514,7 +3514,7 @@ fn ranging_turned_down(rig: &mut Rig) -> Check {
     let mut had = f.s;
     for _ in 0..12 {
         f.run(rig, 1.0)?;
-        if (0..2).any(|c| f.s.ch[c].vdiv_idx > had.ch[c].vdiv_idx) {
+        if (0..2).any(|c| f.s.ch[c].volts_per_div > had.ch[c].volts_per_div) {
             return Err(f.why("widened while the signal was ramped down".into()));
         }
         had = f.s;
@@ -3533,7 +3533,7 @@ fn goes_quiet(rig: &mut Rig, f: &mut Follower) -> Result<usize, String> {
     // What was on the inputs dies away first, and may be followed down on the way.
     let first = f.run(rig, 12.0)?;
     let after = f.run(rig, 8.0)?;
-    let quiet = f.s.ch.map(|c| c.vdiv_idx);
+    let quiet = [0, 1].map(|c| f.s.range(c));
     let moved = (0..2).any(|c| f.s.ch[c].offset_div != back.ch[c].offset_div);
     // A channel that keeps picking up more than 30 mV is not quiet, and is followed to
     // where that fills its screen; the other goes to the finest range.
@@ -3570,10 +3570,10 @@ fn ranging_pickup(rig: &mut Rig) -> Check {
     for idx in [0, 5, 9] {
         // A capture long enough to hold the hum's whole period: a shorter one shows the
         // part the trigger happens to fall on.
-        let s = Settings { tdiv_idx: nearest_tdiv(2e-3), ..ac(idx) };
+        let s = Settings { time_per_div: 2e-3, ..ac(idx) };
         let mut f = ac_follower(rig, s)?;
         f.settles(rig, "pickup")?;
-        let (a, b) = (f.s.ch[0].vdiv_idx, 0.08 / f.s.ch[1].vdiv());
+        let (a, b) = (f.s.range(0), 0.08 / f.s.ch[1].vdiv());
         if a > 2 || !(2.0..=7.2).contains(&b) || f.s.ch[0].offset_div != 0.0 {
             let what = format!("from {idx}: CH1 at range {a}, CH2's hum takes {b:.1} divisions");
             return Err(f.why(what));
@@ -3927,7 +3927,7 @@ mod tests {
         unique.sort();
         unique.dedup();
         assert_eq!(unique.len(), names.len());
-        assert_eq!(timebase_holding(21e-3).unwrap(), nearest_tdiv(5e-3));
+        assert_eq!(timebase_holding(21e-3), Ok(5e-3));
         assert!(timebase_holding(3000.0).is_err());
     }
 }

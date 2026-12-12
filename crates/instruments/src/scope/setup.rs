@@ -8,6 +8,10 @@
 pub struct Setup {
     /// One for each channel the scope has (`Capabilities::channels`).
     pub channels: Vec<Channel>,
+    /// Seconds per division, from `Capabilities::time_per_div`: ten of them are the
+    /// screen a capture is to fill. A scope set by its sample rate goes by that alone,
+    /// and what it says of this is not taken back (`setup::take` in the core).
+    pub time_per_div: f64,
     /// Samples per second.
     pub sample_rate: f64,
     /// Where the trigger sits in the record: 0 at its start, 1 at its end.

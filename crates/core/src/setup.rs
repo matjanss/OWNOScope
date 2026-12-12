@@ -12,7 +12,6 @@
 #[cfg(test)]
 use ownoscope_instruments::scope::Acquisition;
 use ownoscope_instruments::scope::Setup;
-use ownoscope_instruments::scope::capabilities::nearest;
 use ownoscope_instruments::scope::setup::{
     Channel, Condition, Coupling as C, Kind, Slope as S, Sweep, Trigger, TriggerOn, Video, VideoStandard as VS,
     VideoSync as VY, WidthIs as W,
@@ -21,8 +20,8 @@ use ownoscope_instruments::scope::setup::{
 #[cfg(test)]
 use crate::settings::MultiOut;
 use crate::settings::{
-    Acquire, ChannelSettings, Coupling, Settings, Slope, TDIV, TrigKind, TrigMode, TriggerSettings, VDIV,
-    VideoStandard, VideoSync, WidthIs,
+    Acquire, ChannelSettings, Coupling, Settings, Slope, TrigKind, TrigMode, TriggerSettings, VideoStandard, VideoSync,
+    WidthIs,
 };
 #[cfg(test)]
 use crate::vds1022::{PortUse, Vds1022};
@@ -86,6 +85,7 @@ pub fn setup(s: &Settings) -> Setup {
     };
     Setup {
         channels: s.ch.iter().map(channel).collect(),
+        time_per_div: s.tdiv(),
         sample_rate: s.sample_rate(),
         trigger_at: s.hpos,
         peak_detect: s.peak(),
@@ -94,7 +94,7 @@ pub fn setup(s: &Settings) -> Setup {
 }
 
 fn channel(c: &ChannelSettings) -> Channel {
-    let volts_per_div = VDIV[c.vdiv_idx];
+    let volts_per_div = c.volts_per_div;
     Channel {
         on: c.on,
         coupling: match c.coupling {
@@ -133,8 +133,9 @@ pub fn take(s: &mut Settings, got: &Setup) {
     for ((cs, now), want) in s.ch.iter_mut().zip(&mine.channels).zip(&got.channels) {
         take_channel(cs, now, want);
     }
+    // The rate, not `time_per_div`: what can be changed from its own side goes by that.
     if got.sample_rate != mine.sample_rate {
-        s.tdiv_idx = tdiv_for(got.sample_rate, s.tdiv_idx);
+        s.time_per_div = tdiv_for(got.sample_rate, s);
     }
     if got.trigger_at != mine.trigger_at {
         s.hpos = got.trigger_at.clamp(0.0, 1.0);
@@ -196,24 +197,22 @@ fn take_channel(cs: &mut ChannelSettings, now: &Channel, want: &Channel) {
         C::Ground => Coupling::GND,
     };
     if want.volts_per_div != now.volts_per_div {
-        cs.vdiv_idx = nearest(&VDIV, want.volts_per_div);
+        cs.volts_per_div = want.volts_per_div;
     }
     if want.volts_per_div != now.volts_per_div || want.offset != now.offset {
-        cs.offset_div = -cs.sign() * want.offset / VDIV[cs.vdiv_idx];
+        cs.offset_div = -cs.sign() * want.offset / cs.volts_per_div;
     }
 }
 
 /// The timebase whose sample rate is nearest to `rate`, the one nearest to `now` among
 /// equals (all fast timebases sample at the highest rate).
-fn tdiv_for(rate: f64, now: usize) -> usize {
-    let mut s = Settings::default();
-    let distance = |i: usize, s: &mut Settings| {
-        s.tdiv_idx = i;
-        ((s.sample_rate().ln() - rate.ln()).abs(), i.abs_diff(now))
+fn tdiv_for(rate: f64, now: &Settings) -> f64 {
+    let distance = |t: f64| {
+        let s = Settings { time_per_div: t, ..*now };
+        ((s.sample_rate() / rate).ln().abs(), (t / now.time_per_div).ln().abs())
     };
-    (0..TDIV.len())
-        .min_by(|&a, &b| distance(a, &mut s).partial_cmp(&distance(b, &mut s)).unwrap_or(std::cmp::Ordering::Equal))
-        .unwrap_or(now)
+    let order = |a: &f64, b: &f64| distance(*a).partial_cmp(&distance(*b)).unwrap_or(std::cmp::Ordering::Equal);
+    now.limits.times().iter().copied().min_by(order).unwrap_or(now.time_per_div)
 }
 
 /// Write into `t`, the trigger of channel `ch`, what differs in `want` from `now` (all
@@ -319,14 +318,12 @@ fn sync(v: VideoSync) -> VY {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::settings::{COUNTS_PER_DIV, PROBES, ROLL_BELOW};
+    use crate::settings::{COUNTS_PER_DIV, PROBES, VDIV};
     use crate::vds1022;
 
     #[test]
     fn the_driver_has_the_programs_lists() {
-        assert_eq!(vds1022::VOLTS_PER_DIV, VDIV);
         assert_eq!(vds1022::COUNTS_PER_DIV, COUNTS_PER_DIV);
-        assert_eq!(vds1022::ROLL_BELOW, ROLL_BELOW);
     }
 
     #[test]
@@ -341,7 +338,7 @@ mod tests {
             TriggerOn::Channel { channel: 0, condition: Condition { kind: Kind::Edge, .. } }
         ));
         assert_eq!(acquisition(&s), Acquisition::Triggered);
-        s.tdiv_idx = crate::settings::nearest_tdiv(1.0);
+        s.time_per_div = 1.0;
         assert_eq!(acquisition(&s), Acquisition::Roll);
     }
 
@@ -356,20 +353,20 @@ mod tests {
         };
         push(&|s| s.ch[0].invert = true);
         push(&|s| (s.ch[1].invert, s.trigger.source, s.ch[1].probe) = (true, 1, 10.0));
-        push(&|s| (s.ch[0].current, s.ch[0].volts_per_amp, s.ch[0].vdiv_idx) = (true, 0.01, 2));
+        push(&|s| (s.ch[0].current, s.ch[0].volts_per_amp, s.ch[0].volts_per_div) = (true, 0.01, 0.02));
         push(&|s| {
             (s.trigger.kind, s.trigger.slope, s.trigger.width_is) = (TrigKind::Pulse, Slope::Falling, WidthIs::Equal)
         });
         push(&|s| (s.trigger.kind, s.trigger.level2, s.ch[0].invert) = (TrigKind::Slope, -0.7, true));
         push(&|s| (s.trigger.kind, s.trigger.sync, s.trigger.line) = (TrigKind::Video, VideoSync::LineNumber, 20));
         push(&|s| (s.trigger.alternate, s.trigger.second.kind, s.ch[1].invert) = (true, TrigKind::Pulse, true));
-        push(&|s| (s.trigger.alternate, s.tdiv_idx) = (true, 26)); // rolling: not alternating
+        push(&|s| (s.trigger.alternate, s.time_per_div) = (true, 2.0)); // rolling: not alternating
         push(&|s| (s.trigger.external, s.trigger.slope, s.trigger.holdoff) = (true, Slope::Falling, 1e-3));
         push(&|s| (s.trigger.mode, s.average) = (TrigMode::Single, 8));
-        push(&|s| (s.trigger.mode, s.acquire, s.tdiv_idx) = (TrigMode::Normal, Acquire::Peak, 20));
-        push(&|s| (s.acquire, s.tdiv_idx, s.hpos) = (Acquire::Peak, 2, 0.9)); // full rate: no peaks
+        push(&|s| (s.trigger.mode, s.acquire, s.time_per_div) = (TrigMode::Normal, Acquire::Peak, 20e-3));
+        push(&|s| (s.acquire, s.time_per_div, s.hpos) = (Acquire::Peak, 20e-9, 0.9)); // full rate: no peaks
         push(&|s| (s.acquire, s.ch[1].on, s.ch[1].coupling) = (Acquire::HighRes, false, Coupling::GND));
-        push(&|s| (s.ch[0].coupling, s.ch[0].offset_div, s.ch[0].vdiv_idx) = (Coupling::AC, -2.36, 9));
+        push(&|s| (s.ch[0].coupling, s.ch[0].offset_div, s.ch[0].volts_per_div) = (Coupling::AC, -2.36, 5.0));
         all
     }
 
@@ -385,7 +382,7 @@ mod tests {
     #[test]
     fn the_input_sees_volts_without_probe_or_inversion() {
         let mut s = Settings::default();
-        (s.ch[0].probe, s.ch[0].vdiv_idx, s.ch[0].offset_div) = (10.0, 7, 1.0); // 1 V/div at the input
+        (s.ch[0].probe, s.ch[0].volts_per_div, s.ch[0].offset_div) = (10.0, 1.0, 1.0); // 1 V/div at the input
         (s.trigger.level, s.trigger.slope) = (5.0, Slope::Rising);
         let got = setup(&s);
         assert_eq!(got.channels[0].volts_per_div, 1.0);
@@ -430,8 +427,13 @@ mod tests {
                     for step in -100..=100 {
                         let offset_div = step as f64 * 0.04 + if step % 3 == 0 { 0.02 } else { 0.0 };
                         let mut s = Settings::default();
-                        s.ch[0] =
-                            ChannelSettings { vdiv_idx: vb, probe, invert, offset_div, ..ChannelSettings::default() };
+                        s.ch[0] = ChannelSettings {
+                            volts_per_div: VDIV[vb],
+                            probe,
+                            invert,
+                            offset_div,
+                            ..ChannelSettings::default()
+                        };
                         let tc = s.ch[0];
                         // Divisions: whole and half counts, and values between.
                         for level in [-1.48, -0.48, -0.04, 0.0, 0.04, 0.28, 2.0, 3.96, 0.0137, -1.234567, 2.6081] {
@@ -476,7 +478,7 @@ mod tests {
         condition.level = 1.5;
         let mut back = s;
         take(&mut back, &got);
-        assert_eq!(VDIV[back.ch[1].vdiv_idx], 0.2);
+        assert_eq!(back.ch[1].volts_per_div, 0.2);
         assert!((back.ch[1].offset_div + 2.0).abs() < 1e-12);
         // The timebases of the settings have no 2 MS/s: the nearest stays.
         assert_eq!(back.sample_rate(), 2.5e6);

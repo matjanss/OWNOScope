@@ -25,7 +25,7 @@ use std::time::{Duration, Instant};
 use crate::clock::Clock;
 use crate::driver::{Candidate, Driver, Env, Opening, Port, Scan};
 use crate::link::{Fault, MessageLink};
-use crate::scope::capabilities::{KindOffered, Rates, Triggering};
+use crate::scope::capabilities::{KindOffered, Rates, Triggering, one_two_five};
 use crate::scope::setup::{Channel, Condition, Coupling, Kind, Slope, Sweep, Trigger, TriggerKind, TriggerOn, WidthIs};
 use crate::scope::{Acquisition, Capabilities, Capture, Error, Event, Identity, Result, Samples, Scope, Setup};
 use crate::scpi::{self, Scpi};
@@ -63,8 +63,10 @@ pub fn capabilities() -> Capabilities {
         volts_per_div,
         offset_limit,
         couplings: vec![Coupling::DC, Coupling::AC],
+        time_per_div: one_two_five(1e-9, 0.1),
         sample_rates: Rates::List(rates),
         record: RECORD,
+        on_screen: RECORD,
         bits: 8,
         trigger: Triggering {
             kinds: vec![
@@ -82,6 +84,8 @@ pub fn capabilities() -> Capabilities {
         roll: None,
         streaming: None,
         counter: false,
+        calibration: false,
+        multi_port: false,
     }
 }
 
@@ -159,6 +163,7 @@ impl ScpiScope {
             clock,
             setup: Setup {
                 channels: vec![],
+                time_per_div: 1e-3,
                 sample_rate: 0.0,
                 trigger_at: 0.5,
                 peak_detect: false,
@@ -396,7 +401,9 @@ fn parse_setup(answer: &str, channels: usize) -> std::result::Result<Setup, Stri
             _ => return Err(format!("no trigger source \"{s}\"")),
         },
     };
-    Ok(Setup { channels: list, sample_rate, trigger_at, peak_detect, trigger: Trigger { sweep, on } })
+    // Set by its sample rate: the screen is the record.
+    let time_per_div = RECORD as f64 / (10.0 * sample_rate);
+    Ok(Setup { channels: list, time_per_div, sample_rate, trigger_at, peak_detect, trigger: Trigger { sweep, on } })
 }
 
 fn coupling_word(c: Coupling) -> &'static str {
@@ -788,6 +795,7 @@ mod tests {
     #[test]
     fn its_lists_are_the_mock_scopes() {
         let (a, b) = (capabilities(), crate::scope::mock::capabilities());
-        assert_eq!(Capabilities { roll: b.roll, streaming: b.streaming, ..a }, b);
+        let own = Capabilities { multi_port: true, time_per_div: b.time_per_div.clone(), ..a };
+        assert_eq!(Capabilities { roll: b.roll, streaming: b.streaming, ..own }, b);
     }
 }

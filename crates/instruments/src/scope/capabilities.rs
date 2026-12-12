@@ -14,9 +14,15 @@ pub struct Capabilities {
     /// For each of `volts_per_div`, how far the offset reaches either way, in volts.
     pub offset_limit: Vec<f64>,
     pub couplings: Vec<Coupling>,
+    /// Seconds per division offered, from the fastest. The fastest may be shorter than
+    /// the scope samples: the trace is then drawn between the samples.
+    pub time_per_div: Vec<f64>,
     pub sample_rates: Rates,
     /// Samples of each channel in one capture.
     pub record: usize,
+    /// Samples of them over ten divisions of the screen, where the timebase is too slow
+    /// for the highest rate.
+    pub on_screen: usize,
     /// Bits of the converter.
     pub bits: u8,
     pub trigger: Triggering,
@@ -25,6 +31,10 @@ pub struct Capabilities {
     pub streaming: Option<Streaming>,
     /// Each capture carries the frequency the scope counted on its channels.
     pub counter: bool,
+    /// It sets its own zero and gain (`Scope::calibration`).
+    pub calibration: bool,
+    /// A connector that puts out the trigger or a level (`Scope::multi_port`).
+    pub multi_port: bool,
 }
 
 impl Capabilities {
@@ -37,6 +47,16 @@ impl Capabilities {
     pub fn offset_limit_at(&self, volts_per_div: f64) -> f64 {
         self.offset_limit.get(self.nearest_range(volts_per_div)).copied().unwrap_or(0.0)
     }
+}
+
+/// The steps 1, 2, 5, 10, … from `from` to `to`, both among them.
+pub fn one_two_five(from: f64, to: f64) -> Vec<f64> {
+    let first = from.log10().floor() as i32;
+    let last = to.log10().ceil() as i32;
+    // Written out and read, so that 2e-9 is the same number as in the source.
+    let step = |m: u32, decade: i32| format!("{m}e{decade}").parse::<f64>().expect("a number");
+    let steps = (first..=last).flat_map(|decade| [1, 2, 5].map(|m| step(m, decade)));
+    steps.filter(|v| (from * 0.999..=to * 1.001).contains(v)).collect()
 }
 
 /// The place in `list` nearest to `value` on a log scale; 0 for an empty list.

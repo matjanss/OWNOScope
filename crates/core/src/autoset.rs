@@ -11,7 +11,7 @@ use std::time::Duration;
 use crate::acquisition::Frame;
 use crate::analysis::{min_swing, overloaded};
 use crate::measure::{self, ChanMeas};
-use crate::settings::{Acquire, HDIVS, HOLDOFF_RANGE, Settings, Slope, TDIV, TrigKind, TrigMode, VDIV, VDIVS};
+use crate::settings::{Acquire, HDIVS, HOLDOFF_RANGE, Settings, Slope, TrigKind, TrigMode, VDIVS};
 
 /// Timebase used to find the voltage ranges: 100 ms of signal.
 const RANGE_TDIV: f64 = 10e-3;
@@ -48,7 +48,7 @@ pub struct AutoSet {
     /// The last change switched input ranges, which takes the relays a moment.
     ranges_changed: bool,
     /// Ranges of the settings applied last.
-    applied: [usize; 2],
+    applied: [f64; 2],
     /// Signal size found in `Fine`, per channel.
     swing: [Option<ChanMeas>; 2],
 }
@@ -62,10 +62,6 @@ pub enum Step {
     Done(Settings, String),
 }
 
-fn tdiv_at_least(seconds: f64) -> usize {
-    TDIV.iter().position(|&t| t >= seconds * 0.999).unwrap_or(TDIV.len() - 1)
-}
-
 impl AutoSet {
     /// `now` is any steadily increasing clock.
     pub fn start(current: Settings, now: Duration) -> AutoSet {
@@ -76,7 +72,7 @@ impl AutoSet {
         s.trigger.slope = Slope::Rising;
         s.trigger.kind = TrigKind::Edge;
         s.trigger.holdoff = *HOLDOFF_RANGE.start();
-        s.tdiv_idx = tdiv_at_least(RANGE_TDIV);
+        s.time_per_div = s.limits.time_at_least(RANGE_TDIV);
         s.hpos = 0.5;
         // Peaks would make the noise of an idle input look larger.
         s.acquire = Acquire::Sample;
@@ -100,16 +96,17 @@ impl AutoSet {
             skip: SKIP,
             swing: [None, None],
             ranges_changed: true,
-            applied: [0; 2],
+            applied: [0.0; 2],
         };
         auto.widest_ranges();
-        auto.applied = auto.wanted.ch.map(|c| c.vdiv_idx);
+        auto.wanted.fit();
+        auto.applied = auto.wanted.ch.map(|c| c.volts_per_div);
         auto
     }
 
     fn widest_ranges(&mut self) {
         for ch in &mut self.wanted.ch {
-            ch.vdiv_idx = VDIV.len() - 1;
+            ch.volts_per_div = self.wanted.limits.widest();
             ch.offset_div = 0.0;
         }
     }
@@ -122,7 +119,7 @@ impl AutoSet {
     /// Look at a new capture.
     pub fn frame(&mut self, f: &Frame, now: Duration) -> Step {
         // Only captures taken with the current settings count.
-        if f.settings.ch != self.wanted.ch || f.settings.tdiv_idx != self.wanted.tdiv_idx {
+        if f.settings.ch != self.wanted.ch || f.settings.time_per_div != self.wanted.time_per_div {
             return Step::Wait;
         }
         let relays = if self.ranges_changed { RELAY_SETTLE } else { 0.0 };
@@ -165,10 +162,10 @@ impl AutoSet {
                 self.fit(&read, picked_up, true);
                 if self.swing.iter().all(Option::is_none) {
                     // A slow signal may just not have changed yet: look longer, once.
-                    let slow = tdiv_at_least(SLOW_RANGE_TDIV);
-                    if s.tdiv_idx < slow {
+                    let slow = s.limits.time_at_least(SLOW_RANGE_TDIV);
+                    if s.time_per_div < slow {
                         self.widest_ranges();
-                        self.wanted.tdiv_idx = slow;
+                        self.wanted.time_per_div = slow;
                         return self.next(Phase::Coarse, now);
                     }
                     // Nothing to set up: leave the controls as they were.
@@ -180,7 +177,7 @@ impl AutoSet {
                 }
                 let m = self.swing[self.wanted.trigger.source].unwrap_or_default();
                 self.wanted.trigger.level = (m.states.0 + m.states.1) / 2.0;
-                self.wanted.tdiv_idx = tdiv_at_least(FIRST_TDIV);
+                self.wanted.time_per_div = s.limits.time_at_least(FIRST_TDIV);
                 self.next(Phase::Search, now)
             }
             Phase::Search => {
@@ -192,14 +189,14 @@ impl AutoSet {
                 let period = read[src].filter(|m| m.vpp >= full.vpp * 0.5).and_then(|m| m.spacing);
                 if let Some(p) = period {
                     // About three periods across the screen.
-                    self.wanted.tdiv_idx = tdiv_at_least((3.0 * p / HDIVS).min(LAST_TDIV));
+                    self.wanted.time_per_div = s.limits.time_at_least((3.0 * p / HDIVS).min(LAST_TDIV));
                     return self.next(Phase::Confirm, now);
                 }
-                if s.tdiv_idx >= tdiv_at_least(LAST_TDIV) {
-                    self.wanted.tdiv_idx = tdiv_at_least(RANGE_TDIV);
+                if s.time_per_div >= s.limits.time_at_least(LAST_TDIV) {
+                    self.wanted.time_per_div = s.limits.time_at_least(RANGE_TDIV);
                     return self.finish("The signal does not repeat often enough to lock the timebase.".into());
                 }
-                self.wanted.tdiv_idx = tdiv_at_least((s.tdiv() * 4.0).min(LAST_TDIV));
+                self.wanted.time_per_div = s.limits.time_at_least((s.tdiv() * 4.0).min(LAST_TDIV));
                 self.next(Phase::Search, now)
             }
             Phase::Confirm => {
@@ -223,7 +220,8 @@ impl AutoSet {
             // The converter reaches a division further than the screen does.
             let (vdiv, offset) = (s.ch[c].vdiv(), s.ch[c].offset_div);
             let off_screen = m.vmax / vdiv + offset > VDIVS / 2.0 || m.vmin / vdiv + offset < -VDIVS / 2.0;
-            if s.ch[c].vdiv_idx + 1 >= VDIV.len() || !(off_screen || overloaded(f, c, s.t_left(), s.t_right())) {
+            let widest = s.ch[c].volts_per_div >= s.limits.widest();
+            if widest || !(off_screen || overloaded(f, c, s.t_left(), s.t_right())) {
                 continue;
             }
             // What was seen of this channel before counts too.
@@ -233,7 +231,7 @@ impl AutoSet {
                 m.vpp = m.vmax - m.vmin;
                 self.swing[c] = Some(ChanMeas { vmax: m.vmax, vmin: m.vmin, vpp: m.vpp, states: m.states, ..seen });
             }
-            self.place(c, &m, s.ch[c].vdiv_idx + 1);
+            self.place(c, &m, s.range(c) + 1);
             if self.swing[c].is_some() && s.trigger.source == c {
                 self.wanted.trigger.level = (m.states.0 + m.states.1) / 2.0;
             }
@@ -250,12 +248,14 @@ impl AutoSet {
     /// Give each channel its own band of the screen and pick the range that fits.
     fn fit(&mut self, read: &[Option<ChanMeas>; 2], flat: [bool; 2], final_fit: bool) {
         let n = self.lanes().len().max(1) as f64;
+        let volts = self.wanted.limits.volts();
+        let widest = volts.len() - 1;
         for c in self.lanes() {
             let scale = self.wanted.ch[c].scale();
             let Some(m) = read[c] else { continue };
             let band = VDIVS / n * 0.75;
-            let fitting = VDIV.iter().position(|&v| m.vpp / (v * scale) <= band).unwrap_or(VDIV.len() - 1);
-            let at_least = |v_min: f64| VDIV.iter().position(|&v| v >= v_min).unwrap_or(VDIV.len() - 1);
+            let fitting = volts.iter().position(|&v| m.vpp / (v * scale) <= band).unwrap_or(widest);
+            let at_least = |v_min: f64| volts.iter().position(|&v| v >= v_min).unwrap_or(widest);
             let idx = if !final_fit {
                 // The widest range is too coarse to see small signals: don't zoom in
                 // further than needed to find them, or noise looks like a signal.
@@ -277,6 +277,8 @@ impl AutoSet {
         let n = lanes.len().max(1) as f64;
         let k = lanes.iter().position(|&l| l == c).unwrap_or(0);
         let mut centre = VDIVS / 2.0 - (k as f64 + 0.5) * VDIVS / n;
+        let limits = self.wanted.limits;
+        let volts = limits.volts();
         let ch = &mut self.wanted.ch[c];
         let scale = ch.scale();
         let middle = (m.vmax + m.vmin) / 2.0;
@@ -285,22 +287,25 @@ impl AutoSet {
         let places = |v: f64| {
             let room = (VDIVS / 2.0 - 0.1 - m.vpp / (v * scale) / 2.0).max(0.0);
             let level = middle / (v * scale);
-            let (lo, hi) = ((level - 4.0).max(-room), (level + 4.0).min(room));
+            let reach = limits.position(v);
+            let (lo, hi) = ((level - reach).max(-room), (level + reach).min(room));
             (lo <= hi).then_some((lo, hi))
         };
-        let idx = (idx..VDIV.len()).find(|&i| places(VDIV[i]).is_some()).unwrap_or(VDIV.len() - 1);
-        if let Some((lo, hi)) = places(VDIV[idx]) {
+        let widest = volts.len() - 1;
+        let range = volts[(idx..=widest).find(|&i| places(volts[i]).is_some()).unwrap_or(widest)];
+        if let Some((lo, hi)) = places(range) {
             centre = centre.clamp(lo, hi);
         }
-        ch.vdiv_idx = idx;
-        ch.offset_div = (centre - middle / ch.vdiv()).clamp(-4.0, 4.0);
+        ch.volts_per_div = range;
+        let reach = limits.position(range);
+        ch.offset_div = (centre - middle / ch.vdiv()).clamp(-reach, reach);
     }
 
     fn next(&mut self, phase: Phase, now: Duration) -> Step {
         self.phase = phase;
         self.since = now;
         self.skip = SKIP;
-        let ranges = self.wanted.ch.map(|c| c.vdiv_idx);
+        let ranges = self.wanted.ch.map(|c| c.volts_per_div);
         self.ranges_changed = ranges != self.applied;
         self.applied = ranges;
         Step::Apply(self.wanted)

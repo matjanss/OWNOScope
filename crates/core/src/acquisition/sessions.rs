@@ -17,7 +17,7 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 
 use super::*;
-use crate::settings::{Acquire, nearest_tdiv};
+use crate::settings::Acquire;
 use crate::vds1022::blocks::{anonymize, data, open_recorded, recording_wanted};
 use ownoscope_instruments::clock::Stepping;
 use ownoscope_instruments::driver::{Env, MemoryStore, Opening};
@@ -40,7 +40,7 @@ struct Session {
 }
 
 fn base(tdiv: f64, mode: TrigMode) -> Settings {
-    let mut s = Settings { tdiv_idx: nearest_tdiv(tdiv), source: SourcePref::Scope, ..Settings::default() };
+    let mut s = Settings { time_per_div: tdiv, source: SourcePref::Scope, ..Settings::default() };
     s.trigger.mode = mode;
     s.ch[1].offset_div = -1.0;
     s

@@ -111,7 +111,7 @@ fn grid_slider(ui: &mut Ui, grid: &mut f32) {
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(super) struct View {
     ch: [ChannelSettings; 2],
-    tdiv_idx: usize,
+    time_per_div: f64,
     hpos: f64,
     traces: TraceStyle,
     persist: Persist,
@@ -301,7 +301,7 @@ impl OscApp {
         let st = self.st();
         View {
             ch: st.ch,
-            tdiv_idx: st.tdiv_idx,
+            time_per_div: st.time_per_div,
             hpos: st.hpos,
             traces: self.s.traces,
             persist: self.s.persist,
@@ -313,7 +313,8 @@ impl OscApp {
     /// from before a change of the controls does not.
     pub(super) fn has_its_place(&self, f: &Frame) -> bool {
         let st = self.st();
-        let current = f.settings.ch == st.ch && f.settings.tdiv_idx == st.tdiv_idx && f.settings.hpos == st.hpos;
+        let current =
+            f.settings.ch == st.ch && f.settings.time_per_div == st.time_per_div && f.settings.hpos == st.hpos;
         current || !st.running
     }
 

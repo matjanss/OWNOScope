@@ -421,7 +421,7 @@ fn record_command(args: &[String]) -> Result<(), String> {
     };
     let mut settings = saved.for_capture().0;
     if o.setup.is_none() {
-        settings.tdiv_idx = settings::nearest_tdiv(5e-3);
+        settings.time_per_div = 5e-3;
     }
     let out = capture::record(&o, settings)?;
     let _ = std::io::Write::write_all(&mut std::io::stdout(), format!("{out}\n").as_bytes());
@@ -438,7 +438,7 @@ fn log_decoded_command(args: &[String]) -> Result<(), String> {
     };
     let mut settings = saved.for_capture().0;
     if o.setup.is_none() {
-        settings.tdiv_idx = settings::nearest_tdiv(5e-3);
+        settings.time_per_div = 5e-3;
     }
     let out = capture::log_decoded(&o, settings)?;
     let _ = std::io::Write::write_all(&mut std::io::stdout(), format!("{out}\n").as_bytes());

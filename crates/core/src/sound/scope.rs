@@ -60,9 +60,11 @@ impl SoundScope {
         let identity = Identity { maker: "OWNO Scope".into(), model: "sound input".into(), ..Identity::default() };
         let mut capabilities = device::capabilities(5);
         (capabilities.bits, capabilities.record) = (16, RECORD);
-        capabilities.trigger.kinds.retain(|k| k.kind == ownoscope_instruments::scope::setup::TriggerKind::Edge);
+        // The program finds the triggers in the samples, each channel's on its own too.
+        capabilities.trigger.kinds.retain(|k| k.kind != ownoscope_instruments::scope::setup::TriggerKind::Video);
         capabilities.trigger.kinds.iter_mut().for_each(|k| k.trusted = false);
-        (capabilities.trigger.external, capabilities.trigger.alternate, capabilities.counter) = (false, false, false);
+        (capabilities.trigger.external, capabilities.counter) = (false, false);
+        (capabilities.calibration, capabilities.multi_port) = (false, false);
         capabilities.trigger.video_channels.clear();
         (capabilities.peak_detect, capabilities.streaming) = (false, None);
         let next = clock.now();

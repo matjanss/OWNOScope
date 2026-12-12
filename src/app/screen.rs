@@ -234,11 +234,8 @@ impl OscApp {
             // point to the right.
             let st = &mut self.s.settings;
             match wheel {
-                Wheel::Time => st.tdiv_idx = st.tdiv_idx.saturating_add_signed(-way as isize).min(TDIV.len() - 1),
-                Wheel::Volts(c) => {
-                    let ch = &mut st.ch[c];
-                    ch.vdiv_idx = ch.vdiv_idx.saturating_add_signed(-way as isize).min(VDIV.len() - 1);
-                }
+                Wheel::Time => st.step_time(-way as isize),
+                Wheel::Volts(c) => st.step_volts(c, -way as isize),
                 Wheel::Position => {
                     // In hundredths of the width, as the trigger position is set.
                     let hundredths = (st.hpos * 100.0).round() + 2.0 * way as f64;

@@ -60,8 +60,8 @@ mod tests {
     use crate::settings::Settings;
     use crate::testutil::frame;
 
-    fn capture(seq: u64, tdiv_idx: usize) -> Arc<Frame> {
-        let s = Settings { tdiv_idx, ..Settings::default() };
+    fn capture(seq: u64, time_per_div: f64) -> Arc<Frame> {
+        let s = Settings { time_per_div, ..Settings::default() };
         let mut f = frame(s, [Some(vec![0.0; 1000]), None]);
         f.seq = seq;
         Arc::new(f)
@@ -71,20 +71,20 @@ mod tests {
     fn only_the_newest_comparable_captures_are_held() {
         let mut r = Recent::default();
         for n in 1..=USUAL as u64 + 3 {
-            r.push(capture(n, 10));
+            r.push(capture(n, 10e-6));
         }
         assert_eq!(r.newer_than(0).len(), USUAL);
         assert_eq!(r.newer_than(USUAL as u64 + 1).len(), 2);
-        let mut rolling = (*capture(900, 10)).clone();
+        let mut rolling = (*capture(900, 10e-6)).clone();
         rolling.rolling = true;
         r.push(Arc::new(rolling));
         assert_eq!(r.newer_than(USUAL as u64 + 3).len(), 0);
         // Another timebase: what came before leaves.
-        r.push(capture(1000, 11));
+        r.push(capture(1000, 20e-6));
         assert_eq!(r.newer_than(0).len(), 1);
         r.ask_for(2000);
         for n in 1001..3200 {
-            r.push(capture(n, 11));
+            r.push(capture(n, 20e-6));
         }
         assert_eq!(r.newer_than(0).len(), 2000);
     }

@@ -33,7 +33,7 @@ pub fn capture(signal: Signal, fallback: Settings) -> Result<Capture, String> {
     // One value for each time, whatever the scope is set to now.
     s.acquire = Acquire::Sample;
     let fits = |&t: &f64| t * HDIVS >= duration * 0.999;
-    s.tdiv_idx = TDIV.iter().position(fits).unwrap_or(TDIV.len() - 1);
+    s.time_per_div = TDIV.into_iter().find(fits).unwrap_or(TDIV[TDIV.len() - 1]);
     s.hpos = 0.5;
     let both = signal.ch.iter().all(Option::is_some);
     for c in 0..2 {
@@ -58,8 +58,8 @@ pub fn capture(signal: Signal, fallback: Settings) -> Result<Capture, String> {
         // screen.
         let reach = VDIVS / 2.0 - place.abs();
         let wanted = (f64::from(hi - lo) / height).max(middle.abs() / reach);
-        cs.vdiv_idx = VDIV.iter().position(|&v| v >= wanted).unwrap_or(VDIV.len() - 1);
-        cs.offset_div = place - middle / VDIV[cs.vdiv_idx];
+        cs.volts_per_div = VDIV.into_iter().find(|&v| v >= wanted).unwrap_or(VDIV[VDIV.len() - 1]);
+        cs.offset_div = place - middle / cs.volts_per_div;
     }
     s.sanitize();
     let frame = Frame {

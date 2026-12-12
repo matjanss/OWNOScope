@@ -143,18 +143,12 @@ owner, and a line in `docs/about.md` saying who tried what.
 The interface and the core adapting to what a scope has.
 
 #### Run 77: lists and controls from the scope
-- [ ] Volts per division, timebases, record length and offset limits from
+- [x] Volts per division, timebases, record length and offset limits from
       `Capabilities` instead of the fixed lists (`VDIV`, `TDIV` in
       `crates/core/src/settings.rs`); saved settings of one scope taken sensibly to another
 - [ ] Controls greyed or hidden by capability (gapless streaming, roll, peak detect,
       multi port, calibration, firmware, trigger kinds); auto set and auto ranging with
       the scope's own lists, switched off where the capture rate cannot carry them
-- [ ] SW: the OWNO Scope server reports its capabilities (asked for by the user,
-      2026-12-10, from a review of run 67). Today `crates/instruments/src/owno_scpi.rs`
-      assumes the VDS1022's (a fixed copy, and claims only `OWNO,Scope VDS1022,…`), so
-      another scope behind an OWNO Scope's server would not work. With a query for them
-      the driver becomes "whatever scope is behind that server", and a second scope
-      driver needs nothing new there
 
 #### Run 78: more than two channels, core and instruments
 - [ ] As many channels as `Capabilities` says (four first) in settings, setups, frames,
@@ -284,6 +278,13 @@ so far. Tags: **SW** = software only · **USB** = needs protocol work first.
       answered); claim only what was tried. Keeping the computer awake works only under
       GNOME (the screen also through `xset`); the generator's port is not searched for
       there (`--port /dev/cuaU0`)
+- [ ] SW: the OWNO Scope server reports its capabilities (asked for by the user,
+      2026-12-10, from a review of run 67; taken out of run 77 by the user, 2026-12-12:
+      a scope on the LAN is reached directly). Today `crates/instruments/src/owno_scpi.rs`
+      assumes the VDS1022's (a fixed copy, and claims only `OWNO,Scope VDS1022,…`), so
+      another scope behind an OWNO Scope's server would not work. With a query for them
+      the driver becomes "whatever scope is behind that server", and a second scope
+      driver needs nothing new there
 
 ## Low priority
 - [ ] Power-measurement limits and operating points (idea, not placed in a run; discuss

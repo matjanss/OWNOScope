@@ -368,7 +368,7 @@ mod tests {
     use crate::testutil::{DT, frame, square};
 
     fn sample() -> (Frame, Settings) {
-        let s = Settings { tdiv_idx: crate::settings::nearest_tdiv(10e-6), hpos: 0.0, ..Settings::default() };
+        let s = Settings { time_per_div: 10e-6, hpos: 0.0, ..Settings::default() };
         let mut b = vec![1.0f32; 200];
         b[1] = f32::NAN;
         (frame(s, [Some(square(200, 20, 0, 0.0, 3.0)), Some(b)]), s)
@@ -468,7 +468,7 @@ mod tests {
             (Scene::Spi, &["-P", "spi:clk=CH1:mosi=CH2", "-A", "spi=mosi-data"][..], "A53C0F"),
         ] {
             let tdiv = if scene == Scene::Uart { 1e-3 } else { 5e-5 };
-            let mut s = Settings { tdiv_idx: crate::settings::nearest_tdiv(tdiv), hpos: 0.1, ..Settings::default() };
+            let mut s = Settings { time_per_div: tdiv, hpos: 0.1, ..Settings::default() };
             s.ch[1].offset_div = -3.0;
             let [a, b] = Demo::new().shown(&s, 5000, scene, 500.0);
             let mut f = frame(s, [Some(a), Some(b)]);
@@ -488,7 +488,7 @@ mod tests {
     fn sigrok_reads_the_same_messages() {
         /// Two lines given as (level, seconds), sampled every `dt` seconds.
         fn exported(lines: [Vec<(bool, f64)>; 2], dt: f64) -> Vec<u8> {
-            let s = Settings { tdiv_idx: crate::settings::nearest_tdiv(20e-3), hpos: 0.0, ..Settings::default() };
+            let s = Settings { time_per_div: 20e-3, hpos: 0.0, ..Settings::default() };
             let sampled = |line: &[(bool, f64)]| -> Vec<f32> {
                 let long = |t: f64| (t / dt).round() as usize;
                 line.iter().flat_map(|&(l, t)| std::iter::repeat_n(if l { 3.3 } else { 0.0 }, long(t))).collect()

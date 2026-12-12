@@ -6,7 +6,8 @@ use std::collections::VecDeque;
 use std::time::Duration;
 
 use crate::acquisition::Frame;
-use crate::settings::{COUNTS_PER_DIV, ChannelSettings, Coupling, Settings, TrigKind, VDIV, VDIVS};
+use crate::limits::KNOB;
+use crate::settings::{COUNTS_PER_DIV, ChannelSettings, Coupling, Settings, TrigKind, VDIVS};
 
 /// Which of the settings follow the signal.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -55,11 +56,9 @@ const NOISE_PEAK: f64 = 2e-3;
 const IN_A_ROW: u32 = 2;
 /// Divisions of swing the trigger level needs to be moved after it.
 const LEVEL_SIGNAL: f64 = 0.5;
-/// Divisions from the middle that the screen ends at, where a moved signal is put, and
-/// how far the position knob goes.
+/// Divisions from the middle that the screen ends at, and where a moved signal is put.
 const EDGE: f64 = VDIVS / 2.0;
 const REACH: f64 = EDGE - 0.18;
-const KNOB: f64 = 4.0;
 
 /// The extremes of each capture of a channel over the last `SMALL_FOR` seconds, since
 /// its range last changed.
@@ -148,8 +147,9 @@ pub struct Note {
     pub low: f64,
     pub high: f64,
     pub clipped: bool,
-    /// Range and position before and after, and the trigger level after.
-    pub range: (usize, usize),
+    /// Range (volts per division) and position before and after, and the trigger level
+    /// after.
+    pub range: (f64, f64),
     pub position: (f64, f64),
     pub level: f64,
 }
@@ -165,8 +165,8 @@ impl std::fmt::Display for Note {
             self.low,
             self.high,
             if self.clipped { " clipped" } else { "" },
-            VDIV[self.range.0],
-            VDIV[self.range.1],
+            self.range.0,
+            self.range.1,
             self.position.0,
             self.position.1,
             self.level,
@@ -212,36 +212,40 @@ fn extremes(f: &Frame, c: usize) -> Option<(f64, f64, bool)> {
 /// volts less far out than seen, which does not move it.
 fn fit(s: &mut Settings, c: usize, idx: usize, low: f64, high: f64, doubt: f64) {
     let doubt = doubt.min((high - low) / 2.0);
+    let limits = s.limits;
     let ch = &mut s.ch[c];
     let kept = ch.offset_div;
-    for i in idx..VDIV.len() {
-        ch.vdiv_idx = i;
+    let mut knob = KNOB;
+    for &v in limits.volts().iter().skip(idx) {
+        ch.volts_per_div = v;
+        knob = limits.position(v);
         let (bottom, top) = ((low + doubt) / ch.vdiv() + kept, (high - doubt) / ch.vdiv() + kept);
-        if bottom >= -EDGE && top <= EDGE {
+        if bottom >= -EDGE && top <= EDGE && kept.abs() <= knob {
             ch.offset_div = kept;
             return;
         }
-        let (from, to) = ((-REACH - low / ch.vdiv()).max(-KNOB), (REACH - high / ch.vdiv()).min(KNOB));
+        let (from, to) = ((-REACH - low / ch.vdiv()).max(-knob), (REACH - high / ch.vdiv()).min(knob));
         if from <= to {
             ch.offset_div = kept.clamp(from, to);
             return;
         }
     }
-    ch.offset_div = (-(low + high) / 2.0 / ch.vdiv()).clamp(-KNOB, KNOB);
+    ch.offset_div = (-(low + high) / 2.0 / ch.vdiv()).clamp(-knob, knob);
 }
 
 /// The finest range at which `swing` takes at most `FITTED` divisions.
 fn range_for(s: &Settings, c: usize, swing: f64) -> usize {
     let scale = s.ch[c].scale();
-    VDIV.iter().position(|&v| swing / (v * scale) <= FITTED).unwrap_or(VDIV.len() - 1)
+    let volts = s.limits.volts();
+    volts.iter().position(|&v| swing / (v * scale) <= FITTED).unwrap_or(volts.len() - 1)
 }
 
 /// The finest range at which everything from `low` to `high` is on screen with the
 /// position left where it is.
 fn range_showing(s: &Settings, c: usize, low: f64, high: f64) -> Option<usize> {
     let ch = s.ch[c];
-    (0..VDIV.len()).find(|&i| {
-        let v = VDIV[i] * ch.scale();
+    s.limits.volts().iter().position(|&v| {
+        let v = v * ch.scale();
         low / v + ch.offset_div >= -REACH && high / v + ch.offset_div <= REACH
     })
 }
@@ -264,7 +268,7 @@ impl AutoRange {
             low,
             high,
             clipped,
-            range: (before.ch[c].vdiv_idx, after.ch[c].vdiv_idx),
+            range: (before.ch[c].volts_per_div, after.ch[c].volts_per_div),
             position: (before.ch[c].offset_div, after.ch[c].offset_div),
             level: after.trigger.level,
         });
@@ -281,6 +285,8 @@ impl AutoRange {
     ) -> Option<&'static str> {
         let current = &f.settings;
         let ch = current.ch[c];
+        // The place of its range among the scope's.
+        let (volts, range) = (current.limits.volts(), current.range(c));
         let (low, high, clipped) = extremes(f, c)?;
         let swing = high - low;
         let least = SMALLEST_SIGNAL * ch.scale();
@@ -309,16 +315,16 @@ impl AutoRange {
                 // signal can be seen, unless there is no wider range.
                 let steps = (2 + ch_state.clipped as usize).min(3);
                 ch_state.clipped += 1;
-                let wider = (ch.vdiv_idx + steps).min(VDIV.len() - 1).max(best);
-                ch_state.too_fine = ch_state.too_fine.max(Some(ch.vdiv_idx));
-                if wider > ch.vdiv_idx {
-                    wanted.ch[c].vdiv_idx = wider;
+                let wider = (range + steps).min(volts.len() - 1).max(best);
+                ch_state.too_fine = ch_state.too_fine.max(Some(range));
+                if wider > range {
+                    wanted.ch[c].volts_per_div = volts[wider];
                 } else {
                     fit(wanted, c, wider, low, high, 0.0);
                 }
                 "clipped: wider"
             } else {
-                fit(wanted, c, best.max(ch.vdiv_idx), all_low, all_high, 0.0);
+                fit(wanted, c, best.max(range), all_low, all_high, 0.0);
                 if tall { "too tall: wider" } else { "off screen" }
             };
             if tall {
@@ -363,10 +369,10 @@ impl AutoRange {
             let trim = (1.5 * count - 1.5 * NOISE_PEAK * ch.scale()).max(0.0).min(swing / 2.0);
             let closer = range_showing(current, c, low + trim, high - trim)
                 .map(|i| i.max(ch_state.too_fine.map_or(0, |t| t + 1)))
-                .filter(|&i| i < ch.vdiv_idx);
+                .filter(|&i| i < range);
             if let Some(closer) = closer {
                 ch_state.looking = true;
-                wanted.ch[c].vdiv_idx = closer;
+                wanted.ch[c].volts_per_div = volts[closer];
                 return Some("closer look");
             }
             if none {
@@ -374,7 +380,7 @@ impl AutoRange {
                 ch_state.settled = true;
                 let (bottom, top) = (low / ch.vdiv() + ch.offset_div, high / ch.vdiv() + ch.offset_div);
                 if bottom < -EDGE || top > EDGE {
-                    wanted.ch[c].vdiv_idx = range_showing(current, c, low, high).unwrap_or(ch.vdiv_idx);
+                    wanted.ch[c].volts_per_div = volts[range_showing(current, c, low, high).unwrap_or(range)];
                 }
                 return Some("no signal");
             }
@@ -391,13 +397,13 @@ impl AutoRange {
         // The first decision also puts everything that was seen on screen: later only
         // two captures in a row would, which for a slower signal is a matter of luck.
         let beyond = low / ch.vdiv() + ch.offset_div < -EDGE || high / ch.vdiv() + ch.offset_div > EDGE;
-        if !ch_state.settled && best <= ch.vdiv_idx && beyond && swing / ch.vdiv() <= FITTED {
+        if !ch_state.settled && best <= range && beyond && swing / ch.vdiv() <= FITTED {
             ch_state.settled = true;
-            fit(wanted, c, ch.vdiv_idx, low, high, 0.0);
+            fit(wanted, c, range, low, high, 0.0);
             return Some("off screen");
         }
-        let pick = !ch_state.settled && best != ch.vdiv_idx;
-        let small = swing / ch.vdiv() < TOO_SMALL && best < ch.vdiv_idx;
+        let pick = !ch_state.settled && best != range;
+        let small = swing / ch.vdiv() < TOO_SMALL && best < range;
         ch_state.settled = true;
         if pick || small {
             fit(wanted, c, best, low, high, 2.0 * count);
@@ -448,7 +454,7 @@ impl AutoRange {
             if let Some((before, _)) = self.settings {
                 for c in 0..2 {
                     let moved = ChannelSettings { offset_div: before.ch[c].offset_div, ..current.ch[c] };
-                    if (before.ch[c] != moved || before.tdiv_idx != current.tdiv_idx)
+                    if (before.ch[c] != moved || before.time_per_div != current.time_per_div)
                         && let Some(state) = &mut self.channels[c]
                     {
                         state.seen = Seen::default();
@@ -511,6 +517,7 @@ impl AutoRange {
             wanted.trigger = moved;
             self.note("level moved", t.source, now, f, current, &wanted);
         }
+        wanted.fit();
         (wanted != *current).then_some(wanted)
     }
 }
@@ -554,7 +561,7 @@ mod tests {
     #[test]
     fn a_signal_that_outgrows_the_screen_gets_a_wider_range() {
         let mut s = Settings::default();
-        (s.ch[0].vdiv_idx, s.ch[0].offset_div) = (4, 0.0); // 100 mV/div
+        (s.ch[0].volts_per_div, s.ch[0].offset_div) = (0.1, 0.0); // 100 mV/div
         let (found, changes) = settle(s, RANGES, -2.0, 5.0);
         let (bottom, top) = on_screen(&found, -2.0, 5.0);
         assert!(bottom >= -4.0 && top <= 4.0 && top - bottom >= 2.0, "{bottom} {top}");
@@ -564,23 +571,23 @@ mod tests {
     #[test]
     fn a_small_signal_gets_a_finer_range_but_noise_does_not() {
         let mut s = Settings::default();
-        (s.ch[0].vdiv_idx, s.ch[0].offset_div) = (9, 0.0); // 5 V/div
+        (s.ch[0].volts_per_div, s.ch[0].offset_div) = (5.0, 0.0); // 5 V/div
         let (found, changes) = settle(s, RANGES, 0.0, 0.5);
         // 0.5 V is under three converter steps here, which could be noise: a closer
         // look first, with the position left alone.
-        assert_eq!(found.ch[0].vdiv_idx, 4);
+        assert_eq!(found.ch[0].volts_per_div, 0.1);
         assert!(changes <= 3, "{changes}");
         let (bottom, top) = on_screen(&found, 0.0, 0.5);
         assert!(bottom >= -4.0 && top <= 4.0, "{bottom} {top}");
         // Noise is not followed up or down, but a channel that has had nothing else
         // goes to its finest range once, to show it, and stays there.
         let (quiet, changes) = settle(s, RANGES, 0.0, 0.01);
-        assert_eq!((quiet.ch[0].vdiv_idx, changes), (0, 1));
+        assert_eq!((quiet.range(0), changes), (0, 1));
         // Overshoot that takes a square wave past two divisions does not keep it there.
-        s.ch[0].vdiv_idx = 8;
-        assert_eq!(settle(s, RANGES, -0.4, 3.9).0.ch[0].vdiv_idx, 7);
+        s.ch[0].volts_per_div = 2.0;
+        assert_eq!(settle(s, RANGES, -0.4, 3.9).0.range(0), 7);
         // A signal that fits stays as it is, and so does one nothing is asked about.
-        s.ch[0].vdiv_idx = 7;
+        s.ch[0].volts_per_div = 1.0;
         assert_eq!(settle(s, RANGES, 0.0, 3.3).1, 0);
         assert_eq!(settle(s, Follow::default(), -20.0, 20.0).1, 0);
     }
@@ -589,7 +596,7 @@ mod tests {
     #[test]
     fn a_moved_position_does_not_start_the_wait_again() {
         let mut s = Settings::default();
-        (s.ch[0].vdiv_idx, s.ch[0].offset_div) = (2, -2.0); // 20 mV/div
+        (s.ch[0].volts_per_div, s.ch[0].offset_div) = (0.02, -2.0); // 20 mV/div
         let mut auto = AutoRange::default();
         for n in 0..60u64 {
             if n == 30 {
@@ -601,7 +608,7 @@ mod tests {
             }
         }
         // 40 mV is two divisions: finer 1.2 s after the start, not after the move.
-        assert_eq!(s.ch[0].vdiv_idx, 1);
+        assert_eq!(s.ch[0].volts_per_div, 0.01);
     }
 
     /// As seen on the bench: at 5 V/div 80 mV of hum reads as three converter steps
@@ -609,20 +616,20 @@ mod tests {
     #[test]
     fn a_closer_look_that_clips_is_recovered_from_in_time() {
         let mut s = Settings::default();
-        (s.ch[0].vdiv_idx, s.ch[0].offset_div) = (9, -3.5);
+        (s.ch[0].volts_per_div, s.ch[0].offset_div) = (5.0, -3.5);
         let mut auto = AutoRange::default();
         let (mut last, mut had) = (0, vec![]);
         for n in 0..200u64 {
             let at = n * 60; // 2 ms/div
-            let swing = if s.ch[0].vdiv_idx == 9 { 0.3 } else { 0.04 };
+            let swing = if s.ch[0].volts_per_div == 5.0 { 0.3 } else { 0.04 };
             if let Some(next) = auto.frame(&capture(&s, -swing, swing), &s, RANGES, Duration::from_millis(100 + at)) {
                 s = next;
                 last = at;
-                had.push((at, s.ch[0].vdiv_idx, s.ch[0].offset_div));
+                had.push((at, s.range(0), s.ch[0].offset_div));
             }
         }
         // 80 mV is four divisions at 20 mV/div.
-        assert!(s.ch[0].vdiv_idx == 2 && last <= 3000, "{had:?}");
+        assert!(s.ch[0].volts_per_div == 0.02 && last <= 3000, "{had:?}");
     }
 
     /// One capture disturbed on the way (a relay of the other channel), though still on
@@ -630,7 +637,7 @@ mod tests {
     #[test]
     fn one_odd_capture_does_not_choose_the_range() {
         let mut s = Settings::default();
-        (s.ch[0].vdiv_idx, s.ch[0].offset_div) = (7, -3.5); // 1 V/div
+        (s.ch[0].volts_per_div, s.ch[0].offset_div) = (1.0, -3.5); // 1 V/div
         let mut auto = AutoRange::default();
         for n in 0..100u64 {
             let (low, high) = if n == 20 { (-0.45, 4.9) } else { (0.0, 3.3) };
@@ -643,11 +650,11 @@ mod tests {
     #[test]
     fn a_signal_off_the_screen_is_moved_back() {
         let mut s = Settings::default();
-        (s.ch[0].vdiv_idx, s.ch[0].offset_div) = (7, 3.0); // 1 V/div, 0 V high up
+        (s.ch[0].volts_per_div, s.ch[0].offset_div) = (1.0, 3.0); // 1 V/div, 0 V high up
         let (found, _) = settle(s, RANGES, 0.0, 3.3);
         let (bottom, top) = on_screen(&found, 0.0, 3.3);
         assert!(bottom >= -4.0 && top <= 4.0, "{bottom} {top}");
-        assert_eq!(found.ch[0].vdiv_idx, 7);
+        assert_eq!(found.ch[0].volts_per_div, 1.0);
     }
 
     #[test]
@@ -669,23 +676,23 @@ mod tests {
     #[test]
     fn the_position_stays_where_it_was_put() {
         let mut s = Settings::default();
-        (s.ch[0].vdiv_idx, s.ch[0].offset_div) = (9, -1.5); // 5 V/div
+        (s.ch[0].volts_per_div, s.ch[0].offset_div) = (5.0, -1.5); // 5 V/div
         // A signal about 0 V: a finer range, and the position as it was.
         let (found, _) = settle(s, RANGES, -0.4, 0.4);
-        assert!(found.ch[0].vdiv_idx < 9);
+        assert!(found.ch[0].volts_per_div < 5.0);
         assert_eq!(found.ch[0].offset_div, -1.5);
         // One that would leave the screen there moves only as far as it must.
         s.ch[0].offset_div = 3.0;
         let (found, _) = settle(s, RANGES, -0.4, 0.4);
         let (bottom, top) = on_screen(&found, -0.4, 0.4);
-        assert!(found.ch[0].vdiv_idx < 9 && bottom >= -4.0 && top <= 4.0 && top > 3.8, "{bottom} {top}");
+        assert!(found.ch[0].volts_per_div < 5.0 && bottom >= -4.0 && top <= 4.0 && top > 3.8, "{bottom} {top}");
     }
 
     /// The finer range is decided by the signal's size now, not by the largest it had.
     #[test]
     fn a_signal_turned_down_is_followed_soon() {
         let mut s = Settings::default();
-        (s.ch[0].vdiv_idx, s.ch[0].offset_div) = (7, 0.0); // 1 V/div
+        (s.ch[0].volts_per_div, s.ch[0].offset_div) = (1.0, 0.0); // 1 V/div
         let mut auto = AutoRange::default();
         let mut at = 0;
         let mut feed = |s: &mut Settings, swing: f64, seconds: u64| {
@@ -698,32 +705,32 @@ mod tests {
             }
         };
         feed(&mut s, 3.0, 3); // fits, stays
-        assert_eq!(s.ch[0].vdiv_idx, 7);
+        assert_eq!(s.ch[0].volts_per_div, 1.0);
         feed(&mut s, 0.4, 2); // turned down: finer within a window and a bit
-        assert!(s.ch[0].vdiv_idx < 7, "{}", s.ch[0].vdiv_idx);
+        assert!(s.ch[0].volts_per_div < 1.0, "{}", s.range(0));
     }
 
     /// A channel with nothing on it goes to its finest range once, then is left alone.
     #[test]
     fn a_quiet_channel_shows_its_noise_once() {
         let mut s = Settings::default();
-        (s.ch[0].vdiv_idx, s.ch[0].offset_div) = (7, 0.5);
+        (s.ch[0].volts_per_div, s.ch[0].offset_div) = (1.0, 0.5);
         let mut auto = AutoRange::default();
         let mut got = vec![];
         for n in 0..100u64 {
             let now = Duration::from_millis(100 + n * 100);
             if let Some(next) = auto.frame(&capture(&s, 0.0, 0.01), &s, RANGES, now) {
                 s = next;
-                got.push((n, s.ch[0].vdiv_idx, s.ch[0].offset_div));
+                got.push((n, s.range(0), s.ch[0].offset_div));
             }
             if n == 60 {
-                s.ch[0].vdiv_idx = 6; // the operator picks a range by hand
+                s.ch[0].volts_per_div = 0.5; // the operator picks a range by hand
             }
         }
         // Once, after the wait, and the position as it was.
         assert_eq!(got.len(), 1, "{got:?}");
         assert!(got[0].0 >= 11 && got[0].1 == 0 && got[0].2 == 0.5, "{got:?}");
-        assert_eq!(s.ch[0].vdiv_idx, 6);
+        assert_eq!(s.ch[0].volts_per_div, 0.5);
         // A signal and then none again: asked again.
         for n in 100..200u64 {
             let now = Duration::from_millis(100 + n * 100);
@@ -732,21 +739,21 @@ mod tests {
                 s = next;
             }
         }
-        assert_eq!(s.ch[0].vdiv_idx, 0);
+        assert_eq!(s.ch[0].volts_per_div, 0.005);
     }
 
     /// Overloaded again and again, the range widens faster each time.
     #[test]
     fn a_signal_that_overloads_again_widens_the_range_faster() {
         let mut s = Settings::default();
-        (s.ch[0].vdiv_idx, s.ch[0].offset_div) = (0, 0.0); // 5 mV/div
+        (s.ch[0].volts_per_div, s.ch[0].offset_div) = (0.005, 0.0); // 5 mV/div
         let mut auto = AutoRange::default();
         let mut idx = vec![];
         for n in 0..40u64 {
             let now = Duration::from_millis(100 + n * 400);
             if let Some(next) = auto.frame(&capture(&s, 0.0, 3.3), &s, RANGES, now) {
                 s = next;
-                idx.push(s.ch[0].vdiv_idx);
+                idx.push(s.range(0));
             }
         }
         // From 5 mV/div in steps of 2, 3 and 3 ranges, then back to 1 V/div (index 7,
