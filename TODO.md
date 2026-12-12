@@ -40,29 +40,49 @@ below.
       CH3 and CH4
 - [ ] CH3 and CH4 on a real scope (Siglent, Rigol, Hameg): nothing of them tried
 
-### Run 80: the Siglent SDS1104X-E, tried live (user, 2026-12-12)
-A friend of the user owns one and will forward its port 5025 over the internet. The plan to
-show the owner is [SDS1104X-E-remote-test-plan.md](SDS1104X-E-remote-test-plan.md); its
-steps are the items. Needs the owner's address, a probe on the compensation output, and the
-owner able to switch the scope off and on. Raw socket (`scpi:tcp:`): VXI-11 does not cross a
-plain port forward. No `CAL`, `*RST`, firmware, network or storage commands; a command
-without an answer is not repeated (stalls: "What the Siglent logs show" in CLAUDE.md).
+### Run 80: a new driver for the Siglent SDS1104X-E, from a survey (user, 2026-12-12)
+The Siglent code (runs 75 and 76: `siglent_old.rs`, from manuals and two stalled logs) is
+"partly working but generally useless" (user): version 0.6.4 is the last that worked, for
+one scope. So: **record first, then write the driver from the recording** (greenfield;
+nothing is patched). A friend of the user owns the scope and will forward its port 5025 over
+the internet; the owner is away for now, so the sessions wait for them. The plan for the
+owner is [SDS1104X-E-remote-test-plan.md](SDS1104X-E-remote-test-plan.md).
+Raw socket (`scpi:tcp:`): VXI-11 does not cross a plain port forward. No `CAL`, `*RST`,
+firmware, network, storage or deliberately wrong values; a command without an answer is
+not repeated, the script stops there and can go on after a power-cycle (stalls: "What the
+Siglent logs show" in CLAUDE.md). Nothing is started before the user says so.
 - [ ] Owner prepared (forward limited to the user's address, or a VPN; socket server on;
-      nothing else using the scope); `*IDN?` answers from here
-- [ ] Connect, read the state and a CH1 waveform with nothing changed (`--probe`, with
-      `--scpi-log`); scale, frequency and sample count against the probe signal
-- [ ] Settings one at a time with read-back: channels, volts, offset, coupling, probe,
-      invert, timebase, memory depth, trigger source, slope, mode, level
-- [ ] Captures and triggers: run, stop, single, auto, normal, force (`TRMD AUTO`, `STOP`);
-      triggered captures with the level on the screen; **the sign of `TRDL` and
-      `:TIMebase:DELay`** (`see_delay`; needs a look at the screen from the owner)
-- [ ] The program on it: auto set, window, measurements, a stretch of continuous captures
-      with the delay of the internet (timeouts)
-- [ ] CH2 to CH4, a probe moved from one to the next: the first real test of four channels
-- [ ] Put the settings back; clean the log (address, serial number), show the owner, add it
-      to `tests/data/scopes/` with a line in its README, and a fake test from it
-- [ ] Fix what it shows in `siglent_old.rs`; update CLAUDE.md ("What the Siglent logs show"),
-      `docs/about.md`, TESTPLAN.md. Whether the plan file stays in the repository: decide then
+      nothing else using the scope; probe on the compensation output); `*IDN?` answers
+- [ ] The survey script, tried against the fake scope first: commands from least to most
+      risky, each answer and its time logged, stops at the first silence, resumable;
+      a script, not a tool (`--scpi-survey` only if this run delivers: Backlog)
+- [ ] **Session 1, the survey (2 to 3 hours):** identity and options; every read-only query;
+      one raw CH1 waveform; each setting alone with read-back and the error queue (what is
+      accepted, rounded, how long to settle); run, stop, single, auto, normal with the state
+      polled and timed (how a new capture is told from the old), raw waveforms at several
+      timebases and depths; trigger level against the edge's place in the samples, **the sign
+      of `TRDL` and `:TIMebase:DELay`** (needs a look at the screen from the owner), holdoff,
+      force; round-trip times and captures a second; CH2 to CH4 with the probe moved; the
+      settings put back
+- [ ] Clean the log (address, serial number), show the owner, keep it in
+      `tests/data/scopes/` with a line in its README
+- [ ] Decide **where the stalls came from**: the Siglent command set, or the generic loop of
+      `scpi_scope.rs` that also drives the Rigol (a DS1104Z captured with it) and the Hameg.
+      Read the loop against the survey; write the result here. Not decided yet
+- [ ] The new driver for the SDS1000X-E, its own file, written from the survey: on the
+      generic loop (`CommandSet`) if it fits what the survey shows, else on its own; claims
+      only the model that was surveyed. Built beside the old one, so that the program keeps
+      working in between
+- [ ] A fake scope from the recording, and tests of the driver against it (captures,
+      settings, triggers, four channels, the stalls that happened)
+- [ ] **Session 2, the check (about 30 minutes):** a few settings, triggered captures, four
+      channels, the window and `--autoset` on it, a stretch of continuous captures over the
+      internet's delay (timeouts)
+- [ ] Switch the registry to the new driver; move the old Siglent command set (and what only
+      it used) to `archive/` outside the build, with a README saying "partly working but
+      generally useless" and why; the logs in `tests/data/scopes/` stay
+- [ ] Update CLAUDE.md ("What the Siglent logs show"), `docs/about.md`, TESTPLAN.md; whether
+      the plan file stays in the repository: decide then
 
 ### Run 81: deep records and finer converters
 - [ ] Fetching more than a screen's worth, where wanted, and how long it may take
@@ -229,6 +249,9 @@ Each with: recorded answers as tests, its auto set quirks, a development release
 owner, and a line in `docs/about.md` saying who tried what.
 
 ## Backlog
+- [ ] `--scpi-survey`: the survey of run 80 as a tool any owner of a LAN scope can run, if
+      that survey delivered something useful (user, 2026-12-12: a run of its own, not part
+      of run 80). Read-only queries first, risky ones last, a log to send back
 Not in a run; the user picks from here (2026-12-04). Highest priority first, as agreed
 so far. Tags: **SW** = software only · **USB** = needs protocol work first.
 

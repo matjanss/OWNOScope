@@ -1,27 +1,29 @@
-# Remote test of a Siglent SDS1104X-E: plan
+# Remote survey of a Siglent SDS1104X-E: plan
 
-Matti is adding support for Siglent SDS1000X-E oscilloscopes to OWNO Scope, his
-open-source oscilloscope program (https://github.com/matjanss/OWNOScope). The code was
-written from manuals and from logs of other owners' scopes, and never run on a scope here.
-He would like to try it on your scope over the internet. An AI assistant (Claude) runs the
-tests from Matti's computer, and Matti is watching along.
+Matti is adding support for Siglent oscilloscopes to OWNO Scope, his open-source
+oscilloscope program (https://github.com/matjanss/OWNOScope). The support that exists was
+written from manuals and from logs of other owners' scopes, and it has not worked well. This
+time the plan is to **record what your scope really does first, and write the driver from
+that**. An AI assistant (Claude) runs the survey from Matti's computer over the internet,
+and Matti is watching along.
 
 This page says what we ask of you, what will be done to your scope, what we will not do,
 and how to stop at any time.
 
 ## In short
 
+- **Two sessions, on different days.** Session 1, the survey: about 2 to 3 hours, almost all
+  of it waiting. You need to be near the scope for the first 10 minutes and again at the
+  end. Session 2, a check of the finished driver: about 30 minutes, days or weeks later.
 - **What we do:** talk to the scope over the network with ordinary SCPI text commands (the
-  same kind any lab software sends), read its state, change its settings one at a time, and
-  fetch the waveforms it shows.
-- **What it takes:** about 2 hours, almost all of it waiting. You need to be near the scope
-  for the first 10 minutes and again at the end; in between you can leave it.
+  kind any lab software sends), read its state, change its settings one at a time, and fetch
+  waveforms, writing down every answer and how long it took.
 - **What can go wrong:** the scope stops answering on the network until it is switched off
-  and on again. Nothing is damaged by that. Its screen will show changing settings while we
-  test.
+  and on again. Nothing is damaged by that. Its screen shows changing settings while we
+  work.
 - **Stopping:** pull the network cable, close the port forward, or tell Matti. All are safe.
 
-## What we ask you to prepare
+## What we ask you to prepare (both sessions)
 
 1. **Network.** On the scope: Utility > I/O > LAN. Note its IP address and check that the
    socket server is on (port 5025). On the router: forward one TCP port from the internet to
@@ -37,72 +39,80 @@ and how to stop at any time.
 4. **Your settings.** If you care about the present setup, save it to a USB stick (Save/Recall)
    or note it. We put the main settings back at the end, but a saved copy is safer.
 5. **A signal.** Connect a probe from CH1 to the scope's own probe compensation terminal
-   (the 1 kHz square wave near the screen). Set the probe's switch to x10 and the scope's
-   channel probe setting to match (the default). Send us the scope's firmware version
-   (Utility > System > System Info).
-6. **Later (optional, step 7):** a second probe for CH2, CH3 and CH4, moved from one channel
-   to the next when we ask.
+   (the square wave near the screen). Set the probe's switch to x10 and the scope's channel
+   probe setting to match (the default). Send us the scope's firmware version (Utility >
+   System > System Info).
+6. **For the four channels (end of the survey):** a probe that can be moved from CH1 to CH2,
+   CH3 and CH4 in turn when we ask, or a probe on each.
 
-## What we will do, in order
+## Session 1: the survey
 
-Each step is tried alone and its answer checked before the next one starts. Everything sent
-and received is written to a log file, which Matti can show you.
+The assistant runs a script that sends a long list of commands, one at a time, **from the
+least to the most risky**. It waits for each answer, writes everything down with the time,
+and **stops at the first command that gets no answer** (nothing is repeated). If the scope
+then has to be switched off and on again, the script picks up where it stopped.
 
-**1. Connect and identify (nothing is changed).** Open the connection, ask `*IDN?`, and read
-the model, firmware and the number of channels. Ask the scope which command set it knows.
+**1. Identity (nothing is changed).** `*IDN?`, the options installed, the model, firmware and
+number of channels.
 
-**2. Read its present state (nothing is changed).** Ask for each channel's on/off, volts per
-division, offset, coupling and probe setting, the timebase and its delay, the trigger and
-its mode, and the memory depth and sample rate. This checks that we read numbers correctly.
+**2. Everything the scope will tell (nothing is changed).** Every documented query that only
+reads: the channels, volts per division, offset, coupling, probe, timebase, trigger, memory
+depth, sample rate, the state it is in. This gives a full picture of its present state.
 
-**3. Look at the screen's waveform (nothing is changed).** Fetch the waveform of CH1 and
-check it against what the scope itself measures: a 1 kHz square wave of the known size, the
-right scale in volts, the right time per sample, and the right number of samples.
+**3. One waveform (nothing is changed).** Fetch CH1 as it is and keep the raw bytes, with the
+queries that describe it. Checked against the signal: a square wave of a known frequency and
+size.
 
-**4. Change settings, one at a time, reading each back.** Channel on and off, volts per
-division, offset, coupling (DC and AC; GND is left alone), probe factor, invert, timebase
-(several steps), memory depth, trigger source, slope, mode and level. After each change we
-ask the scope what it now has and compare it with what we sent. Anything it does not accept
-is noted, not repeated.
+**4. What each setting allows.** Each channel's on/off, volts per division, offset, coupling
+(DC and AC; GND is left alone), probe factor, invert, every timebase step, the memory depths,
+and the trigger's source, slope, mode and level. Each is changed alone, read back, and the
+scope's error queue is asked. We record what it accepts, what it rounds, and how long it
+takes to settle.
 
-**5. Captures and triggers.** Run, stop and single captures; auto, normal and single trigger
-modes; a forced trigger; the trigger level inside the screen; trigger delay in both
-directions (to find which sign is which); a capture at slow timebases. This is what stalled
-on the earlier logs, so it is tried with the most care: one command at a time, waiting for
-the scope's answer each time. We never send a second single-trigger request while it waits,
-and nothing the scope does not document.
+**5. How a capture works.** Run, stop, single, auto and normal, with and without a trigger.
+Between steps the scope's state is polled and timed, to see how a new capture is told from an
+old one. Raw waveforms are kept at several timebases and memory depths. This is where the
+earlier tries stalled, so it is done slowly, and we never send a second single-trigger
+request while the scope waits.
 
-**6. The program's own functions.** With the scope as its source, OWNO Scope's window or
-command line runs: auto set, the trace display, the measurements, and a stretch of
-continuous captures to see that it keeps up over the internet.
+**6. The trigger.** Where the trigger level lands in the samples, what the trigger delay does
+in both directions (**which way is which**), holdoff, and what a forced trigger does.
 
-**7. Four channels (optional).** Switch on CH2, CH3 and CH4 in turn with the probe on each,
-and check every channel's waveform and scale. This is the first test of the new four-channel
-code on a real scope.
+**7. Timing.** How long each command takes over the internet, and how many captures a second
+the scope gives at each setting.
 
-**8. Finish.** Put channels, scales, offsets, timebase and trigger back to what they were in
-step 2, set the scope running again, make sure the front panel is not locked, and close the
+**8. Four channels.** The same checks with CH2, CH3 and CH4 in turn, with the probe moved to
+each.
+
+**9. Finish.** Put channels, scales, offsets, timebase and trigger back to what they were in
+step 2, set the scope running, make sure the front panel is not locked, and close the
 connection.
 
-## How the tests are run and judged
+Two checks need a look at the scope's screen: which way the trigger delay moves the trace,
+and that the settings shown match what we sent. The assistant cannot see it. We will ask for a
+photo or a description, and you can answer later. Nothing waits on it.
 
-- **Tools.** Only OWNO Scope's own command line, run on Matti's computer, over the raw socket
-  (`scpi:tcp:<address>:<port>`): `--probe` to connect and read, `--scpi-log` to write down
-  every command and answer with its time, `--autoset` and the window (with
-  `OWNOSCOPE_LIVE=1` and `OWNOSCOPE_SOURCE=<address>`) for step 6, and `--screenshot` for
-  pictures of the program's window. No other software touches the scope.
-- **One command at a time.** The program waits for each answer (with a long timeout, because
-  of the internet's delay) before the next, and asks the scope's error queue after setting
-  changes. A command that gets no answer is not repeated: the test stops and Matti is told.
-- **Pass or fail.** A setting passes when the scope reads back what was sent (to the
-  precision it keeps). A waveform passes when its scale, frequency and size agree with the
-  probe compensation signal and with the scope's own measurement of it.
-- **Where the scope's screen is needed.** The assistant cannot see it. Two checks need a
-  look: which way the trigger delay moves the trace, and that the settings shown match what
-  we sent. We will ask for a photo or a description at those moments, and you can answer
-  later. Nothing waits on it.
+## Between the sessions
+
+Matti and the assistant write the driver for the SDS1104X-E from the recorded answers, and test
+it against a pretend scope made from your scope's recording. The scope is not used then.
+
+## Session 2: the check
+
+A short session to try the finished driver on your scope: a few settings, triggered captures,
+the four channels, and OWNO Scope's own window showing the signal. Anything the survey left
+unclear is settled here.
+
+## How the work is done and judged
+
+- **Tools.** Only a script and OWNO Scope's own command line, run on Matti's computer, over
+  the raw socket (`scpi:tcp:<address>:<port>`). Every command and answer is written to a log
+  file with its time. No other software touches the scope.
+- **Pass or fail (session 2).** A setting passes when the scope reads back what was sent. A
+  waveform passes when its scale, frequency and size agree with the probe compensation signal
+  and with what the scope itself measures.
 - **Afterwards.** The log is cleaned (address and serial number removed) and kept as a test
-  file in the project, so that later versions of the program are checked against this scope's
+  file in the project, so that later versions of the program are checked against your scope's
   real answers without needing it. Matti will show you the file before it is published.
 
 ## What we will not do
@@ -110,21 +120,20 @@ connection.
 - No calibration (`CAL`), no factory reset (`*RST`), no firmware update.
 - No change to the network settings, no saved or recalled setups, no files written to or
   read from the scope's storage.
-- No commands outside the scope's manual for this model (apart from those listed above
-  under the program's own functions).
+- No commands outside the scope's manual for this model.
 - Nothing that needs an input signal above the scope's limits. The only signals are the
-  probe compensation output and whatever you connect for step 7.
+  probe compensation output and whatever you connect for the four channels.
+- No deliberately wrong values that could hang the scope.
 
 ## What we need back from you
 
 - The address and port (sent privately to Matti, not published).
 - The firmware version, and anything on the screen that looks unusual: a changed setup, an
   error message, or the scope locking up.
-- When you can be at the scope. It does not have to be a long time, but a power switch within
+- When you can be at the scope. It does not have to be for long, but a power switch within
   reach for the first and last minutes helps.
 
-If the scope stops answering, switch it off and on again. Tell Matti, so that he can note what
-caused it. A log of the traffic up to that point is the most useful thing that can come out of
-the test.
+If the scope stops answering, switch it off and on again and tell Matti. The log up to that
+point is the most useful thing that can come out of a hang.
 
 Thank you!
