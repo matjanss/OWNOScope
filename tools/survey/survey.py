@@ -165,6 +165,14 @@ def run_level(host, port, level):
             print("%-20s skipped (silent before)" % cmd); continue
         sc.note("p.%s %s %s" % (r["page"], r["chapter"], r["risk"]))
         try:
+            if r["risk"] == "set-same":
+                a1, dt1, _ = sc.ask(cmd)
+                setc = a1.decode().strip()
+                t = time.time()
+                sc.ask(setc)
+                a2, dt2, _ = sc.ask(cmd)
+                print("%-14s set %-40r %s  (readback %.3f s)" % (cmd, setc, "SAME" if a1 == a2 else "CHANGED -> %r" % a2, dt2))
+                continue
             if "WF?" in cmd:
                 buf, dt = sc.block(cmd)
                 print("%-20s block %d bytes %.2f s head %r" % (cmd, len(buf), dt, buf[:24]))

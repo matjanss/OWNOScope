@@ -142,6 +142,16 @@ logged. A command without an answer is not repeated.
         in all, 0.27 s over the internet). Signed bytes, V = code*vdiv/25 − ofst fits the
         scope's own `PAVA?` (code −7 → 0.00 V, 71 → 3.12 V), 100000 samples per period at
         100 MSa/s = 1 kHz: the probe is on the calibration output
+- [x] **Level 3 (2026-12-13): each setting read, sent back as the same value, read again**
+      (59 rows in `table.tsv`; every readback 8 to 12 ms, the same line answers as a command).
+      All 58 identical except one: **`TRLV` is multiplied by the probe factor in the answer**:
+      CH1 (ATTN 10) read 0.480 V, sending `C1:TRLV 4.80E-01V` read back `4.78E+00V`; sending
+      `C1:TRLV 4.80E-02V` (the level without the factor) reads `4.80E-01V`. So the level goes in
+      at the input and is answered at the probe tip. Slower readbacks after a set: `TRA`
+      44 to 98 ms, `CPL` on CH3/CH4 245 and 553 ms (the channel switching on). Someone else
+      changes the scope while the survey runs (CH3 and CH4 went from off to on, the trigger
+      levels of CH2 to CH4 from 0.478 V to 0): comparisons of one run against another mean
+      nothing, only read, set, read again
 - [ ] **Levels** (each ends with the scope still answering and the state as it was):
       0. identity, `*OPC?`, the communication header
       1. every query of the table that only reads, in the manual's order: the whole present

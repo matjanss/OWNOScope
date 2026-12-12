@@ -92,3 +92,62 @@
 2	MSIZ?	33	acquire	read		level 2 refuses a depth above 1.4M
 2	C1:PAVA? ALL	118	measure	read	C1:PAVA MAX,..V,MIN,..	scope's own reference for the signal
 2	C1:WF? DAT2	247	waveform	read	C1:WF DAT2,#9<9 digits><bytes>\n\n	binary; 0A 0A ends; manual says samples are signed 8 bit, V = code*vdiv/25 - ofst
+3	ACQW?	30	acquire	set-same	read, send the answer back as a command, read again: equal?	
+3	AVGA?	32	acquire	set-same	read, send the answer back as a command, read again: equal?	
+3	MSIZ?	33	acquire	set-same	read, send the answer back as a command, read again: equal?	7K..7M / 14K..14M
+3	SXSA?	37	acquire	set-same	read, send the answer back as a command, read again: equal?	
+3	XYDS?	38	acquire	set-same	read, send the answer back as a command, read again: equal?	
+3	C1:ATTN?	42	channel	set-same	read, send the answer back as a command, read again: equal?	
+3	C1:CPL?	44	channel	set-same	read, send the answer back as a command, read again: equal?	
+3	C1:OFST?	45	channel	set-same	read, send the answer back as a command, read again: equal?	
+3	C1:SKEW?	46	channel	set-same	read, send the answer back as a command, read again: equal?	
+3	C1:TRA?	47	channel	set-same	read, send the answer back as a command, read again: equal?	
+3	C1:UNIT?	48	channel	set-same	read, send the answer back as a command, read again: equal?	
+3	C1:VDIV?	49	channel	set-same	read, send the answer back as a command, read again: equal?	
+3	C1:INVS?	50	channel	set-same	read, send the answer back as a command, read again: equal?	
+3	C2:ATTN?	42	channel	set-same	read, send the answer back as a command, read again: equal?	
+3	C2:CPL?	44	channel	set-same	read, send the answer back as a command, read again: equal?	
+3	C2:OFST?	45	channel	set-same	read, send the answer back as a command, read again: equal?	
+3	C2:SKEW?	46	channel	set-same	read, send the answer back as a command, read again: equal?	
+3	C2:TRA?	47	channel	set-same	read, send the answer back as a command, read again: equal?	
+3	C2:UNIT?	48	channel	set-same	read, send the answer back as a command, read again: equal?	
+3	C2:VDIV?	49	channel	set-same	read, send the answer back as a command, read again: equal?	
+3	C2:INVS?	50	channel	set-same	read, send the answer back as a command, read again: equal?	
+3	C3:ATTN?	42	channel	set-same	read, send the answer back as a command, read again: equal?	
+3	C3:CPL?	44	channel	set-same	read, send the answer back as a command, read again: equal?	
+3	C3:OFST?	45	channel	set-same	read, send the answer back as a command, read again: equal?	
+3	C3:SKEW?	46	channel	set-same	read, send the answer back as a command, read again: equal?	
+3	C3:TRA?	47	channel	set-same	read, send the answer back as a command, read again: equal?	
+3	C3:UNIT?	48	channel	set-same	read, send the answer back as a command, read again: equal?	
+3	C3:VDIV?	49	channel	set-same	read, send the answer back as a command, read again: equal?	
+3	C3:INVS?	50	channel	set-same	read, send the answer back as a command, read again: equal?	
+3	C4:ATTN?	42	channel	set-same	read, send the answer back as a command, read again: equal?	
+3	C4:CPL?	44	channel	set-same	read, send the answer back as a command, read again: equal?	
+3	C4:OFST?	45	channel	set-same	read, send the answer back as a command, read again: equal?	
+3	C4:SKEW?	46	channel	set-same	read, send the answer back as a command, read again: equal?	
+3	C4:TRA?	47	channel	set-same	read, send the answer back as a command, read again: equal?	
+3	C4:UNIT?	48	channel	set-same	read, send the answer back as a command, read again: equal?	
+3	C4:VDIV?	49	channel	set-same	read, send the answer back as a command, read again: equal?	
+3	C4:INVS?	50	channel	set-same	read, send the answer back as a command, read again: equal?	
+3	BWL?	43	channel	set-same	read, send the answer back as a command, read again: equal?	
+3	TDIV?	173	timebase	set-same	read, send the answer back as a command, read again: equal?	
+3	TRDL?	174	timebase	set-same	read, send the answer back as a command, read again: equal?	sign unknown (TRDL vs :TIMebase:DELay)
+3	HMAG?	178	timebase	set-same	read, send the answer back as a command, read again: equal?	zoom window
+3	HPOS?	180	timebase	set-same	read, send the answer back as a command, read again: equal?	zoom window
+3	TRMD?	187	trigger	set-same	read, send the answer back as a command, read again: equal?	
+3	TRSE?	190	trigger	set-same	read, send the answer back as a command, read again: equal?	
+3	C1:TRCP?	184	trigger	set-same	read, send the answer back as a command, read again: equal?	
+3	C1:TRLV?	185	trigger	set-same	read, send the answer back as a command, read again: equal?	
+3	C1:TRSL?	194	trigger	set-same	read, send the answer back as a command, read again: equal?	
+3	C2:TRCP?	184	trigger	set-same	read, send the answer back as a command, read again: equal?	
+3	C2:TRLV?	185	trigger	set-same	read, send the answer back as a command, read again: equal?	
+3	C2:TRSL?	194	trigger	set-same	read, send the answer back as a command, read again: equal?	
+3	C3:TRCP?	184	trigger	set-same	read, send the answer back as a command, read again: equal?	
+3	C3:TRLV?	185	trigger	set-same	read, send the answer back as a command, read again: equal?	
+3	C3:TRSL?	194	trigger	set-same	read, send the answer back as a command, read again: equal?	
+3	C4:TRCP?	184	trigger	set-same	read, send the answer back as a command, read again: equal?	
+3	C4:TRLV?	185	trigger	set-same	read, send the answer back as a command, read again: equal?	
+3	C4:TRSL?	194	trigger	set-same	read, send the answer back as a command, read again: equal?	
+3	WFSU?	255	waveform	set-same	read, send the answer back as a command, read again: equal?	
+3	BUZZ?	168	system	set-same	read, send the answer back as a command, read again: equal?	
+3	SCSV?	170	system	set-same	read, send the answer back as a command, read again: equal?	
