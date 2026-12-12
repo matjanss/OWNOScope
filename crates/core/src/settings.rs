@@ -629,14 +629,54 @@ pub struct Settings {
     pub limits: Limits,
 }
 
+/// Reads a list of a channel's things from a file with fewer of them than there are
+/// channels now (files from when there were two): `first` is how many there are in the
+/// file at most, the rest are left as `out` has them.
+pub fn read_list<'de, D, T, const N: usize>(d: D, out: &mut [T; N]) -> Result<(), D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    struct List<'a, T, const N: usize>(&'a mut [T; N]);
+    impl<'de, T: Deserialize<'de>, const N: usize> serde::de::Visitor<'de> for List<'_, T, N> {
+        type Value = ();
+        fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+            write!(f, "a list of up to {N}")
+        }
+        fn visit_seq<A: serde::de::SeqAccess<'de>>(self, mut seq: A) -> Result<(), A::Error> {
+            let mut at = 0;
+            while let Some(one) = seq.next_element::<T>()? {
+                // More than there is room for: the rest is read and dropped.
+                if let Some(slot) = self.0.get_mut(at) {
+                    *slot = one;
+                }
+                at += 1;
+            }
+            Ok(())
+        }
+    }
+    // A tuple for the formats that write a fixed-size list as one; where the file holds
+    // fewer, the list ends early.
+    d.deserialize_tuple(N, List(out))
+}
+
+/// For a list with a place for each channel in a saved file: files from when there were
+/// two channels still read, the other channels taking their defaults.
+pub fn padded<'de, D, T, const N: usize>(d: D) -> Result<[T; N], D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de> + Default,
+{
+    let mut out: [T; N] = std::array::from_fn(|_| T::default());
+    read_list(d, &mut out)?;
+    Ok(out)
+}
+
 /// Files of two channels still read: the others take their defaults; a longer list
 /// than the program holds is cut.
 fn channels_from_file<'de, D: Deserializer<'de>>(d: D) -> Result<[ChannelSettings; MAX_CHANNELS], D::Error> {
-    let list = Vec::<ChannelSettings>::deserialize(d)?;
     let mut out = Settings::default().ch;
-    for (to, from) in out.iter_mut().zip(list) {
-        *to = from;
-    }
+    read_list(d, &mut out)?;
     Ok(out)
 }
 
@@ -708,11 +748,12 @@ impl Settings {
             self.time_per_div = Settings::default().time_per_div;
         }
         self.hpos = self.hpos.clamp(0.0, 1.0);
-        self.trigger.source = self.trigger.source.min(1);
-        // A channel that is switched off cannot trigger: move to the other one.
-        let source = self.trigger.source;
-        if !self.ch[source].on && self.ch[1 - source].on {
-            self.trigger.source = 1 - source;
+        self.trigger.source = self.trigger.source.min(MAX_CHANNELS - 1);
+        // A channel that is switched off cannot trigger: move to one that is on.
+        if !self.ch[self.trigger.source].on
+            && let Some(on) = self.ch.iter().position(|c| c.on)
+        {
+            self.trigger.source = on;
         }
         for c in &mut self.ch {
             if !(c.low_pass.is_finite() && c.low_pass >= 0.0) {

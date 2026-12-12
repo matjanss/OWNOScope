@@ -1,6 +1,7 @@
 //! One reading over many captures: a chart of its value against time and a histogram
 //! of how often each value came.
 
+use crate::settings::MAX_CHANNELS;
 use super::controls::channel_options;
 use super::tool_window::contents;
 use super::*;
@@ -182,10 +183,10 @@ impl OscApp {
                 (&self.math_stats[of.metric as usize], format!("Math {}", of.metric.label()), unit)
             }
             c => {
-                let unit = self.frame.as_ref().map_or("V", |f| f.settings.ch[c.min(1)].unit());
+                let unit = self.frame.as_ref().map_or("V", |f| f.settings.ch[c.min(MAX_CHANNELS - 1)].unit());
                 // Plain: it becomes a column name in files.
-                let name = format!("CH{} {}", c.min(1) + 1, of.metric.label());
-                (&self.meas_stats[c.min(1)][of.metric as usize], name, unit)
+                let name = format!("CH{} {}", c.min(MAX_CHANNELS - 1) + 1, of.metric.label());
+                (&self.meas_stats[c.min(MAX_CHANNELS - 1)][of.metric as usize], name, unit)
             }
         }
     }

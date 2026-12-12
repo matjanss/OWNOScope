@@ -1043,7 +1043,7 @@ mod tests {
                 need(&format!("{name} quiet text on {surface}"), p.ink2, bg, 4.5);
                 need(&format!("{name} accent on {surface}"), p.accent, bg, 4.5);
                 need(&format!("{name} error on {surface}"), p.error, bg, 4.5);
-                for c in 0..2 {
+                for c in 0..crate::settings::MAX_CHANNELS {
                     need(&format!("{name} CH{} on {surface}", c + 1), colours.ch(c), bg, 4.5);
                 }
             }
@@ -1063,6 +1063,8 @@ mod tests {
                 ("demo", p.demo, 4.5),
                 ("CH1", colours.ch(0), 4.5),
                 ("CH2", colours.ch(1), 4.5),
+                ("CH3", colours.ch(2), 4.5),
+                ("CH4", colours.ch(3), 4.5),
                 ("math", colours.math(), 4.5),
                 ("axes", p.grid_axis, 1.5),
             ] {

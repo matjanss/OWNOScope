@@ -550,7 +550,7 @@ impl OscApp {
         if let Some(scroll) = &self.scroll {
             let how = self.frame.as_ref().map_or(String::new(), |f| {
                 let s = &f.settings;
-                let mut how: Vec<String> = (0..2)
+                let mut how: Vec<String> = (0..MAX_CHANNELS)
                     .filter(|&c| s.ch[c].on)
                     .map(|c| format!("CH{} {}/div", c + 1, fmt_knob(s.ch[c].vdiv(), s.ch[c].unit())))
                     .collect();
@@ -698,7 +698,7 @@ impl OscApp {
         let columns = rect.width().max(1.0) as usize;
         let st = *self.st();
         let div = rect.height() / VDIVS as f32;
-        for c in 0..2 {
+        for c in 0..MAX_CHANNELS {
             if !st.ch[c].on {
                 continue;
             }

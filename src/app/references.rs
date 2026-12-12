@@ -118,7 +118,7 @@ impl OscApp {
         let (tl, t_right) = (st.t_left(), st.t_right());
         for r in self.references.iter().filter(|r| r.shown) {
             let colour = self.screen_pal().references[r.colour].gamma_multiply(0.65);
-            for c in 0..2 {
+            for c in 0..MAX_CHANNELS {
                 // A reference in volts says nothing on a scale in amps.
                 let same_unit = r.frame.settings.ch[c].current == st.ch[c].current;
                 let (true, Some(d)) = (here[c] && st.ch[c].on && same_unit, &r.frame.ch[c]) else { continue };

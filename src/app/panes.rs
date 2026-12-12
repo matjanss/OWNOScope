@@ -40,16 +40,31 @@ pub enum MathPane {
     Own,
     Ch1,
     Ch2,
+    Ch3,
+    Ch4,
 }
 
 impl MathPane {
-    pub const ALL: [MathPane; 3] = [MathPane::Own, MathPane::Ch1, MathPane::Ch2];
+    pub const ALL: [MathPane; 5] = [MathPane::Own, MathPane::Ch1, MathPane::Ch2, MathPane::Ch3, MathPane::Ch4];
+
+    /// The channel this puts the math trace with.
+    pub fn channel(self) -> Option<usize> {
+        match self {
+            MathPane::Own => None,
+            MathPane::Ch1 => Some(0),
+            MathPane::Ch2 => Some(1),
+            MathPane::Ch3 => Some(2),
+            MathPane::Ch4 => Some(3),
+        }
+    }
 
     pub fn label(self) -> &'static str {
         match self {
             MathPane::Own => "Own pane",
             MathPane::Ch1 => "With CH1",
             MathPane::Ch2 => "With CH2",
+            MathPane::Ch3 => "With CH3",
+            MathPane::Ch4 => "With CH4",
         }
     }
 }
@@ -66,7 +81,7 @@ pub(super) struct Pane {
 impl Pane {
     /// The screen that is not split.
     pub fn whole(plot: Rect) -> Pane {
-        Pane { plot, ch: [true; 2], math: true }
+        Pane { plot, ch: [true; MAX_CHANNELS], math: true }
     }
 
     /// Height of one division.
@@ -78,13 +93,10 @@ impl Pane {
 /// The panes of a screen: one for each channel that is on, and one for the math trace
 /// unless it goes with a channel. With fewer than two traces to part, the whole screen.
 pub(super) fn layout(plot: Rect, split: Split, math_pane: MathPane, on: [bool; MAX_CHANNELS], math: bool) -> Vec<Pane> {
-    let mut held: Vec<([bool; MAX_CHANNELS], bool)> = (0..2).filter(|&c| on[c]).map(|c| ([c == 0, c == 1], false)).collect();
+    let mut held: Vec<([bool; MAX_CHANNELS], bool)> =
+        (0..MAX_CHANNELS).filter(|&c| on[c]).map(|c| (std::array::from_fn(|k| k == c), false)).collect();
     if math {
-        let with = match math_pane {
-            MathPane::Own => None,
-            MathPane::Ch1 => held.iter().position(|(ch, _)| ch[0]),
-            MathPane::Ch2 => held.iter().position(|(ch, _)| ch[1]),
-        };
+        let with = math_pane.channel().and_then(|c| held.iter().position(|(ch, _)| ch[c]));
         match with {
             Some(k) => held[k].1 = true,
             None => held.push(([false; MAX_CHANNELS], true)),
@@ -115,7 +127,7 @@ pub(super) fn layout(plot: Rect, split: Split, math_pane: MathPane, on: [bool; M
 
 /// The pane that holds channel `c`, or the first one.
 pub(super) fn of_channel(panes: &[Pane], c: usize) -> usize {
-    panes.iter().position(|p| p.ch[c.min(1)]).unwrap_or(0)
+    panes.iter().position(|p| p.ch[c.min(MAX_CHANNELS - 1)]).unwrap_or(0)
 }
 
 /// The pane that holds the math trace, or the first one.
@@ -139,36 +151,36 @@ mod tests {
 
     #[test]
     fn each_channel_gets_a_pane_of_the_same_size() {
-        let p = layout(screen(), Split::Stacked, MathPane::Own, [true; 2], false);
+        let p = layout(screen(), Split::Stacked, MathPane::Own, [true, true, false, false], false);
         assert_eq!(p.len(), 2);
-        assert_eq!((p[0].ch, p[1].ch), ([true, false], [false, true]));
+        assert_eq!((p[0].ch, p[1].ch), ([true, false, false, false], [false, true, false, false]));
         assert_eq!((p[0].plot.height(), p[1].plot.height()), (198.0, 198.0));
         assert_eq!((p[0].plot.top(), p[1].plot.bottom()), (0.0, 400.0));
-        let p = layout(screen(), Split::SideBySide, MathPane::Own, [true; 2], false);
+        let p = layout(screen(), Split::SideBySide, MathPane::Own, [true, true, false, false], false);
         assert_eq!((p[0].plot.width(), p[1].plot.left()), (498.0, 502.0));
         assert_eq!(p[0].plot.height(), 400.0);
     }
 
     #[test]
     fn the_math_trace_goes_where_it_is_told() {
-        let p = layout(screen(), Split::Stacked, MathPane::Own, [true; 2], true);
+        let p = layout(screen(), Split::Stacked, MathPane::Own, [true, true, false, false], true);
         assert_eq!(p.len(), 3);
         assert_eq!((p[2].ch, p[2].math), ([false; MAX_CHANNELS], true));
-        let p = layout(screen(), Split::Stacked, MathPane::Ch2, [true; 2], true);
+        let p = layout(screen(), Split::Stacked, MathPane::Ch2, [true, true, false, false], true);
         assert_eq!((p.len(), p[0].math, p[1].math), (2, false, true));
         assert_eq!(of_math(&p), 1);
         // The channel it should go with is off.
-        let p = layout(screen(), Split::Stacked, MathPane::Ch2, [true, false], true);
+        let p = layout(screen(), Split::Stacked, MathPane::Ch2, [true, false, false, false], true);
         assert_eq!((p.len(), p[1].ch, p[1].math), (2, [false; MAX_CHANNELS], true));
     }
 
     #[test]
     fn one_trace_or_no_split_gives_the_whole_screen() {
         for p in [
-            layout(screen(), Split::Off, MathPane::Own, [true; 2], true),
-            layout(screen(), Split::Stacked, MathPane::Own, [true, false], false),
+            layout(screen(), Split::Off, MathPane::Own, [true, true, false, false], true),
+            layout(screen(), Split::Stacked, MathPane::Own, [true, false, false, false], false),
             layout(screen(), Split::Stacked, MathPane::Own, [false; MAX_CHANNELS], false),
-            layout(screen(), Split::SideBySide, MathPane::Ch1, [true, false], true),
+            layout(screen(), Split::SideBySide, MathPane::Ch1, [true, false, false, false], true),
         ] {
             assert_eq!(p, vec![Pane::whole(screen())]);
         }
@@ -176,7 +188,7 @@ mod tests {
 
     #[test]
     fn points_and_traces_find_their_pane() {
-        let p = layout(screen(), Split::Stacked, MathPane::Own, [true; 2], false);
+        let p = layout(screen(), Split::Stacked, MathPane::Own, [true, true, false, false], false);
         assert_eq!((at(&p, pos2(5.0, 10.0)), at(&p, pos2(5.0, 390.0))), (0, 1));
         // In the gap and beyond the screen: the nearest.
         assert_eq!((at(&p, pos2(5.0, 201.0)), at(&p, pos2(5.0, 900.0))), (1, 1));

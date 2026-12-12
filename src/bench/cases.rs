@@ -871,7 +871,7 @@ fn probe_correction(rig: &mut Rig) -> Check {
     let s = base(1e-3);
     let plain = analyses(&rig.capture(s, CAPTURES)?);
     let before = reading(&plain, 0, "amplitude", |m| Some(m.top - m.base))?;
-    rig.scope.correct(&[Some(Arc::new(curve)), None]);
+    rig.scope.correct(&[Some(Arc::new(curve)), None, None, None]);
     let frames = rig.capture(s, CAPTURES);
     rig.scope.correct(&Default::default());
     let frames = frames?;
@@ -2867,7 +2867,7 @@ fn bode_from_captures(rig: &mut Rig) -> Check {
     rig.signal(&[&format!("pair 1000 delay={:.0}ns", DELAY * 1e9)])?;
     let mut transfer = bode::Transfer::default();
     for f in rig.capture(base(500e-6), 2 * CAPTURES)? {
-        if let [Some(x), Some(y)] = &f.ch {
+        if let [Some(x), Some(y), ..] = &f.ch {
             transfer.add(x, y, f.dt);
         }
     }
@@ -2891,7 +2891,7 @@ fn bode_by_hand(rig: &mut Rig) -> Check {
     for hz in [1000.0, 2500.0, 4000.0] {
         rig.signal(&[&format!("pair {hz} delay=5000ns")])?;
         for f in rig.capture(base(500e-6), CAPTURES)? {
-            if let [Some(x), Some(y)] = &f.ch
+            if let [Some(x), Some(y), ..] = &f.ch
                 && let Some(p) = bode::tone(x, y, f.dt, None).and_then(|t| steady.push(t))
             {
                 bode::insert(&mut points, p);
@@ -3363,7 +3363,7 @@ impl Follower {
     }
 
     fn run(&mut self, rig: &mut Rig, seconds: f64) -> Result<Stretch, String> {
-        let wanted = Follow { ranges: [true, true], level: true };
+        let wanted = Follow { ranges: [true, true, true, true], level: true };
         let from = Instant::now();
         let mut stretch = Stretch { changes: 0, last: 0.0 };
         rig.scope.push(self.s);

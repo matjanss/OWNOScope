@@ -28,9 +28,11 @@ struct Info {
     settings: Settings,
     view: View,
     triggered: bool,
+    #[serde(deserialize_with = "crate::settings::padded")]
     hw_freq: [Option<f64>; MAX_CHANNELS],
     /// The signal ran off the converter's range. Filtered or averaged samples in the
     /// file may not show that any more.
+    #[serde(deserialize_with = "crate::settings::padded")]
     overload: [bool; MAX_CHANNELS],
     /// When the capture was taken, in seconds since 1970.
     #[serde(default)]

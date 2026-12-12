@@ -77,16 +77,19 @@ impl AutoSet {
         s.hpos = 0.5;
         // Peaks would make the noise of an idle input look larger.
         s.acquire = Acquire::Sample;
-        for ch in &mut s.ch {
+        let channels = s.channels();
+        for (c, ch) in s.ch.iter_mut().enumerate() {
             if ch.coupling == crate::settings::Coupling::GND {
                 ch.coupling = crate::settings::Coupling::DC;
             }
-            // Nothing to look at with both channels off.
-            ch.on |= !current.ch[0].on && !current.ch[1].on;
+            // Nothing to look at with every channel off.
+            ch.on |= c < channels && !current.ch.iter().any(|c| c.on);
         }
         // The trigger must sit on a channel that is on.
-        if !s.ch[s.trigger.source].on {
-            s.trigger.source = 1 - s.trigger.source;
+        if !s.ch[s.trigger.source].on
+            && let Some(on) = s.ch.iter().position(|c| c.on)
+        {
+            s.trigger.source = on;
         }
         let mut auto = AutoSet {
             phase: Phase::Coarse,

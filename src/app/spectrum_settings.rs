@@ -36,6 +36,7 @@ impl OscApp {
     ) {
         use crate::spectrum::{DbUnit, TraceMode};
         let pal = self.ui_pal();
+        let channels = super::controls::channel_options(self.st(), colours);
         let s = &mut self.s;
         let words = [
             tr("Source"),
@@ -50,11 +51,7 @@ impl OscApp {
         let column = ui_kit::column(ui, &words);
         let full = rate / 2.0;
         ui_kit::line(ui, pal, column, tr("Source"), |ui| {
-            let channels = [
-                (0, RichText::new(tr("CH1")).color(colours.ch(0))),
-                (1, RichText::new(tr("CH2")).color(colours.ch(1))),
-            ];
-            let (options, hints) = spectrum_sources(channels, colours, s.math, s.fft_source);
+            let (options, hints) = spectrum_sources(channels.clone(), colours, s.math, s.fft_source);
             ui_kit::segmented_hints(ui, pal, &mut s.fft_source, &options, &hints);
         });
         ui_kit::line(ui, pal, column, tr("Window"), |ui| window_choice(ui, "fftw", &mut s.fft_window));

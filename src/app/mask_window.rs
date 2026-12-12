@@ -26,7 +26,7 @@ impl Default for MaskSetup {
 
 impl MaskSetup {
     pub fn sanitize(&mut self) {
-        self.channel = self.channel.min(1);
+        self.channel = self.channel.min(MAX_CHANNELS - 1);
         let within = |v: f64, usual: f64| if v.is_finite() { v.clamp(0.0, 5.0) } else { usual };
         self.time = within(self.time, 0.2);
         self.level = within(self.level, 0.4);

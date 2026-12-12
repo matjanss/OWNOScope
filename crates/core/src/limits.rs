@@ -209,6 +209,7 @@ impl Settings {
         }
         let (holdoff, width) = (has.holdoff(), has.width());
         let t = &mut self.trigger;
+        t.source = t.source.min(has.channels() - 1);
         t.external &= has.trigger.external;
         t.alternate &= has.trigger.alternate;
         for kind in [&mut t.kind, &mut t.second.kind] {

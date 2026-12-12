@@ -69,7 +69,7 @@ impl OscApp {
         }
         let now = self.s.settings;
         let Some(was) = self.ours.replace(now) else { return };
-        for c in 0..2 {
+        for c in 0..MAX_CHANNELS {
             let (a, b) = (was.ch[c], now.ch[c]);
             if a.volts_per_div != b.volts_per_div || a.offset_div != b.offset_div {
                 self.s.auto_range[c] = false;

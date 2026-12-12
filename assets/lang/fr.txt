@@ -2616,6 +2616,10 @@ With CH1
 Avec CH1
 With CH2
 Avec CH2
+With CH3
+Avec CH3
+With CH4
+Avec CH4
 
 Begins again from zero
 Repart de zéro

@@ -1,6 +1,7 @@
 //! `--capture`: captures taken without the window, for scripts. The captures go to a
 //! file, their readings to standard output, and what happens to standard error.
 
+use crate::settings::MAX_CHANNELS;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -337,7 +338,7 @@ fn as_text(frames: &[Arc<Frame>], analyses: &[Analysis], metrics: &[Metric]) -> 
     for (n, (f, a)) in frames.iter().zip(analyses).enumerate() {
         let triggered = if f.triggered { "triggered" } else { "not triggered" };
         out.push_str(&format!("capture {} at {} UTC, {triggered}\n", n + 1, clock_text(f.time)));
-        for c in 0..2 {
+        for c in 0..MAX_CHANNELS {
             let Some(m) = a.meas[c] else { continue };
             let unit = f.settings.ch[c].unit();
             let readings: Vec<String> = metrics
@@ -361,7 +362,7 @@ fn as_json(frames: &[Arc<Frame>], analyses: &[Analysis], metrics: &[Metric]) -> 
         .iter()
         .zip(analyses)
         .map(|(f, a)| {
-            let channels: Vec<Value> = (0..2)
+            let channels: Vec<Value> = (0..MAX_CHANNELS)
                 .filter_map(|c| {
                     let m = a.meas[c]?;
                     let readings: serde_json::Map<String, Value> =

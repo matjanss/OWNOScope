@@ -83,7 +83,7 @@ impl Job<'_> {
 
     /// Samples `a..b` of a stretch as the screen would show them, in volts.
     fn values(&self, run: &Run, a: usize, b: usize) -> Option<Vec<f32>> {
-        self.channel_values(run, self.q.channel.min(1), a, b)
+        self.channel_values(run, self.q.channel.min(MAX_CHANNELS - 1), a, b)
     }
 
     fn channel_values(&self, run: &Run, c: usize, a: usize, b: usize) -> Option<Vec<f32>> {
@@ -121,7 +121,7 @@ impl Job<'_> {
         if run.capture
             && let Some(f) = self.capture_of(run)
         {
-            if let Some(d) = &f.ch[self.q.channel.min(1)] {
+            if let Some(d) = &f.ch[self.q.channel.min(MAX_CHANNELS - 1)] {
                 let r = f.range(f.settings.t_left(), f.settings.t_right(), d.len());
                 take(&d[r.clone()], r.start as f64 * f.dt);
             }
@@ -139,7 +139,7 @@ impl Job<'_> {
 
     /// The lowest and highest of the signal's two levels anywhere searched.
     fn signal_levels(&mut self, runs: &[Run]) -> Option<Option<(f64, f64)>> {
-        let c = self.q.channel.min(1);
+        let c = self.q.channel.min(MAX_CHANNELS - 1);
         let (mut lo, mut hi) = (f64::MAX, f64::MIN);
         for run in runs {
             let min_swing = analysis::min_swing(&run.made.settings, c);
@@ -224,7 +224,7 @@ impl Job<'_> {
     /// Edges, pulses and runts.
     fn events(&mut self, runs: &[Run], out: &mut Outcome) -> Option<()> {
         let q = self.q;
-        let c = q.channel.min(1);
+        let c = q.channel.min(MAX_CHANNELS - 1);
         let (levels, swing) = if q.auto_levels {
             let Some((lo, hi)) = self.signal_levels(runs)? else { return Some(()) };
             (search::levels_between(q.what, lo, hi), Some(hi - lo))
@@ -262,7 +262,7 @@ impl Job<'_> {
     /// The chosen reading at every capture, and screen by screen where there is none.
     fn readings(&mut self, runs: &[Run], out: &mut Outcome) -> Option<()> {
         let q = self.q;
-        let c = q.channel.min(1);
+        let c = q.channel.min(MAX_CHANNELS - 1);
         let delay = DelaySettings::default();
         let read = |f: &Frame| {
             let (from, to) = (f.settings.t_left(), f.settings.t_right());

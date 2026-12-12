@@ -38,7 +38,7 @@ impl OscApp {
                 cell(ui, width, RichText::new(tr(m.label())).size(11.0).color(pal.ink2));
             }
         });
-        for c in 0..2 {
+        for c in 0..self.st().channels() {
             let on = self.st().ch[c].on;
             self.reading_rows(
                 ui,

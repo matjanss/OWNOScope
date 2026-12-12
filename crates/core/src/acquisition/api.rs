@@ -8,6 +8,7 @@
 //! - The stores are read through `Store::read`; only the capture thread and the
 //!   commands write them.
 
+use crate::settings::MAX_CHANNELS;
 use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -99,7 +100,7 @@ pub enum ConditionChange {
 impl Change {
     pub fn apply(self, s: &mut Settings) {
         match self {
-            Change::Channel(c, change) => change.apply(&mut s.ch[c.min(1)]),
+            Change::Channel(c, change) => change.apply(&mut s.ch[c.min(MAX_CHANNELS - 1)]),
             Change::Timebase(v) => s.time_per_div = v,
             Change::Position(v) => s.hpos = v,
             Change::Trigger(change) => change.apply(&mut s.trigger),

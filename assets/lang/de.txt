@@ -2616,6 +2616,10 @@ With CH1
 Bei CH1
 With CH2
 Bei CH2
+With CH3
+Bei CH3
+With CH4
+Bei CH4
 
 Begins again from zero
 Beginnt wieder bei null

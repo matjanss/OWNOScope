@@ -1,6 +1,7 @@
 //! The jitter window: the timing of one signal's edges over captures, and the parts its
 //! jitter is made of (`jitter_breakdown.rs`).
 
+use crate::settings::MAX_CHANNELS;
 use super::controls::channel_options;
 use super::counter_window::{Counted, VIEW_GATE};
 use super::jitter_breakdown::BreakdownView;
@@ -85,7 +86,7 @@ impl OscApp {
     fn collect_jitter(&mut self) {
         let Some(newest) = self.frame.clone() else { return };
         let v = &mut self.jitter;
-        let c = v.channel.min(1);
+        let c = v.channel.min(MAX_CHANNELS - 1);
         let with = (analysis::comparable(&newest), c, v.slope);
         if v.made_with.as_ref() != Some(&with) {
             v.made_with = Some(with);
@@ -182,7 +183,7 @@ impl OscApp {
                 ui.label(RichText::new(why).color(warning));
             }
             if v.tab == Tab::Breakdown {
-                v.breakdown.body(ui, pal, ui_pal, colours.ch(v.channel.min(1)));
+                v.breakdown.body(ui, pal, ui_pal, colours.ch(v.channel.min(MAX_CHANNELS - 1)));
                 return;
             }
             ui.horizontal(|ui| {
@@ -226,7 +227,7 @@ impl OscApp {
             });
             let values: Vec<f64> = v.jitter.values(v.shown).collect();
             let size = vec2(ui.available_width(), (ui.available_height() - 6.0).max(80.0));
-            let color = colours.ch(v.channel.min(1));
+            let color = colours.ch(v.channel.min(MAX_CHANNELS - 1));
             histogram_chart(ui, pal, size, &values, color, &|v| fmt_si(v, "s"));
         });
         if let Some(text) = save {

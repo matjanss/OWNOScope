@@ -25,20 +25,20 @@ pub(super) fn multi_label(m: MultiOut) -> &'static str {
     }
 }
 
-/// CH1 and CH2 as choices, in their colours.
-pub(super) fn channel_options(settings: &Settings, colours: display::Colours) -> [(usize, RichText); 2] {
-    [0, 1].map(|c| (c, RichText::new(settings.channel_label(c)).color(colours.ch(c))))
+/// The scope's channels as choices, in their colours.
+pub(super) fn channel_options(settings: &Settings, colours: display::Colours) -> Vec<(usize, RichText)> {
+    (0..settings.channels()).map(|c| (c, RichText::new(settings.channel_label(c)).color(colours.ch(c)))).collect()
 }
 
 /// The channels and, while there is one (or it is chosen), the math trace, as sources
 /// of a spectrum; with a hint for each.
 pub(super) fn spectrum_sources(
-    channels: [(usize, RichText); 2],
+    channels: Vec<(usize, RichText)>,
     colours: display::Colours,
     math: MathOp,
     chosen: usize,
 ) -> (Vec<(usize, RichText)>, [&'static str; 3]) {
-    let mut options = Vec::from(channels);
+    let mut options = channels;
     if math != MathOp::Off || chosen == MATH_CURSOR {
         options.push((MATH_CURSOR, RichText::new(tr("Math")).color(colours.math())));
     }
