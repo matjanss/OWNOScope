@@ -17,8 +17,8 @@ decoded log and the trigger hunt). The interface was tidied in runs 68 to 72. Th
 pre-alpha for other scopes over the LAN (runs 73 and 74) is out, runs 75 and 76 corrected
 the drivers from the testers' logs, run 77 made lists and controls go by the scope, and
 runs 78 and 79 (more than two channels) went out in 0.6.5. **Next are runs 80 and 81, the
-first in the list** (user, 2026-12-12): the Siglent SDS1104X-E tried live over the
-internet, then deep records and finer converters; both right below. Then further makes.
+first in the list** (user, 2026-12-12): a new driver for the Siglent SDS1104X-E,
+written from a survey over the internet, then deep records and finer converters; both right below. Then further makes.
 The Backlog's other items can go between them; the user picks.
 
 **Discuss a run's items with the user before starting it** (user, 2026-12-04): "do the
