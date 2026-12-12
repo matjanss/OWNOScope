@@ -165,6 +165,17 @@ def run_level(host, port, level):
             print("%-20s skipped (silent before)" % cmd); continue
         sc.note("p.%s %s %s" % (r["page"], r["chapter"], r["risk"]))
         try:
+            if r["risk"] == "set-change":
+                q = cmd.split(" ")[0] + "?"
+                a0, _, _ = sc.ask(q)
+                sc.ask(cmd)
+                a1, d1, _ = sc.ask(q)
+                time.sleep(1)
+                a2, d2, _ = sc.ask(q)
+                sc.ask(a0.decode().strip())
+                a3, d3, _ = sc.ask(q)
+                print("%-20s was %-28r now %-28r (%.3f s) later %-28r back %s" % (cmd, a0.strip(), a1.strip(), d1, a2.strip(), "SAME" if a3 == a0 else repr(a3)))
+                continue
             if r["risk"] == "set-same":
                 a1, dt1, _ = sc.ask(cmd)
                 setc = a1.decode().strip()

@@ -152,6 +152,26 @@ logged. A command without an answer is not repeated.
       changes the scope while the survey runs (CH3 and CH4 went from off to on, the trigger
       levels of CH2 to CH4 from 0.478 V to 0): comparisons of one run against another mean
       nothing, only read, set, read again
+- [x] **Level 4 (2026-12-13): 21 settings changed, read at once, read after 1 s, put back**
+      (rows of `table.tsv`; the user says nobody works the scope: it stayed unchanged for
+      90 s of watching). Every change was in the answer at once (7 to 9 ms for most; `MSIZ`
+      115 ms, `CPL` 99, `TRA` 173, `VDIV` 80 to 169, `INVS` 60, `TDIV` 71, `TRCP` 38 ms) and
+      the same a second later: nothing needs a wait to settle, but the first read can take
+      that long. Rounding: `OFST` on CH3 at 10 V/div: 0.5 V → 0.6 V, 0.1234 V → 0.2 V
+      (a step of vdiv/50 = 0.2 V); `VDIV` 1.5 V and 2 V taken as sent (CH2 sits at 0.97 V:
+      the volts/div is continuous, not 1-2-5); `TRDL` −1 ms and 0 taken; `TRLV` of CH3 at
+      10 V/div: 0.048 V (×10 for the probe) → 0.40 V (a step of vdiv/25 at the tip)
+      - **A trigger setting of a channel makes that channel the trigger source**:
+        `C3:TRLV 4.80E-02V` turned `TRSE?` into `…SR,C3…`, and `C2:TRCP DC` did the same in
+        level 3. **`Cn:TRLV?` answers the level of the present source whatever `n` is** (all
+        four read 0.40 together), each channel keeps its own level. That explains the odd
+        readings of levels 1 and 3. Put back with `TRSE EDGE,SR,C1,HT,OFF`
+      - A channel's other settings (`ATTN`, `CPL`, `OFST`, `SKEW`, `VDIV`) seem to switch
+        a channel on: CH3 and CH4 were off at level 1 and on at level 3 after the sets
+        (`TRA` readbacks 44 to 98 ms): to be tried alone. Put back with `C3:TRA OFF`
+      - Averaging mode ACQW → SAMPLING and back taken at once; `AVGA` 4 and 16 taken
+      - Put back: everything except CH3's trigger level (was 0.48 V at the tip, now 0.40,
+        one step of that range; CH3 is unused)
 - [ ] **Levels** (each ends with the scope still answering and the state as it was):
       0. identity, `*OPC?`, the communication header
       1. every query of the table that only reads, in the manual's order: the whole present
