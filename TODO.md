@@ -117,6 +117,31 @@ logged. A command without an answer is not repeated.
       only after reading it), the answers of `*IDN?`, `*OPC?` (the manual says it holds the
       interface until done: tried once, at rest, nothing pending), one read of each of the
       simplest settings
+- [x] **Command table first version** (`tools/survey/table.tsv`, 93 rows: level, command,
+      page of the guide, chapter, risk, the manual's answer, note), written from pages 20 to
+      50, 108 to 121, 163 to 195 and 246 to 256 (common, comm_header, acquire, autoset,
+      channel, measure PAVA/CYMT, status, system, timebase, trigger, waveform). Only
+      level 0 to 2 (reads) are filled; settings (levels 3 to 6) still to be written
+- [~] **Findings of levels 0 to 2 (2026-12-13, read-only, all in 8 to 20 ms)**
+      - Short-form queries all answered. Long forms `TIME_DIV?`, `C1:VOLT_DIV?`,
+        `ACQUIRE_WAY?`, `TRIG_MODE?`, `SAMPLE_RATE?`, `MEMORY_SIZE?` also answered, with
+        the short header in the answer (`TDIV 5.00E-04S`)
+      - **Silent (no answer in 5 s, scope fine afterwards): `COMM_HEADER?`, `FORMat:DATA?`,
+        `:TIMebase:DELay?`, `SANU?` without a channel** (`SANU? C1` answers `SANU 7.00E+05pts`).
+        All four are the guide's colon or long forms; the scope lost nothing by them
+      - Answers match the guide's formats (E-notation with unit, `C1:ATTN 10`); `EMOD?`
+        answers `EMOD: AutoSetup,ON;…` (a colon after the header, the guide has none);
+        `TRIG_SELECT?` answers `TRSE EDGE,SR,C1,HT,OFF` (no `HV`); `WFSU?` `WFSU SP,1,NP,0,FP,0`
+        (the guide says SP 0 after power on); trigger level and level 2 read 0.478 V on all
+        four channels and `EX:TRLV?` too; `TRPA?` takes 143 ms, `AVGA?` once 332 ms
+      - State seen: CH1 and CH2 on, CH3 and CH4 off, 700K, 100 MSa/s, 500 µs/div, TRDL 1 ms,
+        auto trigger. **`ACQW?` was `SAMPLING` in the first run and `AVERAGE,16` ten minutes
+        later: someone (the owner) uses the scope meanwhile, so settings are read again
+        before they are compared**
+      - Waveform `C1:WF? DAT2`: `C1:WF DAT2,#9000700000` + 700000 bytes + `\n\n` (700024
+        in all, 0.27 s over the internet). Signed bytes, V = code*vdiv/25 − ofst fits the
+        scope's own `PAVA?` (code −7 → 0.00 V, 71 → 3.12 V), 100000 samples per period at
+        100 MSa/s = 1 kHz: the probe is on the calibration output
 - [ ] **Levels** (each ends with the scope still answering and the state as it was):
       0. identity, `*OPC?`, the communication header
       1. every query of the table that only reads, in the manual's order: the whole present

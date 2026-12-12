@@ -6,6 +6,11 @@ flight; a command without an answer is never repeated; at the first silence the
 script stops. Logs go to tools/survey/logs/ (not committed: address, serial number).
 
   survey.py HOST[:PORT] ask 'CMD' [...]   send each command (queries wait for an answer)
+  survey.py HOST[:PORT] level N           run the commands of level N from table.tsv (read-only levels)
+
+table.tsv is the command table (page of the manual, risk, the manual's answer). A silence
+is logged and marked in state.json; after it the script waits 60 s and asks *IDN? on a
+new connection; if that is not answered it stops until the scope is power-cycled.
 """
 import socket, sys, time, os, json
 
@@ -77,7 +82,7 @@ class Scope:
     def ask(self, cmd, timeout=TIMEOUT):
         t = time.time()
         self.send(cmd)
-        if not cmd.rstrip().endswith("?"):
+        if "?" not in cmd:
             time.sleep(PAUSE)
             return None
         a = self.read(timeout)
@@ -86,6 +91,97 @@ class Scope:
         stray = self.listen()
         time.sleep(PAUSE)
         return a, dt, stray
+
+
+    def block(self, cmd, timeout=30.0):
+        """Send a query whose answer is `<head>#<n><length digits><bytes>` and read it whole."""
+        t = time.time()
+        self.send(cmd)
+        buf = b""
+        end = time.time() + timeout
+        need = None
+        while True:
+            left = end - time.time()
+            if left <= 0:
+                self._log("RX(partial)", buf)
+                raise Silence("block not complete in %.0f s (got %d bytes)" % (timeout, len(buf)))
+            self.s.settimeout(left)
+            try:
+                chunk = self.s.recv(1 << 20)
+            except socket.timeout:
+                continue
+            if not chunk:
+                raise Silence("connection closed")
+            buf += chunk
+            if need is None:
+                i = buf.find(b"#")
+                if i >= 0 and len(buf) > i + 1:
+                    n = int(buf[i + 1:i + 2])
+                    if len(buf) >= i + 2 + n:
+                        need = i + 2 + n + int(buf[i + 2:i + 2 + n])
+            if need is not None and len(buf) >= need:
+                break
+        dt = time.time() - t
+        extra = self.listen(0.5)
+        buf += extra
+        name = os.path.join(LOGDIR, time.strftime("wave-%Y%m%d-%H%M%S.bin"))
+        open(name, "wb").write(buf)
+        self._log("RX(block)", buf[:60] + b" ... " + buf[-8:])
+        self.note("block %d bytes in %.3f s, saved %s" % (len(buf), dt, name))
+        time.sleep(PAUSE)
+        return buf, dt
+
+
+def load_table():
+    rows = []
+    for line in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "table.tsv")):
+        if line.startswith("#") or not line.strip():
+            continue
+        f = line.rstrip("\n").split("\t")
+        rows.append(dict(level=int(f[0]), cmd=f[1], page=f[2], chapter=f[3], risk=f[4], expect=f[5], note=f[6] if len(f) > 6 else ""))
+    return rows
+
+
+STATE = os.path.join(LOGDIR, "state.json")
+
+
+def alive(host, port):
+    try:
+        sc = Scope(host, port)
+        a = sc.ask("*IDN?")
+        sc.s.close()
+        return bool(a and a[0].startswith(b"Siglent"))
+    except Exception:
+        return False
+
+
+def run_level(host, port, level):
+    rows = [r for r in load_table() if r["level"] == level]
+    state = json.load(open(STATE)) if os.path.exists(STATE) else {}
+    sc = Scope(host, port)
+    for r in rows:
+        cmd = r["cmd"]
+        if state.get(cmd) == "silent":
+            print("%-20s skipped (silent before)" % cmd); continue
+        sc.note("p.%s %s %s" % (r["page"], r["chapter"], r["risk"]))
+        try:
+            if "WF?" in cmd:
+                buf, dt = sc.block(cmd)
+                print("%-20s block %d bytes %.2f s head %r" % (cmd, len(buf), dt, buf[:24]))
+                continue
+            a, dt, stray = sc.ask(cmd)
+            print("%-20s %-48r %.3f s%s" % (cmd, a, dt, "  STRAY %r" % stray if stray else ""))
+        except Silence as e:
+            print("%-20s SILENCE: %s" % (cmd, e))
+            state[cmd] = "silent"
+            json.dump(state, open(STATE, "w"), indent=1)
+            sc.note("silence on %s: %s; waiting 60 s" % (cmd, e))
+            try: sc.s.close()
+            except Exception: pass
+            time.sleep(60)
+            if not alive(host, port):
+                print("scope does not answer *IDN?: stop; ask the owner to power-cycle"); sys.exit(1)
+            sc = Scope(host, port)
 
 
 def main():
@@ -105,6 +201,9 @@ def main():
             else:
                 a, dt, stray = r
                 print("%-24s %r  %.3f s%s" % (cmd, a, dt, "  STRAY %r" % stray if stray else ""))
+    elif mode == "level":
+        sc.s.close()
+        run_level(host, int(port or 5025), int(sys.argv[3]))
     else:
         print(__doc__); sys.exit(2)
 

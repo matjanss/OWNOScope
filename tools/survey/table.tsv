@@ -1,0 +1,94 @@
+# level	command	page	chapter	risk	manual's answer	note
+0	*IDN?	21	common	read	Siglent Technologies,<model>,<serial>,<firmware>	manual example fw 7.6.1.15
+0	*OPC?	22	common	read	*OPC 1 (manual) ; interface held until done	
+0	CHDR?	24	comm_header	read	CHDR <SHORT|LONG|OFF>	manual's long query COMM_HEADER? got no answer (session 0)
+1	FORMat:DATA?	25	comm_header	read	FORM:DATA CUSTOM,<digit> (manual) 	affects MEASURE answers only
+1	ACQW?	30	acquire	read	ACQUIRE_WAY <mode>[,<time>]	
+1	AVGA?	32	acquire	read	AVERAGE_ACQUIRE <time>	
+1	MSIZ?	33	acquire	read	MEMORY_SIZE <size>	7K..7M / 14K..14M
+1	SAST?	34	acquire	read	SAST <status> e.g. Trig'd	
+1	SARA?	35	acquire	read	SARA 5.00E+05Sa/s	
+1	SANU? C1	36	acquire	read	SANU 7.00E+05pts	the guide's waveform example writes SANU? C1; the acquire page SANU?
+1	SANU?	36	acquire	read	SANU 7.00E+05pts	
+1	SXSA?	37	acquire	read	SINXX_SAMPLE <ON|OFF>	
+1	XYDS?	38	acquire	read	XY_DISPLAY <ON|OFF>	
+1	C1:ATTN?	42	channel	read	C1:ATTENUATION <n>	
+1	C1:CPL?	44	channel	read	C1:COUPLING <A1M|A50|D1M|D50|GND>	
+1	C1:OFST?	45	channel	read	C1:OFFSET <E-notation>V	
+1	C1:SKEW?	46	channel	read	C1:SKEW 9.99E-08S	
+1	C1:TRA?	47	channel	read	C1:TRACE <ON|OFF>	
+1	C1:UNIT?	48	channel	read	C1:UNIT <V|A>	
+1	C1:VDIV?	49	channel	read	C1:VOLT_DIV <E-notation>V	
+1	C1:INVS?	50	channel	read	C1:INVERTSET <ON|OFF>	
+1	C2:ATTN?	42	channel	read	C2:ATTENUATION <n>	
+1	C2:CPL?	44	channel	read	C2:COUPLING <A1M|A50|D1M|D50|GND>	
+1	C2:OFST?	45	channel	read	C2:OFFSET <E-notation>V	
+1	C2:SKEW?	46	channel	read	C2:SKEW 9.99E-08S	
+1	C2:TRA?	47	channel	read	C2:TRACE <ON|OFF>	
+1	C2:UNIT?	48	channel	read	C2:UNIT <V|A>	
+1	C2:VDIV?	49	channel	read	C2:VOLT_DIV <E-notation>V	
+1	C2:INVS?	50	channel	read	C2:INVERTSET <ON|OFF>	
+1	C3:ATTN?	42	channel	read	C3:ATTENUATION <n>	
+1	C3:CPL?	44	channel	read	C3:COUPLING <A1M|A50|D1M|D50|GND>	
+1	C3:OFST?	45	channel	read	C3:OFFSET <E-notation>V	
+1	C3:SKEW?	46	channel	read	C3:SKEW 9.99E-08S	
+1	C3:TRA?	47	channel	read	C3:TRACE <ON|OFF>	
+1	C3:UNIT?	48	channel	read	C3:UNIT <V|A>	
+1	C3:VDIV?	49	channel	read	C3:VOLT_DIV <E-notation>V	
+1	C3:INVS?	50	channel	read	C3:INVERTSET <ON|OFF>	
+1	C4:ATTN?	42	channel	read	C4:ATTENUATION <n>	
+1	C4:CPL?	44	channel	read	C4:COUPLING <A1M|A50|D1M|D50|GND>	
+1	C4:OFST?	45	channel	read	C4:OFFSET <E-notation>V	
+1	C4:SKEW?	46	channel	read	C4:SKEW 9.99E-08S	
+1	C4:TRA?	47	channel	read	C4:TRACE <ON|OFF>	
+1	C4:UNIT?	48	channel	read	C4:UNIT <V|A>	
+1	C4:VDIV?	49	channel	read	C4:VOLT_DIV <E-notation>V	
+1	C4:INVS?	50	channel	read	C4:INVERTSET <ON|OFF>	
+1	BWL?	43	channel	read	BANDWIDTH_LIMIT C1,OFF,C2,OFF,...	
+1	TDIV?	173	timebase	read	TIME_DIV <E-notation>S	
+1	TRDL?	174	timebase	read	TRIG_DELAY <E-notation> s	sign unknown (TRDL vs :TIMebase:DELay)
+1	:TIMebase:DELay?	176	timebase	read	<value> (no header in the manual)	
+1	HMAG?	178	timebase	read	HOR_MAGNIFY <value>	zoom window
+1	HPOS?	180	timebase	read	HOR_POSITION <value>	zoom window
+1	TRMD?	187	trigger	read	TRIG_MODE <AUTO|NORM|SINGLE>	
+1	TRSE?	190	trigger	read	TRIG_SELECT <type>,SR,<src>,HT,<ht>,HV,<hv>	
+1	C1:TRCP?	184	trigger	read	C1:TRIG_COUPLING <AC|DC|HFREJ|LFREJ>	
+1	C1:TRLV?	185	trigger	read	C1:TRIG_LEVEL <E-notation>V	
+1	C1:TRLV2?	186	trigger	read	C1:TRIG_LEVEL2 <E-notation>V	only meaningful for slope/runt
+1	C1:TRSL?	194	trigger	read	C1:TRIG_SLOPE <NEG|POS|WINDOW>	
+1	C2:TRCP?	184	trigger	read	C2:TRIG_COUPLING <AC|DC|HFREJ|LFREJ>	
+1	C2:TRLV?	185	trigger	read	C2:TRIG_LEVEL <E-notation>V	
+1	C2:TRLV2?	186	trigger	read	C2:TRIG_LEVEL2 <E-notation>V	only meaningful for slope/runt
+1	C2:TRSL?	194	trigger	read	C2:TRIG_SLOPE <NEG|POS|WINDOW>	
+1	C3:TRCP?	184	trigger	read	C3:TRIG_COUPLING <AC|DC|HFREJ|LFREJ>	
+1	C3:TRLV?	185	trigger	read	C3:TRIG_LEVEL <E-notation>V	
+1	C3:TRLV2?	186	trigger	read	C3:TRIG_LEVEL2 <E-notation>V	only meaningful for slope/runt
+1	C3:TRSL?	194	trigger	read	C3:TRIG_SLOPE <NEG|POS|WINDOW>	
+1	C4:TRCP?	184	trigger	read	C4:TRIG_COUPLING <AC|DC|HFREJ|LFREJ>	
+1	C4:TRLV?	185	trigger	read	C4:TRIG_LEVEL <E-notation>V	
+1	C4:TRLV2?	186	trigger	read	C4:TRIG_LEVEL2 <E-notation>V	only meaningful for slope/runt
+1	C4:TRSL?	194	trigger	read	C4:TRIG_SLOPE <NEG|POS|WINDOW>	
+1	EX:TRLV?	185	trigger	read	EX:TRIG_LEVEL ..	manual lists EX as a source; SDS1104X-E may have none: expect silence?
+1	TRPA?	188	trigger	read	TRIG_PATTERN C1,X,...,STATE,AND	pattern trigger only
+1	TRWI?	195	trigger	read	TRIG_WINDOW <value>	relative window trigger only
+1	WFSU?	255	waveform	read	WAVEFORM_SETUP SP,0,NP,0,FP,0	
+1	INR?	28	status	read	INR <0..65535>	reads and CLEARS the register (state change, harmless)
+1	BUZZ?	168	system	read	BUZZER <ON|OFF>	
+1	SCSV?	170	system	read	SCREEN_SAVE <time>	
+1	EMOD?	171	system	read	AutoSetup,ON;Measure,ON;Cursors,ON;	
+1	CYMT?	109	measure	read	CYMT <E-notation>Hz	needs a signal; returns 10Hz below 10 Hz
+1	CYMT_HW?	111	measure	read	CYMT <value with unit>	
+1	TIME_DIV?	173	timebase	read	long-form query: answered?	the manual calls the long form equal to the short one
+1	C1:VOLT_DIV?	49	channel	read	long-form query: answered?	the manual calls the long form equal to the short one
+1	ACQUIRE_WAY?	30	acquire	read	long-form query: answered?	the manual calls the long form equal to the short one
+1	TRIG_MODE?	187	trigger	read	long-form query: answered?	the manual calls the long form equal to the short one
+1	SAMPLE_RATE?	35	acquire	read	long-form query: answered?	the manual calls the long form equal to the short one
+1	MEMORY_SIZE?	33	acquire	read	long-form query: answered?	the manual calls the long form equal to the short one
+2	C1:VDIV?	49	channel	read		for scaling
+2	C1:OFST?	45	channel	read		for scaling
+2	TDIV?	173	timebase	read		
+2	SARA?	35	acquire	read		
+2	SANU?	36	acquire	read		
+2	MSIZ?	33	acquire	read		level 2 refuses a depth above 1.4M
+2	C1:PAVA? ALL	118	measure	read	C1:PAVA MAX,..V,MIN,..	scope's own reference for the signal
+2	C1:WF? DAT2	247	waveform	read	C1:WF DAT2,#9<9 digits><bytes>\n\n	binary; 0A 0A ends; manual says samples are signed 8 bit, V = code*vdiv/25 - ofst
