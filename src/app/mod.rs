@@ -4969,12 +4969,12 @@ mod tests {
         assert_eq!(eframe::get_value::<Saved>(&store, "k").unwrap().settings.ch[1].probe, 20.0);
         eframe::set_value(&mut store, "k", &s);
         // As the version before stored them.
-        let old = store.0["k"].replace("tdiv:1e-8,", "tdiv_idx:12,");
-        assert!(old.contains("tdiv_idx:12"), "{old}");
+        let old = store.0["k"].replace("tdiv:1e-8,", "tdiv_idx:12,").replace("volts_per_div:1.0,", "vdiv_idx:8,");
+        assert!(old.contains("tdiv_idx:12") && old.contains("vdiv_idx:8"), "{old}");
         store.0.insert("k".into(), old);
         let mut back: Saved = eframe::get_value(&store, "k").unwrap();
         back.tidy();
-        assert_eq!(back.settings.tdiv(), 200e-6);
+        assert_eq!((back.settings.tdiv(), back.settings.ch[0].volts_per_div), (200e-6, 2.0));
     }
 
     #[test]
