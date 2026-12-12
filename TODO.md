@@ -19,7 +19,8 @@ pre-alpha of runs 73 and 74 is out; runs 75 and 76 corrected the drivers from th
 testers' logs, and run 77 made lists and controls go by the scope: 0.6.5 waits to be
 published). **Next are runs 78 and 79, done together** (user, 2026-12-12): at most four
 channels (the digital ones of an MSO left out), CH3 and CH4 off at the start, the mock
-SCPI scope and the demo with four. Then further makes and run 80.
+SCPI scope and the demo with four. **Next is run 80** (user, 2026-12-12): the Siglent
+SDS1000X-E tried live over the internet, below. Then further makes and run 81.
 The Backlog's other items can go between them; the user picks.
 
 **Discuss a run's items with the user before starting it** (user, 2026-12-04): "do the
@@ -164,7 +165,7 @@ Behind the same shared driver, only with a report from an owner:
 Each with: recorded answers as tests, its auto set quirks, a development release for its
 owner, and a line in `docs/about.md` saying who tried what.
 
-### The rest of phase 7: runs 78 to 80
+### The rest of phase 7: runs 78 to 81
 The interface and the core adapting to what a scope has.
 
 #### Runs 78 and 79: more than two channels
@@ -177,7 +178,31 @@ below.
       CH3 and CH4
 - [ ] CH3 and CH4 on a real scope (Siglent, Rigol, Hameg): nothing of them tried
 
-#### Run 80: deep records and finer converters
+#### Run 80: the Siglent SDS1104X-E, tried live (user, 2026-12-12)
+A friend of the user owns one and will forward its port 5025 over the internet. The plan to
+show the owner is [SDS1104X-E-remote-test-plan.md](SDS1104X-E-remote-test-plan.md); its
+steps are the items. Needs the owner's address, a probe on the compensation output, and the
+owner able to switch the scope off and on. Raw socket (`scpi:tcp:`): VXI-11 does not cross a
+plain port forward. No `CAL`, `*RST`, firmware, network or storage commands; a command
+without an answer is not repeated (stalls: "What the Siglent logs show" in CLAUDE.md).
+- [ ] Owner prepared (forward limited to the user's address, or a VPN; socket server on;
+      nothing else using the scope); `*IDN?` answers from here
+- [ ] Connect, read the state and a CH1 waveform with nothing changed (`--probe`, with
+      `--scpi-log`); scale, frequency and sample count against the probe signal
+- [ ] Settings one at a time with read-back: channels, volts, offset, coupling, probe,
+      invert, timebase, memory depth, trigger source, slope, mode, level
+- [ ] Captures and triggers: run, stop, single, auto, normal, force (`TRMD AUTO`, `STOP`);
+      triggered captures with the level on the screen; **the sign of `TRDL` and
+      `:TIMebase:DELay`** (`see_delay`; needs a look at the screen from the owner)
+- [ ] The program on it: auto set, window, measurements, a stretch of continuous captures
+      with the delay of the internet (timeouts)
+- [ ] CH2 to CH4, a probe moved from one to the next: the first real test of four channels
+- [ ] Put the settings back; clean the log (address, serial number), show the owner, add it
+      to `tests/data/scopes/` with a line in its README, and a fake test from it
+- [ ] Fix what it shows in `siglent_old.rs`; update CLAUDE.md ("What the Siglent logs show"),
+      `docs/about.md`, TESTPLAN.md. Whether the plan file stays in the repository: decide then
+
+#### Run 81: deep records and finer converters
 - [ ] Fetching more than a screen's worth, where wanted, and how long it may take
       Rigol DS1000Z (run 76; none of it tried by us): only after `:STOP`, in
       `:WAVeform:MODE RAW`, whose preamble may still say 0 points just after the stop;
