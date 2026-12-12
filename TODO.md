@@ -198,6 +198,29 @@ logged. A command without an answer is not repeated.
         `Arm` (is the end of the record real data? not shown yet)
       - Not yet: CH2 to CH4 and the roll question (level 7), the delay's sign and the trigger
         level against the edge's place (level 6, needs the owner at the screen)
+- [x] **Level 6 (2026-12-13): trigger, without anyone at the screen** (`survey.py HOST level6`;
+      all put back). The 1 kHz square is 100000 samples a period at 100 MSa/s, the record
+      700000 samples = 14 divisions, so the edge's place is known modulo 100000
+      - **Delay's sign**: with the level at 1.5 V the first rising edge stood at sample
+        350000 (mod: 50000) for `TRDL 0`, 75000 mod for `TRDL 250US`, 25000 for `-250US`,
+        60000 for `100US`: only a slope of +1 fits all four, **the trigger edge is at sample
+        350000 + TRDL × sample rate**, to the right of the centre for a positive `TRDL`.
+        The guide says the opposite ("the time from the trigger event to the horizontal
+        centre"); with a periodic signal it cannot be told from the left by whole periods,
+        so the owner's look at a non-periodic edge on the screen is still welcome but only
+        to confirm. `:TIMebase:DELay?` stays silent (tried once, level 1)
+      - **Level against the edge**: with the trigger level at the tip 0.5 to 3.0 V (sent
+        divided by the probe factor) the fixed 50 % crossing of the record moved from sample
+        +25 to −130 against the centre: the trigger sample is the sample where the level is
+        crossed, within a few samples (the three captures of a level differ by up to 10)
+      - **Hold-off**: `TRSE EDGE,SR,C1,HT,TI,HV,<t>` is accepted and answered as
+        `…HV,1.50E-03s` (a lower-case `s`, other answers have `S`); 1 µs, 1.5 ms, 50 ms and
+        1.5 s as sent; 3 s is clamped to 1.5 s (the manual's range 80 ns to 1.5 s); with 1.5 ms
+        or 1.5 s `SAST?` said **`Ready`** (a fourth state besides `Trig'd`, `Stop`, `Arm`)
+      - **Captures a second** by fetching as fast as possible, auto trigger: 15.3/s at 7K
+        (65 ms per fetch, a 7 KB block alone took 30 ms), 13.6/s at 70K; every fetch differed
+        from the one before (noise), so each is a new capture
+      - No force command in the table; `TRMD AUTO` is the way
 - [ ] **Levels** (each ends with the scope still answering and the state as it was):
       0. identity, `*OPC?`, the communication header
       1. every query of the table that only reads, in the manual's order: the whole present

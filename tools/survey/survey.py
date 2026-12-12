@@ -93,7 +93,7 @@ class Scope:
         return a, dt, stray
 
 
-    def block(self, cmd, timeout=30.0):
+    def block(self, cmd, timeout=30.0, fast=False):
         """Send a query whose answer is `<head>#<n><length digits><bytes>` and read it whole."""
         t = time.time()
         self.send(cmd)
@@ -122,13 +122,15 @@ class Scope:
             if need is not None and len(buf) >= need:
                 break
         dt = time.time() - t
-        extra = self.listen(0.5)
+        extra = self.listen(0.05 if fast else 0.5)
         buf += extra
         name = os.path.join(LOGDIR, time.strftime("wave-%Y%m%d-%H%M%S.bin"))
-        open(name, "wb").write(buf)
+        if not fast:
+            open(name, "wb").write(buf)
         self._log("RX(block)", buf[:60] + b" ... " + buf[-8:])
-        self.note("block %d bytes in %.3f s, saved %s" % (len(buf), dt, name))
-        time.sleep(PAUSE)
+        self.note("block %d bytes in %.3f s" % (len(buf), dt))
+        if not fast:
+            time.sleep(PAUSE)
         return buf, dt
 
 
@@ -287,6 +289,71 @@ def level5(host, port):
         print("  now", {c: Q(c) for c in ["ACQW?", "AVGA?", "MSIZ?", "TDIV?", "TRDL?", "TRMD?", "WFSU?"]})
 
 
+def level6(host, port):
+    """Trigger: delay's sign and level against the edge's place in the samples, holdoff, capture rate."""
+    sc = Scope(host, port)
+
+    def Q(c):
+        a, dt, _ = sc.ask(c)
+        return a.decode().strip()
+
+    def edges(s, rising=True):
+        mid = (max(s) + min(s)) / 2
+        out = []
+        for k in range(1, len(s)):
+            if rising and s[k - 1] < mid <= s[k] or (not rising and s[k - 1] >= mid > s[k]):
+                out.append(k)
+        return out
+
+    start = {c: Q(c) for c in ["ACQW?", "TRDL?", "TRMD?", "TRSE?", "C1:TRLV?", "C1:TRSL?", "MSIZ?", "TDIV?", "C1:ATTN?"]}
+    print("start", start)
+    try:
+        sc.ask("ACQW SAMPLING"); sc.ask("TRMD AUTO"); sc.ask("TRSE EDGE,SR,C1,HT,OFF"); sc.ask("C1:TRSL POS")
+        print("A. delay sign: a rising edge of the 1 kHz square (100000 samples a period), centre = sample 350000")
+        sc.ask("C1:TRLV 1.50E-01V")
+        for d in ["0S", "250US", "-250US", "100US"]:
+            sc.ask("TRDL " + d); time.sleep(0.5)
+            r = Q("TRDL?")
+            res = []
+            for k in range(3):
+                s, dt, n = (lambda b: (samples(b[0]), b[1], len(b[0])))(sc.block("C1:WF? DAT2"))
+                e = edges(s)
+                res.append("%d (mod 100000 = %d)" % (e[0], e[0] % 100000) if e else "no edge")
+            print("  TRDL %-7s read %-20s first rising edge at sample: %s" % (d, r, "; ".join(res)))
+        print("B. level against the edge (TRDL 0, level at the tip in volts, sent /10; signal 0 to 3.1 V)")
+        sc.ask("TRDL 0S")
+        for v in [0.5, 1.0, 1.5, 2.0, 2.5, 3.0]:
+            sc.ask("C1:TRLV %.3EV" % (v / 10)); time.sleep(0.5)
+            r = Q("C1:TRLV?"); res = []
+            for k in range(3):
+                b = sc.block("C1:WF? DAT2"); s = samples(b[0]); e = edges(s)
+                res.append(str(e[0] % 100000) if e else "no edge")
+            print("  level %.1f V read %-22s edge mod period: %s" % (v, r, ", ".join(res)))
+        print("C. hold-off as TRSE HT,TI,HV (manual range 80 ns to 1.5 s)")
+        for h in ["1US", "1.5MS", "50MS", "1.5S", "3S"]:
+            sc.ask("TRSE EDGE,SR,C1,HT,TI,HV," + h); time.sleep(0.3)
+            print("  %-6s -> %s   SAST %s" % (h, Q("TRSE?"), Q("SAST?")))
+        sc.ask("TRSE EDGE,SR,C1,HT,OFF"); print("  off ->", Q("TRSE?"))
+        print("D. captures a second at 7K and 70K, running (a capture is new if its samples differ)")
+        for m in ["7K", "70K"]:
+            sc.ask("MSIZ " + m); time.sleep(0.5)
+            prev = None; new = 0; n = 0; t0 = time.time()
+            while time.time() - t0 < 8:
+                b = sc.block("C1:WF? DAT2", fast=True)[0]; n += 1
+                if b != prev: new += 1
+                prev = b
+            el = time.time() - t0
+            print("  MSIZ %-4s %d fetches in %.1f s (%.1f/s), %d differ from the one before" % (m, n, el, n / el, new))
+    finally:
+        print("restore")
+        for c in [start["MSIZ?"], start["TDIV?"], start["TRDL?"], "TRSE EDGE,SR,C1,HT,OFF", start["C1:TRSL?"], start["ACQW?"], start["TRMD?"]]:
+            try: sc.ask(c)
+            except Exception as e: print("  restore failed", c, e)
+        a = float(start["C1:TRLV?"].split()[1].rstrip("V")) / float(start["C1:ATTN?"].split()[1])
+        sc.ask("C1:TRLV %.3EV" % a)
+        print("  now", {c: Q(c) for c in ["ACQW?", "TRDL?", "TRMD?", "TRSE?", "C1:TRLV?", "C1:TRSL?", "MSIZ?", "TDIV?"]})
+
+
 def main():
     if len(sys.argv) < 3:
         print(__doc__); sys.exit(2)
@@ -304,6 +371,11 @@ def main():
             else:
                 a, dt, stray = r
                 print("%-24s %r  %.3f s%s" % (cmd, a, dt, "  STRAY %r" % stray if stray else ""))
+    elif mode == "level6":
+        try:
+            level6(host, int(port or 5025))
+        except Silence as e:
+            print("SILENCE:", e); time.sleep(60); print("alive:", alive(host, int(port or 5025)))
     elif mode == "level5":
         try:
             level5(host, int(port or 5025))
