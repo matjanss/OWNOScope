@@ -188,6 +188,11 @@ workspace's root (`vds1022::blocks::data`).
   without gaps for it up to 100 kS/s and triggers in the program
   (`Command::Scrollback`: only the window switches it on); `counter.rs`,
   `correction.rs` frequency counter, probe correction
+- `limits.rs` what the settings may be on the scope that is open: `Settings::limits`, its
+  `Capabilities` (the VDS1022's until one was opened), `fit` (the nearest it has),
+  `step_volts`, `step_time`. Since run 77 `volts_per_div` (at the input) and
+  `time_per_div` are numbers: no list of the VDS1022's outside its driver, old files and
+  tests; greying and hiding in the window go by `st().limits`
 - `declog.rs` the decoded log: one channel read without gaps (`Live::add` feeds it in
   `acquisition/live.rs`, as it feeds the charge count; `Shared::declog_on` makes the
   engine read without gaps even with the scrollback off), cut into characters and

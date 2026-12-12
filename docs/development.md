@@ -127,7 +127,23 @@ bits and the edge trigger. Optional groups say what else it has:
   the samples itself as it does for the VDS1022's edge trigger;
 - the video channels, the external input and alternate triggering;
 - holdoff and width ranges, and how far a level reaches;
-- peak detect, roll mode (below a rate), streaming (up to a rate) and the counter.
+- peak detect, roll mode (below a rate), streaming (up to a rate) and the counter;
+- calibration, firmware from a file and the multi port.
+
+`time_per_div` are the timebases offered, and `on_screen` the samples of a capture over the
+screen's ten divisions: with the highest rate they give the rate of each timebase.
+
+**How the program goes by them.** `Settings` (core) hold volts and seconds per division as
+numbers, not places in a list, and carry `limits`: the capabilities of the scope opened
+last (`crates/core/src/limits.rs`; the VDS1022's before any was). The core sets them when a
+device is opened (`Shared::on_scope`) and calls `Settings::fit`, which brings every setting
+to the nearest the scope has; the same after each change while running. While stopped it
+does not: a file's view may show what this scope has not got. The window follows by itself
+(`take_limits`), as the core gives no `Event::Settings` for it: that event says that
+someone changed the settings, and closes an opened capture. `limits` are not saved and do
+not count when settings are compared. A list or a range in the window comes from
+`st().limits`; a choice the scope has not got is greyed with `controls::not_here()`, and a
+whole feature is left out.
 
 ### `Scope`
 

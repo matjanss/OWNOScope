@@ -33,7 +33,7 @@ use crate::search;
 use crate::server::Server;
 use crate::settings::{
     Acquire, COUNTS_PER_DIV, Coupling, Filter, MathOp, MultiOut, Settings, Slope, SourcePref, TDIV, TrigKind, TrigMode,
-    VDIV, WidthIs, fmt_knob, fmt_si,
+    VDIV, WidthIs, fmt_knob, fmt_si, nearest_tdiv,
 };
 use crate::softtrig::{self, Condition, Decoding, Field, Kind as SoftKind, Lasts, TrigZone, Want};
 use crate::spectrogram::{self, Waterfall};
@@ -63,7 +63,7 @@ fn case(name: impl Into<String>, run: impl Fn(&mut Rig) -> Check + 'static) -> C
 
 /// Both channels at 1 V/div, 0 V placed so that 0 to 3.3 V fits, triggered on CH1.
 pub(super) fn base(tdiv: f64) -> Settings {
-    let mut s = Settings { source: SourcePref::Scope, time_per_div: tdiv, ..Settings::default() };
+    let mut s = Settings { source: SourcePref::Scope, time_per_div: nearest_tdiv(tdiv), ..Settings::default() };
     s.ch[0].offset_div = 0.0;
     s.ch[1].offset_div = -3.5;
     s.trigger.level = HIGH / 2.0;

@@ -273,7 +273,7 @@ pub trait MessageLink: Send { /* messages with an end: raw socket, USBTMC, VXI-1
 | 4. Engine | 48, 49, 50 | capture thread split into session and engine on the trait; demo and sound as devices; registry | replay tests, bench, window on the scope, screenshots |
 | 5. Core API | 51, 52 | commands and events in place of `Shared`; front ends moved; `ownoscope-core` crate without egui | bench, tests, window |
 | 6. SCPI backends | 53–57 | SCPI client over a raw socket (LAN) and serial, generators moved onto it; VXI-11, HiSLIP and finding instruments on the LAN; USBTMC; a mock SCPI scope served over the LAN with a reference driver; connecting to a network instrument from the window | own SCPI server and the mock scope, on this computer and from a test machine over a real network; test generator; fakes |
-| 7. Generic app | later | more channels, lists and record length from capabilities, wider samples, controls greyed by capability, connect dialog | sized when a second scope is at hand |
+| 7. Generic app | 77–80 | lists and controls from the capabilities (done, run 77); more channels; deep records and wider samples | sized when a second scope is at hand |
 
 After run 52 the structure is the one drawn above, with one real device; that is the
 place to stop and decide on phase 6.
@@ -300,6 +300,6 @@ after runs 47, 48, 50 and 52.
 5. Run 56, a mock SCPI scope with a reference driver, is built: for tests and
    development only, not offered to users.
 6. Calibration and firmware knowledge in the driver, storage and consent in the core;
-   sound input a device; fixed lists and two channels until phase 7; roll mode
+   sound input a device; fixed lists (until run 77) and two channels until phase 7; roll mode
    unchanged.
 7. The core API (phase 5) comes after the engine split.

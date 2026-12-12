@@ -566,6 +566,19 @@ not wait for it.
 
 ## Your tests
 
+### Run 77 (2026-12-12): lists and controls from the scope
+On the VDS1022, a look at the window (the automated tests and the bench say the same):
+- [ ] The program starts with the ranges, timebase and trigger you left it with
+- [ ] Volts/div and timebase by the arrows, the list, the wheel and the keys, to both ends
+- [ ] Unplug the scope and plug it in again: the settings stay, the external trigger and
+      video too
+
+For the owners of other scopes, 0.6.5:
+- [ ] Siglent, Rigol, Hameg: the smallest and largest volts/div, the fastest and slowest
+      timebase: what the program shows is what the scope's screen says
+- [ ] Auto set finds the probe compensation signal, and how long it takes
+- [ ] Auto range: goes off on the Rigol after a few captures; on the Siglents too?
+
 ### Run 76 (2026-12-12): the Rigol and the Hameg (nobody here has one)
 For the owners, 0.6.5 with the log on, CH1 on the probe compensation signal.
 - [ ] Rigol DS1104Z: **Search the LAN** and the address alone both open port 5555; it

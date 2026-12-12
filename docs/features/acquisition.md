@@ -302,6 +302,10 @@ A single spike changes nothing.
 - **Slow signals.** A signal is followed properly from about 1 Hz up. A slower one may be
   zoomed in and widened again: set its range by hand. In roll mode (500 ms/div and
   slower) auto range does nothing.
+- **A slow scope.** One that hands over fewer than five captures a second by itself (a
+  Rigol DS1000Z gives two) cannot be followed: **Auto** goes off by itself after a few
+  captures, with a message. Time a slow timebase, a holdoff or waiting in Normal mode
+  takes is not counted against it.
 - **Your hand wins.** Setting volts/div or the position yourself, running auto set, or
   setting either by [remote control](../advanced/remote-control.md) switches that
   channel's **Auto** off.
