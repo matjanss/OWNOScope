@@ -370,7 +370,7 @@ mod tests {
         let session = Session::start(s);
         let f = session.next(&s, 0, Duration::from_secs(20)).unwrap().expect("a capture");
         assert_eq!(f.settings.tdiv(), 0.1);
-        let (found, text) = session.auto_set(s, &|_| {}).unwrap();
+        let (found, _) = session.auto_set(s, &|_| {}).unwrap();
         let has = mock_scpi::capabilities();
         assert!(found.ch.iter().all(|c| has.volts_per_div.contains(&c.volts_per_div)), "{found:?}");
         // 1 kHz of 2 V and 10 kHz of 0.36 V, which share the screen.
