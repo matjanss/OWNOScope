@@ -40,6 +40,9 @@ No Hameg has captured with this program yet, as far as we know. From the manuals
 - Changing from one scope to another keeps your settings, at the nearest the new one has.
 - **Auto** (auto range) switches itself off on a scope that gives fewer than five captures a second, and says so.
 
+### Known: Windows with Intel graphics
+Two users report that the program does not start (an access violation in `igvk64.dll`, Intel's Vulkan driver, versions 31.0.101.2140 and .2141). Starting it with the environment variable `WGPU_BACKEND=dx12` works around it; see [troubleshooting](https://github.com/matjanss/OWNOScope/blob/v0.6.5/docs/troubleshooting.md). Not corrected in this release.
+
 ## How you can help
 1. On the scope, put CH1's probe on the probe compensation output.
 2. In the program: **Settings → Scope connection → Scope only**, then **Search the LAN** or type the scope's address. Set CH1's **Probe** to the same factor as on the scope (on a Hameg: your probe's).
