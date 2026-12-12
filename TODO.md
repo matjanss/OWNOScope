@@ -13,14 +13,12 @@ what is still unverified. Such an item is ticked off, with that note.
 ## Next up
 Runs 43 to 67 are done (the layered rebuild of [ARCHITECTURE.md](ARCHITECTURE.md) up to
 phase 6, then auto ranging, long records, auto-identify, the jitter breakdown, the
-decoded log and the trigger hunt). The interface was tidied in runs 68 to 72. Next:
-**other scopes over the LAN** (the
-pre-alpha of runs 73 and 74 is out; runs 75 and 76 corrected the drivers from the
-testers' logs, and run 77 made lists and controls go by the scope: 0.6.5 waits to be
-published). **Next are runs 78 and 79, done together** (user, 2026-12-12): at most four
-channels (the digital ones of an MSO left out), CH3 and CH4 off at the start, the mock
-SCPI scope and the demo with four. **Next is run 80** (user, 2026-12-12): the Siglent
-SDS1000X-E tried live over the internet, below. Then further makes and run 81.
+decoded log and the trigger hunt). The interface was tidied in runs 68 to 72. The
+pre-alpha for other scopes over the LAN (runs 73 and 74) is out, runs 75 and 76 corrected
+the drivers from the testers' logs, run 77 made lists and controls go by the scope, and
+runs 78 and 79 (more than two channels) went out in 0.6.5. **Next are runs 80 and 81, the
+first in the list** (user, 2026-12-12): the Siglent SDS1104X-E tried live over the
+internet, then deep records and finer converters; both right below. Then further makes.
 The Backlog's other items can go between them; the user picks.
 
 **Discuss a run's items with the user before starting it** (user, 2026-12-04): "do the
@@ -28,6 +26,71 @@ next run" starts with that discussion.
 
 Release numbering (user, 2026-12-09): a last-digit release (0.6.1) is an unstable
 development release; a minor release (0.6.0) is the "sort of stable and usable" one.
+
+## The first runs: 80 and 81 (user, 2026-12-12)
+The interface and the core adapting to what a scope has.
+
+### Left over from runs 78 and 79: more than two channels
+Done (2026-12-12, [DONE.md](DONE.md)), version 0.6.5. What stays on CH1 and CH2 is open
+below.
+- [ ] Decoders, logic and pattern triggers (`Decoding::channels`, `Condition::pattern`,
+      `logic: [Threshold; 2]`), the math trace (`MathOp`, `Formula` sources), XY, Bode, the
+      logger (`units: [String; 3]`) and the mask test on CH3 and CH4
+- [ ] Alternate trigger on any two channels (`Settings::alternating`), volts/div keys for
+      CH3 and CH4
+- [ ] CH3 and CH4 on a real scope (Siglent, Rigol, Hameg): nothing of them tried
+
+### Run 80: the Siglent SDS1104X-E, tried live (user, 2026-12-12)
+A friend of the user owns one and will forward its port 5025 over the internet. The plan to
+show the owner is [SDS1104X-E-remote-test-plan.md](SDS1104X-E-remote-test-plan.md); its
+steps are the items. Needs the owner's address, a probe on the compensation output, and the
+owner able to switch the scope off and on. Raw socket (`scpi:tcp:`): VXI-11 does not cross a
+plain port forward. No `CAL`, `*RST`, firmware, network or storage commands; a command
+without an answer is not repeated (stalls: "What the Siglent logs show" in CLAUDE.md).
+- [ ] Owner prepared (forward limited to the user's address, or a VPN; socket server on;
+      nothing else using the scope); `*IDN?` answers from here
+- [ ] Connect, read the state and a CH1 waveform with nothing changed (`--probe`, with
+      `--scpi-log`); scale, frequency and sample count against the probe signal
+- [ ] Settings one at a time with read-back: channels, volts, offset, coupling, probe,
+      invert, timebase, memory depth, trigger source, slope, mode, level
+- [ ] Captures and triggers: run, stop, single, auto, normal, force (`TRMD AUTO`, `STOP`);
+      triggered captures with the level on the screen; **the sign of `TRDL` and
+      `:TIMebase:DELay`** (`see_delay`; needs a look at the screen from the owner)
+- [ ] The program on it: auto set, window, measurements, a stretch of continuous captures
+      with the delay of the internet (timeouts)
+- [ ] CH2 to CH4, a probe moved from one to the next: the first real test of four channels
+- [ ] Put the settings back; clean the log (address, serial number), show the owner, add it
+      to `tests/data/scopes/` with a line in its README, and a fake test from it
+- [ ] Fix what it shows in `siglent_old.rs`; update CLAUDE.md ("What the Siglent logs show"),
+      `docs/about.md`, TESTPLAN.md. Whether the plan file stays in the repository: decide then
+
+### Run 81: deep records and finer converters
+- [ ] Fetching more than a screen's worth, where wanted, and how long it may take
+      Rigol DS1000Z (run 76; none of it tried by us): only after `:STOP`, in
+      `:WAVeform:MODE RAW`, whose preamble may still say 0 points just after the stop;
+      250,000 bytes a transfer by the guide, up to 1,000,000 by necobit's notes (more
+      comes back empty). `:WAVeform:STARt` out of range hangs firmware SP3 until it is
+      switched off: send `STARt 1` first, then `STOP`, then the new `STARt`, never with
+      the start beyond the stop, and 1 to 1200 again before `MODE NORMal`
+      (`read_the_screen` in `rigol.rs`). The y reference differs from the screen's
+- [ ] Samples of more than 8 bits (SDS HD and X Plus, Rigol DHO) through timeline,
+      persistence and files
+- [ ] Deep memory, for the second scope (run 63, 2026-12-07; the second scope will
+      show how deep records really are): keep the codes on `Frame` and convert to volts
+      where needed, **for memory**, not speed (the conversion is 48 ms of a 10M capture).
+      Today `values()` (`crates/core/src/acquisition/engine.rs`) turns the whole record
+      into `Frame.ch: [Option<Vec<f32>>; 2]`: 80 MB for two channels of 10M against 40 MB
+      of codes, for every capture kept. `Samples { raw: Vec<i16>, volts_per_step,
+      volts_at_zero }` (`crates/instruments/src/scope.rs`) is already generic: keep it and
+      the scale on `Frame`, with a `Frame::volts_in(c, range)` for those that need volts.
+      Touches every consumer: a run of its own. With it, if records reach several million
+      points: buffers used again from a small pool (a fresh 10M conversion is 48 ms, 9 ms
+      into a reused buffer). Ideas read in scopehal's `AcceleratorBuffer` and
+      `WaveformPool` and in OOS's `codes.rs`/`columns.rs`
+- [ ] Deep memory, for the second scope (user, 2026-12-08: wait for it): move `analyze`
+      out of the window's thread (`OscApp::analyze`, `src/app/mod.rs`) if records are
+      long enough to matter: after run 64 it takes 0.2 ms at 5,000 samples, 40 ms at 1M
+      and 0.4 s at 10M
 
 ## Windows crash in Intel's Vulkan driver (`igvk64.dll`) — bug hunting run (reported 2026-12-11)
 Two users report OWNOScope not starting on Windows: an access violation (`0xc0000005`) inside
@@ -164,71 +227,6 @@ Behind the same shared driver, only with a report from an owner:
 
 Each with: recorded answers as tests, its auto set quirks, a development release for its
 owner, and a line in `docs/about.md` saying who tried what.
-
-### The rest of phase 7: runs 78 to 81
-The interface and the core adapting to what a scope has.
-
-#### Runs 78 and 79: more than two channels
-Done (2026-12-12, [DONE.md](DONE.md)), version 0.6.5. What stays on CH1 and CH2 is open
-below.
-- [ ] Decoders, logic and pattern triggers (`Decoding::channels`, `Condition::pattern`,
-      `logic: [Threshold; 2]`), the math trace (`MathOp`, `Formula` sources), XY, Bode, the
-      logger (`units: [String; 3]`) and the mask test on CH3 and CH4
-- [ ] Alternate trigger on any two channels (`Settings::alternating`), volts/div keys for
-      CH3 and CH4
-- [ ] CH3 and CH4 on a real scope (Siglent, Rigol, Hameg): nothing of them tried
-
-#### Run 80: the Siglent SDS1104X-E, tried live (user, 2026-12-12)
-A friend of the user owns one and will forward its port 5025 over the internet. The plan to
-show the owner is [SDS1104X-E-remote-test-plan.md](SDS1104X-E-remote-test-plan.md); its
-steps are the items. Needs the owner's address, a probe on the compensation output, and the
-owner able to switch the scope off and on. Raw socket (`scpi:tcp:`): VXI-11 does not cross a
-plain port forward. No `CAL`, `*RST`, firmware, network or storage commands; a command
-without an answer is not repeated (stalls: "What the Siglent logs show" in CLAUDE.md).
-- [ ] Owner prepared (forward limited to the user's address, or a VPN; socket server on;
-      nothing else using the scope); `*IDN?` answers from here
-- [ ] Connect, read the state and a CH1 waveform with nothing changed (`--probe`, with
-      `--scpi-log`); scale, frequency and sample count against the probe signal
-- [ ] Settings one at a time with read-back: channels, volts, offset, coupling, probe,
-      invert, timebase, memory depth, trigger source, slope, mode, level
-- [ ] Captures and triggers: run, stop, single, auto, normal, force (`TRMD AUTO`, `STOP`);
-      triggered captures with the level on the screen; **the sign of `TRDL` and
-      `:TIMebase:DELay`** (`see_delay`; needs a look at the screen from the owner)
-- [ ] The program on it: auto set, window, measurements, a stretch of continuous captures
-      with the delay of the internet (timeouts)
-- [ ] CH2 to CH4, a probe moved from one to the next: the first real test of four channels
-- [ ] Put the settings back; clean the log (address, serial number), show the owner, add it
-      to `tests/data/scopes/` with a line in its README, and a fake test from it
-- [ ] Fix what it shows in `siglent_old.rs`; update CLAUDE.md ("What the Siglent logs show"),
-      `docs/about.md`, TESTPLAN.md. Whether the plan file stays in the repository: decide then
-
-#### Run 81: deep records and finer converters
-- [ ] Fetching more than a screen's worth, where wanted, and how long it may take
-      Rigol DS1000Z (run 76; none of it tried by us): only after `:STOP`, in
-      `:WAVeform:MODE RAW`, whose preamble may still say 0 points just after the stop;
-      250,000 bytes a transfer by the guide, up to 1,000,000 by necobit's notes (more
-      comes back empty). `:WAVeform:STARt` out of range hangs firmware SP3 until it is
-      switched off: send `STARt 1` first, then `STOP`, then the new `STARt`, never with
-      the start beyond the stop, and 1 to 1200 again before `MODE NORMal`
-      (`read_the_screen` in `rigol.rs`). The y reference differs from the screen's
-- [ ] Samples of more than 8 bits (SDS HD and X Plus, Rigol DHO) through timeline,
-      persistence and files
-- [ ] Deep memory, for the second scope (run 63, 2026-12-07; the second scope will
-      show how deep records really are): keep the codes on `Frame` and convert to volts
-      where needed, **for memory**, not speed (the conversion is 48 ms of a 10M capture).
-      Today `values()` (`crates/core/src/acquisition/engine.rs`) turns the whole record
-      into `Frame.ch: [Option<Vec<f32>>; 2]`: 80 MB for two channels of 10M against 40 MB
-      of codes, for every capture kept. `Samples { raw: Vec<i16>, volts_per_step,
-      volts_at_zero }` (`crates/instruments/src/scope.rs`) is already generic: keep it and
-      the scale on `Frame`, with a `Frame::volts_in(c, range)` for those that need volts.
-      Touches every consumer: a run of its own. With it, if records reach several million
-      points: buffers used again from a small pool (a fresh 10M conversion is 48 ms, 9 ms
-      into a reused buffer). Ideas read in scopehal's `AcceleratorBuffer` and
-      `WaveformPool` and in OOS's `codes.rs`/`columns.rs`
-- [ ] Deep memory, for the second scope (user, 2026-12-08: wait for it): move `analyze`
-      out of the window's thread (`OscApp::analyze`, `src/app/mod.rs`) if records are
-      long enough to matter: after run 64 it takes 0.2 ms at 5,000 samples, 40 ms at 1M
-      and 0.4 s at 10M
 
 ## Backlog
 Not in a run; the user picks from here (2026-12-04). Highest priority first, as agreed
