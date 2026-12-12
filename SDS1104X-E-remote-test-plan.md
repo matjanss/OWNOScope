@@ -25,6 +25,22 @@ and how to stop at any time.
   work.
 - **Stopping:** pull the network cable, close the port forward, or tell Matti. All are safe.
 
+## Where we are (2026-12-13)
+
+Session 0 and most of session 1 were done without you, with the scope as you left it (the
+probe on CH1's calibration output): steps 1 to 7 above, every command taken from Siglent's
+programming guide, nothing repeated after a silence. The scope never stalled; the settings
+were put back afterwards (a few details are in the notes we will send). What is left, and
+needs you at the scope:
+
+- **Step 8, the other channels:** the probe moved to CH2, then CH3, then CH4 (about 5 minutes
+  each; we tell you when).
+- **The screen:** one photo or a description of which way the trace moves for a trigger delay
+  of +250 µs and of −250 µs (the data already says which way; this only confirms it), and
+  whether the screen shows what we sent (for example 1 ms/div and the trigger level).
+- Whether you want the notes and logs (with your address and serial number removed) before
+  they are kept.
+
 ## What we ask you to prepare (both sessions)
 
 1. **Network.** On the scope: Utility > I/O > LAN. Note its IP address and check that the
