@@ -63,54 +63,103 @@ drivers, the generic loop (`scpi_scope.rs`) and their fake go to `archive/` only
 new driver passes its live check; Rigol and Hameg then have no support until they are
 surveyed (the release notes say so).
 
-#### Run 80: the survey
-Raw socket (`scpi:tcp:`): VXI-11 does not cross a plain port forward. No `CAL`, `*RST`,
-firmware, network, storage or deliberately wrong values; a command without an answer is
-not repeated, the script stops there and can go on after a power-cycle (stalls: "What the
-Siglent logs show" in CLAUDE.md). No code of this repository is used for it.
-- [ ] Owner prepared (forward limited to the user's address, or a VPN; socket server on;
-      nothing else using the scope; probe on the compensation output); `*IDN?` answers
-- [ ] The survey script: Python, standard library, one file in `tools/survey/`, nothing from
-      the Rust code. Commands from least to most risky, every byte sent and received logged
-      with its time, a timeout for each, stops at the first silence, resumable. Tried first
-      against a small fake of its own (also one that goes silent), and against the mock SCPI
-      scope with `--delay` and `--rate` for the internet's delay: this tests the script,
-      not the scope. The survey as a tool: Backlog
-- [ ] **Session 0 (15 to 30 minutes, the owner at the scope):** by hand with `nc`: `*IDN?`,
-      some queries that only read, one `WF?`; the framing, line ends and answers as they are.
-      Then the first steps of the script (one setting set to its present value, read back)
-- [ ] **Session 1, the survey (2 to 3 hours):** identity and options; every read-only query;
-      one raw CH1 waveform; each setting alone with read-back and the error queue (what is
-      accepted, rounded, how long to settle); whether `*OPC?` and `SYST:ERR?` are answered
-      and what a pause changes; run, stop, single, auto, normal with the state polled and
-      timed (how a new capture is told from the old); raw waveforms at several timebases
-      and depths; trigger level against the edge's place in the samples, **the sign of
-      `TRDL` and `:TIMebase:DELay`** (needs a look at the screen from the owner), holdoff,
-      force; round-trip times and captures a second; CH2 to CH4 with the probe moved; the
-      settings put back
+#### Run 80: the survey, from the programming manual (rewritten 2026-12-12)
+Raw socket (`scpi:tcp:`): VXI-11 does not cross a plain port forward. No fake or mock scope
+anywhere in this run (user: greenfield; the real scope is the only source of truth). No code
+of this repository is used. No `CAL`, `*RST`, firmware, network, storage or deliberately
+wrong values. **Nothing is sent that the manual does not list for the SDS1000X-E**: a
+lesson from the first minutes (`*OPT?`, sent from memory, is not in the manual and got no
+answer; it did no harm, the scope answered `*IDN?` afterwards). Never two commands in
+flight: the next goes out only after the last one's answer is in, or its silence is
+logged. A command without an answer is not repeated.
+- [x] **The right manual.** "Digital Oscilloscopes Programming Guide EN02E" (336 pages),
+      byte-identical to the "Oscilloscope Programming Guide" that Siglent NA lists for the
+      SDS1000X-E (download 17013; Siglent EU has the same file). A guide for a whole family
+      (SDS1000, SDS2000X, SDS2000X-E, SDS1000X-E, X-U): each command has a table of the
+      models it holds for, so only commands marked *yes* for the SDS1000X-E count. Its
+      examples are from firmware 7.6.1.15, the scope has 8.1.6.1.35R2: where they differ is
+      a finding. Kept in the scratchpad, not in the repository (Siglent's copyright)
+- [ ] **The command table**, written by reading the manual chapter by chapter (not
+      extracted by a script alone, whose result I check page by page): every command and
+      query with page, long and short form, parameters and ranges, whether the manual says
+      *yes* for the SDS1000X-E, what the answer should look like, whether it changes state.
+      `tools/survey/guide-queries.txt` is only a first sweep (164 queries). In the survey:
+      common, COMM_HEADER, ACQUIRE, AUTOSET, CHANNEL, TIMEBASE, TRIGGER, WAVEFORM, STATUS,
+      SYSTEM, and MEASURE as the scope's own reference for the signal. Left out for now, each
+      with its reason in the table: serial trigger and decode, WGEN, pass/fail, save/recall,
+      print, reference, history, cursor, math, digital, display, and the "Obsolete commands
+      for old models" chapter (documented for other models; sent later, one by one, only
+      if the user agrees). The user does not need to read the table (user, 2026-12-13)
+- [ ] **The survey script** (`tools/survey/survey.py`, Python standard library, one file),
+      driven by that table, not by commands typed into the script:
+      - every byte sent and received logged with its time, every command with its page
+        in the manual and its risk level; raw waveforms kept as files; logs in
+        `tools/survey/logs/` (not committed: address and serial number)
+      - one connection, one command in flight; a pause between commands (starts at 200 ms,
+        is itself a thing to measure); after each answer a short listen for stray bytes, so
+        that a late answer is never taken for the next command's
+      - a timeout per command (5 s for queries, more for a waveform by its size); at the
+        first silence the script stops, never repeats, and asks nothing more for 60 s;
+        then one `*IDN?` on a new connection says whether the scope lives; if not it
+        waits for the owner's power-cycle; the state file lets it go on from there
+      - a setting is sent only after the same setting has been read; the value read is
+        kept so that it can be put back; a `--restore` mode puts back everything
+        from the log
+      - a level, not the whole table, runs at a time
+- [ ] **Session 0 (run by me, through `survey.py ask`, from the manual's list only):** the
+      framing, line ends and headers as they are (`COMM_HEADER?` and what it changes
+      only after reading it), the answers of `*IDN?`, `*OPC?` (the manual says it holds the
+      interface until done: tried once, at rest, nothing pending), one read of each of the
+      simplest settings
+- [ ] **Levels** (each ends with the scope still answering and the state as it was):
+      0. identity, `*OPC?`, the communication header
+      1. every query of the table that only reads, in the manual's order: the whole present
+         state (channels, timebase, trigger, acquisition, status, system), each timed
+      2. one raw CH1 waveform with the queries that describe it, checked against the signal
+         (probe on the calibration output: 1 kHz square, 3 V)
+      3. each setting sent with the value it already has, read back
+      4. each setting changed alone and put back: what is accepted, rounded, how long it
+         takes to settle, what the status queries say afterwards (is there an error queue
+         at all: the manual shows none, found out, not assumed)
+      5. acquisition: run, stop, single, auto, normal; state polled and timed; how a new
+         capture is told from an old one; raw waveforms at several timebases and depths;
+         never a second single request while one waits
+      6. trigger: level against the edge's place in the samples, the delay's sign
+         (`TRDL` and `:TIMebase:DELay`: needs a look at the screen from the owner),
+         holdoff, force; round-trip times and captures a second
+      7. CH2 to CH4 (the probe moved: the owner), the settings put back
+      Without the owner levels 0 to 5 can run, and 6 up to what needs the screen: a stall
+      then stops everything until the scope is power-cycled, which is why the order is
+      from the least risky
 - [ ] Clean the logs (address, serial number), show the owner, keep them in
-      `tests/data/scopes/` with a line in the README there
+      `tests/data/scopes/` with a line in the README there; bring
+      [SDS1104X-E-remote-test-plan.md](SDS1104X-E-remote-test-plan.md) in line with this
+      (session 0 no longer needs the owner; commands only from the manual)
 
-#### Run 81: the recording read, and a second round
+#### Run 81: the manual against the recording, and a second round
 - [ ] Write what the scope does as a plain document (framing, line ends, every setting's
       values and rounding, how a capture goes and how a new one is told from an old one, the
-      delay's sign, times, what stalls and why), each statement with the place in the log
-      that shows it. Where the old Siglent code or logs disagree, the recording decides
+      delay's sign, times, what stalls and why). Each statement has two sources: the page in
+      the manual and the place in the log. Three kinds of entry: manual and scope agree;
+      the scope does something the manual does not say; the scope contradicts the manual
+      (firmware 8.1.6.1.35R2 against the guide's 7.6.1.15). The recording decides, the
+      manual says where to look
 - [ ] Gaps and doubts → a second round of the survey (a short session), and again until
-      nothing is missing for a driver. Read the two stalled logs of 0.6.4 once more against
-      the document: what they say of `*OPC?`, the pause and the error queue
-- [ ] Say where the stalls came from (the Siglent commands, the generic loop, or the
-      client's recovery and pauses), and write it in CLAUDE.md
+      nothing is missing for a driver; commands of the manual left out in run 80 are
+      added here if the driver needs them (measurements, the obsolete chapter). The old code
+      and the old logs are not looked at (user, 2026-12-13: greenfield)
 
 #### Run 82: the thin client and the new driver, against a fake
+- [ ] **First a new fake scope**, built from the cleaned recordings of runs 80 and 81 only
+      (answers, timing, stalls that happened); the old fake and mock scope are not used.
+      It is the thing the driver is tested on, so it comes first
 - [ ] A new, thin client for scopes in a new file: the transports and IEEE 488.2 only,
       nothing assumed of any instrument; the old `scpi.rs` is not touched
 - [ ] The SDS1104X-E driver beside the old code (the program keeps working in between),
       with every command and rule from the recording in the driver; it claims only the
-      surveyed model. On a trait of its own if the old `CommandSet` does not fit the
-      recording
-- [ ] A fake scope from the cleaned recording (answers, timing, stalls that happened), and
-      tests of settings, captures, triggers, four channels
+      surveyed model. On a trait of its own, written for the recording, not fitted to the
+      old `CommandSet`
+- [ ] Tests of the driver on the new fake: settings, captures, triggers, four channels
 
 #### Run 83: the loop on the real scope
 Short remote sessions with the owner: test, read the log, change, test.
