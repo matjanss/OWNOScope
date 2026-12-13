@@ -169,8 +169,27 @@ SDS2504X Plus, SDS814X HD, Rigol DS1104Z, Hameg HMO3054); the rest is in git's h
       especially: no capture of one is known)
 - [ ] Finding and opening instruments: the raw ports other than 5025 (5555, 4000, 3000),
       and what to do when a scope announces nothing (an address typed in, as now)
-- [ ] `--scpi-survey`: the survey of run 80 as a tool any owner of a LAN scope can run, if
-      that survey delivered something useful (user, 2026-12-12: a run of its own)
+- [ ] `--scpi-survey` / a "Survey my scope" button (idea, discuss first; refines the
+      2026-12-12 note above, from a discussion 2026-12-13): not a general dialect
+      discovery tool — existence of a command is not its meaning, and a wrong guess at a
+      waveform's binary layout is a silently wrong voltage, worse than no support at all
+      (the scope-control-ecosystem-survey.md already found no maintained project solves
+      this the other way: IVI is dead, every one of them hand-writes one dialect adapter
+      a family). Scoped down instead to filling in `Capabilities`
+      (`crates/instruments/src/scope/capabilities.rs`) for a model the family driver
+      already speaks: `channels` (which of the channel queries answer, as this session's
+      read-only check already did), `record`/`on_screen` (run 80's level 1, `MSIZ?`/
+      `SANU?`), `volts_per_div`/`offset_limit`/`time_per_div`/`sample_rates` (set, read
+      back, see where it clamps) and the boolean flags (`peak_detect`, `roll`,
+      `streaming`, `counter`, `calibration`, `multi_port`) by sending the family's own
+      query and reading the error queue rather than guessing. Only ever sends the
+      family's query-only, idempotent commands (a flag on each row of `table.py`'s
+      pattern would say so), reusing `survey.py`'s stall and never-repeat rules; an
+      unrecognized `*IDN?` still needs a human and the manual, same as now, and a probe
+      that comes back ambiguous falls back to the family default rather than blocking
+      the save. Produces a small per-model profile file a user can save and share, so
+      the next owner of the same model does not re-run it. Depends on at least one real
+      family driver existing to fill gaps for: not before runs 80 to 84 land
 - [ ] Rigol DS1000Z deep records: only after `:STOP`, in `:WAVeform:MODE RAW`; up to
       1,000,000 bytes a transfer. `:WAVeform:STARt` out of range hangs firmware SP3 until
       it is switched off: send `STARt 1` first, then `STOP`, then the new `STARt`
