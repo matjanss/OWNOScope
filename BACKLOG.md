@@ -10,6 +10,27 @@ the place its priority gives it; the user picks what moves into a run.
 Not in a run; the user picks from here (2026-12-04). Highest priority first, as agreed
 so far. Tags: **SW** = software only · **USB** = needs protocol work first.
 
+- [ ] SW, **high priority**: auto set takes 9 s instead of 2.5 s when a signal's
+      frequency is an exact multiple of the sample rate (user, 2026-12-13). Found with the
+      generator at exactly 100 kHz: about a third of runs, old and new build alike (not
+      caused by the layered rebuild); 99.5 and 99.9 kHz: 20 of 20 runs at 2.5 s. At
+      10 ms/div the scope samples at 50 kS/s, so 100 kHz lands on the same point of the
+      wave every time: **Fine** then sees a flat trace (0.24 Vpp of noise, under the
+      minimum swing) although **Coarse** just measured 3.8 Vpp, and the "slow signal that
+      has not changed yet" retry looks twice at 100 ms/div (5 kS/s, again a whole number
+      of periods: it only passes by luck) for 3.3 s each. Fix (option 1 of the
+      discussion): in `Phase::Fine` (`crates/core/src/autoset.rs`), when Coarse saw a
+      swing well above the noise (about ten times what Fine reads, and over the 30 mV
+      floor) and Fine sees none, that is a signal too fast for the timebase: go straight
+      to the fast-to-slow search with Coarse's ranges and levels, and skip the 100 ms/div
+      retry. Pure logic, nothing scope-specific. To test: a unit test with a simulated
+      wave at an exact multiple of the sample rate (the existing ones never are); an
+      idle channel must still say "No changing signal found" without a search; on the
+      scope 25 or more runs each at 25, 50, 100 and 200 kHz; the bench's auto set and
+      auto ranging cases. Not done, and not on the backlog yet (user: only this one):
+      peak detect for the Coarse and Fine looks (fixes the cause, but changes noise and
+      crosstalk behaviour and needs a capability flag), and the hardware frequency
+      counter (`hw_freq`, VDS1022 only; could also skip about 1 s of the search)
 - [ ] Retake the manual's pictures that need the scope, with `tools/docshots.py` (scope
       and generator; left over from run 70): only the overview, zoom, spectrum and
       icon-rail ones show the new panels and the gear of run 71
