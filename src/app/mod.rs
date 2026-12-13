@@ -124,6 +124,8 @@ pub struct Saved {
     graded: bool,
     /// How traces are drawn from their samples.
     traces: display::TraceStyle,
+    /// Mark the samples of a line with dots where they are far apart.
+    sample_dots: bool,
     /// Versions before the linear traces kept only a switch for dots.
     #[serde(rename = "dots", skip_serializing)]
     old_dots: bool,
@@ -338,6 +340,7 @@ impl Default for Saved {
             persist: Persist::Off,
             graded: false,
             traces: Default::default(),
+            sample_dots: false,
             old_dots: false,
             dpo: false,
             dpo_decay: 0.5,
@@ -3804,6 +3807,8 @@ mod tests {
 
         ui.click_at(&mut app, button.center());
         assert!(!ui.at("Persistence").is_empty());
+        // Four choices no longer fit side by side: the list opens first.
+        ui.click_nth(&mut app, "Sin(x)/x", 0);
         ui.click_nth(&mut app, "Dots", 0);
         assert_eq!(app.s.traces, display::TraceStyle::Dots);
         // Settings alone has the switch for a dark screen in a light window.

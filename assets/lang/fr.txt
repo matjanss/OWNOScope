@@ -3527,3 +3527,15 @@ Ext
 
 Auto range switched off: this scope hands over only {} captures a second, too few to follow a signal.
 Gamme automatique désactivée : cet oscilloscope ne fournit que {} acquisitions par seconde, trop peu pour suivre un signal.
+
+Smooth
+Lisse
+
+Display dots
+Afficher les points
+
+A smooth curve through the samples that never overshoots: flat tops stay flat
+Une courbe lisse passant par les échantillons, sans dépassement : les paliers restent plats
+
+A dot on each sample of a line, when the samples are far enough apart
+Un point sur chaque échantillon d’une ligne, quand ils sont assez espacés

@@ -3527,3 +3527,15 @@ Ext
 
 Auto range switched off: this scope hands over only {} captures a second, too few to follow a signal.
 Automatischer Bereich ausgeschaltet: Dieses Oszilloskop liefert nur {} Aufnahmen je Sekunde, zu wenige, um einem Signal zu folgen.
+
+Smooth
+Glatt
+
+Display dots
+Punkte anzeigen
+
+A smooth curve through the samples that never overshoots: flat tops stay flat
+Eine glatte Kurve durch die Abtastwerte, die nie überschwingt: flache Dächer bleiben flach
+
+A dot on each sample of a line, when the samples are far enough apart
+Ein Punkt auf jedem Abtastwert einer Linie, wenn die Abtastwerte weit genug auseinander liegen

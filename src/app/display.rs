@@ -22,6 +22,8 @@ pub enum TraceStyle {
     /// Smooth curves between the samples, where they are few on the screen.
     #[default]
     Sinc,
+    /// A monotone cubic through the samples: smooth, and no overshoot at edges.
+    Smooth,
     /// Straight lines from sample to sample.
     Linear,
     /// The samples alone.
@@ -242,7 +244,7 @@ impl OscApp {
         }
         let line = trace_points(f, d, style, (tl, t_right), plot, t_to_x, &v_to_y);
         super::screen::draw_trace(painter, line, stroke);
-        if marked(t_to_x(f.t0 + f.dt) - t_to_x(f.t0)) {
+        if self.s.sample_dots && marked(t_to_x(f.t0 + f.dt) - t_to_x(f.t0)) {
             draw_squares(painter, &dot_points(f, d, tl, t_right, t_to_x, v_to_y), MARK, stroke.color);
         }
     }
@@ -480,16 +482,20 @@ impl OscApp {
         ui_kit::line(ui, pal, column, tr("Traces"), |ui| {
             let kinds = [
                 (TraceStyle::Sinc, RichText::new("Sin(x)/x")),
+                (TraceStyle::Smooth, RichText::new(tr("Smooth"))),
                 (TraceStyle::Linear, RichText::new(tr("Linear"))),
                 (TraceStyle::Dots, RichText::new(tr("Dots"))),
             ];
             let hints = [
                 tr("Smooth curves between samples. On very fast edges they add some overshoot of their own"),
+                tr("A smooth curve through the samples that never overshoots: flat tops stay flat"),
                 tr("Straight lines from sample to sample"),
                 tr("Only the samples, with nothing drawn between them"),
             ];
             ui_kit::choose(ui, pal, "traces", &mut self.s.traces, &kinds, &hints);
         });
+        ui_kit::toggle_row(ui, pal, &mut self.s.sample_dots, tr("Display dots"))
+            .on_hover_text(tr("A dot on each sample of a line, when the samples are far enough apart"));
         ui_kit::line(ui, pal, column, tr("Grid"), |ui| grid_slider(ui, &mut self.s.grid));
         // Those of the screen as it is now: dark and light each have a set.
         let dark = self.screen_pal().dark;

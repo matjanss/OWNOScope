@@ -11,6 +11,7 @@ use crate::lang::{fill, tr};
 /// The saved settings of the layout: looks, places and what is open.
 const LAYOUT: &[&str] = &[
     "traces",
+    "sample_dots",
     "grid",
     "colours",
     "light_colours",
