@@ -936,7 +936,7 @@ pub(super) fn math_label(m: MathOp) -> &'static str {
 }
 
 /// Screen points for one trace: decimated (min/max per pixel) when dense,
-/// when sparse joined by straight lines or sin(x)/x interpolated, as `style` says.
+/// when sparse joined by straight lines, sin(x)/x interpolated or a smooth monotone curve, as `style` says.
 /// Peak detect's samples are pairs of lowest and highest, not points of a curve:
 /// they are never interpolated so.
 pub(super) fn trace_points(
@@ -986,7 +986,20 @@ pub(super) fn trace_points(
                 pts.push(pos2(x, v_to_y(second as f64)));
             }
         }
-    } else if n * 4 < w && style != TraceStyle::Linear && !f.settings.peak() && d[a..b].iter().all(|v| v.is_finite()) {
+    } else if style == TraceStyle::Smooth && n <= w && !f.settings.peak() && d[a..b].iter().all(|v| v.is_finite()) {
+        // monotone cubic through the samples: no ringing, flat tops stay flat
+        let steps = (w / n.max(1)).clamp(4, 128);
+        for i in a..b - 1 {
+            let (y0, y1) = (d[i] as f64, d[i + 1] as f64);
+            let (m0, m1) = (slope(d, i), slope(d, i + 1));
+            for s in 0..steps {
+                let u = s as f64 / steps as f64;
+                let y = hermite(y0, y1, m0, m1, u);
+                pts.push(pos2(t_to_x(f.t0 + (i as f64 + u) * f.dt), v_to_y(y)));
+            }
+        }
+        pts.push(pos2(t_to_x(f.t0 + (b - 1) as f64 * f.dt), v_to_y(d[b - 1] as f64)));
+    } else if n * 4 < w && style == TraceStyle::Sinc && !f.settings.peak() && d[a..b].iter().all(|v| v.is_finite()) {
         // sin(x)/x reconstruction for very few samples on screen
         let steps = (w / n.max(1)).clamp(4, 128);
         let half = 12i64;
@@ -1024,6 +1037,25 @@ pub(super) fn trace_points(
         }
     }
     pts
+}
+
+/// The curve's slope at sample `k` per sample interval (Fritsch-Carlson): zero at a
+/// turning point or flat stretch, so the curve never leaves the range of its neighbours.
+fn slope(d: &[f32], k: usize) -> f64 {
+    let before = (k > 0).then(|| d[k] as f64 - d[k - 1] as f64);
+    let after = (k + 1 < d.len()).then(|| d[k + 1] as f64 - d[k] as f64);
+    match (before, after) {
+        (Some(a), Some(b)) if a * b > 0.0 => 2.0 * a * b / (a + b),
+        (Some(_), Some(_)) => 0.0,
+        (Some(x), None) | (None, Some(x)) => x,
+        (None, None) => 0.0,
+    }
+}
+
+/// The cubic from `y0` to `y1` with slopes `m0` and `m1`, at `u` from 0 to 1.
+fn hermite(y0: f64, y1: f64, m0: f64, m1: f64, u: f64) -> f64 {
+    let (u2, u3) = (u * u, u * u * u);
+    (2.0 * u3 - 3.0 * u2 + 1.0) * y0 + (u3 - 2.0 * u2 + u) * m0 + (-2.0 * u3 + 3.0 * u2) * y1 + (u3 - u2) * m1
 }
 
 /// Draw a trace, broken where there is no value.
@@ -1196,6 +1228,34 @@ mod tests {
         let peak = Settings { acquire: Acquire::Peak, ..Settings::default() };
         assert!(peak.peak());
         assert_eq!(step(TraceStyle::Sinc, peak), (0.0, 8));
+    }
+
+    #[test]
+    fn the_smooth_curve_passes_the_samples_and_never_overshoots() {
+        let (beyond, points) = step(TraceStyle::Smooth, Settings::default());
+        assert_eq!(beyond, 0.0);
+        assert!(points > 8, "{points}");
+        let peak = Settings { acquire: Acquire::Peak, ..Settings::default() };
+        assert_eq!(step(TraceStyle::Smooth, peak), (0.0, 8));
+        // Sampled values are kept, and a bump between three samples stays under its top.
+        let d = [0.0f32, 1.0, 0.5, 0.5, 0.0];
+        for k in 0..4 {
+            assert_eq!(
+                super::hermite(d[k] as f64, d[k + 1] as f64, super::slope(&d, k), super::slope(&d, k + 1), 0.0),
+                d[k] as f64
+            );
+            for s in 0..=20 {
+                let y = super::hermite(
+                    d[k] as f64,
+                    d[k + 1] as f64,
+                    super::slope(&d, k),
+                    super::slope(&d, k + 1),
+                    s as f64 / 20.0,
+                );
+                let (lo, hi) = (d[k].min(d[k + 1]) as f64, d[k].max(d[k + 1]) as f64);
+                assert!(y >= lo - 1e-12 && y <= hi + 1e-12, "{k} {s} {y}");
+            }
+        }
     }
 
     #[test]

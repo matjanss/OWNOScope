@@ -91,7 +91,7 @@ In the [screen settings](#screen-settings) (persistence is off while the
 
 | Setting | What it does |
 | --- | --- |
-| Traces | How a trace is drawn from its samples: **Sin(x)/x**, **Linear** or **Dots**, [see below](#sinxx-linear-and-dots) |
+| Traces | How a trace is drawn from its samples: **Sin(x)/x**, **Smooth**, **Linear** or **Dots**, [see below](#sinxx-smooth-linear-and-dots) |
 | Persistence | How long earlier captures stay on the screen |
 | Colour by rate | Colours each place by how often the signal passes it: blue rarely, red every time |
 | Grid | Brightness of the grid, 0 to 200 % |
@@ -106,7 +106,7 @@ path from the rare one.
 Persistence starts again when ranges, timebase or trigger point change and holds still
 while stopped. The [XY view](#xy-view) has a persistence of its own.
 
-### Sin(x)/x, linear and dots
+### Sin(x)/x, smooth, linear and dots
 
 The difference shows where the samples are a few pixels apart or more: at fast
 timebases, and zoomed far in.
@@ -116,12 +116,17 @@ timebases, and zoomed far in.
   adds overshoot before and after of its own, which the signal does not have: up to
   about 14 % of the step on an ideal step, about 5 % on a rise of one and a half
   samples, under 4 % from two samples up.
+- **Smooth** draws a monotone cubic curve through the samples. It never goes beyond
+  the values of the samples next to it, so a flat top stays flat and an edge has no
+  ringing before or after it; the price is that a peak between two samples is not
+  reconstructed. It is also used where the samples are fewer than a pixel apart,
+  while sin(x)/x gives way to lines earlier.
 - **Linear** draws straight lines from sample to sample. It adds nothing, but rounded
   signals look angular and a peak between two samples is lost.
 - **Dots** shows the samples alone, with nothing drawn between them.
 
-Where the samples are 8 pixels apart or more, the lines of the channels and the math
-trace carry a small mark on every sample. A bump with marks on it is in the data; one
+With **Display dots** on (off at first), where the samples are 8 pixels apart or more,
+the lines of the channels and the math trace carry a small mark on every sample. A bump with marks on it is in the data; one
 between the marks was drawn in.
 
 Captures made with [peak detect](acquisition.md#sample-peak-detect-high-resolution) are
