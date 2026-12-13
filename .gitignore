@@ -9,4 +9,5 @@
 /OWNOScope.code-workspace
 # What a changed test against tests/data leaves to compare
 *.txt.new
-tools/survey/logs/
+tools/survey/runs/
+tools/survey/__pycache__/

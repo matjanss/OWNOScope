@@ -1,174 +1,186 @@
-# level	command	page	chapter	risk	manual's answer	note
-0	*IDN?	21	common	read	Siglent Technologies,<model>,<serial>,<firmware>	manual example fw 7.6.1.15
-0	*OPC?	22	common	read	*OPC 1 (manual) ; interface held until done	
-0	CHDR?	24	comm_header	read	CHDR <SHORT|LONG|OFF>	manual's long query COMM_HEADER? got no answer (session 0)
-1	FORMat:DATA?	25	comm_header	read	FORM:DATA CUSTOM,<digit> (manual) 	affects MEASURE answers only
-1	ACQW?	30	acquire	read	ACQUIRE_WAY <mode>[,<time>]	
-1	AVGA?	32	acquire	read	AVERAGE_ACQUIRE <time>	
-1	MSIZ?	33	acquire	read	MEMORY_SIZE <size>	7K..7M / 14K..14M
-1	SAST?	34	acquire	read	SAST <status> e.g. Trig'd	
-1	SARA?	35	acquire	read	SARA 5.00E+05Sa/s	
-1	SANU? C1	36	acquire	read	SANU 7.00E+05pts	the guide's waveform example writes SANU? C1; the acquire page SANU?
-1	SANU?	36	acquire	read	SANU 7.00E+05pts	
-1	SXSA?	37	acquire	read	SINXX_SAMPLE <ON|OFF>	
-1	XYDS?	38	acquire	read	XY_DISPLAY <ON|OFF>	
-1	C1:ATTN?	42	channel	read	C1:ATTENUATION <n>	
-1	C1:CPL?	44	channel	read	C1:COUPLING <A1M|A50|D1M|D50|GND>	
-1	C1:OFST?	45	channel	read	C1:OFFSET <E-notation>V	
-1	C1:SKEW?	46	channel	read	C1:SKEW 9.99E-08S	
-1	C1:TRA?	47	channel	read	C1:TRACE <ON|OFF>	
-1	C1:UNIT?	48	channel	read	C1:UNIT <V|A>	
-1	C1:VDIV?	49	channel	read	C1:VOLT_DIV <E-notation>V	
-1	C1:INVS?	50	channel	read	C1:INVERTSET <ON|OFF>	
-1	C2:ATTN?	42	channel	read	C2:ATTENUATION <n>	
-1	C2:CPL?	44	channel	read	C2:COUPLING <A1M|A50|D1M|D50|GND>	
-1	C2:OFST?	45	channel	read	C2:OFFSET <E-notation>V	
-1	C2:SKEW?	46	channel	read	C2:SKEW 9.99E-08S	
-1	C2:TRA?	47	channel	read	C2:TRACE <ON|OFF>	
-1	C2:UNIT?	48	channel	read	C2:UNIT <V|A>	
-1	C2:VDIV?	49	channel	read	C2:VOLT_DIV <E-notation>V	
-1	C2:INVS?	50	channel	read	C2:INVERTSET <ON|OFF>	
-1	C3:ATTN?	42	channel	read	C3:ATTENUATION <n>	
-1	C3:CPL?	44	channel	read	C3:COUPLING <A1M|A50|D1M|D50|GND>	
-1	C3:OFST?	45	channel	read	C3:OFFSET <E-notation>V	
-1	C3:SKEW?	46	channel	read	C3:SKEW 9.99E-08S	
-1	C3:TRA?	47	channel	read	C3:TRACE <ON|OFF>	
-1	C3:UNIT?	48	channel	read	C3:UNIT <V|A>	
-1	C3:VDIV?	49	channel	read	C3:VOLT_DIV <E-notation>V	
-1	C3:INVS?	50	channel	read	C3:INVERTSET <ON|OFF>	
-1	C4:ATTN?	42	channel	read	C4:ATTENUATION <n>	
-1	C4:CPL?	44	channel	read	C4:COUPLING <A1M|A50|D1M|D50|GND>	
-1	C4:OFST?	45	channel	read	C4:OFFSET <E-notation>V	
-1	C4:SKEW?	46	channel	read	C4:SKEW 9.99E-08S	
-1	C4:TRA?	47	channel	read	C4:TRACE <ON|OFF>	
-1	C4:UNIT?	48	channel	read	C4:UNIT <V|A>	
-1	C4:VDIV?	49	channel	read	C4:VOLT_DIV <E-notation>V	
-1	C4:INVS?	50	channel	read	C4:INVERTSET <ON|OFF>	
-1	BWL?	43	channel	read	BANDWIDTH_LIMIT C1,OFF,C2,OFF,...	
-1	TDIV?	173	timebase	read	TIME_DIV <E-notation>S	
-1	TRDL?	174	timebase	read	TRIG_DELAY <E-notation> s	sign unknown (TRDL vs :TIMebase:DELay)
-1	:TIMebase:DELay?	176	timebase	read	<value> (no header in the manual)	
-1	HMAG?	178	timebase	read	HOR_MAGNIFY <value>	zoom window
-1	HPOS?	180	timebase	read	HOR_POSITION <value>	zoom window
-1	TRMD?	187	trigger	read	TRIG_MODE <AUTO|NORM|SINGLE>	
-1	TRSE?	190	trigger	read	TRIG_SELECT <type>,SR,<src>,HT,<ht>,HV,<hv>	
-1	C1:TRCP?	184	trigger	read	C1:TRIG_COUPLING <AC|DC|HFREJ|LFREJ>	
-1	C1:TRLV?	185	trigger	read	C1:TRIG_LEVEL <E-notation>V	
-1	C1:TRLV2?	186	trigger	read	C1:TRIG_LEVEL2 <E-notation>V	only meaningful for slope/runt
-1	C1:TRSL?	194	trigger	read	C1:TRIG_SLOPE <NEG|POS|WINDOW>	
-1	C2:TRCP?	184	trigger	read	C2:TRIG_COUPLING <AC|DC|HFREJ|LFREJ>	
-1	C2:TRLV?	185	trigger	read	C2:TRIG_LEVEL <E-notation>V	
-1	C2:TRLV2?	186	trigger	read	C2:TRIG_LEVEL2 <E-notation>V	only meaningful for slope/runt
-1	C2:TRSL?	194	trigger	read	C2:TRIG_SLOPE <NEG|POS|WINDOW>	
-1	C3:TRCP?	184	trigger	read	C3:TRIG_COUPLING <AC|DC|HFREJ|LFREJ>	
-1	C3:TRLV?	185	trigger	read	C3:TRIG_LEVEL <E-notation>V	
-1	C3:TRLV2?	186	trigger	read	C3:TRIG_LEVEL2 <E-notation>V	only meaningful for slope/runt
-1	C3:TRSL?	194	trigger	read	C3:TRIG_SLOPE <NEG|POS|WINDOW>	
-1	C4:TRCP?	184	trigger	read	C4:TRIG_COUPLING <AC|DC|HFREJ|LFREJ>	
-1	C4:TRLV?	185	trigger	read	C4:TRIG_LEVEL <E-notation>V	
-1	C4:TRLV2?	186	trigger	read	C4:TRIG_LEVEL2 <E-notation>V	only meaningful for slope/runt
-1	C4:TRSL?	194	trigger	read	C4:TRIG_SLOPE <NEG|POS|WINDOW>	
-1	EX:TRLV?	185	trigger	read	EX:TRIG_LEVEL ..	manual lists EX as a source; SDS1104X-E may have none: expect silence?
-1	TRPA?	188	trigger	read	TRIG_PATTERN C1,X,...,STATE,AND	pattern trigger only
-1	TRWI?	195	trigger	read	TRIG_WINDOW <value>	relative window trigger only
-1	WFSU?	255	waveform	read	WAVEFORM_SETUP SP,0,NP,0,FP,0	
-1	INR?	28	status	read	INR <0..65535>	reads and CLEARS the register (state change, harmless)
-1	BUZZ?	168	system	read	BUZZER <ON|OFF>	
-1	SCSV?	170	system	read	SCREEN_SAVE <time>	
-1	EMOD?	171	system	read	AutoSetup,ON;Measure,ON;Cursors,ON;	
-1	CYMT?	109	measure	read	CYMT <E-notation>Hz	needs a signal; returns 10Hz below 10 Hz
-1	CYMT_HW?	111	measure	read	CYMT <value with unit>	
-1	TIME_DIV?	173	timebase	read	long-form query: answered?	the manual calls the long form equal to the short one
-1	C1:VOLT_DIV?	49	channel	read	long-form query: answered?	the manual calls the long form equal to the short one
-1	ACQUIRE_WAY?	30	acquire	read	long-form query: answered?	the manual calls the long form equal to the short one
-1	TRIG_MODE?	187	trigger	read	long-form query: answered?	the manual calls the long form equal to the short one
-1	SAMPLE_RATE?	35	acquire	read	long-form query: answered?	the manual calls the long form equal to the short one
-1	MEMORY_SIZE?	33	acquire	read	long-form query: answered?	the manual calls the long form equal to the short one
-2	C1:VDIV?	49	channel	read		for scaling
-2	C1:OFST?	45	channel	read		for scaling
-2	TDIV?	173	timebase	read		
-2	SARA?	35	acquire	read		
-2	SANU?	36	acquire	read		
-2	MSIZ?	33	acquire	read		level 2 refuses a depth above 1.4M
-2	C1:PAVA? ALL	118	measure	read	C1:PAVA MAX,..V,MIN,..	scope's own reference for the signal
-2	C1:WF? DAT2	247	waveform	read	C1:WF DAT2,#9<9 digits><bytes>\n\n	binary; 0A 0A ends; manual says samples are signed 8 bit, V = code*vdiv/25 - ofst
-3	ACQW?	30	acquire	set-same	read, send the answer back as a command, read again: equal?	
-3	AVGA?	32	acquire	set-same	read, send the answer back as a command, read again: equal?	
-3	MSIZ?	33	acquire	set-same	read, send the answer back as a command, read again: equal?	7K..7M / 14K..14M
-3	SXSA?	37	acquire	set-same	read, send the answer back as a command, read again: equal?	
-3	XYDS?	38	acquire	set-same	read, send the answer back as a command, read again: equal?	
-3	C1:ATTN?	42	channel	set-same	read, send the answer back as a command, read again: equal?	
-3	C1:CPL?	44	channel	set-same	read, send the answer back as a command, read again: equal?	
-3	C1:OFST?	45	channel	set-same	read, send the answer back as a command, read again: equal?	
-3	C1:SKEW?	46	channel	set-same	read, send the answer back as a command, read again: equal?	
-3	C1:TRA?	47	channel	set-same	read, send the answer back as a command, read again: equal?	
-3	C1:UNIT?	48	channel	set-same	read, send the answer back as a command, read again: equal?	
-3	C1:VDIV?	49	channel	set-same	read, send the answer back as a command, read again: equal?	
-3	C1:INVS?	50	channel	set-same	read, send the answer back as a command, read again: equal?	
-3	C2:ATTN?	42	channel	set-same	read, send the answer back as a command, read again: equal?	
-3	C2:CPL?	44	channel	set-same	read, send the answer back as a command, read again: equal?	
-3	C2:OFST?	45	channel	set-same	read, send the answer back as a command, read again: equal?	
-3	C2:SKEW?	46	channel	set-same	read, send the answer back as a command, read again: equal?	
-3	C2:TRA?	47	channel	set-same	read, send the answer back as a command, read again: equal?	
-3	C2:UNIT?	48	channel	set-same	read, send the answer back as a command, read again: equal?	
-3	C2:VDIV?	49	channel	set-same	read, send the answer back as a command, read again: equal?	
-3	C2:INVS?	50	channel	set-same	read, send the answer back as a command, read again: equal?	
-3	C3:ATTN?	42	channel	set-same	read, send the answer back as a command, read again: equal?	
-3	C3:CPL?	44	channel	set-same	read, send the answer back as a command, read again: equal?	
-3	C3:OFST?	45	channel	set-same	read, send the answer back as a command, read again: equal?	
-3	C3:SKEW?	46	channel	set-same	read, send the answer back as a command, read again: equal?	
-3	C3:TRA?	47	channel	set-same	read, send the answer back as a command, read again: equal?	
-3	C3:UNIT?	48	channel	set-same	read, send the answer back as a command, read again: equal?	
-3	C3:VDIV?	49	channel	set-same	read, send the answer back as a command, read again: equal?	
-3	C3:INVS?	50	channel	set-same	read, send the answer back as a command, read again: equal?	
-3	C4:ATTN?	42	channel	set-same	read, send the answer back as a command, read again: equal?	
-3	C4:CPL?	44	channel	set-same	read, send the answer back as a command, read again: equal?	
-3	C4:OFST?	45	channel	set-same	read, send the answer back as a command, read again: equal?	
-3	C4:SKEW?	46	channel	set-same	read, send the answer back as a command, read again: equal?	
-3	C4:TRA?	47	channel	set-same	read, send the answer back as a command, read again: equal?	
-3	C4:UNIT?	48	channel	set-same	read, send the answer back as a command, read again: equal?	
-3	C4:VDIV?	49	channel	set-same	read, send the answer back as a command, read again: equal?	
-3	C4:INVS?	50	channel	set-same	read, send the answer back as a command, read again: equal?	
-3	BWL?	43	channel	set-same	read, send the answer back as a command, read again: equal?	
-3	TDIV?	173	timebase	set-same	read, send the answer back as a command, read again: equal?	
-3	TRDL?	174	timebase	set-same	read, send the answer back as a command, read again: equal?	sign unknown (TRDL vs :TIMebase:DELay)
-3	HMAG?	178	timebase	set-same	read, send the answer back as a command, read again: equal?	zoom window
-3	HPOS?	180	timebase	set-same	read, send the answer back as a command, read again: equal?	zoom window
-3	TRMD?	187	trigger	set-same	read, send the answer back as a command, read again: equal?	
-3	TRSE?	190	trigger	set-same	read, send the answer back as a command, read again: equal?	
-3	C1:TRCP?	184	trigger	set-same	read, send the answer back as a command, read again: equal?	
-3	C1:TRLV?	185	trigger	set-same	read, send the answer back as a command, read again: equal?	
-3	C1:TRSL?	194	trigger	set-same	read, send the answer back as a command, read again: equal?	
-3	C2:TRCP?	184	trigger	set-same	read, send the answer back as a command, read again: equal?	
-3	C2:TRLV?	185	trigger	set-same	read, send the answer back as a command, read again: equal?	
-3	C2:TRSL?	194	trigger	set-same	read, send the answer back as a command, read again: equal?	
-3	C3:TRCP?	184	trigger	set-same	read, send the answer back as a command, read again: equal?	
-3	C3:TRLV?	185	trigger	set-same	read, send the answer back as a command, read again: equal?	
-3	C3:TRSL?	194	trigger	set-same	read, send the answer back as a command, read again: equal?	
-3	C4:TRCP?	184	trigger	set-same	read, send the answer back as a command, read again: equal?	
-3	C4:TRLV?	185	trigger	set-same	read, send the answer back as a command, read again: equal?	
-3	C4:TRSL?	194	trigger	set-same	read, send the answer back as a command, read again: equal?	
-3	WFSU?	255	waveform	set-same	read, send the answer back as a command, read again: equal?	
-3	BUZZ?	168	system	set-same	read, send the answer back as a command, read again: equal?	
-3	SCSV?	170	system	set-same	read, send the answer back as a command, read again: equal?	
-4	ACQW SAMPLING	30	acquire	set-change	set, read at once, read after 1 s, restore, read	
-4	AVGA 4	32	acquire	set-change	set, read at once, read after 1 s, restore, read	
-4	MSIZ 70K	33	acquire	set-change	set, read at once, read after 1 s, restore, read	
-4	SXSA OFF	37	acquire	set-change	set, read at once, read after 1 s, restore, read	
-4	C3:ATTN 1	42	channel	set-change	set, read at once, read after 1 s, restore, read	
-4	C3:CPL A1M	44	channel	set-change	set, read at once, read after 1 s, restore, read	
-4	C3:OFST 5.00E-01V	45	channel	set-change	set, read at once, read after 1 s, restore, read	
-4	C3:OFST 1.234E-01V	45	channel	set-change	set, read at once, read after 1 s, restore, read	
-4	C3:SKEW 1NS	46	channel	set-change	set, read at once, read after 1 s, restore, read	
-4	C3:TRA OFF	47	channel	set-change	set, read at once, read after 1 s, restore, read	
-4	C3:VDIV 2V	49	channel	set-change	set, read at once, read after 1 s, restore, read	
-4	C3:VDIV 1.5V	49	channel	set-change	set, read at once, read after 1 s, restore, read	
-4	C3:INVS ON	50	channel	set-change	set, read at once, read after 1 s, restore, read	
-4	BWL C3,ON	43	channel	set-change	set, read at once, read after 1 s, restore, read	
-4	TDIV 1MS	173	timebase	set-change	set, read at once, read after 1 s, restore, read	
-4	TRDL 0S	174	timebase	set-change	set, read at once, read after 1 s, restore, read	
-4	TRDL -1MS	174	timebase	set-change	set, read at once, read after 1 s, restore, read	
-4	C1:TRCP AC	184	trigger	set-change	set, read at once, read after 1 s, restore, read	
-4	C1:TRSL NEG	194	trigger	set-change	set, read at once, read after 1 s, restore, read	
-4	C3:TRLV 5.00E-01V	185	trigger	set-change	set, read at once, read after 1 s, restore, read	
-4	BUZZ OFF	168	system	set-change	set, read at once, read after 1 s, restore, read	
+# level	kind	command	query	values	chapter	page	risk	note
+0	read	*IDN?			common	21	read	four fields; firmware must be 8.1.6.1.35R2 for the driver
+0	read	*OPC?			common	22	read	the guide: the interface hangs until all pending operations are done
+0	read	CHDR?			comm_header	24	read	
+0	exp	framing			common	21	read	line ends sent and received, CR LF as well as LF, round trips of 30 queries without a pause
+1	read	ACQW?			acquire	30	read	
+1	read	AVGA?			acquire	32	read	
+1	read	MSIZ?			acquire	33	read	
+1	read	SAST?			acquire	34	read	
+1	read	SARA?			acquire	35	read	
+1	read	SANU? C1			acquire	36	read	
+1	read	SANU? C3			acquire	36	read	
+1	read	XYDS?			acquire	38	read	
+1	read	C1:ATTN?			channel	42	read	
+1	read	C1:CPL?			channel	44	read	
+1	read	C1:OFST?			channel	45	read	
+1	read	C1:SKEW?			channel	46	read	
+1	read	C1:TRA?			channel	47	read	
+1	read	C1:UNIT?			channel	48	read	
+1	read	C1:VDIV?			channel	49	read	
+1	read	C1:INVS?			channel	50	read	
+1	read	C2:ATTN?			channel	42	read	
+1	read	C2:CPL?			channel	44	read	
+1	read	C2:OFST?			channel	45	read	
+1	read	C2:SKEW?			channel	46	read	
+1	read	C2:TRA?			channel	47	read	
+1	read	C2:UNIT?			channel	48	read	
+1	read	C2:VDIV?			channel	49	read	
+1	read	C2:INVS?			channel	50	read	
+1	read	C3:ATTN?			channel	42	read	
+1	read	C3:CPL?			channel	44	read	
+1	read	C3:OFST?			channel	45	read	
+1	read	C3:SKEW?			channel	46	read	
+1	read	C3:TRA?			channel	47	read	
+1	read	C3:UNIT?			channel	48	read	
+1	read	C3:VDIV?			channel	49	read	
+1	read	C3:INVS?			channel	50	read	
+1	read	C4:ATTN?			channel	42	read	
+1	read	C4:CPL?			channel	44	read	
+1	read	C4:OFST?			channel	45	read	
+1	read	C4:SKEW?			channel	46	read	
+1	read	C4:TRA?			channel	47	read	
+1	read	C4:UNIT?			channel	48	read	
+1	read	C4:VDIV?			channel	49	read	
+1	read	C4:INVS?			channel	50	read	
+1	read	BWL?			channel	43	read	
+1	read	TDIV?			timebase	173	read	
+1	read	TRDL?			timebase	174	read	
+1	read	HMAG?			timebase	178	read	
+1	read	HPOS?			timebase	180	read	
+1	read	TRMD?			trigger	187	read	
+1	read	TRSE?			trigger	190	read	
+1	read	C1:TRCP?			trigger	184	read	
+1	read	C1:TRLV?			trigger	185	read	answers about the present source whatever the prefix (first round)
+1	read	C1:TRSL?			trigger	194	read	answers about the present source whatever the prefix (first round)
+1	read	C2:TRCP?			trigger	184	read	
+1	read	C2:TRLV?			trigger	185	read	answers about the present source whatever the prefix (first round)
+1	read	C2:TRSL?			trigger	194	read	answers about the present source whatever the prefix (first round)
+1	read	C3:TRCP?			trigger	184	read	
+1	read	C3:TRLV?			trigger	185	read	answers about the present source whatever the prefix (first round)
+1	read	C3:TRSL?			trigger	194	read	answers about the present source whatever the prefix (first round)
+1	read	C4:TRCP?			trigger	184	read	
+1	read	C4:TRLV?			trigger	185	read	answers about the present source whatever the prefix (first round)
+1	read	C4:TRSL?			trigger	194	read	answers about the present source whatever the prefix (first round)
+1	read	EX:TRCP?			trigger	184	read	
+1	read	EX:TRLV?			trigger	185	read	answers about the present source whatever the prefix (first round)
+1	read	EX:TRSL?			trigger	194	read	answers about the present source whatever the prefix (first round)
+1	read	EX5:TRCP?			trigger	184	read	
+1	read	EX5:TRLV?			trigger	185	read	answers about the present source whatever the prefix (first round)
+1	read	EX5:TRSL?			trigger	194	read	answers about the present source whatever the prefix (first round)
+1	read	C1:TRLV2?			trigger	186	read	slope and runt triggers only
+1	read	C2:TRLV2?			trigger	186	read	slope and runt triggers only
+1	read	C3:TRLV2?			trigger	186	read	slope and runt triggers only
+1	read	C4:TRLV2?			trigger	186	read	slope and runt triggers only
+1	read	TRPA?			trigger	189	read	pattern trigger only
+1	read	TRWI?			trigger	195	read	relative window trigger only
+1	read	WFSU?			waveform	255	read	
+1	read	INR?			status	164	read	reads and clears the register
+1	read	BUZZ?			system	168	read	
+1	read	SCSV?			system	170	read	
+1	read	EMOD?			system	171	read	
+1	read	EMOD? AutoSetup			system	171	read	
+1	read	CYMT?			measure	109	read	the scope's own frequency counter
+1	read	CYMT_HW?			measure	111	read	
+1	read	C1:PAVA? ALL			measure	118	read	the scope's own reference for a signal
+1	read	C2:PAVA? ALL			measure	118	read	the scope's own reference for a signal
+1	read	C3:PAVA? ALL			measure	118	read	the scope's own reference for a signal
+1	read	C4:PAVA? ALL			measure	118	read	the scope's own reference for a signal
+1	read	TIME_DIV?			timebase	173	read	long form
+1	read	C1:VOLT_DIV?			channel	49	read	long form
+1	read	ACQUIRE_WAY?			acquire	30	read	long form
+1	read	TRIG_MODE?			trigger	187	read	long form
+1	read	SAMPLE_RATE?			acquire	35	read	long form
+1	read	MEMORY_SIZE?			acquire	33	read	long form
+1	read	SAMPLE_STATUS?			acquire	34	read	long form
+1	read	C1:ATTENUATION?			channel	42	read	long form
+1	read	C1:COUPLING?			channel	44	read	long form
+1	read	C1:OFFSET?			channel	45	read	long form
+1	read	C1:TRACE?			channel	47	read	long form
+1	read	TRIG_SELECT?			trigger	190	read	long form
+1	read	WAVEFORM_SETUP?			waveform	255	read	long form
+1	read	BUZZER?			system	168	read	long form
+2	exp	scaling			waveform	247	read+set	C1 waveform against the scope's own PAVA and the formula code*vdiv/25-ofst, at several volts/div and offsets; clipping
+3	roundtrip	ACQW	ACQW?		acquire	30	set-same	
+3	roundtrip	AVGA	AVGA?		acquire	32	set-same	
+3	roundtrip	MSIZ	MSIZ?		acquire	33	set-same	
+3	roundtrip	XYDS	XYDS?		acquire	38	set-same	
+3	roundtrip	C1:ATTN	C1:ATTN?		channel	42	set-same	
+3	roundtrip	C1:CPL	C1:CPL?		channel	44	set-same	
+3	roundtrip	C1:OFST	C1:OFST?		channel	45	set-same	
+3	roundtrip	C1:SKEW	C1:SKEW?		channel	46	set-same	
+3	roundtrip	C1:TRA	C1:TRA?		channel	47	set-same	
+3	roundtrip	C1:UNIT	C1:UNIT?		channel	48	set-same	
+3	roundtrip	C1:VDIV	C1:VDIV?		channel	49	set-same	
+3	roundtrip	C1:INVS	C1:INVS?		channel	50	set-same	
+3	roundtrip	C2:ATTN	C2:ATTN?		channel	42	set-same	
+3	roundtrip	C2:CPL	C2:CPL?		channel	44	set-same	
+3	roundtrip	C2:OFST	C2:OFST?		channel	45	set-same	
+3	roundtrip	C2:SKEW	C2:SKEW?		channel	46	set-same	
+3	roundtrip	C2:TRA	C2:TRA?		channel	47	set-same	
+3	roundtrip	C2:UNIT	C2:UNIT?		channel	48	set-same	
+3	roundtrip	C2:VDIV	C2:VDIV?		channel	49	set-same	
+3	roundtrip	C2:INVS	C2:INVS?		channel	50	set-same	
+3	roundtrip	C3:ATTN	C3:ATTN?		channel	42	set-same	
+3	roundtrip	C3:CPL	C3:CPL?		channel	44	set-same	
+3	roundtrip	C3:OFST	C3:OFST?		channel	45	set-same	
+3	roundtrip	C3:SKEW	C3:SKEW?		channel	46	set-same	
+3	roundtrip	C3:TRA	C3:TRA?		channel	47	set-same	
+3	roundtrip	C3:UNIT	C3:UNIT?		channel	48	set-same	
+3	roundtrip	C3:VDIV	C3:VDIV?		channel	49	set-same	
+3	roundtrip	C3:INVS	C3:INVS?		channel	50	set-same	
+3	roundtrip	C4:ATTN	C4:ATTN?		channel	42	set-same	
+3	roundtrip	C4:CPL	C4:CPL?		channel	44	set-same	
+3	roundtrip	C4:OFST	C4:OFST?		channel	45	set-same	
+3	roundtrip	C4:SKEW	C4:SKEW?		channel	46	set-same	
+3	roundtrip	C4:TRA	C4:TRA?		channel	47	set-same	
+3	roundtrip	C4:UNIT	C4:UNIT?		channel	48	set-same	
+3	roundtrip	C4:VDIV	C4:VDIV?		channel	49	set-same	
+3	roundtrip	C4:INVS	C4:INVS?		channel	50	set-same	
+3	roundtrip	BWL	BWL?		channel	43	set-same	
+3	roundtrip	TDIV	TDIV?		timebase	173	set-same	
+3	roundtrip	TRDL	TRDL?		timebase	174	set-same	
+3	roundtrip	HMAG	HMAG?		timebase	178	set-same	
+3	roundtrip	HPOS	HPOS?		timebase	180	set-same	
+3	roundtrip	TRMD	TRMD?		trigger	187	set-same	
+3	roundtrip	TRSE	TRSE?		trigger	190	set-same	
+3	roundtrip	{src}:TRCP	{src}:TRCP?		trigger	184	set-same	
+3	roundtrip	{src}:TRSL	{src}:TRSL?		trigger	194	set-same	
+3	roundtrip	{src}:TRLV	{src}:TRLV?		trigger	185	set-same	TRLV: the answer is at the probe tip, the command at the input (first round)
+3	roundtrip	WFSU	WFSU?		waveform	255	set-same	
+3	roundtrip	BUZZ	BUZZ?		system	168	set-same	
+3	roundtrip	SCSV	SCSV?		system	170	set-same	
+4	change	ACQW {}	ACQW?	SAMPLING|PEAK_DETECT|AVERAGE,4|AVERAGE,16|HIGH_RES|SAMPLING	acquire	30	set-change	
+4	change	AVGA {}	AVGA?	4|16|32|64|128|256|512|1024	acquire	32	set-change	
+4	change	XYDS {}	XYDS?	ON|OFF	acquire	38	set-change	
+4	change	C3:ATTN {}	C3:ATTN?	0.1|0.5|1|2|5|10|20|50|100|1000|10000	channel	42	set-change	
+4	change	C3:CPL {}	C3:CPL?	D1M|A1M|GND	channel	44	set-change	
+4	change	C3:OFST {}	C3:OFST?	0V|0.5V|-0.5V|0.1234V|-1V|2V|0.05V	channel	45	set-change	
+4	change	C3:SKEW {}	C3:SKEW?	0S|1NS|-1NS|10NS|-10NS|50NS|-50NS	channel	46	set-change	
+4	change	C3:TRA {}	C3:TRA?	ON|OFF	channel	47	set-change	
+4	change	C3:UNIT {}	C3:UNIT?	A|V	channel	48	set-change	
+4	change	C3:VDIV {}	C3:VDIV?	500UV|2MV|5MV|10MV|20MV|50MV|100MV|200MV|500MV|1V|2V|5V|10V|1.5V|0.97V|0.123V|3.3V	channel	49	set-change	
+4	change	C3:INVS {}	C3:INVS?	ON|OFF	channel	50	set-change	
+4	change	BWL C3,{}	BWL?	ON|OFF	channel	43	set-change	
+4	change	TRDL {}	TRDL?	0S|1MS|-1MS|10US|-10US|2.5MS|-2.5MS	timebase	174	set-change	
+4	change	{src}:TRCP {}	{src}:TRCP?	AC|DC|HFREJ|LFREJ	trigger	184	set-change	
+4	change	{src}:TRSL {}	{src}:TRSL?	NEG|POS|WINDOW	trigger	194	set-change	
+4	change	{src}:TRLV {}	{src}:TRLV?	0.01V|0.05V|-0.05V|0.1V|0.15V|-0.2V	trigger	185	set-change	
+4	change	BUZZ {}	BUZZ?	OFF|ON	system	168	set-change	
+4	change	SCSV {}	SCSV?	OFF|1MIN|5MIN|10MIN|30MIN|60MIN	system	170	set-change	
+5	exp	status_machine			acquire/waveform	34	set	run, stop, arm, single, normal, auto: the state (SAST, TRMD, INR) polled and timed; the waveform stable when stopped?
+5	exp	opc			acquire/waveform	34	set	how long *OPC? holds the interface after each kind of command
+5	exp	new_capture			acquire/waveform	34	set	how a new capture is told from an old one: INR bit 0, SAST, the samples, the single-shot cycle, at several time bases
+5	exp	wfsu			acquire/waveform	34	set	WFSU's SP, NP and FP against a stopped full record: which points come, and the header
+5	exp	depth			acquire/waveform	34	set	every depth with C1+C2, with C1 alone, C1+C3, and all four: accepted? sample rate? fetch time? fetched in pieces equal to whole?
+5	exp	timebases			acquire/waveform	34	set	every time base 1 ns to 100 s: sample rate, points, the record's time axis, is the screen roll data?
+5	exp	acq_modes			acquire/waveform	34	set	sampling, peak detect, average (4, 16), high resolution: points, rate, stopped record stable?, clear sweeps
+6	exp	delay_sign			trigger	190	set	TRDL against the place of a rising edge, at two time bases: which way and by how much
+6	exp	level_vs_edge			trigger	190	set	trigger level against the sample of the edge, both slopes
+6	exp	holdoff			trigger	190	set	edge trigger with hold-off, what is taken and answered
+6	exp	trig_types			trigger	190	set	every trigger type set and read back; edge, pulse, interval and dropout fired on the 1 kHz square (slope, runt, video only set)
+6	exp	trig_sources			trigger	190	set	each channel's own level, coupling and slope when the source changes; do trigger settings switch a channel on?
+6	exp	set50			trigger	190	set	SET50: where the level goes
+6	exp	capture_rate			trigger	190	set	captures a second at 7K, 70K, 700K, running and by single-shot cycle
+6	exp	autoset			trigger	190	set	ASET: how long, what it changes (the whole state before and after), then put back
+7	exp	channels			channel	47	set	with the probe on one channel (survey.py HOST level7 --probe-on C2): scaling, trigger on it, depth with it, its own PAVA
