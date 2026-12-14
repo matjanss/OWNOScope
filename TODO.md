@@ -23,34 +23,26 @@ internet and without the old code; then run 85 (deep records) and run 86 (CH3 an
 right below. Then further makes (parked in BACKLOG.md).
 The items of BACKLOG.md can go between them; the user picks.
 
-### Where we are (2026-12-13, for a session that starts fresh)
-- **Run 80 is rewritten and waits for the user's permission to start the rerun.** The survey
-  (`tools/survey/`: README.md, `table.py` and its `table.tsv`, `survey.py`) is finished and
-  was tried only against a throwaway stand-in server (levels 0 to 6 ran to the end, no
-  script errors; the stand-in is gone with the session's scratch folder). It has **not** been
-  run against the scope: the only contact this session was eight read-only queries
-  (`*IDN?`, `SAST?`, `TRMD?`, `MSIZ?`, `C1:TRA?` to `C4:TRA?`; answered, nothing changed).
-- **First start of the rerun (2026-12-13, user gave the address)**: stopped after 267 s in level 1: `SANU? C2`,
-  `SANU? C4` and `SXSA?` got no answer and then the scope did not answer `*IDN?` for 60 s (the owner power-cycles it
-  on 2026-12-14). Those and the first round's four silent ones are taken out of the table and never sent
-  (README, "Never sent"). `survey.py` now opens a new connection for every waveform, sends `MSIZ` only on a
-  running scope, runs `depth`, `acq_modes`, `capture_rate` and `autoset` last, and `--resume runs/<folder>` goes on
-  after a stall. Next: after the reset, `survey.py HOST:5025 run --levels 0-6 --resume runs/20261213-153924`
-  (or a fresh run). The user wants everything in the table kept: not several runs.
-- **To start the rerun** (only when the user says so): `python3 tools/survey/survey.py
-  HOST:5025 run --levels 0-6` (about one to two hours, unattended). The scope's address is
-  the friend's public one: ask the user, it is not written in any committed file. The guide
-  EN02E is `~/.cache/ownoscope-manuals/siglent-sds1000-2000x-e-EN02E.txt` (`SURVEY_MANUAL`
-  names another path; only `table.py` reads it, for the page numbers). Read `report.md` of
-  the run folder afterwards (run 80's items say what to look for).
-- **Not committed yet**: `TODO.md`, the new `BACKLOG.md`, `CLAUDE.md` (one word), `.gitignore`,
-  `tools/survey/` (`README.md` and `table.py` new, `survey.py` and `table.tsv` rewritten).
-  Ask before committing.
-- **How the user wants to work** (this session): make a plan and show it before starting any
-  action; never contact the scope, run a survey, delete data or start a new step on an
-  assumed go-ahead: ask first. Runs 81 to 84 are re-planned from run 80's outcome.
-- Small things open: `SDS1104X-E-remote-test-plan.md` is out of date (after the rerun); the
-  Windows bug hunt below is untouched.
+### Where we are (2026-12-14, for a session that starts fresh)
+- **Run 80's survey of levels 0 to 6 is done** (2026-12-14) and summed up in
+  [tools/survey/FINDINGS.md](tools/survey/FINDINGS.md): what a driver can rely on, the seven hangs
+  of the scope (each needed the owner to switch it off and on), what was left out because of them,
+  and what is still open. Read it before planning runs 81 to 84.
+- What was changed in the survey on the way (the user agreed to each): 700K and deeper are not
+  fetched ("experimental, issues likely"; `depth` sets them and reads back), `TDIV 2NS` is never
+  sent, 50 and 100 s/div are not fetched, `new_capture` and `timebases` at 7K, the scope's own
+  averaging and HIGH_RES left out, a guard around every snapshot and restore, `auto_no_trigger` added.
+- The run folders (`tools/survey/runs/`, not committed: serial number) are
+  `20261214-140855` (levels 0 to 6, resumed after each hang) and `20261214-202544`
+  (`auto_no_trigger`); `20261213-153924` is the first start of 2026-12-13, superseded.
+- Run 80 is merged (2026-12-14); its level 7 and the cleaning of its logs moved to run 83. **Next: runs
+  81 and 82, the first driver against a fake** (below). The scope's address: ask the user, it is not
+  written in any committed file.
+- **How the user wants to work**: make a plan and show it before starting any action; never contact
+  the scope, run a survey, delete data or start a new step on an assumed go-ahead: ask first. Each
+  hang costs the owner a trip to the scope: keep fetch series short and spaced.
+- Small things open: `SDS1104X-E-remote-test-plan.md` is out of date; the Windows bug hunt below
+  is untouched.
 
 **Discuss a run's items with the user before starting it** (user, 2026-12-04): "do the
 next run" starts with that discussion.
@@ -83,109 +75,63 @@ drivers, the generic loop (`scpi_scope.rs`) and their fake go to `archive/` only
 new driver passes its live check; Rigol and Hameg then have no support until they are
 surveyed (the release notes say so).
 
-#### Run 80: the survey, from the programming manual (rewritten 2026-12-13)
-Raw socket (`scpi:tcp:`): VXI-11 does not cross a plain port forward. No fake or mock scope
-anywhere in the survey (the real scope is the only source of truth); no code of this
-repository is used. Nothing is sent that the guide does not list for the SDS1000X-E; no
-`*RST`, `CAL`, firmware, network, storage. One command in flight; a command without an answer
-is never repeated. A first round (2026-12-13, levels 0 to 6 by a first script) found much,
-but its table and script were incomplete: both are rewritten, the first round's logs removed,
-and its findings kept in `tools/survey/README.md` as expectations the rerun must confirm.
-The rerun starts only when the user says so (user, 2026-12-13: rewrite everything, remove the
-old data, **then ask permission**; the run itself needs no approval of each step).
-- [x] **The right manual.** "Digital Oscilloscopes Programming Guide EN02E" (336 pages),
-      byte-identical to the "Oscilloscope Programming Guide" that Siglent NA lists for the
-      SDS1000X-E; each command has a table of the models it holds for. Its examples are from
-      firmware 7.6.1.15, the scope has 8.1.6.1.35R2: where they differ is a finding. Kept
-      outside the repository (Siglent's copyright)
-- [x] **The table and the script rewritten (2026-12-13)**, in `tools/survey/` (README.md says
-      how): `table.py` (194 rows, each with the guide's page; `table.tsv` is made from it),
-      `survey.py` (table-driven levels and named experiments, a report, results and raw
-      waveforms in `runs/<time>/`, everything changed put back from a snapshot and checked;
-      `survey.py plan` lists what a run sends). Tried against a stand-in server on this
-      computer only (a throwaway, not in the repository); **not yet against the scope**
-- [x] Stale data removed: the first round's logs, state file and old table
-- [ ] **Permission from the user, then the rerun**: `survey.py HOST run --levels 0-6`, one go,
-      unattended (about 1 to 2 hours; a stall stops it until the owner power-cycles the scope)
-- [ ] **Read the report**: each expectation of the README confirmed or not; every
-      `PROBLEM`, `SILENCE` and `ERROR` line looked at; what did not go back; whether anything
-      the window or a driver needs is still missing (then a second, shorter run of that part)
-- [ ] **Level 7, the other channels** (the owner moves the probe to C2, C3, C4):
-      `survey.py HOST level7 --probe-on C2`, and so on
-- [ ] Clean the logs (address, serial number), show the owner, keep what the fake scope and the
-      document need in `tests/data/scopes/` with a line in the README there; bring
-      [SDS1104X-E-remote-test-plan.md](SDS1104X-E-remote-test-plan.md) in line (the survey
-      needs the owner only for level 7 and the screen's confirmation of the delay's sign)
-- [ ] **Firmware** (user, 2026-12-13): the driver will accept only 8.1.6.1.35R2. Other
-      firmware is added only after an owner has confirmed that everything works on it
+#### Runs 81 and 82: the first driver, against a fake (re-planned 2026-12-14)
+Agreed with the user on 2026-12-14, from run 80's [FINDINGS.md](tools/survey/FINDINGS.md), on the
+assumption that level 7 shows CH2 to CH4 behaving as C1. Run 81 (the manual against the recording, a
+second round) is folded in here: the manual is checked only where the driver relies on something.
+Greenfield: the old Siglent code, the old fake and `scpi.rs` are not used or touched.
 
-What the levels cover (details in the README and `table.py`): 0 identity and framing, 1 every
-query that only reads (with the four known silent ones, once more), 2 a waveform against the
-scope's own `PAVA`, at several volts/div and offsets, 3 each setting sent back as it was,
-4 each setting changed alone and put back, 5 acquisition: the state machine, `*OPC?`, **how a
-new capture is told from an old one**, `WFSU`, every depth with one to four channels on (and
-fetched whole against fetched in pieces), every time base, the acquisition modes, 6 trigger:
-the delay's sign, the level against the edge, hold-off, **every trigger type** (edge, pulse,
-interval and dropout also fired on the 1 kHz square; slope, runt and video only set and read
-back: nothing here to trigger them), each channel's own settings, `SET50`, captures a second,
-auto set.
+What version 1 does (user, 2026-12-14):
+- **Raw socket only** (`scpi:tcp:host:port`). VXI-11, HiSLIP and USBTMC come in later versions, each
+  only once someone can try it on a real scope; the thin client is written so they can be added
+  without touching the driver
+- **One connection for everything**, a reconnect only after a timeout (the survey's new connection
+  per fetch is suspected of the hangs; run 83 shows whether one socket holds)
+- **A minimum gap between fetches** (start: 0.5 s), a setting to lower it; the limit is measured in
+  run 83 with the owner standing by
+- **The capture loop**: Auto or Normal, fetch when `INR?` bit 0 is set (nothing else reads `INR?`);
+  Single is one cycle (clear `INR?`, `TRMD SINGLE`, wait for `Stop`, fetch)
+- **Depth 70K at most**, for Single too; `Capabilities::record` stays one fixed number (letting it
+  vary waits for run 85). Channels switched first, then the depth, then `MSIZ?` read back
+- **Features**: per channel volts/div (continuous), offset, coupling, probe, bandwidth limit, invert;
+  time bases 5 ns to 20 s/div (no 2 ns, 50 s, 100 s); edge trigger with level, slope, source and
+  delay; Auto, Normal, Single; auto set; four channels. Pulse, interval, dropout, slope, runt and
+  video triggers wait
+- **The probe factor is the scope's** (`Cn:ATTN`): read from it and shown in the window, so the two
+  cannot disagree. Trigger level sent divided by it (it is read back at the tip)
+- **After a hang** the window says plainly that the scope stopped answering and may need switching
+  off and on; the driver tries one reconnect and nothing more, and never sends a command twice
+- Only firmware 8.1.6.1.35R2 is accepted; the driver claims only the SDS1104X-E; the old Siglent
+  driver stays beside it until the new one passes its live check (run 83)
 
-**Telling a new capture from an old one** (the question for the driver's capture loop). The guide
-has `INR?` bit 0 ("a new signal has been acquired", cleared by reading it), `SAST?`, and nothing
-else: `WF?` has only `DAT2`, no descriptor, no timestamp. The first round read `INR?` as 8193
-every time in auto mode, which says only that acquisitions come faster than the reads. The
-rerun's `new_capture` tests, side by side and at four time bases and two depths: how often bit 0
-is found set; the (bit before, bit after, samples changed) counts of back-to-back fetches; the
-single-shot cycle (clear `INR?`, `TRMD SINGLE`, wait for `Stop`, fetch: exactly one new capture,
-at what rate); Normal mode with a level the signal never reaches (does anything say "no new
-capture"?). The answer decides whether the driver can use `INR?` in a running scope or must take
-a single-shot cycle per capture.
-
-#### Run 81: the manual against the recording, and a second round
-**Redefine this run's exact scope from the outcome of run 80 before starting it** (user, 2026-12-13).
-- [ ] Write what the scope does as a plain document (framing, line ends, every setting's
-      values and rounding, how a capture goes and how a new one is told from an old one, the
-      delay's sign, times, what stalls and why). Each statement has two sources: the page in
-      the manual and the place in the log. Three kinds of entry: manual and scope agree;
-      the scope does something the manual does not say; the scope contradicts the manual
-      (firmware 8.1.6.1.35R2 against the guide's 7.6.1.15). The recording decides, the
-      manual says where to look
-- [ ] Gaps and doubts → a second round of the survey (a short session), and again until
-      nothing is missing for a driver; commands of the manual left out in run 80 are
-      added here if the driver needs them (measurements, the obsolete chapter). The old code
-      and the old logs are not looked at (user, 2026-12-13: greenfield)
-
-#### Run 82: the thin client and the new driver, against a fake
-**Redefine this run's exact scope from the outcome of run 80 before starting it** (user, 2026-12-13).
-- [ ] **First a new fake scope**, built from the cleaned recordings of runs 80 and 81 only
-      (answers, timing, stalls that happened); the old fake and mock scope are not used.
-      It is the thing the driver is tested on, so it comes first
-- [ ] A new, thin client for scopes in a new file: the transports and IEEE 488.2 only,
-      nothing assumed of any instrument; the old `scpi.rs` is not touched
-- [ ] The SDS1104X-E driver beside the old code (the program keeps working in between),
-      with every command and rule from the recording in the driver; it claims only the
-      surveyed model. On a trait of its own, written for the recording, not fitted to the
-      old `CommandSet`
-- [ ] **Memory depth by sweep, not a separate fast mode** (discussed 2026-12-14, before
-      the driver is written): `Setup::trigger.sweep` already tells `Single` apart from
-      `Auto`/`Normal`, so the driver needs no new field to decide. `Sweep::Single` → the
-      deepest depth the family offers, for the one capture. `Sweep::Auto`/`Normal` while
-      running → the shallowest depth that still covers `Capabilities::on_screen` samples
-      at the chosen rate, since depth is the lever on captures/sec (bears out run 80's
-      `capture_rate` probe: depth and the real sample rate are the same number on a
-      fixed-memory scope, `rate = depth / time window`). What picks the shallow-enough
-      value and the acquire mode (plain sampling vs peak detect) for the running case
-      comes from run 80's `depth` and `acq_modes` findings, not from the manual alone.
-      Also decide then: `Capabilities::record` is one fixed `usize` today (true for the
-      VDS1022 and the old Siglent/Rigol drivers, `RECORD`/`SCREEN` constants, never
-      varied); a driver that changes depth per capture needs `record` to mean a ceiling,
-      with the actual samples of a capture reported on its `Frame`, the way roll-mode
-      chunks already vary
-- [ ] Tests of the driver on the new fake: settings, captures, triggers, four channels
+Items, in this order:
+- [ ] **The fake scope first**, from run 80's recordings only: the answers, rounding and timing as
+      recorded, the depth rules by channel, `INR?` and `SAST?` as they behave, the trigger edge at
+      centre + `TRDL` × rate, the level at the tip; a square wave made from the settings (the logs
+      cut waveforms to 300 bytes, so the samples are made, not replayed); and the faults: a fetch
+      that hangs, a lost answer, a closed connection. In the instrument layer, feature `fake`
+- [ ] **The thin client** in a new file: the raw socket, line feeds, `#9` blocks, `*IDN?`, numbers
+      with units; timeouts and one reconnect; nothing assumed of any instrument
+- [ ] **The driver** beside the old code, on a trait written for it (not fitted to the old
+      `CommandSet`): settings with read-back, the capture loop, the fetch gap, the hang report,
+      the firmware check. Each rule carries where it comes from (FINDINGS.md section)
+- [ ] **The manual where the driver relies on it**: for each command the driver sends, the guide's
+      page beside the recording's evidence, in FINDINGS.md; a contradiction is decided by the
+      recording
+- [ ] **Tests on the fake**: settings and their rounding, captures in Auto, Normal and Single,
+      new-capture detection, the trigger's place, four channels, depth by channels, each fault
+- [ ] The window and `--probe` with the new driver against the fake (`--probe` on a fake address),
+      a picture of the window; docs: the manual's page on LAN scopes, `docs/about.md`
 
 #### Run 83: the loop on the real scope
 **Redefine this run's exact scope from the outcome of run 80 before starting it** (user, 2026-12-13).
 Short remote sessions with the owner: test, read the log, change, test.
+- [ ] **Run 80's level 7, the other channels** (moved here from run 80, user 2026-12-14; the driver assumes they behave as C1) (the owner moves the probe to C2, C3, C4):
+      `survey.py HOST level7 --probe-on C2`, and so on
+- [ ] Run 80's logs (moved here, 2026-12-14): clean them (address, serial number), show the owner, keep what the fake scope and the
+      document need in `tests/data/scopes/` with a line in the README there; bring
+      [SDS1104X-E-remote-test-plan.md](SDS1104X-E-remote-test-plan.md) in line (the survey
+      needs the owner only for level 7 and the screen's confirmation of the delay's sign)
 - [ ] Settings, triggered captures (delay sign), the window, `--autoset`, four channels (the
       SDS1104X-E has four; this includes "CH3 and CH4 on a real scope", moved here from run 86,
       user 2026-12-13), a stretch of continuous captures over the internet's delay (timeouts)
