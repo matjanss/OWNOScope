@@ -5,6 +5,7 @@
 //! captures sines on its own clock with an edge trigger. A pulse trigger is taken
 //! like an edge (and marked untrusted); the external input has nothing wired to it.
 
+use crate::lock::Locked;
 use std::f64::consts::TAU;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -72,12 +73,12 @@ struct PanelState {
 impl Panel {
     /// What the scope is set to; `None` before the first `apply`.
     pub fn current(&self) -> Option<Setup> {
-        self.0.lock().unwrap().current.clone()
+        self.0.locked().current.clone()
     }
 
     /// Change the setting as a hand on the scope would. False before the first `apply`.
     pub fn change(&self, edit: impl FnOnce(&mut Setup)) -> bool {
-        let mut state = self.0.lock().unwrap();
+        let mut state = self.0.locked();
         let Some(current) = state.current.as_mut() else { return false };
         edit(current);
         state.changed = true;
@@ -85,7 +86,7 @@ impl Panel {
     }
 
     pub fn port(&self) -> Option<PortOut> {
-        self.0.lock().unwrap().port
+        self.0.locked().port
     }
 }
 
@@ -298,7 +299,7 @@ impl MockScope {
     }
 
     fn take(&mut self, setup: Setup) {
-        self.panel.0.lock().unwrap().current = Some(setup.clone());
+        self.panel.0.locked().current = Some(setup.clone());
         self.setup = setup;
     }
 
@@ -414,13 +415,13 @@ impl Scope for MockScope {
     fn apply(&mut self, want: &Setup) -> Result<Setup> {
         let got = self.rounded(want)?;
         self.take(got.clone());
-        self.panel.0.lock().unwrap().changed = false;
+        self.panel.0.locked().changed = false;
         Ok(got)
     }
 
     fn refresh(&mut self) -> Result<Option<Setup>> {
         let changed = {
-            let mut state = self.panel.0.lock().unwrap();
+            let mut state = self.panel.0.locked();
             match std::mem::take(&mut state.changed) {
                 true => state.current.clone(),
                 false => None,
@@ -482,7 +483,7 @@ impl Scope for MockScope {
 impl MultiPort for MockScope {
     fn output(&mut self, out: PortOut) -> Result<()> {
         self.port = out;
-        self.panel.0.lock().unwrap().port = Some(out);
+        self.panel.0.locked().port = Some(out);
         Ok(())
     }
 }

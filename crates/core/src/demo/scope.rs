@@ -5,6 +5,7 @@
 //! long, with the trigger's place in the middle: the signal begins anywhere, and the
 //! edge the program finds may lie up to half a period away.
 
+use ownoscope_instruments::lock::Locked;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -118,7 +119,7 @@ impl DemoScope {
         }
         let rate = self.rate();
         let trigger_at = trigger_place(self.setup.trigger_at);
-        let (scene, elapsed) = (*self.scene.lock().unwrap(), self.elapsed());
+        let (scene, elapsed) = (*self.scene.locked(), self.elapsed());
         let volts = self.demo.capture(rate, RECORD, scene, trigger_at, elapsed);
         let length = Duration::from_secs_f64((owon_vds::SAMPLES as f64 / rate).min(SLOWEST));
         self.next = self.clock.now() + length.max(FASTEST);
@@ -151,7 +152,7 @@ impl DemoScope {
         let (rate, first) = (self.rate(), taken - new);
         let volts = match self.slow() {
             true => self.demo.roll(rate, first, new as usize),
-            false => self.demo.stream(rate, *self.scene.lock().unwrap(), first, new as usize, self.elapsed()),
+            false => self.demo.stream(rate, *self.scene.locked(), first, new as usize, self.elapsed()),
         };
         self.chunk(&volts, taken)
     }

@@ -10,6 +10,7 @@ pub mod generators;
 pub mod hislip;
 pub mod lan;
 pub mod link;
+pub mod lock;
 pub mod mock_scpi;
 pub mod owno_scpi;
 pub mod owon_vds;

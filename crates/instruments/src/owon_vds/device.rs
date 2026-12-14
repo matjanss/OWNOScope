@@ -616,6 +616,7 @@ impl MultiPort for OwonVds {
 
 #[cfg(test)]
 mod tests {
+    use crate::lock::Locked;
     use std::sync::Mutex;
 
     use super::super::{
@@ -663,7 +664,7 @@ mod tests {
         let state = Arc::new(Mutex::new(State { fpga, rate: 1e6, ..State::default() }));
         let (st, c) = (state.clone(), clock.clone());
         let answer = Box::new(move |data: &[u8]| {
-            let mut st = st.lock().unwrap();
+            let mut st = st.locked();
             let addr = u32::from_le_bytes(data[..4].try_into().unwrap());
             let mut value = [0u8; 4];
             value[..data.len() - 5].copy_from_slice(&data[5..]);
@@ -723,7 +724,7 @@ mod tests {
         let Opening::Ready(scope) = open_link(Box::new(link), env(&clock, &MemoryStore::default())).unwrap() else {
             panic!("not ready")
         };
-        sent.lock().unwrap().clear();
+        sent.locked().clear();
         (scope, sent, state, clock)
     }
 
@@ -744,7 +745,7 @@ mod tests {
     /// How many of `cmd` were sent since the last look.
     fn count(sent: &Sent, cmd: super::super::Cmd) -> usize {
         let addr = cmd.addr.to_le_bytes();
-        std::mem::take(&mut *sent.lock().unwrap()).iter().filter(|(_, d)| d[..4] == addr).count()
+        std::mem::take(&mut *sent.locked()).iter().filter(|(_, d)| d[..4] == addr).count()
     }
 
     #[test]
@@ -752,7 +753,7 @@ mod tests {
         let (clock, link, _) = scope(true);
         let store = MemoryStore::default();
         let zeros = Zeros { comp: [[2000; 10]; 2], ampl: [[150; 10]; 2] };
-        store.files.lock().unwrap().insert(cal::zeros_file("TEST0001"), serde_json::to_vec(&zeros).unwrap());
+        store.files.locked().insert(cal::zeros_file("TEST0001"), serde_json::to_vec(&zeros).unwrap());
         let Opening::Ready(mut scope) = open_link(Box::new(link), env(&clock, &store)).unwrap() else { panic!() };
         assert_eq!((scope.identity().serial.as_str(), scope.identity().hardware.as_str()), ("TEST0001", "V5.0.1"));
         assert_eq!(scope.identity().firmware, "VDS1022_FPGAV5_gaoyun.bin");
@@ -809,8 +810,8 @@ mod tests {
         let (mut scope, sent, state, _) = open();
         scope.apply(&setup(1e6, Sweep::Normal)).unwrap();
         scope.start(Acquisition::Triggered).unwrap();
-        sent.lock().unwrap().clear();
-        state.lock().unwrap().triggered = vec![0];
+        sent.locked().clear();
+        state.locked().triggered = vec![0];
         assert_eq!(scope.poll(Duration::ZERO).unwrap(), Event::Idle);
         assert_eq!(count(&sent, GET_DATA), 0);
         let Event::Capture(c) = scope.poll(Duration::ZERO).unwrap() else { panic!("no capture") };
@@ -829,7 +830,7 @@ mod tests {
         let (mut scope, sent, ..) = open();
         scope.apply(&setup(1e6, Sweep::Auto)).unwrap();
         scope.start(Acquisition::Triggered).unwrap();
-        sent.lock().unwrap().clear();
+        sent.locked().clear();
         let Event::Capture(c) = scope.poll(Duration::ZERO).unwrap() else { panic!("no capture") };
         assert_eq!(c.triggered, None);
         assert_eq!(count(&sent, GET_TRIGGERED), 0);
@@ -840,21 +841,21 @@ mod tests {
         let (mut scope, sent, state, _) = open();
         scope.apply(&setup(1e6, Sweep::Normal)).unwrap();
         scope.start(Acquisition::Triggered).unwrap();
-        sent.lock().unwrap().clear();
+        sent.locked().clear();
         scope.force_trigger().unwrap();
         // The scope says it finished; the setup comes in between.
         scope.apply(&setup(2e6, Sweep::Normal)).unwrap();
         let Event::Capture(c) = scope.poll(Duration::ZERO).unwrap() else { panic!("no capture") };
         assert_eq!(c.triggered, Some(vec![false, false]));
         assert_eq!(count(&sent, SET_FORCETRG), 1);
-        state.lock().unwrap().triggered = vec![0];
+        state.locked().triggered = vec![0];
         assert_eq!(scope.poll(Duration::ZERO).unwrap(), Event::Idle, "forced once only");
         assert_eq!(count(&sent, SET_FORCETRG), 0);
         // A force taken back before it was carried out is not sent with the next setup.
         scope.force_trigger().unwrap();
         scope.cancel_force();
         scope.apply(&setup(1e6, Sweep::Normal)).unwrap();
-        state.lock().unwrap().triggered = vec![0];
+        state.locked().triggered = vec![0];
         assert_eq!(scope.poll(Duration::ZERO).unwrap(), Event::Idle);
         assert_eq!(count(&sent, SET_FORCETRG), 0);
     }
@@ -866,7 +867,7 @@ mod tests {
         want.trigger.on = TriggerOn::External { slope: Slope::Rising, holdoff: 100e-9 };
         scope.apply(&want).unwrap();
         scope.start(Acquisition::Triggered).unwrap();
-        state.lock().unwrap().triggered = vec![4, 4];
+        state.locked().triggered = vec![4, 4];
         let Event::Capture(c) = scope.poll(Duration::ZERO).unwrap() else { panic!("no capture") };
         assert_eq!(c.triggered, Some(vec![true, true]));
     }
@@ -918,7 +919,7 @@ mod tests {
         let rate = 10e3;
         scope.apply(&setup(rate, Sweep::Auto)).unwrap();
         scope.start(Acquisition::Stream).unwrap();
-        let since = state.lock().unwrap().since;
+        let since = state.locked().since;
         let (mut all, mut end, mut first) = (Vec::new(), 0, None);
         for _ in 0..40 {
             clock.sleep(Duration::from_millis(50));

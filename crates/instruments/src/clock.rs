@@ -2,6 +2,7 @@
 //! tests use a `Stepping` clock, which moves only when told to or slept on, so that
 //! they run the capture thread as fast as it computes and the same way every time.
 
+use crate::lock::Locked;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -56,12 +57,12 @@ impl Stepping {
 
     /// Time since the start.
     pub fn passed(&self) -> Duration {
-        *self.passed.lock().unwrap()
+        *self.passed.locked()
     }
 
     /// Move on to this long after the start, unless it is there already.
     pub fn reach(&self, at: Duration) {
-        let mut passed = self.passed.lock().unwrap();
+        let mut passed = self.passed.locked();
         *passed = (*passed).max(at);
     }
 }
@@ -73,7 +74,7 @@ impl Clock for Stepping {
     }
 
     fn sleep(&self, d: Duration) {
-        *self.passed.lock().unwrap() += d;
+        *self.passed.locked() += d;
     }
 
     fn unix(&self) -> f64 {

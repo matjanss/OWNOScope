@@ -8,6 +8,7 @@
 //! settings changed (`settings_changed`), else as their length and first bytes. The
 //! file stops growing at `MOST`.
 
+use crate::lock::Locked;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -78,7 +79,7 @@ fn hex(bytes: &[u8]) -> String {
 }
 
 fn with(f: impl FnOnce(&mut Log)) {
-    if let Some(log) = LOG.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+    if let Some(log) = LOG.locked().as_mut() {
         f(log);
     }
 }
@@ -91,17 +92,17 @@ pub fn start(path: &Path, header: &str) -> Result<(), String> {
     }
     let file = std::fs::File::create(path).map_err(|e| format!("could not write {}: {e}", path.display()))?;
     let log = Log::new(Box::new(file), path.to_path_buf(), header, MOST);
-    *LOG.lock().unwrap_or_else(|e| e.into_inner()) = Some(log);
+    *LOG.locked() = Some(log);
     Ok(())
 }
 
 pub fn stop() {
-    *LOG.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    *LOG.locked() = None;
 }
 
 /// The file being written, if any.
 pub fn path() -> Option<PathBuf> {
-    LOG.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|l| l.path.clone())
+    LOG.locked().as_ref().map(|l| l.path.clone())
 }
 
 /// A line of the program's own among the messages.
@@ -165,6 +166,7 @@ impl MessageLink for Logged {
 
 #[cfg(test)]
 mod tests {
+    use crate::lock::Locked;
     use std::sync::Arc;
 
     use super::*;
@@ -174,7 +176,7 @@ mod tests {
 
     impl Write for Out {
         fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
-            self.0.lock().unwrap().extend_from_slice(b);
+            self.0.locked().extend_from_slice(b);
             Ok(b.len())
         }
         fn flush(&mut self) -> std::io::Result<()> {
@@ -190,7 +192,7 @@ mod tests {
         for _ in 0..WHOLE + 1 {
             log.line("a", '<', &[0; 40]);
         }
-        let text = String::from_utf8(out.0.lock().unwrap().clone()).unwrap();
+        let text = String::from_utf8(out.0.locked().clone()).unwrap();
         assert!(text.starts_with("# head\n") && text.contains(" a > *IDN?\n"), "{text}");
         let whole = format!("[40 bytes] {}\n", "00".repeat(40));
         assert_eq!(text.matches(&whole).count(), WHOLE, "{text}");
@@ -204,7 +206,7 @@ mod tests {
         for _ in 0..10 {
             log.line("a", '>', b"INR?");
         }
-        let text = String::from_utf8(out.0.lock().unwrap().clone()).unwrap();
+        let text = String::from_utf8(out.0.locked().clone()).unwrap();
         assert!(text.ends_with("# the log is full\n") && text.len() < 100, "{text}");
     }
 }

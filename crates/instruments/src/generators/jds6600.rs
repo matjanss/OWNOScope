@@ -74,6 +74,7 @@ mod tests {
     use super::super::fake;
     use super::*;
     use crate::clock::Stepping;
+    use crate::lock::Locked;
 
     #[test]
     fn a_jds6600_gets_its_registers() {
@@ -85,7 +86,7 @@ mod tests {
         let mut g = Jds6600::new(link.with_end(b"\r\n")).unwrap();
         assert_eq!(g.set(257.864, false, 1.5).unwrap(), 257.86);
         g.off().unwrap();
-        let sent = sent.lock().unwrap().clone();
+        let sent = sent.locked().clone();
         assert_eq!(
             sent,
             [":r00=0.", ":w21=1.", ":w25=1500.", ":w27=1000.", ":w23=25786,0.", ":w20=1,0.", ":w20=0,0."]

@@ -311,6 +311,7 @@ impl CommandSet for SiglentOld {
 mod tests {
     use super::super::fake::{self, Fake, next, opened, want};
     use super::*;
+    use crate::lock::Locked;
 
     const REPORT: &str = include_str!("../../../../tests/data/scopes/siglent-sds1104x-e.txt");
     const LOGS: [&str; 2] = [
@@ -515,11 +516,11 @@ mod tests {
             condition.level = 1.2; // above the signal
         }
         let (mut scope, _) = opened(fake, &want);
-        let before = sent.lock().unwrap().len();
+        let before = sent.locked().len();
         for _ in 0..3 {
             next(&mut scope).unwrap();
         }
-        let said = sent.lock().unwrap()[before..].to_vec();
+        let said = sent.locked()[before..].to_vec();
         assert_eq!((count(&said, "TRMD SINGLE"), count(&said, "TRMD AUTO"), count(&said, "FRTR")), (3, 3, 0));
         // In the Normal sweep nothing comes until the user asks for it.
         want.trigger.sweep = Sweep::Normal;
@@ -569,7 +570,7 @@ mod tests {
             next(&mut scope).unwrap();
         }
         fake::check_square(&next(&mut scope).unwrap());
-        let delays: Vec<String> = sent.lock().unwrap().iter().filter(|s| s.starts_with("TRDL ")).cloned().collect();
+        let delays: Vec<String> = sent.locked().iter().filter(|s| s.starts_with("TRDL ")).cloned().collect();
         assert_eq!(delays, ["TRDL -1.4E-3S", "TRDL 1.4E-3S"]);
     }
 }

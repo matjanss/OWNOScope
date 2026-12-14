@@ -2,6 +2,7 @@
 //! software trigger, and hands finished frames to the UI.
 
 use crate::settings::MAX_CHANNELS;
+use ownoscope_instruments::lock::Locked;
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -312,7 +313,7 @@ impl Shared {
     pub fn log(&self, line: impl Into<String>) {
         let line = format!("[{}] {}", chrono_like_now(), line.into());
         {
-            let mut l = self.log.lock().unwrap();
+            let mut l = self.log.locked();
             l.push_back(line.clone());
             while l.len() > 2000 {
                 l.pop_front();
@@ -327,7 +328,7 @@ impl Shared {
     }
 
     fn set_status(&self, s: Status) {
-        let mut now = self.status.lock().unwrap();
+        let mut now = self.status.locked();
         if *now != s {
             *now = s.clone();
             drop(now);
@@ -667,11 +668,11 @@ mod tests {
         let mut runner = Runner::new(shared.clone());
         let mut s = Settings { time_per_div: 500e-3, source: SourcePref::Demo, ..Settings::default() };
         s.trigger.mode = TrigMode::Single;
-        *shared.settings.lock().unwrap() = s;
+        *shared.settings.locked() = s;
         // Nothing reaches this window, so nothing is caught.
         let kind = softtrig::Kind::Window;
         let condition = softtrig::Condition { kind, low: 50.0, high: 60.0, ..Default::default() };
-        shared.soft.lock().unwrap().set(Some(condition));
+        shared.soft.locked().set(Some(condition));
         runner.engine.roll = Some(engine::Roll::new(&s, Instant::now()));
         let flat = || [Some(vec![0.0; 2000]), None];
         let f = runner.engine.roll_frame(&s, s.sample_rate(), flat(), 2.0, SourceKind::Demo).unwrap();
@@ -681,7 +682,7 @@ mod tests {
         // A signal that enters it is.
         let mut d = vec![0.0; 3000];
         d[500..].fill(55.0);
-        shared.soft.lock().unwrap().set(Some(softtrig::Condition {
+        shared.soft.locked().set(Some(softtrig::Condition {
             kind,
             low: 50.0,
             high: 60.0,
@@ -708,7 +709,7 @@ mod tests {
         let mut s = Settings { time_per_div: 500e-3, source: SourcePref::Demo, ..Settings::default() };
         s.trigger.mode = TrigMode::Single;
         let kind = softtrig::Kind::Timeout;
-        shared.soft.lock().unwrap().set(Some(softtrig::Condition { kind, time: 1.0, ..Default::default() }));
+        shared.soft.locked().set(Some(softtrig::Condition { kind, time: 1.0, ..Default::default() }));
         runner.engine.roll = Some(engine::Roll::new(&s, Instant::now()));
         // Edges every 100 samples until 10 s after the start, then nothing.
         let samples = |now: f64| {
@@ -843,15 +844,15 @@ mod tests {
         let shared = Shared::new(s, None);
         let mut r = Runner::new(shared.clone());
         r.step();
-        assert!(shared.latest.lock().unwrap().is_none() && shared.waiting.load(Ordering::Relaxed));
+        assert!(shared.latest.locked().is_none() && shared.waiting.load(Ordering::Relaxed));
         shared.force.store(true, Ordering::Relaxed);
         r.step();
-        let f = shared.latest.lock().unwrap().clone().unwrap();
+        let f = shared.latest.locked().clone().unwrap();
         assert!(!f.triggered);
         assert!(shared.single_done.swap(false, Ordering::Relaxed));
         // One request gives one capture.
         r.step();
-        assert_eq!(shared.latest.lock().unwrap().as_ref().unwrap().seq, f.seq);
+        assert_eq!(shared.latest.locked().as_ref().unwrap().seq, f.seq);
     }
 
     #[test]
@@ -869,12 +870,12 @@ mod tests {
                 .make_frame(&s, s.sample_rate(), [Some(a), Some(b)], n as f64 * 0.5, SourceKind::Demo, None)
                 .unwrap();
             // Single is pressed while that capture is on its way.
-            shared.settings.lock().unwrap().trigger.mode = TrigMode::Single;
+            shared.settings.locked().trigger.mode = TrigMode::Single;
             r.engine.publish(old);
             assert!(!shared.single_done.load(Ordering::Relaxed), "{before:?}");
             r.step();
             assert!(shared.single_done.swap(false, Ordering::Relaxed), "{before:?}");
-            assert_eq!(shared.latest.lock().unwrap().as_ref().unwrap().settings.trigger.mode, TrigMode::Single);
+            assert_eq!(shared.latest.locked().as_ref().unwrap().settings.trigger.mode, TrigMode::Single);
         }
     }
 
@@ -999,7 +1000,7 @@ mod tests {
     fn single_stops_on_a_roll_mode_capture_even_with_averaging_chosen() {
         let (mut r, mut s) = rolling(TrigMode::Single);
         s.average = 16;
-        *r.engine.shared.settings.lock().unwrap() = s;
+        *r.engine.shared.settings.locked() = s;
         look(&mut r, &s, &[2.0], 1.5);
         let f = look(&mut r, &s, &[2.0], 6.02).unwrap();
         assert!(f.triggered);
@@ -1010,7 +1011,7 @@ mod tests {
     #[test]
     fn forcing_in_roll_mode_keeps_the_screen_and_ends_a_single_shot() {
         let (mut r, s) = rolling(TrigMode::Single);
-        *r.engine.shared.settings.lock().unwrap() = s;
+        *r.engine.shared.settings.locked() = s;
         assert!(look(&mut r, &s, &[], 1.0).unwrap().rolling);
         r.engine.forcing = true;
         let f = look(&mut r, &s, &[], 1.1).unwrap();
@@ -1027,13 +1028,13 @@ mod tests {
         r.step();
         r.step();
         r.step();
-        let f = shared.latest.lock().unwrap().clone().unwrap();
+        let f = shared.latest.locked().clone().unwrap();
         let first = f.ch[0].as_ref().unwrap().len();
         r.step();
-        let g = shared.latest.lock().unwrap().clone().unwrap();
+        let g = shared.latest.locked().clone().unwrap();
         assert!(g.rolling && g.ch[0].as_ref().unwrap().len() > first && g.seq > f.seq);
         // Stopping ends the trace.
-        shared.settings.lock().unwrap().running = false;
+        shared.settings.locked().running = false;
         r.step();
         assert!(r.engine.roll.is_none());
     }

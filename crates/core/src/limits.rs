@@ -5,6 +5,7 @@
 
 use std::sync::Mutex;
 
+use ownoscope_instruments::lock::Locked;
 use ownoscope_instruments::owon_vds::device;
 use ownoscope_instruments::scope::Capabilities;
 use ownoscope_instruments::scope::capabilities::nearest;
@@ -30,7 +31,7 @@ static SEEN: Mutex<Vec<&'static Capabilities>> = Mutex::new(Vec::new());
 
 impl Limits {
     pub fn of(scope: &Capabilities) -> Limits {
-        let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
+        let mut seen = SEEN.locked();
         let of = match seen.iter().find(|c| **c == scope) {
             Some(c) => c,
             None => {

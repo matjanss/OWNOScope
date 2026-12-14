@@ -2,6 +2,7 @@
 //! one port for both channels, synchronized mode, one device (`hislip0`) answering
 //! each message with what `answer` gives.
 
+use crate::lock::Locked;
 use std::collections::HashMap;
 use std::io::Read;
 use std::net::{Shutdown, TcpListener, TcpStream};
@@ -64,7 +65,7 @@ impl Server {
         let (s, c, o) = (state.clone(), clears.clone(), opened.clone());
         std::thread::spawn(move || {
             for stream in listener.incoming().flatten() {
-                s.lock().unwrap().connections.push(stream.try_clone().unwrap());
+                s.locked().connections.push(stream.try_clone().unwrap());
                 let (s, c, o, answer) = (s.clone(), c.clone(), o.clone(), answer.clone());
                 std::thread::spawn(move || {
                     let mut reader = Reader { stream: stream.try_clone().unwrap(), arrived: Vec::new() };
@@ -82,13 +83,13 @@ impl Server {
 
     /// Close every connection, as a network that drops would.
     pub fn cut(&self) {
-        for stream in self.state.lock().unwrap().connections.drain(..) {
+        for stream in self.state.locked().connections.drain(..) {
             let _ = stream.shutdown(Shutdown::Both);
         }
     }
 
     pub fn received(&self) -> Vec<(u8, u8, u32)> {
-        self.state.lock().unwrap().received.clone()
+        self.state.locked().received.clone()
     }
 
     pub fn clears(&self) -> usize {
@@ -114,20 +115,20 @@ fn synchronous(
         return;
     }
     let session = opened.fetch_add(1, Ordering::SeqCst) as u32 + 1;
-    state.lock().unwrap().sessions.insert(session, stream.try_clone().unwrap());
+    state.locked().sessions.insert(session, stream.try_clone().unwrap());
     send(&stream, Message::new(INITIALIZE_RESPONSE, 0, (VERSION << 16) | session, &[]));
     let piece = (most as usize).saturating_sub(16).max(1);
     let mut incoming = Vec::new();
     while let Some(m) = reader.next() {
         match m.kind {
             DATA | DATA_END => {
-                state.lock().unwrap().received.push((m.kind, m.control, m.parameter));
+                state.locked().received.push((m.kind, m.control, m.parameter));
                 incoming.extend_from_slice(&m.payload);
                 if m.kind == DATA {
                     continue;
                 }
                 let message = std::mem::take(&mut incoming);
-                let Some(reply) = (answer.lock().unwrap())(&message) else { continue };
+                let Some(reply) = (answer.locked())(&message) else { continue };
                 let mut pieces = reply.chunks(piece).peekable();
                 while let Some(p) = pieces.next() {
                     let kind = if pieces.peek().is_none() { DATA_END } else { DATA };
@@ -147,7 +148,7 @@ fn synchronous(
 
 fn asynchronous(mut reader: Reader, first: Message, state: &Mutex<State>, clears: &AtomicUsize, most: u64) {
     let stream = reader.stream.try_clone().unwrap();
-    if !state.lock().unwrap().sessions.contains_key(&first.parameter) {
+    if !state.locked().sessions.contains_key(&first.parameter) {
         send(&stream, Message::new(FATAL_ERROR, 2, 0, b"no such session"));
         return;
     }

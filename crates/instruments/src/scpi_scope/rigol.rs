@@ -282,6 +282,7 @@ impl CommandSet for Rigol {
 mod tests {
     use super::super::fake::{self, Fake, next, opened, want};
     use super::*;
+    use crate::lock::Locked;
 
     const REPORT: &str = include_str!("../../../../tests/data/scopes/rigol-ds1104z.txt");
     const LOG: &str = include_str!("../../../../tests/data/scopes/rigol-ds1104z.log");
@@ -463,7 +464,7 @@ mod tests {
         scope.io.write("lost 1").unwrap();
         let second = next(&mut scope).unwrap();
         assert_ne!(first.channels[0].as_ref().unwrap().raw, second.channels[0].as_ref().unwrap().raw);
-        assert_eq!(count(&sent.lock().unwrap(), ":SINGle"), 3);
+        assert_eq!(count(&sent.locked(), ":SINGle"), 3);
         // When they all are, a line that stays the same is believed the second time.
         scope.io.write("lost 2").unwrap();
         next(&mut scope).unwrap();

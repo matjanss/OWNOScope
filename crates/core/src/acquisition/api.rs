@@ -9,10 +9,11 @@
 //!   commands write them.
 
 use crate::settings::MAX_CHANNELS;
+use ownoscope_instruments::lock::Locked;
 use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, LockResult, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use super::{CalState, Corrections, Frame, RecordState, Shared, Status};
 use crate::charge::Charge;
@@ -501,20 +502,20 @@ impl<T> Store<T> {
     }
 
     pub fn read(&self) -> Read<'_, T> {
-        Read(self.0.lock().unwrap_or_else(|e| e.into_inner()))
+        Read(self.0.locked())
     }
 
     /// Writing, for the core.
     #[cfg(not(any(test, feature = "testing")))]
-    pub(in crate::acquisition) fn lock(&self) -> LockResult<MutexGuard<'_, T>> {
-        self.0.lock()
+    pub(in crate::acquisition) fn locked(&self) -> MutexGuard<'_, T> {
+        self.0.locked()
     }
 
     /// Writing, for the core, and for tests that need a state no command makes (the
     /// app's tests reach it through the `testing` feature).
     #[cfg(any(test, feature = "testing"))]
-    pub fn lock(&self) -> LockResult<MutexGuard<'_, T>> {
-        self.0.lock()
+    pub fn locked(&self) -> MutexGuard<'_, T> {
+        self.0.locked()
     }
 }
 
@@ -540,12 +541,12 @@ impl Hub {
     /// Give `e` to every subscriber but `skip`.
     pub(super) fn emit(&self, e: Event, skip: u64) {
         let to: Vec<(Arc<Mutex<VecDeque<Event>>>, Wake)> = {
-            let subscribers = self.subscribers.lock().unwrap();
+            let subscribers = self.subscribers.locked();
             subscribers.iter().filter(|s| s.id != skip).map(|s| (s.queue.clone(), s.wake.clone())).collect()
         };
         for (queue, wake) in to {
             {
-                let mut q = queue.lock().unwrap();
+                let mut q = queue.locked();
                 q.retain(|old| !e.replaces(old));
                 if q.len() >= QUEUE {
                     q.pop_front();
@@ -559,7 +560,7 @@ impl Hub {
 
 impl std::fmt::Debug for Hub {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "Hub({} subscribers)", self.subscribers.lock().unwrap().len())
+        write!(f, "Hub({} subscribers)", self.subscribers.locked().len())
     }
 }
 
@@ -580,7 +581,7 @@ impl Shared {
     /// keeps its own does the same (`Core::limits`) when it hears of the new status.
     pub(super) fn on_scope(&self, scope: &ownoscope_instruments::scope::Capabilities) {
         let limits = Limits::of(scope);
-        let mut s = self.settings.lock().unwrap();
+        let mut s = self.settings.locked();
         if !s.limits.same(&limits) {
             s.limits = limits;
             if s.running {
@@ -594,7 +595,7 @@ impl Shared {
     /// and tell every front end.
     pub(super) fn take_setup(&self, got: &Setup) {
         let changed = {
-            let mut s = self.settings.lock().unwrap();
+            let mut s = self.settings.locked();
             let before = *s;
             crate::setup::take(&mut s, got);
             s.sanitize();
@@ -631,7 +632,7 @@ impl Core {
         let hub = &self.shared.hub;
         let id = hub.next.fetch_add(1, Ordering::Relaxed) + 1;
         let queue = Arc::new(Mutex::new(VecDeque::new()));
-        hub.subscribers.lock().unwrap().push(Subscriber { id, queue: queue.clone(), wake: Arc::new(wake) });
+        hub.subscribers.locked().push(Subscriber { id, queue: queue.clone(), wake: Arc::new(wake) });
         Subscription { core: Core { shared: self.shared.clone(), origin: id }, queue }
     }
 
@@ -647,7 +648,7 @@ impl Core {
             Command::Force => shared.force.store(true, Ordering::Release),
             Command::Corrections(c) => {
                 let changed = {
-                    let mut now = shared.corrections.lock().unwrap();
+                    let mut now = shared.corrections.locked();
                     let changed = *now != c;
                     *now = c;
                     changed
@@ -664,17 +665,17 @@ impl Core {
             }
             Command::KeepCaptures(on) => {
                 // Under the timeline's lock, which the capture thread holds while it adds.
-                let _timeline = shared.timeline.lock().unwrap();
+                let _timeline = shared.timeline.locked();
                 shared.keep_captures.store(on, Ordering::Relaxed);
             }
-            Command::ClearTimeline => shared.timeline.lock().unwrap().clear(),
-            Command::LoadTimeline(frames) => shared.timeline.lock().unwrap().load(&frames),
-            Command::TimelineLimit(bytes) => shared.timeline.lock().unwrap().set_limit(bytes),
-            Command::ClearRecent => shared.recent.lock().unwrap().clear(),
-            Command::KeepRecent(count) => shared.recent.lock().unwrap().ask_for(count),
-            Command::ClearLatest => *shared.latest.lock().unwrap() = None,
+            Command::ClearTimeline => shared.timeline.locked().clear(),
+            Command::LoadTimeline(frames) => shared.timeline.locked().load(&frames),
+            Command::TimelineLimit(bytes) => shared.timeline.locked().set_limit(bytes),
+            Command::ClearRecent => shared.recent.locked().clear(),
+            Command::KeepRecent(count) => shared.recent.locked().ask_for(count),
+            Command::ClearLatest => *shared.latest.locked() = None,
             Command::Logger(c) => {
-                let mut logger = shared.logger.lock().unwrap();
+                let mut logger = shared.logger.locked();
                 match c {
                     LoggerCommand::Start(log) => *logger = Some(*log),
                     LoggerCommand::Running(on) => shared.log_running.store(on, Ordering::Relaxed),
@@ -686,7 +687,7 @@ impl Core {
                 }
             }
             Command::DecodedLog(c) => {
-                let mut log = shared.declog.lock().unwrap();
+                let mut log = shared.declog.locked();
                 match c {
                     DecodedLogCommand::Start(new) => {
                         log.iter_mut().for_each(DecodedLog::stop);
@@ -705,7 +706,7 @@ impl Core {
                 }
             }
             Command::Charge(c) => {
-                let mut charge = shared.charge.lock().unwrap();
+                let mut charge = shared.charge.locked();
                 match c {
                     ChargeCommand::On(on) => shared.charge_on.store(on, Ordering::Relaxed),
                     ChargeCommand::Start => charge.start(),
@@ -716,7 +717,7 @@ impl Core {
                 }
             }
             Command::Mask(c) => {
-                let mut test = shared.mask.lock().unwrap();
+                let mut test = shared.mask.locked();
                 match c {
                     MaskCommand::Set(mask) => {
                         test.mask = mask;
@@ -735,7 +736,7 @@ impl Core {
                 }
             }
             Command::SoftTrigger(condition) => {
-                if shared.soft.lock().unwrap().set(condition) {
+                if shared.soft.locked().set(condition) {
                     // The scope is set up for it again, and what is being averaged
                     // starts over.
                     shared.generation.fetch_add(1, Ordering::Release);
@@ -743,25 +744,25 @@ impl Core {
             }
             Command::MultiHigh(high) => shared.multi_high.store(high, Ordering::Relaxed),
             Command::IgnoreCrosstalk(on) => shared.ignore_crosstalk.store(on, Ordering::Relaxed),
-            Command::DemoScene(scene) => *shared.demo_scene.lock().unwrap() = scene,
-            Command::Firmware(path) => *shared.firmware.lock().unwrap() = path,
+            Command::DemoScene(scene) => *shared.demo_scene.locked() = scene,
+            Command::Firmware(path) => *shared.firmware.locked() = path,
             Command::Reconnect => shared.reconnect.store(true, Ordering::Relaxed),
             Command::SearchLan => {
-                let mut lan = shared.lan.lock().unwrap();
+                let mut lan = shared.lan.locked();
                 if !lan.searching {
                     lan.searching = true;
                     let shared = shared.clone();
                     std::thread::spawn(move || {
                         let found = crate::devices::search_lan();
                         shared.log(format!("found {} instruments on the LAN", found.len()));
-                        *shared.lan.lock().unwrap() = LanSearch { searching: false, done: true, found };
+                        *shared.lan.locked() = LanSearch { searching: false, done: true, found };
                         shared.emit(Event::Devices);
                     });
                 }
             }
-            Command::Calibrate(state) => *shared.calibration.lock().unwrap() = state,
-            Command::Record(state) => *shared.record.lock().unwrap() = state,
-            Command::ClearLog => shared.log.lock().unwrap().clear(),
+            Command::Calibrate(state) => *shared.calibration.locked() = state,
+            Command::Record(state) => *shared.record.locked() = state,
+            Command::ClearLog => shared.log.locked().clear(),
             Command::Quit => shared.quit.store(true, Ordering::Relaxed),
         }
     }
@@ -771,7 +772,7 @@ impl Core {
     fn settings_edit(&self, check: bool, edit: impl FnOnce(&mut Settings)) {
         let shared = &self.shared;
         let (before, asked, after) = {
-            let mut s = shared.settings.lock().unwrap();
+            let mut s = shared.settings.locked();
             let before = *s;
             edit(&mut s);
             s.limits = before.limits;
@@ -796,32 +797,32 @@ impl Core {
     }
 
     pub fn settings(&self) -> Settings {
-        *self.shared.settings.lock().unwrap()
+        *self.shared.settings.locked()
     }
 
     /// What the scope opened last can do.
     pub fn limits(&self) -> Limits {
-        self.shared.settings.lock().unwrap().limits
+        self.shared.settings.locked().limits
     }
 
     pub fn latest(&self) -> Option<Arc<Frame>> {
-        self.shared.latest.lock().unwrap().clone()
+        self.shared.latest.locked().clone()
     }
 
     pub fn status(&self) -> Status {
-        self.shared.status.lock().unwrap().clone()
+        self.shared.status.locked().clone()
     }
 
     pub fn calibration(&self) -> CalState {
-        self.shared.calibration.lock().unwrap().clone()
+        self.shared.calibration.locked().clone()
     }
 
     pub fn record(&self) -> RecordState {
-        self.shared.record.lock().unwrap().clone()
+        self.shared.record.locked().clone()
     }
 
     pub fn corrections(&self) -> Corrections {
-        self.shared.corrections.lock().unwrap().clone()
+        self.shared.corrections.locked().clone()
     }
 
     pub fn timeline(&self) -> &Store<Timeline> {
@@ -893,23 +894,23 @@ impl Core {
 
     /// The scopes found at the last look, for the source picker.
     pub fn devices(&self) -> Vec<crate::devices::Found> {
-        self.shared.devices.lock().unwrap().clone()
+        self.shared.devices.locked().clone()
     }
 
     /// The instruments the last search of the LAN found (`Command::SearchLan`).
     pub fn lan(&self) -> LanSearch {
-        self.shared.lan.lock().unwrap().clone()
+        self.shared.lan.locked().clone()
     }
 
     /// The USBTMC instruments plugged in (asked `*IDN?` once where their interface
     /// was free), kept up to date as they are plugged in and out.
     pub fn usbtmc(&self) -> Vec<crate::devices::Instrument> {
-        self.shared.usbtmc.lock().unwrap().clone()
+        self.shared.usbtmc.locked().clone()
     }
 
     /// The connection string of the scope that is open.
     pub fn device(&self) -> Option<String> {
-        self.shared.device.lock().unwrap().clone()
+        self.shared.device.locked().clone()
     }
 
     /// Waiting for a trigger.
@@ -941,13 +942,13 @@ impl Subscription {
 
     /// The events since the last call, oldest first.
     pub fn events(&self) -> Vec<Event> {
-        self.queue.lock().unwrap().drain(..).collect()
+        self.queue.locked().drain(..).collect()
     }
 }
 
 impl Drop for Subscription {
     fn drop(&mut self) {
-        self.core.shared.hub.subscribers.lock().unwrap().retain(|s| s.id != self.core.origin);
+        self.core.shared.hub.subscribers.locked().retain(|s| s.id != self.core.origin);
     }
 }
 

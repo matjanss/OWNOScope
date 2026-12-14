@@ -1,6 +1,7 @@
 //! The window: scope screen, controls and measurements.
 
 use crate::settings::MAX_CHANNELS;
+use ownoscope_instruments::lock::Locked;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -820,7 +821,7 @@ pub struct Shell(Arc<std::sync::Mutex<OscApp>>);
 impl Shell {
     pub fn new(app: OscApp) -> Self {
         let app = Arc::new(std::sync::Mutex::new(app));
-        app.lock().unwrap().windows.app = Arc::downgrade(&app);
+        app.locked().windows.app = Arc::downgrade(&app);
         Shell(app)
     }
 }
@@ -1467,7 +1468,7 @@ impl OscApp {
         self.handle_screenshot(&ctx);
         self.handle_image_request(&ctx);
         self.handle_report_request(&ctx);
-        if let Some(problem) = self.report_outcome.lock().unwrap().take() {
+        if let Some(problem) = self.report_outcome.locked().take() {
             self.message = Some(problem);
         }
         self.take_events();
@@ -2034,7 +2035,7 @@ mod tests {
         let app = draw(s, [1360.0, 820.0]);
         {
             // Counts as a test would leave them.
-            let mut mask = app.core().mask().lock().unwrap();
+            let mut mask = app.core().mask().locked();
             (mask.passed, mask.failed) = (99, 1);
         }
         let r = app.report();

@@ -281,6 +281,7 @@ impl CommandSet for Hameg {
 mod tests {
     use super::super::fake::{self, Fake, next, opened, want};
     use super::*;
+    use crate::lock::Locked;
 
     const REPORT: &str = include_str!("../../../../tests/data/scopes/hameg-hmo3054.txt");
 
@@ -405,10 +406,9 @@ mod tests {
         let s = said.clone();
         let link = Box::new(fake(&[]));
         let mut scope =
-            ScpiScope::open(link, crate::clock::Stepping::new(0.0), Box::new(move |l| s.lock().unwrap().push(l)))
-                .unwrap();
+            ScpiScope::open(link, crate::clock::Stepping::new(0.0), Box::new(move |l| s.locked().push(l))).unwrap();
         scope.apply(&want()).unwrap();
-        assert_eq!(*said.lock().unwrap(), [""; 0]);
+        assert_eq!(*said.locked(), [""; 0]);
     }
 
     #[test]
@@ -423,7 +423,7 @@ mod tests {
             let (mut scope, took) = opened(fake, &want());
             assert_eq!(took, want());
             fake::check_square(&next(&mut scope).unwrap());
-            assert!(sent.lock().unwrap().contains(&"CHANnel1:SCALe 5E0".to_string()));
+            assert!(sent.locked().contains(&"CHANnel1:SCALe 5E0".to_string()));
         }
     }
 
@@ -442,7 +442,7 @@ mod tests {
         let sent = fake.sent.clone();
         let (mut scope, _) = opened(fake, &want);
         next(&mut scope).unwrap();
-        assert_eq!(count(&sent.lock().unwrap(), "*TRG"), 1);
+        assert_eq!(count(&sent.locked(), "*TRG"), 1);
     }
 
     #[test]
@@ -466,7 +466,7 @@ mod tests {
         fake::check_square(&c);
         // At 2 of 10 divisions, so 3 of the screen's 12: 400 samples each.
         assert_eq!(c.trigger_at.round(), 1200.0);
-        let sent = sent.lock().unwrap();
+        let sent = sent.locked();
         let delays: Vec<_> = sent.iter().filter(|s| s.starts_with("TIMebase:POSition ")).collect();
         assert_eq!(delays, ["TIMebase:POSition 1.5E-3", "TIMebase:POSition -1.5E-3"]);
     }

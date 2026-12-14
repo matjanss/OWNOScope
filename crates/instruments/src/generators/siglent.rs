@@ -68,6 +68,7 @@ mod tests {
     use super::super::fake;
     use super::*;
     use crate::clock::Stepping;
+    use crate::lock::Locked;
 
     #[test]
     fn a_siglent_is_set_and_asked_what_it_does() {
@@ -84,7 +85,7 @@ mod tests {
         assert_eq!(g.set(1000.5, true, 2.0).unwrap(), 1000.5);
         g.off().unwrap();
         assert_eq!(
-            *sent.lock().unwrap(),
+            *sent.locked(),
             ["*IDN?\n", "C1:BSWV WVTP,SINE,FRQ,1000.5,AMP,2,OFST,0\n", "C1:OUTP ON\n", "C1:BSWV?\n", "C1:OUTP OFF\n"]
         );
         let (other, _) = fake::link(&["ACME,Multimeter,1\n"], true, clock.clone());

@@ -2,6 +2,7 @@
 //! a port mapper over TCP and UDP on ports of its own (not 111) and a core channel
 //! whose one device, `inst0`, answers each message with what `answer` gives.
 
+use crate::lock::Locked;
 use std::collections::VecDeque;
 use std::io::{Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream, UdpSocket};
@@ -50,7 +51,7 @@ pub struct Server {
 impl Server {
     /// Have the next read that times out kill its link, and `answer` come for it late.
     pub fn answer_late(&self, answer: &[u8]) {
-        self.device.lock().unwrap().late = Some(answer.to_vec());
+        self.device.locked().late = Some(answer.to_vec());
     }
 
     /// Start it on this computer only, the port mapper on a port of its own; `most` is
@@ -101,7 +102,7 @@ impl Server {
         let (c, open, kept) = (counts.clone(), connections.clone(), device.clone());
         std::thread::spawn(move || {
             for stream in core_listener.incoming().flatten() {
-                open.lock().unwrap().push(stream.try_clone().unwrap());
+                open.locked().push(stream.try_clone().unwrap());
                 let (device, counts) = (device.clone(), c.clone());
                 std::thread::spawn(move || serve(stream, |call| core_channel(call, &device, &counts, most)));
             }
@@ -111,7 +112,7 @@ impl Server {
 
     /// Close every connection to the core channel, as a network that drops would.
     pub fn cut(&self) {
-        for stream in self.connections.lock().unwrap().drain(..) {
+        for stream in self.connections.locked().drain(..) {
             let _ = stream.shutdown(Shutdown::Both);
         }
     }
@@ -183,7 +184,7 @@ fn core_channel(call: rpc::Call, device: &Mutex<Device>, counts: &Counts, most: 
 fn core_call(mut call: rpc::Call, device: &Mutex<Device>, counts: &Counts, most: u32) -> Result<Vec<u8>, Fault> {
     if call.procedure != CREATE_LINK {
         let link = Reader::new(call.args.rest()).i32()?;
-        if device.lock().unwrap().dead.contains(&link) {
+        if device.locked().dead.contains(&link) {
             return Ok(Vec::new());
         }
     }
@@ -203,7 +204,7 @@ fn core_call(mut call: rpc::Call, device: &Mutex<Device>, counts: &Counts, most:
             if data.len() > most as usize {
                 return Ok(Xdr::new().i32(5).u32(0).0);
             }
-            let mut d = device.lock().unwrap();
+            let mut d = device.locked();
             d.incoming.extend_from_slice(data);
             if flags & END != 0 {
                 let message = std::mem::take(&mut d.incoming);
@@ -217,7 +218,7 @@ fn core_call(mut call: rpc::Call, device: &Mutex<Device>, counts: &Counts, most:
             let (link, size, io) = (a.i32()?, a.u32()?, a.u32()?);
             let start = Instant::now();
             loop {
-                let mut d = device.lock().unwrap();
+                let mut d = device.locked();
                 if let Some(late) = d.arrived_late.take() {
                     break Xdr::new().i32(0).i32(REASON_END).opaque(&late).0;
                 }
@@ -241,7 +242,7 @@ fn core_call(mut call: rpc::Call, device: &Mutex<Device>, counts: &Counts, most:
         }
         DEVICE_READSTB => Xdr::new().i32(0).u32(0).0,
         DEVICE_CLEAR => {
-            let mut d = device.lock().unwrap();
+            let mut d = device.locked();
             d.incoming.clear();
             d.outgoing.clear();
             d.arrived_late = None;

@@ -5,6 +5,7 @@
 //! To record them anew, with the generator wired as in CLAUDE.md:
 //! `OWNOSCOPE_RECORD=1 cargo test --release record_blocks -- --ignored`
 
+use ownoscope_instruments::lock::Locked;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -152,7 +153,7 @@ fn record_blocks() {
     let (mut d, tape) = open_recorded(clock);
     steps(&mut d);
     drop(d);
-    let mut exchanges = std::mem::take(&mut tape.lock().unwrap().exchanges);
+    let mut exchanges = std::mem::take(&mut tape.locked().exchanges);
     anonymize(&mut exchanges);
     let header = format!("blocks; generator: {}", SIGNAL.join("; "));
     fake::save(&data("blocks.bin.gz"), &header, &exchanges).unwrap();
@@ -164,7 +165,7 @@ fn replayed() -> Captured {
     let clock = Stepping::new(0.0);
     let (mut d, state) = open_replayed(exchanges, clock);
     let got = steps(&mut d);
-    let state = state.lock().unwrap();
+    let state = state.locked();
     assert!(state.diverged.is_none(), "{:?}", state.diverged);
     got
 }
@@ -285,7 +286,7 @@ fn the_recorded_blocks_through_the_scope_interface() {
         clock.sleep(Duration::from_millis(10));
     }
     drop(scope);
-    let state = state.lock().unwrap();
+    let state = state.locked();
     assert!(state.diverged.is_none(), "{:?}", state.diverged);
     assert_eq!(state.used, total, "played back to the end");
 }

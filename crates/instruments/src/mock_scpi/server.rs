@@ -26,6 +26,7 @@
 //!
 //! Every setting query has its question form (`:CHAN1:SCAL?`).
 
+use crate::lock::Locked;
 use std::collections::VecDeque;
 use std::io::{BufRead, BufReader, Write};
 use std::net::{TcpListener, TcpStream};
@@ -98,7 +99,7 @@ impl MockScpiScope {
         let (weak, count, o) = (Arc::downgrade(&instrument), messages.clone(), options.clone());
         let answer = move |message: &[u8]| {
             count.fetch_add(1, Ordering::SeqCst);
-            let answer = weak.upgrade()?.lock().unwrap().message(&String::from_utf8_lossy(message))?;
+            let answer = weak.upgrade()?.locked().message(&String::from_utf8_lossy(message))?;
             std::thread::sleep(o.delay + transfer_time(answer.len(), o.rate));
             Some(answer)
         };
@@ -115,7 +116,7 @@ impl MockScpiScope {
         let weak = Arc::downgrade(&instrument);
         std::thread::spawn(move || {
             while let Some(i) = weak.upgrade() {
-                i.lock().unwrap().step();
+                i.locked().step();
                 drop(i);
                 std::thread::sleep(Duration::from_millis(1));
             }
@@ -126,7 +127,7 @@ impl MockScpiScope {
 
     /// Carry out a message as if typed on the scope's front panel, and give the answer.
     pub fn panel(&self, message: &str) -> Option<String> {
-        let answer = self.instrument.lock().unwrap().message(message)?;
+        let answer = self.instrument.locked().message(message)?;
         Some(String::from_utf8_lossy(&answer).trim_end().to_string())
     }
 
@@ -137,12 +138,12 @@ impl MockScpiScope {
 
     /// Captures taken since it started.
     pub fn captures(&self) -> u64 {
-        self.instrument.lock().unwrap().count
+        self.instrument.locked().count
     }
 
     /// What it is set to.
     pub fn setup(&self) -> Setup {
-        self.instrument.lock().unwrap().setup.clone()
+        self.instrument.locked().setup.clone()
     }
 }
 
@@ -164,7 +165,7 @@ fn serve_socket(stream: TcpStream, instrument: Weak<Mutex<Instrument>>, count: A
         }
         count.fetch_add(1, Ordering::SeqCst);
         let Some(i) = instrument.upgrade() else { return };
-        let answer = i.lock().unwrap().message(&String::from_utf8_lossy(&line));
+        let answer = i.locked().message(&String::from_utf8_lossy(&line));
         drop(i);
         let Some(answer) = answer else { continue };
         std::thread::sleep(o.delay);
