@@ -318,6 +318,8 @@ commands over USB serial; commands in its README. In that folder: `pio test -e n
   "scpi over tcp" (CH2 Vpp) and "probe corners" are marginal. The eight "auto ranging"
   cases passed 20 times in a row then: a failure of one is a fault to look into
   (`--bench "auto ranging"` runs them alone; `OWNOSCOPE_AUTORANGE_LOG=1` says why).
+  "turned down" failed 3 of 11 times on 2026-12-15, then 0 of 20 (0.6.4 and 0.6.6): see
+  `docs/history/testplan-results.md`; CH1's square had larger spikes then.
   With a probe off the generator (once on the probe compensation output) the cases of
   that channel and the serial cases fail, and so do the Bode cases.
   If many cases read the other channel, the probes are swapped; if only fast squares

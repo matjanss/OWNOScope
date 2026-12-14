@@ -94,7 +94,7 @@ fn heard(t: &Tone, s: &Settings) -> bool {
     output > SILENT_VOLTS.max(input * CROSSTALK_AT.0 * t.hz / CROSSTALK_AT.1)
 }
 
-/// The settings a sweep starts from: both channels AC coupled around the middle of
+/// The settings a sweep starts from: CH1 and CH2 alone, AC coupled around the middle of
 /// the screen, triggered on CH1 at 0 V without waiting for it.
 fn prepared(current: Settings) -> Settings {
     let mut s = current;
@@ -102,7 +102,9 @@ fn prepared(current: Settings) -> Settings {
     s.average = 1;
     s.acquire = Acquire::Sample;
     s.hpos = 0.5;
-    for ch in &mut s.ch {
+    // Others would only take time, and a sweep waits for captures with exactly these.
+    s.ch.iter_mut().skip(2).for_each(|ch| ch.on = false);
+    for ch in &mut s.ch[..2] {
         ch.on = true;
         ch.coupling = Coupling::AC;
         ch.offset_div = 0.0;
@@ -458,6 +460,14 @@ mod tests {
             }
         });
         assert_eq!(sweep.points.len(), 3, "{text}");
+    }
+
+    /// Also where the scope's limits are not known, as on the bench.
+    #[test]
+    fn a_sweep_takes_ch1_and_ch2_alone() {
+        let mut s = Settings::default();
+        s.ch.iter_mut().for_each(|ch| ch.on = true);
+        assert_eq!(prepared(s).ch.map(|ch| ch.on), [true, true, false, false]);
     }
 
     #[test]
