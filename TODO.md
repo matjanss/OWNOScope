@@ -253,8 +253,8 @@ Order: the small items now (below), runs 80 to 84, run 85, run 86 (its first ite
       `lock().unwrap()`. Merged into `main` 2026-12-14 (branch `cleanup/locks`).
       Clippy finds only 24 other production `unwrap()`s (test servers, invariants): the
       `unwrap_used` lint was left off as noise
-- [ ] `main()` (321 lines of command-line dispatch) split into a `Mode` per command with one
-      `run_*` function each
+- [x] `main()` split: `run_command` (headless commands, one `finish` per result), `window_options`, `print_help`, `run_window` (branch `cleanup/main-modes`; was: a `Mode` per command with one
+      `run_*` function each)
 - [ ] `OscApp` (about 180 flat fields, 34 of them `show_*` and other flags) and `Saved` (about
       100) split by feature: each `*_window.rs` owns its state struct, windows' open flags
       one set; drifted doc comments there (`inspector_id`, `confirm_reset_setup`) on the way.

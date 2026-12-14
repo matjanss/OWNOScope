@@ -43,182 +43,181 @@ fn main() -> eframe::Result {
     if args.len() > 1 {
         attach_console();
     }
-    // Goes with whatever else is asked for, so it is taken out first.
-    if let Some(at) = args.iter().position(|a| a == "--scpi-log") {
-        let started = match args.get(at + 1) {
-            Some(file) if !file.starts_with("--") => scpi_log::start(std::path::Path::new(file)),
-            _ => Err("--scpi-log needs a file".into()),
-        };
-        if let Err(e) = started {
-            eprintln!("FAILED: {e}");
-            std::process::exit(2);
+    take_scpi_log(&mut args);
+    match run_command(&args) {
+        Some(0) => Ok(()),
+        Some(code) => std::process::exit(code),
+        None => run_window(&args),
+    }
+}
+
+/// Goes with whatever else is asked for, so it is taken out first.
+fn take_scpi_log(args: &mut Vec<String>) {
+    let Some(at) = args.iter().position(|a| a == "--scpi-log") else { return };
+    let started = match args.get(at + 1) {
+        Some(file) if !file.starts_with("--") => scpi_log::start(std::path::Path::new(file)),
+        _ => Err("--scpi-log needs a file".into()),
+    };
+    if let Err(e) = started {
+        eprintln!("FAILED: {e}");
+        std::process::exit(2);
+    }
+    args.drain(at..at + 2);
+}
+
+/// Whether the command line has this option.
+fn has(args: &[String], option: &str) -> bool {
+    args.iter().any(|a| a == option)
+}
+
+/// The option's place in the command line.
+fn at(args: &[String], options: &[&str]) -> Option<usize> {
+    args.iter().position(|a| options.contains(&a.as_str()))
+}
+
+/// The word after the option at `at`, unless that is another option.
+fn value(args: &[String], at: usize) -> Option<&str> {
+    args.get(at + 1).filter(|v| !v.starts_with("--")).map(String::as_str)
+}
+
+/// The exit code of a command that failed with `label` before the message, or 0.
+fn finish(result: Result<(), String>, label: &str) -> i32 {
+    match result {
+        Ok(()) => 0,
+        Err(e) => {
+            eprintln!("{label}: {e}");
+            1
         }
-        args.drain(at..at + 2);
     }
-    if args.iter().any(|a| a == "--version" || a == "-V") {
+}
+
+/// A command that runs without the window: its exit code, or `None` when the command line
+/// asks for the window. The order matters (`--capture` before `--autoset`, which can be
+/// asked for with it).
+fn run_command(args: &[String]) -> Option<i32> {
+    let rest = &args[1..];
+    if has(args, "--version") || has(args, "-V") {
         println!("ownoscope {}", env!("CARGO_PKG_VERSION"));
-        return Ok(());
+        return Some(0);
     }
-    let mut screenshot: Option<PathBuf> = None;
-    let mut setup = None;
-    let mut open = None;
-    if args.iter().any(|a| a == "--list-devices") {
+    if has(args, "--list-devices") {
         list_devices();
-        if args.iter().any(|a| a == "--network") {
+        if has(args, "--network") {
             list_network();
         }
-        return Ok(());
+        return Some(0);
     }
-    if let Some(at) = args.iter().position(|a| a == "--probe") {
-        let want = args.get(at + 1).filter(|a| !a.starts_with("--")).map(String::as_str);
-        if !probe(want, args.iter().any(|a| a == "--download-firmware")) {
-            std::process::exit(1);
-        }
-        return Ok(());
+    if let Some(at) = at(args, &["--probe"]) {
+        let ok = probe(value(args, at), has(args, "--download-firmware"));
+        return Some(if ok { 0 } else { 1 });
     }
-    if args.iter().any(|a| a == "--mcp") {
-        if let Err(e) = mcp_command(&args[1..]) {
-            eprintln!("FAILED: {e}");
-            std::process::exit(1);
-        }
-        return Ok(());
+    if has(args, "--mcp") {
+        return Some(finish(mcp_command(rest), "FAILED"));
     }
-    if args.iter().any(|a| a == "--mock-scpi-scope") {
+    if has(args, "--mock-scpi-scope") {
         #[cfg(feature = "mock")]
-        let done = mock_scope::run(&args[1..]);
+        let done = mock_scope::run(rest);
         #[cfg(not(feature = "mock"))]
         let done: Result<(), String> =
             Err("this build has no mock scope; build it with `cargo build --features mock`".into());
-        if let Err(e) = done {
-            eprintln!("FAILED: {e}");
-            std::process::exit(1);
-        }
-        return Ok(());
+        return Some(finish(done, "FAILED"));
     }
-    if args.iter().any(|a| a == "--scpi") {
-        if let Err(e) = scpi_command(&args[1..]) {
-            eprintln!("FAILED: {e}");
-            std::process::exit(1);
-        }
-        return Ok(());
+    if has(args, "--scpi") {
+        return Some(finish(scpi_command(rest), "FAILED"));
     }
-    if args.iter().any(|a| a == "--log-decoded") {
+    if has(args, "--log-decoded") {
         attach_console();
-        if let Err(e) = log_decoded_command(&args[1..]) {
-            eprintln!("logging failed: {e}");
-            std::process::exit(1);
-        }
-        return Ok(());
+        return Some(finish(log_decoded_command(rest), "logging failed"));
     }
-    if args.iter().any(|a| a == "--record") {
+    if has(args, "--record") {
         attach_console();
-        if let Err(e) = record_command(&args[1..]) {
-            eprintln!("recording failed: {e}");
-            std::process::exit(1);
-        }
-        return Ok(());
+        return Some(finish(record_command(rest), "recording failed"));
     }
-    // Before --autoset, which can be asked for with it.
-    if args.iter().any(|a| a == "--capture") {
-        if let Err(e) = capture_command(&args[1..]) {
-            eprintln!("FAILED: {e}");
-            std::process::exit(1);
-        }
-        return Ok(());
+    if has(args, "--capture") {
+        return Some(finish(capture_command(rest), "FAILED"));
     }
-    if args.iter().any(|a| a == "--autoset") {
-        if let Err(e) = headless::autoset(args.iter().any(|a| a == "--demo")) {
-            eprintln!("FAILED: {e}");
-            std::process::exit(1);
-        }
-        return Ok(());
+    if has(args, "--autoset") {
+        return Some(finish(headless::autoset(has(args, "--demo")), "FAILED"));
     }
-    let gain = args.iter().position(|a| a == "--calibrate-gain");
-    if args.iter().any(|a| a == "--calibrate") || gain.is_some() {
+    let gain = at(args, &["--calibrate-gain"]);
+    if has(args, "--calibrate") || gain.is_some() {
         let wanted = match gain {
             Some(at) => match gain_request(args.get(at + 1), args.get(at + 2)) {
                 Some(w) => w,
                 None => {
                     eprintln!("usage: --calibrate-gain <1|2> <volts on that input>");
-                    std::process::exit(2);
+                    return Some(2);
                 }
             },
-            None if args.iter().any(|a| a == "--factory") => acquisition::CalState::Reset,
+            None if has(args, "--factory") => acquisition::CalState::Reset,
             None => acquisition::CalState::Start,
         };
-        if let Err(e) = headless::calibrate(wanted) {
-            eprintln!("FAILED: {e}");
-            std::process::exit(1);
-        }
-        return Ok(());
+        return Some(finish(headless::calibrate(wanted), "FAILED"));
     }
-    if args.iter().any(|a| a == "--selftest") {
-        match headless::selftest(args.iter().any(|a| a == "--demo")) {
-            Ok(true) => {}
-            Ok(false) => std::process::exit(1),
-            Err(e) => {
-                eprintln!("FAILED: {e}");
-                std::process::exit(1);
-            }
-        }
-        return Ok(());
+    if has(args, "--selftest") {
+        return Some(match headless::selftest(has(args, "--demo")) {
+            Ok(true) => 0,
+            Ok(false) => 1,
+            Err(e) => finish(Err(e), "FAILED"),
+        });
     }
-    if args.iter().any(|a| a == "--trigger-check") {
-        if let Err(e) = headless::trigger_check() {
-            eprintln!("FAILED: {e}");
-            std::process::exit(1);
-        }
-        return Ok(());
+    if has(args, "--trigger-check") {
+        return Some(finish(headless::trigger_check(), "FAILED"));
     }
-    if let Some(at) = args.iter().position(|a| a == "--scpi-query") {
+    if let Some(at) = at(args, &["--scpi-query"]) {
         let words: Vec<String> = args[at + 1..].iter().take_while(|a| !a.starts_with("--")).cloned().collect();
         let result = match words.split_first() {
             Some((address, commands)) if !commands.is_empty() => scpi_query::run(address, commands),
             _ => Err("--scpi-query needs an address and a command, such as 192.168.1.5 \"*IDN?\"".into()),
         };
-        if let Err(e) = result {
-            eprintln!("FAILED: {e}");
-            std::process::exit(1);
-        }
-        return Ok(());
+        return Some(finish(result, "FAILED"));
     }
-    if let Some(at) = args.iter().position(|a| a == "--bench" || a == "--siggen") {
-        // The word after it, unless that is another option.
-        let value = args.get(at + 1).filter(|v| !v.starts_with("--")).map(String::as_str);
+    if let Some(at) = at(args, &["--bench", "--siggen"]) {
+        let value = value(args, at);
         let port = args.iter().position(|a| a == "--port").and_then(|i| args.get(i + 1)).map(String::as_str);
         let result = match (args[at].as_str(), value) {
             ("--bench", only) => bench::run(port, only),
             (_, Some(commands)) => bench::send(port, commands),
             (_, None) => Err("--siggen needs a command, such as \"square 1 1000\"".into()),
         };
-        if let Err(e) = result {
-            eprintln!("FAILED: {e}");
-            std::process::exit(1);
-        }
-        return Ok(());
+        return Some(finish(result, "FAILED"));
     }
+    None
+}
+
+/// What the command line gives the window.
+#[derive(Default)]
+struct WindowOptions {
+    screenshot: Option<PathBuf>,
+    setup: Option<app::Saved>,
+    open: Option<PathBuf>,
+}
+
+/// The options of the window itself; `Ok(None)` when `--help` was asked for and printed.
+fn window_options(args: &[String]) -> Result<Option<WindowOptions>, i32> {
+    let mut options = WindowOptions::default();
     let mut i = 1;
     while i < args.len() {
         match args[i].as_str() {
             "--screenshot" => {
                 i += 1;
-                screenshot = args.get(i).map(PathBuf::from);
-                if screenshot.is_none() {
+                options.screenshot = args.get(i).map(PathBuf::from);
+                if options.screenshot.is_none() {
                     eprintln!("--screenshot needs a file name");
-                    std::process::exit(2);
+                    return Err(2);
                 }
             }
             "--setup" => {
                 i += 1;
                 let Some(path) = args.get(i) else {
                     eprintln!("--setup needs a file name");
-                    std::process::exit(2);
+                    return Err(2);
                 };
                 match app::Saved::read(path.as_ref()) {
-                    Ok(s) => setup = Some(s),
+                    Ok(s) => options.setup = Some(s),
                     Err(e) => {
                         eprintln!("could not load {path}: {e}");
-                        std::process::exit(2);
+                        return Err(2);
                     }
                 }
             }
@@ -226,13 +225,29 @@ fn main() -> eframe::Result {
                 i += 1;
                 let Some(path) = args.get(i) else {
                     eprintln!("--open needs a file name");
-                    std::process::exit(2);
+                    return Err(2);
                 };
-                open = Some(PathBuf::from(path));
+                options.open = Some(PathBuf::from(path));
             }
             "--help" | "-h" => {
-                println!(
-                    "OWNO Scope — live viewer for the OWON VDS1022 / VDS1022i
+                print_help();
+                return Ok(None);
+            }
+            // Older macOS gives this to programs started from the Finder.
+            a if a.starts_with("-psn_") => {}
+            other => {
+                eprintln!("unknown argument {other:?}; --help lists the options");
+                return Err(2);
+            }
+        }
+        i += 1;
+    }
+    Ok(Some(options))
+}
+
+fn print_help() {
+    println!(
+        "OWNO Scope — live viewer for the OWON VDS1022 / VDS1022i
 
   --setup <file.json>       start with a setup saved from the window
   --open <capture.csv>      start by showing a saved capture
@@ -285,18 +300,16 @@ fn main() -> eframe::Result {
                             not work
   --version, -V             print the version
   --help, -h                print this list"
-                );
-                return Ok(());
-            }
-            // Older macOS gives this to programs started from the Finder.
-            a if a.starts_with("-psn_") => {}
-            other => {
-                eprintln!("unknown argument {other:?}; --help lists the options");
-                std::process::exit(2);
-            }
-        }
-        i += 1;
-    }
+    );
+}
+
+/// The window (or, with `--screenshot`, its picture).
+fn run_window(args: &[String]) -> eframe::Result {
+    let WindowOptions { screenshot, setup, open } = match window_options(args) {
+        Ok(Some(options)) => options,
+        Ok(None) => return Ok(()),
+        Err(code) => std::process::exit(code),
+    };
 
     // Read it now, so that errors show before the window opens.
     let open = open.map(|path| {
