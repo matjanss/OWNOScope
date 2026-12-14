@@ -117,6 +117,17 @@ so far. Tags: **SW** = software only · **USB** = needs protocol work first.
       answered); claim only what was tried. Keeping the computer awake works only under
       GNOME (the screen also through `xset`); the generator's port is not searched for
       there (`--port /dev/cuaU0`)
+- [ ] SW: mouse-wheel zoom on the spectrum, on the linear and the logarithmic axis (user,
+      2026-12-14; found missing while trying the cleanup). Today the span is one of seven
+      fixed fractions of the full range (`SPANS`, `fft_span`) picked in the popup, and
+      dragging sideways works on the linear axis only. Wanted: the wheel zooms about the
+      pointer (the frequency under it stays put), on both axes; on the log axis the
+      zoom is in log space (`Axes::hz_of` and `x_of` already do the maths, so the new
+      span and start come from them), and dragging sideways should work there too.
+      Needs a free span (a number, not an index into `SPANS`; old files with `fft_span`
+      must still open, `files.rs` lists it) kept within one bin and the full range, and
+      the popup's Span and Starts-at boxes showing it. The wheel over the scope screen
+      already does something (`screen.rs`): check how that is done and keep to it
 
 ## Low priority
 - [ ] Power-measurement limits and operating points (idea, not placed in a run; discuss
