@@ -166,6 +166,21 @@ a single-shot cycle per capture.
       with every command and rule from the recording in the driver; it claims only the
       surveyed model. On a trait of its own, written for the recording, not fitted to the
       old `CommandSet`
+- [ ] **Memory depth by sweep, not a separate fast mode** (discussed 2026-12-14, before
+      the driver is written): `Setup::trigger.sweep` already tells `Single` apart from
+      `Auto`/`Normal`, so the driver needs no new field to decide. `Sweep::Single` → the
+      deepest depth the family offers, for the one capture. `Sweep::Auto`/`Normal` while
+      running → the shallowest depth that still covers `Capabilities::on_screen` samples
+      at the chosen rate, since depth is the lever on captures/sec (bears out run 80's
+      `capture_rate` probe: depth and the real sample rate are the same number on a
+      fixed-memory scope, `rate = depth / time window`). What picks the shallow-enough
+      value and the acquire mode (plain sampling vs peak detect) for the running case
+      comes from run 80's `depth` and `acq_modes` findings, not from the manual alone.
+      Also decide then: `Capabilities::record` is one fixed `usize` today (true for the
+      VDS1022 and the old Siglent/Rigol drivers, `RECORD`/`SCREEN` constants, never
+      varied); a driver that changes depth per capture needs `record` to mean a ceiling,
+      with the actual samples of a capture reported on its `Frame`, the way roll-mode
+      chunks already vary
 - [ ] Tests of the driver on the new fake: settings, captures, triggers, four channels
 
 #### Run 83: the loop on the real scope
