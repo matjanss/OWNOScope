@@ -4,6 +4,61 @@ Finished runs and items, moved here from [TODO.md](TODO.md), which explains the 
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 Runs 71 and earlier, and the older items: [docs/history/done-to-run71.md](docs/history/done-to-run71.md).
 
+## Run 80: the survey of the SDS1104X-E (2026-12-13 and 14, branch `run-80`)
+Levels 0 to 6 done; what it found: [tools/survey/FINDINGS.md](tools/survey/FINDINGS.md). Level 7 and the
+cleaning of the logs moved to run 83 (user, 2026-12-14).
+Raw socket (`scpi:tcp:`): VXI-11 does not cross a plain port forward. No fake or mock scope
+anywhere in the survey (the real scope is the only source of truth); no code of this
+repository is used. Nothing is sent that the guide does not list for the SDS1000X-E; no
+`*RST`, `CAL`, firmware, network, storage. One command in flight; a command without an answer
+is never repeated. A first round (2026-12-13, levels 0 to 6 by a first script) found much,
+but its table and script were incomplete: both are rewritten, the first round's logs removed,
+and its findings kept in `tools/survey/README.md` as expectations the rerun must confirm.
+The rerun starts only when the user says so (user, 2026-12-13: rewrite everything, remove the
+old data, **then ask permission**; the run itself needs no approval of each step).
+- [x] **The right manual.** "Digital Oscilloscopes Programming Guide EN02E" (336 pages),
+      byte-identical to the "Oscilloscope Programming Guide" that Siglent NA lists for the
+      SDS1000X-E; each command has a table of the models it holds for. Its examples are from
+      firmware 7.6.1.15, the scope has 8.1.6.1.35R2: where they differ is a finding. Kept
+      outside the repository (Siglent's copyright)
+- [x] **The table and the script rewritten (2026-12-13)**, in `tools/survey/` (README.md says
+      how): `table.py` (194 rows, each with the guide's page; `table.tsv` is made from it),
+      `survey.py` (table-driven levels and named experiments, a report, results and raw
+      waveforms in `runs/<time>/`, everything changed put back from a snapshot and checked;
+      `survey.py plan` lists what a run sends). Tried against a stand-in server on this
+      computer only (a throwaway, not in the repository); **not yet against the scope**
+- [x] Stale data removed: the first round's logs, state file and old table
+- [x] **Permission from the user, then the rerun** (2026-12-14): levels 0 to 6, resumed after each
+      of seven hangs, with the changes the user agreed to (FINDINGS.md, README)
+- [x] **Read the report** (2026-12-14): [tools/survey/FINDINGS.md](tools/survey/FINDINGS.md), with
+      the README's expectations confirmed or not and what is still open
+- [x] **Firmware** (user, 2026-12-13): the driver will accept only 8.1.6.1.35R2 (in the plan of runs
+      81 and 82). Other firmware is added only after an owner has confirmed that everything works on it
+
+What the levels cover (details in the README and `table.py`): 0 identity and framing, 1 every
+query that only reads (with the four known silent ones, once more), 2 a waveform against the
+scope's own `PAVA`, at several volts/div and offsets, 3 each setting sent back as it was,
+4 each setting changed alone and put back, 5 acquisition: the state machine, `*OPC?`, **how a
+new capture is told from an old one**, `WFSU`, every depth with one to four channels on (and
+fetched whole against fetched in pieces), every time base, the acquisition modes, 6 trigger:
+the delay's sign, the level against the edge, hold-off, **every trigger type** (edge, pulse,
+interval and dropout also fired on the 1 kHz square; slope, runt and video only set and read
+back: nothing here to trigger them), each channel's own settings, `SET50`, captures a second,
+auto set.
+
+**Telling a new capture from an old one** (the question for the driver's capture loop). The guide
+has `INR?` bit 0 ("a new signal has been acquired", cleared by reading it), `SAST?`, and nothing
+else: `WF?` has only `DAT2`, no descriptor, no timestamp. The first round read `INR?` as 8193
+every time in auto mode, which says only that acquisitions come faster than the reads. The
+rerun's `new_capture` tests, side by side and at four time bases and two depths: how often bit 0
+is found set; the (bit before, bit after, samples changed) counts of back-to-back fetches; the
+single-shot cycle (clear `INR?`, `TRMD SINGLE`, wait for `Stop`, fetch: exactly one new capture,
+at what rate); Normal mode with a level the signal never reaches (does anything say "no new
+capture"?). The answer decides whether the driver can use `INR?` in a running scope or must take
+a single-shot cycle per capture.
+**Answer (2026-12-14)**: bit 0 agreed with the samples every time, in Auto (also free-running) and
+Normal; a driver can fetch when it is set, as long as nothing else reads `INR?` (FINDINGS.md).
+
 ## Runs 78 and 79: more than two channels (2026-12-12, branch `run-78`)
 Asked by the user: do both, choose what is recommended, release 0.6.5 after.
 `MAX_CHANNELS` (4, in `ownoscope-instruments`) gives room; the scope's `Capabilities`

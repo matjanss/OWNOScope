@@ -35,8 +35,9 @@ The items of BACKLOG.md can go between them; the user picks.
 - The run folders (`tools/survey/runs/`, not committed: serial number) are
   `20261214-140855` (levels 0 to 6, resumed after each hang) and `20261214-202544`
   (`auto_no_trigger`); `20261213-153924` is the first start of 2026-12-13, superseded.
-- Next for run 80: level 7 (the owner moves the probe to C2, C3, C4), then the logs cleaned and
-  shown to the owner. The scope's address: ask the user, it is not written in any committed file.
+- Run 80 is merged (2026-12-14); its level 7 and the cleaning of its logs moved to run 83. **Next: runs
+  81 and 82, the first driver against a fake** (below). The scope's address: ask the user, it is not
+  written in any committed file.
 - **How the user wants to work**: make a plan and show it before starting any action; never contact
   the scope, run a survey, delete data or start a new step on an assumed go-ahead: ask first. Each
   hang costs the owner a trip to the scope: keep fetch series short and spaced.
@@ -73,65 +74,6 @@ those need into the instrument layer, apart from SCPI. The old Siglent, Rigol an
 drivers, the generic loop (`scpi_scope.rs`) and their fake go to `archive/` only when the
 new driver passes its live check; Rigol and Hameg then have no support until they are
 surveyed (the release notes say so).
-
-#### Run 80: the survey, from the programming manual (rewritten 2026-12-13)
-Raw socket (`scpi:tcp:`): VXI-11 does not cross a plain port forward. No fake or mock scope
-anywhere in the survey (the real scope is the only source of truth); no code of this
-repository is used. Nothing is sent that the guide does not list for the SDS1000X-E; no
-`*RST`, `CAL`, firmware, network, storage. One command in flight; a command without an answer
-is never repeated. A first round (2026-12-13, levels 0 to 6 by a first script) found much,
-but its table and script were incomplete: both are rewritten, the first round's logs removed,
-and its findings kept in `tools/survey/README.md` as expectations the rerun must confirm.
-The rerun starts only when the user says so (user, 2026-12-13: rewrite everything, remove the
-old data, **then ask permission**; the run itself needs no approval of each step).
-- [x] **The right manual.** "Digital Oscilloscopes Programming Guide EN02E" (336 pages),
-      byte-identical to the "Oscilloscope Programming Guide" that Siglent NA lists for the
-      SDS1000X-E; each command has a table of the models it holds for. Its examples are from
-      firmware 7.6.1.15, the scope has 8.1.6.1.35R2: where they differ is a finding. Kept
-      outside the repository (Siglent's copyright)
-- [x] **The table and the script rewritten (2026-12-13)**, in `tools/survey/` (README.md says
-      how): `table.py` (194 rows, each with the guide's page; `table.tsv` is made from it),
-      `survey.py` (table-driven levels and named experiments, a report, results and raw
-      waveforms in `runs/<time>/`, everything changed put back from a snapshot and checked;
-      `survey.py plan` lists what a run sends). Tried against a stand-in server on this
-      computer only (a throwaway, not in the repository); **not yet against the scope**
-- [x] Stale data removed: the first round's logs, state file and old table
-- [x] **Permission from the user, then the rerun** (2026-12-14): levels 0 to 6, resumed after each
-      of seven hangs, with the changes the user agreed to (FINDINGS.md, README)
-- [x] **Read the report** (2026-12-14): [tools/survey/FINDINGS.md](tools/survey/FINDINGS.md), with
-      the README's expectations confirmed or not and what is still open
-- [ ] **Level 7, the other channels** (the owner moves the probe to C2, C3, C4):
-      `survey.py HOST level7 --probe-on C2`, and so on
-- [ ] Clean the logs (address, serial number), show the owner, keep what the fake scope and the
-      document need in `tests/data/scopes/` with a line in the README there; bring
-      [SDS1104X-E-remote-test-plan.md](SDS1104X-E-remote-test-plan.md) in line (the survey
-      needs the owner only for level 7 and the screen's confirmation of the delay's sign)
-- [ ] **Firmware** (user, 2026-12-13): the driver will accept only 8.1.6.1.35R2. Other
-      firmware is added only after an owner has confirmed that everything works on it
-
-What the levels cover (details in the README and `table.py`): 0 identity and framing, 1 every
-query that only reads (with the four known silent ones, once more), 2 a waveform against the
-scope's own `PAVA`, at several volts/div and offsets, 3 each setting sent back as it was,
-4 each setting changed alone and put back, 5 acquisition: the state machine, `*OPC?`, **how a
-new capture is told from an old one**, `WFSU`, every depth with one to four channels on (and
-fetched whole against fetched in pieces), every time base, the acquisition modes, 6 trigger:
-the delay's sign, the level against the edge, hold-off, **every trigger type** (edge, pulse,
-interval and dropout also fired on the 1 kHz square; slope, runt and video only set and read
-back: nothing here to trigger them), each channel's own settings, `SET50`, captures a second,
-auto set.
-
-**Telling a new capture from an old one** (the question for the driver's capture loop). The guide
-has `INR?` bit 0 ("a new signal has been acquired", cleared by reading it), `SAST?`, and nothing
-else: `WF?` has only `DAT2`, no descriptor, no timestamp. The first round read `INR?` as 8193
-every time in auto mode, which says only that acquisitions come faster than the reads. The
-rerun's `new_capture` tests, side by side and at four time bases and two depths: how often bit 0
-is found set; the (bit before, bit after, samples changed) counts of back-to-back fetches; the
-single-shot cycle (clear `INR?`, `TRMD SINGLE`, wait for `Stop`, fetch: exactly one new capture,
-at what rate); Normal mode with a level the signal never reaches (does anything say "no new
-capture"?). The answer decides whether the driver can use `INR?` in a running scope or must take
-a single-shot cycle per capture.
-**Answer (2026-12-14)**: bit 0 agreed with the samples every time, in Auto (also free-running) and
-Normal; a driver can fetch when it is set, as long as nothing else reads `INR?` (FINDINGS.md).
 
 #### Runs 81 and 82: the first driver, against a fake (re-planned 2026-12-14)
 Agreed with the user on 2026-12-14, from run 80's [FINDINGS.md](tools/survey/FINDINGS.md), on the
@@ -184,6 +126,12 @@ Items, in this order:
 #### Run 83: the loop on the real scope
 **Redefine this run's exact scope from the outcome of run 80 before starting it** (user, 2026-12-13).
 Short remote sessions with the owner: test, read the log, change, test.
+- [ ] **Run 80's level 7, the other channels** (moved here from run 80, user 2026-12-14; the driver assumes they behave as C1) (the owner moves the probe to C2, C3, C4):
+      `survey.py HOST level7 --probe-on C2`, and so on
+- [ ] Run 80's logs (moved here, 2026-12-14): clean them (address, serial number), show the owner, keep what the fake scope and the
+      document need in `tests/data/scopes/` with a line in the README there; bring
+      [SDS1104X-E-remote-test-plan.md](SDS1104X-E-remote-test-plan.md) in line (the survey
+      needs the owner only for level 7 and the screen's confirmation of the delay's sign)
 - [ ] Settings, triggered captures (delay sign), the window, `--autoset`, four channels (the
       SDS1104X-E has four; this includes "CH3 and CH4 on a real scope", moved here from run 86,
       user 2026-12-13), a stretch of continuous captures over the internet's delay (timeouts)
