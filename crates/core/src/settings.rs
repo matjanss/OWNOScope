@@ -805,11 +805,16 @@ impl Settings {
         }
     }
 
-    /// Whether each channel has its own trigger now: both have to be on, and a rolling
-    /// trace has no captures to trigger.
+    /// Whether each channel has its own trigger now: both have to be on, the trigger's
+    /// channel one of them, and a rolling trace has no captures to trigger.
     pub fn alternating(&self) -> bool {
         let t = &self.trigger;
-        t.alternate && !t.external && self.ch[0].on && self.ch[1].on && !self.roll()
+        t.alternate && !t.external && t.source < 2 && self.ch[0].on && self.ch[1].on && !self.roll()
+    }
+
+    /// The other of the two channels that can alternate.
+    pub fn alternate_source(&self) -> usize {
+        usize::from(self.trigger.source == 0)
     }
 
     /// Make `c` the trigger channel. Alternating, each channel keeps its own settings.

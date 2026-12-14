@@ -966,7 +966,9 @@ impl Section {
             }
             Section::Language => "language deutsch german français french english",
             Section::Files => "folder directory captures screenshots reports dialog",
-            Section::Connection => "usb source demo sound input reconnect calibration fpga firmware log network scpi",
+            Section::Connection => {
+                "usb source demo sound input reconnect calibration fpga firmware log network scpi pause waveforms"
+            }
             Section::AutoSet => "run stop auto normal single mode set crosstalk cross-talk idle channel trigger pulses",
             Section::Computer => "awake sleep screen remote scpi tcp port network",
             Section::About => "version licence license credits reset update release new download github network",

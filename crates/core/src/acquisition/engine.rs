@@ -462,7 +462,7 @@ impl Engine {
             true => std::array::from_fn(|c| find(&s.triggering_on(c), &ch[c])),
             false => std::array::from_fn(|c| if c == t.source { find(s, &ch[c]) } else { None }),
         };
-        let cross = places[t.source].or(places[1 - t.source]);
+        let cross = places[t.source].or_else(|| places.iter().flatten().next().copied());
         // Neither the multi port nor a video signal's sync is found in the samples:
         // the scope's word and place are all there is.
         let by_scope = t.external || (t.kind == TrigKind::Video && !s.alternating());

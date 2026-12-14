@@ -486,7 +486,7 @@ impl OscApp {
             }
         }
         // The other channel's level when the channels alternate.
-        let o = 1 - ts;
+        let o = st.alternate_source();
         if pane.ch[o] && st.alternating() {
             let y = v_to_y(o, st.trigger.second.level).clamp(plot.top(), plot.bottom());
             pal.flag(painter, plot.right(), on_edge(y), false, colours.ch(o), "T");
@@ -694,7 +694,7 @@ impl OscApp {
         let st = self.st();
         let plot = pane.plot;
         let t = &st.trigger;
-        let (ts, o) = (t.source, 1 - t.source);
+        let (ts, o) = (t.source, st.alternate_source());
         let (first, second) = (pane.ch[ts], pane.ch[o] && st.alternating());
         if p.x > plot.right() - FLAG.x && !t.external && (first || second) {
             let far = |c: usize, level: f64| (v_to_y(c, level).clamp(plot.top(), plot.bottom()) - p.y).abs();
