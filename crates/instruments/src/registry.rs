@@ -37,7 +37,6 @@ impl Registry {
         Registry::new(vec![
             &crate::owon_vds::device::OwonVdsDriver,
             &crate::owno_scpi::OwnoScpiDriver,
-            &crate::scpi_scope::ScpiScopeDriver,
             &crate::mock_scpi::MockScpiDriver,
         ])
     }
@@ -62,7 +61,7 @@ impl Registry {
         let id = &found.identity;
         self.candidates(&scan).is_empty().then(|| {
             format!(
-                "{} is a {} {}, which this program has no driver for",
+                "{} is a {} {}, which is not supported yet: the program has no driver for it",
                 found.address.connection(),
                 id.maker,
                 id.model

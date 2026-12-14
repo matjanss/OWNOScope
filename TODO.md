@@ -107,7 +107,7 @@ What version 1 does (user, 2026-12-14):
   supported yet: there is no old driver to fall back to
 
 Items, in this order:
-- [ ] **The old scope drivers out** (user, 2026-12-14): delete `scpi_scope.rs` and `scpi_scope/`
+- [x] **The old scope drivers out** (user, 2026-12-14): delete `scpi_scope.rs` and `scpi_scope/`
       (Siglent old and new, Rigol, Hameg, the generic loop, the old fake) and their entry in
       `registry.rs`; what only they used goes too (`Family::quirks` of theirs in `scpi.rs` waits
       for run 84). The transports, `scpi.rs`, the traffic log and the logs in

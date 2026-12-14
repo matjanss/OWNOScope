@@ -69,7 +69,7 @@ The filter works on the captured samples, without shifting the signal in time, a
 at the two ends of a record.
 
 ## More than two channels
-A scope with four inputs (a Siglent SDS1104X-E, a Rigol DS1104Z, a Hameg HMO3054) gets
+A scope with four inputs gets
 four channel cards in the inspector, two to a row, with CH3 and CH4 in their own colours
 (Settings → Appearance changes them). The screen, the split panes, the readings, the
 spectrum, the persistence and phosphor, the scrollback, auto set, auto range, the self-test,
@@ -318,8 +318,8 @@ A single spike changes nothing.
 - **Slow signals.** A signal is followed properly from about 1 Hz up. A slower one may be
   zoomed in and widened again: set its range by hand. In roll mode (500 ms/div and
   slower) auto range does nothing.
-- **A slow scope.** One that hands over fewer than five captures a second by itself (a
-  Rigol DS1000Z gives two) cannot be followed: **Auto** goes off by itself after a few
+- **A slow scope.** One that hands over fewer than five captures a second by itself
+  cannot be followed: **Auto** goes off by itself after a few
   captures, with a message. Time a slow timebase, a holdoff or waiting in Normal mode
   takes is not counted against it.
 - **Your hand wins.** Setting volts/div or the position yourself, running auto set, or

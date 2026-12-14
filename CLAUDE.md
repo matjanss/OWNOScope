@@ -112,14 +112,10 @@ window and the other front ends). Paths below are given in full.
   `*IDN?`), `owno_scpi.rs` another OWNO Scope's SCPI server with its VDS1022 (`:SETup`
   carries a whole `Setup` in volts at the input, `:CAPTure:NEXT?` a capture; both sides
   of the text are there, the server's half is in `src/scpi.rs`), `mock_scpi/server.rs` the mock SCPI scope (feature `fake`; the app's
-  `mock` feature gives `--mock-scpi-scope`, `src/mock_scope.rs`). `scpi_scope.rs` other
-  makes' oscilloscopes over SCPI (runs 73 to 76; Siglent by the old commands and by the
-  new ones, Rigol DS1000Z, Hameg HMO, a `CommandSet` each in `scpi_scope/`, fakes from
-  `tests/data/scopes/`; **none tried since it was corrected**: two SDS1000X-E stalled
-  with 0.6.4, a DS1104Z captured with it ("What the Siglent logs show", "What the Rigol
-  log shows"); `Scope::untried` has the window
-  offer the log); `link/log.rs` the traffic log testers send (`--scpi-log`,
-  `src/scpi_log.rs`). An address in a
+  `mock` feature gives `--mock-scpi-scope`, `src/mock_scope.rs`). Other makes' scopes: the
+  drivers of runs 73 to 76 (Siglent, Rigol, Hameg) were deleted in run 81 (git has them, and
+  0.6.5 is the last release with them). `link/log.rs` the traffic log testers send
+  (`--scpi-log`, `src/scpi_log.rs`). An address in a
   connection string (`scpi:…`, VISA) is asked `*IDN?` (`registry::identify`) and the
   drivers claim it from `Scan::scpi`
 - `link.rs` also has `MessageLink` (whole messages, `Fault`: timeout, lost, failed);
@@ -425,7 +421,7 @@ saved data or needs a generator upload.
   drops captures whose edge is not in the samples (`make_frame`, `trusted`), so that
   case says nothing about the scope's comparator.
 
-## What the Siglent logs show (two SDS1000X-E, run 75; logs in `tests/data/scopes/`)
+## What the Siglent logs show (two SDS1000X-E, run 75, with the old driver; logs in `tests/data/scopes/`)
 - `TRLV` is multiplied by the probe factor (`ATTN`) and answered with it: it is sent
   without the factor and read back. With it, the level was off the screen and nothing
   ever triggered.
@@ -446,7 +442,7 @@ saved data or needs a generator upload.
 - After `:SINGle` the state says `STOP` for 80 to 200 ms, and the whole `RUN` can pass
   unseen: then only the samples tell a new capture from the old one.
 - Each setting takes about 50 ms; a capture of two channels 0.5 s, mostly `PREamble?`.
-- Hameg: the report has answers only, no capture. All of `hameg.rs` is from manuals.
+- Hameg: the report has answers only, no capture. The old driver was all from manuals.
 
 ## More than two channels (runs 78 and 79)
 - `MAX_CHANNELS` (4, `ownoscope_instruments::scope`, also `crate::settings::MAX_CHANNELS`)

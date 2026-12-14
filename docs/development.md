@@ -398,19 +398,6 @@ name. `lan::gather` takes what was seen, so tests feed it without multicast; the
 test is ignored (`cargo test -p ownoscope-instruments -- --ignored lan`), as test
 machines may have no multicast.
 
-`scpi_scope.rs` is the one driver for other makes' oscilloscopes: finding, claiming by
-`*IDN?`, arming a single shot and forcing it in Auto, reading the settings back and
-snapping them to those asked for. Each family of commands is a `CommandSet` in
-`scpi_scope/` (`siglent_old.rs`, `siglent_new.rs`, `rigol.rs`, `hameg.rs`); `scpi_scope/fake.rs` is the
-fake scope they are tested against, which answers as an owner's report did
-(`tests/data/scopes/`) while each test adds the waveform as the programming guide
-describes it. The old Siglent set is also tested against a simulation of an SDS1104X-E
-that behaves as the two owners' logs show, and its scaling against their samples; the
-Rigol likewise against a DS1104Z's log. What those logs and the guides told is in the
-comments of each set's file. Offsets and the trigger level are brought within the
-`Capabilities` before a set sees them (`within_reach`). `Repeats` tells a new capture
-whose running state was too short to be seen from the old one given again. Adding a make: a command set, a line in `Family`, a test.
-
 `link/log.rs` is the traffic log (`--scpi-log`, or the switch in Settings): every link
 `Address::open` gives passes through it.
 

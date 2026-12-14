@@ -22,10 +22,6 @@ New results go below, under the heading of the run.
 ## Your tests
 
 ### Runs 78 and 79 (2026-12-12): four channels
-None of this has met a real scope with four inputs:
-- [ ] Siglent SDS1104X-E / SDS1204X-E: CH3 and CH4 on, probe compensation on each in turn; volts, offset and trigger on CH3 and CH4 agree with the scope's screen; Auto set
-- [ ] Rigol DS1104Z: the same; four channels on at once and the capture time
-- [ ] Hameg HMO3054: any capture at all, then the four
 - [ ] VDS1022: the window is as before (two cards, keys 1 and 2, saved settings from 0.6.4 open)
 
 ### Run 77 (2026-12-12): lists and controls from the scope
@@ -34,68 +30,6 @@ On the VDS1022, a look at the window (the automated tests and the bench say the 
 - [ ] Volts/div and timebase by the arrows, the list, the wheel and the keys, to both ends
 - [ ] Unplug the scope and plug it in again: the settings stay, the external trigger and
       video too
-
-For the owners of other scopes, 0.6.5:
-- [ ] Siglent, Rigol, Hameg: the smallest and largest volts/div, the fastest and slowest
-      timebase: what the program shows is what the scope's screen says
-- [ ] Auto set finds the probe compensation signal, and how long it takes
-- [ ] Auto range: goes off on the Rigol after a few captures; on the Siglents too?
-
-### Run 76 (2026-12-12): the Rigol and the Hameg (nobody here has one)
-For the owners, 0.6.5 with the log on, CH1 on the probe compensation signal.
-- [ ] Rigol DS1104Z: **Search the LAN** and the address alone both open port 5555; it
-      captures for minutes in Auto, Normal and Single, with the level in the signal and
-      off it; Force
-- [ ] Rigol, trigger level moved to the top and the bottom: it stops at 5 divisions from the
-      centre, and nothing stalls; the same over `scpi:vxi11:<address>:inst0`
-- [ ] Rigol, trigger on CH2 with CH2 switched off in the program: still triggers
-- [ ] Rigol at 100 ms/div and slower, forced: the trace is at the right place, or the log's
-      "samples of 1200" line says what came
-- [ ] Rigol: pulling the network cable and putting it back; the program goes on
-- [ ] Hameg: connects and captures at all; volts, time, trigger level and place agree with
-      the scope's screen; Auto, Normal, Single, Force; a recognised probe
-- [ ] Hameg: the log's "counts the other way" line, if there is one, and its first
-      `at the start:` lines (what the model does not know)
-- [ ] `scope-info.sh --signal` or `scope-info.ps1 -Signal` (version 4) from both owners
-
-### Run 75 (2026-12-11): the Siglents, corrected from the logs (nobody here has one)
-For the owners, 0.6.5 with the log on, CH1 on the probe compensation signal.
-- [ ] SDS1104X-E, SDS1204X-E: keeps capturing for minutes, in Auto with the level in the
-      signal and off it, and in Normal and Single; Force
-- [ ] The trigger level on the scope's screen is where the program has it, with the
-      scope's probe factor at 10X and at 1X
-- [ ] Trigger position at a quarter and three quarters: the edge is there after a few
-      captures (the log says whether the delay was "as taken" or "turned")
-- [ ] Volts and time agree with the scope's screen, also with the position moved
-- [ ] Both channels off in the program: one stays on, nothing stalls
-- [ ] SDS2504X Plus and HD models: the same; HD ones show more than 8 bits
-- [ ] `scope-info.sh --signal` (version 3) sent back; `scope-info.ps1 -Signal` runs at all
-      on Windows
-- [ ] The window's message when the scope has a probe factor of its own, by eye
-
-### Run 74 (2026-12-11): the newer Siglents (nobody here has one)
-All of this is for the owners, with the log on.
-- [ ] SDS2504X Plus, SDS814X HD (and any other newer model): connects, CH1 and CH2; volts,
-      time and trigger place agree with the scope's own screen
-- [ ] Moving the trigger position goes the right way (`:TIMebase:DELay`'s sign is a guess)
-- [ ] The offset's sign and size, with a position well off the middle
-- [ ] The depth went to 10k, or what the log says the scope did not take
-- [ ] Single and Force; whether `FTRIG` ends in `Stop` by itself
-- [ ] How long a capture takes; whether less than 50 ms between commands loses any
-- [ ] SDS2104X (old set, a guess): the same as for the SDS1000X-E
-- [ ] The question about the log, by eye, the first time one is connected
-
-### Run 73 (2026-12-11): other makes' scopes (nobody here has one)
-Nothing was tried on a real instrument; all of this is for the owners, with the log on.
-- [ ] Each make: found by **Search the LAN** and by its address, connects, shows CH1
-      and CH2; volts, time and trigger place agree with the scope's own screen
-- [ ] Ranges, offset, coupling, timebase, trigger level, slope and position follow
-- [ ] Rigol: only the port that answers is offered (no 5025)
-- [ ] Hameg: moving the trigger position goes the right way (`TIMebase:POSition` is a
-      guess); an HZ355 probe recognised by the scope reads right
-- [ ] Rigol and Hameg: how soon `STOP` is said after arming, and whether Auto's forced
-      capture comes
-- [ ] **Settings → Scope connection**: the log switch and the path under it, by eye
 
 ### Run 72 (2026-12-11): movable text on the graphs
 The user had it merged (2026-12-11); which of these were tried was not said.
