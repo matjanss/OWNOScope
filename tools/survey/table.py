@@ -129,7 +129,10 @@ for name, note in [
     ("status_machine", "run, stop, arm, single, normal, auto: the state (SAST, TRMD, INR) polled and timed; the waveform stable when stopped?"),
     ("opc", "how long *OPC? holds the interface after each kind of command"),
     ("new_capture", "how a new capture is told from an old one: INR bit 0, SAST, the samples, the single-shot cycle, at several time bases"),
-    ("wfsu", "WFSU's SP, NP and FP against a stopped full record: which points come, and the header"),
+    ("wfsu", "WFSU's SP, NP and FP against a stopped full record: which points come, and the header. "
+             "Also (2026-12-14): with MSIZ left deep, ask again with a bigger NP after the first read, "
+             "before the next trigger — does the fuller record come back from the same, not-yet-overwritten "
+             "capture, with no new trigger needed?"),
     ("depth", "every depth with C1+C2, with C1 alone, C1+C3, and all four: accepted? sample rate? fetch time? fetched in pieces equal to whole?"),
     ("timebases", "every time base 1 ns to 100 s: sample rate, points, the record's time axis, is the screen roll data?"),
     ("acq_modes", "sampling, peak detect, average (4, 16), high resolution: points, rate, stopped record stable?, clear sweeps"),
@@ -144,7 +147,10 @@ for name, note in [
     ("trig_types", "every trigger type set and read back; edge, pulse, interval and dropout fired on the 1 kHz square (slope, runt, video only set)"),
     ("trig_sources", "each channel's own level, coupling and slope when the source changes; do trigger settings switch a channel on?"),
     ("set50", "SET50: where the level goes"),
-    ("capture_rate", "captures a second at 7K, 70K, 700K, running and by single-shot cycle"),
+    ("capture_rate", "captures a second at 7K, 70K, 700K, running and by single-shot cycle. Also (2026-12-14): "
+                      "at one deep MSIZ, captures a second fetching only a small NP each time against fetching "
+                      "the whole record each time — is the cycle itself faster with a small NP, or only the "
+                      "transfer (decides whether a live view can stay at full MSIZ and just ask for less)"),
     ("autoset", "ASET: how long, what it changes (the whole state before and after), then put back"),
 ]:
     row(6, "exp", name, chapter="trigger", header="| TRSE", risk="set", note=note)
