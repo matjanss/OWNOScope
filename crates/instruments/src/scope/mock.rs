@@ -177,6 +177,9 @@ pub fn capabilities_of(channels: usize) -> Capabilities {
         channels,
         time_per_div: one_two_five(1e-9, 10.0),
         multi_port: true,
+        own_probe: false,
+        bandwidth_limit: None,
+        fetch_pause: false,
         roll: Some(Roll { below: 10e3 }),
         streaming: Some(Streaming { up_to: 100e3 }),
         ..crate::mock_scpi::capabilities()
@@ -191,7 +194,14 @@ pub fn default_setup() -> Setup {
 
 /// `default_setup` of a scope with `channels` inputs.
 pub fn setup_of(channels: usize) -> Setup {
-    let channel = super::setup::Channel { on: true, coupling: Coupling::DC, volts_per_div: 0.5, offset: 0.0 };
+    let channel = super::setup::Channel {
+        on: true,
+        coupling: Coupling::DC,
+        volts_per_div: 0.5,
+        offset: 0.0,
+        probe: 1.0,
+        bandwidth_limit: false,
+    };
     Setup {
         channels: vec![channel; channels],
         time_per_div: 100e-6,

@@ -115,20 +115,20 @@ Items, in this order:
       supported yet" in the window and `--probe`. With it: CLAUDE.md's layout (its two sections
       on what the logs show stay), ARCHITECTURE.md, `docs/` (about, network instruments,
       acquisition, development), TESTPLAN.md
-- [ ] **The fake scope**, from run 80's recordings only: the answers, rounding and timing as
+- [x] **The fake scope**, from run 80's recordings only: the answers, rounding and timing as
       recorded, the depth rules by channel, `INR?` and `SAST?` as they behave, the trigger edge at
       centre + `TRDL` × rate, the level at the tip; a square wave made from the settings (the logs
       cut waveforms to 300 bytes, so the samples are made, not replayed); and the faults: a fetch
       that hangs, a lost answer, a closed connection. In the instrument layer, feature `fake`
-- [ ] **The thin client** in a new file: the raw socket, line feeds, `#9` blocks, `*IDN?`, numbers
+- [x] **The thin client** in a new file: the raw socket, line feeds, `#9` blocks, `*IDN?`, numbers
       with units; timeouts and one reconnect; nothing assumed of any instrument
-- [ ] **The driver**, on a trait written for it (not fitted to the old
-      `CommandSet`): settings with read-back, the capture loop, the fetch gap, the hang report.
+- [x] **The driver**, straight on `Scope` (no trait of its own between: there is one such
+      scope so far): settings with read-back, the capture loop, the fetch gap, the hang report.
       Each rule carries where it comes from (FINDINGS.md section)
-- [ ] **The manual where the driver relies on it**: for each command the driver sends, the guide's
+- [x] **The manual where the driver relies on it**: for each command the driver sends, the guide's
       page beside the recording's evidence, in FINDINGS.md; a contradiction is decided by the
       recording
-- [ ] **Tests on the fake**: settings and their rounding, captures in Auto, Normal and Single,
+- [x] **Tests on the fake**: settings and their rounding, captures in Auto, Normal and Single,
       new-capture detection, the trigger's place, four channels, depth by channels, each fault
 - [ ] The window and `--probe` with the new driver against the fake (`--probe` on a fake address),
       a picture of the window; docs: the manual's page on LAN scopes, `docs/about.md`

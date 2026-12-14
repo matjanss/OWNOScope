@@ -419,6 +419,8 @@ pub struct ChannelSettings {
     pub filter: Filter,
     /// The upper edge of a band-pass or band-stop filter.
     pub upper: f64,
+    /// The scope's own low-pass (`Capabilities::bandwidth_limit`), where it has one.
+    pub bandwidth_limit: bool,
     /// Show and measure the channel upside down.
     pub invert: bool,
     /// The input carries a current: show amps instead of volts.
@@ -441,6 +443,7 @@ impl Default for ChannelSettings {
             low_pass: 0.0,
             filter: Filter::LowPass,
             upper: 10e3,
+            bandwidth_limit: false,
             invert: false,
             current: false,
             volts_per_amp: 0.1,

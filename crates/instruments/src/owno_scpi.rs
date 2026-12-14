@@ -43,6 +43,9 @@ pub fn capabilities() -> Capabilities {
         calibration: false,
         firmware: false,
         multi_port: false,
+        own_probe: false,
+        bandwidth_limit: None,
+        fetch_pause: false,
         ..crate::owon_vds::device::capabilities(3)
     }
 }
@@ -182,7 +185,14 @@ pub fn parse_setup(text: &str) -> std::result::Result<Setup, String> {
                 if volts_per_div <= 0.0 {
                     return Err("a scale is above zero".into());
                 }
-                channels.push(Channel { on: lit, coupling, volts_per_div, offset: f.number()? });
+                channels.push(Channel {
+                    on: lit,
+                    coupling,
+                    volts_per_div,
+                    offset: f.number()?,
+                    probe: 1.0,
+                    bandwidth_limit: false,
+                });
             }
             "rate" => rate = Some(f.number()?).filter(|&r| r > 0.0),
             "at" => at = Some(f.number()?),
@@ -510,7 +520,14 @@ mod tests {
         ];
         for on in ons {
             let mut s = default_setup();
-            s.channels[1] = Channel { on: false, coupling: Coupling::Ground, volts_per_div: 0.005, offset: -0.4 };
+            s.channels[1] = Channel {
+                on: false,
+                coupling: Coupling::Ground,
+                volts_per_div: 0.005,
+                offset: -0.4,
+                probe: 1.0,
+                bandwidth_limit: false,
+            };
             s.trigger = Trigger { sweep: Sweep::Single, on };
             let text = setup_text(&s);
             assert!(!text.contains([' ', ';']), "{text}");

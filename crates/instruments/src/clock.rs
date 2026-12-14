@@ -2,6 +2,7 @@
 //! tests use a `Stepping` clock, which moves only when told to or slept on, so that
 //! they run the capture thread as fast as it computes and the same way every time.
 
+#[cfg(any(test, feature = "fake"))]
 use crate::lock::Locked;
 use std::sync::Arc;
 use std::time::{Duration, Instant};

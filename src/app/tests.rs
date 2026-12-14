@@ -3354,3 +3354,24 @@ fn out_of_range_values_are_pulled_back() {
     assert_eq!(s.trigger.source, 1);
     assert!(s.ch[0].volts_per_amp > 0.0);
 }
+
+/// Four inputs, and what only this scope has in the window.
+#[test]
+fn an_sds1104xe_in_the_window() {
+    use ownoscope_instruments::clock::System;
+    let fake = ownoscope_instruments::sds1104xe::fake::FakeScope::new(std::sync::Arc::new(System));
+    let port = fake.serve("127.0.0.1", 0).unwrap();
+    let ctx = egui::Context::default();
+    let mut s = Saved::default();
+    s.settings.source = SourcePref::parse(&format!("scpi:tcp:127.0.0.1:{port}")).unwrap();
+    s.fetch_pause = 0.1;
+    let mut app = OscApp::build(&ctx, s, None);
+    draw_until(&mut app, &ctx, "a capture", |a| a.frame.is_some());
+    assert_eq!((app.st().channels(), app.st().ch[0].probe), (4, 10.0));
+    assert!(app.st().limits.bandwidth_limit.is_some() && app.st().limits.fetch_pause);
+    assert_eq!(app.core().fetch_pause(), std::time::Duration::from_millis(100));
+    app.s.settings.ch[1].on = true;
+    app.s.settings.ch[0].bandwidth_limit = true;
+    draw_until(&mut app, &ctx, "both set", |_| fake.with(|s| s.inputs[1].on && s.inputs[0].limited));
+    app.close();
+}

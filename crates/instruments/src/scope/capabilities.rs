@@ -37,6 +37,13 @@ pub struct Capabilities {
     pub firmware: bool,
     /// A connector that puts out the trigger or a level (`Scope::multi_port`).
     pub multi_port: bool,
+    /// It keeps a probe factor for each channel itself (`Scope::probes`).
+    pub own_probe: bool,
+    /// The cut-off, in hertz, of a low-pass each input can switch on.
+    pub bandwidth_limit: Option<f64>,
+    /// It has to be left alone between one waveform and the next
+    /// (`Scope::set_fetch_pause`).
+    pub fetch_pause: bool,
 }
 
 impl Capabilities {

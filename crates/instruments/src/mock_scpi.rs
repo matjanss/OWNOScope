@@ -87,6 +87,9 @@ pub fn capabilities() -> Capabilities {
         calibration: false,
         firmware: false,
         multi_port: false,
+        own_probe: false,
+        bandwidth_limit: None,
+        fetch_pause: false,
     }
 }
 
@@ -361,7 +364,7 @@ fn parse_setup(answer: &str, channels: usize) -> std::result::Result<Setup, Stri
         };
         let volts_per_div = number(next("scale")?)?;
         let offset = number(next("offset")?)?;
-        list.push(Channel { on, coupling, volts_per_div, offset });
+        list.push(Channel { on, coupling, volts_per_div, offset, probe: 1.0, bandwidth_limit: false });
     }
     let sample_rate = number(next("sample rate")?)?;
     let peak_detect = switch(next("peak detect")?)?;
@@ -568,7 +571,14 @@ mod tests {
     #[test]
     fn a_setup_is_written_and_read_back_the_same() {
         let mut s = default_setup();
-        s.channels[1] = Channel { on: false, coupling: Coupling::AC, volts_per_div: 0.02, offset: -0.4 };
+        s.channels[1] = Channel {
+            on: false,
+            coupling: Coupling::AC,
+            volts_per_div: 0.02,
+            offset: -0.4,
+            probe: 1.0,
+            bandwidth_limit: false,
+        };
         s.trigger.sweep = Sweep::Normal;
         s.trigger.on = TriggerOn::Channel {
             channel: 1,

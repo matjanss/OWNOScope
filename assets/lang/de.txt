@@ -3539,3 +3539,15 @@ Eine glatte Kurve durch die Abtastwerte, die nie überschwingt: flache Dächer b
 
 A dot on each sample of a line, when the samples are far enough apart
 Ein Punkt auf jedem Abtastwert einer Linie, wenn die Abtastwerte weit genug auseinander liegen
+
+Bandwidth limit
+Bandbreitenbegrenzung
+
+The scope's own low-pass at {}, against noise
+Der eigene Tiefpass des Oszilloskops bei {}, gegen Rauschen
+
+Pause between waveforms
+Pause zwischen Kurven
+
+This scope can hang, until it is switched off, when its waveforms are read quickly one after another. Below 0.5 s it is at your own risk.
+Dieses Oszilloskop kann sich aufhängen, bis es ausgeschaltet wird, wenn seine Kurven schnell nacheinander gelesen werden. Unter 0,5 s auf eigene Gefahr.

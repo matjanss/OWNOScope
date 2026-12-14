@@ -598,7 +598,7 @@ fn take_one(mut scope: Box<dyn ownoscope_instruments::scope::Scope>) -> bool {
     let parts = [("serial ", &id.serial), ("board ", &id.hardware), ("firmware ", &id.firmware)];
     let known = parts.iter().filter(|(_, v)| !v.is_empty()).map(|(k, v)| format!(" · {k}{v}"));
     println!("OK: {} {}{}", id.maker, id.model, known.collect::<String>());
-    let st = settings::Settings::default();
+    let st = settings::Settings::default().for_scope(scope.as_ref());
     let started = scope.apply(&setup::setup(&st)).and_then(|_| scope.start(Acquisition::Triggered));
     if let Err(e) = started {
         println!("setting up failed: {e}");

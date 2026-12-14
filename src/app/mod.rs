@@ -164,6 +164,8 @@ pub struct Saved {
     scpi_log_asked: bool,
     /// Auto set takes small spiky traces beside a much larger signal for crosstalk.
     ignore_crosstalk: bool,
+    /// Seconds between one waveform and the next from a scope that needs it.
+    fetch_pause: f64,
     /// Run from Stop in the window sets the trigger mode to Auto.
     run_in_auto: bool,
     /// Auto set also names what it found on the inputs, in the Identify window.
@@ -364,6 +366,7 @@ impl Default for Saved {
             scpi_log: false,
             scpi_log_asked: false,
             ignore_crosstalk: true,
+            fetch_pause: 0.5,
             run_in_auto: true,
             identify_with_auto_set: false,
             metrics: Metric::defaults(),
@@ -1473,6 +1476,10 @@ impl OscApp {
             self.message = Some(problem);
         }
         self.take_events();
+        let pause = std::time::Duration::from_secs_f64(self.s.fetch_pause.clamp(0.0, 5.0));
+        if self.core().fetch_pause() != pause {
+            self.core().send(Command::FetchPause(pause));
+        }
         if self.core().ignore_crosstalk() != self.s.ignore_crosstalk {
             self.core().send(Command::IgnoreCrosstalk(self.s.ignore_crosstalk));
         }

@@ -232,6 +232,8 @@ struct Shared {
     pub single_done: AtomicBool,
     /// The preference of the same name in auto set, for remote control.
     pub ignore_crosstalk: AtomicBool,
+    /// `Command::FetchPause`.
+    pub fetch_pause: Mutex<Duration>,
     /// Request to capture without waiting for the trigger (Normal and Single).
     pub force: AtomicBool,
     /// The level asked of the multi port, when it puts out the mask test's result or
@@ -290,6 +292,7 @@ impl Shared {
             waiting: AtomicBool::new(false),
             single_done: AtomicBool::new(false),
             ignore_crosstalk: AtomicBool::new(true),
+            fetch_pause: Mutex::new(ownoscope_instruments::sds1104xe::PAUSE),
             force: AtomicBool::new(false),
             multi_high: AtomicBool::new(false),
             demo_scene: Arc::default(),
@@ -574,7 +577,7 @@ impl Runner {
         if session.step(&s) {
             engine.opened(session.kind);
             if let Some(scope) = &session.scope {
-                engine.shared.on_scope(scope.capabilities());
+                engine.shared.on_scope(scope.as_ref());
             }
             // The settings as they are for it.
             (s, generation) = engine.prepare();

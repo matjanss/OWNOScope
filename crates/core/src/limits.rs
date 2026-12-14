@@ -7,9 +7,9 @@ use std::sync::Mutex;
 
 use ownoscope_instruments::lock::Locked;
 use ownoscope_instruments::owon_vds::device;
-use ownoscope_instruments::scope::Capabilities;
 use ownoscope_instruments::scope::capabilities::nearest;
 use ownoscope_instruments::scope::setup::{Coupling as C, TriggerKind};
+use ownoscope_instruments::scope::{Capabilities, Scope};
 
 use crate::settings::{Acquire, Coupling, HOLDOFF_RANGE, Settings, TrigKind, WIDTH_RANGE};
 
@@ -165,6 +165,25 @@ fn stepped(list: &[f64], value: f64, by: isize) -> f64 {
 }
 
 impl Settings {
+    /// The settings for a scope just opened, where no core keeps them: its limits, and
+    /// the probe factors it has.
+    pub fn for_scope(mut self, scope: &dyn Scope) -> Settings {
+        self.limits = Limits::of(scope.capabilities());
+        self.take_probes(scope);
+        self.fit();
+        self
+    }
+
+    /// Take over the probe factors a scope keeps itself. True if that changed any.
+    pub fn take_probes(&mut self, scope: &dyn Scope) -> bool {
+        let mut changed = false;
+        for (ch, probe) in self.ch.iter_mut().zip(scope.probes().unwrap_or_default()) {
+            changed |= ch.probe != probe;
+            ch.probe = probe;
+        }
+        changed
+    }
+
     /// Go `by` ranges wider (below 0: finer).
     pub fn step_volts(&mut self, c: usize, by: isize) {
         let ch = &mut self.ch[c];
