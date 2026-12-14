@@ -133,47 +133,53 @@ a single-shot cycle per capture.
 **Answer (2026-12-14)**: bit 0 agreed with the samples every time, in Auto (also free-running) and
 Normal; a driver can fetch when it is set, as long as nothing else reads `INR?` (FINDINGS.md).
 
-#### Run 81: the manual against the recording, and a second round
-**Redefine this run's exact scope from the outcome of run 80 before starting it** (user, 2026-12-13).
-- [ ] Write what the scope does as a plain document (framing, line ends, every setting's
-      values and rounding, how a capture goes and how a new one is told from an old one, the
-      delay's sign, times, what stalls and why). Each statement has two sources: the page in
-      the manual and the place in the log. Three kinds of entry: manual and scope agree;
-      the scope does something the manual does not say; the scope contradicts the manual
-      (firmware 8.1.6.1.35R2 against the guide's 7.6.1.15). The recording decides, the
-      manual says where to look
-- [ ] Gaps and doubts → a second round of the survey (a short session), and again until
-      nothing is missing for a driver; commands of the manual left out in run 80 are
-      added here if the driver needs them (measurements, the obsolete chapter). The old code
-      and the old logs are not looked at (user, 2026-12-13: greenfield)
+#### Runs 81 and 82: the first driver, against a fake (re-planned 2026-12-14)
+Agreed with the user on 2026-12-14, from run 80's [FINDINGS.md](tools/survey/FINDINGS.md), on the
+assumption that level 7 shows CH2 to CH4 behaving as C1. Run 81 (the manual against the recording, a
+second round) is folded in here: the manual is checked only where the driver relies on something.
+Greenfield: the old Siglent code, the old fake and `scpi.rs` are not used or touched.
 
-#### Run 82: the thin client and the new driver, against a fake
-**Redefine this run's exact scope from the outcome of run 80 before starting it** (user, 2026-12-13).
-- [ ] **First a new fake scope**, built from the cleaned recordings of runs 80 and 81 only
-      (answers, timing, stalls that happened); the old fake and mock scope are not used.
-      It is the thing the driver is tested on, so it comes first
-- [ ] A new, thin client for scopes in a new file: the transports and IEEE 488.2 only,
-      nothing assumed of any instrument; the old `scpi.rs` is not touched
-- [ ] The SDS1104X-E driver beside the old code (the program keeps working in between),
-      with every command and rule from the recording in the driver; it claims only the
-      surveyed model. On a trait of its own, written for the recording, not fitted to the
-      old `CommandSet`
-- [ ] **Memory depth by sweep, not a separate fast mode** (discussed 2026-12-14, before
-      the driver is written): `Setup::trigger.sweep` already tells `Single` apart from
-      `Auto`/`Normal`, so the driver needs no new field to decide. `Sweep::Single` → the
-      deepest depth the family offers, for the one capture. `Sweep::Auto`/`Normal` while
-      running → the shallowest depth that still covers `Capabilities::on_screen` samples
-      at the chosen rate, since depth is the lever on captures/sec (bears out run 80's
-      `capture_rate` probe: depth and the real sample rate are the same number on a
-      fixed-memory scope, `rate = depth / time window`). What picks the shallow-enough
-      value and the acquire mode (plain sampling vs peak detect) for the running case
-      comes from run 80's `depth` and `acq_modes` findings, not from the manual alone.
-      Also decide then: `Capabilities::record` is one fixed `usize` today (true for the
-      VDS1022 and the old Siglent/Rigol drivers, `RECORD`/`SCREEN` constants, never
-      varied); a driver that changes depth per capture needs `record` to mean a ceiling,
-      with the actual samples of a capture reported on its `Frame`, the way roll-mode
-      chunks already vary
-- [ ] Tests of the driver on the new fake: settings, captures, triggers, four channels
+What version 1 does (user, 2026-12-14):
+- **Raw socket only** (`scpi:tcp:host:port`). VXI-11, HiSLIP and USBTMC come in later versions, each
+  only once someone can try it on a real scope; the thin client is written so they can be added
+  without touching the driver
+- **One connection for everything**, a reconnect only after a timeout (the survey's new connection
+  per fetch is suspected of the hangs; run 83 shows whether one socket holds)
+- **A minimum gap between fetches** (start: 0.5 s), a setting to lower it; the limit is measured in
+  run 83 with the owner standing by
+- **The capture loop**: Auto or Normal, fetch when `INR?` bit 0 is set (nothing else reads `INR?`);
+  Single is one cycle (clear `INR?`, `TRMD SINGLE`, wait for `Stop`, fetch)
+- **Depth 70K at most**, for Single too; `Capabilities::record` stays one fixed number (letting it
+  vary waits for run 85). Channels switched first, then the depth, then `MSIZ?` read back
+- **Features**: per channel volts/div (continuous), offset, coupling, probe, bandwidth limit, invert;
+  time bases 5 ns to 20 s/div (no 2 ns, 50 s, 100 s); edge trigger with level, slope, source and
+  delay; Auto, Normal, Single; auto set; four channels. Pulse, interval, dropout, slope, runt and
+  video triggers wait
+- **The probe factor is the scope's** (`Cn:ATTN`): read from it and shown in the window, so the two
+  cannot disagree. Trigger level sent divided by it (it is read back at the tip)
+- **After a hang** the window says plainly that the scope stopped answering and may need switching
+  off and on; the driver tries one reconnect and nothing more, and never sends a command twice
+- Only firmware 8.1.6.1.35R2 is accepted; the driver claims only the SDS1104X-E; the old Siglent
+  driver stays beside it until the new one passes its live check (run 83)
+
+Items, in this order:
+- [ ] **The fake scope first**, from run 80's recordings only: the answers, rounding and timing as
+      recorded, the depth rules by channel, `INR?` and `SAST?` as they behave, the trigger edge at
+      centre + `TRDL` × rate, the level at the tip; a square wave made from the settings (the logs
+      cut waveforms to 300 bytes, so the samples are made, not replayed); and the faults: a fetch
+      that hangs, a lost answer, a closed connection. In the instrument layer, feature `fake`
+- [ ] **The thin client** in a new file: the raw socket, line feeds, `#9` blocks, `*IDN?`, numbers
+      with units; timeouts and one reconnect; nothing assumed of any instrument
+- [ ] **The driver** beside the old code, on a trait written for it (not fitted to the old
+      `CommandSet`): settings with read-back, the capture loop, the fetch gap, the hang report,
+      the firmware check. Each rule carries where it comes from (FINDINGS.md section)
+- [ ] **The manual where the driver relies on it**: for each command the driver sends, the guide's
+      page beside the recording's evidence, in FINDINGS.md; a contradiction is decided by the
+      recording
+- [ ] **Tests on the fake**: settings and their rounding, captures in Auto, Normal and Single,
+      new-capture detection, the trigger's place, four channels, depth by channels, each fault
+- [ ] The window and `--probe` with the new driver against the fake (`--probe` on a fake address),
+      a picture of the window; docs: the manual's page on LAN scopes, `docs/about.md`
 
 #### Run 83: the loop on the real scope
 **Redefine this run's exact scope from the outcome of run 80 before starting it** (user, 2026-12-13).
