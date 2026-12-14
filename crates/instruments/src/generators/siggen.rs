@@ -147,6 +147,7 @@ mod tests {
     use super::super::fake;
     use super::*;
     use crate::clock::Stepping;
+    use crate::lock::Locked;
 
     fn fake(replies: &[&'static str]) -> (Generator<impl MessageLink>, fake::Sent) {
         // The generator and its link go by the same clock.
@@ -159,7 +160,7 @@ mod tests {
     fn answers_are_found_among_start_up_chatter() {
         let (mut g, sent) = fake(&["rst:0x1 (POWERON)\r\nREADY owonscope-siggen 1\r\nOK owonscope-siggen 1\r\n"]);
         g.greet(Duration::from_secs(1)).unwrap();
-        assert_eq!(*sent.lock().unwrap(), ["id\n"]);
+        assert_eq!(*sent.locked(), ["id\n"]);
         let (mut g, _) = fake(&["OK CH1 square hz=1000.0000 duty=50.0000\r\n", "ERR 0 to 3.3 V\r\n"]);
         assert_eq!(g.command("square 1 1000").unwrap(), "CH1 square hz=1000.0000 duty=50.0000");
         assert!(g.command("dc 1 9").unwrap_err().ends_with("0 to 3.3 V"));
@@ -194,6 +195,6 @@ mod tests {
         assert_eq!(s.set(200.0, true, 1.6).unwrap(), 200.0);
         s.both = true;
         assert_eq!(s.set(500.0, true, 3.3).unwrap(), 500.0);
-        assert_eq!(*sent.lock().unwrap(), ["sine 1 200 atten=6\n", "sine 2 500 atten=0\n", "sine 1 500 atten=0\n"]);
+        assert_eq!(*sent.locked(), ["sine 1 200 atten=6\n", "sine 2 500 atten=0\n", "sine 1 500 atten=0\n"]);
     }
 }

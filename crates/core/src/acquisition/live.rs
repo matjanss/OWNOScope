@@ -5,6 +5,7 @@
 use super::engine::Engine;
 use super::*;
 use crate::settings::MAX_CHANNELS;
+use ownoscope_instruments::lock::Locked;
 use ownoscope_instruments::scope::{Acquisition, Capabilities, Event, Scope};
 
 /// Samples kept for making what the screen shows.
@@ -108,7 +109,7 @@ impl Engine {
         if self.scope_gen == 0 || self.live.as_ref().is_none_or(|l| l.key != key) {
             self.set_up(scope, s, &crate::setup::streaming(s, s.peak()), Acquisition::Stream)
                 .map_err(super::session::text)?;
-            self.shared.timeline.lock().unwrap().cut();
+            self.shared.timeline.locked().cut();
             self.live = Some(Box::new(Live::new(key)));
             self.roll = s.roll().then(|| engine::Roll::new(s, self.clock.now()));
             self.averager.reset();
@@ -133,10 +134,10 @@ impl Engine {
         if self.shared.charge_on.load(Ordering::Relaxed) {
             let values: [Option<Vec<f32>>; MAX_CHANNELS] = std::array::from_fn(|c| new[c].map(|d| to_values(s, c, d)));
             let values = values.each_ref().map(Option::as_deref);
-            self.shared.charge.lock().unwrap().add_stream(s, source, values, lost, self.clock.unix());
+            self.shared.charge.locked().add_stream(s, source, values, lost, self.clock.unix());
         }
         if self.shared.declog_on.load(Ordering::Relaxed)
-            && let Some(log) = self.shared.declog.lock().unwrap().as_mut()
+            && let Some(log) = self.shared.declog.locked().as_mut()
         {
             let c = log.setup.channel.min(1);
             match new[c] {
@@ -144,8 +145,8 @@ impl Engine {
                 None => log.note = format!("CH{} is switched off", c + 1),
             }
         }
-        let corrections = self.shared.corrections.lock().unwrap().clone();
-        let mut timeline = self.shared.timeline.lock().unwrap();
+        let corrections = self.shared.corrections.locked().clone();
+        let mut timeline = self.shared.timeline.locked();
         // Read under the timeline's lock, which `Command::KeepCaptures` takes too: once
         // switched off, nothing more comes onto it.
         if self.shared.keep_captures.load(Ordering::Relaxed) {
@@ -175,7 +176,7 @@ impl Engine {
 
     /// Trigger on the joined samples and publish what the screen is to show.
     fn live_picture(&mut self, s: &Settings, source: SourceKind) {
-        let corrections = self.shared.corrections.lock().unwrap().clone();
+        let corrections = self.shared.corrections.locked().clone();
         let forcing = self.forcing;
         let Some(live) = &mut self.live else { return };
         let have = live.len();
@@ -258,7 +259,7 @@ impl Engine {
         let len = ch.iter().flatten().map(Vec::len).max().filter(|&n| n >= 2)?;
         let dt = 1.0 / s.sample_rate();
         let mut unprocessed = Default::default();
-        let corrections = self.shared.corrections.lock().unwrap().clone();
+        let corrections = self.shared.corrections.locked().clone();
         filter(s, &corrections, dt, &mut ch, &mut unprocessed);
         self.seq += 1;
         Some(Frame {
@@ -323,18 +324,18 @@ mod tests {
     #[test]
     fn the_signal_is_kept_without_gaps_and_triggered() {
         let (shared, _) = run_for(demo(5e-3, TrigMode::Auto, 1.65), 700);
-        let (a, b) = shared.timeline.lock().unwrap().span().unwrap();
+        let (a, b) = shared.timeline.locked().span().unwrap();
         assert!(b - a > 0.4, "{}", b - a);
-        let seen = shared.timeline.lock().unwrap().envelope(0, a, b, 50);
+        let seen = shared.timeline.locked().envelope(0, a, b, 50);
         assert!(seen.iter().all(Option::is_some), "{seen:?}");
-        let f = shared.latest.lock().unwrap().clone().unwrap();
+        let f = shared.latest.locked().clone().unwrap();
         assert!(f.triggered && !f.rolling);
         assert_eq!(f.ch[0].as_ref().unwrap().len(), ADC_SIZE);
         // The trigger is at the time 0, on a rising edge.
         let d = f.ch[0].as_ref().unwrap();
         assert!(f.value_at(d, -3e-5).unwrap() < 1.65 && f.value_at(d, 3e-5).unwrap() > 1.65);
         // And the capture is marked on what was read: cut out again it is the same.
-        let timeline = shared.timeline.lock().unwrap();
+        let timeline = shared.timeline.locked();
         let again = timeline.capture(timeline.position(f.seq).unwrap()).unwrap();
         assert_eq!((again.t0, again.ch[0].as_ref()), (f.t0, Some(d)));
     }
@@ -343,12 +344,12 @@ mod tests {
     fn in_normal_mode_the_signal_is_kept_though_nothing_triggers() {
         // Far above the signal.
         let (shared, _) = run_for(demo(5e-3, TrigMode::Normal, 30.0), 400);
-        let (a, b) = shared.timeline.lock().unwrap().span().unwrap();
+        let (a, b) = shared.timeline.locked().span().unwrap();
         assert!(b - a > 0.2, "{}", b - a);
-        let f = shared.latest.lock().unwrap().clone().unwrap();
+        let f = shared.latest.locked().clone().unwrap();
         assert!(f.rolling && !f.triggered);
         assert!(shared.waiting.load(Ordering::Relaxed));
-        assert!(shared.timeline.lock().unwrap().marks().is_empty());
+        assert!(shared.timeline.locked().marks().is_empty());
     }
 
     #[test]
@@ -356,7 +357,7 @@ mod tests {
         let s = demo(5e-3, TrigMode::Auto, 1.65);
         let shared = Shared::new(s, None);
         let log = crate::declog::DecodedLog::start(crate::declog::Setup::default(), None).unwrap();
-        *shared.declog.lock().unwrap() = Some(log);
+        *shared.declog.locked() = Some(log);
         shared.declog_on.store(true, Ordering::Relaxed);
         let clock = ownoscope_instruments::clock::Stepping::new(1.8e9);
         let mut runner = Runner::with_clock(shared.clone(), clock.clone());
@@ -364,17 +365,17 @@ mod tests {
             runner.step();
         }
         assert!(runner.engine.live.is_some());
-        let elapsed = shared.declog.lock().unwrap().as_ref().unwrap().elapsed();
+        let elapsed = shared.declog.locked().as_ref().unwrap().elapsed();
         assert!(elapsed > 0.5, "{elapsed}");
         // A timebase too fast to read without gaps says so.
         let mut fast = demo(200e-6, TrigMode::Auto, 1.65);
         fast.time_per_div = 200e-6;
-        *shared.settings.lock().unwrap() = fast;
+        *shared.settings.locked() = fast;
         shared.generation.fetch_add(1, Ordering::Relaxed);
         for _ in 0..50 {
             runner.step();
         }
-        assert!(shared.declog.lock().unwrap().as_ref().unwrap().note.contains("without gaps"));
+        assert!(shared.declog.locked().as_ref().unwrap().note.contains("without gaps"));
     }
 
     #[test]
@@ -386,15 +387,15 @@ mod tests {
     #[test]
     fn roll_mode_feeds_the_timeline_too() {
         let (shared, _) = run_for(demo(0.5, TrigMode::Auto, 1.65), 700);
-        let (a, b) = shared.timeline.lock().unwrap().span().unwrap();
+        let (a, b) = shared.timeline.locked().span().unwrap();
         assert!(b - a > 0.3, "{}", b - a);
-        assert!(shared.latest.lock().unwrap().as_ref().unwrap().rolling);
+        assert!(shared.latest.locked().as_ref().unwrap().rolling);
     }
 
     #[test]
     fn fast_captures_are_placed_on_the_timeline_with_the_gaps_between() {
         let (shared, _) = run_for(demo(200e-6, TrigMode::Auto, 1.65), 300);
-        let timeline = shared.timeline.lock().unwrap();
+        let timeline = shared.timeline.locked();
         let (a, b) = timeline.span().unwrap();
         let seen = timeline.envelope(0, a, b, 1000).iter().flatten().count();
         assert!(b - a > 0.1 && seen > 0 && seen < 800, "{} {seen}", b - a);

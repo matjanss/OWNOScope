@@ -254,6 +254,7 @@ mod tests {
     use super::server::Server;
     use super::*;
     use crate::clock;
+    use crate::lock::Locked;
     use crate::scpi::Scpi;
 
     fn answer(message: &[u8]) -> Option<Vec<u8>> {
@@ -331,7 +332,7 @@ mod tests {
         let h = heard.clone();
         let server = Server::start(
             move |m| {
-                h.lock().unwrap().push(String::from_utf8_lossy(m).trim_end().to_string());
+                h.locked().push(String::from_utf8_lossy(m).trim_end().to_string());
                 answer(m)
             },
             1024,
@@ -345,7 +346,7 @@ mod tests {
         scpi.timeout = WAIT;
         assert_eq!(scpi.query("ABC?").unwrap(), "4");
         assert_eq!((server.links_opened(), server.clears()), (2, 1));
-        assert_eq!(*heard.lock().unwrap(), ["*IDN?", "SLEEP?", "*IDN?", "ABC?"]);
+        assert_eq!(*heard.locked(), ["*IDN?", "SLEEP?", "*IDN?", "ABC?"]);
     }
 
     #[test]

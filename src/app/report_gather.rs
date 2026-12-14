@@ -5,6 +5,7 @@ use super::screen::{math_label, trigger_text};
 use super::*;
 use crate::report::{self, Report, Section};
 use crate::settings::MAX_CHANNELS;
+use ownoscope_instruments::lock::Locked;
 
 /// A report asked for: where it goes, and whether to open it afterwards.
 pub(super) struct ReportRequest {
@@ -52,7 +53,7 @@ impl OscApp {
                 .map_err(|e| e.to_string())
                 .and_then(|()| if request.open { report::open_in_browser(&request.path) } else { Ok(()) });
             if let Err(e) = written {
-                *outcome.lock().unwrap() = Some(format!("Could not make the report: {e}"));
+                *outcome.locked() = Some(format!("Could not make the report: {e}"));
             }
             ctx2.request_repaint();
         });

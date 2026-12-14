@@ -6,6 +6,7 @@
 
 use super::*;
 use crate::settings::MAX_CHANNELS;
+use ownoscope_instruments::lock::Locked;
 use ownoscope_instruments::scope::{Acquisition, Error, Event, PortOut, Samples, Scope, Setup};
 use session::text;
 
@@ -172,7 +173,7 @@ impl Engine {
     pub(super) fn prepare(&mut self) -> (Settings, u64) {
         // A row of the log ends in time also when no capture arrives.
         if self.shared.log_running.load(Ordering::Relaxed)
-            && let Some(log) = self.shared.logger.lock().unwrap().as_mut()
+            && let Some(log) = self.shared.logger.locked().as_mut()
         {
             log.tick(self.clock.unix());
         }
@@ -183,7 +184,7 @@ impl Engine {
         }
         // Counter first: if the settings change in between, they are applied again next round.
         let generation = self.shared.generation.load(Ordering::Acquire);
-        let s = *self.shared.settings.lock().unwrap();
+        let s = *self.shared.settings.locked();
         if self.averaged != generation {
             self.averager.reset();
             self.averaged = generation;
@@ -234,10 +235,10 @@ impl Engine {
             if self.live.take().is_some() {
                 self.scope_gen = 0;
             }
-            self.shared.timeline.lock().unwrap().cut();
+            self.shared.timeline.locked().cut();
         }
         // The mask test stopped on a capture: nothing more until the window has seen it.
-        if s.running && self.shared.mask.lock().unwrap().halted.is_some() {
+        if s.running && self.shared.mask.locked().halted.is_some() {
             self.shared.emit(api::Event::MaskHalted);
             self.clock.sleep(Duration::from_millis(10));
             return true;
@@ -255,7 +256,7 @@ impl Engine {
         let live = self.shared.gapless() && live::can(s, scope.capabilities());
         if !live
             && self.shared.declog_on.load(Ordering::Relaxed)
-            && let Some(log) = self.shared.declog.lock().unwrap().as_mut()
+            && let Some(log) = self.shared.declog.locked().as_mut()
         {
             log.note = "the signal cannot be read without gaps here: choose a timebase of 5 ms/div or slower, \
                         or a device that streams"
@@ -317,7 +318,7 @@ impl Engine {
         self.shared.log(format!("not possible on this scope: {why}"));
         let before = match self.refused.take() {
             Some((_, before)) => before,
-            None => self.shared.status.lock().unwrap().clone(),
+            None => self.shared.status.locked().clone(),
         };
         self.refused = Some((generation, before));
         self.shared.set_status(Status::Error(why));
@@ -327,7 +328,7 @@ impl Engine {
     /// Run `count` on the charge count, while it is wanted.
     pub(super) fn charge(&self, count: impl FnOnce(&mut Charge)) {
         if self.shared.charge_on.load(Ordering::Relaxed) {
-            count(&mut self.shared.charge.lock().unwrap());
+            count(&mut self.shared.charge.locked());
         }
     }
 
@@ -339,7 +340,7 @@ impl Engine {
         // A capture the software trigger does not want ends here. Roll mode has looked
         // already, and a forced capture is wanted as it is.
         let software = {
-            let mut soft = self.shared.soft.lock().unwrap();
+            let mut soft = self.shared.soft.locked();
             if !self.forcing && !frame.settings.roll() && !frame.rolling && !soft.judge(&frame) {
                 drop(soft);
                 self.keep(&frame, None);
@@ -358,18 +359,18 @@ impl Engine {
         let average = frame.settings.averaged() as usize;
         let complete = average <= 1 || self.averager.len() >= average;
         let frame = Arc::new(frame);
-        self.shared.recent.lock().unwrap().push(frame.clone());
+        self.shared.recent.locked().push(frame.clone());
         let failed = self.judge(&frame);
         self.keep(&frame, Some(Flags { matched: software && !self.forcing, failed }));
         // Here, not in the window, which draws nothing while it is minimised.
         if self.shared.log_running.load(Ordering::Relaxed)
-            && let Some(log) = self.shared.logger.lock().unwrap().as_mut()
+            && let Some(log) = self.shared.logger.locked().as_mut()
         {
             log.add(&frame);
         }
-        *self.shared.latest.lock().unwrap() = Some(frame);
+        *self.shared.latest.locked() = Some(frame);
         self.shared.frames.fetch_add(1, Ordering::Relaxed);
-        let mut s = self.shared.settings.lock().unwrap();
+        let mut s = self.shared.settings.locked();
         // A forced capture ends a single shot too, however far the average got.
         // The software trigger's captures count as triggered, and are not averaged.
         let done = (triggered && complete) || software || self.forcing;
@@ -397,9 +398,9 @@ impl Engine {
         if frame.rolling || self.taping.is_some() {
             return;
         }
-        let corrections = self.shared.corrections.lock().unwrap().clone();
+        let corrections = self.shared.corrections.locked().clone();
         let scrollback = self.shared.scrollback.load(Ordering::Relaxed);
-        let mut timeline = self.shared.timeline.lock().unwrap();
+        let mut timeline = self.shared.timeline.locked();
         // Read under the timeline's lock, which `Command::KeepCaptures` takes too: once
         // switched off, no capture comes onto it, not even one on its way.
         if !self.shared.keep_captures.load(Ordering::Relaxed) {
@@ -418,7 +419,7 @@ impl Engine {
 
     /// Run the mask test on a capture, with its sound. True if it failed.
     pub(super) fn judge(&mut self, frame: &Arc<Frame>) -> bool {
-        let mut test = self.shared.mask.lock().unwrap();
+        let mut test = self.shared.mask.locked();
         let passed = test.passed;
         let failed = test.add(frame);
         // The multi port is high from a capture that failed to the next that passes.
@@ -446,7 +447,7 @@ impl Engine {
         let mut ch = crate::settings::pad(ch);
         let dt = 1.0 / rate;
         let mut unprocessed: [Option<Vec<f32>>; MAX_CHANNELS] = Default::default();
-        let corrections = self.shared.corrections.lock().unwrap().clone();
+        let corrections = self.shared.corrections.locked().clone();
         filter(s, &corrections, dt, &mut ch, &mut unprocessed);
         self.shifted = 0;
         let t = &s.trigger;
@@ -497,7 +498,7 @@ impl Engine {
         }
         let mut c = cross.unwrap_or(expected);
         // Averaging would mix what the software trigger looks for into the rest.
-        let software = self.shared.soft.lock().unwrap().condition.is_some();
+        let software = self.shared.soft.locked().condition.is_some();
         if s.averaged() > 1 && trusted && by_scope && !software {
             // The scope has lined these up itself.
             ch = self.averager.add(ch, s.averaged() as usize);
@@ -564,13 +565,13 @@ impl Engine {
             return None;
         }
         let mut unprocessed: [Option<Vec<f32>>; MAX_CHANNELS] = Default::default();
-        let corrections = self.shared.corrections.lock().unwrap().clone();
+        let corrections = self.shared.corrections.locked().clone();
         filter(s, &corrections, dt, &mut ch, &mut unprocessed);
         // Samples before and after the trigger point on screen.
         let before = s.hpos * s.screen_samples() as f64;
         let after = s.screen_samples() as f64 - before;
         let roll = self.roll.as_mut()?;
-        let soft = self.shared.soft.lock().unwrap().condition.clone();
+        let soft = self.shared.soft.locked().condition.clone();
         let watched = Some((s.trigger, s.hpos, soft.clone()));
         if roll.watching != watched {
             // Only what happens from now on counts, and the screen left of the
@@ -648,14 +649,14 @@ impl Engine {
     /// Carry out what is asked of the recording. True while there is one: it takes
     /// the place of the ordinary captures.
     pub(super) fn record_step(&mut self, s: &Settings, mut scope: Option<&mut (dyn Scope + 'static)>) -> bool {
-        let state = self.shared.record.lock().unwrap().clone();
+        let state = self.shared.record.locked().clone();
         match state {
             RecordState::Start(path, seconds) => match self.start_recording(s, scope.as_deref_mut(), &path, seconds) {
                 Ok(taping) => {
                     self.taping = Some(Box::new(taping));
                     self.roll = None;
                     self.live = None;
-                    self.shared.timeline.lock().unwrap().cut();
+                    self.shared.timeline.locked().cut();
                     self.set_record(RecordState::Running(Default::default()));
                 }
                 Err(e) => {
@@ -695,7 +696,7 @@ impl Engine {
     }
 
     pub(super) fn set_record(&self, state: RecordState) {
-        let mut record = self.shared.record.lock().unwrap();
+        let mut record = self.shared.record.locked();
         // A stop asked for meanwhile is not to be lost.
         if !(*record == RecordState::Stop && matches!(state, RecordState::Running(_))) {
             *record = state;
@@ -779,20 +780,13 @@ impl Engine {
                 Some(d[d.len().saturating_sub(new)..].iter().map(|&v| s.ch[c].counts(v as f64)).collect())
             });
             let counts: [Option<&[i8]>; MAX_CHANNELS] = std::array::from_fn(|c| counts[c].as_deref());
-            let corrections = self.shared.corrections.lock().unwrap().clone();
-            self.shared.timeline.lock().unwrap().add_stream(
-                &s,
-                t.source,
-                &corrections,
-                counts,
-                lost,
-                self.clock.unix(),
-            );
+            let corrections = self.shared.corrections.locked().clone();
+            self.shared.timeline.locked().add_stream(&s, t.source, &corrections, counts, lost, self.clock.unix());
         }
         let fresh = seen.each_ref().map(|d| d.as_ref().map(|d| &d[d.len().saturating_sub(new)..]));
         let source = t.source;
         if self.shared.charge_on.load(Ordering::Relaxed) {
-            self.shared.charge.lock().unwrap().add_stream(&s, source, fresh, lost, self.clock.unix());
+            self.shared.charge.locked().add_stream(&s, source, fresh, lost, self.clock.unix());
         }
         if take > 0 || lost > 0 {
             let channels: Vec<&[f32]> = seen
@@ -848,7 +842,7 @@ impl Engine {
     /// Close the file of a recording, if there is one, and put the scope back.
     pub(super) fn finish_recording(&mut self, why: &str) {
         let Some(t) = self.taping.take() else {
-            let mut record = self.shared.record.lock().unwrap();
+            let mut record = self.shared.record.locked();
             if *record == RecordState::Stop {
                 *record = RecordState::Idle;
             }
@@ -857,7 +851,7 @@ impl Engine {
         // The scope is set up afresh for what comes next.
         self.scope_gen = 0;
         self.roll = None;
-        self.shared.timeline.lock().unwrap().cut();
+        self.shared.timeline.locked().cut();
         let path = t.recording.path().display().to_string();
         let state = match t.recording.finish() {
             Ok(p) => RecordState::Done(format!("{} written to {path} ({why}).", p.text())),
@@ -914,7 +908,7 @@ impl Engine {
             let mut wanted = *s;
             // One capture and no more would leave the software trigger with one to
             // look at.
-            if wanted.trigger.mode == TrigMode::Single && self.shared.soft.lock().unwrap().condition.is_some() {
+            if wanted.trigger.mode == TrigMode::Single && self.shared.soft.locked().condition.is_some() {
                 wanted.trigger.mode = TrigMode::Normal;
             }
             // A force not handed out yet is asked for again after it (the driver's).
@@ -1004,7 +998,7 @@ mod tests {
     }
 
     fn latest(shared: &Shared) -> Option<Arc<Frame>> {
-        shared.latest.lock().unwrap().clone()
+        shared.latest.locked().clone()
     }
 
     #[test]
@@ -1027,7 +1021,7 @@ mod tests {
             assert!((f64::from(peak(c)) - want).abs() < 0.08, "CH{}: {} V", c + 1, peak(c));
         }
         // One of them off: no samples, and the others as before.
-        shared.settings.lock().unwrap().ch[2].on = false;
+        shared.settings.locked().ch[2].on = false;
         shared.generation.fetch_add(1, Ordering::Release);
         steps(&mut r, 20);
         let f = latest(&shared).unwrap();
@@ -1057,9 +1051,9 @@ mod tests {
         steps(&mut r, 10);
         assert!(shared.single_done.swap(false, Ordering::Relaxed));
         // The core has stopped.
-        assert!(!shared.settings.lock().unwrap().running);
+        assert!(!shared.settings.locked().running);
         // Nothing reaches 5 V: waiting, until forced.
-        (shared.settings.lock().unwrap().trigger.level, shared.settings.lock().unwrap().running) = (5.0, true);
+        (shared.settings.locked().trigger.level, shared.settings.locked().running) = (5.0, true);
         shared.generation.fetch_add(1, Ordering::Release);
         let seen = shared.frames.load(Ordering::Relaxed);
         steps(&mut r, 10);
@@ -1095,11 +1089,11 @@ mod tests {
             self.inner.poll(wait)
         }
         fn force_trigger(&mut self) -> ownoscope_instruments::scope::Result<()> {
-            self.asked.lock().unwrap().push("force");
+            self.asked.locked().push("force");
             Ok(())
         }
         fn cancel_force(&mut self) {
-            self.asked.lock().unwrap().push("cancel");
+            self.asked.locked().push("cancel");
         }
         fn stop(&mut self) -> ownoscope_instruments::scope::Result<()> {
             self.inner.stop()
@@ -1117,16 +1111,16 @@ mod tests {
         steps(&mut r, 2);
         shared.force.store(true, Ordering::Relaxed);
         steps(&mut r, 2);
-        assert_eq!(*asked.lock().unwrap(), ["force"], "told once");
+        assert_eq!(*asked.locked(), ["force"], "told once");
         let run = |on: bool| {
-            shared.settings.lock().unwrap().running = on;
+            shared.settings.locked().running = on;
             shared.generation.fetch_add(1, Ordering::Release);
         };
         run(false);
         steps(&mut r, 2);
         run(true);
         steps(&mut r, 2);
-        assert_eq!(*asked.lock().unwrap(), ["force", "cancel"]);
+        assert_eq!(*asked.locked(), ["force", "cancel"]);
         assert!(latest(&shared).is_none());
     }
 
@@ -1173,21 +1167,21 @@ mod tests {
         let inner = r.session.scope.take().unwrap();
         r.session.scope = Some(Box::new(Picky(inner)));
         let slope = |slope| {
-            shared.settings.lock().unwrap().trigger.slope = slope;
+            shared.settings.locked().trigger.slope = slope;
             shared.generation.fetch_add(1, Ordering::Release);
         };
         steps(&mut r, 3);
-        let status = shared.status.lock().unwrap().clone();
+        let status = shared.status.locked().clone();
         slope(crate::settings::Slope::Falling);
         steps(&mut r, 5);
-        assert_eq!(*shared.status.lock().unwrap(), Status::Error("no falling edge here".into()));
+        assert_eq!(*shared.status.locked(), Status::Error("no falling edge here".into()));
         assert!(r.session.scope.is_some());
-        let said = shared.log.lock().unwrap().iter().filter(|l| l.contains("no falling edge")).count();
+        let said = shared.log.locked().iter().filter(|l| l.contains("no falling edge")).count();
         assert_eq!(said, 1);
         let seen = shared.frames.load(Ordering::Relaxed);
         slope(crate::settings::Slope::Rising);
         steps(&mut r, 5);
-        assert_eq!(*shared.status.lock().unwrap(), status);
+        assert_eq!(*shared.status.locked(), status);
         assert!(shared.frames.load(Ordering::Relaxed) > seen);
     }
 
@@ -1205,12 +1199,9 @@ mod tests {
         let (shared, mut r) = with_mock(settings(200e-6, TrigMode::Auto));
         steps(&mut r, 5);
         assert!(r.engine.scope_gen != 0);
-        *shared.calibration.lock().unwrap() = CalState::Start;
+        *shared.calibration.locked() = CalState::Start;
         r.step();
-        assert_eq!(
-            *shared.calibration.lock().unwrap(),
-            CalState::Failed("this scope does not calibrate itself".into())
-        );
+        assert_eq!(*shared.calibration.locked(), CalState::Failed("this scope does not calibrate itself".into()));
         // It is set up afresh after it.
         assert_eq!(r.engine.scope_gen, 0);
         steps(&mut r, 5);
@@ -1222,7 +1213,7 @@ mod tests {
         let (shared, mut r) = with_mock(settings(200e-6, TrigMode::Auto));
         r.session.failed("USB gone".into());
         assert!(r.session.scope.is_none());
-        assert_eq!(*shared.status.lock().unwrap(), Status::Connecting);
+        assert_eq!(*shared.status.locked(), Status::Connecting);
     }
 
     /// The capture thread with the demo signal, on a clock of its own.
@@ -1241,16 +1232,16 @@ mod tests {
         steps(&mut r, 10);
         assert_eq!(r.session.kind, SourceKind::Demo);
         assert!(r.session.scope.is_some() && !r.session.has_scope());
-        assert_eq!(*shared.status.lock().unwrap(), Status::Demo);
+        assert_eq!(*shared.status.locked(), Status::Demo);
         let f = latest(&shared).expect("a capture");
         assert!(f.triggered && f.source == SourceKind::Demo);
         // The demo's CH1 rises through the trigger level at the trigger.
         let ch1 = f.ch[0].as_ref().unwrap();
         assert!(f.value_at(ch1, -20.0 * f.dt).unwrap() < 0.5 && f.value_at(ch1, 20.0 * f.dt).unwrap() > 2.8);
         // It has no calibration.
-        *shared.calibration.lock().unwrap() = CalState::Start;
+        *shared.calibration.locked() = CalState::Start;
         r.step();
-        assert_eq!(*shared.calibration.lock().unwrap(), CalState::Failed("no scope is connected".into()));
+        assert_eq!(*shared.calibration.locked(), CalState::Failed("no scope is connected".into()));
     }
 
     #[test]
@@ -1264,7 +1255,7 @@ mod tests {
             steps(&mut r, 40);
             assert!(latest(&shared).is_some());
             assert_eq!(r.engine.live.is_some(), scrollback && keep);
-            let timeline = shared.timeline.lock().unwrap();
+            let timeline = shared.timeline.locked();
             assert_eq!(!timeline.is_empty(), keep, "{scrollback} {keep}");
             if keep {
                 assert!(!timeline.marks().is_empty());
@@ -1276,11 +1267,11 @@ mod tests {
     fn the_demo_signal_is_recorded_like_the_scope() {
         let (shared, mut r, clock) = with_demo(settings(5e-3, TrigMode::Auto));
         let path = std::env::temp_dir().join(format!("ownoscope-demo-{}.csv", std::process::id()));
-        *shared.record.lock().unwrap() = RecordState::Start(path.clone(), Some(0.5));
+        *shared.record.locked() = RecordState::Start(path.clone(), Some(0.5));
         while clock.passed() < Duration::from_secs(1) {
             r.step();
         }
-        let state = shared.record.lock().unwrap().clone();
+        let state = shared.record.locked().clone();
         let _ = std::fs::remove_file(&path);
         // 0.5 s at 100 kS/s.
         assert!(matches!(&state, RecordState::Done(text) if text.contains("50000")), "{state:?}");
@@ -1312,13 +1303,13 @@ mod tests {
         assert!((ch1.iter().fold(0.0f32, |a, &b| a.max(b)) - 0.5).abs() < 0.01);
         assert!(f.value_at(ch2, 50e-6).unwrap() > 0.0);
         // It is not recorded this way.
-        *shared.record.lock().unwrap() = RecordState::Start(std::env::temp_dir().join("never.csv"), None);
+        *shared.record.locked() = RecordState::Start(std::env::temp_dir().join("never.csv"), None);
         r.step();
-        assert!(matches!(&*shared.record.lock().unwrap(), RecordState::Failed(e) if e.contains("sound recorder")));
+        assert!(matches!(&*shared.record.locked(), RecordState::Failed(e) if e.contains("sound recorder")));
         // A recorder that stops lets the sound input go, and says why.
-        *dead.lock().unwrap() = true;
+        *dead.locked() = true;
         steps(&mut r, 3);
         assert!(r.session.scope.is_none());
-        assert!(matches!(&*shared.status.lock().unwrap(), Status::Error(e) if e.contains("sound input stopped")));
+        assert!(matches!(&*shared.status.locked(), Status::Error(e) if e.contains("sound input stopped")));
     }
 }

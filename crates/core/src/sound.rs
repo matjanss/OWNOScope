@@ -4,6 +4,7 @@
 
 pub mod scope;
 
+use ownoscope_instruments::lock::Locked;
 use std::collections::VecDeque;
 use std::io::Read;
 use std::process::{Child, Command, Stdio};
@@ -103,7 +104,7 @@ impl Recorder {
 
     /// The newest `n` samples or all there are, and how many have come in all.
     pub fn newest(&self, n: usize) -> (Vec<[f32; 2]>, u64) {
-        let ring = self.ring.lock().unwrap();
+        let ring = self.ring.locked();
         let from = ring.samples.len().saturating_sub(n);
         (ring.samples.range(from..).copied().collect(), ring.total)
     }
@@ -128,7 +129,7 @@ fn take(mut from: impl Read, ring: &Mutex<Ring>) {
             Ok(n) => {
                 let have = left + n;
                 let (frames, rest) = buffer[..have].as_chunks::<4>();
-                let mut ring = ring.lock().unwrap();
+                let mut ring = ring.locked();
                 for f in frames {
                     let side = |k: usize| f32::from(i16::from_le_bytes([f[k], f[k + 1]])) / 32768.0;
                     ring.samples.push_back([side(0), side(2)]);

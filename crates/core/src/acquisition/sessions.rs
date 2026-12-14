@@ -11,6 +11,7 @@
 //! `OWNOSCOPE_BLESS=1 cargo test sessions` writes the summaries anew: look at their
 //! diff before committing them.
 
+use ownoscope_instruments::lock::Locked;
 use std::fmt::Write as _;
 use std::path::PathBuf;
 
@@ -134,7 +135,7 @@ fn runner(session: &Session, clock: Arc<dyn Clock>, d: Box<dyn Scope>, record_to
     let shared = Shared::new(session.settings, None);
     shared.scrollback.store(session.scrollback, Ordering::Relaxed);
     if let Some(seconds) = session.record {
-        *shared.record.lock().unwrap() = RecordState::Start(record_to.to_path_buf(), Some(seconds));
+        *shared.record.locked() = RecordState::Start(record_to.to_path_buf(), Some(seconds));
     }
     let mut r = Runner::with_clock(shared.clone(), clock);
     r.session.scope = Some(d);
@@ -143,7 +144,7 @@ fn runner(session: &Session, clock: Arc<dyn Clock>, d: Box<dyn Scope>, record_to
 }
 
 fn change(shared: &Shared, f: fn(&mut Settings)) {
-    f(&mut shared.settings.lock().unwrap());
+    f(&mut shared.settings.locked());
     shared.generation.fetch_add(1, Ordering::Release);
 }
 
@@ -183,12 +184,12 @@ fn record_sessions() {
             steps += 1;
         }
         // Before the scope is let go of, which is not a step.
-        let mut exchanges = std::mem::take(&mut tape.lock().unwrap().exchanges);
+        let mut exchanges = std::mem::take(&mut tape.locked().exchanges);
         let _ = std::fs::remove_file(&csv);
         anonymize(&mut exchanges);
         let header = Header { unix_start, steps, changed_at };
         fake::save(&file(session.name, "bin.gz"), &serde_json::to_string(&header).unwrap(), &exchanges).unwrap();
-        let log = shared.log.lock().unwrap();
+        let log = shared.log.locked();
         let errors: Vec<_> = log.iter().filter(|l| l.contains("error")).collect();
         assert!(errors.is_empty(), "{}: {errors:?}", session.name);
         eprintln!(
@@ -230,12 +231,12 @@ fn replay(session: &Session) -> String {
             let _ = writeln!(out, "step {step}: settings changed");
         }
         r.step();
-        if let Some(why) = &state.lock().unwrap().diverged {
+        if let Some(why) = &state.locked().diverged {
             panic!("{}: at step {step} the capture thread {why}", session.name);
         }
         let now = shared.frames.load(Ordering::Relaxed);
         if now != frames {
-            let f = shared.latest.lock().unwrap().clone().unwrap();
+            let f = shared.latest.locked().clone().unwrap();
             let channels: Vec<String> = f.ch.iter().flatten().map(|d| format!("{} {}", d.len(), sum(d))).collect();
             let _ = writeln!(
                 out,
@@ -254,7 +255,7 @@ fn replay(session: &Session) -> String {
             frames = now;
         }
     }
-    let state = state.lock().unwrap();
+    let state = state.locked();
     assert_eq!(state.used, total, "{}: the recording was not played back to its end", session.name);
     let _ = writeln!(out, "after {} steps, {:.4} s:", header.steps, clock.passed().as_secs_f64());
     let _ = writeln!(
@@ -263,7 +264,7 @@ fn replay(session: &Session) -> String {
         shared.waiting.load(Ordering::Relaxed),
         shared.single_done.load(Ordering::Relaxed)
     );
-    let timeline = shared.timeline.lock().unwrap();
+    let timeline = shared.timeline.locked();
     if let Some((a, b)) = timeline.span() {
         let _ = writeln!(out, "timeline from +{:.4} to +{:.4}", a - header.unix_start, b - header.unix_start);
         for c in 0..2 {
@@ -285,7 +286,7 @@ fn replay(session: &Session) -> String {
         );
     }
     drop(timeline);
-    let record = shared.record.lock().unwrap().clone();
+    let record = shared.record.locked().clone();
     if session.record.is_some() {
         let text = std::fs::read_to_string(&csv).unwrap_or_default();
         let _ = std::fs::remove_file(&csv);

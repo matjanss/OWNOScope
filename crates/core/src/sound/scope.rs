@@ -191,6 +191,7 @@ impl Scope for SoundScope {
 pub(crate) mod tests {
     use super::*;
     use ownoscope_instruments::clock::Stepping;
+    use ownoscope_instruments::lock::Locked;
     use std::sync::Mutex;
 
     /// Sound that comes as the clock goes: a 1 kHz sine of half full scale on the left,
@@ -203,7 +204,7 @@ pub(crate) mod tests {
 
     impl Input for Tone {
         fn alive(&mut self) -> bool {
-            !*self.dead.lock().unwrap()
+            !*self.dead.locked()
         }
 
         fn newest(&self, n: usize) -> (Vec<[f32; 2]>, u64) {
@@ -258,7 +259,7 @@ pub(crate) mod tests {
         assert!(c.len() > 1000);
         assert_eq!(sound.poll(Duration::ZERO).unwrap(), Event::Idle);
         assert!(sound.start(Acquisition::Stream).is_err());
-        *dead.lock().unwrap() = true;
+        *dead.locked() = true;
         assert!(matches!(sound.poll(Duration::ZERO), Err(Error::Gone(_))));
     }
 }

@@ -2,6 +2,7 @@
 //! report in `tests/data/scopes/`), keeps what it is told and answers with that; what
 //! differs by make (the trigger's state, the waveform) each set's test gives.
 
+use crate::lock::Locked;
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -47,7 +48,7 @@ impl Fake {
 impl MessageLink for Fake {
     fn send(&mut self, message: &[u8], _: Duration) -> std::result::Result<(), Fault> {
         let text = String::from_utf8_lossy(message).to_string();
-        self.sent.lock().unwrap().push(text.clone());
+        self.sent.locked().push(text.clone());
         if text == "*IDN?" {
             let idn = self.idn.clone();
             self.say(&idn);
@@ -133,7 +134,7 @@ pub(super) fn sets_and_captures(fake: Fake) -> Vec<String> {
     peak.peak_detect = true;
     assert!(matches!(scope.apply(&peak), Err(Error::Unsupported(_))));
     scope.stop().unwrap();
-    sent.lock().unwrap().clone()
+    sent.locked().clone()
 }
 
 #[test]

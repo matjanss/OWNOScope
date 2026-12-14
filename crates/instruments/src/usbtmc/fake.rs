@@ -3,6 +3,7 @@
 //! SCPI questions. Clones share one instrument, so a test keeps a handle on what the
 //! link was given.
 
+use crate::lock::Locked;
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
@@ -59,7 +60,7 @@ impl FakeTmc {
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
-        self.0.lock().unwrap()
+        self.0.locked()
     }
 
     pub fn with_packet(self, packet: usize) -> Self {

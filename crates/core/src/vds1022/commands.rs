@@ -6,6 +6,7 @@
 //! deliberate change, `OWNOSCOPE_BLESS=1 cargo test vds1022::commands` writes the file
 //! anew: look at its diff before committing it.
 
+use ownoscope_instruments::lock::Locked;
 use std::fmt::Write as _;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -244,7 +245,7 @@ fn scope(version: &str, volts: [f64; 2]) -> (Vds1022, Sent, Arc<Stepping>) {
 /// What was sent since the last call, a command a line, with the time where it moved.
 fn taken(wrote: &Mutex<Vec<(Duration, Vec<u8>)>>) -> Vec<String> {
     let mut last = None;
-    std::mem::take(&mut *wrote.lock().unwrap())
+    std::mem::take(&mut *wrote.locked())
         .into_iter()
         .map(|(at, d)| {
             let time = match last.replace(at) {
@@ -585,13 +586,13 @@ fn interface(volts: [f64; 2]) -> (Box<dyn Scope>, Sent, MemoryStore) {
     let store = MemoryStore::default();
     let env = Env { log: Box::new(|_| {}), store: Box::new(store.clone()), clock };
     let Opening::Ready(scope) = device::open_link(Box::new(link), env).unwrap() else { panic!("not ready") };
-    wrote.lock().unwrap().clear();
+    wrote.locked().clear();
     (scope, wrote, store)
 }
 
 /// What was sent, without the times.
 fn sent(wrote: &Sent) -> Vec<String> {
-    std::mem::take(&mut *wrote.lock().unwrap()).iter().map(|(_, d)| describe(d)).collect()
+    std::mem::take(&mut *wrote.locked()).iter().map(|(_, d)| describe(d)).collect()
 }
 
 /// Set the scope up through the interface as `configure` does.
@@ -652,7 +653,7 @@ fn calibration_through_the_interface_is_kept_in_the_device_store() {
     let done = cal.zero(&mut |_| true).unwrap();
     assert_eq!(sent(&through), sent(&wrote));
     assert_eq!((done.before, done.after, done.unit), (found.before, found.after, "counts"));
-    let kept = store.files.lock().unwrap().get("calibration-TEST0001.json").cloned().unwrap();
+    let kept = store.files.locked().get("calibration-TEST0001.json").cloned().unwrap();
     assert_eq!(serde_json::from_slice::<calibration::Zeros>(&kept).unwrap(), found.zeros);
     assert!(cal.own_values());
 
@@ -666,9 +667,9 @@ fn calibration_through_the_interface_is_kept_in_the_device_store() {
     let done = cal.gain(1, 3.3, &mut |_| true).unwrap();
     assert_eq!(sent(&through), sent(&wrote));
     assert_eq!(done.details.len(), found.len());
-    let kept = store.files.lock().unwrap().get("gain-calibration-TEST0001.json").cloned().unwrap();
+    let kept = store.files.locked().get("gain-calibration-TEST0001.json").cloned().unwrap();
     let gains: calibration::Gains = serde_json::from_slice(&kept).unwrap();
     assert!(found.iter().all(|f| gains[1][f.vb] == Some(f.gain)));
     cal.forget().unwrap();
-    assert!(!cal.own_values() && store.files.lock().unwrap().is_empty());
+    assert!(!cal.own_values() && store.files.locked().is_empty());
 }

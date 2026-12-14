@@ -3,6 +3,7 @@
 //! `Candidate`s it claims and opens one. Opening can take more than one step: firmware
 //! to upload, or a device that comes back under another USB id (`Opening`).
 
+use crate::lock::Locked;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -192,16 +193,16 @@ pub struct MemoryStore {
 
 impl DeviceStore for MemoryStore {
     fn read(&self, name: &str) -> Result<Option<Vec<u8>>> {
-        Ok(self.files.lock().unwrap().get(plain(name)?).cloned())
+        Ok(self.files.locked().get(plain(name)?).cloned())
     }
 
     fn write(&mut self, name: &str, data: &[u8]) -> Result<()> {
-        self.files.lock().unwrap().insert(plain(name)?.to_string(), data.to_vec());
+        self.files.locked().insert(plain(name)?.to_string(), data.to_vec());
         Ok(())
     }
 
     fn remove(&mut self, name: &str) -> Result<()> {
-        self.files.lock().unwrap().remove(plain(name)?);
+        self.files.locked().remove(plain(name)?);
         Ok(())
     }
 }

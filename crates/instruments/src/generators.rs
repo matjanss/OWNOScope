@@ -19,6 +19,7 @@ pub trait Source {
 
 #[cfg(test)]
 mod fake {
+    use crate::lock::Locked;
     use std::collections::VecDeque;
     use std::io::{ErrorKind, Read, Write};
     use std::sync::{Arc, Mutex};
@@ -62,7 +63,7 @@ mod fake {
             if !self.asks || line.trim_end().ends_with('?') {
                 self.pending.extend(self.replies.pop_front().unwrap_or_default().bytes());
             }
-            self.sent.lock().unwrap().push(line);
+            self.sent.locked().push(line);
             Ok(data.len())
         }
         fn flush(&mut self) -> std::io::Result<()> {

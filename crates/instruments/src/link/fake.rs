@@ -1,6 +1,7 @@
 //! Links for tests: one that answers from a function and keeps what was sent, one that
 //! records what a real link carries, and one that plays such a recording back.
 
+use crate::lock::Locked;
 use std::collections::VecDeque;
 use std::io::{Read, Write};
 use std::path::Path;
@@ -36,7 +37,7 @@ impl Fake {
 
 impl Link for Fake {
     fn write(&mut self, data: &[u8], _: Duration) -> Result<(), String> {
-        self.wrote.lock().unwrap().push((self.clock.passed(), data.to_vec()));
+        self.wrote.locked().push((self.clock.passed(), data.to_vec()));
         let answers = (self.answer)(data);
         self.pending.extend(answers);
         Ok(())
@@ -89,7 +90,7 @@ impl Recorder {
     }
 
     fn keep(&self, make: impl FnOnce(Duration) -> Exchange) {
-        let mut tape = self.tape.lock().unwrap();
+        let mut tape = self.tape.locked();
         let at = self.clock.now().saturating_duration_since(tape.start);
         tape.exchanges.push(make(at));
     }
@@ -142,7 +143,7 @@ impl Replay {
     }
 
     fn next(&mut self) -> Result<Exchange, String> {
-        let mut state = self.state.lock().unwrap();
+        let mut state = self.state.locked();
         if state.diverged.is_some() {
             return Err("USB write failed: the replay went another way".into());
         }
@@ -156,14 +157,14 @@ impl Replay {
     }
 
     fn diverge(&mut self, why: String) -> String {
-        self.state.lock().unwrap().diverged = Some(why.clone());
+        self.state.locked().diverged = Some(why.clone());
         format!("USB write failed: {why}")
     }
 }
 
 impl Link for Replay {
     fn write(&mut self, data: &[u8], _: Duration) -> Result<(), String> {
-        let n = self.state.lock().unwrap().used;
+        let n = self.state.locked().used;
         match self.next()? {
             Exchange::Write(_, recorded) if recorded == data => Ok(()),
             Exchange::Write(_, recorded) => Err(self.diverge(format!(
@@ -178,7 +179,7 @@ impl Link for Replay {
     }
 
     fn read(&mut self, _: usize, _: Duration) -> Result<Vec<u8>, String> {
-        let n = self.state.lock().unwrap().used;
+        let n = self.state.locked().used;
         match self.next()? {
             Exchange::Read(_, result) => result,
             Exchange::Write(_, recorded) => {
@@ -276,7 +277,7 @@ mod tests {
         assert_eq!(link.read(64, Duration::from_millis(5)), Ok(vec![2, 1]));
         assert!(link.read(64, Duration::from_millis(5)).is_err());
         assert_eq!(clock.passed(), Duration::from_millis(5));
-        assert_eq!(*link.wrote.lock().unwrap(), [(Duration::ZERO, vec![1, 2])]);
+        assert_eq!(*link.wrote.locked(), [(Duration::ZERO, vec![1, 2])]);
     }
 
     #[test]
@@ -287,7 +288,7 @@ mod tests {
         clock.sleep(Duration::from_millis(3));
         rec.read(64, Duration::ZERO).unwrap();
         rec.read(64, Duration::from_millis(5)).unwrap_err();
-        let exchanges = std::mem::take(&mut rec.tape.lock().unwrap().exchanges);
+        let exchanges = std::mem::take(&mut rec.tape.locked().exchanges);
         assert_eq!(exchanges.len(), 3);
         assert_eq!(exchanges[1], Exchange::Read(Duration::from_millis(3), Ok(vec![2, 1])));
 
@@ -304,11 +305,11 @@ mod tests {
         assert_eq!(clock.passed(), Duration::from_millis(3));
         assert!(replay.read(64, Duration::ZERO).is_err());
         assert!(replay.read(64, Duration::ZERO).is_err());
-        assert!(replay.state.lock().unwrap().done);
-        assert!(replay.state.lock().unwrap().diverged.is_none());
+        assert!(replay.state.locked().done);
+        assert!(replay.state.locked().diverged.is_none());
 
         let mut replay = Replay::new(back, clock, 64);
         assert!(replay.write(&[1, 3], Duration::ZERO).is_err());
-        assert!(replay.state.lock().unwrap().diverged.as_ref().unwrap().contains("01 03"));
+        assert!(replay.state.locked().diverged.as_ref().unwrap().contains("01 03"));
     }
 }

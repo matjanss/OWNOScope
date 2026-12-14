@@ -9,6 +9,7 @@
 use super::*;
 use crate::devices::{self, Got};
 use ownoscope_instruments::driver::{Candidate, Match, Scan, ScpiFound};
+use ownoscope_instruments::lock::Locked;
 use ownoscope_instruments::registry::{self, Fit};
 use ownoscope_instruments::scope::{self, Calibrated, Scope};
 use std::collections::HashMap;
@@ -156,7 +157,7 @@ impl Session {
                 Ok((listed, asked)) => {
                     w.asked = asked;
                     w.listing = None;
-                    let mut have = self.shared.usbtmc.lock().unwrap();
+                    let mut have = self.shared.usbtmc.locked();
                     if *have != listed {
                         *have = listed;
                         drop(have);
@@ -178,7 +179,7 @@ impl Session {
             return;
         }
         (w.seen, w.when) = (Some(changes), Some(self.clock.now()));
-        let mut leave: Vec<String> = self.shared.device.lock().unwrap().iter().cloned().collect();
+        let mut leave: Vec<String> = self.shared.device.locked().iter().cloned().collect();
         leave.extend(s.source.device().map(str::to_string));
         let (tell, listing) = mpsc::channel();
         let (mut asked, clock) = (w.asked.clone(), self.clock.clone());
@@ -192,7 +193,7 @@ impl Session {
     /// Show the demo signal. True when it was opened now.
     fn demo(&mut self) -> bool {
         // Unless there is something to say about the scope.
-        if !matches!(*self.shared.status.lock().unwrap(), Status::Error(_) | Status::NeedFirmware(_) | Status::Demo) {
+        if !matches!(*self.shared.status.locked(), Status::Error(_) | Status::NeedFirmware(_) | Status::Demo) {
             self.shared.set_status(Status::Demo);
         }
         if self.scope.is_some() && self.kind == SourceKind::Demo {
@@ -254,7 +255,7 @@ impl Session {
     /// Let the scope go, and look for it again after the usual pause.
     pub(super) fn lost(&mut self) {
         self.scope = None;
-        *self.shared.device.lock().unwrap() = None;
+        *self.shared.device.locked() = None;
         self.last_search = Some(self.clock.now());
         self.next_look = SEARCH_EVERY;
     }
@@ -280,8 +281,8 @@ impl Session {
         let Some((found, trouble)) = self.look(want) else { return false };
         let all = devices::registry().candidates(&found);
         let listed: Vec<devices::Found> = all.iter().map(devices::Found::from).collect();
-        let changed = *self.shared.devices.lock().unwrap() != listed;
-        *self.shared.devices.lock().unwrap() = listed;
+        let changed = *self.shared.devices.locked() != listed;
+        *self.shared.devices.locked() = listed;
         if changed {
             self.shared.emit(Event::Devices);
         }
@@ -310,7 +311,7 @@ impl Session {
             }
             self.need_firmware = None;
             self.opening = Opening::default();
-            let st = self.shared.status.lock().unwrap().clone();
+            let st = self.shared.status.locked().clone();
             if let Some(why) = trouble {
                 // An address that does not answer, or answers as something else: asked
                 // again after the usual pause, as no plug-in event says when it is back.
@@ -329,7 +330,7 @@ impl Session {
         }
         self.coming_back = None;
         // Don't keep reopening the scope while its firmware is still missing.
-        let override_file = self.shared.firmware.lock().unwrap().clone();
+        let override_file = self.shared.firmware.locked().clone();
         if let Some(request) = &self.need_firmware {
             self.next_look = SEARCH_EVERY;
             if matches!(firmware::load(request, override_file.as_deref()), Ok(None)) {
@@ -358,7 +359,7 @@ impl Session {
             self.shared.emit(Event::Devices);
             return ready;
         }
-        let st = self.shared.status.lock().unwrap().clone();
+        let st = self.shared.status.locked().clone();
         if matches!(st, Status::Connecting) {
             self.shared.set_status(Status::Searching);
         }
@@ -396,7 +397,7 @@ impl Session {
         if !self.time_to_look() {
             return None;
         }
-        let st = self.shared.status.lock().unwrap().clone();
+        let st = self.shared.status.locked().clone();
         if !matches!(st, Status::Error(_) | Status::Connecting) {
             self.shared.log(format!("asking {address} what it is"));
             self.shared.set_status(Status::Connecting);
@@ -422,7 +423,7 @@ impl Session {
                 let name = registry::named(candidate, &id.serial);
                 self.shared.log(format!("ready: {info} ({name})"));
                 self.shared.set_status(Status::Connected(info));
-                *self.shared.device.lock().unwrap() = Some(name);
+                *self.shared.device.locked() = Some(name);
                 let own = scope.calibration().is_some_and(|c| c.own_values());
                 self.shared.own_calibration.store(own, Ordering::Relaxed);
                 self.shared.untried.store(scope.untried(), Ordering::Relaxed);
@@ -458,7 +459,7 @@ impl Session {
     /// Carry out a request for self-calibration. True if there was one: the engine
     /// then sets the scope up afresh, and nothing collected before still holds.
     pub(super) fn calibrate(&mut self) -> bool {
-        let wanted = self.shared.calibration.lock().unwrap().clone();
+        let wanted = self.shared.calibration.locked().clone();
         if !matches!(wanted, CalState::Start | CalState::Gain(..) | CalState::Reset) {
             return false;
         }
@@ -472,7 +473,7 @@ impl Session {
                 let result = match wanted {
                     CalState::Reset => cal.forget().map(|_| "The factory values are in use again.".to_string()),
                     CalState::Gain(c, volts) => {
-                        *self.shared.calibration.lock().unwrap() = CalState::Running(0.0);
+                        *self.shared.calibration.locked() = CalState::Running(0.0);
                         self.shared.log(format!("setting the amplification of CH{} from {volts} V", c + 1));
                         cal.gain(c, volts, &mut progress).map(|done| {
                             details(&shared, &done);
@@ -486,7 +487,7 @@ impl Session {
                         })
                     }
                     _ => {
-                        *self.shared.calibration.lock().unwrap() = CalState::Running(0.0);
+                        *self.shared.calibration.locked() = CalState::Running(0.0);
                         self.shared.log("calibrating");
                         cal.zero(&mut progress).map(|done| {
                             details(&shared, &done);
@@ -502,7 +503,7 @@ impl Session {
                 result.map_err(text)
             }
         };
-        let mut state = self.shared.calibration.lock().unwrap();
+        let mut state = self.shared.calibration.locked();
         // Unless it was cancelled.
         if matches!(*state, CalState::Start | CalState::Gain(..) | CalState::Reset | CalState::Running(_)) {
             *state = match result {
@@ -529,7 +530,7 @@ fn details(shared: &Shared, done: &Calibrated) {
 
 /// Show how far a calibration is. False once it is to stop.
 fn keep_calibrating(shared: &Shared, done: f32) -> bool {
-    let mut state = shared.calibration.lock().unwrap();
+    let mut state = shared.calibration.locked();
     let going = matches!(*state, CalState::Running(_)) && !shared.quit.load(Ordering::Relaxed);
     if going {
         *state = CalState::Running(done);
@@ -576,15 +577,15 @@ mod tests {
         while shared.frames.load(Ordering::Relaxed) < 3 && start.elapsed() < Duration::from_secs(20) {
             r.step();
         }
-        assert!(shared.frames.load(Ordering::Relaxed) >= 3, "status {:?}", shared.status.lock().unwrap());
-        assert_eq!(shared.device.lock().unwrap().clone(), Some(want));
+        assert!(shared.frames.load(Ordering::Relaxed) >= 3, "status {:?}", shared.status.locked());
+        assert_eq!(shared.device.locked().clone(), Some(want));
         assert!(mock.captures() >= 3);
         // And stays open.
         let more = Instant::now();
         while more.elapsed() < Duration::from_secs(1) {
             r.step();
         }
-        assert!(matches!(*shared.status.lock().unwrap(), Status::Connected(_)), "{:?}", shared.log.lock().unwrap());
+        assert!(matches!(*shared.status.locked(), Status::Connected(_)), "{:?}", shared.log.locked());
 
         // An address where nothing answers is said so.
         let s = Settings { source: SourcePref::parse("scpi:tcp:127.0.0.1:1").unwrap(), ..Settings::default() };
@@ -593,12 +594,12 @@ mod tests {
         // The capture thread does not wait for the answer.
         let asked = Instant::now();
         r.step();
-        assert_eq!(*shared.status.lock().unwrap(), Status::Connecting);
+        assert_eq!(*shared.status.locked(), Status::Connecting);
         assert!(asked.elapsed() < Duration::from_secs(1));
-        while !matches!(*shared.status.lock().unwrap(), Status::Error(_)) && asked.elapsed() < Duration::from_secs(10) {
+        while !matches!(*shared.status.locked(), Status::Error(_)) && asked.elapsed() < Duration::from_secs(10) {
             r.step();
         }
-        let status = shared.status.lock().unwrap().clone();
+        let status = shared.status.locked().clone();
         assert!(
             matches!(&status, Status::Error(e) if e.contains("127.0.0.1:1") && e.contains("refused")),
             "{status:?}"
