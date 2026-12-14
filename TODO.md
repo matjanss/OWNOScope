@@ -259,7 +259,7 @@ Order: the small items now (below), runs 80 to 84, run 85, run 86 (its first ite
       100) split by feature: each `*_window.rs` owns its state struct, windows' open flags
       one set; drifted doc comments there (`inspector_id`, `confirm_reset_setup`) on the way.
       One window per commit, so a step can be undone
-- [ ] `spectrum_plot` (`src/app/views.rs`, 407 lines): the axis maths (log or linear
+- [x] (axes and trace points done, branch `cleanup/spectrum-axes`: `src/app/spectrum_axes.rs`, `trace_points`; the `*_body` skeleton below still open) `spectrum_plot` (`src/app/views.rs`, 407 lines): the axis maths (log or linear
       frequency, dB or linear level, `x_of`, `y_of`, `hz_of`) into an `Axes` struct with unit
       tests, then the drawing split; the tool windows' `*_body` functions (130 to 220 lines)
       share one skeleton and a `send` helper for `Command::X(XCommand::…)`

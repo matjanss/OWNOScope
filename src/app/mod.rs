@@ -72,6 +72,7 @@ mod selftest_dialog;
 mod shortcuts;
 mod softtrig_pane;
 mod spectrogram_window;
+mod spectrum_axes;
 mod spectrum_cache;
 mod spectrum_settings;
 mod theme;
