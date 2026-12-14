@@ -202,6 +202,10 @@ Only when run 83 is done.
 - [ ] `scpi.rs` marked legacy; what the generators, the OWNO-to-OWNO driver and the mock
       scope need of it goes into the instrument layer where it belongs, not bundled with
       SCPI (can be a run of its own)
+- [ ] From the code review of 2026-12-14: one command table for the text protocol of
+      `src/scpi.rs` (its 381-line `command` match) and `owno_scpi.rs`, so that the server,
+      the client and the MCP tools come from one list and no command is edited in two
+      places; do it with the item above, not apart from it
 - [ ] Release notes: Rigol and Hameg unsupported until surveyed (items under "Further
       makes"); CLAUDE.md ("What the Siglent logs show", "What the Rigol log shows", the
       layout), `docs/about.md`, TESTPLAN.md; whether the plan file stays in the repository
@@ -227,11 +231,44 @@ Only when run 83 is done.
 ### Run 86: more than two channels, what is left of runs 78 and 79
 Done as far as the core and window go (2026-12-12, [DONE.md](DONE.md)), version 0.6.5. What
 stays on CH1 and CH2 is open below.
+- [ ] **First, from the code review of 2026-12-14** (user: clean up before the new drivers): a
+      `Chan` newtype (`Chan::new(n, count)` clamps once) for every stored channel number, so
+      the `.min(1)` clamps (12 in `Saved::tidy`, the decoders, `softtrig`, `declog`,
+      `convert`) stop compiling instead of hiding two-channel limits; and a file version
+      for settings and setups, with a `migrate(from)` step apart from the range clamps, so
+      that the `old_*` serde fields (`old_persistence`, `old_dots`, `old_zoom_idx`,
+      `fft_quality_at`) and the migration part of `Saved::tidy` go. The `[T; 2]` arrays in
+      the core (about 120) go through the same pass
 - [ ] Decoders, logic and pattern triggers (`Decoding::channels`, `Condition::pattern`,
       `logic: [Threshold; 2]`), the math trace (`MathOp`, `Formula` sources), XY, Bode, the
       logger (`units: [String; 3]`) and the mask test on CH3 and CH4
 - [ ] Alternate trigger on any two channels (`Settings::alternating`), volts/div keys for
       CH3 and CH4
+
+## Cleanup after the structure settles (code review of 2026-12-14; user: clean up before new drivers)
+Order: the small items now (below), runs 80 to 84, run 85, run 86 (its first items are the
+`Chan` type and the file version), then this run, then new drivers. `OscApp`, `Saved` and
+`Frame` are what runs 85 and 86 reshape, so their split waits for those.
+- [x] Poison-safe locks: `Mutex::locked()` (`crates/instruments/src/lock.rs`) in place of 260
+      `lock().unwrap()`. On branch `cleanup/locks`, commit e9545d0, **not yet merged**.
+      Clippy finds only 24 other production `unwrap()`s (test servers, invariants): the
+      `unwrap_used` lint was left off as noise
+- [ ] `main()` (321 lines of command-line dispatch) split into a `Mode` per command with one
+      `run_*` function each
+- [ ] `OscApp` (about 180 flat fields, 34 of them `show_*` and other flags) and `Saved` (about
+      100) split by feature: each `*_window.rs` owns its state struct, windows' open flags
+      one set; drifted doc comments there (`inspector_id`, `confirm_reset_setup`) on the way.
+      One window per commit, so a step can be undone
+- [ ] `spectrum_plot` (`src/app/views.rs`, 407 lines): the axis maths (log or linear
+      frequency, dB or linear level, `x_of`, `y_of`, `hz_of`) into an `Axes` struct with unit
+      tests, then the drawing split; the tool windows' `*_body` functions (130 to 220 lines)
+      share one skeleton and a `send` helper for `Command::X(XCommand::…)`
+- [ ] Number formatting (14 `fn fmt`) and the test signals (7 `fn signal`): look for real
+      doubles, and share one `testutil` signal
+- [ ] Archive: DONE.md and TESTPLAN.md are each about 1900 lines, read every session; finished
+      runs to `docs/history/`
+- [ ] `engine.rs` (the capture thread and the feed of timeline, mask, logger, charge and
+      declog in one 1300-line file): look again after run 85, when `Frame` changes
 
 ## Windows crash in Intel's Vulkan driver (`igvk64.dll`) — bug hunting run (reported 2026-12-11)
 Two users report OWNOScope not starting on Windows: an access violation (`0xc0000005`) inside
