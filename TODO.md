@@ -250,7 +250,7 @@ Order: the small items now (below), runs 80 to 84, run 85, run 86 (its first ite
 `Chan` type and the file version), then this run, then new drivers. `OscApp`, `Saved` and
 `Frame` are what runs 85 and 86 reshape, so their split waits for those.
 - [x] Poison-safe locks: `Mutex::locked()` (`crates/instruments/src/lock.rs`) in place of 260
-      `lock().unwrap()`. On branch `cleanup/locks`, commit e9545d0, **not yet merged**.
+      `lock().unwrap()`. Merged into `main` 2026-12-14 (branch `cleanup/locks`).
       Clippy finds only 24 other production `unwrap()`s (test servers, invariants): the
       `unwrap_used` lint was left off as noise
 - [ ] `main()` (321 lines of command-line dispatch) split into a `Mode` per command with one
