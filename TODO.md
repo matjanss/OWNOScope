@@ -265,8 +265,10 @@ Order: the small items now (below), runs 80 to 84, run 85, run 86 (its first ite
       share one skeleton and a `send` helper for `Command::X(XCommand::…)`
 - [ ] Number formatting (14 `fn fmt`) and the test signals (7 `fn signal`): look for real
       doubles, and share one `testutil` signal
-- [ ] Archive: DONE.md and TESTPLAN.md are each about 1900 lines, read every session; finished
-      runs to `docs/history/`
+- [x] Archive: DONE.md keeps runs 72 to 79 (124 lines), the rest is in
+      `docs/history/done-to-run71.md`; TESTPLAN.md keeps "Your tests" (1370 lines: ticked items
+      there could go too), the automated checks, pictures and real-scope results are in
+      `docs/history/testplan-results.md` (branch `cleanup/archive`)
 - [ ] `engine.rs` (the capture thread and the feed of timeline, mask, logger, charge and
       declog in one 1300-line file): look again after run 85, when `Frame` changes
 

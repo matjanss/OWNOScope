@@ -1,4 +1,4 @@
-//! What a long record costs, step by step (run 63; the figures are in TESTPLAN.md).
+//! What a long record costs, step by step (run 63; the figures are in docs/history/testplan-results.md).
 //! Not a check: it only prints. In a release build:
 //!
 //! `cargo test --release -p ownoscope-core timing -- --ignored --nocapture`

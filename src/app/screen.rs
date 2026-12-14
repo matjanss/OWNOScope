@@ -1142,7 +1142,7 @@ mod tests {
     use super::*;
     use crate::settings::Acquire;
 
-    /// What the window pays for a long record (run 63; figures in TESTPLAN.md, the
+    /// What the window pays for a long record (run 63; figures in docs/history/testplan-results.md, the
     /// rest in the core's test of the same name). It only prints:
     /// `cargo test --release -p ownoscope timing -- --ignored --nocapture`
     #[test]
