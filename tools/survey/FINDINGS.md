@@ -187,6 +187,41 @@ offset a little, C2's volts/div (10 V to 2 V) and offset, and put the trigger le
 | about 15 captures a second at 7K | not comparable (a new connection for every fetch here) |
 | no force command; Auto is the way | confirmed |
 
+## The guide beside the recording, for what the driver sends
+Run 81. The guide is Siglent's "Digital Oscilloscope Series Programming Guide" EN02E, its pages as
+printed; the driver is `crates/instruments/src/sds1104xe.rs`. Where the two disagree the driver does
+what the recording shows; a "not seen" rests on the guide alone, and run 83 is to look at it.
+
+| sent | guide | the guide says | the recording | the driver |
+|---|---|---|---|---|
+| `*OPC?` after each setting | 22 | answers `*OPC 1` once all operations are done; "hangs" until then | answers, late after a slow setting | waits for it, takes any answer with a 1 |
+| `CHDR SHORT` | 24 | `SHORT` is the default | the answers have short headers | sends it at the start; reads numbers with or without header |
+| `STOP`, `TRMD AUTO`, `NORM`, `SINGLE` | 29, 187 | `SINGLE` ends as `Stop`; no force | the same; `TRMD?` then says `STOP` | Auto is the force |
+| `ACQW SAMPLING` | 30 | `HIGH_RES` only on SPO models | `HIGH_RES` was taken; `AVERAGE` after peak-detect fetches hung it | `SAMPLING` if it is otherwise; averaging is the program's |
+| `MSIZ` | 33 | 7K to 7M "non-interleaved (a single channel per converter)", 14K to 14M "interleaved (several)" | **the other way round**: 14K with one channel of a pair, 7K with both; an unavailable depth is ignored silently | the recording; channels first, then `MSIZ`, then read back |
+| `SAST?` | 34 | no list of the answers | `Trig'd`, `Ready`, `Arm`, `Stop`, `Auto` | only `Stop` counts, for Single |
+| `SARA?` | 35 | `5.00E+08Sa/s` | the same | the rate of the samples |
+| `SANU? C1` | 36 | **no channel in the query** | with `C1` or `C3` it answers, also when they are off; without one, or with `C2` or `C4`, it was silent in the first round | always `SANU? C1` |
+| `XYDS OFF` | 38 | ON, OFF | taken, 0.6 s | sent if it is on |
+| `Cn:ATTN` | 42 | 0.1 to 10000 in 1-2-5 steps; also scales the trigger level | the list taken | the factor is the scope's: read at the start |
+| `BWL Cn,ON` | 43 | 20 MHz; several channels may follow each other | taken for one; `BWL?` answers for all four | one channel at a time |
+| `Cn:CPL` | 44 | also `A50`, `D50` on some models | D1M, A1M, GND taken | those three |
+| `Cn:OFST` | 45 | the nearest legal value is taken; limits in the data sheet | steps of vdiv / 50; the limits not tried | reads back; the limits are from the old driver, unverified |
+| `Cn:TRA` | 47 | ON, OFF | the same | before the depth |
+| `Cn:UNIT V`, `Cn:INVS OFF` | 48, 50 | V or A; inverts | taken | sent if it is otherwise; turning upside down is the program's |
+| `Cn:VDIV` | 49 | 500 µV to 10 V, times the probe factor; no word of values between the steps | any value taken, rounded; with a ×10 probe 5 mV the smallest | any value, read back |
+| `INR?` | 164 | bit 0 new signal, bit 13 trigger ready; reading clears it | the same | asked in one place only |
+| `TDIV` | 173 | 1 ns to 100 s, "varies from the models" | 1 ns not taken, 2 ns hangs a fetch, 50 s hung one | 5 ns to 20 s |
+| `TRDL` | 174 | "the time from the trigger event to the centre", negative before the trigger: so a positive one puts the trigger **left** of the centre | a positive one puts it **right** of the centre, within 2 samples | the recording; a look at the screen is open |
+| `Cn:TRCP DC` | 184 | per source | reads the same for all channels | sent for the source |
+| `Cn:TRLV` | 185 | ±4.5 divisions, the nearest is taken; no word of the probe | answered at the tip, taken at the input | divides by `ATTN`, reads back |
+| `TRSE EDGE,SR,Cn,HT,…` | 190 | `TI` 80 ns to 1.5 s, or `OFF` | the same | the same |
+| `Cn:TRSL` | 194 | POS, NEG, WINDOW | the same | POS, NEG |
+| `Cn:WF? DAT2` | 247 | `#9`, the length, the data, two line feeds; code (signed) × vdiv / 25 − offset | the same | the same; the length says where it ends |
+| `WFSU SP,n,NP,n,FP,n` | 255 | `SP 4` sends every fourth, `NP 0` all points | **with `NP 0` the whole record comes, whatever `SP` says** | always names the number of points when it thins |
+
+The survey never sent two settings in one message, and the driver does not either.
+
 ## Still open
 - Level 7: CH2, CH3, CH4 with the probe on them (the owner moves it).
 - Why series of fetches hang the scope; whether one socket for everything avoids it.
