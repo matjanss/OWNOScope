@@ -22,7 +22,7 @@ survey.py HOST[:PORT] ask 'CMD' ...                           a few commands by 
 ## Rules the script keeps
 **Never sent: a command that is silent or that crashes the scope's LAN** (user, 2026-12-13). Found so far:
 `SANU?` without a channel, `SANU? C2`, `SANU? C4`, `SXSA?` (and `SXSA <ON|OFF>`), `COMM_HEADER?`,
-`:FORMat:DATA?`, `:TIMebase:DELay?`. After `SXSA?` the scope stopped answering until it was power-cycled
+`:FORMat:DATA?`, `:TIMebase:DELay?`. `TDIV 2NS` followed by a waveform fetch (2026-12-14: the fetch got no bytes and the scope stopped answering, twice, at 700K and at 7K). Likewise a waveform fetch at `TDIV 50S` (2026-12-14, at 7K, state `Arm`: the same); 50 s and 100 s are set and read back, not fetched. After `SXSA?` the scope stopped answering until it was power-cycled
 (2026-12-13). They are not in `table.py`; the driver must not use them either. A command that goes
 silent in a later run is taken out of the table the same way, and listed here.
 One connection, one command in flight; a setting has no answer, so the next command goes out after
@@ -53,6 +53,9 @@ new capture is told from an old one, `WFSU`, every depth with one to four channe
 base, acquisition modes) · 6 trigger (the delay's sign, the level against the edge, hold-off, every
 trigger type, each channel's own settings, `SET50`, captures a second, auto set) · 7 the other
 channels, with the owner. Slope and video triggers are only set and read back (no signal here).
+
+What run 80's survey found (levels 0 to 6, 2026-12-14): [FINDINGS.md](FINDINGS.md), with these
+expectations confirmed or not.
 
 ## What the first round found (2026-12-13, 6 levels, logs now removed): expectations to confirm
 The rerun checks each of these; the report says confirmed or not.
@@ -86,3 +89,14 @@ The rerun checks each of these; the report says confirmed or not.
 - About 15 captures a second by fetching as fast as possible at 7K, 13.6 at 70K
 - No command to force a trigger in the guide; `TRMD AUTO` is the way
 - The owner does not touch the scope while a run goes on (user, 2026-12-13)
+
+## Depth: 70K at most (user, 2026-12-14)
+700K and deeper are experimental, issues likely: the scope answered single fetches at 700K, but long series of back-to-back
+fetches stalled it (three stalls on 2026-12-14, one of them at 7K, so depth is not the whole story). From then on the survey fetches
+at 7K, 14K and 70K only; `depth` sets the deeper ones and reads back `MSIZ?`, `SARA?` and `SANU?` without fetching. The driver
+should treat records beyond 70K as experimental until a series of them has been shown to work.
+
+## Averaging and HIGH_RES left out (user, 2026-12-14)
+`ACQW AVERAGE,4`, `AVERAGE,16` (after PEAK_DETECT) and `HIGH_RES` are not tried in `acq_modes`: after `ACQW AVERAGE,4` the scope
+closed the connection and then stopped answering. The app averages and smooths in software, so no driver needs them. Level 4 set
+`ACQW AVERAGE,16` and read it back without trouble. `:ACQuire:CSWeep` is untried for the same reason.

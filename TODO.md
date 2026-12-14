@@ -23,34 +23,25 @@ internet and without the old code; then run 85 (deep records) and run 86 (CH3 an
 right below. Then further makes (parked in BACKLOG.md).
 The items of BACKLOG.md can go between them; the user picks.
 
-### Where we are (2026-12-13, for a session that starts fresh)
-- **Run 80 is rewritten and waits for the user's permission to start the rerun.** The survey
-  (`tools/survey/`: README.md, `table.py` and its `table.tsv`, `survey.py`) is finished and
-  was tried only against a throwaway stand-in server (levels 0 to 6 ran to the end, no
-  script errors; the stand-in is gone with the session's scratch folder). It has **not** been
-  run against the scope: the only contact this session was eight read-only queries
-  (`*IDN?`, `SAST?`, `TRMD?`, `MSIZ?`, `C1:TRA?` to `C4:TRA?`; answered, nothing changed).
-- **First start of the rerun (2026-12-13, user gave the address)**: stopped after 267 s in level 1: `SANU? C2`,
-  `SANU? C4` and `SXSA?` got no answer and then the scope did not answer `*IDN?` for 60 s (the owner power-cycles it
-  on 2026-12-14). Those and the first round's four silent ones are taken out of the table and never sent
-  (README, "Never sent"). `survey.py` now opens a new connection for every waveform, sends `MSIZ` only on a
-  running scope, runs `depth`, `acq_modes`, `capture_rate` and `autoset` last, and `--resume runs/<folder>` goes on
-  after a stall. Next: after the reset, `survey.py HOST:5025 run --levels 0-6 --resume runs/20261213-153924`
-  (or a fresh run). The user wants everything in the table kept: not several runs.
-- **To start the rerun** (only when the user says so): `python3 tools/survey/survey.py
-  HOST:5025 run --levels 0-6` (about one to two hours, unattended). The scope's address is
-  the friend's public one: ask the user, it is not written in any committed file. The guide
-  EN02E is `~/.cache/ownoscope-manuals/siglent-sds1000-2000x-e-EN02E.txt` (`SURVEY_MANUAL`
-  names another path; only `table.py` reads it, for the page numbers). Read `report.md` of
-  the run folder afterwards (run 80's items say what to look for).
-- **Not committed yet**: `TODO.md`, the new `BACKLOG.md`, `CLAUDE.md` (one word), `.gitignore`,
-  `tools/survey/` (`README.md` and `table.py` new, `survey.py` and `table.tsv` rewritten).
-  Ask before committing.
-- **How the user wants to work** (this session): make a plan and show it before starting any
-  action; never contact the scope, run a survey, delete data or start a new step on an
-  assumed go-ahead: ask first. Runs 81 to 84 are re-planned from run 80's outcome.
-- Small things open: `SDS1104X-E-remote-test-plan.md` is out of date (after the rerun); the
-  Windows bug hunt below is untouched.
+### Where we are (2026-12-14, for a session that starts fresh)
+- **Run 80's survey of levels 0 to 6 is done** (2026-12-14) and summed up in
+  [tools/survey/FINDINGS.md](tools/survey/FINDINGS.md): what a driver can rely on, the seven hangs
+  of the scope (each needed the owner to switch it off and on), what was left out because of them,
+  and what is still open. Read it before planning runs 81 to 84.
+- What was changed in the survey on the way (the user agreed to each): 700K and deeper are not
+  fetched ("experimental, issues likely"; `depth` sets them and reads back), `TDIV 2NS` is never
+  sent, 50 and 100 s/div are not fetched, `new_capture` and `timebases` at 7K, the scope's own
+  averaging and HIGH_RES left out, a guard around every snapshot and restore, `auto_no_trigger` added.
+- The run folders (`tools/survey/runs/`, not committed: serial number) are
+  `20261214-140855` (levels 0 to 6, resumed after each hang) and `20261214-202544`
+  (`auto_no_trigger`); `20261213-153924` is the first start of 2026-12-13, superseded.
+- Next for run 80: level 7 (the owner moves the probe to C2, C3, C4), then the logs cleaned and
+  shown to the owner. The scope's address: ask the user, it is not written in any committed file.
+- **How the user wants to work**: make a plan and show it before starting any action; never contact
+  the scope, run a survey, delete data or start a new step on an assumed go-ahead: ask first. Each
+  hang costs the owner a trip to the scope: keep fetch series short and spaced.
+- Small things open: `SDS1104X-E-remote-test-plan.md` is out of date; the Windows bug hunt below
+  is untouched.
 
 **Discuss a run's items with the user before starting it** (user, 2026-12-04): "do the
 next run" starts with that discussion.
@@ -105,11 +96,10 @@ old data, **then ask permission**; the run itself needs no approval of each step
       `survey.py plan` lists what a run sends). Tried against a stand-in server on this
       computer only (a throwaway, not in the repository); **not yet against the scope**
 - [x] Stale data removed: the first round's logs, state file and old table
-- [ ] **Permission from the user, then the rerun**: `survey.py HOST run --levels 0-6`, one go,
-      unattended (about 1 to 2 hours; a stall stops it until the owner power-cycles the scope)
-- [ ] **Read the report**: each expectation of the README confirmed or not; every
-      `PROBLEM`, `SILENCE` and `ERROR` line looked at; what did not go back; whether anything
-      the window or a driver needs is still missing (then a second, shorter run of that part)
+- [x] **Permission from the user, then the rerun** (2026-12-14): levels 0 to 6, resumed after each
+      of seven hangs, with the changes the user agreed to (FINDINGS.md, README)
+- [x] **Read the report** (2026-12-14): [tools/survey/FINDINGS.md](tools/survey/FINDINGS.md), with
+      the README's expectations confirmed or not and what is still open
 - [ ] **Level 7, the other channels** (the owner moves the probe to C2, C3, C4):
       `survey.py HOST level7 --probe-on C2`, and so on
 - [ ] Clean the logs (address, serial number), show the owner, keep what the fake scope and the
@@ -140,6 +130,8 @@ single-shot cycle (clear `INR?`, `TRMD SINGLE`, wait for `Stop`, fetch: exactly 
 at what rate); Normal mode with a level the signal never reaches (does anything say "no new
 capture"?). The answer decides whether the driver can use `INR?` in a running scope or must take
 a single-shot cycle per capture.
+**Answer (2026-12-14)**: bit 0 agreed with the samples every time, in Auto (also free-running) and
+Normal; a driver can fetch when it is set, as long as nothing else reads `INR?` (FINDINGS.md).
 
 #### Run 81: the manual against the recording, and a second round
 **Redefine this run's exact scope from the outcome of run 80 before starting it** (user, 2026-12-13).

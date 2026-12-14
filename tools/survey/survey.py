@@ -188,6 +188,7 @@ class Run:
 
     def ask(self, cmd, pause=PAUSE, listen=LISTEN, timeout=TIMEOUT, term=b"\n"):
         """A query: returns (answer text, seconds). A setting: returns None."""
+        self.last_cmd = cmd
         if cmd in self.silent:
             raise Silence("%s went silent earlier in this run: not sent again" % cmd)
         t = time.time()
@@ -284,21 +285,24 @@ class Run:
         except Exception:
             return False
 
-    def guard(self, name, fn):
+    def guard(self, name, fn, mark=True):
         """Run a step; on silence note it, wait 60 s, ask *IDN? on a new connection, go on if it answers."""
         key = "L%d %s" % (self.level, name)
-        if self.skip(name):
+        if mark and self.skip(name):
             return None
         try:
             r = fn()
-            self._mark("done.txt", key)
+            if mark:
+                self._mark("done.txt", key)
             return r
         except Dead:
-            self._mark("stalled.txt", key)
+            if mark:
+                self._mark("stalled.txt", key)
             raise
         except Silence as e:
-            self._mark("stalled.txt", key)
-            self.say("SILENCE in %s: %s" % (name, e))
+            if mark:
+                self._mark("stalled.txt", key)
+            self.say("SILENCE in %s: %s (last command `%s`, %s s into the run)" % (name, e, getattr(self, "last_cmd", "?"), int(time.time() - self.t0)))
             self.rec(kind="silence", step=name, why=str(e))
             m = re.search(r"([^ ]+) went silent", str(e))
             self.note("silence in %s: %s; waiting 60 s" % (name, e))
@@ -311,7 +315,7 @@ class Run:
                 self.say("The scope does not answer *IDN? after 60 s: stopping. The owner has to power-cycle it.")
                 raise Dead()
             self.connect()
-            self.say("(the scope answers again; the step is not repeated)")
+            self.say("(the scope answers *IDN? on a new connection after 60 s; the step is not repeated)")
             return None
         except Exception as e:     # a mistake of the script's own: say so, go on with the next step
             import traceback
@@ -420,7 +424,7 @@ def level1(S, only):
 
 def level3(S, only):
     S.say("Level 3: each setting read, sent back as it was, read again", 2)
-    S.snap = S.snapshot()
+    S.snap = S.guard("snapshot level 3", S.snapshot, mark=False) or S.snap
     S.say("| command | read | after sending it back | read again |\n|---|---|---|---|")
     for r in rows(3, "roundtrip"):
         def go(r=r):
@@ -432,12 +436,12 @@ def level3(S, only):
             S.say("| `%s` | `%s` | (sent) | `%s` %s (%.3f s) |" % (q, a1, a2, "same" if same else "**CHANGED**", d2))
             S.rec(kind="roundtrip", cmd=q, first=a1, second=a2, same=same, dt=round(d2, 4))
         S.guard(r["command"], go)
-    S.restore(S.snap, "level 3")
+    S.guard("restore level 3", lambda: S.restore(S.snap, "level 3"), mark=False)
 
 
 def level4(S, only):
     S.say("Level 4: each setting changed alone, read at once, read after 1 s, put back", 2)
-    S.snap = S.snapshot()
+    S.snap = S.guard("snapshot level 4", S.snapshot, mark=False) or S.snap
     for r in rows(4, "change"):
         def go(r=r):
             q = S.fill(r["query"])
@@ -461,7 +465,7 @@ def level4(S, only):
             S.say("  - put back: `%s` %s" % (back, "equal" if back == base else "**NOT EQUAL** to `%s`" % base))
             S.rec(kind="putback", cmd=q, before=base, after=back)
         S.guard(r["command"], go)
-        S.restore(S.snap, "after " + S.fill(r["command"]))
+        S.guard("restore after " + S.fill(r["command"]), lambda: S.restore(S.snap, "after " + S.fill(r["command"])), mark=False)
 
 
 # tests that change much, or fetch many captures: run after everything else, so that a stall loses little
@@ -479,9 +483,14 @@ def run_exp(S, level, only, part="all"):
             continue
         S.say("Experiment `%s`: %s" % (r["command"], r["note"]), 3)
         fn = EXPERIMENTS[r["command"]]
-        S.snap = S.snapshot()
-        S.guard(r["command"], lambda: fn(S))
-        S.guard("restore " + r["command"], lambda: S.restore(S.snap, "experiment " + r["command"]))
+        S.snap = None
+
+        def go(fn=fn):
+            S.snap = S.snapshot()      # inside the guard: a silence here is handled like any other
+            fn(S)
+        S.guard(r["command"], go)
+        if S.snap is not None:
+            S.guard("restore " + r["command"], lambda: S.restore(S.snap, "experiment " + r["command"]))
 
 
 # ---- experiments -----------------------------------------------------------------------------
@@ -587,7 +596,7 @@ def exp_status_machine(S):
 def exp_opc(S):
     S.cmd("TRMD AUTO")
     S.say("| after | *OPC? seconds | SAST? seconds |\n|---|---|---|")
-    for c in ["STOP", "TRMD AUTO", "TDIV 1MS", "TDIV 500US", "MSIZ 70K", "MSIZ 700K", "C3:TRA ON", "C3:TRA OFF", "ACQW AVERAGE,16", "ACQW SAMPLING", "TRMD SINGLE", "TRMD AUTO"]:
+    for c in ["STOP", "TRMD AUTO", "TDIV 1MS", "TDIV 500US", "MSIZ 70K", "C3:TRA ON", "C3:TRA OFF", "ACQW AVERAGE,16", "ACQW SAMPLING", "TRMD SINGLE", "TRMD AUTO"]:
         S.cmd(c, pause=0)
         a, d = S.qt("*OPC?", pause=0, listen=0)
         b, e = S.qt("SAST?", pause=0, listen=0)
@@ -603,7 +612,7 @@ def exp_new_capture(S):
     S.say("Ways to tell a new capture from an old one, tried side by side. INR bit 0 is 'a new signal has been acquired' and "
           "is cleared by reading it (the guide). M1: how often INR bit 0 is found set when polled every 50 ms. M2: back-to-back "
           "fetches, INR read just before and just after each: (bit before, bit after, samples changed from the fetch before) counted.")
-    for depth, tb in [("7K", "1MS"), ("7K", "10MS"), ("7K", "100MS"), ("7K", "500MS"), ("700K", "1MS"), ("700K", "100MS")]:
+    for depth, tb in [("7K", "1MS"), ("7K", "10MS"), ("7K", "100MS"), ("7K", "500MS")]:  # 700K left out after it stalled the scope (2026-12-14); the depth experiment may try it later
         S.cmd("MSIZ " + depth)
         S.cmd("TDIV " + tb)
         time.sleep(2.0)
@@ -629,9 +638,10 @@ def exp_new_capture(S):
     S.cmd("MSIZ 7K")
     S.cmd("TDIV 1MS")
     time.sleep(1.5)
-    S.say("- **M3: the single-shot cycle at 7K, 1 ms/div, ten times** (INR cleared, TRMD SINGLE, wait for Stop, INR, fetch, INR, fetch):")
+    S.say("- **M3: the single-shot cycle at 7K, 1 ms/div, five times, 2 s apart** (INR cleared, TRMD SINGLE, wait for Stop, INR, fetch, INR, fetch):")
     prev, t_start = None, time.time()
-    for k in range(10):
+    for k in range(5):     # was 10 without a pause: the scope stalled on the eighth fetch (2026-12-14)
+        time.sleep(2.0)
         t = time.time()
         inr(S)
         S.cmd("TRMD SINGLE", pause=0)
@@ -682,7 +692,10 @@ def exp_wfsu(S):
     S.cmd("WFSU SP,0,NP,0,FP,0")
 
 
-DEPTHS = ["7K", "70K", "700K", "7M", "14K", "140K", "1.4M", "14M"]
+DEPTHS = ["7K", "14K", "70K", "140K", "700K", "1.4M", "7M", "14M"]
+# 700K and deeper are experimental (user, 2026-12-14): back-to-back fetches of them stalled the scope; here they are set and
+# read back (MSIZ?, SARA?, SANU?) but not fetched
+FETCH_DEPTHS = {"7K", "14K", "70K"}
 
 
 def exp_depth(S):
@@ -705,10 +718,14 @@ def exp_depth(S):
                 S.cmd("MSIZ " + m)
                 time.sleep(1.5)
                 r, sa, sn = S.q("MSIZ?"), S.q("SARA?"), S.q("SANU? C1")
+                if m not in FETCH_DEPTHS:
+                    S.say("  | %s | `%s` | `%s` | `%s` | not fetched | - | - |" % (m, r, sa, sn))
+                    S.rec(kind="depth", config=name, sent=m, read=r, sara=sa, sanu=sn, fetched=False)
+                    return
                 w = S.fetch("C1", timeout=180)
                 S.say("  | %s | `%s` | `%s` | `%s` | %d | %d | %.2f |" % (m, r, sa, sn, w.n, len(w.raw), w.dt))
                 S.rec(kind="depth", config=name, sent=m, read=r, sara=sa, sanu=sn, points=w.n, dt=round(w.dt, 3))
-                if r.split(" ")[-1] == m and w.n >= 1400000:
+                if r.split(" ")[-1] == m and w.n >= 70000:
                     accepted.append(m)
             S.guard("depth " + m, go)
         if accepted and name in ("C1 alone", "C1+C3"):
@@ -720,7 +737,7 @@ def exp_depth(S):
                 time.sleep(1.0)
                 S.cmd("WFSU SP,0,NP,0,FP,0")
                 full = S.fetch("C1", timeout=180)
-                got, fp, step = b"", 0, 1000000
+                got, fp, step = b"", 0, 25000
                 while fp < full.n:
                     S.cmd("WFSU SP,1,NP,%d,FP,%d" % (step, fp))
                     got += S.fetch("C1", timeout=180).data
@@ -729,22 +746,26 @@ def exp_depth(S):
                 S.cmd("WFSU SP,0,NP,0,FP,0")
                 S.cmd("TRMD AUTO")
             S.guard("pieces " + m, pieces)
-        S.cmd("MSIZ 700K")
+        S.cmd("MSIZ 70K")  # was 700K: 700K is experimental, back-to-back fetches stall the scope (2026-12-14)
         for c in ["C2", "C3", "C4"]:
             pass
         S.restore(S.snap, "depth config " + name)
 
 
-TBS = ["1NS", "2NS", "5NS", "10NS", "20NS", "50NS", "100NS", "200NS", "500NS", "1US", "2US", "5US", "10US", "20US", "50US", "100US", "200US",
+# "2NS" left out: TDIV 2NS and then a waveform fetch hung the scope twice (2026-12-14), see README "Never sent"
+TBS = ["1NS", "5NS", "10NS", "20NS", "50NS", "100NS", "200NS", "500NS", "1US", "2US", "5US", "10US", "20US", "50US", "100US", "200US",
        "500US", "1MS", "2MS", "5MS", "10MS", "20MS", "50MS", "100MS", "200MS", "500MS", "1S", "2S", "5S", "10S", "20S", "50S", "100S"]
+
+
+NO_FETCH = {"50S", "100S"}
 
 
 def exp_timebases(S):
     S.cmd("ACQW SAMPLING")
-    S.cmd("MSIZ 700K")
+    S.cmd("MSIZ 7K")   # was 700K: two stalls of the scope came on waveform fetches at 700K (2026-12-14)
     S.cmd("TRMD AUTO")
     S.tip(1.55)
-    S.say("Each time base at 700K: what the scope says, what the record holds. 'rate from edges' is the 1 kHz square's period in samples x 1000. "
+    S.say("Each time base at 7K: what the scope says, what the record holds. 'rate from edges' is the 1 kHz square's period in samples x 1000. "
           "'changed' is the share of samples that differ between two fetches 1 s apart, in the first and in the last tenth of the record (a rolling record changes at the end).")
     S.say("| TDIV sent | read | SARA | SANU | SAST | points | seconds | rate from edges | changed first / last tenth |\n|---|---|---|---|---|---|---|---|---|")
     for tb in TBS:
@@ -752,6 +773,10 @@ def exp_timebases(S):
             S.cmd("TDIV " + tb)
             time.sleep(1.5 if tb.endswith("S") and not tb.endswith("MS") and not tb.endswith("US") and not tb.endswith("NS") else 1.2)
             r, sa, sn, st = S.q("TDIV?"), S.q("SARA?"), S.q("SANU? C1"), S.q("SAST?")
+            if tb in NO_FETCH:     # a fetch at 50 s/div hung the scope (2026-12-14): read what it says, fetch nothing
+                S.say("| %s | `%s` | `%s` | `%s` | `%s` | not fetched | - | - | - |" % (tb, r, sa, sn, st))
+                S.rec(kind="timebase", sent=tb, read=r, sara=sa, sanu=sn, sast=st, fetched=False)
+                return
             w = S.fetch("C1")
             e = w.edges()
             rate = "-"
@@ -770,9 +795,9 @@ def exp_timebases(S):
 def exp_acq_modes(S):
     S.cmd("TRMD AUTO")
     S.cmd("TDIV 500US")
-    S.cmd("MSIZ 700K")
+    S.cmd("MSIZ 70K")  # was 700K: 700K is experimental, back-to-back fetches stall the scope (2026-12-14)
     S.say("| ACQW sent | read | SARA | SANU | points | two fetches running identical | after STOP identical | seconds |\n|---|---|---|---|---|---|---|---|")
-    for m in ["SAMPLING", "PEAK_DETECT", "AVERAGE,4", "AVERAGE,16", "HIGH_RES"]:
+    for m in ["SAMPLING", "PEAK_DETECT"]:   # the scope's own averaging and HIGH_RES left out (user, 2026-12-14): the app does them in software, and ACQW AVERAGE,4 closed the connection
         def go(m=m):
             S.cmd("TRMD AUTO")
             S.cmd("ACQW " + m)
@@ -786,14 +811,6 @@ def exp_acq_modes(S):
             S.rec(kind="acq_mode", sent=m, read=r, sara=sa, sanu=sn, points=a.n, running_same=a.data == b.data, stopped_same=c.data == d.data)
         S.guard("acqw " + m, go)
     S.cmd("TRMD AUTO")
-    S.cmd("ACQW AVERAGE,16")
-    time.sleep(2)
-    a = S.fetch("C1")
-    S.cmd(":ACQuire:CSWeep")
-    b = S.fetch("C1")
-    time.sleep(1.5)
-    c = S.fetch("C1")
-    S.say("- :ACQuire:CSWeep in average 16: a fetch before, right after, 1.5 s after: before=after %s, after=later %s" % (a.data == b.data, b.data == c.data))
     S.cmd("ACQW SAMPLING")
 
 
@@ -809,7 +826,7 @@ def edge_at(S, ch="C1", rising=True):
 
 def exp_delay_sign(S, ch="C1"):
     S.cmd("ACQW SAMPLING")
-    S.cmd("MSIZ 700K")
+    S.cmd("MSIZ 70K")  # was 700K: 700K is experimental, back-to-back fetches stall the scope (2026-12-14)
     S.cmd("TRMD AUTO")
     S.cmd("TRSE EDGE,SR,%s,HT,OFF" % ch)
     S.src = ch
@@ -846,7 +863,7 @@ def exp_delay_sign(S, ch="C1"):
 
 def exp_level_vs_edge(S, ch="C1"):
     S.cmd("ACQW SAMPLING")
-    S.cmd("MSIZ 700K")
+    S.cmd("MSIZ 70K")  # was 700K: 700K is experimental, back-to-back fetches stall the scope (2026-12-14)
     S.cmd("TRMD AUTO")
     S.cmd("TDIV 500US")
     S.cmd("TRDL 0S")
@@ -862,6 +879,7 @@ def exp_level_vs_edge(S, ch="C1"):
             time.sleep(0.6)
             out = []
             for k in range(3):
+                time.sleep(0.5)
                 w = S.fetch(ch)
                 e = w.edges(slope == "POS")
                 out.append(None if not e else round(circ(e[0] - w.n / 2, period)))
@@ -978,13 +996,38 @@ def exp_set50(S):
         S.rec(kind="set50", before=a, after=S.q("%s:TRLV?" % S.src))
 
 
+def exp_auto_no_trigger(S):
+    """Auto with a level the signal never reaches: a few queries and two fetches, no series."""
+    S.cmd("ACQW SAMPLING")
+    S.cmd("MSIZ 7K")
+    S.cmd("TDIV 1MS")
+    S.cmd("TRSE EDGE,SR,C1,HT,OFF")
+    S.src = "C1"
+    S.tip(1.55)
+    vd = S.v("C1:VDIV?")
+    S.cmd("TRMD AUTO")
+    time.sleep(1.0)
+    S.say("Auto mode, signal reaches 3.1 V, trigger level set to 4.4 divisions at the tip (never reached).")
+    S.cmd("%s:TRLV %s" % (S.src, sci(4.4 * vd)))
+    S.say("- level read back `%s`; TRMD `%s`" % (S.q("%s:TRLV?" % S.src), S.q("TRMD?")))
+    inr(S)
+    S.say("- SAST for 6 s: %s; INR %d" % (poll(S, 6.0, every=0.1), inr(S)))
+    a = S.fetch("C1")
+    time.sleep(1.0)
+    b = S.fetch("C1")
+    S.say("- two fetches 1 s apart identical: %s (%d points)" % (a.data == b.data, a.n))
+    S.say("- the trace's span in codes: min %d, max %d" % (min(a.data), max(a.data)))
+    S.rec(kind="auto_no_trigger", same=str(a.data == b.data), lo=min(a.data), hi=max(a.data))
+    S.cmd("TRMD AUTO")
+
+
 def exp_capture_rate(S):
     S.cmd("ACQW SAMPLING")
     S.cmd("TDIV 1MS")
     S.cmd("TRMD AUTO")
     S.tip(1.55)
     S.say("| depth | running: fetches a second | of which differ from the one before | single-shot cycles a second | SAST? polls a second |\n|---|---|---|---|---|")
-    for m in ["7K", "70K", "700K"]:
+    for m in ["7K", "70K"]:
         def go(m=m):
             S.cmd("MSIZ " + m)
             time.sleep(1.5)
@@ -1044,7 +1087,7 @@ def exp_channels(S, ch="C2"):
     exp_delay_sign(S, ch)
     exp_level_vs_edge(S, ch)
     S.say("- %s: Single reaches Stop on its own edge: %s" % (ch, fired(S)))
-    for m in ["7K", "700K"]:
+    for m in ["7K", "70K"]:
         S.cmd("MSIZ " + m)
         time.sleep(1.0)
         w = S.fetch(ch)
@@ -1122,7 +1165,12 @@ def main():
             levels = list(range(int(lo), int(hi or lo) + 1))
             only = set(opts["--only"].split(",")) if "--only" in opts else set()
             S.say("Survey run %s%s, levels %s" % (os.path.basename(S.dir), " (started again, --resume)" if S.resumed else "", levels), 1)
-            S.snap = S.snapshot()
+            for _try in range(3):      # a lost answer at the start must not end the run
+                S.snap = S.guard("start snapshot", S.snapshot, mark=False)
+                if S.snap:
+                    break
+            if not S.snap:
+                raise Dead()
             S.say("Start state: " + "; ".join("%s" % v for v in S.snap.values()))
             run_exp_levels(S, levels, only)
         elif mode == "level7":

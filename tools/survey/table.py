@@ -147,7 +147,8 @@ for name, note in [
     ("trig_types", "every trigger type set and read back; edge, pulse, interval and dropout fired on the 1 kHz square (slope, runt, video only set)"),
     ("trig_sources", "each channel's own level, coupling and slope when the source changes; do trigger settings switch a channel on?"),
     ("set50", "SET50: where the level goes"),
-    ("capture_rate", "captures a second at 7K, 70K, 700K, running and by single-shot cycle. Also (2026-12-14): "
+    ("auto_no_trigger", "(2026-12-14, user) Auto mode with a level the signal never reaches: does it free-run after a timeout, what does SAST say, do the captures change; two fetches only"),
+    ("capture_rate", "captures a second at 7K, 70K, running and by single-shot cycle. Also (2026-12-14): "
                       "at one deep MSIZ, captures a second fetching only a small NP each time against fetching "
                       "the whole record each time — is the cycle itself faster with a small NP, or only the "
                       "transfer (decides whether a live view can stay at full MSIZ and just ask for less)"),
