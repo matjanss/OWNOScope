@@ -381,6 +381,31 @@ pub enum LoggerCommand {
     Close,
 }
 
+/// A family's commands go to `Core::send` as they are.
+impl From<LoggerCommand> for Command {
+    fn from(c: LoggerCommand) -> Self {
+        Command::Logger(c)
+    }
+}
+
+impl From<ChargeCommand> for Command {
+    fn from(c: ChargeCommand) -> Self {
+        Command::Charge(c)
+    }
+}
+
+impl From<DecodedLogCommand> for Command {
+    fn from(c: DecodedLogCommand) -> Self {
+        Command::DecodedLog(c)
+    }
+}
+
+impl From<MaskCommand> for Command {
+    fn from(c: MaskCommand) -> Self {
+        Command::Mask(c)
+    }
+}
+
 impl std::fmt::Debug for LoggerCommand {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
@@ -636,7 +661,8 @@ impl Core {
         Subscription { core: Core { shared: self.shared.clone(), origin: id }, queue }
     }
 
-    pub fn send(&self, command: Command) {
+    pub fn send(&self, command: impl Into<Command>) {
+        let command = command.into();
         let shared = &self.shared;
         match command {
             Command::Change(changes) => self.settings_edit(false, |s| changes.into_iter().for_each(|c| c.apply(s))),

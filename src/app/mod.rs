@@ -3353,7 +3353,7 @@ mod tests {
                 assert!(started.elapsed().as_secs() < 20, "nothing counted at {tdiv}");
                 pass(&mut app);
             }
-            app.core().send(Command::Charge(ChargeCommand::SetZero));
+            app.core().send(ChargeCommand::SetZero);
             assert!(app.core().charge().read().zero().is_some());
             pass(&mut app);
             // Counting goes on with the window closed.
@@ -3393,7 +3393,7 @@ mod tests {
         app.show_mask = true;
         pass(&mut app);
         app.make_mask();
-        app.core().send(Command::Mask(MaskCommand::Running(true)));
+        app.core().send(MaskCommand::Running(true));
         let tested = |app: &OscApp| {
             let t = app.core().mask().read();
             (t.passed, t.failed)
@@ -3405,7 +3405,7 @@ mod tests {
         }
         assert_eq!(tested(&app).1, 0);
         // A zone across the high level of CH1: the next capture fails and stops it all.
-        app.core().send(Command::Mask(MaskCommand::StopOnFail(true)));
+        app.core().send(MaskCommand::StopOnFail(true));
         app.s.mask.channel = 0;
         app.add_zone([1e-3, 0.0], [10.0, 2.0]);
         assert_eq!(app.core().mask().read().mask.zones[0].time, [0.0, 1e-3]);

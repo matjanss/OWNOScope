@@ -380,7 +380,7 @@ impl Instrument {
         let mut mask = self.core.mask().read().mask.clone();
         mask.envelopes.retain(|e| e.channel != c);
         mask.envelopes.push(envelope);
-        self.core.send(Command::Mask(api::MaskCommand::Set(mask)));
+        self.core.send(api::MaskCommand::Set(mask));
         Ok(())
     }
 
@@ -951,11 +951,11 @@ impl Instrument {
                 if on && self.core.mask().read().mask.is_empty() {
                     return Err("there is no mask: make one with :MASK:CREate or in the window".into());
                 }
-                self.core.send(Command::Mask(api::MaskCommand::Running(on)));
+                self.core.send(api::MaskCommand::Running(on));
                 None
             }
             (["MASK", "CLE"], false) => {
-                self.core.send(Command::Mask(api::MaskCommand::ResetCounts));
+                self.core.send(api::MaskCommand::ResetCounts);
                 None
             }
             (["MASK", "COUN"], true) => {
