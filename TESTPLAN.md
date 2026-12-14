@@ -21,6 +21,20 @@ New results go below, under the heading of the run.
 
 ## Your tests
 
+### Run 81 (2026-12-14): the SDS1104X-E's driver
+Only tried against the fake. For run 83, with the scope's owner standing by (the scope may hang):
+- [ ] `--probe scpi:tcp:<address>:5025`, then the window: four channels, the probe factors are
+      the scope's
+- [ ] Each setting arrives on the scope's screen; volts, level and the trigger's place agree.
+      The delay's sign: the guide says the opposite of the recording
+- [ ] The bandwidth limit and the holdoff on the scope
+- [ ] Auto, Normal and Single; with several channels on, how far apart the channels' captures are
+      in Auto and Normal (whether `STOP`, fetch all, run again is better)
+- [ ] Half an hour at the 0.5 s pause without a hang; then a shorter pause, step by step
+- [ ] Pulling the network cable and putting it back; switching the scope off and on
+- [ ] Knobs turned on the scope are followed; an offset beyond its limits
+- [ ] Auto set, at home with the VDS1022 too: bandwidth limit is not shown for it
+
 ### Runs 78 and 79 (2026-12-12): four channels
 - [ ] VDS1022: the window is as before (two cards, keys 1 and 2, saved settings from 0.6.4 open)
 

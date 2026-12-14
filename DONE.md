@@ -4,6 +4,74 @@ Finished runs and items, moved here from [TODO.md](TODO.md), which explains the 
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 Runs 71 and earlier, and the older items: [docs/history/done-to-run71.md](docs/history/done-to-run71.md).
 
+## Runs 81 and 82: the SDS1104X-E's driver, against a fake (2026-12-14, branch `run-81`)
+Done in one run. Not tried on a real scope: that is run 83.
+Agreed with the user on 2026-12-14, from run 80's [FINDINGS.md](tools/survey/FINDINGS.md), on the
+assumption that level 7 shows CH2 to CH4 behaving as C1. Run 81 (the manual against the recording, a
+second round) is folded in here: the manual is checked only where the driver relies on something.
+Greenfield: the old scope drivers and their fake go first; `scpi.rs` is not used or touched.
+
+What version 1 does (user, 2026-12-14):
+- **Raw socket only** (`scpi:tcp:host:port`). VXI-11, HiSLIP and USBTMC come in later versions, each
+  only once someone can try it on a real scope; the thin client is written so they can be added
+  without touching the driver
+- **One connection for everything**, a reconnect only after a timeout (the survey's new connection
+  per fetch is suspected of the hangs; run 83 shows whether one socket holds)
+- **A minimum gap between fetches** (start: 0.5 s), a setting to lower it; the limit is measured in
+  run 83 with the owner standing by
+- **The capture loop**: Auto or Normal, fetch when `INR?` bit 0 is set (nothing else reads `INR?`);
+  Single is one cycle (clear `INR?`, `TRMD SINGLE`, wait for `Stop`, fetch)
+- **Depth 70K at most**, for Single too; `Capabilities::record` stays one fixed number (letting it
+  vary waits for run 85). Channels switched first, then the depth, then `MSIZ?` read back
+- **Features**: per channel volts/div (continuous), offset, coupling, probe, bandwidth limit, invert;
+  time bases 5 ns to 20 s/div (no 2 ns, 50 s, 100 s); edge trigger with level, slope, source and
+  delay; Auto, Normal, Single; auto set; four channels. Pulse, interval, dropout, slope, runt and
+  video triggers wait
+- **The probe factor is the scope's** (`Cn:ATTN`): read from it and shown in the window, so the two
+  cannot disagree. Trigger level sent divided by it (it is read back at the tip)
+- **After a hang** the window says plainly that the scope stopped answering and may need switching
+  off and on; the driver tries one reconnect and nothing more, and never sends a command twice
+- The driver claims only the SDS1104X-E, with any firmware (user, 2026-12-14); the survey's was
+  8.1.6.1.35R2, so another one is named in the log. Any other scope is told plainly that it is not
+  supported yet: there is no old driver to fall back to
+
+Items, in this order:
+- [x] **The old scope drivers out** (user, 2026-12-14): delete `scpi_scope.rs` and `scpi_scope/`
+      (Siglent old and new, Rigol, Hameg, the generic loop, the old fake) and their entry in
+      `registry.rs`; what only they used goes too (`Family::quirks` of theirs in `scpi.rs` waits
+      for run 84). The transports, `scpi.rs`, the traffic log and the logs in
+      `tests/data/scopes/` stay. A scope of another make that answers `*IDN?` gets a clear "not
+      supported yet" in the window and `--probe`. With it: CLAUDE.md's layout (its two sections
+      on what the logs show stay), ARCHITECTURE.md, `docs/` (about, network instruments,
+      acquisition, development), TESTPLAN.md
+- [x] **The fake scope**, from run 80's recordings only: the answers, rounding and timing as
+      recorded, the depth rules by channel, `INR?` and `SAST?` as they behave, the trigger edge at
+      centre + `TRDL` × rate, the level at the tip; a square wave made from the settings (the logs
+      cut waveforms to 300 bytes, so the samples are made, not replayed); and the faults: a fetch
+      that hangs, a lost answer, a closed connection. In the instrument layer, feature `fake`
+- [x] **The thin client** in a new file: the raw socket, line feeds, `#9` blocks, `*IDN?`, numbers
+      with units; timeouts and one reconnect; nothing assumed of any instrument
+- [x] **The driver**, straight on `Scope` (no trait of its own between: there is one such
+      scope so far): settings with read-back, the capture loop, the fetch gap, the hang report.
+      Each rule carries where it comes from (FINDINGS.md section)
+- [x] **The manual where the driver relies on it**: for each command the driver sends, the guide's
+      page beside the recording's evidence, in FINDINGS.md; a contradiction is decided by the
+      recording
+- [x] **Tests on the fake**: settings and their rounding, captures in Auto, Normal and Single,
+      new-capture detection, the trigger's place, four channels, depth by channels, each fault
+- [x] The window and `--probe` with the new driver against the fake (`--probe` on a fake address),
+      a picture of the window; docs: the manual's page on LAN scopes, `docs/about.md`
+
+What came of it, beyond the items:
+- The record is 7K or 14K thinned to 7K, 5000 points across the screen; 70K waits for run 83 or 85
+- The guide has the interleaved depths and the delay's sign the other way round than the
+  recording, and does not say that `WFSU … NP,0` ignores the thinning
+  ([FINDINGS.md](tools/survey/FINDINGS.md), "The guide beside the recording")
+- `Capabilities` has `own_probe`, `bandwidth_limit` and `fetch_pause`; `Scope` has `probes` and
+  `set_fetch_pause`
+- Found on the way: with CH3 or CH4 as the trigger's channel the program panicked (`1 - source`, in
+  the engine and the screen), and the zoom window drew CH1 and CH2 only. Both put right
+
 ## Run 80: the survey of the SDS1104X-E (2026-12-13 and 14, branch `run-80`)
 Levels 0 to 6 done; what it found: [tools/survey/FINDINGS.md](tools/survey/FINDINGS.md). Level 7 and the
 cleaning of the logs moved to run 83 (user, 2026-12-14).

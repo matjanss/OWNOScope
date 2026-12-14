@@ -3,7 +3,7 @@
 Besides the VDS1022 on USB, the window can open a scope that is reached by SCPI
 messages: over the LAN (a raw socket, VXI-11 or HiSLIP), a serial line or USBTMC. Each
 make needs a driver in the program: the VDS1022 (USB), [another OWNO Scope with
-one](#another-computers-vds1022), the [scopes of other makes](#scopes-of-other-makes)
+one](#another-computers-vds1022), the [Siglent SDS1104X-E](#siglent-sds1104x-e)
 below and the program's own mock SCPI scope (for development). An instrument without a
 driver is reached and asked what it is, and the status says that it is not supported yet.
 
@@ -12,8 +12,38 @@ driver is reached and asked what it is, and the status says that it is not suppo
 Versions up to 0.6.5 had drivers for Siglent, Rigol DS1000Z and Hameg HMO scopes, written
 from the makers' programming guides. They stalled on the Siglents they were tried on, and
 were removed. New drivers are written one scope at a time, from what a real one is seen to
-do: the Siglent SDS1104X-E comes first. Any other scope is asked what it is, and the status
-says that it is not supported yet.
+do: the [Siglent SDS1104X-E](#siglent-sds1104x-e) is the first. Any other scope is asked what
+it is, and the status says that it is not supported yet.
+
+## Siglent SDS1104X-E
+
+> **Not yet tried on a real scope.** The driver is written from the recorded answers of one
+> (firmware 8.1.6.1.35R2) and tested against an imitation of it. Other firmwares are taken
+> too. Please [report](#reporting-a-scope-that-does-not-work) how it goes.
+
+Type its address with the port, `192.168.1.20:5025`. Only this raw socket is used so far;
+VXI-11, HiSLIP and USB are not. Close other programs that talk to the scope.
+
+| | |
+| --- | --- |
+| Channels | Four, with volts/div, position, coupling (DC, AC, GND) and, behind the card's dots, the scope's own 20 MHz **Bandwidth limit** |
+| Timebase | 5 ns to 20 s per division |
+| Trigger | Edge on any channel: level, slope, position, holdoff. Auto, Normal and Single. The program's own [software triggers](../features/triggers.md) work on what is captured |
+| Record | 5000 points across the screen, fewer at 500 ns/div and faster |
+| Not there | Other trigger types of the scope, peak detect, roll mode, gapless recording. The scrollback holds the captures, with the gaps between them |
+
+- **The probe factor is the scope's.** On connecting, the program takes over the factors set
+  on the scope; a change in the program changes them there.
+- On connecting, the program's other settings are sent to the scope. A range, position or
+  timebase changed on the scope's own panel is followed at the next capture.
+- **Captures come at most twice a second.** The scope was seen to hang, so that it had to be
+  switched off, when waveforms were read quickly one after another. **Settings → Scope
+  connection → Pause between waveforms** (0.5 s) can be lowered at your own risk.
+- Each channel is read by itself, with the same pause. **With several channels on in Auto or
+  Normal, they can come from different triggers.** Use **Single** where the channels must
+  belong together: it reads them all from one capture.
+- If the status says that the scope stopped answering, switch it off and on: nothing sent
+  over the network brings it back. The program then connects again by itself.
 
 ## Reporting a scope that does not work
 
@@ -91,6 +121,7 @@ instrument that is open nor the one chosen is asked behind its back.
 | … did not answer: wrong address, switched off, or a firewall in the way | Nothing answered within 3 s |
 | … refused the connection / is there, but takes none of HiSLIP (4880), VXI-11 or a raw socket (5025, 5555): give its port | The host is there, but nothing listens on those ports: type the address with its port or transport |
 | … is a *maker model*, which is not supported yet: the program has no driver for it | It answered, but the program cannot drive it |
+| … stopped answering … | A Siglent that hangs: [switch it off and on](#siglent-sds1104x-e) |
 | Mock SCPI scope 2.000 MS/s … slow: 2.4 s per capture | Connected; over a slow network or line each capture takes this long (shown in Auto mode, where the wait is not for a trigger) |
 
 An address that failed is asked again every 1.5 s, so a scope that is switched on

@@ -35,8 +35,9 @@ The items of BACKLOG.md can go between them; the user picks.
 - The run folders (`tools/survey/runs/`, not committed: serial number) are
   `20261214-140855` (levels 0 to 6, resumed after each hang) and `20261214-202544`
   (`auto_no_trigger`); `20261213-153924` is the first start of 2026-12-13, superseded.
-- Run 80 is merged (2026-12-14); its level 7 and the cleaning of its logs moved to run 83. **Next: runs
-  81 and 82, the first driver against a fake** (below). The scope's address: ask the user, it is not
+- Runs 80 to 82 are done and merged (2026-12-14): the survey, and the SDS1104X-E's driver against a
+  fake made from it ([DONE.md](DONE.md)). **Next: run 83, the driver on the real scope** (below); what
+  to look at there is in TESTPLAN.md, "Run 81". The scope's address: ask the user, it is not
   written in any committed file.
 - **How the user wants to work**: make a plan and show it before starting any action; never contact
   the scope, run a survey, delete data or start a new step on an assumed go-ahead: ask first. Each
@@ -76,66 +77,14 @@ drivers, the generic loop (`scpi_scope.rs`) and their fake are deleted at the st
 were to stay until the new driver's live check). Rigol and Hameg have no support until they
 are surveyed (the release notes say so).
 
-#### Runs 81 and 82: the first driver, against a fake (re-planned 2026-12-14)
-Agreed with the user on 2026-12-14, from run 80's [FINDINGS.md](tools/survey/FINDINGS.md), on the
-assumption that level 7 shows CH2 to CH4 behaving as C1. Run 81 (the manual against the recording, a
-second round) is folded in here: the manual is checked only where the driver relies on something.
-Greenfield: the old scope drivers and their fake go first; `scpi.rs` is not used or touched.
-
-What version 1 does (user, 2026-12-14):
-- **Raw socket only** (`scpi:tcp:host:port`). VXI-11, HiSLIP and USBTMC come in later versions, each
-  only once someone can try it on a real scope; the thin client is written so they can be added
-  without touching the driver
-- **One connection for everything**, a reconnect only after a timeout (the survey's new connection
-  per fetch is suspected of the hangs; run 83 shows whether one socket holds)
-- **A minimum gap between fetches** (start: 0.5 s), a setting to lower it; the limit is measured in
-  run 83 with the owner standing by
-- **The capture loop**: Auto or Normal, fetch when `INR?` bit 0 is set (nothing else reads `INR?`);
-  Single is one cycle (clear `INR?`, `TRMD SINGLE`, wait for `Stop`, fetch)
-- **Depth 70K at most**, for Single too; `Capabilities::record` stays one fixed number (letting it
-  vary waits for run 85). Channels switched first, then the depth, then `MSIZ?` read back
-- **Features**: per channel volts/div (continuous), offset, coupling, probe, bandwidth limit, invert;
-  time bases 5 ns to 20 s/div (no 2 ns, 50 s, 100 s); edge trigger with level, slope, source and
-  delay; Auto, Normal, Single; auto set; four channels. Pulse, interval, dropout, slope, runt and
-  video triggers wait
-- **The probe factor is the scope's** (`Cn:ATTN`): read from it and shown in the window, so the two
-  cannot disagree. Trigger level sent divided by it (it is read back at the tip)
-- **After a hang** the window says plainly that the scope stopped answering and may need switching
-  off and on; the driver tries one reconnect and nothing more, and never sends a command twice
-- The driver claims only the SDS1104X-E, with any firmware (user, 2026-12-14); the survey's was
-  8.1.6.1.35R2, so another one is named in the log. Any other scope is told plainly that it is not
-  supported yet: there is no old driver to fall back to
-
-Items, in this order:
-- [x] **The old scope drivers out** (user, 2026-12-14): delete `scpi_scope.rs` and `scpi_scope/`
-      (Siglent old and new, Rigol, Hameg, the generic loop, the old fake) and their entry in
-      `registry.rs`; what only they used goes too (`Family::quirks` of theirs in `scpi.rs` waits
-      for run 84). The transports, `scpi.rs`, the traffic log and the logs in
-      `tests/data/scopes/` stay. A scope of another make that answers `*IDN?` gets a clear "not
-      supported yet" in the window and `--probe`. With it: CLAUDE.md's layout (its two sections
-      on what the logs show stay), ARCHITECTURE.md, `docs/` (about, network instruments,
-      acquisition, development), TESTPLAN.md
-- [x] **The fake scope**, from run 80's recordings only: the answers, rounding and timing as
-      recorded, the depth rules by channel, `INR?` and `SAST?` as they behave, the trigger edge at
-      centre + `TRDL` × rate, the level at the tip; a square wave made from the settings (the logs
-      cut waveforms to 300 bytes, so the samples are made, not replayed); and the faults: a fetch
-      that hangs, a lost answer, a closed connection. In the instrument layer, feature `fake`
-- [x] **The thin client** in a new file: the raw socket, line feeds, `#9` blocks, `*IDN?`, numbers
-      with units; timeouts and one reconnect; nothing assumed of any instrument
-- [x] **The driver**, straight on `Scope` (no trait of its own between: there is one such
-      scope so far): settings with read-back, the capture loop, the fetch gap, the hang report.
-      Each rule carries where it comes from (FINDINGS.md section)
-- [x] **The manual where the driver relies on it**: for each command the driver sends, the guide's
-      page beside the recording's evidence, in FINDINGS.md; a contradiction is decided by the
-      recording
-- [x] **Tests on the fake**: settings and their rounding, captures in Auto, Normal and Single,
-      new-capture detection, the trigger's place, four channels, depth by channels, each fault
-- [ ] The window and `--probe` with the new driver against the fake (`--probe` on a fake address),
-      a picture of the window; docs: the manual's page on LAN scopes, `docs/about.md`
-
 #### Run 83: the loop on the real scope
 **Redefine this run's exact scope from the outcome of run 80 before starting it** (user, 2026-12-13).
 Short remote sessions with the owner: test, read the log, change, test.
+- [ ] Decide there, by measuring (run 81 chose without): the pause between fetches (0.5 s, also
+      between the channels of one capture); Auto and Normal with several channels on, whose traces
+      can now come from different triggers (or `STOP`, fetch all, run again); 70K instead of 7K and
+      14K (a constant in `sds1104xe.rs`; the window draws 5000 points); the offset's limits; whether
+      the guide or the recording has the delay's sign right on the screen
 - [ ] **Run 80's level 7, the other channels** (moved here from run 80, user 2026-12-14; the driver assumes they behave as C1) (the owner moves the probe to C2, C3, C4):
       `survey.py HOST level7 --probe-on C2`, and so on
 - [ ] Run 80's logs (moved here, 2026-12-14): clean them (address, serial number), show the owner, keep what the fake scope and the
