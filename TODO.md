@@ -259,12 +259,15 @@ Order: the small items now (below), runs 80 to 84, run 85, run 86 (its first ite
       100) split by feature: each `*_window.rs` owns its state struct, windows' open flags
       one set; drifted doc comments there (`inspector_id`, `confirm_reset_setup`) on the way.
       One window per commit, so a step can be undone
-- [ ] `spectrum_plot` (`src/app/views.rs`, 407 lines): the axis maths (log or linear
-      frequency, dB or linear level, `x_of`, `y_of`, `hz_of`) into an `Axes` struct with unit
-      tests, then the drawing split; the tool windows' `*_body` functions (130 to 220 lines)
-      share one skeleton and a `send` helper for `Command::X(XCommand::…)`
-- [ ] Number formatting (14 `fn fmt`) and the test signals (7 `fn signal`): look for real
-      doubles, and share one `testutil` signal
+- [x] `spectrum_plot` (`src/app/views.rs`): the axis maths in `Axes` (`src/app/spectrum_axes.rs`, with
+      unit tests) and `trace_points`; the picture of the spectrum is unchanged. `Core::send` takes
+      a family's command as it is (`From` for Mask, Charge, Logger, DecodedLog: 43 call sites
+      shorter). Branch `cleanup/spectrum-axes`
+- [ ] The tool windows' `*_body` functions (22, 130 to 220 lines): looked at, they differ too much
+      for one skeleton; split each by section when it is next touched, not now
+- [x] Number formatting and test signals: looked, no doubles. The "14 `fn fmt`" are `Display`
+      impls; the formatters are the four `fmt_*` in `settings.rs` plus `Unit::format_in`; the 7
+      `fn signal` take different arguments for different things
 - [ ] Archive: DONE.md and TESTPLAN.md are each about 1900 lines, read every session; finished
       runs to `docs/history/`
 - [ ] `engine.rs` (the capture thread and the feed of timeline, mask, logger, charge and

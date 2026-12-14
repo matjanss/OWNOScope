@@ -49,7 +49,7 @@ impl OscApp {
         let mut mask = self.core().mask().read().mask.clone();
         mask.envelopes.retain(|e| e.channel != setup.channel);
         mask.envelopes.push(envelope);
-        self.core().send(Command::Mask(MaskCommand::Set(mask)));
+        self.core().send(MaskCommand::Set(mask));
     }
 
     /// An area dragged on the screen that the trace has to stay out of.
@@ -57,7 +57,7 @@ impl OscApp {
         let order = |[a, b]: [f64; 2]| [a.min(b), a.max(b)];
         let mut mask = self.core().mask().read().mask.clone();
         mask.zones.push(Zone { channel: self.s.mask.channel, time: order(time), level: order(level) });
-        self.core().send(Command::Mask(MaskCommand::Set(mask)));
+        self.core().send(MaskCommand::Set(mask));
         self.drawing_zone = false;
     }
 
@@ -69,7 +69,7 @@ impl OscApp {
         self.s.settings.running = false;
         // Before the capture thread is let go again, it has to know that it is stopped.
         self.push_settings();
-        self.core().send(Command::Mask(MaskCommand::Seen));
+        self.core().send(MaskCommand::Seen);
         self.show_seq(f.seq);
         if self.scroll.is_none() {
             self.frame = Some(f);
@@ -205,14 +205,14 @@ impl OscApp {
                 if let Some(i) = remove {
                     let mut mask = test.mask.clone();
                     mask.zones.remove(i);
-                    self.core().send(Command::Mask(MaskCommand::Set(mask)));
+                    self.core().send(MaskCommand::Set(mask));
                 }
                 for e in &test.mask.envelopes {
                     ui.label(RichText::new(fill(tr("Limits on CH{}"), &[&(e.channel + 1)])).small());
                 }
                 if !test.mask.is_empty() && ui.button(tr("Remove the mask")).clicked() {
-                    self.core().send(Command::Mask(MaskCommand::Running(false)));
-                    self.core().send(Command::Mask(MaskCommand::Set(Default::default())));
+                    self.core().send(MaskCommand::Running(false));
+                    self.core().send(MaskCommand::Set(Default::default()));
                 }
             };
             ui_kit::group(ui, ui_pal, limits);
@@ -220,22 +220,22 @@ impl OscApp {
                 let mut test = self.core().mask().read().clone();
                 let core = self.core().clone();
                 if ui_kit::toggle_row(ui, ui_pal, &mut test.stop_on_fail, tr("Stop on a failure")).changed() {
-                    core.send(Command::Mask(MaskCommand::StopOnFail(test.stop_on_fail)));
+                    core.send(MaskCommand::StopOnFail(test.stop_on_fail));
                 }
                 if ui_kit::toggle_row(ui, ui_pal, &mut test.beep, tr("Beep on a failure")).changed() {
-                    core.send(Command::Mask(MaskCommand::Beep(test.beep)));
+                    core.send(MaskCommand::Beep(test.beep));
                 }
                 ui.horizontal(|ui| {
                     if test.running {
                         if ui.button(tr("■ Stop test")).clicked() {
-                            core.send(Command::Mask(MaskCommand::Running(false)));
+                            core.send(MaskCommand::Running(false));
                         }
                     } else if ui.add_enabled(!test.mask.is_empty(), egui::Button::new(tr("▶ Start test"))).clicked() {
-                        core.send(Command::Mask(MaskCommand::Running(true)));
+                        core.send(MaskCommand::Running(true));
                         self.s.settings.running = true;
                     }
                     if ui.button(tr("Reset counts")).clicked() {
-                        core.send(Command::Mask(MaskCommand::ResetCounts));
+                        core.send(MaskCommand::ResetCounts);
                     }
                 });
                 let total = test.passed + test.failed;

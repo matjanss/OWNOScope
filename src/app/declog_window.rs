@@ -47,7 +47,7 @@ impl OscApp {
         let (stop, file) = (cancel.clone(), path.clone());
         std::thread::spawn(move || {
             let made = crate::declog::from_timeline(setup, Some(file), core.timeline(), (from, last), &stop);
-            let _ = send.send(made.map(|log| core.send(Command::DecodedLog(DecodedLogCommand::Show(Box::new(log))))));
+            let _ = send.send(made.map(|log| core.send(DecodedLogCommand::Show(Box::new(log)))));
         });
         self.declog_job = Some(Job { done, cancel, path });
     }
@@ -57,7 +57,7 @@ impl OscApp {
         // The capture thread must have the settings shown.
         self.push_settings();
         match DecodedLog::start(self.s.declog, Some(path)) {
-            Ok(log) => self.core().send(Command::DecodedLog(DecodedLogCommand::Start(Box::new(log)))),
+            Ok(log) => self.core().send(DecodedLogCommand::Start(Box::new(log))),
             Err(e) => self.message = Some(format!("Could not start the log: {e}")),
         }
     }
@@ -300,7 +300,7 @@ impl OscApp {
             }
         }
         if stop {
-            self.core().send(Command::DecodedLog(DecodedLogCommand::Stop));
+            self.core().send(DecodedLogCommand::Stop);
         }
     }
 }

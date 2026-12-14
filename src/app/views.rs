@@ -6,6 +6,7 @@ use super::corner::{self, Corner};
 use super::display::draw_dots;
 use super::screen::FLAG;
 use super::screen::draw_trace;
+use super::spectrum_axes::{Axes, DB_DIVS, DB_PER_DIV};
 use super::spectrum_cache::Of;
 use super::tool_window::contents;
 use super::*;
@@ -60,10 +61,6 @@ pub(super) fn window_choice(ui: &mut Ui, id: &str, window: &mut Window) {
         }
     }
 }
-
-/// Vertical scale of the spectrum.
-const DB_PER_DIV: f64 = 10.0;
-const DB_DIVS: usize = 8;
 
 /// Longest list of frequencies shown.
 const COMPONENTS: usize = 20;
@@ -835,26 +832,11 @@ impl OscApp {
         let top = self.s.fft_ref.unwrap_or(follows);
         // Per division on the linear scale, which starts at zero.
         let per_div = nice_step((spectrum::linear(strongest) / DB_DIVS as f64).max(1e-6));
-        // On a logarithmic axis the left edge is at least the first bin above zero.
-        let low = if log { from.max(spec.bin_hz) } else { from };
-        let decades = (until / low).max(1.0 + 1e-9).ln();
-        let x_of = |hz: f64| {
-            let part = if log { (hz.max(low * 1e-3) / low).ln() / decades } else { (hz - from) / span };
-            plot.left() + part as f32 * plot.width()
-        };
-        // The frequency at a place across the plot.
-        let hz_of = |x: f32| {
-            let part = ((x - plot.left()) / plot.width()) as f64;
-            if log { low * (part * decades).exp() } else { from + part * span }
-        };
-        let y_of = |db: f64| {
-            let down = if linear {
-                1.0 - spectrum::linear(db) / (per_div * DB_DIVS as f64)
-            } else {
-                (top - db - offset) / (DB_PER_DIV * DB_DIVS as f64)
-            };
-            plot.top() + down as f32 * plot.height()
-        };
+        let axes = Axes::new(plot, (from, until), spec.bin_hz, log, linear, top, offset, per_div);
+        let low = axes.low;
+        let x_of = |hz: f64| axes.x_of(hz);
+        let hz_of = |x: f32| axes.hz_of(x);
+        let y_of = |db: f64| axes.y_of(db);
         let clip = ui.painter_at(plot);
         // The channels measured, behind the trace.
         let channel = self.s.fft_channel;
@@ -867,41 +849,7 @@ impl OscApp {
             }
         }
 
-        // One point per pixel column, keeping the highest bin so narrow peaks survive.
-        let bins = ((until / spec.bin_hz).ceil() as usize + 1).min(spec.db.len());
-        let first = (from / spec.bin_hz).floor() as usize;
-        let columns = (plot.width() as usize).max(1);
-        let per = ((span / spec.bin_hz) / columns as f64).max(1.0);
-        let mut pts = Vec::new();
-        let mut at = first as f64;
-        if let Some(z) = &zoomed {
-            let at = |(i, &v): (usize, &f32)| pos2(x_of(z.from + i as f64 * z.step), y_of(v as f64).min(plot.bottom()));
-            pts = z.db.iter().enumerate().map(at).collect();
-        }
-        // Logarithmic: column by column, each bin at most once, so that the few bins
-        // of the lowest decades are not drawn as steps.
-        if log && zoomed.is_none() {
-            let mut last = usize::MAX;
-            for col in 0..columns {
-                let x = plot.left() + col as f32;
-                let a = ((hz_of(x) / spec.bin_hz).round() as usize).max(1);
-                let b = ((hz_of(x + 1.0) / spec.bin_hz).round() as usize).clamp(a + 1, bins.max(a + 1));
-                if a >= bins || a == last {
-                    continue;
-                }
-                last = a;
-                let (i, v) =
-                    (a..b.min(bins)).map(|i| (i, spec.db[i])).max_by(|x, y| x.1.total_cmp(&y.1)).unwrap_or((a, 0.0));
-                pts.push(pos2(x_of(i as f64 * spec.bin_hz), y_of(v as f64).min(plot.bottom())));
-            }
-        }
-        while !log && zoomed.is_none() && (at as usize) < bins {
-            let a = at as usize;
-            let b = ((at + per) as usize).clamp(a + 1, bins);
-            let (i, v) = (a..b).map(|i| (i, spec.db[i])).max_by(|x, y| x.1.total_cmp(&y.1)).unwrap_or((a, 0.0));
-            pts.push(pos2(x_of(i as f64 * spec.bin_hz), y_of(v as f64).min(plot.bottom())));
-            at += per;
-        }
+        let pts = trace_points(&axes, &spec, zoomed.as_deref());
         draw_trace(&clip, pts, Stroke::new(1.2, colour));
 
         // Both axes' numbers are inside the graph. The levels stand at its left edge,
@@ -1359,6 +1307,48 @@ impl OscApp {
 pub(super) fn drag_handle(painter: &egui::Painter, centre: Pos2, standing: bool, colour: Color32) {
     let half = if standing { vec2(0.0, 24.0) } else { vec2(24.0, 0.0) };
     painter.line_segment([centre - half, centre + half], Stroke::new(2.0, colour));
+}
+
+/// The trace as one point per pixel column, keeping the highest bin so that narrow peaks
+/// survive; the finer steps of a zoom are drawn as they are.
+fn trace_points(axes: &Axes, spec: &spectrum::Spectrum, zoomed: Option<&spectrum::Zoomed>) -> Vec<Pos2> {
+    let Axes { plot, from, until, log, .. } = *axes;
+    let (x_of, y_of) = (|hz: f64| axes.x_of(hz), |db: f64| axes.y_of(db).min(plot.bottom()));
+    if let Some(z) = zoomed {
+        return z.db.iter().enumerate().map(|(i, &v)| pos2(x_of(z.from + i as f64 * z.step), y_of(v as f64))).collect();
+    }
+    let bins = ((until / spec.bin_hz).ceil() as usize + 1).min(spec.db.len());
+    let columns = (plot.width() as usize).max(1);
+    let loudest =
+        |a: usize, b: usize| (a..b).map(|i| (i, spec.db[i])).max_by(|x, y| x.1.total_cmp(&y.1)).unwrap_or((a, 0.0));
+    let mut pts = Vec::new();
+    if log {
+        // Column by column, each bin at most once, so that the few bins of the lowest
+        // decades are not drawn as steps.
+        let mut last = usize::MAX;
+        for col in 0..columns {
+            let x = plot.left() + col as f32;
+            let a = ((axes.hz_of(x) / spec.bin_hz).round() as usize).max(1);
+            let b = ((axes.hz_of(x + 1.0) / spec.bin_hz).round() as usize).clamp(a + 1, bins.max(a + 1));
+            if a >= bins || a == last {
+                continue;
+            }
+            last = a;
+            let (i, v) = loudest(a, b.min(bins));
+            pts.push(pos2(x_of(i as f64 * spec.bin_hz), y_of(v as f64)));
+        }
+    } else {
+        let per = ((axes.span() / spec.bin_hz) / columns as f64).max(1.0);
+        let mut at = (from / spec.bin_hz).floor();
+        while (at as usize) < bins {
+            let a = at as usize;
+            let b = ((at + per) as usize).clamp(a + 1, bins);
+            let (i, v) = loudest(a, b);
+            pts.push(pos2(x_of(i as f64 * spec.bin_hz), y_of(v as f64)));
+            at += per;
+        }
+    }
+    pts
 }
 
 #[cfg(test)]

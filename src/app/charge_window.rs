@@ -70,8 +70,8 @@ fn seen_text(t: &Total) -> String {
 
 impl OscApp {
     pub(super) fn start_count(&mut self) {
-        self.core().send(Command::Charge(ChargeCommand::On(true)));
-        self.core().send(Command::Charge(ChargeCommand::Start));
+        self.core().send(ChargeCommand::On(true));
+        self.core().send(ChargeCommand::Start);
         self.charge_awake = match Awake::new(Keep::Computer) {
             Ok(a) => Some(a),
             Err(e) => {
@@ -82,7 +82,7 @@ impl OscApp {
     }
 
     pub(super) fn stop_count(&mut self) {
-        self.core().send(Command::Charge(ChargeCommand::Stop));
+        self.core().send(ChargeCommand::Stop);
         self.charge_awake = None;
     }
 
@@ -90,10 +90,10 @@ impl OscApp {
         // Read while the window is open, for the zero, and while counting.
         let wanted = self.show_charge || self.core().charge().read().running;
         if self.core().charge_on() && !wanted {
-            self.core().send(Command::Charge(ChargeCommand::Pause));
+            self.core().send(ChargeCommand::Pause);
         }
         if self.core().charge_on() != wanted {
-            self.core().send(Command::Charge(ChargeCommand::On(wanted)));
+            self.core().send(ChargeCommand::On(wanted));
         }
         if !self.show_charge {
             return;
@@ -231,10 +231,10 @@ impl OscApp {
             self.stop_count();
         }
         if zero {
-            core.send(Command::Charge(ChargeCommand::SetZero));
+            core.send(ChargeCommand::SetZero);
         }
         if clear {
-            core.send(Command::Charge(ChargeCommand::ClearZero));
+            core.send(ChargeCommand::ClearZero);
         }
         if let Some(text) = save {
             self.save_text(text, "charge.csv");

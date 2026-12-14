@@ -24,7 +24,7 @@ impl OscApp {
         match Logger::start(&self.s.log, self.s.math, file) {
             Ok(log) => {
                 self.log_shown = 0;
-                self.core().send(Command::Logger(LoggerCommand::Start(Box::new(log))));
+                self.core().send(LoggerCommand::Start(Box::new(log)));
                 self.logging = true;
                 self.awake = match Awake::new(Keep::Computer) {
                     Ok(a) => Some(a),
@@ -61,16 +61,16 @@ impl OscApp {
 
     /// End the log; its rows stay to be looked at and saved.
     pub(super) fn stop_log(&mut self) {
-        self.core().send(Command::Logger(LoggerCommand::Close));
+        self.core().send(LoggerCommand::Close);
         self.logging = false;
         self.awake = None;
     }
 
     pub(super) fn logger_window(&mut self, ctx: &egui::Context) {
-        self.core().send(Command::Logger(LoggerCommand::Running(self.logging)));
+        self.core().send(LoggerCommand::Running(self.logging));
         let gate = self.gate().map(|_| self.span());
         if self.logging && self.core().logger().read().as_ref().is_some_and(|log| log.span != gate) {
-            self.core().send(Command::Logger(LoggerCommand::Span(gate)));
+            self.core().send(LoggerCommand::Span(gate));
         }
         if !self.show_logger {
             return;

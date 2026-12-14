@@ -220,12 +220,12 @@ mod tests {
         app.show_mask = true;
         until(&mut app, &ctx, "the scene", |a| a.scenes.shown == Scene::Mask && a.stats.n > 3);
         app.make_mask();
-        app.core().send(Command::Mask(MaskCommand::Running(true)));
+        app.core().send(MaskCommand::Running(true));
         until(&mut app, &ctx, "passes and a failure", |a| {
             let test = a.core().mask().read();
             test.passed > 10 && test.failed > 0
         });
-        app.core().send(Command::Mask(MaskCommand::Running(false)));
+        app.core().send(MaskCommand::Running(false));
         app.show_mask = false;
         app.show_search = true;
         until(&mut app, &ctx, "the search scene", |a| a.scenes.shown == Scene::Search);

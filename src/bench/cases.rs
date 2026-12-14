@@ -440,12 +440,12 @@ fn slow_log(rig: &mut Rig) -> Check {
     rig.capture(s, 1)?;
     let setup = logger::Setup { interval: 0.5, traces: [true, false, false], metrics: vec![Metric::Mean] };
     let log = Logger::start(&setup, MathOp::Off, None)?;
-    rig.scope.core.send(Command::Logger(LoggerCommand::Start(Box::new(log))));
-    rig.scope.core.send(Command::Logger(LoggerCommand::Running(true)));
+    rig.scope.core.send(LoggerCommand::Start(Box::new(log)));
+    rig.scope.core.send(LoggerCommand::Running(true));
     std::thread::sleep(Duration::from_millis(1700));
     rig.signal(&["dc 1 2.5"])?;
     std::thread::sleep(Duration::from_millis(1700));
-    rig.scope.core.send(Command::Logger(LoggerCommand::Close));
+    rig.scope.core.send(LoggerCommand::Close);
     let log = rig.scope.core.logger().read();
     let log = log.as_ref().ok_or("the log is gone")?;
     if !(6..=8).contains(&log.rows.len()) {
@@ -470,10 +470,10 @@ fn charge_count(rig: &mut Rig) -> Check {
         s.trigger.mode = TrigMode::Auto;
         rig.scope.core.send(Command::Scrollback(gapless));
         rig.capture(s, 1)?;
-        rig.scope.core.send(Command::Charge(ChargeCommand::Start));
-        rig.scope.core.send(Command::Charge(ChargeCommand::On(true)));
+        rig.scope.core.send(ChargeCommand::Start);
+        rig.scope.core.send(ChargeCommand::On(true));
         std::thread::sleep(Duration::from_secs(6));
-        rig.scope.core.send(Command::Charge(ChargeCommand::On(false)));
+        rig.scope.core.send(ChargeCommand::On(false));
         let total = rig.scope.core.charge().read().total();
         let watt_hours = total.watt_hours.ok_or("no energy")?;
         let amps = total.amp_hours * 3600.0 / total.time;
@@ -504,18 +504,18 @@ fn mask_test(rig: &mut Rig) -> Check {
     let envelope =
         Envelope::around(&first[0], 0, s.t_left(), s.t_right(), 0.2 * s.tdiv(), 0.4 * vdiv).ok_or("no mask")?;
     let run = |rig: &mut Rig| -> Result<(u64, u64), String> {
-        rig.scope.core.send(Command::Mask(MaskCommand::Running(true)));
+        rig.scope.core.send(MaskCommand::Running(true));
         std::thread::sleep(Duration::from_millis(1500));
-        rig.scope.core.send(Command::Mask(MaskCommand::Running(false)));
+        rig.scope.core.send(MaskCommand::Running(false));
         let t = rig.scope.core.mask().read();
         Ok((t.passed, t.failed))
     };
-    rig.scope.core.send(Command::Mask(MaskCommand::Set(Mask { envelopes: vec![envelope], zones: Vec::new() })));
+    rig.scope.core.send(MaskCommand::Set(Mask { envelopes: vec![envelope], zones: Vec::new() }));
     let good = run(rig)?;
     rig.signal(&["square 1 1000 duty=30"])?;
     std::thread::sleep(Duration::from_millis(300));
     let bad = run(rig)?;
-    rig.scope.core.send(Command::Mask(MaskCommand::Set(Mask::default())));
+    rig.scope.core.send(MaskCommand::Set(Mask::default()));
     if good.0 < 20 || good.1 > 0 {
         return Err(format!("the same signal: {} passed, {} failed", good.0, good.1));
     }
