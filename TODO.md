@@ -268,8 +268,10 @@ Order: the small items now (below), runs 80 to 84, run 85, run 86 (its first ite
 - [x] Number formatting and test signals: looked, no doubles. The "14 `fn fmt`" are `Display`
       impls; the formatters are the four `fmt_*` in `settings.rs` plus `Unit::format_in`; the 7
       `fn signal` take different arguments for different things
-- [ ] Archive: DONE.md and TESTPLAN.md are each about 1900 lines, read every session; finished
-      runs to `docs/history/`
+- [x] Archive: DONE.md keeps runs 72 to 79 (124 lines), the rest is in
+      `docs/history/done-to-run71.md`; TESTPLAN.md keeps "Your tests" (1370 lines: ticked items
+      there could go too), the automated checks, pictures and real-scope results are in
+      `docs/history/testplan-results.md` (branch `cleanup/archive`)
 - [ ] `engine.rs` (the capture thread and the feed of timeline, mask, logger, charge and
       declog in one 1300-line file): look again after run 85, when `Frame` changes
 
