@@ -14,6 +14,7 @@ use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
 
 use super::{CalState, Corrections, Frame, RecordState, Shared, Status};
 use crate::charge::Charge;
@@ -62,6 +63,7 @@ pub enum ChannelChange {
     Probe(f64),
     Offset(f64),
     LowPass(f64),
+    BandwidthLimit(bool),
     Filter(Filter),
     Upper(f64),
     Invert(bool),
@@ -126,6 +128,7 @@ impl ChannelChange {
             C::Probe(v) => c.probe = v,
             C::Offset(v) => c.offset_div = v,
             C::LowPass(v) => c.low_pass = v,
+            C::BandwidthLimit(v) => c.bandwidth_limit = v,
             C::Filter(v) => c.filter = v,
             C::Upper(v) => c.upper = v,
             C::Invert(v) => c.invert = v,
@@ -208,6 +211,7 @@ pub fn diff(a: &Settings, b: &Settings) -> Vec<Command> {
             low_pass,
             filter,
             upper,
+            bandwidth_limit,
             invert,
             current,
             volts_per_amp,
@@ -223,6 +227,7 @@ pub fn diff(a: &Settings, b: &Settings) -> Vec<Command> {
         put(differ(x.low_pass, low_pass), C::LowPass(low_pass));
         put(x.filter != filter, C::Filter(filter));
         put(differ(x.upper, upper), C::Upper(upper));
+        put(x.bandwidth_limit != bandwidth_limit, C::BandwidthLimit(bandwidth_limit));
         put(x.invert != invert, C::Invert(invert));
         put(x.current != current, C::Current(current));
         put(differ(x.volts_per_amp, volts_per_amp), C::VoltsPerAmp(volts_per_amp));
@@ -351,6 +356,9 @@ pub enum Command {
     MultiHigh(bool),
     /// Auto set's preference of the same name, for remote control.
     IgnoreCrosstalk(bool),
+    /// How long to leave the scope alone between one waveform and the next, where it
+    /// needs that (`Capabilities::fetch_pause`).
+    FetchPause(Duration),
     /// What the demo signal shows.
     DemoScene(Scene),
     /// The scope's firmware from this file instead of the standard one.
@@ -604,15 +612,22 @@ impl Shared {
     /// A device has been opened: the settings are now for it, and brought to what it
     /// has (stopped, once they run: they may be a file's). No `Event::Settings`, which says that someone changed them: a front end that
     /// keeps its own does the same (`Core::limits`) when it hears of the new status.
-    pub(super) fn on_scope(&self, scope: &ownoscope_instruments::scope::Capabilities) {
-        let limits = Limits::of(scope);
+    /// Probe factors the scope has of its own are taken over, and that is told.
+    pub(super) fn on_scope(&self, scope: &dyn ownoscope_instruments::scope::Scope) {
+        let limits = Limits::of(scope.capabilities());
         let mut s = self.settings.locked();
+        let probes = s.take_probes(scope);
         if !s.limits.same(&limits) {
             s.limits = limits;
             if s.running {
                 s.fit();
             }
-            self.generation.fetch_add(1, Ordering::Release);
+        }
+        // The engine sets the scope up after this in any case.
+        self.generation.fetch_add(1, Ordering::Release);
+        drop(s);
+        if probes {
+            self.hub.emit(Event::Settings, NOBODY);
         }
     }
 
@@ -770,6 +785,7 @@ impl Core {
             }
             Command::MultiHigh(high) => shared.multi_high.store(high, Ordering::Relaxed),
             Command::IgnoreCrosstalk(on) => shared.ignore_crosstalk.store(on, Ordering::Relaxed),
+            Command::FetchPause(pause) => *shared.fetch_pause.locked() = pause,
             Command::DemoScene(scene) => *shared.demo_scene.locked() = scene,
             Command::Firmware(path) => *shared.firmware.locked() = path,
             Command::Reconnect => shared.reconnect.store(true, Ordering::Relaxed),
@@ -905,6 +921,10 @@ impl Core {
         self.shared.multi_high.load(Ordering::Relaxed)
     }
 
+    pub fn fetch_pause(&self) -> Duration {
+        *self.shared.fetch_pause.locked()
+    }
+
     pub fn ignore_crosstalk(&self) -> bool {
         self.shared.ignore_crosstalk.load(Ordering::Relaxed)
     }
@@ -999,6 +1019,7 @@ mod tests {
                 low_pass: c.low_pass + k,
                 filter: if c.filter == Filter::LowPass { Filter::HighPass } else { Filter::LowPass },
                 upper: c.upper + k,
+                bandwidth_limit: !c.bandwidth_limit,
                 invert: !c.invert,
                 current: !c.current,
                 volts_per_amp: c.volts_per_amp + k,
@@ -1070,8 +1091,8 @@ mod tests {
             let Command::Change(one) = &diff(&a, &s)[0] else { panic!() };
             assert_eq!(one, &[*c]);
         }
-        // 12 for each channel, 14 + 7 for the trigger, 7 more.
-        assert_eq!(changes.len(), 2 * 12 + 14 + 7 + 7);
+        // 13 for each channel, 14 + 7 for the trigger, 7 more.
+        assert_eq!(changes.len(), 2 * 13 + 14 + 7 + 7);
     }
 
     #[test]

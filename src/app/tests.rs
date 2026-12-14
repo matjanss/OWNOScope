@@ -3354,3 +3354,68 @@ fn out_of_range_values_are_pulled_back() {
     assert_eq!(s.trigger.source, 1);
     assert!(s.ch[0].volts_per_amp > 0.0);
 }
+
+/// Four inputs, and what only this scope has in the window.
+#[test]
+fn an_sds1104xe_in_the_window() {
+    use ownoscope_instruments::clock::System;
+    let fake = ownoscope_instruments::sds1104xe::fake::FakeScope::new(std::sync::Arc::new(System));
+    let port = fake.serve("127.0.0.1", 0).unwrap();
+    let ctx = egui::Context::default();
+    let mut s = Saved::default();
+    s.settings.source = SourcePref::parse(&format!("scpi:tcp:127.0.0.1:{port}")).unwrap();
+    s.fetch_pause = 0.1;
+    let mut app = OscApp::build(&ctx, s, None);
+    draw_until(&mut app, &ctx, "a capture", |a| a.frame.is_some());
+    assert_eq!((app.st().channels(), app.st().ch[0].probe), (4, 10.0));
+    assert!(app.st().limits.bandwidth_limit.is_some() && app.st().limits.fetch_pause);
+    assert_eq!(app.core().fetch_pause(), std::time::Duration::from_millis(100));
+    app.s.settings.ch[1].on = true;
+    app.s.settings.ch[0].bandwidth_limit = true;
+    draw_until(&mut app, &ctx, "both set", |_| fake.with(|s| s.inputs[1].on && s.inputs[0].limited));
+    // CH3 and CH4 as the trigger's channel, also where no edge is found (the level is
+    // far off, as `Auto` allows), with the pointer at the level's flag.
+    for (source, level, found) in [(2, 0.5, true), (3, 900.0, false)] {
+        let set = &mut app.s.settings;
+        set.ch[source].on = true;
+        set.ch[source].volts_per_div = 0.1;
+        (set.trigger.source, set.trigger.level, set.trigger.mode) = (source, level, TrigMode::Auto);
+        draw_until(&mut app, &ctx, "a capture by that channel", |a| {
+            a.frame
+                .as_ref()
+                .is_some_and(|f| f.settings.trigger.source == source && f.ch[source].is_some() && f.triggered == found)
+        });
+        for y in 0..80 {
+            let at = egui::Event::PointerMoved(egui::pos2(1010.0, 10.0 * y as f32));
+            let input = egui::RawInput { events: vec![at], ..Default::default() };
+            ctx.run_ui(input, |ui| app.draw(ui)).textures_delta.clear();
+        }
+    }
+    app.close();
+}
+
+/// Auto set is the program's own, with nothing but captures and settings: it has to find
+/// its way with this scope's ranges and rates too.
+#[test]
+fn auto_set_on_an_sds1104xe() {
+    use ownoscope_instruments::clock::System;
+    let fake = ownoscope_instruments::sds1104xe::fake::FakeScope::new(std::sync::Arc::new(System));
+    let port = fake.serve("127.0.0.1", 0).unwrap();
+    let ctx = egui::Context::default();
+    let mut s = Saved::default();
+    s.settings.source = SourcePref::parse(&format!("scpi:tcp:127.0.0.1:{port}")).unwrap();
+    s.settings.time_per_div = 0.02;
+    s.settings.ch[1].on = false;
+    s.fetch_pause = 0.0;
+    let mut app = OscApp::build(&ctx, s, None);
+    draw_until(&mut app, &ctx, "a capture", |a| a.frame.is_some());
+    app.auto_set();
+    draw_until(&mut app, &ctx, "auto set's end", |a| a.auto.is_none());
+    // 3.1 V of a 1 kHz square.
+    let st = *app.st();
+    assert!((0.3..=1.0).contains(&st.ch[0].vdiv()), "{} V/div", st.ch[0].vdiv());
+    assert!((1e-4..=1e-3).contains(&st.tdiv()), "{} s/div", st.tdiv());
+    assert!((0.5..2.6).contains(&st.trigger.level), "{} V", st.trigger.level);
+    draw_until(&mut app, &ctx, "a triggered capture", |a| a.frame.as_ref().is_some_and(|f| f.triggered));
+    app.close();
+}

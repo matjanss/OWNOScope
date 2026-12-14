@@ -35,8 +35,9 @@ The items of BACKLOG.md can go between them; the user picks.
 - The run folders (`tools/survey/runs/`, not committed: serial number) are
   `20261214-140855` (levels 0 to 6, resumed after each hang) and `20261214-202544`
   (`auto_no_trigger`); `20261213-153924` is the first start of 2026-12-13, superseded.
-- Run 80 is merged (2026-12-14); its level 7 and the cleaning of its logs moved to run 83. **Next: runs
-  81 and 82, the first driver against a fake** (below). The scope's address: ask the user, it is not
+- Runs 80 to 82 are done and merged (2026-12-14): the survey, and the SDS1104X-E's driver against a
+  fake made from it ([DONE.md](DONE.md)). **Next: run 83, the driver on the real scope** (below); what
+  to look at there is in TESTPLAN.md, "Run 81". The scope's address: ask the user, it is not
   written in any committed file.
 - **How the user wants to work**: make a plan and show it before starting any action; never contact
   the scope, run a survey, delete data or start a new step on an assumed go-ahead: ask first. Each
@@ -71,61 +72,19 @@ per-make values of `Family::quirks`. The old client stays as it is, **legacy** (
 scopes), for what uses it and is no scope of another make: the Siglent SDG generator, the
 OWNO-to-OWNO driver, the mock SCPI scope and the registry's identify; later runs move what
 those need into the instrument layer, apart from SCPI. The old Siglent, Rigol and Hameg
-drivers, the generic loop (`scpi_scope.rs`) and their fake go to `archive/` only when the
-new driver passes its live check; Rigol and Hameg then have no support until they are
-surveyed (the release notes say so).
-
-#### Runs 81 and 82: the first driver, against a fake (re-planned 2026-12-14)
-Agreed with the user on 2026-12-14, from run 80's [FINDINGS.md](tools/survey/FINDINGS.md), on the
-assumption that level 7 shows CH2 to CH4 behaving as C1. Run 81 (the manual against the recording, a
-second round) is folded in here: the manual is checked only where the driver relies on something.
-Greenfield: the old Siglent code, the old fake and `scpi.rs` are not used or touched.
-
-What version 1 does (user, 2026-12-14):
-- **Raw socket only** (`scpi:tcp:host:port`). VXI-11, HiSLIP and USBTMC come in later versions, each
-  only once someone can try it on a real scope; the thin client is written so they can be added
-  without touching the driver
-- **One connection for everything**, a reconnect only after a timeout (the survey's new connection
-  per fetch is suspected of the hangs; run 83 shows whether one socket holds)
-- **A minimum gap between fetches** (start: 0.5 s), a setting to lower it; the limit is measured in
-  run 83 with the owner standing by
-- **The capture loop**: Auto or Normal, fetch when `INR?` bit 0 is set (nothing else reads `INR?`);
-  Single is one cycle (clear `INR?`, `TRMD SINGLE`, wait for `Stop`, fetch)
-- **Depth 70K at most**, for Single too; `Capabilities::record` stays one fixed number (letting it
-  vary waits for run 85). Channels switched first, then the depth, then `MSIZ?` read back
-- **Features**: per channel volts/div (continuous), offset, coupling, probe, bandwidth limit, invert;
-  time bases 5 ns to 20 s/div (no 2 ns, 50 s, 100 s); edge trigger with level, slope, source and
-  delay; Auto, Normal, Single; auto set; four channels. Pulse, interval, dropout, slope, runt and
-  video triggers wait
-- **The probe factor is the scope's** (`Cn:ATTN`): read from it and shown in the window, so the two
-  cannot disagree. Trigger level sent divided by it (it is read back at the tip)
-- **After a hang** the window says plainly that the scope stopped answering and may need switching
-  off and on; the driver tries one reconnect and nothing more, and never sends a command twice
-- Only firmware 8.1.6.1.35R2 is accepted; the driver claims only the SDS1104X-E; the old Siglent
-  driver stays beside it until the new one passes its live check (run 83)
-
-Items, in this order:
-- [ ] **The fake scope first**, from run 80's recordings only: the answers, rounding and timing as
-      recorded, the depth rules by channel, `INR?` and `SAST?` as they behave, the trigger edge at
-      centre + `TRDL` × rate, the level at the tip; a square wave made from the settings (the logs
-      cut waveforms to 300 bytes, so the samples are made, not replayed); and the faults: a fetch
-      that hangs, a lost answer, a closed connection. In the instrument layer, feature `fake`
-- [ ] **The thin client** in a new file: the raw socket, line feeds, `#9` blocks, `*IDN?`, numbers
-      with units; timeouts and one reconnect; nothing assumed of any instrument
-- [ ] **The driver** beside the old code, on a trait written for it (not fitted to the old
-      `CommandSet`): settings with read-back, the capture loop, the fetch gap, the hang report,
-      the firmware check. Each rule carries where it comes from (FINDINGS.md section)
-- [ ] **The manual where the driver relies on it**: for each command the driver sends, the guide's
-      page beside the recording's evidence, in FINDINGS.md; a contradiction is decided by the
-      recording
-- [ ] **Tests on the fake**: settings and their rounding, captures in Auto, Normal and Single,
-      new-capture detection, the trigger's place, four channels, depth by channels, each fault
-- [ ] The window and `--probe` with the new driver against the fake (`--probe` on a fake address),
-      a picture of the window; docs: the manual's page on LAN scopes, `docs/about.md`
+drivers, the generic loop (`scpi_scope.rs`) and their fake are deleted at the start of run
+81, not archived: git has them, and 0.6.5 stays to download (user, 2026-12-14; before, they
+were to stay until the new driver's live check). Rigol and Hameg have no support until they
+are surveyed (the release notes say so).
 
 #### Run 83: the loop on the real scope
 **Redefine this run's exact scope from the outcome of run 80 before starting it** (user, 2026-12-13).
 Short remote sessions with the owner: test, read the log, change, test.
+- [ ] Decide there, by measuring (run 81 chose without): the pause between fetches (0.5 s, also
+      between the channels of one capture); Auto and Normal with several channels on, whose traces
+      can now come from different triggers (or `STOP`, fetch all, run again); 70K instead of 7K and
+      14K (a constant in `sds1104xe.rs`; the window draws 5000 points); the offset's limits; whether
+      the guide or the recording has the delay's sign right on the screen
 - [ ] **Run 80's level 7, the other channels** (moved here from run 80, user 2026-12-14; the driver assumes they behave as C1) (the owner moves the probe to C2, C3, C4):
       `survey.py HOST level7 --probe-on C2`, and so on
 - [ ] Run 80's logs (moved here, 2026-12-14): clean them (address, serial number), show the owner, keep what the fake scope and the
@@ -139,22 +98,21 @@ Short remote sessions with the owner: test, read the log, change, test.
       scope does, never the manual
 - [ ] Done when it passes a live check of everything the window does on a Siglent
 
-#### Run 84: the old ones out
+#### Run 84: `scpi.rs` and the command table
 **Redefine this run's exact scope from the outcome of run 80 before starting it** (user, 2026-12-13).
 Only when run 83 is done.
-- [ ] Old Siglent, Rigol and Hameg drivers, `scpi_scope.rs`, its fake and the scope-facing
-      recovery and quirks to `archive/`, with a README: "partly working but generally
-      useless", and why; their logs in `tests/data/scopes/` stay
-- [ ] `scpi.rs` marked legacy; what the generators, the OWNO-to-OWNO driver and the mock
+- [ ] `scpi.rs` marked legacy; its scope-facing recovery and quirks deleted (the drivers went in
+      run 81); what the generators, the OWNO-to-OWNO driver and the mock
       scope need of it goes into the instrument layer where it belongs, not bundled with
       SCPI (can be a run of its own)
 - [ ] From the code review of 2026-12-14: one command table for the text protocol of
       `src/scpi.rs` (its 381-line `command` match) and `owno_scpi.rs`, so that the server,
       the client and the MCP tools come from one list and no command is edited in two
       places; do it with the item above, not apart from it
-- [ ] Release notes: Rigol and Hameg unsupported until surveyed (items under "Further
-      makes"); CLAUDE.md ("What the Siglent logs show", "What the Rigol log shows", the
-      layout), `docs/about.md`, TESTPLAN.md; whether the plan file stays in the repository
+- [ ] Release notes (of the first release after run 81, whenever it comes): Siglents other than
+      the SDS1104X-E, Rigol and Hameg unsupported until surveyed (BACKLOG.md, "Further makes"),
+      0.6.5 is the last with the old drivers; CLAUDE.md ("What the Siglent logs show", "What the
+      Rigol log shows": what the new driver has replaced); whether the plan file stays in the repository
 
 ### Run 85: deep records
 - [ ] Deep memory, for the SDS1104X-E (run 63, 2026-12-07; run 80's depth survey says how deep

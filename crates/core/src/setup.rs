@@ -17,6 +17,7 @@ use ownoscope_instruments::scope::setup::{
     VideoSync as VY, WidthIs as W,
 };
 
+use crate::limits::Limits;
 #[cfg(test)]
 use crate::settings::MultiOut;
 use crate::settings::{
@@ -84,7 +85,7 @@ pub fn setup(s: &Settings) -> Setup {
         TriggerOn::Channel { channel: t.source, condition: condition(s) }
     };
     Setup {
-        channels: s.ch.iter().take(s.channels()).map(channel).collect(),
+        channels: s.ch.iter().take(s.channels()).map(|c| channel(c, &s.limits)).collect(),
         time_per_div: s.tdiv(),
         sample_rate: s.sample_rate(),
         trigger_at: s.hpos,
@@ -93,7 +94,7 @@ pub fn setup(s: &Settings) -> Setup {
     }
 }
 
-fn channel(c: &ChannelSettings) -> Channel {
+fn channel(c: &ChannelSettings, has: &Limits) -> Channel {
     let volts_per_div = c.volts_per_div;
     Channel {
         on: c.on,
@@ -105,6 +106,9 @@ fn channel(c: &ChannelSettings) -> Channel {
         volts_per_div,
         // The centre line is `hardware_offset_div` below the 0 V line.
         offset: -c.hardware_offset_div() * volts_per_div,
+        // Only where the scope is to be told.
+        probe: if has.own_probe { c.probe } else { 1.0 },
+        bandwidth_limit: c.bandwidth_limit && has.bandwidth_limit.is_some(),
     }
 }
 
@@ -196,6 +200,12 @@ fn take_channel(cs: &mut ChannelSettings, now: &Channel, want: &Channel) {
         C::AC => Coupling::AC,
         C::Ground => Coupling::GND,
     };
+    if want.probe != now.probe {
+        cs.probe = want.probe;
+    }
+    if want.bandwidth_limit != now.bandwidth_limit {
+        cs.bandwidth_limit = want.bandwidth_limit;
+    }
     if want.volts_per_div != now.volts_per_div {
         cs.volts_per_div = want.volts_per_div;
     }

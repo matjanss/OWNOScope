@@ -3,12 +3,18 @@
 //! a real network. Only in builds with the `mock` feature; never in release packages.
 
 use std::io::BufRead;
+use std::sync::Arc;
 use std::time::Duration;
 
+use ownoscope_instruments::clock::System;
 use ownoscope_instruments::mock_scpi::server::{MockScpiScope, Options};
+use ownoscope_instruments::sds1104xe::fake::{FakeScope, Trouble};
 use ownoscope_instruments::transport::{SCPI_PORT, VXI11_PORTMAP};
 
 pub fn run(args: &[String]) -> Result<(), String> {
+    if args.iter().any(|a| a == "--sds1104xe") {
+        return sds1104xe(args);
+    }
     let mut options = Options { tcp: SCPI_PORT, portmap: VXI11_PORTMAP, ..Options::default() };
     let mut rest = args.iter();
     let number = |what: &str, v: Option<&String>| -> Result<f64, String> {
@@ -54,6 +60,35 @@ pub fn run(args: &[String]) -> Result<(), String> {
         }
     }
     // Without a terminal, it serves on.
+    loop {
+        std::thread::sleep(Duration::from_secs(3600));
+    }
+}
+
+/// The fake SDS1104X-E, which answers as the recorded one did, instead of the mock.
+fn sds1104xe(args: &[String]) -> Result<(), String> {
+    let (mut host, mut port) = ("127.0.0.1", SCPI_PORT);
+    let mut rest = args.iter();
+    while let Some(a) = rest.next() {
+        match a.as_str() {
+            "--mock-scpi-scope" | "--sds1104xe" => {}
+            "--port" => port = rest.next().and_then(|v| v.parse().ok()).ok_or("--port needs a number")?,
+            "--allow-network" => host = "0.0.0.0",
+            other => return Err(format!("--mock-scpi-scope --sds1104xe does not take {other:?}")),
+        }
+    }
+    let fake = FakeScope::new(Arc::new(System));
+    let port = fake.serve(host, port).map_err(|e| format!("could not listen: {e}"))?;
+    println!("fake SDS1104X-E, for development only");
+    println!("  raw socket: scpi:tcp:{}:{port}", if host == "0.0.0.0" { "<this computer>" } else { host });
+    println!("Type \"hang\" to have it stop answering, \"on\" to switch it off and on; Ctrl-C ends it.");
+    for line in std::io::stdin().lock().lines().map_while(Result::ok) {
+        match line.trim() {
+            "hang" => fake.trouble(Trouble::Hang(1)),
+            "on" => fake.power_cycle(),
+            other => println!("not known: {other:?}"),
+        }
+    }
     loop {
         std::thread::sleep(Duration::from_secs(3600));
     }

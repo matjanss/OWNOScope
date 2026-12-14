@@ -462,7 +462,7 @@ impl Engine {
             true => std::array::from_fn(|c| find(&s.triggering_on(c), &ch[c])),
             false => std::array::from_fn(|c| if c == t.source { find(s, &ch[c]) } else { None }),
         };
-        let cross = places[t.source].or(places[1 - t.source]);
+        let cross = places[t.source].or_else(|| places.iter().flatten().next().copied());
         // Neither the multi port nor a video signal's sync is found in the samples:
         // the scope's word and place are all there is.
         let by_scope = t.external || (t.kind == TrigKind::Video && !s.alternating());
@@ -896,6 +896,7 @@ impl Engine {
         if std::mem::take(&mut self.cancel_force) {
             scope.cancel_force();
         }
+        scope.set_fetch_pause(*self.shared.fetch_pause.locked());
         // A scope without roll mode is captured as at any other timebase.
         if s.roll() && scope.capabilities().roll.is_some() {
             return self.scope_roll_step(scope, s, generation);
@@ -980,7 +981,7 @@ mod tests {
         let found = driver.scan(&Scan::default()).remove(0);
         let env = Env { log: Box::new(|_| {}), store: Box::new(MemoryStore::default()), clock };
         let Opening::Ready(scope) = driver.open(found, env).unwrap() else { panic!("the mock scope is ready") };
-        shared.on_scope(scope.capabilities());
+        shared.on_scope(scope.as_ref());
         r.session.scope = Some(scope);
         (shared, r)
     }

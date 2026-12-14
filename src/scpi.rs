@@ -934,7 +934,11 @@ impl Instrument {
             }
             (["SET"], true) => Some(Reply::Text(owno_scpi::setup_text(&setup::setup(&s)))),
             (["SET"], false) => {
-                let want = owno_scpi::parse_setup(rest.trim())?;
+                let mut want = owno_scpi::parse_setup(rest.trim())?;
+                // The text has no word of these: they stay.
+                for (ch, mine) in want.channels.iter_mut().zip(setup::setup(&s).channels) {
+                    (ch.probe, ch.bandwidth_limit) = (mine.probe, mine.bandwidth_limit);
+                }
                 let mut wanted = s;
                 setup::take(&mut wanted, &want);
                 wanted.sanitize();

@@ -196,6 +196,9 @@ pub fn capabilities(fpga_gen: u32) -> Capabilities {
         calibration: true,
         firmware: true,
         multi_port: true,
+        own_probe: false,
+        bandwidth_limit: None,
+        fetch_pause: false,
     }
 }
 
@@ -730,7 +733,14 @@ mod tests {
 
     /// Both channels on at 1 V/div, the trigger on CH1 at 0.5 V.
     fn setup(rate: f64, sweep: Sweep) -> Setup {
-        let channel = Channel { on: true, coupling: Coupling::DC, volts_per_div: 1.0, offset: -1.0 };
+        let channel = Channel {
+            on: true,
+            coupling: Coupling::DC,
+            volts_per_div: 1.0,
+            offset: -1.0,
+            probe: 1.0,
+            bandwidth_limit: false,
+        };
         let condition = Condition { kind: Kind::Edge, slope: Slope::Rising, level: 0.5, holdoff: 100e-9 };
         Setup {
             channels: vec![channel; 2],

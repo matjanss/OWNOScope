@@ -531,7 +531,15 @@ impl OscApp {
                     ));
                     let dots = ui_kit::dots_button(ui, pal, tr("More settings"));
                     ui_kit::popup(&dots, |ui| {
-                        Self::channel_more(ui, pal, c, ch, &mut load, &mut self.s.correction[c]);
+                        Self::channel_more(
+                            ui,
+                            pal,
+                            c,
+                            ch,
+                            limits.bandwidth_limit,
+                            &mut load,
+                            &mut self.s.correction[c],
+                        );
                     });
                 });
             });
@@ -602,6 +610,7 @@ impl OscApp {
         pal: &theme::Palette,
         c: usize,
         ch: &mut ChannelSettings,
+        limited: Option<f64>,
         load: &mut bool,
         correction: &mut Option<Arc<crate::correction::Correction>>,
     ) {
@@ -626,6 +635,15 @@ impl OscApp {
                 }
             });
             ui.end_row();
+
+            if let Some(hz) = limited {
+                ui.label(tr("Bandwidth limit"));
+                ui.horizontal(|ui| {
+                    ui_kit::toggle(ui, pal, &mut ch.bandwidth_limit)
+                        .on_hover_text(fill(tr("The scope's own low-pass at {}, against noise"), &[&fmt_si(hz, "Hz")]));
+                });
+                ui.end_row();
+            }
 
             ui.label(tr("Correction")).on_hover_text(tr(
                 "Take a probe's or cable's frequency response out of the signal, from a curve the Bode plot \

@@ -29,6 +29,11 @@ pub struct Channel {
     pub volts_per_div: f64,
     /// The voltage at the input that the centre line of the screen shows.
     pub offset: f64,
+    /// The probe factor, for a scope that keeps one itself (`Capabilities::own_probe`):
+    /// what it shows on its own screen goes by it. The volts here do not. 1 elsewhere.
+    pub probe: f64,
+    /// The scope's own low-pass (`Capabilities::bandwidth_limit`).
+    pub bandwidth_limit: bool,
 }
 
 impl Channel {

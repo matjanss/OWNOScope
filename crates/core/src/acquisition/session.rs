@@ -316,6 +316,11 @@ impl Session {
                 // An address that does not answer, or answers as something else: asked
                 // again after the usual pause, as no plug-in event says when it is back.
                 self.next_look = SEARCH_EVERY;
+                // That it has to be switched off and on is worth more than that it
+                // still does not answer.
+                if matches!(&st, Status::Error(e) if e.contains(scope::STOPPED)) {
+                    return false;
+                }
                 if st != Status::Error(why.clone()) {
                     self.shared.log(why.clone());
                     self.shared.set_status(Status::Error(why));
@@ -604,5 +609,45 @@ mod tests {
             matches!(&status, Status::Error(e) if e.contains("127.0.0.1:1") && e.contains("refused")),
             "{status:?}"
         );
+    }
+
+    /// The SDS1104X-E's driver under the capture thread: its probe factors come into the
+    /// settings, a change goes to it, and a hang is said until it answers again.
+    #[test]
+    fn an_sds1104xe_is_captured_and_its_hang_stays_on_the_screen() {
+        use ownoscope_instruments::clock::System;
+        use ownoscope_instruments::sds1104xe::fake::{FakeScope, Trouble};
+        let fake = FakeScope::new(Arc::new(System));
+        let port = fake.serve("127.0.0.1", 0).unwrap();
+        let want = format!("scpi:tcp:127.0.0.1:{port}");
+        let mut s = Settings { source: SourcePref::parse(&want).unwrap(), ..Settings::default() };
+        s.ch[0].bandwidth_limit = true;
+        let shared = Shared::new(s, None);
+        *shared.fetch_pause.locked() = Duration::from_millis(50);
+        let mut r = Runner::new(shared.clone());
+        let mut until = |what: &str, done: &dyn Fn() -> bool| {
+            let start = Instant::now();
+            while !done() {
+                assert!(start.elapsed() < Duration::from_secs(60), "{what}: {:?}", shared.status.locked());
+                r.step();
+            }
+        };
+        until("captures", &|| shared.frames.load(Ordering::Relaxed) >= 2);
+        let now = *shared.settings.locked();
+        assert_eq!((now.channels(), now.ch[0].probe, now.ch[3].probe), (4, 10.0, 1.0));
+        assert!(fake.with(|s| s.inputs[0].limited && s.inputs[0].probe == 10.0));
+
+        let stopped = || matches!(&*shared.status.locked(), Status::Error(e) if e.contains(scope::STOPPED));
+        fake.trouble(Trouble::Hang(1));
+        until("the hang", &stopped);
+        // Other words do not take its place while it keeps silent.
+        let start = Instant::now();
+        until("silence", &|| {
+            assert!(stopped() || start.elapsed() < Duration::from_millis(1), "{:?}", shared.status.locked());
+            start.elapsed() > Duration::from_secs(8)
+        });
+        fake.power_cycle();
+        let before = shared.frames.load(Ordering::Relaxed);
+        until("working again", &|| shared.frames.load(Ordering::Relaxed) > before);
     }
 }

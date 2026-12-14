@@ -637,6 +637,21 @@ impl OscApp {
         if self.st().limits.firmware {
             self.firmware_rows(ui);
         }
+        if self.st().limits.fetch_pause {
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                ui_kit::name(ui, pal, tr("Pause between waveforms"));
+                let pause = egui::DragValue::new(&mut self.s.fetch_pause)
+                    .range(0.0..=5.0)
+                    .speed(0.02)
+                    .max_decimals(2)
+                    .suffix(" s");
+                ui_kit::value_box(ui, 64.0, pause);
+            })
+            .response
+            .on_hover_text(tr("This scope can hang, until it is switched off, when its waveforms are read quickly \
+                               one after another. Below 0.5 s it is at your own risk."));
+        }
         self.scpi_log_rows(ui);
     }
 
@@ -951,7 +966,9 @@ impl Section {
             }
             Section::Language => "language deutsch german français french english",
             Section::Files => "folder directory captures screenshots reports dialog",
-            Section::Connection => "usb source demo sound input reconnect calibration fpga firmware log network scpi",
+            Section::Connection => {
+                "usb source demo sound input reconnect calibration fpga firmware log network scpi pause waveforms"
+            }
             Section::AutoSet => "run stop auto normal single mode set crosstalk cross-talk idle channel trigger pulses",
             Section::Computer => "awake sleep screen remote scpi tcp port network",
             Section::About => "version licence license credits reset update release new download github network",

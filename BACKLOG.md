@@ -172,7 +172,7 @@ matter are in CLAUDE.md ("What the Siglent logs show", "What the Rigol log shows
 testers' reports in [tests/data/scopes](tests/data/scopes/README.md) (Siglent SDS1104X-E,
 SDS2504X Plus, SDS814X HD, Rigol DS1104Z, Hameg HMO3054); the rest is in git's history.
 - [ ] Further makes: each needs a survey of its own, like run 80, with an owner. Rigol
-      DS1000Z and Hameg HMO first (no support after run 84); Keysight / Agilent,
+      DS1000Z and Hameg HMO first (no support since run 81); Keysight / Agilent,
       Tektronix, Rohde & Schwarz, LeCroy only with a report from an owner. Each with
       recorded answers as tests, its auto set quirks, a development release for its owner
       and a line in `docs/about.md` saying who tried what

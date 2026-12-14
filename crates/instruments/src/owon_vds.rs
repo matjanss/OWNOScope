@@ -718,7 +718,14 @@ const CAL_RATE: f64 = 250e3;
 
 /// Both channels on in range `vb`, centred on 0 V, free running.
 fn calibration_setup(vb: usize, couplings: [Coupling; 2]) -> Setup {
-    let channel = |coupling| Channel { on: true, coupling, volts_per_div: VOLTS_PER_DIV[vb], offset: 0.0 };
+    let channel = |coupling| Channel {
+        on: true,
+        coupling,
+        volts_per_div: VOLTS_PER_DIV[vb],
+        offset: 0.0,
+        probe: 1.0,
+        bandwidth_limit: false,
+    };
     let condition = Condition { kind: Kind::Edge, slope: Slope::Rising, level: 1.6, holdoff: HOLDOFF_MIN };
     Setup {
         channels: couplings.map(channel).to_vec(),

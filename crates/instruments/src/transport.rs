@@ -159,11 +159,13 @@ impl Address {
 
     /// How well an instrument is reached by it, the best first (0): HiSLIP, VXI-11,
     /// then the raw socket. A Rigol's raw socket comes first: over VXI-11 its owner's log
-    /// has every answer slower and all the stalls, over the socket none.
+    /// has every answer slower and all the stalls, over the socket none. So does an
+    /// SDS1104X-E's, the only way its driver takes.
     pub fn rank(&self, identity: Option<&Identity>) -> u8 {
-        let rigol = identity.is_some_and(|id| id.maker.to_ascii_uppercase().starts_with("RIGOL"));
+        let raw = identity
+            .is_some_and(|id| id.maker.to_ascii_uppercase().starts_with("RIGOL") || crate::sds1104xe::is_it(id));
         match self {
-            Address::Tcp { .. } if rigol => 0,
+            Address::Tcp { .. } if raw => 0,
             Address::Hislip { .. } => 1,
             Address::Vxi11 { .. } => 2,
             _ => 3,
@@ -452,6 +454,9 @@ mod tests {
         // A Rigol is better reached over its raw socket.
         let rigol = Identity { maker: "RIGOL TECHNOLOGIES".into(), ..Identity::default() };
         let mut ranked = parse("scpi:lan:h").choices();
+        let siglent = Identity { maker: "Siglent Technologies".into(), model: "SDS1104X-E".into(), ..rigol.clone() };
+        ranked.sort_by_key(|a| a.rank(Some(&siglent)));
+        assert!(matches!(ranked[0], Address::Tcp { port: SCPI_PORT, .. }), "{ranked:?}");
         ranked.sort_by_key(|a| a.rank(Some(&rigol)));
         assert_eq!(ranked[0].connection(), "scpi:tcp:h:5025");
         assert_eq!(ranked[1].connection(), "scpi:tcp:h:5555");

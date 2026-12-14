@@ -248,8 +248,33 @@ Since run 56 the same scope can be reached over the network, for development onl
   `STOP`, then each channel's preamble and block (one capture, its number checked);
   changes made on the scope are found by reading the settings again once a second. No
   roll mode, no streaming.
+- `--mock-scpi-scope --sds1104xe [--port n] [--allow-network]` serves the fake SDS1104X-E
+  instead (see below); typing `hang` makes it stop answering, `on` switches it off and on.
 - VXI-11 addresses may name the port mapper's port: `scpi:vxi11:host:1111:inst0`
   (written only where it is not 111).
+
+### The SDS1104X-E
+
+The first driver written from a recording (run 81). What the scope does is in
+[tools/survey/FINDINGS.md](../tools/survey/FINDINGS.md), with a table of every command the
+driver sends, the guide's page and what was recorded; where they disagree, the recording
+counts. Comments in the driver name the section they rest on.
+
+- `client.rs` is one connection and nothing more: send, ask, read a block. It sends nothing
+  again and opens nothing again by itself. The driver decides both. It does not use `scpi.rs`.
+- Only differences are sent, `*OPC?` follows each, and what the scope made of them is read
+  back. Channels go before the memory depth, as the depths there are depend on them.
+- `INR?` is read in one place (`new_capture`): reading it clears the mark of a new capture.
+- One answer lost: a new connection, then the settings are read again and compared. A second
+  one within a minute, or silence on the new connection, ends with `scope::STOPPED` in the
+  message; the session keeps that on the screen until the scope answers.
+- `sds1104xe::PAUSE` lies between two fetches, whichever channel they are for
+  (`Command::FetchPause`, `Capabilities::fetch_pause`).
+- `Capabilities::own_probe`: the probe factor is sent to the scope and taken from it
+  (`Scope::probes`). Other drivers never see it.
+- `sds1104xe/fake.rs` answers as the recording did, with its rounding, delays and silences,
+  and fails on request (`Trouble`). A message the survey never saw is noted in `unknown`, and
+  the tests insist on there being none. It is no evidence for anything the survey did not see.
 
 ### The VDS1022 behind `Scope`
 
@@ -398,19 +423,6 @@ name. `lan::gather` takes what was seen, so tests feed it without multicast; the
 test is ignored (`cargo test -p ownoscope-instruments -- --ignored lan`), as test
 machines may have no multicast.
 
-`scpi_scope.rs` is the one driver for other makes' oscilloscopes: finding, claiming by
-`*IDN?`, arming a single shot and forcing it in Auto, reading the settings back and
-snapping them to those asked for. Each family of commands is a `CommandSet` in
-`scpi_scope/` (`siglent_old.rs`, `siglent_new.rs`, `rigol.rs`, `hameg.rs`); `scpi_scope/fake.rs` is the
-fake scope they are tested against, which answers as an owner's report did
-(`tests/data/scopes/`) while each test adds the waveform as the programming guide
-describes it. The old Siglent set is also tested against a simulation of an SDS1104X-E
-that behaves as the two owners' logs show, and its scaling against their samples; the
-Rigol likewise against a DS1104Z's log. What those logs and the guides told is in the
-comments of each set's file. Offsets and the trigger level are brought within the
-`Capabilities` before a set sees them (`within_reach`). `Repeats` tells a new capture
-whose running state was too short to be seen from the old one given again. Adding a make: a command set, a line in `Family`, a test.
-
 `link/log.rs` is the traffic log (`--scpi-log`, or the switch in Settings): every link
 `Address::open` gives passes through it.
 
@@ -516,6 +528,8 @@ still to be tried by hand are in [TESTPLAN.md](../TESTPLAN.md); planned work is 
 | `crates/instruments/src/clock.rs` | The clock the capture thread and the driver go by |
 | `crates/instruments/src/scope.rs`, `scope/`, `driver.rs` | The instrument interface (`Scope`, `Setup`, `Capabilities`, `Driver`) and the mock scope; see "The instrument interface" |
 | `crates/instruments/src/mock_scpi.rs`, `mock_scpi/server.rs`, `src/mock_scope.rs` | The reference SCPI scope driver; the mock SCPI scope it reaches (feature `fake`; `--mock-scpi-scope` with the app's `mock` feature) |
+| `crates/instruments/src/client.rs` | The thin client new SCPI scope drivers use: messages and blocks over one connection, opened again only when told to |
+| `crates/instruments/src/sds1104xe.rs`, `sds1104xe/fake.rs` | The Siglent SDS1104X-E: its driver, and the fake scope made from the recordings (feature `fake`); see "The SDS1104X-E" |
 | `crates/core/src/setup.rs` | The settings as a `Setup` and back; the driver set up from them |
 | `crates/core/src/acquisition.rs` | Capture thread: the session, then the engine, each step; software trigger |
 | `crates/core/src/acquisition/api.rs` | The core's API: commands, events, stores to read (see "The core's API") |

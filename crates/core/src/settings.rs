@@ -419,6 +419,8 @@ pub struct ChannelSettings {
     pub filter: Filter,
     /// The upper edge of a band-pass or band-stop filter.
     pub upper: f64,
+    /// The scope's own low-pass (`Capabilities::bandwidth_limit`), where it has one.
+    pub bandwidth_limit: bool,
     /// Show and measure the channel upside down.
     pub invert: bool,
     /// The input carries a current: show amps instead of volts.
@@ -441,6 +443,7 @@ impl Default for ChannelSettings {
             low_pass: 0.0,
             filter: Filter::LowPass,
             upper: 10e3,
+            bandwidth_limit: false,
             invert: false,
             current: false,
             volts_per_amp: 0.1,
@@ -802,11 +805,16 @@ impl Settings {
         }
     }
 
-    /// Whether each channel has its own trigger now: both have to be on, and a rolling
-    /// trace has no captures to trigger.
+    /// Whether each channel has its own trigger now: both have to be on, the trigger's
+    /// channel one of them, and a rolling trace has no captures to trigger.
     pub fn alternating(&self) -> bool {
         let t = &self.trigger;
-        t.alternate && !t.external && self.ch[0].on && self.ch[1].on && !self.roll()
+        t.alternate && !t.external && t.source < 2 && self.ch[0].on && self.ch[1].on && !self.roll()
+    }
+
+    /// The other of the two channels that can alternate.
+    pub fn alternate_source(&self) -> usize {
+        usize::from(self.trigger.source == 0)
     }
 
     /// Make `c` the trigger channel. Alternating, each channel keeps its own settings.

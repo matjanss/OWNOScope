@@ -44,6 +44,10 @@ impl fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
+/// What is said of a scope that stopped answering: the core keeps it on the status until
+/// the scope answers again.
+pub const STOPPED: &str = "The scope stopped answering. It may have to be switched off and on.";
+
 /// The links and the driver of the VDS1022 report errors as text so far.
 impl From<String> for Error {
     fn from(m: String) -> Error {
@@ -190,6 +194,14 @@ pub trait Scope: Send {
     fn untried(&self) -> bool {
         false
     }
+    /// For each channel, the probe factor set on the scope itself, as it was when it was
+    /// opened (`Capabilities::own_probe`): the settings take it over.
+    fn probes(&self) -> Option<Vec<f64>> {
+        None
+    }
+    /// How long to leave the scope alone between one waveform and the next
+    /// (`Capabilities::fetch_pause`).
+    fn set_fetch_pause(&mut self, _: Duration) {}
     /// What the scope can do besides capturing, where it has it.
     fn calibration(&mut self) -> Option<&mut dyn Calibration> {
         None

@@ -360,7 +360,7 @@ impl OscApp {
         let div_h = plot.height() / VDIVS as f32;
         let (height, middle) = (self.s.zoom_height, self.zoom_middle());
         if let Some(f) = &self.frame {
-            for c in 0..2 {
+            for c in 0..crate::settings::MAX_CHANNELS {
                 let cs = st.ch[c];
                 if let (true, Some(d)) = (cs.on, &f.ch[c]) {
                     let v_to_y =
