@@ -64,7 +64,7 @@ impl Session {
     }
 
     /// An error where waiting for the scope is no use.
-    fn trouble(&self) -> Result<(), String> {
+    pub fn trouble(&self) -> Result<(), String> {
         match self.core.status() {
             Status::Error(e) => Err(e),
             Status::NeedFirmware(_) => Err("the scope needs its FPGA firmware: run --probe --download-firmware".into()),
