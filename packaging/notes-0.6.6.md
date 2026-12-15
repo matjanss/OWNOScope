@@ -1,6 +1,15 @@
-This release has a new driver for the **Siglent SDS1104X-E**, and corrections and a few additions for everyone.
+This release has a new driver for the **Siglent SDS1104X-E**, removes the drivers of all other scopes of other makes, and has corrections and a few additions for everyone.
 
-> **Rigol DS1000Z, Hameg HMO and Siglents other than the SDS1104X-E are no longer supported.** Their drivers were written from the makers' guides and stalled on real scopes, so they are removed. If one works for you in [0.6.5](https://github.com/matjanss/OWNOScope/releases/tag/v0.6.5), stay with it.
+## ⚠️ Only the VDS1022 and the Siglent SDS1104X-E are supported
+
+**The drivers for all other scopes are removed from the program.** These no longer work in 0.6.6:
+- Rigol DS1000Z (DS1054Z, DS1104Z and the like)
+- Hameg / Rohde & Schwarz HMO
+- every Siglent except the SDS1104X-E: SDS1000X, X+, X-C, X-U, SDS1204X-E and the rest of the SDS1000X-E range, SDS2000X-E, SDS2000X Plus
+
+They were written from the makers' programming guides and stalled on real scopes, so they are gone, not just switched off. Such a scope is still found and named, and the status says that it is not supported. New drivers come one model at a time, each written from what a real scope is seen to do. **If you use one of these scopes, stay with [0.6.5](https://github.com/matjanss/OWNOScope/releases/tag/v0.6.5)**, the last version with their drivers, and do not update.
+
+The VDS1022 and another computer's VDS1022 over the network work as before.
 
 ## Siglent SDS1104X-E
 The driver is written anew, from a recording of what one of these scopes really answers (firmware 8.1.6.1.35R2; others are accepted too). It is tested against an imitation made from that recording. **It has not yet been tried on a real scope**: compare readings with the scope's own screen before you trust them.
