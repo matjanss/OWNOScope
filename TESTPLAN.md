@@ -27,6 +27,26 @@ Only against the fake (four channels and two). With an owner of one:
       `MSIZ?` answers with one channel and with both
 - [ ] Everything of "Run 81" below on that model
 
+### Run 83 (2026-12-16): the SDS1104X-E's driver on the real scope
+Done with the owner's scope over the internet, headless (`--capture --source scpi:tcp:<address>:5025`,
+new in this run, with `--setup` files and `--scpi-log`). CH1 on the 1 kHz calibration output, CH2 a PWM
+signal, CH3 and CH4 open. The screen was not looked at (user: assume the settings are right); level 7
+(the probe on other channels) and the long and short-pause endurance runs were skipped (user: tried
+before, no hangs at 7K).
+- [x] `--probe`, then captures of CH1 and CH2: 1.000 kHz, 3.2 to 3.6 V, 50 % duty on CH1; no hang
+- [x] Settings sent and read back (coupling, bandwidth limit, timebase, delay, hold-off, slope, level,
+      volts, offset): each is taken; the level reads back at the tip (1.6 V for 0.16 V sent)
+- [x] Normal and Single (falling and rising edge) trigger and arrive as "triggered", at 2 V/div. At
+      10 V/div (signal 0.36 div) Normal never triggered: a signal under about a division does not
+- [x] Four channels on: all four fetched, depth stays 7K, a capture takes 4 x 0.5 s (the pause)
+- [ ] **Open: 5 us/div and 2 us/div give an empty waveform (`C1:WF DAT2,#9000000000`) every time**
+      (1 us, 100 ns and 10 us work). The scope then answers the next `INR?` with a stray empty line and
+      a repeated header, the driver stops with "answered INR? with C1:WF DAT2,#9000000000"; the reconnect
+      does not cure it. Needs: skip these timebases, or find why (sample rate 100 and 250 MS/s?)
+- [ ] **Open: auto set stops at 100 ns/div**: `TDIV 1.000E-7S` is sent and read back as 10 us (50 MS/s)
+      inside auto set's own run, while the same value set directly is kept. Not understood
+- [ ] Auto, and a stretch of continuous captures; knobs turned on the scope; the cable pulled
+
 ### Run 81 (2026-12-14): the SDS1104X-E's driver
 Only tried against the fake. For run 83, with the scope's owner standing by (the scope may hang):
 - [ ] `--probe scpi:tcp:<address>:5025`, then the window: four channels, the probe factors are
