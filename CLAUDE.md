@@ -113,7 +113,8 @@ window and the other front ends). Paths below are given in full.
   carries a whole `Setup` in volts at the input, `:CAPTure:NEXT?` a capture; both sides
   of the text are there, the server's half is in `src/scpi.rs`), `mock_scpi/server.rs` the mock SCPI scope (feature `fake`; the app's
   `mock` feature gives `--mock-scpi-scope`, `src/mock_scope.rs`; with `--sds1104xe` the fake
-  Siglent). `sds1104xe.rs` the Siglent SDS1104X-E (run 81) on the thin `client.rs`, not on
+  Siglent). `sds1104xe.rs` the Siglent SDS1104X-E (run 81; since 0.6.7 also SDS1204X-E, SDS1102X-E,
+  SDS1202X-E, channels from the name, never surveyed) on the thin `client.rs`, not on
   `scpi.rs`; its rules are from `tools/survey/FINDINGS.md`, the recording beating the guide;
   `sds1104xe/fake.rs` the fake made from the recordings. Other makes' scopes: the
   drivers of runs 73 to 76 (Siglent, Rigol, Hameg) were deleted in run 81 (git has them, and
@@ -461,7 +462,8 @@ saved data or needs a generator upload.
 - A `.min(1)` on a channel number is a hidden two-channel limit: look for them
 
 ## Not yet verified
-- The SDS1104X-E driver on a real scope (run 83): only the fake. Nothing on the fake is
+- The SDS1000X-E driver on a real scope (run 83): only the fake; the SDS1204X-E, SDS1102X-E and
+  SDS1202X-E not even surveyed (the two-channel ones' depths are a guess). Nothing on the fake is
   evidence for what the survey did not see.
 - The ARM Linux package on a Raspberry Pi.
 - FreeBSD on a real desktop.

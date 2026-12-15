@@ -67,19 +67,20 @@ pub fn run(args: &[String]) -> Result<(), String> {
 
 /// The fake SDS1104X-E, which answers as the recorded one did, instead of the mock.
 fn sds1104xe(args: &[String]) -> Result<(), String> {
-    let (mut host, mut port) = ("127.0.0.1", SCPI_PORT);
+    let (mut host, mut port, mut model) = ("127.0.0.1", SCPI_PORT, "SDS1104X-E".to_string());
     let mut rest = args.iter();
     while let Some(a) = rest.next() {
         match a.as_str() {
             "--mock-scpi-scope" | "--sds1104xe" => {}
             "--port" => port = rest.next().and_then(|v| v.parse().ok()).ok_or("--port needs a number")?,
             "--allow-network" => host = "0.0.0.0",
+            "--model" => model = rest.next().ok_or("--model needs a name, such as SDS1202X-E")?.clone(),
             other => return Err(format!("--mock-scpi-scope --sds1104xe does not take {other:?}")),
         }
     }
-    let fake = FakeScope::new(Arc::new(System));
+    let fake = FakeScope::model(Arc::new(System), &model);
     let port = fake.serve(host, port).map_err(|e| format!("could not listen: {e}"))?;
-    println!("fake SDS1104X-E, for development only");
+    println!("fake {model}, for development only");
     println!("  raw socket: scpi:tcp:{}:{port}", if host == "0.0.0.0" { "<this computer>" } else { host });
     println!("Type \"hang\" to have it stop answering, \"on\" to switch it off and on; Ctrl-C ends it.");
     for line in std::io::stdin().lock().lines().map_while(Result::ok) {

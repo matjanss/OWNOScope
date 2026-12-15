@@ -17,8 +17,12 @@ struct Bench {
 }
 
 fn bench() -> Bench {
+    bench_of("SDS1104X-E")
+}
+
+fn bench_of(model: &str) -> Bench {
     let clock = Stepping::new(0.0);
-    let fake = FakeScope::new(clock.clone());
+    let fake = FakeScope::model(clock.clone(), model);
     let (f, c) = (fake.clone(), clock.clone());
     let open: Open = Box::new(move || Ok(Box::new(StreamLink::new(f.connect(), c.clone(), "fake"))));
     let said = Arc::new(Mutex::new(Vec::new()));
@@ -112,7 +116,7 @@ fn swing(samples: &Samples) -> (f64, f64) {
 }
 
 #[test]
-fn only_this_model_is_claimed_whatever_its_firmware() {
+fn only_the_four_models_are_claimed_whatever_their_firmware() {
     use crate::driver::ScpiFound;
     let found = |maker: &str, model: &str, address: &str| ScpiFound {
         address: Address::parse(address, transport::SCPI_PORT).unwrap(),
@@ -125,10 +129,15 @@ fn only_this_model_is_claimed_whatever_its_firmware() {
     };
     let registry = Registry::standard();
     let claimed = |f: ScpiFound| registry.candidates(&Scan { scpi: vec![f], ..Scan::default() });
-    let ours = claimed(found("Siglent Technologies", "SDS1104X-E", "host:5025"));
-    assert_eq!((ours.len(), ours[0].connection.as_str()), (1, "scpi:tcp:host:5025"));
+    for model in ["SDS1104X-E", "SDS1204X-E", "SDS1102X-E", "SDS1202X-E"] {
+        let ours = claimed(found("Siglent Technologies", model, "host:5025"));
+        assert_eq!((ours.len(), ours[0].connection.as_str()), (1, "scpi:tcp:host:5025"), "{model}");
+    }
     for (maker, model) in [
-        ("Siglent Technologies", "SDS1204X-E"),
+        ("Siglent Technologies", "SDS1104X-U"),
+        ("Siglent Technologies", "SDS1202X"),
+        ("Siglent Technologies", "SDS1104X-C"),
+        ("Siglent Technologies", "SDS1104X HD"),
         ("Siglent Technologies", "SDS2504X Plus"),
         ("RIGOL TECHNOLOGIES", "DS1104Z"),
     ] {
@@ -245,7 +254,7 @@ fn the_depth_goes_by_the_channels_and_the_record_stays_the_same() {
         ([false, false, false, true], "14K"),
     ] {
         let mut s = want();
-        for c in 0..CHANNELS {
+        for c in 0..4 {
             s.channels[c].on = on[c];
         }
         b.set_up(&s);
@@ -297,7 +306,7 @@ fn captures_have_the_right_volts_and_the_trigger_in_its_place() {
 #[test]
 fn any_channel_can_be_the_triggers() {
     let mut b = bench();
-    for source in 0..CHANNELS {
+    for source in 0..4 {
         let mut s = want();
         s.channels.iter_mut().for_each(|c| (c.on, c.volts_per_div, c.offset) = (true, 0.02, 0.0));
         let level = [0.06, 0.07, 0.04, 0.015][source];
@@ -537,4 +546,30 @@ fn it_is_opened_by_its_address_over_a_real_socket() {
         }
         assert!(start.elapsed() < Duration::from_secs(60), "no capture");
     }
+}
+
+/// A model of two channels: two in what it can, and nothing asked of C3 and C4, which it
+/// has not got (the fake does not answer them, and the test's end looks for them).
+#[test]
+fn a_two_channel_model_is_asked_about_its_two_alone() {
+    let mut b = bench_of("SDS1202X-E");
+    assert_eq!(b.scope.capabilities().channels, 2);
+    let mut s = want();
+    s.channels.truncate(2);
+    let took = b.set_up(&s);
+    assert_eq!(took.channels.len(), 2);
+    let c = b.next(5.0).expect("a capture");
+    assert_eq!(c.channels.len(), 2);
+    assert!(c.channels.iter().all(|c| c.as_ref().is_some_and(|c| c.len() == RECORD)));
+    assert_eq!(b.fake.with(|f| f.depth), "7K");
+    s.channels[1].on = false;
+    b.set_up(&s);
+    assert!(b.next(5.0).is_some());
+    assert_eq!(b.fake.with(|f| f.depth), "14K");
+    s.trigger.sweep = Sweep::Single;
+    b.set_up(&s);
+    assert!(b.next(5.0).is_some());
+    // Four channels asked for are not taken from a scope of two.
+    assert!(matches!(b.scope.apply(&want()), Err(Error::Unsupported(_))));
+    assert!(!b.fake.heard().iter().any(|m| m.starts_with("C3") || m.starts_with("C4")));
 }

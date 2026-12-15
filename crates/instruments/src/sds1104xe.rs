@@ -1,5 +1,8 @@
-//! Siglent's SDS1104X-E over a raw socket. Every rule here is from the survey of a real
-//! one, not from the programming guide: "F: …" names the section of
+//! Siglent's SDS1104X-E over a raw socket, and its sisters of the SDS1000X-E series
+//! (SDS1204X-E, and the two-channel SDS1102X-E and SDS1202X-E; `models`), which the
+//! programming guide gives the same commands: tried on none of them, nor on the
+//! SDS1104X-E itself so far. Every rule here is from the survey of a real SDS1104X-E,
+//! not from the programming guide: "F: …" names the section of
 //! `tools/survey/FINDINGS.md`. Tried against the fake made from that survey (`fake`)
 //! only, so far. The survey looked at C1; C2 to C4 are taken to behave as it does.
 //!
@@ -42,7 +45,6 @@ use crate::scope::{
 };
 use crate::transport::{self, Address};
 
-const CHANNELS: usize = 4;
 /// Converter codes to a division: volts = code × volts/div ÷ 25 - offset (F: a waveform
 /// and what it means).
 const CODES_PER_DIV: f64 = 25.0;
@@ -83,12 +85,23 @@ const AGAIN: Duration = Duration::from_secs(60);
 /// Whether an instrument is the model this driver is for. Any firmware: the survey's was
 /// 8.1.6.1.35R2.
 pub fn is_it(identity: &Identity) -> bool {
-    identity.maker.to_ascii_uppercase().starts_with("SIGLENT") && identity.model.eq_ignore_ascii_case("SDS1104X-E")
+    channels_of(identity).is_some()
+}
+
+/// The models this driver takes, and their channels: the last digit of the name. One of
+/// two channels is never asked about C3 and C4.
+const MODELS: [(&str, usize); 4] = [("SDS1104X-E", 4), ("SDS1204X-E", 4), ("SDS1102X-E", 2), ("SDS1202X-E", 2)];
+
+pub fn channels_of(identity: &Identity) -> Option<usize> {
+    if !identity.maker.to_ascii_uppercase().starts_with("SIGLENT") {
+        return None;
+    }
+    MODELS.iter().find(|(m, _)| identity.model.eq_ignore_ascii_case(m)).map(|&(_, n)| n)
 }
 
 const SURVEYED: &str = "8.1.6.1.35R2";
 
-pub fn capabilities() -> Capabilities {
+pub fn capabilities(channels: usize) -> Capabilities {
     // At the input, without a probe. Any value is taken (1.5 V, 0.97 V); the program
     // offers the usual steps.
     let volts_per_div = one_two_five(500e-6, 10.0);
@@ -100,7 +113,7 @@ pub fn capabilities() -> Capabilities {
         time_per_div.iter().rev().map(|t| (ON_SCREEN as f64 / (DIVS * t)).min(MOST_RATE)).collect();
     rates.dedup();
     Capabilities {
-        channels: CHANNELS,
+        channels,
         volts_per_div,
         offset_limit,
         couplings: vec![Coupling::DC, Coupling::AC, Coupling::Ground],
@@ -136,7 +149,7 @@ pub struct Sds1104xeDriver;
 
 impl Driver for Sds1104xeDriver {
     fn name(&self) -> &'static str {
-        "siglent-sds1104xe"
+        "siglent-sds1000x-e"
     }
 
     fn scan(&self, found: &Scan) -> Vec<Candidate> {
@@ -163,7 +176,7 @@ impl Driver for Sds1104xeDriver {
         if !matches!(address, Address::Tcp { .. }) {
             let host = address.host().unwrap_or("its address");
             return Err(Error::Failed(format!(
-                "{}: the SDS1104X-E is reached over its raw socket only so far; type {host}:{}",
+                "{}: this scope is reached over its raw socket only so far; type {host}:{}",
                 candidate.connection,
                 transport::SCPI_PORT
             )));
@@ -208,7 +221,8 @@ impl Mode {
 
 #[derive(Clone, Debug, PartialEq)]
 struct State {
-    inputs: [Input; CHANNELS],
+    /// One for each channel the model has.
+    inputs: Vec<Input>,
     tdiv: f64,
     delay: f64,
     depth: String,
@@ -230,6 +244,8 @@ struct State {
 }
 
 struct Sds1104xe {
+    /// Of the model: 2 or 4.
+    channels: usize,
     client: Client,
     clock: Arc<dyn Clock>,
     say: Box<dyn FnMut(String) + Send>,
@@ -289,21 +305,25 @@ impl Sds1104xe {
     fn open(open: client::Open, clock: Arc<dyn Clock>, mut say: Box<dyn FnMut(String) + Send>) -> Result<Sds1104xe> {
         let mut client = Client::new(open, clock.clone(), TIMEOUT).map_err(error)?;
         let identity = client.identify().map_err(error)?;
-        if !is_it(&identity) {
-            return Err(Error::Failed(format!("it is a {} {}, no SDS1104X-E", identity.maker, identity.model)));
-        }
+        let Some(channels) = channels_of(&identity) else {
+            return Err(Error::Failed(format!(
+                "it is a {} {}, none of the SDS1000X-E",
+                identity.maker, identity.model
+            )));
+        };
         if identity.firmware != SURVEYED {
             say(format!("firmware {}; what the driver knows is from {SURVEYED}", identity.firmware));
         }
         // Every answer read here begins with what was asked. It is how the scope was found.
         client.send("CHDR SHORT").map_err(error)?;
-        let state = read_state(&mut client)?;
+        let state = read_state(&mut client, channels)?;
         Ok(Sds1104xe {
+            channels,
             client,
             clock,
             say,
             identity,
-            capabilities: capabilities(),
+            capabilities: capabilities(channels),
             state,
             setup: None,
             differs: false,
@@ -358,7 +378,7 @@ impl Sds1104xe {
             Err(Fault::Timeout | Fault::Lost(_)) => return Err(hung()),
             Err(Fault::Failed(e)) => return Err(Error::Failed(e)),
         }
-        self.state = read_state(&mut self.client).map_err(|_| hung())?;
+        self.state = read_state(&mut self.client, self.channels).map_err(|_| hung())?;
         self.armed = self.state.mode == Mode::Single;
         (self.say)("the scope missed an answer; connected again".into());
         Ok(())
@@ -383,12 +403,13 @@ impl Sds1104xe {
             on[source] = true;
         }
         for which in [true, false] {
-            let has = self.state.inputs.map(|i| i.on);
-            for c in (0..CHANNELS).filter(|&c| on[c] == which && has[c] != which) {
+            let has: Vec<bool> = self.state.inputs.iter().map(|i| i.on).collect();
+            for c in (0..self.channels).filter(|&c| on[c] == which && has[c] != which) {
                 self.set(&format!("C{}:TRA {}", c + 1, if which { "ON" } else { "OFF" }))?;
             }
         }
-        let depth = if (on[0] && on[1]) || (on[2] && on[3]) { DEPTH_SHARED } else { DEPTH_ALONE };
+        // Of two channels the pair is C1 and C2: taken to be as with four, not seen.
+        let depth = if on.chunks(2).any(|pair| pair.iter().all(|&o| o)) { DEPTH_SHARED } else { DEPTH_ALONE };
         // A change of the channels can change it too.
         if ask(&mut self.client, "MSIZ?")? != depth {
             self.set(&format!("MSIZ {depth}"))?;
@@ -396,7 +417,7 @@ impl Sds1104xe {
         // One that is off is left alone but for the trigger's: it is not known whether a
         // setting switches it on.
         let mut level_moved = false;
-        for c in (0..CHANNELS).filter(|&c| on[c] || c == source) {
+        for c in (0..self.channels).filter(|&c| on[c] || c == source) {
             level_moved |= self.send_channel(c, &want.channels[c])? && c == source;
         }
         if !near(self.state.tdiv, want.time_per_div, want.time_per_div * 0.01) {
@@ -435,7 +456,7 @@ impl Sds1104xe {
         if moved || level_moved || !near(self.state.level / probe, level, ch.volts_per_div / 100.0) {
             self.set(&format!("C{n}:TRLV {}V", text(level)))?;
         }
-        self.state = read_state(&mut self.client)?;
+        self.state = read_state(&mut self.client, self.channels)?;
         self.send_sparse()
     }
 
@@ -543,15 +564,18 @@ impl Sds1104xe {
     }
 
     fn check(&self, want: &Setup) -> Result<()> {
-        let missing = |what: &str| Err(Error::Unsupported(format!("the driver of the SDS1104X-E has no {what}")));
-        if want.channels.len() != CHANNELS {
+        let missing =
+            |what: &str| Err(Error::Unsupported(format!("the driver of the {} has no {what}", self.identity.model)));
+        if want.channels.len() != self.channels {
             return missing("such a number of channels");
         }
         if want.peak_detect {
             return missing("peak detect (set the acquisition to Sample)");
         }
         match &want.trigger.on {
-            TriggerOn::Channel { channel, condition } if *channel < CHANNELS && condition.kind == Kind::Edge => Ok(()),
+            TriggerOn::Channel { channel, condition } if *channel < self.channels && condition.kind == Kind::Edge => {
+                Ok(())
+            }
             _ => missing("trigger but the edge of a channel"),
         }
     }
@@ -619,8 +643,8 @@ impl Sds1104xe {
 
     /// Every channel's waveform. `None` where a knob was turned meanwhile.
     fn fetch(&mut self) -> Result<Option<Capture>> {
-        let mut raw: Vec<Option<Vec<i16>>> = vec![None; CHANNELS];
-        for c in 0..CHANNELS {
+        let mut raw: Vec<Option<Vec<i16>>> = vec![None; self.channels];
+        for c in 0..self.channels {
             if !self.state.inputs[c].on {
                 continue;
             }
@@ -664,7 +688,7 @@ impl Sds1104xe {
             // The edge stands at the centre + delay × rate (F: trigger).
             trigger_at: (points / 2.0 + s.delay * s.rate) / step,
             triggered: None,
-            frequency: vec![None; CHANNELS],
+            frequency: vec![None; self.channels],
         }))
     }
 
@@ -672,7 +696,7 @@ impl Sds1104xe {
     /// Then everything is read again, for `refresh`.
     fn knob_turned(&mut self) -> Result<bool> {
         let mut same = true;
-        for c in 0..CHANNELS {
+        for c in 0..self.channels {
             let i = self.state.inputs[c];
             if i.on {
                 let n = c + 1;
@@ -685,7 +709,7 @@ impl Sds1104xe {
             && number(&mut self.client, "TRDL?")? == self.state.delay;
         if !same {
             log::note("a setting was changed on the scope");
-            self.state = read_state(&mut self.client)?;
+            self.state = read_state(&mut self.client, self.channels)?;
             self.differs = true;
         }
         Ok(!same)
@@ -718,12 +742,12 @@ fn switched(client: &mut Client, question: &str) -> Result<bool> {
 
 /// Everything the driver sets or reckons with: questions only, all of which the survey
 /// asked often.
-fn read_state(client: &mut Client) -> Result<State> {
+fn read_state(client: &mut Client, channels: usize) -> Result<State> {
     let limits = ask(client, "BWL?")?;
     let words: Vec<&str> = limits.split(',').collect();
     let limited = |n: usize| words.windows(2).any(|w| w[0] == format!("C{n}") && w[1] == "ON");
     let mut inputs = Vec::new();
-    for n in 1..=CHANNELS {
+    for n in 1..=channels {
         inputs.push(Input {
             on: switched(client, &format!("C{n}:TRA?"))?,
             probe: match number(client, &format!("C{n}:ATTN?"))? {
@@ -746,7 +770,7 @@ fn read_state(client: &mut Client) -> Result<State> {
     let words: Vec<&str> = select.split(',').collect();
     let after = |name: &str| words.iter().position(|w| *w == name).and_then(|i| words.get(i + 1).copied());
     let channel = after("SR").and_then(|s| s.strip_prefix('C')).and_then(|n| n.parse::<usize>().ok());
-    let channel = channel.filter(|n| (1..=CHANNELS).contains(n));
+    let channel = channel.filter(|n| (1..=channels).contains(n));
     // On another source (EX, LINE) a channel's is sent anew.
     let source = channel.map_or(0, |n| n - 1);
     let n = source + 1;
@@ -757,7 +781,7 @@ fn read_state(client: &mut Client) -> Result<State> {
         _ => None,
     };
     Ok(State {
-        inputs: inputs.try_into().expect("four"),
+        inputs,
         tdiv: number(client, "TDIV?")?,
         delay: number(client, "TRDL?")?,
         depth: ask(client, "MSIZ?")?,

@@ -32,7 +32,7 @@ channel that is off keeps its card, greyed.
 | Coupling | **AC** removes the steady part, to look closely at ripple on a high level. **DC** shows the whole signal. **GND** shows where 0 V is. The VDS1022 cannot ground its inputs, so for GND the program draws the zero line itself (as OWON's program does): it does not show an error of the scope's own zero |
 | Pos | Moves the 0 V line up or down; you can also drag the marker left of the screen. **0** beside the value centres it |
 | Invert | Behind the card's dots, as are Name, Shows and Correction. Shows the signal upside down. The trigger, readings, math and export all follow |
-| Bandwidth limit | Behind the card's dots, for a scope that has one (the [Siglent](../advanced/network-instruments.md#siglent-sds1104x-e), not the VDS1022): its own low-pass against noise |
+| Bandwidth limit | Behind the card's dots, for a scope that has one (the [Siglent](../advanced/network-instruments.md#siglent-sds1000x-e), not the VDS1022): its own low-pass against noise |
 | Probe | The attenuation of the probe: ×1, ×10 and other common ratios from the list, or any from ×0.001 to ×100000: click the box and type it (Enter takes it, Escape does not), or pick one from the list behind its arrow |
 | Shows | Volts, or [amps](#measuring-current) |
 | Filter | A [software filter](#software-filter): its kind (**LP** low-pass, **HP** high-pass, **BP** band-pass, **BS** band-stop) and beside it the cut-off, which works like the probe's box: type it (such as 3k) or pick one. A band has its upper end on a second line, **To** |

@@ -3425,3 +3425,22 @@ fn auto_set_on_an_sds1104xe() {
     draw_within(&mut app, &ctx, 180, "a triggered capture", |a| a.frame.as_ref().is_some_and(|f| f.triggered));
     app.close();
 }
+
+/// A model of the series with two channels: two cards.
+#[test]
+fn a_two_channel_siglent_gets_two_cards() {
+    use ownoscope_instruments::clock::System;
+    let fake = ownoscope_instruments::sds1104xe::fake::FakeScope::model(std::sync::Arc::new(System), "SDS1202X-E");
+    let port = fake.serve("127.0.0.1", 0).unwrap();
+    let ctx = egui::Context::default();
+    let mut s = Saved::default();
+    s.settings.source = SourcePref::parse(&format!("scpi:tcp:127.0.0.1:{port}")).unwrap();
+    s.settings.ch[1].on = true;
+    s.fetch_pause = 0.0;
+    let mut app = OscApp::build(&ctx, s, None);
+    draw_within(&mut app, &ctx, 180, "a capture", |a| a.frame.is_some());
+    assert_eq!(app.st().channels(), 2);
+    draw_within(&mut app, &ctx, 180, "both channels", |a| a.frame.as_ref().is_some_and(|f| f.ch[1].is_some()));
+    assert!(app.frame.as_ref().unwrap().ch[2..].iter().all(Option::is_none));
+    app.close();
+}

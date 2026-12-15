@@ -22,7 +22,7 @@ use std::time::{Duration, Instant};
 use crate::clock::Clock;
 use crate::lock::Locked;
 
-const MAKER_AND_MODEL: &str = "Siglent Technologies,SDS1104X-E";
+const MAKER: &str = "Siglent Technologies";
 /// Divisions across the screen, which a record fills.
 const ACROSS: f64 = 14.0;
 /// The highest rate the survey saw.
@@ -84,6 +84,9 @@ struct Record {
 }
 
 pub struct State {
+    /// As `*IDN?` names it, and the channels that go with it.
+    pub model: String,
+    pub channels: usize,
     pub inputs: [Input; 4],
     pub tdiv: f64,
     pub delay: f64,
@@ -196,6 +199,8 @@ impl State {
             amps: false,
         };
         State {
+            model: "SDS1104X-E".into(),
+            channels: 4,
             // As the survey found it: C1 alone, averaging, 1.4M.
             inputs: [
                 Input { on: true, vdiv: 0.5, offset: -1.5, ..input },
@@ -343,7 +348,7 @@ impl State {
     fn answer(&mut self, question: &str, now: Instant) -> Option<(Vec<u8>, f64)> {
         let switch = |on: bool| if on { "ON" } else { "OFF" };
         let quick = |text: String| Some((text.into_bytes(), 0.010));
-        if let Some((channel, what)) = channel(question) {
+        if let Some((channel, what)) = channel(question, self.channels) {
             let i = self.inputs[channel];
             let n = channel + 1;
             let (text, seconds) = match what {
@@ -371,7 +376,7 @@ impl State {
             return Some((format!("C{n}:{} {text}", what.trim_end_matches('?')).into_bytes(), seconds));
         }
         match question {
-            "*IDN?" => quick(format!("{MAKER_AND_MODEL},SDSMMFAKE00001,8.1.6.1.35R2")),
+            "*IDN?" => quick(format!("{MAKER},{},SDSMMFAKE00001,8.1.6.1.35R2", self.model)),
             "*OPC?" => quick("1".into()),
             "INR?" => {
                 let inr = std::mem::take(&mut self.inr);
@@ -403,7 +408,7 @@ impl State {
             }),
             "BWL?" => {
                 let all: Vec<String> =
-                    (0..4).map(|c| format!("C{},{}", c + 1, switch(self.inputs[c].limited))).collect();
+                    (0..self.channels).map(|c| format!("C{},{}", c + 1, switch(self.inputs[c].limited))).collect();
                 quick(format!("BWL {}", all.join(",")))
             }
             _ => None,
@@ -419,7 +424,7 @@ impl State {
             "OFF" => Some(false),
             _ => None,
         };
-        if let Some((c, what)) = channel(key) {
+        if let Some((c, what)) = channel(key, self.channels) {
             match what {
                 "TRA" => {
                     let before = self.depths();
@@ -498,7 +503,9 @@ impl State {
             "BWL" => {
                 let words: Vec<&str> = argument.split(',').collect();
                 for pair in words.chunks(2) {
-                    let c = pair[0].strip_prefix('C')?.parse::<usize>().ok().filter(|n| (1..=4).contains(n))? - 1;
+                    let c =
+                        pair[0].strip_prefix('C')?.parse::<usize>().ok().filter(|n| (1..=self.channels).contains(n))?
+                            - 1;
                     self.inputs[c].limited = switch(pair.get(1)?)?;
                 }
                 Some(0.13)
@@ -518,7 +525,7 @@ impl State {
                     ["EDGE", "SR", source, "HT", "TI", "HV", t] => (source, Some(value(t)?.clamp(80e-9, 1.5))),
                     _ => return None,
                 };
-                self.source = channel(&format!("{source}:"))?.0;
+                self.source = channel(&format!("{source}:"), self.channels)?.0;
                 self.holdoff = holdoff;
                 Some(0.03)
             }
@@ -591,15 +598,27 @@ impl State {
 }
 
 /// `C2:VDIV?` as channel 1 and `VDIV?`.
-fn channel(text: &str) -> Option<(usize, &str)> {
+/// A model of two channels knows nothing of C3 and C4: what it says then is not known.
+fn channel(text: &str, channels: usize) -> Option<(usize, &str)> {
     let (head, what) = text.split_once(':')?;
-    let n = head.strip_prefix('C')?.parse::<usize>().ok().filter(|n| (1..=4).contains(n))?;
+    let n = head.strip_prefix('C')?.parse::<usize>().ok().filter(|n| (1..=channels).contains(n))?;
     Some((n - 1, what))
 }
 
 impl FakeScope {
     pub fn new(clock: Arc<dyn Clock>) -> FakeScope {
         FakeScope { state: Arc::new(Mutex::new(State::new(clock.now()))), clock }
+    }
+
+    /// Another model of the series, by its name: one of two channels has no C3 and C4
+    /// (what it says of them is not known: here nothing). The rest is as the SDS1104X-E's.
+    pub fn model(clock: Arc<dyn Clock>, model: &str) -> FakeScope {
+        let fake = FakeScope::new(clock);
+        fake.with(|s| {
+            s.model = model.into();
+            s.channels = if model.starts_with("SDS1") && model.get(6..7) == Some("2") { 2 } else { 4 };
+        });
+        fake
     }
 
     /// Look at what it is set to, or turn its knobs.

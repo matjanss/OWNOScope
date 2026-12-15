@@ -4,6 +4,13 @@ Finished runs and items, moved here from [TODO.md](TODO.md), which explains the 
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 Runs 71 and earlier, and the older items: [docs/history/done-to-run71.md](docs/history/done-to-run71.md).
 
+## 0.6.7: the SDS1000X-E's other models (2026-12-15, asked by the user)
+- [x] The driver takes SDS1104X-E, SDS1204X-E, SDS1102X-E and SDS1202X-E (`MODELS`), with
+      the channels from the name; a two-channel one is asked nothing about C3 and C4; the depth
+      by pairs of channels taken as on the SDS1104X-E (not seen). Fake of any model
+      (`FakeScope::model`, `--mock-scpi-scope --sds1104xe --model`), tests in the driver and
+      the window. Released as 0.6.7, "for testing only"
+
 ## Runs 81 and 82: the SDS1104X-E's driver, against a fake (2026-12-14, branch `run-81`)
 Done in one run. Not tried on a real scope: that is run 83.
 Agreed with the user on 2026-12-14, from run 80's [FINDINGS.md](tools/survey/FINDINGS.md), on the

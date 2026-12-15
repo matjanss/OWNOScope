@@ -3,7 +3,7 @@
 Besides the VDS1022 on USB, the window can open a scope that is reached by SCPI
 messages: over the LAN (a raw socket, VXI-11 or HiSLIP), a serial line or USBTMC. Each
 make needs a driver in the program: the VDS1022 (USB), [another OWNO Scope with
-one](#another-computers-vds1022), the [Siglent SDS1104X-E](#siglent-sds1104x-e)
+one](#another-computers-vds1022), the [Siglent SDS1000X-E](#siglent-sds1000x-e)
 below and the program's own mock SCPI scope (for development). An instrument without a
 driver is reached and asked what it is, and the status says that it is not supported yet.
 
@@ -12,13 +12,17 @@ driver is reached and asked what it is, and the status says that it is not suppo
 Versions up to 0.6.5 had drivers for Siglent, Rigol DS1000Z and Hameg HMO scopes, written
 from the makers' programming guides. They stalled on the Siglents they were tried on, and
 were removed. New drivers are written one scope at a time, from what a real one is seen to
-do: the [Siglent SDS1104X-E](#siglent-sds1104x-e) is the first. Any other scope is asked what
+do: the [Siglent SDS1000X-E](#siglent-sds1000x-e) is the first. Any other scope is asked what
 it is, and the status says that it is not supported yet.
 
-## Siglent SDS1104X-E
+## Siglent SDS1000X-E
 
-> **Not yet tried on a real scope.** The driver is written from the recorded answers of one
-> (firmware 8.1.6.1.35R2) and tested against an imitation of it. Other firmwares are taken
+**SDS1104X-E, SDS1204X-E** (four channels), **SDS1102X-E, SDS1202X-E** (two channels).
+
+> **For testing only: not yet tried on a real scope.** The driver is written from the
+> recorded answers of an SDS1104X-E (firmware 8.1.6.1.35R2) and tested against an imitation
+> of it. Siglent's programming guide gives the other three models the same commands, so
+> they are taken too, with as many channels as their name says. Other firmwares are taken
 > too. Please [report](#reporting-a-scope-that-does-not-work) how it goes.
 
 Type its address with the port, `192.168.1.20:5025`. Only this raw socket is used so far;
@@ -26,10 +30,10 @@ VXI-11, HiSLIP and USB are not. Close other programs that talk to the scope.
 
 | | |
 | --- | --- |
-| Channels | Four, with volts/div, position, coupling (DC, AC, GND) and, behind the card's dots, the scope's own 20 MHz **Bandwidth limit** |
+| Channels | Four or two, by the model, with volts/div, position, coupling (DC, AC, GND) and, behind the card's dots, the scope's own 20 MHz **Bandwidth limit** |
 | Timebase | 5 ns to 20 s per division |
 | Trigger | Edge on any channel: level, slope, position, holdoff. Auto, Normal and Single. The program's own [software triggers](../features/triggers.md) work on what is captured |
-| Record | 5000 points across the screen, fewer at 500 ns/div and faster |
+| Record | 5000 points across the screen, fewer at 500 ns/div and faster. The memory depths of the two-channel models are taken to be as the SDS1104X-E's: not seen |
 | Not there | Other trigger types of the scope, peak detect, roll mode, gapless recording. The scrollback holds the captures, with the gaps between them |
 
 - **The probe factor is the scope's.** On connecting, the program takes over the factors set
@@ -121,7 +125,7 @@ instrument that is open nor the one chosen is asked behind its back.
 | … did not answer: wrong address, switched off, or a firewall in the way | Nothing answered within 3 s |
 | … refused the connection / is there, but takes none of HiSLIP (4880), VXI-11 or a raw socket (5025, 5555): give its port | The host is there, but nothing listens on those ports: type the address with its port or transport |
 | … is a *maker model*, which is not supported yet: the program has no driver for it | It answered, but the program cannot drive it |
-| … stopped answering … | A Siglent that hangs: [switch it off and on](#siglent-sds1104x-e) |
+| … stopped answering … | A Siglent that hangs: [switch it off and on](#siglent-sds1000x-e) |
 | Mock SCPI scope 2.000 MS/s … slow: 2.4 s per capture | Connected; over a slow network or line each capture takes this long (shown in Auto mode, where the wait is not for a trigger) |
 
 An address that failed is asked again every 1.5 s, so a scope that is switched on

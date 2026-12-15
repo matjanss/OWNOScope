@@ -21,6 +21,12 @@ New results go below, under the heading of the run.
 
 ## Your tests
 
+### 0.6.7 (2026-12-15): the SDS1204X-E, SDS1102X-E and SDS1202X-E taken too
+Only against the fake (four channels and two). With an owner of one:
+- [ ] A two-channel model: two cards, nothing asked about C3 or C4 (the log), and which depths
+      `MSIZ?` answers with one channel and with both
+- [ ] Everything of "Run 81" below on that model
+
 ### Run 81 (2026-12-14): the SDS1104X-E's driver
 Only tried against the fake. For run 83, with the scope's owner standing by (the scope may hang):
 - [ ] `--probe scpi:tcp:<address>:5025`, then the window: four channels, the probe factors are

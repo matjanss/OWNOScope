@@ -248,12 +248,17 @@ Since run 56 the same scope can be reached over the network, for development onl
   `STOP`, then each channel's preamble and block (one capture, its number checked);
   changes made on the scope are found by reading the settings again once a second. No
   roll mode, no streaming.
-- `--mock-scpi-scope --sds1104xe [--port n] [--allow-network]` serves the fake SDS1104X-E
+- `--mock-scpi-scope --sds1104xe [--port n] [--allow-network] [--model SDS1202X-E]` serves the fake SDS1104X-E
+  (or another model of the series, two channels for a name ending in 2)
   instead (see below); typing `hang` makes it stop answering, `on` switches it off and on.
 - VXI-11 addresses may name the port mapper's port: `scpi:vxi11:host:1111:inst0`
   (written only where it is not 111).
 
-### The SDS1104X-E
+### The SDS1104X-E and its sisters
+
+The driver takes the four SDS1000X-E models of `MODELS` (0.6.7, 2026-12-15), with the channels
+from the name; a two-channel one is asked nothing about C3 and C4. Only the SDS1104X-E was
+surveyed: for the other three it rests on the programming guide giving them the same commands.
 
 The first driver written from a recording (run 81). What the scope does is in
 [tools/survey/FINDINGS.md](../tools/survey/FINDINGS.md), with a table of every command the
