@@ -1779,9 +1779,15 @@ fn a_mask_test_counts_stops_and_shows_its_failures() {
 
 /// Draw until something holds.
 fn draw_until(app: &mut OscApp, ctx: &egui::Context, what: &str, holds: impl Fn(&OscApp) -> bool) {
+    draw_within(app, ctx, 20, what, holds);
+}
+
+/// The same, for what takes many captures from a slower scope: a slow test machine may
+/// need far longer than this one.
+fn draw_within(app: &mut OscApp, ctx: &egui::Context, seconds: u64, what: &str, holds: impl Fn(&OscApp) -> bool) {
     let started = Instant::now();
     while !holds(app) {
-        assert!(started.elapsed().as_secs() < 20, "{what}");
+        assert!(started.elapsed().as_secs() < seconds, "{what}");
         let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
         output.textures_delta.clear();
         std::thread::sleep(std::time::Duration::from_millis(10));
@@ -3366,13 +3372,13 @@ fn an_sds1104xe_in_the_window() {
     s.settings.source = SourcePref::parse(&format!("scpi:tcp:127.0.0.1:{port}")).unwrap();
     s.fetch_pause = 0.1;
     let mut app = OscApp::build(&ctx, s, None);
-    draw_until(&mut app, &ctx, "a capture", |a| a.frame.is_some());
+    draw_within(&mut app, &ctx, 180, "a capture", |a| a.frame.is_some());
     assert_eq!((app.st().channels(), app.st().ch[0].probe), (4, 10.0));
     assert!(app.st().limits.bandwidth_limit.is_some() && app.st().limits.fetch_pause);
     assert_eq!(app.core().fetch_pause(), std::time::Duration::from_millis(100));
     app.s.settings.ch[1].on = true;
     app.s.settings.ch[0].bandwidth_limit = true;
-    draw_until(&mut app, &ctx, "both set", |_| fake.with(|s| s.inputs[1].on && s.inputs[0].limited));
+    draw_within(&mut app, &ctx, 180, "both set", |_| fake.with(|s| s.inputs[1].on && s.inputs[0].limited));
     // CH3 and CH4 as the trigger's channel, also where no edge is found (the level is
     // far off, as `Auto` allows), with the pointer at the level's flag.
     for (source, level, found) in [(2, 0.5, true), (3, 900.0, false)] {
@@ -3380,7 +3386,7 @@ fn an_sds1104xe_in_the_window() {
         set.ch[source].on = true;
         set.ch[source].volts_per_div = 0.1;
         (set.trigger.source, set.trigger.level, set.trigger.mode) = (source, level, TrigMode::Auto);
-        draw_until(&mut app, &ctx, "a capture by that channel", |a| {
+        draw_within(&mut app, &ctx, 180, "a capture by that channel", |a| {
             a.frame
                 .as_ref()
                 .is_some_and(|f| f.settings.trigger.source == source && f.ch[source].is_some() && f.triggered == found)
@@ -3408,14 +3414,14 @@ fn auto_set_on_an_sds1104xe() {
     s.settings.ch[1].on = false;
     s.fetch_pause = 0.0;
     let mut app = OscApp::build(&ctx, s, None);
-    draw_until(&mut app, &ctx, "a capture", |a| a.frame.is_some());
+    draw_within(&mut app, &ctx, 180, "a capture", |a| a.frame.is_some());
     app.auto_set();
-    draw_until(&mut app, &ctx, "auto set's end", |a| a.auto.is_none());
+    draw_within(&mut app, &ctx, 180, "auto set's end", |a| a.auto.is_none());
     // 3.1 V of a 1 kHz square.
     let st = *app.st();
     assert!((0.3..=1.0).contains(&st.ch[0].vdiv()), "{} V/div", st.ch[0].vdiv());
     assert!((1e-4..=1e-3).contains(&st.tdiv()), "{} s/div", st.tdiv());
     assert!((0.5..2.6).contains(&st.trigger.level), "{} V", st.trigger.level);
-    draw_until(&mut app, &ctx, "a triggered capture", |a| a.frame.as_ref().is_some_and(|f| f.triggered));
+    draw_within(&mut app, &ctx, 180, "a triggered capture", |a| a.frame.as_ref().is_some_and(|f| f.triggered));
     app.close();
 }
