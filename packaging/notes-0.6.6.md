@@ -1,4 +1,4 @@
-This release has a new driver for the **Siglent SDS1104X-E**, removes the drivers of all other scopes of other makes, and has corrections and a few additions for everyone.
+This release has a new driver for the **Siglent SDS1104X-E**, removes the drivers for all other scopes of other makes than OWON, and has corrections and a few additions for everyone.
 
 ## ⚠️ Only the VDS1022 and the Siglent SDS1104X-E are supported
 
