@@ -269,7 +269,7 @@ fn print_help() {
                             modbus-rtu|modbus-ascii, --format csv|text|raw|json,
                             --setup <file.json> (5 ms/div or slower), --demo
   --capture <file.csv>      capture without the window, print the readings; takes
-                            --setup <file.json>, --autoset, --count <n>, --json,
+                            --setup <file.json>, --source <address>, --autoset, --count <n>, --json,
                             --timeout <seconds> and --demo
   --scpi [port]             remote control (SCPI over TCP, port 5025) without the
                             window; takes --demo, and --allow-network to let other

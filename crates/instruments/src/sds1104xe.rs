@@ -719,7 +719,13 @@ impl Sds1104xe {
 /// Ask, and give the value: an answer begins with what was asked (`CHDR SHORT`), and
 /// one that does not is to another question.
 fn ask(client: &mut Client, question: &str) -> Result<String> {
-    let answer = client.ask(question).map_err(error)?;
+    let mut answer = client.ask(question).map_err(error)?;
+    // A scope that had no waveform to give (`#9000000000`) was seen to send that answer
+    // once more after the next question was asked: it is nobody's answer.
+    while answer.starts_with('C') && answer.contains(":WF ") && answer.ends_with("#9000000000") {
+        log::note("a late empty waveform answer skipped");
+        answer = client.read_more().map_err(error)?;
+    }
     let head = question.split('?').next().unwrap_or(question);
     match answer.strip_prefix(head).and_then(|rest| rest.strip_prefix(' ')) {
         Some(value) => Ok(value.trim().to_string()),

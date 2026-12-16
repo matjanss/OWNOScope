@@ -27,6 +27,31 @@ Only against the fake (four channels and two). With an owner of one:
       `MSIZ?` answers with one channel and with both
 - [ ] Everything of "Run 81" below on that model
 
+### Run 83 (2026-12-16): the SDS1104X-E's driver on the real scope
+Done with the owner's scope over the internet, headless (`--capture --source scpi:tcp:<address>:5025`,
+new in this run, with `--setup` files and `--scpi-log`). CH1 on the 1 kHz calibration output, CH2 a PWM
+signal, CH3 and CH4 open. The screen was not looked at (user: assume the settings are right); level 7
+(the probe on other channels) and the long and short-pause endurance runs were skipped (user: tried
+before, no hangs at 7K).
+- [x] `--probe`, then captures of CH1 and CH2: 1.000 kHz, 3.2 to 3.6 V, 50 % duty on CH1; no hang
+- [x] Settings sent and read back (coupling, bandwidth limit, timebase, delay, hold-off, slope, level,
+      volts, offset): each is taken; the level reads back at the tip (1.6 V for 0.16 V sent)
+- [x] Normal and Single (falling and rising edge) trigger and arrive as "triggered", at 2 V/div. At
+      10 V/div (signal 0.36 div) Normal never triggered: a signal under about a division does not
+- [x] Four channels on: all four fetched, depth stays 7K, a capture takes 4 x 0.5 s (the pause)
+- [x] 5 us/div and 2 us/div gave an empty waveform (`C1:WF DAT2,#9000000000`) when the trigger could
+      not fire (10 V/div, the signal 0.36 div: Auto free-runs); at 2 V/div they work, as in the app.
+      The scope then sent the empty answer a second time, after the next question (`INR?`), and the
+      driver stopped on it: `ask` now skips such a late empty waveform answer (checked on the
+      scope; no test on the fake yet, which does not send it)
+- [x] Auto set stopping at 100 ns/div was my headless run's own doing (the user's app does it);
+      `--capture --autoset` here still stops there: not looked into
+- [ ] Untested, and not going to be (user, 2026-12-16, no added value): the settings and the delay's
+      sign on the scope's screen; level 7 (CH2 to CH4 with the probe on them; the driver assumes
+      they behave as C1); the pause between fetches measured (0.5 s kept) and 70K records; a long
+      stretch of captures; Auto and Normal with several channels apart in time; knobs turned on the
+      scope; the cable pulled; the scope switched off and on
+
 ### Run 81 (2026-12-14): the SDS1104X-E's driver
 Only tried against the fake. For run 83, with the scope's owner standing by (the scope may hang):
 - [ ] `--probe scpi:tcp:<address>:5025`, then the window: four channels, the probe factors are

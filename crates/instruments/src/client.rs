@@ -79,6 +79,20 @@ impl Client {
         })
     }
 
+    /// The next answer, without asking anything: for one that came late.
+    pub fn read_more(&mut self) -> Result<String, Fault> {
+        let timeout = self.timeout;
+        let answer = self.on_link(|link| {
+            loop {
+                let answer = link.receive(timeout)?;
+                if !answer.iter().all(u8::is_ascii_whitespace) {
+                    return Ok(answer);
+                }
+            }
+        })?;
+        Ok(String::from_utf8_lossy(&answer).trim().to_string())
+    }
+
     pub fn ask(&mut self, question: &str) -> Result<String, Fault> {
         let answer = self.ask_bytes(question, self.timeout)?;
         Ok(String::from_utf8_lossy(&answer).trim().to_string())

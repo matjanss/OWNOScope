@@ -30,6 +30,8 @@ pub struct Options {
     pub count: usize,
     pub json: bool,
     pub demo: bool,
+    /// A scope by its address, as typed in the window's source picker.
+    pub source: Option<String>,
     /// Seconds to wait for each capture.
     pub timeout: f64,
 }
@@ -44,6 +46,7 @@ impl Options {
             count: 1,
             json: false,
             demo: false,
+            source: None,
             timeout: TIMEOUT,
         };
         let mut rest = args.iter();
@@ -69,6 +72,7 @@ impl Options {
                 }
                 "--json" => o.json = true,
                 "--demo" => o.demo = true,
+                "--source" => o.source = Some(value()?.clone()),
                 other => return Err(format!("--capture does not take {other:?}")),
             }
         }
@@ -270,6 +274,10 @@ pub fn run(
 ) -> Result<String, String> {
     let mut s = from;
     s.source = if o.demo { SourcePref::Demo } else { SourcePref::Scope };
+    if let Some(wanted) = &o.source {
+        let typed = crate::devices::typed(wanted)?;
+        s.source = SourcePref::parse(&typed).ok_or_else(|| format!("{wanted}: not a source"))?;
+    }
     s.running = true;
     // A single shot would stop after the first.
     if s.trigger.mode == TrigMode::Single && o.count > 1 {
@@ -307,6 +315,26 @@ fn collect(session: &Session, s: Settings, count: usize, timeout: Duration) -> R
     // Only captures made from here on count. The first one also tells of errors.
     let first = session.seq();
     session.push(s);
+    let mut s = s;
+    // A scope that keeps its probe factors itself (the Siglent's) answers with its own:
+    // take them over, as the window does, and ask again.
+    let started = Instant::now();
+    let probes = loop {
+        session.trouble()?;
+        if let Some(f) = session.latest().filter(|f| f.seq > first) {
+            break Some(f.settings.ch.map(|c| c.probe));
+        }
+        if started.elapsed() > timeout {
+            break None;
+        }
+        std::thread::sleep(Duration::from_millis(3));
+    };
+    if let Some(probes) = probes {
+        for (ch, p) in s.ch.iter_mut().zip(probes) {
+            ch.probe = p;
+        }
+        session.push(s);
+    }
     session.next(&s, first, timeout)?.ok_or_else(|| waiting_failed(&s, 0, count))?;
     let s = session.on_scope(&s);
     let mut progress = (0, Instant::now());
