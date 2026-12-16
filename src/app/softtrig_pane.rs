@@ -159,7 +159,7 @@ impl OscApp {
         }
         if c.kind != Kind::Pattern {
             line(ui, tr("Channel"), |ui| {
-                for ch in 0..2 {
+                for ch in 0..self.s.settings.channels() {
                     let name = RichText::new(format!("CH{}", ch + 1)).color(colours.ch(ch));
                     let on = self.s.settings.ch[ch].on;
                     if ui.add_enabled(on, egui::Button::selectable(c.channel == Chan::of(ch), name)).clicked() {
@@ -228,7 +228,7 @@ impl OscApp {
                 return;
             }
             Kind::Pattern => {
-                for n in 0..2 {
+                for n in 0..st.channels() {
                     line(ui, RichText::new(format!("CH{}", n + 1)).color(colours.ch(n)), |ui| {
                         ui.selectable_value(&mut c.pattern[n], Want::Any, tr("Any"));
                         ui.selectable_value(&mut c.pattern[n], Want::High, tr("High"));
