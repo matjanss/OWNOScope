@@ -19,10 +19,10 @@ it is, and the status says that it is not supported yet.
 
 **SDS1104X-E, SDS1204X-E** (four channels), **SDS1102X-E, SDS1202X-E** (two channels).
 
-> **For testing only: not yet tried on a real scope.** The driver is written from the
-> recorded answers of an SDS1104X-E (firmware 8.1.6.1.35R2) and tested against an imitation
-> of it. Siglent's programming guide gives the other three models the same commands, so
-> they are taken too, with as many channels as their name says. Other firmwares are taken
+> **For testing only: tried on a real SDS1104X-E in short sessions, and on none of the
+> others.** The driver is written from the recorded answers of an SDS1104X-E (firmware
+> 8.1.6.1.35R2). Siglent's programming guide gives the other three models the same commands,
+> so they are taken too, with as many channels as their name says. Other firmwares are taken
 > too. Please [report](#reporting-a-scope-that-does-not-work) how it goes.
 
 Type its address with the port, `192.168.1.20:5025`. Only this raw socket is used so far;
