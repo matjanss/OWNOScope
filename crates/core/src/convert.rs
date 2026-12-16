@@ -180,18 +180,11 @@ fn sigrok(signals: &[Signal], dt: f64) -> Result<Vec<u8>, String> {
 
 /// The channels as an .oszi file, with the names they have.
 fn oszi(t: &Table, f: &Frame) -> Result<Vec<u8>, String> {
-    let mut signal =
-        signal_files::Signal { dt: f.dt, ch: Default::default(), names: Default::default(), centred: false };
+    let mut signal = signal_files::Signal { dt: f.dt, ..Default::default() };
     let mut columns = t.columns[1..].iter();
-    // The file holds two signals: the first two channels with data.
-    let mut kept = 0;
     for c in (0..MAX_CHANNELS).filter(|&c| f.ch[c].is_some()) {
-        let data = columns.next().map(|d| d.iter().map(|&v| v as f32).collect());
-        if kept < 2 {
-            signal.ch[kept] = data;
-            signal.names[kept] = f.settings.channel_label(c).to_string();
-            kept += 1;
-        }
+        signal.ch[c] = columns.next().map(|d| d.iter().map(|&v| v as f32).collect());
+        signal.names[c] = f.settings.channel_label(c).to_string();
     }
     signal_files::write_oszi(&signal)
 }
