@@ -7,6 +7,23 @@ use crate::convert::{FORMATS, Format};
 use crate::lang::{fill, tr};
 use crate::settings::MAX_CHANNELS;
 
+/// Auto ranging: what follows the signal and what the operator set.
+pub(super) struct Following {
+    pub(super) range: crate::autorange::AutoRange,
+    /// How fast the captures it goes by come.
+    pub(super) pace: crate::autorange::Pace,
+    /// The settings as last seen, to tell what the operator has changed since.
+    pub(super) ours: Option<Settings>,
+    /// When the last capture came, or one was forced to have one to look at.
+    pub(super) followed: Instant,
+}
+
+impl Default for Following {
+    fn default() -> Self {
+        Following { range: Default::default(), pace: Default::default(), ours: None, followed: Instant::now() }
+    }
+}
+
 impl OscApp {
     pub(super) fn auto_set(&mut self) {
         self.stop_sweep(tr("Sweep stopped for auto set.").into());
@@ -68,7 +85,7 @@ impl OscApp {
             return;
         }
         let now = self.s.settings;
-        let Some(was) = self.ours.replace(now) else { return };
+        let Some(was) = self.following.ours.replace(now) else { return };
         for c in 0..MAX_CHANNELS {
             let (a, b) = (was.ch[c], now.ch[c]);
             if a.volts_per_div != b.volts_per_div || a.offset_div != b.offset_div {
@@ -87,47 +104,50 @@ impl OscApp {
     pub(super) fn follow_signal(&mut self) {
         let follow = Follow { ranges: self.s.auto_range, level: self.s.auto_level };
         if self.follow_paused() || !follow.any() {
-            self.follow.rest(follow);
-            self.pace = Default::default();
+            self.following.range.rest(follow);
+            self.following.pace = Default::default();
             return;
         }
         let now = self.started.elapsed();
         let Some(f) = &self.frame else { return };
         // The level alone may take its time.
-        let slow = self.pace.frame(f, now).filter(|_| follow.ranges != [false; MAX_CHANNELS]);
+        let slow = self.following.pace.frame(f, now).filter(|_| follow.ranges != [false; MAX_CHANNELS]);
         if let Some(rate) = slow {
             self.s.auto_range = [false; MAX_CHANNELS];
-            self.pace = Default::default();
+            self.following.pace = Default::default();
             let text = tr("Auto range switched off: this scope hands over only {} captures a second, too few to \
                            follow a signal.");
             self.message = Some(fill(text, &[&format!("{rate:.1}")]));
             return;
         }
-        self.followed = Instant::now();
+        self.following.followed = Instant::now();
         // A level the user is holding stays where it is held.
         if self.drag.is_some() {
             return;
         }
-        let next = self.follow.frame(f, &self.s.settings, follow, now);
+        let next = self.following.range.frame(f, &self.s.settings, follow, now);
         // Why each change was made, for finding faults.
         let log = std::env::var_os("OWNOSCOPE_AUTORANGE_LOG").is_some();
-        for note in self.follow.take_notes() {
+        for note in self.following.range.take_notes() {
             if log {
                 eprintln!("{note}");
             }
         }
         if let Some(s) = next {
             self.s.settings = s;
-            self.ours = Some(s);
+            self.following.ours = Some(s);
         }
     }
 
     /// In Normal mode a level beside the signal brings no captures to see that in:
     /// force one now and then.
     pub(super) fn force_for_level(&mut self) {
-        if self.s.auto_level && !self.follow_paused() && self.can_force() && self.followed.elapsed().as_secs_f64() > 2.0
+        if self.s.auto_level
+            && !self.follow_paused()
+            && self.can_force()
+            && self.following.followed.elapsed().as_secs_f64() > 2.0
         {
-            self.followed = Instant::now();
+            self.following.followed = Instant::now();
             self.force_trigger();
         }
     }

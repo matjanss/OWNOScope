@@ -103,7 +103,7 @@ impl OscApp {
                 p.fit();
             }
         }
-        if let Some(ours) = &mut self.ours {
+        if let Some(ours) = &mut self.following.ours {
             on(ours);
         }
     }

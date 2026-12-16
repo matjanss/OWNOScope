@@ -610,6 +610,7 @@ pub struct ScreenshotJob {
 
 pub struct OscApp {
     s: Saved,
+    following: actions::Following,
     prefs: theme::State,
     past: timeline_bar::State,
     spectrum_state: spectrum_cache::State,
@@ -703,15 +704,8 @@ pub struct OscApp {
     /// What to return to from each area zoomed into.
     zoom_back: Vec<views::Zoomed>,
     show_search: bool,
-    follow: crate::autorange::AutoRange,
-    /// How fast the captures it goes by come.
-    pace: crate::autorange::Pace,
-    /// The settings as last seen, to tell what the operator has changed since.
-    ours: Option<Settings>,
     /// The remote control port as asked for, and how opening it went.
     server: Option<(remote::RemoteSetup, Result<crate::server::Server, String>)>,
-    /// When the last capture came, or one was forced to have one to look at.
-    followed: Instant,
     found: search_window::Found,
     show_logger: bool,
     show_declog: bool,
@@ -965,6 +959,7 @@ impl OscApp {
         });
         OscApp {
             s,
+            following: Default::default(),
             prefs: Default::default(),
             past: Default::default(),
             spectrum_state: Default::default(),
@@ -1027,11 +1022,7 @@ impl OscApp {
             opened: None,
             zoom_back: Vec::new(),
             show_search: false,
-            follow: Default::default(),
-            pace: Default::default(),
-            ours: None,
             server: None,
-            followed: Instant::now(),
             found: Default::default(),
             show_logger: false,
             show_declog: false,
@@ -1408,7 +1399,7 @@ impl OscApp {
         self.sync_demo_scene();
         // The demo scene's own settings are not the operator's.
         if self.s.settings != before {
-            self.ours = Some(self.s.settings);
+            self.following.ours = Some(self.s.settings);
         }
         self.handle_keys(&ctx);
         self.check_auto_set();
