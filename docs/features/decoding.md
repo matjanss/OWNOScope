@@ -223,8 +223,7 @@ head on this scope.
 
 ## Quadrature encoder
 
-The two lines of a rotary or linear encoder. Choose the channel of **Line A**; B is on
-the other. Every edge of either line is one count, four to a period, and going forward
+The two lines of a rotary or linear encoder. Choose the channels of **Line A** and **Line B**. Every edge of either line is one count, four to a period, and going forward
 means that A changes before B. A box covers each stretch in one direction, with its
 counts and its speed in counts a second. The status line gives the count of what is on
 screen (forward less back), the last direction and speed and, with **Pulses per turn**
@@ -234,7 +233,7 @@ choose a faster timebase.
 
 ## PS/2
 
-A keyboard or mouse and its computer. Choose the **Clock** channel; data is on the other.
+A keyboard or mouse and its computer. Choose the **Clock** and **Data** channels.
 Each byte is shown with its parity checked. Bytes from the device are named as keys of
 scan code set 2 ("A down", "Up up") and as the usual answers; bytes from the computer
 (it first holds the clock low) are marked **host** and named as commands. A mouse's
@@ -260,10 +259,10 @@ can tell **who sent what**:
 
 1. Put a resistor of a few hundred ohms, or two diodes against each other, in the line
    between the two sides.
-2. Connect CH1 to one side and CH2 to the other.
+2. Connect one channel to one side and another to the other (**First end**, **Second end**).
 3. Choose **One wire** among the UART channels, or **Both ends** for K-line.
 
-The side that pulls the line low goes lower than the other. The threshold under CH1
+The side that pulls the line low goes lower than the other. The threshold under the first end’s channel
 says when the line counts as low; it must lie above the level of the side that does not
 send. Stretches that neither side holds clearly lower are counted and left out.
 
