@@ -222,6 +222,13 @@ what the recording shows; a "not seen" rests on the guide alone, and run 83 is t
 
 The survey never sent two settings in one message, and the driver does not either.
 
+## 70K records (run 84, 2026-12-16)
+The driver on the real scope, one connection for each series, 1 ms/div, C1's 1 kHz square.
+Three setups: C1 and C2 (`MSIZ 70K`), C1 alone (`140K`, every other point) and all four
+(`70K`). Each: one capture, 10 with 2 s between fetches, 30 with 0.5 s. **Every capture came,
+70000 points a channel at 5 MS/s, none with a missed answer** (240 fetches at 0.5 s among
+them). Not tried: other time bases at 70K, a series of many minutes, a pause under 0.5 s.
+
 ## Still open
 - Level 7: CH2, CH3, CH4 with the probe on them (the owner moves it).
 - Why series of fetches hang the scope; whether one socket for everything avoids it.
