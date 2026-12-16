@@ -267,7 +267,7 @@ impl Condition {
     }
 
     /// The condition in words.
-    pub fn text(&self, units: [&str; 2]) -> String {
+    pub fn text(&self, units: [&str; MAX_CHANNELS]) -> String {
         let unit = units[self.channel.index()];
         let ch = format!("CH{}", self.channel.index() + 1);
         let (low, high) = (self.low.min(self.high), self.low.max(self.high));
@@ -309,7 +309,7 @@ impl Condition {
                 format!("{} {what} {:02X}{way}", protocol.label(), self.value)
             }
             Kind::Pattern => {
-                let parts: Vec<String> = (0..2)
+                let parts: Vec<String> = (0..MAX_CHANNELS)
                     .filter_map(|c| {
                         let side = match self.pattern[c] {
                             Want::Any => return None,
@@ -712,7 +712,7 @@ pub fn find(f: &Frame, c: &Condition, from: f64, to: f64) -> Option<Vec<Span>> {
             timeouts(&high, c.quiet, samples, f.rolling).into_iter().map(|(a, b)| (t(a), t(b))).collect()
         }
         Kind::Pattern => {
-            let asked: Vec<usize> = (0..2).filter(|&n| c.pattern[n] != Want::Any).collect();
+            let asked: Vec<usize> = (0..MAX_CHANNELS).filter(|&n| c.pattern[n] != Want::Any).collect();
             let first = f.ch[*asked.first()?].as_ref()?;
             let r = f.range(from, to, first.len());
             let t = |i: usize| f.t0 + (r.start + i) as f64 * f.dt;
@@ -878,6 +878,10 @@ mod tests {
 
     #[test]
     fn a_pattern_fires_when_both_channels_come_to_it() {
+        // Any channel can be chosen, and is named, without a list running out.
+        let pattern = [Want::Any, Want::Any, Want::High, Want::Low];
+        let third = Condition { kind: Kind::Pattern, channel: Chan::of(2), pattern, ..Condition::default() };
+        assert_eq!(third.text(["V"; MAX_CHANNELS]), "CH3 above 1.500 V and CH4 below 1.500 V");
         let c = Condition { kind: Kind::Pattern, ..Condition::default() };
         // Both high from 200 to 300, and from 500 to 900.
         let a = signal(0.0, &[(100, 300, 3.3), (500, 900, 3.3)]);
@@ -947,7 +951,7 @@ mod tests {
         // A field the protocol has not falls back to the one it has.
         c.field = Field::Identifier;
         assert_eq!(c.field_in_use(), Field::Data);
-        assert_eq!(c.text(["V"; 2]), "UART data byte 43");
+        assert_eq!(c.text(["V"; MAX_CHANNELS]), "UART data byte 43");
         c.decoding.protocol = Protocol::I2c;
         assert_eq!(c.field_in_use(), Field::Address);
         // Nothing to decode.

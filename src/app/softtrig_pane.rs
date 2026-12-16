@@ -326,7 +326,7 @@ impl OscApp {
             ui_kit::pick_hints(ui, "soft_kind", 180.0, &mut self.s.soft.kind, &Kind::ALL, name, hint);
         });
         self.soft_rows(ui);
-        let units = [self.s.settings.ch[0].unit(), self.s.settings.ch[1].unit()];
+        let units = std::array::from_fn(|c| self.s.settings.ch[c].unit());
         ui.label(RichText::new(self.soft_condition().text(units)).semibold());
         let c = &self.s.soft;
         let timed = c.kind == Kind::Timeout || (c.kind == Kind::Pattern && c.lasts != Lasts::Any);

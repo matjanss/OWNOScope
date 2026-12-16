@@ -158,7 +158,7 @@ impl Job<'_> {
         let used = d.channels();
         for run in runs {
             let s = run.made.settings;
-            if (0..2).any(|c| used[c] && !s.ch[c].on) {
+            if (0..MAX_CHANNELS).any(|c| used[c] && !s.ch[c].on) {
                 self.advance(run.len)?;
                 continue;
             }
