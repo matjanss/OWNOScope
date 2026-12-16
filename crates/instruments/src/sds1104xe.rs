@@ -86,6 +86,9 @@ const TIMEOUT: Duration = Duration::from_secs(5);
 const FETCH_TIMEOUT: Duration = Duration::from_secs(10);
 /// Between two looks for a new capture, as the survey did.
 const ASK_EVERY: Duration = Duration::from_millis(50);
+/// Between two looks at whether a knob was turned on the scope. It takes three questions
+/// a channel and two more, which after every capture would be most of its time.
+const CHECK_EVERY: Duration = Duration::from_secs(1);
 /// Between the end of one fetch and the next. The real limit is to be measured (TODO.md,
 /// run 83).
 pub const PAUSE: Duration = Duration::from_millis(500);
@@ -282,6 +285,8 @@ struct Sds1104xe {
     /// When the last fetch ended, and when a new capture was last asked after.
     fetched: Option<Instant>,
     asked: Option<Instant>,
+    /// When the scope's knobs were last looked at.
+    checked: Option<Instant>,
     /// When an answer was last lost.
     stumbled: Option<Instant>,
 }
@@ -349,6 +354,7 @@ impl Sds1104xe {
             pause: PAUSE,
             fetched: None,
             asked: None,
+            checked: None,
             stumbled: None,
         })
     }
@@ -679,7 +685,9 @@ impl Sds1104xe {
             }
             raw[c] = Some(data.iter().map(|&b| i16::from(b as i8)).collect());
         }
-        if self.knob_turned()? {
+        // A single shot is looked at once, so it is checked whenever it comes.
+        let due = self.armed || self.checked.is_none_or(|t| self.clock.since(t) >= CHECK_EVERY);
+        if due && self.knob_turned()? {
             return Ok(None);
         }
         let s = &self.state;
@@ -711,6 +719,7 @@ impl Sds1104xe {
     /// Whether somebody changed, on the scope itself, what the samples are reckoned with.
     /// Then everything is read again, for `refresh`.
     fn knob_turned(&mut self) -> Result<bool> {
+        self.checked = Some(self.clock.now());
         let mut same = true;
         for c in 0..self.channels {
             let i = self.state.inputs[c];
