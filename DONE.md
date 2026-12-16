@@ -4,6 +4,29 @@ Finished runs and items, moved here from [TODO.md](TODO.md), which explains the 
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 Runs 71 and earlier, and the older items: [docs/history/done-to-run71.md](docs/history/done-to-run71.md).
 
+## Cleanup after the structure settles (code review of 2026-12-14; finished 2026-12-16)
+No change in what the program does. Branches `cleanup/*`; the last part is
+`cleanup/state-split`, a commit per step.
+- [x] Poison-safe locks: `Mutex::locked()` (`crates/instruments/src/lock.rs`) in place of 260
+      `lock().unwrap()`. Clippy finds only 24 other production `unwrap()`s (test servers,
+      invariants): the `unwrap_used` lint was left off as noise
+- [x] `main()` split: `run_command`, `window_options`, `print_help`, `run_window`
+- [x] `spectrum_plot`: the axis maths in `Axes` (`src/app/spectrum_axes.rs`, with tests);
+      `Core::send` takes a family's command as it is
+- [x] `OscApp`: each feature's state in a struct in that feature's file, the windows' open
+      flags in `Open`; two doc comments back on their fields. `Saved` stays flat (user,
+      2026-12-16): nesting it changes the form of settings and setup files
+- [x] The long `*_body` functions split by section (bode, charge, declog, eye, jitter,
+      logger, mask, power, scrollback, search); the others were under 90 lines already
+- [x] `engine.rs`: feeding the stores, frames, recording and tests in files under `engine/`
+- [x] Number formatting and test signals: looked, no doubles
+- [x] Archive: DONE.md keeps runs 72 on, the rest is in `docs/history/`
+
+Checked by the tests and by comparing every text and shape that each window and popup
+draws for one fixed capture, before and after: the same but for the log's timestamp. That
+covers the windows as they open; with data in them (logger rows, a decoded log, search
+matches, Bode points) the moved code was not compared. Not tried on the scope.
+
 ## Run 86, second part: CH3 and CH4 beyond the core (2026-12-16, branch `run-86`)
 Agreed with the user before it: everything left on the list; math, XY and Bode each have a
 pair of channels of their own; hold 3 or 4 with ↑↓ for volts/div. Tried with the tests,

@@ -1534,6 +1534,4 @@ fn add_readings(stats: &mut [Stats; Metric::ALL.len()], m: &measure::ChanMeas, t
 }
 
 #[cfg(test)]
-mod shape_dump;
-#[cfg(test)]
 mod tests;
