@@ -15,7 +15,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use crate::clock::Clock;
-use crate::link::{Fault, MessageLink};
+use crate::link::{Fault, MessageLink, log};
 use crate::scope::Identity;
 use crate::transport::Address;
 
@@ -79,6 +79,7 @@ impl Client {
     /// Close the connection, if it still is there, and open a new one.
     pub fn reconnect(&mut self) -> Result<(), Fault> {
         self.link = None;
+        log::note("opening the connection again");
         self.clock.sleep(PAUSE);
         let mut link = (self.open)().map_err(Fault::Lost)?;
         // Answers to what was asked over the old one may come over this one (VXI-11).

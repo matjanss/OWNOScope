@@ -27,7 +27,7 @@ pub trait Link: Send {
 pub enum Fault {
     /// Nothing came in time; the connection may still be good.
     Timeout,
-    /// The connection is gone (closed, reset, unplugged); `reconnect` may bring it back.
+    /// The connection is gone (closed, reset, unplugged); opening it anew may bring it back.
     Lost(String),
     /// Anything else: refused, an answer that makes no sense, an error the device reported.
     Failed(String),
@@ -62,16 +62,6 @@ pub trait MessageLink: Send {
     fn clear(&mut self) -> Result<(), Fault> {
         Ok(())
     }
-    /// Make the connection fit for use after an answer did not come: drop it if it
-    /// still comes, as far as the transport can. The message it was for is not sent
-    /// again.
-    fn recover(&mut self) -> Result<(), Fault> {
-        self.clear()
-    }
-    /// Open the connection again after it was lost.
-    fn reconnect(&mut self) -> Result<(), Fault> {
-        Err(Fault::Failed("this connection cannot be opened again".into()))
-    }
     /// The status byte without a message (`*STB?` asked aside), where the transport
     /// has a way: VXI-11, HiSLIP, USB488.
     fn status_byte(&mut self) -> Result<u8, Fault> {
@@ -90,12 +80,6 @@ impl<L: MessageLink + ?Sized> MessageLink for Box<L> {
     }
     fn clear(&mut self) -> Result<(), Fault> {
         (**self).clear()
-    }
-    fn recover(&mut self) -> Result<(), Fault> {
-        (**self).recover()
-    }
-    fn reconnect(&mut self) -> Result<(), Fault> {
-        (**self).reconnect()
     }
     fn status_byte(&mut self) -> Result<u8, Fault> {
         (**self).status_byte()

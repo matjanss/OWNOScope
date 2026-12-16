@@ -148,14 +148,6 @@ impl MessageLink for Logged {
     fn clear(&mut self) -> Result<(), Fault> {
         self.link.clear().inspect_err(|f| self.wrong("clear", f))
     }
-    fn recover(&mut self) -> Result<(), Fault> {
-        note("an answer did not come: dropping it if it still does");
-        self.link.recover().inspect_err(|f| self.wrong("recover", f))
-    }
-    fn reconnect(&mut self) -> Result<(), Fault> {
-        note("opening the connection again");
-        self.link.reconnect().inspect_err(|f| self.wrong("reconnect", f))
-    }
     fn status_byte(&mut self) -> Result<u8, Fault> {
         self.link.status_byte()
     }

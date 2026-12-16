@@ -157,7 +157,7 @@ impl State {
             } else if command == "*STB?" {
                 self.status_byte.to_string().into_bytes()
             } else if command.eq_ignore_ascii_case(":WAV:DATA?") {
-                crate::scpi::make_block(&self.block)
+                crate::client::make_block(&self.block)
             } else if let Some(q) = command.strip_suffix('?') {
                 let v = self.settings.iter().rev().find(|(k, _)| k == q).map_or("0", |(_, v)| v);
                 v.as_bytes().to_vec()

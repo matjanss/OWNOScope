@@ -301,9 +301,6 @@ impl Capabilities {
     }
 }
 
-/// Opens the instrument again after it was lost.
-pub type Reopen<B> = Box<dyn FnMut() -> Result<B, String> + Send>;
-
 /// A USBTMC instrument as a `MessageLink`.
 pub struct UsbtmcLink<B: Bus> {
     bus: B,
@@ -315,23 +312,15 @@ pub struct UsbtmcLink<B: Bus> {
     tag: u8,
     /// The last tag of READ_STATUS_BYTE (2 to 127).
     status_tag: u8,
-    reopen: Option<Reopen<B>>,
 }
 
 impl<B: Bus> UsbtmcLink<B> {
     /// Start talking to a claimed interface; `name` is its connection string.
     pub fn new(bus: B, clock: Arc<dyn Clock>, name: String) -> UsbtmcLink<B> {
         let endpoints = bus.endpoints();
-        let mut link =
-            UsbtmcLink { bus, clock, name, endpoints, capabilities: None, tag: 0, status_tag: 1, reopen: None };
+        let mut link = UsbtmcLink { bus, clock, name, endpoints, capabilities: None, tag: 0, status_tag: 1 };
         link.capabilities = link.ask_capabilities();
         link
-    }
-
-    /// How to open it again when it is lost (unplugged and plugged in again).
-    pub fn reopen_with(mut self, reopen: Reopen<B>) -> Self {
-        self.reopen = Some(reopen);
-        self
     }
 
     pub fn capabilities(&self) -> Option<Capabilities> {
@@ -579,19 +568,6 @@ impl<B: Bus> MessageLink for UsbtmcLink<B> {
         if done { Ok(()) } else { Err(Fault::Failed("USBTMC: device clear did not finish".into())) }
     }
 
-    fn reconnect(&mut self) -> Result<(), Fault> {
-        let Some(reopen) = self.reopen.as_mut() else {
-            return Err(Fault::Failed("this connection cannot be opened again".into()));
-        };
-        let bus = reopen().map_err(Fault::Lost)?;
-        // The old interface is released as it is dropped.
-        self.bus = bus;
-        self.endpoints = self.bus.endpoints();
-        self.tag = 0;
-        self.capabilities = self.ask_capabilities();
-        Ok(())
-    }
-
     fn status_byte(&mut self) -> Result<u8, Fault> {
         UsbtmcLink::status_byte(self)
     }
@@ -614,13 +590,17 @@ impl<B: Bus> MessageLink for UsbtmcLink<B> {
 mod tests {
     use super::fake::FakeTmc;
     use super::*;
+    use crate::client::{self, Client};
     use crate::clock;
-    use crate::scpi::Scpi;
 
     const WAIT: Duration = Duration::from_secs(2);
 
     fn link(fake: &FakeTmc) -> UsbtmcLink<FakeTmc> {
         UsbtmcLink::new(fake.clone(), clock::Stepping::new(0.0), "scpi:usbtmc:1234:5678".into())
+    }
+
+    fn client(open: client::Open) -> Client {
+        Client::new(open, clock::Stepping::new(0.0), WAIT).unwrap()
     }
 
     #[test]
@@ -662,30 +642,31 @@ mod tests {
     #[test]
     fn a_query_goes_out_and_its_answer_comes_back() {
         let fake = FakeTmc::new();
-        let mut scpi = Scpi::new(link(&fake), clock::Stepping::new(0.0));
-        let id = scpi.identify().unwrap();
-        assert_eq!((id.maker.as_str(), id.model.as_str()), ("FAKE", "TMC1"));
-        scpi.write(":CHAN1:SCAL 0.5").unwrap();
-        assert_eq!(scpi.query(":CHAN1:SCAL?").unwrap(), "0.5");
-        assert_eq!(fake.received(), ["*IDN?", ":CHAN1:SCAL 0.5", ":CHAN1:SCAL?"]);
-        let caps = scpi.link().capabilities().unwrap();
+        let first = link(&fake);
+        let caps = first.capabilities().unwrap();
         assert_eq!((caps.version, caps.usb488, caps.scpi), (0x0100, 0x0100, true));
-        assert!(scpi.link().describe().contains("USB488"));
+        let mut c = client(client::once(Box::new(first)));
+        assert!(c.describe().contains("USB488"));
+        let id = c.identify().unwrap();
+        assert_eq!((id.maker.as_str(), id.model.as_str()), ("FAKE", "TMC1"));
+        c.send(":CHAN1:SCAL 0.5").unwrap();
+        assert_eq!(c.ask(":CHAN1:SCAL?").unwrap(), "0.5");
+        assert_eq!(fake.received(), ["*IDN?", ":CHAN1:SCAL 0.5", ":CHAN1:SCAL?"]);
     }
 
     #[test]
     fn long_answers_come_in_pieces_and_long_messages_go_in_pieces() {
         for packet in [64, 512] {
             let fake = FakeTmc::new().with_packet(packet).with_most_per_answer(1000);
-            let mut scpi = Scpi::new(link(&fake), clock::Stepping::new(0.0));
+            let mut c = client(client::once(Box::new(link(&fake))));
             // Line feeds inside a block do not end it; sizes on and off packet ends.
             for n in [0, 1, 51, 52, 500, 1000, 4096, 100_000] {
                 let bytes: Vec<u8> = (0..n).map(|i| (i % 251) as u8 ^ 0x0A).collect();
                 fake.set_block(&bytes);
-                assert_eq!(scpi.query_block(":WAV:DATA?").unwrap(), bytes, "{n} bytes, {packet}-byte packets");
+                assert_eq!(c.ask_block(":WAV:DATA?", WAIT).unwrap().1, bytes, "{n} bytes, {packet}-byte packets");
             }
             let long = format!(":DATA {}", "x".repeat(3 * MOST_OUT + 5));
-            scpi.write(&long).unwrap();
+            c.send(&long).unwrap();
             assert_eq!(fake.received().last().unwrap(), &long);
         }
     }
@@ -747,11 +728,11 @@ mod tests {
         for interrupt in [false, true] {
             let fake = FakeTmc::new().with_interrupt(interrupt);
             fake.set_status_byte(0x50);
-            let mut scpi = Scpi::new(link(&fake), clock::Stepping::new(0.0));
-            assert_eq!(scpi.status_byte().unwrap(), 0x50, "interrupt endpoint {interrupt}");
+            let mut l = link(&fake);
+            assert_eq!(l.status_byte().unwrap(), 0x50, "interrupt endpoint {interrupt}");
             let tags: Vec<u16> = fake.requests().iter().filter(|r| r.0 == READ_STATUS_BYTE).map(|r| r.1).collect();
             assert_eq!(tags, [2]);
-            assert_eq!(scpi.status_byte().unwrap(), 0x50);
+            assert_eq!(l.status_byte().unwrap(), 0x50);
         }
     }
 
@@ -764,30 +745,19 @@ mod tests {
     }
 
     #[test]
-    fn the_client_opens_an_unplugged_instrument_again_and_asks_once_more() {
-        let fake = FakeTmc::new();
-        let again = fake.clone();
-        let link = link(&fake).reopen_with(Box::new(move || {
-            again.plug_in();
-            Ok(again.clone())
-        }));
-        let mut scpi = Scpi::new(link, clock::Stepping::new(0.0));
-        fake.unplug();
-        assert_eq!(scpi.query("*IDN?").unwrap(), "FAKE,TMC1,0001,1.0");
-    }
-
-    #[test]
     fn an_unplugged_instrument_is_lost_and_opened_again() {
         let fake = FakeTmc::new();
         let again = fake.clone();
-        let mut link = link(&fake).reopen_with(Box::new(move || {
-            again.plug_in();
-            Ok(again.clone())
-        }));
+        let mut first = true;
+        let open: client::Open = Box::new(move || {
+            if !std::mem::take(&mut first) {
+                again.plug_in();
+            }
+            Ok(Box::new(link(&again)))
+        });
+        let mut c = client(open);
         fake.unplug();
-        assert!(matches!(link.send(b"*IDN?", WAIT), Err(Fault::Lost(_))));
-        link.reconnect().unwrap();
-        link.send(b"*IDN?", WAIT).unwrap();
-        assert_eq!(link.receive(WAIT).unwrap(), b"FAKE,TMC1,0001,1.0");
+        assert!(matches!(c.send("*IDN?"), Err(Fault::Lost(_))));
+        assert_eq!(c.again_if_lost(|c| c.ask("*IDN?")).unwrap(), "FAKE,TMC1,0001,1.0");
     }
 }
