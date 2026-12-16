@@ -4,6 +4,7 @@
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::decode::{self, Threshold};
+use crate::settings::MAX_CHANNELS;
 
 /// Longest expression, in bytes.
 pub const BYTES: usize = 80;
@@ -44,8 +45,8 @@ impl Formula {
     }
 
     /// The channels the expression reads; none where it cannot be understood.
-    pub fn sources(&self) -> [bool; 2] {
-        let mut used = [false; 2];
+    pub fn sources(&self) -> [bool; MAX_CHANNELS] {
+        let mut used = [false; MAX_CHANNELS];
         if let Ok(e) = parse(self.text()) {
             e.channels(&mut used);
         }
@@ -145,7 +146,7 @@ pub enum Expr {
 }
 
 impl Expr {
-    fn channels(&self, used: &mut [bool; 2]) {
+    fn channels(&self, used: &mut [bool; MAX_CHANNELS]) {
         match self {
             Expr::Channel(c) => used[*c] = true,
             Expr::Negate(a) | Expr::Not(a) => a.channels(used),
@@ -314,6 +315,8 @@ impl Parser {
             Token::Word(w) => match w.as_str() {
                 "ch1" => Ok(Expr::Channel(0)),
                 "ch2" => Ok(Expr::Channel(1)),
+                "ch3" => Ok(Expr::Channel(2)),
+                "ch4" => Ok(Expr::Channel(3)),
                 "t" => Ok(Expr::Time),
                 "pi" => Ok(Expr::Number(std::f64::consts::PI)),
                 name => {
@@ -421,11 +424,11 @@ impl Value {
 
 /// The channels as an expression sees them.
 pub struct Inputs<'a> {
-    pub ch: [Option<&'a [f32]>; 2],
+    pub ch: [Option<&'a [f32]>; MAX_CHANNELS],
     /// "V" or "A".
-    pub units: [&'static str; 2],
+    pub units: [&'static str; MAX_CHANNELS],
     /// Smallest swing of each channel that counts as a signal.
-    pub min_swing: [f64; 2],
+    pub min_swing: [f64; MAX_CHANNELS],
     pub t0: f64,
     pub dt: f64,
 }
@@ -620,13 +623,15 @@ fn combine(op: Op, a: Value, b: Value) -> Value {
 
 /// Work out an expression over the channels.
 pub fn evaluate(e: &Expr, input: &Inputs) -> Result<Wave, String> {
-    let mut used = [false; 2];
+    let mut used = [false; MAX_CHANNELS];
     e.channels(&mut used);
     // Without a channel the length is that of whichever there is.
-    let lengths = (0..2).filter(|&c| used[c] || used == [false; 2]).filter_map(|c| input.ch[c].map(<[f32]>::len));
+    let lengths = (0..MAX_CHANNELS)
+        .filter(|&c| used[c] || used == [false; MAX_CHANNELS])
+        .filter_map(|c| input.ch[c].map(<[f32]>::len));
     let n = lengths.min().unwrap_or(0);
     if n == 0 {
-        let off = (0..2).find(|&c| used[c] && input.ch[c].is_none());
+        let off = (0..MAX_CHANNELS).find(|&c| used[c] && input.ch[c].is_none());
         return Err(off.map_or("no samples".into(), |c| format!("CH{} is off", c + 1)));
     }
     let v = e.value(input, n)?.spread(n);
@@ -639,7 +644,8 @@ mod tests {
     use super::*;
 
     fn run(text: &str, a: &[f32], b: &[f32]) -> Result<Wave, String> {
-        let input = Inputs { ch: [Some(a), Some(b)], units: ["V", "A"], min_swing: [0.3, 0.3], t0: -1.0, dt: 0.5 };
+        let ch = [Some(a), Some(b), None, None];
+        let input = Inputs { ch, units: ["V", "A", "V", "V"], min_swing: [0.3; 4], t0: -1.0, dt: 0.5 };
         evaluate(&parse(text)?, &input)
     }
 
@@ -710,7 +716,7 @@ mod tests {
         for (text, part) in [
             ("", "type"),
             ("ch1 +", "missing"),
-            ("ch3", "not known"),
+            ("ch5", "not known"),
             ("(ch1", "\")\""),
             ("ch1 ch2", "out of place"),
             ("ch1 $ 2", "not understood"),
@@ -723,9 +729,12 @@ mod tests {
         }
         assert!(parse(&"(".repeat(80)).is_err());
         assert!(parse(&"-".repeat(80)).is_err());
-        let input = Inputs { ch: [Some(&[1.0]), None], units: ["V", "V"], min_swing: [0.1; 2], t0: 0.0, dt: 1.0 };
+        let ch = [Some(&[1.0f32][..]), None, Some(&[2.0]), None];
+        let input = Inputs { ch, units: ["V"; 4], min_swing: [0.1; 4], t0: 0.0, dt: 1.0 };
         assert_eq!(evaluate(&parse("ch1 + ch2").unwrap(), &input).err().unwrap(), "CH2 is off");
         assert_eq!(evaluate(&parse("ch1").unwrap(), &input).unwrap().data, [1.0]);
+        assert_eq!(evaluate(&parse("ch3 - ch1").unwrap(), &input).unwrap().data, [1.0]);
+        assert_eq!(evaluate(&parse("ch4").unwrap(), &input).err().unwrap(), "CH4 is off");
     }
 
     #[test]
@@ -734,9 +743,9 @@ mod tests {
         f.per_div = 0.5;
         let text = serde_json::to_string(&f).unwrap();
         assert_eq!(serde_json::from_str::<Formula>(&text).unwrap(), f);
-        assert_eq!(f.sources(), [false, true]);
-        assert_eq!(Formula::new("ch1 xor ch2").sources(), [true, true]);
-        assert_eq!(Formula::new("nonsense").sources(), [false, false]);
+        assert_eq!(f.sources(), [false, true, false, false]);
+        assert_eq!(Formula::new("ch1 xor ch3").sources(), [true, false, true, false]);
+        assert_eq!(Formula::new("nonsense").sources(), [false; 4]);
         assert_eq!(Formula::new(&"1".repeat(200)).text().len(), BYTES);
     }
 }

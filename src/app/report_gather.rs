@@ -118,7 +118,7 @@ impl OscApp {
 
         let math = match self.s.math {
             MathOp::Formula(f) => f.text().to_string(),
-            m => math_label(m).to_string(),
+            m => math_label(m),
         };
         let mut setup = vec![
             row(["Setting", "Value"]),

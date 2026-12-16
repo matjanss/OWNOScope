@@ -230,7 +230,7 @@ fn every_view_and_panel_draws() {
         statistics: true,
         persist: Persist::Recent,
         metrics: Metric::ALL.to_vec(),
-        math: MathOp::Div,
+        math: MathOp::Div(Default::default()),
         cursor_mode: CursorMode::Time,
         ..Saved::default()
     };
@@ -246,7 +246,7 @@ fn every_view_and_panel_draws() {
         assert!(!app.decoded_uart()[0].1.as_ref().unwrap().characters.is_empty());
     }
     // Voltage cursors on the math trace, and with the math trace switched off.
-    for math in [MathOp::Mul, MathOp::Off] {
+    for math in [MathOp::Mul(Default::default()), MathOp::Off] {
         let s = Saved { math, cursor_mode: CursorMode::Volts, cursor_ch: MATH_CURSOR, statistics: true, ..s.clone() };
         let app = draw(s, [1360.0, 820.0]);
         assert_eq!(app.analysis.math.is_some(), math != MathOp::Off);
@@ -382,7 +382,7 @@ fn a_formula_draws_and_is_measured() {
 
 #[test]
 fn the_report_holds_settings_readings_and_mask_counts() {
-    let s = Saved { statistics: true, math: MathOp::Sub, ..Saved::default() };
+    let s = Saved { statistics: true, math: MathOp::Sub(Default::default()), ..Saved::default() };
     let app = draw(s, [1360.0, 820.0]);
     {
         // Counts as a test would leave them.
@@ -1085,12 +1085,18 @@ fn a_channel_the_scope_has_not_got_stays_chosen() {
 
 #[test]
 fn the_spectrum_can_be_of_the_math_trace() {
-    let mut s = Saved { fft: true, fft_source: MATH_CURSOR, math: MathOp::Mul, fft_quality: true, ..Saved::default() };
+    let mut s = Saved {
+        fft: true,
+        fft_source: MATH_CURSOR,
+        math: MathOp::Mul(Default::default()),
+        fft_quality: true,
+        ..Saved::default()
+    };
     let app = draw(s.clone(), [1360.0, 820.0]);
     let (spec, unit) = app.spectrum().expect("a spectrum of CH1 × CH2");
     assert_eq!(unit, "V²");
     assert!(spec.peak().is_some());
-    assert_eq!(app.held_source, (MATH_CURSOR, Some(MathOp::Mul)));
+    assert_eq!(app.held_source, (MATH_CURSOR, Some(MathOp::Mul(Default::default()))));
     // A computed trace has no converter, so no bits of it are claimed.
     let text = app.quality_text().expect("quality readings");
     assert!(!text.contains("ENOB") && !text.contains("of range"), "{text}");
@@ -1102,7 +1108,7 @@ fn the_spectrum_can_be_of_the_math_trace() {
 #[test]
 fn current_display_draws_and_measures_in_amps() {
     let mut s = Saved {
-        math: MathOp::Mul,
+        math: MathOp::Mul(Default::default()),
         cursor_mode: CursorMode::Volts,
         cursor_ch: 1,
         fft: true,
@@ -1325,7 +1331,7 @@ fn readings_and_spectrum_can_be_limited_to_the_cursors() {
 
 #[test]
 fn the_trend_of_any_reading_collects_with_its_times_and_draws() {
-    let s = Saved { math: MathOp::Add, ..Saved::default() };
+    let s = Saved { math: MathOp::Add(Default::default()), ..Saved::default() };
     let mut app = draw(s, [1360.0, 820.0]);
     let freq = &app.meas_stats[0][Metric::Frequency as usize];
     assert!(freq.history.len() > 1 && freq.history.len() == freq.times.len());
@@ -2988,7 +2994,12 @@ fn packet_protocols_draw_list_and_say_why_nothing_was_read() {
 
 #[test]
 fn the_pointer_reads_levels_and_distances() {
-    let s = Saved { math: MathOp::Add, cursor_mode: CursorMode::Time, cursor_t: [1e-4, 5e-4], ..Saved::default() };
+    let s = Saved {
+        math: MathOp::Add(Default::default()),
+        cursor_mode: CursorMode::Time,
+        cursor_t: [1e-4, 5e-4],
+        ..Saved::default()
+    };
     let mut app = draw(s, [1360.0, 820.0]);
     // The numbers are padded to hold their width: compared without that.
     let text = |app: &OscApp| {
@@ -3166,8 +3177,8 @@ impl Mouse {
 fn a_split_screen_draws_with_everything_on_it() {
     use panes::{MathPane, Split};
     for (split, math_pane, math) in [
-        (Split::Stacked, MathPane::Own, MathOp::Add),
-        (Split::SideBySide, MathPane::Ch2, MathOp::Sub),
+        (Split::Stacked, MathPane::Own, MathOp::Add(Default::default())),
+        (Split::SideBySide, MathPane::Ch2, MathOp::Sub(Default::default())),
         (Split::Stacked, MathPane::Ch1, MathOp::Off),
     ] {
         for dpo in [false, true] {
@@ -3368,9 +3379,9 @@ fn kept_settings_come_back() {
 
 #[test]
 fn setups_survive_a_round_trip() {
-    let s = Saved { statistics: true, math: MathOp::Sub, ..Saved::default() };
+    let s = Saved { statistics: true, math: MathOp::Sub(Default::default()), ..Saved::default() };
     let back: Saved = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
-    assert!(back.statistics && back.math == MathOp::Sub && back.settings == s.settings);
+    assert!(back.statistics && back.math == MathOp::Sub(Default::default()) && back.settings == s.settings);
 }
 
 #[test]

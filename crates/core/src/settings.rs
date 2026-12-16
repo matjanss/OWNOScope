@@ -150,25 +150,51 @@ pub enum TrigMode {
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 pub enum MathOp {
     Off,
-    Add,
-    Sub,
-    Mul,
-    Div,
-    Inv1,
-    Inv2,
+    Add(Pair),
+    Sub(Pair),
+    Mul(Pair),
+    Div(Pair),
+    /// The first of the pair upside down.
+    Inv1(Pair),
+    /// The second of the pair upside down.
+    Inv2(Pair),
     /// An expression over the channels.
     Formula(crate::formula::Formula),
 }
 
 impl MathOp {
     /// Which channels the math trace is made from.
-    pub fn sources(self) -> [bool; 2] {
+    pub fn sources(self) -> [bool; MAX_CHANNELS] {
+        let used: &[Chan] = match self {
+            MathOp::Off => &[],
+            MathOp::Inv1(p) => &[p.a()],
+            MathOp::Inv2(p) => &[p.b()],
+            MathOp::Formula(f) => return f.sources(),
+            MathOp::Add(p) | MathOp::Sub(p) | MathOp::Mul(p) | MathOp::Div(p) => &p.both(),
+        };
+        std::array::from_fn(|c| used.iter().any(|u| u.index() == c))
+    }
+
+    /// The channels of an operation that has a pair.
+    pub fn pair(self) -> Option<Pair> {
         match self {
-            MathOp::Off => [false, false],
-            MathOp::Inv1 => [true, false],
-            MathOp::Inv2 => [false, true],
-            MathOp::Formula(f) => f.sources(),
-            _ => [true, true],
+            MathOp::Off | MathOp::Formula(_) => None,
+            MathOp::Add(p) | MathOp::Sub(p) | MathOp::Mul(p) | MathOp::Div(p) => Some(p),
+            MathOp::Inv1(p) | MathOp::Inv2(p) => Some(p),
+        }
+    }
+
+    /// The same operation on other channels.
+    pub fn with_pair(self, p: Pair) -> MathOp {
+        match self {
+            MathOp::Off => MathOp::Off,
+            MathOp::Formula(f) => MathOp::Formula(f),
+            MathOp::Add(_) => MathOp::Add(p),
+            MathOp::Sub(_) => MathOp::Sub(p),
+            MathOp::Mul(_) => MathOp::Mul(p),
+            MathOp::Div(_) => MathOp::Div(p),
+            MathOp::Inv1(_) => MathOp::Inv1(p),
+            MathOp::Inv2(_) => MathOp::Inv2(p),
         }
     }
 }

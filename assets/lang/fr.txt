@@ -691,11 +691,8 @@ Intégrale
 Invert
 Inverser
 
-Invert CH1
-Inverser CH1
-
-Invert CH2
-Inverser CH2
+Invert CH{}
+Inverser CH{}
 
 Its fundamental is measured: any frequency, exactly
 Sa fondamentale est mesurée : toute fréquence, exactement
@@ -1808,8 +1805,8 @@ Fenêtre zoom
 address
 adresse
 
-ch1, ch2, t, + - * / ^ ( ), < >, and or xor not,\nabs sqrt exp ln log10 min max mean,\ndiff(x), int(x) from the first sample, smooth(x, samples),\nlogic(x) or logic(x, level)
-ch1, ch2, t, + - * / ^ ( ), < >, and or xor not,\nabs sqrt exp ln log10 min max mean,\ndiff(x), int(x) depuis le premier échantillon, smooth(x, échantillons),\nlogic(x) ou logic(x, niveau)
+ch1 to ch4, t, + - * / ^ ( ), < >, and or xor not,\nabs sqrt exp ln log10 min max mean,\ndiff(x), int(x) from the first sample, smooth(x, samples),\nlogic(x) or logic(x, level)
+ch1 à ch4, t, + - * / ^ ( ), < >, and or xor not,\nabs sqrt exp ln log10 min max mean,\ndiff(x), int(x) depuis le premier échantillon, smooth(x, échantillons),\nlogic(x) ou logic(x, niveau)
 
 clear of
 hors de
@@ -3572,3 +3569,9 @@ Deuxième bout
 
 Line B
 Ligne B
+
+Channel A
+Canal A
+
+Channel B
+Canal B

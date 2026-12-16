@@ -535,7 +535,7 @@ impl OscApp {
             let scale = if has_prefix(m.unit) { fmt_knob(m.per_div, m.unit) } else { fmt_unit(m.per_div, m.unit) };
             let name = match &self.s.math {
                 MathOp::Formula(formula) => format!("Math {}", formula.text()),
-                m => math_label(*m).into(),
+                m => math_label(*m),
             };
             scales.push((panes::of_math(panes), format!("{name} {scale}/div"), colours.math()));
         }
@@ -922,16 +922,17 @@ fn condition_text(st: &Settings) -> String {
     }
 }
 
-pub(super) fn math_label(m: MathOp) -> &'static str {
+pub(super) fn math_label(m: MathOp) -> String {
+    let [a, b] = m.pair().unwrap_or_default().indices().map(|c| c + 1);
     match m {
-        MathOp::Off => tr("Off"),
-        MathOp::Add => tr("CH1 + CH2"),
-        MathOp::Sub => tr("CH1 − CH2"),
-        MathOp::Mul => tr("CH1 × CH2"),
-        MathOp::Div => tr("CH1 ÷ CH2"),
-        MathOp::Inv1 => tr("Invert CH1"),
-        MathOp::Inv2 => tr("Invert CH2"),
-        MathOp::Formula(_) => tr("Formula"),
+        MathOp::Off => tr("Off").into(),
+        MathOp::Add(_) => fill(tr("CH{} + CH{}"), &[&a, &b]),
+        MathOp::Sub(_) => fill(tr("CH{} − CH{}"), &[&a, &b]),
+        MathOp::Mul(_) => fill(tr("CH{} × CH{}"), &[&a, &b]),
+        MathOp::Div(_) => fill(tr("CH{} ÷ CH{}"), &[&a, &b]),
+        MathOp::Inv1(_) => fill(tr("Invert CH{}"), &[&a]),
+        MathOp::Inv2(_) => fill(tr("Invert CH{}"), &[&b]),
+        MathOp::Formula(_) => tr("Formula").into(),
     }
 }
 

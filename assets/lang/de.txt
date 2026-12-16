@@ -691,11 +691,8 @@ Integral
 Invert
 Invertieren
 
-Invert CH1
-CH1 invertieren
-
-Invert CH2
-CH2 invertieren
+Invert CH{}
+CH{} invertieren
 
 Its fundamental is measured: any frequency, exactly
 Die Grundschwingung wird gemessen: jede Frequenz, exakt
@@ -1808,8 +1805,8 @@ Zoomfenster
 address
 Adresse
 
-ch1, ch2, t, + - * / ^ ( ), < >, and or xor not,\nabs sqrt exp ln log10 min max mean,\ndiff(x), int(x) from the first sample, smooth(x, samples),\nlogic(x) or logic(x, level)
-ch1, ch2, t, + - * / ^ ( ), < >, and or xor not,\nabs sqrt exp ln log10 min max mean,\ndiff(x), int(x) ab dem ersten Wert, smooth(x, Werte),\nlogic(x) oder logic(x, Pegel)
+ch1 to ch4, t, + - * / ^ ( ), < >, and or xor not,\nabs sqrt exp ln log10 min max mean,\ndiff(x), int(x) from the first sample, smooth(x, samples),\nlogic(x) or logic(x, level)
+ch1 bis ch4, t, + - * / ^ ( ), < >, and or xor not,\nabs sqrt exp ln log10 min max mean,\ndiff(x), int(x) ab dem ersten Wert, smooth(x, Werte),\nlogic(x) oder logic(x, Pegel)
 
 clear of
 frei von
@@ -3572,3 +3569,9 @@ Zweites Ende
 
 Line B
 Leitung B
+
+Channel A
+Kanal A
+
+Channel B
+Kanal B

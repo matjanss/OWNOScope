@@ -96,7 +96,7 @@ use tool_window::tool_window;
 pub use actions::read_series;
 
 /// `cursor_ch` value for voltage cursors on the math trace.
-const MATH_CURSOR: usize = 2;
+const MATH_CURSOR: usize = MAX_CHANNELS;
 /// Where the settings are kept between runs. The program's earlier spelling, which
 /// stays so that they are found.
 const SETTINGS_KEY: &str = "owonscope";
@@ -111,6 +111,8 @@ pub struct Saved {
     settings: Settings,
     delay: DelaySettings,
     math: MathOp,
+    /// The channels of the math trace, kept while an operation without them is chosen.
+    math_pair: Pair,
     /// The expression of the math trace, kept while another operation is chosen.
     formula: Formula,
     cursor_mode: CursorMode,
@@ -323,6 +325,7 @@ impl Default for Saved {
             settings: Settings::default(),
             delay: DelaySettings::default(),
             math: MathOp::Off,
+            math_pair: Pair::default(),
             formula: Default::default(),
             cursor_mode: CursorMode::Off,
             cursor_t: [0.0, 2e-4],

@@ -146,7 +146,7 @@ mod tests {
         let mut s = Settings { time_per_div: 100e-6, ..Settings::default() };
         s.ch[0].name = crate::settings::Name::new("a<b");
         let f = frame(s, [Some(square(5100, 500, 0, 0.0, 3.0)), Some(vec![0.0; 5100])]);
-        let drawing = svg(&f, &s, MathOp::Div);
+        let drawing = svg(&f, &s, MathOp::Div(Default::default()));
         assert!(drawing.starts_with("<svg") && drawing.ends_with("</svg>\n"));
         // 5100 µs at 200 units for each 100 µs.
         assert!(drawing.contains("width=\"10238\""), "{}", &drawing[..200]);
@@ -156,7 +156,7 @@ mod tests {
         assert!(drawing.contains("a&lt;b") && !drawing.contains("a<b"));
         let points = drawing.split("points=\"").nth(1).unwrap().split('"').next().unwrap();
         assert_eq!(points.split(' ').count(), 5100);
-        let sum = svg(&f, &s, MathOp::Add);
+        let sum = svg(&f, &s, MathOp::Add(Default::default()));
         assert_eq!(sum.matches("<polyline").count(), 3);
         // Nothing captured: still a drawing.
         assert!(svg(&frame(s, []), &s, MathOp::Off).contains("</svg>"));
