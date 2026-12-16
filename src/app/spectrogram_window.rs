@@ -207,7 +207,7 @@ impl OscApp {
         let ui_pal = self.ui_pal();
         let channels = channel_options(&self.s.settings, self.ui_colours());
         contents(ui, |ui| {
-            // Only what the picture is, and of what: the rest is in its corner.
+            // What the picture is, of what, and what is changed often: the rest is in its corner.
             ui_kit::group(ui, ui_pal, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     ui_kit::field(ui, ui_pal, "picture", "", |ui| {
@@ -222,6 +222,25 @@ impl OscApp {
                             self.s.spectrogram_source = source;
                         }
                     });
+                    ui_kit::field(ui, ui_pal, "window", tr("Window"), |ui| {
+                        super::views::window_choice(ui, "spectrogram window", &mut self.s.spectrogram_window);
+                    });
+                    ui_kit::field(ui, ui_pal, "range", tr("Colours over"), |ui| {
+                        let range = &mut self.spectrogram.range;
+                        let drag = egui::DragValue::new(range).speed(0.5).range(20.0..=100.0).suffix(" dB");
+                        ui_kit::value_box(ui, 64.0, drag);
+                    });
+                    if self.s.spectrogram_3d {
+                        ui_kit::field(ui, ui_pal, "height", tr("Height"), |ui| {
+                            let height = &mut self.s.spectrogram_view.height;
+                            let mut percent = *height * 100.0;
+                            let [low, high] = surface::HEIGHT.map(|h| h * 100.0);
+                            let drag = egui::DragValue::new(&mut percent).speed(0.5).range(low..=high);
+                            if ui_kit::value_box(ui, 64.0, drag.suffix(" %").max_decimals(0)).changed() {
+                                *height = percent / 100.0;
+                            }
+                        });
+                    }
                 });
             });
             let max_hz = self.spectrogram.waterfall.rows.front().map(|r| r.spectrum.max_hz());
@@ -611,19 +630,10 @@ impl OscApp {
                     .on_hover_text(tr("Longer stretches: finer frequencies, coarser times"));
             });
         }
-        ui_kit::line(ui, pal, column, tr("Window"), |ui| {
-            let mut window = self.s.spectrogram_window;
-            super::views::window_choice(ui, "spectrogram window", &mut window);
-            self.s.spectrogram_window = window;
-        });
         if let Some(max_hz) = self.spectrogram.waterfall.rows.front().map(|r| r.spectrum.max_hz()) {
             let (span, from) = (&mut self.s.spectrogram_span, &mut self.s.spectrogram_from);
             frequencies(ui, pal, column, span, from, max_hz);
         }
-        ui_kit::line(ui, pal, column, tr("Colours over"), |ui| {
-            let drag = egui::DragValue::new(&mut self.spectrogram.range).speed(0.5).range(20.0..=100.0).suffix(" dB");
-            ui_kit::value_box(ui, 64.0, drag);
-        });
         ui.horizontal(|ui| {
             if !self.spectrogram.within && ui.button(tr("Clear")).clicked() {
                 self.spectrogram.waterfall.clear();
@@ -638,18 +648,8 @@ impl OscApp {
     pub(super) fn spectrogram_rows(&mut self, ui: &mut Ui) {
         let pal = self.ui_pal();
         let solid = self.s.spectrogram_3d;
-        let words = [
-            tr("Rows"),
-            tr("Segment"),
-            tr("Window"),
-            tr("Span"),
-            tr("Starts at"),
-            tr("Colours over"),
-            tr("Colours"),
-            tr("Frequencies"),
-            tr("Draw as"),
-            tr("Height"),
-        ];
+        let words =
+            [tr("Rows"), tr("Segment"), tr("Span"), tr("Starts at"), tr("Colours"), tr("Frequencies"), tr("Draw as")];
         let column = ui_kit::column(ui, &words);
         self.waterfall_data_rows(ui, column);
         ui.separator();
@@ -675,14 +675,6 @@ impl OscApp {
                 (Style::Lines, RichText::new(tr("Lines"))),
             ];
             ui_kit::choose(ui, pal, "waterfall style", &mut s.spectrogram_style, &kinds, &["", "", ""]);
-        });
-        ui_kit::line(ui, pal, column, tr("Height"), |ui| {
-            let mut percent = s.spectrogram_view.height * 100.0;
-            let [low, high] = surface::HEIGHT.map(|h| h * 100.0);
-            let drag = egui::DragValue::new(&mut percent).speed(0.5).range(low..=high).suffix(" %").max_decimals(0);
-            if ui_kit::value_box(ui, 64.0, drag).changed() {
-                s.spectrogram_view.height = percent / 100.0;
-            }
         });
         if ui.button(tr("Reset view")).clicked() {
             s.spectrogram_view = View::default();

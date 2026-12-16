@@ -12,6 +12,9 @@ This version saves settings in a new form and does not read the old one:
 - On a scope with four channels, CH3 and CH4 can now be decoded, triggered on by the software triggers, used in math and formulas, XY and the Bode plot, logged, identified and written to `.oszi` files. Where two channels are used, you choose which two. Not tried on a real scope with four channels.
 - Hold a channel's number (1 to 4) and press ↑↓ to change its volts/div. A number tapped alone switches the channel as before.
 
+## Spectrogram
+- **Window**, **Colours over** and **Height** (3D) are back in the window, above the picture.
+
 ## Siglent SDS1000X-E
 - **The driver has now been tried on a real SDS1104X-E** (firmware 8.1.6.1.35R2): settings, Auto, Normal and Single, four channels. The SDS1204X-E, SDS1102X-E and SDS1202X-E are still untried.
 - **Records of 70K points** instead of 7K; 7K stays as a choice in Settings → Scope connection → Record length. Tried only in short series.
