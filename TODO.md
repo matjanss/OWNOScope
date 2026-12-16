@@ -18,8 +18,8 @@ decoded log and the trigger hunt). The interface was tidied in runs 68 to 72. Th
 pre-alpha for other scopes over the LAN (runs 73 and 74) is out, runs 75 and 76 corrected
 the drivers from the testers' logs, run 77 made lists and controls go by the scope, and
 runs 78 and 79 (more than two channels) went out in 0.6.5, runs 80 to 84 (the SDS1104X-E's
-driver, from a survey; one thin SCPI client) are done. **Next is run 86** (CH3 and CH4 beyond
-the core). Then further makes (parked in BACKLOG.md).
+driver, from a survey; one thin SCPI client) are done. **Run 86 is under way** (CH3 and CH4 beyond
+the core; groundwork done, features left). Then further makes (parked in BACKLOG.md).
 The items of BACKLOG.md can go between them; the user picks.
 
 ### Where we are (2026-12-17, for a session that starts fresh)
@@ -43,21 +43,18 @@ development release; a minor release (0.6.0) is the "sort of stable and usable" 
 The interface and the core adapting to what a scope has.
 
 ### Run 86: more than two channels, what is left of runs 78 and 79
-Done as far as the core and window go (2026-12-12, [DONE.md](DONE.md)), version 0.6.5. What
-stays on CH1 and CH2 is open below.
-- [ ] **First, from the code review of 2026-12-14** (user: clean up before the new drivers): a
-      `Chan` newtype (`Chan::new(n, count)` clamps once) for every stored channel number, so
-      the `.min(1)` clamps (12 in `Saved::tidy`, the decoders, `softtrig`, `declog`,
-      `convert`) stop compiling instead of hiding two-channel limits; and a file version
-      for settings and setups, with a `migrate(from)` step apart from the range clamps, so
-      that the `old_*` serde fields (`old_persistence`, `old_dots`, `old_zoom_idx`,
-      `fft_quality_at`) and the migration part of `Saved::tidy` go. The `[T; 2]` arrays in
-      the core (about 120) go through the same pass
-- [ ] Decoders, logic and pattern triggers (`Decoding::channels`, `Condition::pattern`,
-      `logic: [Threshold; 2]`), the math trace (`MathOp`, `Formula` sources), XY, Bode, the
-      logger (`units: [String; 3]`) and the mask test on CH3 and CH4
-- [ ] Alternate trigger on any two channels (`Settings::alternating`), volts/div keys for
-      CH3 and CH4
+Done as far as the core and window go (2026-12-12), and the groundwork on branch `run-86`
+(2026-12-16, [DONE.md](DONE.md)): `Chan`, the file version, the software trigger's
+pattern. **Continue on branch `run-86`; it is not merged yet.** Old settings need not be
+read (user, 2026-12-16: a note in the release notes is enough).
+- [ ] CH3 and CH4 in the decoders' pickers (with a second line that can be chosen instead of
+      the fixed partner `Chan::partner`, and the thresholds shown of the channels used), the
+      split (one-wire) view, logic and pattern triggers (`softtrig_pane.rs` offers CH1 and
+      CH2), the math trace (`MathOp`, `Formula` sources), XY, Bode, the logger
+      (`units: [String; 3]`, `MATH = 2`), the mask test, the decoded log (`declog_window.rs`,
+      `--channel`), auto-identify (`identify.rs`) and `.oszi` / WAV (two signals). Where a
+      feature uses two signals (math, XY, Bode), the user picks which two
+- [ ] Volts/div keys for CH3 and CH4
 
 ## Cleanup after the structure settles (code review of 2026-12-14; user: clean up before new drivers)
 Order: the small items now (below), runs 80 to 84 (done), run 86 (its first items are the

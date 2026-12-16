@@ -21,6 +21,12 @@ New results go below, under the heading of the run.
 
 ## Your tests
 
+### Run 86, first part (2026-12-16): the groundwork for CH3 and CH4
+Tests and `--probe` on the VDS1022; the window was not looked at.
+- [ ] Start the new build: the settings are at their defaults once (old ones are not read),
+      and are kept from then on. Open a capture saved by an earlier version
+- [ ] With a 4-channel scope and a generator: nothing to try yet, the pickers offer CH1 and CH2
+
 ### 0.6.7 (2026-12-15): the SDS1204X-E, SDS1102X-E and SDS1202X-E taken too
 Only against the fake (four channels and two). With an owner of one:
 - [ ] A two-channel model: two cards, nothing asked about C3 or C4 (the log), and which depths

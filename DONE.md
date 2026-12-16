@@ -4,6 +4,19 @@ Finished runs and items, moved here from [TODO.md](TODO.md), which explains the 
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 Runs 71 and earlier, and the older items: [docs/history/done-to-run71.md](docs/history/done-to-run71.md).
 
+## Run 86, first part: the groundwork for CH3 and CH4 (2026-12-16, branch `run-86`)
+Agreed with the user before it: only the groundwork; a choice of a channel the scope has
+not got stays; old settings need not be read; alternate trigger on any two channels to the
+backlog (no scope with four channels has it). Tried with the tests and `--probe` on the
+VDS1022; **CH3 and CH4 on no real scope.**
+- [x] `Chan` (`settings.rs`) for every stored channel number; it indexes only lists of
+      `MAX_CHANNELS`, so the two-channel clamps are gone. `Wires` for the UART and K-line
+      choice. A decoder of a channel the scope has not got says so
+- [x] Settings and setup files have a version (`VERSION`, `Saved::migrate` in
+      `src/app/mod.rs`); files without one are not read. The old switches and the migration
+      part of `Saved::tidy` are gone. Capture files are read as before
+- [x] The software trigger's text and pattern, and the frame search, take four channels
+
 ## Run 84: one SCPI client, and 70K records (2026-12-16 and 17, branch `run-84`)
 Scope agreed with the user on 2026-12-16: go further than "mark `scpi.rs` legacy" and move
 everything to the thin client. The real scope was contacted only for the 70K records.
