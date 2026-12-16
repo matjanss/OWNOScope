@@ -151,6 +151,9 @@ so far. Tags: **SW** = software only · **USB** = needs protocol work first.
       has it (from run 86, user, 2026-12-16)
 
 ## Low priority
+- [ ] Power analysis looks for volts and amps on CH1 and CH2 only
+      (`src/app/power_window.rs`): with four channels the two need choosing; ask the user how
+      (was the rest of run 86; user, 2026-12-16: unimportant now)
 - [ ] Power-measurement limits and operating points (idea, not placed in a run; discuss
       first; from the review of dekajoule's OOS, 2026-12-07; **low priority among its
       ideas**). `crates/core/src/power.rs` has ripple, mains harmonics and real and

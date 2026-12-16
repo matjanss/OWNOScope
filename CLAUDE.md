@@ -459,7 +459,7 @@ the old logs or the guide disagree with it, it counts. The old driver is in git 
 - Where two channels are used (two-line decoders, split view, math, XY, Bode) they are a
   `Pair` (`settings.rs`), chosen with `decoding::pair_lines`; `MATH_CURSOR` and
   `logger::MATH` come after the channels. Still on CH1 and CH2: power analysis's volts and
-  amps (TODO.md). **CH3 and CH4 on real scopes: nothing tried.**
+  amps (BACKLOG.md). **CH3 and CH4 on real scopes: nothing tried.**
 - Settings and setup files have a version (`VERSION` in `src/app/mod.rs`): a change of
   form raises it and gets a step in `Saved::migrate`. Capture files hold `Settings` too
 - `OWNOSCOPE_DEMO_CHANNELS=4` gives the demo four inputs, for pictures (`--screenshot`)
