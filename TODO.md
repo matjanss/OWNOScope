@@ -32,7 +32,7 @@ The items of BACKLOG.md can go between them; the user picks.
   ask first. Each hang of the scope costs its owner a trip: keep fetch series short and spaced.
 - Small things open: `--capture --autoset` on the SDS1104X-E stops at 100 ns/div (run 83); the
   late empty waveform answer has no test on the fake; the Windows bug hunt below is untouched.
-- The next release's notes are drafted in `packaging/notes-0.6.8.md`.
+- 0.6.8 released as the latest release, not a pre-release (user, 2026-12-16).
 
 **Discuss a run's items with the user before starting it** (user, 2026-12-04): "do the
 next run" starts with that discussion.

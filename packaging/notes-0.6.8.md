@@ -1,4 +1,4 @@
-> **🧪 A development release.** New functions for the Siglent SDS1000X-E need polishing, and their usability must improve. **Your saved settings start afresh** (below); apart from that and the new choices of channels and keys below, nothing changes for you with an OWON VDS1022 since 0.6.6.
+> **Your saved settings start afresh** (below). Apart from that and the new choices of channels and keys below, nothing changes for you with an OWON VDS1022 since 0.6.6. The new functions for the Siglent SDS1000X-E still need polishing.
 
 ## ⚠️ Settings and setup files of earlier versions are not read
 This version saves settings in a new form and does not read the old one:
