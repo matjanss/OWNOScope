@@ -610,6 +610,7 @@ pub struct ScreenshotJob {
 
 pub struct OscApp {
     s: Saved,
+    spectrum_state: spectrum_cache::State,
     calibration: calibration_dialog::State,
     logger: logger_window::State,
     soft: softtrig_pane::State,
@@ -759,12 +760,6 @@ pub struct OscApp {
     trend_counted: counter_window::Counted,
     probe_help: probe_window::ProbeHelp,
     bode: bode_window::BodeState,
-    /// The spectrum over many captures, and the number of the last one in it.
-    spectrum_hold: spectrum::Hold,
-    spectra: spectrum_cache::SpectrumCache,
-    held_up_to: u64,
-    /// The channel the held spectrum is of.
-    held_source: (usize, Option<MathOp>),
     /// The next drag over the screen makes a mask zone.
     drawing_zone: bool,
     screen: display::Screen,
@@ -988,6 +983,7 @@ impl OscApp {
         });
         OscApp {
             s,
+            spectrum_state: Default::default(),
             calibration: Default::default(),
             logger: Default::default(),
             soft: Default::default(),
@@ -1089,10 +1085,6 @@ impl OscApp {
             trend_counted: Default::default(),
             probe_help: Default::default(),
             bode: Default::default(),
-            spectrum_hold: Default::default(),
-            spectra: Default::default(),
-            held_up_to: 0,
-            held_source: (0, None),
             drawing_zone: false,
             screen: Default::default(),
             digital: Default::default(),
@@ -1192,8 +1184,8 @@ impl OscApp {
         // Another source's captures must not join those of this one, wherever it
         // was chosen: the spectrum's settings, the spectrogram or a remote command.
         let source = (self.spectrum_source(), self.spectrum_math());
-        if self.held_source != source {
-            self.held_source = source;
+        if self.spectrum_state.held_source != source {
+            self.spectrum_state.held_source = source;
             self.clear_spectrum_hold();
         }
         if corrections_changed {
@@ -1262,25 +1254,25 @@ impl OscApp {
             return;
         }
         // Everything the history has, so that a peak between two pictures counts too.
-        let mut frames = self.core().recent().read().newer_than(self.held_up_to);
-        if self.held_up_to == 0 || !frames.iter().any(|f| f.seq == newest.seq) {
+        let mut frames = self.core().recent().read().newer_than(self.spectrum_state.held_up_to);
+        if self.spectrum_state.held_up_to == 0 || !frames.iter().any(|f| f.seq == newest.seq) {
             frames = vec![newest.clone()];
         }
-        self.held_up_to = newest.seq;
+        self.spectrum_state.held_up_to = newest.seq;
         for f in frames {
             // Captures made with other ranges don't belong together.
             if analysis::comparable(&f) == analysis::comparable(&newest)
                 && let Some((s, _)) = self.spectrum_of(&f)
             {
-                self.spectrum_hold.add(self.s.fft_mode, s);
+                self.spectrum_state.hold.add(self.s.fft_mode, s);
             }
         }
     }
 
     fn clear_spectrum_hold(&mut self) {
-        self.spectrum_hold.clear();
-        self.spectra.forget_held();
-        self.held_up_to = 0;
+        self.spectrum_state.hold.clear();
+        self.spectrum_state.cache.forget_held();
+        self.spectrum_state.held_up_to = 0;
     }
 
     /// A changed probe ratio or current display also applies to the capture on screen.

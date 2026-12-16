@@ -1096,7 +1096,7 @@ fn the_spectrum_can_be_of_the_math_trace() {
     let (spec, unit) = app.spectrum().expect("a spectrum of CH1 × CH2");
     assert_eq!(unit, "V²");
     assert!(spec.peak().is_some());
-    assert_eq!(app.held_source, (MATH_CURSOR, Some(MathOp::Mul(Default::default()))));
+    assert_eq!(app.spectrum_state.held_source, (MATH_CURSOR, Some(MathOp::Mul(Default::default()))));
     // A computed trace has no converter, so no bits of it are claimed.
     let text = app.quality_text().expect("quality readings");
     assert!(!text.contains("ENOB") && !text.contains("of range"), "{text}");
@@ -2457,12 +2457,12 @@ fn the_spectrum_and_the_zoom_window_are_set_from_their_corners() {
     assert_eq!(app.s.fft_reference, None);
     // The held spectrum starts again with another channel, wherever it is chosen.
     app.s.fft_mode = spectrum::TraceMode::PeakHold;
-    draw_until(&mut app, &ui.ctx.clone(), "some held", |a| a.spectrum_hold.count >= 3);
+    draw_until(&mut app, &ui.ctx.clone(), "some held", |a| a.spectrum_state.hold.count >= 3);
     app.s.settings.running = false;
     settle(&mut ui, &mut app);
     app.s.fft_source = 1 - app.s.fft_source;
     settle(&mut ui, &mut app);
-    assert!(app.spectrum_hold.count <= 1, "{}", app.spectrum_hold.count);
+    assert!(app.spectrum_state.hold.count <= 1, "{}", app.spectrum_state.hold.count);
     app.s.settings.running = true;
     ui.click_nth(&mut app, "Phase of each frequency", 0);
     assert!(app.s.fft_phase);
@@ -2878,7 +2878,7 @@ fn the_spectrum_holds_marks_and_rates_the_signal() {
         ..Saved::default()
     };
     let mut app = draw(s, [1360.0, 820.0]);
-    assert!(app.spectrum_hold.count >= 2, "{}", app.spectrum_hold.count);
+    assert!(app.spectrum_state.hold.count >= 2, "{}", app.spectrum_state.hold.count);
     app.move_marker(0);
     let first = app.s.fft_marker.unwrap();
     assert!((first - 1000.0).abs() < 20.0, "{first}");

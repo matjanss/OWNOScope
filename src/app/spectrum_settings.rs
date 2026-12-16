@@ -101,11 +101,11 @@ impl OscApp {
         });
         if s.fft_mode != TraceMode::Live {
             ui.horizontal(|ui| {
-                ui.label(fill(tr("{} captures"), &[&self.spectrum_hold.count]));
+                ui.label(fill(tr("{} captures"), &[&self.spectrum_state.hold.count]));
                 if ui.small_button(tr("Reset")).clicked() {
-                    self.spectrum_hold.clear();
-                    self.held_up_to = 0;
-                    self.spectra.forget_held();
+                    self.spectrum_state.hold.clear();
+                    self.spectrum_state.held_up_to = 0;
+                    self.spectrum_state.cache.forget_held();
                 }
             });
         }
