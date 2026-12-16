@@ -118,61 +118,8 @@ impl OscApp {
         let count = core.charge().read();
         let c: &Charge = &count;
         contents(ui, |ui| {
-            ui_kit::group(ui, ui_pal, |ui| {
-                ui.horizontal_wrapped(|ui| {
-                    ui_kit::field(ui, ui_pal, "shunt", tr("Shunt on CH1"), |ui| {
-                        sensitivity_box(ui, 0, &mut volts_per_amp);
-                    });
-                    ui.label(
-                        RichText::new(if st.ch[1].on && !st.ch[1].current {
-                            tr("CH2 reads the voltage")
-                        } else {
-                            tr("For energy, switch CH2 on and wire it to the voltage")
-                        })
-                        .weak()
-                        .small(),
-                    );
-                });
-                ui.horizontal_wrapped(|ui| {
-                    if c.running {
-                        stop = ui.button(tr("■ Stop")).clicked();
-                    } else {
-                        start = ui.button(tr("▶ Start")).on_hover_text(tr("Begins again from zero")).clicked();
-                    }
-                    zero = ui
-                        .add_enabled(c.reading().is_some(), egui::Button::new(tr("Zero")))
-                        .on_hover_text(tr("With no current flowing: take what is read now off the count"))
-                        .clicked();
-                    if let Some(offset) = c.zero() {
-                        clear = ui.button(tr("Clear zero")).clicked();
-                        ui.label(fill(tr("{} taken off"), &[&fmt_si(offset, "A")]));
-                    }
-                    if !c.is_empty() && ui.button(tr("Save CSV…")).clicked() {
-                        save = Some(c.csv());
-                    }
-                });
-            });
-            let warn = |ui: &mut Ui, text: &str| {
-                ui.label(RichText::new(text).color(ui_pal.overload));
-            };
-            if !st.ch[0].on {
-                warn(ui, tr("CH1 is off: nothing is counted."));
-            }
-            if !st.running {
-                warn(ui, tr("The scope is stopped: nothing is counted."));
-            }
-            if charge::coupled_wrong(&st.ch[0]) {
-                warn(ui, tr("CH1 needs DC coupling to read a current."));
-            }
-            if c.zero_is_stale(&st.ch[0]) {
-                warn(ui, tr("CH1 has been set differently since Zero: take it again."));
-            }
-            if c.other_source {
-                warn(ui, tr("Not counting: the signal now comes from somewhere else than the count."));
-            }
-            if sleeping {
-                warn(ui, tr("The computer is not being kept awake."));
-            }
+            (start, stop, zero, clear, save) = self.charge_settings(ui, c, &mut volts_per_amp);
+            charge_warnings(ui, ui_pal, c, &st, sleeping);
             if let Some(r) = c.reading() {
                 let volts = r.volts.map_or(String::new(), |v| format!("   {}", fmt_steady(v, "V")));
                 ui.label(RichText::new(format!("{}{volts}", fmt_steady(r.amps, "A"))).monospace());
@@ -189,36 +136,7 @@ impl OscApp {
                 );
                 return;
             }
-            ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new(fmt_si(total.amp_hours, "Ah")).monospace().size(ui_kit::TITLE));
-                if let Some(wh) = total.watt_hours {
-                    ui.add_space(12.0);
-                    ui.label(RichText::new(fmt_si(wh, "Wh")).monospace().size(ui_kit::TITLE));
-                }
-            });
-            ui.label(seen_text(&total));
-            if total.clipped {
-                warn(ui, tr("The current went beyond the screen range: the count is too small."));
-            }
-            let points: Vec<_> = c.points().collect();
-            if points.is_empty() {
-                return;
-            }
-            let against: Vec<(f64, f64)> = points.iter().filter_map(|p| Some((p.amp_hours, p.volts?))).collect();
-            let charts = if against.is_empty() { 2.0 } else { 3.0 };
-            let height = ((ui.available_height() - charts * 24.0) / charts).clamp(70.0, 1000.0);
-            let size = vec2(ui.available_width(), height);
-            let times: Vec<f64> = points.iter().map(|p| p.at).collect();
-            let amps: Vec<f64> = points.iter().map(|p| p.amps).collect();
-            let taken: Vec<f64> = points.iter().map(|p| p.amp_hours).collect();
-            ui.label(RichText::new(tr("Current")).weak().small());
-            time_chart(ui, pal, size, &times, &amps, colours.ch(0), &|v| fmt_si(v, "A"));
-            ui.label(RichText::new(tr("Charge counted")).weak().small());
-            time_chart(ui, pal, size, &times, &taken, colours.ch(0), &|v| fmt_si(v, "Ah"));
-            if !against.is_empty() {
-                ui.label(RichText::new(tr("Voltage against charge")).weak().small());
-                curve(ui, pal, size, &against, colours.ch(1), ["Ah", "V"]);
-            }
+            charge_counted(ui, c, &total, (pal, ui_pal), colours);
         });
         drop(count);
         if volts_per_amp != st.ch[0].volts_per_amp {
@@ -239,5 +157,119 @@ impl OscApp {
         if let Some(text) = save {
             self.save_text(text, "charge.csv");
         }
+    }
+
+    /// The shunt and the buttons. Returns which were pressed: start, stop, zero, clear
+    /// zero, and the CSV to save.
+    fn charge_settings(
+        &self,
+        ui: &mut Ui,
+        c: &Charge,
+        volts_per_amp: &mut f64,
+    ) -> (bool, bool, bool, bool, Option<String>) {
+        let ui_pal = self.ui_pal();
+        let st = *self.st();
+        let (mut start, mut stop, mut zero, mut clear, mut save) = (false, false, false, false, None);
+        ui_kit::group(ui, ui_pal, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui_kit::field(ui, ui_pal, "shunt", tr("Shunt on CH1"), |ui| {
+                    sensitivity_box(ui, 0, volts_per_amp);
+                });
+                ui.label(
+                    RichText::new(if st.ch[1].on && !st.ch[1].current {
+                        tr("CH2 reads the voltage")
+                    } else {
+                        tr("For energy, switch CH2 on and wire it to the voltage")
+                    })
+                    .weak()
+                    .small(),
+                );
+            });
+            ui.horizontal_wrapped(|ui| {
+                if c.running {
+                    stop = ui.button(tr("■ Stop")).clicked();
+                } else {
+                    start = ui.button(tr("▶ Start")).on_hover_text(tr("Begins again from zero")).clicked();
+                }
+                zero = ui
+                    .add_enabled(c.reading().is_some(), egui::Button::new(tr("Zero")))
+                    .on_hover_text(tr("With no current flowing: take what is read now off the count"))
+                    .clicked();
+                if let Some(offset) = c.zero() {
+                    clear = ui.button(tr("Clear zero")).clicked();
+                    ui.label(fill(tr("{} taken off"), &[&fmt_si(offset, "A")]));
+                }
+                if !c.is_empty() && ui.button(tr("Save CSV…")).clicked() {
+                    save = Some(c.csv());
+                }
+            });
+        });
+        (start, stop, zero, clear, save)
+    }
+}
+
+fn warn(ui: &mut Ui, ui_pal: &theme::Palette, text: &str) {
+    ui.label(RichText::new(text).color(ui_pal.overload));
+}
+
+/// Why the count is not to be trusted, or is not running.
+fn charge_warnings(ui: &mut Ui, ui_pal: &theme::Palette, c: &Charge, st: &Settings, sleeping: bool) {
+    if !st.ch[0].on {
+        warn(ui, ui_pal, tr("CH1 is off: nothing is counted."));
+    }
+    if !st.running {
+        warn(ui, ui_pal, tr("The scope is stopped: nothing is counted."));
+    }
+    if charge::coupled_wrong(&st.ch[0]) {
+        warn(ui, ui_pal, tr("CH1 needs DC coupling to read a current."));
+    }
+    if c.zero_is_stale(&st.ch[0]) {
+        warn(ui, ui_pal, tr("CH1 has been set differently since Zero: take it again."));
+    }
+    if c.other_source {
+        warn(ui, ui_pal, tr("Not counting: the signal now comes from somewhere else than the count."));
+    }
+    if sleeping {
+        warn(ui, ui_pal, tr("The computer is not being kept awake."));
+    }
+}
+
+/// The charge and energy counted, and their charts.
+fn charge_counted(
+    ui: &mut Ui,
+    c: &Charge,
+    total: &Total,
+    (pal, ui_pal): (&theme::Palette, &theme::Palette),
+    colours: display::Colours,
+) {
+    ui.horizontal_wrapped(|ui| {
+        ui.label(RichText::new(fmt_si(total.amp_hours, "Ah")).monospace().size(ui_kit::TITLE));
+        if let Some(wh) = total.watt_hours {
+            ui.add_space(12.0);
+            ui.label(RichText::new(fmt_si(wh, "Wh")).monospace().size(ui_kit::TITLE));
+        }
+    });
+    ui.label(seen_text(total));
+    if total.clipped {
+        warn(ui, ui_pal, tr("The current went beyond the screen range: the count is too small."));
+    }
+    let points: Vec<_> = c.points().collect();
+    if points.is_empty() {
+        return;
+    }
+    let against: Vec<(f64, f64)> = points.iter().filter_map(|p| Some((p.amp_hours, p.volts?))).collect();
+    let charts = if against.is_empty() { 2.0 } else { 3.0 };
+    let height = ((ui.available_height() - charts * 24.0) / charts).clamp(70.0, 1000.0);
+    let size = vec2(ui.available_width(), height);
+    let times: Vec<f64> = points.iter().map(|p| p.at).collect();
+    let amps: Vec<f64> = points.iter().map(|p| p.amps).collect();
+    let taken: Vec<f64> = points.iter().map(|p| p.amp_hours).collect();
+    ui.label(RichText::new(tr("Current")).weak().small());
+    time_chart(ui, pal, size, &times, &amps, colours.ch(0), &|v| fmt_si(v, "A"));
+    ui.label(RichText::new(tr("Charge counted")).weak().small());
+    time_chart(ui, pal, size, &times, &taken, colours.ch(0), &|v| fmt_si(v, "Ah"));
+    if !against.is_empty() {
+        ui.label(RichText::new(tr("Voltage against charge")).weak().small());
+        curve(ui, pal, size, &against, colours.ch(1), ["Ah", "V"]);
     }
 }

@@ -405,7 +405,6 @@ impl OscApp {
     fn bode_body(&mut self, ui: &mut Ui) {
         let mut setup = self.s.bode.clone();
         let pal = self.screen_pal();
-        let colours = self.screen_colours();
         let points = self.bode_points();
         let (mut start, mut stop, mut reset, mut save) = (false, false, false, false);
         let mut correct = None;
@@ -414,89 +413,7 @@ impl OscApp {
         let [a, b] = pair.map(|c| c + 1);
         let names = channel_options(&self.s.settings, self.ui_colours());
         contents(ui, |ui| {
-            let sweeping = self.bode.running.is_some();
-            let controls = |ui: &mut Ui| {
-                ui.add_enabled_ui(!sweeping, |ui| {
-                    ui.horizontal_wrapped(|ui| {
-                        ui_kit::field(ui, ui_pal, "source", "", |ui| {
-                            ui_kit::segmented_hints(
-                                ui,
-                                ui_pal,
-                                &mut setup.source,
-                                &[
-                                    (Source::Captures, RichText::new(tr("From captures"))),
-                                    (Source::Sweep, RichText::new(tr("Sweep"))),
-                                    (Source::Manual, RichText::new(tr("By hand"))),
-                                ],
-                                &[
-                                    &fill(
-                                        tr("Noise, a chirp or a square wave on CH{}: many frequencies at once"),
-                                        &[&a],
-                                    ),
-                                    tr("The program sets the signal generator to one frequency after another"),
-                                    tr("Set any generator by hand; each steady reading becomes a point"),
-                                ],
-                            );
-                        });
-                    });
-                });
-                let about =
-                    fill(tr("CH{} is what goes into the thing under test, CH{} what comes out of it."), &[&a, &b]);
-                ui.label(RichText::new(about).weak().small());
-                match setup.source {
-                    Source::Captures => {
-                        ui.horizontal_wrapped(|ui| {
-                            reset = ui.button(tr("Reset")).clicked();
-                            ui.monospace(fill(tr("{} captures"), &[&format!("{:>5}", self.bode.transfer.count)]));
-                        });
-                    }
-                    Source::Sweep => {
-                        ui.horizontal_wrapped(|ui| {
-                            if let Some(sweep) = &self.bode.running {
-                                stop = ui.button(tr("■ Stop sweep")).clicked();
-                                let (done, all) = sweep.progress();
-                                ui.add(
-                                    egui::ProgressBar::new(done as f32 / all.max(1) as f32)
-                                        .desired_width(160.0)
-                                        .text(format!("{done} of {all}")),
-                                );
-                            } else {
-                                start =
-                                    ui.button(tr("▶ Sweep")).on_hover_text(tr(setup.generator.port_help().1)).clicked();
-                                reset = ui.button(tr("Clear")).clicked();
-                            }
-                        });
-                    }
-                    Source::Manual => {
-                        ui.horizontal_wrapped(|ui| {
-                            match &self.bode.reading {
-                                Ok(t) => ui.label(
-                                    RichText::new(format!(
-                                        "Now {}   {:>+7.2} dB   {:>+6.1}°",
-                                        fmt_steady(t.hz, "Hz"),
-                                        t.point().gain_db,
-                                        t.phase_deg
-                                    ))
-                                    .monospace(),
-                                ),
-                                Err(why) => ui.label(RichText::new(why.as_str()).color(pal.overload)),
-                            };
-                            reset = ui.button(tr("Clear")).clicked();
-                        });
-                        ui.label(
-                            RichText::new(tr(
-                                "Change the frequency, wait, and the point appears once the reading holds still.",
-                            ))
-                            .weak()
-                            .small(),
-                        );
-                    }
-                }
-                if !self.bode.note.is_empty() && setup.source == Source::Sweep {
-                    ui.label(&self.bode.note);
-                }
-            };
-            ui_kit::group(ui, ui_pal, controls);
+            (start, stop, reset) = self.bode_source(ui, &mut setup, [a, b]);
             for c in (0..MAX_CHANNELS).filter(|&c| self.s.correction[c].is_some()) {
                 // A correction kept for a channel the scope has not got has no name.
                 let name = names.get(c).map_or_else(|| format!("CH{}", c + 1), |n| n.1.text().to_string());
@@ -513,79 +430,9 @@ impl OscApp {
                 });
             }
             let margins = bode::margins(&believed);
-            ui.horizontal_wrapped(|ui| {
-                if let Some((hz, deg)) = margins.phase {
-                    ui.label(
-                        RichText::new(fill(
-                            tr("0 dB at {}: phase margin {}°"),
-                            &[&fmt_si(hz, "Hz"), &format!("{:.1}", deg)],
-                        ))
-                        .color(pal.cursor),
-                    );
-                }
-                if let Some((hz, db)) = margins.gain {
-                    ui.label(
-                        RichText::new(fill(
-                            tr("−180° at {}: gain margin {} dB"),
-                            &[&fmt_si(hz, "Hz"), &format!("{:.1}", db)],
-                        ))
-                        .color(pal.trigger),
-                    );
-                }
-                if margins == bode::Margins::default() && !believed.is_empty() {
-                    ui.label(RichText::new(tr("No 0 dB or −180° crossing in these points.")).weak().small());
-                }
-            });
-            let height = ((ui.available_height() - 40.0) / 2.0).clamp(90.0, 1000.0);
-            let size = vec2(ui.available_width(), height);
-            // Both charts share the frequency scale.
-            let range = match setup.source {
-                Source::Sweep => Some((setup.from, setup.to)),
-                _ => None,
-            };
-            let gains: Vec<(f64, f64)> = believed.iter().map(|p| (p.hz, p.gain_db)).collect();
-            let phases: Vec<(f64, f64)> =
-                believed.iter().zip(bode::unwrapped(&believed)).map(|(p, deg)| (p.hz, deg)).collect();
-            let gain = Chart {
-                name: tr("Gain"),
-                unit: tr("dB"),
-                steps: &[1.0, 2.0, 5.0, 10.0, 20.0, 40.0],
-                level: margins.phase.map(|_| 0.0),
-                mark: margins.gain.map(|(hz, _)| (hz, pal.trigger)),
-            };
-            let chart = gain.draw(ui, pal, size, &gains, range, colours.ch(1));
-            // Inside the plot, right of the scale's numbers.
-            self.corner_button(ui, chart.min + vec2(50.0, 8.0), Corner::Bode);
-            let phase = Chart {
-                name: tr("Phase"),
-                unit: "°",
-                steps: &[5.0, 15.0, 45.0, 90.0, 180.0, 360.0],
-                level: margins.gain.map(|(hz, _)| {
-                    // The half turn that was crossed.
-                    let near = interpolate(&phases, hz);
-                    ((near - 180.0) / 360.0).round() * 360.0 + 180.0
-                }),
-                mark: margins.phase.map(|(hz, _)| (hz, pal.cursor)),
-            };
-            phase.draw(ui, pal, size, &phases, range, colours.ch(1));
-            ui.horizontal_wrapped(|ui| {
-                save = ui.add_enabled(!points.is_empty(), egui::Button::new(tr("Save CSV…"))).clicked();
-                for c in pair {
-                    let name = fill(tr("Correct CH{} by this"), &[&(c + 1)]);
-                    let about = fill(
-                        tr("From now on take this response out of the channel: of a probe or cable that was between \
-                            CH{}'s signal and CH{}. The lowest frequency counts as right"),
-                        &[&a, &b],
-                    );
-                    let button = ui.add_enabled(believed.len() >= 2, egui::Button::new(name)).on_hover_text(about);
-                    if button.clicked() {
-                        correct = Some((c, Correction::new(&believed)));
-                    }
-                }
-                if ui.add_enabled(!points.is_empty(), egui::Button::new(tr("Copy"))).clicked() {
-                    ui.ctx().copy_text(bode::csv(&points));
-                }
-            });
+            bode_margins(ui, pal, &margins, !believed.is_empty());
+            self.bode_charts(ui, &setup, &believed, margins);
+            (save, correct) = bode_buttons(ui, &points, &believed, [a, b]);
         });
         // The rest of the setup is the popup's.
         if setup.source != self.s.bode.source {
@@ -609,6 +456,182 @@ impl OscApp {
             self.save_text(bode::csv(&points), "bode.csv");
         }
     }
+
+    /// The card at the top: where the points come from, and that source's buttons.
+    /// Returns whether to start, stop or reset.
+    fn bode_source(&mut self, ui: &mut Ui, setup: &mut BodeSetup, [a, b]: [usize; 2]) -> (bool, bool, bool) {
+        let pal = self.screen_pal();
+        let ui_pal = self.ui_pal();
+        let (mut start, mut stop, mut reset) = (false, false, false);
+        let sweeping = self.bode.running.is_some();
+        let controls = |ui: &mut Ui| {
+            ui.add_enabled_ui(!sweeping, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui_kit::field(ui, ui_pal, "source", "", |ui| {
+                        ui_kit::segmented_hints(
+                            ui,
+                            ui_pal,
+                            &mut setup.source,
+                            &[
+                                (Source::Captures, RichText::new(tr("From captures"))),
+                                (Source::Sweep, RichText::new(tr("Sweep"))),
+                                (Source::Manual, RichText::new(tr("By hand"))),
+                            ],
+                            &[
+                                &fill(tr("Noise, a chirp or a square wave on CH{}: many frequencies at once"), &[&a]),
+                                tr("The program sets the signal generator to one frequency after another"),
+                                tr("Set any generator by hand; each steady reading becomes a point"),
+                            ],
+                        );
+                    });
+                });
+            });
+            let about = fill(tr("CH{} is what goes into the thing under test, CH{} what comes out of it."), &[&a, &b]);
+            ui.label(RichText::new(about).weak().small());
+            match setup.source {
+                Source::Captures => {
+                    ui.horizontal_wrapped(|ui| {
+                        reset = ui.button(tr("Reset")).clicked();
+                        ui.monospace(fill(tr("{} captures"), &[&format!("{:>5}", self.bode.transfer.count)]));
+                    });
+                }
+                Source::Sweep => {
+                    ui.horizontal_wrapped(|ui| {
+                        if let Some(sweep) = &self.bode.running {
+                            stop = ui.button(tr("■ Stop sweep")).clicked();
+                            let (done, all) = sweep.progress();
+                            ui.add(
+                                egui::ProgressBar::new(done as f32 / all.max(1) as f32)
+                                    .desired_width(160.0)
+                                    .text(format!("{done} of {all}")),
+                            );
+                        } else {
+                            start = ui.button(tr("▶ Sweep")).on_hover_text(tr(setup.generator.port_help().1)).clicked();
+                            reset = ui.button(tr("Clear")).clicked();
+                        }
+                    });
+                }
+                Source::Manual => {
+                    ui.horizontal_wrapped(|ui| {
+                        match &self.bode.reading {
+                            Ok(t) => ui.label(
+                                RichText::new(format!(
+                                    "Now {}   {:>+7.2} dB   {:>+6.1}°",
+                                    fmt_steady(t.hz, "Hz"),
+                                    t.point().gain_db,
+                                    t.phase_deg
+                                ))
+                                .monospace(),
+                            ),
+                            Err(why) => ui.label(RichText::new(why.as_str()).color(pal.overload)),
+                        };
+                        reset = ui.button(tr("Clear")).clicked();
+                    });
+                    ui.label(
+                        RichText::new(tr(
+                            "Change the frequency, wait, and the point appears once the reading holds still.",
+                        ))
+                        .weak()
+                        .small(),
+                    );
+                }
+            }
+            if !self.bode.note.is_empty() && setup.source == Source::Sweep {
+                ui.label(&self.bode.note);
+            }
+        };
+        ui_kit::group(ui, ui_pal, controls);
+        (start, stop, reset)
+    }
+
+    /// Gain and phase over frequency.
+    fn bode_charts(&mut self, ui: &mut Ui, setup: &BodeSetup, believed: &[Point], margins: bode::Margins) {
+        let pal = self.screen_pal();
+        let colours = self.screen_colours();
+        let height = ((ui.available_height() - 40.0) / 2.0).clamp(90.0, 1000.0);
+        let size = vec2(ui.available_width(), height);
+        // Both charts share the frequency scale.
+        let range = match setup.source {
+            Source::Sweep => Some((setup.from, setup.to)),
+            _ => None,
+        };
+        let gains: Vec<(f64, f64)> = believed.iter().map(|p| (p.hz, p.gain_db)).collect();
+        let phases: Vec<(f64, f64)> =
+            believed.iter().zip(bode::unwrapped(believed)).map(|(p, deg)| (p.hz, deg)).collect();
+        let gain = Chart {
+            name: tr("Gain"),
+            unit: tr("dB"),
+            steps: &[1.0, 2.0, 5.0, 10.0, 20.0, 40.0],
+            level: margins.phase.map(|_| 0.0),
+            mark: margins.gain.map(|(hz, _)| (hz, pal.trigger)),
+        };
+        let chart = gain.draw(ui, pal, size, &gains, range, colours.ch(1));
+        // Inside the plot, right of the scale's numbers.
+        self.corner_button(ui, chart.min + vec2(50.0, 8.0), Corner::Bode);
+        let phase = Chart {
+            name: tr("Phase"),
+            unit: "°",
+            steps: &[5.0, 15.0, 45.0, 90.0, 180.0, 360.0],
+            level: margins.gain.map(|(hz, _)| {
+                // The half turn that was crossed.
+                let near = interpolate(&phases, hz);
+                ((near - 180.0) / 360.0).round() * 360.0 + 180.0
+            }),
+            mark: margins.phase.map(|(hz, _)| (hz, pal.cursor)),
+        };
+        phase.draw(ui, pal, size, &phases, range, colours.ch(1));
+    }
+}
+
+/// Phase and gain margins, or that the points give none.
+fn bode_margins(ui: &mut Ui, pal: &theme::Palette, margins: &bode::Margins, any: bool) {
+    ui.horizontal_wrapped(|ui| {
+        if let Some((hz, deg)) = margins.phase {
+            ui.label(
+                RichText::new(fill(tr("0 dB at {}: phase margin {}°"), &[&fmt_si(hz, "Hz"), &format!("{:.1}", deg)]))
+                    .color(pal.cursor),
+            );
+        }
+        if let Some((hz, db)) = margins.gain {
+            ui.label(
+                RichText::new(fill(tr("−180° at {}: gain margin {} dB"), &[&fmt_si(hz, "Hz"), &format!("{:.1}", db)]))
+                    .color(pal.trigger),
+            );
+        }
+        if *margins == bode::Margins::default() && any {
+            ui.label(RichText::new(tr("No 0 dB or −180° crossing in these points.")).weak().small());
+        }
+    });
+}
+
+/// Below the charts: save, copy, and take the response out of a channel.
+/// Returns whether to save, and the correction asked for.
+fn bode_buttons(
+    ui: &mut Ui,
+    points: &[Point],
+    believed: &[Point],
+    [a, b]: [usize; 2],
+) -> (bool, Option<(usize, Option<Correction>)>) {
+    let (mut save, mut correct) = (false, None);
+    ui.horizontal_wrapped(|ui| {
+        save = ui.add_enabled(!points.is_empty(), egui::Button::new(tr("Save CSV…"))).clicked();
+        for c in [a - 1, b - 1] {
+            let name = fill(tr("Correct CH{} by this"), &[&(c + 1)]);
+            let about = fill(
+                tr("From now on take this response out of the channel: of a probe or cable that was between \
+                            CH{}'s signal and CH{}. The lowest frequency counts as right"),
+                &[&a, &b],
+            );
+            let button = ui.add_enabled(believed.len() >= 2, egui::Button::new(name)).on_hover_text(about);
+            if button.clicked() {
+                correct = Some((c, Correction::new(believed)));
+            }
+        }
+        if ui.add_enabled(!points.is_empty(), egui::Button::new(tr("Copy"))).clicked() {
+            ui.ctx().copy_text(bode::csv(points));
+        }
+    });
+    (save, correct)
 }
 
 /// A field for a level, in the unit of the generator.

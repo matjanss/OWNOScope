@@ -142,43 +142,8 @@ impl OscApp {
         let channels = channel_options(&self.s.settings, self.ui_colours());
         let step = self.frame.as_ref().map_or(0.0, |f| f.dt);
         contents(ui, |ui| {
+            save = self.jitter_settings(ui, ui_pal, &channels);
             let v = &mut self.jitter;
-            ui_kit::group(ui, ui_pal, |ui| {
-                ui.horizontal_wrapped(|ui| {
-                    ui_kit::field(ui, ui_pal, "tab", "", |ui| {
-                        let tabs = [
-                            (Tab::Timing, RichText::new(tr("Timing"))),
-                            (Tab::Breakdown, RichText::new(tr("Breakdown"))),
-                        ];
-                        if ui_kit::segmented(ui, ui_pal, &mut v.tab, &tabs) {
-                            v.problem = None;
-                        }
-                    });
-                    ui_kit::field(ui, ui_pal, "channel", "", |ui| {
-                        ui_kit::segmented(ui, ui_pal, &mut v.channel, &channels);
-                    });
-                    if v.tab == Tab::Timing {
-                        ui_kit::field(ui, ui_pal, "slope", "", |ui| {
-                            let edges = [
-                                (Slope::Rising, RichText::new(tr("↑ Rising"))),
-                                (Slope::Falling, RichText::new(tr("↓ Falling"))),
-                            ];
-                            ui_kit::segmented(ui, ui_pal, &mut v.slope, &edges);
-                        });
-                    } else {
-                        v.breakdown.controls(ui, ui_pal);
-                    }
-                    if ui.button(tr("Reset")).clicked() {
-                        v.restart();
-                    }
-                    if ui.button(tr("Save values…")).clicked() {
-                        save = Some(match v.tab {
-                            Tab::Timing => v.jitter.to_csv(),
-                            Tab::Breakdown => v.breakdown.found.to_csv(),
-                        });
-                    }
-                });
-            });
             if let Some(why) = v.problem {
                 ui.label(RichText::new(why).color(warning));
             }
@@ -190,41 +155,8 @@ impl OscApp {
                 ui_kit::name(ui, ui_pal, tr("Frequency"));
                 ui.monospace(v.counted.line()).on_hover_text(tr("The frequency counter, over a gate of 1 s"));
             });
-            ui_kit::group(ui, ui_pal, |ui| {
-                egui::Grid::new("jitter readings").num_columns(6).striped(true).spacing([12.0, 3.0]).show(ui, |ui| {
-                    for title in ["", tr("Mean"), tr("RMS jitter"), tr("Peak to peak"), tr("Lowest"), tr("Count")] {
-                        ui_kit::name(ui, ui_pal, title);
-                    }
-                    ui.end_row();
-                    for q in Quantity::ALL {
-                        ui.selectable_value(&mut v.shown, q, tr(q.label()));
-                        match v.jitter.summary(q) {
-                            Some(s) => {
-                                for value in [s.mean, s.std, s.max - s.min, s.min] {
-                                    ui.monospace(fmt_steady(value, "s"));
-                                }
-                                ui.monospace(format!("{:>6}", s.count));
-                            }
-                            None => {
-                                for _ in 0..5 {
-                                    ui.monospace("--");
-                                }
-                            }
-                        }
-                        ui.end_row();
-                    }
-                });
-                ui.label(
-                    RichText::new(format!(
-                        "{} captures. Time interval error is against a clock fitted to each capture. Edges are \
-                         placed between samples {} apart: noise on a slow edge adds jitter of its own.",
-                        v.jitter.captures,
-                        fmt_si(step, "s")
-                    ))
-                    .weak()
-                    .small(),
-                );
-            });
+            self.jitter_readings(ui, ui_pal, step);
+            let v = &mut self.jitter;
             let values: Vec<f64> = v.jitter.values(v.shown).collect();
             let size = vec2(ui.available_width(), (ui.available_height() - 6.0).max(80.0));
             let color = colours.ch(v.channel.min(MAX_CHANNELS - 1));
@@ -233,5 +165,90 @@ impl OscApp {
         if let Some(text) = save {
             self.save_text(text, "jitter.csv");
         }
+    }
+
+    /// The tabs, the channel and the buttons; the CSV to save, if asked for.
+    fn jitter_settings(
+        &mut self,
+        ui: &mut Ui,
+        ui_pal: &theme::Palette,
+        channels: &[(usize, RichText)],
+    ) -> Option<String> {
+        let mut save = None;
+        let v = &mut self.jitter;
+        ui_kit::group(ui, ui_pal, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui_kit::field(ui, ui_pal, "tab", "", |ui| {
+                    let tabs =
+                        [(Tab::Timing, RichText::new(tr("Timing"))), (Tab::Breakdown, RichText::new(tr("Breakdown")))];
+                    if ui_kit::segmented(ui, ui_pal, &mut v.tab, &tabs) {
+                        v.problem = None;
+                    }
+                });
+                ui_kit::field(ui, ui_pal, "channel", "", |ui| {
+                    ui_kit::segmented(ui, ui_pal, &mut v.channel, channels);
+                });
+                if v.tab == Tab::Timing {
+                    ui_kit::field(ui, ui_pal, "slope", "", |ui| {
+                        let edges = [
+                            (Slope::Rising, RichText::new(tr("↑ Rising"))),
+                            (Slope::Falling, RichText::new(tr("↓ Falling"))),
+                        ];
+                        ui_kit::segmented(ui, ui_pal, &mut v.slope, &edges);
+                    });
+                } else {
+                    v.breakdown.controls(ui, ui_pal);
+                }
+                if ui.button(tr("Reset")).clicked() {
+                    v.restart();
+                }
+                if ui.button(tr("Save values…")).clicked() {
+                    save = Some(match v.tab {
+                        Tab::Timing => v.jitter.to_csv(),
+                        Tab::Breakdown => v.breakdown.found.to_csv(),
+                    });
+                }
+            });
+        });
+        save
+    }
+
+    fn jitter_readings(&mut self, ui: &mut Ui, ui_pal: &theme::Palette, step: f64) {
+        let v = &mut self.jitter;
+        ui_kit::group(ui, ui_pal, |ui| {
+            egui::Grid::new("jitter readings").num_columns(6).striped(true).spacing([12.0, 3.0]).show(ui, |ui| {
+                for title in ["", tr("Mean"), tr("RMS jitter"), tr("Peak to peak"), tr("Lowest"), tr("Count")] {
+                    ui_kit::name(ui, ui_pal, title);
+                }
+                ui.end_row();
+                for q in Quantity::ALL {
+                    ui.selectable_value(&mut v.shown, q, tr(q.label()));
+                    match v.jitter.summary(q) {
+                        Some(s) => {
+                            for value in [s.mean, s.std, s.max - s.min, s.min] {
+                                ui.monospace(fmt_steady(value, "s"));
+                            }
+                            ui.monospace(format!("{:>6}", s.count));
+                        }
+                        None => {
+                            for _ in 0..5 {
+                                ui.monospace("--");
+                            }
+                        }
+                    }
+                    ui.end_row();
+                }
+            });
+            ui.label(
+                RichText::new(format!(
+                    "{} captures. Time interval error is against a clock fitted to each capture. Edges are \
+                         placed between samples {} apart: noise on a slow edge adds jitter of its own.",
+                    v.jitter.captures,
+                    fmt_si(step, "s")
+                ))
+                .weak()
+                .small(),
+            );
+        });
     }
 }
