@@ -418,55 +418,8 @@ impl OscApp {
                     "Drag along the strip to look back; the scope goes on. Shift+drag or drag with the right \
                  button to zoom in on a stretch",
                 ));
-                let names = [tr("10 s"), tr("1 min"), tr("5 min"), tr("All")];
-                // Zoomed in on a stretch, the span is its own until another is picked.
-                let zoomed = self.past.scroll.as_ref().and_then(|s| s.zoom);
-                let before = if zoomed.is_some() { SPANS.len() } else { self.s.scroll_span };
-                let mut span = before;
-                ui_kit::pick(ui, "scroll_span", 64.0, &mut span, &[0, 1, 2, 3], |&i| match (names.get(i), zoomed) {
-                    (Some(name), _) => name.to_string(),
-                    (None, Some(zoom)) => span_text(zoom),
-                    (None, None) => String::new(),
-                });
-                if span != before {
-                    self.s.scroll_span = span.min(SPANS.len() - 1);
-                    if let Some(scroll) = &mut self.past.scroll {
-                        scroll.zoom = None;
-                    }
-                }
-                if ui.button("|◀").on_hover_text(tr("First capture")).clicked() {
-                    go = Some(0);
-                }
-                if ui.button("◀").on_hover_text(tr("Capture before (PgUp)")).clicked() {
-                    step = Some(-1);
-                }
-                if ui.add_enabled(looking, egui::Button::new("▶")).on_hover_text(tr("Capture after (PgDn)")).clicked()
-                {
-                    step = Some(1);
-                }
-                if ui.add_enabled(n > 0, egui::Button::new("▶|")).on_hover_text(tr("Last capture")).clicked() {
-                    go = Some(n.saturating_sub(1));
-                }
-                // Digits differ in width: the room is that of the widest number, so that the
-                // buttons after it do not move while stepping or while captures come in.
-                let number = place.map_or("–".into(), |p| (p.0 + 1).to_string());
-                let digits = n.to_string().len().max(4);
-                let widest = ["0", "8"].map(|d| fill(tr("{} of {}"), &[&d.repeat(digits), &d.repeat(digits)]));
-                let room = widest
-                    .iter()
-                    .map(|t| text_width(ui, t, egui::TextStyle::Body.resolve(ui.style())))
-                    .fold(0.0, f32::max);
-                let label = egui::Label::new(fill(tr("{} of {}"), &[&number, &n])).extend();
-                ui.add_sized([room, ui.spacing().interact_size.y], label);
-                let mut playing = self.past.playing.is_some();
-                let word = if playing { tr("■ Stop") } else { tr("▶ Play") };
-                let words = [tr("■ Stop"), tr("▶ Play")];
-                let wide =
-                    words.iter().map(|w| text_width(ui, w, egui::FontId::proportional(13.0))).fold(0.0, f32::max)
-                        + 2.0 * ui.spacing().button_padding.x;
-                play =
-                    ui.add_enabled_ui(n > 1, |ui| ui_kit::chip_wide(ui, pal, &mut playing, word, wide).changed()).inner;
-                ui_kit::pick(ui, "play_rate", 58.0, &mut self.past.play_rate, &PLAY_RATES, |r| format!("{r}/s"));
+                self.scrollback_span(ui);
+                self.scrollback_steps(ui, (n, place), (&mut go, &mut step, &mut play));
                 ui_kit::chip(ui, pal, &mut self.open.search, tr("Search…"))
                     .on_hover_text(tr("Find edges, pulses, runts or unusual readings in what is kept"));
                 save = ui.add_enabled(n > 0, egui::Button::new(tr("Save series…"))).clicked();
@@ -519,6 +472,65 @@ impl OscApp {
         if self.st().running {
             ui.ctx().request_repaint_after(Duration::from_millis(100));
         }
+    }
+
+    /// How much the strip shows.
+    fn scrollback_span(&mut self, ui: &mut Ui) {
+        let names = [tr("10 s"), tr("1 min"), tr("5 min"), tr("All")];
+        // Zoomed in on a stretch, the span is its own until another is picked.
+        let zoomed = self.past.scroll.as_ref().and_then(|s| s.zoom);
+        let before = if zoomed.is_some() { SPANS.len() } else { self.s.scroll_span };
+        let mut span = before;
+        ui_kit::pick(ui, "scroll_span", 64.0, &mut span, &[0, 1, 2, 3], |&i| match (names.get(i), zoomed) {
+            (Some(name), _) => name.to_string(),
+            (None, Some(zoom)) => span_text(zoom),
+            (None, None) => String::new(),
+        });
+        if span != before {
+            self.s.scroll_span = span.min(SPANS.len() - 1);
+            if let Some(scroll) = &mut self.past.scroll {
+                scroll.zoom = None;
+            }
+        }
+    }
+
+    /// Stepping through the captures and playing them; `n` of them, at `place`.
+    fn scrollback_steps(
+        &mut self,
+        ui: &mut Ui,
+        (n, place): (usize, Option<(usize, usize)>),
+        (go, step, play): (&mut Option<usize>, &mut Option<isize>, &mut bool),
+    ) {
+        let pal = self.ui_pal();
+        let looking = self.past.scroll.is_some();
+        if ui.button("|◀").on_hover_text(tr("First capture")).clicked() {
+            *go = Some(0);
+        }
+        if ui.button("◀").on_hover_text(tr("Capture before (PgUp)")).clicked() {
+            *step = Some(-1);
+        }
+        if ui.add_enabled(looking, egui::Button::new("▶")).on_hover_text(tr("Capture after (PgDn)")).clicked() {
+            *step = Some(1);
+        }
+        if ui.add_enabled(n > 0, egui::Button::new("▶|")).on_hover_text(tr("Last capture")).clicked() {
+            *go = Some(n.saturating_sub(1));
+        }
+        // Digits differ in width: the room is that of the widest number, so that the
+        // buttons after it do not move while stepping or while captures come in.
+        let number = place.map_or("–".into(), |p| (p.0 + 1).to_string());
+        let digits = n.to_string().len().max(4);
+        let widest = ["0", "8"].map(|d| fill(tr("{} of {}"), &[&d.repeat(digits), &d.repeat(digits)]));
+        let room =
+            widest.iter().map(|t| text_width(ui, t, egui::TextStyle::Body.resolve(ui.style()))).fold(0.0, f32::max);
+        let label = egui::Label::new(fill(tr("{} of {}"), &[&number, &n])).extend();
+        ui.add_sized([room, ui.spacing().interact_size.y], label);
+        let mut playing = self.past.playing.is_some();
+        let word = if playing { tr("■ Stop") } else { tr("▶ Play") };
+        let words = [tr("■ Stop"), tr("▶ Play")];
+        let wide = words.iter().map(|w| text_width(ui, w, egui::FontId::proportional(13.0))).fold(0.0, f32::max)
+            + 2.0 * ui.spacing().button_padding.x;
+        *play = ui.add_enabled_ui(n > 1, |ui| ui_kit::chip_wide(ui, pal, &mut playing, word, wide).changed()).inner;
+        ui_kit::pick(ui, "play_rate", 58.0, &mut self.past.play_rate, &PLAY_RATES, |r| format!("{r}/s"));
     }
 
     /// The icon of the scrollback's settings, at the strip's left.
