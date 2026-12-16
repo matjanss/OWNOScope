@@ -5,20 +5,24 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::settings::Chan;
+use crate::settings::{Chan, Pair};
 
 use super::{Logic, events::Event};
 
 #[derive(Clone, Copy, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Ps2Settings {
-    /// The channel with the clock, 0 or 1; the data is on the other.
-    pub clock: Chan,
+    /// The clock, then the data.
+    pub lines: Pair,
 }
 
 impl Ps2Settings {
+    pub fn clock(&self) -> Chan {
+        self.lines.a()
+    }
+
     pub fn data(&self) -> Chan {
-        self.clock.partner()
+        self.lines.b()
     }
 }
 

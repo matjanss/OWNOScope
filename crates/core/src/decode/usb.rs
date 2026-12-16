@@ -3,7 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::settings::Chan;
+use crate::settings::{Chan, Pair};
 
 use super::Logic;
 use super::events::Event;
@@ -16,14 +16,18 @@ const LEAST_SAMPLES: f64 = 4.0;
 #[derive(Clone, Copy, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct UsbSettings {
-    /// The channel on D+; D− is on the other.
-    pub dp: Chan,
+    /// D+, then D−.
+    pub lines: Pair,
     pub low_speed: bool,
 }
 
 impl UsbSettings {
+    pub fn dp(&self) -> Chan {
+        self.lines.a()
+    }
+
     pub fn dm(&self) -> Chan {
-        self.dp.partner()
+        self.lines.b()
     }
 }
 
@@ -325,7 +329,7 @@ mod tests {
             let levels: Vec<(bool, f64)> = line.iter().map(|&(p, m, t)| (if plus { p } else { m }, t)).collect();
             sampled(&levels, dt)
         };
-        decode(&one(true), &one(false), 0.0, dt, &UsbSettings { dp: Chan::CH1, low_speed })
+        decode(&one(true), &one(false), 0.0, dt, &UsbSettings { lines: Default::default(), low_speed })
     }
 
     #[test]

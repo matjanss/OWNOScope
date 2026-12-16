@@ -22,6 +22,7 @@ use crate::decode::{
     spi::{self, SpiSettings},
 };
 use crate::settings::Chan;
+use crate::settings::Pair;
 use crate::settings::{Slope, WidthIs};
 
 /// A channel is logic when this share of its samples lie near one of its two levels,
@@ -632,7 +633,7 @@ fn find_i2c(chans: &[Seen]) -> Option<(Finding, ())> {
             kind: Kind::I2c { rate: clock_rate(scl), addresses: addresses.len() },
             confidence,
             trigger: sda.trigger(Slope::Falling),
-            decoder: Some(Decoder::I2c(I2cSettings { scl: Chan::of(scl.idx) })),
+            decoder: Some(Decoder::I2c(I2cSettings { lines: Pair::new(Chan::of(scl.idx), Chan::of(sda.idx)) })),
         };
         if best.as_ref().is_none_or(|b| b.1 < items.len()) {
             best = Some((found, items.len()));
@@ -711,7 +712,13 @@ fn find_spi(chans: &[Seen]) -> Option<(Finding, ())> {
             g if g <= 32 => g as u8,
             _ => continue,
         };
-        let cfg = SpiSettings { clock: Chan::of(clk.idx), falling, msb_first: true, bits, pause: 0.0 };
+        let cfg = SpiSettings {
+            lines: Pair::new(Chan::of(clk.idx), Chan::of(data.idx)),
+            falling,
+            msb_first: true,
+            bits,
+            pause: 0.0,
+        };
         let Ok(d) = spi::decode(cl, dl, 0.0, clk.dt, &cfg) else { continue };
         let short = d.words.iter().filter(|w| w.short).count();
         if d.words.is_empty() || short * 5 > d.words.len() {
@@ -954,7 +961,10 @@ mod tests {
             assert_eq!(f.len(), 1, "{f:?}");
             let Kind::I2c { addresses, .. } = f[0].kind else { panic!("{f:?}") };
             assert_eq!(addresses, 2);
-            assert_eq!(f[0].decoder, Some(Decoder::I2c(I2cSettings { scl: Chan::of(scl_channel) })));
+            assert_eq!(
+                f[0].decoder,
+                Some(Decoder::I2c(I2cSettings { lines: Pair::new(Chan::of(scl_channel), Chan::of(1 - scl_channel)) }))
+            );
             let t = f[0].trigger.unwrap();
             assert!(t.source == 1 - scl_channel && t.slope == Slope::Falling);
         }
@@ -994,7 +1004,7 @@ mod tests {
             assert_eq!((bits, mode), (8, 0));
             assert!(words >= 4);
             let Some(Decoder::Spi(s)) = f[0].decoder else { panic!() };
-            assert_eq!(s.clock, Chan::of(swap as usize));
+            assert_eq!(s.clock(), Chan::of(swap as usize));
             assert!(!s.falling, "read on the rising edge");
         }
     }

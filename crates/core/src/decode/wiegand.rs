@@ -4,20 +4,24 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::settings::Chan;
+use crate::settings::{Chan, Pair};
 
 use super::{Logic, events::Event};
 
 #[derive(Clone, Copy, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct WiegandSettings {
-    /// The channel with D0, 0 or 1; D1 is on the other.
-    pub d0: Chan,
+    /// D0, then D1.
+    pub lines: Pair,
 }
 
 impl WiegandSettings {
+    pub fn d0(&self) -> Chan {
+        self.lines.a()
+    }
+
     pub fn d1(&self) -> Chan {
-        self.d0.partner()
+        self.lines.b()
     }
 }
 

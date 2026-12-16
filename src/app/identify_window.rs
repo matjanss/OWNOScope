@@ -293,13 +293,13 @@ mod tests {
             kind: Kind::I2c { rate: 100_000.0, addresses: 2 },
             confidence: 0.9,
             trigger: Some(Trigger { source: 1, level: 1.65, slope: Slope::Falling, width: None }),
-            decoder: Some(Decoder::I2c(I2cSettings { scl: Chan::CH1 })),
+            decoder: Some(Decoder::I2c(I2cSettings::default())),
         };
         assert!(!app.s.decode_on, "nothing is decoded before the click");
         app.apply_finding(&found);
         let t = app.st().trigger;
         assert!(t.source == Chan::CH2 && t.level == 1.65 && t.slope == Slope::Falling && t.kind == TrigKind::Edge);
-        assert!(app.s.decode_on && app.s.protocol == Protocol::I2c && app.s.i2c.scl == Chan::CH1);
+        assert!(app.s.decode_on && app.s.protocol == Protocol::I2c && app.s.i2c.scl() == Chan::CH1);
         // The ranges and the timebase are the operator's.
         assert_eq!((app.st().time_per_div, app.st().ch), (before.time_per_div, before.ch));
         app.close();

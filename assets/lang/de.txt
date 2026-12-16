@@ -2115,9 +2115,6 @@ Eine Ader
 A receiver's output or the sending diode's signal; 10 ms/div shows a whole frame
 Ausgang eines Empfängers oder Signal der Sendediode; 10 ms/div zeigt einen ganzen Rahmen
 
-D− on CH{}
-D− auf CH{}
-
 FD data rate
 FD-Datenrate
 
@@ -3557,3 +3554,21 @@ Aufzeichnungslänge
 
 Samples in one capture. Longer records show more detail when zoomed in. If the scope hangs, choose the shorter one.
 Abtastwerte in einer Aufnahme. Längere Aufzeichnungen zeigen beim Hineinzoomen mehr Einzelheiten. Wenn sich das Oszilloskop aufhängt, die kürzere wählen.
+
+Data (SDA)
+Daten (SDA)
+
+First line
+Erste Leitung
+
+Second line
+Zweite Leitung
+
+First end
+Erstes Ende
+
+Second end
+Zweites Ende
+
+Line B
+Leitung B

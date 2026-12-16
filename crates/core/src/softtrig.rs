@@ -162,20 +162,20 @@ impl Decoding {
     /// The channels the decoder reads from, as a flag for each.
     pub fn channels(&self) -> [bool; MAX_CHANNELS] {
         let used: Vec<usize> = match self.protocol {
-            Protocol::Uart => self.uart.channels().to_vec(),
-            Protocol::KLine => self.kline.channel.channels().to_vec(),
-            Protocol::I2c => vec![self.i2c.scl.index(), self.i2c.sda().index()],
-            Protocol::Spi => vec![self.spi.clock.index(), self.spi.data().index()],
+            Protocol::Uart => self.uart.channels(),
+            Protocol::KLine => self.kline.channel.channels(self.kline.pair),
+            Protocol::I2c => self.i2c.lines.indices().to_vec(),
+            Protocol::Spi => self.spi.lines.indices().to_vec(),
             Protocol::Can => vec![self.can.channel.index()],
             Protocol::Lin => vec![self.lin.channel.index()],
             Protocol::OneWire => vec![self.onewire.channel.index()],
             Protocol::Smartcard => vec![self.smartcard.channel.index()],
             Protocol::Infrared => vec![self.infrared.channel.index()],
             Protocol::MagStripe => vec![self.magstripe.channel.index()],
-            Protocol::Usb => vec![self.usb.dp.index(), self.usb.dm().index()],
-            Protocol::Quadrature => vec![0, 1],
-            Protocol::Ps2 => vec![self.ps2.clock.index(), self.ps2.data().index()],
-            Protocol::Wiegand => vec![self.wiegand.d0.index(), self.wiegand.d1().index()],
+            Protocol::Usb => self.usb.lines.indices().to_vec(),
+            Protocol::Quadrature => self.quadrature.lines.indices().to_vec(),
+            Protocol::Ps2 => self.ps2.lines.indices().to_vec(),
+            Protocol::Wiegand => self.wiegand.lines.indices().to_vec(),
         };
         std::array::from_fn(|c| used.contains(&c))
     }
@@ -515,19 +515,21 @@ pub fn tokens(f: &Frame, d: &Decoding, from: f64, to: f64) -> Vec<Token> {
     let serial = |cfg: &UartSettings| -> Vec<kline::Sent> {
         let ends = (cfg.channel == Wires::Split)
             .then(|| {
-                let (a, b) = (f.ch[0].as_ref()?, f.ch[1].as_ref()?);
+                let [x, y] = cfg.pair.both();
+                let (a, b) = (f.ch[x].as_ref()?, f.ch[y].as_ref()?);
                 let r = f.range(from, to, a.len().min(b.len()));
                 let t0 = f.t0 + r.start as f64 * f.dt;
-                let least = analysis::min_swing(&f.settings, 0);
-                Some((split::split(&a[r.clone()], &b[r], &d.logic[0], least).ok()?.ends, t0))
+                let least = analysis::min_swing(&f.settings, x.index());
+                Some((split::split(&a[r.clone()], &b[r], &d.logic[x], least).ok()?.ends, t0))
             })
             .flatten();
         cfg.channels()
-            .iter()
-            .filter_map(|&n| {
+            .into_iter()
+            .enumerate()
+            .filter_map(|(at, n)| {
                 let read = |l: &Logic, t0| decode::decode_uart(l, t0, f.dt, cfg).ok();
                 let characters = match (&ends, cfg.channel == Wires::Split) {
-                    (Some((ends, t0)), _) => read(&ends[n], *t0),
+                    (Some((ends, t0)), _) => read(&ends[at], *t0),
                     (None, true) => None,
                     (None, false) => logic(n).and_then(|(l, t0)| read(&l, t0)),
                 }?
@@ -550,14 +552,19 @@ pub fn tokens(f: &Frame, d: &Decoding, from: f64, to: f64) -> Vec<Token> {
             })
             .collect(),
         Protocol::KLine => {
-            let cfg = UartSettings { channel: d.kline.channel, baud: d.kline.baud, ..UartSettings::default() };
+            let cfg = UartSettings {
+                channel: d.kline.channel,
+                pair: d.kline.pair,
+                baud: d.kline.baud,
+                ..UartSettings::default()
+            };
             let mut bytes = serial(&cfg);
             bytes.sort_by(|a, b| a.ch.t_start.total_cmp(&b.ch.t_start));
             fields(kline::read(&bytes))
         }
         Protocol::I2c => {
             let read = (|| {
-                let (scl, t0) = logic(d.i2c.scl.index())?;
+                let (scl, t0) = logic(d.i2c.scl().index())?;
                 let (sda, _) = logic(d.i2c.sda().index())?;
                 i2c::decode(&scl, &sda, t0, f.dt).ok()
             })();
@@ -579,7 +586,7 @@ pub fn tokens(f: &Frame, d: &Decoding, from: f64, to: f64) -> Vec<Token> {
         }
         Protocol::Spi => {
             let read = (|| {
-                let (clock, t0) = logic(d.spi.clock.index())?;
+                let (clock, t0) = logic(d.spi.clock().index())?;
                 let (data, _) = logic(d.spi.data().index())?;
                 spi::decode(&clock, &data, t0, f.dt, &d.spi).ok()
             })();
@@ -609,7 +616,7 @@ pub fn tokens(f: &Frame, d: &Decoding, from: f64, to: f64) -> Vec<Token> {
             .map_or_else(Vec::new, fields),
         Protocol::Usb => {
             let read = (|| {
-                let (dp, t0) = logic(d.usb.dp.index())?;
+                let (dp, t0) = logic(d.usb.dp().index())?;
                 let (dm, _) = logic(d.usb.dm().index())?;
                 usb::decode(&dp, &dm, t0, f.dt, &d.usb).ok()
             })();
@@ -618,15 +625,15 @@ pub fn tokens(f: &Frame, d: &Decoding, from: f64, to: f64) -> Vec<Token> {
         // An encoder sends no values to look for, only counts it missed.
         Protocol::Quadrature => {
             let read = (|| {
-                let (a, t0) = logic(d.quadrature.a())?;
-                let (b, _) = logic(1 - d.quadrature.a())?;
+                let (a, t0) = logic(d.quadrature.a().index())?;
+                let (b, _) = logic(d.quadrature.b().index())?;
                 quadrature::decode(&a, &b, t0, f.dt, &d.quadrature).ok()
             })();
             read.map_or_else(Vec::new, |r| fields(r.events))
         }
         Protocol::Ps2 => {
             let read = (|| {
-                let (clock, t0) = logic(d.ps2.clock.index())?;
+                let (clock, t0) = logic(d.ps2.clock().index())?;
                 let (data, _) = logic(d.ps2.data().index())?;
                 ps2::decode(&clock, &data, t0, f.dt).ok()
             })();
@@ -634,7 +641,7 @@ pub fn tokens(f: &Frame, d: &Decoding, from: f64, to: f64) -> Vec<Token> {
         }
         Protocol::Wiegand => {
             let read = (|| {
-                let (d0, t0) = logic(d.wiegand.d0.index())?;
+                let (d0, t0) = logic(d.wiegand.d0().index())?;
                 let (d1, _) = logic(d.wiegand.d1().index())?;
                 wiegand::decode(&d0, &d1, t0, f.dt).ok()
             })();

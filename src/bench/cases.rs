@@ -1553,7 +1553,7 @@ fn decoder_cases() -> Vec<Case> {
             let minus = packets.iter().map(|&(_, m, t)| (m, t)).collect();
             let want = "PID C3 (DATA0) 80 06 00 01 CRC";
             played_case(rig, &[plus, minus], want, |l, t0, dt| {
-                let cfg = usb::UsbSettings { dp: Chan::CH1, low_speed: true };
+                let cfg = usb::UsbSettings { lines: Default::default(), low_speed: true };
                 let events = usb::decode(&l[0], &l[1], t0, dt, &cfg)?;
                 let text = events::as_text(&events, "PID");
                 if !(text.contains("(SETUP) address 05") && text.contains("(ACK)")) {

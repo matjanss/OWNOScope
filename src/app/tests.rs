@@ -464,6 +464,39 @@ fn clocked_buses_decode_and_draw_in_the_window() {
     app.close();
 }
 
+/// The limits of a scope with this many channels, as if one had been opened.
+fn with_channels(n: usize) -> crate::limits::Limits {
+    let mut scope = ownoscope_instruments::mock_scpi::capabilities();
+    scope.channels = n;
+    crate::limits::Limits::of(&scope)
+}
+
+#[test]
+fn a_bus_on_ch3_and_ch4_is_read_on_the_pair_chosen() {
+    let ctx = egui::Context::default();
+    let mut s = Saved { decode_on: true, protocol: Protocol::I2c, ..Saved::default() };
+    s.settings.source = SourcePref::Demo;
+    s.i2c.lines = Pair::new(Chan::of(3), Chan::of(2));
+    let mut app = OscApp::build(&ctx, s, None);
+    app.s.settings.running = false;
+    let mut bus = crate::decode::i2c::testing::Bus::new();
+    bus.start().byte(0xA0, true).byte(0x5A, false).stop();
+    let volts = |l: &[bool]| l.iter().map(|&h| if h { 3.3f32 } else { 0.0 }).collect::<Vec<f32>>();
+    let mut settings = Settings { time_per_div: 50e-6, hpos: 0.0, ..*app.st() };
+    settings.ch[2].on = true;
+    settings.ch[3].on = true;
+    app.s.settings = settings;
+    let mut frame = crate::testutil::frame(settings, [None, None]);
+    // SCL on CH4, SDA on CH3.
+    (frame.ch[3], frame.ch[2]) = (Some(volts(&bus.scl)), Some(volts(&bus.sda)));
+    app.show_capture(export::Capture { frame, view: settings }, std::path::Path::new("bus.csv"));
+    // A scope with two channels has no such lines: the choice is kept and said so.
+    assert!(app.decoded_text().is_empty());
+    app.s.settings.limits = with_channels(4);
+    assert_eq!(app.decoded_text(), ["S 50W+ 5A- P"]);
+    app.close();
+}
+
 #[test]
 fn the_window_and_screen_follow_the_system_between_light_and_dark() {
     let ctx = egui::Context::default();
@@ -1030,7 +1063,8 @@ fn a_channel_the_scope_has_not_got_stays_chosen() {
     s.kline.channel = Wires::One(third);
     (s.can.channel, s.lin.channel, s.onewire.channel) = (third, third, third);
     (s.smartcard.channel, s.infrared.channel, s.magstripe.channel) = (third, third, third);
-    (s.i2c.scl, s.spi.clock, s.usb.dp, s.ps2.clock, s.wiegand.d0) = (third, third, third, third, third);
+    let lines = Pair::new(third, Chan::CH1);
+    (s.i2c.lines, s.spi.lines, s.usb.lines, s.ps2.lines, s.wiegand.lines) = (lines, lines, lines, lines, lines);
     (s.mask.channel, s.search.channel, s.soft.channel) = (third, third, third);
     s.tidy();
     // Kept through a setup file and the settings' own store.
@@ -1040,7 +1074,7 @@ fn a_channel_the_scope_has_not_got_stays_chosen() {
         serde_json::from_str::<Saved>(&serde_json::to_string(&s).unwrap()).unwrap(),
         eframe::get_value::<Saved>(&store, "k").unwrap(),
     ] {
-        assert_eq!((back.uart.channel, back.can.channel, back.spi.clock), (Wires::One(third), third, third));
+        assert_eq!((back.uart.channel, back.can.channel, back.spi.clock()), (Wires::One(third), third, third));
     }
     // And every decoder draws on the demo's two channels, with nothing to read.
     for protocol in Protocol::ALL {

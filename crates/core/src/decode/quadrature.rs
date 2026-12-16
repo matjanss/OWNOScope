@@ -4,21 +4,25 @@
 use serde::{Deserialize, Serialize};
 
 use super::{Logic, events::Event};
-use crate::settings::fmt_si;
+use crate::settings::{Chan, Pair, fmt_si};
 
 #[derive(Clone, Copy, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct QuadratureSettings {
-    /// A is on CH2 and B on CH1, not the other way round.
-    pub swapped: bool,
+    /// Line A, then line B.
+    pub lines: Pair,
     /// Pulses of one line for a turn of the shaft, to give the speed in turns; 0 when
     /// not known.
     pub per_turn: u32,
 }
 
 impl QuadratureSettings {
-    pub fn a(&self) -> usize {
-        self.swapped as usize
+    pub fn a(&self) -> Chan {
+        self.lines.a()
+    }
+
+    pub fn b(&self) -> Chan {
+        self.lines.b()
     }
 }
 

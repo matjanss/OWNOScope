@@ -691,6 +691,62 @@ impl<T> std::ops::IndexMut<Chan> for [T; MAX_CHANNELS] {
     }
 }
 
+/// Two different channels: the lines of a two-wire bus, or the two traces a feature is
+/// made of. CH1 and CH2 unless chosen.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(from = "[Chan; 2]", into = "[Chan; 2]")]
+pub struct Pair([Chan; 2]);
+
+impl Pair {
+    /// The second channel is another than the first: its partner where they are the same.
+    pub fn new(a: Chan, b: Chan) -> Pair {
+        Pair([a, if a == b { a.partner() } else { b }])
+    }
+
+    pub const fn a(self) -> Chan {
+        self.0[0]
+    }
+
+    pub const fn b(self) -> Chan {
+        self.0[1]
+    }
+
+    pub const fn both(self) -> [Chan; 2] {
+        self.0
+    }
+
+    /// Their numbers, the first first.
+    pub const fn indices(self) -> [usize; 2] {
+        [self.0[0].index(), self.0[1].index()]
+    }
+
+    /// Gives one of the two (0 or 1) a channel; if the other had it, they change places.
+    pub fn set(&mut self, which: usize, c: Chan) {
+        if self.0[1 - which] == c {
+            self.0[1 - which] = self.0[which];
+        }
+        self.0[which] = c;
+    }
+}
+
+impl Default for Pair {
+    fn default() -> Self {
+        Pair([Chan::CH1, Chan::CH2])
+    }
+}
+
+impl From<[Chan; 2]> for Pair {
+    fn from([a, b]: [Chan; 2]) -> Pair {
+        Pair::new(a, b)
+    }
+}
+
+impl From<Pair> for [Chan; 2] {
+    fn from(p: Pair) -> [Chan; 2] {
+        p.0
+    }
+}
+
 /// Reads a list of a channel's things from a file with fewer of them than there are
 /// channels now (files from when there were two): `first` is how many there are in the
 /// file at most, the rest are left as `out` has them.
@@ -1181,6 +1237,21 @@ pub fn fmt_knob(v: f64, unit: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_pair_is_always_two_channels() {
+        let [one, two, three] = [Chan::CH1, Chan::CH2, Chan::of(2)];
+        let mut p = Pair::default();
+        assert_eq!(p.both(), [one, two]);
+        p.set(0, three);
+        assert_eq!(p.both(), [three, two]);
+        // Given the other's channel, they change places.
+        p.set(1, three);
+        assert_eq!(p.both(), [two, three]);
+        assert_eq!(Pair::new(three, three).indices(), [2, 3]);
+        let read: Pair = serde_json::from_str("[3,3]").unwrap();
+        assert_eq!(read.indices(), [3, 2]);
+    }
 
     #[test]
     fn the_source_is_kept_as_a_connection_string() {

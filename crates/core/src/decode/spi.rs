@@ -3,7 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::settings::Chan;
+use crate::settings::{Chan, Pair};
 
 use super::{Logic, MIN_SAMPLES_PER_BIT, hex, quoted};
 
@@ -14,8 +14,8 @@ pub const BITS: std::ops::RangeInclusive<u8> = 4..=32;
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SpiSettings {
-    /// The channel with the clock, 0 or 1; the data is on the other.
-    pub clock: Chan,
+    /// The clock, then the data.
+    pub lines: Pair,
     /// The data is read on falling clock edges, not rising ones.
     pub falling: bool,
     pub msb_first: bool,
@@ -28,13 +28,17 @@ pub struct SpiSettings {
 
 impl Default for SpiSettings {
     fn default() -> Self {
-        SpiSettings { clock: Chan::CH1, falling: false, msb_first: true, bits: 8, pause: 0.0 }
+        SpiSettings { lines: Pair::default(), falling: false, msb_first: true, bits: 8, pause: 0.0 }
     }
 }
 
 impl SpiSettings {
+    pub fn clock(&self) -> Chan {
+        self.lines.a()
+    }
+
     pub fn data(&self) -> Chan {
-        self.clock.partner()
+        self.lines.b()
     }
 }
 

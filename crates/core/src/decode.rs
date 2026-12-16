@@ -1,7 +1,7 @@
 //! Decoding captured channels: asynchronous serial (UART) here, and the other
 //! protocols in their own files.
 
-use crate::settings::Chan;
+use crate::settings::{Chan, Pair};
 use serde::{Deserialize, Serialize};
 
 pub mod can;
@@ -97,10 +97,10 @@ pub enum Parity {
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum Wires {
     One(Chan),
-    /// CH1 and CH2, two lines of the same format.
+    /// Two lines of the same format, on the decoder's pair of channels.
     Both,
-    /// One line seen from both ends on CH1 and CH2: each gets what its end sends
-    /// (`split`).
+    /// One line seen from both ends on the decoder's pair of channels: each gets what
+    /// its end sends (`split`).
     Split,
 }
 
@@ -111,12 +111,12 @@ impl Default for Wires {
 }
 
 impl Wires {
-    /// The channels to decode.
-    pub fn channels(self) -> &'static [usize] {
+    /// The channels to decode, `pair` being those of the two lines or of the two ends
+    /// of one.
+    pub fn channels(self, pair: Pair) -> Vec<usize> {
         match self {
-            Wires::One(c) => &[0, 1, 2, 3].split_at(c.index()).1[..1],
-            // Two lines, or the two ends of one.
-            Wires::Both | Wires::Split => &[0, 1],
+            Wires::One(c) => vec![c.index()],
+            Wires::Both | Wires::Split => pair.indices().to_vec(),
         }
     }
 }
@@ -125,6 +125,8 @@ impl Wires {
 #[serde(default)]
 pub struct UartSettings {
     pub channel: Wires,
+    /// The channels of two lines, or of the two ends of one.
+    pub pair: Pair,
     /// Bits per second; 0 finds the rate from the shortest pulse.
     pub baud: u32,
     pub data_bits: u8,
@@ -141,6 +143,7 @@ impl Default for UartSettings {
     fn default() -> Self {
         UartSettings {
             channel: Wires::default(),
+            pair: Pair::default(),
             baud: 0,
             data_bits: 8,
             parity: Parity::None,
@@ -168,8 +171,8 @@ impl UartSettings {
     }
 
     /// The channels to decode.
-    pub fn channels(&self) -> &'static [usize] {
-        self.channel.channels()
+    pub fn channels(&self) -> Vec<usize> {
+        self.channel.channels(self.pair)
     }
 }
 
@@ -540,7 +543,9 @@ mod tests {
     fn each_choice_names_its_channels() {
         let s = UartSettings { channel: Wires::One(Chan::CH2), ..Default::default() };
         assert_eq!(s.channels(), [1]);
-        assert_eq!(Wires::One(Chan::of(3)).channels(), [3]);
+        assert_eq!(Wires::One(Chan::of(3)).channels(s.pair), [3]);
+        let pair = Pair::new(Chan::of(2), Chan::of(0));
+        assert_eq!(UartSettings { channel: Wires::Split, pair, ..s }.channels(), [2, 0]);
         assert_eq!(UartSettings { channel: Wires::Both, ..s }.channels(), [0, 1]);
     }
 

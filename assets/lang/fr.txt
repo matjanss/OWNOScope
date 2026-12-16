@@ -2115,9 +2115,6 @@ Un fil
 A receiver's output or the sending diode's signal; 10 ms/div shows a whole frame
 Sortie d'un récepteur ou signal de la diode émettrice ; 10 ms/div montre une trame entière
 
-D− on CH{}
-D− sur CH{}
-
 FD data rate
 Débit des données FD
 
@@ -3557,3 +3554,21 @@ Longueur d’enregistrement
 
 Samples in one capture. Longer records show more detail when zoomed in. If the scope hangs, choose the shorter one.
 Échantillons dans une capture. Les enregistrements longs montrent plus de détails en zoomant. Si l’oscilloscope se bloque, choisissez le plus court.
+
+Data (SDA)
+Données (SDA)
+
+First line
+Première ligne
+
+Second line
+Deuxième ligne
+
+First end
+Premier bout
+
+Second end
+Deuxième bout
+
+Line B
+Ligne B
