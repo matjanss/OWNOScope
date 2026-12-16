@@ -452,6 +452,24 @@ fn a_knob_turned_on_the_scope_is_followed() {
     assert!(low.abs() < 0.015 && (top - 0.31).abs() < 0.015, "{low} to {top}");
 }
 
+/// Its questions take longer than a fetch, so they are not asked after every capture.
+#[test]
+fn the_knobs_are_looked_at_once_a_second() {
+    let mut b = bench();
+    b.set_up(&want());
+    b.scope.set_fetch_pause(Duration::ZERO);
+    b.next(5.0).expect("a capture");
+    let asked = |b: &Bench| b.fake.heard().iter().filter(|c| *c == "TDIV?").count();
+    let before = asked(&b);
+    let start = b.scope.clock.now();
+    let mut captures = 0;
+    while b.scope.clock.since(start) < Duration::from_millis(3500) {
+        captures += usize::from(matches!(b.scope.poll(Duration::from_millis(10)).unwrap(), Event::Capture(_)));
+    }
+    let checks = asked(&b) - before;
+    assert!((3..=4).contains(&checks) && captures > 2 * checks, "{checks} checks for {captures} captures");
+}
+
 /// The survey lost five answers while the scope went on.
 #[test]
 fn a_lost_answer_is_survived_and_no_command_goes_twice() {
