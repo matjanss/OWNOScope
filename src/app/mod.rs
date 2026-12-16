@@ -610,6 +610,7 @@ pub struct ScreenshotJob {
 
 pub struct OscApp {
     s: Saved,
+    declog: declog_window::State,
     /// The core, and the events it has for the window.
     core: acquisition::Subscription,
     /// What the status is shown as, in place of the core's: for a picture.
@@ -739,12 +740,6 @@ pub struct OscApp {
     found: search_window::Found,
     show_logger: bool,
     show_declog: bool,
-    /// Holds off sleep while a decoded log runs.
-    declog_awake: Option<Option<crate::awake::Awake>>,
-    declog_filter: String,
-    /// Decoding the scrollback in a thread, and how far back it reaches.
-    declog_job: Option<declog_window::Job>,
-    declog_back: f64,
     show_charge: bool,
     /// Holds off sleep while charge is counted.
     charge_awake: Option<crate::awake::Awake>,
@@ -1006,6 +1001,7 @@ impl OscApp {
         });
         OscApp {
             s,
+            declog: Default::default(),
             core,
             pretend_status: None,
             frame: None,
@@ -1086,10 +1082,6 @@ impl OscApp {
             found: Default::default(),
             show_logger: false,
             show_declog: false,
-            declog_awake: None,
-            declog_filter: String::new(),
-            declog_job: None,
-            declog_back: 60.0,
             show_charge: false,
             charge_awake: None,
             logging: false,
@@ -1632,6 +1624,6 @@ fn add_readings(stats: &mut [Stats; Metric::ALL.len()], m: &measure::ChanMeas, t
 }
 
 #[cfg(test)]
-mod tests;
-#[cfg(test)]
 mod shape_dump;
+#[cfg(test)]
+mod tests;

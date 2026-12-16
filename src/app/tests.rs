@@ -1675,7 +1675,7 @@ fn the_decoded_log_follows_the_line_and_draws() {
         std::thread::sleep(std::time::Duration::from_millis(20));
         pass(&mut app);
     }
-    app.declog_filter = "bytes".into();
+    app.declog.filter = "bytes".into();
     pass(&mut app);
     app.core().send(Command::DecodedLog(crate::acquisition::api::DecodedLogCommand::Stop));
     std::thread::sleep(std::time::Duration::from_millis(100));

@@ -66,8 +66,27 @@ fn dump_the_windows() {
         std::fs::write(dir.join(name), out).unwrap();
     };
     for view in [
-        "trend", "components", "decoded", "log", "search", "softtrig", "logger", "declog", "charge", "count", "mask",
-        "bode", "hunt", "probe", "eye", "jitter", "breakdown", "power", "spectrogram", "counter", "identify",
+        "trend",
+        "components",
+        "decoded",
+        "log",
+        "search",
+        "softtrig",
+        "logger",
+        "declog",
+        "charge",
+        "count",
+        "mask",
+        "bode",
+        "hunt",
+        "probe",
+        "eye",
+        "jitter",
+        "breakdown",
+        "power",
+        "spectrogram",
+        "counter",
+        "identify",
     ] {
         run(view, &|app| {
             app.s.fft = matches!(view, "components" | "spectrogram");

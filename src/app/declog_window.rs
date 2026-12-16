@@ -32,6 +32,22 @@ fn back_name(seconds: f64) -> String {
     }
 }
 
+/// What the decoded log's window holds.
+pub(super) struct State {
+    pub(super) filter: String,
+    /// Decoding the scrollback in a thread, and how far back it reaches.
+    pub(super) job: Option<declog_window::Job>,
+    pub(super) back: f64,
+    /// Holds off sleep while a decoded log runs.
+    pub(super) awake: Option<Option<crate::awake::Awake>>,
+}
+
+impl Default for State {
+    fn default() -> Self {
+        State { filter: String::new(), job: None, back: 60.0, awake: None }
+    }
+}
+
 impl OscApp {
     /// Decode what the scrollback holds, in a thread, to `path`; the messages then show
     /// in the list.
@@ -40,7 +56,7 @@ impl OscApp {
             self.message = Some(tr("The scrollback is empty.").into());
             return;
         };
-        let from = if self.declog_back > 0.0 { (last - self.declog_back).max(first) } else { first };
+        let from = if self.declog.back > 0.0 { (last - self.declog.back).max(first) } else { first };
         let (setup, core) = (self.s.declog, self.core().another());
         let cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let (send, done) = std::sync::mpsc::channel();
@@ -49,7 +65,7 @@ impl OscApp {
             let made = crate::declog::from_timeline(setup, Some(file), core.timeline(), (from, last), &stop);
             let _ = send.send(made.map(|log| core.send(DecodedLogCommand::Show(Box::new(log)))));
         });
-        self.declog_job = Some(Job { done, cancel, path });
+        self.declog.job = Some(Job { done, cancel, path });
     }
 
     /// Start logging to `path`.
@@ -65,12 +81,12 @@ impl OscApp {
     pub(super) fn declog_window(&mut self, ctx: &egui::Context) {
         let running = self.core().declog().read().as_ref().is_some_and(|l| l.running);
         // Hold off sleep while it runs.
-        match (running, self.declog_awake.is_some()) {
-            (true, false) => self.declog_awake = Some(Awake::new(Keep::Computer).ok()),
-            (false, true) => self.declog_awake = None,
+        match (running, self.declog.awake.is_some()) {
+            (true, false) => self.declog.awake = Some(Awake::new(Keep::Computer).ok()),
+            (false, true) => self.declog.awake = None,
             _ => {}
         }
-        if let Some(job) = &self.declog_job
+        if let Some(job) = &self.declog.job
             && let Ok(result) = job.done.try_recv()
         {
             let path = job.path.display();
@@ -78,9 +94,9 @@ impl OscApp {
                 Ok(()) => fill(tr("The scrollback was decoded to {}."), &[&path]),
                 Err(e) => format!("{}: {e}", tr("Could not decode the scrollback")),
             });
-            self.declog_job = None;
+            self.declog.job = None;
         }
-        if self.declog_job.is_some() {
+        if self.declog.job.is_some() {
             ctx.request_repaint_after(std::time::Duration::from_millis(200));
         }
         if !self.show_declog {
@@ -105,11 +121,11 @@ impl OscApp {
         let streams = self.st().limits.streaming.is_some();
         let follows =
             streams && DecodedLog::start(setup, None).is_ok_and(|l| l.follows(rate)) && rate <= stream::MOST_RATE;
-        let sleeping = running && self.declog_awake.as_mut().and_then(Option::as_mut).is_some_and(|a| !a.holds());
+        let sleeping = running && self.declog.awake.as_mut().and_then(Option::as_mut).is_some_and(|a| !a.holds());
         let count = self.st().channels();
         let (mut start, mut stop, mut from_scrollback, mut cancel_job) = (false, false, false, false);
-        let deciding = self.declog_job.is_some();
-        let mut back = self.declog_back;
+        let deciding = self.declog.job.is_some();
+        let mut back = self.declog.back;
         contents(ui, |ui| {
             ui_kit::group(ui, ui_pal, |ui| {
                 ui.add_enabled_ui(!running, |ui| {
@@ -238,8 +254,8 @@ impl OscApp {
             if sleeping {
                 ui.label(RichText::new(tr("The computer is not being kept awake.")).color(pal.overload));
             }
-            ui.add(egui::TextEdit::singleline(&mut self.declog_filter).hint_text(tr("Filter the list")));
-            let filter = self.declog_filter.trim().to_lowercase();
+            ui.add(egui::TextEdit::singleline(&mut self.declog.filter).hint_text(tr("Filter the list")));
+            let filter = self.declog.filter.trim().to_lowercase();
             let shown: Vec<&crate::declog::Entry> = log
                 .entries()
                 .filter(|e| {
@@ -270,8 +286,8 @@ impl OscApp {
             );
         });
         self.s.declog = setup;
-        self.declog_back = back;
-        if cancel_job && let Some(job) = &self.declog_job {
+        self.declog.back = back;
+        if cancel_job && let Some(job) = &self.declog.job {
             job.cancel.store(true, std::sync::atomic::Ordering::Relaxed);
         }
         if from_scrollback {
