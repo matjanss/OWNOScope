@@ -610,6 +610,7 @@ pub struct ScreenshotJob {
 
 pub struct OscApp {
     s: Saved,
+    calibration: calibration_dialog::State,
     logger: logger_window::State,
     soft: softtrig_pane::State,
     declog: declog_window::State,
@@ -673,9 +674,6 @@ pub struct OscApp {
     /// The decode settings are to be scrolled into view.
     confirm_reset_setup: bool,
     calibration_open: bool,
-    /// What the calibration window's amplification part is set to.
-    gain_channel: usize,
-    gain_volts: f64,
     selftest: selftest_dialog::SelfTestState,
     download: Option<mpsc::Receiver<Result<PathBuf, String>>>,
     download_error: Option<String>,
@@ -990,6 +988,7 @@ impl OscApp {
         });
         OscApp {
             s,
+            calibration: Default::default(),
             logger: Default::default(),
             soft: Default::default(),
             declog: Default::default(),
@@ -1032,8 +1031,6 @@ impl OscApp {
             inspector_id: egui::Id::NULL,
             confirm_reset_setup: false,
             calibration_open: false,
-            gain_channel: 0,
-            gain_volts: 3.3,
             selftest: Default::default(),
             download: None,
             download_error: None,
