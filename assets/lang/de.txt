@@ -3583,3 +3583,9 @@ Eingang
 
 Output
 Ausgang
+
+Hold 1 to 4, ↑ ↓
+Halten 1 bis 4, ↑ ↓
+
+That channel's trace larger / smaller
+Kurve dieses Kanals größer / kleiner

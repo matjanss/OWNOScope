@@ -3583,3 +3583,9 @@ Entrée
 
 Output
 Sortie
+
+Hold 1 to 4, ↑ ↓
+Tenir 1 à 4, ↑ ↓
+
+That channel's trace larger / smaller
+Trace de cette voie plus grande / petite

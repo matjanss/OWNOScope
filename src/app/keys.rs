@@ -42,7 +42,7 @@ enum Action {
 
 /// Key, the modifiers held, what it does. Patterns with more modifiers come first: a
 /// pattern without Shift or Alt also matches with them.
-const KEYS: [(Key, Modifiers, Action); 51] = [
+const KEYS: [(Key, Modifiers, Action); 47] = [
     (Key::PageUp, Modifiers::COMMAND.plus(Modifiers::SHIFT), Action::Level(10)),
     (Key::PageUp, Modifiers::COMMAND, Action::Level(1)),
     (Key::PageDown, Modifiers::COMMAND.plus(Modifiers::SHIFT), Action::Level(-10)),
@@ -79,10 +79,6 @@ const KEYS: [(Key, Modifiers, Action); 51] = [
     (Key::ArrowRight, Modifiers::NONE, Action::Time(1)),
     (Key::ArrowUp, Modifiers::NONE, Action::Volts(0, -1)),
     (Key::ArrowDown, Modifiers::NONE, Action::Volts(0, 1)),
-    (Key::Num1, Modifiers::NONE, Action::Show(0)),
-    (Key::Num2, Modifiers::NONE, Action::Show(1)),
-    (Key::Num3, Modifiers::NONE, Action::Show(2)),
-    (Key::Num4, Modifiers::NONE, Action::Show(3)),
     (Key::E, Modifiers::NONE, Action::Slope),
     (Key::H, Modifiers::NONE, Action::HalfLevel),
     (Key::C, Modifiers::NONE, Action::Cursors),
@@ -96,7 +92,10 @@ const KEYS: [(Key, Modifiers, Action); 51] = [
     (Key::Escape, Modifiers::NONE, Action::Live),
 ];
 
-pub(super) const HELP: [(&str, &str); 25] = [
+/// Tapped, a channel's number switches it on or off; held, the arrows change its volts/div.
+const NUMBERS: [Key; 4] = [Key::Num1, Key::Num2, Key::Num3, Key::Num4];
+
+pub(super) const HELP: [(&str, &str); 26] = [
     ("Space", "Run / Stop"),
     ("S", "Single capture"),
     ("F", "Force trigger (Normal and Single)"),
@@ -104,6 +103,7 @@ pub(super) const HELP: [(&str, &str); 25] = [
     ("← →", "Time/div: faster / slower"),
     ("↑ ↓", "CH1 trace larger / smaller (volts/div)"),
     ("Shift ↑ ↓", "CH2 trace larger / smaller"),
+    ("Hold 1 to 4, ↑ ↓", "That channel's trace larger / smaller"),
     ("1  2  3  4", "Switch CH1 to CH4 on or off"),
     ("E", "Trigger edge: rising / falling"),
     ("H", "Trigger level to half of the signal"),
@@ -133,12 +133,42 @@ impl OscApp {
         // Esc belongs to an open menu or dialog, and only goes back to live otherwise.
         let escape_free =
             self.scroll.is_some() && !ctx.any_popup_open() && ctx.memory(|m| m.top_modal_layer().is_none());
+        let mut held = self.number_held;
         let pressed: Vec<Action> = ctx.input_mut(|i| {
-            KEYS.iter()
-                .filter(|(key, ..)| *key != Key::Escape || escape_free)
-                .filter_map(|&(key, modifiers, action)| i.consume_key(modifiers, key).then_some(action))
-                .collect()
+            // Before the table: the arrows are another channel's while a number is held.
+            for (c, key) in NUMBERS.into_iter().enumerate() {
+                if i.consume_key(Modifiers::NONE, key) && held.is_none_or(|h| h.0 != c) {
+                    held = Some((c, false));
+                }
+            }
+            let mut actions = Vec::new();
+            if let Some((c, used)) = &mut held {
+                for (arrow, by) in [(Key::ArrowUp, -1), (Key::ArrowDown, 1)] {
+                    if i.consume_key(Modifiers::NONE, arrow) {
+                        actions.push(Action::Volts(*c, by));
+                        *used = true;
+                    }
+                }
+            }
+            actions.extend(
+                KEYS.iter()
+                    .filter(|(key, ..)| *key != Key::Escape || escape_free)
+                    .filter_map(|&(key, modifiers, action)| i.consume_key(modifiers, key).then_some(action)),
+            );
+            if let Some((c, used)) = held {
+                if i.key_released(NUMBERS[c]) {
+                    held = None;
+                    if !used {
+                        actions.push(Action::Show(c));
+                    }
+                } else if !i.key_down(NUMBERS[c]) {
+                    // Let go where it was not seen, as in a text field.
+                    held = None;
+                }
+            }
+            actions
         });
+        self.number_held = held;
         for action in pressed {
             self.key_action(action);
         }
@@ -262,12 +292,43 @@ impl OscApp {
 mod tests {
     use super::*;
 
-    fn press(app: &mut OscApp, key: Key, modifiers: Modifiers) {
-        let ctx = egui::Context::default();
-        let event = egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers };
-        let input = egui::RawInput { events: vec![event], ..Default::default() };
+    /// One frame with these keys going down (true) or up.
+    fn frame(app: &mut OscApp, ctx: &egui::Context, keys: &[(Key, bool)], modifiers: Modifiers) {
+        let events = keys
+            .iter()
+            .map(|&(key, pressed)| egui::Event::Key { key, physical_key: None, pressed, repeat: false, modifiers })
+            .collect();
+        let input = egui::RawInput { events, ..Default::default() };
         let mut output = ctx.run_ui(input, |ui| app.handle_keys(ui.ctx()));
         output.textures_delta.clear();
+    }
+
+    /// A key tapped.
+    fn press(app: &mut OscApp, key: Key, modifiers: Modifiers) {
+        frame(app, &egui::Context::default(), &[(key, true), (key, false)], modifiers);
+    }
+
+    #[test]
+    fn a_number_held_with_an_arrow_is_that_channels_volts() {
+        let ctx = egui::Context::default();
+        let mut s = Saved::default();
+        s.settings.source = SourcePref::Demo;
+        let mut app = OscApp::build(&ctx, s, None);
+        let start = *app.st();
+        let keys = egui::Context::default();
+        let none = Modifiers::NONE;
+        frame(&mut app, &keys, &[(Key::Num2, true)], none);
+        frame(&mut app, &keys, &[(Key::ArrowUp, true)], none);
+        frame(&mut app, &keys, &[(Key::ArrowUp, false)], none);
+        frame(&mut app, &keys, &[(Key::Num2, false)], none);
+        assert_eq!((app.st().range(0), app.st().range(1)), (start.range(0), start.range(1) - 1));
+        // Used with an arrow, the channel is not switched; tapped it is.
+        assert!(app.st().ch[1].on);
+        press(&mut app, Key::Num2, none);
+        assert!(!app.st().ch[1].on);
+        // Afterwards the arrows are CH1's again.
+        press(&mut app, Key::ArrowUp, none);
+        assert_eq!(app.st().range(0), start.range(0) - 1);
     }
 
     #[test]

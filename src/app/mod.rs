@@ -652,6 +652,8 @@ pub struct OscApp {
     /// The list of decoded characters.
     show_decoded: bool,
     show_keys: bool,
+    /// The channel number key held down, and whether an arrow was used with it.
+    number_held: Option<(usize, bool)>,
     show_settings: bool,
     /// The window that names the signals, and what it found.
     show_identify: bool,
@@ -1017,6 +1019,7 @@ impl OscApp {
             meas_stats: Default::default(),
             math_stats: Default::default(),
             show_keys: false,
+            number_held: None,
             show_settings: false,
             show_identify: false,
             identified: Default::default(),
