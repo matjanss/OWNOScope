@@ -610,6 +610,7 @@ pub struct ScreenshotJob {
 
 pub struct OscApp {
     s: Saved,
+    fetch: firmware_dialog::State,
     rates: toolbar::Rates,
     following: actions::Following,
     prefs: theme::State,
@@ -674,8 +675,6 @@ pub struct OscApp {
     confirm_reset_setup: bool,
     calibration_open: bool,
     selftest: selftest_dialog::SelfTestState,
-    download: Option<mpsc::Receiver<Result<PathBuf, String>>>,
-    download_error: Option<String>,
     updates: update_notice::Updates,
     /// The log question was closed without an answer: ask again at the next start.
     log_question_later: bool,
@@ -953,6 +952,7 @@ impl OscApp {
         });
         OscApp {
             s,
+            fetch: Default::default(),
             rates: Default::default(),
             following: Default::default(),
             prefs: Default::default(),
@@ -998,8 +998,6 @@ impl OscApp {
             confirm_reset_setup: false,
             calibration_open: false,
             selftest: Default::default(),
-            download: None,
-            download_error: None,
             updates: Default::default(),
             log_question_later: false,
             dialog_log: false,
