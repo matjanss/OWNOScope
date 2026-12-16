@@ -1,4 +1,12 @@
-> **🧪 A development release.** New functions for the Siglent SDS1000X-E need polishing, and their usability must improve. With an OWON VDS1022 nothing changes for you since 0.6.6.
+> **🧪 A development release.** New functions for the Siglent SDS1000X-E need polishing, and their usability must improve. **Your saved settings start afresh** (below); apart from that, nothing changes for you with an OWON VDS1022 since 0.6.6.
+
+## ⚠️ Settings and setup files of earlier versions are not read
+This version saves settings in a new form and does not read the old one:
+
+- The program starts with its **default settings**: channels, trigger, decoders, colours, language and the other preferences have to be set again.
+- **Setup files** saved by 0.6.7 or earlier cannot be loaded. Save them anew with this version.
+- Captures, layout files, calibration and firmware are read as before.
+- Going back to an earlier version after this one may start it with its default settings too.
 
 ## Siglent SDS1000X-E
 - **The driver has now been tried on a real SDS1104X-E** (firmware 8.1.6.1.35R2): settings, Auto, Normal and Single, four channels. The SDS1204X-E, SDS1102X-E and SDS1202X-E are still untried.

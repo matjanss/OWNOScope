@@ -149,7 +149,7 @@ impl OscApp {
         let c = self.spectrogram_source();
         let math = self.s.math;
         let math_of = (c == MATH_CURSOR).then_some(math);
-        let window = self.s.spectrogram_window.unwrap_or_default();
+        let window = self.s.spectrogram_window;
         let (within, segment) = (self.spectrogram.within, self.spectrogram.segment);
         // Within one capture the rows are that capture's; over captures they go on.
         let which = if within { newest.seq } else { 0 };
@@ -219,7 +219,7 @@ impl OscApp {
                         let mut source = self.spectrogram_source();
                         let (options, hints) = spectrum_sources(channels.clone(), colours, self.s.math, source);
                         if ui_kit::segmented_hints(ui, ui_pal, &mut source, &options, &hints) {
-                            self.s.spectrogram_source = Some(source);
+                            self.s.spectrogram_source = source;
                         }
                     });
                 });
@@ -575,7 +575,7 @@ impl OscApp {
 
     /// What the spectrogram is of: its own choice, apart from the spectrum's.
     pub(super) fn spectrogram_source(&self) -> usize {
-        self.s.spectrogram_source.unwrap_or(0).min(MATH_CURSOR)
+        self.s.spectrogram_source.min(MATH_CURSOR)
     }
 
     /// The unit of what the spectrogram is of.
@@ -612,9 +612,9 @@ impl OscApp {
             });
         }
         ui_kit::line(ui, pal, column, tr("Window"), |ui| {
-            let mut window = self.s.spectrogram_window.unwrap_or_default();
+            let mut window = self.s.spectrogram_window;
             super::views::window_choice(ui, "spectrogram window", &mut window);
-            self.s.spectrogram_window = Some(window);
+            self.s.spectrogram_window = window;
         });
         if let Some(max_hz) = self.spectrogram.waterfall.rows.front().map(|r| r.spectrum.max_hz()) {
             let (span, from) = (&mut self.s.spectrogram_span, &mut self.s.spectrogram_from);

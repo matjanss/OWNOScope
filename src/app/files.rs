@@ -47,7 +47,6 @@ const LAYOUT: &[&str] = &[
     "spectrogram_view",
     "spectrogram_style",
     "spectrogram_colours",
-    "fft_quality_at",
     "text_at",
 ];
 
@@ -318,6 +317,7 @@ mod tests {
             "metrics",
             "statistics",
             "delay_shown",
+            "version",
             "decode_on",
             "protocol",
             "uart",
@@ -433,9 +433,9 @@ mod one_place {
     #[test]
     fn no_setting_is_edited_from_two_files() {
         // Not controls of one setting: the measurement as a whole (each card edits its
-        // own part), and a correction that Bode's result and the channel card give and
-        // take away.
-        const ALLOWED: &[&str] = &["settings", "correction"];
+        // own part), a correction that Bode's result and the channel card give and take
+        // away, and the XY view's look, whose two files edit different parts of it.
+        const ALLOWED: &[&str] = &["settings", "correction", "xy_look"];
         let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/app");
         let mut edited: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
         for entry in std::fs::read_dir(folder).unwrap() {

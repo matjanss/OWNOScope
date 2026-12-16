@@ -657,43 +657,19 @@ fn the_digital_phosphor_lights_fades_and_holds() {
 }
 
 #[test]
-fn the_old_dots_switch_is_carried_over() {
-    use display::TraceStyle;
-    for (old, style) in [(r#"{"dots": true}"#, TraceStyle::Dots), (r#"{"dots": false}"#, TraceStyle::Sinc)] {
-        let mut s: Saved = serde_json::from_str(old).unwrap();
-        s.tidy();
-        assert_eq!(s.traces, style);
-    }
-    let s = Saved { traces: TraceStyle::Linear, ..Saved::default() };
-    let text = serde_json::to_string(&s).unwrap();
-    assert!(!text.contains("\"dots\""));
-    let mut back: Saved = serde_json::from_str(&text).unwrap();
-    back.tidy();
-    assert_eq!(back.traces, TraceStyle::Linear);
-}
-
-#[test]
-fn the_xy_view_starts_from_the_screens_look_and_then_keeps_its_own() {
-    let old = r#"{"traces": "Dots", "grid": 0.5, "persistence": true}"#;
-    let mut s: Saved = serde_json::from_str(old).unwrap();
-    s.tidy();
-    let look = s.xy_look.unwrap();
-    assert!(look.samples_only && look.trail && look.grid == 0.5, "{look:?}");
-    s.grid = 2.0;
-    let mut back: Saved = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
-    back.tidy();
-    assert_eq!(back.xy_look, Some(look));
-}
-
-#[test]
-fn the_old_persistence_switch_is_carried_over() {
-    let mut s: Saved = serde_json::from_str(r#"{"persistence": true}"#).unwrap();
-    s.tidy();
-    assert_eq!(s.persist, Persist::Recent);
-    s.persist = Persist::Seconds(2.0);
-    s.colours = Default::default();
-    let back: Saved = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
-    assert_eq!(back.persist, Persist::Seconds(2.0));
+fn settings_from_before_the_version_number_are_not_read() {
+    let mut store = Store::default();
+    let now = Saved { grid: 0.5, ..Saved::default() };
+    eframe::set_value(&mut store, "k", &now);
+    let back = eframe::get_value::<Saved>(&store, "k").and_then(Saved::migrate).unwrap();
+    assert!(back.version == VERSION && back.grid == 0.5);
+    assert!(serde_json::from_str::<Saved>(r#"{"grid": 0.5}"#).unwrap().migrate().is_none());
+    let path = std::env::temp_dir().join(format!("ownoscope-old-setup-{}.json", std::process::id()));
+    std::fs::write(&path, now.setup_text().unwrap()).unwrap();
+    assert_eq!(Saved::read(&path).map(|s| s.version), Ok(VERSION));
+    std::fs::write(&path, r#"{"grid": 0.5}"#).unwrap();
+    assert!(Saved::read(&path).is_err());
+    std::fs::remove_file(&path).unwrap();
 }
 
 #[test]
@@ -3310,11 +3286,7 @@ fn every_view_closes_with_its_own_button() {
 }
 
 #[test]
-fn an_old_zoom_factor_is_carried_over() {
-    let mut s: Saved = serde_json::from_str(r#"{"zoom": true, "zoom_idx": 4}"#).unwrap();
-    s.tidy();
-    assert_eq!(s.zoom_factor, 50.0);
-    assert!(!serde_json::to_string(&s).unwrap().contains("zoom_idx"));
+fn the_zoom_window_stays_within_its_limits() {
     let mut s: Saved = serde_json::from_str(r#"{"zoom_factor": 0.0, "zoom_height": 1e9}"#).unwrap();
     s.tidy();
     assert_eq!((s.zoom_factor, s.zoom_height), (1.0, views::MAX_HEIGHT));

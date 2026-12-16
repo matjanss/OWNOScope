@@ -522,7 +522,7 @@ impl OscApp {
         // The phosphor screen has its own afterglow.
         if !self.s.xy_phosphor {
             ui.separator();
-            let look = self.s.xy_look.get_or_insert_default();
+            let look = &mut self.s.xy_look;
             ui_kit::toggle_row(ui, pal, &mut look.trail, tr("Persistence"))
                 .on_hover_text(tr("The last 10 captures faintly behind the newest"));
         }
