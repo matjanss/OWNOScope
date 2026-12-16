@@ -106,6 +106,7 @@ impl OscApp {
         let follows =
             streams && DecodedLog::start(setup, None).is_ok_and(|l| l.follows(rate)) && rate <= stream::MOST_RATE;
         let sleeping = running && self.declog_awake.as_mut().and_then(Option::as_mut).is_some_and(|a| !a.holds());
+        let count = self.st().channels();
         let (mut start, mut stop, mut from_scrollback, mut cancel_job) = (false, false, false, false);
         let deciding = self.declog_job.is_some();
         let mut back = self.declog_back;
@@ -124,13 +125,7 @@ impl OscApp {
                     ];
                     let column = ui_kit::column(ui, &words);
                     let u = &mut setup.uart;
-                    ui_kit::line(ui, ui_pal, column, tr("Channel"), |ui| {
-                        let channels = [
-                            (Chan::CH1, RichText::new("CH1").color(colours.ch(0))),
-                            (Chan::CH2, RichText::new("CH2").color(colours.ch(1))),
-                        ];
-                        ui_kit::segmented(ui, ui_pal, &mut setup.channel, &channels);
-                    });
+                    decoding::channel_line(ui, ui_pal, colours, (column, count), tr("Channel"), &mut setup.channel);
                     ui_kit::line(ui, ui_pal, column, tr("Baud rate"), |ui| {
                         let (mut typed, mut picked) = (None, u.baud);
                         ui_kit::type_or_pick(

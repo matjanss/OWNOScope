@@ -86,7 +86,7 @@ impl Format {
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Setup {
-    /// 0 or 1: the channel the line is on.
+    /// The channel the line is on.
     pub channel: Chan,
     pub uart: UartSettings,
     pub threshold: Threshold,

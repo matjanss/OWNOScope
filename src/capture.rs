@@ -169,11 +169,8 @@ impl LogDecoded {
                         .ok_or("--seconds takes a number of seconds")?;
                 }
                 "--channel" => {
-                    o.log.channel = match value()?.as_str() {
-                        "1" => Chan::CH1,
-                        "2" => Chan::CH2,
-                        _ => return Err("--channel takes 1 or 2".into()),
-                    }
+                    let n = value()?.parse::<usize>().ok().filter(|n| (1..=MAX_CHANNELS).contains(n));
+                    o.log.channel = Chan::of(n.ok_or("--channel takes 1 to 4")? - 1);
                 }
                 "--baud" => o.log.uart.baud = number(value()?, "a bit rate")?.max(1),
                 "--data-bits" => {
@@ -224,6 +221,8 @@ pub fn log_decoded(o: &LogDecoded, from: Settings) -> Result<String, String> {
     let mut s = from;
     s.source = if o.demo { SourcePref::Demo } else { SourcePref::Scope };
     s.running = true;
+    // The channel read, whatever the setup has on.
+    s.ch[o.log.channel].on = true;
     s.sanitize();
     let log = crate::declog::DecodedLog::start(o.log, Some(o.file.clone()))?;
     if !log.follows(s.sample_rate()) {

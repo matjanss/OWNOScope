@@ -264,7 +264,7 @@ fn print_help() {
                             (100 kS/s) or slower; takes --setup <file.json>, --demo
   --log-decoded <file>      follow a serial line and write its messages to a file,
                             for --seconds <n> or until interrupted; takes --channel
-                            1|2, --baud, --data-bits, --parity none|even|odd,
+                            1 to 4, --baud, --data-bits, --parity none|even|odd,
                             --stop-bits, --inverted, --read-as nmea|bytes|at|midi|
                             modbus-rtu|modbus-ascii, --format csv|text|raw|json,
                             --setup <file.json> (5 ms/div or slower), --demo
