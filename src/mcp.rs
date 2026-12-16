@@ -558,6 +558,43 @@ mod tests {
         assert!(!there.core.settings().running);
     }
 
+    /// Every command the tools can build is one the server knows.
+    #[test]
+    fn every_command_the_tools_build_is_known() {
+        let mut link = Link::here(true);
+        let all = json!({
+            "channels": [
+                { "channel": 1, "on": true, "volts_per_div": 1.0, "position_div": 0, "coupling": "DC", "probe": 10,
+                  "invert": false },
+                { "channel": 2, "on": true },
+            ],
+            "time_per_div_s": 1e-3, "trigger_position": 0.5, "acquire": "peak", "average": 1,
+            "high_resolution_samples": 0,
+            "trigger": { "source": 1, "mode": "auto", "type": "pulse", "slope": "positive", "level": 1.0,
+                         "level2": 0.5, "width_is": "longer", "width_s": 1e-3, "holdoff_s": 1e-3 },
+        });
+        let mut commands = configure_commands(all.as_object().unwrap()).unwrap();
+        for acquire in ["sample", "high_resolution"] {
+            commands.extend(configure_commands(json!({ "acquire": acquire }).as_object().unwrap()).unwrap());
+        }
+        commands.extend(configure_commands(json!({ "trigger": { "level": 1 } }).as_object().unwrap()).unwrap());
+        for command in &commands {
+            let (_, errors) = link.run(command).unwrap();
+            assert!(!errors.iter().any(|e| e.contains("unknown")), "{command}: {errors:?}");
+        }
+        // The other tools, by every way through them.
+        for action in ["run", "stop", "single", "force", "auto_set", "reset"] {
+            let args = json!({ "action": action });
+            let said = call(&mut link, "scope_control", args.as_object().unwrap());
+            assert!(!said.as_ref().is_err_and(|e| e.contains("unknown")), "{action}: {said:?}");
+        }
+        link.ask(":RUN").unwrap();
+        for tool in ["scope_status", "scope_measure", "scope_waveform"] {
+            let said = call(&mut link, tool, &Map::new());
+            assert!(!said.as_ref().is_err_and(|e| e.contains("unknown")), "{tool}: {said:?}");
+        }
+    }
+
     #[test]
     fn a_long_trace_keeps_its_spikes_when_reduced() {
         let mut d = vec![0.0; 1000];

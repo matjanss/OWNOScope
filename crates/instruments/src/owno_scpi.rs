@@ -24,6 +24,19 @@ use crate::scope::setup::{
 use crate::scope::{Acquisition, Capabilities, Capture, Error, Event, Identity, Result, Samples, Scope, Setup};
 use crate::transport::{self, Address};
 
+/// What the driver sends, beyond `*IDN?` and `SYST:ERR?`. The server (`src/scpi.rs` of
+/// the app) takes them in its one list of commands, and a test there holds it to these.
+pub mod command {
+    pub const SETUP_QUERY: &str = ":SET?";
+    pub const SETUP: &str = ":SET";
+    /// Followed by the number of the last capture taken.
+    pub const NEXT_CAPTURE: &str = ":CAPT:NEXT?";
+    pub const RUN: &str = ":RUN";
+    pub const FORCE: &str = ":FORC";
+    /// All of them, as they are sent.
+    pub const ALL: [&str; 5] = [SETUP_QUERY, SETUP, NEXT_CAPTURE, RUN, FORCE];
+}
+
 /// What an OWNO Scope's server answers to `*IDN?`.
 pub const MAKER: &str = "OWNO";
 pub const MODEL: &str = "Scope VDS1022";
@@ -382,7 +395,7 @@ impl ServerScope {
 
     /// The newest capture, unless it is the last one taken.
     fn newest(&mut self) -> Result<Option<Block>> {
-        let question = format!(":CAPT:NEXT? {}", self.last);
+        let question = format!("{} {}", command::NEXT_CAPTURE, self.last);
         let (_, data) = self.client.again_if_lost(|c| c.ask_block(&question, TIMEOUT)).map_err(fault)?;
         if data.is_empty() {
             return Ok(None);
@@ -400,7 +413,7 @@ fn send(client: &mut Client, command: &str) -> Result<()> {
 
 fn read_setup(client: &mut Client) -> Result<Setup> {
     // An older server answers what it does not know with an empty line.
-    let answer = client.again_if_lost(|c| c.ask_line(":SET?")).map_err(fault)?;
+    let answer = client.again_if_lost(|c| c.ask_line(command::SETUP_QUERY)).map_err(fault)?;
     if answer.is_empty() {
         return Err(Error::Failed("the OWNO Scope there is too old for this: it needs 0.6.2 or later".into()));
     }
@@ -428,7 +441,7 @@ impl Scope for ServerScope {
         if want.channels.len() != self.capabilities.channels {
             return Err(Error::Unsupported(format!("the server has no {} channels", want.channels.len())));
         }
-        send(&mut self.client, &format!(":SET {}", setup_text(want)))?;
+        send(&mut self.client, &format!("{} {}", command::SETUP, setup_text(want)))?;
         if let Some(e) = self.client.again_if_lost(Client::errors).map_err(fault)?.first() {
             return Err(Error::Failed(format!("the OWNO Scope server: {e}")));
         }
@@ -455,7 +468,7 @@ impl Scope for ServerScope {
         }
         // What was captured before is not a capture of this run.
         self.newest()?;
-        send(&mut self.client, ":RUN")?;
+        send(&mut self.client, command::RUN)?;
         self.running = true;
         Ok(())
     }
@@ -488,7 +501,7 @@ impl Scope for ServerScope {
 
     fn force_trigger(&mut self) -> Result<()> {
         if self.running && self.setup.trigger.sweep != Sweep::Auto {
-            send(&mut self.client, ":FORC")?;
+            send(&mut self.client, command::FORCE)?;
         }
         Ok(())
     }
