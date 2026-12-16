@@ -42,19 +42,12 @@ development release; a minor release (0.6.0) is the "sort of stable and usable" 
 ## The first run: 86 (user, 2026-12-12; runs 80 to 84 are in DONE.md, run 85, deep records, went to BACKLOG.md 2026-12-16)
 The interface and the core adapting to what a scope has.
 
-### Run 86: more than two channels, what is left of runs 78 and 79
-Done as far as the core and window go (2026-12-12), and the groundwork on branch `run-86`
-(2026-12-16, [DONE.md](DONE.md)): `Chan`, the file version, the software trigger's
-pattern. **Continue on branch `run-86`; it is not merged yet.** Old settings need not be
-read (user, 2026-12-16: a note in the release notes is enough).
-- [ ] CH3 and CH4 in the decoders' pickers (with a second line that can be chosen instead of
-      the fixed partner `Chan::partner`, and the thresholds shown of the channels used), the
-      split (one-wire) view, logic and pattern triggers (`softtrig_pane.rs` offers CH1 and
-      CH2), the math trace (`MathOp`, `Formula` sources), XY, Bode, the logger
-      (`units: [String; 3]`, `MATH = 2`), the mask test, the decoded log (`declog_window.rs`,
-      `--channel`), auto-identify (`identify.rs`) and `.oszi` / WAV (two signals). Where a
-      feature uses two signals (math, XY, Bode), the user picks which two
-- [ ] Volts/div keys for CH3 and CH4
+### Run 86: more than two channels
+Done on branch `run-86` ([DONE.md](DONE.md)); **not merged yet**: the user tries it first
+(TESTPLAN.md, "Your tests").
+- [ ] Power analysis looks for volts and amps on CH1 and CH2 only
+      (`src/app/power_window.rs`): with four channels the two need choosing; ask the user how
+- [ ] Merge into `main` when the user agrees
 
 ## Cleanup after the structure settles (code review of 2026-12-14; user: clean up before new drivers)
 Order: the small items now (below), runs 80 to 84 (done), run 86 (its first items are the

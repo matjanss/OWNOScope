@@ -4,6 +4,23 @@ Finished runs and items, moved here from [TODO.md](TODO.md), which explains the 
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 Runs 71 and earlier, and the older items: [docs/history/done-to-run71.md](docs/history/done-to-run71.md).
 
+## Run 86, second part: CH3 and CH4 beyond the core (2026-12-16, branch `run-86`)
+Agreed with the user before it: everything left on the list; math, XY and Bode each have a
+pair of channels of their own; hold 3 or 4 with ↑↓ for volts/div. Tried with the tests,
+and pictures of the decode and math popups with a four-channel demo. **CH3 and CH4 on no
+real scope; the VDS1022 not tried after these changes.**
+- [x] `Pair` (`settings.rs`), two different channels: both lines of each two-line decoder,
+      UART and K-line's two lines or ends, math, XY, Bode
+- [x] Software triggers, logger (`logger::MATH` after the channels), decoded log (also
+      `--channel 1` to `4`), auto-identify (every pair, so two buses may be found), `.oszi`
+      and WAV files (four signals). The mask test took four already
+- [x] Math and formulas (`ch3`, `ch4`), cursors on CH3 and CH4: `MATH_CURSOR` was CH3's
+      number
+- [x] Keys: hold 1 to 4 with ↑↓; a number tapped alone switches on letting go
+- [x] Found on the way: reference differences, the power window's ripple and a note of the
+      Bode window kept to CH1 and CH2
+- The settings' `VERSION` was not raised for the new forms: version 1 is in no release
+
 ## Run 86, first part: the groundwork for CH3 and CH4 (2026-12-16, branch `run-86`)
 Agreed with the user before it: only the groundwork; a choice of a channel the scope has
 not got stays; old settings need not be read; alternate trigger on any two channels to the

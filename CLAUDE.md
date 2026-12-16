@@ -456,8 +456,10 @@ the old logs or the guide disagree with it, it counts. The old driver is in git 
 - A stored channel number is a `Chan` (`settings.rs`), which indexes only lists of
   `MAX_CHANNELS`; a choice of a channel the scope has not got is kept. `.index()` gets past
   that check: look at what it indexes
-- Still on CH1 and CH2 (TODO.md, run 86): the pickers of the decoders and triggers, math,
-  XY, Bode, logger, mask. **CH3 and CH4 on real scopes: nothing tried.**
+- Where two channels are used (two-line decoders, split view, math, XY, Bode) they are a
+  `Pair` (`settings.rs`), chosen with `decoding::pair_lines`; `MATH_CURSOR` and
+  `logger::MATH` come after the channels. Still on CH1 and CH2: power analysis's volts and
+  amps (TODO.md). **CH3 and CH4 on real scopes: nothing tried.**
 - Settings and setup files have a version (`VERSION` in `src/app/mod.rs`): a change of
   form raises it and gets a step in `Saved::migrate`. Capture files hold `Settings` too
 - `OWNOSCOPE_DEMO_CHANNELS=4` gives the demo four inputs, for pictures (`--screenshot`)
