@@ -4,15 +4,14 @@
 use std::time::Duration;
 
 use super::Source;
+use crate::client::{self, Client};
 use crate::clock;
-use crate::link::MessageLink;
-use crate::scpi::Scpi;
 use crate::transport::{Address, SCPI_PORT};
 
 /// How long the generator may take to answer.
 const ANSWER: Duration = Duration::from_secs(3);
 
-pub struct Siglent<L = Box<dyn MessageLink>>(Scpi<L>);
+pub struct Siglent(Client);
 
 impl Siglent {
     /// Open the generator at `address` (a host, `host:port`, or a device file; on Linux
@@ -23,19 +22,21 @@ impl Siglent {
             "" => return Err("give the generator's network address".into()),
             a => a,
         };
-        let link = Address::parse(address, SCPI_PORT)?.open(clock::system())?;
-        Siglent::new(Scpi::new(link, clock::system()))
+        let open = client::to(Address::parse(address, SCPI_PORT)?, clock::system());
+        Siglent::new(Client::new(open, clock::system(), ANSWER)?)
     }
-}
 
-impl<L: MessageLink> Siglent<L> {
-    pub fn new(mut scpi: Scpi<L>) -> Result<Self, String> {
-        scpi.timeout = ANSWER;
-        let id = scpi.identify()?;
+    pub fn new(mut client: Client) -> Result<Self, String> {
+        let id = client.again_if_lost(Client::identify)?;
         if !id.model.to_uppercase().contains("SDG") {
             return Err(format!("this is not a Siglent SDG: it says \"{},{}\"", id.maker, id.model));
         }
-        Ok(Siglent(scpi))
+        Ok(Siglent(client))
+    }
+
+    /// A command that is not answered, on a new connection if the old one was lost.
+    fn send(&mut self, command: &str) -> Result<(), String> {
+        Ok(self.0.again_if_lost(|c| c.send(command))?)
     }
 }
 
@@ -49,17 +50,17 @@ fn frequency(answer: &str) -> Result<f64, String> {
         .ok_or_else(|| format!("no frequency in the generator's answer \"{answer}\""))
 }
 
-impl<L: MessageLink> Source for Siglent<L> {
+impl Source for Siglent {
     fn set(&mut self, hz: f64, sine: bool, level: f64) -> Result<f64, String> {
         let wave = if sine { "SINE" } else { "SQUARE" };
-        self.0.write(&format!("C1:BSWV WVTP,{wave},FRQ,{hz},AMP,{level},OFST,0"))?;
-        self.0.write("C1:OUTP ON")?;
+        self.send(&format!("C1:BSWV WVTP,{wave},FRQ,{hz},AMP,{level},OFST,0"))?;
+        self.send("C1:OUTP ON")?;
         // The answer also says that the commands before it have been taken.
-        frequency(&self.0.query("C1:BSWV?")?)
+        frequency(&self.0.again_if_lost(|c| c.ask("C1:BSWV?"))?)
     }
 
     fn off(&mut self) -> Result<(), String> {
-        Ok(self.0.write("C1:OUTP OFF")?)
+        self.send("C1:OUTP OFF")
     }
 }
 
@@ -69,6 +70,10 @@ mod tests {
     use super::*;
     use crate::clock::Stepping;
     use crate::lock::Locked;
+
+    fn client(link: impl crate::link::MessageLink + 'static, clock: &std::sync::Arc<Stepping>) -> Client {
+        Client::new(client::once(Box::new(link)), clock.clone(), ANSWER).unwrap()
+    }
 
     #[test]
     fn a_siglent_is_set_and_asked_what_it_does() {
@@ -81,7 +86,7 @@ mod tests {
             true,
             clock.clone(),
         );
-        let mut g = Siglent::new(Scpi::new(link, clock.clone())).unwrap();
+        let mut g = Siglent::new(client(link, &clock)).unwrap();
         assert_eq!(g.set(1000.5, true, 2.0).unwrap(), 1000.5);
         g.off().unwrap();
         assert_eq!(
@@ -89,7 +94,7 @@ mod tests {
             ["*IDN?\n", "C1:BSWV WVTP,SINE,FRQ,1000.5,AMP,2,OFST,0\n", "C1:OUTP ON\n", "C1:BSWV?\n", "C1:OUTP OFF\n"]
         );
         let (other, _) = fake::link(&["ACME,Multimeter,1\n"], true, clock.clone());
-        assert!(Siglent::new(Scpi::new(other, clock)).err().unwrap().contains("not a Siglent"));
+        assert!(Siglent::new(client(other, &clock)).err().unwrap().contains("not a Siglent"));
         assert!(frequency("C1:BSWV WVTP,DC,OFST,0V").is_err());
     }
 }

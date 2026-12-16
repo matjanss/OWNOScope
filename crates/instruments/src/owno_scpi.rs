@@ -13,15 +13,15 @@ use std::fmt::Write as _;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use crate::client::{self, Client};
 use crate::clock::Clock;
 use crate::driver::{Candidate, Driver, Env, Opening, Port, Scan};
-use crate::link::{Fault, MessageLink};
+use crate::link::Fault;
 use crate::owon_vds::SAMPLES;
 use crate::scope::setup::{
     Channel, Condition, Coupling, Kind, Slope, Sweep, Trigger, TriggerOn, Video, VideoStandard, VideoSync, WidthIs,
 };
 use crate::scope::{Acquisition, Capabilities, Capture, Error, Event, Identity, Result, Samples, Scope, Setup};
-use crate::scpi::Scpi;
 use crate::transport::{self, Address};
 
 /// What an OWNO Scope's server answers to `*IDN?`.
@@ -341,15 +341,14 @@ impl Driver for OwnoScpiDriver {
             return Err(Error::Failed(format!("{} has no address", candidate.connection)));
         };
         let address = Address::parse(address, transport::SCPI_PORT).map_err(Error::Failed)?;
-        let link = address.open(env.clock.clone()).map_err(Error::Gone)?;
-        let scope = ServerScope::open(link, env.clock.clone())?;
-        (env.log)(format!("OWNO Scope server opened over {}", scope.scpi.describe()));
+        let scope = ServerScope::open(client::to(address, env.clock.clone()), env.clock.clone())?;
+        (env.log)(format!("OWNO Scope server opened over {}", scope.client.describe()));
         Ok(Opening::Ready(Box::new(scope)))
     }
 }
 
 pub struct ServerScope {
-    scpi: Scpi<Box<dyn MessageLink>>,
+    client: Client,
     identity: Identity,
     capabilities: Capabilities,
     clock: Arc<dyn Clock>,
@@ -361,30 +360,30 @@ pub struct ServerScope {
 }
 
 impl ServerScope {
-    pub fn open(link: Box<dyn MessageLink>, clock: Arc<dyn Clock>) -> Result<ServerScope> {
-        let mut scpi = Scpi::new(link, clock.clone());
-        scpi.timeout = TIMEOUT;
-        let identity = scpi.identify().map_err(fault)?;
+    pub fn open(open: client::Open, clock: Arc<dyn Clock>) -> Result<ServerScope> {
+        let mut client = Client::new(open, clock.clone(), TIMEOUT).map_err(fault)?;
+        let identity = client.again_if_lost(Client::identify).map_err(fault)?;
         if identity.maker != MAKER || identity.model != MODEL {
-            return Err(Error::Failed(format!("{} is no OWNO Scope server", scpi.describe())));
+            return Err(Error::Failed(format!("{} is no OWNO Scope server", client.describe())));
         }
         // Errors left from before are not this program's.
-        scpi.errors().map_err(fault)?;
-        let setup = read_setup(&mut scpi)?;
+        client.again_if_lost(Client::errors).map_err(fault)?;
+        let setup = read_setup(&mut client)?;
         // As many channels as the server's scope has: its setting says.
         let capabilities = Capabilities { channels: setup.channels.len(), ..capabilities() };
-        Ok(ServerScope { scpi, identity, capabilities, read_at: clock.now(), clock, setup, running: false, last: 0 })
+        Ok(ServerScope { client, identity, capabilities, read_at: clock.now(), clock, setup, running: false, last: 0 })
     }
 
     fn read(&mut self) -> Result<Setup> {
-        let setup = read_setup(&mut self.scpi)?;
+        let setup = read_setup(&mut self.client)?;
         self.read_at = self.clock.now();
         Ok(setup)
     }
 
     /// The newest capture, unless it is the last one taken.
     fn newest(&mut self) -> Result<Option<Block>> {
-        let data = self.scpi.query_block(&format!(":CAPT:NEXT? {}", self.last)).map_err(fault)?;
+        let question = format!(":CAPT:NEXT? {}", self.last);
+        let (_, data) = self.client.again_if_lost(|c| c.ask_block(&question, TIMEOUT)).map_err(fault)?;
         if data.is_empty() {
             return Ok(None);
         }
@@ -394,8 +393,14 @@ impl ServerScope {
     }
 }
 
-fn read_setup(scpi: &mut Scpi<Box<dyn MessageLink>>) -> Result<Setup> {
-    let answer = scpi.query(":SET?").map_err(fault)?;
+/// A command that is not answered, on a new connection if the old one was lost.
+fn send(client: &mut Client, command: &str) -> Result<()> {
+    client.again_if_lost(|c| c.send(command)).map_err(fault)
+}
+
+fn read_setup(client: &mut Client) -> Result<Setup> {
+    // An older server answers what it does not know with an empty line.
+    let answer = client.again_if_lost(|c| c.ask_line(":SET?")).map_err(fault)?;
     if answer.is_empty() {
         return Err(Error::Failed("the OWNO Scope there is too old for this: it needs 0.6.2 or later".into()));
     }
@@ -423,8 +428,8 @@ impl Scope for ServerScope {
         if want.channels.len() != self.capabilities.channels {
             return Err(Error::Unsupported(format!("the server has no {} channels", want.channels.len())));
         }
-        self.scpi.write(&format!(":SET {}", setup_text(want))).map_err(fault)?;
-        if let Some(e) = self.scpi.errors().map_err(fault)?.first() {
+        send(&mut self.client, &format!(":SET {}", setup_text(want)))?;
+        if let Some(e) = self.client.again_if_lost(Client::errors).map_err(fault)?.first() {
             return Err(Error::Failed(format!("the OWNO Scope server: {e}")));
         }
         let got = self.read()?;
@@ -450,7 +455,7 @@ impl Scope for ServerScope {
         }
         // What was captured before is not a capture of this run.
         self.newest()?;
-        self.scpi.write(":RUN").map_err(fault)?;
+        send(&mut self.client, ":RUN")?;
         self.running = true;
         Ok(())
     }
@@ -483,7 +488,7 @@ impl Scope for ServerScope {
 
     fn force_trigger(&mut self) -> Result<()> {
         if self.running && self.setup.trigger.sweep != Sweep::Auto {
-            self.scpi.write(":FORC").map_err(fault)?;
+            send(&mut self.client, ":FORC")?;
         }
         Ok(())
     }
