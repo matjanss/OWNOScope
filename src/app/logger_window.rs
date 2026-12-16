@@ -93,6 +93,7 @@ impl OscApp {
         let rate = self.s.settings.sample_rate();
         let running = self.s.settings.running && self.opened.is_none();
         let streams = self.st().limits.streaming.is_some();
+        let count = self.st().channels();
         let (mut tape, mut end_tape) = (false, false);
         let (mut start, mut stop, mut save) = (None, false, None);
         contents(ui, |ui| {
@@ -142,9 +143,13 @@ impl OscApp {
                             ui_kit::pick(ui, "log_interval", 110.0, &mut setup.interval, &INTERVALS, name);
                         });
                         ui_kit::field(ui, ui_pal, "traces", tr("of"), |ui| {
-                            for (t, name) in ["CH1", "CH2", tr("Math")].into_iter().enumerate() {
-                                ui_kit::chip(ui, ui_pal, &mut setup.traces[t], name);
+                            // The scope's channels, and one chosen before that it has not got.
+                            for c in 0..MATH {
+                                if c < count || setup.of[c] {
+                                    ui_kit::chip(ui, ui_pal, &mut setup.of[c], &format!("CH{}", c + 1));
+                                }
                             }
+                            ui_kit::chip(ui, ui_pal, &mut setup.of[MATH], tr("Math"));
                         });
                         ui_kit::roomy_submenus(ui);
                         egui::containers::menu::MenuButton::new(format!("{} readings", setup.metrics.len()))

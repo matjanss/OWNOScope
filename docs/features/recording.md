@@ -21,7 +21,7 @@ Writes a row of readings at a set pace, each with the **mean, lowest and highest
 of the captures in that time.
 
 1. Choose **A row**: every capture, or every 0.5 s up to every hour.
-2. Choose what to log: **CH1**, **CH2**, **Math**, and which readings.
+2. Choose what to log: the channels, **Math**, and which readings.
 3. Press **Log to a file…** (each row is written as soon as it is complete, so nothing
    is lost if something goes wrong), or **Log** to keep the rows in memory and
    **Save CSV…** later.

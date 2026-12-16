@@ -438,7 +438,7 @@ fn slow_log(rig: &mut Rig) -> Check {
     let mut s = base(1e-3);
     s.trigger.mode = TrigMode::Auto;
     rig.capture(s, 1)?;
-    let setup = logger::Setup { interval: 0.5, traces: [true, false, false], metrics: vec![Metric::Mean] };
+    let setup = logger::Setup { interval: 0.5, of: [true, false, false, false, false], metrics: vec![Metric::Mean] };
     let log = Logger::start(&setup, MathOp::Off, None)?;
     rig.scope.core.send(LoggerCommand::Start(Box::new(log)));
     rig.scope.core.send(LoggerCommand::Running(true));

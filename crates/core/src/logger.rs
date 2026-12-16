@@ -10,14 +10,15 @@ use serde::{Deserialize, Serialize};
 use crate::acquisition::{Frame, clock_text};
 use crate::analysis;
 use crate::measure::{DelaySettings, Metric};
+use crate::settings::MAX_CHANNELS;
 use crate::settings::MathOp;
 
 /// Seconds between rows that can be chosen; 0 gives a row for every capture.
 pub const INTERVALS: [f64; 8] = [0.0, 0.5, 1.0, 5.0, 10.0, 60.0, 600.0, 3600.0];
 /// Rows kept in memory; a file keeps them all.
 const MAX_ROWS: usize = 500_000;
-/// `Column::trace` of the math trace; 0 and 1 are the channels.
-pub const MATH: usize = 2;
+/// `Column::trace` of the math trace; below it are the channels.
+pub const MATH: usize = MAX_CHANNELS;
 
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 pub struct Column {
@@ -27,7 +28,7 @@ pub struct Column {
 
 impl Column {
     pub fn label(self) -> String {
-        let trace = ["CH1", "CH2", "Math"][self.trace.min(MATH)];
+        let trace = ["CH1", "CH2", "CH3", "CH4", "Math"][self.trace.min(MATH)];
         format!("{trace} {}", self.metric.label())
     }
 
@@ -39,7 +40,7 @@ impl Column {
             Metric::NegDuty | Metric::NegWidth => "neg_",
             _ => "",
         };
-        format!("{}_{sign}{name}", ["ch1", "ch2", "math"][self.trace.min(MATH)])
+        format!("{}_{sign}{name}", ["ch1", "ch2", "ch3", "ch4", "math"][self.trace.min(MATH)])
     }
 }
 
@@ -49,7 +50,8 @@ impl Column {
 pub struct Setup {
     /// Seconds from one row to the next; 0 for a row per capture.
     pub interval: f64,
-    pub traces: [bool; 3],
+    /// Which channels, and the math trace (`MATH`).
+    pub of: [bool; MATH + 1],
     pub metrics: Vec<Metric>,
 }
 
@@ -57,7 +59,7 @@ impl Default for Setup {
     fn default() -> Self {
         Setup {
             interval: 1.0,
-            traces: [true, true, false],
+            of: [true, true, false, false, false],
             metrics: vec![Metric::Mean, Metric::Vpp, Metric::Frequency],
         }
     }
@@ -65,8 +67,8 @@ impl Default for Setup {
 
 impl Setup {
     pub fn columns(&self) -> Vec<Column> {
-        (0..3)
-            .filter(|&t| self.traces[t])
+        (0..=MATH)
+            .filter(|&t| self.of[t])
             .flat_map(|trace| self.metrics.iter().map(move |&metric| Column { trace, metric }))
             .collect()
     }
@@ -100,7 +102,7 @@ struct Bucket {
 pub struct Logger {
     pub columns: Vec<Column>,
     /// Units of the columns' traces, from the first capture.
-    pub units: [String; 3],
+    pub units: [String; MATH + 1],
     interval: f64,
     pub rows: Vec<Row>,
     /// Rows that no longer fit in memory.
@@ -152,7 +154,7 @@ impl Logger {
         self.tick(f.time);
         let (from, to) = self.span.unwrap_or((f.settings.t_left(), f.settings.t_right()));
         let a = analysis::analyze(f, from, to, &DelaySettings::default(), self.math);
-        for c in 0..2 {
+        for c in 0..MAX_CHANNELS {
             self.units[c] = f.settings.ch[c].unit().into();
         }
         if let Some(m) = analysis::math_trace(self.math, f) {
@@ -294,7 +296,7 @@ mod tests {
     #[test]
     fn a_log_writes_its_file_row_by_row() {
         let path = std::env::temp_dir().join(format!("ownoscope-log-{}.csv", std::process::id()));
-        let setup = Setup { interval: 0.0, traces: [true, false, false], ..Setup::default() };
+        let setup = Setup { interval: 0.0, of: [true, false, false, false, false], ..Setup::default() };
         let mut log = Logger::start(&setup, MathOp::Off, Some(path.clone())).unwrap();
         log.add(&capture(1.0, 1.0));
         log.add(&capture(2.0, 1.0));
@@ -306,7 +308,7 @@ mod tests {
 
     #[test]
     fn every_column_has_its_own_name_in_a_file() {
-        let setup = Setup { traces: [true; 3], metrics: Metric::ALL.to_vec(), ..Setup::default() };
+        let setup = Setup { of: [true; MATH + 1], metrics: Metric::ALL.to_vec(), ..Setup::default() };
         let mut keys: Vec<String> = setup.columns().into_iter().map(Column::key).collect();
         let n = keys.len();
         keys.sort();
