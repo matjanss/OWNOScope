@@ -923,7 +923,7 @@ impl OscApp {
     }
 
     pub(super) fn trigger_tab(&self) -> TriggerTab {
-        if self.trigger_soft {
+        if self.soft.tab {
             TriggerTab::Software
         } else if self.st().trigger.alternate {
             TriggerTab::Alternate
@@ -935,7 +935,7 @@ impl OscApp {
     /// The software tab picks from the captures of the scope's trigger: it leaves that
     /// one as it is.
     pub(super) fn choose_trigger_tab(&mut self, tab: TriggerTab) {
-        self.trigger_soft = tab == TriggerTab::Software;
+        self.soft.tab = tab == TriggerTab::Software;
         let t = &mut self.s.settings.trigger;
         match tab {
             TriggerTab::Regular => t.alternate = false,
@@ -943,7 +943,7 @@ impl OscApp {
             TriggerTab::Software => {}
         }
         if tab != TriggerTab::Software {
-            self.drawing_trigger_zone = false;
+            self.soft.drawing_zone = false;
         }
     }
 
@@ -988,7 +988,7 @@ impl OscApp {
                     }
                     let (word, long) = self.trigger_state();
                     let (mut text, mut tip) = (word.to_string(), long.to_string());
-                    if self.soft_on {
+                    if self.soft.on {
                         text.push_str(" · SW");
                         tip = format!("{tip} {}", tr("+ software"));
                     }

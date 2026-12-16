@@ -92,8 +92,8 @@ impl OscApp {
             self.drag_pane = k;
             self.drag = pick(self, k, p);
             // Drawing a zone goes before everything else on the plot.
-            if (self.drawing_zone || self.drawing_trigger_zone) && panes[k].plot.contains(p) {
-                let c = if self.drawing_trigger_zone { self.s.soft.channel } else { self.s.mask.channel };
+            if (self.drawing_zone || self.soft.drawing_zone) && panes[k].plot.contains(p) {
+                let c = if self.soft.drawing_zone { self.s.soft.channel } else { self.s.mask.channel };
                 // On a split screen only where its channel is.
                 self.drag = (panes.len() == 1 || panes[k].ch[c]).then_some(Drag::Zone(p));
             }
@@ -163,7 +163,7 @@ impl OscApp {
                 let to = to.clamp(held.plot.min, held.plot.max);
                 // A click is no zone.
                 if (to.x - from.x).abs() > 4.0 && (to.y - from.y).abs() > 4.0 {
-                    let trigger = self.drawing_trigger_zone;
+                    let trigger = self.soft.drawing_zone;
                     let c = if trigger { self.s.soft.channel } else { self.s.mask.channel };
                     let time = [x_to_t(held, from.x), x_to_t(held, to.x)];
                     let level = [y_to_v(held, c.index(), from.y), y_to_v(held, c.index(), to.y)];
@@ -183,7 +183,7 @@ impl OscApp {
         if let Some(p) = resp.hover_pos() {
             let hovered = pick(self, panes::at(&panes, p), p);
             let icon = match self.drag.or(hovered) {
-                _ if self.drawing_zone || self.drawing_trigger_zone => Some(egui::CursorIcon::Crosshair),
+                _ if self.drawing_zone || self.soft.drawing_zone => Some(egui::CursorIcon::Crosshair),
                 // Hovering where an area would start: the ordinary pointer.
                 Some(Drag::Area(_)) if self.drag.is_none() => None,
                 Some(Drag::Area(_)) => Some(egui::CursorIcon::Crosshair),

@@ -1878,11 +1878,11 @@ fn nothing_widens_the_inspector() {
             app.s.settings.trigger.kind = kind;
             app.s.settings.trigger.second.kind = kind;
             for (soft, alternate) in [(false, false), (false, true), (true, false), (true, true)] {
-                (app.trigger_soft, app.s.settings.trigger.alternate) = (soft, alternate);
+                (app.soft.tab, app.s.settings.trigger.alternate) = (soft, alternate);
                 widest(&mut app, &format!("{language:?} {kind:?} soft {soft} alternate {alternate}"));
             }
         }
-        (app.trigger_soft, app.s.settings.trigger.alternate) = (false, false);
+        (app.soft.tab, app.s.settings.trigger.alternate) = (false, false);
         for filter in Filter::ALL {
             (app.s.settings.ch[0].filter, app.s.settings.ch[0].low_pass) = (filter, 12_345.0);
             (app.s.settings.ch[0].upper, app.s.settings.ch[1].on) = (1.2345e6, false);
@@ -1893,8 +1893,8 @@ fn nothing_widens_the_inspector() {
             }
         }
         app.s.settings.ch[1].on = true;
-        app.trigger_soft = true;
-        app.soft_on = true;
+        app.soft.tab = true;
+        app.soft.on = true;
         for kind in Kind::ALL {
             app.s.soft.kind = kind;
             (app.s.soft.pattern, app.s.soft.lasts) = ([Want::High, Want::High, Want::Any, Want::Any], Lasts::Longer);
@@ -1909,7 +1909,7 @@ fn nothing_widens_the_inspector() {
             widest(&mut app, &format!("{language:?} {protocol:?}"));
         }
         app.s.protocol = Protocol::Uart;
-        app.soft_on = false;
+        app.soft.on = false;
     }
     // The cards folded.
     for language in [Language::English, Language::German, Language::French] {
@@ -2147,7 +2147,7 @@ fn decode_settings_opens_them_and_switches_decode_on() {
     s.parts.inspector = true;
     let mut app = OscApp::build(&ctx, s, None);
     app.choose_trigger_tab(controls::TriggerTab::Software);
-    app.soft_on = true;
+    app.soft.on = true;
     app.s.soft.kind = crate::softtrig::Kind::Protocol;
     let mut ui = Clicker::new(ctx);
     for _ in 0..4 {
@@ -2694,10 +2694,10 @@ fn the_software_trigger_keeps_only_what_matches() {
     s.settings.source = SourcePref::Demo;
     let mut app = OscApp::build(&ctx, s, None);
     draw_until(&mut app, &ctx, "a capture", |a| a.frame.is_some());
-    app.trigger_soft = true;
+    app.soft.tab = true;
     // The demo signal has no runt between these: nothing is kept.
     (app.s.soft.kind, app.s.soft.low, app.s.soft.high) = (Kind::Runt, 50.0, 60.0);
-    app.soft_on = true;
+    app.soft.on = true;
     draw_until(&mut app, &ctx, "captures looked at", |a| a.core().soft_trigger().read().looked > 5);
     assert_eq!(app.core().soft_trigger().read().kept, 0);
     let shown = app.frame.as_ref().unwrap().seq;
@@ -2722,7 +2722,7 @@ fn the_software_trigger_keeps_only_what_matches() {
     app.s.protocol = Protocol::Uart;
     // A zone drawn above the signal: staying clear of it keeps everything.
     app.s.soft.kind = Kind::Zone;
-    app.zone_pass = false;
+    app.soft.zone_pass = false;
     app.add_trigger_zone([1e-3, 0.0], [60.0, 50.0]);
     assert_eq!(app.s.soft.zones[0].area.time, [0.0, 1e-3]);
     let shown = app.frame.as_ref().unwrap().seq;
@@ -2732,7 +2732,7 @@ fn the_software_trigger_keeps_only_what_matches() {
     app.single();
     draw_until(&mut app, &ctx, "the single shot", |a| !a.st().running);
     assert!(!app.soft_spans().is_empty());
-    app.soft_on = false;
+    app.soft.on = false;
     app.toggle_run();
     draw_until(&mut app, &ctx, "the trigger off", |a| a.core().soft_trigger().read().condition.is_none());
     app.close();

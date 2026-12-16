@@ -610,6 +610,7 @@ pub struct ScreenshotJob {
 
 pub struct OscApp {
     s: Saved,
+    soft: softtrig_pane::State,
     declog: declog_window::State,
     /// The core, and the events it has for the window.
     core: acquisition::Subscription,
@@ -720,8 +721,6 @@ pub struct OscApp {
     /// Captures played per second.
     play_rate: f64,
     show_search: bool,
-    /// The Software tab of the Trigger card is open.
-    trigger_soft: bool,
     follow: crate::autorange::AutoRange,
     /// How fast the captures it goes by come.
     pace: crate::autorange::Pace,
@@ -731,12 +730,6 @@ pub struct OscApp {
     server: Option<(remote::RemoteSetup, Result<crate::server::Server, String>)>,
     /// When the last capture came, or one was forced to have one to look at.
     followed: Instant,
-    /// Keep only the captures the software trigger matches.
-    soft_on: bool,
-    /// The next drag over the screen makes a zone of the software trigger, and
-    /// what the trace is to do with it.
-    drawing_trigger_zone: bool,
-    zone_pass: bool,
     found: search_window::Found,
     show_logger: bool,
     show_declog: bool,
@@ -1001,6 +994,7 @@ impl OscApp {
         });
         OscApp {
             s,
+            soft: Default::default(),
             declog: Default::default(),
             core,
             pretend_status: None,
@@ -1070,15 +1064,11 @@ impl OscApp {
             strip_select: None,
             play_rate: 10.0,
             show_search: false,
-            trigger_soft: false,
             follow: Default::default(),
             pace: Default::default(),
             ours: None,
             server: None,
             followed: Instant::now(),
-            soft_on: false,
-            drawing_trigger_zone: false,
-            zone_pass: true,
             found: Default::default(),
             show_logger: false,
             show_declog: false,
@@ -1144,7 +1134,7 @@ impl OscApp {
                 "log" => &mut self.show_log,
                 "search" => &mut self.show_search,
                 // Not a view: the Software tab of the Trigger card.
-                "softtrig" => &mut self.trigger_soft,
+                "softtrig" => &mut self.soft.tab,
                 "logger" => &mut self.show_logger,
                 "declog" => &mut self.show_declog,
                 "charge" => &mut self.show_charge,

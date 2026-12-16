@@ -177,7 +177,7 @@ impl OscApp {
                         .on_hover_text(tr("Then drag over the screen: the trace must stay out of that area"))
                         .changed()
                     {
-                        self.drawing_trigger_zone = false;
+                        self.soft.drawing_zone = false;
                     }
                 });
                 let test = self.core().mask().read().clone();

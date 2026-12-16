@@ -142,7 +142,7 @@ impl OscApp {
                 }
                 let model = info.split(" · ").next().unwrap_or(info).to_string();
                 if waiting && self.st().running {
-                    let what = if self.soft_on { tr("software trigger") } else { tr("trigger") };
+                    let what = if self.soft.on { tr("software trigger") } else { tr("trigger") };
                     (pal.trigger, fill(tr("Waiting for {}"), &[&what]), more, info.clone())
                 } else {
                     (pal.connected, model, more, info.clone())
