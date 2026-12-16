@@ -610,6 +610,7 @@ pub struct ScreenshotJob {
 
 pub struct OscApp {
     s: Saved,
+    rates: toolbar::Rates,
     following: actions::Following,
     prefs: theme::State,
     past: timeline_bar::State,
@@ -680,15 +681,8 @@ pub struct OscApp {
     log_question_later: bool,
     /// A picture of that question (`OWNOSCOPE_DIALOG=log`).
     dialog_log: bool,
-    fps: f64,
     /// The status pill's text width, kept for the source it was measured for.
     pill_width: (String, f32),
-    /// Seconds between the last two captures, and the count and time of the last.
-    capture_every: f64,
-    frame_seen: (u64, Option<Instant>),
-    fps_count: u32,
-    fps_t: Instant,
-    last_frames: u64,
     pushed: Option<Settings>,
     message: Option<String>,
     screenshot: Option<ScreenshotJob>,
@@ -959,6 +953,7 @@ impl OscApp {
         });
         OscApp {
             s,
+            rates: Default::default(),
             following: Default::default(),
             prefs: Default::default(),
             past: Default::default(),
@@ -1008,13 +1003,7 @@ impl OscApp {
             updates: Default::default(),
             log_question_later: false,
             dialog_log: false,
-            fps: 0.0,
             pill_width: (String::new(), 0.0),
-            capture_every: 0.0,
-            frame_seen: (0, None),
-            fps_count: 0,
-            fps_t: Instant::now(),
-            last_frames: 0,
             pushed: None,
             message: log_failed.and_then(Result::err),
             references: Vec::new(),
@@ -1422,19 +1411,20 @@ impl OscApp {
 
         // fps of acquired frames, and the time each takes where they come slowly.
         let frames = self.core().frames();
-        if frames != self.frame_seen.0 {
-            if let Some(t) = self.frame_seen.1 {
-                self.capture_every = t.elapsed().as_secs_f64() / frames.saturating_sub(self.frame_seen.0).max(1) as f64;
+        if frames != self.rates.frame_seen.0 {
+            if let Some(t) = self.rates.frame_seen.1 {
+                self.rates.capture_every =
+                    t.elapsed().as_secs_f64() / frames.saturating_sub(self.rates.frame_seen.0).max(1) as f64;
             }
-            self.frame_seen = (frames, Some(Instant::now()));
+            self.rates.frame_seen = (frames, Some(Instant::now()));
         }
-        self.fps_count += 1;
-        if self.fps_t.elapsed().as_secs_f64() > 0.5 {
+        self.rates.fps_count += 1;
+        if self.rates.fps_t.elapsed().as_secs_f64() > 0.5 {
             let frames = self.core().frames();
-            self.fps = (frames - self.last_frames) as f64 / self.fps_t.elapsed().as_secs_f64();
-            self.last_frames = frames;
-            self.fps_t = Instant::now();
-            self.fps_count = 0;
+            self.rates.fps = (frames - self.rates.last_frames) as f64 / self.rates.fps_t.elapsed().as_secs_f64();
+            self.rates.last_frames = frames;
+            self.rates.fps_t = Instant::now();
+            self.rates.fps_count = 0;
         }
 
         egui::Panel::top("top").show(ui, |ui| {

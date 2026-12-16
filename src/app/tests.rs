@@ -1463,7 +1463,7 @@ fn the_scrollback_is_looked_through_while_the_scope_goes_on() {
     assert!(app.past.scroll.is_none());
     // With no strip to say it, the status pill takes the share of the time seen:
     // from the rate where nothing is kept, else from what the scrollback has.
-    app.fps = 20.0;
+    app.rates.fps = 20.0;
     let f = app.frame.clone().unwrap();
     let samples = f.ch.iter().flatten().map(Vec::len).max().unwrap();
     let share = (20.0 * samples as f64 * f.dt).min(1.0) * 100.0;

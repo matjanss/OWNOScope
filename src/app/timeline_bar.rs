@@ -634,12 +634,12 @@ impl OscApp {
             Keep::Nothing => {
                 if frame.rolling
                     || matches!(self.core().record(), acquisition::RecordState::Running(_))
-                    || self.fps <= 0.0
+                    || self.rates.fps <= 0.0
                 {
                     return None;
                 }
                 let samples = frame.ch.iter().flatten().map(Vec::len).max()?;
-                self.fps * samples as f64 * frame.dt
+                self.rates.fps * samples as f64 * frame.dt
             }
             _ if self.roll_not_kept() => return None,
             // As the strip counts it, over the last seconds.
