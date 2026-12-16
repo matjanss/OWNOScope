@@ -265,8 +265,8 @@ The first driver written from a recording (run 81). What the scope does is in
 driver sends, the guide's page and what was recorded; where they disagree, the recording
 counts. Comments in the driver name the section they rest on.
 
-- `client.rs` is one connection and nothing more: send, ask, read a block. It sends nothing
-  again and opens nothing again by itself. The driver decides both. It does not use `scpi.rs`.
+- `client.rs` ("SCPI instruments") sends nothing again and opens nothing again by itself.
+  The driver decides both.
 - Only differences are sent, `*OPC?` follows each, and what the scope made of them is read
   back. Channels go before the memory depth, as the depths there are depend on them.
 - `INR?` is read in one place (`new_capture`): reading it clears the mark of a new capture.
@@ -359,22 +359,22 @@ unplugged: `reconnect` may help) or `Failed`.
   wants `\r\n`).
 - `transport::Address` reads what a user types (`host`, `host:port`, `[::1]:5025`,
   `/dev/ttyUSB0:9600`, `COM3`, `/dev/usbtmc0`) and connection strings
-  (`scpi:tcp:host:port`, `scpi:serial:path:baud`), and opens it. Sockets and serial
-  lines know how to open themselves again; reads wait 20 ms at a time. A socket whose
+  (`scpi:tcp:host:port`, `scpi:serial:path:baud`), and opens it. A lost connection is
+  opened anew from the address; reads wait 20 ms at a time. A socket whose
   question was not answered is closed with a reset, which a Rigol needs to take another.
   `rank` says which of an instrument's addresses is the best.
-- `scpi::Scpi` is the client: `write`, `query`, `query_bytes`, `query_block`,
-  `query_number`, `identify` (`*IDN?` as an `Identity`), `wait` (`*OPC?`), `errors`
-  and `check` (`SYST:ERR?` until it is empty, at most 32). A query whose connection
-  was lost is opened again and asked once more. After a timeout nothing is sent again:
-  before the next message `MessageLink::recover` makes the link fit for use (VXI-11 takes
-  a new link and clears the device on it), then `*IDN?` is asked and every answer before
-  the instrument's own name is dropped as a late one; one that does not answer that is
-  taken to be lost. `identify` asks again when the answer looks like another question's.
-  `Quirks` says what an instrument lacks
-  (`*OPC?`, an error queue) and a pause it needs after each command.
+- `client::Client` is what drivers talk through: `send`, `ask`, `ask_bytes`,
+  `ask_block` (`#<n><length>`, `#0`), `ask_line` (the first answer, empty or not) and
+  `identify` (`*IDN?` as an `Identity`), with `number` for a value and its unit. It does
+  nothing on its own: on a timeout or a lost connection it closes, so that a late answer
+  cannot be taken for the next one's, and nothing more goes out until `reconnect`, which
+  opens the address again and clears the device. A driver that wants more asks for it:
+  `again_if_lost` (open again where closed or lost, and try once more: what was sent may
+  arrive twice; a timeout is not tried again) and `errors` (`SYST:ERR?` until it is
+  empty, at most 32). What one instrument needs beyond this is in its own file; what a
+  vendor's instruments share goes in a file of their drivers, not in the client.
 - The generators (`generators/`) are on it: the test generator and the JDS6600 on
-  `StreamLink` over a serial line, the Siglent on `Scpi`. `generators::Source` is what
+  `StreamLink` over a serial line, the Siglent on `Client`. `generators::Source` is what
   the sweep sets (`stimulus::Stimulus` in the core).
 
 Since run 54 there are two more message transports, both written here from their
@@ -385,8 +385,8 @@ specifications (no crate held up: ARCHITECTURE.md):
   (port 111) for the core channel, creates a link to the device (`inst0`), writes in
   pieces the instrument takes with END on the last, reads until END, and has device
   clear and the status byte. The abort channel and service requests are not used.
-  Device error 15 is a `Fault::Timeout`, an invalid link `Lost` (reconnecting makes a
-  new one).
+  Device error 15 is a `Fault::Timeout`, an invalid link `Lost` (opening the address
+  again makes a new one).
 - `hislip` (HiSLIP 1.0, port 4880): `HislipLink` opens the synchronous channel
   (`Initialize` with the device, `hislip0`) and the asynchronous one
   (`AsyncInitialize`, the maximum message size); messages go as `Data`/`DataEnd` with
@@ -419,7 +419,7 @@ read that times out is aborted (`INITIATE_ABORT_BULK_IN`, the rest read away,
 `clear` is `INITIATE_CLEAR`, `CHECK_CLEAR_STATUS` until done, then the OUT endpoint's
 halt cleared. The status byte is USB488's `READ_STATUS_BYTE` (tags 2 to 127), from the
 interrupt endpoint where the instrument has one. `MessageLink::status_byte` gives it for
-VXI-11, HiSLIP and USB488 alike, and `Scpi::status_byte` falls back to `*STB?`.
+VXI-11, HiSLIP and USB488 alike (no driver asks for it yet).
 `usbtmc::fake::FakeTmc` (tests and feature `fake`) is the device side: answers cut into
 several, held answers, stalls, an old answer, unplugging. There is no USBTMC device here:
 it is tested against that fake only (CLAUDE.md, "Not yet verified").
@@ -552,7 +552,7 @@ still to be tried by hand are in [TESTPLAN.md](../TESTPLAN.md); planned work is 
 | `crates/core/src/surface.rs` | The spectrogram in three dimensions: camera, drawing order, triangles |
 | `crates/core/src/bode.rs`, `crates/core/src/sweep.rs` | Frequency response and the stepped sweep |
 | `crates/instruments/src/link/stream.rs`, `transport.rs` | Messages over a byte stream (a line feed ends them; blocks are counted); raw sockets, serial lines, device files and their addresses |
-| `crates/instruments/src/scpi.rs` | The SCPI client (see "SCPI instruments") |
+| `crates/instruments/src/client.rs` | What drivers of instruments that take text talk through (see "SCPI instruments") |
 | `crates/instruments/src/usbtmc.rs`, `usbtmc/fake.rs`, `crates/instruments/src/usb/tmc.rs` | USBTMC: the protocol, a fake instrument, the interface on the bus |
 | `crates/instruments/src/generators.rs`, `generators/` | The test generator on its serial port, the Siglent SDG and the JDS6600 |
 | `crates/core/src/stimulus.rs` | The sources a sweep can set: the generators, and the sound output |

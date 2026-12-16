@@ -4,6 +4,24 @@ Finished runs and items, moved here from [TODO.md](TODO.md), which explains the 
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 Runs 71 and earlier, and the older items: [docs/history/done-to-run71.md](docs/history/done-to-run71.md).
 
+## Run 84: one SCPI client, and 70K records (2026-12-16 and 17, branch `run-84`)
+Scope agreed with the user on 2026-12-16: go further than "mark `scpi.rs` legacy" and move
+everything to the thin client. The real scope was contacted only for the 70K records.
+- [x] 70K records on the SDS1104X-E (from run 85), with 7K as a choice (Settings → Scope
+      connection → Record length); held on the real scope in short series (FINDINGS.md,
+      "70K records"), a long stretch of use untried
+- [x] Identification (by address and in the LAN search), `--scpi-query`, the OWNO-to-OWNO
+      driver, the mock SCPI scope's driver and the SDG generator on `client.rs`; `scpi.rs`
+      deleted with its quirks (nothing set them), its `*IDN?` recovery and three-times
+      identification; the transports' own `reconnect` and `recover`, then unused, too
+- [x] `client.rs` got what two or more of them need, run only when asked: `again_if_lost`,
+      `errors`, `ask_line`, openers, a device clear after reconnecting, the `#0` block
+- [x] The command table of the code review, in a lighter form (user): the OWNO link's
+      commands named once (`owno_scpi::command`), a test that the server knows them, and
+      one that it knows every command the MCP tools build. The server's `match` stays
+- [x] Release notes drafted (`packaging/notes-0.6.8.md`), CLAUDE.md and the manual brought
+      in line, `SDS1104X-E-remote-test-plan.md` deleted (out of date; git has it)
+
 ## Run 83: the SDS1104X-E's driver on the real scope (2026-12-16, branch `run-83`)
 Done with the owner's scope over the internet, shortened by the user: what was tried is in
 [TESTPLAN.md](TESTPLAN.md), "Run 83", which also lists what stays untested (the screen, level 7,

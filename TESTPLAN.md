@@ -27,6 +27,16 @@ Only against the fake (four channels and two). With an owner of one:
       `MSIZ?` answers with one channel and with both
 - [ ] Everything of "Run 81" below on that model
 
+### Run 84 (2026-12-17): one SCPI client
+Tried against our own server, the mock SCPI scope and fakes; automated tests and
+`--scpi-query` against `--scpi --demo`.
+- [ ] The SDS1104X-E once after this: capture, and pull the cable for a few seconds (the
+      reconnect now also clears the connection, which sends nothing on a raw socket)
+- [ ] Another computer's VDS1022 from the window (`OWNO Scope server`): settings both ways,
+      Normal and Single, the other program restarted while connected
+- [ ] With an owner: identification and the LAN search of an instrument over VXI-11, HiSLIP
+      or USBTMC; a Siglent SDG as a sweep source
+
 ### Run 83 (2026-12-16): the SDS1104X-E's driver on the real scope
 Done with the owner's scope over the internet, headless (`--capture --source scpi:tcp:<address>:5025`,
 new in this run, with `--setup` files and `--scpi-log`). CH1 on the 1 kHz calibration output, CH2 a PWM

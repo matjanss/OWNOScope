@@ -254,6 +254,8 @@ pub trait MessageLink: Send { /* messages with an end: raw socket, USBTMC, VXI-1
   over HiSLIP, VXI-11 and a raw socket) or from a search of the LAN; the session asks
   an address in a thread of its own; time goes by the rate the scope took, and a
   record shorter than the screen is said on the screen. Phase 6 is done.
+- Since run 84 there is one client for instruments that take text, the thin
+  `client.rs`; the older SCPI client with its quirks and recovery is gone.
 - 5000-sample records and 8-bit samples are assumed in about 50 files. That stays until
   a deeper-record run (BACKLOG.md, "Deep records"). Two channels and the range and timebase lists were, until runs 77 to 79: room for
   four channels is `MAX_CHANNELS`, the scope's own number is `Capabilities::channels`.
