@@ -460,7 +460,7 @@ impl Engine {
         // Alternating, each channel has its own trigger, and with it its own place.
         let places: [Option<f64>; MAX_CHANNELS] = match s.alternating() {
             true => std::array::from_fn(|c| find(&s.triggering_on(c), &ch[c])),
-            false => std::array::from_fn(|c| if c == t.source { find(s, &ch[c]) } else { None }),
+            false => std::array::from_fn(|c| if c == t.source.index() { find(s, &ch[c]) } else { None }),
         };
         let cross = places[t.source].or_else(|| places.iter().flatten().next().copied());
         // Neither the multi port nor a video signal's sync is found in the samples:

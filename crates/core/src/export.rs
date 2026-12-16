@@ -223,7 +223,7 @@ pub(crate) fn fit(s: &mut Settings, ch: &[Option<Vec<f32>>; MAX_CHANNELS], t0: f
         (cs.probe, cs.volts_per_div) = found.unwrap_or((PROBES[PROBES.len() - 1], VDIV[VDIV.len() - 1]));
         let per_div = cs.vdiv();
         cs.offset_div = (-mid / per_div).clamp(-4.0, 4.0);
-        if s.trigger.source == c {
+        if s.trigger.source.index() == c {
             s.trigger.level = mid;
         }
     }

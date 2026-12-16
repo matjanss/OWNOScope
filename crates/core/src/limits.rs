@@ -3,6 +3,7 @@
 //! auto ranging) goes by the lists of the scope that is open. The core sets them when
 //! it opens a device (`Shared::on_scope`); they stay when it goes, and are not saved.
 
+use crate::settings::Chan;
 use std::sync::Mutex;
 
 use ownoscope_instruments::lock::Locked;
@@ -234,7 +235,7 @@ impl Settings {
         }
         let (holdoff, width) = (has.holdoff(), has.width());
         let t = &mut self.trigger;
-        t.source = t.source.min(has.channels() - 1);
+        t.source = Chan::new(t.source.index(), has.channels());
         t.external &= has.trigger.external;
         t.alternate &= has.trigger.alternate;
         for kind in [&mut t.kind, &mut t.second.kind] {

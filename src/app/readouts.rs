@@ -155,7 +155,7 @@ impl OscApp {
             ui.spacing_mut().item_spacing.x = 10.0;
             let name = fill(
                 tr("Delay CH{}{} → CH{}{}"),
-                &[&(d.from_ch + 1), &d.from_slope.symbol(), &(d.to_ch + 1), &d.to_slope.symbol()],
+                &[&(d.from_ch.index() + 1), &d.from_slope.symbol(), &(d.to_ch.index() + 1), &d.to_slope.symbol()],
             );
             ui.label(RichText::new(name).monospace().size(12.0).color(pal.ink2));
             let now = fmt_steady(self.analysis.delay.map_or(f64::NAN, |h| h.delay()), "s");

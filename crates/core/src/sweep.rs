@@ -3,6 +3,7 @@
 //! A state machine like auto set, so the window and the bench tests drive it the same
 //! way. Pure, tested.
 
+use crate::settings::Chan;
 use std::time::Duration;
 
 use crate::acquisition::Frame;
@@ -113,7 +114,7 @@ fn prepared(current: Settings) -> Settings {
         ch.volts_per_div = s.limits.volts_at_least(1.0);
     }
     s.trigger.kind = TrigKind::Edge;
-    s.trigger.source = 0;
+    s.trigger.source = Chan::CH1;
     s.trigger.slope = Slope::Rising;
     s.trigger.mode = TrigMode::Auto;
     s.trigger.level = 0.0;

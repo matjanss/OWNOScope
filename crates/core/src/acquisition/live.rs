@@ -139,7 +139,7 @@ impl Engine {
         if self.shared.declog_on.load(Ordering::Relaxed)
             && let Some(log) = self.shared.declog.locked().as_mut()
         {
-            let c = log.setup.channel.min(1);
+            let c = log.setup.channel.index();
             match new[c] {
                 Some(d) => log.feed(s, &to_values(s, c, d), lost, self.clock.unix()),
                 None => log.note = format!("CH{} is switched off", c + 1),

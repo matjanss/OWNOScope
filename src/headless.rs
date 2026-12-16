@@ -199,7 +199,7 @@ pub fn autoset(demo: bool) -> Result<(), String> {
     println!(
         "time {}/div, trigger CH{} at {}",
         fmt_knob(settings.tdiv(), "s"),
-        t.source + 1,
+        t.source.index() + 1,
         fmt_si(t.level, settings.ch[t.source].unit())
     );
     let a = analysis::analyze(&f, settings.t_left(), settings.t_right(), &DelaySettings::default(), MathOp::Off);

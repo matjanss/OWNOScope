@@ -3,6 +3,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::settings::Chan;
+
 use super::{Logic, MIN_SAMPLES_PER_BIT, hex, quoted};
 
 /// A pause is this many times the usual clock period, when found automatically.
@@ -13,7 +15,7 @@ pub const BITS: std::ops::RangeInclusive<u8> = 4..=32;
 #[serde(default)]
 pub struct SpiSettings {
     /// The channel with the clock, 0 or 1; the data is on the other.
-    pub clock: usize,
+    pub clock: Chan,
     /// The data is read on falling clock edges, not rising ones.
     pub falling: bool,
     pub msb_first: bool,
@@ -26,13 +28,13 @@ pub struct SpiSettings {
 
 impl Default for SpiSettings {
     fn default() -> Self {
-        SpiSettings { clock: 0, falling: false, msb_first: true, bits: 8, pause: 0.0 }
+        SpiSettings { clock: Chan::CH1, falling: false, msb_first: true, bits: 8, pause: 0.0 }
     }
 }
 
 impl SpiSettings {
-    pub fn data(&self) -> usize {
-        1 - self.clock.min(1)
+    pub fn data(&self) -> Chan {
+        self.clock.partner()
     }
 }
 
@@ -116,7 +118,7 @@ pub fn to_csv(words: &[Word], cfg: &SpiSettings) -> String {
             "{:.9},{:.9},CH{},{},{},{},{},{}\n",
             w.t_start,
             w.t_end,
-            cfg.data() + 1,
+            cfg.data().index() + 1,
             w.bits,
             hex(w.value, cfg.bits),
             w.value,

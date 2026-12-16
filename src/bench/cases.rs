@@ -14,8 +14,8 @@ use crate::correction::Correction;
 use crate::counter::{self, Counter};
 use crate::decode::stack::{self, ReadAs};
 use crate::decode::{
-    self, BOTH, FrameError, Parity, Protocol, UartSettings, can, events, i2c, infrared, kline, lin, magstripe, onewire,
-    ps2, quadrature, smartcard, spi, spi::SpiSettings, split, usb, wiegand,
+    self, FrameError, Parity, Protocol, UartSettings, Wires, can, events, i2c, infrared, kline, lin, magstripe,
+    onewire, ps2, quadrature, smartcard, spi, spi::SpiSettings, split, usb, wiegand,
 };
 use crate::export;
 use crate::eye::Eye;
@@ -31,9 +31,10 @@ use crate::probecomp;
 use crate::scpi::number;
 use crate::search;
 use crate::server::Server;
+use crate::settings::MAX_CHANNELS;
 use crate::settings::{
-    Acquire, COUNTS_PER_DIV, Coupling, Filter, MathOp, MultiOut, Settings, Slope, SourcePref, TDIV, TrigKind, TrigMode,
-    VDIV, WidthIs, fmt_knob, fmt_si, nearest_tdiv,
+    Acquire, COUNTS_PER_DIV, Chan, Coupling, Filter, MathOp, MultiOut, Settings, Slope, SourcePref, TDIV, TrigKind,
+    TrigMode, VDIV, WidthIs, fmt_knob, fmt_si, nearest_tdiv,
 };
 use crate::softtrig::{self, Condition, Decoding, Field, Kind as SoftKind, Lasts, TrigZone, Want};
 use crate::spectrogram::{self, Waterfall};
@@ -689,7 +690,7 @@ fn frame_search(rig: &mut Rig) -> Check {
     // Captures of an I2C write, searched for its address.
     rig.signal(&["stop", "clear", "i2c 50 w 00 a5 ff", "run period=20ms"])?;
     let mut s = base(50e-6);
-    (s.trigger.slope, s.trigger.source, s.trigger.mode, s.hpos) = (Slope::Falling, 1, TrigMode::Normal, 0.1);
+    (s.trigger.slope, s.trigger.source, s.trigger.mode, s.hpos) = (Slope::Falling, Chan::CH2, TrigMode::Normal, 0.1);
     rig.capture(s, 3)?;
     rig.scope.core.send(Command::ClearTimeline);
     rig.capture(s, 10)?;
@@ -1001,7 +1002,7 @@ fn capture_message(rig: &mut Rig, serial: &Serial, ch: usize) -> Result<Vec<Arc<
     rig.signal(&[&format!("run period={:.0}ns", (10.0 * tdiv + rest) * 1e9)])?;
     let mut s = base(tdiv);
     s.hpos = 0.05;
-    s.trigger.source = marker;
+    s.trigger.source = Chan::of(marker);
     s.trigger.mode = TrigMode::Normal;
     rig.capture(s, CAPTURES)
 }
@@ -1009,7 +1010,11 @@ fn capture_message(rig: &mut Rig, serial: &Serial, ch: usize) -> Result<Vec<Arc<
 /// What is read on one channel must be what was sent.
 fn serial_one(rig: &mut Rig, serial: &Serial, ch: usize, automatic_rate: bool) -> Check {
     let frames = capture_message(rig, serial, ch)?;
-    let cfg = UartSettings { channel: ch, baud: if automatic_rate { 0 } else { serial.cfg.baud }, ..serial.cfg };
+    let cfg = UartSettings {
+        channel: Wires::One(Chan::of(ch)),
+        baud: if automatic_rate { 0 } else { serial.cfg.baud },
+        ..serial.cfg
+    };
     let mut rate = 0.0;
     for f in &frames {
         let read = decode_channel(f, ch, &cfg)?;
@@ -1034,7 +1039,7 @@ fn serial_both(rig: &mut Rig) -> Check {
     // Long enough for a whole message wherever the capture begins.
     let mut s = base(5e-3);
     s.trigger.mode = TrigMode::Auto;
-    let cfg = UartSettings { channel: BOTH, baud: 9600, ..Default::default() };
+    let cfg = UartSettings { channel: Wires::Both, baud: 9600, ..Default::default() };
     let frames = rig.capture(s, CAPTURES)?;
     for f in &frames {
         for c in 0..2 {
@@ -1548,7 +1553,7 @@ fn decoder_cases() -> Vec<Case> {
             let minus = packets.iter().map(|&(_, m, t)| (m, t)).collect();
             let want = "PID C3 (DATA0) 80 06 00 01 CRC";
             played_case(rig, &[plus, minus], want, |l, t0, dt| {
-                let cfg = usb::UsbSettings { dp: 0, low_speed: true };
+                let cfg = usb::UsbSettings { dp: Chan::CH1, low_speed: true };
                 let events = usb::decode(&l[0], &l[1], t0, dt, &cfg)?;
                 let text = events::as_text(&events, "PID");
                 if !(text.contains("(SETUP) address 05") && text.contains("(ACK)")) {
@@ -1617,8 +1622,8 @@ fn auto_set(rig: &mut Rig, ch: usize, hz: f64) -> Check {
     let (s, report) = rig.scope.auto_set(from, &|_| {})?;
     let frames = rig.capture(s, 3)?;
     let all = analyses(&frames);
-    if s.trigger.source != ch {
-        return Err(format!("triggers on CH{}: {report}", s.trigger.source + 1));
+    if s.trigger.source.index() != ch {
+        return Err(format!("triggers on CH{}: {report}", s.trigger.source.index() + 1));
     }
     if !frames.iter().all(|f| f.triggered) {
         return Err(format!("not triggered: {report}"));
@@ -1731,7 +1736,7 @@ impl Input {
     /// Settings that show this input's signal and trigger on it.
     fn settings(self, tdiv: f64) -> Settings {
         let mut s = base(tdiv);
-        s.trigger.source = self.c;
+        s.trigger.source = Chan::of(self.c);
         if self.invert {
             s.ch[self.c].invert = true;
             // The signal is now below 0 V.
@@ -2642,7 +2647,7 @@ fn high_resolution(rig: &mut Rig) -> Check {
         let mut s = base(1e-3);
         (s.acquire, s.trigger.mode) = (acquire, TrigMode::Auto);
         // Triggered by nothing on the steady channel: the square gives the other reading.
-        s.trigger.source = 1;
+        s.trigger.source = Chan::CH2;
         s.trigger.level = HIGH / 2.0;
         let frames = rig.capture(s, CAPTURES)?;
         let all = analyses(&frames);
@@ -3120,7 +3125,8 @@ fn soft_window(rig: &mut Rig) -> Check {
 
 fn soft_timeout(rig: &mut Rig) -> Check {
     // A steady square has an edge every 50 µs; a burst ends in 1.6 ms of silence.
-    let c = Condition { kind: SoftKind::Timeout, time: 200e-6, levels: [HIGH / 2.0; 2], ..Condition::default() };
+    let c =
+        Condition { kind: SoftKind::Timeout, time: 200e-6, levels: [HIGH / 2.0; MAX_CHANNELS], ..Condition::default() };
     rig.signal(&["square 1 10000"])?;
     let s = base(100e-6);
     let looked = soft_nothing(rig, s, &c)?;
@@ -3131,7 +3137,8 @@ fn soft_timeout(rig: &mut Rig) -> Check {
 
 /// A signal that stops while the trace rolls.
 fn soft_timeout_rolling(rig: &mut Rig) -> Check {
-    let c = Condition { kind: SoftKind::Timeout, time: 1.0, levels: [HIGH / 2.0; 2], ..Condition::default() };
+    let c =
+        Condition { kind: SoftKind::Timeout, time: 1.0, levels: [HIGH / 2.0; MAX_CHANNELS], ..Condition::default() };
     rig.signal(&["square 1 10"])?;
     let mut s = base(500e-3);
     // Half the screen before the trigger point, so that the edge before it is in sight.
@@ -3176,8 +3183,8 @@ fn soft_pattern(rig: &mut Rig) -> Check {
     let s = base(200e-6);
     let c = Condition {
         kind: SoftKind::Pattern,
-        pattern: [Want::High, Want::Low],
-        levels: [HIGH / 2.0; 2],
+        pattern: [Want::High, Want::Low, Want::Any, Want::Any],
+        levels: [HIGH / 2.0; MAX_CHANNELS],
         lasts: Lasts::Longer,
         time: delay * 0.5,
         ..Condition::default()
@@ -3195,7 +3202,7 @@ fn soft_zone(rig: &mut Rig) -> Check {
     rig.signal(&[WHOLE, "run period=1ms"])?;
     let s = soft_pulses();
     // High up in the middle of the whole pulse, which begins at the trigger point.
-    let area = Zone { channel: 0, time: [3e-6, 8e-6], level: [2.4, 4.0] };
+    let area = Zone { channel: Chan::CH1, time: [3e-6, 8e-6], level: [2.4, 4.0] };
     let zone = |pass| Condition { kind: SoftKind::Zone, zones: vec![TrigZone { area, pass }], ..Condition::default() };
     soft_capture(rig, s, &zone(true), CAPTURES)?;
     let looked = soft_nothing(rig, s, &zone(false))?;
@@ -3314,7 +3321,7 @@ fn soft_protocol_i2c(rig: &mut Rig) -> Check {
     let mut c = Condition { kind: SoftKind::Protocol, field: Field::Address, value: 0x42, ..Condition::default() };
     c.decoding.protocol = Protocol::I2c;
     let mut s = base(50e-6);
-    (s.trigger.slope, s.trigger.source, s.hpos) = (Slope::Falling, 1, 0.1);
+    (s.trigger.slope, s.trigger.source, s.hpos) = (Slope::Falling, Chan::CH2, 0.1);
     let looked = soft_value(rig, "i2c 43 w 10", "i2c 42 w 10", s, &c)?;
     soft_nothing(rig, s, &Condition { read: Some(true), ..c })?;
     Ok(format!("address 42 kept, {looked} to another refused, and as a read"))

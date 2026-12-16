@@ -20,7 +20,7 @@ use crate::analysis::{self, Analysis};
 use crate::autoset::{self, AutoSet};
 use crate::correction::Correction;
 use crate::decode::{
-    self, Parity, Protocol, Threshold, UartSettings, can::CanSettings, i2c::I2cSettings, lin::LinSettings,
+    self, Parity, Protocol, Threshold, UartSettings, Wires, can::CanSettings, i2c::I2cSettings, lin::LinSettings,
     onewire::OneWireSettings, spi::SpiSettings,
 };
 use crate::export;
@@ -288,7 +288,8 @@ pub struct Saved {
     lin: LinSettings,
     onewire: OneWireSettings,
     /// Logic thresholds of the two channels, used by the decoders.
-    logic: [Threshold; 2],
+    #[serde(deserialize_with = "crate::settings::padded")]
+    logic: [Threshold; MAX_CHANNELS],
     /// Draw the logic levels and thresholds the decoder works from.
     logic_trace: bool,
     /// How the boxes on the trace show decoded values.
@@ -517,25 +518,11 @@ impl Saved {
         s.spectrogram_source = Some(s.spectrogram_source.unwrap_or(s.fft_source).min(MATH_CURSOR));
         s.spectrogram_window.get_or_insert(s.fft_window);
         s.graph_heights = s.graph_heights.filter(|h| h.iter().all(|v| v.is_finite() && *v > 0.0));
-        s.uart.channel = s.uart.channel.min(decode::SPLIT);
-        s.kline.channel = match s.kline.channel {
-            decode::BOTH => decode::SPLIT,
-            c => c.min(decode::SPLIT),
-        };
+        if s.kline.channel == Wires::Both {
+            s.kline.channel = Wires::Split;
+        }
         s.uart.data_bits = s.uart.data_bits.clamp(5, 9);
-        s.smartcard.channel = s.smartcard.channel.min(1);
-        s.usb.dp = s.usb.dp.min(1);
-        s.ps2.clock = s.ps2.clock.min(1);
-        s.wiegand.d0 = s.wiegand.d0.min(1);
-        s.infrared.channel = s.infrared.channel.min(1);
-        s.magstripe.channel = s.magstripe.channel.min(1);
         s.uart.stop_bits = s.uart.stop_bits.clamp(1, 2);
-        s.decode_on |= std::mem::take(&mut s.uart.on);
-        s.i2c.scl = s.i2c.scl.min(1);
-        s.spi.clock = s.spi.clock.min(1);
-        s.can.channel = s.can.channel.min(1);
-        s.lin.channel = s.lin.channel.min(1);
-        s.onewire.channel = s.onewire.channel.min(1);
         s.spi.bits = s.spi.bits.clamp(*decode::spi::BITS.start(), *decode::spi::BITS.end());
         if !(s.spi.pause.is_finite() && s.spi.pause >= 0.0) {
             s.spi.pause = 0.0;
@@ -584,9 +571,6 @@ impl Saved {
             s.zoom_centre = 0.0;
         }
         s.fft_cursor = s.fft_cursor.map(|hz| if hz.is_finite() { hz.max(0.0) } else { 0.0 });
-        s.delay.from_ch = s.delay.from_ch.min(MAX_CHANNELS - 1);
-        s.delay.to_ch = s.delay.to_ch.min(MAX_CHANNELS - 1);
-        s.search.channel = s.search.channel.min(MAX_CHANNELS - 1);
         s.mask.sanitize();
         s.bode.sanitize();
         s.soft.sanitize();

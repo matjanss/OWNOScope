@@ -82,7 +82,7 @@ pub fn setup(s: &Settings) -> Setup {
     } else if t.external {
         TriggerOn::External { slope: slope(t.slope), holdoff: t.holdoff }
     } else {
-        TriggerOn::Channel { channel: t.source, condition: condition(s) }
+        TriggerOn::Channel { channel: t.source.index(), condition: condition(s) }
     };
     Setup {
         channels: s.ch.iter().take(s.channels()).map(|c| channel(c, &s.limits)).collect(),
@@ -328,6 +328,7 @@ fn sync(v: VideoSync) -> VY {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::settings::Chan;
     use crate::settings::{COUNTS_PER_DIV, PROBES, VDIV};
     use crate::vds1022;
 
@@ -362,7 +363,7 @@ mod tests {
             all.push(s);
         };
         push(&|s| s.ch[0].invert = true);
-        push(&|s| (s.ch[1].invert, s.trigger.source, s.ch[1].probe) = (true, 1, 10.0));
+        push(&|s| (s.ch[1].invert, s.trigger.source, s.ch[1].probe) = (true, Chan::CH2, 10.0));
         push(&|s| (s.ch[0].current, s.ch[0].volts_per_amp, s.ch[0].volts_per_div) = (true, 0.01, 0.02));
         push(&|s| {
             (s.trigger.kind, s.trigger.slope, s.trigger.width_is) = (TrigKind::Pulse, Slope::Falling, WidthIs::Equal)
@@ -507,7 +508,7 @@ mod tests {
         got.trigger.on = TriggerOn::Channel { channel: 1, condition: Condition { level: -0.25, ..one } };
         take(&mut back, &got);
         assert!(!back.trigger.alternate);
-        assert_eq!((back.trigger.source, back.trigger.level), (1, -0.25));
+        assert_eq!((back.trigger.source, back.trigger.level), (Chan::CH2, -0.25));
     }
 
     fn condition_of(s: &Setup) -> Condition {

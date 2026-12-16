@@ -12,6 +12,7 @@
 //! The ideas are those of dekajoule's OOS (`dsp/src/identify.rs`); no code is taken.
 
 use crate::acquisition::Frame;
+use crate::decode::Wires;
 use crate::decode::{
     self, Logic, Parity, Threshold, UartSettings,
     can::CanSettings,
@@ -20,6 +21,7 @@ use crate::decode::{
     onewire::{self, OneWireSettings},
     spi::{self, SpiSettings},
 };
+use crate::settings::Chan;
 use crate::settings::{Slope, WidthIs};
 
 /// A channel is logic when this share of its samples lie near one of its two levels,
@@ -199,7 +201,7 @@ pub fn identify_with(ch: [Option<&[f32]>; 2], dt: f64, min_swing: [f64; 2], cros
     if !(dt > 0.0 && dt.is_finite()) {
         return Vec::new();
     }
-    let chans: Vec<Chan> = (0..2).filter_map(|c| Some(Chan::new(c, ch[c]?, dt, min_swing[c]))).collect();
+    let chans: Vec<Seen> = (0..2).filter_map(|c| Some(Seen::new(c, ch[c]?, dt, min_swing[c]))).collect();
     let mut out = Vec::new();
     let mut claimed = [false; 2];
     // A bus takes both of the channels.
@@ -217,7 +219,7 @@ pub fn identify_with(ch: [Option<&[f32]>; 2], dt: f64, min_swing: [f64; 2], cros
     if crosstalk.ignored {
         for c in &chans {
             let Some(other) = chans.iter().find(|o| o.idx != c.idx) else { continue };
-            let size = |x: &Chan| (x.max - x.min) / crosstalk.scale[x.idx];
+            let size = |x: &Seen| (x.max - x.min) / crosstalk.scale[x.idx];
             let small = size(c) < size(other) * CROSSTALK_SIZE;
             // What it picks up is spikes at the other's edges, which may even come in a
             // regular train; a trace that is a clean something of its own (a clock,
@@ -251,7 +253,7 @@ pub fn identify_with(ch: [Option<&[f32]>; 2], dt: f64, min_swing: [f64; 2], cros
 }
 
 /// One channel with what the rest needs from it.
-struct Chan<'a> {
+struct Seen<'a> {
     idx: usize,
     d: &'a [f32],
     dt: f64,
@@ -264,8 +266,8 @@ struct Chan<'a> {
     edges: Vec<(usize, bool)>,
 }
 
-impl<'a> Chan<'a> {
-    fn new(idx: usize, d: &'a [f32], dt: f64, min_swing: f64) -> Chan<'a> {
+impl<'a> Seen<'a> {
+    fn new(idx: usize, d: &'a [f32], dt: f64, min_swing: f64) -> Seen<'a> {
         let finite = d.iter().filter(|v| v.is_finite()).map(|&v| v as f64);
         let (mut n, mut sum, mut min, mut max) = (0usize, 0.0, f64::MAX, f64::MIN);
         for v in finite {
@@ -275,7 +277,7 @@ impl<'a> Chan<'a> {
             max = max.max(v);
         }
         let mean = if n > 0 { sum / n as f64 } else { 0.0 };
-        let mut c = Chan { idx, d, dt, min, max, mean, logic: None, edges: Vec::new() };
+        let mut c = Seen { idx, d, dt, min, max, mean, logic: None, edges: Vec::new() };
         if n >= 16 && max - min >= min_swing {
             c.logic = c.two_level(min_swing);
             if let Some(l) = &c.logic {
@@ -362,7 +364,7 @@ fn median(v: &[f64]) -> f64 {
     s.get(s.len() / 2).copied().unwrap_or(f64::NAN)
 }
 
-fn single(c: &Chan) -> Option<Finding> {
+fn single(c: &Seen) -> Option<Finding> {
     if c.d.len() < 16 || !c.min.is_finite() {
         return None;
     }
@@ -401,7 +403,7 @@ fn single(c: &Chan) -> Option<Finding> {
 }
 
 /// Clock, PWM or a pulse train: the rising edges are regular.
-fn periodic_logic(c: &Chan) -> Option<Finding> {
+fn periodic_logic(c: &Seen) -> Option<Finding> {
     let rise = c.rising();
     if rise.len() < 2 {
         return None;
@@ -473,7 +475,7 @@ fn periodic_logic(c: &Chan) -> Option<Finding> {
 }
 
 /// Serial data of a bit rate that fits the edge spacing and that a decoder reads.
-fn serial(c: &Chan) -> Option<Finding> {
+fn serial(c: &Seen) -> Option<Finding> {
     let logic = c.logic.as_ref()?;
     let spacings = c.spacings();
     if spacings.len() < 8 {
@@ -503,7 +505,7 @@ fn serial(c: &Chan) -> Option<Finding> {
     // that, FD frames, whose data may go faster than the rate they begin at: the
     // decoder finds both.
     for rate in [baud.round() as u32, 0] {
-        let can = CanSettings { channel: c.idx, rate, dominant_high: !idle_high, ..Default::default() };
+        let can = CanSettings { channel: Chan::of(c.idx), rate, dominant_high: !idle_high, ..Default::default() };
         let Ok(d) = decode::can::decode(logic, 0.0, c.dt, &can) else { continue };
         let crcs = d.events.iter().filter(|e| e.name == "CRC").count();
         let good = d.events.iter().filter(|e| e.name == "CRC" && !e.error).count();
@@ -515,7 +517,7 @@ fn serial(c: &Chan) -> Option<Finding> {
     }
     // LIN: a break, and an identifier whose parity is right.
     if idle_high {
-        let lin = LinSettings { channel: c.idx, baud: baud.round() as u32 };
+        let lin = LinSettings { channel: Chan::of(c.idx), baud: baud.round() as u32 };
         if let Ok(d) = decode::lin::decode(logic, 0.0, c.dt, &lin) {
             let ids = d.events.iter().filter(|e| e.name == "identifier" && !e.error).count();
             if ids >= 1 && d.events.iter().any(|e| e.name == "break") {
@@ -530,7 +532,7 @@ fn serial(c: &Chan) -> Option<Finding> {
     let formats = [(8, Parity::None), (8, Parity::Even), (8, Parity::Odd), (7, Parity::Even), (7, Parity::Odd)];
     for (data_bits, parity) in formats {
         let cfg = UartSettings {
-            channel: c.idx,
+            channel: Wires::One(Chan::of(c.idx)),
             baud: baud.round() as u32,
             data_bits,
             parity,
@@ -555,7 +557,7 @@ fn serial(c: &Chan) -> Option<Finding> {
 
 /// 1-Wire: a line that rests high, a reset pulse (low for 400 µs to 1 ms) and short low
 /// pulses for the bits, which the decoder reads as ROM commands.
-fn one_wire(c: &Chan) -> Option<Finding> {
+fn one_wire(c: &Seen) -> Option<Finding> {
     let logic = c.logic.as_ref()?;
     // The line rests high: the record begins or ends so (the reset is its longest low).
     if !(logic.levels[0] || logic.levels[logic.levels.len() - 1]) || c.dt > 5e-6 {
@@ -579,13 +581,13 @@ fn one_wire(c: &Chan) -> Option<Finding> {
         confidence: 0.85,
         // The reset is the one pulse of that length.
         trigger: c.pulse_trigger(false, WidthIs::Longer, 400e-6),
-        decoder: Some(Decoder::OneWire(OneWireSettings { channel: c.idx })),
+        decoder: Some(Decoder::OneWire(OneWireSettings { channel: Chan::of(c.idx) })),
     })
 }
 
 /// The rate a clock runs at, from the middle rising-to-rising spacing, to a standard
 /// rate where it is near one.
-fn clock_rate(c: &Chan) -> f64 {
+fn clock_rate(c: &Seen) -> f64 {
     let per: Vec<f64> = c.rising().windows(2).map(|w| (w[1] - w[0]) as f64).collect();
     let raw = 1.0 / (median(&per) * c.dt);
     snap(raw)
@@ -600,7 +602,7 @@ fn snap(rate: f64) -> f64 {
 
 /// I2C: both lines rest high, the data changes while the clock is high only for
 /// starts and stops, and decoding finds addresses.
-fn find_i2c(chans: &[Chan]) -> Option<(Finding, ())> {
+fn find_i2c(chans: &[Seen]) -> Option<(Finding, ())> {
     let [a, b] = chans else { return None };
     let mut best: Option<(Finding, usize)> = None;
     for (sda, scl) in [(a, b), (b, a)] {
@@ -630,7 +632,7 @@ fn find_i2c(chans: &[Chan]) -> Option<(Finding, ())> {
             kind: Kind::I2c { rate: clock_rate(scl), addresses: addresses.len() },
             confidence,
             trigger: sda.trigger(Slope::Falling),
-            decoder: Some(Decoder::I2c(I2cSettings { scl: scl.idx })),
+            decoder: Some(Decoder::I2c(I2cSettings { scl: Chan::of(scl.idx) })),
         };
         if best.as_ref().is_none_or(|b| b.1 < items.len()) {
             best = Some((found, items.len()));
@@ -641,9 +643,9 @@ fn find_i2c(chans: &[Chan]) -> Option<(Finding, ())> {
 
 /// SPI without a chip select: a clock that runs in bursts, steady within them, and a
 /// data line that changes next to its edges.
-fn find_spi(chans: &[Chan]) -> Option<(Finding, ())> {
+fn find_spi(chans: &[Seen]) -> Option<(Finding, ())> {
     let [a, b] = chans else { return None };
-    let regular = |c: &Chan| {
+    let regular = |c: &Seen| {
         let d: Vec<f64> = c.spacings().iter().map(|&n| n as f64).collect();
         if d.len() < 8 {
             return false;
@@ -709,7 +711,7 @@ fn find_spi(chans: &[Chan]) -> Option<(Finding, ())> {
             g if g <= 32 => g as u8,
             _ => continue,
         };
-        let cfg = SpiSettings { clock: clk.idx, falling, msb_first: true, bits, pause: 0.0 };
+        let cfg = SpiSettings { clock: Chan::of(clk.idx), falling, msb_first: true, bits, pause: 0.0 };
         let Ok(d) = spi::decode(cl, dl, 0.0, clk.dt, &cfg) else { continue };
         let short = d.words.iter().filter(|w| w.short).count();
         if d.words.is_empty() || short * 5 > d.words.len() {
@@ -733,7 +735,7 @@ fn gcd(a: u32, b: u32) -> u32 {
 }
 
 /// A channel that is not two-level: the shape of its period, or noise.
-fn analog(c: &Chan) -> Finding {
+fn analog(c: &Seen) -> Finding {
     let make = |kind, confidence, trigger| Finding { channels: vec![c.idx], kind, confidence, trigger, decoder: None };
     let rms = {
         let n = c.d.len() as f64;
@@ -912,7 +914,7 @@ mod tests {
         assert_eq!((baud, idle_high, data_bits, parity), (9600.0, true, 8, Parity::None));
         assert!(characters >= 15);
         let Some(Decoder::Uart(u)) = f[0].decoder else { panic!() };
-        assert!(u.channel == 0 && u.baud == 9600 && !u.inverted);
+        assert!(u.channel == Wires::default() && u.baud == 9600 && !u.inverted);
         assert_eq!(f[0].trigger.unwrap().slope, Slope::Falling);
         // The same line upside down rests low: inverted.
         let up: Vec<f32> = d.iter().map(|&v| 3.3 - v).collect();
@@ -952,7 +954,7 @@ mod tests {
             assert_eq!(f.len(), 1, "{f:?}");
             let Kind::I2c { addresses, .. } = f[0].kind else { panic!("{f:?}") };
             assert_eq!(addresses, 2);
-            assert_eq!(f[0].decoder, Some(Decoder::I2c(I2cSettings { scl: scl_channel })));
+            assert_eq!(f[0].decoder, Some(Decoder::I2c(I2cSettings { scl: Chan::of(scl_channel) })));
             let t = f[0].trigger.unwrap();
             assert!(t.source == 1 - scl_channel && t.slope == Slope::Falling);
         }
@@ -992,7 +994,7 @@ mod tests {
             assert_eq!((bits, mode), (8, 0));
             assert!(words >= 4);
             let Some(Decoder::Spi(s)) = f[0].decoder else { panic!() };
-            assert_eq!(s.clock, swap as usize);
+            assert_eq!(s.clock, Chan::of(swap as usize));
             assert!(!s.falling, "read on the rising edge");
         }
     }
@@ -1113,7 +1115,7 @@ mod tests {
         list.push((true, 200e-6));
         let f = identify([Some(&stretched(&list, 1e-6)), None], 1e-6, SWING);
         assert!(matches!(f[0].kind, Kind::OneWire { resets: 1, bytes: 2 }), "{f:?}");
-        assert!(matches!(f[0].decoder, Some(Decoder::OneWire(OneWireSettings { channel: 0 }))));
+        assert!(matches!(f[0].decoder, Some(Decoder::OneWire(OneWireSettings { channel: Chan::CH1 }))));
         let t = f[0].trigger.unwrap();
         assert_eq!((t.slope, t.width), (Slope::Falling, Some((WidthIs::Longer, 400e-6))), "{t:?}");
     }

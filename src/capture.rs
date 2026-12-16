@@ -14,7 +14,7 @@ use crate::analysis::{self, Analysis};
 use crate::export;
 use crate::headless::Session;
 use crate::measure::{DelaySettings, Metric};
-use crate::settings::{MathOp, Settings, SourcePref, TrigMode, fmt_si};
+use crate::settings::{Chan, MathOp, Settings, SourcePref, TrigMode, fmt_si};
 use crate::stream;
 
 /// How long to wait for the next capture unless told otherwise.
@@ -170,8 +170,8 @@ impl LogDecoded {
                 }
                 "--channel" => {
                     o.log.channel = match value()?.as_str() {
-                        "1" => 0,
-                        "2" => 1,
+                        "1" => Chan::CH1,
+                        "2" => Chan::CH2,
                         _ => return Err("--channel takes 1 or 2".into()),
                     }
                 }

@@ -126,8 +126,8 @@ impl OscApp {
                     let u = &mut setup.uart;
                     ui_kit::line(ui, ui_pal, column, tr("Channel"), |ui| {
                         let channels = [
-                            (0, RichText::new("CH1").color(colours.ch(0))),
-                            (1, RichText::new("CH2").color(colours.ch(1))),
+                            (Chan::CH1, RichText::new("CH1").color(colours.ch(0))),
+                            (Chan::CH2, RichText::new("CH2").color(colours.ch(1))),
                         ];
                         ui_kit::segmented(ui, ui_pal, &mut setup.channel, &channels);
                     });

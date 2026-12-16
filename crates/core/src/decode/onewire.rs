@@ -3,6 +3,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::settings::Chan;
+
 use super::Logic;
 use super::events::{Event, changes};
 
@@ -21,7 +23,7 @@ const COARSEST: f64 = 5e-6;
 #[derive(Clone, Copy, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct OneWireSettings {
-    pub channel: usize,
+    pub channel: Chan,
 }
 
 /// The CRC-8 of 1-Wire; over data followed by its check byte it gives 0.

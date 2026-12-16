@@ -3,6 +3,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::settings::Chan;
+
 use super::events::{Event, changes};
 use super::{Logic, MIN_SAMPLES_PER_BIT};
 
@@ -18,7 +20,7 @@ const MOST_BYTES: usize = 9;
 #[derive(Clone, Copy, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct LinSettings {
-    pub channel: usize,
+    pub channel: Chan,
     /// Bits per second; 0 measures the sync byte.
     pub baud: u32,
 }
@@ -260,7 +262,7 @@ mod tests {
     }
 
     fn read(logic: &Logic, baud: u32) -> Result<(f64, String), &'static str> {
-        decode(logic, 0.0, DT, &LinSettings { channel: 0, baud }).map(|d| (d.baud, as_text(&d.events, "break")))
+        decode(logic, 0.0, DT, &LinSettings { channel: Chan::CH1, baud }).map(|d| (d.baud, as_text(&d.events, "break")))
     }
 
     #[test]

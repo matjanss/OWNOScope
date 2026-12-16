@@ -170,9 +170,9 @@ impl OscApp {
                     level_to_signal(&mut st.trigger, m.states.0, m.states.1);
                 }
                 if st.alternating()
-                    && let Some(m) = meas[1 - st.trigger.source]
+                    && let Some(m) = meas[st.alternate_source()]
                 {
-                    let o = 1 - st.trigger.source;
+                    let o = st.alternate_source();
                     st.edit_trigger_of(o, |t| level_to_signal(t, m.states.0, m.states.1));
                 }
             }
@@ -204,7 +204,7 @@ impl OscApp {
             }
             Action::Source(c) => {
                 if c < st.channels() {
-                    st.trigger.source = c;
+                    st.trigger.source = Chan::of(c);
                     st.trigger.external = false;
                 }
             }
@@ -370,11 +370,11 @@ mod tests {
         let lowest = (-5.0 - app.st().ch[0].offset_div) * per_div;
         assert!((app.st().trigger.level - lowest).abs() < 1e-9);
         press(&mut app, Key::Num2, Modifiers::COMMAND);
-        assert_eq!(app.st().trigger.source, 1);
+        assert_eq!(app.st().trigger.source, Chan::CH2);
         // Showing CH2 is the 2 key alone.
         assert!(app.st().ch[1].on);
         press(&mut app, Key::Num1, Modifiers::COMMAND);
-        assert_eq!(app.st().trigger.source, 0);
+        assert_eq!(app.st().trigger.source, Chan::CH1);
         // The position, without time cursors, a hundredth of the width a step.
         app.s.cursor_mode = CursorMode::Off;
         press(&mut app, Key::ArrowRight, Modifiers::COMMAND);

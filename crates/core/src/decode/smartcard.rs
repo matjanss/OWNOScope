@@ -4,13 +4,15 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::settings::Chan;
+
 use super::events::{Event, changes};
 use super::{Logic, MIN_SAMPLES_PER_BIT};
 
 #[derive(Clone, Copy, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SmartcardSettings {
-    pub channel: usize,
+    pub channel: Chan,
 }
 
 #[derive(Debug)]

@@ -2,6 +2,7 @@
 //! reading leaves its limits, and the captures whose reading is the rarest. Pure
 //! functions over captures.
 
+use crate::settings::Chan;
 use serde::{Deserialize, Serialize};
 
 use crate::acquisition::Frame;
@@ -94,7 +95,7 @@ impl Wanted {
 #[serde(default)]
 pub struct Query {
     pub what: What,
-    pub channel: usize,
+    pub channel: Chan,
     /// Rising edges, or positive pulses and runts.
     pub rising: bool,
     /// Edges of both directions.
@@ -122,7 +123,7 @@ impl Default for Query {
     fn default() -> Self {
         Query {
             what: What::Edge,
-            channel: 0,
+            channel: Chan::CH1,
             rising: true,
             either: false,
             width_is: WidthIs::Shorter,
@@ -158,7 +159,7 @@ pub fn levels(frames: &[&Frame], q: &Query, from: f64, to: f64) -> Option<(f64, 
     let (mut lo, mut hi) = (f64::MAX, f64::MIN);
     for f in frames {
         let Some(d) = &f.ch[q.channel] else { continue };
-        let min_swing = crate::analysis::min_swing(&f.settings, q.channel);
+        let min_swing = crate::analysis::min_swing(&f.settings, q.channel.index());
         if let Some((low, high)) = crate::levels::find(&d[f.range(from, to, d.len())], min_swing) {
             (lo, hi) = (lo.min(low), hi.max(high));
         }
@@ -241,7 +242,7 @@ fn events(f: &Frame, q: &Query, levels: (f64, f64), from: f64, to: f64) -> Vec<M
     let t0 = f.t0 + r.start as f64 * f.dt;
     let d = &d[r];
     let found = |span: (f64, f64), text: String| Match { seq: f.seq, span: Some(span), text };
-    let noise = analysis::min_swing(&f.settings, q.channel);
+    let noise = analysis::min_swing(&f.settings, q.channel.index());
     let unit = f.settings.ch[q.channel].unit();
     match q.what {
         What::Edge | What::Pulse => {

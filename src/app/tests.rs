@@ -262,7 +262,7 @@ fn every_view_and_panel_draws() {
         assert!(!app.decoded_uart()[0].1.as_ref().unwrap().characters.is_empty());
     }
     // Both channels at once, in a small window and with one of them off.
-    let mut both = Saved { uart: UartSettings { channel: decode::BOTH, ..s.uart }, ..s.clone() };
+    let mut both = Saved { uart: UartSettings { channel: Wires::Both, ..s.uart }, ..s.clone() };
     for size in [[1360.0, 820.0], [900.0, 560.0]] {
         let app = draw(both.clone(), size);
         let decoded = app.decoded_uart();
@@ -1030,15 +1030,47 @@ fn graded_colours_run_from_blue_to_red() {
     assert_eq!(display::graded(1, 1), often);
 }
 
+/// The settings store of the window, in memory: it writes RON.
+#[derive(Default)]
+struct Store(std::collections::HashMap<String, String>);
+impl eframe::Storage for Store {
+    fn get_string(&self, key: &str) -> Option<String> {
+        self.0.get(key).cloned()
+    }
+    fn set_string(&mut self, key: &str, value: String) {
+        self.0.insert(key.into(), value);
+    }
+    fn remove_string(&mut self, key: &str) {
+        self.0.remove(key);
+    }
+    fn flush(&mut self) {}
+}
+
 #[test]
-fn an_old_decoder_switch_is_carried_over() {
-    let mut s: Saved = serde_json::from_str(r#"{"uart": {"on": true, "channel": 1}}"#).unwrap();
+fn a_channel_the_scope_has_not_got_stays_chosen() {
+    let third = Chan::of(2);
+    let mut s = Saved { decode_on: true, logic_trace: true, ..Saved::default() };
+    s.uart.channel = Wires::One(third);
+    s.kline.channel = Wires::One(third);
+    (s.can.channel, s.lin.channel, s.onewire.channel) = (third, third, third);
+    (s.smartcard.channel, s.infrared.channel, s.magstripe.channel) = (third, third, third);
+    (s.i2c.scl, s.spi.clock, s.usb.dp, s.ps2.clock, s.wiegand.d0) = (third, third, third, third, third);
+    (s.mask.channel, s.search.channel, s.soft.channel) = (third, third, third);
     s.tidy();
-    assert!(s.decode_on && s.protocol == Protocol::Uart && s.uart.channel == 1);
-    let text = serde_json::to_string(&s).unwrap();
-    assert!(!text.contains("\"on\":true,\"channel\":1"), "{text}");
-    let back: Saved = serde_json::from_str(&text).unwrap();
-    assert!(back.decode_on);
+    // Kept through a setup file and the settings' own store.
+    let mut store = Store::default();
+    eframe::set_value(&mut store, "k", &s);
+    for back in [
+        serde_json::from_str::<Saved>(&serde_json::to_string(&s).unwrap()).unwrap(),
+        eframe::get_value::<Saved>(&store, "k").unwrap(),
+    ] {
+        assert_eq!((back.uart.channel, back.can.channel, back.spi.clock), (Wires::One(third), third, third));
+    }
+    // And every decoder draws on the demo's two channels, with nothing to read.
+    for protocol in Protocol::ALL {
+        s.protocol = protocol;
+        draw(s.clone(), [1360.0, 820.0]);
+    }
 }
 
 #[test]
@@ -1079,7 +1111,7 @@ fn current_display_draws_and_measures_in_amps() {
     s.xy = true;
     let mut app = draw(s, [900.0, 560.0]);
     // A new sensitivity takes the trigger level, cursors and capture with it.
-    app.s.settings.trigger.source = 1;
+    app.s.settings.trigger.source = Chan::CH2;
     app.s.settings.trigger.level = 0.1;
     app.s.cursor_v = [0.05, 0.2];
     app.s.logic[1] = Threshold { manual: true, level: 0.1, hysteresis: 0.02 };
@@ -1753,7 +1785,7 @@ fn a_mask_test_counts_stops_and_shows_its_failures() {
     assert_eq!(tested(&app).1, 0);
     // A zone across the high level of CH1: the next capture fails and stops it all.
     app.core().send(MaskCommand::StopOnFail(true));
-    app.s.mask.channel = 0;
+    app.s.mask.channel = Chan::CH1;
     app.add_zone([1e-3, 0.0], [10.0, 2.0]);
     assert_eq!(app.core().mask().read().mask.zones[0].time, [0.0, 1e-3]);
     let started = Instant::now();
@@ -1849,7 +1881,7 @@ fn nothing_widens_the_inspector() {
         app.soft_on = true;
         for kind in Kind::ALL {
             app.s.soft.kind = kind;
-            (app.s.soft.pattern, app.s.soft.lasts) = ([Want::High; 2], Lasts::Longer);
+            (app.s.soft.pattern, app.s.soft.lasts) = ([Want::High, Want::High, Want::Any, Want::Any], Lasts::Longer);
             (app.s.soft.low, app.s.soft.high) = (-123.456, 123.456);
             app.s.soft.zones.clear();
             app.add_trigger_zone([-9.999e-3, 9.999e-3], [-123.456, 123.456]);
@@ -2561,7 +2593,7 @@ fn the_trigger_card_and_the_menus_work_by_clicking() {
         // The cards' titles say CH1 too: the segment is the lowest.
         ui.click_lowest(&mut app, source);
         let t = app.st().trigger;
-        assert_eq!((t.external, t.source), (i == 2, if i == 2 { t.source } else { i }), "{source}");
+        assert_eq!((t.external, t.source), (i == 2, if i == 2 { t.source } else { Chan::of(i) }), "{source}");
         for (word, mode) in modes {
             // "Auto" is also on the channel cards; "Single" in the top bar.
             ui.click_lowest(&mut app, word);
@@ -3302,20 +3334,6 @@ fn partial_setup_files_get_defaults() {
 /// The settings kept between runs are stored in another format than setup files.
 #[test]
 fn kept_settings_come_back() {
-    #[derive(Default)]
-    struct Store(std::collections::HashMap<String, String>);
-    impl eframe::Storage for Store {
-        fn get_string(&self, key: &str) -> Option<String> {
-            self.0.get(key).cloned()
-        }
-        fn set_string(&mut self, key: &str, value: String) {
-            self.0.insert(key.into(), value);
-        }
-        fn remove_string(&mut self, key: &str) {
-            self.0.remove(key);
-        }
-        fn flush(&mut self) {}
-    }
     let mut store = Store::default();
     let s = Saved {
         persist: Persist::Seconds(2.0),
@@ -3357,7 +3375,7 @@ fn out_of_range_values_are_pulled_back() {
     s.ch[0].on = false;
     s.sanitize();
     assert_eq!((s.tdiv(), s.hpos, s.ch[0].probe), (200e-6, 1.0, 1.0));
-    assert_eq!(s.trigger.source, 1);
+    assert_eq!(s.trigger.source, Chan::CH2);
     assert!(s.ch[0].volts_per_amp > 0.0);
 }
 
@@ -3393,11 +3411,11 @@ fn an_sds1104xe_in_the_window() {
         let set = &mut app.s.settings;
         set.ch[source].on = true;
         set.ch[source].volts_per_div = 0.1;
-        (set.trigger.source, set.trigger.level, set.trigger.mode) = (source, level, TrigMode::Auto);
+        (set.trigger.source, set.trigger.level, set.trigger.mode) = (Chan::of(source), level, TrigMode::Auto);
         draw_within(&mut app, &ctx, 180, "a capture by that channel", |a| {
-            a.frame
-                .as_ref()
-                .is_some_and(|f| f.settings.trigger.source == source && f.ch[source].is_some() && f.triggered == found)
+            a.frame.as_ref().is_some_and(|f| {
+                f.settings.trigger.source.index() == source && f.ch[source].is_some() && f.triggered == found
+            })
         });
         for y in 0..80 {
             let at = egui::Event::PointerMoved(egui::pos2(1010.0, 10.0 * y as f32));

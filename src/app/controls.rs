@@ -30,6 +30,11 @@ pub(super) fn channel_options(settings: &Settings, colours: display::Colours) ->
     (0..settings.channels()).map(|c| (c, RichText::new(settings.channel_label(c)).color(colours.ch(c)))).collect()
 }
 
+/// The same for a setting that holds the channel chosen.
+pub(super) fn stored_channel_options(settings: &Settings, colours: display::Colours) -> Vec<(Chan, RichText)> {
+    channel_options(settings, colours).into_iter().map(|(c, name)| (Chan::of(c), name)).collect()
+}
+
 /// The channels and, while there is one (or it is chosen), the math trace, as sources
 /// of a spectrum; with a hint for each.
 pub(super) fn spectrum_sources(
@@ -513,7 +518,7 @@ impl OscApp {
         let color = self.ui_colours().ch(c);
         let cut_rows = if self.st().ch.iter().any(|ch| ch.filter.is_band()) { 2 } else { 1 };
         let t = &self.st().trigger;
-        let selected = !t.external && !t.alternate && t.source == c;
+        let selected = !t.external && !t.alternate && t.source.index() == c;
         let before = self.s.settings.ch[c];
         let (limits, place) = (self.s.settings.limits, self.s.settings.range(c));
         let mut load = false;
@@ -685,11 +690,11 @@ impl OscApp {
         if factor == 1.0 {
             return;
         }
-        if self.s.settings.trigger.source != c {
+        if self.s.settings.trigger.source.index() != c {
             self.s.settings.trigger.second.level *= factor;
             self.s.settings.trigger.second.level2 *= factor;
         }
-        if self.s.settings.trigger.source == c {
+        if self.s.settings.trigger.source.index() == c {
             self.s.settings.trigger.level *= factor;
             self.s.settings.trigger.level2 *= factor;
         }
@@ -958,7 +963,7 @@ impl OscApp {
         if t.external {
             return format!("{} {arrow} · {mode}", external_label(&st.limits));
         }
-        let channel = format!("CH{}", t.source + 1);
+        let channel = format!("CH{}", t.source.index() + 1);
         let level = fmt_si(t.level, st.ch[t.source].unit());
         match t.kind {
             TrigKind::Edge => format!("{channel} {arrow} {level} · {mode}"),
@@ -1026,7 +1031,7 @@ impl OscApp {
         let st = &mut self.s.settings;
         // Row 1: the source. A channel that is off cannot trigger.
         const EXTERNAL: usize = MAX_CHANNELS;
-        let mut src = if st.trigger.external { EXTERNAL } else { st.trigger.source };
+        let mut src = if st.trigger.external { EXTERNAL } else { st.trigger.source.index() };
         let mut options: Vec<(usize, RichText)> =
             (0..st.channels()).map(|c| (c, RichText::new(format!("CH{}", c + 1)).color(colours.ch(c)))).collect();
         options.push((EXTERNAL, RichText::new(external_label(&st.limits))));
@@ -1226,7 +1231,7 @@ impl OscApp {
         let d = self.s.delay;
         let name = fill(
             tr("Delay measurement CH{}{} → CH{}{}"),
-            &[&(d.from_ch + 1), &d.from_slope.symbol(), &(d.to_ch + 1), &d.to_slope.symbol()],
+            &[&(d.from_ch.index() + 1), &d.from_slope.symbol(), &(d.to_ch.index() + 1), &d.to_slope.symbol()],
         );
         toggle_line(ui, pal, &name, &mut self.s.delay_shown);
         if !self.s.delay_shown {
@@ -1240,7 +1245,7 @@ impl OscApp {
             {
                 ui.label(RichText::new(label).color(pal.ink2));
                 ui.horizontal(|ui| {
-                    ui_kit::segmented(ui, pal, ch, &channel_options(&self.s.settings, colours));
+                    ui_kit::segmented(ui, pal, ch, &stored_channel_options(&self.s.settings, colours));
                     ui_kit::segmented(
                         ui,
                         pal,

@@ -102,11 +102,11 @@ impl Frame {
             for d in [&mut f.ch[c], &mut f.unprocessed[c]].into_iter().flatten() {
                 d.iter_mut().for_each(|v| *v = (*v as f64 * factor) as f32);
             }
-            if f.settings.trigger.source != c {
+            if f.settings.trigger.source.index() != c {
                 f.settings.trigger.second.level *= factor;
                 f.settings.trigger.second.level2 *= factor;
             }
-            if f.settings.trigger.source == c {
+            if f.settings.trigger.source.index() == c {
                 f.settings.trigger.level *= factor;
                 f.settings.trigger.level2 *= factor;
             }
