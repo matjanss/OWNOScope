@@ -64,3 +64,67 @@ development.md says that is Vulkan, then OpenGL — DX12 is only used if asked f
       offset, and whether another driver version avoids it
 - [ ] Decide the default once the above is known: prefer DX12 on Windows outright, or skip
       Vulkan only for this Intel driver and keep it the default elsewhere
+
+## Signal generator and test-signal applications — proposed runs (not discussed or numbered yet; from the "OWNOScope" claude.ai Project chat, 2026-12-17)
+
+**Not started, not agreed as runs.** Written up here (rather than BACKLOG.md) because the
+user asked for it to go in TODO.md directly, as a logical progression; it still needs
+**discussing with the user before any of it starts** (CLAUDE.md), and real run numbers
+once picked. Labelled G1, G2… (generator), A1… (audio test), E1… (electronics test) so as
+not to clash with the numbered runs above. Left out on purpose: the broadband/single-capture
+transfer function ("clap and capture") — Bode's **From captures** way already does this
+(cross-spectrum over input spectrum, with coherence; see docs/features/bode.md), so there
+is nothing new to build there.
+
+### What already exists (context for the runs below, not new work)
+- Four stimulus sources behind one `Stimulus`/`Source` trait (`crates/core/src/stimulus.rs`,
+  `crates/instruments/src/generators.rs`): the test generator (`tools/siggen`, an
+  ESP32-WROVER), a Siglent SDG, a JDS6600, and the computer's sound output. Each has its own
+  frequency range, level range and unit, and settle time (`Kind::range/level/settle`)
+- `crates/core/src/sweep.rs`: a stepped frequency sweep (state machine), `crates/core/src/bode.rs`:
+  frequency response from a sweep, from captures (broadband, with coherence) or by hand
+- `tools/siggen` already plays far more than plain tones: steady levels, DC (8-bit DAC),
+  square/pair/sine, shaped `wave`s (square/sine/flat with noise, mains hum and spikes) with
+  `ramp` to glide the size and `float` to let a pin go high-Z, and **patterns**: UART, I2C,
+  SPI, classic CAN, LIN, 1-Wire and plain pulses, all with fault-injection options
+  (bad parity/stop/checksum/CRC, forced NACK)
+- `crates/core/src/sweep.rs` already has a `sync` flag (captures started on the generator's
+  own sync, on the multi port) and coarse/exact frequency-accuracy constants per source
+  (`EXACT`, `COARSE` in `sweep.rs`; `Kind::range` in `stimulus.rs`) — today these are
+  hand-measured numbers in the code, not something the program measures itself (that gap is
+  run G3 below)
+- Cable fault finding by reflection, TDR is already in BACKLOG.md (score 5); run E1 below is
+  that same item, placed in this progression rather than duplicated
+
+### G — Signal generator subsystem (do first; everything below builds on it)
+
+| Run | Adds | Builds on / touches |
+| --- | --- | --- |
+| G1 | Generic engine features: burst/gate output, a list/step-sequence mode (discrete frequency+level+dwell points, independent of a sweep's math), save/recall of a generator setup as a named preset | `stimulus.rs`, `sweep.rs`; a new `Step`-like mode alongside the existing stepped sweep |
+| G2 | New `tools/siggen` capabilities: a standard PRBS7/15/23 pattern command (today's patterns are protocol frames, not a pseudo-random bit sequence), a pulse command with separate rise/fall settings where the hardware allows it, a standalone mode that replays a stored pattern without the host connected | `tools/siggen/lib/siggen`, `src/player.cpp`; `pio test -e native` and `--bench` need new cases |
+| G3 | Self-calibration of each source against the open scope: measure actual frequency with the frequency counter and store a correction (replaces the hand-measured `EXACT`/`COARSE` constants with a per-unit, per-session measurement), a one-point or swept amplitude check, and — needed before G/A's impulse-response work — a measured playback-to-capture latency for the sound output. Flag a calibration as stale after some time or a reconnect | `sweep.rs`, `stimulus.rs`, `calibration.rs` (pattern already used for the scope's own zero/gain calibration) |
+| G4 | Expose the chosen generator and a sweep/list run over the existing remote-control layer, the way acquisition settings already go through `Core::send(Command)` | `src/scpi.rs`, `src/mcp.rs` |
+| G5 | Tracking-generator mode: sweep the chosen generator in step with the spectrum view instead of Bode's gain/phase view, so a device's response shows directly on the FFT/SA display | `sweep.rs` (reused state machine), `crates/core/src/spectrum.rs`, `src/app/spectrum_settings.rs` |
+
+### A — Audio/acoustic test applications (need G1–G3 first)
+
+| Run | Adds | Builds on / touches |
+| --- | --- | --- |
+| A1 | A Thiele-Small / impedance viewport, sibling to the Bode window: sweep (or step) frequency through a reference-resistor jig, computing complex impedance magnitude and phase from the same two-channel capture math Bode already uses, then curve-fitting the result to Fs, Qms, Qes, Qts, Vas and Re. The Bode and this new window should both let the user pick which configured generator drives them (a dropdown), rather than each owning its own generator setup | new `crates/core/src/ts_params.rs` or similar, alongside `bode.rs`/`sweep.rs`; new window under `src/app/` |
+| A2 | Exponential sine sweep (ESS / Farina method) stimulus and deconvolution: a logarithmically-swept tone played once, deconvolved against its own inverse filter to recover the impulse response with the harmonic-distortion orders separated out — a strictly more capable alternative to a plain swept-sine Bode run for this kind of measurement | reuses the FFT engine (`spectrum.rs`); a new sweep/analysis variant, likely alongside `bode.rs` |
+| A3 | Multitone/IMD test signals (two or more simultaneous tones, e.g. the standard SMPTE/DIN pairs) and crest-factor-controlled noise (specify peak-to-RMS rather than just white/pink), as new wave types on the sound-output and ESP32 `wave` stimulus | `stimulus.rs` (sound output), `tools/siggen` `wave` command |
+
+### E — General electronics test applications (also need G1–G3)
+
+| Run | Adds | Builds on / touches |
+| --- | --- | --- |
+| E1 | Cable fault finding by reflection (TDR): a fast edge from the chosen generator, captured and read as a reflection — already in BACKLOG.md at score 5; flagged here as needing G1 (single-edge/burst output) first. Caveat worth keeping in the write-up: the ESP32's GPIO edge rate is far slower than real TDR gear, so this is a slow-cable/"grossly wrong or not" check, not a replacement for one |
+| E2 | Curve tracer: a slow, precise DC ramp (the `ramp`/`dc` commands already exist) through a current-sense resistor, plotted as V against I in the scope's existing XY mode — a diode/transistor characteristic-curve tracer, with a new viewport only if XY mode alone isn't enough to read it comfortably | `tools/siggen` (`ramp`/`dc`), XY mode (`src/app/screen.rs` or wherever XY is drawn) |
+| E3 | Tie G2's PRBS pattern into the jitter and eye-diagram work already flagged as buildable from repeated captures (CLAUDE.md/ARCHITECTURE notes on `jitter.rs`/`eye.rs`): a known, repeatable digital stimulus makes an eye diagram mean something, rather than whatever a real DUT happens to be doing | `crates/core/src/eye.rs`, `crates/core/src/jitter.rs`; depends on G2's PRBS command |
+
+### Logical order
+G1 → G2 → G3 (the generator subsystem itself, roughly in that order since G3's calibration
+wants G1/G2's new modes to calibrate) → G4/G5 (remote control and tracking-generator are
+independent of each other and of A/E) → A1–A3 and E1–E3 (independent of each other, each
+only needing G1–G3). Not sequenced further than that; the user picks what moves into a real,
+numbered run, same as everything in BACKLOG.md.
