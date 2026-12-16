@@ -99,13 +99,13 @@ impl OscApp {
         if self.declog.job.is_some() {
             ctx.request_repaint_after(std::time::Duration::from_millis(200));
         }
-        if !self.show_declog {
+        if !self.open.declog {
             return;
         }
         tool_window("Decoded log").default_size([620.0, 520.0]).show(
             self,
             ctx,
-            |app| &mut app.show_declog,
+            |app| &mut app.open.declog,
             Self::declog_body,
         );
     }

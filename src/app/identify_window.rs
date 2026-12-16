@@ -159,7 +159,7 @@ impl OscApp {
         self.identified.findings = identify::identify_frame(&f, self.s.ignore_crosstalk);
         self.identified.asked = true;
         self.identified.due = None;
-        self.show_identify = true;
+        self.open.identify = true;
     }
 
     /// After auto set, when asked for in Settings: look once the first capture made
@@ -218,7 +218,7 @@ impl OscApp {
         tool_window("Identify signals").default_size([520.0, 360.0]).show(
             self,
             ctx,
-            |app| &mut app.show_identify,
+            |app| &mut app.open.identify,
             Self::identify_body,
         );
     }

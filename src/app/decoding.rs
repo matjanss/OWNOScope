@@ -852,7 +852,7 @@ impl OscApp {
         tool_window("Decoded list").default_size([380.0, 360.0]).show(
             self,
             ctx,
-            |app| &mut app.show_decoded,
+            |app| &mut app.open.decoded,
             Self::decoded_body,
         );
     }
@@ -969,7 +969,7 @@ impl OscApp {
             .on_hover_text(tr("The decoder, its channels, bit rate and thresholds"))
             .clicked()
         {
-            (self.show_decode, self.s.decode_on) = (true, true);
+            (self.open.decode, self.s.decode_on) = (true, true);
             // The button may be in a window of its own: the settings are in the main one.
             ui.ctx().send_viewport_cmd_to(egui::ViewportId::ROOT, egui::ViewportCommand::Focus);
         }
@@ -1129,7 +1129,7 @@ impl OscApp {
             });
             ui_kit::toggle_row(ui, pal, &mut self.s.logic_trace, tr("Show logic trace"))
                 .on_hover_text(tr("The levels the decoder reads, with its thresholds as dashed lines"));
-            ui_kit::chip(ui, pal, &mut self.show_decoded, tr("List"))
+            ui_kit::chip(ui, pal, &mut self.open.decoded, tr("List"))
                 .on_hover_text(tr("Everything decoded, with its time; can be copied or saved to a file"));
             for (label, c, text) in self.reading().texts(&self.s) {
                 if ui.add_enabled(!text.is_empty(), egui::Button::new(label)).clicked() {

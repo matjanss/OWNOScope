@@ -20,11 +20,11 @@ impl Default for State {
 
 impl OscApp {
     pub(super) fn open_calibration(&mut self) {
-        self.calibration_open = true;
+        self.open.calibration = true;
     }
 
     pub(super) fn calibration_dialog(&mut self, ctx: &egui::Context) {
-        if !self.calibration_open {
+        if !self.open.calibration {
             return;
         }
         let state = self.core().calibration();
@@ -125,7 +125,7 @@ impl OscApp {
         // A click beside the window must not stop a running calibration.
         if close || (modal.should_close() && !busy) {
             self.core().send(Command::Calibrate(CalState::Idle));
-            self.calibration_open = false;
+            self.open.calibration = false;
         }
     }
 }

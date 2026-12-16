@@ -213,7 +213,7 @@ impl OscApp {
                     CursorMode::Volts => CursorMode::Off,
                 }
             }
-            Action::Help => self.show_keys = !self.show_keys,
+            Action::Help => self.open.keys = !self.open.keys,
             Action::Nudge(cursor, steps, vertical) => self.nudge_cursor(cursor, steps, vertical),
             Action::Capture(by) => {
                 self.past.playing = None;
@@ -267,7 +267,7 @@ impl OscApp {
         tool_window("Keyboard shortcuts").fixed([440.0, 600.0]).show(
             self,
             ctx,
-            |app| &mut app.show_keys,
+            |app| &mut app.open.keys,
             Self::keys_body,
         );
     }
@@ -359,7 +359,7 @@ mod tests {
         press(&mut app, Key::C, Modifiers::NONE);
         assert_eq!(app.s.cursor_mode, CursorMode::Time);
         press(&mut app, Key::F1, Modifiers::NONE);
-        assert!(app.show_keys);
+        assert!(app.open.keys);
         // Ctrl (Command on a Mac) and Alt move the two cursors, and nothing else.
         let (cursors, tdiv, vdiv) = (app.s.cursor_t, app.st().timebase(), app.st().range(0));
         let step = (app.st().t_right() - app.st().t_left()) / 1000.0;

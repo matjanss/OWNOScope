@@ -187,7 +187,7 @@ impl OscApp {
     }
 
     pub(super) fn spectrogram_window(&mut self, ctx: &egui::Context) {
-        if !self.show_spectrogram {
+        if !self.open.spectrogram {
             // Nothing is kept for a closed window.
             self.spectrogram.waterfall.clear();
             self.spectrogram.made_with = None;
@@ -197,7 +197,7 @@ impl OscApp {
         tool_window("Spectrogram").default_pos([60.0, 120.0]).default_size([760.0, 600.0]).show(
             self,
             ctx,
-            |app| &mut app.show_spectrogram,
+            |app| &mut app.open.spectrogram,
             Self::spectrogram_body,
         );
     }

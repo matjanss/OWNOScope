@@ -167,7 +167,7 @@ impl Default for BodeState {
 impl OscApp {
     /// Whether the Bode plot takes captures at the moment.
     fn bode_collects(&self, source: Source) -> bool {
-        self.show_bode && self.s.bode.source == source && self.bode.running.is_none()
+        self.open.bode && self.s.bode.source == source && self.bode.running.is_none()
     }
 
     /// A new capture for the Bode plot.
@@ -325,7 +325,7 @@ impl OscApp {
     }
 
     pub(super) fn bode_window(&mut self, ctx: &egui::Context) {
-        if !self.show_bode {
+        if !self.open.bode {
             // Nothing sweeps behind a closed window.
             self.stop_sweep(tr("Sweep stopped.").into());
             return;
@@ -336,7 +336,7 @@ impl OscApp {
         tool_window("Bode plot").default_size([620.0, 560.0]).show(
             self,
             ctx,
-            |app| &mut app.show_bode,
+            |app| &mut app.open.bode,
             Self::bode_body,
         );
     }

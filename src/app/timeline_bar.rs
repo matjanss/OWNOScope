@@ -467,7 +467,7 @@ impl OscApp {
                 play =
                     ui.add_enabled_ui(n > 1, |ui| ui_kit::chip_wide(ui, pal, &mut playing, word, wide).changed()).inner;
                 ui_kit::pick(ui, "play_rate", 58.0, &mut self.past.play_rate, &PLAY_RATES, |r| format!("{r}/s"));
-                ui_kit::chip(ui, pal, &mut self.show_search, tr("Search…"))
+                ui_kit::chip(ui, pal, &mut self.open.search, tr("Search…"))
                     .on_hover_text(tr("Find edges, pulses, runts or unusual readings in what is kept"));
                 save = ui.add_enabled(n > 0, egui::Button::new(tr("Save series…"))).clicked();
                 open = ui.button(tr("Open series…")).clicked();

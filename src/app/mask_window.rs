@@ -74,7 +74,7 @@ impl OscApp {
             self.frame = Some(f);
             self.analyzed = None;
         }
-        self.show_mask = true;
+        self.open.mask = true;
         self.message = Some(tr("The mask test stopped the scope on a failing capture.").into());
     }
 
@@ -103,7 +103,7 @@ impl OscApp {
         v_to_y: &dyn Fn(usize, f64) -> f32,
     ) {
         let test = self.core().mask().read();
-        if !(self.show_mask || test.running) {
+        if !(self.open.mask || test.running) {
             return;
         }
         let pal = self.screen_pal();
@@ -134,14 +134,14 @@ impl OscApp {
     }
 
     pub(super) fn mask_window(&mut self, ctx: &egui::Context) {
-        if !self.show_mask {
+        if !self.open.mask {
             self.drawing_zone = false;
             return;
         }
         tool_window("Mask test").default_size([360.0, 470.0]).show(
             self,
             ctx,
-            |app| &mut app.show_mask,
+            |app| &mut app.open.mask,
             Self::mask_body,
         );
     }

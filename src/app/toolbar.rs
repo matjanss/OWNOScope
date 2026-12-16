@@ -94,8 +94,8 @@ impl OscApp {
                         self.menu_entry(ui, id);
                     }
                 });
-                if icon_button(ui, pal, icons::GEAR, tr("Settings"), self.show_settings).clicked() {
-                    self.show_settings = !self.show_settings;
+                if icon_button(ui, pal, icons::GEAR, tr("Settings"), self.open.settings).clicked() {
+                    self.open.settings = !self.open.settings;
                 }
                 let tools = ui_kit::menu_text_button(ui, pal, tr("Tools"));
                 ui_kit::drop_menu(&tools).show(|ui| self.tools_menu(ui));

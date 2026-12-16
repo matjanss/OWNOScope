@@ -118,7 +118,7 @@ impl OscApp {
     }
 
     pub(super) fn jitter_window(&mut self, ctx: &egui::Context) {
-        if !self.show_jitter {
+        if !self.open.jitter {
             self.jitter.restart();
             self.jitter.made_with = None;
             self.jitter.counted.forget();
@@ -128,7 +128,7 @@ impl OscApp {
         tool_window("Jitter").default_pos([600.0, 80.0]).default_size([560.0, 640.0]).show(
             self,
             ctx,
-            |app| &mut app.show_jitter,
+            |app| &mut app.open.jitter,
             Self::jitter_body,
         );
     }

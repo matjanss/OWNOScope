@@ -76,13 +76,13 @@ fn harmonics_csv(h: &Harmonics, unit: &str) -> String {
 
 impl OscApp {
     pub(super) fn power_window(&mut self, ctx: &egui::Context) {
-        if !self.show_power {
+        if !self.open.power {
             return;
         }
         tool_window("Power").default_pos([620.0, 50.0]).default_size([480.0, 620.0]).show(
             self,
             ctx,
-            |app| &mut app.show_power,
+            |app| &mut app.open.power,
             Self::power_body,
         );
     }

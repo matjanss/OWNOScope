@@ -1188,7 +1188,7 @@ impl OscApp {
         tool_window("Frequency list").default_size([360.0, 320.0]).show(
             self,
             ctx,
-            |app| &mut app.show_components,
+            |app| &mut app.open.components,
             Self::components_body,
         );
     }

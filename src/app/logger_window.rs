@@ -82,13 +82,13 @@ impl OscApp {
         if self.logger.logging && self.core().logger().read().as_ref().is_some_and(|log| log.span != gate) {
             self.core().send(LoggerCommand::Span(gate));
         }
-        if !self.show_logger {
+        if !self.open.logger {
             return;
         }
         tool_window("Logger").default_size([560.0, 460.0]).show(
             self,
             ctx,
-            |app| &mut app.show_logger,
+            |app| &mut app.open.logger,
             Self::logger_body,
         );
     }

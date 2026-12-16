@@ -430,7 +430,7 @@ impl OscApp {
         tool_window("Settings").fixed([700.0, 520.0]).show(
             self,
             ctx,
-            |app| &mut app.show_settings,
+            |app| &mut app.open.settings,
             Self::settings_body,
         );
     }
@@ -889,7 +889,7 @@ impl OscApp {
                 {
                     self.reset_ui(ui.ctx());
                     // The window this button is in stays.
-                    self.show_settings = true;
+                    self.open.settings = true;
                 }
             }
         }

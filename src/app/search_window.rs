@@ -183,7 +183,7 @@ impl OscApp {
     /// The matches in what is on screen, with whether each is the one looked at.
     pub(super) fn matches_on_screen(&self) -> Vec<((f64, f64), bool)> {
         let held = self.past.scroll.is_some() || !self.st().running;
-        let Some(f) = self.frame.as_ref().filter(|_| self.show_search && held) else {
+        let Some(f) = self.frame.as_ref().filter(|_| self.open.search && held) else {
             return Vec::new();
         };
         if matches!(self.s.search.what, What::Reading | What::Rarest) || self.found.hits.is_empty() {
@@ -200,13 +200,13 @@ impl OscApp {
     }
 
     pub(super) fn search_window(&mut self, ctx: &egui::Context) {
-        if !self.show_search {
+        if !self.open.search {
             return;
         }
         tool_window("Search").default_size([380.0, 420.0]).show(
             self,
             ctx,
-            |app| &mut app.show_search,
+            |app| &mut app.open.search,
             Self::search_body,
         );
     }

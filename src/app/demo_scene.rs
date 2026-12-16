@@ -106,18 +106,18 @@ impl OscApp {
             _ => None,
         };
         // A sweep sets a generator of its own: the demo has none.
-        let bode = self.show_bode && self.s.bode.source != bode_window::Source::Sweep;
+        let bode = self.open.bode && self.s.bode.source != bode_window::Source::Sweep;
         [
-            (self.show_spectrogram, Scene::Spectrogram),
-            (self.show_eye, Scene::Eye),
-            (self.show_jitter, Scene::Jitter),
-            (self.show_power, Scene::Power),
+            (self.open.spectrogram, Scene::Spectrogram),
+            (self.open.eye, Scene::Eye),
+            (self.open.jitter, Scene::Jitter),
+            (self.open.power, Scene::Power),
             (bode, Scene::Bode),
-            (self.show_counter, Scene::Counter),
-            (self.show_probe, Scene::Probe),
-            (self.show_mask, Scene::Mask),
-            (self.show_search, Scene::Search),
-            (self.show_trend || self.show_logger, Scene::Drift),
+            (self.open.counter, Scene::Counter),
+            (self.open.probe, Scene::Probe),
+            (self.open.mask, Scene::Mask),
+            (self.open.search, Scene::Search),
+            (self.open.trend || self.open.logger, Scene::Drift),
         ]
         .into_iter()
         .filter_map(|(open, scene)| open.then_some(scene))
@@ -192,24 +192,24 @@ mod tests {
     #[test]
     fn each_window_gets_a_signal_it_can_read() {
         let (ctx, mut app) = app();
-        app.show_counter = true;
+        app.open.counter = true;
         until(&mut app, &ctx, "the counter", |a| {
             a.counter.counted.counter.total().is_some_and(|t| (t.hz - 12_500.0).abs() < 5.0)
         });
-        app.show_counter = false;
-        app.show_eye = true;
+        app.open.counter = false;
+        app.open.eye = true;
         until(&mut app, &ctx, "the eye", |a| a.eye.captures() > 3);
-        app.show_eye = false;
-        app.show_jitter = true;
+        app.open.eye = false;
+        app.open.jitter = true;
         until(&mut app, &ctx, "jitter", |a| a.jitter.captures() > 3);
-        app.show_jitter = false;
-        app.show_power = true;
+        app.open.jitter = false;
+        app.open.power = true;
         until(&mut app, &ctx, "the mains", |a| {
             let found = a.frame.as_ref().and_then(|f| f.on_screen(0).map(|d| (d.1, f.dt)));
             found.and_then(|(d, dt)| crate::power::mains_frequency(d, dt)).is_some_and(|hz| (hz - 50.0).abs() < 1.0)
         });
         assert!(app.st().ch[1].current);
-        app.show_power = false;
+        app.open.power = false;
         app.close();
     }
 
@@ -217,7 +217,7 @@ mod tests {
     fn the_mask_test_fails_now_and_then_and_the_search_finds_glitches() {
         use crate::search::What;
         let (ctx, mut app) = app();
-        app.show_mask = true;
+        app.open.mask = true;
         until(&mut app, &ctx, "the scene", |a| a.scenes.shown == Scene::Mask && a.stats.n > 3);
         app.make_mask();
         app.core().send(MaskCommand::Running(true));
@@ -226,8 +226,8 @@ mod tests {
             test.passed > 10 && test.failed > 0
         });
         app.core().send(MaskCommand::Running(false));
-        app.show_mask = false;
-        app.show_search = true;
+        app.open.mask = false;
+        app.open.search = true;
         until(&mut app, &ctx, "the search scene", |a| a.scenes.shown == Scene::Search);
         // The mask's captures have the same settings and would stay: no runts in them.
         app.core().send(Command::ClearTimeline);
@@ -245,7 +245,7 @@ mod tests {
         until(&mut app, &ctx, "a capture", |a| a.frame.is_some());
         let before = Setup::of(&app.s);
         app.s.settings.running = false;
-        app.show_power = true;
+        app.open.power = true;
         let mut passes = 0;
         while passes < 5 {
             let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
@@ -275,14 +275,14 @@ mod tests {
         let (ctx, mut app) = app();
         until(&mut app, &ctx, "a capture", |a| a.frame.is_some());
         let before = Setup::of(&app.s);
-        app.show_power = true;
+        app.open.power = true;
         until(&mut app, &ctx, "the scene", |a| Setup::of(&a.s) != before);
         let mut saved = app.s.clone();
         app.scenes.undo_in(&mut saved);
         assert_eq!(Setup::of(&saved), before);
         // What the user changes stays.
         app.s.settings.ch[0].offset_div = 1.0;
-        app.show_power = false;
+        app.open.power = false;
         until(&mut app, &ctx, "back", |a| a.st().time_per_div == before.time_per_div);
         assert_eq!(app.st().ch[0].offset_div, 1.0);
         assert!(!app.st().ch[1].current);

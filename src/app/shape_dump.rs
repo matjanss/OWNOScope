@@ -94,11 +94,11 @@ fn dump_the_windows() {
             app.open_views(view);
         });
     }
-    run("keys", &|app| app.show_keys = true);
+    run("keys", &|app| app.open.keys = true);
     run("calibration", &|app| app.open_calibration());
     for (i, section) in theme::Section::ALL.into_iter().enumerate() {
         run(&format!("settings{i}"), &|app| {
-            app.show_settings = true;
+            app.open.settings = true;
             app.prefs.section = section;
         });
     }
@@ -107,8 +107,8 @@ fn dump_the_windows() {
             app.s.fft = true;
             app.s.zoom = true;
             match which {
-                corner::Corner::Math => app.show_math = true,
-                corner::Corner::Decode => app.show_decode = true,
+                corner::Corner::Math => app.open.math = true,
+                corner::Corner::Decode => app.open.decode = true,
                 which => app.open_popup = Some(which),
             }
         });

@@ -58,7 +58,7 @@ impl OscApp {
     }
 
     pub(super) fn eye_window(&mut self, ctx: &egui::Context) {
-        if !self.show_eye {
+        if !self.open.eye {
             self.eye.restart();
             self.eye.made_with = None;
             return;
@@ -67,7 +67,7 @@ impl OscApp {
         tool_window("Eye diagram").default_pos([40.0, 60.0]).default_size([520.0, 460.0]).show(
             self,
             ctx,
-            |app| &mut app.show_eye,
+            |app| &mut app.open.eye,
             Self::eye_body,
         );
     }

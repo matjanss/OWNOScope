@@ -88,20 +88,20 @@ impl OscApp {
 
     pub(super) fn charge_window(&mut self, ctx: &egui::Context) {
         // Read while the window is open, for the zero, and while counting.
-        let wanted = self.show_charge || self.core().charge().read().running;
+        let wanted = self.open.charge || self.core().charge().read().running;
         if self.core().charge_on() && !wanted {
             self.core().send(ChargeCommand::Pause);
         }
         if self.core().charge_on() != wanted {
             self.core().send(ChargeCommand::On(wanted));
         }
-        if !self.show_charge {
+        if !self.open.charge {
             return;
         }
         tool_window("Charge").default_size([520.0, 560.0]).show(
             self,
             ctx,
-            |app| &mut app.show_charge,
+            |app| &mut app.open.charge,
             Self::charge_body,
         );
     }

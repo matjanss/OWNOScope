@@ -201,7 +201,7 @@ mod tests {
         let mut s = Saved::default();
         s.settings.source = SourcePref::Demo;
         let mut app = OscApp::build(&ctx, s, None);
-        app.show_settings = true;
+        app.open.settings = true;
         app.prefs.section = theme::Section::About;
         let draw = |app: &mut OscApp| {
             for _ in 0..3 {

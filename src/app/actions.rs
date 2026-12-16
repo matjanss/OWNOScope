@@ -388,7 +388,7 @@ impl OscApp {
     }
 
     pub(super) fn log_window(&mut self, ctx: &egui::Context) {
-        tool_window("Device log").default_size([640.0, 360.0]).show(self, ctx, |app| &mut app.show_log, Self::log_body);
+        tool_window("Device log").default_size([640.0, 360.0]).show(self, ctx, |app| &mut app.open.log, Self::log_body);
     }
 
     fn log_body(&mut self, ui: &mut Ui) {
