@@ -89,7 +89,7 @@ impl OscApp {
     }
 
     pub(super) fn counter_window(&mut self, ctx: &egui::Context) {
-        if !self.show_counter {
+        if !self.open.counter {
             // Nothing is kept for a closed window.
             self.counter.counted.forget();
             return;
@@ -98,7 +98,7 @@ impl OscApp {
         tool_window("Frequency counter").default_pos([520.0, 90.0]).default_size([360.0, 330.0]).show(
             self,
             ctx,
-            |app| &mut app.show_counter,
+            |app| &mut app.open.counter,
             Self::counter_body,
         );
     }

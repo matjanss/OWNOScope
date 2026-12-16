@@ -4,6 +4,13 @@ use super::ui_kit;
 use super::*;
 use crate::lang::tr;
 
+/// Fetching the firmware.
+#[derive(Default)]
+pub(super) struct State {
+    pub(super) download: Option<mpsc::Receiver<Result<PathBuf, String>>>,
+    pub(super) error: Option<String>,
+}
+
 impl OscApp {
     pub(super) fn pick_firmware(&mut self) {
         if let Some(p) = rfd::FileDialog::new().add_filter("FPGA bitstream", &["bin"]).pick_file() {
@@ -20,24 +27,24 @@ impl OscApp {
             let _ = tx.send(firmware::download(&request));
             ctx.request_repaint();
         });
-        self.download = Some(rx);
-        self.download_error = None;
+        self.fetch.download = Some(rx);
+        self.fetch.error = None;
     }
 
     pub(super) fn poll_download(&mut self) {
-        let Some(rx) = &self.download else { return };
+        let Some(rx) = &self.fetch.download else { return };
         let result = match rx.try_recv() {
             Ok(r) => r,
             Err(mpsc::TryRecvError::Empty) => return,
             Err(mpsc::TryRecvError::Disconnected) => Err(tr("the download stopped unexpectedly").into()),
         };
-        self.download = None;
+        self.fetch.download = None;
         match result {
             // The acquisition thread notices the file and connects by itself.
             Ok(path) => self.core().log(format!("firmware saved to {}", path.display())),
             Err(e) => {
                 self.core().log(e.clone());
-                self.download_error = Some(e);
+                self.fetch.error = Some(e);
             }
         }
     }
@@ -47,13 +54,13 @@ impl OscApp {
         self.poll_download();
         let Status::NeedFirmware(request) = self.status() else {
             self.firmware_dismissed = false;
-            self.download_error = None;
+            self.fetch.error = None;
             return;
         };
         if self.firmware_dismissed {
             return;
         }
-        let busy = self.download.is_some();
+        let busy = self.fetch.download.is_some();
         let (mut download, mut choose, mut cancel) = (false, false, false);
         let pal = self.ui_pal();
         let modal =
@@ -79,7 +86,7 @@ impl OscApp {
                         }
                     });
                 });
-                if let Some(e) = &self.download_error {
+                if let Some(e) = &self.fetch.error {
                     ui.add_space(6.0);
                     ui.colored_label(self.ui_pal().error, e);
                 }
@@ -89,7 +96,7 @@ impl OscApp {
                         ui.spinner();
                         ui.label(tr("Downloading…"));
                     } else {
-                        let label = if self.download_error.is_some() { tr("Try again") } else { tr("Download") };
+                        let label = if self.fetch.error.is_some() { tr("Try again") } else { tr("Download") };
                         download = ui.button(RichText::new(label).semibold()).clicked();
                         choose =
                             ui.button(tr("Choose file…")).on_hover_text(tr("Use an image you already have")).clicked();

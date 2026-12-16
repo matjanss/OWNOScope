@@ -34,7 +34,7 @@ impl OscApp {
         if self.core().mask().read().running {
             ui.label(RichText::new(tr("● testing")).color(red));
         }
-        if self.logging {
+        if self.logger.logging {
             ui.label(RichText::new(tr("● logging")).color(red));
         }
         if self.recording() {

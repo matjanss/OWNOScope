@@ -57,6 +57,38 @@ fn text_width(ui: &Ui, text: &str, font: egui::FontId) -> f32 {
     ui.painter().layout_no_wrap(text.to_string(), font, egui::Color32::WHITE).size().x
 }
 
+/// Looking back: the captures kept, the place on the scrollback strip and playing.
+pub(super) struct State {
+    pub(super) history: std::collections::VecDeque<Arc<Frame>>,
+    /// Looking back along the scrollback, and the frames made for it so far.
+    pub(super) scroll: Option<timeline_bar::Scroll>,
+    pub(super) scrolled_frames: u64,
+    /// The dialog that asks which captures to save is open: everything, or what the
+    /// strip shows.
+    pub(super) save_series: Option<bool>,
+    /// When the last step of playing the captures was taken.
+    pub(super) playing: Option<Instant>,
+    /// A stretch being picked on the scrollback strip to zoom in on: where the drag
+    /// began and where it is, in seconds.
+    pub(super) strip_select: Option<(f64, f64)>,
+    /// Captures played per second.
+    pub(super) play_rate: f64,
+}
+
+impl Default for State {
+    fn default() -> Self {
+        State {
+            history: Default::default(),
+            scroll: None,
+            scrolled_frames: 0,
+            save_series: None,
+            playing: None,
+            strip_select: None,
+            play_rate: 10.0,
+        }
+    }
+}
+
 impl OscApp {
     /// Look at the signal around time `at`. The scope goes on.
     pub(super) fn scroll_to(&mut self, at: f64) {
@@ -89,18 +121,18 @@ impl OscApp {
 
     pub(super) fn look_at(&mut self, at: f64, capture: Option<u64>) {
         let Some((oldest, newest)) = self.core().timeline().read().span() else { return };
-        if self.scroll.is_none() {
+        if self.past.scroll.is_none() {
             self.cancel_auto_set();
-            self.history.clear();
+            self.past.history.clear();
             let live = match self.opened {
                 Some(_) => self.frame.clone(),
                 None => self.core().latest().or_else(|| self.frame.clone()),
             };
             let ran = self.st().running;
-            self.scroll = Some(Scroll { at, end: newest, live, ran, made_for: None, capture: None, zoom: None });
+            self.past.scroll = Some(Scroll { at, end: newest, live, ran, made_for: None, capture: None, zoom: None });
         }
         let span = self.strip_span(newest - oldest);
-        let Some(scroll) = &mut self.scroll else { return };
+        let Some(scroll) = &mut self.past.scroll else { return };
         (scroll.at, scroll.capture) = (at, capture);
         scroll.made_for = None;
         // The strip moves along when the place leaves it.
@@ -113,7 +145,7 @@ impl OscApp {
     /// Which capture of how many is on screen. `None` for a stretch between them, and
     /// for the live signal while it runs.
     pub(super) fn mark_place(&self) -> Option<(usize, usize)> {
-        let seq = match &self.scroll {
+        let seq = match &self.past.scroll {
             Some(scroll) => scroll.capture?,
             None => self.frame.as_ref().filter(|_| !self.st().running)?.seq,
         };
@@ -128,7 +160,7 @@ impl OscApp {
         if n == 0 {
             return self.step_scroll(by.signum() as f64);
         }
-        let at = match (self.mark_place(), &self.scroll) {
+        let at = match (self.mark_place(), &self.past.scroll) {
             (Some((i, _)), _) => i as isize,
             // Between two captures: the next one that way is one step.
             (None, Some(scroll)) => {
@@ -143,49 +175,49 @@ impl OscApp {
 
     /// Take the next step of playing the captures when it is due.
     pub(super) fn play_captures(&mut self, ctx: &egui::Context) {
-        let Some(last) = self.playing else { return };
+        let Some(last) = self.past.playing else { return };
         let Some((i, n)) = self.mark_place().filter(|&(i, n)| i + 1 < n) else {
-            self.playing = None;
+            self.past.playing = None;
             return;
         };
-        let wait = Duration::from_secs_f64(1.0 / self.play_rate);
+        let wait = Duration::from_secs_f64(1.0 / self.past.play_rate);
         if last.elapsed() >= wait {
             self.show_mark((i + 1).min(n - 1));
-            self.playing = Some(Instant::now());
+            self.past.playing = Some(Instant::now());
         }
         ctx.request_repaint_after(wait.saturating_sub(last.elapsed()));
     }
 
     /// Start or stop playing, from the first capture when at the end.
     fn toggle_play(&mut self) {
-        if self.playing.take().is_some() {
+        if self.past.playing.take().is_some() {
             return;
         }
         if self.mark_place().is_none_or(|(i, n)| i + 1 >= n) {
             self.show_mark(0);
         }
-        self.playing = Some(Instant::now());
+        self.past.playing = Some(Instant::now());
     }
 
     /// Forget everything there is to look back at.
     pub(super) fn clear_looking_back(&mut self) {
         self.core().send(Command::ClearTimeline);
         self.core().send(Command::ClearRecent);
-        (self.scroll, self.playing) = (None, None);
+        (self.past.scroll, self.past.playing) = (None, None);
     }
 
     /// Back to the live signal.
     pub(super) fn back_to_live(&mut self) {
-        let Some(scroll) = self.scroll.take() else { return };
+        let Some(scroll) = self.past.scroll.take() else { return };
         self.frame = scroll.live;
-        self.playing = None;
+        self.past.playing = None;
         self.analyzed = None;
-        self.history.clear();
+        self.past.history.clear();
     }
 
     /// How far back the screen is, in seconds.
     pub(super) fn scrolled_back(&self) -> Option<f64> {
-        let at = self.scroll.as_ref()?.at;
+        let at = self.past.scroll.as_ref()?.at;
         let (_, newest) = self.core().timeline().read().span()?;
         Some((newest - at).max(0.0))
     }
@@ -193,7 +225,7 @@ impl OscApp {
     /// Whether the screen is still to show the timeline, after what has happened since.
     pub(super) fn keep_scroll(&mut self) -> bool {
         let running = self.st().running;
-        let Some(scroll) = &mut self.scroll else { return false };
+        let Some(scroll) = &mut self.past.scroll else { return false };
         let started = running && !std::mem::replace(&mut scroll.ran, running);
         // What needs new captures takes the screen back.
         let wanted = !started
@@ -213,7 +245,7 @@ impl OscApp {
     /// changed.
     fn show_scrolled(&mut self) {
         let settings = *self.st();
-        let Some(scroll) = &self.scroll else { return };
+        let Some(scroll) = &self.past.scroll else { return };
         let (at, capture) = (scroll.at, scroll.capture);
         // A capture is shown as it was; a stretch follows the screen's settings.
         if scroll.made_for.is_some_and(|made| capture.is_some() || made == (at, settings)) {
@@ -230,13 +262,13 @@ impl OscApp {
                 // The screen's middle is `hpos` away from the trigger point.
                 let view = self.core().timeline().read().view(at, seconds, MOST_SHOWN);
                 view.map(|view| {
-                    self.scrolled_frames += 1;
+                    self.past.scrolled_frames += 1;
                     self.frame_of(view, at, &settings)
                 })
             }
         };
         let Some(frame) = frame else { return };
-        if let Some(scroll) = &mut self.scroll {
+        if let Some(scroll) = &mut self.past.scroll {
             scroll.made_for = Some((at, settings));
         }
         self.frame = Some(Arc::new(frame));
@@ -268,7 +300,7 @@ impl OscApp {
             triggered,
             rolling: false,
             source: view.made.source,
-            seq: NUMBERS + self.scrolled_frames,
+            seq: NUMBERS + self.past.scrolled_frames,
             time: view.start + len as f64 * view.dt,
             settings,
             unprocessed,
@@ -278,7 +310,7 @@ impl OscApp {
 
     /// Seconds from one end of the strip to the other, of `all` that there are.
     fn strip_span(&self, all: f64) -> f64 {
-        if let Some(zoom) = self.scroll.as_ref().and_then(|s| s.zoom) {
+        if let Some(zoom) = self.past.scroll.as_ref().and_then(|s| s.zoom) {
             return zoom;
         }
         match SPANS[self.s.scroll_span.min(SPANS.len() - 1)] {
@@ -295,9 +327,9 @@ impl OscApp {
         let (a, b) = (a.max(oldest), b.min(newest));
         let middle = (a + b) / 2.0;
         let span = (b - a).max(screen);
-        self.playing = None;
+        self.past.playing = None;
         self.scroll_to(middle);
-        if let Some(scroll) = &mut self.scroll {
+        if let Some(scroll) = &mut self.past.scroll {
             scroll.zoom = Some(span);
             scroll.end = (middle + span / 2.0).min(newest);
         }
@@ -315,17 +347,17 @@ impl OscApp {
         let at = {
             let timeline = self.core().timeline().read();
             let Some((_, newest)) = timeline.span() else { return };
-            let from = self.scroll.as_ref().map_or(newest - screen / 2.0, |s| s.at);
+            let from = self.past.scroll.as_ref().map_or(newest - screen / 2.0, |s| s.at);
             timeline.step(from, screens * screen)
         };
-        self.playing = None;
+        self.past.playing = None;
         self.scroll_to(at);
     }
 
     /// To the oldest that is kept: its first capture, or the start of the signal.
     pub(super) fn go_to_oldest(&mut self) {
         let Some((oldest, _)) = self.core().timeline().read().span() else { return };
-        self.playing = None;
+        self.past.playing = None;
         self.scroll_to(oldest + HDIVS * self.st().tdiv() / 2.0);
     }
 
@@ -377,7 +409,7 @@ impl OscApp {
         let mut step = None;
         let mut go = None;
         let (mut live, mut play, mut save, mut clear, mut open) = (false, false, false, false, false);
-        let looking = self.scroll.is_some();
+        let looking = self.past.scroll.is_some();
         Self::scrollback_head(ui, 0, |ui| {
             self.roll_notice(ui);
             ui.horizontal_wrapped(|ui| {
@@ -386,56 +418,9 @@ impl OscApp {
                     "Drag along the strip to look back; the scope goes on. Shift+drag or drag with the right \
                  button to zoom in on a stretch",
                 ));
-                let names = [tr("10 s"), tr("1 min"), tr("5 min"), tr("All")];
-                // Zoomed in on a stretch, the span is its own until another is picked.
-                let zoomed = self.scroll.as_ref().and_then(|s| s.zoom);
-                let before = if zoomed.is_some() { SPANS.len() } else { self.s.scroll_span };
-                let mut span = before;
-                ui_kit::pick(ui, "scroll_span", 64.0, &mut span, &[0, 1, 2, 3], |&i| match (names.get(i), zoomed) {
-                    (Some(name), _) => name.to_string(),
-                    (None, Some(zoom)) => span_text(zoom),
-                    (None, None) => String::new(),
-                });
-                if span != before {
-                    self.s.scroll_span = span.min(SPANS.len() - 1);
-                    if let Some(scroll) = &mut self.scroll {
-                        scroll.zoom = None;
-                    }
-                }
-                if ui.button("|◀").on_hover_text(tr("First capture")).clicked() {
-                    go = Some(0);
-                }
-                if ui.button("◀").on_hover_text(tr("Capture before (PgUp)")).clicked() {
-                    step = Some(-1);
-                }
-                if ui.add_enabled(looking, egui::Button::new("▶")).on_hover_text(tr("Capture after (PgDn)")).clicked()
-                {
-                    step = Some(1);
-                }
-                if ui.add_enabled(n > 0, egui::Button::new("▶|")).on_hover_text(tr("Last capture")).clicked() {
-                    go = Some(n.saturating_sub(1));
-                }
-                // Digits differ in width: the room is that of the widest number, so that the
-                // buttons after it do not move while stepping or while captures come in.
-                let number = place.map_or("–".into(), |p| (p.0 + 1).to_string());
-                let digits = n.to_string().len().max(4);
-                let widest = ["0", "8"].map(|d| fill(tr("{} of {}"), &[&d.repeat(digits), &d.repeat(digits)]));
-                let room = widest
-                    .iter()
-                    .map(|t| text_width(ui, t, egui::TextStyle::Body.resolve(ui.style())))
-                    .fold(0.0, f32::max);
-                let label = egui::Label::new(fill(tr("{} of {}"), &[&number, &n])).extend();
-                ui.add_sized([room, ui.spacing().interact_size.y], label);
-                let mut playing = self.playing.is_some();
-                let word = if playing { tr("■ Stop") } else { tr("▶ Play") };
-                let words = [tr("■ Stop"), tr("▶ Play")];
-                let wide =
-                    words.iter().map(|w| text_width(ui, w, egui::FontId::proportional(13.0))).fold(0.0, f32::max)
-                        + 2.0 * ui.spacing().button_padding.x;
-                play =
-                    ui.add_enabled_ui(n > 1, |ui| ui_kit::chip_wide(ui, pal, &mut playing, word, wide).changed()).inner;
-                ui_kit::pick(ui, "play_rate", 58.0, &mut self.play_rate, &PLAY_RATES, |r| format!("{r}/s"));
-                ui_kit::chip(ui, pal, &mut self.show_search, tr("Search…"))
+                self.scrollback_span(ui);
+                self.scrollback_steps(ui, (n, place), (&mut go, &mut step, &mut play));
+                ui_kit::chip(ui, pal, &mut self.open.search, tr("Search…"))
                     .on_hover_text(tr("Find edges, pulses, runts or unusual readings in what is kept"));
                 save = ui.add_enabled(n > 0, egui::Button::new(tr("Save series…"))).clicked();
                 open = ui.button(tr("Open series…")).clicked();
@@ -468,25 +453,84 @@ impl OscApp {
         } else if play {
             self.toggle_play();
         } else if let Some(by) = step {
-            self.playing = None;
+            self.past.playing = None;
             self.step_capture(by);
         } else if let Some(i) = go {
-            self.playing = None;
+            self.past.playing = None;
             self.show_mark(i);
         } else if let Some(at) = to {
-            self.playing = None;
+            self.past.playing = None;
             self.scroll_to(at);
         }
         if open {
             self.open_capture();
         }
         if save {
-            self.save_series = Some(false);
+            self.past.save_series = Some(false);
         }
         // The strip goes on also while no capture comes.
         if self.st().running {
             ui.ctx().request_repaint_after(Duration::from_millis(100));
         }
+    }
+
+    /// How much the strip shows.
+    fn scrollback_span(&mut self, ui: &mut Ui) {
+        let names = [tr("10 s"), tr("1 min"), tr("5 min"), tr("All")];
+        // Zoomed in on a stretch, the span is its own until another is picked.
+        let zoomed = self.past.scroll.as_ref().and_then(|s| s.zoom);
+        let before = if zoomed.is_some() { SPANS.len() } else { self.s.scroll_span };
+        let mut span = before;
+        ui_kit::pick(ui, "scroll_span", 64.0, &mut span, &[0, 1, 2, 3], |&i| match (names.get(i), zoomed) {
+            (Some(name), _) => name.to_string(),
+            (None, Some(zoom)) => span_text(zoom),
+            (None, None) => String::new(),
+        });
+        if span != before {
+            self.s.scroll_span = span.min(SPANS.len() - 1);
+            if let Some(scroll) = &mut self.past.scroll {
+                scroll.zoom = None;
+            }
+        }
+    }
+
+    /// Stepping through the captures and playing them; `n` of them, at `place`.
+    fn scrollback_steps(
+        &mut self,
+        ui: &mut Ui,
+        (n, place): (usize, Option<(usize, usize)>),
+        (go, step, play): (&mut Option<usize>, &mut Option<isize>, &mut bool),
+    ) {
+        let pal = self.ui_pal();
+        let looking = self.past.scroll.is_some();
+        if ui.button("|◀").on_hover_text(tr("First capture")).clicked() {
+            *go = Some(0);
+        }
+        if ui.button("◀").on_hover_text(tr("Capture before (PgUp)")).clicked() {
+            *step = Some(-1);
+        }
+        if ui.add_enabled(looking, egui::Button::new("▶")).on_hover_text(tr("Capture after (PgDn)")).clicked() {
+            *step = Some(1);
+        }
+        if ui.add_enabled(n > 0, egui::Button::new("▶|")).on_hover_text(tr("Last capture")).clicked() {
+            *go = Some(n.saturating_sub(1));
+        }
+        // Digits differ in width: the room is that of the widest number, so that the
+        // buttons after it do not move while stepping or while captures come in.
+        let number = place.map_or("–".into(), |p| (p.0 + 1).to_string());
+        let digits = n.to_string().len().max(4);
+        let widest = ["0", "8"].map(|d| fill(tr("{} of {}"), &[&d.repeat(digits), &d.repeat(digits)]));
+        let room =
+            widest.iter().map(|t| text_width(ui, t, egui::TextStyle::Body.resolve(ui.style()))).fold(0.0, f32::max);
+        let label = egui::Label::new(fill(tr("{} of {}"), &[&number, &n])).extend();
+        ui.add_sized([room, ui.spacing().interact_size.y], label);
+        let mut playing = self.past.playing.is_some();
+        let word = if playing { tr("■ Stop") } else { tr("▶ Play") };
+        let words = [tr("■ Stop"), tr("▶ Play")];
+        let wide = words.iter().map(|w| text_width(ui, w, egui::FontId::proportional(13.0))).fold(0.0, f32::max)
+            + 2.0 * ui.spacing().button_padding.x;
+        *play = ui.add_enabled_ui(n > 1, |ui| ui_kit::chip_wide(ui, pal, &mut playing, word, wide).changed()).inner;
+        ui_kit::pick(ui, "play_rate", 58.0, &mut self.past.play_rate, &PLAY_RATES, |r| format!("{r}/s"));
     }
 
     /// The icon of the scrollback's settings, at the strip's left.
@@ -539,7 +583,7 @@ impl OscApp {
     /// captures.
     pub(super) fn roll_not_kept(&self) -> bool {
         let rolling = self.frame.as_ref().is_some_and(|f| f.rolling);
-        rolling && self.scroll.is_none() && self.opened.is_none() && self.keeping() == Keep::Captures
+        rolling && self.past.scroll.is_none() && self.opened.is_none() && self.keeping() == Keep::Captures
     }
 
     /// The line above the strip: where the screen is, and how much of the time the
@@ -547,7 +591,7 @@ impl OscApp {
     fn strip_text(&self, oldest: f64, newest: f64, file: Option<Loaded>) -> String {
         let timed = file.is_none_or(|f| f.timed);
         let mut text = Vec::new();
-        if let Some(scroll) = &self.scroll {
+        if let Some(scroll) = &self.past.scroll {
             let how = self.frame.as_ref().map_or(String::new(), |f| {
                 let s = &f.settings;
                 let mut how: Vec<String> = (0..MAX_CHANNELS)
@@ -576,7 +620,7 @@ impl OscApp {
             text.push(fill(tr("{} after the one before"), &[&fmt_si(step.max(0.0), "s")]));
         }
         // Over what the strip shows.
-        let right = self.scroll.as_ref().map_or(newest, |s| s.end);
+        let right = self.past.scroll.as_ref().map_or(newest, |s| s.end);
         let left = (right - self.strip_span(newest - oldest)).max(oldest);
         let marks = timeline.marks_between(left, right).len();
         if timed && marks > 1 && right > left {
@@ -602,12 +646,12 @@ impl OscApp {
             Keep::Nothing => {
                 if frame.rolling
                     || matches!(self.core().record(), acquisition::RecordState::Running(_))
-                    || self.fps <= 0.0
+                    || self.rates.fps <= 0.0
                 {
                     return None;
                 }
                 let samples = frame.ch.iter().flatten().map(Vec::len).max()?;
-                self.fps * samples as f64 * frame.dt
+                self.rates.fps * samples as f64 * frame.dt
             }
             _ if self.roll_not_kept() => return None,
             // As the strip counts it, over the last seconds.
@@ -627,7 +671,7 @@ impl OscApp {
     /// The times at the two ends of the strip.
     pub(super) fn strip_range(&self) -> Option<(f64, f64)> {
         let (oldest, newest) = self.core().timeline().read().span()?;
-        let right = self.scroll.as_ref().map_or(newest, |s| s.end);
+        let right = self.past.scroll.as_ref().map_or(newest, |s| s.end);
         Some((right - self.strip_span(newest - oldest), right + 1e-3))
     }
 
@@ -643,7 +687,7 @@ impl OscApp {
 
     /// Which captures to write to a file: asked before the file's name.
     pub(super) fn save_series_dialog(&mut self, ctx: &egui::Context) {
-        let Some(mut all) = self.save_series else { return };
+        let Some(mut all) = self.past.save_series else { return };
         let pal = self.ui_pal();
         let chosen = self.series_range(all);
         // A line of text for each sample, of about twenty characters.
@@ -668,7 +712,7 @@ impl OscApp {
                 cancel = ui.button(tr("Cancel")).clicked();
             });
         });
-        self.save_series = (!(save || cancel || modal.should_close())).then_some(all);
+        self.past.save_series = (!(save || cancel || modal.should_close())).then_some(all);
         if save {
             let chosen = self.series_range(all);
             let text = {
@@ -690,7 +734,7 @@ impl OscApp {
         let round = theme::RADIUS_CARD - 1;
         painter.rect_filled(rect, CornerRadius { nw: 0, ne: 0, sw: round, se: round }, pal.background);
         let span = self.strip_span(newest - oldest);
-        let right = self.scroll.as_ref().map_or(newest, |s| s.end);
+        let right = self.past.scroll.as_ref().map_or(newest, |s| s.end);
         let left = right - span;
         let x_of = |t: f64| rect.left() + ((t - left) / span) as f32 * rect.width();
 
@@ -730,7 +774,7 @@ impl OscApp {
                 painter.vline(x, rect.bottom() - 7.0..=rect.bottom(), Stroke::new(2.0, colour));
             }
         }
-        if let Some(scroll) = &self.scroll {
+        if let Some(scroll) = &self.past.scroll {
             let tdiv = match scroll.capture {
                 Some(_) => self.frame.as_ref().map_or(self.st().tdiv(), |f| f.settings.tdiv()),
                 None => self.st().tdiv(),
@@ -755,7 +799,7 @@ impl OscApp {
             // The wheel changes how much the strip shows, sideways it moves along.
             let wheel = ui.input(|i| i.smooth_scroll_delta);
             if wheel.x.abs() > wheel.y.abs() {
-                if let Some(scroll) = &mut self.scroll {
+                if let Some(scroll) = &mut self.past.scroll {
                     let moved = scroll.end - (wheel.x / rect.width()) as f64 * span;
                     scroll.end = moved.max(oldest + span).min(newest);
                 }
@@ -768,7 +812,7 @@ impl OscApp {
                 });
                 if let Some(turn) = notch {
                     // Out of a zoom, to the spans to pick.
-                    if let Some(scroll) = &mut self.scroll {
+                    if let Some(scroll) = &mut self.past.scroll {
                         scroll.zoom = None;
                     }
                     let i = self.s.scroll_span.min(SPANS.len() - 1);
@@ -783,9 +827,9 @@ impl OscApp {
             && picks
             && let Some(p) = pointer
         {
-            self.strip_select = Some((t_of(p.x), t_of(p.x)));
+            self.past.strip_select = Some((t_of(p.x), t_of(p.x)));
         }
-        if let Some((from, to)) = &mut self.strip_select {
+        if let Some((from, to)) = &mut self.past.strip_select {
             if let Some(p) = pointer.filter(|_| response.dragged()) {
                 *to = t_of(p.x);
             }
@@ -794,7 +838,7 @@ impl OscApp {
             painter.rect_filled(picked, 1.0, pal.cursor.gamma_multiply(0.2));
             painter.rect_stroke(picked, 1.0, Stroke::new(1.0, pal.cursor), egui::StrokeKind::Inside);
             if !response.dragged() {
-                self.strip_select = None;
+                self.past.strip_select = None;
                 // A stretch too narrow to see was a slip.
                 return (x_of(b) - x_of(a) >= 4.0).then_some(OnStrip::Zoom(a, b));
             }

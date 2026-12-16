@@ -9,7 +9,7 @@ fn draw(setup: Saved, size: [f32; 2]) -> OscApp {
     let mut app = OscApp::build(&ctx, setup, None);
     let started = Instant::now();
     let mut passes = 0;
-    while passes < 30 || app.history.len() < 3 {
+    while passes < 30 || app.past.history.len() < 3 {
         assert!(started.elapsed().as_secs() < 20, "no captures arrived");
         let screen = Rect::from_min_size(Pos2::ZERO, size.into());
         // Keep the pointer over the middle of the screen for the hover readouts.
@@ -57,20 +57,20 @@ fn every_popup_and_preference_section_draws_in_every_look() {
         (Accent::Mono, Density::Comfortable, 150),
     ] {
         (app.s.accent, app.s.density, app.s.ui_scale) = (accent, density, scale);
-        app.show_settings = true;
+        app.open.settings = true;
         for size in [[1360.0, 820.0], [1366.0, 768.0], [900.0, 560.0]] {
             for open in [false, true] {
-                (app.show_math, app.show_decode) = (open, open);
+                (app.open.math, app.open.decode) = (open, open);
                 for section in Section::ALL {
-                    app.prefs_section = section;
+                    app.prefs.section = section;
                     run_frames(&mut app, &ctx, size, 2);
                 }
             }
-            app.prefs_search = "colour".into();
+            app.prefs.search = "colour".into();
             run_frames(&mut app, &ctx, size, 2);
-            app.prefs_search = "no such thing".into();
+            app.prefs.search = "no such thing".into();
             run_frames(&mut app, &ctx, size, 2);
-            app.prefs_search.clear();
+            app.prefs.search.clear();
         }
     }
     assert_eq!(ctx.zoom_factor(), 1.5);
@@ -273,7 +273,7 @@ fn every_view_and_panel_draws() {
     let mut app = draw(both, [1360.0, 820.0]);
     assert!(app.decoded_uart()[0].1.is_err() && app.decoded_uart()[1].1.is_ok());
     // The list of results, next to the reason CH1 gives nothing.
-    app.show_decoded = true;
+    app.open.decoded = true;
     let ctx = egui::Context::default();
     for _ in 0..2 {
         let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
@@ -293,7 +293,7 @@ fn the_bode_plot_collects_and_draws_in_every_mode() {
     // Several periods of the demo's 1 kHz on screen.
     s.settings.time_per_div = 1e-3;
     let mut app = OscApp::build(&ctx, s, None);
-    app.show_bode = true;
+    app.open.bode = true;
     for source in [Source::Captures, Source::Manual, Source::Sweep] {
         app.s.bode.source = source;
         let started = Instant::now();
@@ -354,7 +354,7 @@ fn the_spectrum_draws_in_other_db_units() {
     for (fft_db_unit, fft_ref) in [(spectrum::DbUnit::Dbm, Some(20.0)), (spectrum::DbUnit::Dbu, None)] {
         let s = Saved { fft: true, fft_db_unit, fft_ref, fft_marker: Some(1000.0), ..Saved::default() };
         let mut app = draw(s, [1360.0, 820.0]);
-        app.show_components = true;
+        app.open.components = true;
         let ctx = egui::Context::default();
         for _ in 0..2 {
             let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
@@ -405,7 +405,7 @@ fn the_probe_helper_judges_the_demo_square_wave() {
     s.settings.source = SourcePref::Demo;
     s.settings.time_per_div = 500e-6;
     let mut app = OscApp::build(&ctx, s, None);
-    app.show_probe = true;
+    app.open.probe = true;
     for channel in [0, 1] {
         app.probe_help.channel = channel;
         let started = Instant::now();
@@ -437,7 +437,7 @@ fn clocked_buses_decode_and_draw_in_the_window() {
     app.s.settings = settings;
     let frame = crate::testutil::frame(settings, [Some(volts(&bus.scl)), Some(volts(&bus.sda))]);
     app.show_capture(export::Capture { frame, view: settings }, std::path::Path::new("bus.csv"));
-    app.show_decoded = true;
+    app.open.decoded = true;
     for protocol in [Protocol::I2c, Protocol::Spi] {
         app.s.protocol = protocol;
         // On I2C's clock and data, SPI reads the same bits and acknowledgements.
@@ -546,7 +546,7 @@ fn the_chosen_appearance_overrides_the_system() {
     let mut s = Saved { appearance: Appearance::Light, ..Saved::default() };
     s.settings.source = SourcePref::Demo;
     let mut app = OscApp::build(&ctx, s, None);
-    app.show_settings = true;
+    app.open.settings = true;
     for (appearance, dark_screen, window, screen) in [
         (Appearance::Light, false, false, false),
         (Appearance::Light, true, false, true),
@@ -607,7 +607,7 @@ fn roll_mode_draws_a_plain_moving_trace_without_statistics() {
     }
     app.close();
     assert!(app.frame.as_ref().is_some_and(|f| f.rolling));
-    assert!(!app.uses_raster() && app.history.is_empty());
+    assert!(!app.uses_raster() && app.past.history.is_empty());
     assert_eq!((app.screen.raster.captures(), app.meas_stats[0][0].n), (0, 0));
 }
 
@@ -787,7 +787,7 @@ fn every_decoder_draws_and_the_bytes_read_as_pn532_frames() {
     for protocol in Protocol::ALL {
         let setup = Saved { decode_on: true, protocol, pn532: true, ..Default::default() };
         let mut app = draw(setup, [1360.0, 820.0]);
-        app.show_decoded = true;
+        app.open.decoded = true;
         app.close();
     }
 }
@@ -807,7 +807,7 @@ fn the_spectrogram_collects_captures_and_cuts_one_up() {
     let mut s = Saved::default();
     s.settings.source = SourcePref::Demo;
     let mut app = OscApp::build(&ctx, s, None);
-    app.show_spectrogram = true;
+    app.open.spectrogram = true;
     let pass = |app: &mut OscApp| {
         let mut output = ctx.run_ui(egui::RawInput::default(), |ui| app.draw(ui));
         output.textures_delta.clear();
@@ -852,7 +852,7 @@ fn the_spectrogram_surface_turns_zooms_and_holds_a_cursor() {
     s.settings.source = SourcePref::Demo;
     (s.spectrogram_3d, s.settings.running) = (true, true);
     let mut app = OscApp::build(&ctx, s, None);
-    app.show_spectrogram = true;
+    app.open.spectrogram = true;
     let mut time = 0.0;
     let mut pass = |app: &mut OscApp, events: Vec<Event>| {
         time += 0.05;
@@ -929,7 +929,7 @@ fn the_eye_and_jitter_windows_collect_the_demo_signal() {
     // Several periods of the demo's 1 kHz.
     s.settings.time_per_div = 500e-6;
     let mut app = OscApp::build(&ctx, s, None);
-    (app.show_eye, app.show_jitter) = (true, true);
+    (app.open.eye, app.open.jitter) = (true, true);
     let started = Instant::now();
     while app.eye.captures() < 3 || app.jitter.captures() < 3 {
         assert!(started.elapsed().as_secs() < 20, "nothing collected");
@@ -967,7 +967,7 @@ fn the_power_window_draws_with_and_without_a_current() {
         s.settings.time_per_div = 500e-6;
         s.settings.ch[1].current = current;
         let mut app = OscApp::build(&ctx, s, None);
-        app.show_power = true;
+        app.open.power = true;
         app.power.use_typed(1000.0);
         let started = Instant::now();
         let mut passes = 0;
@@ -1096,7 +1096,7 @@ fn the_spectrum_can_be_of_the_math_trace() {
     let (spec, unit) = app.spectrum().expect("a spectrum of CH1 × CH2");
     assert_eq!(unit, "V²");
     assert!(spec.peak().is_some());
-    assert_eq!(app.held_source, (MATH_CURSOR, Some(MathOp::Mul(Default::default()))));
+    assert_eq!(app.spectrum_state.held_source, (MATH_CURSOR, Some(MathOp::Mul(Default::default()))));
     // A computed trace has no converter, so no bits of it are claimed.
     let text = app.quality_text().expect("quality readings");
     assert!(!text.contains("ENOB") && !text.contains("of range"), "{text}");
@@ -1166,7 +1166,7 @@ fn linear_spectrum_with_cursors_and_list_draws() {
         // The wave rises through its middle at the trigger.
         let deg = app.phase_of(spec.components(5)[0].hz).unwrap();
         assert!((deg + 90.0).abs() < 15.0, "{deg}");
-        app.show_components = true;
+        app.open.components = true;
         let ctx = egui::Context::default();
         let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
         output.textures_delta.clear();
@@ -1179,7 +1179,7 @@ fn the_counter_counts_the_demo_signal() {
     let mut s = Saved { settings: Settings { time_per_div: 2e-3, ..Settings::default() }, ..Saved::default() };
     s.settings.source = SourcePref::Demo;
     let mut app = OscApp::build(&ctx, s, None);
-    app.show_counter = true;
+    app.open.counter = true;
     let started = Instant::now();
     while app.counter.counted.counter.total().is_none_or(|t| t.captures < 3) {
         assert!(started.elapsed().as_secs() < 20, "no reading");
@@ -1223,7 +1223,7 @@ fn every_sample_is_recorded_until_the_timebase_changes() {
     let mut s = Saved { settings: Settings { time_per_div: 50e-3, ..Settings::default() }, ..Saved::default() };
     s.settings.source = SourcePref::Demo;
     let mut app = OscApp::build(&ctx, s, None);
-    app.show_logger = true;
+    app.open.logger = true;
     let path = std::env::temp_dir().join(format!("ownoscope-record-{}.csv", std::process::id()));
     let pass = |app: &mut OscApp| {
         let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
@@ -1336,7 +1336,7 @@ fn the_trend_of_any_reading_collects_with_its_times_and_draws() {
     let freq = &app.meas_stats[0][Metric::Frequency as usize];
     assert!(freq.history.len() > 1 && freq.history.len() == freq.times.len());
     assert!(freq.times.iter().zip(freq.times.iter().skip(1)).all(|(a, b)| b >= a && *a > 1e9));
-    app.show_trend = true;
+    app.open.trend = true;
     let ctx = egui::Context::default();
     for trace in [0, 1, MATH_CURSOR, trend::DELAY] {
         app.s.trend = trend::TrendOf { trace, metric: Metric::Vpp };
@@ -1409,7 +1409,7 @@ fn the_scrollback_is_looked_through_while_the_scope_goes_on() {
     pass(&mut app);
     let (left, right) = app.strip_range().unwrap();
     assert!((right - 1e-3 - left - 0.3).abs() < 1e-6 && (left - (oldest + 0.1)).abs() < 1e-6, "{left} {right}");
-    let at = app.scroll.as_ref().unwrap().at;
+    let at = app.past.scroll.as_ref().unwrap().at;
     assert!(at > left && at < right);
     // No less than a screen's worth.
     app.zoom_strip(at, at + 1e-4);
@@ -1423,16 +1423,16 @@ fn the_scrollback_is_looked_through_while_the_scope_goes_on() {
     assert!((right - 1e-3 - left - 10.0).abs() < 1e-6);
     app.back_to_live();
     pass(&mut app);
-    assert!(app.scroll.is_none() && app.frame.as_ref().unwrap().seq < 1 << 62);
+    assert!(app.past.scroll.is_none() && app.frame.as_ref().unwrap().seq < 1 << 62);
     // Stopped, it is looked through all the same; Run goes back to the live signal.
     app.s.settings.running = false;
     pass(&mut app);
     app.scroll_to(oldest + 0.1);
     pass(&mut app);
-    assert!(app.scroll.is_some());
+    assert!(app.past.scroll.is_some());
     app.toggle_run();
     pass(&mut app);
-    assert!(app.scroll.is_none());
+    assert!(app.past.scroll.is_none());
     // Captures only: there is still something to look at.
     app.set_keeping(timeline_bar::Keep::Captures);
     assert!(app.s.keep_captures && !app.s.scrollback);
@@ -1449,7 +1449,7 @@ fn the_scrollback_is_looked_through_while_the_scope_goes_on() {
     assert!(app.mark_place().is_some());
     // Nothing: what there was is let go, and nothing more comes; the window goes on.
     app.set_keeping(timeline_bar::Keep::Nothing);
-    assert!(app.scroll.is_none());
+    assert!(app.past.scroll.is_none());
     let seen = app.core().frames();
     let started = Instant::now();
     while app.core().frames() < seen + 5 {
@@ -1460,10 +1460,10 @@ fn the_scrollback_is_looked_through_while_the_scope_goes_on() {
     assert!(app.core().timeline().read().is_empty() && !app.core().keep_captures());
     app.step_capture(-1);
     pass(&mut app);
-    assert!(app.scroll.is_none());
+    assert!(app.past.scroll.is_none());
     // With no strip to say it, the status pill takes the share of the time seen:
     // from the rate where nothing is kept, else from what the scrollback has.
-    app.fps = 20.0;
+    app.rates.fps = 20.0;
     let f = app.frame.clone().unwrap();
     let samples = f.ch.iter().flatten().map(Vec::len).max().unwrap();
     let share = (20.0 * samples as f64 * f.dt).min(1.0) * 100.0;
@@ -1520,10 +1520,10 @@ fn captures_are_stepped_through_played_saved_and_opened() {
     app.step_capture(-1);
     assert_eq!(app.mark_place(), Some((1, n)));
     // Playing goes forth to the end and stops there.
-    app.play_rate = 1000.0;
-    app.playing = Some(Instant::now());
+    app.past.play_rate = 1000.0;
+    app.past.playing = Some(Instant::now());
     let started = Instant::now();
-    while app.playing.is_some() {
+    while app.past.playing.is_some() {
         assert!(started.elapsed().as_secs() < 10);
         std::thread::sleep(std::time::Duration::from_millis(2));
         pass(&mut app);
@@ -1553,7 +1553,7 @@ fn captures_are_stepped_through_played_saved_and_opened() {
     // Run leaves the file and its captures behind.
     app.toggle_run();
     pass(&mut app);
-    assert!(app.scroll.is_none() && app.core().timeline().read().loaded().is_none());
+    assert!(app.past.scroll.is_none() && app.core().timeline().read().loaded().is_none());
     assert!(app.core().timeline().read().marks().iter().all(|m| m.made.source == SourceKind::Demo));
     app.close();
 }
@@ -1566,7 +1566,7 @@ fn a_search_steps_through_its_matches() {
         let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
         output.textures_delta.clear();
     };
-    app.show_search = true;
+    app.open.search = true;
     pass(&mut app);
     let search = |app: &mut OscApp| {
         app.run_search();
@@ -1630,7 +1630,7 @@ fn the_logger_collects_rows_and_draws() {
         let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
         output.textures_delta.clear();
     };
-    app.show_logger = true;
+    app.open.logger = true;
     pass(&mut app);
     app.start_log(None);
     let started = Instant::now();
@@ -1665,7 +1665,7 @@ fn the_decoded_log_follows_the_line_and_draws() {
         let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
         output.textures_delta.clear();
     };
-    app.show_declog = true;
+    app.open.declog = true;
     pass(&mut app);
     let path = std::env::temp_dir().join(format!("ownoscope-declog-window-{}.csv", std::process::id()));
     app.start_declog(path.clone());
@@ -1675,7 +1675,7 @@ fn the_decoded_log_follows_the_line_and_draws() {
         std::thread::sleep(std::time::Duration::from_millis(20));
         pass(&mut app);
     }
-    app.declog_filter = "bytes".into();
+    app.declog.filter = "bytes".into();
     pass(&mut app);
     app.core().send(Command::DecodedLog(crate::acquisition::api::DecodedLogCommand::Stop));
     std::thread::sleep(std::time::Duration::from_millis(100));
@@ -1698,7 +1698,7 @@ fn the_hunt_ends_on_a_trigger_or_at_the_end_of_its_list() {
         output.textures_delta.clear();
         std::thread::sleep(std::time::Duration::from_millis(10));
     };
-    app.show_hunt = true;
+    app.open.hunt = true;
     pass(&mut app);
     let original = app.s.settings;
     // Far above the demo signal: nothing triggers, and the settings come back.
@@ -1740,7 +1740,7 @@ fn charge_is_counted_from_captures_and_from_every_sample() {
             std::thread::sleep(std::time::Duration::from_millis(10));
         };
         app.core().send(Command::Scrollback(true));
-        app.show_charge = true;
+        app.open.charge = true;
         pass(&mut app);
         app.start_count();
         let started = Instant::now();
@@ -1752,7 +1752,7 @@ fn charge_is_counted_from_captures_and_from_every_sample() {
         assert!(app.core().charge().read().zero().is_some());
         pass(&mut app);
         // Counting goes on with the window closed.
-        app.show_charge = false;
+        app.open.charge = false;
         let before = app.core().charge().read().total().time;
         let started = Instant::now();
         while app.core().charge().read().total().time <= before {
@@ -1785,7 +1785,7 @@ fn a_mask_test_counts_stops_and_shows_its_failures() {
     while app.frame.is_none() {
         pass(&mut app);
     }
-    app.show_mask = true;
+    app.open.mask = true;
     pass(&mut app);
     app.make_mask();
     app.core().send(MaskCommand::Running(true));
@@ -1878,11 +1878,11 @@ fn nothing_widens_the_inspector() {
             app.s.settings.trigger.kind = kind;
             app.s.settings.trigger.second.kind = kind;
             for (soft, alternate) in [(false, false), (false, true), (true, false), (true, true)] {
-                (app.trigger_soft, app.s.settings.trigger.alternate) = (soft, alternate);
+                (app.soft.tab, app.s.settings.trigger.alternate) = (soft, alternate);
                 widest(&mut app, &format!("{language:?} {kind:?} soft {soft} alternate {alternate}"));
             }
         }
-        (app.trigger_soft, app.s.settings.trigger.alternate) = (false, false);
+        (app.soft.tab, app.s.settings.trigger.alternate) = (false, false);
         for filter in Filter::ALL {
             (app.s.settings.ch[0].filter, app.s.settings.ch[0].low_pass) = (filter, 12_345.0);
             (app.s.settings.ch[0].upper, app.s.settings.ch[1].on) = (1.2345e6, false);
@@ -1893,8 +1893,8 @@ fn nothing_widens_the_inspector() {
             }
         }
         app.s.settings.ch[1].on = true;
-        app.trigger_soft = true;
-        app.soft_on = true;
+        app.soft.tab = true;
+        app.soft.on = true;
         for kind in Kind::ALL {
             app.s.soft.kind = kind;
             (app.s.soft.pattern, app.s.soft.lasts) = ([Want::High, Want::High, Want::Any, Want::Any], Lasts::Longer);
@@ -1909,7 +1909,7 @@ fn nothing_widens_the_inspector() {
             widest(&mut app, &format!("{language:?} {protocol:?}"));
         }
         app.s.protocol = Protocol::Uart;
-        app.soft_on = false;
+        app.soft.on = false;
     }
     // The cards folded.
     for language in [Language::English, Language::German, Language::French] {
@@ -2127,14 +2127,14 @@ fn the_windows_of_cursors_and_decoding_stay_open_until_closed() {
     }
     ui.click_nth(&mut app, "Math & cursors", 0);
     ui.click_nth(&mut app, "Serial decode", 0);
-    assert!(app.show_math && app.show_decode);
+    assert!(app.open.math && app.open.decode);
     assert!(!ui.at("Math trace").is_empty() && !ui.at("Decode").is_empty());
     // A click on the graph away from them closes neither.
     ui.click_at(&mut app, pos2(900.0, 400.0));
-    assert!(app.show_math && app.show_decode);
+    assert!(app.open.math && app.open.decode);
     ui.click_nth(&mut app, "Close", 0);
     ui.click_nth(&mut app, "Close", 0);
-    assert!(!app.show_math && !app.show_decode);
+    assert!(!app.open.math && !app.open.decode);
     app.close();
 }
 
@@ -2147,15 +2147,15 @@ fn decode_settings_opens_them_and_switches_decode_on() {
     s.parts.inspector = true;
     let mut app = OscApp::build(&ctx, s, None);
     app.choose_trigger_tab(controls::TriggerTab::Software);
-    app.soft_on = true;
+    app.soft.on = true;
     app.s.soft.kind = crate::softtrig::Kind::Protocol;
     let mut ui = Clicker::new(ctx);
     for _ in 0..4 {
         ui.frame(&mut app, Vec::new());
     }
-    assert!(!app.s.decode_on && !app.show_decode);
+    assert!(!app.s.decode_on && !app.open.decode);
     ui.click(&mut app, "Decode settings");
-    assert!(app.s.decode_on && app.show_decode);
+    assert!(app.s.decode_on && app.open.decode);
     assert!(!ui.at("Show logic trace").is_empty());
     app.close();
 }
@@ -2297,10 +2297,10 @@ fn the_pointer_readout_is_switched_in_the_screens_popup() {
     s.settings.source = SourcePref::Demo;
     let mut app = OscApp::build(&ctx, s, None);
     let mut ui = Clicker::new(ctx);
-    (app.show_settings, app.prefs_section) = (true, theme::Section::Appearance);
+    (app.open.settings, app.prefs.section) = (true, theme::Section::Appearance);
     settle(&mut ui, &mut app);
     assert!(!ui.at("Tool icons").is_empty() && ui.at("Readout at the pointer").is_empty());
-    app.show_settings = false;
+    app.open.settings = false;
     app.open_popup = Some(corner::Corner::Screen);
     settle(&mut ui, &mut app);
     ui.click_nth(&mut app, "Readout at the pointer", 0);
@@ -2317,7 +2317,7 @@ fn the_rail_is_put_together_in_the_settings() {
     s.settings.source = SourcePref::Demo;
     let mut app = OscApp::build(&ctx, s, None);
     let mut ui = Clicker::new(ctx);
-    (app.show_settings, app.appearance_tab) = (true, theme::AppearanceTab::Rail);
+    (app.open.settings, app.prefs.appearance_tab) = (true, theme::AppearanceTab::Rail);
     settle(&mut ui, &mut app);
     ui.click_nth(&mut app, "Remove", 0);
     assert_eq!(app.s.rail, ["xy", "zoom"]);
@@ -2457,12 +2457,12 @@ fn the_spectrum_and_the_zoom_window_are_set_from_their_corners() {
     assert_eq!(app.s.fft_reference, None);
     // The held spectrum starts again with another channel, wherever it is chosen.
     app.s.fft_mode = spectrum::TraceMode::PeakHold;
-    draw_until(&mut app, &ui.ctx.clone(), "some held", |a| a.spectrum_hold.count >= 3);
+    draw_until(&mut app, &ui.ctx.clone(), "some held", |a| a.spectrum_state.hold.count >= 3);
     app.s.settings.running = false;
     settle(&mut ui, &mut app);
     app.s.fft_source = 1 - app.s.fft_source;
     settle(&mut ui, &mut app);
-    assert!(app.spectrum_hold.count <= 1, "{}", app.spectrum_hold.count);
+    assert!(app.spectrum_state.hold.count <= 1, "{}", app.spectrum_state.hold.count);
     app.s.settings.running = true;
     ui.click_nth(&mut app, "Phase of each frequency", 0);
     assert!(app.s.fft_phase);
@@ -2694,10 +2694,10 @@ fn the_software_trigger_keeps_only_what_matches() {
     s.settings.source = SourcePref::Demo;
     let mut app = OscApp::build(&ctx, s, None);
     draw_until(&mut app, &ctx, "a capture", |a| a.frame.is_some());
-    app.trigger_soft = true;
+    app.soft.tab = true;
     // The demo signal has no runt between these: nothing is kept.
     (app.s.soft.kind, app.s.soft.low, app.s.soft.high) = (Kind::Runt, 50.0, 60.0);
-    app.soft_on = true;
+    app.soft.on = true;
     draw_until(&mut app, &ctx, "captures looked at", |a| a.core().soft_trigger().read().looked > 5);
     assert_eq!(app.core().soft_trigger().read().kept, 0);
     let shown = app.frame.as_ref().unwrap().seq;
@@ -2722,7 +2722,7 @@ fn the_software_trigger_keeps_only_what_matches() {
     app.s.protocol = Protocol::Uart;
     // A zone drawn above the signal: staying clear of it keeps everything.
     app.s.soft.kind = Kind::Zone;
-    app.zone_pass = false;
+    app.soft.zone_pass = false;
     app.add_trigger_zone([1e-3, 0.0], [60.0, 50.0]);
     assert_eq!(app.s.soft.zones[0].area.time, [0.0, 1e-3]);
     let shown = app.frame.as_ref().unwrap().seq;
@@ -2732,7 +2732,7 @@ fn the_software_trigger_keeps_only_what_matches() {
     app.single();
     draw_until(&mut app, &ctx, "the single shot", |a| !a.st().running);
     assert!(!app.soft_spans().is_empty());
-    app.soft_on = false;
+    app.soft.on = false;
     app.toggle_run();
     draw_until(&mut app, &ctx, "the trigger off", |a| a.core().soft_trigger().read().condition.is_none());
     app.close();
@@ -2823,7 +2823,7 @@ fn remote_control_sets_the_window_and_a_setup_cannot_open_it() {
     s.remote = remote::RemoteSetup { on: true, network: false, port: free };
     let text = serde_json::to_string(&s).unwrap();
     let mut app = OscApp::build(&ctx, s, None);
-    app.show_settings = true;
+    app.open.settings = true;
     draw_until(&mut app, &ctx, "the port open", |a| matches!(a.server, Some((_, Ok(_)))));
     let mut client = std::net::TcpStream::connect(("127.0.0.1", free)).unwrap();
     client.write_all(b":TIM:SCAL 2ms;:SINGle\n").unwrap();
@@ -2878,7 +2878,7 @@ fn the_spectrum_holds_marks_and_rates_the_signal() {
         ..Saved::default()
     };
     let mut app = draw(s, [1360.0, 820.0]);
-    assert!(app.spectrum_hold.count >= 2, "{}", app.spectrum_hold.count);
+    assert!(app.spectrum_state.hold.count >= 2, "{}", app.spectrum_state.hold.count);
     app.move_marker(0);
     let first = app.s.fft_marker.unwrap();
     assert!((first - 1000.0).abs() < 20.0, "{first}");
@@ -2906,7 +2906,7 @@ fn the_spectrum_holds_marks_and_rates_the_signal() {
     assert!(text.contains("THD") && text.contains("8-bit"), "{text}");
     let ctx = egui::Context::default();
     for (linear, from, size) in [(false, 2000.0, [1360.0, 820.0]), (true, 1e12, [900.0, 560.0])] {
-        (app.s.fft_linear, app.s.fft_from, app.show_components) = (linear, from, true);
+        (app.s.fft_linear, app.s.fft_from, app.open.components) = (linear, from, true);
         for _ in 0..2 {
             let input = egui::RawInput {
                 screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size.into())),
@@ -2954,7 +2954,7 @@ fn messages_are_drawn_listed_and_replace_nothing() {
         setup.uart.read_as(read_as);
         for list_bytes in [false, true] {
             let mut app = draw(Saved { list_bytes, ..setup.clone() }, [1360.0, 820.0]);
-            app.show_decoded = true;
+            app.open.decoded = true;
             let ctx = egui::Context::default();
             let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
             output.textures_delta.clear();
@@ -2984,7 +2984,7 @@ fn packet_protocols_draw_list_and_say_why_nothing_was_read() {
     for protocol in Protocol::ALL.into_iter().skip(3) {
         s.protocol = protocol;
         let mut app = draw(s.clone(), [900.0, 560.0]);
-        app.show_decoded = true;
+        app.open.decoded = true;
         let ctx = egui::Context::default();
         let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
         output.textures_delta.clear();

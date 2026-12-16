@@ -385,6 +385,17 @@ pub(super) fn visuals(p: &Palette) -> egui::Visuals {
     v
 }
 
+/// Where the Settings window is.
+#[derive(Default)]
+pub(super) struct State {
+    pub(super) section: theme::Section,
+    pub(super) search: String,
+    /// The tab of the Appearance settings that is shown.
+    pub(super) appearance_tab: theme::AppearanceTab,
+    /// A size of the window picked on the slider that is still held.
+    pub(super) scale_pending: Option<u32>,
+}
+
 impl OscApp {
     /// Colours for the panels and windows.
     pub(super) fn ui_pal(&self) -> &'static Palette {
@@ -419,7 +430,7 @@ impl OscApp {
         tool_window("Settings").fixed([700.0, 520.0]).show(
             self,
             ctx,
-            |app| &mut app.show_settings,
+            |app| &mut app.open.settings,
             Self::settings_body,
         );
     }
@@ -452,13 +463,13 @@ impl OscApp {
         ui.horizontal(|ui| {
             ui.label(icons::text(icons::MAGNIFYING_GLASS, 15.0).color(pal.ink2));
             ui.add(
-                egui::TextEdit::singleline(&mut self.prefs_search)
+                egui::TextEdit::singleline(&mut self.prefs.search)
                     .hint_text(tr("Search the settings"))
                     .desired_width(f32::INFINITY),
             );
         });
         ui.add_space(4.0);
-        let query = self.prefs_search.trim().to_lowercase();
+        let query = self.prefs.search.trim().to_lowercase();
         let sections = Section::ALL;
         let matching: Vec<Section> = sections.into_iter().filter(|s| s.matches(&query)).collect();
         ui.horizontal_top(|ui| {
@@ -468,14 +479,14 @@ impl OscApp {
                 ui.spacing_mut().button_padding.x = 8.0;
                 for s in sections {
                     let shown =
-                        query.is_empty() && self.prefs_section == s || !query.is_empty() && matching.contains(&s);
+                        query.is_empty() && self.prefs.section == s || !query.is_empty() && matching.contains(&s);
                     let button = egui::Button::selectable(shown, tr(s.label()))
                         .frame_when_inactive(false)
                         .wrap()
                         .min_size(egui::vec2(160.0, 28.0));
                     if ui.add(button).clicked() {
-                        self.prefs_section = s;
-                        self.prefs_search.clear();
+                        self.prefs.section = s;
+                        self.prefs.search.clear();
                     }
                 }
             });
@@ -483,7 +494,7 @@ impl OscApp {
             ui.vertical(|ui| {
                 egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                     contents(ui, |ui| {
-                        let shown = if query.is_empty() { vec![self.prefs_section] } else { matching.clone() };
+                        let shown = if query.is_empty() { vec![self.prefs.section] } else { matching.clone() };
                         if shown.is_empty() {
                             ui.label(RichText::new(tr("Nothing matches.")).weak());
                         }
@@ -727,14 +738,14 @@ impl OscApp {
                 ui_kit::segmented(
                     ui,
                     pal,
-                    &mut self.appearance_tab,
+                    &mut self.prefs.appearance_tab,
                     &[
                         (AppearanceTab::Look, RichText::new(tr("Look"))),
                         (AppearanceTab::Rail, RichText::new(tr("Icon rail"))),
                     ],
                 );
                 ui.add_space(6.0);
-                if self.appearance_tab == AppearanceTab::Rail {
+                if self.prefs.appearance_tab == AppearanceTab::Rail {
                     self.rail_rows(ui);
                     return;
                 }
@@ -776,9 +787,9 @@ impl OscApp {
                         self.s.ui_scale = if auto { 0 } else { 100 };
                     }
                     if self.s.ui_scale != 0 {
-                        scale_slider(ui, pal, &mut self.s.ui_scale, &mut self.scale_pending);
+                        scale_slider(ui, pal, &mut self.s.ui_scale, &mut self.prefs.scale_pending);
                     } else {
-                        self.scale_pending = None;
+                        self.prefs.scale_pending = None;
                     }
                 });
             }
@@ -878,7 +889,7 @@ impl OscApp {
                 {
                     self.reset_ui(ui.ctx());
                     // The window this button is in stays.
-                    self.show_settings = true;
+                    self.open.settings = true;
                 }
             }
         }

@@ -101,11 +101,11 @@ impl OscApp {
         });
         if s.fft_mode != TraceMode::Live {
             ui.horizontal(|ui| {
-                ui.label(fill(tr("{} captures"), &[&self.spectrum_hold.count]));
+                ui.label(fill(tr("{} captures"), &[&self.spectrum_state.hold.count]));
                 if ui.small_button(tr("Reset")).clicked() {
-                    self.spectrum_hold.clear();
-                    self.held_up_to = 0;
-                    self.spectra.forget_held();
+                    self.spectrum_state.hold.clear();
+                    self.spectrum_state.held_up_to = 0;
+                    self.spectrum_state.cache.forget_held();
                 }
             });
         }
@@ -186,7 +186,7 @@ impl OscApp {
                 s.fft_cursor = [from + width * 0.25, from + width * 0.5];
             }
         });
-        ui_kit::chip(ui, pal, &mut self.show_components, tr("Frequency list"))
+        ui_kit::chip(ui, pal, &mut self.open.components, tr("Frequency list"))
             .on_hover_text(tr("The separate frequencies in the signal and their levels"));
         ui.label(RichText::new(tr("A slower timebase gives finer frequency steps.")).weak().small());
     }

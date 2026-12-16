@@ -189,8 +189,8 @@ impl OscApp {
     /// The switch of a popup that is a window of its own.
     fn floating(&mut self, which: Corner) -> Option<&mut bool> {
         match which {
-            Corner::Math => Some(&mut self.show_math),
-            Corner::Decode => Some(&mut self.show_decode),
+            Corner::Math => Some(&mut self.open.math),
+            Corner::Decode => Some(&mut self.open.decode),
             _ => None,
         }
     }

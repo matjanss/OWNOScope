@@ -4,6 +4,30 @@ use super::ui_kit::{self, icon_button};
 use super::*;
 use crate::lang::{fill, tr};
 
+/// How fast the window draws and captures come.
+pub(super) struct Rates {
+    pub(super) fps: f64,
+    /// Seconds between the last two captures, and the count and time of the last.
+    pub(super) capture_every: f64,
+    pub(super) frame_seen: (u64, Option<Instant>),
+    pub(super) fps_count: u32,
+    pub(super) fps_t: Instant,
+    pub(super) last_frames: u64,
+}
+
+impl Default for Rates {
+    fn default() -> Self {
+        Rates {
+            fps: 0.0,
+            capture_every: 0.0,
+            frame_seen: (0, None),
+            fps_count: 0,
+            fps_t: Instant::now(),
+            last_frames: 0,
+        }
+    }
+}
+
 impl OscApp {
     pub(super) fn top_bar(&mut self, ui: &mut Ui) {
         let pal = self.ui_pal();
@@ -70,8 +94,8 @@ impl OscApp {
                         self.menu_entry(ui, id);
                     }
                 });
-                if icon_button(ui, pal, icons::GEAR, tr("Settings"), self.show_settings).clicked() {
-                    self.show_settings = !self.show_settings;
+                if icon_button(ui, pal, icons::GEAR, tr("Settings"), self.open.settings).clicked() {
+                    self.open.settings = !self.open.settings;
                 }
                 let tools = ui_kit::menu_text_button(ui, pal, tr("Tools"));
                 ui_kit::drop_menu(&tools).show(|ui| self.tools_menu(ui));
@@ -134,15 +158,15 @@ impl OscApp {
                 // Only in Auto mode: otherwise the wait may be for the trigger.
                 let by_messages = self.core().device().is_some_and(|d| d.starts_with("scpi:"));
                 let auto = self.st().trigger.mode == TrigMode::Auto && self.st().running;
-                if by_messages && auto && self.capture_every >= 1.0 {
-                    more.push(fill(tr("slow: {} s per capture"), &[&format!("{:>4.1}", self.capture_every)]));
+                if by_messages && auto && self.rates.capture_every >= 1.0 {
+                    more.push(fill(tr("slow: {} s per capture"), &[&format!("{:>4.1}", self.rates.capture_every)]));
                 } else {
-                    more.push(format!("{:>2.0} fps", self.fps));
+                    more.push(format!("{:>2.0} fps", self.rates.fps));
                     more.extend(self.seen_words());
                 }
                 let model = info.split(" · ").next().unwrap_or(info).to_string();
                 if waiting && self.st().running {
-                    let what = if self.soft_on { tr("software trigger") } else { tr("trigger") };
+                    let what = if self.soft.on { tr("software trigger") } else { tr("trigger") };
                     (pal.trigger, fill(tr("Waiting for {}"), &[&what]), more, info.clone())
                 } else {
                     (pal.connected, model, more, info.clone())
@@ -164,7 +188,7 @@ impl OscApp {
                 (pal.trigger, tr("Looking for the scope… plug it in").into(), vec![], String::new())
             }
             _ if source == Some(SourceKind::Demo) || !self.st().source.scope_only() => {
-                let mut more = vec![format!("{:>2.0} fps", self.fps)];
+                let mut more = vec![format!("{:>2.0} fps", self.rates.fps)];
                 more.extend(self.seen_words());
                 (pal.demo, tr("DEMO SIGNAL — no scope connected").into(), more, String::new())
             }

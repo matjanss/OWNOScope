@@ -601,6 +601,39 @@ struct Opened {
     live: Settings,
 }
 
+/// Which windows are open: those of the tools, and the lists and dialogs.
+#[derive(Default)]
+pub(super) struct Open {
+    pub(super) log: bool,
+    /// The window of cursors and math, opened from the screen.
+    pub(super) math: bool,
+    /// The window of decoding, opened from the screen.
+    pub(super) decode: bool,
+    pub(super) trend: bool,
+    /// The list of frequencies found by the spectrum.
+    pub(super) components: bool,
+    /// The list of decoded characters.
+    pub(super) decoded: bool,
+    pub(super) keys: bool,
+    pub(super) settings: bool,
+    /// The window that names the signals.
+    pub(super) identify: bool,
+    pub(super) calibration: bool,
+    pub(super) search: bool,
+    pub(super) logger: bool,
+    pub(super) declog: bool,
+    pub(super) charge: bool,
+    pub(super) mask: bool,
+    pub(super) bode: bool,
+    pub(super) hunt: bool,
+    pub(super) probe: bool,
+    pub(super) eye: bool,
+    pub(super) jitter: bool,
+    pub(super) power: bool,
+    pub(super) spectrogram: bool,
+    pub(super) counter: bool,
+}
+
 pub struct ScreenshotJob {
     pub path: PathBuf,
     pub frames: u32,
@@ -610,6 +643,18 @@ pub struct ScreenshotJob {
 
 pub struct OscApp {
     s: Saved,
+    /// Which windows are open.
+    open: Open,
+    fetch: firmware_dialog::State,
+    rates: toolbar::Rates,
+    following: actions::Following,
+    prefs: theme::State,
+    past: timeline_bar::State,
+    spectrum_state: spectrum_cache::State,
+    calibration: calibration_dialog::State,
+    logger: logger_window::State,
+    soft: softtrig_pane::State,
+    declog: declog_window::State,
     /// The core, and the events it has for the window.
     core: acquisition::Subscription,
     /// What the status is shown as, in place of the core's: for a picture.
@@ -634,29 +679,10 @@ pub struct OscApp {
     scroll_acc: f32,
     /// What the wheel over the screen turns, and the part of a notch turned so far.
     wheel: (screen::Wheel, f32),
-    show_log: bool,
-    /// The windows of cursors and math and of decoding, opened from the screen.
-    show_math: bool,
-    show_decode: bool,
     looked: Option<(theme::Accent, theme::Density, u32)>,
     scenes: demo_scene::Scenes,
-    prefs_section: theme::Section,
-    prefs_search: String,
-    /// The tab of the Appearance settings that is shown.
-    appearance_tab: theme::AppearanceTab,
-    /// A size of the window picked on the slider that is still held.
-    scale_pending: Option<u32>,
-    show_trend: bool,
-    /// The list of frequencies found by the spectrum.
-    show_components: bool,
-    /// The list of decoded characters.
-    show_decoded: bool,
-    show_keys: bool,
     /// The channel number key held down, and whether an arrow was used with it.
     number_held: Option<(usize, bool)>,
-    show_settings: bool,
-    /// The window that names the signals, and what it found.
-    show_identify: bool,
     identified: identify_window::Identified,
     /// A popup of settings to open at the next frame, for pictures.
     open_popup: Option<corner::Corner>,
@@ -664,32 +690,18 @@ pub struct OscApp {
     firmware_dismissed: bool,
     /// Why the address typed into the source picker could not be taken.
     address_error: Option<String>,
-    /// Whether "Reset setup" waits for a yes.
     /// Under which egui keeps the inspector's width.
     inspector_id: egui::Id,
-    /// The decode settings are to be scrolled into view.
+    /// Whether "Reset setup" waits for a yes.
     confirm_reset_setup: bool,
-    calibration_open: bool,
-    /// What the calibration window's amplification part is set to.
-    gain_channel: usize,
-    gain_volts: f64,
     selftest: selftest_dialog::SelfTestState,
-    download: Option<mpsc::Receiver<Result<PathBuf, String>>>,
-    download_error: Option<String>,
     updates: update_notice::Updates,
     /// The log question was closed without an answer: ask again at the next start.
     log_question_later: bool,
     /// A picture of that question (`OWNOSCOPE_DIALOG=log`).
     dialog_log: bool,
-    fps: f64,
     /// The status pill's text width, kept for the source it was measured for.
     pill_width: (String, f32),
-    /// Seconds between the last two captures, and the count and time of the last.
-    capture_every: f64,
-    frame_seen: (u64, Option<Instant>),
-    fps_count: u32,
-    fps_t: Instant,
-    last_frames: u64,
     pushed: Option<Settings>,
     message: Option<String>,
     screenshot: Option<ScreenshotJob>,
@@ -704,85 +716,26 @@ pub struct OscApp {
     opened: Option<Opened>,
     /// What to return to from each area zoomed into.
     zoom_back: Vec<views::Zoomed>,
-    history: std::collections::VecDeque<Arc<Frame>>,
-    /// Looking back along the scrollback, and the frames made for it so far.
-    scroll: Option<timeline_bar::Scroll>,
-    scrolled_frames: u64,
-    /// The dialog that asks which captures to save is open: everything, or what the
-    /// strip shows.
-    save_series: Option<bool>,
-    /// When the last step of playing the captures was taken.
-    playing: Option<Instant>,
-    /// A stretch being picked on the scrollback strip to zoom in on: where the drag
-    /// began and where it is, in seconds.
-    strip_select: Option<(f64, f64)>,
-    /// Captures played per second.
-    play_rate: f64,
-    show_search: bool,
-    /// The Software tab of the Trigger card is open.
-    trigger_soft: bool,
-    follow: crate::autorange::AutoRange,
-    /// How fast the captures it goes by come.
-    pace: crate::autorange::Pace,
-    /// The settings as last seen, to tell what the operator has changed since.
-    ours: Option<Settings>,
     /// The remote control port as asked for, and how opening it went.
     server: Option<(remote::RemoteSetup, Result<crate::server::Server, String>)>,
-    /// When the last capture came, or one was forced to have one to look at.
-    followed: Instant,
-    /// Keep only the captures the software trigger matches.
-    soft_on: bool,
-    /// The next drag over the screen makes a zone of the software trigger, and
-    /// what the trace is to do with it.
-    drawing_trigger_zone: bool,
-    zone_pass: bool,
     found: search_window::Found,
-    show_logger: bool,
-    show_declog: bool,
-    /// Holds off sleep while a decoded log runs.
-    declog_awake: Option<Option<crate::awake::Awake>>,
-    declog_filter: String,
-    /// Decoding the scrollback in a thread, and how far back it reaches.
-    declog_job: Option<declog_window::Job>,
-    declog_back: f64,
-    show_charge: bool,
     /// Holds off sleep while charge is counted.
     charge_awake: Option<crate::awake::Awake>,
-    logging: bool,
     /// Holds off sleep while every sample is recorded, where the system can.
     tape_awake: Option<Option<crate::awake::Awake>>,
-    /// Holds off sleep while logging.
-    awake: Option<crate::awake::Awake>,
     /// Holds the screen on; `Some(None)` where the system would not.
     screen_awake: Option<Option<crate::awake::Awake>>,
-    /// The column of the log charted.
-    log_shown: usize,
-    show_mask: bool,
-    show_bode: bool,
-    show_hunt: bool,
     hunt: hunt_window::HuntState,
-    show_probe: bool,
-    show_eye: bool,
     eye: eye_window::EyeView,
-    show_jitter: bool,
     jitter: jitter_window::JitterView,
-    show_power: bool,
     power: power_window::PowerView,
-    show_spectrogram: bool,
     spectrogram: spectrogram_window::Spectrogram,
     wordmark: brand::Wordmark,
-    show_counter: bool,
     counter: counter_window::CounterView,
     /// The frequency counter line of the trend window.
     trend_counted: counter_window::Counted,
     probe_help: probe_window::ProbeHelp,
     bode: bode_window::BodeState,
-    /// The spectrum over many captures, and the number of the last one in it.
-    spectrum_hold: spectrum::Hold,
-    spectra: spectrum_cache::SpectrumCache,
-    held_up_to: u64,
-    /// The channel the held spectrum is of.
-    held_source: (usize, Option<MathOp>),
     /// The next drag over the screen makes a mask zone.
     drawing_zone: bool,
     screen: display::Screen,
@@ -945,17 +898,17 @@ impl OscApp {
         // Pictures of the preferences and popups.
         if screenshot_wanted {
             let prefs = std::env::var("OWNOSCOPE_PREFS").ok();
-            app.show_settings = prefs.is_some();
+            app.open.settings = prefs.is_some();
             if let Some(section) = theme::Section::ALL.into_iter().find(|s| Some(s.label()) == prefs.as_deref()) {
-                app.prefs_section = section;
+                app.prefs.section = section;
             }
             // The second tab of Appearance.
             if prefs.as_deref() == Some("Icon rail") {
-                app.appearance_tab = theme::AppearanceTab::Rail;
+                app.prefs.appearance_tab = theme::AppearanceTab::Rail;
             }
             match std::env::var("OWNOSCOPE_POPUP").ok().and_then(|n| corner::Corner::named(&n)) {
-                Some(corner::Corner::Math) => app.show_math = true,
-                Some(corner::Corner::Decode) => app.show_decode = true,
+                Some(corner::Corner::Math) => app.open.math = true,
+                Some(corner::Corner::Decode) => app.open.decode = true,
                 which => app.open_popup = which,
             }
             // The firmware dialog as a scope of board generation 5 asks for it.
@@ -1006,6 +959,17 @@ impl OscApp {
         });
         OscApp {
             s,
+            open: Default::default(),
+            fetch: Default::default(),
+            rates: Default::default(),
+            following: Default::default(),
+            prefs: Default::default(),
+            past: Default::default(),
+            spectrum_state: Default::default(),
+            calibration: Default::default(),
+            logger: Default::default(),
+            soft: Default::default(),
+            declog: Default::default(),
             core,
             pretend_status: None,
             frame: None,
@@ -1018,108 +982,45 @@ impl OscApp {
             stats: Stats::default(),
             meas_stats: Default::default(),
             math_stats: Default::default(),
-            show_keys: false,
             number_held: None,
-            show_settings: false,
-            show_identify: false,
             identified: Default::default(),
             open_popup: None,
             drag: None,
             drag_pane: 0,
             scroll_acc: 0.0,
             wheel: Default::default(),
-            show_log: false,
-            show_math: false,
-            show_decode: false,
             looked: None,
             scenes: Default::default(),
-            prefs_section: Default::default(),
-            prefs_search: String::new(),
-            appearance_tab: Default::default(),
-            scale_pending: None,
-            show_trend: false,
-            show_components: false,
-            show_decoded: false,
             firmware_dismissed: false,
             address_error: None,
             inspector_id: egui::Id::NULL,
             confirm_reset_setup: false,
-            calibration_open: false,
-            gain_channel: 0,
-            gain_volts: 3.3,
             selftest: Default::default(),
-            download: None,
-            download_error: None,
             updates: Default::default(),
             log_question_later: false,
             dialog_log: false,
-            fps: 0.0,
             pill_width: (String::new(), 0.0),
-            capture_every: 0.0,
-            frame_seen: (0, None),
-            fps_count: 0,
-            fps_t: Instant::now(),
-            last_frames: 0,
             pushed: None,
             message: log_failed.and_then(Result::err),
             references: Vec::new(),
             compare: None,
             opened: None,
             zoom_back: Vec::new(),
-            history: Default::default(),
-            scroll: None,
-            scrolled_frames: 0,
-            save_series: None,
-            playing: None,
-            strip_select: None,
-            play_rate: 10.0,
-            show_search: false,
-            trigger_soft: false,
-            follow: Default::default(),
-            pace: Default::default(),
-            ours: None,
             server: None,
-            followed: Instant::now(),
-            soft_on: false,
-            drawing_trigger_zone: false,
-            zone_pass: true,
             found: Default::default(),
-            show_logger: false,
-            show_declog: false,
-            declog_awake: None,
-            declog_filter: String::new(),
-            declog_job: None,
-            declog_back: 60.0,
-            show_charge: false,
             charge_awake: None,
-            logging: false,
-            awake: None,
             tape_awake: None,
             screen_awake: None,
-            log_shown: 0,
-            show_mask: false,
-            show_bode: false,
-            show_hunt: false,
             hunt: Default::default(),
-            show_probe: false,
-            show_eye: false,
             eye: Default::default(),
-            show_jitter: false,
             jitter: Default::default(),
-            show_power: false,
             power: Default::default(),
-            show_spectrogram: false,
             spectrogram: Default::default(),
             wordmark: Default::default(),
-            show_counter: false,
             counter: Default::default(),
             trend_counted: Default::default(),
             probe_help: Default::default(),
             bode: Default::default(),
-            spectrum_hold: Default::default(),
-            spectra: Default::default(),
-            held_up_to: 0,
-            held_source: (0, None),
             drawing_zone: false,
             screen: Default::default(),
             digital: Default::default(),
@@ -1146,38 +1047,38 @@ impl OscApp {
                 "fft" => &mut self.s.fft,
                 "zoom" => &mut self.s.zoom,
                 "xy" => &mut self.s.xy,
-                "trend" => &mut self.show_trend,
-                "components" => &mut self.show_components,
-                "decoded" => &mut self.show_decoded,
-                "log" => &mut self.show_log,
-                "search" => &mut self.show_search,
+                "trend" => &mut self.open.trend,
+                "components" => &mut self.open.components,
+                "decoded" => &mut self.open.decoded,
+                "log" => &mut self.open.log,
+                "search" => &mut self.open.search,
                 // Not a view: the Software tab of the Trigger card.
-                "softtrig" => &mut self.trigger_soft,
-                "logger" => &mut self.show_logger,
-                "declog" => &mut self.show_declog,
-                "charge" => &mut self.show_charge,
+                "softtrig" => &mut self.soft.tab,
+                "logger" => &mut self.open.logger,
+                "declog" => &mut self.open.declog,
+                "charge" => &mut self.open.charge,
                 // Not a view: a charge count running from the start.
                 "count" => {
                     self.start_count();
                     continue;
                 }
-                "mask" => &mut self.show_mask,
-                "bode" => &mut self.show_bode,
-                "hunt" => &mut self.show_hunt,
-                "probe" => &mut self.show_probe,
-                "eye" => &mut self.show_eye,
-                "jitter" => &mut self.show_jitter,
+                "mask" => &mut self.open.mask,
+                "bode" => &mut self.open.bode,
+                "hunt" => &mut self.open.hunt,
+                "probe" => &mut self.open.probe,
+                "eye" => &mut self.open.eye,
+                "jitter" => &mut self.open.jitter,
                 // The jitter window on its "Breakdown" tab.
                 "breakdown" => {
                     self.jitter.open_breakdown();
-                    &mut self.show_jitter
+                    &mut self.open.jitter
                 }
-                "power" => &mut self.show_power,
-                "spectrogram" => &mut self.show_spectrogram,
-                "counter" => &mut self.show_counter,
+                "power" => &mut self.open.power,
+                "spectrogram" => &mut self.open.spectrogram,
+                "counter" => &mut self.open.counter,
                 // Opens its window and names the first capture that comes.
                 "identify" => {
-                    self.show_identify = true;
+                    self.open.identify = true;
                     self.identified.due = Some(std::time::Duration::ZERO);
                     continue;
                 }
@@ -1219,8 +1120,8 @@ impl OscApp {
         // Another source's captures must not join those of this one, wherever it
         // was chosen: the spectrum's settings, the spectrogram or a remote command.
         let source = (self.spectrum_source(), self.spectrum_math());
-        if self.held_source != source {
-            self.held_source = source;
+        if self.spectrum_state.held_source != source {
+            self.spectrum_state.held_source = source;
             self.clear_spectrum_hold();
         }
         if corrections_changed {
@@ -1253,16 +1154,16 @@ impl OscApp {
             if self.frame.as_ref().is_some_and(|old| analysis::comparable(old) != analysis::comparable(&f)) {
                 self.reset_statistics();
                 self.clear_spectrum_hold();
-                self.history.clear();
+                self.past.history.clear();
             }
             // A moving trace would only smear.
             if f.rolling {
-                self.history.clear();
+                self.past.history.clear();
             } else {
-                self.history.push_back(f.clone());
+                self.past.history.push_back(f.clone());
             }
-            while self.history.len() > 10 {
-                self.history.pop_front();
+            while self.past.history.len() > 10 {
+                self.past.history.pop_front();
             }
             self.frame = Some(f);
             self.collect_spectrum();
@@ -1289,25 +1190,25 @@ impl OscApp {
             return;
         }
         // Everything the history has, so that a peak between two pictures counts too.
-        let mut frames = self.core().recent().read().newer_than(self.held_up_to);
-        if self.held_up_to == 0 || !frames.iter().any(|f| f.seq == newest.seq) {
+        let mut frames = self.core().recent().read().newer_than(self.spectrum_state.held_up_to);
+        if self.spectrum_state.held_up_to == 0 || !frames.iter().any(|f| f.seq == newest.seq) {
             frames = vec![newest.clone()];
         }
-        self.held_up_to = newest.seq;
+        self.spectrum_state.held_up_to = newest.seq;
         for f in frames {
             // Captures made with other ranges don't belong together.
             if analysis::comparable(&f) == analysis::comparable(&newest)
                 && let Some((s, _)) = self.spectrum_of(&f)
             {
-                self.spectrum_hold.add(self.s.fft_mode, s);
+                self.spectrum_state.hold.add(self.s.fft_mode, s);
             }
         }
     }
 
     fn clear_spectrum_hold(&mut self) {
-        self.spectrum_hold.clear();
-        self.spectra.forget_held();
-        self.held_up_to = 0;
+        self.spectrum_state.hold.clear();
+        self.spectrum_state.cache.forget_held();
+        self.spectrum_state.held_up_to = 0;
     }
 
     /// A changed probe ratio or current display also applies to the capture on screen.
@@ -1321,14 +1222,14 @@ impl OscApp {
             return;
         }
         self.analyzed = None;
-        self.history.clear();
+        self.past.history.clear();
         self.reset_statistics();
     }
 
     fn collect_statistics(&mut self) {
         let time = self.frame.as_ref().map_or(0.0, |f| f.time);
         // Switched off, the delay is only counted for a Trend window that charts it.
-        let wanted = self.s.delay_shown || self.show_trend && self.s.trend.trace == trend::DELAY;
+        let wanted = self.s.delay_shown || self.open.trend && self.s.trend.trace == trend::DELAY;
         if wanted && self.analysis.delay_is_valid(&self.s.delay) {
             self.stats.add(self.analysis.delay.unwrap().delay(), time);
         }
@@ -1470,7 +1371,7 @@ impl OscApp {
         self.sync_demo_scene();
         // The demo scene's own settings are not the operator's.
         if self.s.settings != before {
-            self.ours = Some(self.s.settings);
+            self.following.ours = Some(self.s.settings);
         }
         self.handle_keys(&ctx);
         self.check_auto_set();
@@ -1493,19 +1394,20 @@ impl OscApp {
 
         // fps of acquired frames, and the time each takes where they come slowly.
         let frames = self.core().frames();
-        if frames != self.frame_seen.0 {
-            if let Some(t) = self.frame_seen.1 {
-                self.capture_every = t.elapsed().as_secs_f64() / frames.saturating_sub(self.frame_seen.0).max(1) as f64;
+        if frames != self.rates.frame_seen.0 {
+            if let Some(t) = self.rates.frame_seen.1 {
+                self.rates.capture_every =
+                    t.elapsed().as_secs_f64() / frames.saturating_sub(self.rates.frame_seen.0).max(1) as f64;
             }
-            self.frame_seen = (frames, Some(Instant::now()));
+            self.rates.frame_seen = (frames, Some(Instant::now()));
         }
-        self.fps_count += 1;
-        if self.fps_t.elapsed().as_secs_f64() > 0.5 {
+        self.rates.fps_count += 1;
+        if self.rates.fps_t.elapsed().as_secs_f64() > 0.5 {
             let frames = self.core().frames();
-            self.fps = (frames - self.last_frames) as f64 / self.fps_t.elapsed().as_secs_f64();
-            self.last_frames = frames;
-            self.fps_t = Instant::now();
-            self.fps_count = 0;
+            self.rates.fps = (frames - self.rates.last_frames) as f64 / self.rates.fps_t.elapsed().as_secs_f64();
+            self.rates.last_frames = frames;
+            self.rates.fps_t = Instant::now();
+            self.rates.fps_count = 0;
         }
 
         egui::Panel::top("top").show(ui, |ui| {

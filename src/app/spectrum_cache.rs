@@ -9,6 +9,17 @@ use crate::acquisition::Frame;
 use crate::settings::MathOp;
 use crate::spectrum::{Spectrum, TraceMode, Window, Zoomed};
 
+/// The spectra kept between frames, and the one held over many captures.
+#[derive(Default)]
+pub(super) struct State {
+    /// The spectrum over many captures, and the number of the last one in it.
+    pub(super) hold: crate::spectrum::Hold,
+    pub(super) cache: SpectrumCache,
+    pub(super) held_up_to: u64,
+    /// The channel the held spectrum is of.
+    pub(super) held_source: (usize, Option<MathOp>),
+}
+
 /// What a kept result was worked out from. Anything else, and it is worked out again.
 #[derive(Clone)]
 pub(super) struct Of {

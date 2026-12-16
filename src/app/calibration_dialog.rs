@@ -5,13 +5,26 @@ use super::*;
 use crate::calibration;
 use crate::lang::tr;
 
+/// What the calibration window's amplification part is set to.
+pub(super) struct State {
+    /// What the calibration window's amplification part is set to.
+    pub(super) gain_channel: usize,
+    pub(super) gain_volts: f64,
+}
+
+impl Default for State {
+    fn default() -> Self {
+        State { gain_channel: 0, gain_volts: 3.3 }
+    }
+}
+
 impl OscApp {
     pub(super) fn open_calibration(&mut self) {
-        self.calibration_open = true;
+        self.open.calibration = true;
     }
 
     pub(super) fn calibration_dialog(&mut self, ctx: &egui::Context) {
-        if !self.calibration_open {
+        if !self.open.calibration {
             return;
         }
         let state = self.core().calibration();
@@ -52,17 +65,17 @@ impl OscApp {
                  with other voltages for other ranges.",
                 ));
                 ui.horizontal(|ui| {
-                    ui_kit::segmented(ui, pal, &mut self.gain_channel, &channels);
-                    let volts = egui::DragValue::new(&mut self.gain_volts)
+                    ui_kit::segmented(ui, pal, &mut self.calibration.gain_channel, &channels);
+                    let volts = egui::DragValue::new(&mut self.calibration.gain_volts)
                         .speed(0.001)
                         .range(-23.0..=23.0)
                         .max_decimals(4)
                         .suffix(" V");
                     ui_kit::value_box(ui, 90.0, volts);
-                    let fits = calibration::gain_ranges(self.gain_volts);
+                    let fits = calibration::gain_ranges(self.calibration.gain_volts);
                     ui.add_enabled_ui(connected && !busy && !fits.is_empty(), |ui| {
                         if ui.button(tr("Set amplification")).clicked() {
-                            ask = Some(CalState::Gain(self.gain_channel, self.gain_volts));
+                            ask = Some(CalState::Gain(self.calibration.gain_channel, self.calibration.gain_volts));
                         }
                     });
                     let names: Vec<String> =
@@ -112,7 +125,7 @@ impl OscApp {
         // A click beside the window must not stop a running calibration.
         if close || (modal.should_close() && !busy) {
             self.core().send(Command::Calibrate(CalState::Idle));
-            self.calibration_open = false;
+            self.open.calibration = false;
         }
     }
 }

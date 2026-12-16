@@ -170,7 +170,8 @@ workspace's root (`vds1022::blocks::data`).
   driver, or the demo or the sound input, firmware, status, calibration requests;
   nothing while the engine captures, unless it fails or a request needs the scope;
   an address is asked `*IDN?` in a thread of its own, so nothing waits on the network);
-  `acquisition/engine.rs` capturing from the open `Scope` (triggered, roll, recording;
+  `acquisition/engine.rs` (with `engine/`: `frames.rs`, `record.rs`, `feed.rs`, `tests.rs`)
+  capturing from the open `Scope` (triggered, roll, recording;
   frames, averaging, feeding the stores), whichever device it is: the demo signal
   (`demo/scope.rs`) and the sound input (`sound/scope.rs`) are opened by the session as
   devices since run 49
@@ -259,7 +260,9 @@ workspace's root (`vds1022::blocks::data`).
   downloaded)
 - `app/files.rs` setup and layout files, Reset setup and Reset UI: every saved setting
   is listed there as layout, setup or preference (a new one too: a test says so)
-- `app/` window: `screen.rs` plot (and the wheel over it), `layout.rs` the parts of
+- `app/` window: what a feature keeps between frames is a `State` (or the like) in its own
+  file, a field of `OscApp`; whether a window is open is in `OscApp::open` (`Open`,
+  `app/mod.rs`). `screen.rs` plot (and the wheel over it), `layout.rs` the parts of
   the window that can be hidden, `panes.rs` how a split screen is shared out,
   `text_boxes.rs` (boxes of text that can be dragged), `controls.rs` side panel (`inspector.rs`: channel, Timebase and Trigger cards),
   `shortcuts.rs` (the icon rail, the Tools menu and the one table of everything that can

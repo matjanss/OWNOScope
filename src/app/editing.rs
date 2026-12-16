@@ -78,8 +78,8 @@ impl OscApp {
             return;
         }
         self.frame = Some(Arc::new(frame));
-        self.history.clear();
-        (self.scroll, self.playing) = (None, None);
+        self.past.history.clear();
+        (self.past.scroll, self.past.playing) = (None, None);
         self.reset_statistics();
         self.analyzed = None;
         self.analyze();

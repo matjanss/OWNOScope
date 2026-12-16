@@ -176,7 +176,7 @@ impl OscApp {
                     .clicked()
                 {
                     self.s.trend.trace = trend::DELAY;
-                    self.show_trend = true;
+                    self.open.trend = true;
                 }
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| self.delay_history(ui));
             });

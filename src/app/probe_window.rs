@@ -50,7 +50,7 @@ impl OscApp {
     }
 
     pub(super) fn probe_window(&mut self, ctx: &egui::Context) {
-        if !self.show_probe {
+        if !self.open.probe {
             self.probe_help = ProbeHelp { channel: self.probe_help.channel, ..Default::default() };
             return;
         }
@@ -58,7 +58,7 @@ impl OscApp {
         tool_window("Probe compensation").fixed([380.0, 340.0]).show(
             self,
             ctx,
-            |app| &mut app.show_probe,
+            |app| &mut app.open.probe,
             Self::probe_body,
         );
     }

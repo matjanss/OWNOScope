@@ -564,8 +564,8 @@ impl OscApp {
         if self.s.xy_phosphor {
             self.paint_phosphor(ui, plot);
         } else if look.trail {
-            let n = self.history.len();
-            for (k, old) in self.history.iter().take(n.saturating_sub(1)).enumerate() {
+            let n = self.past.history.len();
+            for (k, old) in self.past.history.iter().take(n.saturating_sub(1)).enumerate() {
                 let fade = (k as f32 + 1.0) / n as f32;
                 if let Some(pts) = trace(old) {
                     draw_trace(&clip, pts, Stroke::new(1.0, colour.gamma_multiply(0.05 + 0.3 * fade)));
@@ -657,7 +657,7 @@ impl OscApp {
     /// The phase of a frequency in the capture on screen, against its trigger.
     pub(super) fn phase_of(&self, hz: f64) -> Option<f64> {
         let of = self.spectrum_key()?;
-        self.spectra.phase(&of, hz, || {
+        self.spectrum_state.cache.phase(&of, hz, || {
             let f = &of.frame;
             // The samples may be a stretch out of the record.
             let (first, d) = self.spectrum_samples(f)?;
@@ -674,9 +674,9 @@ impl OscApp {
     /// The spectrum shown: that of the capture on screen, or the one held over many.
     pub(super) fn spectrum(&self) -> Option<(Arc<spectrum::Spectrum>, &'static str)> {
         let of = self.spectrum_key()?;
-        let live = self.spectra.live(&of, || self.spectrum_of(&of.frame).map(|s| s.0))?;
-        let key = (self.s.fft_mode, self.spectrum_hold.count);
-        let held = self.spectra.held(key, || self.spectrum_hold.result(self.s.fft_mode));
+        let live = self.spectrum_state.cache.live(&of, || self.spectrum_of(&of.frame).map(|s| s.0))?;
+        let key = (self.s.fft_mode, self.spectrum_state.hold.count);
+        let held = self.spectrum_state.cache.held(key, || self.spectrum_state.hold.result(self.s.fft_mode));
         let unit = self.spectrum_unit(&of.frame);
         Some((held.filter(|h| h.bin_hz == live.bin_hz).unwrap_or(live), unit))
     }
@@ -690,7 +690,7 @@ impl OscApp {
             return None;
         }
         let of = self.spectrum_key()?;
-        self.spectra.zoom(&of, (from.to_bits(), until.to_bits(), places), || {
+        self.spectrum_state.cache.zoom(&of, (from.to_bits(), until.to_bits(), places), || {
             let f = &of.frame;
             spectrum::zoom(&self.spectrum_samples(f)?.1, f.dt, of.window, from, until, places)
         })
@@ -731,7 +731,7 @@ impl OscApp {
     /// Lines of THD, SNR and the like for the capture on screen.
     pub(super) fn quality_text(&self) -> Option<String> {
         let of = self.spectrum_key()?;
-        self.spectra.quality(&of, || self.judge_quality(&of.frame))
+        self.spectrum_state.cache.quality(&of, || self.judge_quality(&of.frame))
     }
 
     fn judge_quality(&self, f: &Frame) -> Option<String> {
@@ -927,7 +927,7 @@ impl OscApp {
             title.push_str(" · zoom");
         }
         if self.s.fft_mode != spectrum::TraceMode::Live {
-            let count = self.spectrum_hold.count;
+            let count = self.spectrum_state.hold.count;
             title.push_str(&format!(" · {} of {count:>5}", self.s.fft_mode.label().to_lowercase()));
         }
         if let Some((hz, level)) = peak {
@@ -1188,7 +1188,7 @@ impl OscApp {
         tool_window("Frequency list").default_size([360.0, 320.0]).show(
             self,
             ctx,
-            |app| &mut app.show_components,
+            |app| &mut app.open.components,
             Self::components_body,
         );
     }

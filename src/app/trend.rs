@@ -192,16 +192,16 @@ impl OscApp {
     }
 
     pub(super) fn trend_window(&mut self, ctx: &egui::Context) {
-        if !self.show_trend || self.s.trend.trace > 1 {
+        if !self.open.trend || self.s.trend.trace > 1 {
             self.trend_counted.forget();
         } else {
             let c = self.s.trend.trace;
             self.trend_counted.collect(self.core.core(), self.frame.as_ref(), c, super::counter_window::VIEW_GATE);
         }
-        if !self.show_trend {
+        if !self.open.trend {
             return;
         }
-        tool_window("Trend").default_size([560.0, 420.0]).show(self, ctx, |app| &mut app.show_trend, Self::trend_body);
+        tool_window("Trend").default_size([560.0, 420.0]).show(self, ctx, |app| &mut app.open.trend, Self::trend_body);
     }
 
     fn trend_body(&mut self, ui: &mut Ui) {

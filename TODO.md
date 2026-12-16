@@ -18,8 +18,9 @@ decoded log and the trigger hunt). The interface was tidied in runs 68 to 72. Th
 pre-alpha for other scopes over the LAN (runs 73 and 74) is out, runs 75 and 76 corrected
 the drivers from the testers' logs, run 77 made lists and controls go by the scope, and
 runs 78 and 79 (more than two channels) went out in 0.6.5, runs 80 to 84 (the SDS1104X-E's
-driver, from a survey; one thin SCPI client) are done. run 86 (CH3 and CH4 beyond
-the core) is merged; its power analysis item went to BACKLOG.md. Then further makes (parked there).
+driver, from a survey; one thin SCPI client) are done. Run 86 (CH3 and CH4 beyond
+the core; its power analysis item went to BACKLOG.md) and the code cleanup after it are
+merged. Then further makes (parked in BACKLOG.md).
 The items of BACKLOG.md can go between them; the user picks.
 
 ### Where we are (2026-12-17, for a session that starts fresh)
@@ -38,34 +39,6 @@ next run" starts with that discussion.
 
 Release numbering (user, 2026-12-09): a last-digit release (0.6.1) is an unstable
 development release; a minor release (0.6.0) is the "sort of stable and usable" one.
-
-## Cleanup after the structure settles (code review of 2026-12-14; user: clean up before new drivers)
-Order: the small items now (below), runs 80 to 84 (done), run 86 (done), then this run, then new drivers.
-- [x] Poison-safe locks: `Mutex::locked()` (`crates/instruments/src/lock.rs`) in place of 260
-      `lock().unwrap()`. Merged into `main` 2026-12-14 (branch `cleanup/locks`).
-      Clippy finds only 24 other production `unwrap()`s (test servers, invariants): the
-      `unwrap_used` lint was left off as noise
-- [x] `main()` split: `run_command` (headless commands, one `finish` per result), `window_options`, `print_help`, `run_window` (branch `cleanup/main-modes`; was: a `Mode` per command with one
-      `run_*` function each)
-- [ ] `OscApp` (about 180 flat fields, 34 of them `show_*` and other flags) and `Saved` (about
-      100) split by feature: each `*_window.rs` owns its state struct, windows' open flags
-      one set; drifted doc comments there (`inspector_id`, `confirm_reset_setup`) on the way.
-      One window per commit, so a step can be undone
-- [x] `spectrum_plot` (`src/app/views.rs`): the axis maths in `Axes` (`src/app/spectrum_axes.rs`, with
-      unit tests) and `trace_points`; the picture of the spectrum is unchanged. `Core::send` takes
-      a family's command as it is (`From` for Mask, Charge, Logger, DecodedLog: 43 call sites
-      shorter). Branch `cleanup/spectrum-axes`
-- [ ] The tool windows' `*_body` functions (22, 130 to 220 lines): looked at, they differ too much
-      for one skeleton; split each by section when it is next touched, not now
-- [x] Number formatting and test signals: looked, no doubles. The "14 `fn fmt`" are `Display`
-      impls; the formatters are the four `fmt_*` in `settings.rs` plus `Unit::format_in`; the 7
-      `fn signal` take different arguments for different things
-- [x] Archive: DONE.md keeps runs 72 to 79 (124 lines), the rest is in
-      `docs/history/done-to-run71.md`; TESTPLAN.md keeps "Your tests" (1370 lines: ticked items
-      there could go too), the automated checks, pictures and real-scope results are in
-      `docs/history/testplan-results.md` (branch `cleanup/archive`)
-- [ ] `engine.rs` (the capture thread and the feed of timeline, mask, logger, charge and
-      declog in one 1300-line file): look again, now that run 86 is done
 
 ## Windows crash in Intel's Vulkan driver (`igvk64.dll`) — bug hunting run (reported 2026-12-11)
 Two users report OWNOScope not starting on Windows: an access violation (`0xc0000005`) inside

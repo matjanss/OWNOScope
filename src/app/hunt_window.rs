@@ -64,7 +64,7 @@ impl OscApp {
                 self.reset_statistics();
                 if let Some(f) = self.hunt.catch.take() {
                     self.show_seq(f.seq);
-                    if self.scroll.is_none() {
+                    if self.past.scroll.is_none() {
                         self.frame = Some(f);
                         self.analyzed = None;
                     }
@@ -106,7 +106,7 @@ impl OscApp {
     }
 
     pub(super) fn hunt_window(&mut self, ctx: &egui::Context) {
-        if !self.show_hunt {
+        if !self.open.hunt {
             // Nothing hunts behind a closed window.
             self.stop_hunt(tr("Hunt stopped.").into());
             return;
@@ -117,7 +117,7 @@ impl OscApp {
         tool_window("Trigger hunt").default_size([440.0, 380.0]).show(
             self,
             ctx,
-            |app| &mut app.show_hunt,
+            |app| &mut app.open.hunt,
             Self::hunt_body,
         );
     }

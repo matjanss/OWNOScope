@@ -131,24 +131,24 @@ impl OscApp {
     /// The windows that are part of the layout, by the name a layout file has for them.
     pub(super) fn layout_windows(&mut self) -> [(&'static str, &mut bool); WINDOWS] {
         [
-            ("spectrogram", &mut self.show_spectrogram),
-            ("trend", &mut self.show_trend),
-            ("eye", &mut self.show_eye),
-            ("jitter", &mut self.show_jitter),
-            ("power", &mut self.show_power),
-            ("bode", &mut self.show_bode),
-            ("counter", &mut self.show_counter),
-            ("mask", &mut self.show_mask),
-            ("logger", &mut self.show_logger),
-            ("declog", &mut self.show_declog),
-            ("hunt", &mut self.show_hunt),
-            ("charge", &mut self.show_charge),
-            ("search", &mut self.show_search),
-            ("probe", &mut self.show_probe),
-            ("components", &mut self.show_components),
-            ("decoded", &mut self.show_decoded),
-            ("cursors", &mut self.show_math),
-            ("decoding", &mut self.show_decode),
+            ("spectrogram", &mut self.open.spectrogram),
+            ("trend", &mut self.open.trend),
+            ("eye", &mut self.open.eye),
+            ("jitter", &mut self.open.jitter),
+            ("power", &mut self.open.power),
+            ("bode", &mut self.open.bode),
+            ("counter", &mut self.open.counter),
+            ("mask", &mut self.open.mask),
+            ("logger", &mut self.open.logger),
+            ("declog", &mut self.open.declog),
+            ("hunt", &mut self.open.hunt),
+            ("charge", &mut self.open.charge),
+            ("search", &mut self.open.search),
+            ("probe", &mut self.open.probe),
+            ("components", &mut self.open.components),
+            ("decoded", &mut self.open.decoded),
+            ("cursors", &mut self.open.math),
+            ("decoding", &mut self.open.decode),
         ]
     }
 
@@ -395,15 +395,15 @@ mod tests {
         let screen_rect = Some(Rect::from_min_size(Pos2::ZERO, vec2(1360.0, 820.0)));
         ctx.run_ui(egui::RawInput { screen_rect, ..Default::default() }, |ui| app.draw(ui)).textures_delta.clear();
         let panel = app.inspector_id;
-        (app.s.grid, app.s.xy, app.show_trend) = (0.5, true, true);
+        (app.s.grid, app.s.xy, app.open.trend) = (0.5, true, true);
         set_inspector_width(&ctx, panel, 400.0);
         let text = app.layout_text(&ctx).unwrap();
         app.s.math = MathOp::Add(Default::default());
         app.reset_ui(&ctx);
-        assert!(app.s.grid == 1.0 && !app.s.xy && !app.show_trend && app.s.math == MathOp::Add(Default::default()));
+        assert!(app.s.grid == 1.0 && !app.s.xy && !app.open.trend && app.s.math == MathOp::Add(Default::default()));
         assert!(egui::PanelState::load(&ctx, panel).is_none());
         app.apply_layout(&ctx, &text).unwrap();
-        assert!(app.s.grid == 0.5 && app.s.xy && app.show_trend && app.s.math == MathOp::Add(Default::default()));
+        assert!(app.s.grid == 0.5 && app.s.xy && app.open.trend && app.s.math == MathOp::Add(Default::default()));
         assert_eq!(egui::PanelState::load(&ctx, panel).unwrap().size().x, 400.0);
         assert!(app.apply_layout(&ctx, &app.s.setup_text().unwrap()).is_err());
         // Every view and tool window of the rail is one that a layout keeps.

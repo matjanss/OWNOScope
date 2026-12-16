@@ -36,6 +36,24 @@ fn level_row(ui: &mut Ui, name: &str, v: &mut f64, channel: ChannelSettings, mea
     });
 }
 
+/// The software trigger as the window has it.
+pub(super) struct State {
+    /// The Software tab of the Trigger card is open.
+    pub(super) tab: bool,
+    /// Keep only the captures the software trigger matches.
+    pub(super) on: bool,
+    /// The next drag over the screen makes a zone of the software trigger, and
+    /// what the trace is to do with it.
+    pub(super) drawing_zone: bool,
+    pub(super) zone_pass: bool,
+}
+
+impl Default for State {
+    fn default() -> Self {
+        State { tab: false, on: false, drawing_zone: false, zone_pass: true }
+    }
+}
+
 impl OscApp {
     /// Whether the software trigger is choosing the captures: auto set and a sweep
     /// need every one of them.
@@ -44,7 +62,7 @@ impl OscApp {
             || self.selftest.running.is_some()
             || self.bode.running.is_some()
             || self.opened.is_some();
-        (self.soft_on && !busy).then(|| self.soft_condition())
+        (self.soft.on && !busy).then(|| self.soft_condition())
     }
 
     /// The condition with the decoder as the side panel has it now.
@@ -88,9 +106,9 @@ impl OscApp {
         let order = |[a, b]: [f64; 2]| [a.min(b), a.max(b)];
         let area = Zone { channel: self.s.soft.channel, time: order(time), level: order(level) };
         if self.s.soft.zones.len() < MAX_ZONES {
-            self.s.soft.zones.push(TrigZone { area, pass: self.zone_pass });
+            self.s.soft.zones.push(TrigZone { area, pass: self.soft.zone_pass });
         }
-        self.drawing_trigger_zone = false;
+        self.soft.drawing_zone = false;
     }
 
     /// The zone trigger's areas on the screen: solid to pass through, crossed to stay
@@ -102,7 +120,7 @@ impl OscApp {
         t_to_x: &dyn Fn(f64) -> f32,
         v_to_y: &dyn Fn(usize, f64) -> f32,
     ) {
-        if self.s.soft.kind != Kind::Zone || !(self.trigger_soft || self.soft_on) {
+        if self.s.soft.kind != Kind::Zone || !(self.soft.tab || self.soft.on) {
             return;
         }
         let pal = self.screen_pal();
@@ -127,7 +145,7 @@ impl OscApp {
 
     /// What the software trigger finds in the capture on screen.
     pub(super) fn soft_spans(&self) -> Vec<softtrig::Span> {
-        let Some(f) = self.frame.as_ref().filter(|f| self.soft_on && !f.rolling) else { return Vec::new() };
+        let Some(f) = self.frame.as_ref().filter(|f| self.soft.on && !f.rolling) else { return Vec::new() };
         let (left, right) = (self.st().t_left(), self.st().t_right());
         softtrig::find(f, &self.soft_condition(), left, right).unwrap_or_default()
     }
@@ -153,8 +171,8 @@ impl OscApp {
         let c = &mut self.s.soft;
         if c.kind == Kind::Zone {
             line(ui, tr("Next zone"), |ui| {
-                ui.selectable_value(&mut self.zone_pass, true, tr("Pass through"));
-                ui.selectable_value(&mut self.zone_pass, false, tr("Stay clear"));
+                ui.selectable_value(&mut self.soft.zone_pass, true, tr("Pass through"));
+                ui.selectable_value(&mut self.soft.zone_pass, false, tr("Stay clear"));
             });
         }
         if c.kind != Kind::Pattern {
@@ -173,9 +191,9 @@ impl OscApp {
             Kind::Zone => {
                 let room = c.zones.len() < MAX_ZONES;
                 let button =
-                    ui.add_enabled(room, egui::Button::new(tr("Draw a zone")).selected(self.drawing_trigger_zone));
+                    ui.add_enabled(room, egui::Button::new(tr("Draw a zone")).selected(self.soft.drawing_zone));
                 if button.on_hover_text(tr("Then drag over the screen")).clicked() {
-                    self.drawing_trigger_zone = !self.drawing_trigger_zone;
+                    self.soft.drawing_zone = !self.soft.drawing_zone;
                     self.drawing_zone = false;
                 }
                 let mut remove = None;
@@ -294,7 +312,7 @@ impl OscApp {
 
     /// The counts move also while nothing is kept.
     pub(super) fn soft_repaint(&self, ctx: &egui::Context) {
-        if self.trigger_soft && self.soft_on && self.st().running {
+        if self.soft.tab && self.soft.on && self.st().running {
             ctx.request_repaint_after(std::time::Duration::from_millis(300));
         }
     }
@@ -315,7 +333,7 @@ impl OscApp {
         self.trigger_mode(ui);
         ui.separator();
         ui.horizontal_wrapped(|ui| {
-            if ui_kit::toggle(ui, pal, &mut self.soft_on).changed() && self.soft_on {
+            if ui_kit::toggle(ui, pal, &mut self.soft.on).changed() && self.soft.on {
                 self.s.settings.running = true;
             }
             ui.label(tr("Keep only the captures that match"));
@@ -343,7 +361,7 @@ impl OscApp {
                         (roll mode) the signal is watched without gaps.");
             ui.label(small(hint.into()));
         }
-        if self.soft_on {
+        if self.soft.on {
             ui.label(RichText::new(self.soft_counts()).monospace().size(12.0));
         }
         ui.label(small(tr(FEWER).into()));
