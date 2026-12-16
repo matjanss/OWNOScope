@@ -79,9 +79,10 @@ SCPI commands (`:CHANnel3…`) all go by the number of channels the scope has. T
 **3** and **4** switch CH3 and CH4, **Ctrl 3** and **Ctrl 4** choose them as the trigger
 source. A scope with two inputs looks as before.
 
-**Not yet for the third and fourth channel:** the decoders, the logic and pattern
-triggers, the math trace (CH1 and CH2), XY, the Bode plot, the logger and the mask test
-keep to CH1 and CH2. The measurement of the delay between edges takes any two channels.
+The decoders, the software triggers, the math trace, XY, the Bode plot, the logger and
+the mask test take any of the channels; where two signals are used, you choose which two.
+The volts and amps of [power analysis](signal-analysis.md) are still looked for on CH1
+and CH2 only.
 **CH3 and CH4 have not been tried on a real scope**: the program is tested against a mock
 scope of four inputs and a demo of four (`OWNOSCOPE_DEMO_CHANNELS=4`).
 

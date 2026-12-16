@@ -10,6 +10,7 @@ use super::*;
 use crate::bode::{self, Point, Steady, Tone, Transfer};
 use crate::correction::Correction;
 use crate::lang::{fill, tr};
+use crate::settings::MAX_CHANNELS;
 use crate::stimulus::{self, Band, Kind};
 use crate::sweep::{self, Step, Sweep};
 
@@ -496,8 +497,10 @@ impl OscApp {
                 }
             };
             ui_kit::group(ui, ui_pal, controls);
-            for c in (0..2).filter(|&c| self.s.correction[c].is_some()) {
-                let text = format!("{} is being corrected: this plot shows what that leaves.", names[c].1.text());
+            for c in (0..MAX_CHANNELS).filter(|&c| self.s.correction[c].is_some()) {
+                // A correction kept for a channel the scope has not got has no name.
+                let name = names.get(c).map_or_else(|| format!("CH{}", c + 1), |n| n.1.text().to_string());
+                let text = format!("{name} is being corrected: this plot shows what that leaves.");
                 ui.label(RichText::new(text).color(ui_pal.overload));
             }
             let believed: Vec<Point> =
