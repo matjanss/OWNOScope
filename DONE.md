@@ -4,6 +4,17 @@ Finished runs and items, moved here from [TODO.md](TODO.md), which explains the 
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 Runs 71 and earlier, and the older items: [docs/history/done-to-run71.md](docs/history/done-to-run71.md).
 
+## Run 83: the SDS1104X-E's driver on the real scope (2026-12-16, branch `run-83`)
+Done with the owner's scope over the internet, shortened by the user: what was tried is in
+[TESTPLAN.md](TESTPLAN.md), "Run 83", which also lists what stays untested (the screen, level 7,
+endurance and pause measuring, 70K, knobs, the cable). The scope was reset once, after a hang.
+- [x] `--capture --source <address>` (and the scope's own probe factors), so a network scope can be
+      tried without the window
+- [x] Probe, settings, Normal and Single, four channels, 5 and 2 us/div on the real scope
+- [x] A late empty waveform answer no longer stops the driver
+- [x] Not done, by the user's decision: the logs of run 80 cleaned and kept for the fake, the plan file
+      brought in line, each session's log into the fake
+
 ## 0.6.7: the SDS1000X-E's other models (2026-12-15, asked by the user)
 - [x] The driver takes SDS1104X-E, SDS1204X-E, SDS1102X-E and SDS1202X-E (`MODELS`), with
       the channels from the name; a two-channel one is asked nothing about C3 and C4; the depth

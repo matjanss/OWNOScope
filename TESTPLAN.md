@@ -46,7 +46,11 @@ before, no hangs at 7K).
       scope; no test on the fake yet, which does not send it)
 - [x] Auto set stopping at 100 ns/div was my headless run's own doing (the user's app does it);
       `--capture --autoset` here still stops there: not looked into
-- [ ] Auto, and a stretch of continuous captures; knobs turned on the scope; the cable pulled
+- [ ] Untested, and not going to be (user, 2026-12-16, no added value): the settings and the delay's
+      sign on the scope's screen; level 7 (CH2 to CH4 with the probe on them; the driver assumes
+      they behave as C1); the pause between fetches measured (0.5 s kept) and 70K records; a long
+      stretch of captures; Auto and Normal with several channels apart in time; knobs turned on the
+      scope; the cable pulled; the scope switched off and on
 
 ### Run 81 (2026-12-14): the SDS1104X-E's driver
 Only tried against the fake. For run 83, with the scope's owner standing by (the scope may hang):

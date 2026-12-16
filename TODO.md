@@ -36,8 +36,7 @@ The items of BACKLOG.md can go between them; the user picks.
   `20261214-140855` (levels 0 to 6, resumed after each hang) and `20261214-202544`
   (`auto_no_trigger`); `20261213-153924` is the first start of 2026-12-13, superseded.
 - Runs 80 to 82 are done and merged (2026-12-14): the survey, and the SDS1104X-E's driver against a
-  fake made from it ([DONE.md](DONE.md)). **Next: run 83, the driver on the real scope** (below); what
-  to look at there is in TESTPLAN.md, "Run 81". The scope's address: ask the user, it is not
+  fake made from it ([DONE.md](DONE.md)). Run 83 (the driver on the real scope) is done, shortened (DONE.md); the scope's address is not
   written in any committed file.
 - **How the user wants to work**: make a plan and show it before starting any action; never contact
   the scope, run a survey, delete data or start a new step on an assumed go-ahead: ask first. Each
@@ -77,30 +76,9 @@ drivers, the generic loop (`scpi_scope.rs`) and their fake are deleted at the st
 were to stay until the new driver's live check). Rigol and Hameg have no support until they
 are surveyed (the release notes say so).
 
-#### Run 83: the loop on the real scope
-**Redefine this run's exact scope from the outcome of run 80 before starting it** (user, 2026-12-13).
-Short remote sessions with the owner: test, read the log, change, test.
-- [ ] Decide there, by measuring (run 81 chose without): the pause between fetches (0.5 s, also
-      between the channels of one capture); Auto and Normal with several channels on, whose traces
-      can now come from different triggers (or `STOP`, fetch all, run again); 70K instead of 7K and
-      14K (a constant in `sds1104xe.rs`; the window draws 5000 points); the offset's limits; whether
-      the guide or the recording has the delay's sign right on the screen
-- [ ] **Run 80's level 7, the other channels** (moved here from run 80, user 2026-12-14; the driver assumes they behave as C1) (the owner moves the probe to C2, C3, C4):
-      `survey.py HOST level7 --probe-on C2`, and so on
-- [ ] Run 80's logs (moved here, 2026-12-14): clean them (address, serial number), show the owner, keep what the fake scope and the
-      document need in `tests/data/scopes/` with a line in the README there; bring
-      [SDS1104X-E-remote-test-plan.md](SDS1104X-E-remote-test-plan.md) in line (the survey
-      needs the owner only for level 7 and the screen's confirmation of the delay's sign)
-- [ ] Settings, triggered captures (delay sign), the window, `--autoset`, four channels (the
-      SDS1104X-E has four; this includes "CH3 and CH4 on a real scope", moved here from run 86,
-      user 2026-12-13), a stretch of continuous captures over the internet's delay (timeouts)
-- [ ] Each session's log into the fake's data; the driver and its tests follow what the
-      scope does, never the manual
-- [ ] Done when it passes a live check of everything the window does on a Siglent
-
 #### Run 84: `scpi.rs` and the command table
 **Redefine this run's exact scope from the outcome of run 80 before starting it** (user, 2026-12-13).
-Only when run 83 is done.
+Run 83 is done (shortened, DONE.md).
 - [ ] `scpi.rs` marked legacy; its scope-facing recovery and quirks deleted (the drivers went in
       run 81); what the generators, the OWNO-to-OWNO driver and the mock
       scope need of it goes into the instrument layer where it belongs, not bundled with
