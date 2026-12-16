@@ -37,7 +37,7 @@ impl OscApp {
     }
 
     /// The reference compared with, and how far each channel on screen is from it.
-    pub(super) fn differences(&self) -> Option<(&Reference, [Option<analysis::Difference>; 2])> {
+    pub(super) fn differences(&self) -> Option<(&Reference, [Option<analysis::Difference>; MAX_CHANNELS])> {
         let r = self.references.iter().find(|r| Some(r.colour) == self.compare)?;
         let f = self.frame.as_ref()?;
         let (from, to) = self.span();

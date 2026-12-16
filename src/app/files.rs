@@ -47,7 +47,6 @@ const LAYOUT: &[&str] = &[
     "spectrogram_view",
     "spectrogram_style",
     "spectrogram_colours",
-    "fft_quality_at",
     "text_at",
 ];
 
@@ -279,11 +278,13 @@ mod tests {
             "settings",
             "delay",
             "math",
+            "math_pair",
             "formula",
             "cursor_mode",
             "cursor_t",
             "cursor_v",
             "cursor_ch",
+            "xy_pair",
             "gate",
             "raster",
             "zoom_factor",
@@ -318,6 +319,7 @@ mod tests {
             "metrics",
             "statistics",
             "delay_shown",
+            "version",
             "decode_on",
             "protocol",
             "uart",
@@ -364,19 +366,22 @@ mod tests {
 
     #[test]
     fn setups_and_resets_keep_to_their_side() {
-        let mut mine = Saved { grid: 0.5, math: MathOp::Add, run_in_auto: false, ..Saved::default() };
+        let mut mine =
+            Saved { grid: 0.5, math: MathOp::Add(Default::default()), run_in_auto: false, ..Saved::default() };
         mine.settings.source = SourcePref::Demo;
         mine.settings.step_time(2);
-        let other = Saved { grid: 2.0, math: MathOp::Sub, memory_mb: 64, ..Saved::default() };
+        let other = Saved { grid: 2.0, math: MathOp::Sub(Default::default()), memory_mb: 64, ..Saved::default() };
         // An older setup file holds a layout too: it is left alone.
         let read: Saved = serde_json::from_str(&serde_json::to_string(&other).unwrap()).unwrap();
         let loaded = mine.with_setup(&read);
-        assert!(loaded.math == MathOp::Sub && loaded.grid == 0.5 && loaded.memory_mb == mine.memory_mb);
+        assert!(
+            loaded.math == MathOp::Sub(Default::default()) && loaded.grid == 0.5 && loaded.memory_mb == mine.memory_mb
+        );
         let text = other.setup_text().unwrap();
         assert!(!text.contains("\"grid\"") && !text.contains("\"memory_mb\""), "{text}");
 
         let ui = mine.with_standard_layout();
-        assert!(ui.grid == 1.0 && ui.math == MathOp::Add && !ui.run_in_auto);
+        assert!(ui.grid == 1.0 && ui.math == MathOp::Add(Default::default()) && !ui.run_in_auto);
         let setup = mine.with_standard_setup();
         assert!(setup.math == MathOp::Off && setup.grid == 0.5 && !setup.run_in_auto);
         assert_eq!(setup.settings.source, SourcePref::Demo);
@@ -393,12 +398,12 @@ mod tests {
         (app.s.grid, app.s.xy, app.show_trend) = (0.5, true, true);
         set_inspector_width(&ctx, panel, 400.0);
         let text = app.layout_text(&ctx).unwrap();
-        app.s.math = MathOp::Add;
+        app.s.math = MathOp::Add(Default::default());
         app.reset_ui(&ctx);
-        assert!(app.s.grid == 1.0 && !app.s.xy && !app.show_trend && app.s.math == MathOp::Add);
+        assert!(app.s.grid == 1.0 && !app.s.xy && !app.show_trend && app.s.math == MathOp::Add(Default::default()));
         assert!(egui::PanelState::load(&ctx, panel).is_none());
         app.apply_layout(&ctx, &text).unwrap();
-        assert!(app.s.grid == 0.5 && app.s.xy && app.show_trend && app.s.math == MathOp::Add);
+        assert!(app.s.grid == 0.5 && app.s.xy && app.show_trend && app.s.math == MathOp::Add(Default::default()));
         assert_eq!(egui::PanelState::load(&ctx, panel).unwrap().size().x, 400.0);
         assert!(app.apply_layout(&ctx, &app.s.setup_text().unwrap()).is_err());
         // Every view and tool window of the rail is one that a layout keeps.
@@ -433,9 +438,9 @@ mod one_place {
     #[test]
     fn no_setting_is_edited_from_two_files() {
         // Not controls of one setting: the measurement as a whole (each card edits its
-        // own part), and a correction that Bode's result and the channel card give and
-        // take away.
-        const ALLOWED: &[&str] = &["settings", "correction"];
+        // own part), a correction that Bode's result and the channel card give and take
+        // away, and the XY view's look, whose two files edit different parts of it.
+        const ALLOWED: &[&str] = &["settings", "correction", "xy_look"];
         let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/app");
         let mut edited: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
         for entry in std::fs::read_dir(folder).unwrap() {

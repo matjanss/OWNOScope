@@ -3,6 +3,7 @@
 //! A state machine like auto set, so the window and the bench tests drive it the same
 //! way. Pure, tested.
 
+use crate::settings::Pair;
 use std::time::Duration;
 
 use crate::acquisition::Frame;
@@ -53,6 +54,8 @@ pub enum Step {
 }
 
 pub struct Sweep {
+    /// What goes into the thing under test, then what comes out of it.
+    pair: Pair,
     /// The settings to restore at the end.
     pub original: Settings,
     /// The settings captures must be taken with right now.
@@ -89,22 +92,23 @@ fn timebase(hz: f64, limits: &Limits) -> f64 {
 }
 
 /// Whether CH2 holds more of this frequency than it would with nothing connected.
-fn heard(t: &Tone, s: &Settings) -> bool {
-    let (input, output) = (t.input / s.ch[0].scale(), t.output / s.ch[1].scale());
+fn heard(t: &Tone, s: &Settings, pair: Pair) -> bool {
+    let (input, output) = (t.input / s.ch[pair.a()].scale(), t.output / s.ch[pair.b()].scale());
     output > SILENT_VOLTS.max(input * CROSSTALK_AT.0 * t.hz / CROSSTALK_AT.1)
 }
 
-/// The settings a sweep starts from: CH1 and CH2 alone, AC coupled around the middle of
-/// the screen, triggered on CH1 at 0 V without waiting for it.
-fn prepared(current: Settings) -> Settings {
+/// The settings a sweep starts from: the two channels alone, AC coupled around the middle
+/// of the screen, triggered on the input at 0 V without waiting for it.
+fn prepared(current: Settings, pair: Pair) -> Settings {
     let mut s = current;
     s.running = true;
     s.average = 1;
     s.acquire = Acquire::Sample;
     s.hpos = 0.5;
     // Others would only take time, and a sweep waits for captures with exactly these.
-    s.ch.iter_mut().skip(2).for_each(|ch| ch.on = false);
-    for ch in &mut s.ch[..2] {
+    s.ch.iter_mut().for_each(|ch| ch.on = false);
+    for c in pair.both() {
+        let ch = &mut s.ch[c];
         ch.on = true;
         ch.coupling = Coupling::AC;
         ch.offset_div = 0.0;
@@ -113,7 +117,7 @@ fn prepared(current: Settings) -> Settings {
         ch.volts_per_div = s.limits.volts_at_least(1.0);
     }
     s.trigger.kind = TrigKind::Edge;
-    s.trigger.source = 0;
+    s.trigger.source = pair.a();
     s.trigger.slope = Slope::Rising;
     s.trigger.mode = TrigMode::Auto;
     s.trigger.level = 0.0;
@@ -125,11 +129,12 @@ fn prepared(current: Settings) -> Settings {
 impl Sweep {
     /// Start a sweep; `now` is any steadily increasing clock. The first step is to
     /// generate the first frequency.
-    pub fn start(current: Settings, frequencies: Vec<f64>, now: Duration) -> (Sweep, Step) {
+    pub fn start(current: Settings, pair: Pair, frequencies: Vec<f64>, now: Duration) -> (Sweep, Step) {
         let frequencies: Vec<f64> = frequencies.into_iter().filter(|f| (LOWEST_HZ..=HIGHEST_HZ).contains(f)).collect();
         let sweep = Sweep {
+            pair,
             original: current,
-            wanted: prepared(current),
+            wanted: prepared(current, pair),
             index: 0,
             sending: None,
             coarse: false,
@@ -235,7 +240,8 @@ impl Sweep {
         if self.index >= self.frequencies.len() && !self.points.is_empty() && !self.heard {
             // Noise is no response.
             self.points.clear();
-            return Step::Done("Sweep stopped: no signal on CH2 at any frequency. Is it on the output?".into());
+            let out = self.pair.b().index() + 1;
+            return Step::Done(format!("Sweep stopped: no signal on CH{out} at any frequency. Is it on the output?"));
         }
         self.ask()
     }
@@ -258,13 +264,14 @@ impl Sweep {
         if std::mem::take(&mut self.fresh) {
             return Step::Wait;
         }
-        let [Some(x), Some(y), ..] = &f.ch else { return Step::Wait };
+        let [a, b] = self.pair.indices();
+        let (Some(x), Some(y)) = (&f.ch[a], &f.ch[b]) else { return Step::Wait };
         let s = self.wanted;
         let range = f.range(s.t_left(), s.t_right(), x.len().min(y.len()));
         let (x, y) = (&x[range.clone()], &y[range]);
         // Ranges first: an overloaded or tiny signal is measured badly.
         let mut wanted = s;
-        for (c, d) in [x, y].into_iter().enumerate() {
+        for (c, d) in [(a, x), (b, y)] {
             let (volts, idx) = (s.limits.volts(), s.range(c));
             let (lo, hi) = d.iter().fold((f32::MAX, f32::MIN), |(a, b), &v| (a.min(v), b.max(v)));
             let divs = (hi - lo) as f64 / s.ch[c].vdiv();
@@ -288,17 +295,18 @@ impl Sweep {
         let (part, apart) = if self.coarse { COARSE } else { EXACT };
         let tone = bode::tone(x, y, f.dt, (!self.coarse).then_some(hz))
             .filter(|t| (t.hz - hz).abs() < (part * hz + apart).max(1.0 / (x.len() as f64 * f.dt)))
-            .filter(|t| t.input >= crate::analysis::min_swing(&s, 0) / 2.0);
+            .filter(|t| t.input >= crate::analysis::min_swing(&s, a) / 2.0);
         let Some(tone) = tone else {
             self.misses += 1;
-            return if self.misses >= MISSES { self.skip("CH1 does not show this frequency") } else { Step::Wait };
+            let why = format!("CH{} does not show this frequency", a + 1);
+            return if self.misses >= MISSES { self.skip(&why) } else { Step::Wait };
         };
         self.tones.push(tone);
         if self.tones.len() < CAPTURES {
             return Step::Wait;
         }
         let Some(mean) = bode::mean_tone(&self.tones) else { return self.skip("no reading") };
-        self.heard |= heard(&mean, &s);
+        self.heard |= heard(&mean, &s, self.pair);
         bode::insert(&mut self.points, mean.point());
         self.next()
     }
@@ -307,6 +315,7 @@ impl Sweep {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::settings::Chan;
     use crate::testutil::frame;
     use std::f64::consts::TAU;
 
@@ -328,7 +337,7 @@ mod tests {
 
     /// Run a sweep against that filter.
     fn run(frequencies: Vec<f64>, amplitude: f64, corner: f64) -> Sweep {
-        let (mut sweep, mut step) = Sweep::start(Settings::default(), frequencies, Duration::ZERO);
+        let (mut sweep, mut step) = Sweep::start(Settings::default(), Pair::default(), frequencies, Duration::ZERO);
         let (mut now, mut hz) = (Duration::ZERO, 0.0);
         for _ in 0..2000 {
             step = match step {
@@ -369,7 +378,7 @@ mod tests {
     #[test]
     fn frequencies_that_do_not_show_are_left_out() {
         // The generator claims 2 kHz while the signal stays at 1 kHz.
-        let (mut sweep, _) = Sweep::start(Settings::default(), vec![2000.0], Duration::ZERO);
+        let (mut sweep, _) = Sweep::start(Settings::default(), Pair::default(), vec![2000.0], Duration::ZERO);
         let mut now = Duration::ZERO;
         sweep.generated(2000.0, now);
         for _ in 0..200 {
@@ -384,7 +393,7 @@ mod tests {
 
     #[test]
     fn a_synchronised_sweep_takes_only_captures_the_sync_started() {
-        let (mut sweep, _) = Sweep::start(Settings::default(), vec![1000.0], Duration::ZERO);
+        let (mut sweep, _) = Sweep::start(Settings::default(), Pair::default(), vec![1000.0], Duration::ZERO);
         sweep.use_sync();
         sweep.settle = 0.5;
         let Step::Apply(s) = sweep.generated(1000.0, Duration::ZERO) else { panic!("no settings") };
@@ -413,7 +422,7 @@ mod tests {
 
     /// Sweep with `change` made to every capture; the text it ends with.
     fn run_with(frequencies: Vec<f64>, change: impl Fn(&Settings, &mut Frame)) -> (Sweep, String) {
-        let (mut sweep, mut step) = Sweep::start(Settings::default(), frequencies, Duration::ZERO);
+        let (mut sweep, mut step) = Sweep::start(Settings::default(), Pair::default(), frequencies, Duration::ZERO);
         let (mut now, mut hz) = (Duration::ZERO, 0.0);
         for _ in 0..4000 {
             step = match step {
@@ -467,7 +476,11 @@ mod tests {
     fn a_sweep_takes_ch1_and_ch2_alone() {
         let mut s = Settings::default();
         s.ch.iter_mut().for_each(|ch| ch.on = true);
-        assert_eq!(prepared(s).ch.map(|ch| ch.on), [true, true, false, false]);
+        assert_eq!(prepared(s, Pair::default()).ch.map(|ch| ch.on), [true, true, false, false]);
+        let high = Pair::new(Chan::of(3), Chan::of(2));
+        let p = prepared(s, high);
+        assert_eq!(p.ch.map(|ch| ch.on), [false, false, true, true]);
+        assert_eq!(p.trigger.source, Chan::of(3));
     }
 
     #[test]
@@ -478,7 +491,7 @@ mod tests {
             assert!(HDIVS * tdiv * hz >= PERIODS * 0.99 || tdiv >= SLOWEST * 0.99, "{hz}");
             assert!(screen * hz < 14.0, "{hz}: {}", screen * hz);
         }
-        let (_, step) = Sweep::start(Settings::default(), vec![1.0], Duration::ZERO);
+        let (_, step) = Sweep::start(Settings::default(), Pair::default(), vec![1.0], Duration::ZERO);
         assert!(matches!(step, Step::Done(t) if t.starts_with("Nothing to sweep")));
     }
 }

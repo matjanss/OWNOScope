@@ -6,6 +6,7 @@
 //! 3. Timebases from fast to slow until two periods fit on the screen. Going in that
 //!    direction means a fast signal is never mistaken for a slow (aliased) one.
 
+use crate::settings::Chan;
 use crate::settings::MAX_CHANNELS;
 use std::time::Duration;
 
@@ -89,7 +90,7 @@ impl AutoSet {
         if !s.ch[s.trigger.source].on
             && let Some(on) = s.ch.iter().position(|c| c.on)
         {
-            s.trigger.source = on;
+            s.trigger.source = Chan::of(on);
         }
         let mut auto = AutoSet {
             phase: Phase::Coarse,
@@ -187,7 +188,7 @@ impl AutoSet {
                 if self.swing[src].is_none()
                     && let Some(with) = self.swing.iter().position(Option::is_some)
                 {
-                    self.wanted.trigger.source = with;
+                    self.wanted.trigger.source = Chan::of(with);
                 }
                 let m = self.swing[self.wanted.trigger.source].unwrap_or_default();
                 self.wanted.trigger.level = (m.states.0 + m.states.1) / 2.0;
@@ -217,8 +218,8 @@ impl AutoSet {
                 let src = s.trigger.source;
                 let found = read[src].and_then(|m| m.freq);
                 let text = match found {
-                    Some(hz) => format!("Locked to CH{} at {}.", src + 1, crate::settings::fmt_si(hz, "Hz")),
-                    None => format!("Set up for the signal on CH{}.", src + 1),
+                    Some(hz) => format!("Locked to CH{} at {}.", src.index() + 1, crate::settings::fmt_si(hz, "Hz")),
+                    None => format!("Set up for the signal on CH{}.", src.index() + 1),
                 };
                 self.finish(text)
             }
@@ -246,7 +247,7 @@ impl AutoSet {
                 self.swing[c] = Some(ChanMeas { vmax: m.vmax, vmin: m.vmin, vpp: m.vpp, states: m.states, ..seen });
             }
             self.place(c, &m, s.range(c) + 1);
-            if self.swing[c].is_some() && s.trigger.source == c {
+            if self.swing[c].is_some() && s.trigger.source.index() == c {
                 self.wanted.trigger.level = (m.states.0 + m.states.1) / 2.0;
             }
             moved = true;
@@ -464,7 +465,7 @@ mod tests {
     fn moves_the_trigger_to_the_channel_with_a_signal() {
         let w = Wave { freq: 2_000.0, low: 0.0, high: 2.0 };
         let (s, text, _) = run([None, Some(w), None, None], Settings::default());
-        assert_eq!(s.trigger.source, 1, "{text}");
+        assert_eq!(s.trigger.source, Chan::CH2, "{text}");
         check(&s, 1, w);
     }
 
@@ -541,7 +542,7 @@ mod tests {
     #[test]
     fn crosstalk_on_an_idle_channel_is_not_a_signal() {
         let (s, text) = spikes_beside_a_square(true);
-        assert_eq!(s.trigger.source, 1, "{text}");
+        assert_eq!(s.trigger.source, Chan::CH2, "{text}");
         assert!(s.ch[0].vdiv() >= 1.0, "{} V/div", s.ch[0].vdiv());
     }
 
@@ -578,7 +579,7 @@ mod tests {
         let a = Wave { freq: 1_000.0, low: 0.0, high: 0.2 };
         let b = Wave { freq: 1_000.0, low: 0.0, high: 3.3 };
         let (s, _, _) = run([Some(a), Some(b), None, None], Settings::default());
-        assert_eq!(s.trigger.source, 0);
+        assert_eq!(s.trigger.source, Chan::CH1);
         check(&s, 0, a);
         assert!(s.ch[1].vdiv() >= 1.0);
     }
@@ -610,7 +611,7 @@ mod tests {
     fn never_triggers_on_a_channel_that_is_off() {
         let mut start = Settings::default();
         start.ch[0].on = false;
-        assert_eq!(AutoSet::start(start, Duration::ZERO).wanted.trigger.source, 1);
+        assert_eq!(AutoSet::start(start, Duration::ZERO).wanted.trigger.source, Chan::CH2);
     }
 
     #[test]

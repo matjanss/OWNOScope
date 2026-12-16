@@ -1,5 +1,5 @@
-//! Frequency response between the channels: CH1 is what goes into the thing under
-//! test, CH2 what comes out. Either from broadband captures (cross-spectrum over input
+//! Frequency response between two channels: one (CH1 unless chosen) is what goes into
+//! the thing under test, the other (CH2) what comes out. Either from broadband captures (cross-spectrum over input
 //! spectrum, with coherence) or one frequency at a time. Pure, tested.
 
 use std::collections::VecDeque;

@@ -233,7 +233,8 @@ F1, or **Help** → **Keyboard shortcuts**, shows this list.
 | ← → | Time/div: faster / slower |
 | ↑ ↓ | CH1 trace larger / smaller (volts/div) |
 | Shift ↑ ↓ | CH2 trace larger / smaller |
-| 1 2 | Switch CH1 / CH2 on or off |
+| Hold 1 to 4, ↑ ↓ | That channel's trace larger / smaller |
+| 1 2 3 4 | Switch CH1 to CH4 on or off |
 | E | Trigger edge: rising / falling |
 | H | Trigger level to half of the signal |
 | C | Cursors: off / time / level |

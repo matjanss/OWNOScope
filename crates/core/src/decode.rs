@@ -1,6 +1,7 @@
 //! Decoding captured channels: asynchronous serial (UART) here, and the other
 //! protocols in their own files.
 
+use crate::settings::{Chan, Pair};
 use serde::{Deserialize, Serialize};
 
 pub mod can;
@@ -92,21 +93,40 @@ pub enum Parity {
     Odd,
 }
 
-/// `UartSettings::channel` value for decoding both channels.
-pub const BOTH: usize = 2;
-/// `UartSettings::channel` value for a one-wire link seen from both ends: each channel
-/// gets what its end sends (`split`).
-pub const SPLIT: usize = 3;
+/// The channels a UART or K-line decoder reads.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum Wires {
+    One(Chan),
+    /// Two lines of the same format, on the decoder's pair of channels.
+    Both,
+    /// One line seen from both ends on the decoder's pair of channels: each gets what
+    /// its end sends (`split`).
+    Split,
+}
+
+impl Default for Wires {
+    fn default() -> Self {
+        Wires::One(Chan::CH1)
+    }
+}
+
+impl Wires {
+    /// The channels to decode, `pair` being those of the two lines or of the two ends
+    /// of one.
+    pub fn channels(self, pair: Pair) -> Vec<usize> {
+        match self {
+            Wires::One(c) => vec![c.index()],
+            Wires::Both | Wires::Split => pair.indices().to_vec(),
+        }
+    }
+}
 
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct UartSettings {
-    /// Versions before I2C and SPI kept the decoder's switch here.
-    #[serde(skip_serializing)]
-    pub on: bool,
-    /// 0 or 1 for one channel, `BOTH` for two lines of the same format, `SPLIT` for
-    /// one line between two channels.
-    pub channel: usize,
+    pub channel: Wires,
+    /// The channels of two lines, or of the two ends of one.
+    pub pair: Pair,
     /// Bits per second; 0 finds the rate from the shortest pulse.
     pub baud: u32,
     pub data_bits: u8,
@@ -122,8 +142,8 @@ pub struct UartSettings {
 impl Default for UartSettings {
     fn default() -> Self {
         UartSettings {
-            on: false,
-            channel: 0,
+            channel: Wires::default(),
+            pair: Pair::default(),
             baud: 0,
             data_bits: 8,
             parity: Parity::None,
@@ -151,13 +171,8 @@ impl UartSettings {
     }
 
     /// The channels to decode.
-    pub fn channels(&self) -> &'static [usize] {
-        match self.channel {
-            0 => &[0],
-            1 => &[1],
-            // Two lines, or the two ends of one.
-            _ => &[0, 1],
-        }
+    pub fn channels(&self) -> Vec<usize> {
+        self.channel.channels(self.pair)
     }
 }
 
@@ -525,10 +540,13 @@ mod tests {
     }
 
     #[test]
-    fn an_old_setup_keeps_its_format() {
-        let s: UartSettings = serde_json::from_str(r#"{"on": true, "channel": 1, "data_bits": 7}"#).unwrap();
-        assert_eq!((s.channels(), s.data_bits, s.stop_bits, s.msb_first), (&[1usize][..], 7, 1, false));
-        assert_eq!(UartSettings { channel: BOTH, ..s }.channels(), [0, 1]);
+    fn each_choice_names_its_channels() {
+        let s = UartSettings { channel: Wires::One(Chan::CH2), ..Default::default() };
+        assert_eq!(s.channels(), [1]);
+        assert_eq!(Wires::One(Chan::of(3)).channels(s.pair), [3]);
+        let pair = Pair::new(Chan::of(2), Chan::of(0));
+        assert_eq!(UartSettings { channel: Wires::Split, pair, ..s }.channels(), [2, 0]);
+        assert_eq!(UartSettings { channel: Wires::Both, ..s }.channels(), [0, 1]);
     }
 
     #[test]

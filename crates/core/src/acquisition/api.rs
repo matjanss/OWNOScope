@@ -8,6 +8,7 @@
 //! - The stores are read through `Store::read`; only the capture thread and the
 //!   commands write them.
 
+use crate::settings::Chan;
 use crate::settings::MAX_CHANNELS;
 use ownoscope_instruments::lock::Locked;
 use std::collections::VecDeque;
@@ -143,7 +144,7 @@ impl TriggerChange {
         use TriggerChange as T;
         match self {
             T::Kind(v) => t.kind = v,
-            T::Source(v) => t.source = v,
+            T::Source(v) => t.source = Chan::of(v),
             T::Slope(v) => t.slope = v,
             T::Mode(v) => t.mode = v,
             T::Level(v) => t.level = v,
@@ -256,7 +257,7 @@ pub fn diff(a: &Settings, b: &Settings) -> Vec<Command> {
         use TriggerChange as T;
         let trig = |differs: bool, change: TriggerChange| put(differs, Change::Trigger(change));
         trig(x.kind != kind, T::Kind(kind));
-        trig(x.source != source, T::Source(source));
+        trig(x.source != source, T::Source(source.index()));
         trig(x.slope != slope, T::Slope(slope));
         trig(x.mode != mode, T::Mode(mode));
         trig(differ(x.level, level), T::Level(level));
@@ -1038,7 +1039,7 @@ mod tests {
         let t = &mut s.trigger;
         *t = TriggerSettings {
             kind: if t.kind == TrigKind::Edge { TrigKind::Pulse } else { TrigKind::Edge },
-            source: 1 - t.source,
+            source: t.source.partner(),
             slope: t.slope.other(),
             mode: if t.mode == TrigMode::Normal { TrigMode::Single } else { TrigMode::Normal },
             level: t.level + 1.0,

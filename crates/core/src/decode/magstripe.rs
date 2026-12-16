@@ -4,12 +4,14 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::settings::Chan;
+
 use super::events::Event;
 
 #[derive(Clone, Copy, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct MagSettings {
-    pub channel: usize,
+    pub channel: Chan,
     /// The signal is a read head's: a flux change is a peak, not an edge.
     pub head: bool,
 }

@@ -15,7 +15,7 @@ is" or "Trigger on an edge whose time is", then the comparison and the time):
 
 | Setting | Meaning |
 | --- | --- |
-| Source | Which signal is watched: CH1, CH2 or [Ext/Multi](#external) (a channel that is off is greyed); for both at once see [Alternate](#alternate) |
+| Source | Which signal is watched: a channel (CH1, CH2, and CH3, CH4 where the scope has them) or [Ext/Multi](#external) (a channel that is off is greyed); for both at once see [Alternate](#alternate) |
 | Mode | **Auto**, **Normal** or **Single**, see below |
 | Type | What to look for: Edge, Pulse, Slope or Video |
 | Level | The voltage the signal has to cross. Drag the orange marker right of the screen (it moves in tenths of a division), or press H for half way between the signal's two levels (a spike does not move it). The button beside the level steps through 50 %, 0 % and −50 % of the signal's swing from its middle (0 % is the middle, ±100 % its two levels), press after press; a level set by hand starts it again at 50 %. Ctrl (⌘) PgUp / PgDn move the level a tenth of a division, Ctrl (⌘) 1 / 2 pick the source. Up to five divisions from the centre |
@@ -147,7 +147,7 @@ The tab says how many it looked at and kept.
 | Runt | a pulse crosses one level and comes back without reaching the other |
 | Window | the signal leaves, or enters, the band between two levels |
 | Timeout | there is no edge, or no change from high or from low, for longer than a time |
-| Pattern | CH1 and CH2 come to be high or low as asked, for any time, longer or shorter |
+| Pattern | the channels come to be high or low as asked (CH1 to CH4, as far as the scope has them), for any time, longer or shorter |
 | Zone | the trace passes through the solid areas you drew and stays clear of the crossed ones |
 | Protocol | the [decoder](decoding.md) reads a byte, an I2C address or a CAN or LIN identifier of that value |
 

@@ -172,53 +172,55 @@ pub struct MathTrace {
 
 pub fn math_trace(op: MathOp, f: &Frame) -> Option<MathTrace> {
     let s = &f.settings;
-    let [a, b, ..] = &f.ch;
+    let pair = op.pair().unwrap_or_default();
+    let [x, y] = pair.indices();
+    let (a, b) = (&f.ch[x], &f.ch[y]);
     let both = |g: &dyn Fn(f32, f32) -> f32| -> Option<Vec<f32>> {
         Some(a.as_ref()?.iter().zip(b.as_ref()?).map(|(&x, &y)| g(x, y)).collect())
     };
-    let [na, nb] = [min_swing(s, 0), min_swing(s, 1)];
+    let [na, nb] = [min_swing(s, x), min_swing(s, y)];
     let largest =
         |d: &Option<Vec<f32>>| d.iter().flatten().filter(|v| v.is_finite()).fold(0.0f32, |m, v| m.max(v.abs())) as f64;
-    let [ua, ub] = [s.ch[0].unit(), s.ch[1].unit()];
+    let [ua, ub] = [s.ch[x].unit(), s.ch[y].unit()];
     // A sum of volts and amps is only a number.
     let sum = if ua == ub { ua } else { "" };
     let (data, per_div, unit) = match op {
         MathOp::Off => return None,
-        MathOp::Add => (both(&|x, y| x + y)?, s.ch[0].vdiv(), sum),
-        MathOp::Sub => (both(&|x, y| x - y)?, s.ch[0].vdiv(), sum),
-        MathOp::Mul => {
+        MathOp::Add(_) => (both(&|x, y| x + y)?, s.ch[x].vdiv(), sum),
+        MathOp::Sub(_) => (both(&|x, y| x - y)?, s.ch[x].vdiv(), sum),
+        MathOp::Mul(_) => {
             let unit = match (ua, ub) {
                 ("V", "V") => "V²",
                 ("A", "A") => "A²",
                 _ => "W",
             };
-            (both(&|x, y| x * y)?, s.ch[0].vdiv() * s.ch[1].vdiv(), unit)
+            (both(&|x, y| x * y)?, s.ch[x].vdiv() * s.ch[y].vdiv(), unit)
         }
-        MathOp::Div => {
+        MathOp::Div(_) => {
             // Within a few ADC counts of zero the quotient is only noise.
-            let zero = (3.0 * s.ch[1].vdiv() / COUNTS_PER_DIV) as f32;
+            let zero = (3.0 * s.ch[y].vdiv() / COUNTS_PER_DIV) as f32;
             // Volts by amps is a resistance, with a scale to match the channels.
             let (per_div, unit) = match (ua, ub) {
-                ("V", "A") => (s.ch[0].vdiv() / s.ch[1].vdiv(), "Ω"),
-                ("A", "V") => (s.ch[0].vdiv() / s.ch[1].vdiv(), "S"),
+                ("V", "A") => (s.ch[x].vdiv() / s.ch[y].vdiv(), "Ω"),
+                ("A", "V") => (s.ch[x].vdiv() / s.ch[y].vdiv(), "S"),
                 _ => (1.0, ""),
             };
             (both(&|x, y| if y.abs() <= zero { f32::NAN } else { x / y })?, per_div, unit)
         }
-        MathOp::Inv1 => (a.as_ref()?.iter().map(|x| -x).collect(), s.ch[0].vdiv(), ua),
-        MathOp::Inv2 => (b.as_ref()?.iter().map(|x| -x).collect(), s.ch[1].vdiv(), ub),
+        MathOp::Inv1(_) => (a.as_ref()?.iter().map(|x| -x).collect(), s.ch[x].vdiv(), ua),
+        MathOp::Inv2(_) => (b.as_ref()?.iter().map(|x| -x).collect(), s.ch[y].vdiv(), ub),
         MathOp::Formula(formula) => return formula_trace(&formula, f),
     };
     // How much the noise of the sources can move the result.
     let min_swing = match op {
-        MathOp::Add | MathOp::Sub => na.max(nb),
-        MathOp::Mul => na * largest(b) + nb * largest(a),
-        MathOp::Div => {
+        MathOp::Add(_) | MathOp::Sub(_) => na.max(nb),
+        MathOp::Mul(_) => na * largest(b) + nb * largest(a),
+        MathOp::Div(_) => {
             let quotient = data.iter().filter(|v| v.is_finite()).fold(0.0f32, |m, v| m.max(v.abs())) as f64;
             (na + nb * quotient.min(largest(a) / nb)) / largest(b).max(nb)
         }
-        MathOp::Inv2 => nb,
-        MathOp::Inv1 | MathOp::Off | MathOp::Formula(_) => na,
+        MathOp::Inv2(_) => nb,
+        MathOp::Inv1(_) | MathOp::Off | MathOp::Formula(_) => na,
     };
     Some(MathTrace { data, per_div, unit, min_swing })
 }
@@ -230,9 +232,9 @@ fn formula_trace(formula: &Formula, f: &Frame) -> Option<MathTrace> {
     let s = &f.settings;
     let e = formula::parse(formula.text()).ok()?;
     let input = formula::Inputs {
-        ch: [f.ch[0].as_deref(), f.ch[1].as_deref()],
-        units: [s.ch[0].unit(), s.ch[1].unit()],
-        min_swing: [min_swing(s, 0), min_swing(s, 1)],
+        ch: std::array::from_fn(|c| f.ch[c].as_deref()),
+        units: std::array::from_fn(|c| s.ch[c].unit()),
+        min_swing: std::array::from_fn(|c| min_swing(s, c)),
         t0: f.t0,
         dt: f.dt,
     };
@@ -242,7 +244,7 @@ fn formula_trace(formula: &Formula, f: &Frame) -> Option<MathTrace> {
     let per_div = if formula.per_div > 0.0 { formula.per_div } else { round_up(largest / FITTED_DIVS) };
     // A result only counts as a signal while a channel it comes from carries one.
     let used = formula.sources();
-    let signal = (0..2).any(|c| {
+    let signal = (0..MAX_CHANNELS).any(|c| {
         used[c]
             && f.ch[c].as_ref().is_some_and(|d| {
                 let (lo, hi) = d.iter().fold((f32::MAX, f32::MIN), |(a, b), &v| (a.min(v), b.max(v)));
@@ -250,7 +252,7 @@ fn formula_trace(formula: &Formula, f: &Frame) -> Option<MathTrace> {
             })
     });
     let (low, high) = finite().fold((f32::MAX, f32::MIN), |(a, b), v| (a.min(v), b.max(v)));
-    let min_swing = match (wave.logic, signal || used == [false; 2]) {
+    let min_swing = match (wave.logic, signal || used == [false; MAX_CHANNELS]) {
         (_, false) => f64::INFINITY,
         (true, true) => 0.5,
         (false, true) => ((high - low) as f64 * 0.05).max(per_div * 1e-3),
@@ -351,7 +353,7 @@ mod tests {
         assert!(a.delay_is_valid(&ds));
         // 1 V/div around the centre only reaches +5.08 V.
         let over = frame(s, [Some(square(5000, 500, 0, 0.0, 5.08)), Some(square(5000, 500, 100, 0.0, 3.0))]);
-        let a = analyze(&over, 0.0, 1.0, &ds, MathOp::Add);
+        let a = analyze(&over, 0.0, 1.0, &ds, MathOp::Add(Default::default()));
         assert_eq!(a.clipped, [true, false, false, false]);
         assert!(a.delay.is_some() && !a.delay_is_valid(&ds));
         assert!(a.math_clipped);
@@ -360,7 +362,7 @@ mod tests {
     #[test]
     fn division_leaves_a_gap_at_zero() {
         let f = frame(Settings::default(), [Some(vec![1.0, 1.0]), Some(vec![0.0, 2.0])]);
-        let m = math_trace(MathOp::Div, &f).unwrap();
+        let m = math_trace(MathOp::Div(Default::default()), &f).unwrap();
         assert!(m.data[0].is_nan());
         assert_eq!(m.data[1], 0.5);
     }
@@ -371,12 +373,12 @@ mod tests {
         let f = frame(s, [Some(square(5000, 500, 0, 0.0, 3.0)), Some(square(5000, 500, 0, 0.0, 1.0))]);
         let read = |op| analyze(&f, 0.0, 1.0, &DelaySettings::default(), op).math;
         assert!(read(MathOp::Off).is_none());
-        let m = read(MathOp::Sub).unwrap();
+        let m = read(MathOp::Sub(Default::default())).unwrap();
         assert_eq!((m.vmax, m.vmin), (2.0, 0.0));
         assert!((m.freq.unwrap() - 2000.0).abs() < 1.0);
-        assert_eq!(read(MathOp::Mul).unwrap().vmax, 3.0);
+        assert_eq!(read(MathOp::Mul(Default::default())).unwrap().vmax, 3.0);
         // Division has gaps where CH2 is zero: levels only.
-        let q = read(MathOp::Div).unwrap();
+        let q = read(MathOp::Div(Default::default())).unwrap();
         assert_eq!((q.vmax, q.mean), (3.0, 3.0));
         assert!(q.freq.is_none());
     }
@@ -386,7 +388,13 @@ mod tests {
         let s = Settings::default();
         let noise = |k: usize| (0..5000).map(|i| 2.0 + ((i * k) % 4) as f32 * 0.04).collect::<Vec<f32>>();
         let f = frame(s, [Some(noise(7919)), Some(noise(104729))]);
-        for op in [MathOp::Add, MathOp::Sub, MathOp::Mul, MathOp::Div, MathOp::Inv1] {
+        for op in [
+            MathOp::Add(Default::default()),
+            MathOp::Sub(Default::default()),
+            MathOp::Mul(Default::default()),
+            MathOp::Div(Default::default()),
+            MathOp::Inv1(Default::default()),
+        ] {
             let m = analyze(&f, 0.0, 1.0, &DelaySettings::default(), op).math.unwrap();
             assert!(m.freq.is_none() && m.rise.is_none(), "{op:?}: {m:?}");
         }
@@ -416,8 +424,8 @@ mod tests {
     #[test]
     fn math_needs_both_channels() {
         let f = frame(Settings::default(), [Some(vec![1.0]), None]);
-        assert!(math_trace(MathOp::Add, &f).is_none());
-        assert_eq!(math_trace(MathOp::Inv1, &f).unwrap().data, vec![-1.0]);
+        assert!(math_trace(MathOp::Add(Default::default()), &f).is_none());
+        assert_eq!(math_trace(MathOp::Inv1(Default::default()), &f).unwrap().data, vec![-1.0]);
     }
 
     #[test]
@@ -443,14 +451,14 @@ mod tests {
             (s.ch[0].current, s.ch[1].current) = (current[0], current[1]);
             math_trace(op, &frame(s, [Some(vec![1.0]), Some(vec![2.0])])).unwrap().unit
         };
-        assert_eq!(unit([false, true, false, false], MathOp::Mul), "W");
-        assert_eq!(unit([true, true, false, false], MathOp::Mul), "A²");
-        assert_eq!(unit([false, true, false, false], MathOp::Div), "Ω");
-        assert_eq!(unit([true, false, false, false], MathOp::Div), "S");
-        assert_eq!(unit([true, true, false, false], MathOp::Div), "");
-        assert_eq!(unit([true, true, false, false], MathOp::Sub), "A");
-        assert_eq!(unit([false, true, false, false], MathOp::Add), "");
-        assert_eq!(unit([false, true, false, false], MathOp::Inv2), "A");
+        assert_eq!(unit([false, true, false, false], MathOp::Mul(Default::default())), "W");
+        assert_eq!(unit([true, true, false, false], MathOp::Mul(Default::default())), "A²");
+        assert_eq!(unit([false, true, false, false], MathOp::Div(Default::default())), "Ω");
+        assert_eq!(unit([true, false, false, false], MathOp::Div(Default::default())), "S");
+        assert_eq!(unit([true, true, false, false], MathOp::Div(Default::default())), "");
+        assert_eq!(unit([true, true, false, false], MathOp::Sub(Default::default())), "A");
+        assert_eq!(unit([false, true, false, false], MathOp::Add(Default::default())), "");
+        assert_eq!(unit([false, true, false, false], MathOp::Inv2(Default::default())), "A");
     }
 
     #[test]

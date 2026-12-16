@@ -378,7 +378,7 @@ impl Instrument {
         let envelope = Envelope::around(&f, c, s.t_left(), s.t_right(), time * s.tdiv(), level * s.ch[c].vdiv())
             .ok_or_else(|| format!("CH{} has nothing on screen to make a mask from", c + 1))?;
         let mut mask = self.core.mask().read().mask.clone();
-        mask.envelopes.retain(|e| e.channel != c);
+        mask.envelopes.retain(|e| e.channel.index() != c);
         mask.envelopes.push(envelope);
         self.core.send(api::MaskCommand::Set(mask));
         Ok(())
@@ -500,11 +500,11 @@ impl Instrument {
             "sample_rate_hz": s.sample_rate(),
             "trigger_position": s.hpos,
             "trigger": {
-                "source": if t.external { json!("external") } else { json!(t.source + 1) },
+                "source": if t.external { json!("external") } else { json!(t.source.index() + 1) },
                 "alternate": t.alternate.then(|| {
                     let o = t.second;
                     json!({
-                        "channel": 2 - t.source,
+                        "channel": s.alternate_source() + 1,
                         "type": format!("{:?}", o.kind),
                         "slope": format!("{:?}", o.slope),
                         "level": o.level,
@@ -577,7 +577,7 @@ impl Instrument {
             number: f.seq,
             sample_rate: 1.0 / f.dt,
             trigger_at: -f.t0 / f.dt,
-            triggered: (0..channels.len()).map(|c| f.triggered && (any || t.source == c)).collect(),
+            triggered: (0..channels.len()).map(|c| f.triggered && (any || t.source.index() == c)).collect(),
             channels,
         })
     }
@@ -778,7 +778,7 @@ impl Instrument {
             }
             (["TRIG", "SOUR"], true) => match s.trigger.external {
                 true => text("EXT"),
-                false => text(&format!("CH{}", s.trigger.source + 1)),
+                false => text(&format!("CH{}", s.trigger.source.index() + 1)),
             },
             (["TRIG", "SOUR"], false) => {
                 let name = arg()?;

@@ -15,6 +15,9 @@ this tells you whether the data is wrong or the signal.
 - [One-wire links read from both ends](#one-wire-links-read-from-both-ends)
 - [Saving the results](#saving-the-results)
 
+Where a decoder reads two lines, each has its own choice of channel, so on a scope with
+four channels any two can be used. Giving one line the other's channel swaps the two.
+
 ## Using the decoder
 
 ![An I2C transfer read by the decoder: clock on CH1, data on CH2, with start, address, bytes, acknowledges, stop and the logic trace](../images/decoding.png)
@@ -62,7 +65,8 @@ Plain asynchronous serial, as on a microcontroller's serial port or RS-232.
 
 | Setting | Choices |
 | --- | --- |
-| Channel | CH1, CH2, **Both** (two lines in the same format, such as send and receive) or [**One wire**](#one-wire-links-read-from-both-ends) |
+| Channel | One channel, **Both** (two lines in the same format, such as send and receive) or [**One wire**](#one-wire-links-read-from-both-ends) |
+| First and second line, or end | The two channels of **Both** and **One wire** |
 | Baud rate | Automatic or a fixed rate |
 | Data bits | 5 to 9 |
 | Parity | None, even, odd |
@@ -97,8 +101,8 @@ out. With **Both** or **One wire**, each side is read by itself.
 
 ![An I2C write to address 50: 00, A5, FF.](../images/decode-i2c-bus.png)
 
-A two-wire bus for sensors and small chips. Put the clock (**SCL**) on one channel; data
-(**SDA**) is on the other. The decoder shows start, repeated start and stop, the 7-bit
+A two-wire bus for sensors and small chips. Choose the channel of the clock (**SCL**) and
+of the data (**SDA**). The decoder shows start, repeated start and stop, the 7-bit
 address with read or write, data bytes, and whether each was acknowledged. A "nak" at
 the address means nothing answered at that address.
 
@@ -113,7 +117,7 @@ is no chip select and no second data line.
 
 | Setting | Meaning |
 | --- | --- |
-| Clock | Which channel carries it; data is on the other |
+| Clock, data | Which channels carry them |
 | Read on | Rising suits SPI modes 0 and 3, falling modes 1 and 2 |
 | Bit order | MSB first (usual) or LSB first |
 | Word length | 4 to 32 bits |
@@ -219,8 +223,7 @@ head on this scope.
 
 ## Quadrature encoder
 
-The two lines of a rotary or linear encoder. Choose the channel of **Line A**; B is on
-the other. Every edge of either line is one count, four to a period, and going forward
+The two lines of a rotary or linear encoder. Choose the channels of **Line A** and **Line B**. Every edge of either line is one count, four to a period, and going forward
 means that A changes before B. A box covers each stretch in one direction, with its
 counts and its speed in counts a second. The status line gives the count of what is on
 screen (forward less back), the last direction and speed and, with **Pulses per turn**
@@ -230,7 +233,7 @@ choose a faster timebase.
 
 ## PS/2
 
-A keyboard or mouse and its computer. Choose the **Clock** channel; data is on the other.
+A keyboard or mouse and its computer. Choose the **Clock** and **Data** channels.
 Each byte is shown with its parity checked. Bytes from the device are named as keys of
 scan code set 2 ("A down", "Up up") and as the usual answers; bytes from the computer
 (it first holds the clock low) are marked **host** and named as commands. A mouse's
@@ -256,10 +259,10 @@ can tell **who sent what**:
 
 1. Put a resistor of a few hundred ohms, or two diodes against each other, in the line
    between the two sides.
-2. Connect CH1 to one side and CH2 to the other.
+2. Connect one channel to one side and another to the other (**First end**, **Second end**).
 3. Choose **One wire** among the UART channels, or **Both ends** for K-line.
 
-The side that pulls the line low goes lower than the other. The threshold under CH1
+The side that pulls the line low goes lower than the other. The threshold under the first end’s channel
 says when the line counts as low; it must lie above the level of the side that does not
 send. Stretches that neither side holds clearly lower are counted and left out.
 

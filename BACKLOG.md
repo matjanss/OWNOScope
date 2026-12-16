@@ -146,7 +146,14 @@ so far. Tags: **SW** = software only · **USB** = needs protocol work first.
     are long enough to matter: after run 64 it takes 0.2 ms at 5,000 samples, 40 ms at 1M and
     0.4 s at 10M
 
+- [ ] Alternate trigger on any two channels (`Settings::alternating`): only the VDS1022 has
+      alternate trigger, with its two channels, so this waits for a scope with four that
+      has it (from run 86, user, 2026-12-16)
+
 ## Low priority
+- [ ] Power analysis looks for volts and amps on CH1 and CH2 only
+      (`src/app/power_window.rs`): with four channels the two need choosing; ask the user how
+      (was the rest of run 86; user, 2026-12-16: unimportant now)
 - [ ] Power-measurement limits and operating points (idea, not placed in a run; discuss
       first; from the review of dekajoule's OOS, 2026-12-07; **low priority among its
       ideas**). `crates/core/src/power.rs` has ripple, mains harmonics and real and

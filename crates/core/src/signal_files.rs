@@ -12,12 +12,13 @@ use crate::settings::{Acquire, HDIVS, Name, Settings, TDIV, VDIV, VDIVS};
 /// The most samples a channel takes from a file; the rest is left out.
 pub const MOST_SAMPLES: usize = 4_000_000;
 
-/// Up to two signals sampled together.
+/// Signals sampled together, as many as there are channels for.
+#[derive(Default)]
 pub struct Signal {
     /// Seconds from one sample to the next.
     pub dt: f64,
-    pub ch: [Option<Vec<f32>>; 2],
-    pub names: [String; 2],
+    pub ch: [Option<Vec<f32>>; MAX_CHANNELS],
+    pub names: [String; MAX_CHANNELS],
     /// Both zero lines belong in the middle, as for a sound made to be seen in XY.
     pub centred: bool,
 }
@@ -36,8 +37,16 @@ pub fn capture(signal: Signal, fallback: Settings) -> Result<Capture, String> {
     let fits = |&t: &f64| t * HDIVS >= duration * 0.999;
     s.time_per_div = TDIV.into_iter().find(fits).unwrap_or(TDIV[TDIV.len() - 1]);
     s.hpos = 0.5;
-    let both = signal.ch.iter().all(Option::is_some);
-    for c in 0..2 {
+    // The traces below each other: their places in divisions, and the height of each.
+    let present = signal.ch.iter().flatten().count();
+    let (places, height): (&[f64], f64) = match present {
+        0 | 1 => (&[0.0], 6.0),
+        2 => (&[2.0, -2.0], 3.0),
+        3 => (&[2.5, 0.0, -2.5], 2.0),
+        _ => (&[3.0, 1.0, -1.0, -3.0], 1.5),
+    };
+    let mut places = places.iter().copied();
+    for c in 0..MAX_CHANNELS {
         let cs = &mut s.ch[c];
         (cs.on, cs.probe, cs.current, cs.invert) = (signal.ch[c].is_some(), 1.0, false, false);
         cs.name = Name::new(&signal.names[c]);
@@ -47,13 +56,7 @@ pub fn capture(signal: Signal, fallback: Settings) -> Result<Capture, String> {
         if lo > hi {
             return Err("the file holds no numbers".into());
         }
-        // Three divisions of height for each of two channels, six for one.
-        let height = if both { 3.0 } else { 6.0 };
-        let place: f64 = match (both && !signal.centred, c) {
-            (false, _) => 0.0,
-            (true, 0) => 2.0,
-            (true, _) => -2.0,
-        };
+        let place = places.next().filter(|_| !signal.centred).unwrap_or(0.0);
         let middle = f64::from(hi + lo) / 2.0;
         // A swing far from 0 needs a coarser range, for its zero line to stay near the
         // screen.
@@ -62,17 +65,11 @@ pub fn capture(signal: Signal, fallback: Settings) -> Result<Capture, String> {
         cs.volts_per_div = VDIV.into_iter().find(|&v| v >= wanted).unwrap_or(VDIV[VDIV.len() - 1]);
         cs.offset_div = place - middle / cs.volts_per_div;
     }
-    for cs in s.ch.iter_mut().skip(2) {
-        cs.on = false;
-    }
     s.sanitize();
     let frame = Frame {
         dt: signal.dt,
         t0: -duration / 2.0,
-        ch: {
-            let [a, b] = signal.ch;
-            [a, b, None, None]
-        },
+        ch: signal.ch,
         hw_freq: Default::default(),
         triggered: true,
         rolling: false,
@@ -99,8 +96,8 @@ fn is_wav(data: &[u8]) -> bool {
     data.len() > 12 && &data[..4] == b"RIFF" && &data[8..12] == b"WAVE"
 }
 
-/// A sound file: whole numbers of 8 to 32 bits or floating point, the first two
-/// channels. A sample at full scale reads as 1 V.
+/// A sound file: whole numbers of 8 to 32 bits or floating point, as many of its
+/// channels as there are inputs. A sample at full scale reads as 1 V.
 fn read_wav(data: &[u8]) -> Result<Signal, String> {
     let word = |b: &[u8]| u16::from_le_bytes([b[0], b[1]]);
     let long = |b: &[u8]| u32::from_le_bytes([b[0], b[1], b[2], b[3]]);
@@ -141,13 +138,17 @@ fn read_wav(data: &[u8]) -> Result<Signal, String> {
         _ => return Err(format!("sound of kind {kind} with {bits} bits is not read; save it as plain PCM")),
     };
     let size = bits / 8;
-    let mut ch: [Option<Vec<f32>>; 2] = [None, None];
+    let mut ch: [Option<Vec<f32>>; MAX_CHANNELS] = Default::default();
     for (c, out) in ch.iter_mut().enumerate().take(channels) {
         let frames = samples.chunks_exact(size * channels).take(MOST_SAMPLES);
         *out = Some(frames.map(|f| value(&f[c * size..])).collect());
     }
-    let names = if channels > 1 { ["left".into(), "right".into()] } else { [String::new(), String::new()] };
-    Ok(Signal { dt: 1.0 / f64::from(rate), ch, names, centred: true })
+    let mut names: [String; MAX_CHANNELS] = Default::default();
+    if channels == 2 {
+        (names[0], names[1]) = ("left".into(), "right".into());
+    }
+    // A stereo sound may be made to be seen in XY; more channels are traces.
+    Ok(Signal { dt: 1.0 / f64::from(rate), ch, names, centred: channels <= 2 })
 }
 
 const PLAIN: u32 = 0x6d80_1fa9;
@@ -200,8 +201,8 @@ impl<'a> Reader<'a> {
     }
 }
 
-/// An .oszi file. The first two channels are read, analog ones before digital ones;
-/// a digital one reads as 0 and 3.3 V.
+/// An .oszi file. The first channels are read, as many as there are inputs, analog ones
+/// before digital ones; a digital one reads as 0 and 3.3 V.
 fn read_oszi(data: &[u8]) -> Result<Signal, String> {
     let mut unzipped = Vec::new();
     let data = if data.starts_with(&ZIPPED.to_le_bytes()) {
@@ -245,7 +246,7 @@ fn read_oszi(data: &[u8]) -> Result<Signal, String> {
         r.bytes(separators.checked_mul(4).ok_or("the file ends too soon")?)?;
     }
     let kept = samples.min(MOST_SAMPLES);
-    // Channels in the order of the file, as far as two are wanted.
+    // Channels in the order of the file, as far as there is room.
     let mut found: Vec<(String, Vec<f32>)> = Vec::new();
     let mut read = 0;
     let name = |i: usize| names.get(i).map_or(String::new(), |n| n.to_string());
@@ -256,7 +257,7 @@ fn read_oszi(data: &[u8]) -> Result<Signal, String> {
                 let factor = f32::from_le_bytes(r.array()?);
                 let size = samples.checked_mul(resolution).ok_or("the file ends too soon")?.div_ceil(8);
                 let packed = r.bytes(size)?;
-                if found.len() < 2 {
+                if found.len() < MAX_CHANNELS {
                     // Values lie behind each other, the lowest bits first.
                     let value = |i: usize| {
                         let bit = i * resolution;
@@ -274,7 +275,7 @@ fn read_oszi(data: &[u8]) -> Result<Signal, String> {
                 let size = samples.checked_mul(here).ok_or("the file ends too soon")?.div_ceil(8);
                 let packed = r.bytes(size)?;
                 for c in 0..here {
-                    if found.len() < 2 {
+                    if found.len() < MAX_CHANNELS {
                         let on = |i: usize| {
                             let bit = i * here + c;
                             if packed[bit / 8] >> (bit % 8) & 1 == 1 { HIGH } else { 0.0 }
@@ -290,7 +291,7 @@ fn read_oszi(data: &[u8]) -> Result<Signal, String> {
                     0xff => true,
                     _ => return Err("the file's digital data is damaged".into()),
                 };
-                let wanted = found.len() < 2;
+                let wanted = found.len() < MAX_CHANNELS;
                 let mut out = Vec::new();
                 let mut done = 0;
                 while done < samples {
@@ -326,13 +327,9 @@ fn read_oszi(data: &[u8]) -> Result<Signal, String> {
     if r.word()? != crc(&data[..covered]) {
         return Err("the file is damaged: its check sum is wrong".into());
     }
-    let mut found = found.into_iter();
-    let mut signal =
-        Signal { dt: picoseconds as f64 * 1e-12, ch: [None, None], names: Default::default(), centred: false };
-    for c in 0..2 {
-        if let Some((name, d)) = found.next() {
-            (signal.names[c], signal.ch[c]) = (name, Some(d));
-        }
+    let mut signal = Signal { dt: picoseconds as f64 * 1e-12, ..Signal::default() };
+    for (c, (name, d)) in found.into_iter().take(MAX_CHANNELS).enumerate() {
+        (signal.names[c], signal.ch[c]) = (name, Some(d));
     }
     Ok(signal)
 }
@@ -430,16 +427,16 @@ mod tests {
         let wave = |k: f32| (0..1000).map(|i| (i as f32 * k).sin() * 3.0).collect::<Vec<_>>();
         let signal = Signal {
             dt: 4e-8,
-            ch: [Some(wave(0.1)), Some(wave(0.03))],
-            names: ["D+".into(), "".into()],
+            ch: [Some(wave(0.1)), Some(wave(0.03)), Some(wave(0.2)), Some(wave(0.05))],
+            names: ["D+".into(), "".into(), "three".into(), "".into()],
             centred: false,
         };
         let file = write_oszi(&signal).unwrap();
         assert!(recognises(&file));
         let back = read(&file).unwrap();
         assert!((back.dt - 4e-8).abs() < 1e-18);
-        assert_eq!(back.names, ["D+".to_string(), "CH2".to_string()]);
-        for c in 0..2 {
+        assert_eq!(back.names, ["D+", "CH2", "three", "CH4"]);
+        for c in 0..MAX_CHANNELS {
             let (a, b) = (signal.ch[c].as_ref().unwrap(), back.ch[c].as_ref().unwrap());
             assert_eq!(a.len(), b.len());
             assert!(a.iter().zip(b).all(|(a, b)| (a - b).abs() < 2e-4));
@@ -487,13 +484,23 @@ mod tests {
 
     #[test]
     fn a_signal_is_shown_whole() {
-        let signal =
-            Signal { dt: 1e-3, ch: [Some(vec![0.0, 3.3, 0.0]), None], names: Default::default(), centred: false };
+        let wave = || Some(vec![0.0, 3.3, 0.0]);
+        let signal = Signal { dt: 1e-3, ch: [wave(), None, None, None], ..Signal::default() };
         let c = capture(signal, Settings::default()).unwrap();
         assert!(c.view.t_left() <= c.frame.t0 && c.view.t_right() >= c.frame.t0 + 3e-3);
         assert!(c.view.ch[0].on && !c.view.ch[1].on);
         assert!(c.view.ch[0].vdiv() * 6.0 >= 3.3);
-        let empty = Signal { dt: 1.0, ch: [None, None], names: Default::default(), centred: false };
+        // Four are placed one below the other.
+        let four = Signal { dt: 1e-3, ch: std::array::from_fn(|_| wave()), ..Signal::default() };
+        let offsets: Vec<f64> = capture(four, Settings::default())
+            .unwrap()
+            .view
+            .ch
+            .iter()
+            .map(|ch| (ch.offset_div + 3.3 / 2.0 / ch.volts_per_div).round())
+            .collect();
+        assert_eq!(offsets, [3.0, 1.0, -1.0, -3.0]);
+        let empty = Signal { dt: 1.0, ..Signal::default() };
         assert!(capture(empty, Settings::default()).is_err());
     }
 }

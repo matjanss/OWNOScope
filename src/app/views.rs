@@ -67,17 +67,19 @@ const COMPONENTS: usize = 20;
 
 /// The line about the phase under the XY figure, of the part of the capture between
 /// two times.
-fn xy_phase_text(f: &Frame, (from, to): (f64, f64)) -> Option<String> {
-    let (a, b) = (f.ch[0].as_ref()?, f.ch[1].as_ref()?);
+fn xy_phase_text(f: &Frame, (from, to): (f64, f64), pair: Pair) -> Option<String> {
+    let [x, y] = pair.indices();
+    let (a, b) = (f.ch[x].as_ref()?, f.ch[y].as_ref()?);
+    let (x, y) = (x + 1, y + 1);
     let r = f.range(from, to, a.len().min(b.len()));
-    let least = [analysis::min_swing(&f.settings, 0), analysis::min_swing(&f.settings, 1)];
+    let least = pair.indices().map(|c| analysis::min_swing(&f.settings, c));
     Some(match measure::xy_phase(&a[r.clone()], &b[r], f.dt, least) {
         Some(measure::XyPhase::Lag(hz, deg)) => {
             let way = if deg < 0.0 { tr("leads") } else { tr("lags") };
-            format!("At {}: CH2 {way} CH1 by {:>5.1}°", fmt_steady(hz, "Hz"), deg.abs())
+            format!("At {}: CH{y} {way} CH{x} by {:>5.1}°", fmt_steady(hz, "Hz"), deg.abs())
         }
         Some(measure::XyPhase::Frequencies(a, b)) => {
-            format!("No phase: CH1 {}, CH2 {}", fmt_steady(a, "Hz"), fmt_steady(b, "Hz"))
+            format!("No phase: CH{x} {}, CH{y} {}", fmt_steady(a, "Hz"), fmt_steady(b, "Hz"))
         }
         None => tr("No phase: needs a signal on both and 3 periods on screen").into(),
     })
@@ -514,15 +516,19 @@ impl OscApp {
     /// What the popup of the XY view holds.
     pub(super) fn xy_rows(&mut self, ui: &mut Ui) {
         let pal = self.ui_pal();
-        let words = [tr("Traces"), tr("Grid"), tr("Colours")];
+        let words = [tr("Across"), tr("Up"), tr("Traces"), tr("Grid"), tr("Colours")];
         let column = ui_kit::column(ui, &words);
+        let (colours, count) = (self.ui_colours(), self.st().channels());
+        let labels = [tr("Across"), tr("Up")];
+        decoding::pair_lines(ui, pal, colours, (column, count), labels, &mut self.s.xy_pair);
+        ui.separator();
         self.xy_look_rows(ui, column);
         ui.separator();
         self.phosphor_rows(ui);
         // The phosphor screen has its own afterglow.
         if !self.s.xy_phosphor {
             ui.separator();
-            let look = self.s.xy_look.get_or_insert_default();
+            let look = &mut self.s.xy_look;
             ui_kit::toggle_row(ui, pal, &mut look.trail, tr("Persistence"))
                 .on_hover_text(tr("The last 10 captures faintly behind the newest"));
         }
@@ -530,7 +536,7 @@ impl OscApp {
         self.text_back_row(ui, "xy");
     }
 
-    /// CH1 horizontally against CH2 vertically.
+    /// One channel horizontally against another vertically: CH1 and CH2 unless chosen.
     pub(super) fn xy_view(&mut self, ui: &mut Ui) {
         let (rect, _) = ui.allocate_exact_size(ui.available_size(), Sense::hover());
         let painter = ui.painter_at(rect);
@@ -547,11 +553,13 @@ impl OscApp {
         let st = *self.st();
         let div = side / VDIVS as f32;
         let (tl, t_right) = (st.t_left(), st.t_right());
+        let pair = self.s.xy_pair;
+        let [x, y] = pair.indices();
         let trace = |f: &Frame| -> Option<Vec<Pos2>> {
-            let (a, b) = (f.ch[0].as_ref()?, f.ch[1].as_ref()?);
+            let (a, b) = (f.ch[x].as_ref()?, f.ch[y].as_ref()?);
             let r = f.range(tl, t_right, a.len().min(b.len()));
             let to_div = |v: f32, c: usize| (v as f64 / st.ch[c].vdiv() + st.ch[c].offset_div) as f32;
-            Some(r.map(|i| plot.center() + vec2(to_div(a[i], 0) * div, -to_div(b[i], 1) * div)).collect())
+            Some(r.map(|i| plot.center() + vec2(to_div(a[i], x) * div, -to_div(b[i], y) * div)).collect())
         };
         if self.s.xy_phosphor {
             self.paint_phosphor(ui, plot);
@@ -574,19 +582,21 @@ impl OscApp {
                     draw_trace(&clip, pts, Stroke::new(1.2, colour));
                 }
                 format!(
-                    "XY   → CH1 {}/div   ↑ CH2 {}/div",
-                    fmt_knob(st.ch[0].vdiv(), st.ch[0].unit()),
-                    fmt_knob(st.ch[1].vdiv(), st.ch[1].unit())
+                    "XY   → CH{} {}/div   ↑ CH{} {}/div",
+                    x + 1,
+                    fmt_knob(st.ch[x].vdiv(), st.ch[x].unit()),
+                    y + 1,
+                    fmt_knob(st.ch[y].vdiv(), st.ch[y].unit())
                 )
             }
-            None => tr("XY needs both channels switched on").into(),
+            None => fill(tr("XY needs CH{} and CH{} switched on"), &[&(x + 1), &(y + 1)]),
         };
         // The icon is in the view's corner; where the figure reaches there, its name
         // moves aside.
         let left = (plot.left() + 6.0).max(rect.left() + BESIDE_ICON);
         let place = Movable { places: &self.s.text_at, graph: rect, name: "xy/title" };
         pal.movable_box(ui, &painter, place, (pos2(left, rect.top() + ICON_TOP), Align2::LEFT_TOP), &label, pal.text);
-        if let Some(text) = self.frame.as_ref().and_then(|f| xy_phase_text(f, self.span())) {
+        if let Some(text) = self.frame.as_ref().and_then(|f| xy_phase_text(f, self.span(), pair)) {
             let place = Movable { places: &self.s.text_at, graph: rect, name: "xy/phase" };
             let home = (plot.left_bottom() + vec2(6.0, -6.0), Align2::LEFT_BOTTOM);
             pal.movable_box(ui, &painter, place, home, &text, pal.text);

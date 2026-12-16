@@ -530,7 +530,7 @@ impl AutoRange {
             let d = f.unprocessed[t.source].as_ref().or(f.ch[t.source].as_ref());
             let least = (SMALLEST_SIGNAL * ch.scale()).max(LEVEL_SIGNAL * ch.vdiv());
             // Only by a capture that shows both levels itself.
-            if let Some((_, _, false)) = extremes(f, t.source)
+            if let Some((_, _, false)) = extremes(f, t.source.index())
                 && let Some((low, high)) = d.and_then(|d| crate::levels::find(d, least))
                 && high - low >= least
             {
@@ -553,7 +553,7 @@ impl AutoRange {
         if self.level >= IN_A_ROW {
             self.level = 0;
             wanted.trigger = moved;
-            self.note("level moved", t.source, now, f, current, &wanted);
+            self.note("level moved", t.source.index(), now, f, current, &wanted);
         }
         wanted.fit();
         (wanted != *current).then_some(wanted)

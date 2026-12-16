@@ -3,6 +3,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::settings::Chan;
+
 use super::events::Event;
 use super::{Logic, MIN_SAMPLES_PER_BIT, detect_baud};
 
@@ -18,7 +20,7 @@ const IDLE_BITS: f64 = 6.0;
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct CanSettings {
-    pub channel: usize,
+    pub channel: Chan,
     /// Bits per second; 0 finds the rate from the shortest pulse.
     pub rate: u32,
     /// A dominant bit is a high level (the CAN_H line), not a low one.
@@ -32,7 +34,7 @@ pub struct CanSettings {
 
 impl Default for CanSettings {
     fn default() -> Self {
-        CanSettings { channel: 0, rate: 0, dominant_high: false, fd_rate: 0, sample: 65, fd_sample: 70 }
+        CanSettings { channel: Chan::CH1, rate: 0, dominant_high: false, fd_rate: 0, sample: 65, fd_sample: 70 }
     }
 }
 

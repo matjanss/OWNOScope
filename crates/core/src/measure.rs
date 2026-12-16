@@ -1,5 +1,6 @@
 //! Automatic measurements, edge finding and the channel-to-channel delay.
 
+use crate::settings::Chan;
 use serde::{Deserialize, Serialize};
 
 use crate::acquisition::Frame;
@@ -406,15 +407,15 @@ pub fn power_factor(v: &[f32], i: &[f32], m: &ChanMeas, min_current: f64) -> Opt
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct DelaySettings {
-    pub from_ch: usize,
+    pub from_ch: Chan,
     pub from_slope: Slope,
-    pub to_ch: usize,
+    pub to_ch: Chan,
     pub to_slope: Slope,
 }
 
 impl Default for DelaySettings {
     fn default() -> Self {
-        DelaySettings { from_ch: 0, from_slope: Slope::Rising, to_ch: 1, to_slope: Slope::Rising }
+        DelaySettings { from_ch: Chan::CH1, from_slope: Slope::Rising, to_ch: Chan::CH2, to_slope: Slope::Rising }
     }
 }
 
@@ -449,10 +450,10 @@ pub fn delay(
         let t0 = frame.t0 + r.start as f64 * frame.dt;
         Some((&d[r], t0))
     };
-    let (a, ta0) = get(ds.from_ch)?;
-    let (b, tb0) = get(ds.to_ch)?;
-    let (ma, mb) = (meas[ds.from_ch]?, meas[ds.to_ch]?);
-    if ma.vpp < min_swing[ds.from_ch] || mb.vpp < min_swing[ds.to_ch] {
+    let (a, ta0) = get(ds.from_ch.index())?;
+    let (b, tb0) = get(ds.to_ch.index())?;
+    let (ma, mb) = (meas[ds.from_ch.index()]?, meas[ds.to_ch.index()]?);
+    if ma.vpp < min_swing[ds.from_ch.index()] || mb.vpp < min_swing[ds.to_ch.index()] {
         return None;
     }
     let ea = edges(a, ta0, frame.dt, (ma.vmax + ma.vmin) / 2.0, ma.vpp * 0.1, ds.from_slope);
@@ -692,10 +693,10 @@ mod tests {
         let h = delay(&ds).unwrap();
         assert!((h.delay() - 230.0 * DT).abs() < 1e-12);
         // Rising to the next rising edge of the same channel is the period.
-        let same = DelaySettings { to_ch: 0, ..ds };
+        let same = DelaySettings { to_ch: Chan::CH1, ..ds };
         assert!((delay(&same).unwrap().delay() - 1000.0 * DT).abs() < 1e-12);
         // Rising to falling is the high time.
-        let width = DelaySettings { to_ch: 0, to_slope: Slope::Falling, ..ds };
+        let width = DelaySettings { to_ch: Chan::CH1, to_slope: Slope::Falling, ..ds };
         assert!((delay(&width).unwrap().delay() - 500.0 * DT).abs() < 1e-12);
     }
 

@@ -11,7 +11,7 @@ use crate::decode::split;
 use crate::decode::stack::{self, ReadAs};
 use crate::decode::wiegand;
 use crate::decode::{can, events, i2c, infrared, kline, lin, magstripe, pn532, ps2, quadrature, smartcard, spi, usb};
-use crate::lang::{fill, tr};
+use crate::lang::tr;
 
 /// Height of a logic trace, in points.
 const LOGIC_HEIGHT: f32 = 12.0;
@@ -163,6 +163,13 @@ fn name_column(ui: &Ui) -> f32 {
         tr("Idle level"),
         tr("Read as"),
         tr("Line A"),
+        tr("Line B"),
+        tr("Clock (SCL)"),
+        tr("Data (SDA)"),
+        tr("First line"),
+        tr("Second line"),
+        tr("First end"),
+        tr("Second end"),
         tr("Pulses per turn"),
         tr("Labels"),
     ];
@@ -218,12 +225,15 @@ impl Reading {
                         let starts = items.iter().filter(|i| i.kind == i2c::Kind::Start).count();
                         let bytes = items.iter().filter(|i| i.ack().is_some()).count();
                         let transfers = count(starts, "start");
-                        (boxes, format!("I2C  SCL CH{}  {transfers}  {}", s.i2c.scl + 1, count(bytes, "byte")))
+                        (
+                            boxes,
+                            format!("I2C  SCL CH{}  {transfers}  {}", s.i2c.scl().index() + 1, count(bytes, "byte")),
+                        )
                     }
                     Err(why) => (Vec::new(), format!("I2C: {why}")),
                 };
-                let traces = vec![s.i2c.scl, s.i2c.sda()];
-                vec![Lane { channel: s.i2c.sda(), traces, boxes, messages: Vec::new(), status }]
+                let traces = vec![s.i2c.scl().index(), s.i2c.sda().index()];
+                vec![Lane { channel: s.i2c.sda().index(), traces, boxes, messages: Vec::new(), status }]
             }
             Reading::Spi(result) => {
                 let (boxes, status) = match result {
@@ -242,12 +252,12 @@ impl Reading {
                         let short = if short > 0 { format!(", {short} short") } else { String::new() };
                         let found = count(d.words.len(), "word");
                         let rate = fmt_si(d.rate, "Hz");
-                        (boxes.collect(), format!("SPI  clock CH{} {rate}  {found}{short}", s.spi.clock + 1))
+                        (boxes.collect(), format!("SPI  clock CH{} {rate}  {found}{short}", s.spi.clock().index() + 1))
                     }
                     Err(why) => (Vec::new(), format!("SPI: {why}")),
                 };
-                let traces = vec![s.spi.clock, s.spi.data()];
-                vec![Lane { channel: s.spi.data(), traces, boxes, messages: Vec::new(), status }]
+                let traces = vec![s.spi.clock().index(), s.spi.data().index()];
+                vec![Lane { channel: s.spi.data().index(), traces, boxes, messages: Vec::new(), status }]
             }
             Reading::Fields(f) => {
                 let boxes = f.events().iter().map(|e| {
@@ -290,7 +300,7 @@ impl Reading {
                 .map(|i| {
                     let value = |text: String| if i.has_value() { text } else { String::new() };
                     Row {
-                        channel: s.i2c.sda(),
+                        channel: s.i2c.sda().index(),
                         cells: [
                             fmt_si(i.t_start, "s"),
                             i.name().to_string(),
@@ -306,10 +316,10 @@ impl Reading {
                 .iter()
                 .flat_map(|d| &d.words)
                 .map(|w| Row {
-                    channel: s.spi.data(),
+                    channel: s.spi.data().index(),
                     cells: [
                         fmt_si(w.t_start, "s"),
-                        format!("CH{}", s.spi.data() + 1),
+                        format!("CH{}", s.spi.data().index() + 1),
                         decode::hex(w.value, s.spi.bits),
                         decode::char_text(w.value),
                         if w.short { format!("{} bits only", w.bits) } else { String::new() },
@@ -374,8 +384,10 @@ impl Reading {
                     })
                     .collect()
             }
-            Reading::I2c(Ok(items)) => vec![(tr("Copy text").into(), s.i2c.sda(), i2c::as_text(items))],
-            Reading::Spi(Ok(d)) => vec![(tr("Copy text").into(), s.spi.data(), spi::as_text(&d.words, s.spi.bits))],
+            Reading::I2c(Ok(items)) => vec![(tr("Copy text").into(), s.i2c.sda().index(), i2c::as_text(items))],
+            Reading::Spi(Ok(d)) => {
+                vec![(tr("Copy text").into(), s.spi.data().index(), spi::as_text(&d.words, s.spi.bits))]
+            }
             Reading::Fields(f) if f.result.is_ok() => {
                 vec![(tr("Copy text").into(), f.channel, events::as_text(f.events(), f.starts))]
             }
@@ -448,17 +460,17 @@ impl OscApp {
     /// The channels of a serial line decoded, each by itself or as the two ends of one
     /// wire.
     fn serial_channels(&self, cfg: &UartSettings) -> Vec<Channel> {
-        let ends = (cfg.channel == decode::SPLIT).then(|| self.split_ends());
-        let channels = cfg.channels().iter();
+        let ends = (cfg.channel == Wires::Split).then(|| self.split_ends(cfg.pair));
+        let channels = cfg.channels().into_iter().enumerate();
         channels
-            .map(|&c| {
+            .map(|(at, c)| {
                 let logic = match &ends {
                     Some(Ok((split, t0, dt))) => {
-                        let logic = &split.ends[c];
+                        let logic = &split.ends[at];
                         return (c, decode::decode_uart(logic, *t0, *dt, cfg));
                     }
                     Some(Err(why)) => Err(*why),
-                    None => self.channel_logic(c),
+                    None => self.channel_logic(Chan::of(c)),
                 };
                 (c, logic.and_then(|(logic, t0, dt)| decode::decode_uart(&logic, t0, dt, cfg)))
             })
@@ -466,29 +478,33 @@ impl OscApp {
     }
 
     /// What each end of a one-wire link sends, with the time of the first sample and
-    /// between two. The threshold is CH1's.
-    fn split_ends(&self) -> Result<(split::Split, f64, f64), &'static str> {
-        let (a, t0, f) = self.visible(0).ok_or("CH1 is off")?;
-        let (b, ..) = self.visible(1).ok_or("CH2 is off")?;
-        let least = crate::analysis::min_swing(&f.settings, 0);
-        Ok((split::split(a, b, &self.s.logic[0], least)?, t0, f.dt))
+    /// between two. The threshold is that of the first end's channel.
+    fn split_ends(&self, pair: Pair) -> Result<(split::Split, f64, f64), &'static str> {
+        let [x, y] = pair.both();
+        if let Some(why) = self.no_such_channel(x).or_else(|| self.no_such_channel(y)) {
+            return Err(why);
+        }
+        let (a, t0, f) = self.visible(x.index()).ok_or_else(|| is_off(x))?;
+        let (b, ..) = self.visible(y.index()).ok_or_else(|| is_off(y))?;
+        let least = crate::analysis::min_swing(&f.settings, x.index());
+        Ok((split::split(a, b, &self.s.logic[x], least)?, t0, f.dt))
     }
 
     /// Whether the decoder in use reads a one-wire link from both ends.
-    fn splits(&self) -> bool {
+    fn splits(&self) -> Option<Pair> {
         match self.s.protocol {
-            Protocol::Uart => self.s.uart.channel == decode::SPLIT,
-            Protocol::KLine => self.s.kline.channel == decode::SPLIT,
-            _ => false,
+            Protocol::Uart => (self.s.uart.channel == Wires::Split).then_some(self.s.uart.pair),
+            Protocol::KLine => (self.s.kline.channel == Wires::Split).then_some(self.s.kline.pair),
+            _ => None,
         }
     }
 
     /// An encoder's turns, with the count and speed in the status line.
     fn read_quadrature(&self) -> Reading {
         let q = self.s.quadrature;
-        let (a, b) = (q.a(), 1 - q.a());
+        let [a, b] = q.lines.indices();
         let result = self
-            .bus_logic([a, b])
+            .bus_logic(q.lines.both())
             .and_then(|([la, lb], t0, dt)| quadrature::decode(&la, &lb, t0, dt, &q))
             .map(|d| {
                 let way = if d.forward { "forward" } else { "reverse" };
@@ -510,22 +526,25 @@ impl OscApp {
         let m = self.s.magstripe;
         let c = m.channel;
         let result = (|| {
-            let (d, t0, f) = self.visible(c).ok_or("channel is off")?;
+            if let Some(why) = self.no_such_channel(c) {
+                return Err(why);
+            }
+            let (d, t0, f) = self.visible(c.index()).ok_or("channel is off")?;
             let changes = if m.head {
                 magstripe::peaks(d, magstripe::least_swing(d).ok_or("no signal")?)
             } else {
-                magstripe::edges(&self.logic(c).ok_or("no signal")?.levels)
+                magstripe::edges(&self.logic(c.index()).ok_or("no signal")?.levels)
             };
             magstripe::decode(&changes, t0, f.dt)
         })();
         let name = result.as_ref().map_or("Stripe".to_string(), |d| format!("Stripe {}", d.what));
-        self.fields(c, vec![c], &name, "start", result.map(|d| (d.events, None)))
+        self.fields(c.index(), vec![c.index()], &name, "start", result.map(|d| (d.events, None)))
     }
 
     /// The K-line's messages, of one channel or of both ends in turn.
     fn read_kline(&self) -> Reading {
         let k = self.s.kline;
-        let cfg = UartSettings { channel: k.channel, baud: k.baud, ..UartSettings::default() };
+        let cfg = UartSettings { channel: k.channel, pair: k.pair, baud: k.baud, ..UartSettings::default() };
         let read = self.serial_channels(&cfg);
         let mut bytes = Vec::new();
         let mut rate = 0.0;
@@ -534,7 +553,7 @@ impl OscApp {
             match result {
                 Ok(d) => {
                     rate = d.baud;
-                    let from = (k.channel == decode::SPLIT).then_some(*c);
+                    let from = (k.channel == Wires::Split).then_some(*c);
                     bytes.extend(d.characters.iter().map(|&ch| kline::Sent { from, ch }));
                 }
                 Err(why) => problem = Some(*why),
@@ -546,19 +565,32 @@ impl OscApp {
             Some(why) => Err(why),
             None => Ok((kline::read(&bytes), Some((rate, "baud".into())))),
         };
-        let channel = k.channel.min(1);
+        let channel = cfg.channels()[0];
         let traces = cfg.channels().to_vec();
         self.fields(channel, traces, "K-line", "format", result)
     }
 
+    /// Why a chosen channel cannot be read, when the scope has not got it. The choice
+    /// is kept for a scope that has.
+    fn no_such_channel(&self, c: Chan) -> Option<&'static str> {
+        (c.index() >= self.st().channels()).then_some(match c.index() {
+            2 => "this scope has no CH3",
+            _ => "this scope has no CH4",
+        })
+    }
+
     /// A channel as logic levels, with the time of the first and between two.
-    fn channel_logic(&self, c: usize) -> Result<(decode::Logic, f64, f64), &'static str> {
-        let (_, t0, f) = self.visible(c).ok_or("channel is off")?;
+    fn channel_logic(&self, c: Chan) -> Result<(decode::Logic, f64, f64), &'static str> {
+        if let Some(why) = self.no_such_channel(c) {
+            return Err(why);
+        }
+        let c = c.index();
+        let (_, t0, f) = self.visible(c).ok_or_else(|| is_off(Chan::of(c)))?;
         Ok((self.logic(c).ok_or("no signal")?, t0, f.dt))
     }
 
     /// Both channels of a clocked bus: the clock first, then the data.
-    fn bus_logic(&self, channels: [usize; 2]) -> Result<([decode::Logic; 2], f64, f64), &'static str> {
+    fn bus_logic(&self, channels: [Chan; 2]) -> Result<([decode::Logic; 2], f64, f64), &'static str> {
         let (clock, t0, dt) = self.channel_logic(channels[0])?;
         let (data, _, _) = self.channel_logic(channels[1])?;
         Ok(([clock, data], t0, dt))
@@ -590,12 +622,22 @@ impl OscApp {
             Reading::I2c(result) => {
                 let items = result.iter().flatten().filter(|i| matches!(i.kind, i2c::Kind::Data { .. }));
                 let bytes = items.map(|i| byte(i.t_start, i.t_end, i.value)).collect();
-                (bytes, self.s.i2c.sda(), vec![self.s.i2c.scl, self.s.i2c.sda()], result.as_ref().err().copied())
+                (
+                    bytes,
+                    self.s.i2c.sda().index(),
+                    vec![self.s.i2c.scl().index(), self.s.i2c.sda().index()],
+                    result.as_ref().err().copied(),
+                )
             }
             Reading::Spi(result) => {
                 let words = result.iter().flat_map(|d| &d.words).filter(|w| !w.short);
                 let bytes = words.map(|w| byte(w.t_start, w.t_end, w.value as u8)).collect();
-                (bytes, self.s.spi.data(), vec![self.s.spi.clock, self.s.spi.data()], result.as_ref().err().copied())
+                (
+                    bytes,
+                    self.s.spi.data().index(),
+                    vec![self.s.spi.clock().index(), self.s.spi.data().index()],
+                    result.as_ref().err().copied(),
+                )
             }
             Reading::Fields(_) => return read,
         };
@@ -612,11 +654,11 @@ impl OscApp {
         match self.s.protocol {
             Protocol::Uart => Reading::Uart(self.decoded_uart()),
             Protocol::I2c => Reading::I2c(
-                self.bus_logic([self.s.i2c.scl, self.s.i2c.sda()])
+                self.bus_logic([self.s.i2c.scl(), self.s.i2c.sda()])
                     .and_then(|([scl, sda], t0, dt)| i2c::decode(&scl, &sda, t0, dt)),
             ),
             Protocol::Spi => Reading::Spi(
-                self.bus_logic([self.s.spi.clock, self.s.spi.data()])
+                self.bus_logic([self.s.spi.clock(), self.s.spi.data()])
                     .and_then(|([clock, data], t0, dt)| spi::decode(&clock, &data, t0, dt, &self.s.spi)),
             ),
             Protocol::Can => {
@@ -630,53 +672,65 @@ impl OscApp {
                     let rate = Some((d.rate, unit(&d)));
                     (d.events, rate)
                 });
-                self.fields(c, vec![c], "CAN", "identifier", result)
+                self.fields(c.index(), vec![c.index()], "CAN", "identifier", result)
             }
             Protocol::Lin => {
                 let c = self.s.lin.channel;
                 let result = self.channel_logic(c).and_then(|(l, t0, dt)| lin::decode(&l, t0, dt, &self.s.lin));
-                self.fields(c, vec![c], "LIN", "break", result.map(|d| (d.events, Some((d.baud, "baud".into())))))
+                self.fields(
+                    c.index(),
+                    vec![c.index()],
+                    "LIN",
+                    "break",
+                    result.map(|d| (d.events, Some((d.baud, "baud".into())))),
+                )
             }
             Protocol::OneWire => {
                 let c = self.s.onewire.channel;
                 let result = self.channel_logic(c).and_then(|(l, t0, dt)| crate::decode::onewire::decode(&l, t0, dt));
-                self.fields(c, vec![c], "1-Wire", "reset", result.map(|events| (events, None)))
+                self.fields(c.index(), vec![c.index()], "1-Wire", "reset", result.map(|events| (events, None)))
             }
             Protocol::KLine => self.read_kline(),
             Protocol::Smartcard => {
                 let c = self.s.smartcard.channel;
                 let result = self.channel_logic(c).and_then(|(l, t0, dt)| smartcard::decode(&l, t0, dt));
                 let result = result.map(|d| (d.events, Some((d.rate, "bit/s".into()))));
-                self.fields(c, vec![c], "Smartcard", "ATR|PPS|CLA", result)
+                self.fields(c.index(), vec![c.index()], "Smartcard", "ATR|PPS|CLA", result)
             }
             Protocol::Usb => {
                 let u = self.s.usb;
                 let result =
-                    self.bus_logic([u.dp, u.dm()]).and_then(|([dp, dm], t0, dt)| usb::decode(&dp, &dm, t0, dt, &u));
-                self.fields(u.dp, vec![u.dp, u.dm()], "USB", "PID", result.map(|events| (events, None)))
+                    self.bus_logic([u.dp(), u.dm()]).and_then(|([dp, dm], t0, dt)| usb::decode(&dp, &dm, t0, dt, &u));
+                self.fields(
+                    u.dp().index(),
+                    vec![u.dp().index(), u.dm().index()],
+                    "USB",
+                    "PID",
+                    result.map(|events| (events, None)),
+                )
             }
             Protocol::Infrared => {
                 let c = self.s.infrared.channel;
                 let result = self.channel_logic(c).and_then(|(l, t0, dt)| infrared::decode(&l, t0, dt));
                 let starts = "NEC|Samsung|Sony|RC-5|repeat|unknown code";
-                self.fields(c, vec![c], "Infrared", starts, result.map(|events| (events, None)))
+                self.fields(c.index(), vec![c.index()], "Infrared", starts, result.map(|events| (events, None)))
             }
             Protocol::MagStripe => self.read_stripe(),
             Protocol::Quadrature => self.read_quadrature(),
             Protocol::Ps2 => {
                 let p = self.s.ps2;
                 let result = self
-                    .bus_logic([p.clock, p.data()])
+                    .bus_logic([p.clock(), p.data()])
                     .and_then(|([clock, data], t0, dt)| ps2::decode(&clock, &data, t0, dt));
-                let traces = vec![p.clock, p.data()];
-                self.fields(p.data(), traces, "PS/2", "data|host", result.map(|events| (events, None)))
+                let traces = vec![p.clock().index(), p.data().index()];
+                self.fields(p.data().index(), traces, "PS/2", "data|host", result.map(|events| (events, None)))
             }
             Protocol::Wiegand => {
                 let w = self.s.wiegand;
                 let result =
-                    self.bus_logic([w.d0, w.d1()]).and_then(|([d0, d1], t0, dt)| wiegand::decode(&d0, &d1, t0, dt));
-                let traces = vec![w.d0, w.d1()];
-                self.fields(w.d0, traces, "Wiegand", "facility|bits", result.map(|events| (events, None)))
+                    self.bus_logic([w.d0(), w.d1()]).and_then(|([d0, d1], t0, dt)| wiegand::decode(&d0, &d1, t0, dt));
+                let traces = vec![w.d0().index(), w.d1().index()];
+                self.fields(w.d0().index(), traces, "Wiegand", "facility|bits", result.map(|events| (events, None)))
             }
         }
     }
@@ -725,7 +779,8 @@ impl OscApp {
         }
         let mut lanes = self.reading().lanes(&self.s);
         // Of a split link the traces are what each end sends.
-        let ends = self.splits().then(|| self.split_ends().ok()).flatten();
+        let pair = self.splits();
+        let ends = pair.and_then(|p| self.split_ends(p).ok());
         if let (Some((split, ..)), Some(lane)) = (&ends, lanes.last_mut())
             && split.unclear > 0
         {
@@ -733,7 +788,8 @@ impl OscApp {
         }
         let read_from = |c: usize| match &ends {
             Some((split, ..)) => {
-                let end = &split.ends[c.min(1)];
+                let second = pair.is_some_and(|p| p.b().index() == c);
+                let end = &split.ends[second as usize];
                 Some(decode::Logic { levels: end.levels.clone(), level: end.level, hysteresis: end.hysteresis })
             }
             None => self.logic(c),
@@ -935,28 +991,29 @@ impl OscApp {
                 return;
             }
             let column = name_column(ui);
+            let count = self.st().channels();
             let channels: Vec<usize> = match self.s.protocol {
                 Protocol::Uart => {
                     self.uart_rows(ui);
-                    if self.s.uart.channel == decode::SPLIT {
+                    if self.s.uart.channel == Wires::Split {
                         // One threshold for the wire.
-                        vec![0]
+                        vec![self.s.uart.pair.a().index()]
                     } else {
-                        self.s.uart.channels().to_vec()
+                        self.s.uart.channels()
                     }
                 }
                 Protocol::I2c => {
-                    channel_choice(ui, pal, colours, tr("Clock (SCL)"), &mut self.s.i2c.scl);
-                    ui.label(RichText::new(format!("Data (SDA) on CH{}", self.s.i2c.sda() + 1)).weak().small());
-                    vec![0, 1]
+                    let lines = &mut self.s.i2c.lines;
+                    pair_choice(ui, pal, colours, count, [tr("Clock (SCL)"), tr("Data (SDA)")], lines);
+                    lines.indices().to_vec()
                 }
                 Protocol::Spi => {
                     self.spi_rows(ui);
-                    vec![0, 1]
+                    self.s.spi.lines.indices().to_vec()
                 }
                 Protocol::Can => {
                     let c = &mut self.s.can;
-                    channel_choice(ui, pal, colours, tr("Channel"), &mut c.channel);
+                    channel_choice(ui, pal, colours, count, tr("Channel"), &mut c.channel);
                     rate_choice(ui, pal, "can_rate", tr("Bit rate"), &mut c.rate, &can::RATES);
                     rate_choice(ui, pal, "can_fd_rate", tr("FD data rate"), &mut c.fd_rate, &can::FD_RATES);
                     ui_kit::line(ui, pal, column, tr("Read at"), |ui| {
@@ -971,64 +1028,67 @@ impl OscApp {
                         let hints = [tr("A transceiver's receive line, or CAN_L"), tr("The CAN_H line")];
                         ui_kit::choose(ui, pal, "dominant", &mut c.dominant_high, &levels, &hints);
                     });
-                    vec![c.channel]
+                    vec![c.channel.index()]
                 }
                 Protocol::Lin => {
                     let l = &mut self.s.lin;
-                    channel_choice(ui, pal, colours, tr("Channel"), &mut l.channel);
+                    channel_choice(ui, pal, colours, count, tr("Channel"), &mut l.channel);
                     rate_choice(ui, pal, "lin_rate", tr("Baud rate"), &mut l.baud, &lin::RATES);
-                    vec![l.channel]
+                    vec![l.channel.index()]
                 }
                 Protocol::KLine => {
                     let k = &mut self.s.kline;
                     ui_kit::line(ui, pal, column, tr("Channel"), |ui| {
-                        let channels = [
-                            (0, RichText::new("CH1").color(colours.ch(0))),
-                            (1, RichText::new("CH2").color(colours.ch(1))),
-                            (decode::SPLIT, RichText::new(tr("Both ends"))),
-                        ];
-                        ui_kit::choose(ui, pal, "kline channel", &mut k.channel, &channels, &["", "", tr(SPLIT_HINT)]);
+                        let chosen = match k.channel {
+                            Wires::One(c) => c.index(),
+                            _ => 0,
+                        };
+                        let mut channels = one_wire(colours, count, chosen);
+                        channels.push((Wires::Split, RichText::new(tr("Both ends"))));
+                        let mut hints = vec![""; channels.len()];
+                        hints[channels.len() - 1] = tr(SPLIT_HINT);
+                        ui_kit::choose(ui, pal, "kline channel", &mut k.channel, &channels, &hints);
                     });
+                    if k.channel == Wires::Split {
+                        pair_choice(ui, pal, colours, count, [tr("First end"), tr("Second end")], &mut k.pair);
+                    }
                     rate_choice(ui, pal, "kline_rate", tr("Baud rate"), &mut k.baud, &kline::RATES);
-                    if k.channel == decode::SPLIT { vec![0] } else { vec![k.channel] }
+                    if k.channel == Wires::Split { vec![k.pair.a().index()] } else { k.channel.channels(k.pair) }
                 }
                 Protocol::Smartcard => {
                     let c = &mut self.s.smartcard.channel;
-                    channel_choice(ui, pal, colours, tr("I/O line"), c);
+                    channel_choice(ui, pal, colours, count, tr("I/O line"), c);
                     ui.label(RichText::new(tr(CARD_HINT)).weak().small());
-                    vec![self.s.smartcard.channel]
+                    vec![self.s.smartcard.channel.index()]
                 }
                 Protocol::Usb => {
                     let u = &mut self.s.usb;
-                    channel_choice(ui, pal, colours, "D+", &mut u.dp);
-                    ui.label(RichText::new(fill(tr("D− on CH{}"), &[&(u.dm() + 1)])).weak().small());
+                    pair_choice(ui, pal, colours, count, ["D+", "D−"], &mut u.lines);
                     let speeds = [(false, RichText::new(tr("Full speed"))), (true, RichText::new(tr("Low speed")))];
                     let hints = [tr("12 Mbit/s: 500 ns/div to 5 µs/div, ×10 probes"), "1.5 Mbit/s"];
                     ui_kit::choose(ui, pal, "usb speed", &mut u.low_speed, &speeds, &hints);
-                    vec![0, 1]
+                    u.lines.indices().to_vec()
                 }
                 Protocol::Infrared => {
                     let c = &mut self.s.infrared.channel;
-                    channel_choice(ui, pal, colours, tr("Channel"), c);
+                    channel_choice(ui, pal, colours, count, tr("Channel"), c);
                     ui.label(RichText::new(tr(INFRARED_HINT)).weak().small());
-                    vec![self.s.infrared.channel]
+                    vec![self.s.infrared.channel.index()]
                 }
                 Protocol::MagStripe => {
                     let m = &mut self.s.magstripe;
-                    channel_choice(ui, pal, colours, tr("Channel"), &mut m.channel);
+                    channel_choice(ui, pal, colours, count, tr("Channel"), &mut m.channel);
                     let kinds = [(false, RichText::new(tr("Logic signal"))), (true, RichText::new(tr("Read head")))];
                     let hints = [
                         tr("The output of a head amplifier: the level changes at each flux change"),
                         tr("The head itself: a peak at each flux change"),
                     ];
                     ui_kit::choose(ui, pal, "stripe head", &mut m.head, &kinds, &hints);
-                    if m.head { Vec::new() } else { vec![m.channel] }
+                    if m.head { Vec::new() } else { vec![m.channel.index()] }
                 }
                 Protocol::Quadrature => {
                     let q = &mut self.s.quadrature;
-                    let mut a = q.a();
-                    channel_choice(ui, pal, colours, tr("Line A"), &mut a);
-                    q.swapped = a == 1;
+                    pair_choice(ui, pal, colours, count, [tr("Line A"), tr("Line B")], &mut q.lines);
                     ui_kit::line(ui, pal, column, tr("Pulses per turn"), |ui| {
                         let turns = egui::DragValue::new(&mut q.per_turn)
                             .range(0..=100_000)
@@ -1036,22 +1096,22 @@ impl OscApp {
                         ui_kit::value_box(ui, 80.0, turns)
                             .on_hover_text(tr("Of one line, to give the speed in rpm; -- when not known"));
                     });
-                    vec![0, 1]
+                    q.lines.indices().to_vec()
                 }
                 Protocol::Ps2 => {
-                    channel_choice(ui, pal, colours, tr("Clock"), &mut self.s.ps2.clock);
-                    ui.label(RichText::new(format!("Data on CH{}", self.s.ps2.data() + 1)).weak().small());
-                    vec![0, 1]
+                    let lines = &mut self.s.ps2.lines;
+                    pair_choice(ui, pal, colours, count, [tr("Clock"), tr("Data")], lines);
+                    lines.indices().to_vec()
                 }
                 Protocol::Wiegand => {
-                    channel_choice(ui, pal, colours, "D0", &mut self.s.wiegand.d0);
-                    ui.label(RichText::new(format!("D1 on CH{}", self.s.wiegand.d1() + 1)).weak().small());
-                    vec![0, 1]
+                    let lines = &mut self.s.wiegand.lines;
+                    pair_choice(ui, pal, colours, count, ["D0", "D1"], lines);
+                    lines.indices().to_vec()
                 }
                 Protocol::OneWire => {
                     let w = &mut self.s.onewire;
-                    channel_choice(ui, pal, colours, tr("Channel"), &mut w.channel);
-                    vec![w.channel]
+                    channel_choice(ui, pal, colours, count, tr("Channel"), &mut w.channel);
+                    vec![w.channel.index()]
                 }
             };
             if matches!(self.s.protocol, Protocol::Uart | Protocol::I2c | Protocol::Spi) {
@@ -1084,18 +1144,28 @@ impl OscApp {
     fn uart_rows(&mut self, ui: &mut Ui) {
         let colours = self.ui_colours();
         let pal = self.ui_pal();
+        let count = self.st().channels();
         let u = &mut self.s.uart;
         let column = name_column(ui);
         ui_kit::line(ui, pal, column, tr("Channel"), |ui| {
-            let channels = [
-                (0, RichText::new("CH1").color(colours.ch(0))),
-                (1, RichText::new("CH2").color(colours.ch(1))),
-                (decode::BOTH, RichText::new(tr("Both"))),
-                (decode::SPLIT, RichText::new(tr("One wire"))),
-            ];
-            let hints = ["", "", tr("Two lines in the same format, such as send and receive"), tr(SPLIT_HINT)];
+            let chosen = match u.channel {
+                Wires::One(c) => c.index(),
+                _ => 0,
+            };
+            let mut channels = one_wire(colours, count, chosen);
+            let both = channels.len();
+            channels.push((Wires::Both, RichText::new(tr("Both"))));
+            channels.push((Wires::Split, RichText::new(tr("One wire"))));
+            let mut hints = vec![""; channels.len()];
+            hints[both] = tr("Two lines in the same format, such as send and receive");
+            hints[both + 1] = tr(SPLIT_HINT);
             ui_kit::choose(ui, pal, "uart channel", &mut u.channel, &channels, &hints);
         });
+        match u.channel {
+            Wires::Both => pair_choice(ui, pal, colours, count, [tr("First line"), tr("Second line")], &mut u.pair),
+            Wires::Split => pair_choice(ui, pal, colours, count, [tr("First end"), tr("Second end")], &mut u.pair),
+            Wires::One(_) => {}
+        }
         ui_kit::line(ui, pal, column, tr("Baud rate"), |ui| {
             let name = |b: &u32| if *b == 0 { tr("Automatic").into() } else { b.to_string() };
             let all: Vec<u32> = std::iter::once(0).chain(decode::BAUD_RATES).collect();
@@ -1140,16 +1210,11 @@ impl OscApp {
         let colours = self.ui_colours();
         let pal = self.ui_pal();
         let step = self.st().tdiv() / 100.0;
+        let count = self.st().channels();
         let s = &mut self.s.spi;
-        let words = [tr("Clock"), tr("Read on"), tr("Bit order"), tr("Word length"), tr("Pause")];
+        let words = [tr("Clock"), tr("Data"), tr("Read on"), tr("Bit order"), tr("Word length"), tr("Pause")];
         let column = ui_kit::column(ui, &words);
-        ui_kit::line(ui, pal, column, tr("Clock"), |ui| {
-            let channels = [
-                (0, RichText::new(tr("CH1")).color(colours.ch(0))),
-                (1, RichText::new(tr("CH2")).color(colours.ch(1))),
-            ];
-            ui_kit::segmented(ui, pal, &mut s.clock, &channels);
-        });
+        pair_lines(ui, pal, colours, (column, count), [tr("Clock"), tr("Data")], &mut s.lines);
         ui_kit::line(ui, pal, column, tr("Read on"), |ui| {
             let edges = [(false, RichText::new(tr("↑ Rising"))), (true, RichText::new(tr("↓ Falling")))];
             let hints = [tr("SPI modes 0 and 3"), tr("SPI modes 1 and 2")];
@@ -1175,7 +1240,6 @@ impl OscApp {
                 .custom_formatter(|v, _| if v > 0.0 { fmt_si(v, "s") } else { "--".into() });
             ui_kit::value_box(ui, 80.0, pause).on_hover_text(tr("A word ends where the clock rests longer than this"));
         });
-        ui.label(RichText::new(format!("Data on CH{}", s.data() + 1)).weak().small());
     }
 }
 
@@ -1189,14 +1253,72 @@ fn rate_choice(ui: &mut Ui, pal: &Palette, id: &str, label: &str, rate: &mut u32
     });
 }
 
-/// Which channel carries a line of a bus.
-fn channel_choice(ui: &mut Ui, pal: &Palette, colours: Colours, label: &str, channel: &mut usize) {
-    let column = name_column(ui);
+/// Why a channel that is switched off cannot be read.
+fn is_off(c: Chan) -> &'static str {
+    ["CH1 is off", "CH2 is off", "CH3 is off", "CH4 is off"][c.index()]
+}
+
+/// The channels to choose from: those the scope has, and up to the one chosen, which
+/// is kept though the scope has not got it.
+pub(super) fn channel_options(colours: Colours, count: usize, chosen: usize) -> Vec<(Chan, RichText)> {
+    Chan::all()
+        .take(count.max(chosen + 1))
+        .map(|c| (c, RichText::new(format!("CH{}", c.index() + 1)).color(colours.ch(c.index()))))
+        .collect()
+}
+
+/// A line with the choice of a channel; `place` is the width of the names beside it
+/// and how many channels the scope has.
+pub(super) fn channel_line(
+    ui: &mut Ui,
+    pal: &Palette,
+    colours: Colours,
+    (column, count): (f32, usize),
+    label: &str,
+    channel: &mut Chan,
+) -> bool {
+    let mut changed = false;
     ui_kit::line(ui, pal, column, label, |ui| {
-        let channels =
-            [(0, RichText::new(tr("CH1")).color(colours.ch(0))), (1, RichText::new(tr("CH2")).color(colours.ch(1)))];
-        ui_kit::segmented(ui, pal, channel, &channels);
+        let channels = channel_options(colours, count, channel.index());
+        changed = ui_kit::choose(ui, pal, ("channel", label), channel, &channels, &[]);
     });
+    changed
+}
+
+/// Two lines with the choice of two different channels: one given the other's takes its
+/// own in exchange.
+pub(super) fn pair_lines(
+    ui: &mut Ui,
+    pal: &Palette,
+    colours: Colours,
+    place: (f32, usize),
+    labels: [&str; 2],
+    pair: &mut Pair,
+) {
+    for (which, label) in labels.into_iter().enumerate() {
+        let mut c = pair.both()[which];
+        if channel_line(ui, pal, colours, place, label, &mut c) {
+            pair.set(which, c);
+        }
+    }
+}
+
+/// Which channel carries a line of a bus.
+fn channel_choice(ui: &mut Ui, pal: &Palette, colours: Colours, count: usize, label: &str, channel: &mut Chan) {
+    let column = name_column(ui);
+    channel_line(ui, pal, colours, (column, count), label, channel);
+}
+
+/// Which two channels carry the two lines of a bus.
+fn pair_choice(ui: &mut Ui, pal: &Palette, colours: Colours, count: usize, labels: [&str; 2], pair: &mut Pair) {
+    let column = name_column(ui);
+    pair_lines(ui, pal, colours, (column, count), labels, pair);
+}
+
+/// The choice of one channel of a UART or K-line.
+fn one_wire(colours: Colours, count: usize, chosen: usize) -> Vec<(Wires, RichText)> {
+    let channels = channel_options(colours, count, chosen).into_iter();
+    channels.map(|(c, text)| (Wires::One(c), text)).collect()
 }
 
 /// The logic levels as a square trace standing on `low`. `x` places a sample.

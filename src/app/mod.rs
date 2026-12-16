@@ -20,7 +20,7 @@ use crate::analysis::{self, Analysis};
 use crate::autoset::{self, AutoSet};
 use crate::correction::Correction;
 use crate::decode::{
-    self, Parity, Protocol, Threshold, UartSettings, can::CanSettings, i2c::I2cSettings, lin::LinSettings,
+    self, Parity, Protocol, Threshold, UartSettings, Wires, can::CanSettings, i2c::I2cSettings, lin::LinSettings,
     onewire::OneWireSettings, spi::SpiSettings,
 };
 use crate::export;
@@ -96,7 +96,7 @@ use tool_window::tool_window;
 pub use actions::read_series;
 
 /// `cursor_ch` value for voltage cursors on the math trace.
-const MATH_CURSOR: usize = 2;
+const MATH_CURSOR: usize = MAX_CHANNELS;
 /// Where the settings are kept between runs. The program's earlier spelling, which
 /// stays so that they are found.
 const SETTINGS_KEY: &str = "owonscope";
@@ -104,9 +104,15 @@ const SETTINGS_KEY: &str = "owonscope";
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Saved {
+    /// The form of the saved settings and setup files (`VERSION`); 0 in those from
+    /// before there was a number.
+    #[serde(default)]
+    version: u32,
     settings: Settings,
     delay: DelaySettings,
     math: MathOp,
+    /// The channels of the math trace, kept while an operation without them is chosen.
+    math_pair: Pair,
     /// The expression of the math trace, kept while another operation is chosen.
     formula: Formula,
     cursor_mode: CursorMode,
@@ -118,9 +124,6 @@ pub struct Saved {
     /// Lines that repeat at the distance of the time cursors, across the screen.
     raster: bool,
     firmware_override: Option<PathBuf>,
-    /// Versions with only the afterglow kept it as a switch.
-    #[serde(rename = "persistence", skip_serializing)]
-    old_persistence: bool,
     persist: Persist,
     /// Colour the persistence by how often the signal passes.
     graded: bool,
@@ -128,9 +131,6 @@ pub struct Saved {
     traces: display::TraceStyle,
     /// Mark the samples of a line with dots where they are far apart.
     sample_dots: bool,
-    /// Versions before the linear traces kept only a switch for dots.
-    #[serde(rename = "dots", skip_serializing)]
-    old_dots: bool,
     /// The digital phosphor of the scope screen: on, how long it glows in seconds,
     /// how bright, and its colours.
     dpo: bool,
@@ -186,6 +186,8 @@ pub struct Saved {
     on_top: std::collections::BTreeSet<String>,
     /// Plot CH1 against CH2 instead of against time.
     xy: bool,
+    /// The channels of the XY view: across, then up.
+    xy_pair: Pair,
     zoom: bool,
     /// Relative heights of the screen, the zoom window and the spectrum, once a border
     /// between them was dragged.
@@ -198,9 +200,6 @@ pub struct Saved {
     zoom_height: f64,
     /// Its middle, in divisions above the centre of the screen.
     zoom_middle: f64,
-    /// The place in `ZOOMS`, as older versions saved the factor.
-    #[serde(rename = "zoom_idx", skip_serializing)]
-    old_zoom_idx: Option<usize>,
     fft: bool,
     fft_source: usize,
     fft_window: Window,
@@ -211,12 +210,9 @@ pub struct Saved {
     /// The spectrogram's own span, an index into `views::SPANS`, and its left edge.
     spectrogram_span: usize,
     spectrogram_from: f64,
-    /// What it is of and its window function. Missing in settings from before it had
-    /// its own: `tidy` takes the spectrum's then.
-    #[serde(default)]
-    spectrogram_source: Option<usize>,
-    #[serde(default)]
-    spectrogram_window: Option<Window>,
+    /// What it is of and its window function.
+    spectrogram_source: usize,
+    spectrogram_window: Window,
     /// The spectrogram as a surface in three dimensions, seen from `spectrogram_view`.
     spectrogram_3d: bool,
     spectrogram_view: crate::surface::View,
@@ -232,10 +228,8 @@ pub struct Saved {
     xy_glow: f64,
     xy_bright: f32,
     xy_speed: f64,
-    /// Its traces, grid and colour. Missing in settings from before it had its own:
-    /// `tidy` takes the screen's then.
-    #[serde(default)]
-    xy_look: Option<display::XyLook>,
+    /// Its traces, grid and colour.
+    xy_look: display::XyLook,
     fft_mode: spectrum::TraceMode,
     /// The frequency marker, when set, and the one it is compared with.
     fft_marker: Option<f64>,
@@ -257,9 +251,6 @@ pub struct Saved {
     fft_linear: bool,
     /// A logarithmic frequency axis.
     fft_log: bool,
-    /// Where the box of quality readings was dragged to: its top left corner, in parts
-    /// of the plot's width and height; `None` in its own place.
-    fft_quality_at: Option<[f32; 2]>,
     /// Where boxes of text on the graphs were dragged to.
     text_at: text_boxes::TextPlaces,
     fft_db_unit: spectrum::DbUnit,
@@ -288,7 +279,8 @@ pub struct Saved {
     lin: LinSettings,
     onewire: OneWireSettings,
     /// Logic thresholds of the two channels, used by the decoders.
-    logic: [Threshold; 2],
+    #[serde(deserialize_with = "crate::settings::padded")]
+    logic: [Threshold; MAX_CHANNELS],
     /// Draw the logic levels and thresholds the decoder works from.
     logic_trace: bool,
     /// How the boxes on the trace show decoded values.
@@ -331,9 +323,11 @@ pub struct Saved {
 impl Default for Saved {
     fn default() -> Self {
         Saved {
+            version: VERSION,
             settings: Settings::default(),
             delay: DelaySettings::default(),
             math: MathOp::Off,
+            math_pair: Pair::default(),
             formula: Default::default(),
             cursor_mode: CursorMode::Off,
             cursor_t: [0.0, 2e-4],
@@ -342,12 +336,10 @@ impl Default for Saved {
             gate: false,
             raster: false,
             firmware_override: None,
-            old_persistence: false,
             persist: Persist::Off,
             graded: false,
             traces: Default::default(),
             sample_dots: false,
-            old_dots: false,
             dpo: false,
             dpo_decay: 0.5,
             dpo_bright: 1.0,
@@ -380,13 +372,13 @@ impl Default for Saved {
             rail: shortcuts::standard_rail(),
             on_top: Default::default(),
             xy: false,
+            xy_pair: Pair::default(),
             zoom: false,
             graph_heights: None,
             zoom_factor: 10.0,
             zoom_centre: 0.0,
             zoom_height: 1.0,
             zoom_middle: 0.0,
-            old_zoom_idx: None,
             fft: false,
             fft_source: 0,
             fft_window: Window::Hann,
@@ -394,8 +386,8 @@ impl Default for Saved {
             fft_from: 0.0,
             spectrogram_span: 0,
             spectrogram_from: 0.0,
-            spectrogram_source: Some(0),
-            spectrogram_window: Some(Default::default()),
+            spectrogram_source: 0,
+            spectrogram_window: Default::default(),
             spectrogram_3d: false,
             spectrogram_view: Default::default(),
             spectrogram_style: Default::default(),
@@ -406,7 +398,7 @@ impl Default for Saved {
             xy_glow: 0.15,
             xy_bright: 1.0,
             xy_speed: 1.0,
-            xy_look: Some(Default::default()),
+            xy_look: Default::default(),
             fft_mode: Default::default(),
             fft_marker: None,
             fft_reference: None,
@@ -419,7 +411,6 @@ impl Default for Saved {
             fft_quality: false,
             fft_linear: false,
             fft_log: false,
-            fft_quality_at: None,
             text_at: Default::default(),
             fft_db_unit: Default::default(),
             fft_ref: None,
@@ -468,6 +459,9 @@ impl Default for Saved {
     }
 }
 
+/// The version of the form settings and setups are saved in.
+const VERSION: u32 = 1;
+
 impl Saved {
     /// Read a setup file written by "Save setup". Missing entries get their defaults.
     pub fn read(path: &std::path::Path) -> Result<Saved, String> {
@@ -480,8 +474,20 @@ impl Saved {
         s.remote = Default::default();
         // Nor to send it out on the network.
         s.check_updates = None;
+        let mut s = s.migrate().ok_or("saved by an earlier version of the program, which this one does not read")?;
         s.tidy();
         Ok(s)
+    }
+
+    /// Bring settings saved in an earlier version's form up to this one, before `tidy`
+    /// pulls the values into range; `None` for a form that is no longer read. A change
+    /// of form raises `VERSION` and gets a step here.
+    fn migrate(mut self) -> Option<Saved> {
+        if self.version < 1 {
+            return None;
+        }
+        self.version = VERSION;
+        Some(self)
     }
 
     /// What a capture without the window takes from a setup: the scope's settings,
@@ -493,18 +499,8 @@ impl Saved {
     /// Pull saved values into the ranges the program supports.
     fn tidy(&mut self) {
         let s = self;
-        // The spectrum's quality box could be moved before the other boxes.
-        if let Some(at) = s.fft_quality_at.take() {
-            s.text_at.set("spectrum/quality", at);
-        }
         s.settings.sanitize();
         s.cursor_ch = s.cursor_ch.min(MATH_CURSOR);
-        if std::mem::take(&mut s.old_persistence) && s.persist == Persist::Off {
-            s.persist = Persist::Recent;
-        }
-        if std::mem::take(&mut s.old_dots) {
-            s.traces = display::TraceStyle::Dots;
-        }
         if let Persist::Seconds(t) = s.persist
             && !(t.is_finite() && t > 0.0)
         {
@@ -514,28 +510,13 @@ impl Saved {
         s.dpo_bright = if s.dpo_bright.is_finite() { s.dpo_bright.clamp(0.1, 10.0) } else { 1.0 };
         s.grid = if s.grid.is_finite() { s.grid.clamp(0.0, 2.0) } else { 1.0 };
         s.fft_source = s.fft_source.min(MATH_CURSOR);
-        s.spectrogram_source = Some(s.spectrogram_source.unwrap_or(s.fft_source).min(MATH_CURSOR));
-        s.spectrogram_window.get_or_insert(s.fft_window);
+        s.spectrogram_source = s.spectrogram_source.min(MATH_CURSOR);
         s.graph_heights = s.graph_heights.filter(|h| h.iter().all(|v| v.is_finite() && *v > 0.0));
-        s.uart.channel = s.uart.channel.min(decode::SPLIT);
-        s.kline.channel = match s.kline.channel {
-            decode::BOTH => decode::SPLIT,
-            c => c.min(decode::SPLIT),
-        };
+        if s.kline.channel == Wires::Both {
+            s.kline.channel = Wires::Split;
+        }
         s.uart.data_bits = s.uart.data_bits.clamp(5, 9);
-        s.smartcard.channel = s.smartcard.channel.min(1);
-        s.usb.dp = s.usb.dp.min(1);
-        s.ps2.clock = s.ps2.clock.min(1);
-        s.wiegand.d0 = s.wiegand.d0.min(1);
-        s.infrared.channel = s.infrared.channel.min(1);
-        s.magstripe.channel = s.magstripe.channel.min(1);
         s.uart.stop_bits = s.uart.stop_bits.clamp(1, 2);
-        s.decode_on |= std::mem::take(&mut s.uart.on);
-        s.i2c.scl = s.i2c.scl.min(1);
-        s.spi.clock = s.spi.clock.min(1);
-        s.can.channel = s.can.channel.min(1);
-        s.lin.channel = s.lin.channel.min(1);
-        s.onewire.channel = s.onewire.channel.min(1);
         s.spi.bits = s.spi.bits.clamp(*decode::spi::BITS.start(), *decode::spi::BITS.end());
         if !(s.spi.pause.is_finite() && s.spi.pause >= 0.0) {
             s.spi.pause = 0.0;
@@ -547,9 +528,6 @@ impl Saved {
             if !(th.hysteresis.is_finite() && th.hysteresis >= 0.0) {
                 th.hysteresis = 0.0;
             }
-        }
-        if let Some(i) = s.old_zoom_idx.take() {
-            s.zoom_factor = views::ZOOMS[i.min(views::ZOOMS.len() - 1)];
         }
         let within = |v: f64, lo: f64, hi: f64| if v.is_finite() { v.clamp(lo, hi) } else { lo };
         s.zoom_factor = within(s.zoom_factor, 1.0, views::MAX_ZOOM);
@@ -564,11 +542,7 @@ impl Saved {
         s.xy_glow = within(s.xy_glow, 0.01, 10.0, 0.15);
         s.xy_bright = within(s.xy_bright.into(), 0.1, 10.0, 1.0) as f32;
         s.xy_speed = within(s.xy_speed, 1e-4, 1.0, 1.0);
-        let look = s.xy_look.get_or_insert_with(|| {
-            let dots = s.traces == display::TraceStyle::Dots;
-            display::XyLook::like(dots, s.grid, &s.colours, &s.light_colours, s.persist != Persist::Off)
-        });
-        look.grid = if look.grid.is_finite() { look.grid.clamp(0.0, 2.0) } else { 1.0 };
+        s.xy_look.grid = if s.xy_look.grid.is_finite() { s.xy_look.grid.clamp(0.0, 2.0) } else { 1.0 };
         let frequency = |hz: f64| (hz.is_finite() && hz >= 0.0).then_some(hz);
         s.fft_from = frequency(s.fft_from).unwrap_or(0.0);
         s.spectrogram_from = frequency(s.spectrogram_from).unwrap_or(0.0);
@@ -584,9 +558,6 @@ impl Saved {
             s.zoom_centre = 0.0;
         }
         s.fft_cursor = s.fft_cursor.map(|hz| if hz.is_finite() { hz.max(0.0) } else { 0.0 });
-        s.delay.from_ch = s.delay.from_ch.min(MAX_CHANNELS - 1);
-        s.delay.to_ch = s.delay.to_ch.min(MAX_CHANNELS - 1);
-        s.search.channel = s.search.channel.min(MAX_CHANNELS - 1);
         s.mask.sanitize();
         s.bode.sanitize();
         s.soft.sanitize();
@@ -681,6 +652,8 @@ pub struct OscApp {
     /// The list of decoded characters.
     show_decoded: bool,
     show_keys: bool,
+    /// The channel number key held down, and whether an arrow was used with it.
+    number_held: Option<(usize, bool)>,
     show_settings: bool,
     /// The window that names the signals, and what it found.
     show_identify: bool,
@@ -895,7 +868,7 @@ fn install_font(ctx: &egui::Context) {
 impl OscApp {
     /// The core, sending as the window.
     fn xy_look(&self) -> display::XyLook {
-        self.s.xy_look.unwrap_or_default()
+        self.s.xy_look
     }
 
     fn core(&self) -> &Core {
@@ -913,7 +886,9 @@ impl OscApp {
         setup: Option<Saved>,
         open: Option<PathBuf>,
     ) -> Self {
-        let stored = || -> Option<Saved> { cc.storage.and_then(|st| eframe::get_value(st, SETTINGS_KEY)) };
+        let stored = || -> Option<Saved> {
+            cc.storage.and_then(|st| eframe::get_value::<Saved>(st, SETTINGS_KEY)).and_then(Saved::migrate)
+        };
         let mut s: Saved = if let Some(setup) = setup {
             if screenshot.is_none() {
                 // The measurement is the setup's; how the program looks and behaves
@@ -1044,6 +1019,7 @@ impl OscApp {
             meas_stats: Default::default(),
             math_stats: Default::default(),
             show_keys: false,
+            number_held: None,
             show_settings: false,
             show_identify: false,
             identified: Default::default(),

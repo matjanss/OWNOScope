@@ -4,13 +4,15 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::settings::Chan;
+
 use super::Logic;
 use super::events::{Event, changes};
 
 #[derive(Clone, Copy, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct InfraredSettings {
-    pub channel: usize,
+    pub channel: Chan,
 }
 
 /// Pauses shorter than this are the gaps of a 30 to 60 kHz carrier, not the code's.

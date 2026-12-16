@@ -109,8 +109,8 @@ impl OscApp {
         for z in self.s.soft.zones.iter().filter(|z| here[z.area.channel] && self.st().ch[z.area.channel].on) {
             let a = z.area;
             let area = Rect::from_two_pos(
-                pos2(t_to_x(a.time[0]), v_to_y(a.channel, a.level[0])),
-                pos2(t_to_x(a.time[1]), v_to_y(a.channel, a.level[1])),
+                pos2(t_to_x(a.time[0]), v_to_y(a.channel.index(), a.level[0])),
+                pos2(t_to_x(a.time[1]), v_to_y(a.channel.index(), a.level[1])),
             );
             let line = Stroke::new(1.0, pal.trigger);
             if z.pass {
@@ -120,7 +120,7 @@ impl OscApp {
                 painter.line_segment([area.left_bottom(), area.right_top()], line);
             }
             painter.rect_stroke(area, 0.0, line, StrokeKind::Inside);
-            let name = format!("CH{}", a.channel + 1);
+            let name = format!("CH{}", a.channel.index() + 1);
             painter.text(area.left_top() + vec2(3.0, 2.0), Align2::LEFT_TOP, name, FontId::monospace(11.0), pal.text);
         }
     }
@@ -159,11 +159,11 @@ impl OscApp {
         }
         if c.kind != Kind::Pattern {
             line(ui, tr("Channel"), |ui| {
-                for ch in 0..2 {
+                for ch in 0..self.s.settings.channels() {
                     let name = RichText::new(format!("CH{}", ch + 1)).color(colours.ch(ch));
                     let on = self.s.settings.ch[ch].on;
-                    if ui.add_enabled(on, egui::Button::selectable(c.channel == ch, name)).clicked() {
-                        c.channel = ch;
+                    if ui.add_enabled(on, egui::Button::selectable(c.channel == Chan::of(ch), name)).clicked() {
+                        c.channel = Chan::of(ch);
                     }
                 }
             });
@@ -182,16 +182,20 @@ impl OscApp {
                 for (i, z) in c.zones.iter().enumerate() {
                     let a = z.area;
                     let unit = st.ch[a.channel].unit();
-                    line(ui, RichText::new(format!("CH{}", a.channel + 1)).color(colours.ch(a.channel)), |ui| {
-                        let does = if z.pass { tr("through") } else { tr("clear of") };
-                        let [t0, t1] = a.time.map(|t| fmt_si(t, "s"));
-                        let [v0, v1] = a.level.map(|v| fmt_unit(v, unit));
-                        if ui.small_button("×").on_hover_text(tr("Remove this zone")).clicked() {
-                            remove = Some(i);
-                        }
-                        let text = format!("{does}\n{t0} to {t1}\n{v0} to {v1}");
-                        ui.label(RichText::new(text).small());
-                    });
+                    line(
+                        ui,
+                        RichText::new(format!("CH{}", a.channel.index() + 1)).color(colours.ch(a.channel.index())),
+                        |ui| {
+                            let does = if z.pass { tr("through") } else { tr("clear of") };
+                            let [t0, t1] = a.time.map(|t| fmt_si(t, "s"));
+                            let [v0, v1] = a.level.map(|v| fmt_unit(v, unit));
+                            if ui.small_button("×").on_hover_text(tr("Remove this zone")).clicked() {
+                                remove = Some(i);
+                            }
+                            let text = format!("{does}\n{t0} to {t1}\n{v0} to {v1}");
+                            ui.label(RichText::new(text).small());
+                        },
+                    );
                 }
                 if let Some(i) = remove {
                     c.zones.remove(i);
@@ -224,7 +228,7 @@ impl OscApp {
                 return;
             }
             Kind::Pattern => {
-                for n in 0..2 {
+                for n in 0..st.channels() {
                     line(ui, RichText::new(format!("CH{}", n + 1)).color(colours.ch(n)), |ui| {
                         ui.selectable_value(&mut c.pattern[n], Want::Any, tr("Any"));
                         ui.selectable_value(&mut c.pattern[n], Want::High, tr("High"));
@@ -304,7 +308,7 @@ impl OscApp {
         let source = if st.trigger.external || st.alternating() {
             String::new()
         } else {
-            format!("CH{} ", st.trigger.source + 1)
+            format!("CH{} ", st.trigger.source.index() + 1)
         };
         let scope = fill(tr("Scope trigger: {}"), &[&format!("{source}{}", trigger_text(st))]);
         ui.add(egui::Label::new(small(scope)).truncate());
@@ -322,7 +326,7 @@ impl OscApp {
             ui_kit::pick_hints(ui, "soft_kind", 180.0, &mut self.s.soft.kind, &Kind::ALL, name, hint);
         });
         self.soft_rows(ui);
-        let units = [self.s.settings.ch[0].unit(), self.s.settings.ch[1].unit()];
+        let units = std::array::from_fn(|c| self.s.settings.ch[c].unit());
         ui.label(RichText::new(self.soft_condition().text(units)).semibold());
         let c = &self.s.soft;
         let timed = c.kind == Kind::Timeout || (c.kind == Kind::Pattern && c.lasts != Lasts::Any);

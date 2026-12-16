@@ -89,7 +89,7 @@ pub(super) fn all() -> Vec<Shortcut> {
             tr("Spectra over time, as a waterfall picture"),
             Show(|a| &mut a.show_spectrogram),
         ),
-        s("xy", i::INFINITY, tr("XY plot"), tr("CH1 against CH2"), Show(|a| &mut a.s.xy)),
+        s("xy", i::INFINITY, tr("XY plot"), tr("One channel against another"), Show(|a| &mut a.s.xy)),
         s(
             "zoom",
             i::ZOOM,
@@ -131,7 +131,7 @@ pub(super) fn all() -> Vec<Shortcut> {
             "bode",
             i::CHART_LINE,
             tr("Bode plot"),
-            tr("Gain and phase of CH2 against CH1 over frequency"),
+            tr("Gain and phase of one channel against another over frequency"),
             Show(|a| &mut a.show_bode),
         ),
         s(

@@ -87,16 +87,12 @@ pub struct XyLook {
 
 impl Default for XyLook {
     fn default() -> Self {
-        XyLook::like(false, 1.0, &Colours::default(), &Colours::light(), false)
+        let (dark, light) = (Colours::default().math, Colours::light().math);
+        XyLook { samples_only: false, grid: 1.0, colour: dark, light_colour: light, trail: false }
     }
 }
 
 impl XyLook {
-    /// As the screen is set: what saved settings from before the view had its own take.
-    pub fn like(dots: bool, grid: f32, colours: &Colours, light_colours: &Colours, trail: bool) -> Self {
-        XyLook { samples_only: dots, grid, colour: colours.math, light_colour: light_colours.math, trail }
-    }
-
     pub fn colour(&self, dark: bool) -> Color32 {
         let [r, g, b] = if dark { self.colour } else { self.light_colour };
         Color32::from_rgb(r, g, b)
@@ -519,7 +515,7 @@ impl OscApp {
     pub(super) fn xy_look_rows(&mut self, ui: &mut Ui, column: f32) {
         let pal = self.ui_pal();
         let dark = self.screen_pal().dark;
-        let look = self.s.xy_look.get_or_insert_default();
+        let look = &mut self.s.xy_look;
         ui_kit::line(ui, pal, column, tr("Traces"), |ui| {
             let kinds = [(false, RichText::new(tr("Linear"))), (true, RichText::new(tr("Dots")))];
             let hints =

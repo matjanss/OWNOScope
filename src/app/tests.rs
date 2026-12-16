@@ -230,7 +230,7 @@ fn every_view_and_panel_draws() {
         statistics: true,
         persist: Persist::Recent,
         metrics: Metric::ALL.to_vec(),
-        math: MathOp::Div,
+        math: MathOp::Div(Default::default()),
         cursor_mode: CursorMode::Time,
         ..Saved::default()
     };
@@ -246,7 +246,7 @@ fn every_view_and_panel_draws() {
         assert!(!app.decoded_uart()[0].1.as_ref().unwrap().characters.is_empty());
     }
     // Voltage cursors on the math trace, and with the math trace switched off.
-    for math in [MathOp::Mul, MathOp::Off] {
+    for math in [MathOp::Mul(Default::default()), MathOp::Off] {
         let s = Saved { math, cursor_mode: CursorMode::Volts, cursor_ch: MATH_CURSOR, statistics: true, ..s.clone() };
         let app = draw(s, [1360.0, 820.0]);
         assert_eq!(app.analysis.math.is_some(), math != MathOp::Off);
@@ -262,7 +262,7 @@ fn every_view_and_panel_draws() {
         assert!(!app.decoded_uart()[0].1.as_ref().unwrap().characters.is_empty());
     }
     // Both channels at once, in a small window and with one of them off.
-    let mut both = Saved { uart: UartSettings { channel: decode::BOTH, ..s.uart }, ..s.clone() };
+    let mut both = Saved { uart: UartSettings { channel: Wires::Both, ..s.uart }, ..s.clone() };
     for size in [[1360.0, 820.0], [900.0, 560.0]] {
         let app = draw(both.clone(), size);
         let decoded = app.decoded_uart();
@@ -382,7 +382,7 @@ fn a_formula_draws_and_is_measured() {
 
 #[test]
 fn the_report_holds_settings_readings_and_mask_counts() {
-    let s = Saved { statistics: true, math: MathOp::Sub, ..Saved::default() };
+    let s = Saved { statistics: true, math: MathOp::Sub(Default::default()), ..Saved::default() };
     let app = draw(s, [1360.0, 820.0]);
     {
         // Counts as a test would leave them.
@@ -461,6 +461,39 @@ fn clocked_buses_decode_and_draw_in_the_window() {
     app.s.protocol = Protocol::I2c;
     app.frame = None;
     assert!(app.decoded_text().is_empty());
+    app.close();
+}
+
+/// The limits of a scope with this many channels, as if one had been opened.
+fn with_channels(n: usize) -> crate::limits::Limits {
+    let mut scope = ownoscope_instruments::mock_scpi::capabilities();
+    scope.channels = n;
+    crate::limits::Limits::of(&scope)
+}
+
+#[test]
+fn a_bus_on_ch3_and_ch4_is_read_on_the_pair_chosen() {
+    let ctx = egui::Context::default();
+    let mut s = Saved { decode_on: true, protocol: Protocol::I2c, ..Saved::default() };
+    s.settings.source = SourcePref::Demo;
+    s.i2c.lines = Pair::new(Chan::of(3), Chan::of(2));
+    let mut app = OscApp::build(&ctx, s, None);
+    app.s.settings.running = false;
+    let mut bus = crate::decode::i2c::testing::Bus::new();
+    bus.start().byte(0xA0, true).byte(0x5A, false).stop();
+    let volts = |l: &[bool]| l.iter().map(|&h| if h { 3.3f32 } else { 0.0 }).collect::<Vec<f32>>();
+    let mut settings = Settings { time_per_div: 50e-6, hpos: 0.0, ..*app.st() };
+    settings.ch[2].on = true;
+    settings.ch[3].on = true;
+    app.s.settings = settings;
+    let mut frame = crate::testutil::frame(settings, [None, None]);
+    // SCL on CH4, SDA on CH3.
+    (frame.ch[3], frame.ch[2]) = (Some(volts(&bus.scl)), Some(volts(&bus.sda)));
+    app.show_capture(export::Capture { frame, view: settings }, std::path::Path::new("bus.csv"));
+    // A scope with two channels has no such lines: the choice is kept and said so.
+    assert!(app.decoded_text().is_empty());
+    app.s.settings.limits = with_channels(4);
+    assert_eq!(app.decoded_text(), ["S 50W+ 5A- P"]);
     app.close();
 }
 
@@ -657,43 +690,19 @@ fn the_digital_phosphor_lights_fades_and_holds() {
 }
 
 #[test]
-fn the_old_dots_switch_is_carried_over() {
-    use display::TraceStyle;
-    for (old, style) in [(r#"{"dots": true}"#, TraceStyle::Dots), (r#"{"dots": false}"#, TraceStyle::Sinc)] {
-        let mut s: Saved = serde_json::from_str(old).unwrap();
-        s.tidy();
-        assert_eq!(s.traces, style);
-    }
-    let s = Saved { traces: TraceStyle::Linear, ..Saved::default() };
-    let text = serde_json::to_string(&s).unwrap();
-    assert!(!text.contains("\"dots\""));
-    let mut back: Saved = serde_json::from_str(&text).unwrap();
-    back.tidy();
-    assert_eq!(back.traces, TraceStyle::Linear);
-}
-
-#[test]
-fn the_xy_view_starts_from_the_screens_look_and_then_keeps_its_own() {
-    let old = r#"{"traces": "Dots", "grid": 0.5, "persistence": true}"#;
-    let mut s: Saved = serde_json::from_str(old).unwrap();
-    s.tidy();
-    let look = s.xy_look.unwrap();
-    assert!(look.samples_only && look.trail && look.grid == 0.5, "{look:?}");
-    s.grid = 2.0;
-    let mut back: Saved = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
-    back.tidy();
-    assert_eq!(back.xy_look, Some(look));
-}
-
-#[test]
-fn the_old_persistence_switch_is_carried_over() {
-    let mut s: Saved = serde_json::from_str(r#"{"persistence": true}"#).unwrap();
-    s.tidy();
-    assert_eq!(s.persist, Persist::Recent);
-    s.persist = Persist::Seconds(2.0);
-    s.colours = Default::default();
-    let back: Saved = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
-    assert_eq!(back.persist, Persist::Seconds(2.0));
+fn settings_from_before_the_version_number_are_not_read() {
+    let mut store = Store::default();
+    let now = Saved { grid: 0.5, ..Saved::default() };
+    eframe::set_value(&mut store, "k", &now);
+    let back = eframe::get_value::<Saved>(&store, "k").and_then(Saved::migrate).unwrap();
+    assert!(back.version == VERSION && back.grid == 0.5);
+    assert!(serde_json::from_str::<Saved>(r#"{"grid": 0.5}"#).unwrap().migrate().is_none());
+    let path = std::env::temp_dir().join(format!("ownoscope-old-setup-{}.json", std::process::id()));
+    std::fs::write(&path, now.setup_text().unwrap()).unwrap();
+    assert_eq!(Saved::read(&path).map(|s| s.version), Ok(VERSION));
+    std::fs::write(&path, r#"{"grid": 0.5}"#).unwrap();
+    assert!(Saved::read(&path).is_err());
+    std::fs::remove_file(&path).unwrap();
 }
 
 #[test]
@@ -1030,25 +1039,64 @@ fn graded_colours_run_from_blue_to_red() {
     assert_eq!(display::graded(1, 1), often);
 }
 
+/// The settings store of the window, in memory: it writes RON.
+#[derive(Default)]
+struct Store(std::collections::HashMap<String, String>);
+impl eframe::Storage for Store {
+    fn get_string(&self, key: &str) -> Option<String> {
+        self.0.get(key).cloned()
+    }
+    fn set_string(&mut self, key: &str, value: String) {
+        self.0.insert(key.into(), value);
+    }
+    fn remove_string(&mut self, key: &str) {
+        self.0.remove(key);
+    }
+    fn flush(&mut self) {}
+}
+
 #[test]
-fn an_old_decoder_switch_is_carried_over() {
-    let mut s: Saved = serde_json::from_str(r#"{"uart": {"on": true, "channel": 1}}"#).unwrap();
+fn a_channel_the_scope_has_not_got_stays_chosen() {
+    let third = Chan::of(2);
+    let mut s = Saved { decode_on: true, logic_trace: true, ..Saved::default() };
+    s.uart.channel = Wires::One(third);
+    s.kline.channel = Wires::One(third);
+    (s.can.channel, s.lin.channel, s.onewire.channel) = (third, third, third);
+    (s.smartcard.channel, s.infrared.channel, s.magstripe.channel) = (third, third, third);
+    let lines = Pair::new(third, Chan::CH1);
+    (s.i2c.lines, s.spi.lines, s.usb.lines, s.ps2.lines, s.wiegand.lines) = (lines, lines, lines, lines, lines);
+    (s.mask.channel, s.search.channel, s.soft.channel) = (third, third, third);
     s.tidy();
-    assert!(s.decode_on && s.protocol == Protocol::Uart && s.uart.channel == 1);
-    let text = serde_json::to_string(&s).unwrap();
-    assert!(!text.contains("\"on\":true,\"channel\":1"), "{text}");
-    let back: Saved = serde_json::from_str(&text).unwrap();
-    assert!(back.decode_on);
+    // Kept through a setup file and the settings' own store.
+    let mut store = Store::default();
+    eframe::set_value(&mut store, "k", &s);
+    for back in [
+        serde_json::from_str::<Saved>(&serde_json::to_string(&s).unwrap()).unwrap(),
+        eframe::get_value::<Saved>(&store, "k").unwrap(),
+    ] {
+        assert_eq!((back.uart.channel, back.can.channel, back.spi.clock()), (Wires::One(third), third, third));
+    }
+    // And every decoder draws on the demo's two channels, with nothing to read.
+    for protocol in Protocol::ALL {
+        s.protocol = protocol;
+        draw(s.clone(), [1360.0, 820.0]);
+    }
 }
 
 #[test]
 fn the_spectrum_can_be_of_the_math_trace() {
-    let mut s = Saved { fft: true, fft_source: MATH_CURSOR, math: MathOp::Mul, fft_quality: true, ..Saved::default() };
+    let mut s = Saved {
+        fft: true,
+        fft_source: MATH_CURSOR,
+        math: MathOp::Mul(Default::default()),
+        fft_quality: true,
+        ..Saved::default()
+    };
     let app = draw(s.clone(), [1360.0, 820.0]);
     let (spec, unit) = app.spectrum().expect("a spectrum of CH1 × CH2");
     assert_eq!(unit, "V²");
     assert!(spec.peak().is_some());
-    assert_eq!(app.held_source, (MATH_CURSOR, Some(MathOp::Mul)));
+    assert_eq!(app.held_source, (MATH_CURSOR, Some(MathOp::Mul(Default::default()))));
     // A computed trace has no converter, so no bits of it are claimed.
     let text = app.quality_text().expect("quality readings");
     assert!(!text.contains("ENOB") && !text.contains("of range"), "{text}");
@@ -1060,7 +1108,7 @@ fn the_spectrum_can_be_of_the_math_trace() {
 #[test]
 fn current_display_draws_and_measures_in_amps() {
     let mut s = Saved {
-        math: MathOp::Mul,
+        math: MathOp::Mul(Default::default()),
         cursor_mode: CursorMode::Volts,
         cursor_ch: 1,
         fft: true,
@@ -1079,7 +1127,7 @@ fn current_display_draws_and_measures_in_amps() {
     s.xy = true;
     let mut app = draw(s, [900.0, 560.0]);
     // A new sensitivity takes the trigger level, cursors and capture with it.
-    app.s.settings.trigger.source = 1;
+    app.s.settings.trigger.source = Chan::CH2;
     app.s.settings.trigger.level = 0.1;
     app.s.cursor_v = [0.05, 0.2];
     app.s.logic[1] = Threshold { manual: true, level: 0.1, hysteresis: 0.02 };
@@ -1283,7 +1331,7 @@ fn readings_and_spectrum_can_be_limited_to_the_cursors() {
 
 #[test]
 fn the_trend_of_any_reading_collects_with_its_times_and_draws() {
-    let s = Saved { math: MathOp::Add, ..Saved::default() };
+    let s = Saved { math: MathOp::Add(Default::default()), ..Saved::default() };
     let mut app = draw(s, [1360.0, 820.0]);
     let freq = &app.meas_stats[0][Metric::Frequency as usize];
     assert!(freq.history.len() > 1 && freq.history.len() == freq.times.len());
@@ -1753,7 +1801,7 @@ fn a_mask_test_counts_stops_and_shows_its_failures() {
     assert_eq!(tested(&app).1, 0);
     // A zone across the high level of CH1: the next capture fails and stops it all.
     app.core().send(MaskCommand::StopOnFail(true));
-    app.s.mask.channel = 0;
+    app.s.mask.channel = Chan::CH1;
     app.add_zone([1e-3, 0.0], [10.0, 2.0]);
     assert_eq!(app.core().mask().read().mask.zones[0].time, [0.0, 1e-3]);
     let started = Instant::now();
@@ -1849,7 +1897,7 @@ fn nothing_widens_the_inspector() {
         app.soft_on = true;
         for kind in Kind::ALL {
             app.s.soft.kind = kind;
-            (app.s.soft.pattern, app.s.soft.lasts) = ([Want::High; 2], Lasts::Longer);
+            (app.s.soft.pattern, app.s.soft.lasts) = ([Want::High, Want::High, Want::Any, Want::Any], Lasts::Longer);
             (app.s.soft.low, app.s.soft.high) = (-123.456, 123.456);
             app.s.soft.zones.clear();
             app.add_trigger_zone([-9.999e-3, 9.999e-3], [-123.456, 123.456]);
@@ -2561,7 +2609,7 @@ fn the_trigger_card_and_the_menus_work_by_clicking() {
         // The cards' titles say CH1 too: the segment is the lowest.
         ui.click_lowest(&mut app, source);
         let t = app.st().trigger;
-        assert_eq!((t.external, t.source), (i == 2, if i == 2 { t.source } else { i }), "{source}");
+        assert_eq!((t.external, t.source), (i == 2, if i == 2 { t.source } else { Chan::of(i) }), "{source}");
         for (word, mode) in modes {
             // "Auto" is also on the channel cards; "Single" in the top bar.
             ui.click_lowest(&mut app, word);
@@ -2946,7 +2994,12 @@ fn packet_protocols_draw_list_and_say_why_nothing_was_read() {
 
 #[test]
 fn the_pointer_reads_levels_and_distances() {
-    let s = Saved { math: MathOp::Add, cursor_mode: CursorMode::Time, cursor_t: [1e-4, 5e-4], ..Saved::default() };
+    let s = Saved {
+        math: MathOp::Add(Default::default()),
+        cursor_mode: CursorMode::Time,
+        cursor_t: [1e-4, 5e-4],
+        ..Saved::default()
+    };
     let mut app = draw(s, [1360.0, 820.0]);
     // The numbers are padded to hold their width: compared without that.
     let text = |app: &OscApp| {
@@ -3124,8 +3177,8 @@ impl Mouse {
 fn a_split_screen_draws_with_everything_on_it() {
     use panes::{MathPane, Split};
     for (split, math_pane, math) in [
-        (Split::Stacked, MathPane::Own, MathOp::Add),
-        (Split::SideBySide, MathPane::Ch2, MathOp::Sub),
+        (Split::Stacked, MathPane::Own, MathOp::Add(Default::default())),
+        (Split::SideBySide, MathPane::Ch2, MathOp::Sub(Default::default())),
         (Split::Stacked, MathPane::Ch1, MathOp::Off),
     ] {
         for dpo in [false, true] {
@@ -3278,11 +3331,7 @@ fn every_view_closes_with_its_own_button() {
 }
 
 #[test]
-fn an_old_zoom_factor_is_carried_over() {
-    let mut s: Saved = serde_json::from_str(r#"{"zoom": true, "zoom_idx": 4}"#).unwrap();
-    s.tidy();
-    assert_eq!(s.zoom_factor, 50.0);
-    assert!(!serde_json::to_string(&s).unwrap().contains("zoom_idx"));
+fn the_zoom_window_stays_within_its_limits() {
     let mut s: Saved = serde_json::from_str(r#"{"zoom_factor": 0.0, "zoom_height": 1e9}"#).unwrap();
     s.tidy();
     assert_eq!((s.zoom_factor, s.zoom_height), (1.0, views::MAX_HEIGHT));
@@ -3302,20 +3351,6 @@ fn partial_setup_files_get_defaults() {
 /// The settings kept between runs are stored in another format than setup files.
 #[test]
 fn kept_settings_come_back() {
-    #[derive(Default)]
-    struct Store(std::collections::HashMap<String, String>);
-    impl eframe::Storage for Store {
-        fn get_string(&self, key: &str) -> Option<String> {
-            self.0.get(key).cloned()
-        }
-        fn set_string(&mut self, key: &str, value: String) {
-            self.0.insert(key.into(), value);
-        }
-        fn remove_string(&mut self, key: &str) {
-            self.0.remove(key);
-        }
-        fn flush(&mut self) {}
-    }
     let mut store = Store::default();
     let s = Saved {
         persist: Persist::Seconds(2.0),
@@ -3344,9 +3379,9 @@ fn kept_settings_come_back() {
 
 #[test]
 fn setups_survive_a_round_trip() {
-    let s = Saved { statistics: true, math: MathOp::Sub, ..Saved::default() };
+    let s = Saved { statistics: true, math: MathOp::Sub(Default::default()), ..Saved::default() };
     let back: Saved = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
-    assert!(back.statistics && back.math == MathOp::Sub && back.settings == s.settings);
+    assert!(back.statistics && back.math == MathOp::Sub(Default::default()) && back.settings == s.settings);
 }
 
 #[test]
@@ -3357,7 +3392,7 @@ fn out_of_range_values_are_pulled_back() {
     s.ch[0].on = false;
     s.sanitize();
     assert_eq!((s.tdiv(), s.hpos, s.ch[0].probe), (200e-6, 1.0, 1.0));
-    assert_eq!(s.trigger.source, 1);
+    assert_eq!(s.trigger.source, Chan::CH2);
     assert!(s.ch[0].volts_per_amp > 0.0);
 }
 
@@ -3393,11 +3428,11 @@ fn an_sds1104xe_in_the_window() {
         let set = &mut app.s.settings;
         set.ch[source].on = true;
         set.ch[source].volts_per_div = 0.1;
-        (set.trigger.source, set.trigger.level, set.trigger.mode) = (source, level, TrigMode::Auto);
+        (set.trigger.source, set.trigger.level, set.trigger.mode) = (Chan::of(source), level, TrigMode::Auto);
         draw_within(&mut app, &ctx, 180, "a capture by that channel", |a| {
-            a.frame
-                .as_ref()
-                .is_some_and(|f| f.settings.trigger.source == source && f.ch[source].is_some() && f.triggered == found)
+            a.frame.as_ref().is_some_and(|f| {
+                f.settings.trigger.source.index() == source && f.ch[source].is_some() && f.triggered == found
+            })
         });
         for y in 0..80 {
             let at = egui::Event::PointerMoved(egui::pos2(1010.0, 10.0 * y as f32));

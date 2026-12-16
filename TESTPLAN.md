@@ -21,6 +21,24 @@ New results go below, under the heading of the run.
 
 ## Your tests
 
+### Run 86, second part (2026-12-16): CH3 and CH4
+Tests, and two pictures with `OWNOSCOPE_DEMO_CHANNELS=4`. A build of the first part that
+saved a math trace other than Off starts with default settings once more.
+- [ ] With the VDS1022 and the generator: `--bench` (decoders, decoded log, identify, Bode,
+      logger cases)
+- [ ] Hold 1 or 2 and press ↑↓; tap 1 and 2 alone; Ctrl 1 still chooses the trigger's source
+- [ ] XY and Bode settings: swap the two channels (Across/Up, Input/Output) and see the
+      figure and the plot follow
+- [ ] The keyboard shortcuts window still holds all its lines
+- [ ] With `OWNOSCOPE_DEMO_CHANNELS=4`: the XY and Bode popups, the logger and the decoded
+      log windows look right
+
+### Run 86, first part (2026-12-16): the groundwork for CH3 and CH4
+Tests and `--probe` on the VDS1022; the window was not looked at.
+- [ ] Start the new build: the settings are at their defaults once (old ones are not read),
+      and are kept from then on. Open a capture saved by an earlier version
+- [ ] With a 4-channel scope and a generator: nothing to try yet, the pickers offer CH1 and CH2
+
 ### 0.6.7 (2026-12-15): the SDS1204X-E, SDS1102X-E and SDS1202X-E taken too
 Only against the fake (four channels and two). With an owner of one:
 - [ ] A two-channel model: two cards, nothing asked about C3 or C4 (the log), and which depths

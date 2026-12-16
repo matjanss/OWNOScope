@@ -196,7 +196,7 @@ impl OscApp {
             }
             trigger.external = false;
             trigger.alternate = false;
-            trigger.source = t.source.min(1);
+            trigger.source = Chan::of(t.source);
             trigger.level = t.level;
             trigger.slope = t.slope;
         }
@@ -204,7 +204,7 @@ impl OscApp {
         self.s.decode_on = true;
         self.s.protocol = decoder_protocol(d);
         match *d {
-            Decoder::Uart(u) => self.s.uart = UartSettings { on: false, ..u },
+            Decoder::Uart(u) => self.s.uart = u,
             Decoder::I2c(i) => self.s.i2c = i,
             Decoder::Spi(s) => self.s.spi = s,
             Decoder::Can(c) => self.s.can = c,
@@ -293,13 +293,13 @@ mod tests {
             kind: Kind::I2c { rate: 100_000.0, addresses: 2 },
             confidence: 0.9,
             trigger: Some(Trigger { source: 1, level: 1.65, slope: Slope::Falling, width: None }),
-            decoder: Some(Decoder::I2c(I2cSettings { scl: 0 })),
+            decoder: Some(Decoder::I2c(I2cSettings::default())),
         };
         assert!(!app.s.decode_on, "nothing is decoded before the click");
         app.apply_finding(&found);
         let t = app.st().trigger;
-        assert!(t.source == 1 && t.level == 1.65 && t.slope == Slope::Falling && t.kind == TrigKind::Edge);
-        assert!(app.s.decode_on && app.s.protocol == Protocol::I2c && app.s.i2c.scl == 0);
+        assert!(t.source == Chan::CH2 && t.level == 1.65 && t.slope == Slope::Falling && t.kind == TrigKind::Edge);
+        assert!(app.s.decode_on && app.s.protocol == Protocol::I2c && app.s.i2c.scl() == Chan::CH1);
         // The ranges and the timebase are the operator's.
         assert_eq!((app.st().time_per_div, app.st().ch), (before.time_per_div, before.ch));
         app.close();
@@ -318,7 +318,7 @@ mod tests {
                 slope: Slope::Falling,
                 width: Some((WidthIs::Longer, 400e-6)),
             }),
-            decoder: Some(Decoder::OneWire(crate::decode::onewire::OneWireSettings { channel: 0 })),
+            decoder: Some(Decoder::OneWire(crate::decode::onewire::OneWireSettings { channel: Chan::CH1 })),
         };
         let text = offer(&found).unwrap();
         assert!(text.contains("negative pulse longer than 400.0 µs"), "{text}");

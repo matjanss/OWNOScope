@@ -13,6 +13,9 @@ Connect **CH1 to the input** of the thing under test (together with the signal s
 and **CH2 to its output**. Use equal probes. Both channels must be on. Then open
 "Bode plot…" in the tool rail or the Tools menu.
 
+On a scope with four channels any two can be used: choose them as **Input** and **Output**
+in the plot's settings. This page says CH1 and CH2, the usual choice.
+
 ## Settings
 
 The source (**From captures**, **Sweep** or **By hand**) and the Sweep, Stop, Clear and

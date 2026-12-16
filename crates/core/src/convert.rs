@@ -61,7 +61,12 @@ fn table(f: &Frame, view: &Settings) -> Table {
 
 /// A capture in one of the formats, as the bytes of a file. `logic` are the thresholds
 /// that make the 0 and 1 of the logic viewers' formats, the decoder's.
-pub fn convert(f: &Frame, view: &Settings, logic: &[Threshold; 2], format: Format) -> Result<Vec<u8>, String> {
+pub fn convert(
+    f: &Frame,
+    view: &Settings,
+    logic: &[Threshold; MAX_CHANNELS],
+    format: Format,
+) -> Result<Vec<u8>, String> {
     let t = table(f, view);
     if t.columns.len() < 2 || t.columns[0].is_empty() {
         return Err("there is nothing to export".into());
@@ -86,15 +91,14 @@ struct Signal<'a> {
     levels: Option<Vec<bool>>,
 }
 
-fn signals<'a>(t: &'a Table, f: &Frame, logic: &[Threshold; 2]) -> Vec<Signal<'a>> {
+fn signals<'a>(t: &'a Table, f: &Frame, logic: &[Threshold; MAX_CHANNELS]) -> Vec<Signal<'a>> {
     let mut columns = t.columns[1..].iter();
     (0..MAX_CHANNELS)
         .filter(|&c| f.ch[c].is_some())
         .filter_map(|c| {
             let values = columns.next()?;
             let samples: Vec<f32> = values.iter().map(|&v| v as f32).collect();
-            let levels =
-                decode::digitize(&samples, &logic[c.min(1)], analysis::min_swing(&f.settings, c)).map(|l| l.levels);
+            let levels = decode::digitize(&samples, &logic[c], analysis::min_swing(&f.settings, c)).map(|l| l.levels);
             Some(Signal { name: format!("CH{}", c + 1), unit: f.settings.ch[c].unit(), values, levels })
         })
         .collect()
@@ -176,18 +180,11 @@ fn sigrok(signals: &[Signal], dt: f64) -> Result<Vec<u8>, String> {
 
 /// The channels as an .oszi file, with the names they have.
 fn oszi(t: &Table, f: &Frame) -> Result<Vec<u8>, String> {
-    let mut signal =
-        signal_files::Signal { dt: f.dt, ch: Default::default(), names: Default::default(), centred: false };
+    let mut signal = signal_files::Signal { dt: f.dt, ..Default::default() };
     let mut columns = t.columns[1..].iter();
-    // The file holds two signals: the first two channels with data.
-    let mut kept = 0;
     for c in (0..MAX_CHANNELS).filter(|&c| f.ch[c].is_some()) {
-        let data = columns.next().map(|d| d.iter().map(|&v| v as f32).collect());
-        if kept < 2 {
-            signal.ch[kept] = data;
-            signal.names[kept] = f.settings.channel_label(c).to_string();
-            kept += 1;
-        }
+        signal.ch[c] = columns.next().map(|d| d.iter().map(|&v| v as f32).collect());
+        signal.names[c] = f.settings.channel_label(c).to_string();
     }
     signal_files::write_oszi(&signal)
 }

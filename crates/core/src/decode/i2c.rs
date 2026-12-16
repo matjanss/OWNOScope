@@ -2,18 +2,24 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::settings::{Chan, Pair};
+
 use super::{Logic, MIN_SAMPLES_PER_BIT, quoted};
 
 #[derive(Clone, Copy, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct I2cSettings {
-    /// The channel with the clock, 0 or 1; the data is on the other.
-    pub scl: usize,
+    /// SCL, then SDA.
+    pub lines: Pair,
 }
 
 impl I2cSettings {
-    pub fn sda(&self) -> usize {
-        1 - self.scl.min(1)
+    pub fn scl(&self) -> Chan {
+        self.lines.a()
+    }
+
+    pub fn sda(&self) -> Chan {
+        self.lines.b()
     }
 }
 

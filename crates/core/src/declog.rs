@@ -8,6 +8,7 @@
 //! buffer: what was there is written as it stands, and a message that begins after the
 //! cut without the line having been seen idle is marked partial.
 
+use crate::settings::Chan;
 use std::collections::VecDeque;
 use std::fs::File;
 use std::io::{BufWriter, Write};
@@ -85,8 +86,8 @@ impl Format {
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Setup {
-    /// 0 or 1: the channel the line is on.
-    pub channel: usize,
+    /// The channel the line is on.
+    pub channel: Chan,
     pub uart: UartSettings,
     pub threshold: Threshold,
     pub format: Format,
@@ -95,7 +96,7 @@ pub struct Setup {
 impl Default for Setup {
     fn default() -> Self {
         let uart = UartSettings { baud: 9600, read_as: stack::ReadAs::Nmea, ..UartSettings::default() };
-        Setup { channel: 0, uart, threshold: Threshold::default(), format: Format::Csv }
+        Setup { channel: Chan::CH1, uart, threshold: Threshold::default(), format: Format::Csv }
     }
 }
 
@@ -470,7 +471,7 @@ pub fn from_timeline(
 ) -> Result<DecodedLog, String> {
     use std::sync::atomic::Ordering;
     let mut log = DecodedLog::start(setup, file)?;
-    let c = setup.channel.min(1);
+    let c = setup.channel.index();
     let runs = timeline.read().runs(from, to);
     let (mut skipped, mut previous): (usize, Option<f64>) = (0, None);
     for run in runs {

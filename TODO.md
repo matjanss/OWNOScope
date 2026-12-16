@@ -18,8 +18,8 @@ decoded log and the trigger hunt). The interface was tidied in runs 68 to 72. Th
 pre-alpha for other scopes over the LAN (runs 73 and 74) is out, runs 75 and 76 corrected
 the drivers from the testers' logs, run 77 made lists and controls go by the scope, and
 runs 78 and 79 (more than two channels) went out in 0.6.5, runs 80 to 84 (the SDS1104X-E's
-driver, from a survey; one thin SCPI client) are done. **Next is run 86** (CH3 and CH4 beyond
-the core). Then further makes (parked in BACKLOG.md).
+driver, from a survey; one thin SCPI client) are done. run 86 (CH3 and CH4 beyond
+the core) is merged; its power analysis item went to BACKLOG.md. Then further makes (parked there).
 The items of BACKLOG.md can go between them; the user picks.
 
 ### Where we are (2026-12-17, for a session that starts fresh)
@@ -39,30 +39,8 @@ next run" starts with that discussion.
 Release numbering (user, 2026-12-09): a last-digit release (0.6.1) is an unstable
 development release; a minor release (0.6.0) is the "sort of stable and usable" one.
 
-## The first run: 86 (user, 2026-12-12; runs 80 to 84 are in DONE.md, run 85, deep records, went to BACKLOG.md 2026-12-16)
-The interface and the core adapting to what a scope has.
-
-### Run 86: more than two channels, what is left of runs 78 and 79
-Done as far as the core and window go (2026-12-12, [DONE.md](DONE.md)), version 0.6.5. What
-stays on CH1 and CH2 is open below.
-- [ ] **First, from the code review of 2026-12-14** (user: clean up before the new drivers): a
-      `Chan` newtype (`Chan::new(n, count)` clamps once) for every stored channel number, so
-      the `.min(1)` clamps (12 in `Saved::tidy`, the decoders, `softtrig`, `declog`,
-      `convert`) stop compiling instead of hiding two-channel limits; and a file version
-      for settings and setups, with a `migrate(from)` step apart from the range clamps, so
-      that the `old_*` serde fields (`old_persistence`, `old_dots`, `old_zoom_idx`,
-      `fft_quality_at`) and the migration part of `Saved::tidy` go. The `[T; 2]` arrays in
-      the core (about 120) go through the same pass
-- [ ] Decoders, logic and pattern triggers (`Decoding::channels`, `Condition::pattern`,
-      `logic: [Threshold; 2]`), the math trace (`MathOp`, `Formula` sources), XY, Bode, the
-      logger (`units: [String; 3]`) and the mask test on CH3 and CH4
-- [ ] Alternate trigger on any two channels (`Settings::alternating`), volts/div keys for
-      CH3 and CH4
-
 ## Cleanup after the structure settles (code review of 2026-12-14; user: clean up before new drivers)
-Order: the small items now (below), runs 80 to 84 (done), run 86 (its first items are the
-`Chan` type and the file version), then this run, then new drivers. `OscApp`, `Saved` and
-`Frame` are what run 86 reshapes, so their split waits for those.
+Order: the small items now (below), runs 80 to 84 (done), run 86 (done), then this run, then new drivers.
 - [x] Poison-safe locks: `Mutex::locked()` (`crates/instruments/src/lock.rs`) in place of 260
       `lock().unwrap()`. Merged into `main` 2026-12-14 (branch `cleanup/locks`).
       Clippy finds only 24 other production `unwrap()`s (test servers, invariants): the
@@ -87,7 +65,7 @@ Order: the small items now (below), runs 80 to 84 (done), run 86 (its first item
       there could go too), the automated checks, pictures and real-scope results are in
       `docs/history/testplan-results.md` (branch `cleanup/archive`)
 - [ ] `engine.rs` (the capture thread and the feed of timeline, mask, logger, charge and
-      declog in one 1300-line file): look again after run 86, when `Frame` changes
+      declog in one 1300-line file): look again, now that run 86 is done
 
 ## Windows crash in Intel's Vulkan driver (`igvk64.dll`) — bug hunting run (reported 2026-12-11)
 Two users report OWNOScope not starting on Windows: an access violation (`0xc0000005`) inside

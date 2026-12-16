@@ -174,7 +174,7 @@ impl OscApp {
                             .on_hover_text(tr("Normal mode, one level after the other, until the scope triggers"))
                             .clicked();
                     }
-                    ui.label(fill(tr("Triggers on CH{}"), &[&(source + 1)]));
+                    ui.label(fill(tr("Triggers on CH{}"), &[&(source.index() + 1)]));
                 });
             });
             ui.label(

@@ -101,8 +101,8 @@ Files of other scope models are refused. Writing OWON's formats is not supported
 ## Sound and .oszi files
 
 **Open capture…** also reads **WAV** files (8 to 32 bit PCM or 32 bit float, the first
-two channels, full scale reading as 1 V) and the **`.oszi`** files of Oszi Waveform
-Analyzer (the first two channels; digital ones read as 0 and 3.3 V). A file is shown
+four channels, full scale reading as 1 V) and the **`.oszi`** files of Oszi Waveform
+Analyzer (the first four channels; digital ones read as 0 and 3.3 V). A file is shown
 whole, up to 4 million samples a channel: zoom to look closer. For sound that draws
 pictures, see the [phosphor screen](display.md#phosphor-screen).
 

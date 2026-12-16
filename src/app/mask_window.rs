@@ -1,6 +1,6 @@
 //! The mask test's window, its drawing on the screen, and what a failure does.
 
-use super::controls::channel_options;
+use super::controls::stored_channel_options;
 use super::tool_window::contents;
 use super::*;
 use crate::lang::{fill, tr};
@@ -11,7 +11,7 @@ use crate::settings::MAX_CHANNELS;
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub(super) struct MaskSetup {
-    pub channel: usize,
+    pub channel: Chan,
     /// Room to either side, in time divisions.
     pub time: f64,
     /// Room above and below, in the channel's divisions.
@@ -20,13 +20,12 @@ pub(super) struct MaskSetup {
 
 impl Default for MaskSetup {
     fn default() -> Self {
-        MaskSetup { channel: 0, time: 0.2, level: 0.4 }
+        MaskSetup { channel: Chan::CH1, time: 0.2, level: 0.4 }
     }
 }
 
 impl MaskSetup {
     pub fn sanitize(&mut self) {
-        self.channel = self.channel.min(MAX_CHANNELS - 1);
         let within = |v: f64, usual: f64| if v.is_finite() { v.clamp(0.0, 5.0) } else { usual };
         self.time = within(self.time, 0.2);
         self.level = within(self.level, 0.4);
@@ -40,10 +39,10 @@ impl OscApp {
         let (from, to) = self.span();
         let envelope = self.frame.as_ref().and_then(|f| {
             let level = setup.level * f.settings.ch[setup.channel].vdiv();
-            Envelope::around(f, setup.channel, from, to, setup.time * f.settings.tdiv(), level)
+            Envelope::around(f, setup.channel.index(), from, to, setup.time * f.settings.tdiv(), level)
         });
         let Some(envelope) = envelope else {
-            self.message = Some(format!("CH{} has nothing on screen to make a mask from.", setup.channel + 1));
+            self.message = Some(format!("CH{} has nothing on screen to make a mask from.", setup.channel.index() + 1));
             return;
         };
         let mut mask = self.core().mask().read().mask.clone();
@@ -117,19 +116,19 @@ impl OscApp {
                     .iter()
                     .enumerate()
                     .step_by(step)
-                    .map(|(i, &v)| pos2(t_to_x(e.t0 + i as f64 * e.dt), v_to_y(e.channel, v as f64)))
+                    .map(|(i, &v)| pos2(t_to_x(e.t0 + i as f64 * e.dt), v_to_y(e.channel.index(), v as f64)))
                     .collect();
                 painter.add(egui::Shape::line(points, Stroke::new(1.0, pal.overload.gamma_multiply(0.8))));
             }
         }
         for z in test.mask.zones.iter().filter(|z| here[z.channel] && st.ch[z.channel].on) {
             let area = Rect::from_two_pos(
-                pos2(t_to_x(z.time[0]), v_to_y(z.channel, z.level[0])),
-                pos2(t_to_x(z.time[1]), v_to_y(z.channel, z.level[1])),
+                pos2(t_to_x(z.time[0]), v_to_y(z.channel.index(), z.level[0])),
+                pos2(t_to_x(z.time[1]), v_to_y(z.channel.index(), z.level[1])),
             );
             painter.rect_filled(area, 0.0, pal.overload.gamma_multiply(0.22));
             painter.rect_stroke(area, 0.0, Stroke::new(1.0, pal.overload), StrokeKind::Inside);
-            let name = format!("CH{}", z.channel + 1);
+            let name = format!("CH{}", z.channel.index() + 1);
             painter.text(area.left_top() + vec2(3.0, 2.0), Align2::LEFT_TOP, name, FontId::monospace(11.0), pal.text);
         }
     }
@@ -152,7 +151,7 @@ impl OscApp {
         let pal = self.screen_pal();
         let ui_pal = self.ui_pal();
         let overload = ui_pal.overload;
-        let channels = channel_options(&self.s.settings, self.ui_colours());
+        let channels = stored_channel_options(&self.s.settings, self.ui_colours());
         let (mut make, mut failures) = (false, false);
         contents(ui, |ui| {
             let limits = |ui: &mut Ui| {
@@ -189,7 +188,7 @@ impl OscApp {
                         ui.label(
                             RichText::new(format!(
                                 "Zone CH{}: {} to {}, {} to {}",
-                                z.channel + 1,
+                                z.channel.index() + 1,
                                 fmt_si(z.time[0], "s"),
                                 fmt_si(z.time[1], "s"),
                                 fmt_unit(z.level[0], unit),
@@ -208,7 +207,7 @@ impl OscApp {
                     self.core().send(MaskCommand::Set(mask));
                 }
                 for e in &test.mask.envelopes {
-                    ui.label(RichText::new(fill(tr("Limits on CH{}"), &[&(e.channel + 1)])).small());
+                    ui.label(RichText::new(fill(tr("Limits on CH{}"), &[&(e.channel.index() + 1)])).small());
                 }
                 if !test.mask.is_empty() && ui.button(tr("Remove the mask")).clicked() {
                     self.core().send(MaskCommand::Running(false));

@@ -139,7 +139,8 @@ over the captures of the **gate** time (0.1 to 100 s).
 ![CH1 minus CH2 as a math trace (pink).](../images/math.png)
 
 A third trace computed from the channels. Choose it under **Math & cursors** (**ƒ**) →
-**Math trace**: CH1 + CH2, CH1 − CH2, CH1 × CH2, CH1 ÷ CH2, inverted CH1 or CH2, or a formula.
+**Math trace**: A + B, A − B, A × B, A ÷ B, inverted A or B, or a formula. **Channel A** and
+**Channel B** below it choose which channels those are (CH1 and CH2 unless changed).
 It has its own readings, statistics and level cursors.
 
 Typical uses:
@@ -155,7 +156,7 @@ from one in the list behind its arrow.
 
 | | |
 | --- | --- |
-| Values | `ch1`, `ch2` (in volts or amps), `t` (seconds from the trigger), `pi`, numbers such as `2.5`, `1e-3`, `10k`, `4u` |
+| Values | `ch1` to `ch4` (in volts or amps), `t` (seconds from the trigger), `pi`, numbers such as `2.5`, `1e-3`, `10k`, `4u` |
 | Arithmetic | `+ - * / ^`, brackets; `×` and `÷` work too |
 | Functions | `abs`, `sqrt`, `exp`, `ln`, `log10`, `min(a, b)`, `max(a, b)`, `mean(x)` (of the whole record) |
 | Calculus | `diff(x)` per second, `int(x)` from the first sample of the record, `smooth(x, samples)` |

@@ -118,7 +118,7 @@ impl OscApp {
 
         let math = match self.s.math {
             MathOp::Formula(f) => f.text().to_string(),
-            m => math_label(m).to_string(),
+            m => math_label(m),
         };
         let mut setup = vec![
             row(["Setting", "Value"]),
@@ -127,7 +127,7 @@ impl OscApp {
             vec!["Sample rate".into(), fmt_si(self.sample_rate(), "S/s")],
             vec![
                 "Trigger".into(),
-                format!("CH{} {} ({:?})", st.trigger.source + 1, trigger_text(&st), st.trigger.mode),
+                format!("CH{} {} ({:?})", st.trigger.source.index() + 1, trigger_text(&st), st.trigger.mode),
             ],
             vec!["Acquire".into(), format!("{}, average {}", st.acquire.label(), st.average)],
             vec!["Math".into(), math],
@@ -166,8 +166,13 @@ impl OscApp {
 
         if self.s.delay_shown && self.stats.n > 0 {
             let d = self.s.delay;
-            let name =
-                format!("CH{} {} to CH{} {}", d.from_ch + 1, d.from_slope.symbol(), d.to_ch + 1, d.to_slope.symbol());
+            let name = format!(
+                "CH{} {} to CH{} {}",
+                d.from_ch.index() + 1,
+                d.from_slope.symbol(),
+                d.to_ch.index() + 1,
+                d.to_slope.symbol()
+            );
             let s = &self.stats;
             let t = |v: f64| fmt_si(v, "s");
             r.sections.push(Section {

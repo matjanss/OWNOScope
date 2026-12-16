@@ -95,7 +95,7 @@ impl OscApp {
             if (self.drawing_zone || self.drawing_trigger_zone) && panes[k].plot.contains(p) {
                 let c = if self.drawing_trigger_zone { self.s.soft.channel } else { self.s.mask.channel };
                 // On a split screen only where its channel is.
-                self.drag = (panes.len() == 1 || panes[k].ch[c.min(MAX_CHANNELS - 1)]).then_some(Drag::Zone(p));
+                self.drag = (panes.len() == 1 || panes[k].ch[c]).then_some(Drag::Zone(p));
             }
         }
         // The pane the drag began in.
@@ -113,7 +113,7 @@ impl OscApp {
                 let per_div = st.ch[c].vdiv();
                 tenth(y_to_v(pane, c, y) / per_div) * per_div
             };
-            let ts = st.trigger.source;
+            let ts = st.trigger.source.index();
             let cy = held.plot.center().y;
             let st = &mut self.s.settings;
             match d {
@@ -125,7 +125,7 @@ impl OscApp {
                 }
                 Drag::TrigLevel => st.trigger.level = level(ts),
                 Drag::TrigLevel2 => st.trigger.level2 = level(ts),
-                Drag::TrigSecond => st.trigger.second.level = level(1 - ts),
+                Drag::TrigSecond => st.trigger.second.level = level(st.alternate_source()),
                 Drag::TrigPos => {
                     // A hundredth of the width is a tenth of a division.
                     let at = ((p.x - held.plot.left()) / held.plot.width()) as f64;
@@ -166,7 +166,7 @@ impl OscApp {
                     let trigger = self.drawing_trigger_zone;
                     let c = if trigger { self.s.soft.channel } else { self.s.mask.channel };
                     let time = [x_to_t(held, from.x), x_to_t(held, to.x)];
-                    let level = [y_to_v(held, c, from.y), y_to_v(held, c, to.y)];
+                    let level = [y_to_v(held, c.index(), from.y), y_to_v(held, c.index(), to.y)];
                     if trigger {
                         self.add_trigger_zone(time, level);
                     } else {
@@ -452,7 +452,7 @@ impl OscApp {
             pal.flag(painter, plot.left(), on_edge(v_to_y(c, 0.0)), true, colours.ch(c), &format!("{}", c + 1));
         }
         // Trigger level on the right edge
-        let ts = st.trigger.source;
+        let ts = st.trigger.source.index();
         let level_line = |y: f32| {
             clip.add(egui::Shape::dashed_line(
                 &[pos2(plot.left(), y), pos2(plot.right(), y)],
@@ -535,7 +535,7 @@ impl OscApp {
             let scale = if has_prefix(m.unit) { fmt_knob(m.per_div, m.unit) } else { fmt_unit(m.per_div, m.unit) };
             let name = match &self.s.math {
                 MathOp::Formula(formula) => format!("Math {}", formula.text()),
-                m => math_label(*m).into(),
+                m => math_label(*m),
             };
             scales.push((panes::of_math(panes), format!("{name} {scale}/div"), colours.math()));
         }
@@ -694,7 +694,7 @@ impl OscApp {
         let st = self.st();
         let plot = pane.plot;
         let t = &st.trigger;
-        let (ts, o) = (t.source, st.alternate_source());
+        let (ts, o) = (t.source.index(), st.alternate_source());
         let (first, second) = (pane.ch[ts], pane.ch[o] && st.alternating());
         if p.x > plot.right() - FLAG.x && !t.external && (first || second) {
             let far = |c: usize, level: f64| (v_to_y(c, level).clamp(plot.top(), plot.bottom()) - p.y).abs();
@@ -922,16 +922,17 @@ fn condition_text(st: &Settings) -> String {
     }
 }
 
-pub(super) fn math_label(m: MathOp) -> &'static str {
+pub(super) fn math_label(m: MathOp) -> String {
+    let [a, b] = m.pair().unwrap_or_default().indices().map(|c| c + 1);
     match m {
-        MathOp::Off => tr("Off"),
-        MathOp::Add => tr("CH1 + CH2"),
-        MathOp::Sub => tr("CH1 − CH2"),
-        MathOp::Mul => tr("CH1 × CH2"),
-        MathOp::Div => tr("CH1 ÷ CH2"),
-        MathOp::Inv1 => tr("Invert CH1"),
-        MathOp::Inv2 => tr("Invert CH2"),
-        MathOp::Formula(_) => tr("Formula"),
+        MathOp::Off => tr("Off").into(),
+        MathOp::Add(_) => fill(tr("CH{} + CH{}"), &[&a, &b]),
+        MathOp::Sub(_) => fill(tr("CH{} − CH{}"), &[&a, &b]),
+        MathOp::Mul(_) => fill(tr("CH{} × CH{}"), &[&a, &b]),
+        MathOp::Div(_) => fill(tr("CH{} ÷ CH{}"), &[&a, &b]),
+        MathOp::Inv1(_) => fill(tr("Invert CH{}"), &[&a]),
+        MathOp::Inv2(_) => fill(tr("Invert CH{}"), &[&b]),
+        MathOp::Formula(_) => tr("Formula").into(),
     }
 }
 

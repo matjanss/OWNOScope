@@ -104,9 +104,9 @@ impl OscApp {
             let st = f.settings;
             let v = &mut self.power;
             // The channel's samples on screen, unless it is off.
-            let shown = [0, 1].map(|c| f.on_screen(c).map(|(_, d)| d));
+            let shown: [_; MAX_CHANNELS] = std::array::from_fn(|c| f.on_screen(c).map(|(_, d)| d));
             let (from, to) = (st.t_left(), st.t_right());
-            let overloaded = [0, 1].map(|c| analysis::overloaded(&f, c, from, to));
+            let overloaded: [bool; MAX_CHANNELS] = std::array::from_fn(|c| analysis::overloaded(&f, c, from, to));
             if overloaded.contains(&true) {
                 ui.label(RichText::new(tr("Overloaded: these readings are wrong.")).color(warning));
             }
@@ -117,7 +117,7 @@ impl OscApp {
                         ui_kit::name(ui, ui_pal, title);
                     }
                     ui.end_row();
-                    for c in 0..2 {
+                    for c in 0..MAX_CHANNELS {
                         let Some(r) = shown[c].and_then(power::ripple) else { continue };
                         ui.label(RichText::new(st.channel_label(c)).color(ui_colours.ch(c)));
                         for value in [r.mean, r.ac_rms, r.peak_to_peak] {

@@ -1,11 +1,13 @@
 //! Triggers made in software: the scope captures as it always does, and only the
 //! captures that hold what is looked for are kept. Pure functions over captures.
 
+use crate::settings::Chan;
 use crate::settings::MAX_CHANNELS;
 use serde::{Deserialize, Serialize};
 
 use crate::acquisition::{Frame, SourceKind};
 use crate::analysis;
+use crate::decode::Wires;
 use crate::decode::can::{self, CanSettings};
 use crate::decode::i2c::{self, I2cSettings};
 use crate::decode::infrared::{self, InfraredSettings};
@@ -153,28 +155,27 @@ pub struct Decoding {
     pub ps2: Ps2Settings,
     pub wiegand: WiegandSettings,
     pub quadrature: QuadratureSettings,
-    pub logic: [Threshold; 2],
+    pub logic: [Threshold; MAX_CHANNELS],
 }
 
 impl Decoding {
     /// The channels the decoder reads from, as a flag for each.
-    pub fn channels(&self) -> [bool; 2] {
-        let serial = |channel: usize| if channel == decode::SPLIT { vec![0, 1] } else { vec![channel] };
-        let used = match self.protocol {
-            Protocol::Uart => self.uart.channels().to_vec(),
-            Protocol::KLine => serial(self.kline.channel),
-            Protocol::I2c => vec![self.i2c.scl, self.i2c.sda()],
-            Protocol::Spi => vec![self.spi.clock, self.spi.data()],
-            Protocol::Can => vec![self.can.channel],
-            Protocol::Lin => vec![self.lin.channel],
-            Protocol::OneWire => vec![self.onewire.channel],
-            Protocol::Smartcard => vec![self.smartcard.channel],
-            Protocol::Infrared => vec![self.infrared.channel],
-            Protocol::MagStripe => vec![self.magstripe.channel],
-            Protocol::Usb => vec![self.usb.dp, self.usb.dm()],
-            Protocol::Quadrature => vec![0, 1],
-            Protocol::Ps2 => vec![self.ps2.clock, self.ps2.data()],
-            Protocol::Wiegand => vec![self.wiegand.d0, self.wiegand.d1()],
+    pub fn channels(&self) -> [bool; MAX_CHANNELS] {
+        let used: Vec<usize> = match self.protocol {
+            Protocol::Uart => self.uart.channels(),
+            Protocol::KLine => self.kline.channel.channels(self.kline.pair),
+            Protocol::I2c => self.i2c.lines.indices().to_vec(),
+            Protocol::Spi => self.spi.lines.indices().to_vec(),
+            Protocol::Can => vec![self.can.channel.index()],
+            Protocol::Lin => vec![self.lin.channel.index()],
+            Protocol::OneWire => vec![self.onewire.channel.index()],
+            Protocol::Smartcard => vec![self.smartcard.channel.index()],
+            Protocol::Infrared => vec![self.infrared.channel.index()],
+            Protocol::MagStripe => vec![self.magstripe.channel.index()],
+            Protocol::Usb => self.usb.lines.indices().to_vec(),
+            Protocol::Quadrature => self.quadrature.lines.indices().to_vec(),
+            Protocol::Ps2 => self.ps2.lines.indices().to_vec(),
+            Protocol::Wiegand => self.wiegand.lines.indices().to_vec(),
         };
         std::array::from_fn(|c| used.contains(&c))
     }
@@ -196,7 +197,7 @@ pub const MAX_ZONES: usize = 8;
 #[serde(default)]
 pub struct Condition {
     pub kind: Kind,
-    pub channel: usize,
+    pub channel: Chan,
     /// Positive runts, otherwise negative ones.
     pub rising: bool,
     /// The two levels of the runt and window triggers, in the channel's unit.
@@ -207,10 +208,10 @@ pub struct Condition {
     /// The time of the timeout and of a pattern that must last, in seconds.
     pub time: f64,
     pub quiet: Quiet,
-    pub pattern: [Want; 2],
+    pub pattern: [Want; MAX_CHANNELS],
     pub lasts: Lasts,
     /// The level between high and low for timeout and pattern, per channel.
-    pub levels: [f64; 2],
+    pub levels: [f64; MAX_CHANNELS],
     pub zones: Vec<TrigZone>,
     pub field: Field,
     pub value: u32,
@@ -225,16 +226,16 @@ impl Default for Condition {
     fn default() -> Self {
         Condition {
             kind: Kind::Runt,
-            channel: 0,
+            channel: Chan::CH1,
             rising: true,
             low: 0.8,
             high: 2.5,
             enters: false,
             time: 1e-3,
             quiet: Quiet::Either,
-            pattern: [Want::High, Want::High],
+            pattern: [Want::High, Want::High, Want::Any, Want::Any],
             lasts: Lasts::Any,
-            levels: [1.5; 2],
+            levels: [1.5; MAX_CHANNELS],
             zones: Vec::new(),
             field: Field::Data,
             value: 0x55,
@@ -246,7 +247,6 @@ impl Default for Condition {
 
 impl Condition {
     pub fn sanitize(&mut self) {
-        self.channel = self.channel.min(1);
         let finite = |v: &mut f64, usual: f64| {
             if !v.is_finite() {
                 *v = usual;
@@ -257,7 +257,7 @@ impl Condition {
         self.levels.iter_mut().for_each(|v| finite(v, 1.5));
         self.time = if self.time.is_finite() { self.time.clamp(*TIMES.start(), *TIMES.end()) } else { 1e-3 };
         self.zones.truncate(MAX_ZONES);
-        self.zones.retain(|z| z.area.channel < 2 && z.area.time.iter().chain(&z.area.level).all(|v| v.is_finite()));
+        self.zones.retain(|z| z.area.time.iter().chain(&z.area.level).all(|v| v.is_finite()));
     }
 
     /// The field looked at: the one chosen, if the protocol has it.
@@ -267,9 +267,9 @@ impl Condition {
     }
 
     /// The condition in words.
-    pub fn text(&self, units: [&str; 2]) -> String {
-        let unit = units[self.channel];
-        let ch = format!("CH{}", self.channel + 1);
+    pub fn text(&self, units: [&str; MAX_CHANNELS]) -> String {
+        let unit = units[self.channel.index()];
+        let ch = format!("CH{}", self.channel.index() + 1);
         let (low, high) = (self.low.min(self.high), self.low.max(self.high));
         let (low, high) = (fmt_si(low, unit), fmt_si(high, unit));
         match self.kind {
@@ -309,7 +309,7 @@ impl Condition {
                 format!("{} {what} {:02X}{way}", protocol.label(), self.value)
             }
             Kind::Pattern => {
-                let parts: Vec<String> = (0..2)
+                let parts: Vec<String> = (0..MAX_CHANNELS)
                     .filter_map(|c| {
                         let side = match self.pattern[c] {
                             Want::Any => return None,
@@ -513,26 +513,28 @@ pub fn tokens(f: &Frame, d: &Decoding, from: f64, to: f64) -> Vec<Token> {
     };
     // The characters of a serial line, of each of its channels or ends.
     let serial = |cfg: &UartSettings| -> Vec<kline::Sent> {
-        let ends = (cfg.channel == decode::SPLIT)
+        let ends = (cfg.channel == Wires::Split)
             .then(|| {
-                let (a, b) = (f.ch[0].as_ref()?, f.ch[1].as_ref()?);
+                let [x, y] = cfg.pair.both();
+                let (a, b) = (f.ch[x].as_ref()?, f.ch[y].as_ref()?);
                 let r = f.range(from, to, a.len().min(b.len()));
                 let t0 = f.t0 + r.start as f64 * f.dt;
-                let least = analysis::min_swing(&f.settings, 0);
-                Some((split::split(&a[r.clone()], &b[r], &d.logic[0], least).ok()?.ends, t0))
+                let least = analysis::min_swing(&f.settings, x.index());
+                Some((split::split(&a[r.clone()], &b[r], &d.logic[x], least).ok()?.ends, t0))
             })
             .flatten();
         cfg.channels()
-            .iter()
-            .filter_map(|&n| {
+            .into_iter()
+            .enumerate()
+            .filter_map(|(at, n)| {
                 let read = |l: &Logic, t0| decode::decode_uart(l, t0, f.dt, cfg).ok();
-                let characters = match (&ends, cfg.channel == decode::SPLIT) {
-                    (Some((ends, t0)), _) => read(&ends[n], *t0),
+                let characters = match (&ends, cfg.channel == Wires::Split) {
+                    (Some((ends, t0)), _) => read(&ends[at], *t0),
                     (None, true) => None,
                     (None, false) => logic(n).and_then(|(l, t0)| read(&l, t0)),
                 }?
                 .characters;
-                let end = (cfg.channel == decode::SPLIT).then_some(n);
+                let end = (cfg.channel == Wires::Split).then_some(n);
                 Some(characters.into_iter().map(move |ch| kline::Sent { from: end, ch }))
             })
             .flatten()
@@ -550,15 +552,20 @@ pub fn tokens(f: &Frame, d: &Decoding, from: f64, to: f64) -> Vec<Token> {
             })
             .collect(),
         Protocol::KLine => {
-            let cfg = UartSettings { channel: d.kline.channel, baud: d.kline.baud, ..UartSettings::default() };
+            let cfg = UartSettings {
+                channel: d.kline.channel,
+                pair: d.kline.pair,
+                baud: d.kline.baud,
+                ..UartSettings::default()
+            };
             let mut bytes = serial(&cfg);
             bytes.sort_by(|a, b| a.ch.t_start.total_cmp(&b.ch.t_start));
             fields(kline::read(&bytes))
         }
         Protocol::I2c => {
             let read = (|| {
-                let (scl, t0) = logic(d.i2c.scl)?;
-                let (sda, _) = logic(d.i2c.sda())?;
+                let (scl, t0) = logic(d.i2c.scl().index())?;
+                let (sda, _) = logic(d.i2c.sda().index())?;
                 i2c::decode(&scl, &sda, t0, f.dt).ok()
             })();
             read.into_iter()
@@ -579,8 +586,8 @@ pub fn tokens(f: &Frame, d: &Decoding, from: f64, to: f64) -> Vec<Token> {
         }
         Protocol::Spi => {
             let read = (|| {
-                let (clock, t0) = logic(d.spi.clock)?;
-                let (data, _) = logic(d.spi.data())?;
+                let (clock, t0) = logic(d.spi.clock().index())?;
+                let (data, _) = logic(d.spi.data().index())?;
                 spi::decode(&clock, &data, t0, f.dt, &d.spi).ok()
             })();
             read.into_iter()
@@ -592,25 +599,25 @@ pub fn tokens(f: &Frame, d: &Decoding, from: f64, to: f64) -> Vec<Token> {
                 })
                 .collect()
         }
-        Protocol::Can => logic(d.can.channel)
+        Protocol::Can => logic(d.can.channel.index())
             .and_then(|(l, t0)| can::decode(&l, t0, f.dt, &d.can).ok())
             .map_or_else(Vec::new, |r| fields(r.events)),
-        Protocol::Lin => logic(d.lin.channel)
+        Protocol::Lin => logic(d.lin.channel.index())
             .and_then(|(l, t0)| lin::decode(&l, t0, f.dt, &d.lin).ok())
             .map_or_else(Vec::new, |r| fields(r.events)),
-        Protocol::OneWire => logic(d.onewire.channel)
+        Protocol::OneWire => logic(d.onewire.channel.index())
             .and_then(|(l, t0)| onewire::decode(&l, t0, f.dt).ok())
             .map_or_else(Vec::new, fields),
-        Protocol::Smartcard => logic(d.smartcard.channel)
+        Protocol::Smartcard => logic(d.smartcard.channel.index())
             .and_then(|(l, t0)| smartcard::decode(&l, t0, f.dt).ok())
             .map_or_else(Vec::new, |r| fields(r.events)),
-        Protocol::Infrared => logic(d.infrared.channel)
+        Protocol::Infrared => logic(d.infrared.channel.index())
             .and_then(|(l, t0)| infrared::decode(&l, t0, f.dt).ok())
             .map_or_else(Vec::new, fields),
         Protocol::Usb => {
             let read = (|| {
-                let (dp, t0) = logic(d.usb.dp)?;
-                let (dm, _) = logic(d.usb.dm())?;
+                let (dp, t0) = logic(d.usb.dp().index())?;
+                let (dm, _) = logic(d.usb.dm().index())?;
                 usb::decode(&dp, &dm, t0, f.dt, &d.usb).ok()
             })();
             read.map_or_else(Vec::new, fields)
@@ -618,24 +625,24 @@ pub fn tokens(f: &Frame, d: &Decoding, from: f64, to: f64) -> Vec<Token> {
         // An encoder sends no values to look for, only counts it missed.
         Protocol::Quadrature => {
             let read = (|| {
-                let (a, t0) = logic(d.quadrature.a())?;
-                let (b, _) = logic(1 - d.quadrature.a())?;
+                let (a, t0) = logic(d.quadrature.a().index())?;
+                let (b, _) = logic(d.quadrature.b().index())?;
                 quadrature::decode(&a, &b, t0, f.dt, &d.quadrature).ok()
             })();
             read.map_or_else(Vec::new, |r| fields(r.events))
         }
         Protocol::Ps2 => {
             let read = (|| {
-                let (clock, t0) = logic(d.ps2.clock)?;
-                let (data, _) = logic(d.ps2.data())?;
+                let (clock, t0) = logic(d.ps2.clock().index())?;
+                let (data, _) = logic(d.ps2.data().index())?;
                 ps2::decode(&clock, &data, t0, f.dt).ok()
             })();
             read.map_or_else(Vec::new, fields)
         }
         Protocol::Wiegand => {
             let read = (|| {
-                let (d0, t0) = logic(d.wiegand.d0)?;
-                let (d1, _) = logic(d.wiegand.d1())?;
+                let (d0, t0) = logic(d.wiegand.d0().index())?;
+                let (d1, _) = logic(d.wiegand.d1().index())?;
                 wiegand::decode(&d0, &d1, t0, f.dt).ok()
             })();
             read.map_or_else(Vec::new, fields)
@@ -649,7 +656,7 @@ pub fn tokens(f: &Frame, d: &Decoding, from: f64, to: f64) -> Vec<Token> {
                 let changes = if d.magstripe.head {
                     magstripe::peaks(&data[r], magstripe::least_swing(&data[f.range(from, to, data.len())])?)
                 } else {
-                    magstripe::edges(&logic(c)?.0.levels)
+                    magstripe::edges(&logic(c.index())?.0.levels)
                 };
                 magstripe::decode(&changes, t0, f.dt).ok()
             })();
@@ -698,7 +705,7 @@ pub fn find(f: &Frame, c: &Condition, from: f64, to: f64) -> Option<Vec<Span>> {
             let r = f.range(from, to, d.len());
             let t = |i: usize| f.t0 + (r.start + i) as f64 * f.dt;
             let (low, high) = (c.low.min(c.high), c.low.max(c.high));
-            window_crossings(&d[r.clone()], low, high, hysteresis(f, c.channel), c.enters)
+            window_crossings(&d[r.clone()], low, high, hysteresis(f, c.channel.index()), c.enters)
                 .into_iter()
                 .map(|i| (t(i), t(i)))
                 .collect()
@@ -707,12 +714,12 @@ pub fn find(f: &Frame, c: &Condition, from: f64, to: f64) -> Option<Vec<Span>> {
             let d = f.ch[c.channel].as_ref()?;
             let r = f.range(from, to, d.len());
             let t = |i: usize| f.t0 + (r.start + i) as f64 * f.dt;
-            let high = high_low(&d[r.clone()], c.levels[c.channel], hysteresis(f, c.channel));
+            let high = high_low(&d[r.clone()], c.levels[c.channel], hysteresis(f, c.channel.index()));
             // A rolling trace shifts its beginning along: only an edge dates a stretch.
             timeouts(&high, c.quiet, samples, f.rolling).into_iter().map(|(a, b)| (t(a), t(b))).collect()
         }
         Kind::Pattern => {
-            let asked: Vec<usize> = (0..2).filter(|&n| c.pattern[n] != Want::Any).collect();
+            let asked: Vec<usize> = (0..MAX_CHANNELS).filter(|&n| c.pattern[n] != Want::Any).collect();
             let first = f.ch[*asked.first()?].as_ref()?;
             let r = f.range(from, to, first.len());
             let t = |i: usize| f.t0 + (r.start + i) as f64 * f.dt;
@@ -835,7 +842,7 @@ mod tests {
         // Only the stretch asked about, and only a channel that is there.
         let f = capture(signal(0.0, &[(300, 350, 1.8)]));
         assert!(find(&f, &c, 400.0 * DT, 1.0).is_none());
-        assert!(find(&f, &Condition { channel: 1, ..c }, 0.0, 1.0).is_none());
+        assert!(find(&f, &Condition { channel: Chan::CH2, ..c }, 0.0, 1.0).is_none());
     }
 
     #[test]
@@ -878,6 +885,10 @@ mod tests {
 
     #[test]
     fn a_pattern_fires_when_both_channels_come_to_it() {
+        // Any channel can be chosen, and is named, without a list running out.
+        let pattern = [Want::Any, Want::Any, Want::High, Want::Low];
+        let third = Condition { kind: Kind::Pattern, channel: Chan::of(2), pattern, ..Condition::default() };
+        assert_eq!(third.text(["V"; MAX_CHANNELS]), "CH3 above 1.500 V and CH4 below 1.500 V");
         let c = Condition { kind: Kind::Pattern, ..Condition::default() };
         // Both high from 200 to 300, and from 500 to 900.
         let a = signal(0.0, &[(100, 300, 3.3), (500, 900, 3.3)]);
@@ -886,10 +897,13 @@ mod tests {
         assert_eq!(at(&f, &c), [200, 500]);
         assert_eq!(at(&f, &Condition { lasts: Lasts::Longer, time: 200.0 * DT, ..c.clone() }), [500]);
         assert_eq!(at(&f, &Condition { lasts: Lasts::Shorter, time: 200.0 * DT, ..c.clone() }), [200]);
-        assert_eq!(at(&f, &Condition { pattern: [Want::High, Want::Low], ..c.clone() }), [100]);
+        assert_eq!(at(&f, &Condition { pattern: [Want::High, Want::Low, Want::Any, Want::Any], ..c.clone() }), [100]);
         // One channel alone, and no channel at all.
-        assert_eq!(at(&f, &Condition { pattern: [Want::Any, Want::High], ..c.clone() }), [200, 450]);
-        assert!(find(&f, &Condition { pattern: [Want::Any; 2], ..c.clone() }, 0.0, 1.0).is_none());
+        assert_eq!(
+            at(&f, &Condition { pattern: [Want::Any, Want::High, Want::Any, Want::Any], ..c.clone() }),
+            [200, 450]
+        );
+        assert!(find(&f, &Condition { pattern: [Want::Any; MAX_CHANNELS], ..c.clone() }, 0.0, 1.0).is_none());
         // A channel that is off cannot match.
         assert!(find(&capture(signal(3.3, &[])), &c, 0.0, 1.0).is_none());
     }
@@ -897,7 +911,7 @@ mod tests {
     #[test]
     fn zones_ask_to_be_entered_or_avoided() {
         let zone = |time: [f64; 2], level: [f64; 2], pass| TrigZone {
-            area: Zone { channel: 0, time: time.map(|t| t * DT), level },
+            area: Zone { channel: Chan::CH1, time: time.map(|t| t * DT), level },
             pass,
         };
         let f = capture(signal(0.0, &[(300, 350, 3.3)]));
@@ -944,7 +958,7 @@ mod tests {
         // A field the protocol has not falls back to the one it has.
         c.field = Field::Identifier;
         assert_eq!(c.field_in_use(), Field::Data);
-        assert_eq!(c.text(["V"; 2]), "UART data byte 43");
+        assert_eq!(c.text(["V"; MAX_CHANNELS]), "UART data byte 43");
         c.decoding.protocol = Protocol::I2c;
         assert_eq!(c.field_in_use(), Field::Address);
         // Nothing to decode.

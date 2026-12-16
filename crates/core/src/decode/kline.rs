@@ -17,15 +17,17 @@ const LONGEST_GAP: f64 = 20e-3;
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct KLineSettings {
-    /// 0 or 1 for one channel, `super::SPLIT` for a line seen from both ends.
-    pub channel: usize,
+    /// One channel, or `Wires::Split`.
+    pub channel: super::Wires,
+    /// The channels of the two ends of the line.
+    pub pair: crate::settings::Pair,
     /// Bits per second; 0 finds the rate from the shortest pulse.
     pub baud: u32,
 }
 
 impl Default for KLineSettings {
     fn default() -> Self {
-        KLineSettings { channel: 0, baud: USUAL_RATE }
+        KLineSettings { channel: super::Wires::default(), pair: Default::default(), baud: USUAL_RATE }
     }
 }
 

@@ -172,18 +172,17 @@ and min hold) are drawn as before.
 Use it to see how a signal's frequencies change: a drifting oscillator, a motor spinning
 up, a burst.
 
-Above the picture are **Flat** or **3D** and the channel (or math) it is of. The
-channel and the window function are the spectrogram's own, apart from the
-[spectrum view](#controls)'s. Everything else is under the settings icon in the
-picture's top left corner:
+Above the picture are **Flat** or **3D**, the channel (or math) it is of, **Window**
+(the window function of the transform), **Colours over** (the range of levels the
+colours cover) and, in 3D, **Height** (of the surface). The channel and the window
+function are the spectrogram's own, apart from the [spectrum view](#controls)'s.
+Everything else is under the settings icon in the picture's top left corner:
 
 | Setting | What it does |
 | --- | --- |
 | Rows | **Over captures** or **Within the capture** ([below](#what-a-row-is)) |
 | Segment | Within the capture: how long each row's stretch is |
-| Window | The window function of the transform |
 | Span, Starts at | The frequencies across the picture, separately from the spectrum view; dragging the picture sideways moves it, and the wheel over it narrows or widens it |
-| Colours over | The range of levels the colours cover |
 | Clear, Save values… | Start again; write every row as CSV |
 | Colours | Fire (dark blue through red to light yellow), Viridis, Rainbow, Green, Grey |
 | Frequencies | Linear, or logarithmic over at most three decades |
@@ -219,7 +218,6 @@ The settings icon also has:
 | Setting | Meaning |
 | --- | --- |
 | Draw as | Surface; Mesh (the surface with lines along both axes); Lines (one line per spectrum, the nearer hiding those behind) |
-| Height | How tall the strongest level is drawn |
 | Reset view | The usual angle, size and height |
 
 The surface has 220 places across: where the span holds more frequency steps than that,

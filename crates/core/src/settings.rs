@@ -150,25 +150,51 @@ pub enum TrigMode {
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 pub enum MathOp {
     Off,
-    Add,
-    Sub,
-    Mul,
-    Div,
-    Inv1,
-    Inv2,
+    Add(Pair),
+    Sub(Pair),
+    Mul(Pair),
+    Div(Pair),
+    /// The first of the pair upside down.
+    Inv1(Pair),
+    /// The second of the pair upside down.
+    Inv2(Pair),
     /// An expression over the channels.
     Formula(crate::formula::Formula),
 }
 
 impl MathOp {
     /// Which channels the math trace is made from.
-    pub fn sources(self) -> [bool; 2] {
+    pub fn sources(self) -> [bool; MAX_CHANNELS] {
+        let used: &[Chan] = match self {
+            MathOp::Off => &[],
+            MathOp::Inv1(p) => &[p.a()],
+            MathOp::Inv2(p) => &[p.b()],
+            MathOp::Formula(f) => return f.sources(),
+            MathOp::Add(p) | MathOp::Sub(p) | MathOp::Mul(p) | MathOp::Div(p) => &p.both(),
+        };
+        std::array::from_fn(|c| used.iter().any(|u| u.index() == c))
+    }
+
+    /// The channels of an operation that has a pair.
+    pub fn pair(self) -> Option<Pair> {
         match self {
-            MathOp::Off => [false, false],
-            MathOp::Inv1 => [true, false],
-            MathOp::Inv2 => [false, true],
-            MathOp::Formula(f) => f.sources(),
-            _ => [true, true],
+            MathOp::Off | MathOp::Formula(_) => None,
+            MathOp::Add(p) | MathOp::Sub(p) | MathOp::Mul(p) | MathOp::Div(p) => Some(p),
+            MathOp::Inv1(p) | MathOp::Inv2(p) => Some(p),
+        }
+    }
+
+    /// The same operation on other channels.
+    pub fn with_pair(self, p: Pair) -> MathOp {
+        match self {
+            MathOp::Off => MathOp::Off,
+            MathOp::Formula(f) => MathOp::Formula(f),
+            MathOp::Add(_) => MathOp::Add(p),
+            MathOp::Sub(_) => MathOp::Sub(p),
+            MathOp::Mul(_) => MathOp::Mul(p),
+            MathOp::Div(_) => MathOp::Div(p),
+            MathOp::Inv1(_) => MathOp::Inv1(p),
+            MathOp::Inv2(_) => MathOp::Inv2(p),
         }
     }
 }
@@ -458,7 +484,7 @@ impl Default for TriggerSettings {
             level2: 0.8,
             width_is: WidthIs::Longer,
             width: 1e-6,
-            source: 0,
+            source: Chan::CH1,
             slope: Slope::Rising,
             mode: TrigMode::Auto,
             level: 1.6,
@@ -537,7 +563,7 @@ impl ChannelSettings {
 #[serde(default)]
 pub struct TriggerSettings {
     pub kind: TrigKind,
-    pub source: usize,
+    pub source: Chan,
     /// The edge: rising or falling. For a pulse trigger, a positive or negative pulse.
     pub slope: Slope,
     pub mode: TrigMode,
@@ -630,6 +656,121 @@ pub struct Settings {
     /// What the scope these are for can do. The core's, not the user's: not saved.
     #[serde(skip)]
     pub limits: Limits,
+}
+
+/// A channel's number as the settings and saved files hold it, from 0, always below
+/// `MAX_CHANNELS`. It indexes only lists with a place for every channel, so a list of two
+/// does not compile with it. The scope may have fewer: the choice is kept, and what reads
+/// the channel finds nothing there.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default, Serialize)]
+#[serde(transparent)]
+pub struct Chan(u8);
+
+impl Chan {
+    pub const CH1: Chan = Chan(0);
+    pub const CH2: Chan = Chan(1);
+
+    /// The `n`th channel of `count`, the last of them for a number beyond.
+    pub const fn new(n: usize, count: usize) -> Chan {
+        let count = if count > MAX_CHANNELS { MAX_CHANNELS } else { count };
+        let last = count.saturating_sub(1);
+        Chan(if n < last { n as u8 } else { last as u8 })
+    }
+
+    /// The `n`th of the channels the program has room for.
+    pub const fn of(n: usize) -> Chan {
+        Chan::new(n, MAX_CHANNELS)
+    }
+
+    pub const fn index(self) -> usize {
+        self.0 as usize
+    }
+
+    /// The other of a pair: CH1 and CH2, CH3 and CH4. A two-line bus has its second
+    /// line there.
+    pub const fn partner(self) -> Chan {
+        Chan(self.0 ^ 1)
+    }
+
+    /// Every channel there is room for.
+    pub fn all() -> impl Iterator<Item = Chan> {
+        (0..MAX_CHANNELS).map(Chan::of)
+    }
+}
+
+impl<'de> Deserialize<'de> for Chan {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        Ok(Chan::of(usize::deserialize(d)?))
+    }
+}
+
+impl<T> std::ops::Index<Chan> for [T; MAX_CHANNELS] {
+    type Output = T;
+    fn index(&self, c: Chan) -> &T {
+        &self[c.index()]
+    }
+}
+
+impl<T> std::ops::IndexMut<Chan> for [T; MAX_CHANNELS] {
+    fn index_mut(&mut self, c: Chan) -> &mut T {
+        &mut self[c.index()]
+    }
+}
+
+/// Two different channels: the lines of a two-wire bus, or the two traces a feature is
+/// made of. CH1 and CH2 unless chosen.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(from = "[Chan; 2]", into = "[Chan; 2]")]
+pub struct Pair([Chan; 2]);
+
+impl Pair {
+    /// The second channel is another than the first: its partner where they are the same.
+    pub fn new(a: Chan, b: Chan) -> Pair {
+        Pair([a, if a == b { a.partner() } else { b }])
+    }
+
+    pub const fn a(self) -> Chan {
+        self.0[0]
+    }
+
+    pub const fn b(self) -> Chan {
+        self.0[1]
+    }
+
+    pub const fn both(self) -> [Chan; 2] {
+        self.0
+    }
+
+    /// Their numbers, the first first.
+    pub const fn indices(self) -> [usize; 2] {
+        [self.0[0].index(), self.0[1].index()]
+    }
+
+    /// Gives one of the two (0 or 1) a channel; if the other had it, they change places.
+    pub fn set(&mut self, which: usize, c: Chan) {
+        if self.0[1 - which] == c {
+            self.0[1 - which] = self.0[which];
+        }
+        self.0[which] = c;
+    }
+}
+
+impl Default for Pair {
+    fn default() -> Self {
+        Pair([Chan::CH1, Chan::CH2])
+    }
+}
+
+impl From<[Chan; 2]> for Pair {
+    fn from([a, b]: [Chan; 2]) -> Pair {
+        Pair::new(a, b)
+    }
+}
+
+impl From<Pair> for [Chan; 2] {
+    fn from(p: Pair) -> [Chan; 2] {
+        p.0
+    }
 }
 
 /// Reads a list of a channel's things from a file with fewer of them than there are
@@ -751,12 +892,11 @@ impl Settings {
             self.time_per_div = Settings::default().time_per_div;
         }
         self.hpos = self.hpos.clamp(0.0, 1.0);
-        self.trigger.source = self.trigger.source.min(MAX_CHANNELS - 1);
         // A channel that is switched off cannot trigger: move to one that is on.
         if !self.ch[self.trigger.source].on
             && let Some(on) = self.ch.iter().position(|c| c.on)
         {
-            self.trigger.source = on;
+            self.trigger.source = Chan::of(on);
         }
         for c in &mut self.ch {
             if !(c.low_pass.is_finite() && c.low_pass >= 0.0) {
@@ -794,13 +934,13 @@ impl Settings {
         self.trigger.alternate &= !self.trigger.external;
         self.trigger.line = self.trigger.line.clamp(1, self.trigger.standard.lines());
         // Only CH1 can wait for video.
-        if self.trigger.kind == TrigKind::Video && self.trigger.source != 0 {
+        if self.trigger.kind == TrigKind::Video && self.trigger.source != Chan::CH1 {
             match self.ch[0].on && !self.trigger.alternate {
-                true => self.trigger.source = 0,
+                true => self.trigger.source = Chan::CH1,
                 false => self.trigger.kind = TrigKind::Edge,
             }
         }
-        if self.trigger.second.kind == TrigKind::Video && self.trigger.source == 0 {
+        if self.trigger.second.kind == TrigKind::Video && self.trigger.source == Chan::CH1 {
             self.trigger.second.kind = TrigKind::Edge;
         }
     }
@@ -809,18 +949,18 @@ impl Settings {
     /// channel one of them, and a rolling trace has no captures to trigger.
     pub fn alternating(&self) -> bool {
         let t = &self.trigger;
-        t.alternate && !t.external && t.source < 2 && self.ch[0].on && self.ch[1].on && !self.roll()
+        t.alternate && !t.external && t.source.index() < 2 && self.ch[0].on && self.ch[1].on && !self.roll()
     }
 
     /// The other of the two channels that can alternate.
     pub fn alternate_source(&self) -> usize {
-        usize::from(self.trigger.source == 0)
+        usize::from(self.trigger.source == Chan::CH1)
     }
 
     /// Make `c` the trigger channel. Alternating, each channel keeps its own settings.
     pub fn set_trigger_source(&mut self, c: usize) {
-        if self.trigger.alternate && c != self.trigger.source {
-            let mine = self.triggering_on(self.trigger.source).trigger;
+        if self.trigger.alternate && c != self.trigger.source.index() {
+            let mine = self.triggering_on(self.trigger.source.index()).trigger;
             let t = self.triggering_on(c).trigger;
             self.trigger = TriggerSettings {
                 second: Condition {
@@ -835,12 +975,12 @@ impl Settings {
                 ..t
             };
         }
-        self.trigger.source = c;
+        self.trigger.source = Chan::of(c);
     }
 
     /// Change what channel `c` waits for, as `triggering_on` shows it.
     pub fn edit_trigger_of<R>(&mut self, c: usize, edit: impl FnOnce(&mut TriggerSettings) -> R) -> R {
-        if c == self.trigger.source {
+        if c == self.trigger.source.index() {
             return edit(&mut self.trigger);
         }
         let mut t = self.triggering_on(c).trigger;
@@ -862,10 +1002,10 @@ impl Settings {
     /// These settings as channel `c` triggers: itself the source, with its condition.
     pub fn triggering_on(&self, c: usize) -> Settings {
         let mut s = *self;
-        if c != self.trigger.source {
+        if c != self.trigger.source.index() {
             let o = self.trigger.second;
             let t = &mut s.trigger;
-            (t.source, t.kind, t.slope, t.level, t.level2) = (c, o.kind, o.slope, o.level, o.level2);
+            (t.source, t.kind, t.slope, t.level, t.level2) = (Chan::of(c), o.kind, o.slope, o.level, o.level2);
             (t.width_is, t.width, t.holdoff) = (o.width_is, o.width, o.holdoff);
         }
         s
@@ -1125,6 +1265,21 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_pair_is_always_two_channels() {
+        let [one, two, three] = [Chan::CH1, Chan::CH2, Chan::of(2)];
+        let mut p = Pair::default();
+        assert_eq!(p.both(), [one, two]);
+        p.set(0, three);
+        assert_eq!(p.both(), [three, two]);
+        // Given the other's channel, they change places.
+        p.set(1, three);
+        assert_eq!(p.both(), [two, three]);
+        assert_eq!(Pair::new(three, three).indices(), [2, 3]);
+        let read: Pair = serde_json::from_str("[3,3]").unwrap();
+        assert_eq!(read.indices(), [3, 2]);
+    }
+
+    #[test]
     fn the_source_is_kept_as_a_connection_string() {
         // As versions up to run 49 saved it.
         for (old, now) in [
@@ -1172,21 +1327,21 @@ mod tests {
     #[test]
     fn video_triggers_on_ch1_only() {
         let mut s = Settings::default();
-        (s.trigger.kind, s.trigger.source, s.trigger.line) = (TrigKind::Video, 1, 700);
+        (s.trigger.kind, s.trigger.source, s.trigger.line) = (TrigKind::Video, Chan::CH2, 700);
         s.sanitize();
-        assert_eq!((s.trigger.source, s.trigger.kind, s.trigger.line), (0, TrigKind::Video, 525));
+        assert_eq!((s.trigger.source, s.trigger.kind, s.trigger.line), (Chan::CH1, TrigKind::Video, 525));
         (s.trigger.standard, s.trigger.line) = (VideoStandard::Pal, 0);
         s.sanitize();
         assert_eq!(s.trigger.line, 1);
         s.ch[0].on = false;
         s.sanitize();
-        assert_eq!((s.trigger.source, s.trigger.kind), (1, TrigKind::Edge));
+        assert_eq!((s.trigger.source, s.trigger.kind), (Chan::CH2, TrigKind::Edge));
         // Alternating, CH1 may wait for video whichever of the two it is.
         let mut s = Settings::default();
-        (s.trigger.alternate, s.trigger.source, s.trigger.second.kind) = (true, 1, TrigKind::Video);
+        (s.trigger.alternate, s.trigger.source, s.trigger.second.kind) = (true, Chan::CH2, TrigKind::Video);
         s.sanitize();
         assert_eq!(s.trigger.second.kind, TrigKind::Video);
-        s.trigger.source = 0;
+        s.trigger.source = Chan::CH1;
         s.sanitize();
         assert_eq!(s.trigger.second.kind, TrigKind::Edge);
     }
@@ -1368,7 +1523,7 @@ mod tests {
         s.edit_trigger_of(1, |t| t.kind = TrigKind::Pulse);
         assert_eq!((s.trigger.kind, s.trigger.second.kind), (TrigKind::Edge, TrigKind::Pulse));
         s.set_trigger_source(1);
-        assert_eq!((s.trigger.source, s.trigger.level, s.trigger.second.level), (1, 2.0, 1.0));
+        assert_eq!((s.trigger.source, s.trigger.level, s.trigger.second.level), (Chan::CH2, 2.0, 1.0));
         assert_eq!(s.triggering_on(0).trigger.level, 1.0);
         assert!(s.alternating());
         s.ch[0].on = false;

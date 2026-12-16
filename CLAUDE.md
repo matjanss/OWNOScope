@@ -453,8 +453,15 @@ the old logs or the guide disagree with it, it counts. The old driver is in git 
   `[T; MAX_CHANNELS]`, loops over `0..MAX_CHANNELS` skip what is off or `None`. Something
   saved per channel needs `settings::padded` or `read_list` so that files of two read
   (RON writes the array as a tuple: test with a stored `Saved`, not only JSON)
-- Still on CH1 and CH2 (TODO.md): decoders, logic and pattern triggers, math, XY, Bode,
-  logger, mask. **CH3 and CH4 on real scopes: nothing tried.**
+- A stored channel number is a `Chan` (`settings.rs`), which indexes only lists of
+  `MAX_CHANNELS`; a choice of a channel the scope has not got is kept. `.index()` gets past
+  that check: look at what it indexes
+- Where two channels are used (two-line decoders, split view, math, XY, Bode) they are a
+  `Pair` (`settings.rs`), chosen with `decoding::pair_lines`; `MATH_CURSOR` and
+  `logger::MATH` come after the channels. Still on CH1 and CH2: power analysis's volts and
+  amps (BACKLOG.md). **CH3 and CH4 on real scopes: nothing tried.**
+- Settings and setup files have a version (`VERSION` in `src/app/mod.rs`): a change of
+  form raises it and gets a step in `Saved::migrate`. Capture files hold `Settings` too
 - `OWNOSCOPE_DEMO_CHANNELS=4` gives the demo four inputs, for pictures (`--screenshot`)
 - A `.min(1)` on a channel number is a hidden two-channel limit: look for them
 

@@ -293,9 +293,10 @@ captures, setups and reports are wherever you saved them.
 | macOS | `~/Library/Application Support/OWNOScope` |
 | Windows | `%APPDATA%\OWNOScope\data` |
 
-A newer version is made to read the settings of an older one. Going back to an older version is
-not supported: it may start with its default settings. Copy the folder first if you
-want to be able to return.
+A newer version reads the settings of an older one unless its release notes say otherwise:
+0.6.8 does not read those of 0.6.7 and earlier, and starts with its default settings. Going
+back to an older version is not supported: it may start with its default settings too. Copy
+the folder first if you want to be able to return.
 
 ### Moving the program
 

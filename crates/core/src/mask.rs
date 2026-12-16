@@ -1,6 +1,7 @@
 //! The mask test: a capture passes when its trace stays between an upper and a lower
 //! limit made from a good capture, and clear of the zones drawn on the screen.
 
+use crate::settings::Chan;
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
@@ -10,7 +11,7 @@ use crate::acquisition::Frame;
 /// The room a good signal has around the capture the mask is made from.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Envelope {
-    pub channel: usize,
+    pub channel: Chan,
     /// Time of the first limit, from the trigger.
     pub t0: f64,
     pub dt: f64,
@@ -41,7 +42,7 @@ impl Envelope {
                 (lo - level as f32, hi + level as f32)
             })
             .unzip();
-        Some(Envelope { channel, t0: f.t0 + r.start as f64 * f.dt, dt: f.dt, lower, upper })
+        Some(Envelope { channel: Chan::of(channel), t0: f.t0 + r.start as f64 * f.dt, dt: f.dt, lower, upper })
     }
 
     /// The limits at a time, between two of them by a straight line.
@@ -63,7 +64,7 @@ impl Envelope {
 /// zone trigger asks for either.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Zone {
-    pub channel: usize,
+    pub channel: Chan,
     /// From and to, in seconds from the trigger.
     pub time: [f64; 2],
     /// Lowest and highest, in the channel's unit.
@@ -99,7 +100,7 @@ pub struct Mask {
 /// Where a capture first breaks the mask.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Violation {
-    pub channel: usize,
+    pub channel: Chan,
     pub time: f64,
 }
 
@@ -213,7 +214,7 @@ mod tests {
         // Shifted by less than the time tolerance, and a little higher.
         assert_eq!(mask.test(&capture(square(1000, 200, 4, 0.3, 3.4))), Some(None));
         let late = mask.test(&capture(square(1000, 200, 12, 0.0, 3.0))).unwrap().unwrap();
-        assert!(late.channel == 0 && late.time < 20.0 * DT, "{late:?}");
+        assert!(late.channel == Chan::CH1 && late.time < 20.0 * DT, "{late:?}");
         assert!(mask.test(&capture(square(1000, 200, 0, 0.0, 3.6))).unwrap().is_some());
         // A single spike.
         let mut spike = good();
@@ -227,7 +228,7 @@ mod tests {
     #[test]
     fn the_trace_must_stay_clear_of_zones() {
         let zone = |time: [f64; 2], level: [f64; 2]| {
-            let z = Zone { channel: 0, time: time.map(|t| t * DT), level };
+            let z = Zone { channel: Chan::CH1, time: time.map(|t| t * DT), level };
             Mask { envelopes: Vec::new(), zones: vec![z] }.test(&good()).unwrap()
         };
         // Above the high level, and between the levels where the signal stays high.

@@ -28,9 +28,6 @@
 1 (off here)
 1 (coupée ici)
 
-1 where CH2 follows from CH1 alone; points below this are hidden (needs two captures)
-1 quand CH2 découle de CH1 seul ; les points en dessous sont masqués (il faut deux acquisitions)
-
 20 % and 80 % of the signal
 20 % et 80 % du signal
 
@@ -232,9 +229,6 @@ Les deux voies doivent être actives.
 By hand
 À la main
 
-CH1 is what goes into the thing under test, CH2 what comes out of it.
-CH1 est ce qui entre dans l'objet testé, CH2 ce qui en sort.
-
 CH1 trace larger / smaller (volts/div)
 Trace CH1 plus grande / petite (volts/div)
 
@@ -276,9 +270,6 @@ Autotest sur les deux sorties
 
 Spectrum settings
 Réglages du spectre
-
-The test generator drives its second output like the first: with that one on CH2 the sweep should read 0 dB and 0° at every frequency
-Le générateur de test sort sur sa seconde sortie le même signal que sur la première : reliée à CH2, le balayage doit lire 0 dB et 0° à chaque fréquence
 
 Capture one triggered frame, then stop (S)
 Acquérir une trame déclenchée, puis arrêter (S)
@@ -580,9 +571,6 @@ De
 From captures
 À partir des acquisitions
 
-From now on take this response out of the channel: of a probe or cable that was between CH1's signal and CH2. The lowest frequency counts as right
-Désormais retirer cette réponse de la voie : celle d'une sonde ou d'un câble placé entre le signal de CH1 et CH2. La fréquence la plus basse est tenue pour juste
-
 From signal
 D'après le signal
 
@@ -591,9 +579,6 @@ Fondamentale
 
 Gain
 Gain
-
-Gain and phase of CH2 against CH1 over frequency
-Gain et phase de CH2 par rapport à CH1 selon la fréquence
 
 Gate
 Porte
@@ -691,11 +676,8 @@ Intégrale
 Invert
 Inverser
 
-Invert CH1
-Inverser CH1
-
-Invert CH2
-Inverser CH2
+Invert CH{}
+Inverser CH{}
 
 Its fundamental is measured: any frequency, exactly
 Sa fondamentale est mesurée : toute fréquence, exactement
@@ -898,7 +880,6 @@ Moyenne, minimum et maximum de chaque mesure sur les acquisitions de chaque lign
 Measure between them
 Mesurer entre eux
 
-
 Middle of the signal on screen
 Milieu du signal à l'écran
 
@@ -989,14 +970,8 @@ Pas de signal pour le spectre
 No signal for the spectrum.
 Pas de signal pour le spectre.
 
-No signal on CH1.
-Pas de signal sur CH1.
-
 No zones in roll mode: a moving trace has no trigger point to measure them from.
 Pas de zones en mode défilant : une trace qui défile n'a pas de point de déclenchement d'où les mesurer.
-
-Noise, a chirp or a square wave on CH1: many frequencies at once
-Bruit, balayage ou carré sur CH1 : beaucoup de fréquences à la fois
 
 Normal
 Normal
@@ -1778,9 +1753,6 @@ Sans front
 Write
 Écrire
 
-XY needs both channels switched on
-XY nécessite les deux voies actives
-
 XY plot
 tracé XY
 
@@ -1808,8 +1780,8 @@ Fenêtre zoom
 address
 adresse
 
-ch1, ch2, t, + - * / ^ ( ), < >, and or xor not,\nabs sqrt exp ln log10 min max mean,\ndiff(x), int(x) from the first sample, smooth(x, samples),\nlogic(x) or logic(x, level)
-ch1, ch2, t, + - * / ^ ( ), < >, and or xor not,\nabs sqrt exp ln log10 min max mean,\ndiff(x), int(x) depuis le premier échantillon, smooth(x, échantillons),\nlogic(x) ou logic(x, niveau)
+ch1 to ch4, t, + - * / ^ ( ), < >, and or xor not,\nabs sqrt exp ln log10 min max mean,\ndiff(x), int(x) from the first sample, smooth(x, samples),\nlogic(x) or logic(x, level)
+ch1 à ch4, t, + - * / ^ ( ), < >, and or xor not,\nabs sqrt exp ln log10 min max mean,\ndiff(x), int(x) depuis le premier échantillon, smooth(x, échantillons),\nlogic(x) ou logic(x, niveau)
 
 clear of
 hors de
@@ -1948,7 +1920,6 @@ fenêtre zoom
 
 ■ Stop log
 ■ Arrêter le journal
-
 
 ■ Stop recording
 ■ Arrêter l'enregistrement
@@ -2114,9 +2085,6 @@ Un fil
 
 A receiver's output or the sending diode's signal; 10 ms/div shows a whole frame
 Sortie d'un récepteur ou signal de la diode émettrice ; 10 ms/div montre une trame entière
-
-D− on CH{}
-D− sur CH{}
 
 FD data rate
 Débit des données FD
@@ -2342,9 +2310,6 @@ SIGNAL DE DÉMO — aucun oscilloscope connecté
 The spectrum under the screen
 Le spectre sous l’écran
 
-CH1 against CH2
-CH1 en fonction de CH2
-
  Hi-res
  Haute rés.
 
@@ -2532,7 +2497,6 @@ Glisser pour tourner, Maj-glisser ou bouton droit pour déplacer, molette pour z
 All
 Tout
 
-
 Back to live
 Revenir au direct
 
@@ -2710,7 +2674,6 @@ Chercher des fronts, impulsions, runts ou mesures inhabituelles dans ce qui est 
 
 First capture
 Première acquisition
-
 
 Last capture
 Dernière acquisition
@@ -3557,3 +3520,72 @@ Longueur d’enregistrement
 
 Samples in one capture. Longer records show more detail when zoomed in. If the scope hangs, choose the shorter one.
 Échantillons dans une capture. Les enregistrements longs montrent plus de détails en zoomant. Si l’oscilloscope se bloque, choisissez le plus court.
+
+Data (SDA)
+Données (SDA)
+
+First line
+Première ligne
+
+Second line
+Deuxième ligne
+
+First end
+Premier bout
+
+Second end
+Deuxième bout
+
+Line B
+Ligne B
+
+Channel A
+Canal A
+
+Channel B
+Canal B
+
+One channel against another
+Une voie contre une autre
+
+Across
+Horizontal
+
+Up
+Vertical
+
+XY needs CH{} and CH{} switched on
+XY demande CH{} et CH{} activées
+
+1 where CH{} follows from CH{} alone; points below this are hidden (needs two captures)
+1 quand CH{} découle de CH{} seul ; les points en dessous sont masqués (il faut deux acquisitions)
+
+CH{} is what goes into the thing under test, CH{} what comes out of it.
+CH{} est ce qui entre dans l'objet testé, CH{} ce qui en sort.
+
+From now on take this response out of the channel: of a probe or cable that was between CH{}'s signal and CH{}. The lowest frequency counts as right
+Désormais retirer cette réponse de la voie : celle d'une sonde ou d'un câble placé entre le signal de CH{} et CH{}. La fréquence la plus basse est tenue pour juste
+
+No signal on CH{}.
+Pas de signal sur CH{}.
+
+Noise, a chirp or a square wave on CH{}: many frequencies at once
+Bruit, balayage ou carré sur CH{} : beaucoup de fréquences à la fois
+
+The test generator drives its second output like the first: with that one on CH{} the sweep should read 0 dB and 0° at every frequency
+Le générateur de test sort sur sa seconde sortie le même signal que sur la première : reliée à CH{}, le balayage doit lire 0 dB et 0° à chaque fréquence
+
+Gain and phase of one channel against another over frequency
+Gain et phase d’une voie par rapport à une autre selon la fréquence
+
+Input
+Entrée
+
+Output
+Sortie
+
+Hold 1 to 4, ↑ ↓
+Tenir 1 à 4, ↑ ↓
+
+That channel's trace larger / smaller
+Trace de cette voie plus grande / petite

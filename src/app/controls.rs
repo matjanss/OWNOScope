@@ -30,6 +30,11 @@ pub(super) fn channel_options(settings: &Settings, colours: display::Colours) ->
     (0..settings.channels()).map(|c| (c, RichText::new(settings.channel_label(c)).color(colours.ch(c)))).collect()
 }
 
+/// The same for a setting that holds the channel chosen.
+pub(super) fn stored_channel_options(settings: &Settings, colours: display::Colours) -> Vec<(Chan, RichText)> {
+    channel_options(settings, colours).into_iter().map(|(c, name)| (Chan::of(c), name)).collect()
+}
+
 /// The channels and, while there is one (or it is chosen), the math trace, as sources
 /// of a spectrum; with a hint for each.
 pub(super) fn spectrum_sources(
@@ -513,7 +518,7 @@ impl OscApp {
         let color = self.ui_colours().ch(c);
         let cut_rows = if self.st().ch.iter().any(|ch| ch.filter.is_band()) { 2 } else { 1 };
         let t = &self.st().trigger;
-        let selected = !t.external && !t.alternate && t.source == c;
+        let selected = !t.external && !t.alternate && t.source.index() == c;
         let before = self.s.settings.ch[c];
         let (limits, place) = (self.s.settings.limits, self.s.settings.range(c));
         let mut load = false;
@@ -685,11 +690,11 @@ impl OscApp {
         if factor == 1.0 {
             return;
         }
-        if self.s.settings.trigger.source != c {
+        if self.s.settings.trigger.source.index() != c {
             self.s.settings.trigger.second.level *= factor;
             self.s.settings.trigger.second.level2 *= factor;
         }
-        if self.s.settings.trigger.source == c {
+        if self.s.settings.trigger.source.index() == c {
             self.s.settings.trigger.level *= factor;
             self.s.settings.trigger.level2 *= factor;
         }
@@ -958,7 +963,7 @@ impl OscApp {
         if t.external {
             return format!("{} {arrow} · {mode}", external_label(&st.limits));
         }
-        let channel = format!("CH{}", t.source + 1);
+        let channel = format!("CH{}", t.source.index() + 1);
         let level = fmt_si(t.level, st.ch[t.source].unit());
         match t.kind {
             TrigKind::Edge => format!("{channel} {arrow} {level} · {mode}"),
@@ -1026,7 +1031,7 @@ impl OscApp {
         let st = &mut self.s.settings;
         // Row 1: the source. A channel that is off cannot trigger.
         const EXTERNAL: usize = MAX_CHANNELS;
-        let mut src = if st.trigger.external { EXTERNAL } else { st.trigger.source };
+        let mut src = if st.trigger.external { EXTERNAL } else { st.trigger.source.index() };
         let mut options: Vec<(usize, RichText)> =
             (0..st.channels()).map(|c| (c, RichText::new(format!("CH{}", c + 1)).color(colours.ch(c)))).collect();
         options.push((EXTERNAL, RichText::new(external_label(&st.limits))));
@@ -1226,7 +1231,7 @@ impl OscApp {
         let d = self.s.delay;
         let name = fill(
             tr("Delay measurement CH{}{} → CH{}{}"),
-            &[&(d.from_ch + 1), &d.from_slope.symbol(), &(d.to_ch + 1), &d.to_slope.symbol()],
+            &[&(d.from_ch.index() + 1), &d.from_slope.symbol(), &(d.to_ch.index() + 1), &d.to_slope.symbol()],
         );
         toggle_line(ui, pal, &name, &mut self.s.delay_shown);
         if !self.s.delay_shown {
@@ -1240,7 +1245,7 @@ impl OscApp {
             {
                 ui.label(RichText::new(label).color(pal.ink2));
                 ui.horizontal(|ui| {
-                    ui_kit::segmented(ui, pal, ch, &channel_options(&self.s.settings, colours));
+                    ui_kit::segmented(ui, pal, ch, &stored_channel_options(&self.s.settings, colours));
                     ui_kit::segmented(
                         ui,
                         pal,
@@ -1272,7 +1277,7 @@ impl OscApp {
         ui_kit::line(ui, pal, column, tr("Formula"), |ui| {
             let shown = formula.text().to_string();
             let (mut typed, mut picked) = (None, None);
-            let help = tr("ch1, ch2, t, + - * / ^ ( ), < >, and or xor not,\nabs sqrt exp ln log10 min max mean,\n\
+            let help = tr("ch1 to ch4, t, + - * / ^ ( ), < >, and or xor not,\nabs sqrt exp ln log10 min max mean,\n\
                         diff(x), int(x) from the first sample, smooth(x, samples),\nlogic(x) or logic(x, level)");
             ui_kit::type_or_pick(
                 ui,
@@ -1310,7 +1315,7 @@ impl OscApp {
         });
         let problem = crate::formula::parse(formula.text()).err().or_else(|| {
             let used = formula.sources();
-            let off = (0..2).find(|&c| used[c] && !self.st().ch[c].on);
+            let off = (0..MAX_CHANNELS).find(|&c| used[c] && !self.st().ch[c].on);
             off.map(|c| format!("CH{} is off", c + 1))
         });
         if let Some(problem) = problem {
@@ -1327,23 +1332,42 @@ impl OscApp {
         {
             // Long words must still fit the panel.
             ui.spacing_mut().button_padding.x = 3.0;
-            let words = [tr("Math trace"), tr("Formula"), tr("Scale"), tr("Cursors"), tr("Cursor channel")];
+            let words = [
+                tr("Math trace"),
+                tr("Channel A"),
+                tr("Channel B"),
+                tr("Formula"),
+                tr("Scale"),
+                tr("Cursors"),
+                tr("Cursor channel"),
+            ];
             let column = ui_kit::column(ui, &words);
             ui_kit::line(ui, pal, column, tr("Math trace"), |ui| {
                 let formula = MathOp::Formula(self.s.formula);
+                // A setup may bring channels of its own.
+                if let Some(p) = self.s.math.pair() {
+                    self.s.math_pair = p;
+                }
+                let p = self.s.math_pair;
                 let all = [
                     MathOp::Off,
-                    MathOp::Add,
-                    MathOp::Sub,
-                    MathOp::Mul,
-                    MathOp::Div,
-                    MathOp::Inv1,
-                    MathOp::Inv2,
+                    MathOp::Add(p),
+                    MathOp::Sub(p),
+                    MathOp::Mul(p),
+                    MathOp::Div(p),
+                    MathOp::Inv1(p),
+                    MathOp::Inv2(p),
                     formula,
                 ];
                 let width = ui.available_width().min(150.0);
-                ui_kit::pick(ui, "math", width, &mut self.s.math, &all, |m| math_label(*m).to_string());
+                ui_kit::pick(ui, "math", width, &mut self.s.math, &all, |m| math_label(*m));
             });
+            if self.s.math.pair().is_some() {
+                let count = self.st().channels();
+                let labels = [tr("Channel A"), tr("Channel B")];
+                decoding::pair_lines(ui, pal, colours, (column, count), labels, &mut self.s.math_pair);
+                self.s.math = self.s.math.with_pair(self.s.math_pair);
+            }
             if matches!(self.s.math, MathOp::Formula(_)) {
                 self.formula_rows(ui, column);
             }
@@ -1358,10 +1382,9 @@ impl OscApp {
             });
             if self.s.cursor_mode == CursorMode::Volts {
                 ui_kit::line(ui, pal, column, tr("Cursor channel"), |ui| {
-                    let mut channels = vec![
-                        (0, RichText::new(tr("CH1")).color(colours.ch(0))),
-                        (1, RichText::new(tr("CH2")).color(colours.ch(1))),
-                    ];
+                    let shown = self.st().channels().max((self.s.cursor_ch + 1) % (MATH_CURSOR + 1));
+                    let mut channels: Vec<(usize, RichText)> =
+                        (0..shown).map(|c| (c, RichText::new(format!("CH{}", c + 1)).color(colours.ch(c)))).collect();
                     if self.s.math != MathOp::Off {
                         channels.push((MATH_CURSOR, RichText::new(tr("Math")).color(colours.math())));
                     }
