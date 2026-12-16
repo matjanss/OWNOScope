@@ -93,6 +93,11 @@ Run 83 is done (shortened, DONE.md).
       constant in `sds1104xe.rs` (`RECORD`, the depths, the `WFSU` sparse rule) and the fake;
       the depth is checked on the real scope with the owner standing by, short series of fetches
       (the survey's hangs came with depth). Anything beyond 70K is in BACKLOG.md ("Deep records")
+      *Built on branch `run-84` (2026-12-16), 70K with 7K as a choice (Settings → Scope
+      connection → Record length; user), tried on the fake only.* Left: the real scope, in short
+      series with `record` 70,000 — C1 and C2, C1 alone (140K), all four; each one capture, 10
+      at 2 s, 30 at 0.5 s; stop at the first missed answer (the owner can reset the scope, not
+      move probes or knobs). First try 2026-12-16: the scope did not answer `*IDN?`
 - [ ] Release notes (of the first release after run 81, whenever it comes): Siglents other than
       the SDS1104X-E, Rigol and Hameg unsupported until surveyed (BACKLOG.md, "Further makes"),
       0.6.5 is the last with the old drivers; CLAUDE.md ("What the Siglent logs show", "What the
