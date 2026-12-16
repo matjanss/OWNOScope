@@ -610,6 +610,7 @@ pub struct ScreenshotJob {
 
 pub struct OscApp {
     s: Saved,
+    logger: logger_window::State,
     soft: softtrig_pane::State,
     declog: declog_window::State,
     /// The core, and the events it has for the window.
@@ -736,15 +737,10 @@ pub struct OscApp {
     show_charge: bool,
     /// Holds off sleep while charge is counted.
     charge_awake: Option<crate::awake::Awake>,
-    logging: bool,
     /// Holds off sleep while every sample is recorded, where the system can.
     tape_awake: Option<Option<crate::awake::Awake>>,
-    /// Holds off sleep while logging.
-    awake: Option<crate::awake::Awake>,
     /// Holds the screen on; `Some(None)` where the system would not.
     screen_awake: Option<Option<crate::awake::Awake>>,
-    /// The column of the log charted.
-    log_shown: usize,
     show_mask: bool,
     show_bode: bool,
     show_hunt: bool,
@@ -994,6 +990,7 @@ impl OscApp {
         });
         OscApp {
             s,
+            logger: Default::default(),
             soft: Default::default(),
             declog: Default::default(),
             core,
@@ -1074,11 +1071,8 @@ impl OscApp {
             show_declog: false,
             show_charge: false,
             charge_awake: None,
-            logging: false,
-            awake: None,
             tape_awake: None,
             screen_awake: None,
-            log_shown: 0,
             show_mask: false,
             show_bode: false,
             show_hunt: false,

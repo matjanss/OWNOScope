@@ -18,15 +18,25 @@ fn interval_name(seconds: f64) -> String {
     }
 }
 
+/// The data logger as the window has it.
+#[derive(Default)]
+pub(super) struct State {
+    pub(super) logging: bool,
+    /// Holds off sleep while logging.
+    pub(super) awake: Option<crate::awake::Awake>,
+    /// The column of the log charted.
+    pub(super) shown: usize,
+}
+
 impl OscApp {
     /// Start logging, to a file as well if one is given.
     pub(super) fn start_log(&mut self, file: Option<PathBuf>) {
         match Logger::start(&self.s.log, self.s.math, file) {
             Ok(log) => {
-                self.log_shown = 0;
+                self.logger.shown = 0;
                 self.core().send(LoggerCommand::Start(Box::new(log)));
-                self.logging = true;
-                self.awake = match Awake::new(Keep::Computer) {
+                self.logger.logging = true;
+                self.logger.awake = match Awake::new(Keep::Computer) {
                     Ok(a) => Some(a),
                     Err(e) => {
                         self.message = Some(format!("The computer may go to sleep during the log: {e}"));
@@ -62,14 +72,14 @@ impl OscApp {
     /// End the log; its rows stay to be looked at and saved.
     pub(super) fn stop_log(&mut self) {
         self.core().send(LoggerCommand::Close);
-        self.logging = false;
-        self.awake = None;
+        self.logger.logging = false;
+        self.logger.awake = None;
     }
 
     pub(super) fn logger_window(&mut self, ctx: &egui::Context) {
-        self.core().send(LoggerCommand::Running(self.logging));
+        self.core().send(LoggerCommand::Running(self.logger.logging));
         let gate = self.gate().map(|_| self.span());
-        if self.logging && self.core().logger().read().as_ref().is_some_and(|log| log.span != gate) {
+        if self.logger.logging && self.core().logger().read().as_ref().is_some_and(|log| log.span != gate) {
             self.core().send(LoggerCommand::Span(gate));
         }
         if !self.show_logger {
@@ -88,7 +98,7 @@ impl OscApp {
         let colours = self.screen_colours();
         let pal = self.screen_pal();
         let ui_pal = self.ui_pal();
-        let sleeping = self.logging && self.awake.as_mut().is_none_or(|a| !a.holds());
+        let sleeping = self.logger.logging && self.logger.awake.as_mut().is_none_or(|a| !a.holds());
         let record = self.core().record();
         let rate = self.s.settings.sample_rate();
         let running = self.s.settings.running && self.opened.is_none();
@@ -136,7 +146,7 @@ impl OscApp {
                 };
             });
             let what = |ui: &mut Ui| {
-                ui.add_enabled_ui(!self.logging, |ui| {
+                ui.add_enabled_ui(!self.logger.logging, |ui| {
                     ui.horizontal_wrapped(|ui| {
                         ui_kit::field(ui, ui_pal, "interval", tr("A row"), |ui| {
                             let name = |i: &f64| interval_name(*i);
@@ -174,7 +184,7 @@ impl OscApp {
                     });
                 });
                 ui.horizontal_wrapped(|ui| {
-                    if self.logging {
+                    if self.logger.logging {
                         stop = ui.button(tr("■ Stop log")).clicked();
                     } else {
                         if ui
@@ -203,7 +213,7 @@ impl OscApp {
                 return;
             };
             let span = log.rows.first().zip(log.rows.last()).map_or(0.0, |(a, b)| b.time - a.time);
-            let state = if self.logging { tr("Logging") } else { tr("Ended") };
+            let state = if self.logger.logging { tr("Logging") } else { tr("Ended") };
             ui.label(fill(tr("{}: {} rows over {}"), &[&state, &(log.rows.len() + log.dropped), &span_text(span)]));
             if let Some(path) = log.file() {
                 ui.label(RichText::new(path.display().to_string()).weak().small());
@@ -214,7 +224,7 @@ impl OscApp {
             if sleeping {
                 ui.label(RichText::new(tr("The computer is not being kept awake.")).color(pal.overload));
             }
-            if self.logging && !self.s.settings.running {
+            if self.logger.logging && !self.s.settings.running {
                 ui.label(RichText::new(tr("The scope is stopped: nothing is logged.")).color(pal.overload));
             }
             if !log.rows.is_empty() && ui.button(tr("Save CSV…")).clicked() {
@@ -223,18 +233,18 @@ impl OscApp {
             if log.rows.is_empty() {
                 return;
             }
-            self.log_shown = self.log_shown.min(log.columns.len() - 1);
+            self.logger.shown = self.logger.shown.min(log.columns.len() - 1);
             ui.horizontal(|ui| {
                 let all: Vec<usize> = (0..log.columns.len()).collect();
                 let name = |i: &usize| log.columns[*i].label();
-                ui_kit::pick(ui, "log_column", 180.0, &mut self.log_shown, &all, name);
+                ui_kit::pick(ui, "log_column", 180.0, &mut self.logger.shown, &all, name);
             });
-            let column = log.columns[self.log_shown];
+            let column = log.columns[self.logger.shown];
             let mut times = Vec::new();
             // Lowest, mean and highest.
             let mut values: [Vec<f64>; 3] = Default::default();
             for r in &log.rows {
-                if let Some(c) = r.cells[self.log_shown] {
+                if let Some(c) = r.cells[self.logger.shown] {
                     times.push(r.time);
                     for (v, x) in values.iter_mut().zip([c.min, c.mean, c.max]) {
                         v.push(x);
