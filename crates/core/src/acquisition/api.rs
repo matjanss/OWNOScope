@@ -359,6 +359,9 @@ pub enum Command {
     /// How long to leave the scope alone between one waveform and the next, where it
     /// needs that (`Capabilities::fetch_pause`).
     FetchPause(Duration),
+    /// How long a record is to be, where the scope has a choice
+    /// (`Capabilities::records`); 0 leaves it to the driver.
+    RecordLength(usize),
     /// What the demo signal shows.
     DemoScene(Scene),
     /// The scope's firmware from this file instead of the standard one.
@@ -786,6 +789,7 @@ impl Core {
             Command::MultiHigh(high) => shared.multi_high.store(high, Ordering::Relaxed),
             Command::IgnoreCrosstalk(on) => shared.ignore_crosstalk.store(on, Ordering::Relaxed),
             Command::FetchPause(pause) => *shared.fetch_pause.locked() = pause,
+            Command::RecordLength(n) => shared.record_length.store(n, Ordering::Relaxed),
             Command::DemoScene(scene) => *shared.demo_scene.locked() = scene,
             Command::Firmware(path) => *shared.firmware.locked() = path,
             Command::Reconnect => shared.reconnect.store(true, Ordering::Relaxed),
@@ -923,6 +927,10 @@ impl Core {
 
     pub fn fetch_pause(&self) -> Duration {
         *self.shared.fetch_pause.locked()
+    }
+
+    pub fn record_length(&self) -> usize {
+        self.shared.record_length.load(Ordering::Relaxed)
     }
 
     pub fn ignore_crosstalk(&self) -> bool {

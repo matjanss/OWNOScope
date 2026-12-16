@@ -90,6 +90,7 @@ pub fn capabilities() -> Capabilities {
         own_probe: false,
         bandwidth_limit: None,
         fetch_pause: false,
+        records: vec![],
     }
 }
 

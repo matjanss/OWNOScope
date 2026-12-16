@@ -180,6 +180,7 @@ pub fn capabilities_of(channels: usize) -> Capabilities {
         own_probe: false,
         bandwidth_limit: None,
         fetch_pause: false,
+        records: vec![],
         roll: Some(Roll { below: 10e3 }),
         streaming: Some(Streaming { up_to: 100e3 }),
         ..crate::mock_scpi::capabilities()

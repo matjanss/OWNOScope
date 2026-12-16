@@ -44,6 +44,9 @@ pub struct Capabilities {
     /// It has to be left alone between one waveform and the next
     /// (`Scope::set_fetch_pause`).
     pub fetch_pause: bool,
+    /// The lengths its records can be chosen from (`Scope::set_record`), empty if
+    /// there is no choice; `record` and `on_screen` are those of the one chosen.
+    pub records: Vec<usize>,
 }
 
 impl Capabilities {

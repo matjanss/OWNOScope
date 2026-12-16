@@ -3551,3 +3551,9 @@ Pause entre les courbes
 
 This scope can hang, until it is switched off, when its waveforms are read quickly one after another. Below 0.5 s it is at your own risk.
 Cet oscilloscope peut se bloquer, jusqu’à ce qu’on l’éteigne, quand ses courbes sont lues rapidement l’une après l’autre. En dessous de 0,5 s, c’est à vos risques.
+
+Record length
+Longueur d’enregistrement
+
+Samples in one capture. Longer records show more detail when zoomed in. If the scope hangs, choose the shorter one.
+Échantillons dans une capture. Les enregistrements longs montrent plus de détails en zoomant. Si l’oscilloscope se bloque, choisissez le plus court.

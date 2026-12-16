@@ -3376,6 +3376,14 @@ fn an_sds1104xe_in_the_window() {
     assert_eq!((app.st().channels(), app.st().ch[0].probe), (4, 10.0));
     assert!(app.st().limits.bandwidth_limit.is_some() && app.st().limits.fetch_pause);
     assert_eq!(app.core().fetch_pause(), std::time::Duration::from_millis(100));
+    // Long records unless the short ones are chosen, also while captures come.
+    for record in [70_000, 7000] {
+        app.s.record_length = record;
+        draw_within(&mut app, &ctx, 180, "records of that length", |a| {
+            a.st().limits.records() == [7000, 70_000]
+                && a.frame.as_ref().is_some_and(|f| f.ch[0].as_ref().is_some_and(|c| c.len() == record))
+        });
+    }
     app.s.settings.ch[1].on = true;
     app.s.settings.ch[0].bandwidth_limit = true;
     draw_within(&mut app, &ctx, 180, "both set", |_| fake.with(|s| s.inputs[1].on && s.inputs[0].limited));

@@ -199,6 +199,7 @@ pub fn capabilities(fpga_gen: u32) -> Capabilities {
         own_probe: false,
         bandwidth_limit: None,
         fetch_pause: false,
+        records: vec![],
     }
 }
 

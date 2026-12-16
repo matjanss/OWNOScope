@@ -652,6 +652,19 @@ impl OscApp {
             .on_hover_text(tr("This scope can hang, until it is switched off, when its waveforms are read quickly \
                                one after another. Below 0.5 s it is at your own risk."));
         }
+        if !self.st().limits.records().is_empty() {
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                ui_kit::name(ui, pal, tr("Record length"));
+                let choices: Vec<(usize, RichText)> = (self.st().limits.records().iter().rev())
+                    .map(|&n| (n, RichText::new(format!("{}K", n / 1000))))
+                    .collect();
+                ui_kit::segmented(ui, pal, &mut self.s.record_length, &choices);
+            })
+            .response
+            .on_hover_text(tr("Samples in one capture. Longer records show more detail when zoomed in. If the \
+                               scope hangs, choose the shorter one."));
+        }
         self.scpi_log_rows(ui);
     }
 

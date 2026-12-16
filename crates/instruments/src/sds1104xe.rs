@@ -15,7 +15,7 @@
 //!   (F: telling a new capture from an old one).
 //! - What hung the scope was long series of fetches with little time between, so there
 //!   is a pause between one fetch and the next (`PAUSE`; `Scope::set_fetch_pause`), and
-//!   the depth is the smallest (F: the stalls).
+//!   the records can be made shorter (`Scope::set_record`; F: the stalls).
 //! - An answer that does not come: the connection is opened again, once, the scope is
 //!   asked what it is, and its settings are read. What has to be sent then is found by
 //!   comparing: no command goes out again without knowing that it was not taken. A
@@ -50,15 +50,25 @@ use crate::transport::{self, Address};
 const CODES_PER_DIV: f64 = 25.0;
 /// Divisions of the program's screen; a record has 14, with these in its middle.
 const DIVS: f64 = 10.0;
-/// Points fetched of a record at most, and those of them on the program's screen. The
-/// depths that give them: with both channels of a pair (C1 and C2, C3 and C4) on, and
-/// with one of each at most, of which every other point is fetched, so that the record
-/// is the same with any channels (F: depths). More would be there up to 70K; a record
-/// longer than the program is made for waits for TODO.md, run 84 (70K) and BACKLOG.md (deeper).
-const RECORD: usize = 7000;
-const ON_SCREEN: usize = 5000;
-const DEPTH_SHARED: &str = "7K";
-const DEPTH_ALONE: &str = "14K";
+/// Points fetched of a record at most: the longer is used unless the shorter is chosen
+/// (`Scope::set_record`), for a scope that the longer makes hang (F: the stalls).
+pub const RECORDS: [usize; 2] = [7000, RECORD];
+pub const RECORD: usize = 70_000;
+
+/// Those of a record on the program's screen: ten of its fourteen divisions.
+const fn on_screen(record: usize) -> usize {
+    record / 7 * 5
+}
+
+/// The depths that give a record: with both channels of a pair (C1 and C2, C3 and C4)
+/// on, and with one of each at most, of which every other point is fetched, so that the
+/// record is the same with any channels (F: depths). Longer ones wait in BACKLOG.md.
+fn depths(record: usize) -> (&'static str, &'static str) {
+    match record {
+        RECORD => ("70K", "140K"),
+        _ => ("7K", "14K"),
+    }
+}
 /// The highest rate seen.
 const MOST_RATE: f64 = 500e6;
 /// How far the trigger level goes from the centre, in divisions (the guide, `TRLV`).
@@ -102,6 +112,10 @@ pub fn channels_of(identity: &Identity) -> Option<usize> {
 const SURVEYED: &str = "8.1.6.1.35R2";
 
 pub fn capabilities(channels: usize) -> Capabilities {
+    capabilities_of(channels, RECORD)
+}
+
+fn capabilities_of(channels: usize, record: usize) -> Capabilities {
     // At the input, without a probe. Any value is taken (1.5 V, 0.97 V); the program
     // offers the usual steps.
     let volts_per_div = one_two_five(500e-6, 10.0);
@@ -110,7 +124,7 @@ pub fn capabilities(channels: usize) -> Capabilities {
     // 1 ns is not taken, 2 ns hangs a fetch, and so do 50 s and slower (F: the stalls).
     let time_per_div = one_two_five(5e-9, 20.0);
     let mut rates: Vec<f64> =
-        time_per_div.iter().rev().map(|t| (ON_SCREEN as f64 / (DIVS * t)).min(MOST_RATE)).collect();
+        time_per_div.iter().rev().map(|t| (on_screen(record) as f64 / (DIVS * t)).min(MOST_RATE)).collect();
     rates.dedup();
     Capabilities {
         channels,
@@ -119,8 +133,9 @@ pub fn capabilities(channels: usize) -> Capabilities {
         couplings: vec![Coupling::DC, Coupling::AC, Coupling::Ground],
         time_per_div,
         sample_rates: Rates::List(rates),
-        record: RECORD,
-        on_screen: ON_SCREEN,
+        record,
+        records: RECORDS.to_vec(),
+        on_screen: on_screen(record),
         bits: 8,
         trigger: Triggering {
             // The others it has wait for a later version.
@@ -409,7 +424,8 @@ impl Sds1104xe {
             }
         }
         // Of two channels the pair is C1 and C2: taken to be as with four, not seen.
-        let depth = if on.chunks(2).any(|pair| pair.iter().all(|&o| o)) { DEPTH_SHARED } else { DEPTH_ALONE };
+        let (shared, alone) = depths(self.capabilities.record);
+        let depth = if on.chunks(2).any(|pair| pair.iter().all(|&o| o)) { shared } else { alone };
         // A change of the channels can change it too.
         if ask(&mut self.client, "MSIZ?")? != depth {
             self.set(&format!("MSIZ {depth}"))?;
@@ -505,7 +521,7 @@ impl Sds1104xe {
     /// Have as many points fetched as a record is to have, every so manyeth. The number
     /// is always named: with 0 the scope sends all (F: a waveform and what it means).
     fn send_sparse(&mut self) -> Result<()> {
-        let step = ((self.state.points / RECORD as f64).round() as usize).max(1);
+        let step = ((self.state.points / self.capabilities.record as f64).round() as usize).max(1);
         let sparse = match step {
             1 => (1, 0),
             _ => (step, (self.state.points / step as f64).ceil() as usize),
@@ -555,7 +571,7 @@ impl Sds1104xe {
             time_per_div,
             sample_rate: match time_per_div == want.time_per_div {
                 true => want.sample_rate,
-                false => (ON_SCREEN as f64 / (DIVS * time_per_div)).min(MOST_RATE),
+                false => (self.capabilities.on_screen as f64 / (DIVS * time_per_div)).min(MOST_RATE),
             },
             trigger_at: snap(0.5 + s.delay / (DIVS * s.tdiv), want.trigger_at, 0.002),
             peak_detect: false,
@@ -838,6 +854,13 @@ impl Scope for Sds1104xe {
 
     fn set_fetch_pause(&mut self, pause: Duration) {
         self.pause = pause;
+    }
+
+    /// Sent with the next setup.
+    fn set_record(&mut self, record: usize) {
+        if RECORDS.contains(&record) {
+            self.capabilities = capabilities_of(self.channels, record);
+        }
     }
 
     fn apply(&mut self, want: &Setup) -> Result<Setup> {

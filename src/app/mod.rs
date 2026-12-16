@@ -166,6 +166,8 @@ pub struct Saved {
     ignore_crosstalk: bool,
     /// Seconds between one waveform and the next from a scope that needs it.
     fetch_pause: f64,
+    /// Points of a record, from a scope that offers a choice.
+    record_length: usize,
     /// Run from Stop in the window sets the trigger mode to Auto.
     run_in_auto: bool,
     /// Auto set also names what it found on the inputs, in the Identify window.
@@ -367,6 +369,7 @@ impl Default for Saved {
             scpi_log_asked: false,
             ignore_crosstalk: true,
             fetch_pause: 0.5,
+            record_length: ownoscope_instruments::sds1104xe::RECORD,
             run_in_auto: true,
             identify_with_auto_set: false,
             metrics: Metric::defaults(),
@@ -1479,6 +1482,9 @@ impl OscApp {
         let pause = std::time::Duration::from_secs_f64(self.s.fetch_pause.clamp(0.0, 5.0));
         if self.core().fetch_pause() != pause {
             self.core().send(Command::FetchPause(pause));
+        }
+        if self.core().record_length() != self.s.record_length {
+            self.core().send(Command::RecordLength(self.s.record_length));
         }
         if self.core().ignore_crosstalk() != self.s.ignore_crosstalk {
             self.core().send(Command::IgnoreCrosstalk(self.s.ignore_crosstalk));

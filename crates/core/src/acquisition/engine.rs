@@ -897,6 +897,13 @@ impl Engine {
             scope.cancel_force();
         }
         scope.set_fetch_pause(*self.shared.fetch_pause.locked());
+        let record = self.shared.record_length.load(Ordering::Relaxed);
+        if record != scope.capabilities().record && scope.capabilities().records.contains(&record) {
+            scope.set_record(record);
+            // The settings go by it, and the scope is set up again.
+            self.shared.on_scope(scope);
+            return Ok(());
+        }
         // A scope without roll mode is captured as at any other timebase.
         if s.roll() && scope.capabilities().roll.is_some() {
             return self.scope_roll_step(scope, s, generation);

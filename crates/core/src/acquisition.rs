@@ -234,6 +234,8 @@ struct Shared {
     pub ignore_crosstalk: AtomicBool,
     /// `Command::FetchPause`.
     pub fetch_pause: Mutex<Duration>,
+    /// `Command::RecordLength`.
+    pub record_length: std::sync::atomic::AtomicUsize,
     /// Request to capture without waiting for the trigger (Normal and Single).
     pub force: AtomicBool,
     /// The level asked of the multi port, when it puts out the mask test's result or
@@ -293,6 +295,7 @@ impl Shared {
             single_done: AtomicBool::new(false),
             ignore_crosstalk: AtomicBool::new(true),
             fetch_pause: Mutex::new(ownoscope_instruments::sds1104xe::PAUSE),
+            record_length: Default::default(),
             force: AtomicBool::new(false),
             multi_high: AtomicBool::new(false),
             demo_scene: Arc::default(),

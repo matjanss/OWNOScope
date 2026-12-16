@@ -275,6 +275,10 @@ counts. Comments in the driver name the section they rest on.
   message; the session keeps that on the screen until the scope answers.
 - `sds1104xe::PAUSE` lies between two fetches, whichever channel they are for
   (`Command::FetchPause`, `Capabilities::fetch_pause`).
+- Records are `sds1104xe::RECORDS` (7K or 70K, run 84): `Command::RecordLength` makes the
+  engine call `Scope::set_record` and take the capabilities again, which sends the depth.
+  70K with both channels of a pair on is `MSIZ 70K`; with one, `MSIZ 140K` and every other
+  point.
 - `Capabilities::own_probe`: the probe factor is sent to the scope and taken from it
   (`Scope::probes`). Other drivers never see it.
 - `sds1104xe/fake.rs` answers as the recording did, with its rounding, delays and silences,
