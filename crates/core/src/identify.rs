@@ -4,8 +4,8 @@
 //! with a regular period is a clock, PWM or a pulse train; an irregular one is offered
 //! as serial data only once a decoder reads it cleanly (CAN's CRC, LIN's identifier,
 //! UART's stop bits): a bit rate that fits is no proof. An analog signal is told from
-//! its harmonics (sine, mains, triangle, sawtooth) or called noise. The two channels
-//! together are looked at for I2C and SPI, each confirmed by decoding; a channel a bus
+//! its harmonics (sine, mains, triangle, sawtooth) or called noise. The channels are
+//! also looked at two by two for I2C and SPI, each confirmed by decoding; a channel a bus
 //! has taken is not also named alone. Every finding carries the trigger and decoder
 //! that go with it, to be offered, never applied here.
 //!
@@ -22,6 +22,7 @@ use crate::decode::{
     spi::{self, SpiSettings},
 };
 use crate::settings::Chan;
+use crate::settings::MAX_CHANNELS;
 use crate::settings::Pair;
 use crate::settings::{Slope, WidthIs};
 
@@ -174,40 +175,46 @@ pub struct Finding {
 /// larger signal that only picks it up is no signal of its own.
 pub fn identify_frame(f: &Frame, ignore_crosstalk: bool) -> Vec<Finding> {
     let s = |c: usize| f.on_screen(c).map(|(_, d)| d).filter(|d| !d.is_empty());
-    let scale = [f.settings.ch[0].scale(), f.settings.ch[1].scale()];
-    let min_swing = [crate::analysis::min_swing(&f.settings, 0), crate::analysis::min_swing(&f.settings, 1)];
-    identify_with([s(0), s(1)], f.dt, min_swing, Crosstalk { scale, ignored: ignore_crosstalk })
+    let scale: [f64; MAX_CHANNELS] = std::array::from_fn(|c| f.settings.ch[c].scale());
+    let min_swing = std::array::from_fn(|c| crate::analysis::min_swing(&f.settings, c));
+    let ch = std::array::from_fn(s);
+    identify_with(ch, f.dt, min_swing, Crosstalk { scale, ignored: ignore_crosstalk })
 }
 
 /// What it takes to tell crosstalk from a signal: sizes are compared at the inputs,
 /// after the probes, so each channel's display units per volt are needed.
 #[derive(Clone, Copy, Debug)]
-pub struct Crosstalk {
-    pub scale: [f64; 2],
+pub struct Crosstalk<const N: usize> {
+    pub scale: [f64; N],
     pub ignored: bool,
 }
 
-/// A trace this much smaller than the other channel's, resting nearly all the time,
+/// A trace this much smaller than the largest other channel's, resting nearly all the time,
 /// is taken to be crosstalk from it.
 const CROSSTALK_SIZE: f64 = 0.2;
 
-/// Identify the signals on up to two channels taken `dt` seconds apart. `min_swing` is
-/// the smallest difference of levels that is a signal, per channel.
-pub fn identify(ch: [Option<&[f32]>; 2], dt: f64, min_swing: [f64; 2]) -> Vec<Finding> {
-    identify_with(ch, dt, min_swing, Crosstalk { scale: [1.0; 2], ignored: true })
+/// Identify the signals on the channels, taken `dt` seconds apart. `min_swing` is the
+/// smallest difference of levels that is a signal, per channel.
+pub fn identify<const N: usize>(ch: [Option<&[f32]>; N], dt: f64, min_swing: [f64; N]) -> Vec<Finding> {
+    identify_with(ch, dt, min_swing, Crosstalk { scale: [1.0; N], ignored: true })
 }
 
 /// `identify` with the sizes and the switch that tell crosstalk from a signal.
-pub fn identify_with(ch: [Option<&[f32]>; 2], dt: f64, min_swing: [f64; 2], crosstalk: Crosstalk) -> Vec<Finding> {
+pub fn identify_with<const N: usize>(
+    ch: [Option<&[f32]>; N],
+    dt: f64,
+    min_swing: [f64; N],
+    crosstalk: Crosstalk<N>,
+) -> Vec<Finding> {
     if !(dt > 0.0 && dt.is_finite()) {
         return Vec::new();
     }
-    let chans: Vec<Seen> = (0..2).filter_map(|c| Some(Seen::new(c, ch[c]?, dt, min_swing[c]))).collect();
+    let chans: Vec<Seen> = (0..N).filter_map(|c| Some(Seen::new(c, ch[c]?, dt, min_swing[c]))).collect();
     let mut out = Vec::new();
-    let mut claimed = [false; 2];
-    // A bus takes both of the channels.
-    if let Some((f, _)) = find_i2c(&chans).or_else(|| find_spi(&chans)) {
-        claimed = [true; 2];
+    let mut claimed = [false; N];
+    // A bus takes both of its channels; with four there may be two of them.
+    while let Some(f) = find_bus(&chans, &claimed) {
+        f.channels.iter().for_each(|&c| claimed[c] = true);
         out.push(f);
     }
     for c in &chans {
@@ -219,8 +226,9 @@ pub fn identify_with(ch: [Option<&[f32]>; 2], dt: f64, min_swing: [f64; 2], cros
     }
     if crosstalk.ignored {
         for c in &chans {
-            let Some(other) = chans.iter().find(|o| o.idx != c.idx) else { continue };
             let size = |x: &Seen| (x.max - x.min) / crosstalk.scale[x.idx];
+            let others = chans.iter().filter(|o| o.idx != c.idx);
+            let Some(other) = others.max_by(|a, b| size(a).total_cmp(&size(b))) else { continue };
             let small = size(c) < size(other) * CROSSTALK_SIZE;
             // What it picks up is spikes at the other's edges, which may even come in a
             // regular train; a trace that is a clean something of its own (a clock,
@@ -251,6 +259,18 @@ pub fn identify_with(ch: [Option<&[f32]>; 2], dt: f64, min_swing: [f64; 2], cros
     }
     out.sort_by(|a, b| b.confidence.total_cmp(&a.confidence));
     out
+}
+
+/// The surest I2C bus, or else SPI, on any two channels not claimed yet.
+fn find_bus(chans: &[Seen], claimed: &[bool]) -> Option<Finding> {
+    let free: Vec<&Seen> = chans.iter().filter(|c| !claimed[c.idx]).collect();
+    let pairs: Vec<[&Seen; 2]> =
+        free.iter().enumerate().flat_map(|(i, &a)| free[i + 1..].iter().map(move |&b| [a, b])).collect();
+    let surest = |find: fn(&[&Seen; 2]) -> Option<Finding>| {
+        // The lower channels first where two are as sure.
+        pairs.iter().rev().filter_map(find).max_by(|a, b| a.confidence.total_cmp(&b.confidence))
+    };
+    surest(find_i2c).or_else(|| surest(find_spi))
 }
 
 /// One channel with what the rest needs from it.
@@ -603,8 +623,8 @@ fn snap(rate: f64) -> f64 {
 
 /// I2C: both lines rest high, the data changes while the clock is high only for
 /// starts and stops, and decoding finds addresses.
-fn find_i2c(chans: &[Seen]) -> Option<(Finding, ())> {
-    let [a, b] = chans else { return None };
+fn find_i2c(chans: &[&Seen; 2]) -> Option<Finding> {
+    let [a, b] = *chans;
     let mut best: Option<(Finding, usize)> = None;
     for (sda, scl) in [(a, b), (b, a)] {
         let (Some(sl), Some(cl)) = (&sda.logic, &scl.logic) else { continue };
@@ -639,13 +659,13 @@ fn find_i2c(chans: &[Seen]) -> Option<(Finding, ())> {
             best = Some((found, items.len()));
         }
     }
-    best.map(|(f, _)| (f, ()))
+    best.map(|(f, _)| f)
 }
 
 /// SPI without a chip select: a clock that runs in bursts, steady within them, and a
 /// data line that changes next to its edges.
-fn find_spi(chans: &[Seen]) -> Option<(Finding, ())> {
-    let [a, b] = chans else { return None };
+fn find_spi(chans: &[&Seen; 2]) -> Option<Finding> {
+    let [a, b] = *chans;
     let regular = |c: &Seen| {
         let d: Vec<f64> = c.spacings().iter().map(|&n| n as f64).collect();
         if d.len() < 8 {
@@ -732,7 +752,7 @@ fn find_spi(chans: &[Seen]) -> Option<(Finding, ())> {
             trigger: clk.trigger(leading),
             decoder: Some(Decoder::Spi(cfg)),
         };
-        return Some((found, ()));
+        return Some(found);
     }
     None
 }
@@ -952,6 +972,19 @@ mod tests {
 
     #[test]
     fn two_lines_are_i2c_and_are_not_also_named_alone() {
+        // Also on CH4 and CH2 of four, beside a clock.
+        {
+            let mut bus = i2c::testing::Bus::new();
+            bus.start().byte(0xA0, true).byte(0x10, true).byte(0x42, true).stop();
+            bus.start().byte(0xA1, true).byte(0x07, false).stop();
+            let (scl, sda) = (volts(&bus.scl), volts(&bus.sda));
+            let clock: Vec<f32> = (0..scl.len()).map(|i| if i / 25 % 2 == 0 { 0.0 } else { 3.3 }).collect();
+            let f = identify([Some(&clock), Some(&sda), None, Some(&scl)], DT, [SWING[0]; 4]);
+            let bus = f.iter().find(|x| matches!(x.kind, Kind::I2c { .. })).expect("an I2C bus");
+            assert_eq!(bus.channels, [1, 3]);
+            assert_eq!(bus.decoder, Some(Decoder::I2c(I2cSettings { lines: Pair::new(Chan::of(3), Chan::of(1)) })));
+            assert!(f.iter().any(|x| x.channels == [0] && matches!(x.kind, Kind::Clock { .. })), "{f:?}");
+        }
         let mut bus = i2c::testing::Bus::new();
         bus.start().byte(0xA0, true).byte(0x10, true).byte(0x42, true).stop();
         bus.start().byte(0xA1, true).byte(0x07, false).stop();
