@@ -88,14 +88,15 @@ impl OscApp {
         let look = self.xy_look();
         let lit = look.colour(pal.dark);
         let Some(f) = self.frame.clone() else { return };
-        let (Some(a), Some(b)) = (&f.ch[0], &f.ch[1]) else { return };
+        let [x, y] = self.s.xy_pair.indices();
+        let (Some(a), Some(b)) = (&f.ch[x], &f.ch[y]) else { return };
         let len = a.len().min(b.len());
         let r = &mut self.replay;
         let side = r.screen.width() as f32;
         let div = side / VDIVS as f32;
         let place = |i: usize| {
             let to_div = |v: f32, c: usize| (v as f64 / st.ch[c].vdiv() + st.ch[c].offset_div) as f32;
-            (side / 2.0 + to_div(a[i], 0) * div, side / 2.0 - to_div(b[i], 1) * div)
+            (side / 2.0 + to_div(a[i], x) * div, side / 2.0 - to_div(b[i], y) * div)
         };
         let passed = r.faded.elapsed().as_secs_f64().min(0.25);
         let fade = |r: &mut Replay, seconds: f64| {

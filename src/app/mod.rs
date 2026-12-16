@@ -186,6 +186,8 @@ pub struct Saved {
     on_top: std::collections::BTreeSet<String>,
     /// Plot CH1 against CH2 instead of against time.
     xy: bool,
+    /// The channels of the XY view: across, then up.
+    xy_pair: Pair,
     zoom: bool,
     /// Relative heights of the screen, the zoom window and the spectrum, once a border
     /// between them was dragged.
@@ -370,6 +372,7 @@ impl Default for Saved {
             rail: shortcuts::standard_rail(),
             on_top: Default::default(),
             xy: false,
+            xy_pair: Pair::default(),
             zoom: false,
             graph_heights: None,
             zoom_factor: 10.0,

@@ -284,6 +284,7 @@ mod tests {
             "cursor_t",
             "cursor_v",
             "cursor_ch",
+            "xy_pair",
             "gate",
             "raster",
             "zoom_factor",

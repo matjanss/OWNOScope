@@ -163,14 +163,15 @@ processor, so it needs no graphics acceleration.
 
 ![XY view of two filtered square waves 1/8 period apart, drawn as a phosphor screen.](../images/xy.png)
 
-Switch on the **XY plot** to draw CH1 across and CH2 up, with no time axis, in place of
-the scope screen. Both channels must be on. The sliders button in its top left corner
+Switch on the **XY plot** to draw one channel across and another up, with no time axis, in
+place of the scope screen: CH1 and CH2, or those chosen as **Across** and **Up** in the
+view's settings. Both must be on. The sliders button in its top left corner
 has the view's own settings, apart from the scope screen's: traces as lines or dots,
 the grid, the figure's colour, the [phosphor screen](#phosphor-screen) and
 **Persistence** (the last 10 captures faintly behind the newest). Uses:
 
 - the **phase** between two sine waves of the same frequency (a line means in phase, a
-  circle 90°); the view also states by how much CH2 lags or leads CH1;
+  circle 90°); the view also states by how much the channel up lags or leads the one across;
 - the **characteristic** of a component: voltage across it on one channel, current
   through a shunt on the other;
 - comparing frequencies (Lissajous figures).

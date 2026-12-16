@@ -89,7 +89,7 @@ pub(super) fn all() -> Vec<Shortcut> {
             tr("Spectra over time, as a waterfall picture"),
             Show(|a| &mut a.show_spectrogram),
         ),
-        s("xy", i::INFINITY, tr("XY plot"), tr("CH1 against CH2"), Show(|a| &mut a.s.xy)),
+        s("xy", i::INFINITY, tr("XY plot"), tr("One channel against another"), Show(|a| &mut a.s.xy)),
         s(
             "zoom",
             i::ZOOM,

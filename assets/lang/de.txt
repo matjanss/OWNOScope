@@ -1775,9 +1775,6 @@ Ohne Flanke
 Write
 Schreiben
 
-XY needs both channels switched on
-XY braucht beide Kanäle ein
-
 XY plot
 XY-Diagramm
 
@@ -2335,9 +2332,6 @@ DEMOSIGNAL — kein Oszilloskop verbunden
 
 The spectrum under the screen
 Das Spektrum unter dem Bildschirm
-
-CH1 against CH2
-CH1 gegen CH2
 
  Hi-res
  Hi-Res
@@ -3575,3 +3569,15 @@ Kanal A
 
 Channel B
 Kanal B
+
+One channel against another
+Ein Kanal gegen einen anderen
+
+Across
+Waagerecht
+
+Up
+Senkrecht
+
+XY needs CH{} and CH{} switched on
+XY braucht CH{} und CH{} eingeschaltet

@@ -1775,9 +1775,6 @@ Sans front
 Write
 Écrire
 
-XY needs both channels switched on
-XY nécessite les deux voies actives
-
 XY plot
 tracé XY
 
@@ -2335,9 +2332,6 @@ SIGNAL DE DÉMO — aucun oscilloscope connecté
 
 The spectrum under the screen
 Le spectre sous l’écran
-
-CH1 against CH2
-CH1 en fonction de CH2
 
  Hi-res
  Haute rés.
@@ -3575,3 +3569,15 @@ Canal A
 
 Channel B
 Canal B
+
+One channel against another
+Une voie contre une autre
+
+Across
+Horizontal
+
+Up
+Vertical
+
+XY needs CH{} and CH{} switched on
+XY demande CH{} et CH{} activées
