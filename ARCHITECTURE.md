@@ -255,7 +255,7 @@ pub trait MessageLink: Send { /* messages with an end: raw socket, USBTMC, VXI-1
   an address in a thread of its own; time goes by the rate the scope took, and a
   record shorter than the screen is said on the screen. Phase 6 is done.
 - 5000-sample records and 8-bit samples are assumed in about 50 files. That stays until
-  run 85. Two channels and the range and timebase lists were, until runs 77 to 79: room for
+  a deeper-record run (BACKLOG.md, "Deep records"). Two channels and the range and timebase lists were, until runs 77 to 79: room for
   four channels is `MAX_CHANNELS`, the scope's own number is `Capabilities::channels`.
 - The signal toolkit is already pure.
 - Since run 43: the driver talks through `Link`, the capture thread and the driver go

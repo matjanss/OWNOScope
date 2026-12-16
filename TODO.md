@@ -19,7 +19,7 @@ pre-alpha for other scopes over the LAN (runs 73 and 74) is out, runs 75 and 76 
 the drivers from the testers' logs, run 77 made lists and controls go by the scope, and
 runs 78 and 79 (more than two channels) went out in 0.6.5. **Next are runs 80 to 84, the first in the list** (user, 2026-12-12):
 a new SCPI scope driver, written from a survey of a friend's Siglent SDS1104X-E over the
-internet and without the old code; then run 86 (CH3 and CH4 beyond the core) and run 85 (deep records). All
+internet and without the old code; then run 86 (CH3 and CH4 beyond the core). All
 right below. Then further makes (parked in BACKLOG.md).
 The items of BACKLOG.md can go between them; the user picks.
 
@@ -50,7 +50,7 @@ next run" starts with that discussion.
 Release numbering (user, 2026-12-09): a last-digit release (0.6.1) is an unstable
 development release; a minor release (0.6.0) is the "sort of stable and usable" one.
 
-## The first runs: 80 to 84, then 86 and 85 (user, 2026-12-12; 85 moved after 86, 2026-12-16)
+## The first runs: 80 to 84, then 86 (user, 2026-12-12; run 85, deep records, went to BACKLOG.md 2026-12-16)
 The interface and the core adapting to what a scope has.
 
 ### Runs 80 to 84: a new SCPI scope driver, from a survey (user, 2026-12-12)
@@ -87,6 +87,12 @@ Run 83 is done (shortened, DONE.md).
       `src/scpi.rs` (its 381-line `command` match) and `owno_scpi.rs`, so that the server,
       the client and the MCP tools come from one list and no command is edited in two
       places; do it with the item above, not apart from it
+- [ ] **70K records on the SDS1104X-E** (from run 85, user, 2026-12-16): the longest record the
+      driver fetches goes from 7K and 14K to 70K, which is as far as the window needs (it draws
+      5000 points, and zoom, decoding fast serial buses and the spectrum gain from the rest). A
+      constant in `sds1104xe.rs` (`RECORD`, the depths, the `WFSU` sparse rule) and the fake;
+      the depth is checked on the real scope with the owner standing by, short series of fetches
+      (the survey's hangs came with depth). Anything beyond 70K is in BACKLOG.md ("Deep records")
 - [ ] Release notes (of the first release after run 81, whenever it comes): Siglents other than
       the SDS1104X-E, Rigol and Hameg unsupported until surveyed (BACKLOG.md, "Further makes"),
       0.6.5 is the last with the old drivers; CLAUDE.md ("What the Siglent logs show", "What the
@@ -109,28 +115,10 @@ stays on CH1 and CH2 is open below.
 - [ ] Alternate trigger on any two channels (`Settings::alternating`), volts/div keys for
       CH3 and CH4
 
-### Run 85: deep records
-- [ ] Deep memory, for the SDS1104X-E (run 63, 2026-12-07; run 80's depth survey says how deep
-      records really are, with how many channels on): keep the codes on `Frame` and convert to volts
-      where needed, **for memory**, not speed (the conversion is 48 ms of a 10M capture).
-      Today `values()` (`crates/core/src/acquisition/engine.rs`) turns the whole record
-      into `Frame.ch: [Option<Vec<f32>>; 2]`: 80 MB for two channels of 10M against 40 MB
-      of codes, for every capture kept. `Samples { raw: Vec<i16>, volts_per_step,
-      volts_at_zero }` (`crates/instruments/src/scope.rs`) is already generic: keep it and
-      the scale on `Frame`, with a `Frame::volts_in(c, range)` for those that need volts.
-      Touches every consumer: a run of its own. With it, if records reach several million
-      points: buffers used again from a small pool (a fresh 10M conversion is 48 ms, 9 ms
-      into a reused buffer). Ideas read in scopehal's `AcceleratorBuffer` and
-      `WaveformPool` and in OOS's `codes.rs`/`columns.rs`
-- [ ] Deep memory, for the SDS1104X-E (user, 2026-12-08: wait for the real record lengths of run 80): move `analyze`
-      out of the window's thread (`OscApp::analyze`, `src/app/mod.rs`) if records are
-      long enough to matter: after run 64 it takes 0.2 ms at 5,000 samples, 40 ms at 1M
-      and 0.4 s at 10M
-
 ## Cleanup after the structure settles (code review of 2026-12-14; user: clean up before new drivers)
 Order: the small items now (below), runs 80 to 84, run 86 (its first items are the
-`Chan` type and the file version), run 85, then this run, then new drivers. `OscApp`, `Saved` and
-`Frame` are what runs 85 and 86 reshape, so their split waits for those.
+`Chan` type and the file version), then this run, then new drivers. `OscApp`, `Saved` and
+`Frame` are what run 86 reshapes, so their split waits for those.
 - [x] Poison-safe locks: `Mutex::locked()` (`crates/instruments/src/lock.rs`) in place of 260
       `lock().unwrap()`. Merged into `main` 2026-12-14 (branch `cleanup/locks`).
       Clippy finds only 24 other production `unwrap()`s (test servers, invariants): the
@@ -155,7 +143,7 @@ Order: the small items now (below), runs 80 to 84, run 86 (its first items are t
       there could go too), the automated checks, pictures and real-scope results are in
       `docs/history/testplan-results.md` (branch `cleanup/archive`)
 - [ ] `engine.rs` (the capture thread and the feed of timeline, mask, logger, charge and
-      declog in one 1300-line file): look again after run 85 (now after 86), when `Frame` changes
+      declog in one 1300-line file): look again after run 86, when `Frame` changes
 
 ## Windows crash in Intel's Vulkan driver (`igvk64.dll`) — bug hunting run (reported 2026-12-11)
 Two users report OWNOScope not starting on Windows: an access violation (`0xc0000005`) inside

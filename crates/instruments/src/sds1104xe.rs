@@ -54,7 +54,7 @@ const DIVS: f64 = 10.0;
 /// depths that give them: with both channels of a pair (C1 and C2, C3 and C4) on, and
 /// with one of each at most, of which every other point is fetched, so that the record
 /// is the same with any channels (F: depths). More would be there up to 70K; a record
-/// longer than the program is made for waits for TODO.md, run 85.
+/// longer than the program is made for waits for TODO.md, run 84 (70K) and BACKLOG.md (deeper).
 const RECORD: usize = 7000;
 const ON_SCREEN: usize = 5000;
 const DEPTH_SHARED: &str = "7K";

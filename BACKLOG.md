@@ -129,6 +129,23 @@ so far. Tags: **SW** = software only · **USB** = needs protocol work first.
       the popup's Span and Starts-at boxes showing it. The wheel over the scope screen
       already does something (`screen.rs`): check how that is done and keep to it
 
+- [ ] **Deep records** on the SDS1104X-E, beyond 70K (was run 85; user, 2026-12-16: not needed for
+      what the program does, 70K is in run 84; the survey called 700K and deeper "experimental,
+      issues likely", and nothing draws more than about 5000 points):
+  - keep the codes on `Frame` and convert to volts where needed, **for memory**, not speed (the
+    conversion is 48 ms of a 10M capture; run 63, 2026-12-07). Today `values()`
+    (`crates/core/src/acquisition/engine.rs`) turns the whole record into
+    `Frame.ch: [Option<Vec<f32>>; 2]`: 80 MB for two channels of 10M against 40 MB of codes, for
+    every capture kept. `Samples { raw: Vec<i16>, volts_per_step, volts_at_zero }`
+    (`crates/instruments/src/scope.rs`) is already generic: keep it and the scale on `Frame`, with
+    a `Frame::volts_in(c, range)` for those that need volts. Touches every consumer: a run of its
+    own. With it, if records reach several million points: buffers used again from a small pool
+    (a fresh 10M conversion is 48 ms, 9 ms into a reused buffer). Ideas read in scopehal's
+    `AcceleratorBuffer` and `WaveformPool` and in OOS's `codes.rs`/`columns.rs`
+  - move `analyze` out of the window's thread (`OscApp::analyze`, `src/app/mod.rs`) once records
+    are long enough to matter: after run 64 it takes 0.2 ms at 5,000 samples, 40 ms at 1M and
+    0.4 s at 10M
+
 ## Low priority
 - [ ] Power-measurement limits and operating points (idea, not placed in a run; discuss
       first; from the review of dekajoule's OOS, 2026-12-07; **low priority among its
