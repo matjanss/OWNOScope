@@ -2,14 +2,14 @@
 //! questions that are, IEEE 488.2 blocks, `*IDN?` and numbers with units, over any
 //! `MessageLink`. Nothing is assumed of any instrument: no pauses, no error queue, no
 //! `*OPC?`, and nothing is ever sent again by itself. That is its driver's business,
-//! which knows what its instrument was seen to do.
+//! which knows what its instrument was seen to do. What two or more drivers need that is
+//! standard or plain handling of the connection is here, and runs only when one asks for
+//! it: the error queue (`errors`), trying once more on a new connection
+//! (`again_if_lost`). A vendor's peculiarity does not belong here.
 //!
 //! There is one connection at a time. When an answer does not come or the connection
 //! drops, it is closed, so that a late answer cannot be taken for the next one's, and
 //! nothing more goes out until the driver asks for a new one (`reconnect`).
-//!
-//! (`scpi::Scpi` is the older client, with recovery and quirks built in; the generators,
-//! another OWNO Scope and the mock scope are still on it: TODO.md, run 84.)
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -17,9 +17,38 @@ use std::time::Duration;
 use crate::clock::Clock;
 use crate::link::{Fault, MessageLink};
 use crate::scope::Identity;
+use crate::transport::Address;
 
 /// Opens the connection, at the start and again.
 pub type Open = Box<dyn FnMut() -> Result<Box<dyn MessageLink>, String> + Send>;
+
+/// An opener for the instrument at an address.
+pub fn to(address: Address, clock: Arc<dyn Clock>) -> Open {
+    Box::new(move || address.open(clock.clone()))
+}
+
+/// An opener that hands out a connection already open: it cannot be opened again.
+pub fn once(link: Box<dyn MessageLink>) -> Open {
+    let mut link = Some(link);
+    Box::new(move || link.take().ok_or_else(|| "this connection cannot be opened again".into()))
+}
+
+/// The most errors read from the queue at one time; a queue that never empties is not
+/// read forever.
+const MOST_ERRORS: usize = 32;
+
+/// An error from the instrument's queue: its number and its text.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DeviceError {
+    pub code: i32,
+    pub text: String,
+}
+
+impl std::fmt::Display for DeviceError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} ({})", self.text, self.code)
+    }
+}
 
 /// Between closing a connection and opening the next: what the survey left
 /// (tools/survey), for an instrument that takes one at a time.
@@ -29,6 +58,8 @@ pub struct Client {
     open: Open,
     link: Option<Box<dyn MessageLink>>,
     clock: Arc<dyn Clock>,
+    /// What the connection called itself.
+    name: String,
     /// How long an answer may take where nothing else is said.
     pub timeout: Duration,
 }
@@ -36,15 +67,42 @@ pub struct Client {
 impl Client {
     pub fn new(mut open: Open, clock: Arc<dyn Clock>, timeout: Duration) -> Result<Client, Fault> {
         let link = open().map_err(Fault::Lost)?;
-        Ok(Client { open, link: Some(link), clock, timeout })
+        let name = link.describe();
+        Ok(Client { open, link: Some(link), clock, name, timeout })
+    }
+
+    /// What the connection called itself.
+    pub fn describe(&self) -> &str {
+        &self.name
     }
 
     /// Close the connection, if it still is there, and open a new one.
     pub fn reconnect(&mut self) -> Result<(), Fault> {
         self.link = None;
         self.clock.sleep(PAUSE);
-        self.link = Some((self.open)().map_err(Fault::Lost)?);
+        let mut link = (self.open)().map_err(Fault::Lost)?;
+        // Answers to what was asked over the old one may come over this one (VXI-11).
+        // Whether the clear worked shows in what is asked next.
+        let _ = link.clear();
+        self.name = link.describe();
+        self.link = Some(link);
         Ok(())
+    }
+
+    /// Do it, on a new connection if the last one was closed, and once more on another
+    /// if the connection is lost while it is done: what was sent may then arrive twice.
+    /// An answer that does not come in time is not asked for again.
+    pub fn again_if_lost<T>(&mut self, mut what: impl FnMut(&mut Client) -> Result<T, Fault>) -> Result<T, Fault> {
+        if self.link.is_none() {
+            self.reconnect()?;
+        }
+        match what(self) {
+            Err(Fault::Lost(why)) => {
+                self.reconnect().map_err(|e| Fault::Lost(format!("{why}; opening it again: {e}")))?;
+                what(self)
+            }
+            other => other,
+        }
     }
 
     /// Do it on the connection there is, and close that where it is not fit for more.
@@ -77,6 +135,37 @@ impl Client {
                 }
             }
         })
+    }
+
+    /// Ask, and give the first answer as it came, empty or not: for an instrument that
+    /// says something by an empty line.
+    pub fn ask_first(&mut self, question: &str) -> Result<Vec<u8>, Fault> {
+        let timeout = self.timeout;
+        self.on_link(|link| {
+            link.send(question.as_bytes(), timeout)?;
+            link.receive(timeout)
+        })
+    }
+
+    /// `ask_first` as text.
+    pub fn ask_line(&mut self, question: &str) -> Result<String, Fault> {
+        let answer = self.ask_first(question)?;
+        Ok(String::from_utf8_lossy(&answer).trim().to_string())
+    }
+
+    /// Empty the error queue (`SYST:ERR?`) and give what was in it.
+    pub fn errors(&mut self) -> Result<Vec<DeviceError>, Fault> {
+        let mut found = Vec::new();
+        for _ in 0..MOST_ERRORS {
+            let answer = self.ask("SYST:ERR?")?;
+            let error =
+                device_error(&answer).ok_or_else(|| Fault::Failed(format!("\"SYST:ERR?\" answered \"{answer}\"")))?;
+            if error.code == 0 {
+                break;
+            }
+            found.push(error);
+        }
+        Ok(found)
     }
 
     /// The next answer, without asking anything: for one that came late.
@@ -127,14 +216,33 @@ pub fn identity(answer: &str) -> Option<Identity> {
     })
 }
 
-/// What stands before a block of definite length, and its bytes; `None` where there is
-/// none or it is cut short.
+/// `-113,"Undefined header"`; some instruments leave out the quotes or the text.
+pub fn device_error(answer: &str) -> Option<DeviceError> {
+    let (code, text) = answer.split_once(',').unwrap_or((answer, ""));
+    let code = code.trim().trim_start_matches('+').parse().ok()?;
+    Some(DeviceError { code, text: text.trim().trim_matches('"').to_string() })
+}
+
+/// A block's header and bytes, as an instrument sends them.
+pub fn make_block(bytes: &[u8]) -> Vec<u8> {
+    let length = bytes.len().to_string();
+    let mut out = format!("#{}{length}", length.len()).into_bytes();
+    out.extend_from_slice(bytes);
+    out
+}
+
+/// What stands before a block (`#<n><length><bytes>`, or `#0<bytes>` to the end of the
+/// message), and its bytes; `None` where there is none or it is cut short.
 pub fn block(answer: &[u8]) -> Option<(String, &[u8])> {
     let at = answer.iter().position(|&b| b == b'#')?;
-    let digits = (*answer.get(at + 1)? as char).to_digit(10).filter(|&d| d > 0)? as usize;
+    let digits = (*answer.get(at + 1)? as char).to_digit(10)? as usize;
+    let head = || String::from_utf8_lossy(&answer[..at]).into_owned();
+    if digits == 0 {
+        return Some((head(), &answer[at + 2..]));
+    }
     let length = std::str::from_utf8(answer.get(at + 2..at + 2 + digits)?).ok()?.parse::<usize>().ok()?;
     let data = answer.get(at + 2 + digits..)?.get(..length)?;
-    Some((String::from_utf8_lossy(&answer[..at]).into_owned(), data))
+    Some((head(), data))
 }
 
 /// The number a value begins with, and its unit as it stands: `5.00E-04S` is 0.0005 and
@@ -185,7 +293,7 @@ mod tests {
     fn blocks_are_whole_or_none() {
         assert_eq!(block(b"C1:WF DAT2,#14a\nb#"), Some(("C1:WF DAT2,".into(), &b"a\nb#"[..])));
         assert_eq!(block(b"#9000000000"), Some((String::new(), &b""[..])));
-        for bad in [&b"C1:WF"[..], b"#", b"#0abc", b"#2", b"#15abc", b"#1x"] {
+        for bad in [&b"C1:WF"[..], b"#", b"#2", b"#15abc", b"#1x"] {
             assert_eq!(block(bad), None, "{bad:?}");
         }
     }
@@ -199,6 +307,33 @@ mod tests {
         let (head, data) = c.ask_block("C1:WF? DAT2", Duration::from_secs(5)).unwrap();
         assert_eq!((head.as_str(), data.len()), ("C1:WF DAT2,", 1_750_000));
         assert_eq!(c.ask("TDIV?").unwrap(), "TDIV 5.00E-04S");
+    }
+
+    #[test]
+    fn a_block_may_run_to_the_end_of_its_message() {
+        assert_eq!(block(b"#0abc"), Some((String::new(), &b"abc"[..])));
+        assert_eq!(block(&make_block(&[7; 300])), Some((String::new(), &[7; 300][..])));
+    }
+
+    #[test]
+    fn a_lost_connection_is_opened_again_where_the_driver_asks_for_it() {
+        let (mut c, scope, opened) = client();
+        scope.trouble(Trouble::Close("TDIV?".into()));
+        assert_eq!(c.again_if_lost(|c| c.ask("TDIV?")).unwrap(), "TDIV 5.00E-04S");
+        assert_eq!(*opened.locked(), 2);
+        // A late answer is not asked for again, but the next question gets through.
+        scope.trouble(Trouble::Lose("TDIV?".into()));
+        assert_eq!(c.again_if_lost(|c| c.ask("TDIV?")), Err(Fault::Timeout));
+        assert_eq!(c.again_if_lost(|c| c.ask("TDIV?")).unwrap(), "TDIV 5.00E-04S");
+        assert_eq!(*opened.locked(), 3);
+    }
+
+    #[test]
+    fn a_device_error_is_read_with_and_without_quotes() {
+        let want = DeviceError { code: -113, text: "Undefined header".into() };
+        assert_eq!(device_error("-113,\"Undefined header\""), Some(want));
+        assert_eq!(device_error("+0,No error").map(|e| e.code), Some(0));
+        assert_eq!(device_error("STOP"), None);
     }
 
     /// Nothing goes out again by itself, and nothing at all on a doubtful connection.

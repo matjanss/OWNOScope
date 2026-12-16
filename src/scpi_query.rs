@@ -3,8 +3,10 @@
 //! trying the client against an instrument or our own server (`--scpi`) from another
 //! computer.
 
+use std::time::Duration;
+
+use ownoscope_instruments::client::{self, Client, block};
 use ownoscope_instruments::clock;
-use ownoscope_instruments::scpi::{Scpi, block};
 use ownoscope_instruments::transport::{Address, SCPI_PORT};
 
 /// How much of a block is shown.
@@ -14,18 +16,18 @@ const LONG: usize = 200;
 
 pub fn run(address: &str, commands: &[String]) -> Result<(), String> {
     let address = Address::parse(address, SCPI_PORT)?;
-    let link = address.open(clock::system())?;
-    let mut scpi = Scpi::new(link, clock::system());
+    let open = client::to(address, clock::system());
+    let mut scpi = Client::new(open, clock::system(), Duration::from_secs(2))?;
     println!("{}", scpi.describe());
     for command in commands {
         if !command.contains('?') {
-            scpi.write(command)?;
+            scpi.again_if_lost(|c| c.send(command))?;
             println!("{command}");
             continue;
         }
-        let answer = scpi.query_bytes(command)?;
+        let answer = scpi.again_if_lost(|c| c.ask_first(command))?;
         match block(&answer) {
-            Ok(bytes) if answer.starts_with(b"#") => {
+            Some((_, bytes)) if answer.starts_with(b"#") => {
                 let start: Vec<String> = bytes.iter().take(SHOWN).map(|b| format!("{b:02x}")).collect();
                 let more = if bytes.len() > SHOWN { " …" } else { "" };
                 println!("{command} → block of {} bytes: {}{more}", bytes.len(), start.join(" "));
@@ -40,7 +42,7 @@ pub fn run(address: &str, commands: &[String]) -> Result<(), String> {
             }
         }
     }
-    for e in scpi.errors()? {
+    for e in scpi.again_if_lost(Client::errors)? {
         println!("error: {e}");
     }
     Ok(())
