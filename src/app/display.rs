@@ -266,7 +266,7 @@ impl OscApp {
     /// Bring the persistence picture up to date.
     pub(super) fn update_persistence(&mut self, ctx: &egui::Context) {
         // Looking back through the history paints nothing new.
-        if self.scroll.is_some() {
+        if self.past.scroll.is_some() {
             return;
         }
         let passed = self.screen.ticked.elapsed().as_secs_f64();
@@ -348,7 +348,7 @@ impl OscApp {
         self.screen.raster.clear();
         self.screen.added = None;
         self.screen.painted = [None; MAX_CHANNELS];
-        self.history.clear();
+        self.past.history.clear();
     }
 
     /// Draw the persistence picture of the channels `here` over a plot.

@@ -610,6 +610,7 @@ pub struct ScreenshotJob {
 
 pub struct OscApp {
     s: Saved,
+    past: timeline_bar::State,
     spectrum_state: spectrum_cache::State,
     calibration: calibration_dialog::State,
     logger: logger_window::State,
@@ -706,20 +707,6 @@ pub struct OscApp {
     opened: Option<Opened>,
     /// What to return to from each area zoomed into.
     zoom_back: Vec<views::Zoomed>,
-    history: std::collections::VecDeque<Arc<Frame>>,
-    /// Looking back along the scrollback, and the frames made for it so far.
-    scroll: Option<timeline_bar::Scroll>,
-    scrolled_frames: u64,
-    /// The dialog that asks which captures to save is open: everything, or what the
-    /// strip shows.
-    save_series: Option<bool>,
-    /// When the last step of playing the captures was taken.
-    playing: Option<Instant>,
-    /// A stretch being picked on the scrollback strip to zoom in on: where the drag
-    /// began and where it is, in seconds.
-    strip_select: Option<(f64, f64)>,
-    /// Captures played per second.
-    play_rate: f64,
     show_search: bool,
     follow: crate::autorange::AutoRange,
     /// How fast the captures it goes by come.
@@ -983,6 +970,7 @@ impl OscApp {
         });
         OscApp {
             s,
+            past: Default::default(),
             spectrum_state: Default::default(),
             calibration: Default::default(),
             logger: Default::default(),
@@ -1046,13 +1034,6 @@ impl OscApp {
             compare: None,
             opened: None,
             zoom_back: Vec::new(),
-            history: Default::default(),
-            scroll: None,
-            scrolled_frames: 0,
-            save_series: None,
-            playing: None,
-            strip_select: None,
-            play_rate: 10.0,
             show_search: false,
             follow: Default::default(),
             pace: Default::default(),
@@ -1218,16 +1199,16 @@ impl OscApp {
             if self.frame.as_ref().is_some_and(|old| analysis::comparable(old) != analysis::comparable(&f)) {
                 self.reset_statistics();
                 self.clear_spectrum_hold();
-                self.history.clear();
+                self.past.history.clear();
             }
             // A moving trace would only smear.
             if f.rolling {
-                self.history.clear();
+                self.past.history.clear();
             } else {
-                self.history.push_back(f.clone());
+                self.past.history.push_back(f.clone());
             }
-            while self.history.len() > 10 {
-                self.history.pop_front();
+            while self.past.history.len() > 10 {
+                self.past.history.pop_front();
             }
             self.frame = Some(f);
             self.collect_spectrum();
@@ -1286,7 +1267,7 @@ impl OscApp {
             return;
         }
         self.analyzed = None;
-        self.history.clear();
+        self.past.history.clear();
         self.reset_statistics();
     }
 

@@ -70,7 +70,7 @@ impl OscApp {
         self.push_settings();
         self.core().send(MaskCommand::Seen);
         self.show_seq(f.seq);
-        if self.scroll.is_none() {
+        if self.past.scroll.is_none() {
             self.frame = Some(f);
             self.analyzed = None;
         }
@@ -87,7 +87,7 @@ impl OscApp {
     /// Look at the failing capture before the one on screen, or at the newest.
     pub(super) fn show_failure(&mut self) {
         let failures = self.failures();
-        let here = self.scroll.as_ref().and(self.mark_place()).map(|p| p.0);
+        let here = self.past.scroll.as_ref().and(self.mark_place()).map(|p| p.0);
         let before = failures.iter().rev().find(|&&i| here.is_none_or(|at| i < at));
         if let Some(&i) = before.or(failures.last()) {
             self.show_mark(i);

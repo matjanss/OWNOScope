@@ -564,8 +564,8 @@ impl OscApp {
         if self.s.xy_phosphor {
             self.paint_phosphor(ui, plot);
         } else if look.trail {
-            let n = self.history.len();
-            for (k, old) in self.history.iter().take(n.saturating_sub(1)).enumerate() {
+            let n = self.past.history.len();
+            for (k, old) in self.past.history.iter().take(n.saturating_sub(1)).enumerate() {
                 let fade = (k as f32 + 1.0) / n as f32;
                 if let Some(pts) = trace(old) {
                     draw_trace(&clip, pts, Stroke::new(1.0, colour.gamma_multiply(0.05 + 0.3 * fade)));

@@ -132,7 +132,7 @@ impl OscApp {
         }
         // Esc belongs to an open menu or dialog, and only goes back to live otherwise.
         let escape_free =
-            self.scroll.is_some() && !ctx.any_popup_open() && ctx.memory(|m| m.top_modal_layer().is_none());
+            self.past.scroll.is_some() && !ctx.any_popup_open() && ctx.memory(|m| m.top_modal_layer().is_none());
         let mut held = self.number_held;
         let pressed: Vec<Action> = ctx.input_mut(|i| {
             // Before the table: the arrows are another channel's while a number is held.
@@ -216,7 +216,7 @@ impl OscApp {
             Action::Help => self.show_keys = !self.show_keys,
             Action::Nudge(cursor, steps, vertical) => self.nudge_cursor(cursor, steps, vertical),
             Action::Capture(by) => {
-                self.playing = None;
+                self.past.playing = None;
                 self.step_capture(by);
             }
             Action::Screen(by) => self.step_screens(by as f64),
@@ -403,11 +403,11 @@ mod tests {
         press(&mut app, Key::PageUp, Modifiers::SHIFT);
         assert!(app.mark_place().is_some_and(|p| p.0 <= 1), "{:?}", app.mark_place());
         press(&mut app, Key::Home, Modifiers::NONE);
-        assert!(app.scroll.is_none());
+        assert!(app.past.scroll.is_none());
         press(&mut app, Key::End, Modifiers::NONE);
-        assert!(app.scroll.is_some());
+        assert!(app.past.scroll.is_some());
         press(&mut app, Key::Escape, Modifiers::NONE);
-        assert!(app.scroll.is_none());
+        assert!(app.past.scroll.is_none());
         app.close();
     }
 

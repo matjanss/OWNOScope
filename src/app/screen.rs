@@ -552,7 +552,7 @@ impl OscApp {
         ];
         // Numbers that change are padded (monospace), so that the boxes to their left
         // stay put while they do.
-        if let Some((i, n)) = self.mark_place().filter(|_| self.scroll.is_some() || !st.running) {
+        if let Some((i, n)) = self.mark_place().filter(|_| self.past.scroll.is_some() || !st.running) {
             let width = n.to_string().len();
             right.insert(0, (fill(tr("Capture {} of {}"), &[&format!("{:>width$}", i + 1), &n]), pal.demo));
         }
@@ -623,7 +623,7 @@ impl OscApp {
     pub(super) fn trigger_state(&self) -> (&'static str, &'static str) {
         let word = match (&self.opened, self.st().running) {
             (Some(_), _) => tr("File"),
-            (None, _) if self.scroll.is_some() => tr("Looking back"),
+            (None, _) if self.past.scroll.is_some() => tr("Looking back"),
             (None, false) => tr("Stopped"),
             (None, true) => match &self.frame {
                 Some(f) if f.rolling => tr("Roll"),

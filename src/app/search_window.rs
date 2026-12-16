@@ -52,7 +52,7 @@ impl OscApp {
 
     /// Look for what is asked, where it is asked. The scope goes on.
     pub(super) fn run_search(&mut self) {
-        self.playing = None;
+        self.past.playing = None;
         self.found = Found::default();
         if self.s.search.what == What::Frame {
             // So that what is found can be read on the screen.
@@ -86,7 +86,7 @@ impl OscApp {
     /// The capture on screen alone: it has to hold still while its matches are looked
     /// at.
     fn search_screen(&mut self) {
-        if self.scroll.is_none() && self.st().running {
+        if self.past.scroll.is_none() && self.st().running {
             let seq = self.frame.as_ref().map_or(0, |f| f.seq);
             if !self.show_seq(seq) {
                 self.s.settings.running = false;
@@ -155,7 +155,7 @@ impl OscApp {
         });
         if let Some(seq) = capture {
             // Not made anew if it is there already: a view of it may have been set.
-            if self.scroll.is_some() && self.frame.as_ref().is_some_and(|f| f.seq == seq) {
+            if self.past.scroll.is_some() && self.frame.as_ref().is_some_and(|f| f.seq == seq) {
                 return;
             }
             self.show_seq(seq);
@@ -182,7 +182,7 @@ impl OscApp {
 
     /// The matches in what is on screen, with whether each is the one looked at.
     pub(super) fn matches_on_screen(&self) -> Vec<((f64, f64), bool)> {
-        let held = self.scroll.is_some() || !self.st().running;
+        let held = self.past.scroll.is_some() || !self.st().running;
         let Some(f) = self.frame.as_ref().filter(|_| self.show_search && held) else {
             return Vec::new();
         };

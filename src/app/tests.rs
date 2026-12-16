@@ -9,7 +9,7 @@ fn draw(setup: Saved, size: [f32; 2]) -> OscApp {
     let mut app = OscApp::build(&ctx, setup, None);
     let started = Instant::now();
     let mut passes = 0;
-    while passes < 30 || app.history.len() < 3 {
+    while passes < 30 || app.past.history.len() < 3 {
         assert!(started.elapsed().as_secs() < 20, "no captures arrived");
         let screen = Rect::from_min_size(Pos2::ZERO, size.into());
         // Keep the pointer over the middle of the screen for the hover readouts.
@@ -607,7 +607,7 @@ fn roll_mode_draws_a_plain_moving_trace_without_statistics() {
     }
     app.close();
     assert!(app.frame.as_ref().is_some_and(|f| f.rolling));
-    assert!(!app.uses_raster() && app.history.is_empty());
+    assert!(!app.uses_raster() && app.past.history.is_empty());
     assert_eq!((app.screen.raster.captures(), app.meas_stats[0][0].n), (0, 0));
 }
 
@@ -1409,7 +1409,7 @@ fn the_scrollback_is_looked_through_while_the_scope_goes_on() {
     pass(&mut app);
     let (left, right) = app.strip_range().unwrap();
     assert!((right - 1e-3 - left - 0.3).abs() < 1e-6 && (left - (oldest + 0.1)).abs() < 1e-6, "{left} {right}");
-    let at = app.scroll.as_ref().unwrap().at;
+    let at = app.past.scroll.as_ref().unwrap().at;
     assert!(at > left && at < right);
     // No less than a screen's worth.
     app.zoom_strip(at, at + 1e-4);
@@ -1423,16 +1423,16 @@ fn the_scrollback_is_looked_through_while_the_scope_goes_on() {
     assert!((right - 1e-3 - left - 10.0).abs() < 1e-6);
     app.back_to_live();
     pass(&mut app);
-    assert!(app.scroll.is_none() && app.frame.as_ref().unwrap().seq < 1 << 62);
+    assert!(app.past.scroll.is_none() && app.frame.as_ref().unwrap().seq < 1 << 62);
     // Stopped, it is looked through all the same; Run goes back to the live signal.
     app.s.settings.running = false;
     pass(&mut app);
     app.scroll_to(oldest + 0.1);
     pass(&mut app);
-    assert!(app.scroll.is_some());
+    assert!(app.past.scroll.is_some());
     app.toggle_run();
     pass(&mut app);
-    assert!(app.scroll.is_none());
+    assert!(app.past.scroll.is_none());
     // Captures only: there is still something to look at.
     app.set_keeping(timeline_bar::Keep::Captures);
     assert!(app.s.keep_captures && !app.s.scrollback);
@@ -1449,7 +1449,7 @@ fn the_scrollback_is_looked_through_while_the_scope_goes_on() {
     assert!(app.mark_place().is_some());
     // Nothing: what there was is let go, and nothing more comes; the window goes on.
     app.set_keeping(timeline_bar::Keep::Nothing);
-    assert!(app.scroll.is_none());
+    assert!(app.past.scroll.is_none());
     let seen = app.core().frames();
     let started = Instant::now();
     while app.core().frames() < seen + 5 {
@@ -1460,7 +1460,7 @@ fn the_scrollback_is_looked_through_while_the_scope_goes_on() {
     assert!(app.core().timeline().read().is_empty() && !app.core().keep_captures());
     app.step_capture(-1);
     pass(&mut app);
-    assert!(app.scroll.is_none());
+    assert!(app.past.scroll.is_none());
     // With no strip to say it, the status pill takes the share of the time seen:
     // from the rate where nothing is kept, else from what the scrollback has.
     app.fps = 20.0;
@@ -1520,10 +1520,10 @@ fn captures_are_stepped_through_played_saved_and_opened() {
     app.step_capture(-1);
     assert_eq!(app.mark_place(), Some((1, n)));
     // Playing goes forth to the end and stops there.
-    app.play_rate = 1000.0;
-    app.playing = Some(Instant::now());
+    app.past.play_rate = 1000.0;
+    app.past.playing = Some(Instant::now());
     let started = Instant::now();
-    while app.playing.is_some() {
+    while app.past.playing.is_some() {
         assert!(started.elapsed().as_secs() < 10);
         std::thread::sleep(std::time::Duration::from_millis(2));
         pass(&mut app);
@@ -1553,7 +1553,7 @@ fn captures_are_stepped_through_played_saved_and_opened() {
     // Run leaves the file and its captures behind.
     app.toggle_run();
     pass(&mut app);
-    assert!(app.scroll.is_none() && app.core().timeline().read().loaded().is_none());
+    assert!(app.past.scroll.is_none() && app.core().timeline().read().loaded().is_none());
     assert!(app.core().timeline().read().marks().iter().all(|m| m.made.source == SourceKind::Demo));
     app.close();
 }

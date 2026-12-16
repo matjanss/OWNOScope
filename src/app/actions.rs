@@ -279,7 +279,7 @@ impl OscApp {
     /// Put a saved capture in place of the live signal, stopped.
     pub(super) fn show_capture(&mut self, capture: export::Capture, path: &std::path::Path) {
         self.cancel_auto_set();
-        self.scroll = None;
+        self.past.scroll = None;
         self.forget_edits();
         let live = self.opened.take().map_or(*self.st(), |o| o.live);
         let name = path.file_name().unwrap_or(path.as_os_str()).to_string_lossy().into_owned();
@@ -287,7 +287,7 @@ impl OscApp {
         self.s.settings = Settings { running: false, source: live.source, ..capture.view };
         let triggered = capture.frame.triggered;
         self.frame = Some(Arc::new(capture.frame));
-        self.history.clear();
+        self.past.history.clear();
         self.clear_looking_back();
         self.reset_statistics();
         self.analyzed = None;
@@ -311,7 +311,7 @@ impl OscApp {
         self.clear_looking_back();
         self.analysis = Analysis::default();
         self.analyzed = None;
-        self.history.clear();
+        self.past.history.clear();
         self.reset_statistics();
         self.message = None;
     }

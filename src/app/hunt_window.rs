@@ -64,7 +64,7 @@ impl OscApp {
                 self.reset_statistics();
                 if let Some(f) = self.hunt.catch.take() {
                     self.show_seq(f.seq);
-                    if self.scroll.is_none() {
+                    if self.past.scroll.is_none() {
                         self.frame = Some(f);
                         self.analyzed = None;
                     }
