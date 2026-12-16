@@ -303,11 +303,6 @@ impl MessageLink for HislipLink {
         Ok(())
     }
 
-    fn reconnect(&mut self) -> Result<(), Fault> {
-        *self = HislipLink::open(&self.host, self.port, &self.device, self.clock.clone()).map_err(Fault::Lost)?;
-        Ok(())
-    }
-
     fn status_byte(&mut self) -> Result<u8, Fault> {
         HislipLink::status_byte(self)
     }
@@ -321,8 +316,9 @@ impl MessageLink for HislipLink {
 mod tests {
     use super::server::Server;
     use super::*;
+    use crate::client::{self, Client};
     use crate::clock;
-    use crate::scpi::Scpi;
+    use crate::transport::Address;
 
     fn answer(message: &[u8]) -> Option<Vec<u8>> {
         let text = String::from_utf8_lossy(message);
@@ -365,11 +361,12 @@ mod tests {
         let long = format!("{}?", "A".repeat(2500));
         link.send(long.as_bytes(), WAIT).unwrap();
         assert_eq!(link.receive(WAIT).unwrap(), b"2501");
-        let mut scpi = Scpi::new(link, clock::system());
-        let block = scpi.query_block("BLOCK?").unwrap();
+        link.send(b"BLOCK?", WAIT).unwrap();
+        let answer = link.receive(WAIT).unwrap();
+        let (_, block) = client::block(&answer).unwrap();
         assert_eq!(block.len(), 3000);
         assert_eq!(block[2999], (2999 % 253) as u8);
-        assert_eq!(scpi.link().status_byte().unwrap(), 0x10);
+        assert_eq!(link.status_byte().unwrap(), 0x10);
         // Ids go up by two from 0xFFFFFF00, also over pieces; RMT delivered is set on
         // the first message after each whole answer.
         let seen = server.received();
@@ -400,11 +397,11 @@ mod tests {
     #[test]
     fn a_dropped_connection_is_opened_again_and_errors_are_told() {
         let server = Server::start(answer, 1 << 20);
-        let link = HislipLink::open("127.0.0.1", server.port, DEVICE, clock::system()).unwrap();
-        let mut scpi = Scpi::new(link, clock::system());
-        assert_eq!(scpi.query("AB?").unwrap(), "3");
+        let address = Address::Hislip { host: "127.0.0.1".into(), port: server.port, device: DEVICE.into() };
+        let mut c = Client::new(client::to(address, clock::system()), clock::system(), WAIT).unwrap();
+        assert_eq!(c.ask("AB?").unwrap(), "3");
         server.cut();
-        assert_eq!(scpi.query("ABC?").unwrap(), "4");
+        assert_eq!(c.again_if_lost(|c| c.ask("ABC?")).unwrap(), "4");
         assert_eq!(server.sessions(), 2);
         let e = HislipLink::open("127.0.0.1", server.port, "hislip7", clock::system()).err().unwrap();
         assert!(e.contains("no such device"), "{e}");

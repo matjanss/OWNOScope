@@ -22,13 +22,13 @@ pub mod server;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use crate::client::{self, Client};
 use crate::clock::Clock;
 use crate::driver::{Candidate, Driver, Env, Opening, Port, Scan};
-use crate::link::{Fault, MessageLink};
+use crate::link::Fault;
 use crate::scope::capabilities::{KindOffered, Rates, Triggering, one_two_five};
 use crate::scope::setup::{Channel, Condition, Coupling, Kind, Slope, Sweep, Trigger, TriggerKind, TriggerOn, WidthIs};
 use crate::scope::{Acquisition, Capabilities, Capture, Error, Event, Identity, Result, Samples, Scope, Setup};
-use crate::scpi::{self, Scpi};
 use crate::transport::{self, Address};
 
 /// What the mock answers to `*IDN?`.
@@ -42,6 +42,18 @@ const REREAD: Duration = Duration::from_secs(1);
 const ASK_EVERY: Duration = Duration::from_millis(10);
 /// How long an answer may take: a slow network is allowed for.
 const TIMEOUT: Duration = Duration::from_secs(5);
+
+/// A command that is not answered, on a new connection if the old one was lost.
+fn send(client: &mut Client, command: &str) -> Result<()> {
+    client.again_if_lost(|c| c.send(command)).map_err(fault)
+}
+
+/// The number an answer ends with, with or without a header or unit before and after it.
+fn last_number(answer: &str) -> Option<f64> {
+    let word = answer.split_whitespace().last()?;
+    let end = word.rfind(|c: char| c.is_ascii_digit()).map_or(0, |i| i + 1);
+    word[..end].parse().ok()
+}
 
 /// What the mock scope can do: two channels, 2 mV to 10 V a division, 1 kS/s to
 /// 1 GS/s in 1-2-5 steps, edge and pulse triggers (the pulse taken like an edge, so
@@ -90,6 +102,7 @@ pub fn capabilities() -> Capabilities {
         own_probe: false,
         bandwidth_limit: None,
         fetch_pause: false,
+        records: vec![],
     }
 }
 
@@ -121,15 +134,14 @@ impl Driver for MockScpiDriver {
             return Err(Error::Failed(format!("{} has no address", candidate.connection)));
         };
         let address = Address::parse(address, transport::SCPI_PORT).map_err(Error::Failed)?;
-        let link = address.open(env.clock.clone()).map_err(Error::Gone)?;
-        let scope = ScpiScope::open(link, env.clock.clone())?;
-        (env.log)(format!("{} opened over {}", MODEL, scope.scpi.describe()));
+        let scope = ScpiScope::open(client::to(address, env.clock.clone()), env.clock.clone())?;
+        (env.log)(format!("{} opened over {}", MODEL, scope.client.describe()));
         Ok(Opening::Ready(Box::new(scope)))
     }
 }
 
 pub struct ScpiScope {
-    scpi: Scpi<Box<dyn MessageLink>>,
+    client: Client,
     identity: Identity,
     capabilities: Capabilities,
     clock: Arc<dyn Clock>,
@@ -145,22 +157,21 @@ pub struct ScpiScope {
 
 impl ScpiScope {
     /// Take over an open connection to the mock: check what it is and read its setting.
-    pub fn open(link: Box<dyn MessageLink>, clock: Arc<dyn Clock>) -> Result<ScpiScope> {
-        let mut scpi = Scpi::new(link, clock.clone());
-        scpi.timeout = TIMEOUT;
-        let identity = scpi.identify().map_err(fault)?;
+    pub fn open(open: client::Open, clock: Arc<dyn Clock>) -> Result<ScpiScope> {
+        let mut client = Client::new(open, clock.clone(), TIMEOUT).map_err(fault)?;
+        let identity = client.again_if_lost(Client::identify).map_err(fault)?;
         if identity.maker != MAKER || identity.model != MODEL {
             return Err(Error::Failed(format!(
                 "{} is a {} {}, not the mock SCPI scope",
-                scpi.describe(),
+                client.describe(),
                 identity.maker,
                 identity.model
             )));
         }
         // Errors left from before are not this program's.
-        scpi.write("*CLS").map_err(fault)?;
+        send(&mut client, "*CLS")?;
         let mut scope = ScpiScope {
-            scpi,
+            client,
             identity,
             capabilities: capabilities(),
             read_at: clock.now(),
@@ -212,7 +223,9 @@ impl ScpiScope {
 
     /// Read the whole setting in one message.
     fn read_setup(&mut self) -> Result<Setup> {
-        let answer = self.scpi.query(&queries(self.capabilities.channels)).map_err(fault)?;
+        let question = queries(self.capabilities.channels);
+        // A query the scope does not take is answered with an empty line.
+        let answer = self.client.again_if_lost(|c| c.ask_line(&question)).map_err(fault)?;
         let setup = parse_setup(&answer, self.capabilities.channels)
             .map_err(|e| Error::Failed(format!("{MODEL}: its setting reads \"{answer}\": {e}")))?;
         self.read_at = self.clock.now();
@@ -221,8 +234,8 @@ impl ScpiScope {
 
     /// Send what the scope has been asked, and fail with what it did not take.
     fn send(&mut self, command: &str) -> Result<()> {
-        self.scpi.write(command).map_err(fault)?;
-        let errors = self.scpi.errors().map_err(fault)?;
+        send(&mut self.client, command)?;
+        let errors = self.client.again_if_lost(Client::errors).map_err(fault)?;
         match errors.iter().find(|e| e.code == -221) {
             _ if errors.is_empty() => Ok(()),
             Some(e) => Err(Error::Unsupported(format!("{MODEL}: {e}"))),
@@ -239,7 +252,8 @@ impl ScpiScope {
         let mut triggered = Vec::new();
         let (mut rate, mut trigger_at, mut count) = (0.0, 0.0, None);
         for n in 1..=self.capabilities.channels {
-            let answer = self.scpi.query(&format!(":WAV:SOUR CHAN{n};:WAV:PRE?")).map_err(fault)?;
+            let question = format!(":WAV:SOUR CHAN{n};:WAV:PRE?");
+            let answer = self.client.again_if_lost(|c| c.ask_line(&question)).map_err(fault)?;
             let pre = Preamble::parse(&answer)
                 .ok_or_else(|| Error::Failed(format!("{MODEL}: CH{n}'s preamble reads \"{answer}\"")))?;
             if count.is_some_and(|c| c != pre.count) {
@@ -252,7 +266,7 @@ impl ScpiScope {
                 channels.push(None);
                 continue;
             }
-            let data = self.scpi.query_block(":WAV:DATA?").map_err(fault)?;
+            let (_, data) = self.client.again_if_lost(|c| c.ask_block(":WAV:DATA?", TIMEOUT)).map_err(fault)?;
             if data.len() != pre.points {
                 return Err(Error::Failed(format!("{MODEL}: CH{n} sent {} of {} samples", data.len(), pre.points)));
             }
@@ -347,7 +361,7 @@ fn queries(channels: usize) -> String {
 fn parse_setup(answer: &str, channels: usize) -> std::result::Result<Setup, String> {
     let mut words = answer.split(';').map(str::trim);
     let mut next = |what: &str| words.next().ok_or_else(|| format!("no {what}"));
-    let number = |w: &str| scpi::number(w).ok_or_else(|| format!("\"{w}\" is not a number"));
+    let number = |w: &str| last_number(w).ok_or_else(|| format!("\"{w}\" is not a number"));
     let switch = |w: &str| match w.to_ascii_uppercase().as_str() {
         "1" | "ON" => Ok(true),
         "0" | "OFF" => Ok(false),
@@ -517,11 +531,11 @@ impl Scope for ScpiScope {
         let start = self.clock.now();
         if !self.armed {
             let arm = if std::mem::take(&mut self.force) { ":SING;:TRIG:FORC" } else { ":SING" };
-            self.scpi.write(arm).map_err(fault)?;
+            send(&mut self.client, arm)?;
             self.armed = true;
         }
         loop {
-            let state = self.scpi.query(":TRIG:STAT?").map_err(fault)?;
+            let state = self.client.again_if_lost(|c| c.ask(":TRIG:STAT?")).map_err(fault)?;
             if state == "STOP" {
                 self.armed = false;
                 let capture = self.fetch()?;
@@ -539,7 +553,7 @@ impl Scope for ScpiScope {
 
     fn force_trigger(&mut self) -> Result<()> {
         match (self.running, self.armed) {
-            (true, true) => self.scpi.write(":TRIG:FORC").map_err(fault),
+            (true, true) => send(&mut self.client, ":TRIG:FORC"),
             (true, false) => {
                 self.force = true;
                 Ok(())
@@ -552,14 +566,14 @@ impl Scope for ScpiScope {
         self.force = false;
         // A forced capture may be held already: stopped, the next `:SINGle` takes a
         // new one.
-        if self.armed && self.scpi.write(":STOP").is_ok() {
+        if self.armed && send(&mut self.client, ":STOP").is_ok() {
             self.armed = false;
         }
     }
 
     fn stop(&mut self) -> Result<()> {
         (self.running, self.armed, self.force) = (false, false, false);
-        self.scpi.write(":STOP").map_err(fault)
+        send(&mut self.client, ":STOP")
     }
 }
 

@@ -19,10 +19,10 @@ it is, and the status says that it is not supported yet.
 
 **SDS1104X-E, SDS1204X-E** (four channels), **SDS1102X-E, SDS1202X-E** (two channels).
 
-> **For testing only: not yet tried on a real scope.** The driver is written from the
-> recorded answers of an SDS1104X-E (firmware 8.1.6.1.35R2) and tested against an imitation
-> of it. Siglent's programming guide gives the other three models the same commands, so
-> they are taken too, with as many channels as their name says. Other firmwares are taken
+> **For testing only: tried on a real SDS1104X-E in short sessions, and on none of the
+> others.** The driver is written from the recorded answers of an SDS1104X-E (firmware
+> 8.1.6.1.35R2). Siglent's programming guide gives the other three models the same commands,
+> so they are taken too, with as many channels as their name says. Other firmwares are taken
 > too. Please [report](#reporting-a-scope-that-does-not-work) how it goes.
 
 Type its address with the port, `192.168.1.20:5025`. Only this raw socket is used so far;
@@ -33,7 +33,7 @@ VXI-11, HiSLIP and USB are not. Close other programs that talk to the scope.
 | Channels | Four or two, by the model, with volts/div, position, coupling (DC, AC, GND) and, behind the card's dots, the scope's own 20 MHz **Bandwidth limit** |
 | Timebase | 5 ns to 20 s per division |
 | Trigger | Edge on any channel: level, slope, position, holdoff. Auto, Normal and Single. The program's own [software triggers](../features/triggers.md) work on what is captured |
-| Record | 5000 points across the screen, fewer at 500 ns/div and faster. The memory depths of the two-channel models are taken to be as the SDS1104X-E's: not seen |
+| Record | 70K or 7K samples, chosen in **Settings → Scope connection → Record length**: 50,000 or 5000 points across the screen, fewer at the fast timebases (the scope samples at 500 MS/s at most). The memory depths of the two-channel models are taken to be as the SDS1104X-E's: not seen |
 | Not there | Other trigger types of the scope, peak detect, roll mode, gapless recording. The scrollback holds the captures, with the gaps between them |
 
 - **The probe factor is the scope's.** On connecting, the program takes over the factors set
@@ -43,6 +43,10 @@ VXI-11, HiSLIP and USB are not. Close other programs that talk to the scope.
 - **Captures come at most twice a second.** The scope was seen to hang, so that it had to be
   switched off, when waveforms were read quickly one after another. **Settings → Scope
   connection → Pause between waveforms** (0.5 s) can be lowered at your own risk.
+- **Record length** (70K): longer records show more detail when zoomed in, decode faster
+  serial buses and give the spectrum more to work on. With long records the scope was also
+  seen to hang more readily: if it does, choose 7K. The scrollback then holds about ten
+  times as many captures.
 - Each channel is read by itself, with the same pause. **With several channels on in Auto or
   Normal, they can come from different triggers.** Use **Single** where the channels must
   belong together: it reads them all from one capture.

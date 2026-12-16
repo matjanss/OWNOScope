@@ -17,10 +17,10 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::client::{self, Client};
 use crate::clock::Clock;
 use crate::driver::{Candidate, Driver, Env, Match, Opening, Port, Scan, ScpiFound};
 use crate::scope::{Error, Result};
-use crate::scpi::Scpi;
 use crate::transport::{self, Address};
 
 /// How long an instrument may take to say what it is.
@@ -153,18 +153,18 @@ pub fn identify_usbtmc(
 ) -> std::result::Result<ScpiFound, String> {
     let bus = crate::usb::tmc::open_if_free(target)?;
     let link = crate::usbtmc::UsbtmcLink::new(bus, clock.clone(), target.connection());
-    let mut scpi = Scpi::new(link, clock);
-    scpi.timeout = IDENTIFY;
-    let identity = scpi.identify().map_err(|e| format!("{}: {e}", target.connection()))?;
+    let identity = Client::new(client::once(Box::new(link)), clock, IDENTIFY)
+        .and_then(|mut c| c.identify())
+        .map_err(|e| format!("{}: {e}", target.connection()))?;
     Ok(ScpiFound { address: Address::Usbtmc(target.clone()), identity })
 }
 
 /// Ask the instrument at this one address what it is.
 fn identify_at(address: &Address, clock: Arc<dyn Clock>) -> std::result::Result<ScpiFound, String> {
     let link = address.open(clock.clone())?;
-    let mut scpi = Scpi::new(link, clock);
-    scpi.timeout = IDENTIFY;
-    let identity = scpi.identify().map_err(|e| format!("{}: {e}", address.connection()))?;
+    let identity = Client::new(client::once(link), clock, IDENTIFY)
+        .and_then(|mut c| c.identify())
+        .map_err(|e| format!("{}: {e}", address.connection()))?;
     Ok(ScpiFound { address: address.clone(), identity })
 }
 

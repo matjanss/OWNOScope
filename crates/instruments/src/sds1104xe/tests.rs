@@ -173,7 +173,7 @@ fn settings_are_taken_and_sent_once() {
         assert_eq!((s.inputs[0].vdiv, s.inputs[0].offset, s.inputs[1].vdiv), (1.0, -2.0, 0.5));
         // At the tip there, though sent at the input.
         assert!((s.level - 1.5).abs() < 1e-9, "{}", s.level);
-        assert_eq!(s.depth, "7K");
+        assert_eq!(s.depth, "70K");
         assert_eq!(s.tdiv, 500e-6);
     });
     // Nothing differs: nothing is sent but the mode, which it has too.
@@ -245,13 +245,13 @@ fn what_it_rounds_or_refuses_is_said() {
 fn the_depth_goes_by_the_channels_and_the_record_stays_the_same() {
     let mut b = bench();
     for (on, depth) in [
-        ([true, false, false, false], "14K"),
-        ([true, false, true, false], "14K"),
-        ([true, true, false, false], "7K"),
-        ([true, true, true, true], "7K"),
-        ([false, true, false, true], "14K"),
-        ([false, false, true, true], "7K"),
-        ([false, false, false, true], "14K"),
+        ([true, false, false, false], "140K"),
+        ([true, false, true, false], "140K"),
+        ([true, true, false, false], "70K"),
+        ([true, true, true, true], "70K"),
+        ([false, true, false, true], "140K"),
+        ([false, false, true, true], "70K"),
+        ([false, false, false, true], "140K"),
     ] {
         let mut s = want();
         for c in 0..4 {
@@ -262,14 +262,34 @@ fn the_depth_goes_by_the_channels_and_the_record_stays_the_same() {
         let c = b.next(10.0).expect("a capture");
         assert_eq!(c.channels.iter().map(Option::is_some).collect::<Vec<_>>(), on);
         assert!(c.channels.iter().flatten().all(|s| s.len() == RECORD), "{on:?}");
-        assert!((c.sample_rate - 1e6).abs() < 1.0, "{on:?}: {}", c.sample_rate);
-        assert!((c.trigger_at - 3500.0).abs() < 1.0, "{on:?}: {}", c.trigger_at);
+        assert!((c.sample_rate - 10e6).abs() < 1.0, "{on:?}: {}", c.sample_rate);
+        assert!((c.trigger_at - 35000.0).abs() < 1.0, "{on:?}: {}", c.trigger_at);
     }
     // All off: one stays on.
     let mut s = want();
     s.channels.iter_mut().for_each(|c| c.on = false);
     let took = b.set_up(&s);
     assert_eq!(took.channels.iter().map(|c| c.on).collect::<Vec<_>>(), [true, false, false, false]);
+}
+
+#[test]
+fn a_record_can_be_made_shorter_and_longer_again() {
+    let mut b = bench();
+    let mut s = want();
+    for (record, shared, alone) in [(7000, "7K", "14K"), (RECORD, "70K", "140K")] {
+        b.scope.set_record(record);
+        assert_eq!(b.scope.capabilities().record, record);
+        assert_eq!(b.scope.capabilities().on_screen, record * 5 / 7);
+        for (second, depth) in [(true, shared), (false, alone)] {
+            s.channels[1].on = second;
+            b.set_up(&s);
+            assert_eq!(b.fake.with(|s| s.depth), depth);
+            let c = b.next(10.0).expect("a capture");
+            assert_eq!(c.channels[0].as_ref().unwrap().len(), record);
+        }
+    }
+    b.scope.set_record(1234);
+    assert_eq!(b.scope.capabilities().record, RECORD);
 }
 
 #[test]
@@ -285,7 +305,9 @@ fn captures_have_the_right_volts_and_the_trigger_in_its_place() {
             // Ten divisions of the program's screen lie in the middle of fourteen.
             let points = c.channels[0].as_ref().unwrap().len() as f64;
             let expected = points * (2.0 + at * 10.0) / 14.0;
-            assert!((c.trigger_at - expected).abs() < 1.5, "{at} {tdiv}: {} of {expected}", c.trigger_at);
+            // A delay within 0.5 % of a division of the one wanted is not sent again.
+            let within = (points / 14.0 * 0.005).max(1.5);
+            assert!((c.trigger_at - expected).abs() <= within, "{at} {tdiv}: {} of {expected}", c.trigger_at);
             let found = crossing(c.channels[0].as_ref().unwrap(), 0.15, slope == Slope::Rising, c.trigger_at);
             assert!((found - c.trigger_at).abs() <= 2.0, "{at} {tdiv}: {found}, {}", c.trigger_at);
         }
@@ -561,11 +583,11 @@ fn a_two_channel_model_is_asked_about_its_two_alone() {
     let c = b.next(5.0).expect("a capture");
     assert_eq!(c.channels.len(), 2);
     assert!(c.channels.iter().all(|c| c.as_ref().is_some_and(|c| c.len() == RECORD)));
-    assert_eq!(b.fake.with(|f| f.depth), "7K");
+    assert_eq!(b.fake.with(|f| f.depth), "70K");
     s.channels[1].on = false;
     b.set_up(&s);
     assert!(b.next(5.0).is_some());
-    assert_eq!(b.fake.with(|f| f.depth), "14K");
+    assert_eq!(b.fake.with(|f| f.depth), "140K");
     s.trigger.sweep = Sweep::Single;
     b.set_up(&s);
     assert!(b.next(5.0).is_some());

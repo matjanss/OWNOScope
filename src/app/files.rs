@@ -58,6 +58,7 @@ const PREFERENCES: &[&str] = &[
     "keep_screen_on",
     "ignore_crosstalk",
     "fetch_pause",
+    "record_length",
     "run_in_auto",
     "identify_with_auto_set",
     "memory_mb",

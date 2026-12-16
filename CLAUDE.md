@@ -111,11 +111,11 @@ window and the other front ends). Paths below are given in full.
   interface"); `mock_scpi.rs` the reference SCPI scope driver (claims only the mock by
   `*IDN?`), `owno_scpi.rs` another OWNO Scope's SCPI server with its VDS1022 (`:SETup`
   carries a whole `Setup` in volts at the input, `:CAPTure:NEXT?` a capture; both sides
-  of the text are there, the server's half is in `src/scpi.rs`), `mock_scpi/server.rs` the mock SCPI scope (feature `fake`; the app's
+  of the text are there, the server's half is in `src/scpi.rs`; the command names are
+  `owno_scpi::command`), `mock_scpi/server.rs` the mock SCPI scope (feature `fake`; the app's
   `mock` feature gives `--mock-scpi-scope`, `src/mock_scope.rs`; with `--sds1104xe` the fake
   Siglent). `sds1104xe.rs` the Siglent SDS1104X-E (run 81; since 0.6.7 also SDS1204X-E, SDS1102X-E,
-  SDS1202X-E, channels from the name, never surveyed) on the thin `client.rs`, not on
-  `scpi.rs`; its rules are from `tools/survey/FINDINGS.md`, the recording beating the guide;
+  SDS1202X-E, channels from the name, never surveyed) on the thin `client.rs`; its rules are from `tools/survey/FINDINGS.md`, the recording beating the guide;
   `sds1104xe/fake.rs` the fake made from the recordings. Other makes' scopes: the
   drivers of runs 73 to 76 (Siglent, Rigol, Hameg) were deleted in run 81 (git has them, and
   0.6.5 is the last release with them). `link/log.rs` the traffic log testers send
@@ -132,8 +132,12 @@ window and the other front ends). Paths below are given in full.
   `--list-devices --network`); `usbtmc.rs` USBTMC/USB488 over a `Bus`
   (`usbtmc/fake.rs` the device side for tests, feature `fake`; `usb/tmc.rs` the bus on
   `nusb` or libusb, listing, detaching Linux's `usbtmc` driver; `scpi:usbtmc:vid:pid[:serial]`,
-  VISA `USB0::…::INSTR`); `scpi.rs` the SCPI client (blocks, `*IDN?`, `*OPC?`,
-  error queue, reconnecting, quirks; docs/development.md, "SCPI instruments")
+  VISA `USB0::…::INSTR`); `client.rs` what every driver of a
+  text instrument talks through (blocks, `*IDN?`, numbers with units; closes on a timeout
+  or a lost connection; `again_if_lost` and `errors` only where a driver asks, nothing on
+  its own; standard and connection handling only, no vendor's peculiarity;
+  docs/development.md, "SCPI instruments"). The older client `scpi.rs`, with quirks and
+  recovery built in, went in run 84
 - `generators.rs`, `generators/`: the test generator (`siggen.rs`, serial; the app
   names it `crate::generator`), Siglent SDG (SCPI), JDS6600 (serial), behind `Source`
   (only the test generator tried on hardware)
@@ -427,17 +431,10 @@ saved data or needs a generator upload.
   drops captures whose edge is not in the samples (`make_frame`, `trusted`), so that
   case says nothing about the scope's comparator.
 
-## What the Siglent logs show (two SDS1000X-E, run 75, with the old driver; logs in `tests/data/scopes/`)
-- `TRLV` is multiplied by the probe factor (`ATTN`) and answered with it: it is sent
-  without the factor and read back. With it, the level was off the screen and nothing
-  ever triggered.
-- `ARM` or a second `TRMD SINGLE` while waiting stops the scope, and `SAST?` may then not
-  answer; `TRMD?` does (lab-mcp, on hardware). `FRTR` brought no capture in thousands of
-  tries (the level was off the screen): forcing is `TRMD AUTO`, then `STOP`.
-- `WF?` while still acquiring gives an empty block. Both channels cannot be off.
-- 25 codes a division, 14 divisions across: right in the real samples.
-- Sign of `TRDL` and `:TIMebase:DELay`: the sources disagree; the first triggered
-  captures decide it (`see_delay`). No log has a triggered capture yet.
+## What the Siglent logs showed
+Two SDS1000X-E with the old driver (run 75; logs in `tests/data/scopes/`). What the
+SDS1104X-E does is now in `tools/survey/FINDINGS.md`, recorded on the scope itself; where
+the old logs or the guide disagree with it, it counts. The old driver is in git (0.6.5).
 
 ## What the Rigol log shows (DS1104Z fw SP3, run 76; `tests/data/scopes/rigol-ds1104z.log`)
 - Right as they were: scaling by the preamble, the level with the probe factor, the sign
@@ -469,10 +466,12 @@ saved data or needs a generator upload.
 - FreeBSD on a real desktop.
 - USB access on Windows (WinUSB via Zadig). It builds in CI.
 - Video trigger (built as OWON's program sends it; sync-like pulses did not trigger).
-- The SCPI client against a real instrument from here (owners' logs of 0.6.4 show it
-  working over VXI-11 with two Siglents, and a Rigol over a raw socket); tried here only
-  against our own server and the mock SCPI scope (also from a test machine, runs 56 and 57). The
-  window's LAN search against a real instrument.
+- The thin client on a real instrument other than the SDS1104X-E (raw socket). Since run
+  84 identification, the LAN search, the OWNO-to-OWNO driver and the SDG generator are on
+  it, tried only against our own server, the mock SCPI scope and fakes; its device clear
+  after a reconnect not on the real Siglent. (Owners' logs of 0.6.4 show the old client
+  working over VXI-11 with two Siglents and over a raw socket with a Rigol.) The window's
+  LAN search against a real instrument.
 - HiSLIP against a real instrument, and VXI-11 from here; tried only against the small servers in
   the tests. Finding instruments on a real LAN (mDNS, the VXI-11 broadcast, an LXI
   page): mDNS only against an announcement on this computer, nothing on the LAN here

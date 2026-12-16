@@ -9,9 +9,6 @@ use std::time::Duration;
 use super::{Fault, MessageLink};
 use crate::clock::Clock;
 
-/// Opens the stream again after it was lost.
-pub type Reopen<S> = Box<dyn FnMut() -> Result<S, String> + Send>;
-
 /// How long to wait before reading again when the stream had nothing. Streams that
 /// wait themselves (a socket's or a serial port's read timeout) make it a short extra.
 const IDLE: Duration = Duration::from_millis(1);
@@ -33,7 +30,6 @@ pub struct StreamLink<S> {
     filled: usize,
     /// How far the search for the message's end has got.
     search: Search,
-    reopen: Option<Reopen<S>>,
     /// Called on the stream when an answer did not come in time.
     on_timeout: Option<fn(&S)>,
     name: String,
@@ -48,16 +44,9 @@ impl<S: Read + Write + Send> StreamLink<S> {
             received: Vec::new(),
             filled: 0,
             search: Search::default(),
-            reopen: None,
             on_timeout: None,
             name: name.into(),
         }
-    }
-
-    /// How to open the stream again when it is lost.
-    pub fn reopen_with(mut self, reopen: Reopen<S>) -> Self {
-        self.reopen = Some(reopen);
-        self
     }
 
     /// What to do to the stream when an answer does not come in time.
@@ -266,20 +255,6 @@ impl<S: Read + Write + Send> MessageLink for StreamLink<S> {
         Ok(())
     }
 
-    /// Nothing: what has arrived of a late answer is kept, so that the rest of it is
-    /// not taken for messages of its own.
-    fn recover(&mut self) -> Result<(), Fault> {
-        Ok(())
-    }
-
-    fn reconnect(&mut self) -> Result<(), Fault> {
-        let reopen =
-            self.reopen.as_mut().ok_or_else(|| Fault::Failed(format!("{} cannot be opened again", self.name)))?;
-        self.stream = reopen().map_err(Fault::Lost)?;
-        self.empty();
-        Ok(())
-    }
-
     fn describe(&self) -> String {
         self.name.clone()
     }
@@ -354,7 +329,6 @@ mod tests {
         assert_eq!(link.receive(Duration::from_secs(1)).unwrap(), b"#12a\r");
         assert_eq!(link.receive(Duration::from_secs(1)), Err(Fault::Timeout));
         assert!(clock.passed() >= Duration::from_secs(1));
-        assert!(matches!(link.reconnect(), Err(Fault::Failed(_))));
     }
 
     /// A stream that has everything there at once, and counts the reads.

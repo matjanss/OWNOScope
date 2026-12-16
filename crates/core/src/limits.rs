@@ -61,6 +61,11 @@ impl Limits {
         &self.of.time_per_div
     }
 
+    /// The record lengths there are to choose from, empty if there is no choice.
+    pub fn records(&self) -> &'static [usize] {
+        &self.of.records
+    }
+
     /// How many channels the scope has (at most `MAX_CHANNELS`, at least one).
     pub fn channels(&self) -> usize {
         self.of.channels.clamp(1, ownoscope_instruments::scope::MAX_CHANNELS)

@@ -11,10 +11,10 @@ use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpStream};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use crate::client::{self, Client};
 use crate::clock::{self, Clock};
 use crate::link::MessageLink;
 use crate::scope::Identity;
-use crate::scpi::Scpi;
 use crate::transport::{Address, SCPI_PORT};
 use crate::vxi11::{self, rpc};
 
@@ -276,9 +276,7 @@ fn open(address: &Address, options: &Options, clock: Arc<dyn Clock>) -> Result<B
 fn ask_identity(addresses: &[Address], options: &Options) -> Option<Identity> {
     for address in addresses {
         let Ok(link) = open(address, options, clock::system()) else { continue };
-        let mut scpi = Scpi::new(link, clock::system());
-        scpi.timeout = PAGE;
-        if let Ok(identity) = scpi.identify() {
+        if let Ok(identity) = Client::new(client::once(link), clock::system(), PAGE).and_then(|mut c| c.identify()) {
             return Some(identity);
         }
     }

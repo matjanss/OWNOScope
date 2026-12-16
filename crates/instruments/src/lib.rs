@@ -16,7 +16,6 @@ pub mod owno_scpi;
 pub mod owon_vds;
 pub mod registry;
 pub mod scope;
-pub mod scpi;
 pub mod sds1104xe;
 pub mod transport;
 pub mod usb;

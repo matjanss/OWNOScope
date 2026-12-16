@@ -35,11 +35,11 @@ use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
 use super::{MAKER, MODEL, Preamble};
+use crate::client::make_block;
 use crate::clock;
 use crate::scope::mock::{self, MockScope, Panel, Wave};
 use crate::scope::setup::{Condition, Coupling, Kind, Slope, Sweep, TriggerOn, WidthIs};
 use crate::scope::{Acquisition, Capture, Error, Event, Scope, Setup};
-use crate::scpi::make_block;
 use crate::vxi11;
 
 pub const SERIAL: &str = "MOCK0001";

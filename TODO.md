@@ -17,32 +17,21 @@ phase 6, then auto ranging, long records, auto-identify, the jitter breakdown, t
 decoded log and the trigger hunt). The interface was tidied in runs 68 to 72. The
 pre-alpha for other scopes over the LAN (runs 73 and 74) is out, runs 75 and 76 corrected
 the drivers from the testers' logs, run 77 made lists and controls go by the scope, and
-runs 78 and 79 (more than two channels) went out in 0.6.5. **Next are runs 80 to 84, the first in the list** (user, 2026-12-12):
-a new SCPI scope driver, written from a survey of a friend's Siglent SDS1104X-E over the
-internet and without the old code; then run 86 (CH3 and CH4 beyond the core). All
-right below. Then further makes (parked in BACKLOG.md).
+runs 78 and 79 (more than two channels) went out in 0.6.5, runs 80 to 84 (the SDS1104X-E's
+driver, from a survey; one thin SCPI client) are done. **Next is run 86** (CH3 and CH4 beyond
+the core). Then further makes (parked in BACKLOG.md).
 The items of BACKLOG.md can go between them; the user picks.
 
-### Where we are (2026-12-14, for a session that starts fresh)
-- **Run 80's survey of levels 0 to 6 is done** (2026-12-14) and summed up in
-  [tools/survey/FINDINGS.md](tools/survey/FINDINGS.md): what a driver can rely on, the seven hangs
-  of the scope (each needed the owner to switch it off and on), what was left out because of them,
-  and what is still open. Read it before planning runs 81 to 84.
-- What was changed in the survey on the way (the user agreed to each): 700K and deeper are not
-  fetched ("experimental, issues likely"; `depth` sets them and reads back), `TDIV 2NS` is never
-  sent, 50 and 100 s/div are not fetched, `new_capture` and `timebases` at 7K, the scope's own
-  averaging and HIGH_RES left out, a guard around every snapshot and restore, `auto_no_trigger` added.
-- The run folders (`tools/survey/runs/`, not committed: serial number) are
-  `20261214-140855` (levels 0 to 6, resumed after each hang) and `20261214-202544`
-  (`auto_no_trigger`); `20261213-153924` is the first start of 2026-12-13, superseded.
-- Runs 80 to 82 are done and merged (2026-12-14): the survey, and the SDS1104X-E's driver against a
-  fake made from it ([DONE.md](DONE.md)). Run 83 (the driver on the real scope) is done, shortened (DONE.md); the scope's address is not
-  written in any committed file.
-- **How the user wants to work**: make a plan and show it before starting any action; never contact
-  the scope, run a survey, delete data or start a new step on an assumed go-ahead: ask first. Each
-  hang costs the owner a trip to the scope: keep fetch series short and spaced.
-- Small things open: `SDS1104X-E-remote-test-plan.md` is out of date; the Windows bug hunt below
-  is untouched.
+### Where we are (2026-12-17, for a session that starts fresh)
+- Runs 80 to 84 are done ([DONE.md](DONE.md)). What the SDS1104X-E does:
+  [tools/survey/FINDINGS.md](tools/survey/FINDINGS.md). The scope's address is not written in
+  any committed file. The survey's run folders (`tools/survey/runs/`) are not committed.
+- **How the user wants to work**: make a plan and show it before starting any action; never
+  contact the scope, run a survey, delete data or start a new step on an assumed go-ahead:
+  ask first. Each hang of the scope costs its owner a trip: keep fetch series short and spaced.
+- Small things open: `--capture --autoset` on the SDS1104X-E stops at 100 ns/div (run 83); the
+  late empty waveform answer has no test on the fake; the Windows bug hunt below is untouched.
+- The next release's notes are drafted in `packaging/notes-0.6.8.md`.
 
 **Discuss a run's items with the user before starting it** (user, 2026-12-04): "do the
 next run" starts with that discussion.
@@ -50,53 +39,8 @@ next run" starts with that discussion.
 Release numbering (user, 2026-12-09): a last-digit release (0.6.1) is an unstable
 development release; a minor release (0.6.0) is the "sort of stable and usable" one.
 
-## The first runs: 80 to 84, then 86 (user, 2026-12-12; run 85, deep records, went to BACKLOG.md 2026-12-16)
+## The first run: 86 (user, 2026-12-12; runs 80 to 84 are in DONE.md, run 85, deep records, went to BACKLOG.md 2026-12-16)
 The interface and the core adapting to what a scope has.
-
-### Runs 80 to 84: a new SCPI scope driver, from a survey (user, 2026-12-12)
-The Siglent code (runs 75 and 76: `siglent_old.rs`, from manuals and two stalled logs) is
-"partly working but generally useless" (user): 0.6.4 is the last version that worked, for
-one scope. So: **record first, by hand and without our code, then write everything anew**
-(greenfield; nothing is patched). The first scope is a friend's SDS1104X-E, its port 5025
-forwarded over the internet; the owner is away for now, so the sessions wait for them. The
-plan for the owner is [SDS1104X-E-remote-test-plan.md](SDS1104X-E-remote-test-plan.md).
-Nothing is started before the user says so.
-
-**What is kept and what is assumed scope-specific** (user, 2026-12-12): of `scpi.rs` only
-the transports and IEEE 488.2 stay (raw socket, VXI-11, HiSLIP, USBTMC, serial; the
-`#<n><length>` / `#0` block parser, the `*IDN?` split, numbers with units). Everything
-else is assumed to belong to the scope until a survey shows it is generic: recovery from
-late answers, the three-times `*IDN?`, pauses, `*OPC?` waits, the error queue, the
-per-make values of `Family::quirks`. The old client stays as it is, **legacy** (not for
-scopes), for what uses it and is no scope of another make: the Siglent SDG generator, the
-OWNO-to-OWNO driver, the mock SCPI scope and the registry's identify; later runs move what
-those need into the instrument layer, apart from SCPI. The old Siglent, Rigol and Hameg
-drivers, the generic loop (`scpi_scope.rs`) and their fake are deleted at the start of run
-81, not archived: git has them, and 0.6.5 stays to download (user, 2026-12-14; before, they
-were to stay until the new driver's live check). Rigol and Hameg have no support until they
-are surveyed (the release notes say so).
-
-#### Run 84: `scpi.rs` and the command table
-**Redefine this run's exact scope from the outcome of run 80 before starting it** (user, 2026-12-13).
-Run 83 is done (shortened, DONE.md).
-- [ ] `scpi.rs` marked legacy; its scope-facing recovery and quirks deleted (the drivers went in
-      run 81); what the generators, the OWNO-to-OWNO driver and the mock
-      scope need of it goes into the instrument layer where it belongs, not bundled with
-      SCPI (can be a run of its own)
-- [ ] From the code review of 2026-12-14: one command table for the text protocol of
-      `src/scpi.rs` (its 381-line `command` match) and `owno_scpi.rs`, so that the server,
-      the client and the MCP tools come from one list and no command is edited in two
-      places; do it with the item above, not apart from it
-- [ ] **70K records on the SDS1104X-E** (from run 85, user, 2026-12-16): the longest record the
-      driver fetches goes from 7K and 14K to 70K, which is as far as the window needs (it draws
-      5000 points, and zoom, decoding fast serial buses and the spectrum gain from the rest). A
-      constant in `sds1104xe.rs` (`RECORD`, the depths, the `WFSU` sparse rule) and the fake;
-      the depth is checked on the real scope with the owner standing by, short series of fetches
-      (the survey's hangs came with depth). Anything beyond 70K is in BACKLOG.md ("Deep records")
-- [ ] Release notes (of the first release after run 81, whenever it comes): Siglents other than
-      the SDS1104X-E, Rigol and Hameg unsupported until surveyed (BACKLOG.md, "Further makes"),
-      0.6.5 is the last with the old drivers; CLAUDE.md ("What the Siglent logs show", "What the
-      Rigol log shows": what the new driver has replaced); whether the plan file stays in the repository
 
 ### Run 86: more than two channels, what is left of runs 78 and 79
 Done as far as the core and window go (2026-12-12, [DONE.md](DONE.md)), version 0.6.5. What
@@ -116,7 +60,7 @@ stays on CH1 and CH2 is open below.
       CH3 and CH4
 
 ## Cleanup after the structure settles (code review of 2026-12-14; user: clean up before new drivers)
-Order: the small items now (below), runs 80 to 84, run 86 (its first items are the
+Order: the small items now (below), runs 80 to 84 (done), run 86 (its first items are the
 `Chan` type and the file version), then this run, then new drivers. `OscApp`, `Saved` and
 `Frame` are what run 86 reshapes, so their split waits for those.
 - [x] Poison-safe locks: `Mutex::locked()` (`crates/instruments/src/lock.rs`) in place of 260

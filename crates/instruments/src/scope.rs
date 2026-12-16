@@ -202,6 +202,9 @@ pub trait Scope: Send {
     /// How long to leave the scope alone between one waveform and the next
     /// (`Capabilities::fetch_pause`).
     fn set_fetch_pause(&mut self, _: Duration) {}
+    /// Take records of one of `Capabilities::records` from the next `apply` on; the
+    /// capabilities say so at once.
+    fn set_record(&mut self, _: usize) {}
     /// What the scope can do besides capturing, where it has it.
     fn calibration(&mut self) -> Option<&mut dyn Calibration> {
         None

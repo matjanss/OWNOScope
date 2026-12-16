@@ -372,20 +372,17 @@ fn end_with_reset(stream: &TcpStream) {
 /// A raw socket to `host` on `port`.
 pub fn open_tcp(host: &str, port: u16, clock: Arc<dyn Clock>) -> Result<StreamLink<TcpStream>, String> {
     let stream = reach(host, port)?;
-    let (h, name) = (host.to_string(), Address::Tcp { host: host.into(), port }.connection());
-    let link = StreamLink::new(stream, clock, name).on_timeout(end_with_reset);
-    Ok(link.reopen_with(Box::new(move || reach(&h, port))))
+    let name = Address::Tcp { host: host.into(), port }.connection();
+    Ok(StreamLink::new(stream, clock, name).on_timeout(end_with_reset))
 }
 
-/// A USBTMC instrument; when it is unplugged and plugged in again it is opened anew.
+/// A USBTMC instrument.
 pub fn open_usbtmc(
     target: &crate::usbtmc::Target,
     clock: Arc<dyn Clock>,
 ) -> Result<crate::usbtmc::UsbtmcLink<crate::usb::tmc::TmcBus>, String> {
     let bus = crate::usb::tmc::open(target)?;
-    let again = target.clone();
-    let link = crate::usbtmc::UsbtmcLink::new(bus, clock, target.connection());
-    Ok(link.reopen_with(Box::new(move || crate::usb::tmc::open(&again))))
+    Ok(crate::usbtmc::UsbtmcLink::new(bus, clock, target.connection()))
 }
 
 pub type SerialPort = Box<dyn serialport::SerialPort>;
@@ -409,9 +406,8 @@ pub fn open_serial(
     clock: Arc<dyn Clock>,
 ) -> Result<StreamLink<SerialPort>, String> {
     let port = open_port(path, baud, quiet_lines)?;
-    let p = path.to_string();
     let name = Address::Serial { path: path.into(), baud }.connection();
-    Ok(StreamLink::new(port, clock, name).reopen_with(Box::new(move || open_port(&p, baud, quiet_lines))))
+    Ok(StreamLink::new(port, clock, name))
 }
 
 #[cfg(test)]
@@ -541,17 +537,15 @@ mod tests {
     }
 
     #[test]
-    fn a_socket_carries_messages_and_is_opened_again() {
+    fn a_socket_carries_messages_and_is_opened_again_by_the_client() {
         let port = server();
-        let mut link = Address::parse(&format!("127.0.0.1:{port}"), 1).unwrap().open(crate::clock::system()).unwrap();
+        let address = Address::parse(&format!("127.0.0.1:{port}"), 1).unwrap();
         let wait = Duration::from_secs(2);
-        link.send(b"one", wait).unwrap();
-        assert_eq!(link.receive(wait).unwrap(), b"ONE");
+        let open = crate::client::to(address, crate::clock::system());
+        let mut c = crate::client::Client::new(open, crate::clock::system(), wait).unwrap();
+        assert_eq!(c.ask("one").unwrap(), "ONE");
         // The server has closed this connection.
-        assert!(matches!(link.receive(wait), Err(Fault::Lost(_))));
-        link.reconnect().unwrap();
-        link.send(b"two", wait).unwrap();
-        assert_eq!(link.receive(wait).unwrap(), b"TWO");
+        assert_eq!(c.again_if_lost(|c| c.ask("two")).unwrap(), "TWO");
     }
 
     #[test]

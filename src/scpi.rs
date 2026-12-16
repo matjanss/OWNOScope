@@ -1049,6 +1049,23 @@ mod tests {
         assert_eq!(ask(i, "SYST:ERR?"), "0,\"No error\"");
     }
 
+    /// What the driver of another OWNO Scope sends is in this server's list.
+    #[test]
+    fn the_commands_of_the_owno_link_are_known() {
+        let (_session, mut i) = demo();
+        let setup = ask(&mut i, owno_scpi::command::SETUP_QUERY);
+        for command in owno_scpi::command::ALL {
+            let line = match command {
+                owno_scpi::command::SETUP => format!("{command} {setup}"),
+                owno_scpi::command::NEXT_CAPTURE => format!("{command} 0"),
+                _ => command.to_string(),
+            };
+            i.line(&line);
+            let error = ask(&mut i, ":SYSTem:ERRor?");
+            assert!(!error.contains("unknown"), "{command}: {error}");
+        }
+    }
+
     #[test]
     fn numbers_take_units_and_prefixes() {
         for (text, v) in [("2", 2.0), ("2ms", 2e-3), ("500 mV", 0.5), ("1e-6", 1e-6), ("2.5kHz", 2500.0), ("3u", 3e-6)]
