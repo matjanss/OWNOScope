@@ -131,7 +131,7 @@ pub(super) fn all() -> Vec<Shortcut> {
             "bode",
             i::CHART_LINE,
             tr("Bode plot"),
-            tr("Gain and phase of CH2 against CH1 over frequency"),
+            tr("Gain and phase of one channel against another over frequency"),
             Show(|a| &mut a.show_bode),
         ),
         s(

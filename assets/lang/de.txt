@@ -28,9 +28,6 @@
 1 (off here)
 1 (hier aus)
 
-1 where CH2 follows from CH1 alone; points below this are hidden (needs two captures)
-1, wo CH2 allein aus CH1 folgt; Punkte darunter werden ausgeblendet (braucht zwei Erfassungen)
-
 20 % and 80 % of the signal
 20 % und 80 % des Signals
 
@@ -232,9 +229,6 @@ Beide Kanäle müssen ein sein.
 By hand
 Von Hand
 
-CH1 is what goes into the thing under test, CH2 what comes out of it.
-CH1 ist, was in das Prüfobjekt hineingeht, CH2, was herauskommt.
-
 CH1 trace larger / smaller (volts/div)
 CH1-Kurve größer / kleiner (Volt/div)
 
@@ -276,9 +270,6 @@ Selbsttest mit beiden Ausgängen
 
 Spectrum settings
 Einstellungen des Spektrums
-
-The test generator drives its second output like the first: with that one on CH2 the sweep should read 0 dB and 0° at every frequency
-Der Testgenerator gibt auf seinem zweiten Ausgang dasselbe aus wie auf dem ersten: liegt dieser an CH2, sollte der Sweep bei jeder Frequenz 0 dB und 0° messen
 
 Capture one triggered frame, then stop (S)
 Eine getriggerte Erfassung aufnehmen, dann anhalten (S)
@@ -580,9 +571,6 @@ Von
 From captures
 Aus Erfassungen
 
-From now on take this response out of the channel: of a probe or cable that was between CH1's signal and CH2. The lowest frequency counts as right
-Ab jetzt diesen Frequenzgang aus dem Kanal herausrechnen: den eines Tastkopfs oder Kabels, das zwischen dem Signal von CH1 und CH2 lag. Die tiefste Frequenz gilt als richtig
-
 From signal
 Aus dem Signal
 
@@ -591,9 +579,6 @@ Grundschwingung
 
 Gain
 Verstärkung
-
-Gain and phase of CH2 against CH1 over frequency
-Verstärkung und Phase von CH2 gegen CH1 über der Frequenz
 
 Gate
 Messbereich
@@ -895,7 +880,6 @@ Mittel-, Kleinst- und Größtwert jedes Messwerts über die Erfassungen jeder Ze
 Measure between them
 Nur dazwischen messen
 
-
 Middle of the signal on screen
 Mitte des Signals auf dem Bildschirm
 
@@ -986,14 +970,8 @@ Kein Signal für das Spektrum
 No signal for the spectrum.
 Kein Signal für das Spektrum.
 
-No signal on CH1.
-Kein Signal auf CH1.
-
 No zones in roll mode: a moving trace has no trigger point to measure them from.
 Keine Zonen im Rollmodus: eine laufende Kurve hat keinen Triggerpunkt, von dem aus sie gemessen würden.
-
-Noise, a chirp or a square wave on CH1: many frequencies at once
-Rauschen, ein Chirp oder Rechteck auf CH1: viele Frequenzen zugleich
 
 Normal
 Normal
@@ -1943,7 +1921,6 @@ Zoomfenster
 ■ Stop log
 ■ Log stoppen
 
-
 ■ Stop recording
 ■ Aufzeichnung stoppen
 
@@ -2520,7 +2497,6 @@ Ziehen dreht, mit Umschalt oder rechter Taste verschiebt, das Rad zoomt, Doppelk
 All
 Alles
 
-
 Back to live
 Zurück zum Live-Signal
 
@@ -2698,7 +2674,6 @@ Flanken, Pulse, Runts oder ungewöhnliche Messwerte im Gespeicherten suchen
 
 First capture
 Erste Aufnahme
-
 
 Last capture
 Letzte Aufnahme
@@ -3581,3 +3556,30 @@ Senkrecht
 
 XY needs CH{} and CH{} switched on
 XY braucht CH{} und CH{} eingeschaltet
+
+1 where CH{} follows from CH{} alone; points below this are hidden (needs two captures)
+1, wo CH{} allein aus CH{} folgt; Punkte darunter werden ausgeblendet (braucht zwei Erfassungen)
+
+CH{} is what goes into the thing under test, CH{} what comes out of it.
+CH{} ist, was in das Prüfobjekt hineingeht, CH{}, was herauskommt.
+
+From now on take this response out of the channel: of a probe or cable that was between CH{}'s signal and CH{}. The lowest frequency counts as right
+Ab jetzt diesen Frequenzgang aus dem Kanal herausrechnen: den eines Tastkopfs oder Kabels, das zwischen dem Signal von CH{} und CH{} lag. Die tiefste Frequenz gilt als richtig
+
+No signal on CH{}.
+Kein Signal auf CH{}.
+
+Noise, a chirp or a square wave on CH{}: many frequencies at once
+Rauschen, ein Chirp oder Rechteck auf CH{}: viele Frequenzen zugleich
+
+The test generator drives its second output like the first: with that one on CH{} the sweep should read 0 dB and 0° at every frequency
+Der Testgenerator gibt auf seinem zweiten Ausgang dasselbe aus wie auf dem ersten: liegt dieser an CH{}, sollte der Sweep bei jeder Frequenz 0 dB und 0° messen
+
+Gain and phase of one channel against another over frequency
+Verstärkung und Phase eines Kanals gegen einen anderen über der Frequenz
+
+Input
+Eingang
+
+Output
+Ausgang

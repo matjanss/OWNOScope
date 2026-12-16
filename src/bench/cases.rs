@@ -2744,7 +2744,7 @@ fn run_sweep(
     mut answered: impl FnMut(&str) -> Result<(), String>,
 ) -> Result<Vec<bode::Point>, String> {
     let began = Instant::now();
-    let (mut sweep, mut step) = sweep::Sweep::start(base(1e-3), frequencies, Duration::ZERO);
+    let (mut sweep, mut step) = sweep::Sweep::start(base(1e-3), Default::default(), frequencies, Duration::ZERO);
     sweep.coarse = coarse;
     let mut seen = rig.scope.seq();
     loop {
