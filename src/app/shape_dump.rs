@@ -99,7 +99,7 @@ fn dump_the_windows() {
     for (i, section) in theme::Section::ALL.into_iter().enumerate() {
         run(&format!("settings{i}"), &|app| {
             app.show_settings = true;
-            app.prefs_section = section;
+            app.prefs.section = section;
         });
     }
     for (i, which) in corner::Corner::ALL.into_iter().enumerate() {

@@ -610,6 +610,7 @@ pub struct ScreenshotJob {
 
 pub struct OscApp {
     s: Saved,
+    prefs: theme::State,
     past: timeline_bar::State,
     spectrum_state: spectrum_cache::State,
     calibration: calibration_dialog::State,
@@ -646,12 +647,6 @@ pub struct OscApp {
     show_decode: bool,
     looked: Option<(theme::Accent, theme::Density, u32)>,
     scenes: demo_scene::Scenes,
-    prefs_section: theme::Section,
-    prefs_search: String,
-    /// The tab of the Appearance settings that is shown.
-    appearance_tab: theme::AppearanceTab,
-    /// A size of the window picked on the slider that is still held.
-    scale_pending: Option<u32>,
     show_trend: bool,
     /// The list of frequencies found by the spectrum.
     show_components: bool,
@@ -911,11 +906,11 @@ impl OscApp {
             let prefs = std::env::var("OWNOSCOPE_PREFS").ok();
             app.show_settings = prefs.is_some();
             if let Some(section) = theme::Section::ALL.into_iter().find(|s| Some(s.label()) == prefs.as_deref()) {
-                app.prefs_section = section;
+                app.prefs.section = section;
             }
             // The second tab of Appearance.
             if prefs.as_deref() == Some("Icon rail") {
-                app.appearance_tab = theme::AppearanceTab::Rail;
+                app.prefs.appearance_tab = theme::AppearanceTab::Rail;
             }
             match std::env::var("OWNOSCOPE_POPUP").ok().and_then(|n| corner::Corner::named(&n)) {
                 Some(corner::Corner::Math) => app.show_math = true,
@@ -970,6 +965,7 @@ impl OscApp {
         });
         OscApp {
             s,
+            prefs: Default::default(),
             past: Default::default(),
             spectrum_state: Default::default(),
             calibration: Default::default(),
@@ -1003,10 +999,6 @@ impl OscApp {
             show_decode: false,
             looked: None,
             scenes: Default::default(),
-            prefs_section: Default::default(),
-            prefs_search: String::new(),
-            appearance_tab: Default::default(),
-            scale_pending: None,
             show_trend: false,
             show_components: false,
             show_decoded: false,

@@ -62,15 +62,15 @@ fn every_popup_and_preference_section_draws_in_every_look() {
             for open in [false, true] {
                 (app.show_math, app.show_decode) = (open, open);
                 for section in Section::ALL {
-                    app.prefs_section = section;
+                    app.prefs.section = section;
                     run_frames(&mut app, &ctx, size, 2);
                 }
             }
-            app.prefs_search = "colour".into();
+            app.prefs.search = "colour".into();
             run_frames(&mut app, &ctx, size, 2);
-            app.prefs_search = "no such thing".into();
+            app.prefs.search = "no such thing".into();
             run_frames(&mut app, &ctx, size, 2);
-            app.prefs_search.clear();
+            app.prefs.search.clear();
         }
     }
     assert_eq!(ctx.zoom_factor(), 1.5);
@@ -2297,7 +2297,7 @@ fn the_pointer_readout_is_switched_in_the_screens_popup() {
     s.settings.source = SourcePref::Demo;
     let mut app = OscApp::build(&ctx, s, None);
     let mut ui = Clicker::new(ctx);
-    (app.show_settings, app.prefs_section) = (true, theme::Section::Appearance);
+    (app.show_settings, app.prefs.section) = (true, theme::Section::Appearance);
     settle(&mut ui, &mut app);
     assert!(!ui.at("Tool icons").is_empty() && ui.at("Readout at the pointer").is_empty());
     app.show_settings = false;
@@ -2317,7 +2317,7 @@ fn the_rail_is_put_together_in_the_settings() {
     s.settings.source = SourcePref::Demo;
     let mut app = OscApp::build(&ctx, s, None);
     let mut ui = Clicker::new(ctx);
-    (app.show_settings, app.appearance_tab) = (true, theme::AppearanceTab::Rail);
+    (app.show_settings, app.prefs.appearance_tab) = (true, theme::AppearanceTab::Rail);
     settle(&mut ui, &mut app);
     ui.click_nth(&mut app, "Remove", 0);
     assert_eq!(app.s.rail, ["xy", "zoom"]);

@@ -372,7 +372,7 @@ pub(super) fn all() -> Vec<Shortcut> {
             "",
             Do(|a, _| {
                 a.show_settings = true;
-                a.prefs_section = theme::Section::About;
+                a.prefs.section = theme::Section::About;
             }),
         ),
     ]
