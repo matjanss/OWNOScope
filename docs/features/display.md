@@ -64,9 +64,9 @@ the screen goes back to where the moving started, live if that is where it was. 
 scrollback keeping **Nothing**, and with an opened file, the view moves within the one
 capture; a running scope then goes on updating.
 
-The bar appears only where there is signal beyond the screen: while running, that is where
-the capture itself is longer than the screen (on the VDS1022, faster than 5 µs/div), or
-where the scrollback records without gaps.
+The bar appears only where there is signal beyond the screen, and not while the screen is
+live: moving the view (right drag, Shift + wheel) holds it and the bar comes; Run or Home
+takes it away again.
 
 Readings, spectrum, decoding, the zoom window and the XY view are about what is on screen.
 The trigger position stays as set, and **Ctrl** (⌘) with the wheel or a drag of its marker

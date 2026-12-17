@@ -26,8 +26,8 @@ By automated tests on the demo signal only: no VDS1022 was on USB. Try it, then 
 whether to merge.
 - [ ] Right drag, Shift + wheel and the bar on a running scope, after Single, on a capture
       picked from the scrollback, on a place between captures, and on an opened file
-- [ ] Running at 5 ms/div and slower with the scrollback keeping Everything: a bar is there
-      while live, covering the whole recording. Is that wanted?
+- [ ] While live (running, nothing looked back at) there is no bar; moving the view with
+      right drag or Shift + wheel holds the screen and the bar comes; Run takes it away
 - [ ] Past the end of a capture: is two divisions of pushing the right amount before the
       next one comes (`PUSH` in `src/app/pan.rs`)?
 - [ ] Ctrl + wheel and the top marker on a stretch of the recording

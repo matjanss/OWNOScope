@@ -279,12 +279,14 @@ impl OscApp {
         self.note_recorded();
     }
 
-    /// The room the bar takes under the screen: none with nothing to look along, or on
-    /// a screen too low to give it away.
+    /// The room the bar takes under the screen: none with nothing to look along, while
+    /// the screen is live (moving it holds it, and the bar comes), or on a screen too
+    /// low to give it away.
     pub(super) fn pan_bar_height(&self, ui: &Ui) -> f32 {
         let (least, most) = self.pan_limits();
         let room = ui.available_height() >= LOWEST;
-        if least < most && !self.s.xy && room { BAR + ui.spacing().item_spacing.y } else { 0.0 }
+        let live = self.st().running && self.past.scroll.is_none();
+        if least < most && !self.s.xy && room && !live { BAR + ui.spacing().item_spacing.y } else { 0.0 }
     }
 
     /// The bar under the screen: the whole record, with the part on screen lit.
