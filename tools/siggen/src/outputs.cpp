@@ -5,7 +5,6 @@
 
 #include "command.h"
 #include "driver/dac_cosine.h"
-#include "driver/dac_oneshot.h"
 #include "driver/gpio.h"
 #include "driver/ledc.h"
 #include "driver/rtc_io.h"
@@ -19,7 +18,6 @@ enum class Mode { Level, Timer, Cosine, Dac };
 Mode mode[2] = {Mode::Level, Mode::Level};
 dac_cosine_handle_t cosine[2] = {nullptr, nullptr};
 uint32_t cosineHz[2] = {0, 0};
-dac_oneshot_handle_t oneshot[2] = {nullptr, nullptr};
 
 const dac_channel_t DAC[2] = {DAC_CHAN_0, DAC_CHAN_1};  // GPIO25, GPIO26
 const ledc_channel_t LEDC[2] = {LEDC_CHANNEL_0, LEDC_CHANNEL_1};
@@ -92,10 +90,6 @@ void release(int ch) {
         dac_cosine_del_channel(cosine[ch]);
         cosine[ch] = nullptr;
     }
-    if (oneshot[ch]) {
-        dac_oneshot_del_channel(oneshot[ch]);
-        oneshot[ch] = nullptr;
-    }
     digital(ch, false);
     mode[ch] = Mode::Level;
 }
@@ -114,25 +108,20 @@ std::string level(int ch, bool high) {
 std::string dc(int ch, double volts) {
     if (volts < 0 || volts > 3.3) return "ERR 0 to 3.3 V";
     release(ch);
-    dac_oneshot_config_t c = {};
-    c.chan_id = DAC[ch];
-    esp_err_t e = dac_oneshot_new_channel(&c, &oneshot[ch]);
+    siggen::Wave flat;
+    flat.offset = static_cast<float>(volts);
+    const esp_err_t e = waves::start(ch, flat);
     if (e != ESP_OK) return failed("dac", e);
     mode[ch] = Mode::Dac;
     const uint8_t code = static_cast<uint8_t>(std::lround(volts / 3.3 * 255));
-    e = dac_oneshot_output_voltage(oneshot[ch], code);
-    if (e != ESP_OK) return failed("dac", e);
     return format("OK CH%d dc code=%u nominal=%.3fV", ch + 1, code, code * 3.3 / 255);
 }
 
 std::string wave(int ch, const siggen::Wave& w) {
     release(ch);
-    dac_oneshot_config_t c = {};
-    c.chan_id = DAC[ch];
-    const esp_err_t e = dac_oneshot_new_channel(&c, &oneshot[ch]);
+    const esp_err_t e = waves::start(ch, w);
     if (e != ESP_OK) return failed("dac", e);
     mode[ch] = Mode::Dac;
-    waves::start(ch, w);
     return format("OK CH%d wave hz=%.2f vpp=%.3f offset=%.3f", ch + 1, w.hz, w.vpp, w.offset);
 }
 
@@ -148,8 +137,6 @@ std::string floating(int ch) {
     gpio_set_pull_mode(pin, GPIO_FLOATING);
     return format("OK CH%d floating", ch + 1);
 }
-
-void dacWrite(int ch, uint8_t code) { dac_oneshot_output_voltage(oneshot[ch], code); }
 
 std::string square(int ch, uint32_t hz, double duty) {
     siggen::LedcPlan plan;

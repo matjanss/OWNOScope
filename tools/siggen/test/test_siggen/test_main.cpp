@@ -276,6 +276,43 @@ static void extremes(const Wave& w, WaveState& s, float seconds, float& low, flo
     }
 }
 
+// A wave's samples over one period, 200 of them.
+static std::vector<float> period(const char* command) {
+    Wave w;
+    int ch = 0;
+    TEST_ASSERT_EQUAL_STRING("", parseWave(parseCommand(command), ch, w).c_str());
+    WaveState s = startWave(w);
+    uint8_t codes[400];
+    // Every other byte, as two channels share a buffer.
+    fill(w, s, 1.0f / 200 / w.hz, codes, 200, 2);
+    std::vector<float> v;
+    for (int i = 0; i < 200; i++) v.push_back(volts(codes[2 * i]));
+    return v;
+}
+
+static void waves_have_their_shapes_duty_and_phase() {
+    const std::vector<float> triangle = period("wave 1 triangle 1k 2");
+    TEST_ASSERT_FLOAT_WITHIN(0.05f, 1.65f, triangle[199]);
+    TEST_ASSERT_FLOAT_WITHIN(0.05f, 2.65f, triangle[49]);
+    TEST_ASSERT_FLOAT_WITHIN(0.05f, 0.65f, triangle[149]);
+    const std::vector<float> up = period("wave 1 up 1k 2");
+    TEST_ASSERT_TRUE(up[1] < up[100] && up[100] < up[190]);
+    const std::vector<float> down = period("wave 1 down 1k 2");
+    TEST_ASSERT_TRUE(down[1] > down[100] && down[100] > down[190]);
+    const std::vector<float> square = period("wave 1 square 1k 2 duty=20");
+    int high = 0;
+    for (float v : square) high += v > 1.65f;
+    TEST_ASSERT_INT_WITHIN(2, 40, high);
+    const std::vector<float> ahead = period("wave 1 sine 1k 2 phase=90");
+    TEST_ASSERT_FLOAT_WITHIN(0.05f, 2.65f, ahead[199]);
+    float low = 10, top = -10;
+    for (float v : period("wave 1 flat 1k 0 pink=0.5")) {
+        low = v < low ? v : low;
+        top = v > top ? v : top;
+    }
+    TEST_ASSERT_TRUE(top - low > 0.2f && top - low < 1.01f);
+}
+
 static void waves_have_their_size_offset_and_additions() {
     Wave w;
     int ch = 0;
@@ -308,7 +345,7 @@ static void waves_have_their_size_offset_and_additions() {
     TEST_ASSERT_INT_WITHIN(1, 10, spikes);
 
     TEST_ASSERT_TRUE(!parseWave(parseCommand("wave 1 square 1k 4"), ch, w).empty());
-    TEST_ASSERT_TRUE(!parseWave(parseCommand("wave 1 triangle 1k 1"), ch, w).empty());
+    TEST_ASSERT_TRUE(!parseWave(parseCommand("wave 1 saw 1k 1"), ch, w).empty());
     float vpp, seconds;
     TEST_ASSERT_EQUAL_STRING("", parseRamp(parseCommand("ramp 1 0.5 time=2s"), ch, vpp, seconds).c_str());
     TEST_ASSERT_FLOAT_WITHIN(0.001f, 2.0f, seconds);
@@ -332,5 +369,6 @@ int main() {
     RUN_TEST(numbers_with_units);
     RUN_TEST(ledc_hits_the_test_frequencies);
     RUN_TEST(waves_have_their_size_offset_and_additions);
+    RUN_TEST(waves_have_their_shapes_duty_and_phase);
     return UNITY_END();
 }
