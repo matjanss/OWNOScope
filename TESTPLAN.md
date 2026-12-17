@@ -21,12 +21,24 @@ New results go below, under the heading of the run.
 
 ## Your tests
 
+### Run 90b (2026-12-17): one behaviour for the scope graph (branch `graph-view`, not merged)
+By automated tests on the demo signal only: no VDS1022 was on USB. Try it, then say
+whether to merge.
+- [ ] Right drag, Shift + wheel and the bar on a running scope, after Single, on a capture
+      picked from the scrollback, on a place between captures, and on an opened file
+- [ ] Running at 5 ms/div and slower with the scrollback keeping Everything: a bar is there
+      while live, covering the whole recording. Is that wanted?
+- [ ] Past the end of a capture: is two divisions of pushing the right amount before the
+      next one comes (`PUSH` in `src/app/pan.rs`)?
+- [ ] Ctrl + wheel and the top marker on a stretch of the recording
+- [ ] Double-click after moving: back where you started, live if you were
+- [ ] Roll mode (500 ms/div and slower), moved while running
+
 ### Run 90 (2026-12-17): panning, Esc, the counter, colours (branch `run-90`)
 By automated tests and pictures of the demo signal only: no VDS1022 was on USB.
 - [ ] On the scope, faster than 5 µs/div while running, and a stopped capture switched to a
       faster time/div: right drag, Shift + wheel and the bar under the screen. At the far
       left the record's first samples may be junk
-- [ ] At 5 µs/div and slower, running: no bar
 - [ ] With the zoom window open while panning
 - [ ] Esc after opening a few things by hand, and with the math or decoding settings open
 - [ ] The counter window with both channels on the generator
