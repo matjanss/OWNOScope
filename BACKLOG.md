@@ -242,8 +242,8 @@ the "OWNOScope" claude.ai Project chat, 2026-12-17)
 Not a priority order and not itself a set of runs: a flat table of every feature that
 chat covered, so one is easy to find again. The runs it led to (G1–G5, A1–A3, E1–E3,
 with what each builds on and the order between them) are in TODO.md, "Signal generator
-and test-signal applications". Items below with no run yet were part of the chat but
-not placed in that progression.
+and test-signal applications". **TODO.md leads**: where the two differ, it counts. Items
+below with no run are not placed in that progression.
 
 ### Already built (not new work; found while grounding the chat against the code)
 | Feature | Where |
@@ -257,19 +257,15 @@ not placed in that progression.
 | A sync flag on the sweep (captures started on the generator's own sync, on the multi port) | `sweep.rs` |
 | Cable fault finding by reflection (TDR) | already above in this file, score 5 |
 
-### G — Generator subsystem
+### G — Generator
 | Feature | Run | Note |
 | --- | --- | --- |
-| Burst/gate output | G1 | |
-| List/step-sequence mode (discrete points, no sweep math) | G1 | |
-| Save/recall a generator setup as a named preset | G1 | |
-| Standard PRBS7/15/23 pattern | G2 | |
-| Pulse with separate rise/fall control | G2 | only where the hardware allows it |
-| Standalone ESP32 mode (replays a stored pattern with no host connected) | G2 | |
+| Shared generator parts moved out of the Bode window; each test window chooses its own source and signal settings; one device, one user | G1 | |
+| Signal generator window: the generic one, for setting a source by hand | G2 | sine or square, frequency, level, output on/off |
 | Self-calibration against the open scope: frequency, amplitude (as a curve, not one point), sound-output latency | G3 | replaces the hand-measured `EXACT`/`COARSE` constants in `sweep.rs` |
 | A trust ladder when more than one source is connected (an external generator outranks the sound card and the ESP32) | G3 | discussed, not yet in the run's own description |
 | Calibration staleness (a timestamp, a nudge to redo it) | G3 | |
-| Expose the generator and a sweep/list run over the existing SCPI/MCP layer | G4 | |
+| Expose the generator and a sweep run over the existing SCPI/MCP layer | G4 | |
 | Tracking-generator mode: sweep in step with the spectrum/SA view | G5 | |
 | Modulation output (AM/FM/FSK/PSK/ASK) | not yet placed | a professional-generator feature; discussed, no run assigned |
 | Arbitrary waveform import (a WAV, or a capture OWNOScope itself took, played back) | not yet placed | |
@@ -279,21 +275,26 @@ not placed in that progression.
 | Reverse-direction triggering: the scope's trigger fires the generator, not the other way round | not yet placed | |
 | A zoomed/fine sweep around one frequency of interest | not yet placed | the generator-side mirror of Zoom FFT |
 | Quick reference-tone presets (1 kHz, A440, a noise burst) | not yet placed | cheap once waveform/noise generation exists anyway |
+| List/step-sequence mode (discrete points, no sweep math) | not yet placed | left out until something needs it |
+| Save/recall a generator setup as a named preset | not yet placed | left out until something needs it |
+| Pulse with separate rise/fall control | not yet placed | only where the hardware allows it; left out until something needs it |
+| Standalone ESP32 mode (replays a stored pattern with no host connected) | not yet placed | left out until something needs it |
 
 ### A — Audio/acoustic test applications
 | Feature | Run | Note |
 | --- | --- | --- |
-| Thiele-Small / impedance viewport, sibling to the Bode window | A1 | needs a reference-resistor jig (and a sealed enclosure of known volume for the full two-measurement method); own viewport, user's idea, not Bode's |
-| Exponential sine sweep (ESS / Farina method): sweep once, deconvolve for the impulse response, distortion orders separated out | A2 | chosen over MLS: no LTI assumption, separates distortion by order |
-| Multitone/IMD test signals (e.g. the SMPTE/DIN pairs) | A3 | |
-| Crest-factor-controlled noise (peak-to-RMS, not just white/pink) | A3 | |
+| Thiele-Small / impedance window | A1 | needs a reference-resistor jig (and a sealed enclosure of known volume for the full two-measurement method); own window, user's idea, not Bode's |
+| Exponential sine sweep (ESS / Farina method): sweep once, deconvolve for the impulse response, distortion orders separated out | A2 | in the audio measurement window; chosen over MLS: no LTI assumption, separates distortion by order |
+| Multitone/IMD test signals (e.g. the SMPTE/DIN pairs) | A3 | in the audio measurement window |
+| Crest-factor-controlled noise (peak-to-RMS, not just white/pink) | A3 | in the audio measurement window |
 
 ### E — General electronics test applications
 | Feature | Run | Note |
 | --- | --- | --- |
-| TDR (cable fault finding by reflection) | E1 | the item already above in this file, score 5; placed in this progression, not duplicated |
+| TDR (cable fault finding by reflection) | E1 | the item already above in this file, score 5; placed in this progression, not duplicated; brings burst/single-edge output |
+| Burst/gate output | E1 | |
 | Curve tracer: a slow DC ramp through a current-sense resistor, plotted in XY mode | E2 | reuses the existing `ramp`/`dc` commands |
-| The PRBS pattern (G2) tied into the jitter/eye-diagram work already flagged as buildable | E3 | |
+| Standard PRBS7/15/23 pattern, used with the jitter and eye-diagram windows | E3 | |
 
 ### Left out on purpose
 | Item | Why |
