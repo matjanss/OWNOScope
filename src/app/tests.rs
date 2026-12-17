@@ -3487,3 +3487,31 @@ fn a_two_channel_siglent_gets_two_cards() {
     assert!(app.frame.as_ref().unwrap().ch[2..].iter().all(Option::is_none));
     app.close();
 }
+
+/// The window on the real scope, with the test generator on CH1 and CH2.
+fn on_the_scope() -> (egui::Context, OscApp) {
+    ownoscope_core::data_folder::set(eframe::storage_dir("OWNOScope"));
+    let ctx = egui::Context::default();
+    let mut app = OscApp::build(&ctx, Saved::default(), None);
+    draw_within(&mut app, &ctx, 40, "no captures from the scope", |a| {
+        matches!(a.core().status(), Status::Connected(_)) && a.frame.is_some()
+    });
+    (ctx, app)
+}
+
+#[test]
+#[ignore = "needs the scope and the test generator (tools/siggen)"]
+fn a_bode_sweep_of_the_window_on_the_test_generator() {
+    let (ctx, mut app) = on_the_scope();
+    app.open.bode = true;
+    app.s.bode.source = super::bode_window::Source::Sweep;
+    (app.s.bode.from, app.s.bode.to, app.s.bode.per_decade, app.s.bode.both) = (1e3, 10e3, 4, true);
+    app.start_sweep(&ctx);
+    draw_within(&mut app, &ctx, 90, "the sweep did not end", |a| a.bode.running.is_none());
+    let points = app.bode_points();
+    assert!(points.len() >= 4, "{points:?}, {}", app.bode.note);
+    for p in points {
+        assert!(p.gain_db.abs() < 1.0 && p.phase_deg.abs() < 5.0, "{p:?}");
+    }
+    app.close();
+}

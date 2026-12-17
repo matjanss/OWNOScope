@@ -57,6 +57,7 @@ mod layout;
 mod log_question;
 mod logger_window;
 mod mask_window;
+mod outputs;
 mod panes;
 mod power_window;
 mod probe_window;
@@ -736,6 +737,8 @@ pub struct OscApp {
     trend_counted: counter_window::Counted,
     probe_help: probe_window::ProbeHelp,
     bode: bode_window::BodeState,
+    /// The signal sources in use.
+    outputs: outputs::Outputs,
     /// The next drag over the screen makes a mask zone.
     drawing_zone: bool,
     screen: display::Screen,
@@ -1021,6 +1024,7 @@ impl OscApp {
             trend_counted: Default::default(),
             probe_help: Default::default(),
             bode: Default::default(),
+            outputs: Default::default(),
             drawing_zone: false,
             screen: Default::default(),
             digital: Default::default(),
@@ -1331,6 +1335,8 @@ impl OscApp {
 
     /// Stop the capture thread and the scope.
     fn close(&mut self) {
+        // No source is left putting out a signal.
+        self.outputs.finish();
         self.server = None;
         self.core().send(Command::Quit);
         // Wait for the capture thread, so it can stop the scope before we leave.
