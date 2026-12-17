@@ -49,14 +49,14 @@ fn colours_from_file<'de, D: serde::Deserializer<'de>>(d: D) -> Result<[[u8; 3];
 
 impl Default for Colours {
     fn default() -> Self {
-        Colours { channels: [[245, 212, 66], [62, 199, 240], [120, 226, 110], [255, 128, 96]], math: [232, 106, 216] }
+        Colours { channels: [[245, 212, 66], [62, 199, 240], [232, 106, 216], [120, 226, 110]], math: [225, 228, 232] }
     }
 }
 
 impl Colours {
     /// Dark enough to read on a light background.
     pub fn light() -> Self {
-        Colours { channels: [[130, 90, 0], [0, 98, 158], [26, 120, 40], [172, 48, 18]], math: [172, 30, 156] }
+        Colours { channels: [[130, 90, 0], [0, 112, 132], [172, 30, 156], [26, 120, 40]], math: [70, 74, 82] }
     }
 
     pub fn ch(&self, c: usize) -> Color32 {

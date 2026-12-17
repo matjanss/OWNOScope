@@ -467,7 +467,7 @@ impl Default for Saved {
 }
 
 /// The version of the form settings and setups are saved in.
-const VERSION: u32 = 1;
+const VERSION: u32 = 2;
 
 impl Saved {
     /// Read a setup file written by "Save setup". Missing entries get their defaults.
@@ -492,6 +492,10 @@ impl Saved {
     fn migrate(mut self) -> Option<Saved> {
         if self.version < 1 {
             return None;
+        }
+        // Version 2: the channels' colours follow the usual order, for everyone.
+        if self.version < 2 {
+            (self.colours, self.light_colours) = (display::Colours::default(), display::Colours::light());
         }
         self.version = VERSION;
         Some(self)

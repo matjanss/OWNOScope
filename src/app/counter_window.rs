@@ -5,19 +5,21 @@ use super::tool_window::contents;
 use super::*;
 use crate::counter::{self, Counter};
 use crate::lang::tr;
+use crate::settings::MAX_CHANNELS;
 
 /// The gate times on offer, in seconds.
 const GATES: [f64; 4] = [0.1, 1.0, 10.0, 100.0];
 
 pub(super) struct CounterView {
-    channel: usize,
+    /// The channels that are counted.
+    shown: [bool; MAX_CHANNELS],
     gate: f64,
-    pub(super) counted: Counted,
+    pub(super) counted: [Counted; MAX_CHANNELS],
 }
 
 impl Default for CounterView {
     fn default() -> Self {
-        CounterView { channel: 0, gate: 1.0, counted: Counted::default() }
+        CounterView { shown: [true; MAX_CHANNELS], gate: 1.0, counted: Default::default() }
     }
 }
 
@@ -84,18 +86,25 @@ pub(super) const VIEW_GATE: f64 = 1.0;
 impl OscApp {
     /// Count the captures not counted yet.
     fn collect_counter(&mut self) {
+        let channels = self.s.settings.channels();
         let v = &mut self.counter;
-        v.counted.collect(self.core.core(), self.frame.as_ref(), v.channel, v.gate);
+        for (c, counted) in v.counted.iter_mut().enumerate() {
+            if c < channels && v.shown[c] {
+                counted.collect(self.core.core(), self.frame.as_ref(), c, v.gate);
+            } else {
+                counted.forget();
+            }
+        }
     }
 
     pub(super) fn counter_window(&mut self, ctx: &egui::Context) {
         if !self.open.counter {
             // Nothing is kept for a closed window.
-            self.counter.counted.forget();
+            self.counter.counted.iter_mut().for_each(Counted::forget);
             return;
         }
         self.collect_counter();
-        tool_window("Frequency counter").default_pos([520.0, 90.0]).default_size([360.0, 330.0]).show(
+        tool_window("Frequency counter").default_pos([520.0, 90.0]).default_size([360.0, 430.0]).show(
             self,
             ctx,
             |app| &mut app.open.counter,
@@ -108,43 +117,30 @@ impl OscApp {
         let channels = channel_options(&self.s.settings, self.ui_colours());
         contents(ui, |ui| {
             let v = &mut self.counter;
-            let c = &mut v.counted;
             ui_kit::group(ui, pal, |ui| {
-                ui.horizontal_wrapped(|ui| {
-                    ui_kit::field(ui, pal, "channel", "", |ui| {
-                        ui_kit::segmented(ui, pal, &mut v.channel, &channels);
-                    });
-                    ui_kit::field(ui, pal, "gate", tr("Gate"), |ui| {
-                        let gates = GATES.map(|g| (g, RichText::new(fmt_knob(g, "s"))));
-                        ui_kit::segmented(ui, pal, &mut v.gate, &gates);
-                    });
+                ui_kit::field(ui, pal, "gate", tr("Gate"), |ui| {
+                    let gates = GATES.map(|g| (g, RichText::new(fmt_knob(g, "s"))));
+                    ui_kit::segmented(ui, pal, &mut v.gate, &gates);
                 });
             });
-            ui_kit::group(ui, pal, |ui| {
-                let total = c.counter.total();
-                // The unit stays where it is when the number of decimals changes.
-                let main = total.map_or("--".into(), |t| {
-                    let text = counter::text(t.hz, t.sigma);
-                    let (number, unit) = text.rsplit_once(' ').unwrap_or((&text, ""));
-                    format!("{number:<11} {unit}")
+            for (c, name) in channels {
+                ui_kit::group(ui, pal, |ui| {
+                    ui.horizontal(|ui| {
+                        let switch = ui_kit::toggle(ui, pal, &mut v.shown[c]);
+                        let label = name.text().to_string();
+                        switch.widget_info(|| {
+                            egui::WidgetInfo::selected(egui::Role::CheckBox, true, v.shown[c], &label)
+                        });
+                        ui.label(name);
+                    });
+                    if v.shown[c] {
+                        reading(ui, pal, &v.counted[c]);
+                    }
                 });
-                ui.label(RichText::new(main).monospace().size(28.0));
-                match total {
-                    Some(t) => ui.monospace(format!(
-                        "± {}\nfrom {} periods in {} captures",
-                        fmt_steady(t.sigma, "Hz"),
-                        t.periods,
-                        t.captures
-                    )),
-                    None => ui.label(""),
-                };
-                if let Some(why) = c.problem {
-                    ui.label(RichText::new(why).color(pal.overload));
-                }
-                if ui.button(tr("Reset")).clicked() {
-                    c.counter.clear();
-                }
-            });
+            }
+            if ui.button(tr("Reset")).clicked() {
+                v.counted.iter_mut().for_each(|c| c.counter.clear());
+            }
             ui.label(
                 RichText::new(tr(
                     "More periods on screen and a longer gate give finer readings. ± is the scatter of the \
@@ -155,5 +151,24 @@ impl OscApp {
                 .small(),
             );
         });
+    }
+}
+
+/// One channel's frequency, large, and what it was made from.
+fn reading(ui: &mut Ui, pal: &theme::Palette, c: &Counted) {
+    let total = c.counter.total();
+    // The unit stays where it is when the number of decimals changes.
+    let main = total.map_or("--".into(), |t| {
+        let text = counter::text(t.hz, t.sigma);
+        let (number, unit) = text.rsplit_once(' ').unwrap_or((&text, ""));
+        format!("{number:<11} {unit}")
+    });
+    ui.label(RichText::new(main).monospace().size(24.0));
+    if let Some(t) = total {
+        let sigma = fmt_steady(t.sigma, "Hz");
+        ui.monospace(format!("± {}, {} periods in {} captures", sigma.trim_start(), t.periods, t.captures));
+    }
+    if let Some(why) = c.problem {
+        ui.label(RichText::new(why).color(pal.overload));
     }
 }

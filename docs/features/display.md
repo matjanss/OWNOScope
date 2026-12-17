@@ -95,7 +95,7 @@ In the [screen settings](#screen-settings) (persistence is off while the
 | Persistence | How long earlier captures stay on the screen |
 | Colour by rate | Colours each place by how often the signal passes it: blue rarely, red every time |
 | Grid | Brightness of the grid, 0 to 200 % |
-| Colours | The colours of CH1, CH2 and math; "Standard" puts them back |
+| Colours | The colours of the channels and math; "Standard" puts them back. At first CH1 is yellow, CH2 cyan, CH3 magenta, CH4 green and math light grey (darker shades on a light screen) |
 | Clear | Starts persistence again |
 
 **Persistence** shows how a signal varies: jitter appears as a thick edge, and an

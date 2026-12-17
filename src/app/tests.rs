@@ -707,6 +707,17 @@ fn settings_from_before_the_version_number_are_not_read() {
 }
 
 #[test]
+fn settings_with_the_old_colours_get_the_new_ones() {
+    let own: display::Colours = serde_json::from_str(r#"{"channels": [[1, 2, 3], [4, 5, 6]], "math": [7, 8, 9]}"#).unwrap();
+    let old = Saved { version: 1, colours: own, light_colours: own, ..Saved::default() };
+    let new = old.migrate().unwrap();
+    assert_eq!((new.colours, new.light_colours), (display::Colours::default(), display::Colours::light()));
+    // From then on a picked colour stays.
+    let picked = Saved { colours: own, ..Saved::default() };
+    assert_eq!(picked.migrate().unwrap().colours, own);
+}
+
+#[test]
 fn eight_named_references_draw_and_save() {
     let mut app = draw(Saved::default(), [1360.0, 820.0]);
     let frame = app.frame.clone().unwrap();
@@ -1182,13 +1193,13 @@ fn the_counter_counts_the_demo_signal() {
     let mut app = OscApp::build(&ctx, s, None);
     app.open.counter = true;
     let started = Instant::now();
-    while app.counter.counted.counter.total().is_none_or(|t| t.captures < 3) {
+    while app.counter.counted[0].counter.total().is_none_or(|t| t.captures < 3) {
         assert!(started.elapsed().as_secs() < 20, "no reading");
         let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
         output.textures_delta.clear();
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
-    let t = app.counter.counted.counter.total().unwrap();
+    let t = app.counter.counted[0].counter.total().unwrap();
     assert!((t.hz - 1000.0).abs() < 1.0, "{t:?}");
     app.close();
 }
