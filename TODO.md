@@ -39,13 +39,64 @@ The items of BACKLOG.md can go between them; the user picks.
   tests" are in TESTPLAN.md. Run 89 (G4: the port list, burst, modulation, sequences) is done and merged
   ([DONE.md](DONE.md)); its "Your tests" are in TESTPLAN.md. Run 90 (the
   scope screen's view, Esc, the counter, channel colours) is done and merged ([DONE.md](DONE.md)).
-  Next: run 91 (G5), to be discussed.
+  Next: **run 90b** (one
+  behaviour for the scope graph, below; discussed and agreed), then run 91 (G5), to be discussed.
 
 **Discuss a run's items with the user before starting it** (user, 2026-12-04): "do the
 next run" starts with that discussion.
 
 Release numbering (user, 2026-12-09): a last-digit release (0.6.1) is an unstable
 development release; a minor release (0.6.0) is the "sort of stable and usable" one.
+
+## Run 90b: one behaviour for the scope graph (user, 2026-12-17) — the next run
+Discussed and agreed, plan included: "do the next run" means this one, and it needs no new
+discussion. The user, after trying run 90: panning does not work on a scrollback capture, and
+"the scope graph is the scope graph": running capture, single captures and scrollback captures
+must behave identically, the mouse and the wheel too.
+
+**The rule:** the graph is a window on a signal; the mouse moves that window the same way
+whatever it shows, as far as there is signal on either side.
+
+| On the scope graph | Always does |
+| --- | --- |
+| Wheel | Changes time/div |
+| Shift + wheel, or right drag | Moves along the signal, as far as there is signal |
+| Ctrl + wheel, or dragging the top marker | Moves the trigger point on the screen, with the signal |
+| Left drag over an area | Zooms into it |
+| Drag a level or channel marker, or a cursor | Moves it |
+| Double-click | Puts a moved view back, otherwise zooms out one step |
+
+A setting still only affects what it can: the trigger level changes what is captured next, not
+a capture already taken.
+
+**Found** (reproduced on the demo signal):
+- A scrollback capture pans only after switching to a faster time/div: at slow timebases it
+  holds about one screen (5100 samples) at its own.
+- A place between captures (a "stretch", `Timeline::view`) is cut to exactly one screen
+  (`show_scrolled`, `src/app/timeline_bar.rs`), so it never pans, zoomed in or not. The
+  timeline holds more on both sides.
+- Suspected from the code, not tried: on a stretch, Ctrl + wheel moves the trigger marker but
+  not the signal (`frame_of` puts `t0` by the screen's own `hpos`).
+
+**Choices** (the user, both as recommended):
+- Between separate captures: the view stops at a capture's end, and dragging further jumps to
+  the next one. No blank gap at true time.
+- The scrollbar under the graph covers the unbroken signal around the view: one capture, or a
+  whole continuous recording. The strip still covers everything kept.
+
+Branch `graph-view`, a commit per step. **Do not merge into `main` until the user has tried it.**
+- [ ] A test that runs every row of the table on a running capture, a single or stopped one, a
+      scrollback capture, a recorded stretch and an opened file: its failures show what differs
+- [ ] The timeline says what was recorded before and after what is on screen: the continuous
+      recording, or the neighbouring capture
+- [ ] One way to move (`src/app/pan.rs`) for right drag, Shift + wheel and the scrollbar: within
+      what is on screen, then on into the scrollback. From a running scope the display stops
+      updating, and the strip's marker follows. With the scrollback switched off, or an opened
+      file, only within that capture
+- [ ] Ctrl + wheel and the top marker move trigger point and signal together everywhere
+- [ ] Double-click goes back to the capture or place the dragging started from, live again if
+      that is where it was; Home and Run go to live, as now
+- [ ] Manual, `docs/about.md`, TESTPLAN.md; try on the VDS1022 if it is plugged in
 
 ## Windows crash in Intel's Vulkan driver (`igvk64.dll`) — bug hunting run (reported 2026-12-11)
 Two users report OWNOScope not starting on Windows: an access violation (`0xc0000005`) inside
