@@ -344,6 +344,7 @@ static void waves_have_their_size_offset_and_additions() {
     for (int i = 0; i < 2000; i++) spikes += volts(nextSample(w, s, 50e-6f)) > 2.5f;
     TEST_ASSERT_INT_WITHIN(1, 10, spikes);
 
+    TEST_ASSERT_EQUAL_STRING("", parseWave(parseCommand("wave 1 sine 1k 3.3 offset=3.3 spike=3.3 hum=3.3"), ch, w).c_str());
     TEST_ASSERT_TRUE(!parseWave(parseCommand("wave 1 square 1k 4"), ch, w).empty());
     TEST_ASSERT_TRUE(!parseWave(parseCommand("wave 1 saw 1k 1"), ch, w).empty());
     float vpp, seconds;

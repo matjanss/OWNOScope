@@ -19,9 +19,10 @@ constexpr float TWO_PI_F = 6.2831853f;
 // A number within a range, or false.
 bool within(const std::string& text, double low, double high, float& out) {
     double v = 0;
-    if (!parseDecimal(text, v) || v < low || v > high) return false;
+    if (!parseDecimal(text, v)) return false;
+    // Compared as floats: the float 3.3 is below the double, and "3.3" must pass.
     out = static_cast<float>(v);
-    return true;
+    return out >= static_cast<float>(low) && out <= static_cast<float>(high);
 }
 
 // The highest frequency of a wave: ten samples a period at 500,000 a second.
